@@ -8907,6 +8907,107 @@ class EvidenceHooksStopInstallTest(EvidenceHooksBase):
             self.assertEqual((code, out), (0, ""), a)
         self.assertEqual(list(base.iterdir()), [])
 
+    @staticmethod
+    def iso(offset: float) -> str:
+        return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + offset))
+
+    @staticmethod
+    def prompt(ts: object, text: object = "Làm T-1", **extra) -> str:
+        return json.dumps({"type": "user", "timestamp": ts, "message": {"content": text}, **extra})
+
+    @staticmethod
+    def call(tid: object) -> str:
+        part = {"type": "tool_use", "name": "SubagentHandback", "id": tid}
+        return json.dumps({"type": "assistant", "message": {"content": [part]}})
+
+    @staticmethod
+    def result(tid: str) -> str:
+        return json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": tid}]}})
+
+    def test_subagent_stop_ignores_stale_handback_from_previous_run(self):
+        """T-5277: báo cáo lưu từ lần chạy trước cùng `agent_id` (SubagentStop không chạy để dọn, rồi resume) không được
+        dùng cho lần sau — có lời nhắc mới sau giờ lưu, hoặc hand-back cuối trong transcript mang id khác."""
+        env, base = self.handback_env()
+        tr = base.parent / "agent.jsonl"
+        old = [self.prompt(self.iso(-3600)), self.call("toolu_old"), self.result("toolu_old")]
+        stop = {"agent_type": "executor", "last_assistant_message": "xong", "agent_transcript_path": str(tr)}
+        # Resume: lời nhắc mới (chuỗi hoặc phần text) sau giờ lưu, lần này không gọi SubagentHandback.
+        for resumed in (self.prompt(self.iso(3600)), self.prompt(self.iso(3600), [{"type": "text", "text": "tiếp"}])):
+            self.assertEqual(self.handback(env, message="`true` exit 0", tool_use_id="toolu_old"), (0, ""))
+            tr.write_text("\n".join([*old, resumed]) + "\n", encoding="utf-8")
+            code, out = self.stop_env(env, **stop)
+            self.assertEqual((code, json.loads(out)["decision"]), (0, "block"), resumed)
+            self.assertFalse(list(base.glob("*.json")))  # bản cũ vẫn bị dọn
+        # Hand-back cuối trong transcript có id khác bản lưu (PostToolUse lần sau không ghi được).
+        self.assertEqual(self.handback(env, message="`true` exit 0", tool_use_id="toolu_old"), (0, ""))
+        tr.write_text("\n".join([*old, self.call("toolu_new"), self.result("toolu_new")]) + "\n", encoding="utf-8")
+        self.assertEqual(json.loads(self.stop_env(env, **stop)[1])["decision"], "block")
+
+    def test_subagent_stop_keeps_fresh_handback(self):
+        env, base = self.handback_env()
+        tr = base.parent / "agent.jsonl"
+        stop = {"agent_type": "executor", "last_assistant_message": "xong", "agent_transcript_path": str(tr)}
+        future = self.iso(3600)
+        noise = [
+            self.prompt(self.iso(-3600)),
+            "rác {",
+            json.dumps([1]),
+            json.dumps({"type": "assistant", "message": "lạ"}),
+            json.dumps(
+                {"type": "assistant", "message": {"content": ["x", {"type": "tool_use", "name": "Bash", "id": "t"}]}}
+            ),
+            self.call(7),  # id không phải chuỗi: bỏ qua
+            self.call("toolu_new"),
+            self.result("toolu_new"),
+            self.prompt(future, isMeta=True),  # nhắc hệ thống, không phải lời nhắc mới
+            self.prompt(future, [{"type": "image"}]),
+            self.prompt(future, 5),
+            self.prompt("không phải giờ"),
+            self.prompt(None),
+        ]
+        tr.write_text("\n".join(noise) + "\n", encoding="utf-8")
+        self.assertEqual(self.handback(env, message="`true` exit 0", tool_use_id="toolu_new"), (0, ""))
+        self.assertEqual(self.stop_env(env, **stop), (0, ""))
+        # Payload PostToolUse không có `tool_use_id`: chỉ so giờ.
+        self.assertEqual(self.handback(env, message="`true` exit 0", tool_use_id=""), (0, ""))
+        self.assertNotIn("tool_use_id", json.loads(next(base.glob("*.json")).read_text(encoding="utf-8")))
+        self.assertEqual(self.stop_env(env, **stop), (0, ""))
+        # Bản lưu định dạng cũ (không `saved_at`): lời nhắc sau đó không làm nó cũ.
+        tr.write_text("\n".join([*noise, self.prompt(future)]) + "\n", encoding="utf-8")
+        self.assertEqual(self.handback(env, message="`true` exit 0"), (0, ""))
+        rec = next(base.glob("*.json"))
+        rec.write_text(json.dumps({"message": "`true` exit 0"}), encoding="utf-8")
+        self.assertEqual(self.stop_env(env, **stop), (0, ""))
+        # Không đọc được transcript (thiếu, là thư mục, không phải UTF-8): giữ bản lưu như T-5262.
+        tr.write_bytes(b"\xff\xfe" + self.prompt(future).encode() + b"\n")
+        for path in (str(tr), str(base.parent / "khong-co.jsonl"), str(base.parent), ""):
+            self.assertEqual(self.handback(env, message="`true` exit 0"), (0, ""))
+            self.assertEqual(self.stop_env(env, **{**stop, "agent_transcript_path": path}), (0, ""), path)
+        self.assertFalse(list(base.glob("*.json")))
+
+    def test_subagent_handback_concurrent_resume_keeps_agents_apart(self):
+        """Đồng thời: agent resume (bản cũ) không làm hỏng quyết định của agent chạy mới song song."""
+        env, base = self.handback_env()
+        ids = [f"a{i}" for i in range(6)]
+        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+            got = list(pool.map(lambda a: self.handback(env, a, f"{a}: exit 0", tool_use_id=f"t-{a}"), ids))
+        self.assertEqual(got, [(0, "")] * len(ids))
+
+        def run(a: str) -> tuple[int, str]:
+            tr = base.parent / f"{a}.jsonl"
+            lines = [self.prompt(self.iso(-3600)), self.call(f"t-{a}"), self.result(f"t-{a}")]
+            if int(a[1:]) % 2:  # agent lẻ: resume, bản lưu là cũ
+                lines.append(self.prompt(self.iso(3600)))
+            tr.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            payload = {"session_id": "s1", "agent_id": a, "agent_type": "executor", "last_assistant_message": "xong"}
+            code, out, _ = run_hook("subagent-stop.sh", {**payload, "agent_transcript_path": str(tr)}, extra_env=env)
+            return code, json.loads(out)["decision"] if out else ""
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+            got = list(pool.map(run, ids))
+        self.assertEqual(got, [(0, "block" if int(a[1:]) % 2 else "") for a in ids])
+        self.assertEqual(list(base.iterdir()), [])
+
     def test_subagent_stop_hook_and_task_completed_hook_registered(self):
         s = json.loads((ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
         for event, name in (("TaskCompleted", "task-completed.sh"), ("SubagentStop", "subagent-stop.sh")):

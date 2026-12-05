@@ -3,7 +3,10 @@
 # "lệnh + exit code" (vd `exit 0`, `exit code: 1`, `rc=0`) → `{"decision": "block"}`: subagent làm tiếp và bổ sung bằng
 # chứng (P1 — "xanh" phải kèm exit code). Báo cáo lấy theo thứ tự: `tool_input.message` của lời gọi `SubagentHandback`
 # (Auto, Claude Code ≥ 2.1.271 — khi đó `last_assistant_message` chỉ là lời kết; `subagent-handback.sh` lưu theo
-# session_id + agent_id, hook này đọc rồi xoá — T-5262) → `last_assistant_message` → lượt assistant cuối của
+# session_id + agent_id, hook này đọc rồi xoá — T-5262; bản lưu là của lần chạy trước khi `agent_transcript_path` có
+# lời nhắc mới (lượt `user` không phải tool_result/isMeta) sau giờ lưu, hoặc lời gọi `SubagentHandback` cuối có
+# `tool_use_id` khác → bỏ, không dùng cho lần này — T-5277; không đọc được transcript thì giữ bản lưu như cũ)
+# → `last_assistant_message` → lượt assistant cuối của
 # `agent_transcript_path`. Chặn MỘT lần: lượt do chính hook này kích (`stop_hook_active`) thì cho dừng — phiên chính vẫn
 # kiểm bằng `loop record`, không để subagent kẹt vòng. Subagent khác, payload rác, không đọc được báo cáo, thiếu python3
 # → không in gì (fail-open). Luôn exit 0.
@@ -12,7 +15,7 @@ set -uo pipefail
 payload="$(cat)"
 command -v python3 >/dev/null 2>&1 || exit 0
 printf '%s' "$payload" | python3 -I -S -B -c '
-import hashlib, json, os, re, stat, sys, tempfile
+import datetime, hashlib, json, os, re, stat, sys, tempfile
 
 EXIT_RE = re.compile(r"\b(?:exit(?:[ _-]?(?:code|status))?|rc|mã thoát)\b\W{0,3}-?\d+", re.IGNORECASE)
 EXECUTORS = {"executor", "executor-deep"}
@@ -31,6 +34,45 @@ def transcript_text(path):
             got = [p.get("text", "") for p in parts if isinstance(p, dict) and p.get("type") == "text"] if isinstance(parts, list) else []
             text = "\n".join(got) or text
     return text
+
+
+def epoch(ts):
+    try:
+        return datetime.datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
+    except (AttributeError, TypeError, ValueError):
+        return None
+
+
+def handback_stale(rec, path):
+    """Bản lưu là của lần chạy trước (T-5277): transcript có lời nhắc sau giờ lưu, hoặc hand-back cuối mang id khác.
+    Không đọc được transcript → không có bằng chứng → coi là còn mới (giữ hành vi T-5262)."""
+    last_id, last_prompt = None, None
+    try:
+        fh = open(path, encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    with fh:
+        for line in fh:
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            m = e.get("message") if isinstance(e, dict) else None
+            parts = m.get("content") if isinstance(m, dict) else None
+            if e.get("type") == "assistant" and isinstance(parts, list):
+                for p in parts:
+                    if isinstance(p, dict) and p.get("type") == "tool_use" and p.get("name") == "SubagentHandback":
+                        last_id = p.get("id") if isinstance(p.get("id"), str) else last_id
+            elif e.get("type") == "user" and not e.get("isMeta") and (
+                isinstance(parts, str)
+                or (isinstance(parts, list) and any(isinstance(p, dict) and p.get("type") == "text" for p in parts))
+            ):
+                ts = epoch(e.get("timestamp"))
+                last_prompt = ts if ts is not None else last_prompt
+    tid, saved = rec.get("tool_use_id"), rec.get("saved_at")
+    if isinstance(tid, str) and last_id is not None and last_id != tid:
+        return True
+    return isinstance(saved, (int, float)) and last_prompt is not None and last_prompt > saved
 
 
 def handback_text(d):
@@ -62,7 +104,9 @@ def handback_text(d):
         except OSError:
             pass
     msg = got.get("message") if isinstance(got, dict) else None
-    return msg if isinstance(msg, str) else ""
+    if not isinstance(msg, str) or handback_stale(got, str(d.get("agent_transcript_path") or "")):
+        return ""
+    return msg
 
 
 d = json.load(sys.stdin)
