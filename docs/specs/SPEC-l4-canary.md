@@ -223,4 +223,4 @@ bất cứ lúc nào thấy canary đỏ mà cổng chưa quyết. `halt_failed`
 |---|---|---|---|
 | 1 | 2026-12-05 | tạo theo ADR-0136: khoá `canary_*`, trình tự, cổng SLO, kill switch, sổ, S-801…S-816 | D-739 |
 | 1.1 | 2026-12-06 | dưới L4 mà khai `canary_envs` → exit 2 (S-817); số đo chỉ ở sự kiện, `percent` 100 khi `promoted`; rollback khi đang canary ghi `rolled_back` (S-818) | D-741, D-742, D-743 |
-| 1.2 | 2026-12-06 | làm rõ §2.1: `canary_envs` sai hoặc khoá `canary_*` lạ → exit 2 ở mọi mức; gác theo tiền tố (rà #1079, AUD-HAR-754/757) | D-744 |
+| 1.2 | 2026-12-06 | làm rõ §2.1: `canary_envs` sai hoặc khoá `canary_*` lạ → exit 2 ở mọi mức; gác theo tiền tố (rà #1079, AUD-HAR-758, AUD-HAR-754) | D-744 |

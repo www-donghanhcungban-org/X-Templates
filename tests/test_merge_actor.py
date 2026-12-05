@@ -177,7 +177,7 @@ class MergeActorTest(unittest.TestCase):
             self.assertTrue(xt._hard_key_changed("o/r", "b", "h"))
 
     def test_raising_merge_autonomy_needs_human(self) -> None:
-        """AUD-HAR-756 (ADR-0136 §5): PR nâng `merge_autonomy` (đầu cao hơn đáy; vắng/lạ = L1) hoặc lặp khoá ở đầu là
+        """AUD-HAR-760 (ADR-0136 §5): PR nâng `merge_autonomy` (đầu cao hơn đáy; vắng/lạ = L1) hoặc lặp khoá ở đầu là
         ngoại lệ cứng; hạ mức, giữ nguyên hay đổi khoá không liên quan thì không (hạ là siết, như `merge_actor`)."""
         k = "merge_autonomy: "
         for before, after, hard in (

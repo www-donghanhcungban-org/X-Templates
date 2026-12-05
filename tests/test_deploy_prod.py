@@ -154,7 +154,7 @@ class ProductionDeployTest(GithubFixture, ReleaseCase):
         self.assertFalse((self.state / "calls").exists())
 
     def test_bad_canary_keys_refuse_before_touching_the_target_at_any_level(self):
-        # AUD-HAR-754/757 (SPEC-l4-canary S-809, §6): `canary_envs` sai hay khoá `canary_*` lạ → exit 2 nêu khoá,
+        # AUD-HAR-758, AUD-HAR-754 (SPEC-l4-canary S-809, §6): `canary_envs` sai hay khoá `canary_*` lạ → exit 2 nêu khoá,
         # không lặng lẽ lên 100% bằng đường cũ; tách như `deploy_envs` (khoảng trắng).
         self.canary_keys("")
         config = self.repo / "xt.yaml"
@@ -174,7 +174,7 @@ class ProductionDeployTest(GithubFixture, ReleaseCase):
                 self.assertEqual(json.loads(self.ledger.read_text()), before)
 
     def test_canary_keys_are_compared_with_the_authorized_main_branch(self):
-        # AUD-HAR-753: cấu hình đọc trước khoá bỏ `canary_envs`, rồi cây được trả lại bản nhánh chính trước khi kiểm
+        # AUD-HAR-757: cấu hình đọc trước khoá bỏ `canary_envs`, rồi cây được trả lại bản nhánh chính trước khi kiểm
         # quyền → khoá canary lệch bản đã xác thực: từ chối, không bỏ canary để lên 100%.
         self.canary_keys("merge_autonomy: L4\ncanary_envs: prod\ncanary_percent: 10\n")
         config = self.repo / "xt.yaml"
@@ -192,7 +192,7 @@ class ProductionDeployTest(GithubFixture, ReleaseCase):
         self.assertFalse((self.state / "calls").exists())
 
     def test_rollback_at_l4_on_a_canary_env_restores_the_previous_digest(self):
-        # AUD-HAR-755: `deploy rollback` không rẽ sang canary — L4 + env thuộc `canary_envs` vẫn lùi được production.
+        # AUD-HAR-759: `deploy rollback` không rẽ sang canary — L4 + env thuộc `canary_envs` vẫn lùi được production.
         self.enterContext(mock.patch.dict(os.environ, {"DEPLOY_TEST_HOST_ONLY": "fixture"}))
         a = self.candidate(b"A")
         self.assertEqual(self.call()["result"], "deployed")

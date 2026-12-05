@@ -7415,7 +7415,7 @@ HARD_GATED_KEYS = (
     "worker_max_parallel",
     "worker_max_reassign",
 )  # khoá chỉ người đổi: ngoại lệ cứng (ADR-0020), quyền tự duyệt giai đoạn (ADR-0069), tự ký phát hành (ADR-0074)
-HARD_GATED_PREFIXES = ("canary_",)  # mọi khoá canary, kể cả khoá thêm sau (ADR-0136 §2, AUD-HAR-757)
+HARD_GATED_PREFIXES = ("canary_",)  # mọi khoá canary, kể cả khoá thêm sau (ADR-0136 §2, AUD-HAR-754)
 
 
 def _hard_key_lines(text: str) -> List[str]:
@@ -16147,7 +16147,7 @@ def _deploy_authorized_head(
 
     head = _release_git_stdout(base, "rev-parse", "--verify", "HEAD").strip()
     origin = xt_deploy.production_authority(sys.modules[__name__], base, env, head, ledger)
-    # Cả cấu hình đọc trước khoá phải trùng bản nhánh chính vừa xác thực — kể cả `canary_*`/`merge_autonomy` (AUD-HAR-753).
+    # Cả cấu hình đọc trước khoá phải trùng bản nhánh chính vừa xác thực — kể cả `canary_*`/`merge_autonomy` (AUD-HAR-757).
     if origin.cfg != config or env_pass is None:
         raise DeployError("cấu hình triển khai đổi trong lúc kiểm")
     return head

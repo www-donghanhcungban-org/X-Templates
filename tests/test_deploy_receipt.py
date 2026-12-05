@@ -378,7 +378,7 @@ class DeployStatusTest(TmpRepoCase):
 
     def test_canary_keys_are_human_only(self):
         # SPEC-l4-canary §2.1: mọi khoá `canary_*` thuộc HARD_GATED_KEYS, kể cả khoá theo môi trường và khoá thêm sau
-        # (`canary_slo_p99_ms`, AUD-HAR-757) — gác theo tiền tố, không theo danh sách tên.
+        # (`canary_slo_p99_ms`, AUD-HAR-754) — gác theo tiền tố, không theo danh sách tên.
         conf = (
             "canary_envs: prod\ncanary_percent: 10\ncanary_window_minutes: 30\ncanary_slo_p95_ms: 300\n"
             "canary_slo_error_pct: 1\ncanary_slo_min_requests: 100\ncanary_shift_prod: ./shift\n"
