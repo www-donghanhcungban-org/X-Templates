@@ -4,6 +4,7 @@ thành `skipped` mà GitHub tính là ĐẠT); mọi task của `dev-task.sh gat
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import re
@@ -30,6 +31,7 @@ AGGREGATE = "quality"
 OUTSIDE_QUALITY = {"protection-guard"}  # required check riêng, không phải cổng chất lượng
 CPU_SNAPSHOT_ANCHOR = "&runner-cpu-snapshot"
 CPU_SNAPSHOT_ALIAS = "*runner-cpu-snapshot"
+DRAFT_SKIP = "${{ github.event.pull_request.draft != true }}"  # PR nháp không chạy job nặng
 # T-5064: không workflow nào còn `pull_request_target` — GitHub chặn mặc định ở repo public từ 2026-12-02.
 PR_TARGET_ALLOWED: set[str] = set()
 PR_TARGET_RE = re.compile(r"(?<![\w-])pull_request_target(?![\w-])")
@@ -146,6 +148,15 @@ class QualityAggregateTest(unittest.TestCase):
         needs = set(flow_list(job_key(self.quality, "needs")))
         self.assertEqual(needs, set(self.jobs) - {AGGREGATE} - OUTSIDE_QUALITY)
 
+    def test_draft_pr_skips_every_quality_child_and_ready_reruns(self):
+        # PR nháp không chạy CI nặng: mọi job con của `quality` có điều kiện nháp, `quality` không (nó phải chạy và ĐỎ vì job
+        # con `skipped` ≠ `success` → không có xanh giả trên PR nháp), `ready_for_review` kích chạy lại khi sẵn sàng.
+        for name in sorted(set(self.jobs) - {AGGREGATE} - OUTSIDE_QUALITY):
+            with self.subTest(job=name):
+                self.assertEqual(job_key(self.jobs[name], "if"), DRAFT_SKIP)
+        self.assertNotIn("draft", job_key(self.quality, "if"))
+        self.assertEqual(pr_types(CI), READY_TYPES)
+
     def test_quality_fails_on_any_non_success(self):
         # Kiểm toàn bộ `needs` (không liệt kê tay từng job — thêm job không thể quên kiểm kết quả của nó).
         self.assertIn("toJSON(needs)", self.quality)
@@ -182,6 +193,47 @@ class QualityAggregateTest(unittest.TestCase):
         for name, body in self.jobs.items():
             with self.subTest(job=name):
                 self.assertLessEqual(int(job_key(body, "timeout-minutes")), 10)
+
+
+READY_TYPES = "[opened, synchronize, reopened, ready_for_review]"
+
+
+def pr_types(path: Path) -> str:
+    """Giá trị `types:` dưới `pull_request:` của `on:`, đọc trên dòng đã bỏ chú thích (chú thích nhắc `types:` không tính)."""
+    events = "\n" + path.read_text(encoding="utf-8").split("\non:\n", 1)[1].split("\njobs:\n", 1)[0]
+    lines = [strip_comment(line) for line in events.split("\n  pull_request:\n", 1)[1].splitlines()]
+    block = list(itertools.takewhile(lambda line: not re.match(r"^ {0,2}\S", line), lines))
+    found = [line.split(":", 1)[1].strip() for line in block if re.match(r"^    types:", line)]
+    return found[0] if len(found) == 1 else ""
+
+
+class DraftSkipOtherWorkflowsTest(unittest.TestCase):
+    """PR #1075: job nặng ngoài `ci.yml` cũng bỏ qua PR nháp và chạy lại khi `ready_for_review`."""
+
+    def test_codeql_and_pack_web_api_skip_drafts_and_rerun_on_ready(self):
+        pack_if = "github.event_name == 'pull_request' && github.event.pull_request.draft != true"
+        cases = (
+            ("codeql.yml", "analyze", DRAFT_SKIP),
+            ("pack-web-api.yml", "verify-render", DRAFT_SKIP),
+            ("pack-web-api.yml", "contract-baseline", pack_if),
+            ("pack-web-api.yml", "acceptance", DRAFT_SKIP),
+        )
+        for workflow, job, cond in cases:
+            with self.subTest(workflow=workflow, job=job):
+                jobs = ci_jobs((WORKFLOWS / workflow).read_text(encoding="utf-8"))
+                self.assertEqual(job_key(jobs[job], "if"), cond)
+        for workflow in ("codeql.yml", "pack-web-api.yml"):
+            with self.subTest(workflow=workflow):
+                self.assertEqual(pr_types(WORKFLOWS / workflow), READY_TYPES)
+
+    def test_pr_types_ignores_comments(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "w.yml"
+            body = "name: w\non:\n  pull_request:\n    # types: [opened, ready_for_review]\n    branches: [main]\n  push:\n"
+            path.write_text(body + "    types: [x]\njobs:\n", encoding="utf-8")
+            self.assertEqual(pr_types(path), "")
+            path.write_text(body.replace("    # types", "    types") + "jobs:\n", encoding="utf-8")
+            self.assertEqual(pr_types(path), "[opened, ready_for_review]")
 
 
 class GateFanOutTest(unittest.TestCase):
@@ -306,7 +358,9 @@ class GateFanOutTest(unittest.TestCase):
     def test_test_main_exits_early_per_step_when_not_pr(self):
         # T-5047: trên push/dispatch `main`, `test` đã chạy trên nhánh `main` → test-main bỏ qua ở CẤP BƯỚC.
         body = self.jobs["test-main"]
-        self.assertEqual(job_key(body, "if"), "")  # không `if:` cấp job: skipped ≠ success cho `quality`
+        # Cấp job chỉ có điều kiện nháp (PR nháp không chạy CI; skipped ≠ success nên `quality` đỏ ở PR nháp). Không điều kiện
+        # theo sự kiện ở cấp job: bỏ theo sự kiện làm job `skipped` ở push/dispatch rồi `quality` đỏ oan.
+        self.assertEqual(job_key(body, "if"), DRAFT_SKIP)
         steps = [step for step in ci_steps(body) if step.splitlines()[0] != CPU_SNAPSHOT_ALIAS]
         self.assertGreaterEqual(len(steps), 4)
         cond = "if: github.event_name == 'pull_request'"
@@ -634,10 +688,13 @@ class CodeQLTriggerTest(unittest.TestCase):
     def test_pull_request_paths(self):
         pull_request = self.events.split("  pull_request:\n", 1)[1].split("\n  schedule:", 1)[0]
         declaration = [line for line in map(strip_comment, pull_request.splitlines()) if line.strip()]
-        self.assertEqual(declaration[:2], ["    branches: [main]", "    paths:"])
+        self.assertEqual(
+            declaration[:3],
+            ["    branches: [main]", "    types: [opened, synchronize, reopened, ready_for_review]", "    paths:"],
+        )
         # fnmatchcase có cùng ngữ nghĩa dấu ** của GitHub cho các mẫu này, kể cả dấu /.
         self.assertCountEqual(
-            declaration[2:],
+            declaration[3:],
             [
                 '      - "**.py"',
                 '      - "**.pyi"',
@@ -645,7 +702,7 @@ class CodeQLTriggerTest(unittest.TestCase):
                 "      - .github/workflows/codeql.yml",
             ],
         )
-        patterns = [line.removeprefix("      - ").strip('"') for line in declaration[2:]]
+        patterns = [line.removeprefix("      - ").strip('"') for line in declaration[3:]]
         cases = (
             (("tool.py",), True),
             (("scripts/tools/tool.py",), True),

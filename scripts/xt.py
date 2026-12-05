@@ -6574,33 +6574,13 @@ CI_PENDING = {"PENDING", "EXPECTED", "QUEUED", "IN_PROGRESS", "WAITING", "REQUES
 NOT_RUN_STATES = {"SKIPPED", "NEUTRAL", "CANCELLED", "STALE"}  # GitHub coi required check skipped/neutral là "đạt"
 
 
-CheckRank = Tuple[int, str, int]
-
-
-def _check_rank(started: Any, cid: Any) -> CheckRank:
-    """Thứ hạng "mới nhất" của một bản check (T-2404): thời điểm bắt đầu trước, id sau. Id không đủ: suite cũ còn treo
-    `queued` có thể mang id lớn hơn bản đã chạy xong, và rollup GraphQL (`--pr-json`) không có id. Thiếu thời điểm (vừa
-    xếp hàng, chưa bắt đầu) = mới nhất — chiều chặt: không để bản xanh cũ che lần chạy lại."""
-    has = isinstance(started, str) and bool(started)
-    return (0 if has else 1, started if has else "", cid if type(cid) is int else -1)
-
-
 def _latest_checks(rollup: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Nhiều bản cùng (loại, app, workflow, tên) trên cùng head → chỉ giữ bản xếp hạng cao nhất (`_check_rank`); hoà
-    (không có thời điểm/id để xếp) → giữ cả, như trước. Khác app, khác workflow (rollup GraphQL không có `appId`) hoặc
-    khác nguồn (check-run/commit status) là check khác (AUD-CODE-007)."""
+    """Bản check còn hiệu lực trên head: lần chạy mới của cùng workflow thay lần cũ, rồi mới nhất trong cùng tên
+    (`xt_checks_rank`, T-2404, #1075); khác app/workflow/nguồn là check khác (AUD-CODE-007)."""
+    _sibling_imports()
+    from xt_checks_rank import latest
 
-    def key(c: Dict[str, Any]) -> Tuple[str, str, str, str]:
-        name = str(c.get("name") or c.get("context"))
-        return (str(c.get("__typename")), str(c.get("appId")), str(c.get("workflowName")), name)
-
-    def rank(c: Dict[str, Any]) -> CheckRank:
-        return _check_rank(c.get("startedAt"), c.get("databaseId"))
-
-    best: Dict[Tuple[str, str, str, str], CheckRank] = {}
-    for c in rollup:
-        best[key(c)] = max(best.get(key(c), rank(c)), rank(c))
-    return [c for c in rollup if rank(c) == best[key(c)]]
+    return latest(rollup)
 
 
 def _ci_buckets(
@@ -7766,35 +7746,34 @@ def local_merge_conflicts(
     return files or None  # exit 1 mà không có file: định dạng lạ → không kiểm được
 
 
-def rest_rollup(runs: List[Dict[str, Any]], statuses: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """`statusCheckRollup` dạng GraphQL từ check-run + status REST của head, hàm thuần.
-    Chạy lại một check trên CÙNG head (sửa tiêu đề PR, re-run) tạo check-run mới cùng tên, cùng app: chỉ lần mới nhất
-    (bắt đầu muộn nhất, rồi id lớn nhất — `_check_rank`, T-2404) có hiệu lực, như GitHub tính — lần cũ đỏ từng che lần
-    mới xanh (#58, AUD-HAR-038), bản `queued` treo của suite cũ từng giữ PR ở wait (#208). Khoá gồm app: check
-    cùng tên của app khác là check khác, không được che nhau (AUD-CODE-007)."""
-    latest: Dict[str, Dict[str, Any]] = {}
-    for c in runs:
-        app = c.get("app")
-        key = f"{app.get('id') if isinstance(app, dict) else ''}/{c.get('name')}"
-        if key not in latest or _check_rank(c.get("started_at"), c.get("id")) >= _check_rank(
-            latest[key].get("started_at"), latest[key].get("id")
-        ):
-            latest[key] = c
-    rollup: List[Dict[str, Any]] = [
-        {
-            "__typename": "CheckRun",
-            "name": c.get("name"),
-            "status": str(c.get("status", "")).upper(),
-            "conclusion": str(c.get("conclusion") or "").upper(),
-            **({"startedAt": c["started_at"]} if isinstance(c.get("started_at"), str) else {}),
-            **({"appId": c["app"]["id"]} if isinstance(c.get("app"), dict) and "id" in c["app"] else {}),
-        }
-        for c in latest.values()
-    ]
-    return rollup + [
+def rest_rollup(
+    runs: List[Dict[str, Any]], statuses: List[Dict[str, Any]], flows: Optional[Dict[int, str]] = None
+) -> List[Dict[str, Any]]:
+    """`statusCheckRollup` dạng GraphQL từ check-run + status REST của head, hàm thuần; `flows` = {id suite: workflow}.
+    Nhiều bản cùng tên (re-run, suite mới của cùng workflow): chỉ bản còn hiệu lực (`_latest_checks`: suite mới hơn
+    trước, rồi bắt đầu muộn nhất, id lớn nhất) — lần cũ đỏ từng che lần mới xanh (#58, AUD-HAR-038), bản `queued` treo
+    của suite cũ từng giữ PR ở wait (#208), bản `skipped` của run nháp từng che run đủ (#1075). Check cùng tên của app
+    khác là check khác (AUD-CODE-007)."""
+    _sibling_imports()
+    from xt_checks_rank import rest_entry
+
+    return _latest_checks([rest_entry(c, flows or {}) for c in runs]) + [
         {"__typename": "StatusContext", "context": s.get("context"), "state": str(s.get("state", "")).upper()}
         for s in statuses
     ]
+
+
+def _suite_flows(repo: str, sha: str, runs: List[Dict[str, Any]]) -> Dict[int, str]:
+    """{id suite: workflow} của head khi có tên check ở ≥ 2 suite (#1075); không đọc được → {} (chỉ xếp theo suite)."""
+    _sibling_imports()
+    from xt_checks_rank import shared_suites, suite_workflows
+
+    if not shared_suites(runs):
+        return {}
+    try:
+        return suite_workflows(_gh_api(f"{repo}/actions/runs?head_sha={sha}&per_page=100", True))
+    except (PrInputError, ValueError):
+        return {}
 
 
 def _pr_checkout() -> RepoTarget:
@@ -7866,7 +7845,7 @@ def _pr_rest_details(
     statuses = [
         s for s in _gh_one(f"{repo}/commits/{sha}/status?per_page=100").get("statuses") or [] if isinstance(s, dict)
     ]
-    rollup = rest_rollup(runs, statuses)
+    rollup = rest_rollup(runs, statuses, _suite_flows(repo, sha, runs))
     files = _gh_items(f"{repo}/pulls/{n}/files?per_page=100")
     # Làn derived (ADR-0087): chỉ PR chạm docs/derived/ mới hỏi thêm API; nội dung đọc như dữ liệu, không chạy mã PR.
     derived = _derived().lane(sys.modules[__name__], repo, pr, files) if DERIVED_MODULE.is_file() else None
