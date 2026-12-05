@@ -30,6 +30,7 @@ AGGREGATE = "quality"
 OUTSIDE_QUALITY = {"protection-guard"}  # required check riêng, không phải cổng chất lượng
 CPU_SNAPSHOT_ANCHOR = "&runner-cpu-snapshot"
 CPU_SNAPSHOT_ALIAS = "*runner-cpu-snapshot"
+DRAFT_SKIP = "${{ github.event.pull_request.draft != true }}"  # PR nháp không chạy job nặng
 # T-5064: không workflow nào còn `pull_request_target` — GitHub chặn mặc định ở repo public từ 2026-12-02.
 PR_TARGET_ALLOWED: set[str] = set()
 PR_TARGET_RE = re.compile(r"(?<![\w-])pull_request_target(?![\w-])")
@@ -145,6 +146,15 @@ class QualityAggregateTest(unittest.TestCase):
     def test_quality_needs_every_other_job(self):
         needs = set(flow_list(job_key(self.quality, "needs")))
         self.assertEqual(needs, set(self.jobs) - {AGGREGATE} - OUTSIDE_QUALITY)
+
+    def test_draft_pr_skips_every_quality_child_and_ready_reruns(self):
+        # PR nháp không chạy CI nặng: mọi job con của `quality` có điều kiện nháp, `quality` không (nó phải chạy và ĐỎ vì job
+        # con `skipped` ≠ `success` → không có xanh giả trên PR nháp), `ready_for_review` kích chạy lại khi sẵn sàng.
+        for name in set(self.jobs) - {AGGREGATE} - OUTSIDE_QUALITY:
+            self.assertEqual(job_key(self.jobs[name], "if"), DRAFT_SKIP, name)
+        self.assertNotIn("draft", job_key(self.quality, "if"))
+        workflow = CI.read_text(encoding="utf-8")
+        self.assertIn("types: [opened, synchronize, reopened, ready_for_review]", workflow)
 
     def test_quality_fails_on_any_non_success(self):
         # Kiểm toàn bộ `needs` (không liệt kê tay từng job — thêm job không thể quên kiểm kết quả của nó).
@@ -306,7 +316,9 @@ class GateFanOutTest(unittest.TestCase):
     def test_test_main_exits_early_per_step_when_not_pr(self):
         # T-5047: trên push/dispatch `main`, `test` đã chạy trên nhánh `main` → test-main bỏ qua ở CẤP BƯỚC.
         body = self.jobs["test-main"]
-        self.assertEqual(job_key(body, "if"), "")  # không `if:` cấp job: skipped ≠ success cho `quality`
+        # Cấp job chỉ có điều kiện nháp (PR nháp không chạy CI; skipped ≠ success nên `quality` đỏ ở PR nháp). Không điều kiện
+        # theo sự kiện ở cấp job: bỏ theo sự kiện làm job `skipped` ở push/dispatch rồi `quality` đỏ oan.
+        self.assertEqual(job_key(body, "if"), DRAFT_SKIP)
         steps = [step for step in ci_steps(body) if step.splitlines()[0] != CPU_SNAPSHOT_ALIAS]
         self.assertGreaterEqual(len(steps), 4)
         cond = "if: github.event_name == 'pull_request'"
@@ -634,10 +646,13 @@ class CodeQLTriggerTest(unittest.TestCase):
     def test_pull_request_paths(self):
         pull_request = self.events.split("  pull_request:\n", 1)[1].split("\n  schedule:", 1)[0]
         declaration = [line for line in map(strip_comment, pull_request.splitlines()) if line.strip()]
-        self.assertEqual(declaration[:2], ["    branches: [main]", "    paths:"])
+        self.assertEqual(
+            declaration[:3],
+            ["    branches: [main]", "    types: [opened, synchronize, reopened, ready_for_review]", "    paths:"],
+        )
         # fnmatchcase có cùng ngữ nghĩa dấu ** của GitHub cho các mẫu này, kể cả dấu /.
         self.assertCountEqual(
-            declaration[2:],
+            declaration[3:],
             [
                 '      - "**.py"',
                 '      - "**.pyi"',

@@ -7,6 +7,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    # PR nháp không chạy (job có `if: draft != true`); `ready_for_review` chạy khi PR sẵn sàng.
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "**.py"
       - "**.pyi"
@@ -21,6 +23,7 @@ permissions:
 jobs:
   analyze:
     name: codeql
+    if: ${{ github.event.pull_request.draft != true }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
