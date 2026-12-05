@@ -5601,7 +5601,38 @@ class CiLatestSuiteTest(unittest.TestCase):
         self.assertEqual(xt._latest_checks(once), once)
         self.assertEqual([c["status"] for c in once if c["name"] == "quality"], ["QUEUED"])
 
+    def test_ci_latest_suite_old_cancelled_only_waits_never_green(self):
+        # Bản CANCELLED (base coi là đỏ; job quá timeout-minutes cũng ra CANCELLED) chỉ có ở run cũ: chờ, không bỏ → không xanh giả
+        for dead in ("CANCELLED", "STALE"):
+            with self.subTest(dead=dead):
+                rollup = [
+                    gq(100, "CI", "e2e", "COMPLETED", dead, "10:00"),
+                    gq(100, "CI", "lint", "COMPLETED", "SUCCESS", "10:00"),
+                    gq(101, "CI", "lint", "COMPLETED", "SUCCESS", "10:05"),
+                ]
+                verdict = self.blocker(rollup)
+                self.assertIsNotNone(verdict)
+                self.assertEqual(verdict[0], "wait")
+        # đối chứng: bản xanh/bỏ qua chỉ có ở run cũ vẫn bị bỏ (tên matrix chưa mở rộng không chờ mãi)
+        for quiet in ("SUCCESS", "SKIPPED", "NEUTRAL"):
+            with self.subTest(quiet=quiet):
+                rollup = [
+                    gq(100, "CI", "e2e", "COMPLETED", quiet, "10:00"),
+                    gq(101, "CI", "lint", "COMPLETED", "SUCCESS", "10:05"),
+                ]
+                self.assertIsNone(self.blocker(rollup))
+
     def test_ci_latest_suite_helpers(self):
+        # cùng workflow khác sự kiện (push + pull_request) → hai định danh khác nhau, không thay nhau
+        events: list[Any] = [
+            {
+                "workflow_runs": [
+                    {"check_suite_id": 1, "workflow_id": 7, "event": "push"},
+                    {"check_suite_id": 2, "workflow_id": 7, "event": "pull_request"},
+                ]
+            }
+        ]
+        self.assertEqual(xt_checks_rank.suite_workflows(events), {1: "workflow:7:push", 2: "workflow:7:pull_request"})
         self.assertEqual(xt_checks_rank.run_order({"detailsUrl": "https://x/actions/runs/42"}), 42)
         self.assertEqual(xt_checks_rank.run_order({"checkSuiteId": 7, "detailsUrl": ".../actions/runs/42/job/1"}), 7)
         self.assertEqual(xt_checks_rank.run_order({"detailsUrl": "https://ci.example/build/9"}), -1)
