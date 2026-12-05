@@ -13,8 +13,9 @@ import re
 from typing import Any
 
 RUN_RE = re.compile(r"/actions/runs/(\d+)(?:/|$)")
-# Bản chỉ có ở lần chạy cũ mà không chặn gì (xanh, bị bỏ qua, bị huỷ vì lần mới thay) → bỏ hẳn.
-SUPERSEDED_QUIET = {"SUCCESS", "SKIPPED", "NEUTRAL", "CANCELLED", "STALE"}
+# Bản chỉ có ở lần chạy cũ mà không chặn gì (xanh, bị bỏ qua) → bỏ hẳn. CANCELLED/STALE KHÔNG nằm đây: bản khởi
+# `CI_RED` ở base và job quá `timeout-minutes` cũng ra CANCELLED — bỏ đi là xanh giả; chúng thành `QUEUED` (chờ).
+SUPERSEDED_QUIET = {"SUCCESS", "SKIPPED", "NEUTRAL"}
 
 Rank = tuple[int, int, str, int]
 Key = tuple[str, str, str, str]
@@ -128,5 +129,9 @@ def suite_workflows(pages: list[Any]) -> dict[int, str]:
     for page in pages:
         for run in page.get("workflow_runs") or [] if isinstance(page, dict) else []:
             if isinstance(run, dict) and type(run.get("check_suite_id")) is int and run.get("workflow_id") is not None:
-                out[run["check_suite_id"]] = f"workflow:{run['workflow_id']}"
+                event = run.get("event")
+                # Cùng workflow nhưng khác sự kiện (push + pull_request trên một head) là hai dòng chạy độc lập.
+                out[run["check_suite_id"]] = f"workflow:{run['workflow_id']}" + (
+                    f":{event}" if isinstance(event, str) else ""
+                )
     return out
