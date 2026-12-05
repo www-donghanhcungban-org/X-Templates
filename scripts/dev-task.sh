@@ -52,6 +52,14 @@
 #   e2e [I N] = suite E2E: `e2e_setup` (cài trình duyệt…) rồi `e2e` với XT_SHARD="I/N" (mặc định 1/1 — agent chạy tay
 #          được); `off` → bỏ qua exit 0; `whole` mà I > 1 → bỏ qua (không chạy trùng cả suite N lần).
 #
+# Hàng đợi DevQueue (`devq`, hàng việc công bằng cục bộ theo người dùng; mỗi lần một việc nặng): task nặng (gate, gate-fast,
+#   gate-par, test, test-shard, test-combine, test-weights, e2e) tự chạy lại qua `devq run` để nhiều phiên AI cùng máy không
+#   tranh CPU. Chỉ khi CI chưa đặt, DEVQUEUE_JOB_ID chưa đặt (đã ở trong job devq → không lồng), XT_DEVQ khác `off`, có
+#   `devq` trên PATH và daemon trả lời (`devq status --json`). Fail-open: thiếu devq hoặc daemon tắt → chạy thẳng như cũ.
+#   XT_DEVQ=off      tắt hẳn việc xếp hàng.
+#   XT_DEVQ_MEMORY   ngân sách bộ nhớ khai cho job (mặc định 8G).
+#   XT_DEVQ_TIMEOUT  hạn chạy của job tính bằng giây (mặc định 1800).
+#
 # Dùng: scripts/dev-task.sh <task>
 set -uo pipefail
 
@@ -87,6 +95,17 @@ if [ -z "$TASK" ]; then
   log "thiếu tên task. Dùng: dev-task.sh format|lint|typecheck|test|build|gate|gate-fast|gate-par|test-shard|test-combine|test-weights|test-mode|e2e-mode|e2e|require|setup|bootstrap"
   exit 2
 fi
+
+# Xếp hàng task nặng qua DevQueue (xem đầu tệp). Không bao giờ làm hỏng task: mọi điều kiện thiếu → chạy thẳng.
+case "$TASK" in
+  gate | gate-fast | gate-par | test | test-shard | test-combine | test-weights | e2e)
+    if [ -z "${CI:-}" ] && [ -z "${DEVQUEUE_JOB_ID:-}" ] && [ "${XT_DEVQ:-}" != off ] \
+      && command -v devq >/dev/null 2>&1 && devq status --json >/dev/null 2>&1; then
+      case "$0" in /*) _self="$0" ;; *) _self="$PWD/$0" ;; esac
+      log "xếp hàng '$TASK' qua DevQueue (XT_DEVQ=off để chạy thẳng)"
+      exec devq run --memory "${XT_DEVQ_MEMORY:-8G}" --timeout "${XT_DEVQ_TIMEOUT:-1800}" -- "$_self" "$@"
+    fi ;;
+esac
 
 # Sổ lịch sử chạy (T-5251, D-710): gate/gate-fast/test/test-weights nối một dòng vào sổ cục bộ (gitignore) khi thoát.
 # Fail-open: vắng mô-đun/python hỏng/lỗi ghi đều bỏ qua và không đổi mã thoát; XT_HISTORY=off hoặc ở CI thì không ghi.
