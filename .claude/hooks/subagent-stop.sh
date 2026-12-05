@@ -3,10 +3,10 @@
 # "lệnh + exit code" (vd `exit 0`, `exit code: 1`, `rc=0`) → `{"decision": "block"}`: subagent làm tiếp và bổ sung bằng
 # chứng (P1 — "xanh" phải kèm exit code). Báo cáo lấy theo thứ tự: `tool_input.message` của lời gọi `SubagentHandback`
 # (Auto, Claude Code ≥ 2.1.271 — khi đó `last_assistant_message` chỉ là lời kết; `subagent-handback.sh` lưu theo
-# session_id + agent_id, hook này đọc rồi xoá — T-5262; bản lưu là của lần chạy trước khi `agent_transcript_path` có
-# lời nhắc mới (lượt `user` không phải tool_result/isMeta) sau giờ lưu, hoặc lời gọi `SubagentHandback` cuối có
-# `tool_use_id` khác → bỏ, không dùng cho lần này — T-5277; không đọc được transcript thì giữ bản lưu như cũ)
-# → `last_assistant_message` → lượt assistant cuối của
+# session_id + agent_id, hook này đọc rồi xoá — T-5262; bản lưu là của lần chạy trước khi trong `agent_transcript_path`
+# assistant còn gọi tool SAU lời gọi `SubagentHandback` mang đúng `tool_use_id` của bản lưu — bản lưu không có id thì
+# khi có lời gọi tool mang timestamp sau giờ lưu — → bỏ, không dùng cho lần này — T-5277; transcript thiếu, không phải
+# tệp thường, chưa có lời gọi đó thì giữ bản lưu như cũ) → `last_assistant_message` → lượt assistant cuối của
 # `agent_transcript_path`. Chặn MỘT lần: lượt do chính hook này kích (`stop_hook_active`) thì cho dừng — phiên chính vẫn
 # kiểm bằng `loop record`, không để subagent kẹt vòng. Subagent khác, payload rác, không đọc được báo cáo, thiếu python3
 # → không in gì (fail-open). Luôn exit 0.
@@ -37,42 +37,53 @@ def transcript_text(path):
 
 
 def epoch(ts):
+    """Giờ ISO 8601 → giây epoch; không có múi giờ thì coi là UTC (transcript ghi `Z`). Hỏng → None."""
     try:
-        return datetime.datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
+        t = datetime.datetime.fromisoformat(ts.replace("Z", "+00:00"))
     except (AttributeError, TypeError, ValueError):
         return None
+    return (t if t.tzinfo else t.replace(tzinfo=datetime.timezone.utc)).timestamp()
 
 
 def handback_stale(rec, path):
-    """Bản lưu là của lần chạy trước (T-5277): transcript có lời nhắc sau giờ lưu, hoặc hand-back cuối mang id khác.
-    Không đọc được transcript → không có bằng chứng → coi là còn mới (giữ hành vi T-5262)."""
-    last_id, last_prompt = None, None
-    try:
-        fh = open(path, encoding="utf-8", errors="replace")
-    except OSError:
+    """Bản lưu là của lần chạy trước cùng `agent_id` (T-5277): sau lời gọi `SubagentHandback` mang `tool_use_id` của
+    bản lưu, assistant còn gọi tool (lần chạy sau đã làm tiếp); bản lưu không có id thì một lời gọi tool mang timestamp
+    sau `saved_at`. Dựa vào lời gọi tool chứ không vào lượt `user`: việc giao tiếp và thông báo nền đều là lượt `isMeta`.
+    Không có bằng chứng (transcript thiếu, không phải tệp thường, lời gọi chưa ghi kịp) → còn mới, như T-5262."""
+    tid, saved = rec.get("tool_use_id"), rec.get("saved_at")
+    tid = tid if isinstance(tid, str) and tid else None
+    if tid is None and (isinstance(saved, bool) or not isinstance(saved, (int, float))):
         return False
-    with fh:
+    try:
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
+    except (OSError, ValueError):
+        return False
+    if not stat.S_ISREG(os.fstat(fd).st_mode):  # FIFO/thiết bị/thư mục: không đọc (FIFO không bên ghi làm treo)
+        os.close(fd)
+        return False
+    with os.fdopen(fd, encoding="utf-8", errors="replace") as fh:
+        seen = False
         for line in fh:
             try:
                 e = json.loads(line)
             except ValueError:
                 continue
-            m = e.get("message") if isinstance(e, dict) else None
+            if not isinstance(e, dict) or e.get("type") != "assistant":
+                continue
+            m = e.get("message")
             parts = m.get("content") if isinstance(m, dict) else None
-            if e.get("type") == "assistant" and isinstance(parts, list):
-                for p in parts:
-                    if isinstance(p, dict) and p.get("type") == "tool_use" and p.get("name") == "SubagentHandback":
-                        last_id = p.get("id") if isinstance(p.get("id"), str) else last_id
-            elif e.get("type") == "user" and not e.get("isMeta") and (
-                isinstance(parts, str)
-                or (isinstance(parts, list) and any(isinstance(p, dict) and p.get("type") == "text" for p in parts))
-            ):
+            calls = [p for p in parts if isinstance(p, dict) and p.get("type") == "tool_use"] if isinstance(parts, list) else []
+            if not calls:
+                continue
+            if tid is None:
                 ts = epoch(e.get("timestamp"))
-                last_prompt = ts if ts is not None else last_prompt
-    tid, saved = rec.get("tool_use_id"), rec.get("saved_at")
-    if isinstance(tid, str) and last_id is not None and last_id != tid:
-        return True
-    return isinstance(saved, (int, float)) and last_prompt is not None and last_prompt > saved
+                if ts is not None and ts > saved:
+                    return True
+            elif seen:
+                return True
+            else:
+                seen = any(p.get("id") == tid for p in calls)
+    return False
 
 
 def handback_text(d):
