@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import argparse
+import datetime
 import hashlib
 import json
+import math
+import os
 import re
 import shutil
+import sys
 import tempfile
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -24,8 +29,12 @@ class Core(xt_release_ops.Core, Protocol):
     DEPLOY_ENV_DROP_PREFIX: tuple[str, ...]
     DEPLOY_ENV_SYSTEM: tuple[str, ...]
     GO_GIT_KEEP_ENV: tuple[str, ...]
+    DEPLOY_ENV_NAME: re.Pattern[str]
     _go_git: Callable[..., str]
     _validate_deploy_ledger: Callable[[Any], Doc]
+    _deploy_subject_ok: Callable[[Any], bool]
+    _autonomy: Callable[..., tuple[int, list[str]]]
+    now_iso: Callable[[], str]
 
 
 # Danh sách khai tường minh cho phép một số tuỳ chọn trình thông dịch đã bị lọc khỏi môi trường thừa kế.
@@ -203,3 +212,150 @@ def approve_candidate(core: Core, base: Path, env: str, subject: Doc, ledger: Do
     origin = production_authority(core, base, env, subject["head"], ledger)
     if not xt_release_ops.protected_signoff(core, base, origin, subject):
         raise ValueError("chữ ký GO cho ứng viên không còn hiệu lực trên nhánh mặc định")
+
+
+def print_status(core: Core, ledger: Doc) -> None:
+    """Đầu ra chữ của `deploy status` (chuyển từ xt.py, D-740)."""
+    if not ledger["envs"]:
+        print("Chưa có biên nhận triển khai.")
+    for env, state in sorted(ledger["envs"].items()):
+        if state["unknown"]:
+            print(f"{env}: chưa rõ bản đang phục vụ")
+        elif state["current"] is None:
+            print(f"{env}: chưa có biên nhận")
+        else:
+            current = state["current"]
+            print(f"{env}: {current['result']} {current['subject']['digest']}")
+
+
+def metrics(core: Core, ledger: Doc) -> dict[str, Doc]:
+    """Tính số liệu từ các biên nhận còn giữ trong sổ, theo cùng bộ lọc với đầu ra trạng thái; sự kiện canary không phải
+    một lần chạy deploy nên không tính ở đây."""
+    grouped: dict[str, list[Doc]] = {name: [] for name in ledger["envs"]}
+    for receipt in ledger["events"]:
+        if receipt.get("kind") != CANARY_KIND:
+            grouped.setdefault(receipt["env"], []).append(receipt)
+    return {
+        name: {
+            "runs": len(events),
+            "rollback_rate": sum(event["result"] == "rolled_back" for event in events) / len(events) if events else 0.0,
+            "durations_seconds": [
+                (
+                    datetime.datetime.fromisoformat(event["finished"])
+                    - datetime.datetime.fromisoformat(event["started"])
+                ).total_seconds()
+                for event in events
+            ],
+        }
+        for name, events in grouped.items()
+    }
+
+
+def dev_receipt(core: Core, candidate: Doc, artifacts: list[Doc], prior: str) -> Doc:
+    """Biên nhận khởi đầu của một lần chạy; `env`/`url` của môi trường cấu hình riêng ghi đè sau (chuyển từ xt.py)."""
+    run_id = os.environ.get("GITHUB_RUN_ID", "")
+    repo = os.environ.get("GITHUB_REPOSITORY", "")
+    on_ci = os.environ.get("GITHUB_ACTIONS") == "true" and run_id.isdecimal()
+    return {
+        "env": "dev",
+        "subject": candidate,
+        "artifacts": artifacts,
+        "started": core.now_iso(),
+        "previous_digest": prior or None,
+        "url": "http://127.0.0.1:4317",
+        "deploy": None,
+        "rollback": None,
+        "smoke": None,
+        "served_digest": None,
+        "runner": {
+            "kind": "ci" if on_ci else "local",
+            "run_id": run_id if on_ci else None,
+            "run_url": f"https://github.com/{repo}/actions/runs/{run_id}"
+            if on_ci and re.fullmatch(r"[\w.-]+/[\w.-]+", repo)
+            else None,
+        },
+        "session": None,
+    }
+
+
+# Canary (SPEC-l4-canary, ADR-0136): xt.py chỉ giữ móc (sổ nhận `envs.<E>.canary` và sự kiện `kind: canary`, rẽ nhánh
+# ở `_dev_execute`, khoá trong HARD_GATED_KEYS); hình dạng, trình tự và cổng SLO nằm ở đây (D-740).
+CANARY_KIND = "canary"
+CANARY_STATES = ("canary", "promoted", "rolled_back", "halted", "halt_failed")
+CANARY_REASONS = ("slo_p95", "slo_error", "unknown_metrics", "shift_failed", "smoke_failed", "expired", None)
+CANARY_FIELDS = frozenset(
+    {"state", "subject", "percent", "window_minutes", "started", "decided", "reason", "by", "thresholds"}
+)
+CANARY_THRESHOLDS = frozenset({"p95_ms", "error_pct", "min_requests"})
+
+
+def _whole(value: Any, low: int, high: int) -> bool:
+    return type(value) is int and low <= value <= high
+
+
+def _positive(value: Any) -> bool:
+    return type(value) in (int, float) and math.isfinite(value) and value > 0
+
+
+def _thresholds_problem(value: Any) -> str:
+    if not isinstance(value, dict) or value.keys() != CANARY_THRESHOLDS:
+        return "`thresholds` cần `p95_ms`, `error_pct` và `min_requests`"
+    error = value["error_pct"]
+    if not _positive(value["p95_ms"]) or not _positive(error) or error > 100:
+        return "`thresholds` cần `p95_ms` > 0 và `error_pct` trong (0, 100]"
+    return "" if _whole(value["min_requests"], 1, sys.maxsize) else "`thresholds.min_requests` cần số nguyên ≥ 1"
+
+
+def canary_problem(core: Core, canary: Any) -> str:
+    """`envs.<E>.canary` (SPEC-l4-canary §2.6): null hoặc object đúng hình; "" = hợp lệ."""
+    if canary is None:
+        return ""
+    if not isinstance(canary, dict) or canary.keys() != CANARY_FIELDS:
+        return "canary cần đúng các trường của SPEC-l4-canary §2.6"
+    if canary["state"] not in CANARY_STATES or not core._deploy_subject_ok(canary["subject"]):
+        return "canary có `state` hoặc `subject` sai"
+    if not _whole(canary["percent"], 1, 50) or not _whole(canary["window_minutes"], 1, 1440):
+        return "canary cần `percent` 1–50 và `window_minutes` 1–1440"
+    decided = canary["decided"]
+    if core._deploy_utc(canary["started"]) is None or (decided is not None and core._deploy_utc(decided) is None):
+        return "canary cần `started`/`decided` dạng UTC ISO 8601"
+    if canary["reason"] not in CANARY_REASONS or canary["by"] not in ("human", "agent", None):
+        return "canary có `reason` hoặc `by` sai"
+    return _thresholds_problem(canary["thresholds"])
+
+
+def canary_event_problem(core: Core, event: Doc) -> str:
+    """Sự kiện `kind: canary` trong `events`: một lần chuyển trạng thái, cùng hình `envs.<E>.canary` kèm `env`."""
+    env = event.get("env")
+    if not isinstance(env, str) or not core.DEPLOY_ENV_NAME.fullmatch(env):
+        return "sự kiện canary cần `env` hợp lệ"
+    return canary_problem(core, {key: value for key, value in event.items() if key not in ("kind", "env")})
+
+
+def canary_config(core: Core, env: str, config: Mapping[str, str], slot: Doc) -> dict[str, str] | None:
+    """Khoá `canary_*` khi `env` thuộc `canary_envs` và `merge_autonomy` ≥ L4; None = đường deploy cũ (S-816).
+    Gọi sau `_deploy_authorized_head`: mọi env khác `dev` đã qua `remote_authority`, buộc xt.yaml của lần chạy trùng
+    bản ở nhánh chính của remote — khoá ở đây là khoá nhánh chính (§2.1, S-808). Đang có canary → từ chối (S-810)."""
+    if (slot.get("canary") or {}).get("state") == "canary":
+        raise core.DeployError(f"{env} đang có canary chạy — quyết bằng `deploy canary` hoặc dừng bằng `deploy halt`")
+    if env == "dev" or env not in config.get("canary_envs", "").split() or core._autonomy(dict(config))[0] < 4:
+        return None
+    return {key: value for key, value in config.items() if key.startswith("canary_")}
+
+
+def canary_run(core: Core, driver: Any, ledger: Doc, slot: Doc, target: Doc | None, receipt: Doc, config: Doc) -> Any:
+    """Điểm cắm trình tự canary của `deploy run` (§2.3), thay bước áp dụng; trả (receipt, ok) như `_dev_execute`.
+    T-5255 làm thật. Tới khi đó từ chối trước khi đụng môi trường: dự án đã khai canary thì không lặng lẽ lên 100%."""
+    raise core.DeployError(f"canary cho {driver.environment} chưa có ở bản khung này (T-5255) — không triển khai")
+
+
+def cmd_canary(core: Core, args: argparse.Namespace) -> int:
+    """`deploy canary --env E` (§2.4); T-5256 làm thật."""
+    print(f"✗ deploy canary: chưa có ở bản khung này (T-5256), env={args.env}", file=sys.stderr)
+    return 2
+
+
+def cmd_halt(core: Core, args: argparse.Namespace) -> int:
+    """`deploy halt --env E` (§2.5); T-5257 làm thật."""
+    print(f"✗ deploy halt: chưa có ở bản khung này (T-5257), env={args.env}", file=sys.stderr)
+    return 2

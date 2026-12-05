@@ -7414,19 +7414,24 @@ HARD_GATED_KEYS = (
     "worker_max_turns",
     "worker_max_parallel",
     "worker_max_reassign",
-)  # khoá chỉ người đổi: ngoại lệ cứng (ADR-0020), quyền tự duyệt giai đoạn (ADR-0069) và tự ký phát hành (ADR-0074)
+    *("canary_envs", "canary_percent", "canary_window_minutes"),
+    *("canary_slo_p95_ms", "canary_slo_error_pct", "canary_slo_min_requests"),
+)  # khoá chỉ người đổi: ngoại lệ cứng (ADR-0020), quyền tự duyệt giai đoạn (ADR-0069), tự ký phát hành (ADR-0074), canary
+HARD_GATED_PREFIXES = ("canary_shift_", "canary_metrics_")  # khoá theo môi trường `canary_*_<env>` (ADR-0136 §2)
 
 
 def _hard_key_lines(text: str) -> List[str]:
-    """Mọi lần xuất hiện (`khoá=giá trị`) của các khoá `HARD_GATED_KEYS` (cùng `YAML_KEY_RE`/`yaml_scalar` với
-    `merge_hard_mode`), theo thứ tự — không chỉ giá trị hiệu lực: khoá lặp bị dòng sau che vẫn đổi được kết quả sau merge
-    3 chiều (review #105). `stage_approval` (ADR-0069) cùng mức tin cậy với `merge_hard_exceptions` (review harden F3)."""
-    found = (m for m in map(YAML_KEY_RE.match, text.splitlines()) if m and m[1] in HARD_GATED_KEYS)
-    return [f"{m[1]}={yaml_scalar(m[2])}" for m in found]
+    """Mọi lần xuất hiện (`khoá=giá trị`) của các khoá `HARD_GATED_KEYS`/`HARD_GATED_PREFIXES` (cùng `YAML_KEY_RE`/
+    `yaml_scalar` với `merge_hard_mode`), theo thứ tự — không chỉ giá trị hiệu lực: khoá lặp bị dòng sau che vẫn đổi được
+    kết quả sau merge 3 chiều (review #105). `stage_approval` (ADR-0069) cùng mức tin cậy với `merge_hard_exceptions`."""
+    found = (m for m in map(YAML_KEY_RE.match, text.splitlines()) if m)
+    hit = (m for m in found if m[1] in HARD_GATED_KEYS or m[1].startswith(HARD_GATED_PREFIXES))
+    return [f"{m[1]}={yaml_scalar(m[2])}" for m in hit]
 
 
 def _hard_key_repeated(lines: List[str]) -> bool:
-    return any(sum(1 for ln in lines if ln.split("=", 1)[0] == k) > 1 for k in HARD_GATED_KEYS)
+    names = [ln.split("=", 1)[0] for ln in lines]
+    return len(names) != len(set(names))
 
 
 def project_prefix() -> str:
@@ -15829,8 +15834,11 @@ def _deploy_ledger_error(where: str, why: str) -> DeployError:
 
 def _check_deploy_state(env: str, state: Any) -> None:
     where = f"envs.{env}"
-    if not isinstance(state, dict) or state.keys() != {"current", "previous", "unknown"}:
+    if not isinstance(state, dict) or state.keys() - {"canary"} != {"current", "previous", "unknown"}:
         raise _deploy_ledger_error(where, "cần `current`, `previous` và `unknown`")
+    why = _xd("canary_problem", state["canary"]) if "canary" in state else ""  # SPEC-l4-canary §2.6
+    if why:
+        raise _deploy_ledger_error(f"{where}.canary", why)
     if type(state["unknown"]) is not bool or (state["unknown"] and state["current"] is not None):
         raise _deploy_ledger_error(where, "`unknown` phải là boolean và nếu true thì `current` phải là null")
     for key in ("current", "previous"):
@@ -15871,43 +15879,11 @@ def _validate_deploy_ledger(ledger: Any) -> Dict[str, Any]:
             raise _deploy_ledger_error("envs", "tên môi trường sai")
         _check_deploy_state(env, state)
     for index, receipt in enumerate(ledger["events"]):
-        why = _deploy_receipt_problem(receipt)
+        canary = isinstance(receipt, dict) and receipt.get("kind") == "canary"
+        why = _xd("canary_event_problem", receipt) if canary else _deploy_receipt_problem(receipt)
         if why:
             raise _deploy_ledger_error(f"events[{index}]", why)
     return ledger
-
-
-def _print_deploy_status(ledger: Dict[str, Any]) -> None:
-    if not ledger["envs"]:
-        print("Chưa có biên nhận triển khai.")
-    for env, state in sorted(ledger["envs"].items()):
-        if state["unknown"]:
-            print(f"{env}: chưa rõ bản đang phục vụ")
-        elif state["current"] is None:
-            print(f"{env}: chưa có biên nhận")
-        else:
-            current = state["current"]
-            print(f"{env}: {current['result']} {current['subject']['digest']}")
-
-
-def _deploy_metrics(ledger: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
-    """Tính số liệu từ các sự kiện còn giữ trong sổ, theo cùng bộ lọc với đầu ra trạng thái."""
-    grouped: Dict[str, List[Dict[str, Any]]] = {name: [] for name in ledger["envs"]}
-    for receipt in ledger["events"]:
-        grouped.setdefault(receipt["env"], []).append(receipt)
-    return {
-        name: {
-            "runs": len(events),
-            "rollback_rate": sum(event["result"] == "rolled_back" for event in events) / len(events) if events else 0.0,
-            "durations_seconds": [
-                (
-                    _dt.datetime.fromisoformat(event["finished"]) - _dt.datetime.fromisoformat(event["started"])
-                ).total_seconds()
-                for event in events
-            ],
-        }
-        for name, events in grouped.items()
-    }
 
 
 DEV_DRIVER = "node scripts/dev-preview.mjs"
@@ -16125,32 +16101,6 @@ class DevPreview:
         return smoke, digest if step["exit_code"] == 0 else None
 
 
-def _dev_receipt(candidate: dict[str, Any], artifacts: list[dict[str, Any]], prior: str) -> dict[str, Any]:
-    run_id = os.environ.get("GITHUB_RUN_ID", "")
-    repo = os.environ.get("GITHUB_REPOSITORY", "")
-    on_ci = os.environ.get("GITHUB_ACTIONS") == "true" and run_id.isdecimal()
-    return {
-        "env": "dev",
-        "subject": candidate,
-        "artifacts": artifacts,
-        "started": now_iso(),
-        "previous_digest": prior or None,
-        "url": "http://127.0.0.1:4317",
-        "deploy": None,
-        "rollback": None,
-        "smoke": None,
-        "served_digest": None,
-        "runner": {
-            "kind": "ci" if on_ci else "local",
-            "run_id": run_id if on_ci else None,
-            "run_url": f"https://github.com/{repo}/actions/runs/{run_id}"
-            if on_ci and re.fullmatch(r"[\w.-]+/[\w.-]+", repo)
-            else None,
-        },
-        "session": None,
-    }
-
-
 def _dev_restore(driver: DevPreview, receipt: dict[str, Any], explicit: bool) -> bool:
     step, _ = driver.invoke("rollback")
     receipt["rollback"] = step
@@ -16292,6 +16242,7 @@ def _dev_execute(
     env_pass = deploy_env_pass(config)
     approved = _deploy_authorized_head(base, env, commands, ledger, env_pass)
     slot = ledger["envs"].get(env, {"current": None, "previous": None, "unknown": False})
+    canary = None if explicit else _xd("canary_config", env, config, slot)  # None: đường cũ (SPEC-l4-canary S-816)
     current, previous = slot["current"], slot["previous"]
     if explicit:
         if previous is None:
@@ -16302,7 +16253,7 @@ def _dev_execute(
         subject, artifacts = _dev_candidate(base, packed=packed)
         target = current or previous
     prior_digest = target["subject"]["digest"] if target else ""
-    receipt = _dev_receipt(subject, artifacts, prior_digest)
+    receipt = _xd("dev_receipt", subject, artifacts, prior_digest)
     deploy_command_env(os.environ, env_pass)  # thiếu biến đã khai → dừng TRƯỚC khi đụng môi trường
     driver = DevPreview(base, state, timeout, subject, prior_digest, approved_head=approved, env_pass=env_pass)
     if not packed:
@@ -16314,7 +16265,9 @@ def _dev_execute(
         check, _ = driver.invoke("candidate")
         if check["exit_code"]:
             raise DeployError("không xác nhận được dist/app.tgz từ mã hiện tại; chạy pnpm build rồi thử lại")
-
+    if canary is not None:
+        receipt, ok = _xd("canary_run", driver, ledger, slot, target, receipt, canary)
+        return receipt, ok
     ok = _apply_deployment(driver, ledger, slot, target, receipt, explicit)
     receipt["finished"] = now_iso()
     if receipt["result"] == "deployed":
@@ -16372,9 +16325,9 @@ def cmd_deploy_status(args: argparse.Namespace) -> int:
         ledger["envs"] = {name: state for name, state in ledger["envs"].items() if name == env}
         ledger["events"] = [receipt for receipt in ledger["events"] if receipt["env"] == env]
     if args.json:
-        print(json.dumps({**ledger, "metrics": _deploy_metrics(ledger)}))
+        print(json.dumps({**ledger, "metrics": _xd("metrics", ledger)}))
     else:
-        _print_deploy_status(ledger)
+        _xd("print_status", ledger)
     return 0
 
 
@@ -22847,6 +22800,12 @@ def _sibling_imports(name: str = "", missing: Any = None) -> Any:
     return importlib.import_module(name) if name and sibling_exists(f"{name}.py") else missing
 
 
+def _xd(name: str, *args: Any) -> Any:
+    """`xt_deploy.<name>(core, *args)`: phần triển khai nằm ở module riêng, xt.py chỉ giữ móc (trần dòng, D-740)."""
+    _sibling_imports()
+    return getattr(importlib.import_module("xt_deploy"), name)(sys.modules[__name__], *args)
+
+
 def _derived() -> Any:
     """`xt_derived` (ADR-0087) nạp một lần theo đường tệp cạnh xt.py — không đổi `sys.path` lúc dựng parser."""
     module = sys.modules.get("xt_derived")
@@ -23162,6 +23121,13 @@ def build_parser() -> argparse.ArgumentParser:
         action.add_argument("--env", required=True, help="môi trường trong deploy_envs")
         action.add_argument("--json", action="store_true", help="in receipt schema 1")
         action.set_defaults(fn=cmd_deploy_dev)
+    dc = dsub.add_parser("canary", allow_abbrev=False, help="cổng SLO của canary (SPEC-l4-canary)")
+    dc.add_argument("--env", required=True, help="môi trường trong canary_envs")
+    dc.add_argument("--json", action="store_true", help="in kết quả dạng JSON")
+    dc.set_defaults(fn=lambda a: int(_xd("cmd_canary", a)))
+    dh = dsub.add_parser("halt", allow_abbrev=False, help="kill switch của canary (SPEC-l4-canary)")
+    dh.add_argument("--env", required=True, help="môi trường trong canary_envs")
+    dh.set_defaults(fn=lambda a: int(_xd("cmd_halt", a)))
     prg = sub.add_parser(
         "registry",
         help="registry sản phẩm đích: lệch core/gói so với VERSION khung, ngoại lệ hết hạn (ADR-0068 lát E)",

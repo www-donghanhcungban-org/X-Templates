@@ -112,6 +112,65 @@ class ProductionDeployTest(GithubFixture, ReleaseCase):
         self.assertEqual(self.call(op="rollback")["served_digest"], a["served_digest"])
         self.assertEqual((self.state / "live.bin").read_bytes(), b"A")
 
+    def canary_keys(self, extra):
+        self.enterContext(mock.patch.dict(os.environ, {"DEPLOY_TEST_HOST_ONLY": "fixture"}))
+        config = self.repo / "xt.yaml"
+        config.write_text(config.read_text() + extra)
+        self.commit()  # ứng viên dev tính content trên cây đã commit
+        self.candidate(b"A")
+
+    def test_canary_keys_below_l4_keep_the_old_path(self):
+        # T-5279 (SPEC-l4-canary S-816, §2.7): dưới L4 → đường deploy cũ dù đã khai canary_envs.
+        self.canary_keys("merge_autonomy: L3\ncanary_envs: prod\ncanary_percent: 10\n")
+        self.assertEqual(self.call()["result"], "deployed")
+
+    def test_env_outside_canary_envs_keeps_the_old_path(self):
+        self.canary_keys("merge_autonomy: L4\ncanary_envs: edge\n")
+        self.assertEqual(self.call()["result"], "deployed")
+
+    def test_canary_hook_at_l4_refuses_before_touching_the_target(self):
+        # L4 + env thuộc canary_envs → điểm cắm canary; tới khi T-5255 làm trình tự thật thì từ chối, không đụng đích.
+        self.canary_keys("merge_autonomy: L4\ncanary_envs: dev prod\ncanary_percent: 10\n")
+        before = json.loads(self.ledger.read_text())
+        self.assertIn("T-5255", self.call(rc=2))
+        self.assertFalse((self.state / "calls").exists())
+        self.assertEqual(json.loads(self.ledger.read_text()), before)
+
+    def test_canary_hook_returns_what_the_canary_sequence_returns(self):
+        # Giao ước điểm cắm cho T-5255: `canary_run` nhận driver đã chuẩn bị và khoá canary; (receipt, ok) đi thẳng ra CLI.
+        self.canary_keys("merge_autonomy: L4\ncanary_envs: prod\ncanary_percent: 10\n")
+        seen = {}
+
+        def sequence(core, driver, ledger, slot, target, receipt, config):
+            seen.update(env=driver.environment, config=config, subject=receipt["subject"])
+            return {**receipt, "result": "deployed"}, True
+
+        with mock.patch("xt_deploy.canary_run", side_effect=sequence):
+            self.assertEqual(self.call()["result"], "deployed")
+        self.assertEqual((seen["env"], seen["config"]), ("prod", {"canary_envs": "prod", "canary_percent": "10"}))
+        self.assertFalse((self.state / "calls").exists())
+
+    def test_running_canary_refuses_a_second_deploy_at_any_level(self):
+        # SPEC-l4-canary S-810: một canary mỗi môi trường — kể cả khi mức đã hạ khỏi L4.
+        receipt = self.candidate(b"A")
+        ledger = json.loads(self.ledger.read_text())
+        canary = {
+            "state": "canary",
+            "subject": receipt["subject"],
+            "percent": 10,
+            "window_minutes": 30,
+            "started": receipt["finished"],
+            "decided": None,
+            "reason": None,
+            "by": None,
+            "thresholds": {"p95_ms": 300, "error_pct": 1, "min_requests": 100},
+        }
+        ledger["envs"]["prod"] = {"current": None, "previous": None, "unknown": False, "canary": canary}
+        self.ledger.write_text(json.dumps(ledger))
+        self.publish_fixture()
+        self.assertIn("đang có canary", self.call(rc=2))
+        self.assertFalse((self.state / "calls").exists())
+
     def test_any_production_target_requires_explicit_allowlist_before_lock(self):
         config = self.repo / "xt.yaml"
         original = config.read_text()

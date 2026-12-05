@@ -866,7 +866,7 @@ def report(base: Path, args: argparse.Namespace) -> Doc:
         for key, item in xt._deferred(state or {}).items()
     }
     resolved = xt._interventions(state or {}, "resolved")
-    stats = xt._deploy_metrics(log)
+    stats = xt._xd("metrics", log)
     for m in stats.values():
         if not m["runs"]:
             m["rollback_rate"] = None
