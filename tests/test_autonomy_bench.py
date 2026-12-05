@@ -581,8 +581,10 @@ class AutonomyBenchHelpersTest(unittest.TestCase):
         self.assertEqual(
             rollup,
             [
-                {"__typename": "CheckRun", "name": "q", "status": "COMPLETED", "conclusion": "SUCCESS", "appId": 7},
-                {"__typename": "CheckRun", "name": "q", "status": "COMPLETED", "conclusion": "", "appId": 8},
+                {"__typename": "CheckRun", "name": "q", "status": "COMPLETED", "conclusion": "SUCCESS", "appId": 7}
+                | {"databaseId": 2},
+                {"__typename": "CheckRun", "name": "q", "status": "COMPLETED", "conclusion": "", "appId": 8}
+                | {"databaseId": 1},
                 {"__typename": "CheckRun", "name": "n", "status": "IN_PROGRESS", "conclusion": ""},
                 {"__typename": "StatusContext", "context": "ext", "state": "PENDING"},
             ],

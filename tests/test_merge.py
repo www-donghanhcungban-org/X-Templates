@@ -23,6 +23,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import xt
+import xt_checks_rank
 import xt_merge_actor
 from xt_merge_intent import RepoTarget
 
@@ -5448,6 +5449,208 @@ class CiBlockerLatestRunTest(unittest.TestCase):
         for old, verdict in ((run, "wait"), (red, "fix")):
             old = {**old, "startedAt": "2026-10-21T15:50:00Z"}
             self.assertEqual(xt._ci_blocker({"statusCheckRollup": [old, green]})[0], verdict)
+
+
+# PR #1075 (head 08ce53b): run nháp (job nặng `skipped`, `quality` đỏ) rồi `ready_for_review` chạy bản đủ trên CÙNG
+# head. Run id/suite id lấy từ dữ liệu API thật của PR đó.
+DRAFT_RUN = {"CI": 47546757385, "pack-web-api": 47546757336, "CodeQL": 47546757367}
+FULL_RUN = {"CI": 47546766420, "pack-web-api": 47546766510, "CodeQL": 47546766345}
+DRAFT_SUITE = {"CI": 128568557036, "pack-web-api": 128568556911, "CodeQL": 128568556990}
+FULL_SUITE = {"CI": 128568580047, "pack-web-api": 128568580202, "CodeQL": 128568579881}
+FLOWS = {DRAFT_SUITE[w]: f"workflow:{w}" for w in DRAFT_SUITE} | {FULL_SUITE[w]: f"workflow:{w}" for w in FULL_SUITE}
+
+
+def gq(run: int, flow: str, name: str, status: str, concl: str = "", started: str | None = None) -> dict:
+    """Bản check đúng shape `gh pr view --json statusCheckRollup` (có `detailsUrl`, `workflowName`)."""
+    return {
+        "__typename": "CheckRun",
+        "name": name,
+        "status": status,
+        "conclusion": concl,
+        "detailsUrl": f"https://github.com/o/r/actions/runs/{run}/job/{sum(map(ord, name))}",
+        "workflowName": flow,
+        **({"startedAt": f"2026-12-05T17:{started}Z"} if started else {}),
+    }
+
+
+def at(t: str) -> str:
+    return f"2026-12-05T17:{t}Z"
+
+
+class CiLatestSuiteTest(unittest.TestCase):
+    """#1075: bản check của run/suite CŨ hơn cùng workflow trên cùng head đã bị run mới thay — kể cả khi bản cũ bắt đầu
+    muộn hơn (`skipped` của run nháp) hay run mới chưa tạo bản cùng tên (`quality` chỉ sinh khi mọi job con xong)."""
+
+    REQUIRED = [{"context": "quality"}, {"context": "protection-guard"}]
+
+    def blocker(self, rollup: list, required: list | None = None) -> Any:
+        return xt._ci_blocker({"statusCheckRollup": rollup, "requiredChecks": required or []})
+
+    # Dòng thời gian 1 (mask): `skipped` của run nháp bắt đầu muộn hơn bản thật của run đủ.
+    def mask_graphql(self, verify: str, codeql: str) -> list:
+        d, f = DRAFT_RUN, FULL_RUN
+        return [
+            gq(d["pack-web-api"], "pack-web-api", "verify-render", "COMPLETED", "SKIPPED", "15:33"),
+            gq(d["pack-web-api"], "pack-web-api", "contract-baseline", "COMPLETED", "SKIPPED", "15:30"),
+            gq(f["pack-web-api"], "pack-web-api", "contract-baseline", "COMPLETED", "SUCCESS", "15:32"),
+            gq(f["pack-web-api"], "pack-web-api", "verify-render", "COMPLETED", verify, "15:31"),
+            gq(f["CodeQL"], "CodeQL", "codeql", "COMPLETED", codeql, "15:31"),
+            gq(d["CodeQL"], "CodeQL", "codeql", "COMPLETED", "SKIPPED", "15:25"),
+        ]
+
+    def mask_rest(self, verify: str, codeql: str) -> list:
+        d, f = DRAFT_SUITE, FULL_SUITE
+        return [
+            rest_run(145757030199, "verify-render", "completed", "skipped", at("15:33"), d["pack-web-api"]),
+            rest_run(145757019014, "contract-baseline", "completed", "skipped", at("15:30"), d["pack-web-api"]),
+            rest_run(145757016261, "contract-baseline", "completed", "success", at("15:32"), f["pack-web-api"]),
+            rest_run(145757016055, "verify-render", "completed", verify, at("15:31"), f["pack-web-api"]),
+            rest_run(145757015513, "codeql", "completed", codeql, at("15:31"), f["CodeQL"]),
+            rest_run(145756990254, "codeql", "completed", "skipped", at("15:25"), d["CodeQL"]),
+        ]
+
+    def test_ci_latest_suite_skipped_draft_does_not_mask_red_graphql(self):
+        rollup = self.mask_graphql("FAILURE", "FAILURE")
+        self.assertEqual(self.blocker(rollup), ("fix", ["CI đỏ: verify-render, codeql"]))
+        self.assertEqual(self.blocker(rollup[::-1]), ("fix", ["CI đỏ: codeql, verify-render"]))
+        self.assertIsNone(self.blocker(self.mask_graphql("SUCCESS", "SUCCESS")))
+        d = xt.merge_decision(pr(statusCheckRollup=rollup), 3)
+        self.assertEqual((d["verdict"], d["reasons"]), ("fix", ["CI đỏ: verify-render, codeql"]))
+
+    def test_ci_latest_suite_skipped_draft_does_not_mask_red_rest(self):
+        for flows in (FLOWS, None):  # REST xếp theo suite cả khi không đọc được bản đồ workflow
+            with self.subTest(flows=bool(flows)):
+                rollup = xt.rest_rollup(self.mask_rest("failure", "failure"), [], flows)
+                self.assertEqual(self.blocker(rollup), ("fix", ["CI đỏ: verify-render, codeql"]))
+                self.assertIsNone(self.blocker(xt.rest_rollup(self.mask_rest("success", "success"), [], flows)))
+
+    # Dòng thời gian 2 (snap): `quality` đỏ của run nháp, run đủ chưa tạo `quality`.
+    def snap_graphql(self, stage: int, quality: str = "SUCCESS") -> list:
+        d, f = DRAFT_RUN["CI"], FULL_RUN["CI"]
+        draft = [
+            gq(d, "CI", "lint", "COMPLETED", "SKIPPED", "15:25"),
+            gq(d, "CI", "test ${{ matrix.shard }}/8", "COMPLETED", "SKIPPED", "15:25"),  # tên matrix chưa mở rộng
+            gq(d, "CI", "protection-guard", "COMPLETED", "CANCELLED", "15:26"),
+            gq(d, "CI", "quality", "COMPLETED", "FAILURE", "15:27"),
+        ]
+        full = [
+            [
+                gq(f, "CI", "lint", "IN_PROGRESS", "", "15:40"),
+                gq(f, "CI", "test 1/8", "QUEUED"),
+                gq(f, "CI", "protection-guard", "QUEUED"),
+            ],
+            [
+                gq(f, "CI", "lint", "COMPLETED", "SUCCESS", "15:40"),
+                gq(f, "CI", "test 1/8", "COMPLETED", "SUCCESS", "16:00"),
+                gq(f, "CI", "protection-guard", "COMPLETED", "SUCCESS", "15:41"),
+            ],
+        ]
+        last = [*full[1], gq(f, "CI", "quality", "COMPLETED", quality, "24:10")]
+        return draft + (full[stage] if stage < 2 else last)
+
+    def test_ci_latest_suite_old_red_not_fix_while_new_run_builds_graphql(self):
+        self.assertEqual(
+            self.blocker(self.snap_graphql(0), self.REQUIRED),
+            ("wait", ["CI đang chạy: quality, lint, test 1/8, protection-guard"]),
+        )
+        self.assertEqual(self.blocker(self.snap_graphql(1), self.REQUIRED), ("wait", ["CI đang chạy: quality"]))
+        self.assertIsNone(self.blocker(self.snap_graphql(2), self.REQUIRED))
+        # bản mới đỏ không bị bản cũ/`skipped` che
+        red = self.snap_graphql(2, "FAILURE")
+        self.assertEqual(self.blocker(red, self.REQUIRED), ("fix", ["CI đỏ: quality"]))
+        d = xt.merge_decision(pr(statusCheckRollup=self.snap_graphql(1), requiredChecks=self.REQUIRED), 3)
+        self.assertEqual((d["verdict"], d["reasons"]), ("wait", ["CI đang chạy: quality"]))
+
+    def snap_rest(self, stage: int, quality: str = "success") -> list:
+        d, f = DRAFT_SUITE["CI"], FULL_SUITE["CI"]
+        draft = [
+            rest_run(1, "lint", "completed", "skipped", at("15:25"), d),
+            rest_run(2, "test ${{ matrix.shard }}/8", "completed", "skipped", at("15:25"), d),
+            rest_run(3, "quality", "completed", "failure", at("15:27"), d),
+        ]
+        full = [rest_run(10, "lint", "in_progress", None, at("15:40"), f)]
+        if stage >= 1:
+            full = [rest_run(10, "lint", "completed", "success", at("15:40"), f)]
+        if stage >= 2:
+            full.append(rest_run(11, "quality", "completed", quality, at("24:10"), f))
+        return draft + full
+
+    def test_ci_latest_suite_old_red_not_fix_while_new_run_builds_rest(self):
+        def blocker(stage: int, flows: dict, q: str = "success") -> Any:
+            return self.blocker(xt.rest_rollup(self.snap_rest(stage, q), [], flows), [{"context": "quality"}])
+
+        self.assertEqual(blocker(0, FLOWS), ("wait", ["CI đang chạy: quality, lint"]))
+        self.assertEqual(blocker(1, FLOWS), ("wait", ["CI đang chạy: quality"]))
+        self.assertIsNone(blocker(2, FLOWS))
+        self.assertEqual(blocker(2, FLOWS, "failure"), ("fix", ["CI đỏ: quality"]))
+        # không đọc được bản đồ suite → workflow: chỉ còn xếp trong cùng tên (như trước, không xanh giả)
+        self.assertEqual(blocker(1, {}), ("fix", ["CI đỏ: quality"]))
+
+    def test_ci_latest_suite_keeps_other_workflows_and_unordered(self):
+        # khác workflow: run mới của CI không thay check của workflow khác dù run id lớn hơn
+        other = gq(1, "Other", "x", "COMPLETED", "FAILURE", "10:00")
+        self.assertEqual(self.blocker([other, *self.snap_graphql(2)]), ("fix", ["CI đỏ: x"]))
+        # không có run id (bản cũ không `detailsUrl`) hay không có workflow: giữ như trước T-1075
+        bare = {"__typename": "CheckRun", "workflowName": "CI", "name": "q", "status": "COMPLETED"}
+        rollup = [{**bare, "conclusion": "FAILURE"}, *self.snap_graphql(2)]
+        self.assertEqual(self.blocker(rollup), ("fix", ["CI đỏ: q"]))
+        nameless = gq(5, "", "y", "COMPLETED", "FAILURE")  # `workflowName` rỗng: không gộp theo workflow
+        self.assertEqual(self.blocker([nameless, *self.snap_graphql(2)]), ("fix", ["CI đỏ: y"]))
+        # đã lọc rồi lọc lại cho cùng kết quả (bản thay chờ `QUEUED` ổn định)
+        once = xt._latest_checks(self.snap_graphql(1))
+        self.assertEqual(xt._latest_checks(once), once)
+        self.assertEqual([c["status"] for c in once if c["name"] == "quality"], ["QUEUED"])
+
+    def test_ci_latest_suite_helpers(self):
+        self.assertEqual(xt_checks_rank.run_order({"detailsUrl": "https://x/actions/runs/42"}), 42)
+        self.assertEqual(xt_checks_rank.run_order({"checkSuiteId": 7, "detailsUrl": ".../actions/runs/42/job/1"}), 7)
+        self.assertEqual(xt_checks_rank.run_order({"detailsUrl": "https://ci.example/build/9"}), -1)
+        pages: list[Any] = [
+            {"workflow_runs": [{"check_suite_id": 5, "workflow_id": 9}, {"check_suite_id": "5", "workflow_id": 1}]},
+            {"workflow_runs": [{"check_suite_id": 6}, "x", {"check_suite_id": 8, "workflow_id": 2}]},
+            [],
+            {"workflow_runs": None},
+        ]
+        self.assertEqual(xt_checks_rank.suite_workflows(pages), {5: "workflow:9", 8: "workflow:2"})
+        bare = {"name": "a", "status": "completed"}
+        self.assertFalse(xt_checks_rank.shared_suites([bare, {**bare, "check_suite": "s"}]))
+        self.assertFalse(xt_checks_rank.shared_suites(self.mask_rest("success", "success")[2:4]))
+        self.assertTrue(xt_checks_rank.shared_suites(self.mask_rest("success", "success")))
+        entry = xt_checks_rank.rest_entry({**bare, "check_suite": {"id": 3}}, {3: "workflow:1"})
+        self.assertEqual((entry["checkSuiteId"], entry["workflowName"]), (3, "workflow:1"))
+
+    def test_ci_latest_suite_pr_rest_reads_workflow_map(self):
+        runs = self.snap_rest(1)
+        for c in runs:
+            c["check_suite"]["id"] = c["check_suite"]["id"] % 1000  # id ngắn cho route giả
+        path = f"{FakeGh.REPO}/actions/runs?head_sha={FakeGh.SHA}&per_page=100"
+        wf = {"workflow_runs": [{"check_suite_id": s, "workflow_id": 1} for s in (36, 47)]}
+        gh = FakeGh(runs=runs, statuses=[], rules=[], raw={path: json.dumps(wf)})
+        with gh.patch():
+            p = xt._pr_rest("7")
+        self.assertIn(path.replace(FakeGh.REPO, FakeGh.TARGET), gh.paths())
+        self.assertEqual(self.blocker(p["statusCheckRollup"]), ("wait", ["CI đang chạy: quality"]))
+        # API lỗi (403, JSON hỏng) → không bản đồ: như trước, không vỡ merge-check
+        for out in ("{hỏng", None):
+            with self.subTest(out=out):
+                gh = FailingRunsGh(runs=runs, statuses=[], rules=[], raw={} if out is None else {path: out})
+                with gh.patch():
+                    p = xt._pr_rest("7")
+                self.assertEqual(self.blocker(p["statusCheckRollup"]), ("fix", ["CI đỏ: quality"]))
+        # mỗi tên chỉ ở một suite: không hỏi thêm API
+        gh = FakeGh(statuses=[], rules=[])
+        with gh.patch():
+            xt._pr_rest("7")
+        self.assertFalse([c for c in gh.paths() if "/actions/runs" in c])
+
+
+class FailingRunsGh(FakeGh):
+    """`actions/runs` trả 403 (token thiếu quyền `actions: read`) khi không có route `raw`."""
+
+    def api(self, cmd: list[str], path: str) -> subprocess.CompletedProcess:
+        if "/actions/runs?" in path and path not in self.raw:
+            return subprocess.CompletedProcess(cmd, 1, "", "HTTP 403: Resource not accessible")
+        return super().api(cmd, path)
 
 
 class GreenMergePolicyTest(unittest.TestCase):
