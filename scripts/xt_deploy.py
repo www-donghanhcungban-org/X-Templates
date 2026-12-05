@@ -332,13 +332,41 @@ def canary_event_problem(core: Core, event: Doc) -> str:
     return canary_problem(core, {key: value for key, value in event.items() if key not in ("kind", "env")})
 
 
+CANARY_KEYS = frozenset(
+    {"canary_envs", "canary_percent", "canary_window_minutes"}
+    | {"canary_slo_p95_ms", "canary_slo_error_pct", "canary_slo_min_requests"}
+)
+CANARY_ENV_KEY = re.compile(r"canary_(?:shift|metrics)_([a-z][a-z0-9]{0,15})")
+
+
+def _canary_keys_problem(core: Core, config: Mapping[str, str], names: Sequence[str]) -> str:
+    """Khoá `canary_*` sai (S-809, §6): tên môi trường trong `canary_envs` (tách như `deploy_envs`: khoảng trắng) phải
+    khớp `DEPLOY_ENV_NAME`, nằm trong `deploy_envs`, khác `dev`; khoá `canary_*` không thuộc §2.1 bị từ chối, không lặng
+    lẽ bỏ qua (khoá thêm sau phải được khung nhận ra trước khi có hiệu lực)."""
+    deploy_envs = config.get("deploy_envs", "").split()
+    bad = [n for n in names if not core.DEPLOY_ENV_NAME.fullmatch(n) or n == "dev" or n not in deploy_envs]
+    if bad:
+        return f"`canary_envs` có {', '.join(bad)} — mỗi tên cách nhau khoảng trắng, nằm trong `deploy_envs`, khác dev"
+    unknown = sorted(
+        k for k in config if k.startswith("canary_") and k not in CANARY_KEYS and not CANARY_ENV_KEY.fullmatch(k)
+    )
+    return f"khoá canary không nhận ra (SPEC-l4-canary §2.1): {', '.join(unknown)}" if unknown else ""
+
+
 def canary_config(core: Core, env: str, config: Mapping[str, str], slot: Doc) -> dict[str, str] | None:
     """Khoá `canary_*` khi `env` thuộc `canary_envs` và `merge_autonomy` ≥ L4; None = đường deploy cũ (S-816).
-    Gọi sau `_deploy_authorized_head`: mọi env khác `dev` đã qua `remote_authority`, buộc xt.yaml của lần chạy trùng
-    bản ở nhánh chính của remote — khoá ở đây là khoá nhánh chính (§2.1, S-808). Đang có canary → từ chối (S-810)."""
+    Gọi sau `_deploy_authorized_head`: mọi env khác `dev` đã qua `remote_authority` và `config` (đọc trước khoá) phải
+    trùng xt.yaml ở nhánh chính vừa xác thực — khoá ở đây là khoá nhánh chính (§2.1, S-808). Đang có canary → từ chối
+    (S-810). `canary_envs` có giá trị thì khoá phải đúng ở mọi mức và mọi env (§6: exit 2 trước khi đụng đích)."""
     if (slot.get("canary") or {}).get("state") == "canary":
         raise core.DeployError(f"{env} đang có canary chạy — quyết bằng `deploy canary` hoặc dừng bằng `deploy halt`")
-    if env == "dev" or env not in config.get("canary_envs", "").split() or core._autonomy(dict(config))[0] < 4:
+    names = config.get("canary_envs", "").split()
+    if not names:
+        return None
+    problem = _canary_keys_problem(core, config, names)
+    if problem:
+        raise core.DeployError(f"xt.yaml: {problem}")
+    if env not in names or core._autonomy(dict(config))[0] < 4:
         return None
     return {key: value for key, value in config.items() if key.startswith("canary_")}
 

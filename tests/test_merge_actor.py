@@ -176,6 +176,29 @@ class MergeActorTest(unittest.TestCase):
         with unittest.mock.patch.object(xt, "_contents_read", side_effect=lambda *a: next(reads)):
             self.assertTrue(xt._hard_key_changed("o/r", "b", "h"))
 
+    def test_raising_merge_autonomy_needs_human(self) -> None:
+        """AUD-HAR-756 (ADR-0136 §5): PR nâng `merge_autonomy` (đầu cao hơn đáy; vắng/lạ = L1) hoặc lặp khoá ở đầu là
+        ngoại lệ cứng; hạ mức, giữ nguyên hay đổi khoá không liên quan thì không (hạ là siết, như `merge_actor`)."""
+        k = "merge_autonomy: "
+        for before, after, hard in (
+            (f"{k}L3\n", f"{k}L4\n", True),  # nâng L3 → L4
+            ("lint: x\n", f"lint: x\n{k}L2\n", True),  # vắng = L1 → L2
+            (f"{k}bogus\n", f"{k}L3\n", True),
+            (f"{k}L3\n", f"{k}L3\n{k}L3\n", True),  # khoá lặp ở head
+            (f"{k}L4\n", f"{k}L3\n", False),  # hạ L4 → L3
+            (f"{k}L3\n", "lint: x\n", False),  # bỏ khoá = L1
+            (f"{k}L2\n", f"{k}L9\n", False),  # lạ = L1
+            (f"{k}L3\nlint: a\n", f"{k}L3\nlint: b\n", False),  # đổi khoá không liên quan
+        ):
+            with self.subTest(before=before, after=after):
+                self.assertEqual(ma.autonomy_raised(xt, before, after), hard)
+                self.assertEqual(ma.loosened(xt, before, after), hard)
+                reads = iter([(before, False), (after, False)])
+                with unittest.mock.patch.object(xt, "_contents_read", side_effect=lambda *a: next(reads)):
+                    self.assertEqual(xt._hard_key_changed("o/r", "b", "h"), hard)
+        self.assertIn("nâng `merge_autonomy`", xt.HARD_KEY_REASON)
+        self.assertNotIn("merge_autonomy", xt.HARD_GATED_KEYS)  # chỉ nâng mới cần người
+
     def test_framework_repo_uses_steward_with_workflow(self) -> None:
         """Repo khung có `pr-steward.yml` chạy `pr steward --apply` nên đặt `steward` — `doctor` không cảnh báo."""
         keys = xt._xt_keys(ROOT)
