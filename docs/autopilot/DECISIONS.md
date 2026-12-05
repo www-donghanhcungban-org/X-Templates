@@ -2003,3 +2003,24 @@
 - Chọn: A: task móc riêng T-5279 sau T-5254 — chuyển ~60 dòng (_print_deploy_status, _deploy_metrics, _dev_receipt) sang xt_deploy.py lấy chỗ, rồi thêm móc (sổ nhận canary, sự kiện kind canary, rẽ nhánh ở _dev_execute, canary_* vào HARD_GATED_KEYS); T-5255/5256/5257 sau đó chỉ chạm xt_deploy.py
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 3 (bền, đơn giản, theo chuẩn tách module của scripts/AGENTS.md) và 2 (đường lùi nhỏ): A là bước nhỏ nhất đủ mở đường, không đổi hành vi, không nới trần; B lớn hơn cần thiết và kéo thêm PR; C đi ngược hướng tách module. Tuần tự sau T-5254 vì cùng sửa xt.py
 - Đường lùi: Hoàn tác PR T-5279 (chuyển lại hàm, gỡ móc); canary mất đường vào deploy run
+
+### D-741 · 2026-12-05T23:30:55+00:00 · Dưới L4 mà dự án đã khai canary_envs cho một env: deploy run --env <env> chạy thế nào? (SPEC-l4-canary §2.1/§2.7 chưa nói; hôm nay lên thẳng 100%)
+
+- Phương án: (1) A: lên thẳng 100% như hôm nay (canary_envs chỉ có hiệu lực ở L4) · (2) B: từ chối exit 2 trước mọi tác động lên đích, lời nhắc bỏ canary_envs hoặc nâng merge_autonomy lên L4 · (3) C: vẫn đòi bậc canary nhưng thăng cấp cần người (deploy promote)
+- Chọn: B: từ chối exit 2 trước mọi tác động lên đích, lời nhắc bỏ canary_envs hoặc nâng merge_autonomy lên L4
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng và an toàn, cách hiểu chặt hơn): máy tự hạ L4 về L3 khi lỗi lọt xấu hơn baseline (ADR-0136 §5), nên phương án A biến đúng lúc chất lượng xấu đi thành đẩy production lên 100% không qua canary; C thêm lệnh và trạng thái chưa có SPEC; B an toàn, đơn giản, test được, và người gỡ được bằng cách đổi canary_envs (khoá cổng, chỉ người) hoặc nâng mức. Rollback không bị chặn (D-743) nên đường lùi production luôn mở
+- Đường lùi: Sửa xt_deploy.canary_config trả None dưới L4 (hành vi cũ ở T-5279) và gỡ test từ chối; ADR mới nếu đổi ý hẳn
+
+### D-742 · 2026-12-05T23:31:08+00:00 · Số đo canary (requests, errors, p95_ms đã kiểm) ghi ở đâu trong sổ DEPLOYS.json? (SPEC-l4-canary §2.6 gạch 3)
+
+- Phương án: (1) A: trường metrics tuỳ chọn trong object envs.<E>.canary · (2) B: chỉ ghi trong sự kiện kind canary (nối thêm, không sửa), object canary giữ nguyên 9 trường cố định của §2.6
+- Chọn: B: chỉ ghi trong sự kiện kind canary (nối thêm, không sửa), object canary giữ nguyên 9 trường cố định của §2.6
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 3 (bền, đơn giản, test được): sự kiện là nhật ký chỉ nối thêm nên số đo không bị ghi đè và kiểm hình đã có (xt_deploy.canary_event_problem); object canary là trạng thái hiện tại nên giữ nhỏ và hình cố định; A thêm hai nơi chứa cùng dữ kiện dễ lệch nhau. T-5256 chỉ phải nới hình sự kiện, và nới percent trong object cho phép 100 khi state=promoted (review #1079 🟢-5)
+- Đường lùi: Thêm trường metrics tuỳ chọn vào canary_problem ở xt_deploy.py; sổ cũ vẫn đọc được vì trường tuỳ chọn
+
+### D-743 · 2026-12-05T23:31:11+00:00 · deploy rollback --env E khi sổ đang có canary chạy (canary.state=canary): chặn hay cho chạy? (review #1079 🟢-3: rollback chạy nhưng canary.state vẫn là canary nên mọi deploy run sau bị S-810 chặn)
+
+- Phương án: (1) A: chặn rollback, chỉ cho deploy halt (kill switch) · (2) B: cho rollback chạy như hôm nay và ghi canary.state=rolled_back (kèm lý do) trong cùng bản ghi sổ
+- Chọn: B: cho rollback chạy như hôm nay và ghi canary.state=rolled_back (kèm lý do) trong cùng bản ghi sổ
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 và 2 (an toàn, giữ đường lùi): rollback là hướng an toàn nhất của production; chặn nó (A) làm mất khả năng lùi — đột biến M6 ở review #1079 cho thấy đúng hậu quả (exit 2 'canary chưa có'); B đóng khe hở trạng thái cũ mà không thêm đường vào. deploy halt vẫn là kill switch riêng, không cần quyền deploy (T-5257)
+- Đường lùi: Thêm kiểm trong _dev_execute: sổ có canary.state=canary thì rollback exit 2 và trỏ deploy halt; gỡ phần ghi rolled_back
