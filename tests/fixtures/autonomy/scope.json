@@ -1271,6 +1271,13 @@
    "ids": [
     "AUD-HAR-735"
    ]
+  },
+  {
+   "reason": "Review #1078: lọc bản hand-back cũ ở hook `subagent-stop.sh` (transcript subagent, `tool_use_id`) và độ vững của test hook, không phải quyết định guard/PR/CI mà corpus mô phỏng; ca hồi quy: python3 -m unittest tests.test_hooks.EvidenceHooksStopInstallTest.",
+   "ids": [
+    "AUD-HAR-745",
+    "AUD-HAR-746"
+   ]
   }
  ]
 }
