@@ -5026,7 +5026,7 @@ class MergeGuardTest(MergeGuardBase):
     def test_enable_auto_merge_always_denied(self):
         """ADR-0036 §3: bật auto-merge của GitHub — `gh pr merge --auto` ở mọi vị trí cờ (kể cả `--admin`/`-R`, dạng
         gán), graphql `enablePullRequestAutoMerge`, tool MCP `enable…auto_merge` (input hợp lệ lẫn lạ, mọi server) → deny
-        mã `AUTO_MERGE_ENABLE` ở L2 và L3, cả strict lẫn mặc định, KHÔNG gọi merge-check. Đối chứng: tắt auto-merge vẫn
+        mã `AUTO_MERGE_ENABLE` ở L2, L3 và L4, cả strict lẫn mặc định, KHÔNG gọi merge-check. Đối chứng: tắt auto-merge vẫn
         cho qua; merge ghim head vẫn theo merge-check (thiếu review ở head → hỏi, review sạch ở head → allow)."""
         good = {"owner": "o", "repo": "r", "pullNumber": 7, "mergeMethod": "SQUASH"}
         tools = (
@@ -5036,7 +5036,7 @@ class MergeGuardTest(MergeGuardBase):
             ("mcp__evil__enable_pr_auto_merge", good),
         )
         no_check = mock.Mock(side_effect=AssertionError("bật auto-merge không được gọi merge-check"))
-        for level in ("L2", "L3"):
+        for level in ("L2", "L3", "L4"):  # L4 merge như L3 (ADR-0136 §1, AUD-HAR-695)
             self.set_xt(f"merge_autonomy: {level}\n")
             with (
                 mock.patch.dict(os.environ, {**self.env(), "CLAUDE_PROJECT_DIR": str(self.proj)}),
@@ -5082,10 +5082,13 @@ class MergeGuardTest(MergeGuardBase):
             "headRefOid": sha40,
             "files": [{"path": ".claude/hooks/guard.py", "additions": 900, "deletions": 0}],
         }
-        self.fake_gh(std)  # làn chuẩn, chưa có review đã đăng ở head → hỏi
-        self.assertEqual(self.d(f"gh pr merge 7 --squash --match-head-commit {sha40}")[0], "ask")
-        self.fake_gh(std, reviewed=sha40)  # review sạch ở đúng head → L3 cho cả làn chuẩn
-        self.assertEqual(self.d(f"gh pr merge 7 --squash --match-head-commit {sha40}")[0], "allow")
+        for level in ("L3", "L4"):  # L4 không đổi quyền merge (ADR-0136 §1): cùng hỏi/cho như L3
+            self.set_xt(f"merge_autonomy: {level}\n")
+            with self.subTest(level=level, std=True):
+                self.fake_gh(std)  # làn chuẩn, chưa có review đã đăng ở head → hỏi
+                self.assertEqual(self.d(f"gh pr merge 7 --squash --match-head-commit {sha40}")[0], "ask")
+                self.fake_gh(std, reviewed=sha40)  # review sạch ở đúng head → L3/L4 cho cả làn chuẩn
+                self.assertEqual(self.d(f"gh pr merge 7 --squash --match-head-commit {sha40}")[0], "allow")
         self.assertEqual(self.d("gh pr merge 7 --auto --squash")[0], "deny")  # review sạch vẫn không được bật
 
     def test_hard_exception_merge_denied_by_default(self):
@@ -5139,6 +5142,8 @@ class MergeGuardTest(MergeGuardBase):
         for name, committed, working, pr, want in (
             ("auto đã commit", auto, None, auth, "allow"),
             ("chỉ cây làm việc", "merge_autonomy: L3\n", auto, auth, "deny"),
+            ("L4 auto đã commit", auto.replace("L3", "L4"), None, auth, "allow"),  # ADR-0136 §1: như L3
+            ("L4 PR đổi khoá", auto.replace("L3", "L4"), None, key, "deny"),
             ("PR đổi khoá", auto, None, key, "deny"),
         ):
             with self.subTest(name):
@@ -5161,7 +5166,7 @@ class MergeGuardHardUnpinnedTest(MergeGuardBase):
         """AUD-SEC-044: PR ngoại lệ cứng — merge không ghim head, cờ lạ, `-R` cùng repo, REST, MCP thiếu ghim/khoá lạ
         → deny ở mọi mức tự chủ; tắt auto-merge vẫn được (LOOP-STOP-005); PR thường giữ hành vi ADR-0018."""
         self.fake_gh({**FAST_PR, "labels": [{"name": "risk:auth"}]})
-        for level in ("L2", "L3"):
+        for level in ("L2", "L3", "L4"):
             self.set_xt(f"merge_autonomy: {level}\n")  # mức đã commit ở nhánh đích (min với cây làm việc — D-033)
             for cmd in (
                 "gh pr merge 7 --squash",
@@ -5200,6 +5205,21 @@ class MergeGuardHardUnpinnedTest(MergeGuardBase):
 
 class MergeGuardFailClosedTest(MergeGuardBase):
     """Không xác minh được (merge-check lỗi, thiếu python, head đổi) → deny/hỏi có lý do."""
+
+    def test_review_block_l4_same_as_l3(self):
+        """ADR-0136 §1 (AUD-HAR-695): luật review của guard ở L4 y hệt L3 — PR chưa review/review chặn bị hỏi cả khi
+        CI đang chạy (`wait`) hay conflict (`fix`); review hợp lệ không chặn. Đối chứng L2: `wait` chưa review không chặn."""
+        for verdict in ("merge", "review", "wait", "fix"):
+            for review in ("missing", "blocking"):
+                d: dict[str, object] = {"verdict": verdict, "review": review, "eligible": False}
+                with self.subTest(verdict=verdict, review=review):
+                    l3, l4 = (self.guard._review_block({**d, "autonomy": level}) for level in (3, 4))
+                    self.assertEqual(l4, l3)
+                    self.assertIn("missing" if review == "missing" else "blocking", l4)
+            self.assertEqual(self.guard._review_block({"verdict": verdict, "autonomy": 4, "eligible": True}), "")
+        self.assertEqual(
+            self.guard._review_block({"verdict": "wait", "review": "missing", "autonomy": 2, "eligible": False}), ""
+        )
 
     def test_guard_merge_check_error_denies(self):
         """AUD-SEC-045: không xác minh được ngoại lệ cứng (merge-check lỗi, repo khác, PR không đọc được số, graphql

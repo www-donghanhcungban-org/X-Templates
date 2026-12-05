@@ -7088,8 +7088,9 @@ def merge_decision(
         )
     elif pr.get("reviewDecision") == "REVIEW_REQUIRED":
         verdict, reasons = "human", ["ruleset đòi review của người"]
-    elif lane_reasons:  # L3 (ADR-0015): làn chuẩn tự merge — ghi đúng làn (AUD-CODE-010)
-        verdict, reasons = "merge", [f"L3 (ADR-0015): làn chuẩn, CI xanh, không xung đột — {'; '.join(lane_reasons)}"]
+    elif lane_reasons:  # L3 (ADR-0015) tự merge làn chuẩn, ghi đúng làn (AUD-CODE-010); L4 = L3 về merge (ADR-0136 §1)
+        tag = ("L3 (ADR-0015)", "L4 (ADR-0136 §1: quyền merge như L3, ADR-0015)")[autonomy >= 4]
+        verdict, reasons = "merge", [f"{tag}: làn chuẩn, CI xanh, không xung đột — {'; '.join(lane_reasons)}"]
     else:
         verdict, reasons = "merge", [f"{'làn derived' if derived else 'làn nhanh'}, CI xanh, không xung đột"]
     reasons.extend([*_waived_notes(waived), *derived_notes(pr, derived)])
@@ -7113,9 +7114,8 @@ def merge_decision(
         "head": pr.get("headRefOid", ""),
         "verdict": verdict,
         "lane": lane,
-        # L3 (ADR-0015): máy merge ghim head mọi làn trừ ngoại lệ cứng (ADR-0036); PR chồng nhắm nhánh sắp bị xoá.
-        "autonomy": autonomy,
-        "stacked": _stacked_blocker(pr) is not None,
+        "autonomy": autonomy,  # L3/L4: máy merge ghim head mọi làn trừ ngoại lệ cứng (ADR-0015, ADR-0036, ADR-0136)
+        "stacked": _stacked_blocker(pr) is not None,  # PR chồng nhắm nhánh sắp bị xoá
         "base_merge_of": [str(x) for x in pr.get("baseMergeOf") or [] if isinstance(x, str)],
         "head_scope": str(pr.get("headScope") or ""),  # chỉ so với dấu review v2 (T-4014)
         # PR cắt bản (đổi `VERSION` gốc — tag gắn lúc merge): không ghi nợ review (ADR-0059 §6, D-259)

@@ -12634,9 +12634,9 @@ def _merge_target_ok(d: Dict[str, object], selector: List[str], repo: str, host:
 
 def _review_block(d: Dict[str, object]) -> str:
     """Lý do chặn vì review (ADR-0028) theo kết quả merge-check; '' khi không chặn. CI/làn cho merge (`merge`/`review`)
-    mà review ở head chưa hợp lệ (`eligible` false; khung cũ trả `merge` kèm `eligible: false`), hoặc ở L3 PR chưa
-    review/review chặn dù CI đang chạy/PR nháp (`wait`) hay conflict (`fix`) — review PR #182. Làn nhanh/pha build
-    (`na`/`deferred`) và dưới L3 → ''."""
+    mà review ở head chưa hợp lệ (`eligible` false; khung cũ trả `merge` kèm `eligible: false`), hoặc ở L3/L4 PR chưa
+    review/review chặn dù CI đang chạy/PR nháp (`wait`) hay conflict (`fix`) — review PR #182; L4 = L3 về merge (ADR-0136
+    §1, nhánh `level >= 3`). Làn nhanh/pha build (`na`/`deferred`) và dưới L3 → ''."""
     level = d.get("autonomy")
     not_reviewed = isinstance(level, int) and level >= 3 and d.get("review") in ("missing", "blocking")
     if d.get("eligible") is False and (d.get("verdict") in ("merge", "review") or not_reviewed):
