@@ -260,6 +260,32 @@ class MergeDecisionTest(unittest.TestCase):
         st = xt.merge_decision(pr(baseRefName="feat/a", defaultBranch="main"), 3)
         self.assertEqual((st["verdict"], st["stacked"]), ("wait", True))
 
+    def test_l4_merge_rights_equal_l3_with_own_label(self):
+        """ADR-0136 §1 (AUD-HAR-694/695): L4 không đổi ai được merge — mọi ca cho cùng verdict/làn/hard/next như L3;
+        chỉ nhãn lý do làn chuẩn nói đúng mức khai (L4), không còn "L3" cứng."""
+        hot = [{"path": ".claude/hooks/guard.py", "additions": 900, "deletions": 0}]
+        cases = {
+            "làn chuẩn": (pr(files=hot), False),
+            "làn nhanh": (pr(), False),
+            "ngoại lệ cứng": (pr(labels=[{"name": "risk:auth"}]), False),
+            "ngoại lệ cứng đã miễn": (pr(labels=[{"name": "risk:auth"}], files=hot), True),
+            "ruleset đòi review": (pr(files=hot, reviewDecision="REVIEW_REQUIRED"), False),
+            "PR chồng": (pr(files=hot, baseRefName="feat/a", defaultBranch="main"), False),
+            "CI đỏ": (pr(files=hot, statusCheckRollup=[{**GREEN[0], "conclusion": "FAILURE"}]), False),
+            "fork": (pr(files=hot, headRepo="evil/r", authorAssociation="NONE"), False),
+        }
+        keys = ("verdict", "lane", "hard", "hard_waived", "next", "high_risk")
+        for name, (p, hard_auto) in cases.items():
+            with self.subTest(name):
+                l3, l4 = (xt.merge_decision(p, level, [], hard_auto) for level in (3, 4))
+                self.assertEqual([l4[k] for k in keys], [l3[k] for k in keys])
+                self.assertEqual(l4["autonomy"], 4)
+                self.assertFalse(any(r.startswith("L3") for r in l4["reasons"]), l4["reasons"])
+        d = xt.merge_decision(pr(files=hot), 4)
+        self.assertEqual(d["verdict"], "merge")
+        self.assertTrue(d["reasons"][0].startswith("L4 (ADR-0136"), d["reasons"])
+        self.assertTrue(xt.merge_decision(pr(files=hot), 3)["reasons"][0].startswith("L3 (ADR-0015)"))
+
     def test_state_order(self):
         cases = {
             "đóng": (pr(state="MERGED"), "closed", "PR đã MERGED"),
