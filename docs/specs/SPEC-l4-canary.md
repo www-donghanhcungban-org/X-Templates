@@ -4,7 +4,7 @@
 |---|---|
 | ID tính năng | L4-CANARY (T-5253…T-5258) — D-715, D-739 |
 | Trạng thái | Approved for implementation (phiên chính tự duyệt, ADR-0008 — D-739) |
-| Phiên bản | 1 — hợp đồng chốt trước task mã; quyết định kiến trúc ở [ADR-0136](../adr/0136-l4-canary-in-fence.md), spec này không chép lại |
+| Phiên bản | 1.1 — hợp đồng chốt trước task mã; quyết định kiến trúc ở [ADR-0136](../adr/0136-l4-canary-in-fence.md), spec này không chép lại |
 | Nền | [SPEC-factory-deploy](SPEC-factory-deploy.md) (sổ, quyền, trình tự `deploy run`) · `xt_field.py` (số đo field) |
 | Kế hoạch | [PLAN-l4-canary](../autopilot/PLAN-l4-canary-2026-12-03.md) T-5254…T-5258 |
 
@@ -85,10 +85,16 @@ Khung không biết bộ cân tải hay hệ giám sát nào: mọi thứ nằm 
 - `thresholds` chụp lúc `started` (§2.4 so lại). `events` thêm `kind: "canary"` cho mỗi chuyển trạng thái; vẫn giữ 50 sự
   kiện mới nhất, `canary` đang chạy không bao giờ bị cắt.
 - Không ghi đầu ra lệnh hay số đo thô, chỉ ghi `requests`, `errors`, `p95_ms` đã kiểm và quyết định.
+- Số đo chỉ nằm ở sự kiện `kind: "canary"` (nối thêm, không sửa); object `canary` giữ đúng chín trường trên, không thêm trường số đo (D-742).
+  `percent` trong object là 1…50 khi `canary`, và 100 khi `promoted`.
+- `deploy rollback --env E` vẫn chạy khi `canary.state` là `canary`: ghi `canary.state` = `rolled_back` kèm `reason` trong cùng bản ghi sổ
+  với lần quay lui, để S-810 không chặn nhầm các lần `deploy run` sau (D-743). `deploy halt` vẫn là kill switch riêng (S-811).
 
 ### 2.7 Quan hệ với mức tự chủ (ADR-0136 §5)
 - Canary tự thăng cấp chỉ chạy khi mức hiệu lực là L4. `deploy canary` ở mức hiệu lực < L4: lệnh vẫn đọc số và ghi quyết định
   `rollback` nếu đỏ, nhưng **không** tự `promote` (in "cần người thăng cấp") — hạ mức không làm mất khả năng lùi.
+- `deploy run --env E` ở mức hiệu lực < L4 mà `canary_envs` có `E`: exit 2 trước mọi tác động lên đích (không lệnh nào chạy, sổ không đổi),
+  lời nhắc bỏ `canary_envs` hoặc nâng `merge_autonomy` lên L4 — không lặng lẽ lên thẳng 100% (D-741). `deploy rollback` không bị chặn.
 - Khối `autonomy` của `xt_flow` đọc `halted`, `rolled_back` và lỗi lọt từ sổ để tính mức hiệu lực (T-5258); spec này chỉ
   định nghĩa dữ liệu, không định nghĩa cách hạ mức.
 
@@ -150,6 +156,12 @@ Khung không biết bộ cân tải hay hệ giám sát nào: mọi thứ nằm 
 ### S-816 Môi trường không khai canary
 - Given `canary_envs` trống · When `deploy run` · Then hành vi y hệt SPEC-factory-deploy (không `canary_*` nào được đọc)
 
+### S-817 Dưới L4 mà đã khai canary
+- Given mức hiệu lực < L4 và `canary_envs: prod` · When `deploy run --env prod` · Then exit 2, không lệnh nào chạy, sổ không đổi, lời nhắc nêu hai cách gỡ
+
+### S-818 Rollback khi đang canary
+- Given `canary.state` = `canary` · When `deploy rollback --env prod` · Then rollback chạy, `canary.state` = `rolled_back` kèm `reason`, và `deploy run --env prod` kế tiếp không bị S-810 chặn
+
 ## 4. Ca biên
 | Nhóm | Ca | Hành vi | Scenario |
 |---|---|---|---|
@@ -199,7 +211,7 @@ bất cứ lúc nào thấy canary đỏ mà cổng chưa quyết. `halt_failed`
 
 ## 11. DoR / DoD
 - DoR: spec này Approved; ADR-0136 đã merge; SPEC-factory-deploy và `xt_deploy.py` ở `main`.
-- DoD: S-801…S-816 có test xanh (`tests/test_deploy_canary.py`); ca guard S-813 và S-814 vào `autonomy-bench`; mẫu `xt.yaml`,
+- DoD: S-801…S-818 có test xanh (`tests/test_deploy_canary.py`); ca guard S-813 và S-814 vào `autonomy-bench`; mẫu `xt.yaml`,
   `harness-files.md`, `stop-points-and-escalation.md` (hàng L4), CHANGELOG cập nhật; không đổi nghĩa `release-check` hay
   exit code của `deploy` với dự án chưa khai `canary_envs`.
 
@@ -207,3 +219,4 @@ bất cứ lúc nào thấy canary đỏ mà cổng chưa quyết. `halt_failed`
 | Phiên bản | Ngày | Gì | Duyệt |
 |---|---|---|---|
 | 1 | 2026-12-05 | tạo theo ADR-0136: khoá `canary_*`, trình tự, cổng SLO, kill switch, sổ, S-801…S-816 | D-739 |
+| 1.1 | 2026-12-06 | dưới L4 mà khai `canary_envs` → exit 2 (S-817); số đo chỉ ở sự kiện, `percent` 100 khi `promoted`; rollback khi đang canary ghi `rolled_back` (S-818) | D-741, D-742, D-743 |
