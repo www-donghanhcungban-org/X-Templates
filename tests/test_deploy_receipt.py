@@ -9,7 +9,7 @@ import unittest.mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_xt_cli import TmpRepoCase, run_main
+from test_xt_cli import TmpRepoCase, run_main, xt
 
 LEDGER = "docs/ops/DEPLOYS.json"
 EMPTY = {"schema": 1, "envs": {}, "events": []}
@@ -316,3 +316,103 @@ class DeployStatusTest(TmpRepoCase):
                 "dev": {"runs": 2, "rollback_rate": 0.5, "durations_seconds": [2.5, 4.0]},
             },
         )
+
+    def test_ledger_accepts_canary_slot_and_events_without_counting_them_as_runs(self):
+        # T-5279 (SPEC-l4-canary §2.6): sổ nhận `envs.<E>.canary` (null hoặc object) và sự kiện `kind: canary`.
+        decided = {**CANARY, "state": "rolled_back", "decided": AT, "reason": "slo_p95", "by": "agent"}
+        data = {
+            **EMPTY,
+            "envs": {"prod": {**UNDEPLOYED, "canary": CANARY}, "dev": {**UNDEPLOYED, "canary": None}},
+            "events": [receipt("prod"), {"kind": "canary", "env": "prod", **CANARY}, canary_event(**decided)],
+        }
+        self.write_ledger(data)
+        status = self.status_json()
+        self.assertEqual(status["envs"], data["envs"])
+        self.assertEqual(status["metrics"]["prod"], {"runs": 1, "rollback_rate": 0.0, "durations_seconds": [0.0]})
+        self.assertEqual(len(self.status_json("--env", "prod")["events"]), 3)
+        rc, out, err = run_main("deploy", "status")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("prod: chưa có biên nhận", out)
+
+    def test_rejects_bad_canary_slot_and_event_shapes(self):
+        bad = (
+            None,
+            [],
+            {**CANARY, "stdout": "do not print"},
+            {**CANARY, "state": ["canary"]},
+            {**CANARY, "state": "running"},
+            {**CANARY, "subject": {"head": "a"}},
+            {**CANARY, "percent": 0},
+            {**CANARY, "percent": 51},
+            {**CANARY, "percent": True},
+            {**CANARY, "window_minutes": 1441},
+            {**CANARY, "started": "2026-11-14T12:00:00"},
+            {**CANARY, "decided": "ngày mai"},
+            {**CANARY, "reason": "slow"},
+            {**CANARY, "reason": ["slo_p95"]},
+            {**CANARY, "by": "bot"},
+            {**CANARY, "thresholds": None},
+            {**CANARY, "thresholds": {**THRESHOLDS, "raw": 1}},
+            {**CANARY, "thresholds": {**THRESHOLDS, "p95_ms": 0}},
+            {**CANARY, "thresholds": {**THRESHOLDS, "p95_ms": True}},
+            {**CANARY, "thresholds": {**THRESHOLDS, "p95_ms": float("inf")}},
+            {**CANARY, "thresholds": {**THRESHOLDS, "error_pct": 100.5}},
+            {**CANARY, "thresholds": {**THRESHOLDS, "error_pct": -1}},
+            {**CANARY, "thresholds": {**THRESHOLDS, "min_requests": 0}},
+            {**CANARY, "thresholds": {**THRESHOLDS, "min_requests": 1.5}},
+        )
+        for shape in bad[1:]:
+            with self.subTest(slot=shape):
+                self.write_ledger({**EMPTY, "envs": {"prod": {**UNDEPLOYED, "canary": shape}}})
+                self.assert_error("envs.prod.canary")
+        for shape in bad[2:]:
+            with self.subTest(event=shape):
+                self.write_ledger({**EMPTY, "events": [{"kind": "canary", "env": "prod", **shape}]})
+                self.assert_error("events[0]")
+        for event in (canary_event(env="Prod"), canary_event(env=None), {"kind": "canary", "env": "prod"}):
+            with self.subTest(event=event):
+                self.write_ledger({**EMPTY, "events": [event]})
+                self.assert_error("events[0]")
+        self.write_ledger({**EMPTY, "envs": {"prod": {**UNDEPLOYED, "canary": None, "extra": None}}})
+        self.assert_error("envs.prod")
+
+    def test_canary_keys_are_human_only(self):
+        # SPEC-l4-canary §2.1: mọi khoá `canary_*` thuộc HARD_GATED_KEYS, kể cả khoá theo môi trường.
+        conf = (
+            "canary_envs: prod\ncanary_percent: 10\ncanary_window_minutes: 30\ncanary_slo_p95_ms: 300\n"
+            "canary_slo_error_pct: 1\ncanary_slo_min_requests: 100\ncanary_shift_prod: ./shift\n"
+            "canary_metrics_prod: ./metrics\ncanary_note: x\nstage_approval: agent\n"
+        )
+        lines = xt._hard_key_lines(conf)
+        self.assertEqual(
+            [line.split("=")[0] for line in lines[:-1]], [ln.split(":")[0] for ln in conf.splitlines()[:8]]
+        )
+        self.assertEqual((len(lines), lines[-1], lines[6]), (9, "stage_approval=agent", "canary_shift_prod=./shift"))
+        self.assertFalse(xt._hard_key_repeated(lines))
+        self.assertTrue(xt._hard_key_repeated(xt._hard_key_lines("canary_shift_prod: a\ncanary_shift_prod: b\n")))
+        self.assertFalse(xt._hard_key_repeated(xt._hard_key_lines("canary_shift_prod: a\ncanary_shift_edge: b\n")))
+
+    def test_canary_and_halt_commands_refuse_until_implemented(self):
+        for op in ("canary", "halt"):
+            with self.subTest(op=op):
+                rc, out, err = run_main("deploy", op, "--env", "prod")
+                self.assertEqual((rc, out), (2, ""))
+                self.assertIn(f"deploy {op}", err)
+
+
+THRESHOLDS = {"p95_ms": 300, "error_pct": 1.5, "min_requests": 100}
+CANARY = {
+    "state": "canary",
+    "subject": {"head": HEAD, "content": CONTENT, "digest": DIGEST},
+    "percent": 10,
+    "window_minutes": 30,
+    "started": AT,
+    "decided": None,
+    "reason": None,
+    "by": None,
+    "thresholds": THRESHOLDS,
+}
+
+
+def canary_event(env="prod", **changes):
+    return {"kind": "canary", "env": env, **CANARY, **changes}

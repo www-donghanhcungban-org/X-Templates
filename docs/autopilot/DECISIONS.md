@@ -1996,3 +1996,10 @@
 - Chọn: L4 chỉ thêm quyền thăng cấp canary tự động ở deploy; không đổi quyền merge; canary_* vào HARD_GATED_KEYS; lên mức do chủ khai, hạ mức tự động theo số đo
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng và an toàn): quyền nới chỉ ở một chỗ (thăng cấp canary), có cổng SLO và kill switch; không nới merge; hạ mức tự động nhưng nâng mức do người khai nên một lỗi đo không tự cấp thêm quyền; tiêu chí 2: hạ về L3 là lùi hoàn toàn
 - Đường lùi: Đặt merge_autonomy: L3 trong xt.yaml; ADR mới thay ADR-0136
+
+### D-740 · 2026-12-05T15:37:18+00:00 · T-5255 cần sửa xt.py (đúng trần dòng): làm móc canary thế nào?
+
+- Phương án: (1) A: task móc riêng T-5279 sau T-5254 — chuyển ~60 dòng (_print_deploy_status, _deploy_metrics, _dev_receipt) sang xt_deploy.py lấy chỗ, rồi thêm móc (sổ nhận canary, sự kiện kind canary, rẽ nhánh ở _dev_execute, canary_* vào HARD_GATED_KEYS); T-5255/5256/5257 sau đó chỉ chạm xt_deploy.py · (2) B: refactor tách cả trình tự deploy sang xt_deploy.py trước, rồi mới làm canary · (3) C: nới trần dòng xt.py bằng ADR
+- Chọn: A: task móc riêng T-5279 sau T-5254 — chuyển ~60 dòng (_print_deploy_status, _deploy_metrics, _dev_receipt) sang xt_deploy.py lấy chỗ, rồi thêm móc (sổ nhận canary, sự kiện kind canary, rẽ nhánh ở _dev_execute, canary_* vào HARD_GATED_KEYS); T-5255/5256/5257 sau đó chỉ chạm xt_deploy.py
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 3 (bền, đơn giản, theo chuẩn tách module của scripts/AGENTS.md) và 2 (đường lùi nhỏ): A là bước nhỏ nhất đủ mở đường, không đổi hành vi, không nới trần; B lớn hơn cần thiết và kéo thêm PR; C đi ngược hướng tách module. Tuần tự sau T-5254 vì cùng sửa xt.py
+- Đường lùi: Hoàn tác PR T-5279 (chuyển lại hàm, gỡ móc); canary mất đường vào deploy run
