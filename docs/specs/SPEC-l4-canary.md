@@ -1,0 +1,209 @@
+# SPEC-l4-canary — Phát hành canary: bậc lên một phần, cổng SLO, kill switch
+
+| Trường | Giá trị |
+|---|---|
+| ID tính năng | L4-CANARY (T-5253…T-5258) — D-715, D-739 |
+| Trạng thái | Approved for implementation (phiên chính tự duyệt, ADR-0008 — D-739) |
+| Phiên bản | 1 — hợp đồng chốt trước task mã; quyết định kiến trúc ở [ADR-0136](../adr/0136-l4-canary-in-fence.md), spec này không chép lại |
+| Nền | [SPEC-factory-deploy](SPEC-factory-deploy.md) (sổ, quyền, trình tự `deploy run`) · `xt_field.py` (số đo field) |
+| Kế hoạch | [PLAN-l4-canary](../autopilot/PLAN-l4-canary-2026-12-03.md) T-5254…T-5258 |
+
+## 1. User story
+Là chủ dự án đặt mức L4, tôi muốn bản mới lên production một phần lưu lượng trước, máy tự đọc số đo thật rồi thăng cấp hoặc
+quay lui, và có một nút dừng ai bấm cũng được, để lỗi lọt chỉ chạm một phần người dùng và không cần ai trực mà vẫn không
+có quyền mới nào ngoài thăng cấp canary.
+
+## 2. Giao ước
+
+### 2.1 Khoá `xt.yaml` (phẳng; trống = canary tắt, `deploy run` chạy như SPEC-factory-deploy)
+Mọi khoá dưới đây thuộc `HARD_GATED_KEYS` (ADR-0136 §2). Cổng SLO đọc chúng ở `xt.yaml` **đã commit trên nhánh chính**, không
+đọc từ cây làm việc.
+
+| Khoá | Nghĩa |
+|---|---|
+| `canary_envs` | Môi trường có canary, cách nhau khoảng trắng; mỗi tên phải nằm trong `deploy_envs`; `dev` không được khai (không cần) |
+| `canary_percent` | Số nguyên 1–50: phần lưu lượng cho bản mới. Ngoài khoảng hoặc không phải số → exit 2 |
+| `canary_window_minutes` | Số nguyên 1–1440: thời gian quan sát tối thiểu trước khi cổng SLO được quyết |
+| `canary_slo_p95_ms` | Số dương: trần p95 (ms) của bản canary |
+| `canary_slo_error_pct` | Số trong (0, 100]: trần tỉ lệ lỗi (%) của bản canary |
+| `canary_slo_min_requests` | Số nguyên ≥ 1: số yêu cầu tối thiểu trong cửa sổ để số đo có nghĩa |
+| `canary_shift_<env>` | Lệnh đặt phần lưu lượng cho bản mới; nhận `XT_CANARY_PERCENT`, `XT_DEPLOY_DIGEST`; exit 0 = đã đặt |
+| `canary_metrics_<env>` | Lệnh in JSON số đo của **bản canary** trong cửa sổ (§2.4); trống → cổng rỗng (exit 2) |
+
+Khung không biết bộ cân tải hay hệ giám sát nào: mọi thứ nằm trong lệnh của dự án (như §2.1 của SPEC-factory-deploy).
+`canary_*` có `canary_envs` nhưng thiếu khoá bắt buộc nào → `deploy run` exit 2, nêu khoá.
+
+### 2.2 Lệnh
+| Lệnh | Việc | Exit |
+|---|---|---|
+| `xt.py deploy run --env E` | Môi trường E thuộc `canary_envs`: chạy trình tự §2.3 thay cho bước 4–5 của SPEC-factory-deploy §2.3 | 0 `promoted` · 1 `rolled_back`/`halted`/hỏng · 2 từ chối trước khi chạy · 126 guard cấm |
+| `xt.py deploy canary --env E [--json]` | Đọc số đo, quyết bước kế của canary đang chạy (`promote` hoặc `rollback` hoặc `wait`); chỉ ghi sổ khi quyết `promote`/`rollback` | 0 · 1 · 2 |
+| `xt.py deploy halt --env E` | Kill switch (§2.5) | 0 đã dừng · 2 không có canary đang chạy |
+| `xt.py deploy status [--env E] [--json]` | Thêm trạng thái canary vào sổ; chỉ đọc | 0 · 2 sổ hỏng |
+
+### 2.3 Trình tự canary của `deploy run`
+1. Bước 1–3 của SPEC-factory-deploy §2.3 (ứng viên, quyền, guard) giữ nguyên, kể cả điều kiện HEAD nằm trong nhánh chính
+   của remote; thêm: `canary_*` đọc từ nhánh chính (§2.1). Lệnh `canary_shift_E` và `canary_metrics_E` qua `guard-check`.
+2. Chạy `deploy_E`, `smoke_E`, `digest_E` như SPEC-factory-deploy bước 4–5, nhưng ở trạng thái **một phần**: bản mới phục
+   vụ 0% cho tới khi smoke và digest đạt. Hỏng → bước quay lui của SPEC-factory-deploy §2.3 bước 6.
+3. Chạy `canary_shift_E` với `XT_CANARY_PERCENT` = `canary_percent`. Exit ≠ 0 → quay lui. Ghi sổ `state: canary`,
+   `started`, `percent`, `window_minutes`.
+4. **Chưa thăng cấp:** `deploy run` kết thúc ở `canary` (exit 0 chỉ khi đã vào canary; chưa phải "đã phát hành"). Bản cũ
+   vẫn là `current`; `canary` là bản mới đang chạy một phần. Thăng cấp chỉ qua `deploy canary` (§2.4) khi cửa sổ đã đủ.
+5. Một môi trường tối đa **một** canary đang chạy; `deploy run` thứ hai khi đang `canary` → exit 2.
+
+### 2.4 Cổng SLO (`deploy canary`)
+- **Số đọc:** `canary_metrics_E` in một JSON `{"digest", "requests", "errors", "p95_ms", "window": {"from", "to"}}`, cùng
+  hình dạng với số đo field của `xt_field.py`. Khung kiểm `digest` = bản canary, `window` nằm trong cửa sổ canary và phủ
+  trọn `canary_window_minutes`, `requests` ≥ `canary_slo_min_requests`.
+- **Quyết định (theo thứ tự, điều đầu đúng thì dừng):**
+  1. Chưa đủ `canary_window_minutes` kể từ `started` → `wait` (không ghi sổ).
+  2. Lệnh hỏng, quá `XT_DEPLOY_TIMEOUT`, JSON sai hình, `digest` khác, cửa sổ không phủ đủ, hoặc `requests` quá ít →
+     `unknown` → **`rollback`** (không đọc được số = không thăng cấp, ADR-0136 §3).
+  3. `p95_ms` > `canary_slo_p95_ms` hoặc `errors/requests*100` > `canary_slo_error_pct` → `rollback`.
+  4. Còn lại → `promote`: chạy `canary_shift_E` với 100%, rồi `smoke_E` và `digest_E`; đạt → `promoted`, `current` = bản mới,
+     `previous` = bản cũ; không đạt → `rollback`.
+- **Quá hạn:** canary ở `canary` quá `2 × canary_window_minutes` mà chưa ai gọi `deploy canary` → lần gọi sau coi là
+  `unknown` → `rollback`. Máy không tự gọi; việc gọi định kỳ thuộc pipeline/steward của dự án.
+- **Rollback:** chạy `rollback_E`, `smoke_E`, `digest_E` như SPEC-factory-deploy bước 6; ghi `state: rolled_back` kèm
+  `reason` ∈ {`slo_p95`, `slo_error`, `unknown_metrics`, `shift_failed`, `smoke_failed`, `expired`}.
+- Ngưỡng không đổi trong lúc canary chạy: `deploy canary` đọc lại `xt.yaml` ở nhánh chính; giá trị khác lúc `started` →
+  `unknown` → `rollback` (đổi ngưỡng giữa chừng không cứu được bản đang đỏ).
+
+### 2.5 Kill switch (`deploy halt`)
+- Chạy được bởi người và agent, **không** cần `grant-check` hay HEAD ở nhánh chính; guard luôn cho chạy (nhóm "chỉ giảm
+  rủi ro", ADR-0136 §4). Không nhận tham số nào ngoài `--env`.
+- Việc làm: đang `canary` → đặt phần lưu lượng về 0 bằng `rollback_E` (không dùng `canary_shift_E`, không phụ thuộc cấu
+  hình canary), ghi `state: halted`, `by` (`human|agent` theo `XT_ACTOR` hoặc phiên). Sau `halted`: môi trường không nhận
+  canary mới cho tới khi `deploy run` kế tiếp có HEAD ở nhánh chính; `halted` được tính là một lần can thiệp.
+- `halt` hỏng (rollback không đạt) → `state: halt_failed`, `current` = `null` + `unknown: true`, exit 1 → `loop block`.
+- Không đang `canary` → exit 2, không làm gì (không lùi bản `current` đang phục vụ).
+
+### 2.6 Sổ triển khai (mở rộng schema 1, không đổi trường cũ)
+- `envs.<E>.canary`: `null` hoặc `{"state": "canary"|"promoted"|"rolled_back"|"halted"|"halt_failed", "subject": {…}, "percent",
+  "window_minutes", "started", "decided", "reason", "by", "thresholds": {"p95_ms", "error_pct", "min_requests"}}`.
+- `thresholds` chụp lúc `started` (§2.4 so lại). `events` thêm `kind: "canary"` cho mỗi chuyển trạng thái; vẫn giữ 50 sự
+  kiện mới nhất, `canary` đang chạy không bao giờ bị cắt.
+- Không ghi đầu ra lệnh hay số đo thô, chỉ ghi `requests`, `errors`, `p95_ms` đã kiểm và quyết định.
+
+### 2.7 Quan hệ với mức tự chủ (ADR-0136 §5)
+- Canary tự thăng cấp chỉ chạy khi mức hiệu lực là L4. `deploy canary` ở mức hiệu lực < L4: lệnh vẫn đọc số và ghi quyết định
+  `rollback` nếu đỏ, nhưng **không** tự `promote` (in "cần người thăng cấp") — hạ mức không làm mất khả năng lùi.
+- Khối `autonomy` của `xt_flow` đọc `halted`, `rolled_back` và lỗi lọt từ sổ để tính mức hiệu lực (T-5258); spec này chỉ
+  định nghĩa dữ liệu, không định nghĩa cách hạ mức.
+
+## 3. Tiêu chí chấp nhận
+
+### S-801 Canary lên được, chưa thăng cấp
+- Given `canary_envs: prod`, đủ khoá `canary_*`, mọi điều kiện quyền của SPEC-factory-deploy, `smoke`/`digest` đạt, `canary_shift_prod` exit 0
+- When `deploy run --env prod` · Then exit 0; `canary.state` = `canary`, `percent` = `canary_percent`; `current` vẫn là bản cũ
+
+### S-802 Số đo đạt thì thăng cấp
+- Given S-801 xong, mức hiệu lực L4, đủ cửa sổ, `canary_metrics` đạt mọi ngưỡng
+- When `deploy canary --env prod` · Then `promoted`; `current` = bản mới, `previous` = bản cũ; `canary_shift` gọi với 100
+
+### S-803 Quá ngưỡng thì quay lui
+- Given như S-802 nhưng `p95_ms` > `canary_slo_p95_ms` · When `deploy canary` · Then `rolled_back`, `reason` = `slo_p95`, `current` vẫn là bản cũ
+- And Given `errors/requests` > `canary_slo_error_pct` · Then `reason` = `slo_error`
+
+### S-804 `unknown` không thăng cấp (Scenario Outline)
+- Given đủ cửa sổ, `canary_metrics` `<lỗi>` · When `deploy canary` · Then `rolled_back`, `reason` = `unknown_metrics`
+- Examples: lệnh exit ≠ 0 · quá `XT_DEPLOY_TIMEOUT` · JSON sai hình · `digest` khác bản canary · `window` không phủ đủ · `requests` < `canary_slo_min_requests`
+
+### S-805 Chưa đủ cửa sổ
+- Given canary chạy chưa đủ `canary_window_minutes` · When `deploy canary` · Then `wait`, sổ không đổi, exit 0
+
+### S-806 Quá hạn
+- Given canary chạy quá `2 × canary_window_minutes` mà chưa có quyết định · When `deploy canary` · Then `rollback`, `reason` = `expired`
+
+### S-807 Ngưỡng đổi giữa chừng
+- Given canary đang chạy; `xt.yaml` ở nhánh chính đổi `canary_slo_p95_ms` sau `started` · When `deploy canary` · Then `rolled_back`, `reason` = `unknown_metrics`
+
+### S-808 Ngưỡng đọc từ nhánh chính
+- Given nhánh chưa merge nới `canary_slo_p95_ms` trong cây làm việc · When `deploy run`/`deploy canary` · Then dùng giá trị ở nhánh chính; không dùng giá trị trong cây làm việc
+
+### S-809 Thiếu khoá hoặc khoá sai
+- Given `canary_envs` có giá trị nhưng thiếu khoá bắt buộc, `canary_percent` = 0 hoặc 51, hoặc `canary_metrics_prod` trống · When `deploy run --env prod` · Then exit 2 nêu khoá, không lệnh nào chạy
+
+### S-810 Một canary mỗi môi trường
+- Given đang `canary` · When `deploy run --env prod` lần hai · Then exit 2
+
+### S-811 Kill switch
+- Given đang `canary` · When `deploy halt --env prod` (người hoặc agent, không có `grant`) · Then `halted`, `rollback_prod` đã chạy, `canary_shift` không gọi, `current` là bản cũ
+- And Given không có canary · Then exit 2, `current` không đổi
+
+### S-812 Kill switch hỏng
+- Given đang `canary`, `rollback_prod` exit 1 · When `deploy halt` · Then `halt_failed`, `current` = `null` kèm `unknown: true`, exit 1
+
+### S-813 Guard
+- Given `canary_shift_prod` hoặc `canary_metrics_prod` chứa lệnh nhóm máy chặn · When `deploy run` · Then exit 126 trước khi chạy gì
+- And When Write/Edit/Bash ghi tay `envs.prod.canary` trong `docs/ops/DEPLOYS.json` · Then guard chặn
+- And `deploy halt` không bị guard chặn ở mọi chế độ quyền
+
+### S-814 Hạ mức không mất khả năng lùi
+- Given mức hiệu lực < L4, canary đang chạy với số đo đỏ · When `deploy canary` · Then `rolled_back`
+- And Given số đo xanh · Then không `promote`, in "cần người thăng cấp"
+
+### S-815 Quyền production giữ nguyên
+- Given không có `grant` cho `prod`, hoặc HEAD chưa nằm trong nhánh chính của remote · When `deploy run --env prod` với `canary_envs: prod` · Then exit 2 như SPEC-factory-deploy S-108; không có đường canary nào bỏ qua điều kiện đó
+
+### S-816 Môi trường không khai canary
+- Given `canary_envs` trống · When `deploy run` · Then hành vi y hệt SPEC-factory-deploy (không `canary_*` nào được đọc)
+
+## 4. Ca biên
+| Nhóm | Ca | Hành vi | Scenario |
+|---|---|---|---|
+| Rỗng/null | `canary_metrics` in `{}` hoặc rỗng | `unknown` → quay lui | S-804 |
+| Rỗng/null | `requests` = 0 | `unknown` (không chia cho 0) | S-804 |
+| Cực đại | `canary_percent` = 50 | Cho phép; 51 → exit 2 | S-809 |
+| Cực đại | `canary_window_minutes` = 1440 | Cho phép; quá hạn tính theo 2880 phút | S-806 |
+| Trùng lặp | `deploy canary` gọi hai lần sau khi đã `promoted` | Lần hai exit 2 "không có canary đang chạy" | S-811 |
+| Song song | `deploy halt` lúc `deploy canary` đang chạy | Khoá file trạng thái (ADR-0054); bên nào giữ khoá trước quyết, bên sau đọc lại trạng thái | S-811 |
+| Mất mạng | Không đọc được nhánh chính của remote | Production exit 2 (như SPEC-factory-deploy) | S-815 |
+| Thời gian | `started`, `decided`, `window` | UTC ISO 8601; so cửa sổ theo giờ máy chạy lệnh, số đo ngoài khoảng bị loại | S-804 |
+| Quyền | Agent tự đặt `canary_*` ở nhánh rồi tự thăng cấp | Khoá thuộc `HARD_GATED_KEYS`; cổng đọc nhánh chính, nên vô hiệu | S-808 |
+| Tiền/đơn vị | `p95_ms` là mili giây, `errors` là số đếm | Đơn vị khác bị coi là JSON sai hình | S-804 |
+
+## 5. Dữ liệu
+Mở rộng `DEPLOYS.json` theo §2.6; `schema` giữ 1 (trường mới là tuỳ chọn, bản đọc cũ bỏ qua). `deploy status --json`
+thêm `canary` cho từng môi trường.
+
+## 6. Lỗi
+| Khi nào | Exit | Thông điệp |
+|---|---|---|
+| Thiếu hoặc sai `canary_*`, đã có canary, không có canary để `halt`/`canary`, thiếu điều kiện production, sổ hỏng | 2 | một dòng, nêu khoá/điều kiện |
+| Quay lui hoặc `halt` hỏng, canary quay lui | 1 | kết quả (`rolled_back`/`halt_failed`) và lý do |
+| Guard cấm | 126 | mã luật của guard |
+
+## 7. Phi chức năng
+`deploy status` ≤ 300 ms. Mã trong `scripts/xt_deploy.py` (không vào `xt.py`, đang đúng trần dòng); chỉ stdlib. Lệnh của dự
+án chạy theo cùng quy tắc môi trường và trần thời gian của SPEC-factory-deploy §2.1; số đo thô đi thẳng ra terminal khi dự án
+cần, không lưu vào sổ.
+
+## 8. Hành vi AI
+Agent không tự đặt hay nới `canary_*`, không tự viết `envs.<E>.canary`, không tự nâng mức tự chủ. Agent bấm `deploy halt`
+bất cứ lúc nào thấy canary đỏ mà cổng chưa quyết. `halt_failed` hoặc `rollback_failed` trên production là bế tắc thật:
+`loop block`, không thử cách khác cho cùng hiệu ứng.
+
+## 9. Đo lường
+`deploy status --json`: số canary, tỉ lệ `promoted`/`rolled_back`/`halted`, thời gian `started` → `decided`; `xt_flow` khối
+`autonomy` đọc số lần can thiệp (`halted`) và lỗi lọt (T-5258).
+
+## 10. Câu hỏi mở
+- [x] L4 có nới quyền merge không? — D-739: không; chỉ thăng cấp canary tự động (ADR-0136).
+- [x] `unknown` xử ra sao? — D-739: không thăng cấp, quay lui.
+- [x] Ngưỡng đọc ở đâu? — D-739: `xt.yaml` đã commit trên nhánh chính; đổi giữa chừng → quay lui.
+- [x] Ai gọi cổng SLO theo chu kỳ? — D-739: pipeline/steward của dự án (`deploy canary`); khung không tự chạy nền. Quá `2 × cửa sổ` thì lần gọi sau quay lui.
+- [ ] Số đo theo từng vùng/tenant thay cho số gộp — [không chặn] — sau pilot; cần dự án thật.
+- [ ] Canary nhiều bậc (5% → 25% → 100%) — [không chặn] — một bậc đủ cho L4 đầu; thêm bậc cần ADR.
+
+## 11. DoR / DoD
+- DoR: spec này Approved; ADR-0136 đã merge; SPEC-factory-deploy và `xt_deploy.py` ở `main`.
+- DoD: S-801…S-816 có test xanh (`tests/test_deploy_canary.py`); ca guard S-813 và S-814 vào `autonomy-bench`; mẫu `xt.yaml`,
+  `harness-files.md`, `stop-points-and-escalation.md` (hàng L4), CHANGELOG cập nhật; không đổi nghĩa `release-check` hay
+  exit code của `deploy` với dự án chưa khai `canary_envs`.
+
+## Thay đổi
+| Phiên bản | Ngày | Gì | Duyệt |
+|---|---|---|---|
+| 1 | 2026-12-05 | tạo theo ADR-0136: khoá `canary_*`, trình tự, cổng SLO, kill switch, sổ, S-801…S-816 | D-739 |
