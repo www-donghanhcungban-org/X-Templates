@@ -2087,3 +2087,10 @@
 - Chọn: 1: sandbox Bash có sẵn + guard giữ nguyên, allowlist mạng, không cho chạy lại ngoài sandbox
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1-2: chủ yêu cầu giữ mọi luật repo và khoá thoát ra ngoài; sandbox Bash cộng guard (hook chạy ngoài sandbox, vẫn áp dụng) đạt ngay, đảo ngược bằng một khoá; 2 và 3 nặng hơn, 3 còn là beta. Chưa bật cho tới khi cài socat và thử thật.
 - Đường lùi: Đặt sandbox.enabled false hoặc gỡ khối sandbox khỏi settings; guard không đổi
+
+### D-754 · 2026-12-06T07:04:00+00:00 · Quyền agent ở L4: kiểm và cài thế nào khi luật cấm agent/trình cài ghi ~/.claude và autoMode (ADR-0127, D-723, LOOP-STOP-023)?
+
+- Phương án: (1) A: lệnh perm-check chỉ đọc (PC-01…PC-09) + hướng dẫn 'cài' là script chủ tự chạy, mặc định dry-run, chỉ đụng GitHub của repo và in phần ~/.claude để chủ tự dán · (2) B: như A nhưng agent tự ghi ~/.claude/settings.json (autoMode.allow, denyInsteadOfPrompting) cho đủ quyền · (3) C: chỉ tài liệu hướng dẫn, không lệnh kiểm
+- Chọn: A: lệnh perm-check chỉ đọc (PC-01…PC-09) + hướng dẫn 'cài' là script chủ tự chạy, mặc định dry-run, chỉ đụng GitHub của repo và in phần ~/.claude để chủ tự dán
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1-2: B phá luật bất biến (agent tự nới quyền cho chính nó, ADR-0127 điều 3-4, LOOP-STOP-023) và khung đã quyết không chép luật allow; C không phát hiện được thiếu quyền (vd bộ phân loại chặn pr reviewed, sandbox thiếu). A đo được mọi điều kiện L4, fail-open, và để chủ giữ quyết định rủi ro. Cấu hình GitHub của repo thuộc tổ chức cho phép sửa qua API kèm ghi giá trị cũ (đã được chủ cho phép trước).
+- Đường lùi: Gỡ perm-check và script cài; SESSION-SETUP quay về hướng dẫn tay
