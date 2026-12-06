@@ -25,21 +25,22 @@ if os.environ['XT_DEPLOY_ENV'] != 'dev':
     assert 'DEPLOY_TEST_HOST_ONLY' not in os.environ
 with (state / 'calls').open('a') as log:
     print(step, file=log)
-# SPEC-l4-canary §2.3 (D-749): chế độ canary chỉ có mặt ở đường canary; bản mới cài vào `canary.bin` (0% lưu lượng
-# chung, chỉ `canary_shift` chia phần), bản cũ ở `live.bin` vẫn phục vụ phần còn lại.
+# Theo đúng chữ SPEC-l4-canary §2.3 bước 6 (D-749): chế độ canary chỉ có mặt ở đường canary; `deploy` cài bản mới vào
+# `canary.bin` cạnh bản cũ ở `live.bin`; `smoke`/`digest` ở chế độ canary kiểm bản mới (100%: bản phục vụ trọn);
+# `rollback` để bản cũ phục vụ trọn và đặt trọng số bản mới về 0 — bản mới vẫn còn đó, adapter không tự đoán "đã lùi".
 mode, percent = os.environ.get('XT_DEPLOY_MODE'), os.environ.get('XT_CANARY_PERCENT')
 assert (mode, percent) == (None, None) or (mode == 'canary' and percent.isdecimal())
 with (state / 'modes').open('a') as log:
     print(step, mode or '-', percent or '-', file=log)
 live = state / 'live.bin'
 split = state / 'canary.bin'
-seen = split if mode == 'canary' and split.exists() else live
+seen = split if mode == 'canary' and percent != '100' else live
 if step in ('deploy','rollback'):
     saved = Path(os.environ['XT_DEPLOY_ARTIFACT_ROOT']) / os.environ['XT_DEPLOY_ARTIFACTS']
     assert saved.is_relative_to(state)
     (split if mode == 'canary' and step == 'deploy' else live).write_bytes(saved.read_bytes())
     if mode == 'canary' and step == 'rollback':
-        split.unlink(missing_ok=True)
+        (state / 'weight').write_text('0')
 elif step == 'smoke':
     sys.exit(int(os.environ['XT_DEPLOY_ENV'] == 'prod' and (seen.read_bytes() == b'unhealthy' or (state / 'smoke-fail').exists())))
 elif step == 'digest':

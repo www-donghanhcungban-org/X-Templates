@@ -67,7 +67,8 @@ theo SPEC-factory-deploy, `null` khi `wait`/`hold`). Exit 0 khi `wait`/`hold`/`p
    `canary` — `deploy_E`/`smoke_E`/`digest_E`/`rollback_E` nhận thêm `XT_DEPLOY_MODE=canary` và `XT_CANARY_PERCENT` (phần
    lưu lượng của bản mới: `canary_percent`, 100 sau khi `canary_shift_E` 100% đạt). Nghĩa: `deploy_E` cài bản mới **cạnh**
    bản cũ với 0% lưu lượng chung; `smoke_E`/`digest_E` kiểm bản mới (sau thăng cấp: bản phục vụ trọn); `rollback_E` đưa phần
-   của bản mới về 0 và để bản cũ phục vụ trọn. Đường thường không có hai biến này; khung lọc chúng khỏi môi trường thừa kế
+   của bản mới về 0 và để bản cũ phục vụ trọn. Sau khi `rollback_E` exit 0, `smoke_E`/`digest_E` chạy **không kèm** hai biến
+   này, như đường thường: chúng kiểm bản phục vụ trọn (bản cũ), và khung đòi digest đó bằng bản quay về (AUD-HAR-809). Đường thường không có hai biến này; khung lọc chúng khỏi môi trường thừa kế
    và `deploy_env_pass` không được khai tên `XT_CANARY_*`. Lần triển khai đầu (chưa có `current`) không qua canary (D-747).
 
 ### 2.4 Cổng SLO (`deploy canary`)
@@ -247,6 +248,6 @@ bất cứ lúc nào thấy canary đỏ mà cổng chưa quyết. `halt_failed`
 |---|---|---|---|
 | 1 | 2026-12-05 | tạo theo ADR-0136: khoá `canary_*`, trình tự, cổng SLO, kill switch, sổ, S-801…S-816 | D-739 |
 | 1.1 | 2026-12-06 | dưới L4 mà khai `canary_envs` → exit 2 (S-817); số đo chỉ ở sự kiện, `percent` 100 khi `promoted`; rollback khi đang canary ghi `rolled_back` (S-818) | D-741, D-742, D-743 |
-| 1.3 | 2026-12-06 | `canary_envs` trống mà có khoá `canary_*` khác → exit 2 (S-819), S-816 hẹp lại cho dự án không có khoá canary nào (rà #1082 🟠-1) | D-746 |
-| 1.4 | 2026-12-06 | rollback khi đang canary lùi về `current`, không cần `previous`, `reason` `manual` (S-818, R1b/R2); giao ước `XT_DEPLOY_MODE`/`XT_CANARY_PERCENT` (§2.3 bước 6); khoá `canary_*_<env>` ngoài `canary_envs` → exit 2; đầu ra JSON `deploy canary` và lời nhắc `hold` (§2.2) — rà #1084 | D-748, D-749, D-750 |
 | 1.2 | 2026-12-06 | làm rõ §2.1: `canary_envs` sai hoặc khoá `canary_*` lạ → exit 2 ở mọi mức; gác theo tiền tố (rà #1079, AUD-HAR-758, AUD-HAR-754) | D-744 |
+| 1.3 | 2026-12-06 | `canary_envs` trống mà có khoá `canary_*` khác → exit 2 (S-819), S-816 hẹp lại cho dự án không có khoá canary nào (rà #1082 🟠-1) | D-746 |
+| 1.4 | 2026-12-06 | rollback khi đang canary lùi về `current`, không cần `previous`, `reason` `manual` (S-818, R1b/R2); giao ước `XT_DEPLOY_MODE`/`XT_CANARY_PERCENT` (§2.3 bước 6); khoá `canary_*_<env>` ngoài `canary_envs` → exit 2; đầu ra JSON `deploy canary` và lời nhắc `hold` (§2.2) — rà #1084; sau `rollback_E` đạt, smoke/digest không kèm biến canary (rà #1091, AUD-HAR-809) | D-748, D-749, D-750 |

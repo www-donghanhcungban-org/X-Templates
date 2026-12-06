@@ -16040,7 +16040,7 @@ class DevPreview:
     def invoke(self, action: str) -> tuple[dict[str, Any], Optional[str]]:
         """digest đọc giá trị quan sát ở đích; không truyền sẵn đáp án. Sổ không giữ stdout/stderr."""
         cmd = self.commands[action] if self.commands is not None else f"{DEV_DRIVER} {action}"
-        env = deploy_command_env(os.environ, self.env_pass)
+        env = deploy_command_env(os.environ, self.env_pass) | self.canary_env  # đường canary (SPEC-l4-canary §2.3)
         paths = self.artifacts
         if self.commands is not None and action in ("deploy", "rollback"):
             _sibling_imports()
@@ -16063,8 +16063,7 @@ class DevPreview:
                 if self.before_effect is not None and not self.touched:
                     raise DeployError(str(exc)) from exc
                 return {"cmd_sha256": hashlib.sha256(cmd.encode()).hexdigest(), "exit_code": 1}, None
-        env.update(self.canary_env, XT_DEPLOY_ENV=self.environment, XT_DEPLOY_STATE=str(self.state))
-        env["XT_DEPLOY_ARTIFACTS"] = " ".join(paths)
+        env.update(XT_DEPLOY_ENV=self.environment, XT_DEPLOY_STATE=str(self.state), XT_DEPLOY_ARTIFACTS=" ".join(paths))
         if action != "digest":
             env.update(XT_DEPLOY_DIGEST=self.subject["digest"], XT_DEPLOY_PREVIOUS=self.previous)
         with tempfile.TemporaryFile() as sink:
@@ -16112,6 +16111,7 @@ def _dev_restore(driver: DevPreview, receipt: dict[str, Any], explicit: bool) ->
         receipt["deploy"] = step
     confirmed = None
     if step["exit_code"] == 0:
+        driver.canary_env = {}  # sau rollback_E: smoke/digest kiểm bản phục vụ trọn, không kèm biến canary (AUD-HAR-809)
         smoke, confirmed = driver.confirm()
         if explicit:
             receipt["smoke"] = smoke

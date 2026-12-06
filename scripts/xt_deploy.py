@@ -571,7 +571,8 @@ def keep_events(core: Core, ledger: Doc, new: list[Doc]) -> list[Doc]:
 def run_line(core: Core, base: Path, env: str, receipt: Doc) -> str:
     """Dòng chữ của `deploy run`/`rollback`: lần cài vào canary chưa phải phát hành (AUD-HAR-769, §2.3 bước 4)."""
     canary = (core.read_deploy_ledger(base)["envs"].get(env) or {}).get("canary") or {}
-    if canary.get("state") == "canary" and canary["subject"] == receipt["subject"]:
+    running = canary.get("state") == "canary" and canary["subject"] == receipt["subject"]
+    if running and receipt["result"] == "deployed":  # lùi hỏng khi đang canary in kết quả thật (AUD-HAR-810)
         return (
             f"{env}: canary {canary['percent']}% — chưa thăng cấp, quyết bằng `xt.py deploy canary --env {env}` "
             f"({core.DEPLOY_LEDGER})"
