@@ -147,16 +147,19 @@ def _registration(core: ModuleType, base: Path, tree: Tree) -> Optional[tuple[st
 
 def note_pr(core: ModuleType, base: Path, pr: int, head: str) -> bool:
     """Worker mở PR (S-420 vế 2, T-5321): ghi `pr` (số > 0), `head` (SHA đầy đủ) và `branch` (nhánh của worktree) vào mục
-    đăng ký của worktree `base` trong state cây chính, dưới khoá. Cây chính, worktree không đăng ký, đầu vào hỏng hay
+    đăng ký của worktree `base` trong state cây chính, dưới khoá. Phải gọi lại sau MỖI lần đẩy: `head` lệch `head.sha`
+    của PR thì nhánh chính không tick. Cây chính, worktree không đăng ký, đầu vào hỏng hay
     mục bị gỡ trước khi ghi → False, không ghi gì. Mục cũ không có ba trường vẫn hợp lệ (hành vi S-419/S-403)."""
     tree = _tree(core, base)
     reg = _registration(core, base, tree) if tree else None
     main = _main_project(core, base, tree) if tree and reg else None
     if tree is None or main is None or type(pr) is not int or pr <= 0 or not SHA_RE.fullmatch(head):
         return False
-    key, done = str(tree[0]), []
+    key = str(tree[0])
+    done: list[str] = []
 
     def put(cur: Doc) -> Optional[Doc]:
+        done.clear()  # `update_state` áp lại khi `rev` lệch: chỉ lần áp cuối quyết định kết quả
         table = cur.get(STATE_KEY)
         entry = table.get(key) if isinstance(table, dict) else None
         if not _valid_entry(entry):
@@ -254,13 +257,18 @@ def _registered(core: ModuleType, base: Path, tree: Tree, task: str, reg: tuple[
     }
 
 
-def _rest_files(core: ModuleType, pr: int) -> tuple[Optional[list[str]], str]:
-    """(file của PR kể cả tên cũ khi đổi tên, "") qua REST; PR chưa merge (`merged` khác `true`), danh sách bị cắt hay
-    thiếu `changed_files` → (None, lý do). `gh` không chạy được → PrInputError/ValueError cho người gọi chuyển sang git."""
+def _rest_files(core: ModuleType, pr: int, head: object) -> tuple[Optional[list[str]], str]:
+    """(file của PR kể cả tên cũ khi đổi tên, "") qua REST; PR chưa merge (`merged` khác `true`), `head.sha` của PR khác
+    `head` đã ghi (worker đẩy thêm mà chưa gọi lại `note_pr`), danh sách bị cắt hay thiếu `changed_files` → (None, lý
+    do). `gh` không chạy được hay REST lỗi → PrInputError/ValueError cho người gọi."""
     repo = "repos/{owner}/{repo}"
     meta = core._gh_one(f"{repo}/pulls/{pr}")
     if meta.get("merged") is not True:
         return None, f"PR #{pr} chưa merge"
+    got = meta.get("head")
+    sha = got.get("sha") if isinstance(got, dict) else None
+    if not isinstance(head, str) or not SHA_RE.fullmatch(head) or sha != head:
+        return None, f"PR #{pr}: head PR khác head đã ghi — gọi lại note_pr (PR {sha}, state {head})"
     count = meta.get("changed_files")
     items = core._gh_items(f"{repo}/pulls/{pr}/files?per_page=100")
     if type(count) is not int:
@@ -271,31 +279,14 @@ def _rest_files(core: ModuleType, pr: int) -> tuple[Optional[list[str]], str]:
     return sorted({str(i[k]) for i in items for k in keys if isinstance(i.get(k), str)}), ""
 
 
-def _git_files(core: ModuleType, base: Path, head: object) -> tuple[Optional[list[str]], str]:
-    """Dự phòng khi không có `gh`: `git diff` từ merge-base của `head` với HEAD (nhánh chính) tới `head`. Thiếu `head`,
-    `head` không có trong repo, `head` đã nằm trong nhánh chính (merge thường/ff: merge-base là chính `head`, diff rỗng
-    không chứng minh gì) hay git lỗi → (None, lý do)."""
-    if not isinstance(head, str) or not SHA_RE.fullmatch(head):
-        return None, "mục đăng ký thiếu `head` (SHA đầy đủ)"
-    env = core._perf_env()
-    found = core._git(base, "merge-base", head, "HEAD", env=env)
-    point = found.stdout.strip()
-    if found.returncode or not point:
-        return None, f"`head` {head} không có trong repo"
-    if point == head:
-        return None, f"`head` {head} đã nằm trong nhánh chính — merge-base không tách được diff của PR"
-    diff = core._git(base, "diff", "--name-only", "-z", "--no-renames", point, head, "--", env=env)
-    return (None, "git diff lỗi") if diff.returncode else (sorted({n for n in diff.stdout.split("\0") if n}), "")
-
-
-def _pr_files(core: ModuleType, base: Path, entry: Doc) -> tuple[Optional[list[str]], str]:
+def _pr_files(core: ModuleType, entry: Doc) -> tuple[Optional[list[str]], str]:
+    """File của PR qua REST. Không có `gh` hay REST lỗi → (None, lý do): không có đường git dự phòng — git cục bộ không
+    chứng minh được PR đã merge, cũng không tách chắc được diff của PR sau merge thường/ff (T-5321, rà ở 32decfac)."""
     pr = entry["pr"]
     try:
-        return _rest_files(core, pr)
+        return _rest_files(core, pr, entry.get("head"))
     except (core.PrInputError, ValueError) as exc:
-        offline = str(exc)
-    files, why = _git_files(core, base, entry.get("head"))
-    return (files, "") if files is not None else (None, f"không xác định được diff của PR #{pr}: {why} ({offline})")
+        return None, f"không xác minh được PR #{pr} đã merge: {exc}"
 
 
 def _pr_outside(core: ModuleType, base: Path, tree: Tree, entry: Doc, plan: str) -> tuple[list[str], str]:
@@ -308,7 +299,7 @@ def _pr_outside(core: ModuleType, base: Path, tree: Tree, entry: Doc, plan: str)
     tasks = None if why else _base_plan(core, base, tree, entry["base"], plan) if plan else None
     if not tasks:
         return [], why or f"không đọc được {posixpath.basename(plan) or 'PLAN'} ở điểm rẽ nhánh {entry['base']}"
-    files, why = _pr_files(core, base, entry)
+    files, why = _pr_files(core, entry)
     if files is None:
         return [], why
     assigned = [str(a) for a in entry["assigned"]]
@@ -319,19 +310,36 @@ def _pr_outside(core: ModuleType, base: Path, tree: Tree, entry: Doc, plan: str)
     ), ""
 
 
-def _merged(core: ModuleType, base: Path, tree: Tree, st: Doc, task: str) -> Optional[Doc]:
-    """S-420 vế 2: mục đăng ký mang `pr` có `task` trong `assigned` → so file của PR đã merge; ra ngoài hay không so
-    được → `red` (không tick). Không có mục nào như vậy (cây tuần tự, state cũ) → None = hành vi S-419."""
+def _pr_entries(st: Doc, task: str) -> list[Doc]:
+    """Mục đăng ký mang `pr` có `task` trong `assigned`."""
     table = st.get(STATE_KEY)
-    entries = [
+    return [
         e
         for e in (table.values() if isinstance(table, dict) else [])
         if _valid_entry(e) and "pr" in e and task in [str(a) for a in e["assigned"]]
     ]
+
+
+def _shared_state(core: ModuleType, base: Path, tree: Tree, st: Doc) -> Optional[Doc]:
+    """State chứa bảng `worktrees`: cây chính → `st`; worktree phụ → state của cây chính; không đọc được → None."""
+    if tree[0] == tree[1]:
+        return st
+    main = _main_project(core, base, tree)
+    found = core.read_state(main) if main else None
+    return found if isinstance(found, dict) else None
+
+
+def _merged(core: ModuleType, base: Path, tree: Tree, st: Doc, task: str) -> Optional[Doc]:
+    """S-420 vế 2: mục đăng ký mang `pr` có `task` trong `assigned` (bảng của cây chính, cả khi chạy ở worktree phụ không
+    đăng ký) → so file của PR đã merge; ra ngoài hay không so được → `red` (không tick). Không đọc được state cây chính
+    mà state đang có có mục như vậy → `red`. Không có mục nào (cây tuần tự, state cũ) → None = hành vi S-419."""
+    shared = _shared_state(core, base, tree, st)
+    entries = _pr_entries(shared if shared is not None else st, task)
     if not entries:
         return None
-    plan, outside, problems = str(st.get("plan") or ""), [], []
-    for e in entries:
+    plan, outside = str((shared or {}).get("plan") or ""), []
+    problems = [] if shared is not None else ["không đọc được state của cây chính — không so được PR đã merge"]
+    for e in entries if shared is not None else []:
         got, why = _pr_outside(core, base, tree, e, plan)
         outside += got
         problems += [why] if why else ([f"PR #{e['pr']} ngoài phạm vi: {', '.join(got)}"] if got else [])

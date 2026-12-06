@@ -14,6 +14,7 @@ import argparse
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -518,13 +519,20 @@ class InScopeTest(unittest.TestCase):
 
 
 class MergedPrScopeTest(ps.Repo):
-    """S-420 vế 2 (AUD-HAR-689, T-5321): mục đăng ký mang `pr`/`head` (worker ghi khi mở PR) → `loop record` ở nhánh chính
-    so file của PR đã merge (REST, không có `gh` thì `git diff` từ merge-base của `head` với HEAD) với hợp `files:` của
-    `assigned` ở `base` + mảnh changelog; ra ngoài, danh sách bị cắt hay không xác định được diff → không tick."""
+    """S-420 vế 2 (AUD-HAR-689, T-5321): mục đăng ký mang `pr`/`head` (worker ghi khi mở PR, ghi lại sau mỗi lần đẩy) →
+    `loop record` ở cây không đăng ký (cây chính hay worktree phụ — bảng đọc từ state cây chính) so file của PR đã merge
+    qua REST với hợp `files:` của `assigned` ở `base` + mảnh changelog; ra ngoài, PR chưa merge, `head` lệch, danh sách
+    bị cắt hay REST không đọc được (kể cả không có `gh`) → không tick."""
 
     PR = 7
 
-    def lat(self, files: dict[str, str], assigned: list[str] | None = None, name: str = "lat-ab") -> tuple[Path, str]:
+    def setUp(self) -> None:
+        super().setUp()
+        self.heads: dict[int, str] = {}
+
+    def lat(
+        self, files: dict[str, str], assigned: list[str] | None = None, name: str = "lat-ab", pr: int = PR
+    ) -> tuple[Path, str]:
         """Worktree đăng ký, ghi `files`, commit, worker ghi số PR và head → (worktree, head)."""
         wt = self.worktree(name, assigned or ["T-001", "T-002"])
         git(wt, "config", "user.name", "t")
@@ -534,7 +542,8 @@ class MergedPrScopeTest(ps.Repo):
         git(wt, "add", "-A")
         git(wt, "commit", "-qm", "lát")
         head = git(wt, "rev-parse", "HEAD")
-        self.assertTrue(PAR.note_pr(xt, wt, self.PR, head))
+        self.assertTrue(PAR.note_pr(xt, wt, pr, head))
+        self.heads[pr] = head
         return wt, head
 
     def squash(self, name: str = "lat-ab") -> None:
@@ -542,24 +551,34 @@ class MergedPrScopeTest(ps.Repo):
         git(self.main, "commit", "-qm", "squash")
 
     def rest(
-        self, names: list[dict[str, str]], changed: object = None, merged: object = True
+        self,
+        names: list[dict[str, str]],
+        changed: object = None,
+        merged: object = True,
+        head: object = None,
+        more: dict[int, list[dict[str, str]]] | None = None,
     ) -> unittest.mock._patch[unittest.mock.MagicMock]:
-        """Giả `gh api`: `pulls/<N>` trả `merged` (bỏ khoá khi "absent") và `changed_files`, `pulls/<N>/files` trả danh
-        sách file."""
-        count = len(names) if changed is None else changed
-        meta = {k: v for k, v in (("merged", merged), ("changed_files", count)) if v != "absent"}
+        """Giả `gh api`: `pulls/<N>` trả `merged`, `changed_files`, `head.sha` (bỏ khoá khi "absent"; `head` mặc định là
+        head `lat` đã ghi), `pulls/<N>/files` trả danh sách file ở trang 1. `more`: PR khác → danh sách file."""
+        prs = {self.PR: names, **(more or {})}
 
-        def fake(path: str, paginate: bool = False, timeout: float = 0, host: str = "") -> list[object]:
-            if path.endswith(f"/pulls/{self.PR}"):
-                return [meta]
-            if f"/pulls/{self.PR}/files" in path:
-                return [names] if "page=1" in path else [[]]
-            raise AssertionError(path)
+        def meta(pr: int) -> dict[str, object]:
+            count = len(prs[pr]) if changed is None or pr != self.PR else changed
+            sha = self.heads.get(pr) if head is None or pr != self.PR else head
+            pairs = (("merged", merged), ("changed_files", count), ("head", {"sha": sha}))
+            return {k: v for k, v in pairs if v != "absent" and v != {"sha": "absent"}}
 
-        return unittest.mock.patch.object(xt, "_gh_api", side_effect=fake)
+        def fake(path: str, timeout: float = 0, host: str = "") -> list[object]:
+            """Một lần `gh api` (phân trang thật của `_gh_api` chạy bên trên): trang N đọc từ `&page=N`, không khớp
+            nhầm `per_page=100`."""
+            found = re.fullmatch(r"repos/\{owner\}/\{repo\}/pulls/(\d+)(/files\?per_page=100&page=(\d+))?", path)
+            if found is None:
+                raise AssertionError(path)
+            if found[2] is None:
+                return [meta(int(found[1]))]
+            return [prs[int(found[1])]] if found[3] == "1" else [[]]
 
-    def offline(self) -> unittest.mock._patch[unittest.mock.MagicMock]:
-        return unittest.mock.patch.object(xt, "_gh_api", side_effect=xt.PrInputError("không chạy được gh"))
+        return unittest.mock.patch.object(xt, "_gh_api_once", side_effect=fake)
 
     def ticked(self) -> bool:
         return "- [x] `T-001`" in (self.main / PLAN_REL).read_text(encoding="utf-8")
@@ -636,6 +655,7 @@ class MergedPrScopeTest(ps.Repo):
         self.assertEqual(code, 0)
         self.assertEqual(ev["pr_scope_outside"], [])
         self.assertEqual(ev["pr_scope"], [self.PR])
+        self.assertEqual(ev["scope_outside"], [])  # trường S-419 vẫn gộp vào bằng chứng
         self.assertTrue(self.ticked())
 
     def test_rest_outside_is_red_and_names_file(self) -> None:
@@ -648,6 +668,12 @@ class MergedPrScopeTest(ps.Repo):
         self.assertNotEqual(code, 0)
         self.assertEqual(ev["pr_scope_outside"], ["src/c/new", "src/c/x"])
         self.assertIn("src/c/new, src/c/x", out)
+        with self.rest([{"filename": "src/a/y"}, {"filename": PLAN_REL}]):  # PLAN là sổ sách, không thuộc phạm vi PR
+            code, out, ev = self.record(self.main)
+        self.assertNotEqual(code, 0)
+        self.assertEqual(ev["pr_scope_outside"], [PLAN_REL])
+        with self.rest(names):
+            code, out, ev = self.record(self.main)
         self.assertIn(f"PR #{self.PR}", ev["output_tail"])
         self.assertFalse(self.ticked())
 
@@ -655,7 +681,7 @@ class MergedPrScopeTest(ps.Repo):
         """Danh sách file bị cắt, hay REST không trả `changed_files` → không tick, nêu lý do."""
         self.lat({"src/a/y": "a\n"})
         self.squash()
-        for changed, why in ((3001, "bị cắt"), ("absent", "changed_files")):
+        for changed, why in ((3001, "bị cắt"), (2, "bị cắt (1/2"), ("absent", "changed_files")):
             with self.subTest(changed=changed), self.rest([{"filename": "src/a/y"}], changed):
                 code, out, _ev = self.record(self.main)
                 self.assertNotEqual(code, 0)
@@ -673,61 +699,116 @@ class MergedPrScopeTest(ps.Repo):
                 self.assertIn(f"PR #{self.PR} chưa merge", out)
                 self.assertFalse(self.ticked())
 
-    def test_offline_git_diff_from_merge_base(self) -> None:
-        """Không có `gh`: `git diff` từ merge-base của `head` với HEAD (squash merge) — ngoài phạm vi đỏ, trong thì tick."""
-        self.lat({"src/a/y": "a\n", "src/c/z": "c\n"})
-        self.squash()
-        with self.offline():
-            code, out, ev = self.record(self.main)
-        self.assertNotEqual(code, 0)
-        self.assertEqual(ev["pr_scope_outside"], ["src/c/z"])
-        self.assertIn("src/c/z", out)
-        self.assertFalse(self.ticked())
-
-    def test_offline_git_diff_in_scope_ticks(self) -> None:
+    def test_r2_no_gh_or_rest_error_is_red(self) -> None:
+        """R2/R2b: không có `gh` (OSError, hết giờ), REST lỗi (403, 404, 5xx) hay thân không phải JSON → không tick, nêu
+        lỗi; không có đường git dự phòng (git không chứng minh được PR đã merge), kể cả khi PR chưa merge."""
         self.lat({"src/a/y": "a\n"})
+        for exc in (
+            xt.PrInputError("không chạy được gh ([Errno 2] No such file or directory: 'gh')"),
+            xt.PrInputError("gh api repos/{owner}/{repo}/pulls/7 lỗi: HTTP 403: API rate limit exceeded"),
+            ValueError("thân không phải JSON"),
+        ):
+            with self.subTest(exc=str(exc)), unittest.mock.patch.object(xt, "_gh_api_once", side_effect=exc):
+                code, out, ev = self.record(self.main)
+                self.assertNotEqual(code, 0)
+                self.assertIn(f"không xác minh được PR #{self.PR} đã merge", out)
+                self.assertIn(str(exc), out)
+                self.assertEqual(ev["pr_scope"], [self.PR])
+                self.assertFalse(self.ticked())
+
+    def test_r1_head_moved_after_note_pr_is_red(self) -> None:
+        """R1: worker đẩy thêm sau `note_pr` (PR có head mới) → không tick, đòi gọi lại `note_pr`; gọi lại thì tick."""
+        wt, _first = self.lat({"src/a/y": "a\n"})
+        write(wt / "src" / "a" / "z", "sửa sau review\n")
+        git(wt, "add", "-A")
+        git(wt, "commit", "-qm", "sửa sau review")
+        moved = git(wt, "rev-parse", "HEAD")
         self.squash()
-        with self.offline():
+        with self.rest([{"filename": "src/a/y"}, {"filename": "src/a/z"}], head=moved):
+            code, out, _ev = self.record(self.main)
+        self.assertNotEqual(code, 0)
+        self.assertIn("head PR khác head đã ghi — gọi lại note_pr", out)
+        self.assertFalse(self.ticked())
+        self.assertTrue(PAR.note_pr(xt, wt, self.PR, moved))
+        with self.rest([{"filename": "src/a/y"}, {"filename": "src/a/z"}], head=moved):
             code, _out, _ev = self.record(self.main)
         self.assertEqual(code, 0)
         self.assertTrue(self.ticked())
 
-    def test_offline_undetermined_diff_is_red(self) -> None:
-        """Không có `gh` và không xác định được diff: thiếu `head`, `head` không có trong repo, hay `head` đã nằm trong
-        nhánh chính (merge thường/ff: merge-base là chính `head`, diff rỗng không chứng minh gì) → không tick."""
+    def test_head_missing_or_bad_is_red(self) -> None:
+        """`head` trong state thiếu hay không phải SHA (`HEAD`), hoặc REST không trả `head.sha` → không tick."""
         wt, head = self.lat({"src/a/y": "a\n"})
-        git(self.main, "merge", "-q", "--ff-only", "lat-ab")
+        self.squash()
         gitdir = str(Path(git(wt, "rev-parse", "--absolute-git-dir")).resolve())
-        for value, why in (
-            (head, "đã nằm trong nhánh chính"),
-            ("f" * 40, "không có trong repo"),
-            (None, "thiếu `head`"),
-        ):
+        for value, rest_head in ((None, None), ("HEAD", "HEAD"), (head, "absent")):
             st = xt.read_state(self.main) or {}
             entry = st[PAR.STATE_KEY][gitdir]
             entry.pop("head", None) if value is None else entry.update(head=value)
             xt.write_state(st, self.main)
-            with self.subTest(why=why), self.offline():
+            with self.subTest(value=value), self.rest([{"filename": "src/a/y"}], head=rest_head):
                 code, out, _ev = self.record(self.main)
                 self.assertNotEqual(code, 0)
-                self.assertIn(why, out)
-                self.assertIn("không xác định được diff", out)
+                self.assertIn("head PR khác head đã ghi — gọi lại note_pr", out)
                 self.assertFalse(self.ticked())
 
-    def test_offline_diff_failure_is_red(self) -> None:
-        """`git diff` lỗi ở đường dự phòng → không tick."""
-        self.lat({"src/a/y": "a\n"})
+    def test_r3_unregistered_worktree_reads_main_table(self) -> None:
+        """R3: worktree phụ không đăng ký (sổ sách) đọc bảng `worktrees` của cây chính và so như ở cây chính."""
+        self.lat({"src/a/y": "a\n", "src/c/z": "c\n"})
         self.squash()
-        real = xt._git
+        led = self.worktree("ledger")
+        names = [{"filename": "src/a/y"}, {"filename": "src/c/z"}]
+        with self.rest(names):
+            code, out, ev = self.record(led)
+        self.assertNotEqual(code, 0)
+        self.assertEqual(ev["pr_scope_outside"], ["src/c/z"])
+        self.assertIn("src/c/z", out)
+        self.assertIn("- [ ] `T-001`", (led / PLAN_REL).read_text(encoding="utf-8"))
+        with self.rest(names[:1]):
+            code, _out, _ev = self.record(led)
+        self.assertEqual(code, 0)
+        self.assertIn("- [x] `T-001`", (led / PLAN_REL).read_text(encoding="utf-8"))
 
-        def flaky(cwd: Path, *args: str, **kw: object) -> subprocess.CompletedProcess[str]:
-            bad = args[:2] == ("diff", "--name-only") and args[-1] == "--" and len(args) == 7
-            return subprocess.CompletedProcess(args, 128, "", "lỗi") if bad else real(cwd, *args, **kw)
-
-        with self.offline(), unittest.mock.patch.object(xt, "_git", side_effect=flaky):
-            found = PAR.record_scope(xt, self.main, xt.read_state(self.main) or {}, "T-001")
+    def test_r3_main_state_unreadable(self) -> None:
+        """Không đọc được state cây chính: task có mục mang `pr` trong state đang có → đỏ; không có → hành vi S-419."""
+        self.lat({"src/a/y": "a\n"})
+        led = self.worktree("ledger")
+        table = (xt.read_state(self.main) or {})[PAR.STATE_KEY]
+        st = {**(xt.read_state(led) or {}), PAR.STATE_KEY: table}
+        with unittest.mock.patch.object(xt, "_worktree_entries", return_value=None):
+            found = PAR.record_scope(xt, led, st, "T-001")
+            plain = PAR.record_scope(xt, led, xt.read_state(led) or {}, "T-001")
+        assert found is not None and plain is not None
+        self.assertIn("không đọc được state của cây chính", found["red"])
+        self.assertEqual(plain["red"], "")
+        self.assertNotIn("pr_scope", plain["fields"])
+        (self.main / ".autopilot" / "state.json").write_text("{hỏng", encoding="utf-8")
+        found = PAR.record_scope(xt, led, st, "T-001")
         assert found is not None
-        self.assertIn("không xác định được diff", found["red"])
+        self.assertIn("không đọc được state của cây chính", found["red"])
+
+    def test_r4_note_pr_false_when_retry_finds_entry_gone(self) -> None:
+        """R4: lần áp đầu thấy mục nhưng `rev` lệch, lần áp lại mục đã bị gỡ → False (không còn dấu của lần đầu)."""
+        wt = self.worktree("lat-a", ["T-001"])
+        head = git(wt, "rev-parse", "HEAD")
+        real = xt.update_state
+        seen: list[int] = []
+
+        def wrap(base: Path, fn: xt.StateFn, retries: int = 3) -> dict[str, object]:
+            def inner(cur: dict[str, object]) -> dict[str, object] | None:
+                got = fn(cur)
+                if not seen:
+                    seen.append(1)
+                    st = xt.read_state(self.main) or {}
+                    st[PAR.STATE_KEY] = {}
+                    st["rev"] = 99
+                    xt.write_state(st, self.main)
+                return got
+
+            return real(base, inner, retries)
+
+        with unittest.mock.patch.object(xt, "update_state", side_effect=wrap):
+            self.assertFalse(PAR.note_pr(xt, wt, 3, head))
+        self.assertEqual((xt.read_state(self.main) or {})[PAR.STATE_KEY], {})
 
     def test_bad_entry_fields_are_red(self) -> None:
         """Mục mang `pr` hỏng, `base` không phải SHA commit, PLAN không đọc được ở `base` → không tick."""
@@ -763,15 +844,23 @@ class MergedPrScopeTest(ps.Repo):
         self.assertIn("không đọc được PLAN", found["red"])
 
     def test_any_entry_outside_is_red(self) -> None:
-        """Hai mục đăng ký (giao lại) cùng giao T-001: một PR ra ngoài là đủ để không tick."""
+        """Hai mục đăng ký (giao lại) cùng giao T-001, PR 7 và PR 8: PR nào ra ngoài (đầu hay cuối) cũng đủ để không tick;
+        cả hai trong phạm vi thì tick."""
         self.lat({"src/a/y": "a\n"}, ["T-001"], name="lat-1")
-        self.lat({"src/a/z": "a\n"}, ["T-001"], name="lat-2")
+        self.lat({"src/a/z": "a\n"}, ["T-001"], name="lat-2", pr=8)
         self.squash("lat-1")
-        with self.rest([{"filename": "src/a/y"}, {"filename": "README.md"}]):
-            code, out, ev = self.record(self.main)
-        self.assertNotEqual(code, 0)
-        self.assertIn("README.md", out)
-        self.assertEqual(ev["pr_scope_outside"], ["README.md"])
+        inside, outside = [{"filename": "src/a/y"}], [{"filename": "src/a/z"}, {"filename": "README.md"}]
+        for first, second, bad in ((inside, outside, 8), (outside, inside, 7)):
+            with self.subTest(bad=bad), self.rest(first, more={8: second}):
+                code, out, ev = self.record(self.main)
+                self.assertNotEqual(code, 0)
+                self.assertIn(f"PR #{bad} ngoài phạm vi: README.md", out)
+                self.assertEqual(ev["pr_scope"], [7, 8])
+                self.assertEqual(ev["pr_scope_outside"], ["README.md"])
+                self.assertFalse(self.ticked())
+        with self.rest(inside, more={8: inside}):
+            code, _out, _ev = self.record(self.main)
+        self.assertEqual(code, 0)
 
     def test_other_task_and_old_state_keep_s419(self) -> None:
         """Task không thuộc mục mang `pr`, và state cũ (mục không có `pr`) → hành vi cũ: không gọi REST, chỉ cảnh báo."""
@@ -781,7 +870,7 @@ class MergedPrScopeTest(ps.Repo):
         git(old, "add", "-A")
         git(old, "commit", "-qm", "lát")
         git(self.main, "merge", "-q", "--ff-only", "lat-a")
-        with unittest.mock.patch.object(xt, "_gh_api", side_effect=AssertionError("không được gọi")):
+        with unittest.mock.patch.object(xt, "_gh_api_once", side_effect=AssertionError("không được gọi")):
             code, _out, ev = self.record(self.main)
         self.assertEqual(code, 0)
         self.assertNotIn("pr_scope", ev)

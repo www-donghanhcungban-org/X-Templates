@@ -23,7 +23,8 @@ khai của người lập kế hoạch, và có số đo để biết song song 
   P-5/Q-2): state của cây chính có mục cho worktree đó (khoá theo `git-dir`, có `assigned`, `base`, `epoch`), vì git không
   phân biệt được hai loại worktree (ADR-0124 điểm 3). Worktree không đăng ký, kể cả worktree do công cụ agent tạo
   (`.claude/worktrees/agent-*`, cách harness đang chạy subagent), là cây tuần tự với sổ riêng (T-2521): chỉ ghi cảnh báo
-  `scope_outside`, không đỏ.
+  `scope_outside`, không đỏ — trừ phép so PR đã merge (S-420, gạch đầu dòng "So lại phạm vi" dưới đây): ở đó worktree
+  không đăng ký đọc bảng `worktrees` của cây chính và áp phép so như cây chính.
 - **Phạm vi của worktree** = hợp `files:` của mọi task trong `assigned` + mảnh changelog của nó (§2.2). Mỗi `loop record`
   trong worktree so tập file đổi kể từ điểm rẽ nhánh (`git diff --name-only <điểm rẽ>` + file chưa track; đổi tên tính
   cả đường cũ và mới) với phạm vi đó. Có file ngoài → bằng chứng ghi exit ≠ 0, lý do liệt kê file.
@@ -32,16 +33,22 @@ khai của người lập kế hoạch, và có số đo để biết song song 
   điều phối tick ở nhánh chính sau khi PR của worktree đã merge, bằng cách chạy lại Gate (`loop record`) trên nhánh chính
   — dấu tick luôn có bằng chứng chạy trên đúng cây đã merge.
 - **So lại phạm vi của PR đã merge (S-420 vế 2):** khi mở PR, worker ghi vào mục đăng ký `pr` (số), `head` (SHA đầy đủ)
-  và `branch` (`xt_parallel.note_pr`). `loop record` ở cây không đăng ký, cho task nằm trong `assigned` của một mục mang
-  `pr`, lấy file của PR qua REST (`pulls/<N>/files`, kể cả tên cũ khi đổi tên). Không chạy được `gh` thì dùng `git diff`
-  từ merge-base của `head` với HEAD tới `head`. Tập file đó so với hợp `files:` của `assigned` (PLAN ở `base`) cộng mảnh
-  `changelog.d/<ID|branch>.md`. Ra ngoài phạm vi thì bằng chứng ghi exit ≠ 0 và nêu file. Không tick cả khi không so
-  được: REST trả `merged` khác `true` ("PR #N chưa merge"), danh sách REST bị cắt (`changed_files` lớn hơn số file trả
-  về), thiếu `head`, `head` không có trong repo, hoặc `head` đã nằm trong nhánh chính (merge-base là chính `head`, diff
-  rỗng không chứng minh gì). Nghĩa là **không có `gh` mà PR merge thường hoặc fast-forward thì không tick**; chỉ squash
-  merge so được bằng git. Chưa có lệnh nào gọi `note_pr`: lát `loop run --worktree` của T-3853 gọi sau khi tạo PR.
-  Bằng chứng ghi `pr_scope` (số PR đã so) và `pr_scope_outside`. Mục không có `pr` (state cũ, cây tuần tự) giữ
-  hành vi S-419.
+  và `branch` (`xt_parallel.note_pr`), và **gọi lại `note_pr` sau mỗi lần đẩy**. `loop record` ở cây không đăng ký —
+  cây chính, hoặc worktree phụ không đăng ký (đọc bảng `worktrees` từ state của cây chính) — cho task nằm trong
+  `assigned` của một mục mang `pr`, lấy file của PR qua REST (`pulls/<N>/files`, kể cả tên cũ khi đổi tên) và so với hợp
+  `files:` của `assigned` (PLAN ở `base`) cộng mảnh `changelog.d/<ID|branch>.md`. Ra ngoài phạm vi thì bằng chứng ghi
+  exit ≠ 0 và nêu file. Không tick cả khi không so được:
+  - REST trả `merged` khác `true` ("PR #N chưa merge");
+  - `head.sha` của PR khác `head` đã ghi, hoặc `head` thiếu hay không phải SHA ("head PR khác head đã ghi — gọi lại
+    note_pr");
+  - danh sách REST bị cắt (`changed_files` lớn hơn số file trả về);
+  - không chạy được `gh` hoặc REST lỗi (403, 404, 5xx, thân không phải JSON): "không xác minh được PR #N đã merge".
+    Không có đường git dự phòng, vì git cục bộ không chứng minh được PR đã merge. Nên **không có `gh` thì không tick**,
+    kể cả khi PR merge thường hoặc fast-forward;
+  - ở worktree phụ không đọc được state của cây chính mà state đang có có mục mang `pr` cho task.
+
+  Chưa có lệnh nào gọi `note_pr`: lát `loop run --worktree` của T-3853 gọi sau mỗi lần đẩy. Bằng chứng ghi `pr_scope`
+  (số PR đã so) và `pr_scope_outside`. Mục không có `pr` (state cũ, cây tuần tự) giữ hành vi S-419.
 - Hai worktree chạy cùng lúc được khi mọi task được giao đều khai `files:` và hai hợp `files:` không giao (thư mục chứa
   nhau tính là giao). Task thiếu `files:` không bao giờ vào đơn vị song song.
 - Task chạy tuần tự trong cây chính: cùng phép so, nhưng chỉ ghi `scope_outside` vào bằng chứng (cảnh báo).
@@ -342,4 +349,4 @@ Chính là F-134; công bố trong báo cáo pilot và `PROGRESS.md` §Bàn giao
 | 5 | 2026-12-03 | Trả nợ rà #1019: khoảng đọc trailer chi phí, lệnh và trạng thái lượt, S-419…S-425, §5–§7 | D-696 |
 | 6 | 2026-12-03 | Trả nợ rà #1020 (AUD-HAR-682/683): điều kiện `reassign` một nguồn, `claim` khi thiếu mục đăng ký, `--replace-pr`, `--assume-spent-usd`, chi phí lượt 1 = 0; S-426, S-427 | D-713 |
 | 7 | 2026-12-04 | T-3853 lát 1: `<lát>` của ref = task đầu của lát; T-3853 chia bốn lát PR (nhận việc và đọc · reassign và stop · `loop run --worktree` · hàng đợi nhiều dự án); lát 1 có `worker next`, `worker status`, trần đọc ở nhánh chính, chi phí theo trailer | D-718 |
-| 8 | 2026-12-07 | T-5321 (AUD-HAR-689): §2.1 và §5 ghi phép so phạm vi PR đã merge của S-420 — trường `pr`, `head`, `branch` của mục đăng ký, đường dự phòng `git diff`, không tick khi không so được (kể cả PR chưa merge, và không có `gh` mà PR merge thường/ff); §7 ghi đúng nơi có mã | phiên chính (phương án A) |
+| 8 | 2026-12-07 | T-5321 (AUD-HAR-689): §2.1 và §5 ghi phép so phạm vi PR đã merge của S-420 — trường `pr`, `head`, `branch` của mục đăng ký (gọi lại `note_pr` sau mỗi lần đẩy), không tick khi không so được (PR chưa merge, `head` lệch, danh sách cắt, không có `gh` hay REST lỗi — không có đường git dự phòng); worktree không đăng ký đọc bảng của cây chính; §7 ghi đúng nơi có mã | phiên chính (phương án A) |
