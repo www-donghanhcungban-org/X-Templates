@@ -15868,11 +15868,15 @@ class XtFileFormsGuardTest(unittest.TestCase):
                     self.assertIsNone(guard_decision("bash", cmd, policy=policy))
 
     def test_concurrent_decisions_match_serial(self):
+        """Môi trường vá một lần ngoài các luồng như `StewardApplyGuardTest`: `mock.patch.dict(os.environ)` trong từng
+        luồng không an toàn (một luồng khôi phục giữa lúc luồng khác chép `os.environ` → `KeyError`, AUD-HAR-843)."""
+        g = _guard()
         cmds = [c for c, _ in self.BLOCKED] + list(self.PASSING)
 
         def one(cmd: str) -> object:
-            return self.decide(cmd, "")["decision"] or None
+            return g.apply_policy(g.bash_decision(cmd, str(ROOT)))["decision"] or None
 
+        self.enterContext(mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(ROOT), "XT_GUARD_POLICY": ""}))
         serial = [one(c) for c in cmds]
         with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
             self.assertEqual(list(pool.map(one, cmds * 2)), serial * 2)
