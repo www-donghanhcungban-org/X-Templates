@@ -7,6 +7,7 @@ import concurrent.futures
 import contextlib
 import copy
 import fnmatch
+import hashlib
 import importlib.util
 import io
 import itertools
@@ -4490,6 +4491,7 @@ class HookFailOpenTest(unittest.TestCase):
         "task-completed.sh",
         "subagent-stop.sh",
         "subagent-handback.sh",
+        "subagent-start.sh",  # T-5294, AUD-HAR-751(a)
         "post-tool-failure.sh",
         "permission-denied.sh",  # T-5261
     )
@@ -9088,6 +9090,96 @@ class EvidenceHooksStopInstallTest(EvidenceHooksBase):
         with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
             self.assertEqual(list(pool.map(run, ids)), [(0, "block")] * len(ids))
         self.assertEqual([p.name for p in base.iterdir()], [])
+
+    def start(self, env: dict, payload: dict | str) -> tuple[int, str, str]:
+        return run_hook("subagent-start.sh", payload, extra_env=env)
+
+    def test_subagent_start_drops_handback_of_previous_run_without_tool_calls(self):
+        """AUD-HAR-750/751(a): lần chạy sau cùng `agent_id` kết thúc không gọi tool nào — transcript chỉ thêm lượt `isMeta`
+        rồi lời kết, không có bằng chứng bản lưu cũ. `SubagentStart` xoá bản lưu theo session + agent nên lời kết thiếu
+        exit code bị chặn, không dùng nhầm báo cáo cũ có exit 0."""
+        env, base = self.handback_env()
+        tr = base.parent / "agent.jsonl"
+        tr.write_text(
+            "\n".join([*self.first_run(), self.user(self.COORD, self.iso(-5), isMeta=True), self.said("Đã xem.")])
+            + "\n",
+            encoding="utf-8",
+        )
+        start = {"session_id": "s1", "agent_id": "a1", "agent_type": "executor", "hook_event_name": "SubagentStart"}
+        self.assertEqual(self.handback(env, message=self.EXIT_OK, tool_use_id="toolu_A"), (0, ""))
+        self.assertIsNone(self.stop_with(env, tr, "Đã xem."))  # không có SubagentStart: bản cũ lọt (giới hạn T-5277)
+        self.assertEqual(self.handback(env, message=self.EXIT_OK, tool_use_id="toolu_A"), (0, ""))
+        self.assertEqual(self.start(env, start), (0, "", ""))
+        self.assertFalse(list(base.glob("*.json")))
+        self.assertEqual(self.stop_with(env, tr, "Đã xem."), "block")
+        # Đối chứng: hand-back của chính lần chạy sau SubagentStart vẫn được dùng.
+        self.assertEqual(self.start(env, start), (0, "", ""))  # không có bản lưu: im lặng, exit 0
+        self.assertEqual(self.handback(env, message=self.EXIT_OK, tool_use_id="toolu_C"), (0, ""))
+        self.assertIsNone(self.stop_with(env, tr, "Đã xem."))
+
+    def test_subagent_start_only_touches_its_own_session_and_agent(self):
+        env, base = self.handback_env()
+        self.assertEqual(self.handback(env, "a2", "exit 0"), (0, ""))
+        self.assertEqual(self.handback(env, "a1", "exit 0", session_id="s2"), (0, ""))
+        for payload in (
+            {"session_id": "s1", "agent_id": "a1"},  # không có bản lưu của s1/a1
+            {"session_id": "s1", "agent_id": ""},
+            {"session_id": "s1", "agent_id": 3},
+            {"session_id": "s1"},
+            "",
+            "not json {",
+            "[1]",
+        ):
+            self.assertEqual(self.start(env, payload), (0, "", ""), payload)
+        self.assertEqual(len(list(base.glob("*.json"))), 2)
+        self.assertEqual(self.start(env, {"session_id": "s2", "agent_id": "a1", "agent_type": "reviewer"}), (0, "", ""))
+        self.assertEqual(len(list(base.glob("*.json"))), 1)  # mọi loại agent: chỉ đúng khoá session + agent
+
+    def test_subagent_start_fail_open_on_unsafe_dir_and_missing_python(self):
+        env, base = self.handback_env()
+        self.assertEqual(self.start(env, {"session_id": "s1", "agent_id": "a1"}), (0, "", ""))  # chưa có thư mục
+        self.assertFalse(base.exists())  # không tạo thư mục
+        other = base.parent / "khac"
+        other.mkdir(mode=0o700)
+        key = hashlib.sha256(b"s1\0a1").hexdigest()
+        (other / f"{key}.json").write_text("{}", encoding="utf-8")
+        base.symlink_to(other)  # symlink: không đi theo
+        self.assertEqual(self.start(env, {"session_id": "s1", "agent_id": "a1"}), (0, "", ""))
+        self.assertTrue((other / f"{key}.json").exists())
+        base.unlink()
+        base.mkdir(mode=0o755)
+        base.chmod(0o755)  # quyền rộng: không đụng
+        (base / f"{key}.json").write_text("{}", encoding="utf-8")
+        self.assertEqual(self.start(env, {"session_id": "s1", "agent_id": "a1"}), (0, "", ""))
+        self.assertTrue((base / f"{key}.json").exists())
+        base.chmod(0o700)
+        (base / f"{key}.json").unlink()
+        (base / f"{key}.json").mkdir()  # không phải tệp: unlink lỗi → vẫn exit 0
+        self.assertEqual(self.start(env, {"session_id": "s1", "agent_id": "a1"}), (0, "", ""))
+        bin_dir = base.parent / "bin"  # PATH chỉ có bash và cat: thiếu python3 → bỏ qua
+        bin_dir.mkdir()
+        for tool in ("bash", "cat"):
+            (bin_dir / tool).symlink_to(shutil.which(tool) or tool)
+        self.assertEqual(self.start({**env, "PATH": str(bin_dir)}, {"session_id": "s1", "agent_id": "a1"}), (0, "", ""))
+
+    def test_subagent_start_concurrent_agents_clear_only_their_own(self):
+        env, base = self.handback_env()
+        ids = [f"a{i}" for i in range(8)]
+        for a in ids:
+            self.assertEqual(self.handback(env, a, f"{a}: exit 0"), (0, ""))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+            got = list(pool.map(lambda a: self.start(env, {"session_id": "s1", "agent_id": a}), ids[::2]))
+        self.assertEqual(got, [(0, "", "")] * 4)
+        left = {p.name for p in base.glob("*.json")}
+        self.assertEqual(left, {hashlib.sha256(f"s1\0{a}".encode()).hexdigest() + ".json" for a in ids[1::2]})
+
+    def test_subagent_start_hook_registered_fail_open(self):
+        s = json.loads((ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
+        h = s["hooks"]["SubagentStart"][0]["hooks"][0]
+        self.assertEqual(h["type"], "command")
+        self.assertIn("/.claude/hooks/subagent-start.sh", h["command"])
+        self.assertNotIn("onFailure", h)  # ADR-0002: lỗi thì cho chạy
+        self.assertNotIn("matcher", s["hooks"]["SubagentStart"][0])  # mọi loại agent
 
     def test_subagent_stop_hook_and_task_completed_hook_registered(self):
         s = json.loads((ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
