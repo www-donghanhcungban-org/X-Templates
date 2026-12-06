@@ -1293,6 +1293,12 @@
    "ids": [
     "AUD-HAR-766"
    ]
+  },
+  {
+   "reason": "Review #1052: `merge_actor` so cả đầu nhánh đích (705) nằm ở `_hard_key_changed` đọc xt.yaml ở merge-base, đầu PR và đầu nhánh đích qua REST, còn corpus `pr.json` chỉ nhận cờ `hard_key` đã tính sẵn; ca hồi quy: python3 -m unittest tests.test_merge_actor tests.test_merge.",
+   "ids": [
+    "AUD-HAR-705"
+   ]
   }
  ]
 }

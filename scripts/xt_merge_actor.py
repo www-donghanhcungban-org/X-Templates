@@ -73,13 +73,17 @@ def error(keys: dict[str, str]) -> str | None:
     return f"xt.yaml: {KEY} '{value}' không hợp lệ ({'|'.join(ACTORS)}) — đang dùng human"
 
 
-def loosened(runtime: ModuleType, before: str, after: str) -> bool:
-    """PR (xt.yaml ở đáy `before` → đầu `after`) nới khoá: hiệu lực ở đầu lỏng hơn ở đáy (human > steward > session;
-    vắng = steward, lạ = human), hoặc khoá lặp ở đầu (dời dòng đảo được thứ tự sau merge 3 chiều — review #105). Thêm
-    `steward`, siết sang `human`, giữ nguyên → không cần người vì khoá này. Cùng luật cho `merge_autonomy`
-    (`autonomy_raised`)."""
-    head, bottom = (actor_of(runtime._yaml_keys(text)) for text in (after, before))
-    loose = _repeated(runtime, after, KEY) or ACTORS.index(head) < ACTORS.index(bottom)
+def loosened(runtime: ModuleType, before: str, after: str, tip: str | None) -> bool:
+    """PR (xt.yaml ở đáy `before` → đầu `after`) nới khoá: hiệu lực ở đầu lỏng hơn ở đáy HOẶC ở đầu nhánh đích hiện tại
+    `tip` (human > steward > session; vắng = steward, lạ = human), hoặc khoá lặp ở đầu (dời dòng đảo được thứ tự sau
+    merge 3 chiều — review #105). So cả `tip` (AUD-HAR-705): PR tách trước khi chủ siết khoá, chỉ dời dòng cũ, merge
+    sạch mà đè khoá mới khi nhánh đích không bật strict up-to-date. `tip` None = không đọc được → cần người. Thêm
+    `steward`, siết sang `human`, giữ nguyên → không cần người vì khoá này. Luật nâng `merge_autonomy`:
+    `autonomy_raised`."""
+    if tip is None:
+        return True
+    head, *bases = (ACTORS.index(actor_of(runtime._yaml_keys(text))) for text in (after, before, tip))
+    loose = _repeated(runtime, after, KEY) or head < max(bases)
     return loose or autonomy_raised(runtime, before, after)
 
 
