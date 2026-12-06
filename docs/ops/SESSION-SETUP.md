@@ -1,0 +1,81 @@
+# SESSION-SETUP — Agent tự đối chiếu và cấu hình lại phiên
+
+Hướng dẫn cho agent ở đầu phiên. Luật gốc không chép ở đây, chỉ dẫn nguồn. Hợp đồng máy: [SPEC-session-check](../specs/SPEC-session-check.md).
+Giá trị mong đợi nằm ở [`session-profile.json`](../../framework/templates/harness/session-profile.json) (nhà duy nhất). Khi `xt.py session-check`
+chưa có mã (T-5281), làm tay theo §1–§3.
+
+## 1. Đối chiếu (3 phút, làm trước việc đầu tiên)
+| Kiểm | Cách xem | Luật |
+|---|---|---|
+| Bậc model, effort | Khối thông tin phiên; không thấy thì ghi "chưa biết" | Model do người dùng chọn, khung khuyến nghị Sonnet/Terra (`top-2`), không ép; effort cao hơn `effort_max` chỉ tốn chi phí |
+| Chế độ quyền | Khối thông tin phiên | ADR-0127: tự hành cần Auto; việc lớn tương tác bắt đầu ở Plan |
+| Tên phiên | Dòng "Tên phiên" của SessionStart | `LOOP-HARNESS-028`: `<repo> — <nhánh>` |
+| Settings | Đọc `.claude/settings.json` bằng Read | Độ sâu subagent 1, không `defaultMode`, không Agent Teams |
+| `xt.yaml` | Đọc khoá `merge_autonomy` | Khớp hồ sơ |
+| Autopilot lỗi thời | `python3 scripts/xt.py loop status` | Việc chờ vì điều kiện đã hết (vd `/tmp` đầy) → `loop unblock` |
+
+Không biết thì ghi **chưa biết**, không đoán và không khai "đúng".
+
+## 2. Ai sửa gì
+| Việc | Agent | Chỉ người |
+|---|---|---|
+| Settings, `xt.yaml`, việc `blocked` lỗi thời | Sửa (§3) | |
+| Tên phiên | Phiên cloud: tool `set_session_title` | CLI: `/rename <tên>` |
+| Model, effort | Không đổi; chỉ báo nếu lệch khuyến nghị | `/model`, `/effort` (tuỳ ý) |
+| Chế độ quyền | | Bộ chọn chế độ, hoặc `claude --permission-mode auto` |
+| Sandbox | Không tự bật | Chọn hướng ở D-NNN rồi bật (xem mục sandbox của SPEC) |
+
+Agent không đổi model, effort, quyền hay tên phiên CLI thay người dùng, và không sửa `settings.json` bằng Bash (guard chặn, D-105).
+Dùng Edit/Write và nêu lý do trong commit. Bị chặn là kết luận: không tìm đường khác.
+
+## 3. Cấu hình mẫu để sửa lại
+`.claude/settings.json` (phần liên quan):
+```json
+{
+  "env": { "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "1" },
+  "autoCompactWindow": 400000,
+  "attribution": { "commit": "", "pr": "", "sessionUrl": false },
+  "permissions": { "ask": [] }
+}
+```
+Không đặt `defaultMode` ở settings dự án (bị bỏ qua và che mặc định người dùng). `xt.yaml`: `merge_autonomy: L4` (D-714, ADR-0136).
+Phiên headless: truyền `--permission-mode`, **không** `--bare`.
+
+## 4. Báo người, một lần
+Gộp mọi dòng "chỉ người" thành một đoạn ngắn, mỗi dòng kèm lệnh cần gõ. Làm tiếp mọi việc không phụ thuộc cấu hình đó. Việc phụ thuộc cấu hình
+bắt buộc (hook thiếu) thì dừng riêng việc đó; model không bao giờ là lý do dừng.
+
+## 5. Sandbox (D-753): luật repo giữ nguyên, tra cứu được, không thoát ra ngoài
+Hướng 1: sandbox Bash có sẵn của Claude Code (`bwrap` + `socat` trên WSL2; tài liệu `code.claude.com/docs/en/sandboxing`, đọc 2026-12-06).
+- **Luật repo vẫn áp dụng nguyên**: hook guard chạy ngoài sandbox và vẫn chặn trước mọi lệnh; sandbox là lớp thêm ở mức nhân, không thay guard.
+- **Tra cứu internet**: `WebFetch`/`WebSearch` không bị sandbox và giữ luật `permissions.allow` hiện có; lệnh Bash chỉ ra được các domain trong allowlist.
+- **Khoá thoát ra ngoài**: `allowUnsandboxedCommands: false` (không có đường chạy lại ngoài sandbox) và `Bash(dangerouslyDisableSandbox:true)` ở `deny`.
+
+Cấu hình mẫu (thêm vào `.claude/settings.json`; chỉ bật sau khi cài `socat` và thử, xem điều kiện dưới):
+```json
+{
+  "sandbox": {
+    "enabled": true,
+    "autoAllowBashIfSandboxed": true,
+    "allowUnsandboxedCommands": false,
+    "failIfUnavailable": false,
+    "excludedCommands": [],
+    "filesystem": { "denyRead": ["~/.ssh", "~/.aws", "~/.gnupg"] },
+    "network": {
+      "allowedDomains": [
+        "github.com", "api.github.com", "raw.githubusercontent.com", "objects.githubusercontent.com",
+        "pypi.org", "files.pythonhosted.org", "registry.npmjs.org", "endoflife.date",
+        "services.nvd.nist.gov", "code.claude.com", "docs.claude.com", "platform.claude.com"
+      ]
+    }
+  },
+  "permissions": { "deny": ["Bash(dangerouslyDisableSandbox:true)"] }
+}
+```
+Điều kiện bật (T-5286): (1) người chạy `sudo apt-get install socat` (agent không có `sudo`); (2) thử trong một phiên: `git`, `gh`, `python3` trong venv, `dev-task.sh gate-fast` qua `devq`, `merge-watch` đều chạy trong sandbox, nếu lệnh nào hỏng thì ghi vào `excludedCommands` với mẫu hẹp kèm lý do; (3) sau đó đặt `failIfUnavailable: true`.
+Chưa xác minh: Python venv, `gh` đọc `~/.config/gh`, thứ tự PreToolUse hook với bộ phân loại Auto. `github.com` trong allowlist là mở rộng cần thiết cho `git push`/`gh` và có rủi ro domain fronting; guard vẫn chặn push nguy hiểm.
+
+## 6. Tự chủ ở L4
+Còn việc tự làm được thì làm tiếp, không dừng sau một việc. Điểm quyết định tự duyệt ghi `loop decide` (ADR-0008). Điểm dừng bắt buộc
+(tiền thật, dữ liệu người dùng thật, khoá thật) vẫn `loop defer`; nhà của chúng là
+[`stop-points-and-escalation.md`](../../framework/11-autonomous-loop/stop-points-and-escalation.md).
