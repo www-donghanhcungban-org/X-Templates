@@ -1,6 +1,10 @@
 """Bậc canary của `deploy run` (SPEC-l4-canary §2.3, T-5255): lên một phần, ghi sổ, chưa thăng cấp; adapter giả."""
 
+import base64
+import contextlib
 import datetime as dt
+import io
+import itertools
 import json
 import os
 from pathlib import Path
@@ -19,6 +23,7 @@ import xt_slice
 SHIFT = """import os, sys, time
 from pathlib import Path
 state = Path(os.environ['XT_DEPLOY_STATE'])
+assert 'DEPLOY_TEST_HOST_ONLY' not in os.environ  # lệnh canary lọc môi trường như lệnh adapter (AUD-HAR-804)
 if sys.argv[1:] == ['metrics']:
     with (state / 'calls').open('a') as log:
         print('metrics', os.environ['XT_DEPLOY_DIGEST'], file=log)
@@ -30,6 +35,10 @@ if sys.argv[1:] == ['metrics']:
 percent = os.environ['XT_CANARY_PERCENT']
 with (state / 'calls').open('a') as log:
     print('shift', percent, os.environ['XT_DEPLOY_DIGEST'], file=log)
+split = state / 'canary.bin'
+if percent == '100' and split.exists():  # thăng cấp: bản canary nhận trọn lưu lượng
+    (state / 'live.bin').write_bytes(split.read_bytes())
+    split.unlink()
 if (state / f'unhealthy-{percent}').exists():
     (state / 'live.bin').write_bytes(b'unhealthy')
 if (state / 'shift-break').exists() or (state / f'break-{percent}').exists():
@@ -50,6 +59,8 @@ KEYS = {
     "canary_metrics_prod": "python3 shift.py metrics",
 }
 THRESHOLDS = {"p95_ms": 300, "error_pct": 1.5, "min_requests": 100}
+# AUD-HAR-809: `rollback_E` nhận biến canary; smoke/digest SAU khi nó đạt kiểm bản phục vụ trọn — không kèm biến canary.
+RESTORED = ["rollback canary 10", "smoke - -", "digest - -"]
 UNIT = {**KEYS, "deploy_envs": "dev prod"}  # gọi `canary_config` trực tiếp: cần `deploy_envs` như xt.yaml
 
 
@@ -66,6 +77,21 @@ class CanaryFixture(prod.ProductionFixture):
         (self.repo / "shift.py").write_text(SHIFT)
         self.commit()  # ứng viên dev tính content trên cây đã commit
         self.plain = (self.repo / "xt.yaml").read_text()
+
+    def publish_fixture(self, **overrides):
+        """Như ProductionFixture, thêm cây của nhánh chính: thăng cấp kiểm lại chữ ký GO của bản canary (AUD-HAR-801) khi
+        HEAD đã đi tiếp, nên cần đối chiếu bộ GO-NO-GO ở commit của bản đó với cây remote (`signature_inventory`)."""
+        head = super().publish_fixture(**overrides)
+        routes = json.loads(self.fixture_routes.read_text())
+        tree = self.git("rev-parse", "HEAD^{tree}")
+        listing = self.git("ls-tree", "-r", "--full-name", "HEAD", "--", "docs/ops").splitlines()
+        nodes = [
+            {"path": path, "type": "blob", "sha": meta.split()[2]} for meta, path in (n.split("\t") for n in listing)
+        ]
+        routes["commits/main"] = {"sha": head, "commit": {"tree": {"sha": tree}}}
+        routes.setdefault(f"git/trees/{tree}?recursive=1", {"truncated": False, "tree": nodes})
+        self.fixture_routes.write_text(json.dumps({**routes, **overrides}))
+        return head
 
     def configure(self, **changes):
         keys = {k: v for k, v in {**KEYS, **changes}.items() if v is not None}
@@ -85,6 +111,131 @@ class CanaryFixture(prod.ProductionFixture):
     def ledger_doc(self):
         return json.loads(self.ledger.read_text())
 
+    def assert_old_serves_alone(self, new=b"B"):
+        """Sau lần lùi ở đường canary: bản cũ phục vụ trọn, bản mới vẫn còn ở trọng số 0 (adapter theo chữ §2.3)."""
+        self.assertEqual((self.state / "live.bin").read_bytes(), b"A")
+        self.assertEqual(((self.state / "canary.bin").read_bytes(), (self.state / "weight").read_text()), (new, "0"))
+
+    def modes(self, state=None):
+        """`bước chế-độ phần-trăm` mỗi lần adapter giả chạy (`-` = vắng biến)."""
+        path = (state or self.state) / "modes"
+        return path.read_text().splitlines() if path.exists() else []
+
+    def pad_events(self, count):
+        """Thêm `count` bản sao biên nhận dev vào `events` rồi công bố sổ lên nhánh chính giả (sổ phải khớp remote)."""
+        doc = self.ledger_doc()
+        dev = next(e for e in doc["events"] if e.get("env") == "dev")
+        doc["events"].extend(dict(dev) for _ in range(count))
+        self.ledger.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n")
+        self.publish_fixture()
+
+
+class CanaryRollbackTest(CanaryFixture):
+    """🔴 AUD-HAR-800 (D-748, S-818): `deploy rollback` khi đang canary lùi về `current` (bản cũ vẫn phục vụ phần lớn
+    lưu lượng), không về `previous`; chạy được khi `previous` null; ghi `rolled_back` kèm lý do."""
+
+    def start(self, data=b"B"):
+        self.candidate(data)
+        self.assertEqual(self.call()["result"], "deployed")
+        self.assertEqual(self.ledger_doc()["envs"]["prod"]["canary"]["state"], "canary")
+        self.publish_fixture()
+
+    def assert_rolled_back_to(self, a, previous):
+        before = (len(self.calls()), len(self.modes()))
+        out = self.call(op="rollback")
+        self.assertEqual((out["result"], out["served_digest"]), ("rolled_back", a["served_digest"]))
+        self.assertEqual(self.calls()[before[0] :], ["rollback", "smoke", "digest"])
+        self.assertEqual(self.modes()[before[1] :], RESTORED)
+        self.assert_old_serves_alone()
+        doc = self.ledger_doc()
+        slot = doc["envs"]["prod"]
+        self.assertEqual((slot["current"]["served_digest"], slot["unknown"]), (a["served_digest"], False))
+        self.assertEqual(None if slot["previous"] is None else slot["previous"]["served_digest"], previous)
+        canary = slot["canary"]
+        self.assertEqual((canary["state"], canary["reason"]), ("rolled_back", "manual"))
+        self.assertEqual(canary["decided"], out["finished"])
+        self.assertEqual(doc["events"][-2:], [out, {"kind": "canary", "env": "prod", **canary}])
+        # S-818: lần `deploy run` kế không bị S-810 chặn.
+        self.candidate(b"C")
+        self.assertEqual(self.call()["result"], "deployed")
+        self.assertEqual(self.ledger_doc()["envs"]["prod"]["canary"]["state"], "canary")
+
+    def test_r1b_rollback_works_when_previous_is_null(self):
+        # A lên bằng đường cũ (previous null) rồi canary B: rollback không được exit 2.
+        a = self.serving()
+        self.configure()
+        self.start()
+        self.assertIsNone(self.ledger_doc()["envs"]["prod"]["previous"])
+        self.assert_rolled_back_to(a, None)
+
+    def test_r2_rollback_returns_to_the_serving_version_not_the_older_one(self):
+        # Z → A → canary B: rollback về A (đang nhận phần lớn lưu lượng), không về Z.
+        z = self.serving(b"Z")
+        a = self.serving(b"A")
+        self.configure()
+        self.start()
+        self.assert_rolled_back_to(a, z["served_digest"])
+
+    def test_rollback_after_a_failed_gate_rollback_recovers_the_serving_version(self):
+        # D-750, AUD-HAR-771: quay lui hỏng trong `deploy canary` để `current` null + canary mở; `deploy rollback` gỡ được.
+        a = self.serving()
+        self.configure()
+        self.start()
+        doc = self.ledger_doc()
+        canary = doc["envs"]["prod"]["canary"]
+        started = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=61)).replace(microsecond=0).isoformat()
+        for item in [canary, *(e for e in doc["events"] if e.get("kind") == "canary")]:
+            item["started"] = started
+        self.ledger.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n")
+        self.publish_fixture()
+        (self.state / "smoke-fail").touch()
+        self.assertEqual(self.call(op="canary", rc=1)["state"], "rollback_failed")
+        (self.state / "smoke-fail").unlink()
+        slot = self.ledger_doc()["envs"]["prod"]
+        self.assertEqual((slot["current"], slot["canary"]["state"]), (None, "canary"))
+        self.publish_fixture()
+        out = self.call(op="rollback")
+        self.assertEqual((out["result"], out["served_digest"]), ("rolled_back", a["served_digest"]))
+        slot = self.ledger_doc()["envs"]["prod"]
+        self.assertEqual(
+            (slot["current"]["served_digest"], slot["previous"], slot["unknown"]), (a["served_digest"], None, False)
+        )
+        self.assertEqual((slot["canary"]["state"], slot["canary"]["reason"]), ("rolled_back", "manual"))
+
+    def test_failed_rollback_is_not_printed_as_a_running_canary(self):
+        # AUD-HAR-810: lùi hỏng khi đang canary (exit 1) in kết quả thật, không in "canary — quyết bằng deploy canary"
+        # (làm theo thì bị từ chối vì `current` đã null). Ca đối chứng: lần cài vào canary vẫn in dòng canary.
+        self.serving()
+        self.configure()
+        self.candidate(b"B")
+        code, text, err = run_main("deploy", "run", "--env", "prod")
+        self.assertEqual((code, "prod: canary 10% — chưa thăng cấp" in text), (0, True), err)
+        self.publish_fixture()
+        (self.state / "smoke-fail").touch()
+        code, text, err = run_main("deploy", "rollback", "--env", "prod")
+        self.assertEqual(code, 1, err)
+        self.assertIn("prod: rollback_failed — ", text)
+        self.assertNotIn("chưa thăng cấp", text)
+
+    def test_rollback_while_canary_still_needs_production_authority(self):
+        # Phân quyền: thiếu grant → exit 2, không lệnh nào chạy, canary vẫn mở (ca được phép ở R1b/R2).
+        self.serving()
+        self.configure()
+        self.start()
+        head = self.git("rev-parse", "HEAD")
+        routes = json.loads(self.fixture_routes.read_text())
+        del routes[f"contents/docs/autopilot/PLAN.md?ref={head}"]
+        self.fixture_routes.write_text(json.dumps(routes))
+        ledger, calls = self.ledger.read_bytes(), self.calls()
+        self.assertIn("grant", self.call(op="rollback", rc=2))
+        self.assertEqual((self.ledger.read_bytes(), self.calls()), (ledger, calls))
+
+    def test_rollback_without_a_canary_keeps_the_old_rule(self):
+        # Không có canary đang chạy (kể cả sau `rolled_back`): luật cũ — cần `previous`.
+        self.serving()
+        self.publish_fixture()
+        self.assertIn("chưa có bản prod trước", self.call(op="rollback", rc=2))
+
 
 class CanaryDeployTest(CanaryFixture):
     def test_canary_step_shifts_part_of_the_traffic_and_does_not_promote(self):
@@ -97,6 +248,12 @@ class CanaryDeployTest(CanaryFixture):
         self.assertEqual((out["result"], out["served_digest"]), ("deployed", b["served_digest"]))
         digest = b["subject"]["digest"]
         self.assertEqual(self.calls()[before:], ["deploy", "smoke", "digest", f"shift 10 {digest}"])
+        # D-749 (AUD-HAR-802): adapter biết đây là bước một phần — bản mới cài cạnh bản cũ, bản cũ vẫn phục vụ.
+        self.assertEqual(self.modes()[-3:], ["deploy canary 10", "smoke canary 10", "digest canary 10"])
+        self.assertEqual(self.modes()[0], "deploy - -")  # đường cũ không có biến canary
+        self.assertEqual(
+            ((self.state / "live.bin").read_bytes(), (self.state / "canary.bin").read_bytes()), (b"A", b"B")
+        )
         doc = self.ledger_doc()
         slot = doc["envs"]["prod"]
         self.assertEqual(slot["current"]["served_digest"], a["served_digest"])
@@ -144,7 +301,8 @@ class CanaryDeployTest(CanaryFixture):
             self.calls()[before:],
             ["deploy", "smoke", "digest", f"shift 10 {b['subject']['digest']}", "rollback", "smoke", "digest"],
         )
-        self.assertEqual((self.state / "live.bin").read_bytes(), b"A")
+        self.assertEqual(self.modes()[-3:], RESTORED)
+        self.assert_old_serves_alone()
         doc = self.ledger_doc()
         slot = doc["envs"]["prod"]
         self.assertEqual((slot["current"]["served_digest"], slot["unknown"]), (a["served_digest"], False))
@@ -179,6 +337,8 @@ class CanaryDeployTest(CanaryFixture):
         before = len(self.calls())
         self.assertEqual(self.call(rc=1)["served_digest"], a["served_digest"])
         self.assertEqual(self.calls()[before:], ["deploy", "smoke", "rollback", "smoke", "digest"])
+        self.assertEqual(self.modes()[-5:], ["deploy canary 10", "smoke canary 10", *RESTORED])  # AUD-HAR-809
+        self.assert_old_serves_alone(b"unhealthy")
         slot = self.ledger_doc()["envs"]["prod"]
         self.assertNotIn("canary", slot)
         self.assertEqual(slot["current"]["served_digest"], a["served_digest"])
@@ -268,6 +428,67 @@ class CanaryDeployTest(CanaryFixture):
         self.assertEqual((slot["unknown"], "canary" in slot), (True, False))
         self.assertTrue(xt.read_state(self.repo)["blocked"])
 
+    def test_go_signature_is_rechecked_before_the_shift(self):
+        # AUD-HAR-801 (R3): chữ ký GO trên remote đổi thành NO-GO giữa bước cài và bước chuyển lưu lượng → không chạy
+        # `canary_shift`, quay lui, sổ ghi `rolled_back`/`shift_failed`. Ca được phép: S-801.
+        a = self.serving()
+        self.configure()
+        self.candidate(b"B")
+        head = self.git("rev-parse", "HEAD")
+        real = xt_deploy._canary_shift
+        key = f"contents/{self.sign}?ref={head}"
+
+        def unsign_then_shift(core, driver, config):
+            routes = json.loads(self.fixture_routes.read_text())
+            text = base64.b64decode(routes[key]["content"]).decode().replace("| GO |", "| NO-GO |")
+            routes[key]["content"] = base64.b64encode(text.encode()).decode()
+            self.fixture_routes.write_text(json.dumps(routes))
+            return real(core, driver, config)
+
+        before = len(self.calls())
+        with mock.patch.object(xt_deploy, "_canary_shift", side_effect=unsign_then_shift):
+            out = self.call(rc=1)
+        self.assertEqual((out["result"], out["served_digest"]), ("rolled_back", a["served_digest"]))
+        self.assertEqual(self.calls()[before:], ["deploy", "smoke", "digest", "rollback", "smoke", "digest"])
+        canary = self.ledger_doc()["envs"]["prod"]["canary"]
+        self.assertEqual((canary["state"], canary["reason"]), ("rolled_back", "shift_failed"))
+
+    def test_inherited_canary_variables_never_reach_the_adapter(self):
+        # D-749: biến canary chỉ do khung đặt ở đường canary — môi trường máy chạy (dev kế thừa có lọc) hay
+        # `deploy_env_pass` không giả được chế độ canary cho đường cũ.
+        spoof = {"XT_DEPLOY_MODE": "canary", "XT_CANARY_PERCENT": "77"}
+        with mock.patch.dict(os.environ, spoof):
+            a = self.serving()
+        self.assertEqual(self.modes(self.repo / ".git/xt-preview/dev")[-3:], ["deploy - -", "smoke - -", "digest - -"])
+        self.assertEqual(self.modes()[-3:], ["deploy - -", "smoke - -", "digest - -"])
+        self.assertEqual((self.state / "live.bin").read_bytes(), b"A", a)
+        inherited = {"XT_CANARY_PERCENT": "77", "XT_DEPLOY_MODE": "canary", "HOME": "/h"}
+        self.assertEqual(xt.deploy_command_env(inherited), {"HOME": "/h"})  # dev chưa khai allowlist: kế thừa có lọc
+        for name in ("XT_CANARY_PERCENT", "XT_CANARY_ANY"):
+            with self.subTest(name=name), self.assertRaisesRegex(xt.DeployError, name):
+                xt_deploy.env_pass_names(xt, f"HOME {name}")
+
+    def test_event_cap_holds_on_the_canary_path_and_keeps_the_running_canary(self):
+        # AUD-HAR-804: `deploy run` vào canary và `deploy canary` giữ 50 sự kiện; biên nhận cài và sự kiện mở của canary
+        # đang chạy không bị cắt khi lần ghi khác (ở đây `deploy run --env dev`) đẩy chúng ra.
+        self.serving()
+        self.configure()
+        self.candidate(b"B")
+        self.pad_events(60)
+        self.call()
+        doc = self.ledger_doc()
+        self.assertEqual(len(doc["events"]), 50)
+        install, opened = doc["events"][-2:]
+        self.pad_events(60)
+        self.call("dev")
+        events = self.ledger_doc()["events"]
+        self.assertEqual((len(events), events[:2]), (52, [install, opened]))
+        report = io.StringIO()
+        with contextlib.redirect_stdout(report):
+            self.assertEqual(xt_flow.main(["--project", str(self.repo), "--json"]), 0)
+        coverage = json.loads(report.getvalue())["coverage"]["deploy"]
+        self.assertIn(": 51 receipt và 1 sự kiện canary còn giữ", coverage)  # AUD-HAR-805: không đếm sự kiện là receipt
+
     def test_empty_canary_envs_with_stray_canary_keys_refuses_at_the_cli(self):
         # S-819 (D-746, AUD-HAR-766): `canary_envs` trống mà còn khoá canary khác → exit 2 cho mọi env, không đụng đích.
         self.serving()
@@ -354,6 +575,8 @@ class CanaryGateTest(CanaryFixture):
         self.assertEqual((out["decision"], out["state"], out["reason"]), ("promote", "promoted", None))
         self.assertEqual(out["metrics"], {"requests": 1000, "errors": 15, "p95_ms": 300})
         self.assertEqual(self.calls()[before:], [f"metrics {digest}", f"shift 100 {digest}", "smoke", "digest"])
+        self.assertEqual(self.modes()[-2:], ["smoke canary 100", "digest canary 100"])
+        self.assertEqual((self.state / "live.bin").read_bytes(), b"B")
         self.assertIn("deployed", [c.args[3] for c in slices.call_args_list])
         doc = self.ledger_doc()
         slot = doc["envs"]["prod"]
@@ -407,7 +630,8 @@ class CanaryGateTest(CanaryFixture):
                 out = self.gate(1)
                 self.assertEqual((out["decision"], out["state"], out["reason"]), ("rollback", "rolled_back", reason))
                 self.assertEqual(self.calls()[before:], [f"metrics {digest}", "rollback", "smoke", "digest"])
-                self.assertEqual((self.state / "live.bin").read_bytes(), b"A")
+                self.assertEqual(self.modes()[-3:], RESTORED)
+                self.assert_old_serves_alone()
                 doc = self.ledger_doc()
                 slot = doc["envs"]["prod"]
                 self.assertEqual((slot["current"]["served_digest"], slot["unknown"]), (a["served_digest"], False))
@@ -525,6 +749,9 @@ class CanaryGateTest(CanaryFixture):
         code, text, err = run_main("deploy", "canary", "--env", "prod")
         self.assertEqual(code, 0, err)
         self.assertIn("cần người thăng cấp", text)
+        # D-750 (AUD-HAR-770): không có lệnh thăng cấp riêng — lời nhắc nêu đường duy nhất và hệ quả quá hạn.
+        self.assertIn("nâng `merge_autonomy` lên L4 rồi gọi lại `xt.py deploy canary --env prod`", text)
+        self.assertIn("`expired`", text)
         out = self.gate(0)
         self.assertEqual((out["decision"], out["state"], out["metrics"]["p95_ms"]), ("hold", "canary", 300))
         digest = installed["subject"]["digest"]
@@ -555,6 +782,24 @@ class CanaryGateTest(CanaryFixture):
                 self.assertEqual(
                     (slot["current"]["served_digest"], slot["canary"]["percent"]), (a["served_digest"], 10)
                 )
+
+    def test_promotion_rechecks_the_go_signature_before_the_full_shift(self):
+        # AUD-HAR-801 ở thăng cấp: chữ ký GO trên remote thành NO-GO trong cửa sổ → không chạy `canary_shift` 100%, quay
+        # lui `shift_failed`, bản cũ phục vụ. Ca được phép: `test_green_metrics_after_the_window_promote_the_canary`.
+        a, installed, _ = self.ready()
+        head = self.git("rev-parse", "HEAD")
+        key = f"contents/{self.sign}?ref={head}"
+        routes = json.loads(self.fixture_routes.read_text())
+        text = base64.b64decode(routes[key]["content"]).decode().replace("| GO |", "| NO-GO |")
+        routes[key]["content"] = base64.b64encode(text.encode()).decode()
+        self.fixture_routes.write_text(json.dumps(routes))
+        before = len(self.calls())
+        out = self.gate(1)
+        self.assertEqual((out["decision"], out["state"], out["reason"]), ("promote", "rolled_back", "shift_failed"))
+        self.assertEqual(
+            self.calls()[before:], [f"metrics {installed['subject']['digest']}", "rollback", "smoke", "digest"]
+        )
+        self.assertEqual((self.state / "live.bin").read_bytes(), b"A", a)
 
     def test_failed_rollback_blocks_and_keeps_the_canary_open(self):
         # Quay lui hỏng sau thăng cấp hỏng: `unknown`, blocked; canary giữ `canary` (không lặng lẽ ghi `rolled_back`),
@@ -665,6 +910,19 @@ class CanaryUnitTest(TestCase):
                 self.assertIsNone(xt_deploy.canary_config(xt, "prod", config, {}))
         self.assertIsNone(xt_deploy.canary_config(xt, "prod", {"deploy_envs": "dev prod", "canaryish": "x"}, {}))
 
+    def test_per_env_canary_commands_outside_canary_envs_refuse(self):
+        # S-819 (AUD-HAR-803): `canary_envs: prod` kèm `canary_shift_edge`/`canary_metrics_edge` (edge thuộc
+        # `deploy_envs`) → từ chối ở mọi env, không để `deploy run --env edge` lên thẳng 100%. Ca được phép: khoá của prod.
+        config = {**UNIT, "deploy_envs": "dev prod edge"}
+        for key in ("canary_shift_edge", "canary_metrics_edge", "canary_shift_dev", "canary_metrics_stage"):
+            for env in ("edge", "prod", "dev"):
+                with self.subTest(key=key, env=env):
+                    with self.assertRaisesRegex(xt.DeployError, f"{key}.*không thuộc `canary_envs`"):
+                        xt_deploy.canary_config(xt, env, {**config, key: "x"}, {})
+        self.assertIsNone(xt_deploy.canary_config(xt, "edge", config, {}))
+        two = {**config, "canary_envs": "prod edge", "canary_shift_edge": "x", "canary_metrics_edge": "y"}
+        self.assertEqual(xt_deploy.canary_config(xt, "edge", two, {})["shift"], "x")
+
     def test_promoted_canary_holds_the_full_traffic(self):
         # D-742: `percent` là 1…50 khi đang canary và các trạng thái lùi, đúng 100 khi `promoted`.
         base = {
@@ -694,6 +952,46 @@ class CanaryUnitTest(TestCase):
                 driver.before_effect.side_effect = error
                 self.assertEqual(xt_deploy._canary_shift(xt, driver, {"percent": 10, "shift": "x"}), 1)
         driver.run.assert_not_called()
+        driver.before_effect.assert_called_with("deploy")  # "deploy": cổng kiểm cả chữ ký GO (AUD-HAR-801)
+
+    def test_rollback_plan_targets_the_serving_version_for_every_ledger_shape(self):
+        # 🔴 AUD-HAR-800, bộ sinh biến thể quanh R1b/R2: mọi tổ hợp current/previous/trạng thái canary. Đang canary →
+        # lùi về bản cũ đang phục vụ (`current`, hoặc `previous` khi lần lùi trước hỏng), không bao giờ về bản cũ hơn
+        # hay về chính bản canary, không cần `previous`; còn lại giữ luật cũ.
+        def receipt(name):
+            return {"env": "prod", "result": "deployed", "subject": {"n": name}, "artifacts": [{"path": name}]}
+
+        z, a = receipt("Z"), receipt("A")
+        install = receipt("B")
+        for current, previous, state in itertools.product((a, None), (z, a, None), (*xt_deploy.CANARY_STATES, None)):
+            canary = None if state is None else {**RUNNING, "state": state, "subject": install["subject"]}
+            slot = {"current": current, "previous": previous, "unknown": current is None, "canary": canary}
+            ledger = {"events": [install]}
+            with self.subTest(current=current, previous=previous, state=state):
+                if state == "canary" and current is None and previous is None:
+                    with self.assertRaisesRegex(xt.DeployError, "không còn bản cũ"):
+                        xt_deploy.rollback_plan(xt, "prod", ledger, slot)
+                    continue
+                if state != "canary" and previous is None:
+                    with self.assertRaisesRegex(xt.DeployError, "chưa có bản prod trước"):
+                        xt_deploy.rollback_plan(xt, "prod", ledger, slot)
+                    continue
+                subject, artifacts, target, after = xt_deploy.rollback_plan(xt, "prod", ledger, slot)
+                if state == "canary":
+                    self.assertIs(target, current or previous)
+                    self.assertEqual((subject, artifacts), (install["subject"], install["artifacts"]))
+                    self.assertEqual(after, previous if current else None)
+                    self.assertEqual(
+                        xt_deploy.rollback_env(xt, slot), {"XT_DEPLOY_MODE": "canary", "XT_CANARY_PERCENT": "10"}
+                    )
+                else:
+                    source = current or previous
+                    self.assertEqual(
+                        (subject, artifacts, target, after), (source["subject"], source["artifacts"], previous, current)
+                    )
+                    self.assertEqual(xt_deploy.rollback_env(xt, slot), {})
+        events = xt_deploy.rollback_events(xt, "prod", {"canary": RUNNING}, {"result": "rollback_failed"})
+        self.assertEqual(events, [{"result": "rollback_failed"}])  # lùi hỏng: canary vẫn mở để gọi lại
 
 
 STARTED = dt.datetime(2026, 12, 6, 0, 0, tzinfo=dt.timezone.utc)
