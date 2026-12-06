@@ -719,7 +719,9 @@ def change_failure(receipts: list[Doc], now: datetime.datetime) -> Measured:
     prod = [
         (at, r["result"] == "rolled_back")
         for r in receipts
-        if r["env"] in PRODUCTION_ENVS and (at := xt._deploy_utc(r["finished"])) is not None
+        if r.get("kind") != "canary"  # chuyển trạng thái canary không có `finished`, không phải một lần deploy
+        and r["env"] in PRODUCTION_ENVS
+        and (at := xt._deploy_utc(r["finished"])) is not None
     ]
     recent = [rolled for at, rolled in prod if recent_lo < at <= now]
     baseline = [rolled for at, rolled in prod if base_lo < at <= recent_lo]

@@ -35,6 +35,15 @@ class Core(xt_release_ops.Core, Protocol):
     _deploy_subject_ok: Callable[[Any], bool]
     _autonomy: Callable[..., tuple[int, list[str]]]
     now_iso: Callable[[], str]
+    DevGuardDenied: type[Exception]
+    guard_blocks: Callable[..., list[str]]
+    gate_noop: Callable[[str], bool]
+    deploy_command_env: Callable[..., dict[str, str]]
+    update_state: Callable[..., Doc]
+    _deploy_mutation_gate: Callable[..., Callable[[str], None]]
+    _dev_install: Callable[[Any, Doc], bool]
+    _dev_restore: Callable[[Any, Doc, bool], bool]
+    _dev_write: Callable[[Path, Doc], None]
 
 
 # Danh sách khai tường minh cho phép một số tuỳ chọn trình thông dịch đã bị lọc khỏi môi trường thừa kế.
@@ -279,7 +288,7 @@ def dev_receipt(core: Core, candidate: Doc, artifacts: list[Doc], prior: str) ->
 
 
 # Canary (SPEC-l4-canary, ADR-0136): xt.py chỉ giữ móc (sổ nhận `envs.<E>.canary` và sự kiện `kind: canary`, rẽ nhánh
-# ở `_dev_execute`, khoá trong HARD_GATED_KEYS); hình dạng, trình tự và cổng SLO nằm ở đây (D-740).
+# ở `_dev_execute`, khoá gác theo tiền tố ở HARD_GATED_PREFIXES); hình dạng, trình tự và cổng SLO nằm ở đây (D-740).
 CANARY_KIND = "canary"
 CANARY_STATES = ("canary", "promoted", "rolled_back", "halted", "halt_failed")
 CANARY_REASONS = ("slo_p95", "slo_error", "unknown_metrics", "shift_failed", "smoke_failed", "expired", None)
@@ -314,8 +323,11 @@ def canary_problem(core: Core, canary: Any) -> str:
         return "canary cần đúng các trường của SPEC-l4-canary §2.6"
     if canary["state"] not in CANARY_STATES or not core._deploy_subject_ok(canary["subject"]):
         return "canary có `state` hoặc `subject` sai"
-    if not _whole(canary["percent"], 1, 50) or not _whole(canary["window_minutes"], 1, 1440):
-        return "canary cần `percent` 1–50 và `window_minutes` 1–1440"
+    full = canary["state"] == "promoted"  # D-742: thăng cấp xong thì bản mới nhận 100%
+    if not _whole(canary["percent"], 100 if full else 1, 100 if full else 50):
+        return "canary cần `percent` 1–50 (100 khi `promoted`)"
+    if not _whole(canary["window_minutes"], 1, 1440):
+        return "canary cần `window_minutes` 1–1440"
     decided = canary["decided"]
     if core._deploy_utc(canary["started"]) is None or (decided is not None and core._deploy_utc(decided) is None):
         return "canary cần `started`/`decided` dạng UTC ISO 8601"
@@ -353,28 +365,180 @@ def _canary_keys_problem(core: Core, config: Mapping[str, str], names: Sequence[
     return f"khoá canary không nhận ra (SPEC-l4-canary §2.1): {', '.join(unknown)}" if unknown else ""
 
 
-def canary_config(core: Core, env: str, config: Mapping[str, str], slot: Doc) -> dict[str, str] | None:
-    """Khoá `canary_*` khi `env` thuộc `canary_envs` và `merge_autonomy` ≥ L4; None = đường deploy cũ (S-816).
-    Gọi sau `_deploy_authorized_head`: mọi env khác `dev` đã qua `remote_authority` và `config` (đọc trước khoá) phải
-    trùng xt.yaml ở nhánh chính vừa xác thực — khoá ở đây là khoá nhánh chính (§2.1, S-808). Đang có canary → từ chối
-    (S-810). `canary_envs` có giá trị thì khoá phải đúng ở mọi mức và mọi env (§6: exit 2 trước khi đụng đích)."""
+_DECIMAL = re.compile(r"(?:0|[1-9][0-9]{0,8})(?:\.[0-9]{1,6})?")
+
+
+def _canary_number(config: Mapping[str, str], key: str, ok: Callable[[float], bool]) -> Any:
+    """Số thập phân không dấu (không `nan`/`inf`/mũ); số nguyên giữ kiểu int để sổ ghi đúng giá trị khai."""
+    raw = config.get(key, "")
+    value = (float(raw) if "." in raw else int(raw)) if _DECIMAL.fullmatch(raw) else None
+    if value is None or not ok(value) or (key in _CANARY_WHOLE and type(value) is not int):
+        raise ValueError(key)
+    return value
+
+
+_CANARY_WHOLE = frozenset({"canary_percent", "canary_window_minutes", "canary_slo_min_requests"})
+
+
+def _canary_settings(core: Core, env: str, config: Mapping[str, str]) -> Doc:
+    """Khoá bắt buộc của §2.1 cho `env` (S-809): thiếu, ngoài khoảng hay lệnh rỗng → exit 2 nêu khoá."""
+    commands = {name: config.get(f"canary_{name}_{env}", "") for name in ("shift", "metrics")}
+    try:
+        settings = {
+            "percent": _canary_number(config, "canary_percent", lambda v: 1 <= v <= 50),
+            "window_minutes": _canary_number(config, "canary_window_minutes", lambda v: 1 <= v <= 1440),
+            "thresholds": {
+                "p95_ms": _canary_number(config, "canary_slo_p95_ms", lambda v: v > 0),
+                "error_pct": _canary_number(config, "canary_slo_error_pct", lambda v: 0 < v <= 100),
+                "min_requests": _canary_number(config, "canary_slo_min_requests", lambda v: v >= 1),
+            },
+        }
+    except ValueError as exc:
+        raise core.DeployError(f"xt.yaml: khoá `{exc}` thiếu hoặc sai khoảng (SPEC-l4-canary §2.1)") from None
+    empty = [f"canary_{name}_{env}" for name, cmd in commands.items() if core.gate_noop(cmd)]
+    if empty:
+        raise core.DeployError(f"xt.yaml: `{empty[0]}` rỗng hoặc không làm gì (SPEC-l4-canary §2.1)")
+    return {**settings, **commands}
+
+
+_CANARY_ANY = re.compile(r"canary[_-]", re.IGNORECASE)
+
+
+def _canary_off_problem(core: Core, config: Mapping[str, str]) -> None:
+    """`canary_envs` trống (hoặc `~`/`null`/`[]`) mà còn khoá canary khác — kể cả tên gõ sai (`canary_env`, `canary-envs`)
+    hay khoá theo env (`canary_shift_edge`) → từ chối: dự án đã định bật canary, không lặng lẽ đi đường cũ lên thẳng 100%
+    (D-746, S-819, AUD-HAR-766). Không có khoá canary nào thì y hệt cũ (S-816)."""
+    stray = sorted(key for key in config if _CANARY_ANY.match(key) and key != "canary_envs")
+    if stray:
+        raise core.DeployError(
+            f"xt.yaml: `canary_envs` trống nhưng còn khoá {', '.join(stray)} — xoá mọi khoá canary_* để tắt canary "
+            "hoặc sửa canary_envs"
+        )
+
+
+def canary_config(core: Core, env: str, config: Mapping[str, str], slot: Doc) -> Doc | None:
+    """Cấu hình canary đã kiểm khi `env` thuộc `canary_envs`; None = đường deploy cũ (canary_envs trống hoặc không có
+    `env`, S-816). Gọi sau `_deploy_authorized_head`: mọi env khác `dev` đã qua `remote_authority` và `config` (đọc trước
+    khoá) phải trùng xt.yaml ở nhánh chính vừa xác thực — khoá ở đây là khoá nhánh chính (§2.1, S-808). Đang có canary →
+    từ chối (S-810). `canary_envs` có giá trị thì khoá phải đúng ở mọi mức và mọi env (§6: exit 2 trước khi đụng đích).
+    `env` thuộc `canary_envs` mà mức dưới L4 → từ chối, không lặng lẽ lên thẳng 100% (D-741, S-817)."""
     if (slot.get("canary") or {}).get("state") == "canary":
         raise core.DeployError(f"{env} đang có canary chạy — quyết bằng `deploy canary` hoặc dừng bằng `deploy halt`")
-    names = config.get("canary_envs", "").split()
+    raw = config.get("canary_envs", "").strip()
+    names = [] if raw in (*_NULL_MARKERS, "[]") else raw.split()
     if not names:
+        _canary_off_problem(core, config)
         return None
     problem = _canary_keys_problem(core, config, names)
     if problem:
         raise core.DeployError(f"xt.yaml: {problem}")
-    if env not in names or core._autonomy(dict(config))[0] < 4:
+    if env not in names:
         return None
-    return {key: value for key, value in config.items() if key.startswith("canary_")}
+    level = core._autonomy(dict(config))[0]
+    if level < 4:
+        raise core.DeployError(
+            f"{env} thuộc `canary_envs` nhưng mức tự chủ là L{level} — canary chỉ chạy ở L4 (D-741): bỏ {env} khỏi "
+            "`canary_envs` hoặc nâng `merge_autonomy` lên L4 (người merge); không triển khai thẳng 100%"
+        )
+    return _canary_settings(core, env, config)
+
+
+def _canary_shift(core: Core, driver: Any, config: Doc) -> int:
+    """`canary_shift_<E>` (§2.3 bước 3) chạy trong checkout đã duyệt, sau khi kiểm lại quyền như mọi tác động lên đích;
+    kiểm hỏng (grant bị thu, chữ ký đổi) tính như lệnh hỏng để quay lui ngay. Đầu ra không lưu."""
+    try:
+        driver.before_effect("shift")
+    except (OSError, ValueError, core.DeployError):
+        return 1
+    env = core.deploy_command_env(os.environ, driver.env_pass)
+    env.update(
+        XT_DEPLOY_ENV=driver.environment,
+        XT_DEPLOY_STATE=str(driver.state),
+        XT_DEPLOY_DIGEST=driver.subject["digest"],
+        XT_DEPLOY_PREVIOUS=driver.previous,
+        XT_CANARY_PERCENT=str(config["percent"]),
+    )
+    with tempfile.TemporaryFile() as sink:
+        return int(driver.run(["bash", "-o", "pipefail", "-c", config["shift"]], env, sink))
+
+
+def _canary_record(core: Core, driver: Any, config: Doc, state: str, reason: str | None) -> Doc:
+    now = core.now_iso()
+    return {
+        "state": state,
+        "subject": dict(driver.subject),
+        "percent": config["percent"],
+        "window_minutes": config["window_minutes"],
+        "started": now,
+        "decided": None if state == "canary" else now,
+        "reason": reason,
+        "by": None,
+        "thresholds": dict(config["thresholds"]),
+    }
+
+
+def _canary_preconditions(core: Core, driver: Any, slot: Doc, config: Doc) -> None:
+    """Trước mọi tác động lên đích: lệnh canary qua guard (S-813) và có bản đang phục vụ đã xác nhận để còn lùi."""
+    blocked = next((why for why in core.guard_blocks([config["shift"], config["metrics"]], driver.base) if why), "")
+    if blocked:
+        raise core.DevGuardDenied(blocked)
+    current = slot["current"]
+    if current is None:
+        raise core.DeployError(
+            f"canary {driver.environment} cần bản đang phục vụ đã xác nhận để quay lui — "
+            "chưa có hoặc chưa rõ (`deploy rollback` trước, hoặc lần đầu triển khai không qua canary)"
+        )
+    if current["subject"]["digest"] == driver.subject["digest"]:
+        raise core.DeployError(f"ứng viên trùng bản đang phục vụ {driver.environment} — không có gì để canary")
 
 
 def canary_run(core: Core, driver: Any, ledger: Doc, slot: Doc, target: Doc | None, receipt: Doc, config: Doc) -> Any:
-    """Điểm cắm trình tự canary của `deploy run` (§2.3), thay bước áp dụng; trả (receipt, ok) như `_dev_execute`.
-    T-5255 làm thật. Tới khi đó từ chối trước khi đụng môi trường: dự án đã khai canary thì không lặng lẽ lên 100%."""
-    raise core.DeployError(f"canary cho {driver.environment} chưa có ở bản khung này (T-5255) — không triển khai")
+    """Trình tự canary của `deploy run` (§2.3), thay bước áp dụng; trả (receipt, ok) như `_dev_execute`. Bản mới cài và
+    xác nhận như đường cũ (deploy, smoke, digest; hỏng → quay lui), rồi `canary_shift_<E>` lên `canary_percent`; hỏng →
+    quay lui. Đạt → `canary.state = canary`, `current` vẫn là bản cũ: chưa thăng cấp (§2.3 bước 4, T-5256 quyết)."""
+    _canary_preconditions(core, driver, slot, config)
+    current, previous = slot["current"], slot["previous"]
+
+    def mark_unknown() -> None:
+        ledger["envs"][driver.environment] = slot
+        slot.update(current=None, previous=target, unknown=True)
+        core._dev_write(driver.base, ledger)
+
+    with driver.workspace():
+        driver.before_effect = core._deploy_mutation_gate(driver, ledger, mark_unknown)
+        installed = core._dev_install(driver, receipt)
+        shifted = installed and _canary_shift(core, driver, config) == 0
+        if installed and not shifted:
+            core._dev_restore(driver, receipt, False)
+    receipt["finished"] = core.now_iso()
+    record = None
+    if shifted:
+        record = _canary_record(core, driver, config, "canary", None)
+    elif installed and receipt["result"] == "rolled_back":  # cài đạt nhưng bậc lưu lượng hỏng: lý do vào sổ canary
+        record = _canary_record(core, driver, config, "rolled_back", "shift_failed")
+    if receipt["result"] != "rollback_failed":  # bản cũ vẫn (hoặc lại) phục vụ trọn
+        slot.update(current=current, previous=previous, unknown=False)
+    if record is not None:
+        slot["canary"] = record
+    events = [receipt] if record is None else [receipt, {"kind": CANARY_KIND, "env": driver.environment, **record}]
+    ledger["events"] = [*ledger["events"], *events][-50:]
+    core._dev_write(driver.base, ledger)
+    if receipt["result"] == "rollback_failed":
+        _block(core, driver)
+    return receipt, shifted
+
+
+def _block(core: Core, driver: Any) -> None:
+    reason = f"Triển khai {driver.environment}: quay lui hỏng; chưa xác nhận được bản đang phục vụ."
+    core.update_state(
+        driver.base,
+        lambda cur: {
+            **(cur or {"active": True}),
+            "blocked": True,
+            "blocked_reason": reason,
+            "blocked_at": core.now_iso(),
+        },
+    )
 
 
 def cmd_canary(core: Core, args: argparse.Namespace) -> int:
