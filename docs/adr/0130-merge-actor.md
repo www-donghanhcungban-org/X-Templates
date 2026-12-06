@@ -1,6 +1,8 @@
 # ADR-0130: Khoá `merge_actor` chọn ai merge PR
 
 - **Trạng thái:** Đã chấp nhận ngày 2026-12-04 (D-722; T-5265).
+- **Bổ sung bởi:** [ADR-0138](0138-hard-keys-three-point-compare.md) (§3: nới so cả đầu nhánh đích; cùng luật so ba điểm
+  cho `merge_autonomy`, mọi khoá cứng và grant PLAN.md)
 - **Thay một phần:** [ADR-0013](0013-machine-decides-when-to-merge.md) — phiên agent tự merge khi `merge-check` = `merge`
   chỉ còn đúng khi `merge_actor: session`. Phần còn lại của ADR-0013 (verdict, làn, mức tự chủ, ghim head) giữ nguyên.
 - **Nối tiếp:** [ADR-0027](0027-pr-steward-on-github.md) (job `pr-steward`), [ADR-0128](0128-hooks-never-allow-in-auto.md) (hook
