@@ -1246,11 +1246,12 @@
    ]
   },
   {
-   "reason": "Review #1041: lỗi của lệnh `xt.py worker` (cộng chi phí từ trailer, đọc trần, lỗi `gh`) không phải quyết định cho/chặn mà corpus mô phỏng; ca hồi quy: `python3 -m unittest tests.test_worker_queue`.",
+   "reason": "Review #1041: lỗi của lệnh `xt.py worker` (cộng chi phí từ trailer, đọc trần, lỗi `gh`; T-5294: `worker next` xét `files:`, `worker status` in `Xt-Claimed-At`) không phải quyết định cho/chặn mà corpus mô phỏng; ca hồi quy: `python3 -m unittest tests.test_worker_queue` (lớp `FilesOverlapTest` cho AUD-HAR-704).",
    "ids": [
     "AUD-HAR-701",
     "AUD-HAR-702",
-    "AUD-HAR-703"
+    "AUD-HAR-703",
+    "AUD-HAR-704"
    ]
   },
   {
