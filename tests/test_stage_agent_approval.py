@@ -331,6 +331,9 @@ class StageAgentApprovalGuardTest(TmpRepoCase):
             "python3 scripts/xt.py stage approve --sha 1234567 --adopt",
             "python3 scripts/xt.py stage approve --sha",
             "bash -c '" + self.PLAIN + "'",
+            # AUD-HAR-709: bản đóng gói/biên dịch của xt không phải dạng chữ rõ ADR-0069
+            "python3 scripts/xt.pyz stage approve --sha 1234567",
+            "python3 scripts/__pycache__/xt.cpython-313.pyc stage approve --sha 1234567",
         ):
             with self.subTest(cmd=cmd):
                 self.assertEqual(self.decide(proj, cmd), "deny")

@@ -3,7 +3,7 @@ title: File harness: PLAN · PROGRESS · BLUEPRINT · evidence · state
 kind: module
 prefix: LOOP-HARNESS
 applies_to: [all]
-updated: 2026-12-04
+updated: 2026-12-06
 ---
 
 # File harness: PLAN · PROGRESS · BLUEPRINT · evidence · state
@@ -46,6 +46,13 @@ updated: 2026-12-04
 Hook là lớp chặn sai lầm bằng phân tích tĩnh, không phải ranh giới cách ly (D-015). Lớp đỡ cho các chỗ dưới đây là sandbox
 OS/devcontainer có egress allowlist (`LOOP-HARNESS-022`) và việc phiên chính chạy lại Gate (`loop record`):
 
+- **Nhận dạng `xt` theo tên tệp** (AUD-HAR-709): luật đi theo xt (`stage approve`/`init --adopt`, `loop decide-prod`,
+  `release-sign`, `pr steward --apply`, nạp trong tiến trình) nhận `xt.py`, `xt.pyz` (zipapp), `xt.pyc`/`.pyo`/`.pyw`,
+  `__pycache__/xt.cpython-313.pyc`, tên có hậu tố phiên bản (`xt-3.21.0.pyz`, `xt_v3.pyz`), không phân biệt hoa thường,
+  `python -m xt`, và đường mờ (`"$XT"`, `x?.py`). **Giới hạn:** bản chép đổi tên hẳn (`cp scripts/xt.py x.py; python3
+  x.py stage approve`, `xt.py.bak`) không nhận được — guard chỉ thấy chữ của lệnh lúc quyết định, không đọc nội dung tệp
+  hay nhớ lệnh chép trước; lớp đỡ là chính `xt.py` kiểm biến môi trường phiên agent (`loop decide-prod`, `pr steward
+  --apply` từ chối; `stage approve`, `release-sign` theo khoá `stage_approval`/`release_signoff` đã commit — D-015). Test: `XtFileFormsGuardTest` (`tests/test_hooks.py`), ca `guard-har709-*`.
 - **Lệnh chèn trong skill** (`` !`<lệnh>` `` hay khối ` ```! `, chạy lúc skill nạp — gồm skill người dùng, plugin, dựng
   sẵn như `/security-review`, skill của dự án đích): PreToolUse **không** chạy cho chúng; `allow: Bash` trần nên chỉ
   `deny` của settings đỡ. Sự kiện `PreSkillShellCommand` (matcher `Bash|PowerShell`, `onFailure: block`) chặn được
