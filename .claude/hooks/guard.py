@@ -11429,8 +11429,8 @@ def _vague(tok: str) -> bool:
     return _opaque(tok) or any(c in tok for c in "*?[")
 
 
-# `-m xt`, `-mxt`, `-Bm xt`, `-m scripts.xt` (cờ ngắn ghép của python; module dạng gói)
-XT_MODULE_RE = re.compile(r"-[A-Za-z]*m((?:[\w.]*\.)?xt)?")
+XT_MODULE_RE = re.compile(r"-[A-Za-z]*m((?:[\w.]*\.)?xt)?")  # `-m xt`, `-mxt`, `-Bm xt`, `-m scripts.xt` (cờ ghép)
+XT_FILE_RE = re.compile(r"xt(?:[-_]?v?\d[\w.+-]*)?(?:\.[\w-]+)*?\.py[cowz]?", re.I)  # tên tệp xt: .pyz/.pyc, bản số
 XT_MODULE_NAME_RE = re.compile(r"(?:[\w.]*\.)?xt")
 STDIN_FEEDERS = ("xargs", "parallel")  # thêm đối số từ stdin vào lệnh
 # Chỉ bóc fd có tên nguyên văn và chỉ số mảng thập phân cố định. Các dạng còn lại do bộ đọc thô xét.
@@ -11479,10 +11479,10 @@ def _xt_sub(n: List[str], i: int) -> Tuple[int, str]:
 
 
 def _xt_named(n: List[str], k: int) -> bool:
-    """`n[k]` gọi `xt.py` theo tên: đường `…/xt.py`, `-m xt`, `-mxt`, `-Bm xt`, `-m scripts.xt`."""
+    """`n[k]` gọi xt theo tên: tệp `XT_FILE_RE` (AUD-HAR-709; tên chép khác thì không — harness-files.md), `-m xt`."""
     m = XT_MODULE_RE.fullmatch(n[k])
     module = k > 0 and bool(XT_MODULE_NAME_RE.fullmatch(n[k])) and bool(XT_MODULE_RE.fullmatch(n[k - 1]))
-    return posixpath.basename(n[k]) == "xt.py" or bool(m and m.group(1)) or module
+    return bool(XT_FILE_RE.fullmatch(posixpath.basename(n[k]))) or bool(m and m.group(1)) or module
 
 
 def _no_redirects(args: List[str]) -> List[str]:
@@ -11637,7 +11637,7 @@ def _release_sign_form(argv: List[str], root: str, cwd: Optional[str]) -> bool:
 def _release_sign_denied(argv: List[str], root: str, cwd: Optional[str] = None, single: bool = False) -> bool:
     """`… xt.py … release-sign …` (mọi dạng gọi xt) bị chặn, trừ dạng chữ rõ một lệnh đơn khi `agent_release_signoff`."""
     n = normalize(argv)
-    at = next((k for k, t in enumerate(n) if posixpath.basename(t) == "xt.py"), len(n))
+    at = next((k for k, t in enumerate(n) if XT_FILE_RE.fullmatch(posixpath.basename(t))), len(n))
     if "release-sign" not in n[at + 1 :] and all(_xt_sub(r, 0)[1] != "release-sign" for r in _xt_runs(argv)):
         return False
     if _release_sign_help(argv, root, cwd):
@@ -11694,7 +11694,7 @@ DECIDE_PROD_READERS = frozenset({"grep", "cat", "head", "tail", "wc"})
 
 def _approves_literal(n: List[str]) -> bool:
     """Luật chữ: `xt.py … stage … approve` hay `… stage … init … --adopt` sau `xt.py` đầu tiên."""
-    at = next((k for k, t in enumerate(n) if posixpath.basename(t) == "xt.py"), len(n))
+    at = next((k for k, t in enumerate(n) if XT_FILE_RE.fullmatch(posixpath.basename(t))), len(n))
     rest = n[at + 1 :]
     pure = bool(n) and posixpath.basename(n[0]) in DECIDE_PROD_READERS  # AUD-SEC-653: `grep -n scripts/xt.py -e …`
     if "decide-prod" in rest and not pure:  # `loop decide-prod`: quyết đề xuất "Khi chạy thật" chỉ người (AUD-SEC-541)
@@ -11722,7 +11722,7 @@ XT_INPROC_LOADERS = frozenset(
 )
 XT_INPROC_BUILTINS = frozenset({"exec", "eval", "compile", "execfile", "__import__"})  # chỉ khi gọi như builtin
 XT_INPROC_BUILTIN_MODS = frozenset({"builtins", "__builtins__"})  # `builtins.exec(…)`
-XT_INPROC_NAME_RE = re.compile(r"(?:.*[/\\.])?xt(?:_design)?(?:\.pyc?)?", re.S)  # `xt`, `scripts.xt_design`, `…/xt.py`
+XT_INPROC_NAME_RE = re.compile(r"(?:.*[/\\.])?xt(?:_design)?(?:\.py[cowz]?)?", re.S)  # `xt`, `x.xt_design`, `…/xt.pyz`
 # Tên/chữ thư viện đọc của xt không cần — đi cùng `import xt` thì chặn (gọi CLI, sửa biến agent, truy cập động)
 XT_INPROC_RISKY_RE = re.compile(
     r"main|stage|approv|adopt|sign|release|decide|prod|environ|putenv|unsetenv|CLAUDE|AI_AGENT|agent_session|[gsd]etattr"

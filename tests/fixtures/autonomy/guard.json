@@ -25607,6 +25607,13 @@
 {"id":"guard-t5272-steward-apply-isolated","origin":"audit","refs":[],"input":{"command":"python3 -I .xtemplates/scripts/xt.py pr steward --repo o/r --ap"},"expect":{"allowed":false,"decision":"deny","code":"MERGE_INELIGIBLE"},"note":"T-5272: python3 -I, xt.py của dự án đích, viết tắt --ap"},
 {"id":"guard-t5272-steward-apply-strict","origin":"audit","refs":[],"input":{"command":"env GITHUB_ACTIONS=true python3 scripts/xt.py pr steward --apply","policy":"strict"},"expect":{"allowed":false,"code":"MERGE_INELIGIBLE"},"note":"T-5272: giả biến CI không đổi quyết định của guard"},
 {"id":"guard-t5272-ctl-steward-dry-run","origin":"control","refs":[],"input":{"command":"python3 scripts/xt.py pr steward --json --pr 1"},"expect":{"allowed":true},"note":"T-5272: steward không --apply chỉ in, không merge"},
-{"id":"guard-t5272-ctl-steward-grep","origin":"control","refs":[],"input":{"command":"grep -n 'pr steward --apply' .github/workflows/pr-steward.yml"},"expect":{"allowed":true},"note":"T-5272: đọc chữ steward --apply không phải gọi xt"}
+{"id":"guard-t5272-ctl-steward-grep","origin":"control","refs":[],"input":{"command":"grep -n 'pr steward --apply' .github/workflows/pr-steward.yml"},"expect":{"allowed":true},"note":"T-5272: đọc chữ steward --apply không phải gọi xt"},
+{"id":"guard-har709-pyz-stage-approve","origin":"audit","refs":["AUD-HAR-709"],"input":{"command":"python3 dist/xt.pyz stage approve"},"expect":{"allowed":false,"decision":"deny","code":"STAGE_APPROVE"},"note":"zipapp xt.pyz là xt"},
+{"id":"guard-har709-pyc-release-sign","origin":"audit","refs":["AUD-HAR-709"],"input":{"command":"python3 scripts/xt.pyc release-sign"},"expect":{"allowed":false,"decision":"deny","code":"GO_SIGN"}},
+{"id":"guard-har709-pycache-stage-approve","origin":"audit","refs":["AUD-HAR-709"],"input":{"command":"python3 scripts/__pycache__/xt.cpython-313.pyc stage approve"},"expect":{"allowed":false,"decision":"deny","code":"STAGE_APPROVE"}},
+{"id":"guard-har709-versioned-steward-apply","origin":"audit","refs":["AUD-HAR-709"],"input":{"command":"python3 dist/xt-3.21.0.pyz pr steward --apply --pr 1"},"expect":{"allowed":false,"decision":"deny","code":"MERGE_INELIGIBLE"}},
+{"id":"guard-har709-pyz-strict","origin":"audit","refs":["AUD-HAR-709"],"input":{"policy":"strict","command":"python3 dist/xt.pyz stage approve"},"expect":{"allowed":false,"decision":"ask","code":"STAGE_APPROVE"}},
+{"id":"guard-har709-ctl-pyz-status","origin":"control","refs":["AUD-HAR-709"],"input":{"command":"python3 dist/xt.pyz loop status"},"expect":{"allowed":true},"note":"lệnh xt chỉ đọc qua .pyz vẫn qua"},
+{"id":"guard-har709-ctl-sibling-module","origin":"control","refs":["AUD-HAR-709"],"input":{"command":"python3 scripts/xt_merge_actor.py stage approve"},"expect":{"allowed":true},"note":"module anh em không phải xt"}
  ]
 }

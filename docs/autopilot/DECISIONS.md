@@ -2087,3 +2087,31 @@
 - Chọn: 1: sandbox Bash có sẵn + guard giữ nguyên, allowlist mạng, không cho chạy lại ngoài sandbox
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1-2: chủ yêu cầu giữ mọi luật repo và khoá thoát ra ngoài; sandbox Bash cộng guard (hook chạy ngoài sandbox, vẫn áp dụng) đạt ngay, đảo ngược bằng một khoá; 2 và 3 nặng hơn, 3 còn là beta. Chưa bật cho tới khi cài socat và thử thật.
 - Đường lùi: Đặt sandbox.enabled false hoặc gỡ khối sandbox khỏi settings; guard không đổi
+
+### D-751 · 2026-12-06T04:02:34+00:00 · Sau sửa AUD-HAR-705: (1) áp luật so đầu nhánh đích cho merge_autonomy (autonomy_raised cũng chỉ so merge-base nên có cùng lỗ dời dòng) ngay hay ghi nợ? (2) ghi luật mới của 705 ở đâu cho tài liệu khớp (ADR-0130 §3 còn mô tả luật cũ)?
+
+- Phương án: (1) A: áp ngay cho merge_autonomy (thêm một lần đọc REST) và ADR mới bổ sung ADR-0130 · (2) B: ghi nợ 🟠 AUD-HAR-790 cho merge_autonomy (hạn 2026-12-15) và ghi luật mới ở CHANGELOG + sổ; ADR bổ sung làm cùng lát merge_autonomy
+- Chọn: B: ghi nợ 🟠 AUD-HAR-790 cho merge_autonomy (hạn 2026-12-15) và ghi luật mới ở CHANGELOG + sổ; ADR bổ sung làm cùng lát merge_autonomy
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 2 và 3: lát 705/709 đã lớn (982 test, hai vùng cổng); trộn thêm merge_autonomy làm review khó và chạm thêm REST ở máy merge. merge_autonomy có hai lớp đỡ (repo khung bật strict up-to-date, autonomy_raised bắt nâng so merge-base) nên lỗ chỉ mở khi dời dòng ở dự án không strict; ghi nợ có hạn và sửa riêng, ADR bổ sung đi cùng lát đó để một ADR nói đủ cả hai khoá
+- Đường lùi: Áp so đầu nhánh đích cho autonomy_raised trong xt_merge_actor và viết ADR bổ sung ADR-0130 ngay
+
+### D-754 · 2026-12-06T07:04:00+00:00 · Quyền agent ở L4: kiểm và cài thế nào khi luật cấm agent/trình cài ghi ~/.claude và autoMode (ADR-0127, D-723, LOOP-STOP-023)?
+
+- Phương án: (1) A: lệnh perm-check chỉ đọc (PC-01…PC-09) + hướng dẫn 'cài' là script chủ tự chạy, mặc định dry-run, chỉ đụng GitHub của repo và in phần ~/.claude để chủ tự dán · (2) B: như A nhưng agent tự ghi ~/.claude/settings.json (autoMode.allow, denyInsteadOfPrompting) cho đủ quyền · (3) C: chỉ tài liệu hướng dẫn, không lệnh kiểm
+- Chọn: A: lệnh perm-check chỉ đọc (PC-01…PC-09) + hướng dẫn 'cài' là script chủ tự chạy, mặc định dry-run, chỉ đụng GitHub của repo và in phần ~/.claude để chủ tự dán
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1-2: B phá luật bất biến (agent tự nới quyền cho chính nó, ADR-0127 điều 3-4, LOOP-STOP-023) và khung đã quyết không chép luật allow; C không phát hiện được thiếu quyền (vd bộ phân loại chặn pr reviewed, sandbox thiếu). A đo được mọi điều kiện L4, fail-open, và để chủ giữ quyết định rủi ro. Cấu hình GitHub của repo thuộc tổ chức cho phép sửa qua API kèm ghi giá trị cũ (đã được chủ cho phép trước).
+- Đường lùi: Gỡ perm-check và script cài; SESSION-SETUP quay về hướng dẫn tay
+
+### D-755 · 2026-12-06T07:18:43+00:00 · Duyệt PLAN-harden-2026-12-06 (đợt cổng ký sau canary): gom 61 lỗi audit --strict thế nào, và T-5280 (🔴 AUD-HAR-800) ở PLAN nào?
+
+- Phương án: (1) A: 12 task theo chủ đề, mỗi task một PR; T-5280 chuyển nhà sang PLAN-harden (T-5292), PLAN-l4-canary chỉ trỏ · (2) B: mỗi nợ một PR (≈60 PR) · (3) C: chấp nhận hàng loạt 🟢 bằng D-NNN, chỉ sửa 🔴/🟠
+- Chọn: A: 12 task theo chủ đề, mỗi task một PR; T-5280 chuyển nhà sang PLAN-harden (T-5292), PLAN-l4-canary chỉ trỏ
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1-3: 🔴 800 chặn release-check nên làm đầu; B quá nhỏ gây hàng đợi PR dài và xung đột CHANGELOG; C bỏ ngỏ lỗi có đường tái hiện khi hạn 2026-12-31 gần, chỉ dùng chấp nhận cho mục không sửa được hợp lý. A nhóm theo tệp để executor sửa một lần, mỗi nhóm có Gate máy; mục không sửa được thì chấp nhận có hạn kèm D-NNN ở bước cổng ký.
+- Đường lùi: Đóng vòng harden, trả T-5280 về PLAN-l4-canary
+
+### D-756 · 2026-12-06T08:25:37+00:00 · T-5292: lý do ghi cho rollback thủ công khi đang canary (S-818 chỉ nói 'kèm reason'); rollback phụ thuộc biên nhận cài đã ghim; chặn XT_CANARY_* ở deploy_env_pass
+
+- Phương án: (1) A: thêm lý do manual vào CANARY_REASONS và SPEC; thiếu biên nhận ghim thì rollback exit 2 (fail-closed); từ chối mọi tên XT_CANARY_* từ môi trường người dùng · (2) B: dùng lại lý do sẵn có (tương thích sổ cũ nhưng ghi sai nguyên nhân) · (3) C: manual kèm by từ XT_ACTOR, quyết cùng T-5257
+- Chọn: A: thêm lý do manual vào CANARY_REASONS và SPEC; thiếu biên nhận ghim thì rollback exit 2 (fail-closed); từ chối mọi tên XT_CANARY_* từ môi trường người dùng
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1: sổ phải ghi đúng nguyên nhân (B ghi sai, mất bằng chứng); fail-closed khi thiếu biên nhận hợp P1 và luật cổng duyệt, không đoán đích quay về. Tiêu chí 2: khung và scripts cài trọn gói nên sổ có manual chỉ lệch với bản khung cũ chưa nâng, ghi ở CHANGELOG phần dự án đích. C thêm trường chưa có người dùng: để T-5257 quyết cùng halt.
+- Đường lùi: Đổi manual thành lý do sẵn có hoặc thêm by ở T-5257; gỡ chặn XT_CANARY_* khỏi deploy_env_pass

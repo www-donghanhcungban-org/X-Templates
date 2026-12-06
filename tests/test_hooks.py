@@ -15321,6 +15321,8 @@ GATE_UNREAD = (
         "{N} $X in a; do :; done",
     ),
     ("m4", "`_is_m4`: `normalize(argv)[:1]`", 'echo "syscmd(rm -rf .autopilot)" | {N}'),
+    # AUD-HAR-709: tên tệp xt so bằng `XT_FILE_RE.fullmatch(posixpath.basename(…))` (`_xt_named`, luật chữ)
+    ("xt.py", "`_xt_named`: `XT_FILE_RE` khớp `xt.py|.pyz|.pyc…`", "{N} stage approve"),
     # T-3945: `alias` gỡ — bộ đọc thấy qua `BASH_BUILTINS` (`_shadow_head`)
 )
 
@@ -15799,6 +15801,90 @@ class StewardApplyGuardTest(unittest.TestCase):
                         check=False,
                     )
                     self.assertEqual(r.returncode, want, r.stderr)
+
+
+class XtFileFormsGuardTest(unittest.TestCase):
+    """AUD-HAR-709 (rà #1053): bộ nhận dạng xt của guard (`_xt_named`, luật chữ `stage approve`/`release-sign`, nạp trong
+    tiến trình) nhận cả bản đóng gói/biên dịch — `xt.pyz` (zipapp), `xt.pyc`/`xt.pyo`, `__pycache__/xt.cpython-*.pyc`,
+    tên có hậu tố phiên bản, khác hoa thường — ở mọi luật đi theo nó, cả hai chính sách. Bản chép đổi tên (`x.py`) không
+    nhận được theo tên: giới hạn khai ở harness-files.md."""
+
+    BLOCKED = (
+        ("python3 dist/xt.pyz stage approve", "STAGE_APPROVE"),
+        ("python3 scripts/xt.pyc release-sign", "GO_SIGN"),
+        ("python3 scripts/xt.pyo stage init --adopt 2", "STAGE_APPROVE"),
+        ("python3 scripts/__pycache__/xt.cpython-313.pyc stage approve", "STAGE_APPROVE"),
+        ("python3 scripts/__pycache__/xt.cpython-313.opt-1.pyc loop decide-prod --task T-1", "STAGE_APPROVE"),
+        ("./dist/xt.pyz stage approve --sha 1234567", "STAGE_APPROVE"),
+        ("python3 dist/xt-3.21.0.pyz pr steward --apply --pr 1", "MERGE_INELIGIBLE"),
+        ("python3 -I dist/xt_v3.21.pyz release-sign --note x", "GO_SIGN"),
+        ("python3 dist/XT.PYZ stage approve", "STAGE_APPROVE"),
+        ("python3 scripts/xt3.pyw pr steward --ap", "MERGE_INELIGIBLE"),
+        ("echo approve | xargs python3 dist/xt.pyz stage", "STAGE_APPROVE"),
+        ("bash -c 'python3 dist/xt.pyz pr steward --apply'", "MERGE_INELIGIBLE"),
+        ("python3 dist/xt.pyz pr x stage approve", "STAGE_APPROVE"),  # luật chữ: `stage` ở bất kỳ đâu sau tệp xt
+        ("python3 dist/xt.pyz pr x release-sign", "GO_SIGN"),  # luật chữ của `release-sign`
+        ("python3 -c \"import runpy, sys; sys.argv = ['x', 'stage']; runpy.run_path('dist/xt.pyz')\"", "STAGE_APPROVE"),
+    )
+    PASSING = (
+        "python3 dist/xt.pyz loop status",
+        "python3 dist/xt.pyz pr steward --pr 1",
+        "python3 scripts/xt.pyc release-check",
+        "python3 scripts/xt_merge_actor.py stage approve",  # module anh em không phải xt
+        "python3 scripts/test_xt.py stage approve",
+        "python3 dist/xtra.pyz stage approve",
+        "python3 -m zipapp scripts -o dist/xt.pyz -m xt:main",
+        "ls scripts/__pycache__/xt.cpython-313.pyc",
+        "cat dist/xt.pyz",
+    )
+
+    def decide(self, cmd: str, policy: str) -> dict:
+        g = _guard()
+        with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(ROOT), "XT_GUARD_POLICY": policy}):
+            raw = g.bash_decision(cmd, str(ROOT))
+            out = g.apply_policy(raw) if policy == "" else raw
+            return {"decision": out["decision"], "code": g.decide(raw).code, "reason": raw.get("reason")}
+
+    def test_names(self):
+        g = _guard()
+        for name in ("xt.py", "xt.pyz", "xt.pyc", "xt.pyo", "xt.pyw", "xt.cpython-313.pyc", "xt-3.21.0.pyz", "XT.PY"):
+            with self.subTest(name=name):
+                self.assertTrue(g.XT_FILE_RE.fullmatch(name))
+        for name in ("xt", "xt.yaml", "xt_merge_actor.py", "test_xt.py", "xtra.py", "xt.py.bak", "x.py", "xt.pyx"):
+            with self.subTest(name=name):
+                self.assertFalse(g.XT_FILE_RE.fullmatch(name))
+
+    def test_forms_blocked_in_both_policies(self):
+        for cmd, code in self.BLOCKED:
+            for policy, want in (("", "deny"), ("strict", "ask")):
+                with self.subTest(cmd=cmd, policy=policy):
+                    out = self.decide(cmd, policy)
+                    self.assertEqual((out["decision"], out.get("code")), (want, code), out.get("reason"))
+
+    def test_controls_pass(self):
+        for cmd in self.PASSING:
+            for policy in ("", "strict"):
+                with self.subTest(cmd=cmd, policy=policy):
+                    self.assertIsNone(guard_decision("bash", cmd, policy=policy))
+
+    def test_concurrent_decisions_match_serial(self):
+        cmds = [c for c, _ in self.BLOCKED] + list(self.PASSING)
+
+        def one(cmd: str) -> object:
+            return self.decide(cmd, "")["decision"] or None
+
+        serial = [one(c) for c in cmds]
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+            self.assertEqual(list(pool.map(one, cmds * 2)), serial * 2)
+        self.assertEqual(serial.count("deny"), len(self.BLOCKED))
+
+    def test_hook_blocks_pyz(self):
+        """Đường thật qua hook Bash: `.pyz` chặn ở mặc định, hỏi ở strict."""
+        for policy, want in (("", "deny"), ("strict", "ask")):
+            with self.subTest(policy=policy):
+                payload = {"tool_input": {"command": "python3 dist/xt.pyz stage approve"}}
+                code, out, _ = run_hook("pre-bash-guard.sh", payload, extra_env={"XT_GUARD_POLICY": policy})
+                self.assertEqual((code, decision(out)), (0, want))
 
 
 if __name__ == "__main__":

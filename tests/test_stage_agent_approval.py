@@ -228,9 +228,9 @@ class StageAgentApprovalCliTest(TmpRepoCase):
             ("lint: a\n", "lint: b\n", False),
         ):
             with self.subTest(before=before, after=after):
-                reads = iter([(before, False), (after, False)])
+                reads = iter([(before, False), (after, False), (before, False)])  # đáy · đầu PR · đầu nhánh đích
                 with unittest.mock.patch.object(xt, "_contents_read", side_effect=lambda *a: next(reads)):
-                    self.assertEqual(xt._hard_key_changed("o/r", "b", "h"), changed)
+                    self.assertEqual(xt._hard_key_changed("o/r", "b", "h", "", "main"), changed)
         self.assertIn("`stage_approval`", xt.HARD_KEY_REASON)
 
     def test_stage_facts_and_next_step_route(self):
@@ -331,6 +331,9 @@ class StageAgentApprovalGuardTest(TmpRepoCase):
             "python3 scripts/xt.py stage approve --sha 1234567 --adopt",
             "python3 scripts/xt.py stage approve --sha",
             "bash -c '" + self.PLAIN + "'",
+            # AUD-HAR-709: bản đóng gói/biên dịch của xt không phải dạng chữ rõ ADR-0069
+            "python3 scripts/xt.pyz stage approve --sha 1234567",
+            "python3 scripts/__pycache__/xt.cpython-313.pyc stage approve --sha 1234567",
         ):
             with self.subTest(cmd=cmd):
                 self.assertEqual(self.decide(proj, cmd), "deny")
