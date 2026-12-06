@@ -725,6 +725,12 @@ def _releases(receipts: list[Doc]) -> list[Doc]:
     ]
 
 
+def deploy_coverage(events: list[Doc]) -> str:
+    """Dòng phủ của sổ triển khai: biên nhận và sự kiện canary đếm riêng (AUD-HAR-805)."""
+    canary = sum(event.get("kind") == "canary" for event in events)
+    return f"{xt.DEPLOY_LEDGER}: {len(events) - canary} receipt và {canary} sự kiện canary còn giữ"
+
+
 def change_failure(receipts: list[Doc], now: datetime.datetime) -> Measured:
     """`rollback_rate` của production trong 28 ngày so với 56 ngày trước đó, theo `finished` của receipt."""
     recent_lo, base_lo = now - RECENT_DAYS * DAY, now - (RECENT_DAYS + BASELINE_DAYS) * DAY
@@ -916,7 +922,7 @@ def report(base: Path, args: argparse.Namespace) -> Doc:
         ),
         "coverage": {
             "loop": f".autopilot/runs.jsonl: {samples} lượt Gate hợp lệ còn giữ trên checkout",
-            "deploy": f"{xt.DEPLOY_LEDGER}: {len(log['events'])} receipt còn giữ",
+            "deploy": deploy_coverage(log["events"]),
             "approval": "Khoảng từ submit tới quyết định tính theo timestamp có UTC của từng lần trình.",
             "cost": "episode.cost_usd chỉ phản ánh phần chi phí sửa CI được khai; chi phí theo lát đọc từ sổ lát.",
             "integration": "Lead time của PR lấy từ --merged-prs; xung đột, lỗi lọt và lead time lát đọc từ sổ lát.",
