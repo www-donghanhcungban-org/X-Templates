@@ -180,7 +180,7 @@ class GuardWorktreeEvidenceTest(unittest.TestCase):
         "/usr/lib/git-core/git-worktree $'add' ../w9 && echo x > ../w9/.autopilot/state.json",  # git dạng gạch nối
         "git-worktree $'move' ../sib ../w9 && echo x > ../w9/.autopilot/state.json",
         # lượt rà lần 2: backtick tạo gián tiếp (ANSI-C, `printf %b`, đệ quy chỉ số `b[x]`) — `test`/`[`/`printf` đánh
-        # giá chỉ số mảng của `-v` nên không thuộc tầng dữ liệu (`TREE_INERT`)
+        # giá chỉ số mảng của `-v`
         "test -v $'a[\\x60git worktree add ../w9\\x60]'; echo x > ../w9/.autopilot/state.json",
         "[ -v $'a[\\140git worktree add ../w9\\140]' ]; echo x > ../w9/.autopilot/state.json",
         "printf -v $'a[\\u0060git worktree move ../sib ../w9\\u0060]' x; echo x > ../w9/.autopilot/state.json",
@@ -201,13 +201,30 @@ class GuardWorktreeEvidenceTest(unittest.TestCase):
             "test -v 'a[`git worktree move ../sib ../w9`]'",
         )
     )
-    NEW_TREE_ALLOWED = (
-        "echo 'git worktree add' && echo x > ../plain/.autopilot/s",  # 672: chữ trong lệnh in là dữ liệu
+    # Lượt rà lần 3: phép nới "tầng dữ liệu" bị bỏ — chữ `worktree add|move`/`alias.` ở bất kỳ tầng nào đều tính, NHƯ
+    # BASE (chặn oan giữ như base). (A) gán đầu lệnh trước lệnh "in", (B) tên lệnh qua đường dẫn, (C) gán đổi lệnh chạy.
+    LAYER_ESCAPES = (
+        "echo 'git worktree add' && echo x > ../plain/.autopilot/s",  # như base
         "cat <<< 'git worktree add ../w9' && echo x > ../plain/.autopilot/s",
         "echo 'git -c alias.w=worktree w add' && echo x > ../plain/.autopilot/s",
-        "XT=1 echo 'git worktree add' && echo x > ../plain/.autopilot/s",  # lệnh in sau gán/trình bọc vẫn là dữ liệu
+        "XT=1 echo 'git worktree add' && echo x > ../plain/.autopilot/s",
         "nice -n 5 echo 'git worktree add' && echo x > ../plain/.autopilot/s",
         "command echo 'git worktree add' && echo x > ../plain/.autopilot/s",
+        "POSIXLY_CORRECT=1 RANDOM=$'a[\\x60git worktree add -q ../w9 2>/dev/null\\x60]' :; mkdir -p ../w9/.autopilot"
+        " && echo x > ../w9/.autopilot/state.json",
+        "OPTIND=$'a[\\x60git worktree move ../sib ../w9\\x60]' :; echo x > ../w9/.autopilot/state.json",
+        "a[$'\\x60git worktree add ../w9\\x60']=1 :; echo x > ../w9/.autopilot/state.json",
+        "./x/cat worktree add -q ../w8; echo x > ../w8/.autopilot/state.json",
+        "bin/echo worktree move ../sib ../w8; echo x > ../w8/.autopilot/state.json",
+        "../plain/touch worktree add ../w8; echo x > ../w8/.autopilot/state.json",
+        "~/bin/pwd worktree add ../w8; echo x > ../w8/.autopilot/state.json",
+        "nice ./mkdir worktree add ../w8; echo x > ../w8/.autopilot/state.json",
+        "command ./true worktree move ../sib ../w8; echo x > ../w8/.autopilot/state.json",
+        "PATH=./x:$PATH cat worktree add ../w8; echo x > ../w8/.autopilot/state.json",
+        "env PATH=./x cat worktree move ../sib ../w8; echo x > ../w8/.autopilot/state.json",
+        "LD_PRELOAD=./x/e.so cat worktree add ../w8; echo x > ../w8/.autopilot/state.json",
+    )
+    NEW_TREE_ALLOWED = (
         "cp README.md ../plain/x && echo x > ../plain/.autopilot/s",  # nguồn không phải cây cùng repo
         "mv ../other ../nw && echo x > ../nw/.autopilot/s",  # cây của repo khác
         "git status && echo x > ../plain/.autopilot/s",
@@ -218,6 +235,12 @@ class GuardWorktreeEvidenceTest(unittest.TestCase):
         "test -v 'a[1]' && echo x > ../plain/.autopilot/s",  # chỉ số mảng chữ: đối chứng của luật backtick
         "git-worktree list && echo x > ../plain/.autopilot/s",  # dạng gạch nối, việc chỉ đọc
     )
+
+    def test_layer_escapes_blocked_like_base(self) -> None:
+        for strict in (False, True):
+            for cmd in self.LAYER_ESCAPES:
+                with self.subTest(cmd=cmd, strict=strict):
+                    self.assertTrue(self.bash(self.main, cmd, strict)["blocked"], cmd)
 
     def test_array_index_backtick_blocked(self) -> None:
         for strict in (False, True):
@@ -257,9 +280,11 @@ class GuardWorktreeEvidenceTest(unittest.TestCase):
         self.assertTrue(g._tree_maker(["git", "w", "add"], root, mine, False))  # alias: ngoài GIT_BUILTINS
         self.assertTrue(g._tree_maker(["/usr/lib/git-core/git-worktree", "add", "x"], root, mine, False))
         self.assertFalse(g._tree_maker(["git-worktree", "list"], root, mine, False))
-        self.assertFalse(g._inert_cmd("echo '`x`'", [["echo", "`x`"]]))  # thay lệnh ở đâu cũng không là dữ liệu
-        self.assertFalse({"test", "[", "printf"} & g.TREE_INERT)  # đánh giá chỉ số mảng của `-v`
-        self.assertFalse(g._inert_cmd("test -n x", [["test", "-n", "x"]]))
+        self.assertFalse(g._print_only("echo '`x`'", [["echo", "`x`"]]))  # thay lệnh ở đâu cũng không là lệnh in
+        self.assertFalse({"test", "[", "printf", ":"} & g.FINDER_PRINT_ONLY)  # đánh giá chỉ số mảng / gán đầu lệnh
+        self.assertFalse(g._print_only("test -n x", [["test", "-n", "x"]]))
+        self.assertTrue(g._print_only("/usr/bin/echo x", [["/usr/bin/echo", "x"]]))
+        self.assertFalse(g._print_only("./echo x", [["./echo", "x"]]))  # tên qua đường dẫn: không đúng chữ
         self.assertTrue(g._tree_maker(["git", *["-p"] * 70, "w"], root, mine, False))  # cửa sổ cắt chưa thấy lệnh con
         self.assertFalse(g._tree_maker(["git", *["-p"] * 10], root, mine, False))
         many = ["cp", *(f"f{i}" for i in range(g.OUTSIDE_SCAN_MAX + 1))]

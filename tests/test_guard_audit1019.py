@@ -3008,6 +3008,11 @@ class FinderFamilyClosedListTest(unittest.TestCase):
             "echo fd -X rm | sh",  # chữ vào shell: không phải lệnh in thuần
             "echo find . -delete && echo fd",  # `find` giữ lớp chữ thô như base kể cả trong lệnh in
             "printf '%s' 'bfs . -delete'",  # printf không thuộc tầng dữ liệu (đánh giá chỉ số mảng của `-v`)
+            "XT=1 echo 'bfs . -delete'",  # lượt rà lần 3: gán đầu lệnh, tên qua đường dẫn, PATH — không là lệnh in
+            "./x/echo 'bfs . -delete'",
+            "PATH=./x echo 'fd . -X rm'",
+            "env PATH=./x echo 'fd . -X rm'",
+            ": 'bfs . -delete'",
         ):
             with self.subTest(cmd=cmd):
                 self.assertNotEqual(scan(cmd, root, root), "")
@@ -3018,6 +3023,8 @@ class FinderFamilyClosedListTest(unittest.TestCase):
             "foo 'bfs build -delete'",
             "echo fd -X rm",  # tên mới của họ: lệnh chỉ in (đối chứng T-2812 giữ nguyên)
             "cat <<< 'bfs . -delete'",
+            "echo 'bfs . -delete'",  # lệnh in trơn vẫn qua (đối chứng chặn oan)
+            "/usr/bin/echo 'fd . -X rm'",
         ):
             with self.subTest(cmd=cmd):
                 self.assertEqual(scan(cmd, root, root), "")
