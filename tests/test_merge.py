@@ -1656,6 +1656,26 @@ class HardExceptionL3Test(unittest.TestCase):
         self.assertEqual(xt.merge_decision(pr(), 3, hard_auto=True)["hard_waived"], [])
         self.assertEqual(xt.merge_decision(auth, 3)["hard_waived"], [])
 
+    def test_canary_key_pr_needs_a_human_even_with_hard_auto_at_l4(self):
+        """AUD-HAR-765 (SPEC-l4-canary §2.7): PR chỉ đổi `canary_percent` 10→20 là ngoại lệ cứng không miễn được —
+        `merge_hard_exceptions: auto` vẫn trả `human` ở L3 và L4 (ADR-0136 §Hệ quả ghi ngược lại)."""
+        reads = {"b": ("canary_percent: 10\n", False), "h": ("canary_percent: 20\n", False), "main": ("", True)}
+        with unittest.mock.patch.object(xt, "_contents_read", side_effect=lambda _r, _p, ref: reads[ref]):
+            self.assertTrue(xt._hard_key_changed("o/r", "b", "h", "", "main"))
+        key = pr(files=[{"path": "xt.yaml", "additions": 1, "deletions": 1, "hard_key": True}])
+        for level in (3, 4):
+            with self.subTest(level=level):
+                d = xt.merge_decision(key, level, hard_auto=True)
+                self.assertEqual((d["verdict"], d["hard"], d["hard_waived"]), ("human", [xt.HARD_KEY_REASON], []))
+
+    def test_level_tags_are_a_table_and_unknown_levels_are_not_borrowed_from_l4(self):
+        """AUD-HAR-742: nhãn lý do làn chuẩn tra bảng theo mức; mức ngoài bảng ghi đúng số mức, không ra nhãn L4."""
+        hot = [{"path": ".claude/hooks/guard.py", "additions": 900, "deletions": 0}]
+        self.assertEqual(sorted(xt.MERGE_LEVEL_TAGS), [3, 4])
+        d = xt.merge_decision(pr(files=hot), 5)
+        self.assertEqual(d["verdict"], "merge")
+        self.assertTrue(d["reasons"][0].startswith("L5: làn chuẩn"), d["reasons"])
+
     def test_high_risk_review_not_deferred_in_build(self):
         """ADR-0062 (D-295): `high_risk` = ngoại lệ cứng (kể cả đã miễn) hoặc schema/migration — pha build KHÔNG hoãn review
         của PR này thành nợ; PR thường/rủi ro trung bình (nhãn `risk:` thường) vẫn hoãn (ADR-0037)."""
