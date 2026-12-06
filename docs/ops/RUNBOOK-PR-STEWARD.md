@@ -23,16 +23,20 @@ hai chỉ ghi Step Summary, không thuộc hành động máy làm (AUD-XFEAT-04
 PR từ fork hoặc tác giả không có quyền ghi repo luôn thành `defer-human` (người merge). Khi `merge_review: required`, PR làn chuẩn được gắn nhãn
 `xt-standard-lane`; không gắn được nhãn thì lượt đó không merge (exit 1, `warn`). Máy **không bao giờ bật auto-merge** của
 GitHub (D-122, [ADR-0036](../adr/0036-pinned-merge-no-auto-merge-drop-merge-gate.md) — auto-merge không ghim head): mọi
-merge là merge ghim head sau `merge-check` = `merge`; CI chưa xong → `wait`, lượt `workflow_run` của `CI` hoặc lịch 10 phút
-xét lại.
+merge là merge ghim head sau `merge-check` = `merge`; CI chưa xong → `wait`, lượt `workflow_run` kế (workflow trong
+`workflows:` xong) hoặc lịch 10 phút xét lại.
 
-Kích hoạt: `schedule` mỗi 10 phút (lưới bù) · `workflow_run` khi `CI` xong (stub `merge-gate` không kích, D-122) ·
+Kích hoạt: `schedule` mỗi 10 phút (lưới bù) · `workflow_run` khi một workflow tạo check trên PR xong — danh sách
+`workflows:` của `pr-steward.yml` (`CI`, `Secret scan`, `Dependency audit`, `pack-web-api`, `CodeQL`, `pr-title`; stub
+`merge-gate` không kích, D-122; dự án đích đặt tên workflow khác thì sửa danh sách) ·
 `check_suite: completed` (check của app ngoài) · `issue_comment` mang dấu `xt-review v1` của OWNER/COLLABORATOR/MEMBER
 hoặc `vars.XT_REVIEW_IDENTITY` · `workflow_dispatch` (nhập `pr` để chỉ xét một PR). Khoá idempotent (repo, PR, head, hành động) và đọc lại PR ngay trước
 mỗi hành động, nên sự kiện lặp/sai thứ tự không lặp tác dụng phụ. Job chỉ checkout nhánh mặc định, không chạy mã của PR.
 
 Điều kiện cần: **không** cần "Allow auto-merge" — nên **tắt** ở Settings → General để không ai bật nhầm. Nên đặt secret
-`XT_STEWARD_TOKEN` (fine-grained PAT hoặc GitHub App: contents + pull requests: write): merge bằng `GITHUB_TOKEN` vẫn vào
+`XT_STEWARD_TOKEN` (fine-grained PAT hoặc GitHub App: contents + pull requests: write, actions: read — đọc
+`actions/runs` của head, thiếu thì ngay sau `gh pr ready` check đỏ của lần chạy nháp có thể ra `fix` giả, AUD-HAR-744):
+merge bằng `GITHUB_TOKEN` vẫn vào
 nhưng GitHub không chạy workflow `push` cho commit đó — steward bù bằng `workflow_dispatch` của `ci.yml` trên nhánh đích
 (GitHub cho `GITHUB_TOKEN` tạo sự kiện này; job cần `actions: write`, T-2402; PR đổi `VERSION` thì cả `release-tag.yml` — §4) — và
 không có token thì steward không cập nhật nhánh tụt.
