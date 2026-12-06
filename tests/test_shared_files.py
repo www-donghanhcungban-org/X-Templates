@@ -542,14 +542,16 @@ class MergedPrScopeTest(ps.Repo):
         git(self.main, "commit", "-qm", "squash")
 
     def rest(
-        self, names: list[dict[str, str]], changed: object = None
+        self, names: list[dict[str, str]], changed: object = None, merged: object = True
     ) -> unittest.mock._patch[unittest.mock.MagicMock]:
-        """Giả `gh api`: `pulls/<N>` trả `changed_files`, `pulls/<N>/files` trả danh sách file."""
+        """Giả `gh api`: `pulls/<N>` trả `merged` (bỏ khoá khi "absent") và `changed_files`, `pulls/<N>/files` trả danh
+        sách file."""
         count = len(names) if changed is None else changed
+        meta = {k: v for k, v in (("merged", merged), ("changed_files", count)) if v != "absent"}
 
         def fake(path: str, paginate: bool = False, timeout: float = 0, host: str = "") -> list[object]:
             if path.endswith(f"/pulls/{self.PR}"):
-                return [{"changed_files": count} if count != "absent" else {}]
+                return [meta]
             if f"/pulls/{self.PR}/files" in path:
                 return [names] if "page=1" in path else [[]]
             raise AssertionError(path)
@@ -658,6 +660,17 @@ class MergedPrScopeTest(ps.Repo):
                 code, out, _ev = self.record(self.main)
                 self.assertNotEqual(code, 0)
                 self.assertIn(why, out)
+                self.assertFalse(self.ticked())
+
+    def test_rest_pr_not_merged_is_red(self) -> None:
+        """REST: `merged` khác `true` (false, thiếu, chuỗi) → không tick, nêu "PR #N chưa merge", dù file trong phạm vi."""
+        self.lat({"src/a/y": "a\n"})
+        self.squash()
+        for merged in (False, "absent", "true", None):
+            with self.subTest(merged=merged), self.rest([{"filename": "src/a/y"}], merged=merged):
+                code, out, _ev = self.record(self.main)
+                self.assertNotEqual(code, 0)
+                self.assertIn(f"PR #{self.PR} chưa merge", out)
                 self.assertFalse(self.ticked())
 
     def test_offline_git_diff_from_merge_base(self) -> None:

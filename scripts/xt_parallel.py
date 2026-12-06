@@ -255,10 +255,13 @@ def _registered(core: ModuleType, base: Path, tree: Tree, task: str, reg: tuple[
 
 
 def _rest_files(core: ModuleType, pr: int) -> tuple[Optional[list[str]], str]:
-    """(file của PR kể cả tên cũ khi đổi tên, "") qua REST; danh sách bị cắt hay thiếu `changed_files` → (None, lý do).
-    `gh` không chạy được → PrInputError/ValueError cho người gọi chuyển sang git."""
+    """(file của PR kể cả tên cũ khi đổi tên, "") qua REST; PR chưa merge (`merged` khác `true`), danh sách bị cắt hay
+    thiếu `changed_files` → (None, lý do). `gh` không chạy được → PrInputError/ValueError cho người gọi chuyển sang git."""
     repo = "repos/{owner}/{repo}"
-    count = core._gh_one(f"{repo}/pulls/{pr}").get("changed_files")
+    meta = core._gh_one(f"{repo}/pulls/{pr}")
+    if meta.get("merged") is not True:
+        return None, f"PR #{pr} chưa merge"
+    count = meta.get("changed_files")
     items = core._gh_items(f"{repo}/pulls/{pr}/files?per_page=100")
     if type(count) is not int:
         return None, f"REST không trả `changed_files` của PR #{pr}"

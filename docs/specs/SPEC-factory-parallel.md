@@ -36,9 +36,11 @@ khai của người lập kế hoạch, và có số đo để biết song song 
   `pr`, lấy file của PR qua REST (`pulls/<N>/files`, kể cả tên cũ khi đổi tên). Không chạy được `gh` thì dùng `git diff`
   từ merge-base của `head` với HEAD tới `head`. Tập file đó so với hợp `files:` của `assigned` (PLAN ở `base`) cộng mảnh
   `changelog.d/<ID|branch>.md`. Ra ngoài phạm vi thì bằng chứng ghi exit ≠ 0 và nêu file. Không tick cả khi không so
-  được: danh sách REST bị cắt (`changed_files` lớn hơn số file trả về), thiếu `head`, `head` không có trong repo, hoặc
-  `head` đã nằm trong nhánh chính vì merge thường hay fast-forward (merge-base là chính `head`, diff rỗng không chứng minh
-  gì). Bằng chứng ghi `pr_scope` (số PR đã so) và `pr_scope_outside`. Mục không có `pr` (state cũ, cây tuần tự) giữ
+  được: REST trả `merged` khác `true` ("PR #N chưa merge"), danh sách REST bị cắt (`changed_files` lớn hơn số file trả
+  về), thiếu `head`, `head` không có trong repo, hoặc `head` đã nằm trong nhánh chính (merge-base là chính `head`, diff
+  rỗng không chứng minh gì). Nghĩa là **không có `gh` mà PR merge thường hoặc fast-forward thì không tick**; chỉ squash
+  merge so được bằng git. Chưa có lệnh nào gọi `note_pr`: lát `loop run --worktree` của T-3853 gọi sau khi tạo PR.
+  Bằng chứng ghi `pr_scope` (số PR đã so) và `pr_scope_outside`. Mục không có `pr` (state cũ, cây tuần tự) giữ
   hành vi S-419.
 - Hai worktree chạy cùng lúc được khi mọi task được giao đều khai `files:` và hai hợp `files:` không giao (thư mục chứa
   nhau tính là giao). Task thiếu `files:` không bao giờ vào đơn vị song song.
@@ -286,7 +288,9 @@ Worker lát:
 | Guard cấm lệnh agent đã ghép | 126 |
 
 ## 7. Phi chức năng
-Phép so phạm vi ≤ 500 ms với diff 500 file. Không phụ thuộc mới. Mã trong `scripts/xt.py`.
+Phép so phạm vi ≤ 500 ms với diff 500 file. Không phụ thuộc mới. Mã: phạm vi file, mảnh changelog và lệnh ghi sổ ở
+`scripts/xt_parallel.py`; worker (`worker next`, `worker status`, nhận việc, trần, chi phí) ở `scripts/xt_worker.py`;
+`scripts/xt.py` gọi hai module này (`loop record`, `loop status`, `changelog`, `worker`).
 
 Giới hạn đã biết của guard (T-5247, T-5250): trong **một** lệnh, ghi `.autopilot/` vẫn lọt khi lệnh đó (a) tạo worktree
 qua alias git hoặc `$'add'` (AUD-HAR-670), (b) dời hoặc chép worktree bằng `mv`, `cp -r` (AUD-HAR-671), (c) tạo symlink
@@ -338,4 +342,4 @@ Chính là F-134; công bố trong báo cáo pilot và `PROGRESS.md` §Bàn giao
 | 5 | 2026-12-03 | Trả nợ rà #1019: khoảng đọc trailer chi phí, lệnh và trạng thái lượt, S-419…S-425, §5–§7 | D-696 |
 | 6 | 2026-12-03 | Trả nợ rà #1020 (AUD-HAR-682/683): điều kiện `reassign` một nguồn, `claim` khi thiếu mục đăng ký, `--replace-pr`, `--assume-spent-usd`, chi phí lượt 1 = 0; S-426, S-427 | D-713 |
 | 7 | 2026-12-04 | T-3853 lát 1: `<lát>` của ref = task đầu của lát; T-3853 chia bốn lát PR (nhận việc và đọc · reassign và stop · `loop run --worktree` · hàng đợi nhiều dự án); lát 1 có `worker next`, `worker status`, trần đọc ở nhánh chính, chi phí theo trailer | D-718 |
-| 8 | 2026-12-07 | T-5321 (AUD-HAR-689): §2.1 và §5 ghi phép so phạm vi PR đã merge của S-420 — trường `pr`, `head`, `branch` của mục đăng ký, đường dự phòng `git diff`, không tick khi không so được | phiên chính (phương án A) |
+| 8 | 2026-12-07 | T-5321 (AUD-HAR-689): §2.1 và §5 ghi phép so phạm vi PR đã merge của S-420 — trường `pr`, `head`, `branch` của mục đăng ký, đường dự phòng `git diff`, không tick khi không so được (kể cả PR chưa merge, và không có `gh` mà PR merge thường/ff); §7 ghi đúng nơi có mã | phiên chính (phương án A) |
