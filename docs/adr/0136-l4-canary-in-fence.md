@@ -3,6 +3,7 @@
 - **Trạng thái:** Đề xuất — chờ PR duyệt; mã ở T-5254…T-5257 ([PLAN L4](../autopilot/PLAN-l4-canary-2026-12-03.md))
 - **Trạng thái triển khai:** Chưa triển khai (hiện `merge_autonomy: L4` chạy y hệt L3, D-714)
 - **Ngày:** 2026-12-05
+- **Ghi chú:** §Hệ quả về khoá `canary_*` được chỉnh ở [SPEC-l4-canary](../specs/SPEC-l4-canary.md) §2.7 (AUD-HAR-765).
 - **Quyết định:** D-739 (nền: D-714, D-715). PLAN ghi nhầm số ADR-0126 (số đó thuộc `remove-cpu-coordination`); số đúng là 0136.
 - **Không thay** ADR-0015 (auto-merge L3) và ADR-0020 (`merge_hard_exceptions`): L4 không đổi ai được merge, nên hai ADR đó giữ nguyên, không ghi dòng "bị thay một phần".
 
