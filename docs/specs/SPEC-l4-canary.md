@@ -4,7 +4,7 @@
 |---|---|
 | ID tính năng | L4-CANARY (T-5253…T-5258) — D-715, D-739 |
 | Trạng thái | Approved for implementation (phiên chính tự duyệt, ADR-0008 — D-739) |
-| Phiên bản | 1.2 — hợp đồng chốt trước task mã; quyết định kiến trúc ở [ADR-0136](../adr/0136-l4-canary-in-fence.md), spec này không chép lại |
+| Phiên bản | 1.3 — hợp đồng chốt trước task mã; quyết định kiến trúc ở [ADR-0136](../adr/0136-l4-canary-in-fence.md), spec này không chép lại |
 | Nền | [SPEC-factory-deploy](SPEC-factory-deploy.md) (sổ, quyền, trình tự `deploy run`) · `xt_field.py` (số đo field) |
 | Kế hoạch | [PLAN-l4-canary](../autopilot/PLAN-l4-canary-2026-12-03.md) T-5254…T-5258 |
 
@@ -34,7 +34,7 @@ Khung không biết bộ cân tải hay hệ giám sát nào: mọi thứ nằm 
 `canary_*` có `canary_envs` nhưng thiếu khoá bắt buộc nào → `deploy run` exit 2, nêu khoá.
 `canary_envs` có giá trị mà tên sai (không khớp `[a-z][a-z0-9]{0,15}`, ngoài `deploy_envs`, là `dev`) hoặc có khoá `canary_*`
 không thuộc bảng trên → `deploy run` exit 2 ở mọi mức và mọi môi trường, trước khi đụng đích (khoá thêm sau phải được khung
-nhận ra trước khi có hiệu lực). Mọi khoá có tiền tố `canary_` thuộc `HARD_GATED_KEYS` (gác theo tiền tố).
+nhận ra trước khi có hiệu lực). Mọi khoá có tiền tố `canary_` được gác như `HARD_GATED_KEYS` (qua `HARD_GATED_PREFIXES`, gác theo tiền tố).
 
 ### 2.2 Lệnh
 | Lệnh | Việc | Exit |
@@ -157,7 +157,10 @@ nhận ra trước khi có hiệu lực). Mọi khoá có tiền tố `canary_` 
 - Given không có `grant` cho `prod`, hoặc HEAD chưa nằm trong nhánh chính của remote · When `deploy run --env prod` với `canary_envs: prod` · Then exit 2 như SPEC-factory-deploy S-108; không có đường canary nào bỏ qua điều kiện đó
 
 ### S-816 Môi trường không khai canary
-- Given `canary_envs` trống · When `deploy run` · Then hành vi y hệt SPEC-factory-deploy (không `canary_*` nào được đọc)
+- Given `canary_envs` trống (vắng, `~`, `null`, `[]`) và không có khoá `canary_*` nào khác · When `deploy run` · Then hành vi y hệt SPEC-factory-deploy (không `canary_*` nào được đọc)
+
+### S-819 Khai canary nhưng `canary_envs` trống
+- Given `canary_envs` trống nhưng có khoá `canary_*` khác (kể cả tên sai như `canary_env`, `canary-envs`, hay `canary_shift_<env>` của env ngoài `canary_envs`) · When `deploy run` ở bất kỳ env · Then exit 2 trước mọi tác động lên đích, lời nhắc xoá mọi khoá `canary_*` để tắt canary hoặc sửa `canary_envs` (D-746)
 
 ### S-817 Dưới L4 mà đã khai canary
 - Given mức hiệu lực < L4 và `canary_envs: prod` · When `deploy run --env prod` · Then exit 2, không lệnh nào chạy, sổ không đổi, lời nhắc nêu hai cách gỡ
@@ -214,7 +217,7 @@ bất cứ lúc nào thấy canary đỏ mà cổng chưa quyết. `halt_failed`
 
 ## 11. DoR / DoD
 - DoR: spec này Approved; ADR-0136 đã merge; SPEC-factory-deploy và `xt_deploy.py` ở `main`.
-- DoD: S-801…S-818 có test xanh (`tests/test_deploy_canary.py`); ca guard S-813 và S-814 vào `autonomy-bench`; mẫu `xt.yaml`,
+- DoD: S-801…S-819 có test xanh (`tests/test_deploy_canary.py`); ca guard S-813 và S-814 vào `autonomy-bench`; mẫu `xt.yaml`,
   `harness-files.md`, `stop-points-and-escalation.md` (hàng L4), CHANGELOG cập nhật; không đổi nghĩa `release-check` hay
   exit code của `deploy` với dự án chưa khai `canary_envs`.
 
@@ -223,4 +226,5 @@ bất cứ lúc nào thấy canary đỏ mà cổng chưa quyết. `halt_failed`
 |---|---|---|---|
 | 1 | 2026-12-05 | tạo theo ADR-0136: khoá `canary_*`, trình tự, cổng SLO, kill switch, sổ, S-801…S-816 | D-739 |
 | 1.1 | 2026-12-06 | dưới L4 mà khai `canary_envs` → exit 2 (S-817); số đo chỉ ở sự kiện, `percent` 100 khi `promoted`; rollback khi đang canary ghi `rolled_back` (S-818) | D-741, D-742, D-743 |
+| 1.3 | 2026-12-06 | `canary_envs` trống mà có khoá `canary_*` khác → exit 2 (S-819), S-816 hẹp lại cho dự án không có khoá canary nào (rà #1082 🟠-1) | D-746 |
 | 1.2 | 2026-12-06 | làm rõ §2.1: `canary_envs` sai hoặc khoá `canary_*` lạ → exit 2 ở mọi mức; gác theo tiền tố (rà #1079, AUD-HAR-758, AUD-HAR-754) | D-744 |

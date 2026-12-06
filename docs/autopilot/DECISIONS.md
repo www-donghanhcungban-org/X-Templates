@@ -2038,3 +2038,10 @@
 - Chọn: B: ngoại lệ cứng chỉ khi nâng mức hoặc lặp khoá (xt_merge_actor.autonomy_raised); hạ mức không bị giữ
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 và 2: nâng mức là nới quyền tự động nên cần giữ; hạ mức là thắt lại (máy tự hạ L4 về L3 khi lỗi lọt xấu đi, ADR-0136 §5) nên chặn nó làm mất đường lùi an toàn. B cùng luật loosened() của merge_actor, đơn giản và test được. Lệch chữ ADR-0136 §5 ('khoá đã nằm trong HARD_GATED_KEYS') nhưng đúng tinh thần; ghi lệch ở AUD-HAR-760/765, ADR không sửa (ADR cũ bất biến)
 - Đường lùi: Thêm merge_autonomy vào HARD_GATED_KEYS và gỡ autonomy_raised khỏi loosened()
+
+### D-746 · 2026-12-06T00:38:03+00:00 · canary_envs trống mà có khoá canary_* khác (tên sai như canary_env, gạch nối, danh sách khối YAML, canary_shift_<env> ngoài canary_envs): deploy run đi đường cũ (lên 100%) hay từ chối? (review #1082 🟠-1; SPEC S-816 hiện: canary_envs trống → không canary_* nào được đọc)
+
+- Phương án: (1) A: giữ S-816 nguyên chữ — canary_envs trống thì không đọc khoá canary_* nào, đi đường cũ · (2) B: canary_envs trống/null/[] mà có BẤT KỲ khoá canary_* khác → exit 2 trước mọi tác động lên đích; dự án không có khoá canary_* nào vẫn y hệt cũ; null/[] không kèm khoá khác coi là trống
+- Chọn: B: canary_envs trống/null/[] mà có BẤT KỲ khoá canary_* khác → exit 2 trước mọi tác động lên đích; dự án không có khoá canary_* nào vẫn y hệt cũ; null/[] không kèm khoá khác coi là trống
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng và an toàn, cách hiểu chặt hơn): ý định canary rõ ràng (đã khai canary_percent hay canary_shift_prod) nhưng gõ sai tên khoá hoặc sai dạng YAML thì A lặng lẽ đẩy production lên thẳng 100% — cùng lớp lỗi D-741/D-744 muốn đóng, và sau T-5255 là khe hở thật; B cùng luật, rẻ, test được, người gỡ bằng cách xoá khoá canary_* hay sửa canary_envs. Dự án không dùng canary không bị ảnh hưởng (không có khoá canary_*)
+- Đường lùi: Gỡ nhánh kiểm khoá canary_* khi canary_envs trống ở xt_deploy.canary_config và trả S-816 về chữ cũ
