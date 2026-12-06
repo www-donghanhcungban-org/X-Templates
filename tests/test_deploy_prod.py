@@ -39,7 +39,9 @@ elif step == 'digest':
 """
 
 
-class ProductionDeployTest(GithubFixture, ReleaseCase):
+class ProductionFixture(GithubFixture, ReleaseCase):
+    """Repo giả có adapter production đã ký và GitHub giả; `test_deploy_canary` dùng lại (không có test riêng)."""
+
     def setUp(self):
         super().setUp()
         self.sign = "docs/ops/GO-NO-GO-v1.2.0.md"
@@ -101,6 +103,15 @@ class ProductionDeployTest(GithubFixture, ReleaseCase):
         self.publish_fixture()
         return receipt
 
+    def canary_keys(self, extra):
+        self.enterContext(mock.patch.dict(os.environ, {"DEPLOY_TEST_HOST_ONLY": "fixture"}))
+        config = self.repo / "xt.yaml"
+        config.write_text(config.read_text() + extra)
+        self.commit()  # ứng viên dev tính content trên cây đã commit
+        self.candidate(b"A")
+
+
+class ProductionDeployTest(ProductionFixture):
     def test_approved_run_and_verified_saved_rollback(self):
         self.enterContext(mock.patch.dict(os.environ, {"DEPLOY_TEST_HOST_ONLY": "fixture"}))
         a = self.candidate(b"A")
@@ -112,46 +123,13 @@ class ProductionDeployTest(GithubFixture, ReleaseCase):
         self.assertEqual(self.call(op="rollback")["served_digest"], a["served_digest"])
         self.assertEqual((self.state / "live.bin").read_bytes(), b"A")
 
-    def canary_keys(self, extra):
-        self.enterContext(mock.patch.dict(os.environ, {"DEPLOY_TEST_HOST_ONLY": "fixture"}))
-        config = self.repo / "xt.yaml"
-        config.write_text(config.read_text() + extra)
-        self.commit()  # ứng viên dev tính content trên cây đã commit
-        self.candidate(b"A")
-
-    def test_canary_keys_below_l4_keep_the_old_path(self):
-        # T-5279 (SPEC-l4-canary S-816, §2.7): dưới L4 → đường deploy cũ dù đã khai canary_envs.
-        self.canary_keys("merge_autonomy: L3\ncanary_envs: prod\ncanary_percent: 10\n")
-        self.assertEqual(self.call()["result"], "deployed")
-
     def test_env_outside_canary_envs_keeps_the_old_path(self):
+        # SPEC-l4-canary S-816: env không thuộc `canary_envs` đi đường cũ ở mọi mức (dưới L4 mà env thuộc
+        # `canary_envs` thì từ chối — D-741, `test_deploy_canary`).
         config = self.repo / "xt.yaml"
         config.write_text(config.read_text().replace("deploy_envs: dev prod\n", "deploy_envs: dev prod edge\n"))
         self.canary_keys("merge_autonomy: L4\ncanary_envs: edge\n")
         self.assertEqual(self.call()["result"], "deployed")
-
-    def test_canary_hook_at_l4_refuses_before_touching_the_target(self):
-        # L4 + env thuộc canary_envs → điểm cắm canary; tới khi T-5255 làm trình tự thật thì từ chối, không đụng đích.
-        self.canary_keys("merge_autonomy: L4\ncanary_envs: prod\ncanary_percent: 10\n")
-        before = json.loads(self.ledger.read_text())
-        self.assertIn("T-5255", self.call(rc=2))
-        self.assertFalse((self.state / "calls").exists())
-        self.assertEqual(json.loads(self.ledger.read_text()), before)
-
-    def test_canary_hook_returns_what_the_canary_sequence_returns(self):
-        # Giao ước điểm cắm cho T-5255: `canary_run` nhận driver đã chuẩn bị và khoá canary; (receipt, ok) đi thẳng ra CLI.
-        self.canary_keys("merge_autonomy: L4\ncanary_envs: prod\ncanary_percent: 10\ncanary_shift_prod: ./shift\n")
-        seen = {}
-
-        def sequence(core, driver, ledger, slot, target, receipt, config):
-            seen.update(env=driver.environment, config=config, subject=receipt["subject"])
-            return {**receipt, "result": "deployed"}, True
-
-        with mock.patch("xt_deploy.canary_run", side_effect=sequence):
-            self.assertEqual(self.call()["result"], "deployed")
-        config = {"canary_envs": "prod", "canary_percent": "10", "canary_shift_prod": "./shift"}
-        self.assertEqual((seen["env"], seen["config"]), ("prod", config))
-        self.assertFalse((self.state / "calls").exists())
 
     def test_bad_canary_keys_refuse_before_touching_the_target_at_any_level(self):
         # AUD-HAR-758, AUD-HAR-754 (SPEC-l4-canary S-809, §6): `canary_envs` sai hay khoá `canary_*` lạ → exit 2 nêu khoá,
