@@ -10692,9 +10692,11 @@ def _wipes_root(target: str, root: str, cwd: Optional[str]) -> bool:
 GLOB_RE = re.compile(r"[*?\[]")
 HOME_REF_RE = re.compile(r"^(\$HOME|\$\{HOME\})(?=/|$)")
 WORKTREE_NEW_RE = re.compile(r"\bworktree\s+(?:add|move)\b|\balias\.")  # đích chưa là worktree lúc guard xét
-TREE_INERT = frozenset("echo printf true false : test [ mkdir touch cat ls pwd".split())  # không chạy chữ: dữ liệu
-# thay lệnh/tiến trình ở bất kỳ đâu (cả trong nháy): tầng không còn là dữ liệu (lượt rà T-5295)
-TREE_LIVE = ("`", "$(", "${", "<(", ">(")
+# Lệnh không bao giờ đánh giá chữ: dữ liệu. Không `test`/`[`/`printf`: chỉ số mảng của `-v` được đánh giá số học, backtick
+# tạo gián tiếp (`$'\x60'`, `printf %b`, `b[x]` đệ quy) chạy thật (lượt rà lần 2 T-5295)
+TREE_INERT = frozenset("echo true false : mkdir touch cat ls pwd".split())
+# thay lệnh/tiến trình, số học `$[` ở bất kỳ đâu (cả trong nháy): tầng không còn là dữ liệu (lượt rà T-5295)
+TREE_LIVE = ("`", "$(", "${", "$[", "<(", ">(")
 WORKTREE_READ = frozenset({"", "list", "prune", "lock", "unlock", "remove"})  # việc `git worktree` không dựng gốc mới
 
 
