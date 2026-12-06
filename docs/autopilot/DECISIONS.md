@@ -2108,3 +2108,45 @@
 - Chọn: A: 12 task theo chủ đề, mỗi task một PR; T-5280 chuyển nhà sang PLAN-harden (T-5292), PLAN-l4-canary chỉ trỏ
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1-3: 🔴 800 chặn release-check nên làm đầu; B quá nhỏ gây hàng đợi PR dài và xung đột CHANGELOG; C bỏ ngỏ lỗi có đường tái hiện khi hạn 2026-12-31 gần, chỉ dùng chấp nhận cho mục không sửa được hợp lý. A nhóm theo tệp để executor sửa một lần, mỗi nhóm có Gate máy; mục không sửa được thì chấp nhận có hạn kèm D-NNN ở bước cổng ký.
 - Đường lùi: Đóng vòng harden, trả T-5280 về PLAN-l4-canary
+
+### D-757 · 2026-12-06T09:47:48+00:00 · Phiên chính tự chủ (chỉ thị chủ 2026-12-06: clone-cài-chạy, xin quyền từ đầu, tự cấu hình): một cửa vào thế nào, khi SPEC-session-check và SPEC-perm-check đã duyệt mà chưa có mã?
+
+- Phương án: (1) A: một lệnh xt.py up — kiểm (quyền, công cụ, GitHub, mạng, settings, vòng, kế hoạch), --apply sửa phần đảo ngược được, gom việc người thành một khối, khởi vòng; gộp hai SPEC kia thành nhóm kiểm của up · (2) B: làm đúng hai SPEC đã duyệt (session-check, perm-check, script chủ chạy) rồi thêm lệnh thứ ba điều phối · (3) C: chỉ tài liệu SESSION-SETUP, không mã
+- Chọn: A: một lệnh xt.py up — kiểm (quyền, công cụ, GitHub, mạng, settings, vòng, kế hoạch), --apply sửa phần đảo ngược được, gom việc người thành một khối, khởi vòng; gộp hai SPEC kia thành nhóm kiểm của up
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 3-4: một mô-đun dùng lại doctor/admin-plan/xt_automode ít mã hơn ba lệnh; một lệnh một khối hỏi người là trải nghiệm chủ yêu cầu. Tiêu chí 2: mặc định chỉ đọc, --apply có bản giá trị cũ. C không chặn được dừng sớm vì không khởi vòng.
+- Đường lùi: Gỡ scripts/xt_up.py và dòng đăng ký; SPEC-session-check/perm-check quay về 1.0
+
+### D-758 · 2026-12-06T09:48:11+00:00 · Tự cấu hình GitHub (chỉ thị chủ: tự động cấu hình tối ưu cả GitHub): agent được ghi gì, khi D-754 giao phần này cho script chủ chạy?
+
+- Phương án: (1) A: up --apply vá cài đặt merge của repo (chỉ squash, tiêu đề squash = tiêu đề PR, xoá nhánh sau merge) khi token có admin, lưu giá trị cũ trước khi ghi; ruleset/secret/quyền Actions/~/.claude chỉ vào khối việc người · (2) B: giữ D-754 — script chủ tự chạy, agent chỉ đọc · (3) C: agent ghi cả ruleset và secret
+- Chọn: A: up --apply vá cài đặt merge của repo (chỉ squash, tiêu đề squash = tiêu đề PR, xoá nhánh sau merge) khi token có admin, lưu giá trị cũ trước khi ghi; ruleset/secret/quyền Actions/~/.claude chỉ vào khối việc người
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1: ghi ruleset là đổi check bắt buộc (guard DESTROY, bộ phân loại chặn 'disabling CI checks'), máy merge dựa vào chúng nên C loại; cài đặt merge chỉ siết cách merge, đảo ngược bằng tệp giá trị cũ. Tiêu chí 4: chủ yêu cầu tự cấu hình, B bắt chủ chạy lệnh. Thay phần script chủ chạy của D-754; phần cấm ghi ~/.claude/autoMode của D-754 giữ nguyên.
+- Đường lùi: Bỏ nhánh --apply GitHub của up; PATCH lại giá trị cũ từ tệp .autopilot/up/github-before-*.json
+
+### D-759 · 2026-12-06T09:48:12+00:00 · Việc cần người quyết để cuối kế hoạch (chỉ thị chủ 2026-12-06): đánh dấu và xếp thế nào?
+
+- Phương án: (1) A: thuộc tính (người: lý do) trên dòng task; loop init tự defer các task đó, vòng làm hết việc tự làm rồi dừng ở done-pending-human; loop resolve trả lại khi người xong · (2) B: mục riêng cuối PLAN, không máy đọc · (3) C: PLAN riêng cho việc người
+- Chọn: A: thuộc tính (người: lý do) trên dòng task; loop init tự defer các task đó, vòng làm hết việc tự làm rồi dừng ở done-pending-human; loop resolve trả lại khi người xong
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 3: dùng lại defer/done-pending-human có sẵn, chỉ thêm một regex và vài dòng ở loop init; B dựa kỷ luật, C tách phụ thuộc sau: khỏi PLAN. Tiêu chí 2: bỏ thuộc tính là quay về hành vi cũ.
+- Đường lùi: Bỏ nhánh tự defer ở loop init; task (người: …) lại được giao như task thường
+
+### D-760 · 2026-12-06T09:48:24+00:00 · Chỉ thị chủ 'chỉ chặn lệnh nguy hiểm, còn lại cho chạy hết kể cả API GitHub': đổi guard thế nào khi đo được 3/31 lệnh vô hại bị chặn vì bộ đọc không chắc?
+
+- Phương án: (1) A: giữ nhóm chặn nguy hiểm và toàn vẹn merge; sửa các ca bộ đọc chặn nhầm (heredoc có nháy vào stdin như python3 -c; ngoặc trong nháy đơn lồng $( ); giá trị động chỉ ở đối số in của lệnh chỉ đọc) theo corpus lệnh vô hại thật, corpus nguy hiểm giữ nguyên deny · (2) B: không đọc chắc → cho chạy nếu chữ lệnh không chứa từ nguy hiểm (danh sách đóng) · (3) C: bỏ deny cho mọi ca không đọc chắc, dựa bộ phân loại Auto
+- Chọn: A: giữ nhóm chặn nguy hiểm và toàn vẹn merge; sửa các ca bộ đọc chặn nhầm (heredoc có nháy vào stdin như python3 -c; ngoặc trong nháy đơn lồng $( ); giá trị động chỉ ở đối số in của lệnh chỉ đọc) theo corpus lệnh vô hại thật, corpus nguy hiểm giữ nguyên deny
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1: bộ phân loại bỏ lọt 17% (n=52) và Thread Project cloud không nạp hook, nên C bỏ lớp cứng; B nới hàng rào với lệnh làm rối được. A giữ fail-closed với nguy hiểm, chỉ bỏ chặn nhầm. API GitHub: guard đã cho mọi ghi REST trừ nhóm nguy hiểm; GraphQL/gh pr do proxy cloud chặn, ngoài tầm repo.
+- Đường lùi: Hoàn tác commit sửa bộ đọc của guard; corpus vô hại giữ làm test hồi quy
+
+### D-761 · 2026-12-06T09:48:24+00:00 · Chỉ dừng khi hết hạn mức hoặc mất mạng: phiên cloud không tự tiếp tục sau khi hạn mức reset — xử lý thế nào?
+
+- Phương án: (1) A: giao thức: khi khởi vòng ở phiên cloud đọc get_session, đặt send_later 'tiếp tục' tại rate_limit_info.resetsAt (+2 phút), đặt lại sau mỗi lần nhận; terminal: người bật /config Continue automatically at usage limit; up in cả hai vào khối việc · (2) B: scheduled task định kỳ mỗi giờ đánh thức phiên · (3) C: không làm gì, người tự nhắn tiếp tục
+- Chọn: A: giao thức: khi khởi vòng ở phiên cloud đọc get_session, đặt send_later 'tiếp tục' tại rate_limit_info.resetsAt (+2 phút), đặt lại sau mỗi lần nhận; terminal: người bật /config Continue automatically at usage limit; up in cả hai vào khối việc
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 4: chủ yêu cầu chỉ dừng khi hết hạn mức; A tự nối sau reset với một nhắc mỗi 5 giờ. Tiêu chí 3: không mã, chỉ giao thức; B đánh thức 5 lần thừa mỗi chu kỳ. Lượt thừa khi phiên đang chạy chỉ đọc get_session rồi đặt lại.
+- Đường lùi: Xoá nhắc bằng delete_trigger; bỏ đoạn giao thức ở README autopilot Pha 0
+
+### D-762 · 2026-12-06T09:51:12+00:00 · Duyệt PLAN-autonomy-2026-12-06 (7 task: tài liệu, người:, up chỉ đọc, up --apply, nối SessionStart, guard chặn nhầm; T-5308 việc người cuối kế hoạch)?
+
+- Phương án: (1) A: duyệt như viết — ba lát, mỗi lát một PR sau khi PR đáy của hàng merge; guard ở lát riêng với exec: deep và review · (2) B: gộp tất cả một PR · (3) C: làm guard trước
+- Chọn: A: duyệt như viết — ba lát, mỗi lát một PR sau khi PR đáy của hàng merge; guard ở lát riêng với exec: deep và review
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1-3: up và người: không chạm hàng rào nên làm trước, nhỏ và review được; guard là hàng rào cứng, tách lát riêng có corpus hai chiều và reviewer độc lập. B làm review khó; C chậm phần chủ cần nhất (một lệnh khởi động).
+- Đường lùi: Đóng PLAN, ghi lý do; các SPEC cũ quay về 1.0

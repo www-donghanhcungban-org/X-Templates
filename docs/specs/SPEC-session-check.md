@@ -3,7 +3,7 @@
 | Trường | Giá trị |
 |---|---|
 | ID tính năng | SESSION-CHECK (T-5281…T-5285) — D-752 |
-| Trạng thái | Approved for implementation (phiên chính tự duyệt, ADR-0008 — D-752); chưa có mã |
+| Trạng thái | Lệnh riêng **thay bởi** [SPEC-up](SPEC-up.md) (D-757, ADR-0137): các kiểm SC-03/05/07 thành UP-01/07/09; phần còn lại ở SPEC-up §5. Bản 1.0 dưới đây giữ làm nguồn ID (D-752) |
 | Phiên bản | 1.0 — hợp đồng chốt trước task mã; quyết định kiến trúc ở ADR ghi cùng T-5281, spec này không chép lại |
 | Chọn model | Phiên chính là model người dùng chọn (chỉ thị 2026-12-06); khung khuyến nghị `top-2` (Sonnet, Terra), không ép. Khác `LOOP-ORCH-019` (Opus → Sonnet, viết code ở Opus): T-5281 sửa luật đó kèm ADR + `CHANGELOG.md`; độc lập reviewer đã có ở bảng tuyến ADR-0110/0132 (diff phiên chính → `reviewer-alt`) |
 | Nền | [`session-start.sh`](../../.claude/hooks/session-start.sh) · [`stop-guard.sh`](../../.claude/hooks/stop-guard.sh) · [`model-tiers.json`](../../framework/templates/harness/model-tiers.json) (ADR-0134) · luật `LOOP-ORCH-019`, `LOOP-HARNESS-028`, ADR-0127 |
