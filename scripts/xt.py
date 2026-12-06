@@ -16273,7 +16273,7 @@ def _dev_execute(
         slot.update(current=receipt, previous=fallback, unknown=False)
     elif receipt["result"] == "rolled_back":
         slot.update(current=target, previous=current if explicit else previous, unknown=False)
-    ledger["events"] = [*ledger["events"][-49:], receipt]
+    ledger["events"] = _xd("keep_events", ledger, [receipt])  # 50 mới nhất; canary đang chạy không bị cắt
     _dev_write(base, ledger)
     if env != "dev" and receipt["result"] == "rollback_failed":
         reason = f"Triển khai {env}: quay lui hỏng; chưa xác nhận được bản đang phục vụ."
@@ -16302,7 +16302,7 @@ def cmd_deploy_dev(args: argparse.Namespace) -> int:
     except (DeployError, OSError, ValueError, _ReleaseTreeError) as exc:
         print(f"✗ deploy {args.env}: {exc}", file=sys.stderr)
         return 126 if isinstance(exc, DevGuardDenied) else 2
-    print(json.dumps(receipt) if args.json else f"{args.env}: {receipt['result']} — {receipt['url']} ({DEPLOY_LEDGER})")
+    print(json.dumps(receipt) if args.json else _xd("run_line", base, args.env, receipt))  # canary: chưa phát hành
     return 0 if ok else 1
 
 
