@@ -4,7 +4,7 @@
 |---|---|
 | ID tính năng | L4-CANARY (T-5253…T-5258) — D-715, D-739 |
 | Trạng thái | Approved for implementation (phiên chính tự duyệt, ADR-0008 — D-739) |
-| Phiên bản | 1.4 — hợp đồng chốt trước task mã; quyết định kiến trúc ở [ADR-0136](../adr/0136-l4-canary-in-fence.md), spec này không chép lại |
+| Phiên bản | 1.5 — hợp đồng chốt trước task mã; quyết định kiến trúc ở [ADR-0136](../adr/0136-l4-canary-in-fence.md), spec này không chép lại |
 | Nền | [SPEC-factory-deploy](SPEC-factory-deploy.md) (sổ, quyền, trình tự `deploy run`) · `xt_field.py` (số đo field) |
 | Kế hoạch | [PLAN-l4-canary](../autopilot/PLAN-l4-canary-2026-12-03.md) T-5254…T-5258 |
 
@@ -118,6 +118,16 @@ theo SPEC-factory-deploy, `null` khi `wait`/`hold`). Exit 0 khi `wait`/`hold`/`p
   `rollback` nếu đỏ, nhưng **không** tự `promote` (in "cần người thăng cấp") — hạ mức không làm mất khả năng lùi.
 - `deploy run --env E` ở mức hiệu lực < L4 mà `canary_envs` có `E`: exit 2 trước mọi tác động lên đích (không lệnh nào chạy, sổ không đổi),
   lời nhắc bỏ `canary_envs` hoặc nâng `merge_autonomy` lên L4 — không lặng lẽ lên thẳng 100% (D-741). `deploy rollback` không bị chặn.
+- **Dưới L4 mà khai `canary_envs` (AUD-HAR-762; hành vi của mã, không phải đường cũ):** "dưới L4" gồm L0–L3, thiếu khoá
+  `merge_autonomy` (mã dùng L1) và giá trị không hợp lệ (mã dùng L1). Env thuộc `canary_envs` → exit 2 như trên (S-817,
+  `test_below_l4_a_declared_canary_env_refuses_before_touching_the_target`: L3, L0, giá trị sai). Env **không** thuộc
+  `canary_envs` vẫn đi đường cũ ở mọi mức (S-816, `test_env_outside_canary_envs_keeps_the_old_path`); `canary_envs` sai
+  hay khoá `canary_*` lạ → exit 2 ở mọi mức (§2.1). Không có đường nào lên thẳng 100% cho env đã khai canary.
+- **PR đổi khoá `canary_*` (AUD-HAR-765):** mọi khoá `canary_*` thuộc `HARD_GATED_KEYS`/`HARD_GATED_PREFIXES` nên PR đổi chúng
+  là ngoại lệ cứng thuộc `UNWAIVABLE`: `merge_hard_exceptions: auto` **không** miễn, verdict `human` ở L3 và L4 (khoá tự
+  miễn cho chính PR đổi nó thì chốt vô nghĩa). Dòng "vẫn tự merge" ở ADR-0136 §Hệ quả là sai so với mã; điều đúng là điều
+  này. Chứng minh: `test_canary_key_pr_needs_a_human_even_with_hard_auto_at_l4` (PR đổi `canary_percent` 10→20),
+  `test_hard_keys_and_grants_against_target_tip` (mọi khoá cứng và tiền tố `canary_`).
 - Khối `autonomy` của `xt_flow` đọc `halted`, `rolled_back` và lỗi lọt từ sổ để tính mức hiệu lực (T-5258); spec này chỉ
   định nghĩa dữ liệu, không định nghĩa cách hạ mức.
 
@@ -250,4 +260,5 @@ bất cứ lúc nào thấy canary đỏ mà cổng chưa quyết. `halt_failed`
 | 1.1 | 2026-12-06 | dưới L4 mà khai `canary_envs` → exit 2 (S-817); số đo chỉ ở sự kiện, `percent` 100 khi `promoted`; rollback khi đang canary ghi `rolled_back` (S-818) | D-741, D-742, D-743 |
 | 1.2 | 2026-12-06 | làm rõ §2.1: `canary_envs` sai hoặc khoá `canary_*` lạ → exit 2 ở mọi mức; gác theo tiền tố (rà #1079, AUD-HAR-758, AUD-HAR-754) | D-744 |
 | 1.3 | 2026-12-06 | `canary_envs` trống mà có khoá `canary_*` khác → exit 2 (S-819), S-816 hẹp lại cho dự án không có khoá canary nào (rà #1082 🟠-1) | D-746 |
+| 1.5 | 2026-12-07 | §2.7 nói rõ dưới L4 mà khai `canary_envs` (exit 2 ở env khai, đường cũ ở env không khai) và PR đổi khoá `canary_*` luôn `human` dù `merge_hard_exceptions: auto` (T-5301; AUD-HAR-762, AUD-HAR-765) | D-741, ADR-0138 |
 | 1.4 | 2026-12-06 | rollback khi đang canary lùi về `current`, không cần `previous`, `reason` `manual` (S-818, R1b/R2); giao ước `XT_DEPLOY_MODE`/`XT_CANARY_PERCENT` (§2.3 bước 6); khoá `canary_*_<env>` ngoài `canary_envs` → exit 2; đầu ra JSON `deploy canary` và lời nhắc `hold` (§2.2) — rà #1084; sau `rollback_E` đạt, smoke/digest không kèm biến canary (rà #1091, AUD-HAR-809) | D-748, D-749, D-750 |

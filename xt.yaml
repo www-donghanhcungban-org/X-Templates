@@ -49,9 +49,9 @@ merge_risk_paths: "scripts/*, framework/templates/*, docs/autopilot/PLAN*.md, do
 # GitHub (D-122, ADR-0036). L2 = máy chỉ tự merge làn
 # nhanh; L1 = người merge mọi PR. 2026-12-03 chủ repo yêu cầu nâng lên L4 (D-714; ADR-0136): L4 = L3 + thăng cấp canary
 # ở deploy, quyền merge như L3 — `merge-check` và guard nhận ra L4 (nhãn lý do ghi L4, T-5254) nhưng verdict, làn, ngoại
-# lệ cứng, lệnh merge y hệt L3. Ngoại lệ cứng vẫn theo `merge_hard_exceptions` (repo này `auto`: máy merge sau CI, kể cả
-# làn kiến trúc; PR đổi khoá thuộc `HARD_GATED_KEYS` (kể cả `canary_*`, và nới `merge_actor`) hay có diff bị cắt vẫn
-# `human` — làn kiến trúc có người do các khoá đó cưỡng chế). Guard và điểm dừng giữ nguyên.
+# lệ cứng, lệnh merge y hệt L3. Ngoại lệ cứng vẫn theo `merge_hard_exceptions` (repo này `auto`: máy merge sau CI, kể cả PR
+# chạm đường dẫn nhạy cảm; PR đổi khoá thuộc `HARD_GATED_KEYS` (kể cả `canary_*`, và nới `merge_actor`) hay có diff bị cắt
+# vẫn `human` — đây là cách ADR-0136 §2 hiện thực làn kiến trúc có người, chỉ cho PR đổi các khoá đó). Guard và điểm dừng giữ nguyên.
 merge_autonomy: L4
 # Tự merge khi check đạt; xét theo số PR tăng dần (ADR-0079).
 merge_review: optional

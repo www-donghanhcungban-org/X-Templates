@@ -6642,6 +6642,10 @@ HARD_KEY_REASON = f"đổi `{HARD_KEY}`/`stage_approval`/`stage_approval_max`/`r
 TRUNCATED_REASON = (
     "danh sách file của PR bị cắt (quá giới hạn REST) — không xác minh được ủy quyền/khoá, luôn người merge"
 )
+MERGE_LEVEL_TAGS = {  # nhãn lý do verdict `merge` làn chuẩn theo mức tự chủ (AUD-HAR-742)
+    3: "L3 (ADR-0015)",
+    4: "L4 (ADR-0136 §1: quyền merge như L3, ADR-0015)",
+}
 UNWAIVABLE = (HARD_KEY_REASON, TRUNCATED_REASON)  # `merge_hard_exceptions: auto` không miễn được hai lý do này
 AGENT_HARNESS_RE = re.compile(r"(^|/)(\.claude|\.xtemplates|\.codex|\.gemini|\.cursor)/")
 
@@ -7070,7 +7074,7 @@ def merge_decision(
     elif pr.get("reviewDecision") == "REVIEW_REQUIRED":
         verdict, reasons = "human", ["ruleset đòi review của người"]
     elif lane_reasons:  # L3 (ADR-0015) tự merge làn chuẩn, ghi đúng làn (AUD-CODE-010); L4 = L3 về merge (ADR-0136 §1)
-        tag = ("L3 (ADR-0015)", "L4 (ADR-0136 §1: quyền merge như L3, ADR-0015)")[autonomy >= 4]
+        tag = MERGE_LEVEL_TAGS.get(autonomy, f"L{autonomy}")  # mức ngoài bảng ghi đúng số mức, không mượn nhãn L4
         verdict, reasons = "merge", [f"{tag}: làn chuẩn, CI xanh, không xung đột — {'; '.join(lane_reasons)}"]
     else:
         verdict, reasons = "merge", [f"{'làn derived' if derived else 'làn nhanh'}, CI xanh, không xung đột"]
@@ -23577,6 +23581,11 @@ def main(argv: Optional[List[str]] = None) -> int:
             f"file không phải UTF-8 ({exc}) — XT_DEBUG=1 để xem chỗ đọc" if isinstance(exc, UnicodeDecodeError) else exc
         )
         print(f"✗ {why}", file=sys.stderr)
+        return 2
+    except ModuleNotFoundError as exc:  # cài dở: thiếu `xt_*` → exit 2 + lời nhắc
+        if not (exc.name or "").startswith("xt_"):
+            raise
+        print(f"✗ thiếu mô-đun {exc.name} cạnh xt.py — cài lại khung (install.py)", file=sys.stderr)
         return 2
 
 
