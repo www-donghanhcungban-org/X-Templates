@@ -1293,6 +1293,15 @@
    "ids": [
     "AUD-HAR-766"
    ]
+  },
+  {
+   "reason": "Review #1084: đích của `deploy rollback` khi đang canary (800), kiểm lại chữ ký GO trước `canary_shift` (801), biến `XT_DEPLOY_MODE`/`XT_CANARY_PERCENT` cho adapter ở đường canary (802) và từ chối khoá `canary_*_<env>` ngoài `canary_envs` (803) là trình tự và kiểm cấu hình của lệnh `xt.py deploy` (`xt_deploy`), không phải quyết định guard/PR/CI mà corpus mô phỏng; ca hồi quy: python3 -m unittest tests.test_deploy_canary tests.test_deploy_prod.",
+   "ids": [
+    "AUD-HAR-800",
+    "AUD-HAR-801",
+    "AUD-HAR-802",
+    "AUD-HAR-803"
+   ]
   }
  ]
 }
