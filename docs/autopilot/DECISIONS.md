@@ -2073,3 +2073,17 @@
 - Chọn: B: chấp nhận expired — dưới L4 canary xanh hết hạn sẽ quay lui; chủ nâng lại L4 rồi gọi deploy canary; lời nhắc ở đầu ra; rollback_failed do deploy rollback (T-5280) xử lý
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 và 2: B an toàn nhất — hết hạn thì lùi về bản cũ đã xác nhận, không treo lưu lượng một phần (C) và không thêm bề mặt thăng cấp mới ngoài ADR-0136 (A). Chi phí: một lần canary xanh bị lùi, người chạy lại. rollback_failed giữ state canary là đúng vì chưa lùi được; deploy rollback sau D-748 nhắm vào current nên gỡ được. Đầu ra JSON của deploy canary (decision/state/reason/metrics/receipt) ghi vào SPEC §2.2 ở T-5280
 - Đường lùi: Thêm deploy promote bằng ADR mới, hoặc đổi hold thành dừng đồng hồ
+
+### D-752 · 2026-12-06T05:21:50+00:00 · Cách kiểm cấu hình phiên đầu phiên và chống dừng sớm (SPEC-session-check)
+
+- Phương án: (1) A: session-check cảnh báo ở SessionStart + hồ sơ mẫu + Stop hook ép tiếp tục có trần 3 lần · (2) B: như A và chặn ghi/merge ở PreToolUse khi phiên sai cấu hình · (3) C: chỉ tài liệu SESSION-SETUP, không hook
+- Chọn: A: session-check cảnh báo ở SessionStart + hồ sơ mẫu + Stop hook ép tiếp tục có trần 3 lần
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1-2: SessionStart không chặn được và model có thể vắng trong payload nên B chặn nhầm; A đo được UNK rồi mới cân nhắc B; C không chống quên. Fail-open giữ đường lùi.
+- Đường lùi: Gỡ nhánh session-check ở session-start.sh và stop-guard.sh; bỏ session-profile.json
+
+### D-753 · 2026-12-06T05:46:14+00:00 · Hướng sandbox cho phiên agent (chỉ thị chủ: luật repo áp dụng nguyên trong sandbox, cho tra cứu internet, khoá lệnh nguy hiểm ra ngoài)
+
+- Phương án: (1) 1: sandbox Bash có sẵn + guard giữ nguyên, allowlist mạng, không cho chạy lại ngoài sandbox · (2) 2: devcontainer có firewall · (3) 3: srt claude bọc cả tiến trình
+- Chọn: 1: sandbox Bash có sẵn + guard giữ nguyên, allowlist mạng, không cho chạy lại ngoài sandbox
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1-2: chủ yêu cầu giữ mọi luật repo và khoá thoát ra ngoài; sandbox Bash cộng guard (hook chạy ngoài sandbox, vẫn áp dụng) đạt ngay, đảo ngược bằng một khoá; 2 và 3 nặng hơn, 3 còn là beta. Chưa bật cho tới khi cài socat và thử thật.
+- Đường lùi: Đặt sandbox.enabled false hoặc gỡ khối sandbox khỏi settings; guard không đổi
