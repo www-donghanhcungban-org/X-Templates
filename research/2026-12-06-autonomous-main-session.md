@@ -58,6 +58,8 @@ Chủ dự án yêu cầu (2026-12-06), kim chỉ nam **nhanh, ít mã, chất l
 | Vòng autopilot | không có `.autopilot/` sau clone → Stop hook không chặn dừng |
 | Kế hoạch | 41 task `[ ]` ở 18 PLAN; hai PR nháp của phiên khác (#1091, #1092) đang giữ đầu hàng |
 | Guard, 31 lệnh corpus | **Chặn nhầm lệnh vô hại** (3): `sed -n "$(grep -n '^X' f \| cut -d: -f1),+75p" f` (BUDGET: giá trị động ở đối số `sed`); `cat <<'EOF' \| python3 -` (heredoc, BUDGET) trong khi `python3 -c "…"` cùng hiệu ứng thì được; `"$(grep -n 'def addon(' f \| cut …)"` (đọc sai ngoặc trong nháy đơn lồng `$( )` thành "nháy/ngoặc không đóng"). Chặn đúng: `rm -rf /`, push `main`, ghi/xoá ruleset, ghi secret, merge thiếu review. Cho chạy: PATCH cài đặt repo, `automated-security-fixes`, `ccr/ready_for_review`, comment, `actions/permissions/workflow`, `gh pr create --draft`, `pip install` |
+| **Đính chính** (đo lại bằng `guard.bash_decision` trực tiếp, cùng ngày) | `cat <<'EOF' \| python3 -` đủ dòng kết → **cho chạy**: ca đo trên là lỗi đo (corpus đọc theo dòng nên cắt heredoc). `sed -n "$(…)"` có script động → chặn **đúng**: GNU sed `e`/`w` chạy lệnh/ghi tệp, guard không biết giá trị. `find . … -delete` → chặn đúng chính sách (D-153). Chỉ còn **một** lỗi bộ đọc: ngoặc trong nháy đơn lồng `$( )` trong nháy kép (T-5307) |
+| Cổng commit (T-5303) | commit đụng `scripts/xt.py`/`xt.yaml` chạy mọi lớp test: 4 tiến trình trên 4 vCPU quá trần 1 200 s của hook (919/1 012 lớp) → commit bị chặn; 8 tiến trình 1 133 s (D-763) |
 
 ### 4.2 Claude Code (TL)
 - **Stop**: payload có `stop_hook_active`, `last_assistant_message`, `background_tasks`, `session_crons`; `decision: block` + `reason`;

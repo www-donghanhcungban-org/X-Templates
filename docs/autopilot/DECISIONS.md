@@ -2150,3 +2150,10 @@
 - Chọn: A: duyệt như viết — ba lát, mỗi lát một PR sau khi PR đáy của hàng merge; guard ở lát riêng với exec: deep và review
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1-3: up và người: không chạm hàng rào nên làm trước, nhỏ và review được; guard là hàng rào cứng, tách lát riêng có corpus hai chiều và reviewer độc lập. B làm review khó; C chậm phần chủ cần nhất (một lệnh khởi động).
 - Đường lùi: Đóng PLAN, ghi lý do; các SPEC cũ quay về 1.0
+
+### D-763 · 2026-12-06T10:44:49+00:00 · Cổng commit chạy MỌI test khi đụng cấu hình cổng (xt.py, xt.yaml…) quá trần 1200 s của hook PreToolUse trên máy 4 vCPU (đo: 4 tiến trình tới 919/1012 lớp lúc hết giờ; 8 tiến trình 1133 s) — commit bị chặn, phiên tự chủ đứng. Xử lý thế nào?
+
+- Phương án: (1) A: test-all của cổng commit chạy 2 × số nhân khi XT_JOBS vắng (dev-task.sh có hiệu lực ngay) và nâng timeout hook Bash 1200 → 2400 s trong settings (phiên sau) · (2) B: chỉ nâng timeout hook (có thể chỉ có hiệu lực sau khi mở lại phiên) · (3) C: bỏ xt.py/xt.yaml khỏi danh sách cấu hình cổng để chỉ chạy test liên quan
+- Chọn: A: test-all của cổng commit chạy 2 × số nhân khi XT_JOBS vắng (dev-task.sh có hiệu lực ngay) và nâng timeout hook Bash 1200 → 2400 s trong settings (phiên sau)
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1: C hạ cổng (xt.py chọn test của chính gate-fast — AUD-TEST-013), loại. Tiêu chí 2–3: A giữ nguyên tập test, chỉ đổi mức song song đã đo (test nhiều tiến trình con/chờ I/O nên 2× nhanh hơn rõ), có hiệu lực ngay vì hook chạy dev-task.sh của cây làm việc; timeout 2400 s cho khoảng dư khi bộ test lớn thêm. B một mình không mở khoá phiên hiện tại.
+- Đường lùi: Hoàn tác commit: SHARD_X về 1 và timeout về 1200; XT_JOBS vẫn ghi đè được

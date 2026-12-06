@@ -490,8 +490,8 @@ gate_par() { # → exit qua gate_report (rc = exit code nhóm đỏ đầu tiên
 }
 
 # --- test-shard / test-combine: chia bộ test cho job CI song song, gộp coverage ----------
-shard_jobs() { # số tiến trình của test-shard: XT_JOBS nguyên dương do người dùng đặt, không thì số nhân
-  if [[ "${XT_JOBS:-}" =~ ^[1-9][0-9]{0,5}$ ]]; then printf '%s' "$XT_JOBS"; else ncpu; fi
+shard_jobs() { # số tiến trình của test-shard: XT_JOBS nguyên dương do người dùng đặt, không thì số nhân × SHARD_X (mặc định 1)
+  if [[ "${XT_JOBS:-}" =~ ^[1-9][0-9]{0,5}$ ]]; then printf '%s' "$XT_JOBS"; else printf '%s' "$(( $(ncpu) * ${SHARD_X:-1} ))"; fi
 }
 shard_decl() { # $1=khoá → lệnh khai báo (in ra); thiếu → log, 1
   local c; c="$(declared_cmd "$1")"
@@ -794,7 +794,9 @@ case "$TASK" in
     for t in format_check lint typecheck "$FT"; do
       if [ "$t" = test-all ]; then
         RAN=$((RAN + 1)); phase test-all; log "run [test-all]: mọi lớp test qua test_list/test_unit, không coverage (XT_GATE_ALL_TESTS=1)"
-        ( unset XT_GATE_ALL_TESTS; test_shard 1 1 ) # không rò cờ vào test con: test của chính gate-fast đọc cờ này
+        # không rò cờ vào test con: test của chính gate-fast đọc cờ này. 2 × số nhân: nhiều test chờ tiến trình con/I/O —
+        # đo 4 vCPU: 1 133 s, còn 1 × số nhân quá trần 1 200 s của hook commit (D-763)
+        ( unset XT_GATE_ALL_TESTS; SHARD_X=2 test_shard 1 1 )
       else
         run_task "$t"
       fi || { rc=1; log "GATE-FAST ĐỎ ở '$t' → dừng"; break; }

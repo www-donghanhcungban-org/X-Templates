@@ -15869,13 +15869,17 @@ class XtFileFormsGuardTest(unittest.TestCase):
 
     def test_concurrent_decisions_match_serial(self):
         cmds = [c for c, _ in self.BLOCKED] + list(self.PASSING)
+        g = _guard()
 
         def one(cmd: str) -> object:
-            return self.decide(cmd, "")["decision"] or None
+            return g.apply_policy(g.bash_decision(cmd, str(ROOT)))["decision"] or None
 
-        serial = [one(c) for c in cmds]
-        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-            self.assertEqual(list(pool.map(one, cmds * 2)), serial * 2)
+        # Vá môi trường MỘT lần ở luồng chính: `patch.dict(os.environ)` trong từng luồng không an toàn — luồng này khôi
+        # phục (xoá khoá) đúng lúc luồng kia chép → KeyError chập chờn (gặp ở cổng commit 2 × số nhân, D-763).
+        with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(ROOT), "XT_GUARD_POLICY": ""}):
+            serial = [one(c) for c in cmds]
+            with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+                self.assertEqual(list(pool.map(one, cmds * 2)), serial * 2)
         self.assertEqual(serial.count("deny"), len(self.BLOCKED))
 
     def test_hook_blocks_pyz(self):
