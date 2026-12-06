@@ -1,4 +1,4 @@
-# ADR-0137: Guard đổi họ `find` và lệnh dựng worktree sang danh sách đóng, nới trần dòng của guard thêm 90 dòng
+# ADR-0139: Guard đổi họ `find` và lệnh dựng worktree sang danh sách đóng, nới trần dòng của guard thêm 90 dòng
 
 - **Trạng thái:** Đã chấp nhận ngày 2026-12-06 (T-5295, PLAN-harden-2026-12-06; nguyên tắc danh sách đóng D-611).
 - **Liên quan:** [ADR-0119](0119-guard-pr-draft-and-line-ceiling.md), [ADR-0124](0124-parallel-files-and-out-of-session-worker.md), [ADR-0018](0018-deny-dangerous-allow-rest.md), [ADR-0002](0002-harness-stop-points-and-evidence-hooks.md).
