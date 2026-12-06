@@ -391,6 +391,22 @@ def _merge(section: list[str], groups: Groups) -> list[str]:
     return out
 
 
+def _commit_compile(core: ModuleType, path: Path, original: str, merged: str, frags: list[Path]) -> str:
+    """Ghi CHANGELOG nguyên tử rồi xoá mảnh; xoá hỏng giữa chừng → trả tên mảnh lỗi sau khi hoàn tác (CHANGELOG về
+    `original`, mảnh đã xoá viết lại) để chạy lại không nhân đôi mục; xong trọn → rỗng."""
+    saved = {p: p.read_text(encoding="utf-8") for p in frags}
+    core.write_atomic(path, merged, keep_mode=True)
+    for p in frags:
+        try:
+            p.unlink()
+        except OSError:
+            core.write_atomic(path, original, keep_mode=True)
+            for q, text in saved.items():
+                q.write_text(text, encoding="utf-8")
+            return p.name
+    return ""
+
+
 def compile_fragments(core: ModuleType, args: argparse.Namespace) -> int:
     """`changelog compile` (S-408): gộp mọi mảnh vào `[Unreleased]` theo thứ tự tên, ghi nguyên tử, rồi xoá mảnh; mảnh
     hay CHANGELOG sai dạng → exit 1, không đổi gì; không có mảnh → exit 0, không đổi gì."""
@@ -400,7 +416,8 @@ def compile_fragments(core: ModuleType, args: argparse.Namespace) -> int:
     if not frags:
         print(f"✓ không có mảnh trong {folder} — CHANGELOG giữ nguyên.")
         return 0
-    lines = path.read_text(encoding="utf-8").splitlines()
+    original = path.read_text(encoding="utf-8")
+    lines = original.splitlines()
     bounds = _unreleased_bounds(lines)
     errors = fragment_errors(core, folder) + ([] if bounds else [f"{path}: không có mục `## [Unreleased]`"])
     if errors or bounds is None:
@@ -409,9 +426,10 @@ def compile_fragments(core: ModuleType, args: argparse.Namespace) -> int:
     start, end = bounds
     groups = [g for p in frags for g in _read_fragment(core, p)[0]]
     merged = [*lines[: start + 1], *_merge(lines[start + 1 : end], groups), *lines[end:]]
-    core.write_atomic(path, "\n".join(merged).rstrip("\n") + "\n", keep_mode=True)
-    for p in frags:
-        p.unlink()
+    failed = _commit_compile(core, path, original, "\n".join(merged).rstrip("\n") + "\n", frags)
+    if failed:
+        print(f"✗ không xoá được mảnh {failed} — đã hoàn tác: CHANGELOG và mảnh về như cũ.")
+        return 1
     print(f"✓ gộp {len(frags)} mảnh vào `## [Unreleased]` của {path}, đã xoá mảnh.")
     return 0
 

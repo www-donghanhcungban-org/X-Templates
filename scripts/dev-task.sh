@@ -75,7 +75,9 @@ YAML="$ROOT/xt.yaml"
 FRAMEWORK_PYTHON="${XT_FRAMEWORK_PYTHON:-python3}"
 
 log() { printf '[dev-task] %s\n' "$*" >&2; }
-phase() { # $1=tên pha → ghi vào tệp công cụ đo chỉ định (XT_PHASE_FILE, xt_resource_baseline.py); vắng/lỗi ghi → bỏ qua
+HIST_PHASE=""
+phase() { # $1=tên pha → nhớ cho sổ lịch sử (cột phase) và ghi vào tệp công cụ đo chỉ định (XT_PHASE_FILE); vắng/lỗi ghi → bỏ qua
+  HIST_PHASE="$1"
   [ -z "${XT_PHASE_FILE:-}" ] || printf '%s' "$1" >"$XT_PHASE_FILE" 2>/dev/null || true
 }
 py_floor_ok() { # $1=trình thông dịch → 0 khi là CPython ≥ 3.13 (ADR-0094)
@@ -120,7 +122,7 @@ history_record() { # $1=mã thoát. `times` chạy ở shell chính (trong $(…
   fi
   XT_HISTORY_FILE="${XT_HISTORY_FILE:-$ROOT/.xt-history/runs.jsonl}" \
     "$FRAMEWORK_PYTHON" -I "$HISTORY" record --task "$TASK" --exit-code "$1" --start "$HIST_T0" \
-    --cpu-times "$cpu" --phase "$TASK" >/dev/null 2>&1 || true
+    --cpu-times "$cpu" --phase "${HIST_PHASE:-$TASK}" >/dev/null 2>&1 || true
 }
 case "$TASK" in gate|gate-fast|test|test-weights)
   if [ "${XT_HISTORY:-}" != off ] && [ -z "${CI:-}" ]; then

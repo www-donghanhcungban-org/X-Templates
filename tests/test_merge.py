@@ -204,6 +204,8 @@ class FakeGh:
             out = "{}"  # không có compare/commit giả: không mang review sang head mới (D-061)
         elif "/rules/branches/" in path:
             out = "[]"  # nhánh đích khác `main` trong test: không có ruleset
+        elif "/actions/runs?" in path:
+            out = '{"workflow_runs": []}'  # head có check đỏ thì hỏi lần chạy (AUD-HAR-744); mặc định không có
         elif "/branches/" in path:
             out = "{}"
         else:
@@ -4475,8 +4477,26 @@ class StewardEventsTest(unittest.TestCase):
         listed = re.search(r"workflows: \[([^\]]+)\]", on)
         assert listed is not None
         listed_names = {n.strip() for n in listed[1].split(",")}
-        for name in ("CI", "Secret scan", "Dependency audit"):
-            self.assertIn(name, listed_names)
+        flows = steward_workflow_facts(ROOT / ".github/workflows")
+        # AUD-HAR-718: tên suy từ chính các tệp workflow (tên `CI` đọc ở `ci.yml`), không ghim cứng
+        self.assertEqual(flows["ci.yml"][0], "CI")
+        required = json.loads((ROOT / ".github/rulesets/main.json").read_text(encoding="utf-8"))
+        contexts = [
+            c["context"]
+            for r in required["rules"]
+            if r["type"] == "required_status_checks"
+            for c in r["parameters"]["required_status_checks"]
+        ]
+        for context in contexts:
+            owners = [name for name, on_pr, jobs in flows.values() if context in jobs]
+            self.assertTrue(owners, context)
+            self.assertLessEqual(set(owners), listed_names, context)
+        # AUD-HAR-717: `_ci_blocker` coi mọi check đỏ/chờ là chặn, nên mọi workflow chạy trên PR (kể cả `pr-title`, không
+        # bắt buộc) phải kích steward khi xong; trừ stub `merge-gate` (luôn xanh, D-122) và chính steward
+        on_pr = {name for file, (name, pr_trigger, _) in flows.items() if pr_trigger and file != "merge-gate.yml"}
+        self.assertIn("pr-title", on_pr)
+        self.assertLessEqual(on_pr, listed_names)
+        self.assertNotIn("merge-gate", listed_names)
         for trigger in (
             "issue_comment",
             "workflow_run",
@@ -4485,6 +4505,20 @@ class StewardEventsTest(unittest.TestCase):
         self.assertNotRegex(on, r"pull_request(_target)?:")  # không chạy trong ngữ cảnh PR
         self.assertIn('--event "$GITHUB_EVENT_PATH"', text)
         self.assertIn("group: pr-steward\n", text)  # mọi lượt xét cùng thứ tự PR
+
+
+def steward_workflow_facts(folder: Path) -> dict[str, tuple[str, bool, set[str]]]:
+    """{tệp: (tên workflow, có trigger `pull_request`, tên job)} — đọc dòng, đủ cho các workflow của repo."""
+    out: dict[str, tuple[str, bool, set[str]]] = {}
+    for path in sorted(folder.glob("*.yml")):
+        text = path.read_text(encoding="utf-8")
+        name = re.search(r"^name: (.+)$", text, re.M)
+        assert name is not None, path
+        on = re.split(r"^[a-z_]+:", text.split("\non:", 1)[1], maxsplit=1, flags=re.M)[0]
+        jobs = text.split("\njobs:\n", 1)[1]
+        names = set(re.findall(r"^    name: (.+?)\s*$", jobs, re.M)) | set(re.findall(r"^  ([\w-]+):\s*$", jobs, re.M))
+        out[path.name] = (name[1].strip().strip('"'), re.search(r"^  pull_request:", on, re.M) is not None, names)
+    return out
 
 
 class StewardFollowupTest(unittest.TestCase):
@@ -5697,6 +5731,113 @@ class CiLatestSuiteTest(unittest.TestCase):
         with gh.patch():
             xt._pr_rest("7")
         self.assertFalse([c for c in gh.paths() if "/actions/runs" in c])
+
+
+def suite(sid: int, status: str = "completed", flow: int = 1, event: str | None = "pull_request") -> dict:
+    """Một lần chạy đúng shape `GET actions/runs?head_sha=` (các trường `xt_checks_rank` đọc)."""
+    return {"check_suite_id": sid, "workflow_id": flow, "name": "CI", "status": status, "event": event}
+
+
+class CiRunStateTest(unittest.TestCase):
+    """AUD-HAR-743/744: trạng thái lần chạy (`actions/runs`) cho biết bản chỉ có ở lần cũ còn chờ được thay hay không."""
+
+    OLD, NEW = 100, 200
+
+    def flows(self, *runs: dict) -> tuple[dict, list]:
+        return xt_checks_rank.suite_workflows([{"workflow_runs": list(runs)}]), xt_checks_rank.suite_runs(
+            [{"workflow_runs": list(runs)}]
+        )
+
+    def blocker(self, checks: list, *runs: dict) -> Any:
+        flows, suites = self.flows(*runs)
+        rollup = xt.rest_rollup(checks, [], flows, suites)
+        return xt._ci_blocker({"statusCheckRollup": rollup, "requiredChecks": []})
+
+    def test_new_run_done_without_same_name_reports_old_red(self):
+        # AUD-HAR-743: lần mới xong hẳn mà không sinh `e2e` (job `needs` bị bỏ không tạo check-run) → bản đỏ cũ là đỏ
+        checks = [
+            rest_run(1, "e2e", "completed", "failure", at("10:00"), self.OLD),
+            rest_run(2, "lint", "completed", "success", at("10:00"), self.OLD),
+            rest_run(3, "lint", "completed", "success", at("11:00"), self.NEW),
+        ]
+        self.assertEqual(self.blocker(checks, suite(self.OLD), suite(self.NEW)), ("fix", ["CI đỏ: e2e"]))
+        # lần mới còn chạy: vẫn chờ bản thay như trước (không báo đỏ giả)
+        self.assertEqual(
+            self.blocker(checks, suite(self.OLD), suite(self.NEW, "in_progress")), ("wait", ["CI đang chạy: e2e"])
+        )
+        # không có trạng thái lần chạy (bản đồ cũ, GraphQL): giữ hành vi chờ
+        rollup = xt.rest_rollup(checks, [], self.flows(suite(self.OLD), suite(self.NEW))[0])
+        self.assertEqual(xt._ci_blocker({"statusCheckRollup": rollup})[0], "wait")
+        # bản xanh/bỏ qua chỉ có ở lần cũ vẫn bị bỏ khi lần mới xong
+        quiet = [rest_run(1, "e2e", "completed", "skipped", at("10:00"), self.OLD), checks[2]]
+        self.assertIsNone(self.blocker(quiet, suite(self.OLD), suite(self.NEW)))
+
+    def test_queued_run_without_checks_waits_after_ready(self):
+        # AUD-HAR-744 (a): sau `gh pr ready`, lần chạy đủ đã xếp hàng nhưng chưa có check-run nào → `quality` đỏ của lần
+        # nháp không được ra `fix` (merge-watch từng thoát giữa chừng)
+        checks = [
+            rest_run(1, "lint", "completed", "skipped", at("10:00"), self.OLD),
+            rest_run(2, "quality", "completed", "failure", at("10:01"), self.OLD),
+        ]
+        for status in ("queued", "in_progress", "waiting", "requested", "pending"):
+            with self.subTest(status=status):
+                self.assertEqual(
+                    self.blocker(checks, suite(self.OLD), suite(self.NEW, status)),
+                    ("wait", ["CI đang chạy: quality, CI"]),
+                )
+        # lần chạy xong mà không có check-run (không xảy ra với Actions) hoặc chỉ có lần nháp: vẫn đỏ
+        self.assertEqual(self.blocker(checks, suite(self.OLD), suite(self.NEW)), ("fix", ["CI đỏ: quality"]))
+        self.assertEqual(self.blocker(checks, suite(self.OLD)), ("fix", ["CI đỏ: quality"]))
+        # lần chạy đang chờ của workflow khác, của sự kiện khác, hoặc CŨ hơn bản đã có: không thay gì
+        for other in (suite(self.NEW, "queued", flow=9), suite(self.NEW, "queued", event="push"), suite(50, "queued")):
+            with self.subTest(other=other):
+                self.assertEqual(self.blocker(checks, suite(self.OLD), other), ("fix", ["CI đỏ: quality"]))
+        # bản chờ dựng ra ổn định khi lọc lại, mang app của workflow
+        flows, suites = self.flows(suite(self.OLD), suite(self.NEW, "queued"))
+        once = xt.rest_rollup(checks, [], flows, suites)
+        self.assertEqual(xt._latest_checks(once), once)
+        placeholder = [c for c in once if c.get("checkSuiteId") == self.NEW]
+        self.assertEqual([(c["name"], c["status"], c["appId"]) for c in placeholder], [("CI", "QUEUED", 15368)])
+
+    def test_run_state_helpers(self):
+        pages: list[Any] = [
+            {"workflow_runs": [suite(5, "queued"), {"check_suite_id": 6, "workflow_id": 2}, "x"]},
+            {"workflow_runs": [{"check_suite_id": 7, "workflow_id": 3, "name": 4, "status": "completed"}]},
+            [],
+        ]
+        got = [(s.sid, s.flow, s.done, s.name) for s in xt_checks_rank.suite_runs(pages)]
+        self.assertEqual(
+            got,
+            [
+                (5, "workflow:1:pull_request", False, "CI"),
+                (6, "workflow:2", False, "workflow:2"),
+                (7, "workflow:3", True, "workflow:3"),
+            ],
+        )
+        red = rest_run(1, "q", "completed", "failure", None, 1)
+        self.assertTrue(xt_checks_rank.wants_runs([red]))
+        self.assertFalse(xt_checks_rank.wants_runs([{**red, "conclusion": "success"}, {**red, "status": "queued"}]))
+        self.assertTrue(xt_checks_rank.wants_runs(CiLatestSuiteTest().mask_rest("success", "success")))
+
+    def test_pr_rest_reads_run_state_when_red(self):
+        # chỉ có lần nháp đỏ (không tên nào ở 2 suite) → vẫn hỏi `actions/runs` để thấy lần đủ đã xếp hàng
+        runs = [
+            rest_run(1, "lint", "completed", "skipped", at("10:00"), 36),
+            rest_run(2, "quality", "completed", "failure", at("10:01"), 36),
+        ]
+        path = f"{FakeGh.REPO}/actions/runs?head_sha={FakeGh.SHA}&per_page=100"
+        wf = {"workflow_runs": [suite(36), suite(47, "queued")]}
+        gh = FakeGh(runs=runs, statuses=[], rules=[], raw={path: json.dumps(wf)})
+        with gh.patch():
+            p = xt._pr_rest("7")
+        self.assertEqual(
+            xt._ci_blocker({"statusCheckRollup": p["statusCheckRollup"]}), ("wait", ["CI đang chạy: quality, CI"])
+        )
+        # token thiếu `actions: read` (AUD-HAR-744 b): rơi về hành vi cũ — đỏ, không xanh giả
+        gh = FailingRunsGh(runs=runs, statuses=[], rules=[])
+        with gh.patch():
+            p = xt._pr_rest("7")
+        self.assertEqual(xt._ci_blocker({"statusCheckRollup": p["statusCheckRollup"]}), ("fix", ["CI đỏ: quality"]))
 
 
 class FailingRunsGh(FakeGh):

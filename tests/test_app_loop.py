@@ -80,7 +80,7 @@ class LoopTest(unittest.TestCase):
         self.assertEqual(body["verdict"], "inactive")
 
     def test_state_with_defer_and_checkpoint(self) -> None:
-        cp = {"at": "2026-10-21T00:00:00+00:00", "verdict": "continue"}
+        cp = {"schema": xt.CHECKPOINT_SCHEMA, "at": "2026-10-21T00:00:00+00:00", "verdict": "continue"}
         put_state(
             self.base,
             {
@@ -112,6 +112,18 @@ class LoopTest(unittest.TestCase):
             ],
         )
         self.assertEqual(body["stats"]["runs"], 1)
+
+    def test_checkpoint_filtered_by_schema_like_loop_status(self) -> None:
+        """AUD-HAR-700: API trả `checkpoint` thô; giờ dùng chung bộ lọc `schema` với `loop status` — thiếu/sai phiên bản
+        hay không phải object → None (không đoán, SPEC-uacm §3)."""
+        good = {"schema": xt.CHECKPOINT_SCHEMA, "at": "2026-10-21T00:00:00+00:00", "task": "T-1"}
+        cases = [({"at": "x"}, None), ({**good, "schema": 2}, None), ({**good, "schema": "1"}, None), ("x", None)]
+        cases += [([good], None), (None, None), (good, good)]
+        for cp, want in cases:
+            put_state(self.base, {"active": True, "started": "S1", "blocked": True, "checkpoint": cp})
+            _, body = api_loop._loop(ctx(self.base))
+            self.assertEqual(body["checkpoint"], want, cp)
+            self.assertEqual(xt.checkpoint_view({"checkpoint": cp}), want, cp)
 
     def test_active_without_runs_has_null_stats(self) -> None:
         put_state(self.base, {"active": True, "started": "S1", "blocked": True})

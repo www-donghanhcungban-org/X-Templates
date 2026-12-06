@@ -23,6 +23,9 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import xt_history as h
 
+# Môi trường ngoài không được rò vào dev-task.sh lồng bên trong (AUD-HAR-692).
+DROPPED_PREFIXES = ("XT_CPU", "XT_RESOURCE_")
+DROPPED_VARS = frozenset({"CI", "XT_HISTORY", "XT_HISTORY_FILE", "XT_JOBS", "XT_PHASE_FILE"})
 T0 = 1_780_000_000.0  # 2026-05-28
 
 
@@ -81,8 +84,34 @@ class SmallTests(unittest.TestCase):
         self.assertEqual(h.git_branch(boom), "unknown")
 
     def test_ledger_path(self) -> None:
-        self.assertEqual(h.ledger_path({}), h.LEDGER)
+        self.assertEqual(h.ledger_path({}), ROOT / h.LEDGER)
         self.assertEqual(h.ledger_path({"XT_HISTORY_FILE": "/x/y"}), Path("/x/y"))
+
+    def test_project_root(self) -> None:
+        self.assertEqual(h.project_root({}), ROOT)
+        self.assertEqual(h.project_root({"CLAUDE_PROJECT_DIR": "/p"}), Path("/p"))
+        self.assertEqual(h.project_root({"CLAUDE_PROJECT_DIR": ""}), ROOT)
+        self.assertEqual(h.script_root(Path("/p/.xtemplates/scripts/xt_history.py")), Path("/p"))
+        self.assertEqual(h.script_root(Path("/p/scripts/xt_history.py")), Path("/p"))
+
+    def test_summary_from_subdir_reads_project_ledger(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "scripts").mkdir()
+            for name in ("xt.py", "xt_history.py", "xt_resource_baseline.py"):
+                shutil.copy(ROOT / "scripts" / name, root / "scripts")
+            h.append_line(root / ".xt-history" / "runs.jsonl", h.make_record(ns(), T0, "abc", "b"))
+            done = subprocess.run(
+                [sys.executable, "-I", str(root / "scripts" / "xt_history.py"), "summary"],
+                capture_output=True,
+                text=True,
+                cwd=root / "scripts",
+                env={k: v for k, v in os.environ.items() if k not in ("XT_HISTORY_FILE", "CLAUDE_PROJECT_DIR")},
+                timeout=60,
+            )
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertNotIn("chưa có bản ghi", done.stdout)
+            self.assertIn("gate", done.stdout)
 
 
 class RecordTests(unittest.TestCase):
@@ -307,14 +336,15 @@ class DevTaskHookTests(unittest.TestCase):
         self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
         shutil.copytree(ROOT / "scripts", self.tmp / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
 
-    def run_task(self, cmd: str, **env: str) -> tuple[int, list[dict[str, Any]]]:
-        (self.tmp / "xt.yaml").write_text(f"test: {cmd}\n", encoding="utf-8")
-        base = {k: v for k, v in os.environ.items() if k not in ("CI", "XT_HISTORY", "XT_HISTORY_FILE")}
+    def run_task(self, cmd: str, task: str = "test", **env: str) -> tuple[int, list[dict[str, Any]]]:
+        yaml = f"test: {cmd}\n" if task == "test" else f"build: true\ntypecheck: true\nlint: {cmd}\ntest: true\n"
+        (self.tmp / "xt.yaml").write_text(yaml, encoding="utf-8")
+        base = {k: v for k, v in os.environ.items() if not k.startswith(DROPPED_PREFIXES) and k not in DROPPED_VARS}
         base.update(CLAUDE_PROJECT_DIR=str(self.tmp))
         sub = self.tmp / "sub"
         sub.mkdir(exist_ok=True)
         done = subprocess.run(
-            ["bash", str(self.tmp / "scripts" / "dev-task.sh"), "test"],
+            ["bash", str(self.tmp / "scripts" / "dev-task.sh"), task],
             capture_output=True,
             text=True,
             cwd=sub,
@@ -334,6 +364,21 @@ class DevTaskHookTests(unittest.TestCase):
     def test_green_exit_code_is_kept(self) -> None:
         rc, recs = self.run_task("sh -c 'exit 0'")
         self.assertEqual((rc, len(recs)), (0, 1))
+
+    def test_phase_is_last_phase_reached(self) -> None:
+        rc, recs = self.run_task("sh -c 'exit 3'", task="gate")
+        self.assertNotEqual(rc, 0)
+        self.assertEqual((recs[0]["task"], recs[0]["phase"]), ("gate", "lint"))
+
+    def test_phase_is_task_when_run_task_phase_is_the_task(self) -> None:
+        rc, recs = self.run_task("sh -c 'exit 0'")
+        self.assertEqual((rc, recs[0]["phase"]), (0, "test"))
+
+    def test_outer_env_does_not_leak_into_task(self) -> None:
+        leaked = {"XT_CPU_X": "1", "XT_RESOURCE_Y": "1", "XT_JOBS": "9", "XT_PHASE_FILE": "/nonexistent/p"}
+        with mock.patch.dict(os.environ, leaked):
+            rc, _ = self.run_task("sh -c 'test -z \"$XT_CPU_X$XT_RESOURCE_Y$XT_PHASE_FILE\"'")
+        self.assertEqual(rc, 0)
 
     def test_off_and_ci_do_not_record(self) -> None:
         self.assertEqual(self.run_task("sh -c 'exit 0'", XT_HISTORY="off"), (0, []))
