@@ -10,7 +10,8 @@ và id (bản `skipped` của lần nháp bắt đầu muộn hơn từng che b�
 from __future__ import annotations
 
 import re
-from typing import Any
+from collections.abc import Sequence, Set as AbstractSet
+from typing import Any, NamedTuple
 
 RUN_RE = re.compile(r"/actions/runs/(\d+)(?:/|$)")
 # Bản chỉ có ở lần chạy cũ mà không chặn gì (xanh, bị bỏ qua) → bỏ hẳn. CANCELLED/STALE KHÔNG nằm đây: bản khởi
@@ -58,21 +59,25 @@ def _state(c: dict[str, Any]) -> str:
 
 def supersede(rollup: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Lần chạy cũ của cùng workflow (cùng loại, app, `workflowName`) khi đã có lần mới hơn: bản trùng tên với lần mới
-    để `rank` loại; bản chỉ có ở lần cũ — xanh/bỏ qua/huỷ → bỏ, còn lại (đỏ, đang chạy) → `QUEUED`: lần mới chưa tạo
-    bản thay (job `needs` chỉ sinh check-run khi job con xong), chờ chứ không báo đỏ, cũng không coi là xanh."""
+    để `rank` loại; bản chỉ có ở lần cũ — xanh/bỏ qua → bỏ, còn lại (đỏ, huỷ, đang chạy) → `QUEUED`: lần mới chưa tạo
+    bản thay (job `needs` chỉ sinh check-run khi job con xong), chờ chứ không báo đỏ, cũng không coi là xanh. Lần mới đã
+    xong hẳn (`runDone`, chỉ REST biết) mà không sinh bản cùng tên thì không còn gì để chờ: bản cũ giữ nguyên trạng thái
+    — đỏ thì báo đỏ thay vì `wait` tới hết hạn (AUD-HAR-743)."""
     newest: dict[tuple[str, str, str], int] = {}
     for c in rollup:
         flow = _workflow(c)
         if flow is not None:
             newest[flow] = max(newest.get(flow, -1), run_order(c))
-    fresh = {_key(c) for c in rollup if (f := _workflow(c)) is not None and run_order(c) == newest[f]}
+    current = [(f, c) for c in rollup if (f := _workflow(c)) is not None and run_order(c) == newest[f]]
+    fresh = {_key(c) for _, c in current}
+    done = {f for f, c in current if c.get("runDone") is True}
     out: list[dict[str, Any]] = []
     for c in rollup:
         flow = _workflow(c)
         if flow is None or run_order(c) == newest[flow] or _key(c) in fresh:
             out.append(c)
         elif _state(c) not in SUPERSEDED_QUIET:
-            out.append({**c, "status": "QUEUED", "conclusion": ""})
+            out.append(c if flow in done else {**c, "status": "QUEUED", "conclusion": ""})
     return out
 
 
@@ -86,9 +91,9 @@ def latest(rollup: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [c for c in rollup if rank(c) == best[_key(c)]]
 
 
-def rest_entry(c: dict[str, Any], flows: dict[int, str]) -> dict[str, Any]:
+def rest_entry(c: dict[str, Any], flows: dict[int, str], done: AbstractSet[int] = frozenset()) -> dict[str, Any]:
     """Một check-run REST (`GET commits/{sha}/check-runs`) → bản dạng rollup GraphQL, kèm `databaseId`,
-    `checkSuiteId` và `workflowName` (tra `flows` theo id suite) khi có."""
+    `checkSuiteId` và `workflowName` (tra `flows` theo id suite) khi có; `runDone` khi lần chạy của suite đã xong."""
     app, suite = c.get("app"), c.get("check_suite")
     sid = suite.get("id") if isinstance(suite, dict) else None
     out: dict[str, Any] = {
@@ -103,8 +108,35 @@ def rest_entry(c: dict[str, Any], flows: dict[int, str]) -> dict[str, Any]:
         "databaseId": c.get("id") if type(c.get("id")) is int else None,
         "checkSuiteId": sid if type(sid) is int else None,
         "workflowName": flows.get(sid) if type(sid) is int else None,
+        "runDone": True if sid in done else None,
     }
     return out | {k: v for k, v in extra.items() if v is not None}
+
+
+def rest_checks(
+    runs: list[dict[str, Any]], flows: dict[int, str], suites: Sequence[Suite] = ()
+) -> list[dict[str, Any]]:
+    """Check-run REST → bản rollup, cộng một bản `QUEUED` cho mỗi lần chạy chưa xong của workflow đã có trên head mà
+    chưa tạo check-run nào (AUD-HAR-744: sau `gh pr ready` lần đủ đã xếp hàng, bản đỏ của lần nháp không được ra `fix`)."""
+    done = {s.sid for s in suites if s.done}
+    entries = [rest_entry(c, flows, done) for c in runs]
+    seen = {e.get("checkSuiteId") for e in entries}
+    for s in suites:
+        older = [e for e in entries if e.get("workflowName") == s.flow and int(e.get("checkSuiteId") or 0) < s.sid]
+        if not s.done and s.sid not in seen and older:
+            seen.add(s.sid)
+            entries.append(
+                {"__typename": "CheckRun", "name": s.name, "status": "QUEUED", "conclusion": ""}
+                | {"appId": older[0].get("appId"), "checkSuiteId": s.sid, "workflowName": s.flow}
+            )
+    return entries
+
+
+def wants_runs(runs: list[dict[str, Any]]) -> bool:
+    """Cần hỏi `actions/runs` của head: có tên check ở ≥ 2 suite, hoặc có check-run đỏ (có thể là lần nháp đã bị lần
+    mới thay mà lần mới chưa tạo check-run nào)."""
+    red = any(_state(rest_entry(c, {})) not in SUPERSEDED_QUIET | {"SUCCESS", "PENDING"} for c in runs)
+    return red or shared_suites(runs)
 
 
 def shared_suites(runs: list[dict[str, Any]]) -> bool:
@@ -122,16 +154,31 @@ def shared_suites(runs: list[dict[str, Any]]) -> bool:
     return False
 
 
-def suite_workflows(pages: list[Any]) -> dict[int, str]:
-    """`GET actions/runs?head_sha=…` (các trang) → {id check suite: định danh workflow}. REST check-run không mang
-    workflow; thiếu bản đồ thì `supersede` không áp cho REST (chỉ còn xếp theo suite trong cùng tên)."""
-    out: dict[int, str] = {}
+class Suite(NamedTuple):
+    """Một lần chạy workflow trên head: id check suite, định danh workflow, đã xong hẳn chưa, tên hiển thị."""
+
+    sid: int
+    flow: str
+    done: bool
+    name: str
+
+
+def suite_runs(pages: list[Any]) -> list[Suite]:
+    """`GET actions/runs?head_sha=…` (các trang) → các lần chạy. Lần chạy chỉ `completed` khi mọi job (kể cả job
+    `needs`) đã xong, nên lần đã xong không còn sinh thêm check-run."""
+    out: list[Suite] = []
     for page in pages:
         for run in page.get("workflow_runs") or [] if isinstance(page, dict) else []:
             if isinstance(run, dict) and type(run.get("check_suite_id")) is int and run.get("workflow_id") is not None:
-                event = run.get("event")
+                event, name = run.get("event"), run.get("name")
                 # Cùng workflow nhưng khác sự kiện (push + pull_request trên một head) là hai dòng chạy độc lập.
-                out[run["check_suite_id"]] = f"workflow:{run['workflow_id']}" + (
-                    f":{event}" if isinstance(event, str) else ""
-                )
+                flow = f"workflow:{run['workflow_id']}" + (f":{event}" if isinstance(event, str) else "")
+                done = run.get("status") == "completed"
+                out.append(Suite(run["check_suite_id"], flow, done, name if isinstance(name, str) else flow))
     return out
+
+
+def suite_workflows(pages: list[Any]) -> dict[int, str]:
+    """{id check suite: định danh workflow} từ `actions/runs`. REST check-run không mang workflow; thiếu bản đồ thì
+    `supersede` không áp cho REST (chỉ còn xếp theo suite trong cùng tên)."""
+    return {s.sid: s.flow for s in suite_runs(pages)}
