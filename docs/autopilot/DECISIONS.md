@@ -2108,3 +2108,10 @@
 - Chọn: A: 12 task theo chủ đề, mỗi task một PR; T-5280 chuyển nhà sang PLAN-harden (T-5292), PLAN-l4-canary chỉ trỏ
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1-3: 🔴 800 chặn release-check nên làm đầu; B quá nhỏ gây hàng đợi PR dài và xung đột CHANGELOG; C bỏ ngỏ lỗi có đường tái hiện khi hạn 2026-12-31 gần, chỉ dùng chấp nhận cho mục không sửa được hợp lý. A nhóm theo tệp để executor sửa một lần, mỗi nhóm có Gate máy; mục không sửa được thì chấp nhận có hạn kèm D-NNN ở bước cổng ký.
 - Đường lùi: Đóng vòng harden, trả T-5280 về PLAN-l4-canary
+
+### D-756 · 2026-12-06T08:25:37+00:00 · T-5292: lý do ghi cho rollback thủ công khi đang canary (S-818 chỉ nói 'kèm reason'); rollback phụ thuộc biên nhận cài đã ghim; chặn XT_CANARY_* ở deploy_env_pass
+
+- Phương án: (1) A: thêm lý do manual vào CANARY_REASONS và SPEC; thiếu biên nhận ghim thì rollback exit 2 (fail-closed); từ chối mọi tên XT_CANARY_* từ môi trường người dùng · (2) B: dùng lại lý do sẵn có (tương thích sổ cũ nhưng ghi sai nguyên nhân) · (3) C: manual kèm by từ XT_ACTOR, quyết cùng T-5257
+- Chọn: A: thêm lý do manual vào CANARY_REASONS và SPEC; thiếu biên nhận ghim thì rollback exit 2 (fail-closed); từ chối mọi tên XT_CANARY_* từ môi trường người dùng
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1: sổ phải ghi đúng nguyên nhân (B ghi sai, mất bằng chứng); fail-closed khi thiếu biên nhận hợp P1 và luật cổng duyệt, không đoán đích quay về. Tiêu chí 2: khung và scripts cài trọn gói nên sổ có manual chỉ lệch với bản khung cũ chưa nâng, ghi ở CHANGELOG phần dự án đích. C thêm trường chưa có người dùng: để T-5257 quyết cùng halt.
+- Đường lùi: Đổi manual thành lý do sẵn có hoặc thêm by ở T-5257; gỡ chặn XT_CANARY_* khỏi deploy_env_pass

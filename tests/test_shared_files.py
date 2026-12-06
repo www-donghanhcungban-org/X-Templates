@@ -461,6 +461,29 @@ class FragmentTest(unittest.TestCase):
         self.assertIn("Unreleased", out)
         self.assertTrue(good.exists())
 
+    def test_compile_rolls_back_when_delete_fails_midway(self) -> None:
+        """AUD-HAR-690: xoá mảnh hỏng giữa chừng → CHANGELOG về như cũ, mảnh đã xoá được khôi phục; chạy lại không nhân đôi."""
+        first = self.frag("T-A.md", FRAG_OK)
+        second = self.frag("T-B.md", "### Added\n- mục B\n")
+        real_unlink = Path.unlink
+        calls: list[Path] = []
+
+        def flaky(path: Path, *a: object, **k: object) -> None:
+            calls.append(path)
+            if path == second:
+                raise PermissionError("không xoá được")
+            real_unlink(path)
+
+        with unittest.mock.patch.object(Path, "unlink", flaky):
+            code, out = self.compile()
+        self.assertEqual(code, 1, out)
+        self.assertIn("không xoá được", out)
+        self.assertEqual(self.log.read_text(encoding="utf-8"), CHANGELOG)
+        self.assertEqual(first.read_text(encoding="utf-8"), FRAG_OK)
+        self.assertEqual(second.read_text(encoding="utf-8"), "### Added\n- mục B\n")
+        self.assertEqual(self.compile()[0], 0)
+        self.assertEqual(self.log.read_text(encoding="utf-8").count("- mục B"), 1)
+
     def test_checks_aggregate_sees_fragments(self) -> None:
         """`xt.py checks` chạy `changelog-check` qua `main` → cũng kiểm mảnh (mảnh hỏng làm mục changelog-check đỏ)."""
         self.frag("T-B.md", "### Misc\n- x\n")
