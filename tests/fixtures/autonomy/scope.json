@@ -1287,6 +1287,12 @@
     "AUD-HAR-759",
     "AUD-HAR-760"
    ]
+  },
+  {
+   "reason": "Review #1082: `canary_envs` trống mà còn khoá canary khác thì `deploy run` exit 2 (766, S-819) là kiểm cấu hình trong trình tự lệnh `xt.py deploy` (`xt_deploy.canary_config`), không phải quyết định guard/PR/CI mà corpus mô phỏng; ca hồi quy: python3 -m unittest tests.test_deploy_canary.",
+   "ids": [
+    "AUD-HAR-766"
+   ]
   }
  ]
 }
