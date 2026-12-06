@@ -7439,7 +7439,7 @@ def project_prefix() -> str:
     return r.stdout.strip() if r.returncode == 0 else ""
 
 
-def _hard_key_changed(repo: str, base_sha: str, head_sha: str, prefix: str = "") -> bool:
+def _hard_key_changed(repo: str, base_sha: str, head_sha: str, prefix: str = "", tip: str = "") -> bool:
     """So danh sách lần xuất hiện của `merge_hard_exceptions` (`_hard_key_lines`) trong xt.yaml gốc ở đáy (merge-base)
     với đầu PR — không dò chuỗi trong patch: dòng ngữ cảnh hay comment nhắc tên khoá không còn báo nhầm (review #103);
     thêm/xoá/sửa bất kỳ dòng khoá nào vẫn bị bắt, kể cả dòng bị che (review #105). Không đọc được một đầu, hoặc vắng
@@ -7454,8 +7454,10 @@ def _hard_key_changed(repo: str, base_sha: str, head_sha: str, prefix: str = "")
     # Khoá lặp ở đầu PR: dời từng dòng (danh sách mỗi PR không đổi) vẫn đảo được thứ tự sau merge 3 chiều (review #105).
     if _hard_key_lines(before) != lines or _hard_key_repeated(lines):
         return True
-    # `merge_actor` (ADR-0130), `merge_autonomy` (ADR-0136 §5): chỉ PR NỚI/NÂNG (head lỏng hơn đáy) cần người, siết thì không.
-    return bool(importlib.import_module("xt_merge_actor").loosened(sys.modules[__name__], before, after))
+    # `merge_actor` (ADR-0130), `merge_autonomy` (ADR-0136 §5): chỉ PR NỚI/NÂNG (head lỏng hơn đáy) cần người, siết thì không;
+    # `merge_actor` so cả đầu nhánh đích `tip` (AUD-HAR-705) — rỗng/không đọc được → None → cần người.
+    now = _contents_read(repo, prefix + "xt.yaml", tip)[0]
+    return bool(importlib.import_module("xt_merge_actor").loosened(sys.modules[__name__], before, after, now))
 
 
 def _gated_file(f: Dict[str, Any], prefix: str = "") -> bool:
@@ -7480,13 +7482,14 @@ def _merge_base(repo: str, base_sha: str, head_sha: str) -> str:
 
 
 def _touches_hard_key(
-    f: Dict[str, Any], repo: str = "", base_sha: str = "", head_sha: str = "", prefix: str = ""
+    f: Dict[str, Any], repo: str = "", base_sha: str = "", head_sha: str = "", prefix: str = "", tip: str = ""
 ) -> bool:
     """Diff chạm chốt người của ngoại lệ cứng: dòng khoá `merge_hard_exceptions` của xt.yaml gốc đổi (hoặc không xác minh
-    được) hoặc ủy quyền production của PLAN.md đổi hiệu lực (ADR-0022). `base_sha` là đáy của PR — merge-base."""
+    được) hoặc ủy quyền production của PLAN.md đổi hiệu lực (ADR-0022). `base_sha` là đáy của PR — merge-base; `tip` là
+    ref đầu nhánh đích hiện tại (`merge_actor`, AUD-HAR-705)."""
     names = [n for n in (f.get("filename"), f.get("previous_filename")) if isinstance(n, str)]
     if prefix + "xt.yaml" in names:
-        return _hard_key_changed(repo, base_sha, head_sha, prefix)
+        return _hard_key_changed(repo, base_sha, head_sha, prefix, tip)
     if _gated_file(f, prefix):
         return _plan_grants_changed(f, repo, base_sha, head_sha)
     return False
@@ -7867,6 +7870,7 @@ def _pr_rest_details(
     prefix = project_prefix()
     gated = any(isinstance(f, dict) and _gated_file(f, prefix) for f in files)
     bottom = _merge_base(repo, str(base.get("sha", "")), sha) if gated else ""
+    tip = urllib.parse.quote(str(base.get("ref") or ""), safe="/")  # đầu nhánh đích HIỆN TẠI theo tên (AUD-HAR-705)
     # GitHub chưa tính xong / báo xung đột → kiểm cục bộ để biết ngay sạch hay xung đột ở file nào (không đợi `wait`).
     conflicts = (
         local_merge_conflicts(str(base.get("ref") or ""), str(base.get("sha") or ""), sha, str(n))
@@ -7940,7 +7944,7 @@ def _pr_rest_details(
                 "deletions": f.get("deletions", 0),
                 # xt.yaml đổi dòng khoá ngoại lệ cứng / PLAN.md đổi hiệu lực ủy quyền, so merge-base với head; không
                 # xác minh được → chạm.
-                **({"hard_key": True} if _touches_hard_key(f, repo, bottom, sha, prefix) else {}),
+                **({"hard_key": True} if _touches_hard_key(f, repo, bottom, sha, prefix, tip) else {}),
             }
             for f in files
         ],

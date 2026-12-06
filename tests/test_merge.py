@@ -630,7 +630,7 @@ class MergeDecisionTest(unittest.TestCase):
             self.assertFalse(xt._gated_file({"filename": "xt.yaml"}, "apps/web/"))  # xt.yaml gốc repo không áp vào
             with unittest.mock.patch.object(xt, "_hard_key_changed", return_value=True) as changed:
                 self.assertTrue(xt._touches_hard_key({"filename": "apps/web/xt.yaml"}, "o/r", "a", "b", "apps/web/"))
-                changed.assert_called_once_with("o/r", "a", "b", "apps/web/")
+                changed.assert_called_once_with("o/r", "a", "b", "apps/web/", "")
             with unittest.mock.patch.object(
                 xt, "_contents_read", return_value=("merge_hard_exceptions: human\n", False)
             ) as rd:
@@ -1087,6 +1087,28 @@ class MergeConfigTest(unittest.TestCase):
             xt._pr_rest("7")
         self.assertFalse([p for p in plain.paths() if "/compare/" in p])  # không có file cần so → không hỏi merge-base
 
+    def test_pr_rest_reads_merge_actor_at_target_tip(self):
+        """AUD-HAR-705: PR chỉ dời dòng `merge_actor: steward` (đáy = đầu PR) nhưng đầu nhánh đích HIỆN TẠI (đọc theo tên
+        nhánh `base.ref`, không phải `base.sha` cũ) đã `human` → `hard_key`; đầu nhánh đích vẫn steward → không."""
+
+        def enc(text: str) -> str:
+            body = base64.b64encode(text.encode()).decode()
+            return json.dumps({"type": "file", "path": "xt.yaml", "encoding": "base64", "content": body})
+
+        repo = FakeGh.REPO
+        for tip_text, hard in (("merge_actor: human\n", True), ("merge_actor: steward\nlint: x\n", False)):
+            raw = {
+                f"{repo}/pulls/7/files?per_page=100": json.dumps([{"filename": "xt.yaml", "additions": 1}]),
+                f"{repo}/compare/old...{FakeGh.SHA}?per_page=1": json.dumps({"merge_base_commit": {"sha": "mb"}}),
+                f"{repo}/contents/xt.yaml?ref=mb": enc("merge_actor: steward\nlint: x\n"),
+                f"{repo}/contents/xt.yaml?ref={FakeGh.SHA}": enc("lint: x\nmerge_actor: steward\n"),
+                f"{repo}/contents/xt.yaml?ref=rel/1.x": enc(tip_text),
+            }
+            gh = FakeGh(pull={"base": {"sha": "old", "ref": "rel/1.x"}}, raw=raw)
+            with self.subTest(tip=tip_text), gh.patch():
+                self.assertEqual(bool(xt._pr_rest("7")["files"][0].get("hard_key")), hard)
+                self.assertTrue([p for p in gh.paths() if p.endswith("/contents/xt.yaml?ref=rel/1.x")])
+
     def test_autonomy_is_min_of_working_tree_and_base(self):
         """D-033: sửa tại chỗ chỉ hạ được mức tự chủ; nâng phải qua PR đã merge vào nhánh đích; không có ref → L1."""
         (self.base / "xt.yaml").write_text("merge_autonomy: L3\n", encoding="utf-8")
@@ -1199,8 +1221,10 @@ class MergeConfigTest(unittest.TestCase):
         return fake
 
     def changed(self, f: dict, files: dict, broken: tuple = ()) -> bool:
+        """Đầu nhánh đích (`tip`, AUD-HAR-705) mặc định như đáy."""
+        files = {**{(p, "tip"): v for (p, r), v in files.items() if r == "base"}, **files}
         with unittest.mock.patch.object(xt, "_gh_one", side_effect=self.contents(files, broken)):
-            return xt._touches_hard_key(f, "repos/o/r", "base", "head")
+            return xt._touches_hard_key(f, "repos/o/r", "base", "head", "", "tip")
 
     def modified(self, before: str, after: str) -> bool:
         files = {(self.PLAN_FILE, "base"): before, (self.PLAN_FILE, "head"): after}
