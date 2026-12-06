@@ -7753,33 +7753,38 @@ def local_merge_conflicts(
 
 
 def rest_rollup(
-    runs: List[Dict[str, Any]], statuses: List[Dict[str, Any]], flows: Optional[Dict[int, str]] = None
+    runs: List[Dict[str, Any]],
+    statuses: List[Dict[str, Any]],
+    flows: Optional[Dict[int, str]] = None,
+    suites: Sequence[Any] = (),
 ) -> List[Dict[str, Any]]:
     """`statusCheckRollup` dạng GraphQL từ check-run + status REST của head, hàm thuần; `flows` = {id suite: workflow}.
     Nhiều bản cùng tên (re-run, suite mới của cùng workflow): chỉ bản còn hiệu lực (`_latest_checks`: suite mới hơn
     trước, rồi bắt đầu muộn nhất, id lớn nhất) — lần cũ đỏ từng che lần mới xanh (#58, AUD-HAR-038), bản `queued` treo
     của suite cũ từng giữ PR ở wait (#208), bản `skipped` của run nháp từng che run đủ (#1075). Check cùng tên của app
-    khác là check khác (AUD-CODE-007)."""
+    khác là check khác (AUD-CODE-007). `suites` = lần chạy của head (`xt_checks_rank.suite_runs`, AUD-HAR-743/744)."""
     _sibling_imports()
-    from xt_checks_rank import rest_entry
+    from xt_checks_rank import rest_checks
 
-    return _latest_checks([rest_entry(c, flows or {}) for c in runs]) + [
+    return _latest_checks(rest_checks(runs, flows or {}, suites)) + [
         {"__typename": "StatusContext", "context": s.get("context"), "state": str(s.get("state", "")).upper()}
         for s in statuses
     ]
 
 
-def _suite_flows(repo: str, sha: str, runs: List[Dict[str, Any]]) -> Dict[int, str]:
-    """{id suite: workflow} của head khi có tên check ở ≥ 2 suite (#1075); không đọc được → {} (chỉ xếp theo suite)."""
+def _suite_flows(repo: str, sha: str, runs: List[Dict[str, Any]]) -> Tuple[Dict[int, str], List[Any]]:
+    """({id suite: workflow}, lần chạy) của head khi có tên check ở ≥ 2 suite (#1075) hoặc check đỏ (AUD-HAR-744);
+    không đọc được (token thiếu `actions: read`) → rỗng (chỉ xếp theo suite)."""
     _sibling_imports()
-    from xt_checks_rank import shared_suites, suite_workflows
+    from xt_checks_rank import suite_runs, wants_runs
 
-    if not shared_suites(runs):
-        return {}
+    if not wants_runs(runs):
+        return {}, []
     try:
-        return suite_workflows(_gh_api(f"{repo}/actions/runs?head_sha={sha}&per_page=100", True))
+        suites = suite_runs(_gh_api(f"{repo}/actions/runs?head_sha={sha}&per_page=100", True))
     except (PrInputError, ValueError):
-        return {}
+        return {}, []
+    return {s.sid: s.flow for s in suites}, suites
 
 
 def _pr_checkout() -> RepoTarget:
@@ -7851,7 +7856,7 @@ def _pr_rest_details(
     statuses = [
         s for s in _gh_one(f"{repo}/commits/{sha}/status?per_page=100").get("statuses") or [] if isinstance(s, dict)
     ]
-    rollup = rest_rollup(runs, statuses, _suite_flows(repo, sha, runs))
+    rollup = rest_rollup(runs, statuses, *_suite_flows(repo, sha, runs))
     files = _gh_items(f"{repo}/pulls/{n}/files?per_page=100")
     # Làn derived (ADR-0087): chỉ PR chạm docs/derived/ mới hỏi thêm API; nội dung đọc như dữ liệu, không chạy mã PR.
     derived = _derived().lane(sys.modules[__name__], repo, pr, files) if DERIVED_MODULE.is_file() else None
