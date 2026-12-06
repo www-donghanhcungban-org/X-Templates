@@ -6637,7 +6637,7 @@ HARD_RISK_LABELS = {"risk:auth", "risk:payment", "risk:pii", "risk:crypto", "ris
 # Harness agent: "session"/"permission" ở đây là phiên/quyền của agent (`.claude/hooks/session-start.sh`), không phải
 # xác thực của ứng dụng — miễn nhóm "auth"; vẫn vào làn chuẩn qua "cổng/CI" (D-020).
 HARD_KEY = "merge_hard_exceptions"
-HARD_KEY_REASON = f"đổi `{HARD_KEY}`/`stage_approval`/`stage_approval_max`/`release_signoff`/`release_signoff_scale` hoặc nới `merge_actor` (human > steward > session) trong xt.yaml hoặc hiệu lực ủy quyền production trong PLAN.md (ADR-0020, ADR-0022, ADR-0069, ADR-0074, ADR-0130) — luôn người merge"
+HARD_KEY_REASON = f"đổi `{HARD_KEY}`/`stage_approval`/`stage_approval_max`/`release_signoff`/`release_signoff_scale`/`canary_*`, nới `merge_actor` (human > steward > session) hoặc nâng `merge_autonomy` trong xt.yaml hoặc hiệu lực ủy quyền production trong PLAN.md (ADR-0020, ADR-0022, ADR-0069, ADR-0074, ADR-0130, ADR-0136) — luôn người merge"
 TRUNCATED_REASON = (
     "danh sách file của PR bị cắt (quá giới hạn REST) — không xác minh được ủy quyền/khoá, luôn người merge"
 )
@@ -7414,10 +7414,8 @@ HARD_GATED_KEYS = (
     "worker_max_turns",
     "worker_max_parallel",
     "worker_max_reassign",
-    *("canary_envs", "canary_percent", "canary_window_minutes"),
-    *("canary_slo_p95_ms", "canary_slo_error_pct", "canary_slo_min_requests"),
-)  # khoá chỉ người đổi: ngoại lệ cứng (ADR-0020), quyền tự duyệt giai đoạn (ADR-0069), tự ký phát hành (ADR-0074), canary
-HARD_GATED_PREFIXES = ("canary_shift_", "canary_metrics_")  # khoá theo môi trường `canary_*_<env>` (ADR-0136 §2)
+)  # khoá chỉ người đổi: ngoại lệ cứng (ADR-0020), quyền tự duyệt giai đoạn (ADR-0069), tự ký phát hành (ADR-0074)
+HARD_GATED_PREFIXES = ("canary_",)  # mọi khoá canary, kể cả khoá thêm sau (ADR-0136 §2, AUD-HAR-754)
 
 
 def _hard_key_lines(text: str) -> List[str]:
@@ -7456,7 +7454,7 @@ def _hard_key_changed(repo: str, base_sha: str, head_sha: str, prefix: str = "")
     # Khoá lặp ở đầu PR: dời từng dòng (danh sách mỗi PR không đổi) vẫn đảo được thứ tự sau merge 3 chiều (review #105).
     if _hard_key_lines(before) != lines or _hard_key_repeated(lines):
         return True
-    # `merge_actor` (ADR-0130): chỉ PR NỚI khoá (head lỏng hơn đáy) cần người; thêm `steward`, siết sang `human` thì không.
+    # `merge_actor` (ADR-0130), `merge_autonomy` (ADR-0136 §5): chỉ PR NỚI/NÂNG (head lỏng hơn đáy) cần người, siết thì không.
     return bool(importlib.import_module("xt_merge_actor").loosened(sys.modules[__name__], before, after))
 
 
@@ -16140,7 +16138,7 @@ def _dev_write(base: Path, ledger: dict[str, Any]) -> None:
 
 
 def _deploy_authorized_head(
-    base: Path, env: str, commands: dict[str, str], ledger: dict[str, Any], env_pass: Optional[Tuple[str, ...]]
+    base: Path, env: str, config: dict[str, str], ledger: dict[str, Any], env_pass: Optional[Tuple[str, ...]]
 ) -> str:
     if env == "dev":
         return ""
@@ -16149,8 +16147,8 @@ def _deploy_authorized_head(
 
     head = _release_git_stdout(base, "rev-parse", "--verify", "HEAD").strip()
     origin = xt_deploy.production_authority(sys.modules[__name__], base, env, head, ledger)
-    cfg = origin.cfg or {}
-    if _deploy_commands(cfg, env) != commands or env_pass is None or deploy_env_pass(cfg) != env_pass:
+    # Cả cấu hình đọc trước khoá phải trùng bản nhánh chính vừa xác thực — kể cả `canary_*`/`merge_autonomy` (AUD-HAR-757).
+    if origin.cfg != config or env_pass is None:
         raise DeployError("cấu hình triển khai đổi trong lúc kiểm")
     return head
 
@@ -16240,7 +16238,7 @@ def _dev_execute(
     packed = _packed_preview(env, commands)
     ledger = read_deploy_ledger(base)
     env_pass = deploy_env_pass(config)
-    approved = _deploy_authorized_head(base, env, commands, ledger, env_pass)
+    approved = _deploy_authorized_head(base, env, config, ledger, env_pass)
     slot = ledger["envs"].get(env, {"current": None, "previous": None, "unknown": False})
     canary = None if explicit else _xd("canary_config", env, config, slot)  # None: đường cũ (SPEC-l4-canary S-816)
     current, previous = slot["current"], slot["previous"]

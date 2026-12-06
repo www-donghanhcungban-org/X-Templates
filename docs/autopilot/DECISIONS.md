@@ -2024,3 +2024,17 @@
 - Chọn: B: cho rollback chạy như hôm nay và ghi canary.state=rolled_back (kèm lý do) trong cùng bản ghi sổ
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 và 2 (an toàn, giữ đường lùi): rollback là hướng an toàn nhất của production; chặn nó (A) làm mất khả năng lùi — đột biến M6 ở review #1079 cho thấy đúng hậu quả (exit 2 'canary chưa có'); B đóng khe hở trạng thái cũ mà không thêm đường vào. deploy halt vẫn là kill switch riêng, không cần quyền deploy (T-5257)
 - Đường lùi: Thêm kiểm trong _dev_execute: sổ có canary.state=canary thì rollback exit 2 và trỏ deploy halt; gỡ phần ghi rolled_back
+
+### D-744 · 2026-12-06T00:04:51+00:00 · Kiểm canary_envs (dạng, thuộc deploy_envs, khác dev) chạy ở mọi mức và mọi env — gồm deploy run --env dev và dưới L4 — hay chỉ khi env thuộc canary_envs ở L4? (lát sửa nợ #1079)
+
+- Phương án: (1) A: chỉ kiểm khi mức ≥ L4 và env thuộc canary_envs (lỏng, sai dạng ở dưới L4 vẫn đi đường cũ) · (2) B: kiểm ở mọi mức và mọi env khi canary_envs có giá trị, sai thì exit 2 trước khi đụng đích
+- Chọn: B: kiểm ở mọi mức và mọi env khi canary_envs có giá trị, sai thì exit 2 trước khi đụng đích
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng và an toàn, cách hiểu chặt hơn): cấu hình canary sai dạng (prod,edge, PROD, [prod]) lặng lẽ đi đường cũ làm production lên thẳng 100% mà không qua canary; B phát hiện sớm, cùng luật D-741, test được. Giá phải trả: dự án khai canary_envs gồm dev bị chặn cả deploy run --env dev cho tới khi sửa khai báo — người gỡ được bằng cách sửa canary_envs. Khi canary_envs trống không đọc khoá nào (S-816)
+- Đường lùi: Giới hạn _canary_keys_problem về mức ≥ L4 và env thuộc canary_envs; gỡ test tương ứng
+
+### D-745 · 2026-12-06T00:04:52+00:00 · merge_autonomy: gác bằng HARD_GATED_KEYS (mọi đổi là ngoại lệ cứng, như ADR-0136 §5 ghi) hay chỉ khi PR NÂNG mức (hạ mức tự do), cùng luật chỉ-nới của merge_actor?
+
+- Phương án: (1) A: thêm merge_autonomy vào HARD_GATED_KEYS — mọi thay đổi, kể cả hạ mức, thành ngoại lệ cứng · (2) B: ngoại lệ cứng chỉ khi nâng mức hoặc lặp khoá (xt_merge_actor.autonomy_raised); hạ mức không bị giữ
+- Chọn: B: ngoại lệ cứng chỉ khi nâng mức hoặc lặp khoá (xt_merge_actor.autonomy_raised); hạ mức không bị giữ
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 và 2: nâng mức là nới quyền tự động nên cần giữ; hạ mức là thắt lại (máy tự hạ L4 về L3 khi lỗi lọt xấu đi, ADR-0136 §5) nên chặn nó làm mất đường lùi an toàn. B cùng luật loosened() của merge_actor, đơn giản và test được. Lệch chữ ADR-0136 §5 ('khoá đã nằm trong HARD_GATED_KEYS') nhưng đúng tinh thần; ghi lệch ở AUD-HAR-760/765, ADR không sửa (ADR cũ bất biến)
+- Đường lùi: Thêm merge_autonomy vào HARD_GATED_KEYS và gỡ autonomy_raised khỏi loosened()

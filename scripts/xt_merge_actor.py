@@ -76,10 +76,22 @@ def error(keys: dict[str, str]) -> str | None:
 def loosened(runtime: ModuleType, before: str, after: str) -> bool:
     """PR (xt.yaml ở đáy `before` → đầu `after`) nới khoá: hiệu lực ở đầu lỏng hơn ở đáy (human > steward > session;
     vắng = steward, lạ = human), hoặc khoá lặp ở đầu (dời dòng đảo được thứ tự sau merge 3 chiều — review #105). Thêm
-    `steward`, siết sang `human`, giữ nguyên → không cần người vì khoá này."""
-    hits = [m for m in map(runtime.YAML_KEY_RE.match, after.splitlines()) if m and m[1] == KEY]
+    `steward`, siết sang `human`, giữ nguyên → không cần người vì khoá này. Cùng luật cho `merge_autonomy`
+    (`autonomy_raised`)."""
     head, bottom = (actor_of(runtime._yaml_keys(text)) for text in (after, before))
-    return len(hits) > 1 or ACTORS.index(head) < ACTORS.index(bottom)
+    loose = _repeated(runtime, after, KEY) or ACTORS.index(head) < ACTORS.index(bottom)
+    return loose or autonomy_raised(runtime, before, after)
+
+
+def _repeated(runtime: ModuleType, text: str, key: str) -> bool:
+    return sum(1 for m in map(runtime.YAML_KEY_RE.match, text.splitlines()) if m and m[1] == key) > 1
+
+
+def autonomy_raised(runtime: ModuleType, before: str, after: str) -> bool:
+    """PR nâng `merge_autonomy` (mức hiệu lực ở đầu cao hơn ở đáy, cùng `_autonomy`: vắng = L1, lạ = L1) hoặc khoá lặp ở
+    đầu → cần người (ADR-0136 §5: lên mức do chủ khai). Hạ mức, giữ nguyên → không: hạ là siết (`merge_autonomy_level`)."""
+    head, bottom = (runtime._autonomy(runtime._yaml_keys(text))[0] for text in (after, before))
+    return _repeated(runtime, after, "merge_autonomy") or head > bottom
 
 
 def has_steward(base: Path) -> bool:

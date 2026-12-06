@@ -1278,6 +1278,15 @@
     "AUD-HAR-745",
     "AUD-HAR-746"
    ]
+  },
+  {
+   "reason": "Review #1079: so cấu hình triển khai với nhánh chính (757), kiểm `canary_envs`/khoá canary (758), `deploy rollback` không rẽ canary (759) là trình tự của lệnh `xt.py deploy`, không phải quyết định guard/PR/CI mà corpus mô phỏng; nâng `merge_autonomy` là ngoại lệ cứng (760) nằm ở `_hard_key_changed` đọc nội dung xt.yaml hai đầu PR qua REST, còn corpus `pr.json` chỉ nhận cờ `hard_key` đã tính sẵn; ca hồi quy: python3 -m unittest tests.test_deploy_prod tests.test_merge_actor.",
+   "ids": [
+    "AUD-HAR-757",
+    "AUD-HAR-758",
+    "AUD-HAR-759",
+    "AUD-HAR-760"
+   ]
   }
  ]
 }

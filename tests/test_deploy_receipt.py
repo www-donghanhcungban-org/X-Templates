@@ -377,17 +377,18 @@ class DeployStatusTest(TmpRepoCase):
         self.assert_error("envs.prod")
 
     def test_canary_keys_are_human_only(self):
-        # SPEC-l4-canary §2.1: mọi khoá `canary_*` thuộc HARD_GATED_KEYS, kể cả khoá theo môi trường.
+        # SPEC-l4-canary §2.1: mọi khoá `canary_*` thuộc HARD_GATED_KEYS, kể cả khoá theo môi trường và khoá thêm sau
+        # (`canary_slo_p99_ms`, AUD-HAR-754) — gác theo tiền tố, không theo danh sách tên.
         conf = (
             "canary_envs: prod\ncanary_percent: 10\ncanary_window_minutes: 30\ncanary_slo_p95_ms: 300\n"
             "canary_slo_error_pct: 1\ncanary_slo_min_requests: 100\ncanary_shift_prod: ./shift\n"
-            "canary_metrics_prod: ./metrics\ncanary_note: x\nstage_approval: agent\n"
+            "canary_metrics_prod: ./metrics\ncanary_slo_p99_ms: 9\nstage_approval: agent\ncanaryx: 1\n"
         )
         lines = xt._hard_key_lines(conf)
         self.assertEqual(
-            [line.split("=")[0] for line in lines[:-1]], [ln.split(":")[0] for ln in conf.splitlines()[:8]]
+            [line.split("=")[0] for line in lines[:-1]], [ln.split(":")[0] for ln in conf.splitlines()[:9]]
         )
-        self.assertEqual((len(lines), lines[-1], lines[6]), (9, "stage_approval=agent", "canary_shift_prod=./shift"))
+        self.assertEqual((len(lines), lines[-1], lines[6]), (10, "stage_approval=agent", "canary_shift_prod=./shift"))
         self.assertFalse(xt._hard_key_repeated(lines))
         self.assertTrue(xt._hard_key_repeated(xt._hard_key_lines("canary_shift_prod: a\ncanary_shift_prod: b\n")))
         self.assertFalse(xt._hard_key_repeated(xt._hard_key_lines("canary_shift_prod: a\ncanary_shift_edge: b\n")))

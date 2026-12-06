@@ -125,12 +125,14 @@ class ProductionDeployTest(GithubFixture, ReleaseCase):
         self.assertEqual(self.call()["result"], "deployed")
 
     def test_env_outside_canary_envs_keeps_the_old_path(self):
+        config = self.repo / "xt.yaml"
+        config.write_text(config.read_text().replace("deploy_envs: dev prod\n", "deploy_envs: dev prod edge\n"))
         self.canary_keys("merge_autonomy: L4\ncanary_envs: edge\n")
         self.assertEqual(self.call()["result"], "deployed")
 
     def test_canary_hook_at_l4_refuses_before_touching_the_target(self):
         # L4 + env thuộc canary_envs → điểm cắm canary; tới khi T-5255 làm trình tự thật thì từ chối, không đụng đích.
-        self.canary_keys("merge_autonomy: L4\ncanary_envs: dev prod\ncanary_percent: 10\n")
+        self.canary_keys("merge_autonomy: L4\ncanary_envs: prod\ncanary_percent: 10\n")
         before = json.loads(self.ledger.read_text())
         self.assertIn("T-5255", self.call(rc=2))
         self.assertFalse((self.state / "calls").exists())
@@ -138,7 +140,7 @@ class ProductionDeployTest(GithubFixture, ReleaseCase):
 
     def test_canary_hook_returns_what_the_canary_sequence_returns(self):
         # Giao ước điểm cắm cho T-5255: `canary_run` nhận driver đã chuẩn bị và khoá canary; (receipt, ok) đi thẳng ra CLI.
-        self.canary_keys("merge_autonomy: L4\ncanary_envs: prod\ncanary_percent: 10\n")
+        self.canary_keys("merge_autonomy: L4\ncanary_envs: prod\ncanary_percent: 10\ncanary_shift_prod: ./shift\n")
         seen = {}
 
         def sequence(core, driver, ledger, slot, target, receipt, config):
@@ -147,8 +149,61 @@ class ProductionDeployTest(GithubFixture, ReleaseCase):
 
         with mock.patch("xt_deploy.canary_run", side_effect=sequence):
             self.assertEqual(self.call()["result"], "deployed")
-        self.assertEqual((seen["env"], seen["config"]), ("prod", {"canary_envs": "prod", "canary_percent": "10"}))
+        config = {"canary_envs": "prod", "canary_percent": "10", "canary_shift_prod": "./shift"}
+        self.assertEqual((seen["env"], seen["config"]), ("prod", config))
         self.assertFalse((self.state / "calls").exists())
+
+    def test_bad_canary_keys_refuse_before_touching_the_target_at_any_level(self):
+        # AUD-HAR-758, AUD-HAR-754 (SPEC-l4-canary S-809, §6): `canary_envs` sai hay khoá `canary_*` lạ → exit 2 nêu khoá,
+        # không lặng lẽ lên 100% bằng đường cũ; tách như `deploy_envs` (khoảng trắng).
+        self.canary_keys("")
+        config = self.repo / "xt.yaml"
+        base = config.read_text()
+        before = json.loads(self.ledger.read_text())
+        bad_envs = ("prod,edge", "prod, edge", "[prod]", "PROD", "dev prod", "prod edge")
+        cases = [(level, f"canary_envs: {v}\n", "canary_envs") for v in bad_envs for level in ("L4", "L3")]
+        cases.append(("L4", "canary_envs: prod\ncanary_slo_p99_ms: 200\n", "canary_slo_p99_ms"))
+        cases.append(("L3", "canary_envs: prod\ncanary_shift_Prod: x\n", "canary_shift_Prod"))
+        for level, extra, named in cases:
+            with self.subTest(level=level, extra=extra):
+                config.write_text(f"{base}merge_autonomy: {level}\n{extra}")
+                self.publish_fixture()
+                self.assertIn(named, self.call(rc=2))
+                self.assertIn(named, self.call("dev", rc=2))
+                self.assertFalse((self.state / "calls").exists())
+                self.assertEqual(json.loads(self.ledger.read_text()), before)
+
+    def test_canary_keys_are_compared_with_the_authorized_main_branch(self):
+        # AUD-HAR-757: cấu hình đọc trước khoá bỏ `canary_envs`, rồi cây được trả lại bản nhánh chính trước khi kiểm
+        # quyền → khoá canary lệch bản đã xác thực: từ chối, không bỏ canary để lên 100%.
+        self.canary_keys("merge_autonomy: L4\ncanary_envs: prod\ncanary_percent: 10\n")
+        config = self.repo / "xt.yaml"
+        main_text = config.read_text()
+        config.write_text(main_text.replace("canary_envs: prod\n", ""))
+        real = xt._dev_preflight
+
+        def preflight(base, env, cfg):
+            out = real(base, env, cfg)
+            config.write_text(main_text)
+            return out
+
+        with mock.patch.object(xt, "_dev_preflight", preflight):
+            self.assertIn("cấu hình triển khai đổi", self.call(rc=2))
+        self.assertFalse((self.state / "calls").exists())
+
+    def test_rollback_at_l4_on_a_canary_env_restores_the_previous_digest(self):
+        # AUD-HAR-759: `deploy rollback` không rẽ sang canary — L4 + env thuộc `canary_envs` vẫn lùi được production.
+        self.enterContext(mock.patch.dict(os.environ, {"DEPLOY_TEST_HOST_ONLY": "fixture"}))
+        a = self.candidate(b"A")
+        self.assertEqual(self.call()["result"], "deployed")
+        self.candidate(b"B")
+        self.assertEqual(self.call()["result"], "deployed")
+        config = self.repo / "xt.yaml"
+        config.write_text(config.read_text() + "merge_autonomy: L4\ncanary_envs: prod\ncanary_percent: 10\n")
+        self.publish_fixture()
+        out = self.call(op="rollback")
+        self.assertEqual((out["result"], out["served_digest"]), ("rolled_back", a["served_digest"]))
+        self.assertEqual((self.state / "live.bin").read_bytes(), b"A")
 
     def test_running_canary_refuses_a_second_deploy_at_any_level(self):
         # SPEC-l4-canary S-810: một canary mỗi môi trường — kể cả khi mức đã hạ khỏi L4.
@@ -360,7 +415,7 @@ class ProductionDeployTest(GithubFixture, ReleaseCase):
             mock.patch.object(xt_deploy, "production_authority", return_value=clean),
             self.assertRaisesRegex(xt.DeployError, "cấu hình"),
         ):
-            xt._deploy_authorized_head(self.repo, "prod", commands, {}, ())
+            xt._deploy_authorized_head(self.repo, "prod", {"deploy_env_pass": ""}, {}, ())
         driver = xt.DevPreview(
             self.repo, self.state, 1, {"head": "b" * 40, "digest": "a" * 64}, "", approved_head="c" * 40
         )

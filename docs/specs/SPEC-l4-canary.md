@@ -4,7 +4,7 @@
 |---|---|
 | ID tính năng | L4-CANARY (T-5253…T-5258) — D-715, D-739 |
 | Trạng thái | Approved for implementation (phiên chính tự duyệt, ADR-0008 — D-739) |
-| Phiên bản | 1.1 — hợp đồng chốt trước task mã; quyết định kiến trúc ở [ADR-0136](../adr/0136-l4-canary-in-fence.md), spec này không chép lại |
+| Phiên bản | 1.2 — hợp đồng chốt trước task mã; quyết định kiến trúc ở [ADR-0136](../adr/0136-l4-canary-in-fence.md), spec này không chép lại |
 | Nền | [SPEC-factory-deploy](SPEC-factory-deploy.md) (sổ, quyền, trình tự `deploy run`) · `xt_field.py` (số đo field) |
 | Kế hoạch | [PLAN-l4-canary](../autopilot/PLAN-l4-canary-2026-12-03.md) T-5254…T-5258 |
 
@@ -32,6 +32,9 @@ Mọi khoá dưới đây thuộc `HARD_GATED_KEYS` (ADR-0136 §2). Cổng SLO �
 
 Khung không biết bộ cân tải hay hệ giám sát nào: mọi thứ nằm trong lệnh của dự án (như §2.1 của SPEC-factory-deploy).
 `canary_*` có `canary_envs` nhưng thiếu khoá bắt buộc nào → `deploy run` exit 2, nêu khoá.
+`canary_envs` có giá trị mà tên sai (không khớp `[a-z][a-z0-9]{0,15}`, ngoài `deploy_envs`, là `dev`) hoặc có khoá `canary_*`
+không thuộc bảng trên → `deploy run` exit 2 ở mọi mức và mọi môi trường, trước khi đụng đích (khoá thêm sau phải được khung
+nhận ra trước khi có hiệu lực). Mọi khoá có tiền tố `canary_` thuộc `HARD_GATED_KEYS` (gác theo tiền tố).
 
 ### 2.2 Lệnh
 | Lệnh | Việc | Exit |
@@ -220,3 +223,4 @@ bất cứ lúc nào thấy canary đỏ mà cổng chưa quyết. `halt_failed`
 |---|---|---|---|
 | 1 | 2026-12-05 | tạo theo ADR-0136: khoá `canary_*`, trình tự, cổng SLO, kill switch, sổ, S-801…S-816 | D-739 |
 | 1.1 | 2026-12-06 | dưới L4 mà khai `canary_envs` → exit 2 (S-817); số đo chỉ ở sự kiện, `percent` 100 khi `promoted`; rollback khi đang canary ghi `rolled_back` (S-818) | D-741, D-742, D-743 |
+| 1.2 | 2026-12-06 | làm rõ §2.1: `canary_envs` sai hoặc khoá `canary_*` lạ → exit 2 ở mọi mức; gác theo tiền tố (rà #1079, AUD-HAR-758, AUD-HAR-754) | D-744 |
