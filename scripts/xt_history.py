@@ -4,7 +4,8 @@
 `export` gộp bản ghi mới thành shard tháng `research/data/history/<lớp-máy>-YYYY-MM.jsonl` (khử trùng, idempotent);
 `ci-import` nhập lịch sử chạy CI từ `gh run list --json` vào shard lớp `ci`; `summary` in bảng theo tác vụ và lớp máy.
 Mọi chuỗi đi qua `xt.redact`; không ghi hostname, đường dẫn hay argv thô. Lớp máy là `cpu<số CPU phần cứng>` nên số
-6 CPU và 20 CPU không lẫn nhau. `record` fail-open: lỗi ghi không bao giờ làm đỏ cổng."""
+6 CPU và 20 CPU không lẫn nhau. `record` fail-open: lỗi ghi không bao giờ làm đỏ cổng. Sổ và shard mặc định theo gốc dự án, không theo thư mục hiện tại.
+`XT_HISTORY=off` tắt ghi; ở CI (`CI` đặt) `dev-task.sh` cũng không ghi. Cột `phase` là pha cuối `dev-task.sh` đã vào."""
 
 from __future__ import annotations
 
@@ -110,8 +111,19 @@ def git_branch(run: Runner = subprocess.run) -> str:
     return str(done.stdout).strip() or baseline.UNKNOWN
 
 
+def script_root(script: Path) -> Path:
+    """Gốc dự án suy từ vị trí script: cha của `scripts/`, hoặc cha của `.xtemplates/` khi cài ở dự án đích."""
+    root = script.resolve().parent.parent
+    return root.parent if root.name == ".xtemplates" else root
+
+
+def project_root(env: Mapping[str, str]) -> Path:
+    """Gốc dự án (không theo thư mục hiện tại): `CLAUDE_PROJECT_DIR` nếu có, không thì theo vị trí script."""
+    return Path(env.get("CLAUDE_PROJECT_DIR") or script_root(Path(__file__)))
+
+
 def ledger_path(env: Mapping[str, str]) -> Path:
-    return Path(env.get("XT_HISTORY_FILE") or LEDGER)
+    return Path(env.get("XT_HISTORY_FILE") or project_root(env) / LEDGER)
 
 
 def append_line(path: Path, rec: Mapping[str, Any]) -> None:
@@ -200,10 +212,15 @@ def update_shards(recs: Iterable[dict[str, Any]], shard_dir: Path) -> int:
     return changed
 
 
+def shard_dir(args: argparse.Namespace, env: Mapping[str, str]) -> Path:
+    """`--out` nếu có, không thì thư mục shard theo gốc dự án (không theo thư mục hiện tại)."""
+    return Path(args.out) if args.out else project_root(env) / SHARD_DIR
+
+
 def cmd_export(args: argparse.Namespace, env: Mapping[str, str] = os.environ) -> int:
     recs = read_lines(ledger_path(env))
     try:
-        changed = update_shards(recs, Path(args.out))
+        changed = update_shards(recs, shard_dir(args, env))
     except OSError as exc:
         print(f"xuất lỗi: {exc.__class__.__name__}", file=sys.stderr)
         return 1
@@ -259,11 +276,11 @@ def fetch_runs(limit: int, run: Runner = subprocess.run) -> list[Any]:
     return data
 
 
-def cmd_ci_import(args: argparse.Namespace, run: Runner = subprocess.run) -> int:
+def cmd_ci_import(args: argparse.Namespace, run: Runner = subprocess.run, env: Mapping[str, str] = os.environ) -> int:
     try:
         runs = fetch_runs(args.limit, run)
         recs = [rec for item in runs if (rec := ci_record(item))]
-        changed = update_shards(recs, Path(args.out))
+        changed = update_shards(recs, shard_dir(args, env))
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         print(f"ci-import lỗi: {exc.__class__.__name__}", file=sys.stderr)
         return 1
@@ -307,7 +324,7 @@ def format_table(rows: Sequence[Sequence[str]]) -> str:
 
 
 def cmd_summary(args: argparse.Namespace, env: Mapping[str, str] = os.environ) -> int:
-    recs = [r for r in load_all(Path(args.out), ledger_path(env)) if "task" in r]
+    recs = [r for r in load_all(shard_dir(args, env), ledger_path(env)) if "task" in r]
     if not recs:
         print("summary: chưa có bản ghi")
         return 0
@@ -330,7 +347,7 @@ def build_parser() -> argparse.ArgumentParser:
         ("summary", "bảng theo tác vụ và lớp máy"),
     ):
         sp = sub.add_parser(name, help=text)
-        sp.add_argument("--out", default=str(SHARD_DIR), help="thư mục shard")
+        sp.add_argument("--out", default=None, help="thư mục shard (mặc định research/data/history ở gốc dự án)")
         if name == "ci-import":
             sp.add_argument("--limit", type=int, default=200)
     return p
