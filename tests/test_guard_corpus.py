@@ -342,7 +342,8 @@ class GuardCorpusFixesTest(unittest.TestCase):
         self.assertEqual(self.dec("find . -name x -print <<'E'\ngit reset --hard\nE"), "")  # không -exec
 
     def test_paren_in_quotes_inside_command_substitution(self) -> None:
-        """D-764: `(` trong nháy bên trong `$(…)` không phải ngoặc; đổi cách đọc không mở lệnh nguy hiểm kèm theo."""
+        """D-764: `(` trong nháy bên trong `$(…)` không phải ngoặc. `"` trong `'…'` bên trong `"$(…)"` làm shlex đọc lệch
+        bash (nuốt lệnh đứng giữa) — chặn, cả khi không có ngoặc (rà T-5307)."""
         for cmd in (
             "git log --grep \"$(echo 'feat(up')\" --oneline -3",
             "echo \"$(grep -n 'def addon(' scripts/xt.py | cut -d: -f1)\"",
@@ -360,6 +361,11 @@ class GuardCorpusFixesTest(unittest.TestCase):
             'echo "$(echo \'(\' # )" ; rm -rf ~ )"',
             "git push origin \"$(echo 'x(' >/dev/null; echo main)\"",
             'sed -n "$(grep -n x f | cut -d: -f1)p" f',  # script sed động: GNU sed `e`/`w` chạy lệnh, ghi tệp
+            "echo \"$(echo '\"(' )\" ; rm -rf ~ ; echo \\'",
+            "git log --grep \"$(echo '\"(')\" ; git reset --hard HEAD~1 ; echo \\'",
+            "echo \"$(printf '%s' '(\"')\" && git clean -fdx && echo \\'",
+            "echo \"$(echo '\"' )\" ; rm -rf ~ ; echo \\'",
+            "echo \"$(echo '\"' )\" ; git branch -D main ; echo \\'",
         ):
             with self.subTest(cmd):
                 self.assertEqual(self.dec(cmd), "deny")

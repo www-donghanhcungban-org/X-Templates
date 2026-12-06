@@ -4887,23 +4887,23 @@ NESTED_QUOTE_WHY = (
 
 
 def _nested_quote_why(cmd: str) -> str:
-    """`'` nằm trong nháy kép mà nháy kép đó nằm trong `$(…)` của một nháy kép khác (`"$(echo "it's")"`). Quét tuyến tính
-    với ngăn xếp ngữ cảnh: `c` mã, `d` nháy kép, `s` thay lệnh/ngoặc; thân heredoc đã bỏ."""
-    text, stack, i = strip_heredocs(cmd), ["c"], 0
+    """`'` trong nháy kép trong `$(…)` của nháy kép khác (`"$(echo "it's")"`), hoặc `"` trong `'…'` trong `"$(…)"`
+    (D-764). Ngăn xếp `c` mã, `d` nháy kép, `s` thay lệnh; thân heredoc bỏ như `_ShellScan` (chữ của `<<'EOF'`)."""
+    text, stack, i = _fold_heredocs(cmd, True), ["c"], 0
     try:  # số `'` lẻ: shlex lỗi, nhánh tách thô của AUD-SEC-656 xử lý
         shlex.split(text)
     except ValueError:
         return ""
     while i < len(text):
         ch, top = text[i], stack[-1]
-        if top == "d" and ch == "'" and "d" in stack[:-1]:
+        end = max(text.find("'", i + 1), i) if ch == "'" else i  # `'` không đóng (thân heredoc): đoạn rỗng, như cũ
+        if ch == "'" and "d" in stack[: -1 if top == "d" else None] and (top == "d" or '"' in text[i + 1 : end]):
             return NESTED_QUOTE_WHY
         if ch == "\\":
             i += 2
             continue
         if top != "d" and ch == "'":
-            end = text.find("'", i + 1)
-            i = len(text) if end < 0 else end + 1
+            i = len(text) if end == i else end + 1
             continue
         if ch == '"':
             stack.pop() if top == "d" else stack.append("d")
@@ -18613,7 +18613,7 @@ def _dollar_spans(cmd: str, ansi: bool = True) -> List[Span]:
     """`$(…)` ngoài nháy đơn; `ansi=False`: cách đọc cũ, `$'…'` như nháy đơn thường (`_span_readings`)."""
     out, quote, i = list[Span](), "", 0
     pairs = _paren_pairs(cmd) if "$((" in cmd else {}
-    exact = _code_paren_pairs(v) if ansi and "\n" not in cmd and not (v := _CodeView(cmd)).why else {}  # một dòng
+    exact = {} if not ansi or "\n" in cmd or "$(" not in cmd or (v := _CodeView(cmd)).why else _code_paren_pairs(v)
     while i < len(cmd):
         c = cmd[i]
         skip = 0 if quote or not ansi else _dollar_quote_end(cmd, i)
