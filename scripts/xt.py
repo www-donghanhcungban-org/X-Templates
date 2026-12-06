@@ -5978,12 +5978,13 @@ def _doctor_harness_settings(base: Path) -> List[Finding]:
             )
         model = data.get("model")
         alias = isinstance(model, str) and model.strip().lower() in MODEL_ALIASES_OK
-        if isinstance(model, str) and model.strip() and not alias and model_family(model) not in MODEL_TABLE.by_alias:
+        claude = __import__("xt_review_ceiling").claude_families(MODEL_TABLE)  # bảng rỗng → [] → bỏ qua (AUD-HAR-731)
+        if isinstance(model, str) and model.strip() and not alias and claude and model_family(model) not in claude:
             out.append(
                 Finding(
                     "orchestration",
                     "warn",
-                    f".claude/{name}: `model` ngoài họ của khung ({', '.join(MODEL_TABLE.by_alias)}) — bỏ khoá hoặc dùng tầng"
+                    f".claude/{name}: `model` ngoài họ của khung ({', '.join(claude)}) — bỏ khoá hoặc dùng tầng"
                     " của khung (LOOP-HARNESS-032, LOOP-ORCH-019)",
                 )
             )

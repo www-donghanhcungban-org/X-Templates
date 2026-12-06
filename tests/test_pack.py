@@ -133,6 +133,9 @@ class PackTest(unittest.TestCase):
             (s / name).write_text("X = 1\n", encoding="utf-8")
         (s / "xt_checks").mkdir()
         (s / "xt_checks" / "__init__.py").touch()
+        table = s.parent / xt_pack.TABLE_MEMBER  # bản phát hành đòi bảng bậc (AUD-HAR-734)
+        table.parent.mkdir(parents=True)
+        table.write_text("{}", encoding="utf-8")
         return s
 
     def test_strict_requires_each_package_directory_and_initializer(self):
@@ -158,6 +161,10 @@ class PackTest(unittest.TestCase):
         xt_pack.build_bytes(s, strict=True)
         (self.tmp / "VERSION").unlink()
         with self.assertRaisesRegex(xt_pack.PackError, "VERSION"):
+            xt_pack.build_bytes(s, strict=True)
+        (self.tmp / "VERSION").write_text("9.9.9\n", encoding="utf-8")
+        (s.parent / xt_pack.TABLE_MEMBER).unlink()
+        with self.assertRaisesRegex(xt_pack.PackError, "model-tiers.json"):
             xt_pack.build_bytes(s, strict=True)
 
     def test_failed_build_leaves_no_temp_file(self):
