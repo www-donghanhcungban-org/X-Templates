@@ -41,6 +41,10 @@ class MissingSiblingTest(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(ModuleNotFoundError):
                 run_with(ModuleNotFoundError("x", name=name))
 
+    def test_xt_debug_keeps_the_traceback(self):
+        with mock.patch.dict(xt.os.environ, {"XT_DEBUG": "1"}), self.assertRaises(ModuleNotFoundError):
+            run_with(ModuleNotFoundError("No module named 'xt_deploy'", name="xt_deploy"))
+
     def test_real_deploy_command_without_xt_deploy(self):
         """Giả thiếu tệp thật: `_xd` nạp `xt_deploy` mà import ném ModuleNotFoundError."""
         real = xt.importlib.import_module

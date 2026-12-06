@@ -23582,8 +23582,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         )
         print(f"✗ {why}", file=sys.stderr)
         return 2
-    except ModuleNotFoundError as exc:  # cài dở: thiếu `xt_*` → exit 2 + lời nhắc
-        if not (exc.name or "").startswith("xt_"):
+    except ModuleNotFoundError as exc:  # cài dở: thiếu `xt_*` → exit 2 + lời nhắc; XT_DEBUG=1 để xem traceback
+        if os.environ.get("XT_DEBUG") or not (exc.name or "").startswith("xt_"):
             raise
         print(f"✗ thiếu mô-đun {exc.name} cạnh xt.py — cài lại khung (install.py)", file=sys.stderr)
         return 2
