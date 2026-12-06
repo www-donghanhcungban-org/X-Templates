@@ -335,39 +335,56 @@ def _worktree_evidence(rel: str, root: str) -> bool:
     pres = ["/".join(parts[:i]) or "/" for i, p in enumerate(parts) if p == ".autopilot"]
     tops = itertools.chain(pres, (t for pre in pres if GLOB_RE.search(pre) for t in globmod.iglob(pre)))
     mine = _git_common(os.path.dirname(_project_dotgit(root))) if parts else ""
-    ok = {mine, ""} if mine and _new_tree_cmd(root, mine) else {mine}
-    return bool(mine) and any(_git_common(t) in ok for t in itertools.islice(tops, OUTSIDE_SCAN_MAX))
+    commons = (_git_common(t) for t in itertools.islice(tops, OUTSIDE_SCAN_MAX))
+    return bool(mine) and any(g == mine or not g and _new_tree_cmd(root, mine) for g in commons)
 
 
 def _new_tree_cmd(root: str, mine: str) -> bool:
     """T-5295 (AUD-HAR-670/671/672, D-611): lệnh (mọi tầng `SHADOW`) dựng được gốc worktree cùng `git-common-dir` mà lúc
     guard xét chưa có — danh sách ĐÓNG: tầng chỉ gồm `TREE_INERT` thì không; tầng khác: chữ `worktree add|move`/`alias.`
-    hay một lệnh đơn `_tree_maker`."""
-    for c in SHADOW.get():
-        argvs = [a for a in _nested_argvs(c, 0) if a]
-        if _inert_cmd(c, argvs):
-            continue
-        moved = any(a[0] in ("cd", "pushd", "popd") for a in argvs)
-        if WORKTREE_NEW_RE.search(re.sub(r"[\"'\\]", "", c)) or any(_tree_maker(a, root, mine, moved) for a in argvs):
-            return True
-    return False
+    hay một lệnh đơn `_tree_maker`. Chỉ tính khi có gốc chưa là repo; nhớ trong một quyết định (`CWDS_MEMO`, khoá theo
+    `root`, `mine` và các tầng `SHADOW`) — mỗi đích `.autopilot/` không phân tích lại cả lệnh."""
+    memo, key = CWDS_MEMO.get(), (("\0new-tree", root, mine, *SHADOW.get()), (), None)
+    if memo is not None and key in memo:
+        return bool(memo[key])
+    found = any(_new_tree_layer(c, root, mine) for c in SHADOW.get())
+    if memo is not None:
+        memo[key] = found
+    return found
+
+
+def _new_tree_layer(c: str, root: str, mine: str) -> bool:
+    """Một tầng `c` của `_new_tree_cmd`."""
+    argvs = [a for a in _nested_argvs(c, 0) if a]
+    if _inert_cmd(c, argvs):
+        return False
+    moved = any(a[0] in ("cd", "pushd", "popd") for a in argvs)
+    named = bool(WORKTREE_NEW_RE.search(re.sub(r"[\"'\\]", "", c)))
+    return named or any(_tree_maker(a, root, mine, moved) for a in argvs)
 
 
 def _inert_cmd(c: str, argvs: List[List[str]]) -> bool:
-    """Mọi lệnh đơn của `c` (cả lồng, sau gán/trình bọc) thuộc `TREE_INERT`: chữ trong lệnh là dữ liệu (T-5295)."""
+    """Mọi lệnh đơn của `c` (cả lồng, sau gán/trình bọc) thuộc `TREE_INERT`: chữ trong lệnh là dữ liệu (T-5295). Có thay
+    lệnh/thay tiến trình (`TREE_LIVE`) ở bất kỳ đâu, kể cả trong nháy, thì không: bash đánh giá chỉ số mảng của
+    `test -v`/`printf -v` và chữ nháy có thể được đánh giá lại (AUD-SEC-249)."""
     return (
-        _raw_tokens(c) is not None and {posixpath.basename((_strip_prefixes(a) or a)[0]) for a in argvs} <= TREE_INERT
+        not any(s in c for s in TREE_LIVE)
+        and _raw_tokens(c) is not None
+        and {posixpath.basename((_strip_prefixes(a) or a)[0]) for a in argvs} <= TREE_INERT
     )
 
 
 def _tree_maker(a: List[str], root: str, mine: str, moved: bool) -> bool:
-    """Git có lệnh con ngoài `GIT_BUILTINS` (alias, `$x`; 64 từ chưa thấy lệnh con → tính) hay `worktree` với việc ngoài
-    `WORKTREE_READ`; mv/cp/rsync/ln chép/dời cây cùng repo, đối số chưa giải hay quá `OUTSIDE_SCAN_MAX` (`_same_tree`)."""
+    """Git (cả dạng gạch nối `git-worktree` mà `_git_words` biết) có lệnh con ngoài `GIT_BUILTINS` (alias, `$x`; 64 từ
+    chưa thấy lệnh con → tính) hay `worktree` với việc ngoài `WORKTREE_READ`; mv/cp/rsync/ln chép/dời cây cùng repo, đối
+    số chưa giải hay quá `OUTSIDE_SCAN_MAX` (`_same_tree`)."""
     names = [posixpath.basename(w) for w in a]
     cp = next((i for i, n in enumerate(names) if n in ("mv", "cp", "rsync", "ln")), len(a))
     words = [x for x in a[cp + 1 :] if x[:1] != "-"]
     gits = [
-        [*_strip_git_global_opts(a[i : i + 64])[1:], "?"[: len(a) > i + 64]] for i, n in enumerate(names) if n == "git"
+        [*_strip_git_global_opts(a[i : i + 64])[1:], "?"[: len(a) > i + 64]]
+        for i, n in enumerate(names)
+        if n == "git" or _git_dashed_builtin(n)
     ]
     acts = [next((w for w in g[1:] if w[:1] != "-"), "") * (g[0] == "worktree") for g in gits]
     bad = any(g[0] and g[0] not in GIT_BUILTINS for g in gits) or any(w not in WORKTREE_READ for w in acts)
@@ -1734,7 +1751,8 @@ STRICT_LIVE = (
     (FUNSUB_RE, FUNSUB_WHY),
 )
 # Chữ thô (cả trong nháy): chuỗi nháy gán vào biến có thể được đánh giá lại khi số học.
-STRICT_RAW = ((re.compile(r"\w\[[^\]\n]*\$\((?!\()"), "thay lệnh trong chỉ số mảng (AUD-SEC-249)"),)
+# Backtick như `$(` (lượt rà T-5295): `test -v 'a[`…`]'`, `printf -v`, `[ -v` cũng đánh giá chỉ số.
+STRICT_RAW = ((re.compile(r"\w\[[^\]\n]*(?:\$\((?!\()|`)"), "thay lệnh trong chỉ số mảng (AUD-SEC-249)"),)
 # `tokenize` thay `$IFS` trên toàn chuỗi, kể cả script nháy của shell lồng (`bash -c '…$IFS…'`, ghép nháy `'"'"'`): guard
 # nhận script đã đổi. `$IFS` ở đâu cũng vậy (cả trong nháy) mà lệnh có gọi shell/`eval` → chặn; thân commit nhắc `$IFS`
 # không gọi shell thì vẫn chạy.
@@ -10675,6 +10693,8 @@ GLOB_RE = re.compile(r"[*?\[]")
 HOME_REF_RE = re.compile(r"^(\$HOME|\$\{HOME\})(?=/|$)")
 WORKTREE_NEW_RE = re.compile(r"\bworktree\s+(?:add|move)\b|\balias\.")  # đích chưa là worktree lúc guard xét
 TREE_INERT = frozenset("echo printf true false : test [ mkdir touch cat ls pwd".split())  # không chạy chữ: dữ liệu
+# thay lệnh/tiến trình ở bất kỳ đâu (cả trong nháy): tầng không còn là dữ liệu (lượt rà T-5295)
+TREE_LIVE = ("`", "$(", "${", "<(", ">(")
 WORKTREE_READ = frozenset({"", "list", "prune", "lock", "unlock", "remove"})  # việc `git worktree` không dựng gốc mới
 
 
@@ -10946,6 +10966,9 @@ def _find_rule(args: List[str], root: str, cwd: Optional[str]) -> Tuple[str, str
 FINDER_NAMES, FIND_SCAN_CHARS = ("find", "gfind", "bfs", "fd", "fdfind"), 2048  # T-5295 (D-611): họ find, ĐÓNG
 FIND_WORD_RE = re.compile(rf"(?<![\w.-])({'|'.join(FINDER_NAMES)})(?![\w.-])")
 FIND_ACT_RE = re.compile(r"(?<![\w-])-(?:delete|exec|execdir|ok|okdir)(?![\w-])")
+# Hành động của họ find (thêm `-x`/`-X`/cụm `-uX` của fd, thừa cũng chỉ chặt hơn) — cho bfs/fd chưa giải (lượt rà T-5295)
+FINDER_ACT_RE = re.compile(rf"{FIND_ACT_RE.pattern}|(?<![\w-])(?:--exec(?:-batch)?|-[A-Za-z]*[xX])")
+FINDER_UNSOLVED = "$xt-chưa-giải -delete"  # đích không xác định + hành động: find_root_scan chặn như find
 FIND_WRITE_RE = re.compile(r"(?<![\w-])-(?:delete|fprint0?|fprintf|fls)(?![\w-])")
 FIND_EXEC_CMD_RE = re.compile(r"(?<![\w-])-(?:exec|execdir|ok|okdir)(?![\w-])(?:[ \t]+(\S+))?")
 FIND_OUT_RE = re.compile(r"(?<![\w-])-(?:fprint0?|fprintf|fls)[ \t]+(\S+)")
@@ -10991,13 +11014,17 @@ def _find_bad_start(s: str, root: str, cwd: Optional[str], moved: bool) -> bool:
     return unknown or _wipes_root(s, root, cwd)
 
 
-def _finder_rest(name: str, rest: str) -> str:
+def _finder_rest(name: str, rest: str, acts_after: bool) -> str:
     """Phần sau tên họ find theo cú pháp find (gfind như find; bfs/fd viết lại như `_finder_scripts`; bfs mở đầu bằng
-    biểu thức, không `-f`: đích `.` như find); chỉ đọc tới dấu nối lệnh trong `FIND_SCAN_CHARS` đầu — không bậc hai."""
-    words = re.split(r"[;&|<>()\n]", rest[:FIND_SCAN_CHARS], maxsplit=1)[0].split()
+    biểu thức, không `-f`: đích `.` như find); chỉ đọc tới dấu nối lệnh trong `FIND_SCAN_CHARS` đầu — không bậc hai.
+    bfs/fd không gặp dấu nối trong cửa sổ đó là chưa giải: còn hành động phía sau (`acts_after`) → `FINDER_UNSOLVED`."""
+    conv = {"bfs": _bfs_as_find, "fd": _fd_as_find, "fdfind": _fd_as_find}.get(name)
+    head = re.split(r"[;&|<>()\n]", rest[:FIND_SCAN_CHARS], maxsplit=1)
+    if conv and len(head) == 1 and len(rest) > FIND_SCAN_CHARS:
+        return FINDER_UNSOLVED if acts_after else ""
+    words = head[0].split()
     lead = next((w for w in words if w not in ("-H", "-L", "-P", "-E", "-X") and not re.fullmatch(r"-O\d+", w)), "")
     words = ["."] * (name == "bfs" and lead[:1] in ("-", "(", "!") and "-f" not in words) + words
-    conv = {"bfs": _bfs_as_find, "fd": _fd_as_find, "fdfind": _fd_as_find}.get(name)
     return " ".join(map(str, conv(words)[1:])) if conv else rest
 
 
@@ -11006,8 +11033,9 @@ def find_root_scan(cmd: str, root: str, cwd: Optional[str]) -> str:
     norm = re.sub(r"[\"'\\]", "", join_continuations(_data_heredoc_head(cmd)))
     kin = {m[1] for m in FIND_WORD_RE.finditer(norm)} - {"find"}  # T-5295: tên mới không chặn chữ của lệnh in (`echo`)
     inert = bool(kin) and _inert_cmd(cmd, [a for a in _nested_argvs(cmd, 0) if a])
+    last_act = max((a.start() for a in FINDER_ACT_RE.finditer(norm)), default=-1) if kin else -1  # một lượt quét
     for m in (m for m in FIND_WORD_RE.finditer(norm) if not inert or m[1] == "find"):
-        rest = _finder_rest(m[1], norm[m.end() :])
+        rest = _finder_rest(m[1], norm[m.end() :], last_act > m.end())
         moved = bool(CD_WORD_RE.search(norm, 0, m.start()))
         acting = FIND_ACT_RE.search(rest) and not _find_exec_readonly(rest)
         starts = (_find_starts(rest) or ["."]) if acting else []

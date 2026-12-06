@@ -17,6 +17,8 @@ from typing import Any, Dict
 
 ROOT = Path(__file__).resolve().parent.parent
 HOOKS = ROOT / ".claude" / "hooks"
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/cpu_budget.py
+import cpu_budget
 
 
 def _git(cwd: Path, *args: str) -> None:
@@ -170,6 +172,25 @@ class GuardWorktreeEvidenceTest(unittest.TestCase):
         "cp -r . ../nw && echo x > ../nw/.autopilot/state.json",  # chép chính cây dự án
         "echo ../sib | xargs -I{} cp -r {} ../nw && echo x > ../nw/.autopilot/state.json",  # nguồn chưa giải
         "cd .. && cp -r sib nw && echo x > nw/.autopilot/state.json",  # đã `cd`: đường tương đối chưa giải
+        # lượt rà T-5295: thay lệnh trong nháy của lệnh "in" (bash đánh giá ở chỉ số mảng, `<(…)`) không là dữ liệu
+        "echo '`git worktree add ../w9`' && echo x > ../w9/.autopilot/s",
+        "echo '$(git worktree add ../w9)' && echo x > ../w9/.autopilot/s",
+        "cat '<(git worktree add ../w9)' && echo x > ../w9/.autopilot/s",
+        "printf '%s' '${x:-git worktree add ../w9}' && echo x > ../w9/.autopilot/s",
+        "/usr/lib/git-core/git-worktree $'add' ../w9 && echo x > ../w9/.autopilot/state.json",  # git dạng gạch nối
+        "git-worktree $'move' ../sib ../w9 && echo x > ../w9/.autopilot/state.json",
+    )
+    # Backtick trong chỉ số mảng của `test -v`/`[ -v`/`printf -v` chạy thật kể cả trong nháy đơn (AUD-SEC-249): chặn
+    # như `$(` — mã BUDGET của luật đó, base chặn bằng chữ `worktree add` (EVIDENCE_HANDWRITE).
+    ARRAY_TICK_BLOCKED = tuple(
+        f"{head}; mkdir -p ../w9/.autopilot && echo x > ../w9/.autopilot/state.json"
+        for head in (
+            "test -v 'a[`git worktree add ../w9`]'",
+            "[ -v 'a[`git worktree add ../w9`]' ]",
+            "printf -v 'a[`git worktree add ../w9`]' x",
+            'test -v "a[\\`git worktree add ../w9\\`]"',
+            "test -v 'a[`git worktree move ../sib ../w9`]'",
+        )
     )
     NEW_TREE_ALLOWED = (
         "echo 'git worktree add' && echo x > ../plain/.autopilot/s",  # 672: chữ trong lệnh in là dữ liệu
@@ -185,7 +206,24 @@ class GuardWorktreeEvidenceTest(unittest.TestCase):
         "git worktree prune && echo x > ../plain/.autopilot/s",
         "git && echo x > ../plain/.autopilot/s",
         "echo x > ../plain/.autopilot/s",
+        "test -v 'a[1]' && echo x > ../plain/.autopilot/s",  # chỉ số mảng chữ: đối chứng của luật backtick
+        "git-worktree list && echo x > ../plain/.autopilot/s",  # dạng gạch nối, việc chỉ đọc
     )
+
+    def test_array_index_backtick_blocked(self) -> None:
+        for strict in (False, True):
+            for cmd in self.ARRAY_TICK_BLOCKED:
+                with self.subTest(cmd=cmd, strict=strict):
+                    self.assertTrue(self.bash(self.main, cmd, strict)["blocked"], cmd)
+
+    def test_new_tree_memo_not_quadratic(self) -> None:
+        """Mỗi đích `.autopilot/` ở gốc chưa là repo không phân tích lại cả lệnh (`_new_tree_cmd` nhớ theo quyết định)."""
+
+        def work(n: int) -> None:
+            cmd = "cp -r a b && " + " ; ".join(f"echo x > ../plain/d{i}/.autopilot/s" for i in range(n))
+            self.assertFalse(self.bash(self.main, cmd, True)["blocked"])
+
+        cpu_budget.assert_not_quadratic(self, work, 100)
 
     def test_new_tree_in_same_command_blocked(self) -> None:
         for strict in (False, True):
@@ -208,6 +246,9 @@ class GuardWorktreeEvidenceTest(unittest.TestCase):
         self.assertTrue(g._tree_maker(["git", "-C", "d", "worktree", "-f", "add"], root, mine, False))
         self.assertTrue(g._tree_maker(["git", "worktree", *["-f"] * 70], root, mine, False))  # việc ngoài cửa sổ
         self.assertTrue(g._tree_maker(["git", "w", "add"], root, mine, False))  # alias: ngoài GIT_BUILTINS
+        self.assertTrue(g._tree_maker(["/usr/lib/git-core/git-worktree", "add", "x"], root, mine, False))
+        self.assertFalse(g._tree_maker(["git-worktree", "list"], root, mine, False))
+        self.assertFalse(g._inert_cmd("echo '`x`'", [["echo", "`x`"]]))  # thay lệnh ở đâu cũng không là dữ liệu
         self.assertTrue(g._tree_maker(["git", *["-p"] * 70, "w"], root, mine, False))  # cửa sổ cắt chưa thấy lệnh con
         self.assertFalse(g._tree_maker(["git", *["-p"] * 10], root, mine, False))
         many = ["cp", *(f"f{i}" for i in range(g.OUTSIDE_SCAN_MAX + 1))]
@@ -220,7 +261,9 @@ class GuardWorktreeEvidenceTest(unittest.TestCase):
         """Quyết định dùng `SHADOW` (contextvar): chạy song song nhiều luồng cho đúng kết quả như chạy nối tiếp."""
         import concurrent.futures
 
-        cmds = [*self.NEW_TREE_BLOCKED[:6], *self.NEW_TREE_ALLOWED[:4]] * 3
+        many = "cp -r a b && " + " ; ".join(f"echo x > ../plain/d{i}/.autopilot/s" for i in range(12))
+        tree = "git worktree add ../w9 && " + " ; ".join(f"echo x > ../w9/d{i}/.autopilot/s" for i in range(12))
+        cmds = [*self.NEW_TREE_BLOCKED[:6], *self.NEW_TREE_ALLOWED[:4], many, tree, *self.NEW_TREE_BLOCKED[-6:]] * 3
         serial = [self.bash(self.main, c, True)["blocked"] for c in cmds]
         with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
             parallel = list(pool.map(lambda c: self.bash(self.main, c, True)["blocked"], cmds))

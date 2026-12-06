@@ -1,4 +1,4 @@
-# ADR-0137: Guard đổi họ `find` và lệnh dựng worktree sang danh sách đóng, nới trần dòng của guard thêm 60 dòng
+# ADR-0137: Guard đổi họ `find` và lệnh dựng worktree sang danh sách đóng, nới trần dòng của guard thêm 88 dòng
 
 - **Trạng thái:** Đã chấp nhận ngày 2026-12-06 (T-5295, PLAN-harden-2026-12-06; nguyên tắc danh sách đóng D-611).
 - **Liên quan:** [ADR-0119](0119-guard-pr-draft-and-line-ceiling.md), [ADR-0124](0124-parallel-files-and-out-of-session-worker.md), [ADR-0018](0018-deny-dangerous-allow-rest.md), [ADR-0002](0002-harness-stop-points-and-evidence-hooks.md).
@@ -21,8 +21,10 @@ Rà #1050…#1058 tìm ra hai lớp lỗ ở `.claude/hooks/guard.py` (AUD-HAR-6
   - chữ `alias.`;
   - `mv`/`cp`/`rsync`/`ln` mà đối số là cây cùng `git-common-dir` hoặc chưa giải được.
 
-  Tầng lệnh chỉ gồm lệnh không chạy chữ (`TREE_INERT`: `echo`, `printf`, `cat`, `mkdir`…) thì không tính.
-- Nâng `LINE_CAPS` của `.claude/hooks/guard.py` từ 24.753 lên 24.813, đúng số đo sau sửa. Trần của các tệp khác giữ nguyên.
+  Git dạng gạch nối mà `_git_words` biết (`/usr/lib/git-core/git-worktree`) được xét như `git worktree`. Tầng lệnh chỉ gồm lệnh không chạy chữ (`TREE_INERT`: `echo`, `printf`, `cat`, `mkdir`…) và không có thay thế lệnh (`TREE_LIVE`: backtick, `$(`, `${`, `<(`, `>(` ở bất kỳ đâu, kể cả trong nháy) thì không tính. Kết quả được nhớ trong một quyết định và chỉ tính khi có gốc chưa là repo.
+- **Backtick trong chỉ số mảng như `$(`** (luật AUD-SEC-249, `STRICT_RAW`): bash đánh giá chỉ số mảng của `test -v`, `[ -v`, `printf -v` và biến số học kể cả trong nháy đơn, nên ``test -v 'a[`…`]'`` bị chặn BUDGET như `test -v 'a[$(…)]'`.
+- **bfs/fd chưa giải thì chặn như `find`**: `bfs`/`fd`/`fdfind` không gặp dấu nối lệnh trong `FIND_SCAN_CHARS` đầu là chưa giải; còn hành động phía sau (`-delete`, `-exec`, `-x`/`-X`…) thì bị chặn như `find` gặp đích không xác định. Vị trí hành động cuối được quét một lần cho cả lệnh, không bậc hai.
+- Nâng `LINE_CAPS` của `.claude/hooks/guard.py` từ 24.753 lên 24.841, đúng số đo sau sửa (+88 dòng: 60 ở lượt đầu, 28 ở lượt sửa sau rà). Trần của các tệp khác giữ nguyên.
 
 Phương án đã xét:
 
@@ -32,7 +34,8 @@ Phương án đã xét:
 
 ## Hệ quả
 
-- Guard mới là tập cha của guard cũ ở cả hai chính sách, trừ đúng một ca chặn oan được gỡ: tầng lệnh chỉ in chữ (`echo 'git worktree add' && echo x > ../plain/.autopilot/s`) không còn bị coi là tạo worktree. Đã kiểm bằng cách so quyết định base/nhánh trên corpus `guard.json` (thêm 21 ca `guard-t5295-*`) và bộ sinh biến thể.
-- Dạng chặn oan mới, chấp nhận được: `bfs` với biểu thức đứng trước đích (`bfs -name x build -delete`) bị chặn như `find` không đích. Cách viết đúng là đặt đích trước, hoặc `-f ĐÍCH`.
+- Guard mới là tập cha của guard cũ ở cả hai chính sách, trừ đúng một lớp chặn oan được gỡ: tầng chỉ gồm lệnh không chạy chữ, **không có thay thế lệnh** (`echo 'git worktree add' && echo x > ../plain/.autopilot/s`), không còn bị coi là tạo worktree. Đã kiểm bằng cách so quyết định base/nhánh trên corpus `guard.json` (35 ca `guard-t5295-*`/`guard-t5295r-*`) và bộ sinh biến thể.
+- Dạng chặn oan mới, chấp nhận được: `bfs` với biểu thức đứng trước đích (`bfs -name x build -delete`) bị chặn như `find` không đích (cách viết đúng: đặt đích trước, hoặc `-f ĐÍCH`); chữ `fd` theo sau là cờ dạng `-x` (`grep fd -x notes.txt`, `python3 scripts/x.py --mode fd -x 3`) bị `WIPE_OUTSIDE`; chữ `bfs`/`fd` không có dấu nối lệnh trong 2048 ký tự sau nó mà phía sau có dạng hành động thì bị chặn.
+- Giới hạn còn lại, ghi nợ: thư mục đổi bằng `command cd` hay cwd guard không theo được; cây worktree dựng bằng `tar`, `shutil`, `rename` hay ghi tay gitfile trong cùng lệnh chưa có lúc guard xét nên không thấy.
 - Dự án đích nhận luật khi cài lại khung.
 - Nới trần lần sau vẫn cần ADR riêng. Nếu guard còn phải lớn thêm, hướng tách module (phương án 1) cần một ADR cấu trúc.

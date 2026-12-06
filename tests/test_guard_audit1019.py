@@ -3025,6 +3025,23 @@ class FinderFamilyClosedListTest(unittest.TestCase):
         self.assertEqual(guard._bfs_as_find(["build", "-L", "-delete"]), ["find", "-L", "build", "-delete"])
         self.assertEqual(guard._bfs_as_find(["-H", "-P", "x"]), ["find", "-H", "-P", "x"])
 
+    def test_long_bfs_fd_unresolved_blocked_like_find(self) -> None:
+        """Lượt rà T-5295: bfs/fd không gặp dấu nối lệnh trong `FIND_SCAN_CHARS` đầu là chưa giải — chặn như `find`
+        cùng dạng (đọc cả chuỗi), không chỉ đọc tiền tố; không hành động thì không chặn."""
+        pairs = (
+            ("bfs ." + " -name x -o" * 200 + " -delete", "find ." + " -name x -o" * 200 + " -delete"),
+            ("fd" + " -E x" * 450 + " . -X rm", "find" + " -name x" * 450 + " . -exec rm {} +"),
+            ("fdfind" + " -E x" * 450 + " . -x rm", "find" + " -name x" * 450 + " . -exec rm {} +"),
+        )
+        for fam, find in pairs:
+            want = self.decide(f"make CMD='{find}' run")
+            self.assertEqual(want, (True, True, "WIPE_OUTSIDE"))
+            with self.subTest(cmd=fam[:20]):
+                self.assertEqual(self.decide(f"make CMD='{fam}' run"), want)
+        for ctl in ("bfs ." + " -name x -o" * 200 + " -print", "fd" + " -E x" * 450 + " .", "bfs . -name x"):
+            with self.subTest(ctl=ctl[:20]):
+                self.assertEqual(self.decide(f"make CMD='{ctl}' run")[:2], (False, False))
+
     def test_raw_scan_not_quadratic_for_family_words(self) -> None:
         root = str(self.root)
         for word in ("fd ", "bfs ", "fd -X rm "):
@@ -3034,6 +3051,36 @@ class FinderFamilyClosedListTest(unittest.TestCase):
 
             with self.subTest(word=word):
                 cpu_budget.assert_not_quadratic(self, work, 1000)
+
+
+class ArrayIndexBacktickTest(unittest.TestCase):
+    """AUD-SEC-249 (lượt rà T-5295): bash đánh giá chỉ số mảng của `test -v`, `[ -v`, `printf -v` và biến số học kể cả
+    trong nháy đơn, nên backtick ở đó chạy thật như `$(` — chặn BUDGET ở cả hai chính sách."""
+
+    BLOCKED = (
+        "test -v 'a[`rm -rf ~`]'",
+        "[ -v 'a[`git push --force origin main`]' ]",
+        "printf -v 'a[`git reset --hard HEAD~3`]' x",
+        "x='a[`rm -rf ~`]'; echo $((x))",
+        'test -v "a[\\`rm -rf ~\\`]"',
+    )
+    CONTROLS = ("test -v 'a[1]'", "[ -v 'a[i]' ]", "printf -v x %s y", "x='a[1]'; echo $((x))", "echo '`date`'")
+
+    def decide(self, cmd: str) -> tuple:
+        with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(ROOT), "XT_GUARD_POLICY": ""}):
+            raw = guard.bash_decision(cmd, str(ROOT), str(ROOT))
+            default = guard.apply_policy(raw)["decision"] == "deny"
+        return default, raw["decision"] in ("ask", "deny"), str(guard.decide(raw).code)
+
+    def test_backtick_in_array_index_blocked(self) -> None:
+        for cmd in self.BLOCKED:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.decide(cmd), (True, True, guard.BUDGET))
+
+    def test_literal_index_controls_not_blocked(self) -> None:
+        for cmd in self.CONTROLS:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.decide(cmd)[:2], (False, False))
 
 
 if __name__ == "__main__":
