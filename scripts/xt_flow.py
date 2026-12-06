@@ -713,15 +713,25 @@ def escaped_vs_baseline(events: list[Doc], now: datetime.datetime) -> Measured:
     return recent, round(baseline, 4), ""
 
 
+def _releases(receipts: list[Doc]) -> list[Doc]:
+    """Biên nhận là một lần phát hành: bỏ sự kiện canary (chuyển trạng thái, không có `finished`) và biên nhận cài bản
+    canary (ngay sau là sự kiện `state: canary` cùng bản) — lần thăng cấp hay quay lui của cổng SLO mới tính (AUD-HAR-769)."""
+    after = [*receipts[1:], {}]
+    return [
+        r
+        for r, nxt in zip(receipts, after)
+        if r.get("kind") != "canary"
+        and not (nxt.get("kind") == "canary" and nxt.get("state") == "canary" and nxt.get("subject") == r["subject"])
+    ]
+
+
 def change_failure(receipts: list[Doc], now: datetime.datetime) -> Measured:
     """`rollback_rate` của production trong 28 ngày so với 56 ngày trước đó, theo `finished` của receipt."""
     recent_lo, base_lo = now - RECENT_DAYS * DAY, now - (RECENT_DAYS + BASELINE_DAYS) * DAY
     prod = [
         (at, r["result"] == "rolled_back")
-        for r in receipts
-        if r.get("kind") != "canary"  # chuyển trạng thái canary không có `finished`, không phải một lần deploy
-        and r["env"] in PRODUCTION_ENVS
-        and (at := xt._deploy_utc(r["finished"])) is not None
+        for r in _releases(receipts)
+        if r["env"] in PRODUCTION_ENVS and (at := xt._deploy_utc(r["finished"])) is not None
     ]
     recent = [rolled for at, rolled in prod if recent_lo < at <= now]
     baseline = [rolled for at, rolled in prod if base_lo < at <= recent_lo]

@@ -2066,3 +2066,10 @@
 - Chọn: B: truyền XT_DEPLOY_MODE=canary (và XT_CANARY_PERCENT đích) cho deploy/smoke/digest/rollback ở đường canary, ghi giao ước ở SPEC-l4-canary §2.3, adapter giả mô phỏng chia lưu lượng; lần triển khai đầu (không có current) đi đường thường như D-747
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1: nếu adapter không biết đang ở bước một phần thì canary không thật sự giữ phần lớn lưu lượng ở bản cũ và SLO đo sai. Chi phí nhỏ (vài dòng ở DevPreview.invoke, một biến môi trường, SPEC); biến mới chỉ có mặt ở đường canary nên dự án không khai canary không đổi (S-816)
 - Đường lùi: Gỡ XT_DEPLOY_MODE khỏi đường canary và phần giao ước ở SPEC
+
+### D-750 · 2026-12-06T03:44:03+00:00 · T-5256: dưới L4, canary xanh không có lệnh nào cho người thăng cấp nên cuối cùng 'expired' quay lui (AUD-HAR-770); rollback_failed giữ canary.state=canary vì §2.6 không có trạng thái cho ca này (AUD-HAR-771). Xử lý?
+
+- Phương án: (1) A: thêm lệnh deploy promote do người chạy (D-741 đã bác phương án C; cần ADR mới) · (2) B: chấp nhận expired — dưới L4 canary xanh hết hạn sẽ quay lui; chủ nâng lại L4 rồi gọi deploy canary; lời nhắc ở đầu ra; rollback_failed do deploy rollback (T-5280) xử lý · (3) C: hold dừng đồng hồ expired (canary treo vô hạn ở một phần lưu lượng)
+- Chọn: B: chấp nhận expired — dưới L4 canary xanh hết hạn sẽ quay lui; chủ nâng lại L4 rồi gọi deploy canary; lời nhắc ở đầu ra; rollback_failed do deploy rollback (T-5280) xử lý
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 và 2: B an toàn nhất — hết hạn thì lùi về bản cũ đã xác nhận, không treo lưu lượng một phần (C) và không thêm bề mặt thăng cấp mới ngoài ADR-0136 (A). Chi phí: một lần canary xanh bị lùi, người chạy lại. rollback_failed giữ state canary là đúng vì chưa lùi được; deploy rollback sau D-748 nhắm vào current nên gỡ được. Đầu ra JSON của deploy canary (decision/state/reason/metrics/receipt) ghi vào SPEC §2.2 ở T-5280
+- Đường lùi: Thêm deploy promote bằng ADR mới, hoặc đổi hold thành dừng đồng hồ
