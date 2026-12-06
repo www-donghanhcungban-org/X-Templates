@@ -2157,3 +2157,10 @@
 - Chọn: A: test-all của cổng commit chạy 2 × số nhân khi XT_JOBS vắng (dev-task.sh có hiệu lực ngay) và nâng timeout hook Bash 1200 → 2400 s trong settings (phiên sau)
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1: C hạ cổng (xt.py chọn test của chính gate-fast — AUD-TEST-013), loại. Tiêu chí 2–3: A giữ nguyên tập test, chỉ đổi mức song song đã đo (test nhiều tiến trình con/chờ I/O nên 2× nhanh hơn rõ), có hiệu lực ngay vì hook chạy dev-task.sh của cây làm việc; timeout 2400 s cho khoảng dư khi bộ test lớn thêm. B một mình không mở khoá phiên hiện tại.
 - Đường lùi: Hoàn tác commit: SHARD_X về 1 và timeout về 1200; XT_JOBS vẫn ghi đè được
+
+### D-764 · 2026-12-06T11:46:46+00:00 · D-760 định sửa ba ca chặn nhầm của guard; đo lại bằng bash_decision trực tiếp thì heredoc vào stdin python3 vốn đã cho chạy (lỗi đo), sed với script động là chặn đúng (GNU sed e/w chạy lệnh/ghi tệp), chỉ ngoặc trong nháy đơn lồng $( ) trong nháy kép là lỗi bộ đọc. Phạm vi T-5307?
+
+- Phương án: (1) A: chỉ sửa bộ tìm $(…): dùng cặp ngoặc cấu trúc của _CodeView khi chuỗi một dòng và _CodeView đọc chắc, còn lại đếm thô như cũ; corpus vô hại và corpus chặn-đúng ghim cả hai chiều · (2) B: sửa cả ba như D-760 (cho chạy sed có script động) · (3) C: bỏ T-5307
+- Chọn: A: chỉ sửa bộ tìm $(…): dùng cặp ngoặc cấu trúc của _CodeView khi chuỗi một dòng và _CodeView đọc chắc, còn lại đếm thô như cũ; corpus vô hại và corpus chặn-đúng ghim cả hai chiều
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1: B mở lỗ thật (sed e). A chỉ đổi kết quả khi _CodeView mô phỏng chắc như bash (không xuống dòng, không why); đo: lệnh vô hại có ( trong nháy bên trong $( ) của lệnh có luật hết bị chặn, 9 biến thể nguy hiểm vẫn deny. Tiêu chí 3: giữ trần dòng guard (net 0 dòng). C bỏ một lỗi đo được.
+- Đường lùi: Hoàn tác commit T-5307 (một hàm _dollar_spans); corpus giữ làm test hồi quy

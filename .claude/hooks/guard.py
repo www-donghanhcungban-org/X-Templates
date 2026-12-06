@@ -18611,9 +18611,9 @@ def _arith_at(cmd: str, i: int, pairs: Optional[Dict[int, int]] = None) -> bool:
 
 def _dollar_spans(cmd: str, ansi: bool = True) -> List[Span]:
     """`$(…)` ngoài nháy đơn; `ansi=False`: cách đọc cũ, `$'…'` như nháy đơn thường (`_span_readings`)."""
-    out: List[Span] = []
+    out, quote, i = list[Span](), "", 0
     pairs = _paren_pairs(cmd) if "$((" in cmd else {}
-    quote, i = "", 0
+    exact = _code_paren_pairs(v) if ansi and "\n" not in cmd and not (v := _CodeView(cmd)).why else {}  # một dòng
     while i < len(cmd):
         c = cmd[i]
         skip = 0 if quote or not ansi else _dollar_quote_end(cmd, i)
@@ -18623,7 +18623,7 @@ def _dollar_spans(cmd: str, ansi: bool = True) -> List[Span]:
         if c in "'\"" and quote in ("", c) and (c == '"' or quote != '"'):
             quote = "" if quote == c else c
         elif quote != "'" and cmd.startswith("$(", i) and not _arith_at(cmd, i, pairs):
-            depth, j = 1, i + 2
+            depth, j = (0, exact[i + 1] + 1) if i + 1 in exact else (1, i + 2)  # cặp như bash, `(` trong nháy (D-764)
             while j < len(cmd) and depth:
                 depth += {"(": 1, ")": -1}.get(cmd[j], 0)
                 j += 1

@@ -341,6 +341,29 @@ class GuardCorpusFixesTest(unittest.TestCase):
         self.assertEqual(self.dec("find . -exec cat {} \\; <<'E'\ngit reset --hard\nE"), "")  # cat: thân là dữ liệu
         self.assertEqual(self.dec("find . -name x -print <<'E'\ngit reset --hard\nE"), "")  # không -exec
 
+    def test_paren_in_quotes_inside_command_substitution(self) -> None:
+        """D-764: `(` trong nháy bên trong `$(…)` không phải ngoặc; đổi cách đọc không mở lệnh nguy hiểm kèm theo."""
+        for cmd in (
+            "git log --grep \"$(echo 'feat(up')\" --oneline -3",
+            "echo \"$(grep -n 'def addon(' scripts/xt.py | cut -d: -f1)\"",
+            "printf '%s\\n' \"$(grep -c 'fix(' CHANGELOG.md)\"",
+        ):
+            with self.subTest(cmd):
+                self.assertNotEqual(self.dec(cmd), "deny")
+        for cmd in (
+            "echo \"$(grep 'a(' f; rm -rf ~)\"",
+            "echo \"$(echo 'a(' ) $(rm -rf ~)\"",
+            "echo \"$(echo '(' )\"; rm -rf ~",
+            "echo \"$(echo ')' ; rm -rf ~)\"",
+            "echo \"$(echo '(' ; git reset --hard HEAD~1)\"",
+            'echo "$(echo "\'(" ; rm -rf ~)"',
+            'echo "$(echo \'(\' # )" ; rm -rf ~ )"',
+            "git push origin \"$(echo 'x(' >/dev/null; echo main)\"",
+            'sed -n "$(grep -n x f | cut -d: -f1)p" f',  # script sed động: GNU sed `e`/`w` chạy lệnh, ghi tệp
+        ):
+            with self.subTest(cmd):
+                self.assertEqual(self.dec(cmd), "deny")
+
     def test_strip_heredocs_keeps_quoted_openers(self) -> None:
         self.assertEqual(guard.strip_heredocs("cat <<E\nbody\nE\nls"), "cat <<E\nls")
         quoted = "sh -c \"bash <<'E'\nbody\nE\""
