@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Dựng artefact `.pyz` tất định của khung (ADR-0097, pha P1).
 
-Artefact là một zipapp stdlib chứa `xt.py`, các module `xt_*.py`, hai gói `xt_app`, `xt_checks` và `VERSION` của khung.
+Artefact là một zipapp stdlib chứa `xt.py`, các module `xt_*.py`, hai gói `xt_app`, `xt_checks`, `VERSION` và bảng bậc
+`framework/templates/harness/model-tiers.json` của khung.
 Ở pha P5 đích sẽ giữ tệp này thay cho mã nguồn chép vào `.xtemplates/scripts/`. Tất định: mục sắp theo tên, `mtime` và quyền cố định,
 `ZIP_STORED` (đo P0: nạp từ zip không đổi độ trễ đáng kể, deflate chậm hơn và phụ thuộc phiên bản zlib), dòng shebang
 cố định. Hai lần dựng cùng nguồn cho cùng `sha256`. Không gồm `app/` (giao diện tĩnh của `xt.py app` đọc tệp cạnh mã, chưa
@@ -58,6 +59,8 @@ ARTIFACT_SCRIPTS = (
     "xt_checks_rank.py",
 )
 PACKAGES = ("xt_app", "xt_checks")
+# Bảng bậc model (ADR-0134): `xt_tiers.load` đọc mục này khi chạy từ `.pyz`, thiếu thì trần reviewer rỗng (AUD-HAR-734).
+TABLE_MEMBER = "framework/templates/harness/model-tiers.json"
 SHEBANG = b"#!/usr/bin/env python3\n"
 MAIN = b"import sys\nimport xt\n\nsys.exit(xt.main())\n"
 FIXED_TIME = (1980, 1, 1, 0, 0, 0)
@@ -88,7 +91,7 @@ def _package_files(scripts: Path, pkg: str, strict: bool) -> List[str]:
 
 def entries(scripts: Path, strict: bool = False) -> List[Tuple[str, bytes]]:
     """(tên trong zip, nội dung) theo thứ tự tên. Thiếu `xt.py` là lỗi; module tuỳ chọn vắng thì bỏ qua, trừ khi
-    `strict` (bản phát hành đòi đủ). `VERSION` của khung (cạnh `scripts/`) vào artefact khi có."""
+    `strict` (bản phát hành đòi đủ). `VERSION` và bảng bậc `TABLE_MEMBER` của khung (cạnh `scripts/`) vào artefact khi có."""
     names = [n for n in ARTIFACT_SCRIPTS if (scripts / n).is_file() or (scripts / n).is_symlink()]
     if "xt.py" not in names:
         raise PackError(f"thiếu xt.py ở {scripts}")
@@ -102,6 +105,11 @@ def entries(scripts: Path, strict: bool = False) -> List[Tuple[str, bytes]]:
         raise PackError(f"thiếu VERSION ở {scripts.parent}")
     if (scripts.parent / "VERSION").is_file():
         out.append(("VERSION", _read(scripts.parent / "VERSION")))
+    table = scripts.parent / TABLE_MEMBER
+    if strict and not table.is_file():
+        raise PackError(f"thiếu {TABLE_MEMBER} ở {scripts.parent}")
+    if table.is_file():
+        out.append((TABLE_MEMBER, _read(table)))
     out.append(("__main__.py", MAIN))
     return sorted(out)
 
