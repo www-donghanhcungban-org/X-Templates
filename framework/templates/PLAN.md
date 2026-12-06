@@ -1,7 +1,7 @@
 ---
 title: Mẫu PLAN
 kind: template
-updated: 2026-11-17
+updated: 2026-12-06
 ---
 
 # Mẫu PLAN.md
@@ -9,7 +9,7 @@ updated: 2026-11-17
 > **Ai viết:** phiên lập kế hoạch (người + AI) sau G0–G4, trước khi code; phiên chính tự duyệt một lần theo tiêu chí chất lượng cuối và ghi `D-NNN` (cổng duyệt duy nhất của autopilot, ADR-0008); người can thiệp lúc nào cũng được.
 > **Giai đoạn:** G4 → G6. **Cổng dùng:** `xt.py loop init --plan docs/autopilot/PLAN.md`, `xt.py loop status`, `PM-PLAN-*`. **Đường dẫn:** `docs/autopilot/PLAN.md`; đợt sau là file mới `docs/autopilot/PLAN-<đợt>.md` — bằng chứng `.autopilot/` không theo git, máy/clone mới chỉ phải chạy lại Gate của PLAN đang làm (`loop init` cảnh báo task `[x]` thiếu bằng chứng).
 > **Cú pháp bắt buộc cho máy:** mỗi task một dòng `- [ ] \`T-001\` <việc> — Gate: \`<lệnh>\`` — ID `T-` + ≥3 chữ số, tăng dần; đợt kế không dùng lại ID đợt trước cho việc khác (việc chờ người chép nguyên dòng cùng ID — `loop init` mang theo khi spec khớp, ID trùng khác việc thì báo và bỏ); Gate là lệnh chạy trong repo, exit 0 = đạt. Dòng không đúng dạng này máy bỏ qua.
-> **Dependency và phạm vi ghi (máy đọc):** ghi chú trong ngoặc của dòng task `(sau: T-001, T-002; files: src/a.ts, tests/)` — `sau:` = task TRONG file này phải `[x]`/`[~]` trước (ID không có trong file thì bỏ qua; `loop record` từ chối chạy task khi dependency còn mở, exit 2; chu trình `sau:` hiện ở `loop status`); `files:` = đường dẫn/thư mục task ghi, cách nhau dấu phẩy (thư mục chứa nhau tính là giao nhau). `loop next [--json]` liệt kê task sẵn sàng + cặp giao nhau `files:` (không giao song song) + task chưa khai `files:`. Các mục khác trong ngoặc (`S-001`, `cần: …`) máy bỏ qua; nhóm ngoặc chứa dấu `;` mà không có `sau:`/`files:` vẫn hợp lệ.
+> **Dependency và phạm vi ghi (máy đọc):** ghi chú trong ngoặc của dòng task `(sau: T-001, T-002; files: src/a.ts, tests/)` — `sau:` = task TRONG file này phải `[x]`/`[~]` trước (ID không có trong file thì bỏ qua; `loop record` từ chối chạy task khi dependency còn mở, exit 2; chu trình `sau:` hiện ở `loop status`); `files:` = đường dẫn/thư mục task ghi, cách nhau dấu phẩy (thư mục chứa nhau tính là giao nhau). `loop next [--json]` liệt kê task sẵn sàng + cặp giao nhau `files:` (không giao song song) + task chưa khai `files:`. `người: <lý do>` (đầu nhóm ngoặc hoặc sau `;`) = việc chỉ người làm được — `loop init` tự `defer`, vòng làm hết việc tự làm rồi dừng ở `done-pending-human`; người xong thì `loop resolve` và bỏ khoá (D-759). Các mục khác trong ngoặc (`S-001`, `cần: …`) máy bỏ qua; nhóm ngoặc chứa dấu `;` mà không có `sau:`/`files:` vẫn hợp lệ.
 > **Trạng thái:** `[ ]` chưa · `[x]` xong (chỉ khi `.autopilot/evidence/T-NNN.json` có `exit_code: 0` và `cmd` đúng Gate) · `[~]` bỏ (ghi `— Bỏ: <lý do>`, thiếu thì `loop status` ra `verify`).
 > **Cấu hình và tầng (ADR-0061, ADR-0029):** mặc định `topo: self` (phiên chính tự làm, `executor: null`); `(topo: review)` xuyên module/chạm bảo mật — reviewer độc lập trước PR; `(topo: parallel)` chỉ khi module độc lập file (`files:` không giao, đợt ≤ 4) — giao `executor`, task khó/bất định/rủi ro cao/phạm vi rộng (giao ước xuyên module, auth/phân quyền/tenant, migration dữ liệu thật, đồng thời/retry, lỗi không ổn định) ghi thêm `(exec: deep)` → `executor-deep`; `(topo: audit)` audit một lượt rồi sửa batch. Tầng đỏ 2 lần → máy tự chuyển cấp. Tên tầng, không tên model.
 > **Mốc:** mỗi mục `### Lát N — …` là một mốc; `loop status` báo `milestone_done` khi mọi task của mục trước đã đóng → làm tiếp task kế, không audit theo mốc: pha build (`milestone_audit: g7`) audit ở cuối đợt (`done` → `/audit delta`, ADR-0033/0046/0047 của khung), pha harden (`signoff`) audit ở cổng ký (`/complete` bước 5, ADR-0080); khi chưa có `PROJECT.md`, 4 dòng Khung (vấn đề · người dùng · 1 chỉ số · không làm) đặt ngay dưới dòng Duyệt.
@@ -73,6 +73,9 @@ updated: 2026-11-17
 ### Lát 2 — <tên lát> (F-<NNN>)
 - [ ] `T-004` <việc ≤1 ngày> (S-<NNN>; sau: T-002) — Gate: `<lệnh>`
 - [ ] `T-005` <việc> (RK-<NNN>: spike có hộp thời gian 1 ngày) — Gate: `<lệnh>`
+
+### Việc cần người (cuối kế hoạch — `loop init` tự defer task có khoá `người:`, D-759 của khung)
+- [ ] `T-006` <việc chỉ người làm được: tiền thật, khoá thật, dữ liệu người dùng thật> (người: <lý do>; sau: T-003) — Gate: `<lệnh kiểm khi người đã xong>`
 
 ## Phụ thuộc ngoài
 | Việc | Bên ngoài | Ngày cam kết | Kế hoạch B |

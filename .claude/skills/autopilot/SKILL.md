@@ -11,7 +11,7 @@ Giao thức đầy đủ: `<FW>/11-autonomous-loop/README.md`; file này là che
 
 ## Bước 0 — chuẩn bị
 1. Tên phiên `<Tên repo> — <tên nhánh>` (SessionStart in sẵn; nhánh chính → tạo `<type>/<mô-tả>`).
-2. `<XT> doctor --fix` — ✗ còn → báo lệnh `install.py` **một lần**, làm tiếp; ⚠ là việc của phiên.
+2. `<XT> up` (SessionStart đã nạp bản `--offline` khi chưa có vòng) → khối "Agent tự làm": `<XT> up --apply --plan <PLAN>` (gồm `doctor --fix`, khởi vòng ở bước 4); khối "Cần người" báo **một lần**, làm tiếp; `doctor` ✗ còn → báo lệnh `install.py` một lần; ⚠ là việc của phiên. Phiên cloud: khởi vòng xong đặt `send_later` "tiếp tục" tại `resetsAt` + 2 phút (D-761, README Pha 0).
 3. Chế độ quyền Auto. `delivery_phase` (`xt.yaml`): `build` → checklist này; `harden` → thêm luật PR `/complete` bước 4; **không tự đổi pha** (ADR-0037).
 
 ## Pha 1 — kế hoạch gọn (G0–G4 mức S, `lifecycle.md` quy tắc 6), không code

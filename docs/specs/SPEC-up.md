@@ -30,8 +30,8 @@ không bao giờ thành `OK`). **A** = agent tự làm bằng `up --apply` hoặ
 
 | ID | Kiểm | Lệch khi | Ai | Nguồn cũ |
 |---|---|---|---|---|
-| UP-01 | Chế độ quyền | không thuộc `auto`/`plan`/`bypassPermissions` → `WARN`; vắng → `UNK` | H | SC-03, PC-01 |
-| UP-02 | Công cụ | CPython < 3.13, thiếu `git` hoặc `gh` → `FAIL` | H | PC-08 |
+| UP-01 | Chế độ quyền | không thuộc `auto`/`plan`/`bypassPermissions` → `WARN` H; vắng → `UNK` (phiên cloud A: tự đọc `get_session`) | H | SC-03, PC-01 |
+| UP-02 | Công cụ | CPython < 3.13, thiếu `git` hoặc `gh` → `FAIL` H; clone nông → `WARN` A (`git fetch --unshallow --tags origin`: progress-check và G7 cần lịch sử) | H/A | PC-08 |
 | UP-03 | Quyền GitHub | `gh api repos/{o}/{r}` lỗi → `FAIL` (chưa đăng nhập/không có repo); `permissions.push` false → `FAIL` | H | PC-03 |
 | UP-04 | Cài đặt merge của repo | khác hồ sơ §2.5 → `WARN` | A khi `admin`, không thì H | — (D-758) |
 | UP-05 | Ruleset nhánh mặc định | `rules/branches/{b}` không có `required_status_checks` → `WARN` | H (`admin-plan --script`) | PC-05 |
@@ -39,7 +39,7 @@ không bao giờ thành `OK`). **A** = agent tự làm bằng `up --apply` hoặ
 | UP-07 | Settings dự án | `.claude/settings.json` không đọc được → `FAIL`; vấn đề của `xt_automode.problems`, thiếu hook SessionStart/PreToolUse/Stop → `WARN` | A (Edit, lý do trong commit) | SC-05, PC-02 |
 | UP-08 | Thư mục tạm | còn < 10 % → `FAIL` | A (`xt.py tmp-clean`) | PC-08 |
 | UP-09 | Vòng autopilot | chưa có vòng → `WARN` A (`up --apply --plan`); `blocked` → `WARN` H (`loop unblock`); vòng gắn phiên khác → `WARN` A (`loop attach`) | A/H | SC-07 |
-| UP-10 | Kế hoạch | luôn `INFO`: số task mở theo PLAN, việc `(người: …)`, PLAN gợi ý (PLAN nêu ở `--plan`, không thì PLAN có nhiều task tự làm nhất) | — | — |
+| UP-10 | Kế hoạch | luôn `INFO`: số task mở theo PLAN, việc `(người: …)`, PLAN gợi ý (PLAN nêu ở `--plan`, không thì PLAN của vòng đang chạy, không thì PLAN có nhiều task tự làm nhất) | — | — |
 | UP-11 | Tiếp tục sau hạn mức | luôn `INFO`: phiên cloud (`CLAUDE_CODE_REMOTE=true`) → A đặt `send_later` tại `resetsAt` (D-761); nơi khác → H bật `/config` "Continue automatically at usage limit" | A/H | — |
 
 ### 2.3 Ba khối đầu ra

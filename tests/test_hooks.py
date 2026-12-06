@@ -3852,6 +3852,25 @@ class StopAndSessionTest(unittest.TestCase):
         subprocess.run(cmd, check=True, env=env, capture_output=True)
         return tmp
 
+    def test_session_start_runs_up_only_without_loop(self):
+        # T-5306 (SPEC-up, ADR-0137): chưa có vòng → SessionStart nạp `up --offline --brief` (chế độ quyền lấy từ payload).
+        tmp = self.project_with_loop()
+        shutil.copy(ROOT / "scripts" / "xt_up.py", tmp / "scripts" / "xt_up.py")
+        code, out, _ = run_hook("session-start.sh", {"source": "startup", "permission_mode": "auto"}, tmp)
+        self.assertNotIn("Khởi động phiên", json.loads(out)["hookSpecificOutput"]["additionalContext"])
+        shutil.rmtree(tmp / ".autopilot")
+        code, out, _ = run_hook("session-start.sh", {"source": "startup", "permission_mode": "default"}, tmp)
+        ctx = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        self.assertEqual(code, 0)
+        self.assertIn("===== Khởi động phiên (xt.py up) =====", ctx)
+        self.assertIn("UP-01 chế độ quyền: default", ctx)
+        self.assertIn("UP-03…UP-06: bỏ qua (--offline)", ctx)
+        self.assertIn("up --apply --plan docs/autopilot/PLAN.md", ctx)
+        code, out, _ = run_hook("session-start.sh", "", tmp)  # payload rỗng: vẫn kiểm, UP-01 thành UNK
+        self.assertIn(
+            "UP-01 chế độ quyền: không biết chế độ", json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        )
+
     def test_pre_compact_checkpoint_reaches_session_start_after_compact(self):
         # ADR-0009: PreCompact ghi vị trí; SessionStart(compact) nạp lại qua `loop status`. Không bao giờ chặn nén.
         tmp = self.project_with_loop()

@@ -1,8 +1,9 @@
 # SESSION-SETUP — Agent tự đối chiếu và cấu hình lại phiên
 
 Hướng dẫn cho agent ở đầu phiên. Luật gốc không chép ở đây, chỉ dẫn nguồn. Hợp đồng máy: [SPEC-session-check](../specs/SPEC-session-check.md).
-Giá trị mong đợi nằm ở [`session-profile.json`](../../framework/templates/harness/session-profile.json) (nhà duy nhất). Khi `xt.py session-check`
-chưa có mã (T-5281), làm tay theo §1–§3.
+Giá trị mong đợi nằm ở [`session-profile.json`](../../framework/templates/harness/session-profile.json) (nhà duy nhất). Máy làm phần lớn
+§1–§4: `python3 scripts/xt.py up` ([SPEC-up](../specs/SPEC-up.md), thay `session-check`/`perm-check` chưa có mã) in ba khối việc và
+Bước kế; `up --apply --plan <PLAN>` làm khối agent. Phần `up` chưa kiểm (model, effort — SPEC-up §5) làm tay theo §1.
 
 ## 1. Đối chiếu (3 phút, làm trước việc đầu tiên)
 | Kiểm | Cách xem | Luật |

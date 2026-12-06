@@ -1542,6 +1542,7 @@ TOPO_RE = re.compile(
     r"\btopo:\s*(self|review|parallel|audit)\b"
 )  # `(topo: …)` → cấu hình agent (ADR-0061, LOOP-ORCH-024)
 TOPO_DEFAULT = "self"  # thiếu `topo:` = phiên chính tự làm, không giao executor
+HUMAN_TASK_RE = re.compile(r"\((?:[^()]*;\s*)?người:\s*([^;)]+)")  # `(người: lý do)` → `loop init` tự defer (D-759)
 WAVE_MAX_DEFAULT = 3  # `plan waves --max` mặc định (ADR-0135; trước đó 4, ADR-0061)
 WAVE_MAX_HARD = 5  # trần cứng LOOP-ORCH-008: `--max` lớn hơn bị từ chối (AUD-XFEAT-041)
 EXECUTOR_AGENTS = {"mech": "executor-mech", "default": "executor", "deep": "executor-deep"}  # tên agent
@@ -8385,7 +8386,7 @@ def _carry_previous(prev: Dict[str, Any], state: Dict[str, Any], base: Path) -> 
         t["id"] for t in tasks if same and t["state"] == "x" and t["gate"] and not evidence_stale(t, base)
     ]  # cùng điều kiện `loop verify` giữ kết quả: lệnh, phạm vi, spec (req_rev), digest file (review #239)
     if keep:
-        state["deferred"] = keep
+        state["deferred"] = {**_deferred(state), **keep}
         notes.append(f"ℹ Vòng trước{' cùng PLAN' if same else ''}: giữ {len(keep)} việc chờ người: {', '.join(keep)}")
     if dropped:
         notes.append(
@@ -8489,6 +8490,13 @@ def _loop_init(args: argparse.Namespace, base: Path) -> int:
         "blocked": False,
         "session_id": session_id(),  # Stop hook chỉ áp vòng cho phiên này; '' = chưa gắn phiên (T-2522)
     }
+    human = {  # việc người xếp cuối vòng ngay từ đầu (D-759, ADR-0137): vòng làm hết việc tự làm rồi `done-pending-human`
+        t["id"]: {"reason": f"người: {m[1].strip()}", "at": state["started"]}
+        for t in parse_plan(base / args.plan)
+        if t["state"] == " " and (m := HUMAN_TASK_RE.search(t["rest"]))
+    }
+    if human:
+        state["deferred"] = human
     scope = build_scope(base, args.blueprint)
     if scope:
         state["scope"] = scope
@@ -23380,6 +23388,7 @@ def build_parser() -> argparse.ArgumentParser:
     (par := addon("parallel")) and par.add_parsers(sub, pcl, sys.modules[__name__])  # mảnh changelog.d/ (F-132)
     (wk := addon("worker")) and wk.add_parsers(sub, sys.modules[__name__])  # worker ngoài phiên (F-133, T-3853)
     (tc := addon("tmpclean")) and tc.add_parsers(sub, sys.modules[__name__])  # dọn /tmp theo tiền tố (D-729)
+    (up := addon("up")) and up.add_parsers(sub, sys.modules[__name__])  # kiểm phiên tự chủ một lần (ADR-0137)
     plc = sub.add_parser("license-check")
     plc.add_argument(
         "--requirements", action="append", help="file requirements ghim `==` (mặc định requirements-dev.txt)"

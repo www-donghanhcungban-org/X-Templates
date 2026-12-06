@@ -36,12 +36,20 @@ template và `AGENTS.md` chỉ tóm tắt và liên kết, không chép bảng/n
 
 **Pha 0 — chuẩn bị** ([`LOOP-HARNESS-020`](harness-files.md), [`LOOP-HARNESS-028`](harness-files.md))
 
-0. Tên phiên `<Tên repo> — <tên nhánh>` (hook SessionStart in gợi ý). `<XT> doctor --fix` là việc **đầu tiên**: kiểm khung
-   đã cài (runtime, hook + file hook + cú pháp, skill/subagent, `AGENTS.md`/`CLAUDE.md`, `xt.yaml`, `.gitignore`, state,
-   khung hợp lệ, `PROGRESS.md`), sửa phần an toàn, đảo ngược được. Còn ✗ → báo người lệnh
-   `install.py` một lần, vẫn làm tiếp — vòng thiếu máy kiểm: báo cáo cuối ghi rõ, gom vào việc chờ người; `loop init` cảnh
-   báo lại trên stderr (không chặn, ADR-0002 fail-open về luồng).
-   Phiên ở chế độ quyền Auto (`claude --permission-mode auto`; phiên cloud chọn Auto ở bộ chọn chế độ quyền).
+0. Tên phiên `<Tên repo> — <tên nhánh>` (hook SessionStart in gợi ý). `<XT> up` là việc **đầu tiên** (một lệnh, ADR-0137
+   của khung; chưa có vòng thì SessionStart đã nạp bản `--offline --brief`): kiểm chế độ quyền, công cụ, quyền GitHub, cài
+   đặt merge, ruleset, mạng, settings, thư mục tạm, vòng, PLAN, tiếp tục sau hạn mức → ba khối việc và **Bước kế**. Khối
+   "Agent tự làm": `<XT> up --apply --plan <PLAN>` chạy `doctor --fix` (kiểm khung đã cài: runtime, hook + file hook + cú
+   pháp, skill/subagent, `AGENTS.md`/`CLAUDE.md`, `xt.yaml`, `.gitignore`, state, khung hợp lệ, `PROGRESS.md`; sửa phần an
+   toàn, đảo ngược được), cài đặt merge theo hồ sơ squash khi có quyền admin (giá trị cũ ghi `.autopilot/up/` trước),
+   `tmp-clean`, rồi `loop init --single-session`. Khối "Cần người": báo **một lần**, làm tiếp mọi việc không phụ thuộc. Task
+   `(người: …)` của PLAN được `loop init` tự defer nên nằm cuối vòng. `doctor` còn ✗ → báo người lệnh `install.py` một
+   lần, vẫn làm tiếp — vòng thiếu máy kiểm: báo cáo cuối ghi rõ, gom vào việc chờ người; `loop init` cảnh báo lại trên
+   stderr (không chặn, ADR-0002 fail-open về luồng).
+   Phiên ở chế độ quyền Auto (`claude --permission-mode auto`; phiên cloud chọn Auto ở bộ chọn chế độ quyền). Hết hạn mức:
+   terminal tự nối khi người bật `/config` → "Continue automatically at usage limit"; phiên cloud không tự nối — khởi vòng
+   xong đọc `get_session`, đặt `send_later` "tiếp tục" tại `rate_limit_info.resetsAt` + 2 phút, đặt lại mỗi lần nhận khi
+   còn việc (D-761 của khung).
 
 **Pha 1 — lập kế hoạch, không code** (đầu ra từng giai đoạn: [`../00-method/lifecycle.md`](../00-method/lifecycle.md))
 

@@ -52,6 +52,7 @@ ARTIFACT_SCRIPTS = (
     "xt_denials.py",
     "xt_automode.py",
     "xt_tmpclean.py",
+    "xt_up.py",
     "xt_guard_profile.py",
     "xt_loop_wait.py",
     "xt_parallel.py",

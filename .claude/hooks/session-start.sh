@@ -28,6 +28,7 @@ progress_block() {
   printf '%s' "$prog"
 }
 
+payload="$(cat 2>/dev/null)" || payload=""
 rest=""
 XT="$(xt_py)" || true
 if [ -n "${XT:-}" ] && [ -f "$XT_ROOT/.autopilot/state.json" ]; then
@@ -62,6 +63,15 @@ sys.stdout.buffer.write(t.encode("utf-8", "replace"))
 ' 2400 2>/dev/null)" || status='không đọc được trạng thái'
   rest+="===== Autopilot =====
 $status
+
+"
+elif [ -n "${XT:-}" ]; then
+  # Chưa có vòng: kiểm khởi động một lần, không mạng (SPEC-up, ADR-0137), ≤ 900 ký tự; payload cho chế độ quyền (UP-01).
+  set -- up --offline --brief
+  [ -n "$payload" ] && set -- "$@" --payload -
+  up="$(printf '%s' "$payload" | py_run "$XT" "$@" 2>/dev/null)"
+  [ -n "$up" ] && rest+="===== Khởi động phiên (xt.py up) =====
+$up
 
 "
 fi

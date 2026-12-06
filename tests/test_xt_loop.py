@@ -365,6 +365,26 @@ class LoopInitCarryTest(TmpRepoCase):
         self.assertEqual(list(st["deferred"]), ["T-002"])
         self.assertTrue(run_main("loop", "status")[1].startswith("verdict: continue — làm task T-003"))
 
+    def test_loop_init_defers_human_tasks(self) -> None:
+        # D-759 (ADR-0137): `(người: lý do)` → `loop init` tự defer, gộp với việc chờ của vòng trước; chữ "(báo người: …)"
+        # trong tiêu đề không phải khoá; vòng làm hết việc tự làm rồi dừng ở `done-pending-human`.
+        self.plan.write_text(
+            "- [ ] `T-001` a (files: a.txt) — Gate: `true`\n"
+            "- [ ] `T-002` cần người (files: b.txt; người: khoá thật) — Gate: `true`\n"
+            "- [ ] `T-003` c (báo người: chỉ là chữ) — Gate: `true`\n",
+            encoding="utf-8",
+        )
+        self.assertEqual(run_main("loop", "init")[0], 0)
+        st = json.loads((self.repo / ".autopilot" / "state.json").read_text(encoding="utf-8"))
+        self.assertEqual({k: v["reason"] for k, v in st["deferred"].items()}, {"T-002": "người: khoá thật"})
+        run_main("loop", "defer", "--task", "T-003", "--reason", "chủ repo ký")
+        run_main("loop", "stop", "--reason", "hết ngày")
+        self.assertEqual(run_main("loop", "init")[0], 0)
+        st = json.loads((self.repo / ".autopilot" / "state.json").read_text(encoding="utf-8"))
+        self.assertEqual(sorted(st["deferred"]), ["T-002", "T-003"])
+        self.assertEqual(run_main("loop", "record", "--task", "T-001", "--", "true")[0], 0)
+        self.assertIn("done-pending-human", run_main("loop", "status")[1].splitlines()[0])
+
     def test_loop_init_carry_keeps_deferred_across_plans(self) -> None:
         # D-177/ADR-0047: đợt kế dùng PLAN mới — việc chờ người còn mở cùng ID đi theo, bằng chứng xanh thì không; ID hết mở → báo bỏ.
         run_main("loop", "init")
