@@ -1688,6 +1688,22 @@ class LoopRunTest(TmpRepoCase):
         self.assertEqual(len(ledger), 3)
         self.assertNotIn("dau-vao-rieng", json.dumps(ledger))  # chỉ siêu dữ liệu, không lưu đối số
 
+    def test_claude_runs_once_per_turn(self) -> None:
+        """AUD-HAR-733: `run_turn` phải trả True — trả None thì `loop run` chạy claude lần hai mỗi lượt và dòng stream-json
+        thô lọt ra stdout."""
+        self.assertEqual(run_main("loop", "init")[0], 0)
+        marker = self.tmp / "so-lan"
+        agent = self.tmp / "fake_claude.py"
+        agent.write_text(
+            f'with open({str(marker)!r}, \'a\') as f:\n    f.write(\'x\')\nprint(\'{{"type": "assistant", "raw": "DONG-THO"}}\')\n',
+            encoding="utf-8",
+        )
+        with unittest.mock.patch.dict(xt.LOOP_AGENTS, {"claude": [sys.executable, str(agent)]}):
+            run_main("loop", "run", "--agent", "claude", "--max-turns", "1")
+            out = run_main("loop", "run", "--agent", "claude", "--max-turns", "1")[1]
+        self.assertEqual(marker.read_text(encoding="utf-8"), "xx")
+        self.assertNotIn("DONG-THO", out)
+
     def test_claude_agent_still_runs_when_xt_denials_is_missing(self) -> None:
         """Thiếu `xt_denials.py` thì chỉ mất sổ từ chối, agent vẫn chạy (trước đây stub no-op nuốt luôn bước chạy)."""
         self.assertEqual(run_main("loop", "init")[0], 0)

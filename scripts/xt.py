@@ -3728,10 +3728,10 @@ def _git_head(base: Path) -> Optional[str]:
 
 
 def _payload_field(text: str, key: str) -> Optional[str]:
-    """Một trường chuỗi trong stdin JSON của hook; thiếu/hỏng → None (fail-open)."""
+    """Một trường chuỗi trong stdin JSON của hook; thiếu/hỏng/lồng quá sâu → None (fail-open, AUD-HAR-699)."""
     try:
         data = json.loads(text or "{}")
-    except json.JSONDecodeError:
+    except (ValueError, RecursionError):
         return None
     val = data.get(key) if isinstance(data, dict) else None
     return val if isinstance(val, str) else None
@@ -8534,10 +8534,10 @@ def _status_notes(st: Dict[str, Any], base: Path) -> List[str]:
     cycles = plan_cycle_nodes(tasks)
     notes += [f"✗ PLAN có chu trình dependency (sau:) — không bao giờ làm được: {', '.join(cycles)}"] if cycles else []
     notes += _unknown_after_note(plan_unknown_after(tasks)) + _bad_links_note(plan_bad_links(tasks))
-    cp = st.get("checkpoint")
+    cp = checkpoint_view(st)
     newer = (_evidence_latest(base) or {}).get("finished") or ""
     notes += (_compact().status_notes(st) or []) + (_denials().status_notes(base, session_id()) or [])
-    if isinstance(cp, dict) and cp.get("schema") == CHECKPOINT_SCHEMA and str(newer) <= str(cp.get("at")):
+    if cp is not None and str(newer) <= str(cp.get("at")):
         ev = cp.get("last_evidence") or {}
         notes.append(
             f"checkpoint trước nén {cp.get('at')} ({cp.get('trigger')}): đang ở {cp.get('task') or '—'}; "
@@ -10245,6 +10245,12 @@ def _evidence_latest(base: Path) -> Optional[Dict[str, Any]]:
 
 CHECKPOINT_SCHEMA = 1  # checkpoint sai/thiếu phiên bản thì bỏ qua, không đoán (SPEC-uacm §3)
 CHECKPOINT_LOG_FILE = "hook-checkpoint.log"  # checkpoint PreCompact không ghi được state (khoá bận, rev lệch, I/O)
+
+
+def checkpoint_view(st: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Checkpoint đọc được của state (bộ lọc chung của `loop status` và API màn Vòng, AUD-HAR-700); khác → None."""
+    cp = st.get("checkpoint")
+    return cp if isinstance(cp, dict) and cp.get("schema") == CHECKPOINT_SCHEMA else None
 
 
 def loop_checkpoint(stdin_text: str, base: Path) -> None:
