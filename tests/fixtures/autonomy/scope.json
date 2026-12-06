@@ -1312,9 +1312,11 @@
    ]
   },
   {
-   "reason": "Review #1052: `merge_actor` so cả đầu nhánh đích (705) nằm ở `_hard_key_changed` đọc xt.yaml ở merge-base, đầu PR và đầu nhánh đích qua REST, còn corpus `pr.json` chỉ nhận cờ `hard_key` đã tính sẵn; ca hồi quy: python3 -m unittest tests.test_merge_actor tests.test_merge.",
+   "reason": "Review #1052: `merge_actor` so cả đầu nhánh đích (705) nằm ở `_hard_key_changed` đọc xt.yaml ở merge-base, đầu PR và đầu nhánh đích qua REST, còn corpus `pr.json` chỉ nhận cờ `hard_key` đã tính sẵn; T-5296 mở rộng cùng luật cho `merge_autonomy` (790), mọi `HARD_GATED_KEYS` và grant PLAN.md (808) qua `off_target`/`autonomy_raised`; ca hồi quy: python3 -m unittest tests.test_merge_actor tests.test_merge (bộ sinh 264 biến thể).",
    "ids": [
-    "AUD-HAR-705"
+    "AUD-HAR-705",
+    "AUD-HAR-790",
+    "AUD-HAR-808"
    ]
   }
  ]
