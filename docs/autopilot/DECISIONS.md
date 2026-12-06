@@ -2087,3 +2087,10 @@
 - Chọn: 1: sandbox Bash có sẵn + guard giữ nguyên, allowlist mạng, không cho chạy lại ngoài sandbox
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1-2: chủ yêu cầu giữ mọi luật repo và khoá thoát ra ngoài; sandbox Bash cộng guard (hook chạy ngoài sandbox, vẫn áp dụng) đạt ngay, đảo ngược bằng một khoá; 2 và 3 nặng hơn, 3 còn là beta. Chưa bật cho tới khi cài socat và thử thật.
 - Đường lùi: Đặt sandbox.enabled false hoặc gỡ khối sandbox khỏi settings; guard không đổi
+
+### D-751 · 2026-12-06T04:02:34+00:00 · Sau sửa AUD-HAR-705: (1) áp luật so đầu nhánh đích cho merge_autonomy (autonomy_raised cũng chỉ so merge-base nên có cùng lỗ dời dòng) ngay hay ghi nợ? (2) ghi luật mới của 705 ở đâu cho tài liệu khớp (ADR-0130 §3 còn mô tả luật cũ)?
+
+- Phương án: (1) A: áp ngay cho merge_autonomy (thêm một lần đọc REST) và ADR mới bổ sung ADR-0130 · (2) B: ghi nợ 🟠 AUD-HAR-790 cho merge_autonomy (hạn 2026-12-15) và ghi luật mới ở CHANGELOG + sổ; ADR bổ sung làm cùng lát merge_autonomy
+- Chọn: B: ghi nợ 🟠 AUD-HAR-790 cho merge_autonomy (hạn 2026-12-15) và ghi luật mới ở CHANGELOG + sổ; ADR bổ sung làm cùng lát merge_autonomy
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 2 và 3: lát 705/709 đã lớn (982 test, hai vùng cổng); trộn thêm merge_autonomy làm review khó và chạm thêm REST ở máy merge. merge_autonomy có hai lớp đỡ (repo khung bật strict up-to-date, autonomy_raised bắt nâng so merge-base) nên lỗ chỉ mở khi dời dòng ở dự án không strict; ghi nợ có hạn và sửa riêng, ADR bổ sung đi cùng lát đó để một ADR nói đủ cả hai khoá
+- Đường lùi: Áp so đầu nhánh đích cho autonomy_raised trong xt_merge_actor và viết ADR bổ sung ADR-0130 ngay
