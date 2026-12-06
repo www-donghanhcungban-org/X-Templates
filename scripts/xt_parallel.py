@@ -5,8 +5,9 @@
 `assigned`, `base` — D-696/P-5) so từ điểm rẽ nhánh với hợp `files:` của `assigned` (đọc từ PLAN ở commit `base`: worktree
 không tự nới được — AUD-HAR-685) + mảnh `changelog.d/`, ra ngoài hoặc chạm sổ sách (§2.2) thì bằng chứng đỏ; trong worktree
 đó máy không tick PLAN, task được giao có bằng chứng xanh coi như đã đóng (S-403). Cây chính và worktree không đăng ký (kể
-cả worktree do công cụ agent tạo — Q-2) so với HEAD và chỉ ghi `scope_outside`. Lệnh ghi sổ trong worktree song song exit
-2 (S-412). `loop status`: task kế nằm trong nhóm ≥ 2 task sẵn sàng có `files:` đôi một không giao (cùng phép so của
+cả worktree do công cụ agent tạo — Q-2) so với HEAD và chỉ ghi `scope_outside`; task thuộc một mục đăng ký mang `pr`
+(worker ghi bằng `note_pr` khi mở PR) thì so thêm file của PR đã merge, ra ngoài hay không so được → đỏ (S-420). Lệnh
+ghi sổ trong worktree song song exit 2 (S-412). `loop status`: task kế nằm trong nhóm ≥ 2 task sẵn sàng có `files:` đôi một không giao (cùng phép so của
 `plan waves`) → `topology: parallel` kèm `wave`; `parallel: off` trong xt.yaml trả hành vi trước ADR-0075. CHANGELOG:
 `changelog-check` kiểm thêm mảnh, `changelog compile` gộp mảnh vào `[Unreleased]` rồi xoá (S-408).
 `core` là module `xt` (PLAN, git, state), truyền vào để không import vòng.
@@ -23,7 +24,7 @@ import unicodedata
 from collections import Counter
 from pathlib import Path
 from types import ModuleType
-from typing import Any, Optional
+from typing import Any, Optional, TypeGuard
 
 Doc = dict[str, Any]
 Tree = tuple[Path, Path, Path, str]  # git-dir, git-common-dir, gốc cây, nhánh
@@ -122,23 +123,50 @@ def _tree(core: ModuleType, base: Path) -> Optional[Tree]:
     return gitdir, common, top, parts[3]
 
 
+def _main_project(core: ModuleType, base: Path, tree: Tree) -> Optional[Path]:
+    """Thư mục dự án tương ứng `base` trong cây chính (nơi có state dùng chung); cây chính hay không liệt kê được
+    worktree → None."""
+    gitdir, common, top, _branch = tree
+    entries = core._worktree_entries(base, core._perf_env()) if gitdir != common else None
+    return Path(entries[0][0]).resolve() / base.resolve().relative_to(top) if entries else None
+
+
+def _valid_entry(entry: object) -> TypeGuard[Doc]:
+    return isinstance(entry, dict) and isinstance(entry.get("assigned"), list) and isinstance(entry.get("base"), str)
+
+
 def _registration(core: ModuleType, base: Path, tree: Tree) -> Optional[tuple[str, Doc, Doc]]:
     """(khoá git-dir, mục đăng ký, state cây chính) khi worktree này đã đăng ký; cây chính, không liệt kê được worktree
     hay mục hỏng (thiếu `assigned` dạng list, `base` dạng chuỗi) → None = cây tuần tự."""
-    gitdir, common, top, _branch = tree
-    entries = core._worktree_entries(base, core._perf_env()) if gitdir != common else None
-    if not entries:
-        return None
-    main_st = core.read_state(entries[0][0].resolve() / base.resolve().relative_to(top)) or {}
+    main = _main_project(core, base, tree)
+    main_st = (core.read_state(main) or {}) if main else {}
     table = main_st.get(STATE_KEY)
-    entry = table.get(str(gitdir)) if isinstance(table, dict) else None
-    if (
-        not isinstance(entry, dict)
-        or not isinstance(entry.get("assigned"), list)
-        or not isinstance(entry.get("base"), str)
-    ):
-        return None
-    return str(gitdir), entry, main_st
+    entry = table.get(str(tree[0])) if isinstance(table, dict) else None
+    return (str(tree[0]), entry, main_st) if main and _valid_entry(entry) else None
+
+
+def note_pr(core: ModuleType, base: Path, pr: int, head: str) -> bool:
+    """Worker mở PR (S-420 vế 2, T-5321): ghi `pr` (số > 0), `head` (SHA đầy đủ) và `branch` (nhánh của worktree) vào mục
+    đăng ký của worktree `base` trong state cây chính, dưới khoá. Cây chính, worktree không đăng ký, đầu vào hỏng hay
+    mục bị gỡ trước khi ghi → False, không ghi gì. Mục cũ không có ba trường vẫn hợp lệ (hành vi S-419/S-403)."""
+    tree = _tree(core, base)
+    reg = _registration(core, base, tree) if tree else None
+    main = _main_project(core, base, tree) if tree and reg else None
+    if tree is None or main is None or type(pr) is not int or pr <= 0 or not SHA_RE.fullmatch(head):
+        return False
+    key, done = str(tree[0]), []
+
+    def put(cur: Doc) -> Optional[Doc]:
+        table = cur.get(STATE_KEY)
+        entry = table.get(key) if isinstance(table, dict) else None
+        if not _valid_entry(entry):
+            return None
+        entry.update(pr=pr, head=head, branch=tree[3])
+        done.append(key)
+        return cur
+
+    core.update_state(main, put)
+    return bool(done)
 
 
 def _registered_here(core: ModuleType, base: Path) -> Optional[tuple[str, Doc, Doc]]:
@@ -226,14 +254,105 @@ def _registered(core: ModuleType, base: Path, tree: Tree, task: str, reg: tuple[
     }
 
 
+def _rest_files(core: ModuleType, pr: int) -> tuple[Optional[list[str]], str]:
+    """(file của PR kể cả tên cũ khi đổi tên, "") qua REST; danh sách bị cắt hay thiếu `changed_files` → (None, lý do).
+    `gh` không chạy được → PrInputError/ValueError cho người gọi chuyển sang git."""
+    repo = "repos/{owner}/{repo}"
+    count = core._gh_one(f"{repo}/pulls/{pr}").get("changed_files")
+    items = core._gh_items(f"{repo}/pulls/{pr}/files?per_page=100")
+    if type(count) is not int:
+        return None, f"REST không trả `changed_files` của PR #{pr}"
+    if count > len(items):
+        return None, f"danh sách file của PR #{pr} bị cắt ({len(items)}/{count}, giới hạn REST)"
+    keys = ("filename", "previous_filename")
+    return sorted({str(i[k]) for i in items for k in keys if isinstance(i.get(k), str)}), ""
+
+
+def _git_files(core: ModuleType, base: Path, head: object) -> tuple[Optional[list[str]], str]:
+    """Dự phòng khi không có `gh`: `git diff` từ merge-base của `head` với HEAD (nhánh chính) tới `head`. Thiếu `head`,
+    `head` không có trong repo, `head` đã nằm trong nhánh chính (merge thường/ff: merge-base là chính `head`, diff rỗng
+    không chứng minh gì) hay git lỗi → (None, lý do)."""
+    if not isinstance(head, str) or not SHA_RE.fullmatch(head):
+        return None, "mục đăng ký thiếu `head` (SHA đầy đủ)"
+    env = core._perf_env()
+    found = core._git(base, "merge-base", head, "HEAD", env=env)
+    point = found.stdout.strip()
+    if found.returncode or not point:
+        return None, f"`head` {head} không có trong repo"
+    if point == head:
+        return None, f"`head` {head} đã nằm trong nhánh chính — merge-base không tách được diff của PR"
+    diff = core._git(base, "diff", "--name-only", "-z", "--no-renames", point, head, "--", env=env)
+    return (None, "git diff lỗi") if diff.returncode else (sorted({n for n in diff.stdout.split("\0") if n}), "")
+
+
+def _pr_files(core: ModuleType, base: Path, entry: Doc) -> tuple[Optional[list[str]], str]:
+    pr = entry["pr"]
+    try:
+        return _rest_files(core, pr)
+    except (core.PrInputError, ValueError) as exc:
+        offline = str(exc)
+    files, why = _git_files(core, base, entry.get("head"))
+    return (files, "") if files is not None else (None, f"không xác định được diff của PR #{pr}: {why} ({offline})")
+
+
+def _pr_outside(core: ModuleType, base: Path, tree: Tree, entry: Doc, plan: str) -> tuple[list[str], str]:
+    """(file của PR ngoài hợp `files:` của `assigned` ở PLAN tại `base` + mảnh changelog theo ID/nhánh, lý do không so
+    được hoặc "")."""
+    pr = entry["pr"]
+    if type(pr) is not int or pr <= 0:
+        return [], f"mục đăng ký có `pr` hỏng: {pr!r}"
+    why = _base_problem(core, base, entry["base"])
+    tasks = None if why else _base_plan(core, base, tree, entry["base"], plan) if plan else None
+    if not tasks:
+        return [], why or f"không đọc được {posixpath.basename(plan) or 'PLAN'} ở điểm rẽ nhánh {entry['base']}"
+    files, why = _pr_files(core, base, entry)
+    if files is None:
+        return [], why
+    assigned = [str(a) for a in entry["assigned"]]
+    branch = entry.get("branch")
+    named: Tree = (*tree[:3], branch if isinstance(branch, str) and branch else assigned[0])
+    return _outside(
+        base, named, files, [f for a in assigned for f in tasks.get(a, {}).get("files", [])], assigned, ""
+    ), ""
+
+
+def _merged(core: ModuleType, base: Path, tree: Tree, st: Doc, task: str) -> Optional[Doc]:
+    """S-420 vế 2: mục đăng ký mang `pr` có `task` trong `assigned` → so file của PR đã merge; ra ngoài hay không so
+    được → `red` (không tick). Không có mục nào như vậy (cây tuần tự, state cũ) → None = hành vi S-419."""
+    table = st.get(STATE_KEY)
+    entries = [
+        e
+        for e in (table.values() if isinstance(table, dict) else [])
+        if _valid_entry(e) and "pr" in e and task in [str(a) for a in e["assigned"]]
+    ]
+    if not entries:
+        return None
+    plan, outside, problems = str(st.get("plan") or ""), [], []
+    for e in entries:
+        got, why = _pr_outside(core, base, tree, e, plan)
+        outside += got
+        problems += [why] if why else ([f"PR #{e['pr']} ngoài phạm vi: {', '.join(got)}"] if got else [])
+    head = "✗ phạm vi PR đã merge (S-420): "
+    return {
+        "fields": {"pr_scope": [e["pr"] for e in entries], "pr_scope_outside": sorted(set(outside))},
+        "red": head + "; ".join(problems) if problems else "",
+    }
+
+
 def record_scope(core: ModuleType, base: Path, st: Doc, task: str) -> Optional[Doc]:
     """`{"fields": {...thêm vào bằng chứng}, "red": lý do đỏ hoặc ""}` cho `loop record`; không so được → None.
-    Trường `worktree` có mặt = worktree song song: `loop record` không tick PLAN (S-403, §2.2)."""
+    Trường `worktree` có mặt = worktree song song: `loop record` không tick PLAN (S-403, §2.2). Cây khác: S-419, cộng
+    phép so PR đã merge khi state có mục mang `pr` cho `task` (S-420)."""
     tree = _tree(core, base)
     if tree is None:
         return None
     reg = _registration(core, base, tree)
-    return _registered(core, base, tree, task, reg) if reg else _sequential(core, base, tree, st, task)
+    if reg:
+        return _registered(core, base, tree, task, reg)
+    seq, merged = _sequential(core, base, tree, st, task), _merged(core, base, tree, st, task)
+    if merged is None:
+        return seq
+    return {"fields": {**(seq["fields"] if seq else {}), **merged["fields"]}, "red": merged["red"]}
 
 
 def _maybe_worktree(base: Path) -> bool:

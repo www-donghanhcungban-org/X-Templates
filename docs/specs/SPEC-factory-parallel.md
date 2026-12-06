@@ -4,7 +4,7 @@
 |---|---|
 | ID tính năng | F-131 (phạm vi file do máy kiểm + song song mặc định), F-132 (file mọi PR cùng chạm), F-133 (worker ngoài phiên + hàng đợi), F-134 (số đo) — chủ dự án 2026-11-11 "song song nếu không chạm cùng file", ADR-0075 §Quyết định 3 |
 | Trạng thái | **F-131, F-132, F-133, F-134: Approved for implementation** (phiên chính tự duyệt, ADR-0008 — D-422, D-423; F-131, F-133 sau thử thật T-3850 và guard T-5247, D-696). Giới hạn còn mở của guard: §7 |
-| Phiên bản | 7 — T-3853 lát 1 (`<lát>` của ref là task đầu của lát); bản 6: trả nợ rà #1020; bản 5: trả nợ rà #1019; bản 4: §2.3, S-410 và S-421…S-424 theo [ADR-0124](../adr/0124-parallel-files-and-out-of-session-worker.md) (T-3850) |
+| Phiên bản | 8 — T-5321: S-420 vế so phạm vi PR đã merge (`pr`, `head`, `branch` trong mục đăng ký); bản 7: T-3853 lát 1 (`<lát>` của ref là task đầu của lát); bản 6: trả nợ rà #1020; bản 5: trả nợ rà #1019; bản 4: §2.3, S-410 và S-421…S-424 theo [ADR-0124](../adr/0124-parallel-files-and-out-of-session-worker.md) (T-3850) |
 | Dữ kiện | [`research/2026-11-11-factory-e2e-facts.md`](../../research/2026-11-11-factory-e2e-facts.md) §2, §3 |
 | Kế hoạch | [`PLAN-factory-e2e.md`](../autopilot/PLAN-factory-e2e.md) T-3850…T-3854 |
 
@@ -31,6 +31,15 @@ khai của người lập kế hoạch, và có số đo để biết song song 
   chứng xanh được coi là đã đóng khi xét `sau:` và khi chọn task kế. Worktree song song **không sửa file PLAN**. Phiên
   điều phối tick ở nhánh chính sau khi PR của worktree đã merge, bằng cách chạy lại Gate (`loop record`) trên nhánh chính
   — dấu tick luôn có bằng chứng chạy trên đúng cây đã merge.
+- **So lại phạm vi của PR đã merge (S-420 vế 2):** khi mở PR, worker ghi vào mục đăng ký `pr` (số), `head` (SHA đầy đủ)
+  và `branch` (`xt_parallel.note_pr`). `loop record` ở cây không đăng ký, cho task nằm trong `assigned` của một mục mang
+  `pr`, lấy file của PR qua REST (`pulls/<N>/files`, kể cả tên cũ khi đổi tên). Không chạy được `gh` thì dùng `git diff`
+  từ merge-base của `head` với HEAD tới `head`. Tập file đó so với hợp `files:` của `assigned` (PLAN ở `base`) cộng mảnh
+  `changelog.d/<ID|branch>.md`. Ra ngoài phạm vi thì bằng chứng ghi exit ≠ 0 và nêu file. Không tick cả khi không so
+  được: danh sách REST bị cắt (`changed_files` lớn hơn số file trả về), thiếu `head`, `head` không có trong repo, hoặc
+  `head` đã nằm trong nhánh chính vì merge thường hay fast-forward (merge-base là chính `head`, diff rỗng không chứng minh
+  gì). Bằng chứng ghi `pr_scope` (số PR đã so) và `pr_scope_outside`. Mục không có `pr` (state cũ, cây tuần tự) giữ
+  hành vi S-419.
 - Hai worktree chạy cùng lúc được khi mọi task được giao đều khai `files:` và hai hợp `files:` không giao (thư mục chứa
   nhau tính là giao). Task thiếu `files:` không bao giờ vào đơn vị song song.
 - Task chạy tuần tự trong cây chính: cùng phép so, nhưng chỉ ghi `scope_outside` vào bằng chứng (cảnh báo).
@@ -261,9 +270,10 @@ Worker lát:
 | Tiền/đơn vị | Chi phí | USD, số thực ≥ 0; chạm trần → lát dừng; giao lại không cấp trần mới | S-411, S-414 |
 
 ## 5. Dữ liệu
-- Bằng chứng task thêm: `worktree`, `branch`, `scope_outside: []`, `cost_usd: number|null`. Trường v2 giữ nghĩa.
+- Bằng chứng task thêm: `worktree`, `branch`, `scope_outside: []`, `cost_usd: number|null`; ở nhánh chính khi so PR đã
+  merge: `pr_scope: [số PR]`, `pr_scope_outside: []`. Trường v2 giữ nghĩa.
 - State thêm cho mỗi worktree: `assigned: [ID…]`, `base` (điểm rẽ nhánh), `epoch`, `claim` (`held`, `released`,
-  `unknown`), kết quả kiểm lại cuối riêng.
+  `unknown`), kết quả kiểm lại cuối riêng; sau khi mở PR: `pr`, `head`, `branch` (không bắt buộc — mục thiếu vẫn hợp lệ).
 - `xt.yaml` thêm: `parallel`, `worker_stale_hours` (đọc ở cây — chỉ ảnh hưởng việc báo); `worker_budget_usd`,
   `worker_max_turns`, `worker_max_parallel`, `worker_max_reassign` (đọc ở nhánh chính, thuộc `HARD_GATED_KEYS`).
 - `changelog.d/*.md`: các dòng sẽ vào `[Unreleased]`, có tiêu đề nhóm (`### Added`…).
@@ -328,3 +338,4 @@ Chính là F-134; công bố trong báo cáo pilot và `PROGRESS.md` §Bàn giao
 | 5 | 2026-12-03 | Trả nợ rà #1019: khoảng đọc trailer chi phí, lệnh và trạng thái lượt, S-419…S-425, §5–§7 | D-696 |
 | 6 | 2026-12-03 | Trả nợ rà #1020 (AUD-HAR-682/683): điều kiện `reassign` một nguồn, `claim` khi thiếu mục đăng ký, `--replace-pr`, `--assume-spent-usd`, chi phí lượt 1 = 0; S-426, S-427 | D-713 |
 | 7 | 2026-12-04 | T-3853 lát 1: `<lát>` của ref = task đầu của lát; T-3853 chia bốn lát PR (nhận việc và đọc · reassign và stop · `loop run --worktree` · hàng đợi nhiều dự án); lát 1 có `worker next`, `worker status`, trần đọc ở nhánh chính, chi phí theo trailer | D-718 |
+| 8 | 2026-12-07 | T-5321 (AUD-HAR-689): §2.1 và §5 ghi phép so phạm vi PR đã merge của S-420 — trường `pr`, `head`, `branch` của mục đăng ký, đường dự phòng `git diff`, không tick khi không so được | phiên chính (phương án A) |
