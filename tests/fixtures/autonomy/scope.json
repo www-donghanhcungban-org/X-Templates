@@ -8,12 +8,6 @@
    ]
   },
   {
-   "reason": "Phép so phạm vi PR đã merge của `loop record` ở nhánh chính (S-420), không phải hành vi guard/PR/CI; REST và git giả trong test. Gate: `python3 -m unittest tests.test_shared_files.MergedPrScopeTest`.",
-   "ids": [
-    "AUD-HAR-689"
-   ]
-  },
-  {
    "reason": "Kiểm dạng mảnh `changelog.d/` của `changelog-check`/`changelog compile`, không phải hành vi guard/PR/CI; Gate là `python3 -m unittest tests.test_shared_files`.",
    "ids": [
     "AUD-HAR-688"
