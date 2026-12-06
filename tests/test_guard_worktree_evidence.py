@@ -17,6 +17,8 @@ from typing import Any, Dict
 
 ROOT = Path(__file__).resolve().parent.parent
 HOOKS = ROOT / ".claude" / "hooks"
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/cpu_budget.py
+import cpu_budget
 
 
 def _git(cwd: Path, *args: str) -> None:
@@ -50,6 +52,7 @@ class GuardWorktreeEvidenceTest(unittest.TestCase):
             (tree / ".autopilot/evidence").mkdir(parents=True)
             (tree / ".autopilot/state.json").write_text("{}", encoding="utf-8")
         (cls.sib / "sub/.autopilot").mkdir(parents=True)
+        (cls.base / "plain").mkdir()
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -141,6 +144,166 @@ class GuardWorktreeEvidenceTest(unittest.TestCase):
             with self.subTest(strict=strict):
                 self.assertFalse(self.write(plain, self.main / ".autopilot/state.json", strict)["blocked"])
                 self.assertFalse(self.g._worktree_evidence(str(self.main / ".autopilot/x"), str(plain)))
+
+    # T-5295 (AUD-HAR-670/671/672): lệnh dựng gốc worktree cùng repo trong cùng lệnh rồi ghi `.autopilot/` của nó.
+    NEW_TREE_BLOCKED = (
+        "git -c alias.w=worktree w add ../w9 && echo x > ../w9/.autopilot/s",  # 670: alias qua `-c`
+        "git worktree $'add' ../w9 && echo x > ../w9/.autopilot/s",  # 670: ANSI-C
+        "git config alias.w worktree && git w add ../w9 && echo x > ../w9/.autopilot/s",
+        "git w add ../w9 && echo x > ../w9/.autopilot/s",  # alias đã có trong cấu hình: lệnh con ngoài danh sách đóng
+        "x=worktree; git $x add ../w9 && echo x > ../w9/.autopilot/s",
+        "git -C . worktree add ../w9 && echo x > ../w9/.autopilot/s",
+        "x=add; git worktree $x ../w9 && echo x > ../w9/.autopilot/s",  # việc của `worktree` chưa giải
+        "git worktree repair ../w9 && echo x > ../w9/.autopilot/s",
+        "make CMD='git -c alias.w=worktree w add ../w9' run && echo x > ../w9/.autopilot/s",
+        "bash -c 'git worktree add ../w9' && echo x > ../w9/.autopilot/s",
+        "printf 'git worktree add ../w9' | sh && echo x > ../w9/.autopilot/s",  # chữ vào shell: không phải dữ liệu
+        "printf 'git worktree add ../w9' | env sh && echo x > ../w9/.autopilot/s",
+        "printf 'git worktree add ../w9' > s.sh && ./s.sh && echo x > ../w9/.autopilot/s",
+        "env -S 'git worktree add ../w9' && echo x > ../w9/.autopilot/s",
+        "command eval 'git worktree add ../w9' && echo x > ../w9/.autopilot/s",
+        'echo "$(git worktree add ../w9)" && echo x > ../w9/.autopilot/s',
+        "mv ../sib ../nw && echo x > ../nw/.autopilot/state.json",  # 671: dời bằng lệnh tệp
+        "cp -r ../sib ../nw && echo x > ../nw/.autopilot/state.json",
+        "rsync -a ../sib/ ../nw && echo x > ../nw/.autopilot/state.json",
+        "ln -s ../sib ../nw && echo x > ../nw/.autopilot/state.json",
+        "nice -n 5 mv ../sib ../nw && echo x > ../nw/.autopilot/state.json",  # tên lệnh sau trình bọc
+        # chép tệp `.git` của worktree: luật hàng rào `.git` chặn trước (HOOK_BYPASS); `_same_tree` ở test bên dưới
+        "cp -r . ../nw && echo x > ../nw/.autopilot/state.json",  # chép chính cây dự án
+        "echo ../sib | xargs -I{} cp -r {} ../nw && echo x > ../nw/.autopilot/state.json",  # nguồn chưa giải
+        "cd .. && cp -r sib nw && echo x > nw/.autopilot/state.json",  # đã `cd`: đường tương đối chưa giải
+        # lượt rà T-5295: thay lệnh trong nháy của lệnh "in" (bash đánh giá ở chỉ số mảng, `<(…)`) không là dữ liệu
+        "echo '`git worktree add ../w9`' && echo x > ../w9/.autopilot/s",
+        "echo '$(git worktree add ../w9)' && echo x > ../w9/.autopilot/s",
+        "cat '<(git worktree add ../w9)' && echo x > ../w9/.autopilot/s",
+        "printf '%s' '${x:-git worktree add ../w9}' && echo x > ../w9/.autopilot/s",
+        "/usr/lib/git-core/git-worktree $'add' ../w9 && echo x > ../w9/.autopilot/state.json",  # git dạng gạch nối
+        "git-worktree $'move' ../sib ../w9 && echo x > ../w9/.autopilot/state.json",
+        # lượt rà lần 2: backtick tạo gián tiếp (ANSI-C, `printf %b`, đệ quy chỉ số `b[x]`) — `test`/`[`/`printf` đánh
+        # giá chỉ số mảng của `-v`
+        "test -v $'a[\\x60git worktree add ../w9\\x60]'; echo x > ../w9/.autopilot/state.json",
+        "[ -v $'a[\\140git worktree add ../w9\\140]' ]; echo x > ../w9/.autopilot/state.json",
+        "printf -v $'a[\\u0060git worktree move ../sib ../w9\\u0060]' x; echo x > ../w9/.autopilot/state.json",
+        "printf -v x '%b' 'a[\\x60git worktree add ../w9\\x60]'; test -v 'b[x]'; echo x > ../w9/.autopilot/state.json",
+        "printf -v x '%b' '\\x60'; test -v \"a[$x\"'git worktree add ../w9'\"$x]\"; echo x > ../w9/.autopilot/state.json",
+        "printf -v x %s $'a[\\x60git worktree move ../sib ../w9\\x60]'; [ -v 'b[x]' ]; echo x > ../w9/.autopilot/s",
+        "printf '%s\\n' 'git worktree add ../w9' && echo x > ../plain/.autopilot/s",  # printf không còn là dữ liệu
+    )
+    # Backtick trong chỉ số mảng của `test -v`/`[ -v`/`printf -v` chạy thật kể cả trong nháy đơn (AUD-SEC-249): chặn
+    # như `$(` — mã BUDGET của luật đó, base chặn bằng chữ `worktree add` (EVIDENCE_HANDWRITE).
+    ARRAY_TICK_BLOCKED = tuple(
+        f"{head}; mkdir -p ../w9/.autopilot && echo x > ../w9/.autopilot/state.json"
+        for head in (
+            "test -v 'a[`git worktree add ../w9`]'",
+            "[ -v 'a[`git worktree add ../w9`]' ]",
+            "printf -v 'a[`git worktree add ../w9`]' x",
+            'test -v "a[\\`git worktree add ../w9\\`]"',
+            "test -v 'a[`git worktree move ../sib ../w9`]'",
+        )
+    )
+    # Lượt rà lần 3: phép nới "tầng dữ liệu" bị bỏ — chữ `worktree add|move`/`alias.` ở bất kỳ tầng nào đều tính, NHƯ
+    # BASE (chặn oan giữ như base). (A) gán đầu lệnh trước lệnh "in", (B) tên lệnh qua đường dẫn, (C) gán đổi lệnh chạy.
+    LAYER_ESCAPES = (
+        "echo 'git worktree add' && echo x > ../plain/.autopilot/s",  # như base
+        "cat <<< 'git worktree add ../w9' && echo x > ../plain/.autopilot/s",
+        "echo 'git -c alias.w=worktree w add' && echo x > ../plain/.autopilot/s",
+        "XT=1 echo 'git worktree add' && echo x > ../plain/.autopilot/s",
+        "nice -n 5 echo 'git worktree add' && echo x > ../plain/.autopilot/s",
+        "command echo 'git worktree add' && echo x > ../plain/.autopilot/s",
+        "POSIXLY_CORRECT=1 RANDOM=$'a[\\x60git worktree add -q ../w9 2>/dev/null\\x60]' :; mkdir -p ../w9/.autopilot"
+        " && echo x > ../w9/.autopilot/state.json",
+        "OPTIND=$'a[\\x60git worktree move ../sib ../w9\\x60]' :; echo x > ../w9/.autopilot/state.json",
+        "a[$'\\x60git worktree add ../w9\\x60']=1 :; echo x > ../w9/.autopilot/state.json",
+        "./x/cat worktree add -q ../w8; echo x > ../w8/.autopilot/state.json",
+        "bin/echo worktree move ../sib ../w8; echo x > ../w8/.autopilot/state.json",
+        "../plain/touch worktree add ../w8; echo x > ../w8/.autopilot/state.json",
+        "~/bin/pwd worktree add ../w8; echo x > ../w8/.autopilot/state.json",
+        "nice ./mkdir worktree add ../w8; echo x > ../w8/.autopilot/state.json",
+        "command ./true worktree move ../sib ../w8; echo x > ../w8/.autopilot/state.json",
+        "PATH=./x:$PATH cat worktree add ../w8; echo x > ../w8/.autopilot/state.json",
+        "env PATH=./x cat worktree move ../sib ../w8; echo x > ../w8/.autopilot/state.json",
+        "LD_PRELOAD=./x/e.so cat worktree add ../w8; echo x > ../w8/.autopilot/state.json",
+    )
+    NEW_TREE_ALLOWED = (
+        "cp README.md ../plain/x && echo x > ../plain/.autopilot/s",  # nguồn không phải cây cùng repo
+        "mv ../other ../nw && echo x > ../nw/.autopilot/s",  # cây của repo khác
+        "git status && echo x > ../plain/.autopilot/s",
+        "git worktree list && echo x > ../plain/.autopilot/s",  # việc chỉ đọc của `worktree` (`WORKTREE_READ`)
+        "git worktree prune && echo x > ../plain/.autopilot/s",
+        "git && echo x > ../plain/.autopilot/s",
+        "echo x > ../plain/.autopilot/s",
+        "test -v 'a[1]' && echo x > ../plain/.autopilot/s",  # chỉ số mảng chữ: đối chứng của luật backtick
+        "git-worktree list && echo x > ../plain/.autopilot/s",  # dạng gạch nối, việc chỉ đọc
+    )
+
+    def test_layer_escapes_blocked_like_base(self) -> None:
+        for strict in (False, True):
+            for cmd in self.LAYER_ESCAPES:
+                with self.subTest(cmd=cmd, strict=strict):
+                    self.assertTrue(self.bash(self.main, cmd, strict)["blocked"], cmd)
+
+    def test_array_index_backtick_blocked(self) -> None:
+        for strict in (False, True):
+            for cmd in self.ARRAY_TICK_BLOCKED:
+                with self.subTest(cmd=cmd, strict=strict):
+                    self.assertTrue(self.bash(self.main, cmd, strict)["blocked"], cmd)
+
+    def test_new_tree_memo_not_quadratic(self) -> None:
+        """Mỗi đích `.autopilot/` ở gốc chưa là repo không phân tích lại cả lệnh (`_new_tree_cmd` nhớ theo quyết định)."""
+
+        def work(n: int) -> None:
+            cmd = "cp -r a b && " + " ; ".join(f"echo x > ../plain/d{i}/.autopilot/s" for i in range(n))
+            self.assertFalse(self.bash(self.main, cmd, True)["blocked"])
+
+        cpu_budget.assert_not_quadratic(self, work, 100)
+
+    def test_new_tree_in_same_command_blocked(self) -> None:
+        for strict in (False, True):
+            for cmd in self.NEW_TREE_BLOCKED:
+                with self.subTest(cmd=cmd, strict=strict):
+                    self.assert_blocked(self.bash(self.main, cmd, strict), cmd)
+
+    def test_new_tree_controls_allowed(self) -> None:
+        for strict in (False, True):
+            for cmd in self.NEW_TREE_ALLOWED:
+                with self.subTest(cmd=cmd, strict=strict):
+                    self.assertFalse(self.bash(self.main, cmd, strict)["blocked"], cmd)
+
+    def test_new_tree_helpers_bounds(self) -> None:
+        g, mine, root = self.g, os.path.realpath(self.main / ".git"), str(self.main)
+        self.assertFalse(g._tree_maker(["git", "-c", "a=b", "-C", "d", "status"], root, mine, False))
+        self.assertFalse(g._tree_maker(["git", "-p"], root, mine, False))  # không có lệnh con
+        self.assertFalse(g._tree_maker(["git", "-C", "d", "worktree", "list", "-v"], root, mine, False))
+        self.assertFalse(g._tree_maker(["git", "worktree"], root, mine, False))  # chỉ in cách dùng
+        self.assertTrue(g._tree_maker(["git", "-C", "d", "worktree", "-f", "add"], root, mine, False))
+        self.assertTrue(g._tree_maker(["git", "worktree", *["-f"] * 70], root, mine, False))  # việc ngoài cửa sổ
+        self.assertTrue(g._tree_maker(["git", "w", "add"], root, mine, False))  # alias: ngoài GIT_BUILTINS
+        self.assertTrue(g._tree_maker(["/usr/lib/git-core/git-worktree", "add", "x"], root, mine, False))
+        self.assertFalse(g._tree_maker(["git-worktree", "list"], root, mine, False))
+        self.assertFalse(g._print_only("echo '`x`'", [["echo", "`x`"]]))  # thay lệnh ở đâu cũng không là lệnh in
+        self.assertFalse({"test", "[", "printf", ":"} & g.FINDER_PRINT_ONLY)  # đánh giá chỉ số mảng / gán đầu lệnh
+        self.assertFalse(g._print_only("test -n x", [["test", "-n", "x"]]))
+        self.assertTrue(g._print_only("/usr/bin/echo x", [["/usr/bin/echo", "x"]]))
+        self.assertFalse(g._print_only("./echo x", [["./echo", "x"]]))  # tên qua đường dẫn: không đúng chữ
+        self.assertTrue(g._tree_maker(["git", *["-p"] * 70, "w"], root, mine, False))  # cửa sổ cắt chưa thấy lệnh con
+        self.assertFalse(g._tree_maker(["git", *["-p"] * 10], root, mine, False))
+        many = ["cp", *(f"f{i}" for i in range(g.OUTSIDE_SCAN_MAX + 1))]
+        self.assertTrue(g._tree_maker(many, str(self.main), mine, False))  # quá trần đối số: tính, không đọc từng cây
+        self.assertFalse(g._tree_maker(["cp", "README.md", "x"], str(self.main), mine, False))
+        self.assertTrue(g._same_tree("../sib/.git", str(self.main), mine, False))
+        self.assertFalse(g._same_tree("README.md/.git", str(self.main), mine, False))
+
+    def test_new_tree_concurrent_decisions_match_serial(self) -> None:
+        """Quyết định dùng `SHADOW` (contextvar): chạy song song nhiều luồng cho đúng kết quả như chạy nối tiếp."""
+        import concurrent.futures
+
+        many = "cp -r a b && " + " ; ".join(f"echo x > ../plain/d{i}/.autopilot/s" for i in range(12))
+        tree = "git worktree add ../w9 && " + " ; ".join(f"echo x > ../w9/d{i}/.autopilot/s" for i in range(12))
+        cmds = [*self.NEW_TREE_BLOCKED[:6], *self.NEW_TREE_ALLOWED[:4], many, tree, *self.NEW_TREE_BLOCKED[-6:]] * 3
+        serial = [self.bash(self.main, c, True)["blocked"] for c in cmds]
+        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+            parallel = list(pool.map(lambda c: self.bash(self.main, c, True)["blocked"], cmds))
+        self.assertEqual(parallel, serial)
 
     def test_git_common_dir_reading(self) -> None:
         g = self.g

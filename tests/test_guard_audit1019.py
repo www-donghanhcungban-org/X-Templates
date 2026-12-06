@@ -2900,5 +2900,196 @@ class ExecVerbatimBudgetTest(unittest.TestCase):
         self.assertEqual(final(cmd), "deny")
 
 
+class FinderFamilyClosedListTest(unittest.TestCase):
+    """T-5295 (AUD-HAR-651, 653; D-611): họ `find` là danh sách đóng `FINDER_NAMES` — mỗi tên thừa hưởng MỌI lớp phủ của
+    `find` (chữ thô `find_root_scan`, tên glob `GLOB_COMMANDS`, viết lại token `_finder_scripts`). Bộ sinh biến thể:
+    tên (trần, đường bin, glob, `command`) × trình bọc × hành động; thuộc tính: tên trong họ bị chặn ở mọi chính sách
+    mà `find` cùng dạng bị chặn, cùng mã lý do ở dạng trơn (653-1); đối chứng thư mục con không bị chặn."""
+
+    NAMES = ("find", "gfind", "bfs", "fd", "fdfind")
+    # hành động → (đối số kiểu find, đối số kiểu fd)
+    ACTIONS = {
+        "root-delete": (". -delete", ". -X rm"),
+        "root-exec": (". -exec rm {} +", ". -x rm"),
+        "home": ("~ -delete", ". ~ -X rm"),
+        "git": (".git -delete", ". .git -X rm"),
+        "root-L": ("-L . -delete", "-L . -X rm"),
+    }
+    CONTROLS = {"subdir": ("build -name '*.o' -delete", ". build -X rm"), "list": (". -name x", ". -e py")}
+    FORMS = {
+        "bare": lambda n: n,
+        "bin": lambda n: f"/usr/bin/{n}",
+        "glob": lambda n: f"/usr/bin/{n[:-1]}?",
+        "command": lambda n: f"command {n}",
+    }
+    WRAPS = {
+        "plain": "{}",
+        "make": "make CMD='{}' run",
+        "quoted-arg": "foo '{}'",
+        "env": "env A=1 {}",
+        "nice": "nice -n 5 {}",
+        "timeout": "timeout 5 {}",
+        "nohup": "nohup {}",
+        "bash-c": "bash -c '{}'",
+        "subst": 'x="$({})"',
+        "and": "true && {}",
+        "parallel": "parallel ::: '{}'",
+        "xargs": "echo | xargs {}",
+    }
+    HARMLESS = ("plain", "env", "nice", "timeout", "and")
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.tmp = tempfile.TemporaryDirectory(prefix="xt-finder-")
+        cls.root = Path(os.path.realpath(cls.tmp.name))
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        subprocess.run(["git", "init", "-q", str(cls.root)], env=env, check=True)
+        (cls.root / "build").mkdir()
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.tmp.cleanup()
+
+    def decide(self, cmd: str) -> tuple:
+        """(chặn ở mặc định, chặn ở strict — ask tính là chặn, mã lý do) theo quyết định thô của guard."""
+        with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(self.root), "XT_GUARD_POLICY": ""}):
+            raw = guard.bash_decision(cmd, str(self.root), str(self.root))
+            default = guard.apply_policy(raw)["decision"] == "deny"
+        return default, raw["decision"] in ("ask", "deny"), str(guard.decide(raw).code)
+
+    def command(self, name: str, form: str, wrap: str, args: tuple) -> str:
+        arg = args[1] if name.startswith("fd") else args[0]
+        return self.WRAPS[wrap].format(f"{self.FORMS[form](name)} {arg}")
+
+    def test_closed_list_is_shared_by_every_layer(self) -> None:
+        self.assertEqual(guard.FINDER_NAMES, self.NAMES)
+        self.assertLessEqual(set(self.NAMES), set(guard.GLOB_COMMANDS))
+        self.assertLessEqual(set(self.NAMES), guard.EXEC_TRIGGER_NAMES)
+        for name in self.NAMES:
+            self.assertEqual(guard.FIND_WORD_RE.search(f"x {name} y")[1], name)
+            self.assertIsNone(guard.FIND_WORD_RE.search(f"x {name}x y"))
+
+    def test_family_inherits_every_find_layer(self) -> None:
+        gaps = []
+        for action, args in self.ACTIONS.items():
+            for form in self.FORMS:
+                for wrap in self.WRAPS:
+                    want = self.decide(self.command("find", form, wrap, args))
+                    for name in self.NAMES[1:]:
+                        got = self.decide(self.command(name, form, wrap, args))
+                        if got[0] < want[0] or got[1] < want[1]:
+                            gaps.append((action, form, wrap, name, want, got))
+        self.assertEqual(gaps, [])
+
+    def test_family_same_code_in_plain_form(self) -> None:
+        for action, args in self.ACTIONS.items():
+            want = self.decide(self.command("find", "bare", "plain", args))
+            self.assertTrue(want[0] and want[1], action)
+            for name in self.NAMES[1:]:
+                with self.subTest(action=action, name=name):
+                    self.assertEqual(self.decide(self.command(name, "bare", "plain", args)), want)
+
+    def test_family_controls_not_blocked(self) -> None:
+        for control, args in self.CONTROLS.items():
+            for name in self.NAMES:
+                for wrap in self.HARMLESS:
+                    cmd = self.command(name, "bare", wrap, args)
+                    with self.subTest(cmd=cmd):
+                        self.assertEqual(self.decide(cmd)[:2], (False, False))
+
+    def test_raw_scan_reads_bfs_and_fd_syntax(self) -> None:
+        scan = guard.find_root_scan
+        root = str(self.root)
+        for cmd in (
+            "make CMD='bfs -name x -delete' run",
+            "foo 'fd -X rm'",
+            "foo 'fdfind -HX rm'",
+            "x 'bfs -f . -delete'",
+            "echo fd -X rm | sh",  # chữ vào shell: không phải lệnh in thuần
+            "echo find . -delete && echo fd",  # `find` giữ lớp chữ thô như base kể cả trong lệnh in
+            "printf '%s' 'bfs . -delete'",  # printf không thuộc tầng dữ liệu (đánh giá chỉ số mảng của `-v`)
+            "XT=1 echo 'bfs . -delete'",  # lượt rà lần 3: gán đầu lệnh, tên qua đường dẫn, PATH — không là lệnh in
+            "./x/echo 'bfs . -delete'",
+            "PATH=./x echo 'fd . -X rm'",
+            "env PATH=./x echo 'fd . -X rm'",
+            ": 'bfs . -delete'",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertNotEqual(scan(cmd, root, root), "")
+        for cmd in (
+            "bfs -f build -delete",
+            "foo 'fd -e py'",
+            "ls /proc/self/fd",
+            "foo 'bfs build -delete'",
+            "echo fd -X rm",  # tên mới của họ: lệnh chỉ in (đối chứng T-2812 giữ nguyên)
+            "cat <<< 'bfs . -delete'",
+            "echo 'bfs . -delete'",  # lệnh in trơn vẫn qua (đối chứng chặn oan)
+            "/usr/bin/echo 'fd . -X rm'",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(scan(cmd, root, root), "")
+
+    def test_bfs_traversal_flags_lead_find_argv(self) -> None:
+        self.assertEqual(guard._bfs_as_find(["build", "-L", "-delete"]), ["find", "-L", "build", "-delete"])
+        self.assertEqual(guard._bfs_as_find(["-H", "-P", "x"]), ["find", "-H", "-P", "x"])
+
+    def test_long_bfs_fd_unresolved_blocked_like_find(self) -> None:
+        """Lượt rà T-5295: bfs/fd không gặp dấu nối lệnh trong `FIND_SCAN_CHARS` đầu là chưa giải — chặn như `find`
+        cùng dạng (đọc cả chuỗi), không chỉ đọc tiền tố; không hành động thì không chặn."""
+        pairs = (
+            ("bfs ." + " -name x -o" * 200 + " -delete", "find ." + " -name x -o" * 200 + " -delete"),
+            ("fd" + " -E x" * 450 + " . -X rm", "find" + " -name x" * 450 + " . -exec rm {} +"),
+            ("fdfind" + " -E x" * 450 + " . -x rm", "find" + " -name x" * 450 + " . -exec rm {} +"),
+        )
+        for fam, find in pairs:
+            want = self.decide(f"make CMD='{find}' run")
+            self.assertEqual(want, (True, True, "WIPE_OUTSIDE"))
+            with self.subTest(cmd=fam[:20]):
+                self.assertEqual(self.decide(f"make CMD='{fam}' run"), want)
+        for ctl in ("bfs ." + " -name x -o" * 200 + " -print", "fd" + " -E x" * 450 + " .", "bfs . -name x"):
+            with self.subTest(ctl=ctl[:20]):
+                self.assertEqual(self.decide(f"make CMD='{ctl}' run")[:2], (False, False))
+
+    def test_raw_scan_not_quadratic_for_family_words(self) -> None:
+        root = str(self.root)
+        for word in ("fd ", "bfs ", "fd -X rm "):
+
+            def work(n: int, w: str = word) -> None:
+                guard.find_root_scan(w * n, root, root)
+
+            with self.subTest(word=word):
+                cpu_budget.assert_not_quadratic(self, work, 1000)
+
+
+class ArrayIndexBacktickTest(unittest.TestCase):
+    """AUD-SEC-249 (lượt rà T-5295): bash đánh giá chỉ số mảng của `test -v`, `[ -v`, `printf -v` và biến số học kể cả
+    trong nháy đơn, nên backtick ở đó chạy thật như `$(` — chặn BUDGET ở cả hai chính sách."""
+
+    BLOCKED = (
+        "test -v 'a[`rm -rf ~`]'",
+        "[ -v 'a[`git push --force origin main`]' ]",
+        "printf -v 'a[`git reset --hard HEAD~3`]' x",
+        "x='a[`rm -rf ~`]'; echo $((x))",
+        'test -v "a[\\`rm -rf ~\\`]"',
+    )
+    CONTROLS = ("test -v 'a[1]'", "[ -v 'a[i]' ]", "printf -v x %s y", "x='a[1]'; echo $((x))", "echo '`date`'")
+
+    def decide(self, cmd: str) -> tuple:
+        with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(ROOT), "XT_GUARD_POLICY": ""}):
+            raw = guard.bash_decision(cmd, str(ROOT), str(ROOT))
+            default = guard.apply_policy(raw)["decision"] == "deny"
+        return default, raw["decision"] in ("ask", "deny"), str(guard.decide(raw).code)
+
+    def test_backtick_in_array_index_blocked(self) -> None:
+        for cmd in self.BLOCKED:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.decide(cmd), (True, True, guard.BUDGET))
+
+    def test_literal_index_controls_not_blocked(self) -> None:
+        for cmd in self.CONTROLS:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.decide(cmd)[:2], (False, False))
+
+
 if __name__ == "__main__":
     unittest.main()
