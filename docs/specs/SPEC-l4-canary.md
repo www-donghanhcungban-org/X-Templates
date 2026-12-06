@@ -4,7 +4,7 @@
 |---|---|
 | ID tính năng | L4-CANARY (T-5253…T-5258) — D-715, D-739 |
 | Trạng thái | Approved for implementation (phiên chính tự duyệt, ADR-0008 — D-739) |
-| Phiên bản | 1.3 — hợp đồng chốt trước task mã; quyết định kiến trúc ở [ADR-0136](../adr/0136-l4-canary-in-fence.md), spec này không chép lại |
+| Phiên bản | 1.4 — hợp đồng chốt trước task mã; quyết định kiến trúc ở [ADR-0136](../adr/0136-l4-canary-in-fence.md), spec này không chép lại |
 | Nền | [SPEC-factory-deploy](SPEC-factory-deploy.md) (sổ, quyền, trình tự `deploy run`) · `xt_field.py` (số đo field) |
 | Kế hoạch | [PLAN-l4-canary](../autopilot/PLAN-l4-canary-2026-12-03.md) T-5254…T-5258 |
 
@@ -35,6 +35,7 @@ Khung không biết bộ cân tải hay hệ giám sát nào: mọi thứ nằm 
 `canary_envs` có giá trị mà tên sai (không khớp `[a-z][a-z0-9]{0,15}`, ngoài `deploy_envs`, là `dev`) hoặc có khoá `canary_*`
 không thuộc bảng trên → `deploy run` exit 2 ở mọi mức và mọi môi trường, trước khi đụng đích (khoá thêm sau phải được khung
 nhận ra trước khi có hiệu lực). Mọi khoá có tiền tố `canary_` được gác như `HARD_GATED_KEYS` (qua `HARD_GATED_PREFIXES`, gác theo tiền tố).
+`canary_shift_<env>`/`canary_metrics_<env>` với `<env>` không thuộc `canary_envs` cũng exit 2 như vậy (S-819, AUD-HAR-803).
 
 ### 2.2 Lệnh
 | Lệnh | Việc | Exit |
@@ -43,6 +44,14 @@ nhận ra trước khi có hiệu lực). Mọi khoá có tiền tố `canary_` 
 | `xt.py deploy canary --env E [--json]` | Đọc số đo, quyết bước kế của canary đang chạy (`promote` hoặc `rollback` hoặc `wait`); chỉ ghi sổ khi quyết `promote`/`rollback` | 0 · 1 · 2 |
 | `xt.py deploy halt --env E` | Kill switch (§2.5) | 0 đã dừng · 2 không có canary đang chạy |
 | `xt.py deploy status [--env E] [--json]` | Thêm trạng thái canary vào sổ; chỉ đọc | 0 · 2 sổ hỏng |
+| `xt.py deploy rollback --env E` | Đang `canary`: lùi về bản cũ đang phục vụ (§2.6), không về `previous` | 0 · 1 · 2 |
+
+`deploy canary --json` in một object (D-750): `env`; `decision` ∈ {`wait`, `hold`, `promote`, `rollback`}; `state` ∈
+{`canary`, `promoted`, `rolled_back`, `rollback_failed`}; `reason` (một giá trị của §2.4 hoặc `null`); `metrics` (`{"requests",
+"errors", "p95_ms"}` đã kiểm, `null` khi không đọc hoặc không đọc được); `receipt` (biên nhận của lần thăng cấp/quay lui
+theo SPEC-factory-deploy, `null` khi `wait`/`hold`). Exit 0 khi `wait`/`hold`/`promoted`, 1 khi `rolled_back`/`rollback_failed`.
+`hold` (dưới L4, số đo đạt) in lời nhắc: không có lệnh thăng cấp riêng — nâng `merge_autonomy` lên L4 rồi gọi lại
+`deploy canary` trước `2 × canary_window_minutes`; quá hạn thì lần gọi sau quay lui `expired` (§2.7).
 
 ### 2.3 Trình tự canary của `deploy run`
 1. Bước 1–3 của SPEC-factory-deploy §2.3 (ứng viên, quyền, guard) giữ nguyên, kể cả điều kiện HEAD nằm trong nhánh chính
@@ -54,6 +63,12 @@ nhận ra trước khi có hiệu lực). Mọi khoá có tiền tố `canary_` 
 4. **Chưa thăng cấp:** `deploy run` kết thúc ở `canary` (exit 0 chỉ khi đã vào canary; chưa phải "đã phát hành"). Bản cũ
    vẫn là `current`; `canary` là bản mới đang chạy một phần. Thăng cấp chỉ qua `deploy canary` (§2.4) khi cửa sổ đã đủ.
 5. Một môi trường tối đa **một** canary đang chạy; `deploy run` thứ hai khi đang `canary` → exit 2.
+6. **Giao ước adapter (D-749):** ở đường canary — bước 2 của `deploy run`, `deploy canary` và `deploy rollback` khi đang
+   `canary` — `deploy_E`/`smoke_E`/`digest_E`/`rollback_E` nhận thêm `XT_DEPLOY_MODE=canary` và `XT_CANARY_PERCENT` (phần
+   lưu lượng của bản mới: `canary_percent`, 100 sau khi `canary_shift_E` 100% đạt). Nghĩa: `deploy_E` cài bản mới **cạnh**
+   bản cũ với 0% lưu lượng chung; `smoke_E`/`digest_E` kiểm bản mới (sau thăng cấp: bản phục vụ trọn); `rollback_E` đưa phần
+   của bản mới về 0 và để bản cũ phục vụ trọn. Đường thường không có hai biến này; khung lọc chúng khỏi môi trường thừa kế
+   và `deploy_env_pass` không được khai tên `XT_CANARY_*`. Lần triển khai đầu (chưa có `current`) không qua canary (D-747).
 
 ### 2.4 Cổng SLO (`deploy canary`)
 - **Số đọc:** `canary_metrics_E` in một JSON `{"digest", "requests", "errors", "p95_ms", "window": {"from", "to"}}`, cùng
@@ -69,7 +84,8 @@ nhận ra trước khi có hiệu lực). Mọi khoá có tiền tố `canary_` 
 - **Quá hạn:** canary ở `canary` quá `2 × canary_window_minutes` mà chưa ai gọi `deploy canary` → lần gọi sau coi là
   `unknown` → `rollback`. Máy không tự gọi; việc gọi định kỳ thuộc pipeline/steward của dự án.
 - **Rollback:** chạy `rollback_E`, `smoke_E`, `digest_E` như SPEC-factory-deploy bước 6; ghi `state: rolled_back` kèm
-  `reason` ∈ {`slo_p95`, `slo_error`, `unknown_metrics`, `shift_failed`, `smoke_failed`, `expired`}.
+  `reason` ∈ {`slo_p95`, `slo_error`, `unknown_metrics`, `shift_failed`, `smoke_failed`, `expired`}; `manual` khi
+  `deploy rollback` lùi canary (§2.6).
 - Ngưỡng không đổi trong lúc canary chạy: `deploy canary` đọc lại `xt.yaml` ở nhánh chính; giá trị khác lúc `started` →
   `unknown` → `rollback` (đổi ngưỡng giữa chừng không cứu được bản đang đỏ).
 
@@ -92,6 +108,9 @@ nhận ra trước khi có hiệu lực). Mọi khoá có tiền tố `canary_` 
   `percent` trong object là 1…50 khi `canary`, và 100 khi `promoted`.
 - `deploy rollback --env E` vẫn chạy khi `canary.state` là `canary`: ghi `canary.state` = `rolled_back` kèm `reason` trong cùng bản ghi sổ
   với lần quay lui, để S-810 không chặn nhầm các lần `deploy run` sau (D-743). `deploy halt` vẫn là kill switch riêng (S-811).
+  Bản quay về là `current` (bản cũ vẫn phục vụ phần lớn lưu lượng), không phải `previous`; khi lần lùi trước hỏng để
+  `current` null thì là `previous` (dấu `unknown` đã ghi bản đó). Không cần `previous` có sẵn; lùi đạt thì `current` giữ bản
+  cũ, `previous` giữ nguyên (null nếu nó trùng bản quay về), `reason` = `manual`; lùi hỏng giữ canary mở để gọi lại (D-748).
 
 ### 2.7 Quan hệ với mức tự chủ (ADR-0136 §5)
 - Canary tự thăng cấp chỉ chạy khi mức hiệu lực là L4. `deploy canary` ở mức hiệu lực < L4: lệnh vẫn đọc số và ghi quyết định
@@ -167,6 +186,8 @@ nhận ra trước khi có hiệu lực). Mọi khoá có tiền tố `canary_` 
 
 ### S-818 Rollback khi đang canary
 - Given `canary.state` = `canary` · When `deploy rollback --env prod` · Then rollback chạy, `canary.state` = `rolled_back` kèm `reason`, và `deploy run --env prod` kế tiếp không bị S-810 chặn
+- And Given A lên bằng đường cũ (`previous` null) rồi canary B · Then rollback exit 0, phục vụ A (R1b)
+- And Given Z → A → canary B · Then rollback phục vụ A, không phải Z; `previous` vẫn là Z (R2)
 
 ## 4. Ca biên
 | Nhóm | Ca | Hành vi | Scenario |
@@ -227,4 +248,5 @@ bất cứ lúc nào thấy canary đỏ mà cổng chưa quyết. `halt_failed`
 | 1 | 2026-12-05 | tạo theo ADR-0136: khoá `canary_*`, trình tự, cổng SLO, kill switch, sổ, S-801…S-816 | D-739 |
 | 1.1 | 2026-12-06 | dưới L4 mà khai `canary_envs` → exit 2 (S-817); số đo chỉ ở sự kiện, `percent` 100 khi `promoted`; rollback khi đang canary ghi `rolled_back` (S-818) | D-741, D-742, D-743 |
 | 1.3 | 2026-12-06 | `canary_envs` trống mà có khoá `canary_*` khác → exit 2 (S-819), S-816 hẹp lại cho dự án không có khoá canary nào (rà #1082 🟠-1) | D-746 |
+| 1.4 | 2026-12-06 | rollback khi đang canary lùi về `current`, không cần `previous`, `reason` `manual` (S-818, R1b/R2); giao ước `XT_DEPLOY_MODE`/`XT_CANARY_PERCENT` (§2.3 bước 6); khoá `canary_*_<env>` ngoài `canary_envs` → exit 2; đầu ra JSON `deploy canary` và lời nhắc `hold` (§2.2) — rà #1084 | D-748, D-749, D-750 |
 | 1.2 | 2026-12-06 | làm rõ §2.1: `canary_envs` sai hoặc khoá `canary_*` lạ → exit 2 ở mọi mức; gác theo tiền tố (rà #1079, AUD-HAR-758, AUD-HAR-754) | D-744 |

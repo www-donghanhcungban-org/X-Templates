@@ -25,16 +25,26 @@ if os.environ['XT_DEPLOY_ENV'] != 'dev':
     assert 'DEPLOY_TEST_HOST_ONLY' not in os.environ
 with (state / 'calls').open('a') as log:
     print(step, file=log)
+# SPEC-l4-canary §2.3 (D-749): chế độ canary chỉ có mặt ở đường canary; bản mới cài vào `canary.bin` (0% lưu lượng
+# chung, chỉ `canary_shift` chia phần), bản cũ ở `live.bin` vẫn phục vụ phần còn lại.
+mode, percent = os.environ.get('XT_DEPLOY_MODE'), os.environ.get('XT_CANARY_PERCENT')
+assert (mode, percent) == (None, None) or (mode == 'canary' and percent.isdecimal())
+with (state / 'modes').open('a') as log:
+    print(step, mode or '-', percent or '-', file=log)
 live = state / 'live.bin'
+split = state / 'canary.bin'
+seen = split if mode == 'canary' and split.exists() else live
 if step in ('deploy','rollback'):
     saved = Path(os.environ['XT_DEPLOY_ARTIFACT_ROOT']) / os.environ['XT_DEPLOY_ARTIFACTS']
     assert saved.is_relative_to(state)
-    live.write_bytes(saved.read_bytes())
+    (split if mode == 'canary' and step == 'deploy' else live).write_bytes(saved.read_bytes())
+    if mode == 'canary' and step == 'rollback':
+        split.unlink(missing_ok=True)
 elif step == 'smoke':
-    sys.exit(int(os.environ['XT_DEPLOY_ENV'] == 'prod' and (live.read_bytes() == b'unhealthy' or (state / 'smoke-fail').exists())))
+    sys.exit(int(os.environ['XT_DEPLOY_ENV'] == 'prod' and (seen.read_bytes() == b'unhealthy' or (state / 'smoke-fail').exists())))
 elif step == 'digest':
     assert set(os.environ).isdisjoint({'XT_DEPLOY_DIGEST','XT_DEPLOY_PREVIOUS','XT_DEPLOY_ARTIFACT_ROOT'})
-    digest = hashlib.sha256(live.read_bytes()).hexdigest()
+    digest = hashlib.sha256(seen.read_bytes()).hexdigest()
     print(hashlib.sha256(('dist/app.bin' + chr(0) + digest + chr(10)).encode()).hexdigest())
 """
 
@@ -142,6 +152,11 @@ class ProductionDeployTest(ProductionFixture):
         cases = [(level, f"canary_envs: {v}\n", "canary_envs") for v in bad_envs for level in ("L4", "L3")]
         cases.append(("L4", "canary_envs: prod\ncanary_slo_p99_ms: 200\n", "canary_slo_p99_ms"))
         cases.append(("L3", "canary_envs: prod\ncanary_shift_Prod: x\n", "canary_shift_Prod"))
+        # AUD-HAR-803 (S-819): khoá theo env ngoài `canary_envs` bị từ chối, không lặng lẽ bỏ qua.
+        cases += [
+            ("L4", f"canary_envs: prod\ncanary_{kind}_edge: x\n", f"canary_{kind}_edge")
+            for kind in ("shift", "metrics")
+        ]
         for level, extra, named in cases:
             with self.subTest(level=level, extra=extra):
                 config.write_text(f"{base}merge_autonomy: {level}\n{extra}")

@@ -57,7 +57,7 @@ class Core(xt_release_ops.Core, Protocol):
 
 # Danh sách khai tường minh cho phép một số tuỳ chọn trình thông dịch đã bị lọc khỏi môi trường thừa kế.
 _ENV_NEVER = frozenset({"BASH_ENV", "ENV", "SHELLOPTS", "BASHOPTS", "PS4"})
-_ENV_NEVER_PREFIX = ("LD_", "DYLD_", "BASH_FUNC_", "XT_DEPLOY_")
+_ENV_NEVER_PREFIX = ("LD_", "DYLD_", "BASH_FUNC_", "XT_DEPLOY_", "XT_CANARY_")  # biến khung đặt, không qua (D-749)
 _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _NULL_MARKERS = ("null", "Null", "NULL", "~")
 
@@ -300,7 +300,7 @@ def dev_receipt(core: Core, candidate: Doc, artifacts: list[Doc], prior: str) ->
 # ở `_dev_execute`, khoá gác theo tiền tố ở HARD_GATED_PREFIXES); hình dạng, trình tự và cổng SLO nằm ở đây (D-740).
 CANARY_KIND = "canary"
 CANARY_STATES = ("canary", "promoted", "rolled_back", "halted", "halt_failed")
-CANARY_REASONS = ("slo_p95", "slo_error", "unknown_metrics", "shift_failed", "smoke_failed", "expired", None)
+CANARY_REASONS = ("slo_p95", "slo_error", "unknown_metrics", "shift_failed", "smoke_failed", "expired", "manual", None)
 CANARY_FIELDS = frozenset(
     {"state", "subject", "percent", "window_minutes", "started", "decided", "reason", "by", "thresholds"}
 )
@@ -404,7 +404,15 @@ def _canary_keys_problem(core: Core, config: Mapping[str, str], names: Sequence[
     unknown = sorted(
         k for k in config if k.startswith("canary_") and k not in CANARY_KEYS and not CANARY_ENV_KEY.fullmatch(k)
     )
-    return f"khoá canary không nhận ra (SPEC-l4-canary §2.1): {', '.join(unknown)}" if unknown else ""
+    if unknown:
+        return f"khoá canary không nhận ra (SPEC-l4-canary §2.1): {', '.join(unknown)}"
+    # S-819 (AUD-HAR-803): khoá theo env ngoài `canary_envs` là ý định canary chưa khai — từ chối, không bỏ qua.
+    outside = sorted(k for k in config if (m := CANARY_ENV_KEY.fullmatch(k)) and m.group(1) not in names)
+    return (
+        f"khoá {', '.join(outside)} không thuộc `canary_envs` — thêm env vào canary_envs hoặc xoá khoá"
+        if outside
+        else ""
+    )
 
 
 _DECIMAL = re.compile(r"(?:0|[1-9][0-9]{0,8})(?:\.[0-9]{1,6})?")
@@ -489,7 +497,7 @@ def _canary_shift(core: Core, driver: Any, config: Doc) -> int:
     """`canary_shift_<E>` (§2.3 bước 3) chạy trong checkout đã duyệt, sau khi kiểm lại quyền như mọi tác động lên đích;
     kiểm hỏng (grant bị thu, chữ ký đổi) tính như lệnh hỏng để quay lui ngay. Đầu ra không lưu."""
     try:
-        driver.before_effect("shift")
+        driver.before_effect("deploy")  # "deploy": kiểm cả quyền remote lẫn chữ ký GO trên nhánh chính (AUD-HAR-801)
     except (OSError, ValueError, core.DeployError):
         return 1
     driver.touched = True  # từ đây đích có thể đã đổi: lần lùi sau không được coi là "chưa đụng đích"
@@ -503,6 +511,12 @@ def _canary_shift(core: Core, driver: Any, config: Doc) -> int:
     )
     with tempfile.TemporaryFile() as sink:
         return int(driver.run(["bash", "-o", "pipefail", "-c", config["shift"]], env, sink))
+
+
+def canary_mode(percent: int) -> dict[str, str]:
+    """Giao ước adapter ở đường canary (SPEC-l4-canary §2.3, D-749): `deploy_E`/`smoke_E`/`digest_E`/`rollback_E` nhận
+    `XT_DEPLOY_MODE=canary` và `XT_CANARY_PERCENT` (phần lưu lượng của bản mới); đường thường không có hai biến này."""
+    return {"XT_DEPLOY_MODE": "canary", "XT_CANARY_PERCENT": str(percent)}
 
 
 def _canary_record(core: Core, driver: Any, config: Doc, state: str, reason: str | None) -> Doc:
@@ -584,6 +598,7 @@ def canary_run(core: Core, driver: Any, ledger: Doc, slot: Doc, target: Doc | No
     quay lui. Đạt → `canary.state = canary`, `current` vẫn là bản cũ: chưa thăng cấp (§2.3 bước 4, T-5256 quyết)."""
     _canary_preconditions(core, driver, slot, config)
     current, previous = slot["current"], slot["previous"]
+    driver.canary_env = canary_mode(config["percent"])
     with driver.workspace():
         driver.before_effect = core._deploy_mutation_gate(
             driver, ledger, _unknown_marker(core, driver, ledger, slot, target)
@@ -610,6 +625,43 @@ def canary_run(core: Core, driver: Any, ledger: Doc, slot: Doc, target: Doc | No
     return receipt, shifted
 
 
+def rollback_plan(core: Core, env: str, ledger: Doc, slot: Doc) -> tuple[Doc, list[Doc], Doc, Doc | None]:
+    """`deploy rollback --env E`: (bản đang bị thay, artifacts của nó, bản quay về, `previous` sau khi lùi đạt).
+    Đang canary (🔴 AUD-HAR-800, D-748, S-818): bản quay về là `current` — bản cũ vẫn phục vụ phần lớn lưu lượng — hoặc,
+    khi một lần lùi trước hỏng để `current` null, `previous` mà dấu `unknown` đã ghi đúng bằng bản đó; không cần
+    `previous` có sẵn. Không canary: luật cũ — lùi về `previous`."""
+    current, previous = slot["current"], slot["previous"]
+    canary = slot.get("canary") or {}
+    if canary.get("state") == "canary":
+        target = current or previous
+        if target is None:
+            raise core.DeployError(f"{env} đang canary nhưng sổ không còn bản cũ để quay lui — `deploy halt` (T-5257)")
+        installed = _installed(core, ledger, env, canary)
+        return dict(canary["subject"]), installed["artifacts"], target, previous if current else None
+    if previous is None:
+        raise core.DeployError(f"chưa có bản {env} trước để quay lui")
+    source = current or previous
+    return source["subject"], source["artifacts"], previous, current
+
+
+def rollback_events(core: Core, env: str, slot: Doc, receipt: Doc) -> list[Doc]:
+    """Sự kiện nối vào `events` sau lần chạy đường thường: quay lui đạt khi đang canary ghi `canary.state = rolled_back`,
+    `reason = manual` trong cùng lần ghi sổ (S-818, D-743) để S-810 không chặn lần `deploy run` sau. Lùi hỏng giữ canary
+    mở: `deploy rollback` gọi lại được."""
+    canary = slot.get("canary") or {}
+    if receipt["result"] != "rolled_back" or canary.get("state") != "canary":
+        return [receipt]
+    record = {**canary, "state": "rolled_back", "decided": receipt["finished"], "reason": "manual"}
+    slot["canary"] = record
+    return [receipt, {"kind": CANARY_KIND, "env": env, **record}]
+
+
+def rollback_env(core: Core, slot: Doc) -> dict[str, str]:
+    """Biến canary cho `deploy rollback` khi đang canary (§2.3, D-749); trống ở đường thường."""
+    canary = slot.get("canary") or {}
+    return canary_mode(canary["percent"]) if canary.get("state") == "canary" else {}
+
+
 def _block(core: Core, driver: Any) -> None:
     reason = f"Triển khai {driver.environment}: quay lui hỏng; chưa xác nhận được bản đang phục vụ."
     core.update_state(
@@ -628,7 +680,8 @@ CANARY_OUTPUT_MAX = 64 * 1024  # byte JSON số đo đọc tối đa; quá → c
 _METRICS_SHAPE = frozenset({"digest", "requests", "errors", "p95_ms", "window"})
 _GATE_TEXT = {
     "wait": "chưa đủ cửa sổ quan sát — chưa quyết, sổ không đổi",
-    "hold": "số đo đạt — cần người thăng cấp (mức tự chủ dưới L4, SPEC-l4-canary §2.7); sổ không đổi",
+    "hold": "số đo đạt — cần người thăng cấp (mức tự chủ dưới L4, SPEC-l4-canary §2.7): nâng `merge_autonomy` lên L4 "
+    "rồi gọi lại `xt.py deploy canary --env {env}` trước 2 × cửa sổ, quá hạn thì quay lui `expired` (D-750); sổ không đổi",
 }
 
 
@@ -722,6 +775,7 @@ def _promote(core: Core, driver: Any, receipt: Doc, config: Doc) -> str | None:
     rc = _canary_shift(core, driver, {**settings, "percent": 100})
     receipt["deploy"] = {"cmd_sha256": hashlib.sha256(settings["shift"].encode()).hexdigest(), "exit_code": rc}
     if rc == 0:
+        driver.canary_env = canary_mode(100)
         receipt["smoke"], receipt["served_digest"] = driver.confirm()
         if receipt["served_digest"] == driver.subject["digest"]:
             receipt["result"] = "deployed"
@@ -743,6 +797,7 @@ def _gate_receipt(core: Core, ledger: Doc, run: Doc, config: Doc, current: Doc) 
         current["subject"]["digest"],
         approved_head=run["approved"],
         env_pass=core.deploy_env_pass(config),
+        canary_env=canary_mode(run["canary"]["percent"]),
     )
     commands = core._deploy_commands(config, env)
     url = core._prepare_configured(
@@ -826,8 +881,8 @@ def canary_gate(core: Core, base: Path, state: Path, timeout: int, env: str, con
 
 
 def _gate_line(core: Core, outcome: Doc) -> str:
-    text = _GATE_TEXT.get(outcome["decision"])
-    if text is None:
+    text = _GATE_TEXT.get(outcome["decision"], "").format(env=outcome["env"])
+    if not text:
         text = outcome["state"] + (f" ({outcome['reason']})" if outcome["reason"] else "") + f" — {core.DEPLOY_LEDGER}"
     return f"{outcome['env']}: {text}"
 

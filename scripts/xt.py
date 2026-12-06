@@ -15893,7 +15893,7 @@ DEPLOY_ENV_DROP = frozenset(
     | {"RUBYOPT", "RUBYLIB", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS"}
     | {"PERLLIB", "CDPATH", "MAKEFLAGS", "MAKEFILES", "GCONV_PATH", "HOSTALIASES", "RUBYGEMS_GEMDEPS"}
 )
-DEPLOY_ENV_DROP_PREFIX = ("LD_", "DYLD_", "PYTHON", "BASH_FUNC_", "XT_DEPLOY_", "GIT_")
+DEPLOY_ENV_DROP_PREFIX = ("LD_", "DYLD_", "PYTHON", "BASH_FUNC_", "XT_DEPLOY_", "XT_CANARY_", "GIT_")
 DEPLOY_ENV_SYSTEM = ("PATH", "HOME", "LANG", "LC_ALL", "TZ", "TERM", "TMPDIR", "USER", "LOGNAME")
 DEPLOY_ENV_PASS_KEY = "deploy_env_pass"
 
@@ -16017,6 +16017,7 @@ class DevPreview:
     before_effect: Optional[Callable[[str], None]] = None
     touched: bool = False
     env_pass: Optional[Tuple[str, ...]] = None  # None: dev chưa khai allowlist, kế thừa có lọc
+    canary_env: dict[str, str] = field(default_factory=dict)  # đường canary (SPEC-l4-canary §2.3, D-749)
 
     @contextlib.contextmanager
     def workspace(self) -> Iterator[None]:
@@ -16058,7 +16059,8 @@ class DevPreview:
                 if self.before_effect is not None and not self.touched:
                     raise DeployError(str(exc)) from exc
                 return {"cmd_sha256": hashlib.sha256(cmd.encode()).hexdigest(), "exit_code": 1}, None
-        env.update(XT_DEPLOY_ENV=self.environment, XT_DEPLOY_STATE=str(self.state), XT_DEPLOY_ARTIFACTS=" ".join(paths))
+        env.update(self.canary_env, XT_DEPLOY_ENV=self.environment, XT_DEPLOY_STATE=str(self.state))
+        env["XT_DEPLOY_ARTIFACTS"] = " ".join(paths)
         if action != "digest":
             env.update(XT_DEPLOY_DIGEST=self.subject["digest"], XT_DEPLOY_PREVIOUS=self.previous)
         with tempfile.TemporaryFile() as sink:
@@ -16242,11 +16244,8 @@ def _dev_execute(
     slot = ledger["envs"].get(env, {"current": None, "previous": None, "unknown": False})
     canary = None if explicit else _xd("canary_config", env, config, slot)  # None: đường cũ (SPEC-l4-canary S-816)
     current, previous = slot["current"], slot["previous"]
-    if explicit:
-        if previous is None:
-            raise DeployError(f"chưa có bản {env} trước để quay lui")
-        source = current or previous
-        subject, artifacts, target = source["subject"], source["artifacts"], previous
+    if explicit:  # đang canary: lùi về bản cũ đang phục vụ, không về `previous` (AUD-HAR-800, S-818)
+        subject, artifacts, target, after = _xd("rollback_plan", env, ledger, slot)
     else:
         subject, artifacts = _dev_candidate(base, packed=packed)
         target = current or previous
@@ -16254,6 +16253,7 @@ def _dev_execute(
     receipt = _xd("dev_receipt", subject, artifacts, prior_digest)
     deploy_command_env(os.environ, env_pass)  # thiếu biến đã khai → dừng TRƯỚC khi đụng môi trường
     driver = DevPreview(base, state, timeout, subject, prior_digest, approved_head=approved, env_pass=env_pass)
+    driver.canary_env = _xd("rollback_env", slot)  # chỉ rollback gặp canary đang chạy; run thì canary_config đã chặn
     if not packed:
         url = _prepare_configured(
             driver, ledger, target, artifacts, env, commands, explicit, config.get(f"url_{env}", "")
@@ -16272,8 +16272,8 @@ def _dev_execute(
         fallback = previous if prior_digest == subject["digest"] else target
         slot.update(current=receipt, previous=fallback, unknown=False)
     elif receipt["result"] == "rolled_back":
-        slot.update(current=target, previous=current if explicit else previous, unknown=False)
-    ledger["events"] = _xd("keep_events", ledger, [receipt])  # 50 mới nhất; canary đang chạy không bị cắt
+        slot.update(current=target, previous=after if explicit else previous, unknown=False)
+    ledger["events"] = _xd("keep_events", ledger, _xd("rollback_events", env, slot, receipt))  # 50 mới nhất
     _dev_write(base, ledger)
     if env != "dev" and receipt["result"] == "rollback_failed":
         reason = f"Triển khai {env}: quay lui hỏng; chưa xác nhận được bản đang phục vụ."
