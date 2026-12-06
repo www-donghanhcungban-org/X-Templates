@@ -224,7 +224,7 @@ def _unpage(path: str) -> tuple[str, bool]:
 
 def setUpModule() -> None:
     """`pr steward --apply` chỉ chạy trong job CI (T-5272): module dùng hàm này làm `setUpModule` giả lập job CI; ca từ
-    chối (phiên agent, ngoài CI, `--human`) ở `test_merge_actor`."""
+    chối (phiên agent, ngoài CI, `--human`) ở `StewardApplyRefusalTest` của chính tệp này (gỡ giả lập bằng hàm thật)."""
     patcher = unittest.mock.patch("xt_merge_actor.steward_refused", return_value=False)
     patcher.start()
     unittest.addModuleCleanup(patcher.stop)
@@ -1110,6 +1110,36 @@ class MergeConfigTest(unittest.TestCase):
             with self.subTest(tip=tip_text), gh.patch():
                 self.assertEqual(bool(xt._pr_rest("7")["files"][0].get("hard_key")), hard)
                 self.assertTrue([p for p in gh.paths() if p.endswith("/contents/xt.yaml?ref=rel/1.x")])
+
+    def test_pr_rest_hard_keys_and_grants_at_target_tip(self):
+        """AUD-HAR-808 (probe_move/probe_delete/probe_grant): PR chỉ dời dòng `stage_approval: agent` hay dòng grant (đáy =
+        đầu PR) mà đầu nhánh đích đã đổi giá trị/xoá → `hard_key` qua `_pr_rest` thật; nhánh đích như đáy → không."""
+
+        def enc(text: str, path: str) -> str:
+            body = base64.b64encode(text.encode()).decode()
+            return json.dumps({"type": "file", "path": path, "encoding": "base64", "content": body})
+
+        repo, plan = FakeGh.REPO, "docs/autopilot/PLAN.md"
+        stage, grant = "stage_approval: agent\n", "- grant: payments | mode=live\n"
+        for path, line, tip_text, hard in (
+            ("xt.yaml", stage, "x: 1\nstage_approval: human\n", True),  # probe_move: chủ siết ở nhánh đích
+            ("xt.yaml", stage, "x: 1\n", True),  # probe_delete: chủ xoá khoá ở nhánh đích
+            ("xt.yaml", stage, stage + "x: 1\n", False),
+            (plan, grant, "x\n", True),  # probe_grant: chủ gỡ grant ở nhánh đích
+            (plan, grant, grant + "x\n", False),
+        ):
+            raw = {
+                f"{repo}/pulls/7/files?per_page=100": json.dumps([{"filename": path, "additions": 1}]),
+                f"{repo}/compare/old...{FakeGh.SHA}?per_page=1": json.dumps({"merge_base_commit": {"sha": "mb"}}),
+                f"{repo}/contents/{path}?ref=mb": enc(line + "x: 1\n" if path == "xt.yaml" else line + "x\n", path),
+                f"{repo}/contents/{path}?ref={FakeGh.SHA}": enc(
+                    ("x: 1\n" if path == "xt.yaml" else "x\n") + line, path
+                ),
+                f"{repo}/contents/{path}?ref=main": enc(tip_text, path),
+            }
+            gh = FakeGh(pull={"base": {"sha": "old", "ref": "main"}}, raw=raw)
+            with self.subTest(path=path, tip=tip_text), gh.patch():
+                self.assertEqual(bool(xt._pr_rest("7")["files"][0].get("hard_key")), hard)
 
     def test_autonomy_is_min_of_working_tree_and_base(self):
         """D-033: sửa tại chỗ chỉ hạ được mức tự chủ; nâng phải qua PR đã merge vào nhánh đích; không có ref → L1."""
@@ -3895,6 +3925,20 @@ class StewardApplyRefusalTest(unittest.TestCase):
                 self.assertIn("#7 merge ✓", out)
                 self.assertNotIn("T-5272", err)
                 self.assertTrue(writes)
+
+    def test_ci_job_holds_pr_when_target_says_human(self):
+        """AUD-HAR-706: `_steward_one` chạy trọn (đọc PR, đánh giá, `merge_actor` ở nhánh đích) với khoá `human` — job CI
+        không merge, không ghi gì, báo người."""
+        commit_base_xt(self.base, "merge_autonomy: L3\nmerge_actor: human\n")
+        gh = StewardGh()
+        with gh.patch():
+            out = xt._steward_one("7", TEST_TARGET, self.base, True)
+        self.assertEqual((out["action"], out["applied"], gh.writes), ("defer-human", False, []))
+        self.assertIn("merge_actor: human", out["why"])
+        self.assertNotIn("merge_intent", out)
+        rc, text, _, writes = self.run_steward("--apply", env=self.ci())
+        self.assertEqual((rc, writes), (0, []))
+        self.assertIn("merge_actor: human", text)
 
 
 class PrStewardTest(unittest.TestCase):
