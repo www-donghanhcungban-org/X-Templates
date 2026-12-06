@@ -2094,3 +2094,10 @@
 - Chọn: A: lệnh perm-check chỉ đọc (PC-01…PC-09) + hướng dẫn 'cài' là script chủ tự chạy, mặc định dry-run, chỉ đụng GitHub của repo và in phần ~/.claude để chủ tự dán
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1-2: B phá luật bất biến (agent tự nới quyền cho chính nó, ADR-0127 điều 3-4, LOOP-STOP-023) và khung đã quyết không chép luật allow; C không phát hiện được thiếu quyền (vd bộ phân loại chặn pr reviewed, sandbox thiếu). A đo được mọi điều kiện L4, fail-open, và để chủ giữ quyết định rủi ro. Cấu hình GitHub của repo thuộc tổ chức cho phép sửa qua API kèm ghi giá trị cũ (đã được chủ cho phép trước).
 - Đường lùi: Gỡ perm-check và script cài; SESSION-SETUP quay về hướng dẫn tay
+
+### D-755 · 2026-12-06T07:18:43+00:00 · Duyệt PLAN-harden-2026-12-06 (đợt cổng ký sau canary): gom 61 lỗi audit --strict thế nào, và T-5280 (🔴 AUD-HAR-800) ở PLAN nào?
+
+- Phương án: (1) A: 12 task theo chủ đề, mỗi task một PR; T-5280 chuyển nhà sang PLAN-harden (T-5292), PLAN-l4-canary chỉ trỏ · (2) B: mỗi nợ một PR (≈60 PR) · (3) C: chấp nhận hàng loạt 🟢 bằng D-NNN, chỉ sửa 🔴/🟠
+- Chọn: A: 12 task theo chủ đề, mỗi task một PR; T-5280 chuyển nhà sang PLAN-harden (T-5292), PLAN-l4-canary chỉ trỏ
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1-3: 🔴 800 chặn release-check nên làm đầu; B quá nhỏ gây hàng đợi PR dài và xung đột CHANGELOG; C bỏ ngỏ lỗi có đường tái hiện khi hạn 2026-12-31 gần, chỉ dùng chấp nhận cho mục không sửa được hợp lý. A nhóm theo tệp để executor sửa một lần, mỗi nhóm có Gate máy; mục không sửa được thì chấp nhận có hạn kèm D-NNN ở bước cổng ký.
+- Đường lùi: Đóng vòng harden, trả T-5280 về PLAN-l4-canary
