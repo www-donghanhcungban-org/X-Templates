@@ -121,7 +121,7 @@ class CleanTest(unittest.TestCase):
         self.make_dir("xt-a")
         real = os.lstat
 
-        def flaky(p: str, *a: object, **k: object) -> os.stat_result:
+        def flaky(p: str | os.PathLike[str], *a: object, **k: object) -> os.stat_result:
             if str(p).endswith("f.bin"):
                 raise FileNotFoundError(p)
             return real(p)
@@ -141,6 +141,55 @@ class CleanTest(unittest.TestCase):
         with self.assertRaises(OSError):
             tc._remove(d, st)
         self.assertTrue((outside / "keep").is_file())
+
+    def test_undecodable_filename_renders_and_prints_strictly(self) -> None:
+        """AUD-HAR-722: tên tệp có byte lạ (và Unicode bình thường) không làm `render` văng khi stdout strict."""
+        for raw in (b"xt-\xff", b"xt-\xc3", b"xt-a\nb", "xt-tiếng-việt".encode(), b"xt-\xed\xa0\x80"):
+            name = os.fsdecode(raw)
+            (self.base / name).write_text("x")
+            age(self.base / name)
+            for dry in (True, False):
+                report = tc.clean(self.base, "xt-", 60, dry)
+                out = tc.render(report, self.base, "xt-", dry)
+                out.encode("utf-8", "strict")
+                self.assertEqual(len(report.removed), 1, raw)
+            self.assertFalse((self.base / name).exists(), raw)
+
+    def test_read_only_subdirs_are_cleaned(self) -> None:
+        """AUD-HAR-723: biến thể quyền thư mục con (555, 500, 000, lồng nhau) vẫn dọn được, không còn trong `errors`."""
+        for mode in (0o555, 0o500, 0o000, 0o755):
+            for depth in (1, 3):
+                with self.subTest(mode=oct(mode), depth=depth):
+                    top = self.base / f"xt-ro-{mode:o}-{depth}"
+                    leaf = top
+                    for i in range(depth):
+                        leaf = leaf / f"d{i}"
+                    leaf.mkdir(parents=True)
+                    (leaf / "f").write_text("x")
+                    (leaf / "link").symlink_to(self.base)  # không đi theo
+                    age(leaf / "f")
+                    age(leaf / "link")
+                    for p in (leaf, *leaf.parents):
+                        if p == self.base:
+                            break
+                        age(p)
+                    for p in (leaf, *leaf.parents):
+                        if p == top:
+                            break
+                        os.chmod(p, mode)
+                    report = tc.clean(self.base, "xt-ro-", 60, False)
+                    self.assertEqual(report.errors, [])
+                    self.assertFalse(top.exists())
+                    self.assertTrue(self.base.exists())
+
+    def test_unlock_skips_foreign_owner_and_non_dirs(self) -> None:
+        d = self.make_dir("xt-a")
+        os.chmod(d / "sub", 0o500)
+        with unittest.mock.patch.object(tc.os, "getuid", return_value=os.getuid() + 1):
+            tc._unlock(d)
+        self.assertEqual(os.stat(d / "sub").st_mode & 0o777, 0o500)
+        tc._unlock(d / "sub" / "f.bin")  # không phải thư mục: không làm gì
+        os.chmod(d / "sub", 0o700)
 
     def test_prefix_error(self) -> None:
         for good in ("xt-", "xw-", "a1-"):
@@ -196,6 +245,27 @@ class CommandTest(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("đã xoá 1 mục", out)
         self.assertEqual(sorted(p.name for p in self.tmp.iterdir()), ["ab-a", "xw-a"])
+
+    def test_exit_1_when_an_item_fails_to_clean(self) -> None:
+        """AUD-HAR-724: có mục lỗi → exit 1 (không phải 0); sạch → 0; dry-run sạch → 0."""
+        with unittest.mock.patch.object(tc.shutil, "rmtree", side_effect=PermissionError("busy")):
+            rc, out, _ = self.run_cli(self.core())
+        self.assertEqual(rc, 1)
+        self.assertIn("lỗi xt-a: PermissionError: busy", out)
+        self.assertEqual(self.run_cli(self.core(), "--dry-run")[0], 0)
+
+    def test_target_project_must_declare_prefix(self) -> None:
+        """AUD-HAR-725: dự án đích (có `.xtemplates/`) chưa khai `tmp_prefix` → exit 2, không dọn `xt-*` của khung."""
+        (self.proj / ".xtemplates").mkdir()
+        rc, out, err = self.run_cli(self.core())
+        self.assertEqual((rc, out), (2, ""))
+        self.assertIn("chưa khai `tmp_prefix`", err)
+        rc, _, err = self.run_cli(self.core(), "--prefix", "xt-")
+        self.assertEqual(rc, 2)
+        self.assertTrue((self.tmp / "xt-a").exists())
+        self.assertEqual(self.run_cli(self.core("xw-"))[0], 0)  # đã khai thì chạy
+        self.assertTrue((self.tmp / "xt-a").exists())
+        self.assertFalse((self.tmp / "xw-a").exists())
 
     def test_explicit_own_prefix_and_dry_run(self) -> None:
         rc, out, _ = self.run_cli(self.core(), "--prefix", "xt-", "--dry-run", "--min-age-minutes", "0")
