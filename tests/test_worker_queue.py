@@ -30,13 +30,13 @@ PLAN = """# PLAN
 
 ### Lát A
 - [x] `T-0010` Đầu lát A — Gate: `true`
-- [ ] `T-0011` Sau trong lát A — Gate: `true`
+- [ ] `T-0011` Sau trong lát A (files: a/) — Gate: `true`
 
 ### Lát B
-- [ ] `T-0020` Đầu lát B — Gate: `true`
+- [ ] `T-0020` Đầu lát B (files: b/) — Gate: `true`
 
 ### Lát C
-- [ ] `T-0030` Đầu lát C (sau: T-0020) — Gate: `true`
+- [ ] `T-0030` Đầu lát C (sau: T-0020; files: c/) — Gate: `true`
 
 ### Lát D
 - [x] `T-0040` Xong hết — Gate: `true`
@@ -58,8 +58,8 @@ class FakeRemote:
         self.created.append((name, sha))
         return self.result
 
-    def ahead(self, base_sha: str, sha: str) -> tuple[int, str | None]:
-        return self._ahead
+    def ahead(self, base_sha: str, sha: str) -> tuple[int, str | None, str | None]:
+        return (*self._ahead, None)[:3]  # ca cũ chỉ khai (số commit, giờ commit cuối): commit đầu không có thông điệp
 
 
 class RefTest(unittest.TestCase):
@@ -136,6 +136,69 @@ class SliceTest(unittest.TestCase):
         )  # lát xong không tính song song
 
 
+class FilesOverlapTest(unittest.TestCase):
+    """AUD-HAR-704 (SPEC §2.1, §2.3): `worker next` xét cả `files:` — lát giao phạm vi với lát đang có chủ thì không giao;
+    task còn mở thiếu `files:` không bao giờ chạy song song."""
+
+    def plan(self, text: str) -> list[dict]:
+        path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "PLAN.md"
+        path.write_text(text, encoding="utf-8")
+        return w.slices(xt, path)
+
+    def two(self, a: str, b: str) -> list[dict]:
+        return self.plan(f"### A\n- [ ] `T-0001` a{a} — Gate: `true`\n\n### B\n- [ ] `T-0002` b{b} — Gate: `true`\n")
+
+    def test_slice_scope_is_union_of_open_tasks(self) -> None:
+        got = self.plan(
+            "### A\n- [x] `T-0001` xong (files: cũ/) — Gate: `true`\n- [ ] `T-0002` a (files: x/, y.py) — Gate: `true`\n"
+            "- [ ] `T-0003` b (files: x/) — Gate: `true`\n"
+        )[0]
+        self.assertEqual((got["files"], got["unscoped"]), (["x/", "y.py"], False))
+
+    def test_overlapping_slice_is_not_given_while_the_other_is_held(self) -> None:
+        for a, b in (
+            (" (files: scripts/x.py)", " (files: scripts/x.py)"),  # trùng
+            (" (files: scripts/)", " (files: scripts/x.py)"),  # thư mục chứa nhau
+            (" (files: scripts/*.py)", " (files: scripts/x.py)"),  # glob
+        ):
+            with self.subTest(a=a, b=b):
+                plan = self.two(a, b)
+                self.assertEqual(w.next_slice(plan, w.claims([ref("T-0001", 1)])), (None, "files_overlap"))
+                self.assertEqual(w.next_slice(plan, w.claims([ref("T-0002", 1)])), (None, "files_overlap"))
+                self.assertEqual(w.next_slice(plan, {})[0]["first"], "T-0001")  # chưa ai có chủ: giao lát đầu
+
+    def test_disjoint_slices_run_together(self) -> None:
+        plan = self.two(" (files: a/)", " (files: b/)")
+        self.assertEqual(w.next_slice(plan, w.claims([ref("T-0001", 1)]))[0]["first"], "T-0002")
+
+    def test_unscoped_slice_never_runs_beside_another(self) -> None:
+        for a, b in (("", " (files: b/)"), (" (files: a/)", "")):
+            with self.subTest(a=a, b=b):
+                plan = self.two(a, b)
+                self.assertEqual(w.next_slice(plan, w.claims([ref("T-0001", 1)])), (None, "files_overlap"))
+
+    def test_finished_held_slice_does_not_block(self) -> None:
+        plan = self.plan(
+            "### A\n- [x] `T-0001` xong (files: x/) — Gate: `true`\n\n### B\n- [ ] `T-0002` b (files: x/) — Gate: `true`\n"
+        )
+        self.assertEqual(w.next_slice(plan, w.claims([ref("T-0001", 1)]))[0]["first"], "T-0002")
+
+    def test_overlap_skips_to_a_later_disjoint_slice(self) -> None:
+        plan = self.plan(
+            "### A\n- [ ] `T-0001` a (files: x/) — Gate: `true`\n\n### B\n- [ ] `T-0002` b (files: x/y.py) — Gate: `true`\n"
+            "\n### C\n- [ ] `T-0003` c (files: z/) — Gate: `true`\n"
+        )
+        self.assertEqual(w.next_slice(plan, w.claims([ref("T-0001", 1)]))[0]["first"], "T-0003")
+
+    def test_first_blocking_reason_in_plan_order_is_reported(self) -> None:
+        plan = self.plan(
+            "### A\n- [ ] `T-0001` a (files: x/) — Gate: `true`\n\n### B\n- [ ] `T-0002` b (files: x/) — Gate: `true`\n"
+            "\n### C\n- [ ] `T-0003` c (sau: T-0009; files: z/) — Gate: `true`\n"
+        )
+        self.assertEqual(w.next_slice(plan, w.claims([ref("T-0001", 1)])), (None, "files_overlap"))
+        self.assertEqual(w.next_slice(plan[::-1], w.claims([ref("T-0001", 1)])), (None, "waiting_dependencies"))
+
+
 class LimitsTest(unittest.TestCase):
     def test_required_keys_missing_are_errors(self) -> None:
         got, errors = w.limits({})
@@ -187,6 +250,30 @@ class StatusTest(unittest.TestCase):
             FakeRemote(), {"T-0010": {"epoch": 1, "ref": "r", "sha": None}}, "m" * 40, 24, NOW, {"T-0010"}
         )
         self.assertEqual(no_sha[0]["commits"], 0)
+
+    def test_claimed_at_comes_from_the_first_worker_commit(self) -> None:
+        """AUD-HAR-704: `worker status` in thời điểm nhận = trailer `Xt-Claimed-At` của commit đầu worker đẩy (Q-1)."""
+        held = w.claims([ref("T-0010", 1, "c" * 40)])
+        first = "feat: bắt đầu\n\nthân\n\nXt-Claimed-At: 2026-12-03T10:00:00Z\nXt-Cost-Usd: 0.5\n"
+        row = w.status(FakeRemote(ahead=(2, "2026-12-04T11:00:00Z", first)), held, "m" * 40, 24, NOW, {"T-0010"})[0]
+        self.assertEqual(row["claimed_at"], "2026-12-03T10:00:00Z")
+        self.assertEqual(set(row), {"slice", "epoch", "ref", "commits", "age_hours", "stale", "age_note", "claimed_at"})
+
+    def test_claimed_at_unknown_when_trailer_missing_or_bad(self) -> None:
+        for msg in (
+            None,
+            "",
+            "không trailer",
+            "Xt-Claimed-At: 2026-12-03T10:00:00Z",  # một đoạn duy nhất là tiêu đề, không phải trailer
+            "s\n\nXt-Claimed-At: không phải giờ",
+            "s\n\nXt-Claimed-At: 2026-12-03T10:00:00Z\nXt-Claimed-At: 2026-12-03T11:00:00Z",  # hai giá trị
+            "s\n\nXt-Claimed-At: 2026-12-03T10:00:00Z\n\nđoạn sau",  # trailer phải ở đoạn cuối
+        ):
+            with self.subTest(msg=msg):
+                self.assertIsNone(w.claimed_at(msg))
+        self.assertEqual(
+            w.claimed_at("s\n\nxt-claimed-at:   2026-12-03T10:00:00+07:00 \n"), "2026-12-03T10:00:00+07:00"
+        )
 
     def test_finished_slices_are_not_listed(self) -> None:
         held = w.claims([ref("T-0010", 1), ref("T-0040", 1)])
@@ -335,6 +422,31 @@ class CommandsTest(unittest.TestCase):
             (self.tmp / "xt.yaml").write_text("worker_stale_hours: 999\n", encoding="utf-8")
             self.assertNotIn("QUÁ HẠN", self.run_cmd(w.cmd_status, remote, now=NOW)[1])
 
+    def test_status_text_prints_every_spec_field(self) -> None:
+        """AUD-HAR-704: dòng chữ có lát, lượt, nhánh, tuổi, thời điểm nhận (`Xt-Claimed-At`), quá hạn."""
+        first = "s\n\nXt-Claimed-At: 2026-12-01T00:00:00Z"
+        remote = FakeRemote([ref("T-0010", 2)], ahead=(2, "2026-12-03T12:00:00Z", first))
+        with unittest.mock.patch.object(w, "_main_sha", return_value=("origin/main", "m" * 40)):
+            out = self.run_cmd(w.cmd_status, remote, now=NOW)[1]
+            self.assertEqual(
+                out.strip(),
+                "T-0010 · r2 · xt/PLAN/T-0010/r2 · 2 commit · tuổi 24.0 h · Xt-Claimed-At 2026-12-01T00:00:00Z",
+            )
+            self.assertEqual(
+                json.loads(self.run_cmd(w.cmd_status, remote, now=NOW, json=True)[1])[0]["claimed_at"], first[-20:]
+            )
+            fresh = FakeRemote([ref("T-0010", 1)])
+            out = self.run_cmd(w.cmd_status, fresh, now=NOW)[1]
+            self.assertIn("chưa rõ tuổi · Xt-Claimed-At chưa rõ", out)
+
+    def test_next_reports_files_overlap(self) -> None:
+        (self.tmp / "PLAN.md").write_text(
+            "### A\n- [ ] `T-0001` a (files: x/) — Gate: `true`\n\n### B\n- [ ] `T-0002` b (files: x/) — Gate: `true`\n",
+            encoding="utf-8",
+        )
+        code, out, _ = self.run_cmd(w.cmd_next, FakeRemote([ref("T-0001", 1)]), json=True)
+        self.assertEqual((code, json.loads(out)), (1, {"slice": None, "name": None, "reason": "files_overlap"}))
+
     def test_main_sha_and_committed_keys_read_the_remote_branch(self) -> None:
         with unittest.mock.patch.object(xt, "progress_base_ref", return_value="origin/main"):
             shown = subprocess.CompletedProcess([], 0, "worker_budget_usd: 5\n", "")
@@ -380,12 +492,23 @@ class GhRemoteTest(unittest.TestCase):
             "commits": [{"commit": {"committer": {"date": "d1"}}}, {"commit": {"committer": {"date": "d2"}}}],
         }
         with unittest.mock.patch.object(xt, "_gh_one", return_value=compare):
-            self.assertEqual(w.GhRemote(xt).ahead("m", "s"), (2, "d2"))
+            self.assertEqual(w.GhRemote(xt).ahead("m", "s"), (2, "d2", None))
         with unittest.mock.patch.object(xt, "_gh_one", return_value={}):
-            self.assertEqual(w.GhRemote(xt).ahead("m", "s"), (0, None))
-        weird = {"ahead_by": "2", "commits": [{"commit": {"committer": {"date": 5}}}]}
+            self.assertEqual(w.GhRemote(xt).ahead("m", "s"), (0, None, None))
+        weird = {"ahead_by": "2", "commits": [{"commit": {"committer": {"date": 5}, "message": 7}}]}
         with unittest.mock.patch.object(xt, "_gh_one", return_value=weird):
-            self.assertEqual(w.GhRemote(xt).ahead("m", "s"), (0, None))
+            self.assertEqual(w.GhRemote(xt).ahead("m", "s"), (0, None, None))
+
+    def test_ahead_reads_first_commit_message_only_when_compare_is_complete(self) -> None:
+        """Compare trả commit cũ trước, tối đa 250: thiếu commit đầu (ahead_by > số đã trả) thì không đoán."""
+        commits = [
+            {"commit": {"committer": {"date": "d1"}, "message": "đầu\n\nXt-Claimed-At: 2026-12-01T00:00:00Z"}},
+            {"commit": {"committer": {"date": "d2"}, "message": "sau"}},
+        ]
+        with unittest.mock.patch.object(xt, "_gh_one", return_value={"ahead_by": 2, "commits": commits}):
+            self.assertEqual(w.GhRemote(xt).ahead("m", "s")[2], commits[0]["commit"]["message"])
+        with unittest.mock.patch.object(xt, "_gh_one", return_value={"ahead_by": 300, "commits": commits}):
+            self.assertEqual(w.GhRemote(xt).ahead("m", "s"), (300, "d2", None))
 
 
 class ParserTest(unittest.TestCase):

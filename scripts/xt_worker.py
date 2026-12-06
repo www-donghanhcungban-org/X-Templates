@@ -1,5 +1,6 @@
 """Worker ngoài phiên, lát 1 (SPEC-factory-parallel §2.3, F-133, T-3853): nhận việc bằng phép tạo ref cùng tên, trần đọc từ
-nhánh chính, chi phí cộng dồn đọc từ trailer, `worker next` và `worker status`. Chưa có `loop run --worktree`, `reassign`,
+nhánh chính, chi phí cộng dồn đọc từ trailer, `worker next` (xét `sau:` và `files:`) và `worker status` (có
+`Xt-Claimed-At`, AUD-HAR-704). Chưa có `loop run --worktree`, `reassign`,
 `stop` hay hàng đợi nhiều dự án (các lát sau). Mọi lệnh chỉ đọc remote trừ `claim`, và `claim` chưa có lệnh gọi."""
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ REQUIRED_LIMITS = ("worker_budget_usd", "worker_max_turns")  # thiếu một tro
 STALE_HOURS_DEFAULT = 24
 REF_RE = re.compile(r"^refs/heads/xt/(?P<plan>[^/]+)/(?P<slice>[A-Z][A-Z0-9]*-[0-9]+)/r(?P<epoch>[1-9][0-9]*)$")
 COST_TRAILER = "Xt-Cost-Usd"
+CLAIMED_TRAILER = "Xt-Claimed-At"  # thời điểm nhận, trên commit đầu tiên worker đẩy (SPEC §2.3, Q-1)
 EXISTS = "exists"
 CREATED = "created"
 FAILED = "failed"
@@ -36,7 +38,7 @@ class Remote(Protocol):
 
     def refs(self, plan: str) -> list[Doc]: ...
     def create_ref(self, name: str, sha: str) -> str: ...
-    def ahead(self, base_sha: str, sha: str) -> tuple[int, Optional[str]]: ...
+    def ahead(self, base_sha: str, sha: str) -> tuple[int, Optional[str], Optional[str]]: ...
 
 
 def ref_name(plan: str, slice_first: str, epoch: int) -> str:
@@ -67,43 +69,65 @@ def claim(remote: Remote, plan: str, slice_first: str, main_sha: str, epoch: int
     return remote.create_ref(ref_name(plan, slice_first, epoch), main_sha)
 
 
+def _clashes(core: ModuleType, entries: list[Doc]) -> None:
+    """Ghi `clash` = task đầu của các lát còn việc có phạm vi giao lát này (SPEC §2.1: trùng, thư mục chứa nhau, glob —
+    đúng phép so của `plan waves`). Lát có task còn mở thiếu `files:` giao với mọi lát còn việc khác."""
+    live = [e for e in entries if e["open"]]
+    for e in entries:
+        e["clash"] = [
+            o["first"]
+            for o in live
+            if o is not e
+            and (
+                e["unscoped"] or o["unscoped"] or any(core._path_overlap(x, y) for x in e["files"] for y in o["files"])
+            )
+        ]
+
+
 def slices(core: ModuleType, plan: Path) -> list[Doc]:
-    """Các lát của PLAN theo thứ tự: `{id, first, name, open, after}`. `open` = task chưa xong; `after` = task ngoài lát mà
-    task còn mở của lát phụ thuộc (`sau:`). Lát = mục `### ` của PLAN (như sổ lát)."""
+    """Các lát của PLAN theo thứ tự: `{id, first, name, open, after, files, unscoped, clash}`. `open` = task chưa xong;
+    `after` = task ngoài lát mà task còn mở của lát phụ thuộc (`sau:`); `files` = hợp `files:` của task còn mở; `unscoped`
+    = có task còn mở thiếu `files:`; `clash` xem `_clashes`. Lát = mục `### ` của PLAN (như sổ lát)."""
     tasks = core.parse_plan(plan)
     done = {t["id"] for t in tasks if t["state"] == "x"}
     order: dict[str, Doc] = {}
     for t in tasks:
         sid = core.slice_of(plan, t["id"])
-        entry = order.setdefault(
-            sid, {"id": sid, "first": sid.split("/", 1)[1], "name": t["section"], "open": [], "after": []}
-        )
+        fresh = {"id": sid, "first": sid.split("/", 1)[1], "name": t["section"], "open": [], "after": [], "files": []}
+        entry = order.setdefault(sid, {**fresh, "unscoped": False})
         if t["state"] == " ":
             entry["open"].append(t["id"])
             entry["after"] += [d for d in t["after"] if d not in done]
+            entry["files"] += t["files"]
+            entry["unscoped"] = entry["unscoped"] or not t["files"]
     for entry in order.values():
         own = set(entry["open"])
         entry["after"] = sorted({d for d in entry["after"] if d not in own})
-    return list(order.values())
+        entry["files"] = list(dict.fromkeys(entry["files"]))
+    out = list(order.values())
+    _clashes(core, out)
+    return out
 
 
 def next_slice(
     plan_slices: list[Doc], held: dict[str, Doc], max_parallel: Optional[int] = None
 ) -> tuple[Optional[Doc], str]:
-    """(lát kế tiếp chưa có ref lượt nào mà phụ thuộc đã xong, lý do rỗng) hoặc (None, mã lý do). Số lát đang có chủ còn
-    việc chạm `worker_max_parallel` → `max_parallel`."""
-    working = [s for s in plan_slices if s["open"] and s["first"] in held]
+    """(lát kế tiếp chưa có ref lượt nào, phụ thuộc đã xong và phạm vi không giao lát đang có chủ, lý do rỗng) hoặc (None,
+    mã lý do). Số lát đang có chủ còn việc chạm `worker_max_parallel` → `max_parallel`; còn lát chưa có chủ nhưng không
+    giao được → lý do chặn của lát đầu tiên theo thứ tự PLAN (`waiting_dependencies` hoặc `files_overlap`); không còn
+    lát nào → `no_open_slice`."""
+    working = {s["first"] for s in plan_slices if s["open"] and s["first"] in held}
     if max_parallel is not None and len(working) >= max_parallel:
         return None, "max_parallel"
-    waiting = False
+    why = ""
     for s in plan_slices:
         if not s["open"] or s["first"] in held:
             continue
-        if s["after"]:
-            waiting = True
-            continue
-        return s, ""
-    return None, "waiting_dependencies" if waiting else "no_open_slice"
+        blocked = "waiting_dependencies" if s["after"] else ("files_overlap" if working & set(s["clash"]) else "")
+        if not blocked:
+            return s, ""
+        why = why or blocked
+    return None, why or "no_open_slice"
 
 
 def committed_keys(core: ModuleType, base: Path) -> Optional[dict[str, str]]:
@@ -165,25 +189,40 @@ def spent(core: ModuleType, base: Path, ref: str, main_ref: str, epoch: int) -> 
     return found if found is not None else (0.0 if epoch == 1 else None)
 
 
-def _age_hours(last: Optional[str], now: dt.datetime) -> Optional[float]:
+def _when(raw: Optional[str]) -> Optional[dt.datetime]:
+    """Giờ ISO 8601 (`Z` hoặc không múi giờ = UTC); rỗng hoặc hỏng → None."""
     try:
-        when = dt.datetime.fromisoformat(last.replace("Z", "+00:00")) if last else None
+        when = dt.datetime.fromisoformat(raw.replace("Z", "+00:00")) if raw else None
     except ValueError:
         return None
-    if when is not None and when.tzinfo is None:
-        when = when.replace(tzinfo=dt.timezone.utc)
+    return when.replace(tzinfo=dt.timezone.utc) if when is not None and when.tzinfo is None else when
+
+
+def _age_hours(last: Optional[str], now: dt.datetime) -> Optional[float]:
+    when = _when(last)
     return round((now - when).total_seconds() / 3600, 2) if when else None
+
+
+def claimed_at(message: object) -> Optional[str]:
+    """Giá trị trailer `Xt-Claimed-At` (khoá không phân biệt hoa thường, như git) ở đoạn cuối của thông điệp commit có từ
+    hai đoạn trở lên; đúng một giá trị và là giờ ISO 8601. Khác đi → None ("chưa rõ")."""
+    paragraphs = re.split(r"\n[ \t]*\n", message.strip()) if isinstance(message, str) else []
+    prefix = CLAIMED_TRAILER.lower() + ":"
+    tail = paragraphs[-1].splitlines() if len(paragraphs) > 1 else []
+    found = [line.split(":", 1)[1].strip() for line in tail if line.lower().startswith(prefix)]
+    return found[0] if len(found) == 1 and _when(found[0]) is not None else None
 
 
 def status(
     remote: Remote, held: dict[str, Doc], main_sha: str, stale_hours: float, now: dt.datetime, open_slices: set[str]
 ) -> list[Doc]:
-    """Lát đang có chủ và còn việc: lượt, nhánh, số commit của worker, tuổi, quá hạn (chỉ báo, không tự tiếp quản)."""
+    """Lát đang có chủ và còn việc: lượt, nhánh, số commit của worker, tuổi, quá hạn (chỉ báo, không tự tiếp quản), thời
+    điểm nhận `claimed_at` = trailer `Xt-Claimed-At` của commit đầu worker đẩy (chưa có hay không đọc được → None)."""
     rows = []
     for first, c in sorted(held.items()):
         if first not in open_slices:
             continue
-        ahead, last = remote.ahead(main_sha, c["sha"]) if c["sha"] else (0, None)
+        ahead, last, first_msg = remote.ahead(main_sha, c["sha"]) if c["sha"] else (0, None, None)
         age = _age_hours(last, now) if ahead else None
         rows.append(
             {
@@ -194,6 +233,7 @@ def status(
                 "age_hours": age,
                 "stale": bool(age is not None and age > stale_hours),
                 "age_note": "ok" if age is not None else "chưa rõ tuổi",
+                "claimed_at": claimed_at(first_msg) if ahead else None,
             }
         )
     return rows
@@ -219,12 +259,16 @@ class GhRemote:
             return CREATED
         return EXISTS if "HTTP 422" in r.stderr and "already exists" in r.stderr.lower() else FAILED
 
-    def ahead(self, base_sha: str, sha: str) -> tuple[int, Optional[str]]:
+    def ahead(self, base_sha: str, sha: str) -> tuple[int, Optional[str], Optional[str]]:
+        """(số commit của worker, giờ commit cuối, thông điệp commit đầu). Compare trả commit cũ trước, tối đa 250: chỉ đọc
+        commit đầu khi danh sách đủ (`ahead_by` bằng số đã trả), không đoán."""
         got = self.core._gh_one(f"repos/{{owner}}/{{repo}}/compare/{base_sha}...{sha}")
         commits = got.get("commits") if isinstance(got.get("commits"), list) else []
         last = commits[-1].get("commit", {}).get("committer", {}).get("date") if commits else None
-        ahead = got.get("ahead_by")
-        return (ahead if isinstance(ahead, int) else 0), (last if isinstance(last, str) else None)
+        raw = got.get("ahead_by")
+        ahead = raw if isinstance(raw, int) else 0
+        first = commits[0].get("commit", {}).get("message") if commits and ahead == len(commits) else None
+        return ahead, (last if isinstance(last, str) else None), (first if isinstance(first, str) else None)
 
 
 def _context(core: ModuleType, args: argparse.Namespace) -> Optional[tuple[Path, Path, str]]:
@@ -299,9 +343,19 @@ def cmd_status(
         print(json.dumps(rows, ensure_ascii=False, sort_keys=True))
         return 0
     for r in rows:
-        late = " · QUÁ HẠN (chỉ báo)" if r["stale"] else ""
-        print(f"{r['slice']} · r{r['epoch']} · {r['commits']} commit · {r['age_note']}{late}")
+        print(_status_line(r))
     return 0
+
+
+def _status_line(r: Doc) -> str:
+    """Một dòng `worker status`: lát, lượt, nhánh, số commit, tuổi, `Xt-Claimed-At`, quá hạn (SPEC §2.3)."""
+    age = f"tuổi {r['age_hours']} h" if r["age_hours"] is not None else r["age_note"]
+    late = " · QUÁ HẠN (chỉ báo)" if r["stale"] else ""
+    branch = str(r["ref"]).removeprefix("refs/heads/")
+    claimed = r["claimed_at"] or "chưa rõ"
+    return (
+        f"{r['slice']} · r{r['epoch']} · {branch} · {r['commits']} commit · {age} · {CLAIMED_TRAILER} {claimed}{late}"
+    )
 
 
 def add_parsers(sub: Any, core: ModuleType) -> None:
