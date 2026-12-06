@@ -1097,6 +1097,20 @@ def settings_change_provable(settings: Path, data: bytes) -> bool:
         return False
 
 
+def merge_log(report: dict[str, Any], own: bool) -> str:
+    """Dòng log của lần gộp settings, chỉ nêu phần đã gộp thật (AUD-HAR-732: trước luôn in "hooks + quyền", kể cả khi
+    lần gộp chỉ thêm `attribution`)."""
+    parts = []
+    if report["hooks_added"] or report["hooks_matcher_updated"]:
+        parts.append(f"hooks của khung ({HOOK_FORM_LABEL[report['hook_form']]})" if own else "hooks của khung")
+    if any(report["permissions"][k] for k in ("allow_add", "deny_add", "ask_remove", "deny_remove")):
+        parts.append("quyền của khung (allow Bash, deny, gỡ ask do khung đặt — ADR-0018)")
+    if report["attribution_added"]:
+        parts.append("`attribution` của khung (không ghi công AI vào commit/PR — LOOP-HARNESS-027)")
+    tail = "; quyền giữ nguyên — harness_permissions: own" if own else ""
+    return f"  .claude/settings.json: đã gộp {' + '.join(parts)}{tail}"
+
+
 def install_settings(
     target: Path, force_harness: bool, stats: Counter[str], prov: dict[str, list[str]]
 ) -> dict[str, list[str]]:
@@ -1118,15 +1132,8 @@ def install_settings(
             ),
         )
         stats[r] += 1
-        if r == "merged-hooks" and own:
-            log(
-                f"  .claude/settings.json: đã gộp hooks của khung ({HOOK_FORM_LABEL[report['hook_form']]}); quyền giữ"
-                " nguyên — harness_permissions: own"
-            )
-        elif r == "merged-hooks":
-            log(
-                "  .claude/settings.json: đã gộp hooks + quyền của khung (allow Bash, deny, gỡ ask do khung đặt — ADR-0018)"
-            )
+        if r == "merged-hooks":
+            log(merge_log(report, own))
         unproven = report.get("permissions", {}).get("ask_unproven", [])
         if unproven:
             log(f"  ⚠ giữ `ask` trùng chuỗi rule cũ của khung nhưng manifest không chứng minh khung đặt: {unproven}")

@@ -1894,6 +1894,36 @@ class InstallPlanTest(unittest.TestCase):
         self.assertEqual(rep["attribution_added"], ["attribution"])
         self.assertGreaterEqual(rep["changes"], 1)
 
+    def test_merge_log_names_only_what_changed(self):
+        """AUD-HAR-732: cài lại vào dự án chỉ thiếu `attribution` vẫn in "đã gộp hooks + quyền" — log nêu đúng phần đã gộp."""
+        for own in (False, True):
+            (self.target / "xt.yaml").write_text("harness_permissions: own\n" if own else "lint: x\n", encoding="utf-8")
+            self.settings.unlink(missing_ok=True)
+            self.assertEqual(self.install(), 0)
+            data = json.loads(self.settings.read_text(encoding="utf-8"))
+            del data["attribution"]
+            self.settings.write_text(json.dumps(data), encoding="utf-8")
+            err = io.StringIO()
+            with redirect_stderr(err):
+                self.assertEqual(install.main([str(self.target), "--label", "t"]), 0)
+            line = next(x for x in err.getvalue().splitlines() if ".claude/settings.json: đã gộp" in x)
+            self.assertIn("`attribution` của khung", line, own)
+            self.assertNotIn("hooks", line, own)
+            self.assertNotIn("allow Bash", line, own)
+            self.assertEqual("harness_permissions: own" in line, own)
+        rep = {"hooks_added": [], "hooks_matcher_updated": [{}], "attribution_added": []}
+        rep["permissions"] = {**dict.fromkeys(install.NO_PERMISSION_CHANGES, []), "deny_add": ["x"]}
+        self.assertEqual(
+            install.merge_log(rep, False),
+            "  .claude/settings.json: đã gộp hooks của khung + quyền của khung (allow Bash, deny, gỡ ask do khung đặt"
+            " — ADR-0018)",
+        )
+        own_rep = {**rep, "hook_form": "relative", "permissions": dict.fromkeys(install.NO_PERMISSION_CHANGES, [])}
+        self.assertEqual(
+            install.merge_log(own_rep, True),
+            "  .claude/settings.json: đã gộp hooks của khung (dạng tương đối); quyền giữ nguyên — harness_permissions: own",
+        )
+
     def test_settings_text_crlf_and_fallback(self):
         # AUD-HAR-309: nút dựng lại theo kiểu xuống dòng của file; json_preserving lỗi/ra sai → json.dumps như trước.
         src = '{\r\n  "a": 1\r\n}\r\n'

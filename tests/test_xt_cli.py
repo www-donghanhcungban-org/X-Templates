@@ -2306,6 +2306,39 @@ class LoopCommandsTest(TmpDirCase):
             run_main("loop", "status")[1],
         )
 
+    def test_payload_field_survives_odd_payloads(self):
+        """AUD-HAR-699: `_payload_field` chỉ bắt `JSONDecodeError` — JSON lồng rất sâu ném `RecursionError`, PreCompact mất
+        checkpoint. Bộ sinh biến thể: JSON hỏng, lồng sâu, kiểu sai, rất dài, cắt cụt ngẫu nhiên — không bao giờ ném, chỉ
+        trả chuỗi khi trường là chuỗi ở gốc object."""
+        import random
+
+        rng = random.Random(5299)
+        deep = 200000
+        odd = ["", "rác", "[", "[" * deep, '{"trigger":' * deep, "{" * deep, "[1]", "null", "1", '"auto"', "NaN"]
+        odd += ['{"trigger": 5}', '{"trigger": ["auto"]}', '{"trigger": {"x": "auto"}}', '{"trigger": null}']
+        odd += ['{"x": ' + "[" * deep + "]" * deep + ', "trigger": "auto"}', '{"trigger": "\\ud800"}']
+        valid = json.dumps({"trigger": "auto", "permission_mode": "auto", "pad": "x" * 2_000_000})
+        odd += [valid[: rng.randrange(len(valid))] for _ in range(30)]
+        for text in odd:
+            got = xt._payload_field(text, "trigger")
+            self.assertTrue(got is None or isinstance(got, str), text[:40])
+        self.assertEqual(xt._payload_field(valid, "trigger"), "auto")
+        for _ in range(200):
+            word = "".join(chr(rng.randrange(1, 0x2FFF)) for _ in range(rng.randrange(0, 40)))
+            self.assertEqual(xt._payload_field(json.dumps({"trigger": word, "n": [1] * 3}), "trigger"), word)
+
+    def test_checkpoint_kept_for_deeply_nested_payload(self):
+        """AUD-HAR-699 (đo được ở review #1037): payload `[` lồng 200000 cấp → state không có `checkpoint`."""
+        self.write_plan()
+        for stdin in ("[" * 200000, '{"trigger": ' * 200000):
+            run_main("loop", "init", "--force")
+            self.assertNotIn("checkpoint", xt.read_state(self.tmp))
+            rc, _, err = run_main("loop", "checkpoint", stdin=stdin)
+            cp = xt.read_state(self.tmp).get("checkpoint")
+            self.assertEqual((rc, err), (0, ""))
+            self.assertIsNotNone(cp, stdin[:20])
+            self.assertEqual(cp["trigger"], "?")
+
     def test_checkpoint_exception_and_tty_are_fail_open(self):
         # PreCompact exit ≠ 0/“block” sẽ chặn compaction → lỗi phải nuốt, luôn exit 0.
         with unittest.mock.patch.object(xt, "loop_checkpoint", side_effect=RuntimeError("boom")):

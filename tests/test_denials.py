@@ -246,5 +246,43 @@ class WiringTest(unittest.TestCase):
         self.assertNotIn("retry", (ROOT / ".claude" / "hooks" / "permission-denied.sh").read_text().split("exit 0")[-1])
 
 
+class RunTurnTest(unittest.TestCase):
+    """AUD-HAR-733: `run_turn` trả True — nơi gọi không chạy agent lần hai; AUD-HAR-732: quá giờ vẫn giữ từ chối của lượt."""
+
+    def setUp(self) -> None:
+        self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        denial = {"tool_name": "Bash", "tool_input": {"command": "rm -rf /x"}}
+        self.stream = "\n".join(
+            [
+                json.dumps({"type": "assistant"}),
+                json.dumps({"type": "result", "result": "kết", "permission_denials": [denial]}),
+            ]
+        )
+
+    def test_returns_true_prints_result_and_records(self) -> None:
+        agent = self.tmp / "agent.py"
+        agent.write_text(f"print({self.stream!r})\n", encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            ran = xt_denials.run_turn(xt, [sys.executable, str(agent)], self.tmp, None)
+        self.assertIs(ran, True)
+        self.assertEqual(out.getvalue(), "kết\n")
+        rows = xt_denials.read(self.tmp)
+        self.assertEqual([(r["tool"], r["session"]) for r in rows], [("Bash", xt_denials._run_tag())])
+
+    def test_timeout_keeps_partial_denials_then_reraises(self) -> None:
+        for partial, want in ((self.stream.encode(), 1), (self.stream, 1), (None, 0), (b"\xff[", 0)):
+            ledger = self.tmp / ".autopilot" / xt_denials.FILE
+            ledger.unlink(missing_ok=True)
+            exc = subprocess.TimeoutExpired(["claude"], 1, output=partial)
+            with (
+                unittest.mock.patch.object(xt_denials.subprocess, "run", side_effect=exc),
+                contextlib.redirect_stdout(io.StringIO()) as out,
+                self.assertRaises(subprocess.TimeoutExpired),
+            ):
+                xt_denials.run_turn(xt, ["claude"], self.tmp, 1)
+            self.assertEqual(len(xt_denials.read(self.tmp)), want, partial)
+            self.assertEqual(out.getvalue(), "kết\n" if want else "", partial)
+
+
 if __name__ == "__main__":
     unittest.main()
