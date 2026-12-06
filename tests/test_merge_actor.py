@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import base64
+import subprocess
 import sys
 import tempfile
 import types
@@ -20,13 +21,14 @@ STEWARD_YML = 'jobs:\n  s:\n    steps:\n      - run: |\n          python3 "$xt" 
 
 
 def runtime(base: Path, work: dict[str, str], committed: dict[str, str]) -> types.ModuleType:
-    """Runtime giả: `project_dir`, `_xt_keys`, `_committed_xt_keys`, `_pr_policy_ref`, `Finding` như xt.py."""
+    """Runtime giả: `project_dir`, `_xt_keys`, `_committed_xt_keys`, `_pr_policy_ref`, `Finding`, `_git` như xt.py."""
     fake = types.ModuleType("xt_fake")
     fake.project_dir = lambda: base
     fake._xt_keys = lambda _b: work
     fake._committed_xt_keys = lambda _b, _ref: committed
     fake._pr_policy_ref = lambda _b, branch: f"ref-{branch}"
     fake.Finding = xt.Finding
+    fake._git, fake._go_git_env = xt._git, xt._go_git_env
     return fake
 
 
@@ -68,14 +70,15 @@ class MergeActorTest(unittest.TestCase):
         self.assertEqual(ma.effective(self.rt("human", "session"), pr), "human")
 
     def test_has_steward_reads_only_live_workflow_lines(self) -> None:
-        self.assertFalse(ma.has_steward(self.base))  # không có thư mục
+        rt = self.rt()
+        self.assertFalse(ma.has_steward(rt, self.base))  # không có thư mục
         self.steward("# chạy `xt.py pr steward --apply` ở đây\njobs: {}\n")
-        self.assertFalse(ma.has_steward(self.base))  # chỉ chú thích
+        self.assertFalse(ma.has_steward(rt, self.base))  # chỉ chú thích
         (self.base / ".github" / "workflows" / "notes.txt").write_text(STEWARD_YML, encoding="utf-8")
         (self.base / ".github" / "workflows" / "dir.yml").mkdir()
-        self.assertFalse(ma.has_steward(self.base))  # đuôi khác, thư mục trùng tên
+        self.assertFalse(ma.has_steward(rt, self.base))  # đuôi khác, thư mục trùng tên
         self.steward(STEWARD_YML, "other.yaml")
-        self.assertTrue(ma.has_steward(self.base))
+        self.assertTrue(ma.has_steward(rt, self.base))
 
     def test_on_next_session_keeps_merge(self) -> None:
         self.assertEqual(ma.on_next(self.rt("session", "session"), {}, DECISION, MERGE_OUT), MERGE_OUT)
@@ -192,7 +195,7 @@ class MergeActorTest(unittest.TestCase):
             (f"{k}L3\nlint: a\n", f"{k}L3\nlint: b\n", False),  # đổi khoá không liên quan
         ):
             with self.subTest(before=before, after=after):
-                self.assertEqual(ma.autonomy_raised(xt, before, after), hard)
+                self.assertEqual(ma.autonomy_raised(xt, before, after, before), hard)  # đầu nhánh đích = đáy
                 self.assertEqual(ma.loosened(xt, before, after, before), hard)
                 reads = iter([(before, False), (after, False), (before, False)])
                 with unittest.mock.patch.object(xt, "_contents_read", side_effect=lambda *a: next(reads)):
@@ -234,11 +237,105 @@ class MergeActorTest(unittest.TestCase):
             self.assertTrue(xt._hard_key_changed("o/r", "b", "h"))
         self.assertEqual(rest.call_count, 2)
 
+    def test_autonomy_raised_against_target_tip(self) -> None:
+        """AUD-HAR-790 (ADR-0138): PR tách trước khi chủ hạ `merge_autonomy` ở nhánh đích, chỉ dời dòng mức cũ — đáy và đầu
+        PR cùng mức nhưng merge 3 chiều sạch đè mức thấp của chủ → nâng so với đầu nhánh đích; không đọc được → cần người."""
+        k = "merge_autonomy: "
+        before, after = f"a: 1\n{k}L3\nb: 2\n", f"a: 1\nb: 2\n{k}L3\n"
+        for tip, hard in (
+            (f"a: 1\n{k}L1\nb: 2\n", True),  # chủ đã hạ ở nhánh đích
+            ("a: 1\nb: 2\n", True),  # nhánh đích bỏ khoá = L1
+            (f"a: 1\n{k}bogus\nb: 2\n", True),  # lạ = L1
+            (f"a: 1\n{k}L3\nb: 2\n", False),  # nhánh đích không đổi
+            (f"a: 1\n{k}L4\nb: 2\n", False),  # nhánh đích cao hơn: PR không nâng so với nó
+            (None, True),
+        ):
+            with self.subTest(tip=tip):
+                self.assertEqual(ma.autonomy_raised(xt, before, after, tip), hard)
+                self.assertEqual(ma.loosened(xt, before, after, tip), hard)
+                reads = {"b": (before, False), "h": (after, False), "main": (tip, False)}
+                with unittest.mock.patch.object(xt, "_contents_read", side_effect=lambda _r, _p, ref: reads[ref]):
+                    self.assertEqual(xt._hard_key_changed("o/r", "b", "h", "", "main"), hard)
+
+    def test_hard_keys_and_grants_against_target_tip(self) -> None:
+        """AUD-HAR-808 (ADR-0138): bộ sinh biến thể — mọi khoá cứng (`HARD_GATED_KEYS` + tiền tố `canary_`) và grant PLAN.md
+        × PR (dời dòng, sửa dòng khác, xoá, đổi giá trị) × nhánh đích (bằng, dời, đổi giá trị/xoá khoá, vắng file, không đọc
+        được). Danh sách dòng khoá ở đầu PR phải trùng đáy VÀ đầu nhánh đích (probe_move/delete/grant của hàng 808)."""
+        tips = ("same", "moved", "lower", "deleted", "absent", "unreadable")
+        tip_hard = {"same": False, "moved": False, "lower": True, "deleted": True, "absent": True, "unreadable": True}
+        prs = {"move": False, "other": False, "delete": True, "change": True}  # True: đổi so với đáy → cần người như cũ
+
+        def texts(line: str, low: str) -> tuple[dict[str, str], dict[str, str | None]]:
+            before = f"a: 1\n{line}\nb: 2\n"
+            pr = {
+                "move": f"a: 1\nb: 2\n{line}\n",
+                "other": f"a: 9\n{line}\nb: 2\n",
+                "delete": "a: 1\nb: 2\n",
+                "change": f"a: 1\n{low}\nb: 2\n",
+            }
+            tip = {"same": before, "moved": f"{line}\na: 1\nb: 2\n", "lower": f"a: 1\n{low}\nb: 2\n"}
+            return {"before": before, **pr}, {**tip, "deleted": "a: 1\nb: 2\n", "absent": "", "unreadable": None}
+
+        cases = [(k, f"{k}: agent", f"{k}: human") for k in (*xt.HARD_GATED_KEYS, "canary_new_key")]
+        cases.append(("grant", "- grant: payments | mode=live", "- grant: payments | mode=sandbox"))
+        seen = 0
+        for key, line, low in cases:
+            path = xt.PLAN_PATH_SUFFIX if key == "grant" else "xt.yaml"
+            body, tip_text = texts(line, low)
+            for pr_kind, tip_kind in ((p, t) for p in prs for t in tips):
+                want = prs[pr_kind] or tip_hard[tip_kind]
+                reads = {
+                    "b": (body["before"], False),
+                    "h": (body[pr_kind], False),
+                    "main": (tip_text[tip_kind], tip_kind == "absent"),
+                }
+                with (
+                    self.subTest(key=key, pr=pr_kind, tip=tip_kind),
+                    unittest.mock.patch.object(xt, "_contents_read", side_effect=lambda _r, _p, ref: reads[ref]),
+                ):
+                    seen += 1
+                    self.assertEqual(xt._touches_hard_key({"filename": path}, "o/r", "b", "h", "", "main"), want)
+        self.assertEqual(seen, (len(xt.HARD_GATED_KEYS) + 2) * len(prs) * len(tips))
+        # đối chứng (705): `merge_actor` dời dòng mà nhánh đích đã `human` vẫn cần người; nhánh đích lỏng hơn thì không
+        before, after = "a: 1\nmerge_actor: steward\nb: 2\n", "a: 1\nb: 2\nmerge_actor: steward\n"
+        for tip, want in (("merge_actor: human\n", True), ("merge_actor: session\na: 1\nb: 2\n", False)):
+            reads = {"b": (before, False), "h": (after, False), "main": (tip, False)}
+            with unittest.mock.patch.object(xt, "_contents_read", side_effect=lambda _r, _p, ref: reads[ref]):
+                self.assertEqual(xt._touches_hard_key({"filename": "xt.yaml"}, "o/r", "b", "h", "", "main"), want)
+
+    def test_has_steward_at_git_root_for_subdir_project(self) -> None:
+        """AUD-HAR-707: GitHub chỉ chạy workflow ở gốc repo — dự án ở thư mục con (`apps/web`) tìm workflow ở gốc repo git,
+        không ở `project_dir()`; ngoài repo git → thư mục dự án như cũ."""
+        self.steward()
+        sub = self.base / "apps" / "web"
+        sub.mkdir(parents=True)
+        (sub / "xt.yaml").write_text("lint: x\n", encoding="utf-8")
+        self.assertFalse(ma.has_steward(xt, sub))  # chưa là repo git: chỉ xét `sub`
+        subprocess.run(["git", "init", "-q", str(self.base)], check=True, capture_output=True)
+        self.assertTrue(ma.has_steward(xt, sub))
+        self.assertEqual(ma.doctor(xt, sub), [])
+        (sub / ".github" / "workflows").mkdir(parents=True)
+        (sub / ".github" / "workflows" / "pr-steward.yml").write_text(STEWARD_YML, encoding="utf-8")
+        (self.base / ".github" / "workflows" / "pr-steward.yml").unlink()
+        self.assertFalse(ma.has_steward(xt, sub))  # workflow ở thư mục con không bao giờ chạy
+
+    def test_unreadable_target_ref_gives_steward(self) -> None:
+        """AUD-HAR-706: không đọc được nhánh đích (`_pr_policy_ref` → None) → xt.yaml đã commit coi như vắng = `steward`;
+        cây làm việc `session` không nới được (hiệu lực là chặt hơn)."""
+        (self.base / "xt.yaml").write_text("merge_actor: session\n", encoding="utf-8")
+        with (
+            unittest.mock.patch.object(xt, "project_dir", return_value=self.base),
+            unittest.mock.patch.object(xt, "_pr_policy_ref", return_value=None) as ref,
+        ):
+            self.assertEqual(ma.effective(xt, {"baseRefName": "main"}), "steward")
+            self.assertEqual(ma.on_next(xt, {"baseRefName": "main"}, DECISION, MERGE_OUT)["action"], "defer-human")
+        self.assertEqual(ref.call_args.args, (self.base, "main"))
+
     def test_framework_repo_uses_steward_with_workflow(self) -> None:
         """Repo khung có `pr-steward.yml` chạy `pr steward --apply` nên đặt `steward` — `doctor` không cảnh báo."""
         keys = xt._xt_keys(ROOT)
         self.assertEqual(keys.get(ma.KEY), "steward")
-        self.assertTrue(ma.has_steward(ROOT))
+        self.assertTrue(ma.has_steward(xt, ROOT))
         template = xt._yaml_keys((ROOT / "framework" / "templates" / "xt.yaml").read_text(encoding="utf-8"))
         self.assertEqual(template.get(ma.KEY), "steward")
 

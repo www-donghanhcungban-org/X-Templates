@@ -11,10 +11,10 @@ import os
 import re
 import shlex
 import sys
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from types import ModuleType
-from typing import Any
+from typing import Any, TypeVar
 
 from xt_merge_intent import watch_selector
 
@@ -32,6 +32,7 @@ NO_STEWARD = (
     " workflow pr-steward (`install.py --with-github`) hoặc đặt `merge_actor: session` (phiên merge) / `human` ở xt.yaml"
 )
 HUMAN = "merge_actor: human — người merge (ADR-0130)"
+T = TypeVar("T")
 
 
 STEWARD_AGENT = (
@@ -79,28 +80,42 @@ def loosened(runtime: ModuleType, before: str, after: str, tip: str | None) -> b
     merge 3 chiều — review #105). So cả `tip` (AUD-HAR-705): PR tách trước khi chủ siết khoá, chỉ dời dòng cũ, merge
     sạch mà đè khoá mới khi nhánh đích không bật strict up-to-date. `tip` None = không đọc được → cần người. Thêm
     `steward`, siết sang `human`, giữ nguyên → không cần người vì khoá này. Luật nâng `merge_autonomy`:
-    `autonomy_raised`."""
+    `autonomy_raised`; luật so ba điểm chung: ADR-0138."""
     if tip is None:
         return True
     head, *bases = (ACTORS.index(actor_of(runtime._yaml_keys(text))) for text in (after, before, tip))
     loose = _repeated(runtime, after, KEY) or head < max(bases)
-    return loose or autonomy_raised(runtime, before, after)
+    return loose or autonomy_raised(runtime, before, after, tip)
 
 
 def _repeated(runtime: ModuleType, text: str, key: str) -> bool:
     return sum(1 for m in map(runtime.YAML_KEY_RE.match, text.splitlines()) if m and m[1] == key) > 1
 
 
-def autonomy_raised(runtime: ModuleType, before: str, after: str) -> bool:
-    """PR nâng `merge_autonomy` (mức hiệu lực ở đầu cao hơn ở đáy, cùng `_autonomy`: vắng = L1, lạ = L1) hoặc khoá lặp ở
-    đầu → cần người (ADR-0136 §5: lên mức do chủ khai). Hạ mức, giữ nguyên → không: hạ là siết (`merge_autonomy_level`)."""
-    head, bottom = (runtime._autonomy(runtime._yaml_keys(text))[0] for text in (after, before))
-    return _repeated(runtime, after, "merge_autonomy") or head > bottom
+def autonomy_raised(runtime: ModuleType, before: str, after: str, tip: str | None) -> bool:
+    """PR nâng `merge_autonomy` (mức hiệu lực ở đầu cao hơn ở đáy HOẶC ở đầu nhánh đích `tip`, cùng `_autonomy`: vắng =
+    L1, lạ = L1) hoặc khoá lặp ở đầu → cần người (ADR-0136 §5: lên mức do chủ khai). So cả `tip` (AUD-HAR-790, ADR-0138):
+    PR chỉ dời dòng mức cũ, merge 3 chiều sạch đè mức thấp chủ mới đặt. `tip` None = không đọc được → cần người. Hạ mức,
+    giữ nguyên → không: hạ là siết (`merge_autonomy_level`)."""
+    if tip is None:
+        return True
+    head, *bases = (runtime._autonomy(runtime._yaml_keys(text))[0] for text in (after, before, tip))
+    return _repeated(runtime, after, "merge_autonomy") or head > min(bases)
 
 
-def has_steward(base: Path) -> bool:
-    """Repo có workflow GitHub Actions chạy `pr steward --apply` (đọc lỗi → coi như không có)."""
-    root = base / ".github" / "workflows"
+def off_target(lines_of: Callable[[str], list[T]], head: list[T], tip: str | None) -> bool:
+    """Điểm thứ ba của luật so ba điểm (ADR-0138, AUD-HAR-808) cho dòng chỉ người đổi (khoá `HARD_GATED_KEYS`/tiền tố,
+    grant PLAN.md): nơi gọi đã đòi danh sách ở đầu PR `head` trùng đáy (merge-base); ở đây đòi trùng cả xt.yaml/PLAN.md ở
+    đầu nhánh đích hiện tại — PR chỉ dời dòng, merge 3 chiều sạch đè giá trị chủ đổi hay xoá sau khi PR tách. `tip` None
+    (không đọc được) → đổi; vắng file ở nhánh đích = rỗng (đầu PR có dòng → đổi)."""
+    return tip is None or lines_of(tip) != head
+
+
+def has_steward(runtime: ModuleType, base: Path) -> bool:
+    """Repo có workflow GitHub Actions chạy `pr steward --apply` (đọc lỗi → coi như không có). Tìm ở gốc repo git — nơi
+    duy nhất GitHub chạy workflow — chứ không ở thư mục dự án (dự án ở thư mục con, AUD-HAR-707); ngoài git → `base`."""
+    top = runtime._git(base, "rev-parse", "--show-toplevel", env=runtime._go_git_env())
+    root = (Path(top.stdout.strip()) if top.returncode == 0 and top.stdout.strip() else base) / ".github" / "workflows"
     try:
         files = sorted(p for p in root.iterdir() if p.suffix in (".yml", ".yaml") and p.is_file())
         return any(STEWARD_RE.search(p.read_text(encoding="utf-8", errors="replace")) for p in files)
@@ -125,7 +140,7 @@ def on_check(runtime: ModuleType, pr: dict[str, Any], decision: dict[str, Any]) 
     if actor == "session":
         return decision
     out = {k: v for k, v in decision.items() if k != "next_rest"}
-    if actor == "steward" and has_steward(runtime.project_dir()):
+    if actor == "steward" and has_steward(runtime, runtime.project_dir()):
         why = f"merge_actor: steward — chờ pr-steward merge ghim head; {PASSIVE}"
         nxt = f"chạy nền xt.py merge-watch --pr {shlex.quote(watch_selector(decision))}"
         return {**out, "verdict": "wait", "reasons": [*decision["reasons"], why], "next": nxt, "eligible": False}
@@ -144,7 +159,7 @@ def on_next(
     if actor == "session" or (steward and actor == "steward"):
         return out
     rest = {k: v for k, v in out.items() if k != "merge_intent"}
-    if actor == "steward" and has_steward(runtime.project_dir()):
+    if actor == "steward" and has_steward(runtime, runtime.project_dir()):
         do = f"chạy nền xt.py merge-watch --pr {shlex.quote(watch_selector(decision))}"
         return {
             **rest,
@@ -162,6 +177,6 @@ def doctor(runtime: ModuleType, base: Path) -> list[Any]:
     err = error(keys)
     if err:
         return [runtime.Finding("merge", "error", err)]
-    if actor_of(keys) == "steward" and not has_steward(base):
+    if actor_of(keys) == "steward" and not has_steward(runtime, base):
         return [runtime.Finding("merge", "warn", NO_STEWARD)]
     return []

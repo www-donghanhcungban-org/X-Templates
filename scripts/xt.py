@@ -6638,7 +6638,7 @@ HARD_RISK_LABELS = {"risk:auth", "risk:payment", "risk:pii", "risk:crypto", "ris
 # Harness agent: "session"/"permission" ở đây là phiên/quyền của agent (`.claude/hooks/session-start.sh`), không phải
 # xác thực của ứng dụng — miễn nhóm "auth"; vẫn vào làn chuẩn qua "cổng/CI" (D-020).
 HARD_KEY = "merge_hard_exceptions"
-HARD_KEY_REASON = f"đổi `{HARD_KEY}`/`stage_approval`/`stage_approval_max`/`release_signoff`/`release_signoff_scale`/`canary_*`, nới `merge_actor` (human > steward > session) hoặc nâng `merge_autonomy` trong xt.yaml hoặc hiệu lực ủy quyền production trong PLAN.md (ADR-0020, ADR-0022, ADR-0069, ADR-0074, ADR-0130, ADR-0136) — luôn người merge"
+HARD_KEY_REASON = f"đổi `{HARD_KEY}`/`stage_approval`/`stage_approval_max`/`release_signoff`/`release_signoff_scale`/`canary_*`, nới `merge_actor` (human > steward > session) hoặc nâng `merge_autonomy` trong xt.yaml hoặc hiệu lực ủy quyền production trong PLAN.md (ADR-0020, ADR-0022, ADR-0069, ADR-0074, ADR-0130, ADR-0136, ADR-0138) — luôn người merge"
 TRUNCATED_REASON = (
     "danh sách file của PR bị cắt (quá giới hạn REST) — không xác minh được ủy quyền/khoá, luôn người merge"
 )
@@ -7379,14 +7379,12 @@ def _grants_ambiguous(lines: List[Tuple[bool, str]]) -> bool:
     return any(fenced for fenced, _ in lines) or len(groups) != len(set(groups))
 
 
-def _plan_grants_changed(f: Dict[str, Any], repo: str, base_sha: str, head_sha: str) -> bool:
-    """So danh sách dòng ủy quyền (`_grant_lines`: mọi dòng `- grant:` theo thứ tự, kèm cờ fence) ở đáy (merge-base) với
-    đầu PR cho TỪNG đường PLAN.md mà file đụng tới (đường mới và đường cũ khi đổi tên/sao chép); đường vắng ở một đầu là
-    rỗng. Không soi dòng diff (fence, viết hoa, xoá dòng lọt regex) và không lấy tên file cũ làm đáy: đổi tên/sao chép file
-    có grant vào PLAN.md cũng đổi (review ADR-0022). Không chỉ so hiệu lực: grant lặp bị dòng sau che hay dời dòng vẫn
-    đổi được kết quả sau merge 3 chiều, nên đầu PR có grant trong fence hoặc nhóm lặp cũng là đổi (review #105). Không đọc
-    được → đổi. Vắng ở CẢ HAI đầu cũng là đổi: file nằm trong diff thì phải có ở ít nhất một đầu, nên hai lần 404 nghĩa
-    là token không đọc được contents (GitHub trả 404 thay 403) — review lần bốn."""
+def _plan_grants_changed(f: Dict[str, Any], repo: str, base_sha: str, head_sha: str, tip: str = "") -> bool:
+    """So danh sách dòng ủy quyền (`_grant_lines`: mọi dòng `- grant:` theo thứ tự, kèm cờ fence) ở đáy (merge-base), đầu
+    PR và đầu nhánh đích `tip` (luật so ba điểm, ADR-0138) cho TỪNG đường PLAN.md mà file đụng tới (cả đường cũ khi đổi
+    tên/sao chép); đường vắng ở một đầu là rỗng. Không soi dòng diff, không lấy tên file cũ làm đáy (review ADR-0022).
+    Đầu PR có grant trong fence hoặc nhóm lặp cũng là đổi (review #105). Không đọc được → đổi; vắng ở CẢ HAI đầu cũng là
+    đổi (hai lần 404 = token không đọc được contents — review lần bốn)."""
     paths = [
         n
         for n in (f.get("filename"), f.get("previous_filename"))
@@ -7399,8 +7397,10 @@ def _plan_grants_changed(f: Dict[str, Any], repo: str, base_sha: str, head_sha: 
         )
         if before is None or after is None or (gone_before and gone_after):
             return True
-        lines = _grant_lines(after)
+        lines, ma = _grant_lines(after), importlib.import_module("xt_merge_actor")
         if _grant_lines(before) != lines or _grants_ambiguous(lines):
+            return True
+        if ma.off_target(_grant_lines, lines, _contents_read(repo, path, tip)[0]):
             return True
     return False
 
@@ -7451,14 +7451,14 @@ def _hard_key_changed(repo: str, base_sha: str, head_sha: str, prefix: str = "",
     )
     if before is None or after is None or (gone_before and gone_after):
         return True
-    lines = _hard_key_lines(after)
+    lines, ma = _hard_key_lines(after), importlib.import_module("xt_merge_actor")
     # Khoá lặp ở đầu PR: dời từng dòng (danh sách mỗi PR không đổi) vẫn đảo được thứ tự sau merge 3 chiều (review #105).
     if _hard_key_lines(before) != lines or _hard_key_repeated(lines):
         return True
-    # `merge_actor` (ADR-0130), `merge_autonomy` (ADR-0136 §5): chỉ PR NỚI/NÂNG (head lỏng hơn đáy) cần người, siết thì không;
-    # `merge_actor` so cả đầu nhánh đích `tip` (AUD-HAR-705) — rỗng/không đọc được → None → cần người.
+    # Luật so ba điểm (ADR-0138): dòng khoá cứng trùng cả đầu nhánh đích `tip` (AUD-HAR-808); `merge_actor`/`merge_autonomy`
+    # chỉ NỚI/NÂNG so đáy hoặc `tip` cần người (ADR-0130, AUD-HAR-705/790). `tip` rỗng/không đọc được → None → cần người.
     now = _contents_read(repo, prefix + "xt.yaml", tip)[0]
-    return bool(importlib.import_module("xt_merge_actor").loosened(sys.modules[__name__], before, after, now))
+    return bool(ma.off_target(_hard_key_lines, lines, now) or ma.loosened(sys.modules[__name__], before, after, now))
 
 
 def _gated_file(f: Dict[str, Any], prefix: str = "") -> bool:
@@ -7487,12 +7487,12 @@ def _touches_hard_key(
 ) -> bool:
     """Diff chạm chốt người của ngoại lệ cứng: dòng khoá `merge_hard_exceptions` của xt.yaml gốc đổi (hoặc không xác minh
     được) hoặc ủy quyền production của PLAN.md đổi hiệu lực (ADR-0022). `base_sha` là đáy của PR — merge-base; `tip` là
-    ref đầu nhánh đích hiện tại (`merge_actor`, AUD-HAR-705)."""
+    ref đầu nhánh đích hiện tại (luật so ba điểm cho mọi khoá cứng và grant, ADR-0138)."""
     names = [n for n in (f.get("filename"), f.get("previous_filename")) if isinstance(n, str)]
     if prefix + "xt.yaml" in names:
         return _hard_key_changed(repo, base_sha, head_sha, prefix, tip)
     if _gated_file(f, prefix):
-        return _plan_grants_changed(f, repo, base_sha, head_sha)
+        return _plan_grants_changed(f, repo, base_sha, head_sha, tip)
     return False
 
 
@@ -7948,8 +7948,8 @@ def _pr_rest_details(
                 **({"previous": f["previous_filename"]} if f.get("previous_filename") else {}),
                 "additions": f.get("additions", 0),
                 "deletions": f.get("deletions", 0),
-                # xt.yaml đổi dòng khoá ngoại lệ cứng / PLAN.md đổi hiệu lực ủy quyền, so merge-base với head; không
-                # xác minh được → chạm.
+                # xt.yaml đổi dòng khoá ngoại lệ cứng / PLAN.md đổi ủy quyền, so merge-base, head và đầu nhánh đích
+                # (ADR-0138); không xác minh được → chạm.
                 **({"hard_key": True} if _touches_hard_key(f, repo, bottom, sha, prefix, tip) else {}),
             }
             for f in files
