@@ -2143,3 +2143,10 @@
 - Chọn: Chấp nhận có hạn 2027-01-21: 752 kèm bằng chứng đã thu hẹp nguyên nhân và biện pháp đỡ; 721 chỉ ảnh hưởng merge_review: required
 - Lý do (tiêu chí chất lượng cuối): (1) đúng: đo 2026-12-07: PR 1075 có merged_by www-donghanhcungban-org (tài khoản chủ); mọi merge của steward mang tài khoản donghanhcungban (PR 1096-1107); run pr-steward 19:06:33-19:06:54Z ghi review làn chuẩn, không run nào tới 19:09:05Z; không phiên Claude Code hay Codex cục bộ nào gọi lệnh merge trong 19:04-19:09:30Z; merge_actor lúc đó là steward nên phiên cục bộ không merge. Còn lại: thao tác của tài khoản chủ ngoài harness hoặc phiên cloud mang danh chủ; không có đường máy nào để sửa. Bác bỏ thì mất dấu ứng viên phiên cloud. (2) đường lùi: hạn 2027-01-21 xét lại; biện pháp đỡ: PR chạm cổng merge/guard/deploy giữ nháp tới khi review xong rồi mới ready. 721 là lập luận cơ chế, chưa đo, chỉ chạm merge_review: required (repo này optional).
 - Đường lùi: Mở lại hàng 752/721 về mở, thêm task tái hiện bằng steward giả hoặc nhật ký phiên cloud
+
+### D-769 · 2026-12-07T04:31:22+00:00 · AUD-HAR-689 (🟠, S-420 vế 2) còn mở tới khi T-3853 (loop run --worktree) gọi note_pr; cổng ký cần 0 🟠 mở (audit check --strict). Xử lý thế nào trong đợt harden này?
+
+- Phương án: (1) Giữ mở, chặn ký tới khi T-3853 xong · (2) Chấp nhận có hạn 2027-01-21 (hoặc cùng T-3853 nếu sớm hơn), kèm hệ quả đo được · (3) Kéo lát loop run --worktree của T-3853 vào đợt harden
+- Chọn: Chấp nhận có hạn 2027-01-21 (hoặc cùng T-3853 nếu sớm hơn), kèm hệ quả đo được
+- Lý do (tiêu chí chất lượng cuối): (1) đúng: hôm nay chưa lệnh nào gọi note_pr nên mục đăng ký không có pr, loop record giữ hành vi S-419: ghi ngoài files: chỉ cảnh báo (đã thấy khi tick T-5321); lệch phạm vi vẫn qua review và CI của chính PR, không có đường tick mà PR chưa merge vì tick chạy ở nhánh chính sau merge. Phần so khi có pr đã có mã và test (#1101, D-766). (2) đường lùi: hạn 2027-01-21 xét lại. (3) phạm vi: lát loop run --worktree là tính năng mới của PLAN-factory-e2e (D-718), kéo vào harden làm phình đợt; phương án 1 chặn ký vì một mục chỉ cảnh báo.
+- Đường lùi: Mở lại hàng 689 về mở; chặn ký tới khi T-3853 lát 3 merge
