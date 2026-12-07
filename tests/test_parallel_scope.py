@@ -108,6 +108,27 @@ class RegisteredWorktreeTest(Repo):
         self.assertIn("ngoài phạm vi: src/b/x.ts", ev["output_tail"])
         self.assertIn("- [ ] `T-001`", (wt / PLAN_REL).read_text(encoding="utf-8"))
 
+    def test_loop_init_keeps_registered_worktrees(self) -> None:
+        """Lô F delta 2026-12-07 (T-5323): `loop init` (đợt mới hay `--force`) ở cây chính thay state nhưng phải mang bảng
+        `worktrees` — mất bảng thì worktree đã đăng ký thành cây tuần tự: file ngoài phạm vi chỉ còn ghi chú, task được
+        tick (mất S-420 vế 2). Ca được phép (đúng phạm vi) vẫn xanh."""
+        wt = self.worktree("lat-a", ["T-001"])
+        write(wt / "src" / "a" / "y", "ok\n")
+        write(wt / "PROGRESS.md", "sổ\n")
+        write(self.main / "docs" / "autopilot" / "PLAN-next.md", PLAN)
+        table = (xt.read_state(self.main) or {})[PAR.STATE_KEY]
+        for plan in ("docs/autopilot/PLAN-next.md", PLAN_REL):  # đợt khác rồi lại PLAN của worktree, cả hai `--force`
+            with self.subTest(plan=plan), redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                self.assertEqual(xt.main(["loop", "init", "--plan", plan, "--force"]), 0)
+            self.assertEqual((xt.read_state(self.main) or {}).get(PAR.STATE_KEY), table)
+        code, _out, ev = self.record(wt)
+        self.assertEqual(
+            (code != 0, ev.get("worktree") is not None, ev.get("scope_outside")), (True, True, ["PROGRESS.md"])
+        )
+        self.assertIn("- [ ] `T-001`", (wt / PLAN_REL).read_text(encoding="utf-8"))
+        (wt / "PROGRESS.md").unlink()
+        self.assertEqual(self.record(wt)[0], 0)  # đối chứng: chỉ file trong phạm vi
+
     def test_s401_committed_change_since_base_counts(self) -> None:
         """Phép so tính từ điểm rẽ nhánh: file ngoài phạm vi đã commit trong worktree vẫn bị bắt."""
         wt = self.worktree("lat-a", ["T-001"])

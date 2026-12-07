@@ -10,6 +10,10 @@
   `loosened`); `scripts/xt.py` (`_hard_key_changed`, `_plan_grants_changed` nhận `tip` từ `_touches_hard_key`); test
   `tests/test_merge_actor.py` (bộ sinh biến thể mọi khoá cứng × PR × nhánh đích), `tests/test_merge.py`
   (`test_pr_rest_hard_keys_and_grants_at_target_tip`).
+- **Ghi chú 2026-12-07** (AUD-HAR-853, T-5323): "lỗ dời dòng đóng cho mọi khoá chỉ người đổi" ở §Ưu/nhược nói quá — với
+  `merge_actor`/`merge_autonomy` (so mức, không so danh sách dòng) vẫn hở khi chủ thêm dòng lỏng hơn nằm trên dòng chặt ở
+  nhánh đích và PR xoá dòng chặt (ba điểm cùng mức chặt, merge 3 chiều lộ dòng lỏng). T-5323 đóng bằng luật khoá lặp ở
+  bất kỳ phía nào (đáy, đầu PR, đầu nhánh đích) là cần người (`xt_merge_actor._repeated`).
 
 ## Bối cảnh và vấn đề
 Cổng merge coi PR là ngoại lệ cứng (`hard_key`, luôn người merge) khi dòng khoá chỉ người đổi ở đầu PR khác ở đáy

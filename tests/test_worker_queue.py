@@ -275,6 +275,25 @@ class StatusTest(unittest.TestCase):
             w.claimed_at("s\n\nxt-claimed-at:   2026-12-03T10:00:00+07:00 \n"), "2026-12-03T10:00:00+07:00"
         )
 
+    def test_claimed_at_of_a_reassigned_round_is_its_own(self) -> None:
+        """AUD-HAR-845 (T-5323): ref lượt r2 tạo từ đầu nhánh r1 — compare `main...r2` liệt kê commit của r1 trước; thời
+        điểm nhận là trailer của commit MỚI NHẤT có `Xt-Claimed-At` hợp lệ (như `spent()`), không phải commit cũ nhất."""
+        msgs = (
+            ("2026-12-01T00:10:00Z", "r1\n\nXt-Claimed-At: 2026-12-01T00:00:00Z\nXt-Cost-Usd: 1"),
+            ("2026-12-01T02:00:00Z", "r1 tiếp\n\nXt-Cost-Usd: 2"),
+            ("2026-12-04T10:00:00Z", "r2\n\nXt-Claimed-At: 2026-12-04T09:00:00Z"),
+            ("2026-12-04T11:00:00Z", "r2 tiếp\n\nXt-Claimed-At: hỏng"),  # trailer hỏng không che trailer hợp lệ
+        )
+        commits = [{"commit": {"committer": {"date": d}, "message": m}} for d, m in msgs]
+        compare = {"ahead_by": len(commits), "commits": commits}
+        held = w.claims([ref("T-0010", 1, "1" * 40), ref("T-0010", 2, "2" * 40)])
+        with unittest.mock.patch.object(xt, "_gh_one", return_value=compare):
+            row = w.status(w.GhRemote(xt), held, "m" * 40, 24, NOW, {"T-0010"})[0]
+        self.assertEqual((row["epoch"], row["claimed_at"]), (2, "2026-12-04T09:00:00Z"))
+        compare["ahead_by"] = 9  # danh sách không đủ: không đoán
+        with unittest.mock.patch.object(xt, "_gh_one", return_value=compare):
+            self.assertIsNone(w.status(w.GhRemote(xt), held, "m" * 40, 24, NOW, {"T-0010"})[0]["claimed_at"])
+
     def test_finished_slices_are_not_listed(self) -> None:
         held = w.claims([ref("T-0010", 1), ref("T-0040", 1)])
         self.assertEqual([r["slice"] for r in w.status(FakeRemote(), held, "m" * 40, 24, NOW, {"T-0010"})], ["T-0010"])
@@ -464,6 +483,53 @@ class CommandsTest(unittest.TestCase):
             self.assertEqual(w._context(xt, args)[2], "PLAN")
         with unittest.mock.patch.object(xt, "read_state", return_value=None), contextlib.redirect_stderr(io.StringIO()):
             self.assertIsNone(w._context(xt, args))  # PLAN mặc định không có trong repo tạm
+
+
+class MainCapTest(unittest.TestCase):
+    """Lô F delta 2026-12-07 (T-5323): trần worker đọc ở nhánh chính của remote VỪA fetch, không qua `progress_base_ref`
+    — `XT_PROGRESS_BASE=HEAD`, `origin/HEAD` lệch sang nhánh làm việc hay ref theo dõi chưa fetch từng trả trần của nhánh
+    làm việc (worker tự nới trần)."""
+
+    TIGHT = "worker_max_parallel: 1\nworker_budget_usd: 5\nworker_max_turns: 3\n"
+
+    def git(self, cwd: Path, *args: str) -> str:
+        cfg = ("-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "core.hooksPath=/dev/null")
+        return subprocess.run(["git", *cfg, "-C", str(cwd), *args], check=True, capture_output=True, text=True).stdout
+
+    def setUp(self) -> None:
+        self.enterContext(isolated_git_environment())
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="xt-cap-")))
+        self.origin, self.clone = tmp / "origin", tmp / "clone"
+        self.origin.mkdir()
+        self.git(self.origin, "init", "-q", "-b", "main")
+        (self.origin / "xt.yaml").write_text("worker_max_parallel: 2\nworker_budget_usd: 50\nworker_max_turns: 3\n")
+        self.git(self.origin, "add", "-A")
+        self.git(self.origin, "commit", "-qm", "base")
+        self.git(tmp, "clone", "-q", str(self.origin), str(self.clone))
+        self.git(self.clone, "checkout", "-qb", "xt/PLAN/T-1/r1")
+        (self.clone / "xt.yaml").write_text("worker_max_parallel: 9\nworker_budget_usd: 500\nworker_max_turns: 3\n")
+        self.git(self.clone, "commit", "-qam", "nới trần")
+        self.git(self.clone, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/heads/xt/PLAN/T-1/r1")  # lệch
+        (self.origin / "xt.yaml").write_text(self.TIGHT)  # chủ siết sau khi clone: phiên chưa fetch
+        self.git(self.origin, "commit", "-qam", "siết")
+
+    def cap(self) -> dict:
+        return w.limits(REAL_COMMITTED_KEYS(xt, self.clone))[0]
+
+    def test_cap_comes_from_freshly_fetched_main_whatever_the_env(self) -> None:
+        want = {"worker_max_parallel": 1, "worker_budget_usd": 5.0, "worker_max_turns": 3}
+        for env in ({"XT_PROGRESS_BASE": "HEAD"}, {"XT_PROGRESS_BASE": "xt/PLAN/T-1/r1"}, {"XT_PROGRESS_BASE": ""}, {}):
+            with self.subTest(env=env), unittest.mock.patch.dict(os.environ, env):
+                self.assertEqual(self.cap(), want)
+
+    def test_master_only_remote_and_fetch_failure(self) -> None:
+        self.git(self.origin, "branch", "-m", "main", "master")
+        self.assertEqual(self.cap()["worker_max_parallel"], 1)  # remote chỉ có master
+        self.git(self.origin, "rm", "-q", "xt.yaml")
+        self.git(self.origin, "commit", "-qm", "bỏ xt.yaml")
+        self.assertIsNone(REAL_COMMITTED_KEYS(xt, self.clone))  # nhánh chính vắng tệp
+        self.git(self.clone, "remote", "set-url", "origin", str(self.origin.parent / "gone"))
+        self.assertIsNone(REAL_COMMITTED_KEYS(xt, self.clone))  # không fetch được → không đọc trần cũ
 
 
 class GhRemoteTest(unittest.TestCase):

@@ -24,6 +24,9 @@ import xt
 from xt_merge_intent import RepoTarget
 import xt_derived as dv
 from test_merge import FakeGh, commit_base_xt, pr, run_main
+from nonet import no_base_fetch
+
+setUpModule = no_base_fetch  # fixture `origin` giả không fetch thật trong phiên agent (T-5323)
 
 DAY = datetime.date(2026, 11, 21)
 HEAD_REPO = "alice/X-Templates"

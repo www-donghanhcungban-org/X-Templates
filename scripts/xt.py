@@ -8370,6 +8370,8 @@ def _carry_interventions(prev: Dict[str, Any], state: Dict[str, Any]) -> None:
         items = _interventions(prev, key)
         if items:
             state[key] = items
+    if (p := addon("parallel")) and isinstance(prev.get(p.STATE_KEY), dict):  # worktree đã đăng ký giữ S-420 (T-5323)
+        state[p.STATE_KEY] = prev[p.STATE_KEY]
 
 
 def _carry_previous(prev: Dict[str, Any], state: Dict[str, Any], base: Path) -> List[str]:
@@ -13013,6 +13015,8 @@ def pr_title_check_off(base: Path, ref: Optional[str]) -> bool:
 def _merge_eval(pr: Dict[str, Any], local: bool = False) -> Tuple[Dict[str, Any], List[str]]:
     """(quyết định, ghi chú cấu hình) của `merge-check` cho PR đã đọc — dùng chung với `pr next`/steward. `local`: đọc thêm
     sổ review cục bộ của PR, chỉ để chặt hơn (D-104) — `merge-check` của phiên; steward chạy ở CI, không có sổ."""
+    ma = importlib.import_module("xt_merge_actor")  # phiên agent fetch nhánh đích trước khi đọc chính sách (T-5323)
+    stale = ma.refresh_base(sys.modules[__name__], project_dir(), pr.get("baseRefName"))
     ref = _pr_policy_ref(project_dir(), pr.get("baseRefName"))
     if pr_title_check_off(project_dir(), ref):  # dự án không theo Conventional Commits (review #140)
         pr = {k: v for k, v in pr.items() if k != "title"}
@@ -13046,7 +13050,7 @@ def _merge_eval(pr: Dict[str, Any], local: bool = False) -> Tuple[Dict[str, Any]
         decision = optional_review_decision(pr, autonomy, risk, hard_auto, phase)
     if selector := pr.get("live_selector"):
         decision["live_selector"] = selector
-    return decision, notes + hard_notes + phase_notes
+    return ma.hold_stale(decision, stale), notes + hard_notes + phase_notes
 
 
 def optional_review_decision(

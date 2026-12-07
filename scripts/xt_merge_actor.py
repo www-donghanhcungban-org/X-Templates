@@ -76,31 +76,33 @@ def error(keys: dict[str, str]) -> str | None:
 
 def loosened(runtime: ModuleType, before: str, after: str, tip: str | None) -> bool:
     """PR (xt.yaml ở đáy `before` → đầu `after`) nới khoá: hiệu lực ở đầu lỏng hơn ở đáy HOẶC ở đầu nhánh đích hiện tại
-    `tip` (human > steward > session; vắng = steward, lạ = human), hoặc khoá lặp ở đầu (dời dòng đảo được thứ tự sau
-    merge 3 chiều — review #105). So cả `tip` (AUD-HAR-705): PR tách trước khi chủ siết khoá, chỉ dời dòng cũ, merge
-    sạch mà đè khoá mới khi nhánh đích không bật strict up-to-date. `tip` None = không đọc được → cần người. Thêm
-    `steward`, siết sang `human`, giữ nguyên → không cần người vì khoá này. Luật nâng `merge_autonomy`:
-    `autonomy_raised`; luật so ba điểm chung: ADR-0138."""
+    `tip` (human > steward > session; vắng = steward, lạ = human), hoặc khoá lặp ở đáy, đầu PR hay `tip` (`_repeated`).
+    So cả `tip` (AUD-HAR-705): PR tách trước khi chủ siết khoá, chỉ dời dòng cũ, merge sạch mà đè khoá mới khi nhánh
+    đích không bật strict up-to-date. `tip` None = không đọc được → cần người. Thêm `steward`, siết sang `human`, giữ
+    nguyên → không cần người vì khoá này. Luật nâng `merge_autonomy`: `autonomy_raised`; luật so ba điểm chung: ADR-0138."""
     if tip is None:
         return True
     head, *bases = (ACTORS.index(actor_of(runtime._yaml_keys(text))) for text in (after, before, tip))
-    loose = _repeated(runtime, after, KEY) or head < max(bases)
+    loose = _repeated(runtime, (before, after, tip), KEY) or head < max(bases)
     return loose or autonomy_raised(runtime, before, after, tip)
 
 
-def _repeated(runtime: ModuleType, text: str, key: str) -> bool:
-    return sum(1 for m in map(runtime.YAML_KEY_RE.match, text.splitlines()) if m and m[1] == key) > 1
+def _repeated(runtime: ModuleType, texts: tuple[str, ...], key: str) -> bool:
+    """Khoá lặp ở BẤT KỲ bản nào (đáy, đầu PR, đầu nhánh đích): dòng bị che vẫn lộ ra được sau merge 3 chiều — ở đầu PR
+    do dời dòng (review #105); ở đầu nhánh đích do chủ thêm dòng lỏng hơn nằm trên dòng chặt mà PR xoá (AUD-HAR-853,
+    T-5323); ở đáy theo chiều ngược lại. Hiệu lực cuối là kết quả merge, không phải một trong ba bản."""
+    return any(sum(1 for m in map(runtime.YAML_KEY_RE.match, t.splitlines()) if m and m[1] == key) > 1 for t in texts)
 
 
 def autonomy_raised(runtime: ModuleType, before: str, after: str, tip: str | None) -> bool:
     """PR nâng `merge_autonomy` (mức hiệu lực ở đầu cao hơn ở đáy HOẶC ở đầu nhánh đích `tip`, cùng `_autonomy`: vắng =
-    L1, lạ = L1) hoặc khoá lặp ở đầu → cần người (ADR-0136 §5: lên mức do chủ khai). So cả `tip` (AUD-HAR-790, ADR-0138):
+    L1, lạ = L1) hoặc khoá lặp ở đáy, đầu PR hay `tip` (AUD-HAR-853) → cần người (ADR-0136 §5: lên mức do chủ khai). So cả `tip` (AUD-HAR-790, ADR-0138):
     PR chỉ dời dòng mức cũ, merge 3 chiều sạch đè mức thấp chủ mới đặt. `tip` None = không đọc được → cần người. Hạ mức,
     giữ nguyên → không: hạ là siết (`merge_autonomy_level`)."""
     if tip is None:
         return True
     head, *bases = (runtime._autonomy(runtime._yaml_keys(text))[0] for text in (after, before, tip))
-    return _repeated(runtime, after, "merge_autonomy") or head > min(bases)
+    return _repeated(runtime, (before, after, tip), "merge_autonomy") or head > min(bases)
 
 
 def off_target(lines_of: Callable[[str], list[T]], head: list[T], tip: str | None) -> bool:
@@ -121,6 +123,32 @@ def has_steward(runtime: ModuleType, base: Path) -> bool:
         return any(STEWARD_RE.search(p.read_text(encoding="utf-8", errors="replace")) for p in files)
     except OSError:
         return False
+
+
+STALE = "không fetch được nhánh đích `{branch}` từ origin — chính sách merge trên remote chưa xác minh, người merge (T-5323)"
+
+
+def refresh_base(runtime: ModuleType, base: Path, branch: object) -> str:
+    """Phiên agent đọc chính sách merge (`merge_actor`, `merge_hard_exceptions`, `merge_autonomy`…) từ ref theo dõi
+    `origin/<nhánh đích>` (`_pr_policy_ref`): fetch đúng nhánh đó trước — chủ siết trên remote mà phiên chưa fetch thì bản
+    cũ cho `merge` (lô B delta 2026-12-07, cùng lớp AUD-SEC-625/637). Không phải phiên agent (steward trên CI checkout
+    mới; người ở terminal) hoặc repo không có remote `origin` (không có ref theo dõi nào để cũ) → không fetch, "". Fetch
+    lỗi → lý do để `hold_stale` giữ người (fail-closed)."""
+    if not runtime.agent_session() or runtime._git(base, "remote", "get-url", "origin").returncode != 0:
+        return ""
+    name = str(branch or "main")
+    spec = f"+refs/heads/{name}:refs/remotes/origin/{name}"
+    fetched = runtime._git(base, "fetch", "-q", "--no-tags", "origin", spec).returncode == 0
+    return "" if fetched else STALE.format(branch=name)
+
+
+def hold_stale(decision: dict[str, Any], why: str) -> dict[str, Any]:
+    """Verdict `merge` mà `refresh_base` không fetch được nhánh đích → `human`; verdict khác giữ nguyên."""
+    if not why or decision.get("verdict") != "merge":
+        return decision
+    out = {k: v for k, v in decision.items() if k != "next_rest"}
+    held = {"verdict": "human", "reasons": [*decision["reasons"], why], "next": f"báo người: {why}"}
+    return {**out, **held, "eligible": False, "auto_merge_ok": False}
 
 
 def effective(runtime: ModuleType, pr: dict[str, Any]) -> str:

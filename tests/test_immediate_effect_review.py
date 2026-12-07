@@ -16,6 +16,9 @@ sys.path.insert(0, str(ROOT / "tests"))
 import xt
 from test_merge import commit_base_xt
 from test_merge_review_source import STANDARD, commit_shadowed_policy, std
+from nonet import no_base_fetch
+
+setUpModule = no_base_fetch  # fixture `origin` giả không fetch thật trong phiên agent (T-5323)
 
 OPTIONAL = "merge_autonomy: L3\nmerge_hard_exceptions: auto\nmerge_review: optional\ndelivery_phase: build\n"
 IN_CLASS = [

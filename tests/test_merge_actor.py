@@ -3,7 +3,12 @@
 
 from __future__ import annotations
 
+import argparse
 import base64
+import contextlib
+import io
+import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -14,8 +19,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import xt
 import xt_merge_actor as ma
+from git_fixture import isolated_git_environment
 
 STEWARD_YML = 'jobs:\n  s:\n    steps:\n      - run: |\n          python3 "$xt" pr steward --apply --repo "$R"\n'
 
@@ -257,6 +264,33 @@ class MergeActorTest(unittest.TestCase):
                 with unittest.mock.patch.object(xt, "_contents_read", side_effect=lambda _r, _p, ref: reads[ref]):
                     self.assertEqual(xt._hard_key_changed("o/r", "b", "h", "", "main"), hard)
 
+    def test_repeated_key_on_any_side_needs_human(self) -> None:
+        """AUD-HAR-853 (T-5323): chủ thêm dòng lỏng hơn NẰM TRÊN dòng chặt ở nhánh đích sau khi PR tách (hiệu lực vẫn chặt
+        — dòng cuối thắng); PR xoá dòng chặt, merge 3 chiều sạch làm dòng lỏng lộ ra. Đáy, đầu nhánh đích, đầu PR đều ở
+        mức chặt nên phép so mức không thấy → khoá lặp ở BẤT KỲ phía nào (đáy, đầu nhánh đích, đầu PR) là cần người."""
+        for key, loose, strict, raised in (
+            ("merge_autonomy", "L4", "L1", ma.autonomy_raised),
+            ("merge_actor", "session", "human", ma.loosened),
+        ):
+            before = f"a: 1\nb: 2\nc: 3\n{key}: {strict}\n"
+            tip = f"{key}: {loose}\n{before}"
+            head = "a: 1\nb: 2\nc: 3\n"
+            with tempfile.TemporaryDirectory(prefix="xt-853-") as d:
+                paths = [Path(d) / n for n in ("tip", "base", "head")]
+                for p, text in zip(paths, (tip, before, head)):
+                    p.write_text(text, encoding="utf-8")
+                merged = subprocess.run(["git", "merge-file", "-p", *map(str, paths)], capture_output=True, text=True)
+            self.assertEqual((merged.returncode, xt._yaml_keys(merged.stdout)[key]), (0, loose))  # lỗ có thật
+            with self.subTest(key=key):
+                self.assertTrue(raised(xt, before, head, tip))
+                self.assertTrue(ma.loosened(xt, before, head, tip))
+                reads = {"b": (before, False), "h": (head, False), "main": (tip, False)}
+                with unittest.mock.patch.object(xt, "_contents_read", side_effect=lambda _r, _p, ref: reads[ref]):
+                    self.assertTrue(xt._touches_hard_key({"filename": "xt.yaml"}, "o/r", "b", "h", "", "main"))
+                dup = f"{key}: {strict}\n{before}"
+                self.assertTrue(raised(xt, dup, head, head))  # khoá lặp ở đáy
+                self.assertFalse(raised(xt, before, before, before))  # đối chứng: không lặp, không đổi
+
     def test_hard_keys_and_grants_against_target_tip(self) -> None:
         """AUD-HAR-808 (ADR-0138): bộ sinh biến thể — mọi khoá cứng (`HARD_GATED_KEYS` + tiền tố `canary_`) và grant PLAN.md
         × PR (dời dòng, sửa dòng khác, xoá, đổi giá trị) × nhánh đích (bằng, dời, đổi giá trị/xoá khoá, vắng file, không đọc
@@ -338,6 +372,102 @@ class MergeActorTest(unittest.TestCase):
         self.assertTrue(ma.has_steward(xt, ROOT))
         template = xt._yaml_keys((ROOT / "framework" / "templates" / "xt.yaml").read_text(encoding="utf-8"))
         self.assertEqual(template.get(ma.KEY), "steward")
+
+
+LAX = "merge_actor: session\nmerge_hard_exceptions: auto\nmerge_autonomy: L3\n"
+TIGHT = "merge_actor: human\nmerge_hard_exceptions: human\nmerge_autonomy: L1\n"
+STALE_PR = {
+    "number": 7,
+    "title": "feat(auth): đổi phiên đăng nhập",
+    "state": "OPEN",
+    "isDraft": False,
+    "mergeable": "MERGEABLE",
+    "mergeStateStatus": "CLEAN",
+    "reviewDecision": "",
+    "headRefOid": "a" * 40,
+    "baseRefName": "main",
+    "labels": [{"name": "risk:auth"}],
+    "statusCheckRollup": [
+        {"__typename": "CheckRun", "name": "quality", "status": "COMPLETED", "conclusion": "SUCCESS"}
+    ],
+    "files": [{"path": "src/app.py", "additions": 3, "deletions": 1}],
+}
+AGENT_VARS = {k: "" for k in xt.STAGE_AGENT_ENV}
+
+
+class StalePolicyTest(unittest.TestCase):
+    """Lô B delta 2026-12-07 (T-5323): `merge-check`/`pr next` của phiên đọc chính sách merge từ `origin/<nhánh đích>`
+    cục bộ — chủ siết trên remote mà phiên chưa fetch thì verdict vẫn `merge`. Phiên agent fetch nhánh đích trước khi
+    đọc; fetch lỗi → giữ người (fail-closed)."""
+
+    def git(self, cwd: Path, *args: str) -> str:
+        cfg = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "init.defaultBranch=main"]
+        r = subprocess.run(
+            ["git", *cfg, "-c", "core.hooksPath=/dev/null", *args], cwd=cwd, capture_output=True, text=True
+        )
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout.strip()
+
+    def setUp(self) -> None:
+        self.enterContext(isolated_git_environment())
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="xt-stale-")))
+        self.remote, owner, self.sess = tmp / "remote.git", tmp / "owner", tmp / "sess"
+        self.git(tmp, "init", "-q", "--bare", str(self.remote))
+        self.git(tmp, "clone", "-q", str(self.remote), str(owner))
+        (owner / "xt.yaml").write_text(LAX, encoding="utf-8")
+        self.git(owner, "add", "xt.yaml")
+        self.git(owner, "commit", "-qm", "chore: chính sách cũ")
+        self.git(owner, "push", "-q", "origin", "HEAD:main")
+        self.git(tmp, "clone", "-q", str(self.remote), str(self.sess))
+        (owner / "xt.yaml").write_text(TIGHT, encoding="utf-8")
+        self.git(owner, "commit", "-qam", "chore: chủ siết")
+        self.git(owner, "push", "-q", "origin", "HEAD:main")
+        self.tight = self.git(owner, "rev-parse", "HEAD")
+        self.pr_json = tmp / "pr.json"
+        self.pr_json.write_text(json.dumps(STALE_PR), encoding="utf-8")
+        self.enterContext(unittest.mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(self.sess)}))
+
+    def check(self) -> dict:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            xt.cmd_merge_check(argparse.Namespace(pr=None, pr_json=str(self.pr_json), json=True))
+        return json.loads(out.getvalue())
+
+    def tracking(self) -> str:
+        return self.git(self.sess, "rev-parse", "refs/remotes/origin/main")
+
+    def test_agent_session_fetches_target_before_reading_policy(self) -> None:
+        with unittest.mock.patch.dict(os.environ, AGENT_VARS):
+            d = self.check()
+        self.assertEqual((d["verdict"], self.tracking()), ("human", self.tight))  # chính sách mới nhất của remote
+        self.assertTrue(d["hard"])
+
+    def test_fetch_failure_holds_merge_for_a_human(self) -> None:
+        self.git(self.sess, "remote", "set-url", "origin", str(self.remote.parent / "gone.git"))
+        with unittest.mock.patch.dict(os.environ, AGENT_VARS):
+            why = ma.refresh_base(xt, self.sess, "main")
+            d = self.check()
+        self.assertIn("không fetch được nhánh đích `main`", why)
+        self.assertEqual((d["verdict"], d["eligible"], d["auto_merge_ok"]), ("human", False, False))
+        self.assertIn(why, d["reasons"])
+        self.assertTrue(d["next"].startswith("báo người: "))
+        self.assertNotIn("next_rest", d)
+        review = {**DECISION, "verdict": "review"}
+        self.assertIs(ma.hold_stale(review, why), review)  # không phải `merge` → giữ nguyên
+        self.assertIs(ma.hold_stale(DECISION, ""), DECISION)
+
+    def test_outside_agent_or_without_origin_reads_without_fetch(self) -> None:
+        """Steward trên CI (checkout mới) và người ở terminal không fetch; repo không có `origin` thì không có ref theo
+        dõi nào để cũ (ref vắng → các khoá đọc theo luật vắng như trước)."""
+        stale = self.tracking()
+        env = {k: v for k, v in os.environ.items() if k not in xt.STAGE_AGENT_ENV}
+        with unittest.mock.patch.dict(os.environ, env, clear=True):
+            self.assertEqual(ma.refresh_base(xt, self.sess, "main"), "")
+            self.assertEqual(self.check()["verdict"], "merge")  # hành vi cũ ngoài phiên agent
+        self.assertEqual(self.tracking(), stale)
+        self.git(self.sess, "remote", "remove", "origin")
+        with unittest.mock.patch.dict(os.environ, AGENT_VARS):
+            self.assertEqual(ma.refresh_base(xt, self.sess, None), "")
 
 
 if __name__ == "__main__":

@@ -27,7 +27,7 @@ REQUIRED_LIMITS = ("worker_budget_usd", "worker_max_turns")  # thiếu một tro
 STALE_HOURS_DEFAULT = 24
 REF_RE = re.compile(r"^refs/heads/xt/(?P<plan>[^/]+)/(?P<slice>[A-Z][A-Z0-9]*-[0-9]+)/r(?P<epoch>[1-9][0-9]*)$")
 COST_TRAILER = "Xt-Cost-Usd"
-CLAIMED_TRAILER = "Xt-Claimed-At"  # thời điểm nhận, trên commit đầu tiên worker đẩy (SPEC §2.3, Q-1)
+CLAIMED_TRAILER = "Xt-Claimed-At"  # thời điểm nhận, trên commit đầu tiên worker đẩy mỗi lượt (SPEC §2.3, Q-1)
 EXISTS = "exists"
 CREATED = "created"
 FAILED = "failed"
@@ -132,10 +132,16 @@ def next_slice(
 
 def committed_keys(core: ModuleType, base: Path) -> Optional[dict[str, str]]:
     """Khoá `xt.yaml` ở bản đã commit trên nhánh chính của remote, không phải cây làm việc (SPEC §2.3: trần không tự nới
-    được). Không đọc được nhánh chính hay tệp → None."""
-    ref = core.progress_base_ref(base)
-    shown = core._git(base, "show", f"{ref}:xt.yaml") if ref else None
-    return core._yaml_keys(shown.stdout) if shown is not None and shown.returncode == 0 else None
+    được). Nhánh chính = nhánh đầu tiên của `STAGE_MAIN_REFS` (origin/main, origin/master) fetch được NGAY LÚC ĐỌC, đọc
+    đúng ref vừa fetch — không qua `progress_base_ref`: `XT_PROGRESS_BASE`/`origin/HEAD` trỏ được sang nhánh làm việc và
+    ref theo dõi chưa fetch là bản cũ (lô F delta 2026-12-07, T-5323). Không fetch được, không đọc được tệp → None."""
+    for ref in core.STAGE_MAIN_REFS:
+        branch = ref.split("/", 1)[1]
+        if core._git(base, "fetch", "-q", "--no-tags", "origin", f"+refs/heads/{branch}:refs/remotes/{ref}").returncode:
+            continue
+        shown = core._git(base, "show", f"{ref}:xt.yaml")
+        return core._yaml_keys(shown.stdout) if shown.returncode == 0 else None
+    return None
 
 
 def _number(raw: Optional[str], integer: bool) -> Optional[float]:
@@ -217,12 +223,13 @@ def status(
     remote: Remote, held: dict[str, Doc], main_sha: str, stale_hours: float, now: dt.datetime, open_slices: set[str]
 ) -> list[Doc]:
     """Lát đang có chủ và còn việc: lượt, nhánh, số commit của worker, tuổi, quá hạn (chỉ báo, không tự tiếp quản), thời
-    điểm nhận `claimed_at` = trailer `Xt-Claimed-At` của commit đầu worker đẩy (chưa có hay không đọc được → None)."""
+    điểm nhận `claimed_at` = trailer `Xt-Claimed-At` của commit mới nhất mang nó — lượt hiện tại, AUD-HAR-845 (chưa có
+    hay không đọc được → None)."""
     rows = []
     for first, c in sorted(held.items()):
         if first not in open_slices:
             continue
-        ahead, last, first_msg = remote.ahead(main_sha, c["sha"]) if c["sha"] else (0, None, None)
+        ahead, last, claim_msg = remote.ahead(main_sha, c["sha"]) if c["sha"] else (0, None, None)
         age = _age_hours(last, now) if ahead else None
         rows.append(
             {
@@ -233,7 +240,7 @@ def status(
                 "age_hours": age,
                 "stale": bool(age is not None and age > stale_hours),
                 "age_note": "ok" if age is not None else "chưa rõ tuổi",
-                "claimed_at": claimed_at(first_msg) if ahead else None,
+                "claimed_at": claimed_at(claim_msg) if ahead else None,
             }
         )
     return rows
@@ -260,15 +267,17 @@ class GhRemote:
         return EXISTS if "HTTP 422" in r.stderr and "already exists" in r.stderr.lower() else FAILED
 
     def ahead(self, base_sha: str, sha: str) -> tuple[int, Optional[str], Optional[str]]:
-        """(số commit của worker, giờ commit cuối, thông điệp commit đầu). Compare trả commit cũ trước, tối đa 250: chỉ đọc
-        commit đầu khi danh sách đủ (`ahead_by` bằng số đã trả), không đoán."""
+        """(số commit của worker, giờ commit cuối, thông điệp commit MỚI NHẤT có trailer `Xt-Claimed-At` hợp lệ). Compare
+        trả commit cũ trước, tối đa 250: chỉ đọc thông điệp khi danh sách đủ (`ahead_by` bằng số đã trả), không đoán. Mới
+        nhất như `spent()` (AUD-HAR-845): ref lượt r2 tạo từ đầu nhánh r1 nên commit cũ nhất là của r1."""
         got = self.core._gh_one(f"repos/{{owner}}/{{repo}}/compare/{base_sha}...{sha}")
         commits = got.get("commits") if isinstance(got.get("commits"), list) else []
         last = commits[-1].get("commit", {}).get("committer", {}).get("date") if commits else None
         raw = got.get("ahead_by")
         ahead = raw if isinstance(raw, int) else 0
-        first = commits[0].get("commit", {}).get("message") if commits and ahead == len(commits) else None
-        return ahead, (last if isinstance(last, str) else None), (first if isinstance(first, str) else None)
+        msgs = [c.get("commit", {}).get("message") for c in reversed(commits)] if ahead == len(commits) else []
+        claim = next((m for m in msgs if claimed_at(m) is not None), None)
+        return ahead, (last if isinstance(last, str) else None), claim
 
 
 def _context(core: ModuleType, args: argparse.Namespace) -> Optional[tuple[Path, Path, str]]:
