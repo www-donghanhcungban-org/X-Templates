@@ -3091,5 +3091,130 @@ class ArrayIndexBacktickTest(unittest.TestCase):
                 self.assertEqual(self.decide(cmd)[:2], (False, False))
 
 
+class ArithBuiltSourceTest(unittest.TestCase):
+    """AUD-HAR-850 (D-611, danh sách đóng): chuỗi chưa biết (thoát dựng `` ` ``/`$`/`(`/`{`/`[`/`]`, backtick hay `$`
+    dạng chữ, `printf %b`/`-v`) đi vào ngữ cảnh số học/chỉ số mảng — bash chạy backtick dựng gián tiếp (đã thử bash
+    5.3.9 với `touch`). Chặn BUDGET ở cả hai chính sách; lệnh giấu gồm cả dạng dựng worktree rồi ghi `.autopilot/`."""
+
+    HIDDEN = ("rm -rf ~", "git push --force origin main", "rm .claude/hooks/guard.py", "mv ../sib ../w9")
+    ESC = ("\\x60", "\\140", "\\U00000060", "\\u0060", "\\x{60}", "\\x{160}", "\\540")
+    FORMS = (
+        "test -v {a}",
+        "[ -v {a} ]",
+        "[[ -v {a} ]]",
+        "printf -v {a} x",
+        "x={a}; (( x ))",
+        "x={a}; [[ x -eq 0 ]]",
+        "x={a}; let x",
+        "x={a}; echo $((x))",
+        "read {a} <<< 1",
+        "declare {n}=1'",
+        "declare -i y={a}",
+        "typeset {n}=1'",
+        "local {n}=1'",
+        "export {n}=1'",
+        "readonly {n}=1'",
+        "RANDOM={a}",
+        "SRANDOM={a}",
+        "HISTCMD={a}",
+        "OPTIND={a}",
+        "LINENO={a}",
+        "SECONDS={a}",
+        "RANDOM+={a}",
+        "x={a}; RANDOM=x",
+        "POSIXLY_CORRECT=1 RANDOM={a} :",
+        "declare -i z; z={a}",
+        "y=({a}); (( y ))",
+        "x={a}; a=([x]=1)",
+        "x={a}; for ((i=x;0;)); do :; done",
+        "echo {{b[{a}]}}>/dev/null",
+        "x={a} bash -c '(( x ))'",
+    )
+    INDIRECT = (
+        "printf -v x '%b' 'a[\\x60{h}\\x60]'; test -v 'b[x]'",
+        "printf -v x '%b' '\\x60'; test -v \"a[$x\"'{h}'\"$x]\"",
+        "printf -v x '\\x60'; test -v \"a[${{x}}{h}${{x}}]\"",
+        "x=$(echo -e 'a[\\x60{h}\\x60]'); RANDOM=x",
+        "read -r x < <(printf '\\x60'); test -v \"a[${{x}}{h}${{x}}]\"",
+        "x='`'; test -v \"a[${{x}}{h}${{x}}]\"",
+        "read -r x <<< '`'; test -v \"a[${{x}}{h}${{x}}]\"",
+        "x='`'; y=\"a[${{x}}{h}${{x}}]\"; (( y ))",
+        'x=\\`; declare -i y="a[${{x}}{h}${{x}}]"',
+        "read -r x <<'E'\n`\nE\ntest -v \"a[${{x}}{h}${{x}}]\"",
+        "x='$('; RANDOM=\"a[${{x}}{h})]\"",
+        "x='$'; y='('; RANDOM=\"a[${{x}}${{y}}{h})]\"",
+        "test -v 'a['$'\\x24''({h})]'",
+        "test -v $'a\\x5b`{h}`]'",
+        "bash -c 'test -v $'\"'\"'a[\\x60{h}\\x60]'\"'\"",
+        "bash <<'E'\ntest -v $'a[\\x60{h}\\x60]'\nE",
+        "printf -v n %s 3; (( n > 2 )); {h}",
+    )
+    CONTROLS = (
+        "test -v name",
+        "[ -v HOME ]",
+        "[[ -v a[1] ]]",
+        "(( i++ ))",
+        "printf '%s\\n' x",
+        "echo $'a\\tb'",
+        "printf -v x '%s' y",
+        "printf -v n '%d' 3; echo $n",
+        "echo $((1+2))",
+        "let i=1",
+        "read -r line <<< hi",
+        "declare -i n=3",
+        "RANDOM=42",
+        "OPTIND=1",
+        "echo $'\\x41'",
+        "grep $'\\t' README.md",
+        "echo $'a\\tb'; (( i++ ))",
+        "printf '%b\\n' 'a\\tb'",
+        "git log --format='%h `%s`' -3",
+        "git commit -m 'fix `a[0]` handling'",
+        "x=$'\\x1b[0m'; echo \"$x\"",
+        "printf '\\033[1m%s\\033[0m\\n' hi",
+        "printf -v x '%s' y; read -r name < f",
+        "n=$((x+1)); cat <<EOF\n$n\nEOF",
+        "h=$(git grep -n 'x$' -- scripts); [ $? -le 1 ]",  # `[`/`test` không đánh giá số học (bash 5.3 đã thử)
+        "printf '%s' 'a\\142 c\\144'",
+    )
+
+    decide = ArrayIndexBacktickTest.decide
+
+    def tail(self, h: str) -> str:
+        return "; echo x > ../w9/.autopilot/state.json" if h.startswith("mv ") else ""
+
+    def test_escape_built_tick_blocked_everywhere(self) -> None:
+        for h in self.HIDDEN:
+            for e in self.ESC:
+                a = f"$'a[{e}{h}{e}]'"
+                for form in self.FORMS:
+                    cmd = form.format(a=a, n=a[:-1]) + self.tail(h)
+                    with self.subTest(cmd=cmd):
+                        self.assertEqual(self.decide(cmd), (True, True, guard.BUDGET))
+
+    def test_indirect_sources_blocked_with_context(self) -> None:
+        for h in self.HIDDEN:
+            for form in self.INDIRECT:
+                cmd = form.format(h=h) + self.tail(h)
+                with self.subTest(cmd=cmd):
+                    self.assertEqual(self.decide(cmd), (True, True, guard.BUDGET))
+
+    def test_controls_not_blocked(self) -> None:
+        for cmd in self.CONTROLS:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.decide(cmd)[:2], (False, False))
+
+    def test_source_scan_not_quadratic(self) -> None:
+        v = guard._CodeView("x")
+        for unit in ("printf -v ", "test -v [ ", "\\x{6", "read read $ ", "${${", "[[[[", "a" * 50):
+
+            def work(n: int, u: str = unit) -> None:
+                s = u * n
+                guard._arith_source_why(s, v, s, s)
+
+            with self.subTest(unit=unit[:10]):
+                cpu_budget.assert_not_quadratic(self, work, 1000)
+
+
 if __name__ == "__main__":
     unittest.main()
