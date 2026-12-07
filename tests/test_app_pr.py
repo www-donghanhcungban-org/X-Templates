@@ -266,6 +266,18 @@ class PrsTest(unittest.TestCase):
         self.assertEqual(prs[7]["action"], "defer-human")  # L1 mặc định: người merge
         self.assertTrue(spy.calls)
 
+    def test_read_only_app_never_fetches_the_target_branch(self) -> None:
+        """AUD-HAR-864: app chỉ đọc (ADR-0038) mở từ phiên agent không `git fetch` nhánh đích cho dòng PR nào, kể cả khi
+        `_merge_eval` của PR đó hay của ứng viên hàng đợi đọc chính sách."""
+        with (
+            mock.patch.dict(os.environ, {k: "" for k in xt.STAGE_AGENT_ENV}),
+            mock.patch("xt_merge_actor.refresh_base", return_value="") as refresh,
+            Sandbox(gh=GhSpy()) as sb,
+        ):
+            _, body = sb.call("/api/prs")
+        self.assertEqual(sorted(p["number"] for p in body["prs"]), [7, 8, 9])
+        refresh.assert_not_called()
+
     def test_matches_pr_next_without_ledger_write(self) -> None:
         """Hành động = `pr next` của CLI (cùng chuỗi hàm), nhưng `cmd_pr` ghi `standard_seen` vào sổ còn app thì không."""
         with Sandbox(gh=GhSpy()) as sb:

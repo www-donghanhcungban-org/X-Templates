@@ -382,6 +382,8 @@ class MergeTargetBindingTest(TmpRepoCase):
             text=True,
             check=False,
             timeout=30,
+            # ngoài `no_base_fetch`: bỏ biến phiên agent để không fetch `origin` giả qua mạng thật (AUD-HAR-863)
+            env={k: v for k, v in os.environ.items() if k not in xt.STAGE_AGENT_ENV},
         )
         self.assertEqual(isolated.returncode, 0, isolated.stderr)
         self.assertEqual(json.loads(isolated.stdout)["do"], "")
