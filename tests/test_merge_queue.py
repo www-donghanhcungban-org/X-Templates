@@ -98,7 +98,7 @@ class MergeQueueTests(TestCase):
         self.host._committed_xt_keys.return_value = {}
         self.host._pr_open.return_value = []
         self.host._pr_rest.side_effect = self.read_pr
-        self.host._merge_eval.side_effect = lambda pr: (decision(pr), [])
+        self.host._merge_eval.side_effect = lambda pr, refresh=True: (decision(pr), [])
         self.host.steward_untrusted.side_effect = lambda pr: pr.get("outside", "")
         self.host._waived_notes.return_value = ["waived"]
         self.host._pr_update_next.return_value = "update pinned head"
@@ -250,6 +250,17 @@ class MergeQueueTests(TestCase):
         self.assertEqual(self.gate()["verdict"], "merge")
         self.rows[2].update(hard=[], case="wait")
         self.assertEqual(self.gate()["verdict"], "merge")
+
+    def test_candidates_never_refetch_the_target_branch(self):
+        """Review T-5327 🟢 (AUD-HAR-864): ứng viên cùng nhánh đích dùng chính sách `_merge_eval` của PR đang xét vừa làm
+        tươi — cả hai lần đánh giá ứng viên (bản CLEAN hoá và bản BEHIND) đều `refresh=False`, app chỉ đọc không fetch."""
+        self.rows[2] = details(2, case="review", mergeStateStatus="BEHIND")
+        self.host._pr_open.return_value = [summary(2, minutes=200)]
+        self.assertTrue(self.ours.get("live_intent"))
+        self.assert_waits_for(self.gate(), 2)
+        calls = self.host._merge_eval.call_args_list
+        self.assertEqual([c.args[0]["number"] for c in calls], [2, 2])
+        self.assertEqual([c.kwargs for c in calls], [{"refresh": False}] * 2)
 
     def test_errors_fail_closed_until_listing_ttl_and_scan_cap(self):
         self.rows.update({1: InputError("fixture"), 2: OSError("fixture"), 3: details(3, headRefOid=sha(4))})

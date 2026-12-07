@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import xt
 import xt_merge_actor as ma
 from git_fixture import isolated_git_environment
+from test_merge import FakeGh
 
 STEWARD_YML = 'jobs:\n  s:\n    steps:\n      - run: |\n          python3 "$xt" pr steward --apply --repo "$R"\n'
 
@@ -411,6 +412,8 @@ class StalePolicyTest(unittest.TestCase):
 
     def setUp(self) -> None:
         self.enterContext(isolated_git_environment())
+        # kết quả fetch nhớ dở của test khác cùng tiến trình (đọc PR không qua `_merge_eval`) không lọt vào đây
+        self.enterContext(unittest.mock.patch.dict(ma._FRESH, clear=True))
         tmp = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="xt-stale-")))
         self.remote, owner, self.sess = tmp / "remote.git", tmp / "owner", tmp / "sess"
         self.git(tmp, "init", "-q", "--bare", str(self.remote))
@@ -500,6 +503,109 @@ class StalePolicyTest(unittest.TestCase):
         self.git(self.sess, "remote", "remove", "origin")
         with unittest.mock.patch.dict(os.environ, AGENT_VARS):
             self.assertEqual(ma.refresh_base(xt, self.sess, None), "")
+
+    def test_review_identity_is_read_after_the_fetch_once_per_check(self) -> None:
+        """AUD-HAR-861: `merge-check <PR>` của phiên đọc `review_identity` ở `_pr_rest_details` — trước đây trước khi
+        `_merge_eval` fetch, nên lượt đầu sau khi chủ đặt danh tính trên remote vẫn lọc dấu review theo danh tính cũ. Nay
+        đọc PR có kiểm cục bộ fetch trước, `_merge_eval` dùng lại kết quả (một fetch mỗi lượt); lượt kế (như `merge-watch`
+        lặp trong cùng tiến trình) fetch mới."""
+        owner = self.remote.parent / "owner"
+        (owner / "xt.yaml").write_text(TIGHT + "merge_review: required\nreview_identity: rv-bot\n", encoding="utf-8")
+        self.git(owner, "commit", "-qam", "chore: chủ đặt review_identity")
+        self.git(owner, "push", "-q", "origin", "HEAD:main")
+        seen: list[str] = []
+        fetched: list[str] = []
+        real_config, real_fetch = xt.review_config, ma._fetch_base
+
+        def config(base: Path, ref: str | None) -> dict[str, str]:
+            out = real_config(base, ref)
+            seen.append(out.get("review_identity", ""))
+            return out
+
+        def fetch(runtime: types.ModuleType, base: Path, name: str) -> str:
+            fetched.append(name)
+            return real_fetch(runtime, base, name)
+
+        with (
+            unittest.mock.patch.dict(os.environ, AGENT_VARS),
+            unittest.mock.patch.object(xt, "review_config", side_effect=config),
+            unittest.mock.patch.object(ma, "_fetch_base", side_effect=fetch),
+            FakeGh(real_git=True).patch(),
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            for _ in range(2):
+                xt.cmd_merge_check(argparse.Namespace(pr="7", pr_json=None, json=True))
+        self.assertEqual(seen, ["rv-bot", "rv-bot"])
+        self.assertEqual(fetched, ["main", "main"])
+        self.assertEqual(ma._FRESH, {})  # kết quả nhớ đã dùng hết, không sống qua lượt
+
+
+FAKE_SSH = """#!/bin/sh
+# ssh giả: ghi dấu đã được gọi rồi chạy `git-upload-pack '<repo>'` (tham số cuối) cục bộ — không mạng
+echo "$*" >> "$(dirname "$0")/calls.log"
+eval "last=\\${$#}"
+exec sh -c "$(printf '%s' "$last" | sed 's/^git-/git /')"
+"""
+
+
+class SshChoiceTest(unittest.TestCase):
+    """AUD-HAR-867 + review T-5327 🔴: fetch không người chèn `GIT_SSH_COMMAND="ssh -o BatchMode=yes"` CHỈ khi người dùng
+    chưa chọn lệnh ssh (`GIT_SSH_COMMAND`, `GIT_SSH`, `core.sshCommand` đều vắng) — biến môi trường thắng cả hai cách kia,
+    chèn đè thì fetch nhánh đích và fetch trần worker hỏng (rc 128: mọi `merge-check` mang `base_stale`, `worker next`
+    exit 2). Remote `ssh://fakehost/…` qua ssh giả cục bộ."""
+
+    def git(self, cwd: Path, *args: str) -> str:
+        cfg = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "core.hooksPath=/dev/null"]
+        r = subprocess.run(["git", *cfg, *args], cwd=cwd, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout.strip()
+
+    def setUp(self) -> None:
+        self.enterContext(isolated_git_environment())
+        self.enterContext(unittest.mock.patch.dict(ma._FRESH, clear=True))
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="xt-ssh-")))
+        origin, seed, self.clone = tmp / "origin.git", tmp / "seed", tmp / "clone"
+        self.git(tmp, "init", "-q", "--bare", "-b", "main", str(origin))
+        self.git(tmp, "init", "-q", "-b", "main", str(seed))
+        (seed / "xt.yaml").write_text("worker_max_parallel: 1\nworker_budget_usd: 5\nworker_max_turns: 3\n")
+        self.git(seed, "add", "xt.yaml")
+        self.git(seed, "commit", "-qm", "init")
+        self.git(seed, "push", "-q", str(origin), "HEAD:main")
+        self.git(tmp, "init", "-q", "-b", "main", str(self.clone))
+        self.git(self.clone, "remote", "add", "origin", f"ssh://fakehost{origin}")
+        self.git(self.clone, "config", "ssh.variant", "simple")
+        self.fake, self.calls = tmp / "fakessh.sh", tmp / "calls.log"
+        self.fake.write_text(FAKE_SSH, encoding="utf-8")
+        self.fake.chmod(0o755)
+        self.enterContext(unittest.mock.patch.dict(os.environ, AGENT_VARS))
+        for key in ("GIT_SSH_COMMAND", "GIT_SSH"):
+            os.environ.pop(key, None)
+
+    def assert_fetches_through_the_fake(self) -> None:
+        self.assertEqual(ma.refresh_base(xt, self.clone, "main"), "")  # fetch nhánh đích qua ssh người dùng chọn
+        self.assertTrue(self.calls.is_file())
+        why: list[str] = []
+        keys = xt.addon("worker").committed_keys(xt, self.clone, why)  # fetch trần worker
+        self.assertEqual((keys or {}).get("worker_max_parallel"), "1", why)
+        self.assertNotEqual(ma.fetch_env(xt, self.clone).get("GIT_SSH_COMMAND"), ma.NO_SSH_PROMPT)
+
+    def test_core_ssh_command_is_kept(self) -> None:
+        self.git(self.clone, "config", "core.sshCommand", str(self.fake))
+        self.assert_fetches_through_the_fake()
+
+    def test_git_ssh_is_kept(self) -> None:
+        os.environ["GIT_SSH"] = str(self.fake)
+        self.assert_fetches_through_the_fake()
+
+    def test_batch_mode_only_when_nothing_is_chosen(self) -> None:
+        got = ma.fetch_env(xt, self.clone)
+        self.assertEqual((got["GIT_SSH_COMMAND"], got["GIT_TERMINAL_PROMPT"]), ("ssh -o BatchMode=yes", "0"))
+        gone = ma.fetch_env(xt, self.clone / "không-có")
+        self.assertEqual(gone["GIT_SSH_COMMAND"], ma.NO_SSH_PROMPT)  # đọc config lỗi → vẫn batch
+        with unittest.mock.patch.dict(os.environ, {"GIT_SSH_COMMAND": "ssh -i k", "GIT_TERMINAL_PROMPT": "1"}):
+            got = ma.fetch_env(xt, self.clone)
+        self.assertEqual((got["GIT_SSH_COMMAND"], got["GIT_TERMINAL_PROMPT"]), ("ssh -i k", "0"))
 
 
 if __name__ == "__main__":

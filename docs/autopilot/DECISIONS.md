@@ -2157,3 +2157,17 @@
 - Chọn: Task riêng: T-5330 (🔴 884 + 🟠 888 cùng gốc) rồi T-5331 (🟠 885-887 + 🟢 889, họ dựng cây) rồi T-5328
 - Lý do (tiêu chí chất lượng cuối): ADR-0062: PR chỉ sửa 🔴 do chính diff gây ra; 884 có từ base nên không chặn PR T-5326. Lát nhỏ một chủ đề thì đo nới 0 được. 🔴 là lỗ tắt hook và giả bằng chứng nên đi trước mọi 🟠. T-5330 làm ngay trên nhánh xếp chồng từ đầu T-5326 (34f41e59) vì cùng tệp guard; PR chỉ mở sau khi T-5326 merge
 - Đường lùi: Bỏ dòng PLAN T-5330/T-5331, gộp các hàng sổ vào T-5328
+
+### D-771 · 2026-12-07T09:22:53+00:00 · Chủ yêu cầu (2026-12-07) xoá toàn bộ tính năng XT_DEVQ: gỡ đến đâu, lúc nào?
+
+- Phương án: (1) Gỡ hẳn: khối xếp hàng devq ở dev-task.sh, biến XT_DEVQ/XT_DEVQ_MEMORY/XT_DEVQ_TIMEOUT, test riêng, dòng mặc định ở conftest, nhắc trong README/SESSION-SETUP/SPEC-perm-check; ADR mới ghi việc gỡ; task T-5332 sau T-5330 · (2) Giữ biến làm no-op kèm cảnh báo ngừng dùng một bản rồi mới gỡ · (3) Gỡ ngay song song các task guard đang chạy
+- Chọn: Gỡ hẳn: khối xếp hàng devq ở dev-task.sh, biến XT_DEVQ/XT_DEVQ_MEMORY/XT_DEVQ_TIMEOUT, test riêng, dòng mặc định ở conftest, nhắc trong README/SESSION-SETUP/SPEC-perm-check; ADR mới ghi việc gỡ; task T-5332 sau T-5330
+- Lý do (tiêu chí chất lượng cuối): Chủ nói rõ toàn bộ và xong mới làm. Gỡ hẳn đơn giản nhất, tệp không giao với các task guard; dự án đích chỉ mất một lớp bọc tuỳ chọn fail-open nên không có hành vi bắt buộc nào đổi, không cần no-op. Xếp sau T-5330 để giữ tối đa hai việc nặng cùng lúc và để số ADR không trùng
+- Đường lùi: Hoàn tác PR T-5332 (git revert); khối devq cũ fail-open nên khôi phục không cần cấu hình
+
+### D-772 · 2026-12-07T10:42:36+00:00 · T-5332 (gỡ XT_DEVQ) xong trước T-5330: giữ thứ tự D-771 (chờ T-5330 merge) hay mở PR T-5332 ngay?
+
+- Phương án: (1) Giữ sau T-5330 như D-771 · (2) Mở PR T-5332 ngay sau T-5326 (đã merge)
+- Chọn: Mở PR T-5332 ngay sau T-5326 (đã merge)
+- Lý do (tiêu chí chất lượng cuối): Hai lý do xếp sau của D-771 đã hết: T-5332 đã có ADR-0143 nên không trùng số, và T-5332 làm xong khi chỉ còn một executor nặng chạy. Tệp không giao với T-5330; ý 'xong mới làm' của chủ đã thoả vì T-5332 bắt đầu sau khi T-5326 xong. Chờ T-5330 (còn phủ thêm lệnh git) chỉ để PR nằm yên.
+- Đường lùi: Đặt lại sau: T-5330 trong PLAN; PR T-5332 chờ #T-5330 merge
