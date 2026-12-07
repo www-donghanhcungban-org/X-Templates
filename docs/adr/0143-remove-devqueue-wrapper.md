@@ -21,7 +21,7 @@ Gỡ hết:
 - Nhiều phiên chạy gate cùng lúc cạnh tranh qua scheduler của hệ điều hành, như sau ADR-0126.
 
 ## Xác nhận
-`ARC-ADR-010`: `tests/test_dev_task_parallel.py` và `bash -n scripts/dev-task.sh` giữ hành vi chạy thẳng; `git grep -i devq` chỉ còn ở sổ audit, DECISIONS, PLAN, CHANGELOG và ADR này. Không thêm hàng rào mới: mã đã gỡ, không còn gì để kiểm.
+`ARC-ADR-010`: `tests/test_dev_task_parallel.py` và `bash -n scripts/dev-task.sh` giữ hành vi chạy thẳng; `git grep -i devq` chỉ còn ở sổ audit, DECISIONS, PLAN, CHANGELOG, ADR này và liên kết tới ADR này (SPEC-perm-check). Không thêm hàng rào mới: mã đã gỡ, không còn gì để kiểm.
 
 ## Đường lùi
 `git revert` PR gỡ này.

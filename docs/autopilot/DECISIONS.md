@@ -2164,3 +2164,10 @@
 - Chọn: Gỡ hẳn: khối xếp hàng devq ở dev-task.sh, biến XT_DEVQ/XT_DEVQ_MEMORY/XT_DEVQ_TIMEOUT, test riêng, dòng mặc định ở conftest, nhắc trong README/SESSION-SETUP/SPEC-perm-check; ADR mới ghi việc gỡ; task T-5332 sau T-5330
 - Lý do (tiêu chí chất lượng cuối): Chủ nói rõ toàn bộ và xong mới làm. Gỡ hẳn đơn giản nhất, tệp không giao với các task guard; dự án đích chỉ mất một lớp bọc tuỳ chọn fail-open nên không có hành vi bắt buộc nào đổi, không cần no-op. Xếp sau T-5330 để giữ tối đa hai việc nặng cùng lúc và để số ADR không trùng
 - Đường lùi: Hoàn tác PR T-5332 (git revert); khối devq cũ fail-open nên khôi phục không cần cấu hình
+
+### D-772 · 2026-12-07T10:42:36+00:00 · T-5332 (gỡ XT_DEVQ) xong trước T-5330: giữ thứ tự D-771 (chờ T-5330 merge) hay mở PR T-5332 ngay?
+
+- Phương án: (1) Giữ sau T-5330 như D-771 · (2) Mở PR T-5332 ngay sau T-5326 (đã merge)
+- Chọn: Mở PR T-5332 ngay sau T-5326 (đã merge)
+- Lý do (tiêu chí chất lượng cuối): Hai lý do xếp sau của D-771 đã hết: T-5332 đã có ADR-0143 nên không trùng số, và T-5332 làm xong khi chỉ còn một executor nặng chạy. Tệp không giao với T-5330; ý 'xong mới làm' của chủ đã thoả vì T-5332 bắt đầu sau khi T-5326 xong. Chờ T-5330 (còn phủ thêm lệnh git) chỉ để PR nằm yên.
+- Đường lùi: Đặt lại sau: T-5330 trong PLAN; PR T-5332 chờ #T-5330 merge

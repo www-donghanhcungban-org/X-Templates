@@ -4,7 +4,7 @@
 |---|---|
 | ID tính năng | PERM-CHECK (T-5287…T-5290) — D-754 |
 | Trạng thái | Approved for implementation (phiên chính tự duyệt, ADR-0008 — D-754); chưa có mã |
-| Phiên bản | 1.1 (2026-12-07, T-5332: PC-08 bỏ điều kiện tệp khoá hàng đợi, [ADR-0143](../adr/0143-remove-devqueue-wrapper.md)) — hợp đồng chốt trước task mã; quyết định kiến trúc ở ADR ghi cùng T-5287 |
+| Phiên bản | 1.1 (2026-12-07, T-5332: PC-08 bỏ điều kiện tệp khoá hàng đợi, [ADR-0143](../adr/0143-remove-devqueue-wrapper.md); duyệt: D-771) — hợp đồng chốt trước task mã; quyết định kiến trúc ở ADR ghi cùng T-5287 |
 | Nền | [ADR-0127](../adr/0127-auto-mode-three-layers.md) (ba lớp quyền) · [ADR-0130](../adr/0130-merge-actor.md) · [ADR-0136](../adr/0136-l4-canary-in-fence.md) · [`RUNBOOK-AUTO-MODE`](../../framework/templates/RUNBOOK-AUTO-MODE.md) · `LOOP-STOP-023`, `LOOP-STOP-025` · [SPEC-session-check](SPEC-session-check.md) (SC-03, SC-05 giữ nguyên, spec này mở rộng) |
 | Mã | Mô-đun mới `scripts/xt_perm.py` (`scripts/xt.py` đã đúng trần dòng, chỉ thêm dòng đăng ký lệnh); script chủ chạy `scripts/xt-perm-setup.sh` |
 
