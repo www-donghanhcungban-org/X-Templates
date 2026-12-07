@@ -23,6 +23,9 @@ import guard
 import xt
 from xt_merge_intent import RepoTarget
 from test_merge import GREEN, FakeGh, commit_base_xt, pr, run_main
+from nonet import no_base_fetch
+
+setUpModule = no_base_fetch  # fixture `origin` giả không fetch thật trong phiên agent (T-5323)
 
 HEAD = "c" * 40
 AUTO = {"enabledBy": {"login": "a"}, "mergeMethod": "SQUASH"}

@@ -59,6 +59,31 @@ def isolate_network(case: unittest.TestCase, merge_check: dict | None = None, *g
     return log
 
 
+def no_base_fetch() -> None:
+    """Gọi trong `setUpModule`: phiên agent fetch nhánh đích từ `origin` trước khi đọc chính sách merge (T-5323,
+    `xt_merge_actor.refresh_base`); fixture có `origin` giả (`https://github.com/o/r`) và test chạy trong phiên agent (cổng
+    commit cục bộ) không được gọi mạng thật — cả mô-đun coi như fetch thành công (ref theo dõi cục bộ là bản mới nhất),
+    như CI. Hàm thật được test ở `test_merge_actor.StalePolicyTest`."""
+    if str(ROOT / "scripts") not in sys.path:
+        sys.path.insert(0, str(ROOT / "scripts"))
+    patcher = mock.patch("xt_merge_actor.refresh_base", return_value="")
+    patcher.start()
+    unittest.addModuleCleanup(patcher.stop)
+
+
+def leave_agent_session(case: unittest.TestCase) -> None:
+    """Gọi trong `setUp`: bỏ biến phiên agent (`xt.STAGE_AGENT_ENV`) tới hết test, tiến trình con thừa kế — cho ca chạy
+    `xt.py merge-check` thật ở tiến trình con (hook) với `origin` giả, nơi `no_base_fetch` không với tới: test không gọi
+    mạng thật, đọc như CI (CI không có các biến này)."""
+    if str(ROOT / "scripts") not in sys.path:
+        sys.path.insert(0, str(ROOT / "scripts"))
+    import xt
+
+    case.enterContext(mock.patch.dict(os.environ))
+    for key in xt.STAGE_AGENT_ENV:
+        os.environ.pop(key, None)
+
+
 def guard_loader(load, merge_check: dict | None = None):
     """Bọc bộ nạp guard của adapter (nạp BẢN MỚI từ nguồn mỗi lần → mock `guard.merge_check` ở tiến trình test không tới
     được): bản vừa nạp được gắn merge-check giả trước khi dùng."""

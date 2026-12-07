@@ -18,6 +18,9 @@ sys.path.insert(0, str(ROOT / "tests"))
 import xt
 from test_merge import commit_base_xt, pr, run_main
 from test_xt import audit_status_text
+from nonet import no_base_fetch
+
+setUpModule = no_base_fetch  # fixture `origin` giả không fetch thật trong phiên agent (T-5323)
 
 HEAD = "abc1234def"
 AUTO = {"enabledBy": {"login": "a"}, "mergeMethod": "SQUASH"}

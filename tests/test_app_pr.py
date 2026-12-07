@@ -23,6 +23,11 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import xt
 from xt_app import api_pr, server
 
+sys.path.insert(0, str(ROOT / "tests"))
+from nonet import no_base_fetch
+
+setUpModule = no_base_fetch  # fixture `origin` giả không fetch thật trong phiên agent (T-5323)
+
 SHA7, SHA8, BASE = "a" * 40, "c" * 40, "b" * 40
 NOW = _dt.datetime.now(_dt.timezone.utc)
 
