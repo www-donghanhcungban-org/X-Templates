@@ -179,15 +179,17 @@ class GuardWorktreeEvidenceTest(unittest.TestCase):
         "printf '%s' '${x:-git worktree add ../w9}' && echo x > ../w9/.autopilot/s",
         "/usr/lib/git-core/git-worktree $'add' ../w9 && echo x > ../w9/.autopilot/state.json",  # git dạng gạch nối
         "git-worktree $'move' ../sib ../w9 && echo x > ../w9/.autopilot/state.json",
-        # lượt rà lần 2: backtick tạo gián tiếp (ANSI-C, `printf %b`, đệ quy chỉ số `b[x]`) — `test`/`[`/`printf` đánh
-        # giá chỉ số mảng của `-v`
+        "printf '%s\\n' 'git worktree add ../w9' && echo x > ../plain/.autopilot/s",  # printf không còn là dữ liệu
+    )
+    # Lượt rà lần 2: backtick tạo gián tiếp (ANSI-C, `printf %b`, đệ quy chỉ số `b[x]`) — `test`/`[`/`printf` đánh giá
+    # chỉ số mảng của `-v`. T-5320 (AUD-HAR-850): nay chặn sớm hơn bằng luật nguồn chuỗi chưa biết, mã BUDGET.
+    ARITH_BUILT_BLOCKED = (
         "test -v $'a[\\x60git worktree add ../w9\\x60]'; echo x > ../w9/.autopilot/state.json",
         "[ -v $'a[\\140git worktree add ../w9\\140]' ]; echo x > ../w9/.autopilot/state.json",
         "printf -v $'a[\\u0060git worktree move ../sib ../w9\\u0060]' x; echo x > ../w9/.autopilot/state.json",
         "printf -v x '%b' 'a[\\x60git worktree add ../w9\\x60]'; test -v 'b[x]'; echo x > ../w9/.autopilot/state.json",
         "printf -v x '%b' '\\x60'; test -v \"a[$x\"'git worktree add ../w9'\"$x]\"; echo x > ../w9/.autopilot/state.json",
         "printf -v x %s $'a[\\x60git worktree move ../sib ../w9\\x60]'; [ -v 'b[x]' ]; echo x > ../w9/.autopilot/s",
-        "printf '%s\\n' 'git worktree add ../w9' && echo x > ../plain/.autopilot/s",  # printf không còn là dữ liệu
     )
     # Backtick trong chỉ số mảng của `test -v`/`[ -v`/`printf -v` chạy thật kể cả trong nháy đơn (AUD-SEC-249): chặn
     # như `$(` — mã BUDGET của luật đó, base chặn bằng chữ `worktree add` (EVIDENCE_HANDWRITE).
@@ -247,6 +249,12 @@ class GuardWorktreeEvidenceTest(unittest.TestCase):
             for cmd in self.ARRAY_TICK_BLOCKED:
                 with self.subTest(cmd=cmd, strict=strict):
                     self.assertTrue(self.bash(self.main, cmd, strict)["blocked"], cmd)
+
+    def test_arith_built_tick_blocked_budget(self) -> None:
+        for strict in (False, True):
+            for cmd in self.ARITH_BUILT_BLOCKED:
+                with self.subTest(cmd=cmd, strict=strict):
+                    self.assertEqual(self.bash(self.main, cmd, strict), {"blocked": True, "code": "BUDGET"}, cmd)
 
     def test_new_tree_memo_not_quadratic(self) -> None:
         """Mỗi đích `.autopilot/` ở gốc chưa là repo không phân tích lại cả lệnh (`_new_tree_cmd` nhớ theo quyết định)."""
