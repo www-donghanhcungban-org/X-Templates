@@ -4,7 +4,7 @@
 |---|---|
 | ID tính năng | PERM-CHECK (T-5287…T-5290) — D-754 |
 | Trạng thái | Approved for implementation (phiên chính tự duyệt, ADR-0008 — D-754); chưa có mã |
-| Phiên bản | 1.0 — hợp đồng chốt trước task mã; quyết định kiến trúc ở ADR ghi cùng T-5287 |
+| Phiên bản | 1.1 (2026-12-07, T-5332: PC-08 bỏ điều kiện tệp khoá hàng đợi, [ADR-0143](../adr/0143-remove-devqueue-wrapper.md)) — hợp đồng chốt trước task mã; quyết định kiến trúc ở ADR ghi cùng T-5287 |
 | Nền | [ADR-0127](../adr/0127-auto-mode-three-layers.md) (ba lớp quyền) · [ADR-0130](../adr/0130-merge-actor.md) · [ADR-0136](../adr/0136-l4-canary-in-fence.md) · [`RUNBOOK-AUTO-MODE`](../../framework/templates/RUNBOOK-AUTO-MODE.md) · `LOOP-STOP-023`, `LOOP-STOP-025` · [SPEC-session-check](SPEC-session-check.md) (SC-03, SC-05 giữ nguyên, spec này mở rộng) |
 | Mã | Mô-đun mới `scripts/xt_perm.py` (`scripts/xt.py` đã đúng trần dòng, chỉ thêm dòng đăng ký lệnh); script chủ chạy `scripts/xt-perm-setup.sh` |
 
@@ -45,7 +45,7 @@ Mức: `OK` · `WARN` (phiên chạy được, dễ vấp) · `FAIL` (chắc ch�
 | PC-05 | Ruleset nhánh chính | `gh api repos/{o}/{r}/rulesets` (hoặc `branches/{b}/protection`) | thiếu check bắt buộc của CI, thiếu strict up-to-date khi `merge_autonomy` ≥ L3 → `FAIL`; không đọc được → `UNK` | H (admin) |
 | PC-06 | Canary L4 | `merge_autonomy`, `canary_envs`, `canary_*`, mục Ủy quyền production của `PLAN.md` (`xt_deploy.canary_config`) | `canary_envs` khai mà chưa L4 hoặc thiếu khoá/grant → `FAIL` (cùng luật S-817/S-819 của SPEC-l4-canary) | A (xt.yaml, PLAN) · H (grant: `LOOP-STOP-026`) |
 | PC-07 | Bộ phân loại Auto đã chặn | `.autopilot/denials.jsonl` (siêu dữ liệu, do hook `PermissionDenied` ghi) | có lần chặn trong 24 giờ → `WARN` kèm nhóm lý do và "bị chặn là kết luận"; ≥ 3 liên tiếp → `FAIL` (Auto sắp tạm dừng) | H: xem `/permissions` → *Recently blocked*, `claude auto-mode config`, RUNBOOK-AUTO-MODE §3 |
-| PC-08 | Môi trường | `/tmp` còn chỗ (≥ 10 %), `socat`/sandbox (lấy từ `doctor`), CPython ≥ 3.13, tệp khoá `devq` | thiếu → `WARN` (`/tmp` đầy → `FAIL`, đã từng làm cổng commit đỏ) | A (`xt.py tmp-clean`, `loop unblock`) · H (`sudo apt-get install socat`) |
+| PC-08 | Môi trường | `/tmp` còn chỗ (≥ 10 %), `socat`/sandbox (lấy từ `doctor`), CPython ≥ 3.13 | thiếu → `WARN` (`/tmp` đầy → `FAIL`, đã từng làm cổng commit đỏ) | A (`xt.py tmp-clean`, `loop unblock`) · H (`sudo apt-get install socat`) |
 | PC-09 | Settings người dùng (chỉ tên khoá) | đọc **tên khoá** `disableAutoMode`, `autoMode.environment`, `permissions.denyInsteadOfPrompting` ở `~/.claude/settings.json`; không đọc giá trị, không in nội dung | `disableAutoMode` có → `WARN`; thiếu `autoMode.environment` → `INFO` (không phải lỗi) | H |
 
 Mọi `FAIL` có sẵn **lệnh sửa** trong `--fix-plan`; mọi `UNK` có cách làm cho biết.
