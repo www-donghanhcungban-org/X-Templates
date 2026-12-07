@@ -800,6 +800,35 @@ class CanaryGateTest(CanaryFixture):
             self.calls()[before:], [f"metrics {installed['subject']['digest']}", "rollback", "smoke", "digest"]
         )
         self.assertEqual((self.state / "live.bin").read_bytes(), b"A", a)
+        # AUD-HAR-811 (c): kiểm quyền hỏng nên `canary_shift` không chạy → biên nhận không khai mã thoát của lệnh đó.
+        self.assertIsNone(self.ledger_doc()["events"][-2]["deploy"]["exit_code"])
+        self.assertEqual(xt._deploy_receipt_problem(self.ledger_doc()["events"][-2]), "")
+
+    def test_rollback_after_the_full_shift_gets_the_percent_the_traffic_is_at(self):
+        # AUD-HAR-811 (b): `canary_shift` 100% đã đạt rồi smoke hỏng → mọi `rollback_E` của canary này nhận 100, cả lần
+        # lùi ngay trong `deploy canary` lẫn `deploy rollback` gọi lại sau khi lần đó hỏng; `percent` của sổ vẫn là 10.
+        self.ready()
+        (self.state / "break-100").touch()
+        before = len(self.modes())
+        self.assertEqual(self.gate(1)["state"], "rollback_failed")
+        self.assertIn("rollback canary 100", self.modes()[before:])
+        canary = self.ledger_doc()["envs"]["prod"]["canary"]
+        self.assertEqual((canary["percent"], canary["served_percent"]), (10, 100))
+        (self.state / "smoke-fail").unlink()
+        self.publish_fixture()
+        before = len(self.modes())
+        self.assertEqual(self.call(op="rollback")["result"], "rolled_back")
+        self.assertEqual(self.modes()[before:], ["rollback canary 100", "smoke - -", "digest - -"])
+
+    def test_rollback_keeps_the_configured_percent_when_the_full_shift_failed(self):
+        # Shift 100% hỏng → lưu lượng không chắc ở 100: giữ `canary_percent` như SPEC; sổ không thêm trường.
+        self.ready()
+        (self.state / "shift-fail-100").touch()
+        (self.state / "smoke-fail").touch()
+        before = len(self.modes())
+        self.assertEqual(self.gate(1)["state"], "rollback_failed")
+        self.assertIn("rollback canary 10", self.modes()[before:])
+        self.assertNotIn("served_percent", self.ledger_doc()["envs"]["prod"]["canary"])
 
     def test_failed_rollback_blocks_and_keeps_the_canary_open(self):
         # Quay lui hỏng sau thăng cấp hỏng: `unknown`, blocked; canary giữ `canary` (không lặng lẽ ghi `rolled_back`),
@@ -939,18 +968,25 @@ class CanaryUnitTest(TestCase):
         self.assertEqual(xt_deploy.canary_problem(xt, base), "")
         promoted = {**base, "state": "promoted", "percent": 100, "decided": base["started"]}
         self.assertEqual(xt_deploy.canary_problem(xt, promoted), "")
+        self.assertEqual(xt_deploy.canary_problem(xt, {**base, "served_percent": 100}), "")  # AUD-HAR-811
+        self.assertIn("served_percent", xt_deploy.canary_problem(xt, {**base, "served_percent": 10}))
+        self.assertIn("đúng các trường", xt_deploy.canary_problem(xt, {**base, "extra": 1}))
+        self.assertEqual(
+            xt_deploy.rollback_env(xt, {"canary": {**base, "served_percent": 100}})["XT_CANARY_PERCENT"], "100"
+        )
         for state, percent in (("promoted", 10), ("canary", 100), ("rolled_back", 100), ("promoted", 101)):
             with self.subTest(state=state, percent=percent):
                 self.assertIn("percent", xt_deploy.canary_problem(xt, {**base, "state": state, "percent": percent}))
         self.assertIn("window_minutes", xt_deploy.canary_problem(xt, {**base, "window_minutes": 0}))
 
     def test_shift_counts_a_failed_authority_recheck_as_a_failed_shift(self):
-        # Quyền bị thu giữa bước cài và bước chuyển lưu lượng → không chạy `canary_shift`, trả hỏng để quay lui.
+        # Quyền bị thu giữa bước cài và bước chuyển lưu lượng → không chạy `canary_shift`, trả None (lệnh không chạy; không phải mã thoát,
+        # AUD-HAR-811) để quay lui; `None != 0` nên `deploy run` và thăng cấp vẫn coi là hỏng.
         driver = mock.Mock()
         for error in (xt.DeployError("grant"), ValueError("grant"), OSError("network")):
             with self.subTest(error=type(error).__name__):
                 driver.before_effect.side_effect = error
-                self.assertEqual(xt_deploy._canary_shift(xt, driver, {"percent": 10, "shift": "x"}), 1)
+                self.assertEqual(xt_deploy._canary_shift(xt, driver, {"percent": 10, "shift": "x"}), None)
         driver.run.assert_not_called()
         driver.before_effect.assert_called_with("deploy")  # "deploy": cổng kiểm cả chữ ký GO (AUD-HAR-801)
 
