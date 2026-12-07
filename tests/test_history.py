@@ -211,6 +211,37 @@ class ShardTests(unittest.TestCase):
         b = {"ts": "2026-05-01T00:00:00Z", "id": "b"}
         self.assertEqual([r["id"] for r in h.merge([a], [b, a])], ["b", "a"])
 
+    def test_merge_first_copy_wins(self) -> None:
+        old = {"ts": "2026-05-01T00:00:00Z", "id": "a", "v": 1}
+        late = {"ts": "2026-05-01T00:00:00Z", "id": "a", "v": 2}
+        self.assertEqual(h.merge([old], [late]), [old])
+        self.assertEqual(h.merge([late], [old]), [late])
+
+    def test_valid_class_rejects_traversal_and_non_str(self) -> None:
+        for bad in ("../x", "a/b", "", "x" * 17, "CPU6", None, 6):
+            self.assertFalse(h.valid_class(bad), bad)
+        self.assertTrue(h.valid_class("cpu6"))
+        line = json.dumps({"ts": "2026-05-01T00:00:00Z", "machine_class": "../x"})
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "r.jsonl"
+            path.write_text(line + "\n")
+            self.assertEqual(h.read_lines(path), [])
+
+    def test_append_line_does_not_follow_symlink(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            victim = Path(d) / "outside.txt"
+            victim.write_text("")
+            ledger = Path(d) / ".xt-history" / "runs.jsonl"
+            ledger.parent.mkdir()
+            ledger.symlink_to(victim)
+            with self.assertRaises(OSError):
+                h.append_line(ledger, {"a": 1})
+            self.assertEqual(victim.read_text(), "")
+            rc, _, err = run_cli(["record", "--task", "gate", "--exit-code", "0"], {"XT_HISTORY_FILE": str(ledger)})
+            self.assertEqual(rc, 0)
+            self.assertIn("không ghi được sổ", err)
+            self.assertEqual(victim.read_text(), "")
+
 
 class CiTests(unittest.TestCase):
     RUN = {

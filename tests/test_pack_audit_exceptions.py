@@ -157,6 +157,20 @@ class PackAuditExceptionsTest(unittest.TestCase):
         self.assertNotIn("audit-level high", job)
         self.assertNotIn("audit-level critical", job)
 
+    def test_site_cms_lockfile_is_audited_without_exceptions(self):
+        """T-5322: lockfile của site-cms-ts cũng được `pack-npm-audit` quét ngưỡng moderate, có mục dependabot, và không
+        có ngoại lệ nào (không có bộ kiểm hạn như web-api-ts, nên danh sách bỏ qua phải rỗng)."""
+        starter = ROOT / "framework" / "templates" / "packs" / "site-cms-ts" / "starter"
+        rel = "framework/templates/packs/site-cms-ts/starter"
+        ws = (starter / "pnpm-workspace.yaml").read_text(encoding="utf-8")
+        self.assertEqual((ignored_ghsas(ws), ignored_ids(ws, "ignoreCves")), ([], []))
+        job = WORKFLOW.read_text(encoding="utf-8").split("  pack-npm-audit:", 1)[1]
+        step = job.split(f"working-directory: {rel}\n", 1)[1].split("\n      - ", 1)[0]
+        self.assertEqual(step.strip(), "run: pnpm audit --audit-level moderate")
+        self.assertTrue((starter / "pnpm-lock.yaml").is_file())
+        dependabot = (ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8")
+        self.assertIn(f"directory: /{rel}\n", dependabot)
+
     def test_workflows_check_exceptions_before_install(self):
         """BASE-DEP-004 (T-3958): ngoại lệ có hạn phải được máy kiểm hạn — `pnpm audit:exceptions` chạy ngay sau
         `pnpm audit` ở job khung `pack-npm-audit` và ở workflow mẫu `pack-acceptance`, trước khi cài phụ thuộc; pnpm 12

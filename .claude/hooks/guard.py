@@ -2023,7 +2023,7 @@ def _strict_why(cmd: str, cwd: Optional[str] = None) -> str:
     if not why and STRICT_IFS_RE.search(v.s) and STRICT_SHELL_RE.search(v.s):
         why = "`$IFS` trong script của shell lồng (AUD-SEC-239)"
     why = why or _parameter_paren_why(v) or _bare_cr_why(v) or _extglob_why(v) or _arith_hash_why(v)
-    why = why or _ifs_split_why(cmd, live, bare)
+    why = why or _ifs_split_why(cmd, live, bare) or _arith_source_why(cmd, v, live, bare)
     return why or _dyn_text_why(v, live, bare) or _gh_strict_why(v.s, live, cwd)
 
 
@@ -2099,6 +2099,67 @@ def _ifs_split_why(cmd: str, live: str, bare: str) -> str:
     if not STRICT_SPLIT_RE.search(cmd if same else _split_free(live, bare)):
         return ""
     return IFS_SPLIT_WHY if argvs is None or _ifs_may_assign(argvs, live, bare, 0) else ""
+
+
+# AUD-HAR-850 (D-611, danh sách đóng): bash đánh giá chỉ số mảng và số học trên chuỗi lúc chạy (`-v` của test/printf, tên
+# của read/declare, `(( x ))`, `RANDOM=x`…), nên ký tự mã dựng gián tiếp chạy được lệnh mà `STRICT_RAW` không thấy. Nguồn:
+# thoát (`$'\x60'`, `\140`, `\U…60`, `echo -e`/`printf`) dựng `` ` `` `$` `(` `{` `[` `]` — ở đâu cũng chặn; backtick
+# hay `$` dạng chữ (mọi backtick sống đã bị chặn trước; `$` ngoài vùng sống: nháy đơn, `\$`, thân heredoc), `printf` có
+# `%b`/`-v` — chặn khi lệnh có ngữ cảnh số học/chỉ số (tên của read/declare… chỉ tính khi có mở rộng).
+# bash 5.3 đã thử: `\x{160}`, `\x{60` → byte cuối (`` ` ``); `\540` → 0o540 % 256; `%b`/`echo -e` đọc `\0140`.
+ARITH_ESC_RE = re.compile(
+    r"\\(?:x\{[0-9A-Fa-f]*?([0-9A-Fa-f]{0,2})(?![0-9A-Fa-f])|x([0-9A-Fa-f]{1,2})|u([0-9A-Fa-f]{1,4})"
+    r"|U([0-9A-Fa-f]{1,8})|(0?[0-7]{1,3}))"
+)
+ARITH_CODE_CHARS = frozenset(map(ord, "`$({[]"))
+ARITH_CTX_RE = re.compile(  # mỗi nhánh dừng ở dấu kế, không quét lại: tuyến tính
+    r"\(\(|\$\[|\$\{!|\$\{[^}\s$]*(?:\[|:(?![-=+?]))|(?:^|[\s(!{])let\s"
+    r"|(?<![\w$])(?:RANDOM|SRANDOM|HISTCMD|OPTIND|LINENO|SECONDS|BASH_\w+)\+?="
+)
+ARITH_BARE_CTX_RE = re.compile(r"\w\[|\[[^\[\]\n]*\]\+?=")  # chỉ số `a[i]=`, `a=([k]=v)` ở mã ngoài nháy
+ARITH_SEG_SPLIT_RE = re.compile(r"[;&|\n]")
+ARITH_HEAD = r"(?:^|[\s(!{{])(?:{})\s"
+ARITH_NAMERS = "read|mapfile|readarray|declare|typeset|local|export|readonly|unset|getopts"
+ARITH_SEG_RES = (  # (tên lệnh, điều kiện) trong cùng lệnh đơn: `-v`; `declare -i`/`-n`; tên đích có mở rộng
+    (re.compile(ARITH_HEAD.format(r"test|\[\[?|printf")), re.compile(r"\s-\w*v")),
+    (re.compile(ARITH_HEAD.format("declare|typeset|local")), re.compile(r"\s-\w*[in]")),
+    (re.compile(ARITH_HEAD.format(ARITH_NAMERS)), re.compile(r"\$")),
+)
+ARITH_PRINTF_RES = (re.compile(ARITH_HEAD.format("printf")), re.compile(r"%b|\s-\w*v"))
+
+
+def _arith_source_why(cmd: str, v: _CodeView, live: str, bare: str) -> str:
+    """AUD-HAR-850: lý do chặn khi chuỗi chưa biết có thể đi vào số học/chỉ số mảng (rỗng = qua)."""
+    for m in ARITH_ESC_RE.finditer(cmd):
+        *h, o = m.groups()
+        octs = (o[:3], o[1:] if o[0] == "0" else "") if o else ()
+        vals = {int(x, 8) % 256 for x in octs if x} if o else {int(next(filter(None, h), "0"), 16)}
+        if vals & ARITH_CODE_CHARS:
+            return f"thoát `{m[0]}` dựng ký tự mã — bash đánh giá lại trong số học/chỉ số mảng (AUD-HAR-850)"
+    segs = ARITH_SEG_SPLIT_RE.split(live)
+    pf = [all(rx.search(s) for rx in ARITH_PRINTF_RES) for s in segs]
+    data = "`" in cmd or _data_dollar(cmd, v)
+    whole = ARITH_BARE_CTX_RE.search(bare) or any(ARITH_TEST_RE.search(t) for t in _double_brackets(live))  # không `[`
+    rest = [s for s, p in zip(segs, pf) if not p]
+    if data and (whole or _arith_ctx(segs)) or any(pf) and (whole or _arith_ctx(rest)):
+        return "backtick/`$` dạng chữ hay `printf %b`/`-v` cùng ngữ cảnh số học/chỉ số mảng (AUD-HAR-850)"
+    return ""
+
+
+def _data_dollar(cmd: str, v: _CodeView) -> bool:
+    """`$` dạng chữ: trong nháy đơn, `\\$`, comment, thân heredoc có nháy (`\\$` ở thân không nháy) — không phải `$'`."""
+    if any(c == "$" and k == "q" and i not in v.ansi_opens for i, (c, k) in enumerate(zip(v.s, v.kind))):
+        return True
+    lines = join_continuations(cmd).split("\n")
+    return any(
+        ("$" if _heredoc_word(m)[1] else "\\$") in "\n".join(lines[a:b])
+        for _, m, a, b, _ in _here_scan("\n".join(lines))
+    )
+
+
+def _arith_ctx(segs: List[str]) -> bool:
+    """Có lệnh đơn đưa chuỗi vào số học/chỉ số mảng (danh sách đóng `ARITH_CTX_RE` + `ARITH_SEG_RES`)."""
+    return any(ARITH_CTX_RE.search(s) or any(a.search(s) and b.search(s) for a, b in ARITH_SEG_RES) for s in segs)
 
 
 def _ifs_argvs(cmd: str) -> Optional[List[List[str]]]:

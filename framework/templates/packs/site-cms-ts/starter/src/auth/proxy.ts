@@ -147,20 +147,38 @@ function stateCookie(value: string, maxAge: number): string {
   return `${STATE_COOKIE}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`;
 }
 
+// Trần số khoá. Map giữ thứ tự chèn và mỗi khoá chỉ được chèn lại sau khi xoá, nên (khi đồng hồ không lùi) thứ tự
+// chèn = thứ tự `start`: dọn khoá hết hạn chỉ cần đi từ đầu bảng đến khoá đầu tiên còn hạn (khấu hao O(1) mỗi lần
+// gọi, không quét cả bảng). Mỗi khoá vẫn được kiểm hết hạn riêng khi gọi tới, nên đồng hồ lùi không giữ khoá quá hạn.
+// Bảng đầy → đuổi khoá cũ nhất rồi nhận khoá mới. Không từ chối khoá mới: kẻ có nhiều địa chỉ làm đầy bảng sẽ khoá
+// được người dùng hợp lệ (đo: 167 khoá mới/giây làm quản trị viên nhận 429 mọi lần), còn đuổi khoá cũ thì bộ nhớ vẫn
+// có trần và kẻ muốn reset bộ đếm của mình bằng cách này vốn đã có đủ khoá để vượt giới hạn theo từng khoá.
+export const MAX_RATE_KEYS = 10_000;
+
 export class RateLimiter {
   readonly #hits = new Map<string, { start: number; count: number }>();
   readonly #limit: number;
   readonly #windowMs: number;
+  readonly #maxKeys: number;
 
-  constructor(limit: number, windowMs: number) {
+  constructor(limit: number, windowMs: number, maxKeys: number = MAX_RATE_KEYS) {
     this.#limit = limit;
     this.#windowMs = windowMs;
+    this.#maxKeys = maxKeys;
   }
 
   allow(key: string, now: number): boolean {
-    const hit = this.#hits.get(key);
-    if (hit === undefined || now - hit.start >= this.#windowMs) {
-      if (this.#hits.size >= 10_000) this.#sweep(now);
+    this.#sweep(now);
+    let hit = this.#hits.get(key);
+    if (hit !== undefined && now - hit.start >= this.#windowMs) {
+      this.#hits.delete(key);
+      hit = undefined;
+    }
+    if (hit === undefined) {
+      if (this.#hits.size >= this.#maxKeys) {
+        const oldest = this.#hits.keys().next().value;
+        if (oldest !== undefined) this.#hits.delete(oldest);
+      }
       this.#hits.set(key, { start: now, count: 1 });
       return true;
     }
@@ -173,7 +191,10 @@ export class RateLimiter {
   }
 
   #sweep(now: number): void {
-    for (const [key, hit] of this.#hits) if (now - hit.start >= this.#windowMs) this.#hits.delete(key);
+    for (const [key, hit] of this.#hits) {
+      if (now - hit.start < this.#windowMs) return;
+      this.#hits.delete(key);
+    }
   }
 }
 
@@ -272,7 +293,12 @@ export function createHandler(
   const limiter = new RateLimiter(config.rateLimit, config.windowMs);
   return async (req, res) => {
     baseHeaders(res);
-    const url = new URL(req.url ?? "/", "http://proxy.invalid");
+    let url: URL;
+    try {
+      url = new URL(req.url ?? "/", "http://proxy.invalid");
+    } catch {
+      return plain(res, 400, "địa chỉ yêu cầu không hợp lệ"); // `GET //[`, `//a b`… không được làm tiến trình chết
+    }
     if (url.pathname !== "/auth" && url.pathname !== "/callback") return plain(res, 404, "không có");
     if (req.method !== "GET") {
       res.setHeader("Allow", "GET");

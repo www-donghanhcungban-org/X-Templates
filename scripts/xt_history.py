@@ -128,7 +128,8 @@ def ledger_path(env: Mapping[str, str]) -> Path:
 
 def append_line(path: Path, rec: Mapping[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+    # O_NOFOLLOW như `_append_line` của xt.py (AUD-HAR-405): symlink đặt sẵn không dẫn ghi ra ngoài repo (OSError → fail-open ở cmd_record)
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
     with os.fdopen(fd, "a", encoding="utf-8") as fh:
         fh.write(json.dumps(rec, sort_keys=True, ensure_ascii=False) + "\n")
 

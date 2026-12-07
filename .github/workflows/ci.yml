@@ -207,9 +207,9 @@ jobs:
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - *runner-cpu-snapshot
-      # Thoát sớm ở CẤP BƯỚC (không `if:` cấp job: `quality` đòi mọi job con `success`, job bị skip thì không đạt). Trên
-      # push/dispatch vào `main`, job `test` đã checkout đúng nhánh `main` → test-main lặp nguyên cây (T-5047). Chỉ PR
-      # (checkout HEAD tách rời) mới cần kiểm nhánh tên `main`; các bước kiểm thử dưới đây chỉ chạy trên PR.
+      # Job có `if:` cấp job (bỏ qua PR nháp, #1075; job con `skipped` làm `quality` đỏ trên PR nháp, cố ý). Ngoài ra thoát
+      # sớm ở CẤP BƯỚC: trên push/dispatch vào `main`, job `test` đã checkout đúng nhánh `main` → test-main lặp nguyên cây
+      # (T-5047). Chỉ PR (checkout HEAD tách rời) mới cần kiểm nhánh tên `main`; các bước kiểm thử dưới đây chỉ chạy trên PR.
       - if: github.event_name == 'pull_request'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
