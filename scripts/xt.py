@@ -6638,7 +6638,7 @@ HARD_RISK_LABELS = {"risk:auth", "risk:payment", "risk:pii", "risk:crypto", "ris
 # Harness agent: "session"/"permission" ở đây là phiên/quyền của agent (`.claude/hooks/session-start.sh`), không phải
 # xác thực của ứng dụng — miễn nhóm "auth"; vẫn vào làn chuẩn qua "cổng/CI" (D-020).
 HARD_KEY = "merge_hard_exceptions"
-HARD_KEY_REASON = f"đổi `{HARD_KEY}`/`stage_approval`/`stage_approval_max`/`release_signoff`/`release_signoff_scale`/`canary_*`, nới `merge_actor` (human > steward > session) hoặc nâng `merge_autonomy` trong xt.yaml hoặc hiệu lực ủy quyền production trong PLAN.md (ADR-0020, ADR-0022, ADR-0069, ADR-0074, ADR-0130, ADR-0136, ADR-0138) — luôn người merge"
+HARD_KEY_REASON = f"đổi `{HARD_KEY}`/`stage_approval`/`stage_approval_max`/`release_signoff`/`release_signoff_scale`/`canary_*`, nới `merge_actor` (human > steward > session) hoặc nâng `merge_autonomy` trong xt.yaml (kể cả khoá `merge_actor`/`merge_autonomy` lặp ở đáy, đầu PR hay nhánh đích — gỡ dòng lặp ở xt.yaml của nhánh đích) hoặc hiệu lực ủy quyền production trong PLAN.md (ADR-0020, ADR-0022, ADR-0069, ADR-0074, ADR-0130, ADR-0136, ADR-0138) — luôn người merge"
 TRUNCATED_REASON = (
     "danh sách file của PR bị cắt (quá giới hạn REST) — không xác minh được ủy quyền/khoá, luôn người merge"
 )
@@ -8363,13 +8363,14 @@ def _deferred_to_keep(
     return keep, renamed
 
 
-def _carry_interventions(prev: Dict[str, Any], state: Dict[str, Any]) -> None:
+def _carry_interventions(prev: Dict[str, Any], state: Dict[str, Any]) -> List[str]:
     """`attached[]`/`resolved[]`/`unblocked[]` của vòng trước sang đợt mới — mọi PLAN, cả `--force` — để đếm can thiệp
-    theo mục tiêu (ADR-0052 §6). Thiếu/sai kiểu → không mang."""
+    theo mục tiêu (ADR-0052 §6). Thiếu/sai kiểu → không mang. Bảng worktree: `xt_worker.carry_worktrees` (T-5323)."""
     for key in INTERVENTION_KEYS:
         items = _interventions(prev, key)
         if items:
             state[key] = items
+    return (w := addon("worker")) and w.carry_worktrees(sys.modules[__name__], prev, state) or []
 
 
 def _carry_previous(prev: Dict[str, Any], state: Dict[str, Any], base: Path) -> List[str]:
@@ -8379,8 +8380,8 @@ def _carry_previous(prev: Dict[str, Any], state: Dict[str, Any], base: Path) -> 
     lại cho việc khác thì báo. Task `[x]` không có bằng chứng ở máy này (clone/container mới): báo rõ thay vì để `verify`
     lặng lẽ đòi."""
     tasks = parse_plan(base / state["plan"])
-    _carry_interventions(prev, state)
-    notes, same = [], (prev.get("plan"), prev.get("blueprint")) == (state["plan"], state["blueprint"])
+    notes = _carry_interventions(prev, state)
+    same = (prev.get("plan"), prev.get("blueprint")) == (state["plan"], state["blueprint"])
     if prev.get("blocked"):  # AUD-HAR-379: đổi đợt/ngân sách không phải quyết định gỡ chặn
         state.update({k: prev[k] for k in ("blocked", "blocked_reason", "blocked_at") if k in prev})
         notes.append(f"⚠ Cờ chặn của vòng trước giữ nguyên — {EXIT_UNBLOCK}")
@@ -13013,6 +13014,8 @@ def pr_title_check_off(base: Path, ref: Optional[str]) -> bool:
 def _merge_eval(pr: Dict[str, Any], local: bool = False) -> Tuple[Dict[str, Any], List[str]]:
     """(quyết định, ghi chú cấu hình) của `merge-check` cho PR đã đọc — dùng chung với `pr next`/steward. `local`: đọc thêm
     sổ review cục bộ của PR, chỉ để chặt hơn (D-104) — `merge-check` của phiên; steward chạy ở CI, không có sổ."""
+    ma = importlib.import_module("xt_merge_actor")  # phiên agent fetch nhánh đích trước khi đọc chính sách (T-5323)
+    stale = ma.refresh_base(sys.modules[__name__], project_dir(), pr.get("baseRefName"))
     ref = _pr_policy_ref(project_dir(), pr.get("baseRefName"))
     if pr_title_check_off(project_dir(), ref):  # dự án không theo Conventional Commits (review #140)
         pr = {k: v for k, v in pr.items() if k != "title"}
@@ -13046,7 +13049,7 @@ def _merge_eval(pr: Dict[str, Any], local: bool = False) -> Tuple[Dict[str, Any]
         decision = optional_review_decision(pr, autonomy, risk, hard_auto, phase)
     if selector := pr.get("live_selector"):
         decision["live_selector"] = selector
-    return decision, notes + hard_notes + phase_notes
+    return ma.mark_stale(decision, stale), notes + hard_notes + phase_notes
 
 
 def optional_review_decision(

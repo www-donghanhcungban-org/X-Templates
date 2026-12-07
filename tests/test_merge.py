@@ -22,9 +22,11 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import xt
 import xt_checks_rank
 import xt_merge_actor
+from nonet import no_base_fetch
 from xt_merge_intent import RepoTarget
 
 REAL_RUN = subprocess.run
@@ -224,10 +226,12 @@ def _unpage(path: str) -> tuple[str, bool]:
 
 def setUpModule() -> None:
     """`pr steward --apply` chỉ chạy trong job CI (T-5272): module dùng hàm này làm `setUpModule` giả lập job CI; ca từ
-    chối (phiên agent, ngoài CI, `--human`) ở `StewardApplyRefusalTest` của chính tệp này (gỡ giả lập bằng hàm thật)."""
+    chối (phiên agent, ngoài CI, `--human`) ở `StewardApplyRefusalTest` của chính tệp này (gỡ giả lập bằng hàm thật).
+    Fixture `origin` giả không fetch thật (`nonet.no_base_fetch`, T-5323)."""
     patcher = unittest.mock.patch("xt_merge_actor.steward_refused", return_value=False)
     patcher.start()
     unittest.addModuleCleanup(patcher.stop)
+    no_base_fetch()
 
 
 def run_main(*args: str, stdin: str | None = None) -> tuple[int, str, str]:

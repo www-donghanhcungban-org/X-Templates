@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/cpu_budget.py
 import cpu_budget
 from git_fixture import default_exec_path_fixed, fixture_git, init_git_fixture, isolated_git_environment
-from nonet import isolate_network
+from nonet import isolate_network, leave_agent_session
 
 # Luật guard được test ở pha harden; pha build nới hành động cục bộ (ADR-0040) — test riêng ở BuildPhaseGuardTest.
 os.environ.setdefault("XT_GUARD_PHASE", "harden")
@@ -4609,6 +4609,7 @@ class MergeGuardBase(unittest.TestCase):
         cls.guard = guard
 
     def setUp(self):
+        leave_agent_session(self)  # merge-check thật ở tiến trình con hook, `origin` giả: không fetch mạng (T-5323)
         self.proj = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.set_xt("merge_autonomy: L2\n")
         self.bin = self.proj / "bin"
