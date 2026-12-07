@@ -312,6 +312,11 @@ def _whole(value: Any, low: int, high: int) -> bool:
     return type(value) is int and low <= value <= high
 
 
+def deploy_codes(core: Core, result: str) -> tuple[type, ...]:
+    """Kiểu `deploy.exit_code` nhận theo `result` (SPEC-factory-deploy §5, AUD-HAR-877): `null` = lệnh không chạy, chỉ khi lùi."""
+    return (int, type(None)) if result in ("rolled_back", "rollback_failed") else (int,)
+
+
 def _positive(value: Any) -> bool:
     return type(value) in (int, float) and math.isfinite(value) and value > 0
 
@@ -336,8 +341,8 @@ def canary_problem(core: Core, canary: Any) -> str:
     full = canary["state"] == "promoted"  # D-742: thăng cấp xong thì bản mới nhận 100%
     if not _whole(canary["percent"], 100 if full else 1, 100 if full else 50):
         return "canary cần `percent` 1–50 (100 khi `promoted`)"
-    if canary.get("served_percent", 100) != 100:
-        return "canary có `served_percent` ngoài giá trị 100"
+    if "served_percent" in canary and not (canary["state"] == "canary" and _whole(canary["served_percent"], 100, 100)):
+        return "canary chỉ nhận `served_percent` = 100 (số nguyên) khi đang `canary`"
     if not _whole(canary["window_minutes"], 1, 1440):
         return "canary cần `window_minutes` 1–1440"
     if canary["reason"] not in CANARY_REASONS or canary["by"] not in ("human", "agent", None):
@@ -555,6 +560,17 @@ def _unknown_marker(core: Core, driver: Any, ledger: Doc, slot: Doc, target: Doc
     return mark_unknown
 
 
+def _served_marker(core: Core, driver: Any, ledger: Doc, slot: Doc, canary: Doc) -> Callable[[], None]:
+    """Sau `canary_shift` 100% đạt: ghi `served_percent` 100 vào canary đang chạy (một lần ghi sổ nguyên tử, AUD-HAR-879)."""
+
+    def mark_served() -> None:
+        slot["canary"] = {**canary, "served_percent": 100}
+        ledger["envs"][driver.environment] = slot
+        core._dev_write(driver.base, ledger)
+
+    return mark_served
+
+
 def _pinned(ledger: Doc, event: Doc) -> bool:
     """Biên nhận cài và sự kiện mở của canary đang chạy: thăng cấp đọc lại biên nhận đó từ `events` (§2.6)."""
     canary = (ledger["envs"].get(event.get("env")) or {}).get("canary") or {}
@@ -656,6 +672,7 @@ def rollback_events(core: Core, env: str, slot: Doc, receipt: Doc) -> list[Doc]:
     if receipt["result"] != "rolled_back" or canary.get("state") != "canary":
         return [receipt]
     record = {**canary, "state": "rolled_back", "decided": receipt["finished"], "reason": "manual"}
+    record.pop("served_percent", None)  # AUD-HAR-876: chỉ có khi đang canary
     slot["canary"] = record
     return [receipt, {"kind": CANARY_KIND, "env": env, **record}]
 
@@ -774,12 +791,13 @@ def _verdict(core: Core, driver: Any, canary: Doc, config: Doc, elapsed: float) 
     return None, observed
 
 
-def _promote(core: Core, driver: Any, receipt: Doc, config: Doc) -> str | None:
+def _promote(core: Core, driver: Any, receipt: Doc, config: Doc, served: Callable[[], None]) -> str | None:
     """Thăng cấp: `canary_shift_<E>` lên 100%, rồi smoke và digest (§2.4 bước 4); hỏng → quay lui, trả lý do."""
     settings = _canary_settings(core, driver.environment, config)
     rc = _canary_shift(core, driver, {**settings, "percent": 100})
     receipt["deploy"] = {"cmd_sha256": hashlib.sha256(settings["shift"].encode()).hexdigest(), "exit_code": rc}
     if rc == 0:
+        served()  # AUD-HAR-879: lưu lượng đã ở 100 — ghi sổ trước smoke để `deploy rollback` sau nhận 100 dù bị ngắt
         driver.canary_env = canary_mode(100)
         receipt["smoke"], receipt["served_digest"] = driver.confirm()
         if receipt["served_digest"] == driver.subject["digest"]:
@@ -842,8 +860,6 @@ def _gate_record(core: Core, driver: Any, ledger: Doc, run: Doc, receipt: Doc, d
         record = {**canary, "state": "rolled_back", "decided": receipt["finished"], "reason": reason}
     else:
         slot.update(current=None, previous=old, unknown=True)
-        if not run["reason"] and receipt["deploy"]["exit_code"] == 0:  # đã thăng cấp 100% rồi lùi hỏng: nhớ cho lần sau
-            slot["canary"] = {**canary, "served_percent": 100}
     events = [receipt]
     if record is not None:
         slot["canary"] = record
@@ -881,7 +897,7 @@ def canary_gate(core: Core, base: Path, state: Path, timeout: int, env: str, con
         marker = _unknown_marker(core, driver, ledger, slot, old)
         driver.before_effect = core._deploy_mutation_gate(driver, ledger, marker)
         if reason is None:
-            reason = _promote(core, driver, receipt, config)
+            reason = _promote(core, driver, receipt, config, _served_marker(core, driver, ledger, slot, canary))
         else:
             core._dev_restore(driver, receipt, True)
     return _gate_record(core, driver, ledger, run, receipt, (reason, observed))
