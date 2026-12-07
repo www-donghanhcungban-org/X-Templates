@@ -2,6 +2,7 @@
 
 - **Trạng thái:** Đã chấp nhận ngày 2026-12-07 (T-5324, AUD-HAR-806, 847, 848, 851; nguyên tắc danh sách đóng D-611).
 - **Liên quan:** [ADR-0140](0140-guard-arith-unknown-source-line-ceiling.md), [ADR-0139](0139-guard-closed-lists-find-worktree-line-ceiling.md), [ADR-0124](0124-parallel-files-and-out-of-session-worker.md), [ADR-0018](0018-deny-dangerous-allow-rest.md).
+- **Ghi chú 2026-12-07** (AUD-HAR-888, T-5330): §Hệ quả "gitfile `.git` bị `HOOK_BYPASS` chặn trước" sai cho gitfile dựng qua `git log|show|diff --output=…/.git` trước T-5330; xem mục T-5330 ở [CHANGELOG](../../CHANGELOG.md).
 
 ## Bối cảnh
 
