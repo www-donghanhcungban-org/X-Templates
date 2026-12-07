@@ -12,8 +12,11 @@
   (`test_pr_rest_hard_keys_and_grants_at_target_tip`).
 - **Ghi chú 2026-12-07** (AUD-HAR-853, T-5323): "lỗ dời dòng đóng cho mọi khoá chỉ người đổi" ở §Ưu/nhược nói quá — với
   `merge_actor`/`merge_autonomy` (so mức, không so danh sách dòng) vẫn hở khi chủ thêm dòng lỏng hơn nằm trên dòng chặt ở
-  nhánh đích và PR xoá dòng chặt (ba điểm cùng mức chặt, merge 3 chiều lộ dòng lỏng). T-5323 đóng bằng luật khoá lặp ở
-  bất kỳ phía nào (đáy, đầu PR, đầu nhánh đích) là cần người (`xt_merge_actor._repeated`).
+  nhánh đích sau khi PR tách, rồi PR dời dòng chặt, hoặc xoá nó khi giá trị chặt trùng giá trị vắng (`merge_autonomy: L1`,
+  `merge_actor: steward`). Ba điểm cùng mức nên phép so mức không thấy, merge 3 chiều sạch làm dòng lỏng lộ ra. Xoá
+  `merge_actor: human` thì không lọt vì vắng = steward, lỏng hơn nên phép so mức đã bắt. T-5323 đóng lỗ bằng luật: khoá
+  lặp ở bất kỳ phía nào (đáy, đầu PR, đầu nhánh đích) là cần người (`xt_merge_actor._repeated`). Hệ quả: khi xt.yaml
+  của nhánh đích còn khoá lặp, mọi PR chạm xt.yaml cần người tới khi chủ gỡ dòng lặp.
 
 ## Bối cảnh và vấn đề
 Cổng merge coi PR là ngoại lệ cứng (`hard_key`, luôn người merge) khi dòng khoá chỉ người đổi ở đầu PR khác ở đáy

@@ -126,6 +126,8 @@ def has_steward(runtime: ModuleType, base: Path) -> bool:
 
 
 STALE = "không fetch được nhánh đích `{branch}` từ origin — chính sách merge trên remote chưa xác minh, người merge (T-5323)"
+STALE_KEY = "base_stale"  # lý do `refresh_base` trong quyết định của `_merge_eval`; chỉ chặn khi phiên tự merge
+NO_PROMPT = {"GIT_TERMINAL_PROMPT": "0"}  # fetch không treo đợi mật khẩu (như `local_merge_conflicts`)
 
 
 def refresh_base(runtime: ModuleType, base: Path, branch: object) -> str:
@@ -133,17 +135,26 @@ def refresh_base(runtime: ModuleType, base: Path, branch: object) -> str:
     `origin/<nhánh đích>` (`_pr_policy_ref`): fetch đúng nhánh đó trước — chủ siết trên remote mà phiên chưa fetch thì bản
     cũ cho `merge` (lô B delta 2026-12-07, cùng lớp AUD-SEC-625/637). Không phải phiên agent (steward trên CI checkout
     mới; người ở terminal) hoặc repo không có remote `origin` (không có ref theo dõi nào để cũ) → không fetch, "". Fetch
-    lỗi → lý do để `hold_stale` giữ người (fail-closed)."""
+    lỗi → lý do; `mark_stale` gắn vào quyết định, `hold_stale`/`on_next` giữ người khi phiên tự merge (fail-closed)."""
     if not runtime.agent_session() or runtime._git(base, "remote", "get-url", "origin").returncode != 0:
         return ""
     name = str(branch or "main")
     spec = f"+refs/heads/{name}:refs/remotes/origin/{name}"
-    fetched = runtime._git(base, "fetch", "-q", "--no-tags", "origin", spec).returncode == 0
+    env = {**os.environ, **NO_PROMPT}
+    fetched = runtime._git(base, "fetch", "-q", "--no-tags", "origin", spec, env=env).returncode == 0
     return "" if fetched else STALE.format(branch=name)
 
 
-def hold_stale(decision: dict[str, Any], why: str) -> dict[str, Any]:
-    """Verdict `merge` mà `refresh_base` không fetch được nhánh đích → `human`; verdict khác giữ nguyên."""
+def mark_stale(decision: dict[str, Any], why: str) -> dict[str, Any]:
+    """Gắn lý do fetch lỗi (`STALE_KEY`) vào quyết định, không đổi verdict: `merge_actor: steward`/`human` thì phiên không
+    merge — fetch lỗi thoáng qua không được đổi `wait` thành `human` (review T-5323)."""
+    return {**decision, STALE_KEY: why} if why else decision
+
+
+def hold_stale(decision: dict[str, Any]) -> dict[str, Any]:
+    """Phiên tự merge (`merge_actor: session`, `on_check`): verdict `merge` mà quyết định mang `STALE_KEY` → `human`;
+    verdict khác giữ nguyên."""
+    why = str(decision.get(STALE_KEY) or "")
     if not why or decision.get("verdict") != "merge":
         return decision
     out = {k: v for k, v in decision.items() if k != "next_rest"}
@@ -166,7 +177,7 @@ def on_check(runtime: ModuleType, pr: dict[str, Any], decision: dict[str, Any]) 
         return decision
     actor = effective(runtime, pr)
     if actor == "session":
-        return decision
+        return hold_stale(decision)
     out = {k: v for k, v in decision.items() if k != "next_rest"}
     if actor == "steward" and has_steward(runtime, runtime.project_dir()):
         why = f"merge_actor: steward — chờ pr-steward merge ghim head; {PASSIVE}"
@@ -184,9 +195,12 @@ def on_next(
     if out.get("action") != "merge" or (decision.get("lane") == "derived" and not steward):
         return out
     actor = effective(runtime, pr)
-    if actor == "session" or (steward and actor == "steward"):
+    stale = "" if steward else str(decision.get(STALE_KEY) or "")  # job CI không fetch (không phải phiên agent)
+    if (actor == "session" and not stale) or (steward and actor == "steward"):
         return out
     rest = {k: v for k, v in out.items() if k != "merge_intent"}
+    if actor == "session":
+        return {**rest, "action": "defer-human", "why": f"{out['why']} — {stale}", "do": f"báo người: {stale}"}
     if actor == "steward" and has_steward(runtime, runtime.project_dir()):
         do = f"chạy nền xt.py merge-watch --pr {shlex.quote(watch_selector(decision))}"
         return {

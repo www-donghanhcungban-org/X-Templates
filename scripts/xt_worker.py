@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import os
 import re
 import subprocess
 import sys
@@ -130,18 +131,47 @@ def next_slice(
     return None, why or "no_open_slice"
 
 
-def committed_keys(core: ModuleType, base: Path) -> Optional[dict[str, str]]:
+def committed_keys(core: ModuleType, base: Path, why: Optional[list[str]] = None) -> Optional[dict[str, str]]:
     """Khoá `xt.yaml` ở bản đã commit trên nhánh chính của remote, không phải cây làm việc (SPEC §2.3: trần không tự nới
-    được). Nhánh chính = nhánh đầu tiên của `STAGE_MAIN_REFS` (origin/main, origin/master) fetch được NGAY LÚC ĐỌC, đọc
-    đúng ref vừa fetch — không qua `progress_base_ref`: `XT_PROGRESS_BASE`/`origin/HEAD` trỏ được sang nhánh làm việc và
-    ref theo dõi chưa fetch là bản cũ (lô F delta 2026-12-07, T-5323). Không fetch được, không đọc được tệp → None."""
+    được). Nhánh chính = nhánh đầu tiên của `STAGE_MAIN_REFS` (origin/main, origin/master) fetch được NGAY LÚC ĐỌC; đọc
+    ref theo dõi vừa fetch bằng tên đầy đủ `refs/remotes/origin/<nhánh>` (tag hay nhánh cục bộ tên `origin/main` không che
+    được) — không qua `progress_base_ref`: `XT_PROGRESS_BASE`/`origin/HEAD` trỏ được sang nhánh làm việc và ref theo dõi
+    chưa fetch là bản cũ (lô F delta 2026-12-07, T-5323). Không fetch được, không đọc được tệp → None; `why` (nếu có)
+    nhận lý do từng lần thử để người gọi in."""
+    errs: list[str] = [] if why is None else why
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}  # không treo đợi mật khẩu (như `local_merge_conflicts`)
     for ref in core.STAGE_MAIN_REFS:
         branch = ref.split("/", 1)[1]
-        if core._git(base, "fetch", "-q", "--no-tags", "origin", f"+refs/heads/{branch}:refs/remotes/{ref}").returncode:
+        full = f"refs/remotes/origin/{branch}"
+        got = core._git(base, "fetch", "-q", "--no-tags", "origin", f"+refs/heads/{branch}:{full}", env=env)
+        if got.returncode:
+            errs.append(f"fetch {ref}: {' '.join(got.stderr.split())[:200] or 'lỗi'}")
             continue
-        shown = core._git(base, "show", f"{ref}:xt.yaml")
-        return core._yaml_keys(shown.stdout) if shown.returncode == 0 else None
+        shown = core._git(base, "show", f"{full}:xt.yaml")
+        if shown.returncode == 0:
+            found: dict[str, str] = core._yaml_keys(shown.stdout)
+            return found
+        errs.append(f"{ref} không có xt.yaml")
+        return None
     return None
+
+
+def carry_worktrees(core: ModuleType, prev: Doc, state: Doc) -> list[str]:
+    """`loop init`: bảng worktree đã đăng ký (`xt_parallel.STATE_KEY`) so theo ID task của PLAN nên chỉ mang sang state mới
+    khi CÙNG đường PLAN — mất bảng thì worktree đăng ký thành cây tuần tự, mất S-420 (T-5323). PLAN khác (đợt mới đánh số
+    lại từ T-001) thì bỏ kèm một dòng báo: mang sang làm `loop record` của task trùng ID đỏ vĩnh viễn (review T-5323).
+    Bộ cài không có `xt_parallel`, bảng vắng/rỗng/sai kiểu → không mang, không báo."""
+    par = core.addon("parallel")
+    table = prev.get(par.STATE_KEY) if par else None
+    if not isinstance(table, dict) or not table:
+        return []
+    if prev.get("plan") == state.get("plan"):
+        state[par.STATE_KEY] = table
+        return []
+    return [
+        f"⚠ Bỏ bảng worktree đã đăng ký của PLAN cũ {prev.get('plan')} ({len(table)} mục): mục so theo ID task của PLAN"
+        " đó — đăng ký lại worktree cho PLAN mới"
+    ]
 
 
 def _number(raw: Optional[str], integer: bool) -> Optional[float]:
@@ -301,10 +331,16 @@ def cmd_next(core: ModuleType, args: argparse.Namespace, remote: Optional[Remote
     if ctx is None:
         return 2
     base, plan, stem = ctx
-    keys = committed_keys(core, base)
+    attempts: list[str] = []
+    keys = committed_keys(core, base, attempts)
     got, _ = limits(keys)
     if keys is None or ("worker_max_parallel" in keys and "worker_max_parallel" not in got):
-        print("✗ không đọc được trần worker_max_parallel ở xt.yaml trên nhánh chính — không nhận việc", file=sys.stderr)
+        tried = f" ({'; '.join(attempts)})" if attempts else ""
+        print(
+            f"✗ không đọc được trần worker_max_parallel ở xt.yaml trên nhánh chính (đã thử origin/main, origin/master{tried})"
+            " — không nhận việc",
+            file=sys.stderr,
+        )
         return 2
     try:
         held = claims((remote or GhRemote(core)).refs(stem))

@@ -270,7 +270,8 @@ class MergeActorTest(unittest.TestCase):
         mức chặt nên phép so mức không thấy → khoá lặp ở BẤT KỲ phía nào (đáy, đầu nhánh đích, đầu PR) là cần người."""
         for key, loose, strict, raised in (
             ("merge_autonomy", "L4", "L1", ma.autonomy_raised),
-            ("merge_actor", "session", "human", ma.loosened),
+            # `steward` (= vắng): phép so mức không thấy gì, chỉ `_repeated` bắt — cô lập luật khoá lặp (review T-5323)
+            ("merge_actor", "session", "steward", ma.loosened),
         ):
             before = f"a: 1\nb: 2\nc: 3\n{key}: {strict}\n"
             tip = f"{key}: {loose}\n{before}"
@@ -452,9 +453,40 @@ class StalePolicyTest(unittest.TestCase):
         self.assertIn(why, d["reasons"])
         self.assertTrue(d["next"].startswith("báo người: "))
         self.assertNotIn("next_rest", d)
-        review = {**DECISION, "verdict": "review"}
-        self.assertIs(ma.hold_stale(review, why), review)  # không phải `merge` → giữ nguyên
-        self.assertIs(ma.hold_stale(DECISION, ""), DECISION)
+        review = ma.mark_stale({**DECISION, "verdict": "review"}, why)
+        self.assertIs(ma.hold_stale(review), review)  # không phải `merge` → giữ nguyên
+        self.assertIs(ma.mark_stale(DECISION, ""), DECISION)
+        self.assertIs(ma.hold_stale(DECISION), DECISION)
+
+    def test_fetch_failure_only_holds_when_the_session_merges(self) -> None:
+        """Review T-5323 🟠: `merge_actor: steward` (mặc định) — phiên không bao giờ merge; fetch lỗi thoáng qua không được
+        đổi `wait` thành `human` (`merge-watch` sẽ thoát ngay, `pr next` trả `defer-human`). Chỉ khi phiên tự merge
+        (`session`) thì verdict `merge` mới thành `human`."""
+        (self.sess / "xt.yaml").write_text(
+            LAX.replace("merge_actor: session", "merge_actor: steward"), encoding="utf-8"
+        )
+        wf = self.sess / ".github" / "workflows"
+        wf.mkdir(parents=True)
+        (wf / "pr-steward.yml").write_text(STEWARD_YML, encoding="utf-8")
+        self.git(self.sess, "remote", "set-url", "origin", str(self.remote.parent / "gone.git"))
+        with unittest.mock.patch.dict(os.environ, AGENT_VARS):
+            d = self.check()
+        self.assertEqual(d["verdict"], "wait")
+        self.assertIn("không fetch được", d["base_stale"])
+        why = d["base_stale"]
+        stale = ma.mark_stale(DECISION, why)
+        out = ma.on_next(self.rt_session(), {}, stale, MERGE_OUT)
+        self.assertEqual((out["action"], "merge_intent" in out), ("defer-human", False))
+        self.assertIn(why, out["why"])
+        self.assertEqual(out["do"], f"báo người: {why}")
+        self.assertIs(ma.on_next(self.rt_session(), {}, DECISION, MERGE_OUT), MERGE_OUT)  # không stale → merge
+        waiting = ma.on_next(runtime(self.sess, {}, {}), {}, stale, MERGE_OUT)
+        self.assertEqual(waiting["action"], "wait")  # steward có workflow: chờ, không defer-human
+        self.assertIs(ma.on_next(self.rt_session(), {}, stale, MERGE_OUT, True), MERGE_OUT)  # job CI: không đụng
+        self.assertEqual(ma.on_check(self.rt_session(), {}, stale)["verdict"], "human")
+
+    def rt_session(self) -> types.ModuleType:
+        return runtime(self.sess, {ma.KEY: "session"}, {ma.KEY: "session"})
 
     def test_outside_agent_or_without_origin_reads_without_fetch(self) -> None:
         """Steward trên CI (checkout mới) và người ở terminal không fetch; repo không có `origin` thì không có ref theo

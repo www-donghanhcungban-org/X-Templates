@@ -527,9 +527,39 @@ class MainCapTest(unittest.TestCase):
         self.assertEqual(self.cap()["worker_max_parallel"], 1)  # remote chỉ có master
         self.git(self.origin, "rm", "-q", "xt.yaml")
         self.git(self.origin, "commit", "-qm", "bỏ xt.yaml")
-        self.assertIsNone(REAL_COMMITTED_KEYS(xt, self.clone))  # nhánh chính vắng tệp
+        why: list[str] = []
+        self.assertIsNone(REAL_COMMITTED_KEYS(xt, self.clone, why))  # nhánh chính vắng tệp
+        self.assertEqual(
+            (why[0].startswith("fetch origin/main: "), why[1:]), (True, ["origin/master không có xt.yaml"])
+        )
         self.git(self.clone, "remote", "set-url", "origin", str(self.origin.parent / "gone"))
-        self.assertIsNone(REAL_COMMITTED_KEYS(xt, self.clone))  # không fetch được → không đọc trần cũ
+        why.clear()
+        self.assertIsNone(REAL_COMMITTED_KEYS(xt, self.clone, why))  # không fetch được → không đọc trần cũ
+        self.assertEqual([w.split(":")[0] for w in why], ["fetch origin/main", "fetch origin/master"])
+
+    def test_local_branch_named_like_the_tracking_ref_does_not_shadow_it(self) -> None:
+        """Review T-5323 🟢: đọc `refs/remotes/origin/main:xt.yaml` bằng tên đầy đủ — nhánh cục bộ `origin/main` (git ưu tiên
+        `refs/heads/` hơn `refs/remotes/` khi giải tên tắt) mang trần nới không che được nhánh chính."""
+        self.git(self.clone, "branch", "origin/main", "HEAD")  # HEAD = nhánh làm việc đã nới trần
+        self.assertEqual(self.git(self.clone, "show", "origin/main:xt.yaml").count("worker_max_parallel: 9"), 1)
+        self.assertEqual(self.cap()["worker_max_parallel"], 1)
+
+    def test_next_names_the_refs_it_tried(self) -> None:
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (tmp / "PLAN.md").write_text(PLAN, encoding="utf-8")
+
+        def failed(_core, _base, why=None):
+            why.append("fetch origin/main: mất mạng")
+            return None
+
+        err = io.StringIO()
+        with (
+            unittest.mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(tmp)}),
+            unittest.mock.patch.object(w, "committed_keys", side_effect=failed),
+            contextlib.redirect_stderr(err),
+        ):
+            self.assertEqual(w.cmd_next(xt, argparse.Namespace(plan="PLAN.md", json=False), FakeRemote()), 2)
+        self.assertIn("đã thử origin/main, origin/master (fetch origin/main: mất mạng)", err.getvalue())
 
 
 class GhRemoteTest(unittest.TestCase):
