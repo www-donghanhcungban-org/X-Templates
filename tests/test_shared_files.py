@@ -14,6 +14,7 @@ import argparse
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -515,6 +516,365 @@ class InScopeTest(unittest.TestCase):
         for path, scope, want in cases:
             with self.subTest(path=path, scope=scope):
                 self.assertEqual(PAR.in_scope(path, scope), want)
+
+
+class MergedPrScopeTest(ps.Repo):
+    """S-420 vế 2 (AUD-HAR-689, T-5321): mục đăng ký mang `pr`/`head` (worker ghi khi mở PR, ghi lại sau mỗi lần đẩy) →
+    `loop record` ở cây không đăng ký (cây chính hay worktree phụ — bảng đọc từ state cây chính) so file của PR đã merge
+    qua REST với hợp `files:` của `assigned` ở `base` + mảnh changelog; ra ngoài, PR chưa merge, `head` lệch, danh sách
+    bị cắt hay REST không đọc được (kể cả không có `gh`) → không tick."""
+
+    PR = 7
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.heads: dict[int, str] = {}
+
+    def lat(
+        self, files: dict[str, str], assigned: list[str] | None = None, name: str = "lat-ab", pr: int = PR
+    ) -> tuple[Path, str]:
+        """Worktree đăng ký, ghi `files`, commit, worker ghi số PR và head → (worktree, head)."""
+        wt = self.worktree(name, assigned or ["T-001", "T-002"])
+        git(wt, "config", "user.name", "t")
+        git(wt, "config", "user.email", "t@e")
+        for rel, text in files.items():
+            write(wt / rel, text)
+        git(wt, "add", "-A")
+        git(wt, "commit", "-qm", "lát")
+        head = git(wt, "rev-parse", "HEAD")
+        self.assertTrue(PAR.note_pr(xt, wt, pr, head))
+        self.heads[pr] = head
+        return wt, head
+
+    def squash(self, name: str = "lat-ab") -> None:
+        git(self.main, "merge", "-q", "--squash", name)
+        git(self.main, "commit", "-qm", "squash")
+
+    def rest(
+        self,
+        names: list[dict[str, str]],
+        changed: object = None,
+        merged: object = True,
+        head: object = None,
+        more: dict[int, list[dict[str, str]]] | None = None,
+    ) -> unittest.mock._patch[unittest.mock.MagicMock]:
+        """Giả `gh api`: `pulls/<N>` trả `merged`, `changed_files`, `head.sha` (bỏ khoá khi "absent"; `head` mặc định là
+        head `lat` đã ghi), `pulls/<N>/files` trả danh sách file ở trang 1. `more`: PR khác → danh sách file."""
+        prs = {self.PR: names, **(more or {})}
+
+        def meta(pr: int) -> dict[str, object]:
+            count = len(prs[pr]) if changed is None or pr != self.PR else changed
+            sha = self.heads.get(pr) if head is None or pr != self.PR else head
+            pairs = (("merged", merged), ("changed_files", count), ("head", {"sha": sha}))
+            return {k: v for k, v in pairs if v != "absent" and v != {"sha": "absent"}}
+
+        def fake(path: str, timeout: float = 0, host: str = "") -> list[object]:
+            """Một lần `gh api` (phân trang thật của `_gh_api` chạy bên trên): trang N đọc từ `&page=N`, không khớp
+            nhầm `per_page=100`."""
+            found = re.fullmatch(r"repos/\{owner\}/\{repo\}/pulls/(\d+)(/files\?per_page=100&page=(\d+))?", path)
+            if found is None:
+                raise AssertionError(path)
+            if found[2] is None:
+                return [meta(int(found[1]))]
+            return [prs[int(found[1])]] if found[3] == "1" else [[]]
+
+        return unittest.mock.patch.object(xt, "_gh_api_once", side_effect=fake)
+
+    def ticked(self) -> bool:
+        return "- [x] `T-001`" in (self.main / PLAN_REL).read_text(encoding="utf-8")
+
+    def test_note_pr_writes_pr_head_branch_and_old_entry_still_reads(self) -> None:
+        """Worker mở PR → mục đăng ký có `pr`, `head`, `branch`; trường cũ giữ nguyên; mục cũ không có chúng vẫn đọc được."""
+        old = self.worktree("lat-c", ["T-003"])
+        _wt, head = self.lat({"src/a/y": "a\n"})
+        table = (xt.read_state(self.main) or {})[PAR.STATE_KEY]
+        entry = next(e for e in table.values() if e["assigned"] == ["T-001", "T-002"])
+        self.assertEqual((entry["pr"], entry["head"], entry["branch"], entry["epoch"]), (self.PR, head, "lat-ab", 1))
+        self.assertIsNotNone(PAR._registered_here(xt, old))
+        self.assertNotIn("pr", next(e for e in table.values() if e["assigned"] == ["T-003"]))
+
+    def test_note_pr_refused_outside_registered_worktree_or_bad_input(self) -> None:
+        """Phân quyền: cây chính, worktree không đăng ký, số PR/head hỏng → False, state không đổi."""
+        agent = self.worktree("agent-x")
+        wt = self.worktree("lat-a", ["T-001"])
+        head = git(wt, "rev-parse", "HEAD")
+        before = xt.read_state(self.main)
+        for root, pr, sha in (
+            (self.main, 1, head),
+            (agent, 1, head),
+            (wt, 0, head),
+            (wt, True, head),
+            (wt, 1, "HEAD"),
+            (self.tmp, 1, head),
+        ):
+            with self.subTest(root=root.name, pr=pr, sha=sha):
+                self.assertFalse(PAR.note_pr(xt, root, pr, sha))
+        self.assertEqual(xt.read_state(self.main), before)
+
+    def test_note_pr_entry_removed_meanwhile_writes_nothing(self) -> None:
+        """Mục đăng ký bị gỡ giữa lúc đọc và lúc ghi (trong khoá) → False, không tạo mục mới."""
+        wt = self.worktree("lat-a", ["T-001"])
+        head = git(wt, "rev-parse", "HEAD")
+        real = xt.update_state
+
+        def drop(base: Path, fn: xt.StateFn, retries: int = 3) -> dict[str, object]:
+            st = xt.read_state(self.main) or {}
+            st[PAR.STATE_KEY] = {}
+            xt.write_state(st, self.main)
+            return real(base, fn, retries)
+
+        with unittest.mock.patch.object(xt, "update_state", side_effect=drop):
+            self.assertFalse(PAR.note_pr(xt, wt, 3, head))
+        self.assertEqual((xt.read_state(self.main) or {})[PAR.STATE_KEY], {})
+
+    def test_note_pr_concurrent_worktrees_keep_both(self) -> None:
+        """Ca đồng thời: hai worktree ghi số PR cùng lúc (khoá state) → cả hai mục có `pr` của mình."""
+        wa, wb = self.worktree("lat-a", ["T-001"]), self.worktree("lat-c", ["T-003"])
+        heads = {wa: git(wa, "rev-parse", "HEAD"), wb: git(wb, "rev-parse", "HEAD")}
+        code = (
+            "import sys; sys.path.insert(0, sys.argv[1]); import xt; "
+            "sys.exit(0 if xt.addon('parallel').note_pr(xt, __import__('pathlib').Path(sys.argv[2]), "
+            "int(sys.argv[3]), sys.argv[4]) else 1)"
+        )
+        procs = [
+            subprocess.Popen([sys.executable, "-c", code, str(ROOT / "scripts"), str(root), str(pr), heads[root]])
+            for root, pr in ((wa, 11), (wb, 12))
+        ]
+        self.assertEqual([p.wait(timeout=60) for p in procs], [0, 0])
+        table = (xt.read_state(self.main) or {})[PAR.STATE_KEY]
+        self.assertEqual(sorted(e["pr"] for e in table.values()), [11, 12])
+
+    def test_rest_in_scope_ticks(self) -> None:
+        """PR trong phạm vi (hợp `files:` của `assigned`, mảnh theo ID và theo nhánh) → tick."""
+        files = {"src/a/y": "a\n", "src/b/y": "b\n", "changelog.d/T-002.md": "x\n", "changelog.d/lat-ab.md": "x\n"}
+        self.lat(files)
+        self.squash()
+        names = [{"filename": n} for n in files]
+        with self.rest(names):
+            code, _out, ev = self.record(self.main)
+        self.assertEqual(code, 0)
+        self.assertEqual(ev["pr_scope_outside"], [])
+        self.assertEqual(ev["pr_scope"], [self.PR])
+        self.assertEqual(ev["scope_outside"], [])  # trường S-419 vẫn gộp vào bằng chứng
+        self.assertTrue(self.ticked())
+
+    def test_rest_outside_is_red_and_names_file(self) -> None:
+        """File ngoài phạm vi (kể cả tên cũ khi đổi tên) → không tick, nêu file."""
+        self.lat({"src/a/y": "a\n"})
+        self.squash()
+        names = [{"filename": "src/a/y"}, {"filename": "src/c/new", "previous_filename": "src/c/x"}]
+        with self.rest(names):
+            code, out, ev = self.record(self.main)
+        self.assertNotEqual(code, 0)
+        self.assertEqual(ev["pr_scope_outside"], ["src/c/new", "src/c/x"])
+        self.assertIn("src/c/new, src/c/x", out)
+        with self.rest([{"filename": "src/a/y"}, {"filename": PLAN_REL}]):  # PLAN là sổ sách, không thuộc phạm vi PR
+            code, out, ev = self.record(self.main)
+        self.assertNotEqual(code, 0)
+        self.assertEqual(ev["pr_scope_outside"], [PLAN_REL])
+        with self.rest(names):
+            code, out, ev = self.record(self.main)
+        self.assertIn(f"PR #{self.PR}", ev["output_tail"])
+        self.assertFalse(self.ticked())
+
+    def test_rest_truncated_or_unknown_count_is_red(self) -> None:
+        """Danh sách file bị cắt, hay REST không trả `changed_files` → không tick, nêu lý do."""
+        self.lat({"src/a/y": "a\n"})
+        self.squash()
+        for changed, why in ((3001, "bị cắt"), (2, "bị cắt (1/2"), ("absent", "changed_files")):
+            with self.subTest(changed=changed), self.rest([{"filename": "src/a/y"}], changed):
+                code, out, _ev = self.record(self.main)
+                self.assertNotEqual(code, 0)
+                self.assertIn(why, out)
+                self.assertFalse(self.ticked())
+
+    def test_rest_pr_not_merged_is_red(self) -> None:
+        """REST: `merged` khác `true` (false, thiếu, chuỗi) → không tick, nêu "PR #N chưa merge", dù file trong phạm vi."""
+        self.lat({"src/a/y": "a\n"})
+        self.squash()
+        for merged in (False, "absent", "true", None):
+            with self.subTest(merged=merged), self.rest([{"filename": "src/a/y"}], merged=merged):
+                code, out, _ev = self.record(self.main)
+                self.assertNotEqual(code, 0)
+                self.assertIn(f"PR #{self.PR} chưa merge", out)
+                self.assertFalse(self.ticked())
+
+    def test_r2_no_gh_or_rest_error_is_red(self) -> None:
+        """R2/R2b: không có `gh` (OSError, hết giờ), REST lỗi (403, 404, 5xx) hay thân không phải JSON → không tick, nêu
+        lỗi; không có đường git dự phòng (git không chứng minh được PR đã merge), kể cả khi PR chưa merge."""
+        self.lat({"src/a/y": "a\n"})
+        for exc in (
+            xt.PrInputError("không chạy được gh ([Errno 2] No such file or directory: 'gh')"),
+            xt.PrInputError("gh api repos/{owner}/{repo}/pulls/7 lỗi: HTTP 403: API rate limit exceeded"),
+            ValueError("thân không phải JSON"),
+        ):
+            with self.subTest(exc=str(exc)), unittest.mock.patch.object(xt, "_gh_api_once", side_effect=exc):
+                code, out, ev = self.record(self.main)
+                self.assertNotEqual(code, 0)
+                self.assertIn(f"không xác minh được PR #{self.PR} đã merge", out)
+                self.assertIn(str(exc), out)
+                self.assertEqual(ev["pr_scope"], [self.PR])
+                self.assertFalse(self.ticked())
+
+    def test_r1_head_moved_after_note_pr_is_red(self) -> None:
+        """R1: worker đẩy thêm sau `note_pr` (PR có head mới) → không tick, đòi gọi lại `note_pr`; gọi lại thì tick."""
+        wt, _first = self.lat({"src/a/y": "a\n"})
+        write(wt / "src" / "a" / "z", "sửa sau review\n")
+        git(wt, "add", "-A")
+        git(wt, "commit", "-qm", "sửa sau review")
+        moved = git(wt, "rev-parse", "HEAD")
+        self.squash()
+        with self.rest([{"filename": "src/a/y"}, {"filename": "src/a/z"}], head=moved):
+            code, out, _ev = self.record(self.main)
+        self.assertNotEqual(code, 0)
+        self.assertIn("head PR khác head đã ghi — gọi lại note_pr", out)
+        self.assertFalse(self.ticked())
+        self.assertTrue(PAR.note_pr(xt, wt, self.PR, moved))
+        with self.rest([{"filename": "src/a/y"}, {"filename": "src/a/z"}], head=moved):
+            code, _out, _ev = self.record(self.main)
+        self.assertEqual(code, 0)
+        self.assertTrue(self.ticked())
+
+    def test_head_missing_or_bad_is_red(self) -> None:
+        """`head` trong state thiếu hay không phải SHA (`HEAD`), hoặc REST không trả `head.sha` → không tick."""
+        wt, head = self.lat({"src/a/y": "a\n"})
+        self.squash()
+        gitdir = str(Path(git(wt, "rev-parse", "--absolute-git-dir")).resolve())
+        for value, rest_head in ((None, None), ("HEAD", "HEAD"), (head, "absent")):
+            st = xt.read_state(self.main) or {}
+            entry = st[PAR.STATE_KEY][gitdir]
+            entry.pop("head", None) if value is None else entry.update(head=value)
+            xt.write_state(st, self.main)
+            with self.subTest(value=value), self.rest([{"filename": "src/a/y"}], head=rest_head):
+                code, out, _ev = self.record(self.main)
+                self.assertNotEqual(code, 0)
+                self.assertIn("head PR khác head đã ghi — gọi lại note_pr", out)
+                self.assertFalse(self.ticked())
+
+    def test_r3_unregistered_worktree_reads_main_table(self) -> None:
+        """R3: worktree phụ không đăng ký (sổ sách) đọc bảng `worktrees` của cây chính và so như ở cây chính."""
+        self.lat({"src/a/y": "a\n", "src/c/z": "c\n"})
+        self.squash()
+        led = self.worktree("ledger")
+        names = [{"filename": "src/a/y"}, {"filename": "src/c/z"}]
+        with self.rest(names):
+            code, out, ev = self.record(led)
+        self.assertNotEqual(code, 0)
+        self.assertEqual(ev["pr_scope_outside"], ["src/c/z"])
+        self.assertIn("src/c/z", out)
+        self.assertIn("- [ ] `T-001`", (led / PLAN_REL).read_text(encoding="utf-8"))
+        with self.rest(names[:1]):
+            code, _out, _ev = self.record(led)
+        self.assertEqual(code, 0)
+        self.assertIn("- [x] `T-001`", (led / PLAN_REL).read_text(encoding="utf-8"))
+
+    def test_r3_main_state_unreadable(self) -> None:
+        """Không đọc được state cây chính: task có mục mang `pr` trong state đang có → đỏ; không có → hành vi S-419."""
+        self.lat({"src/a/y": "a\n"})
+        led = self.worktree("ledger")
+        table = (xt.read_state(self.main) or {})[PAR.STATE_KEY]
+        st = {**(xt.read_state(led) or {}), PAR.STATE_KEY: table}
+        with unittest.mock.patch.object(xt, "_worktree_entries", return_value=None):
+            found = PAR.record_scope(xt, led, st, "T-001")
+            plain = PAR.record_scope(xt, led, xt.read_state(led) or {}, "T-001")
+        assert found is not None and plain is not None
+        self.assertIn("không đọc được state của cây chính", found["red"])
+        self.assertEqual(plain["red"], "")
+        self.assertNotIn("pr_scope", plain["fields"])
+        (self.main / ".autopilot" / "state.json").write_text("{hỏng", encoding="utf-8")
+        found = PAR.record_scope(xt, led, st, "T-001")
+        assert found is not None
+        self.assertIn("không đọc được state của cây chính", found["red"])
+
+    def test_r4_note_pr_false_when_retry_finds_entry_gone(self) -> None:
+        """R4: lần áp đầu thấy mục nhưng `rev` lệch, lần áp lại mục đã bị gỡ → False (không còn dấu của lần đầu)."""
+        wt = self.worktree("lat-a", ["T-001"])
+        head = git(wt, "rev-parse", "HEAD")
+        real = xt.update_state
+        seen: list[int] = []
+
+        def wrap(base: Path, fn: xt.StateFn, retries: int = 3) -> dict[str, object]:
+            def inner(cur: dict[str, object]) -> dict[str, object] | None:
+                got = fn(cur)
+                if not seen:
+                    seen.append(1)
+                    st = xt.read_state(self.main) or {}
+                    st[PAR.STATE_KEY] = {}
+                    st["rev"] = 99
+                    xt.write_state(st, self.main)
+                return got
+
+            return real(base, inner, retries)
+
+        with unittest.mock.patch.object(xt, "update_state", side_effect=wrap):
+            self.assertFalse(PAR.note_pr(xt, wt, 3, head))
+        self.assertEqual((xt.read_state(self.main) or {})[PAR.STATE_KEY], {})
+
+    def test_bad_entry_fields_are_red(self) -> None:
+        """Mục mang `pr` hỏng, `base` không phải SHA commit, PLAN không đọc được ở `base` → không tick."""
+        wt, _head = self.lat({"src/a/y": "a\n"})
+        self.squash()
+        gitdir = str(Path(git(wt, "rev-parse", "--absolute-git-dir")).resolve())
+        git(self.main, "rm", "-q", "--cached", PLAN_REL)
+        no_plan = git(self.main, "commit-tree", git(self.main, "write-tree"), "-m", "y")
+        git(self.main, "reset", "-q")
+        for patch, why in (
+            ({"pr": "7"}, "`pr` hỏng"),
+            ({"base": "HEAD"}, "không phải SHA commit"),
+            ({"base": no_plan}, "không đọc được PLAN.md"),
+        ):
+            st = xt.read_state(self.main) or {}
+            st[PAR.STATE_KEY][gitdir].update({"pr": self.PR, "base": self.base_sha, **patch})
+            xt.write_state(st, self.main)
+            with self.subTest(why=why), self.rest([{"filename": "src/a/y"}]):
+                code, out, _ev = self.record(self.main)
+                self.assertNotEqual(code, 0)
+                self.assertIn(why, out)
+                self.assertFalse(self.ticked())
+
+    def test_plan_unset_in_state_is_red(self) -> None:
+        """State không khai `plan` → không đọc được PLAN ở `base` → không tick."""
+        self.lat({"src/a/y": "a\n"})
+        self.squash()
+        st = xt.read_state(self.main) or {}
+        st.pop("plan")
+        with self.rest([{"filename": "src/a/y"}]):
+            found = PAR.record_scope(xt, self.main, st, "T-001")
+        assert found is not None
+        self.assertIn("không đọc được PLAN", found["red"])
+
+    def test_any_entry_outside_is_red(self) -> None:
+        """Hai mục đăng ký (giao lại) cùng giao T-001, PR 7 và PR 8: PR nào ra ngoài (đầu hay cuối) cũng đủ để không tick;
+        cả hai trong phạm vi thì tick."""
+        self.lat({"src/a/y": "a\n"}, ["T-001"], name="lat-1")
+        self.lat({"src/a/z": "a\n"}, ["T-001"], name="lat-2", pr=8)
+        self.squash("lat-1")
+        inside, outside = [{"filename": "src/a/y"}], [{"filename": "src/a/z"}, {"filename": "README.md"}]
+        for first, second, bad in ((inside, outside, 8), (outside, inside, 7)):
+            with self.subTest(bad=bad), self.rest(first, more={8: second}):
+                code, out, ev = self.record(self.main)
+                self.assertNotEqual(code, 0)
+                self.assertIn(f"PR #{bad} ngoài phạm vi: README.md", out)
+                self.assertEqual(ev["pr_scope"], [7, 8])
+                self.assertEqual(ev["pr_scope_outside"], ["README.md"])
+                self.assertFalse(self.ticked())
+        with self.rest(inside, more={8: inside}):
+            code, _out, _ev = self.record(self.main)
+        self.assertEqual(code, 0)
+
+    def test_other_task_and_old_state_keep_s419(self) -> None:
+        """Task không thuộc mục mang `pr`, và state cũ (mục không có `pr`) → hành vi cũ: không gọi REST, chỉ cảnh báo."""
+        self.lat({"src/c/z": "c\n"}, ["T-003"], name="lat-c")
+        old = self.worktree("lat-a", ["T-001"])
+        write(old / "src" / "b" / "lọt", "b\n")
+        git(old, "add", "-A")
+        git(old, "commit", "-qm", "lát")
+        git(self.main, "merge", "-q", "--ff-only", "lat-a")
+        with unittest.mock.patch.object(xt, "_gh_api_once", side_effect=AssertionError("không được gọi")):
+            code, _out, ev = self.record(self.main)
+        self.assertEqual(code, 0)
+        self.assertNotIn("pr_scope", ev)
+        self.assertTrue(self.ticked())
 
 
 if __name__ == "__main__":
