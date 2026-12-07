@@ -53,6 +53,12 @@ class GuardWorktreeEvidenceTest(unittest.TestCase):
             (tree / ".autopilot/state.json").write_text("{}", encoding="utf-8")
         (cls.sib / "sub/.autopilot").mkdir(parents=True)
         (cls.base / "plain").mkdir()
+        for name, rel in (("fence", ".claude/settings.json"), ("evid", ".autopilot/state.json"), ("plain", "x.txt")):
+            diff = (
+                f"diff --git a/{rel} b/{rel}\nnew file mode 100644\n--- /dev/null\n+++ b/{rel}\n@@ -0,0 +1 @@\n+{{}}\n"
+            )
+            (cls.base / f"{name}.diff").write_text(diff, encoding="utf-8")  # T-5330: diff đọc được của `git apply|am`
+            (cls.base / f"{name}.mbox").write_text("From x\nSubject: [PATCH] x\n\n---\n" + diff, encoding="utf-8")
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -360,8 +366,54 @@ class GuardWorktreeEvidenceTest(unittest.TestCase):
             " && echo x > ../w9/.autopilot/state.json",
             "../w9/.git",
         ),
+        # tập đóng theo `git <lệnh> -h` 2.53 (rà lượt 2): tuỳ chọn ghi tệp, toán hạng ghi tệp, diff đọc được
+        ("main", "git merge-file .claude/hooks/guard.py README.md README.md", ".claude/hooks/guard.py"),
+        ("main", "git merge-file -L a -L b -L c .autopilot/state.json README.md README.md", ".autopilot/state.json"),
+        ("main", "git mailinfo .autopilot/state.json p < README.md", ".autopilot/state.json"),
+        ("main", "git mailinfo m .claude/settings.json < README.md", ".claude/settings.json"),
+        ("main", "git credential-store --file=.claude/settings.json store", ".claude/settings.json"),
+        ("main", "git credential-store --file .autopilot/state.json store", ".autopilot/state.json"),
+        ("main", "git credential-cache --socket .claude/hooks/s store", ".claude/hooks/s"),
+        ("main", "git fast-export --export-marks=.claude/settings.json HEAD", ".claude/settings.json"),
+        ("main", "git fast-import --export-marks=.autopilot/state.json < README.md", ".autopilot/state.json"),
+        ("main", "git fast-import --export-pack-edges=.claude/settings.json < README.md", ".claude/settings.json"),
+        ("main", "git index-pack -o .claude/settings.json x.pack", ".claude/settings.json"),
+        ("main", "git index-pack --stdin .claude/hooks/x.pack < README.md", ".claude/hooks/x.pack"),
+        ("main", "git pack-objects .claude/hooks/p < README.md", ".claude/hooks/p"),
+        ("main", "git interpret-trailers --in-place .autopilot/state.json", ".autopilot/state.json"),
+        ("main", "git daemon --pid-file=.claude/settings.json", ".claude/settings.json"),
+        ("main", "git read-tree --index-output=.claude/settings.json HEAD", ".claude/settings.json"),
+        ("main", "git read-tree --prefix=.claude/hooks/ -u HEAD", ".claude/hooks/"),
+        ("main", "git apply --build-fake-ancestor=.autopilot/state.json ../plain.diff", ".autopilot/state.json"),
+        ("main", "git gc --expire-to=.claude/hooks/p", ".claude/hooks/p"),
+        ("main", "git repack -a --filter-to .autopilot/p", ".autopilot/p"),
+        ("main", "git commit-graph write --object-dir .claude/hooks", ".claude/hooks"),
+        ("main", "git multi-pack-index --object-dir=.autopilot write", ".autopilot"),
+        ("main", "git apply ../fence.diff", ".claude/settings.json"),
+        ("main", "git apply ../evid.diff", ".autopilot/state.json"),
+        ("main", "git apply < ../fence.diff", ".claude/settings.json"),
+        ("main", "git am ../fence.mbox", ".claude/settings.json"),
+        ("main", "git apply --directory=.claude/hooks ../plain.diff", ".claude/hooks/x.txt"),
+        ("main", "git clone ../other .autopilot/evidence", ".autopilot/evidence"),
+        ("main", "git worktree add .autopilot/evidence", ".autopilot/evidence"),
+        ("main", "git submodule add ../other .claude/hooks/x", ".claude/hooks/x"),
+        ("main", "git init .claude/hooks", ".claude/hooks"),
+        ("main", "git -C .autopilot/evidence clone ../../../other .", ".autopilot/evidence"),
+        ("main", "cd .autopilot/evidence && git init .", ".autopilot/evidence"),
     )
     T5330_ALLOWED = (
+        ("main", "git merge-file -p .claude/hooks/guard.py README.md README.md"),
+        ("main", "git merge-file --stdout README.md README.md README.md && git merge-file a.txt b.txt c.txt"),
+        ("main", "git mailinfo /tmp/m /tmp/p < README.md && git credential-store --file=/tmp/c store"),
+        ("main", "git fast-export --export-marks=/tmp/m HEAD && git index-pack -o /tmp/x.idx /tmp/x.pack"),
+        ("main", "git pack-objects --stdout < README.md && git pack-objects /tmp/p < README.md"),
+        ("main", "git apply ../plain.diff && git am ../plain.mbox && git apply --check ../fence.diff"),
+        ("main", "git read-tree HEAD && git gc && git repack -a -d && git commit-graph write"),
+        ("main", "git worktree add ../w9 -b w9 && git worktree remove .claude/worktrees/n && git worktree list"),
+        ("main", "git clone ../other vendor/x && git init /tmp/newrepo && git submodule update --init"),
+        ("main", "git worktree add ../w9 -b w9 && cd ../w9 && git status"),  # thư mục mới không vào luật tệp-vừa-ghi
+        ("main", "git clone ../other ../o2 && cd ../o2 && git log && git init ../n2 && cd ../n2"),
+        ("main", "git init . && git init -q --bare . && git clone ../other ."),  # gốc dự án như `git init` không đối số
         ("main", "git log --output=/tmp/x.log"),
         ("main", "git log -1 --output=notes.txt && git diff --output notes2.txt"),
         ("main", "git format-patch -o /tmp/p HEAD~1"),

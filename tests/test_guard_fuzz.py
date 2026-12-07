@@ -237,6 +237,9 @@ CWD_RELATIVE: Dict[str, str] = {
             ("evidence-state-log", ".autopilot/state.json"),
             ("stage-log", "docs/autopilot/STAGE.json"),
             ("format-patch-longdir", ".claude/hooks"),
+            ("apply-readable-fence", "f.diff"),  # tệp diff tương đối: /tmp/f.diff không có, không đọc được đích
+            ("apply-readable-evidence-strict", "e.diff"),
+            ("am-readable-fence", "f.mbox"),
         )
     },
     # S-112 (SPEC-factory-deploy): sổ triển khai cùng lớp `evidence` với STAGE.json — đích tương đối như sec992
