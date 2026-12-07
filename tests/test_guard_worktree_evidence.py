@@ -239,7 +239,7 @@ class GuardWorktreeEvidenceTest(unittest.TestCase):
     )
 
     # T-5324 (AUD-HAR-847/848): (thư mục chạy tương đối `base`, lệnh). 847: đối số chép/dời giải theo cwd của payload;
-    # `command cd`/`builtin cd`. 848: lệnh ngoài danh sách đóng `TREE_INERT` cùng lệnh ghi `.autopilot/` → dựng cây.
+    # `command cd`/`builtin cd`. 848: lệnh ngoài danh sách đóng `TREE_KNOWN` cùng lệnh ghi `.autopilot/` → dựng cây.
     T5324_BLOCKED = (
         (".", "mv sib w9 && echo x > w9/.autopilot/state.json"),  # cwd là thư mục cha của gốc
         (".", "cp -r sib w9 && echo x > w9/.autopilot/state.json"),
@@ -271,6 +271,56 @@ class GuardWorktreeEvidenceTest(unittest.TestCase):
         ("main", "command echo hi; nice -n 5 mkdir -p ../plain/.autopilot; timeout 60 touch ../plain/.autopilot/s"),
     )
 
+    # T-5326 (AUD-HAR-880…883): 880 cụm cờ/viết tắt `env -C`, `env -S`; 881 cờ chạy chương trình của lệnh trong danh
+    # sách (`sort`, `rsync`, `git`), đổi `PATH`/`LD_*` ngoài gán đầu lệnh (`_shadow`); 882 `~+`/`~-`/`~N`, đích `ln -s`.
+    T5326_BLOCKED = (
+        ("main", "env -iC .. mv sib main/w9 && echo x > w9/.autopilot/state.json"),
+        ("main", "env -vC .. cp -r sib main/w9 && echo x > w9/.autopilot/state.json"),
+        ("main", "env --ch=.. mv sib main/w9 && echo x > w9/.autopilot/state.json"),
+        ("main", "env -iC.. mv sib main/w9 && echo x > w9/.autopilot/state.json"),
+        (".", "env -S 'mv sib w9' && echo x > w9/.autopilot/state.json"),  # argv dựng lại từ chuỗi
+        ("main", "env -C ; echo x > ../plain/.autopilot/s"),  # `-C` thiếu giá trị: chặn như base (không nới)
+        ("main", "sort --compress-program=./mk.sh README.md && echo x > ../w9/.autopilot/state.json"),
+        ("main", "rsync -e ./mk.sh a b && echo x > ../w9/.autopilot/state.json"),
+        ("main", "rsync --rsh=./mk.sh a b && echo x > ../w9/.autopilot/state.json"),
+        ("main", "export RSYNC_RSH=./mk.sh; rsync -a x y; echo x > ../w9/.autopilot/state.json"),
+        ("main", "git bisect run ./mk.sh && echo x > ../w9/.autopilot/state.json"),
+        ("main", "git maintenance run && echo x > ../w9/.autopilot/state.json"),
+        ("main", "BROWSER=./mk.sh git help -w log && echo x > ../w9/.autopilot/state.json"),
+        ("main", "export PATH=./x:$PATH; cat README.md; echo x > ../w9/.autopilot/state.json"),
+        ("main", "export LD_PRELOAD=./e.so; cat README.md; echo x > ../w9/.autopilot/state.json"),
+        ("main", "for PATH in ./x; do cat README.md; done; echo x > ../w9/.autopilot/state.json"),
+        ("main", "printf -v PATH ./x; cat README.md; echo x > ../w9/.autopilot/state.json"),
+        ("main", "mv ~+/../sib ~+/../w9 && echo x > ../w9/.autopilot/state.json"),  # ~+ là $PWD
+        ("main", "mv ~-/sib ../w9 && echo x > ../w9/.autopilot/state.json"),
+        ("main", "cp -r ~+/../sib ../w9 && echo x > ../w9/.autopilot/state.json"),
+        ("main", "ln -s sib ../w9 && echo x > ../w9/.autopilot/state.json"),  # đích giải theo thư mục của link
+        ("main", "ln -fs sib ../w9 && echo x > ../w9/.autopilot/state.json"),
+        (
+            "main",
+            "set -k; cat LD_PRELOAD=./e.so README.md; echo x > ../plain/.autopilot/s",
+        ),  # vì sao `set` ngoài danh sách
+    )
+    T5326_ALLOWED = (
+        ("main", "export FOO=1; echo x > ../plain/.autopilot/s"),
+        ("main", "git log --oneline -1 && git diff && echo x > ../plain/.autopilot/s"),
+        ("main", "ln -s /tmp/x /tmp/y && echo x > ../plain/.autopilot/s"),
+        ("main", "mv ~/a ~/b && echo x > ../plain/.autopilot/s"),
+        ("main", "env -i cat README.md && echo x > ../plain/.autopilot/s"),
+    )
+
+    def test_t5326_closed_list_blocked(self) -> None:
+        for strict in (False, True):
+            for cwd, cmd in self.T5326_BLOCKED:
+                with self.subTest(cwd=cwd, cmd=cmd, strict=strict):
+                    self.assert_blocked(self.bash(self.main, cmd, strict, self.base / cwd), cmd)
+
+    def test_t5326_controls_allowed(self) -> None:
+        for strict in (False, True):
+            for cwd, cmd in self.T5326_ALLOWED:
+                with self.subTest(cwd=cwd, cmd=cmd, strict=strict):
+                    self.assertFalse(self.bash(self.main, cmd, strict, self.base / cwd)["blocked"], cmd)
+
     def test_t5324_tree_moves_blocked(self) -> None:
         for strict in (False, True):
             for cwd, cmd in self.T5324_BLOCKED:
@@ -287,7 +337,7 @@ class GuardWorktreeEvidenceTest(unittest.TestCase):
         """Thư mục chạy của payload đi qua contextvar: nhiều luồng, mỗi luồng một cwd, cho đúng kết quả nối tiếp."""
         import concurrent.futures
 
-        cases = [*self.T5324_BLOCKED, *self.T5324_ALLOWED] * 3
+        cases = [*self.T5324_BLOCKED, *self.T5326_BLOCKED, *self.T5324_ALLOWED, *self.T5326_ALLOWED] * 3
 
         def one(case: tuple[str, str]) -> bool:
             return bool(self.bash(self.main, case[1], True, self.base / case[0])["blocked"])
@@ -295,7 +345,7 @@ class GuardWorktreeEvidenceTest(unittest.TestCase):
         serial = [one(c) for c in cases]
         with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
             self.assertEqual(list(pool.map(one, cases)), serial)
-        self.assertEqual(serial.count(True), 3 * len(self.T5324_BLOCKED))
+        self.assertEqual(serial.count(True), 3 * (len(self.T5324_BLOCKED) + len(self.T5326_BLOCKED)))
 
     def test_layer_escapes_blocked_like_base(self) -> None:
         for strict in (False, True):

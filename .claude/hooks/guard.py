@@ -363,40 +363,39 @@ def _new_tree_layer(c: str, root: str, mine: str) -> bool:
 
 
 def _tree_maker(a: List[str], root: str, mine: str, moved: bool) -> bool:
-    """Git (cả dạng gạch nối `git-worktree` mà `_git_words` biết) có lệnh con ngoài `GIT_BUILTINS` (alias, `$x`; 64 từ
-    chưa thấy lệnh con → tính) hay `worktree` với việc ngoài `WORKTREE_READ`; mv/cp/rsync/ln chép/dời cây cùng repo, đối
-    số chưa giải hay quá `OUTSIDE_SCAN_MAX` (`_same_tree`)."""
+    """Git (cả dạng gạch nối `git-worktree` mà `_git_words` biết) có lệnh con ngoài tập ĐÓNG `TREE_GIT` (T-5326: `bisect
+    run`, alias, `$x`; 64 từ chưa thấy lệnh con → tính) hay `worktree` với việc ngoài `WORKTREE_READ`; mv/cp/rsync/ln
+    chép/dời cây cùng repo, đối số chưa giải (cả đối số tương đối của `ln -s`) hay quá `OUTSIDE_SCAN_MAX` (`_same_tree`)."""
     names = [posixpath.basename(w) for w in a]
     cp = next((i for i, n in enumerate(names) if n in ("mv", "cp", "rsync", "ln")), len(a))
     words = [x for x in a[cp + 1 :] if x[:1] != "-"]
-    gits = [
-        [*_strip_git_global_opts(a[i : i + 64])[1:], "?"[: len(a) > i + 64]]
-        for i, n in enumerate(names)
-        if n == "git" or _git_dashed_builtin(n)
-    ]
+    ix = [i for i, n in enumerate(names) if n == "git" or _git_dashed_builtin(n)]
+    gits = [[*_strip_git_global_opts(a[i : i + 64])[1:], "?"[: len(a) > i + 64]] for i in ix]
     acts = [next((w for w in g[1:] if w[:1] != "-"), "") * (g[0] == "worktree") for g in gits]
-    bad = any(g[0] and g[0] not in GIT_BUILTINS for g in gits) or any(w not in WORKTREE_READ for w in acts)
+    bad = any(g[0] and g[0] not in TREE_GIT for g in gits) or any(w not in WORKTREE_READ for w in acts)
+    sym = names[cp : cp + 1] == ["ln"] and any(re.fullmatch(r"-[^-]*s.*|--sy.*", w) for w in a[cp + 1 :])  # 882
     bad = bad or _tree_unknown(a)
-    return bad or len(words) > OUTSIDE_SCAN_MAX or any(_same_tree(x, root, mine, moved) for x in words)
+    return bad or len(words) > OUTSIDE_SCAN_MAX or any(_same_tree(x, root, mine, moved or sym) for x in words)
 
 
 def _tree_unknown(a: List[str]) -> bool:
     """T-5324 (AUD-HAR-848, D-611): tên lệnh sau gán/trình bọc (`_strip_prefixes`) ngoài `TREE_KNOWN` (đúng chữ: `tar`,
-    `rename`, `$x`, hàm) có thể dời/chép cây; tiền tố đổi lệnh chạy (`PATH=`, `LD_*`, `BASH_ENV`…), đổi thư mục (`env
-    -C`) hay `xargs` (đối số từ stdin) cũng tính; git gạch nối dựng sẵn xét như git."""
-    s = [*_strip_prefixes(a), ""]
+    `rename`, `$x`, hàm) có thể dời/chép cây; tiền tố đổi lệnh chạy (`PATH=`, `LD_*`…), mọi tầng đổi nghĩa lệnh ngoài
+    (`_shadow`, T-5326: `export PATH=`, `for PATH in`), `env -C` mọi dạng, `env -S` hay `xargs` cũng tính."""
+    dirs: List[str] = []
+    s = [*_strip_prefixes(a, dirs), ""]
     pre = a[: len(a) + 1 - len(s)]
     dashed = s[0].removeprefix("/usr/lib/git-core/")
     known = s[0] in TREE_KNOWN or dashed[:4] == "git-" and dashed[4:] in GIT_BUILTINS or not s[0]
-    risky = any(SHADOW_EXT_RE.match(p) or SHADOW_ALL_RE.match(p) or p.startswith(("-C", "--chdir")) for p in pre)
-    risky = risky or any(posixpath.basename(p) == "xargs" for p in pre)
-    return risky or not known
+    risky = bool(dirs) or a[len(a) + 1 - len(s) :] != s[:-1] or _shadow() >= SHADOW_EXT  # AUD-HAR-880/881
+    risky = risky or any(SHADOW_EXT_RE.match(p) or SHADOW_ALL_RE.match(p) or p.endswith("xargs") for p in pre)
+    return risky or not known or any(p.startswith(("-C", "--chdir")) for p in pre)  # cả `env -C` thiếu giá trị
 
 
 def _same_tree(x: str, root: str, mine: str, moved: bool) -> bool:
     """Đối số của lệnh chép/dời là cây (hay `.git` của cây) cùng `git-common-dir`, hoặc guard chưa giải được."""
-    if set(x) & UNRESOLVED_TARGET_CHARS or moved and not x.startswith(("/", "~")):
-        return True
+    if set(x) & UNRESOLVED_TARGET_CHARS or re.match(r"~[+\d-]", x) or moved and not x.startswith(("/", "~")):
+        return True  # AUD-HAR-882: `~+`/`~-`/`~N` là $PWD/$OLDPWD/ngăn xếp thư mục
     ps = {os.path.normpath(os.path.join(d, os.path.expanduser(x))) for d in (root, *TREE_CWDS.get())}  # AUD-HAR-847
     return any(mine in (_git_common(p), _git_common(os.path.dirname(p)) * (os.path.basename(p) == ".git")) for p in ps)
 
@@ -10758,9 +10757,10 @@ HOME_REF_RE = re.compile(r"^(\$HOME|\$\{HOME\})(?=/|$)")
 WORKTREE_NEW_RE = re.compile(r"\bworktree\s+(?:add|move)\b|\balias\.")  # đích chưa là worktree lúc guard xét
 WORKTREE_READ = frozenset({"", "list", "prune", "lock", "unlock", "remove"})  # việc `git worktree` không dựng gốc mới
 # T-5324 (D-611): lệnh không dời/chép cây, hoặc có luật riêng ở `_tree_maker` (git, mv/cp/rsync/ln, cd) — ĐÓNG
-TREE_NAMES = "echo printf cat tee true false test [ [[ : mkdir touch ls pwd rm rmdir grep head tail wc sort date sleep"
-TREE_NAMES += " read export unset exit for fi done esac cd pushd popd git mv cp rsync ln"
+TREE_NAMES = "echo printf cat tee true false test [ [[ : mkdir touch ls pwd rm rmdir grep head tail wc date sleep"
+TREE_NAMES += " read export unset exit for fi done esac cd pushd popd git mv cp ln"  # T-5326: bỏ sort, rsync
 TREE_KNOWN = frozenset(p + n for n in TREE_NAMES.split() for p in ("", "/bin/", "/usr/bin/"))
+TREE_GIT = {*"status log diff show rev-parse ls-files add commit init branch tag checkout switch worktree".split()}
 
 
 def _glob_wipes_root(base: str, pat: str, deeper: bool, root: str) -> bool:
