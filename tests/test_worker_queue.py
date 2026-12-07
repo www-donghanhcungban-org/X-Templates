@@ -543,6 +543,11 @@ class MainCapTest(unittest.TestCase):
         why.clear()
         self.assertIsNone(REAL_COMMITTED_KEYS(xt, self.clone, why))  # không fetch được → không đọc trần cũ
         self.assertEqual([w.split(":")[0] for w in why], ["fetch origin/main"])  # không đọc được remote: không lùi
+        self.git(self.clone, "remote", "set-url", "origin", str(self.origin))
+        self.git(self.origin, "branch", "-m", "master", "trunk")
+        why.clear()
+        self.assertIsNone(REAL_COMMITTED_KEYS(xt, self.clone, why))  # remote không có cả main lẫn master
+        self.assertEqual([w.split(":")[0] for w in why], ["fetch origin/main", "fetch origin/master"])
 
     def with_master(self) -> None:
         """Remote có cả `main` (trần chặt) và `master` (trần lỏng hơn, bản cũ)."""
