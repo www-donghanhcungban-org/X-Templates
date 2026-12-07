@@ -147,20 +147,29 @@ function stateCookie(value: string, maxAge: number): string {
   return `${STATE_COOKIE}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`;
 }
 
+// Trần số khoá. Map giữ thứ tự chèn và mỗi khoá chỉ được chèn lại sau khi xoá, nên thứ tự chèn = thứ tự `start`:
+// dọn khoá hết hạn chỉ cần đi từ đầu bảng đến khoá đầu tiên còn hạn (khấu hao O(1) mỗi lần gọi, không quét cả bảng).
+// Bảng đầy mà chưa khoá nào hết hạn → từ chối khoá MỚI (429), khoá đã có vẫn đếm tiếp: thà chặn tạm khách lạ trong
+// một cửa sổ còn hơn để bộ nhớ phình vô hạn hoặc bỏ giới hạn cho kẻ tràn bảng.
+export const MAX_RATE_KEYS = 10_000;
+
 export class RateLimiter {
   readonly #hits = new Map<string, { start: number; count: number }>();
   readonly #limit: number;
   readonly #windowMs: number;
+  readonly #maxKeys: number;
 
-  constructor(limit: number, windowMs: number) {
+  constructor(limit: number, windowMs: number, maxKeys: number = MAX_RATE_KEYS) {
     this.#limit = limit;
     this.#windowMs = windowMs;
+    this.#maxKeys = maxKeys;
   }
 
   allow(key: string, now: number): boolean {
+    this.#sweep(now);
     const hit = this.#hits.get(key);
-    if (hit === undefined || now - hit.start >= this.#windowMs) {
-      if (this.#hits.size >= 10_000) this.#sweep(now);
+    if (hit === undefined) {
+      if (this.#hits.size >= this.#maxKeys) return false;
       this.#hits.set(key, { start: now, count: 1 });
       return true;
     }
@@ -173,7 +182,10 @@ export class RateLimiter {
   }
 
   #sweep(now: number): void {
-    for (const [key, hit] of this.#hits) if (now - hit.start >= this.#windowMs) this.#hits.delete(key);
+    for (const [key, hit] of this.#hits) {
+      if (now - hit.start < this.#windowMs) return;
+      this.#hits.delete(key);
+    }
   }
 }
 
@@ -272,7 +284,12 @@ export function createHandler(
   const limiter = new RateLimiter(config.rateLimit, config.windowMs);
   return async (req, res) => {
     baseHeaders(res);
-    const url = new URL(req.url ?? "/", "http://proxy.invalid");
+    let url: URL;
+    try {
+      url = new URL(req.url ?? "/", "http://proxy.invalid");
+    } catch {
+      return plain(res, 400, "địa chỉ yêu cầu không hợp lệ"); // `GET //[`, `//a b`… không được làm tiến trình chết
+    }
     if (url.pathname !== "/auth" && url.pathname !== "/callback") return plain(res, 404, "không có");
     if (req.method !== "GET") {
       res.setHeader("Allow", "GET");

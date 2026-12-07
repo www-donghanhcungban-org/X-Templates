@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
+import { type AddressInfo, connect } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   type AuthConfig,
@@ -8,6 +8,7 @@ import {
   clientKey,
   createHandler,
   loadConfig,
+  MAX_RATE_KEYS,
   POPUP_SCRIPT,
   RateLimiter,
   readCookie,
@@ -228,6 +229,45 @@ describe("giới hạn tần suất đăng nhập", () => {
     expect(limiter.allow("moi", 5001)).toBe(false);
   });
 
+  it("RateLimiter có trần số khoá: đầy thì từ chối khoá mới, khoá cũ vẫn đếm, hết hạn thì nhận lại", () => {
+    const limiter = new RateLimiter(2, 1000, 3);
+    expect(limiter.allow("a", 0)).toBe(true);
+    expect(limiter.allow("b", 1)).toBe(true);
+    expect(limiter.allow("c", 2)).toBe(true);
+    expect(limiter.allow("d", 3)).toBe(false);
+    expect(limiter.size).toBe(3);
+    expect(limiter.allow("a", 4)).toBe(true);
+    expect(limiter.allow("a", 5)).toBe(false);
+    expect(limiter.allow("d", 1000)).toBe(true); // "a" hết hạn, chỗ trống
+    expect(limiter.size).toBe(3);
+  });
+
+  it("RateLimiter dọn khoá hết hạn theo thời gian, mỗi lần gọi chỉ tốn khấu hao O(1)", () => {
+    const limiter = new RateLimiter(5, 1000);
+    for (let i = 0; i < MAX_RATE_KEYS; i++) limiter.allow(`k${i}`, Math.floor(i / 20));
+    expect(limiter.size).toBe(MAX_RATE_KEYS);
+    expect(limiter.allow("moi", 1200)).toBe(true); // k0.. (start < 200) hết hạn, còn lại thì chưa
+    expect(limiter.size < MAX_RATE_KEYS).toBe(true);
+    expect(limiter.allow("k499", 1499)).toBe(true); // vẫn trong cửa sổ cũ của k499: đếm tiếp
+    limiter.allow("khac", 100_000);
+    expect(limiter.size).toBe(1);
+    // Khoá hết hạn rồi quay lại: cửa sổ mới, đếm từ 1.
+    const again = new RateLimiter(1, 1000);
+    expect(again.allow("x", 0)).toBe(true);
+    expect(again.allow("x", 1)).toBe(false);
+    expect(again.allow("x", 1000)).toBe(true);
+    expect(again.allow("x", 1001)).toBe(false);
+  });
+
+  it("đầy 10 000 khoá mới → 429 cho khoá lạ, không quét cả bảng mỗi lần", () => {
+    const limiter = new RateLimiter(1, 60_000);
+    for (let i = 0; i < MAX_RATE_KEYS; i++) limiter.allow(`k${i}`, 0);
+    const started = performance.now();
+    for (let i = 0; i < 20_000; i++) expect(limiter.allow(`lạ${i}`, 1)).toBe(false);
+    expect(limiter.size).toBe(MAX_RATE_KEYS);
+    expect(performance.now() - started < 5_000).toBe(true); // bậc hai cũ: hàng chục giây
+  });
+
   it("khoá theo X-Forwarded-For chỉ khi tin proxy, lấy địa chỉ cuối", () => {
     const req = (xff?: string) =>
       ({
@@ -239,6 +279,34 @@ describe("giới hạn tần suất đăng nhập", () => {
     expect(clientKey(req(), true)).toBe("10.0.0.1");
     expect(clientKey(req(" , "), true)).toBe("10.0.0.1");
     expect(clientKey({ headers: {}, socket: {} } as unknown as IncomingMessage, false)).toBe("unknown");
+  });
+});
+
+describe("địa chỉ yêu cầu lỗi", () => {
+  // fetch() chuẩn hoá URL nên không gửi được `//[`; gửi dòng yêu cầu thô qua socket.
+  const raw = (port: number, target: string) =>
+    new Promise<string>((resolve, reject) => {
+      const socket = connect(port, "127.0.0.1", () => {
+        socket.write(`GET ${target} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n`);
+      });
+      let data = "";
+      socket.on("data", (chunk) => {
+        data += chunk;
+      });
+      socket.on("end", () => resolve(data));
+      socket.on("error", reject);
+    });
+
+  it("`//[`, `http://[/auth`, `//%00`… → 400 hoặc 404 (không 5xx) và server còn sống", async () => {
+    const { base, get } = await proxy();
+    const port = Number(new URL(base).port);
+    const malformed = ["//[", "http://[/auth", "//a%20b", "//%00", "//[::1"];
+    for (const target of malformed) {
+      const head = (await raw(port, target)).split("\r\n")[0] ?? "";
+      expect(/^HTTP\/1\.1 (400|404) /.test(head), `${target} → ${head}`).toBe(true);
+    }
+    expect((await raw(port, "//[")).split("\r\n")[0]).toContain("400");
+    expect((await get("/auth")).status).toBe(302); // còn sống sau chuỗi yêu cầu lỗi
   });
 });
 
