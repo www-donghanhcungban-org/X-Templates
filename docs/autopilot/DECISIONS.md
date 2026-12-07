@@ -2150,3 +2150,17 @@
 - Chọn: Chấp nhận có hạn 2027-01-21 (hoặc cùng T-3853 nếu sớm hơn), kèm hệ quả đo được
 - Lý do (tiêu chí chất lượng cuối): (1) đúng: hôm nay chưa lệnh nào gọi note_pr nên mục đăng ký không có pr, loop record giữ hành vi S-419: ghi ngoài files: chỉ cảnh báo (đã thấy khi tick T-5321); lệch phạm vi vẫn qua review và CI của chính PR, không có đường tick mà PR chưa merge vì tick chạy ở nhánh chính sau merge. Phần so khi có pr đã có mã và test (#1101, D-766). (2) đường lùi: hạn 2027-01-21 xét lại. (3) phạm vi: lát loop run --worktree là tính năng mới của PLAN-factory-e2e (D-718), kéo vào harden làm phình đợt; phương án 1 chặn ký vì một mục chỉ cảnh báo.
 - Đường lùi: Mở lại hàng 689 về mở; chặn ký tới khi T-3853 lát 3 merge
+
+### D-770 · 2026-12-07T08:35:05+00:00 · T-5326 review APPROVE nhưng lộ lỗ guard có từ base (🔴 884 đích ghi qua tuỳ chọn output của git; 🟠 885-888; 🟢 889): xử lý ở đâu, theo thứ tự nào?
+
+- Phương án: (1) Sửa 🔴 884 ngay trong PR T-5326 · (2) Task riêng: T-5330 (🔴 884 + 🟠 888 cùng gốc) rồi T-5331 (🟠 885-887 + 🟢 889, họ dựng cây) rồi T-5328 · (3) Gộp mọi lỗ vào T-5328
+- Chọn: Task riêng: T-5330 (🔴 884 + 🟠 888 cùng gốc) rồi T-5331 (🟠 885-887 + 🟢 889, họ dựng cây) rồi T-5328
+- Lý do (tiêu chí chất lượng cuối): ADR-0062: PR chỉ sửa 🔴 do chính diff gây ra; 884 có từ base nên không chặn PR T-5326. Lát nhỏ một chủ đề thì đo nới 0 được. 🔴 là lỗ tắt hook và giả bằng chứng nên đi trước mọi 🟠. T-5330 làm ngay trên nhánh xếp chồng từ đầu T-5326 (34f41e59) vì cùng tệp guard; PR chỉ mở sau khi T-5326 merge
+- Đường lùi: Bỏ dòng PLAN T-5330/T-5331, gộp các hàng sổ vào T-5328
+
+### D-771 · 2026-12-07T09:22:53+00:00 · Chủ yêu cầu (2026-12-07) xoá toàn bộ tính năng XT_DEVQ: gỡ đến đâu, lúc nào?
+
+- Phương án: (1) Gỡ hẳn: khối xếp hàng devq ở dev-task.sh, biến XT_DEVQ/XT_DEVQ_MEMORY/XT_DEVQ_TIMEOUT, test riêng, dòng mặc định ở conftest, nhắc trong README/SESSION-SETUP/SPEC-perm-check; ADR mới ghi việc gỡ; task T-5332 sau T-5330 · (2) Giữ biến làm no-op kèm cảnh báo ngừng dùng một bản rồi mới gỡ · (3) Gỡ ngay song song các task guard đang chạy
+- Chọn: Gỡ hẳn: khối xếp hàng devq ở dev-task.sh, biến XT_DEVQ/XT_DEVQ_MEMORY/XT_DEVQ_TIMEOUT, test riêng, dòng mặc định ở conftest, nhắc trong README/SESSION-SETUP/SPEC-perm-check; ADR mới ghi việc gỡ; task T-5332 sau T-5330
+- Lý do (tiêu chí chất lượng cuối): Chủ nói rõ toàn bộ và xong mới làm. Gỡ hẳn đơn giản nhất, tệp không giao với các task guard; dự án đích chỉ mất một lớp bọc tuỳ chọn fail-open nên không có hành vi bắt buộc nào đổi, không cần no-op. Xếp sau T-5330 để giữ tối đa hai việc nặng cùng lúc và để số ADR không trùng
+- Đường lùi: Hoàn tác PR T-5332 (git revert); khối devq cũ fail-open nên khôi phục không cần cấu hình
