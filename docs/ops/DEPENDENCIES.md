@@ -130,7 +130,7 @@ license và `dist.integrity` SHA-512 ở bốn nguồn dưới đây khớp lock
 
 | Gói | Bản | License | Quan hệ | Nguồn registry |
 |---|---|---|---|---|
-| `@axe-core/playwright` | 4.14.0 | MPL-2.0 | Trực tiếp | <https://registry.npmjs.org/@axe-core%2fplaywright/4.14.0> |
+| `@axe-core/playwright` | 4.14.1 | MPL-2.0 | Trực tiếp | <https://registry.npmjs.org/@axe-core%2fplaywright/4.14.1> |
 | `axe-core` | 4.14.1 | MPL-2.0 | Bắc cầu qua `@axe-core/playwright` | <https://registry.npmjs.org/axe-core/4.14.1> |
 | `playwright` | 1.65.1 | Apache-2.0 | Trực tiếp | <https://registry.npmjs.org/playwright/1.65.1> |
 | `playwright-core` | 1.65.1 | Apache-2.0 | Ghim trực tiếp, cũng do `playwright` yêu cầu | <https://registry.npmjs.org/playwright-core/1.65.1> |
