@@ -132,10 +132,16 @@ NO_SSH_PROMPT = "ssh -o BatchMode=yes"  # remote `git@…`: ssh không hỏi pas
 _FRESH: dict[tuple[str, str], str] = {}  # (thư mục dự án, nhánh đích) → kết quả fetch của lần đọc PR đang dở
 
 
-def fetch_env() -> dict[str, str]:
-    """Môi trường cho `git fetch` chạy không người (nhánh đích, trần worker): không hỏi mật khẩu qua terminal; ssh ở chế
-    độ batch khi phiên chưa đặt `GIT_SSH_COMMAND` (đã đặt thì giữ nguyên — người dùng tự chọn khoá/tuỳ chọn)."""
-    return {"GIT_SSH_COMMAND": NO_SSH_PROMPT, **os.environ, **NO_PROMPT}
+def fetch_env(runtime: ModuleType, base: Path) -> dict[str, str]:
+    """Môi trường cho `git fetch`/`ls-remote` chạy không người (nhánh đích, trần worker): không hỏi mật khẩu qua terminal;
+    ssh ở chế độ batch chỉ khi người dùng chưa chọn lệnh ssh nào — `GIT_SSH_COMMAND` vắng, `GIT_SSH` vắng và
+    `core.sshCommand` của repo `base` rỗng/không đọc được. Biến `GIT_SSH_COMMAND` thắng cả `core.sshCommand` lẫn `GIT_SSH`,
+    nên chèn nó khi người dùng đã chọn sẽ đè lựa chọn đó và làm fetch hỏng (review T-5327)."""
+    env = {**os.environ, **NO_PROMPT}
+    if env.get("GIT_SSH_COMMAND") or env.get("GIT_SSH"):
+        return env
+    chosen = runtime._git(base, "config", "--get", "core.sshCommand")
+    return env if chosen.returncode == 0 and chosen.stdout.strip() else {**env, "GIT_SSH_COMMAND": NO_SSH_PROMPT}
 
 
 def refresh_base(runtime: ModuleType, base: Path, branch: object, keep: bool = False) -> str:
@@ -161,8 +167,8 @@ def _fetch_base(runtime: ModuleType, base: Path, name: str) -> str:
     if not runtime.agent_session() or runtime._git(base, "remote", "get-url", "origin").returncode != 0:
         return ""
     spec = f"+refs/heads/{name}:refs/remotes/origin/{name}"
-    fetched = runtime._git(base, "fetch", "-q", "--no-tags", "origin", spec, env=fetch_env()).returncode == 0
-    return "" if fetched else STALE.format(branch=name)
+    got = runtime._git(base, "fetch", "-q", "--no-tags", "origin", spec, env=fetch_env(runtime, base))
+    return "" if got.returncode == 0 else STALE.format(branch=name)
 
 
 def mark_stale(decision: dict[str, Any], why: str) -> dict[str, Any]:

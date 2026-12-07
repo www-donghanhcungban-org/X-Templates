@@ -142,7 +142,7 @@ def committed_keys(core: ModuleType, base: Path, why: Optional[list[str]] = None
     core._sibling_imports()  # `python -I`: thư mục bộ cài chưa có trong sys.path
     from xt_merge_actor import fetch_env
 
-    env = fetch_env()  # không treo đợi mật khẩu hay ssh (AUD-HAR-867)
+    env = fetch_env(core, base)  # không treo đợi mật khẩu hay ssh, giữ lệnh ssh người dùng chọn (AUD-HAR-867)
     for ref in core.STAGE_MAIN_REFS:
         branch = ref.split("/", 1)[1]
         full = f"refs/remotes/origin/{branch}"

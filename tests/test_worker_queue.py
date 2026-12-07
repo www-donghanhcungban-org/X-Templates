@@ -587,6 +587,9 @@ class MainCapTest(unittest.TestCase):
     def test_network_error_reads_no_cap_and_missing_main_falls_back(self) -> None:
         """AUD-HAR-862: lỗi mạng (ls-remote cũng lỗi, 128) → None; ls-remote trả 2 (remote đọc được, không có `main`) →
         lùi sang `master`. Fetch chạy không người: `GIT_TERMINAL_PROMPT=0`, ssh batch (AUD-HAR-867)."""
+        self.enterContext(unittest.mock.patch.dict(os.environ))  # máy có sẵn lệnh ssh riêng không làm đỏ phép so env
+        for key in ("GIT_SSH_COMMAND", "GIT_SSH"):
+            os.environ.pop(key, None)
         self.with_master()
         envs, fake = self.fake_git(
             "fatal: unable to access 'https://git.example/o/r.git/': Could not resolve host", 128
