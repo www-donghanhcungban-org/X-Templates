@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import xt
 import xt_merge_actor as ma
 from git_fixture import isolated_git_environment
+from test_merge import FakeGh
 
 STEWARD_YML = 'jobs:\n  s:\n    steps:\n      - run: |\n          python3 "$xt" pr steward --apply --repo "$R"\n'
 
@@ -500,6 +501,52 @@ class StalePolicyTest(unittest.TestCase):
         self.git(self.sess, "remote", "remove", "origin")
         with unittest.mock.patch.dict(os.environ, AGENT_VARS):
             self.assertEqual(ma.refresh_base(xt, self.sess, None), "")
+
+    def test_review_identity_is_read_after_the_fetch_once_per_check(self) -> None:
+        """AUD-HAR-861: `merge-check <PR>` của phiên đọc `review_identity` ở `_pr_rest_details` — trước đây trước khi
+        `_merge_eval` fetch, nên lượt đầu sau khi chủ đặt danh tính trên remote vẫn lọc dấu review theo danh tính cũ. Nay
+        đọc PR có kiểm cục bộ fetch trước, `_merge_eval` dùng lại kết quả (một fetch mỗi lượt); lượt kế (như `merge-watch`
+        lặp trong cùng tiến trình) fetch mới."""
+        owner = self.remote.parent / "owner"
+        (owner / "xt.yaml").write_text(TIGHT + "merge_review: required\nreview_identity: rv-bot\n", encoding="utf-8")
+        self.git(owner, "commit", "-qam", "chore: chủ đặt review_identity")
+        self.git(owner, "push", "-q", "origin", "HEAD:main")
+        seen: list[str] = []
+        fetched: list[str] = []
+        real_config, real_fetch = xt.review_config, ma._fetch_base
+
+        def config(base: Path, ref: str | None) -> dict[str, str]:
+            out = real_config(base, ref)
+            seen.append(out.get("review_identity", ""))
+            return out
+
+        def fetch(runtime: types.ModuleType, base: Path, name: str) -> str:
+            fetched.append(name)
+            return real_fetch(runtime, base, name)
+
+        with (
+            unittest.mock.patch.dict(os.environ, AGENT_VARS),
+            unittest.mock.patch.object(xt, "review_config", side_effect=config),
+            unittest.mock.patch.object(ma, "_fetch_base", side_effect=fetch),
+            FakeGh(real_git=True).patch(),
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            for _ in range(2):
+                xt.cmd_merge_check(argparse.Namespace(pr="7", pr_json=None, json=True))
+        self.assertEqual(seen, ["rv-bot", "rv-bot"])
+        self.assertEqual(fetched, ["main", "main"])
+        self.assertEqual(ma._FRESH, {})  # kết quả nhớ đã dùng hết, không sống qua lượt
+
+    def test_fetch_env_never_prompts(self) -> None:
+        """AUD-HAR-867: fetch không người — không hỏi mật khẩu qua terminal, ssh batch khi phiên chưa đặt lệnh ssh riêng."""
+        env = {k: v for k, v in os.environ.items() if k != "GIT_SSH_COMMAND"}
+        with unittest.mock.patch.dict(os.environ, env, clear=True):
+            got = ma.fetch_env()
+        self.assertEqual((got["GIT_SSH_COMMAND"], got["GIT_TERMINAL_PROMPT"]), ("ssh -o BatchMode=yes", "0"))
+        with unittest.mock.patch.dict(os.environ, {"GIT_SSH_COMMAND": "ssh -i k", "GIT_TERMINAL_PROMPT": "1"}):
+            got = ma.fetch_env()
+        self.assertEqual((got["GIT_SSH_COMMAND"], got["GIT_TERMINAL_PROMPT"]), ("ssh -i k", "0"))
 
 
 if __name__ == "__main__":

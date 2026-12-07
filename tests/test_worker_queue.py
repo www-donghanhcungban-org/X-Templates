@@ -277,19 +277,26 @@ class StatusTest(unittest.TestCase):
 
     def test_claimed_at_of_a_reassigned_round_is_its_own(self) -> None:
         """AUD-HAR-845 (T-5323): ref lượt r2 tạo từ đầu nhánh r1 — compare `main...r2` liệt kê commit của r1 trước; thời
-        điểm nhận là trailer của commit MỚI NHẤT có `Xt-Claimed-At` hợp lệ (như `spent()`), không phải commit cũ nhất."""
-        msgs = (
+        điểm nhận là trailer của commit MỚI NHẤT có dòng `Xt-Claimed-At` (như `spent()`), không phải commit cũ nhất; dòng
+        đó hỏng → None, không lùi về dòng cũ hơn (AUD-HAR-865, như `parse_cost`)."""
+        msgs = [
             ("2026-12-01T00:10:00Z", "r1\n\nXt-Claimed-At: 2026-12-01T00:00:00Z\nXt-Cost-Usd: 1"),
             ("2026-12-01T02:00:00Z", "r1 tiếp\n\nXt-Cost-Usd: 2"),
             ("2026-12-04T10:00:00Z", "r2\n\nXt-Claimed-At: 2026-12-04T09:00:00Z"),
-            ("2026-12-04T11:00:00Z", "r2 tiếp\n\nXt-Claimed-At: hỏng"),  # trailer hỏng không che trailer hợp lệ
-        )
+            ("2026-12-04T11:00:00Z", "r2 tiếp\n\nXt-Cost-Usd: 3"),
+        ]
         commits = [{"commit": {"committer": {"date": d}, "message": m}} for d, m in msgs]
         compare = {"ahead_by": len(commits), "commits": commits}
         held = w.claims([ref("T-0010", 1, "1" * 40), ref("T-0010", 2, "2" * 40)])
         with unittest.mock.patch.object(xt, "_gh_one", return_value=compare):
             row = w.status(w.GhRemote(xt), held, "m" * 40, 24, NOW, {"T-0010"})[0]
         self.assertEqual((row["epoch"], row["claimed_at"]), (2, "2026-12-04T09:00:00Z"))
+        commits.append(
+            {"commit": {"committer": {"date": "2026-12-04T12:00:00Z"}, "message": "r2 x\n\nXt-Claimed-At: hỏng"}}
+        )
+        compare["ahead_by"] = len(commits)
+        with unittest.mock.patch.object(xt, "_gh_one", return_value=compare):
+            self.assertIsNone(w.status(w.GhRemote(xt), held, "m" * 40, 24, NOW, {"T-0010"})[0]["claimed_at"])
         compare["ahead_by"] = 9  # danh sách không đủ: không đoán
         with unittest.mock.patch.object(xt, "_gh_one", return_value=compare):
             self.assertIsNone(w.status(w.GhRemote(xt), held, "m" * 40, 24, NOW, {"T-0010"})[0]["claimed_at"])
@@ -535,7 +542,66 @@ class MainCapTest(unittest.TestCase):
         self.git(self.clone, "remote", "set-url", "origin", str(self.origin.parent / "gone"))
         why.clear()
         self.assertIsNone(REAL_COMMITTED_KEYS(xt, self.clone, why))  # không fetch được → không đọc trần cũ
-        self.assertEqual([w.split(":")[0] for w in why], ["fetch origin/main", "fetch origin/master"])
+        self.assertEqual([w.split(":")[0] for w in why], ["fetch origin/main"])  # không đọc được remote: không lùi
+
+    def with_master(self) -> None:
+        """Remote có cả `main` (trần chặt) và `master` (trần lỏng hơn, bản cũ)."""
+        self.git(self.origin, "branch", "master", "HEAD~1")
+        (self.origin / "xt.yaml").write_text("worker_max_parallel: 1\nworker_budget_usd: 4\nworker_max_turns: 3\n")
+        self.git(self.origin, "commit", "-qam", "siết thêm")
+
+    def test_stale_ref_lock_does_not_fall_back_to_master(self) -> None:
+        """AUD-HAR-862: khoá `refs/remotes/origin/main.lock` sót sau một fetch bị giết làm fetch `main` lỗi — remote VẪN có
+        `main`, không được đọc trần lỏng của `master`."""
+        self.with_master()
+        lock = self.clone / ".git" / "refs" / "remotes" / "origin" / "main.lock"
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        lock.write_text("")
+        why: list[str] = []
+        self.assertIsNone(REAL_COMMITTED_KEYS(xt, self.clone, why))
+        self.assertEqual([w.split(":")[0] for w in why], ["fetch origin/main"])
+        lock.unlink()
+        self.assertEqual(self.cap()["worker_budget_usd"], 4.0)  # gỡ khoá: đọc lại nhánh chính thật
+
+    def fake_git(self, fetch_main: str, probe: int) -> tuple[list[dict[str, str]], object]:
+        """`_git` của xt với fetch `main` lỗi `fetch_main` và `ls-remote` trả `probe`; lệnh khác chạy thật. Ghi env của
+        từng lần fetch/ls-remote."""
+        real, envs = xt._git, []
+
+        def fake(cwd: Path, *args: str, env: dict[str, str] | None = None, stdin: str | None = None) -> object:
+            if args[0] in ("fetch", "ls-remote"):
+                envs.append(dict(env or {}))
+            if args[0] == "fetch" and args[-1].startswith("+refs/heads/main:"):
+                return subprocess.CompletedProcess(args, 128, "", fetch_main)
+            if args[0] == "ls-remote":
+                return subprocess.CompletedProcess(args, probe, "", "")
+            return real(cwd, *args, env=env, stdin=stdin)
+
+        return envs, fake
+
+    def test_network_error_reads_no_cap_and_missing_main_falls_back(self) -> None:
+        """AUD-HAR-862: lỗi mạng (ls-remote cũng lỗi, 128) → None; ls-remote trả 2 (remote đọc được, không có `main`) →
+        lùi sang `master`. Fetch chạy không người: `GIT_TERMINAL_PROMPT=0`, ssh batch (AUD-HAR-867)."""
+        self.with_master()
+        envs, fake = self.fake_git(
+            "fatal: unable to access 'https://git.example/o/r.git/': Could not resolve host", 128
+        )
+        why: list[str] = []
+        with unittest.mock.patch.object(xt, "_git", side_effect=fake):
+            self.assertIsNone(REAL_COMMITTED_KEYS(xt, self.clone, why))
+        self.assertEqual(len(why), 1)
+        self.assertIn("Could not resolve host", why[0])
+        self.assertEqual(
+            [(e["GIT_TERMINAL_PROMPT"], e["GIT_SSH_COMMAND"]) for e in envs], [("0", "ssh -o BatchMode=yes")] * 2
+        )
+        envs, fake = self.fake_git("fatal: lỗi đã dịch", 2)
+        with (
+            unittest.mock.patch.object(xt, "_git", side_effect=fake),
+            unittest.mock.patch.dict(os.environ, {"GIT_SSH_COMMAND": "ssh -i ~/.ssh/k"}),
+        ):
+            got = REAL_COMMITTED_KEYS(xt, self.clone)
+        self.assertEqual(w.limits(got)[0]["worker_max_parallel"], 2)  # trần của master
+        self.assertEqual({e["GIT_SSH_COMMAND"] for e in envs}, {"ssh -i ~/.ssh/k"})  # đã đặt thì giữ nguyên
 
     def test_local_branch_named_like_the_tracking_ref_does_not_shadow_it(self) -> None:
         """Review T-5323 🟢: đọc `refs/remotes/origin/main:xt.yaml` bằng tên đầy đủ — nhánh cục bộ `origin/main` (git ưu tiên
@@ -605,6 +671,19 @@ class GhRemoteTest(unittest.TestCase):
             self.assertEqual(w.GhRemote(xt).ahead("m", "s")[2], commits[0]["commit"]["message"])
         with unittest.mock.patch.object(xt, "_gh_one", return_value={"ahead_by": 300, "commits": commits}):
             self.assertEqual(w.GhRemote(xt).ahead("m", "s"), (300, "d2", None))
+
+    def test_bad_claim_line_of_the_newest_round_does_not_fall_back(self) -> None:
+        """AUD-HAR-865: lượt r2 chỉ có dòng `Xt-Claimed-At` hỏng → dừng ở r2, giờ nhận None; không in giờ của r1."""
+        r2 = "r2\n\nXt-Claimed-At: 2026-12-04 9h"
+        commits = [
+            {"commit": {"committer": {"date": "d1"}, "message": "r1\n\nXt-Claimed-At: 2026-12-01T00:00:00Z"}},
+            {"commit": {"committer": {"date": "d2"}, "message": r2}},
+            {"commit": {"committer": {"date": "d3"}, "message": "sau, không trailer"}},
+        ]
+        with unittest.mock.patch.object(xt, "_gh_one", return_value={"ahead_by": 3, "commits": commits}):
+            got = w.GhRemote(xt).ahead("m", "s")
+        self.assertEqual(got, (3, "d3", r2))
+        self.assertIsNone(w.claimed_at(got[2]))
 
 
 class ParserTest(unittest.TestCase):

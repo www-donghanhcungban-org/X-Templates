@@ -98,7 +98,7 @@ class MergeQueueTests(TestCase):
         self.host._committed_xt_keys.return_value = {}
         self.host._pr_open.return_value = []
         self.host._pr_rest.side_effect = self.read_pr
-        self.host._merge_eval.side_effect = lambda pr: (decision(pr), [])
+        self.host._merge_eval.side_effect = lambda pr, refresh=True: (decision(pr), [])
         self.host.steward_untrusted.side_effect = lambda pr: pr.get("outside", "")
         self.host._waived_notes.return_value = ["waived"]
         self.host._pr_update_next.return_value = "update pinned head"

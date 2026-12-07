@@ -8,7 +8,6 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
-import os
 import re
 import subprocess
 import sys
@@ -136,17 +135,23 @@ def committed_keys(core: ModuleType, base: Path, why: Optional[list[str]] = None
     được). Nhánh chính = nhánh đầu tiên của `STAGE_MAIN_REFS` (origin/main, origin/master) fetch được NGAY LÚC ĐỌC; đọc
     ref theo dõi vừa fetch bằng tên đầy đủ `refs/remotes/origin/<nhánh>` (tag hay nhánh cục bộ tên `origin/main` không che
     được) — không qua `progress_base_ref`: `XT_PROGRESS_BASE`/`origin/HEAD` trỏ được sang nhánh làm việc và ref theo dõi
-    chưa fetch là bản cũ (lô F delta 2026-12-07, T-5323). Không fetch được, không đọc được tệp → None; `why` (nếu có)
-    nhận lý do từng lần thử để người gọi in."""
+    chưa fetch là bản cũ (lô F delta 2026-12-07, T-5323). Chỉ thử nhánh kế khi remote THẬT không có nhánh này
+    (`_absent`); lỗi fetch khác (khoá ref sót, mạng) → None, không lùi sang trần lỏng của `master` (AUD-HAR-862). Không
+    fetch được, không đọc được tệp → None; `why` (nếu có) nhận lý do từng lần thử để người gọi in."""
     errs: list[str] = [] if why is None else why
-    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}  # không treo đợi mật khẩu (như `local_merge_conflicts`)
+    core._sibling_imports()  # `python -I`: thư mục bộ cài chưa có trong sys.path
+    from xt_merge_actor import fetch_env
+
+    env = fetch_env()  # không treo đợi mật khẩu hay ssh (AUD-HAR-867)
     for ref in core.STAGE_MAIN_REFS:
         branch = ref.split("/", 1)[1]
         full = f"refs/remotes/origin/{branch}"
         got = core._git(base, "fetch", "-q", "--no-tags", "origin", f"+refs/heads/{branch}:{full}", env=env)
         if got.returncode:
             errs.append(f"fetch {ref}: {' '.join(got.stderr.split())[:200] or 'lỗi'}")
-            continue
+            if _absent(core, base, branch, got.stderr, env):
+                continue
+            return None
         shown = core._git(base, "show", f"{full}:xt.yaml")
         if shown.returncode == 0:
             found: dict[str, str] = core._yaml_keys(shown.stdout)
@@ -154,6 +159,15 @@ def committed_keys(core: ModuleType, base: Path, why: Optional[list[str]] = None
         errs.append(f"{ref} không có xt.yaml")
         return None
     return None
+
+
+def _absent(core: ModuleType, base: Path, branch: str, stderr: str, env: dict[str, str]) -> bool:
+    """Remote không có nhánh `branch`: fetch báo "couldn't find remote ref" hoặc `ls-remote --exit-code` trả 2 (đọc được
+    remote, không có ref khớp). Khác đi (mạng, khoá ref cục bộ…) → False: lỗi không chứng minh nhánh vắng."""
+    if "couldn't find remote ref" in stderr:
+        return True
+    probe = ("ls-remote", "--exit-code", "--heads", "origin", f"refs/heads/{branch}")
+    return bool(core._git(base, *probe, env=env).returncode == 2)
 
 
 def carry_worktrees(core: ModuleType, prev: Doc, state: Doc) -> list[str]:
@@ -242,11 +256,16 @@ def _age_hours(last: Optional[str], now: dt.datetime) -> Optional[float]:
 def claimed_at(message: object) -> Optional[str]:
     """Giá trị trailer `Xt-Claimed-At` (khoá không phân biệt hoa thường, như git) ở đoạn cuối của thông điệp commit có từ
     hai đoạn trở lên; đúng một giá trị và là giờ ISO 8601. Khác đi → None ("chưa rõ")."""
+    found = _claims(message)
+    return found[0] if len(found) == 1 and _when(found[0]) is not None else None
+
+
+def _claims(message: object) -> list[str]:
+    """Mọi giá trị trailer `Xt-Claimed-At` ở đoạn cuối (từ đoạn thứ hai trở đi), kể cả giá trị hỏng."""
     paragraphs = re.split(r"\n[ \t]*\n", message.strip()) if isinstance(message, str) else []
     prefix = CLAIMED_TRAILER.lower() + ":"
     tail = paragraphs[-1].splitlines() if len(paragraphs) > 1 else []
-    found = [line.split(":", 1)[1].strip() for line in tail if line.lower().startswith(prefix)]
-    return found[0] if len(found) == 1 and _when(found[0]) is not None else None
+    return [line.split(":", 1)[1].strip() for line in tail if line.lower().startswith(prefix)]
 
 
 def status(
@@ -297,16 +316,17 @@ class GhRemote:
         return EXISTS if "HTTP 422" in r.stderr and "already exists" in r.stderr.lower() else FAILED
 
     def ahead(self, base_sha: str, sha: str) -> tuple[int, Optional[str], Optional[str]]:
-        """(số commit của worker, giờ commit cuối, thông điệp commit MỚI NHẤT có trailer `Xt-Claimed-At` hợp lệ). Compare
-        trả commit cũ trước, tối đa 250: chỉ đọc thông điệp khi danh sách đủ (`ahead_by` bằng số đã trả), không đoán. Mới
-        nhất như `spent()` (AUD-HAR-845): ref lượt r2 tạo từ đầu nhánh r1 nên commit cũ nhất là của r1."""
+        """(số commit của worker, giờ commit cuối, thông điệp commit MỚI NHẤT có dòng `Xt-Claimed-At`). Compare trả commit
+        cũ trước, tối đa 250: chỉ đọc thông điệp khi danh sách đủ (`ahead_by` bằng số đã trả), không đoán. Mới nhất như
+        `spent()` (AUD-HAR-845): ref lượt r2 tạo từ đầu nhánh r1 nên commit cũ nhất là của r1. Dừng ở commit có dòng dù giá
+        trị hỏng (`claimed_at` → None, như `parse_cost`): không lùi về giờ nhận của lượt trước (AUD-HAR-865)."""
         got = self.core._gh_one(f"repos/{{owner}}/{{repo}}/compare/{base_sha}...{sha}")
         commits = got.get("commits") if isinstance(got.get("commits"), list) else []
         last = commits[-1].get("commit", {}).get("committer", {}).get("date") if commits else None
         raw = got.get("ahead_by")
         ahead = raw if isinstance(raw, int) else 0
         msgs = [c.get("commit", {}).get("message") for c in reversed(commits)] if ahead == len(commits) else []
-        claim = next((m for m in msgs if claimed_at(m) is not None), None)
+        claim = next((m for m in msgs if _claims(m)), None)
         return ahead, (last if isinstance(last, str) else None), claim
 
 
