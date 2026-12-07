@@ -4,41 +4,49 @@
 
 ## Đang làm
 
-- 2026-12-06 **L4 canary** ([PLAN](docs/autopilot/PLAN-l4-canary-2026-12-03.md), [SPEC](docs/specs/SPEC-l4-canary.md) 1.3, ADR-0136, D-739…D-749): T-5253/5254/5279/5255 xong (#1079, #1084). **🔴 AUD-HAR-800 mở** (vào canary rồi `deploy rollback` lùi sai đích; chặn `release-check`) → T-5280 làm trước T-5257. Thứ tự: T-5256 (cổng SLO) → T-5280 → T-5257 (halt) → T-5258. Nợ 🟠 hạn 2026-12-11/15: AUD-HAR-705, 709, 752, 801–803.
-
-- 2026-11-29 **3.37.0 cắt bản** (D-654): 156 commit từ v3.36.0; [audit delta](docs/ops/AUDIT-REPORT-2026-11-29-delta.md) sáu lô — 1 🔴 sửa (AUD-CODE-070, #926), 11 🟠 chấp nhận hạn 2026-12-15/31, 27 🟢 mở. **Đã phát hành**: tag `v3.37.0` ở `297e7bf5` (workflow_dispatch 2026-11-29; App phát hành mới + bypass ruleset tag). Sau đó: AUD-HAR-595/596 sửa, mở lại #925 (T-5219); T-5041 mở.
-- **Factory**: [MVP ghi chú](docs/ops/FACTORY-PILOT-1.md) có bốn ca xanh (#699); quyền triển khai, trần duyệt và G7 đã nối (#701); `feedback routine-check` (#700). Điều kiện vận hành và số đo còn thiếu ở [PLAN](docs/autopilot/PLAN-factory-e2e.md).
-- **Guard** (#704, D-530): chặn đường lách tag phiên bản (`--follow-tags`, `fetch` vào `refs/tags/`, cụm cờ `gh release`, glob) — AUD-SEC-996/997 (#704), 999 (#707) đã sửa. Nợ 🟢: AUD-HAR-449/450/451/455/456, AUD-SEC-998, AUD-TEST-133/135, AUD-XFEAT-050.
-- Dự án đích ([registry](docs/ops/registry.json)): X-Company, xboss, dhcb, x-shop và hotel-manager ở 3.34.0; X-Scanner giữ 3.29.0 (D-609); X-Agents loại khỏi đích (D-610). [Pilot lọc tầng](research/2026-11-20-hotel-floor-pilot.md) từ checkout đến merge mất 18 phút 11 giây. Còn mở bài kiểm host Codex/Gemini.
-- `LOOP-ORCH-020`: chỉ tăng agent khi có số. Hoãn: T-1690/T-1691; rà `seeker19110/stored` chờ chủ repo (hạn xét 2026-12-31).
+- 2026-12-06 **Vòng harden một phiên** ([PLAN-harden-2026-12-06](docs/autopilot/PLAN-harden-2026-12-06.md), D-755, trần 88 vòng; `loop init` đã chạy). `release-check` vẫn **NO-GO** (`audit` 61 lỗi strict, `verify`, `review_debt`); 🔴 AUD-HAR-800 đã đóng (#1091). Xong: T-5291 (#1090: 705/709), T-5292 (#1091: 800–805, 763, 770, 809, 810), T-5298 (#1092: 722–726); #1089 (SPEC-perm-check + PLAN) merge.
+- 2026-12-07 merge thêm: #1093 (T-5293), #1094 (T-5300), #1095 (T-5299), #1096 (T-5297), #1097 (T-5294); main `a9656b7a`.
+- **Đang dở:**
+  1. **#1098** (T-5296: 706, 707, 710, 711, 790, 808; ADR-0138; nợ 853 🟠, 854 🟢) đã merge `828c1ce7`.
+  2. **#1099** (T-5295, guard find/worktree, ADR-0139; 846 đã sửa; 850 🔴 mở có từ trước → T-5320): review sạch lượt 4 ở `5205a860` (0 ca nới so với base ở cả hai chính sách), đã `ready`, `merge-watch` nền.
+  3. **T-5301** (worktree `t5301`, nhánh `fix/t5301-labels`, head `f510652d`, chưa push): 742, 753, 755, 756, 761, 762, 765 đã sửa; 689 → T-5321 (phương án A); thêm T-5320, T-5321 vào PLAN. Review APPROVE ở `586411a0`, chờ xác nhận commit sửa 🟢. Sau khi #1099 merge: merge `origin/main`, PR nháp, review, ready.
+- **PR sổ cuối đợt** cần: D-NNN cho (a) bỏ phép nới tầng dữ liệu của guard (ADR-0139), (b) AUD-HAR-689 phương án A, (c) AUD-HAR-725, (d) chấp nhận 752/721 — chờ nhánh `claude/agent-autonomous-session-3xe6w2` (D-757…764, ADR-0137) merge để tránh trùng số; sửa lời hàng 850 (dạng `{a[…]}>` guard đã chặn BUDGET, bỏ dẫn tệp scratchpad); 3 ca `guard-t5295r3-assign-*` thêm `POSIXLY_CORRECT=1`.
+- Còn mở sau các task: AUD-HAR-752, 721 (🟠/🟢, **chấp nhận có hạn + D-NNN ở cổng ký**, không tái hiện được hoặc chỉ ảnh hưởng `merge_review: required`); 690 phần changelog.d/scriv, 687, 684 (hạn 2027-01-21); nợ mới 806–808, 811 (sửa chữ: đường cổng SLO lùi nhận percent 100), 812–814, 840. [SPEC-perm-check](docs/specs/SPEC-perm-check.md) (D-754) và [SPEC-session-check](docs/specs/SPEC-session-check.md) (D-752): mới có SPEC, chưa có mã (T-5281…T-5290 chưa mở trong PLAN).
+- **L4 canary** ([PLAN](docs/autopilot/PLAN-l4-canary-2026-12-03.md), ADR-0136, SPEC 1.4): T-5253…5256, 5279, 5280 xong; còn T-5257 (halt), T-5258 (thử trọn vòng, adapter giả).
+- 2026-11-29 **3.37.0**, 2026-12-01 **3.39.0** đã phát hành (tag `v3.39.0` ở `943ba624`, D-679). Dự án đích ([registry](docs/ops/registry.json)) ở 3.34.0, X-Scanner 3.29.0 (D-609), X-Agents loại (D-610).
 
 ## Tiếp theo
-1. **Tối ưu khung** ([PLAN](docs/autopilot/PLAN-optimize-2026-11-26.md), D-608…D-610): các task đã xong; dự án đích hoãn nâng (D-610).
-2. Tách sâu `guard.py` ([PLAN](docs/autopilot/PLAN-guard-split-2026-11-22.md), D-542): T-3987…T-3990 mở (chưa có `guard_*.py`); đóng AUD-HAR-651 (hạn trước 3.40.0). Phiên `stored` merge `framework/` vào `main` làm lệch vân tay GO-NO-GO — dừng chúng khi đang cắt bản.
-3. Hạn: 2026-12-31 rà stored; **2027-01-21** xét lại hàng rào guard + đánh giá sandbox Bash opt-in (D-331/D-332, ADR-0072) và các chấp nhận AUD-SEC-406/931/943/955/965.
-4. Ruleset `main` đủ 5 check; hai ruleset tag active từ 2026-11-28. Việc của người: T-4007; xoá stash `d497-dup`, `d498-dup-x9`; `XT_STEWARD_TOKEN`, Dependabot security updates (RUNBOOK-PR-STEWARD §1).
-5. Còn: máy hoá `LOOP-HARNESS-031`, `LOOP-STOP-030`; task `[perf]` trong `loop` (D-041); URL phiên do máy chủ MCP gắn vào thân PR; ép báo "đã đo/chưa đo" cho UI (`LOOP-DESIGN-021`); tách khung khỏi đích bằng `.pyz` ([PLAN](docs/autopilot/PLAN-tool-independence-2026-11-24.md), ADR-0097: P0–P1 xong).
-6. [PLAN-harden](docs/autopilot/PLAN-harden-2026-11-24.md): T-5001–5008, T-5014–5016 đã merge (#797–#799). Còn AUD-HAR-567 phần pseudo/cuộn lồng. T-5020/5017/5018 chờ admin, người thử hoặc môi trường thật; cổng ký còn NO-GO.
-7. Giữ cổng: C901 ≤ 10, `mypy --strict`, coverage dòng + nhánh 100 %, `changelog-check`, trần byte (`tests/test_docs_budget.py`, ADR-0043), không ngưỡng thời gian/CPU cứng (BASE-GATE-005), quy ước tên định danh ở `scripts/AGENTS.md` — không `noqa`/pragma; nới trần chỉ bằng ADR (ADR-0092).
-8. **Dễ tiếp cận, đa host** ([PLAN](docs/autopilot/PLAN-approach-2026-11-28.md), D-650…D-652): PLAN không còn task mở.
-9. **Tối ưu có bằng chứng** ([PLAN](docs/autopilot/PLAN-optimize-2026-11-29.md), D-653): 5 task. AEF ([PLAN](docs/autopilot/PLAN-aef-2026-11-29.md), D-656): 3 SPEC. UACM ([PLAN](docs/autopilot/PLAN-uacm-2026-11-29.md), D-659). CPU/RAM toàn chuỗi ([PLAN](docs/autopilot/PLAN-resource-2026-11-30.md), D-667): 8 task; xong T-5237/5238/5239/5240 (#961/#962/#967/#964); nợ rà #964 (AUD-HAR-630…633) đã sửa; T-5241 và T-5244 huỷ (D-716); **mã điều phối CPU đã gỡ** (D-717, ADR-0126).
-10. **Chế độ quyền Auto** ([PLAN](docs/autopilot/PLAN-auto-mode-2026-12-04.md), D-719…D-723; [nghiên cứu](research/2026-12-04-auto-mode.md)): `T-5260`…`T-5273` mở; làm trước `T-5268` (guard không trả `allow` khi ở Auto) và `T-5265` (`merge_actor`).
+1. Theo dõi #1098 tới khi merge; sau mỗi merge, các nhánh sau phải **merge `origin/main` vào nhánh** (không rebase nhánh đã đẩy, không force-push).
+2. T-5301 → PR. Rồi T-5320 (850 🔴, hạn 2026-12-15) và T-5321 (689, `exec: deep`).
+3. Ghi nợ: `pr reviewed --head` nhận SHA không tồn tại (đã gặp ở #1093).
+4. Cổng ký (PLAN-harden §Cổng ký): `audit delta`, trả nợ review theo lô (`reviewer-alt` song song), chấp nhận có hạn các mục không sửa được kèm D-NNN, `loop verify --all`, `release-check --json`, `signoff-package` → `GO-NO-GO.md` → `release-sign`.
+5. Hạn: **2026-12-11** (705/709 — đã sửa #1090), 2026-12-15 (752, 790, 801–803, 808), 2026-12-31 (nợ 🟢 nhiều mục), **2027-01-21** (xét lại guard, sandbox Bash opt-in D-331/D-332, AUD-SEC-406/931/943/955/965). Chờ người: T-5275, T-5269/5270 (≥ 2026-12-18), T-5218, T-4007, `XT_STEWARD_TOKEN`, Dependabot security updates (RUNBOOK-PR-STEWARD §1).
+6. Giữ cổng: C901 ≤ 10, `mypy --strict`, coverage dòng + nhánh 100 %, `changelog-check`, trần byte (ADR-0043); `scripts/xt.py` ~23578 dòng, trần 23626 (mã mới ở mô-đun riêng); không `noqa`/pragma; nới trần chỉ bằng ADR.
 
 ## Quyết định
 > Chi tiết ở `docs/adr/` và `docs/autopilot/DECISIONS.md` (D-NNN); ở đây chỉ giữ điều chưa có nhà khác.
-- Khung = thư viện yêu cầu có ID + ghép blueprint + máy kiểm "xong" (ADR-0001); hook fail-open về luồng, fail-closed về hành động nguy hiểm (ADR-0002); blueprint theo quy mô S/M (ADR-0003/0004/0012).
-- Luật VN: Luật 91/2025/QH15 + NĐ 356/2025 (thay NĐ 13/2023 từ 01/01/2026); Luật ANM 116/2025 (01/07/2026). OWASP LLM Top 10 2026; EU AI Act Đ.50 áp dụng 02/08/2026. Mặc định OSI: OpenTofu, Valkey.
-- Repo khung: CPython ≥ 3.13, CI 3.15.2 (D-545, ADR-0094); `mypy --strict`; coverage 100 % (cả subprocess); `changelog-check`/`progress-check` trong `lint`; PROGRESS chỉ ghi SHA trên `main` (squash-merge). Tên: X-stored → X-Templates (ADR-0006/0007).
-- Commit/PR không ghi tên model hay URL phiên AI (LOOP-HARNESS-027); tag phát hành qua `release-tag.yml` — gọi bằng REST `workflow_dispatch` (`gh workflow run` cần GraphQL, bị chặn trong phiên).
-- Autopilot: tự duyệt (ADR-0008), một phiên (ADR-0009), phản hồi dự án đích (ADR-0010), cổng rỗng là đỏ (ADR-0011), `doctor --fix` đầu tiên; pha build/harden (ADR-0031), tối giản pha build (ADR-0033). Merge theo làn (ADR-0013…0032), steward (ADR-0027): merge ghim head, không auto-merge, không `merge-gate` (ADR-0036). Guard không hỏi người (ADR-0018/0019). Reviewer năng lực cao hơn người viết (D-161): cần review thì spawn agent mới và chỉ định `model`. Cấu hình agent theo loại việc, `max_rethink` 1/PR (ADR-0061).
-- Phiên nhiều lát: mỗi lát một nhánh từ `origin/main`, mở PR tuần tự; guard chặn force-push; sửa PR đang mở khi cây bẩn → worktree riêng.
-- Sửa thân PR (chân trang do máy chủ MCP gắn) từng kích `edited` → chỉ `pr-title.yml` nghe `edited`. Phiên khung không merge được PR ở repo khác → để `pr-steward` của dự án merge ghim head.
-- CI đã gỡ macOS (2026-10-17). Nợ chấp nhận: 4 MUST/module là phán đoán; số điều NĐ 356/2025 chưa đối chiếu bản gốc. D-142 chưa làm: tách `xt.py`, merge queue, reviewer LLM mọi PR, thu nhỏ guard. ADR-0075 lập kế hoạch song song worktree theo file (T-3850).
-- Coverage cục bộ < 100 % khi `coverage` cài ở site người dùng: hook chạy `python3 -I` nên tiến trình con không được đo — CI là cổng coverage (đo 2026-11-05).
+- D-752/753 (session-check, sandbox hướng 1, chưa bật), **D-754** (perm-check chỉ đọc; script cài do chủ chạy; agent/trình cài **không** ghi `~/.claude` hay `autoMode`, ADR-0127), **D-755** (PLAN-harden 11 task theo chủ đề), **D-756** (rollback canary thủ công ghi lý do `manual`, thiếu biên nhận ghim thì exit 2, chặn `XT_CANARY_*` ở `deploy_env_pass`).
+- **Chưa ghi D-NNN** (ghi ở PR sổ cuối đợt): AUD-HAR-725 (dự án đích để trống `tmp_prefix` thì `tmp-clean` từ chối exit 2, không ngầm dùng `xt-`; T-5298 đã merge); chấp nhận 752/721.
+- Khung = thư viện yêu cầu có ID + ghép blueprint + máy kiểm "xong" (ADR-0001); hook fail-open về luồng, fail-closed về hành động nguy hiểm (ADR-0002). CPython ≥ 3.13, CI 3.15.2 (ADR-0094); PROGRESS chỉ ghi SHA trên `main` (squash-merge). Commit/PR không ghi tên model hay URL phiên (LOOP-HARNESS-027).
+- Autopilot tự duyệt (ADR-0008), một phiên (ADR-0009); merge ghim head (ADR-0027/0036); guard không hỏi người (ADR-0018/0019); reviewer top-1 xhigh nhận `clean` với mọi người viết (ADR-0132); 🔴 sửa trong PR, 🟠/🟢 ghi nợ (ADR-0062).
+- **Vận hành đã học**: sổ quyết định chỉ sửa bằng Edit/`loop decide` (guard chặn Bash); lệnh Bash chia nhỏ, `git commit` ở lệnh riêng; bộ phân loại Auto đã chặn 4 lần, bị chặn là kết luận; `XT_DEVQ=off` đặt ở `.claude/settings.local.json` (gitignore) ở gốc repo và worktree `agent-aaa…` theo yêu cầu bỏ hàng đợi CPU — worktree khác cần tự đặt hoặc chạy `XT_DEVQ=off scripts/dev-task.sh …`; tải máy cao (load ~68/20 nhân khi ≥ 3 executor + gate) làm cổng commit hết giờ — tối đa 2 executor nặng cùng lúc; SHA sửa trong sổ audit ghi 8 ký tự và cập nhật sau mỗi rebase.
 
 ## Bàn giao phiên
-- 2026-12-06: #1077–#1084 đã merge (tài liệu agent Claude 5.5 → PRF-AGENT-024…026, máy merge CANCELLED, hand-back cũ T-5277, móc canary T-5279, bậc canary T-5255, nợ rà #1079/#1082). **Đang dở, chưa push** (worktree `.claude/worktrees/`): `feat/t5256-slo-gate` (T-5256; dựa nhánh T-5255 → `git rebase origin/main`) và `fix/debt-705-709` (AUD-HAR-705/709, hạn 2026-12-11) — `git worktree list`, đọc commit, chạy lại Gate, mở PR theo hàng đợi (`pr next`). Steward merge ngay khi CI xanh dù review chưa xong (#1082, #1084 như vậy): PR chạm đường production/cổng merge thì chờ review xong rồi mới `gh pr ready`. Còn 41 task `[ ]` ở 18 PLAN; chờ người: T-5275, T-5269/5270 (≥ 2026-12-18), T-5218, T-4007. `loop status` còn ghi T-5266/5274/5271/5277 chờ vì /tmp đầy — đã lỗi thời, `loop unblock`.
-- 2026-12-04: #1034–#1039 đã merge — huỷ T-5241/T-5244 và gỡ mã điều phối CPU (D-716/D-717), T-5229 lớp token cache (#1036), T-5230 quan sát nén (#1037), T-5218 phần giao thức (#1038), T-5231 giao thức phiên dài (#1039). Kế: chốt instance và chạy tám task (T-5218) cùng chuỗi 20 (T-5231) đều chờ chủ dự án duyệt ngân sách token; T-3853 (SPEC đã chốt, D-713). Mở: AUD-HAR-657, 670–672, 689, 691–693, 699, 700.
-- 2026-12-01: **3.39.0 đã phát hành** (tag `v3.39.0` ở `943ba624`, D-679). Audit delta: nợ chấp nhận hạn 2027-01-21 (D-678). `loop` BLOCKED: người `unblock`/`resolve`.
-- Cắt bản: CPython 3.15.2 (`dev-task.sh bootstrap`, `XT_PYTHON`); ký bằng `python3 scripts/xt.py release-sign --note …`.
-- Container mới: `scripts/dev-task.sh setup`; trước khi đẩy `gate-fast`, CI là cổng đầy đủ. Gate cục bộ: `coverage` và `pip` phải ở site-packages của `python3` (hook chạy `python3 -I`) — venv đầu PATH; G7 cần `fetch --unshallow --tags`; `release-check` chạy ở worktree sạch.
+- 2026-12-07 · SHA cuối trên `main`: `a9656b7a` (#1097) · nhánh làm việc: `chore/harden-ledger-1` (chậm hơn `main`) · PR mở: #1099. Worktree còn dở (đừng xoá): `t5295` (#1099), `t5301` (chưa push).
+- `loop status` (chạy lại để thấy trạng thái mới; bản trước còn ghi T-5291 vì ô tick nằm ở nhánh chưa merge): verdict continue, vòng harden bật, chờ việc nền đã hết hạn. Bộ phân loại Auto từ chối 4 lần (gần nhất 2026-12-06T07:00:28Z).
+- Cần người quyết: (a) chấp nhận có hạn AUD-HAR-752/721 và ghi D-NNN (phiên chính tự duyệt được, ADR-0008); (b) đã xong: người dùng bảo tiếp tục ngày 2026-12-07; (c) T-5287…T-5290 (perm-check) có giao `executor-deep` không.
+- Số đo PR (`pr stats --days 7`, đo 2026-12-06):
+
+| PR merge trong 7 ngày (từ 2026-11-29) | Giá trị |
+|---|---|
+| PR đã merge | 153 |
+| Lead time mở → merge (trung vị · P95) | 0.22 giờ · 3.75 giờ |
+| Run CI `pull_request` mỗi PR (trung vị · P95 · tổng) | 1 · 4 · 272 |
+| Run `failure` · `cancelled` (tỉ lệ) | 32 · 32 (24%) |
+| PR làn chuẩn (`xt-standard-lane`) | 34 |
+| PR revert | 0 |
+| Push (head SHA riêng biệt) mỗi PR (trung vị · P95 · tổng) | 1 · 3 · 253 |
+| PR xanh ngay lần push đầu | 107/153 (70%) |
+| Run `cancelled` cùng SHA với run khác | 11 |
+
+- Container mới: `scripts/dev-task.sh setup`; trước khi đẩy `gate-fast`, CI là cổng đầy đủ. Cắt bản: CPython 3.15.2 (`dev-task.sh bootstrap`), ký `python3 scripts/xt.py release-sign --note …`; `release-check` chạy ở worktree sạch, G7 cần `fetch --unshallow --tags`.
