@@ -15570,6 +15570,7 @@ def _checkout_index_targets(args: List[str]) -> List[str]:
     return ([prefix] if prefix else []) + [prefix + p for p in pos] + partial
 
 
+GIT_SHORT_OUT = frozenset("archive format-patch bugreport diagnose mailsplit".split())  # `-o F`: `git <lệnh> -h` 2.53
 GIT_WRITERS: Dict[str, Callable[[List[str]], List[str]]] = {
     "rm": _positionals,
     "mv": _positionals,
@@ -15591,6 +15592,7 @@ def write_targets(n: List[str], argv: List[str]) -> List[str]:
     """File mà lệnh có thể ghi/xoá: chuyển hướng, `sed -i`/`perl -i`, `tee`, cp/mv/install/ln, truncate/rm, `git rm/mv`,
     `git checkout-index --prefix`, thư mục bytecode của Python."""
     out = [argv[i + 1] for i, t in enumerate(argv[:-1]) if t in REDIRECTS] + _pycache_targets(n, argv)
+    out += _git_output_targets(n, argv)  # AUD-HAR-884
     name, args = (n[0], n[1:]) if n else ("", [])
     if name == "git" and args[:1] and args[0] in GIT_WRITERS:
         return out + GIT_WRITERS[args[0]](args[1:])
@@ -16008,17 +16010,15 @@ def _go_sign_asks(n: List[str], argv: List[str], targets: List[str], root: str, 
     return [GO_SIGN_BASH_WHY.format(t + (" — nguồn liên kết" if t in links else "")) for t in hits]
 
 
-def _git_output_targets(n: List[str]) -> List[str]:
-    """Tệp mà `git log|show|diff… --output[=]F` (viết tắt `--outp…`) ghi kết quả vào — nội dung (thông điệp commit) do
-    agent soạn được (AUD-SEC-804); lệnh khác → []."""
-    if n[:1] != ["git"]:
-        return []
-    out: List[str] = []
-    for k, a in enumerate(n[2:], start=2):
-        key, eq, val = a.partition("=")
-        if _long_match(key, ("--output",)):
-            out += [val] if eq else n[k + 1 : k + 2]
-    return out
+def _git_output_targets(n: List[str], argv: Optional[List[str]] = None) -> List[str]:
+    """Đích ghi như chuyển hướng (AUD-SEC-804, AUD-HAR-884/888): `--output[-directory]`, viết tắt, ở mọi lệnh con (đo git
+    2.53: log/show/diff/blame/rev-list… đều ghi, cả khi lỗi), `-o` (`GIT_SHORT_OUT`), `bundle create F`; tính từ `-C`."""
+    sub = n[1] if n[:1] == ["git"] and n[1:] else ""
+    pairs = [(a.partition("="), n[k + 1 : k + 2]) for k, a in enumerate(n[2:], 2)] if sub else []
+    out = [v for (k, eq, val), nx in pairs if _long_match(k, ("--output-directory",)) for v in ([val] if eq else nx)]
+    _, pos, vals = _parse_opts(n[2:] if sub else [], "o" if sub in GIT_SHORT_OUT else "", ("--version",))
+    out += [v for f, v in vals if f == "-o"] + (pos[1:2] if sub == "bundle" and pos[:1] == ["create"] else [])
+    return [t if t[:1] in "/~$" else posixpath.join(*_git_C_dirs(argv or []), t) for t in out]
 
 
 def _whole_delete(n: List[str]) -> bool:
@@ -16035,7 +16035,7 @@ def _named_write_hits(
     links = _go_link_sources(n)
     hits = [
         t
-        for t in dict.fromkeys([*targets, *_git_file_targets(n), *links, *_git_output_targets(n)])
+        for t in dict.fromkeys([*targets, *_git_file_targets(n), *links, *_git_output_targets(n, argv)])
         if any(match(x) or _go_glob_hit(x, match) for x in [t, *_where(t, root, cwd), *_real_targets(t, root, cwd)])
     ]
     return hits, links
