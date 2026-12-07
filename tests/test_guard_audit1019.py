@@ -3050,6 +3050,34 @@ class FinderFamilyClosedListTest(unittest.TestCase):
             with self.subTest(ctl=ctl[:20]):
                 self.assertEqual(self.decide(f"make CMD='{ctl}' run")[:2], (False, False))
 
+    def test_t5324_raw_scan_past_separators_like_find(self) -> None:
+        """T-5324 (AUD-HAR-851): chữ thô bfs/fd có `(`, `)`, `|`, `<`, `>`, `;` trong biểu thức (trong nháy, quét chữ bỏ
+        nháy) không mất phần hành động sau dấu đó — chặn như `find` cùng dạng; đối chứng thư mục con/chỉ đọc qua."""
+        pairs = (
+            ("foo 'bfs . ( -type f ) -delete'", "foo 'find . ( -type f ) -delete'"),
+            ("make CMD='bfs . \\( -name x \\) -delete' run", "make CMD='find . \\( -name x \\) -delete' run"),
+            ("make CMD=\"fd 'a|b' -X rm\" run", "make CMD=\"find . -name 'a|b' -exec rm {} +\" run"),
+            ("foo 'fd x<y . -X rm'", "foo 'find . -name x<y -exec rm {} +'"),
+            ("foo 'fd x>y . -x rm'", "foo 'find . -name x>y -exec rm {} ;'"),
+            ("make CMD='bfs . -name \\; -delete' run", "make CMD='find . -name \\; -delete' run"),
+            ("foo 'fdfind a;b -X rm'", "foo 'find . -name a;b -exec rm {} +'"),
+        )
+        for fam, find in pairs:
+            want = self.decide(find)
+            self.assertEqual(want, (True, True, "WIPE_OUTSIDE"), find)
+            with self.subTest(cmd=fam):
+                self.assertEqual(self.decide(fam), want)
+        for ctl in (
+            "foo 'bfs build ( -type f ) -delete'",
+            "foo 'bfs . ( -type f ) -print'",
+            "foo 'bfs . ( -type f ) -exec cat {} +'",  # chỉ đọc như find (D-154)
+            "foo 'fd x | sort'",
+            "foo 'fd -e py; ls'",
+            "fd x | grep -x y",  # không nháy: dấu nối thật, `-x` là của grep (lớp token đã đọc fd)
+        ):
+            with self.subTest(ctl=ctl):
+                self.assertEqual(self.decide(ctl)[:2], (False, False))
+
     def test_raw_scan_not_quadratic_for_family_words(self) -> None:
         root = str(self.root)
         for word in ("fd ", "bfs ", "fd -X rm "):
