@@ -46,6 +46,21 @@ PROMPTS = {
         "thiết kế dashboard với typography và bố cục phù hợp",
         "mở rộng màn hình trong design system đang có",
     ],
+    "ui-system": [
+        "chuẩn hóa token và tách design system từ UI hiện có",
+        "định nghĩa hợp đồng component với variants và trạng thái",
+        "kiểm drift và đồng bộ token giữa thiết kế và code",
+    ],
+    "ui-motion": [
+        "drawer bị nhảy trạng thái khi đóng mở nhanh, sửa chuyển động",
+        "thiết kế gesture kéo thả và animation khi thả tay",
+        "tinh chỉnh choreography và reduced motion cho chuỗi chuyển cảnh",
+    ],
+    "ux-flow": [
+        "soi luồng onboarding vì người mới bị lạc",
+        "rút ngắn thao tác checkout và kiểm khả năng hồi phục sau lỗi",
+        "cognitive walkthrough và kiến trúc thông tin cho luồng tìm kiếm",
+    ],
     "upgrade": ["nâng cấp dependencies lên bản mới nhất", "update dependencies vì runtime sắp hết hỗ trợ"],
     "migrate-db": ["đổi tên cột trong bảng users", "viết migration thêm index cho bảng lớn"],
     "incident": ["production sập, xử lý sự cố", "viết post-mortem cho sự cố hôm qua"],

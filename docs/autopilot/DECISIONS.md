@@ -2185,3 +2185,10 @@
 - Chọn: Thêm ui-design tự viết nạp theo tác vụ, dùng kiến thức trong khung và kiểm chứng ui-verify có phạm vi
 - Lý do (tiêu chí chất lượng cuối): Khung đã có token, states, a11y và cổng; khoảng trống là tổng hợp thiết kế, nhìn bản render và tiêu chí chất lượng theo brief. Chắt lọc nguồn đã đọc, giữ hợp đồng sản phẩm và kiểm độc lập bắt buộc; không biến heuristic thẩm mỹ thành chuẩn máy.
 - Đường lùi: Gỡ ui-design và các liên kết mới; giữ ui-verify, các module và cổng hiện có. Nguồn ngoài không được cài hay chạy.
+
+### D-775 · 2026-12-07T22:56:23+00:00 · Bổ sung skill UI/UX nào từ mục 06 của stored mà tăng năng lực thực thi và không tạo audit trùng?
+
+- Phương án: (1) Cài nhiều bộ skill thiết kế nguyên trạng và cho tất cả chạy mặc định · (2) Thêm ba skill chuyên biệt ui-system, ui-motion, ux-flow; diễn giải chọn lọc nguồn đã kiểm, giữ ui-design làm điểm vào và ui-verify làm nhà kiểm chứng
+- Chọn: Thêm ba skill chuyên biệt ui-system, ui-motion, ux-flow; diễn giải chọn lọc nguồn đã kiểm, giữ ui-design làm điểm vào và ui-verify làm nhà kiểm chứng
+- Lý do (tiêu chí chất lượng cuối): Các nguồn đã đọc chỉ ra ba khoảng trống khác nhau: contract và drift của design system, vòng đời chuyển động bị gián đoạn, nhận biết hành động và ma sát luồng. Tách trigger giúp chỉ nạp phần cần; kỹ thuật tinh chỉnh thị giác vào reference theo nhu cầu. Giữ quyền, cổng, schema và chính sách review hiện có.
+- Đường lùi: Hoàn tác ba skill, reference và liên kết mới; ui-design/ui-verify cùng bộ kiểm hiện hành vẫn dùng được. Không nhập executable, dataset hay asset của nguồn ngoài.

@@ -1,7 +1,7 @@
 ---
 title: Thiết kế và thực thi giao diện theo mục tiêu sử dụng
 kind: method
-updated: 2026-12-07
+updated: 2026-12-08
 ---
 
 # Thiết kế và thực thi giao diện theo mục tiêu sử dụng
@@ -84,16 +84,23 @@ Khi guideline của một sản phẩm mâu thuẫn yêu cầu tiếp cận, the
 | Tín hiệu của nhiệm vụ | Nhà của yêu cầu và kỹ thuật |
 |---|---|
 | Đổi/thêm màu, chữ, theme, component dùng chung | [Design system và token](design-system-and-tokens.md) |
+| Trích xuất/map token, contract, migration hoặc drift | `/ui-system`: [tiến hóa design system](design-system-evolution.md) |
+| Thứ bậc, spacing, typography hoặc chi tiết còn yếu | [Tinh chỉnh thị giác](visual-refinement.md) trong `/ui-design` |
+| Đường đi khó hiểu, nhiều thao tác, recovery hoặc IA | `/ux-flow`: [đánh giá luồng tác vụ](task-flow-evaluation.md) |
 | Loading, empty, error, success; thao tác ghi dữ liệu | [Trạng thái và phản hồi](ui-states-and-feedback.md) |
 | Form, validation, trường nhập | [Form và validation](../07-frontend/forms-and-validation.md) |
 | Bàn phím, focus, công nghệ trợ giúp | [Accessibility](accessibility.md) |
 | Bề rộng, dữ liệu tràn, bàn phím ảo, thiết bị cảm ứng | [Responsive](responsive-and-mobile-first.md) |
 | Nhãn, lỗi, tiếng Việt, i18n, nhập liệu IME | [Nội dung và microcopy](content-and-microcopy.md) |
 | Chuyển động hoặc hiệu ứng | [Chuyển động và chất lượng thị giác](motion-and-visual-quality.md) |
+| Motion bị ngắt, gesture hoặc phối hợp chuỗi | `/ui-motion`: [vòng đời tương tác](interaction-motion-workflow.md) |
 | Biểu đồ/KPI hoặc tính năng AI | [Trực quan dữ liệu](data-visualization.md) hoặc [AI UX](ai-ux.md) |
 | Render, dữ liệu phía client, điều hướng | [Render và routing](../07-frontend/rendering-and-routing.md), [state/data fetching](../07-frontend/state-and-data-fetching.md) |
 | Chậm tải/tương tác, bundle hoặc render tốn kém | [Hiệu năng web](../07-frontend/performance-web-vitals.md) |
 | Component nhiều trạng thái hoặc luồng xuyên màn | [Kiểm thử frontend](../07-frontend/frontend-testing.md), [E2E và a11y](../14-testing-quality/e2e-and-accessibility.md) |
+
+Các skill chuyên sâu là nhánh chọn theo nhiệm vụ, không thành chuỗi bắt buộc hoặc thêm lượt reviewer.
+Dùng brief và bằng chứng đã có; mở rộng màn hình theo hệ hiện tại vẫn bắt đầu bằng `/ui-design`.
 
 Với React/Next, kiểm phiên bản, compiler và kiến trúc hiện có trước khi áp dụng hướng dẫn. Đo điểm nghẽn;
 ưu tiên nguyên nhân như chuỗi request phụ thuộc không cần thiết, mã tải thừa hoặc ranh giới server/client

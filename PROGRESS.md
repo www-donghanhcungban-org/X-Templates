@@ -1,9 +1,10 @@
 # PROGRESS.md — Khung X-Templates
 
-> Giai đoạn hiện tại: G8 Vận hành & tiến hoá (khung 3.39.0, pha `harden` — D-136) · Cập nhật: 2026-12-07
+> Giai đoạn hiện tại: G8 Vận hành & tiến hoá (khung 3.39.0, pha `harden` — D-136) · Cập nhật: 2026-12-08
 
 ## Đang làm
 
+- **Bổ sung từ stored mục 06** (D-775, [ADR-0145](docs/adr/0145-focused-ui-ux-skills.md), cùng nhánh frontend): thêm `ui-system`, `ui-motion`, `ux-flow`, mirror và bốn method nạp theo nhiệm vụ; [nguồn, lựa chọn và bằng chứng](research/2026-12-08-stored-ui-ux-skills.md). Không đổi gate/schema/reviewer; chưa merge/phát hành, tiếp tục giữ hàng đợi PR hiện có.
 - **Nâng năng lực frontend/UI/UX** (D-774, [ADR-0144](docs/adr/0144-ui-design-capability.md), nhánh `feat/frontend-design-capability-20261207`): đã triển khai `ui-design`, nối `ui-verify`, method/brief/rubric và sửa tag a11y; [nghiên cứu và bằng chứng](research/2026-12-07-frontend-design-capability.md). Chưa merge/phát hành; chưa mở PR vì #1116 và #1117 còn mở (`LOOP-STOP-031`). Browser E2E và paired benchmark còn chưa xác nhận.
 - **Vòng harden một phiên** ([PLAN-harden-2026-12-06](docs/autopilot/PLAN-harden-2026-12-06.md), D-755). Đã merge T-5291…T-5301, T-5320 (#1107, 850 🔴, ADR-0140), T-5321 (#1101), T-5322 (#1102); main `968dd63f`. Tick + bằng chứng T-5293…T-5301, T-5320, T-5321 ở nhánh sổ `chore/harden-ledger-1` (chưa push).
 - **Đang dở:**

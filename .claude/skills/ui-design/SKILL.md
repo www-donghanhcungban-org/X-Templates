@@ -1,6 +1,6 @@
 ---
 name: ui-design
-description: Thiết kế và thực thi giao diện có chủ đích từ brief đến một luồng chạy được. Dùng khi xây màn hình mới, mở rộng thiết kế đang có, làm lại bố cục/typography, nâng chất lượng frontend hoặc người dùng nói "thiết kế UI/UX", "giao diện có bản sắc", "redesign", "làm dashboard dễ dùng" hay /ui-design. Chọn hướng thị giác theo sản phẩm, giữ design system hiện hữu, xây một lát hoàn chỉnh rồi kiểm bản render. Với yêu cầu chỉ kiểm giao diện đã chạy, dùng /ui-verify.
+description: Thiết kế và thực thi giao diện có chủ đích từ brief đến một luồng chạy được. Dùng khi xây màn hình mới, mở rộng thiết kế đang có, làm lại bố cục/typography, nâng chất lượng frontend hoặc người dùng nói "thiết kế UI/UX", "giao diện có bản sắc", "redesign", "làm dashboard dễ dùng" hay /ui-design. Chọn hướng thị giác theo sản phẩm, giữ design system hiện hữu, xây một lát hoàn chỉnh rồi kiểm bản render.
 argument-hint: "<màn hình hoặc luồng> [extend|refresh|redesign]"
 ---
 
@@ -11,6 +11,7 @@ Với màn hình/luồng mới, đổi định hướng hoặc chưa rõ cách c
 `<FW>/06-design-ux/interface-design-workflow.md`. Với sửa nhỏ đã rõ phạm vi, dùng các bước dưới đây;
 chỉ đọc phần phương pháp và reference cần để giải quyết điều còn thiếu.
 Đây là kỹ năng thực thi trong giai đoạn hiện tại; quyền, cổng và mốc duyệt vẫn theo dự án.
+Yêu cầu chỉ kiểm giao diện đã chạy dùng `/ui-verify`.
 
 ## 1. Hiểu bề mặt và phạm vi
 
@@ -41,14 +42,19 @@ chỉ đọc phần phương pháp và reference cần để giải quyết đi�
 | Tín hiệu | Nhà tham chiếu dưới `<FW>` |
 |---|---|
 | Màu/chữ/component/theme | `06-design-ux/design-system-and-tokens.md` |
+| Trích xuất/map token, contract, migration hoặc drift hệ thống | `/ui-system`; `06-design-ux/design-system-evolution.md` |
+| Tinh chỉnh hierarchy, spacing, typography hoặc chi tiết thị giác | `06-design-ux/visual-refinement.md` |
+| Đường đi khó hiểu, thao tác dài, recovery hoặc IA | `/ux-flow`; `06-design-ux/task-flow-evaluation.md` |
 | Dữ liệu, mutation, form | `06-design-ux/ui-states-and-feedback.md`, `07-frontend/forms-and-validation.md` |
 | Bàn phím, focus, responsive | `06-design-ux/accessibility.md`, `06-design-ux/responsive-and-mobile-first.md` |
 | Tiếng Việt và nhãn/lỗi | `06-design-ux/content-and-microcopy.md` |
-| Animation, biểu đồ hoặc AI | Đúng module tương ứng trong `06-design-ux/README.md` |
+| Motion bị ngắt, gesture hoặc phối hợp nhiều phần tử | `/ui-motion`; `06-design-ux/interaction-motion-workflow.md` |
+| Biểu đồ hoặc AI | Đúng module tương ứng trong `06-design-ux/README.md` |
 | Tải chậm, bundle, render | `07-frontend/performance-web-vitals.md`, đo trước khi tối ưu |
 
 Không tự thêm dependency/hiệu ứng chỉ để thể hiện kỹ thuật. Với React/Next, kiểm phiên bản và cấu hình
 trước khi chọn pattern; không rải memo hóa hay đổi stack khi chưa có căn cứ.
+Chỉ dùng skill chuyên sâu khớp việc còn thiếu; không chạy cả ba cho mọi task UI hoặc hỏi lại brief đã đủ.
 
 ## 4. Nhìn, sửa và chứng minh
 
