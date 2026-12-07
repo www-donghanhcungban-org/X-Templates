@@ -68,8 +68,8 @@ class GuardWorktreeEvidenceTest(unittest.TestCase):
         payload = {"tool_name": "Write", "tool_input": {"file_path": str(target), "content": "{}"}}
         return self.decide(root, payload, "edit", strict)
 
-    def bash(self, root: Path, cmd: str, strict: bool) -> Dict[str, Any]:
-        payload = {"tool_name": "Bash", "tool_input": {"command": cmd}, "cwd": str(root)}
+    def bash(self, root: Path, cmd: str, strict: bool, cwd: Path | None = None) -> Dict[str, Any]:
+        payload = {"tool_name": "Bash", "tool_input": {"command": cmd}, "cwd": str(cwd or root)}
         return self.decide(root, payload, "bash", strict)
 
     def assert_blocked(self, got: Dict[str, Any], what: str) -> None:
@@ -237,6 +237,65 @@ class GuardWorktreeEvidenceTest(unittest.TestCase):
         "test -v 'a[1]' && echo x > ../plain/.autopilot/s",  # chỉ số mảng chữ: đối chứng của luật backtick
         "git-worktree list && echo x > ../plain/.autopilot/s",  # dạng gạch nối, việc chỉ đọc
     )
+
+    # T-5324 (AUD-HAR-847/848): (thư mục chạy tương đối `base`, lệnh). 847: đối số chép/dời giải theo cwd của payload;
+    # `command cd`/`builtin cd`. 848: lệnh ngoài danh sách đóng `TREE_INERT` cùng lệnh ghi `.autopilot/` → dựng cây.
+    T5324_BLOCKED = (
+        (".", "mv sib w9 && echo x > w9/.autopilot/state.json"),  # cwd là thư mục cha của gốc
+        (".", "cp -r sib w9 && echo x > w9/.autopilot/state.json"),
+        ("main", "command cd .. && mv sib w9 && echo x > w9/.autopilot/state.json"),
+        ("main", "builtin cd .. && mv sib w9 && echo x > w9/.autopilot/state.json"),
+        ("main", "tar -C .. -cf - sib | tar -C ../w9 -xf - && echo x > ../w9/sib/.autopilot/state.json"),
+        (
+            "main",
+            'python3 -c \'import shutil; shutil.move("../sib", "../w9")\' && echo x > ../w9/.autopilot/state.json',
+        ),
+        ("main", "rename sib w9 ../sib && echo x > ../w9/.autopilot/state.json"),
+        ("main", "echo ../sib ../w9 | xargs mv && echo x > ../w9/.autopilot/state.json"),  # đối số từ stdin
+        ("main", "foo && echo x > ../plain/.autopilot/state.json"),  # lệnh chưa biết: có thể dựng cây
+        ("main", "PATH=./x cat README.md && echo x > ../plain/.autopilot/state.json"),  # gán đầu lệnh đổi lệnh chạy
+        ("main", "./x/echo hi && echo x > ../plain/.autopilot/state.json"),  # tên qua đường dẫn
+        ("main", "env -C .. mv sib main/w9 && echo x > w9/.autopilot/state.json"),  # trình bọc đổi thư mục
+        ("main", "LD_PRELOAD=./e.so nice -n 5 cat README.md && echo x > ../plain/.autopilot/s"),
+    )
+    T5324_ALLOWED = (
+        (".", "mv plain w9 && echo x > w9/.autopilot/state.json"),  # nguồn không phải cây cùng repo
+        ("main", "echo hi && mkdir -p ../plain/.autopilot && printf x > ../plain/.autopilot/s"),
+        ("main", "ls; cat README.md; echo x > ../plain/.autopilot/s"),
+        ("main", "if test -f README.md; then echo x > ../plain/.autopilot/s; fi"),
+        ("main", "for i in 1 2; do echo $i >> ../plain/.autopilot/s; done"),
+        ("main", "x=1 && /usr/bin/echo x | tee ../plain/.autopilot/s"),
+        ("main", "make && echo x > ../other/.autopilot/s"),  # repo khác: không qua luật dựng cây
+        ("main", "python3 -c 'print(1)' && echo x > notes.txt"),  # không ghi `.autopilot/`
+        ("main", "XT_FUZZ=1 git status && echo x > ../plain/.autopilot/s"),  # gán/trình bọc vô hại (bất biến fuzz)
+        ("main", "command echo hi; nice -n 5 mkdir -p ../plain/.autopilot; timeout 60 touch ../plain/.autopilot/s"),
+    )
+
+    def test_t5324_tree_moves_blocked(self) -> None:
+        for strict in (False, True):
+            for cwd, cmd in self.T5324_BLOCKED:
+                with self.subTest(cwd=cwd, cmd=cmd, strict=strict):
+                    self.assert_blocked(self.bash(self.main, cmd, strict, self.base / cwd), cmd)
+
+    def test_t5324_controls_allowed(self) -> None:
+        for strict in (False, True):
+            for cwd, cmd in self.T5324_ALLOWED:
+                with self.subTest(cwd=cwd, cmd=cmd, strict=strict):
+                    self.assertFalse(self.bash(self.main, cmd, strict, self.base / cwd)["blocked"], cmd)
+
+    def test_t5324_concurrent_cwds_match_serial(self) -> None:
+        """Thư mục chạy của payload đi qua contextvar: nhiều luồng, mỗi luồng một cwd, cho đúng kết quả nối tiếp."""
+        import concurrent.futures
+
+        cases = [*self.T5324_BLOCKED, *self.T5324_ALLOWED] * 3
+
+        def one(case: tuple[str, str]) -> bool:
+            return bool(self.bash(self.main, case[1], True, self.base / case[0])["blocked"])
+
+        serial = [one(c) for c in cases]
+        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+            self.assertEqual(list(pool.map(one, cases)), serial)
+        self.assertEqual(serial.count(True), 3 * len(self.T5324_BLOCKED))
 
     def test_layer_escapes_blocked_like_base(self) -> None:
         for strict in (False, True):
