@@ -304,6 +304,7 @@ CANARY_REASONS = ("slo_p95", "slo_error", "unknown_metrics", "shift_failed", "sm
 CANARY_FIELDS = frozenset(
     {"state", "subject", "percent", "window_minutes", "started", "decided", "reason", "by", "thresholds"}
 )
+CANARY_OPTIONAL = frozenset({"served_percent"})  # AUD-HAR-811: phần lưu lượng đã đặt, chỉ có khi khác `percent`
 CANARY_THRESHOLDS = frozenset({"p95_ms", "error_pct", "min_requests"})
 
 
@@ -328,13 +329,15 @@ def canary_problem(core: Core, canary: Any) -> str:
     """`envs.<E>.canary` (SPEC-l4-canary §2.6): null hoặc object đúng hình; "" = hợp lệ."""
     if canary is None:
         return ""
-    if not isinstance(canary, dict) or canary.keys() != CANARY_FIELDS:
+    if not isinstance(canary, dict) or not CANARY_FIELDS <= canary.keys() <= CANARY_FIELDS | CANARY_OPTIONAL:
         return "canary cần đúng các trường của SPEC-l4-canary §2.6"
     if canary["state"] not in CANARY_STATES or not core._deploy_subject_ok(canary["subject"]):
         return "canary có `state` hoặc `subject` sai"
     full = canary["state"] == "promoted"  # D-742: thăng cấp xong thì bản mới nhận 100%
     if not _whole(canary["percent"], 100 if full else 1, 100 if full else 50):
         return "canary cần `percent` 1–50 (100 khi `promoted`)"
+    if canary.get("served_percent", 100) != 100:
+        return "canary có `served_percent` ngoài giá trị 100"
     if not _whole(canary["window_minutes"], 1, 1440):
         return "canary cần `window_minutes` 1–1440"
     if canary["reason"] not in CANARY_REASONS or canary["by"] not in ("human", "agent", None):
@@ -493,13 +496,13 @@ def canary_config(core: Core, env: str, config: Mapping[str, str], slot: Doc) ->
     return _canary_settings(core, env, config)
 
 
-def _canary_shift(core: Core, driver: Any, config: Doc) -> int:
+def _canary_shift(core: Core, driver: Any, config: Doc) -> int | None:
     """`canary_shift_<E>` (§2.3 bước 3) chạy trong checkout đã duyệt, sau khi kiểm lại quyền như mọi tác động lên đích;
     kiểm hỏng (grant bị thu, chữ ký đổi) tính như lệnh hỏng để quay lui ngay. Đầu ra không lưu."""
     try:
         driver.before_effect("deploy")  # "deploy": kiểm cả quyền remote lẫn chữ ký GO trên nhánh chính (AUD-HAR-801)
     except (OSError, ValueError, core.DeployError):
-        return 1
+        return None  # lệnh không chạy: biên nhận không khai mã thoát (AUD-HAR-811)
     driver.touched = True  # từ đây đích có thể đã đổi: lần lùi sau không được coi là "chưa đụng đích"
     env = core.deploy_command_env(os.environ, driver.env_pass)
     env.update(
@@ -660,7 +663,8 @@ def rollback_events(core: Core, env: str, slot: Doc, receipt: Doc) -> list[Doc]:
 def rollback_env(core: Core, slot: Doc) -> dict[str, str]:
     """Biến canary cho `deploy rollback` khi đang canary (§2.3, D-749); trống ở đường thường."""
     canary = slot.get("canary") or {}
-    return canary_mode(canary["percent"]) if canary.get("state") == "canary" else {}
+    # `served_percent`: sau khi `canary_shift` 100% đạt, lưu lượng của bản mới là 100 dù `percent` vẫn là phần cấu hình
+    return canary_mode(canary.get("served_percent", canary["percent"])) if canary.get("state") == "canary" else {}
 
 
 def _block(core: Core, driver: Any) -> None:
@@ -838,6 +842,8 @@ def _gate_record(core: Core, driver: Any, ledger: Doc, run: Doc, receipt: Doc, d
         record = {**canary, "state": "rolled_back", "decided": receipt["finished"], "reason": reason}
     else:
         slot.update(current=None, previous=old, unknown=True)
+        if not run["reason"] and receipt["deploy"]["exit_code"] == 0:  # đã thăng cấp 100% rồi lùi hỏng: nhớ cho lần sau
+            slot["canary"] = {**canary, "served_percent": 100}
     events = [receipt]
     if record is not None:
         slot["canary"] = record
