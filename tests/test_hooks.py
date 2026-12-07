@@ -15918,6 +15918,11 @@ class XtFileFormsGuardTest(unittest.TestCase):
         ("python3 dist/xt.pyz pr x stage approve", "STAGE_APPROVE"),  # luật chữ: `stage` ở bất kỳ đâu sau tệp xt
         ("python3 dist/xt.pyz pr x release-sign", "GO_SIGN"),  # luật chữ của `release-sign`
         ("python3 -c \"import runpy, sys; sys.argv = ['x', 'stage']; runpy.run_path('dist/xt.pyz')\"", "STAGE_APPROVE"),
+        # T-5324 (AUD-HAR-806): nạp trong tiến trình nhận tên tệp như `XT_FILE_RE` (bản số, hoa thường, `.cpython-*.pyc`)
+        ("python3 -c \"import runpy; runpy.run_path('dist/xt-3.21.0.pyz')\"", "STAGE_APPROVE"),
+        ("python3 -c \"import runpy; runpy.run_path('dist/XT.PYZ')\"", "STAGE_APPROVE"),
+        ("python3 -c \"import runpy; runpy.run_path(r'dist\\Xt_v3.pyz')\"", "STAGE_APPROVE"),
+        ("python3 -c \"import runpy; runpy.run_path('build/xt.cpython-313.pyc')\"", "STAGE_APPROVE"),
     )
     PASSING = (
         "python3 dist/xt.pyz loop status",
@@ -15929,6 +15934,8 @@ class XtFileFormsGuardTest(unittest.TestCase):
         "python3 -m zipapp scripts -o dist/xt.pyz -m xt:main",
         "ls scripts/__pycache__/xt.cpython-313.pyc",
         "cat dist/xt.pyz",
+        "python3 -c \"import runpy; runpy.run_path('dist/xtra.pyz')\"",  # T-5324: đối chứng — tên không phải xt
+        "python3 -c \"import runpy; runpy.run_path('scripts/test_xt.py')\"",
     )
 
     def decide(self, cmd: str, policy: str) -> dict:
