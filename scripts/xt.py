@@ -15755,12 +15755,12 @@ def _deploy_artifact_ok(artifact: Any) -> bool:
     )
 
 
-def _deploy_step_ok(step: Any) -> bool:
+def _deploy_step_ok(step: Any, codes: tuple[type, ...] = (int,)) -> bool:
     return (
         isinstance(step, dict)
         and step.keys() == {"cmd_sha256", "exit_code"}
         and _deploy_sha256(step["cmd_sha256"])
-        and type(step["exit_code"]) is int
+        and type(step["exit_code"]) in codes
     )
 
 
@@ -15793,7 +15793,7 @@ def _deploy_receipt_problem(receipt: Any) -> str:
         return "`result` hoặc `subject` không hợp lệ"
     if not isinstance(receipt["artifacts"], list) or not all(map(_deploy_artifact_ok, receipt["artifacts"])):
         return "`artifacts` không hợp lệ"
-    if not _deploy_step_ok(receipt["deploy"]):
+    if not _deploy_step_ok(receipt["deploy"], (int, type(None))):  # None: lệnh không chạy (canary)
         return "`deploy` không hợp lệ"
     for key in ("smoke", "rollback"):
         if receipt[key] is not None and not _deploy_step_ok(receipt[key]):

@@ -215,7 +215,7 @@ Adapter tuỳ biến nhận thêm `XT_DEPLOY_ARTIFACT_ROOT` khi triển khai ho�
 ## 5. Dữ liệu
 `DEPLOYS.json`: `{"schema": 1, "envs": {"<E>": {"current": R|null, "previous": R|null, "unknown": bool}}, "events": [R…]}`.
 `R` = `{"env", "result": "deployed"|"rolled_back"|"rollback_failed"|"failed", "subject": {"head", "content", "digest"},
-"artifacts": [{"path", "sha256"}], "started", "finished", "deploy": {"cmd_sha256", "exit_code"}, "smoke": {…}|null,
+"artifacts": [{"path", "sha256"}], "started", "finished", "deploy": {"cmd_sha256", "exit_code"} (`exit_code` nhận `null` = lệnh không chạy vì kiểm quyền hỏng trước `canary_shift_<E>` lúc thăng cấp, SPEC-l4-canary), "smoke": {…}|null,
 "served_digest", "rollback": {…}|null, "previous_digest", "url", "runner": {"kind": "local"|"ci", "run_id", "run_url"},
 "session"}`. Không ghi biến môi trường, đầu ra lệnh hay bí mật vào sổ.
 
