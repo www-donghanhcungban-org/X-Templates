@@ -262,6 +262,13 @@ class DeployStatusTest(TmpRepoCase):
             ({"deploy": {**STEP, "exit_code": 1}}, "`deploy`"),
             ({"smoke": None}, "`smoke`"),
             ({"smoke": {**STEP, "exit_code": 1}}, "`smoke`"),
+            # AUD-HAR-877: `exit_code: null` chỉ hợp lệ ở `deploy`, và chỉ khi lùi (SPEC-factory-deploy §5)
+            ({"smoke": {**STEP, "exit_code": None}}, "`smoke` không hợp lệ"),
+            (
+                {"result": "rolled_back", "rollback": {**STEP, "exit_code": None}, "previous_digest": DIGEST},
+                "`rollback` không hợp lệ",
+            ),
+            ({"result": "failed", "deploy": {**STEP, "exit_code": None}, "served_digest": None}, "`deploy`"),
             ({"rollback": STEP}, "`rollback`"),
             ({"finished": "2026-11-14T11:59:59Z"}, "`finished`"),
             # AUD-TEST-110: cùng múi +07:00, `started` = `finished` — chỉ luật UTC bắt được (luật thứ tự không thấy)

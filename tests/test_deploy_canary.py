@@ -820,6 +820,35 @@ class CanaryGateTest(CanaryFixture):
         self.assertEqual(self.call(op="rollback")["result"], "rolled_back")
         self.assertEqual(self.modes()[before:], ["rollback canary 100", "smoke - -", "digest - -"])
 
+    def test_final_state_records_do_not_keep_served_percent(self):
+        # AUD-HAR-876: `served_percent` chỉ sống khi đang canary; lùi tay xong thì sổ và sự kiện cuối không còn khoá.
+        self.ready()
+        (self.state / "break-100").touch()
+        self.assertEqual(self.gate(1)["state"], "rollback_failed")
+        (self.state / "smoke-fail").unlink()
+        self.publish_fixture()
+        self.assertEqual(self.call(op="rollback")["result"], "rolled_back")
+        doc = self.ledger_doc()
+        self.assertEqual(doc["envs"]["prod"]["canary"]["state"], "rolled_back")
+        self.assertNotIn("served_percent", doc["envs"]["prod"]["canary"])
+        self.assertNotIn("served_percent", doc["events"][-1])
+
+    def test_interrupted_promotion_remembers_the_full_traffic(self):
+        # AUD-HAR-879: ngắt sau khi `canary_shift` 100% exit 0, trước `_gate_record`: sổ đã ghi `served_percent` nên
+        # `deploy rollback` gọi lại nhận 100, không phải phần cấu hình.
+        self.ready()
+        (self.state / "break-100").touch()
+        with mock.patch.object(xt, "_dev_restore", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                self.gate(1)
+        slot = self.ledger_doc()["envs"]["prod"]
+        self.assertEqual((slot["canary"]["state"], slot["canary"]["served_percent"]), ("canary", 100))
+        (self.state / "smoke-fail").unlink()
+        self.publish_fixture()
+        before = len(self.modes())
+        self.assertEqual(self.call(op="rollback")["result"], "rolled_back")
+        self.assertEqual(self.modes()[before:], ["rollback canary 100", "smoke - -", "digest - -"])
+
     def test_rollback_keeps_the_configured_percent_when_the_full_shift_failed(self):
         # Shift 100% hỏng → lưu lượng không chắc ở 100: giữ `canary_percent` như SPEC; sổ không thêm trường.
         self.ready()
@@ -970,6 +999,15 @@ class CanaryUnitTest(TestCase):
         self.assertEqual(xt_deploy.canary_problem(xt, promoted), "")
         self.assertEqual(xt_deploy.canary_problem(xt, {**base, "served_percent": 100}), "")  # AUD-HAR-811
         self.assertIn("served_percent", xt_deploy.canary_problem(xt, {**base, "served_percent": 10}))
+        for bad in (100.0, "100", True, None):  # AUD-HAR-875: chỉ số nguyên 100, như các trường số khác
+            with self.subTest(served_percent=bad):
+                self.assertIn("served_percent", xt_deploy.canary_problem(xt, {**base, "served_percent": bad}))
+        for state in ("promoted", "rolled_back", "halted", "halt_failed"):  # AUD-HAR-876: khoá chỉ có khi đang canary
+            with self.subTest(state=state):
+                done = {**base, "state": state, "percent": 100 if state == "promoted" else 10, "served_percent": 100}
+                done["decided"] = base["started"]
+                done["reason"] = "manual" if state == "rolled_back" else None
+                self.assertIn("served_percent", xt_deploy.canary_problem(xt, done))
         self.assertIn("đúng các trường", xt_deploy.canary_problem(xt, {**base, "extra": 1}))
         self.assertEqual(
             xt_deploy.rollback_env(xt, {"canary": {**base, "served_percent": 100}})["XT_CANARY_PERCENT"], "100"
