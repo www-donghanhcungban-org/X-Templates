@@ -72,7 +72,7 @@ Cấu hình mẫu (thêm vào `.claude/settings.json`; chỉ bật sau khi cài 
   "permissions": { "deny": ["Bash(dangerouslyDisableSandbox:true)"] }
 }
 ```
-Điều kiện bật (T-5286): (1) người chạy `sudo apt-get install socat` (agent không có `sudo`); (2) thử trong một phiên: `git`, `gh`, `python3` trong venv, `dev-task.sh gate-fast` qua `devq`, `merge-watch` đều chạy trong sandbox, nếu lệnh nào hỏng thì ghi vào `excludedCommands` với mẫu hẹp kèm lý do; (3) sau đó đặt `failIfUnavailable: true`.
+Điều kiện bật (T-5286): (1) người chạy `sudo apt-get install socat` (agent không có `sudo`); (2) thử trong một phiên: `git`, `gh`, `python3` trong venv, `dev-task.sh gate-fast`, `merge-watch` đều chạy trong sandbox, nếu lệnh nào hỏng thì ghi vào `excludedCommands` với mẫu hẹp kèm lý do; (3) sau đó đặt `failIfUnavailable: true`.
 Chưa xác minh: Python venv, `gh` đọc `~/.config/gh`, thứ tự PreToolUse hook với bộ phân loại Auto. `github.com` trong allowlist là mở rộng cần thiết cho `git push`/`gh` và có rủi ro domain fronting; guard vẫn chặn push nguy hiểm.
 
 ## 6. Tự chủ ở L4
