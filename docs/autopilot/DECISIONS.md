@@ -2171,3 +2171,10 @@
 - Chọn: Mở PR T-5332 ngay sau T-5326 (đã merge)
 - Lý do (tiêu chí chất lượng cuối): Hai lý do xếp sau của D-771 đã hết: T-5332 đã có ADR-0143 nên không trùng số, và T-5332 làm xong khi chỉ còn một executor nặng chạy. Tệp không giao với T-5330; ý 'xong mới làm' của chủ đã thoả vì T-5332 bắt đầu sau khi T-5326 xong. Chờ T-5330 (còn phủ thêm lệnh git) chỉ để PR nằm yên.
 - Đường lùi: Đặt lại sau: T-5330 trong PLAN; PR T-5332 chờ #T-5330 merge
+
+### D-773 · 2026-12-07T13:15:20+00:00 · SPEC-l4-canary 1.7 duyệt đổi served_percent nguyên/thời điểm ghi/exit_code null theo result (AUD-HAR-875…879, T-5329): chốt số quyết định
+
+- Phương án: (1) Duyệt theo D-NNN mới (phiên chính tự duyệt, ADR-0008) · (2) Chờ người duyệt riêng trước khi ghi số
+- Chọn: Duyệt theo D-NNN mới (phiên chính tự duyệt, ADR-0008)
+- Lý do (tiêu chí chất lượng cuối): Sửa chỉ làm đúng hợp đồng đã có ở SPEC-factory-deploy, không đổi phạm vi hay rủi ro bảo mật/pháp lý; review độc lập (reviewer, opus) đã APPROVE 0 mục chặn. Theo ADR-0008 phiên chính tự duyệt quyết định chuyên môn đã có bằng chứng, không cần chờ người.
+- Đường lùi: Đổi cột Duyệt của hàng 1.7 về D-NNN, lùi SPEC về 1.6 nếu sai

@@ -15792,7 +15792,7 @@ def _deploy_receipt_problem(receipt: Any) -> str:
         return "`result` hoặc `subject` không hợp lệ"
     if not isinstance(receipt["artifacts"], list) or not all(map(_deploy_artifact_ok, receipt["artifacts"])):
         return "`artifacts` không hợp lệ"
-    if not _deploy_step_ok(receipt["deploy"], (int, type(None))):  # None: lệnh không chạy (canary)
+    if not _deploy_step_ok(receipt["deploy"], _xd("deploy_codes", receipt["result"])):  # SPEC-factory-deploy §5
         return "`deploy` không hợp lệ"
     for key in ("smoke", "rollback"):
         if receipt[key] is not None and not _deploy_step_ok(receipt[key]):
