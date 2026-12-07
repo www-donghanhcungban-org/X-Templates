@@ -1318,6 +1318,13 @@
     "AUD-HAR-790",
     "AUD-HAR-808"
    ]
+  },
+  {
+   "reason": "Review T-5294/T-5296, sửa ở T-5323 (#1108): `claimed_at` của `worker status` (845) là đầu ra hiển thị của `xt_worker`, không phải quyết định guard/PR/CI; khoá lặp `merge_actor`/`merge_autonomy` ở bất kỳ phía nào (853) nằm ở `xt_merge_actor._repeated` đọc xt.yaml ở merge-base, đầu PR và đầu nhánh đích qua git, còn corpus `pr.json` chỉ nhận cờ `hard_key` đã tính sẵn; ca hồi quy: python3 -m unittest tests.test_merge_actor tests.test_worker_queue (fuzz merge 3 chiều của review: 9000 ca, 0 lọt).",
+   "ids": [
+    "AUD-HAR-845",
+    "AUD-HAR-853"
+   ]
   }
  ]
 }

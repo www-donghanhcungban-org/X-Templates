@@ -2115,3 +2115,38 @@
 - Chọn: A: thêm lý do manual vào CANARY_REASONS và SPEC; thiếu biên nhận ghim thì rollback exit 2 (fail-closed); từ chối mọi tên XT_CANARY_* từ môi trường người dùng
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1: sổ phải ghi đúng nguyên nhân (B ghi sai, mất bằng chứng); fail-closed khi thiếu biên nhận hợp P1 và luật cổng duyệt, không đoán đích quay về. Tiêu chí 2: khung và scripts cài trọn gói nên sổ có manual chỉ lệch với bản khung cũ chưa nâng, ghi ở CHANGELOG phần dự án đích. C thêm trường chưa có người dùng: để T-5257 quyết cùng halt.
 - Đường lùi: Đổi manual thành lý do sẵn có hoặc thêm by ở T-5257; gỡ chặn XT_CANARY_* khỏi deploy_env_pass
+
+### D-765 · 2026-12-07T03:33:31+00:00 · ADR-0139 (T-5295, guard lệnh dựng worktree): giữ phép nới tầng dữ liệu (cho qua chuỗi chỉ gồm lệnh in như echo 'git worktree add' && ...) hay bỏ, giữ chặn oan như base?
+
+- Phương án: (1) Giữ phép nới tầng dữ liệu, vá từng lối thoát reviewer tìm ra · (2) Bỏ phép nới, giữ chặn oan lệnh in chữ git worktree add cùng chuỗi ghi thư mục bằng chứng như base (danh sách đóng D-611)
+- Chọn: Bỏ phép nới, giữ chặn oan lệnh in chữ git worktree add cùng chuỗi ghi thư mục bằng chứng như base (danh sách đóng D-611)
+- Lý do (tiêu chí chất lượng cuối): (1) đúng và an toàn: ba lượt rà T-5295, mỗi lượt lộ một lối thoát mới của tầng chỉ-in: backtick trong chỉ số mảng ở cờ v của test/printf; backtick dựng gián tiếp qua ANSI-C, printf định dạng b, chỉ số đệ quy; gán đầu lệnh trước dấu hai chấm; tìm lệnh qua đường dẫn, PATH, LD_PRELOAD. Vá tiếp từng lối không giữ được hàng rào. (3) đơn giản, test được: guard mới là tập cha của base ở cả hai chính sách; chặn oan còn lại base cũng chặn.
+- Đường lùi: ADR mới thêm lại phép nới kèm bộ sinh biến thể phủ đủ bốn lớp lối thoát trên, so quyết định base/nhánh nới 0
+
+### D-766 · 2026-12-07T03:33:42+00:00 · AUD-HAR-689 (S-420 vế 2, T-5321): so phạm vi PR đã merge trước khi tick bằng cách nào, và T-5321 xong ở đâu khi chưa lệnh nào gọi note_pr?
+
+- Phương án: (1) A: worker ghi số PR, head, nhánh vào mục đăng ký worktree (note_pr); loop record so files: của assigned với file thật của PR qua REST; không chứng minh được PR đã merge thì không tick, không có đường git dự phòng · (2) B: so bằng merge-base cục bộ, không cần mạng · (3) C: bỏ yêu cầu S-420 vế 2 khỏi SPEC-factory-parallel
+- Chọn: A: worker ghi số PR, head, nhánh vào mục đăng ký worktree (note_pr); loop record so files: của assigned với file thật của PR qua REST; không chứng minh được PR đã merge thì không tick, không có đường git dự phòng
+- Lý do (tiêu chí chất lượng cuối): (1) đúng và an toàn: B sai khi main có commit chen giữa (diff merge-base không phải diff của PR); git cục bộ không chứng minh được PR đã merge nên A không có đường git dự phòng, chặt hơn dòng PLAN cũ (không mạng thì merge-base). C bỏ một bảo đảm SPEC đã duyệt. (2) đường lùi: mục không có pr (state cũ, cây tuần tự) giữ hành vi S-419. (3) T-5321 tick ở phạm vi đã giao (#1101: phần so và note_pr); lời gọi note_pr sau mỗi lần đẩy thuộc lát loop run --worktree của T-3853, AUD-HAR-689 giữ mở, hạn cùng T-3853.
+- Đường lùi: Bỏ nhánh so pr_scope ở loop record; mục đăng ký có pr quay về hành vi S-419
+
+### D-767 · 2026-12-07T03:33:49+00:00 · AUD-HAR-725 (T-5298): dự án đích để trống tmp_prefix thì tmp-clean làm gì, khi trống từng nghĩa là xt- trùng tiền tố của chính X-Templates?
+
+- Phương án: (1) Trống nghĩa là xt- (như cũ): dọn cả mục xt-* của khung và của dự án khác dùng tiền tố đó · (2) Trống thì tmp-clean từ chối, exit 2, đòi dự án khai tmp_prefix riêng · (3) Trống vẫn dùng xt-, doctor nhắc khai tiền tố
+- Chọn: Trống thì tmp-clean từ chối, exit 2, đòi dự án khai tmp_prefix riêng
+- Lý do (tiêu chí chất lượng cuối): (1) đúng và an toàn: /tmp dùng chung giữa các dự án trên cùng máy; ngầm dùng xt- xoá được tệp của X-Templates hay dự án khác, lệnh xoá phải có phạm vi khai rõ. (3) đơn giản, test được: một nhánh exit 2 có thông báo, không đoán. Đánh đổi: dự án đích phải khai một dòng tmp_prefix trước lần dọn đầu. Đã có ở 849f3402 (T-5298, #1092).
+- Đường lùi: Đặt tmp_prefix: xt- ở xt.yaml của dự án đích, hoặc trả mặc định xt- trong xt_tmpclean
+
+### D-768 · 2026-12-07T03:41:08+00:00 · AUD-HAR-752 (PR 1075 merge khi chưa review) và AUD-HAR-721 (concurrency pr-steward thay lượt chờ): xử lý thế nào ở cổng ký khi không tái hiện được?
+
+- Phương án: (1) Giữ mở, chặn ký tới khi tái hiện được · (2) Chấp nhận có hạn 2027-01-21: 752 kèm bằng chứng đã thu hẹp nguyên nhân và biện pháp đỡ; 721 chỉ ảnh hưởng merge_review: required · (3) Bác bỏ cả hai
+- Chọn: Chấp nhận có hạn 2027-01-21: 752 kèm bằng chứng đã thu hẹp nguyên nhân và biện pháp đỡ; 721 chỉ ảnh hưởng merge_review: required
+- Lý do (tiêu chí chất lượng cuối): (1) đúng: đo 2026-12-07: PR 1075 có merged_by www-donghanhcungban-org (tài khoản chủ); mọi merge của steward mang tài khoản donghanhcungban (PR 1096-1107); run pr-steward 19:06:33-19:06:54Z ghi review làn chuẩn, không run nào tới 19:09:05Z; không phiên Claude Code hay Codex cục bộ nào gọi lệnh merge trong 19:04-19:09:30Z; merge_actor lúc đó là steward nên phiên cục bộ không merge. Còn lại: thao tác của tài khoản chủ ngoài harness hoặc phiên cloud mang danh chủ; không có đường máy nào để sửa. Bác bỏ thì mất dấu ứng viên phiên cloud. (2) đường lùi: hạn 2027-01-21 xét lại; biện pháp đỡ: PR chạm cổng merge/guard/deploy giữ nháp tới khi review xong rồi mới ready. 721 là lập luận cơ chế, chưa đo, chỉ chạm merge_review: required (repo này optional).
+- Đường lùi: Mở lại hàng 752/721 về mở, thêm task tái hiện bằng steward giả hoặc nhật ký phiên cloud
+
+### D-769 · 2026-12-07T04:31:22+00:00 · AUD-HAR-689 (🟠, S-420 vế 2) còn mở tới khi T-3853 (loop run --worktree) gọi note_pr; cổng ký cần 0 🟠 mở (audit check --strict). Xử lý thế nào trong đợt harden này?
+
+- Phương án: (1) Giữ mở, chặn ký tới khi T-3853 xong · (2) Chấp nhận có hạn 2027-01-21 (hoặc cùng T-3853 nếu sớm hơn), kèm hệ quả đo được · (3) Kéo lát loop run --worktree của T-3853 vào đợt harden
+- Chọn: Chấp nhận có hạn 2027-01-21 (hoặc cùng T-3853 nếu sớm hơn), kèm hệ quả đo được
+- Lý do (tiêu chí chất lượng cuối): (1) đúng: hôm nay chưa lệnh nào gọi note_pr nên mục đăng ký không có pr, loop record giữ hành vi S-419: ghi ngoài files: chỉ cảnh báo (đã thấy khi tick T-5321); lệch phạm vi vẫn qua review và CI của chính PR, không có đường tick mà PR chưa merge vì tick chạy ở nhánh chính sau merge. Phần so khi có pr đã có mã và test (#1101, D-766). (2) đường lùi: hạn 2027-01-21 xét lại. (3) phạm vi: lát loop run --worktree là tính năng mới của PLAN-factory-e2e (D-718), kéo vào harden làm phình đợt; phương án 1 chặn ký vì một mục chỉ cảnh báo.
+- Đường lùi: Mở lại hàng 689 về mở; chặn ký tới khi T-3853 lát 3 merge
