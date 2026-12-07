@@ -2136,3 +2136,10 @@
 - Chọn: Trống thì tmp-clean từ chối, exit 2, đòi dự án khai tmp_prefix riêng
 - Lý do (tiêu chí chất lượng cuối): (1) đúng và an toàn: /tmp dùng chung giữa các dự án trên cùng máy; ngầm dùng xt- xoá được tệp của X-Templates hay dự án khác, lệnh xoá phải có phạm vi khai rõ. (3) đơn giản, test được: một nhánh exit 2 có thông báo, không đoán. Đánh đổi: dự án đích phải khai một dòng tmp_prefix trước lần dọn đầu. Đã có ở 849f3402 (T-5298, #1092).
 - Đường lùi: Đặt tmp_prefix: xt- ở xt.yaml của dự án đích, hoặc trả mặc định xt- trong xt_tmpclean
+
+### D-768 · 2026-12-07T03:41:08+00:00 · AUD-HAR-752 (PR 1075 merge khi chưa review) và AUD-HAR-721 (concurrency pr-steward thay lượt chờ): xử lý thế nào ở cổng ký khi không tái hiện được?
+
+- Phương án: (1) Giữ mở, chặn ký tới khi tái hiện được · (2) Chấp nhận có hạn 2027-01-21: 752 kèm bằng chứng đã thu hẹp nguyên nhân và biện pháp đỡ; 721 chỉ ảnh hưởng merge_review: required · (3) Bác bỏ cả hai
+- Chọn: Chấp nhận có hạn 2027-01-21: 752 kèm bằng chứng đã thu hẹp nguyên nhân và biện pháp đỡ; 721 chỉ ảnh hưởng merge_review: required
+- Lý do (tiêu chí chất lượng cuối): (1) đúng: đo 2026-12-07: PR 1075 có merged_by www-donghanhcungban-org (tài khoản chủ); mọi merge của steward mang tài khoản donghanhcungban (PR 1096-1107); run pr-steward 19:06:33-19:06:54Z ghi review làn chuẩn, không run nào tới 19:09:05Z; không phiên Claude Code hay Codex cục bộ nào gọi lệnh merge trong 19:04-19:09:30Z; merge_actor lúc đó là steward nên phiên cục bộ không merge. Còn lại: thao tác của tài khoản chủ ngoài harness hoặc phiên cloud mang danh chủ; không có đường máy nào để sửa. Bác bỏ thì mất dấu ứng viên phiên cloud. (2) đường lùi: hạn 2027-01-21 xét lại; biện pháp đỡ: PR chạm cổng merge/guard/deploy giữ nháp tới khi review xong rồi mới ready. 721 là lập luận cơ chế, chưa đo, chỉ chạm merge_review: required (repo này optional).
+- Đường lùi: Mở lại hàng 752/721 về mở, thêm task tái hiện bằng steward giả hoặc nhật ký phiên cloud
