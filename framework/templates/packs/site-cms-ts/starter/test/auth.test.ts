@@ -229,17 +229,34 @@ describe("giới hạn tần suất đăng nhập", () => {
     expect(limiter.allow("moi", 5001)).toBe(false);
   });
 
-  it("RateLimiter có trần số khoá: đầy thì từ chối khoá mới, khoá cũ vẫn đếm, hết hạn thì nhận lại", () => {
+  it("RateLimiter có trần số khoá: đầy thì đuổi khoá cũ nhất, khoá mới vẫn được nhận", () => {
     const limiter = new RateLimiter(2, 1000, 3);
     expect(limiter.allow("a", 0)).toBe(true);
     expect(limiter.allow("b", 1)).toBe(true);
     expect(limiter.allow("c", 2)).toBe(true);
-    expect(limiter.allow("d", 3)).toBe(false);
+    expect(limiter.allow("b", 3)).toBe(true);
+    expect(limiter.allow("b", 4)).toBe(false); // b vượt giới hạn
+    expect(limiter.allow("d", 5)).toBe(true); // đầy: đuổi "a" (cũ nhất), nhận "d"
     expect(limiter.size).toBe(3);
-    expect(limiter.allow("a", 4)).toBe(true);
-    expect(limiter.allow("a", 5)).toBe(false);
-    expect(limiter.allow("d", 1000)).toBe(true); // "a" hết hạn, chỗ trống
+    expect(limiter.allow("b", 6)).toBe(false); // khoá còn trong bảng vẫn đếm tiếp
+    expect(limiter.allow("a", 7)).toBe(true); // "a" bị đuổi: cửa sổ mới; đuổi "b"
     expect(limiter.size).toBe(3);
+  });
+
+  it("RateLimiter: tràn bảng bằng khoá lạ không khoá được người dùng hợp lệ", () => {
+    const limiter = new RateLimiter(10, 60_000);
+    for (let i = 0; i < 2 * MAX_RATE_KEYS; i++) limiter.allow(`lạ${i}`, 1);
+    expect(limiter.size).toBe(MAX_RATE_KEYS);
+    expect(limiter.allow("admin", 2)).toBe(true); // yêu cầu đầu của quản trị viên sau đợt tràn
+    expect(limiter.allow("admin", 3)).toBe(true);
+  });
+
+  it("RateLimiter: đồng hồ lùi không giữ khoá quá hạn", () => {
+    const limiter = new RateLimiter(1, 1000);
+    expect(limiter.allow("a", 1000)).toBe(true);
+    expect(limiter.allow("b", 0)).toBe(true); // đồng hồ lùi: "b" chèn sau "a" mà start nhỏ hơn
+    expect(limiter.allow("b", 1)).toBe(false);
+    expect(limiter.allow("b", 1500)).toBe(true); // "b" hết hạn dù "a" ở đầu bảng còn hạn
   });
 
   it("RateLimiter dọn khoá hết hạn theo thời gian, mỗi lần gọi chỉ tốn khấu hao O(1)", () => {
@@ -259,11 +276,11 @@ describe("giới hạn tần suất đăng nhập", () => {
     expect(again.allow("x", 1001)).toBe(false);
   });
 
-  it("đầy 10 000 khoá mới → 429 cho khoá lạ, không quét cả bảng mỗi lần", () => {
+  it("đầy 10 000 khoá → khoá lạ vẫn được nhận, không quét cả bảng mỗi lần", () => {
     const limiter = new RateLimiter(1, 60_000);
     for (let i = 0; i < MAX_RATE_KEYS; i++) limiter.allow(`k${i}`, 0);
     const started = performance.now();
-    for (let i = 0; i < 20_000; i++) expect(limiter.allow(`lạ${i}`, 1)).toBe(false);
+    for (let i = 0; i < 20_000; i++) expect(limiter.allow(`lạ${i}`, 1)).toBe(true);
     expect(limiter.size).toBe(MAX_RATE_KEYS);
     expect(performance.now() - started < 5_000).toBe(true); // bậc hai cũ: hàng chục giây
   });

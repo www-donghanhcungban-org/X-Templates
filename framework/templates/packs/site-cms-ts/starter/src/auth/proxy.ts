@@ -147,10 +147,12 @@ function stateCookie(value: string, maxAge: number): string {
   return `${STATE_COOKIE}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`;
 }
 
-// Trần số khoá. Map giữ thứ tự chèn và mỗi khoá chỉ được chèn lại sau khi xoá, nên thứ tự chèn = thứ tự `start`:
-// dọn khoá hết hạn chỉ cần đi từ đầu bảng đến khoá đầu tiên còn hạn (khấu hao O(1) mỗi lần gọi, không quét cả bảng).
-// Bảng đầy mà chưa khoá nào hết hạn → từ chối khoá MỚI (429), khoá đã có vẫn đếm tiếp: thà chặn tạm khách lạ trong
-// một cửa sổ còn hơn để bộ nhớ phình vô hạn hoặc bỏ giới hạn cho kẻ tràn bảng.
+// Trần số khoá. Map giữ thứ tự chèn và mỗi khoá chỉ được chèn lại sau khi xoá, nên (khi đồng hồ không lùi) thứ tự
+// chèn = thứ tự `start`: dọn khoá hết hạn chỉ cần đi từ đầu bảng đến khoá đầu tiên còn hạn (khấu hao O(1) mỗi lần
+// gọi, không quét cả bảng). Mỗi khoá vẫn được kiểm hết hạn riêng khi gọi tới, nên đồng hồ lùi không giữ khoá quá hạn.
+// Bảng đầy → đuổi khoá cũ nhất rồi nhận khoá mới. Không từ chối khoá mới: kẻ có nhiều địa chỉ làm đầy bảng sẽ khoá
+// được người dùng hợp lệ (đo: 167 khoá mới/giây làm quản trị viên nhận 429 mọi lần), còn đuổi khoá cũ thì bộ nhớ vẫn
+// có trần và kẻ muốn reset bộ đếm của mình bằng cách này vốn đã có đủ khoá để vượt giới hạn theo từng khoá.
 export const MAX_RATE_KEYS = 10_000;
 
 export class RateLimiter {
@@ -167,9 +169,16 @@ export class RateLimiter {
 
   allow(key: string, now: number): boolean {
     this.#sweep(now);
-    const hit = this.#hits.get(key);
+    let hit = this.#hits.get(key);
+    if (hit !== undefined && now - hit.start >= this.#windowMs) {
+      this.#hits.delete(key);
+      hit = undefined;
+    }
     if (hit === undefined) {
-      if (this.#hits.size >= this.#maxKeys) return false;
+      if (this.#hits.size >= this.#maxKeys) {
+        const oldest = this.#hits.keys().next().value;
+        if (oldest !== undefined) this.#hits.delete(oldest);
+      }
       this.#hits.set(key, { start: now, count: 1 });
       return true;
     }
