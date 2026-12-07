@@ -7849,6 +7849,9 @@ def _pr_rest_details(
     if not isinstance(head, dict):
         raise PrInputError(f"JSON của PR #{n} không đọc được: thiếu `head`")
     sha = str(head.get("sha", ""))
+    project, base_ref = project_dir(), (pr.get("base") or {}).get("ref")
+    if local_check:  # phiên agent fetch nhánh đích trước mọi bộ đọc chính sách; `_merge_eval` dùng lại (AUD-HAR-861)
+        importlib.import_module("xt_merge_actor").refresh_base(sys.modules[__name__], project, base_ref, True)
     merge_state = str(pr.get("mergeable_state") or "unknown").upper()
     reviews = _gh_items(f"{repo}/pulls/{n}/reviews?per_page=100")
     runs = [
@@ -7865,8 +7868,7 @@ def _pr_rest_details(
     files = _gh_items(f"{repo}/pulls/{n}/files?per_page=100")
     # Làn derived (ADR-0087): chỉ PR chạm docs/derived/ mới hỏi thêm API; nội dung đọc như dữ liệu, không chạy mã PR.
     derived = _derived().lane(sys.modules[__name__], repo, pr, files) if DERIVED_MODULE.is_file() else None
-    project = project_dir()
-    cfg = review_config(project, _pr_policy_ref(project, (pr.get("base") or {}).get("ref")))
+    cfg = review_config(project, _pr_policy_ref(project, base_ref))
     marks = _published_marks(repo, n, cfg.get("review_identity", ""))
     mergeable = pr.get("mergeable")  # REST: true · false · null (GitHub đang tính)
     raw_base = pr.get("base")
@@ -13011,20 +13013,18 @@ def pr_title_check_off(base: Path, ref: Optional[str]) -> bool:
     )
 
 
-def _merge_eval(pr: Dict[str, Any], local: bool = False) -> Tuple[Dict[str, Any], List[str]]:
-    """(quyết định, ghi chú cấu hình) của `merge-check` cho PR đã đọc — dùng chung với `pr next`/steward. `local`: đọc thêm
-    sổ review cục bộ của PR, chỉ để chặt hơn (D-104) — `merge-check` của phiên; steward chạy ở CI, không có sổ."""
+def _merge_eval(pr: Dict[str, Any], local: bool = False, refresh: bool = True) -> Tuple[Dict[str, Any], List[str]]:
+    """(quyết định, ghi chú cấu hình) của `merge-check` cho PR đã đọc — dùng chung với `pr next`/steward. `local`: thêm sổ
+    review cục bộ, chỉ chặt hơn (D-104; steward ở CI không có sổ). `refresh=False`: app chỉ đọc không fetch (AUD-HAR-864)."""
     ma = importlib.import_module("xt_merge_actor")  # phiên agent fetch nhánh đích trước khi đọc chính sách (T-5323)
-    stale = ma.refresh_base(sys.modules[__name__], project_dir(), pr.get("baseRefName"))
+    stale = ma.refresh_base(sys.modules[__name__], project_dir(), pr.get("baseRefName")) if refresh else ""
     ref = _pr_policy_ref(project_dir(), pr.get("baseRefName"))
     if pr_title_check_off(project_dir(), ref):  # dự án không theo Conventional Commits (review #140)
         pr = {k: v for k, v in pr.items() if k != "title"}
     autonomy, notes = merge_autonomy_level(project_dir(), ref)
     hard_auto, hard_notes = merge_hard_mode(project_dir(), ref)
     phase, phase_notes = delivery_phase(project_dir(), ref)
-    if phase == "build" and {"xt.yaml", project_prefix() + "xt.yaml"} & set(
-        _risky_paths(pr)
-    ):  # kể cả tên cũ, dự án con
+    if phase == "build" and {"xt.yaml", project_prefix() + "xt.yaml"} & set(_risky_paths(pr)):  # cả tên cũ, dự án con
         # steward chạy trên checkout nhánh đích: "cây làm việc" = nhánh đích, không thấy xt.yaml của PR — PR tự đổi pha
         # (#213: build → harden) từng merge như build. PR đụng xt.yaml luôn tính harden (review #213, D-137).
         phase, phase_notes = "harden", [*phase_notes, "PR sửa xt.yaml — tính pha harden (D-137)"]
@@ -13036,9 +13036,8 @@ def _merge_eval(pr: Dict[str, Any], local: bool = False) -> Tuple[Dict[str, Any]
         else []
     )
     immediate = immediate_effect_paths(project_dir(), ref, list(_risky_paths(pr)), project_prefix())
-    if (
-        immediate
-    ):  # tính pha harden như PR sửa xt.yaml (D-137): không hoãn review ở pha build, mọi bên đọc cùng pha (ADR-0095)
+    # tính pha harden như PR sửa xt.yaml (D-137): không hoãn review ở pha build, mọi bên đọc cùng pha (ADR-0095)
+    if immediate:
         phase = "harden"
         phase_notes = [*phase_notes, f"{IMMEDIATE_NOTE}: {', '.join(sorted(set(immediate))[:3])}"]
     risk = [*risk, *map(glob.escape, protected)]  # đường dẫn literal (route `[id]`) không là glob; chỉ đòi review

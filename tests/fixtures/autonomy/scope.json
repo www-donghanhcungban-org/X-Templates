@@ -1325,6 +1325,13 @@
     "AUD-HAR-845",
     "AUD-HAR-853"
    ]
+  },
+  {
+   "reason": "Rà #1108, sửa ở T-5327: thứ tự fetch nhánh đích trước `review_config` (861) nằm ở `_pr_rest_details`/`xt_merge_actor.refresh_base` đọc ref theo dõi qua git trong một tiến trình `merge-check`, còn corpus `pr.json` nhận `reviewIdentity`/dấu review đã tính sẵn; điều kiện lùi sang `master` của trần worker (862) là đọc remote bằng `git fetch`/`ls-remote` trong `xt_worker.committed_keys`, không phải quyết định guard/PR/CI; ca hồi quy: python3 -m unittest tests.test_merge_actor tests.test_worker_queue.",
+   "ids": [
+    "AUD-HAR-861",
+    "AUD-HAR-862"
+   ]
   }
  ]
 }

@@ -128,21 +128,47 @@ def has_steward(runtime: ModuleType, base: Path) -> bool:
 STALE = "không fetch được nhánh đích `{branch}` từ origin — chính sách merge trên remote chưa xác minh, người merge (T-5323)"
 STALE_KEY = "base_stale"  # lý do `refresh_base` trong quyết định của `_merge_eval`; chỉ chặn khi phiên tự merge
 NO_PROMPT = {"GIT_TERMINAL_PROMPT": "0"}  # fetch không treo đợi mật khẩu (như `local_merge_conflicts`)
+NO_SSH_PROMPT = "ssh -o BatchMode=yes"  # remote `git@…`: ssh không hỏi passphrase/host key (AUD-HAR-867)
+_FRESH: dict[tuple[str, str], str] = {}  # (thư mục dự án, nhánh đích) → kết quả fetch của lần đọc PR đang dở
 
 
-def refresh_base(runtime: ModuleType, base: Path, branch: object) -> str:
+def fetch_env(runtime: ModuleType, base: Path) -> dict[str, str]:
+    """Môi trường cho `git fetch`/`ls-remote` chạy không người (nhánh đích, trần worker): không hỏi mật khẩu qua terminal;
+    ssh ở chế độ batch chỉ khi người dùng chưa chọn lệnh ssh nào — `GIT_SSH_COMMAND` vắng, `GIT_SSH` vắng và
+    `core.sshCommand` của repo `base` rỗng/không đọc được. Biến `GIT_SSH_COMMAND` thắng cả `core.sshCommand` lẫn `GIT_SSH`,
+    nên chèn nó khi người dùng đã chọn sẽ đè lựa chọn đó và làm fetch hỏng (review T-5327)."""
+    env = {**os.environ, **NO_PROMPT}
+    if env.get("GIT_SSH_COMMAND") or env.get("GIT_SSH"):
+        return env
+    chosen = runtime._git(base, "config", "--get", "core.sshCommand")
+    return env if chosen.returncode == 0 and chosen.stdout.strip() else {**env, "GIT_SSH_COMMAND": NO_SSH_PROMPT}
+
+
+def refresh_base(runtime: ModuleType, base: Path, branch: object, keep: bool = False) -> str:
     """Phiên agent đọc chính sách merge (`merge_actor`, `merge_hard_exceptions`, `merge_autonomy`…) từ ref theo dõi
     `origin/<nhánh đích>` (`_pr_policy_ref`): fetch đúng nhánh đó trước — chủ siết trên remote mà phiên chưa fetch thì bản
     cũ cho `merge` (lô B delta 2026-12-07, cùng lớp AUD-SEC-625/637). Không phải phiên agent (steward trên CI checkout
     mới; người ở terminal) hoặc repo không có remote `origin` (không có ref theo dõi nào để cũ) → không fetch, "". Fetch
-    lỗi → lý do; `mark_stale` gắn vào quyết định, `hold_stale`/`on_next` giữ người khi phiên tự merge (fail-closed)."""
+    lỗi → lý do; `mark_stale` gắn vào quyết định, `hold_stale`/`on_next` giữ người khi phiên tự merge (fail-closed).
+    `keep` (đọc PR có kiểm cục bộ, trước `review_config` — AUD-HAR-861): luôn fetch và nhớ kết quả theo (dự án, nhánh);
+    lần gọi kế không `keep` (`_merge_eval` của cùng lần đọc) dùng kết quả đó một lần thay vì fetch lại. Nhớ một lần chứ
+    không suốt tiến trình: `merge-watch` gọi `merge-check` lặp trong cùng tiến trình, mỗi vòng phải fetch mới."""
+    name = str(branch or "main")
+    key = (str(base), name)
+    if not keep and key in _FRESH:
+        return _FRESH.pop(key)
+    why = _fetch_base(runtime, base, name)
+    if keep:
+        _FRESH[key] = why
+    return why
+
+
+def _fetch_base(runtime: ModuleType, base: Path, name: str) -> str:
     if not runtime.agent_session() or runtime._git(base, "remote", "get-url", "origin").returncode != 0:
         return ""
-    name = str(branch or "main")
     spec = f"+refs/heads/{name}:refs/remotes/origin/{name}"
-    env = {**os.environ, **NO_PROMPT}
-    fetched = runtime._git(base, "fetch", "-q", "--no-tags", "origin", spec, env=env).returncode == 0
-    return "" if fetched else STALE.format(branch=name)
+    got = runtime._git(base, "fetch", "-q", "--no-tags", "origin", spec, env=fetch_env(runtime, base))
+    return "" if got.returncode == 0 else STALE.format(branch=name)
 
 
 def mark_stale(decision: dict[str, Any], why: str) -> dict[str, Any]:
