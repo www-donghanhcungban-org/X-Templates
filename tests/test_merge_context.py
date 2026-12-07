@@ -14,6 +14,9 @@ import cpu_budget
 from test_merge_target_binding import HOST, PR, SLUG, RouteDouble, pr_url
 from test_xt_cli import TmpRepoCase, run_main, xt
 import xt_merge_intent
+from nonet import no_base_fetch
+
+setUpModule = no_base_fetch  # fixture `origin` giả không fetch thật trong phiên agent (T-5323)
 
 
 class MergeContextTest(TmpRepoCase):

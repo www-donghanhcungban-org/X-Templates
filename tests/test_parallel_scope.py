@@ -108,6 +108,43 @@ class RegisteredWorktreeTest(Repo):
         self.assertIn("ngoài phạm vi: src/b/x.ts", ev["output_tail"])
         self.assertIn("- [ ] `T-001`", (wt / PLAN_REL).read_text(encoding="utf-8"))
 
+    def test_loop_init_keeps_registered_worktrees(self) -> None:
+        """Lô F delta 2026-12-07 (T-5323): `loop init` (đợt mới hay `--force`) ở cây chính thay state nhưng phải mang bảng
+        `worktrees` — mất bảng thì worktree đã đăng ký thành cây tuần tự: file ngoài phạm vi chỉ còn ghi chú, task được
+        tick (mất S-420 vế 2). Ca được phép (đúng phạm vi) vẫn xanh."""
+        wt = self.worktree("lat-a", ["T-001"])
+        write(wt / "src" / "a" / "y", "ok\n")
+        write(wt / "PROGRESS.md", "sổ\n")
+        write(self.main / "docs" / "autopilot" / "PLAN-next.md", PLAN)
+        table = (xt.read_state(self.main) or {})[PAR.STATE_KEY]
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            self.assertEqual(xt.main(["loop", "init", "--plan", PLAN_REL, "--force"]), 0)  # cùng PLAN: mang
+        self.assertEqual((xt.read_state(self.main) or {}).get(PAR.STATE_KEY), table)
+        code, _out, ev = self.record(wt)
+        self.assertEqual(
+            (code != 0, ev.get("worktree") is not None, ev.get("scope_outside")), (True, True, ["PROGRESS.md"])
+        )
+        self.assertIn("- [ ] `T-001`", (wt / PLAN_REL).read_text(encoding="utf-8"))
+        (wt / "PROGRESS.md").unlink()
+        self.assertEqual(self.record(wt)[0], 0)  # đối chứng: chỉ file trong phạm vi
+
+    def test_loop_init_on_another_plan_drops_worktree_table(self) -> None:
+        """Review T-5323 🟠: mục đăng ký so theo ID task, PLAN đợt mới đánh số lại từ T-001 — mang bảng sang PLAN khác làm
+        `loop record` T-001 mới đỏ vì S-420 (không đọc được PLAN mới ở `base`) mà guard chặn sửa tay. `loop init` sang PLAN
+        khác bỏ bảng và in một dòng báo; cùng PLAN thì mang (ca trên)."""
+        self.worktree("lat-a", ["T-001"])
+        write(self.main / "docs" / "autopilot" / "PLAN-next.md", PLAN)
+        out = io.StringIO()
+        with redirect_stdout(out), redirect_stderr(out):
+            self.assertEqual(xt.main(["loop", "init", "--plan", "docs/autopilot/PLAN-next.md", "--force"]), 0)
+        self.assertNotIn(PAR.STATE_KEY, xt.read_state(self.main) or {})
+        self.assertIn(f"Bỏ bảng worktree đã đăng ký của PLAN cũ {PLAN_REL} (1 mục)", out.getvalue())
+        w, state = xt.addon("worker"), {"plan": PLAN_REL}
+        self.assertEqual(w.carry_worktrees(xt, {"plan": "x", PAR.STATE_KEY: {}}, state), [])  # bảng rỗng
+        no_par = unittest.mock.Mock(addon=lambda _name: None)  # bộ cài không có xt_parallel
+        self.assertEqual(w.carry_worktrees(no_par, {"plan": PLAN_REL, PAR.STATE_KEY: {"g": {}}}, state), [])
+        self.assertEqual(state, {"plan": PLAN_REL})  # không mang, không báo
+
     def test_s401_committed_change_since_base_counts(self) -> None:
         """Phép so tính từ điểm rẽ nhánh: file ngoài phạm vi đã commit trong worktree vẫn bị bắt."""
         wt = self.worktree("lat-a", ["T-001"])
