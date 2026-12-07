@@ -4,6 +4,7 @@
 
 ## Đang làm
 
+- **Nâng năng lực frontend/UI/UX** (D-774, [ADR-0144](docs/adr/0144-ui-design-capability.md), nhánh `feat/frontend-design-capability-20261207`): đã triển khai `ui-design`, nối `ui-verify`, method/brief/rubric và sửa tag a11y; [nghiên cứu và bằng chứng](research/2026-12-07-frontend-design-capability.md). Chưa merge/phát hành; chưa mở PR vì #1116 và #1117 còn mở (`LOOP-STOP-031`). Browser E2E và paired benchmark còn chưa xác nhận.
 - **Vòng harden một phiên** ([PLAN-harden-2026-12-06](docs/autopilot/PLAN-harden-2026-12-06.md), D-755). Đã merge T-5291…T-5301, T-5320 (#1107, 850 🔴, ADR-0140), T-5321 (#1101), T-5322 (#1102); main `968dd63f`. Tick + bằng chứng T-5293…T-5301, T-5320, T-5321 ở nhánh sổ `chore/harden-ledger-1` (chưa push).
 - **Đang dở:**
   1. **#1108** (T-5323) đã merge `41642557`; nợ rà → AUD-HAR-861…867 (861/862 🟠 → T-5327, worktree `t5327`, dòng PLAN chưa commit).

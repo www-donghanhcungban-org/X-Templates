@@ -2178,3 +2178,10 @@
 - Chọn: Duyệt theo D-NNN mới (phiên chính tự duyệt, ADR-0008)
 - Lý do (tiêu chí chất lượng cuối): Sửa chỉ làm đúng hợp đồng đã có ở SPEC-factory-deploy, không đổi phạm vi hay rủi ro bảo mật/pháp lý; review độc lập (reviewer, opus) đã APPROVE 0 mục chặn. Theo ADR-0008 phiên chính tự duyệt quyết định chuyên môn đã có bằng chứng, không cần chờ người.
 - Đường lùi: Đổi cột Duyệt của hàng 1.7 về D-NNN, lùi SPEC về 1.6 nếu sai
+
+### D-774 · 2026-12-07T15:38:14+00:00 · Nâng năng lực frontend/UI/UX bằng cách nào mà không tăng review mặc định?
+
+- Phương án: (1) Nạp nhiều skill thiết kế ngoài và thêm một vòng review UI cho mọi thay đổi · (2) Thêm ui-design tự viết nạp theo tác vụ, dùng kiến thức trong khung và kiểm chứng ui-verify có phạm vi
+- Chọn: Thêm ui-design tự viết nạp theo tác vụ, dùng kiến thức trong khung và kiểm chứng ui-verify có phạm vi
+- Lý do (tiêu chí chất lượng cuối): Khung đã có token, states, a11y và cổng; khoảng trống là tổng hợp thiết kế, nhìn bản render và tiêu chí chất lượng theo brief. Chắt lọc nguồn đã đọc, giữ hợp đồng sản phẩm và kiểm độc lập bắt buộc; không biến heuristic thẩm mỹ thành chuẩn máy.
+- Đường lùi: Gỡ ui-design và các liên kết mới; giữ ui-verify, các module và cổng hiện có. Nguồn ngoài không được cài hay chạy.

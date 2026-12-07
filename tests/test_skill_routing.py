@@ -41,6 +41,11 @@ PROMPTS = {
     "debug": ["test đỏ không rõ vì sao", "sao cái này hỏng, fix bug giúp"],
     "tdd": ["viết test trước rồi mới code", "làm TDD cho parser tính tiền"],
     "ui-verify": ["xem thử trên trình duyệt có vỡ layout không", "kiểm giao diện trang đăng nhập"],
+    "ui-design": [
+        "thiết kế UI UX cho landing page có bản sắc",
+        "thiết kế dashboard với typography và bố cục phù hợp",
+        "mở rộng màn hình trong design system đang có",
+    ],
     "upgrade": ["nâng cấp dependencies lên bản mới nhất", "update dependencies vì runtime sắp hết hỗ trợ"],
     "migrate-db": ["đổi tên cột trong bảng users", "viết migration thêm index cho bảng lớn"],
     "incident": ["production sập, xử lý sự cố", "viết post-mortem cho sự cố hôm qua"],
