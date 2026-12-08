@@ -6,7 +6,7 @@ updated: 2026-12-08
 
 # Chọn skill UI/UX theo dự án và đầu ra
 
-Danh mục gồm **24 skill thiết kế/frontend/UX**, trong tổng 40 skill của khung tại thời điểm cập nhật.
+Danh mục gồm **24 skill thiết kế/frontend/UX**, trong tổng 58 skill của khung tại thời điểm cập nhật.
 Các chuyên môn đều có entrypoint trong repo và được phân phối qua installer hiện có.
 Chọn theo việc cần giao, stack và công cụ thực có; thân skill và method chỉ đọc khi nhiệm vụ cần chúng.
 Danh mục rộng không có nghĩa mỗi task chạy hết danh mục.
