@@ -7,6 +7,8 @@ decision-makers: Phạm vi đã phê duyệt ở PR #1119
 
 # ADR-0148: Ảnh chụp gọn để tiếp tục dòng công việc
 
+- **Trạng thái:** Chấp nhận theo phạm vi đã phê duyệt ở PR #1119; thực thi trên nhánh, chưa merge.
+
 ## Bối cảnh
 
 [Roadmap năm bước](../../research/2026-12-07-autonomous-five-step-workflow.md) §12 (PR-1) cần ảnh chụp gọn đọc offline. Agent tiếp tục phiên không luôn cần lịch sử Gate, lát, lead time và số đo đủ mức tự chủ. Không được suy ra checkpoint sản phẩm, đồng ý của người dùng hay quyền remote từ số thứ tự stage.
