@@ -2005,6 +2005,8 @@ class PrNextTest(unittest.TestCase):
         self.assertIn("chọn đúng một tuyến reviewer hoặc reviewer-alt", r["do"])
         self.assertIn("không gọi thêm", r["do"])
         self.assertIn("chỉ tiếp tục khi vẫn cần review ở cùng head", r["do"])
+        self.assertIn(f"pr claim-review --pr 7 --head {self.H}", r["do"])
+        self.assertIn("pr release-review --pr 7 --claim-id", r["do"])
         stale = {"reviews": [{"head": self.H2, "clean": True}]}
         r = self.act(rec=stale)
         self.assertEqual(r["action"], "review")

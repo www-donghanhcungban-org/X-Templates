@@ -17391,9 +17391,12 @@ def _pr_next_review(
             "review",
             f"làn chuẩn: rà {since} (merge nhánh đích: `git show --remerge-diff`), rồi `xt.py pr reviewed`",
             f"một điều phối viên chọn đúng một tuyến reviewer hoặc reviewer-alt theo /review; rà {since} ở head {head};"
-            " nếu đang có lượt rà cùng nghĩa vụ thì chờ kết quả, không gọi thêm; trước khi gọi đọc lại pr next,"
-            f" chỉ tiếp tục khi vẫn cần review ở cùng head; xong: xt.py pr reviewed --pr {n} --head {head} --clean|--blocking"
-            " --reviewer-model <M> --author-model <M> [--reviewer-effort <E> --author-effort <E>]",
+            " nếu đang có lượt rà cùng nghĩa vụ thì chờ kết quả, không gọi thêm;"
+            f" trước khi gọi: xt.py pr claim-review --pr {n} --head {head};"
+            " chỉ tiếp tục khi vẫn cần review ở cùng head và claim trả acquired;"
+            f" xong: xt.py pr reviewed --pr {n} --head {head} --clean|--blocking"
+            " --reviewer-model <M> --author-model <M> [--reviewer-effort <E> --author-effort <E>]"
+            f"; cuối cùng xt.py pr release-review --pr {n} --claim-id <ID>",
         )
     if gate["state"] == "blocking":
         if auto_merge:
@@ -23007,6 +23010,7 @@ def build_parser() -> argparse.ArgumentParser:
     pnx.add_argument("--pr", help="số/URL/nhánh của PR (mặc định PR của nhánh hiện tại)")
     pnx.add_argument("--pr-json", help="đọc JSON PR từ FILE hoặc - như merge-check")
     pnx.add_argument("--json", action="store_true")
+    (rvclaim := addon("review_claim")) and rvclaim.add_parsers(prsub, sys.modules[__name__])
     prv = prsub.add_parser(
         "reviewed", help="ghi kết quả review ở commit H vào .autopilot/reviews.json và đăng lên PR (ADR-0027)"
     )
