@@ -182,6 +182,53 @@ class SliceReadTest(unittest.TestCase):
                 self.assertEqual(xt_flow.cost_per_slice(rows), (None, "unpriced"))
         self.assertEqual(xt_flow.cost_per_slice([ev("cost", "c4", NOW, usd=True)]), (None, "unpriced"))
 
+    def test_cost_observations_empty(self):
+        self.assertEqual(
+            xt_flow.cost_observations([ev("pr", "1", NOW)]),
+            {
+                "schema": 1,
+                "recorded_cost_ids": 0,
+                "conflicting_payload_ids": 0,
+                "multi_slice_ids": 0,
+                "partial_ids": 0,
+                "scope_counts": {"main": 0, "subagent": 0, "unknown": 0},
+                "layer_counts": dict.fromkeys(("in", "out", "cr", "cw5", "cw1h", "rs"), 0),
+                "journey_turns_total": None,
+                "parent_child_overlap_verified": False,
+            },
+        )
+
+    def test_cost_observations_replays_conflicts_and_unknown_scope(self):
+        main = ev("cost", "main", NOW, scope="main", tokens={"in": 10, "out": 2, "cr": 0}, outcome="red")
+        rows = [
+            main,
+            {**main, "slice": "P/T-2"},
+            ev("cost", "child", NOW, scope="subagent", tokens={"in": 1, "out": 3, "rs": 2}, partial=True),
+            ev("cost", "old", NOW, usd=1),
+            ev(
+                "cost",
+                "invalid",
+                NOW,
+                scope=["main"],
+                tokens={"in": True, "out": -1, "cw5": 4, "cw1h": 10**400, "cr": float("inf"), "rs": float("nan")},
+            ),
+            ev("cost", "clash", NOW, scope="main", tokens={"in": 9}),
+            ev("cost", "clash", NOW, scope="main", tokens={"in": 8}),
+        ]
+        expected = {
+            "schema": 1,
+            "recorded_cost_ids": 5,
+            "conflicting_payload_ids": 1,
+            "multi_slice_ids": 1,
+            "partial_ids": 1,
+            "scope_counts": {"main": 1, "subagent": 1, "unknown": 2},
+            "layer_counts": {"in": 2, "out": 2, "cr": 1, "cw5": 1, "cw1h": 0, "rs": 1},
+            "journey_turns_total": None,
+            "parent_child_overlap_verified": False,
+        }
+        self.assertEqual(xt_flow.cost_observations(rows), expected)
+        self.assertEqual(xt_flow.cost_observations(list(reversed(rows))), expected)
+
     def test_conflicted_rate(self):
         self.assertEqual(xt_flow.conflicted_rate([]), (None, "no_events"))
         rows = [
@@ -242,6 +289,8 @@ class SliceReadTest(unittest.TestCase):
         values, cov = xt_flow.slice_metrics(self.base, NOW)
         self.assertEqual((values["cost_usd_per_slice"], values["ever_conflicted_pr_rate"]), ({"P/T-1": 2.0}, 1.0))
         self.assertEqual(cov["invalid_lines"], 1)
+        self.assertEqual(cov["cost_observations"]["recorded_cost_ids"], 1)
+        self.assertIsNone(cov["cost_observations"]["journey_turns_total"])
         self.assertNotIn("cost_usd_per_slice", cov["null_or_partial"])
         self.assertEqual(cov["per_slice"]["P/T-1"]["present"], ["pr", "cost"])
 

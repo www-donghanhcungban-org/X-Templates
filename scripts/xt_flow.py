@@ -401,7 +401,7 @@ def export_slices(base: Path, out: Path) -> Doc:
 
 
 def _amount(value: Any) -> TypeGuard[float]:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value >= 0
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= sys.float_info.max
 
 
 PRICE_OF = {
@@ -519,6 +519,41 @@ def cost_turns(events: list[Doc]) -> Doc:
     return {"total": len(costs), "by_outcome": by_outcome, "partial": sum(d.get("partial") is True for d in costs)}
 
 
+def cost_observations(events: list[Doc]) -> Doc:
+    """Độ phủ khoản đã ghi, không suy tổng lượt hoặc gộp main/subagent khi thiếu nguồn."""
+    payloads: dict[str, dict[str, Doc]] = {}
+    slices: dict[str, set[str]] = {}
+    for ev in events:
+        if ev["kind"] != "cost":
+            continue
+        ref, data = ev["ref"], ev["data"]
+        key = json.dumps(data, ensure_ascii=False, sort_keys=True)
+        payloads.setdefault(ref, {})[key] = data
+        slices.setdefault(ref, set()).add(ev["slice"])
+    observed = [next(iter(rows.values())) for rows in payloads.values() if len(rows) == 1]
+    scope_counts = {"main": 0, "subagent": 0, "unknown": 0}
+    layer_counts = dict.fromkeys(("in", "out", *LAYER_KEYS), 0)
+    for data in observed:
+        scope = data.get("scope")
+        scope_counts[scope if scope in ("main", "subagent") else "unknown"] += 1
+        usage = data.get("tokens")
+        if isinstance(usage, dict):
+            for layer in layer_counts:
+                if _amount(usage.get(layer)):
+                    layer_counts[layer] += 1
+    return {
+        "schema": 1,
+        "recorded_cost_ids": len(payloads),
+        "conflicting_payload_ids": len(payloads) - len(observed),
+        "multi_slice_ids": sum(len(group) > 1 for group in slices.values()),
+        "partial_ids": sum(data.get("partial") is True for data in observed),
+        "scope_counts": scope_counts,
+        "layer_counts": layer_counts,
+        "journey_turns_total": None,
+        "parent_child_overlap_verified": False,
+    }
+
+
 def conflicted_rate(events: list[Doc]) -> tuple[float | None, str]:
     """Tỷ lệ PR từng thấy `mergeable: CONFLICTING` trên số PR có sự kiện `pr`."""
     prs: dict[str, bool] = {}
@@ -613,6 +648,7 @@ def slice_metrics(base: Path, as_of: str, history: list[Path] | None = None) -> 
         "per_slice": kind_coverage(events),
         "history": origin,
         "cost_turns": cost_turns(events),
+        "cost_observations": cost_observations(events),
         "cache_layers": cache_layers(events),
         "cache_hit_denominator": CACHE_HIT_DENOMINATOR,
     }

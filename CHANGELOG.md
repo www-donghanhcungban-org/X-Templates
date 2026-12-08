@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- [ADR-0149](docs/adr/0149-cost-observation-coverage.md): báo cáo flow đầy đủ thêm `coverage.slices.cost_observations` (schema 1) đếm ID chi phí quan sát được, replay theo ID, payload mâu thuẫn, ID nhiều lát, partial, scope khai và lớp usage có dữ liệu. Không suy tổng lượt hoặc gộp cha/con chưa xác thực; không đổi số đo cũ, writer, gate hay quyền. Số không thể biểu diễn hữu hạn bị loại thay vì ném OverflowError. **Dự án đích:** nhận qua installer hiện có.
+
 - [ADR-0148](docs/adr/0148-compact-flow-status.md): `xt_flow.py --compact` đọc offline trạng thái giai đoạn, HEAD, nghĩa vụ còn mở và bước kế từ cùng đầu vào/quyết định với báo cáo đầy đủ; bỏ tổng hợp lịch sử Gate/lát và thống kê tự chủ. Audit thiếu/hỏng trả số mở `null`; chưa có checkpoint sản phẩm xác thực nên `user_step` vẫn `null`, không suy diễn quyền từ dữ liệu local. **Dự án đích:** nhận công cụ qua installer hiện có; không đổi policy hay gate.
 
 - Sửa race đặt chỗ review ([ADR-0147](docs/adr/0147-local-review-claim.md)): sau khi kiểm PR sống ngoài khóa, `pr claim-review` kiểm lại chính xác ID/head/hạn dưới `state.lock`; nếu claim đã mất hoặc bị thay thì trả `stale` (`reason: claim-lost`), không gọi reviewer, không xóa claim kế. Hai test hồi quy mô phỏng thay claim rồi đồng hồ lùi, và nhả claim giữa preflight. Không đổi policy, review evidence hoặc gate. **Dự án đích:** nhận khi cập nhật khung.
