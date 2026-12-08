@@ -7,6 +7,8 @@ decision-makers: Phiên chính theo phạm vi đã phê duyệt ở PR #1119
 
 # ADR-0147: Đặt chỗ review cục bộ trước khi gọi reviewer
 
+- **Trạng thái:** Chấp nhận theo phạm vi đã phê duyệt ở PR #1119; thực thi trên nhánh, chưa merge.
+
 ## Bối cảnh
 
 [Roadmap review](../../research/2026-11-30-review-optimization.md) phân biệt khử trùng khi ghi kết quả và khi khởi chạy. Hai phiên cùng thấy `pr next = review` có thể gọi hai model trước khi một kết quả được đăng. Không được dùng tình trạng đang chạy làm review sạch.
