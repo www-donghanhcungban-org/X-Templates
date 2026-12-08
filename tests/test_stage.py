@@ -254,6 +254,27 @@ class StageCliTest(TmpRepoCase):
         self.assertEqual((led["stage"], led["status"], led["submitted"]), (1, "active", None))
         self.assertEqual([e["event"] for e in led["history"]], ["init", "submit", "reopen"])
 
+    def test_submit_refuses_changed_ledger_during_preflight(self):
+        self.assertEqual(self.stage("init")[0], 0)
+        before = self.led()
+        sha = self.git("rev-parse", "HEAD").strip()
+        args = unittest.mock.Mock(stage_cmd="submit", evidence="preflight")
+        for changed in (
+            ledger([*before["history"], *approve(1, sha)], stage=2),
+            ledger([*before["history"], ev("submit", 1, sha=sha), ev("reopen", 1)]),
+        ):
+            with self.subTest(history=changed["history"][-1]):
+                fn = xt._stage_dispatch(args, self.repo)
+                self.assertIsNotNone(fn)
+                xt.update_stage(self.repo, lambda _: changed)
+                with self.assertRaisesRegex(xt.StageError, "sổ giai đoạn đã đổi"):
+                    xt.update_stage(self.repo, fn)
+                self.assertEqual(self.led(), changed)
+                xt.update_stage(self.repo, lambda _: before)
+        fn = xt._stage_dispatch(args, self.repo)
+        self.assertIsNotNone(fn)
+        self.assertEqual(xt.update_stage(self.repo, fn)["submitted"]["sha"], sha)
+
     def test_commit_hint_and_status_timeout(self):
         out = self.stage("init")[1]
         self.assertIn(f"commit + push `{xt.STAGE_LEDGER}`", out)

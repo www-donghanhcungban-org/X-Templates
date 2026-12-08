@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Sửa race khi `stage submit` ([ADR-0058](docs/adr/0058-product-stages-machine-lock.md)): ghim ảnh sổ trước preflight, so lại dưới `state.lock` trước khi ghi bản trình; sổ đã chuyển giai đoạn hoặc reopen cùng giai đoạn thì từ chối, không ghi bằng chứng cũ. Test hồi quy hai trường hợp đổi sổ và ca sổ giữ nguyên. Không đổi schema, quyền duyệt hay gate. **Dự án đích:** nhận khi cập nhật khung.
+
 - [ADR-0149](docs/adr/0149-cost-observation-coverage.md): báo cáo flow đầy đủ thêm `coverage.slices.cost_observations` (schema 1) đếm ID chi phí quan sát được, replay theo ID, payload mâu thuẫn, ID nhiều lát, partial, scope khai và lớp usage có dữ liệu. Không suy tổng lượt hoặc gộp cha/con chưa xác thực; không đổi số đo cũ, writer, gate hay quyền. Số không thể biểu diễn hữu hạn bị loại thay vì ném OverflowError. **Dự án đích:** nhận qua installer hiện có.
 
 - [ADR-0148](docs/adr/0148-compact-flow-status.md): `xt_flow.py --compact` đọc offline trạng thái giai đoạn, HEAD, nghĩa vụ còn mở và bước kế từ cùng đầu vào/quyết định với báo cáo đầy đủ; bỏ tổng hợp lịch sử Gate/lát và thống kê tự chủ. Audit thiếu/hỏng trả số mở `null`; chưa có checkpoint sản phẩm xác thực nên `user_step` vẫn `null`, không suy diễn quyền từ dữ liệu local. **Dự án đích:** nhận công cụ qua installer hiện có; không đổi policy hay gate.
