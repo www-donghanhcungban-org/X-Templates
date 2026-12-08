@@ -6487,11 +6487,21 @@ def _patch_fence_scripts(
         return []
     cmds = _reuse_cmds(cmd, 0)
     targets = [t for j, c in enumerate(cmds) if c.top for t in _patch_targets_at(cmds, j)]
-    if not targets:
-        return []
-    script = "; ".join(": > " + shlex.quote(t) for t in dict.fromkeys(targets))
     heres = [here for c, here in placed if _patch_cmd(c)] or [start]
-    return [(script, here) for here in dict.fromkeys(heres)]
+    pairs = [(here, t) for here in dict.fromkeys(heres) for t in targets]
+    filed = [] if _patch_file_why(cmd) else placed  # đã chặn chắc (`BUDGET`, áp diff mù rồi chạy tệp): giữ mã đó
+    pairs += [(here, t) for c, here in filed if _patch_applies(c) for t in _patch_read_targets(c, here)]
+    by: Dict[Optional[str], List[str]] = {}
+    for here, t in pairs:
+        by.setdefault(here, []).append(": > " + shlex.quote(t))
+    return [("; ".join(dict.fromkeys(ts)), here) for here, ts in by.items()]
+
+
+def _patch_read_targets(argv: List[str], here: Optional[str]) -> List[str]:
+    """AUD-HAR-884 (T-5330): đích trong tệp diff đọc được (như `_go_diff_state`) của lệnh áp diff, kèm `-C`/`-d`."""
+    srcs = [posixpath.join(here or "", *_git_C_dirs(argv), os.path.expanduser(s)) for s in _patch_sources(argv) if s]
+    texts = [t for p in srcs if (here or p[:1] == "/") and (t := _go_read(p, GO_PATCH_MAX))]
+    return _patch_targets_at([_ReuseCmd(argv, [], texts, False, True)], 0) if texts else []
 
 
 def _patch_file_why(cmd: str) -> str:
@@ -15570,6 +15580,20 @@ def _checkout_index_targets(args: List[str]) -> List[str]:
     return ([prefix] if prefix else []) + [prefix + p for p in pos] + partial
 
 
+# AUD-HAR-884 (T-5330): cờ ghi tệp/thư mục theo lệnh con git — tập đóng rà mọi lệnh của `git help -a` bằng `git <lệnh>
+# -h` 2.53 trên máy; `@` = mọi toán hạng là đích (chiều chặt), trừ khi có `-p`/`--stdout` (ra stdout).
+GIT_OUT_FLAGS = {
+    sub: tuple(flags.split())
+    for row in (
+        "archive format-patch bugreport diagnose mailsplit:-o; index-pack:-o @; credential-store:--file; daemon:--pid-file;"
+        " fast-export fast-import:--export-marks --export-pack-edges; gc repack:--expire-to --filter-to; apply:"
+        "--build-fake-ancestor; commit-graph multi-pack-index:--object-dir; credential-cache:--socket; read-tree:--index-output"
+        " --prefix; merge-file pack-objects mailinfo merge-one-file interpret-trailers:@"
+    ).split(";")
+    for subs, flags in [row.split(":")]
+    for sub in subs.split()
+}
+GIT_MADE = frozenset("clone init worktree submodule".split())  # toán hạng là thư mục mới: chỉ `_write_asks` xét
 GIT_WRITERS: Dict[str, Callable[[List[str]], List[str]]] = {
     "rm": _positionals,
     "mv": _positionals,
@@ -15591,6 +15615,7 @@ def write_targets(n: List[str], argv: List[str]) -> List[str]:
     """File mà lệnh có thể ghi/xoá: chuyển hướng, `sed -i`/`perl -i`, `tee`, cp/mv/install/ln, truncate/rm, `git rm/mv`,
     `git checkout-index --prefix`, thư mục bytecode của Python."""
     out = [argv[i + 1] for i, t in enumerate(argv[:-1]) if t in REDIRECTS] + _pycache_targets(n, argv)
+    out += _git_output_targets(n, argv)  # AUD-HAR-884
     name, args = (n[0], n[1:]) if n else ("", [])
     if name == "git" and args[:1] and args[0] in GIT_WRITERS:
         return out + GIT_WRITERS[args[0]](args[1:])
@@ -15919,6 +15944,7 @@ def _write_asks(
     # AUD-SEC-458: giải nén không nêu thư mục ghi vào thư mục đang đứng — xét như `-C .`/`-d .` (chỉ ở đây: `.` không
     # là đích của luật tệp-vừa-ghi-rồi-chạy, ADR-0066); AUD-SEC-470: chép VÀO thư mục → cả `đích/<tên nguồn>`
     targets = [*write_targets(n, argv), *([cfg] if cfg else []), *_extract_here(n), *_copied_into(n, root, cwd)]
+    targets += [t for t in _git_output_targets(n, argv, made=True) if _at(t, cwd or root) != root]  # AUD-HAR-884
     targets += _glob_targets(targets, root, cwd)  # T-3954 C2
     found = [x for t in find_evidence for x in _where(t, root, cwd) if t not in targets]
     asks += [EVIDENCE_WHY.format(t) for t in found if _target_kind(t, root) == "evidence"]
@@ -16008,17 +16034,20 @@ def _go_sign_asks(n: List[str], argv: List[str], targets: List[str], root: str, 
     return [GO_SIGN_BASH_WHY.format(t + (" — nguồn liên kết" if t in links else "")) for t in hits]
 
 
-def _git_output_targets(n: List[str]) -> List[str]:
-    """Tệp mà `git log|show|diff… --output[=]F` (viết tắt `--outp…`) ghi kết quả vào — nội dung (thông điệp commit) do
-    agent soạn được (AUD-SEC-804); lệnh khác → []."""
-    if n[:1] != ["git"]:
-        return []
-    out: List[str] = []
-    for k, a in enumerate(n[2:], start=2):
-        key, eq, val = a.partition("=")
-        if _long_match(key, ("--output",)):
-            out += [val] if eq else n[k + 1 : k + 2]
-    return out
+def _git_output_targets(n: List[str], argv: Optional[List[str]] = None, made: bool = False) -> List[str]:
+    """Đích ghi như chuyển hướng (AUD-SEC-804, AUD-HAR-884/888): `--output[-directory]`, viết tắt, ở mọi lệnh con (đo git
+    2.53: log/show/diff/blame/rev-list… đều ghi, cả khi lỗi), `GIT_OUT_FLAGS`, `bundle create F`; tính từ `-C`. `made`:
+    chỉ thư mục mới của `GIT_MADE` (như `_extract_here`: `worktree add d && cd d` là thường, không vào luật tệp-vừa-ghi)."""
+    sub = n[1] if n[:1] == ["git"] and n[1:] and (not made or n[1] in GIT_MADE) else ""
+    words = _no_redirects(n[2:]) if sub else []
+    pairs = [(a.partition("="), words[k + 1 : k + 2]) for k, a in enumerate(words)]
+    out = [v for (k, eq, val), nx in pairs if _long_match(k, ("--output-directory",)) for v in ([val] if eq else nx)]
+    spec = ("@",) if made else GIT_OUT_FLAGS.get(sub, ())
+    short, longs = "".join(f[1:] for f in spec if len(f) == 2), tuple(f for f in spec if f[:2] == "--")
+    flags, pos, vals = _parse_opts(words, short, (*longs, "--version"))
+    out += [v for f, v in vals if f != "--version"] + (pos[1:2] if sub == "bundle" and pos[:1] == ["create"] else [])
+    out += pos if "@" in spec and not {"-p", "--stdout"} & flags else []
+    return [t if t[:1] in "/~$" else posixpath.join(*_git_C_dirs(argv or []), t) for t in out]
 
 
 def _whole_delete(n: List[str]) -> bool:
@@ -16035,7 +16064,7 @@ def _named_write_hits(
     links = _go_link_sources(n)
     hits = [
         t
-        for t in dict.fromkeys([*targets, *_git_file_targets(n), *links, *_git_output_targets(n)])
+        for t in dict.fromkeys([*targets, *_git_file_targets(n), *links, *_git_output_targets(n, argv)])
         if any(match(x) or _go_glob_hit(x, match) for x in [t, *_where(t, root, cwd), *_real_targets(t, root, cwd)])
     ]
     return hits, links

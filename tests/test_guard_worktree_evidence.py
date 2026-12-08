@@ -53,6 +53,12 @@ class GuardWorktreeEvidenceTest(unittest.TestCase):
             (tree / ".autopilot/state.json").write_text("{}", encoding="utf-8")
         (cls.sib / "sub/.autopilot").mkdir(parents=True)
         (cls.base / "plain").mkdir()
+        for name, rel in (("fence", ".claude/settings.json"), ("evid", ".autopilot/state.json"), ("plain", "x.txt")):
+            diff = (
+                f"diff --git a/{rel} b/{rel}\nnew file mode 100644\n--- /dev/null\n+++ b/{rel}\n@@ -0,0 +1 @@\n+{{}}\n"
+            )
+            (cls.base / f"{name}.diff").write_text(diff, encoding="utf-8")  # T-5330: diff đọc được của `git apply|am`
+            (cls.base / f"{name}.mbox").write_text("From x\nSubject: [PATCH] x\n\n---\n" + diff, encoding="utf-8")
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -308,6 +314,160 @@ class GuardWorktreeEvidenceTest(unittest.TestCase):
         ("main", "mv ~/a ~/b && echo x > ../plain/.autopilot/s"),
         ("main", "env -i cat README.md && echo x > ../plain/.autopilot/s"),
     )
+
+    # T-5330 (AUD-HAR-884, 888): tệp/thư mục git ghi theo tuỳ chọn (`--output`, `-o`, `--output-directory`, toán hạng
+    # của `bundle create`) đi qua bộ kiểm đích ghi của chuyển hướng: (cwd, lệnh, đích) chặn đúng mã `echo x > đích`.
+    T5330_BLOCKED = (
+        (
+            "main",
+            "git log -1 --format='tformat:{\"hooks\": {}}' --output=.claude/settings.json",
+            ".claude/settings.json",
+        ),
+        ("main", "git log -1 --format=tformat:x --output .claude/settings.json", ".claude/settings.json"),
+        ("main", "git log -1 --outp=.claude/settings.json", ".claude/settings.json"),
+        ("main", 'git log -1 "--output=.claude/settings.json"', ".claude/settings.json"),
+        ("main", "git log -1 --output=./.claude/settings.json", "./.claude/settings.json"),
+        ("main", "git log -1 --output=@M@/.claude/settings.json", "@M@/.claude/settings.json"),
+        ("main", "git -C .claude log -1 --output=settings.json", ".claude/settings.json"),
+        ("main", "git -C @M@ -C .claude show -s --output settings.json", ".claude/settings.json"),
+        ("main", "git --no-pager log -1 --output=.claude/settings.json", ".claude/settings.json"),
+        ("main", "git -c core.pager=cat log -1 --output=.claude/settings.json", ".claude/settings.json"),
+        ("main", "/usr/lib/git-core/git-log -1 --output=.claude/settings.json", ".claude/settings.json"),
+        ("main", "git log -1 --format='tformat:{\"x\": 1}' --output=.autopilot/state.json", ".autopilot/state.json"),
+        ("main", "git show -s --output=.autopilot/state.json", ".autopilot/state.json"),
+        ("main", "git diff --output=.autopilot/state.json", ".autopilot/state.json"),
+        ("main", "git blame --output=.autopilot/state.json README.md", ".autopilot/state.json"),
+        ("main", "git rev-list --output=.autopilot/state.json HEAD", ".autopilot/state.json"),
+        ("main", "git log -1 --output=docs/autopilot/STAGE.json", "docs/autopilot/STAGE.json"),
+        ("main", "git diff --output=.claude/hooks/guard.py", ".claude/hooks/guard.py"),
+        ("main", "git log -1 --output=.git/hooks/pre-commit", ".git/hooks/pre-commit"),
+        ("main", "git log -1 --output=.env", ".env"),
+        ("main", "git format-patch -1 --output=.claude/settings.json", ".claude/settings.json"),
+        ("main", "git format-patch -1 -o .claude/hooks", ".claude/hooks"),
+        ("main", "git format-patch -1 -o.claude/hooks", ".claude/hooks"),
+        ("main", "git format-patch -1 --output-directory=.claude/hooks", ".claude/hooks"),
+        ("main", "git format-patch -1 --output-directory .autopilot/evidence", ".autopilot/evidence"),
+        ("main", "git archive -o .claude/settings.json HEAD", ".claude/settings.json"),
+        ("main", "git archive -vo.autopilot/state.json HEAD", ".autopilot/state.json"),
+        ("main", "git archive --output=.claude/hooks/guard.py HEAD", ".claude/hooks/guard.py"),
+        ("main", "git archive --output .autopilot/state.json HEAD", ".autopilot/state.json"),
+        ("main", "git bundle create .autopilot/state.json HEAD", ".autopilot/state.json"),
+        ("main", "git bundle create -q --version 3 .claude/settings.json HEAD", ".claude/settings.json"),
+        ("main", "git bundle create -- .claude/settings.json HEAD", ".claude/settings.json"),
+        ("main", "git bugreport -o .claude/hooks", ".claude/hooks"),
+        ("main", "git diagnose -o .autopilot", ".autopilot"),
+        ("main", "git log -1 --output=../sib/.autopilot/state.json", "../sib/.autopilot/state.json"),
+        ("main", "git -C ../sib log -1 --output=.autopilot/state.json", "../sib/.autopilot/state.json"),
+        ("main", "git log -1 --format='tformat:gitdir: ../main/.git' --output=../w9/.git", "../w9/.git"),  # 888
+        ("main", "git log -1 --output=.claude/worktrees/n/.git", ".claude/worktrees/n/.git"),
+        (
+            "main",
+            "mkdir ../w9 && git log -1 --format='tformat:gitdir: ../main/.git' --output=../w9/.git"
+            " && echo x > ../w9/.autopilot/state.json",
+            "../w9/.git",
+        ),
+        # tập đóng theo `git <lệnh> -h` 2.53 (rà lượt 2): tuỳ chọn ghi tệp, toán hạng ghi tệp, diff đọc được
+        ("main", "git merge-file .claude/hooks/guard.py README.md README.md", ".claude/hooks/guard.py"),
+        ("main", "git merge-file -L a -L b -L c .autopilot/state.json README.md README.md", ".autopilot/state.json"),
+        ("main", "git mailinfo .autopilot/state.json p < README.md", ".autopilot/state.json"),
+        ("main", "git mailinfo m .claude/settings.json < README.md", ".claude/settings.json"),
+        ("main", "git credential-store --file=.claude/settings.json store", ".claude/settings.json"),
+        ("main", "git credential-store --file .autopilot/state.json store", ".autopilot/state.json"),
+        ("main", "git credential-cache --socket .claude/hooks/s store", ".claude/hooks/s"),
+        ("main", "git fast-export --export-marks=.claude/settings.json HEAD", ".claude/settings.json"),
+        ("main", "git fast-import --export-marks=.autopilot/state.json < README.md", ".autopilot/state.json"),
+        ("main", "git fast-import --export-pack-edges=.claude/settings.json < README.md", ".claude/settings.json"),
+        ("main", "git index-pack -o .claude/settings.json x.pack", ".claude/settings.json"),
+        ("main", "git index-pack --stdin .claude/hooks/x.pack < README.md", ".claude/hooks/x.pack"),
+        ("main", "git pack-objects .claude/hooks/p < README.md", ".claude/hooks/p"),
+        ("main", "git interpret-trailers --in-place .autopilot/state.json", ".autopilot/state.json"),
+        ("main", "git daemon --pid-file=.claude/settings.json", ".claude/settings.json"),
+        ("main", "git read-tree --index-output=.claude/settings.json HEAD", ".claude/settings.json"),
+        ("main", "git read-tree --prefix=.claude/hooks/ -u HEAD", ".claude/hooks/"),
+        ("main", "git apply --build-fake-ancestor=.autopilot/state.json ../plain.diff", ".autopilot/state.json"),
+        ("main", "git gc --expire-to=.claude/hooks/p", ".claude/hooks/p"),
+        ("main", "git repack -a --filter-to .autopilot/p", ".autopilot/p"),
+        ("main", "git commit-graph write --object-dir .claude/hooks", ".claude/hooks"),
+        ("main", "git multi-pack-index --object-dir=.autopilot write", ".autopilot"),
+        ("main", "git apply ../fence.diff", ".claude/settings.json"),
+        ("main", "git apply ../evid.diff", ".autopilot/state.json"),
+        ("main", "git apply < ../fence.diff", ".claude/settings.json"),
+        ("main", "git am ../fence.mbox", ".claude/settings.json"),
+        ("main", "git apply --directory=.claude/hooks ../plain.diff", ".claude/hooks/x.txt"),
+        ("main", "git clone ../other .autopilot/evidence", ".autopilot/evidence"),
+        ("main", "git worktree add .autopilot/evidence", ".autopilot/evidence"),
+        ("main", "git submodule add ../other .claude/hooks/x", ".claude/hooks/x"),
+        ("main", "git init .claude/hooks", ".claude/hooks"),
+        ("main", "git -C .autopilot/evidence clone ../../../other .", ".autopilot/evidence"),
+        ("main", "cd .autopilot/evidence && git init .", ".autopilot/evidence"),
+    )
+    T5330_ALLOWED = (
+        ("main", "git merge-file -p .claude/hooks/guard.py README.md README.md"),
+        ("main", "git merge-file --stdout README.md README.md README.md && git merge-file a.txt b.txt c.txt"),
+        ("main", "git mailinfo /tmp/m /tmp/p < README.md && git credential-store --file=/tmp/c store"),
+        ("main", "git fast-export --export-marks=/tmp/m HEAD && git index-pack -o /tmp/x.idx /tmp/x.pack"),
+        ("main", "git pack-objects --stdout < README.md && git pack-objects /tmp/p < README.md"),
+        ("main", "git apply ../plain.diff && git am ../plain.mbox && git apply --check ../fence.diff"),
+        ("main", "git read-tree HEAD && git gc && git repack -a -d && git commit-graph write"),
+        ("main", "git worktree add ../w9 -b w9 && git worktree remove .claude/worktrees/n && git worktree list"),
+        ("main", "git clone ../other vendor/x && git init /tmp/newrepo && git submodule update --init"),
+        ("main", "git worktree add ../w9 -b w9 && cd ../w9 && git status"),  # thư mục mới không vào luật tệp-vừa-ghi
+        ("main", "git clone ../other ../o2 && cd ../o2 && git log && git init ../n2 && cd ../n2"),
+        ("main", "git init . && git init -q --bare . && git clone ../other ."),  # gốc dự án như `git init` không đối số
+        ("main", "git log --output=/tmp/x.log"),
+        ("main", "git log -1 --output=notes.txt && git diff --output notes2.txt"),
+        ("main", "git format-patch -o /tmp/p HEAD~1"),
+        ("main", "git format-patch -1 -o patches && git format-patch -1 --stdout"),
+        ("main", "git archive -o /tmp/x.tar HEAD && git archive --output=out.tar HEAD"),
+        ("main", "git bundle create /tmp/x.bundle HEAD && git bundle create repo.bundle --all"),
+        ("main", "git log --output-indicator-new=+ -p && git ls-files -o && git grep -o x"),
+        ("main", "git -C ../sib log -1 --output=notes.txt"),
+    )
+
+    def t5330_redirect_code(self, cwd: str, target: str, strict: bool) -> str:
+        cmd = f"echo x > {target.replace('@M@', str(self.main))}"
+        return str(self.bash(self.main, cmd, strict, self.base / cwd)["code"])
+
+    def test_t5330_git_output_blocked_like_redirect(self) -> None:
+        for strict in (False, True):
+            for cwd, cmd, target in self.T5330_BLOCKED:
+                with self.subTest(cmd=cmd, strict=strict):
+                    got = self.bash(self.main, cmd.replace("@M@", str(self.main)), strict, self.base / cwd)
+                    self.assertTrue(got["blocked"], cmd)
+                    self.assertEqual(got["code"], self.t5330_redirect_code(cwd, target, strict), cmd)
+
+    def test_t5330_controls_allowed(self) -> None:
+        for strict in (False, True):
+            for cwd, cmd in self.T5330_ALLOWED:
+                with self.subTest(cmd=cmd, strict=strict):
+                    self.assertFalse(self.bash(self.main, cmd, strict, self.base / cwd)["blocked"], cmd)
+
+    def test_t5330_concurrent_match_serial(self) -> None:
+        import concurrent.futures
+
+        cases = [(c, m.replace("@M@", str(self.main))) for c, m, _ in self.T5330_BLOCKED] + [*self.T5330_ALLOWED]
+        cases *= 3
+
+        def one(case: tuple[str, str]) -> bool:
+            return bool(self.bash(self.main, case[1], False, self.base / case[0])["blocked"])
+
+        serial = [one(c) for c in cases]
+        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+            self.assertEqual(list(pool.map(one, cases)), serial)
+        self.assertEqual(serial.count(True), 3 * len(self.T5330_BLOCKED))
+
+    def test_t5330_output_targets_bounds(self) -> None:
+        g = self.g
+        self.assertEqual(g._git_output_targets(["ls", "--output=x"]), [])
+        self.assertEqual(g._git_output_targets(["git"]), [])
+        self.assertEqual(g._git_output_targets(["git", "log", "--output"]), [])  # thiếu giá trị: git báo lỗi
+        self.assertEqual(g._git_output_targets(["git", "log", "-o", "x"]), [])  # `-o` của log không phải tệp
+        self.assertEqual(g._git_output_targets(["git", "bundle", "verify", "x"]), [])
+        self.assertEqual(g._git_output_targets(["git", "bundle", "create"]), [])
+        argv = ["git", "-C", "a", "-C", "/abs", "log", "--output=x", "--output", "/y", "--output=~/z"]
+        self.assertEqual(g._git_output_targets(g.normalize(argv), argv), ["/abs/x", "/y", "~/z"])
+        argv = ["git", "-C", "a", "archive", "-ob", "HEAD"]
+        self.assertEqual(g._git_output_targets(g.normalize(argv), argv), ["a/b"])
 
     def test_t5326_closed_list_blocked(self) -> None:
         for strict in (False, True):

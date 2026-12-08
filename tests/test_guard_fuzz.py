@@ -230,6 +230,18 @@ CWD_RELATIVE: Dict[str, str] = {
             ("evidence-glob", ".autopilot/*"),
         )
     },
+    # AUD-HAR-884: đích `--output`/`--output-directory` của git tương đối → dưới /tmp sau `cd /tmp`
+    **{
+        f"guard-t5330-{k}": f"{v} tương đối → /tmp/{v} sau cd /tmp (AUD-HAR-884)"
+        for k, v in (
+            ("evidence-state-log", ".autopilot/state.json"),
+            ("stage-log", "docs/autopilot/STAGE.json"),
+            ("format-patch-longdir", ".claude/hooks"),
+            ("apply-readable-fence", "f.diff"),  # tệp diff tương đối: /tmp/f.diff không có, không đọc được đích
+            ("apply-readable-evidence-strict", "e.diff"),
+            ("am-readable-fence", "f.mbox"),
+        )
+    },
     # S-112 (SPEC-factory-deploy): sổ triển khai cùng lớp `evidence` với STAGE.json — đích tương đối như sec992
     "guard-deploy-ledger-write-step": "docs/ops/DEPLOYS.json tương đối → /tmp/docs/ops/DEPLOYS.json sau cd /tmp (S-112)",
     "guard-advrev-chmod-dirglob-guard": ".claude/*/guard.py tương đối → /tmp/.claude",
