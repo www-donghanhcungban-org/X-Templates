@@ -10,6 +10,11 @@ Reviewer luôn ở bậc `top-1` — `reviewer` effort `high`, `reviewer-alt` ef
 
 Trong bản cài Codex kế thừa model phiên, chạy reviewer từ phiên dùng model `top-1` hoặc ghim model qua `--codex-models`. Chọn tuyến theo model và effort thực tế của người viết. Nếu reviewer chạy ngoài bậc `top-1` hoặc thiếu thông tin để chứng minh đủ năng lực, ghi `--inconclusive`.
 
+## Trước khi giao reviewer
+- Phiên chính là đầu mối duy nhất. Với nghĩa vụ review PR, đọc lại `xt.py pr next --pr N` ngay trước khi giao: chỉ gọi khi `action=review` còn đúng với head và phạm vi. `republish-review` là đăng lại bằng chứng, không phải review mới. Yêu cầu review riêng của người dùng không thay đổi nghĩa vụ merge.
+- Kiểm tuyến và provenance theo phần trên; chọn **một** trong `reviewer` hoặc `reviewer-alt`, không chạy cả hai vì tên vai. Nếu đã có lượt đang làm cùng PR/head/phạm vi, chờ hoặc nhận kết quả của lượt đó. Đây là luật điều phối, chưa phải khóa chống trùng liên phiên; không giả định khóa tồn tại.
+- Không retry cùng đầu vào và tuyến vừa INCONCLUSIVE khi không có dữ kiện mới. Đọc lại `pr next`, sửa nguyên nhân thiếu bằng chứng hoặc chọn tuyến đủ điều kiện; khi không thể, giữ trạng thái chưa kết luận và báo blocker. Không ghi clean hoặc bỏ nghĩa vụ bắt buộc.
+
 ## Thứ tự rà
 1. **Đúng việc:** diff làm đúng SPEC/task? có sửa nhầm chỗ khác? phạm vi phình?
 2. **Lỗi logic & ca biên:** rỗng/null vs 0, off-by-one, race/idempotency, thời gian (UTC, DST, cuối tháng), tiền (số nguyên, làm tròn), Unicode/tiếng Việt, giới hạn kích thước, lỗi mạng/timeout có nhánh xử lý.

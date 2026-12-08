@@ -17390,7 +17390,9 @@ def _pr_next_review(
         return act(
             "review",
             f"làn chuẩn: rà {since} (merge nhánh đích: `git show --remerge-diff`), rồi `xt.py pr reviewed`",
-            f"giao reviewer (năng lực cao hơn) rà {since}; xong: xt.py pr reviewed --pr {n} --head {head} --clean|--blocking"
+            f"một điều phối viên chọn đúng một tuyến reviewer hoặc reviewer-alt theo /review; rà {since} ở head {head};"
+            " nếu đang có lượt rà cùng nghĩa vụ thì chờ kết quả, không gọi thêm; trước khi gọi đọc lại pr next,"
+            f" chỉ tiếp tục khi vẫn cần review ở cùng head; xong: xt.py pr reviewed --pr {n} --head {head} --clean|--blocking"
             " --reviewer-model <M> --author-model <M> [--reviewer-effort <E> --author-effort <E>]",
         )
     if gate["state"] == "blocking":
