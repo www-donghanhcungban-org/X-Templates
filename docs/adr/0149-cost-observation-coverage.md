@@ -7,6 +7,8 @@ decision-makers: Phạm vi đã phê duyệt ở PR #1119
 
 # ADR-0149: Độ phủ quan sát usage trước khi gộp chi phí toàn hành trình
 
+- **Trạng thái:** Chấp nhận theo phạm vi đã phê duyệt ở PR #1119; thực thi trên nhánh, chưa merge.
+
 ## Bối cảnh
 
 [Roadmap năm bước](../../research/2026-12-07-autonomous-five-step-workflow.md) PR-1 yêu cầu đo usage gồm retry/hủy và tránh
