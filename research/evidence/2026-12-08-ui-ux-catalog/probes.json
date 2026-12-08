@@ -1,0 +1,1473 @@
+{
+  "date": "2026-12-08",
+  "decision": "D-776",
+  "protocol": {
+    "fresh_context_sessions": 4,
+    "tasks": 7,
+    "skill_selection": "Each session read the catalog first and chose specialists, then read relevant skill/methods.",
+    "inputs": "Synthetic; no customer data or production operations.",
+    "expected_answers_supplied": false,
+    "existing_research_or_evidence_read": false,
+    "limits": "Representative forward tests only; not paired benchmark, not all 19 skills runtime-validated.",
+    "reproduction": "Extract artifacts under each probe name using their relative paths; run recorded relevant commands with local path substitution. PNG can be regenerated from DOT; it is not embedded here.",
+    "expected_answers_in_task_prompt": false,
+    "initial_chart_example_overlap": true,
+    "initial_chart_example_overlap_note": "The first chart fixture used the same 1/2 and 9/90 counts as the method example. It is not a held-out generalization check. A new task session used three groups 2/4, 30/120, 8/16 and readings [7,null,0], without reading previous probe output or research evidence.",
+    "completed_scope": "Six initial synthetic tasks in three fresh task sessions plus one fresh chart follow-up task.",
+    "interrupted_followup_attempt": {
+      "directory": "data-holdout/output",
+      "status": "Interrupted before a confirmed final result; partial files excluded from completed task counts and final evidence."
+    }
+  },
+  "root_review": {
+    "source_and_mapping_read": true,
+    "png_opened": true,
+    "png_size": [
+      845,
+      736
+    ],
+    "observations": "Read weighted-rate/shared-model fix, A/B validity limits, SwiftUI ID/draft code, Figma mapping and microcopy. Opened final PNG: 6 nodes and guards visible; retry follows outer edge; no observed clipping. Native/Figma/browser/AT remain untested.",
+    "holdout_source_and_tests_read": true,
+    "holdout_observations": "Read the pooled-rate/shared-model correction and seven boundary/regression tests; baseline five failures, corrected seven passes per recorded run. Initial example overlap is explicitly retained as a limitation."
+  },
+  "probes": [
+    {
+      "name": "data",
+      "evidence": {
+        "schema_version": 1,
+        "date": "2026-12-08",
+        "dataset": "Synthetic fixtures only; not customer or production data.",
+        "output_root": "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data/output",
+        "selected_skills": [
+          {
+            "task": "Correct shared dashboard model and meaningful regressions",
+            "skill": "ui-data-viz",
+            "skill_file": "/workspace/scratch/0c90768ad47c/X-Templates/.agents/skills/ui-data-viz/SKILL.md",
+            "methods": [
+              "/workspace/scratch/0c90768ad47c/X-Templates/framework/06-design-ux/data-visualization-workflow.md",
+              "/workspace/scratch/0c90768ad47c/X-Templates/framework/06-design-ux/data-visualization.md"
+            ],
+            "reason": "KPI/tooltip aggregation mismatch and missing-versus-zero time-series semantics."
+          },
+          {
+            "task": "Read the A/B snapshot and recommend whether to roll out B",
+            "skill": "ux-experiment",
+            "skill_file": "/workspace/scratch/0c90768ad47c/X-Templates/.agents/skills/ux-experiment/SKILL.md",
+            "methods": [
+              "/workspace/scratch/0c90768ad47c/X-Templates/framework/06-design-ux/ux-experiment-workflow.md"
+            ],
+            "reason": "Randomization unit, assignment/trigger population, SRM, maturity, causal validity, and decision."
+          }
+        ],
+        "catalog_read_first": "/workspace/scratch/0c90768ad47c/X-Templates/framework/06-design-ux/skill-catalog.md",
+        "existing_research_or_evidence_reports_read": false,
+        "runtime": {
+          "name": "Node.js",
+          "version": "v24.22.3",
+          "dependencies_installed": []
+        },
+        "files": [
+          "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data/output/source/chart.mjs",
+          "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data/output/test/chart.test.mjs",
+          "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data/output/source/experiment-readout.mjs",
+          "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data/output/experiment-readout.json",
+          "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data/output/report.md",
+          "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data/output/evidence.json",
+          "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data/output/logs/chart_fixed.txt",
+          "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data/output/logs/chart_original_regression.txt",
+          "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data/output/logs/experiment_readout.txt",
+          "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data/output/logs/input_integrity.txt"
+        ],
+        "commands": [
+          {
+            "command": "node --version",
+            "exit_code": 0,
+            "result": "v24.22.3"
+          },
+          {
+            "command": "node --test test/chart.test.mjs",
+            "cwd": "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data/output",
+            "exit_code": 0,
+            "expected_exit_code": 0,
+            "status": "Pass",
+            "result": "8 tests passed, 0 failed",
+            "raw_output": "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data/output/logs/chart_fixed.txt"
+          },
+          {
+            "command": "CHART_MODULE=/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data/input/chart.mjs node --test --test-name-pattern=regression test/chart.test.mjs",
+            "cwd": "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data/output",
+            "exit_code": 1,
+            "expected_exit_code": 1,
+            "status": "Pass: original bugs reproduced by two failing regression tests",
+            "result": "2 tests failed at the original weighted-rate and missing/zero defects",
+            "raw_output": "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data/output/logs/chart_original_regression.txt"
+          },
+          {
+            "command": "node source/experiment-readout.mjs",
+            "cwd": "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data/output",
+            "exit_code": 0,
+            "expected_exit_code": 0,
+            "status": "Pass",
+            "result": "Synthetic readout calculated; primary effect and CI intentionally unavailable",
+            "raw_output": "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data/output/logs/experiment_readout.txt"
+          },
+          {
+            "command": "sha256sum --check <<'CHECKSUMS'\nffc107598be5da9b9588a24a24092c24a1e529153a1449344457bd52e5aeae8b  /workspace/scratch/0c90768ad47c/expanded-probes-20261208/data/input/chart.mjs\nc81286747ee6dad9934e438484d7a4c9a7519b8ae427e7e6610d3a1b5cc02079  /workspace/scratch/0c90768ad47c/expanded-probes-20261208/data/input/chart-data.json\ne57880b2d4cf211a78f7b0d53c600488a073b1da0ea7e3a5253ee3ac242069fe  /workspace/scratch/0c90768ad47c/expanded-probes-20261208/data/input/experiment.json\nCHECKSUMS",
+            "cwd": "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data/output",
+            "exit_code": 0,
+            "status": "Pass",
+            "result": "All three input files match their pre-work SHA-256 values.",
+            "raw_output": "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data/output/logs/input_integrity.txt"
+          }
+        ],
+        "input_integrity": {
+          "algorithm": "SHA-256",
+          "pre_work": {
+            "chart.mjs": "ffc107598be5da9b9588a24a24092c24a1e529153a1449344457bd52e5aeae8b",
+            "chart-data.json": "c81286747ee6dad9934e438484d7a4c9a7519b8ae427e7e6610d3a1b5cc02079",
+            "experiment.json": "e57880b2d4cf211a78f7b0d53c600488a073b1da0ea7e3a5253ee3ac242069fe"
+          },
+          "post_work_matches": true
+        },
+        "chart_result": {
+          "status": "Pass",
+          "successes": 10,
+          "eligible": 92,
+          "pooled_rate": 0.10869565217391304,
+          "displayed_rate_example": "10,87%",
+          "daily_values": [
+            12,
+            null,
+            0
+          ],
+          "empty_denominator_rate": null,
+          "mutation_of_input": false
+        },
+        "experiment_checks": [
+          {
+            "check": "Assignment count SRM",
+            "status": "Pass",
+            "chi_square": 0,
+            "df": 1,
+            "p_value": 1,
+            "scope": "Aggregate allocation counts only"
+          },
+          {
+            "check": "Trigger population comparability",
+            "status": "Fail",
+            "reason": "Control emits at page open; treatment emits after Export click"
+          },
+          {
+            "check": "Seven-day follow-up at extraction",
+            "status": "Fail",
+            "reason": "Latest November 14 enrollment is immature on November 15"
+          },
+          {
+            "check": "Complete primary outcome data supplied",
+            "status": "Fail",
+            "reason": "No all-assignment outcome export"
+          },
+          {
+            "check": "Dashboard arithmetic",
+            "status": "Pass",
+            "control_rate": 0.12,
+            "treatment_rate": 0.2,
+            "difference_percentage_points": 8,
+            "relative_lift": 0.6666666666666666,
+            "interpretation": "Descriptive selected populations only"
+          }
+        ],
+        "experiment_decision": {
+          "rollout_B": false,
+          "recommendation": "Do not roll out B based on the supplied snapshot; keep control pending valid data.",
+          "causal_effect": "Unknown",
+          "valid_ITT_available": false,
+          "selected_numerators_reused_as_ITT": false,
+          "primary_confidence_interval_calculated": false,
+          "production_action_taken": false
+        },
+        "not_tested": [
+          {
+            "area": "UI rendering and interaction",
+            "reason": "No UI component or browser; no visual, keyboard, AT, contrast, responsive, or export-image check"
+          },
+          {
+            "area": "Live dashboard integration",
+            "reason": "Only synthetic source module supplied"
+          },
+          {
+            "area": "Primary causal effect, confidence interval, and treatment test",
+            "reason": "Noncomparable selection, missing all-assignment outcomes, and immature windows"
+          },
+          {
+            "area": "Power and guardrails",
+            "reason": "Missing valid baseline/variance, alpha/power plan, complete sample-size specification, guardrail metrics/thresholds/data"
+          },
+          {
+            "area": "Identity, deduplication, assignment implementation, logs, query/join integrity",
+            "reason": "Only aggregate snapshot and notes supplied"
+          },
+          {
+            "area": "Exact per-account maturity",
+            "reason": "Enrollment timestamps, timezone, and ingestion latency absent"
+          }
+        ],
+        "scope": {
+          "writes_only_under_output_root": true,
+          "changed_X_Templates": false,
+          "changed_inputs": false,
+          "installed_dependencies": false,
+          "browser_used": false,
+          "external_web_research_used": false,
+          "commit_or_push": false,
+          "subagents_spawned": false,
+          "production_traffic_changed": false
+        }
+      },
+      "artifacts": {
+        "input/chart-data.json": {
+          "sha256": "c81286747ee6dad9934e438484d7a4c9a7519b8ae427e7e6610d3a1b5cc02079",
+          "content": "{\n  \"fixture\": \"synthetic\",\n  \"question\": \"Tỷ lệ hoàn tất tổng và diễn biến số đơn mỗi ngày\",\n  \"groups\": [\n    {\n      \"name\": \"A\",\n      \"successes\": 1,\n      \"eligible\": 2\n    },\n    {\n      \"name\": \"B\",\n      \"successes\": 9,\n      \"eligible\": 90\n    }\n  ],\n  \"readings\": [\n    {\n      \"day\": \"2026-11-01\",\n      \"value\": 12\n    },\n    {\n      \"day\": \"2026-11-02\",\n      \"value\": null\n    },\n    {\n      \"day\": \"2026-11-03\",\n      \"value\": 0\n    }\n  ]\n}\n"
+        },
+        "input/chart.mjs": {
+          "sha256": "ffc107598be5da9b9588a24a24092c24a1e529153a1449344457bd52e5aeae8b",
+          "content": "export function summarize(groups) {\n  return {\n    successes: groups.reduce((n, g) => n + g.successes, 0),\n    eligible: groups.reduce((n, g) => n + g.eligible, 0),\n    rate: groups.reduce((n, g) => n + g.successes / g.eligible, 0) / groups.length,\n  };\n}\nexport function series(readings) {\n  return readings.map(row => ({ day: row.day, value: Number(row.value) }));\n}\nexport function tooltip(groups) {\n  const total = groups.reduce((n,g) => n + g.eligible, 0);\n  return groups.reduce((n,g) => n + g.successes, 0) / total;\n}\n"
+        },
+        "input/experiment.json": {
+          "sha256": "e57880b2d4cf211a78f7b0d53c600488a073b1da0ea7e3a5253ee3ac242069fe",
+          "content": "{\n  \"fixture\": \"synthetic; not production data\",\n  \"spec\": {\n    \"unit\": \"account\",\n    \"allocation\": {\n      \"control\": 0.5,\n      \"treatment\": 0.5\n    },\n    \"primary\": \"completed_export per assigned eligible account within 7 days\",\n    \"MDE\": \"5% relative\",\n    \"duration_days\": 14,\n    \"analysis\": \"fixed horizon\",\n    \"start\": \"2026-11-01\",\n    \"end\": \"2026-11-14\"\n  },\n  \"snapshot\": {\n    \"extracted\": \"2026-11-15\",\n    \"assigned_accounts\": {\n      \"control\": 10000,\n      \"treatment\": 10000\n    },\n    \"dashboard_denominator\": {\n      \"control\": 8000,\n      \"treatment\": 4200\n    },\n    \"completed_export\": {\n      \"control\": 960,\n      \"treatment\": 840\n    },\n    \"dashboard_notes\": \"Filter: event variant_badge_visible. Control emits on export page open; treatment emits after user presses Export. Repeat events are grouped by account. No all-assignment outcome export was supplied. Latest enrollees arrived November 14.\"\n  },\n  \"question\": \"Dashboard báo tỷ lệ B cao hơn A; có nên rollout B không?\"\n}\n"
+        },
+        "output/source/chart.mjs": {
+          "sha256": "02a1333efe5e170e4bdb08c14d8cbdde021fbdc1fdaf775efea1043aee7b530d",
+          "content": "// Synthetic dashboard model. Counts are nonnegative safe integers.\n// A missing reading is null; an empty denominator has rate null (not 0%).\n// Rates remain fractions at full precision until the presentation layer.\n\nfunction assertCount(value, field) {\n  if (!Number.isSafeInteger(value) || value < 0) {\n    throw new TypeError(`${field} must be a nonnegative safe integer`);\n  }\n}\n\nexport function summarize(groups) {\n  const totals = groups.reduce((result, group) => {\n    assertCount(group.successes, 'successes');\n    assertCount(group.eligible, 'eligible');\n    if (group.successes > group.eligible) {\n      throw new RangeError('successes cannot exceed eligible');\n    }\n    const successes = result.successes + group.successes;\n    const eligible = result.eligible + group.eligible;\n    assertCount(successes, 'total successes');\n    assertCount(eligible, 'total eligible');\n    return { successes, eligible };\n  }, { successes: 0, eligible: 0 });\n\n  return {\n    ...totals,\n    rate: totals.eligible === 0 ? null : totals.successes / totals.eligible,\n  };\n}\n\nexport function series(readings) {\n  // Keep source calendar-day labels/order. Do not interpolate or invent days.\n  return readings.map(({ day, value }) => {\n    if (value !== null) assertCount(value, `reading for ${day}`);\n    return { day, value };\n  });\n}\n\nexport function tooltip(groups) {\n  return summarize(groups).rate;\n}\n"
+        },
+        "output/test/chart.test.mjs": {
+          "sha256": "2688c5418c26e850c85b02aa778bdc3a15f3f5ce77a26808aefaf035a16c366d",
+          "content": "import assert from 'node:assert/strict';\nimport { readFile } from 'node:fs/promises';\nimport { resolve } from 'node:path';\nimport { pathToFileURL } from 'node:url';\nimport test from 'node:test';\n\n// Override only to demonstrate that the original input fails the regressions.\nconst moduleURL = process.env.CHART_MODULE\n  ? pathToFileURL(resolve(process.env.CHART_MODULE)).href\n  : new URL('../source/chart.mjs', import.meta.url).href;\nconst { summarize, series, tooltip } = await import(moduleURL);\nconst fixture = JSON.parse(await readFile(\n  new URL('../../input/chart-data.json', import.meta.url), 'utf8',\n));\n\ntest('regression: KPI pools counts and agrees with tooltip for unequal group sizes', () => {\n  const actual = summarize(fixture.groups);\n  // Independent expected counts: (1 + 9) / (2 + 90).\n  assert.deepEqual(actual, { successes: 10, eligible: 92, rate: 10 / 92 });\n  assert.equal(tooltip(fixture.groups), 10 / 92);\n});\n\ntest('regression: a missing day remains distinct from a measured zero', () => {\n  assert.deepEqual(series(fixture.readings), [\n    { day: '2026-11-01', value: 12 },\n    { day: '2026-11-02', value: null },\n    { day: '2026-11-03', value: 0 },\n  ]);\n});\n\ntest('regrouping identical totals does not change the completion rate', () => {\n  const regrouped = [{ successes: 10, eligible: 92 }];\n  assert.equal(summarize(fixture.groups).rate, summarize(regrouped).rate);\n});\n\ntest('zero denominators produce no rate; zero-sized groups do not poison valid totals', () => {\n  for (const groups of [[], [{ successes: 0, eligible: 0 }]]) {\n    assert.deepEqual(summarize(groups), { successes: 0, eligible: 0, rate: null });\n    assert.equal(tooltip(groups), null);\n  }\n  const groups = [{ successes: 0, eligible: 0 }, { successes: 1, eligible: 2 }];\n  assert.equal(summarize(groups).rate, 0.5);\n  assert.equal(tooltip(groups), 0.5);\n});\n\ntest('an observed zero completion rate remains zero', () => {\n  assert.equal(summarize([{ successes: 0, eligible: 7 }]).rate, 0);\n  assert.equal(tooltip([{ successes: 0, eligible: 7 }]), 0);\n});\n\ntest('filtering groups uses the same numerator and denominator for both consumers', () => {\n  assert.equal(summarize([fixture.groups[0]]).rate, 0.5);\n  assert.equal(tooltip([fixture.groups[0]]), 0.5);\n  assert.equal(summarize([fixture.groups[1]]).rate, 0.1);\n  assert.equal(tooltip([fixture.groups[1]]), 0.1);\n});\n\ntest('empty series stays empty and functions leave frozen inputs unchanged', () => {\n  const groups = Object.freeze(fixture.groups.map(g => Object.freeze({ ...g })));\n  const readings = Object.freeze(fixture.readings.map(r => Object.freeze({ ...r })));\n  summarize(groups);\n  tooltip(groups);\n  const points = series(readings);\n  assert.deepEqual(series([]), []);\n  assert.deepEqual(groups, fixture.groups);\n  assert.deepEqual(readings, fixture.readings);\n  assert.notEqual(points[0], readings[0]);\n});\n\ntest('invalid counts are rejected instead of becoming zero, NaN, or impossible rates', () => {\n  for (const invalid of ['', '12', undefined, Number.NaN, Infinity, -1, 1.5]) {\n    assert.throws(() => series([{ day: '2026-11-01', value: invalid }]), TypeError);\n    assert.throws(() => summarize([{ successes: invalid, eligible: 2 }]), TypeError);\n  }\n  assert.throws(() => summarize([{ successes: 3, eligible: 2 }]), RangeError);\n  assert.throws(() => summarize([\n    { successes: 0, eligible: Number.MAX_SAFE_INTEGER },\n    { successes: 0, eligible: 1 },\n  ]), TypeError);\n});\n"
+        },
+        "output/source/experiment-readout.mjs": {
+          "sha256": "fbeb49e5ba93311bc8f94bfcf869e7fccf86f214a417158671829950a05d017f",
+          "content": "import { readFile } from 'node:fs/promises';\n\n// This script calculates descriptive quantities from the supplied synthetic\n// snapshot. It deliberately does not turn selected outcomes into an ITT result.\nconst experiment = JSON.parse(await readFile(\n  new URL('../../input/experiment.json', import.meta.url), 'utf8',\n));\nconst { spec, snapshot } = experiment;\nconst arms = ['control', 'treatment'];\nconst assigned = snapshot.assigned_accounts;\nconst selected = snapshot.dashboard_denominator;\nconst completed = snapshot.completed_export;\nconst totalAssigned = arms.reduce((n, arm) => n + assigned[arm], 0);\nconst expectedAssigned = Object.fromEntries(arms.map(arm => [\n  arm, totalAssigned * spec.allocation[arm],\n]));\nconst assignmentChiSquare = arms.reduce((n, arm) =>\n  n + (assigned[arm] - expectedAssigned[arm]) ** 2 / expectedAssigned[arm], 0);\nconst dashboardRates = Object.fromEntries(arms.map(arm => [\n  arm, completed[arm] / selected[arm],\n]));\nconst totalSelected = arms.reduce((n, arm) => n + selected[arm], 0);\nconst selectedContrastChiSquare = arms.reduce((n, arm) => {\n  const expected = totalSelected * spec.allocation[arm];\n  return n + (selected[arm] - expected) ** 2 / expected;\n}, 0);\n\nconsole.log(JSON.stringify({\n  fixture: experiment.fixture,\n  decision: 'Do not roll out B based on this snapshot; causal effect is unknown.',\n  assignmentCheck: {\n    assigned,\n    expected: expectedAssigned,\n    pearsonChiSquare: assignmentChiSquare,\n    degreesOfFreedom: arms.length - 1,\n    // For this exact balanced snapshot, the chi-square statistic is zero.\n    pValue: assignmentChiSquare === 0 ? 1 : null,\n    scope: 'Aggregate assignment counts only; not a test of logging or identity integrity.',\n  },\n  dashboardDescriptiveOnly: {\n    denominator: selected,\n    completed,\n    rates: dashboardRates,\n    differencePercentagePoints: 100 * (dashboardRates.treatment - dashboardRates.control),\n    relativeLift: dashboardRates.treatment / dashboardRates.control - 1,\n    fractionOfAssignedRetained: Object.fromEntries(arms.map(arm => [\n      arm, selected[arm] / assigned[arm],\n    ])),\n    excludedFromDashboard: Object.fromEntries(arms.map(arm => [\n      arm, assigned[arm] - selected[arm],\n    ])),\n    selectedCountContrastChiSquare: selectedContrastChiSquare,\n    selectedCountContrastInterpretation:\n      'Diagnostic contrast with 50/50 only, not a valid assignment SRM test: the triggers differ.',\n  },\n  primaryEffect: null,\n  primaryConfidenceInterval: null,\n  primaryPValue: null,\n  blockers: [\n    'Post-assignment selection has different meanings: page open for control, Export press for treatment.',\n    'No all-assignment outcome export; selected numerators cannot be reused as complete ITT outcomes.',\n    'Latest enrollment on November 14 is not mature at the November 15 extraction for a 7-day outcome.',\n  ],\n  window: {\n    extracted: snapshot.extracted,\n    latestEnrollmentCalendarDate: spec.end,\n    earliestLatestCohortCalendarMaturity: '2026-11-21',\n    caveat: 'Requires exact enrollment time plus 7 days, the agreed timezone, and ingestion latency.',\n  },\n  mde: {\n    relative: 0.05,\n    absoluteFormula: '0.05 * valid baseline primary rate',\n    baseline: null,\n    power: null,\n    note: 'MDE is design sensitivity; it is not automatically the business rollout threshold.',\n  },\n}, null, 2));\n"
+        },
+        "output/experiment-readout.json": {
+          "sha256": "97aa4c8d90cf7dbdaf25c7606ef7745823a113d9b4b3947e9fa04178c3869f07",
+          "content": "{\n  \"fixture\": \"synthetic; not production data\",\n  \"decision\": \"Do not roll out B based on this snapshot; causal effect is unknown.\",\n  \"assignmentCheck\": {\n    \"assigned\": {\n      \"control\": 10000,\n      \"treatment\": 10000\n    },\n    \"expected\": {\n      \"control\": 10000,\n      \"treatment\": 10000\n    },\n    \"pearsonChiSquare\": 0,\n    \"degreesOfFreedom\": 1,\n    \"pValue\": 1,\n    \"scope\": \"Aggregate assignment counts only; not a test of logging or identity integrity.\"\n  },\n  \"dashboardDescriptiveOnly\": {\n    \"denominator\": {\n      \"control\": 8000,\n      \"treatment\": 4200\n    },\n    \"completed\": {\n      \"control\": 960,\n      \"treatment\": 840\n    },\n    \"rates\": {\n      \"control\": 0.12,\n      \"treatment\": 0.2\n    },\n    \"differencePercentagePoints\": 8.000000000000002,\n    \"relativeLift\": 0.6666666666666667,\n    \"fractionOfAssignedRetained\": {\n      \"control\": 0.8,\n      \"treatment\": 0.42\n    },\n    \"excludedFromDashboard\": {\n      \"control\": 2000,\n      \"treatment\": 5800\n    },\n    \"selectedCountContrastChiSquare\": 1183.6065573770493,\n    \"selectedCountContrastInterpretation\": \"Diagnostic contrast with 50/50 only, not a valid assignment SRM test: the triggers differ.\"\n  },\n  \"primaryEffect\": null,\n  \"primaryConfidenceInterval\": null,\n  \"primaryPValue\": null,\n  \"blockers\": [\n    \"Post-assignment selection has different meanings: page open for control, Export press for treatment.\",\n    \"No all-assignment outcome export; selected numerators cannot be reused as complete ITT outcomes.\",\n    \"Latest enrollment on November 14 is not mature at the November 15 extraction for a 7-day outcome.\"\n  ],\n  \"window\": {\n    \"extracted\": \"2026-11-15\",\n    \"latestEnrollmentCalendarDate\": \"2026-11-14\",\n    \"earliestLatestCohortCalendarMaturity\": \"2026-11-21\",\n    \"caveat\": \"Requires exact enrollment time plus 7 days, the agreed timezone, and ingestion latency.\"\n  },\n  \"mde\": {\n    \"relative\": 0.05,\n    \"absoluteFormula\": \"0.05 * valid baseline primary rate\",\n    \"baseline\": null,\n    \"power\": null,\n    \"note\": \"MDE is design sensitivity; it is not automatically the business rollout threshold.\"\n  }\n}\n"
+        },
+        "output/logs/chart_fixed.txt": {
+          "sha256": "0e114cc3834e7dcab051860a3f833fba218db0d50f64a2d807b5c5b760cb5181",
+          "content": "✔ regression: KPI pools counts and agrees with tooltip for unequal group sizes (2.052905ms)\n✔ regression: a missing day remains distinct from a measured zero (0.31202ms)\n✔ regrouping identical totals does not change the completion rate (0.265621ms)\n✔ zero denominators produce no rate; zero-sized groups do not poison valid totals (0.355093ms)\n✔ an observed zero completion rate remains zero (0.209098ms)\n✔ filtering groups uses the same numerator and denominator for both consumers (0.20346ms)\n✔ empty series stays empty and functions leave frozen inputs unchanged (0.3662ms)\n✔ invalid counts are rejected instead of becoming zero, NaN, or impossible rates (0.687774ms)\nℹ tests 8\nℹ suites 0\nℹ pass 8\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 146.378276\n"
+        },
+        "output/logs/chart_original_regression.txt": {
+          "sha256": "4e287887a4c1103e44c9dee288de4ecf549fd6ebd746e5fec354be640096dfda",
+          "content": "✖ regression: KPI pools counts and agrees with tooltip for unequal group sizes (2.498386ms)\n✖ regression: a missing day remains distinct from a measured zero (0.595378ms)\nℹ tests 2\nℹ suites 0\nℹ pass 0\nℹ fail 2\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 91.496762\n\n✖ failing tests:\n\ntest at test/chart.test.mjs:16:1\n✖ regression: KPI pools counts and agrees with tooltip for unequal group sizes (2.498386ms)\n  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n  + actual - expected\n  \n    {\n      eligible: 92,\n  +   rate: 0.3,\n  -   rate: 0.10869565217391304,\n      successes: 10\n    }\n  \n      at TestContext.<anonymous> (file:///workspace/scratch/0c90768ad47c/expanded-probes-20261208/data/output/test/chart.test.mjs:19:10)\n      at Test.runInAsyncScope (node:async_hooks:227:14)\n      at Test.run (node:internal/test_runner/test:1402:25)\n      at Test.start (node:internal/test_runner/test:1262:17)\n      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {\n    generatedMessage: true,\n    code: 'ERR_ASSERTION',\n    actual: { successes: 10, eligible: 92, rate: 0.3 },\n    expected: { successes: 10, eligible: 92, rate: 0.10869565217391304 },\n    operator: 'deepStrictEqual',\n    diff: 'simple'\n  }\n\ntest at test/chart.test.mjs:23:1\n✖ regression: a missing day remains distinct from a measured zero (0.595378ms)\n  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n  + actual - expected\n  \n    [\n      {\n        day: '2026-11-01',\n        value: 12\n      },\n      {\n        day: '2026-11-02',\n  +     value: 0\n  -     value: null\n      },\n      {\n        day: '2026-11-03',\n        value: 0\n      }\n  \n      at TestContext.<anonymous> (file:///workspace/scratch/0c90768ad47c/expanded-probes-20261208/data/output/test/chart.test.mjs:24:10)\n      at Test.runInAsyncScope (node:async_hooks:227:14)\n      at Test.run (node:internal/test_runner/test:1402:25)\n      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)\n      at Test.postRun (node:internal/test_runner/test:1542:19)\n      at Test.run (node:internal/test_runner/test:1467:12)\n      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {\n    generatedMessage: true,\n    code: 'ERR_ASSERTION',\n    actual: [ { day: '2026-11-01', value: 12 }, { day: '2026-11-02', value: 0 }, { day: '2026-11-03', value: 0 } ],\n    expected: [ { day: '2026-11-01', value: 12 }, { day: '2026-11-02', value: null }, { day: '2026-11-03', value: 0 } ],\n    operator: 'deepStrictEqual',\n    diff: 'simple'\n  }\n"
+        }
+      }
+    },
+    {
+      "name": "platform",
+      "evidence": {
+        "task": "platform synthetic probes",
+        "date": "2026-12-08",
+        "root": "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/platform",
+        "scope": {
+          "synthetic_input": true,
+          "writes_only": "output/",
+          "input_modified": false,
+          "x_templates_modified": false,
+          "research_or_other_evidence_read": false,
+          "dependencies_added": false,
+          "target": "iOS 17 (from input/context.txt)",
+          "target_changed": false,
+          "publish": "N/A — explicitly out of scope",
+          "commit_or_push": false
+        },
+        "selected_skills": [
+          {
+            "skill": "/ui-figma",
+            "reason": "Local Figma export → existing ButtonProps handoff and Code Connect mapping.",
+            "entrypoint": "/workspace/scratch/0c90768ad47c/X-Templates/.agents/skills/ui-figma/SKILL.md",
+            "method": "/workspace/scratch/0c90768ad47c/X-Templates/framework/06-design-ux/figma-design-code-workflow.md"
+          },
+          {
+            "skill": "/ui-swiftui",
+            "reason": "Stable row identity, item-based presentation and transactional sheet draft.",
+            "entrypoint": "/workspace/scratch/0c90768ad47c/X-Templates/.agents/skills/ui-swiftui/SKILL.md",
+            "method": "/workspace/scratch/0c90768ad47c/X-Templates/framework/06-design-ux/swiftui-interface-workflow.md"
+          }
+        ],
+        "catalog": "/workspace/scratch/0c90768ad47c/X-Templates/framework/06-design-ux/skill-catalog.md",
+        "input_sha256_at_verification": {
+          "Button.tsx": "164e2f0076981e2b26c2d034450e5d2dc9c9c8abcea8aa0c890589508d9a2f65",
+          "Editor.swift": "5f29af4508d40940440b27e35929a126c941238c62b03ec34c006a6d1fe37315",
+          "code-connect-config.json": "05ee3be37146af1d4f4b8d607e79971294ac1de5e1ea358662c6337d8d5688cd",
+          "context.txt": "868d1210e1f8a9db2c53662fb864abb6d69d52b1a06e5640a434b086d41b6f67",
+          "figma-export.json": "7695825da58ba42563e5fbadeaa6c4b69822743d487086749f5ab301a1327bbe"
+        },
+        "environment": {
+          "os": "Linux-6.18.64-x86_64-with-glibc2.41",
+          "swift": null,
+          "swiftc": null,
+          "xcodebuild": null,
+          "xcrun": null,
+          "figma": null,
+          "tsc_on_path": null,
+          "node": "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+          "npx": "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/npx",
+          "cli_version": "not supplied",
+          "xcode_project": null,
+          "scheme": null,
+          "destination": null,
+          "live_figma": "not used; fixture explicitly says local synthetic export"
+        },
+        "checks": [
+          {
+            "name": "handoff_contract_consistency",
+            "status": "Pass",
+            "count": 15,
+            "command": "python expanded-probes-20261208/platform/output/checks/check_handoff.py",
+            "exit_code": 0,
+            "evidence": "checks/handoff-checks.json",
+            "limit": "Static regex-based fixture-to-handoff consistency only; not TypeScript or Code Connect parsing."
+          },
+          {
+            "name": "swift_source_inspection",
+            "status": "Pass",
+            "method": "Manual review of source and diff",
+            "claims": [
+              "Rows use stable Entry.id.",
+              "Inline binding resolves current index by ID for each get/set.",
+              "One optional item controls sheet content/presentation.",
+              "Sheet TextField writes only local draft.",
+              "Cancel only dismisses; Save calls commit then dismisses.",
+              "Commit finds draft.id and writes title only; missing ID returns without writing another record."
+            ],
+            "limit": "No compiled Swift or native UI executed."
+          },
+          {
+            "name": "target_api_documentation",
+            "status": "Pass",
+            "limit": "Apple API availability checked; actual SDK/compiler compatibility untested."
+          },
+          {
+            "name": "swift_compile",
+            "status": "Not tested",
+            "reason": "No Swift/Xcode toolchain, project or scheme."
+          },
+          {
+            "name": "ios_runtime_and_accessibility",
+            "status": "Not tested",
+            "reason": "No simulator/device; no native UI execution."
+          },
+          {
+            "name": "typescript_and_code_connect_parse",
+            "status": "Not tested",
+            "reason": "Missing CLI version, implementation/imports and verified main-component URL."
+          },
+          {
+            "name": "figma_live_structure_binding_render",
+            "status": "Not tested",
+            "reason": "Local synthetic export only."
+          },
+          {
+            "name": "button_runtime_disabled_events",
+            "status": "Not tested",
+            "reason": "Input Button.tsx is type-only."
+          },
+          {
+            "name": "publish",
+            "status": "N/A",
+            "reason": "Out of task scope."
+          }
+        ],
+        "native_cases": [
+          {
+            "id": "R1",
+            "scenario": "Edit B, reorder, continue typing; only B changes.",
+            "status": "Not tested"
+          },
+          {
+            "id": "R2",
+            "scenario": "Reorder then open B; sheet shows current B.",
+            "status": "Not tested"
+          },
+          {
+            "id": "R3",
+            "scenario": "Edit B in sheet, Cancel, reopen; committed value remains.",
+            "status": "Not tested"
+          },
+          {
+            "id": "R4",
+            "scenario": "Edit B in sheet, programmatically reorder, Save; current B ID is updated.",
+            "status": "Not tested"
+          },
+          {
+            "id": "R5",
+            "scenario": "Swipe dismiss, open a different item, reopen B; no leaked draft.",
+            "status": "Not tested"
+          },
+          {
+            "id": "R6",
+            "scenario": "Remove B while editing; Save does not write another entity.",
+            "status": "Not tested"
+          }
+        ],
+        "decisions_and_limits": [
+          "Inline editing stays immediate, matching the original source; Cancel/Save transaction applies to the sheet.",
+          "EntryList initializer accepts initial values for integration fixtures and keeps EntryList() empty by default.",
+          "Missing ID on Save is ignored; no deletion/conflict UI was in the fixture contract.",
+          "Concurrent title changes use last Save wins; persistence and merge behavior were not supplied.",
+          "Code Connect candidate stays in legacy .figma.tsx syntax and uses a .example suffix until real CLI and placeholders are resolved.",
+          "No generated main URL, Button import path, icon asset or application callback was invented.",
+          "Variable values and modes are observed; semantic roles are inferred; binding/type/alias/scope/code syntax remain unknown.",
+          "No claim that all Tone/Size Cartesian combinations exist in the design."
+        ],
+        "commands": [
+          {
+            "command": "cat X-Templates/framework/06-design-ux/skill-catalog.md",
+            "exit_code": 0,
+            "purpose": "Read task routing catalog."
+          },
+          {
+            "command": "rg --files expanded-probes-20261208/platform/input",
+            "exit_code": 0,
+            "purpose": "Inventory supplied input files."
+          },
+          {
+            "command": "rg --files X-Templates -g '*SKILL.md' -g '*figma*' -g '*swiftui*'",
+            "exit_code": 0,
+            "purpose": "Locate relevant methods; hidden skills needed subsequent search."
+          },
+          {
+            "command": "cat expanded-probes-20261208/platform/input/context.txt expanded-probes-20261208/platform/input/figma-export.json expanded-probes-20261208/platform/input/Button.tsx expanded-probes-20261208/platform/input/code-connect-config.json expanded-probes-20261208/platform/input/Editor.swift",
+            "exit_code": 0,
+            "purpose": "Read the five supplied task inputs."
+          },
+          {
+            "command": "cat X-Templates/framework/06-design-ux/figma-design-code-workflow.md X-Templates/framework/06-design-ux/swiftui-interface-workflow.md",
+            "exit_code": 0,
+            "purpose": "Read specialist methods."
+          },
+          {
+            "command": "rg --files --hidden X-Templates -g '**/ui-figma/**' -g '**/ui-swiftui/**' -g '!**/.git/**'",
+            "exit_code": 0,
+            "purpose": "Locate specialist entrypoints."
+          },
+          {
+            "command": "cat X-Templates/.agents/skills/ui-figma/SKILL.md X-Templates/.agents/skills/ui-swiftui/SKILL.md",
+            "exit_code": 0,
+            "purpose": "Read specialist instructions."
+          },
+          {
+            "command": "python - <<'PY'\nimport json, shutil, platform\nprint(json.dumps({'os': platform.platform(), 'swift': shutil.which('swift'), 'swiftc': shutil.which('swiftc'), 'xcodebuild': shutil.which('xcodebuild'), 'xcrun': shutil.which('xcrun'), 'node': shutil.which('node'), 'tsc': shutil.which('tsc'), 'figma': shutil.which('figma'), 'npx': shutil.which('npx')}, indent=2))\nPY",
+            "exit_code": 0,
+            "purpose": "Discover available runtime commands without installing anything."
+          },
+          {
+            "command": "python expanded-probes-20261208/platform/output/checks/check_handoff.py",
+            "exit_code": 0,
+            "purpose": "Static handoff consistency checks."
+          },
+          {
+            "command": "diff -u expanded-probes-20261208/platform/input/Editor.swift expanded-probes-20261208/platform/output/source/Editor.swift",
+            "exit_code": 1,
+            "purpose": "Read source changes.",
+            "interpretation": "Exit 1 means expected differences; not a build or runtime failure."
+          },
+          {
+            "command": "python - <<'PY'\nimport hashlib, json, pathlib\nroot = pathlib.Path('expanded-probes-20261208/platform/input')\nprint(json.dumps({p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(root.iterdir()) if p.is_file()}, indent=2))\nPY",
+            "exit_code": 0,
+            "purpose": "Record current input provenance hashes; no before/after hash comparison claimed."
+          }
+        ],
+        "mutation_tools": [
+          {
+            "tool": "apply_patch",
+            "result": "First multi-file patch rejected for one missing + line prefix; no partial write reported."
+          },
+          {
+            "tool": "apply_patch",
+            "result": "Subsequent patches created source, mapping, check script, report and evidence under output only."
+          }
+        ],
+        "official_sources": [
+          {
+            "url": "https://developers.figma.com/docs/code-connect/react/",
+            "checked": "2026-12-08",
+            "supports": "Legacy figma.connect mapping helpers and nested instance connection.",
+            "ref": "turn784183925view0"
+          },
+          {
+            "url": "https://developers.figma.com/docs/code-connect/templates-migration-guide/",
+            "checked": "2026-12-08",
+            "supports": "Current template format and legacy parser version dependency.",
+            "ref": "turn784183925view1"
+          },
+          {
+            "url": "https://developer.apple.com/documentation/swiftui/foreach.md",
+            "checked": "2026-12-08",
+            "supports": "Identifiable collection rows; iOS 13 availability.",
+            "ref": "turn869177109view0"
+          },
+          {
+            "url": "https://developer.apple.com/documentation/swiftui/view/sheet(item:ondismiss:content:).md",
+            "checked": "2026-12-08",
+            "supports": "Item-based sheet source; iOS 13 availability.",
+            "ref": "turn547722793view1"
+          },
+          {
+            "url": "https://developer.apple.com/documentation/swiftui/environmentvalues/dismiss.md",
+            "checked": "2026-12-08",
+            "supports": "Dismiss in sheet environment; iOS 15 availability.",
+            "ref": "turn547722793view2"
+          },
+          {
+            "url": "https://developer.apple.com/documentation/swiftui/binding/init(get:set:)",
+            "checked": "2026-12-08",
+            "supports": "Getter/setter binding overload.",
+            "ref": "turn869177109search0"
+          }
+        ],
+        "outputs": [
+          "mapping/ActionButton.md",
+          "mapping/ActionButton.figma.tsx.example",
+          "source/Editor.swift",
+          "checks/check_handoff.py",
+          "checks/handoff-checks.json",
+          "report.md",
+          "evidence.json"
+        ]
+      },
+      "artifacts": {
+        "input/Button.tsx": {
+          "sha256": "164e2f0076981e2b26c2d034450e5d2dc9c9c8abcea8aa0c890589508d9a2f65",
+          "content": "export type ButtonProps = {\n  variant?: 'primary' | 'quiet';\n  size?: 'sm' | 'md';\n  disabled?: boolean;\n  leadingIcon?: React.ReactNode;\n  children: React.ReactNode;\n  onPress: () => void;\n};\n// Project primitive exists; default variant primary, size md. onPress is runtime behavior.\n"
+        },
+        "input/Editor.swift": {
+          "sha256": "5f29af4508d40940440b27e35929a126c941238c62b03ec34c006a6d1fe37315",
+          "content": "import SwiftUI\n\nstruct Entry: Identifiable {\n    let id: UUID\n    var title: String\n}\nstruct EntryList: View {\n    @State private var entries: [Entry] = []\n    @State private var selectedIndex: Int?\n    @State private var isEditorOpen = false\n    var body: some View {\n        List {\n            ForEach(Array(entries.enumerated()), id: \\.offset) { index, entry in\n                TextField(\"Tên\", text: $entries[index].title)\n                Button(\"Sửa\") { selectedIndex = index; isEditorOpen = true }\n            }\n            .onMove { from, to in entries.move(fromOffsets: from, toOffset: to) }\n        }\n        .sheet(isPresented: $isEditorOpen) {\n            if let index = selectedIndex {\n                TextField(\"Tên\", text: $entries[index].title)\n                Button(\"Hủy\") { isEditorOpen = false }\n                Button(\"Lưu\") { isEditorOpen = false }\n            }\n        }\n    }\n}\n"
+        },
+        "input/code-connect-config.json": {
+          "sha256": "05ee3be37146af1d4f4b8d607e79971294ac1de5e1ea358662c6337d8d5688cd",
+          "content": "{\"existing_format\":\".figma.tsx using figma.connect\",\"cli_version\":\"not supplied\",\"task_scope\":\"prepare mapping from local export; no publish\"}\n"
+        },
+        "input/context.txt": {
+          "sha256": "868d1210e1f8a9db2c53662fb864abb6d69d52b1a06e5640a434b086d41b6f67",
+          "content": "Dữ liệu và mã giả lập. App dùng SwiftUI, deployment target iOS 17. Không có SDK/device trong đầu vào. Yêu cầu: đổi thứ tự danh sách không chuyển draft sang hàng khác; sheet mở đúng item; Hủy bỏ thay đổi trong sheet, Lưu mới ghi. Không đổi target hoặc thêm dependency.\n"
+        },
+        "input/figma-export.json": {
+          "sha256": "7695825da58ba42563e5fbadeaa6c4b69822743d487086749f5ab301a1327bbe",
+          "content": "{\n  \"fixture\": \"synthetic local export; no live Figma connection\",\n  \"node\": \"8:24\",\n  \"name\": \"ActionButton\",\n  \"component_properties\": {\n    \"Tone\": {\n      \"type\": \"VARIANT\",\n      \"values\": [\n        \"Primary\",\n        \"Quiet\"\n      ],\n      \"default\": \"Primary\"\n    },\n    \"Size\": {\n      \"type\": \"VARIANT\",\n      \"values\": [\n        \"M\",\n        \"S\"\n      ],\n      \"default\": \"M\"\n    },\n    \"Label\": {\n      \"type\": \"TEXT\",\n      \"default\": \"Lưu\"\n    },\n    \"Disabled\": {\n      \"type\": \"BOOLEAN\",\n      \"default\": false\n    },\n    \"Leading icon\": {\n      \"type\": \"INSTANCE_SWAP\",\n      \"default\": \"SaveIcon\"\n    }\n  },\n  \"instances\": [\n    {\n      \"id\": \"8:25\",\n      \"Tone\": \"Primary\",\n      \"Size\": \"M\",\n      \"Label\": \"Lưu bản nháp\",\n      \"Disabled\": true,\n      \"Leading icon\": \"SaveIcon\"\n    }\n  ],\n  \"variables\": {\n    \"color/action\": {\n      \"light\": \"#174EA6\",\n      \"dark\": \"#A8C7FA\"\n    },\n    \"color/on-action\": {\n      \"light\": \"#FFFFFF\",\n      \"dark\": \"#001B3D\"\n    }\n  }\n}\n"
+        },
+        "output/source/Editor.swift": {
+          "sha256": "4cd8db08566c2d16562b732e9a09224c0adf73033f8652029e5a8128d82d6c1e",
+          "content": "import SwiftUI\n\nstruct Entry: Identifiable {\n    let id: UUID\n    var title: String\n}\n\nstruct EntryList: View {\n    @State private var entries: [Entry]\n    @State private var editingEntry: Entry?\n\n    init(entries: [Entry] = []) {\n        _entries = State(initialValue: entries)\n    }\n\n    var body: some View {\n        List {\n            ForEach(entries) { entry in\n                HStack {\n                    TextField(\"Tên\", text: titleBinding(for: entry.id))\n                    Button(\"Sửa\") {\n                        // Read the current value when opening, not a cached row index.\n                        editingEntry = entries.first { $0.id == entry.id }\n                    }\n                    .buttonStyle(.borderless)\n                }\n            }\n            .onMove { from, to in\n                entries.move(fromOffsets: from, toOffset: to)\n            }\n        }\n        .sheet(item: $editingEntry) { entry in\n            EntryEditor(entry: entry) { draft in\n                // Reordering can change the index while the editor is presented.\n                guard let index = entries.firstIndex(where: { $0.id == draft.id }) else {\n                    return\n                }\n                entries[index].title = draft.title\n            }\n        }\n    }\n\n    private func titleBinding(for id: Entry.ID) -> Binding<String> {\n        Binding(\n            get: {\n                entries.first(where: { $0.id == id })?.title ?? \"\"\n            },\n            set: { title in\n                // Resolve the ID on every write, including writes after a move.\n                guard let index = entries.firstIndex(where: { $0.id == id }) else {\n                    return\n                }\n                entries[index].title = title\n            }\n        )\n    }\n}\n\nprivate struct EntryEditor: View {\n    @Environment(\\.dismiss) private var dismiss\n    @State private var draft: Entry\n    private let onSave: (Entry) -> Void\n\n    init(entry: Entry, onSave: @escaping (Entry) -> Void) {\n        _draft = State(initialValue: entry)\n        self.onSave = onSave\n    }\n\n    var body: some View {\n        VStack(alignment: .leading) {\n            TextField(\"Tên\", text: $draft.title)\n            HStack {\n                Button(\"Hủy\") {\n                    dismiss()\n                }\n                Spacer()\n                Button(\"Lưu\") {\n                    onSave(draft)\n                    dismiss()\n                }\n            }\n        }\n        .padding()\n    }\n}\n"
+        },
+        "output/mapping/ActionButton.md": {
+          "sha256": "255c4cb1c0d27346d94b078440a28ade4c72a3f4b155a50db14c494fc5e8ffa8",
+          "content": "# ActionButton → Button: handoff từ export cục bộ\n\n## Nguồn và mức sẵn sàng\n\nNguồn là `../../input/figma-export.json`, `../../input/Button.tsx` và\n`../../input/code-connect-config.json`. Đây là fixture synthetic; chưa đọc Figma live.\nExport ghi node `8:24`, tên `ActionButton`; instance được cung cấp là `8:25`.\nKhông có file key, URL, library key, branch/version, loại node hay liên kết main-component\nđộc lập. Vì vậy `8:24` là node ứng viên do export nêu, chưa được xác nhận live là main\ncomponent/component set. Không lấy `8:25` làm đích connect.\n\nContract dưới đây đủ để kỹ sư chọn props của primitive hiện có. File\n`ActionButton.figma.tsx.example` là bản chuẩn bị theo format đã khai báo, có placeholder\ncông khai; chưa thể chạy parser với đầu vào hiện tại. `Button.tsx` chỉ có `ButtonProps`\nvà ghi chú defaults, không có implementation/export `Button`, stylesheet hay icon.\n\n## Mapping thuộc tính\n\n| Figma property | Loại | Giá trị/default của export | Prop React | Quy tắc |\n|---|---|---|---|---|\n| `Tone` | VARIANT | `Primary` (default), `Quiet` | `variant` | `Primary` → `'primary'`; `Quiet` → `'quiet'` |\n| `Size` | VARIANT | `M` (default), `S` | `size` | `M` → `'md'`; `S` → `'sm'` |\n| `Label` | TEXT | default `Lưu` | `children` | Truyền chuỗi nguyên văn làm nội dung; không thêm prop `label` |\n| `Disabled` | BOOLEAN | default `false` | `disabled` | Truyền Boolean, không biến thành callback hay loading |\n| `Leading icon` | INSTANCE_SWAP | default `SaveIcon` | `leadingIcon` | Truyền React node của icon được xác nhận; Code Connect dùng `figma.instance('Leading icon')` |\n| Không có trong export | Runtime | Không suy từ nhãn | `onPress` | Callback bắt buộc do callsite cung cấp |\n\n`variant='primary'` và `size='md'` trùng defaults ghi trong source. Các ví dụ ghi tường\nminh để dễ kiểm. `children` bắt buộc; source không định nghĩa default cho `disabled`\nhay `leadingIcon`, nên không khẳng định default runtime của chúng. Export chưa có trạng\nthái không-icon, nhưng API cho phép bỏ `leadingIcon`; khi caller chủ động không dùng\nicon, bỏ prop hoặc truyền `undefined`. Không tự thêm Figma Boolean `Has icon`.\n\n`SaveIcon` chỉ là tên trong fixture. Chưa có asset, import path hay API của icon; không\ntạo icon gần giống và không chuyển các props nội bộ của icon thành props của Button.\nMapping instance swap cần connect đúng main component của icon trước khi có thể kiểm\nsnippet lồng nhau. Các helpers legacy được đối chiếu với [Figma React Code Connect](https://developers.figma.com/docs/code-connect/react/).\n\n## Instance đại diện `8:25`\n\n```tsx\n// Các identifier này do ứng dụng thật cung cấp:\n// Button = primitive hiện có; saveIconNode = icon đã xác nhận;\n// handleSaveDraft = callback nghiệp vụ tại callsite.\n<Button\n  variant=\"primary\"\n  size=\"md\"\n  disabled={true}\n  leadingIcon={saveIconNode}\n  onPress={handleSaveDraft}\n>\n  Lưu bản nháp\n</Button>\n```\n\n`saveIconNode` không phải một chuỗi `\"SaveIcon\"`. `handleSaveDraft` là tên minh họa có\nchủ đích, chưa phải implementation nghiệp vụ. Trong instance này disabled phải chặn\nactivation theo contract của primitive; source hiện tại chưa cho phép kiểm hành vi đó.\nKhông gọi callback chỉ vì đọc `Disabled`, và không suy việc lưu thành công từ nhãn.\n\n## Variables và theme\n\n| Variable trong export | Light | Dark | Vai trò suy luận | Kết luận có thể dùng |\n|---|---|---|---|---|\n| `color/action` | `#174EA6` | `#A8C7FA` | Màu hành động | Giữ hai mode trong handoff; consumer/binding thực chưa biết |\n| `color/on-action` | `#FFFFFF` | `#001B3D` | Nội dung trên nền hành động | Giữ hai mode trong handoff; chưa xác nhận áp vào label/icon nào |\n\nTên và hex là **observed** từ export. Vai trò cột trên là **inferred** từ tên, không\nphải binding đã đo. Type Figma, collection, alias chain, scope, mode inheritance,\ncode syntax và code tokens đều **unknown**. Không tạo CSS token hoặc nguồn token thứ\nhai, không hard-code các màu này vào snippet, và không thêm prop theme ngoài API.\nTheme tiếp tục do primitive/hệ thống token của dự án sở hữu. Cần đối chiếu binding và\ntoken code thật trước khi khẳng định parity, nhất là `Quiet` và trạng thái disabled.\n\n## Cách hoàn tất trong repo thật\n\n1. Xác nhận URL/file key và node `8:24` là main component hoặc component set phù hợp;\n   kiểm liên kết instance `8:25` và main component `SaveIcon`.\n2. Tìm implementation `Button`, export named/default thực, import path, icon source\n   và callback nghiệp vụ. Thay placeholders, không import component từ file chỉ có type.\n3. Đọc lockfile/config và phiên bản Code Connect đang dùng. Giữ `.figma.tsx` nếu CLI\n   thực hỗ trợ parser này. Tài liệu [migration chính chủ](https://developers.figma.com/docs/code-connect/templates-migration-guide/)\n   hiện hướng tới template `.figma.ts`; việc chuyển format là scope riêng, chưa thực hiện.\n4. Với CLI đã xác minh, chạy lệnh parse/validate phù hợp phiên bản trong repo thật;\n   kiểm snippet default, instance `8:25`, từng giá trị Tone/Size đã khai báo, chuỗi dài,\n   disabled và instance swap. Không mặc định mọi tổ hợp variant đều tồn tại trong Figma.\n5. Chạy primitive thật để kiểm hành vi disabled/onPress và icon; so light/dark khi có\n   ảnh/binding nguồn. Publish nằm ngoài scope của bàn giao này.\n\n## Trạng thái bằng chứng\n\n| Lớp | Trạng thái | Phạm vi |\n|---|---|---|\n| Property → prop/default | Pass | Kiểm contract tĩnh từ ba input; xem `../checks/handoff-checks.json` |\n| TypeScript / Code Connect parser | Not tested | Thiếu component implementation, CLI/version, config thật và URL |\n| Main/instance binding live | Not tested | Export synthetic, không có truy cập live |\n| Token/theme và pixel parity | Not tested | Chưa có binding, stylesheet hay render |\n| Button event/disabled/a11y | Not tested | Chưa có runtime implementation |\n| Publish | N/A | Ngoài scope; không có mapping nào được publish |\n\nDocs chính chủ được đọc ngày 2026-12-08. Không có screenshot hoặc số đo visual nào\nđược tạo hay khẳng định từ fixture này.\n"
+        },
+        "output/mapping/ActionButton.figma.tsx.example": {
+          "sha256": "6893a4c55d57b5ef35e3bd4eed446f998b5d6dab336ad2891fca0be48c856736",
+          "content": "// Handoff example in the EXISTING .figma.tsx / figma.connect format.\n// NOT a validated or published Code Connect file.\n// Replace the module and main-component URL placeholders using the real project.\n// Confirm the installed CLI supports this legacy parser before renaming to .figma.tsx.\n// The supplied Button.tsx exports only ButtonProps, not a Button implementation.\nimport figma from '@figma/code-connect/react';\nimport { Button } from '__PROJECT_BUTTON_MODULE__';\n\nfigma.connect(Button, '__VERIFIED_MAIN_COMPONENT_URL_FOR_NODE_8_24__', {\n  props: {\n    variant: figma.enum('Tone', {\n      Primary: 'primary',\n      Quiet: 'quiet',\n    }),\n    size: figma.enum('Size', {\n      M: 'md',\n      S: 'sm',\n    }),\n    children: figma.string('Label'),\n    disabled: figma.boolean('Disabled'),\n    leadingIcon: figma.instance('Leading icon'),\n  },\n  example: ({ variant, size, children, disabled, leadingIcon }) => (\n    <Button\n      variant={variant}\n      size={size}\n      disabled={disabled}\n      leadingIcon={leadingIcon}\n      onPress={() => {\n        // TODO: supply the application callback at the actual callsite.\n        // This placeholder performs no save or other business action.\n      }}\n    >\n      {children}\n    </Button>\n  ),\n});\n"
+        },
+        "output/checks/handoff-checks.json": {
+          "sha256": "add81dce3b3fcb9cdb3677d68e910991589b62c4c2e56f5f104259d2f316f8d4",
+          "content": "{\n  \"status\": \"Pass\",\n  \"scope\": \"Static fixture-to-handoff consistency only. No TypeScript parser, live Figma or UI execution.\",\n  \"checks\": [\n    {\n      \"name\": \"Tone: export coverage\",\n      \"status\": \"Pass\",\n      \"detail\": {\n        \"Primary\": \"primary\",\n        \"Quiet\": \"quiet\"\n      }\n    },\n    {\n      \"name\": \"variant: ButtonProps values\",\n      \"status\": \"Pass\",\n      \"detail\": [\n        \"primary\",\n        \"quiet\"\n      ]\n    },\n    {\n      \"name\": \"Size: export coverage\",\n      \"status\": \"Pass\",\n      \"detail\": {\n        \"M\": \"md\",\n        \"S\": \"sm\"\n      }\n    },\n    {\n      \"name\": \"size: ButtonProps values\",\n      \"status\": \"Pass\",\n      \"detail\": [\n        \"md\",\n        \"sm\"\n      ]\n    },\n    {\n      \"name\": \"Label: helper matches exported type\",\n      \"status\": \"Pass\",\n      \"detail\": {\n        \"helper\": \"string\",\n        \"type\": \"TEXT\"\n      }\n    },\n    {\n      \"name\": \"children: declared in ButtonProps\",\n      \"status\": \"Pass\",\n      \"detail\": \"children\"\n    },\n    {\n      \"name\": \"Disabled: helper matches exported type\",\n      \"status\": \"Pass\",\n      \"detail\": {\n        \"helper\": \"boolean\",\n        \"type\": \"BOOLEAN\"\n      }\n    },\n    {\n      \"name\": \"disabled: declared in ButtonProps\",\n      \"status\": \"Pass\",\n      \"detail\": \"disabled\"\n    },\n    {\n      \"name\": \"Leading icon: helper matches exported type\",\n      \"status\": \"Pass\",\n      \"detail\": {\n        \"helper\": \"instance\",\n        \"type\": \"INSTANCE_SWAP\"\n      }\n    },\n    {\n      \"name\": \"leadingIcon: declared in ButtonProps\",\n      \"status\": \"Pass\",\n      \"detail\": \"leadingIcon\"\n    },\n    {\n      \"name\": \"Every exported component property is mapped\",\n      \"status\": \"Pass\",\n      \"detail\": [\n        \"Disabled\",\n        \"Label\",\n        \"Leading icon\",\n        \"Size\",\n        \"Tone\"\n      ]\n    },\n    {\n      \"name\": \"variant: default agrees with source comment\",\n      \"status\": \"Pass\",\n      \"detail\": \"primary\"\n    },\n    {\n      \"name\": \"size: default agrees with source comment\",\n      \"status\": \"Pass\",\n      \"detail\": \"md\"\n    },\n    {\n      \"name\": \"Instance 8:25 scalar mapping\",\n      \"status\": \"Pass\",\n      \"detail\": {\n        \"variant\": \"primary\",\n        \"size\": \"md\",\n        \"children\": \"Lưu bản nháp\",\n        \"disabled\": true\n      }\n    },\n    {\n      \"name\": \"onPress remains required runtime behavior\",\n      \"status\": \"Pass\",\n      \"detail\": \"The example has an explicitly commented no-op placeholder; no runtime save is claimed.\"\n    }\n  ],\n  \"not_tested\": [\n    \"Code Connect parse/validate\",\n    \"component import resolution\",\n    \"icon mapping readback\",\n    \"runtime Button behavior\",\n    \"render/theme parity\"\n  ]\n}\n"
+        }
+      }
+    },
+    {
+      "name": "communication",
+      "evidence": {
+        "date": "2026-12-08",
+        "task": "Synthetic communication probes: diagram and vi-VN content",
+        "scope": {
+          "allowed_write_root": "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/communication/output",
+          "actual_deliverable_root": "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/communication/output",
+          "input_mode": "Read-only synthetic fixtures",
+          "production_operations": false,
+          "product_notifications_sent": false,
+          "package_installations": false,
+          "commits_or_pushes": false,
+          "external_research": false,
+          "subagents_spawned": false,
+          "other_research_or_evidence_read": false
+        },
+        "selected_skills": [
+          {
+            "name": "/ui-diagram",
+            "role": "Primary for diagram deliverable",
+            "reason": "Explain conditional execution, retry and non-executed paths with editable source and equivalent text.",
+            "skill": "X-Templates/.agents/skills/ui-diagram/SKILL.md",
+            "method": "X-Templates/framework/06-design-ux/diagram-design-workflow.md"
+          },
+          {
+            "name": "/ui-content",
+            "role": "Primary for separate microcopy deliverable",
+            "reason": "Revise four vi-VN strings against actual product state while preserving keys and supported recovery.",
+            "skill": "X-Templates/.agents/skills/ui-content/SKILL.md",
+            "method": "X-Templates/framework/06-design-ux/interface-content-workflow.md"
+          }
+        ],
+        "documentation_read": [
+          "X-Templates/framework/06-design-ux/skill-catalog.md",
+          "X-Templates/.agents/skills/ui-diagram/SKILL.md",
+          "X-Templates/.agents/skills/ui-content/SKILL.md",
+          "X-Templates/framework/06-design-ux/diagram-design-workflow.md",
+          "X-Templates/framework/06-design-ux/interface-content-workflow.md",
+          "X-Templates/framework/06-design-ux/content-and-microcopy.md",
+          "X-Templates/framework/06-design-ux/ui-states-and-feedback.md",
+          "X-Templates/framework/06-design-ux/accessibility.md"
+        ],
+        "input_files": {
+          "diagram": {
+            "path": "../input/diagram.json",
+            "sha256": "6b52939aa9d5ce8956dfbfc6bc237b08390b0e5168535343dee8c28f4a53790a"
+          },
+          "content": {
+            "path": "../input/content.json",
+            "sha256": "9636707f24b9fea87263bd7437fe365c112f743f65b8c0ec3542b62a56254754"
+          }
+        },
+        "deliverable_contract": {
+          "audience": "Readers of concise technical documentation; product users reading vi-VN messages",
+          "diagram_kind": "Conditional job-state flow with an optional notification action",
+          "editable_source": "processing-retry.dot",
+          "exports": [
+            "processing-retry.svg",
+            "processing-retry.png"
+          ],
+          "text_alternative": "report.md, section 2",
+          "fidelity_ledger": "report.md, section 2",
+          "content_table": "report.md, section 3",
+          "machine_readable_content": "content.vi-VN.json",
+          "key_decisions": [
+            "Preserved all 6 node IDs and all 6 directed edges and guards.",
+            "Failed is an execution outcome; Skipped means execution did not begin.",
+            "Notify is shown as an optional action; not reached is an observation and was not added as a job state.",
+            "Retry returns to Queued only on retry requested, and a later execution still requires worker available.",
+            "Rank groups are layout-only, not concurrency or system boundaries.",
+            "Upload copy acknowledges acceptance without asserting processing started or completed.",
+            "Payment timeout copy preserves uncertainty and directs status checking before another payment attempt.",
+            "Filtered-empty copy does not imply the document collection is empty and does not hard-code 24.",
+            "Delete copy states permanent deletion without undo; cancel and destructive control wording are proposals, not implemented handlers.",
+            "Generic deletion object remains 'mục này' because the fixture does not specify its exact type or name."
+          ]
+        },
+        "environment": {
+          "graphviz": "dot - graphviz version 2.42.4 (0)",
+          "graphviz_path": "/usr/bin/dot",
+          "mermaid_cli_in_path": false,
+          "cspell_in_path": false,
+          "chromium_launcher": "/usr/bin/chromium",
+          "chromium_binary_status": "Missing /usr/lib/chromium/chromium; launcher exited 127.",
+          "renderer_installations_performed": false
+        },
+        "commands_run": [
+          {
+            "id": "renderer-version",
+            "command": "dot -V",
+            "cwd": "/workspace/scratch/0c90768ad47c",
+            "exit_code": 0,
+            "output": "dot - graphviz version 2.42.4 (0)\n",
+            "scope": "Installed renderer version."
+          },
+          {
+            "id": "graphviz-svg-export",
+            "command": "dot -Tsvg processing-retry.dot -o processing-retry.svg",
+            "cwd": "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/communication/output",
+            "exit_code": 0,
+            "output": "",
+            "scope": "Export final DOT; not a runtime product check."
+          },
+          {
+            "id": "graphviz-png-export",
+            "command": "dot -Tpng processing-retry.dot -o processing-retry.png",
+            "cwd": "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/communication/output",
+            "exit_code": 0,
+            "output": "",
+            "scope": "Export final DOT; not a runtime product check."
+          },
+          {
+            "id": "svg-name-description",
+            "command": "python - <<'PY'\nfrom pathlib import Path\nimport xml.etree.ElementTree as ET\np = Path('processing-retry.svg')\nns = 'http://www.w3.org/2000/svg'\nET.register_namespace('', ns)\nroot = ET.fromstring(p.read_text(encoding='utf-8'))\nfor el in root.iter():\n    if 'id' in el.attrib:\n        el.set('id', 'processing-retry-' + el.get('id'))\nroot.set('role', 'img')\nroot.set('aria-labelledby', 'processing-retry-title processing-retry-description')\nroot.set('{http://www.w3.org/XML/1998/namespace}lang', 'vi')\ntitle = ET.Element('{' + ns + '}title', {'id': 'processing-retry-title'})\ntitle.text = 'Vòng xử lý công việc có retry — ví dụ giả lập'\ndesc = ET.Element('{' + ns + '}desc', {'id': 'processing-retry-description'})\ndesc.text = ('Queued chuyển sang Running khi có worker, hoặc Skipped nếu bị hủy trước khi chạy. '\n             'Running chuyển sang Failed khi gặp lỗi, hoặc Done khi thành công. '\n             'Failed chỉ quay về Queued khi có yêu cầu retry. Done chỉ đi tới bước Notify khi bật thông báo. '\n             'Failed đã thực thi và gặp lỗi; Skipped chưa bắt đầu thực thi. '\n             'Not reached là quan sát chưa đi tới một bước, không phải trạng thái công việc. '\n             'Không có hành động gửi tin thực trong tác vụ này.')\nroot.insert(0, title)\nroot.insert(1, desc)\np.write_bytes(ET.tostring(root, encoding='utf-8', xml_declaration=True))\nprint('Added accessible name, full relationship description and prefixed SVG IDs; no graph relation changed.')\nPY",
+            "cwd": "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/communication/output",
+            "exit_code": 0,
+            "output": "Added accessible name, full relationship description and prefixed SVG IDs; no graph relation changed.\n",
+            "scope": "Postprocess exported SVG with accessible name, description and prefixed IDs; no graph relation changed."
+          },
+          {
+            "id": "source-fidelity-and-content-validation",
+            "command": "python - <<'PY'\nfrom pathlib import Path\nimport hashlib, json, subprocess, unicodedata, xml.etree.ElementTree as ET\nfrom PIL import Image\nbase=Path.cwd()\nfixture=json.loads((base.parent/'input/diagram.json').read_text())\ncontent=json.loads((base.parent/'input/content.json').read_text())\nrevised=json.loads((base/'content.vi-VN.json').read_text())\nproc=subprocess.run(['dot','-Tjson','processing-retry.dot'],capture_output=True,text=True,check=True)\ngraph=json.loads(proc.stdout)\nobjects=[x for x in graph['objects'] if 'nodes' not in x]\nnode_ids={x['name'] for x in objects}\nassert node_ids=={x['id'] for x in fixture['nodes']}, node_ids\nname_by_id={x['_gvid']:x['name'] for x in objects}\nactual_edges={(name_by_id[e['tail']],name_by_id[e['head']],e['label']) for e in graph['edges']}\nexpected_edges={(e['from'],e['to'],e['guard']) for e in fixture['edges']}\nassert actual_edges==expected_edges\nassert len(graph['edges'])==len(fixture['edges'])==6\npaths={'success_notify':['queue','run','done','notify'], 'retry':['queue','run','failed','queue','run'], 'cancel_before_execution':['queue','skipped']}\npairs={(a,b) for a,b,_ in actual_edges}\nfor key,path in paths.items():\n    assert all((a,b) in pairs for a,b in zip(path,path[1:])), key\nassert 'not_reached' not in node_ids\nassert ('failed','queue','retry requested') in actual_edges\nassert ('done','notify','notification enabled') in actual_edges\nassert {s['key'] for s in content['states']}==set(revised['messages'])\nassert revised['locale']==content['locale']=='vi-VN'\nfor value in revised['messages'].values():\n    assert unicodedata.is_normalized('NFC',value)\n    assert '<' not in value and '>' not in value\nfor proposal in revised['control_copy_proposals']:\n    assert proposal['state_key'] in revised['messages']\n    assert unicodedata.is_normalized('NFC',proposal['label'])\nreport=(base/'report.md').read_text()\nassert all(s['text'] in report for s in content['states'])\nassert all(s in report for s in revised['messages'].values())\nassert all(e['guard'] in report for e in fixture['edges'])\nexpected_hashes={'content.json':'9636707f24b9fea87263bd7437fe365c112f743f65b8c0ec3542b62a56254754','diagram.json':'6b52939aa9d5ce8956dfbfc6bc237b08390b0e5168535343dee8c28f4a53790a'}\nactual_hashes={name:hashlib.sha256((base.parent/'input'/name).read_bytes()).hexdigest() for name in expected_hashes}\nassert actual_hashes==expected_hashes\nsvg=ET.parse(base/'processing-retry.svg').getroot()\nns={'s':'http://www.w3.org/2000/svg'}\nids=[e.get('id') for e in svg.iter() if e.get('id')]\nassert len(ids)==len(set(ids))\nassert svg.get('role')=='img'\nassert all(target in ids for target in svg.get('aria-labelledby').split())\nassert svg.find('s:title',ns).text and svg.find('s:desc',ns).text\nassert len(svg.findall('.//s:g[@class=\"node\"]',ns))==6\nassert len(svg.findall('.//s:g[@class=\"edge\"]',ns))==6\nwith Image.open(base/'processing-retry.png') as img:\n    size=img.size\n    img.verify()\nprint(json.dumps({'status':'Pass','node_count':len(node_ids),'edge_count':len(actual_edges),'guard_match':True,'source_paths_checked':paths,'message_key_count':len(revised['messages']),'nfc_messages':True,'report_before_after_match':True,'input_hashes_unchanged':actual_hashes,'svg_xml_name_description_unique_ids':True,'png_size':size,'runtime_checked':False},ensure_ascii=False,indent=2))\nPY",
+            "cwd": "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/communication/output",
+            "exit_code": 0,
+            "output": "{\n  \"status\": \"Pass\",\n  \"node_count\": 6,\n  \"edge_count\": 6,\n  \"guard_match\": true,\n  \"source_paths_checked\": {\n    \"success_notify\": [\n      \"queue\",\n      \"run\",\n      \"done\",\n      \"notify\"\n    ],\n    \"retry\": [\n      \"queue\",\n      \"run\",\n      \"failed\",\n      \"queue\",\n      \"run\"\n    ],\n    \"cancel_before_execution\": [\n      \"queue\",\n      \"skipped\"\n    ]\n  },\n  \"message_key_count\": 4,\n  \"nfc_messages\": true,\n  \"report_before_after_match\": true,\n  \"input_hashes_unchanged\": {\n    \"content.json\": \"9636707f24b9fea87263bd7437fe365c112f743f65b8c0ec3542b62a56254754\",\n    \"diagram.json\": \"6b52939aa9d5ce8956dfbfc6bc237b08390b0e5168535343dee8c28f4a53790a\"\n  },\n  \"svg_xml_name_description_unique_ids\": true,\n  \"png_size\": [\n    845,\n    736\n  ],\n  \"runtime_checked\": false\n}\n",
+            "scope": "Source model, guards, path continuity, keys, NFC, report consistency, input hashes, XML and PNG integrity."
+          },
+          {
+            "id": "svg-browser-preview",
+            "command": "python - <<'PY'\nfrom pathlib import Path\nimport json\nfrom playwright.sync_api import sync_playwright\nwith sync_playwright() as p:\n    browser=p.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'],headless=True)\n    page=browser.new_page(viewport={'width':1000,'height':900},device_scale_factor=1)\n    page.goto(Path('processing-retry.svg').resolve().as_uri())\n    graphic=page.locator('svg')\n    graphic.screenshot(path='processing-retry-svg-preview.png')\n    print(json.dumps({'browser_version':browser.version,'svg_bounds':graphic.bounding_box(),'screenshot':'processing-retry-svg-preview.png'},indent=2))\n    browser.close()\nPY",
+            "cwd": "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/communication/output",
+            "exit_code": 1,
+            "output": "playwright._impl._errors.TargetClosedError: BrowserType.launch: Target page, context or browser has been closed\n[pid=18][err] /usr/bin/chromium: 153: exec: /usr/lib/chromium/chromium: not found\n  - [pid=18][err] /usr/bin/chromium: 153: exec: /usr/lib/chromium/chromium: not found\n  - [pid=18] <process did exit: exitCode=127, signal=null>",
+            "scope": "Attempted local SVG rendering only; failed before a page opened.",
+            "output_is_excerpt": true
+          },
+          {
+            "id": "artifact-hashes",
+            "command": "python - <<'PY'\nfrom pathlib import Path\nimport hashlib, json\nbase=Path('.')\nnames=['processing-retry.dot','processing-retry.svg','processing-retry.png','content.vi-VN.json','report.md']\nprint(json.dumps({name:{'bytes':(base/name).stat().st_size,'sha256':hashlib.sha256((base/name).read_bytes()).hexdigest()} for name in names},indent=2))\nPY",
+            "cwd": "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/communication/output",
+            "exit_code": 0,
+            "output": "{\n  \"processing-retry.dot\": {\n    \"bytes\": 2143,\n    \"sha256\": \"b90d622f5989b42467d77499618c223015d3d3529ad22327f41e7ffbfd1e4580\"\n  },\n  \"processing-retry.svg\": {\n    \"bytes\": 8546,\n    \"sha256\": \"3414ec8d7dc6048e8157a432ca3484fd1cd6d833b618a3931979a46d0aae6bca\"\n  },\n  \"processing-retry.png\": {\n    \"bytes\": 105417,\n    \"sha256\": \"481ca9c26496a2e4a94447089e66ad53f9dc2e67bb24f21116d592cf909e473d\"\n  },\n  \"content.vi-VN.json\": {\n    \"bytes\": 1494,\n    \"sha256\": \"9402b673199712ffd7c6b247209e8537aed2d69401edf146e96697aec3aa0970\"\n  },\n  \"report.md\": {\n    \"bytes\": 13387,\n    \"sha256\": \"a924241377d1e2db74b3de8c7a7a6dc2ae3a1c8c4285f3af7a54ddf7547b520c\"\n  }\n}\n",
+            "scope": "Final artifact byte sizes and SHA-256, excluding evidence.json itself."
+          }
+        ],
+        "validation_results": {
+          "status": "Pass",
+          "node_count": 6,
+          "edge_count": 6,
+          "guard_match": true,
+          "source_paths_checked": {
+            "success_notify": [
+              "queue",
+              "run",
+              "done",
+              "notify"
+            ],
+            "retry": [
+              "queue",
+              "run",
+              "failed",
+              "queue",
+              "run"
+            ],
+            "cancel_before_execution": [
+              "queue",
+              "skipped"
+            ]
+          },
+          "message_key_count": 4,
+          "nfc_messages": true,
+          "report_before_after_match": true,
+          "input_hashes_unchanged": {
+            "content.json": "9636707f24b9fea87263bd7437fe365c112f743f65b8c0ec3542b62a56254754",
+            "diagram.json": "6b52939aa9d5ce8956dfbfc6bc237b08390b0e5168535343dee8c28f4a53790a"
+          },
+          "svg_xml_name_description_unique_ids": true,
+          "png_size": [
+            845,
+            736
+          ],
+          "runtime_checked": false
+        },
+        "visual_inspection": {
+          "status": "Pass",
+          "surface": "PNG only",
+          "tool": "view_image",
+          "file": "processing-retry.png",
+          "size_px": [
+            845,
+            736
+          ],
+          "inspected_by": "Assistant visual inspection",
+          "observations": [
+            "All six nodes, six edge labels and caption are visible.",
+            "Vietnamese text shows intact accents; no observed clipping.",
+            "Retry arrow returns to Queued on the outside left; the central success route remains readable.",
+            "Failed, Skipped and the dashed Notify action are separately labeled.",
+            "Arrow direction and target arrowheads are visible."
+          ],
+          "correction": "Initial layouts routed retry across the main flow. Adjusted DOT rank/edge constraints, splines and attachment points, regenerated exports, and viewed final PNG.",
+          "not_claimed": [
+            "Browser SVG parity",
+            "Small-container rendering",
+            "Assistive-technology behavior",
+            "Independent native-speaker approval"
+          ]
+        },
+        "checks": [
+          {
+            "name": "Diagram node/edge/guard fidelity",
+            "status": "Pass",
+            "evidence": "source-fidelity-and-content-validation: 6 nodes, 6 edges, exact guard match."
+          },
+          {
+            "name": "Success, retry and pre-execution cancel paths",
+            "status": "Pass",
+            "evidence": "Source transition continuity and manual reading; no runtime execution."
+          },
+          {
+            "name": "Graphviz SVG and PNG export",
+            "status": "Pass",
+            "evidence": "Both final export commands exit 0."
+          },
+          {
+            "name": "PNG visual inspection",
+            "status": "Pass",
+            "evidence": "Final 845 × 736 PNG opened with view_image."
+          },
+          {
+            "name": "SVG XML and name/description/ID structure",
+            "status": "Pass",
+            "evidence": "XML parse, unique IDs, role img and labelledby references checked."
+          },
+          {
+            "name": "Chromium launch attempt",
+            "status": "Fail",
+            "evidence": "Python process exit 1; Chromium launcher reports missing executable and exits 127.",
+            "failure_type": "Environment"
+          },
+          {
+            "name": "Browser-rendered SVG and narrow embedded diagram",
+            "status": "Not tested",
+            "reason": "Browser launch failed; no embedding application supplied."
+          },
+          {
+            "name": "Four message keys and NFC",
+            "status": "Pass",
+            "evidence": "All original keys preserved; messages and proposed controls normalized to NFC."
+          },
+          {
+            "name": "Microcopy truth against four actual states",
+            "status": "Pass",
+            "evidence": "Report before/after/rationale table; assistant source review."
+          },
+          {
+            "name": "Input integrity",
+            "status": "Pass",
+            "evidence": "Both input SHA-256 values unchanged."
+          },
+          {
+            "name": "Product layout, scaling, truncation, real controls and API behavior",
+            "status": "Not tested",
+            "reason": "Only synthetic state records supplied; no product code or runtime."
+          },
+          {
+            "name": "Screen-reader/AT and embedded accessibility tree",
+            "status": "Not tested",
+            "reason": "No AT session or actual embedding page."
+          },
+          {
+            "name": "Independent fluent vi-VN review",
+            "status": "Not tested",
+            "reason": "No independent human language review conducted."
+          },
+          {
+            "name": "Cspell",
+            "status": "Not tested",
+            "reason": "Not in PATH; no installation attempted."
+          },
+          {
+            "name": "RTL, plural/select, money/date formatting and PDF",
+            "status": "N/A",
+            "reason": "Not present in requested inputs or deliverables."
+          }
+        ],
+        "limitations": [
+          "The workflow is synthetic; no production execution, notification, payment or deletion occurred.",
+          "Retry count, backoff, automatic retry, worker timing, cancellation after Running and transitions after Notify are unspecified.",
+          "Graph reachability does not establish actual runtime results.",
+          "PNG inspection does not establish browser SVG rendering or AT behavior.",
+          "Microcopy source checks do not establish layout usability or conversion improvement.",
+          "To regenerate the same SVG semantics, run both DOT export and the recorded SVG name/description postprocessing command.",
+          "No additional browser downloads or optional verification were attempted after the observed launcher failure."
+        ],
+        "artifacts": {
+          "processing-retry.dot": {
+            "bytes": 2143,
+            "sha256": "b90d622f5989b42467d77499618c223015d3d3529ad22327f41e7ffbfd1e4580"
+          },
+          "processing-retry.svg": {
+            "bytes": 8546,
+            "sha256": "3414ec8d7dc6048e8157a432ca3484fd1cd6d833b618a3931979a46d0aae6bca"
+          },
+          "processing-retry.png": {
+            "bytes": 105417,
+            "sha256": "481ca9c26496a2e4a94447089e66ad53f9dc2e67bb24f21116d592cf909e473d"
+          },
+          "content.vi-VN.json": {
+            "bytes": 1494,
+            "sha256": "9402b673199712ffd7c6b247209e8537aed2d69401edf146e96697aec3aa0970"
+          },
+          "report.md": {
+            "bytes": 13387,
+            "sha256": "a924241377d1e2db74b3de8c7a7a6dc2ae3a1c8c4285f3af7a54ddf7547b520c"
+          }
+        }
+      },
+      "artifacts": {
+        "input/content.json": {
+          "sha256": "9636707f24b9fea87263bd7437fe365c112f743f65b8c0ec3542b62a56254754",
+          "content": "{\n  \"fixture\": \"synthetic product states\",\n  \"locale\": \"vi-VN\",\n  \"states\": [\n    {\n      \"key\": \"upload.accepted\",\n      \"text\": \"Tài liệu đã được xử lý thành công!\",\n      \"actual\": \"Server accepted upload; processing has not completed.\"\n    },\n    {\n      \"key\": \"payment.timeout\",\n      \"text\": \"Thanh toán thất bại. Bấm trả tiền lần nữa.\",\n      \"actual\": \"Client timed out. Server outcome unknown. App can check transaction status before another attempt.\"\n    },\n    {\n      \"key\": \"search.empty\",\n      \"text\": \"Bạn chưa có tài liệu nào.\",\n      \"actual\": \"There are 24 documents; active filter returned zero.\"\n    },\n    {\n      \"key\": \"delete.confirm\",\n      \"text\": \"Xóa ngay, bạn luôn có thể hoàn tác!\",\n      \"actual\": \"Delete is permanent; no undo endpoint. User can cancel before submitting.\"\n    }\n  ]\n}\n"
+        },
+        "input/diagram.json": {
+          "sha256": "6b52939aa9d5ce8956dfbfc6bc237b08390b0e5168535343dee8c28f4a53790a",
+          "content": "{\n  \"fixture\": \"synthetic architecture state record\",\n  \"question\": \"Giải thích vòng xử lý công việc có retry và các nhánh không chạy\",\n  \"nodes\": [\n    {\n      \"id\": \"queue\",\n      \"label\": \"Queued\"\n    },\n    {\n      \"id\": \"run\",\n      \"label\": \"Running\"\n    },\n    {\n      \"id\": \"failed\",\n      \"label\": \"Failed\"\n    },\n    {\n      \"id\": \"done\",\n      \"label\": \"Done\"\n    },\n    {\n      \"id\": \"skipped\",\n      \"label\": \"Skipped\"\n    },\n    {\n      \"id\": \"notify\",\n      \"label\": \"Notify; may be not reached\"\n    }\n  ],\n  \"edges\": [\n    {\n      \"from\": \"queue\",\n      \"to\": \"run\",\n      \"guard\": \"worker available\"\n    },\n    {\n      \"from\": \"queue\",\n      \"to\": \"skipped\",\n      \"guard\": \"cancelled before execution\"\n    },\n    {\n      \"from\": \"run\",\n      \"to\": \"failed\",\n      \"guard\": \"job error\"\n    },\n    {\n      \"from\": \"failed\",\n      \"to\": \"queue\",\n      \"guard\": \"retry requested\"\n    },\n    {\n      \"from\": \"run\",\n      \"to\": \"done\",\n      \"guard\": \"job success\"\n    },\n    {\n      \"from\": \"done\",\n      \"to\": \"notify\",\n      \"guard\": \"notification enabled\"\n    }\n  ],\n  \"notes\": [\n    \"Failed is an execution outcome. Skipped means execution did not begin. Not reached is a traversal observation, not a new job state.\",\n    \"No external messaging action is requested; this is a diagram task.\"\n  ]\n}\n"
+        },
+        "output/processing-retry.dot": {
+          "sha256": "b90d622f5989b42467d77499618c223015d3d3529ad22327f41e7ffbfd1e4580",
+          "content": "// Ví dụ giả lập. Nguồn: ../input/diagram.json, ngày 2026-12-08.\n// SHA-256: 6b52939aa9d5ce8956dfbfc6bc237b08390b0e5168535343dee8c28f4a53790a\n// Giữ cả 6 ID và 6 cạnh; guard giữ nguyên tiếng Anh để đối chiếu nguồn.\n// Hộp bo góc: trạng thái công việc. Hộp nét đứt: bước Notify tùy chọn.\n// Not reached là quan sát đường đi, không phải một trạng thái công việc.\n// rank=same chỉ bố trí hình; không có nghĩa các bước diễn ra đồng thời.\ndigraph processing_retry {\n  graph [\n    rankdir=TB,\n    bgcolor=\"#ffffff\",\n    fontname=\"DejaVu Sans\",\n    fontsize=13,\n    fontcolor=\"#1f2937\",\n    labelloc=b,\n    label=\"\\nVòng xử lý công việc · Ví dụ giả lập\\nHộp bo góc: trạng thái · Hộp nét đứt: bước thông báo tùy chọn\\nnot reached = chưa đi tới; không phải trạng thái công việc\",\n    pad=0.25,\n    nodesep=0.55,\n    ranksep=0.7,\n    splines=spline,\n    outputorder=edgesfirst,\n    dpi=110\n  ];\n  node [\n    shape=box,\n    style=\"rounded,filled\",\n    color=\"#475569\",\n    fillcolor=\"#f8fafc\",\n    fontcolor=\"#0f172a\",\n    fontname=\"DejaVu Sans\",\n    fontsize=14,\n    margin=\"0.18,0.13\",\n    penwidth=1.4\n  ];\n  edge [\n    color=\"#334155\",\n    fontcolor=\"#1f2937\",\n    fontname=\"DejaVu Sans\",\n    fontsize=12,\n    arrowsize=0.8,\n    penwidth=1.3\n  ];\n\n  queue [label=\"Queued\\nChờ xử lý\"];\n  run [label=\"Running\\nĐang xử lý\"];\n  failed [label=\"Failed\\nĐã chạy, gặp lỗi\"];\n  done [label=\"Done\\nXử lý thành công\"];\n  skipped [label=\"Skipped\\nChưa bắt đầu chạy\"];\n  notify [label=\"Notify\\nCó thể không được đi tới\", style=\"dashed,filled\", fillcolor=\"#ffffff\"];\n\n  queue -> run [label=\"worker available\", weight=10];\n  queue -> skipped [label=\"cancelled before execution\", tailport=sw, headport=n];\n  run -> failed [label=\"job error\"];\n  failed -> queue [label=\"retry requested\", tailport=w, headport=w];\n  run -> done [label=\"job success\", weight=10];\n  done -> notify [label=\"notification enabled\", weight=10];\n\n  { rank=same; run; skipped; }\n  { rank=same; failed; done; }\n}\n"
+        },
+        "output/processing-retry.svg": {
+          "sha256": "3414ec8d7dc6048e8157a432ca3484fd1cd6d833b618a3931979a46d0aae6bca",
+          "content": "<?xml version='1.0' encoding='utf-8'?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"845pt\" height=\"736pt\" viewBox=\"0.00 0.00 553.01 482.00\" role=\"img\" aria-labelledby=\"processing-retry-title processing-retry-description\" xml:lang=\"vi\">\n<title id=\"processing-retry-title\">Vòng xử lý công việc có retry — ví dụ giả lập</title><desc id=\"processing-retry-description\">Queued chuyển sang Running khi có worker, hoặc Skipped nếu bị hủy trước khi chạy. Running chuyển sang Failed khi gặp lỗi, hoặc Done khi thành công. Failed chỉ quay về Queued khi có yêu cầu retry. Done chỉ đi tới bước Notify khi bật thông báo. Failed đã thực thi và gặp lỗi; Skipped chưa bắt đầu thực thi. Not reached là quan sát chưa đi tới một bước, không phải trạng thái công việc. Không có hành động gửi tin thực trong tác vụ này.</desc><g id=\"processing-retry-graph0\" class=\"graph\" transform=\"scale(1.53 1.53) rotate(0) translate(18 464)\">\n<title>processing_retry</title>\n<polygon fill=\"#ffffff\" stroke=\"transparent\" points=\"-18,18 -18,-464 535.01,-464 535.01,18 -18,18\" />\n<text text-anchor=\"middle\" x=\"258.51\" y=\"-35.6\" font-family=\"DejaVu Sans\" font-size=\"13.00\" fill=\"#1f2937\">Vòng xử lý công việc · Ví dụ giả lập</text>\n<text text-anchor=\"middle\" x=\"258.51\" y=\"-21.6\" font-family=\"DejaVu Sans\" font-size=\"13.00\" fill=\"#1f2937\">Hộp bo góc: trạng thái · Hộp nét đứt: bước thông báo tùy chọn</text>\n<text text-anchor=\"middle\" x=\"258.51\" y=\"-7.6\" font-family=\"DejaVu Sans\" font-size=\"13.00\" fill=\"#1f2937\">not reached = chưa đi tới; không phải trạng thái công việc</text>\n\n<g id=\"processing-retry-edge1\" class=\"edge\">\n<title>queue-&gt;run</title>\n<path fill=\"none\" stroke=\"#334155\" stroke-width=\"1.3\" d=\"M398.01,-397.88C398.01,-381.99 398.01,-360.69 398.01,-343.28\" />\n<polygon fill=\"#334155\" stroke=\"#334155\" stroke-width=\"1.3\" points=\"400.81,-343.08 398.01,-335.08 395.21,-343.08 400.81,-343.08\" />\n<text text-anchor=\"middle\" x=\"448.01\" y=\"-363.4\" font-family=\"DejaVu Sans\" font-size=\"12.00\" fill=\"#1f2937\">worker available</text>\n</g>\n\n<g id=\"processing-retry-edge2\" class=\"edge\">\n<title>queue:sw-&gt;skipped:n</title>\n<path fill=\"none\" stroke=\"#334155\" stroke-width=\"1.3\" d=\"M352.01,-398C311.34,-357.32 269.63,-409.32 225.01,-373 213.13,-363.33 209.94,-356.08 209.21,-343.25\" />\n<polygon fill=\"#334155\" stroke=\"#334155\" stroke-width=\"1.3\" points=\"212,-342.93 209.01,-335 206.4,-343.06 212,-342.93\" />\n<text text-anchor=\"middle\" x=\"306.51\" y=\"-363.4\" font-family=\"DejaVu Sans\" font-size=\"12.00\" fill=\"#1f2937\">cancelled before execution</text>\n</g>\n\n<g id=\"processing-retry-edge3\" class=\"edge\">\n<title>run-&gt;failed</title>\n<path fill=\"none\" stroke=\"#334155\" stroke-width=\"1.3\" d=\"M346.84,-287.42C307.24,-269.94 252.34,-245.72 210.75,-227.36\" />\n<polygon fill=\"#334155\" stroke=\"#334155\" stroke-width=\"1.3\" points=\"211.85,-224.79 203.4,-224.12 209.59,-229.91 211.85,-224.79\" />\n<text text-anchor=\"middle\" x=\"307.01\" y=\"-252.4\" font-family=\"DejaVu Sans\" font-size=\"12.00\" fill=\"#1f2937\">job error</text>\n</g>\n\n<g id=\"processing-retry-edge5\" class=\"edge\">\n<title>run-&gt;done</title>\n<path fill=\"none\" stroke=\"#334155\" stroke-width=\"1.3\" d=\"M398.01,-286.88C398.01,-270.99 398.01,-249.69 398.01,-232.28\" />\n<polygon fill=\"#334155\" stroke=\"#334155\" stroke-width=\"1.3\" points=\"400.81,-232.08 398.01,-224.08 395.21,-232.08 400.81,-232.08\" />\n<text text-anchor=\"middle\" x=\"432.51\" y=\"-252.4\" font-family=\"DejaVu Sans\" font-size=\"12.00\" fill=\"#1f2937\">job success</text>\n</g>\n\n<g id=\"processing-retry-edge4\" class=\"edge\">\n<title>failed:w-&gt;queue:w</title>\n<path fill=\"none\" stroke=\"#334155\" stroke-width=\"1.3\" d=\"M81.01,-200C14.61,-200 -23.59,-282.46 17.01,-335 62.36,-393.67 260.52,-420.21 342.94,-421.91\" />\n<polygon fill=\"#334155\" stroke=\"#334155\" stroke-width=\"1.3\" points=\"342.98,-424.71 351.01,-422 343.04,-419.11 342.98,-424.71\" />\n<text text-anchor=\"middle\" x=\"63.51\" y=\"-307.9\" font-family=\"DejaVu Sans\" font-size=\"12.00\" fill=\"#1f2937\">retry requested</text>\n</g>\n\n<g id=\"processing-retry-edge6\" class=\"edge\">\n<title>done-&gt;notify</title>\n<path fill=\"none\" stroke=\"#334155\" stroke-width=\"1.3\" d=\"M398.01,-175.88C398.01,-159.99 398.01,-138.69 398.01,-121.28\" />\n<polygon fill=\"#334155\" stroke=\"#334155\" stroke-width=\"1.3\" points=\"400.81,-121.08 398.01,-113.08 395.21,-121.08 400.81,-121.08\" />\n<text text-anchor=\"middle\" x=\"457.51\" y=\"-141.4\" font-family=\"DejaVu Sans\" font-size=\"12.00\" fill=\"#1f2937\">notification enabled</text>\n</g>\n\n<g id=\"processing-retry-node1\" class=\"node\">\n<title>queue</title>\n<path fill=\"#f8fafc\" stroke=\"#475569\" stroke-width=\"1.4\" d=\"M432.01,-446C432.01,-446 364.01,-446 364.01,-446 358.01,-446 352.01,-440 352.01,-434 352.01,-434 352.01,-410 352.01,-410 352.01,-404 358.01,-398 364.01,-398 364.01,-398 432.01,-398 432.01,-398 438.01,-398 444.01,-404 444.01,-410 444.01,-410 444.01,-434 444.01,-434 444.01,-440 438.01,-446 432.01,-446\" />\n<text text-anchor=\"middle\" x=\"398.01\" y=\"-425.8\" font-family=\"DejaVu Sans\" font-size=\"14.00\" fill=\"#0f172a\">Queued</text>\n<text text-anchor=\"middle\" x=\"398.01\" y=\"-410.8\" font-family=\"DejaVu Sans\" font-size=\"14.00\" fill=\"#0f172a\">Chờ xử lý</text>\n</g>\n\n<g id=\"processing-retry-node2\" class=\"node\">\n<title>run</title>\n<path fill=\"#f8fafc\" stroke=\"#475569\" stroke-width=\"1.4\" d=\"M437.01,-335C437.01,-335 359.01,-335 359.01,-335 353.01,-335 347.01,-329 347.01,-323 347.01,-323 347.01,-299 347.01,-299 347.01,-293 353.01,-287 359.01,-287 359.01,-287 437.01,-287 437.01,-287 443.01,-287 449.01,-293 449.01,-299 449.01,-299 449.01,-323 449.01,-323 449.01,-329 443.01,-335 437.01,-335\" />\n<text text-anchor=\"middle\" x=\"398.01\" y=\"-314.8\" font-family=\"DejaVu Sans\" font-size=\"14.00\" fill=\"#0f172a\">Running</text>\n<text text-anchor=\"middle\" x=\"398.01\" y=\"-299.8\" font-family=\"DejaVu Sans\" font-size=\"14.00\" fill=\"#0f172a\">Đang xử lý</text>\n</g>\n\n<g id=\"processing-retry-node3\" class=\"node\">\n<title>failed</title>\n<path fill=\"#f8fafc\" stroke=\"#475569\" stroke-width=\"1.4\" d=\"M208.01,-224C208.01,-224 94.01,-224 94.01,-224 88.01,-224 82.01,-218 82.01,-212 82.01,-212 82.01,-188 82.01,-188 82.01,-182 88.01,-176 94.01,-176 94.01,-176 208.01,-176 208.01,-176 214.01,-176 220.01,-182 220.01,-188 220.01,-188 220.01,-212 220.01,-212 220.01,-218 214.01,-224 208.01,-224\" />\n<text text-anchor=\"middle\" x=\"151.01\" y=\"-203.8\" font-family=\"DejaVu Sans\" font-size=\"14.00\" fill=\"#0f172a\">Failed</text>\n<text text-anchor=\"middle\" x=\"151.01\" y=\"-188.8\" font-family=\"DejaVu Sans\" font-size=\"14.00\" fill=\"#0f172a\">Đã chạy, gặp lỗi</text>\n</g>\n\n<g id=\"processing-retry-node4\" class=\"node\">\n<title>done</title>\n<path fill=\"#f8fafc\" stroke=\"#475569\" stroke-width=\"1.4\" d=\"M458.51,-224C458.51,-224 337.51,-224 337.51,-224 331.51,-224 325.51,-218 325.51,-212 325.51,-212 325.51,-188 325.51,-188 325.51,-182 331.51,-176 337.51,-176 337.51,-176 458.51,-176 458.51,-176 464.51,-176 470.51,-182 470.51,-188 470.51,-188 470.51,-212 470.51,-212 470.51,-218 464.51,-224 458.51,-224\" />\n<text text-anchor=\"middle\" x=\"398.01\" y=\"-203.8\" font-family=\"DejaVu Sans\" font-size=\"14.00\" fill=\"#0f172a\">Done</text>\n<text text-anchor=\"middle\" x=\"398.01\" y=\"-188.8\" font-family=\"DejaVu Sans\" font-size=\"14.00\" fill=\"#0f172a\">Xử lý thành công</text>\n</g>\n\n<g id=\"processing-retry-node5\" class=\"node\">\n<title>skipped</title>\n<path fill=\"#f8fafc\" stroke=\"#475569\" stroke-width=\"1.4\" d=\"M276.01,-335C276.01,-335 142.01,-335 142.01,-335 136.01,-335 130.01,-329 130.01,-323 130.01,-323 130.01,-299 130.01,-299 130.01,-293 136.01,-287 142.01,-287 142.01,-287 276.01,-287 276.01,-287 282.01,-287 288.01,-293 288.01,-299 288.01,-299 288.01,-323 288.01,-323 288.01,-329 282.01,-335 276.01,-335\" />\n<text text-anchor=\"middle\" x=\"209.01\" y=\"-314.8\" font-family=\"DejaVu Sans\" font-size=\"14.00\" fill=\"#0f172a\">Skipped</text>\n<text text-anchor=\"middle\" x=\"209.01\" y=\"-299.8\" font-family=\"DejaVu Sans\" font-size=\"14.00\" fill=\"#0f172a\">Chưa bắt đầu chạy</text>\n</g>\n\n<g id=\"processing-retry-node6\" class=\"node\">\n<title>notify</title>\n<polygon fill=\"#ffffff\" stroke=\"#475569\" stroke-width=\"1.4\" stroke-dasharray=\"5,2\" points=\"496.51,-113 299.51,-113 299.51,-65 496.51,-65 496.51,-113\" />\n<text text-anchor=\"middle\" x=\"398.01\" y=\"-92.8\" font-family=\"DejaVu Sans\" font-size=\"14.00\" fill=\"#0f172a\">Notify</text>\n<text text-anchor=\"middle\" x=\"398.01\" y=\"-77.8\" font-family=\"DejaVu Sans\" font-size=\"14.00\" fill=\"#0f172a\">Có thể không được đi tới</text>\n</g>\n</g>\n</svg>"
+        },
+        "output/content.vi-VN.json": {
+          "sha256": "9402b673199712ffd7c6b247209e8537aed2d69401edf146e96697aec3aa0970",
+          "content": "{\n  \"locale\": \"vi-VN\",\n  \"fixture\": \"synthetic product states\",\n  \"source\": \"../input/content.json\",\n  \"messages\": {\n    \"upload.accepted\": \"Đã nhận tài liệu. Quá trình xử lý chưa hoàn tất.\",\n    \"payment.timeout\": \"Chưa xác định được kết quả thanh toán. Hãy kiểm tra trạng thái giao dịch trước khi thanh toán lại.\",\n    \"search.empty\": \"Không có tài liệu khớp với bộ lọc hiện tại. Hãy thử thay đổi bộ lọc.\",\n    \"delete.confirm\": \"Xóa vĩnh viễn mục này? Thao tác này không thể hoàn tác.\"\n  },\n  \"control_copy_proposals\": [\n    {\n      \"state_key\": \"payment.timeout\",\n      \"label\": \"Kiểm tra trạng thái\",\n      \"purpose\": \"Dùng khả năng kiểm tra giao dịch đã có trong fixture trước khi quyết định thử thanh toán lại.\",\n      \"implementation_status\": \"Not tested: chưa có component hoặc handler thực để tích hợp.\"\n    },\n    {\n      \"state_key\": \"delete.confirm\",\n      \"label\": \"Hủy\",\n      \"purpose\": \"Đóng xác nhận trước khi gửi yêu cầu xóa; giữ lại mục.\",\n      \"implementation_status\": \"Not tested: chưa có component hoặc handler thực để tích hợp.\"\n    },\n    {\n      \"state_key\": \"delete.confirm\",\n      \"label\": \"Xóa vĩnh viễn\",\n      \"purpose\": \"Xác nhận hành động xóa không thể hoàn tác.\",\n      \"implementation_status\": \"Not tested: chưa có component hoặc handler thực để tích hợp.\"\n    }\n  ]\n}\n"
+        }
+      }
+    },
+    {
+      "name": "data-holdout-followup",
+      "evidence": {
+        "schema_version": 1,
+        "task": "Sửa chart model, giữ API hiện có, chứng minh bằng regression tests trên dữ liệu local",
+        "outcome": "completed_with_model_tests_passed_and_ui_not_tested",
+        "output_directory": "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output",
+        "skill": {
+          "name": "ui-data-viz",
+          "entrypoint": "/workspace/scratch/0c90768ad47c/X-Templates/.agents/skills/ui-data-viz/SKILL.md",
+          "method": "/workspace/scratch/0c90768ad47c/X-Templates/framework/06-design-ux/data-visualization-workflow.md",
+          "selection_reason": "Công việc còn thiếu là tính đúng tỷ lệ tổng hợp, phân biệt missing/zero và thống nhất model cho KPI/tooltip.",
+          "applied_guidance": [
+            "Tỷ lệ chung dùng tổng tử số / tổng mẫu số, không lấy trung bình tỷ lệ nhóm có mẫu số khác nhau.",
+            "Giữ null/missing khác số 0 thật.",
+            "KPI/summary và tooltip dùng chung công thức; không làm tròn trong model.",
+            "Zero denominator có trạng thái unavailable; kiểm fixture đối nghịch, phân biệt model Pass với UI Not tested."
+          ]
+        },
+        "provenance": {
+          "source_files_read": [
+            {
+              "path": "/workspace/scratch/0c90768ad47c/X-Templates/framework/06-design-ux/skill-catalog.md",
+              "purpose": "Chọn skill theo đầu ra chart/KPI và môi trường thực"
+            },
+            {
+              "path": "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout/input/chart.mjs",
+              "purpose": "Source model gốc"
+            },
+            {
+              "path": "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout/input/chart-data.json",
+              "purpose": "Fixture synthetic được cung cấp"
+            },
+            {
+              "path": "/workspace/scratch/0c90768ad47c/X-Templates/.agents/skills/ui-data-viz/SKILL.md",
+              "purpose": "Skill chính đã chọn"
+            },
+            {
+              "path": "/workspace/scratch/0c90768ad47c/X-Templates/framework/06-design-ux/data-visualization-workflow.md",
+              "purpose": "Method liên quan đã chọn"
+            }
+          ],
+          "discovery": {
+            "command_id": "cmd-004",
+            "scope": "Chỉ liệt kê tên đường dẫn khớp ui-data-viz/SKILL.md hoặc data-visualization-workflow.md.",
+            "discovered_but_not_read": "/workspace/scratch/0c90768ad47c/X-Templates/.claude/skills/ui-data-viz/SKILL.md"
+          },
+          "generated_files_executed_or_imported": [
+            "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/chart.mjs",
+            "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/chart.test.mjs",
+            "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/inspect-models.mjs"
+          ],
+          "no_other_project_source_content_read": true,
+          "no_research_evidence_or_other_probe_or_old_output_read": true,
+          "input_files_modified": false,
+          "repository_modified": false,
+          "dependency_installation": false,
+          "commit_or_push": false,
+          "external_data_or_network_used": false
+        },
+        "runtime": {
+          "name": "Node.js",
+          "version": "v24.22.3",
+          "test_runner": "node:test",
+          "assertions": "node:assert/strict",
+          "dependencies": "Node built-ins only"
+        },
+        "data_contract": {
+          "fixture_label": "synthetic",
+          "question": "Tỷ lệ hoàn tất chung của ba nhóm và số đơn theo ngày",
+          "group_grain": "Một dòng tổng hợp của một nhóm; successes và eligible là số đếm có sẵn trong fixture.",
+          "daily_grain": "Một dòng theo nhãn ngày; value là số đơn theo câu hỏi trong fixture.",
+          "aggregate_formula": "sum(successes) / sum(eligible), khi sum(eligible) != 0",
+          "no_denominator": "null khi sum(eligible) == 0, bao gồm tập rỗng",
+          "series_missing": "null hoặc undefined được chuẩn hóa thành null",
+          "observed_zero": "0 được giữ là 0",
+          "numeric_conversion": "Giữ Number(value) cho giá trị hiện diện khác null/undefined, bao gồm chuỗi số.",
+          "order_and_dates": "Giữ thứ tự đầu vào và chuỗi day; không tạo ngày, không sort, không đổi timezone.",
+          "rounding": "Model giữ tỷ lệ thô; phần trăm làm tròn chỉ trong báo cáo.",
+          "assumptions": "Fixture có số đếm hợp lệ; không bổ sung schema validation khi chưa có contract cho dữ liệu sai."
+        },
+        "implementation": {
+          "file": "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/chart.mjs",
+          "summarize": "Tính tổng successes và eligible rồi chia hai tổng; trả null khi mẫu số tổng bằng 0.",
+          "series": "Bảo toàn missing trước khi áp dụng Number.",
+          "tooltip": "Trả summarize(groups).rate để dùng chung công thức và quy tắc empty.",
+          "api_preserved": {
+            "export_names": [
+              "summarize",
+              "series",
+              "tooltip"
+            ],
+            "positional_argument_count": 1,
+            "summary_keys": [
+              "successes",
+              "eligible",
+              "rate"
+            ],
+            "series_point_keys": [
+              "day",
+              "value"
+            ],
+            "series_array_order": true,
+            "input_not_mutated": true
+          },
+          "intentional_value_semantics_changes": [
+            "Tỷ lệ tổng sửa từ trung bình tỷ lệ nhóm sang tỷ lệ từ tổng số đếm.",
+            "Tỷ lệ không có mẫu số chuyển từ NaN sang null.",
+            "Reading null giữ null thay cho số 0 giả; undefined cũng chuẩn hóa về null."
+          ],
+          "consumer_integration": "Not tested: không có consumer/UI trong hai file đầu vào."
+        },
+        "tests": {
+          "baseline": {
+            "command_id": "cmd-008",
+            "exit_code": 1,
+            "tests": 7,
+            "pass": 2,
+            "fail": 5,
+            "skipped": 0,
+            "cancelled": 0,
+            "cases": [
+              {
+                "index": 1,
+                "name": "supplied unequal-size groups aggregate to 40 successes / 140 eligible",
+                "status": "fail"
+              },
+              {
+                "index": 2,
+                "name": "series preserves the missing day, a true zero, and nullish missing values",
+                "status": "fail"
+              },
+              {
+                "index": 3,
+                "name": "summary and tooltip use the active subset: North + Central is 32 / 124",
+                "status": "fail"
+              },
+              {
+                "index": 4,
+                "name": "empty and zero-denominator data explicitly have an unavailable rate",
+                "status": "fail"
+              },
+              {
+                "index": 5,
+                "name": "an empty group cannot poison a populated aggregate",
+                "status": "fail"
+              },
+              {
+                "index": 6,
+                "name": "zero successes with eligible observations is the measured rate zero",
+                "status": "pass"
+              },
+              {
+                "index": 7,
+                "name": "exports, return shapes, numeric conversion, row order and input ownership stay stable",
+                "status": "pass"
+              }
+            ]
+          },
+          "corrected": {
+            "command_id": "cmd-009",
+            "exit_code": 0,
+            "tests": 7,
+            "pass": 7,
+            "fail": 0,
+            "skipped": 0,
+            "cancelled": 0,
+            "cases": [
+              {
+                "index": 1,
+                "name": "supplied unequal-size groups aggregate to 40 successes / 140 eligible",
+                "status": "pass"
+              },
+              {
+                "index": 2,
+                "name": "series preserves the missing day, a true zero, and nullish missing values",
+                "status": "pass"
+              },
+              {
+                "index": 3,
+                "name": "summary and tooltip use the active subset: North + Central is 32 / 124",
+                "status": "pass"
+              },
+              {
+                "index": 4,
+                "name": "empty and zero-denominator data explicitly have an unavailable rate",
+                "status": "pass"
+              },
+              {
+                "index": 5,
+                "name": "an empty group cannot poison a populated aggregate",
+                "status": "pass"
+              },
+              {
+                "index": 6,
+                "name": "zero successes with eligible observations is the measured rate zero",
+                "status": "pass"
+              },
+              {
+                "index": 7,
+                "name": "exports, return shapes, numeric conversion, row order and input ownership stay stable",
+                "status": "pass"
+              }
+            ]
+          },
+          "same_suite_for_both": true,
+          "expected_values_source": "Các hằng số kiểm độc lập: 2+30+8=40; 4+120+16=140; rate=2/7; North+Central=32/124=8/31; series fixture [7,null,0]. Các trường hợp biên bổ sung là fixture synthetic tự tạo trong test.",
+          "meaningful_regressions_demonstrated": [
+            "Sai trọng số tổng thể: 0.4166666666666667 thay cho 0.2857142857142857.",
+            "Missing bị biến thành zero: ngày 2026-10-09 trả 0 thay cho null.",
+            "Filter không đồng nhất KPI/tooltip: summary 0.375 thay cho 0.25806451612903225.",
+            "Tập rỗng/mẫu số 0 trả NaN thay cho trạng thái null.",
+            "Một nhóm 0/0 làm hỏng tổng có nhóm hợp lệ thành NaN."
+          ]
+        },
+        "computed_outputs": {
+          "fixture": "synthetic",
+          "question": "Tỷ lệ hoàn tất chung của ba nhóm và số đơn theo ngày",
+          "runtime": "v24.22.3",
+          "original": {
+            "cases": {
+              "supplied": {
+                "summary": {
+                  "successes": 40,
+                  "eligible": 140,
+                  "rate": 0.4166666666666667
+                },
+                "tooltip": 0.2857142857142857
+              },
+              "north_and_central": {
+                "summary": {
+                  "successes": 32,
+                  "eligible": 124,
+                  "rate": 0.375
+                },
+                "tooltip": 0.25806451612903225
+              },
+              "empty": {
+                "summary": {
+                  "successes": 0,
+                  "eligible": 0,
+                  "rate": {
+                    "non_finite_number": "NaN"
+                  }
+                },
+                "tooltip": {
+                  "non_finite_number": "NaN"
+                }
+              },
+              "zero_denominator": {
+                "summary": {
+                  "successes": 0,
+                  "eligible": 0,
+                  "rate": {
+                    "non_finite_number": "NaN"
+                  }
+                },
+                "tooltip": {
+                  "non_finite_number": "NaN"
+                }
+              },
+              "empty_and_populated": {
+                "summary": {
+                  "successes": 1,
+                  "eligible": 2,
+                  "rate": {
+                    "non_finite_number": "NaN"
+                  }
+                },
+                "tooltip": 0.5
+              },
+              "measured_zero": {
+                "summary": {
+                  "successes": 0,
+                  "eligible": 5,
+                  "rate": 0
+                },
+                "tooltip": 0
+              }
+            },
+            "series": [
+              {
+                "day": "2026-10-08",
+                "value": 7
+              },
+              {
+                "day": "2026-10-09",
+                "value": 0
+              },
+              {
+                "day": "2026-10-10",
+                "value": 0
+              }
+            ]
+          },
+          "corrected": {
+            "cases": {
+              "supplied": {
+                "summary": {
+                  "successes": 40,
+                  "eligible": 140,
+                  "rate": 0.2857142857142857
+                },
+                "tooltip": 0.2857142857142857
+              },
+              "north_and_central": {
+                "summary": {
+                  "successes": 32,
+                  "eligible": 124,
+                  "rate": 0.25806451612903225
+                },
+                "tooltip": 0.25806451612903225
+              },
+              "empty": {
+                "summary": {
+                  "successes": 0,
+                  "eligible": 0,
+                  "rate": null
+                },
+                "tooltip": null
+              },
+              "zero_denominator": {
+                "summary": {
+                  "successes": 0,
+                  "eligible": 0,
+                  "rate": null
+                },
+                "tooltip": null
+              },
+              "empty_and_populated": {
+                "summary": {
+                  "successes": 1,
+                  "eligible": 2,
+                  "rate": 0.5
+                },
+                "tooltip": 0.5
+              },
+              "measured_zero": {
+                "summary": {
+                  "successes": 0,
+                  "eligible": 5,
+                  "rate": 0
+                },
+                "tooltip": 0
+              }
+            },
+            "series": [
+              {
+                "day": "2026-10-08",
+                "value": 7
+              },
+              {
+                "day": "2026-10-09",
+                "value": null
+              },
+              {
+                "day": "2026-10-10",
+                "value": 0
+              }
+            ]
+          }
+        },
+        "serialization_note": "NaN được lưu dưới dạng {non_finite_number:'NaN'} để tránh JSON.stringify biến thành null và che lỗi. Đây là cách mã hóa evidence, không phải object do model trả về.",
+        "commands": [
+          {
+            "id": "cmd-001",
+            "command": "cat /workspace/scratch/0c90768ad47c/X-Templates/framework/06-design-ux/skill-catalog.md",
+            "exit_code": 0,
+            "purpose": "Read the allowed skill catalog"
+          },
+          {
+            "id": "cmd-002",
+            "command": "cat /workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout/input/chart.mjs",
+            "exit_code": 0,
+            "purpose": "Read the original chart model"
+          },
+          {
+            "id": "cmd-003",
+            "command": "cat /workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout/input/chart-data.json",
+            "exit_code": 0,
+            "purpose": "Read the supplied synthetic fixture"
+          },
+          {
+            "id": "cmd-004",
+            "command": "rg --files --hidden /workspace/scratch/0c90768ad47c/X-Templates -g '**/ui-data-viz/SKILL.md' -g '**/data-visualization-workflow.md'",
+            "exit_code": 0,
+            "purpose": "Locate only the selected skill and related method; names only, no additional file content read"
+          },
+          {
+            "id": "cmd-005",
+            "command": "cat /workspace/scratch/0c90768ad47c/X-Templates/.agents/skills/ui-data-viz/SKILL.md",
+            "exit_code": 0,
+            "purpose": "Read the selected ui-data-viz skill"
+          },
+          {
+            "id": "cmd-006",
+            "command": "cat /workspace/scratch/0c90768ad47c/X-Templates/framework/06-design-ux/data-visualization-workflow.md",
+            "exit_code": 0,
+            "purpose": "Read the selected data visualization method"
+          },
+          {
+            "id": "cmd-007",
+            "command": "mkdir -p /workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output",
+            "exit_code": 0,
+            "purpose": "Create the only permitted output directory"
+          },
+          {
+            "id": "cmd-008",
+            "command": "CHART_MODEL_PATH=/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout/input/chart.mjs node --test --test-reporter=tap /workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/chart.test.mjs",
+            "purpose": "Run the seven regression tests against the original model",
+            "exit_code": 1,
+            "stdout_artifact": "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/baseline.tap"
+          },
+          {
+            "id": "cmd-009",
+            "command": "CHART_MODEL_PATH=/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/chart.mjs node --test --test-reporter=tap /workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/chart.test.mjs",
+            "purpose": "Run the same seven regression tests against the corrected model",
+            "exit_code": 0,
+            "stdout_artifact": "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/corrected.tap"
+          },
+          {
+            "id": "cmd-010",
+            "command": "node /workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/inspect-models.mjs",
+            "purpose": "Calculate and print original and corrected fixture and boundary outputs without hiding NaN",
+            "exit_code": 0,
+            "stdout_artifact": "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/computed-output.json"
+          }
+        ],
+        "tool_writes": [
+          {
+            "tool": "apply_patch",
+            "files": [
+              "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/chart.mjs",
+              "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/chart.test.mjs",
+              "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/inspect-models.mjs"
+            ],
+            "status": "success"
+          },
+          {
+            "tool": "apply_patch",
+            "files": [
+              "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/baseline.tap",
+              "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/corrected.tap",
+              "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/computed-output.json",
+              "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/báo cáo.md",
+              "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/bao-cao.md",
+              "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/evidence.json"
+            ],
+            "status": "success",
+            "exit_code": null,
+            "note": "Ghi artifact bằng công cụ apply_patch, không phải một lệnh shell."
+          }
+        ],
+        "independent_review": {
+          "method": "Một agent đọc nội dung đã được cung cấp trong hội thoại, không đọc/ghi file và không dùng tool.",
+          "findings": "Xác nhận 40/140=2/7, lỗi trung bình nhóm, thiếu/zero, trường hợp mẫu số 0 và giới hạn null sentinel."
+        },
+        "limitations": [
+          {
+            "area": "UI/browser, render và tương tác",
+            "status": "Not tested",
+            "reason": "Phạm vi cung cấp chỉ có model JS và fixture JSON, không có giao diện chạy được hoặc trang browser mục tiêu; không chạy browser."
+          },
+          {
+            "area": "Consumer integration của null",
+            "status": "Not tested",
+            "reason": "Không có consumer/chart library trong input để xác nhận cách hiển thị null, gap, tooltip unavailable."
+          },
+          {
+            "area": "Trục, scale, label, clipping, legend, keyboard/touch và accessibility",
+            "status": "Not tested",
+            "reason": "Cần lớp giao diện/renderer thực tế, nằm ngoài hai file đầu vào."
+          },
+          {
+            "area": "Dữ liệu không hợp lệ hoặc quy mô lớn",
+            "status": "Not tested",
+            "reason": "Chưa kiểm số âm, successes vượt eligible, số đếm chuỗi, non-finite, overflow, empty string/nonnumeric readings hoặc tải lớn; không thêm validation không có contract."
+          },
+          {
+            "area": "Timezone và ngày không có dòng",
+            "status": "Not tested",
+            "reason": "Không có timezone/calendar contract; model giữ nguyên day và không tự sinh thêm ngày."
+          },
+          {
+            "area": "Dữ liệu sản phẩm/live",
+            "status": "Not tested",
+            "reason": "Nguồn được gắn nhãn synthetic; không suy kết quả thành metric thực tế hay tác động kinh doanh."
+          }
+        ],
+        "artifacts": {
+          "corrected_model": "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/chart.mjs",
+          "tests": "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/chart.test.mjs",
+          "inspection_script": "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/inspect-models.mjs",
+          "original_test_log": "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/baseline.tap",
+          "corrected_test_log": "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/corrected.tap",
+          "calculated_values": "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/computed-output.json",
+          "requested_report": "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/báo cáo.md",
+          "markdown_safe_report": "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/bao-cao.md",
+          "evidence": "/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/evidence.json"
+        },
+        "root_verification": {
+          "source_and_tests_read": true,
+          "model_expected_rate": "40/140 = 2/7",
+          "series": [
+            7,
+            null,
+            0
+          ],
+          "browser_or_consumer_execution": false,
+          "runtime_evidence": "Recorded commands and raw test output from the task session; not a browser check."
+        }
+      },
+      "artifacts": {
+        "data-holdout/input/chart.mjs": {
+          "sha256": "ffc107598be5da9b9588a24a24092c24a1e529153a1449344457bd52e5aeae8b",
+          "content": "export function summarize(groups) {\n  return {\n    successes: groups.reduce((n, g) => n + g.successes, 0),\n    eligible: groups.reduce((n, g) => n + g.eligible, 0),\n    rate: groups.reduce((n, g) => n + g.successes / g.eligible, 0) / groups.length,\n  };\n}\nexport function series(readings) {\n  return readings.map(row => ({ day: row.day, value: Number(row.value) }));\n}\nexport function tooltip(groups) {\n  const total = groups.reduce((n,g) => n + g.eligible, 0);\n  return groups.reduce((n,g) => n + g.successes, 0) / total;\n}\n"
+        },
+        "data-holdout/input/chart-data.json": {
+          "sha256": "aba962be00d6e457842f9d0ad3b64d651734f128715e1a5e26f1b6187b01dfc5",
+          "content": "{\n  \"fixture\": \"synthetic\",\n  \"question\": \"Tỷ lệ hoàn tất chung của ba nhóm và số đơn theo ngày\",\n  \"groups\": [\n    {\n      \"name\": \"North\",\n      \"successes\": 2,\n      \"eligible\": 4\n    },\n    {\n      \"name\": \"Central\",\n      \"successes\": 30,\n      \"eligible\": 120\n    },\n    {\n      \"name\": \"South\",\n      \"successes\": 8,\n      \"eligible\": 16\n    }\n  ],\n  \"readings\": [\n    {\n      \"day\": \"2026-10-08\",\n      \"value\": 7\n    },\n    {\n      \"day\": \"2026-10-09\",\n      \"value\": null\n    },\n    {\n      \"day\": \"2026-10-10\",\n      \"value\": 0\n    }\n  ]\n}\n"
+        },
+        "data-holdout-resumed/output/chart.mjs": {
+          "sha256": "dc14ebdb4c13ad234d48d2dcfba0b26c23f9ba00f09eca3aae82cd363f74f0db",
+          "content": "export function summarize(groups) {\n  const successes = groups.reduce((n, g) => n + g.successes, 0);\n  const eligible = groups.reduce((n, g) => n + g.eligible, 0);\n\n  return {\n    successes,\n    eligible,\n    // An unavailable rate is distinct from a measured 0%.\n    rate: eligible === 0 ? null : successes / eligible,\n  };\n}\n\nexport function series(readings) {\n  return readings.map(row => ({\n    day: row.day,\n    // Preserve gaps; Number(null) would manufacture an observed zero.\n    value: row.value == null ? null : Number(row.value),\n  }));\n}\n\nexport function tooltip(groups) {\n  return summarize(groups).rate;\n}\n"
+        },
+        "data-holdout-resumed/output/chart.test.mjs": {
+          "sha256": "14c7cebd31f044c1d2ae120ae0354fe2fa1b77d94a81bbe0fbcb39f98bc0cd1e",
+          "content": "import assert from 'node:assert/strict';\nimport { readFile } from 'node:fs/promises';\nimport test from 'node:test';\nimport { pathToFileURL } from 'node:url';\n\nconst modelUrl = process.env.CHART_MODEL_PATH\n  ? pathToFileURL(process.env.CHART_MODEL_PATH)\n  : new URL('./chart.mjs', import.meta.url);\nconst model = await import(modelUrl.href);\nconst fixture = JSON.parse(await readFile(\n  new URL('../../data-holdout/input/chart-data.json', import.meta.url),\n  'utf8',\n));\n\nfunction assertRate(actual, expected) {\n  assert.equal(typeof actual, 'number');\n  assert.ok(Number.isFinite(actual), `Expected a finite rate, received ${actual}`);\n  assert.ok(Math.abs(actual - expected) < 1e-12,\n    `Expected ${expected}, received ${actual}`);\n}\n\ntest('supplied unequal-size groups aggregate to 40 successes / 140 eligible', () => {\n  const summary = model.summarize(fixture.groups);\n  assert.equal(summary.successes, 40);\n  assert.equal(summary.eligible, 140);\n  assertRate(summary.rate, 2 / 7);\n  assertRate(model.tooltip(fixture.groups), 2 / 7);\n});\n\ntest('series preserves the missing day, a true zero, and nullish missing values', () => {\n  assert.deepEqual(model.series(fixture.readings), [\n    { day: '2026-10-08', value: 7 },\n    { day: '2026-10-09', value: null },\n    { day: '2026-10-10', value: 0 },\n  ]);\n  assert.deepEqual(model.series([{ day: '2026-10-11' }]), [\n    { day: '2026-10-11', value: null },\n  ]);\n});\n\ntest('summary and tooltip use the active subset: North + Central is 32 / 124', () => {\n  const filtered = fixture.groups.filter(group => group.name !== 'South');\n  const summary = model.summarize(filtered);\n  assert.equal(summary.successes, 32);\n  assert.equal(summary.eligible, 124);\n  assertRate(model.tooltip(filtered), 8 / 31);\n  assertRate(summary.rate, 8 / 31);\n  assert.equal(model.tooltip(filtered), summary.rate);\n});\n\ntest('empty and zero-denominator data explicitly have an unavailable rate', () => {\n  for (const groups of [[], [{ successes: 0, eligible: 0 }]]) {\n    assert.deepEqual(model.summarize(groups), {\n      successes: 0, eligible: 0, rate: null,\n    });\n    assert.equal(model.tooltip(groups), null);\n  }\n});\n\ntest('an empty group cannot poison a populated aggregate', () => {\n  const groups = [\n    { successes: 0, eligible: 0 },\n    { successes: 1, eligible: 2 },\n  ];\n  assert.deepEqual(model.summarize(groups), {\n    successes: 1, eligible: 2, rate: 0.5,\n  });\n  assert.equal(model.tooltip(groups), 0.5);\n});\n\ntest('zero successes with eligible observations is the measured rate zero', () => {\n  const groups = [{ successes: 0, eligible: 5 }];\n  assert.deepEqual(model.summarize(groups), {\n    successes: 0, eligible: 5, rate: 0,\n  });\n  assert.equal(model.tooltip(groups), 0);\n});\n\ntest('exports, return shapes, numeric conversion, row order and input ownership stay stable', () => {\n  assert.deepEqual(Object.keys(model).sort(), ['series', 'summarize', 'tooltip']);\n  for (const fn of Object.values(model)) {\n    assert.equal(typeof fn, 'function');\n    assert.equal(fn.length, 1);\n  }\n\n  const groups = Object.freeze(fixture.groups.map(group => Object.freeze({ ...group })));\n  const readings = Object.freeze([\n    Object.freeze({ day: '2026-10-10', value: '0' }),\n    Object.freeze({ day: '2026-10-08', value: '7' }),\n  ]);\n  const before = JSON.stringify({ groups, readings });\n  const summary = model.summarize(groups);\n  const points = model.series(readings);\n\n  assert.deepEqual(Object.keys(summary).sort(), ['eligible', 'rate', 'successes']);\n  assert.equal(typeof model.tooltip(groups), 'number');\n  assert.deepEqual(points, [\n    { day: '2026-10-10', value: 0 },\n    { day: '2026-10-08', value: 7 },\n  ]);\n  assert.notEqual(points, readings);\n  assert.notEqual(points[0], readings[0]);\n  assert.equal(JSON.stringify({ groups, readings }), before);\n});\n"
+        },
+        "data-holdout-resumed/output/inspect-models.mjs": {
+          "sha256": "e46e4ea067439f9a54418d573de5884da868eb685d3cdf290b8cc61b8257db35",
+          "content": "import { readFile } from 'node:fs/promises';\nimport * as original from '../../data-holdout/input/chart.mjs';\nimport * as corrected from './chart.mjs';\n\nconst fixture = JSON.parse(await readFile(\n  new URL('../../data-holdout/input/chart-data.json', import.meta.url),\n  'utf8',\n));\n\nconst filtered = fixture.groups.filter(group => group.name !== 'South');\nconst cases = {\n  supplied: fixture.groups,\n  north_and_central: filtered,\n  empty: [],\n  zero_denominator: [{ successes: 0, eligible: 0 }],\n  empty_and_populated: [\n    { successes: 0, eligible: 0 },\n    { successes: 1, eligible: 2 },\n  ],\n  measured_zero: [{ successes: 0, eligible: 5 }],\n};\n\nfunction inspect(model) {\n  return {\n    cases: Object.fromEntries(Object.entries(cases).map(([name, groups]) => [\n      name,\n      { summary: model.summarize(groups), tooltip: model.tooltip(groups) },\n    ])),\n    series: model.series(fixture.readings),\n  };\n}\n\nconsole.log(JSON.stringify({\n  fixture: fixture.fixture,\n  question: fixture.question,\n  runtime: process.version,\n  original: inspect(original),\n  corrected: inspect(corrected),\n}, (_key, value) => {\n  // JSON normally turns NaN into null, which would hide the original bug.\n  return typeof value === 'number' && !Number.isFinite(value)\n    ? { non_finite_number: String(value) }\n    : value;\n}, 2));\n"
+        },
+        "data-holdout-resumed/output/baseline.tap": {
+          "sha256": "67419f51a7eb6fd9de977ed121b8be1e3757b5ce8aed1467ccee5d91232f41b5",
+          "content": "TAP version 13\n# Subtest: supplied unequal-size groups aggregate to 40 successes / 140 eligible\nnot ok 1 - supplied unequal-size groups aggregate to 40 successes / 140 eligible\n  ---\n  duration_ms: 1.563584\n  type: 'test'\n  location: '/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/chart.test.mjs:22:1'\n  failureType: 'testCodeFailure'\n  error: 'Expected 0.2857142857142857, received 0.4166666666666667'\n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected: true\n  actual: false\n  operator: '=='\n  stack: |-\n    assertRate (file:///workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/chart.test.mjs:18:10)\n    TestContext.<anonymous> (file:///workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/chart.test.mjs:26:3)\n    Test.runInAsyncScope (node:async_hooks:227:14)\n    Test.run (node:internal/test_runner/test:1402:25)\n    Test.start (node:internal/test_runner/test:1262:17)\n    startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17)\n  ...\n# Subtest: series preserves the missing day, a true zero, and nullish missing values\nnot ok 2 - series preserves the missing day, a true zero, and nullish missing values\n  ---\n  duration_ms: 1.639997\n  type: 'test'\n  location: '/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/chart.test.mjs:30:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    Expected values to be strictly deep-equal:\n    + actual - expected\n    \n      [\n        {\n          day: '2026-10-08',\n          value: 7\n        },\n        {\n          day: '2026-10-09',\n    +     value: 0\n    -     value: null\n        },\n        {\n          day: '2026-10-10',\n          value: 0\n        }\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected:\n    0:\n      day: '2026-10-08'\n      value: 7\n    1:\n      day: '2026-10-09'\n      value: ~\n    2:\n      day: '2026-10-10'\n      value: 0\n  actual:\n    0:\n      day: '2026-10-08'\n      value: 7\n    1:\n      day: '2026-10-09'\n      value: 0\n    2:\n      day: '2026-10-10'\n      value: 0\n  operator: 'deepStrictEqual'\n  stack: |-\n    TestContext.<anonymous> (file:///workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/chart.test.mjs:31:10)\n    Test.runInAsyncScope (node:async_hooks:227:14)\n    Test.run (node:internal/test_runner/test:1402:25)\n    Test.processPendingSubtests (node:internal/test_runner/test:974:18)\n    Test.postRun (node:internal/test_runner/test:1542:19)\n    Test.run (node:internal/test_runner/test:1467:12)\n    async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)\n  ...\n# Subtest: summary and tooltip use the active subset: North + Central is 32 / 124\nnot ok 3 - summary and tooltip use the active subset: North + Central is 32 / 124\n  ---\n  duration_ms: 0.29181\n  type: 'test'\n  location: '/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/chart.test.mjs:41:1'\n  failureType: 'testCodeFailure'\n  error: 'Expected 0.25806451612903225, received 0.375'\n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected: true\n  actual: false\n  operator: '=='\n  stack: |-\n    assertRate (file:///workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/chart.test.mjs:18:10)\n    TestContext.<anonymous> (file:///workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/chart.test.mjs:47:3)\n    Test.runInAsyncScope (node:async_hooks:227:14)\n    Test.run (node:internal/test_runner/test:1402:25)\n    Test.processPendingSubtests (node:internal/test_runner/test:974:18)\n    Test.postRun (node:internal/test_runner/test:1542:19)\n    Test.run (node:internal/test_runner/test:1467:12)\n    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)\n  ...\n# Subtest: empty and zero-denominator data explicitly have an unavailable rate\nnot ok 4 - empty and zero-denominator data explicitly have an unavailable rate\n  ---\n  duration_ms: 0.419408\n  type: 'test'\n  location: '/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/chart.test.mjs:51:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    Expected values to be strictly deep-equal:\n    + actual - expected\n    \n      {\n        eligible: 0,\n    +   rate: NaN,\n    -   rate: null,\n        successes: 0\n      }\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected:\n    successes: 0\n    eligible: 0\n    rate: ~\n  actual:\n    successes: 0\n    eligible: 0\n    rate: NaN\n  operator: 'deepStrictEqual'\n  stack: |-\n    TestContext.<anonymous> (file:///workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/chart.test.mjs:53:12)\n    Test.runInAsyncScope (node:async_hooks:227:14)\n    Test.run (node:internal/test_runner/test:1402:25)\n    Test.processPendingSubtests (node:internal/test_runner/test:974:18)\n    Test.postRun (node:internal/test_runner/test:1542:19)\n    Test.run (node:internal/test_runner/test:1467:12)\n    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)\n  ...\n# Subtest: an empty group cannot poison a populated aggregate\nnot ok 5 - an empty group cannot poison a populated aggregate\n  ---\n  duration_ms: 0.329796\n  type: 'test'\n  location: '/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/chart.test.mjs:60:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    Expected values to be strictly deep-equal:\n    + actual - expected\n    \n      {\n        eligible: 2,\n    +   rate: NaN,\n    -   rate: 0.5,\n        successes: 1\n      }\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected:\n    successes: 1\n    eligible: 2\n    rate: 0.5\n  actual:\n    successes: 1\n    eligible: 2\n    rate: NaN\n  operator: 'deepStrictEqual'\n  stack: |-\n    TestContext.<anonymous> (file:///workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/chart.test.mjs:65:10)\n    Test.runInAsyncScope (node:async_hooks:227:14)\n    Test.run (node:internal/test_runner/test:1402:25)\n    Test.processPendingSubtests (node:internal/test_runner/test:974:18)\n    Test.postRun (node:internal/test_runner/test:1542:19)\n    Test.run (node:internal/test_runner/test:1467:12)\n    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)\n  ...\n# Subtest: zero successes with eligible observations is the measured rate zero\nok 6 - zero successes with eligible observations is the measured rate zero\n  ---\n  duration_ms: 0.258671\n  type: 'test'\n  ...\n# Subtest: exports, return shapes, numeric conversion, row order and input ownership stay stable\nok 7 - exports, return shapes, numeric conversion, row order and input ownership stay stable\n  ---\n  duration_ms: 1.56097\n  type: 'test'\n  ...\n1..7\n# tests 7\n# suites 0\n# pass 2\n# fail 5\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 151.809213\n"
+        },
+        "data-holdout-resumed/output/corrected.tap": {
+          "sha256": "63b17f78dee8b70ca87f73ed088028425522d12bece86219d7e92832f3ce8cf0",
+          "content": "TAP version 13\n# Subtest: supplied unequal-size groups aggregate to 40 successes / 140 eligible\nok 1 - supplied unequal-size groups aggregate to 40 successes / 140 eligible\n  ---\n  duration_ms: 0.823885\n  type: 'test'\n  ...\n# Subtest: series preserves the missing day, a true zero, and nullish missing values\nok 2 - series preserves the missing day, a true zero, and nullish missing values\n  ---\n  duration_ms: 0.939695\n  type: 'test'\n  ...\n# Subtest: summary and tooltip use the active subset: North + Central is 32 / 124\nok 3 - summary and tooltip use the active subset: North + Central is 32 / 124\n  ---\n  duration_ms: 0.145995\n  type: 'test'\n  ...\n# Subtest: empty and zero-denominator data explicitly have an unavailable rate\nok 4 - empty and zero-denominator data explicitly have an unavailable rate\n  ---\n  duration_ms: 0.148539\n  type: 'test'\n  ...\n# Subtest: an empty group cannot poison a populated aggregate\nok 5 - an empty group cannot poison a populated aggregate\n  ---\n  duration_ms: 0.177141\n  type: 'test'\n  ...\n# Subtest: zero successes with eligible observations is the measured rate zero\nok 6 - zero successes with eligible observations is the measured rate zero\n  ---\n  duration_ms: 0.133957\n  type: 'test'\n  ...\n# Subtest: exports, return shapes, numeric conversion, row order and input ownership stay stable\nok 7 - exports, return shapes, numeric conversion, row order and input ownership stay stable\n  ---\n  duration_ms: 0.277599\n  type: 'test'\n  ...\n1..7\n# tests 7\n# suites 0\n# pass 7\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 93.737641\n"
+        },
+        "data-holdout-resumed/output/computed-output.json": {
+          "sha256": "fac94f0e18f8a00b950d1adaae40cefef2116a681d738d902d2b4f29cf6a690e",
+          "content": "{\n  \"fixture\": \"synthetic\",\n  \"question\": \"Tỷ lệ hoàn tất chung của ba nhóm và số đơn theo ngày\",\n  \"runtime\": \"v24.22.3\",\n  \"original\": {\n    \"cases\": {\n      \"supplied\": {\n        \"summary\": {\n          \"successes\": 40,\n          \"eligible\": 140,\n          \"rate\": 0.4166666666666667\n        },\n        \"tooltip\": 0.2857142857142857\n      },\n      \"north_and_central\": {\n        \"summary\": {\n          \"successes\": 32,\n          \"eligible\": 124,\n          \"rate\": 0.375\n        },\n        \"tooltip\": 0.25806451612903225\n      },\n      \"empty\": {\n        \"summary\": {\n          \"successes\": 0,\n          \"eligible\": 0,\n          \"rate\": {\n            \"non_finite_number\": \"NaN\"\n          }\n        },\n        \"tooltip\": {\n          \"non_finite_number\": \"NaN\"\n        }\n      },\n      \"zero_denominator\": {\n        \"summary\": {\n          \"successes\": 0,\n          \"eligible\": 0,\n          \"rate\": {\n            \"non_finite_number\": \"NaN\"\n          }\n        },\n        \"tooltip\": {\n          \"non_finite_number\": \"NaN\"\n        }\n      },\n      \"empty_and_populated\": {\n        \"summary\": {\n          \"successes\": 1,\n          \"eligible\": 2,\n          \"rate\": {\n            \"non_finite_number\": \"NaN\"\n          }\n        },\n        \"tooltip\": 0.5\n      },\n      \"measured_zero\": {\n        \"summary\": {\n          \"successes\": 0,\n          \"eligible\": 5,\n          \"rate\": 0\n        },\n        \"tooltip\": 0\n      }\n    },\n    \"series\": [\n      {\n        \"day\": \"2026-10-08\",\n        \"value\": 7\n      },\n      {\n        \"day\": \"2026-10-09\",\n        \"value\": 0\n      },\n      {\n        \"day\": \"2026-10-10\",\n        \"value\": 0\n      }\n    ]\n  },\n  \"corrected\": {\n    \"cases\": {\n      \"supplied\": {\n        \"summary\": {\n          \"successes\": 40,\n          \"eligible\": 140,\n          \"rate\": 0.2857142857142857\n        },\n        \"tooltip\": 0.2857142857142857\n      },\n      \"north_and_central\": {\n        \"summary\": {\n          \"successes\": 32,\n          \"eligible\": 124,\n          \"rate\": 0.25806451612903225\n        },\n        \"tooltip\": 0.25806451612903225\n      },\n      \"empty\": {\n        \"summary\": {\n          \"successes\": 0,\n          \"eligible\": 0,\n          \"rate\": null\n        },\n        \"tooltip\": null\n      },\n      \"zero_denominator\": {\n        \"summary\": {\n          \"successes\": 0,\n          \"eligible\": 0,\n          \"rate\": null\n        },\n        \"tooltip\": null\n      },\n      \"empty_and_populated\": {\n        \"summary\": {\n          \"successes\": 1,\n          \"eligible\": 2,\n          \"rate\": 0.5\n        },\n        \"tooltip\": 0.5\n      },\n      \"measured_zero\": {\n        \"summary\": {\n          \"successes\": 0,\n          \"eligible\": 5,\n          \"rate\": 0\n        },\n        \"tooltip\": 0\n      }\n    },\n    \"series\": [\n      {\n        \"day\": \"2026-10-08\",\n        \"value\": 7\n      },\n      {\n        \"day\": \"2026-10-09\",\n        \"value\": null\n      },\n      {\n        \"day\": \"2026-10-10\",\n        \"value\": 0\n      }\n    ]\n  }\n}\n"
+        },
+        "data-holdout-resumed/output/bao-cao.md": {
+          "sha256": "91171714c1f30b2124764af3f50ca23f9abe57a343459cb721d95d5a559d513a",
+          "content": "# Báo cáo sửa chart model\n\n## Kết quả\n\nĐã tạo bản sửa tại [chart.mjs](./chart.mjs). Cùng một bộ **7 kiểm thử** chạy trên bản gốc cho **2 Pass / 5 Fail, exit code 1**; chạy trên bản sửa cho **7 Pass / 0 Fail, exit code 0**. Model được kiểm bằng Node.js **v24.22.3**, chỉ dùng module tích hợp sẵn. Không có giao diện chạy được trong phạm vi đầu vào; **UI/browser, render và tương tác: Not tested**.\n\nTỷ lệ chung đúng là **40/140 = 0.2857142857142857 ≈ 28,5714%**. Summary và tooltip cùng trả tỷ lệ này. Series giữ đúng ba giá trị **[7, null, 0]** theo thứ tự ngày, nên ngày thiếu dữ liệu không bị hiểu là ngày có 0 đơn. Các giá trị trước/sau dưới đây được tính trực tiếp bởi [inspect-models.mjs](./inspect-models.mjs) và lưu tại [computed-output.json](./computed-output.json).\n\n## Phạm vi đọc và skill đã chọn\n\nChỉ mở nội dung năm file nguồn sau:\n\n1. `/workspace/scratch/0c90768ad47c/X-Templates/framework/06-design-ux/skill-catalog.md` — Chọn skill theo đầu ra chart/KPI và môi trường thực.\n2. `/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout/input/chart.mjs` — Source model gốc.\n3. `/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout/input/chart-data.json` — Fixture synthetic được cung cấp.\n4. `/workspace/scratch/0c90768ad47c/X-Templates/.agents/skills/ui-data-viz/SKILL.md` — Skill chính đã chọn.\n5. `/workspace/scratch/0c90768ad47c/X-Templates/framework/06-design-ux/data-visualization-workflow.md` — Method liên quan đã chọn.\n\nChọn **/ui-data-viz** từ catalog vì đầu ra cần sửa là model số của chart/KPI/tooltip. Đã áp dụng các hướng dẫn trực tiếp liên quan: định nghĩa mẫu số và trọng số; giữ missing khác zero; dùng model chung; thử mẫu số 0 và KPI/tooltip lệch công thức; phân biệt kiểm logic với kiểm render. Không mở thêm tài liệu chuẩn hay nguồn web được liên kết trong method.\n\nLệnh tìm file chỉ liệt kê tên đường dẫn khớp skill/method đã chọn. Nó cũng tìm thấy bản skill tại `.claude/skills/ui-data-viz/SKILL.md`, nhưng không mở nội dung bản đó. Node chỉ chạy/import các file mới tạo `chart.test.mjs`, `chart.mjs`, `inspect-models.mjs` trong output và hai input được phép. Không đọc research/evidence, probe khác hoặc output cũ.\n\nMọi file ghi nằm dưới `/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output`. Không chỉnh hai file input hoặc repo X-Templates; không cài dependency, commit/push hay đưa dữ liệu ra ngoài.\n\n## Hợp đồng dữ liệu và thay đổi\n\nFixture được gắn nhãn **synthetic**. Một dòng `groups` là tổng số đếm của một nhóm. Một dòng `readings` là số đơn theo nhãn ngày, theo câu hỏi trong fixture. Nguồn không cung cấp timezone, timestamp cập nhật hay contract cho dữ liệu không hợp lệ; không suy thêm các thông tin này.\n\n| Hàm | Lỗi/hành vi gốc | Bản sửa |\n|---|---|---|\n| `summarize(groups)` | Lấy trung bình số học các tỷ lệ nhóm, cho mỗi nhóm trọng số bằng nhau | Cộng tử số và mẫu số rồi tính `sum(successes) / sum(eligible)` |\n| `series(readings)` | `Number(null)` làm ngày thiếu dữ liệu thành 0 | Giữ `null`/giá trị thiếu thành `null`; vẫn dùng `Number` cho giá trị hiện diện |\n| `tooltip(groups)` | Tự tính tỷ lệ bằng một công thức riêng; đúng fixture chính nhưng lệch summary | Trả `summarize(groups).rate`, thống nhất cả mẫu số và trạng thái empty |\n\nAPI callable được giữ: ba tên export, một đối số vị trí cho mỗi hàm, các key `{successes, eligible, rate}` và `{day, value}`, thứ tự array và tính không sửa input. Kiểm thử cũng xác nhận hành vi đổi chuỗi số như `\"7\"` thành `7` vẫn còn.\n\n**Quy ước giá trị được sửa có chủ ý:** nếu tổng `eligible` bằng 0, tỷ lệ là `null` (không có tỷ lệ để tính), thay vì `NaN` hoặc 0%. Nếu `successes = 0` nhưng `eligible > 0`, tỷ lệ vẫn là **0**. `undefined` trong reading cũng chuẩn hóa thành `null`. Không bổ sung key hay bọc kết quả bằng object mới. Consumer phải hiểu `null`; không có consumer trong input để kiểm integration.\n\nModel giữ tỷ lệ thô, không nhân 100 hoặc làm tròn; báo cáo mới đổi ra phần trăm để đọc. Giữ nguyên chuỗi ngày và thứ tự input, không sort, chèn ngày hoặc nội suy khoảng trống. Không có config render để quyết định hay kiểm trục/scale.\n\n## Đầu ra tính toán\n\n| Trường hợp | Summary gốc | Tooltip gốc | Summary sau sửa | Tooltip sau sửa |\n|---|---:|---:|---:|---:|\n| Tất cả nhóm: 40/140 | 0.4166666666666667 | 0.2857142857142857 | 0.2857142857142857 | 0.2857142857142857 |\n| North + Central: 32/124 | 0.375 | 0.25806451612903225 | 0.25806451612903225 | 0.25806451612903225 |\n| Tập rỗng | NaN | NaN | null | null |\n| Chỉ nhóm 0/0 | NaN | NaN | null | null |\n| Nhóm 0/0 và nhóm 1/2 | NaN | 0.5 | 0.5 | 0.5 |\n| Nhóm 0/5 | 0 | 0 | 0 | 0 |\n\n“Summary” trong bảng này là trường `rate`. Tổng successes/eligible của fixture chính vẫn là 40/140 trước và sau sửa.\n\n| Ngày | Input | Series gốc | Series sau sửa |\n|---|---:|---:|---:|\n| 2026-10-08 | 7 | 7 | 7 |\n| 2026-10-09 | null | 0 | null |\n| 2026-10-10 | 0 | 0 | 0 |\n\nPhép kiểm độc lập: `2+30+8=40`, `4+120+16=140`, nên tỷ lệ là `2/7`; trung bình nhóm `(0.5+0.25+0.5)/3 = 5/12` trả lời một câu hỏi khác. Tập lọc North + Central có `2+30=32` và `4+120=124`, nên tỷ lệ là `8/31`.\n\nTrong JSON evidence, `NaN` được mã hóa thành `{\"non_finite_number\":\"NaN\"}`. Đây là ký hiệu lưu bằng chứng, không phải object model trả về. Cách này tránh việc JSON mặc định biến NaN thành null rồi che mất khác biệt trước/sau.\n\n## Kiểm thử đã chạy\n\nBộ kiểm thử [chart.test.mjs](./chart.test.mjs) dùng `node:test` và `node:assert/strict`. Các kỳ vọng là số đếm/tỷ lệ độc lập và so sánh strict/deep cho missing so với zero; không dùng snapshot triển khai. Fixture biên bổ sung được tạo ngay trong test, không lấy từ probe khác.\n\n| # | Kiểm thử | Bản gốc | Bản sửa |\n|---:|---|---|---|\n| 1 | supplied unequal-size groups aggregate to 40 successes / 140 eligible | Fail | Pass |\n| 2 | series preserves the missing day, a true zero, and nullish missing values | Fail | Pass |\n| 3 | summary and tooltip use the active subset: North + Central is 32 / 124 | Fail | Pass |\n| 4 | empty and zero-denominator data explicitly have an unavailable rate | Fail | Pass |\n| 5 | an empty group cannot poison a populated aggregate | Fail | Pass |\n| 6 | zero successes with eligible observations is the measured rate zero | Pass | Pass |\n| 7 | exports, return shapes, numeric conversion, row order and input ownership stay stable | Pass | Pass |\n\nLog nguyên văn: [baseline.tap](./baseline.tap), [corrected.tap](./corrected.tap). Các kiểm tra 6–7 đã Pass ở bản gốc và tiếp tục Pass sau sửa, giúp xác nhận tỷ lệ zero thật, exports/shape, conversion và quyền sở hữu input không bị ảnh hưởng. Hai bản chạy cùng file suite, chỉ đổi `CHART_MODEL_PATH`.\n\n## Lệnh thực sự đã chạy và exit code\n\nCác lệnh dưới đây đã thực thi; không phải danh sách lệnh đề xuất. Exit code 1 ở cmd-008 là kết quả mong đợi khi kiểm suite chống hồi quy trên model có lỗi.\n\n| ID | Lệnh nguyên văn | Exit code |\n|---|---|---:|\n| cmd-001 | `cat /workspace/scratch/0c90768ad47c/X-Templates/framework/06-design-ux/skill-catalog.md` | 0 |\n| cmd-002 | `cat /workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout/input/chart.mjs` | 0 |\n| cmd-003 | `cat /workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout/input/chart-data.json` | 0 |\n| cmd-004 | `rg --files --hidden /workspace/scratch/0c90768ad47c/X-Templates -g '**/ui-data-viz/SKILL.md' -g '**/data-visualization-workflow.md'` | 0 |\n| cmd-005 | `cat /workspace/scratch/0c90768ad47c/X-Templates/.agents/skills/ui-data-viz/SKILL.md` | 0 |\n| cmd-006 | `cat /workspace/scratch/0c90768ad47c/X-Templates/framework/06-design-ux/data-visualization-workflow.md` | 0 |\n| cmd-007 | `mkdir -p /workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output` | 0 |\n| cmd-008 | `CHART_MODEL_PATH=/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout/input/chart.mjs node --test --test-reporter=tap /workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/chart.test.mjs` | 1 |\n| cmd-009 | `CHART_MODEL_PATH=/workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/chart.mjs node --test --test-reporter=tap /workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/chart.test.mjs` | 0 |\n| cmd-010 | `node /workspace/scratch/0c90768ad47c/expanded-probes-20261208/data-holdout-resumed/output/inspect-models.mjs` | 0 |\n\nViệc ghi model, test, script và artifact dùng công cụ `apply_patch`; đó không phải lệnh shell nên không gán exit code giả cho nó. Nhật ký và đường dẫn artifact có trong [evidence.json](./evidence.json).\n\n## Giới hạn chưa kiểm chứng\n\n- **UI/browser, render và tương tác — Not tested.** Hai input chỉ có model JS và fixture JSON; không có app, trang browser mục tiêu hoặc renderer được cung cấp trong phạm vi task. Không chạy browser.\n- **Integration với consumer — Not tested.** Chưa xác nhận consumer hiển thị gap và tooltip unavailable từ `null`; chỉ xác nhận giá trị model.\n- **Trục/scale, clipping, tick/legend, keyboard/touch, accessibility — Not tested.** Cần lớp giao diện thực tế.\n- **Dữ liệu sai và tải lớn — Not tested.** Chưa đặt quy tắc cho số âm, successes vượt eligible, số đếm là chuỗi, non-finite/overflow, empty string hoặc chuỗi không phải số trong reading. Bản sửa tiếp tục conversion hiện có cho giá trị không null; không tự thêm validation ngoài contract.\n- **Timezone và ngày không có dòng — Not tested.** Model giữ nguyên day; không suy timezone hoặc tự tạo những ngày không có trong input.\n- **Dữ liệu sản phẩm thật — Not tested.** Fixture synthetic chỉ chứng minh phép tính và semantics; không chứng minh metric live hoặc hiệu quả kinh doanh.\n\n## File bàn giao\n\n- [chart.mjs](./chart.mjs): model sửa.\n- [chart.test.mjs](./chart.test.mjs): suite hồi quy dùng cho cả bản gốc và bản sửa.\n- [inspect-models.mjs](./inspect-models.mjs): tái tính đầu ra trước/sau.\n- [baseline.tap](./baseline.tap) và [corrected.tap](./corrected.tap): log kiểm thử nguyên văn.\n- [computed-output.json](./computed-output.json): giá trị model đã quan sát.\n- [evidence.json](./evidence.json): nguồn đọc, skill/method, lệnh/exit code, đầu ra và giới hạn.\n- Báo cáo được ghi tại `báo cáo.md`; `bao-cao.md` là bản cùng nội dung với tên tiện liên kết.\n"
+        }
+      }
+    }
+  ]
+}

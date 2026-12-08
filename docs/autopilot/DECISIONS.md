@@ -2178,3 +2178,24 @@
 - Chọn: Duyệt theo D-NNN mới (phiên chính tự duyệt, ADR-0008)
 - Lý do (tiêu chí chất lượng cuối): Sửa chỉ làm đúng hợp đồng đã có ở SPEC-factory-deploy, không đổi phạm vi hay rủi ro bảo mật/pháp lý; review độc lập (reviewer, opus) đã APPROVE 0 mục chặn. Theo ADR-0008 phiên chính tự duyệt quyết định chuyên môn đã có bằng chứng, không cần chờ người.
 - Đường lùi: Đổi cột Duyệt của hàng 1.7 về D-NNN, lùi SPEC về 1.6 nếu sai
+
+### D-774 · 2026-12-07T15:38:14+00:00 · Nâng năng lực frontend/UI/UX bằng cách nào mà không tăng review mặc định?
+
+- Phương án: (1) Nạp nhiều skill thiết kế ngoài và thêm một vòng review UI cho mọi thay đổi · (2) Thêm ui-design tự viết nạp theo tác vụ, dùng kiến thức trong khung và kiểm chứng ui-verify có phạm vi
+- Chọn: Thêm ui-design tự viết nạp theo tác vụ, dùng kiến thức trong khung và kiểm chứng ui-verify có phạm vi
+- Lý do (tiêu chí chất lượng cuối): Khung đã có token, states, a11y và cổng; khoảng trống là tổng hợp thiết kế, nhìn bản render và tiêu chí chất lượng theo brief. Chắt lọc nguồn đã đọc, giữ hợp đồng sản phẩm và kiểm độc lập bắt buộc; không biến heuristic thẩm mỹ thành chuẩn máy.
+- Đường lùi: Gỡ ui-design và các liên kết mới; giữ ui-verify, các module và cổng hiện có. Nguồn ngoài không được cài hay chạy.
+
+### D-775 · 2026-12-07T22:56:23+00:00 · Bổ sung skill UI/UX nào từ mục 06 của stored mà tăng năng lực thực thi và không tạo audit trùng?
+
+- Phương án: (1) Cài nhiều bộ skill thiết kế nguyên trạng và cho tất cả chạy mặc định · (2) Thêm ba skill chuyên biệt ui-system, ui-motion, ux-flow; diễn giải chọn lọc nguồn đã kiểm, giữ ui-design làm điểm vào và ui-verify làm nhà kiểm chứng
+- Chọn: Thêm ba skill chuyên biệt ui-system, ui-motion, ux-flow; diễn giải chọn lọc nguồn đã kiểm, giữ ui-design làm điểm vào và ui-verify làm nhà kiểm chứng
+- Lý do (tiêu chí chất lượng cuối): Các nguồn đã đọc chỉ ra ba khoảng trống khác nhau: contract và drift của design system, vòng đời chuyển động bị gián đoạn, nhận biết hành động và ma sát luồng. Tách trigger giúp chỉ nạp phần cần; kỹ thuật tinh chỉnh thị giác vào reference theo nhu cầu. Giữ quyền, cổng, schema và chính sách review hiện có.
+- Đường lùi: Hoàn tác ba skill, reference và liên kết mới; ui-design/ui-verify cùng bộ kiểm hiện hành vẫn dùng được. Không nhập executable, dataset hay asset của nguồn ngoài.
+
+### D-776 · 2026-12-07T23:53:56+00:00 · Chủ dự án yêu cầu đưa mọi nhóm skill UI/UX hữu ích vào repo để agent chọn theo yêu cầu dự án, kể cả specialist đã để dành ở D-775; tổ chức phạm vi và cách nạp thế nào?
+
+- Phương án: (1) Giữ ba skill chuyên sâu hiện có, chỉ bổ sung link tới các nhóm chuyên biệt ngoài repo. · (2) Mở rộng thành danh mục specialist theo nền tảng, tài sản thiết kế, marketing và nghiên cứu UX; mỗi skill tự viết ngắn, method trong framework, catalog định tuyến theo task/stack/tool, mirror và installer hiện có; chọn mọi năng lực hữu ích đã kiểm nguồn, không vendor mã hay asset ngoài. · (3) Nhập nguyên các skill pack nguồn ngoài và để tất cả chạy mặc định.
+- Chọn: Mở rộng thành danh mục specialist theo nền tảng, tài sản thiết kế, marketing và nghiên cứu UX; mỗi skill tự viết ngắn, method trong framework, catalog định tuyến theo task/stack/tool, mirror và installer hiện có; chọn mọi năng lực hữu ích đã kiểm nguồn, không vendor mã hay asset ngoài.
+- Lý do (tiêu chí chất lượng cuối): Yêu cầu mới ưu tiên độ phủ theo từng dự án. Các nhóm specialist có đầu ra riêng được thêm vào repo và có thể được gọi độc lập; phương pháp nạp theo nhu cầu giữ nguồn luật và bằng chứng của khung. Giữ ngưỡng kiểm, quyền, schema và review; không tự cài integration, dịch vụ, executable, preset hoặc tài sản thương hiệu từ nguồn ngoài. D-776 bổ sung phạm vi của D-775, không sửa lại quyết định cũ.
+- Đường lùi: Hoàn tác commit mở rộng danh mục, giữ nguyên năm skill UI/UX và bốn method từ hai lát trước; không tác động dữ liệu hay tài khoản dự án đích.
