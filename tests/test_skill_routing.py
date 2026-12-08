@@ -159,6 +159,96 @@ PROMPTS = {
     "upgrade": ["nâng cấp dependencies lên bản mới nhất", "update dependencies vì runtime sắp hết hỗ trợ"],
     "migrate-db": ["đổi tên cột trong bảng users", "viết migration thêm index cho bảng lớn"],
     "incident": ["production sập, xử lý sự cố", "viết post-mortem cho sự cố hôm qua"],
+    "product-spec": [
+        "Chốt quy tắc nghiệp vụ cho đơn hàng hoàn tiền",
+        "viết acceptance criteria cho MVP đặt lịch",
+        "lập glossary domain và phân loại yêu cầu ngoài phạm vi",
+    ],
+    "architecture-design": [
+        "chia bounded context và module cho hệ thống hóa đơn",
+        "chọn modular monolith hay microservice theo coupling",
+        "làm rõ dependency direction và failure domain",
+    ],
+    "api-contract": [
+        "định nghĩa OpenAPI request response cho endpoint",
+        "kiểm breaking change consumer provider contract",
+        "viết schema lỗi và pagination cho REST API",
+    ],
+    "identity-access": [
+        "thiết kế ma trận quyền RBAC cho nhiều tenant",
+        "chặn truy cập ngang sang dữ liệu tenant khác",
+        "kiểm OIDC PKCE và session lifecycle",
+    ],
+    "durable-workflow": [
+        "worker chết giữa lúc xử lý queue thì resume thế nào",
+        "webhook gửi trùng cần idempotency key và outbox",
+        "thiết kế replay workflow với compensation",
+    ],
+    "data-integrity": [
+        "tránh race condition khi hai đơn cùng trừ tồn kho",
+        "chọn transaction isolation để giữ invariant",
+        "kiểm optimistic locking và unique constraint",
+    ],
+    "data-pipeline": [
+        "thiết kế ETL incremental với checkpoint",
+        "backfill CDC không đếm trùng bản ghi",
+        "kiểm schema drift và reconciliation nguồn đích",
+    ],
+    "threat-model": [
+        "lập threat model cho upload file với STRIDE",
+        "xác định trust boundary và abuse case của tính năng",
+        "đánh giá rủi ro và mitigation cho cổng thanh toán",
+    ],
+    "supply-chain": [
+        "tạo SBOM và kiểm provenance artifact",
+        "ghim SHA GitHub Actions tránh supply chain attack",
+        "phân loại dependency CVE theo VEX và reachability",
+    ],
+    "test-design": [
+        "viết property-based test cho parser và shrink counterexample",
+        "phân lớp tương đương và boundary values cho nghiệp vụ",
+        "dùng mutation testing để phát hiện assertion yếu",
+    ],
+    "platform-delivery": [
+        "lập IaC plan cho staging và production",
+        "thiết kế canary rollout với rollback drill",
+        "giữ image digest khi promotion qua môi trường",
+    ],
+    "service-observability": [
+        "định nghĩa SLI SLO theo error budget",
+        "cấu hình burn-rate alert tránh nhiễu",
+        "nối OpenTelemetry trace metric log và kiểm cardinality",
+    ],
+    "rag-engineering": [
+        "thiết kế RAG hybrid search và reranker",
+        "đánh giá retrieval recall khác faithfulness thế nào",
+        "ngăn truy xuất chunk tài liệu ngoài ACL",
+    ],
+    "agent-eval": [
+        "lập eval holdout cho agent gọi tool",
+        "so sánh task success và token cost giữa hai prompt",
+        "calibrate LLM judge bằng đối chứng và nhiều lần chạy",
+    ],
+    "mcp-tools": [
+        "viết MCP server với tool schema và capability negotiation",
+        "kiểm MCP transport auth scope bằng Inspector",
+        "chặn token passthrough và SSRF trong MCP tool",
+    ],
+    "tech-docs": [
+        "viết tutorial how-to và reference cho SDK",
+        "đồng bộ CLI reference với output help",
+        "kiểm executable examples trong docs-as-code",
+    ],
+    "privacy-data": [
+        "lập data inventory PII và retention policy",
+        "xử lý yêu cầu xóa dữ liệu cá nhân trên cache backup",
+        "kiểm consent và mục đích sử dụng dữ liệu",
+    ],
+    "doc-intelligence": [
+        "trích bảng từ PDF scan với OCR giữ số trang",
+        "đối soát confidence của layout extraction",
+        "kiểm tài liệu nhiều cột và bảng qua document intelligence",
+    ],
 }
 
 
