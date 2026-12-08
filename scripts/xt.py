@@ -14019,9 +14019,19 @@ def _stage_new_cycle(led: Optional[Dict[str, Any]], reason: str) -> Dict[str, An
     return led
 
 
+def _stage_revision(led: Optional[Dict[str, Any]]) -> Optional[str]:
+    return hashlib.sha256(json.dumps(led, sort_keys=True).encode()).hexdigest() if led is not None else None
+
+
+def _stage_expected(led: Optional[Dict[str, Any]], revision: Optional[str]) -> Optional[Dict[str, Any]]:
+    if revision is not None and revision != _stage_revision(led):
+        raise StageError("revision sổ giai đoạn đã đổi; đọc lại `stage status --json` rồi thử lại")
+    return led
+
+
 def _stage_print(led: Optional[Dict[str, Any]], as_json: bool) -> None:
     if as_json:
-        print(json.dumps({"ledger": STAGE_LEDGER, "stage": led}, ensure_ascii=False))
+        print(json.dumps({"ledger": STAGE_LEDGER, "stage": led, "revision": _stage_revision(led)}, ensure_ascii=False))
         return
     if led is None:
         print(f"Chưa dùng giai đoạn sản phẩm ({STAGE_LEDGER} vắng) — dự án mới: `xt.py stage init`")
@@ -14063,7 +14073,7 @@ def _stage_dispatch(
         return lambda led: _stage_init(led, args.adopt, by, args.evidence or "")
     if cmd == "submit":
         sha = _stage_clean_head(base)
-        expected = read_stage(base)
+        expected = _stage_expected(read_stage(base), args.expect_revision)
         pending = _stage_submit(copy.deepcopy(expected), sha, args.evidence, {})
         extra = {**_stage_submit_proof(base), "smoke": _stage_smoke(base, sha)}
         if pending["stage"] > 1 and _xt_keys(base).get("stage_approval_max") in {"2", "3"}:
@@ -14071,7 +14081,7 @@ def _stage_dispatch(
             extra["artifact_digest"] = _release_subject(base, arts, sha, tree_readable=False)[0]["digest"]
         return lambda led: _stage_submit_checked(led, expected, sha, args.evidence, extra)
     if cmd == "reopen":
-        return lambda led: _stage_reopen(led, args.reason)
+        return lambda led: _stage_reopen(_stage_expected(led, args.expect_revision), args.reason)
     if cmd == "approve":
         if agent_session():
             return lambda led: _agent_approve_stage(base, led, args)
@@ -23389,8 +23399,10 @@ def build_parser() -> argparse.ArgumentParser:
     sin.add_argument("--evidence", default="", help="bằng chứng công nhận (tag, GO-NO-GO, URL)")
     ssm = ssub.add_parser("submit", allow_abbrev=False, help="trình bản HEAD (cây sạch) chờ người duyệt")
     ssm.add_argument("--evidence", required=True, help="cách chạy thử + bằng chứng tiêu chí")
+    ssm.add_argument("--expect-revision", help="revision từ stage status --json")
     sro = ssub.add_parser("reopen", allow_abbrev=False, help="người yêu cầu sửa: chờ duyệt → active cùng giai đoạn")
     sro.add_argument("--reason", required=True)
+    sro.add_argument("--expect-revision", help="revision từ stage status --json")
     sap = ssub.add_parser("approve", allow_abbrev=False, help="người duyệt đúng bản đã trình → mở giai đoạn kế")
     sap.add_argument("--sha", required=True, help="SHA (≥ 7 ký tự) của bản đã trình")
     sap.add_argument("--note", required=True, help="phạm vi/điều kiện duyệt")
