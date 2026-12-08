@@ -310,6 +310,30 @@ class StageCliTest(TmpRepoCase):
         self.assertEqual(self.led(), before)
         self.assertEqual(self.stage("reopen", "--reason", "mới", "--expect-revision", revision())[0], 0)
 
+    def test_approve_expected_revision_refuses_replaced_submission(self):
+        self.assertEqual(self.stage("init")[0], 0)
+        sha = self.submit()
+        first = xt._stage_revision(self.led())
+        self.assertEqual(self.stage("reopen", "--reason", "sửa")[0], 0)
+        self.assertEqual(self.stage("submit", "--evidence", "trình lại")[0], 0)
+        before = self.led()
+        self.assertEqual(before["submitted"]["sha"], sha)
+        current = xt._stage_revision(before)
+        self.assertNotEqual(first, current)
+        rc, _, err = self.stage("approve", "--sha", sha, "--note", "ok", "--expect-revision", first)
+        self.assertEqual(rc, 2)
+        self.assertIn("revision sổ giai đoạn đã đổi", err)
+        self.assertEqual(self.led(), before)
+        self.assertEqual(self.stage("approve", "--sha", "0" * 40, "--note", "ok", "--expect-revision", current)[0], 2)
+        self.assertEqual(self.led(), before)
+        self.assertEqual(self.stage("approve", "--sha", sha, "--note", "ok", "--expect-revision", current)[0], 0)
+        self.assertEqual(self.led()["stage"], 2)
+
+    def test_approve_revision_not_a_design_revision(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as err:
+            run_main("stage", "approve", "--sha", "a" * 40, "--note", "ok", "--design", "--expect-revision", "a" * 64)
+        self.assertEqual(err.exception.code, 2)
+
     def test_commit_hint_and_status_timeout(self):
         out = self.stage("init")[1]
         self.assertIn(f"commit + push `{xt.STAGE_LEDGER}`", out)
