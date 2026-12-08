@@ -13608,9 +13608,8 @@ def _stage_replay(ev: Any, r: Dict[str, Any]) -> str:
 
 
 def _stage_history_problem(led: Dict[str, Any]) -> str:
-    """Lịch sử phải tự dựng lại ĐÚNG trạng thái hiện tại, theo thứ tự: mở giai đoạn N+1 chỉ qua `approve` ngay sau
-    `submit` cùng SHA của giai đoạn N; `adopt` chỉ là sự kiện đầu; chu kỳ mới chỉ sau khi chu kỳ trước xong (sửa tay
-    `stage`/`history` bị lộ ở đây — review #327)."""
+    """Lịch sử dựng đúng trạng thái: `approve` sau `submit` cùng SHA mở N+1, `adopt` chỉ đầu sổ,
+    chu kỳ mới chỉ sau chu kỳ xong; lộ sửa tay `stage`/`history` (review #327)."""
     hist = led.get("history")
     if not isinstance(hist, list) or not hist:
         return "thiếu `history`"
@@ -13801,9 +13800,8 @@ def _stage_init(led: Optional[Dict[str, Any]], adopt: Optional[int], by: str, ev
 
 
 def _stage_submit_proof(base: Path) -> Dict[str, Any]:
-    """Bằng chứng máy cho bản trình (ADR-0058 lát C): dự án chạy vòng (`state.json` có) → kiểm lại cuối phải xanh trên
-    đúng cây này (`loop verify --all`, LOOP-DESIGN-022); không chạy vòng → ghi rõ "không có". Cách chạy thử: khoá
-    `preview` của `xt.yaml` nếu khai."""
+    """Bằng chứng bản trình (ADR-0058 C): có `state.json` → `loop verify --all` xanh đúng cây (LOOP-DESIGN-022);
+    không có vòng → ghi rõ; cách thử từ `preview` trong xt.yaml nếu khai."""
     st = read_state(base)
     if st:
         v = _batch_verdict(base, st)
@@ -13824,10 +13822,9 @@ def _stage_submit_proof(base: Path) -> Dict[str, Any]:
 
 
 def _stage_smoke(base: Path, sha: str) -> str:
-    """Gate bản trình (ADR-0058 lát C, D-247): `preview_smoke` của xt.yaml chạy qua guard trên đúng HEAD sạch, sau kiểm lại
-    cuối — exit ≠ 0, để lại thay đổi trong cây hay HEAD đổi trong lúc chạy (smoke tự commit, tiến trình khác commit: "exit 0"
-    không còn thuộc `sha` — review #336) → không trình. Chưa khai/no-op → trình được, sổ ghi rõ "không có" (thư viện/CLI
-    không có bản thử chạy được); xt.yaml hỏng → không trình (không đoán cổng)."""
+    """Gate bản trình (ADR-0058 C, D-247): `preview_smoke` qua guard sau kiểm cuối trên HEAD sạch; exit ≠ 0,
+    cây hoặc HEAD đổi (kể cả smoke tự commit — review #336) → không trình. Chưa khai/no-op → ghi rõ "không có";
+    xt.yaml hỏng → không trình."""
     try:
         cmd = _xt_keys(base).get("preview_smoke", "")
     except (OSError, ValueError) as exc:
@@ -14128,6 +14125,10 @@ def cmd_stage(args: argparse.Namespace) -> int:
     if args.stage_cmd.startswith("design") or getattr(args, "design", False):  # sổ DESIGN.json, không đụng STAGE.json
         return int(addon("design").cmd(sys.modules[__name__], args, base))
     try:
+        if getattr(args, "request_id", None) is not None:
+            if (requests := addon("stage_requests")) is None:
+                raise StageError("thiếu xt_stage_requests.py — cập nhật bộ cài")
+            return int(requests.cmd(sys.modules[__name__], args, base))
         fn = _stage_dispatch(args, base)
         led = read_stage(base) if fn is None else update_stage(base, fn)
     except StageError as exc:
@@ -14156,11 +14157,9 @@ def _release_stage(base: Path) -> Dict[str, str]:
 
 
 def _stage_hotfix(led: Dict[str, Any]) -> str:
-    """Chu kỳ mới ở MVP mà chu kỳ trước đã lên Production: lối ra cho sự cố của bản đang chạy là nhánh vá cắt từ bản đó
-    — không mở giai đoạn phát triển (đặc tả §6/§8, ADR-0058 §2). Máy không biết bản nào đang chạy (sổ không ghi bản
-    phát hành, §6) nên chỉ nêu điều nó biết chắc, không hướng dẫn đặt sổ (D-256); SHA nghiệm thu in đủ để tham chiếu
-    (có thể mất sau squash-merge). Theo bất biến của sổ, lần duyệt cuối của chu kỳ khác là giai đoạn 3 của chu kỳ liền
-    trước."""
+    """MVP chu kỳ mới: vá từ bản Production đang chạy, không mở stage (ADR-0058 §2, đặc tả §6/§8).
+    Sổ không ghi bản chạy nên không đoán hoặc hướng dẫn đặt sổ (D-256); in SHA nghiệm thu để tham chiếu
+    (có thể mất sau squash-merge). Bất biến: duyệt cuối chu kỳ khác là stage 3 của chu kỳ liền trước."""
     done = [e for e in led["history"] if e["event"] == "approve" and e["cycle"] != led["cycle"] and e["stage"] >= 2]
     if not done:
         return ""
@@ -23404,6 +23403,7 @@ def build_parser() -> argparse.ArgumentParser:
     sro = ssub.add_parser("reopen", allow_abbrev=False, help="người yêu cầu sửa: chờ duyệt → active cùng giai đoạn")
     sro.add_argument("--reason", required=True)
     sro.add_argument("--expect-revision", help="revision từ stage status --json")
+    sro.add_argument("--request-id", help="ID chống lặp; cần --expect-revision")
     sap = ssub.add_parser("approve", allow_abbrev=False, help="người duyệt đúng bản đã trình → mở giai đoạn kế")
     sap.add_argument("--sha", required=True, help="SHA (≥ 7 ký tự) của bản đã trình")
     sap.add_argument("--note", required=True, help="phạm vi/điều kiện duyệt")

@@ -275,6 +275,43 @@ class StageCliTest(TmpRepoCase):
         self.assertIsNotNone(fn)
         self.assertEqual(xt.update_stage(self.repo, fn)["submitted"]["sha"], sha)
 
+    def test_reopen_request_id_replay_preserves_new_submission(self):
+        self.assertEqual(self.stage("init")[0], 0)
+        self.submit()
+        revision = xt._stage_revision(self.led())
+        args = ("reopen", "--request-id", "req-1", "--expect-revision", revision, "--reason", "sửa")
+        rc, out, err = self.stage(*args)
+        self.assertEqual((rc, err), (0, ""))
+        first = json.loads(out)
+        self.assertFalse(first["replayed"])
+        self.assertEqual(self.led()["status"], "active")
+        self.assertEqual(self.stage("submit", "--evidence", "trình lại")[0], 0)
+        before = self.led()
+        rc, out, err = self.stage(*args)
+        self.assertEqual((rc, err), (0, ""))
+        replay = json.loads(out)
+        self.assertTrue(replay["replayed"])
+        self.assertEqual(replay["event_index"], first["event_index"])
+        self.assertNotEqual(replay["current_revision"], first["current_revision"])
+        self.assertEqual(self.led(), before)
+        self.assertEqual(self.stage(*args[:-1], "khác")[0], 2)
+        self.assertEqual(self.led(), before)
+
+    def test_reopen_request_missing_addon_fails_closed(self):
+        self.assertEqual(self.stage("init")[0], 0)
+        self.submit()
+        before = self.led()
+        original = xt.addon
+        with unittest.mock.patch.object(
+            xt, "addon", side_effect=lambda name: None if name == "stage_requests" else original(name)
+        ):
+            rc, _, err = self.stage(
+                "reopen", "--request-id", "r", "--expect-revision", xt._stage_revision(before), "--reason", "sửa"
+            )
+        self.assertEqual(rc, 2)
+        self.assertIn("thiếu xt_stage_requests.py", err)
+        self.assertEqual(self.led(), before)
+
     def test_expected_revision_binds_submit_and_reopen(self):
         def revision():
             rc, out, err = self.stage("status", "--json")

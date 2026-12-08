@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- [ADR-0152](docs/adr/0152-stage-reopen-request-id.md): `stage reopen --request-id` cùng `--expect-revision` trả biên nhận JSON; retry cùng ID/nội dung không ghi lại sổ, khác nội dung bị từ chối. Giữ lock, quyền, guard và cổng hiện có; phạm vi cùng sổ. **Dự án đích:** nhận qua bộ cài/zipapp.
+
 - [ADR-0151](docs/adr/0151-approval-expected-revision.md): `stage approve` nhận `--expect-revision` tùy chọn của sổ sản phẩm, kiểm dưới khóa và vẫn đòi quyền/tiêu chí/SHA như cũ; từ chối kết hợp `--design`. Guard không đổi: dạng cờ mới chưa cho agent qua guard. **Dự án đích:** nhận khi cập nhật khung.
 
 - `xt_flow.py --compact` trả `stage_revision` theo [ADR-0150](docs/adr/0150-stage-expected-revision.md), từ chối nếu sổ đổi trong lúc đọc (kể cả cùng cycle/stage/status). `/factory` mặc định dùng ảnh gọn và ghim revision khi submit/reopen, chỉ đọc lịch sử khi cần. Đồng bộ mirror Codex/Gemini; không thêm cổng hoặc reviewer. **Dự án đích:** nhận qua installer hiện có.
