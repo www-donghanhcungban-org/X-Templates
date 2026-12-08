@@ -974,7 +974,9 @@ def main(argv: list[str] | None = None) -> int:
     output = parser.add_mutually_exclusive_group()
     output.add_argument("--json", action="store_true")
     output.add_argument(
-        "--compact", action="store_true", help="JSON trạng thái gọn để tiếp tục phiên, không dựng báo cáo lịch sử đầy đủ"
+        "--compact",
+        action="store_true",
+        help="JSON trạng thái gọn để tiếp tục phiên, không dựng báo cáo lịch sử đầy đủ",
     )
     output.add_argument("--github-summary", action="store_true", help="Markdown tóm tắt ra stdout cho GitHub Actions")
     output.add_argument(
