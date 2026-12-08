@@ -246,6 +246,55 @@ class FactoryMetricsTest(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 xt_flow.pr_lanes(self.write("prs.json", invalid))
 
+    def test_compact_flow_same_next_without_history_or_remote_consent(self):
+        for stage_present in (False, True):
+            if stage_present:
+                self.write(xt.STAGE_LEDGER, ledger())
+            full = self.snap()
+            before = {p: p.read_bytes() for p in self.root.rglob("*") if p.is_file()}
+            with (
+                mock.patch.object(xt, "loop_stats", side_effect=AssertionError("history")),
+                mock.patch.object(xt_flow, "slice_metrics", side_effect=AssertionError("history")),
+                mock.patch.object(xt_flow, "autonomy", side_effect=AssertionError("history")),
+                contextlib.redirect_stdout(io.StringIO()) as out,
+            ):
+                self.assertEqual(xt_flow.main(["--project", str(self.root), "--compact"]), 0)
+            doc = json.loads(out.getvalue())
+            self.assertEqual((doc["schema"], doc["mode"]), (1, "compact"))
+            self.assertEqual(doc["next"], full["next"])
+            self.assertEqual(doc["stage"], full["stage"])
+            self.assertIsNone(doc["user_step"])
+            self.assertEqual(doc["product_decision"], "unknown")
+            self.assertFalse(doc["remote_authority_verified"])
+            self.assertIsNone(doc["audit_open"])
+            self.assertFalse(doc["audit_present"])
+            self.assertEqual(doc["audit_errors"], [])
+            self.assertNotIn("metrics", doc)
+            self.assertEqual({p: p.read_bytes() for p in self.root.rglob("*") if p.is_file()}, before)
+
+    def test_compact_audit_missing_invalid_or_count(self):
+        for audit, expected in (
+            ({"exists": False, "open": 0, "errors": []}, None),
+            ({"exists": True, "open": 0, "errors": ["cannot read"]}, None),
+            ({"exists": True, "open": 0, "errors": []}, 0),
+            ({"exists": True, "open": 2, "errors": []}, 2),
+        ):
+            with self.subTest(audit=audit), mock.patch.object(xt, "_audit_facts", return_value=audit):
+                doc = xt_flow.compact_report(self.root, self.args)
+                self.assertEqual(doc["audit_open"], expected)
+                self.assertEqual(doc["audit_present"], audit["exists"])
+                self.assertEqual(doc["audit_errors"], audit["errors"])
+
+    def test_compact_rejects_historical_options(self):
+        for options in (["--merged-prs", "x"], ["--slice-history", "x"], ["--solo"]):
+            with (
+                self.subTest(options=options),
+                contextlib.redirect_stderr(io.StringIO()),
+                self.assertRaises(SystemExit) as exc,
+            ):
+                xt_flow.main(["--project", str(self.root), "--compact", *options])
+            self.assertEqual(exc.exception.code, 2)
+
     def test_cli_reports_missing_invalid_or_racing_sources_without_changing_them(self):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):

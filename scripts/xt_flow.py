@@ -854,7 +854,7 @@ def autonomy_line(doc: Doc) -> str:
     return f"Tự chủ (tư vấn): khai {declared} · đủ bằng chứng cho {doc['eligible']} · thiếu: {missing}"
 
 
-def report(base: Path, args: argparse.Namespace) -> Doc:
+def _flow_inputs(base: Path, args: argparse.Namespace) -> tuple[Doc | None, Doc | None, Doc, Doc | None, Doc, Doc]:
     if not base.is_dir():
         raise ValueError(f"Thư mục dự án không tồn tại: {base}")
     stage = xt.read_stage(base)
@@ -871,6 +871,35 @@ def report(base: Path, args: argparse.Namespace) -> Doc:
         raise ValueError("Sổ giai đoạn đã thay đổi trong lúc đọc; chạy lại")
     opt = optimization(base, facts["head"])
     log = xt.read_deploy_ledger(base)
+    return stage, state, facts, current, opt, log
+
+
+def compact_report(base: Path, args: argparse.Namespace) -> Doc:
+    """Ảnh chụp đọc offline; dùng cùng quyết định với report, không dựng báo cáo lịch sử đầy đủ."""
+    stage, _, facts, current, opt, log = _flow_inputs(base, args)
+    audit = facts["audit"]
+    return {
+        "schema": 1,
+        "mode": "compact",
+        "observed_at": xt.now_iso(),
+        "head": facts["head"],
+        "stage": current,
+        "submission": facts["stage"],
+        "user_step": None,  # Chưa có nguồn checkpoint sản phẩm xác thực; không suy từ stage.
+        "product_decision": "unknown",
+        "remote_authority_verified": False,
+        "loop": {k: facts["state"][k] for k in ("rev", "plan", "iterations", "max_iterations", "deadline")},
+        "verdict": facts["verdict"],
+        "open_must": facts["open_must"],
+        "audit_open": audit["open"] if audit["exists"] and not audit["errors"] else None,
+        "audit_present": audit["exists"],
+        "audit_errors": audit["errors"],
+        "next": next_action(base, stage, facts, opt, log["envs"]),
+    }
+
+
+def report(base: Path, args: argparse.Namespace) -> Doc:
+    stage, state, facts, current, opt, log = _flow_inputs(base, args)
     loops = xt.loop_stats(base, all_loops=True)
     samples = loops["runs"]
     episode = (state or {}).get("episode")
@@ -944,6 +973,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--solo", action="store_true", help="Đội một người: ngưỡng merge làn nhanh của mức L2 là 60")
     output = parser.add_mutually_exclusive_group()
     output.add_argument("--json", action="store_true")
+    output.add_argument(
+        "--compact", action="store_true", help="JSON trạng thái gọn để tiếp tục phiên, không dựng báo cáo lịch sử đầy đủ"
+    )
     output.add_argument("--github-summary", action="store_true", help="Markdown tóm tắt ra stdout cho GitHub Actions")
     output.add_argument(
         "--export-slices",
@@ -954,8 +986,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.export_slices:
         return _export(args.project.resolve(), args.export_slices)
+    if args.compact and (args.merged_prs or args.slice_history or args.solo):
+        parser.error("--compact không nhận --merged-prs, --slice-history hoặc --solo")
     try:
-        out = report(args.project.resolve(), args)
+        out = compact_report(args.project.resolve(), args) if args.compact else report(args.project.resolve(), args)
     except (ValueError, OSError, RecursionError, xt.StageError, xt.DeployError, xt.TrialRefused) as exc:
         message = (
             "Không thể tổng hợp tiến độ; chạy lại với --json để xem lỗi."
@@ -964,7 +998,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(message, file=sys.stderr)
         return 2
-    if args.json:
+    if args.json or args.compact:
         print(json.dumps(out, ensure_ascii=False, allow_nan=False))
     elif args.github_summary:
         print(github_summary(out))
