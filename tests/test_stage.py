@@ -258,7 +258,7 @@ class StageCliTest(TmpRepoCase):
         self.assertEqual(self.stage("init")[0], 0)
         before = self.led()
         sha = self.git("rev-parse", "HEAD").strip()
-        args = unittest.mock.Mock(stage_cmd="submit", evidence="preflight")
+        args = unittest.mock.Mock(stage_cmd="submit", evidence="preflight", expect_revision=None)
         for changed in (
             ledger([*before["history"], *approve(1, sha)], stage=2),
             ledger([*before["history"], ev("submit", 1, sha=sha), ev("reopen", 1)]),
@@ -274,6 +274,41 @@ class StageCliTest(TmpRepoCase):
         fn = xt._stage_dispatch(args, self.repo)
         self.assertIsNotNone(fn)
         self.assertEqual(xt.update_stage(self.repo, fn)["submitted"]["sha"], sha)
+
+    def test_expected_revision_binds_submit_and_reopen(self):
+        def revision():
+            rc, out, err = self.stage("status", "--json")
+            self.assertEqual(rc, 0, err)
+            return json.loads(out)["revision"]
+
+        self.assertIsNone(revision())
+        self.assertEqual(self.stage("submit", "--evidence", "x", "--expect-revision", "0" * 64)[0], 2)
+        self.assertEqual(self.stage("init")[0], 0)
+        active = revision()
+        self.assertRegex(active, r"^[0-9a-f]{64}$")
+        self.assertEqual(xt._stage_revision(dict(reversed(list(self.led().items())))), active)
+        before = self.led()
+        with unittest.mock.patch.object(xt, "_stage_submit_proof") as proof:
+            rc, _, err = self.stage("submit", "--evidence", "x", "--expect-revision", "0" * 64)
+            self.assertEqual(rc, 2)
+            self.assertIn("revision sổ giai đoạn đã đổi", err)
+            proof.assert_not_called()
+        self.assertEqual(self.led(), before)
+        self.assertEqual(self.stage("submit", "--evidence", "x", "--expect-revision", active)[0], 0)
+        first = revision()
+        sha = self.led()["submitted"]["sha"]
+        self.assertNotEqual(first, active)
+        self.assertEqual(self.stage("reopen", "--reason", "sửa", "--expect-revision", first)[0], 0)
+        self.assertNotEqual(revision(), active)
+        self.assertEqual(self.stage("submit", "--evidence", "x", "--expect-revision", revision())[0], 0)
+        self.assertEqual(self.led()["submitted"]["sha"], sha)
+        self.assertNotEqual(revision(), first)
+        before = self.led()
+        rc, _, err = self.stage("reopen", "--reason", "cũ", "--expect-revision", first)
+        self.assertEqual(rc, 2)
+        self.assertIn("revision sổ giai đoạn đã đổi", err)
+        self.assertEqual(self.led(), before)
+        self.assertEqual(self.stage("reopen", "--reason", "mới", "--expect-revision", revision())[0], 0)
 
     def test_commit_hint_and_status_timeout(self):
         out = self.stage("init")[1]
