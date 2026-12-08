@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- `xt_flow.py --compact` trả `stage_revision` theo [ADR-0150](docs/adr/0150-stage-expected-revision.md), từ chối nếu sổ đổi trong lúc đọc (kể cả cùng cycle/stage/status). `/factory` mặc định dùng ảnh gọn và ghim revision khi submit/reopen, chỉ đọc lịch sử khi cần. Đồng bộ mirror Codex/Gemini; không thêm cổng hoặc reviewer. **Dự án đích:** nhận qua installer hiện có.
+
 - [ADR-0150](docs/adr/0150-stage-expected-revision.md): `stage status --json` thêm revision SHA-256 của sổ, `submit`/`reopen` nhận `--expect-revision` để từ chối phiên cũ, kể cả trình lại cùng SHA. Submit kiểm trước preflight và vẫn so sổ dưới khóa như #1125; reopen kiểm dưới khóa. Không đổi schema, quyền approve hay gate. **Dự án đích:** nhận khi cập nhật khung.
 
 - Sửa race khi `stage submit` ([ADR-0058](docs/adr/0058-product-stages-machine-lock.md)): ghim ảnh sổ trước preflight, so lại dưới `state.lock` trước khi ghi bản trình; sổ đã chuyển giai đoạn hoặc reopen cùng giai đoạn thì từ chối, không ghi bằng chứng cũ. Test hồi quy hai trường hợp đổi sổ và ca sổ giữ nguyên. Không đổi schema, quyền duyệt hay gate. **Dự án đích:** nhận khi cập nhật khung.

@@ -263,6 +263,9 @@ class FactoryMetricsTest(unittest.TestCase):
             self.assertEqual((doc["schema"], doc["mode"]), (1, "compact"))
             self.assertEqual(doc["next"], full["next"])
             self.assertEqual(doc["stage"], full["stage"])
+            self.assertEqual(doc["stage_revision"], xt._stage_revision(xt.read_stage(self.root)))
+            self.assertNotIn("history", doc)
+            self.assertNotIn("history", doc["submission"] or {})
             self.assertIsNone(doc["user_step"])
             self.assertEqual(doc["product_decision"], "unknown")
             self.assertFalse(doc["remote_authority_verified"])
@@ -271,6 +274,24 @@ class FactoryMetricsTest(unittest.TestCase):
             self.assertEqual(doc["audit_errors"], [])
             self.assertNotIn("metrics", doc)
             self.assertEqual({p: p.read_bytes() for p in self.root.rglob("*") if p.is_file()}, before)
+
+    def test_compact_rejects_revision_changed_with_same_stage(self):
+        before = ledger()
+        self.write(xt.STAGE_LEDGER, before)
+        doc = xt_flow.compact_report(self.root, self.args)
+        after = ledger([*before["history"], ev("submit", 1, sha="a" * 40), ev("reopen", 1)])
+
+        def advance(*_):
+            self.write(xt.STAGE_LEDGER, after)
+            return doc["next"]
+
+        with mock.patch.object(xt_flow, "next_action", side_effect=advance):
+            with self.assertRaisesRegex(ValueError, "Sổ giai đoạn đã thay đổi"):
+                xt_flow.compact_report(self.root, self.args)
+        current = xt_flow.compact_report(self.root, self.args)
+        self.assertEqual(current["stage"], doc["stage"])
+        self.assertNotEqual(current["stage_revision"], doc["stage_revision"])
+        self.assertEqual(xt.read_stage(self.root), after)
 
     def test_compact_audit_missing_invalid_or_count(self):
         for audit, expected in (

@@ -119,6 +119,8 @@ class FactoryEntryTest(unittest.TestCase):
                 [
                     "--new",
                     "--harness codex",
+                    "xt_flow.py --compact",
+                    "--expect-revision <stage_revision>",
                     "xt_flow.py --json",
                     "stage status --json",
                     "plan waves --plan <PLAN> --max 4 --handoff",

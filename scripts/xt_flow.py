@@ -914,12 +914,16 @@ def compact_report(base: Path, args: argparse.Namespace) -> Doc:
     """Ảnh chụp đọc offline; dùng cùng quyết định với report, không dựng báo cáo lịch sử đầy đủ."""
     stage, _, facts, current, opt, log = _flow_inputs(base, args)
     audit = facts["audit"]
+    step = next_action(base, stage, facts, opt, log["envs"])
+    if xt.read_stage(base) != stage:
+        raise ValueError("Sổ giai đoạn đã thay đổi trong lúc đọc; chạy lại")
     return {
         "schema": 1,
         "mode": "compact",
         "observed_at": xt.now_iso(),
         "head": facts["head"],
         "stage": current,
+        "stage_revision": xt._stage_revision(stage),
         "submission": facts["stage"],
         "user_step": None,  # Chưa có nguồn checkpoint sản phẩm xác thực; không suy từ stage.
         "product_decision": "unknown",
@@ -930,7 +934,7 @@ def compact_report(base: Path, args: argparse.Namespace) -> Doc:
         "audit_open": audit["open"] if audit["exists"] and not audit["errors"] else None,
         "audit_present": audit["exists"],
         "audit_errors": audit["errors"],
-        "next": next_action(base, stage, facts, opt, log["envs"]),
+        "next": step,
     }
 
 
