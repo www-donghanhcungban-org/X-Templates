@@ -100,6 +100,29 @@ class ReviewClaimTest(unittest.TestCase):
             self.assertEqual(self.call(self.args), (1, {"status": "expired"}))
         self.assertEqual(json.loads(self.path.read_text()), {})
 
+    def test_replaced_during_preflight_even_if_clock_moves_back(self):
+        successor = {}
+
+        def replace_claim(*_):
+            successor.update(claims.reserve(xt, self.base, "7", HEAD))
+            self.assertEqual(successor["status"], "acquired")
+            return {}, {"pr": 7, "head": HEAD, "action": "review"}
+
+        self.decision.side_effect = replace_claim
+        with mock.patch.object(claims.time, "time", side_effect=[100, 100 + claims.LEASE_SECONDS, 101]):
+            self.assertEqual(self.call(self.args), (1, {"status": "stale", "reason": "claim-lost"}))
+        self.assertEqual(json.loads(self.path.read_text())["7"]["id"], successor["id"])
+
+    def test_removed_during_preflight(self):
+        def remove_claim(*_):
+            row = json.loads(self.path.read_text())["7"]
+            self.assertEqual(claims.release(xt, self.base, "7", row["id"])["status"], "released")
+            return {}, {"pr": 7, "head": HEAD, "action": "review"}
+
+        self.decision.side_effect = remove_claim
+        self.assertEqual(self.call(self.args), (1, {"status": "stale", "reason": "claim-lost"}))
+        self.assertEqual(json.loads(self.path.read_text()), {})
+
     def test_invalid_inputs_and_non_owner(self):
         for args in (
             argparse.Namespace(pr="0", pr_cmd="claim-review", head=HEAD),
