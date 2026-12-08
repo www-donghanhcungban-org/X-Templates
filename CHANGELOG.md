@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Sửa race đặt chỗ review ([ADR-0147](docs/adr/0147-local-review-claim.md)): sau khi kiểm PR sống ngoài khóa, `pr claim-review` kiểm lại chính xác ID/head/hạn dưới `state.lock`; nếu claim đã mất hoặc bị thay thì trả `stale` (`reason: claim-lost`), không gọi reviewer, không xóa claim kế. Hai test hồi quy mô phỏng thay claim rồi đồng hồ lùi, và nhả claim giữa preflight. Không đổi policy, review evidence hoặc gate. **Dự án đích:** nhận khi cập nhật khung.
+
 - [ADR-0147](docs/adr/0147-local-review-claim.md): `pr claim-review`/`pr release-review` đặt và nhả chỗ review cục bộ trước khi gọi model; khóa nguyên tử bằng `state.lock`, kiểm PR/head sống sau khi giữ chỗ, không gọi mạng trong khóa, hạn 60 phút; ID cũ không xóa được lượt kế. Thêm test cạnh tranh, stale, lỗi, hết hạn và sổ hỏng; đồng bộ skill, installer, zipapp và typecheck (chỉ thêm target, không nới cổng). Claim không là bằng chứng review hay quyền merge; chưa chống trùng giữa các store/workflow. **Dự án đích:** cập nhật bộ cài để nhận lệnh mới.
 
 - Tối ưu điều phối review: `pr next` hướng dẫn một đầu mối chọn đúng một tuyến theo `/review`; kiểm lại head và nghĩa vụ trước khi gọi, không gọi lại khi đang có lượt cùng phạm vi. `/complete` phân biệt tự rà và review độc lập; `/audit` chia vùng đọc theo module/luồng, giữ đủ rubric và kiểm tích hợp. Đồng bộ hai bản skill; không đổi verdict, giới hạn, gate, bằng chứng hay quyền. Chưa có claim chống trùng liên phiên hoặc số đo tiết kiệm token. **Dự án đích:** nhận hướng dẫn khi cập nhật khung.

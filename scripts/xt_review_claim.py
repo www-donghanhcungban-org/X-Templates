@@ -90,9 +90,17 @@ def claim(core: Any, base: Path, args: argparse.Namespace) -> dict[str, Any]:
             return {"status": "stale", "head": out.get("head")}
         if out.get("action") != "review":
             return {"status": "not-required", "action": out.get("action")}
-        if int(time.time()) >= result["expires"]:
-            return {"status": "expired"}
-        keep = True
+        # The live preflight runs outside state.lock. Recheck the exact lease under
+        # the lock before allowing a spawn; expiry alone cannot detect replacement
+        # if the wall clock moved backward or the claim was released meanwhile.
+        with core._state_lock(base):
+            if int(time.time()) >= result["expires"]:
+                return {"status": "expired"}
+            path = core.state_write_dir(base) / CLAIMS_FILE
+            row = _entry(_load(path), args.pr)
+            if row != {k: result[k] for k in ("id", "head", "expires")}:
+                return {"status": "stale", "reason": "claim-lost"}
+            keep = True
         return result
     except core.PrInputError as exc:
         return {"status": "error", "reason": str(exc)}
