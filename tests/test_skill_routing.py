@@ -41,6 +41,121 @@ PROMPTS = {
     "debug": ["test đỏ không rõ vì sao", "sao cái này hỏng, fix bug giúp"],
     "tdd": ["viết test trước rồi mới code", "làm TDD cho parser tính tiền"],
     "ui-verify": ["xem thử trên trình duyệt có vỡ layout không", "kiểm giao diện trang đăng nhập"],
+    "ui-design": [
+        "thiết kế UI UX cho landing page có bản sắc",
+        "thiết kế dashboard với typography và bố cục phù hợp",
+        "mở rộng màn hình trong design system đang có",
+    ],
+    "ui-system": [
+        "chuẩn hóa token và tách design system từ UI hiện có",
+        "định nghĩa hợp đồng component với variants và trạng thái",
+        "kiểm drift và đồng bộ token giữa thiết kế và code",
+    ],
+    "ui-motion": [
+        "drawer bị nhảy trạng thái khi đóng mở nhanh, sửa chuyển động",
+        "thiết kế gesture kéo thả và animation khi thả tay",
+        "tinh chỉnh choreography và reduced motion cho chuỗi chuyển cảnh",
+    ],
+    "ux-flow": [
+        "soi luồng onboarding vì người mới bị lạc",
+        "rút ngắn thao tác checkout và kiểm khả năng hồi phục sau lỗi",
+        "cognitive walkthrough và kiến trúc thông tin cho luồng tìm kiếm",
+    ],
+    "ui-figma": [
+        "dựa vào node này trong Figma, triển khai màn hình quản lý khách hàng bằng component sẵn có",
+        "kết nối bộ Button trong Figma với component của repo qua Code Connect, kiểm variant và icon slot",
+        "trong file Figma này, sửa raw colors và detached frame về shared components, giữ nội dung và overrides",
+    ],
+    "ui-swiftui": [
+        "List SwiftUI bị nhảy nội dung TextField sang hàng khác sau reorder, sửa identity và giữ draft",
+        "rà màn chỉnh sửa SwiftUI, state của sheet theo item và hành vi Cancel Save đang không nhất quán",
+        "làm màn list-detail SwiftUI thích ứng cửa sổ iPad và Dynamic Type lớn, giữ selection khi đổi số pane",
+    ],
+    "ui-material3": [
+        "xây màn cài đặt bằng Jetpack Compose Material3, chọn switch checkbox button theo thời điểm lưu",
+        "rà theme Material3, semantic color roles light dark và dynamic color đang làm mất phân cấp",
+        "chuyển màn Material 3 list-detail giữa compact và expanded, giữ selected item draft và hành vi Back",
+    ],
+    "ui-mobile": [
+        "PWA mở keyboard trên iPhone là nút gửi bị che, sửa viewport vùng cuộn và safe area",
+        "màn Expo cộng khoảng trống safe area hai lần và input cuối không hiện khi keyboard mở",
+        "carousel mobile web cướp cuộn dọc và bấm nhầm khi kéo, sửa touch-action và gesture cancel",
+    ],
+    "ui-diagram": [
+        "vẽ sơ đồ trạng thái đơn hàng gồm chờ thanh toán đã trả tiền đã hủy và retry khi lỗi",
+        "chuyển sơ đồ draw.io sang SVG, giữ node ID các cạnh và điều kiện chuyển",
+        "làm rõ diagram kiến trúc luồng đăng nhập, thể hiện trust boundary giữa browser và API",
+    ],
+    "ui-illustration": [
+        "thiết kế bộ illustration cho onboarding và empty state ứng dụng đọc sách cùng ngôn ngữ hình ảnh",
+        "tạo hình isometric SVG giải thích cơ chế cache với tương tác và readout đồng bộ",
+        "dựng scene 3D sản phẩm theo ảnh mục tiêu, so render thật rồi chỉnh camera ánh sáng vật liệu",
+    ],
+    "brand-identity": [
+        "thiết kế logo và wordmark cho thương hiệu cà phê, kèm bản favicon và nền tối",
+        "refresh bộ nhận diện hiện tại, giữ biểu tượng quen thuộc và chuẩn hóa các lockup",
+        "làm hệ logo sub-brand cho ba dòng sản phẩm, xuất bộ asset và hướng dẫn sử dụng",
+    ],
+    "design-presentation": [
+        "làm deck trình bày phương án thiết kế cho ban sản phẩm, có bằng chứng và khuyến nghị",
+        "tạo board so sánh ba concept theo cùng brief và ngữ cảnh sử dụng",
+        "chuyển case study sản phẩm thành slide editable và PDF, kiểm trang font nội dung sau xuất",
+    ],
+    "ui-marketing": [
+        "làm landing ra mắt app quản lý công việc, dùng ảnh sản phẩm thật và dẫn khách tới đăng ký dùng thử",
+        "trang dịch vụ chưa giúp khách quyết định đặt lịch, sắp lại nội dung bằng chứng và nút hành động",
+        "thiết kế lại trang giá để người mua hiểu khác biệt các gói kỳ thanh toán và bước tiếp theo",
+    ],
+    "ui-demo": [
+        "làm loop ở hero minh họa kéo task sang hoàn tất, có poster cho người giảm chuyển động",
+        "tạo product shot và bento demo cho tính năng tổng hợp báo cáo, giữ phong cách UI đang có",
+        "dựng walkthrough ngắn có con trỏ chọn bộ lọc rồi biểu đồ cập nhật, giao nguồn sửa được và bản xuất",
+    ],
+    "ui-store-assets": [
+        "tạo bộ screenshot App Store cho iPhone bằng tiếng Việt và tiếng Anh từ các ảnh app",
+        "làm ảnh Google Play cho tablet và feature graphic, kiểm yêu cầu kích thước hiện hành trước xuất",
+        "bản địa hóa deck screenshot sang tiếng Nhật, kiểm xuống dòng và xuất bundle có manifest",
+    ],
+    "ui-rebuild": [
+        "dựng lại giao diện trong screenshot bằng code dự án, khớp bố cục typography ở đúng viewport",
+        "website cũ có menu và section cuộn như URL này, chuyển sang app hiện tại và giữ các hành vi đó",
+        "phục dựng hai trang từ bản thiết kế đã gửi, map route và giao cặp ảnh so sánh desktop mobile",
+    ],
+    "ui-reference": [
+        "nghiên cứu mẫu dashboard vận hành dữ liệu dày, chỉ ra phần nào nên áp dụng cho sản phẩm",
+        "lập moodboard cho trang ra mắt sản phẩm, so sánh hướng và chọn có căn cứ trước khi dựng",
+        "tìm tham chiếu cho flow đổi gói và hủy đăng ký, ghi trạng thái bước khôi phục và điều chưa quan sát",
+    ],
+    "ux-research": [
+        "lập kế hoạch phỏng vấn khách hàng để tìm nhu cầu và kiểm giả định trước khi xây tính năng",
+        "viết nhiệm vụ usability test và kịch bản người điều phối cho buổi thử với người thật",
+        "tổng hợp transcript phỏng vấn và ghi chép nghiên cứu thành insight, giữ bằng chứng trái giả thuyết",
+    ],
+    "ux-measure": [
+        "gắn event analytics cho tính năng qua wrapper có sẵn, kiểm sự kiện bị đếm trùng",
+        "thiết kế tracking plan và adoption funnel, xác định mẫu số activation retention",
+        "đánh giá chỉ số sau launch và chẩn đoán vì sao ít người dùng tính năng",
+    ],
+    "ux-experiment": [
+        "thiết kế thử nghiệm A/B với randomization unit MDE và cỡ mẫu phù hợp",
+        "đọc kết quả split test, kiểm sample ratio mismatch trước khi kết luận thắng",
+        "phân tích confidence interval guardrail và quy tắc dừng của thí nghiệm ngẫu nhiên",
+    ],
+    "ui-a11y": [
+        "sửa dialog kẹt focus và không đóng được bằng bàn phím",
+        "combobox không đọc được bằng screen reader, sửa ARIA accessible name và semantic",
+        "khắc phục rào cản WCAG trong form, kiểm label thông báo lỗi và thứ tự focus",
+    ],
+    "ui-content": [
+        "viết lại microcopy thông báo lỗi để người dùng biết cách khôi phục",
+        "đồng nhất thuật ngữ và nhãn nút bằng tiếng Việt tự nhiên trên các màn",
+        "kiểm chuỗi bản địa hóa i18n plural RTL và biến nội suy trong giao diện",
+    ],
+    "ui-data-viz": [
+        "chọn dạng biểu đồ cho chuỗi thời gian có missing và zero, giải thích trục và thang đo",
+        "số KPI và tooltip lệch nhau, sửa công thức để chart và bảng dữ liệu cùng một nguồn",
+        "thiết kế readout dashboard analytics với mẫu số đơn vị kỳ so sánh rõ ràng",
+    ],
     "upgrade": ["nâng cấp dependencies lên bản mới nhất", "update dependencies vì runtime sắp hết hỗ trợ"],
     "migrate-db": ["đổi tên cột trong bảng users", "viết migration thêm index cho bảng lớn"],
     "incident": ["production sập, xử lý sự cố", "viết post-mortem cho sự cố hôm qua"],

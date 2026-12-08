@@ -1,0 +1,893 @@
+{
+  "date": "2026-12-08",
+  "timezone": "Asia/Ho_Chi_Minh",
+  "stored_snapshot": "a4fd51b6e78600c6da24bf22e1837f91f616d4cf",
+  "scope": "51 section06 design-skill profiles; 50 upstream repos plus one HTML Demo entry; 2 supplementary repos from prior study",
+  "execution": "No upstream executable, package, dataset or asset installed or executed",
+  "sources": [
+    {
+      "repo": "arla6ka/design.how",
+      "commit": "1ce5304466db2ba47a7a7524603e86df77c702bd",
+      "license": "MIT",
+      "read_depth": "selected technical files; prior report",
+      "files_read": "skills/build-design-system/SKILL.md; skills/token-mapping/SKILL.md; skills/component-docs/SKILL.md; skills/migrate-design-system/references/parity.md",
+      "source_report": "2026-12-08-stored-ui-ux-skills.md"
+    },
+    {
+      "repo": "diego3g/craft",
+      "commit": "a61231f83f6c299663858a25369681643aa14a6e",
+      "license": "MIT",
+      "read_depth": "selected technical files; prior report",
+      "files_read": "skills/craft-system/SKILL.md; references/component-anatomy.md; skills/craft-sync/SKILL.md; references/export-diff.md",
+      "source_report": "2026-12-08-stored-ui-ux-skills.md"
+    },
+    {
+      "repo": "google-labs-code/stitch-skills",
+      "commit": "7a82e1be1659aa5c1f3d99fdb5b4b34f4664e71a",
+      "license": "Apache-2.0",
+      "read_depth": "selected technical files; prior report",
+      "files_read": "plugins/stitch-design/skills/extract-design-md/SKILL.md; manage-design-system/SKILL.md",
+      "source_report": "2026-12-08-stored-ui-ux-skills.md"
+    },
+    {
+      "repo": "zanwei/design-dna",
+      "commit": "593e39bc9e3652734653bd75544a333d7d43615e",
+      "license": "MIT",
+      "read_depth": "selected technical files; prior report",
+      "files_read": "SKILL.md; references/schema.md",
+      "source_report": "2026-12-08-stored-ui-ux-skills.md"
+    },
+    {
+      "repo": "google-labs-code/design.md",
+      "commit": "a99ad1464276ee11fdf0ee875db579304eeed0e5",
+      "license": "Apache-2.0",
+      "read_depth": "selected technical files; prior report",
+      "files_read": "README.md; docs/spec.md — chỉ đối chiếu format, không nhập SSOT",
+      "source_report": "2026-12-08-stored-ui-ux-skills.md"
+    },
+    {
+      "repo": "meodai/skill.color-expert",
+      "commit": "5bf7c7704d56bccc6aeea38c36bcf449abe56a6c",
+      "license": "CC-BY-4.0",
+      "read_depth": "selected technical files; prior report",
+      "files_read": "SKILL.md",
+      "source_report": "2026-12-08-stored-ui-ux-skills.md"
+    },
+    {
+      "repo": "educlopez/ui-craft",
+      "commit": "3cd65c302ad295e0b96aa1b0617cb9de403bd2d6",
+      "license": "MIT",
+      "read_depth": "selected technical files; prior report",
+      "files_read": ".agents/skills/extract/SKILL.md; skills/ui-craft/references/tokens.md; components.md",
+      "source_report": "2026-12-08-stored-ui-ux-skills.md"
+    },
+    {
+      "repo": "julianoczkowski/designer-skills",
+      "commit": "c259656c76d9758d7ead46b0d2f125cbe84f8665",
+      "license": "Apache-2.0",
+      "read_depth": "selected technical files; prior report",
+      "files_read": "design-tokens/SKILL.md",
+      "source_report": "2026-12-08-stored-ui-ux-skills.md"
+    },
+    {
+      "repo": "nvillapiano/component-contracts-figma",
+      "commit": "14db03bba7727122a7704d46aef1a5f28a2d6dcc",
+      "license": "Không thấy LICENSE trong tree",
+      "read_depth": "selected technical files; prior report",
+      "files_read": "skills/cc-figma-component/SKILL.md; skills/cc-figma-tokens/SKILL.md",
+      "source_report": "2026-12-08-stored-ui-ux-skills.md",
+      "additional_read_this_turn": "skills/cc-figma-component/SKILL.md contract/tokens/properties/workflow/cleanup"
+    },
+    {
+      "repo": "emilkowalski/skills",
+      "commit": "f2a50de0df80919bea4a498af1c7d2b38bce5ebf",
+      "license": "MIT",
+      "read_depth": "selected technical files; prior report",
+      "files_read": "skills/animate, gestures, choreograph, animation-performance, review-animations: SKILL.md",
+      "source_report": "2026-12-08-stored-ui-ux-skills.md",
+      "additional_read_this_turn": "skills/mobile-native/SKILL.md symptom/viewport/touch/scroll/input; skills/animate-expo/SKILL.md runtime/tools/driver/worklet/build"
+    },
+    {
+      "repo": "ibelick/ui-skills",
+      "commit": "fa01926c1c665942e43f571f7ec51a04b468b9a8",
+      "license": "MIT của repo",
+      "read_depth": "selected technical files; prior report",
+      "files_read": "src/data/playbook.ts; src/ui/playbook/{interruptible-transition,popover-origin,spring-vs-ease}-demo.tsx",
+      "source_report": "2026-12-08-stored-ui-ux-skills.md"
+    },
+    {
+      "repo": "Jakubantalik/transitions.dev",
+      "commit": "0216a76779c8832d94ccc70de281a8314280a74a",
+      "license": "Mixed: Transitions.dev License cho skills/transitions; tooling có phần MIT",
+      "read_depth": "selected technical files; prior report",
+      "files_read": "LICENSE; skills/transitions-dev/LICENSE.txt; SKILL.md; skills/transitions-polish/SKILL.md",
+      "source_report": "2026-12-08-stored-ui-ux-skills.md"
+    },
+    {
+      "repo": "benjitaylor/skills",
+      "commit": "299140fafd08df55a9c234e610c3f64af3f45531",
+      "license": "MIT cho Stageshow source; quyền asset riêng",
+      "read_depth": "selected technical files; prior report",
+      "files_read": "stageshow/SKILL.md; references/motion.md; LICENSE; NOTICE.md",
+      "source_report": "2026-12-08-stored-ui-ux-skills.md",
+      "additional_read_this_turn": "stageshow/SKILL.md workflow; stageshow/references/motion.md story/loop/pace"
+    },
+    {
+      "repo": "ehmo/platform-design-skills",
+      "commit": "38dad6e1e3c7f0c430a87903b3237f52922e0f4c",
+      "license": "MIT",
+      "read_depth": "selected technical files; prior report",
+      "files_read": "skills/web/SKILL.md; skills/ios/SKILL.md",
+      "source_report": "2026-12-08-stored-ui-ux-skills.md",
+      "additional_read_this_turn": "skills/ios/SKILL.md navigation/Dynamic Type/input; skills/android/SKILL.md roles/Back/edge-to-edge/traversal"
+    },
+    {
+      "repo": "twostraws/SwiftUI-Agent-Skill",
+      "commit": "f2920b63995263f57b3e198674e89a602efba6d2",
+      "license": "MIT",
+      "read_depth": "selected technical files; prior report",
+      "files_read": "swiftui-pro/SKILL.md; swiftui-pro/references/accessibility.md",
+      "source_report": "2026-12-08-stored-ui-ux-skills.md",
+      "additional_read_this_turn": "swiftui-pro/SKILL.md; references/data.md, navigation.md, accessibility.md; LICENSE"
+    },
+    {
+      "repo": "Trystan-SA/product-engineer-skills",
+      "commit": "5e0534c97f29b82a5e2077000eb1cb8732f03296",
+      "license": "MIT",
+      "read_depth": "selected technical files; prior report",
+      "files_read": "skills/{happy-path-audit,unhappy-paths,flow-test,usability-test-plan}/SKILL.md; .github/workflows/validate.yml",
+      "source_report": "2026-12-08-stored-ui-ux-skills.md",
+      "additional_read_this_turn": "skills/{user-interviews,usability-test-plan,adoption-plan,instrument-feature,ab-test-design,experiment-readout,launch-review,accessibility-audit}/SKILL.md"
+    },
+    {
+      "repo": "mastepanoski/claude-skills",
+      "commit": "ac3023830834f9c7c181649f31fbfd48c91837d3",
+      "license": "MIT",
+      "read_depth": "selected technical files; prior report",
+      "files_read": "skills/cognitive-walkthrough/SKILL.md; information-architecture-audit/SKILL.md; scripts/validate.js",
+      "source_report": "2026-12-08-stored-ui-ux-skills.md",
+      "additional_read_this_turn": "skills/wcag-accessibility-audit/SKILL.md"
+    },
+    {
+      "repo": "evondev/evondevKit",
+      "commit": "5a892ceac93d1bb286391663eb01cbd011706886",
+      "license": "MIT",
+      "read_depth": "selected technical files; prior report",
+      "files_read": "skills/ui-ux/SKILL.md; references/flows.md; VERSION; phần liên quan của scripts/probe.mjs",
+      "source_report": "2026-12-08-stored-ui-ux-skills.md"
+    },
+    {
+      "repo": "Owl-Listener/designer-skills",
+      "commit": "42241ae6e1f74a536a731923b4ea3ec24a3a6a43",
+      "license": "MIT",
+      "read_depth": "selected technical files; prior report",
+      "files_read": "design-research/skills/qual-quant-triangulation/{SKILL.md,EVALS.md}; ux-strategy/skills/information-architecture/SKILL.md",
+      "source_report": "2026-12-08-stored-ui-ux-skills.md"
+    },
+    {
+      "repo": "plugin87/ux-ui-agent-skills",
+      "commit": "d0ee2fa38edea5eba0b3d3a4a43f6b7e9ab923a6",
+      "license": "MIT",
+      "read_depth": "selected technical files; prior report",
+      "files_read": ".claude/skills/{observe,design-review,design-qa}/SKILL.md; phần liên quan của scripts/observe.mjs và verify_screen_economy.mjs",
+      "source_report": "2026-12-08-stored-ui-ux-skills.md"
+    },
+    {
+      "repo": "OneRedOak/claude-code-workflows",
+      "commit": "29a34c725313c7621f426f838ed31cf482473fb4",
+      "license": "MIT",
+      "read_depth": "selected technical files; prior report",
+      "files_read": "design-review/design-review-agent.md; tree command/snippet/principles",
+      "source_report": "2026-12-08-stored-ui-ux-skills.md"
+    },
+    {
+      "repo": "Laith0003/ux-skill",
+      "commit": "b0a3aff443776a1e3a08d62a18ca390ec4d451b1",
+      "license": "MIT",
+      "read_depth": "selected technical files; prior report",
+      "files_read": "commands/ux-critique.md; ux-polish.md; engine/evaluator/core.py",
+      "source_report": "2026-12-08-stored-ui-ux-skills.md"
+    },
+    {
+      "repo": "Leonxlnx/taste-skill",
+      "commit": "952435f63acece7d2fcb4b4d3c1786c1c43603e0",
+      "license": "MIT",
+      "read_depth": "selected technical files; prior report",
+      "files_read": "skills/taste-skill/SKILL.md",
+      "source_report": "2026-12-08-stored-ui-ux-skills.md"
+    },
+    {
+      "repo": "s0xDk/refactoring-ui-skill",
+      "commit": "48872143abb0a8feb6d9bf58e222afbd800210b0",
+      "license": "MIT cho repo",
+      "read_depth": "selected technical files; prior report",
+      "files_read": "SKILL.md; không nhập tokens.css hoặc nội dung sách",
+      "source_report": "2026-12-08-stored-ui-ux-skills.md"
+    },
+    {
+      "repo": "Nutlope/hallmark",
+      "commit": "04977e15f3dfd6ee4b74c887dac3eb52665d6c92",
+      "license": "MIT",
+      "read_depth": "selected technical files; prior report",
+      "files_read": "skills/hallmark/SKILL.md; skills/hallmark/references/craft.md",
+      "source_report": "2026-12-08-stored-ui-ux-skills.md",
+      "additional_read_this_turn": "skills/hallmark/references/anatomy.md; references/imagery.md section 4"
+    },
+    {
+      "repo": "ConardLi/garden-skills",
+      "commit": "f2d7adeaf53dcce3d0eb19cbffe8c04f4c636c2a",
+      "license": "MIT",
+      "read_depth": "selected technical files; prior report",
+      "files_read": "skills/web-design-engineer/SKILL.md; không nhập prompt bundle trong dist",
+      "source_report": "2026-12-08-stored-ui-ux-skills.md"
+    },
+    {
+      "repo": "heydamir/unslop",
+      "commit": "8091f22aaf303843caf45528541f746b4767e3de",
+      "license": "CC-BY-4.0, Damir Sokolovsky",
+      "read_depth": "selected technical files; prior report",
+      "files_read": "skills/unslop/SKILL.md",
+      "source_report": "2026-12-08-stored-ui-ux-skills.md"
+    },
+    {
+      "repo": "miqdadbadjuber/anti-slop",
+      "commit": "aff9f88931fd0b168d4d350e6a94c17cd9682c7e",
+      "license": "MIT",
+      "read_depth": "selected technical files; prior report",
+      "files_read": "skills/antislop-ui/SKILL.md",
+      "source_report": "2026-12-08-stored-ui-ux-skills.md",
+      "additional_read_this_turn": "skills/antislop-copywriting/SKILL.md selected tone/claim/structure sections"
+    },
+    {
+      "repo": "carmahhawwari/ui-design-brain",
+      "commit": "38f04c5a1dee55d99c686a16643cef4e2ce0f7a2",
+      "license": "MIT của repo",
+      "read_depth": "selected technical files; prior report",
+      "files_read": "SKILL.md; LICENSE.txt; không vendor component dataset",
+      "source_report": "2026-12-08-stored-ui-ux-skills.md"
+    },
+    {
+      "repo": "agent-nau/Antigravity-UX-Engine-Skills",
+      "commit": "3e4e5d8bd74b0b1ff5325a6014635a2f0951f527",
+      "license": "MIT",
+      "read_depth": "overview/license/tree only; no skill artifact exists at pin",
+      "files_read": "README.md; LICENSE; tree xác nhận chưa có SKILL.md",
+      "source_report": "2026-12-08-stored-ui-ux-skills.md"
+    },
+    {
+      "repo": "cathrynlavery/diagram-design",
+      "commit": "1bb5245b95b6c61cc66e616e13005cb8ded7ad36",
+      "license": "MIT",
+      "files_read": "skills/diagram-design/SKILL.md; references/semantic-patterns.md, layout-budget.md, output-spec.md; LICENSE",
+      "read_depth": "selected technical files",
+      "source_report": "2026-12-08-ui-ux-specialist-catalog.md"
+    },
+    {
+      "repo": "wheresryan22/anatomy",
+      "commit": "1482e8469b0a9e0d8cc18ea2740a01423d29ae80",
+      "license": "MIT",
+      "files_read": "SKILL.md; references/craft.md, verify.md; LICENSE",
+      "read_depth": "selected technical files",
+      "source_report": "2026-12-08-ui-ux-specialist-catalog.md"
+    },
+    {
+      "repo": "wheresryan22/anatomy-figures",
+      "commit": "d4590e39369d813cd98450f6f6407634a25ad85a",
+      "license": "MIT",
+      "files_read": "README.md; package.json; LICENSE; dist/index.d.ts; dist/types.d.ts; dist/easing.js; dist/element/easing.js; dist/chunks/chunk-X7CYD6UA.js; dist/chunks/chunk-Y747DWCS.js",
+      "read_depth": "selected dist integration/projection code; no src/tests/CI found in tree",
+      "source_report": "2026-12-08-ui-ux-specialist-catalog.md"
+    },
+    {
+      "repo": "kaankiziltug/logo-design-skill",
+      "commit": "9e92d677c1c4b971c13f492d62d81a3de7d27442",
+      "license": "MIT; brand logo library excluded by TRADEMARKS.md",
+      "files_read": "skills/logo-design/SKILL.md; references/identity-system.md, presentation-delivery.md; LICENSE; TRADEMARKS.md",
+      "read_depth": "selected technical files",
+      "source_report": "2026-12-08-ui-ux-specialist-catalog.md"
+    },
+    {
+      "repo": "MengTo/Skills",
+      "commit": "ce62413effcfca620acaa36b983bb97732c562b8",
+      "license": "MIT",
+      "files_read": "agent-skills/illustration/illustration-isometric-mono/SKILL.md; agent-skills/codex/generate-reference-inspired-brand-worlds/SKILL.md; LICENSE",
+      "read_depth": "selected technical files",
+      "source_report": "2026-12-08-ui-ux-specialist-catalog.md"
+    },
+    {
+      "repo": "alchaincyf/huashu-design",
+      "commit": "40db3790f842e0cba5898127e7f5b18c558b31aa",
+      "license": "MIT",
+      "files_read": "SKILL.md; references/slide-decks.md, editable-pptx.md, verification.md; LICENSE",
+      "read_depth": "selected technical files",
+      "source_report": "2026-12-08-ui-ux-specialist-catalog.md"
+    },
+    {
+      "repo": "achimala/dream-loop",
+      "commit": "9bddb901f7d071cfefdd21e264267c757177a9df",
+      "license": "MIT",
+      "files_read": "SKILL.md; references/pro-mode/workflow.md; LICENSE",
+      "read_depth": "selected technical files",
+      "source_report": "2026-12-08-ui-ux-specialist-catalog.md"
+    },
+    {
+      "repo": "figma/mcp-server-guide",
+      "commit": "32148902b8b40873145127839ed5bd8df8d48e4f",
+      "license": "No LICENSE observed",
+      "files_read": "skills/figma-design-to-code/SKILL.md; skills/figma-use/references/validation-and-recovery.md; skills/figma-code-connect/SKILL.md mapping sections; skills/figma-generate-library/references/discovery-phase.md inventory/conflict sections",
+      "read_depth": "selected technical files; no vendoring",
+      "source_report": "2026-12-08-ui-ux-specialist-catalog.md"
+    },
+    {
+      "repo": "redongreen/uSpec",
+      "commit": "1e25e9b8bc2e694689ba0489594f38807a341f14",
+      "license": "MIT",
+      "files_read": "skills/create-component-md/SKILL.md composition/reconciliation; skills/extract-api/SKILL.md properties/slots; LICENSE",
+      "read_depth": "selected technical sections",
+      "source_report": "2026-12-08-ui-ux-specialist-catalog.md"
+    },
+    {
+      "repo": "edenspiekermann/Skills",
+      "commit": "a49e859329aa99e81e8725bc66767d16e8fc9539",
+      "license": "No LICENSE observed",
+      "files_read": "skills/audit-design-system/SKILL.md workflow/evidence/replacement; skills/fix-design-system-finding/SKILL.md",
+      "read_depth": "selected technical files; no vendoring",
+      "source_report": "2026-12-08-ui-ux-specialist-catalog.md"
+    },
+    {
+      "repo": "firebenders/sync-figma-token-skill",
+      "commit": "c017392e2061874124eef61b9f29a7301ad844d1",
+      "license": "No LICENSE observed",
+      "files_read": "skills/sync-figma-token/SKILL.md",
+      "read_depth": "full main skill; no vendoring",
+      "source_report": "2026-12-08-ui-ux-specialist-catalog.md"
+    },
+    {
+      "repo": "nolanperk/rad-spacing",
+      "commit": "15e911236edca0d6c30d29a24581112ae7635a08",
+      "license": "No LICENSE observed",
+      "files_read": "rad-spacing.md",
+      "read_depth": "full main document; no vendoring",
+      "source_report": "2026-12-08-ui-ux-specialist-catalog.md"
+    },
+    {
+      "repo": "skydashnet/material-design-3-ui-skill",
+      "commit": "82783f76de4a5b08a60421cae935cf8de7ca1ee8",
+      "license": "MIT",
+      "files_read": "SKILL.md workflow/audit/handoff; references/component-selection.md; references/adaptive-design.md; LICENSE",
+      "read_depth": "selected technical files",
+      "source_report": "2026-12-08-ui-ux-specialist-catalog.md"
+    },
+    {
+      "repo": "ParthJadhav/app-store-screenshots",
+      "commit": "e889033b68f418952cc65ba897fe2b1ec63d1564",
+      "license": "MIT",
+      "files_read": "skills/app-store-screenshots/SKILL.md copy/deck/cross-canvas/localization/export/QA; LICENSE",
+      "read_depth": "selected sections; not scaffold/migration implementation",
+      "source_report": "2026-12-08-ui-ux-specialist-catalog.md"
+    },
+    {
+      "repo": "JCodesMore/ai-website-cloner-template",
+      "commit": "14085f8ba2a15b5e7f509c78dfc4017dbbfced6d",
+      "license": "MIT",
+      "files_read": ".agents/skills/clone-website/SKILL.md; .agents/skills/clone-website/references/inspection-guide.md; LICENSE",
+      "read_depth": "full main skill and inspection guide",
+      "source_report": "2026-12-08-ui-ux-specialist-catalog.md"
+    },
+    {
+      "repo": "referodesign/refero_skill",
+      "commit": "89174b88275f271584e65c6ee121252de818e5a8",
+      "license": "MIT",
+      "files_read": "skills/refero-design/SKILL.md; LICENSE",
+      "read_depth": "full main skill; service terms kept separate",
+      "source_report": "2026-12-08-ui-ux-specialist-catalog.md"
+    },
+    {
+      "repo": "Motionsites-AI/claude-skill",
+      "commit": "a57e6d245ec4982fd804db5ac38711569bdfd094",
+      "license": "MIT for skill/reference/scripts; media/examples rights separate",
+      "files_read": "plugins/motionsites-web-builder/skills/motionsites-web-builder/SKILL.md; references/spec-template.md precision/consistency/structure; LICENSE",
+      "read_depth": "selected technical files",
+      "source_report": "2026-12-08-ui-ux-specialist-catalog.md"
+    },
+    {
+      "repo": "kwakseongjae/oh-my-design",
+      "commit": "52afddb3d362b61952abc23fab99b4dff3e7b4b4",
+      "license": "MIT code; asset rights separate",
+      "files_read": ".claude/skills/omd-landing/SKILL.md; .claude/skills/omd-reference-capture/SKILL.md authority/provenance/license/evidence; LICENSE",
+      "read_depth": "selected technical files; no CLI/collector execution",
+      "source_report": "2026-12-08-ui-ux-specialist-catalog.md"
+    },
+    {
+      "repo": "openartifactsai/open-artifacts",
+      "commit": "26abf174087f99f58565e4c49ff0046e1ee767e5",
+      "license": "Apache-2.0; NOTICE 2026 Jim Liu",
+      "files_read": "artifact-types/design/SKILL.md format/editability/interactive prototype; LICENSE; NOTICE",
+      "read_depth": "selected technical sections; redirect from JimLiu/open-artifact",
+      "source_report": "2026-12-08-ui-ux-specialist-catalog.md"
+    },
+    {
+      "repo": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "commit": "ad81b313fe9708039bde40a286605540bab736e9",
+      "license": "MIT",
+      "files_read": ".claude/skills/ui-ux-pro-max/SKILL.md trigger/query/stack/workflow sections; LICENSE",
+      "read_depth": "selected technical sections; no CLI/dataset execution",
+      "source_report": "2026-12-08-ui-ux-specialist-catalog.md"
+    },
+    {
+      "repo": "anthropics/claude-plugins-official",
+      "commit": "916f9de6aaf7389197650fe6ecac54288cd9d2c6",
+      "license": "Apache-2.0 for frontend-design skill",
+      "files_read": "plugins/frontend-design/skills/frontend-design/SKILL.md brief/design-principles/process sections; plugins/frontend-design/skills/frontend-design/LICENSE.txt",
+      "read_depth": "selected technical sections; no bundle import",
+      "source_report": "2026-12-08-ui-ux-specialist-catalog.md"
+    },
+    {
+      "repo": "gnurio/refactoring-ui-plugin",
+      "commit": "00781eab1dde7fdb720d63f8d6c8148bf5835a31",
+      "license": "All rights reserved; reuse/redistribution/modification not licensed",
+      "files_read": "root SKILL.md overview; LICENSE; tree",
+      "read_depth": "overview/license only; no source reused",
+      "source_report": "2026-12-08-ui-ux-specialist-catalog.md"
+    }
+  ],
+  "coverage": [
+    {
+      "name": "Taste Skill",
+      "catalog_repo": "Leonxlnx/taste-skill",
+      "canonical_repo": "Leonxlnx/taste-skill",
+      "commit": "952435f63acece7d2fcb4b4d3c1786c1c43603e0",
+      "read_depth": "selected technical files; prior report",
+      "skills": "ui-design",
+      "decision": "Định hướng theo brief đã có; không thêm entrypoint tổng quát hoặc preset."
+    },
+    {
+      "name": "emilkowalski/skills",
+      "catalog_repo": "emilkowalski/skills",
+      "canonical_repo": "emilkowalski/skills",
+      "commit": "f2a50de0df80919bea4a498af1c7d2b38bce5ebf",
+      "read_depth": "selected technical files; prior report",
+      "skills": "ui-motion, ui-mobile",
+      "decision": "Thêm mobile web/Expo; giữ motion lifecycle đã tích hợp."
+    },
+    {
+      "name": "evondevKit (ui-ux)",
+      "catalog_repo": "evondev/evondevKit",
+      "canonical_repo": "evondev/evondevKit",
+      "commit": "5a892ceac93d1bb286391663eb01cbd011706886",
+      "read_depth": "selected technical files; prior report",
+      "skills": "ux-flow, ui-design",
+      "decision": "Chuyển tiếp/control và xây luồng đã có nhà."
+    },
+    {
+      "name": "Anatomy",
+      "catalog_repo": "wheresryan22/anatomy",
+      "canonical_repo": "wheresryan22/anatomy",
+      "commit": "1482e8469b0a9e0d8cc18ea2740a01423d29ae80",
+      "read_depth": "selected technical files",
+      "skills": "ui-illustration, ui-data-viz",
+      "decision": "Model đồng bộ, hình giải thích và số từ một nguồn."
+    },
+    {
+      "name": "anatomy-figures",
+      "catalog_repo": "wheresryan22/anatomy-figures",
+      "canonical_repo": "wheresryan22/anatomy-figures",
+      "commit": "d4590e39369d813cd98450f6f6407634a25ad85a",
+      "read_depth": "selected dist integration/projection code; no src/tests/CI found in tree",
+      "skills": "ui-illustration",
+      "decision": "Projection/integration được diễn giải; không cài package."
+    },
+    {
+      "name": "ui-skills",
+      "catalog_repo": "ibelick/ui-skills",
+      "canonical_repo": "ibelick/ui-skills",
+      "commit": "fa01926c1c665942e43f571f7ec51a04b468b9a8",
+      "read_depth": "selected technical files; prior report",
+      "skills": "ui-motion, ui-a11y",
+      "decision": "Demo tham khảo; không coi directory là một skill cần nhập."
+    },
+    {
+      "name": "diagram-design",
+      "catalog_repo": "cathrynlavery/diagram-design",
+      "canonical_repo": "cathrynlavery/diagram-design",
+      "commit": "1bb5245b95b6c61cc66e616e13005cb8ded7ad36",
+      "read_depth": "selected technical files",
+      "skills": "ui-diagram, ui-data-viz",
+      "decision": "Semantic contract, fidelity và kiểm số/hình."
+    },
+    {
+      "name": "UX/UI Agent Skills (XIAS)",
+      "catalog_repo": "plugin87/ux-ui-agent-skills",
+      "canonical_repo": "plugin87/ux-ui-agent-skills",
+      "commit": "d0ee2fa38edea5eba0b3d3a4a43f6b7e9ab923a6",
+      "read_depth": "selected technical files; prior report",
+      "skills": "ui-verify, ux-flow",
+      "decision": "Giữ năng lực phù hợp; không nhập observe/gate như đo UX."
+    },
+    {
+      "name": "UI UX Pro Max",
+      "catalog_repo": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "canonical_repo": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "commit": "ad81b313fe9708039bde40a286605540bab736e9",
+      "read_depth": "selected technical sections; no CLI/dataset execution",
+      "skills": "ui-design, ui-system, ui-reference",
+      "decision": "Tra theo outcome/domain/stack; các specialist đáp ứng capability, không nhập CLI/dataset."
+    },
+    {
+      "name": "frontend-design (Anthropic)",
+      "catalog_repo": "anthropics/claude-plugins-official",
+      "canonical_repo": "anthropics/claude-plugins-official",
+      "commit": "916f9de6aaf7389197650fe6ecac54288cd9d2c6",
+      "read_depth": "selected technical sections; no bundle import",
+      "skills": "ui-design",
+      "decision": "Brief, phương án có chủ đích và bản render đã có; không thêm duplicate."
+    },
+    {
+      "name": "Refactoring UI Skill",
+      "catalog_repo": "s0xDk/refactoring-ui-skill",
+      "canonical_repo": "s0xDk/refactoring-ui-skill",
+      "commit": "48872143abb0a8feb6d9bf58e222afbd800210b0",
+      "read_depth": "selected technical files; prior report",
+      "skills": "ui-design",
+      "decision": "Hierarchy/spacing ở visual-refinement; không chép sách/stylesheet."
+    },
+    {
+      "name": "antislop",
+      "catalog_repo": "miqdadbadjuber/anti-slop",
+      "canonical_repo": "miqdadbadjuber/anti-slop",
+      "commit": "aff9f88931fd0b168d4d350e6a94c17cd9682c7e",
+      "read_depth": "selected technical files; prior report",
+      "skills": "ui-content, ui-design",
+      "decision": "Thêm microcopy có sự thật; không word-ban/global core/gate."
+    },
+    {
+      "name": "Hallmark",
+      "catalog_repo": "Nutlope/hallmark",
+      "canonical_repo": "Nutlope/hallmark",
+      "commit": "04977e15f3dfd6ee4b74c887dac3eb52665d6c92",
+      "read_depth": "selected technical files; prior report",
+      "skills": "ui-marketing, ui-design",
+      "decision": "Thêm cấu trúc offer/bằng chứng/CTA; giữ refinement."
+    },
+    {
+      "name": "Figma MCP Server Guide (figma plugin + skills)",
+      "catalog_repo": "figma/mcp-server-guide",
+      "canonical_repo": "figma/mcp-server-guide",
+      "commit": "32148902b8b40873145127839ed5bd8df8d48e4f",
+      "read_depth": "selected technical files; no vendoring",
+      "skills": "ui-figma",
+      "decision": "Node/context/mapping/recovery; capability tùy công cụ thực có."
+    },
+    {
+      "name": "huashu-design",
+      "catalog_repo": "alchaincyf/huashu-design",
+      "canonical_repo": "alchaincyf/huashu-design",
+      "commit": "40db3790f842e0cba5898127e7f5b18c558b31aa",
+      "read_depth": "selected technical files",
+      "skills": "design-presentation",
+      "decision": "Format/editability và kiểm từng file xuất."
+    },
+    {
+      "name": "stitch-skills (Google Labs)",
+      "catalog_repo": "google-labs-code/stitch-skills",
+      "canonical_repo": "google-labs-code/stitch-skills",
+      "commit": "7a82e1be1659aa5c1f3d99fdb5b4b34f4664e71a",
+      "read_depth": "selected technical files; prior report",
+      "skills": "ui-system, ui-design",
+      "decision": "Source discovery/provenance; không cài integration mặc định."
+    },
+    {
+      "name": "unslop",
+      "catalog_repo": "heydamir/unslop",
+      "canonical_repo": "heydamir/unslop",
+      "commit": "8091f22aaf303843caf45528541f746b4767e3de",
+      "read_depth": "selected technical files; prior report",
+      "skills": "ui-design",
+      "decision": "Refinement có attribution CC BY đã có nhà."
+    },
+    {
+      "name": "designer-skills",
+      "catalog_repo": "Owl-Listener/designer-skills",
+      "canonical_repo": "Owl-Listener/designer-skills",
+      "commit": "42241ae6e1f74a536a731923b4ea3ec24a3a6a43",
+      "read_depth": "selected technical files; prior report",
+      "skills": "ux-flow, ux-research, ux-measure",
+      "decision": "Phân biệt và đối chiếu evidence; không bịa validation."
+    },
+    {
+      "name": "transitions.dev",
+      "catalog_repo": "Jakubantalik/transitions.dev",
+      "canonical_repo": "Jakubantalik/transitions.dev",
+      "commit": "0216a76779c8832d94ccc70de281a8314280a74a",
+      "read_depth": "selected technical files; prior report",
+      "skills": "ui-motion",
+      "decision": "Capability motion đã có từ nguồn khác; không vendor collection có điều kiện riêng."
+    },
+    {
+      "name": "baoyu-design",
+      "catalog_repo": "JimLiu/open-artifact",
+      "canonical_repo": "openartifactsai/open-artifacts",
+      "commit": "26abf174087f99f58565e4c49ff0046e1ee767e5",
+      "read_depth": "selected technical sections; redirect from JimLiu/open-artifact",
+      "skills": "ui-design, design-presentation",
+      "decision": "Prototype chức năng/format có nhà; không nhập runtime .dc.html."
+    },
+    {
+      "name": "ai-website-cloner-template",
+      "catalog_repo": "JCodesMore/ai-website-cloner-template",
+      "canonical_repo": "JCodesMore/ai-website-cloner-template",
+      "commit": "14085f8ba2a15b5e7f509c78dfc4017dbbfced6d",
+      "read_depth": "full main skill and inspection guide",
+      "skills": "ui-rebuild",
+      "decision": "Phục dựng route/behavior/layout theo source có quyền."
+    },
+    {
+      "name": "garden-skills",
+      "catalog_repo": "ConardLi/garden-skills",
+      "canonical_repo": "ConardLi/garden-skills",
+      "commit": "f2d7adeaf53dcce3d0eb19cbffe8c04f4c636c2a",
+      "read_depth": "selected technical files; prior report",
+      "skills": "ui-design",
+      "decision": "Hướng web tổng quát đã có; không thêm prompt bundle."
+    },
+    {
+      "name": "SwiftUI Agent Skill",
+      "catalog_repo": "twostraws/SwiftUI-Agent-Skill",
+      "canonical_repo": "twostraws/SwiftUI-Agent-Skill",
+      "commit": "f2920b63995263f57b3e198674e89a602efba6d2",
+      "read_depth": "selected technical files; prior report",
+      "skills": "ui-swiftui",
+      "decision": "State/identity/navigation/native a11y theo target thực."
+    },
+    {
+      "name": "logo-design-skill",
+      "catalog_repo": "kaankiziltug/logo-design-skill",
+      "canonical_repo": "kaankiziltug/logo-design-skill",
+      "commit": "9e92d677c1c4b971c13f492d62d81a3de7d27442",
+      "read_depth": "selected technical files",
+      "skills": "brand-identity",
+      "decision": "Concept/optical/family/export; không nhập logo library."
+    },
+    {
+      "name": "Stageshow",
+      "catalog_repo": "benjitaylor/skills",
+      "canonical_repo": "benjitaylor/skills",
+      "commit": "299140fafd08df55a9c234e610c3f64af3f45531",
+      "read_depth": "selected technical files; prior report",
+      "skills": "ui-demo",
+      "decision": "Storyboard, loop/seam, poster, lifecycle và export."
+    },
+    {
+      "name": "MotionSites Web Builder (claude-skill)",
+      "catalog_repo": "Motionsites-AI/claude-skill",
+      "canonical_repo": "Motionsites-AI/claude-skill",
+      "commit": "a57e6d245ec4982fd804db5ac38711569bdfd094",
+      "read_depth": "selected technical files",
+      "skills": "ui-marketing, ui-reference",
+      "decision": "Quyết định cụ thể từ brief; không nhập media/prompt collection."
+    },
+    {
+      "name": "App Store Screenshots",
+      "catalog_repo": "ParthJadhav/app-store-screenshots",
+      "canonical_repo": "ParthJadhav/app-store-screenshots",
+      "commit": "e889033b68f418952cc65ba897fe2b1ec63d1564",
+      "read_depth": "selected sections; not scaffold/migration implementation",
+      "skills": "ui-store-assets",
+      "decision": "Ma trận slot/device/locale, manifest và file xuất."
+    },
+    {
+      "name": "Refero skill",
+      "catalog_repo": "referodesign/refero_skill",
+      "canonical_repo": "referodesign/refero_skill",
+      "commit": "89174b88275f271584e65c6ee121252de818e5a8",
+      "read_depth": "full main skill; service terms kept separate",
+      "skills": "ui-reference",
+      "decision": "Board theo câu hỏi; không harvesting/service dependency."
+    },
+    {
+      "name": "dream-loop",
+      "catalog_repo": "achimala/dream-loop",
+      "canonical_repo": "achimala/dream-loop",
+      "commit": "9bddb901f7d071cfefdd21e264267c757177a9df",
+      "read_depth": "selected technical files",
+      "skills": "ui-illustration",
+      "decision": "Scene target/render/compare có giới hạn; không vòng vô hạn."
+    },
+    {
+      "name": "Skills của Meng To",
+      "catalog_repo": "MengTo/Skills",
+      "canonical_repo": "MengTo/Skills",
+      "commit": "ce62413effcfca620acaa36b983bb97732c562b8",
+      "read_depth": "selected technical files",
+      "skills": "ui-illustration, brand-identity",
+      "decision": "Ngôn ngữ bộ hình/projection và brand concept có căn cứ."
+    },
+    {
+      "name": "HTML Demo (Fil)",
+      "catalog_repo": null,
+      "read_depth": "catalog only; no repository artifact supplied",
+      "skills": "ui-design capability already exists",
+      "decision": "HTML Demo: chưa có repo/artifact để cài; không tuyên bố đã đọc source."
+    },
+    {
+      "name": "Figma Design System Skills (Edenspiekermann)",
+      "catalog_repo": "edenspiekermann/Skills",
+      "canonical_repo": "edenspiekermann/Skills",
+      "commit": "a49e859329aa99e81e8725bc66767d16e8fc9539",
+      "read_depth": "selected technical files; no vendoring",
+      "skills": "ui-figma",
+      "decision": "Finding theo node/binding và sửa giữ override."
+    },
+    {
+      "name": "uSpec",
+      "catalog_repo": "redongreen/uSpec",
+      "canonical_repo": "redongreen/uSpec",
+      "commit": "1e25e9b8bc2e694689ba0489594f38807a341f14",
+      "read_depth": "selected technical sections",
+      "skills": "ui-figma, ui-system",
+      "decision": "Component composition, props/slots, gap/conflict."
+    },
+    {
+      "name": "rad-spacing",
+      "catalog_repo": "nolanperk/rad-spacing",
+      "canonical_repo": "nolanperk/rad-spacing",
+      "commit": "15e911236edca0d6c30d29a24581112ae7635a08",
+      "read_depth": "full main document; no vendoring",
+      "skills": "ui-figma, ui-design",
+      "decision": "Grouping bằng spacing đang có; không tỷ lệ cứng."
+    },
+    {
+      "name": "sync-figma-token",
+      "catalog_repo": "firebenders/sync-figma-token-skill",
+      "canonical_repo": "firebenders/sync-figma-token-skill",
+      "commit": "c017392e2061874124eef61b9f29a7301ad844d1",
+      "read_depth": "full main skill; no vendoring",
+      "skills": "ui-figma, ui-system",
+      "decision": "Diff type/alias/mode và fresh readback."
+    },
+    {
+      "name": "component-contracts-figma",
+      "catalog_repo": "nvillapiano/component-contracts-figma",
+      "canonical_repo": "nvillapiano/component-contracts-figma",
+      "commit": "14db03bba7727122a7704d46aef1a5f28a2d6dcc",
+      "read_depth": "selected technical files; prior report",
+      "skills": "ui-figma, ui-system",
+      "decision": "Contract/property/binding; không HUG toàn bộ hoặc cleanup repo."
+    },
+    {
+      "name": "Product Engineer Skills",
+      "catalog_repo": "Trystan-SA/product-engineer-skills",
+      "canonical_repo": "Trystan-SA/product-engineer-skills",
+      "commit": "5e0534c97f29b82a5e2077000eb1cb8732f03296",
+      "read_depth": "selected technical files; prior report",
+      "skills": "ux-flow, ux-research, ux-measure, ux-experiment, ui-a11y",
+      "decision": "Mở rộng research/measurement/A-B/remediation; không calculator/gate ngoài."
+    },
+    {
+      "name": "OneRedOak claude-code-workflows (design-review)",
+      "catalog_repo": "OneRedOak/claude-code-workflows",
+      "canonical_repo": "OneRedOak/claude-code-workflows",
+      "commit": "29a34c725313c7621f426f838ed31cf482473fb4",
+      "read_depth": "selected technical files; prior report",
+      "skills": "ui-verify",
+      "decision": "Kiểm live/ảnh/triage đã có; không reviewer mặc định."
+    },
+    {
+      "name": "Designer Skills (Julian Oczkowski)",
+      "catalog_repo": "julianoczkowski/designer-skills",
+      "canonical_repo": "julianoczkowski/designer-skills",
+      "commit": "c259656c76d9758d7ead46b0d2f125cbe84f8665",
+      "read_depth": "selected technical files; prior report",
+      "skills": "ui-system, ui-design",
+      "decision": "Token scan/extend đã có nhà."
+    },
+    {
+      "name": "UI Craft",
+      "catalog_repo": "educlopez/ui-craft",
+      "canonical_repo": "educlopez/ui-craft",
+      "commit": "3cd65c302ad295e0b96aa1b0617cb9de403bd2d6",
+      "read_depth": "selected technical files; prior report",
+      "skills": "ui-system, ui-design",
+      "decision": "Token/component đã có; không bộ lệnh/rules trùng."
+    },
+    {
+      "name": "mastepanoski claude-skills (UX/UI audit suite)",
+      "catalog_repo": "mastepanoski/claude-skills",
+      "canonical_repo": "mastepanoski/claude-skills",
+      "commit": "ac3023830834f9c7c181649f31fbfd48c91837d3",
+      "read_depth": "selected technical files; prior report",
+      "skills": "ux-flow, ui-a11y",
+      "decision": "Walkthrough/IA và remediation có scope; đối chiếu lại WCAG."
+    },
+    {
+      "name": "ux-skill (uxskill)",
+      "catalog_repo": "Laith0003/ux-skill",
+      "canonical_repo": "Laith0003/ux-skill",
+      "commit": "b0a3aff443776a1e3a08d62a18ca390ec4d451b1",
+      "read_depth": "selected technical files; prior report",
+      "skills": "ux-flow, ui-design",
+      "decision": "Kỹ thuật phù hợp đã có; không dùng heuristic score làm gate UX."
+    },
+    {
+      "name": "Refactoring UI Skills (gnurio)",
+      "catalog_repo": "gnurio/refactoring-ui-plugin",
+      "canonical_repo": "gnurio/refactoring-ui-plugin",
+      "commit": "00781eab1dde7fdb720d63f8d6c8148bf5835a31",
+      "read_depth": "overview/license only; no source reused",
+      "skills": "ui-design",
+      "decision": "Chỉ kiểm overview/license; không dùng lại source all-rights-reserved, capability có từ nguồn khác."
+    },
+    {
+      "name": "color-expert (meodai)",
+      "catalog_repo": "meodai/skill.color-expert",
+      "canonical_repo": "meodai/skill.color-expert",
+      "commit": "5bf7c7704d56bccc6aeea38c36bcf449abe56a6c",
+      "read_depth": "selected technical files; prior report",
+      "skills": "ui-system",
+      "decision": "Color space/gamut là reference có điều kiện, attribution CC BY."
+    },
+    {
+      "name": "Platform Design Skills (ehmo)",
+      "catalog_repo": "ehmo/platform-design-skills",
+      "canonical_repo": "ehmo/platform-design-skills",
+      "commit": "38dad6e1e3c7f0c430a87903b3237f52922e0f4c",
+      "read_depth": "selected technical files; prior report",
+      "skills": "ui-mobile, ui-swiftui, ui-material3",
+      "decision": "Pattern native phù hợp; loại diễn giải chuẩn/API sai."
+    },
+    {
+      "name": "Material Design 3 UI Skill (skydashnet)",
+      "catalog_repo": "skydashnet/material-design-3-ui-skill",
+      "canonical_repo": "skydashnet/material-design-3-ui-skill",
+      "commit": "82783f76de4a5b08a60421cae935cf8de7ca1ee8",
+      "read_depth": "selected technical files",
+      "skills": "ui-material3",
+      "decision": "Component semantics, roles và adaptive layout."
+    },
+    {
+      "name": "UI Design Brain",
+      "catalog_repo": "carmahhawwari/ui-design-brain",
+      "canonical_repo": "carmahhawwari/ui-design-brain",
+      "commit": "38f04c5a1dee55d99c686a16643cef4e2ce0f7a2",
+      "read_depth": "selected technical files; prior report",
+      "skills": "ui-design, ui-system",
+      "decision": "Inventory/contract đã có; không dataset/preset lớn."
+    },
+    {
+      "name": "oh-my-design (OmD)",
+      "catalog_repo": "kwakseongjae/oh-my-design",
+      "canonical_repo": "kwakseongjae/oh-my-design",
+      "commit": "52afddb3d362b61952abc23fab99b4dff3e7b4b4",
+      "read_depth": "selected technical files; no CLI/collector execution",
+      "skills": "ui-marketing, ui-reference",
+      "decision": "Section theo ý nghĩa, provenance/reference authority."
+    },
+    {
+      "name": "design.how (design-system-skills)",
+      "catalog_repo": "arla6ka/design.how",
+      "canonical_repo": "arla6ka/design.how",
+      "commit": "1ce5304466db2ba47a7a7524603e86df77c702bd",
+      "read_depth": "selected technical files; prior report",
+      "skills": "ui-system",
+      "decision": "Mapping role/mode, component contract và migration parity đã có."
+    },
+    {
+      "name": "craft (diego3g)",
+      "catalog_repo": "diego3g/craft",
+      "canonical_repo": "diego3g/craft",
+      "commit": "a61231f83f6c299663858a25369681643aa14a6e",
+      "read_depth": "selected technical files; prior report",
+      "skills": "ui-system",
+      "decision": "Anatomy và drift ba chiều đã có."
+    },
+    {
+      "name": "Antigravity-UX-Engine-Skills",
+      "catalog_repo": "agent-nau/Antigravity-UX-Engine-Skills",
+      "canonical_repo": "agent-nau/Antigravity-UX-Engine-Skills",
+      "commit": "3e4e5d8bd74b0b1ff5325a6014635a2f0951f527",
+      "read_depth": "overview/license/tree only; no skill artifact exists at pin",
+      "skills": "Không có artifact để thêm",
+      "decision": "Tree chỉ README/LICENSE/.gitignore; giữ đầu mối, không tạo capability từ quảng bá."
+    }
+  ]
+}

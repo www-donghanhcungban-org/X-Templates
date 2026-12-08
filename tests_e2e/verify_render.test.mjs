@@ -156,21 +156,26 @@ test('strict axe and contrast actually run on desktop and both default narrow wi
   }
 });
 
-test('axe fails for an image visible only at the narrow viewport, even with a matching exemption', async (t) => {
-  const sample = await fixture(t, page({
-    narrowCSS: '.narrow { display: inline-block; }',
-    markup: `<img class="narrow" id="missing-alt" src="${SAMPLE_IMAGE}" width="32" height="32">`,
-  }));
-  const file = await sample.exceptions([
-    exception(sample.target, { check: 'axe:image-alt', element: '#missing-alt' }),
-  ]);
-  const result = await sample.run(['--strict', '--widths', '320', '--exceptions', file]);
-  status(result, 1);
-  const failures = result.stdout.split('\n').filter((line) => line.startsWith('✗ '));
-  assert.ok(failures.some((line) => line.includes(scoped(320, 'light', 'default')) && line.includes('check=axe:image-alt element="#missing-alt"')), result.stdout);
-  assert.ok(!failures.some((line) => line.includes(scoped(1280, 'light', 'default'))), result.stdout);
-  assert.match(result.stdout, /EXCEPTION UNUSED .*check=axe:image-alt/);
-  assert.doesNotMatch(result.stdout, /^EXEMPTED .*check=axe:image-alt/m);
+test('axe fails for an image or mismatched visible label at the narrow viewport, even with a matching exemption', async (t) => {
+  for (const [rule, element, markup] of [
+    ['image-alt', '#missing-alt', `<img class="narrow" id="missing-alt" src="${SAMPLE_IMAGE}" width="32" height="32">`],
+    ['label-content-name-mismatch', '#label-mismatch', '<button class="narrow" id="label-mismatch" aria-label="Cancel">Continue</button>'],
+  ]) {
+    const sample = await fixture(t, page({
+      narrowCSS: '.narrow { display: inline-block; }',
+      markup,
+    }));
+    const file = await sample.exceptions([
+      exception(sample.target, { check: `axe:${rule}`, element }),
+    ]);
+    const result = await sample.run(['--strict', '--widths', '320', '--exceptions', file]);
+    status(result, 1);
+    const failures = result.stdout.split('\n').filter((line) => line.startsWith('✗ '));
+    assert.ok(failures.some((line) => line.includes(scoped(320, 'light', 'default')) && line.includes(`check=axe:${rule} element="${element}"`)), result.stdout);
+    assert.ok(!failures.some((line) => line.includes(scoped(1280, 'light', 'default'))), result.stdout);
+    assert.match(result.stdout, new RegExp(`EXCEPTION UNUSED .*check=axe:${rule}`));
+    assert.doesNotMatch(result.stdout, new RegExp(`^EXEMPTED .*check=axe:${rule}`, 'm'));
+  }
 });
 
 test('transparent hover inherits the Chromium canvas of the root color scheme', async (t) => {

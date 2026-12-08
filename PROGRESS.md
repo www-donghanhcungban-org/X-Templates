@@ -1,9 +1,12 @@
 # PROGRESS.md — Khung X-Templates
 
-> Giai đoạn hiện tại: G8 Vận hành & tiến hoá (khung 3.39.0, pha `harden` — D-136) · Cập nhật: 2026-12-07
+> Giai đoạn hiện tại: G8 Vận hành & tiến hoá (khung 3.39.0, pha `harden` — D-136) · Cập nhật: 2026-12-08
 
 ## Đang làm
 
+- **Mở rộng catalog theo dự án** (D-776, [ADR-0146](docs/adr/0146-project-specific-ui-ux-catalog.md), bổ sung vào PR #1117 theo yêu cầu chủ dự án ngày 2026-12-08): thêm 19 specialist và 19 method, tổng 40 skill/24 UI/UX; [catalog](framework/06-design-ux/skill-catalog.md), [phạm vi nguồn và bằng chứng](research/2026-12-08-ui-ux-specialist-catalog.md). Bổ sung Figma/native, research/analytics/A-B, a11y/content, chart/diagram, illustration/brand/presentation, marketing/demo/store/rebuild/reference. Giữ gate/schema/quyền/reviewer; chưa merge/phát hành.
+- **Bổ sung từ stored mục 06** (D-775, [ADR-0145](docs/adr/0145-focused-ui-ux-skills.md), cùng PR #1117): thêm `ui-system`, `ui-motion`, `ux-flow`, mirror và bốn method nạp theo nhiệm vụ; [nguồn, lựa chọn và bằng chứng](research/2026-12-08-stored-ui-ux-skills.md). Không đổi gate/schema/reviewer; chưa merge/phát hành.
+- **Nâng năng lực frontend/UI/UX** (D-774, [ADR-0144](docs/adr/0144-ui-design-capability.md), từ nhánh `feat/frontend-design-capability-20261207` vào PR #1117): đã triển khai `ui-design`, nối `ui-verify`, method/brief/rubric và sửa tag a11y; [nghiên cứu và bằng chứng](research/2026-12-07-frontend-design-capability.md). Giữ nội dung kế hoạch 5 bước hiện có của PR; chưa merge/phát hành. Browser E2E và paired benchmark còn chưa xác nhận.
 - **Vòng harden một phiên** ([PLAN-harden-2026-12-06](docs/autopilot/PLAN-harden-2026-12-06.md), D-755). Đã merge T-5291…T-5301, T-5320 (#1107, 850 🔴, ADR-0140), T-5321 (#1101), T-5322 (#1102); main `968dd63f`. Tick + bằng chứng T-5293…T-5301, T-5320, T-5321 ở nhánh sổ `chore/harden-ledger-1` (chưa push).
 - **Đang dở:**
   1. **#1108** (T-5323) đã merge `41642557`; nợ rà → AUD-HAR-861…867 (861/862 🟠 → T-5327, worktree `t5327`, dòng PLAN chưa commit).
