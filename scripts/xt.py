@@ -13861,6 +13861,14 @@ def _stage_submit(led: Optional[Dict[str, Any]], sha: str, evidence: str, extra:
     return led
 
 
+def _stage_submit_checked(
+    led: Optional[Dict[str, Any]], expected: Optional[Dict[str, Any]], sha: str, evidence: str, extra: Dict[str, Any]
+) -> Dict[str, Any]:
+    if led != expected:
+        raise StageError("sổ giai đoạn đã đổi trong lúc kiểm bằng chứng; chạy lại `stage status` rồi trình đúng bản")
+    return _stage_submit(led, sha, evidence, extra)
+
+
 def _stage_reopen(led: Optional[Dict[str, Any]], reason: str) -> Dict[str, Any]:
     if led is None or led["status"] != "awaiting_approval":
         raise StageError("chỉ mở lại giai đoạn đang chờ duyệt")
@@ -14055,12 +14063,13 @@ def _stage_dispatch(
         return lambda led: _stage_init(led, args.adopt, by, args.evidence or "")
     if cmd == "submit":
         sha = _stage_clean_head(base)
-        pending = _stage_submit(read_stage(base), sha, args.evidence, {})
+        expected = read_stage(base)
+        pending = _stage_submit(copy.deepcopy(expected), sha, args.evidence, {})
         extra = {**_stage_submit_proof(base), "smoke": _stage_smoke(base, sha)}
         if pending["stage"] > 1 and _xt_keys(base).get("stage_approval_max") in {"2", "3"}:
             _, arts = _release_artifacts(base)
             extra["artifact_digest"] = _release_subject(base, arts, sha, tree_readable=False)[0]["digest"]
-        return lambda led: _stage_submit(led, sha, args.evidence, extra)
+        return lambda led: _stage_submit_checked(led, expected, sha, args.evidence, extra)
     if cmd == "reopen":
         return lambda led: _stage_reopen(led, args.reason)
     if cmd == "approve":
