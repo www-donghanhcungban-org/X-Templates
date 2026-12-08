@@ -13880,9 +13880,8 @@ def _stage_reopen(led: Optional[Dict[str, Any]], reason: str) -> Dict[str, Any]:
 def _stage_approve(
     led: Optional[Dict[str, Any]], sha: str, by: str, note: str, agent_base: Optional[Path] = None
 ) -> Dict[str, Any]:
-    """Duyệt bản đã trình. `agent_base` (khoá `stage_approval: agent` bật — ADR-0069) → bản trình phải còn nguyên trên cây
-    (vân tay/SHA khớp, không file đổi) với MỌI người duyệt: né biến môi trường agent không duyệt được bản đã đổi (review
-    harden F1); D-526: giai đoạn 2/3 cần thêm trần, ứng viên trên remote và bằng chứng đã đăng ký."""
+    """Duyệt bản đã trình. `agent_base` (ADR-0069) → cây phải khớp với MỌI người duyệt (review harden F1).
+    D-526: agent ở giai đoạn 2/3 cần thêm trần, ứng viên trên remote và bằng chứng đã đăng ký."""
     if led is None or led["status"] != "awaiting_approval":
         raise StageError("không có giai đoạn chờ duyệt — agent trình bằng `xt.py stage submit` trước")
     want = led["submitted"]["sha"]
@@ -14058,7 +14057,7 @@ def _agent_approve_stage(base: Path, led: Optional[Dict[str, Any]], args: argpar
         raise StageError(
             f"`stage approve` {STAGE_HUMAN_ONLY}; agent tự duyệt cần `{STAGE_APPROVAL_KEY}: agent` (ADR-0069)"
         )
-    return _stage_approve(led, args.sha, STAGE_AGENT_BY, args.note, base)
+    return _stage_approve(_stage_expected(led, args.expect_revision), args.sha, STAGE_AGENT_BY, args.note, base)
 
 
 def _stage_dispatch(
@@ -14087,7 +14086,9 @@ def _stage_dispatch(
             return lambda led: _agent_approve_stage(base, led, args)
         lock = stage_agent_approval(base)
         by = _stage_by(base)
-        return lambda led: _stage_approve(led, args.sha, by, args.note, base if lock else None)
+        return lambda led: _stage_approve(
+            _stage_expected(led, args.expect_revision), args.sha, by, args.note, base if lock else None
+        )
     if cmd == "new-cycle":
         return lambda led: _stage_new_cycle(led, args.reason)
     return None
@@ -23406,10 +23407,12 @@ def build_parser() -> argparse.ArgumentParser:
     sap = ssub.add_parser("approve", allow_abbrev=False, help="người duyệt đúng bản đã trình → mở giai đoạn kế")
     sap.add_argument("--sha", required=True, help="SHA (≥ 7 ký tự) của bản đã trình")
     sap.add_argument("--note", required=True, help="phạm vi/điều kiện duyệt")
+    sag = sap.add_mutually_exclusive_group()
+    sag.add_argument("--expect-revision", help="revision từ stage status --json")
     snc = ssub.add_parser("new-cycle", allow_abbrev=False, help="chu kỳ mới (bài toán lớn) sau khi xong giai đoạn 3")
     snc.add_argument("--reason", required=True)
     if sibling_exists("xt_design.py"):  # ADR-0106: khách duyệt thiết kế, sổ docs/autopilot/DESIGN.json
-        sap.add_argument("--design", action="store_true", help="duyệt bản thiết kế đã trình (chỉ người, ADR-0106)")
+        sag.add_argument("--design", action="store_true", help="duyệt bản thiết kế đã trình (chỉ người, ADR-0106)")
         ssd = ssub.add_parser("design-submit", allow_abbrev=False, help="trình bản thiết kế ở HEAD sạch chờ duyệt")
         ssd.add_argument("--evidence", required=True, help="tệp mockup/ảnh đã commit trong cây")
         ssub.add_parser("design-reopen", allow_abbrev=False).add_argument("--reason", required=True)

@@ -117,6 +117,30 @@ class StageAgentApprovalCliTest(TmpRepoCase):
         self.assertIn("chỉ người duyệt", err)
         self.assertEqual(self.led()["status"], "awaiting_approval")
 
+    def test_revision_does_not_grant_agent_approval(self):
+        self.stage("init", agent=True)
+        sha = self.submit()
+        before = self.led()
+        rc, _, err = self.stage("approve", "--sha", sha, "--note", "ok", "--expect-revision", "0" * 64, agent=True)
+        self.assertEqual(rc, 2)
+        self.assertIn("chỉ người duyệt", err)
+        self.assertEqual(self.led(), before)
+
+    def test_agent_approval_cli_checks_revision_after_authority(self):
+        self.set_key("agent")
+        self.stage("init", agent=True)
+        sha = self.submit()
+        before = self.led()
+        rc, _, err = self.stage("approve", "--sha", sha, "--note", "ok", "--expect-revision", "0" * 64, agent=True)
+        self.assertEqual(rc, 2)
+        self.assertIn("revision sổ giai đoạn đã đổi", err)
+        self.assertEqual(self.led(), before)
+        rc, _, err = self.stage(
+            "approve", "--sha", sha, "--note", "ok", "--expect-revision", xt._stage_revision(before), agent=True
+        )
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.led()["stage"], 2)
+
     def test_agent_approves_unchanged_submission(self):
         self.set_key("agent")
         self.stage("init", agent=True)
@@ -329,6 +353,7 @@ class StageAgentApprovalGuardTest(TmpRepoCase):
             "python3 /tmp/x/xt.py stage approve --sha 1234567",
             "cd . && " + self.PLAIN,
             "python3 scripts/xt.py stage approve --sha 1234567 --adopt",
+            self.PLAIN + " --expect-revision " + "a" * 64,  # guard chưa cho phép dạng mới
             "python3 scripts/xt.py stage approve --sha",
             "bash -c '" + self.PLAIN + "'",
             # AUD-HAR-709: bản đóng gói/biên dịch của xt không phải dạng chữ rõ ADR-0069
