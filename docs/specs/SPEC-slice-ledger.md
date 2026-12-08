@@ -153,6 +153,18 @@ Sổ ở §2.2 mất khi xoá worktree hay đổi máy; lịch sử xuất là b
   xuất trùng do chạy đua vẫn tính một lần khi đọc.
 - **CI**: job `checks` xuất sổ của checkout CI thành artefact `slice-history` (tệp rỗng khi không có sự kiện).
 
+### 2.8 Độ phủ quan sát usage (roadmap năm bước, PR-1)
+Bổ sung `coverage.slices.cost_observations` (schema 1) cho báo cáo đầy đủ. Đọc các sự kiện hợp lệ đã gộp từ sổ và
+lịch sử; không sửa writer, không dùng làm cổng. `recorded_cost_ids` đếm ID khác nhau; `conflicting_payload_ids` đếm ID
+có nhiều JSON data chuẩn hoá khác nhau (chỉ báo cần đối chiếu, không khẳng định tính tiền hai lần); `multi_slice_ids`
+đếm ID xuất hiện ở nhiều lát, kể cả khi payload giống nhau. ID có payload mâu thuẫn không vào các đếm phía sau.
+`partial_ids` đếm khoản tự khai partial; `scope_counts` đếm scope khai main/subagent/unknown, không xác thực quyền
+hay quan hệ cha/con; `layer_counts` đếm khoản có số hữu hạn không âm theo từng lớp, kể cả 0; lớp thiếu không coi là 0.
+Một ID replay cùng payload chỉ tính một lần. Giữ nguyên các số đo cũ và quy tắc chọn bản ghi của chúng.
+`journey_turns_total: null`, `parent_child_overlap_verified: false` vì nguồn hiện tại chưa chứng minh tổng lượt
+hoặc quan hệ gộp usage. Không suy tổng toàn hành trình hay tỷ lệ tiết kiệm từ các đếm này. Không trả ID hoặc nội dung
+usage gốc mới trong khối này.
+
 ## 3. Ca biên (Given/When/Then)
 - Given hai lát chạy song song, When cả hai ghi sự kiện, Then mỗi lát một tệp, không merge conflict ở sổ.
 - Given cùng `cost_id` ghi hai lần (thử lại), Then `cost_usd_per_slice` tính một lần.
