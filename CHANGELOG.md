@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Reader nghiệm thu từ chối `amend` dùng lại quyết định của sự kiện `lock` ban đầu trên cùng khoá, khớp ràng buộc writer; thêm test hồi quy. Không đổi schema, quyền hoặc gate. **Dự án đích:** nhận qua installer khi cập nhật khung.
+
 - [ADR-0155](docs/adr/0155-acceptance-amend-history-integrity.md): đọc `ACCEPTANCE.json` từ chối sự kiện `lock` lặp, `amend` trước khóa, sự kiện sửa thiếu quyết định/reviewer độc lập/lý do/bản trước, quyết định lặp hoặc thời điểm sự kiện cuối lệch bản khóa hiện tại. Không đổi writer/schema 1 hay quyền; thêm test dữ liệu giả và fail-closed. **Dự án đích:** nhận qua installer khi cập nhật khung.
 
 - [ADR-0154](docs/adr/0154-compact-cycle-request-resume.md): `xt_flow.py --compact` thêm `stage_cycle_request` (cycle, request-id, reason, expected revision) từ sự kiện mở chu kỳ hiện tại để đối chiếu retry sau ngắt phiên; sổ cũ hoặc chu kỳ mở không có ID trả `null`. Không dựng lịch sử đầy đủ, không suy consent/quyền remote hoặc thay đổi writer, gate. Đồng bộ `/factory` và test hồi quy. **Dự án đích:** nhận qua installer khi cập nhật khung.
