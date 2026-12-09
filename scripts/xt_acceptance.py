@@ -210,6 +210,7 @@ def _validate_events(doc: dict[str, Any], ids: set[str], core: ModuleType) -> No
     """Sự kiện amend phải chứng minh có khoá trước và đủ dữ liệu để không đếm lịch sử giả."""
     seen_locks: set[str] = set()
     seen_decisions: set[tuple[str, str]] = set()
+    lock_decisions: dict[str, object] = {}
     latest: dict[str, dict[str, Any]] = {}
     for event in doc["events"]:
         rid = event["lock"]
@@ -217,6 +218,7 @@ def _validate_events(doc: dict[str, Any], ids: set[str], core: ModuleType) -> No
             if rid in seen_locks:
                 raise ValueError(f"Sổ {LEDGER} trùng sự kiện khoá")
             seen_locks.add(rid)
+            lock_decisions[rid] = event.get("decision")
             latest[rid] = event
             continue
         if rid not in seen_locks:
@@ -245,7 +247,7 @@ def _validate_events(doc: dict[str, Any], ids: set[str], core: ModuleType) -> No
         ):
             raise ValueError(f"Sổ {LEDGER} có amend thiếu quyết định, người rà hoặc bản trước")
         key = (rid, decision)
-        if key in seen_decisions:
+        if key in seen_decisions or decision == lock_decisions[rid]:
             raise ValueError(f"Sổ {LEDGER} dùng lại quyết định amend")
         seen_decisions.add(key)
         latest[rid] = event
