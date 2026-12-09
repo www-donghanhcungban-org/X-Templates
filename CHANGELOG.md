@@ -6,8 +6,6 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
-- `pr claim-review` từ chối cấp lượt khi engine báo `base_stale` (không làm mới được policy nhánh đích), nhả đúng claim và trả lỗi; thử lại sau khi đọc được policy mới. Thêm hồi quy không gọi reviewer khi policy cũ và retry thành công. Không đổi merge actor, nghĩa vụ review, quyền hoặc gate. **Dự án đích:** nhận khi cập nhật khung.
-
 - `xt_flow.py --release` đối chiếu content/digest của ứng viên có snapshot khớp HEAD/cây sạch với receipt hiện hành của từng production: lệch thì `check-deployment-drift`, không báo ứng viên đã phát hành; thiếu định danh không suy ra lệch. Giữ ưu tiên unknown/canary và mọi quyền/gate, không tự deploy. Thêm hồi quy compact/full. **Dự án đích:** nhận qua installer khi cập nhật khung.
 
 - `xt_flow.py` (compact/full) tách trạng thái production chưa rõ bản đang phục vụ (`check-deployment-unknown`) và canary chưa có quyết định (`check-canary`) khỏi `prepare-rollout`/`check-operations` sau khi chu kỳ hoàn tất; ưu tiên sự cố ở mọi đích rồi canary mở trước lần phát hành mới. Chỉ hướng dẫn kiểm sổ và runbook đúng quyền, không tự triển khai hay thăng cấp. Thêm hồi quy. **Dự án đích:** nhận qua installer khi cập nhật khung.
@@ -39,6 +37,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 - [ADR-0149](docs/adr/0149-cost-observation-coverage.md): báo cáo flow đầy đủ thêm `coverage.slices.cost_observations` (schema 1) đếm ID chi phí quan sát được, replay theo ID, payload mâu thuẫn, ID nhiều lát, partial, scope khai và lớp usage có dữ liệu. Không suy tổng lượt hoặc gộp cha/con chưa xác thực; không đổi số đo cũ, writer, gate hay quyền. Số không thể biểu diễn hữu hạn bị loại thay vì ném OverflowError. **Dự án đích:** nhận qua installer hiện có.
 
 - [ADR-0148](docs/adr/0148-compact-flow-status.md): `xt_flow.py --compact` đọc offline trạng thái giai đoạn, HEAD, nghĩa vụ còn mở và bước kế từ cùng đầu vào/quyết định với báo cáo đầy đủ; bỏ tổng hợp lịch sử Gate/lát và thống kê tự chủ. Audit thiếu/hỏng trả số mở `null`; chưa có checkpoint sản phẩm xác thực nên `user_step` vẫn `null`, không suy diễn quyền từ dữ liệu local. **Dự án đích:** nhận công cụ qua installer hiện có; không đổi policy hay gate.
+
+- `pr claim-review` từ chối cấp lượt khi engine báo `base_stale` (không làm mới được policy nhánh đích), nhả đúng claim và trả lỗi; thử lại sau khi đọc được policy mới. Thêm hồi quy không gọi reviewer khi policy cũ và retry thành công. Không đổi merge actor, nghĩa vụ review, quyền hoặc gate. **Dự án đích:** nhận khi cập nhật khung.
 
 - Siết reader sổ đặt chỗ review ([ADR-0147](docs/adr/0147-local-review-claim.md)): trước cấp/nhả claim, kiểm mọi mục, từ chối khóa JSON trùng và khóa PR sai dạng chuẩn, không ghi đè cả sổ khi một mục khác hỏng. Thêm hồi quy giữ nguyên byte dữ liệu lỗi. Không đổi TTL, policy, review evidence hoặc gate. **Dự án đích:** nhận khi cập nhật khung.
 
