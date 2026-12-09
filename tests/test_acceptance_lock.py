@@ -236,6 +236,10 @@ class AcceptanceLockTest(unittest.TestCase):
         doc = self.ledger()
         lock._validate_records(doc, xt)
         lock_event, amendment = doc["events"]
+        self.assertEqual(lock_event["decision"], "D-001")
+        replay_lock_decision = {**amendment, "decision": lock_event["decision"]}
+        with self.assertRaisesRegex(ValueError, "dùng lại quyết định amend"):
+            lock._validate_records({**doc, "events": [lock_event, replay_lock_decision]}, xt)
 
         def invalid(events):
             with self.assertRaisesRegex(ValueError, "Sổ .*"):
