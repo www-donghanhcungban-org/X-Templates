@@ -156,6 +156,72 @@ class FactoryMetricsTest(unittest.TestCase):
         self.write(xt.DEPLOY_LEDGER, log)
         self.assertEqual(self.snap()["next"]["action"], "prepare-rollout")
 
+    def test_completed_stage_compares_current_receipt_with_bound_release_candidate(self):
+        self.git("init", "-q")
+        (self.root / ".gitignore").write_text("dist/\n.autopilot/\n", encoding="utf-8")
+        (self.root / "xt.yaml").write_text(
+            "deploy_envs: dev prod production\nrelease_artifacts: dist/app.tgz\n", encoding="utf-8"
+        )
+        self.write(xt.STAGE_LEDGER, completed())
+        self.write("dist/app.tgz", {"version": 2})
+        old = receipt("production")
+        other = receipt("prod")
+        log = {
+            "schema": 1,
+            "envs": {r["env"]: {"current": r, "previous": None, "unknown": False} for r in (old, other)},
+            "events": [old, other],
+        }
+        self.write(xt.DEPLOY_LEDGER, log)
+        self.git("add", "-A")
+        self.git("commit", "-m", "candidate")
+        snapshot = xt.release_check(self.root, "BLUEPRINT.md", xt.AUDIT_STATUS_DEFAULT)
+        p = self.tmp / "release.json"
+        p.write_text(json.dumps(snapshot), encoding="utf-8")
+        self.args.release = str(p)
+        bound = xt_flow.bound_release(self.root, str(p))
+        candidate = bound["reported_subject"]
+        self.assertEqual(candidate, {k: snapshot["subject"][k] for k in ("head", "content", "digest")})
+        self.assertEqual(bound["reported_tree"], "PASS")
+        first = self.snap()["next"]
+        self.assertEqual(first["action"], "check-deployment-drift")
+        self.assertIn("ở prod không khớp", first["reason"])
+        self.assertEqual(xt_flow.compact_report(self.root, self.args)["next"], first)
+
+        # Receipt có thể đến từ SHA trước khi commit sổ, nhưng content/digest phải đúng.
+        def matching(env):
+            return receipt(env, subject={**candidate, "head": "a" * 40}, served_digest=candidate["digest"])
+
+        stage = {"stage": 3, "status": "completed"}
+        facts = {"head": snapshot["head"], "release_snapshot": bound}
+        matching_prod = matching("prod")
+        log["envs"]["prod"]["current"] = matching_prod
+        next_step = xt_flow.next_action(self.root, stage, facts, {}, log["envs"])
+        self.assertEqual(next_step["action"], "check-deployment-drift")
+        self.assertIn("ở production không khớp", next_step["reason"])
+        log["envs"]["production"]["current"] = matching("production")
+        for key in ("content", "digest"):
+            serving = log["envs"]["production"]["current"]["subject"]
+            original = serving[key]
+            serving[key] = "f" * 64
+            self.assertEqual(
+                xt_flow.next_action(self.root, stage, facts, {}, log["envs"])["action"], "check-deployment-drift"
+            )
+            serving[key] = original
+        self.assertEqual(xt_flow.next_action(self.root, stage, facts, {}, log["envs"])["action"], "check-operations")
+
+        # Thiếu snapshot, head cũ, cây bẩn hoặc thiếu digest không cho phép suy ra mismatch.
+        log["envs"]["production"]["current"] = old
+        for report in (
+            None,
+            {**bound, "head": "0" * 40},
+            {**bound, "reported_tree": "FAIL"},
+            {**bound, "reported_subject": {**candidate, "digest": None}},
+        ):
+            with self.subTest(report=report):
+                step = xt_flow.next_action(self.root, stage, {**facts, "release_snapshot": report}, {}, log["envs"])
+                self.assertEqual(step["action"], "check-operations")
+                self.assertIn("Không coi receipt cũ", step["reason"])
+
     def test_pending_stage_checks_submission_fingerprint_and_current_checkout(self):
         self.git("init", "-q")
         self.git("commit", "--allow-empty", "-m", "baseline")
