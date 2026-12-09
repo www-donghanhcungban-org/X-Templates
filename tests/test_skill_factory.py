@@ -179,10 +179,15 @@ class FactoryEntryTest(unittest.TestCase):
                 with self.subTest(action=action):
                     self.assertIn(action, section)
 
+        # Kiểm ứng viên trước tối ưu; vẫn kiểm lại sau E2E trước khi phát hành.
         sequence = [
-            "/optimize",
-            "Gate E2E",
             "release-check --json",
+            "hàng `perf` PASS",
+            "không bắt buộc diff tối ưu hay trial mới",
+            "FAIL hoặc N/A không là PASS",
+            "Nếu chưa đạt mục tiêu, dùng `/optimize`",
+            "Gate E2E",
+            "chạy lại `release-check --json`",
             "promotion.state",
             "**tại đích**",
             "ops-check --env",
