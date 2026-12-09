@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- `xt_flow.py --release` phân tuyến giai đoạn 3 đang nghỉ vòng sang `check-stage3-readiness` khi báo cáo khớp ứng viên/cây sạch và khai perf PASS; chỉ gợi ý xác minh mục tiêu và mọi gate trước khi trình, không chứng nhận phép đo hay quyền tự duyệt. Báo cáo thiếu/FAIL/N/A không mở tuyến này. Thêm hồi quy compact/full và stale head. **Dự án đích:** nhận qua installer khi cập nhật khung.
+
 - Đồng bộ chỉ dẫn `xt_flow.py` (gọn/đầy đủ) và `/factory`: giai đoạn 3 đối chiếu mục tiêu và hàng `perf` của release-check trên đúng ứng viên trước khi tối ưu; nếu mục tiêu đạt và perf PASS, không bắt buộc diff tối ưu hay trial mới. Thiếu bằng chứng/N/A không là PASS. Giữ tên action, schema, quyền và tất cả gate; thêm hồi quy. **Dự án đích:** nhận qua installer khi cập nhật khung.
 
 - Reader nghiệm thu từ chối `amend` dùng lại quyết định của sự kiện `lock` ban đầu trên cùng khoá, khớp ràng buộc writer; thêm test hồi quy. Không đổi schema, quyền hoặc gate. **Dự án đích:** nhận qua installer khi cập nhật khung.
