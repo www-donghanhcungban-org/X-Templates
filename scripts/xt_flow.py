@@ -128,6 +128,29 @@ def optimization(base: Path, head: str | None) -> Doc:
     }
 
 
+def _deployment_drift(targets: list[str], env_states: Doc, facts: Doc) -> tuple[str, str, str] | None:
+    """So receipt của các đích đã có current với ứng viên release đủ định danh."""
+    release = facts.get("release_snapshot")
+    if (
+        release is not None
+        and release["head"] == facts["head"]
+        and release["reported_tree"] == "PASS"
+        and xt._deploy_subject_ok(release.get("reported_subject"))
+    ):
+        candidate = release["reported_subject"]
+        for env in targets:
+            serving = env_states[env]["current"]["subject"]
+            if (serving["content"], serving["digest"]) != (candidate["content"], candidate["digest"]):
+                return (
+                    "check-deployment-drift",
+                    "coordinator",
+                    f"Receipt hiện hành ở {env} không khớp content/digest của ứng viên release. "
+                    "Đọc deploy status và kiểm bản đang phục vụ tại đích; đối chiếu quyết định phát hành/rollback, "
+                    "chuẩn bị rollout đúng quyền nếu cần. Không báo ứng viên đã phát hành hoặc tự deploy.",
+                )
+    return None
+
+
 def _completed_step(base: Path, env_states: Doc, facts: Doc) -> tuple[str, str, str]:
     targets = [name for name in xt._deploy_env_names(base) if name in ("prod", "production")]
     if not targets:
@@ -163,24 +186,8 @@ def _completed_step(base: Path, env_states: Doc, facts: Doc) -> tuple[str, str, 
                 f"Sổ chưa xác nhận bản hiện hành ở {env}. Chạy xt.py release-check --json cho bản sau tối ưu, "
                 f"xt.py admin-plan --json và rollout-drill --env {env}. Chuyển bằng chứng cho pipeline được ủy quyền theo runbook.",
             )
-    release = facts.get("release_snapshot")
-    if (
-        release is not None
-        and release["head"] == facts["head"]
-        and release["reported_tree"] == "PASS"
-        and xt._deploy_subject_ok(release.get("reported_subject"))
-    ):
-        candidate = release["reported_subject"]
-        for env in targets:
-            serving = env_states[env]["current"]["subject"]
-            if (serving["content"], serving["digest"]) != (candidate["content"], candidate["digest"]):
-                return (
-                    "check-deployment-drift",
-                    "coordinator",
-                    f"Receipt hiện hành ở {env} không khớp content/digest của ứng viên release. "
-                    "Đọc deploy status và kiểm bản đang phục vụ tại đích; đối chiếu quyết định phát hành/rollback, "
-                    "chuẩn bị rollout đúng quyền nếu cần. Không báo ứng viên đã phát hành hoặc tự deploy.",
-                )
+    if drift := _deployment_drift(targets, env_states, facts):
+        return drift
     return (
         "check-operations",
         "coordinator",
