@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- `pr claim-review` từ chối cấp lượt khi engine báo `base_stale` (không làm mới được policy nhánh đích), nhả đúng claim và trả lỗi; thử lại sau khi đọc được policy mới. Thêm hồi quy không gọi reviewer khi policy cũ và retry thành công. Không đổi merge actor, nghĩa vụ review, quyền hoặc gate. **Dự án đích:** nhận khi cập nhật khung.
+
 - `xt_flow.py --release` đối chiếu content/digest của ứng viên có snapshot khớp HEAD/cây sạch với receipt hiện hành của từng production: lệch thì `check-deployment-drift`, không báo ứng viên đã phát hành; thiếu định danh không suy ra lệch. Giữ ưu tiên unknown/canary và mọi quyền/gate, không tự deploy. Thêm hồi quy compact/full. **Dự án đích:** nhận qua installer khi cập nhật khung.
 
 - `xt_flow.py` (compact/full) tách trạng thái production chưa rõ bản đang phục vụ (`check-deployment-unknown`) và canary chưa có quyết định (`check-canary`) khỏi `prepare-rollout`/`check-operations` sau khi chu kỳ hoàn tất; ưu tiên sự cố ở mọi đích rồi canary mở trước lần phát hành mới. Chỉ hướng dẫn kiểm sổ và runbook đúng quyền, không tự triển khai hay thăng cấp. Thêm hồi quy. **Dự án đích:** nhận qua installer khi cập nhật khung.
