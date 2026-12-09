@@ -99,7 +99,11 @@ class FactoryMetricsTest(unittest.TestCase):
         # A historical success cannot identify the current service after a failed rollback.
         log["envs"]["production"] = {"current": None, "previous": receipt("production"), "unknown": True}
         self.write(xt.DEPLOY_LEDGER, log)
-        self.assertEqual(self.snap()["next"]["action"], "prepare-rollout")
+        recovery = self.snap()["next"]
+        self.assertEqual((recovery["action"], recovery["owner"]), ("check-deployment-unknown", "coordinator"))
+        self.assertIn("deploy status --env production --json", recovery["reason"])
+        self.assertIn("Không khởi động deploy mới", recovery["reason"])
+        self.assertEqual(xt_flow.compact_report(self.root, self.args)["next"], recovery)
         prod_long = receipt("production")
         log["envs"]["production"] = {**current, "current": prod_long}
         log["events"].append(prod_long)
@@ -110,6 +114,47 @@ class FactoryMetricsTest(unittest.TestCase):
             self.assertEqual((step["action"], step["owner"]), ("check-operations", "coordinator"))
             self.assertIn(names.replace(" ", ", "), step["reason"])
             self.assertIn("ops-check", step["reason"])
+
+    def test_completed_stage_prioritizes_unknown_then_open_canary_over_new_rollout(self):
+        self.write(xt.STAGE_LEDGER, completed())
+        (self.root / "xt.yaml").write_text("deploy_envs: dev prod production\n", encoding="utf-8")
+        old = receipt("production")
+        canary = {
+            "state": "canary",
+            "subject": {**old["subject"], "head": "e" * 40},
+            "percent": 10,
+            "window_minutes": 30,
+            "started": old["finished"],
+            "decided": None,
+            "reason": None,
+            "by": None,
+            "thresholds": {"p95_ms": 250, "error_pct": 1, "min_requests": 100},
+        }
+        log = {
+            "schema": 1,
+            "envs": {"production": {"current": old, "previous": None, "unknown": False, "canary": canary}},
+            "events": [old, {"kind": "canary", "env": "production", **canary}],
+        }
+        self.write(xt.DEPLOY_LEDGER, log)
+        step = self.snap()["next"]
+        self.assertEqual((step["action"], step["owner"]), ("check-canary", "coordinator"))
+        self.assertIn("deploy canary --env production --json", step["reason"])
+        self.assertIn("wait/hold", step["reason"])
+        self.assertIn("được cấp quyền", step["reason"])
+        self.assertEqual(xt_flow.compact_report(self.root, self.args)["next"], step)
+        # Unknown on another target overrides an open canary, irrespective of the configured order.
+        log["envs"]["prod"] = {"current": None, "previous": None, "unknown": True}
+        self.write(xt.DEPLOY_LEDGER, log)
+        for names in ("prod production", "production prod"):
+            (self.root / "xt.yaml").write_text(f"deploy_envs: dev {names}\n", encoding="utf-8")
+            step = self.snap()["next"]
+            self.assertEqual(step["action"], "check-deployment-unknown")
+            self.assertIn("deploy status --env prod --json", step["reason"])
+        # A terminal canary is no longer a pending decision; missing prod still needs preparation.
+        log["envs"]["prod"]["unknown"] = False
+        canary.update(state="promoted", percent=100, decided=old["finished"])
+        self.write(xt.DEPLOY_LEDGER, log)
+        self.assertEqual(self.snap()["next"]["action"], "prepare-rollout")
 
     def test_pending_stage_checks_submission_fingerprint_and_current_checkout(self):
         self.git("init", "-q")
