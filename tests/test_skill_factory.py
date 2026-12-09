@@ -119,6 +119,8 @@ class FactoryEntryTest(unittest.TestCase):
                 self.assertIn("lưu ID ổn định, lý do và revision nguồn", body)
                 self.assertIn("đúng bộ ba ID/lý do/revision nguồn đã lưu", body)
                 self.assertIn("không sinh ID mới để vượt lỗi stale", body)
+                self.assertIn("stage_cycle_request", body)
+                self.assertIn("không dùng ID cũ để mở chu kỳ của mục tiêu mới", body)
                 self.assertIn("stage approve --sha <SHA> --note <ý-kiến> --expect-revision <stage_revision>", body)
                 self.assertIn("cờ này chưa được guard cấp cho phiên agent", body)
                 self.assertIn("revision đổi thì đọc lại", body)

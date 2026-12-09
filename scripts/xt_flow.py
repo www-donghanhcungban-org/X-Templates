@@ -910,6 +910,19 @@ def _flow_inputs(base: Path, args: argparse.Namespace) -> tuple[Doc | None, Doc 
     return stage, state, facts, current, opt, log
 
 
+def current_cycle_request(stage: Doc | None) -> Doc | None:
+    """Dấu retry của cycle hiện tại; không phải phê duyệt hoặc quyền điều khiển."""
+    if stage is None:
+        return None
+    for event in reversed(stage["history"]):
+        if event.get("cycle") != stage["cycle"] or event.get("event") != "init":
+            continue
+        if "request_id" not in event:
+            return None
+        return {key: event[key] for key in ("cycle", "request_id", "reason", "expected_revision")}
+    return None
+
+
 def compact_report(base: Path, args: argparse.Namespace) -> Doc:
     """Ảnh chụp đọc offline; dùng cùng quyết định với report, không dựng báo cáo lịch sử đầy đủ."""
     stage, _, facts, current, opt, log = _flow_inputs(base, args)
@@ -924,6 +937,7 @@ def compact_report(base: Path, args: argparse.Namespace) -> Doc:
         "head": facts["head"],
         "stage": current,
         "stage_revision": xt._stage_revision(stage),
+        "stage_cycle_request": current_cycle_request(stage),
         "submission": facts["stage"],
         "user_step": None,  # Chưa có nguồn checkpoint sản phẩm xác thực; không suy từ stage.
         "product_decision": "unknown",
