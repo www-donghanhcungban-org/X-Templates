@@ -269,6 +269,7 @@ class AcceptanceLockTest(unittest.TestCase):
         self.write(lock.LEDGER, json.dumps(altered))
         self.assertFalse(json.loads(self.cli("check", "--json", code=1))["ok"])
 
+    def test_plan_requires_each_approved_spec(self):
         self.create()
         self.write(
             "docs/autopilot/PLAN.md",
