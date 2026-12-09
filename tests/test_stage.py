@@ -347,6 +347,87 @@ class StageCliTest(TmpRepoCase):
         self.assertEqual(rc, 0, err)
         self.assertEqual((self.led()["cycle"], self.led()["stage"]), ("C-003", 1))
 
+    def test_new_cycle_request_id_retries_without_advancing(self):
+        no_stage_rc, _, _ = self.stage(
+            "new-cycle", "--reason", "trống", "--request-id", "first", "--expect-revision", "a" * 64
+        )
+        self.assertEqual(no_stage_rc, 2)
+        xt.update_stage(self.repo, lambda _: completed())
+        before = self.led()
+        old = xt._stage_revision(before)
+        args = ("new-cycle", "--reason", "module mới", "--request-id", "C-002.launch", "--expect-revision", old)
+        rc, _, err = self.stage("new-cycle", "--reason", "module mới", "--request-id", "C-002.launch")
+        self.assertEqual(rc, 2)
+        self.assertIn("cần --expect-revision", err)
+        self.assertEqual(self.led(), before)
+        for wrong in ("", "/bad", "x" * 65):
+            with self.subTest(wrong=wrong):
+                self.assertEqual(
+                    self.stage("new-cycle", "--reason", "module mới", "--request-id", wrong, "--expect-revision", old)[
+                        0
+                    ],
+                    2,
+                )
+                self.assertEqual(self.led(), before)
+        self.assertEqual(
+            self.stage("new-cycle", "--reason", "module mới", "--request-id", "abc", "--expect-revision", "x")[0],
+            2,
+        )
+        self.assertEqual(self.stage(*args)[0], 0)
+        new = self.led()
+        event = new["history"][-1]
+        self.assertEqual(
+            (new["cycle"], event["request_id"], event["expected_revision"]), ("C-002", "C-002.launch", old)
+        )
+        self.assertEqual(xt.stage_problem(new), "")
+        self.assertEqual(self.stage(*args)[0], 0)
+        self.assertEqual(self.led(), new)
+        self.assertEqual(xt._stage_revision(self.led()), xt._stage_revision(new))
+        for wrong in (
+            ("new-cycle", "--reason", "khác", "--request-id", "C-002.launch", "--expect-revision", old),
+            ("new-cycle", "--reason", "module mới", "--request-id", "C-002.launch", "--expect-revision", "0" * 64),
+            ("new-cycle", "--reason", "module mới", "--request-id", "C-003.launch", "--expect-revision", old),
+        ):
+            with self.subTest(args=wrong):
+                self.assertEqual(self.stage(*wrong)[0], 2)
+                self.assertEqual(self.led(), new)
+
+        # Lệnh trùng đến sau khi C-002 hoàn tất vẫn không mở nhầm C-003.
+        second = ledger(
+            [*new["history"], *approve(1, cycle="C-002"), *approve(2, cycle="C-002"), *approve(3, cycle="C-002")],
+            cycle="C-002",
+            stage=3,
+            status="completed",
+        )
+        xt.update_stage(self.repo, lambda _: second)
+        self.assertEqual(self.stage(*args)[0], 0)
+        self.assertEqual(self.led(), second)
+
+    def test_new_cycle_request_id_metadata_validation(self):
+        import xt_stage_requests as requests
+
+        valid = ev("init", 1, "C-002", reason="mở", request_id="new-cycle:one", expected_revision="a" * 64)
+        self.assertEqual(requests.history_problem({"history": [ev("init", 1), valid]}), "")
+        invalid = (
+            {**valid, "event": "submit"},
+            {**valid, "cycle": "C-001"},
+            {**valid, "stage": 2},
+            {**valid, "request_id": 7},
+            {**valid, "request_id": "-oops"},
+            {**valid, "expected_revision": 7},
+            {**valid, "expected_revision": "bad"},
+            {**valid, "reason": None},
+            {k: v for k, v in valid.items() if k != "request_id"},
+            {k: v for k, v in valid.items() if k != "expected_revision"},
+        )
+        for event in invalid:
+            with self.subTest(event=event):
+                self.assertIn("không hợp lệ", requests.history_problem({"history": [event]}))
+        self.assertIn("trùng", requests.history_problem({"history": [valid, dict(valid)]}))
+        broken = completed()
+        broken["history"][0]["request_id"] = "tamper"
+        self.assertIn("request-id", xt.stage_problem(broken))
+
     def test_approve_expected_revision_refuses_replaced_submission(self):
         self.assertEqual(self.stage("init")[0], 0)
         sha = self.submit()
