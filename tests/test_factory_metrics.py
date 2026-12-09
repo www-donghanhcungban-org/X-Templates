@@ -172,6 +172,54 @@ class FactoryMetricsTest(unittest.TestCase):
         self.git("commit", "-am", "invalid measurement definition")
         self.assertIsNotNone(self.snap()["metrics"]["optimization"]["config_problem"])
 
+    def test_stage3_perf_snapshot_routes_to_readiness_without_claiming_verified_target(self):
+        self.git("init", "-q")
+        self.write(xt.STAGE_LEDGER, ledger([ev("init", 1), *approve(1), *approve(2)], stage=3))
+        self.git("add", "-A")
+        self.git("commit", "-m", "candidate")
+        snapshot = xt.release_check(self.root, "BLUEPRINT.md", xt.AUDIT_STATUS_DEFAULT)
+        self.assertEqual(next(r for r in snapshot["rows"] if r["id"] == "perf")["result"], "N/A")
+        p = self.tmp / "release.json"
+        self.args.release = str(p)
+        p.write_text(json.dumps(snapshot), encoding="utf-8")
+        self.assertEqual(self.snap()["next"]["action"], "measure-baseline")
+        # Mô phỏng báo cáo do caller cung cấp; binding không chứng minh phép đo đã chạy.
+        reported = {
+            **snapshot,
+            "rows": [{**r, "result": "PASS"} if r["id"] == "perf" else r for r in snapshot["rows"]],
+        }
+        p.write_text(json.dumps(reported), encoding="utf-8")
+        full = self.snap()
+        step = full["next"]
+        self.assertEqual(step["action"], "check-stage3-readiness")
+        self.assertEqual(step["owner"], "coordinator")
+        self.assertIn("chưa xác minh lại phép đo", step["reason"])
+        self.assertIn("Không tự duyệt", step["reason"])
+        self.assertEqual(xt_flow.compact_report(self.root, self.args)["next"], step)
+        self.assertFalse(xt_flow.compact_report(self.root, self.args)["remote_authority_verified"])
+
+        bound = xt_flow.bound_release(self.root, str(p))
+        self.assertEqual(bound["reported_perf"], "PASS")
+        self.assertEqual(bound["reported_tree"], "PASS")
+        stage = {"stage": 3, "status": "active"}
+        opt = {"config_blob_at_head": None}
+        for changes in (
+            {"head": "0" * 40},
+            {"reported_tree": "FAIL"},
+            {"reported_perf": "FAIL"},
+            {"reported_perf": "N/A"},
+        ):
+            with self.subTest(changes=changes):
+                facts = {
+                    "head": snapshot["head"],
+                    "verdict": {"verdict": "inactive"},
+                    "release_snapshot": {**bound, **changes},
+                }
+                self.assertEqual(xt_flow.next_action(self.root, stage, facts, opt, {})["action"], "measure-baseline")
+        self.git("commit", "--allow-empty", "-m", "new head")
+        with self.assertRaisesRegex(ValueError, "HEAD"):
+            self.snap()
+
     def test_historical_submissions_gates_receipts_and_reported_cost_only(self):
         start, middle, end = (f"2026-11-19T0{i}:00:00Z" for i in range(3))
         history = [ev("init", 1, at=start), ev("submit", 1, sha="c" * 40, at=middle), ev("reopen", 1, at=end)]
