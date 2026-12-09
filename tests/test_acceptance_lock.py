@@ -224,7 +224,51 @@ class AcceptanceLockTest(unittest.TestCase):
         self.assertEqual(xt.loop_stats(self.base)["acceptance_amendments"], 1)
         self.cli("check")
 
-    def test_plan_requires_each_approved_spec(self):
+    def test_amend_history_rejects_unverified_and_replayed_events(self):
+        """Reader không tính amend thiếu nguồn/reviewer/decision là nghiệm thu hợp lệ."""
+        log = "docs/autopilot/DECISIONS.md"
+        self.write(log, "### D-001 · 2020-01-01T00:00:00+00:00\nA-001\n")
+        self.report(False)
+        self.create("--existing", "D-001")
+        self.write(self.case, "# S-101 sửa theo quyết định\n")
+        self.write(log, f"### D-003 · {xt.now_iso()}\nSửa A-001\n")
+        self.amend("D-003")
+        doc = self.ledger()
+        lock._validate_records(doc, xt)
+        lock_event, amendment = doc["events"]
+        # now_iso chỉ chính xác tới giây; tách mốc cũ để test xóa event cuối không phụ thuộc tốc độ CI.
+        lock_event["at"] = "2020-01-01T00:00:00+00:00"
+
+        def invalid(events):
+            with self.assertRaisesRegex(ValueError, "Sổ .*"):
+                lock._validate_records({**doc, "events": events}, xt)
+
+        invalid([lock_event, lock_event, amendment])
+        invalid([amendment, lock_event])
+        invalid([])
+        invalid([lock_event])
+        invalid([lock_event, amendment, amendment])
+        for field, value in (
+            ("decision", None),
+            ("decision", "D-wrong"),
+            ("reviewer", None),
+            ("reviewer", ""),
+            ("by", "other-person"),
+            ("why", None),
+            ("why", ""),
+            ("previous", None),
+            ("previous", {**amendment["previous"], "id": "A-999"}),
+            ("previous", {**amendment["previous"], "author": 19}),
+            ("at", None),
+            ("at", "not-a-date"),
+        ):
+            with self.subTest(field=field, value=value):
+                invalid([lock_event, {**amendment, field: value}])
+        invalid([lock_event, {**amendment, "by": lock_event["by"], "reviewer": lock_event["by"]}])
+        altered = {**doc, "events": [lock_event, {**amendment, "reviewer": ""}]}
+        self.write(lock.LEDGER, json.dumps(altered))
+        self.assertFalse(json.loads(self.cli("check", "--json", code=1))["ok"])
+
         self.create()
         self.write(
             "docs/autopilot/PLAN.md",
