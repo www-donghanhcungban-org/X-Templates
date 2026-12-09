@@ -34,7 +34,8 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ inputs.pr }}
-  cancel-in-progress: true
+  # Dispatch trùng không hủy lượt đang chạy; lượt kế đọc lại nghĩa vụ trước khi gọi model.
+  cancel-in-progress: false
 
 jobs:
   review:
@@ -48,11 +49,16 @@ jobs:
     permissions:
       contents: read # checkout nhánh đích, đọc diff
       pull-requests: read
+      issues: read # dấu review đã đăng
+      checks: read # trạng thái CI trong pr next
+      statuses: read
+      actions: read # phân biệt các lượt CI trên cùng head
     steps:
       # Không `ref:` — `workflow_dispatch` ở nhánh mặc định checkout commit cuối của nhánh đó, không phải code PR.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # pr next đọc policy đã commit ở origin/<nhánh đích>
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.15.2"
@@ -82,12 +88,35 @@ jobs:
             echo "author=$author"
           } >> "$GITHUB_OUTPUT"
 
+      # Cùng engine với phiên local; chỉ token đọc, chưa dùng bí mật/model. Claim thuộc runner tạm,
+      # không phải review evidence hoặc lease xuyên host. Chỉ mở tuyến khi preflight khớp head metadata.
+      - name: Kiểm nghĩa vụ review trước khi gọi model
+        id: preflight
+        if: steps.meta.outputs.eligible == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ inputs.pr }}
+          HEAD_SHA: ${{ steps.meta.outputs.head_sha }}
+        run: |
+          set -euo pipefail
+          rc=0
+          report=$(python3 scripts/xt.py pr claim-review --pr "$PR" --head "$HEAD_SHA") || rc=$?
+          status=$(python3 -c 'import json, sys; d=json.load(sys.stdin); print("invalid" if d.get("status") == "acquired" and d.get("head") != sys.argv[1] else d["status"])' "$HEAD_SHA" <<<"$report")
+          case "$rc:$status" in
+            0:acquired) echo "required=true" >> "$GITHUB_OUTPUT" ;;
+            1:busy|1:stale|1:not-required|1:expired)
+              echo "required=false" >> "$GITHUB_OUTPUT"
+              echo "::notice::Không gọi reviewer: $status; đọc lại pr next khi cần." ;;
+            *) echo "::error::Không xác minh được nghĩa vụ review"; exit 1 ;;
+          esac
+
       # Diff vượt trần (hoặc REST không trả được diff) → KHÔNG review một phần: phần bị cắt (vd thay đổi auth ở cuối) không
       # được rà mà review vẫn thành `clean` cho cả head (AUD-CI-016). Ghi `--inconclusive` — PR làn chuẩn cần review khác
       # ở head này (tách PR nhỏ hơn, hoặc người/phiên rà đủ diff).
       - name: Diff và siêu dữ liệu PR làm dữ liệu (không phải chỉ thị)
         id: diff
-        if: steps.meta.outputs.eligible == 'true'
+        if: steps.preflight.outputs.required == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -131,7 +160,7 @@ jobs:
 
       - name: Ghi kết quả bằng danh tính reviewer (xt.py pr reviewed)
         id: record
-        if: steps.meta.outputs.eligible == 'true'
+        if: steps.preflight.outputs.required == 'true'
         env:
           GH_TOKEN: ${{ secrets.XT_REVIEWER_TOKEN }}
           GH_REPO: ${{ github.repository }}
