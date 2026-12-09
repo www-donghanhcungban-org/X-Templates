@@ -168,9 +168,7 @@ class FactoryMetricsTest(unittest.TestCase):
         other = receipt("prod")
         log = {
             "schema": 1,
-            "envs": {
-                r["env"]: {"current": r, "previous": None, "unknown": False} for r in (old, other)
-            },
+            "envs": {r["env"]: {"current": r, "previous": None, "unknown": False} for r in (old, other)},
             "events": [old, other],
         }
         self.write(xt.DEPLOY_LEDGER, log)
