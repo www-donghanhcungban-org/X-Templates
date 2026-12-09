@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Đồng bộ chỉ dẫn `xt_flow.py` (gọn/đầy đủ) và `/factory`: giai đoạn 3 đối chiếu mục tiêu và hàng `perf` của release-check trên đúng ứng viên trước khi tối ưu; nếu mục tiêu đạt và perf PASS, không bắt buộc diff tối ưu hay trial mới. Thiếu bằng chứng/N/A không là PASS. Giữ tên action, schema, quyền và tất cả gate; thêm hồi quy. **Dự án đích:** nhận qua installer khi cập nhật khung.
+
 - Reader nghiệm thu từ chối `amend` dùng lại quyết định của sự kiện `lock` ban đầu trên cùng khoá, khớp ràng buộc writer; thêm test hồi quy. Không đổi schema, quyền hoặc gate. **Dự án đích:** nhận qua installer khi cập nhật khung.
 
 - [ADR-0155](docs/adr/0155-acceptance-amend-history-integrity.md): đọc `ACCEPTANCE.json` từ chối sự kiện `lock` lặp, `amend` trước khóa, sự kiện sửa thiếu quyết định/reviewer độc lập/lý do/bản trước, quyết định lặp hoặc thời điểm sự kiện cuối lệch bản khóa hiện tại. Không đổi writer/schema 1 hay quyền; thêm test dữ liệu giả và fail-closed. **Dự án đích:** nhận qua installer khi cập nhật khung.
