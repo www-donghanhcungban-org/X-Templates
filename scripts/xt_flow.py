@@ -128,7 +128,7 @@ def optimization(base: Path, head: str | None) -> Doc:
     }
 
 
-def _completed_step(base: Path, env_states: Doc) -> tuple[str, str, str]:
+def _completed_step(base: Path, env_states: Doc, facts: Doc) -> tuple[str, str, str]:
     targets = [name for name in xt._deploy_env_names(base) if name in ("prod", "production")]
     if not targets:
         return (
@@ -163,11 +163,30 @@ def _completed_step(base: Path, env_states: Doc) -> tuple[str, str, str]:
                 f"Sổ chưa xác nhận bản hiện hành ở {env}. Chạy xt.py release-check --json cho bản sau tối ưu, "
                 f"xt.py admin-plan --json và rollout-drill --env {env}. Chuyển bằng chứng cho pipeline được ủy quyền theo runbook.",
             )
+    release = facts.get("release_snapshot")
+    if (
+        release is not None
+        and release["head"] == facts["head"]
+        and release["reported_tree"] == "PASS"
+        and xt._deploy_subject_ok(release.get("reported_subject"))
+    ):
+        candidate = release["reported_subject"]
+        for env in targets:
+            serving = env_states[env]["current"]["subject"]
+            if (serving["content"], serving["digest"]) != (candidate["content"], candidate["digest"]):
+                return (
+                    "check-deployment-drift",
+                    "coordinator",
+                    f"Receipt hiện hành ở {env} không khớp content/digest của ứng viên release. "
+                    "Đọc deploy status và kiểm bản đang phục vụ tại đích; đối chiếu quyết định phát hành/rollback, "
+                    "chuẩn bị rollout đúng quyền nếu cần. Không báo ứng viên đã phát hành hoặc tự deploy.",
+                )
     return (
         "check-operations",
         "coordinator",
         f"Đối chiếu bản sau tối ưu với receipt hiện hành ở {', '.join(targets)}. Theo runbook, chạy xt.py ops-check "
-        "cho từng môi trường với dữ liệu thực địa và ngưỡng SLO đã thống nhất trước khi tăng tải hay mở chu kỳ mới.",
+        "cho từng môi trường với dữ liệu thực địa và ngưỡng SLO đã thống nhất trước khi tăng tải hay mở chu kỳ mới. "
+        "Không coi receipt cũ hoặc báo cáo thiếu định danh ứng viên là bằng chứng đã phát hành ứng viên hiện tại.",
     )
 
 
@@ -215,7 +234,7 @@ def next_action(base: Path, stage: Doc | None, facts: Doc, opt: Doc, env_states:
             "Dự án mới chạy xt.py stage init. Dự án đang vận hành cần chủ dự án xác định giai đoạn để adopt.",
         )
     if stage["status"] == "completed":
-        return _flow_action(*_completed_step(base, env_states))
+        return _flow_action(*_completed_step(base, env_states, facts))
     if stage["status"] == "awaiting_approval":
         observed = facts["stage"]
         if observed["changed"] != []:
@@ -327,6 +346,7 @@ def bind_release_document(base: Path, doc: Any) -> Doc:
         **{key: doc[key] for key in ("head", "fails", "human", "verdict")},
         "reported_tree": tree["result"],
         "reported_perf": by_id["perf"]["result"],
+        "reported_subject": {key: subject[key] for key in ("head", "content", "digest")},
     }
 
 
