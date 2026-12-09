@@ -39,9 +39,7 @@ def history_problem(led: Doc) -> str:
     return ""
 
 
-def new_cycle(
-    core: Any, led: Doc | None, reason: str, request_id: str | None, expected_revision: str | None
-) -> Doc:
+def new_cycle(core: Any, led: Doc | None, reason: str, request_id: str | None, expected_revision: str | None) -> Doc:
     """Chạy trong state.lock: cùng ID và payload trả sổ hiện tại, không thêm event."""
     if request_id is None:
         return cast(Doc, core._stage_new_cycle(core._stage_expected(led, expected_revision), reason))

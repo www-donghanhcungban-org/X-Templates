@@ -13640,7 +13640,7 @@ def stage_problem(led: Any) -> str:
         isinstance(sub, dict) and bool(STAGE_SHA_RE.fullmatch(str(sub.get("sha", ""))))
     ):
         return "`submitted.sha` (SHA đầy đủ, 40/64 hex) phải có đúng khi `awaiting_approval`"
-    return _stage_history_problem(led) or _sibling_imports("xt_stage_requests").history_problem(led)
+    return _stage_history_problem(led) or str(_sibling_imports("xt_stage_requests").history_problem(led))
 
 
 def read_stage(base: Path) -> Optional[Dict[str, Any]]:

@@ -348,6 +348,10 @@ class StageCliTest(TmpRepoCase):
         self.assertEqual((self.led()["cycle"], self.led()["stage"]), ("C-003", 1))
 
     def test_new_cycle_request_id_retries_without_advancing(self):
+        no_stage_rc, _, _ = self.stage(
+            "new-cycle", "--reason", "trống", "--request-id", "first", "--expect-revision", "a" * 64
+        )
+        self.assertEqual(no_stage_rc, 2)
         xt.update_stage(self.repo, lambda _: completed())
         before = self.led()
         old = xt._stage_revision(before)
@@ -359,7 +363,9 @@ class StageCliTest(TmpRepoCase):
         for wrong in ("", "/bad", "x" * 65):
             with self.subTest(wrong=wrong):
                 self.assertEqual(
-                    self.stage("new-cycle", "--reason", "module mới", "--request-id", wrong, "--expect-revision", old)[0],
+                    self.stage("new-cycle", "--reason", "module mới", "--request-id", wrong, "--expect-revision", old)[
+                        0
+                    ],
                     2,
                 )
                 self.assertEqual(self.led(), before)
@@ -370,7 +376,9 @@ class StageCliTest(TmpRepoCase):
         self.assertEqual(self.stage(*args)[0], 0)
         new = self.led()
         event = new["history"][-1]
-        self.assertEqual((new["cycle"], event["request_id"], event["expected_revision"]), ("C-002", "C-002.launch", old))
+        self.assertEqual(
+            (new["cycle"], event["request_id"], event["expected_revision"]), ("C-002", "C-002.launch", old)
+        )
         self.assertEqual(xt.stage_problem(new), "")
         self.assertEqual(self.stage(*args)[0], 0)
         self.assertEqual(self.led(), new)
@@ -398,9 +406,7 @@ class StageCliTest(TmpRepoCase):
     def test_new_cycle_request_id_metadata_validation(self):
         import xt_stage_requests as requests
 
-        valid = ev(
-            "init", 1, "C-002", reason="mở", request_id="new-cycle:one", expected_revision="a" * 64
-        )
+        valid = ev("init", 1, "C-002", reason="mở", request_id="new-cycle:one", expected_revision="a" * 64)
         self.assertEqual(requests.history_problem({"history": [ev("init", 1), valid]}), "")
         invalid = (
             {**valid, "event": "submit"},
