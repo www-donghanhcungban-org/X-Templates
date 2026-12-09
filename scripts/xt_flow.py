@@ -136,6 +136,25 @@ def _completed_step(base: Path, env_states: Doc) -> tuple[str, str, str]:
             "project-owner",
             "Chu kỳ đã kết thúc. Chủ dự án có thể chọn mục tiêu mới trước khi mở chu kỳ.",
         )
+    # Ưu tiên sự cố ở mọi đích trước canary mở hoặc một lần phát hành mới.
+    for env in targets:
+        if env_states.get(env, {}).get("unknown"):
+            return (
+                "check-deployment-unknown",
+                "coordinator",
+                f"Chưa rõ bản đang phục vụ ở {env}. Đọc xt.py deploy status --env {env} --json, "
+                "đối chiếu digest/smoke tại đích và giao xử lý sự cố theo runbook cho người hoặc pipeline được cấp quyền. "
+                "Không khởi động deploy mới hay báo phát hành thành công khi chưa xác nhận trạng thái.",
+            )
+    for env in targets:
+        if (env_states.get(env, {}).get("canary") or {}).get("state") == "canary":
+            return (
+                "check-canary",
+                "coordinator",
+                f"Canary ở {env} chưa có quyết định cuối. Đọc xt.py deploy status --env {env} --json; "
+                f"để người hoặc pipeline được cấp quyền chạy xt.py deploy canary --env {env} --json theo runbook. "
+                "Nếu wait/hold, giữ trạng thái chờ; không triển khai chồng hoặc báo đã phát hành.",
+            )
     for env in targets:
         if not env_states.get(env, {}).get("current"):
             return (
