@@ -117,6 +117,22 @@ class FactoryEntryTest(unittest.TestCase):
                 self.assertIn("cờ này chưa được guard cấp cho phiên agent", body)
                 self.assertIn("revision đổi thì đọc lại", body)
 
+    def test_factory_retries_new_cycle_with_stable_request_id(self):
+        """Một quyết định mở chu kỳ chỉ có một ID, tránh tạo lần chuyển khác khi mất phản hồi."""
+        for path in (CLAUDE, CODEX):
+            body = (ROOT / path).read_text(encoding="utf-8")
+            with self.subTest(path=path):
+                self.assertIn(
+                    "stage new-cycle --reason <mục-tiêu> --request-id <request_id> "
+                    "--expect-revision <stage_revision>",
+                    body,
+                )
+                self.assertIn("giữ cả ID, `reason`, revision", body)
+                self.assertIn("gửi lại **đúng** cả ba giá trị", body)
+                self.assertIn("không sinh ID mới", body)
+                self.assertIn("request-id không chứng minh quyền hay consent", body)
+        self.assertEqual((ROOT / CLAUDE).read_bytes(), (ROOT / CODEX).read_bytes())
+
     def test_each_stage_has_its_checks_and_handoff(self):
         """Chặn hồi quy về bản skill cũ chỉ nhắc tên hai giai đoạn sau ở cuối MVP."""
         body = (ROOT / CLAUDE).read_text(encoding="utf-8")
