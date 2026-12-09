@@ -310,6 +310,43 @@ class StageCliTest(TmpRepoCase):
         self.assertEqual(self.led(), before)
         self.assertEqual(self.stage("reopen", "--reason", "mới", "--expect-revision", revision())[0], 0)
 
+    def test_new_cycle_expected_revision_refuses_stale_completed_cycle(self):
+        first = completed()
+        xt.update_stage(self.repo, lambda _: first)
+        old = xt._stage_revision(self.led())
+        before = self.led()
+        rc, _, err = self.stage("new-cycle", "--reason", "đợt mới", "--expect-revision", "0" * 64)
+        self.assertEqual(rc, 2)
+        self.assertIn("revision sổ giai đoạn đã đổi", err)
+        self.assertEqual(self.led(), before)
+        rc, _, err = self.stage("new-cycle", "--reason", "đợt mới", "--expect-revision", old)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.led()["cycle"], "C-002")
+
+        # Phiên cũ không được mở C-003 sau khi phiên khác đã hoàn tất C-002.
+        second = ledger(
+            [
+                *first["history"],
+                ev("init", 1, "C-002"),
+                *approve(1, cycle="C-002"),
+                *approve(2, cycle="C-002"),
+                *approve(3, cycle="C-002"),
+            ],
+            cycle="C-002",
+            stage=3,
+            status="completed",
+        )
+        self.assertEqual(xt.stage_problem(second), "")
+        xt.update_stage(self.repo, lambda _: second)
+        rc, _, err = self.stage("new-cycle", "--reason", "lệnh cũ", "--expect-revision", old)
+        self.assertEqual(rc, 2)
+        self.assertIn("revision sổ giai đoạn đã đổi", err)
+        self.assertEqual(self.led(), second)
+        current = xt._stage_revision(self.led())
+        rc, _, err = self.stage("new-cycle", "--reason", "lệnh mới", "--expect-revision", current)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual((self.led()["cycle"], self.led()["stage"]), ("C-003", 1))
+
     def test_approve_expected_revision_refuses_replaced_submission(self):
         self.assertEqual(self.stage("init")[0], 0)
         sha = self.submit()

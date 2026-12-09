@@ -13475,12 +13475,8 @@ STAGE_CYCLE_RE = re.compile(r"C-\d{3,}")
 STAGE_SHA_RE = COMMIT_SHA_RE  # SHA-1 hoặc SHA-256 (`--object-format=sha256`) — một định nghĩa (review #329)
 # Dòng khai của PLAN: `Giai đoạn sản phẩm: 2 (C-001)` (có thể nằm trong `> …`) — đúng MỘT dòng mỗi PLAN.
 PLAN_STAGE_RE = re.compile(r"^\s*>?\s*Giai đoạn sản phẩm:\s*([1-3])\s*\((C-\d{3,})\)", re.MULTILINE)
-STAGE_AGENT_ENV = (
-    "CLAUDECODE",
-    "CLAUDE_CODE_SESSION_ID",
-    "CODEX_THREAD_ID",
-    "AI_AGENT",
-)  # biến môi trường mà phiên agent mang
+# Biến môi trường mà phiên agent mang.
+STAGE_AGENT_ENV = ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "AI_AGENT")
 STAGE_DIFF_UNKNOWN = "(nội dung khác bản trình)"  # vân tay lệch mà diff theo SHA không chỉ ra file (hay SHA mất)
 STAGE_HUMAN_ONLY = "chỉ người duyệt — chạy ở terminal của chủ dự án, ngoài phiên agent (ADR-0058)"
 # ADR-0069 (chủ dự án 2026-11-04, D-352): xt.yaml `stage_approval: agent` → agent tự nghiệm thu giai đoạn bằng `stage approve`
@@ -14090,7 +14086,7 @@ def _stage_dispatch(
             _stage_expected(led, args.expect_revision), args.sha, by, args.note, base if lock else None
         )
     if cmd == "new-cycle":
-        return lambda led: _stage_new_cycle(led, args.reason)
+        return lambda led: _stage_new_cycle(_stage_expected(led, args.expect_revision), args.reason)
     return None
 
 
@@ -23411,6 +23407,7 @@ def build_parser() -> argparse.ArgumentParser:
     sag.add_argument("--expect-revision", help="revision từ stage status --json")
     snc = ssub.add_parser("new-cycle", allow_abbrev=False, help="chu kỳ mới (bài toán lớn) sau khi xong giai đoạn 3")
     snc.add_argument("--reason", required=True)
+    snc.add_argument("--expect-revision", help="revision từ stage status --json")
     if sibling_exists("xt_design.py"):  # ADR-0106: khách duyệt thiết kế, sổ docs/autopilot/DESIGN.json
         sag.add_argument("--design", action="store_true", help="duyệt bản thiết kế đã trình (chỉ người, ADR-0106)")
         ssd = ssub.add_parser("design-submit", allow_abbrev=False, help="trình bản thiết kế ở HEAD sạch chờ duyệt")
