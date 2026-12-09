@@ -21,6 +21,11 @@ sổ hiện tại; ID đã dùng với payload khác thì exit 2, giữ nguyên 
 vẫn bị từ chối. Reader kiểm metadata và ID trùng trong toàn lịch sử; dữ liệu schema 1 cũ không
 có trường mới tiếp tục hợp lệ, không di trú hay đổi thẩm quyền.
 
+Caller phải lưu bộ ba ID/lý do/revision nguồn vào bàn giao phiên **trước** lần gọi đầu. Khi mất phản hồi,
+đọc lại sổ để quan sát nhưng thử lại chính bộ ba đã lưu, kể cả khi sổ nay ở chu kỳ kế. Không tạo
+ID mới để bỏ qua từ chối revision cũ hoặc đổi lý do trên cùng ID; nếu có xung đột, dừng xác minh.
+`/factory` sử dụng cú pháp này ở mốc mở chu kỳ; các nhánh duyệt của agent vẫn giữ guard như cũ.
+
 Không tuyên bố trả lại nguyên văn phản hồi ban đầu: khi chu kỳ đã tiến triển, retry chỉ trả
 status mới nhất. `update_stage` có thể ghi lại cùng nội dung khi replay, nhưng không thay
 revision hay tăng lịch sử. Không có exactly-once xuyên checkout/host, không chứng minh consent
