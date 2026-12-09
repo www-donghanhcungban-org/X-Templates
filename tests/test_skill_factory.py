@@ -107,6 +107,16 @@ class FactoryEntryTest(unittest.TestCase):
                 self.assertEqual((original / rel).read_bytes(), (restored / rel).read_bytes())
             self.assertFalse((restored / ".autopilot").exists())
 
+    def test_factory_binds_stage_transitions_to_observed_revision(self):
+        """Chặn skill quay về lệnh chuyển chu kỳ từ snapshot cũ hoặc nhận cờ approve là quyền mới."""
+        for path in (CLAUDE, CODEX):
+            body = (ROOT / path).read_text(encoding="utf-8")
+            with self.subTest(path=path):
+                self.assertIn("stage new-cycle --reason <mục-tiêu> --expect-revision <stage_revision>", body)
+                self.assertIn("stage approve --sha <SHA> --note <ý-kiến> --expect-revision <stage_revision>", body)
+                self.assertIn("cờ này chưa được guard cấp cho phiên agent", body)
+                self.assertIn("revision đổi thì đọc lại", body)
+
     def test_each_stage_has_its_checks_and_handoff(self):
         """Chặn hồi quy về bản skill cũ chỉ nhắc tên hai giai đoạn sau ở cuối MVP."""
         body = (ROOT / CLAUDE).read_text(encoding="utf-8")
