@@ -236,6 +236,7 @@ class AcceptanceLockTest(unittest.TestCase):
         doc = self.ledger()
         lock._validate_records(doc, xt)
         lock_event, amendment = doc["events"]
+
         def invalid(events):
             with self.assertRaisesRegex(ValueError, "Sổ .*"):
                 lock._validate_records({**doc, "events": events}, xt)
