@@ -192,12 +192,16 @@ def next_action(base: Path, stage: Doc | None, facts: Doc, opt: Doc, env_states:
             return action(
                 "measure-baseline",
                 "coordinator",
-                "Chọn mục tiêu có số đo và ghi bộ đo perf/trial.json lên nhánh mặc định trước khi chạy /optimize.",
+                "Đối chiếu mục tiêu hiệu năng và chạy xt.py release-check --json trên ứng viên hiện tại. "
+                "Nếu perf PASS và đã đạt mục tiêu, tiếp tục các cổng giai đoạn 3 không cần diff tối ưu. "
+                "Nếu thiếu bằng chứng hoặc chưa đạt, đo baseline; chỉ khi cần phép thử mới ghi perf/trial.json và chạy /optimize.",
             )
         return action(
             "optimize",
             "coordinator",
-            "Chạy /optimize với PLAN giai đoạn 3. Dùng xt.py perf trial status để kiểm bộ đo trên đúng commit gốc trước khi chọn phép thử.",
+            "Đối chiếu mục tiêu hiệu năng và chạy xt.py release-check --json trên ứng viên hiện tại. "
+            "Nếu perf PASS và đã đạt mục tiêu, tiếp tục các cổng giai đoạn 3 không cần diff tối ưu. "
+            "Nếu chưa đạt, dùng xt.py perf trial status kiểm đúng commit gốc rồi chạy /optimize với PLAN; thiếu bằng chứng hoặc N/A không là PASS.",
         )
     step = xt.next_step(facts)
     if step["action"] == "signoff-package":

@@ -134,7 +134,12 @@ class FactoryMetricsTest(unittest.TestCase):
         self.write(xt.STAGE_LEDGER, ledger([ev("init", 1), *approve(1)], stage=2))
         self.assertEqual(self.snap()["next"]["key"]["objective"], "harden-to-signoff")
         self.write(xt.STAGE_LEDGER, ledger([ev("init", 1), *approve(1), *approve(2)], stage=3))
-        self.assertEqual(self.snap()["next"]["action"], "measure-baseline")
+        baseline = self.snap()["next"]
+        self.assertEqual(baseline["action"], "measure-baseline")
+        self.assertIn("release-check --json", baseline["reason"])
+        self.assertIn("perf PASS", baseline["reason"])
+        self.assertIn("không cần diff tối ưu", baseline["reason"])
+        self.assertEqual(xt_flow.compact_report(self.root, self.args)["next"], baseline)
         self.write("perf/trial.json", trial_config())
         self.assertEqual(self.snap()["next"]["action"], "measure-baseline")
         self.git("add", "perf/trial.json")
@@ -156,6 +161,9 @@ class FactoryMetricsTest(unittest.TestCase):
         ):
             optimized = self.snap()
         self.assertEqual(optimized["next"]["action"], "optimize")
+        self.assertIn("release-check --json", optimized["next"]["reason"])
+        self.assertIn("không cần diff tối ưu", optimized["next"]["reason"])
+        self.assertIn("N/A không là PASS", optimized["next"]["reason"])
         trial = optimized["metrics"]["optimization"]
         self.assertEqual((trial["target"], trial["recorded_trials"], trial["recorded_kept"]), ("primary <= -20%", 2, 1))
         self.assertEqual(trial["primary_changes"][0]["change_pct"], -25.0)
