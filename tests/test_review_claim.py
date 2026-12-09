@@ -170,8 +170,8 @@ class ReviewClaimTest(unittest.TestCase):
         for raw in (
             json.dumps({"7": good, "8": None}),
             json.dumps({"7": good, "08": good}),
-            '{"7": ' + encoded + ', "7": ' + encoded + '}',
-            '{"7": ' + encoded.replace('"id":', '"id": "ignored", "id":', 1) + '}',
+            '{"7": ' + encoded + ', "7": ' + encoded + "}",
+            '{"7": ' + encoded.replace('"id":', '"id": "ignored", "id":', 1) + "}",
         ):
             with self.subTest(raw=raw):
                 self.path.write_text(raw, encoding="utf-8")
