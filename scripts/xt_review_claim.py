@@ -17,17 +17,31 @@ HEAD_RE = re.compile(r"[0-9a-f]{40}")
 ID_RE = re.compile(r"[0-9a-f]{32}")
 
 
+def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    data: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in data:
+            raise ValueError("duplicate JSON key")
+        data[key] = value
+    return data
+
+
 def _load(path: Path) -> dict[str, Any]:
     if path.is_symlink():
         raise OSError(f"{path.name}: symlink")
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_object)
     except FileNotFoundError:
         return {}
     except (ValueError, RecursionError) as exc:
         raise OSError(f"{path.name}: invalid JSON") from exc
     if not isinstance(data, dict):
         raise OSError(f"{path.name}: expected object")
+    # A write replaces the entire store, so validate every entry, not just the requested PR.
+    for key in data:
+        if not PR_RE.fullmatch(key):
+            raise OSError(f"{path.name}: invalid PR key")
+        _entry(data, key)
     return data
 
 

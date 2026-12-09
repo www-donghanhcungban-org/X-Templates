@@ -163,6 +163,25 @@ class ReviewClaimTest(unittest.TestCase):
             claims.reserve(xt, self.base, "7", HEAD)
         self.assertEqual(outside.read_text(), "{}")
 
+    def test_invalid_unrelated_claim_or_duplicate_keys_never_rewrite_store(self):
+        first = claims.reserve(xt, self.base, "7", HEAD)
+        good = json.loads(self.path.read_text())["7"]
+        encoded = json.dumps(good)
+        for raw in (
+            json.dumps({"7": good, "8": None}),
+            json.dumps({"7": good, "08": good}),
+            '{"7": ' + encoded + ', "7": ' + encoded + "}",
+            '{"7": ' + encoded.replace('"id":', '"id": "ignored", "id":', 1) + "}",
+        ):
+            with self.subTest(raw=raw):
+                self.path.write_text(raw, encoding="utf-8")
+                with self.assertRaises(OSError):
+                    claims.reserve(xt, self.base, "9", OTHER_HEAD)
+                with self.assertRaises(OSError):
+                    claims.release(xt, self.base, "7", first["id"])
+                self.assertEqual(self.path.read_text(encoding="utf-8"), raw)
+        self.load.assert_not_called()
+
     def test_parser_registration(self):
         parser = argparse.ArgumentParser()
         claims.add_parsers(parser.add_subparsers(dest="pr_cmd", required=True), xt)
