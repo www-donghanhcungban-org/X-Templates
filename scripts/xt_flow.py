@@ -152,22 +152,55 @@ def _completed_step(base: Path, env_states: Doc) -> tuple[str, str, str]:
     )
 
 
-def next_action(base: Path, stage: Doc | None, facts: Doc, opt: Doc, env_states: Doc) -> Doc:
-    def action(name: str, owner: str, reason: str) -> Doc:
-        return {"action": name, "owner": owner, "reason": reason, "missing": []}
+def _flow_action(name: str, owner: str, reason: str) -> Doc:
+    return {"action": name, "owner": owner, "reason": reason, "missing": []}
 
+
+def _stage3_action(facts: Doc, opt: Doc) -> Doc:
+    release = facts.get("release_snapshot")
+    if (
+        release is not None
+        and release["head"] == facts["head"]
+        and release["reported_tree"] == "PASS"
+        and release["reported_perf"] == "PASS"
+    ):
+        return _flow_action(
+            "check-stage3-readiness",
+            "coordinator",
+            "Báo cáo release đã đối chiếu ứng viên ghi perf PASS; chưa xác minh lại phép đo hay mục tiêu. "
+            "Kiểm mục tiêu, bằng chứng perf và mọi cổng giai đoạn 3. Nếu đạt, trình đúng ứng viên "
+            "không cần diff tối ưu; nếu chưa đạt, đo lại hoặc chạy /optimize. Không tự duyệt.",
+        )
+    if not opt["config_blob_at_head"]:
+        return _flow_action(
+            "measure-baseline",
+            "coordinator",
+            "Đối chiếu mục tiêu hiệu năng và chạy xt.py release-check --json trên ứng viên hiện tại. "
+            "Nếu perf PASS và đã đạt mục tiêu, tiếp tục các cổng giai đoạn 3 không cần diff tối ưu. "
+            "Nếu thiếu bằng chứng hoặc chưa đạt, đo baseline; chỉ khi cần phép thử mới ghi perf/trial.json và chạy /optimize.",
+        )
+    return _flow_action(
+        "optimize",
+        "coordinator",
+        "Đối chiếu mục tiêu hiệu năng và chạy xt.py release-check --json trên ứng viên hiện tại. "
+        "Nếu perf PASS và đã đạt mục tiêu, tiếp tục các cổng giai đoạn 3 không cần diff tối ưu. "
+        "Nếu chưa đạt, dùng xt.py perf trial status kiểm đúng commit gốc rồi chạy /optimize với PLAN; thiếu bằng chứng hoặc N/A không là PASS.",
+    )
+
+
+def next_action(base: Path, stage: Doc | None, facts: Doc, opt: Doc, env_states: Doc) -> Doc:
     if stage is None:
-        return action(
+        return _flow_action(
             "stage-init",
             "coordinator",
             "Dự án mới chạy xt.py stage init. Dự án đang vận hành cần chủ dự án xác định giai đoạn để adopt.",
         )
     if stage["status"] == "completed":
-        return action(*_completed_step(base, env_states))
+        return _flow_action(*_completed_step(base, env_states))
     if stage["status"] == "awaiting_approval":
         observed = facts["stage"]
         if observed["changed"] != []:
-            return action(
+            return _flow_action(
                 "check-submission",
                 "coordinator",
                 "Chưa xác nhận được cây hiện tại khớp bản đã nộp. Đối chiếu xt.py stage status; nếu đã đổi, mở lại và trình đúng bản.",
@@ -176,36 +209,22 @@ def next_action(base: Path, stage: Doc | None, facts: Doc, opt: Doc, env_states:
         if keys.get(xt.STAGE_APPROVAL_KEY) == xt.STAGE_AGENT_BY and stage["stage"] <= 1 + xt._ceiling(
             "stage_approval_max", keys
         ):
-            return action(
+            return _flow_action(
                 "check-approval-policy",
                 "coordinator",
                 f"Bản {observed['sha']} đang chờ. Đối chiếu tiêu chí giai đoạn {stage['stage']}, rồi chạy "
                 f"xt.py stage approve --sha {observed['sha']} --note <bằng chứng>. Lệnh sẽ đọc quyền ở nhánh chính và kiểm đúng ứng viên.",
             )
-        return action(
+        return _flow_action(
             "review-submission",
             "project-owner",
             f"Đối chiếu tiêu chí với bản {observed['sha']}. Duyệt đúng SHA hoặc yêu cầu sửa. Báo cáo offline không xác minh quyền tự duyệt từ remote.",
         )
     if stage["stage"] == 3 and facts["verdict"]["verdict"] == "inactive":
-        if not opt["config_blob_at_head"]:
-            return action(
-                "measure-baseline",
-                "coordinator",
-                "Đối chiếu mục tiêu hiệu năng và chạy xt.py release-check --json trên ứng viên hiện tại. "
-                "Nếu perf PASS và đã đạt mục tiêu, tiếp tục các cổng giai đoạn 3 không cần diff tối ưu. "
-                "Nếu thiếu bằng chứng hoặc chưa đạt, đo baseline; chỉ khi cần phép thử mới ghi perf/trial.json và chạy /optimize.",
-            )
-        return action(
-            "optimize",
-            "coordinator",
-            "Đối chiếu mục tiêu hiệu năng và chạy xt.py release-check --json trên ứng viên hiện tại. "
-            "Nếu perf PASS và đã đạt mục tiêu, tiếp tục các cổng giai đoạn 3 không cần diff tối ưu. "
-            "Nếu chưa đạt, dùng xt.py perf trial status kiểm đúng commit gốc rồi chạy /optimize với PLAN; thiếu bằng chứng hoặc N/A không là PASS.",
-        )
+        return _stage3_action(facts, opt)
     step = xt.next_step(facts)
     if step["action"] == "signoff-package":
-        return action(
+        return _flow_action(
             "review-release",
             "project-owner",
             "Ảnh chụp nghiệm thu khớp ứng viên. Chạy lại xt.py release-check --json và đối chiếu các mục chờ người trước khi ký.",
@@ -285,7 +304,11 @@ def bind_release_document(base: Path, doc: Any) -> Doc:
         prior = by_id.get(now["id"], {})
         if (prior.get("result"), prior.get("level")) != (now["result"], now["level"]):
             raise ValueError(f"Hàng {now['id']} đã đổi sau khi ghi báo cáo; chạy lại release-check")
-    return {key: doc[key] for key in ("head", "fails", "human", "verdict")}
+    return {
+        **{key: doc[key] for key in ("head", "fails", "human", "verdict")},
+        "reported_tree": tree["result"],
+        "reported_perf": by_id["perf"]["result"],
+    }
 
 
 ESCAPE_WINDOW_DAYS = 14  # cửa sổ quan sát lỗi lọt sau merge (SPEC-slice-ledger §2.4)
@@ -905,6 +928,7 @@ def _flow_inputs(base: Path, args: argparse.Namespace) -> tuple[Doc | None, Doc 
     release = {"release": bound_release(base, args.release)}
     objective = xt.NEXT_STEP_OBJECTIVES[int(bool(stage and stage["stage"] == 2))]
     facts = xt.next_step_facts(base, state or {}, xt.AUDIT_STATUS_DEFAULT, prs, objective, release, offline=True)
+    facts["release_snapshot"] = release["release"]
     current = {k: stage[k] for k in ("cycle", "stage", "status")} if stage else None
     observed = facts["stage"]
     if current != ({k: observed.get(k) for k in ("cycle", "stage", "status")} if observed else None):
