@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- [ADR-0154](docs/adr/0154-compact-cycle-request-resume.md): `xt_flow.py --compact` thêm `stage_cycle_request` (cycle, request-id, reason, expected revision) từ sự kiện mở chu kỳ hiện tại để đối chiếu retry sau ngắt phiên; sổ cũ hoặc chu kỳ mở không có ID trả `null`. Không dựng lịch sử đầy đủ, không suy consent/quyền remote hoặc thay đổi writer, gate. Đồng bộ `/factory` và test hồi quy. **Dự án đích:** nhận qua installer khi cập nhật khung.
+
 - [ADR-0153](docs/adr/0153-new-cycle-request-id.md): `stage new-cycle` hỗ trợ `--request-id` tùy chọn đi cùng `--expect-revision`; retry cùng ID, lý do và ảnh nguồn không tạo thêm sự kiện hay mở chu kỳ khác, payload xung đột bị từ chối. `/factory` lưu bộ ba trước khi gửi, giữ nguyên khi mất phản hồi. Lịch sử STAGE schema 1 ghi metadata tùy chọn có kiểm trùng; thêm module, installer, zipapp, typecheck và hồi quy. Không đổi quyền/guard hay khóa xuyên checkout. **Dự án đích:** cập nhật khung để dùng cờ mới.
 
 - Đồng bộ `/factory` và bản gương Agent Skills: dùng revision sổ khi mở chu kỳ mới và khi người duyệt MVP; ghi rõ agent chỉ chạy dạng lệnh `stage approve` được guard cho phép, không vượt quyền qua cờ mới. Thêm kiểm hồi quy hướng dẫn theo đúng CLI. **Dự án đích:** nhận khi cập nhật khung.
