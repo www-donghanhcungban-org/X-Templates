@@ -32,6 +32,7 @@ ARTIFACT_SCRIPTS = (
     "xt.py",
     "xt_adapter.py",
     "xt_flow.py",
+    "xt_stage_requests.py",
     "xt_acceptance.py",
     "xt_ops_setup.py",
     "xt_release_ops.py",

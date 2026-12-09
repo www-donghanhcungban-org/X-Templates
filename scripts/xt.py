@@ -13640,7 +13640,7 @@ def stage_problem(led: Any) -> str:
         isinstance(sub, dict) and bool(STAGE_SHA_RE.fullmatch(str(sub.get("sha", ""))))
     ):
         return "`submitted.sha` (SHA đầy đủ, 40/64 hex) phải có đúng khi `awaiting_approval`"
-    return _stage_history_problem(led)
+    return _stage_history_problem(led) or _sibling_imports("xt_stage_requests").history_problem(led)
 
 
 def read_stage(base: Path) -> Optional[Dict[str, Any]]:
@@ -14086,7 +14086,9 @@ def _stage_dispatch(
             _stage_expected(led, args.expect_revision), args.sha, by, args.note, base if lock else None
         )
     if cmd == "new-cycle":
-        return lambda led: _stage_new_cycle(_stage_expected(led, args.expect_revision), args.reason)
+        return lambda led: _sibling_imports("xt_stage_requests").new_cycle(
+            sys.modules[__name__], led, args.reason, args.request_id, args.expect_revision
+        )
     return None
 
 
@@ -23408,6 +23410,7 @@ def build_parser() -> argparse.ArgumentParser:
     snc = ssub.add_parser("new-cycle", allow_abbrev=False, help="chu kỳ mới (bài toán lớn) sau khi xong giai đoạn 3")
     snc.add_argument("--reason", required=True)
     snc.add_argument("--expect-revision", help="revision từ stage status --json")
+    snc.add_argument("--request-id", help="ID ổn định của lượt mở chu kỳ; cần --expect-revision")
     if sibling_exists("xt_design.py"):  # ADR-0106: khách duyệt thiết kế, sổ docs/autopilot/DESIGN.json
         sag.add_argument("--design", action="store_true", help="duyệt bản thiết kế đã trình (chỉ người, ADR-0106)")
         ssd = ssub.add_parser("design-submit", allow_abbrev=False, help="trình bản thiết kế ở HEAD sạch chờ duyệt")

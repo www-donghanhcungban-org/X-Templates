@@ -972,6 +972,7 @@ def install_framework(xt_dir: Path, label: str | None, repo: object = None) -> s
     optional_scripts = (
         "xt_adapter.py",
         "xt_flow.py",
+        "xt_stage_requests.py",
         "xt_acceptance.py",
         "xt_ops_setup.py",
         "xt_release_ops.py",
