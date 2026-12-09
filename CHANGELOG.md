@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Đồng bộ `/factory` và bản gương Agent Skills: dùng revision sổ khi mở chu kỳ mới và khi người duyệt MVP; ghi rõ agent chỉ chạy dạng lệnh `stage approve` được guard cho phép, không vượt quyền qua cờ mới. Thêm kiểm hồi quy hướng dẫn theo đúng CLI. **Dự án đích:** nhận khi cập nhật khung.
+
 - [ADR-0152](docs/adr/0152-new-cycle-expected-revision.md): `stage new-cycle` nhận `--expect-revision` tùy chọn, kiểm dưới `state.lock` để phiên cũ không mở nhầm chu kỳ khác đã hoàn tất. Giữ lệnh cũ tương thích; không đổi schema, quyền, guard hoặc gate. **Dự án đích:** nhận khi cập nhật khung.
 
 - [ADR-0151](docs/adr/0151-approval-expected-revision.md): `stage approve` nhận `--expect-revision` tùy chọn của sổ sản phẩm, kiểm dưới khóa và vẫn đòi quyền/tiêu chí/SHA như cũ; từ chối kết hợp `--design`. Guard không đổi: dạng cờ mới chưa cho agent qua guard. **Dự án đích:** nhận khi cập nhật khung.
