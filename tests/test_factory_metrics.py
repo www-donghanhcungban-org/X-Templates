@@ -264,6 +264,7 @@ class FactoryMetricsTest(unittest.TestCase):
             self.assertEqual(doc["next"], full["next"])
             self.assertEqual(doc["stage"], full["stage"])
             self.assertEqual(doc["stage_revision"], xt._stage_revision(xt.read_stage(self.root)))
+            self.assertIsNone(doc["stage_cycle_request"])
             self.assertNotIn("history", doc)
             self.assertNotIn("history", doc["submission"] or {})
             self.assertIsNone(doc["user_step"])
@@ -274,6 +275,53 @@ class FactoryMetricsTest(unittest.TestCase):
             self.assertEqual(doc["audit_errors"], [])
             self.assertNotIn("metrics", doc)
             self.assertEqual({p: p.read_bytes() for p in self.root.rglob("*") if p.is_file()}, before)
+
+    def test_compact_reports_only_current_cycle_retry_identity(self):
+        """Đọc ID/reason/revision của cycle hiện tại; không suy consent hoặc mượn ID cycle cũ."""
+        previous = completed()
+        old_revision = xt._stage_revision(previous)
+        opening = ev(
+            "init", 1, "C-002", reason="phiên bản mới", request_id="cycle-002", expected_revision=old_revision
+        )
+        current = ledger([*previous["history"], opening], cycle="C-002", stage=1)
+        self.assertEqual(xt.stage_problem(current), "")
+        self.write(xt.STAGE_LEDGER, current)
+        observed = xt_flow.compact_report(self.root, self.args)
+        want = {
+            "cycle": "C-002",
+            "request_id": "cycle-002",
+            "reason": "phiên bản mới",
+            "expected_revision": old_revision,
+        }
+        self.assertEqual(observed["stage_cycle_request"], want)
+        self.assertEqual(observed["stage_revision"], xt._stage_revision(current))
+        self.assertIsNone(observed["user_step"])
+        self.assertFalse(observed["remote_authority_verified"])
+        self.assertNotIn("history", observed)
+
+        finished = ledger(
+            [
+                *current["history"],
+                *approve(1, cycle="C-002"),
+                *approve(2, cycle="C-002"),
+                *approve(3, cycle="C-002"),
+            ],
+            cycle="C-002",
+            stage=3,
+            status="completed",
+        )
+        self.assertEqual(xt.stage_problem(finished), "")
+        self.write(xt.STAGE_LEDGER, finished)
+        self.assertEqual(xt_flow.compact_report(self.root, self.args)["stage_cycle_request"], want)
+
+        later = ledger(
+            [*finished["history"], ev("init", 1, "C-003", reason="lệnh cũ")],
+            cycle="C-003",
+            stage=1,
+        )
+        self.assertEqual(xt.stage_problem(later), "")
+        self.write(xt.STAGE_LEDGER, later)
+        self.assertIsNone(xt_flow.compact_report(self.root, self.args)["stage_cycle_request"])
 
     def test_compact_rejects_revision_changed_with_same_stage(self):
         before = ledger()
