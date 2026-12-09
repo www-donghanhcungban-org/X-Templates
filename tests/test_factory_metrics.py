@@ -321,6 +321,12 @@ class FactoryMetricsTest(unittest.TestCase):
         self.write(xt.STAGE_LEDGER, later)
         self.assertIsNone(xt_flow.compact_report(self.root, self.args)["stage_cycle_request"])
 
+        adopted = ledger([ev("adopt", 2, by="owner", evidence="legacy")], stage=2)
+        self.assertEqual(xt.stage_problem(adopted), "")
+        self.write(xt.STAGE_LEDGER, adopted)
+        self.assertIsNone(xt_flow.compact_report(self.root, self.args)["stage_cycle_request"])
+        self.assertIsNone(xt_flow.current_cycle_request({"cycle": "C-003", "history": [opening]}))
+
     def test_compact_rejects_revision_changed_with_same_stage(self):
         before = ledger()
         self.write(xt.STAGE_LEDGER, before)
