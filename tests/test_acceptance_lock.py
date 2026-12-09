@@ -224,6 +224,61 @@ class AcceptanceLockTest(unittest.TestCase):
         self.assertEqual(xt.loop_stats(self.base)["acceptance_amendments"], 1)
         self.cli("check")
 
+    def test_amend_history_rejects_unverified_and_replayed_events(self):
+        """Reader không tính amend thiếu nguồn/reviewer/decision là nghiệm thu hợp lệ."""
+        log = "docs/autopilot/DECISIONS.md"
+        self.write(log, "### D-001 · 2020-01-01T00:00:00+00:00\nA-001\n")
+        self.report(False)
+        self.create("--existing", "D-001")
+        self.write(self.case, "# S-101 sửa theo quyết định\n")
+        self.write(log, f"### D-003 · {xt.now_iso()}\nSửa A-001\n")
+        self.amend("D-003")
+        doc = self.ledger()
+        lock._validate_records(doc, xt)
+        lock_event, amendment = doc["events"]
+
+        def invalid(events):
+            with self.assertRaisesRegex(ValueError, "Sổ .*"):
+                lock._validate_records({**doc, "events": events}, xt)
+
+        invalid([lock_event, lock_event, amendment])
+        invalid([amendment, lock_event])
+        invalid([])
+        # now_iso chỉ chính xác tới giây; giả lập lock cũ hơn để kiểm mất amend cuối.
+        invalid([{**lock_event, "at": "2020-01-01T00:00:00+00:00"}])
+        for field, value in (
+            ("decision", None),
+            ("decision", "D-wrong"),
+            ("reviewer", None),
+            ("reviewer", ""),
+            ("by", "other-person"),
+            ("why", None),
+            ("why", ""),
+            ("previous", None),
+            ("previous", {**amendment["previous"], "id": "A-999"}),
+            ("previous", {**amendment["previous"], "locked_at": "1900-01-01T00:00:00+00:00"}),
+            ("previous", {**amendment["previous"], "author": 19}),
+            ("at", None),
+            ("at", "not-a-date"),
+        ):
+            with self.subTest(field=field, value=value):
+                invalid([lock_event, {**amendment, field: value}])
+        invalid([lock_event, {**amendment, "by": lock_event["by"], "reviewer": lock_event["by"]}])
+        # Hai amend thật có snapshot nối tiếp hợp lệ, kể cả khi timestamp khác nhau.
+        self.write(self.case, "# S-101 sửa lần hai\n")
+        self.write(log, f"### D-003 · {amendment['at']}\nSửa A-001\n### D-004 · {xt.now_iso()}\nSửa lại A-001\n")
+        self.amend("D-004", reviewer="reviewer-next")
+        second_doc = self.ledger()
+        lock._validate_records(second_doc, xt)
+        first_lock, first_amend, second_amend = second_doc["events"]
+        replay = {**second_amend, "decision": first_amend["decision"]}
+        with self.assertRaisesRegex(ValueError, "dùng lại quyết định amend"):
+            lock._validate_records({**second_doc, "events": [first_lock, first_amend, replay]}, xt)
+
+        altered = {**doc, "events": [lock_event, {**amendment, "reviewer": ""}]}
+        self.write(lock.LEDGER, json.dumps(altered))
+        self.assertFalse(json.loads(self.cli("check", "--json", code=1))["ok"])
+
     def test_plan_requires_each_approved_spec(self):
         self.create()
         self.write(
