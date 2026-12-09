@@ -14,8 +14,8 @@ thiếu quyết định, người rà, lý do hoặc bản trước vẫn có th
 Giữ schema 1 và writer `acceptance lock/amend` hiện có. Reader xác nhận mỗi khoá có
 đúng một sự kiện `lock`, đến trước mọi `amend`. Mỗi `amend` có quyết định `D-NNN`
 không lặp trên cùng khoá, reviewer không rỗng khớp actor, lý do không rỗng, snapshot
-trước đó cùng ID và tác giả khác reviewer, timestamp hợp lệ. Timestamp của sự kiện
-cuối mỗi khoá phải khớp `locked_at` của hàng hiện tại. Bản `lock` gốc không cần
+trước đó cùng ID, `locked_at` khớp sự kiện ngay trước và tác giả khác reviewer,
+timestamp hợp lệ. Timestamp của sự kiện cuối mỗi khoá phải khớp `locked_at` của hàng hiện tại. Bản `lock` gốc không cần
 trường mới; sổ do writer hiện hành tạo vẫn hợp lệ.
 
 Đây chỉ là kiểm **nhất quán nội bộ**, không xác thực danh tính GitHub, consent hoặc

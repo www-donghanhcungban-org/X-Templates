@@ -237,6 +237,7 @@ def _validate_events(doc: dict[str, Any], ids: set[str], core: ModuleType) -> No
             or not why.strip()
             or not isinstance(previous, dict)
             or previous.get("id") != rid
+            or previous.get("locked_at") != latest[rid].get("at")
             or not isinstance(previous.get("author"), str)
             or reviewer == previous["author"]
             or not isinstance(event.get("at"), str)

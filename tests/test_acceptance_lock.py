@@ -236,9 +236,6 @@ class AcceptanceLockTest(unittest.TestCase):
         doc = self.ledger()
         lock._validate_records(doc, xt)
         lock_event, amendment = doc["events"]
-        # now_iso chỉ chính xác tới giây; tách mốc cũ để test xóa event cuối không phụ thuộc tốc độ CI.
-        lock_event["at"] = "2020-01-01T00:00:00+00:00"
-
         def invalid(events):
             with self.assertRaisesRegex(ValueError, "Sổ .*"):
                 lock._validate_records({**doc, "events": events}, xt)
@@ -246,7 +243,8 @@ class AcceptanceLockTest(unittest.TestCase):
         invalid([lock_event, lock_event, amendment])
         invalid([amendment, lock_event])
         invalid([])
-        invalid([lock_event])
+        # now_iso chỉ chính xác tới giây; giả lập lock cũ hơn để kiểm mất amend cuối.
+        invalid([{**lock_event, "at": "2020-01-01T00:00:00+00:00"}])
         invalid([lock_event, amendment, amendment])
         for field, value in (
             ("decision", None),
@@ -258,6 +256,7 @@ class AcceptanceLockTest(unittest.TestCase):
             ("why", ""),
             ("previous", None),
             ("previous", {**amendment["previous"], "id": "A-999"}),
+            ("previous", {**amendment["previous"], "locked_at": "1900-01-01T00:00:00+00:00"}),
             ("previous", {**amendment["previous"], "author": 19}),
             ("at", None),
             ("at", "not-a-date"),
