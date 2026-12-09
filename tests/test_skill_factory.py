@@ -112,7 +112,7 @@ class FactoryEntryTest(unittest.TestCase):
         for path in (CLAUDE, CODEX):
             body = (ROOT / path).read_text(encoding="utf-8")
             with self.subTest(path=path):
-                self.assertIn("stage new-cycle --reason <mục-tiêu> --expect-revision <stage_revision>", body)
+                self.assertIn("stage new-cycle --reason <mục-tiêu> --request-id <request_id> --expect-revision <stage_revision>", body)
                 self.assertIn("stage approve --sha <SHA> --note <ý-kiến> --expect-revision <stage_revision>", body)
                 self.assertIn("cờ này chưa được guard cấp cho phiên agent", body)
                 self.assertIn("revision đổi thì đọc lại", body)
