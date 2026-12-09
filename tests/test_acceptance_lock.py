@@ -246,7 +246,6 @@ class AcceptanceLockTest(unittest.TestCase):
         invalid([])
         # now_iso chỉ chính xác tới giây; giả lập lock cũ hơn để kiểm mất amend cuối.
         invalid([{**lock_event, "at": "2020-01-01T00:00:00+00:00"}])
-        invalid([lock_event, amendment, amendment])
         for field, value in (
             ("decision", None),
             ("decision", "D-wrong"),
@@ -265,6 +264,17 @@ class AcceptanceLockTest(unittest.TestCase):
             with self.subTest(field=field, value=value):
                 invalid([lock_event, {**amendment, field: value}])
         invalid([lock_event, {**amendment, "by": lock_event["by"], "reviewer": lock_event["by"]}])
+        # Hai amend thật có snapshot nối tiếp hợp lệ, kể cả khi timestamp khác nhau.
+        self.write(self.case, "# S-101 sửa lần hai\n")
+        self.write(log, f"### D-003 · {amendment['at']}\nSửa A-001\n### D-004 · {xt.now_iso()}\nSửa lại A-001\n")
+        self.amend("D-004", reviewer="reviewer-next")
+        second_doc = self.ledger()
+        lock._validate_records(second_doc, xt)
+        first_lock, first_amend, second_amend = second_doc["events"]
+        replay = {**second_amend, "decision": first_amend["decision"]}
+        with self.assertRaisesRegex(ValueError, "dùng lại quyết định amend"):
+            lock._validate_records({**second_doc, "events": [first_lock, first_amend, replay]}, xt)
+
         altered = {**doc, "events": [lock_event, {**amendment, "reviewer": ""}]}
         self.write(lock.LEDGER, json.dumps(altered))
         self.assertFalse(json.loads(self.cli("check", "--json", code=1))["ok"])
