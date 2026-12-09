@@ -280,9 +280,7 @@ class FactoryMetricsTest(unittest.TestCase):
         """Đọc ID/reason/revision của cycle hiện tại; không suy consent hoặc mượn ID cycle cũ."""
         previous = completed()
         old_revision = xt._stage_revision(previous)
-        opening = ev(
-            "init", 1, "C-002", reason="phiên bản mới", request_id="cycle-002", expected_revision=old_revision
-        )
+        opening = ev("init", 1, "C-002", reason="phiên bản mới", request_id="cycle-002", expected_revision=old_revision)
         current = ledger([*previous["history"], opening], cycle="C-002", stage=1)
         self.assertEqual(xt.stage_problem(current), "")
         self.write(xt.STAGE_LEDGER, current)
