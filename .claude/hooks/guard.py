@@ -335,37 +335,49 @@ def _worktree_evidence(rel: str, root: str) -> bool:
     pres = ["/".join(parts[:i]) or "/" for i, p in enumerate(parts) if p == ".autopilot"]
     tops = itertools.chain(pres, (t for pre in pres if GLOB_RE.search(pre) for t in globmod.iglob(pre)))
     mine = _git_common(os.path.dirname(_project_dotgit(root))) if parts else ""
-    commons = (_git_common(t) for t in itertools.islice(tops, OUTSIDE_SCAN_MAX))
-    return bool(mine) and any(g == mine or not g and _new_tree_cmd(root, mine) for g in commons)
+    commons = ((t, _git_common(t)) for t in itertools.islice(tops, OUTSIDE_SCAN_MAX))
+    return bool(mine) and any(g == mine or not g and _tree_hit(t, root, mine) for t, g in commons)
 
 
-def _new_tree_cmd(root: str, mine: str) -> bool:
+def _tree_hit(top: str, root: str, mine: str) -> bool:
+    """Gốc `top` chưa là repo: lệnh dựng cây chắc (`/`), hay `top` nằm dưới một đối số của mv/cp/ln hoặc đối số nằm dưới
+    `top/.git` (AUD-HAR-887: cây dời/chép mang symlink, worktree lồng); thành phần có glob coi như khớp mọi tên."""
+    lit, glob = re.subn(r"/[^/]*[*?\[].*", "", top)
+    lit = _realpath_safe(lit or "/")
+    tip = lit if glob else lit + "/.git"
+    return any(p == d or p.startswith(d.rstrip("/") + "/") for d in _new_tree_cmd(root, mine) for p in (lit, tip))
+
+
+def _new_tree_cmd(root: str, mine: str) -> Tuple[str, ...]:
     """T-5295 (AUD-HAR-670/671/672, D-611): lệnh (mọi tầng `SHADOW`) dựng được gốc worktree cùng `git-common-dir` mà lúc
     guard xét chưa có — danh sách ĐÓNG: chữ `worktree add|move`/`alias.` ở bất kỳ tầng nào (như base, kể cả lệnh in: phép
-    nới "tầng dữ liệu" đã bỏ sau ba lượt rà) hay một lệnh đơn `_tree_maker`. Chỉ tính khi có gốc chưa là repo; nhớ trong một quyết định (`CWDS_MEMO`, khoá theo
+    nới "tầng dữ liệu" đã bỏ sau ba lượt rà) hay một lệnh đơn `_tree_maker`: trả `/` (mọi gốc) cùng đường thật các đối
+    số mv/cp/ln. Chỉ tính khi có gốc chưa là repo; nhớ trong một quyết định (`CWDS_MEMO`, khoá theo
     `root`, `mine` và các tầng `SHADOW`) — mỗi đích `.autopilot/` không phân tích lại cả lệnh."""
     memo, key = CWDS_MEMO.get(), (("\0new-tree", root, mine, *SHADOW.get(), "\0", *TREE_CWDS.get()), (), None)
     if memo is not None and key in memo:
-        return bool(memo[key])
-    found = any(_new_tree_layer(c, root, mine) for c in SHADOW.get())
+        return cast(Tuple[str, ...], memo[key])
+    found = tuple(d for c in SHADOW.get() for d in _new_tree_layer(c, root, mine))
     if memo is not None:
         memo[key] = found
     return found
 
 
-def _new_tree_layer(c: str, root: str, mine: str) -> bool:
+def _new_tree_layer(c: str, root: str, mine: str) -> List[str]:
     """Một tầng `c` của `_new_tree_cmd`."""
     if WORKTREE_NEW_RE.search(re.sub(r"[\"'\\]", "", c)):
-        return True
+        return ["/"]
     argvs = [a for a in _nested_argvs(c, 0) if a]
     moved = any(_strip_prefixes(a)[:1] in (["cd"], ["pushd"], ["popd"]) for a in argvs)  # cả `command cd` (847)
-    return any(_tree_maker(a, root, mine, moved) for a in argvs)
+    return [d for a in argvs for d in _tree_maker(a, root, mine, moved)]
 
 
-def _tree_maker(a: List[str], root: str, mine: str, moved: bool) -> bool:
+def _tree_maker(a: List[str], root: str, mine: str, moved: bool) -> List[str]:
     """Git (cả dạng gạch nối `git-worktree` mà `_git_words` biết) có lệnh con ngoài tập ĐÓNG `TREE_GIT` (T-5326: `bisect
-    run`, alias, `$x`; 64 từ chưa thấy lệnh con → tính) hay `worktree` với việc ngoài `WORKTREE_READ`; mv/cp/rsync/ln
-    chép/dời cây cùng repo, đối số chưa giải (cả đối số tương đối của `ln -s`) hay quá `OUTSIDE_SCAN_MAX` (`_same_tree`)."""
+    run`, alias, `$x`; 64 từ chưa thấy lệnh con → tính), `-c`/`--config-env` đặt `core.hooksPath` hay khoá động (885)
+    hay `worktree` với việc ngoài `WORKTREE_READ`; mv/cp/rsync/ln chép/dời cây cùng repo, đối số chưa giải (cả đối số
+    tương đối của `ln -s`, `-t DIR`) hay quá `OUTSIDE_SCAN_MAX` (`_same_tree`) → `["/"]`; không thì đường thật các
+    đối số mv/cp/ln (`_tree_hit`)."""
     names = [posixpath.basename(w) for w in a]
     cp = next((i for i, n in enumerate(names) if n in ("mv", "cp", "rsync", "ln")), len(a))
     words = [x for x in a[cp + 1 :] if x[:1] != "-"]
@@ -373,9 +385,13 @@ def _tree_maker(a: List[str], root: str, mine: str, moved: bool) -> bool:
     gits = [[*_strip_git_global_opts(a[i : i + 64])[1:], "?"[: len(a) > i + 64]] for i in ix]
     acts = [next((w for w in g[1:] if w[:1] != "-"), "") * (g[0] == "worktree") for g in gits]
     bad = any(g[0] and g[0] not in TREE_GIT for g in gits) or any(w not in WORKTREE_READ for w in acts)
+    cfg = [v for i in ix for o, v in _git_globals(a[i : i + 64]) if o in GIT_CONFIG_OPTS]
+    bad = bad or any(re.match(r"core\.hookspath(?:=|$)|[^=]*[$`]", v, re.I) for v in cfg)  # AUD-HAR-885
     sym = names[cp : cp + 1] == ["ln"] and any(re.fullmatch(r"-[^-]*s.*|--sy.*", w) for w in a[cp + 1 :])  # 882
-    bad = bad or _tree_unknown(a)
-    return bad or len(words) > OUTSIDE_SCAN_MAX or any(_same_tree(x, root, mine, moved or sym) for x in words)
+    bad = bad or _tree_unknown(a) or any(re.fullmatch(r"-[^-]*t.*|--t.*", w) for w in a[cp + 1 :])  # 887: `-t DIR`
+    if bad or len(words) > OUTSIDE_SCAN_MAX or any(_same_tree(x, root, mine, moved or sym) for x in words):
+        return ["/"]
+    return [_realpath_safe(os.path.join(d, os.path.expanduser(x))) for x in words for d in (root, *TREE_CWDS.get())]
 
 
 def _tree_unknown(a: List[str]) -> bool:
@@ -11017,7 +11033,7 @@ WORKTREE_READ = frozenset({"", "list", "prune", "lock", "unlock", "remove"})  # 
 TREE_NAMES = "echo printf cat tee true false test [ [[ : mkdir touch ls pwd rm rmdir grep head tail wc date sleep"
 TREE_NAMES += " read export unset exit for fi done esac cd pushd popd git mv cp ln"  # T-5326: bỏ sort, rsync
 TREE_KNOWN = frozenset(p + n for n in TREE_NAMES.split() for p in ("", "/bin/", "/usr/bin/"))
-TREE_GIT = {*"status log diff show rev-parse ls-files add commit init branch tag checkout switch worktree".split()}
+TREE_GIT = frozenset("status log diff show rev-parse ls-files add commit init branch tag worktree".split())  # 886
 
 
 def _glob_wipes_root(base: str, pat: str, deeper: bool, root: str) -> bool:
