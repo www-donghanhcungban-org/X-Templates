@@ -87,6 +87,18 @@ class ReviewClaimTest(unittest.TestCase):
                 self.assertEqual((rc, result["status"]), (1, expected))
                 self.assertEqual(json.loads(self.path.read_text()), {})
 
+    def test_stale_base_policy_blocks_claim_before_model_and_allows_fresh_retry(self):
+        why = "cannot refresh target branch"
+        with mock.patch.object(xt, "_pr_next_state", return_value=({"base_stale": why}, {}, {})):
+            self.assertEqual(self.call(self.args), (2, {"status": "error", "reason": why}))
+        self.decision.assert_not_called()
+        self.assertEqual(json.loads(self.path.read_text()), {})
+        self.assertFalse((self.state / "reviews.json").exists())
+        rc, result = self.call(self.args)
+        self.assertEqual((rc, result["status"]), (0, "acquired"))
+        self.decision.assert_called_once()
+        self.assertEqual(json.loads(self.path.read_text())["7"]["id"], result["id"])
+
     def test_live_error_and_unexpected_failure_release(self):
         self.load.side_effect = xt.PrInputError("offline")
         self.assertEqual(self.call(self.args), (2, {"status": "error", "reason": "offline"}))
