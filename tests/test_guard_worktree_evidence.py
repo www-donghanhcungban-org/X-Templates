@@ -14,6 +14,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from typing import Any, Dict
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 HOOKS = ROOT / ".claude" / "hooks"
@@ -234,7 +235,7 @@ class GuardWorktreeEvidenceTest(unittest.TestCase):
     )
     NEW_TREE_ALLOWED = (
         "cp README.md ../plain/x && echo x > ../plain/.autopilot/s",  # nguồn không phải cây cùng repo
-        "mv ../other ../nw && echo x > ../nw/.autopilot/s",  # cây của repo khác
+        "mv ../other ../nw && echo x > ../plain/.autopilot/s",  # cây của repo khác, ghi ngoài cây đã dời (887)
         "git status && echo x > ../plain/.autopilot/s",
         "git worktree list && echo x > ../plain/.autopilot/s",  # việc chỉ đọc của `worktree` (`WORKTREE_READ`)
         "git worktree prune && echo x > ../plain/.autopilot/s",
@@ -265,7 +266,7 @@ class GuardWorktreeEvidenceTest(unittest.TestCase):
         ("main", "LD_PRELOAD=./e.so nice -n 5 cat README.md && echo x > ../plain/.autopilot/s"),
     )
     T5324_ALLOWED = (
-        (".", "mv plain w9 && echo x > w9/.autopilot/state.json"),  # nguồn không phải cây cùng repo
+        (".", "mv plain w9 && echo x > w8/.autopilot/state.json"),  # nguồn không phải cây, ghi ngoài đích (887)
         ("main", "echo hi && mkdir -p ../plain/.autopilot && printf x > ../plain/.autopilot/s"),
         ("main", "ls; cat README.md; echo x > ../plain/.autopilot/s"),
         ("main", "if test -f README.md; then echo x > ../plain/.autopilot/s; fi"),
@@ -302,10 +303,7 @@ class GuardWorktreeEvidenceTest(unittest.TestCase):
         ("main", "cp -r ~+/../sib ../w9 && echo x > ../w9/.autopilot/state.json"),
         ("main", "ln -s sib ../w9 && echo x > ../w9/.autopilot/state.json"),  # đích giải theo thư mục của link
         ("main", "ln -fs sib ../w9 && echo x > ../w9/.autopilot/state.json"),
-        (
-            "main",
-            "set -k; cat LD_PRELOAD=./e.so README.md; echo x > ../plain/.autopilot/s",
-        ),  # vì sao `set` ngoài danh sách
+        ("main", "set -k; git status HOME=./fh; echo x > ../plain/.autopilot/s"),  # 889: vì sao `set` ngoài danh sách
     )
     T5326_ALLOWED = (
         ("main", "export FOO=1; echo x > ../plain/.autopilot/s"),
@@ -313,6 +311,48 @@ class GuardWorktreeEvidenceTest(unittest.TestCase):
         ("main", "ln -s /tmp/x /tmp/y && echo x > ../plain/.autopilot/s"),
         ("main", "mv ~/a ~/b && echo x > ../plain/.autopilot/s"),
         ("main", "env -i cat README.md && echo x > ../plain/.autopilot/s"),
+    )
+
+    # T-5331: 885 `core.hooksPath` qua `-c`/`--config-env` ở mọi lệnh con (hook chạy được `cp -r ../sib ../w9`); 886
+    # `checkout`/`switch` dựng lại symlink đã commit; 887 ghi dưới đích của mv/cp/ln (cây dời/chép mang symlink, worktree
+    # lồng) hay đích `-t DIR` là chưa giải. Tên lệnh viết thoát/nháy/đường dẫn, chỉ số mảng, glob đều tính.
+    T5331_BLOCKED = (
+        ("main", "git -c core.hooksPath=./h checkout -b zz && echo x > ../w9/.autopilot/state.json"),
+        ("main", "git -c core.hooksPath=./h switch -c zz && echo x > ../w9/.autopilot/state.json"),
+        ("main", "git --config-env=core.hooksPath=HP checkout main && echo x > ../w9/.autopilot/state.json"),
+        ("main", "git --config-env core.hooksPath=HP log && echo x > ../w9/.autopilot/state.json"),
+        ("main", "git -ccore.HOOKSPATH=./h status && echo x > ../w9/.autopilot/state.json"),
+        ("main", "g\\it -c 'core.hooks'Path=./h log && echo x > ../w9/.autopilot/state.json"),
+        ("main", "/usr/bin/git --no-pager -c core.hooksPath log && echo x > ../w9/.autopilot/state.json"),
+        ("main", 'k=core.hooksPath; git -c "${k}=./h" log && echo x > ../w9/.autopilot/state.json'),
+        ("main", "git checkout symb -- lnk && echo x > lnk/.autopilot/state.json"),  # 886
+        ("main", "git checkout symb && echo x > lnk/.autopilot/state.json"),
+        ("main", "git switch symb; echo x > lnk/.autopilot/state.json"),
+        ("main", 'g\\it "check"out symb && echo x > lnk/.autopilot/state.json'),
+        ("main", "/usr/lib/git-core/git-switch symb && echo x > lnk/.autopilot/state.json"),
+        ("main", "git restore --source symb lnk && echo x > lnk/.autopilot/state.json"),
+        ("main", "mv d d2 && echo x > d2/lnk/.autopilot/state.json"),  # 887
+        ("main", "cp -r d d2 && echo x > d2/lnk/.autopilot/state.json"),
+        ("main", "\\cp -a d d2 || echo x > d2/l*/.autopilot/state.json"),
+        ("main", "'mv' d ../plain/ && echo x > ../plain/d/lnk/.autopilot/state.json"),
+        ("main", "cp -r .claude ../w9 && echo x > ../w9/worktrees/n/.autopilot/state.json"),
+        ("main", "cp -r .. /tmp/xt-copy && echo x > /tmp/xt-copy/sib/.autopilot/state.json"),
+        ("main", "command cp -r d ~/xt-q && echo x > ~/xt-q/lnk/.autopilot/state.json"),
+        ("main", "(cp -r d d2) && echo x > ./d2/./lnk/.autopilot/state.json"),
+        ("main", "mv -t d2 d && echo x > d2/d/lnk/.autopilot/state.json"),
+        ("main", "cp --target-directory=d2 -r d && echo x > d2/d/lnk/.autopilot/state.json"),
+        ("main", "cp -rtd2 d && echo x > d2/d/lnk/.autopilot/state.json"),
+        ("main", "mv ../other ../nw && echo x > ../nw/.autopilot/s"),  # cây repo khác vẫn có thể mang symlink
+        ("main", "cp -r d/. .. && echo x > ../plain/lnk/.autopilot/s"),  # nội dung `d` rải vào thư mục cha
+        (".", "mv plain w9 && echo x > w9/.autopilot/state.json"),
+    )
+    T5331_ALLOWED = (
+        ("main", "git -c core.pager=cat log && git -c a.b=c status && echo x > ../plain/.autopilot/s"),
+        ("main", "git -c core.hooksPath=./h status && echo x > ../plain/notes.txt"),  # không ghi `.autopilot/`
+        ("main", "git checkout main && echo x > notes.txt"),
+        ("main", "cp -r d /tmp/xt-d && mv a b && echo x > ../plain/.autopilot/s"),  # ghi ngoài mọi đích
+        ("main", "cp README.md ../plain/x && echo x > ../plain/.autopilot/s"),
+        ("main", "ln -s /tmp/x /tmp/y && echo x > ../plain/.autopilot/s"),
     )
 
     # T-5330 (AUD-HAR-884, 888): tệp/thư mục git ghi theo tuỳ chọn (`--output`, `-o`, `--output-directory`, toán hạng
@@ -469,6 +509,41 @@ class GuardWorktreeEvidenceTest(unittest.TestCase):
         argv = ["git", "-C", "a", "archive", "-ob", "HEAD"]
         self.assertEqual(g._git_output_targets(g.normalize(argv), argv), ["a/b"])
 
+    def test_t5331_tree_makers_blocked(self) -> None:
+        for strict in (False, True):
+            for cwd, cmd in self.T5331_BLOCKED:
+                with self.subTest(cwd=cwd, cmd=cmd, strict=strict):
+                    self.assert_blocked(self.bash(self.main, cmd, strict, self.base / cwd), cmd)
+
+    def test_t5331_controls_allowed(self) -> None:
+        for strict in (False, True):
+            for cwd, cmd in self.T5331_ALLOWED:
+                with self.subTest(cwd=cwd, cmd=cmd, strict=strict):
+                    self.assertFalse(self.bash(self.main, cmd, strict, self.base / cwd)["blocked"], cmd)
+
+    def test_t5331_set_k_pins_closed_list(self) -> None:
+        """889: ca `set -k` chặn vì `set` ngoài `TREE_KNOWN` — thêm `set` vào danh sách thì ca đó qua (`HOME=` sau tên
+        lệnh không phải chữ `_shadow` bắt), nên ca ghim đúng lý do; `TREE_GIT` là `frozenset` như các tập đóng khác."""
+        g, cmd = self.g, "set -k; git status HOME=./fh; echo x > ../plain/.autopilot/s"
+        self.assertIsInstance(g.TREE_GIT, frozenset)
+        self.assertTrue(self.bash(self.main, cmd, True)["blocked"])
+        with mock.patch.object(g, "TREE_KNOWN", g.TREE_KNOWN | {"set"}):
+            self.assertFalse(self.bash(self.main, cmd, True)["blocked"])
+
+    def test_t5331_concurrent_dests_match_serial(self) -> None:
+        """Đích mv/cp/ln nhớ theo quyết định (`CWDS_MEMO`): nhiều luồng, mỗi luồng một cwd, cho đúng kết quả nối tiếp."""
+        import concurrent.futures
+
+        cases = [*self.T5331_BLOCKED, *self.T5331_ALLOWED] * 3
+
+        def one(case: tuple[str, str]) -> bool:
+            return bool(self.bash(self.main, case[1], False, self.base / case[0])["blocked"])
+
+        serial = [one(c) for c in cases]
+        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+            self.assertEqual(list(pool.map(one, cases)), serial)
+        self.assertEqual(serial.count(True), 3 * len(self.T5331_BLOCKED))
+
     def test_t5326_closed_list_blocked(self) -> None:
         for strict in (False, True):
             for cwd, cmd in self.T5326_BLOCKED:
@@ -566,7 +641,12 @@ class GuardWorktreeEvidenceTest(unittest.TestCase):
         self.assertFalse(g._tree_maker(["git", *["-p"] * 10], root, mine, False))
         many = ["cp", *(f"f{i}" for i in range(g.OUTSIDE_SCAN_MAX + 1))]
         self.assertTrue(g._tree_maker(many, str(self.main), mine, False))  # quá trần đối số: tính, không đọc từng cây
-        self.assertFalse(g._tree_maker(["cp", "README.md", "x"], str(self.main), mine, False))
+        self.assertNotIn("/", g._tree_maker(["cp", "README.md", "x"], str(self.main), mine, False))  # chỉ đích (887)
+        self.assertEqual(g._tree_maker(["git", "-c", "core.hooksPath=h", "status"], root, mine, False), ["/"])  # 885
+        self.assertEqual(g._tree_maker(["git", "--config-env", "x.y$k=V", "log"], root, mine, False), ["/"])
+        self.assertEqual(g._tree_maker(["git", "checkout", "-q"], root, mine, False), ["/"])  # 886
+        self.assertEqual(g._tree_maker(["cp", "-at", "d", "x"], root, mine, False), ["/"])  # 887: đích trong cờ
+        self.assertEqual(g._tree_maker(["git", "-c", "core.pager=cat", "log"], root, mine, False), [])
         self.assertTrue(g._same_tree("../sib/.git", str(self.main), mine, False))
         self.assertFalse(g._same_tree("README.md/.git", str(self.main), mine, False))
 
