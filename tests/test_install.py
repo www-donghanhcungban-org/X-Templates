@@ -190,6 +190,9 @@ class InstallTest(unittest.TestCase):
             flow = isolated(scripts / "xt_flow.py", "--json")
             self.assertEqual(flow.returncode, 0, flow.stderr)
             self.assertIn("next", json.loads(flow.stdout))
+            claim_help = isolated(scripts / "xt.py", "pr", "claim-review", "--help")
+            self.assertEqual(claim_help.returncode, 0, claim_help.stderr)
+            self.assertIn("--head", claim_help.stdout)
             (base / "xt.yaml").write_text(
                 "deploy_envs: staging\n"
                 + "".join(f"{k}_staging: ./fixture.sh {k}\n" for k in ("deploy", "rollback", "digest", "smoke"))

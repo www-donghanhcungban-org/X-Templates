@@ -10,8 +10,6 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from xt_merge_actor import STALE_KEY
-
 CLAIMS_FILE = "review-claims.json"
 LEASE_SECONDS = 3600
 PR_RE = re.compile(r"[1-9][0-9]*")
@@ -101,8 +99,9 @@ def claim(core: Any, base: Path, args: argparse.Namespace) -> dict[str, Any]:
     try:
         pr = core.load_pr(args)
         d, _, rec = core._pr_next_state(pr, base)
-        if d.get(STALE_KEY):
-            return {"status": "error", "reason": str(d[STALE_KEY])}
+        stale_key = core._sibling_imports("xt_merge_actor").STALE_KEY
+        if d.get(stale_key):
+            return {"status": "error", "reason": str(d[stale_key])}
         _, out = core._eval_pr_next(pr, d, rec, base)
         if str(out.get("pr")) != args.pr or out.get("head") != args.head:
             return {"status": "stale", "head": out.get("head")}
