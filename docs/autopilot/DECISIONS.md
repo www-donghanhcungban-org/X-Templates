@@ -2227,3 +2227,10 @@
 - Chọn: Đặt immediate_review: off (merge_review đã optional), giữ reviewer chỉ cho audit cổng ký cuối pha
 - Lý do (tiêu chí chất lượng cuối): Chủ dự án quyết định trực tiếp 2026-12-10: review từng PR quá tốn kém, rà dồn về audit cuối pha (ADR-0080), chỉ cần test và CI qua là được merge. Đổi bằng cấu hình đã có (ADR-0095), không nới guard hay hạ ngưỡng cổng; nợ 🔴/🟠/🟢 do audit cuối pha bắt.
 - Đường lùi: Xoá khoá immediate_review khỏi xt.yaml (vắng = on) và khôi phục đoạn review từng PR trong AGENTS.md
+
+### D-781 · 2026-12-10T12:22:28+00:00 · Sau khi bỏ rà từng PR (D-780), PR cực kỳ quan trọng (tiền bạc, tài khoản) xử lý thế nào?
+
+- Phương án: (1) Giữ rà độc lập cho lớp này: dự án khai acceptance_paths để máy đòi rà dù immediate_review off; PR của repo khung chạm tiền, tài khoản, token, dữ liệu thật do phiên chính gọi người rà top-1 trước khi đặt sẵn sàng · (2) Bỏ rà hoàn toàn, chỉ audit cuối pha
+- Chọn: Giữ rà độc lập cho lớp này: dự án khai acceptance_paths để máy đòi rà dù immediate_review off; PR của repo khung chạm tiền, tài khoản, token, dữ liệu thật do phiên chính gọi người rà top-1 trước khi đặt sẵn sàng
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án nói rõ 2026-12-10: vẫn rà PR cực kỳ quan trọng như tiền bạc, tài khoản. Máy đã có đòn bẩy acceptance_paths (protected trong merge-check không phụ thuộc immediate_review) nên không cần đổi mã. Đúng và an toàn thắng chi phí cho lớp rủi ro không đảo ngược.
+- Đường lùi: Xoá đoạn ngoại lệ khỏi AGENTS.md, ADR-0158 và CHANGELOG; dự án bỏ acceptance_paths
