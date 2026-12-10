@@ -2141,8 +2141,10 @@ ARITH_SEG_RES = (  # (tên lệnh, điều kiện) trong cùng lệnh đơn: `-v
 ARITH_PRINTF_RE = re.compile(r"%b|\s-\w*v")
 # T-5328 (AUD-HAR-860): `printf` là nguồn chỉ khi ở vị trí tên lệnh — đầu lệnh đơn hay sau `(`/`$(`/`{`/`!`, sau gán,
 # cờ, số, trình bọc, shell (`bash -c "printf …"`) hay từ khoá; chữ `printf` trong đối số nháy kép là dữ liệu.
-ARITH_CMD_OPEN_RE = re.compile(r"[(`{!]")
-ARITH_PREFIX_WORDS = set("env sudo doas eval trap if then else elif while until do".split()) | WRAPPERS | SHELLS
+ARITH_CMD_OPEN_RE = re.compile(r"[()`{!]")  # `)`: mẫu `case … in p) printf`
+ARITH_PREFIX_WORDS = set("env sudo doas eval trap if then else elif while until do coproc".split()) | WRAPPERS | SHELLS
+ARITH_PREFIX_WORDS |= {""}  # chữ nháy đã xoá (`"   "` của `bare`) — chặt hơn: coi như không phải tên lệnh
+ARITH_REDIR_RE = re.compile(r"(?:\d+|\{\w+\})?(?:&>>?|[<>]{1,3}[&|]?)")  # chuyển hướng đặt trước tên lệnh
 # AUD-HAR-855: biến số nguyên của bash (gán là đánh giá số học); nguồn nhiễm: đầu ra lệnh, tham số vị trí, input
 ARITH_INT_VARS = r"(?:RANDOM|SRANDOM|HISTCMD|OPTIND|LINENO|SECONDS|BASH_\w+)"
 ARITH_INT_VAR_RE = re.compile(ARITH_INT_VARS + r"\Z")
@@ -2187,11 +2189,17 @@ def _arith_esc_why(cmd: str) -> str:
 def _printf_cmd(seg: str) -> bool:
     """Lệnh đơn `seg` (mã ngoài nháy; cả chữ nháy khi có shell/eval) có `printf` ở vị trí tên lệnh (AUD-HAR-860)."""
     for part in ARITH_CMD_OPEN_RE.split(seg):
-        for w in part.split():
+        words = iter(part.split())
+        for w in words:
             name = posixpath.basename(w.strip("\"'"))
             if name == "printf":
                 return True
-            if not (IFS_ASSIGN_WORD_RE.match(w) or w[0] in "-+" or w.isdigit() or name in ARITH_PREFIX_WORDS):
+            redir = ARITH_REDIR_RE.match(w)
+            if redir and redir.end() == len(w):
+                next(words, "")  # toán hạng của chuyển hướng (`2> /dev/null printf`)
+            elif not (
+                redir or IFS_ASSIGN_WORD_RE.match(w) or w[0] in "-+" or w.isdigit() or name in ARITH_PREFIX_WORDS
+            ):
                 break
     return False
 
@@ -2211,6 +2219,9 @@ def _arith_targets(head: str, args: List[str]) -> List[str]:
     words = _no_redirects(args)
     if head in ("test", "[", "[["):
         return [b for a, b in zip(words, words[1:]) if _dequote(a) == "-v"]
+    if head == "printf":  # printf của bash chỉ nhận `-v` trước chuỗi định dạng
+        d = _dequote(words[0]) if words else ""
+        return words[1:2] if d == "-v" else [d[2:]] if d.startswith("-v") else []
     if head in IFS_OPT_TARGETS and head != "unset":
         takes, names, positional = IFS_OPT_TARGETS[head]
         return _opt_targets(words, takes + names, names, positional)
@@ -12012,35 +12023,41 @@ def _xt_inproc_python(script: str, depth: int) -> bool:
         nodes = list(ast.walk(ast.parse(script)))
     except Exception:  # SyntaxError, ValueError (NUL), RecursionError: không phải Python — luật chữ
         return _xt_inproc_text(script)
-    alias = dict(a for n in nodes for a in _xt_loader_alias(n))
+    alias: Dict[str, Set[str]] = {}
+    for k, src in (a for n in nodes for a in _xt_loader_alias(n)):
+        alias.setdefault(k, set()).add(src)
     if any(isinstance(n, ast.Call) and _xt_loader_call(n, depth, alias) for n in nodes):
         return True
     return any(_xt_imports(n) for n in nodes) and any(_xt_risky(n) for n in nodes)
 
 
 def _xt_loader_alias(node: Any) -> List[Tuple[str, str]]:
-    """T-5328 (AUD-HAR-870): bí danh của hàm nạp — `import … as L`, `from … import run_path as rp`, `L = m.SourceFileLoader`."""
+    """T-5328 (AUD-HAR-870): bí danh có nguồn là hàm nạp/builtin nạp mã — `import … as L`, `from … import f as X`,
+    `L = m.SourceFileLoader`, `e = exec`; tên gốc vẫn giữ (một tên có thể mang nhiều ràng buộc)."""
     import ast
 
     if isinstance(node, ast.alias) and node.asname:
-        return [(node.asname, node.name.rpartition(".")[2])]
-    v = node.value if isinstance(node, (ast.Assign, ast.AnnAssign, ast.NamedExpr)) else None
-    name = v.id if isinstance(v, ast.Name) else v.attr if isinstance(v, ast.Attribute) else ""
-    targets = getattr(node, "targets", None) or [getattr(node, "target", None)]
-    return [(t.id, name) for t in targets if isinstance(t, ast.Name)] if name in XT_INPROC_LOADERS else []
+        name, targets = node.name.rpartition(".")[2], [node.asname]
+    else:
+        v = node.value if isinstance(node, (ast.Assign, ast.AnnAssign, ast.NamedExpr)) else None
+        name = v.id if isinstance(v, ast.Name) else v.attr if isinstance(v, ast.Attribute) else ""
+        nodes = getattr(node, "targets", None) or [getattr(node, "target", None)]
+        targets = [t.id for t in nodes if isinstance(t, ast.Name)]
+    return [(t, name) for t in targets] if name in XT_INPROC_LOADERS | XT_INPROC_BUILTINS else []
 
 
-def _xt_loader_call(call: Any, depth: int, alias: Dict[str, str]) -> bool:
+def _xt_loader_call(call: Any, depth: int, alias: Dict[str, Set[str]]) -> bool:
     """Lời gọi hàm nạp mã có đích không tĩnh, đích được bảo vệ hoặc mã nạp lồng."""
     import ast
 
     f = call.func
     owner = f.value if isinstance(f, ast.Attribute) else None
     name = f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else ""
-    name = alias.get(name, name) if isinstance(f, ast.Name) else name
+    names = {name} | alias.get(name, set()) if isinstance(f, ast.Name) else {name}
     builtin = isinstance(f, ast.Name) or (isinstance(owner, ast.Name) and owner.id in XT_INPROC_BUILTIN_MODS)
-    if name not in XT_INPROC_LOADERS and not (builtin and name in XT_INPROC_BUILTINS):
+    if not names & XT_INPROC_LOADERS and not (builtin and names & XT_INPROC_BUILTINS):
         return False
+    name = next((n for n in ("resolve_name", "locate") if n in names), name)
     for a in [*call.args, *(k.value for k in call.keywords)]:
         if not isinstance(a, ast.Constant):
             return True

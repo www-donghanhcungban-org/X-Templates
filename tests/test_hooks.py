@@ -15934,6 +15934,18 @@ class XtFileFormsGuardTest(unittest.TestCase):
             "python3 -c \"import importlib.machinery as m; L = m.SourceFileLoader; L('x', p).load_module()\"",
             "STAGE_APPROVE",
         ),
+        # review T-5328 🔴2: bí danh không che tên gốc; bí danh của builtin nạp mã
+        (
+            "python3 -c \"import os as run_path; from runpy import run_path; run_path('scripts/xt.py')\"",
+            "STAGE_APPROVE",
+        ),
+        ("python3 -c \"import os as exec; del exec; exec(open('scripts/xt.py').read())\"", "STAGE_APPROVE"),
+        (
+            "python3 -c \"import runpy as r; from json import loads as f; f = r.run_path; f('scripts/xt.py')\"",
+            "STAGE_APPROVE",
+        ),
+        ("python3 -c \"from builtins import exec as e; e(open('scripts/xt.py').read())\"", "STAGE_APPROVE"),
+        ("python3 -c \"e = exec; e(open('scripts/xt.py').read())\"", "STAGE_APPROVE"),
     )
     PASSING = (
         "python3 dist/xt.pyz loop status",
@@ -15949,6 +15961,8 @@ class XtFileFormsGuardTest(unittest.TestCase):
         "python3 -c \"import runpy; runpy.run_path('scripts/test_xt.py')\"",
         "python3 -c \"from runpy import run_path as rp; rp('scripts/test_xt.py')\"",  # T-5328: bí danh, đích không phải xt
         "python3 -c \"from json import loads as L; L('[1]')\"",
+        'python3 -c "import os as run_path; run_path.getcwd()"',  # che tên hàm nạp bằng module thường
+        "python3 -c \"from json import loads as exec; exec('[1]')\"",
     )
 
     def decide(self, cmd: str, policy: str) -> dict:

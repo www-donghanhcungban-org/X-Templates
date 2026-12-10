@@ -3273,6 +3273,7 @@ class ArithTaintSinkTest(unittest.TestCase):
         'read -r "$n" < f',
         'read -r -a "$1" < f',
         'wait -p "$n"',
+        'printf -v"$n" 1',
         'x=$(command printf %b "$y"); (( x ))',
     )
     CONTROLS = (
@@ -3292,9 +3293,26 @@ class ArithTaintSinkTest(unittest.TestCase):
         'echo "printf -v x"; (( i++ ))',
         'git commit -m "doc: printf %b" && (( n++ ))',
         "echo printf -v x; (( i++ ))",
+        # review T-5328 🟢4: `-v` sau chuỗi định dạng là dữ liệu của printf, không phải tên đích
+        "printf '%q ' grep -v \"$pat\"",
+        "printf '%s\\n' -v \"$x\"",
+        "cmd=$(printf '%q ' rg -v \"$1\")",
     )
     PRINTF_STILL = (  # `printf` ở vị trí lệnh (sau gán, `command`/`builtin`, trong `$(…)`, thân `bash -c`) vẫn là nguồn
         "printf -v n %s 3; (( n > 2 ))",
+        # review T-5328 🔴1: chuyển hướng đặt trước tên lệnh, mẫu `case`
+        'o=140; 2>/dev/null printf -v x "a[\\\\${o}rm -rf ~\\\\${o}]"; RANDOM=x',
+        'o=140; 2>/dev/null printf -v x "a[\\\\${o}rm -rf ~\\\\${o}]"; (( x ))',
+        'o=140; 2>/dev/null printf -v x "a[\\\\${o}rm -rf ~\\\\${o}]"; let x',
+        'o=140; 2>/dev/null printf -v x "a[\\\\${o}rm -rf ~\\\\${o}]"; test -v x',
+        'o=140; 2>/dev/null printf -v x "a[\\\\${o}rm -rf ~\\\\${o}]"; declare -i y=x',
+        'o=140; if true; then 2>/dev/null printf -v x "a[\\\\${o}rm -rf ~\\\\${o}]"; fi; RANDOM=x',
+        "> /dev/null printf -v n %s 3; (( n > 2 ))",
+        ">f printf -v n %s 3; (( n > 2 ))",
+        "&>/dev/null printf -v n %s 3; (( n > 2 ))",
+        "x=1 >f printf -v n %s 3; (( n > 2 ))",
+        '2> "$log" printf -v n %s 3; (( n > 2 ))',
+        "case a in a) printf -v n %s 3;; esac; (( n > 2 ))",
         "FOO=1 command printf -v n %s 3; (( n > 2 ))",
         "builtin printf -v n %s 3; (( n > 2 ))",
         "if printf -v n %s 3; then (( n > 2 )); fi",
