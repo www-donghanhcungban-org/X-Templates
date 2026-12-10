@@ -1332,6 +1332,12 @@
     "AUD-HAR-861",
     "AUD-HAR-862"
    ]
+  },
+  {
+   "reason": "Rà #1148, sửa ở D-781: chỉ sửa lời chính sách (AGENTS.md §3/§8, ADR-0158 §Ngoại lệ, CHANGELOG) cho khớp hành vi đã có của `merge-check` (`protected` qua `acceptance_paths` không phụ thuộc `immediate_review`); không đổi mã, quyết định guard hay PR nên corpus autonomy-bench không có ca; ca hồi quy: python3 -m unittest tests.test_immediate_effect_review.",
+   "ids": [
+    "AUD-HAR-910"
+   ]
   }
  ]
 }
