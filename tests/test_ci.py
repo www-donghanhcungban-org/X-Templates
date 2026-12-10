@@ -1045,13 +1045,13 @@ class PrReviewDiffTest(unittest.TestCase):
         self.assertIn("COMPLETE: ${{ steps.diff.outputs.complete }}", record)
         self.assertLess(record.index("--inconclusive"), record.index("jq -er '.verdict'"))
 
-    def run_record(self, author: str, logins: str, gh_rc: int = 0) -> List[str]:
+    def run_record(self, author: str, logins: str, gh_rc: int = 0, verdict: str = "clean") -> List[str]:
         """Chạy bước ghi kết quả với `gh`/`jq`/`python3` giả → đối số `xt.py pr reviewed` (mỗi dòng một đối số)."""
         tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (tmp / "bin").mkdir()
         fakes = {
             "gh": f'printf "%s" "$FAKE_LOGINS"\nexit {gh_rc}\n',
-            "jq": 'case "$2" in .verdict) echo clean ;; esac\n',
+            "jq": 'case "$2" in .verdict) [ -n "$FAKE_VERDICT" ] || exit 1; echo "$FAKE_VERDICT" ;; esac\n',
             "python3": 'printf "%s\\n" "$@" > "$ARGS_OUT"\n',
         }
         for name, body in fakes.items():
@@ -1059,10 +1059,21 @@ class PrReviewDiffTest(unittest.TestCase):
             (tmp / "bin" / name).chmod(0o755)
         env = dict(os.environ, PATH=f"{tmp / 'bin'}:{os.environ['PATH']}", GITHUB_STEP_SUMMARY=str(tmp / "sum"))
         env.update(GH_REPO="o/r", PR="7", HEAD_SHA="a" * 40, STRUCT="{}", REVIEW_MODEL="m", COMPLETE="true")
-        env.update(PR_AUTHOR=author, FAKE_LOGINS=logins, ARGS_OUT=str(tmp / "args"))
+        env.update(PR_AUTHOR=author, FAKE_LOGINS=logins, ARGS_OUT=str(tmp / "args"), FAKE_VERDICT=verdict)
         r = subprocess.run(["bash", "-c", step_run(self.body, "record")], env=env, capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
         return (tmp / "args").read_text(encoding="utf-8").splitlines()
+
+    def test_pr_review_inconclusive_and_missing_struct_never_publish_clean(self):
+        self.assertIn('"enum":["clean","blocking","inconclusive"]', self.body)
+        self.assertIn("chưa rà đủ", self.body)
+        for verdict, flag in (("clean", "--clean"), ("blocking", "--blocking"), ("inconclusive", "--inconclusive")):
+            with self.subTest(verdict=verdict):
+                args = self.run_record("someone", "", verdict=verdict)
+                self.assertEqual(args[-1], flag)
+        missing = self.run_record("someone", "", verdict="")
+        expected = ["scripts/xt.py", "pr", "reviewed", "--pr", "7", "--head", "a" * 40, "--inconclusive"]
+        self.assertEqual(missing, expected)
 
     def test_pr_review_bot_flag_only_when_all_commits_by_bot(self):
         """AUD-HAR-213: PR Dependabot chỉ gắn `--author-model dependabot[bot]` khi MỌI commit của PR là của bot; có commit

@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Workflow `pr-review` cho phép verdict `inconclusive` khi reviewer thiếu bằng chứng/ngân sách/phạm vi; kết quả cấu trúc không đọc được cũng ghi chưa kết luận thay vì clean. Giữ nguyên kiểm head, danh tính, quyền và merge gate; thêm hồi quy script ghi kết quả. Không tự retry model. **Dự án đích:** không đổi bộ cài.
+
 - Workflow `pr-review` đọc lại nghĩa vụ bằng `pr claim-review` trước khi tải diff/gọi model/ghi kết quả; chỉ `acquired` đúng head mở tuyến, không cần review hoặc stale thì dừng, lỗi thì đỏ. Dispatch trùng không hủy lượt đang chạy. Chỉ bổ sung quyền đọc phục vụ preflight, giữ secret reviewer ở bước ghi và mọi gate. Thêm test chạy script với CLI giả. **Dự án đích:** không đổi bộ cài.
 
 - `xt_flow.py --release` đối chiếu content/digest của ứng viên có snapshot khớp HEAD/cây sạch với receipt hiện hành của từng production: lệch thì `check-deployment-drift`, không báo ứng viên đã phát hành; thiếu định danh không suy ra lệch. Giữ ưu tiên unknown/canary và mọi quyền/gate, không tự deploy. Thêm hồi quy compact/full. **Dự án đích:** nhận qua installer khi cập nhật khung.
