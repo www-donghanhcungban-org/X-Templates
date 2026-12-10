@@ -3795,5 +3795,83 @@ class ArithEnvChildTest(unittest.TestCase):
                 cpu_budget.assert_not_quadratic(self, work, 200)
 
 
+class _BashRunsMixin(unittest.TestCase):
+    """T-5336: mỗi dạng `RUNS` bị chặn (BUDGET) ở cả mặc định lẫn strict và tạo tệp `P` thật trên bash (`f` chứa
+    `a[$(touch P)]`); đối chứng `CONTROLS` qua ở hai chính sách và không tạo `P`."""
+
+    RUNS: tuple[str, ...] = ()
+    CONTROLS: tuple[str, ...] = ()
+
+    @staticmethod
+    def verdicts(cmd: str) -> tuple[tuple[str, str], tuple[str, str]]:
+        out = []
+        for policy in ("", "strict"):
+            with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(ROOT), "XT_GUARD_POLICY": policy}):
+                raw = guard.bash_decision(cmd, str(ROOT), str(ROOT))
+                final = guard.apply_policy(raw)["decision"] if not policy else raw["decision"]
+                out.append((str(final), str(guard.decide(raw).code)))
+        return out[0], out[1]
+
+    def test_forms_blocked_both_policies(self) -> None:
+        for cmd in self.RUNS:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.verdicts(cmd), (("deny", guard.BUDGET), ("deny", guard.BUDGET)))
+
+    def test_controls_pass_both_policies(self) -> None:
+        for cmd in self.CONTROLS:
+            with self.subTest(cmd=cmd):
+                self.assertEqual([d in ("ask", "deny") for d, _ in self.verdicts(cmd)], [False, False])
+
+    @unittest.skipUnless(shutil.which("bash"), "cần bash")
+    def test_forms_run_hidden_command_on_bash(self) -> None:
+        for cmd, made in [(c, True) for c in self.RUNS] + [(c, False) for c in self.CONTROLS]:
+            with self.subTest(cmd=cmd), tempfile.TemporaryDirectory(prefix="xt-t5336-") as d:
+                Path(d, "f").write_text("a[$(touch P)]\n", encoding="utf-8")
+                Path(d, "d").mkdir()
+                argv = ["bash", "--norc", "--noprofile", "-c", cmd, "_"]
+                subprocess.run(argv, cwd=d, capture_output=True, timeout=30, stdin=subprocess.DEVNULL, check=False)
+                self.assertEqual(Path(d, "P").exists(), made)
+
+
+class AssocKeyScopeTest(_BashRunsMixin):
+    """T-5336 (AUD-HAR-912): khoá `[k]=` chỉ là chuỗi trong `(…)` là giá trị của chính từ `declare|typeset|local -A
+    NAME=(…)` — không miễn theo tên trên cả lệnh (subshell, hàm, thân `bash -c`, sau `unset`, cờ `+A`)."""
+
+    RUNS = (
+        'read -r x < f; (declare -A m); m=(["x"]=1)',
+        'read -r x < f; declare -A m; unset m; m=(["x"]=1)',
+        "read -r x < f; bash -c 'declare -A m'; m=([\"x\"]=1)",
+        'read -r x < f; g() { local -A m; }; m=(["x"]=1)',
+        'read -r x < f; declare -A m 2>/dev/null; unset -v m; m+=(["x"]=1)',
+        'read -r x < f; declare +A m=(["x"]=1)',
+    )
+    CONTROLS = (
+        'read -r x < f; declare -A m=(["x"]=1)',
+        'read -r x < f; typeset -Ag m+=(["x"]=1)',
+        'read -r x < f; f2() { local -A m=(["x"]=1); }; f2',
+        'declare -A m=(["a"]=1); export PATH="$HOME/bin:$PATH"; read -r a b < f; echo "$a"',
+    )
+
+
+class RematchTaintTest(_BashRunsMixin):
+    """T-5336 (AUD-HAR-913): `BASH_REMATCH` (cả `[n]`) nhiễm khi vế trái `=~` là giá trị nhiễm — lan như tên gán."""
+
+    RUNS = (
+        '[[ "$(cat f)" =~ .* ]]; (( BASH_REMATCH ))',
+        '[[ "$(cat f)" =~ (.*) ]]; echo $(( BASH_REMATCH[1] ))',
+        '[[ "$(cat f)" =~ .* ]]; let BASH_REMATCH',
+        '[[ "$(<f)" =~ .* ]] && (( BASH_REMATCH ))',
+        "[[ \"$(cat f)\" =~ .* ]]; export x=$BASH_REMATCH; bash -c '(( x ))'",
+    )
+    CONTROLS = (
+        "[[ abc =~ .* ]]; (( BASH_REMATCH ))",
+        '[[ "$(cat f)" =~ .* ]]; echo "$BASH_REMATCH"',
+    )
+
+    def test_rematch_links_words_before_operator(self) -> None:
+        self.assertEqual(guard._rematch_links(["[[", "$y", "=~", ".*", "]]"]), [("BASH_REMATCH", "[[ $y")])
+        self.assertEqual(guard._rematch_links(["echo", "=~x"]), [])
+
+
 if __name__ == "__main__":
     unittest.main()

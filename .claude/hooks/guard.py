@@ -2188,6 +2188,8 @@ ARITH_NUM_SUBST_RE = re.compile(
 QUOTE_CHARS_RE = re.compile(r"[\\'\"]")
 ARITH_KEY_RE = re.compile(r"\[[^\[\]]*\]\+?=")  # khoá `[k]=` trong gán mảng `(…)`
 ARITH_ARRAY_RE = re.compile(r"(?<![\w$])([A-Za-z_]\w*)\+?=(\((?:[^()]|\([^()]*\))*\))")  # `a=(…)`: tách token cắt ở `(`
+# `declare|typeset|local -A… NAME=(…)` (cờ chỉ dạng `-`; `+A` không làm mảng kết hợp — bash 5.3.9 tạo `P`): khoá là chuỗi
+ARITH_ASSOC_RE = re.compile(r"(?<![\w$.-])(?:declare|typeset|local)((?:[ \t]+-[\w-]*)+)[ \t]+(?=[A-Za-z_]\w*\+?=\()")
 ARITH_FLOW_WHY = (
     "biểu thức số học/chỉ số mảng nhắc biến mà lệnh gán giá trị nhiễm (đầu ra lệnh, `read`, tham số vị trí, glob)"
     ' — bash đánh giá lại chữ đó, chỉ số mảng chạy được lệnh (AUD-HAR-894): so sánh bằng `[ "$n" -gt 9 ]`, tính'
@@ -2308,8 +2310,8 @@ def _arith_flow_why(cmd: str, argvs: List[List[str]], live: str, bare: str) -> s
     heads = [_ifs_head(a) for a in argvs]
     same = any(h in ("eval", "trap") for h, _ in heads)
     plain = _plain_text(cmd)  # AUD-HAR-906: số học trong chữ nháy/heredoc của shell con nhắc biến môi trường
-    assoc = _decl_names(heads, "A")  # `declare -A m=(["k"]=1)`: khoá là chuỗi, không số học
-    data = ARITH_ARRAY_RE.sub(lambda m: ARITH_KEY_RE.sub("=", m[0]) if m[1] in assoc else m[0], plain)  # giữ giá trị
+    assoc = {m.end() for m in ARITH_ASSOC_RE.finditer(plain) if "A" in m[1]}  # AUD-HAR-912: chỉ chính từ `-A m=(…)`
+    data = ARITH_ARRAY_RE.sub(lambda m: ARITH_KEY_RE.sub("=", m[0]) if m.start() in assoc else m[0], plain)
     texts = _flow_texts(argvs, cmd, cmd) if same else _flow_texts(argvs, live, bare) + _arith_texts([], data, data)
     refs = {n for t in texts for n in ARITH_REF_RE.findall(ARITH_NUM_RE.sub(" ", t))}
     if same and ARITH_FLOW_SRC_RE.search(plain):
@@ -2348,6 +2350,7 @@ def _flow_tainted(
             todo += [_dequote(t) for t in _arith_targets(head, args)] + [ARITH_INPUT_HEADS.get(head, "")]
         words = map(IFS_ASSIGN_WORD_RE.match, _no_redirects(argv))  # mọi từ gán, cả sau `env` (AUD-HAR-906)
         links += [(m[1], m.string.partition("=")[2]) for m in words if m] + _flow_links(head, args)
+        links += _rematch_links(argv)
     trusted = any(map(_num_value, (v for _, v in links))) and _num_trusted(cmd, heads)
     users = _flow_users(links, todo, trusted)
     if todo or ARITH_RAW_RE.search(live) or _bare_glob(bare):
@@ -2373,6 +2376,12 @@ def _flow_users(links: List[Tuple[str, str]], todo: List[str], trusted: bool) ->
         for ref in ARITH_REF_RE.findall(ARITH_NUM_RE.sub(" ", val)):
             users.setdefault(ref, []).append(name)
     return users
+
+
+def _rematch_links(argv: List[str]) -> List[Tuple[str, str]]:
+    """AUD-HAR-913: `[[ L =~ R ]]` gán `BASH_REMATCH` (cả `[n]`) từ chữ của `L` — cạnh lan từ mọi từ đứng trước `=~`."""
+    words = _no_redirects(argv)
+    return [("BASH_REMATCH", " ".join(words[:i])) for i, w in enumerate(words) if _dequote(w) == "=~"]
 
 
 def _num_value(val: str) -> bool:
