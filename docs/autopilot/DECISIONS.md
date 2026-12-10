@@ -2241,3 +2241,10 @@
 - Chọn: Cho nhận: đường gộp settings thêm autoCompactWindow khi đích chưa có (không ghi đè giá trị của chủ); rà soát cổng ký chỉ cho PR chạm guard, tiền, tài khoản, bảo mật, phần còn lại bỏ qua có ghi chú
 - Lý do (tiêu chí chất lượng cuối): Chủ dự án quyết định trực tiếp 2026-12-10: cho nhận autoCompactWindow, rà soát chỉ lớp rủi ro (guard, tiền, tài khoản, bảo mật). Đóng AUD-HAR-911. Không ghi đè khoá của chủ dự án nên đảo ngược được; bỏ qua phần còn lại là chấp nhận rủi ro có ghi sổ, bù bằng test hồi quy và CI.
 - Đường lùi: Gỡ nhánh thêm khoá khỏi đường gộp; trở lại rà soát cổng ký theo lô toàn bộ PR
+
+### D-783 · 2026-12-10T14:11:04+00:00 · Cổng ký: xử lý 20 dòng nợ rà còn mở khiến audit check --strict đỏ?
+
+- Phương án: (1) Sửa AUD-HAR-906 (🟠) và 908 (🟢) vì thuộc guard; chấp nhận có hạn 18 dòng 🟢 còn lại không thuộc guard, tiền, tài khoản, bảo mật · (2) Chấp nhận có hạn cả 20 dòng, không sửa 906
+- Chọn: Sửa AUD-HAR-906 (🟠) và 908 (🟢) vì thuộc guard; chấp nhận có hạn 18 dòng 🟢 còn lại không thuộc guard, tiền, tài khoản, bảo mật
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án 2026-12-10: rà soát cuối pha chỉ cho guard, tiền, tài khoản, bảo mật, phần còn lại bỏ qua. 906 là lỗ hở chạy lệnh thật trong guard nên sửa (tiêu chí đúng và an toàn); 18 dòng 🟢 là tài liệu, hiệu năng, độ bền công cụ nên chấp nhận có hạn đã ghi chủ và ngày, kèm số liệu: không dòng nào là 🔴/🟠.
+- Đường lùi: Đổi trạng thái 18 dòng về mở và rà theo lô trước khi ký
