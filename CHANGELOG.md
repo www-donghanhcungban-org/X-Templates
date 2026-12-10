@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Gói `site-cms-ts`: ghim `css-what` 8.1.0 cho hai nhánh SVGO 4.1.0 và css-select 6.0.0; cập nhật lockfile với pnpm 12.16.1. Giữ ngưỡng quét và danh sách ngoại lệ hiện có. Gỡ ghim khi cả hai gói cha hỗ trợ bản đã vá. **Dự án đích:** bộ khởi tạo mới nhận lockfile đã cập nhật.
+
 - Workflow `pr-review` cho phép verdict `inconclusive` khi reviewer thiếu bằng chứng/ngân sách/phạm vi; kết quả cấu trúc không đọc được cũng ghi chưa kết luận thay vì clean. Giữ nguyên kiểm head, danh tính, quyền và merge gate; thêm hồi quy script ghi kết quả. Không tự retry model. **Dự án đích:** không đổi bộ cài.
 
 - Workflow `pr-review` đọc lại nghĩa vụ bằng `pr claim-review` trước khi tải diff/gọi model/ghi kết quả; chỉ `acquired` đúng head mở tuyến, không cần review hoặc stale thì dừng, lỗi thì đỏ. Dispatch trùng không hủy lượt đang chạy. Chỉ bổ sung quyền đọc phục vụ preflight, giữ secret reviewer ở bước ghi và mọi gate. Thêm test chạy script với CLI giả. **Dự án đích:** không đổi bộ cài.
