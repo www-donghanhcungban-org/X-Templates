@@ -2255,3 +2255,10 @@
 - Chọn: Đợt 1 (T-5401, T-5402) làm ngay; đợt 2+ mở sau khi cổng ký harden đóng
 - Lý do (tiêu chí chất lượng cuối): Chủ repo 2026-12-10: tiếp quản #1152, merge xong rồi thực thi. Tài liệu nguồn tự ghi rủi ro chương trình lấn cổng ký, đợt 2+ mở sau ký; đợt 1 chỉ tài liệu và đo nên không cản. Vòng hiện còn 28/88 lượt, trần đề xuất cho 28 task là 224, nên chạy đợt 2+ ở vòng mới. Tiêu chí 1 và 2: đúng, an toàn, giữ đường lùi.
 - Đường lùi: Nhập T-5403…5428 vào PLAN-harden bằng quyết định mới nếu chủ muốn chạy trước cổng ký
+
+### D-786 · 2026-12-10T16:41:11+00:00 · Cổng ký: xử lý phát hiện của rà độc lập hai PR guard (#1150 có 3 mục 🟠; #1154 có 1 🔴 và 2 🟠; thêm 1 🔴 và 1 🟠 có từ trước) thế nào?
+
+- Phương án: (1) Sửa mọi 🔴/🟠 trước khi ký bằng hai task chạy song song (T-5336 nhóm số học và biến nhiễm, T-5337 nhóm cây và cấu hình git); ghi 🟢 thành nợ chấp nhận có hạn · (2) Chỉ sửa hai 🔴, chấp nhận có hạn các 🟠
+- Chọn: Sửa mọi 🔴/🟠 trước khi ký bằng hai task chạy song song (T-5336 nhóm số học và biến nhiễm, T-5337 nhóm cây và cấu hình git); ghi 🟢 thành nợ chấp nhận có hạn
+- Lý do (tiêu chí chất lượng cuối): Cả hai báo cáo đều có đường tái hiện bằng bash thật (tệp P hoặc ev/state.json bị ghi), nghĩa là guard cho qua lệnh ghi giả bằng chứng hoặc chạy lệnh giấu: thuộc lớp guard mà chủ repo giữ rà ở cổng ký. Tiêu chí 1 (đúng và an toàn) thắng tốc độ. Chặn oan trên corpus vẫn 0 nới, nên sửa tiếp theo hình đã đo. 🟢 là chặn oan hẹp, nghi vấn hệ tệp không phân biệt hoa thường và lệch docstring nên chấp nhận có hạn.
+- Đường lùi: Đổi trạng thái các mục 🟠 về chấp nhận có hạn kèm hạn nếu chủ muốn ký sớm
