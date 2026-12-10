@@ -3680,5 +3680,120 @@ class ArithFlowReviewTest(unittest.TestCase):
                 cpu_budget.assert_not_quadratic(self, work, 200)
 
 
+class ArithEnvChildTest(unittest.TestCase):
+    """T-5334 (AUD-HAR-906): tên nhiễm của lệnh ngoài vào shell con qua môi trường (`export`, `declare -x`, gán đầu lệnh,
+    `env`, `set -a`) rồi thân shell con có số học/chỉ số mảng nhắc tên đó — thân `bash -c`, `sh -c`, `find -exec`, ống
+    vào shell, heredoc; tên lệnh viết `\\`/nháy; thân ghép nháy. `RUNS` tạo tệp `P` thật trên bash."""
+
+    RUNS = (
+        "export x=\"$(cat f)\"; bash -c '(( x ))'",
+        "x=\"$(cat f)\"; export x; bash -c 'echo $((x))'",
+        "x=\"$(cat f)\" bash -c '(( x ))'",
+        "env x=\"$(cat f)\" bash -c '(( x ))'",
+        "env -i x=\"$(cat f)\" /bin/bash -c '(( x ))'",
+        "declare -x x=\"$(cat f)\"; bash -c '(( x ))'",
+        "typeset -x x=\"$(cat f)\"; bash -c '(( x ))'",
+        "set -a; x=\"$(cat f)\"; bash -c '(( x ))'",
+        "read -r x < f; export x; bash -c 'echo $((x))'",
+        "read -r x < f; export x; b\\ash -c '(( x ))'",
+        "export x=\"$(cat f)\"; \\bash -c '(( x ))'",
+        "export x=\"$(cat f)\"; 'bash' -c '(( x ))'",
+        "export x=\"$(cat f)\"; bash -c '(( a[x] ))'",
+        "export x=\"$(cat f)\"; bash -c 'a[x]=1'",
+        "export x=\"$(cat f)\"; bash -c 'let x'",
+        "export x=\"$(cat f)\"; bash -c '[[ x -eq 0 ]]'",
+        "export x=\"$(cat f)\"; bash -c 'RANDOM=x'",
+        "export x=\"$(cat f)\"; bash -c 'declare -i n=x'",
+        "export x=\"$(cat f)\"; bash -c 'y=x; (( y ))'",
+        'export x="$(cat f)"; bash -c \'printf -v "a[x]" 1\'',
+        "export x=\"$(cat f)\"; bash -c '(''( x )'')'",
+        "export x=\"$(cat f)\"; bash -c $'(( \\x78 ))'",
+        'export x="$(cat f)"; bash -c "bash -c \'(( x ))\'"',
+        "export x=\"$(cat f)\"; command bash -c '(( x ))'",
+        "export x=\"$(cat f)\"; find d -maxdepth 0 -exec bash -c '(( x ))' \\;",
+        "export x=\"$(cat f)\"; echo '(( x ))' | bash",
+        "export x=\"$(cat f)\"; bash <<'EOF'\n(( x ))\nEOF",
+    )
+    CONTROLS = (
+        "export x=5; bash -c '(( x ))'",
+        "export n=3; bash -c 'echo $((n+1))'",
+        "x=\"$(cat f)\"; bash -c 'echo hi'",
+        "export x=\"$(cat f)\"; bash -c 'n=2; (( n ))'",
+        "export x=\"$(cat f)\"; bash -c 'for i in 1 2; do (( i )); done'",
+        "export x=5; sh -c 'echo $((x))'",
+    )
+    SH_ONLY = ("read -r x < f; export x; sh -c 'echo $((x))'",)  # `sh` của máy test có thể là dash: không chỉ số mảng
+
+    decide = ArrayIndexBacktickTest.decide
+
+    def test_env_child_forms_blocked(self) -> None:
+        for cmd in self.RUNS + self.SH_ONLY:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.decide(cmd), (True, True, guard.BUDGET))
+
+    def test_env_child_forms_blocked_strict(self) -> None:
+        with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(ROOT), "XT_GUARD_POLICY": "strict"}):
+            for cmd in self.RUNS + self.SH_ONLY:
+                with self.subTest(cmd=cmd):
+                    raw = guard.bash_decision(cmd, str(ROOT), str(ROOT))
+                    self.assertEqual((raw["decision"], guard.decide(raw).code), ("deny", guard.BUDGET))
+
+    def test_env_child_controls_not_blocked(self) -> None:
+        for cmd in self.CONTROLS:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.decide(cmd)[:2], (False, False))
+
+    @unittest.skipUnless(shutil.which("bash"), "cần bash")
+    def test_env_child_forms_run_hidden_command_on_bash(self) -> None:
+        """Bằng chứng mức chặn: mỗi dạng trong `RUNS` tạo tệp `P` thật trên bash; đối chứng thì không."""
+        for cmd, made in [(c, True) for c in self.RUNS] + [(c, False) for c in self.CONTROLS]:
+            with self.subTest(cmd=cmd), tempfile.TemporaryDirectory(prefix="xt-envchild-") as d:
+                Path(d, "f").write_text("a[$(touch P)]\n", encoding="utf-8")
+                Path(d, "d").mkdir()
+                argv = ["bash", "--norc", "--noprofile", "-c", cmd, "_"]
+                subprocess.run(argv, cwd=d, capture_output=True, timeout=30, stdin=subprocess.DEVNULL, check=False)
+                self.assertEqual(Path(d, "P").exists(), made)
+
+    def test_concurrent_decisions_match_serial(self) -> None:
+        from concurrent.futures import ThreadPoolExecutor
+
+        cmds = list(self.RUNS + self.CONTROLS)
+        self.enterContext(mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(ROOT), "XT_GUARD_POLICY": ""}))
+
+        def one(cmd: str) -> object:
+            return guard.bash_decision(cmd, str(ROOT), str(ROOT))["decision"]
+
+        serial = [one(c) for c in cmds]
+        with ThreadPoolExecutor(8) as pool:
+            self.assertEqual(list(pool.map(one, cmds * 3)), serial * 3)
+
+    def test_unsplittable_body_keeps_text_only(self) -> None:
+        """Thân bỏ nháy không tách được (heredoc dở) không làm cả lệnh thành quá phức tạp: còn chữ thân, không lệnh đơn;
+        từ gán là dữ liệu, không đọc như mã."""
+        cmd = "git commit -m \"$(cat <<'EOF'\nfix: match '^v[0-9]+$' tags\nEOF\n)\""
+        self.assertEqual(self.decide(cmd)[:2], (False, False))
+        with mock.patch.object(guard, "_ifs_argvs", side_effect=guard.ScanTooComplex("x")):
+            self.assertEqual(guard._child_code([["echo", "'(( x ))'"]]), ([], ["(( x ))"]))
+        self.assertEqual(guard._child_code([["env", "y='(( x ))'", "true"]]), ([], []))
+
+    def test_quoted_compound_index_blocked(self) -> None:
+        """Chỉ số có nháy trong gán mảng `m=(["x"]=1)` vẫn đánh giá số học (bash 5.3.9 tạo `P`) — base cho qua; luật số
+        học trên dạng bỏ nháy chặn. Mảng kết hợp (`declare -A`): khoá là chuỗi — qua; giá trị vẫn xét."""
+        self.assertEqual(self.decide('read -r x < f; m=(["x"]=1)'), (True, True, guard.BUDGET))
+        self.assertEqual(self.decide('declare -A m=(["a"]=1); read -r a < f'), (False, False, "NONE"))
+        self.assertEqual(self.decide('read -r a < f; declare -A m=(["k"]="$(( a ))")'), (True, True, guard.BUDGET))
+
+    def test_child_code_scan_not_quadratic(self) -> None:
+        for unit in ("bash -c 'y=x'; ", "a 'b \"c 'd'\"'; ", "sh -c '(( n ))'; "):
+
+            def work(n: int, u: str = unit) -> None:
+                s = "export x=$(c); " + u * n
+                v = guard._CodeView(s)
+                guard._arith_source_why(s, v, *guard._code_views(v))
+
+            with self.subTest(unit=unit):
+                cpu_budget.assert_not_quadratic(self, work, 200)
+
+
 if __name__ == "__main__":
     unittest.main()

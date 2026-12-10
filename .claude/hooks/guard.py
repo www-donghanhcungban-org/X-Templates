@@ -2185,6 +2185,8 @@ ARITH_NUM_SEG = r"(?:nproc(?: --all)?|echo \d+|date(?: -u)? \+%s|getconf _NPROCE
 ARITH_NUM_SUBST_RE = re.compile(
     rf"\$\( ?{ARITH_NUM_SEG}(?: 2>/dev/null)?(?: ?(?:\|\||&&) ?{ARITH_NUM_SEG}(?: 2>/dev/null)?)* ?\)"
 )
+QUOTE_CHARS_RE = re.compile(r"[\\'\"]")
+ARITH_KEY_RE = re.compile(r"\[[^\[\]]*\]\+?=")  # khoá `[k]=` trong gán mảng `(…)`
 ARITH_ARRAY_RE = re.compile(r"(?<![\w$])([A-Za-z_]\w*)\+?=(\((?:[^()]|\([^()]*\))*\))")  # `a=(…)`: tách token cắt ở `(`
 ARITH_FLOW_WHY = (
     "biểu thức số học/chỉ số mảng nhắc biến mà lệnh gán giá trị nhiễm (đầu ra lệnh, `read`, tham số vị trí, glob)"
@@ -2211,7 +2213,33 @@ def _arith_source_why(cmd: str, v: _CodeView, live: str, bare: str) -> str:
     rest = [s for s, p in zip(segs, pf) if not p]
     if data and (whole or _arith_ctx(segs)) or any(pf) and (whole or _arith_ctx(rest)):
         return "backtick/`$` dạng chữ hay `printf %b`/`-v` cùng ngữ cảnh số học/chỉ số mảng (AUD-HAR-850)"
-    return "" if argvs is None else _arith_taint_why(argvs, live, bare) or _arith_flow_why(cmd, argvs, live, bare)
+    if argvs is None:
+        return ""
+    kids, bodies = _child_code(argvs)  # AUD-HAR-906: tên nhiễm của lệnh ngoài vào shell con qua môi trường
+    argvs, live, bare = argvs + kids, "\n".join([live, *bodies]), "\n".join([bare, *bodies])
+    return _arith_taint_why(argvs, live, bare) or _arith_flow_why(cmd, argvs, live, bare)
+
+
+def _child_code(argvs: List[List[str]]) -> Tuple[List[List[str]], List[str]]:
+    """Từ có nháy/`\\` đọc như mã (thân `bash -c '…'`, `find -exec sh -c`, `echo '…' | bash`; lồng tới 3 tầng): các lệnh
+    đơn và chữ thân — shell con thấy biến được `export`/gán đầu lệnh/thừa kế từ môi trường, nên luật nhiễm của lệnh
+    ngoài xét chung với thân (AUD-HAR-906)."""
+    kids: List[List[str]] = []
+    bodies: List[str] = []
+    todo = [(w, 3) for a in argvs for w in a]
+    while todo:
+        word, depth = todo.pop()
+        if not QUOTE_CHARS_RE.search(word) or IFS_ASSIGN_WORD_RE.match(word) or word.startswith("["):  # gán: dữ liệu
+            continue
+        body = _dequote(word)
+        try:  # thân không tách được (heredoc dở sau bỏ nháy): còn chữ thân cho số học, không có lệnh đơn
+            sub = _ifs_argvs(body) or []
+        except ScanTooComplex:
+            sub = []
+        kids += sub
+        bodies.append(body)
+        todo += [(w, depth - 1) for a in sub for w in a if depth > 1]
+    return kids, bodies
 
 
 def _arith_hint(cmd: str, live: str) -> bool:
@@ -2279,16 +2307,26 @@ def _arith_flow_why(cmd: str, argvs: List[List[str]], live: str, bare: str) -> s
     trong số học tính là nhiễm khi lệnh có chữ nguồn."""
     heads = [_ifs_head(a) for a in argvs]
     same = any(h in ("eval", "trap") for h, _ in heads)
-    texts = _arith_texts(argvs, cmd, cmd) if same else _arith_texts(argvs, live, bare)
-    texts += [_dequote(w).partition("=")[0].partition("[")[2] for h, args in heads for w in _flow_names(h, args)]
+    plain = _plain_text(cmd)  # AUD-HAR-906: số học trong chữ nháy/heredoc của shell con nhắc biến môi trường
+    assoc = _decl_names(heads, "A")  # `declare -A m=(["k"]=1)`: khoá là chuỗi, không số học
+    data = ARITH_ARRAY_RE.sub(lambda m: ARITH_KEY_RE.sub("=", m[0]) if m[1] in assoc else m[0], plain)  # giữ giá trị
+    texts = _flow_texts(argvs, cmd, cmd) if same else _flow_texts(argvs, live, bare) + _arith_texts([], data, data)
     refs = {n for t in texts for n in ARITH_REF_RE.findall(ARITH_NUM_RE.sub(" ", t))}
-    if same and ARITH_FLOW_SRC_RE.search(_plain_text(cmd)):
+    if same and ARITH_FLOW_SRC_RE.search(plain):
         tainted = refs
     else:
         tainted = _flow_tainted(cmd, argvs, heads, live, bare)
     if not refs & tainted:
         return ""
     return ARITH_FLOW_WHY + (ARITH_FOR_HINT if SPLIT_FOR_SUBST_RE.search(live) else "")
+
+
+def _flow_texts(argvs: List[List[str]], live: str, bare: str) -> List[str]:
+    """Biểu thức số học (`_arith_texts`) cộng chỉ số của tên đích (`_flow_names`)."""
+    heads = map(_ifs_head, argvs)
+    return _arith_texts(argvs, live, bare) + [
+        _dequote(w).partition("=")[0].partition("[")[2] for h, args in heads for w in _flow_names(h, args)
+    ]
 
 
 def _flow_names(head: str, args: List[str]) -> List[str]:
@@ -2308,7 +2346,8 @@ def _flow_tainted(
     for argv, (head, args) in zip(argvs, heads):
         if head in ARITH_INPUT_HEADS or head == "printf":
             todo += [_dequote(t) for t in _arith_targets(head, args)] + [ARITH_INPUT_HEADS.get(head, "")]
-        links += [(m[1], m.string.partition("=")[2]) for m in _ifs_prefix(argv)[0]] + _flow_links(head, args)
+        words = map(IFS_ASSIGN_WORD_RE.match, _no_redirects(argv))  # mọi từ gán, cả sau `env` (AUD-HAR-906)
+        links += [(m[1], m.string.partition("=")[2]) for m in words if m] + _flow_links(head, args)
     trusted = any(map(_num_value, (v for _, v in links))) and _num_trusted(cmd, heads)
     users = _flow_users(links, todo, trusted)
     if todo or ARITH_RAW_RE.search(live) or _bare_glob(bare):
@@ -12227,9 +12266,73 @@ def _xt_loader_word(expr: Any) -> str:
 
     nodes = list(ast.walk(expr)) if expr is not None else []
     called = {id(n.func) for n in nodes if isinstance(n, ast.Call)}
-    words = (getattr(n, "id", None) or getattr(n, "attr", None) or getattr(n, "value", None) for n in nodes)
+    folded: Dict[int, str] = {}
+    for n in reversed(nodes):  # `ast.walk` theo bề rộng: đảo lại thì con trước cha
+        s = _fold_str(n, folded)
+        if s is not None and len(s) <= 256:  # phép gấp không bỏ chữ của toán hạng: chuỗi dài không thành tên hàm nạp
+            folded[id(n)] = s
+    words = (getattr(n, "id", None) or getattr(n, "attr", None) or folded.get(id(n)) for n in nodes)
     loaders = XT_INPROC_LOADERS | XT_INPROC_BUILTINS
     return next((w for n, w in zip(nodes, words) if id(n) not in called and isinstance(w, str) and w in loaders), "")
+
+
+FOLD_PCT_RE = re.compile(r"(?:[^%]|%[s%])*")  # `%` chỉ `%s`/`%%`: không độ rộng (`'%*d' % (10**9, 1)` làm nổ bộ nhớ)
+FOLD_FMT_RE = re.compile(r"(?:[^{}]|\{\d*\}|\{\{|\}\})*")  # `'…'.format`: chỉ `{}`/`{0}`, không đặc tả định dạng
+
+
+def _fold_str(n: Any, done: Dict[int, str]) -> Optional[str]:
+    """AUD-HAR-908: gấp hằng chuỗi của nút `n` từ các con đã gấp (`done`) — chữ, `+`, `%` chỉ `%s`, f-string không đặc tả
+    định dạng, `'…'.join`/`'…'.format` trên hằng (None: không gấp được)."""
+    import ast
+
+    if isinstance(n, ast.Constant):
+        return n.value if isinstance(n.value, str) else None
+    if isinstance(n, ast.JoinedStr):
+        vals = [v.value if isinstance(v, ast.FormattedValue) and v.format_spec is None else v for v in n.values]
+        conv = all(getattr(v, "conversion", -1) in (-1, 115) for v in n.values)  # 115 = `!s`
+        parts = [done.get(id(v)) for v in vals]
+        return "".join(p for p in parts if p is not None) if conv and None not in parts else None
+    if isinstance(n, ast.BinOp):
+        return _fold_binop(n, done)
+    return _fold_call(n, done) if isinstance(n, ast.Call) else None
+
+
+def _fold_binop(n: Any, done: Dict[int, str]) -> Optional[str]:
+    import ast
+
+    left = done.get(id(n.left))
+    items = n.right.elts if isinstance(n.right, ast.Tuple) else [n.right]
+    right = [s for s in (done.get(id(e)) for e in items) if s is not None]
+    if left is None or len(right) != len(items):
+        return None
+    if isinstance(n.op, ast.Add) and not isinstance(n.right, ast.Tuple):
+        return left + right[0]
+    ok = isinstance(n.op, ast.Mod) and FOLD_PCT_RE.fullmatch(left)
+    return _safe_format(left, right, pct=True) if ok else None
+
+
+def _fold_call(n: Any, done: Dict[int, str]) -> Optional[str]:
+    """`'sep'.join([hằng…])`, `'…{}'.format(hằng…)` — đối số vị trí là hằng chuỗi, không từ khoá."""
+    import ast
+
+    f = n.func
+    sep = done.get(id(f.value)) if isinstance(f, ast.Attribute) else None
+    if sep is None or n.keywords:
+        return None
+    if f.attr == "join" and len(n.args) == 1 and isinstance(n.args[0], (ast.List, ast.Tuple)):
+        parts = [done.get(id(e)) for e in n.args[0].elts]
+        return sep.join(p for p in parts if p is not None) if None not in parts else None
+    args = [done.get(id(a)) for a in n.args]
+    ok = f.attr == "format" and None not in args and FOLD_FMT_RE.fullmatch(sep)
+    return _safe_format(sep, args) if ok else None
+
+
+def _safe_format(tmpl: str, args: Iterable[Optional[str]], pct: bool = False) -> Optional[str]:
+    """Định dạng như Python lúc chạy; mẫu lỗi (`{1}` thiếu đối số, số `%s` lệch) thì không gấp."""
+    try:
+        return tmpl % tuple(args) if pct else tmpl.format(*args)
+    except (IndexError, ValueError, TypeError):
+        return None
 
 
 def _xt_loader_call(call: Any, depth: int, alias: Dict[str, Set[str]]) -> bool:
