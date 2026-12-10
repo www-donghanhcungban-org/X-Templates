@@ -311,10 +311,14 @@ def is_target_project(root: str) -> bool:
     return os.path.isdir(os.path.join(root, ".xtemplates"))
 
 
-def path_kind(rel: str, root: str) -> str:
-    """classify_path + agent/skill/lệnh của Claude Code ở dự án đích là 'capability'."""
+def path_kind(rel: str, root: str, raw: str = "") -> str:
+    """classify_path + agent/skill/lệnh của Claude Code ở dự án đích là 'capability'. `raw`: đường chưa chuẩn hoá — có
+    `..` đứng trước `.autopilot` thì xét cả dạng chưa gộp ở `_worktree_evidence` (AUD-HAR-917)."""
     kind = classify_path(rel)
-    if kind != "evidence" and _worktree_evidence(rel, root):
+    parts = raw.split("/")
+    after = parts[len(parts) - parts[::-1].index("..") :] if ".." in parts else []
+    raws = [raw] if ".autopilot" in after else []  # `.autopilot/../notes` không ghi bằng chứng
+    if kind != "evidence" and any(_worktree_evidence(r, root) for r in (rel, *raws)):
         return "evidence"
     if not kind and is_target_project(root) and _match_any(rel, TARGET_CAPABILITY_PATTERNS):
         return "capability"
@@ -341,11 +345,26 @@ def _worktree_evidence(rel: str, root: str) -> bool:
 
 def _tree_hit(top: str, root: str, mine: str) -> bool:
     """Gốc `top` chưa là repo: lệnh dựng cây chắc (`/`), hay `top` nằm dưới một đối số của mv/cp/ln hoặc đối số nằm dưới
-    `top/.git` (AUD-HAR-887: cây dời/chép mang symlink, worktree lồng); thành phần có glob coi như khớp mọi tên."""
+    `top/.git` (AUD-HAR-887: cây dời/chép mang symlink, worktree lồng); thành phần có glob coi như khớp mọi tên, nên
+    đích nằm dưới phần chữ trước glob cũng trúng (916); `..` đứng sau phần nằm dưới đích (chữ hay `realpath`) cũng trúng
+    — symlink mà mv/cp chép theo chưa có lúc guard xét, `realpath` gộp `..` theo chữ (917)."""
     lit, glob = re.subn(r"/[^/]*[*?\[].*", "", top)
+    parts = lit.split("/")
+    ups = [
+        u
+        for i, p in enumerate(parts)
+        if p == ".."
+        for q in ["/".join(parts[:i]) or "/"]
+        for u in (q, _realpath_safe(q))
+    ]
     lit = _realpath_safe(lit or "/")
-    tip = lit if glob else lit + "/.git"
-    return any(p == d or p.startswith(d.rstrip("/") + "/") for d in _new_tree_cmd(root, mine) for p in (lit, tip))
+    probes = (lit, lit if glob else lit + "/.git", *map(os.path.normpath, ups))
+    return any(_under(p, d) or glob and _under(d, lit) for d in _new_tree_cmd(root, mine) for p in probes)
+
+
+def _under(p: str, d: str) -> bool:
+    """Đường `p` là `d` hay nằm dưới `d` (so chữ, đã chuẩn hoá)."""
+    return p == d or p.startswith(d.rstrip("/") + "/")
 
 
 def _new_tree_cmd(root: str, mine: str) -> Tuple[str, ...]:
@@ -386,7 +405,7 @@ def _tree_maker(a: List[str], root: str, mine: str, moved: bool) -> List[str]:
     acts = [next((w for w in g[1:] if w[:1] != "-"), "") * (g[0] == "worktree") for g in gits]
     bad = any(g[0] and g[0] not in TREE_GIT for g in gits) or any(w not in WORKTREE_READ for w in acts)
     cfg = [v for i in ix for o, v in _git_globals(a[i : i + 64]) if o in GIT_CONFIG_OPTS]
-    bad = bad or any(re.match(r"core\.hookspath(?:=|$)|[^=]*[$`]", v, re.I) for v in cfg)  # AUD-HAR-885
+    bad = bad or any(re.match(r"core\.hookspath(?:=|$)", v, re.I) or GIT_DYN_KEY_RE.match(v) for v in cfg)  # 885, 918
     sym = names[cp : cp + 1] == ["ln"] and any(re.fullmatch(r"-[^-]*s.*|--sy.*", w) for w in a[cp + 1 :])  # 882
     bad = bad or _tree_unknown(a) or any(re.fullmatch(r"-[^-]*t.*|--t.*", w) for w in a[cp + 1 :])  # 887: `-t DIR`
     if bad or len(words) > OUTSIDE_SCAN_MAX or any(_same_tree(x, root, mine, moved or sym) for x in words):
@@ -15122,8 +15141,8 @@ def hook_bypass(
     key = _git_exec_config(n, argv, env) if n[:1] == ["git"] else ""
     if key and GIT_APPENDED_KEY_RE.match(key):
         return (
-            f"khoá cấu hình git một lần bị nối thêm (`{key}`) — không biết khoá nào, có thể là khoá chạy lệnh ngoài guard"
-            " — bỏ qua hook của dự án"
+            f"khoá cấu hình git một lần bị nối thêm hay có glob (`{key}`) — không biết khoá nào, có thể là khoá chạy lệnh"
+            " ngoài guard — bỏ qua hook của dự án"
         )
     if key:
         return f"cấu hình git `{key}` chạy lệnh ngầm ngoài guard — bỏ qua hook của dự án"
@@ -15145,8 +15164,11 @@ GIT_EXEC_KEY_RE = re.compile(
     re.I,
 )
 # Khoá cấu hình một lần nối thêm (`GIT_CONFIG_KEY_0+=core.fsmonitor`, `GIT_CONFIG_PARAMETERS+=…` — `_assign_split`):
-# phần đầu là giá trị cũ guard không biết → có thể là khoá chạy lệnh bất kỳ (AUD-SEC-125).
-GIT_APPENDED_KEY_RE = re.compile(r"\$\{GIT_CONFIG_(?:KEY_\d+|PARAMETERS)\}")
+# phần đầu là giá trị cũ guard không biết → có thể là khoá chạy lệnh bất kỳ (AUD-SEC-125). Khoá có glob (AUD-HAR-918:
+# `core.fsmonito?` nở thành tên tệp trùng) cũng vậy.
+GIT_APPENDED_KEY_RE = re.compile(r"\$\{GIT_CONFIG_(?:KEY_\d+|PARAMETERS)\}|[^=]*[*?\[]")
+# Khoá `-c`/`--config-env` động — `$`/backtick/glob chưa giải, có thể là `core.hooksPath` (`_dyn_config_key`, 885, 918).
+GIT_DYN_KEY_RE = re.compile(r"[^=]*[$`*?\[]")
 # Giao thức `ext::` chạy lệnh tuỳ ý (git mặc định cấm); URL `ext::` ở bất kỳ lệnh git nào → chặn.
 GIT_URL_SUBCMDS = {"fetch", "clone", "pull", "push", "ls-remote", "remote", "submodule", "archive", "config"}
 GIT_EXT_URL_RE = re.compile(r"(^|[=\s'\".])ext::", re.I)
@@ -16391,9 +16413,9 @@ def _target_asks(targets: List[str], root: str, cwd: Optional[str], keyed: Set[s
     """Câu hỏi theo nhóm của từng đích ghi (đã giải theo thư mục — `_where`): hàng rào, hook/cấu hình git, bí mật,
     cổng/migration, bằng chứng, năng lực, test đã có. `keyed`: tệp của `git config --file` mà luật khoá xét."""
     asks: List[str] = []
-    for target in (x for t in targets for x in _where(t, root, cwd)):
+    for t, target in ((t, x) for t in targets for x in _where(t, root, cwd)):
         _tick()
-        kind = _target_kind(target, root)
+        kind = _target_kind(target, root, posixpath.join(cwd or "", t))  # AUD-HAR-917: `..` chưa gộp
         if fence := _fence_why(target, root):
             asks.append(fence)
         elif target and (_git_hook_target(target, root, target in keyed) or _git_written(target, keyed, root, cwd)):
@@ -17614,12 +17636,12 @@ def _rel_dir(target: str, root: str) -> str:
     return rel.rstrip("/") or rel[:1]
 
 
-def _target_kind(target: str, root: str) -> str:
-    """classify_path của đích ghi; đích là THƯ MỤC cổng (`cp x .claude/hooks/`) cũng là cổng."""
+def _target_kind(target: str, root: str, raw: str = "") -> str:
+    """classify_path của đích ghi; đích là THƯ MỤC cổng (`cp x .claude/hooks/`) cũng là cổng. `raw`: `path_kind`."""
     if not target or _norm_path(target).startswith("/dev/"):
         return ""
     rel = _rel_dir(target, root)
-    return path_kind(rel, root) or ("gate" if _dir_holds_gate(rel, root) else "")
+    return path_kind(rel, root, raw) or ("gate" if _dir_holds_gate(rel, root) else "")
 
 
 OUTSIDE_SCAN_MAX = 256  # D-097: giữ trần lượt đọc thư mục (`/tmp` có thể chứa hàng chục nghìn mục)
@@ -17695,11 +17717,11 @@ def _commit_hooks_path(argv: List[str]) -> bool:
 
 
 def _dyn_config_key(opt: str, nxt: str) -> bool:
-    """`-c KEY=…`, `--config-env KEY=…`, `--config-env=KEY=…` mà KEY có mở rộng chưa giải (`$`, backtick)."""
+    """`-c KEY=…`, `--config-env KEY=…`, `--config-env=KEY=…` mà KEY có mở rộng chưa giải (`GIT_DYN_KEY_RE`)."""
     key = (
         opt.removeprefix("--config-env=") if opt.startswith("--config-env=") else nxt if opt in GIT_CONFIG_OPTS else ""
     )
-    return bool(re.search(r"[$`]", key.partition("=")[0]))
+    return bool(GIT_DYN_KEY_RE.match(key))
 
 
 GIT_CONFIG_OPTS = ("-c", "--config-env")
@@ -22307,7 +22329,8 @@ def _interp_literal_ask(
     lit = PERL_OPEN_MODE_RE.sub("", raw)  # perl 2 đối số `open(F, ">f")`: chế độ dính vào tên file
     for target in _where(lit, root, here):
         rel = rel_path(target, root)
-        kind = path_kind(rel, root) if ("/" in lit or "." in lit) and lit not in ("..", ".") else ""
+        raw_at = posixpath.join(here or "", lit)  # AUD-HAR-917: `..` chưa gộp
+        kind = path_kind(rel, root, raw_at) if ("/" in lit or "." in lit) and lit not in ("..", ".") else ""
         # tên sổ giai đoạn đứng riêng (`Path("docs/autopilot", "STAGE.json")`, `os.path.join(…, "STAGE.json")`) như
         # đường đủ — AUD-SEC-340
         kind = "evidence" if _ledger_tail(lit, script) else kind

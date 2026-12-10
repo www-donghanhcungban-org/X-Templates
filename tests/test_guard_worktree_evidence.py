@@ -355,6 +355,44 @@ class GuardWorktreeEvidenceTest(unittest.TestCase):
         ("main", "ln -s /tmp/x /tmp/y && echo x > ../plain/.autopilot/s"),
     )
 
+    # T-5337: 916 gốc có glob trúng cả khi đích nằm dưới phần chữ trước glob (`d[2]` khớp `d2`); 917 `..` đứng sau phần
+    # nằm dưới đích (symlink mà mv/cp chép theo chưa có lúc guard xét, `realpath` gộp `..` theo chữ); 918 khoá `-c`/
+    # `--config-env` có glob là khoá động (nở thành tên tệp trùng) — dựng cây và khoá chạy lệnh (`HOOK_BYPASS`).
+    T5337_BLOCKED = (
+        ("main", "cp -r d d2 && echo x > d[2]/lnk/.autopilot/state.json"),  # 916
+        ("main", "cp -r d d2 && echo x > ?2/lnk/.autopilot/state.json"),
+        ("main", "cp -r d d2; echo x > *2/lnk/.autopilot/state.json"),
+        ("main", "cp -r d ../w9 && echo x > ../w[9]/lnk/.autopilot/state.json"),
+        ("main", "mv d ../plain/q && echo x > ../plain/?/lnk/.autopilot/state.json"),
+        ("main", "cp -r d d2 && echo x > d2/lnk/../../sib2/.autopilot/state.json"),  # 917
+        ("main", "mv d d2 && echo x > d2/lnk/../../sib/.autopilot/evidence/T-001.json"),
+        ("main", "cp -r e e2 && echo x > e2/lnk/../../main/.claude/worktrees/n/.autopilot/state.json"),
+        ("main", "cp -r e e2 && echo x > e2/lnk/../x/../../sib/.autopilot/state.json"),
+        ("main", "cp -r e e2 && python3 -c \"open('e2/lnk/../../sib/.autopilot/s', 'w')\""),
+    )
+    T5337_HOOK_BYPASS = (  # 918
+        "git -c core.hooksPat?=h checkout -b zz && echo x > ../w9/.autopilot/state.json",
+        "git -c core.hooksPat?=h commit -m x && echo x > ../w9/.autopilot/state.json",
+        "git -c core.hooks*=h commit -m x; echo x > ../w9/.autopilot/state.json",
+        "git --config-env=core.hooksPat?=V commit -m x && echo x > ../w9/.autopilot/state.json",
+        "git -c core.fsmonito?=./mk status",
+        "git -c diff.exte?nal=./mk diff",
+        "git --config-env=core.fsmonito?=V status",
+        "git -ccore.fsmonit[o]r=./mk status",
+        "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0='core.fsmonito?' GIT_CONFIG_VALUE_0=./mk git status",
+    )
+    T5337_ALLOWED = (
+        ("main", "cp -r d d2 && echo x > ../plain/x[1]/.autopilot/s"),  # phần chữ `plain` không chứa đích
+        ("main", "cp -r d d2 && cat d2/lnk/../../sib/.autopilot/state.json"),  # chỉ đọc
+        ("main", "cp -r d d2 && echo x > ../plain/q/../.autopilot/s"),  # `..` không đứng sau phần nằm dưới đích
+        (
+            "main",
+            "cp -r d d2 && printf x > d2/lnk/.autopilot/../../notes",
+        ),  # `..` sau `.autopilot`: không ghi bằng chứng
+        ("main", "git -c core.hooksPath=.husky status && git -c core.pager=cat log"),
+        ("main", 'git -c color.ui=never -c "user.name=$N" log -1'),  # `$` ở giá trị, không ở khoá
+    )
+
     # T-5330 (AUD-HAR-884, 888): tệp/thư mục git ghi theo tuỳ chọn (`--output`, `-o`, `--output-directory`, toán hạng
     # của `bundle create`) đi qua bộ kiểm đích ghi của chuyển hướng: (cwd, lệnh, đích) chặn đúng mã `echo x > đích`.
     T5330_BLOCKED = (
@@ -543,6 +581,53 @@ class GuardWorktreeEvidenceTest(unittest.TestCase):
         with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
             self.assertEqual(list(pool.map(one, cases)), serial)
         self.assertEqual(serial.count(True), 3 * len(self.T5331_BLOCKED))
+
+    def test_t5337_glob_dotdot_dyn_key_blocked(self) -> None:
+        for strict in (False, True):
+            for cwd, cmd in self.T5337_BLOCKED:
+                with self.subTest(cwd=cwd, cmd=cmd, strict=strict):
+                    self.assert_blocked(self.bash(self.main, cmd, strict, self.base / cwd), cmd)
+            for cmd in self.T5337_HOOK_BYPASS:
+                with self.subTest(cmd=cmd, strict=strict):
+                    got = self.bash(self.main, cmd, strict)
+                    self.assertEqual((got["blocked"], got["code"]), (True, "HOOK_BYPASS"), cmd)
+
+    def test_t5337_controls_allowed(self) -> None:
+        for strict in (False, True):
+            for cwd, cmd in self.T5337_ALLOWED:
+                with self.subTest(cwd=cwd, cmd=cmd, strict=strict):
+                    self.assertFalse(self.bash(self.main, cmd, strict, self.base / cwd)["blocked"], cmd)
+
+    def test_t5337_dyn_key_shared(self) -> None:
+        """918: một lớp khoá động cho `_dyn_config_key` (`_commit_hooks_path`), `_tree_maker` và khoá chạy lệnh."""
+        g = self.g
+        for key in ("core.hooksPat?", "core.hooks*", "core.hooksPat[h]", "$k", "`k`"):
+            with self.subTest(key=key):
+                self.assertTrue(g._commit_hooks_path(["git", "-c", key + "=h", "commit"]))
+                self.assertTrue(g._commit_hooks_path(["git", "--config-env=" + key + "=V", "commit"]))
+                exec_key = g._git_exec_config(["git", "status"], ["git", "-c", key + "=./mk", "status"])
+                self.assertEqual(
+                    exec_key, key if g.GLOB_RE.search(key) else ""
+                )  # `$k`: giới hạn đã ghi (harness-files)
+        self.assertFalse(g._commit_hooks_path(["git", "-c", "user.name=a*b", "commit"]))
+        self.assertTrue(g._under("/a/b", "/a") and g._under("/a", "/") and not g._under("/ab", "/a"))
+        mine, argv = g._git_common(str(self.main)), ["git", "-c", "core.hooksPat?=h", "log"]
+        self.assertEqual(g._tree_maker(argv, str(self.main), mine, False), ["/"])  # dựng cây (885) với khoá glob
+        self.assertNotEqual(g._tree_maker(["git", "-c", "a.b=c", "log"], str(self.main), mine, False), ["/"])
+
+    def test_t5337_concurrent_match_serial(self) -> None:
+        """Đích có glob/`..` và khoá động: nhiều luồng (mỗi luồng một lệnh) cho đúng kết quả nối tiếp."""
+        import concurrent.futures
+
+        cases = [*self.T5337_BLOCKED, *self.T5337_ALLOWED, *(("main", c) for c in self.T5337_HOOK_BYPASS)] * 3
+
+        def one(case: tuple[str, str]) -> bool:
+            return bool(self.bash(self.main, case[1], False, self.base / case[0])["blocked"])
+
+        serial = [one(c) for c in cases]
+        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+            self.assertEqual(list(pool.map(one, cases)), serial)
+        self.assertEqual(serial.count(True), 3 * (len(self.T5337_BLOCKED) + len(self.T5337_HOOK_BYPASS)))
 
     def test_t5326_closed_list_blocked(self) -> None:
         for strict in (False, True):
