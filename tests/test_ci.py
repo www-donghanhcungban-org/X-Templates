@@ -1072,7 +1072,8 @@ class PrReviewDiffTest(unittest.TestCase):
                 args = self.run_record("someone", "", verdict=verdict)
                 self.assertEqual(args[-1], flag)
         missing = self.run_record("someone", "", verdict="")
-        self.assertEqual(missing, ["scripts/xt.py", "pr", "reviewed", "--pr", "7", "--head", "a" * 40, "--inconclusive"])
+        expected = ["scripts/xt.py", "pr", "reviewed", "--pr", "7", "--head", "a" * 40, "--inconclusive"]
+        self.assertEqual(missing, expected)
 
     def test_pr_review_bot_flag_only_when_all_commits_by_bot(self):
         """AUD-HAR-213: PR Dependabot chỉ gắn `--author-model dependabot[bot]` khi MỌI commit của PR là của bot; có commit
