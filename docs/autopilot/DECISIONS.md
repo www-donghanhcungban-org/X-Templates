@@ -2220,3 +2220,10 @@
 - Chọn: 500000 ở settings khung và bỏ UNSHIPPED_SETTINGS_KEYS để bản chép mới và force-harness mang khoá sang đích
 - Lý do (tiêu chí chất lượng cuối): Chủ dự án yêu cầu trực tiếp (2026-12-10): mức 500k và khoá luôn đi kèm dự án. Khoá đã có ở đích do chủ đặt vẫn giữ nguyên giá trị; đường gộp cho đích đã có settings chưa thêm khoá cấp cao (ghi nợ riêng).
 - Đường lùi: Đặt lại UNSHIPPED_SETTINGS_KEYS thành autoCompactWindow và giá trị 400000
+
+### D-780 · 2026-12-10T11:43:15+00:00 · Bỏ review và review-alt từng PR vì tốn kém; dồn rà soát về audit cuối pha, merge khi test và CI qua?
+
+- Phương án: (1) Đặt immediate_review: off (merge_review đã optional), giữ reviewer chỉ cho audit cổng ký cuối pha · (2) Giữ review từng PR cho PR chạm guard/cổng/hook
+- Chọn: Đặt immediate_review: off (merge_review đã optional), giữ reviewer chỉ cho audit cổng ký cuối pha
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án quyết định trực tiếp 2026-12-10: review từng PR quá tốn kém, rà dồn về audit cuối pha (ADR-0080), chỉ cần test và CI qua là được merge. Đổi bằng cấu hình đã có (ADR-0095), không nới guard hay hạ ngưỡng cổng; nợ 🔴/🟠/🟢 do audit cuối pha bắt.
+- Đường lùi: Xoá khoá immediate_review khỏi xt.yaml (vắng = on) và khôi phục đoạn review từng PR trong AGENTS.md

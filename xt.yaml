@@ -55,6 +55,10 @@ merge_risk_paths: "scripts/*, framework/templates/*, docs/autopilot/PLAN*.md, do
 merge_autonomy: L4
 # Tự merge khi check đạt; xét theo số PR tăng dần (ADR-0079).
 merge_review: optional
+# Lớp "tác động tức thì" (ADR-0095): `off` = PR chạm hook/cổng/workflow/xt.yaml cũng không đòi review ở head. Chủ repo
+# 2026-12-10 (D-780): review và review-alt từng PR quá tốn kém — chỉ cần test và CI qua là merge; rà soát độc lập dồn về
+# audit cuối pha harden (ADR-0080). Chỉ `off` đã commit ở nhánh đích mới có hiệu lực (PR đặt khoá này vẫn cần review một lần).
+immediate_review: off
 # Ngoại lệ cứng (tiền/dữ liệu thật/auth/mật mã/bí mật): chủ repo chọn 2026-10-17 "bỏ toàn bộ ngoại lệ cứng" → auto =
 # agent merge như PR khác (ADR-0020); human = người merge (ADR-0016/0019).
 merge_hard_exceptions: auto
