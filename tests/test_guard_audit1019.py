@@ -3768,13 +3768,16 @@ class ArithEnvChildTest(unittest.TestCase):
             self.assertEqual(list(pool.map(one, cmds * 3)), serial * 3)
 
     def test_unsplittable_body_keeps_text_only(self) -> None:
-        """Thân bỏ nháy không tách được (heredoc dở) không làm cả lệnh thành quá phức tạp: còn chữ thân, không lệnh đơn;
-        từ gán là dữ liệu, không đọc như mã."""
+        """Thân bỏ nháy không tách được (heredoc dở) không làm cả lệnh thành quá phức tạp: còn chữ thân, không lệnh đơn.
+        T-5336 (AUD-HAR-914): từ gán là dữ liệu chỉ khi lệnh không có tên shell/`eval`/`source`; có thì đọc như mã."""
         cmd = "git commit -m \"$(cat <<'EOF'\nfix: match '^v[0-9]+$' tags\nEOF\n)\""
         self.assertEqual(self.decide(cmd)[:2], (False, False))
         with mock.patch.object(guard, "_ifs_argvs", side_effect=guard.ScanTooComplex("x")):
-            self.assertEqual(guard._child_code([["echo", "'(( x ))'"]]), ([], ["(( x ))"]))
-        self.assertEqual(guard._child_code([["env", "y='(( x ))'", "true"]]), ([], []))
+            self.assertEqual(guard._child_code("echo '(( x ))'", [["echo", "'(( x ))'"]]), ([], ["(( x ))"]))
+        self.assertEqual(guard._child_code("env y='(( x ))' true", [["env", "y='(( x ))'", "true"]]), ([], []))
+        kids, bodies = guard._child_code("bash -c y='let x'", [["bash", "-c", "y='let x'"]])
+        self.assertIn("y=let x", bodies)
+        self.assertTrue(kids)
 
     def test_quoted_compound_index_blocked(self) -> None:
         """Chỉ số có nháy trong gán mảng `m=(["x"]=1)` vẫn đánh giá số học (bash 5.3.9 tạo `P`) — base cho qua; luật số
@@ -3793,6 +3796,168 @@ class ArithEnvChildTest(unittest.TestCase):
 
             with self.subTest(unit=unit):
                 cpu_budget.assert_not_quadratic(self, work, 200)
+
+
+class _BashRunsMixin(unittest.TestCase):
+    """T-5336: mỗi dạng `RUNS` bị chặn (BUDGET) ở cả mặc định lẫn strict và tạo tệp `P` thật trên bash (`f` chứa
+    `a[$(touch P)]`); đối chứng `CONTROLS` qua ở hai chính sách và không tạo `P`."""
+
+    RUNS: tuple[str, ...] = ()
+    CONTROLS: tuple[str, ...] = ()
+
+    @staticmethod
+    def verdicts(cmd: str) -> tuple[tuple[str, str], tuple[str, str]]:
+        out = []
+        for policy in ("", "strict"):
+            with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(ROOT), "XT_GUARD_POLICY": policy}):
+                raw = guard.bash_decision(cmd, str(ROOT), str(ROOT))
+                final = guard.apply_policy(raw)["decision"] if not policy else raw["decision"]
+                out.append((str(final), str(guard.decide(raw).code)))
+        return out[0], out[1]
+
+    def test_forms_blocked_both_policies(self) -> None:
+        for cmd in self.RUNS:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.verdicts(cmd), (("deny", guard.BUDGET), ("deny", guard.BUDGET)))
+
+    def test_controls_pass_both_policies(self) -> None:
+        for cmd in self.CONTROLS:
+            with self.subTest(cmd=cmd):
+                self.assertEqual([d in ("ask", "deny") for d, _ in self.verdicts(cmd)], [False, False])
+
+    @unittest.skipUnless(shutil.which("bash"), "cần bash")
+    def test_forms_run_hidden_command_on_bash(self) -> None:
+        for cmd, made in [(c, True) for c in self.RUNS] + [(c, False) for c in self.CONTROLS]:
+            with self.subTest(cmd=cmd), tempfile.TemporaryDirectory(prefix="xt-t5336-") as d:
+                Path(d, "f").write_text("a[$(touch P)]\n", encoding="utf-8")
+                Path(d, "d").mkdir()
+                argv = ["bash", "--norc", "--noprofile", "-c", cmd, "_"]
+                subprocess.run(argv, cwd=d, capture_output=True, timeout=30, stdin=subprocess.DEVNULL, check=False)
+                self.assertEqual(Path(d, "P").exists(), made)
+
+
+class AssocKeyScopeTest(_BashRunsMixin):
+    """T-5336 (AUD-HAR-912): khoá `[k]=` chỉ là chuỗi trong `(…)` là giá trị của chính từ `declare|typeset|local -A
+    NAME=(…)` — không miễn theo tên trên cả lệnh (subshell, hàm, thân `bash -c`, sau `unset`, cờ `+A`)."""
+
+    RUNS = (
+        'read -r x < f; (declare -A m); m=(["x"]=1)',
+        'read -r x < f; declare -A m; unset m; m=(["x"]=1)',
+        "read -r x < f; bash -c 'declare -A m'; m=([\"x\"]=1)",
+        'read -r x < f; g() { local -A m; }; m=(["x"]=1)',
+        'read -r x < f; declare -A m 2>/dev/null; unset -v m; m+=(["x"]=1)',
+        'read -r x < f; declare +A m=(["x"]=1)',
+    )
+    CONTROLS = (
+        'read -r x < f; declare -A m=(["x"]=1)',
+        'read -r x < f; typeset -Ag m+=(["x"]=1)',
+        'read -r x < f; f2() { local -A m=(["x"]=1); }; f2',
+        'declare -A m=(["a"]=1); export PATH="$HOME/bin:$PATH"; read -r a b < f; echo "$a"',
+    )
+
+
+class RematchTaintTest(_BashRunsMixin):
+    """T-5336 (AUD-HAR-913): `BASH_REMATCH` (cả `[n]`) nhiễm khi vế trái `=~` là giá trị nhiễm — lan như tên gán."""
+
+    RUNS = (
+        '[[ "$(cat f)" =~ .* ]]; (( BASH_REMATCH ))',
+        '[[ "$(cat f)" =~ (.*) ]]; echo $(( BASH_REMATCH[1] ))',
+        '[[ "$(cat f)" =~ .* ]]; let BASH_REMATCH',
+        '[[ "$(<f)" =~ .* ]] && (( BASH_REMATCH ))',
+        "[[ \"$(cat f)\" =~ .* ]]; export x=$BASH_REMATCH; bash -c '(( x ))'",
+    )
+    CONTROLS = (
+        "[[ abc =~ .* ]]; (( BASH_REMATCH ))",
+        '[[ "$(cat f)" =~ .* ]]; echo "$BASH_REMATCH"',
+    )
+
+    def test_rematch_links_words_before_operator(self) -> None:
+        self.assertEqual(guard._rematch_links(["[[", "$y", "=~", ".*", "]]"]), [("BASH_REMATCH", "[[ $y")])
+        self.assertEqual(guard._rematch_links(["echo", "=~x"]), [])
+
+
+class ChildBodyCodeTest(_BashRunsMixin):
+    """T-5336 (AUD-HAR-914): lệnh có tên shell/`eval`/`source` thì mọi từ (trần, dạng gán) và thân heredoc là mã; chữ
+    trong `$(…)`/backtick luôn là mã; tên lệnh có tiền tố `nohup|command|exec|timeout|env -S|eval`; lồng ≥ 4 tầng."""
+
+    RUNS = (
+        'export x="$(cat f)"; bash -c RANDOM=x',
+        'export x="$(cat f)"; bash -c OPTIND=x',
+        'export x="$(cat f)"; bash -c HISTCMD=x',
+        'export x="$(cat f)"; bash -c SRANDOM=x',
+        "read -r x < f; export x; bash -c RANDOM=x",
+        'export x="$(cat f)"; nohup bash -c RANDOM=x',
+        'export x="$(cat f)"; command bash -c RANDOM=x',
+        'export x="$(cat f)"; exec bash -c RANDOM=x',
+        'export x="$(cat f)"; timeout 5 bash -c RANDOM=x',
+        'export x="$(cat f)"; bash -ec RANDOM=x',
+        'x="$(cat f)" bash -c OPTIND=x',
+        'export x="$(cat f)"; bash -c y=x\\;RANDOM=y',
+        "export x=\"$(cat f)\"; eval 'bash -c RANDOM=x'",
+        "export x=\"$(cat f)\"; env -S 'bash -c RANDOM=x'",
+        'export x="$(cat f)"; echo RANDOM=x | bash',
+        'export x="$(cat f)"; bash <<< RANDOM=x',
+        'export x="$(cat f)"; bash <<EOF\nlet x\nEOF',
+        "export x=\"$(cat f)\"; bash <<'EOF'\ndeclare -i n=x\nEOF",
+        "export x=\"$(cat f)\"; y=$(bash -c 'let x')",
+        'export x="$(cat f)"; echo "$(bash -c \'let x\')"',
+        'export x="$(cat f)"; : "$(bash -c \'RANDOM=x\')"',
+        'export x="$(cat f)"; bash -c \'bash -c "bash -c \\"bash -c let\\\\\\\\ x\\""\'',
+        'export x="$(cat f)"; \\bash -c RANDOM=x',
+        "export x=\"$(cat f)\"; 'bash' -c RANDOM=x",
+    )
+    CONTROLS = (
+        "export x=5; bash -c RANDOM=x",
+        'export x="$(cat f)"; bash -c RANDOM=7',
+        "export x=\"$(cat f)\"; bash -c 'echo let x'",
+        "x=1; bash <<'EOF'\nlet x\nEOF",
+        "export n=3; y=$(bash -c 'let n')",
+    )
+
+    def test_deep_or_long_body_is_too_complex(self) -> None:
+        deep = "x=" + "$(a " * 40 + ")" * 40
+        with self.assertRaises(guard.ScanTooComplex):
+            guard._child_code(deep, [[deep]])
+        with self.assertRaises(guard.ScanTooComplex):
+            guard._child_code("", [["'" + "a " * 3000 + "'"]])
+
+    def test_substs_take_outer_bodies(self) -> None:
+        self.assertEqual(guard._substs("a$(b $(c))d`e`<(f"), ["b $(c)", "e", "f"])
+        self.assertEqual(guard._substs("`x"), ["x"])
+        self.assertEqual(guard._paren_end("a(b)", 0), -1)
+
+
+class ChildHoleTest(_BashRunsMixin):
+    """T-5336 (AUD-HAR-915): chỗ thay lúc chạy (`{}` của `xargs -I`/`find -exec`, replace-str, `%s` của `printf` vào
+    shell) trong thân shell con tính như tên động khi lệnh có nguồn nhiễm."""
+
+    RUNS = (
+        "export x=\"$(cat f)\"; echo x | xargs -I{} bash -c 'let {}'",
+        "export x=\"$(cat f)\"; echo x | xargs -I{} bash -c '(( {} ))'",
+        "export x=\"$(cat f)\"; echo x | xargs -I{} bash -c 'RANDOM={}'",
+        "export x=\"$(cat f)\"; echo x | xargs -I% bash -c 'let %'",
+        "export x=\"$(cat f)\"; echo x | xargs --replace=Q bash -c 'let Q'",
+        "export x=\"$(cat f)\"; echo x | xargs -i bash -c 'let {}'",
+        "export x=\"$(cat f)\"; printf 'let %s\\n' x | bash",
+        "export x=\"$(cat f)\"; printf '((%s))\\n' x | bash",
+        "export d=\"$(cat f)\"; find d -maxdepth 0 -exec bash -c 'let {}' \\;",
+    )
+    CONTROLS = (
+        "echo x | xargs -I{} bash -c 'let {}'",
+        "export x=5; echo x | xargs -I{} bash -c 'let {}'",
+        "printf 'let %s\\n' 1 | bash",
+        'export x="$(cat f)"; find d -maxdepth 0 -exec echo {} \\;',
+    )
+
+    def test_holes_need_taint_source(self) -> None:
+        self.assertIsNone(guard._child_holes("echo x | xargs -I{} bash -c 'let {}'"))
+        self.assertIsNone(guard._child_holes("echo $(c) | bash -c 'let x'"))
+        holes = guard._child_holes("echo $(c) | xargs -I% sh -c 'printf %s %'")
+        assert holes is not None
+        self.assertEqual(holes.sub("_", "{} %s %"), "_ _ _")
+        only_pf = guard._child_holes("printf 'let %s' $(c) | bash")
+        assert only_pf is not None
+        self.assertEqual(only_pf.sub("_", "{} %s %"), "{} _ %")
 
 
 if __name__ == "__main__":

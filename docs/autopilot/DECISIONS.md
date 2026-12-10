@@ -2262,3 +2262,10 @@
 - Chọn: Sửa mọi 🔴/🟠 trước khi ký bằng hai task chạy song song (T-5336 nhóm số học và biến nhiễm, T-5337 nhóm cây và cấu hình git); ghi 🟢 thành nợ chấp nhận có hạn
 - Lý do (tiêu chí chất lượng cuối): Cả hai báo cáo đều có đường tái hiện bằng bash thật (tệp P hoặc ev/state.json bị ghi), nghĩa là guard cho qua lệnh ghi giả bằng chứng hoặc chạy lệnh giấu: thuộc lớp guard mà chủ repo giữ rà ở cổng ký. Tiêu chí 1 (đúng và an toàn) thắng tốc độ. Chặn oan trên corpus vẫn 0 nới, nên sửa tiếp theo hình đã đo. 🟢 là chặn oan hẹp, nghi vấn hệ tệp không phân biệt hoa thường và lệch docstring nên chấp nhận có hạn.
 - Đường lùi: Đổi trạng thái các mục 🟠 về chấp nhận có hạn kèm hạn nếu chủ muốn ký sớm
+
+### D-787 · 2026-12-10T20:10:32+00:00 · Hai khoảng hở còn lại sau T-5336 và T-5337: khoá cấu hình git chứa $ hoặc backtick ở kênh chạy lệnh (git -c "$k=./mk" status) và chỗ thay của lệnh không có nguồn nhiễm theo CHILD_TAINT_RE hoặc script ngoài đọc biến môi trường — sửa tiếp hay chấp nhận có hạn?
+
+- Phương án: (1) Chấp nhận có hạn đến 2027-01-21, ghi hai dòng sổ AUD-HAR-924 và 925, không mở rộng phạm vi hai task · (2) Sửa ngay: chặn mọi khoá chứa $ hoặc backtick ở kênh chạy lệnh
+- Chọn: Chấp nhận có hạn đến 2027-01-21, ghi hai dòng sổ AUD-HAR-924 và 925, không mở rộng phạm vi hai task
+- Lý do (tiêu chí chất lượng cuối): Cả hai đều là giới hạn đã ghi trong docstring hoặc ADR từ trước, cần nguồn nhiễm do chính kẻ viết lệnh dựng sẵn (biến k phải mang giá trị nhiễm) nên rủi ro thấp hơn các lỗ vừa sửa; phương án sửa ngay làm đỏ tests.test_adapters.test_config_env_hooks_path_denied (3 literal ghim mã NO_VERIFY) và phải đổi kỳ vọng ngoài files của task, cần đo chặn oan riêng. Sổ vẫn có chủ và hạn nên không giấu rủi ro. Tiêu chí 2 và 3: giữ đường lùi, đơn giản; sửa trong đợt hạn 2027-01-21.
+- Đường lùi: Mở task sửa riêng khi chủ yêu cầu hoặc khi tái hiện được với nguồn nhiễm thật

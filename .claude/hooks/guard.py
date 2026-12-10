@@ -2188,6 +2188,17 @@ ARITH_NUM_SUBST_RE = re.compile(
 QUOTE_CHARS_RE = re.compile(r"[\\'\"]")
 ARITH_KEY_RE = re.compile(r"\[[^\[\]]*\]\+?=")  # khoá `[k]=` trong gán mảng `(…)`
 ARITH_ARRAY_RE = re.compile(r"(?<![\w$])([A-Za-z_]\w*)\+?=(\((?:[^()]|\([^()]*\))*\))")  # `a=(…)`: tách token cắt ở `(`
+# `declare|typeset|local -A… NAME=(…)` (cờ chỉ dạng `-`; `+A` không làm mảng kết hợp — bash 5.3.9 tạo `P`): khoá là chuỗi
+ARITH_ASSOC_RE = re.compile(r"(?<![\w$.-])(?:declare|typeset|local)((?:[ \t]+-[\w-]*)+)[ \t]+(?=[A-Za-z_]\w*\+?=\()")
+CHILD_DEPTH = 32  # T-5336 (AUD-HAR-914): tầng lồng thân shell con xét; sâu hơn → quá phức tạp (không đoán)
+CHILD_WORK, CHILD_SLACK = 64, 1 << 12  # tổng chữ thân xét ≤ 64 × độ dài lệnh + 4 KiB: thân lồng nhân bản không nổ
+CHILD_SHELL_RE = re.compile(
+    r"(?<![\w.-])(?:%s|eval|source)(?![\w.-])|(?:^|[\s;&|(])\.(?=[ \t])" % "|".join(sorted(SHELLS, key=len)[::-1])
+)
+CHILD_SUBST_RE = re.compile(r"\$\((?!\()|[<>]\(|`")
+CHILD_HOLE_CTX_RE = re.compile(r"(?<![\w-])(?:xargs|parallel)(?![\w-])|(?<![\w-])-(?:exec|ok)(?:dir)?(?![\w-])")
+XARGS_REPL_RE = re.compile(r"(?<!\S)(?:-I[ \t]*|--replace=|-i)([^\s'\"]+)")
+CHILD_TAINT_RE = re.compile(r"`|\$\((?!\()|\$\{?[0-9@*]|(?<![\w-])(?:read|mapfile|readarray|select|getopts|for)\s")
 ARITH_FLOW_WHY = (
     "biểu thức số học/chỉ số mảng nhắc biến mà lệnh gán giá trị nhiễm (đầu ra lệnh, `read`, tham số vị trí, glob)"
     ' — bash đánh giá lại chữ đó, chỉ số mảng chạy được lệnh (AUD-HAR-894): so sánh bằng `[ "$n" -gt 9 ]`, tính'
@@ -2215,31 +2226,93 @@ def _arith_source_why(cmd: str, v: _CodeView, live: str, bare: str) -> str:
         return "backtick/`$` dạng chữ hay `printf %b`/`-v` cùng ngữ cảnh số học/chỉ số mảng (AUD-HAR-850)"
     if argvs is None:
         return ""
-    kids, bodies = _child_code(argvs)  # AUD-HAR-906: tên nhiễm của lệnh ngoài vào shell con qua môi trường
+    kids, bodies = _child_code(cmd, argvs)  # AUD-HAR-906: tên nhiễm của lệnh ngoài vào shell con qua môi trường
     argvs, live, bare = argvs + kids, "\n".join([live, *bodies]), "\n".join([bare, *bodies])
     return _arith_taint_why(argvs, live, bare) or _arith_flow_why(cmd, argvs, live, bare)
 
 
-def _child_code(argvs: List[List[str]]) -> Tuple[List[List[str]], List[str]]:
-    """Từ có nháy/`\\` đọc như mã (thân `bash -c '…'`, `find -exec sh -c`, `echo '…' | bash`; lồng tới 3 tầng): các lệnh
-    đơn và chữ thân — shell con thấy biến được `export`/gán đầu lệnh/thừa kế từ môi trường, nên luật nhiễm của lệnh
-    ngoài xét chung với thân (AUD-HAR-906)."""
+def _child_code(cmd: str, argvs: List[List[str]]) -> Tuple[List[List[str]], List[str]]:
+    """Mã của shell con (AUD-HAR-906): các lệnh đơn và chữ thân — shell con thấy biến được `export`/gán đầu lệnh/thừa kế
+    từ môi trường, nên luật nhiễm của lệnh ngoài xét chung với thân. Từ có nháy/`\\` đọc như mã (`bash -c '…'`, `find
+    -exec sh -c`, `echo '…' | bash`); T-5336 (AUD-HAR-914): lệnh có tên shell/`eval`/`source` thì MỌI từ (cả trần, dạng
+    gán: `bash -c RANDOM=x`, `echo OPTIND=x | bash`) và thân heredoc là mã; chữ trong `$(…)`/`<(…)`/backtick luôn là mã;
+    lồng không giới hạn tầng tới `CHILD_DEPTH`, tổng chữ xét có trần — vượt thì quá phức tạp. AUD-HAR-915: chỗ thay lúc
+    chạy (`_child_holes`) thêm một bản thân thay bằng `_` (nhiễm khi lệnh có nguồn)."""
+    plain = _plain_text(cmd)
+    shell, holes = bool(CHILD_SHELL_RE.search(plain)), _child_holes(plain)
     kids: List[List[str]] = []
     bodies: List[str] = []
-    todo = [(w, 3) for a in argvs for w in a]
+    todo = [(w, 1, False) for a in argvs for w in a] + [(h, 1, True) for h in _here_texts(cmd) if shell]
+    work = CHILD_WORK * len(cmd) + CHILD_SLACK
     while todo:
-        word, depth = todo.pop()
-        if not QUOTE_CHARS_RE.search(word) or IFS_ASSIGN_WORD_RE.match(word) or word.startswith("["):  # gán: dữ liệu
+        text, depth, code = todo.pop()
+        work -= len(text)
+        if depth > CHILD_DEPTH or work < 0:
+            raise ScanTooComplex("thân shell con lồng quá sâu/quá dài để xét (AUD-HAR-914)")
+        todo += [] if code else [(s, depth + 1, True) for s in _substs(text)]
+        if not code and _child_data(text, shell):
             continue
-        body = _dequote(word)
-        try:  # thân không tách được (heredoc dở sau bỏ nháy): còn chữ thân cho số học, không có lệnh đơn
-            sub = _ifs_argvs(body) or []
-        except ScanTooComplex:
-            sub = []
-        kids += sub
-        bodies.append(body)
-        todo += [(w, depth - 1) for a in sub for w in a if depth > 1]
+        body = text if code else _dequote(text)
+        filled = holes.sub("_", body) if holes else body
+        for b in dict.fromkeys((body, filled)):
+            sub, here = _child_split(b, shell)
+            kids += sub
+            bodies.append(b)
+            todo += [(w, depth + 1, False) for a in sub for w in a if w != text] + [(h, depth + 1, True) for h in here]
     return kids, bodies
+
+
+def _child_data(word: str, shell: bool) -> bool:
+    """Từ không đọc như mã: mảnh `["k"]=v)` của gán mảng (đã xét trên chữ bỏ nháy); ngoài shell: từ trần, từ gán."""
+    return (
+        word.startswith("[") or not shell and (not QUOTE_CHARS_RE.search(word) or bool(IFS_ASSIGN_WORD_RE.match(word)))
+    )
+
+
+def _child_split(body: str, shell: bool) -> Tuple[List[List[str]], List[str]]:
+    """(lệnh đơn, thân heredoc khi có shell) của chữ thân; không tách được (heredoc dở sau bỏ nháy): chỉ còn chữ thân."""
+    try:
+        return _ifs_argvs(body) or [], _here_texts(body) if shell else []
+    except ScanTooComplex:
+        return [], []
+
+
+def _here_texts(cmd: str) -> List[str]:
+    lines = join_continuations(cmd).split("\n")
+    return ["\n".join(lines[a:b]) for _, _, a, b, _ in _here_scan("\n".join(lines))]
+
+
+def _substs(word: str) -> List[str]:
+    """Chữ trong `$(…)`, `<(…)`, `>(…)`, backtick ngoài cùng của từ (ngoặc cân, không xét nháy — chặt hơn); một lượt."""
+    out: List[str] = []
+    i = 0
+    while m := CHILD_SUBST_RE.search(word, i):
+        end = word.find("`", m.end()) if m[0] == "`" else _paren_end(word, m.end())
+        end = len(word) if end < 0 else end
+        out.append(word[m.end() : end])
+        i = end + 1
+    return out
+
+
+def _paren_end(s: str, i: int) -> int:
+    depth = 1
+    while i < len(s):
+        depth += (s[i] == "(") - (s[i] == ")")
+        if not depth:
+            return i
+        i += 1
+    return -1
+
+
+def _child_holes(plain: str) -> Optional["re.Pattern[str]"]:
+    """AUD-HAR-915: chỗ thay nhận chữ lúc chạy — `{}` khi có `xargs`/`find -exec|-ok`/`parallel`, `%s`/`%b`/`%q` khi có
+    `printf`, replace-str của `xargs -I R`/`-iR`/`--replace=R` — chỉ khi lệnh có nguồn nhiễm (`CHILD_TAINT_RE`)."""
+    if not CHILD_TAINT_RE.search(plain):
+        return None
+    alts = [r"\{\}"] if CHILD_HOLE_CTX_RE.search(plain) else []
+    alts += [r"%[-#0-9. +]*[bqs]"] if "printf" in plain else []
+    alts += [re.escape(r) for r in XARGS_REPL_RE.findall(plain)] if "xargs" in plain else []
+    return re.compile("|".join(alts)) if alts else None
 
 
 def _arith_hint(cmd: str, live: str) -> bool:
@@ -2308,8 +2381,8 @@ def _arith_flow_why(cmd: str, argvs: List[List[str]], live: str, bare: str) -> s
     heads = [_ifs_head(a) for a in argvs]
     same = any(h in ("eval", "trap") for h, _ in heads)
     plain = _plain_text(cmd)  # AUD-HAR-906: số học trong chữ nháy/heredoc của shell con nhắc biến môi trường
-    assoc = _decl_names(heads, "A")  # `declare -A m=(["k"]=1)`: khoá là chuỗi, không số học
-    data = ARITH_ARRAY_RE.sub(lambda m: ARITH_KEY_RE.sub("=", m[0]) if m[1] in assoc else m[0], plain)  # giữ giá trị
+    assoc = {m.end() for m in ARITH_ASSOC_RE.finditer(plain) if "A" in m[1]}  # AUD-HAR-912: chỉ chính từ `-A m=(…)`
+    data = ARITH_ARRAY_RE.sub(lambda m: ARITH_KEY_RE.sub("=", m[0]) if m.start() in assoc else m[0], plain)
     texts = _flow_texts(argvs, cmd, cmd) if same else _flow_texts(argvs, live, bare) + _arith_texts([], data, data)
     refs = {n for t in texts for n in ARITH_REF_RE.findall(ARITH_NUM_RE.sub(" ", t))}
     if same and ARITH_FLOW_SRC_RE.search(plain):
@@ -2348,6 +2421,7 @@ def _flow_tainted(
             todo += [_dequote(t) for t in _arith_targets(head, args)] + [ARITH_INPUT_HEADS.get(head, "")]
         words = map(IFS_ASSIGN_WORD_RE.match, _no_redirects(argv))  # mọi từ gán, cả sau `env` (AUD-HAR-906)
         links += [(m[1], m.string.partition("=")[2]) for m in words if m] + _flow_links(head, args)
+        links += _rematch_links(argv)
     trusted = any(map(_num_value, (v for _, v in links))) and _num_trusted(cmd, heads)
     users = _flow_users(links, todo, trusted)
     if todo or ARITH_RAW_RE.search(live) or _bare_glob(bare):
@@ -2373,6 +2447,12 @@ def _flow_users(links: List[Tuple[str, str]], todo: List[str], trusted: bool) ->
         for ref in ARITH_REF_RE.findall(ARITH_NUM_RE.sub(" ", val)):
             users.setdefault(ref, []).append(name)
     return users
+
+
+def _rematch_links(argv: List[str]) -> List[Tuple[str, str]]:
+    """AUD-HAR-913: `[[ L =~ R ]]` gán `BASH_REMATCH` (cả `[n]`) từ chữ của `L` — cạnh lan từ mọi từ đứng trước `=~`."""
+    words = _no_redirects(argv)
+    return [("BASH_REMATCH", " ".join(words[:i])) for i, w in enumerate(words) if _dequote(w) == "=~"]
 
 
 def _num_value(val: str) -> bool:
