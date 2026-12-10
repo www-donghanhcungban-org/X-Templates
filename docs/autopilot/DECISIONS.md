@@ -2248,3 +2248,10 @@
 - Chọn: Sửa AUD-HAR-906 (🟠) và 908 (🟢) vì thuộc guard; chấp nhận có hạn 18 dòng 🟢 còn lại không thuộc guard, tiền, tài khoản, bảo mật
 - Lý do (tiêu chí chất lượng cuối): Chủ dự án 2026-12-10: rà soát cuối pha chỉ cho guard, tiền, tài khoản, bảo mật, phần còn lại bỏ qua. 906 là lỗ hở chạy lệnh thật trong guard nên sửa (tiêu chí đúng và an toàn); 18 dòng 🟢 là tài liệu, hiệu năng, độ bền công cụ nên chấp nhận có hạn đã ghi chủ và ngày, kèm số liệu: không dòng nào là 🔴/🟠.
 - Đường lùi: Đổi trạng thái 18 dòng về mở và rà theo lô trước khi ký
+
+### D-784 · 2026-12-10T15:00:15+00:00 · Thực thi kế hoạch 7 lớp (#1152, T-5401…5428) thế nào so với cổng ký harden đang chờ?
+
+- Phương án: (1) Đợt 1 (T-5401, T-5402) làm ngay; đợt 2+ mở sau khi cổng ký harden đóng · (2) Nhập cả 28 task vào PLAN-harden và chạy trước cổng ký
+- Chọn: Đợt 1 (T-5401, T-5402) làm ngay; đợt 2+ mở sau khi cổng ký harden đóng
+- Lý do (tiêu chí chất lượng cuối): Chủ repo 2026-12-10: tiếp quản #1152, merge xong rồi thực thi. Tài liệu nguồn tự ghi rủi ro chương trình lấn cổng ký, đợt 2+ mở sau ký; đợt 1 chỉ tài liệu và đo nên không cản. Vòng hiện còn 28/88 lượt, trần đề xuất cho 28 task là 224, nên chạy đợt 2+ ở vòng mới. Tiêu chí 1 và 2: đúng, an toàn, giữ đường lùi.
+- Đường lùi: Nhập T-5403…5428 vào PLAN-harden bằng quyết định mới nếu chủ muốn chạy trước cổng ký
