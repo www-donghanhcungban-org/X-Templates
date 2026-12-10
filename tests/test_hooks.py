@@ -15952,6 +15952,31 @@ class XtFileFormsGuardTest(unittest.TestCase):
         ("python3 -c \"import runpy; f, g = runpy.run_path, 1; f('scripts/xt.py')\"", "STAGE_APPROVE"),
         ("python3 -c \"import runpy; getattr(runpy, 'run_path')('scripts/xt.py')\"", "STAGE_APPROVE"),
         ("python3 -c \"import runpy; [runpy.run_path][0]('scripts/xt.py')\"", "STAGE_APPROVE"),
+        # T-5334 (AUD-HAR-908): tên hàm nạp ghép bằng hằng chuỗi — `+`, `''.join`, `%s`, f-string, `.format`
+        ("python3 -c \"import runpy; f = getattr(runpy, 'run_' + 'path'); f('scripts/xt.py')\"", "STAGE_APPROVE"),
+        ("python3 -c \"import runpy; getattr(runpy, 'run_' + 'pa' + 'th')('scripts/xt.py')\"", "STAGE_APPROVE"),
+        (
+            "python3 -c \"import runpy; f = getattr(runpy, ''.join(('run_', 'path'))); f('scripts/xt.py')\"",
+            "STAGE_APPROVE",
+        ),
+        (
+            "python3 -c \"import runpy; f = getattr(runpy, '_'.join(['run', 'path'])); f('scripts/xt.py')\"",
+            "STAGE_APPROVE",
+        ),
+        ("python3 -c \"import runpy; f = getattr(runpy, 'run_%s' % 'path'); f('scripts/xt.py')\"", "STAGE_APPROVE"),
+        (
+            "python3 -c \"import runpy; f = getattr(runpy, '%s%s' % ('run_', 'path')); f('scripts/xt.py')\"",
+            "STAGE_APPROVE",
+        ),
+        (
+            "python3 -c \"import runpy; f = getattr(runpy, f'run_{\\\"path\\\"!s}'); f('scripts/xt.py')\"",
+            "STAGE_APPROVE",
+        ),
+        (
+            "python3 -c \"import runpy; f = getattr(runpy, 'run_{}'.format('path')); f('scripts/xt.py')\"",
+            "STAGE_APPROVE",
+        ),
+        ("python3 -c \"f = getattr(__builtins__, 'ex' 'ec'); f(open('scripts/xt.py').read())\"", "STAGE_APPROVE"),
     )
     PASSING = (
         "python3 dist/xt.pyz loop status",
@@ -15973,6 +15998,14 @@ class XtFileFormsGuardTest(unittest.TestCase):
         "python3 -c \"import re; p = re.compile('a'); p('a')\"",
         'python3 -c "f, g = 1, print; g(f)"',
         "python3 -c \"import runpy; f = getattr(runpy, 'run_path'); f('scripts/test_xt.py')\"",
+        # T-5334: gấp hằng chỉ khi hằng — không gấp được (biến, đặc tả định dạng, mẫu lỗi) hay ra tên khác thì qua
+        "python3 -c \"import runpy; f = getattr(runpy, 'run_' + 'module'); f('json.tool')\"",
+        "python3 -c \"f = ('a' + 'b', '%s-%s' % ('x', 'y'), ''.join(['p', 'q']), '{}{}'.format('u', 'v')); print(f)\"",
+        "python3 -c \"import sys; f = ('run_' + sys.argv[0], f'{1:>3}', '%5s' % 'x', '{:>4}'.format('z')); print(f)\"",
+        "python3 -c \"f = ('%s' % ('a', 'b'), '{1}'.format('a'), '%s' % 1, f'{1!r}', b'a' + b'b', 1 + 2); print(f)\"",
+        "python3 -c \"import sys; f = (''.join(sys.argv), ''.join(['a', sys.argv[0]]), '{x}'.format(x='y')); print(f)\"",
+        "python3 -c \"f = ('a' + ('b',), 'run_' - 'path', print('x')); print(f)\"",
+        "python3 -c \"f = ['" + "a" * 300 + "']; print(f)\"",
     )
 
     def decide(self, cmd: str, policy: str) -> dict:
