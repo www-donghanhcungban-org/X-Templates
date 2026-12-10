@@ -146,7 +146,8 @@ ALLOW = (
     'sed -i "s/x/$(date +%F)/" -- f',
     'sed -i "s/x/y/" f',
     'sed -i "1s/x/$(date +%F)/;2d" f',
-    'n="$(grep -n foo f | cut -d: -f1)"; sed -n "$((n-25)),$((n+5))p" f',
+    # T-5333 (AUD-HAR-894): `n="$(grep -n …)"; sed -n "$((n-25)),…"` nay chặn (đầu ra lệnh vào số học) — ghim ở
+    # tests.test_guard_strict.AllowlistReview2Test.test_cmdsub_arith_rewrites
     "sed --quiet '$p' f; sed 's/[.]py$//' f",
     'N=3; sed -n "${N}q;$((N+1)),20d" f',
     'sed --expr "s/x/$(date +%F)/" f',

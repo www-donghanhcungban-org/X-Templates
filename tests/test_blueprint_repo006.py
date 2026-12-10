@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -70,6 +71,19 @@ class Repo006Test(unittest.TestCase):
     def test_go_no_go_of_another_version_does_not_count(self) -> None:
         self.land("VERSION", "docs/ops/GO-NO-GO-2026-11-21-v3.35.01.md", "docs/ops/GO-NO-GO-2026-11-20-v3.34.0.md")
         self.assertEqual(self.run_check(), 1)
+
+    def test_command_passes_guard_in_both_policies(self) -> None:
+        """AUD-HAR-904 (review #1147): CI và release-check G7 chạy lệnh qua guard (LOOP-STOP-027); `t="$(git log …)"`
+        vào `$((now - t))` bị luật luồng theo tên (AUD-HAR-894) chặn — exit 126 — nên lệnh trừ bằng `expr`."""
+        for policy in ("", "strict"):
+            with self.subTest(policy=policy), unittest.mock.patch.dict(os.environ, {"XT_GUARD_POLICY": policy}):
+                self.assertEqual(xt.guard_block(repo006_command(), ROOT), "")
+
+    def test_version_commit_inside_window_is_green(self) -> None:
+        """Nhánh `expr "$now" - "$t"` (chưa tag, chưa GO-NO-GO): commit đổi VERSION dưới 15 phút thì xanh."""
+        del self.env["GIT_AUTHOR_DATE"], self.env["GIT_COMMITTER_DATE"]  # giờ commit = bây giờ
+        self.land("VERSION")
+        self.assertEqual(self.run_check(), 0)
 
     def test_annotated_tag_is_green(self) -> None:
         self.land("VERSION")
