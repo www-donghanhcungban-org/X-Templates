@@ -2241,3 +2241,10 @@
 - Chọn: Cho nhận: đường gộp settings thêm autoCompactWindow khi đích chưa có (không ghi đè giá trị của chủ); rà soát cổng ký chỉ cho PR chạm guard, tiền, tài khoản, bảo mật, phần còn lại bỏ qua có ghi chú
 - Lý do (tiêu chí chất lượng cuối): Chủ dự án quyết định trực tiếp 2026-12-10: cho nhận autoCompactWindow, rà soát chỉ lớp rủi ro (guard, tiền, tài khoản, bảo mật). Đóng AUD-HAR-911. Không ghi đè khoá của chủ dự án nên đảo ngược được; bỏ qua phần còn lại là chấp nhận rủi ro có ghi sổ, bù bằng test hồi quy và CI.
 - Đường lùi: Gỡ nhánh thêm khoá khỏi đường gộp; trở lại rà soát cổng ký theo lô toàn bộ PR
+
+### D-784 · 2026-12-10T15:00:15+00:00 · Thực thi kế hoạch 7 lớp (#1152, T-5401…5428) thế nào so với cổng ký harden đang chờ?
+
+- Phương án: (1) Đợt 1 (T-5401, T-5402) làm ngay; đợt 2+ mở sau khi cổng ký harden đóng · (2) Nhập cả 28 task vào PLAN-harden và chạy trước cổng ký
+- Chọn: Đợt 1 (T-5401, T-5402) làm ngay; đợt 2+ mở sau khi cổng ký harden đóng
+- Lý do (tiêu chí chất lượng cuối): Chủ repo 2026-12-10: tiếp quản #1152, merge xong rồi thực thi. Tài liệu nguồn tự ghi rủi ro chương trình lấn cổng ký, đợt 2+ mở sau ký; đợt 1 chỉ tài liệu và đo nên không cản. Vòng hiện còn 28/88 lượt, trần đề xuất cho 28 task là 224, nên chạy đợt 2+ ở vòng mới. Tiêu chí 1 và 2: đúng, an toàn, giữ đường lùi.
+- Đường lùi: Nhập T-5403…5428 vào PLAN-harden bằng quyết định mới nếu chủ muốn chạy trước cổng ký
