@@ -3292,14 +3292,48 @@ class ArithTaintSinkTest(unittest.TestCase):
         'python3 scripts/xt.py loop decide --why "dùng printf %b và cờ -v của test/printf; (( n ))"',
         'echo "printf -v x"; (( i++ ))',
         'git commit -m "doc: printf %b" && (( n++ ))',
-        "echo printf -v x; (( i++ ))",
+        # review T-5328 lượt 2 🟢: `-i` với giá trị hằng không là chỗ nhận nhiễm
+        'declare -i count=0; files=$(ls); echo "$count $files"',
+        'f() { local -i i=0; echo "$1"; }; f a',
+        "read -r ver < VERSION; declare -i n=3",
         # review T-5328 🟢4: `-v` sau chuỗi định dạng là dữ liệu của printf, không phải tên đích
         "printf '%q ' grep -v \"$pat\"",
         "printf '%s\\n' -v \"$x\"",
         "cmd=$(printf '%q ' rg -v \"$1\")",
     )
+    # review T-5328 lượt 2 🔴: tiền tố trước `printf` — toán hạng chuyển hướng có nháy, từ chứa `{`/`!`, từ trộn nháy,
+    # trình bọc viết với `\`; cả tên lệnh có nháy/`\` (`"printf"`, `p\rintf`)
+    PRE = (
+        "2>'/dev/null'",
+        "> 'f'",
+        "<'f'",
+        ">'f'",
+        "<<<''",
+        "<<< 'q'",
+        "&>'/dev/null'",
+        "2>$'f'",
+        "x=a!b",
+        "x=a{b",
+        "{fd}>/dev/null",
+        "! x=a{b",
+        "LANG= x=a!b",
+        'x="a"b',
+        "x='a'b",
+        'x="$o"z',
+        '2>"$log"x',
+        "x=a\\ b",
+        "\\command",
+        "c\\ommand",
+        "\\builtin",
+    )
+    NAMES = ("printf", '"printf"', "p\\rintf", "'printf'")
+    SINKS = ("RANDOM=x", "(( x ))", "let x", "declare -i y=x", "[[ x -eq 0 ]]", ": $(( x ))")
     PRINTF_STILL = (  # `printf` ở vị trí lệnh (sau gán, `command`/`builtin`, trong `$(…)`, thân `bash -c`) vẫn là nguồn
         "printf -v n %s 3; (( n > 2 ))",
+        "{ x=a!b printf -v x a; }; RANDOM=x",
+        # lệnh đơn không tách token được (nháy bị cắt ở `;`) có `p…r…i…n…t…f` xen nháy: chiều chặt, như base
+        "echo \"a;'printf' -v x\"; (( i++ ))",
+        'bash -c "x=a!b printf -v x a; RANDOM=x"',
         # review T-5328 🔴1: chuyển hướng đặt trước tên lệnh, mẫu `case`
         'o=140; 2>/dev/null printf -v x "a[\\\\${o}rm -rf ~\\\\${o}]"; RANDOM=x',
         'o=140; 2>/dev/null printf -v x "a[\\\\${o}rm -rf ~\\\\${o}]"; (( x ))',
@@ -3328,6 +3362,14 @@ class ArithTaintSinkTest(unittest.TestCase):
                 cmd = form.format(h=h)
                 with self.subTest(cmd=cmd):
                     self.assertEqual(self.decide(cmd), (True, True, guard.BUDGET))
+
+    def test_printf_after_any_prefix_or_quoted_name_still_source(self) -> None:
+        for pre in ("", *self.PRE):
+            for name in self.NAMES if not pre else ("printf",):
+                for sink in self.SINKS:
+                    cmd = f'o=140; {pre} {name} -v x "a[\\\\${{o}}rm -rf ~\\\\${{o}}]"; {sink}'.replace("  ", " ")
+                    with self.subTest(cmd=cmd):
+                        self.assertEqual(self.decide(cmd), (True, True, guard.BUDGET))
 
     def test_printf_in_command_position_still_source(self) -> None:
         for cmd in self.PRINTF_STILL:

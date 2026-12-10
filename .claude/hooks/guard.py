@@ -2139,12 +2139,10 @@ ARITH_SEG_RES = (  # (tên lệnh, điều kiện) trong cùng lệnh đơn: `-v
     (re.compile(ARITH_HEAD.format(ARITH_NAMERS)), re.compile(r"\$")),
 )
 ARITH_PRINTF_RE = re.compile(r"%b|\s-\w*v")
-# T-5328 (AUD-HAR-860): `printf` là nguồn chỉ khi ở vị trí tên lệnh — đầu lệnh đơn hay sau `(`/`$(`/`{`/`!`, sau gán,
-# cờ, số, trình bọc, shell (`bash -c "printf …"`) hay từ khoá; chữ `printf` trong đối số nháy kép là dữ liệu.
-ARITH_CMD_OPEN_RE = re.compile(r"[()`{!]")  # `)`: mẫu `case … in p) printf`
-ARITH_PREFIX_WORDS = set("env sudo doas eval trap if then else elif while until do coproc".split()) | WRAPPERS | SHELLS
-ARITH_PREFIX_WORDS |= {""}  # chữ nháy đã xoá (`"   "` của `bare`) — chặt hơn: coi như không phải tên lệnh
-ARITH_REDIR_RE = re.compile(r"(?:\d+|\{\w+\})?(?:&>>?|[<>]{1,3}[&|]?)")  # chuyển hướng đặt trước tên lệnh
+# T-5328 (AUD-HAR-860): từ `printf` đọc trên mã ngoài nháy (`bare`; cả chữ nháy khi có shell/eval — `bash -c "printf …"`),
+# không trên chữ trong đối số nháy kép; tên lệnh có nháy/`\` (`"printf"`, `p\rintf`) nhận qua token (`_ifs_head`).
+ARITH_PRINTF_HEAD_RE = re.compile(ARITH_HEAD.format("printf"))
+ARITH_PRINTF_OBF_RE = re.compile(r"[\"'\\]*p[\"'\\]*r[\"'\\]*i[\"'\\]*n[\"'\\]*t[\"'\\]*f")
 # AUD-HAR-855: biến số nguyên của bash (gán là đánh giá số học); nguồn nhiễm: đầu ra lệnh, tham số vị trí, input
 ARITH_INT_VARS = r"(?:RANDOM|SRANDOM|HISTCMD|OPTIND|LINENO|SECONDS|BASH_\w+)"
 ARITH_INT_VAR_RE = re.compile(ARITH_INT_VARS + r"\Z")
@@ -2166,7 +2164,7 @@ def _arith_source_why(cmd: str, v: _CodeView, live: str, bare: str) -> str:
     cuts = [m.start() for m in ARITH_SEG_SPLIT_RE.finditer(live)]
     bounds = list(zip([0, *(c + 1 for c in cuts)], [*cuts, len(live)]))
     segs = [live[a:b] for a, b in bounds]
-    pf = [bool(ARITH_PRINTF_RE.search(live[a:b])) and _printf_cmd(src[a:b]) for a, b in bounds]
+    pf = [bool(ARITH_PRINTF_RE.search(live[a:b])) and _printf_cmd(src[a:b], v.s[a:b]) for a, b in bounds]
     data = "`" in cmd or _data_dollar(cmd, v)
     whole = ARITH_BARE_CTX_RE.search(bare) or any(ARITH_TEST_RE.search(t) for t in _double_brackets(live))  # không `[`
     rest = [s for s, p in zip(segs, pf) if not p]
@@ -2186,22 +2184,16 @@ def _arith_esc_why(cmd: str) -> str:
     return ""
 
 
-def _printf_cmd(seg: str) -> bool:
-    """Lệnh đơn `seg` (mã ngoài nháy; cả chữ nháy khi có shell/eval) có `printf` ở vị trí tên lệnh (AUD-HAR-860)."""
-    for part in ARITH_CMD_OPEN_RE.split(seg):
-        words = iter(part.split())
-        for w in words:
-            name = posixpath.basename(w.strip("\"'"))
-            if name == "printf":
-                return True
-            redir = ARITH_REDIR_RE.match(w)
-            if redir and redir.end() == len(w):
-                next(words, "")  # toán hạng của chuyển hướng (`2> /dev/null printf`)
-            elif not (
-                redir or IFS_ASSIGN_WORD_RE.match(w) or w[0] in "-+" or w.isdigit() or name in ARITH_PREFIX_WORDS
-            ):
-                break
-    return False
+def _printf_cmd(src: str, raw: str) -> bool:
+    """Lệnh đơn có thể là `printf` (AUD-HAR-860): từ `printf` trong `src` (mã ngoài nháy), hay tên lệnh viết có nháy/`\\`
+    — token của `raw` có `_ifs_head` là `printf`; `raw` không tách token được (nháy bị cắt ở `;` trong chuỗi) thì mọi dạng
+    `p…r…i…n…t…f` xen nháy/`\\` đều tính (chặt hơn)."""
+    if ARITH_PRINTF_HEAD_RE.search(src):
+        return True
+    if not any(set(m[0]) & set("\"'\\") for m in ARITH_PRINTF_OBF_RE.finditer(raw)):
+        return False
+    argvs = _ifs_argvs(raw)
+    return argvs is None or any(_ifs_head(a)[0] == "printf" for a in argvs)
 
 
 def _arith_taint_why(argvs: List[List[str]], live: str) -> str:
@@ -2211,7 +2203,8 @@ def _arith_taint_why(argvs: List[List[str]], live: str) -> str:
     if any(re.search(r"`|\$.", t) for h, args in heads if h != "for" for t in _arith_targets(h, args)):
         return ARITH_TAINT_WHY
     tainted = ARITH_RAW_RE.search(live) or any(h in ARITH_INPUT_HEADS for h, _ in heads)
-    return ARITH_TAINT_WHY if tainted and any(map(_int_sink, argvs)) else ""
+    ints = _int_decls(heads)
+    return ARITH_TAINT_WHY if tainted and any(_int_sink(a, ints) for a in argvs) else ""
 
 
 def _arith_targets(head: str, args: List[str]) -> List[str]:
@@ -2228,24 +2221,31 @@ def _arith_targets(head: str, args: List[str]) -> List[str]:
     return words[:1] if head in ("for", "select") else []
 
 
-def _int_sink(argv: List[str]) -> bool:
-    """Lệnh đơn gán biến số nguyên: `declare/typeset/local -i`, gán `RANDOM`/`OPTIND`/… giá trị không phải số, hay
-    biến đó là tên đích của read/printf -v/for."""
+def _int_decls(heads: List[Tuple[str, List[str]]]) -> Set[str]:
+    """Tên khai báo số nguyên (`declare/typeset/local -i NAME[=…]`) trong cả lệnh."""
+    out: Set[str] = set()
+    for head, args in heads:
+        words = _no_redirects(args)
+        if head in IFS_DECLARERS and "i" in "".join(_dequote(w)[1:] for w in words if _is_opt(w)):
+            out |= {_dequote(w).partition("=")[0].partition("[")[0].rstrip("+") for w in words if not _is_opt(w)}
+    return out
+
+
+def _int_sink(argv: List[str], ints: Set[str]) -> bool:
+    """Lệnh đơn đưa giá trị không phải số vào biến số nguyên — `RANDOM`/`OPTIND`/… hay tên trong `ints` (khai `-i` ở
+    đâu đó trong lệnh): gán đầu lệnh, gán qua declare/export/readonly, hay làm tên đích của read/printf -v/for."""
     head, args = _ifs_head(argv)
-    words = _no_redirects(args)
     assigns = [m.string for m in _ifs_prefix(argv)[0]]
     if head in IFS_DECLARERS | {"export", "readonly"}:
-        if head in IFS_DECLARERS and "i" in "".join(_dequote(w)[1:] for w in words if _is_opt(w)):
-            return True
-        assigns += [_dequote(w) for w in words if not _is_opt(w) and "=" in w]
-    if any(ARITH_INT_VAR_RE.match(_dequote(t)) for t in _arith_targets(head, args)):
+        assigns += [_dequote(w) for w in _no_redirects(args) if not _is_opt(w) and "=" in w]
+    if any(_int_name(_dequote(t), ints) for t in _arith_targets(head, args)):
         return True
-    return any(_int_assign(w) for w in assigns)
+    return any(_int_name(w.partition("=")[0], ints) and _arith_dyn(w.partition("=")[2]) for w in assigns)
 
 
-def _int_assign(word: str) -> bool:
-    name, _, value = word.partition("=")
-    return bool(ARITH_INT_VAR_RE.match(name.rstrip("+").partition("[")[0])) and _arith_dyn(value)
+def _int_name(name: str, ints: Set[str]) -> bool:
+    name = name.rstrip("+").partition("[")[0]
+    return bool(ARITH_INT_VAR_RE.match(name)) or name in ints
 
 
 def _data_dollar(cmd: str, v: _CodeView) -> bool:
