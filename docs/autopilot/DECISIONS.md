@@ -2206,3 +2206,17 @@
 - Chọn: Task riêng T-5333 sau khi T-5328 merge; đo hình chặt hơn, không đạt chặn oan ≤ 0,1 % thì chấp nhận có hạn bằng D-NNN
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng và an toàn): lỗ chạy lệnh thật nên không chấp nhận ngay. Phương án V đã đo chặn oan 0,35 % vượt ngưỡng 0,1 %, nhồi vào T-5328 làm PR vượt phạm vi và lặp lại vòng vá không dứt; PR T-5328 đã đóng đúng phạm vi nới 0 và chặn oan 0,031 %. Task riêng giữ đường lùi, 🔴 trong sổ vẫn chặn phát hành cho tới khi sửa hoặc chấp nhận có hạn.
 - Đường lùi: Bỏ T-5333 khỏi PLAN và đổi AUD-HAR-894 sang chấp nhận có hạn bằng D-NNN mới; không đụng mã.
+
+### D-778 · 2026-12-10T09:31:02+00:00 · PR 1147 (T-5333) bị review chặn 4 mục đỏ F1-F4: sửa trong PR hay chỉ sửa F4 và mở lại AUD-HAR-894?
+
+- Phương án: (1) Sửa F1-F5, F7, F9 trong PR; F6 và F8 ghi nợ · (2) Chỉ sửa F4 (CI đỏ), mở lại AUD-HAR-894 và ghi F1-F3 thành mục mới
+- Chọn: Sửa F1-F5, F7, F9 trong PR; F6 và F8 ghi nợ
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1: dạng tự chứa của AUD-HAR-894 vẫn chạy được lệnh giấu nên không được đóng mục đỏ; F1-F3 nằm trong chính mã luồng mới; ADR-0062 đỏ sửa trong PR. F6 (shell con đọc biến môi trường) và F8 (nối chuỗi) là lớp hở khác, ghi nợ có ca tái hiện.
+- Đường lùi: Quay về phương án 2: giữ commit sửa F4, mở lại AUD-HAR-894 trong sổ audit
+
+### D-779 · 2026-12-10T10:07:42+00:00 · autoCompactWindow nâng lên 500000 và luôn đi kèm dự án đích (bỏ bộ lọc D-628)?
+
+- Phương án: (1) 500000 ở settings khung và bỏ UNSHIPPED_SETTINGS_KEYS để bản chép mới và force-harness mang khoá sang đích · (2) 500000 chỉ ở settings khung, đích vẫn bị lọc
+- Chọn: 500000 ở settings khung và bỏ UNSHIPPED_SETTINGS_KEYS để bản chép mới và force-harness mang khoá sang đích
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án yêu cầu trực tiếp (2026-12-10): mức 500k và khoá luôn đi kèm dự án. Khoá đã có ở đích do chủ đặt vẫn giữ nguyên giá trị; đường gộp cho đích đã có settings chưa thêm khoá cấp cao (ghi nợ riêng).
+- Đường lùi: Đặt lại UNSHIPPED_SETTINGS_KEYS thành autoCompactWindow và giá trị 400000
