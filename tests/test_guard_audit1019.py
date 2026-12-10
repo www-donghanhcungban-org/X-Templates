@@ -3768,13 +3768,16 @@ class ArithEnvChildTest(unittest.TestCase):
             self.assertEqual(list(pool.map(one, cmds * 3)), serial * 3)
 
     def test_unsplittable_body_keeps_text_only(self) -> None:
-        """Thân bỏ nháy không tách được (heredoc dở) không làm cả lệnh thành quá phức tạp: còn chữ thân, không lệnh đơn;
-        từ gán là dữ liệu, không đọc như mã."""
+        """Thân bỏ nháy không tách được (heredoc dở) không làm cả lệnh thành quá phức tạp: còn chữ thân, không lệnh đơn.
+        T-5336 (AUD-HAR-914): từ gán là dữ liệu chỉ khi lệnh không có tên shell/`eval`/`source`; có thì đọc như mã."""
         cmd = "git commit -m \"$(cat <<'EOF'\nfix: match '^v[0-9]+$' tags\nEOF\n)\""
         self.assertEqual(self.decide(cmd)[:2], (False, False))
         with mock.patch.object(guard, "_ifs_argvs", side_effect=guard.ScanTooComplex("x")):
-            self.assertEqual(guard._child_code([["echo", "'(( x ))'"]]), ([], ["(( x ))"]))
-        self.assertEqual(guard._child_code([["env", "y='(( x ))'", "true"]]), ([], []))
+            self.assertEqual(guard._child_code("echo '(( x ))'", [["echo", "'(( x ))'"]]), ([], ["(( x ))"]))
+        self.assertEqual(guard._child_code("env y='(( x ))' true", [["env", "y='(( x ))'", "true"]]), ([], []))
+        kids, bodies = guard._child_code("bash -c y='let x'", [["bash", "-c", "y='let x'"]])
+        self.assertIn("y=let x", bodies)
+        self.assertTrue(kids)
 
     def test_quoted_compound_index_blocked(self) -> None:
         """Chỉ số có nháy trong gán mảng `m=(["x"]=1)` vẫn đánh giá số học (bash 5.3.9 tạo `P`) — base cho qua; luật số
@@ -3871,6 +3874,57 @@ class RematchTaintTest(_BashRunsMixin):
     def test_rematch_links_words_before_operator(self) -> None:
         self.assertEqual(guard._rematch_links(["[[", "$y", "=~", ".*", "]]"]), [("BASH_REMATCH", "[[ $y")])
         self.assertEqual(guard._rematch_links(["echo", "=~x"]), [])
+
+
+class ChildBodyCodeTest(_BashRunsMixin):
+    """T-5336 (AUD-HAR-914): lệnh có tên shell/`eval`/`source` thì mọi từ (trần, dạng gán) và thân heredoc là mã; chữ
+    trong `$(…)`/backtick luôn là mã; tên lệnh có tiền tố `nohup|command|exec|timeout|env -S|eval`; lồng ≥ 4 tầng."""
+
+    RUNS = (
+        'export x="$(cat f)"; bash -c RANDOM=x',
+        'export x="$(cat f)"; bash -c OPTIND=x',
+        'export x="$(cat f)"; bash -c HISTCMD=x',
+        'export x="$(cat f)"; bash -c SRANDOM=x',
+        "read -r x < f; export x; bash -c RANDOM=x",
+        'export x="$(cat f)"; nohup bash -c RANDOM=x',
+        'export x="$(cat f)"; command bash -c RANDOM=x',
+        'export x="$(cat f)"; exec bash -c RANDOM=x',
+        'export x="$(cat f)"; timeout 5 bash -c RANDOM=x',
+        'export x="$(cat f)"; bash -ec RANDOM=x',
+        'x="$(cat f)" bash -c OPTIND=x',
+        'export x="$(cat f)"; bash -c y=x\\;RANDOM=y',
+        "export x=\"$(cat f)\"; eval 'bash -c RANDOM=x'",
+        "export x=\"$(cat f)\"; env -S 'bash -c RANDOM=x'",
+        'export x="$(cat f)"; echo RANDOM=x | bash',
+        'export x="$(cat f)"; bash <<< RANDOM=x',
+        'export x="$(cat f)"; bash <<EOF\nlet x\nEOF',
+        "export x=\"$(cat f)\"; bash <<'EOF'\ndeclare -i n=x\nEOF",
+        "export x=\"$(cat f)\"; y=$(bash -c 'let x')",
+        'export x="$(cat f)"; echo "$(bash -c \'let x\')"',
+        'export x="$(cat f)"; : "$(bash -c \'RANDOM=x\')"',
+        'export x="$(cat f)"; bash -c \'bash -c "bash -c \\"bash -c let\\\\\\\\ x\\""\'',
+        'export x="$(cat f)"; \\bash -c RANDOM=x',
+        "export x=\"$(cat f)\"; 'bash' -c RANDOM=x",
+    )
+    CONTROLS = (
+        "export x=5; bash -c RANDOM=x",
+        'export x="$(cat f)"; bash -c RANDOM=7',
+        "export x=\"$(cat f)\"; bash -c 'echo let x'",
+        "x=1; bash <<'EOF'\nlet x\nEOF",
+        "export n=3; y=$(bash -c 'let n')",
+    )
+
+    def test_deep_or_long_body_is_too_complex(self) -> None:
+        deep = "x=" + "$(a " * 40 + ")" * 40
+        with self.assertRaises(guard.ScanTooComplex):
+            guard._child_code(deep, [[deep]])
+        with self.assertRaises(guard.ScanTooComplex):
+            guard._child_code("", [["'" + "a " * 3000 + "'"]])
+
+    def test_substs_take_outer_bodies(self) -> None:
+        self.assertEqual(guard._substs("a$(b $(c))d`e`<(f"), ["b $(c)", "e", "f"])
+        self.assertEqual(guard._substs("`x"), ["x"])
+        self.assertEqual(guard._paren_end("a(b)", 0), -1)
 
 
 if __name__ == "__main__":
