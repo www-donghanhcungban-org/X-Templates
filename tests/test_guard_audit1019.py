@@ -3547,5 +3547,138 @@ class ArithFlowTest(unittest.TestCase):
                 cpu_budget.assert_not_quadratic(self, work, 200)
 
 
+class ArithFlowReviewTest(unittest.TestCase):
+    """Review #1147 (T-5333): dạng lọt luật luồng theo tên — tên lệnh nguồn viết có nháy/`\\` (AUD-HAR-901), lan qua tên
+    trần/tên đích có chỉ số/`$_`/nameref gán sau (902), chỉ số trong tên đích có nháy và thân `eval`/`trap` (903), lệnh
+    chỉ-ra-số bị trỏ lại qua `PA\\TH`/`hash -p` (905). `RUNS` chạy lệnh giấu thật trên bash (thư mục tạm có `f`, tệp tên
+    `a[$(touch P)]`, `b/nproc` in `f`, tệp `+%s`/`_NPROCESSORS_ONLN` chứa payload)."""
+
+    PY = "python3 -c \"print('a['+chr(96)+'touch P'+chr(96)+']')\" | "
+    OCT = 'o=140; x="$(printf "a[\\\\${o}touch P\\\\${o}]")"; '
+    RUNS = (
+        # AUD-HAR-901: tên lệnh nguồn có nháy/`\`/`$'…'`
+        PY + "{ \\read -r x; (( x )); }",
+        PY + "{ 'read' -r x; (( x )); }",
+        PY + "{ r\\ead -r x; (( x )); }",
+        PY + "{ re''ad -r x; (( x )); }",
+        PY + "{ $'\\x72'ead -r x; (( x )); }",
+        PY + "{ \\mapfile -t a; (( a[0] )); }",
+        PY + "{ \\readarray -t a; (( a[0] )); }",
+        "\\readarray -t a < f; echo $(( a ))",
+        # AUD-HAR-902: lan qua tên trần, tên đích có chỉ số/`+`, `$_`, nameref gán sau
+        OCT + "y=x; (( y ))",
+        "x=\"$(cat f)\"; y='x+1'; (( y ))",
+        "read -r x < f; declare y=x; (( y ))",
+        "read -r x < f; export y=x; (( y ))",
+        "read -r x < f; arr=(x); (( arr[0] ))",
+        "read -r x < f; for y in x; do (( y )); done",
+        "mapfile -t arr < f; i=arr[0]; (( i ))",
+        "read -r x < f; declare -n r; r=x; (( r ))",
+        "read -r x < f; z=x; declare -n r=z; (( r ))",
+        'declare x+="$(cat f)"; (( x ))',
+        'export x+="$(cat f)"; (( x ))',
+        'declare a[0]="$(cat f)"; (( a[0] ))',
+        "read -r arr[0] < f; (( arr ))",
+        "read -r 'arr[0]' < f; (( arr[0] ))",
+        'o=140; : "$(printf "a[\\\\${o}touch P\\\\${o}]")"; (( _ ))',
+        ": a\\[*; (( _ ))",
+        'read -r x < f; : "$x"; (( _ ))',
+        "read -r x < f; declare -n r; r=RANDOM; r=x",
+        # AUD-HAR-903: chỉ số trong tên đích có nháy; thân `eval`/`trap`
+        OCT + "printf -v 'a[x]' 1",
+        OCT + "declare 'a[x]=1'",
+        OCT + "read -r 'a[x]' <<< 1",
+        OCT + "test -v 'a[x]'",
+        OCT + "[ -v 'a[x]' ]",
+        OCT + "a=(1); unset 'a[x]'",
+        OCT + "eval '(( x ))'",
+        OCT + "trap '(( x ))' EXIT",
+        "eval 'read -r x < f'; (( x ))",
+        # AUD-HAR-905: tên trong danh sách chỉ-ra-số bị trỏ lại
+        'declare PA\\TH=./b:/usr/bin:/bin; x="$(nproc)"; (( x ))',
+        "export PA''TH=./b:/usr/bin:/bin; x=\"$(nproc 2>/dev/null || echo 2)\"; (( x ))",
+        'hash -p /bin/cat date; x="$(date +%s)"; (( x ))',
+        'hash -p /bin/cat getconf; x="$(getconf _NPROCESSORS_ONLN)"; (( x ))',
+        "eval 'nproc() { cat f; }'; x=\"$(nproc)\"; (( x ))",
+    )
+    CONTROLS = (
+        "x=5; y=x; (( y ))",
+        "n=3; y='n+1'; echo $((y))",
+        'n="$(nproc)"; m=n; echo $((m))',
+        "for i in 1 2 3; do y=i; (( y )); done",
+        "declare x+=5; (( x ))",
+        "a[0]=1; (( a[0] ))",
+        "x=1; printf -v 'a[x]' 1",
+        "declare -n r; r=RANDOM; r=5",
+        "trap 'rm -f t' EXIT; n=3; (( n ))",
+        'read -r x < f; echo "$x"; i=0; (( i++ ))',
+        "echo hi; n=2; (( n ))",
+    )
+
+    decide = ArrayIndexBacktickTest.decide
+
+    def test_review_forms_blocked(self) -> None:
+        for cmd in self.RUNS:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.decide(cmd), (True, True, guard.BUDGET))
+
+    def test_review_controls_not_blocked(self) -> None:
+        for cmd in self.CONTROLS:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.decide(cmd)[:2], (False, False))
+
+    def test_rewrite_hints_pass_guard(self) -> None:
+        """AUD-HAR-907: mọi cách viết thay mà lý do chặn gợi ý (so sánh, `expr`, vòng) đều qua guard — không gợi ý
+        `cmd | while read -r i` (luật luồng chặn chính dạng đó)."""
+        with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(ROOT), "XT_GUARD_POLICY": ""}):
+            reason = guard.bash_decision("for i in $(seq 1 3); do echo $((i*2)); done", str(ROOT), str(ROOT))["reason"]
+        hints = [h for h in re.findall(r"`([^`]+)`", reason.partition("(AUD-HAR-894):")[2]) if "…" not in h]
+        self.assertNotIn("while read", reason)
+        self.assertGreaterEqual(len(hints), 4, hints)
+        for hint in hints:
+            cmd = 'n="$(cat f)"; ' + hint if "$n" in hint else hint.replace("N", "3") + "; do echo $((i*2)); done"
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.decide(cmd)[:2], (False, False))
+
+    @unittest.skipUnless(shutil.which("bash") and shutil.which("python3"), "cần bash và python3")
+    def test_review_forms_run_hidden_command_on_bash(self) -> None:
+        """Bằng chứng mức chặn: mỗi dạng trong `RUNS` tạo tệp `P` thật trên bash — chỉ `touch` trong thư mục tạm."""
+        for cmd in self.RUNS:
+            with self.subTest(cmd=cmd), tempfile.TemporaryDirectory(prefix="xt-flow-") as d:
+                for name in ("f", "+%s", "_NPROCESSORS_ONLN"):
+                    Path(d, name).write_text("a[$(touch P)]\n", encoding="utf-8")
+                Path(d, "a[$(touch P)]").touch()
+                Path(d, "b").mkdir()
+                Path(d, "b", "nproc").write_text("#!/bin/sh\nexec /bin/cat f\n", encoding="utf-8")
+                Path(d, "b", "nproc").chmod(0o755)
+                argv = ["bash", "--norc", "--noprofile", "-c", cmd, "_"]
+                subprocess.run(argv, cwd=d, capture_output=True, timeout=30, stdin=subprocess.DEVNULL, check=False)
+                self.assertTrue(Path(d, "P").exists())
+
+    def test_concurrent_decisions_match_serial(self) -> None:
+        from concurrent.futures import ThreadPoolExecutor
+
+        cmds = list(self.RUNS + self.CONTROLS)
+        self.enterContext(mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(ROOT), "XT_GUARD_POLICY": "strict"}))
+
+        def one(cmd: str) -> object:
+            return guard.bash_decision(cmd, str(ROOT), str(ROOT))["decision"]
+
+        serial = [one(c) for c in cmds]
+        with ThreadPoolExecutor(8) as pool:
+            self.assertEqual(list(pool.map(one, cmds * 3)), serial * 3)
+
+    def test_name_flow_scan_not_quadratic(self) -> None:
+        for unit in ("y=x; ", "declare a[0]=$(c); ", ': "$x"; ', "declare -n r; r=x; ", "printf -v 'a[x]' 1; "):
+
+            def work(n: int, u: str = unit) -> None:
+                s = "read -r x; " + u * n + "(( y ))"
+                v = guard._CodeView(s)
+                guard._arith_source_why(s, v, *guard._code_views(v))
+
+            with self.subTest(unit=unit):
+                cpu_budget.assert_not_quadratic(self, work, 200)
+
+
 if __name__ == "__main__":
     unittest.main()

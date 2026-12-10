@@ -1137,7 +1137,7 @@ class AllowlistReview2Test(unittest.TestCase):
         self.assert_budget(deny, allow)
         loop = decide(deny[1])["reason"]
         self.assertIn("for ((", loop)
-        self.assertIn("while read -r", loop)
+        self.assertNotIn("while read -r", loop)  # review #1147 F7: `cmd | while read -r i` cũng nhiễm — không gợi ý
         self.assertNotIn("for ((", decide(deny[0])["reason"])  # câu gợi vòng chỉ khi `for … in $(…)`
 
     def test_command_query_not_head(self):
