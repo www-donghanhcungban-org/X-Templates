@@ -967,6 +967,51 @@ class PrReviewDiffTest(unittest.TestCase):
     def setUp(self):
         self.body = ci_jobs((WORKFLOWS / "pr-review.yml").read_text(encoding="utf-8"))["review"]
 
+    def run_preflight(self, report: dict[str, Any], rc: int) -> tuple[int, str]:
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        fake = tmp / "python3"
+        fake.write_text(
+            "#!/bin/sh\n"
+            'if [ "$1" = scripts/xt.py ]; then\n'
+            '  [ "$*" = "scripts/xt.py pr claim-review --pr 7 --head $HEAD_SHA" ] || exit 99\n'
+            '  printf "%s\\n" "$FAKE_REPORT"; exit "$FAKE_RC"\n'
+            'fi\nexec "$REAL_PYTHON" "$@"\n',
+            encoding="utf-8",
+        )
+        fake.chmod(0o755)
+        out = tmp / "out"
+        env = dict(os.environ, PATH=f"{tmp}:{os.environ['PATH']}")
+        env.update(
+            GITHUB_OUTPUT=str(out),
+            PR="7",
+            HEAD_SHA="a" * 40,
+            FAKE_REPORT=json.dumps(report),
+            FAKE_RC=str(rc),
+            REAL_PYTHON=sys.executable,
+        )
+        script = step_run(self.body, "preflight")
+        result = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
+        return result.returncode, out.read_text(encoding="utf-8").strip() if out.exists() else ""
+
+    def test_review_preflight_gates_model_and_record(self):
+        required = "if: steps.preflight.outputs.required == 'true'"
+        for step_id in ("diff", "record"):
+            step = self.body.split(f"id: {step_id}\n", 1)[1].split("\n      - ", 1)[0]
+            self.assertIn(required, step)
+        self.assertEqual(self.run_preflight({"status": "acquired", "head": "a" * 40}, 0), (0, "required=true"))
+        for status in ("busy", "stale", "not-required", "expired"):
+            with self.subTest(status=status):
+                self.assertEqual(self.run_preflight({"status": status}, 1), (0, "required=false"))
+        for report, rc in (
+            ({"status": "error"}, 2),
+            ({"status": "acquired", "head": "b" * 40}, 0),
+            ({"status": "acquired", "head": "a" * 40}, 1),
+            ({"status": "not-required"}, 0),
+            ({}, 0),
+        ):
+            with self.subTest(report=report, rc=rc):
+                self.assertEqual(self.run_preflight(report, rc), (1, ""))
+
     def run_diff(self, size: int, gh_rc: int = 0) -> tuple[str, str]:
         tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (tmp / "bin").mkdir()

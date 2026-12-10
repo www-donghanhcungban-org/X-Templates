@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Workflow `pr-review` đọc lại nghĩa vụ bằng `pr claim-review` trước khi tải diff/gọi model/ghi kết quả; chỉ `acquired` đúng head mở tuyến, không cần review hoặc stale thì dừng, lỗi thì đỏ. Dispatch trùng không hủy lượt đang chạy. Chỉ bổ sung quyền đọc phục vụ preflight, giữ secret reviewer ở bước ghi và mọi gate. Thêm test chạy script với CLI giả. **Dự án đích:** không đổi bộ cài.
+
 - `xt_flow.py --release` đối chiếu content/digest của ứng viên có snapshot khớp HEAD/cây sạch với receipt hiện hành của từng production: lệch thì `check-deployment-drift`, không báo ứng viên đã phát hành; thiếu định danh không suy ra lệch. Giữ ưu tiên unknown/canary và mọi quyền/gate, không tự deploy. Thêm hồi quy compact/full. **Dự án đích:** nhận qua installer khi cập nhật khung.
 
 - `xt_flow.py` (compact/full) tách trạng thái production chưa rõ bản đang phục vụ (`check-deployment-unknown`) và canary chưa có quyết định (`check-canary`) khỏi `prepare-rollout`/`check-operations` sau khi chu kỳ hoàn tất; ưu tiên sự cố ở mọi đích rồi canary mở trước lần phát hành mới. Chỉ hướng dẫn kiểm sổ và runbook đúng quyền, không tự triển khai hay thăng cấp. Thêm hồi quy. **Dự án đích:** nhận qua installer khi cập nhật khung.
