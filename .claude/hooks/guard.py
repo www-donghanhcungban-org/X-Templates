@@ -2138,25 +2138,114 @@ ARITH_SEG_RES = (  # (tên lệnh, điều kiện) trong cùng lệnh đơn: `-v
     (re.compile(ARITH_HEAD.format("declare|typeset|local")), re.compile(r"\s-\w*[in]")),
     (re.compile(ARITH_HEAD.format(ARITH_NAMERS)), re.compile(r"\$")),
 )
-ARITH_PRINTF_RES = (re.compile(ARITH_HEAD.format("printf")), re.compile(r"%b|\s-\w*v"))
+ARITH_PRINTF_RE = re.compile(r"%b|\s-\w*v")
+# T-5328 (AUD-HAR-860): từ `printf` đọc trên mã ngoài nháy (`bare`; cả chữ nháy khi có shell/eval — `bash -c "printf …"`),
+# không trên chữ trong đối số nháy kép; tên lệnh có nháy/`\` (`"printf"`, `p\rintf`) nhận qua token (`_ifs_head`).
+ARITH_PRINTF_HEAD_RE = re.compile(ARITH_HEAD.format("printf"))
+ARITH_PRINTF_OBF_RE = re.compile(r"[\"'\\]*p[\"'\\]*r[\"'\\]*i[\"'\\]*n[\"'\\]*t[\"'\\]*f")
+# AUD-HAR-855: biến số nguyên của bash (gán là đánh giá số học); nguồn nhiễm: đầu ra lệnh, tham số vị trí, input
+ARITH_INT_VARS = r"(?:RANDOM|SRANDOM|HISTCMD|OPTIND|LINENO|SECONDS|BASH_\w+)"
+ARITH_INT_VAR_RE = re.compile(ARITH_INT_VARS + r"\Z")
+ARITH_INPUT_HEADS = frozenset({"read", "mapfile", "readarray"})
+ARITH_TAINT_HINT_RE = re.compile(r"printf|read|mapfile|wait|-\w*v|declare|typeset|local|" + ARITH_INT_VARS)
+ARITH_TAINT_WHY = (
+    "giá trị nhiễm (đầu ra lệnh, `read`, tham số vị trí) vào biến số nguyên (`declare -i`, `RANDOM`/`OPTIND`/…) hay"
+    " tên đích `-v`/`read` lấy từ biến — bash đánh giá số học/chỉ số mảng lúc chạy (AUD-HAR-855)"
+)
 
 
 def _arith_source_why(cmd: str, v: _CodeView, live: str, bare: str) -> str:
     """AUD-HAR-850: lý do chặn khi chuỗi chưa biết có thể đi vào số học/chỉ số mảng (rỗng = qua)."""
+    why = _arith_esc_why(cmd)
+    if why:
+        return why
+    argvs = _ifs_argvs(cmd) if ARITH_TAINT_HINT_RE.search(live) else []  # không chữ gợi ý: không lệnh nào cần xét
+    src = live if argvs is None or any(_ifs_head(a)[0] in IFS_SAME_SHELL | SHELLS for a in argvs) else bare
+    cuts = [m.start() for m in ARITH_SEG_SPLIT_RE.finditer(live)]
+    bounds = list(zip([0, *(c + 1 for c in cuts)], [*cuts, len(live)]))
+    segs = [live[a:b] for a, b in bounds]
+    pf = [bool(ARITH_PRINTF_RE.search(live[a:b])) and _printf_cmd(src[a:b], v.s[a:b]) for a, b in bounds]
+    data = "`" in cmd or _data_dollar(cmd, v)
+    whole = ARITH_BARE_CTX_RE.search(bare) or any(ARITH_TEST_RE.search(t) for t in _double_brackets(live))  # không `[`
+    rest = [s for s, p in zip(segs, pf) if not p]
+    if data and (whole or _arith_ctx(segs)) or any(pf) and (whole or _arith_ctx(rest)):
+        return "backtick/`$` dạng chữ hay `printf %b`/`-v` cùng ngữ cảnh số học/chỉ số mảng (AUD-HAR-850)"
+    return "" if argvs is None else _arith_taint_why(argvs, live)
+
+
+def _arith_esc_why(cmd: str) -> str:
+    """Dãy thoát dựng ký tự mã (`ARITH_CODE_CHARS`) ở bất kỳ đâu."""
     for m in ARITH_ESC_RE.finditer(cmd):
         *h, o = m.groups()
         octs = (o[:3], o[1:] if o[0] == "0" else "") if o else ()
         vals = {int(x, 8) % 256 for x in octs if x} if o else {int(next(filter(None, h), "0"), 16)}
         if vals & ARITH_CODE_CHARS:
             return f"thoát `{m[0]}` dựng ký tự mã — bash đánh giá lại trong số học/chỉ số mảng (AUD-HAR-850)"
-    segs = ARITH_SEG_SPLIT_RE.split(live)
-    pf = [all(rx.search(s) for rx in ARITH_PRINTF_RES) for s in segs]
-    data = "`" in cmd or _data_dollar(cmd, v)
-    whole = ARITH_BARE_CTX_RE.search(bare) or any(ARITH_TEST_RE.search(t) for t in _double_brackets(live))  # không `[`
-    rest = [s for s, p in zip(segs, pf) if not p]
-    if data and (whole or _arith_ctx(segs)) or any(pf) and (whole or _arith_ctx(rest)):
-        return "backtick/`$` dạng chữ hay `printf %b`/`-v` cùng ngữ cảnh số học/chỉ số mảng (AUD-HAR-850)"
     return ""
+
+
+def _printf_cmd(src: str, raw: str) -> bool:
+    """Lệnh đơn có thể là `printf` (AUD-HAR-860): từ `printf` trong `src` (mã ngoài nháy), hay tên lệnh viết có nháy/`\\`
+    — token của `raw` có `_ifs_head` là `printf`; `raw` không tách token được (nháy bị cắt ở `;` trong chuỗi) thì mọi dạng
+    `p…r…i…n…t…f` xen nháy/`\\` đều tính (chặt hơn)."""
+    if ARITH_PRINTF_HEAD_RE.search(src):
+        return True
+    if not any(set(m[0]) & set("\"'\\") for m in ARITH_PRINTF_OBF_RE.finditer(raw)):
+        return False
+    argvs = _ifs_argvs(raw)
+    return argvs is None or any(_ifs_head(a)[0] == "printf" for a in argvs)
+
+
+def _arith_taint_why(argvs: List[List[str]], live: str) -> str:
+    """AUD-HAR-855: tên đích `-v`/`read` không nguyên văn (`$` trơ là `<(…)`), hay biến số nguyên nhận giá trị khi lệnh
+    có nguồn nhiễm."""
+    heads = [_ifs_head(a) for a in argvs]
+    if any(re.search(r"`|\$.", t) for h, args in heads if h != "for" for t in _arith_targets(h, args)):
+        return ARITH_TAINT_WHY
+    tainted = ARITH_RAW_RE.search(live) or any(h in ARITH_INPUT_HEADS for h, _ in heads)
+    ints = _int_decls(heads)
+    return ARITH_TAINT_WHY if tainted and any(_int_sink(a, ints) for a in argvs) else ""
+
+
+def _arith_targets(head: str, args: List[str]) -> List[str]:
+    """Tên đích (từ còn nháy): toán hạng `-v` của test/`[`/`[[`; read/mapfile/printf -v/wait -p; biến của `for`."""
+    words = _no_redirects(args)
+    if head in ("test", "[", "[["):
+        return [b for a, b in zip(words, words[1:]) if _dequote(a) == "-v"]
+    if head == "printf":  # printf của bash chỉ nhận `-v` trước chuỗi định dạng
+        d = _dequote(words[0]) if words else ""
+        return words[1:2] if d == "-v" else [d[2:]] if d.startswith("-v") else []
+    if head in IFS_OPT_TARGETS and head != "unset":
+        takes, names, positional = IFS_OPT_TARGETS[head]
+        return _opt_targets(words, takes + names, names, positional)
+    return words[:1] if head in ("for", "select") else []
+
+
+def _int_decls(heads: List[Tuple[str, List[str]]]) -> Set[str]:
+    """Tên khai báo số nguyên (`declare/typeset/local -i NAME[=…]`) trong cả lệnh."""
+    out: Set[str] = set()
+    for head, args in heads:
+        words = _no_redirects(args)
+        if head in IFS_DECLARERS and "i" in "".join(_dequote(w)[1:] for w in words if _is_opt(w)):
+            out |= {_dequote(w).partition("=")[0].partition("[")[0].rstrip("+") for w in words if not _is_opt(w)}
+    return out
+
+
+def _int_sink(argv: List[str], ints: Set[str]) -> bool:
+    """Lệnh đơn đưa giá trị không phải số vào biến số nguyên — `RANDOM`/`OPTIND`/… hay tên trong `ints` (khai `-i` ở
+    đâu đó trong lệnh): gán đầu lệnh, gán qua declare/export/readonly, hay làm tên đích của read/printf -v/for."""
+    head, args = _ifs_head(argv)
+    assigns = [m.string for m in _ifs_prefix(argv)[0]]
+    if head in IFS_DECLARERS | {"export", "readonly"}:
+        assigns += [_dequote(w) for w in _no_redirects(args) if not _is_opt(w) and "=" in w]
+    if any(_int_name(_dequote(t), ints) for t in _arith_targets(head, args)):
+        return True
+    return any(_int_name(w.partition("=")[0], ints) and _arith_dyn(w.partition("=")[2]) for w in assigns)
+
+
+def _int_name(name: str, ints: Set[str]) -> bool:
+    name = name.rstrip("+").partition("[")[0]
+    return bool(ARITH_INT_VAR_RE.match(name)) or name in ints
 
 
 def _data_dollar(cmd: str, v: _CodeView) -> bool:
@@ -11934,21 +12023,41 @@ def _xt_inproc_python(script: str, depth: int) -> bool:
         nodes = list(ast.walk(ast.parse(script)))
     except Exception:  # SyntaxError, ValueError (NUL), RecursionError: không phải Python — luật chữ
         return _xt_inproc_text(script)
-    if any(isinstance(n, ast.Call) and _xt_loader_call(n, depth) for n in nodes):
+    alias: Dict[str, Set[str]] = {}
+    for k, src in (a for n in nodes for a in _xt_loader_alias(n)):
+        alias.setdefault(k, set()).add(src)
+    if any(isinstance(n, ast.Call) and _xt_loader_call(n, depth, alias) for n in nodes):
         return True
     return any(_xt_imports(n) for n in nodes) and any(_xt_risky(n) for n in nodes)
 
 
-def _xt_loader_call(call: Any, depth: int) -> bool:
+def _xt_loader_alias(node: Any) -> List[Tuple[str, str]]:
+    """T-5328 (AUD-HAR-870): bí danh có nguồn là hàm nạp/builtin nạp mã — `import … as L`, `from … import f as X`,
+    `L = m.SourceFileLoader`, `e = exec`; tên gốc vẫn giữ (một tên có thể mang nhiều ràng buộc)."""
+    import ast
+
+    if isinstance(node, ast.alias) and node.asname:
+        name, targets = node.name.rpartition(".")[2], [node.asname]
+    else:
+        v = node.value if isinstance(node, (ast.Assign, ast.AnnAssign, ast.NamedExpr)) else None
+        name = v.id if isinstance(v, ast.Name) else v.attr if isinstance(v, ast.Attribute) else ""
+        nodes = getattr(node, "targets", None) or [getattr(node, "target", None)]
+        targets = [t.id for t in nodes if isinstance(t, ast.Name)]
+    return [(t, name) for t in targets] if name in XT_INPROC_LOADERS | XT_INPROC_BUILTINS else []
+
+
+def _xt_loader_call(call: Any, depth: int, alias: Dict[str, Set[str]]) -> bool:
     """Lời gọi hàm nạp mã có đích không tĩnh, đích được bảo vệ hoặc mã nạp lồng."""
     import ast
 
     f = call.func
     owner = f.value if isinstance(f, ast.Attribute) else None
     name = f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else ""
+    names = {name} | alias.get(name, set()) if isinstance(f, ast.Name) else {name}
     builtin = isinstance(f, ast.Name) or (isinstance(owner, ast.Name) and owner.id in XT_INPROC_BUILTIN_MODS)
-    if name not in XT_INPROC_LOADERS and not (builtin and name in XT_INPROC_BUILTINS):
+    if not names & XT_INPROC_LOADERS and not (builtin and names & XT_INPROC_BUILTINS):
         return False
+    name = next((n for n in ("resolve_name", "locate") if n in names), name)
     for a in [*call.args, *(k.value for k in call.keywords)]:
         if not isinstance(a, ast.Constant):
             return True

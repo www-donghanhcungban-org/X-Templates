@@ -2199,3 +2199,10 @@
 - Chọn: Mở rộng thành danh mục specialist theo nền tảng, tài sản thiết kế, marketing và nghiên cứu UX; mỗi skill tự viết ngắn, method trong framework, catalog định tuyến theo task/stack/tool, mirror và installer hiện có; chọn mọi năng lực hữu ích đã kiểm nguồn, không vendor mã hay asset ngoài.
 - Lý do (tiêu chí chất lượng cuối): Yêu cầu mới ưu tiên độ phủ theo từng dự án. Các nhóm specialist có đầu ra riêng được thêm vào repo và có thể được gọi độc lập; phương pháp nạp theo nhu cầu giữ nguồn luật và bằng chứng của khung. Giữ ngưỡng kiểm, quyền, schema và review; không tự cài integration, dịch vụ, executable, preset hoặc tài sản thương hiệu từ nguồn ngoài. D-776 bổ sung phạm vi của D-775, không sửa lại quyết định cũ.
 - Đường lùi: Hoàn tác commit mở rộng danh mục, giữ nguyên năm skill UI/UX và bốn method từ hai lát trước; không tác động dữ liệu hay tài khoản dự án đích.
+
+### D-777 · 2026-12-10T05:40:12+00:00 · Review T-5328 nâng AUD-HAR-894 (giá trị nhiễm vào số học thường, có dạng tự chứa chạy lệnh giấu) lên 🔴: sửa trong PR T-5328, task riêng, hay chấp nhận có hạn?
+
+- Phương án: (1) Sửa trong PR T-5328 bằng phương án V của ADR-0140 · (2) Task riêng T-5333 sau khi T-5328 merge; đo hình chặt hơn, không đạt chặn oan ≤ 0,1 % thì chấp nhận có hạn bằng D-NNN · (3) Chấp nhận có hạn ngay, không sửa
+- Chọn: Task riêng T-5333 sau khi T-5328 merge; đo hình chặt hơn, không đạt chặn oan ≤ 0,1 % thì chấp nhận có hạn bằng D-NNN
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng và an toàn): lỗ chạy lệnh thật nên không chấp nhận ngay. Phương án V đã đo chặn oan 0,35 % vượt ngưỡng 0,1 %, nhồi vào T-5328 làm PR vượt phạm vi và lặp lại vòng vá không dứt; PR T-5328 đã đóng đúng phạm vi nới 0 và chặn oan 0,031 %. Task riêng giữ đường lùi, 🔴 trong sổ vẫn chặn phát hành cho tới khi sửa hoặc chấp nhận có hạn.
+- Đường lùi: Bỏ T-5333 khỏi PLAN và đổi AUD-HAR-894 sang chấp nhận có hạn bằng D-NNN mới; không đụng mã.
