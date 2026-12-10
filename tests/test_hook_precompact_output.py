@@ -309,6 +309,17 @@ class CompactSettingsTest(unittest.TestCase):
         self.install(fresh)
         self.assertEqual(self.settings_of(fresh)["autoCompactWindow"], 500000)
 
+    def test_existing_settings_without_key_gain_it_and_reinstall_is_stable(self):
+        """D-782 (AUD-HAR-911): đích đã cài trước đây nhận `autoCompactWindow` qua đường gộp; cài lại không đổi gì thêm."""
+        old = self.target_dir()
+        (old / ".claude").mkdir()
+        (old / ".claude" / "settings.json").write_text(json.dumps({"permissions": {"allow": []}}), encoding="utf-8")
+        self.install(old)
+        self.assertEqual(self.settings_of(old)["autoCompactWindow"], 500000)
+        before = (old / ".claude" / "settings.json").read_bytes()
+        self.install(old)
+        self.assertEqual((old / ".claude" / "settings.json").read_bytes(), before)
+
     def test_plan_matches_real_install(self):
         import install
 
