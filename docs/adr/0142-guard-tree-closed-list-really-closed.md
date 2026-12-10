@@ -41,3 +41,11 @@ Phương án đã xét cho 882 (`ln -s`):
 - Còn hở, ghi nợ như ADR-0141: cây dựng bằng lệnh trong `TREE_KNOWN` có luật ghi riêng; hàm nạp gọi qua bí danh.
 - Dự án đích nhận luật khi cài lại khung.
 - Nới trần lần sau vẫn cần ADR riêng.
+
+## Xác nhận
+
+Thêm ngày 2026-12-10 (T-5331, AUD-HAR-889). Các mục trên giữ nguyên văn.
+
+- Hàng rào máy: `tests.test_guard_worktree_evidence` (`test_t5326_*`, `test_t5331_*`) và fixture `guard-t5326-*`, `guard-t5331-*` trong `tests/fixtures/autonomy/guard.json`, chạy ở cả hai chính sách. Ca `set -k` nay là `set -k; git status HOME=./fh; …`. Ca cũ (`cat LD_PRELOAD=./e.so`) vẫn bị chặn nhờ `_shadow` kể cả khi `set` có trong danh sách, nên không ghim được lý do của Quyết định 5. `test_t5331_set_k_pins_closed_list` thêm `set` vào `TREE_KNOWN` và thấy ca mới qua. `TREE_GIT` nay là `frozenset` như `TREE_KNOWN` và `WORKTREE_READ`.
+- Đính chính Quyết định 3. Câu "đường chạy chương trình của các lệnh con này do luật khác chặn trước" sai với `core.hooksPath`: `_commit_hooks_path` chỉ áp cho `commit`/`push`, nên `git -c core.hooksPath=./h checkout …` chạy được hook tuỳ ý mà không bị chặn (AUD-HAR-885). `checkout`/`switch` trong `TREE_GIT` còn dựng lại được symlink đã commit (AUD-HAR-886). Cách sửa ở [ADR-0159](0159-guard-tree-hookspath-checkout-dest-line-ceiling.md).
+- Câu về PAGER ở Quyết định 3 ghi "chưa xác minh bằng chạy thử". Lượt rà T-5326 đã xác minh: git 2.53 không mở pager khi stdout không là terminal.
