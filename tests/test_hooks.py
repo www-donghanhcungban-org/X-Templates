@@ -15946,6 +15946,12 @@ class XtFileFormsGuardTest(unittest.TestCase):
         ),
         ("python3 -c \"from builtins import exec as e; e(open('scripts/xt.py').read())\"", "STAGE_APPROVE"),
         ("python3 -c \"e = exec; e(open('scripts/xt.py').read())\"", "STAGE_APPROVE"),
+        # T-5333 (AUD-HAR-896): hàm nạp qua đối tượng trung gian — `getattr`, phần tử danh sách, gán bộ, gọi thẳng
+        ("python3 -c \"import runpy; f = getattr(runpy, 'run_path'); f('scripts/xt.py')\"", "STAGE_APPROVE"),
+        ("python3 -c \"import runpy; g = [runpy.run_path][0]; g('scripts/xt.py')\"", "STAGE_APPROVE"),
+        ("python3 -c \"import runpy; f, g = runpy.run_path, 1; f('scripts/xt.py')\"", "STAGE_APPROVE"),
+        ("python3 -c \"import runpy; getattr(runpy, 'run_path')('scripts/xt.py')\"", "STAGE_APPROVE"),
+        ("python3 -c \"import runpy; [runpy.run_path][0]('scripts/xt.py')\"", "STAGE_APPROVE"),
     )
     PASSING = (
         "python3 dist/xt.pyz loop status",
@@ -15963,6 +15969,10 @@ class XtFileFormsGuardTest(unittest.TestCase):
         "python3 -c \"from json import loads as L; L('[1]')\"",
         'python3 -c "import os as run_path; run_path.getcwd()"',  # che tên hàm nạp bằng module thường
         "python3 -c \"from json import loads as exec; exec('[1]')\"",
+        # T-5333: kết quả của lời gọi (`re.compile(…)`) không phải hàm nạp; gán bộ thường
+        "python3 -c \"import re; p = re.compile('a'); p('a')\"",
+        'python3 -c "f, g = 1, print; g(f)"',
+        "python3 -c \"import runpy; f = getattr(runpy, 'run_path'); f('scripts/test_xt.py')\"",
     )
 
     def decide(self, cmd: str, policy: str) -> dict:

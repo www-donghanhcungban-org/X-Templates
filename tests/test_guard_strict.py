@@ -1123,12 +1123,14 @@ class AllowlistReview2Test(unittest.TestCase):
             "for i in $(seq 1 3); do echo $((i*2)); done",
             "start=$(date +%s); end=$(date +%s); echo $((end-start))",
             "len=$(wc -c < f); if (( len > 100 )); then echo big; fi",
+            # T-5333 (AUD-HAR-894, ADR-0157): đầu ra lệnh/`read` ngoài danh sách chỉ-ra-số đi theo tên vào số học
+            'n="$(grep -n foo f | cut -d: -f1)"; sed -n "$((n-25)),$((n+5))p" f',
+            "seq 1 3 | while read -r i; do echo $((i*2)); done",
         )
         allow = (
-            'n="$(grep -n foo f | cut -d: -f1)"; sed -n "$((n-25)),$((n+5))p" f',
             "for ((i=1; i<=3; i++)); do echo $((i*2)); done",
             "for i in 1 2 3; do echo $((i*2)); done",
-            "seq 1 3 | while read -r i; do echo $((i*2)); done",
+            'seq 1 3 | while read -r i; do expr "$i" \\* 2; done',  # T-5333: `expr` không đánh giá số học
             'start="$(date +%s)"; end="$(date +%s)"; echo $((end-start))',
             'len="$(wc -c < f)"; if (( len > 100 )); then echo big; fi',
         )
