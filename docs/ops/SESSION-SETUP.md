@@ -33,7 +33,7 @@ Dùng Edit/Write và nêu lý do trong commit. Bị chặn là kết luận: kh�
 ```json
 {
   "env": { "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "1" },
-  "autoCompactWindow": 400000,
+  "autoCompactWindow": 500000,
   "attribution": { "commit": "", "pr": "", "sessionUrl": false },
   "permissions": { "ask": [] }
 }

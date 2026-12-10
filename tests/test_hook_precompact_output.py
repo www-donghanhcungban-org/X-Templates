@@ -248,7 +248,7 @@ class CompactSettingsTest(unittest.TestCase):
         w = s["autoCompactWindow"]
         self.assertIs(type(w), int)  # không chuỗi, không bool, không "400k"
         self.assertGreaterEqual(w, 100000)
-        self.assertEqual(w, 400000)  # D-613
+        self.assertEqual(w, 500000)  # D-613, D-779
         self.assertTrue(all(isinstance(v, str) for v in s["env"].values()), s["env"])
         self.assertEqual(s["env"]["CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH"], "1")  # LOOP-ORCH-001
         self.assertNotIn("CLAUDE_CODE_AUTO_COMPACT_WINDOW", s["env"])  # biến thắng cả --autocompact (LOOP-CTX-016)
@@ -270,31 +270,31 @@ class CompactSettingsTest(unittest.TestCase):
     def settings_of(self, target: Path) -> dict:
         return json.loads((target / ".claude" / "settings.json").read_text(encoding="utf-8"))
 
-    def test_fresh_install_target_filters_auto_compact_keeps_env_and_hook(self):
-        """D-628: đích chưa nhận `autoCompactWindow` tới khi D-613 được đo đạt; khung vẫn giữ (test trên)."""
+    def test_fresh_install_target_ships_auto_compact_with_env_and_hook(self):
+        """D-779 (thay D-628): đích luôn nhận `autoCompactWindow` cùng giá trị với khung (test trên)."""
         target = self.target_dir()
         self.install(target)
         s = self.settings_of(target)
-        self.assertNotIn("autoCompactWindow", s)
+        self.assertEqual(s["autoCompactWindow"], 500000)
         self.assertEqual(s["env"], {"CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "1"})
         self.assertIn("hooks", s)
         hook = target / ".claude" / "hooks" / "pre-compact.sh"
         self.assertEqual(hook.read_bytes(), HOOK.read_bytes())
         self.assertIn("autoCompactWindow", json.loads((ROOT / ".claude" / "settings.json").read_text("utf-8")))
 
-    def test_own_permissions_and_force_harness_also_filter(self):
+    def test_own_permissions_and_force_harness_also_ship(self):
         target = self.target_dir()
         (target / "xt.yaml").write_text("harness_permissions: own\n", encoding="utf-8")
         self.install(target)
         s = self.settings_of(target)
-        self.assertEqual(("autoCompactWindow" in s, "permissions" in s), (False, False))
+        self.assertEqual((s.get("autoCompactWindow"), "permissions" in s), (500000, False))
         plain = self.target_dir()
         self.install(plain)
         self.install(plain, "--force-harness")
-        self.assertNotIn("autoCompactWindow", self.settings_of(plain))
+        self.assertEqual(self.settings_of(plain)["autoCompactWindow"], 500000)
 
-    def test_existing_project_key_kept_and_reinstall_adds_none(self):
-        """Khoá do chủ dự án (hoặc bản cài cũ) đặt sẵn ở đích: giữ nguyên giá trị; cài lại không thêm khoá nào."""
+    def test_existing_project_key_kept_and_reinstall_keeps_shipped_value(self):
+        """Khoá do chủ dự án (hoặc bản cài cũ) đặt sẵn ở đích: giữ nguyên giá trị; cài lại không đổi khoá đã chép."""
         owned = self.target_dir()
         (owned / ".claude").mkdir()
         (owned / ".claude" / "settings.json").write_text(
@@ -307,7 +307,7 @@ class CompactSettingsTest(unittest.TestCase):
         fresh = self.target_dir()
         self.install(fresh)
         self.install(fresh)
-        self.assertNotIn("autoCompactWindow", self.settings_of(fresh))
+        self.assertEqual(self.settings_of(fresh)["autoCompactWindow"], 500000)
 
     def test_plan_matches_real_install(self):
         import install
@@ -324,11 +324,12 @@ class CompactSettingsTest(unittest.TestCase):
             self.assertEqual(install.main([str(target), "--plan"]), 0)
         self.assertEqual(json.loads(out.getvalue())["settings"]["action"], "kept")
 
-    def test_target_settings_unchanged_bytes_without_filtered_key(self):
+    def test_settings_transform_keeps_bytes_unless_own(self):
         import install
 
         text = '{"a":   1}\n'
-        self.assertEqual(install.target_settings(text), text)
+        self.assertEqual(install.settings_transform(False)(text), text)
+        self.assertNotIn("permissions", json.loads(install.settings_transform(True)('{"permissions": {}}')))
 
 
 if __name__ == "__main__":

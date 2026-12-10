@@ -1154,24 +1154,11 @@ def install_settings(
     return rules
 
 
-# Khoá cấp cao của settings khung chưa mang sang đích: D-613/LOOP-CTX-016 đòi đo `preTokens` và tỉ lệ Gate xanh lần đầu
-# trước; gỡ khỏi danh sách này bằng quyết định mới khi có số đo (D-628). Chỉ lọc ở bản chép mới/`--force-harness`; đường
-# gộp (`merge_hooks`) chưa từng thêm khoá cấp cao nên khoá đã có ở đích (chủ dự án đặt, hoặc bản cài cũ) không bị đụng.
-UNSHIPPED_SETTINGS_KEYS = ("autoCompactWindow",)
-
-
-def target_settings(text: str) -> str:
-    """settings.json khung cho đích: bỏ `UNSHIPPED_SETTINGS_KEYS`; không có khoá nào để bỏ thì giữ nguyên từng byte."""
-    data = json.loads(text)
-    if not any(k in data for k in UNSHIPPED_SETTINGS_KEYS):
-        return text
-    kept = {k: v for k, v in data.items() if k not in UNSHIPPED_SETTINGS_KEYS}
-    return settings_text(text, kept)  # giữ định dạng văn bản của khung (tệp không phình qua giới hạn kích thước ghi)
-
-
 def settings_transform(own: bool) -> Callable[[str], str]:
-    """Biến đổi settings khung khi chép mới: lọc khoá chưa mang sang, rồi (`harness_permissions: own`) bỏ quyền."""
-    return (lambda text: own_settings(target_settings(text))) if own else target_settings
+    """Biến đổi settings khung khi chép mới: giữ nguyên từng byte (`autoCompactWindow` luôn đi kèm đích, D-779 thay
+    D-628), trừ `harness_permissions: own` thì bỏ quyền (`own_settings`). Đường gộp (`merge_hooks`) chưa thêm khoá cấp
+    cao nên khoá đã có ở đích (chủ dự án đặt, hoặc bản cài cũ) không bị đụng."""
+    return own_settings if own else (lambda text: text)
 
 
 def own_settings(text: str) -> str:
