@@ -3244,5 +3244,107 @@ class ArithBuiltSourceTest(unittest.TestCase):
                 cpu_budget.assert_not_quadratic(self, work, 1000)
 
 
+class ArithTaintSinkTest(unittest.TestCase):
+    """T-5328 (AUD-HAR-855, 860): giá trị nhiễm (đầu ra lệnh, `read` từ input, tham số vị trí) đi vào gán biến số nguyên
+    (`declare -i`, `RANDOM`/`OPTIND`/…) và tên đích `-v`/`read` lấy từ biến hay tham số vị trí là chưa giải — BUDGET ở
+    cả hai chính sách; nguồn `printf` chỉ tính khi `printf` ở vị trí tên lệnh (chữ trong đối số là dữ liệu)."""
+
+    PY = "x=$(python3 -c \"print('a['+chr(96)+'{h}'+chr(96)+']')\"); "
+    TAINTED = (
+        PY + "RANDOM=x",
+        PY + "declare -i y=x",
+        PY + "OPTIND=$x",
+        PY + "local -i y; y=$x",
+        "read -r x < f; RANDOM=x",
+        "read -r x < f; declare -i y=$x",
+        'read -r x < f; typeset -ri y="$x"',
+        "read -r RANDOM < f",
+        "read -r x < f; export OPTIND=$x",
+        "mapfile -t a < f; SECONDS=${{a[0]}}",
+        "RANDOM=$1",
+        "declare -i y=$(cat f)",
+        "x=`cat f`; LINENO=x",
+        "set -- $(cat f); OPTIND=$1",
+        'test -v "$n"',
+        '[ -v "$1" ]',
+        "[[ -v $n ]]",
+        'printf -v "$n" 1',
+        'printf -v "a[$n]" 1',
+        'read -r "$n" < f',
+        'read -r -a "$1" < f',
+        'wait -p "$n"',
+        'x=$(command printf %b "$y"); (( x ))',
+    )
+    CONTROLS = (
+        'read -r x < f; echo "$x"',
+        'x=$(date); echo "$x"',
+        "RANDOM=42; x=$(date)",
+        'declare -i n=3; echo "$n"',
+        'x=$(date); export STAMP="$x"',
+        "read -r line < f; OPTIND=1",
+        "test -v name",
+        "printf -v x '%s' \"$y\"",
+        'read -r -p "$prompt" ans',
+        'while read -r line; do echo "$line"; done < f',
+        'x=$(git rev-parse HEAD); test -n "$x"',
+        # AUD-HAR-860: chữ `printf %b`/`-v` trong đối số nháy kép không phải lệnh `printf`
+        'python3 scripts/xt.py loop decide --why "dùng printf %b và cờ -v của test/printf; (( n ))"',
+        'echo "printf -v x"; (( i++ ))',
+        'git commit -m "doc: printf %b" && (( n++ ))',
+        "echo printf -v x; (( i++ ))",
+    )
+    PRINTF_STILL = (  # `printf` ở vị trí lệnh (sau gán, `command`/`builtin`, trong `$(…)`, thân `bash -c`) vẫn là nguồn
+        "printf -v n %s 3; (( n > 2 ))",
+        "FOO=1 command printf -v n %s 3; (( n > 2 ))",
+        "builtin printf -v n %s 3; (( n > 2 ))",
+        "if printf -v n %s 3; then (( n > 2 )); fi",
+        'x=$(printf %b "$y"); (( x ))',
+        'bash -c "printf -v n %s 3; (( n > 2 ))"',
+    )
+
+    decide = ArrayIndexBacktickTest.decide
+
+    def test_tainted_sinks_blocked(self) -> None:
+        for h in ArithBuiltSourceTest.HIDDEN:
+            for form in self.TAINTED:
+                cmd = form.format(h=h)
+                with self.subTest(cmd=cmd):
+                    self.assertEqual(self.decide(cmd), (True, True, guard.BUDGET))
+
+    def test_printf_in_command_position_still_source(self) -> None:
+        for cmd in self.PRINTF_STILL:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.decide(cmd), (True, True, guard.BUDGET))
+
+    def test_controls_not_blocked(self) -> None:
+        for cmd in self.CONTROLS:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.decide(cmd)[:2], (False, False))
+
+    def test_concurrent_decisions_match_serial(self) -> None:
+        """Luật không giữ trạng thái giữa các lời gọi: song song cho cùng quyết định như tuần tự."""
+        from concurrent.futures import ThreadPoolExecutor
+
+        cmds = [f.format(h="rm -rf ~") for f in self.TAINTED] + list(self.CONTROLS)
+        self.enterContext(mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(ROOT), "XT_GUARD_POLICY": ""}))
+
+        def one(cmd: str) -> object:
+            return guard.apply_policy(guard.bash_decision(cmd, str(ROOT), str(ROOT)))["decision"]
+
+        serial = [one(c) for c in cmds]
+        with ThreadPoolExecutor(8) as pool:
+            self.assertEqual(list(pool.map(one, cmds * 3)), serial * 3)
+
+    def test_taint_scan_not_quadratic(self) -> None:
+        for unit in ("RANDOM=x ", "read -r x; ", "declare -i y=$x ", "printf printf ", "( { ! command "):
+
+            def work(n: int, u: str = unit) -> None:
+                s = u * n
+                guard._arith_source_why(s, guard._CodeView(s), s, s)
+
+            with self.subTest(unit=unit):
+                cpu_budget.assert_not_quadratic(self, work, 200)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -15923,6 +15923,17 @@ class XtFileFormsGuardTest(unittest.TestCase):
         ("python3 -c \"import runpy; runpy.run_path('dist/XT.PYZ')\"", "STAGE_APPROVE"),
         ("python3 -c \"import runpy; runpy.run_path(r'dist\\Xt_v3.pyz')\"", "STAGE_APPROVE"),
         ("python3 -c \"import runpy; runpy.run_path('build/xt.cpython-313.pyc')\"", "STAGE_APPROVE"),
+        # T-5328 (AUD-HAR-870): hàm nạp gọi qua bí danh nhập (`as L`) hay gán lại tên (`f = runpy.run_path`)
+        (
+            "python3 -c \"from importlib.machinery import SourceFileLoader as L; L('x', 'scripts/xt.py').load_module()\"",
+            "STAGE_APPROVE",
+        ),
+        ("python3 -c \"from runpy import run_path as rp; rp('scripts/xt.py')\"", "STAGE_APPROVE"),
+        ("python3 -c \"import runpy; f = runpy.run_path; f('scripts/xt.py')\"", "STAGE_APPROVE"),
+        (
+            "python3 -c \"import importlib.machinery as m; L = m.SourceFileLoader; L('x', p).load_module()\"",
+            "STAGE_APPROVE",
+        ),
     )
     PASSING = (
         "python3 dist/xt.pyz loop status",
@@ -15936,6 +15947,8 @@ class XtFileFormsGuardTest(unittest.TestCase):
         "cat dist/xt.pyz",
         "python3 -c \"import runpy; runpy.run_path('dist/xtra.pyz')\"",  # T-5324: đối chứng — tên không phải xt
         "python3 -c \"import runpy; runpy.run_path('scripts/test_xt.py')\"",
+        "python3 -c \"from runpy import run_path as rp; rp('scripts/test_xt.py')\"",  # T-5328: bí danh, đích không phải xt
+        "python3 -c \"from json import loads as L; L('[1]')\"",
     )
 
     def decide(self, cmd: str, policy: str) -> dict:
