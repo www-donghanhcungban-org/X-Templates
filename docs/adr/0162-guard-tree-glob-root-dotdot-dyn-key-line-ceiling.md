@@ -18,7 +18,7 @@ Lượt rà #1150 (T-5331) tìm ra ba lớp lọt ở cả hai chính sách, ở
 3. **Khoá có glob là khoá động** (918). Có hai lớp khoá.
    - `GIT_DYN_KEY_RE` (`[^=]*[$`*?\[]`) dùng chung cho `_dyn_config_key` (tức `_commit_hooks_path`) và `_tree_maker`.
    - `GIT_APPENDED_KEY_RE` thêm nhánh glob. Nhờ vậy, khoá glob ở mọi kênh `_git_oneshot_config` (`-c`, `-ck=v`, `--config-env`, `GIT_CONFIG_KEY_<n>`, `GIT_CONFIG_PARAMETERS`, `clone -c`) là khoá chạy lệnh chưa biết, nên bị `HOOK_BYPASS`.
-4. **Trần dòng `.claude/hooks/guard.py` nâng từ 25.356 (ADR-0160) lên 25.379 (+23).** Phần thêm gồm:
+4. **Trần dòng `.claude/hooks/guard.py` nâng thêm 23 dòng, từ 25.436 (ADR-0161, T-5336) lên 25.459.** T-5336 và T-5337 chạy song song từ nền 25.356 (ADR-0160) nên mỗi ADR đo phần của mình; mức gộp là 25.356 + 80 + 23. Phần thêm của T-5337 gồm:
    - `_tree_hit`: tiền tố `..` và chiều ngược, 9 dòng;
    - `_under`: 4 dòng;
    - `raw` của `path_kind` và hai nơi gọi: 6 dòng;
