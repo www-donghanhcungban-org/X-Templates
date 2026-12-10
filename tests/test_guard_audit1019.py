@@ -3927,5 +3927,38 @@ class ChildBodyCodeTest(_BashRunsMixin):
         self.assertEqual(guard._paren_end("a(b)", 0), -1)
 
 
+class ChildHoleTest(_BashRunsMixin):
+    """T-5336 (AUD-HAR-915): chỗ thay lúc chạy (`{}` của `xargs -I`/`find -exec`, replace-str, `%s` của `printf` vào
+    shell) trong thân shell con tính như tên động khi lệnh có nguồn nhiễm."""
+
+    RUNS = (
+        "export x=\"$(cat f)\"; echo x | xargs -I{} bash -c 'let {}'",
+        "export x=\"$(cat f)\"; echo x | xargs -I{} bash -c '(( {} ))'",
+        "export x=\"$(cat f)\"; echo x | xargs -I{} bash -c 'RANDOM={}'",
+        "export x=\"$(cat f)\"; echo x | xargs -I% bash -c 'let %'",
+        "export x=\"$(cat f)\"; echo x | xargs --replace=Q bash -c 'let Q'",
+        "export x=\"$(cat f)\"; echo x | xargs -i bash -c 'let {}'",
+        "export x=\"$(cat f)\"; printf 'let %s\\n' x | bash",
+        "export x=\"$(cat f)\"; printf '((%s))\\n' x | bash",
+        "export d=\"$(cat f)\"; find d -maxdepth 0 -exec bash -c 'let {}' \\;",
+    )
+    CONTROLS = (
+        "echo x | xargs -I{} bash -c 'let {}'",
+        "export x=5; echo x | xargs -I{} bash -c 'let {}'",
+        "printf 'let %s\\n' 1 | bash",
+        'export x="$(cat f)"; find d -maxdepth 0 -exec echo {} \\;',
+    )
+
+    def test_holes_need_taint_source(self) -> None:
+        self.assertIsNone(guard._child_holes("echo x | xargs -I{} bash -c 'let {}'"))
+        self.assertIsNone(guard._child_holes("echo $(c) | bash -c 'let x'"))
+        holes = guard._child_holes("echo $(c) | xargs -I% sh -c 'printf %s %'")
+        assert holes is not None
+        self.assertEqual(holes.sub("_", "{} %s %"), "_ _ _")
+        only_pf = guard._child_holes("printf 'let %s' $(c) | bash")
+        assert only_pf is not None
+        self.assertEqual(only_pf.sub("_", "{} %s %"), "{} _ %")
+
+
 if __name__ == "__main__":
     unittest.main()

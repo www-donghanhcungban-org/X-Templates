@@ -2196,6 +2196,9 @@ CHILD_SHELL_RE = re.compile(
     r"(?<![\w.-])(?:%s|eval|source)(?![\w.-])|(?:^|[\s;&|(])\.(?=[ \t])" % "|".join(sorted(SHELLS, key=len)[::-1])
 )
 CHILD_SUBST_RE = re.compile(r"\$\((?!\()|[<>]\(|`")
+CHILD_HOLE_CTX_RE = re.compile(r"(?<![\w-])(?:xargs|parallel)(?![\w-])|(?<![\w-])-(?:exec|ok)(?:dir)?(?![\w-])")
+XARGS_REPL_RE = re.compile(r"(?<!\S)(?:-I[ \t]*|--replace=|-i)([^\s'\"]+)")
+CHILD_TAINT_RE = re.compile(r"`|\$\((?!\()|\$\{?[0-9@*]|(?<![\w-])(?:read|mapfile|readarray|select|getopts|for)\s")
 ARITH_FLOW_WHY = (
     "biểu thức số học/chỉ số mảng nhắc biến mà lệnh gán giá trị nhiễm (đầu ra lệnh, `read`, tham số vị trí, glob)"
     ' — bash đánh giá lại chữ đó, chỉ số mảng chạy được lệnh (AUD-HAR-894): so sánh bằng `[ "$n" -gt 9 ]`, tính'
@@ -2233,8 +2236,10 @@ def _child_code(cmd: str, argvs: List[List[str]]) -> Tuple[List[List[str]], List
     từ môi trường, nên luật nhiễm của lệnh ngoài xét chung với thân. Từ có nháy/`\\` đọc như mã (`bash -c '…'`, `find
     -exec sh -c`, `echo '…' | bash`); T-5336 (AUD-HAR-914): lệnh có tên shell/`eval`/`source` thì MỌI từ (cả trần, dạng
     gán: `bash -c RANDOM=x`, `echo OPTIND=x | bash`) và thân heredoc là mã; chữ trong `$(…)`/`<(…)`/backtick luôn là mã;
-    lồng không giới hạn tầng tới `CHILD_DEPTH`, tổng chữ xét có trần — vượt thì quá phức tạp."""
-    shell = bool(CHILD_SHELL_RE.search(_plain_text(cmd)))
+    lồng không giới hạn tầng tới `CHILD_DEPTH`, tổng chữ xét có trần — vượt thì quá phức tạp. AUD-HAR-915: chỗ thay lúc
+    chạy (`_child_holes`) thêm một bản thân thay bằng `_` (nhiễm khi lệnh có nguồn)."""
+    plain = _plain_text(cmd)
+    shell, holes = bool(CHILD_SHELL_RE.search(plain)), _child_holes(plain)
     kids: List[List[str]] = []
     bodies: List[str] = []
     todo = [(w, 1, False) for a in argvs for w in a] + [(h, 1, True) for h in _here_texts(cmd) if shell]
@@ -2248,10 +2253,12 @@ def _child_code(cmd: str, argvs: List[List[str]]) -> Tuple[List[List[str]], List
         if not code and _child_data(text, shell):
             continue
         body = text if code else _dequote(text)
-        sub, here = _child_split(body, shell)
-        kids += sub
-        bodies.append(body)
-        todo += [(w, depth + 1, False) for a in sub for w in a if w != text] + [(h, depth + 1, True) for h in here]
+        filled = holes.sub("_", body) if holes else body
+        for b in dict.fromkeys((body, filled)):
+            sub, here = _child_split(b, shell)
+            kids += sub
+            bodies.append(b)
+            todo += [(w, depth + 1, False) for a in sub for w in a if w != text] + [(h, depth + 1, True) for h in here]
     return kids, bodies
 
 
@@ -2295,6 +2302,17 @@ def _paren_end(s: str, i: int) -> int:
             return i
         i += 1
     return -1
+
+
+def _child_holes(plain: str) -> Optional["re.Pattern[str]"]:
+    """AUD-HAR-915: chỗ thay nhận chữ lúc chạy — `{}` khi có `xargs`/`find -exec|-ok`/`parallel`, `%s`/`%b`/`%q` khi có
+    `printf`, replace-str của `xargs -I R`/`-iR`/`--replace=R` — chỉ khi lệnh có nguồn nhiễm (`CHILD_TAINT_RE`)."""
+    if not CHILD_TAINT_RE.search(plain):
+        return None
+    alts = [r"\{\}"] if CHILD_HOLE_CTX_RE.search(plain) else []
+    alts += [r"%[-#0-9. +]*[bqs]"] if "printf" in plain else []
+    alts += [re.escape(r) for r in XARGS_REPL_RE.findall(plain)] if "xargs" in plain else []
+    return re.compile("|".join(alts)) if alts else None
 
 
 def _arith_hint(cmd: str, live: str) -> bool:
