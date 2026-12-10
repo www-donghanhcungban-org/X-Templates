@@ -698,6 +698,15 @@ def _merge_attribution(ours: dict[str, Any], theirs: dict[str, Any]) -> list[str
     return ["attribution"]
 
 
+def _merge_compact_window(ours: dict[str, Any], theirs: dict[str, Any]) -> list[str]:
+    """`autoCompactWindow` của khung (`LOOP-CTX-016`, D-779/D-782: luôn đi kèm dự án đích) chỉ thêm khi dự án chưa đặt
+    khoá này; đã có (kể cả giá trị khác) thì giữ nguyên. Trả `["autoCompactWindow"]` khi đã thêm."""
+    if "autoCompactWindow" not in ours or "autoCompactWindow" in theirs:
+        return []
+    theirs["autoCompactWindow"] = ours["autoCompactWindow"]
+    return ["autoCompactWindow"]
+
+
 def settings_changes(
     ours: dict[str, Any], theirs: dict[str, Any], prov: dict[str, list[str]], own: bool = False
 ) -> dict[str, Any]:
@@ -708,10 +717,12 @@ def settings_changes(
     added, synced = _merge_hook_events(_relative_hooks(ours) if relative else ours, theirs)
     perms = dict.fromkeys(NO_PERMISSION_CHANGES, []) if own else merge_permissions(ours, theirs, prov)
     attr = _merge_attribution(ours, theirs)
+    window = _merge_compact_window(ours, theirs)
     total = (
         len(added)
         + len(synced)
         + len(attr)
+        + len(window)
         + sum(len(perms[k]) for k in ("allow_add", "deny_add", "ask_remove", "deny_remove"))
     )
     rep = {
@@ -719,6 +730,7 @@ def settings_changes(
         "hooks_added": added,
         "hooks_matcher_updated": synced,
         "attribution_added": attr,
+        "compact_window_added": window,
         "changes": total,
     }
     return {**rep, "hook_form": "relative" if relative else "absolute"} if own else rep
@@ -1109,6 +1121,8 @@ def merge_log(report: dict[str, Any], own: bool) -> str:
         parts.append("quyền của khung (allow Bash, deny, gỡ ask do khung đặt — ADR-0018)")
     if report["attribution_added"]:
         parts.append("`attribution` của khung (không ghi công AI vào commit/PR — LOOP-HARNESS-027)")
+    if report["compact_window_added"]:
+        parts.append("`autoCompactWindow` của khung (nén ngữ cảnh sớm — LOOP-CTX-016)")
     tail = "; quyền giữ nguyên — harness_permissions: own" if own else ""
     return f"  .claude/settings.json: đã gộp {' + '.join(parts)}{tail}"
 
@@ -1156,8 +1170,8 @@ def install_settings(
 
 def settings_transform(own: bool) -> Callable[[str], str]:
     """Biến đổi settings khung khi chép mới: giữ nguyên từng byte (`autoCompactWindow` luôn đi kèm đích, D-779 thay
-    D-628), trừ `harness_permissions: own` thì bỏ quyền (`own_settings`). Đường gộp (`merge_hooks`) chưa thêm khoá cấp
-    cao nên khoá đã có ở đích (chủ dự án đặt, hoặc bản cài cũ) không bị đụng."""
+    D-628), trừ `harness_permissions: own` thì bỏ quyền (`own_settings`). Đích đã có `settings.json` nhận khoá qua
+    đường gộp (`_merge_compact_window`, D-782); khoá đã có ở đích (chủ dự án đặt) không bị đụng."""
     return own_settings if own else (lambda text: text)
 
 

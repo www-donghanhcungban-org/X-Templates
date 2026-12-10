@@ -2234,3 +2234,10 @@
 - Chọn: Giữ rà độc lập cho lớp này: dự án khai acceptance_paths để máy đòi rà dù immediate_review off; PR của repo khung chạm tiền, tài khoản, token, dữ liệu thật do phiên chính gọi người rà top-1 trước khi đặt sẵn sàng
 - Lý do (tiêu chí chất lượng cuối): Chủ dự án nói rõ 2026-12-10: vẫn rà PR cực kỳ quan trọng như tiền bạc, tài khoản. Máy đã có đòn bẩy acceptance_paths (protected trong merge-check không phụ thuộc immediate_review) nên không cần đổi mã. Đúng và an toàn thắng chi phí cho lớp rủi ro không đảo ngược.
 - Đường lùi: Xoá đoạn ngoại lệ khỏi AGENTS.md, ADR-0158 và CHANGELOG; dự án bỏ acceptance_paths
+
+### D-782 · 2026-12-10T13:32:02+00:00 · Dự án đích đã cài trước đây có nhận autoCompactWindow qua bản cập nhật không, và phạm vi rà soát độc lập ở cổng ký?
+
+- Phương án: (1) Cho nhận: đường gộp settings thêm autoCompactWindow khi đích chưa có (không ghi đè giá trị của chủ); rà soát cổng ký chỉ cho PR chạm guard, tiền, tài khoản, bảo mật, phần còn lại bỏ qua có ghi chú · (2) Chỉ cài mới nhận; rà soát cổng ký theo lô toàn bộ PR
+- Chọn: Cho nhận: đường gộp settings thêm autoCompactWindow khi đích chưa có (không ghi đè giá trị của chủ); rà soát cổng ký chỉ cho PR chạm guard, tiền, tài khoản, bảo mật, phần còn lại bỏ qua có ghi chú
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án quyết định trực tiếp 2026-12-10: cho nhận autoCompactWindow, rà soát chỉ lớp rủi ro (guard, tiền, tài khoản, bảo mật). Đóng AUD-HAR-911. Không ghi đè khoá của chủ dự án nên đảo ngược được; bỏ qua phần còn lại là chấp nhận rủi ro có ghi sổ, bù bằng test hồi quy và CI.
+- Đường lùi: Gỡ nhánh thêm khoá khỏi đường gộp; trở lại rà soát cổng ký theo lô toàn bộ PR

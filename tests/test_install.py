@@ -1868,7 +1868,11 @@ class InstallPlanTest(unittest.TestCase):
             lines.append(f"    {json.dumps(event)}: [\n" + ",\n".join(items) + "\n    ]")
         perms = json.dumps(ours.get("permissions", {}), indent=2).replace("\n", "\n  ")
         attribution = json.dumps(ours["attribution"])  # dự án đã có khoá này nên gộp không thêm dòng nào
-        text = f'{{\n  "permissions": {perms},\n  "attribution": {attribution},\n  "hooks": {{\n' + ",\n".join(lines)
+        window = json.dumps(ours["autoCompactWindow"])  # cũng vậy (D-782): đích đã có khoá nên gộp không thêm dòng
+        text = (
+            f'{{\n  "permissions": {perms},\n  "attribution": {attribution},\n  "autoCompactWindow": {window},\n'
+            '  "hooks": {\n' + ",\n".join(lines)
+        )
         text += "\n  }\n}\n"
         self.assertEqual(json.loads(text)["hooks"]["PreToolUse"][0]["hooks"][0].get("timeout", 600), 600)
         self.settings.parent.mkdir(parents=True)
@@ -1897,6 +1901,23 @@ class InstallPlanTest(unittest.TestCase):
         self.assertEqual(rep["attribution_added"], ["attribution"])
         self.assertGreaterEqual(rep["changes"], 1)
 
+    def test_compact_window_added_only_when_project_has_none(self):
+        """D-782: `autoCompactWindow` của khung luôn đi kèm đích đã cài; khoá dự án tự đặt (mọi giá trị) giữ nguyên."""
+        ours = {"autoCompactWindow": 500000}
+        theirs: dict = {}
+        self.assertEqual(install._merge_compact_window(ours, theirs), ["autoCompactWindow"])
+        self.assertEqual(theirs, {"autoCompactWindow": 500000})
+        mine = {"autoCompactWindow": 250000}
+        self.assertEqual(install._merge_compact_window(ours, mine), [])
+        self.assertEqual(mine, {"autoCompactWindow": 250000})
+        self.assertEqual(install._merge_compact_window({}, {}), [])  # khung không có khoá → không thêm
+        rep = install.settings_changes(ours, {}, {})
+        self.assertEqual(rep["compact_window_added"], ["autoCompactWindow"])
+        self.assertGreaterEqual(rep["changes"], 1)
+        rep["hooks_added"], rep["hooks_matcher_updated"], rep["attribution_added"] = [], [], []
+        rep["permissions"] = dict.fromkeys(install.NO_PERMISSION_CHANGES, [])
+        self.assertIn("`autoCompactWindow` của khung", install.merge_log({**rep, "hook_form": "absolute"}, False))
+
     def test_merge_log_names_only_what_changed(self):
         """AUD-HAR-732: cài lại vào dự án chỉ thiếu `attribution` vẫn in "đã gộp hooks + quyền" — log nêu đúng phần đã gộp."""
         for own in (False, True):
@@ -1914,7 +1935,7 @@ class InstallPlanTest(unittest.TestCase):
             self.assertNotIn("hooks", line, own)
             self.assertNotIn("allow Bash", line, own)
             self.assertEqual("harness_permissions: own" in line, own)
-        rep = {"hooks_added": [], "hooks_matcher_updated": [{}], "attribution_added": []}
+        rep = {"hooks_added": [], "hooks_matcher_updated": [{}], "attribution_added": [], "compact_window_added": []}
         rep["permissions"] = {**dict.fromkeys(install.NO_PERMISSION_CHANGES, []), "deny_add": ["x"]}
         self.assertEqual(
             install.merge_log(rep, False),
