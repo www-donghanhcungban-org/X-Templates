@@ -10,6 +10,8 @@
 - **Không tiết kiệm bằng cách giới hạn năng lực AI.** `maxTurns` của mọi agent giữ nguyên (D-790); tiết kiệm bằng cách loại việc AI không cần làm (công cụ tất định, bỏ đọc lặp và output thừa, đúng tầng cho đúng việc) và ngăn vòng lặp vô ích, không chặn việc đang tiến triển. Tái dùng thành phần hiện có (sổ lát, UACM, ADR-0029/0061, hook, `loop record`/`verify`), không dựng hệ đo, routing, checkpoint, evidence hay gate thứ hai.
 - Mọi hành vi mới **opt-in, mặc định tắt** đến khi đạt tiêu chí; thiếu dữ kiện thì giữ hành vi cũ. Không đổi quyền, Gate, FIFO, D-780/D-781, audit cuối pha.
 
+Sau CE-05, [PLAN truy xuất mã theo task](PLAN-context-retrieval-2026-12-11.md) đánh giá việc giảm lượt đọc bằng pack cấp hàm. Pilot XCE dùng lại cách đo CE-07 và có manifest riêng.
+
 ## Ngân sách
 
 - CE-02…06 chỉ dùng dữ liệu cục bộ và fixture tổng hợp; **không tiêu ngân sách ngoài**, không chạy benchmark trả phí.
