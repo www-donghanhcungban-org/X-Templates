@@ -2422,30 +2422,30 @@ class TaskDagTest(TmpMixin, unittest.TestCase):
         self.assertEqual((t["T-004"]["after"], t["T-004"]["files"]), (["T-002"], []))
         self.assertEqual((t["T-006"]["after"], t["T-006"]["files"]), ([], ["docs/x.md"]))  # phần tử rỗng bị bỏ
         self.assertEqual(t["T-005"]["tier"], "deep")
-        self.assertEqual(xt.plan_links("không có ghi chú (REC-01; cần: x)"), {"sau": [], "files": []})
+        self.assertEqual(xt._plan_link_parse("không có ghi chú (REC-01; cần: x)")[0], {"sau": [], "files": []})
         self.assertEqual(
-            xt.plan_links("(sau: T-101; files: a) (sau: T-102)"), {"sau": ["T-101", "T-102"], "files": ["a"]}
+            xt._plan_link_parse("(sau: T-101; files: a) (sau: T-102)")[0], {"sau": ["T-101", "T-102"], "files": ["a"]}
         )
 
     def test_review173_plan_links_anywhere_in_group(self):
         """PR #173: `sau:`/`files:` không đứng đầu đoạn vẫn được đọc; `files:` có ngoặc lồng giữ nguyên tên."""
-        self.assertEqual(xt.plan_links("(S-001, sau: T-001)"), {"sau": ["T-001"], "files": []})
-        self.assertEqual(xt.plan_links("(sau: T-001, files: a.py)"), {"sau": ["T-001"], "files": ["a.py"]})
-        self.assertEqual(xt.plan_links("(files: b (c).py)"), {"sau": [], "files": ["b (c).py"]})
+        self.assertEqual(xt._plan_link_parse("(S-001, sau: T-001)")[0], {"sau": ["T-001"], "files": []})
+        self.assertEqual(xt._plan_link_parse("(sau: T-001, files: a.py)")[0], {"sau": ["T-001"], "files": ["a.py"]})
+        self.assertEqual(xt._plan_link_parse("(files: b (c).py)")[0], {"sau": [], "files": ["b (c).py"]})
         self.assertEqual(
-            xt.plan_links("x (REC-01, files: a.py, b.py; cần: y) (ghi chú (phụ), sau: T-002, T-003)"),
+            xt._plan_link_parse("x (REC-01, files: a.py, b.py; cần: y) (ghi chú (phụ), sau: T-002, T-003)")[0],
             {"sau": ["T-002", "T-003"], "files": ["a.py", "b.py"]},
         )
-        self.assertEqual(xt.plan_links("sau: T-001 files: a.py ngoài ngoặc"), {"sau": [], "files": []})
-        self.assertEqual(xt.plan_links("(tiêu đề có chữ hậu: sau:x)"), {"sau": [], "files": []})
+        self.assertEqual(xt._plan_link_parse("sau: T-001 files: a.py ngoài ngoặc")[0], {"sau": [], "files": []})
+        self.assertEqual(xt._plan_link_parse("(tiêu đề có chữ hậu: sau:x)")[0], {"sau": [], "files": []})
 
     def test_review173_plan_bad_links_warn(self):
         """Nhóm ngoặc có `sau:`/`files:` mà không đọc được (thiếu ID, rỗng, ngoặc không đóng) → cảnh báo, không chặn."""
-        self.assertEqual(xt.plan_link_problems("(sau: T-001; files: a)"), [])
-        self.assertEqual(xt.plan_link_problems("(sau: xong T-1)"), ["sau: xong T-1"])
-        self.assertEqual(xt.plan_link_problems("(files: , ; sau: T-001)"), ["files:"])
-        self.assertEqual(xt.plan_link_problems("(sau: T-001; files: a"), ["(sau: T-001; files: a"])
-        self.assertEqual(xt.plan_link_problems("không ngoặc sau: gì"), [])
+        self.assertEqual(xt._plan_link_parse("(sau: T-001; files: a)")[1], [])
+        self.assertEqual(xt._plan_link_parse("(sau: xong T-1)")[1], ["sau: xong T-1"])
+        self.assertEqual(xt._plan_link_parse("(files: , ; sau: T-001)")[1], ["files:"])
+        self.assertEqual(xt._plan_link_parse("(sau: T-001; files: a")[1], ["(sau: T-001; files: a"])
+        self.assertEqual(xt._plan_link_parse("không ngoặc sau: gì")[1], [])
         write(
             self.base / "docs" / "autopilot" / "PLAN.md",
             "- [ ] `T-001` a (sau: T-1) — Gate: `true`\n- [ ] `T-002` b (files: a.py) — Gate: `true`\n",
@@ -2470,10 +2470,10 @@ class TaskDagTest(TmpMixin, unittest.TestCase):
     def test_review173b_bad_links_fail_closed(self):
         """Review delta PR #173: task có ghi chú `sau:`/`files:` không đọc được (ngoặc chưa đóng, thiếu `:`, viết hoa) →
         không `ready` ở `loop next`, `loop record` từ chối kèm lý do, cho tới khi PLAN sửa."""
-        self.assertEqual(xt.plan_link_problems("(SAU: T-001)"), ["SAU: T-001"])
-        self.assertEqual(xt.plan_link_problems("(sau T-001)"), ["sau T-001"])
-        self.assertEqual(xt.plan_link_problems("(Files: a.py; sau: T-001)"), ["Files: a.py; sau: T-001"])
-        self.assertEqual(xt.plan_link_problems("(làm sau; files: a.py)"), [])  # chữ `sau` thường không phải khoá
+        self.assertEqual(xt._plan_link_parse("(SAU: T-001)")[1], ["SAU: T-001"])
+        self.assertEqual(xt._plan_link_parse("(sau T-001)")[1], ["sau T-001"])
+        self.assertEqual(xt._plan_link_parse("(Files: a.py; sau: T-001)")[1], ["Files: a.py; sau: T-001"])
+        self.assertEqual(xt._plan_link_parse("(làm sau; files: a.py)")[1], [])  # chữ `sau` thường không phải khoá
         plan = self.base / "docs" / "autopilot" / "PLAN.md"
         write(
             plan,

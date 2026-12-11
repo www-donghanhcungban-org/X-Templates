@@ -196,7 +196,7 @@ Khung có thể tiết kiệm thời gian nhờ dùng lại starter và tài li�
 | "Xong" chỉ là lời nói | `blueprint-status --strict --run` chạy lệnh kiểm của từng mục; `release-check` ra GO/NO-GO cho phát hành |
 | AI agent làm nhanh nhưng dễ phá hoặc khai "xong" sai | `/autopilot` trong Claude Code: mỗi task có bằng chứng máy, mỗi lát một PR, hook chặn thao tác không đảo ngược và lộ bí mật, dừng đúng chỗ cần người |
 | Tuân thủ luật Việt Nam khó tra | Gói ngành dẫn Luật Bảo vệ dữ liệu cá nhân 91/2025, NĐ 356/2025, Luật An ninh mạng 116/2025, cùng chuẩn quốc tế (OWASP, EU AI Act) |
-| Ngại cài thêm công cụ | Một lệnh `install.py`; CLI chỉ dùng thư viện chuẩn Python; app cục bộ 7 màn xem tiến độ, kế hoạch, PR |
+| Ngại cài thêm công cụ | Một lệnh `install.py`; CLI chỉ dùng thư viện chuẩn Python; app cục bộ 8 màn xem tiến độ, kế hoạch, PR, registry |
 
 Phù hợp cho lập trình viên và nhóm nhỏ muốn làm phần mềm đúng chuẩn production, tech lead cần checklist audit trước
 phát hành, và người dùng AI agent muốn giao việc dài mà vẫn kiểm soát được chất lượng.
@@ -304,9 +304,10 @@ python3 scripts/xt.py app                 # repo khung
 python3 .xtemplates/scripts/xt.py app     # dự án đích (sau install.py)
 ```
 
-Lệnh in một URL `http://127.0.0.1:<cổng>/#t=<token>` và mở trình duyệt. Có 7 màn: Tổng quan · Thư viện yêu cầu ·
+Lệnh in một URL `http://127.0.0.1:<cổng>/#t=<token>` và mở trình duyệt. Có 8 màn: Tổng quan · Thư viện yêu cầu ·
 Ghép blueprint · Tiến độ blueprint · Kế hoạch và phân chia việc (cùng kết quả `xt.py plan waves`) · Vòng tự động, việc
-chờ người, quyết định và ADR · PR (cần `gh` đã đăng nhập; thiếu thì màn báo lý do, các màn khác vẫn chạy).
+chờ người, quyết định và ADR · PR (cần `gh` đã đăng nhập; thiếu thì màn báo lý do, các màn khác vẫn chạy) ·
+Registry sản phẩm (đọc `docs/ops/registry.json`; thiếu thì `available: false`).
 
 App **không chạy lệnh**: không Gate, merge, push hay defer — mỗi màn chỉ hiện lệnh để chép sang terminal, nơi guard
 kiểm. Ngoại lệ duy nhất là nút "Ghi BLUEPRINT.md", đi đúng đường của `compose --out` (giữ tick theo ID). Máy chủ chỉ
@@ -512,7 +513,7 @@ python3 -m unittest discover -s tests    # chỉ test (cổng test còn đòi co
 - [ADR-0060](docs/adr/0060-task-skills.md): sáu skill theo tác vụ phát triển (`/debug`, `/tdd`, `/ui-verify`, `/upgrade`, `/migrate-db`, `/incident`), tuỳ chọn cho dự án đích.
 - [ADR-0144](docs/adr/0144-ui-design-capability.md): `/ui-design` dẫn từ brief tới UI chạy được, nạp kiến thức theo tác vụ và dùng `/ui-verify`; [nghiên cứu frontend/UI/UX](research/2026-12-07-frontend-design-capability.md), không thêm lượt reviewer mặc định.
 - [ADR-0145](docs/adr/0145-focused-ui-ux-skills.md): chọn lọc mục 06 của stored để thêm `/ui-system`, `/ui-motion`, `/ux-flow` và reference tinh chỉnh thị giác; [phạm vi nguồn, lựa chọn và kiểm chứng](research/2026-12-08-stored-ui-ux-skills.md).
-- [ADR-0146](docs/adr/0146-project-specific-ui-ux-catalog.md): thêm 19 specialist để agent chọn theo dự án; [catalog 24 skill UI/UX](framework/06-design-ux/skill-catalog.md), [nguồn và bằng chứng](research/2026-12-08-ui-ux-specialist-catalog.md). Tổng repo 40 skill; method đọc theo nhiệm vụ, phân phối qua installer hiện có.
+- [ADR-0146](docs/adr/0146-project-specific-ui-ux-catalog.md): thêm 19 specialist để agent chọn theo dự án; [catalog 24 skill UI/UX](framework/06-design-ux/skill-catalog.md), [nguồn và bằng chứng](research/2026-12-08-ui-ux-specialist-catalog.md). Tổng repo 40 skill khi ban hành ADR-0146 (nay 58, xem [catalog toàn khung](framework/skill-catalog.md)); method đọc theo nhiệm vụ, phân phối qua installer hiện có.
 - [ADR-0061](docs/adr/0061-adaptive-agent-topology.md): cấu hình agent theo loại việc — mặc định một agent chính tự làm (`topo: self`), `review`/`parallel`/`audit` theo độ độc lập; đợt song song ≤ 4; `rethink` ≤ 1/PR; KPI thời gian trong `loop stats` (nhận định chủ dự án 2026-11-01).
 - [ADR-0062](docs/adr/0062-review-once-risk-tiers.md): review 1 lần theo ba mức rủi ro — thấp = làn nhanh (CI + tự rà diff, máy merge ghim head), trung bình = một review logic/phạm vi/test, cao (ngoại lệ cứng kể cả đã miễn, schema/migration) = một review độc lập bắt buộc cả ở pha build; 🔴 sửa rồi `pr debt --fixed`, 🟠/🟢 ghi nợ rồi merge; `release-check` thêm migration/rollback/nghiệm thu (cấu hình chủ dự án 2026-11-01, D-295).
 - [ADR-0063](docs/adr/0063-guard-canonical-subset.md): guard chỉ cho chạy tập con bash nó đọc chắc (backtick, nháy/ngoặc không đóng, `$IFS`, `~N`, brace bung `#`, mã động, đăng dấu review…) — ngoài tập con thì chặn (`BUDGET`) thay vì vá từng ca lách (D-299).
@@ -558,9 +559,6 @@ mật theo [`SECURITY.md`](SECURITY.md).
 ## Đóng góp
 
 Xem [`CONTRIBUTING.md`](CONTRIBUTING.md) và [`framework/00-method/conventions.md`](framework/00-method/conventions.md).
-Bản đề xuất [khắc phục và nâng cấp tự động hóa ngày 2026-10-19](docs/ops/REMEDIATION-PLAN-2026-10-19.md)
-gồm tái hiện, nghiên cứu nguồn sống, thang tự chủ theo loại PR, tiêu chí nghiệm thu và kế hoạch máy đọc
-[`PLAN-3.9-automation.md`](docs/archive/autopilot/PLAN-3.9-automation.md) cho đợt sau 3.8.0.
 Vận hành: [runbook `pr-steward`](docs/ops/RUNBOOK-PR-STEWARD.md) · [phụ thuộc và license](docs/ops/DEPENDENCIES.md).
 Báo lỗ hổng: [`SECURITY.md`](SECURITY.md). Giấy phép: [MIT](LICENSE) cho toàn repo (mã và tài liệu), trừ thành phần
 bên thứ ba và nhãn hiệu ghi ở [`NOTICE`](NOTICE); X-Templates không liên kết với các tổ chức có sản phẩm được nhắc tên.

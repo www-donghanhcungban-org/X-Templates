@@ -7,7 +7,7 @@
 1. `python3 scripts/xt_eng/paired_bench.py manifest --project <checkout> --host <phiên bản host> --out <tệp>`: ghi manifest **trước** khi chạy, không ghi đè manifest khác nội dung.
 2. Chủ dự án duyệt: tệp JSON `{"manifest_sha256", "approved_by", "approved_at"}` (sha256 của manifest dạng chuẩn, thời điểm UTC).
 3. `python3 scripts/xt_eng/paired_bench.py run --manifest <tệp> --results <kết quả.jsonl> --dry-run`: mô phỏng bộ đếm trên kết quả tổng hợp, không gọi host hay API.
-4. `python3 scripts/xt_eng/paired_bench.py run --manifest <tệp> --approval <tệp>` (chạy thật): từ chối khi thiếu manifest hợp lệ, thiếu phê duyệt, vượt trần hay hết hạn; **đường chạy thật chưa nối** (D-802: hoãn đến sau chữ ký phát hành).
+4. `python3 scripts/xt_eng/paired_bench.py run --manifest <tệp> --approval <tệp>` (chạy thật): từ chối khi thiếu manifest hợp lệ, thiếu phê duyệt, vượt trần hay hết hạn; **đường chạy thật chưa nối** (D-802: cần quyết định mới và manifest chủ duyệt).
 5. `python3 scripts/xt_eng/paired_bench.py report --manifest <tệp> --results <kết quả.jsonl>`: report tái lập (Markdown + khối JSON).
 
 Kết quả một lượt (JSONL, một dòng một lượt): `run`, `started` (UTC), `cache_start` (`cold`/`warm`), `usage` (danh sách `{model, kind: task|rework|ci_triage|audit, tokens: {in, cr, cw5, cw1h, out}}`), `completed`, `gate_first_green`, `critical`, `wall_s`. Trường khác bị bỏ qua; không ghi nội dung hội thoại, prompt, tool output, đường dẫn ngoài repo hay ID phiên.
@@ -33,4 +33,4 @@ Kết quả một lượt (JSONL, một dòng một lượt): `run`, `started` (
 
 ## 5. Kết quả hiện tại
 
-**Chưa chạy.** 0 lượt, 0 USD đã tiêu; chạy thật hoãn đến sau chữ ký phát hành (D-802).
+**Chưa chạy.** 0 lượt, 0 USD đã tiêu; chạy thật còn khoá, cần quyết định mới và manifest chủ duyệt (D-802).

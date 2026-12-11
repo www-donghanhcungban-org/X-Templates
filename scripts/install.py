@@ -1622,7 +1622,6 @@ def install_adapters(target: Path, hosts: list[str]) -> None:
 # tên skill/agent khung cài (`SRC/.claude/`, trừ skill bị lệnh dự án che) — tệp khác dưới `.agents/`, `.codex/` là của dự
 # án. Ghi như file harness (`classify_bytes`, hash ở `codex_files` của manifest.json). Repo khung: `--sync-codex`.
 CODEX_MANIFEST = "codex_files"
-CODEX_SYNC = "python3 scripts/install.py . --sync-codex"
 MIRROR_HOSTS = ("codex", "gemini")  # host cần gương `.agents/skills`; agent TOML chỉ cho `codex` (ADR-0122)
 CODEX_ROOTS = (".agents", ".codex")  # repo khung: mọi tệp dưới đây phải do bộ sinh tạo (`codex_extras`)
 CODEX_EFFORTS = ("low", "medium", "high", "xhigh", "max")  # `model_reasoning_effort` nhận được ở Codex (research §3)

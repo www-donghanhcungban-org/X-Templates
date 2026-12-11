@@ -179,7 +179,7 @@ class ExecutableDocsDebtTest(unittest.TestCase):
         self.assertEqual(xt._changed_exec_docs(self.repo, self.base, set()), set())
         with unittest.mock.patch.object(xt, "sibling_exists", side_effect=lambda name: name != "xt_distribution.py"):
             self.assertEqual(xt._changed_exec_docs(self.repo, self.base, docs), docs)
-        self.assertTrue(xt._exec_doc_edited(self.repo, "missing-revision", "docs/note.md"))
+        self.assertEqual(xt._changed_exec_docs(self.repo, "missing-revision", docs), docs)
         self.git("rm", "BLUEPRINT.md")
         (self.repo / "BLUEPRINT.md").symlink_to("docs/note.md")
         self.git("add", "BLUEPRINT.md")

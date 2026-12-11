@@ -4,10 +4,10 @@ Mốc tích hợp là `main` tại `44ee1f8d`. D-649 áp dụng các hợp đồ
 
 | Lớp | Điều được kiểm | Cổng |
 |---|---|---|
-| Nghiệm thu | Đúng danh tính từng testcase và kết quả xanh; khóa legacy phải được amend | [SPEC acceptance identity](../specs/SPEC-acceptance-eval-identity.md) |
-| Báo cáo eval | Cấu trúc, manifest theo case/lượt, nguồn bằng chứng được khai, freshness và ngưỡng độc lập | [Hợp đồng eval-report](../../framework/00-method/eval-report-contract.md) |
-| Bytes artefact | Bằng chứng đúng digest, đọc có trần, khử lượt đọc lặp | [Hợp đồng eval-evidence](../../framework/00-method/eval-report-contract.md#7-cổng-mở-và-kiểm-bytes-artefact) |
-| Kết quả trial | Tỷ lệ hoàn thành, tự hoàn thành, có lỗi và p95 trên danh sách người thử đã ghim | [Hợp đồng design-outcome](../../framework/00-method/design-outcome-contract.md) |
+| Nghiệm thu | Đúng danh tính từng testcase và kết quả xanh; khóa legacy phải được amend | [SPEC acceptance identity](../../specs/SPEC-acceptance-eval-identity.md) |
+| Báo cáo eval | Cấu trúc, manifest theo case/lượt, nguồn bằng chứng được khai, freshness và ngưỡng độc lập | [Hợp đồng eval-report](../../../framework/00-method/eval-report-contract.md) |
+| Bytes artefact | Bằng chứng đúng digest, đọc có trần, khử lượt đọc lặp | [Hợp đồng eval-evidence](../../../framework/00-method/eval-report-contract.md#7-cổng-mở-và-kiểm-bytes-artefact) |
+| Kết quả trial | Tỷ lệ hoàn thành, tự hoàn thành, có lỗi và p95 trên danh sách người thử đã ghim | [Hợp đồng design-outcome](../../../framework/00-method/design-outcome-contract.md) |
 
 ## Tài nguyên đo được
 
@@ -25,4 +25,4 @@ Các phép đo trên là fixture evaluator. Token, chi phí model, tỷ lệ th�
 
 ## Điều kiện cắt 3.37.0
 
-`release-check --json` trên `main` tại `44ee1f8d` trả exit 1 và `NO-GO`. Hàng `verify` thiếu hồ sơ máy cho cây ứng viên ở checkout đó. Hàng `review_debt` ghi 169 tệp ngoài tài liệu cần rà từ mốc audit. `audit check --strict` vẫn exit 0 vì kiểm trạng thái các mục đã ghi trong sổ. [PLAN cắt bản](../autopilot/PLAN-upgrade-2026-11-27.md) còn giữ các điều kiện của T-5079.
+`release-check --json` trên `main` tại `44ee1f8d` trả exit 1 và `NO-GO`. Hàng `verify` thiếu hồ sơ máy cho cây ứng viên ở checkout đó. Hàng `review_debt` ghi 169 tệp ngoài tài liệu cần rà từ mốc audit. `audit check --strict` vẫn exit 0 vì kiểm trạng thái các mục đã ghi trong sổ. [PLAN cắt bản](../../autopilot/PLAN-upgrade-2026-11-27.md) còn giữ các điều kiện của T-5079.

@@ -117,7 +117,9 @@ class CodexHarnessSyncTest(unittest.TestCase):
             elif path.read_bytes() != data:
                 problems.append(f"khác {rel}")
         problems += [f"thừa {rel}" for rel in committed_codex_files(ROOT) if rel not in want]
-        self.assertEqual(problems, [], f"tệp Codex lệch nguồn .claude/ — sinh lại: {install.CODEX_SYNC}")
+        self.assertEqual(
+            problems, [], "tệp Codex lệch nguồn .claude/ — sinh lại: python3 scripts/install.py . --sync-codex"
+        )
 
     def test_committed_files_ignore_untracked_local_files(self):
         """Review lượt 2 🟢: tệp chưa track hợp lệ ở máy dev (`.DS_Store`, `.codex/config.toml` cục bộ, metadata skill
