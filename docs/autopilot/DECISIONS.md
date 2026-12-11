@@ -2332,3 +2332,10 @@
 - Chọn: Dùng lần tick đầu trong PLAN trên main, chia chi phí theo từng lượt, vòng kết thúc ở lần hoàn thành muộn nhất của task trong PLAN
 - Lý do (tiêu chí chất lượng cuối): Số đo của executor: 839 task theo tick và 235 theo tiêu đề, vì tiêu đề lẫn task chỉ được thêm hoặc bị huỷ và nhiều PR cũ không ghi mã; trong cửa sổ gần đây hai cách gần bằng nhau (59 và 61 từ 04/12), nên tick là mẫu số đúng và đủ hơn, vẫn lấy từ git và không phụ thuộc runs.jsonl. Gom chi phí ở thời điểm đầu làm sai số theo tuần vì 595 trên 1.173 USD phiên chính nằm ở nhóm chạy dài hơn 24 giờ. Giữ vòng mở khi PLAN còn task chưa xong biến PLAN bỏ dở thành cửa sổ phủ gần hết dữ liệu. D-793 giữ nguyên mục tiêu KPI theo cửa sổ, chỉ đổi cách xác định mẫu số; đổi lại chỉ cần sửa parse_ticks.
 - Đường lùi: Sửa parse_ticks sang đếm theo tiêu đề commit và sinh lại COST-BASELINE
+
+### D-797 · 2026-12-11T09:24:26+00:00 · T-5505 đổi phần Kiểm của LOOP-ORCH-002: prompt giao việc chỉ cần task+SPEC, Gate, tệp trong phạm vi, diff hoặc bằng chứng, giả thuyết đã loại, lý do chọn tầng; ngân sách và quyền đọc từ frontmatter agent. Chấp nhận, và chấp nhận ba nhóm tệp ngoài files: của task?
+
+- Phương án: (1) Chấp nhận: bỏ chép phần cố định vào prompt, giữ ghi nhận ở tệp agent; chấp nhận ba nhóm tệp ngoài phạm vi · (2) Giữ Kiểm cũ, chép ngân sách và quyền vào mỗi prompt
+- Chọn: Chấp nhận: bỏ chép phần cố định vào prompt, giữ ghi nhận ở tệp agent; chấp nhận ba nhóm tệp ngoài phạm vi
+- Lý do (tiêu chí chất lượng cuối): Phần cố định (maxTurns, tools, mẫu báo cáo, điều kiện chuyển cấp) đã nằm ở tệp agent nên chép lại vào mỗi prompt chỉ tốn token mà không thêm thông tin, và làm lệch khi tệp agent đổi; Kiểm mới vẫn đòi đủ thông tin quyết định việc, và test model_tiers khoá nội dung quy tắc. Ba nhóm tệp ngoài phạm vi là cần thiết: xt_cost_ingest để đo đọc lặp bằng bộ đọc có sẵn (không dựng bộ đo thứ hai), test_model_tiers nơi đã khoá quy tắc agent, gương .codex bắt buộc sinh lại. maxTurns, model, effort, thứ tự tiền tố prompt không đổi nên không hạ năng lực và giữ cache.
+- Đường lùi: Hoàn tác quy tắc 10 và 11 của executor và phần Gói giao việc, sinh lại gương .codex

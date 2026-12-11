@@ -667,5 +667,102 @@ class WorkdirTest(Fixture):
         self.assertEqual(len(xt_flow._costs(events)), len(set(refs)))
 
 
+CWD = f"/x/{CANARY}"
+
+
+def use(tid, name, **inp):
+    return {"type": "tool_use", "id": tid, "name": name, "input": inp}
+
+
+class ReadTest(Fixture):
+    """T-5505 (CE-05): đọc lặp cùng tệp trong một lần chạy và cỡ tool output — chỉ số và đường tương đối trong thư mục
+    làm việc; cùng định nghĩa CE-01 (`reread` = lần đọc trừ lần đọc đầu mỗi cặp lần chạy × tệp)."""
+
+    def calls(self, blocks, name="a", role="executor"):
+        rows = [assistant(f"{name}{i}", usage(), content=[b]) for i, b in enumerate(blocks)]
+        self.sub(name, rows, {"agentType": role, "description": "T-0010", "finished": True})
+
+    def test_kinds_split_paging_edit_bash_and_true_repeat(self):
+        f = f"{CWD}/src/a.py"
+        self.calls(
+            [
+                use("r1", "Read", file_path=f),  # first
+                use("r2", "Read", file_path=f),  # repeat: không đổi gì giữa hai lần
+                use("r3", "Read", file_path=f, offset=200, limit=100),  # paged
+                use("r3", "Read", file_path=f, offset=200, limit=100),  # cùng id lặp ở dòng khác: đếm một lần
+                use("b1", "Bash", command=CANARY),
+                use("r4", "Read", file_path=f),  # after_bash
+                use("e1", "Edit", file_path=f),
+                use("r5", "Read", file_path=f, offset=200, limit=100),  # after_edit
+                use("r6", "Read", file_path=f, offset=200, limit=100),  # repeat
+                use("w1", "Write", file_path=f"{CWD}/khác.py"),  # sửa tệp khác không làm mới tệp này
+                use("r7", "Read", file_path=f, offset=200, limit=100),  # repeat
+                use("r8", "Read", file_path="/etc/hosts"),  # outside
+                use("r9", "Read", file_path=f"{CWD}/../{CANARY}.md"),  # thoát thư mục: outside
+                use("r10", "Read", file_path="tương-đối.md"),  # không tuyệt đối: outside
+                use("r11", "Read", file_path=f"{CWD}/tài-liệu {CANARY}.md"),  # trong repo, tên lạ: đếm, in `other`
+                use("r12", "Read"),  # thiếu input: outside
+            ]
+        )
+        _, out, text = self.call()
+        reads = out["reads"]
+        want = {"first": 2, "paged": 1, "after_edit": 1, "after_bash": 1, "repeat": 3, "outside": 4}
+        self.assertEqual({k: reads[k] for k in want}, want)
+        self.assertEqual((reads["in_repo"], reads["reread"]), (8, 6))
+        self.assertEqual((reads["reread_share"], reads["repeat_share"]), (0.75, 0.375))
+        self.assertEqual(reads["by_role"]["executor"]["reread"], 6)
+        self.assertEqual([r["path"] for r in reads["top_files"]], ["src/a.py", "other"])
+        self.assertEqual(reads["top_files"][0]["repeat"], 3)
+        self.assertNotIn(CANARY, text)  # cwd, tên tệp lạ, lệnh Bash không lộ
+
+    def test_runs_are_separate_and_empty_is_not_measured(self):
+        self.root.mkdir()
+        _, out, _ = self.call()
+        self.assertEqual(out["reads"]["reread_share"], "chưa đo")
+        self.assertEqual((out["reads"]["top_files"], out["tool_output"]["over_1m"]["chars_share"]), ([], "chưa đo"))
+        f = f"{CWD}/b.md"
+        self.calls([use("x1", "Read", file_path=f)], name="a")
+        self.calls([use("y1", "Read", file_path=f)], name="b", role="reviewer")
+        _, out, _ = self.call()
+        self.assertEqual((out["reads"]["first"], out["reads"]["reread"]), (2, 0))  # mỗi lần chạy đọc đầu một lần
+        self.assertEqual(sorted(out["reads"]["by_role"]), ["executor", "reviewer"])
+
+    def test_rel_path_edges(self):
+        self.assertEqual(ci.rel_path(f"{CWD}/a/./b.py", CWD + "/"), "a/b.py")
+        self.assertEqual(ci.rel_path(f"{CWD}/a/../../x", CWD), None)
+        self.assertIsNone(ci.rel_path(f"{CWD}x/a.py", CWD))  # tiền tố chuỗi không phải thư mục
+        self.assertIsNone(ci.rel_path("/a.py", "tương-đối"))
+        self.assertIsNone(ci.rel_path(None, CWD))
+        self.assertEqual(ci.rel_path(f"{CWD}/" + "a/" * 3000 + "b", CWD), "other")  # quá dài: không in
+
+    def test_tool_output_bands(self):
+        blocks = [use(t, "Bash", command="x") for t in ("t1", "t2", "t3", "t4")]
+        rows = [assistant(f"m{i}", usage(), content=[b]) for i, b in enumerate(blocks)]
+        rows += [tool_result("t1", "a" * 5), tool_result("t2", "a" * 10_001), tool_result("t3", "Ổ" * 1_000_001)]
+        rows += [tool_result("t3", "lặp"), tool_result("t4", [{"type": "text", "text": "b" * 10_000}])]
+        dump(self.root / f"{SESSION}.jsonl", rows)
+        _, out, _ = self.call()
+        total = 5 + 10_001 + 1_000_001 + 10_000
+        self.assertEqual((out["tool_output"]["results"], out["tool_output"]["chars"]), (4, total))
+        self.assertEqual(
+            out["tool_output"]["over_10k"], {"results": 1, "chars": 10_001, "chars_share": round(10_001 / total, 6)}
+        )
+        self.assertEqual(out["tool_output"]["over_1m"]["results"], 1)  # ngưỡng là "lớn hơn": đúng 10 000 không tính
+        self.assertEqual(out["tool_output"]["over_1m"]["chars_share"], round(1_000_001 / total, 6))
+
+    def test_concurrent_reports_agree(self):
+        """Hai `report` song song trên cùng transcript cho cùng số đọc lặp (bộ đếm không có trạng thái dùng chung)."""
+        f = f"{CWD}/c.py"
+        self.calls([use("r1", "Read", file_path=f), use("r2", "Read", file_path=f)])
+        cmd = [sys.executable, str(ROOT / "scripts" / "xt_cost_ingest.py"), "report", "--json"]
+        cmd += ["--project", str(self.base), "--transcripts", str(self.root), "--prices", str(self.prices_file)]
+        procs = [subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(2)]
+        outs = [p.communicate(timeout=60) for p in procs]
+        self.assertEqual([p.returncode for p in procs], [0, 0], outs)
+        reads = [json.loads(so)["reads"] for so, _ in outs]
+        self.assertEqual(reads[0], reads[1])
+        self.assertEqual(reads[0]["repeat"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()
