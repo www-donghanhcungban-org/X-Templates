@@ -467,15 +467,19 @@ class GateFanOutTest(unittest.TestCase):
         match = re.search(r" -P (.*) -n 1 python3 -m unittest$", command)
         self.assertIsNotNone(match)
         after = match[1]
+        env = {k: v for k, v in os.environ.items() if k != "XT_JOBS"}  # cổng commit giữ ô đặt XT_JOBS (T-5339)
         for cpus in (1, 2, 3, 4, 5, 8, 16, 63, 64, 127, 128, 1024, None):
             with self.subTest(cpus=cpus):
                 stub = "return 1" if cpus is None else f"printf '%s' {cpus}"
                 source = f"nproc() {{ {stub}; }}; printf '%s\\n' {before}; {setup}; printf '%s\\n' {after}"
-                got = subprocess.run(
-                    ["bash", "-c", source], capture_output=True, text=True, timeout=60, check=True, cwd=ROOT
-                )
+                cmd = ["bash", "-c", source]
+                got = subprocess.run(cmd, capture_output=True, text=True, timeout=60, check=True, cwd=ROOT, env=env)
                 expected = str(((2 if cpus is None else cpus) + 1) // 2)
                 self.assertEqual(got.stdout.splitlines(), [expected, expected])
+                # T-5339: XT_JOBS (số ô CPU dev-task.sh giữ được) thắng nproc
+                jobs = {**env, "XT_JOBS": "7"}
+                got = subprocess.run(cmd, capture_output=True, text=True, timeout=60, check=True, cwd=ROOT, env=jobs)
+                self.assertEqual(got.stdout.splitlines(), [expected, "7"])
 
     def test_xt_yaml_commands_pass_repo_guard(self):
         """Review adr-guard 🔴: mọi lệnh của `xt.yaml` qua guard của repo (LOOP-STOP-027 — `dev-task.sh` hỏi guard trước khi
