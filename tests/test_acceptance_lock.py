@@ -336,14 +336,15 @@ class AcceptanceLockTest(unittest.TestCase):
 
     def test_report_attribution_and_skips(self):
         raw = b'<testsuite><testcase classname="acceptance.x.Example" name="a"/><testcase classname="acceptance.y" name="b"/></testsuite>'
-        self.assertEqual(dict(lock.report_counts(raw, {self.case, self.other})[0]), {self.case: 1, self.other: 1})
+        found = lock.report_identities(raw, {self.case, self.other})[0]
+        self.assertEqual({f: len(cases) for f, cases in found.items()}, {self.case: 1, self.other: 1})
         for raw in (
             b"<sarif/>",
             b'<testsuite><testcase classname="x"/></testsuite>',
             b'<testsuite><testcase file="/tmp/x"/></testsuite>',
         ):
             with self.assertRaises(ValueError):
-                lock.report_counts(raw, {self.case})
+                lock.report_identities(raw, {self.case})
 
     def test_identity_structure_and_legacy(self):
         self.create()
