@@ -2269,3 +2269,10 @@
 - Chọn: Chấp nhận có hạn đến 2027-01-21, ghi hai dòng sổ AUD-HAR-924 và 925, không mở rộng phạm vi hai task
 - Lý do (tiêu chí chất lượng cuối): Cả hai đều là giới hạn đã ghi trong docstring hoặc ADR từ trước, cần nguồn nhiễm do chính kẻ viết lệnh dựng sẵn (biến k phải mang giá trị nhiễm) nên rủi ro thấp hơn các lỗ vừa sửa; phương án sửa ngay làm đỏ tests.test_adapters.test_config_env_hooks_path_denied (3 literal ghim mã NO_VERIFY) và phải đổi kỳ vọng ngoài files của task, cần đo chặn oan riêng. Sổ vẫn có chủ và hạn nên không giấu rủi ro. Tiêu chí 2 và 3: giữ đường lùi, đơn giản; sửa trong đợt hạn 2027-01-21.
 - Đường lùi: Mở task sửa riêng khi chủ yêu cầu hoặc khi tái hiện được với nguồn nhiễm thật
+
+### D-789 · 2026-12-11T00:03:25+00:00 · Mở chương trình tối ưu chi phí agent (CE-01…08 của research/2026-12-11-agent-cost-efficiency-plan.md) khi nào và theo thứ tự nào, khi số đo CE-01 cho thấy sổ lát có 0 sự kiện chi phí?
+
+- Phương án: (1) Mở ngay CE-02…06 (chỉ fixture, dữ liệu cục bộ, không tiêu ngân sách), CE-02 đi đầu để đưa usage vào sổ lát và nối lần chạy agent với task; CE-07/08 chờ chủ duyệt ngân sách · (2) Chờ cổng ký harden rồi mới mở như kế hoạch §7
+- Chọn: Mở ngay CE-02…06 (chỉ fixture, dữ liệu cục bộ, không tiêu ngân sách), CE-02 đi đầu để đưa usage vào sổ lát và nối lần chạy agent với task; CE-07/08 chờ chủ duyệt ngân sách
+- Lý do (tiêu chí chất lượng cuối): Chủ repo yêu cầu 2026-12-11 nghiên cứu thêm, tối ưu rồi triển khai luôn. CE-01 đo 966 tệp transcript: executor-deep 39,0 %, reviewer-alt 27,5 %, phiên chính 25,7 % chi phí ước tính; sổ lát 0 sự kiện cost trên 63 lát nên chưa quyết được bằng số trong sổ; effort ghi trong transcript lệch effort khai báo. Không có số trong sổ thì mọi tối ưu sau chỉ là đoán, nên đo trước (an toàn, chỉ thêm đo, đường lùi trọn vẹn). CE-02…06 không tiêu ngân sách ngoài và không đổi mặc định runtime; CE-07 (paired benchmark trả phí) và CE-08 (đổi mặc định) vẫn đòi chủ duyệt ngân sách và nằm sau cổng ký harden.
+- Đường lùi: Không mở task CE; mọi thay đổi của CE-02…06 là thêm đo, opt-in
