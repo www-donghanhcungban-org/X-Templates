@@ -174,7 +174,7 @@ Bổ sung §2.3 (nguồn ghi mới của `cost`), §2.5 (`scope`) và §2.6 (g�
   (mặc định 30). Không gắn vào `xt.py` (trần dòng `LINE_CAPS`); `xt_flow` đọc kết quả như mọi sự kiện `cost`.
 - **Nguồn `transcript`**: thư mục dữ liệu host của dự án, mặc định `~/.claude/projects/<đường dẫn tuyệt đối của --project,
   mọi ký tự không phải chữ-số thay bằng "-">` (quy tắc quan sát trên máy dev 2026-12-11, tài liệu host chưa mô tả); tệp phiên
-  chính `<phiên>.jsonl`, subagent `<phiên>/subagents/agent-*.jsonl` + `.meta.json`. Tài liệu host nói định dạng là nội bộ,
+  chính `<phiên>.jsonl`, subagent `<phiên>/subagents/agent-*.jsonl` + `.meta.json` (cả `…/subagents/workflows/<wf>/agent-*.jsonl` của agent trong workflow). Tài liệu host nói định dạng là nội bộ,
   đổi giữa các bản ([dữ kiện 11/12](../../research/2026-12-11-agent-cost-live-facts.md) §2): bộ đọc chịu dòng hỏng, trường thiếu,
   trường lạ, kiểu sai — đếm vào `bad_lines`/`usage_missing`, không ném, không coi thiếu là 0.
 - **Chỉ đọc**: `message.usage`, `message.model`, `message.id`, `type`, `version`, `effort`, `isSidechain`, tên tool của khối
@@ -196,7 +196,7 @@ Bổ sung §2.3 (nguồn ghi mới của `cost`), §2.5 (`scope`) và §2.6 (g�
   phiên và tệp, không phải ID thô), `role` (`main` hoặc `agentType` của meta), `model`, `band` (`std`, `long`, `unknown`),
   `messages`, `usage_missing`, `effort` (`{mức: số message.id}` đọc trên dòng — **mức thực chạy**, xem dưới),
   `effort_declared_at_ingest` (trường `effort` của `.claude/agents/<vai>.md` **lúc nhập**, có thể khác lúc chạy; không có → `null`),
-  `task`, `host` (bản host lớn nhất gặp trong lần chạy), `tools` (`{tên: số khối tool_use}`), `tool_result_chars`,
+  `task`, `host` (bản host lớn nhất gặp trong lần chạy), `tools` (`{tên: số khối tool_use}`) và `tool_result_chars` của cả lần chạy (lặp ở mỗi sự kiện cùng `run`; cộng theo `run`, không theo sự kiện),
   `provenance` = `{tokens, usd}`, kèm `price` khi định giá được, `plan` khi khai `--plan`, `partial: true` khi `usage_missing` > 0.
 - **`provenance`**: `tokens` = `measured` (mọi lượt có usage) hoặc `unknown` (có lượt thiếu: tổng là phần đo được, kèm
   `partial`); `usd` = `estimated` (giá bảng × token đo) hoặc `unknown` (model ngoài bảng, dải `unknown`, `--plan`). `unknown`
