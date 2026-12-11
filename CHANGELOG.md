@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Paired benchmark CE-07 (D-811; không đổi ID checklist, **dự án đích:** không đổi gì, công cụ chỉ dùng trong repo khung): trần 150 USD (D-795) hạ còn **50 USD** theo chủ repo; `scripts/xt_eng/paired_bench.py` thu cohort thành pilot 2 task lớp vừa và một biến (đường context T-5505, `PILOT_VARIANTS`), thêm sàn `MIN_PAIRS=6` để dưới 6 cặp kết luận luôn là "chưa đủ dữ kiện"; sinh lại `docs/ops/COST-BENCH.md`; test cũ chạy ở quy mô D-795 bằng vá hằng, thêm `TestPilotD811`. Chạy thật vẫn khoá theo D-802.
+
 - T-5403 (D-784, D-800; không đổi ID checklist; [SPEC-deterministic-engineering](docs/specs/SPEC-deterministic-engineering.md) lớp kiến trúc): module mới `scripts/xt_eng/import_graph.py` (gói chỉ dùng trong repo khung; không vào trình cài, `.pyz`; đã nằm trong `typecheck`), lập đồ thị import của `scripts/` và `.claude/hooks/` theo loại cạnh (`static`, `deferred`, `optional`, `typing`, `dynamic`), ghi lời gọi `importlib` mà tên không phải hằng thành `unresolved` thay vì bỏ qua, tính SCC tất định và so với đường cơ sở `docs/ops/architecture-baseline.json` (`baseline` sinh, `check` chỉ báo cáo SCC mới và cạnh mới trong SCC cũ, exit 0 — chưa nối cổng, theo D-800). `xt_guard_profile.py` thêm `parse_python` dùng chung với `symbols_for` (không đổi hành vi). Test `tests/test_architecture_graph.py`.
 
 - CI repo khung: PR nháp lại bỏ qua các job nặng của `ci.yml` (D-808; khôi phục điều kiện `draft != true` của #1075, `quality` đỏ trên nháp, `ready_for_review` chạy đủ) vì job nháp chiếm chung hồ runner và làm chậm PR khác (đo: chờ runner tối đa 215 giây); không đổi ID checklist, `LOOP-STOP-031` (b) đã mô tả đúng.

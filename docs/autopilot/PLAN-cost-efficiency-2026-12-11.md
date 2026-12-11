@@ -16,6 +16,7 @@ Sau CE-05, [PLAN truy xuất mã theo task](PLAN-context-retrieval-2026-12-11.md
 
 - CE-02…06 chỉ dùng dữ liệu cục bộ và fixture tổng hợp; **không tiêu ngân sách ngoài**, không chạy benchmark trả phí.
 - **CE-07 và CE-08 đã được duyệt ngân sách (D-795, chủ repo 2026-12-11: "cứ làm theo bạn đề xuất")**: trần **150 USD** tính theo bảng giá `model-tiers.json`, **7 ngày**, cohort **8 task** chia ba lớp (cơ học, vừa, sâu) × hai nhánh A/B × một lượt (tối đa 16 lượt chạy), chạy ở repo tạm. Cảnh báo ở 70 % và 90 %, dừng nhận lượt mới tại trần ở điểm hợp lệ, không vượt trần để lấy số đẹp, không tự cấp thêm. CE-08 chỉ rollout opt-in từng biến đạt tiêu chí; mặc định giữ cũ.
+- **Sửa phạm vi CE-07 (D-811, chủ repo 2026-12-12: trần 50 USD)**: trần **50 USD** thay 150 USD; cohort thu về pilot **2 task lớp vừa**, **một biến** (đường context T-5505), tối đa 4 lượt (~38 USD ở 9,41 USD/lượt); bộ chạy thêm sàn 6 cặp nên pilot luôn kết luận "chưa đủ dữ kiện", chỉ cho số USD/lượt thật. Ba biến còn lại (T-5504, T-5506, T-5507) và cohort 8 task cần quyết định mới; D-802 vẫn khoá chạy thật.
 - Số vòng `--single-session` = max(40, 8 × task chưa làm). `XT_RECORD_TIMEOUT` 1800 cho Gate thường; `loop verify` chạy nhóm Gate song song (T-5335, `XT_VERIFY_JOBS`).
 - Tối đa 2 việc nặng cùng lúc, `files:` đôi một không giao; mỗi PR nháp, chỉ PR số nhỏ nhất `ready` (`LOOP-STOP-031`).
 

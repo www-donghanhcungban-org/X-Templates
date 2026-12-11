@@ -3,13 +3,13 @@
 Lát này chỉ DỰNG bộ chạy: không gọi host, API hay mạng. Chạy thật còn khoá (D-802): cần quyết định mới và manifest chủ duyệt; lệnh `run` không
 `--dry-run` kiểm manifest, phê duyệt và trần rồi vẫn từ chối vì đường chạy thật chưa nối.
 
-1. `manifest` ghi TRƯỚC khi chạy (không ghi đè): cohort 8 task chia ba lớp (cơ học, vừa, sâu) theo bộ phân loại T-5504
-   (`tier_report.classify`), chỉ task đã `[x]` có Gate máy và có commit đánh `[x]` trên `main`; chọn tất định bằng
-   sha256(seed, mã task). Mỗi biến (T-5504, T-5505, T-5506, T-5507) một cặp A/B mỗi task, một lượt, thứ tự đối cân (AB rồi
-   BA xen kẽ). Giữ: commit phát lại (cha của commit đánh `[x]`), sha256 Gate, harness (SHA checkout), quyền, phiên bản host,
+1. `manifest` ghi TRƯỚC khi chạy (không ghi đè): pilot D-811 gồm 2 task lớp vừa theo bộ phân loại T-5504
+   (`tier_report.classify`; D-795 là 8 task chia ba lớp), chỉ task đã `[x]` có Gate máy và có commit đánh `[x]` trên `main`;
+   chọn tất định bằng sha256(seed, mã task). Một biến pilot (T-5505 context; T-5504, T-5506, T-5507 cần quyết định mới)
+   một cặp A/B mỗi task, một lượt, thứ tự đối cân (AB rồi BA xen kẽ). Dưới 6 cặp thì kết luận luôn là chưa đủ dữ kiện. Giữ: commit phát lại (cha của commit đánh `[x]`), sha256 Gate, harness (SHA checkout), quyền, phiên bản host,
    bảng giá (nguồn, ngày, sha256), chế độ cache.
 2. Bộ đếm ngân sách: USD theo bảng giá của repo (`xt_cost_ingest.load_prices` + `xt_flow._cost_usd`, không bộ đo thứ hai),
-   cảnh báo 70 % và 90 %, dừng nhận lượt mới tại trần 150 USD, 7 ngày, hay khi một lượt thiếu usage (`unknown`, không ước
+   cảnh báo 70 % và 90 %, dừng nhận lượt mới tại trần 50 USD, 7 ngày, hay khi một lượt thiếu usage (`unknown`, không ước
    lượng).
 3. Report tái lập: số từng lượt, USD/task hoàn thành và Gate xanh lần đầu theo nhánh (khoảng Wilson 95 %), rework, CI
    triage, audit, khoảng bootstrap tất định của tỉ lệ chi phí B/A theo cặp, kết luận theo §6 của kế hoạch CE.
@@ -46,10 +46,12 @@ Doc = dict[str, Any]
 SCHEMA: Final = 1
 TASK: Final = "T-5510"
 SEED: Final = "T-5510/D-795"
-CAP_USD: Final = 150.0  # D-795
+CAP_USD: Final = 50.0  # D-811 (D-795 đặt 150)
 DAYS: Final = 7  # D-795
 WARN: Final = (0.70, 0.90)
-QUOTA: Final = {"mech": 3, "mid": 3, "deep": 2}  # 8 task (D-795); lớp sâu ít hơn vì đắt nhất
+QUOTA: Final = {"mid": 2}  # pilot 2 task lớp vừa (D-811; D-795 là 8 task: 3 cơ học, 3 vừa, 2 sâu)
+PILOT_VARIANTS: Final = ("context",)  # D-811: một biến để vừa trần; biến khác cần quyết định mới
+MIN_PAIRS: Final = 6  # D-811: dưới 6 cặp không kết luận đạt/không đạt
 CLASS_OF: Final = {"mech": "mech", "default": "mid", "deep": "deep"}  # tầng đề xuất T-5504 → lớp cohort
 CLASS_LABEL: Final = {"mech": "cơ học", "mid": "vừa", "deep": "sâu"}
 VARIANTS: Final = (
@@ -149,7 +151,7 @@ def candidates(
     tasks: dict[str, tr.Task], h: cb.History, commits: dict[str, str], gate: dict[str, str]
 ) -> dict[str, list[Doc]]:
     skip = {t for _, t, _ in VARIANTS} | {TASK}
-    out: dict[str, list[Doc]] = {c: [] for c in QUOTA}
+    out: dict[str, list[Doc]] = {c: [] for c in CLASS_LABEL}
     for tid, t in sorted(tasks.items()):
         cmd, sha = gate.get(tid), commits.get(tid)
         if tid in skip or not (t.done and cmd and sha):
@@ -178,6 +180,8 @@ def variant_rows(commits: dict[str, str]) -> list[Doc]:
     for key, task, label in VARIANTS:
         sha = commits.get(task)
         reason = "" if sha else "chưa có commit đánh `[x]` trên `main`"
+        if sha and key not in PILOT_VARIANTS:
+            sha, reason = None, "ngoài phạm vi pilot (D-811)"
         out.append({"key": key, "task": task, "label": label, "commit": sha, "available": bool(sha), "reason": reason})
     return out
 
@@ -241,7 +245,7 @@ def build_manifest(base: Path, runner: bl.Runner, prices: ci.Prices, host: str |
     return {
         "schema": SCHEMA,
         "task": TASK,
-        "decision": "D-795",
+        "decision": "D-811",
         "seed": SEED,
         "quota": dict(QUOTA),
         "runs_per_arm": 1,
@@ -267,7 +271,7 @@ def manifest_errors(m: Doc | None) -> list[str]:
     checks = (
         (m.get("schema") != SCHEMA or m.get("task") != TASK, "manifest không đúng schema T-5510"),
         (m.get("valid") is not True, "manifest chưa hợp lệ: " + "; ".join(map(str, m.get("problems") or ["?"]))),
-        (not (xt_flow._amount(cap) and 0 < cap <= CAP_USD), f"trần USD vượt {CAP_USD:g} USD hay không hợp lệ (D-795)"),
+        (not (xt_flow._amount(cap) and 0 < cap <= CAP_USD), f"trần USD vượt {CAP_USD:g} USD hay không hợp lệ (D-811)"),
         (not (isinstance(days, int) and 0 < days <= DAYS), f"thời hạn vượt {DAYS} ngày hay không hợp lệ (D-795)"),
         (not isinstance(m.get("schedule"), list) or not m.get("schedule"), "manifest không có lịch chạy"),
     )
@@ -480,6 +484,8 @@ def paired(rows: list[Doc]) -> list[tuple[float, float]]:
 
 def gaps(a: Doc, b: Doc, n_pairs: int, cohort: int) -> str | None:
     """Lý do `chưa đủ dữ kiện` (theo thứ tự), hay None khi đủ số để so."""
+    if cohort < MIN_PAIRS:
+        return f"pilot {cohort} cặp < {MIN_PAIRS}: không đủ mẫu để kết luận (D-811)"
     if n_pairs < cohort or a["runs"] < cohort or b["runs"] < cohort:
         return f"mới {n_pairs}/{cohort} cặp đủ hai nhánh"
     if a["usd"] is None or b["usd"] is None:
@@ -651,10 +657,11 @@ def doc_head() -> list[str]:
         "",
         "## 3. Ràng buộc",
         "",
-        "- Cohort 8 task: 3 cơ học, 3 vừa, 2 sâu theo bộ phân loại T-5504; chỉ task đã `[x]` có Gate máy; chọn tất định bằng"
-        f" sha256(`{SEED}`, mã task). Bỏ task của chính các biến và T-5510.",
-        "- Mỗi biến (T-5504 tầng sâu, T-5505 context, T-5506 tiến triển, T-5507 công cụ tất định) một cặp A/B mỗi task, một"
-        " lượt, thứ tự đối cân AB/BA xen kẽ; biến chưa có trên `main` không có lượt.",
+        "- Cohort pilot (D-811) 2 task lớp vừa theo bộ phân loại T-5504 (D-795 là 8 task: 3 cơ học, 3 vừa, 2 sâu); chỉ task đã"
+        f" `[x]` có Gate máy; chọn tất định bằng sha256(`{SEED}`, mã task). Bỏ task của chính các biến và T-5510.",
+        "- Biến pilot: T-5505 đường context, một cặp A/B mỗi task, một lượt, thứ tự đối cân AB/BA xen kẽ, tối đa 4 lượt (~38 USD"
+        " ở 9,41 USD/lượt). T-5504 tầng sâu, T-5506 tiến triển, T-5507 công cụ tất định ngoài phạm vi, cần quyết định mới;"
+        " biến chưa có trên `main` không có lượt.",
         "- Giữ cố định: commit phát lại, sha256 Gate, harness (SHA checkout), chế độ quyền, phiên bản host, bảng giá (nguồn,"
         f" ngày, sha256). Cache: mọi lượt `{CACHE_START}` (repo tạm, phiên mới); lượt khác chế độ bị loại khỏi so sánh.",
         "- Repo tạm: " + WORKSPACE + ".",
@@ -667,7 +674,8 @@ def doc_head() -> list[str]:
         " splitmix64 hạt cố định) nằm dưới 1.",
         "- **không đạt**: vi phạm một điều kiện chất lượng, hay chi phí không giảm.",
         "- **chưa đủ dữ kiện** (kết luận hợp lệ): thiếu cặp, usage `unknown`, mẫu số 0, chưa có kết quả Gate hay khoảng"
-        " bootstrap chạm 1. Xanh lần đầu kèm khoảng Wilson 95 %; mẫu nhỏ không tuyên bố thắng.",
+        " bootstrap chạm 1, hay cohort dưới 6 cặp (pilot D-811 luôn ở trường hợp này). Xanh lần đầu kèm khoảng Wilson 95 %;"
+        " mẫu nhỏ không tuyên bố thắng.",
         "",
         "## 5. Kết quả hiện tại",
         "",
