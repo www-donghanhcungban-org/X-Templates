@@ -115,7 +115,8 @@ class SliceSourcesE2ETest(SliceSourcesTestBase):
         self.pr_next(state="MERGED", mergeCommit={"oid": self.head})
         self.deploy()
         self.incident()
-        self.assertEqual(set(self.kinds()), set(xt.SLICE_KINDS))
+        # `progress` do hook ghi qua `xt_progress.py` (T-5506), không phải lệnh xt.py: phủ ở test_progress_signals/test_hooks
+        self.assertEqual(set(self.kinds()), set(xt.SLICE_KINDS) - {"progress"})
         for row in self.rows():
             self.assertEqual((row["schema"], row["slice"]), (1, SLICE_A))
             self.assertIsNotNone(xt._deploy_utc(row["at"]))

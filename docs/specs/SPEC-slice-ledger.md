@@ -4,7 +4,7 @@
 |---|---|
 | ID tính năng | Mục 12 của đề xuất 2026-11-23 — `T-4008` (SPEC này), `T-4009` (ghi và đọc), `T-4010` (baseline) |
 | Trạng thái | Approved for implementation (phiên chính tự duyệt, ADR-0008; PLAN đã duyệt ở D-544) |
-| Phiên bản | 1.9 (T-5509: KPI chi phí theo cửa sổ thời gian §2.11; 1.8, T-5508: thời điểm chạy `run_ts`, gán chi phí theo nhánh và cửa sổ thời gian, ngưỡng độ phủ của KPI §2.10; 1.7, T-5502: nhập usage từ transcript của host §2.9, bảng giá có lớp cache; 1.6, T-5229: §2.6 đã có mã; 1.5, T-5121: nguồn ghi `introduced_by` bằng `--introduced-by` §2.4; 1.4, T-5011: lịch sử xuất §2.7, kết cục lượt `cost` §2.3, mã `partial` §2.4 — schema duyệt ở D-698; 1.3, T-5010: độ phủ loại sự kiện mỗi lát §2.4, `loop record --cost` ghi cả lượt đỏ §2.3; 1.2, T-5228: lớp token cache §2.6; 1.1, T-5215: hợp đồng đo cohort §2.5) |
+| Phiên bản | 1.11 (T-5510: định giá lượt của paired benchmark §2.13; 1.10, T-5506: sự kiện `progress` của tín hiệu tiến triển §2.12; 1.9, T-5509: KPI chi phí theo cửa sổ thời gian §2.11; 1.8, T-5508: thời điểm chạy `run_ts`, gán chi phí theo nhánh và cửa sổ thời gian, ngưỡng độ phủ của KPI §2.10; 1.7, T-5502: nhập usage từ transcript của host §2.9, bảng giá có lớp cache; 1.6, T-5229: §2.6 đã có mã; 1.5, T-5121: nguồn ghi `introduced_by` bằng `--introduced-by` §2.4; 1.4, T-5011: lịch sử xuất §2.7, kết cục lượt `cost` §2.3, mã `partial` §2.4 — schema duyệt ở D-698; 1.3, T-5010: độ phủ loại sự kiện mỗi lát §2.4, `loop record --cost` ghi cả lượt đỏ §2.3; 1.2, T-5228: lớp token cache §2.6; 1.1, T-5215: hợp đồng đo cohort §2.5) |
 | Luật sẵn có (không chép lại) | `LOOP-ORCH-020` (chỉ tăng agent khi có số), sổ triển khai `docs/ops/DEPLOYS.json`, `xt_flow.report()` |
 | Kế hoạch | [`PLAN-improve-2026-11-23.md`](../autopilot/PLAN-improve-2026-11-23.md) lát 1E |
 
@@ -45,6 +45,7 @@ ghi từ lệnh đã có — không thêm bước tay cho agent:
 | `deployed` | receipt `deploy` thành công | môi trường | `digest`, `receipt` |
 | `incident` | `incident check` | tệp post-mortem | `severity` (`sev1`…`sev4`), `introduced_by` (số PR hoặc `null`) |
 | `cost` | `loop record --cost`, `pr reviewed --cost` | `cost_id` duy nhất | `usd` hoặc `tokens` + `price`; từ `loop record` thêm `outcome`, `exit_code` (T-5011); tuỳ chọn `partial` |
+| `progress` | hook `post-tool-failure.sh` (tín hiệu bật), `subagent-stop.sh` (tóm tắt lần chạy) qua `xt_progress.py` (T-5506) | mã băm lần chạy (`:<số lời gọi>` với hook lỗi) | `hook`, `mode`, `role`, `calls`, `values`, `fired`, `thresholds` (§2.12) |
 
 Cú pháp `--cost` (một chuỗi, khoá cách nhau dấu phẩy): `id=<cost_id>,usd=<số>` hoặc
 `id=<cost_id>,in=<token vào>,out=<token ra>[,price_in=<USD/MTok>,price_out=<USD/MTok>,source=<nguồn giá>,as_of=<YYYY-MM-DD>]`.
@@ -299,6 +300,40 @@ KPI chính của baseline chi phí (`scripts/xt_eng/cost_baseline.py`, cùng b�
   nóng giữ nguyên.
 - **Riêng tư** như §2.9: từ git chỉ đọc thời điểm commit, tên tệp PLAN và mã task của dòng `[x]`; không đọc nội dung khác.
 
+### 2.12 Tín hiệu tiến triển (T-5506, CE-06, D-790)
+`scripts/xt_progress.py` tính bốn tín hiệu tất định trên lời gọi tool + kết quả trong transcript của đúng agent (subagent:
+`<phiên>/subagents/agent-<id>.jsonl`), không có trạng thái riêng. Thứ tự lời gọi là thứ tự `tool_use`; lời gọi chưa có kết quả bỏ.
+- `repeat`: số lần liên tiếp cùng tool + đối số chuẩn hoá (Bash: lệnh gộp khoảng trắng; tool khác: JSON đối số bỏ
+  `description`, `timeout`, `run_in_background`) cho cùng kết quả mà không sửa tệp nào giữa các lần.
+- `same_failure`: cùng lệnh kiểm (`TRIAGE_LOCAL_GATE_RE`) đỏ cùng chữ ký (`failure_signature` của `loop record`, bỏ dòng
+  `Exit code N` của host) qua các lần sửa tệp khác nhau; đỏ lại mà chưa sửa gì không tăng; xanh đặt lại.
+- `reread`: số lần đọc lặp thật (`read_kind` = `repeat` của §2.9/T-5505) cùng tệp từ lần sửa tệp đó gần nhất.
+- `stall`: số lời gọi liên tiếp kể từ thay đổi gần nhất (sửa tệp thành công, kết quả lệnh kiểm đổi: lần đầu, xanh↔đỏ, chữ
+  ký khác); chỉ đếm sau thay đổi đầu tiên (pha định hướng đọc nhiều là hợp lệ).
+- **Lời gọi chờ** việc nền (tool chờ, Bash có `sleep`/`wait`/`until`/`watch`/`tail -f`/`--pid` mà không phải lệnh kiểm, `Read`
+  trong thư mục tạm) không tính vào `repeat`/`stall` và coi như thế giới có thể đã đổi: chờ Gate nền theo lượt ≤ 4 phút là đúng
+  luật, không phải vòng lặp vô ích.
+- **Ngưỡng** (≥): `repeat` 5, `same_failure` 3 (= `max_same_failure`, LOOP-ORCH-014), `reread` 2, `stall` 90. Chọn bằng
+  `xt_progress.py scan` trên 846 lần chạy có lời gọi tool của máy dev (2026-12-11, 52 phiên chính, 794 subagent; lớp theo lệnh kiểm cuối:
+  657 xanh, 32 đỏ, 157 không có lệnh kiểm). Đỉnh ở lần chạy xanh (coi mọi lần chạy xanh là đang tiến triển thật, cách đếm chặt):
+  `repeat` 16 ở một phiên chính (chờ dọn đĩa bằng lệnh không có từ khoá chờ), subagent ≤ 4; `same_failure` 1 (737 lần lệnh
+  kiểm đỏ, chỉ 1 lần lặp cùng chữ ký); `reread` 0; `stall` 87 → dương giả **1/657** lần chạy xanh (0,15 %). Trước khi tách
+  lời gọi chờ: 22 lần chạy xanh bị báo, mọi chuỗi dài là chờ Gate nền.
+- **Chế độ** `XT_PROGRESS_SIGNALS`: `observe` (mặc định) chỉ ghi sổ; `warn` (opt-in) thêm gợi ý vào `additionalContext` của
+  hook lỗi — đổi cách tiếp cận, tách việc, xin chuyển cấp; `off` (hay giá trị lạ) = hành vi cũ, không đọc transcript. Không
+  chế độ nào dừng agent, khởi động lại, cắt Gate, chặn `SubagentStop` hay đổi `maxTurns`; đổi mặc định sang `warn` cần ADR.
+- **Ghi sổ**: hook lỗi ghi khi có tín hiệu bật (giá trị sau lời gọi vừa đỏ, đọc ≤ 4 MiB cuối transcript); `SubagentStop` ghi
+  đỉnh của cả lần chạy. Lát theo mã task trong mô tả giao việc (meta subagent) rồi thư mục làm việc; không đúng một task có
+  trong PLAN → không ghi. Lỗi, payload rác, thiếu transcript → không làm gì, hook vẫn exit 0 và giữ output cũ.
+- **Riêng tư** như §2.9: chỉ băm đối số/kết quả, tên tín hiệu, số đếm, vai, mã băm (phiên, agent); không nội dung, đường dẫn.
+
+### 2.13 Định giá lượt của paired benchmark (T-5510, CE-07, D-795)
+`scripts/xt_eng/paired_bench.py` định giá mỗi mục usage của một lượt bằng bảng giá §2.9 (`load_prices`, dải `std`/`long`)
+và công thức §2.4/§2.6 (`xt_flow._cost_usd`); không có bộ đo thứ hai. Model ngoài bảng, fast mode, khoá token lạ hay thiếu
+`in`/`out` → lượt `unknown`, không tính 0; bộ đếm ngân sách dừng nhận lượt mới ngay sau lượt `unknown` (không còn đảm bảo
+trần). Từ git chỉ đọc SHA commit và mã task của dòng `[x]` (như §2.11). Cách chạy, trần và tiêu chí:
+[COST-BENCH](../ops/COST-BENCH.md).
+
 ## 3. Ca biên (Given/When/Then)
 - Given hai lát chạy song song, When cả hai ghi sự kiện, Then mỗi lát một tệp, không merge conflict ở sổ.
 - Given cùng `cost_id` ghi hai lần (thử lại), Then `cost_usd_per_slice` tính một lần.
@@ -368,6 +403,14 @@ KPI chính của baseline chi phí (`scripts/xt_eng/cost_baseline.py`, cùng b�
   `[x]` ở commit sau khoản chi muộn nhất, Then không vào mẫu số.
 - (T-5509) Given cửa sổ không có task hoàn thành, hoặc git không đọc được, Then KPI cửa sổ là `chưa đo` kèm lý do, không phải 0.
 
+- (T-5506) Given cùng lệnh Bash cho cùng kết quả 5 lần liền không sửa tệp, Then `repeat` bật; Given cùng lệnh kiểm đỏ cùng
+  chữ ký ba lần, mỗi lần sau một lần sửa tệp khác, Then `same_failure` bật; Given đọc cùng đoạn của tệp chưa đổi ba lần, Then
+  `reread` bật.
+- (T-5506) Given việc tiến triển chậm (mỗi lần sửa đổi chữ ký lỗi, rồi xanh) hoặc việc dài hợp lệ 200 lời gọi đọc tệp khác nhau
+  xen sửa và chờ Gate nền, Then không tín hiệu nào bật.
+- (T-5506) Given transcript thiếu, rỗng, dòng hỏng, Unicode, payload rác, hay `XT_PROGRESS_SIGNALS=off`, Then không ghi sổ,
+  hook giữ output cũ và exit 0; Given `warn` và tín hiệu bật, Then gợi ý gộp vào `additionalContext` của triage-local.
+
 ## 4. Không làm
 - Không đo năng suất từng agent hay xếp hạng người; không gửi số ra ngoài repo.
 - Không thêm bước ghi tay cho agent; không đọc lại API GitHub để dựng lịch sử cũ (baseline là việc của `T-4010`).
@@ -380,4 +423,6 @@ KPI chính của baseline chi phí (`scripts/xt_eng/cost_baseline.py`, cùng b�
   của `xt_cost_ingest.py` và `xt_eng/cost_baseline.py`.
 - `T-5509`: `python3 -m unittest tests.test_cost_baseline` phủ mọi ca (T-5509) ở §3, 100 % dòng và nhánh của
   `xt_eng/cost_baseline.py`.
+- `T-5506`: `python3 -m unittest tests.test_progress_signals` phủ mọi ca (T-5506) ở §3, 100 % dòng và nhánh của
+  `xt_progress.py`; ca hook ở `tests.test_hooks`.
 - `T-4010`: baseline 20 PR theo cùng định nghĩa §2.4, mỗi số kèm lệnh và ngày.
