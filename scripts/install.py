@@ -1014,6 +1014,7 @@ def install_framework(xt_dir: Path, label: str | None, repo: object = None) -> s
         "xt_verify_pool.py",
         "xt_cost_ingest.py",
         "xt_slots.py",
+        "xt_toil.py",
     )
     scripts = xt_dir / "scripts"
     # Chuẩn bị cả các gói CLI trước khi thay tệp của bản đang cài.

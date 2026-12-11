@@ -2339,3 +2339,17 @@
 - Chọn: Chấp nhận: bỏ chép phần cố định vào prompt, giữ ghi nhận ở tệp agent; chấp nhận ba nhóm tệp ngoài phạm vi
 - Lý do (tiêu chí chất lượng cuối): Phần cố định (maxTurns, tools, mẫu báo cáo, điều kiện chuyển cấp) đã nằm ở tệp agent nên chép lại vào mỗi prompt chỉ tốn token mà không thêm thông tin, và làm lệch khi tệp agent đổi; Kiểm mới vẫn đòi đủ thông tin quyết định việc, và test model_tiers khoá nội dung quy tắc. Ba nhóm tệp ngoài phạm vi là cần thiết: xt_cost_ingest để đo đọc lặp bằng bộ đọc có sẵn (không dựng bộ đo thứ hai), test_model_tiers nơi đã khoá quy tắc agent, gương .codex bắt buộc sinh lại. maxTurns, model, effort, thứ tự tiền tố prompt không đổi nên không hạ năng lực và giữ cache.
 - Đường lùi: Hoàn tác quy tắc 10 và 11 của executor và phần Gói giao việc, sinh lại gương .codex
+
+### D-798 · 2026-12-11T10:01:50+00:00 · T-5507 công cụ tất định xt_toil: chấp nhận ba lựa chọn của executor — mục của nhánh đích đứng trước khi gỡ CHANGELOG, cho dòng trống phân cách trong ca một dòng, không tự git fetch?
+
+- Phương án: (1) Chấp nhận cả ba; mô-đun opt-in, không commit hay push, từ chối DECISIONS và .autopilot · (2) Đòi mục của nhánh mình đứng trước · (3) Chỉ gỡ khi không có dòng trống
+- Chọn: Chấp nhận cả ba; mô-đun opt-in, không commit hay push, từ chối DECISIONS và .autopilot
+- Lý do (tiêu chí chất lượng cuối): Thứ tự nhánh đích trước khớp bản gỡ tay 12 lần so với 4 lần theo thứ tự ngược, và có cờ --ours-first để đảo. Không cho dòng trống thì chỉ gỡ được 6 trên 61 ca xung đột thật, mất phần lớn lợi ích mà vẫn an toàn như nhau vì mọi ca nhiều dòng bị từ chối. Không tự fetch giữ lệnh thuần cục bộ và dễ đoán. Đo trên 142 commit gộp có CHANGELOG: gỡ được 26, từ chối 35, 25 trong 26 trùng bản gỡ tay. Công cụ không commit, không push, không đổi lịch sử, từ chối DECISIONS, GO-NO-GO và .autopilot, nên không mở rộng quyền của agent.
+- Đường lùi: Bỏ xt_toil.py, mục trong install.py, xt_pack.py, xt.yaml; không có dữ liệu để lùi
+
+### D-799 · 2026-12-11T10:19:41+00:00 · T-5504 rà tầng sâu: bộ phân loại tất định chạy ở chế độ báo cáo cho thấy chưa đủ dữ kiện để đổi tầng mặc định ở lớp nào. Chấp nhận kết luận và hai ngưỡng lớp rộng (từ 8 tệp, từ 4 mô-đun) do executor đặt?
+
+- Phương án: (1) Giữ chính sách phân tầng hiện hành, chấp nhận bộ phân loại ở chế độ báo cáo và hai ngưỡng, để CE-07 đo trước khi đề xuất ADR · (2) Hạ tầng mặc định cho lớp thường ngay · (3) Bắt buộc bộ phân loại quyết định tầng
+- Chọn: Giữ chính sách phân tầng hiện hành, chấp nhận bộ phân loại ở chế độ báo cáo và hai ngưỡng, để CE-07 đo trước khi đề xuất ADR
+- Lý do (tiêu chí chất lượng cuối): Không lớp nào có từ 10 task tầng mặc định có Gate nên xanh lần đầu không phân biệt được hai tầng (gần 100 % ở cả hai, vì mỗi task chỉ ghi một lần loop record); đổi mặc định lúc này là đoán và có thể hạ năng lực việc phức tạp, trái chỉ thị giữ chất lượng. Bộ phân loại chỉ báo cáo bất đồng nên an toàn; năm lớp nhạy cảm, protected, đỏ trước, spec hở, rộng luôn đề xuất tầng sâu và không bao giờ đề xuất hạ. Hai ngưỡng lớp rộng thiên về thận trọng (nghiêng về tầng sâu). Quan sát ghi đè 59/127 lần chạy tầng sâu, nhiều ở task self/review nơi exec: không có hiệu lực, giao CE-07 đo trước rồi mới ADR.
+- Đường lùi: Bỏ tier_report.py và §Phân tầng; không đổi chính sách nên không có gì để lùi
