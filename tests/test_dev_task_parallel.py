@@ -1,6 +1,8 @@
 """T-3708 (D-367, D-369): lệnh test TỰ DÒ của `scripts/dev-task.sh` — pytest có xdist chạy song song
 (`python3 -P -m pytest -q -n <JOBS>`) trừ khi cấu hình tắt xdist; unittest giữ `discover -s tests` tuần tự như cũ;
-`XT_JOBS` chọn số tiến trình (1 = `pytest -q`, rác = `auto`, trần 4×số nhân). Lệnh khai báo trong xt.yaml không đổi.
+`XT_JOBS` chọn số tiến trình (1 = `pytest -q`, trần 4×số nhân); không đặt hoặc rác → số nhân còn trống (`free_jobs`,
+T-5338 — cùng công thức `free_cores` của xt_verify_pool.py, đối chiếu trên /proc/loadavg giả). Lệnh khai báo trong
+xt.yaml không đổi.
 Dự án giả trong thư mục tạm, PATH chỉ gồm công cụ cần thiết (không lọt pytest/ruff của máy), xdist giả qua PYTHONPATH;
 "không có xdist" = `python3 -S` (che site-packages của máy) và không có xdist giả."""
 
@@ -16,9 +18,15 @@ import tempfile
 import unittest
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import xt_verify_pool as vp
+from test_verify_parallel import FALLBACK_TEXTS, FREE_CASES, write_loadavg
+
 ROOT = Path(__file__).resolve().parent.parent
 TOOLS = "bash sh dirname basename grep sed awk tail head mktemp tee rm cat xargs getconf sort ls sleep touch env"
 NPROC = 2  # `nproc` giả → trần XT_JOBS = 8
+MANY = 4096  # `nproc` giả cho mặc định `free_jobs` (T-5338)
 FAKE_PYTEST = '#!/bin/sh\necho "PYTEST-ARGS: $*"\nexit "${FAKE_PYTEST_RC:-0}"\n'
 # `python3 -P -m pytest` (có xdist): module giả trên PYTHONPATH — in dấu khác lệnh `pytest` trên PATH để biết lệnh nào
 # chạy; nạp các mô-đun pytest thật nạp sớm (`_pytest`, `pluggy`, `argparse` — giả hoặc stdlib) để lộ mô-đun gốc che chúng;
@@ -30,6 +38,7 @@ FAKE_PYTEST_MODULE = (
 SHADOW = "raise SystemExit(0)\n"  # mô-đun ở gốc che pytest: nếu được nạp, lệnh test exit 0 — xanh giả
 OK_MODULE = "import unittest\n\n\nclass A(unittest.TestCase):\n    def test_ok(self):\n        pass\n"
 HINT = "cài pytest-xdist để chạy test song song"
+FUNCS = (r"^ncpu\(\) \{[^\n]*\}$", r"^free_jobs\(\) \{.*?^\}$")  # hàm bash cắt từ dev-task.sh (test đối chiếu)
 
 
 @unittest.skipIf(shutil.which("bash") is None, "cần bash")
@@ -91,6 +100,19 @@ class DevTaskParallelTest(unittest.TestCase):
         self.assertIsNotNone(m, r.stderr)
         return m.group(1) if m else ""
 
+    def many_cpus(self) -> None:
+        """`nproc` giả rất lớn: số nhân còn trống (`free_jobs`, T-5338) luôn ≥ 2 dù máy thật đang tải → `-n N` tất định."""
+        self.script(self.bin / "nproc", f"#!/bin/sh\necho {MANY}\n")
+
+    def free_n(self, r: subprocess.CompletedProcess[str]) -> int:
+        """N của `-n N` mặc định: `nproc` giả trừ số tiến trình đang chạy thật (≪ 1000) — không phải `auto`, không phải
+        dự phòng nửa số nhân (máy Linux có /proc/loadavg)."""
+        m = re.fullmatch(r"python3 -P -m pytest -q -n ([0-9]+)", self.ran(r))
+        self.assertIsNotNone(m, r.stderr)
+        n = int(m.group(1)) if m else 0
+        self.assertTrue(MANY - 1000 <= n <= MANY, n)
+        return n
+
     def make_tests(self, **mods: str) -> None:  # không đặt tên `test…`: unittest sẽ gom hàm phụ thành test
         d = self.tmp / "tests"
         d.mkdir(exist_ok=True)
@@ -102,16 +124,27 @@ class DevTaskParallelTest(unittest.TestCase):
         """Có xdist → `python3 -P -m pytest`: cùng interpreter vừa tìm thấy xdist (pytest trên PATH có thể là pipx/venv
         khác không có xdist → `-n` lỗi "unrecognized arguments")."""
         self.pytest(xdist=True)
-        for jobs, flag in ((None, "-n auto"), ("3", "-n 3"), ("8", "-n 8"), ("abc", "-n auto"), ("0", "-n auto")):
+        self.many_cpus()
+        for jobs in (None, "3", "8", "abc", "0"):
             with self.subTest(jobs=jobs):
                 r = self.dt("test", jobs=jobs)
                 self.assertEqual(r.returncode, 0, r.stderr)
-                self.assertEqual(self.ran(r), f"python3 -P -m pytest -q {flag}")
-                self.assertIn(f"PYTEST-MODULE-ARGS: -q {flag}", r.stdout)
+                n = self.free_n(r) if jobs in (None, "abc", "0") else int(jobs)
+                self.assertEqual(self.ran(r), f"python3 -P -m pytest -q -n {n}")
+                self.assertIn(f"PYTEST-MODULE-ARGS: -q -n {n}", r.stdout)
                 self.assertNotIn("PYTEST-ARGS", r.stdout)  # không chạy pytest trên PATH
                 self.assertNotIn(HINT, r.stderr)
                 self.assertNotIn("vượt trần", r.stderr)
         self.assertIn("XT_JOBS='abc' không phải số nguyên dương", self.dt("test", jobs="abc").stderr)
+
+    def test_pytest_default_one_free_core_is_sequential(self):
+        """T-5338: một nhân → nhân còn trống luôn 1 (chính tiến trình đo được trừ, sàn 1) → `pytest -q`, không `-n`."""
+        self.pytest(xdist=True)
+        self.script(self.bin / "nproc", "#!/bin/sh\necho 1\n")
+        r = self.dt("test")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.ran(r), "pytest -q")
+        self.assertIn("PYTEST-ARGS: -q\n", r.stdout)
 
     def test_pytest_jobs_above_cap_is_capped(self):
         self.pytest(xdist=True)
@@ -181,6 +214,7 @@ class DevTaskParallelTest(unittest.TestCase):
         `xdist`, `_pytest`, `pluggy`, `argparse`; tệp, gói hay `.pyc` trần) chạy thay pytest — bộ test đỏ ra exit 0. `-P`
         không thêm cwd: pytest thật chạy, đỏ vẫn đỏ; dò xdist cũng không bị `xdist.py` ở gốc đánh lừa."""
         self.pytest(xdist=True)
+        self.many_cpus()
 
         def pyc(p: Path) -> None:
             src = self.tmp / ".shadow_src.py"
@@ -205,12 +239,13 @@ class DevTaskParallelTest(unittest.TestCase):
                 finally:
                     shutil.rmtree(path) if path.is_dir() else path.unlink()
                 self.assertEqual(r.returncode, 1, r.stderr)  # đỏ thật, không xanh giả
-                self.assertEqual(self.ran(r), "python3 -P -m pytest -q -n auto")
-                self.assertIn("PYTEST-MODULE-ARGS: -q -n auto", r.stdout)
+                n = self.free_n(r)
+                self.assertEqual(self.ran(r), f"python3 -P -m pytest -q -n {n}")
+                self.assertIn(f"PYTEST-MODULE-ARGS: -q -n {n}", r.stdout)
         (self.tmp / "conftest.py").write_text("", encoding="utf-8")  # cấu hình pytest hợp lệ: vẫn song song
         r = self.dt("test")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self.ran(r), "python3 -P -m pytest -q -n auto")
+        self.assertEqual(self.ran(r), f"python3 -P -m pytest -q -n {self.free_n(r)}")
 
     def test_pytest_python_without_safe_path_runs_plain(self):
         """python3 < 3.11 không có `-P` → `pytest -q` không `-n` như trước #444, log lý do (trừ XT_JOBS=1)."""
@@ -227,9 +262,10 @@ class DevTaskParallelTest(unittest.TestCase):
 
     def test_pytest_empty_autoload_env_is_not_disabled(self):
         self.pytest(xdist=True)
+        self.many_cpus()
         r = self.dt("test", PYTEST_DISABLE_PLUGIN_AUTOLOAD="", PYTEST_ADDOPTS="-q")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self.ran(r), "python3 -P -m pytest -q -n auto")
+        self.assertEqual(self.ran(r), f"python3 -P -m pytest -q -n {self.free_n(r)}")
 
     def test_declared_test_command_unchanged(self):
         self.pytest(xdist=True)
@@ -318,6 +354,51 @@ class DevTaskParallelTest(unittest.TestCase):
                 r = self.dt("test", jobs="3", XT_GUARD_POLICY=policy)
                 self.assertEqual(r.returncode, 0, r.stderr)
                 self.assertIn("PYTEST-MODULE-ARGS: -q -n 3", r.stdout)
+
+
+@unittest.skipIf(shutil.which("bash") is None, "cần bash")
+class FreeJobsParityTest(unittest.TestCase):
+    """T-5338: `free_jobs` của dev-task.sh (bash thuần, đọc /proc/loadavg) và `free_cores` của xt_verify_pool.py cho
+    cùng số trên cùng /proc/loadavg giả và cùng số nhân — hàm bash được cắt nguyên văn từ dev-task.sh, chạy với `nproc`
+    giả trên PATH; tệp giả truyền qua `$1` (không thêm biến môi trường mới)."""
+
+    def setUp(self) -> None:
+        self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        src = (ROOT / "scripts" / "dev-task.sh").read_text(encoding="utf-8")
+        funcs = [re.search(pattern, src, re.M | re.S) for pattern in FUNCS]
+        self.assertTrue(all(funcs), FUNCS)
+        self.body = "\n".join(m.group(0) for m in funcs if m) + '\nfree_jobs "$1"\n'
+        (self.tmp / "bin").mkdir()
+
+    def bash(self, cpus: int, path: Path) -> str:
+        DevTaskParallelTest.script(self.tmp / "bin" / "nproc", f"#!/bin/sh\necho {cpus}\n")
+        cmd = [shutil.which("bash") or "bash", "-uo", "pipefail", "-c", self.body, "_", str(path)]
+        r = subprocess.run(cmd, capture_output=True, text=True, env={"PATH": str(self.tmp / "bin")}, timeout=30)
+        self.assertEqual((r.returncode, r.stderr), (0, ""), path)
+        return r.stdout
+
+    def test_same_jobs_as_python_on_fake_loadavg(self) -> None:
+        cases = [(text, cpus) for text, cpus, _ in FREE_CASES]
+        cases += [(text, cpus) for text in FALLBACK_TEXTS for cpus in (18, 7, 1)]
+        for text, cpus in cases:
+            with self.subTest(text=text, cpus=cpus):
+                path = write_loadavg(self.tmp, text)
+                want = vp.free_cores(cpus, str(path))
+                self.assertEqual(self.bash(cpus, path), str(want))
+        for text, cpus, want in FREE_CASES:  # đúng số mong đợi, không chỉ khớp nhau
+            with self.subTest(expected=text):
+                self.assertEqual(self.bash(cpus, write_loadavg(self.tmp, text)), str(want))
+
+    def test_missing_file_falls_back_to_half(self) -> None:
+        for cpus, want in ((18, "9"), (7, "3"), (1, "1")):
+            with self.subTest(cpus=cpus):
+                self.assertEqual(self.bash(cpus, self.tmp / "khong-co"), want)
+                self.assertEqual(self.bash(cpus, self.tmp), want)  # thư mục: không đọc được
+                self.assertEqual(vp.free_cores(cpus, str(self.tmp / "khong-co")), int(want))
+
+    def test_real_proc_loadavg_in_range(self) -> None:
+        got = int(self.bash(4096, Path("/proc/loadavg")))
+        self.assertTrue(1 <= got <= 4096, got)
 
 
 if __name__ == "__main__":

@@ -9,8 +9,9 @@
 #   1) KHAI BÁO: nếu có xt.yaml (YAML phẳng `task: lệnh`, agent đọc được) hoặc
 #      .claude/project-commands.sh (biến bash <task>=lệnh) → chạy lệnh khai báo.
 #   2) TỰ DÒ: nhận diện hệ sinh thái (node/python/go/rust/make) → chạy lệnh quy ước. pytest có xdist chạy song song theo
-#      số nhân (D-367, D-369): `python3 -P -m pytest -q -n auto`, trừ khi cấu hình tắt xdist; XT_JOBS=N chọn số
-#      tiến trình (1 = `pytest -q` tuần tự; trần 4×số nhân). unittest giữ `discover` tuần tự.
+#      số nhân (D-367, D-369): `python3 -P -m pytest -q -n <nhân còn trống>` (`free_jobs`, T-5338; 1 → `pytest -q`),
+#      trừ khi cấu hình tắt xdist; XT_JOBS=N chọn số tiến trình (1 = `pytest -q` tuần tự; trần 4×số nhân). unittest giữ
+#      `discover` tuần tự.
 #   3) NO-OP: không có gì khớp → in thông báo skip, exit 0 (KHÔNG làm gãy dự án nào).
 #      Ngoại lệ (ADR-0011): autopilot đang chạy (.autopilot/state.json "active": true) mà `lint`/`test`
 #      rỗng hoặc là lệnh không kiểm gì (true, :, exit 0, echo …) → ĐỎ. Cổng rỗng không phải bằng chứng.
@@ -34,7 +35,7 @@
 #          LPT theo trọng số (`xt.py test-shard-plan`: nặng trước, vào shard nhẹ nhất; id lạ lấy trung vị; file hỏng →
 #          đỏ exit 2, file vắng → mọi id cùng trọng số); không khai → id thứ k (đếm từ 0) thuộc shard (k mod N) + 1.
 #          XT_SHARD_FIRST đưa id khớp nguyên dòng lên đầu shard đã chọn, giữ thứ tự của các id còn lại.
-#          Mỗi id chạy `test_unit` (id ở "$1") song song theo số CPU. DIR → export XT_COV_DIR=DIR để `test_unit` ghi
+#          Mỗi id chạy `test_unit` (id ở "$1") song song theo số nhân còn trống. DIR → export XT_COV_DIR=DIR để `test_unit` ghi
 #          dữ liệu coverage vào đó. Đỏ khi `test_list` đỏ, ít hơn XT_MIN_TESTS id (mặc định 1) hoặc shard rỗng.
 #   test-weights = đo lại file `test_weights`: chạy `test_unit` lần lượt từng id (coverage vào thư mục tạm), ghi giây
 #          (JSON khoá sắp xếp). Chạy tay khi bộ test đổi đáng kể rồi commit file; CI KHÔNG chạy (số đo phụ thuộc máy).
@@ -167,7 +168,21 @@ node_has_script() {
 }
 
 ncpu() { nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2; }
-test_jobs() { # số tiến trình pytest-xdist: XT_JOBS nguyên dương (trần 4×số nhân), rác hoặc không đặt → `auto`;
+free_jobs() { # số tiến trình mặc định (T-5338, D-788) = `free_cores` của xt_verify_pool.py, viết lại bằng bash thuần (rẻ,
+  # chạy cả khi không có Python): số nhân trừ số tiến trình đang chạy ở trường 4 `chạy/tổng` của /proc/loadavg (không kể
+  # chính tiến trình đọc), trong [1, số nhân]; không đọc được hoặc tệp rác → nửa số nhân, ít nhất 1. $1 = tệp (test).
+  local n line="" f=()
+  n="$(ncpu)"; [[ "$n" =~ ^[1-9][0-9]{0,5}$ ]] || n=1
+  { IFS= read -r line || [ -n "$line" ]; } 2>/dev/null < "${1:-/proc/loadavg}" || line=""
+  IFS=$' \t' read -r -a f <<< "$line"
+  if [[ "${f[3]:-}" =~ ^([0-9]{1,9})/[0-9]+$ ]]; then
+    n=$(( n - (10#${BASH_REMATCH[1]} > 0 ? 10#${BASH_REMATCH[1]} - 1 : 0) ))
+  else
+    n=$(( n / 2 ))
+  fi
+  printf '%s' "$(( n < 1 ? 1 : n ))"
+}
+test_jobs() { # số tiến trình pytest-xdist: XT_JOBS nguyên dương (trần 4×số nhân), rác hoặc không đặt → `free_jobs`;
   # log khi DT_HINT=1
   local j="${XT_JOBS:-}" cap
   cap=$(( $(ncpu) * 4 ))
@@ -179,10 +194,9 @@ test_jobs() { # số tiến trình pytest-xdist: XT_JOBS nguyên dương (trần
     printf '%s' "$j"; return 0
   fi
   if [ -n "$j" ]; then
-    [ "${DT_HINT:-}" = 1 ] && log "XT_JOBS='$j' không phải số nguyên dương — dùng mặc định (auto)"
-    printf 'auto'; return 0
+    [ "${DT_HINT:-}" = 1 ] && log "XT_JOBS='$j' không phải số nguyên dương — dùng mặc định (số nhân còn trống)"
   fi
-  printf 'auto'
+  free_jobs
 }
 pytest_xdist_off() { # 0 = tắt xdist có chủ ý: PYTEST_DISABLE_PLUGIN_AUTOLOAD, PYTEST_ADDOPTS hoặc cấu hình pytest ở ROOT có `no:xdist`
   [ -n "${PYTEST_DISABLE_PLUGIN_AUTOLOAD:-}" ] && return 0
@@ -473,8 +487,8 @@ gate_par() { # → exit qua gate_report (rc = exit code nhóm đỏ đầu tiên
 }
 
 # --- test-shard / test-combine: chia bộ test cho job CI song song, gộp coverage ----------
-shard_jobs() { # số tiến trình của test-shard: XT_JOBS nguyên dương do người dùng đặt, không thì số nhân
-  if [[ "${XT_JOBS:-}" =~ ^[1-9][0-9]{0,5}$ ]]; then printf '%s' "$XT_JOBS"; else ncpu; fi
+shard_jobs() { # số tiến trình của test-shard: XT_JOBS nguyên dương do người dùng đặt, không thì số nhân còn trống
+  if [[ "${XT_JOBS:-}" =~ ^[1-9][0-9]{0,5}$ ]]; then printf '%s' "$XT_JOBS"; else free_jobs; fi
 }
 shard_decl() { # $1=khoá → lệnh khai báo (in ra); thiếu → log, 1
   local c; c="$(declared_cmd "$1")"

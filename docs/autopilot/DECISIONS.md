@@ -2290,3 +2290,10 @@
 - Chọn: Giữ maxTurns mọi agent; CE-06 thành kiểm soát tiến triển thích ứng (tín hiệu tất định, chỉ báo, không dừng việc đang tiến triển); thêm CE-09 công cụ tất định thay AI; KPI là chi phí trên mỗi task hoàn thành gồm retry, rà, audit, rework
 - Lý do (tiêu chí chất lượng cuối): Chủ repo yêu cầu giữ nguyên maxTurns vì giảm cứng làm việc dang dở, mất context, dựng lại cache và tăng tổng chi phí; chất lượng và hoàn thành công việc đứng trên chi phí. Tiết kiệm đến từ loại việc AI không cần làm (công cụ tất định, bỏ đọc lặp, đúng tầng) và ngăn vòng lặp vô ích. Nối vào hook và bộ đếm hiện có (post-tool-failure, subagent-stop, same_failure_count, LOOP-ORCH-014), không dựng hệ thứ hai. D-780 và D-781 giữ nguyên. Đo chi phí trên mỗi task hoàn thành trước khi đổi bất kỳ mặc định nào.
 - Đường lùi: Mọi thay đổi opt-in, mặc định chỉ quan sát; tắt biến cấu hình là về hành vi cũ
+
+### D-791 · 2026-12-11T03:19:41+00:00 · Cổng commit và lệnh sàn của verify giữ ô CPU chung (ADR-0163) bằng cách nào: bọc trong dev-task.sh gọi xt_slots qua Python khi có, hay chỉ đổi xt.yaml của repo khung sang free_jobs/XT_JOBS?
+
+- Phương án: (1) Bọc trong dev-task.sh: gọi xt_slots qua Python khi có, truyền số ô giữ được vào XT_JOBS; dự án đích không có Python thì chạy như hiện nay (không giữ ô) · (2) Chỉ đổi xt.yaml của repo khung sang free_jobs/XT_JOBS
+- Chọn: Bọc trong dev-task.sh: gọi xt_slots qua Python khi có, truyền số ô giữ được vào XT_JOBS; dự án đích không có Python thì chạy như hiện nay (không giữ ô)
+- Lý do (tiêu chí chất lượng cuối): Chủ repo chốt 2026-12-11 chia tải theo tổng nhân, việc nặng chờ đủ ô. Cổng commit là nguồn nặng thứ hai gây tải 29–31 nên phải cùng giữ ô, không chỉ riêng verify. Phương án 1 phủ cả dự án đích (cổng commit chạy ở đó) với chi phí khởi động Python mỗi lần chạy việc nặng, nhỏ so với hàng chục phút của cổng; fail-open khi thiếu Python giữ hành vi cũ. Phương án 2 chỉ phủ repo khung nên chồng tải vẫn xảy ra ở dự án đích. Đo trước khi tin: số ô giữ và thời gian chờ ghi ra để thấy việc nặng có bị bỏ đói không.
+- Đường lùi: XT_SLOTS=0 tắt giữ ô; hoặc revert PR
