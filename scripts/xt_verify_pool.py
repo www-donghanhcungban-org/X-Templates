@@ -9,8 +9,12 @@ from __future__ import annotations
 import os
 import re
 import sys
+import threading
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple, TypeVar
+
+import xt_slots
 
 ENV = "XT_VERIFY_JOBS"
 LOADAVG = "/proc/loadavg"
@@ -81,6 +85,39 @@ def collect(fn: Callable[[T], Tuple[R, str]], items: Sequence[T], jobs: int) -> 
 Task = Dict[str, Any]
 
 
+class Turns:
+    """Khoá đọc-ghi giữa các luồng của một bể: Gate thường chạy chung (`shared`), lần chạy lại độc quyền (`alone`) chờ
+    mọi Gate đang chạy xong và chặn Gate mới (ưu tiên người ghi — không bị chen mãi)."""
+
+    def __init__(self) -> None:
+        self.cv, self.active, self.alone_on = threading.Condition(), 0, False
+
+    @contextmanager
+    def shared(self) -> Iterator[None]:
+        with self.cv:
+            self.cv.wait_for(lambda: not self.alone_on)
+            self.active += 1
+        try:
+            yield
+        finally:
+            with self.cv:
+                self.active -= 1
+                self.cv.notify_all()
+
+    @contextmanager
+    def alone(self) -> Iterator[None]:
+        with self.cv:
+            self.cv.wait_for(lambda: not self.alone_on)
+            self.alone_on = True
+            self.cv.wait_for(lambda: self.active == 0)
+        try:
+            yield
+        finally:
+            with self.cv:
+                self.alone_on = False
+                self.cv.notify_all()
+
+
 def verify_groups(
     groups: Sequence[List[Task]],
     why: Mapping[str, str],
@@ -90,7 +127,10 @@ def verify_groups(
 ) -> List[Task]:
     """Bản ghi `results` của `loop verify` cho các nhóm task cùng lệnh Gate (`xt._verify_gates`): nhóm không task nào có
     lý do chạy lại (`why` rỗng) → giữ (`kept`, exit 0 của evidence, không chạy); còn lại `run(gate)` = (exit, output) —
-    mỗi nhóm một tiến trình con, `jobs` nhóm cùng lúc; `tail(output)` = đuôi đã che bí mật."""
+    mỗi nhóm một tiến trình con giữ một ô CPU (`xt_slots`, ADR-0163), `jobs` nhóm cùng lúc; `tail(output)` = đuôi đã che
+    bí mật. Gate đỏ khi chạy song song được chạy lại ĐỘC QUYỀN (không Gate nào của bể chạy cùng, giữ mọi ô) và chỉ kết
+    quả độc quyền được tính: xanh → ghi nhiễu (`noise`) vào bản ghi và dòng in; đỏ lần nữa → đỏ thật như tuần tự."""
+    turns, parallel = Turns(), jobs > 1 and len(groups) > 1
 
     def one(group: List[Task]) -> Tuple[Task, str]:
         t = group[0]
@@ -98,8 +138,18 @@ def verify_groups(
         if not reason:
             line = f"[xt] verify {t['id']}: giữ — evidence v2 khớp lệnh, phạm vi, yêu cầu, digest file"
             return {"task": t["id"], "gate": t["gate"], "exit_code": 0, "kept": True, "output_tail": ""}, line
-        code, out = run(t["gate"])
-        rec = {"task": t["id"], "gate": t["gate"], "exit_code": code, "rerun": reason, "output_tail": tail(out)}
-        return rec, f"[xt] verify {t['id']}: exit {code} ({reason})"
+        with turns.shared(), xt_slots.acquire(1):
+            code, out = run(t["gate"])
+        rec: Task = {"task": t["id"], "gate": t["gate"], "exit_code": code, "rerun": reason}
+        note = ""
+        if code and parallel:
+            with turns.alone(), xt_slots.acquire(xt_slots.slot_count(), wait=3 * xt_slots.WAIT) as held:
+                first, alone, (code, out) = code, held.exclusive, run(t["gate"])
+            if not code:
+                rec["noise"] = {"parallel_exit": first, "exclusive": alone}
+                short = "" if alone else ", chưa giữ đủ ô máy"
+                note = f"; đỏ khi song song (exit {first}), xanh khi độc quyền{short} → nhiễu"
+        rec.update(exit_code=code, output_tail=tail(out))
+        return rec, f"[xt] verify {t['id']}: exit {code} ({reason}{note})"
 
     return collect(one, groups, jobs)

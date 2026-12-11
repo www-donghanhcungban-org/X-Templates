@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import unittest.mock
 from pathlib import Path
@@ -21,6 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import xt
+import xt_slots
 import xt_verify_pool as vp
 from test_xt_cli import TmpDirCase, run_main
 
@@ -184,6 +186,9 @@ class VerifyParallelTest(TmpDirCase):
         env = {"CLAUDE_PROJECT_DIR": str(self.repo), "XT_RECORD_TIMEOUT": "60"}
         self.enterContext(unittest.mock.patch.dict(os.environ, env))
         os.environ.pop(vp.ENV, None)
+        os.environ.pop(xt_slots.ENV, None)
+        self.slots = self.tmp / "slots"  # ô giả: không tranh ô thật của máy
+        self.enterContext(unittest.mock.patch.object(xt_slots, "slot_dir", return_value=self.slots))
         for args in (["init", "-q", "-b", "main"], ["commit", "-q", "--allow-empty", "-m", "c"]):
             subprocess.run(
                 ["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
@@ -250,6 +255,75 @@ class VerifyParallelTest(TmpDirCase):
         for key in ("results", "stable", "ok", "mode", "fingerprint", "blueprint", "gate_floor", "gate_floor_runs"):
             self.assertEqual(rec1[key], rec4[key], key)
         self.assertEqual((rec4["stable"], rec4["ok"], rec4["mode"]), (True, False, "changed"))
+        self.assertFalse(any("noise" in r for r in rec4["results"]))  # đỏ thật (đỏ cả lần độc quyền) vẫn đỏ, không che
+
+    def noisy_plan(self) -> None:
+        """T-001 đỏ khi thấy dấu `busy` của T-002 (chạy cùng lúc) — tuần tự hay độc quyền thì xanh."""
+        busy = self.marks / "busy"
+        noisy = self.tmp / "noisy.sh"
+        noisy.write_text(
+            f'i=0; while [ "$i" -lt 20 ] && [ ! -e "{busy}" ]; do sleep 0.1; i=$((i + 1)); done\n[ ! -e "{busy}" ]\n',
+            encoding="utf-8",
+        )
+        maker = self.tmp / "busy.sh"
+        maker.write_text(f'touch "{busy}"; sleep 1; rm -f "{busy}"\n', encoding="utf-8")
+        self.init([("T-001", f"bash {noisy}"), ("T-002", f"bash {maker}")])
+
+    def test_noise_rerun_alone_counts_only_exclusive_result(self) -> None:
+        self.noisy_plan()
+        rc1, lines1, rec1 = self.verify("1", "--all")
+        self.assertEqual((rc1, [r["exit_code"] for r in rec1["results"]]), (0, [0, 0]))
+        rc, lines, rec = self.verify("2", "--all")
+        self.assertEqual(rc, 0, lines)
+        self.assertEqual(rec["results"][0]["noise"], {"parallel_exit": 1, "exclusive": True})
+        self.assertEqual([r["exit_code"] for r in rec["results"]], [0, 0])
+        self.assertEqual(
+            lines,
+            [
+                "[xt] verify T-001: exit 0 (--all; đỏ khi song song (exit 1), xanh khi độc quyền → nhiễu)",
+                "[xt] verify T-002: exit 0 (--all)",
+            ],
+        )
+
+    def test_noise_rerun_without_all_slots_is_marked(self) -> None:
+        self.noisy_plan()
+        self.slots.mkdir()
+        fc = xt_slots._fcntl()
+        assert fc is not None
+        other = xt_slots._try_lock(fc, self.slots / "slot-0.lock")  # phiên khác giữ một ô suốt lần chạy lại
+        self.addCleanup(os.close, other or 0)
+        with unittest.mock.patch.object(xt_slots, "WAIT", 0.3), unittest.mock.patch.object(xt_slots, "POLL", 0.02):
+            rc, lines, rec = self.verify("2", "--all")
+        self.assertEqual(rc, 0, lines)
+        self.assertEqual(rec["results"][0]["noise"], {"parallel_exit": 1, "exclusive": False})
+        self.assertIn("xanh khi độc quyền, chưa giữ đủ ô máy → nhiễu", lines[0])
+
+    def test_turns_alone_waits_for_shared_and_blocks_new(self) -> None:
+        turns, events = vp.Turns(), []
+        started = threading.Event()
+
+        def shared(tag: str) -> None:
+            with turns.shared():
+                started.set()
+                time.sleep(0.2)
+                events.append(tag)
+
+        def alone() -> None:
+            with turns.alone():
+                time.sleep(0.2)
+                events.append("riêng")
+
+        threads = [threading.Thread(target=shared, args=("chung-1",)), threading.Thread(target=alone)]
+        threads[0].start()
+        self.assertTrue(started.wait(5))
+        threads[1].start()
+        while not turns.alone_on:  # riêng đã xếp hàng (chờ chung-1 xong)
+            time.sleep(0.01)
+        threads.append(threading.Thread(target=shared, args=("chung-2",)))  # đến sau: không chen trước riêng
+        threads[2].start()
+        for t in threads:
+            t.join()
+        self.assertEqual(events, ["chung-1", "riêng", "chung-2"])
 
     def test_parallel_overlaps_and_prints_in_task_order(self) -> None:
         # T-001 chỉ xanh khi T-002 xong trong lúc nó còn chờ (≤ 300 lượt 0,1 s) — chỉ được khi hai Gate chạy cùng lúc.
