@@ -448,10 +448,10 @@ class ScanAndCliTest(unittest.TestCase):
 
     def run_main(self, argv: list[str], stdin: str = "", tty: bool = False) -> tuple[int, str, str]:
         out, err, fake = io.StringIO(), io.StringIO(), io.StringIO(stdin)
-        fake.isatty = lambda: tty  # type: ignore[method-assign]
         with (
             contextlib.redirect_stdout(out),
             contextlib.redirect_stderr(err),
+            unittest.mock.patch.object(fake, "isatty", return_value=tty),
             unittest.mock.patch.object(sys, "stdin", fake),
         ):
             code = xp.main(argv)
