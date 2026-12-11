@@ -2395,3 +2395,10 @@
 - Chọn: Thử nghiệm lõi Python cục bộ, lập chuẩn đo ngoại tuyến trước, dùng lại context và sổ chi phí
 - Lý do (tiêu chí chất lượng cuối): Phù hợp lõi stdlib và giấy phép của khung. Đo độ phủ thân hàm, độ chính xác nguồn và chi phí hoàn thành trên cùng task trước khi quyết định rollout. Ưu tiên sau đường ký đang chạy.
 - Đường lùi: Đóng PLAN ở trạng thái đề xuất và tiếp tục dùng context cùng Explore hiện có.
+
+### D-807 · 2026-12-11T16:19:04+00:00 · Chủ repo yêu cầu nghiên cứu lại PR #1186 (kế hoạch XCE), hợp nhất kế hoạch và triển khai luôn. Hợp nhất và xếp thứ tự thế nào?
+
+- Phương án: (1) Tiếp quản #1186 (gộp main vào nhánh, thêm mục Hợp nhất), giữ XCE là nhánh đo của chương trình chi phí và dùng đồ thị import T-5403; thứ tự: T-5403, rồi P0 T-5512 đến T-5516 tuần tự, rồi P1 và P2 theo kết luận của T-5516; chương trình tất định T-5404 trở đi song song khi files không giao · (2) Giữ XCE là kế hoạch riêng, không nối · (3) Gộp T-5512…T-5522 vào PLAN-cost
+- Chọn: Tiếp quản #1186 (gộp main vào nhánh, thêm mục Hợp nhất), giữ XCE là nhánh đo của chương trình chi phí và dùng đồ thị import T-5403; thứ tự: T-5403, rồi P0 T-5512 đến T-5516 tuần tự, rồi P1 và P2 theo kết luận của T-5516; chương trình tất định T-5404 trở đi song song khi files không giao
+- Lý do (tiêu chí chất lượng cuối): Đã tái hiện số đo của #1186: lệnh context --symbols cho T-5505 trả đúng 2.853 byte như bảng. Sau khi bản 3.40.0 ký xong, điều kiện hoãn của D-802 đã hết, và chủ repo yêu cầu triển khai. XCE dùng lại sổ chi phí, KPI cửa sổ, paired_bench và quy tắc quyết định của CE-07, nên nối vào chương trình chi phí là đúng nguyên tắc không dựng hệ đo thứ hai; không gộp thân task sang PLAN-cost vì files của T-5512 đến T-5522 và phụ thuộc riêng nên giữ PLAN riêng cho plan waves rõ. T-5513 và T-5517 phụ thuộc T-5403 (đồ thị import, xt_guard_profile) nên T-5403 đi trước. P0 chỉ ngoại tuyến, 0 USD; pilot trả phí cần manifest, trần và phê duyệt riêng; mặc định giữ cũ (D-804).
+- Đường lùi: Đóng PLAN XCE ở trạng thái đề xuất theo D-806 và tiếp tục dùng context cùng Explore

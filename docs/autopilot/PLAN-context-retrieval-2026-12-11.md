@@ -1,6 +1,10 @@
 # PLAN — XT Context Engine (XCE)
 
-**Mục tiêu:** từ task trong PLAN, trả các đoạn mã đủ để bắt đầu làm việc, kèm vị trí và phiên bản kiểm chứng được. Quyết định D-806 chọn lõi Python chạy cục bộ. Kế hoạch thuộc backlog sau đường ký 3.40.0 theo D-802. [Nghiên cứu, số đo gốc và đối chứng](../../research/2026-12-11-context-retrieval.md) · [Sổ quyết định](DECISIONS.md)
+**Mục tiêu:** từ task trong PLAN, trả các đoạn mã đủ để bắt đầu làm việc, kèm vị trí và phiên bản kiểm chứng được. Quyết định D-806 chọn lõi Python chạy cục bộ. Đường ký 3.40.0 đã xong (2026-12-11, D-805), nên backlog của D-802 được mở; chủ repo yêu cầu hợp nhất với các kế hoạch đang có và triển khai (D-807). [Nghiên cứu, số đo gốc và đối chứng](../../research/2026-12-11-context-retrieval.md) · [Sổ quyết định](DECISIONS.md)
+
+## Hợp nhất với các chương trình khác (D-807)
+
+XCE là nhánh đo của chương trình tối ưu chi phí ([PLAN-cost](PLAN-cost-efficiency-2026-12-11.md)), không phải hệ đo hay hệ định tuyến thứ hai: dùng lại sổ lát, KPI theo cửa sổ (T-5509), bộ chạy paired benchmark (T-5510, chỉ mở rộng một biến ở T-5521) và quyết định rollout (T-5511: mặc định giữ cũ, nâng cần số và ADR). Với chương trình kỹ thuật tất định ([PLAN](PLAN-deterministic-engineering-2026-12-10.md)), XCE dùng đồ thị import của T-5403 cho T-5517 và bộ phân tích AST của `xt_guard_profile.py`, nên T-5403 phải merge trước T-5513 (hai bên cùng sửa `xt_guard_profile.py`). Thứ tự thực thi gộp: T-5403, rồi P0 T-5512 đến T-5516 tuần tự (cùng thư mục `scripts/xt_context/`), rồi P1 và P2 theo kết luận của T-5516; chương trình tất định T-5404 trở đi chạy song song với P0 khi `files:` không giao nhau, tối đa ba việc cùng lúc.
 
 ## Phạm vi và điểm dừng
 
