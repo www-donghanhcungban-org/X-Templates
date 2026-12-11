@@ -5,7 +5,7 @@
   "scripts",
   ".claude/hooks"
  ],
- "modules": 74,
+ "modules": 76,
  "sccs": [
   ["scripts/xt.py", "scripts/xt_deploy.py", "scripts/xt_field.py", "scripts/xt_flow.py", "scripts/xt_release_ops.py"]
  ],
@@ -76,6 +76,13 @@
   ["scripts/xt_eng/cost_baseline.py", "scripts/xt_eng/baseline.py", "static"],
   ["scripts/xt_eng/cost_baseline.py", "scripts/xt_flow.py", "static"],
   ["scripts/xt_eng/import_graph.py", "scripts/xt_guard_profile.py", "static"],
+  ["scripts/xt_eng/paired_bench.py", "scripts/xt.py", "static"],
+  ["scripts/xt_eng/paired_bench.py", "scripts/xt_cost_ingest.py", "static"],
+  ["scripts/xt_eng/paired_bench.py", "scripts/xt_eng/__init__.py", "static"],
+  ["scripts/xt_eng/paired_bench.py", "scripts/xt_eng/baseline.py", "static"],
+  ["scripts/xt_eng/paired_bench.py", "scripts/xt_eng/cost_baseline.py", "static"],
+  ["scripts/xt_eng/paired_bench.py", "scripts/xt_eng/tier_report.py", "static"],
+  ["scripts/xt_eng/paired_bench.py", "scripts/xt_flow.py", "static"],
   ["scripts/xt_eng/tier_report.py", "scripts/xt.py", "static"],
   ["scripts/xt_eng/tier_report.py", "scripts/xt_eng/__init__.py", "static"],
   ["scripts/xt_eng/tier_report.py", "scripts/xt_eng/cost_baseline.py", "static"],
@@ -87,6 +94,8 @@
   ["scripts/xt_merge_actor.py", "scripts/xt_merge_intent.py", "static"],
   ["scripts/xt_merge_queue.py", "scripts/xt_merge_intent.py", "static"],
   ["scripts/xt_ops_setup.py", "scripts/xt_distribution.py", "static"],
+  ["scripts/xt_progress.py", "scripts/xt.py", "static"],
+  ["scripts/xt_progress.py", "scripts/xt_cost_ingest.py", "static"],
   ["scripts/xt_release_ops.py", "scripts/xt_flow.py", "deferred"],
   ["scripts/xt_release_ops.py", "scripts/xt_ops_setup.py", "static"],
   ["scripts/xt_resource_baseline.py", "scripts/xt.py", "static"],
