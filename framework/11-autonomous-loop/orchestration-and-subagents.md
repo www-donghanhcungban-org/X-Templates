@@ -102,7 +102,7 @@ cậy thư mục hoặc ngay ở `-p`; thread cloud trong Projects và phiên cl
 `goal` · `acceptance_criteria` (= Gate lệnh máy) · `files_in_scope` · `budget` (maxTurns, thời gian) · `depth` ·
 `granted_scopes` ⊆ phiên chính · `trust_level: untrusted` cho dữ liệu subagent mang về · `report_format` (đã làm ·
 lệnh + exit code · còn treo) · `context_reason` (1/2/3 theo [`AI-AGENTIC-011`](../13-ai-engineering/agentic-systems.md), hoặc
-`topo: parallel` cho `executor`; không có → tự làm (`topo: self`, `LOOP-ORCH-024`)) · `executor_tier` (mặc định/sâu + lý do theo 4 khía cạnh) · `escalation_condition` (mặc định: đỏ 2 lần →
+`topo: parallel` cho `executor`; không có → tự làm (`topo: self`, `LOOP-ORCH-024`)) · `executor_tier` (lý do có cấu trúc, §Phân tầng: đo và đề xuất) · `escalation_condition` (mặc định: đỏ 2 lần →
 tầng sâu; chạm bảo mật/toàn vẹn dữ liệu/đồng thời → tầng sâu ngay; cần quyết định phạm vi/kiến trúc → trả về phiên chính).
 Thiếu `acceptance_criteria` → không giao.
 
@@ -116,6 +116,30 @@ gọi agent đó: không chép lại vào prompt, không sửa thân agent giữ
 `Edit`, gần như không có đọc lặp cùng đoạn khi tệp chưa đổi (2026-12-11, transcript repo khung: 2 448 lần `Read` trong
 thư mục làm việc, đọc lại 39,6 % = phân trang 28,1 % + sau `Edit` 11,5 % + cùng đoạn sau lệnh Bash 1 lần + cùng đoạn không
 đổi 0) — chỉ dẫn ở `executor*.md` nhắm đúng hai chỗ đó.
+
+### Phân tầng: đo và đề xuất (T-5504, CE-04)
+
+`executor_tier` trong prompt giao việc ghi một dòng có cấu trúc, không văn xuôi:
+`tier: mech|default|deep · cause: declared|escalated|override · aspects: <lớp>[, <lớp>…]` — `declared` = `exec:` của
+PLAN, `escalated` = `loop status` trả `escalated: true`, `override` = phiên chính chọn khác PLAN (nêu khía cạnh); lớp
+lấy theo bộ phân loại dưới. Dòng này chỉ ghi lý do, không đổi verdict hay tầng `loop status` trả.
+
+Bộ phân loại tất định `python3 scripts/xt_eng/tier_report.py --project <checkout> [--json]` (chỉ đọc PLAN, sổ lát,
+`runs.jsonl` bằng bộ đọc có sẵn; **chế độ báo cáo**) xếp mỗi task vào lớp theo luật khớp đầu: `no_gate` (thiếu Gate →
+không giao) · `sensitive` (đường dẫn bí mật, xác thực, tiền, mật mã, dữ liệu người dùng — regex làn merge, bắt rộng) ·
+`protected` (cổng/CI, hook, guard, luật agent, schema) · `prior_red` (≥ 2 lần đỏ không phải tầng sâu) · `uncertain` (từ
+khoá của hàng tầng sâu: khảo sát, chưa rõ nguyên nhân, hàng đợi…) · `no_files` (không xét được, không so) · `wide`
+(≥ 8 tệp hay ≥ 4 thư mục mã — ngưỡng tự đặt) · `mech` · `plain`. Năm lớp đầu sau `no_gate` luôn đề xuất tầng sâu và
+**không bao giờ được đề xuất hạ**; lớp còn lại chỉ đề xuất tầng mặc định khi mỗi tầng ≥ 10 task có Gate (`LOOP-ORCH-020`)
+và mặc định xanh lần đầu không thấp hơn sâu quá 5 điểm (D-795) — đề xuất là chữ trong báo cáo, đổi chính sách cần ADR.
+
+Số đo 2026-12-11 (checkout chính, 659 task PLAN, 355 khoản chi sổ lát, 147 task có executor): lần chạy tầng sâu khai sẵn
+68 · chuyển cấp 0 · ghi đè 59. Theo lớp (giao → sâu; xanh lần đầu sâu | mặc định): `protected` 52 → 37 (71 %; 20/23 |
+6/6) · `plain` 40 → 24 (60 %; 9/9 | 5/5) · `no_files` 42 → 40 (toàn ghi đè; 32/32 | 2/2) · `wide` 10 → 8 (5/5 | 2/2) ·
+`sensitive` 2 → 0, `uncertain` 1 → 0. Bất đồng đề xuất × thực tế: 105 cặp, khớp 61, thực tế thấp hơn đề xuất 20 (việc
+protected/rộng chạy ở mặc định hay cơ học), cao hơn 24 (việc thường chạy ở sâu). **Chưa đủ dữ kiện** để đổi mặc định:
+không lớp nào có ≥ 10 task mặc định có Gate; xanh lần đầu đo ở lần `loop record` của phiên chính (gần như mọi task chỉ
+một lần, không thấy lần đỏ bên trong subagent) nên chạm trần ở cả hai tầng. Đo tiếp bằng CE-07 (D-795).
 
 ## Checklist
 
