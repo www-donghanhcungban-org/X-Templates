@@ -3,7 +3,7 @@ title: Điều phối: subagent, worktree, song song, không lồng
 kind: module
 prefix: LOOP-ORCH
 applies_to: [all]
-updated: 2026-12-05
+updated: 2026-12-11
 ---
 
 # Điều phối: subagent, worktree, song song, không lồng
@@ -106,10 +106,21 @@ lệnh + exit code · còn treo) · `context_reason` (1/2/3 theo [`AI-AGENTIC-01
 tầng sâu; chạm bảo mật/toàn vẹn dữ liệu/đồng thời → tầng sâu ngay; cần quyết định phạm vi/kiến trúc → trả về phiên chính).
 Thiếu `acceptance_criteria` → không giao.
 
+**Prompt giao việc chỉ chở phần thay đổi theo task** (T-5505, CE-05), theo thứ tự cố định: (1) mã task + đường dẫn
+SPEC/PLAN (dẫn, không chép) · (2) Gate nguyên văn · (3) tệp trong phạm vi · (4) diff hoặc bằng chứng (đường dẫn evidence,
+40 dòng cuối khi chuyển cấp) · (5) giả thuyết đã loại · (6) lý do tách và chọn tầng (`context_reason`, `executor_tier`).
+Phần tĩnh — `budget` (`maxTurns`), `granted_scopes` (`tools`), `depth`, `trust_level`, `report_format`,
+`escalation_condition` — đã nằm ở frontmatter và thân `.claude/agents/<tên>.md`, là tiền tố ổn định được cache của mọi lần
+gọi agent đó: không chép lại vào prompt, không sửa thân agent giữa vòng (đổi là mất cache). Đo số ở CE-01 (§2.4) và bộ đọc
+`xt_cost_ingest report` (`reads`, `tool_output`): đọc lại trong cùng agent phần lớn là phân trang tệp lớn và đọc lại sau
+`Edit`, gần như không có đọc lặp cùng đoạn khi tệp chưa đổi (2026-12-11, transcript repo khung: 2 448 lần `Read` trong
+thư mục làm việc, đọc lại 39,6 % = phân trang 28,1 % + sau `Edit` 11,5 % + cùng đoạn sau lệnh Bash 1 lần + cùng đoạn không
+đổi 0) — chỉ dẫn ở `executor*.md` nhắm đúng hai chỗ đó.
+
 ## Checklist
 
 - [ ] `LOOP-ORCH-001` **MUST** Chỉ phiên chính điều phối; subagent không gọi subagent (vòng lặp phát triển; sản phẩm agentic theo [`AI-AGENTIC-007`](../13-ai-engineering/agentic-systems.md)). → Kiểm: `.claude/agents/*.md` không có `Agent` trong `tools:` **hoặc** môi trường đặt `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1`. · Nguồn: stored 23 §4.4; Claude Code env-vars
-- [ ] `LOOP-ORCH-002` **MUST@L** Mỗi lần giao việc có gói handoff tối thiểu: mục tiêu, tiêu chí chấp nhận là lệnh máy, file trong phạm vi, ngân sách, phạm vi quyền ⊆ phiên chính. → Kiểm: prompt giao việc chứa đủ 5 trường; thiếu Gate → từ chối giao. · Nguồn: `research/2026-10-13-ai-agent-research.md` §2.3
+- [ ] `LOOP-ORCH-002` **MUST@L** Mỗi lần giao việc có gói handoff tối thiểu: mục tiêu, tiêu chí chấp nhận là lệnh máy, file trong phạm vi, ngân sách, phạm vi quyền ⊆ phiên chính. → Kiểm: prompt giao việc chứa mục tiêu (task + SPEC), Gate và file trong phạm vi; ngân sách và quyền đọc từ frontmatter agent (`maxTurns`, `tools` — §Gói giao việc, T-5505), không chép lại; thiếu Gate → từ chối giao. · Nguồn: `research/2026-10-13-ai-agent-research.md` §2.3
 - [ ] `LOOP-ORCH-003` **MUST** Subagent không được cấp quyền/tool rộng hơn phiên chính và không tự nâng mức tin cậy T0–T4 của hành động. → Kiểm: `xt.py harness-check` exit 0 (lệnh tự viết `python3 -c` bị guard chặn); `tools:` của agent là tập con; hành động T3–T4 trong output subagent bị phiên chính đưa về điểm dừng (`xt.py loop block`). · Nguồn: [`stop-points-and-escalation.md`](stop-points-and-escalation.md)
 - [ ] `LOOP-ORCH-004` **MUST** Kết quả "xanh" do subagent khai chỉ được tick task sau khi phiên chính chạy lại Gate bằng `xt.py loop record`. → Kiểm: `.autopilot/evidence/T-xxx.json` tồn tại cho task đã tick; `loop status` không trả `verify`.
 - [ ] `LOOP-ORCH-005` **MUST@L** Reviewer có **năng lực cao hơn** người viết — agent năng lực cao nhất đã góp vào diff (kể cả `executor-deep` và phiên chính): model bậc cao hơn (Haiku < Sonnet < Opus < Fable), hoặc cùng họ với effort cao hơn (low < medium < high < xhigh < max); khác nhà cung cấp (máy không xếp hạng được) nhận như khác họ; **nới 2026-12-05** (ADR-0131, ADR-0132; D-732, D-733): reviewer ở trần `top-1` của nhà cung cấp (Opus, `gpt-6.2-sol`) effort `high` hoặc `xhigh` (ADR-0110) nhận clean với **mọi** người viết, kể cả phiên chính opus ≥ `high` hay bậc cao nhất — reviewer khai vượt trần vẫn bị từ chối, dưới trần vẫn phải cao hơn người viết; diff chỉ gồm commit của bot tin cậy (Dependabot — `--author-model dependabot[bot]`, máy kiểm trên GitHub tác giả PR và mọi commit không phải merge) thì reviewer chỉ cần có họ model rõ (AUD-XFEAT-039); chỉ có tool đọc + Bash kiểm, không sửa file; reviewer không kết luận được (diff bị cắt, hết ngân sách, thiếu file) trả INCONCLUSIVE, phiên chính ghi `pr reviewed --inconclusive` và giao reviewer khác — không ghi sạch. → Kiểm: `.claude/agents/reviewer.md` có `model:` bậc cao hơn `executor.md`, `reviewer-alt.md` cao hơn `executor-deep.md` (cùng họ thì `effort:` cao hơn), cả hai `tools:` không chứa `Edit`/`Write`; `pr reviewed --clean` với reviewer dưới trần không cao hơn người viết exit 2, với reviewer opus hay `gpt-6.2-sol` ở `high`/`xhigh` exit 0 dù người viết opus/`xhigh` hay Fable (D-161, ADR-0044 — thay "khác họ" của D-045; ADR-0131, ADR-0132).

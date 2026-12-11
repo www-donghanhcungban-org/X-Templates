@@ -6,7 +6,10 @@
 nội dung hội thoại, đường dẫn hay ID phiên thô. Đọc theo dòng, không nạp cả tệp. Chỉ stdlib.
 
 T-5508 (§2.10): sự kiện mang `run_ts` (thời điểm chạy thật từ `timestamp` của dòng) và `provenance.task`; lần chạy không có
-mã task trong mô tả được gán theo nhánh/thư mục làm việc (chỉ trích mã `t<ID>`) rồi theo cửa sổ task của runs.jsonl."""
+mã task trong mô tả được gán theo nhánh/thư mục làm việc (chỉ trích mã `t<ID>`) rồi theo cửa sổ task của runs.jsonl.
+
+T-5505: `report` thêm `reads` (đọc lặp cùng tệp trong một lần chạy, tách phân trang/sau sửa/sau Bash/lặp thật; chỉ đường
+tương đối trong thư mục làm việc, tệp ngoài chỉ đếm) và `tool_output` (cỡ kết quả tool theo bậc); sự kiện sổ không đổi."""
 
 from __future__ import annotations
 
@@ -17,6 +20,7 @@ import hashlib
 import heapq
 import json
 import math
+import posixpath
 import re
 import sys
 import time
@@ -58,6 +62,14 @@ TOOL_RE = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,40}")
 HOST_RE = re.compile(r"[0-9]{1,4}(\.[0-9]{1,6}){1,3}")
 DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 EFFORTS = frozenset(("low", "medium", "high", "xhigh", "max"))
+# T-5505: loại một lần `Read` trong cùng lần chạy — đọc đầu, khác đoạn (phân trang), sau Edit/Write tệp đó, cùng đoạn sau
+# một lệnh Bash (có thể đã đổi), cùng đoạn không đổi gì giữa hai lần (đọc lặp thật); tệp ngoài thư mục làm việc chỉ đếm.
+READ_KINDS = ("first", "paged", "after_edit", "after_bash", "repeat", "outside")
+WINDOW_KEYS = ("offset", "limit", "pages")
+EDIT_TOOLS = frozenset(("Edit", "Write", "MultiEdit", "NotebookEdit"))
+REL_RE = re.compile(r"[A-Za-z0-9._@+-]+(/[A-Za-z0-9._@+-]+){0,15}")
+OUTPUT_BANDS = ((1_000_000, "over_1m"), (10_000, "over_10k"))
+TOP_FILES = 10
 TABLE = Path(__file__).resolve().parent.parent / "framework" / "templates" / "harness" / "model-tiers.json"
 
 
@@ -74,6 +86,9 @@ class Run:
     tool_ids: set[str] = dataclasses.field(default_factory=set)
     result_ids: set[str] = dataclasses.field(default_factory=set)
     tool_chars: int = 0
+    bash_n: int = 0  # số lệnh Bash đã gặp: đọc lặp sau một lệnh Bash có thể là đọc tệp đã đổi (T-5505)
+    read_state: dict[str, dict[tuple[str, ...], int]] = dataclasses.field(default_factory=dict)
+    read_seen: set[str] = dataclasses.field(default_factory=set)
 
     @property
     def code(self) -> str:
@@ -109,6 +124,9 @@ class Scan:
     bad_lines: int = 0
     oversized_lines: int = 0
     unreadable_files: int = 0
+    reads: dict[str, Counter[str]] = dataclasses.field(default_factory=dict)  # vai → loại đọc (READ_KINDS)
+    read_files: dict[str, Counter[str]] = dataclasses.field(default_factory=dict)  # đường tương đối → loại đọc
+    outputs: Counter[str] = dataclasses.field(default_factory=Counter)  # cỡ kết quả tool theo bậc (OUTPUT_BANDS)
 
 
 @dataclasses.dataclass
@@ -233,13 +251,60 @@ def _total(tokens: dict[str, int] | None) -> int:
     return -1 if tokens is None else sum(tokens.values())
 
 
-def _on_tools(content: object, run: Run) -> None:
+def _on_tools(content: object, run: Run, scan: Scan, cwd: object) -> None:
     for block in content if isinstance(content, list) else []:
         if isinstance(block, dict) and block.get("type") == "tool_use":
             bid = str(block.get("id"))
             if bid not in run.tool_ids:
                 run.tool_ids.add(bid)
                 run.tools[_tool(block.get("name"))] += 1
+                _on_input(block.get("name"), block.get("input"), run, scan, cwd)
+
+
+def _on_input(name: object, inp: object, run: Run, scan: Scan, cwd: object) -> None:
+    """Theo dõi đọc tệp trong lần chạy (T-5505). Đường dẫn chỉ giữ trong bộ nhớ; báo cáo chỉ có đường tương đối trong thư
+    mục làm việc (`rel_path`)."""
+    args = inp if isinstance(inp, dict) else {}
+    path = args.get("file_path", args.get("notebook_path"))
+    if name == "Bash":
+        run.bash_n += 1
+    elif name in EDIT_TOOLS and isinstance(path, str):
+        run.read_state.pop(path, None)
+    elif name == "Read":
+        rel = rel_path(path, cwd)
+        kind = "outside" if rel is None else read_kind(run, str(path), tuple(str(args.get(k)) for k in WINDOW_KEYS))
+        scan.reads.setdefault(run.role, Counter())[kind] += 1
+        if rel is not None:
+            scan.read_files.setdefault(rel, Counter())[kind] += 1
+
+
+def rel_path(path: object, cwd: object) -> str | None:
+    """Đường tương đối của tệp trong thư mục làm việc của dòng (tên có ký tự ngoài `REL_RE` → `other`); ngoài thư mục hay
+    thiếu đường tuyệt đối → None."""
+    if not isinstance(path, str) or not isinstance(cwd, str) or not cwd.startswith("/"):
+        return None
+    prefix = cwd.rstrip("/") + "/"
+    if not path.startswith(prefix):
+        return None
+    rel = posixpath.normpath(path[len(prefix) :])
+    if rel.split("/")[0] == "..":
+        return None
+    return rel if len(rel) <= WORKDIR_CAP and REL_RE.fullmatch(rel) else "other"  # tên lạ: vẫn đếm, không in tên
+
+
+def read_kind(run: Run, path: str, window: tuple[str, ...]) -> str:
+    """Loại lần đọc theo READ_KINDS; ghi lại đoạn đã đọc kèm số lệnh Bash lúc đọc."""
+    state = run.read_state.get(path)
+    if state is None:
+        kind = "after_edit" if path in run.read_seen else "first"
+        state = run.read_state[path] = {}
+    elif window in state:
+        kind = "repeat" if state[window] == run.bash_n else "after_bash"
+    else:
+        kind = "paged"
+    state[window] = run.bash_n
+    run.read_seen.add(path)
+    return kind
 
 
 def _on_assistant(rec: Doc, run: Run, scan: Scan) -> None:
@@ -248,7 +313,7 @@ def _on_assistant(rec: Doc, run: Run, scan: Scan) -> None:
     if not isinstance(msg, dict) or not isinstance(mid, str):
         scan.bad_lines += 1
         return
-    _on_tools(msg.get("content"), run)
+    _on_tools(msg.get("content"), run, scan, rec.get("cwd"))
     usage = msg.get("usage")
     standard = isinstance(usage, dict) and usage.get("speed") == "standard" and usage.get("inference_geo") == "global"
     tokens = normalize(usage)
@@ -270,7 +335,7 @@ def _text_len(content: object) -> int:
     return sum(len(b["text"]) for b in items if isinstance(b, dict) and isinstance(b.get("text"), str))
 
 
-def _on_user(rec: Doc, run: Run) -> None:
+def _on_user(rec: Doc, run: Run, scan: Scan) -> None:
     msg = rec.get("message")
     content = msg.get("content") if isinstance(msg, dict) else None
     for block in content if isinstance(content, list) else []:
@@ -278,7 +343,10 @@ def _on_user(rec: Doc, run: Run) -> None:
             tid = str(block.get("tool_use_id"))
             if tid not in run.result_ids:
                 run.result_ids.add(tid)
-                run.tool_chars += _text_len(block.get("content"))
+                size = _text_len(block.get("content"))
+                run.tool_chars += size
+                band = next((name for floor, name in OUTPUT_BANDS if size > floor), "small")
+                scan.outputs.update({"results": 1, "chars": size, f"{band}.results": 1, f"{band}.chars": size})
 
 
 def scan_file(path: Path, run: Run, scan: Scan, cap: int = LINE_CAP) -> None:
@@ -305,7 +373,7 @@ def _on_record(raw: bytes, run: Run, scan: Scan) -> None:
     if kind == "assistant":
         _on_assistant(rec, run, scan)
     elif kind == "user":
-        _on_user(rec, run)
+        _on_user(rec, run, scan)
 
 
 def scan_root(root: Path, settle_s: float, now: float, cap: int = LINE_CAP) -> Scan:
@@ -639,7 +707,44 @@ def report(scan: Scan, grouped: list[Group], prices: Prices, plan: Plan, subscri
         "events_planned_by_provenance": {k: plan.by_prov.get(k, 0) for k in PROVENANCES},
         "by_provenance": by_provenance(grouped, prices, subscription),
         "run_ts_missing": sum(g.first is None for g in grouped),
+        "reads": read_report(scan),
+        "tool_output": output_report(scan.outputs),
     }
+
+
+def _share(part: int, whole: int) -> float | str:
+    return round(part / whole, 6) if whole else "chưa đo"
+
+
+def _read_row(kinds: Counter[str]) -> Doc:
+    inside = sum(kinds[k] for k in READ_KINDS if k != "outside")
+    reread = inside - kinds["first"]
+    row: Doc = {k: kinds[k] for k in READ_KINDS}
+    row.update(in_repo=inside, reread=reread, reread_share=_share(reread, inside))
+    row["repeat_share"] = _share(kinds["repeat"], inside)
+    return row
+
+
+def read_report(scan: Scan) -> Doc:
+    """Đọc lặp trong cùng lần chạy (T-5505): `reread` = lần đọc trong thư mục làm việc trừ lần đọc đầu mỗi (lần chạy,
+    tệp) — cùng định nghĩa CE-01; tách `paged`, `after_edit`, `after_bash`, `repeat` (đọc lặp không đổi gì)."""
+    total: Counter[str] = Counter()
+    for kinds in scan.reads.values():
+        total.update(kinds)
+    top = sorted(scan.read_files.items(), key=lambda kv: (-(kv[1].total() - kv[1]["first"]), kv[0]))[:TOP_FILES]
+    return _read_row(total) | {
+        "by_role": {role: _read_row(kinds) for role, kinds in sorted(scan.reads.items())},
+        "top_files": [{"path": rel, **_read_row(kinds)} for rel, kinds in top],
+    }
+
+
+def output_report(outputs: Counter[str]) -> Doc:
+    """Cỡ `tool_result` ghi trong transcript theo bậc ký tự; phần thật sự vào context chưa xác minh (CE-01 §2.4)."""
+    out: Doc = {"results": outputs["results"], "chars": outputs["chars"]}
+    for _, band in OUTPUT_BANDS:
+        n, chars = outputs[f"{band}.results"], outputs[f"{band}.chars"]
+        out[band] = {"results": n, "chars": chars, "chars_share": _share(chars, outputs["chars"])}
+    return out
 
 
 def by_provenance(grouped: list[Group], prices: Prices, subscription: str | None) -> Doc:
