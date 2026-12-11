@@ -4,7 +4,7 @@
 |---|---|
 | ID tính năng | Mục 12 của đề xuất 2026-11-23 — `T-4008` (SPEC này), `T-4009` (ghi và đọc), `T-4010` (baseline) |
 | Trạng thái | Approved for implementation (phiên chính tự duyệt, ADR-0008; PLAN đã duyệt ở D-544) |
-| Phiên bản | 1.6 (T-5229: §2.6 đã có mã; 1.5, T-5121: nguồn ghi `introduced_by` bằng `--introduced-by` §2.4; 1.4, T-5011: lịch sử xuất §2.7, kết cục lượt `cost` §2.3, mã `partial` §2.4 — schema duyệt ở D-698; 1.3, T-5010: độ phủ loại sự kiện mỗi lát §2.4, `loop record --cost` ghi cả lượt đỏ §2.3; 1.2, T-5228: lớp token cache §2.6; 1.1, T-5215: hợp đồng đo cohort §2.5) |
+| Phiên bản | 1.7 (T-5502: nhập usage từ transcript của host §2.9, bảng giá có lớp cache; 1.6, T-5229: §2.6 đã có mã; 1.5, T-5121: nguồn ghi `introduced_by` bằng `--introduced-by` §2.4; 1.4, T-5011: lịch sử xuất §2.7, kết cục lượt `cost` §2.3, mã `partial` §2.4 — schema duyệt ở D-698; 1.3, T-5010: độ phủ loại sự kiện mỗi lát §2.4, `loop record --cost` ghi cả lượt đỏ §2.3; 1.2, T-5228: lớp token cache §2.6; 1.1, T-5215: hợp đồng đo cohort §2.5) |
 | Luật sẵn có (không chép lại) | `LOOP-ORCH-020` (chỉ tăng agent khi có số), sổ triển khai `docs/ops/DEPLOYS.json`, `xt_flow.report()` |
 | Kế hoạch | [`PLAN-improve-2026-11-23.md`](../autopilot/PLAN-improve-2026-11-23.md) lát 1E |
 
@@ -165,6 +165,75 @@ Một ID replay cùng payload chỉ tính một lần. Giữ nguyên các số �
 hoặc quan hệ gộp usage. Không suy tổng toàn hành trình hay tỷ lệ tiết kiệm từ các đếm này. Không trả ID hoặc nội dung
 usage gốc mới trong khối này.
 
+### 2.9 Nhập usage từ transcript của host (T-5502, CE-02)
+Bổ sung §2.3 (nguồn ghi mới của `cost`), §2.5 (`scope`) và §2.6 (gộp `message.id`); không đổi cách đọc của `xt_flow`. Mã:
+`scripts/xt_cost_ingest.py` (stdlib, vào trình cài và `.pyz`). Số đo dựng trên [CE-01](../../research/2026-12-11-ce01-measurement-inventory.md).
+- **Lệnh**: `python3 scripts/xt_cost_ingest.py report [--json]` (chỉ đọc, in tổng hợp) và `… ingest [--dry-run] [--json]`
+  (ghi `cost` qua `xt.slice_append`, đường ghi chính thức của §2.2; `--dry-run` chỉ đếm). Tuỳ chọn chung `--project DIR`
+  (mặc định thư mục hiện tại), `--transcripts DIR`, `--plan <gói>` (gói thuê bao: `usd` `null`, §2.6), `--settle-minutes N`
+  (mặc định 30). Không gắn vào `xt.py` (trần dòng `LINE_CAPS`); `xt_flow` đọc kết quả như mọi sự kiện `cost`.
+- **Nguồn `transcript`**: thư mục dữ liệu host của dự án, mặc định `~/.claude/projects/<đường dẫn tuyệt đối của --project,
+  mọi ký tự không phải chữ-số thay bằng "-">` (quy tắc quan sát trên máy dev 2026-12-11, tài liệu host chưa mô tả); tệp phiên
+  chính `<phiên>.jsonl`, subagent `<phiên>/subagents/agent-*.jsonl` + `.meta.json` (cả `…/subagents/workflows/<wf>/agent-*.jsonl` của agent trong workflow). Tài liệu host nói định dạng là nội bộ,
+  đổi giữa các bản ([dữ kiện 11/12](../../research/2026-12-11-agent-cost-live-facts.md) §2): bộ đọc chịu dòng hỏng, trường thiếu,
+  trường lạ, kiểu sai — đếm vào `bad_lines`/`usage_missing`, không ném, không coi thiếu là 0.
+- **Chỉ đọc**: `message.usage`, `message.model`, `message.id`, `type`, `version`, `effort`, `isSidechain`, tên tool của khối
+  `tool_use`, **độ dài** văn bản `tool_result`; ở meta: `agentType`, `finished`, `stoppedByUser` và `description` **chỉ để trích
+  `T-NNNN`** bằng regex (mô tả không lưu, không in). Không ghi nội dung hội thoại, prompt, kết quả tool, đường dẫn ngoài repo,
+  ID phiên thô hay tên thư mục dữ liệu host vào sổ, stdout, stderr. Giá trị liệt kê (vai, model, effort, tên tool, bản host) qua
+  regex danh sách trắng; không khớp → `other`; tool MCP gộp thành `mcp`.
+- **Đơn vị đếm là `message.id`** (một lần gọi API): nhiều dòng cùng `message.id` gộp một, lấy usage có tổng lớn nhất (§2.6);
+  một `message.id` thuộc **một** lần chạy agent — lần chạy gặp trước theo thứ tự đường dẫn tệp — nên phiên chính và subagent
+  hay hai tệp của phiên nối lại không đếm trùng.
+- **Lớp**: usage Anthropic chuẩn hoá bằng `xt_slice.normalize_usage` thành `in` (vào không cache), `cr`, `cw5`, `cw1h`, `out`;
+  `rs` để trống (§2.6). Ghi cache có tổng mà thiếu tách TTL → usage của lượt là thiếu (`usage_missing`).
+- **Mỗi sự kiện = một lần chạy agent × model × dải giá**; `ref` = `cost_id` = `tx-` + 20 ký tự đầu SHA-256 của (phiên, tệp agent,
+  model, dải) — ổn định nên `ingest` **luỹ đẳng**: `cost_id` đã có trong sổ thì bỏ qua; hai lần nhập đua nhau vẫn tính một lần
+  khi đọc (§2.4). Chỉ nhập lần chạy **đã đóng** (meta `finished`/`stoppedByUser` là `true`, hoặc tệp không đổi trong
+  `--settle-minutes`): lần chạy còn mở đếm `pending`, lần sau mới ghi. Lần chạy hồi sinh sau khi đã nhập: phần thêm không vào sổ
+  (giới hạn đã biết; tổng ở `report` vẫn đủ).
+- **`data`**: `tokens` (năm lớp), `provider` `anthropic`, `scope` (`main`/`subagent`), `run` (mã agent = 12 ký tự đầu SHA-256 của
+  phiên và tệp, không phải ID thô), `role` (`main` hoặc `agentType` của meta), `model`, `band` (`std`, `long`, `unknown`),
+  `messages`, `usage_missing`, `effort` (`{mức: số message.id}` đọc trên dòng — **mức thực chạy**, xem dưới),
+  `effort_declared_at_ingest` (trường `effort` của `.claude/agents/<vai>.md` **lúc nhập**, có thể khác lúc chạy; không có → `null`),
+  `task`, `host` (bản host lớn nhất gặp trong lần chạy), `tools` (`{tên: số khối tool_use}`) và `tool_result_chars` của cả lần chạy (lặp ở mỗi sự kiện cùng `run`; cộng theo `run`, không theo sự kiện),
+  `provenance` = `{tokens, usd}`, kèm `price` khi định giá được, `plan` khi khai `--plan`, `partial: true` khi `usage_missing` > 0.
+- **`provenance`**: `tokens` = `measured` (mọi lượt có usage) hoặc `unknown` (có lượt thiếu: tổng là phần đo được, kèm
+  `partial`); `usd` = `estimated` (giá bảng × token đo) hoặc `unknown` (model ngoài bảng, dải `unknown`, `--plan`). `unknown`
+  không bao giờ thành 0: sự kiện không có `price` → `xt_flow` báo `unpriced` như §2.4.
+- **Dải giá** (`band`): `std` = giá thường; `long` = Haiku 5.5 khi prompt của lượt (`in + cr + cw5 + cw1h`) > 100.000 token (mỗi
+  lượt xét riêng, theo trang giá); `unknown` = lượt có token mà `usage.speed` khác `standard` hay `inference_geo` khác `global`
+  (fast mode, định tuyến Mỹ — có hệ số riêng, không áp) hoặc thiếu hai trường đó.
+- **Bảng giá**: khối `prices` của [`model-tiers.json`](../../framework/templates/harness/model-tiers.json) (`source`, `as_of`,
+  USD/MTok theo lớp `in`, `cw5`, `cw1h`, `cr`, `out`, dải `long` nếu có). Bản 2026-12-11 đọc từ
+  `https://platform.claude.com/docs/en/about-claude/pricing` (bảng chính + "Additional models"), đối chiếu giá vào/ra với các mục
+  bậc `as_of` 2026-11-24 của cùng tệp (khớp): Fable 5.2 8/10/16/0,20/40 · Opus 5.5 4/5/8/0,20/20 · Sonnet 5.5 2/2,5/4/0,10/10 ·
+  Haiku 5.5 0,10/0,125/0,20/0,01/0,50 (> 100K: 0,50/0,625/1/0,05/2,50) · Fable 5.1 10/12,5/20/0,25/50 · Opus 4.8 5/6,25/10/0,50/25 ·
+  Sonnet 5 2/2,5/4/0,20/10 (thứ tự `in`/`cw5`/`cw1h`/`cr`/`out`). Chỉ khớp ID đúng nguyên văn; ID khác → `unknown`. **Thêm giá**:
+  đọc trang giá chính thức, thêm mục theo ID đầy đủ với đủ năm lớp, đổi `as_of` và `source` của khối, ghi nguồn và ngày vào
+  CHANGELOG; đổi giá không đổi băm bậc (`xt_tiers.canonical` chỉ băm bậc).
+- **Gán task và lát**: `T-NNNN` trích bằng `\bT-[0-9]{3,5}\b` từ `description` của meta subagent; đúng một ID khác nhau → `task`,
+  không có → `unattributed`, nhiều → `ambiguous` (không đoán). Lát = `xt.slice_of` của PLAN chứa task (PLAN của vòng đang chạy,
+  rồi `docs/autopilot/PLAN-*.md`); task không có trong PLAN nào → `unattributed`. Phiên chính không có task → không ghi sổ, chỉ
+  vào `report`. Sự kiện không gán được lát không ghi (sổ là theo lát, §2.2).
+- **Giới hạn đọc**: đọc từng dòng theo luồng, không nạp cả tệp; dòng dài hơn 8 MiB bỏ (đếm `oversized_lines`), meta > 1 MiB bỏ.
+  Không cần đọc đuôi tệp vì `ingest` cần mọi lượt (đọc đuôi là cách cho quan sát nén §SPEC-uacm, việc khác).
+- **`report`** in (stdout JSON với `--json`): tổng token theo lớp, `messages`, `cache_hit_rate` theo mẫu số §2.6 (mẫu số 0 →
+  `chưa đo`), theo `role`, `model`, `effort` theo vai, `host` theo bản, `runs` = `{total, closed, pending, attributed,
+  unattributed, ambiguous}`, `usd_estimated` = `{value, provenance}` (`partial` khi có token chưa định giá), `bad_lines`,
+  `oversized_lines`, `usage_missing`. `ingest` in thêm `written`, `skipped_existing`.
+- **Effort trên dòng transcript (kết luận có số, 2026-12-11)**: đơn vị `message.id`, dữ liệu một máy dev 2026-10-29 → 2026-12-11.
+  Effort trên dòng **trùng effort khai báo ở `.claude/agents` có hiệu lực lúc chạy**, không phải khai báo hiện hành: `executor-deep`
+  khai `high` tới commit đổi sang `medium` (2026-11-27 02:58 UTC) → trước mốc `high` 14.579/14.579, sau mốc `medium` 8.511/8.800
+  (96,7 %); `reviewer-alt` khai `max` → `high` (cùng mốc) → `xhigh` (2026-12-05 05:23 UTC) → lần lượt `max` 11.177/11.177, `high`
+  2.183/2.270 (96,2 %), `xhigh` 4.105/4.105; `reviewer` không khai rồi `high` → `medium` 273/273 rồi `high` 593/711. Phần lệch
+  sau mỗi mốc (289, 87, 118 lượt) **chưa kiểm** nguồn (giả thuyết: checkout chưa cập nhật). Không gắn với bản host: cùng bản
+  2.1.330, `reviewer-alt` có `max` 751 và `high` 201 tách theo mốc ngày. 641/641 lần chạy của bốn vai có một mức duy nhất mọi
+  lượt (mức chốt lúc giao). Vai không khai effort (`executor`) chạy `medium` 2.271, `high` 64 (khớp luật kế thừa của host, chưa
+  đối chiếu từng lượt). Probe có kiểm soát của phiên chính (host 2.1.341): `executor-deep` (khai `medium`, `opus`) → dòng ghi
+  `medium`, `claude-opus-5-5`; `explore` (không khai, `haiku`) → `medium`, `claude-haiku-5-5`. Hệ quả: "lệch" `high` 64,8 % và
+  `max` 69,3 % ở CE-01 §2.3 là so với khai báo **hiện hành**; meta subagent gần như không có `effort` (9/917) nên sổ lấy effort từ dòng.
+
 ## 3. Ca biên (Given/When/Then)
 - Given hai lát chạy song song, When cả hai ghi sự kiện, Then mỗi lát một tệp, không merge conflict ở sổ.
 - Given cùng `cost_id` ghi hai lần (thử lại), Then `cost_usd_per_slice` tính một lần.
@@ -209,6 +278,16 @@ usage gốc mới trong khối này.
   giữa lượt, Then `cancelled`, `exit_code` null.
 - (T-5011) Given một khoản `partial=1`, Then `cost_usd_per_slice` vẫn có giá trị, `null_or_partial` = `partial`.
 
+- (T-5502) Given ba dòng cùng `message.id` trong tệp subagent và cùng `message.id` ở tệp phiên chính, Then `messages` = 1 và
+  token tính một lần ở lần chạy gặp trước.
+- (T-5502) Given model `claude-x-9` ngoài bảng giá, Then sự kiện có `tokens`, không có `price`, `provenance.usd` = `unknown`,
+  `cost_usd_per_slice` = `null` + `unpriced` — không phải 0.
+- (T-5502) Given dòng JSON hỏng, dòng thiếu `usage`, trường lạ, Then đếm `bad_lines`/`usage_missing`, phần còn lại vẫn nhập.
+- (T-5502) Given transcript chưa có lượt nào có token vào, Then `cache_hit_rate` = `chưa đo`.
+- (T-5502) Given `ingest` chạy hai lần, Then lần hai `written` = 0, sổ không có `cost_id` trùng.
+- (T-5502) Given mô tả giao việc chứa `T-1234` và chữ bí mật, Then sổ có `task` = `T-1234`, không có chữ nào khác của mô tả;
+  chuỗi mồi trong nội dung, đường dẫn, ID phiên không xuất hiện ở stdout, stderr hay sổ.
+
 ## 4. Không làm
 - Không đo năng suất từng agent hay xếp hạng người; không gửi số ra ngoài repo.
 - Không thêm bước ghi tay cho agent; không đọc lại API GitHub để dựng lịch sử cũ (baseline là việc của `T-4010`).
@@ -216,4 +295,5 @@ usage gốc mới trong khối này.
 
 ## 5. Kiểm
 - `T-4009`: `python3 -m unittest tests.test_slice_ledger tests.test_factory_metrics` phủ mọi ca ở §3 và mỗi mã `null`.
+- `T-5502`: `python3 -m unittest tests.test_cost_ingest` phủ mọi ca (T-5502) ở §3, 100 % dòng và nhánh của `xt_cost_ingest.py`.
 - `T-4010`: baseline 20 PR theo cùng định nghĩa §2.4, mỗi số kèm lệnh và ngày.
