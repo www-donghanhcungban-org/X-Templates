@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- T-5403 (D-784, D-800; không đổi ID checklist; [SPEC-deterministic-engineering](docs/specs/SPEC-deterministic-engineering.md) lớp kiến trúc): module mới `scripts/xt_eng/import_graph.py` (gói chỉ dùng trong repo khung; không vào trình cài, `.pyz`; đã nằm trong `typecheck`), lập đồ thị import của `scripts/` và `.claude/hooks/` theo loại cạnh (`static`, `deferred`, `optional`, `typing`, `dynamic`), ghi lời gọi `importlib` mà tên không phải hằng thành `unresolved` thay vì bỏ qua, tính SCC tất định và so với đường cơ sở `docs/ops/architecture-baseline.json` (`baseline` sinh, `check` chỉ báo cáo SCC mới và cạnh mới trong SCC cũ, exit 0 — chưa nối cổng, theo D-800). `xt_guard_profile.py` thêm `parse_python` dùng chung với `symbols_for` (không đổi hành vi). Test `tests/test_architecture_graph.py`.
+
 ## [3.40.0] - 2026-12-11
 
 Gồm 203 commit kể từ v3.39.0 (#975–#1182): pha harden của guard (các họ lỗi T-5291…T-5333 và bản sửa T-5336, T-5337), `loop verify` chạy Gate song song (T-5335), chia tải CPU theo nhân bằng ô dùng chung cho `verify`, cổng commit và lệnh test nặng (T-5338, T-5339, ADR-0163, ADR-0164), chương trình đo chi phí agent (sổ lát nhập usage từ transcript, baseline và KPI theo cửa sổ, bộ phân loại tầng chỉ báo cáo, tín hiệu tiến triển chỉ quan sát, bộ chạy paired benchmark chưa chạy thật: T-5502…T-5511, D-789…D-804), công cụ tất định `xt_toil.py` (T-5507), chỉ dẫn executor bỏ đọc lặp và tóm tắt log (T-5505, chỉnh phần Kiểm của `LOOP-ORCH-002`), chốt SPEC chương trình kỹ thuật tất định (T-5401) và sổ audit đóng dấu lại. `maxTurns`, quyền, Gate, D-780/D-781 không đổi; mọi hành vi mới mặc định chỉ quan sát hoặc opt-in.
