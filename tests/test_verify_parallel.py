@@ -1,0 +1,219 @@
+"""T-5335 (D-788): `loop verify` chạy các nhóm Gate cùng lúc (`xt_verify_pool`, `XT_VERIFY_JOBS`).
+
+Gate giả là script bash thật (mỗi Gate một tiến trình con qua `run_gate_shell`) ghi mốc thời gian vào thư mục tạm NGOÀI
+repo (không làm đổi vân tay cây). Chồng thời gian chứng minh bằng hành vi (Gate A chỉ xanh khi thấy Gate B đã xong trong
+lúc A còn chạy) và so mốc tương đối — không ngưỡng giây cứng (`BASE-GATE-005`)."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import threading
+import unittest
+import unittest.mock
+from pathlib import Path
+from typing import Any, Dict, List, Tuple
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import xt
+import xt_verify_pool as vp
+from test_xt_cli import TmpDirCase, run_main
+
+# $1 thư mục mốc · $2 tên · $3 exit · $4 số lượt ngủ 0,1 s · $5 (tuỳ chọn) tên Gate phải xong trước khi hết lượt chờ
+GATE_SH = """set -u
+m="$1"; date +%s%N > "$m/$2.start"; echo "gate $2"
+i=0
+while [ "$i" -lt "$4" ]; do
+  if [ -n "${5:-}" ] && [ -e "$m/$5.end" ]; then break; fi
+  sleep 0.1; i=$((i + 1))
+done
+date +%s%N > "$m/$2.end"
+if [ -n "${5:-}" ] && [ ! -e "$m/$5.end" ]; then exit 7; fi
+exit "$3"
+"""
+
+
+class PoolUnitTest(unittest.TestCase):
+    """Hàm thuần của `xt_verify_pool`: số luồng, thứ tự, lỗi."""
+
+    def test_default_jobs_half_of_cpus_at_least_one(self) -> None:
+        for cpus, want in ((None, 1), (1, 1), (2, 1), (18, 9), (7, 3)):
+            with unittest.mock.patch.object(os, "cpu_count", return_value=cpus):
+                self.assertEqual(vp.default_jobs(), want, cpus)
+
+    def test_verify_jobs_env(self) -> None:
+        with unittest.mock.patch.object(os, "cpu_count", return_value=18):
+            self.assertEqual(vp.verify_jobs({}), 9)
+            with unittest.mock.patch.dict(os.environ, {vp.ENV: "3"}):
+                self.assertEqual(vp.verify_jobs(), 3)
+            with unittest.mock.patch.dict(os.environ, {}, clear=True):
+                self.assertEqual(vp.verify_jobs(), 9)
+        self.assertEqual(vp.verify_jobs({vp.ENV: "1"}), 1)
+        self.assertEqual(vp.verify_jobs({vp.ENV: " 12 "}), 12)
+        for bad in ("0", "-2", "abc", "", "1.5"):
+            with unittest.mock.patch("sys.stderr") as err:
+                self.assertIsNone(vp.verify_jobs({vp.ENV: bad}), bad)
+            text = "".join(c.args[0] for c in err.write.call_args_list)
+            self.assertIn("XT_VERIFY_JOBS phải là số nguyên dương", text)
+
+    def test_ordered_sequential_runs_in_calling_thread(self) -> None:
+        me = threading.get_ident()
+        for jobs, items in ((1, [1, 2, 3]), (8, [5]), (4, [])):
+            got = list(vp.ordered(lambda x: (x, threading.get_ident()), items, jobs))
+            self.assertEqual(got, [(x, me) for x in items])
+
+    def test_ordered_parallel_keeps_order_when_later_item_finishes_first(self) -> None:
+        second_done = threading.Event()
+        finished: List[int] = []
+
+        def work(x: int) -> Tuple[int, int]:
+            if x == 0:  # chỉ xong khi phần tử 1 đã xong — tuần tự thì hết lượt chờ và trả cờ False
+                self.assertTrue(second_done.wait(30))
+            finished.append(x)
+            if x == 1:
+                second_done.set()
+            return x, threading.get_ident()
+
+        got = list(vp.ordered(work, [0, 1, 2], 3))
+        self.assertEqual([x for x, _ in got], [0, 1, 2])
+        self.assertLess(finished.index(1), finished.index(0))
+        self.assertNotIn(threading.get_ident(), {t for _, t in got})
+
+    def test_ordered_reraises_error_at_its_position(self) -> None:
+        def work(x: int) -> int:
+            if x == 1:
+                raise ValueError("hỏng")
+            return x
+
+        for jobs in (1, 3):
+            seen: List[int] = []
+            with self.assertRaisesRegex(ValueError, "hỏng"):
+                for x in vp.ordered(work, [0, 1, 2], jobs):
+                    seen.append(x)
+            self.assertEqual(seen, [0], jobs)
+
+    def test_collect_prints_lines_in_order(self) -> None:
+        with unittest.mock.patch("builtins.print") as out:
+            got = vp.collect(lambda x: ({"n": x}, f"dòng {x}"), [2, 0, 1], 3)
+        self.assertEqual(got, [{"n": 2}, {"n": 0}, {"n": 1}])
+        self.assertEqual([c.args[0] for c in out.call_args_list], ["dòng 2", "dòng 0", "dòng 1"])
+
+
+class VerifyParallelTest(TmpDirCase):
+    """`loop verify` thật trên repo tạm: song song cho cùng kết quả với tuần tự, giữ thứ tự, chạy chồng thời gian."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.repo, self.marks = self.tmp / "repo", self.tmp / "marks"
+        self.repo.mkdir()
+        self.marks.mkdir()
+        self.script = self.tmp / "gate.sh"
+        self.script.write_text(GATE_SH, encoding="utf-8")
+        env = {"CLAUDE_PROJECT_DIR": str(self.repo), "XT_RECORD_TIMEOUT": "60"}
+        self.enterContext(unittest.mock.patch.dict(os.environ, env))
+        os.environ.pop(vp.ENV, None)
+        for args in (["init", "-q", "-b", "main"], ["commit", "-q", "--allow-empty", "-m", "c"]):
+            subprocess.run(
+                ["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+                check=True,
+                capture_output=True,
+            )
+
+    def gate(self, name: str, code: int = 0, ticks: int = 0, after: str = "") -> str:
+        return f"bash {self.script} {self.marks} {name} {code} {ticks} {after}".rstrip()
+
+    def init(self, gates: List[Tuple[str, str]]) -> None:
+        plan = "".join(f"- [x] `{tid}` việc — Gate: `{g}`\n" for tid, g in gates)
+        (self.repo / "docs" / "autopilot").mkdir(parents=True, exist_ok=True)
+        (self.repo / "docs" / "autopilot" / "PLAN.md").write_text(plan, encoding="utf-8")
+        subprocess.run(["git", "-C", str(self.repo), "add", "-A"], check=True)
+        subprocess.run(
+            ["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+            + ["commit", "-q", "-m", "plan"],
+            check=True,
+        )
+        self.assertEqual(run_main("loop", "init", "--force")[0], 0)
+
+    def verify(self, jobs: str, *args: str) -> Tuple[int, List[str], Dict[str, Any]]:
+        for f in self.marks.iterdir():
+            f.unlink()
+        with unittest.mock.patch.dict(os.environ, {vp.ENV: jobs}):
+            rc, out, err = run_main("loop", "verify", *args)
+        rec = json.loads((self.repo / ".autopilot" / "verified.json").read_text(encoding="utf-8"))
+        return rc, [ln for ln in out.splitlines() if ln.startswith("[xt] verify ")], rec
+
+    def stamp(self, name: str, edge: str) -> int:
+        return int((self.marks / f"{name}.{edge}").read_text(encoding="utf-8"))
+
+    def test_parallel_matches_sequential_exit_kept_timeout(self) -> None:
+        os.environ["XT_RECORD_TIMEOUT"] = "3"
+        self.init(
+            [
+                ("T-001", self.gate("a")),
+                ("T-002", self.gate("b", 3)),
+                ("T-003", self.gate("c")),  # giữ: evidence khớp (giả lập) → không chạy
+                ("T-004", self.gate("d", 0, 600)),  # quá giờ → 124
+                ("T-005", self.gate("e", 0) + " && echo 'Ran 0 tests'"),  # xanh giả → 5
+                ("T-006", self.gate("a")),  # cùng lệnh T-001: một lần
+                ("T-007", self.gate("f", 1)),
+            ]
+        )
+
+        def stale(t: Dict[str, Any], base: Path) -> str:
+            return "" if t["id"] == "T-003" else "evidence cũ"
+
+        runs = {}
+        for jobs in ("1", "4"):
+            with unittest.mock.patch.object(xt, "evidence_stale", side_effect=stale):
+                runs[jobs] = self.verify(jobs)
+            self.assertFalse((self.marks / "c.start").exists(), jobs)
+        (rc1, lines1, rec1), (rc4, lines4, rec4) = runs["1"], runs["4"]
+        self.assertEqual((rc1, rc4), (1, 1))
+        self.assertEqual(lines1, lines4)
+        self.assertEqual(
+            [(r["task"], r["exit_code"], r.get("kept", False)) for r in rec4["results"]],
+            [("T-001", 0, False), ("T-002", 3, False), ("T-003", 0, True), ("T-004", 124, False)]
+            + [("T-005", 5, False), ("T-007", 1, False)],
+        )
+        for key in ("results", "stable", "ok", "mode", "fingerprint", "blueprint", "gate_floor", "gate_floor_runs"):
+            self.assertEqual(rec1[key], rec4[key], key)
+        self.assertEqual((rec4["stable"], rec4["ok"], rec4["mode"]), (True, False, "changed"))
+
+    def test_parallel_overlaps_and_prints_in_task_order(self) -> None:
+        # T-001 chỉ xanh khi T-002 xong trong lúc nó còn chờ (≤ 300 lượt 0,1 s) — chỉ được khi hai Gate chạy cùng lúc.
+        self.init([("T-001", self.gate("slow", 0, 300, "fast")), ("T-002", self.gate("fast", 0, 2))])
+        rc, lines, rec = self.verify("2", "--all")
+        self.assertEqual(rc, 0, lines)
+        self.assertEqual(lines, ["[xt] verify T-001: exit 0 (--all)", "[xt] verify T-002: exit 0 (--all)"])
+        self.assertEqual([r["task"] for r in rec["results"]], ["T-001", "T-002"])
+        self.assertTrue(rec["ok"] and rec["stable"] and rec["mode"] == "all")
+        # khoảng chạy chồng nhau: mỗi Gate bắt đầu trước khi Gate kia kết thúc; nhanh xong trước chậm
+        self.assertLess(self.stamp("slow", "start"), self.stamp("fast", "end"))
+        self.assertLess(self.stamp("fast", "start"), self.stamp("slow", "end"))
+        self.assertLess(self.stamp("fast", "end"), self.stamp("slow", "end"))
+
+    def test_jobs_1_runs_one_after_another(self) -> None:
+        self.init([("T-001", self.gate("slow", 0, 5, "fast")), ("T-002", self.gate("fast", 0, 1))])
+        rc, lines, rec = self.verify("1", "--all")
+        self.assertEqual(rc, 1)
+        self.assertEqual(lines, ["[xt] verify T-001: exit 7 (--all)", "[xt] verify T-002: exit 0 (--all)"])
+        self.assertEqual([r["exit_code"] for r in rec["results"]], [7, 0])
+        self.assertLessEqual(self.stamp("slow", "end"), self.stamp("fast", "start"))
+
+    def test_invalid_jobs_exit_2_runs_nothing(self) -> None:
+        self.init([("T-001", self.gate("a"))])
+        for bad in ("0", "-1", "abc", ""):
+            with unittest.mock.patch.dict(os.environ, {vp.ENV: bad}):
+                rc, out, err = run_main("loop", "verify", "--all")
+            self.assertEqual((rc, out), (2, ""), bad)
+            self.assertIn("XT_VERIFY_JOBS phải là số nguyên dương", err)
+            self.assertFalse((self.repo / ".autopilot" / "verified.json").exists())
+            self.assertFalse((self.marks / "a.start").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -2270,6 +2270,13 @@
 - Lý do (tiêu chí chất lượng cuối): Cả hai đều là giới hạn đã ghi trong docstring hoặc ADR từ trước, cần nguồn nhiễm do chính kẻ viết lệnh dựng sẵn (biến k phải mang giá trị nhiễm) nên rủi ro thấp hơn các lỗ vừa sửa; phương án sửa ngay làm đỏ tests.test_adapters.test_config_env_hooks_path_denied (3 literal ghim mã NO_VERIFY) và phải đổi kỳ vọng ngoài files của task, cần đo chặn oan riêng. Sổ vẫn có chủ và hạn nên không giấu rủi ro. Tiêu chí 2 và 3: giữ đường lùi, đơn giản; sửa trong đợt hạn 2027-01-21.
 - Đường lùi: Mở task sửa riêng khi chủ yêu cầu hoặc khi tái hiện được với nguồn nhiễm thật
 
+### D-788 · 2026-12-10T22:48:24+00:00 · Làm sao chạy song song các Gate nặng của loop verify --all (đang tuần tự, hơn 1 giờ trên máy 18 nhân gần như rảnh)?
+
+- Phương án: (1) Chạy các nhóm Gate cần chạy lại cùng lúc bằng một bể luồng (mỗi Gate vẫn một tiến trình con, cùng timeout), số luồng đặt qua XT_VERIFY_JOBS, mặc định theo số nhân, 1 = tuần tự như cũ · (2) Giữ tuần tự, chỉ chạy nhiều loop record riêng ở main
+- Chọn: Chạy các nhóm Gate cần chạy lại cùng lúc bằng một bể luồng (mỗi Gate vẫn một tiến trình con, cùng timeout), số luồng đặt qua XT_VERIFY_JOBS, mặc định theo số nhân, 1 = tuần tự như cũ
+- Lý do (tiêu chí chất lượng cuối): Chủ repo 2026-12-10 đã chốt chạy các tác vụ nặng song song tối đa. verify tuần tự là nút thắt lớn nhất của vòng và của 28 task tiếp theo. Giữ nguyên kết quả và thứ tự in, vẫn kiểm cây không đổi (stable) và ghi verified.json như cũ; phương án 2 không đổi được kiểm lại cuối mà Stop hook đòi. Tiêu chí 4 trải nghiệm cuối và 5 tốc độ chỉ phá hòa, nhưng ở đây hai phương án ngang an toàn nên tốc độ quyết.
+- Đường lùi: Đặt XT_VERIFY_JOBS=1 hoặc revert PR
+
 ### D-789 · 2026-12-11T00:03:25+00:00 · Mở chương trình tối ưu chi phí agent (CE-01…08 của research/2026-12-11-agent-cost-efficiency-plan.md) khi nào và theo thứ tự nào, khi số đo CE-01 cho thấy sổ lát có 0 sự kiện chi phí?
 
 - Phương án: (1) Mở ngay CE-02…06 (chỉ fixture, dữ liệu cục bộ, không tiêu ngân sách), CE-02 đi đầu để đưa usage vào sổ lát và nối lần chạy agent với task; CE-07/08 chờ chủ duyệt ngân sách · (2) Chờ cổng ký harden rồi mới mở như kế hoạch §7
