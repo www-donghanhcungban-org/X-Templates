@@ -309,7 +309,7 @@ class PriceTest(Fixture):
         _, out, _ = self.call("ingest")
         data = self.costs()[0]["data"]
         self.assertNotIn("price", data)
-        self.assertEqual(data["provenance"], {"tokens": "measured", "usd": "unknown"})
+        self.assertEqual(data["provenance"], {"tokens": "measured", "usd": "unknown", "task": "direct"})
         self.assertEqual(out["usd_estimated"], {"value": None, "provenance": "unknown"})
         self.assertEqual(xt_flow.cost_per_slice(xt_slice.events(xt, self.base)), (None, "unpriced"))
 
@@ -330,7 +330,8 @@ class PriceTest(Fixture):
         self.assertEqual((data["messages"], data["usage_missing"], data["partial"]), (2, 1, True))
         self.assertEqual(data["effort"], {"medium": 2})
         self.assertEqual(data["effort_declared_at_ingest"], "medium")
-        self.assertEqual(data["provenance"], {"tokens": "unknown", "usd": "estimated"})
+        self.assertEqual(data["provenance"], {"tokens": "unknown", "usd": "estimated", "task": "direct"})
+        self.assertNotIn("run_ts", data)  # fixture không có `timestamp`: không đoán, không thay bằng `at`
         self.assertEqual(data["price"]["as_of"], "2026-12-11")
         self.assertRegex(data["run"], r"^[0-9a-f]{12}$")
         usd, why = xt_flow.cost_per_slice(xt_slice.events(xt, self.base))
@@ -506,6 +507,164 @@ class IngestTest(Fixture):
             code = ci.main(["report", "--project", str(self.base), "--transcripts", str(self.root)])
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out.getvalue())["prices"]["as_of"], "2026-12-11")
+
+
+def ts(hhmm: str, day: str = "2026-12-11", zone: str = "Z") -> str:
+    return f"{day}T{hhmm}:00.123{zone}"
+
+
+def at(hhmm: str) -> str:
+    return f"2026-12-11T{hhmm}:00+00:00"
+
+
+class WorkdirTest(Fixture):
+    """T-5508 (§2.10): `run_ts`, gán theo nhánh/thư mục làm việc và cửa sổ runs.jsonl, mơ hồ không ép, không rò."""
+
+    def runs(self) -> None:
+        rows = [
+            {"task": "T-0010", "exit_code": 0, "started": at("08:00"), "finished": at("08:10")},
+            {"task": "T-0010", "exit_code": 1, "started": at("09:00"), "finished": at("09:05")},  # sau xanh: không nới
+            {"task": "T-0011", "exit_code": 1, "started": at("08:05"), "finished": at("08:20")},
+            {"task": "T-0011", "exit_code": 0, "finished": at("08:30")},  # thiếu `started`: lấy `finished`
+            {"task": "T-0099", "exit_code": 1, "started": at("10:00"), "finished": at("10:10")},  # chưa xanh
+            {"task": "T-0099", "exit_code": 1, "started": at("10:20"), "finished": at("10:40")},
+            {"task": "T-0012", "exit_code": 0, "finished": "không phải ngày"},
+            {"task": "X-1", "exit_code": 0, "finished": at("08:00")},
+        ]
+        state = xt.state_dir(self.base)
+        state.mkdir(exist_ok=True)
+        (state / "runs.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+
+    def test_windows_from_runs(self):
+        self.runs()
+        wins = ci.task_windows(xt.read_runs(self.base))
+        got = [(w.task, w.start.strftime("%H:%M"), w.end.strftime("%H:%M")) for w in wins]
+        self.assertEqual(
+            got, [("T-0010", "08:00", "08:10"), ("T-0011", "08:05", "08:30"), ("T-0099", "10:00", "10:40")]
+        )
+        self.assertEqual(ci.task_windows([{"task": 5, "finished": at("08:00")}]), [])
+
+    def test_covering_inclusive_bounds_and_sweep(self):
+        self.runs()
+        wins = ci.task_windows(xt.read_runs(self.base))
+        times = [xt._deploy_utc(at(h)) for h in ("07:59", "08:00", "08:07", "08:25", "08:30", "08:31", "10:40")]
+        cover = ci.covering([t for t in times if t is not None], wins)
+        self.assertEqual(
+            [sorted(cover[t]) for t in times if t is not None],
+            [[], ["T-0010"], ["T-0010", "T-0011"], ["T-0011"], ["T-0011"], [], ["T-0099"]],
+        )
+
+    def test_run_ts_first_last_and_non_utc_ignored(self):
+        rows = [
+            assistant("m1", usage(), timestamp=ts("09:30")),
+            assistant("m1", usage(), timestamp=ts("09:00")),
+            assistant("m2", usage(), timestamp=ts("09:10", zone="+07:00")),  # không phải UTC: bỏ
+            assistant("m3", usage()),
+        ]
+        self.sub("a", rows, {"agentType": "executor", "description": "T-0010", "finished": True})
+        self.call("ingest")
+        (event,) = self.costs()
+        self.assertEqual(
+            event["data"]["run_ts"],
+            {"first": "2026-12-11T09:00:00.123000+00:00", "last": "2026-12-11T09:30:00.123000+00:00"},
+        )
+
+    def test_branch_attribution_writes_only_task_code(self):
+        rows = [
+            assistant("m1", usage(), gitBranch=f"feat/{CANARY}-t0011", cwd=f"/w/{CANARY}/t0011", timestamp=ts("12:00")),
+            assistant("m2", usage(), gitBranch="main", cwd=f"/w/{CANARY}/T-0011/scripts", timestamp=ts("12:05")),
+        ]
+        dump(self.root / f"{SESSION}.jsonl", rows)
+        code, out, text = self.call("ingest", now=10**12)
+        self.assertEqual(code, 0)
+        (event,) = self.costs()
+        data = event["data"]
+        self.assertEqual(
+            (event["slice"], data["task"], data["provenance"]["task"]), ("PLAN-x/T-0010", "T-0011", "branch")
+        )
+        self.assertEqual((data["scope"], data["messages"]), ("main", 2))
+        self.assertEqual(out["events_planned_by_provenance"], {"direct": 0, "branch": 1, "window": 0})
+        self.assertEqual(out["by_provenance"]["branch"]["runs"], 1)
+        for leak in (CANARY, "feat/", "/w/", "scripts"):
+            self.assertNotIn(leak, text)
+            self.assertNotIn(leak, self.written_text())
+
+    def test_direct_not_overridden_and_cost_id_unchanged(self):
+        rows = [assistant("m1", usage(), gitBranch="fix/t0011-x", timestamp=ts("08:07"))]
+        path = self.sub("d", rows, {"agentType": "executor", "description": "Làm T-0010", "finished": True})
+        self.runs()
+        self.call("ingest")
+        (event,) = self.costs()
+        self.assertEqual((event["data"]["task"], event["data"]["provenance"]["task"]), ("T-0010", "direct"))
+        run = ci.Run(path.relative_to(self.root).as_posix(), "executor", "subagent", frozenset({"T-0010"}), True)
+        self.assertEqual(event["ref"], ci.Group(run, "claude-opus-5-5", "std", prov="direct", task="T-0010").cost_id)
+        self.assertEqual(event["ref"], ci.Group(run, "claude-opus-5-5", "std").cost_id)  # công thức §2.9
+
+    def test_ambiguous_is_not_split_and_window_attributes(self):
+        self.runs()
+        rows = [
+            assistant("a1", usage(), gitBranch="feat/x-t0010", cwd="/w/t0011", timestamp=ts("12:00")),  # hai mã
+            assistant("a2", usage(), timestamp=ts("08:07")),  # hai cửa sổ chồng
+            assistant("a3", usage(), gitBranch="feat/x-t0010", timestamp=ts("08:25")),  # nhánh A, cửa sổ B
+            assistant("w1", usage(out=7), timestamp=ts("08:25")),
+            assistant("w2", usage(out=7), timestamp=at("08:30")),  # đúng biên đóng: tính
+            assistant("n1", usage(), timestamp=ts("08:31")),
+            assistant("n2", usage()),
+            assistant("b1", usage(), gitBranch="feat/x-t0010", timestamp=ts("08:03")),  # nhánh A, cửa sổ A
+            assistant("o1", usage(), timestamp=ts("10:30")),  # cửa sổ task chưa xanh, ngoài PLAN: không ghi
+        ]
+        dump(self.root / f"{SESSION}.jsonl", rows)
+        _, out, _ = self.call("ingest", now=10**12)
+        got = sorted((e["data"]["provenance"]["task"], e["data"]["task"], e["data"]["messages"]) for e in self.costs())
+        self.assertEqual(got, [("branch", "T-0010", 1), ("window", "T-0011", 2)])
+        prov = out["by_provenance"]
+        self.assertEqual((prov["ambiguous"]["groups"], prov["none"]["groups"], prov["window"]["groups"]), (1, 1, 2))
+        self.assertEqual(prov["ambiguous"]["tokens"], 9)
+        self.assertEqual(out["run_ts_missing"], 0)  # n2 không có thời điểm nhưng nhóm `none` có n1
+        self.assertEqual(out["written"], 2)
+
+    def test_old_event_without_run_ts_is_not_rewritten(self):
+        self.sub(
+            "a", [assistant("m1", usage(), timestamp=ts("09:00"))], {"agentType": "executor", "description": "T-0010"}
+        )
+        sid, cid, data = self.planned()
+        old = {k: v for k, v in data.items() if k != "run_ts"}
+        self.assertTrue(xt.slice_append(self.base, sid, "cost", ci.SOURCE, cid, old))
+        _, out, _ = self.call("ingest", dry_run=True, now=10**12)
+        self.assertEqual(out["existing_without_run_ts"], 1)
+        _, out, _ = self.call("ingest", now=10**12)
+        self.assertEqual((out["written"], out["skipped_existing"], out["existing_without_run_ts"]), (0, 1, 1))
+        self.assertEqual(len(self.costs()), 1)
+        self.assertNotIn("run_ts", self.costs()[0]["data"])  # sổ chỉ thêm: không sửa tại chỗ
+        self.assertTrue(xt.slice_append(self.base, sid, "cost", ci.SOURCE, cid, data))  # lặp có `run_ts` (đua)
+        self.assertTrue(xt.slice_append(self.base, sid, "merged", "pr next", "7", {"merge_sha": "a" * 40}))
+        self.assertEqual(ci.ledger_costs(self.base), {cid: True})
+
+    def planned(self) -> tuple[str, str, dict]:
+        scan = ci.scan_root(self.root, 0.0, 10**12)
+        prices = ci.load_prices(self.prices_file)
+        grouped = ci.groups(scan, prices)
+        (event,) = ci.plan_writes(self.base, scan, grouped, prices, None).events
+        return event
+
+    def test_concurrent_ingest_counts_once(self):
+        """Hai `ingest` chạy cùng lúc: đọc lại mỗi `cost_id` một lần (§2.4), tổng tiền không nhân đôi."""
+        self.standard()
+        rows = [assistant("m9", usage(out=3), gitBranch="feat/x-t0011", timestamp=ts("12:00"))]
+        dump(self.root / f"{SESSION}-2.jsonl", rows)
+        os.utime(self.root / f"{SESSION}-2.jsonl", (0, 0))
+        os.utime(self.root / f"{SESSION}.jsonl", (0, 0))
+        cmd = [sys.executable, str(ROOT / "scripts" / "xt_cost_ingest.py"), "ingest", "--json"]
+        cmd += ["--project", str(self.base), "--transcripts", str(self.root), "--prices", str(self.prices_file)]
+        procs = [subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(2)]
+        outs = [p.communicate(timeout=60) for p in procs]
+        self.assertEqual([p.returncode for p in procs], [0, 0], outs)
+        for so, se in outs:
+            self.assertNotIn(CANARY, so + se)
+        refs = [e["ref"] for e in self.costs()]
+        self.assertEqual(len(set(refs)), 2)  # direct T-0010 (subagent) và branch T-0011 (phiên thứ hai)
+        events = xt_slice.events(xt, self.base)
+        self.assertEqual(len(xt_flow._costs(events)), len(set(refs)))
 
 
 if __name__ == "__main__":
