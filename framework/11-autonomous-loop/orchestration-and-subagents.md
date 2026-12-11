@@ -141,6 +141,24 @@ protected/rộng chạy ở mặc định hay cơ học), cao hơn 24 (việc th
 không lớp nào có ≥ 10 task mặc định có Gate; xanh lần đầu đo ở lần `loop record` của phiên chính (gần như mọi task chỉ
 một lần, không thấy lần đỏ bên trong subagent) nên chạm trần ở cả hai tầng. Đo tiếp bằng CE-07 (D-795).
 
+### Trạng thái rollout các biến tối ưu chi phí (T-5511, CE-08, D-804)
+
+Chưa có lượt paired benchmark nào được chạy (T-5510 mới dựng bộ chạy, 0 USD đã tiêu; kết quả ở
+`docs/ops/COST-BENCH.md` của repo khung là "chưa chạy"), nên **không biến nào được nâng mặc định**: không số thì giữ
+hành vi cũ (`LOOP-ORCH-020`). Mỗi biến có công tắc lùi riêng, mặc định `maxTurns`, quyền, Gate, FIFO, D-780/D-781 và audit
+cuối pha không đổi, dự án đích không đổi hành vi khi chưa bật (D-610, không canary hay nâng hàng loạt khi chưa có chủ duyệt).
+
+| Biến | Trạng thái | Công tắc lùi |
+|---|---|---|
+| Tầng sâu theo bộ phân loại (T-5504) | chỉ báo cáo, không đổi tầng thực tế | không dùng `tier_report.py` |
+| Đọc lặp và tóm tắt log (T-5505) | chỉ dẫn trong `executor*.md`, đã có hiệu lực | hoàn tác hai quy tắc và mục Gói giao việc |
+| Tín hiệu tiến triển (T-5506) | `XT_PROGRESS_SIGNALS=observe` (chỉ ghi sổ); `warn` opt-in | `XT_PROGRESS_SIGNALS=off` |
+| Công cụ tất định (T-5507) | lệnh opt-in `xt_toil.py`, không nối vào luật hay skill | không gọi |
+
+Nâng một biến lên mặc định cần: số từ CE-07 trong trần đã duyệt (D-795), biến đạt tiêu chí §6 (chi phí giảm, Gate xanh lần
+đầu không giảm quá 5 điểm, không lỗi critical mới), rồi ADR. Lỗi critical hay mất bằng chứng thì tắt công tắc, quay về mặc
+định cũ, sửa và chạy lại Gate.
+
 ## Checklist
 
 - [ ] `LOOP-ORCH-001` **MUST** Chỉ phiên chính điều phối; subagent không gọi subagent (vòng lặp phát triển; sản phẩm agentic theo [`AI-AGENTIC-007`](../13-ai-engineering/agentic-systems.md)). → Kiểm: `.claude/agents/*.md` không có `Agent` trong `tools:` **hoặc** môi trường đặt `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1`. · Nguồn: stored 23 §4.4; Claude Code env-vars
