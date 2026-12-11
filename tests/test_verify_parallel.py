@@ -35,7 +35,8 @@ while [ "$i" -lt "$4" ]; do
   if [ -n "${5:-}" ] && [ -e "$m/$5.end" ]; then break; fi
   sleep 0.1; i=$((i + 1))
 done
-date +%s%N > "$m/$2.end"
+t=$(date +%s%N)  # đóng dấu TRƯỚC khi tạo tệp: `date > tệp` tạo tệp trước, Gate chờ thấy tệp sớm hơn dấu của chính nó
+echo "$t" > "$m/$2.end"
 if [ -n "${5:-}" ] && [ ! -e "$m/$5.end" ]; then exit 7; fi
 exit "$3"
 """

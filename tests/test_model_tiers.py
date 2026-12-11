@@ -136,6 +136,18 @@ class ModelTiersTest(unittest.TestCase):
                 self.assertIn("hai lệnh Bash riêng", AGENTS[name])
                 self.assertIn("lượt ≤ 4 phút", AGENTS[name])
 
+    def test_executors_pin_no_reread_and_long_log_summary(self):
+        # T-5505 (CE-05): bỏ đọc lại tệp chưa đổi trừ phân trang; output dài ghi log cục bộ, báo exit code + số dòng bỏ
+        # + đường dẫn; nối vào log cổng commit đỏ (T-5039). Tầng sâu dẫn đủ 11 quy tắc của `executor`.
+        executor = AGENTS["executor"]
+        for line in ("Không đọc lại tệp chưa đổi", "phân trang", "exit code, số dòng log", "xt-commit-gate.log"):
+            self.assertIn(line, executor)
+        self.assertEqual(len(re.findall(r"^\d+\. ", executor.split("---", 2)[2], re.M)), 11)
+        self.assertIn("làm đúng 11 quy tắc", AGENTS["executor-deep"])
+        mech = AGENTS["executor-mech"]
+        self.assertIn("Không đọc lại đoạn đã đọc khi tệp chưa đổi", mech)
+        self.assertIn("số dòng bị bỏ và đường dẫn log", mech)
+
     def test_codex_mirror_has_every_agent(self):
         mirror = {p.stem for p in (ROOT / ".codex" / "agents").glob("*.toml")}
         self.assertEqual(mirror, set(AGENTS))
