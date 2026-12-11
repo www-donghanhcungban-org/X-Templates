@@ -2395,3 +2395,17 @@
 - Chọn: 3.40.0 (minor: thêm công cụ, sổ chi phí, chia tải CPU, chỉnh Kiểm LOOP-ORCH-002), theo bốn PR như 3.39.0: cắt bản kèm GO-NO-GO, dời mốc và điền subject, agent ký (release_signoff: agent, ADR-0074), ghi PROGRESS
 - Lý do (tiêu chí chất lượng cuối): Chủ repo yêu cầu ký phát hành sau khi xong kế hoạch. Thay đổi gồm công cụ mới (xt_slots, xt_verify_pool, xt_cost_ingest, xt_toil, tier_report, paired_bench, xt_progress), biến môi trường mới và chỉnh phần Kiểm của LOOP-ORCH-002 đổi cách dự án đích đọc mục, nên theo SemVer và conventions.md là minor, không phải patch. Trạng thái máy: loop verify --all xanh 23 Gate + 69 lệnh kiểm blueprint ở 9d0fb41c, release-check GO không FAIL, audit check --strict đạt, mọi PR CI xanh. xt.yaml khai release_signoff: agent nên agent ký bằng release-sign sau khi PR GO-NO-GO merge (ADR-0074), như bản 3.39.0. Ghi rõ trong GO-NO-GO: sửa T-5336/T-5337 chưa có lượt rà độc lập thứ hai (D-780, D-782), chương trình kỹ thuật tất định T-5402…T-5428 và chạy benchmark trả phí CE-07 hoãn sau chữ ký (D-802), nợ 🟢 AUD-HAR-927…929.
 - Đường lùi: Không bump VERSION, không ký; bản 3.39.0 vẫn là bản phát hành gần nhất
+
+### D-806 · 2026-12-11T15:48:37+00:00 · Đưa việc truy xuất mã theo task vào lộ trình theo cách nào?
+
+- Phương án: (1) Tích hợp cx và phụ thuộc runtime của dự án đó · (2) Thử nghiệm lõi Python cục bộ, lập chuẩn đo ngoại tuyến trước, dùng lại context và sổ chi phí · (3) Tiếp tục giao mọi lượt tra cứu cho Explore
+- Chọn: Thử nghiệm lõi Python cục bộ, lập chuẩn đo ngoại tuyến trước, dùng lại context và sổ chi phí
+- Lý do (tiêu chí chất lượng cuối): Phù hợp lõi stdlib và giấy phép của khung. Đo độ phủ thân hàm, độ chính xác nguồn và chi phí hoàn thành trên cùng task trước khi quyết định rollout. Ưu tiên sau đường ký đang chạy.
+- Đường lùi: Đóng PLAN ở trạng thái đề xuất và tiếp tục dùng context cùng Explore hiện có.
+
+### D-807 · 2026-12-11T16:19:04+00:00 · Chủ repo yêu cầu nghiên cứu lại PR #1186 (kế hoạch XCE), hợp nhất kế hoạch và triển khai luôn. Hợp nhất và xếp thứ tự thế nào?
+
+- Phương án: (1) Tiếp quản #1186 (gộp main vào nhánh, thêm mục Hợp nhất), giữ XCE là nhánh đo của chương trình chi phí và dùng đồ thị import T-5403; thứ tự: T-5403, rồi P0 T-5512 đến T-5516 tuần tự, rồi P1 và P2 theo kết luận của T-5516; chương trình tất định T-5404 trở đi song song khi files không giao · (2) Giữ XCE là kế hoạch riêng, không nối · (3) Gộp T-5512…T-5522 vào PLAN-cost
+- Chọn: Tiếp quản #1186 (gộp main vào nhánh, thêm mục Hợp nhất), giữ XCE là nhánh đo của chương trình chi phí và dùng đồ thị import T-5403; thứ tự: T-5403, rồi P0 T-5512 đến T-5516 tuần tự, rồi P1 và P2 theo kết luận của T-5516; chương trình tất định T-5404 trở đi song song khi files không giao
+- Lý do (tiêu chí chất lượng cuối): Đã tái hiện số đo của #1186: lệnh context --symbols cho T-5505 trả đúng 2.853 byte như bảng. Sau khi bản 3.40.0 ký xong, điều kiện hoãn của D-802 đã hết, và chủ repo yêu cầu triển khai. XCE dùng lại sổ chi phí, KPI cửa sổ, paired_bench và quy tắc quyết định của CE-07, nên nối vào chương trình chi phí là đúng nguyên tắc không dựng hệ đo thứ hai; không gộp thân task sang PLAN-cost vì files của T-5512 đến T-5522 và phụ thuộc riêng nên giữ PLAN riêng cho plan waves rõ. T-5513 và T-5517 phụ thuộc T-5403 (đồ thị import, xt_guard_profile) nên T-5403 đi trước. P0 chỉ ngoại tuyến, 0 USD; pilot trả phí cần manifest, trần và phê duyệt riêng; mặc định giữ cũ (D-804).
+- Đường lùi: Đóng PLAN XCE ở trạng thái đề xuất theo D-806 và tiếp tục dùng context cùng Explore
