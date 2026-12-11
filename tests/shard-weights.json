@@ -856,6 +856,8 @@
  "tests.test_ui_gates.VendorCheckTest": 0.8,
  "tests.test_upgrade_bot.RealInstallerTest": 14.0,
  "tests.test_upgrade_bot.UpgradeTest": 4.5,
+ "tests.test_verify_parallel.PoolUnitTest": 0.2,
+ "tests.test_verify_parallel.VerifyParallelTest": 13.1,
  "tests.test_verify_render.VerifyRenderReadmeFlagsTest": 0.2,
  "tests.test_verify_render.VerifyRenderWorkflowTest": 0.2,
  "tests.test_xt.AuditCheckTest": 0.7,
