@@ -2388,3 +2388,10 @@
 - Chọn: 3.40.0 (minor: thêm công cụ, sổ chi phí, chia tải CPU, chỉnh Kiểm LOOP-ORCH-002), theo bốn PR như 3.39.0: cắt bản kèm GO-NO-GO, dời mốc và điền subject, agent ký (release_signoff: agent, ADR-0074), ghi PROGRESS
 - Lý do (tiêu chí chất lượng cuối): Chủ repo yêu cầu ký phát hành sau khi xong kế hoạch. Thay đổi gồm công cụ mới (xt_slots, xt_verify_pool, xt_cost_ingest, xt_toil, tier_report, paired_bench, xt_progress), biến môi trường mới và chỉnh phần Kiểm của LOOP-ORCH-002 đổi cách dự án đích đọc mục, nên theo SemVer và conventions.md là minor, không phải patch. Trạng thái máy: loop verify --all xanh 23 Gate + 69 lệnh kiểm blueprint ở 9d0fb41c, release-check GO không FAIL, audit check --strict đạt, mọi PR CI xanh. xt.yaml khai release_signoff: agent nên agent ký bằng release-sign sau khi PR GO-NO-GO merge (ADR-0074), như bản 3.39.0. Ghi rõ trong GO-NO-GO: sửa T-5336/T-5337 chưa có lượt rà độc lập thứ hai (D-780, D-782), chương trình kỹ thuật tất định T-5402…T-5428 và chạy benchmark trả phí CE-07 hoãn sau chữ ký (D-802), nợ 🟢 AUD-HAR-927…929.
 - Đường lùi: Không bump VERSION, không ký; bản 3.39.0 vẫn là bản phát hành gần nhất
+
+### D-806 · 2026-12-11T15:48:37+00:00 · Đưa việc truy xuất mã theo task vào lộ trình theo cách nào?
+
+- Phương án: (1) Tích hợp cx và phụ thuộc runtime của dự án đó · (2) Thử nghiệm lõi Python cục bộ, lập chuẩn đo ngoại tuyến trước, dùng lại context và sổ chi phí · (3) Tiếp tục giao mọi lượt tra cứu cho Explore
+- Chọn: Thử nghiệm lõi Python cục bộ, lập chuẩn đo ngoại tuyến trước, dùng lại context và sổ chi phí
+- Lý do (tiêu chí chất lượng cuối): Phù hợp lõi stdlib và giấy phép của khung. Đo độ phủ thân hàm, độ chính xác nguồn và chi phí hoàn thành trên cùng task trước khi quyết định rollout. Ưu tiên sau đường ký đang chạy.
+- Đường lùi: Đóng PLAN ở trạng thái đề xuất và tiếp tục dùng context cùng Explore hiện có.
