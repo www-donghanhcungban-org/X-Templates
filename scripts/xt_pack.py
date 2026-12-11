@@ -62,6 +62,7 @@ ARTIFACT_SCRIPTS = (
     "xt_verify_pool.py",
     "xt_cost_ingest.py",
     "xt_slots.py",
+    "xt_toil.py",
 )
 PACKAGES = ("xt_app", "xt_checks")
 # Bảng bậc model (ADR-0134): `xt_tiers.load` đọc mục này khi chạy từ `.pyz`, thiếu thì trần reviewer rỗng (AUD-HAR-734).
