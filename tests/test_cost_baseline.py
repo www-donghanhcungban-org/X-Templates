@@ -452,6 +452,76 @@ class CliTest(Base):
         self.assertEqual(ctx.exception.code, 0)
 
 
+class AttributionLayerTest(Base):
+    """T-5508 (SPEC-slice-ledger §2.10): độ phủ và KPI theo lớp gán, rework theo thời điểm chạy, sự kiện cũ không ghi bù."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.p.full()
+        v = next(self.p.root.glob("*/subagents/agent-v.jsonl"))  # khoản sổ `tx-v` (T-0020) thiếu `run_ts`
+        write_lines(v, [assistant("mv", 8) | {"timestamp": "2026-12-09T05:00:00Z"}])  # sau lần xanh đầu 03:00
+        branch = f"feat/{CANARY}-t0011"
+        write_lines(
+            self.p.root / f"{SESSION}-2.jsonl",
+            [
+                assistant("b1", 10) | {"gitBranch": branch, "timestamp": "2026-12-10T10:30:00Z"},  # rework T-0011
+                assistant("w1", 4) | {"timestamp": "2026-12-09T02:00:00Z"},  # cửa sổ T-0020
+                assistant("a1", 3) | {"gitBranch": "feat/x-t0010", "cwd": "/w/t0011"},  # hai mã: mơ hồ
+                assistant("n1", 1),
+            ],
+        )
+        self.rep = self.build()
+        self.m = self.idx(self.rep)
+
+    def value(self, name: str) -> object:
+        return self.m[name]["value"]
+
+    def test_coverage_by_layer(self) -> None:
+        total = 64 + 18
+        self.assertEqual(self.value("coverage.layer.direct.usd_share"), round(37 / total, 4))
+        self.assertEqual(self.value("coverage.layer.direct_branch.usd_share"), round(47 / total, 4))
+        self.assertEqual(self.value("coverage.layer.direct_branch_window.usd_share"), round(51 / total, 4))
+        self.assertEqual(self.m["coverage.layer.direct.usd_share"]["denominator_usd"], total)
+        self.assertEqual(self.value("coverage.ambiguous.usd"), round(4 / total, 4))  # a1 (3) + `y` hai mã trong mô tả
+        # 18 lần chạy = 12 của sổ (11 có task) + 6 transcript; gán: 11 + `w` + phiên 2
+        self.assertEqual(self.value("coverage.layer.direct_branch_window.runs_share"), round(13 / 18, 4))
+        # phiên chính 20 + phần `none` 1 + phần mơ hồ 3 của phiên 2
+        self.assertEqual(self.value("unattributed.main.usd"), 24.0)
+
+    def test_kpi_and_rework_by_layer(self) -> None:
+        self.assertEqual(self.value("kpi.layer.direct.usd_per_completed_task"), 7.2)
+        self.assertEqual(self.value("kpi.layer.direct_branch.usd_per_completed_task"), 9.2)
+        self.assertEqual(self.value("kpi.layer.direct_branch_window.usd_per_completed_task"), 10.0)
+        self.assertEqual(
+            (self.value("kpi.layer.direct.rework_usd"), self.m["kpi.layer.direct.rework_usd"]["denominator"]), (10.0, 2)
+        )
+        self.assertEqual(self.value("kpi.layer.direct_branch.rework_usd"), 20.0)
+        self.assertEqual(self.m["kpi.layer.direct_branch_window.rework_usd"]["denominator"], 4)
+        self.assertEqual(self.value("rework.usd"), 10.0)  # KPI chính: c5 + `tx-v` (thời điểm lấy từ transcript)
+        self.assertEqual(self.value("kpi.usd_per_completed_task"), 6.8)  # KPI chính chỉ gồm khoản đã nhập sổ
+        self.assertEqual(self.rep["sources"]["ledger"]["run_ts"], {"own": 1, "from_transcript": 1, "missing": 10})
+
+    def test_render_layers_and_privacy(self) -> None:
+        text = cb.render(self.rep)
+        self.assertIn("### Độ nhạy theo lớp gán", text)
+        self.assertIn("dưới ngưỡng: KPI là cận dưới", text)
+        self.assertIn("1 lấy từ transcript", text)
+        self.assertEqual(bl.validate_report(bl.load_report(text)), [])
+        for leak in (CANARY, "feat/", "/w/", str(self.tmp)):
+            self.assertNotIn(leak, text)
+
+    def test_helpers(self) -> None:
+        when = "2026-12-10T00:00:00+00:00"
+        self.assertEqual(cb.run_at({"source": ci.SOURCE, "data": {"run_ts": {"first": when}}}), ci.utc(when))
+        self.assertIsNone(cb.run_at({"source": ci.SOURCE, "data": {"run_ts": when}}))
+        self.assertEqual(cb.ledger_prov({"provenance": {"task": "branch"}}, "T-1"), "branch")
+        self.assertEqual(cb.ledger_prov({"provenance": "x"}, "T-1"), "direct")
+        self.assertEqual(cb.ledger_prov({"provenance": {"task": "window"}}, None), "none")
+        out = {"status": bl.MEASURED, "value": cb.COVERAGE_MIN}
+        self.assertIn("đạt ngưỡng", cb._verdict(out))
+        self.assertIn("chưa đo", cb._verdict({"status": bl.NOT_MEASURED}))
+
+
 class SavedReportTest(unittest.TestCase):
     def test_saved_report_passes_check(self) -> None:
         path = ROOT / "docs" / "ops" / "COST-BASELINE.md"

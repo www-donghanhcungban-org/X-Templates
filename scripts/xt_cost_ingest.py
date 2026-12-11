@@ -3,20 +3,25 @@
 `report` đọc transcript phiên chính và subagent, gộp theo `message.id`, in tổng hợp; `ingest` ghi mỗi lần chạy agent đã
 đóng × model × dải giá thành một sự kiện `cost` qua `xt.slice_append` (luỹ đẳng theo `cost_id`). Chỉ đọc trường số
 (usage, model, effort, bản host), tên tool, độ dài kết quả tool và `T-NNNN` trích từ mô tả giao việc; không ghi, không in
-nội dung hội thoại, đường dẫn hay ID phiên thô. Đọc theo dòng, không nạp cả tệp. Chỉ stdlib."""
+nội dung hội thoại, đường dẫn hay ID phiên thô. Đọc theo dòng, không nạp cả tệp. Chỉ stdlib.
+
+T-5508 (§2.10): sự kiện mang `run_ts` (thời điểm chạy thật từ `timestamp` của dòng) và `provenance.task`; lần chạy không có
+mã task trong mô tả được gán theo nhánh/thư mục làm việc (chỉ trích mã `t<ID>`) rồi theo cửa sổ task của runs.jsonl."""
 
 from __future__ import annotations
 
 import argparse
 import dataclasses
+import datetime
 import hashlib
+import heapq
 import json
 import math
 import re
 import sys
 import time
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -42,6 +47,10 @@ PRICE_KEYS = {
 PRICE_ORDER = ("in", "cw5", "cw1h", "cr", "out")  # thứ tự năm số của mỗi dải trong bảng giá
 REQUIRED_USAGE = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
 TASK_RE = re.compile(r"\bT-[0-9]{3,5}\b")
+WORKDIR_TASK_RE = re.compile(r"(?:^|[/_.-])[tT]-?([0-9]{3,5})(?=$|[/_.-])")  # nhánh `…-t<ID>`, worktree `t<ID>` (§2.10)
+WORKDIR_CAP = 4096
+PROVENANCES = ("direct", "branch", "window")  # gán được task; thêm `ambiguous`, `none` (SPEC-slice-ledger §2.10)
+PROV_ALL = (*PROVENANCES, "ambiguous", "none")
 PLAN_TASK_RE = re.compile(r"^\s*- \[.\] `(T-[0-9]+)`")
 ROLE_RE = re.compile(r"[a-z][a-z0-9-]{0,40}")
 MODEL_RE = re.compile(r"[a-z0-9][a-z0-9.-]{0,63}")
@@ -73,7 +82,8 @@ class Run:
 
 @dataclasses.dataclass
 class Msg:
-    """Một `message.id`: lần chạy sở hữu (gặp trước), usage lớn nhất đã chuẩn hoá (None = thiếu)."""
+    """Một `message.id`: lần chạy sở hữu (gặp trước), usage lớn nhất đã chuẩn hoá (None = thiếu), thời điểm sớm nhất và
+    muộn nhất của các dòng, mã task trích từ nhánh/thư mục làm việc (chỉ mã, §2.10)."""
 
     run: Run
     model: str
@@ -81,6 +91,15 @@ class Msg:
     host: str | None
     tokens: dict[str, int] | None
     standard: bool
+    first: datetime.datetime | None = None
+    last: datetime.datetime | None = None
+    hints: frozenset[str] = frozenset()
+
+    def seen(self, at: datetime.datetime | None, hints: frozenset[str]) -> None:
+        self.hints |= hints
+        if at is not None:
+            self.first = at if self.first is None else min(self.first, at)
+            self.last = at if self.last is None else max(self.last, at)
 
 
 @dataclasses.dataclass
@@ -161,6 +180,21 @@ def task_ids(description: object) -> frozenset[str]:
     return frozenset(TASK_RE.findall(description)) if isinstance(description, str) else frozenset()
 
 
+def workdir_tasks(rec: Doc) -> frozenset[str]:
+    """`T-<số>` trích từ `gitBranch` và `cwd` của dòng; tên nhánh và đường dẫn thô không giữ (§2.10)."""
+    found: set[str] = set()
+    for key in ("gitBranch", "cwd"):
+        value = rec.get(key)
+        if isinstance(value, str):
+            found.update(f"T-{n}" for n in WORKDIR_TASK_RE.findall(value[:WORKDIR_CAP]))
+    return frozenset(found)
+
+
+def utc(value: object) -> datetime.datetime | None:
+    """Thời điểm ISO 8601 có múi giờ UTC; khác → None (không đoán)."""
+    return xt._deploy_utc(value)
+
+
 def _closed(meta: Doc, path: Path, settle_s: float, now: float) -> bool:
     if meta.get("finished") is True or meta.get("stoppedByUser") is True:
         return True
@@ -221,9 +255,12 @@ def _on_assistant(rec: Doc, run: Run, scan: Scan) -> None:
     prev = scan.msgs.get(mid)
     if prev is None:
         model = _label(msg.get("model"), MODEL_RE)
-        scan.msgs[mid] = Msg(run, model, _effort(rec.get("effort")), _host(rec.get("version")), tokens, standard)
+        prev = Msg(run, model, _effort(rec.get("effort")), _host(rec.get("version")), tokens, standard)
+        scan.msgs[mid] = prev
     elif _total(tokens) > _total(prev.tokens):
         prev.tokens, prev.standard = tokens, standard
+    if prev.run is run:  # dòng lặp ở lần chạy khác không đổi thời điểm hay nhánh của lần chạy sở hữu
+        prev.seen(utc(rec.get("timestamp")), workdir_tasks(rec))
 
 
 def _text_len(content: object) -> int:
@@ -326,6 +363,64 @@ def band_of(msg: Msg, prices: Prices) -> str:
     return "long" if isinstance(over, int) and prompt > over else "std"
 
 
+@dataclasses.dataclass(frozen=True)
+class Window:
+    """Cửa sổ của task trong runs.jsonl: `started` sớm nhất → `finished` của lần xanh đầu (chưa xanh: muộn nhất)."""
+
+    start: datetime.datetime
+    end: datetime.datetime
+    task: str
+
+
+def task_windows(rows: Iterable[Doc]) -> list[Window]:
+    """Cửa sổ mỗi task từ các dòng `xt.read_runs` (§2.10); dòng thiếu `finished` hợp lệ hay task sai dạng bị bỏ."""
+    acc: dict[str, tuple[datetime.datetime, datetime.datetime, datetime.datetime | None]] = {}
+    for r in rows:
+        task, fin = r.get("task"), utc(r.get("finished"))
+        if fin is None or not isinstance(task, str) or not TASK_RE.fullmatch(task):
+            continue
+        start = min(utc(r.get("started")) or fin, fin)
+        first, last, green = acc.get(task, (start, fin, None))
+        if r.get("exit_code") == 0 and (green is None or fin < green):
+            green = fin
+        acc[task] = (min(first, start), max(last, fin), green)
+    return [Window(first, green or last, task) for task, (first, last, green) in sorted(acc.items())]
+
+
+def covering(times: Iterable[datetime.datetime], windows: Iterable[Window]) -> dict[datetime.datetime, frozenset[str]]:
+    """Task có cửa sổ chứa từng thời điểm (biên tính cả hai đầu); quét một lượt theo thời gian, không so từng cặp."""
+    starts = sorted(windows, key=lambda w: (w.start, w.task))
+    ends: list[tuple[datetime.datetime, str]] = []
+    active: set[str] = set()
+    out: dict[datetime.datetime, frozenset[str]] = {}
+    i = 0
+    for t in sorted(set(times)):
+        while i < len(starts) and starts[i].start <= t:
+            heapq.heappush(ends, (starts[i].end, starts[i].task))
+            active.add(starts[i].task)
+            i += 1
+        while ends and ends[0][0] < t:
+            active.discard(heapq.heappop(ends)[1])
+        out[t] = frozenset(active)
+    return out
+
+
+def attribute(msg: Msg, cover: dict[datetime.datetime, frozenset[str]]) -> tuple[str, str]:
+    """(provenance, task) của một `message.id` (§2.10): mã trong mô tả áp cả lần chạy, rồi nhánh, rồi cửa sổ; mơ hồ không
+    đoán, không chia."""
+    run = msg.run
+    if run.tasks:
+        return ("direct", next(iter(run.tasks))) if len(run.tasks) == 1 else ("ambiguous", "")
+    win = cover.get(msg.first, frozenset()) if msg.first is not None else frozenset()
+    if len(msg.hints) > 1 or (len(msg.hints) == 1 and len(win) == 1 and win != msg.hints):
+        return "ambiguous", ""
+    if msg.hints:
+        return "branch", next(iter(msg.hints))
+    if len(win) == 1:
+        return "window", next(iter(win))
+    return ("ambiguous", "") if win else ("none", "")
+
+
 @dataclasses.dataclass
 class Group:
     run: Run
@@ -336,11 +431,18 @@ class Group:
     usage_missing: int = 0
     effort: Counter[str] = dataclasses.field(default_factory=Counter)
     host: str | None = None
+    prov: str = "none"
+    task: str = ""
+    first: datetime.datetime | None = None
+    last: datetime.datetime | None = None
 
     @property
     def cost_id(self) -> str:
-        raw = "\n".join((self.run.key, self.model, self.band))
-        return "tx-" + hashlib.sha256(raw.encode()).hexdigest()[:20]
+        """§2.9; phần tách của lần chạy không mã (`branch`, `window`, `ambiguous`) nối thêm `<provenance>:<task>` (§2.10)."""
+        parts = [self.run.key, self.model, self.band]
+        if not self.run.tasks and self.prov != "none":
+            parts.append(f"{self.prov}:{self.task}")
+        return "tx-" + hashlib.sha256("\n".join(parts).encode()).hexdigest()[:20]
 
     def add(self, msg: Msg) -> None:
         self.messages += 1
@@ -351,14 +453,19 @@ class Group:
             self.tokens[k] += n
         if msg.host and (self.host is None or _version(msg.host) > _version(self.host)):
             self.host = msg.host
+        if msg.first is not None and msg.last is not None:
+            self.first = msg.first if self.first is None else min(self.first, msg.first)
+            self.last = msg.last if self.last is None else max(self.last, msg.last)
 
 
-def groups(scan: Scan, prices: Prices) -> list[Group]:
-    out: dict[tuple[int, str, str], Group] = {}
+def groups(scan: Scan, prices: Prices, windows: Iterable[Window] = ()) -> list[Group]:
+    cover = covering((m.first for m in scan.msgs.values() if m.first is not None and not m.run.tasks), windows)
+    out: dict[tuple[int, str, str, str, str], Group] = {}
     for msg in scan.msgs.values():
         band = band_of(msg, prices)
-        key = (id(msg.run), msg.model, band)
-        out.setdefault(key, Group(msg.run, msg.model, band)).add(msg)
+        prov, task = attribute(msg, cover)
+        key = (id(msg.run), msg.model, band, prov, task)
+        out.setdefault(key, Group(msg.run, msg.model, band, prov=prov, task=task)).add(msg)
     return list(out.values())
 
 
@@ -390,10 +497,13 @@ def event_data(group: Group, prices: Prices, declared: str | None, plan: str | N
         "provenance": {
             "tokens": "unknown" if group.usage_missing else "measured",
             "usd": "estimated" if row else "unknown",
+            "task": group.prov,
         },
     }
-    if len(run.tasks) == 1:
-        data["task"] = next(iter(run.tasks))
+    if group.prov in PROVENANCES:
+        data["task"] = group.task
+    if group.first is not None and group.last is not None:
+        data["run_ts"] = {"first": group.first.isoformat(), "last": group.last.isoformat()}
     if row:
         data["price"] = {PRICE_KEYS[k]: v for k, v in row.items()} | {"source": prices.source, "as_of": prices.as_of}
     if plan:
@@ -438,6 +548,7 @@ class Plan:
 
     events: list[tuple[str, str, Doc]] = dataclasses.field(default_factory=list)
     runs: Counter[str] = dataclasses.field(default_factory=Counter)
+    by_prov: Counter[str] = dataclasses.field(default_factory=Counter)
 
 
 def _run_status(run: Run, index: dict[str, Path]) -> str:
@@ -457,10 +568,10 @@ def plan_writes(base: Path, scan: Scan, grouped: list[Group], prices: Prices, pl
     out.runs["total"] = len(scan.runs)
     out.runs["closed"] = sum(run.closed for run in scan.runs)
     for group in sorted(grouped, key=lambda g: g.cost_id):
-        if status[id(group.run)] == "attributed":
-            task = next(iter(group.run.tasks))
+        if group.run.closed and group.prov in PROVENANCES and group.task in index:
             data = event_data(group, prices, declared_effort(base, group.run.role, cache), plan)
-            out.events.append((xt.slice_of(index[task], task), group.cost_id, data))
+            out.events.append((xt.slice_of(index[group.task], group.task), group.cost_id, data))
+            out.by_prov[group.prov] += 1
     return out
 
 
@@ -525,12 +636,37 @@ def report(scan: Scan, grouped: list[Group], prices: Prices, plan: Plan, subscri
         "oversized_lines": scan.oversized_lines,
         "unreadable_files": scan.unreadable_files,
         "events_planned": len(plan.events),
+        "events_planned_by_provenance": {k: plan.by_prov.get(k, 0) for k in PROVENANCES},
+        "by_provenance": by_provenance(grouped, prices, subscription),
+        "run_ts_missing": sum(g.first is None for g in grouped),
     }
 
 
-def write(base: Path, plan: Plan) -> tuple[int, int, int]:
+def by_provenance(grouped: list[Group], prices: Prices, subscription: str | None) -> Doc:
+    """Mỗi cách gán (§2.10): số nhóm, lần chạy, token và USD ước tính — phần của tổng, để thấy độ phủ dự kiến."""
+    out: Doc = {}
+    for prov in PROV_ALL:
+        part = [g for g in grouped if g.prov == prov]
+        out[prov] = {
+            "groups": len(part),
+            "runs": len({id(g.run) for g in part}),
+            "tokens": sum(sum(g.tokens.values()) for g in part),
+            "usd_estimated": _usd(part, prices, subscription),
+        }
+    return out
+
+
+def ledger_costs(base: Path) -> dict[str, bool]:
+    """`cost_id` đã có trong sổ → sự kiện có `run_ts` hay không (sự kiện nhập trước T-5508 thì không, §2.10)."""
+    out: dict[str, bool] = {}
+    for ev in xt_slice.events(xt, base):
+        if ev["kind"] == "cost":
+            out[ev["ref"]] = out.get(ev["ref"], False) or isinstance(ev["data"].get("run_ts"), dict)
+    return out
+
+
+def write(base: Path, plan: Plan, existing: set[str]) -> tuple[int, int, int]:
     """Ghi qua `xt.slice_append`; `cost_id` đã có trong sổ thì bỏ (luỹ đẳng). → (đã ghi, đã có, lỗi ghi)."""
-    existing = {ev["ref"] for ev in xt_slice.events(xt, base) if ev["kind"] == "cost"}
     written = skipped = failed = 0
     for sid, cost_id, data in plan.events:
         if cost_id in existing:
@@ -553,13 +689,17 @@ def run(args: argparse.Namespace, now: float | None = None) -> int:
         return 2
     prices = load_prices(Path(args.prices)) if args.prices else load_prices()
     scan = scan_root(root, args.settle_minutes * 60, time.time() if now is None else now)
-    grouped = groups(scan, prices)
+    grouped = groups(scan, prices, task_windows(xt.read_runs(base)))
     plan = plan_writes(base, scan, grouped, prices, args.plan)
     out = report(scan, grouped, prices, plan, args.plan)
     failed = 0
-    if args.command == "ingest" and not args.dry_run:
-        out["written"], out["skipped_existing"], failed = write(base, plan)
-        out["write_failed"] = failed
+    if args.command == "ingest":
+        existing = ledger_costs(base)
+        stale = {cid for cid, has_ts in existing.items() if not has_ts}
+        out["existing_without_run_ts"] = sum(cid in stale and "run_ts" in d for _, cid, d in plan.events)
+        if not args.dry_run:
+            out["written"], out["skipped_existing"], failed = write(base, plan, set(existing))
+            out["write_failed"] = failed
     print(json.dumps(out, ensure_ascii=False, sort_keys=True, indent=None if args.json else 1))
     return 1 if failed else 0
 
