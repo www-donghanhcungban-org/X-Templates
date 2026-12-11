@@ -102,7 +102,8 @@ class TestSelectTest(unittest.TestCase):
         (t / "helper.py").write_text('"gamma.py"\n', encoding="utf-8")  # không phải module test: không đọc
 
     def sel(self, *files: str) -> list[str] | None:
-        return xt.test_select(self.base, "tests", files)
+        plan = xt.test_select_plan(self.base, "tests", files)
+        return None if plan is None else sorted(plan)
 
     def test_commit_gate_fast_select_mapping(self):
         cases = [
@@ -165,7 +166,7 @@ class TestSelectTest(unittest.TestCase):
             want = importers.get(mod.stem, set())
             if want:
                 checked += 1
-                picked = xt.test_select(ROOT, "tests", [mod.relative_to(ROOT).as_posix()])
+                picked = xt.test_select_plan(ROOT, "tests", [mod.relative_to(ROOT).as_posix()])
                 got = want if picked is None else set(picked)  # None = cả suite: đủ
                 self.assertEqual(want - got, set(), f"{mod.name}: test-select bỏ sót test import nó")
         self.assertGreaterEqual(checked, 3)  # xt, install, guard
@@ -266,7 +267,7 @@ class TestSelectClassTest(unittest.TestCase):
         self.assertEqual(self.picked("etc/kappa.ini"), {"B"})  # lớp trùng tên top-level: gộp thân
         self.assertEqual(self.picked("scripts/alpha.sh", "etc/gamma.cfg"), {"Mix", "A", "C", "D", "E"})
         self.assertIsNone(self.plan("scripts/omega.sh"))  # không lớp/phần nào khớp → cả suite
-        self.assertEqual(xt.test_select(self.base, "tests", ["etc/gamma.cfg"]), ["tests/test_cls.py"])  # chế độ tệp
+        self.assertEqual(sorted(self.plan("etc/gamma.cfg") or {}), ["tests/test_cls.py"])  # chế độ tệp
 
     def test_commit_gate_fast_class_helper_by_name(self):
         """Lớp phụ trợ không phải lớp cha (kiểu `FakeGh`) trúng → lớp nhắc TÊN nó cùng file cũng chạy, bắc cầu (D-516)."""

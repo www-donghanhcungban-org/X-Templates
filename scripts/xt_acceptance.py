@@ -552,11 +552,6 @@ def report_identities(raw: bytes, files: set[str]) -> tuple[dict[str, set[tuple[
     return reader.identities, reader.failed
 
 
-def report_counts(raw: bytes, files: set[str]) -> tuple[Counter[str], set[str]]:
-    identities, failed = report_identities(raw, files)
-    return Counter({f: len(cases) for f, cases in identities.items()}), failed
-
-
 def read_report_bytes(path: Path) -> bytes:
     with path.open("rb") as stream:
         raw = stream.read(MAX_BYTES + 1)

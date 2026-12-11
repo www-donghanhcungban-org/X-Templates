@@ -2200,7 +2200,7 @@ class PrNextTest(unittest.TestCase):
         b_head = {"head": self.H, "clean": False, "at": "2026-10-27T01:00:00Z"}
         i_old = {"head": self.H2, "clean": False, "inconclusive": True, "at": "2026-10-27T02:00:00Z"}
         self.assertEqual(self.act(rec={"reviews": [b_head, i_old], "rethinks": after})["action"], "fix")
-        self.assertEqual(xt.review_rounds([{"clean": False}, {"clean": False}], after), 2)  # thiếu `at` vẫn tính
+        self.assertEqual(len(xt.review_window([{"clean": False}, {"clean": False}], after)), 2)  # thiếu `at` vẫn tính
         # review cùng giây với mốc rethink tính là trước nó (giữ làm lượt 1 — AUD-HAR-132); muộn hơn một giây thì sau mốc
         early, late = {"clean": False, "at": "2026-10-27T02:30:00Z"}, {"clean": False, "at": "2026-10-27T02:30:01Z"}
         self.assertEqual(xt.review_window([early, late], after), [early, late])
