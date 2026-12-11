@@ -1,6 +1,9 @@
 """Baseline chi phí agent và bản đồ điểm nóng (T-5503, CE-03). Chỉ stdlib, chỉ dùng trong repo khung, chỉ ĐỌC.
 
-KPI chính: chi phí trên mỗi task hoàn thành theo số đo thực tế. Nguồn: sự kiện `cost` của sổ lát (SPEC-slice-ledger §2.3,
+KPI chính (T-5509, D-793, SPEC-slice-ledger §2.11): tổng chi phí mọi lần chạy (gồm phiên chính) trong một cửa sổ theo thời
+điểm chạy thật, chia cho số task hoàn thành trong cửa sổ — lần đầu task được đánh `[x]` trong PLAN ở một commit trên `main`
+(lịch sử git first-parent). Cửa sổ: toàn bộ dữ liệu, từng tuần ISO, từng vòng (PLAN). KPI gán từng task (dưới) là cận dưới,
+giữ để phân tách. Nguồn: sự kiện `cost` của sổ lát (SPEC-slice-ledger §2.3,
 §2.9 — nối lần chạy với task và lát/PR) và, nếu có, transcript của host qua bộ đọc `xt_cost_ingest` (tổng gồm phiên chính
 và lần chạy chưa gán: mẫu số của độ phủ). Hai nguồn trùng `cost_id` thì lấy sổ (§2.5). Mỗi số là một số đo của
 `xt_eng.baseline` (giá trị, mẫu số, SHA, lệnh, exit, phiên bản Python); mẫu số 0, không có nguồn hay không định giá được
@@ -14,6 +17,7 @@ import datetime
 import json
 import math
 import platform
+import re
 import sys
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
@@ -32,6 +36,7 @@ import xt_flow
 from xt_eng import baseline as bl
 
 Doc = dict[str, Any]
+Spread = tuple[tuple[datetime.datetime | None, float], ...]
 SCHEMA: Final = 1
 TASK: Final = "T-5503"
 COMMAND: Final = "python3 scripts/xt_eng/cost_baseline.py generate --project <checkout chính>"
@@ -90,6 +95,15 @@ NO_TOTAL: Final = "thiếu transcript, không có tổng"
 NO_TIMED: Final = "không có `cost` mang thời điểm lần chạy"
 NO_PRICE: Final = "không khoản nào định giá được"
 UTC_FLOOR: Final = datetime.datetime.min.replace(tzinfo=datetime.timezone.utc)
+MAIN_REF: Final = "main"
+PLAN_SPECS: Final = (":(glob)docs/**/PLAN*.md", ":(glob)PLAN*.md")  # PLAN đang dùng và đã lưu trữ
+TICK_RE: Final = re.compile(r"^\+\s*- \[[xX]\] `(T-[0-9]{3,5})`")
+NO_GIT: Final = "không đọc được lịch sử git của `main`"
+NO_DONE: Final = "mẫu số 0: không task nào hoàn thành trong cửa sổ"
+NO_WIN_PRICE: Final = "không khoản nào trong cửa sổ định giá được"
+NO_WIN_ITEMS: Final = "không có khoản chi nào trong cửa sổ"
+WEEK: Final = datetime.timedelta(days=7)
+TICK_US: Final = datetime.timedelta(microseconds=1)
 
 
 @dataclass(frozen=True)
@@ -111,6 +125,7 @@ class Item:
     at: datetime.datetime | None = None
     cand: str | None = None  # task gán được (sổ hay dự kiến sau `ingest`), theo `prov` (T-5508)
     prov: str = "none"
+    spread: Spread = ()  # (thời điểm, trọng số) từng `message.id` từ transcript (T-5509); rỗng → cả khoản ở `at`
 
     @property
     def total(self) -> int:
@@ -251,16 +266,32 @@ def _tx_why(g: ci.Group, tasks: dict[str, TaskInfo]) -> str:
     return "ambiguous" if len(g.run.tasks) > 1 else "no_task"
 
 
+def spreads(scan: ci.Scan, grouped: list[ci.Group], prices: ci.Prices, windows: list[ci.Window]) -> dict[str, Spread]:
+    """`cost_id` → thời điểm và trọng số từng `message.id` (USD ước tính; không định giá được thì token; mọi trọng số 0
+    thì bằng nhau) để chia khoản kéo dài nhiều ngày (phiên chính) vào đúng cửa sổ (T-5509). Cùng khoá nhóm `ci.groups`."""
+    by_key = {(id(g.run), g.model, g.band, g.prov, g.task): g for g in grouped}
+    cover = ci.covering((m.first for m in scan.msgs.values() if m.first is not None and not m.run.tasks), windows)
+    acc: dict[str, list[tuple[datetime.datetime | None, float]]] = {}
+    for msg in scan.msgs.values():
+        g = by_key[(id(msg.run), msg.model, ci.band_of(msg, prices), *ci.attribute(msg, cover))]
+        row, tokens = ci.priced(g, prices), msg.tokens or {}
+        weight = sum(n * row[k] for k, n in tokens.items()) / 1_000_000 if row else float(sum(tokens.values()))
+        acc.setdefault(g.cost_id, []).append((msg.first, weight))
+    return {cid: tuple(xs) if any(w for _, w in xs) else tuple((at, 1.0) for at, _ in xs) for cid, xs in acc.items()}
+
+
 def transcript_items(
     root: Path, prices: ci.Prices, tasks: dict[str, TaskInfo], known: dict[str, Item], windows: list[ci.Window]
-) -> tuple[list[Item], Doc, dict[str, datetime.datetime]]:
+) -> tuple[list[Item], Doc, dict[str, datetime.datetime], dict[str, Spread]]:
     """Khoản chi chỉ có ở transcript (đọc bằng `xt_cost_ingest`, cùng cách gán §2.10): phiên chính, lần chạy chưa gán,
     chưa nhập. Khoản đã có trong sổ không lấy lại; token của chúng so với sổ để đối chiếu, thời điểm chạy của chúng
     (đầu transcript) trả riêng cho sự kiện sổ thiếu `run_ts` (sổ chỉ thêm, không ghi bù — §2.10)."""
     scan = ci.scan_root(root, 0.0, 0.0)
     out, matched, matched_tx, matched_ledger = [], 0, 0, 0
     stamps: dict[str, datetime.datetime] = {}
-    for g in sorted(ci.groups(scan, prices, windows), key=lambda g: g.cost_id):
+    grouped = ci.groups(scan, prices, windows)
+    spread = spreads(scan, grouped, prices, windows)
+    for g in sorted(grouped, key=lambda g: g.cost_id):
         if g.cost_id in known:
             matched += 1
             matched_tx += sum(g.tokens.values())
@@ -272,7 +303,7 @@ def transcript_items(
         why = _tx_why(g, tasks)
         cand = g.task if why == "not_ingested" else None
         item = Item(g.cost_id, g.run.role, g.run.scope, g.model, g.run.code, dict(g.tokens), usd, split, None, why)
-        out.append(replace(item, at=g.first, cand=cand, prov=g.prov))
+        out.append(replace(item, at=g.first, cand=cand, prov=g.prov, spread=spread[g.cost_id]))
     stats = {
         "runs": len(scan.runs),
         "messages": len(scan.msgs),
@@ -284,7 +315,7 @@ def transcript_items(
         "matched_transcript_tokens": matched_tx,
         "matched_ledger_tokens": matched_ledger,
     }
-    return out, stats, stamps
+    return out, stats, stamps, spread
 
 
 def task_index(base: Path) -> dict[str, TaskInfo]:
@@ -693,6 +724,169 @@ def reconcile_metrics(out: Out, tx: Doc) -> None:
     )
 
 
+# --- KPI theo cửa sổ (T-5509, D-793, SPEC-slice-ledger §2.11) --------------------------------------------------------
+
+
+@dataclass
+class Ticks:
+    """Từ `git log --first-parent main -p` trên PLAN: lần đầu mỗi task được đánh `[x]` (thời điểm commit trên `main`, PLAN)
+    và lần đầu mỗi PLAN xuất hiện. `ok` = đọc được lịch sử (khác: mọi mẫu số cửa sổ là `chưa đo`)."""
+
+    ok: bool = False
+    done: dict[str, tuple[datetime.datetime, str]] = field(default_factory=dict)
+    touched: dict[str, datetime.datetime] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class Span:
+    """Cửa sổ đóng hai đầu [start, end]."""
+
+    key: str
+    start: datetime.datetime
+    end: datetime.datetime
+
+    def has(self, when: datetime.datetime) -> bool:
+        return self.start <= when <= self.end
+
+
+GIT_LOG: Final = (
+    "git",
+    "log",
+    "--first-parent",
+    MAIN_REF,
+    "-p",
+    "--unified=0",
+    "--no-color",
+    "--no-ext-diff",
+    "--format=@@C %ct",
+    "--",
+    *PLAN_SPECS,
+)
+
+
+def _epoch(text: str) -> datetime.datetime | None:
+    try:
+        return datetime.datetime.fromtimestamp(int(text), tz=datetime.timezone.utc)
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
+def parse_ticks(text: str) -> Ticks:
+    """Chỉ đọc thời điểm commit, tên tệp PLAN (stem) và mã task của dòng thêm ``- [x] `T-NNNN` ``; nội dung khác bỏ.
+    Task đánh `[x]` nhiều lần (chuyển PLAN vào lưu trữ, bỏ rồi đánh lại) tính một lần, lấy lần sớm nhất."""
+    out, when, stem = Ticks(ok=True), None, ""
+    for line in text.splitlines():
+        if line.startswith("@@C "):
+            when = _epoch(line[4:].strip())
+        elif line.startswith("+++ "):
+            stem = Path(line[6:]).stem if line.startswith("+++ b/") else ""
+            if stem and when is not None:
+                out.touched[stem] = min(when, out.touched.get(stem, when))
+        elif when is not None and (m := TICK_RE.match(line)):
+            prev = out.done.get(m[1])
+            if prev is None or when <= prev[0]:
+                out.done[m[1]] = (when, stem)
+    return out
+
+
+def read_ticks(base: Path, runner: bl.Runner) -> Ticks:
+    res = runner(GIT_LOG, base)
+    return parse_ticks(res.stdout) if res.exit == 0 else Ticks()
+
+
+def week_spans(lo: datetime.datetime, hi: datetime.datetime) -> list[Span]:
+    """Tuần ISO (thứ Hai 00:00 UTC) phủ [lo, hi], nhãn `YYYY-Www`."""
+    monday = (lo - datetime.timedelta(days=lo.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
+    out = []
+    while monday <= hi:
+        iso = monday.isocalendar()
+        out.append(Span(f"{iso.year}-W{iso.week:02d}", monday, monday + WEEK - TICK_US))
+        monday += WEEK
+    return out
+
+
+def round_spans(ticks: Ticks) -> list[Span]:
+    """Vòng = PLAN: từ commit đầu tiên chạm PLAN trên `main` đến lần hoàn thành muộn nhất của task trong PLAN (task còn
+    `[ ]` không kéo dài vòng: PLAN bỏ dở không thành cửa sổ mở mãi). PLAN không có task nào `[x]` không có cửa sổ."""
+    ends: dict[str, datetime.datetime] = {}
+    for when, plan in ticks.done.values():
+        ends[plan] = max(when, ends.get(plan, when))
+    out = [Span(plan, start, ends[plan]) for plan, start in ticks.touched.items() if plan in ends]
+    return sorted(out, key=lambda s: (s.start, s.key))
+
+
+def clipped(spans: list[Span], lo: datetime.datetime, hi: datetime.datetime) -> list[Span]:
+    """Cắt cửa sổ vào khoảng có dữ liệu chi phí [lo, hi]: ngoài khoảng đó tử số không biết, nên mẫu số cũng không đếm;
+    cửa sổ nằm ngoài hẳn bị bỏ."""
+    out = []
+    for span in spans:
+        start, end = max(span.start, lo), min(span.end, hi)
+        if start <= end:
+            out.append(Span(span.key, start, end))
+    return out
+
+
+def share(i: Item, span: Span | None) -> float:
+    """Phần của khoản rơi vào cửa sổ `span` (None = phần không có thời điểm chạy), theo trọng số từng `message.id`;
+    khoản không có `spread` (sổ không còn transcript, `loop record`) nằm trọn ở `at`."""
+    points = i.spread or ((i.at, 1.0),)
+    hit = sum(w for at, w in points if (at is None if span is None else at is not None and span.has(at)))
+    return hit / sum(w for _, w in points)
+
+
+def _part_usd(parts: list[tuple[Item, float]]) -> tuple[float, int, int]:
+    """(USD của phần trong cửa sổ, số khoản định giá, số khoản chưa định giá có phần trong cửa sổ)."""
+    usd = sum(i.usd * s for i, s in parts if i.usd is not None)
+    priced = sum(i.usd is not None for i, _ in parts)
+    return usd, priced, len(parts) - priced
+
+
+def window_metric(out: Out, name: str, span: Span, items: list[Item], ticks: Ticks) -> float | None:
+    """Tử số = phần chi phí của mọi khoản (gồm phiên chính, chưa gán) chạy trong cửa sổ; mẫu số = task hoàn thành trong
+    cửa sổ."""
+    parts = [(i, s) for i in items if (s := share(i, span)) > 0]
+    n = sum(span.has(when) for when, _ in ticks.done.values())
+    usd, priced, unpriced = _part_usd(parts)
+    out.add(
+        f"{name}.usd_per_completed_task",
+        _ratio(usd, n) if priced else None,
+        n,
+        "USD",
+        total=True,
+        reason=NO_WIN_PRICE if parts else NO_WIN_ITEMS,
+        zero=NO_DONE if ticks.ok else NO_GIT,
+        numerator_usd=round(usd, 4),
+        items=len(parts),
+        unpriced=unpriced,
+        start=span.start.isoformat(),
+        end=span.end.isoformat(),
+    )
+    return _ratio(usd, n) if priced and n else None
+
+
+def window_metrics(out: Out, items: list[Item], ticks: Ticks) -> Doc:
+    """KPI chính theo cửa sổ: toàn bộ, từng tuần (kèm p50, p90 giữa các tuần), từng vòng. Phần không có thời điểm chạy
+    báo riêng, không vào tử số."""
+    untimed = [(i, part) for i in items if (part := share(i, None)) > 0]
+    usd, _, unpriced = _part_usd(untimed)
+    out.add("window.untimed.usd", round(usd, 4), len(items), "USD", total=True, unpriced=unpriced)
+    out.add("window.untimed.items", len(untimed), len(items), "khoản", total=True)
+    times = [at for i in items for at, _ in i.spread or ((i.at, 1.0),) if at is not None]
+    if not times:
+        out.add("window.all.usd_per_completed_task", None, 0, "USD", total=True, zero=NO_TIMED)
+        add_dist(out, "window.week.usd_per_completed_task", [], "USD", total=True)
+        return {"weeks": [], "window_rounds": []}
+    lo, hi = min(times), max(times)
+    window_metric(out, "window.all", Span("all", lo, hi), items, ticks)
+    weeks = clipped(week_spans(lo, hi), lo, hi)
+    values = [window_metric(out, f"window.week.{s.key}", s, items, ticks) for s in weeks]
+    add_dist(out, "window.week.usd_per_completed_task", [v for v in values if v is not None], "USD", total=True)
+    rounds = clipped(round_spans(ticks), lo, hi)
+    for s in rounds:
+        window_metric(out, f"window.round.{s.key}", s, items, ticks)
+    return {"weeks": [s.key for s in weeks], "window_rounds": [s.key for s in rounds]}
+
+
 def context(base: Path, runner: bl.Runner) -> bl.Context:
     return bl.Context(runner(("git", "rev-parse", "HEAD"), base).stdout.strip(), platform.python_version())
 
@@ -706,11 +900,14 @@ def gather(
     tx_items: list[Item] = []
     tx: Doc = {}
     found: dict[str, datetime.datetime] = {}
+    spread: dict[str, Spread] = {}
     if transcripts is not None:
         windows = ci.task_windows(xt.read_runs(base))
-        tx_items, tx, found = transcript_items(transcripts, prices, tasks, {i.cost_id: i for i in ledger}, windows)
+        known = {i.cost_id: i for i in ledger}
+        tx_items, tx, found, spread = transcript_items(transcripts, prices, tasks, known, windows)
     own = sum(i.at is not None for i in ledger)
     ledger = [replace(i, at=found.get(i.cost_id)) if i.at is None else i for i in ledger]
+    ledger = [replace(i, spread=spread.get(i.cost_id, ())) for i in ledger]
     timed = sum(i.at is not None for i in ledger)
     run_ts = {"own": own, "from_transcript": timed - own, "missing": len(ledger) - timed}
     return ledger, tx_items, tx, run_ts
@@ -726,6 +923,8 @@ def build(base: Path, transcripts: Path | None, prices: ci.Prices, runner: bl.Ru
     out = Out(context(base, runner), bool(ledger), has_total)
     roles = roles_of(items)
     models = sorted({i.model for i in items})
+    ticks = read_ticks(base, runner)
+    windows = window_metrics(out, items, ticks)
     per = completed_items(items, tasks)
     kpi_breakdown(out, per, kpi_metrics(out, per, tasks), merged_prs(events))
     rework_metrics(out, items, tasks, h)
@@ -753,8 +952,15 @@ def build(base: Path, transcripts: Path | None, prices: ci.Prices, runner: bl.Ru
             "transcript": tx or None,
             "plans": {"tasks": len(tasks), "completed": sum(t.done for t in tasks.values())},
             "runs_jsonl": {"rows": sum(h.rows.values()), "tasks": len(h.rows)},
+            "git_main": {"read": ticks.ok, "completed_tasks": len(ticks.done), "plans": len(ticks.touched)},
         },
-        "dims": {"roles": roles, "models": models, "rounds": rounds, **{f"hot_{k}": v for k, v in hot.items()}},
+        "dims": {
+            "roles": roles,
+            "models": models,
+            "rounds": rounds,
+            **windows,
+            **{f"hot_{k}": v for k, v in hot.items()},
+        },
         "metrics": out.metrics,
     }
 
@@ -808,7 +1014,7 @@ def header(rep: Doc) -> list[str]:
         else "không có (mọi số cần tổng là `chưa đo`)"
     )
     return [
-        "# Baseline chi phí agent (T-5503, CE-03)",
+        "# Baseline chi phí agent (T-5503, CE-03; KPI theo cửa sổ T-5509)",
         "",
         "> Máy sinh — không sửa tay. Sinh: `python3 scripts/xt_eng/cost_baseline.py generate --project <checkout chính>"
         " --out docs/ops/COST-BASELINE.md`; kiểm: `python3 scripts/xt_eng/cost_baseline.py check docs/ops/COST-BASELINE.md`"
@@ -823,11 +1029,65 @@ def header(rep: Doc) -> list[str]:
         f"- **Sổ lát**: {src['ledger']['cost_events']} khoản `cost` (mỗi `cost_id` một lần), {src['ledger']['invalid_lines']}"
         f" dòng hỏng · **PLAN**: {src['plans']['tasks']} task, {src['plans']['completed']} đã `[x]` · **runs.jsonl**:"
         f" {src['runs_jsonl']['rows']} lượt Gate trên {src['runs_jsonl']['tasks']} task.",
+        f"- **Lịch sử git `{MAIN_REF}`** (first-parent, PLAN đang dùng và lưu trữ): {_git_line(src['git_main'])}.",
         f"- **Thời điểm chạy của khoản sổ** (T-5508): {_ts_line(src['ledger']['run_ts'])}.",
         f"- **Transcript host** (qua bộ đọc `xt_cost_ingest`, chỉ để có tổng và đối chiếu; ảnh chụp lúc sinh): {tx_line}.",
         "- Quy ước: mỗi số có mẫu số (cột cuối; với tổng là số khoản/lần chạy cộng lại). `chưa đo (lý do)` = giá trị null:"
         " mẫu số 0, thiếu nguồn hay không định giá được — không bao giờ là 0. Phân vị: hạng gần nhất; p90 cần"
         f" ≥ {P90_MIN} mẫu.",
+        "",
+    ]
+
+
+def _git_line(git: Doc) -> str:
+    if not git["read"]:
+        return f"{NO_GIT} — mọi KPI theo cửa sổ là `chưa đo`"
+    return f"{git['completed_tasks']} task từng được đánh `[x]` trên {git['plans']} PLAN"
+
+
+def _cell(m: Doc, key: str, digits: int | None = None) -> str:
+    """Trường phụ của số đo (trường bằng 0 không lưu → `—`); `digits` = số; không có → thời điểm cắt đến phút."""
+    value = m.get(key)
+    if value is None:
+        return "—"
+    return _vn(value, digits) if digits is not None else f"{str(value)[:16]}Z"
+
+
+def window_section(idx: dict[str, Doc], dims: Doc) -> list[str]:
+    rows = [
+        ("toàn bộ dữ liệu", "window.all"),
+        *((f"tuần `{w}`", f"window.week.{w}") for w in dims["weeks"]),
+        *((f"vòng `{r}`", f"window.round.{r}") for r in dims["window_rounds"]),
+    ]
+    head = ("Cửa sổ", "từ (UTC)", "đến (UTC)", "USD / task hoàn thành", "tổng USD", "khoản", "task hoàn thành")
+    table = [_row(head), _row(["---"] * len(head))]
+    for label, key in rows:
+        m = idx[f"{key}.usd_per_completed_task"]
+        cells = (_cell(m, "start"), _cell(m, "end"), fmt(m), _cell(m, "numerator_usd", 2), _cell(m, "items", 0))
+        table.append(_row([label, *cells, str(m["denominator"])]))
+    dist = [
+        (
+            "USD / task theo tuần: p50 · p90",
+            ["window.week.usd_per_completed_task.p50", "window.week.usd_per_completed_task.p90"],
+        )
+    ]
+    untimed = [
+        ("khoản không có thời điểm chạy (ngoài tử số): USD · số khoản", ["window.untimed.usd", "window.untimed.items"])
+    ]
+    return [
+        "## 1. KPI chính: chi phí trên task hoàn thành theo cửa sổ thời gian (T-5509, D-793)",
+        "",
+        "Tử số = tổng chi phí **mọi** khoản (gồm phiên chính, lần chạy chưa gán, review, retry, rework) có thời điểm chạy thật"
+        " trong cửa sổ. Mẫu số = số task hoàn thành trong cửa sổ: lần đầu task được đánh `[x]` trong PLAN ở một commit trên"
+        f" `{MAIN_REF}` (git first-parent, mỗi task một lần), không đọc runs.jsonl. Cửa sổ cắt vào khoảng có dữ liệu chi phí"
+        " (khoản sớm nhất → muộn nhất); vòng = PLAN, từ commit đầu chạm PLAN đến lần hoàn thành muộn nhất của task"
+        " trong PLAN (các vòng chồng nhau; mỗi cửa sổ tự đủ: mọi chi phí và mọi task trong nó)."
+        " Mẫu số 0 → `chưa đo`. **Cửa sổ ngắn nhiễu** (task kéo dài qua nhiều cửa sổ, chi phí và lúc xong rơi vào hai tuần"
+        " khác nhau); chỉ so trước và sau trên cửa sổ dài ≥ 2 vòng (SPEC-slice-ledger §2.11).",
+        "",
+        *table,
+        "",
+        *_table(idx, ("Số đo", "Giá trị", "Giá trị 2"), [*dist, *untimed]),
         "",
     ]
 
@@ -877,12 +1137,12 @@ KPI_COLS: Final = ("usd_per_completed_task", "tasks", "rework_usd")
 def kpi_section(idx: dict[str, Doc], roles: list[str]) -> list[str]:
     k = idx["kpi.usd_per_completed_task"]
     lines = [
-        "## 1. KPI chính: chi phí trên mỗi task hoàn thành",
+        "## 2. KPI gán từng task (cận dưới, để phân tách): chi phí trên mỗi task hoàn thành",
         "",
         f"Tử số = tổng chi phí mọi khoản gán được task đã `[x]` (thử, đỏ, huỷ, retry, review, rework): {_vn(k.get('numerator_usd', 0), 2)}"
         f" USD. Mẫu số = số task hoàn thành có chi phí gán được: {k['denominator']} (trên {k.get('completed_tasks', 0)} task `[x]`)."
         " Task hoàn thành không có chi phí gán được không vào mẫu số (tổng cohort của chúng là null, SPEC-slice-ledger §2.5);"
-        " chi phí chưa gán báo riêng ở §3, không chia đều.",
+        " chi phí chưa gán báo riêng ở §4, không chia đều; KPI chính §1 gồm cả phần đó.",
         "",
     ]
     rows = [
@@ -914,7 +1174,7 @@ def breakdown_section(idx: dict[str, Doc], dims: Doc) -> list[str]:
     models = [(f"`{m}`", [f"model.{m}.usd", f"model.{m}.tokens"]) for m in dims["models"]]
     layers = [(LAYER_LABEL[k], [f"layer.{k}.usd", f"layer.{k}.tokens"]) for k in LAYERS]
     return [
-        "## 2. Chi phí và token theo vai, model, lớp cache",
+        "## 3. Chi phí và token theo vai, model, lớp cache",
         "",
         "Độ phủ (phần gán được task / tổng):",
         "",
@@ -943,7 +1203,7 @@ ROLE_COLS: Final = ("usd", "tokens", "runs", "run_usd.p50", "run_usd.p90", "run_
 def unattributed_section(idx: dict[str, Doc]) -> list[str]:
     rows = [(label, [f"unattributed.{w}.{s}" for s in ("usd", "usd_share", "runs")]) for w, label in WHY_LABEL.items()]
     return [
-        "## 3. Chi phí chưa gán (báo riêng, không chia vào KPI)",
+        "## 4. Chi phí chưa gán (báo riêng, không chia vào KPI gán từng task §2; nằm trong tử số §1)",
         "",
         *_table(idx, ("Nhóm", "USD", "phần tổng USD", "lần chạy"), rows),
         "",
@@ -955,7 +1215,7 @@ def deep_section(idx: dict[str, Doc]) -> list[str]:
     sub = [f"deep.share_subagent.{s}" for s in ("tokens", "usd", "runs")]
     tot = [f"deep.share_total.{s}" for s in ("tokens", "usd", "runs")]
     return [
-        "## 4. Tầng sâu (executor-deep): nguyên nhân và đối chiếu hai thước đo",
+        "## 5. Tầng sâu (executor-deep): nguyên nhân và đối chiếu hai thước đo",
         "",
         *_table(idx, ("Nguyên nhân", "lần chạy", "USD"), rows),
         "",
@@ -972,13 +1232,13 @@ def deep_section(idx: dict[str, Doc]) -> list[str]:
         " theo giá niêm yết trên tổng gồm phiên chính (phiên chính ghi cache 1 giờ, giá gấp 1,6 lần ghi 5 phút). Theo lần chạy"
         " tầng sâu chiếm ít vì mỗi lần chạy dài. CE-01 chỉ định giá 4 model (bảng `as_of` 2026-11-24; Fable 5.1, Opus 4.8,"
         " Sonnet 5 là unknown) nên tổng USD của nó nhỏ hơn và tỉ lệ tầng sâu cao hơn; bảng giá hiện hành định giá cả ba."
-        " **KPI dùng chi phí ước tính theo task** (§1); các tỉ lệ ở đây chỉ để đối chiếu.",
+        " **KPI dùng chi phí ước tính** (§1, §2); các tỉ lệ ở đây chỉ để đối chiếu.",
         "",
     ]
 
 
 def hot_section(idx: dict[str, Doc], dims: Doc) -> list[str]:
-    out = ["## 5. Bản đồ điểm nóng (xếp theo USD, mỗi bảng tối đa " + str(TOP) + " dòng)", ""]
+    out = ["## 6. Bản đồ điểm nóng (xếp theo USD, mỗi bảng tối đa " + str(TOP) + " dòng)", ""]
     for kind, title in (("task", "Task (đã gán)"), ("plan", "PLAN (đã gán)"), ("unattributed", "Chưa gán: nhóm.vai")):
         rows = [(f"`{key}`", [f"hot.{kind}.{key}.usd", f"hot.{kind}.{key}.runs"]) for key in dims[f"hot_{kind}"]]
         out += [*_table(idx, (title, "USD", "lần chạy"), rows), ""]
@@ -988,7 +1248,7 @@ def hot_section(idx: dict[str, Doc], dims: Doc) -> list[str]:
 def rounds_section(idx: dict[str, Doc], dims: Doc) -> list[str]:
     rows = [(f"`{p}`", [f"round.{p}.usd_per_completed_task"]) for p in dims["rounds"]]
     return [
-        "## 6. Theo vòng (mỗi PLAN một vòng): USD / task hoàn thành có chi phí",
+        "## 7. Theo vòng (mỗi PLAN một vòng), gán từng task: USD / task hoàn thành có chi phí",
         "",
         *_table(idx, ("PLAN", "USD / task"), rows),
         "",
@@ -997,7 +1257,7 @@ def rounds_section(idx: dict[str, Doc], dims: Doc) -> list[str]:
 
 def limits_section(idx: dict[str, Doc]) -> list[str]:
     return [
-        "## 7. Đối chiếu nguồn và giới hạn dữ liệu",
+        "## 8. Đối chiếu nguồn và giới hạn dữ liệu",
         "",
         *_table(
             idx,
@@ -1013,12 +1273,15 @@ def limits_section(idx: dict[str, Doc]) -> list[str]:
         "- Tiền thật chưa biết (thuê bao hay API): USD là `estimated` theo bảng giá niêm yết; model ngoài bảng là chưa định giá,"
         " không tính 0. Số host tự khai không dùng làm tiền thật (CE-01 §2.5: không khớp cách tính nào).",
         "- `effort` trên sự kiện là mức thực chạy đọc từ dòng transcript (SPEC-slice-ledger §2.9), không phải khai báo hiện hành.",
-        "- KPI chính (§1) chỉ gồm khoản đã nhập sổ; phiên chính và lần chạy không mã được gán thêm theo nhánh/worktree"
-        " (`t<ID>` trong tên) rồi cửa sổ runs.jsonl (T-5508) — xem độ nhạy theo lớp ở §1. Cửa sổ runs.jsonl là thời gian chạy"
+        "- KPI gán từng task (§2) chỉ gồm khoản đã nhập sổ; phiên chính và lần chạy không mã được gán thêm theo nhánh/worktree"
+        " (`t<ID>` trong tên) rồi cửa sổ runs.jsonl (T-5508) — xem độ nhạy theo lớp ở §2. Cửa sổ runs.jsonl là thời gian chạy"
         " Gate, không phải thời gian làm task, và chỉ có ở task từng `loop record`, nên lớp `window` phủ ít.",
         "- Rework theo chi phí dùng thời điểm lần chạy: `loop record --cost` ghi lúc chạy; sự kiện nhập mang `run_ts` (từ"
         " T-5508), sự kiện nhập trước đó lấy thời điểm từ transcript cùng `cost_id` khi còn. Nguyên nhân chuyển cấp đọc"
         " `runs.jsonl` (lần đỏ không phải tầng sâu, mọi vòng), không đọc mô tả giao việc.",
+        "- KPI theo cửa sổ (§1) chỉ thấy transcript của checkout chính còn trên máy (host dọn transcript cũ; phiên mở ở worktree có"
+        " thư mục transcript riêng, không đọc ở đây): đầu khoảng dữ liệu là nơi transcript còn, không phải lúc dự án bắt đầu. Task"
+        " đánh `[x]` mà không làm (đóng sổ hàng loạt) vẫn vào mẫu số; task huỷ (`[~]`) không vào.",
         "",
     ]
 
@@ -1035,6 +1298,7 @@ def render(rep: Doc) -> str:
     dims = rep["dims"]
     parts = [
         *header(rep),
+        *window_section(idx, dims),
         *kpi_section(idx, dims["roles"]),
         *attribution_section(idx),
         *breakdown_section(idx, dims),
@@ -1043,7 +1307,7 @@ def render(rep: Doc) -> str:
         *hot_section(idx, dims),
         *rounds_section(idx, dims),
         *limits_section(idx),
-        "## 8. Khối số đo máy đọc",
+        "## 9. Khối số đo máy đọc",
         "",
     ]
     return "\n".join(parts) + "\n" + json_block(rep)
