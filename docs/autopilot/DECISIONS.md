@@ -2360,3 +2360,10 @@
 - Chọn: Làm xong chương trình chi phí rồi chạy T-5401…T-5428 theo đợt (tối đa 3 song song) trước, ký phát hành sau cùng một lần; kiểm mới ở chế độ báo cáo, không nới cổng, và kiểm lại verify, đóng dấu sổ, release-check ở cây cuối
 - Lý do (tiêu chí chất lượng cuối): Chủ repo là người có quyền cuối và đã nói rõ thứ tự: xong toàn bộ kế hoạch đã có rồi ký, và tạm hoãn việc ký. Lý do của D-784 (chương trình không được lấn cổng ký) vẫn được giữ bằng cách ký một lần ở cây cuối với verify và release-check chạy lại, nên không có chữ ký nào dựa trên bằng chứng cũ. Rủi ro: 26 PR chạm cổng và kiểm mới có thể làm cây đổi nhiều, nên kiểm mới đặt ở chế độ báo cáo (không nới ngưỡng, không skip test), mỗi task một PR, chỉ tối đa ba song song, và nếu một task làm đỏ cổng hoặc lấn cổng ký thì dừng mở lát mới và ký phần đã đạt theo D-784.
 - Đường lùi: Quay lại D-784: ký harden trước rồi mở chương trình tất định sau
+
+### D-801 · 2026-12-11T11:43:07+00:00 · T-5403 đồ thị import: chấp nhận ba lựa chọn của executor — SCC tính trên mọi cạnh giải được (kể cả deferred, dynamic), import ngoài repo trong try không ghi unresolved, import a.b.c chỉ tạo cạnh tới a.b.c?
+
+- Phương án: (1) Chấp nhận cả ba; loại cạnh vẫn nằm trong baseline để T-5404 lọc; chế độ báo cáo · (2) Thêm SCC riêng cho cạnh static ngay · (3) Ghi cả optional ngoài repo bằng danh sách stdlib
+- Chọn: Chấp nhận cả ba; loại cạnh vẫn nằm trong baseline để T-5404 lọc; chế độ báo cáo
+- Lý do (tiêu chí chất lượng cuối): Một tập SCC đơn giản và tất định; loại cạnh đã nằm trong baseline nên T-5404 có thể lọc chu trình lúc nạp (static) khi cần mà không đổi lược đồ. Ghi optional ngoài repo cần sys.stdlib_module_names đổi theo phiên bản Python, làm baseline không ổn định giữa 3.13 và 3.15, trái yêu cầu tất định. Cạnh a.b.c không tới gói cha khớp hành vi import thật của Python. Đo trên repo: 74 mô-đun, 84 cạnh, 1 SCC 5 nút (xt, xt_deploy, xt_field, xt_flow, xt_release_ops) chỉ qua import trong hàm hoặc động, nên chu trình này không phải lỗi nạp; kiểm chỉ báo cáo theo D-800.
+- Đường lùi: Bỏ import_graph.py và baseline; xt_guard_profile giữ hành vi cũ
