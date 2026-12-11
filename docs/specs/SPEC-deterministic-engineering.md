@@ -3,10 +3,10 @@
 | Trường | Giá trị |
 |---|---|
 | ID tính năng | `T-5401` (chủ các task `T-5401…T-5428`) |
-| Trạng thái | Approved for implementation (phiên chính tự duyệt, D-784, ADR-0008) |
-| Phiên bản | 1.0 |
+| Trạng thái | Approved for implementation (phiên chính tự duyệt, D-784, xếp lại D-800, ADR-0008) |
+| Phiên bản | 1.1 (T-5401 chốt mốc `930bbce7`, §7) |
 | Kế hoạch | [`PLAN-deterministic-engineering-2026-12-10.md`](../autopilot/PLAN-deterministic-engineering-2026-12-10.md) |
-| Nguồn | [`research/2026-12-10-deterministic-engineering-plan.md`](../../research/2026-12-10-deterministic-engineering-plan.md) (khảo sát tại `bffbc5d2`, #1150) |
+| Nguồn | [`research/2026-12-10-deterministic-engineering-plan.md`](../../research/2026-12-10-deterministic-engineering-plan.md) (khảo sát tại `bffbc5d2`, #1150; đối chiếu lại tại `930bbce7`, #1177) |
 | Mã | `tests/test_engineering_plan_contract.py` (kiểm hợp đồng này, chỉ stdlib) |
 
 ## 1. User story
@@ -14,13 +14,27 @@ Là chủ repo, tôi muốn với một PR cụ thể trả lời được: **đ
 hành động gì**, để một PR đạt kiểm tra kỹ thuật không bị nhầm với bản phát hành đã ký.
 
 ## 2. Phạm vi
-- Có: 14 bất biến DE-I01…14 gắn với 7 lớp (§3), 17 yêu cầu critical có ID thật gắn vào bất biến (§4), bảng đối chiếu từng task
+- Có: 7 lớp có chủ và 14 bất biến DE-I01…14 gắn với lớp (§3), 17 yêu cầu critical có ID thật gắn vào bất biến (§4), bảng đối chiếu từng task
   với chủ đang có (§5), bằng chứng đăng ký ở đợt 1 (§6).
 - Không: thêm kiểm mới vào cổng (thuộc T-5423 sau chế độ báo cáo), đổi workflow phát hành, nâng `grant`, đích production thật.
 - Số `T-5401…5428` và `DE-I01…14` là mã của chương trình này; ID yêu cầu ở §4 là ID **đã có** trong `framework/`, không cấp mới.
 
 ## 3. Bất biến và chủ
-Mỗi hàng: lớp (1–7), mức (`critical` = liên quan merge, quyền ghi, provenance, tác động ngoài, phát hành; `thường`), **chủ**
+Bảng lớp: mỗi lớp (§2 của tài liệu nguồn) có **chủ** chịu trách nhiệm khi bằng chứng của lớp đỏ và các bất biến phủ lớp đó (theo
+"Độ phủ của ma trận" ở tài liệu nguồn; một bất biến có thể phủ nhiều lớp, cột "Lớp" của bảng bất biến là lớp chính và phải nằm
+trong hàng lớp tương ứng). Lớp 1 và 2 mới chỉ có bất biến gián tiếp; T-5404, T-5405 thêm hàng riêng nếu cần.
+
+| Lớp | Tên | Chủ | Bất biến phủ |
+|---|---|---|---|
+| L1 | Cấu trúc mã | cổng chất lượng (`xt.yaml`, `dev-task.sh`); ranh giới guard thuộc PLAN-guard-split | DE-I11 |
+| L2 | Kiểu và hợp đồng | bề mặt công khai ADR-0097 (`install.py`, `xt_pack.py`) | DE-I05, DE-I09 |
+| L3 | Kiểm thử hành vi | guard và cổng chất lượng | DE-I06, DE-I11 |
+| L4 | Mô hình và mô phỏng | luồng merge, worker (T-3853), canary/deploy | DE-I02, DE-I04, DE-I07 |
+| L5 | Quyền thực thi và chuỗi bằng chứng | luồng merge, recorder, phát hành | DE-I01, DE-I03, DE-I05, DE-I08, DE-I10, DE-I13 |
+| L6 | Yêu cầu và phản hồi | sổ audit và blueprint | DE-I12 |
+| L7 | Adapter và dự án đích | adapter host (ADR-0082, ADR-0097), trình cài | DE-I09, DE-I14 |
+
+Bảng bất biến — mỗi hàng: lớp chính (1–7), mức (`critical` = liên quan merge, quyền ghi, provenance, tác động ngoài, phát hành; `thường`), **chủ**
 (thành phần/PLAN chịu trách nhiệm khi bằng chứng đỏ), task giữ bằng chứng khi nghiệm thu. Phán quyết mong đợi (ca hợp lệ và ca phải
 chặn) của từng mã nằm ở bảng "Ma trận bất biến" của tài liệu nguồn và là **đáp án có trước khi chạy**: test viết theo đó, không
 suy ngược từ mã.
@@ -68,13 +82,13 @@ Mỗi hàng: ID thật trong `framework/` (test kiểm có dòng định nghĩa 
 | LOOP-CTX-006 | DE-I12 | sổ audit và blueprint | thủ công |
 
 ## 5. Đối chiếu task với chủ đang có
-Không làm hai lần (khung: một chủ đề một nhà). Cột "Chủ hiện có" chép từ khảo sát tại `bffbc5d2`; task không có chủ khác thì
-chương trình này là chủ. Khoảng trống phát hiện khi làm trả về đúng chủ ở cột này, không sửa tại đây.
+Không làm hai lần (khung: một chủ đề một nhà). Cột "Chủ hiện có" chép từ khảo sát tại `bffbc5d2`, đối chiếu lại tại `930bbce7`
+(§7: trạng thái các task chủ không đổi); task không có chủ khác thì chương trình này là chủ. Khoảng trống phát hiện khi làm trả về đúng chủ ở cột này, không sửa tại đây.
 
 | Task | Chủ hiện có | Cách phối hợp |
 |---|---|---|
 | T-5401 | chương trình này | SPEC, PLAN, test hợp đồng |
-| T-5402 | chương trình này | baseline và chi phí; đặt timeout cho T-5423 và T-5427 |
+| T-5402 | chương trình này | baseline và chi phí (#1160, `docs/ops/DETERMINISTIC-BASELINE.md`); timeout 2 400 s cho T-5423 và T-5427 |
 | T-5403 | PLAN-guard-split (T-3996, T-5069, T-5072, T-5075 xong) | dùng lại bộ phân tích `xt_guard_profile` |
 | T-5404 | PLAN-guard-split | chế độ báo cáo; T-5423 mới nối vào cổng |
 | T-5405 | PLAN-tool-independence (T-4202, T-4203) | đối chiếu manifest và phạm vi typecheck |
@@ -97,7 +111,7 @@ chương trình này là chủ. Khoảng trống phát hiện khi làm trả v�
 | T-5422 | chương trình này | feedback cho ít nhất 5 lỗi lịch sử đã sửa |
 | T-5423 | chương trình này | nối kiểm đủ chứng cứ vào đúng tầng CI, giữ fan-in `quality` |
 | T-5424 | ADR-0082, ADR-0097 | parity, unsupported, not-run, live theo ô |
-| T-5425 | chương trình này | benchmark paired; giữ văn bản nếu chưa có dữ liệu |
+| T-5425 | chương trình này; bộ chạy paired thuộc PLAN-cost-efficiency (T-5510) | benchmark paired dùng lại bộ của T-5510; giữ văn bản nếu chưa có dữ liệu |
 | T-5426 | chương trình này | cài–nâng–lùi, tệp chủ giữ nguyên byte |
 | T-5427 | chương trình này | gói nghiệm thu cho cổng ký harden |
 | T-5428 | chương trình này | fixture qua `approved_for_tag`; ký thật là bước sau |
@@ -105,8 +119,32 @@ chương trình này là chủ. Khoảng trống phát hiện khi làm trả v�
 ## 6. Đăng ký đợt 1 (T-5401)
 - SHA khảo sát `bffbc5d2`; đăng ký trên `main` sau #1152. Số lớn nhất của PLAN trước đó là 5334, nên dải 5401…5428 chưa bị chạm;
   kiểm lại lúc nạp đợt 2 (`_max_task_number`), chạm thì đổi số theo bảng cũ → mới và sửa mọi `sau:` cùng lượt.
-- Pha `harden`, quy mô S, không có `docs/autopilot/STAGE.json` (không khai giai đoạn sản phẩm). Đợt 1 chỉ thêm tài liệu và phép
-  đo nên không cản cổng ký harden; đợt 2 trở đi mở **sau** cổng ký harden (PLAN §Mục tiêu).
+- Pha `harden`, quy mô S, không có `docs/autopilot/STAGE.json` (không khai giai đoạn sản phẩm). D-784 hẹn đợt 2 trở đi mở sau
+  cổng ký harden; **D-800 xếp lại**: chương trình chạy trọn (sau chương trình chi phí) **trước** ký phát hành, ký một lần ở cây
+  cuối; kiểm mới ở chế độ báo cáo; điều kiện dừng của D-784 giữ nguyên (PLAN §Mục tiêu).
 - Lịch máy: `plan waves` trần 3 cho 28 task xếp 13 đợt (đúng tài liệu nguồn). Phiên bản lịch ghi ở PLAN khi nạp đợt 2.
-- Gate của đợt 1: test hợp đồng `tests.test_engineering_plan_contract` bắt ID lặp, thiếu chủ, thiếu mapping critical, task
-  của §3/§5 không có trong PLAN.
+- Gate của đợt 1: test hợp đồng `tests.test_engineering_plan_contract` bắt ID lặp, thiếu chủ (lớp, bất biến, yêu cầu, task),
+  thiếu mapping critical, lớp không có bất biến hoặc lớp chính của bất biến không phủ nó, task của §3/§5 không có trong PLAN.
+
+## 7. Lần kiểm chốt mốc (T-5401, 2026-12-11)
+Mốc: `930bbce765cade509c0f07f44f5d6b2be52a2c86` (`main`, #1177), worktree từ `origin/main`, CPython 3.15.2. Kết quả:
+- **Cấp ID:** `_max_task_number` = 5511 (chương trình chi phí T-5501…5511, T-5335…5339 đăng ký sau); dải T-5401…5428 đã giữ
+  trong PLAN từ #1155 và không PLAN nào khác (gồm kho lưu) định nghĩa số trong dải — không cần đổi số.
+- **Pha/STAGE:** `xt.yaml` `delivery_phase: harden`; không có `STAGE.json`. PLAN-harden-2026-12-06 hết task mở.
+- **Lịch:** `python3 scripts/xt.py plan waves --plan <PLAN> --max 3` → exit 0, 28 task, 13 đợt, 0 bị chặn (khớp tài liệu nguồn).
+- **Gate:** mọi mô-đun `tests.*` và script `python3 …` trong Gate của T-5402…T-5428 hoặc đã có trong cây hoặc nằm trong
+  `files:` của chính task; lệnh `dev-task.sh` (`typecheck`, `lint`, `gate`, `gate-fast`) và `xt.py` (`autonomy-bench`,
+  `ci-check`, `audit`) đều tồn tại. Không dòng PLAN nào phải đổi Gate, `files:` hoặc `sau:`.
+- **Phần đã có:** T-5402 merge ở #1160 (baseline, timeout 2 400 s) nhưng chưa tick trong PLAN (tick theo `loop record`).
+  `scripts/xt.py` 23 620/23 626 dòng (dư 6), `.claude/hooks/guard.py` 25 459/25 459 (dư 0) — task khai `xt.py` vẫn phải cho
+  hiệu số dòng ≤ 0. `scripts/xt_eng/` có thêm `cost_baseline.py`, `tier_report.py` (chương trình chi phí); T-5510 sẽ thêm
+  `paired_bench.py` mà T-5425 dùng lại. Sổ lát ([SPEC-slice-ledger](SPEC-slice-ledger.md)) và UACM (PLAN-uacm-2026-11-29 hết
+  task mở) không trùng task nào ở §5; SPEC-deterministic-toil tự ghi không trùng T-5401…5428.
+- **Task chủ (§5):** T-3853, T-3987…3990, T-5257, T-5258 còn mở; T-3996, T-4202, T-4203, T-5069, T-5072, T-5075, T-5216,
+  T-5217, T-5292, T-5294, T-5321 xong — không đổi so với `bffbc5d2`.
+- **Sổ audit:** AUD-HAR-617/618 🟠 chấp nhận (hạn 2027-01-21), AUD-HAR-619/620 🟢 mở — không đổi; T-5417 bắt đầu từ đây.
+- **Giao file với PLAN khác:** T-5506 (mở) khai `xt.yaml`, `scripts/install.py`, `scripts/xt_pack.py` trùng T-5405, T-5407,
+  T-5410, T-5416, T-5420; T-5511 khai `framework/11-autonomous-loop/orchestration-and-subagents.md` nằm trong thư mục T-5425
+  khai. D-800 cho chương trình chi phí chạy trước nên không song song chéo hai PLAN.
+- **Lệnh kiểm:** `python3 -m unittest tests.test_plan_files tests.test_engineering_plan_contract`, `python3 scripts/xt.py
+  validate`, `python3 scripts/check-links.py` (exit code ghi ở evidence `loop record` của T-5401).
