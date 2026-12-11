@@ -128,8 +128,29 @@ def call(argv: Sequence[str], **kw: Any) -> tuple[int, str, str]:
     return code, out.getvalue(), err.getvalue()
 
 
+PILOT_NOW: Doc = {
+    "CAP_USD": pb.CAP_USD,
+    "QUOTA": pb.QUOTA,
+    "PILOT_VARIANTS": pb.PILOT_VARIANTS,
+    "MIN_PAIRS": pb.MIN_PAIRS,
+}
+# Phạm vi D-795 (150 USD, 8 task, 4 biến): giữ để kiểm logic đếm, lịch và kết luận ở quy mô đầy đủ.
+FULL_D795: Doc = {
+    "CAP_USD": 150.0,
+    "QUOTA": {"mech": 3, "mid": 3, "deep": 2},
+    "PILOT_VARIANTS": tuple(k for k, _, _ in pb.VARIANTS),
+    "MIN_PAIRS": 6,
+}
+
+
 class Fixture(unittest.TestCase):
+    pilot = False  # True: dùng đúng hằng pilot D-811 của mã (không vá về quy mô D-795)
+
     def setUp(self) -> None:
+        if not self.pilot:
+            patch = mock.patch.multiple(pb, **FULL_D795)
+            patch.start()
+            self.addCleanup(patch.stop)
         self._tmp = tempfile.TemporaryDirectory(prefix="xt-pb-")
         self.tmp = Path(self._tmp.name)
         self.base = make_project(self.tmp)
@@ -537,10 +558,11 @@ class TestCli(Fixture):
 
     def test_doc_and_check(self) -> None:
         saved = ROOT / "docs" / "ops" / "COST-BENCH.md"
-        self.assertEqual(call(["check", str(saved)])[:2], (0, "OK\n"))
-        self.assertIn("**Chưa chạy.** 0 lượt, 0 USD", saved.read_text(encoding="utf-8"))
-        code, out, _ = call(["doc"])
-        self.assertEqual((code, out), (0, saved.read_text(encoding="utf-8")))
+        with mock.patch.multiple(pb, **PILOT_NOW):  # tệp lưu sinh từ hằng pilot thật, không từ quy mô D-795 đã vá
+            self.assertEqual(call(["check", str(saved)])[:2], (0, "OK\n"))
+            self.assertIn("**Chưa chạy.** 0 lượt, 0 USD", saved.read_text(encoding="utf-8"))
+            code, out, _ = call(["doc"])
+            self.assertEqual((code, out), (0, saved.read_text(encoding="utf-8")))
         out_path = self.tmp / "BENCH.md"
         man, res = str(self.write_manifest()), str(self.all_results())
         argv = ["--prices", str(self.prices_path), "doc", "--manifest", man, "--results", res, "--out", str(out_path)]
@@ -569,6 +591,37 @@ class TestCli(Fixture):
                 runpy.run_path(str(ROOT / "scripts" / "xt_eng" / "paired_bench.py"), run_name="__main__")
         self.assertEqual(ctx.exception.code, 0)
         self.assertIn("Chưa chạy", out.getvalue())
+
+
+class TestPilotD811(Fixture):
+    """Hằng thật của mã: trần 50 USD, 2 task lớp vừa, một biến context, dưới 6 cặp thì không kết luận."""
+
+    pilot = True
+
+    def test_scope_fits_cap(self) -> None:
+        self.assertEqual(self.m["budget"]["cap_usd"], 50.0)
+        self.assertEqual(self.m["decision"], "D-811")
+        self.assertEqual([c["class"] for c in self.m["cohort"]], ["mid", "mid"])
+        avail = {v["key"]: v["available"] for v in self.m["variants"]}
+        self.assertEqual(avail, {"tier": False, "context": True, "progress": False, "tools": False})
+        reasons = {v["key"]: v["reason"] for v in self.m["variants"]}
+        self.assertIn("ngoài phạm vi pilot", reasons["tier"])
+        self.assertEqual(len(self.m["schedule"]), 4)
+        self.assertEqual({s["variant"] for s in self.m["schedule"]}, {"context"})
+        self.assertTrue(self.m["valid"], self.m["problems"])
+
+    def test_cap_refuses_old_150(self) -> None:
+        over = dict(self.m, budget={"cap_usd": 150.0, "days": 7})
+        self.assertTrue(any("vượt 50 USD" in e for e in pb.manifest_errors(over)))
+        self.assertEqual(pb.manifest_errors(self.m), [])
+
+    def test_never_concludes_below_min_pairs(self) -> None:
+        v = {"key": "context", "available": True, "reason": ""}
+        cheap = stats(usd_per_completed=1.0)
+        got = pb.verdict(v, stats(), cheap, 2, (0.1, 0.2), 2)
+        self.assertEqual(got[0], pb.NO_DATA)
+        self.assertIn("pilot 2 cặp < 6", got[1])
+        self.assertEqual(pb.verdict(v, stats(), cheap, 6, (0.1, 0.2), 6)[0], pb.PASS)
 
 
 if __name__ == "__main__":
