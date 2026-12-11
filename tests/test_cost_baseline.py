@@ -10,6 +10,7 @@ import io
 import json
 import runpy
 import sys
+import subprocess
 import tempfile
 import unittest
 from collections.abc import Sequence
@@ -86,10 +87,10 @@ def usage(out: int) -> dict[str, object]:
     }
 
 
-def assistant(mid: str, usd: float) -> dict[str, object]:
+def assistant(mid: str, usd: float, model: str = "claude-opus-5-5") -> dict[str, object]:
     msg = {
         "id": mid,
-        "model": "claude-opus-5-5",
+        "model": model,
         "usage": usage(int(usd * 50_000)),
         "content": [{"type": "text", "text": CANARY}],
     }
@@ -211,8 +212,8 @@ class Base(unittest.TestCase):
         self.p = Project(tmp)
         self.tmp = tmp
 
-    def build(self, tx: bool = True) -> dict[str, Any]:
-        return cb.build(self.p.base, self.p.root if tx else None, ci.load_prices(self.p.prices), fake_runner)
+    def build(self, tx: bool = True, runner: bl.Runner = fake_runner) -> dict[str, Any]:
+        return cb.build(self.p.base, self.p.root if tx else None, ci.load_prices(self.p.prices), runner)
 
     def idx(self, rep: dict[str, Any]) -> dict[str, dict[str, Any]]:
         return {str(m["name"]): m for m in rep["metrics"]}
@@ -384,7 +385,7 @@ class CheckTest(Base):
         rep = json.loads(json.dumps(self.build()))
         rep["metrics"][0].pop("sha")
         rep["metrics"][1]["denominator"] = None
-        rep["metrics"][2]["exit"] = "x"
+        next(m for m in rep["metrics"][2:] if m["status"] == bl.MEASURED)["exit"] = "x"
         bad = next(m for m in rep["metrics"] if m["status"] == bl.NOT_MEASURED)
         bad["value"] = 0
         errs = bl.validate_report(rep)
@@ -520,6 +521,231 @@ class AttributionLayerTest(Base):
         out = {"status": bl.MEASURED, "value": cb.COVERAGE_MIN}
         self.assertIn("đạt ngưỡng", cb._verdict(out))
         self.assertIn("chưa đo", cb._verdict({"status": bl.NOT_MEASURED}))
+
+
+def ep(when: str) -> str:
+    """Giây epoch (định dạng `%ct` của git) của một thời điểm UTC."""
+    return str(int(datetime.datetime.fromisoformat(when + "+00:00").timestamp()))
+
+
+GIT_LOG = "\n".join(
+    [  # git log --first-parent main -p: mới nhất trước
+        f"@@C {ep('2026-12-10T13:00:00')}",  # sau khoản muộn nhất: ngoài mọi cửa sổ
+        "+++ b/docs/autopilot/PLAN-b.md",
+        "+- [x] `T-0021` Ghi đè",
+        f"@@C {ep('2026-12-09T00:00:00')}",  # chuyển PLAN-a vào lưu trữ: đánh lại, giữ lần sớm nhất
+        "+++ b/docs/archive/autopilot/PLAN-a.md",
+        "+- [x] `T-0010` Sâu",
+        f"@@C {ep('2026-12-08T00:00:00')}",
+        "+++ b/docs/autopilot/PLAN-b.md",
+        "+- [x] `T-0020` Chuyển cấp",
+        "@@C không-phải-số",  # thời điểm hỏng: bỏ cả commit
+        "+++ b/docs/autopilot/PLAN-z.md",
+        "+- [x] `T-0777` Bỏ",
+        f"@@C {ep('2026-12-02T00:00:00')}",
+        "--- a/docs/autopilot/PLAN-old.md",
+        "+++ /dev/null",
+        "-- [x] `T-0005` Xoá",
+        "+++ b/docs/autopilot/PLAN-note.md",  # PLAN không có task nào `[x]`, không còn trong cây: không có vòng
+        "+ghi chú",
+        f"@@C {ep('2026-12-01T00:00:00')}",
+        "+++ b/docs/autopilot/PLAN-a.md",
+        "+- [x] `T-0010` Sâu",
+        "+- [x] `T-0011` Thường",
+        "+- [ ] `T-0013` Còn mở",
+        f"@@C {ep('2026-11-20T00:00:00')}",
+        "+++ b/docs/autopilot/PLAN-b.md",
+        "+- [ ] `T-0020` Chuyển cấp",
+        "+++ b/docs/autopilot/PLAN-old.md",
+        "+- [x] `T-0004` Trước dữ liệu",
+        "",
+    ]
+)
+
+
+def git_runner(log: str, code: int = 0) -> bl.Runner:
+    def run(argv: Sequence[str], cwd: Path) -> bl.Run:
+        if tuple(argv) == cb.GIT_LOG:
+            return bl.Run(" ".join(argv), code, 0.0, 0.0, log)
+        return fake_runner(argv, cwd)
+
+    return run
+
+
+def at(row: dict[str, object], when: str | None) -> dict[str, object]:
+    return row | {"timestamp": when + "Z"} if when else row
+
+
+class WindowTest(Base):
+    """T-5509 (D-793, SPEC-slice-ledger §2.11): KPI theo cửa sổ — tử số gồm phiên chính chia theo thời điểm từng lượt,
+    mẫu số là task đánh `[x]` trên `main`, phần không có thời điểm báo riêng, mẫu số 0 → `chưa đo`."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.p.runs()
+        self.p.ledger()  # chỉ `c5` (`loop record`, 4 USD lúc 2026-12-10T12:00) có thời điểm; còn lại không
+        unpriced = assistant("mq", 1, model="claude-x-9")
+        write_lines(
+            self.p.root / f"{SESSION}.jsonl",
+            [
+                at(assistant("m1", 10), "2026-11-30T10:00:00"),
+                at(assistant("m2", 6), "2026-12-03T10:00:00"),
+                at(assistant("m3", 4), "2026-12-08T09:00:00"),
+                assistant("m4", 2),  # không có thời điểm: 2/22 phiên chính ngoài tử số
+            ],
+        )
+        self.p.sub("u", "executor", "Làm T-0011", [at(assistant("mu", 3), "2026-12-01T00:00:00")])
+        self.p.sub("o", "explore", "không mã", [at(assistant("mo", 0), "2026-12-02T00:00:00")])  # 0 token
+        self.p.sub("q", "executor", "không mã", [at(unpriced, "2026-12-04T00:00:00")])  # model ngoài bảng giá
+        self.rep = self.build(runner=git_runner(GIT_LOG))
+        self.m = self.idx(self.rep)
+
+    def win(self, key: str) -> dict[str, Any]:
+        return self.m[f"window.{key}.usd_per_completed_task"]
+
+    def test_all_window(self) -> None:
+        m = self.win("all")
+        # 10 + 6 + 4 (phiên chính có thời điểm) + 3 (`u`) + 4 (`c5`); task: T-0010, T-0011, T-0020 (T-0021 sau dữ liệu)
+        self.assertEqual((m["numerator_usd"], m["denominator"], m["value"]), (27.0, 3, 9.0))
+        self.assertEqual((m["start"], m["end"]), ("2026-11-30T10:00:00+00:00", "2026-12-10T12:00:00+00:00"))
+        self.assertEqual((m["items"], m["unpriced"]), (5, 1))
+        self.assertEqual(self.rep["sources"]["git_main"], {"read": True, "completed_tasks": 5, "plans": 4})
+
+    def test_untimed_reported_apart(self) -> None:
+        # sổ không có thời điểm: 12 + 5 + 2 + 3 + 6 + 1 + 2 = 31 (c6, c10, c11 chưa định giá) + 2 USD của `m4`
+        self.assertEqual(self.m["window.untimed.usd"]["value"], 33.0)
+        self.assertEqual(self.m["window.untimed.usd"]["unpriced"], 3)
+        self.assertEqual(self.m["window.untimed.items"]["value"], 12)
+        priced = 27 + 33  # mọi khoản định giá được = phần trong cửa sổ toàn bộ + phần không có thời điểm
+        self.assertEqual(priced, self.m["window.all.usd_per_completed_task"]["numerator_usd"] + 33)
+
+    def test_weeks_and_spread(self) -> None:
+        self.assertEqual(self.rep["dims"]["weeks"], ["2026-W49", "2026-W50"])
+        w49, w50 = self.win("week.2026-W49"), self.win("week.2026-W50")
+        self.assertEqual((w49["numerator_usd"], w49["denominator"], w49["value"]), (19.0, 2, 9.5))
+        self.assertEqual((w50["numerator_usd"], w50["denominator"], w50["value"]), (8.0, 1, 8.0))
+        self.assertEqual(w49["end"], "2026-12-06T23:59:59.999999+00:00")
+        self.assertEqual(self.m["window.week.usd_per_completed_task.p50"]["value"], 8.0)
+        self.assertEqual(self.m["window.week.usd_per_completed_task.p90"]["reason"], "dưới 10 mẫu")
+
+    def test_rounds(self) -> None:
+        self.assertEqual(self.rep["dims"]["window_rounds"], ["PLAN-b", "PLAN-a"])  # PLAN-old trước dữ liệu: bỏ
+        b, a = self.win("round.PLAN-b"), self.win("round.PLAN-a")
+        self.assertEqual((b["value"], b["start"]), (9.0, "2026-11-30T10:00:00+00:00"))
+        # PLAN-a: lần hoàn thành muộn nhất là lần đầu của T-0010, T-0011 (đánh lại khi lưu trữ không kéo dài vòng);
+        # `T-0013` còn `[ ]` không giữ vòng mở. Cửa sổ một thời điểm: `u` 3 USD, hai task.
+        self.assertEqual((a["numerator_usd"], a["denominator"], a["value"]), (3.0, 2, 1.5))
+        self.assertEqual(a["end"], "2026-12-01T00:00:00+00:00")
+
+    def test_render(self) -> None:
+        text = cb.render(self.rep)
+        self.assertIn("## 1. KPI chính: chi phí trên task hoàn thành theo cửa sổ", text)
+        self.assertIn(
+            "| toàn bộ dữ liệu | 2026-11-30T10:00Z | 2026-12-10T12:00Z | 9,00 (+1 khoản chưa định giá) |", text
+        )
+        self.assertIn("| tuần `2026-W50` |", text)
+        self.assertIn("| vòng `PLAN-a` |", text)
+        self.assertIn("5 task từng được đánh `[x]` trên 4 PLAN", text)
+        self.assertIn("## 2. KPI gán từng task", text)
+        self.assertEqual(bl.validate_report(bl.load_report(text)), [])
+        for leak in (CANARY, str(self.tmp), "T-0777"):
+            self.assertNotIn(leak, text)
+        self.assertEqual(text, cb.render(self.build(runner=git_runner(GIT_LOG))))
+
+    def test_git_unreadable(self) -> None:
+        rep = self.build(runner=git_runner("", code=128))
+        m = self.idx(rep)["window.all.usd_per_completed_task"]
+        self.assertEqual((m["value"], m["denominator"], m["reason"]), (None, 0, cb.NO_GIT))
+        self.assertEqual(rep["dims"]["window_rounds"], [])
+        self.assertIn(f"{cb.NO_GIT} — mọi KPI theo cửa sổ là `chưa đo`", cb.render(rep))
+
+    def test_parse_ticks(self) -> None:
+        t = cb.parse_ticks(GIT_LOG)
+        self.assertEqual(t.done["T-0010"], (datetime.datetime(2026, 12, 1, tzinfo=datetime.timezone.utc), "PLAN-a"))
+        self.assertNotIn("T-0777", t.done)
+        self.assertNotIn("T-0005", t.done)
+        self.assertEqual(sorted(t.touched), ["PLAN-a", "PLAN-b", "PLAN-note", "PLAN-old"])
+        self.assertEqual(cb.parse_ticks(f"@@C {10**30}\n+++ b/PLAN.md\n+- [x] `T-0001` x\n").done, {})
+        self.assertFalse(cb.Ticks().ok)
+        skew = "\n".join(  # ngày commit không đơn điệu theo thứ tự log: vẫn giữ lần sớm nhất
+            [f"@@C {ep('2026-12-01T00:00:00')}", "+++ b/PLAN-a.md", "+- [x] `T-0001` x"]
+            + [f"@@C {ep('2026-12-05T00:00:00')}", "+++ b/PLAN-b.md", "+- [x] `T-0001` x"]
+        )
+        self.assertEqual(cb.parse_ticks(skew).done["T-0001"][1], "PLAN-a")
+
+
+class WindowUnitTest(unittest.TestCase):
+    """Ca biên của KPI theo cửa sổ không cần dự án tạm."""
+
+    utc = datetime.timezone.utc
+    day = datetime.datetime(2026, 12, 9, 12, tzinfo=utc)
+
+    def item(self, usd: float | None, when: datetime.datetime | None, spread: cb.Spread = ()) -> cb.Item:
+        return cb.Item("i", "main", "main", "m", "r", {}, usd, None, at=when, spread=spread)
+
+    def out(self) -> cb.Out:
+        return cb.Out(bl.Context(SHA, "3.13.0"), True, True)
+
+    def test_no_timed_items(self) -> None:
+        out = self.out()
+        dims = cb.window_metrics(out, [self.item(2.0, None)], cb.Ticks(ok=True))
+        idx = {m["name"]: m for m in out.metrics}
+        self.assertEqual(dims, {"weeks": [], "window_rounds": []})
+        self.assertEqual(idx["window.all.usd_per_completed_task"]["reason"], cb.NO_TIMED)
+        self.assertEqual(idx["window.untimed.usd"]["value"], 2.0)
+
+    def test_zero_denominator_and_unpriced(self) -> None:
+        span = cb.Span("w", self.day, self.day)
+        out = self.out()
+        self.assertIsNone(cb.window_metric(out, "a", span, [self.item(5.0, self.day)], cb.Ticks(ok=True)))
+        ticks = cb.Ticks(ok=True, done={"T-1": (self.day, "PLAN-a")})
+        self.assertIsNone(cb.window_metric(out, "b", span, [self.item(None, self.day)], ticks))
+        self.assertEqual(cb.window_metric(out, "c", span, [], ticks), None)
+        a, b, c = out.metrics
+        self.assertEqual((a["value"], a["reason"], a["numerator_usd"]), (None, cb.NO_DONE, 5.0))
+        self.assertEqual((b["reason"], b["unpriced"]), (cb.NO_WIN_PRICE, 1))
+        self.assertEqual((c["reason"], c.get("items")), (cb.NO_WIN_ITEMS, None))  # 0 khoản: không phải 0 USD
+
+    def test_share_by_message(self) -> None:
+        later = self.day + datetime.timedelta(days=3)
+        it = self.item(8.0, self.day, ((self.day, 3.0), (later, 1.0), (None, 4.0)))
+        self.assertEqual(cb.share(it, cb.Span("d", self.day, self.day)), 3 / 8)
+        self.assertEqual(cb.share(it, None), 0.5)
+        self.assertEqual(cb.share(self.item(1.0, None), cb.Span("d", self.day, self.day)), 0.0)
+
+    def test_round_spans_end_at_last_completion(self) -> None:
+        early = self.day - datetime.timedelta(days=2)
+        done = {"T-1": (early, "PLAN-a"), "T-2": (self.day, "PLAN-a")}
+        ticks = cb.Ticks(ok=True, done=done, touched={"PLAN-a": early, "PLAN-c": early})  # PLAN-c: không task nào `[x]`
+        self.assertEqual(cb.round_spans(ticks), [cb.Span("PLAN-a", early, self.day)])
+
+    def test_week_label_crosses_year(self) -> None:
+        lo = datetime.datetime(2026, 12, 30, tzinfo=self.utc)
+        weeks = cb.week_spans(lo, lo + datetime.timedelta(days=6))
+        self.assertEqual([w.key for w in weeks], ["2026-W53", "2027-W01"])
+
+    def test_read_ticks_real_git(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            plan = repo / "docs" / "autopilot" / "PLAN-a.md"
+            plan.parent.mkdir(parents=True)
+
+            def git(*argv: str, when: str = "2026-12-01T00:00:00+00:00") -> None:
+                env = {"GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when, "HOME": tmp, "PATH": "/usr/bin:/bin"}
+                ident = ("-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "commit.gpgsign=false")
+                subprocess.run(["git", *ident, *argv], cwd=repo, env=env, check=True, capture_output=True)
+
+            git("init", "-q", "-b", "main")
+            plan.write_text("- [ ] `T-0010` Việc\n", encoding="utf-8")
+            git("add", "-A")
+            git("commit", "-q", "-m", "plan")
+            plan.write_text("- [x] `T-0010` Việc\n", encoding="utf-8")
+            git("commit", "-q", "-am", "xong", when="2026-12-02T03:04:05+07:00")
+            ticks = cb.read_ticks(repo, bl.run_cmd)
+        self.assertTrue(ticks.ok)
+        when = datetime.datetime(2026, 12, 1, 20, 4, 5, tzinfo=self.utc)
+        self.assertEqual(ticks.done, {"T-0010": (when, "PLAN-a")})
+        self.assertEqual(ticks.touched, {"PLAN-a": datetime.datetime(2026, 12, 1, tzinfo=self.utc)})
 
 
 class SavedReportTest(unittest.TestCase):
