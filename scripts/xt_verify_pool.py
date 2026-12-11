@@ -10,6 +10,7 @@ import os
 import re
 import sys
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple, TypeVar
@@ -129,8 +130,10 @@ def verify_groups(
     lý do chạy lại (`why` rỗng) → giữ (`kept`, exit 0 của evidence, không chạy); còn lại `run(gate)` = (exit, output) —
     mỗi nhóm một tiến trình con giữ một ô CPU (`xt_slots`, ADR-0163), `jobs` nhóm cùng lúc; `tail(output)` = đuôi đã che
     bí mật. Gate đỏ khi chạy song song được chạy lại ĐỘC QUYỀN (không Gate nào của bể chạy cùng, giữ mọi ô) và chỉ kết
-    quả độc quyền được tính: xanh → ghi nhiễu (`noise`) vào bản ghi và dòng in; đỏ lần nữa → đỏ thật như tuần tự."""
-    turns, parallel = Turns(), jobs > 1 and len(groups) > 1
+    quả độc quyền được tính: xanh → ghi nhiễu (`noise`) vào bản ghi và dòng in; đỏ lần nữa → đỏ thật như tuần tự.
+    Gate con thấy `XT_SLOTS=0` (`xt_slots.nested`, T-5339): ô của bể đã tính cho chúng — `dev-task.sh` lồng trong Gate
+    không chờ ô mà chính bể đang giữ."""
+    turns, parallel, total = Turns(), jobs > 1 and len(groups) > 1, xt_slots.slot_count()
 
     def one(group: List[Task]) -> Tuple[Task, str]:
         t = group[0]
@@ -138,12 +141,12 @@ def verify_groups(
         if not reason:
             line = f"[xt] verify {t['id']}: giữ — evidence v2 khớp lệnh, phạm vi, yêu cầu, digest file"
             return {"task": t["id"], "gate": t["gate"], "exit_code": 0, "kept": True, "output_tail": ""}, line
-        with turns.shared(), xt_slots.acquire(1):
+        with turns.shared(), xt_slots.acquire(1, total=total):
             code, out = run(t["gate"])
         rec: Task = {"task": t["id"], "gate": t["gate"], "exit_code": code, "rerun": reason}
         note = ""
         if code and parallel:
-            with turns.alone(), xt_slots.acquire(xt_slots.slot_count(), wait=3 * xt_slots.WAIT) as held:
+            with turns.alone(), xt_slots.acquire(total, wait=3 * xt_slots.WAIT, total=total) as held:
                 first, alone, (code, out) = code, held.exclusive, run(t["gate"])
             if not code:
                 rec["noise"] = {"parallel_exit": first, "exclusive": alone}
@@ -152,4 +155,21 @@ def verify_groups(
         rec.update(exit_code=code, output_tail=tail(out))
         return rec, f"[xt] verify {t['id']}: exit {code} ({reason}{note})"
 
-    return collect(one, groups, jobs)
+    with xt_slots.nested():
+        return collect(one, groups, jobs)
+
+
+@contextmanager
+def whole_machine(on: bool) -> Iterator[None]:
+    """Lệnh chạy SAU bể (lệnh sàn của `loop verify` — `collect` đã chờ mọi Gate xong nên không chồng Gate nào của bể;
+    T-5339) giữ MỌI ô máy vì lệnh sàn thường tự song song (`test`, coverage); chờ có hạn như mọi việc (`WAIT`), in số ô
+    giữ và giây chờ. Cây con thấy `XT_JOBS` = số ô giữ (≥ 1) và `XT_SLOTS=0`. `on` sai (không lệnh nào) → không gì."""
+    if not on:
+        yield
+        return
+    total, t0 = xt_slots.slot_count(), time.monotonic()
+    with xt_slots.acquire(total, total=total) as held, xt_slots.nested(max(1, held.count) if held.total else None):
+        print(
+            f"[xt] verify sàn Gate: giữ {held.count}/{held.total} ô CPU, chờ {time.monotonic() - t0:.1f} s", flush=True
+        )
+        yield

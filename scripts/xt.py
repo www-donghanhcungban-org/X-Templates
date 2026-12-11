@@ -3162,17 +3162,17 @@ def _close_batch(base: Path) -> None:
 
 
 def _verify_floor(base: Path, gates: List[Dict[str, Any]], timeout: int) -> List[Dict[str, Any]]:
-    """Chạy lệnh sàn Gate đã khai (LOOP-HARNESS-023), trừ lệnh trùng Gate vừa chạy: [{"key","cmd","exit_code","output_tail"}]."""
+    """Chạy lệnh sàn Gate đã khai (LOOP-HARNESS-023) trừ lệnh trùng Gate vừa chạy, giữ mọi ô CPU (T-5339): [{"key",…}]."""
+    from xt_verify_pool import whole_machine
+
+    todo = [(k, c) for k, c in gate_floor_commands(base) if not any(same_command(c, r["gate"]) for r in gates)]
+    todo = [(k, c) for i, (k, c) in enumerate(todo) if not any(same_command(c, p) for _, p in todo[:i])]
     out: List[Dict[str, Any]] = []
-    for key, cmd in gate_floor_commands(base):
-        if any(same_command(cmd, r["gate"]) for r in gates) or any(same_command(cmd, r["cmd"]) for r in out):
-            continue
-        code, text = run_gate_shell(cmd, base, timeout)
-        tail = redact_tail(text, 20)
-        out.append({"key": key, "cmd": cmd, "exit_code": code, "output_tail": tail})
-        print(f"[xt] verify sàn Gate `{key}`: exit {code}")
-    for r in out:
-        r["cmd"] = redact(r["cmd"])
+    with whole_machine(bool(todo)):
+        for key, cmd in todo:
+            code, text = run_gate_shell(cmd, base, timeout)
+            out.append({"key": key, "cmd": redact(cmd), "exit_code": code, "output_tail": redact_tail(text, 20)})
+            print(f"[xt] verify sàn Gate `{key}`: exit {code}")
     return out
 
 

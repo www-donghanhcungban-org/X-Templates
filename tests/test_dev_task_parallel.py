@@ -12,14 +12,18 @@ import os
 import py_compile
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from typing import Dict
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import xt_slots
 import xt_verify_pool as vp
 from test_verify_parallel import FALLBACK_TEXTS, FREE_CASES, write_loadavg
 
@@ -38,6 +42,7 @@ FAKE_PYTEST_MODULE = (
 SHADOW = "raise SystemExit(0)\n"  # mô-đun ở gốc che pytest: nếu được nạp, lệnh test exit 0 — xanh giả
 OK_MODULE = "import unittest\n\n\nclass A(unittest.TestCase):\n    def test_ok(self):\n        pass\n"
 HINT = "cài pytest-xdist để chạy test song song"
+ENV_CMD = "sh -c 'echo J=${XT_JOBS:-vắng} S=${XT_SLOTS:-vắng}'"  # lệnh test giả in hai biến ô CPU (T-5339)
 FUNCS = (r"^ncpu\(\) \{[^\n]*\}$", r"^free_jobs\(\) \{.*?^\}$")  # hàm bash cắt từ dev-task.sh (test đối chiếu)
 
 
@@ -354,6 +359,162 @@ class DevTaskParallelTest(unittest.TestCase):
                 r = self.dt("test", jobs="3", XT_GUARD_POLICY=policy)
                 self.assertEqual(r.returncode, 0, r.stderr)
                 self.assertIn("PYTEST-MODULE-ARGS: -q -n 3", r.stdout)
+
+    # --- T-5339 (D-791, ADR-0164): lệnh nặng giữ ô CPU dùng chung qua `xt_slots.py hold` ---------------------------------
+    # Thư mục ô giả: TMPDIR riêng của test (slot_dir = <TMPDIR>/xt-slots-<uid>); XT_SLOTS=2 → tổng 2 ô; `xt_slots.py` giả
+    # = bản thật với WAIT ngắn khi test hết hạn chờ.
+
+    def slots(self, test_cmd: str = ENV_CMD, wait: float | None = None, **keys: str) -> Path:
+        src = (ROOT / "scripts" / "xt_slots.py").read_text(encoding="utf-8")
+        if wait is not None:
+            self.assertIn("WAIT = 300.0", src)
+            src = src.replace("WAIT = 300.0", f"WAIT = {wait}")
+        (self.tmp / "scripts" / "xt_slots.py").write_text(src, encoding="utf-8")
+        yaml = {"test": test_cmd, **keys}
+        (self.tmp / "xt.yaml").write_text("".join(f"{k}: {v}\n" for k, v in yaml.items()), encoding="utf-8")
+        self.tmpdir = self.tmp / ".t"
+        self.tmpdir.mkdir(exist_ok=True)
+        return self.tmpdir / f"xt-slots-{os.getuid()}"
+
+    def sdt(self, *args: str, **extra: str) -> subprocess.CompletedProcess[str]:
+        return self.dt(*args, **{"TMPDIR": str(self.tmpdir), "XT_SLOTS": "2", **extra})
+
+    def free(self, root: Path, wait: float = 0.2) -> int:
+        with xt_slots.acquire(2, wait=wait, root=root, total=2) as h:
+            return h.count
+
+    def test_heavy_task_holds_slots_and_releases(self) -> None:
+        root = self.slots()
+        r = self.sdt("test")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("J=2 S=0", r.stdout)  # XT_JOBS = số ô giữ; cây con không gom lồng
+        self.assertRegex(r.stderr, r"ô CPU: giữ 2/2 ô \(muốn mọi\), chờ [0-9.]+ s → XT_JOBS=2")
+        self.assertEqual(self.free(root), 2)  # đã nhả
+        r = self.sdt("test", jobs="1")  # người dùng đặt XT_JOBS → muốn đúng chừng đó
+        self.assertIn("J=1 S=0", r.stdout)
+        self.assertIn("giữ 1/2 ô (muốn 1)", r.stderr)
+        r = self.sdt("gate")  # gate: chỉ `test` giữ ô
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stderr.count("ô CPU: giữ"), 1)
+
+    def test_fail_open_without_slots(self) -> None:
+        """XT_SLOTS=0 (tắt/tổ tiên đã giữ), thiếu mô-đun, Python hỏng, lệnh no-op → chạy như trước, không đặt biến."""
+        self.slots()
+        r = self.sdt("test", XT_SLOTS="0")
+        self.assertEqual((r.returncode, "ô CPU" in r.stderr), (0, False), r.stderr)
+        self.assertIn("J=vắng S=0", r.stdout)
+        self.script(self.tmp / ".bin" / "py-hong", "#!/bin/sh\nexit 1\n")
+        r = self.sdt("test", XT_FRAMEWORK_PYTHON=str(self.tmp / ".bin" / "py-hong"))
+        self.assertEqual((r.returncode, "ô CPU" in r.stderr), (0, False), r.stderr)
+        self.assertIn("J=vắng S=2", r.stdout)
+        self.script(self.tmp / ".bin" / "py-cu", '#!/bin/sh\necho "2 x 0"\n')  # dòng rác → không tin
+        r = self.sdt("test", XT_FRAMEWORK_PYTHON=str(self.tmp / ".bin" / "py-cu"))
+        self.assertIn("J=vắng S=2", r.stdout)
+        (self.tmp / "scripts" / "xt_slots.py").unlink()
+        r = self.sdt("test")
+        self.assertEqual((r.returncode, "ô CPU" in r.stderr), (0, False), r.stderr)
+        self.assertIn("J=vắng S=2", r.stdout)
+        self.slots(test_cmd="true")
+        r = self.sdt("test")
+        self.assertEqual((r.returncode, "ô CPU" in r.stderr), (0, False), r.stderr)
+
+    def test_timeout_runs_with_held_slots_min_one(self) -> None:
+        root = self.slots(wait=0.5)
+        with xt_slots.acquire(2, wait=1, root=root, total=2) as other:  # phiên khác giữ mọi ô suốt lượt
+            self.assertEqual(other.count, 2)
+            r = self.sdt("test")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("giữ 0/2 ô (muốn mọi)", r.stderr)
+        self.assertIn("J=1 S=0", r.stdout)  # hết hạn: vẫn chạy, tối thiểu 1 tiến trình
+
+    def test_pytest_detected_uses_held_slots(self) -> None:
+        self.slots()
+        (self.tmp / "xt.yaml").unlink()
+        self.pytest(xdist=True)
+        self.python(site=True)  # python3 thật cho `hold`; xdist giả vẫn trên PYTHONPATH
+        r = self.sdt("test")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.ran(r), "python3 -P -m pytest -q -n 2")
+
+    def test_shard_wants_at_most_its_ids(self) -> None:
+        self.slots(test_list="sh -c 'echo a'", test_unit=ENV_CMD)  # một id → muốn 1 ô dù tổng 2
+        r = self.sdt("test-shard", "1", "1")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("giữ 1/2 ô (muốn 1)", r.stderr)
+        self.assertIn("J=1 S=0", r.stdout)
+
+    def test_two_heavy_sources_never_overlap_beyond_total(self) -> None:
+        """Hai lệnh nặng cùng lúc, mỗi lệnh muốn mọi ô (2): lệnh sau chờ lệnh trước nhả rồi mới chạy — tổng ô đang
+        dùng không vượt tổng nhân; lệnh sau không bị bỏ đói (chạy đủ 2 ô ngay khi được nhả)."""
+        marks = self.tmp / "marks"
+        marks.mkdir()
+        work = (
+            'python3 -c \'import os,time; d=os.environ["M"]; p=str(os.getpid()); open(d+"/s"+p,"w").write('
+            'str(time.time())); time.sleep(1); open(d+"/e"+p,"w").write(str(time.time())); '
+            'print("J="+os.environ["XT_JOBS"])\''
+        )
+        self.slots(test_cmd=work)
+        env = self.env(TMPDIR=str(self.tmpdir), XT_SLOTS="2", M=str(marks))
+        cmd = [shutil.which("bash") or "bash", str(self.tmp / "scripts" / "dev-task.sh"), "test"]
+        procs = [
+            subprocess.Popen(cmd, cwd=self.tmp, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        ]
+        time.sleep(0.3)
+        procs.append(
+            subprocess.Popen(cmd, cwd=self.tmp, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        )
+        outs = [p.communicate(timeout=120) for p in procs]
+        self.assertEqual([p.returncode for p in procs], [0, 0], outs)
+        self.assertEqual([o[0].strip() for o in outs], ["J=2", "J=2"])
+        spans = sorted(
+            (float((marks / f"s{p}").read_text()), float((marks / f"e{p}").read_text()))
+            for p in {f.name[1:] for f in marks.iterdir()}
+        )
+        self.assertEqual(len(spans), 2)
+        self.assertLessEqual(spans[0][1], spans[1][0])  # không chồng: 2 + 2 > 2 ô
+
+    def test_slots_released_when_interrupted(self) -> None:
+        """Bash của dev-task chết giữa lệnh (TERM của hook hết giờ, `kill -9`) → ống tới `hold` đóng → ô nhả ngay."""
+        root = self.slots(test_cmd="python3 -c 'import time; print(\"chạy\", flush=True); time.sleep(60)'")
+        cmd = [shutil.which("bash") or "bash", str(self.tmp / "scripts" / "dev-task.sh"), "test"]
+        for sig in (signal.SIGTERM, signal.SIGKILL):
+            with self.subTest(sig=sig):
+                env = self.env(TMPDIR=str(self.tmpdir), XT_SLOTS="2")
+                p = subprocess.Popen(
+                    cmd,
+                    cwd=self.tmp,
+                    env=env,
+                    text=True,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                )
+                self.addCleanup(self.killpg, p.pid)
+                self.assertEqual(p.stdout.readline().strip() if p.stdout else "", "chạy")
+                self.assertEqual(self.free(root), 0)  # đang giữ
+                os.kill(p.pid, sig)  # chỉ bash; lệnh con (sleep) còn sống
+                p.wait(timeout=30)
+                self.assertEqual(self.free(root, wait=20), 2)
+                self.killpg(p.pid)
+                if p.stdout:
+                    p.stdout.close()
+
+    @staticmethod
+    def killpg(pgid: int) -> None:
+        try:
+            os.killpg(pgid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+    def env(self, **extra: str) -> Dict[str, str]:
+        return {
+            "PATH": str(self.bin),
+            "HOME": str(self.tmp),
+            "PYTHONPATH": str(self.pypath),
+            "CLAUDE_PROJECT_DIR": str(self.tmp),
+            "XT_HISTORY": "off",
+            **extra,
+        }
 
 
 @unittest.skipIf(shutil.which("bash") is None, "cần bash")
