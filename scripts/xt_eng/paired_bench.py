@@ -1,6 +1,6 @@
 """Bộ chạy paired benchmark có trần ngân sách (T-5510, CE-07; D-795, D-802). Chỉ stdlib, chỉ dùng trong repo khung.
 
-Lát này chỉ DỰNG bộ chạy: không gọi host, API hay mạng. Chạy thật hoãn đến sau chữ ký phát hành (D-802): lệnh `run` không
+Lát này chỉ DỰNG bộ chạy: không gọi host, API hay mạng. Chạy thật còn khoá (D-802): cần quyết định mới và manifest chủ duyệt; lệnh `run` không
 `--dry-run` kiểm manifest, phê duyệt và trần rồi vẫn từ chối vì đường chạy thật chưa nối.
 
 1. `manifest` ghi TRƯỚC khi chạy (không ghi đè): cohort 8 task chia ba lớp (cơ học, vừa, sâu) theo bộ phân loại T-5504
@@ -70,7 +70,9 @@ FAIL: Final = "không đạt"
 NO_DATA: Final = tr.NO_DATA
 NOT_RUN: Final = "chưa chạy"
 NO_GIT: Final = "không đọc được lịch sử git của `main`"
-REAL_RUN: Final = "đường chạy thật chưa nối: D-802 hoãn chạy thật đến sau chữ ký phát hành; dùng `--dry-run`"
+REAL_RUN: Final = (
+    "đường chạy thật chưa nối: D-802 còn khoá chạy thật, cần quyết định mới và manifest chủ duyệt; dùng `--dry-run`"
+)
 SHA_RE: Final = re.compile(r"[0-9a-f]{40}")
 WORKSPACE: Final = (
     "mỗi lượt một repo tạm sinh từ `replay` (cha của commit đánh `[x]`), harness lấy từ `harness_sha`; nhánh B = harness"
@@ -632,7 +634,7 @@ def doc_head() -> list[str]:
         f"3. `{DOC_CMD} run --manifest <tệp> --results <kết quả.jsonl> --dry-run`: mô phỏng bộ đếm trên kết quả tổng hợp, không"
         " gọi host hay API.",
         f"4. `{DOC_CMD} run --manifest <tệp> --approval <tệp>` (chạy thật): từ chối khi thiếu manifest hợp lệ, thiếu phê duyệt,"
-        " vượt trần hay hết hạn; **đường chạy thật chưa nối** (D-802: hoãn đến sau chữ ký phát hành).",
+        " vượt trần hay hết hạn; **đường chạy thật chưa nối** (D-802: cần quyết định mới và manifest chủ duyệt).",
         f"5. `{DOC_CMD} report --manifest <tệp> --results <kết quả.jsonl>`: report tái lập (Markdown + khối JSON).",
         "",
         "Kết quả một lượt (JSONL, một dòng một lượt): `run`, `started` (UTC), `cache_start` (`cold`/`warm`), `usage` (danh"
@@ -674,7 +676,9 @@ def doc_head() -> list[str]:
 
 def render_doc(rep: Doc | None) -> str:
     tail = (
-        [f"**{NOT_RUN.capitalize()}.** 0 lượt, 0 USD đã tiêu; chạy thật hoãn đến sau chữ ký phát hành (D-802)."]
+        [
+            f"**{NOT_RUN.capitalize()}.** 0 lượt, 0 USD đã tiêu; chạy thật còn khoá, cần quyết định mới và manifest chủ duyệt (D-802)."
+        ]
         if rep is None
         else [render_report(rep).rstrip("\n")]
     )

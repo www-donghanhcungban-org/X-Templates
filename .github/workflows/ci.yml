@@ -342,7 +342,7 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-  # E2E trình duyệt cho app cục bộ `xt.py app` (T-1992, D-133, PRF-WEB-006): 7 màn × 2 viewport (1280×800, 390×844),
+  # E2E trình duyệt cho app cục bộ `xt.py app` (T-1992, D-133, PRF-WEB-006): 8 màn × 2 viewport (1280×800, 390×844),
   # console sạch, không cuộn ngang, bàn phím, axe-core 4.14.0 (vendored ở tests_e2e/vendor/axe) 0 vi phạm critical/serious.
   # Phụ thuộc CHỈ ở job này (requirements-e2e.txt ghim hash) — bộ test chính, `xt.yaml` gate và runtime vẫn chỉ stdlib.
   # Trình duyệt: Chrome Headless Shell bản Playwright ghim (`--only-shell` bỏ Chromium đầy đủ ~200 MB); không cache theo
@@ -366,7 +366,7 @@ jobs:
         run: pip install --quiet --require-hashes -r requirements-e2e.txt
       - name: Khởi chạy Chromium đã ghim
         run: bash framework/templates/packs/web-api-ts/starter/tests_e2e/prepare-chromium.sh python
-      - name: E2E app — 7 màn × 2 viewport, bàn phím, axe, luồng ghi BLUEPRINT.md
+      - name: E2E app — 8 màn × 2 viewport, bàn phím, axe, luồng ghi BLUEPRINT.md
         run: python -m unittest discover -s tests_e2e -t .
 
   # Required check `quality` (ruleset `.github/rulesets/main.json`): job TỔNG HỢP của mọi job con ở trên (WF-CI-001).

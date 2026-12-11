@@ -1,6 +1,6 @@
 # PLAN X-Templates 2026-11-24 — chung sống với Claude Ship (ADR-0100)
 
-> Duyệt: D-565 (phiên chính tự duyệt; chủ dự án hỏi "Claude Ship thế nào, áp dụng vào dự án hiệu quả không", rồi "chọn hướng tốt nhất", "tôi muốn tự động nhiều nhất có thể") · Căn cứ: [nghiên cứu Claude Ship](../../research/2026-11-24-claude-ship.md) — hai lượt đọc tài liệu chính thức, lượt sau trích nguyên văn tám điểm then chốt
+> Duyệt: D-565 (phiên chính tự duyệt; chủ dự án hỏi "Claude Ship thế nào, áp dụng vào dự án hiệu quả không", rồi "chọn hướng tốt nhất", "tôi muốn tự động nhiều nhất có thể") · Căn cứ: [nghiên cứu Claude Ship](../../../research/2026-11-24-claude-ship.md) — hai lượt đọc tài liệu chính thức, lượt sau trích nguyên văn tám điểm then chốt
 
 ## Tóm tắt
 - Claude Ship (ra mắt 2026-11-23): Code Review (GA), PR Steward và Claude Approvals (public beta), `/ship` và `/steward`. Tài liệu tự nêu hook của dự án không áp dụng cho `gh`/`git` do `/ship` chạy và không có xác nhận thật → lệch với guard của khung.

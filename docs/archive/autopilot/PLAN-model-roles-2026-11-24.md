@@ -1,6 +1,6 @@
 # PLAN X-Templates 2026-11-24 — vai trò model và đồng bộ harness (ADR-0098, lát R1)
 
-> Duyệt: D-560 (phiên chính tự duyệt, chủ dự án yêu cầu "triển khai theo hướng tốt nhất", "chỉnh cho các harness khác để đồng bộ") · Căn cứ: [báo cáo vai trò model](../../research/2026-11-24-model-roles-haiku-and-top-minus-one.md); D-558 (rà code ở Opus), D-559 (mọi harness rà ở bậc thấp hơn đúng một nấc)
+> Duyệt: D-560 (phiên chính tự duyệt, chủ dự án yêu cầu "triển khai theo hướng tốt nhất", "chỉnh cho các harness khác để đồng bộ") · Căn cứ: [báo cáo vai trò model](../../../research/2026-11-24-model-roles-haiku-and-top-minus-one.md); D-558 (rà code ở Opus), D-559 (mọi harness rà ở bậc thấp hơn đúng một nấc)
 
 ## Tóm tắt
 - Mục tiêu: một bảng bậc model theo nhà cung cấp làm nguồn duy nhất (`framework/templates/harness/model-tiers.json`); agent `explore` (model nhẹ nhất, chỉ đọc) cho tra cứu; phiên chính viết code ở bậc đỉnh trừ một nấc để reviewer ở bậc đó cao hơn người viết; gương Codex và tài liệu/mẫu cho dự án đích đồng bộ.

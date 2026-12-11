@@ -39,7 +39,7 @@ jobs:
           path: sbom.cdx.json
           if-no-files-found: error
           retention-days: 90
-      # Lint workflow (CL-5, T-1833): zizmor 1.31.1 chạy offline (không gọi GitHub API, không cần token), persona regular,
+      # Lint workflow (CL-5, T-1833): zizmor (bản ghim ở requirements-audit.txt) chạy offline (không gọi GitHub API, không cần token), persona regular,
       # chỉ đỏ khi có finding mức high; ngoại lệ đã có lý do ngay tại workflow (`# zizmor: ignore[...]`).
       - name: Lint workflow bằng zizmor (đỏ khi có finding high)
         run: zizmor --offline --persona regular --min-severity high .github/workflows
