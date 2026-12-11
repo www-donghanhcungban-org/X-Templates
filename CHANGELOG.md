@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- CI repo khung: PR nháp lại bỏ qua các job nặng của `ci.yml` (D-808; khôi phục điều kiện `draft != true` của #1075, `quality` đỏ trên nháp, `ready_for_review` chạy đủ) vì job nháp chiếm chung hồ runner và làm chậm PR khác (đo: chờ runner tối đa 215 giây); không đổi ID checklist, `LOOP-STOP-031` (b) đã mô tả đúng.
+
 ## [3.40.0] - 2026-12-11
 
 Gồm 203 commit kể từ v3.39.0 (#975–#1182): pha harden của guard (các họ lỗi T-5291…T-5333 và bản sửa T-5336, T-5337), `loop verify` chạy Gate song song (T-5335), chia tải CPU theo nhân bằng ô dùng chung cho `verify`, cổng commit và lệnh test nặng (T-5338, T-5339, ADR-0163, ADR-0164), chương trình đo chi phí agent (sổ lát nhập usage từ transcript, baseline và KPI theo cửa sổ, bộ phân loại tầng chỉ báo cáo, tín hiệu tiến triển chỉ quan sát, bộ chạy paired benchmark chưa chạy thật: T-5502…T-5511, D-789…D-804), công cụ tất định `xt_toil.py` (T-5507), chỉ dẫn executor bỏ đọc lặp và tóm tắt log (T-5505, chỉnh phần Kiểm của `LOOP-ORCH-002`), chốt SPEC chương trình kỹ thuật tất định (T-5401) và sổ audit đóng dấu lại. `maxTurns`, quyền, Gate, D-780/D-781 không đổi; mọi hành vi mới mặc định chỉ quan sát hoặc opt-in.
