@@ -4,7 +4,7 @@
 |---|---|
 | ID tính năng | Mục 12 của đề xuất 2026-11-23 — `T-4008` (SPEC này), `T-4009` (ghi và đọc), `T-4010` (baseline) |
 | Trạng thái | Approved for implementation (phiên chính tự duyệt, ADR-0008; PLAN đã duyệt ở D-544) |
-| Phiên bản | 1.10 (T-5506: sự kiện `progress` của tín hiệu tiến triển §2.12; 1.9, T-5509: KPI chi phí theo cửa sổ thời gian §2.11; 1.8, T-5508: thời điểm chạy `run_ts`, gán chi phí theo nhánh và cửa sổ thời gian, ngưỡng độ phủ của KPI §2.10; 1.7, T-5502: nhập usage từ transcript của host §2.9, bảng giá có lớp cache; 1.6, T-5229: §2.6 đã có mã; 1.5, T-5121: nguồn ghi `introduced_by` bằng `--introduced-by` §2.4; 1.4, T-5011: lịch sử xuất §2.7, kết cục lượt `cost` §2.3, mã `partial` §2.4 — schema duyệt ở D-698; 1.3, T-5010: độ phủ loại sự kiện mỗi lát §2.4, `loop record --cost` ghi cả lượt đỏ §2.3; 1.2, T-5228: lớp token cache §2.6; 1.1, T-5215: hợp đồng đo cohort §2.5) |
+| Phiên bản | 1.11 (T-5510: định giá lượt của paired benchmark §2.13; 1.10, T-5506: sự kiện `progress` của tín hiệu tiến triển §2.12; 1.9, T-5509: KPI chi phí theo cửa sổ thời gian §2.11; 1.8, T-5508: thời điểm chạy `run_ts`, gán chi phí theo nhánh và cửa sổ thời gian, ngưỡng độ phủ của KPI §2.10; 1.7, T-5502: nhập usage từ transcript của host §2.9, bảng giá có lớp cache; 1.6, T-5229: §2.6 đã có mã; 1.5, T-5121: nguồn ghi `introduced_by` bằng `--introduced-by` §2.4; 1.4, T-5011: lịch sử xuất §2.7, kết cục lượt `cost` §2.3, mã `partial` §2.4 — schema duyệt ở D-698; 1.3, T-5010: độ phủ loại sự kiện mỗi lát §2.4, `loop record --cost` ghi cả lượt đỏ §2.3; 1.2, T-5228: lớp token cache §2.6; 1.1, T-5215: hợp đồng đo cohort §2.5) |
 | Luật sẵn có (không chép lại) | `LOOP-ORCH-020` (chỉ tăng agent khi có số), sổ triển khai `docs/ops/DEPLOYS.json`, `xt_flow.report()` |
 | Kế hoạch | [`PLAN-improve-2026-11-23.md`](../autopilot/PLAN-improve-2026-11-23.md) lát 1E |
 
@@ -326,6 +326,13 @@ KPI chính của baseline chi phí (`scripts/xt_eng/cost_baseline.py`, cùng b�
   đỉnh của cả lần chạy. Lát theo mã task trong mô tả giao việc (meta subagent) rồi thư mục làm việc; không đúng một task có
   trong PLAN → không ghi. Lỗi, payload rác, thiếu transcript → không làm gì, hook vẫn exit 0 và giữ output cũ.
 - **Riêng tư** như §2.9: chỉ băm đối số/kết quả, tên tín hiệu, số đếm, vai, mã băm (phiên, agent); không nội dung, đường dẫn.
+
+### 2.13 Định giá lượt của paired benchmark (T-5510, CE-07, D-795)
+`scripts/xt_eng/paired_bench.py` định giá mỗi mục usage của một lượt bằng bảng giá §2.9 (`load_prices`, dải `std`/`long`)
+và công thức §2.4/§2.6 (`xt_flow._cost_usd`); không có bộ đo thứ hai. Model ngoài bảng, fast mode, khoá token lạ hay thiếu
+`in`/`out` → lượt `unknown`, không tính 0; bộ đếm ngân sách dừng nhận lượt mới ngay sau lượt `unknown` (không còn đảm bảo
+trần). Từ git chỉ đọc SHA commit và mã task của dòng `[x]` (như §2.11). Cách chạy, trần và tiêu chí:
+[COST-BENCH](../ops/COST-BENCH.md).
 
 ## 3. Ca biên (Given/When/Then)
 - Given hai lát chạy song song, When cả hai ghi sự kiện, Then mỗi lát một tệp, không merge conflict ở sổ.
