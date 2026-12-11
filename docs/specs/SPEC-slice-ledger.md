@@ -4,7 +4,7 @@
 |---|---|
 | ID tính năng | Mục 12 của đề xuất 2026-11-23 — `T-4008` (SPEC này), `T-4009` (ghi và đọc), `T-4010` (baseline) |
 | Trạng thái | Approved for implementation (phiên chính tự duyệt, ADR-0008; PLAN đã duyệt ở D-544) |
-| Phiên bản | 1.7 (T-5502: nhập usage từ transcript của host §2.9, bảng giá có lớp cache; 1.6, T-5229: §2.6 đã có mã; 1.5, T-5121: nguồn ghi `introduced_by` bằng `--introduced-by` §2.4; 1.4, T-5011: lịch sử xuất §2.7, kết cục lượt `cost` §2.3, mã `partial` §2.4 — schema duyệt ở D-698; 1.3, T-5010: độ phủ loại sự kiện mỗi lát §2.4, `loop record --cost` ghi cả lượt đỏ §2.3; 1.2, T-5228: lớp token cache §2.6; 1.1, T-5215: hợp đồng đo cohort §2.5) |
+| Phiên bản | 1.8 (T-5508: thời điểm chạy `run_ts`, gán chi phí theo nhánh và cửa sổ thời gian, ngưỡng độ phủ của KPI §2.10; 1.7, T-5502: nhập usage từ transcript của host §2.9, bảng giá có lớp cache; 1.6, T-5229: §2.6 đã có mã; 1.5, T-5121: nguồn ghi `introduced_by` bằng `--introduced-by` §2.4; 1.4, T-5011: lịch sử xuất §2.7, kết cục lượt `cost` §2.3, mã `partial` §2.4 — schema duyệt ở D-698; 1.3, T-5010: độ phủ loại sự kiện mỗi lát §2.4, `loop record --cost` ghi cả lượt đỏ §2.3; 1.2, T-5228: lớp token cache §2.6; 1.1, T-5215: hợp đồng đo cohort §2.5) |
 | Luật sẵn có (không chép lại) | `LOOP-ORCH-020` (chỉ tăng agent khi có số), sổ triển khai `docs/ops/DEPLOYS.json`, `xt_flow.report()` |
 | Kế hoạch | [`PLAN-improve-2026-11-23.md`](../autopilot/PLAN-improve-2026-11-23.md) lát 1E |
 
@@ -234,6 +234,45 @@ Bổ sung §2.3 (nguồn ghi mới của `cost`), §2.5 (`scope`) và §2.6 (g�
   `medium`, `claude-opus-5-5`; `explore` (không khai, `haiku`) → `medium`, `claude-haiku-5-5`. Hệ quả: "lệch" `high` 64,8 % và
   `max` 69,3 % ở CE-01 §2.3 là so với khai báo **hiện hành**; meta subagent gần như không có `effort` (9/917) nên sổ lấy effort từ dòng.
 
+### 2.10 Thời điểm chạy và gán chi phí theo nhánh, cửa sổ thời gian (T-5508, CE-02b)
+Bổ sung §2.9; cùng bộ nhập `xt_cost_ingest.py` và bộ sinh `scripts/xt_eng/cost_baseline.py`, không có bộ nhập thứ hai. Đọc
+thêm ba trường của dòng transcript: `timestamp`, `gitBranch`, `cwd` (hai trường sau **chỉ để trích mã task**, như `description`).
+- **`run_ts`** = `{first, last}` (UTC ISO 8601): `timestamp` sớm nhất và muộn nhất của các dòng thuộc các `message.id` của sự
+  kiện — thời điểm chạy thật, khác `at` (thời điểm nhập). Không dòng nào có `timestamp` hợp lệ → không có khoá `run_ts`
+  (`chưa đo`), không đoán, không thay bằng `at`.
+- **Sự kiện đã nhập trước T-5508** (không có `run_ts`): sổ chỉ thêm, nên **không sửa tại chỗ và không ghi sự kiện bổ sung**.
+  `cost` thứ hai cùng `cost_id` bị `xt_flow` bỏ (giữ bản sớm nhất) và §2.8 đếm là `conflicting_payload_ids`; `cost` có khoá
+  riêng thì cộng tiền hai lần; kind mới đổi `SLICE_KINDS` và mẫu số độ phủ loại sự kiện §2.4 — đổi giao ước của task khác.
+  Bộ đọc lấy `run_ts` của sự kiện cũ từ transcript **cùng `cost_id`** lúc đọc (chỉ đọc); transcript đã bị host dọn → `chưa đo`.
+  `ingest` đếm `existing_without_run_ts` (sự kiện sổ thiếu `run_ts` mà transcript hiện có).
+- **`provenance.task`** trên mỗi sự kiện mới: `direct` (đúng một `T-NNNN` trong mô tả giao việc, §2.9), `branch`, `window`,
+  `ambiguous` hoặc `none`. Sự kiện cũ không có khoá: có `task` → `direct`, không → `none`.
+- **`branch`**: với lần chạy **không có** `T-NNNN` trong mô tả (phiên chính, subagent không mã), mỗi `message.id` lấy mã từ
+  `gitBranch` và `cwd` của dòng bằng `(?:^|[/_.-])[tT]-?([0-9]{3,5})(?=$|[/_.-])` (quy ước nhánh `feat/…-t<ID>`,
+  `fix/t<ID>-…`, worktree `t<ID>`) → `T-<số>`. Chỉ giữ mã; tên nhánh và đường dẫn thô không vào bộ nhớ lâu, sổ hay đầu ra.
+- **`window`**: cửa sổ của task từ `.autopilot/runs.jsonl` (qua `xt.read_runs`): mở = `started` sớm nhất (thiếu → `finished`),
+  đóng = `finished` của lần xanh đầu; chưa xanh → `finished` muộn nhất. Lượt có `timestamp` nằm trong đúng một cửa sổ (biên
+  tính cả hai đầu) → task đó.
+- **Thứ tự và mơ hồ**: `direct` áp cho cả lần chạy và không bị đè; rồi `branch`, rồi `window`. Hai mã khác nhau từ nhánh/thư
+  mục, hai cửa sổ chồng nhau, hoặc nhánh nói A còn cửa sổ duy nhất nói B → `ambiguous`: không ghi sổ, không chia đều.
+- **Đơn vị sự kiện và `cost_id`**: lần chạy có mã trong mô tả giữ đúng §2.9 (một sự kiện mỗi model × dải, `cost_id` không đổi,
+  nên `ingest` chạy lại vẫn luỹ đẳng). Lần chạy không mã tách theo model × dải × `provenance.task` × task; phần `branch`,
+  `window`, `ambiguous` có `cost_id` = SHA-256 như §2.9 nối thêm `<provenance>:<task>`; phần `none` giữ `cost_id` §2.9.
+  `ingest` ghi phần `branch`/`window` có task trong PLAN, của lần chạy đã đóng, vào lát của task (như §2.9).
+- **Ổn định khi chạy lại**: nhánh là dữ liệu tĩnh của transcript; cửa sổ chỉ nới ra (runs.jsonl chỉ thêm) nên lượt đã gán
+  `window` A có thể thành `ambiguous` về sau nhưng không thành task khác — không đếm hai lần; sổ giữ lần gán đầu (giới hạn đã
+  biết). Cửa sổ là thời gian chạy Gate, không phải thời gian làm task (trung vị dưới một phút trên dữ liệu máy dev
+  2026-12-11) và chỉ có ở task từng `loop record`: lớp `window` phủ ít.
+- **Báo cáo**: `report`/`ingest` in thêm `by_provenance` = `{<provenance>: {groups, runs, tokens, usd_estimated}}`,
+  `events_planned_by_provenance`, `run_ts_missing` (nhóm không có `run_ts`). Baseline chi phí báo độ phủ (USD, token, lần
+  chạy) và KPI chi phí trên task hoàn thành theo ba lớp cộng dồn `direct`, `direct+branch`, `direct+branch+window` (gồm phần
+  gán được nhưng chưa nhập sổ — độ phủ dự kiến sau `ingest`), phần `ambiguous`, và chi phí rework = khoản của task đã xong có
+  `run_ts.first` sau lần xanh đầu của task trong runs.jsonl.
+- **Ngưỡng dùng KPI** (D-792): KPI chi phí trên mỗi task hoàn thành của một lớp chỉ được dùng để quyết đổi mặc định khi độ phủ
+  USD của lớp đó (`coverage.layer.<lớp>.usd_share`) **≥ 70 %**; dưới ngưỡng KPI là cận dưới, chỉ để báo. Đổi ngưỡng cần quyết
+  định mới.
+- **Riêng tư** như §2.9: không ghi, không in nội dung, đường dẫn, tên nhánh hay ID phiên thô; chỉ mã task, thời điểm và số.
+
 ## 3. Ca biên (Given/When/Then)
 - Given hai lát chạy song song, When cả hai ghi sự kiện, Then mỗi lát một tệp, không merge conflict ở sổ.
 - Given cùng `cost_id` ghi hai lần (thử lại), Then `cost_usd_per_slice` tính một lần.
@@ -288,6 +327,15 @@ Bổ sung §2.3 (nguồn ghi mới của `cost`), §2.5 (`scope`) và §2.6 (g�
 - (T-5502) Given mô tả giao việc chứa `T-1234` và chữ bí mật, Then sổ có `task` = `T-1234`, không có chữ nào khác của mô tả;
   chuỗi mồi trong nội dung, đường dẫn, ID phiên không xuất hiện ở stdout, stderr hay sổ.
 
+- (T-5508) Given lượt có `timestamp` 09:00 và 09:30, Then sự kiện có `run_ts` = `{first: 09:00, last: 09:30}`; Given không
+  dòng nào có `timestamp`, Then không có `run_ts` và rework theo chi phí của khoản đó là `chưa đo`.
+- (T-5508) Given phiên chính trên nhánh `feat/x-t1234` trong thư mục chứa chuỗi mồi, Then sự kiện có `task` = `T-1234`,
+  `provenance.task` = `branch`; chuỗi mồi, tên nhánh và đường dẫn không xuất hiện ở stdout, stderr hay sổ.
+- (T-5508) Given subagent có `T-0010` trong mô tả chạy trên nhánh `…-t0011`, Then gán `direct` `T-0010`, `cost_id` như §2.9.
+- (T-5508) Given lượt nằm trong cửa sổ của hai task, hoặc nhánh nói A mà cửa sổ duy nhất nói B, Then `ambiguous`, không ghi sổ.
+- (T-5508) Given sự kiện cũ không có `run_ts` và transcript cùng `cost_id` còn, When `ingest` lại, Then không ghi thêm,
+  `existing_without_run_ts` = 1, và baseline lấy thời điểm từ transcript.
+
 ## 4. Không làm
 - Không đo năng suất từng agent hay xếp hạng người; không gửi số ra ngoài repo.
 - Không thêm bước ghi tay cho agent; không đọc lại API GitHub để dựng lịch sử cũ (baseline là việc của `T-4010`).
@@ -296,4 +344,6 @@ Bổ sung §2.3 (nguồn ghi mới của `cost`), §2.5 (`scope`) và §2.6 (g�
 ## 5. Kiểm
 - `T-4009`: `python3 -m unittest tests.test_slice_ledger tests.test_factory_metrics` phủ mọi ca ở §3 và mỗi mã `null`.
 - `T-5502`: `python3 -m unittest tests.test_cost_ingest` phủ mọi ca (T-5502) ở §3, 100 % dòng và nhánh của `xt_cost_ingest.py`.
+- `T-5508`: `python3 -m unittest tests.test_cost_ingest tests.test_cost_baseline` phủ mọi ca (T-5508) ở §3, 100 % dòng và nhánh
+  của `xt_cost_ingest.py` và `xt_eng/cost_baseline.py`.
 - `T-4010`: baseline 20 PR theo cùng định nghĩa §2.4, mỗi số kèm lệnh và ngày.

@@ -16,8 +16,8 @@ import math
 import platform
 import sys
 from collections import Counter
-from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Final
 
@@ -58,8 +58,19 @@ WHY_LABEL: Final = {
     "no_task": "lần chạy không có T-ID",
     "ambiguous": "nhiều T-ID (mơ hồ)",
     "not_in_plan": "T-ID không có trong PLAN nào",
-    "not_ingested": "gán được nhưng chưa nhập sổ (chạy sau lần nhập hoặc còn mở)",
+    "not_ingested": "gán được (mã, nhánh hay cửa sổ) nhưng chưa nhập sổ",
 }
+ATTR_LAYERS: Final = {
+    "direct": frozenset({"direct"}),
+    "direct_branch": frozenset({"direct", "branch"}),
+    "direct_branch_window": frozenset(ci.PROVENANCES),
+}
+ATTR_LABEL: Final = {
+    "direct": "chỉ mã trong mô tả (`direct`)",
+    "direct_branch": "+ nhánh/worktree (`branch`)",
+    "direct_branch_window": "+ cửa sổ runs.jsonl (`window`)",
+}
+COVERAGE_MIN: Final = 0.70  # SPEC-slice-ledger §2.10: độ phủ USD tối thiểu để KPI được dùng quyết đổi mặc định
 CAUSES: Final = ("declared", "escalated", "override", "unknown")
 CAUSE_LABEL: Final = {
     "declared": "khai sẵn (`exec: deep` trong PLAN)",
@@ -98,6 +109,8 @@ class Item:
     slice: str = ""
     outcome: str = "unrecorded"
     at: datetime.datetime | None = None
+    cand: str | None = None  # task gán được (sổ hay dự kiến sau `ingest`), theo `prov` (T-5508)
+    prov: str = "none"
 
     @property
     def total(self) -> int:
@@ -181,16 +194,33 @@ def pricing(data: Doc) -> tuple[float | None, dict[str, float] | None]:
     return usd, {k: tokens.get(k, 0) * _num(xt_flow._layer_price(price, k)) / 1_000_000 for k in LAYERS}
 
 
+def run_at(ev: Doc) -> datetime.datetime | None:
+    """Thời điểm lần chạy: `loop record` ghi lúc chạy (`at`); sự kiện nhập transcript mang `at` lúc nhập nên chỉ tin
+    `run_ts.first` (T-5508); thiếu → None (bộ sinh lấy từ transcript cùng `cost_id` nếu còn)."""
+    if ev.get("source") != ci.SOURCE:
+        return xt._deploy_utc(ev.get("at"))
+    stamp = ev["data"].get("run_ts")
+    return ci.utc(stamp.get("first")) if isinstance(stamp, dict) else None
+
+
+def ledger_prov(data: Doc, task: str | None) -> str:
+    """`provenance.task` của sự kiện (T-5508); sự kiện cũ không có khoá: có task → `direct`."""
+    prov = data.get("provenance")
+    value = prov.get("task") if isinstance(prov, dict) else None
+    if task is None:
+        return "none"
+    return value if value in ci.PROVENANCES else "direct"
+
+
 def ledger_items(events: list[Doc]) -> list[Item]:
-    """Khoản chi của sổ lát, mỗi `cost_id` một lần (`xt_flow._costs`). Thời điểm chỉ tin với sự kiện ghi lúc chạy
-    (`loop record`); sự kiện nhập transcript mang thời điểm nhập, không phải lúc chạy."""
+    """Khoản chi của sổ lát, mỗi `cost_id` một lần (`xt_flow._costs`); thời điểm lần chạy theo `run_at`."""
     out = []
     for cid, ev in sorted(xt_flow._costs(events).items()):
         d = ev["data"]
         task = d.get("task") if isinstance(d.get("task"), str) and ci.TASK_RE.fullmatch(d["task"]) else None
         usd, split = pricing(d)
         outcome = d["outcome"] if d.get("outcome") in xt_flow.COST_OUTCOMES else "unrecorded"
-        at = None if ev.get("source") == ci.SOURCE else xt._deploy_utc(ev.get("at"))
+        at = run_at(ev)
         out.append(
             Item(
                 cid,
@@ -206,38 +236,43 @@ def ledger_items(events: list[Doc]) -> list[Item]:
                 ev["slice"],
                 outcome,
                 at,
+                task,
+                ledger_prov(d, task),
             )
         )
     return out
 
 
-def _tx_why(run: ci.Run, tasks: dict[str, TaskInfo]) -> str:
-    if run.scope == "main":
+def _tx_why(g: ci.Group, tasks: dict[str, TaskInfo]) -> str:
+    if g.prov in ci.PROVENANCES:
+        return "not_ingested" if g.task in tasks else "not_in_plan"
+    if g.run.scope == "main":
         return "main"
-    if not run.tasks:
-        return "no_task"
-    if len(run.tasks) > 1:
-        return "ambiguous"
-    return "not_ingested" if next(iter(run.tasks)) in tasks else "not_in_plan"
+    return "ambiguous" if len(g.run.tasks) > 1 else "no_task"
 
 
 def transcript_items(
-    root: Path, prices: ci.Prices, tasks: dict[str, TaskInfo], known: dict[str, Item]
-) -> tuple[list[Item], Doc]:
-    """Khoản chi chỉ có ở transcript (đọc bằng `xt_cost_ingest`): phiên chính, lần chạy chưa gán, chưa nhập. Khoản đã có
-    trong sổ không lấy lại; token của chúng so với sổ để đối chiếu (`ledger_tokens` / `transcript_tokens`)."""
+    root: Path, prices: ci.Prices, tasks: dict[str, TaskInfo], known: dict[str, Item], windows: list[ci.Window]
+) -> tuple[list[Item], Doc, dict[str, datetime.datetime]]:
+    """Khoản chi chỉ có ở transcript (đọc bằng `xt_cost_ingest`, cùng cách gán §2.10): phiên chính, lần chạy chưa gán,
+    chưa nhập. Khoản đã có trong sổ không lấy lại; token của chúng so với sổ để đối chiếu, thời điểm chạy của chúng
+    (đầu transcript) trả riêng cho sự kiện sổ thiếu `run_ts` (sổ chỉ thêm, không ghi bù — §2.10)."""
     scan = ci.scan_root(root, 0.0, 0.0)
     out, matched, matched_tx, matched_ledger = [], 0, 0, 0
-    for g in sorted(ci.groups(scan, prices), key=lambda g: g.cost_id):
+    stamps: dict[str, datetime.datetime] = {}
+    for g in sorted(ci.groups(scan, prices, windows), key=lambda g: g.cost_id):
         if g.cost_id in known:
             matched += 1
             matched_tx += sum(g.tokens.values())
             matched_ledger += known[g.cost_id].total
+            if g.first is not None:
+                stamps[g.cost_id] = g.first
             continue
-        data = ci.event_data(g, prices, None, None)
-        usd, split = pricing(data)
-        why = _tx_why(g.run, tasks)
-        out.append(Item(g.cost_id, g.run.role, g.run.scope, g.model, g.run.code, dict(g.tokens), usd, split, None, why))
+        usd, split = pricing(ci.event_data(g, prices, None, None))
+        why = _tx_why(g, tasks)
+        cand = g.task if why == "not_ingested" else None
+        item = Item(g.cost_id, g.run.role, g.run.scope, g.model, g.run.code, dict(g.tokens), usd, split, None, why)
+        out.append(replace(item, at=g.first, cand=cand, prov=g.prov))
     stats = {
         "runs": len(scan.runs),
         "messages": len(scan.msgs),
@@ -249,7 +284,7 @@ def transcript_items(
         "matched_transcript_tokens": matched_tx,
         "matched_ledger_tokens": matched_ledger,
     }
-    return out, stats
+    return out, stats, stamps
 
 
 def task_index(base: Path) -> dict[str, TaskInfo]:
@@ -401,6 +436,77 @@ def coverage_metrics(out: Out, items: list[Item]) -> None:
     out.add("coverage.runs_attributed_share", _ratio(a_runs, t_runs), t_runs, "tỉ lệ", total=True)
 
 
+def layer_items(items: Iterable[Item], layer: str) -> list[Item]:
+    """Khoản gán được task ở lớp gán cộng dồn `layer` — gồm phần chưa nhập sổ (dự kiến sau `ingest`, §2.10)."""
+    allowed = ATTR_LAYERS[layer]
+    return [i for i in items if i.cand is not None and i.prov in allowed]
+
+
+def attribution_metrics(out: Out, items: list[Item]) -> None:
+    """Độ phủ (USD, token, lần chạy) theo từng lớp gán và phần mơ hồ (T-5508). Lần chạy tính là gán khi có ít nhất một
+    khoản gán được (phiên chính tách theo lượt)."""
+    t_usd, t_tok, t_runs = _sum_usd(items)[0], sum(i.total for i in items), len(runs_of(items))
+    for layer in ATTR_LAYERS:
+        att = layer_items(items, layer)
+        a_usd = _sum_usd(att)[0]
+        out.add(
+            f"coverage.layer.{layer}.usd_share",
+            _ratio(a_usd, t_usd),
+            len(items),
+            "tỉ lệ",
+            total=True,
+            reason=NO_PRICE,
+            numerator_usd=round(a_usd, 4),
+            denominator_usd=round(t_usd, 4),
+        )
+        tok = _ratio(sum(i.total for i in att), t_tok)
+        out.add(f"coverage.layer.{layer}.tokens_share", tok, len(items), "tỉ lệ", total=True, reason="tổng token 0")
+        out.add(f"coverage.layer.{layer}.runs_share", _ratio(len(runs_of(att)), t_runs), t_runs, "tỉ lệ", total=True)
+    _share(out, "coverage.ambiguous", [i for i in items if i.prov == "ambiguous"], items)
+
+
+def _after_green(task: str, at: datetime.datetime | None, h: History) -> bool:
+    green = h.first_green.get(task)
+    return green is not None and at is not None and at > green
+
+
+def layer_kpi_metrics(out: Out, items: list[Item], tasks: dict[str, TaskInfo], h: History) -> None:
+    """KPI chi phí / task hoàn thành và chi phí rework theo từng lớp gán: thấy độ nhạy của KPI với cách gán (T-5508)."""
+    for layer in ATTR_LAYERS:
+        per = completed_items(layer_items(items, layer), tasks, lambda i: i.cand)
+        its = [i for xs in per.values() for i in xs]
+        usd, priced, unpriced = _sum_usd(its)
+        n = len(per)
+        name = f"kpi.layer.{layer}"
+        value = _ratio(usd, n) if priced else None
+        out.add(
+            f"{name}.usd_per_completed_task",
+            value,
+            n,
+            "USD",
+            total=True,
+            reason=NO_PRICE,
+            numerator_usd=round(usd, 4),
+            unpriced=unpriced,
+        )
+        done = sum(t.done for t in tasks.values())
+        out.add(f"{name}.tasks", n, done, "task", total=True)
+        timed = [i for i in its if i.at is not None]
+        after = [i for i in timed if _after_green(str(i.cand), i.at, h)]
+        rework = round(_sum_usd(after)[0], 4) if timed else None
+        untimed = len(its) - len(timed)
+        out.add(
+            f"{name}.rework_usd",
+            rework,
+            len(timed),
+            "USD",
+            total=True,
+            zero=NO_TIMED,
+            rework_items=len(after),
+            untimed=untimed,
+        )
+
+
 def unattributed_metrics(out: Out, items: list[Item]) -> None:
     rest = [i for i in items if i.why != "task"]
     t_usd = _sum_usd(items)[0]
@@ -411,13 +517,16 @@ def unattributed_metrics(out: Out, items: list[Item]) -> None:
         out.add(f"unattributed.{why}.runs", len(runs_of(its)), len(runs_of(rest)), "lần chạy", total=True)
 
 
-def completed_items(items: list[Item], tasks: dict[str, TaskInfo]) -> dict[str, list[Item]]:
-    """Task `[x]` → khoản chi đã gán (mọi lần chạy: thử, đỏ, huỷ, retry, review, rework)."""
+def completed_items(
+    items: list[Item], tasks: dict[str, TaskInfo], key: Callable[[Item], str | None] = lambda i: i.task
+) -> dict[str, list[Item]]:
+    """Task `[x]` → khoản chi đã gán (mọi lần chạy: thử, đỏ, huỷ, retry, review, rework); `key` chọn task của khoản."""
     per: dict[str, list[Item]] = {}
     for i in items:
-        info = tasks.get(str(i.task))
-        if i.task and info is not None and info.done:
-            per.setdefault(i.task, []).append(i)
+        task = key(i)
+        info = tasks.get(str(task))
+        if task and info is not None and info.done:
+            per.setdefault(task, []).append(i)
     return dict(sorted(per.items()))
 
 
@@ -467,8 +576,7 @@ def kpi_breakdown(out: Out, per: dict[str, list[Item]], usd: float, prs: dict[st
 
 
 def _is_rework(i: Item, h: History) -> bool:
-    green = h.first_green.get(str(i.task))
-    return green is not None and i.at is not None and i.at > green
+    return _after_green(str(i.task), i.at, h)
 
 
 def rework_metrics(out: Out, items: list[Item], tasks: dict[str, TaskInfo], h: History) -> None:
@@ -589,14 +697,31 @@ def context(base: Path, runner: bl.Runner) -> bl.Context:
     return bl.Context(runner(("git", "rev-parse", "HEAD"), base).stdout.strip(), platform.python_version())
 
 
+def gather(
+    base: Path, events: list[Doc], transcripts: Path | None, prices: ci.Prices, tasks: dict[str, TaskInfo]
+) -> tuple[list[Item], list[Item], Doc, Doc]:
+    """(khoản sổ, khoản chỉ có ở transcript, thống kê transcript, đếm thời điểm chạy). Sự kiện sổ thiếu `run_ts` lấy
+    thời điểm từ transcript cùng `cost_id` (chỉ đọc, sổ không ghi bù — SPEC-slice-ledger §2.10)."""
+    ledger = ledger_items(events)
+    tx_items: list[Item] = []
+    tx: Doc = {}
+    found: dict[str, datetime.datetime] = {}
+    if transcripts is not None:
+        windows = ci.task_windows(xt.read_runs(base))
+        tx_items, tx, found = transcript_items(transcripts, prices, tasks, {i.cost_id: i for i in ledger}, windows)
+    own = sum(i.at is not None for i in ledger)
+    ledger = [replace(i, at=found.get(i.cost_id)) if i.at is None else i for i in ledger]
+    timed = sum(i.at is not None for i in ledger)
+    run_ts = {"own": own, "from_transcript": timed - own, "missing": len(ledger) - timed}
+    return ledger, tx_items, tx, run_ts
+
+
 def build(base: Path, transcripts: Path | None, prices: ci.Prices, runner: bl.Runner = bl.run_cmd) -> Doc:
     """Báo cáo JSON: số đo + chiều để vẽ bảng. Chỉ đọc sổ, runs.jsonl, PLAN và (nếu có) transcript."""
     events, invalid = xt_flow.read_slices(base)
     tasks, h = task_index(base), history(base)
-    ledger = ledger_items(events)
-    known = {i.cost_id: i for i in ledger}
     has_total = transcripts is not None and transcripts.is_dir()
-    tx_items, tx = transcript_items(transcripts, prices, tasks, known) if transcripts and has_total else ([], {})
+    ledger, tx_items, tx, run_ts = gather(base, events, transcripts if has_total else None, prices, tasks)
     items = sorted([*ledger, *tx_items], key=lambda i: i.cost_id)
     out = Out(context(base, runner), bool(ledger), has_total)
     roles = roles_of(items)
@@ -605,6 +730,8 @@ def build(base: Path, transcripts: Path | None, prices: ci.Prices, runner: bl.Ru
     kpi_breakdown(out, per, kpi_metrics(out, per, tasks), merged_prs(events))
     rework_metrics(out, items, tasks, h)
     coverage_metrics(out, items)
+    attribution_metrics(out, items)
+    layer_kpi_metrics(out, items, tasks, h)
     role_metrics(out, items, roles)
     model_metrics(out, items, models)
     layer_metrics(out, items)
@@ -622,7 +749,7 @@ def build(base: Path, transcripts: Path | None, prices: ci.Prices, runner: bl.Ru
         "host": {"nproc": 0, "note": "báo cáo chỉ đọc sổ, không đo máy: nproc 0 = không áp dụng"},
         "prices": {"source": prices.source or None, "as_of": prices.as_of or None},
         "sources": {
-            "ledger": {"cost_events": len(ledger), "invalid_lines": invalid, "events": len(events)},
+            "ledger": {"cost_events": len(ledger), "invalid_lines": invalid, "events": len(events), "run_ts": run_ts},
             "transcript": tx or None,
             "plans": {"tasks": len(tasks), "completed": sum(t.done for t in tasks.values())},
             "runs_jsonl": {"rows": sum(h.rows.values()), "tasks": len(h.rows)},
@@ -696,12 +823,55 @@ def header(rep: Doc) -> list[str]:
         f"- **Sổ lát**: {src['ledger']['cost_events']} khoản `cost` (mỗi `cost_id` một lần), {src['ledger']['invalid_lines']}"
         f" dòng hỏng · **PLAN**: {src['plans']['tasks']} task, {src['plans']['completed']} đã `[x]` · **runs.jsonl**:"
         f" {src['runs_jsonl']['rows']} lượt Gate trên {src['runs_jsonl']['tasks']} task.",
+        f"- **Thời điểm chạy của khoản sổ** (T-5508): {_ts_line(src['ledger']['run_ts'])}.",
         f"- **Transcript host** (qua bộ đọc `xt_cost_ingest`, chỉ để có tổng và đối chiếu; ảnh chụp lúc sinh): {tx_line}.",
         "- Quy ước: mỗi số có mẫu số (cột cuối; với tổng là số khoản/lần chạy cộng lại). `chưa đo (lý do)` = giá trị null:"
         " mẫu số 0, thiếu nguồn hay không định giá được — không bao giờ là 0. Phân vị: hạng gần nhất; p90 cần"
         f" ≥ {P90_MIN} mẫu.",
         "",
     ]
+
+
+def _ts_line(run_ts: Doc) -> str:
+    return (
+        f"{run_ts['own']} có sẵn trong sổ (`loop record` hay `run_ts`), {run_ts['from_transcript']} lấy từ transcript cùng"
+        f" `cost_id` (sổ không ghi bù), {run_ts['missing']} thiếu"
+    )
+
+
+def _verdict(m: Doc) -> str:
+    """Ngưỡng dùng KPI (SPEC-slice-ledger §2.10) so trên số đo độ phủ USD của lớp."""
+    if m["status"] != bl.MEASURED:
+        return "chưa đo độ phủ: KPI không dùng để quyết"
+    if m["value"] >= COVERAGE_MIN:
+        return "đạt ngưỡng: KPI của lớp này dùng được để quyết đổi mặc định"
+    return "dưới ngưỡng: KPI là cận dưới, chỉ để báo"
+
+
+def attribution_section(idx: dict[str, Doc]) -> list[str]:
+    cols = ("usd_share", "tokens_share", "runs_share")
+    rows = [
+        (ATTR_LABEL[k], [*(f"coverage.layer.{k}.{c}" for c in cols), *(f"kpi.layer.{k}.{s}" for s in KPI_COLS)])
+        for k in ATTR_LAYERS
+    ]
+    rows.append(("mơ hồ (`ambiguous`, không chia)", [f"coverage.ambiguous.{s}" for s in ("usd", "tokens", "runs")]))
+    head = ("Lớp gán (cộng dồn)", "độ phủ USD", "token", "lần chạy", "USD / task hoàn thành", "task", "USD rework")
+    verdicts = [f"- {ATTR_LABEL[k]}: {_verdict(idx[f'coverage.layer.{k}.usd_share'])}." for k in ATTR_LAYERS]
+    return [
+        "### Độ nhạy theo lớp gán (T-5508, SPEC-slice-ledger §2.10)",
+        "",
+        "Gồm cả phần gán được nhưng chưa nhập sổ: độ phủ **dự kiến** sau `xt_cost_ingest.py ingest`. Mẫu số độ phủ là tổng"
+        " (sổ + transcript); mẫu số KPI là số task `[x]` có chi phí gán được ở lớp đó; rework = khoản có thời điểm chạy sau"
+        f" lần xanh đầu của task (runs.jsonl). Ngưỡng dùng KPI để quyết đổi mặc định: độ phủ USD ≥ {_vn(100 * COVERAGE_MIN, 0)} %.",
+        "",
+        *_table(idx, head, [(label, [*names, "-", "-", "-"][:6]) for label, names in rows]),
+        "",
+        *verdicts,
+        "",
+    ]
+
+
+KPI_COLS: Final = ("usd_per_completed_task", "tasks", "rework_usd")
 
 
 def kpi_section(idx: dict[str, Doc], roles: list[str]) -> list[str]:
@@ -843,10 +1013,12 @@ def limits_section(idx: dict[str, Doc]) -> list[str]:
         "- Tiền thật chưa biết (thuê bao hay API): USD là `estimated` theo bảng giá niêm yết; model ngoài bảng là chưa định giá,"
         " không tính 0. Số host tự khai không dùng làm tiền thật (CE-01 §2.5: không khớp cách tính nào).",
         "- `effort` trên sự kiện là mức thực chạy đọc từ dòng transcript (SPEC-slice-ledger §2.9), không phải khai báo hiện hành.",
-        "- Gán task chỉ qua `T-NNNN` trong mô tả giao việc của subagent; phiên chính tự làm task không gán được — vì thế"
-        " nhiều task `[x]` không có chi phí và phiên chính nằm ở chi phí chưa gán.",
-        "- Rework theo chi phí cần thời điểm lần chạy: chỉ sự kiện `loop record --cost` có; sự kiện nhập transcript mang thời"
-        " điểm nhập. Nguyên nhân chuyển cấp đọc `runs.jsonl` (lần đỏ không phải tầng sâu, mọi vòng), không đọc mô tả giao việc.",
+        "- KPI chính (§1) chỉ gồm khoản đã nhập sổ; phiên chính và lần chạy không mã được gán thêm theo nhánh/worktree"
+        " (`t<ID>` trong tên) rồi cửa sổ runs.jsonl (T-5508) — xem độ nhạy theo lớp ở §1. Cửa sổ runs.jsonl là thời gian chạy"
+        " Gate, không phải thời gian làm task, và chỉ có ở task từng `loop record`, nên lớp `window` phủ ít.",
+        "- Rework theo chi phí dùng thời điểm lần chạy: `loop record --cost` ghi lúc chạy; sự kiện nhập mang `run_ts` (từ"
+        " T-5508), sự kiện nhập trước đó lấy thời điểm từ transcript cùng `cost_id` khi còn. Nguyên nhân chuyển cấp đọc"
+        " `runs.jsonl` (lần đỏ không phải tầng sâu, mọi vòng), không đọc mô tả giao việc.",
         "",
     ]
 
@@ -864,6 +1036,7 @@ def render(rep: Doc) -> str:
     parts = [
         *header(rep),
         *kpi_section(idx, dims["roles"]),
+        *attribution_section(idx),
         *breakdown_section(idx, dims),
         *unattributed_section(idx),
         *deep_section(idx),
