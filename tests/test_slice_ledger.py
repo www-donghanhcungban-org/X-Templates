@@ -314,7 +314,7 @@ class SliceReadTest(unittest.TestCase):
         )
 
     def test_kind_coverage_per_slice(self):
-        """T-5010, D-694: loại có/thiếu theo thứ tự `SLICE_KINDS` (đủ 9 loại); tỷ lệ chỉ trên 7 loại bắt buộc."""
+        """T-5010, D-694: loại có/thiếu theo thứ tự `SLICE_KINDS` (đủ 10 loại, T-5506 thêm `progress`); tỷ lệ chỉ trên 7 loại bắt buộc."""
         self.assertEqual(xt_flow.kind_coverage([]), {})
         self.assertEqual(len(xt_flow.REQUIRED_SLICE_KINDS), 7)
         self.assertEqual(set(xt_flow.REQUIRED_SLICE_KINDS) | set(xt_flow.OPTIONAL_SLICE_KINDS), set(xt.SLICE_KINDS))
@@ -334,7 +334,7 @@ class SliceReadTest(unittest.TestCase):
         self.assertEqual((got["P/T-1"]["ratio"], got["P/T-2"]["ratio"]), (round(2 / 7, 4), round(1 / 7, 4)))
         required = xt_flow.kind_coverage([ev(k, "r", NOW) for k in xt_flow.REQUIRED_SLICE_KINDS])["P/T-1"]
         self.assertEqual(
-            (required["missing"], required["ratio"]), (["review", "incident"], 1.0)
+            (required["missing"], required["ratio"]), (["review", "incident", "progress"], 1.0)
         )  # không incident: vẫn đủ
         short = xt_flow.kind_coverage([ev(k, "r", NOW) for k in xt_flow.REQUIRED_SLICE_KINDS if k != "deployed"])
         self.assertEqual(short["P/T-1"]["ratio"], round(6 / 7, 4))  # thiếu một loại bắt buộc → < 1

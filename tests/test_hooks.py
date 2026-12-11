@@ -9818,6 +9818,131 @@ class TriageLocalTest(unittest.TestCase):
         self.assertIn("loại test", json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"])
 
 
+class ProgressSignalsHookTest(unittest.TestCase):
+    """T-5506 (CE-06, SPEC-slice-ledger §2.12): `post-tool-failure.sh` và `subagent-stop.sh` gọi `xt_progress.py` bằng
+    payload giả — `observe` (mặc định) chỉ ghi sổ, `warn` gộp gợi ý vào JSON của triage, `off`/thiếu mô-đun = hành vi cũ;
+    không bao giờ chặn, quyết định AUTO-02 của SubagentStop giữ nguyên."""
+
+    GATE = "python3 -m unittest tests.test_a"
+    ERR = "Exit code 1\nFAIL: test_x (tests.test_a.T)\nAssertionError: 1 != 2"
+    CANARY = "NỘI-DUNG-MỒI-51be"
+
+    def setUp(self) -> None:
+        self.base = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.base, True)
+        (self.base / "scripts").mkdir()
+        for name in ("xt.py", "xt_progress.py", "xt_cost_ingest.py", "xt_slice.py"):
+            shutil.copy(ROOT / "scripts" / name, self.base / "scripts" / name)
+        (self.base / "docs" / "autopilot").mkdir(parents=True)
+        (self.base / "docs" / "autopilot" / "PLAN-x.md").write_text("- [ ] `T-0042` việc — Gate: `true`\n", "utf-8")
+        self.session = self.base / "host" / "s1.jsonl"
+        self.agent = self.session.with_suffix("") / "subagents" / "agent-ag1.jsonl"
+        self.agent.parent.mkdir(parents=True)
+        self.session.write_text("", encoding="utf-8")
+        meta = {"agentType": "executor", "description": f"T-0042 {self.CANARY}"}
+        self.agent.with_name("agent-ag1.meta.json").write_text(json.dumps(meta), encoding="utf-8")
+
+    def transcript(self, edits: int) -> None:
+        """Lệnh kiểm đỏ cùng chữ ký, xen `edits` lần sửa khác nhau (lần đỏ cuối là payload của hook)."""
+        recs: list[dict] = []
+        for i in range(edits):
+            use = {"type": "tool_use", "id": f"g{i}", "name": "Bash", "input": {"command": self.GATE}}
+            edit = {
+                "type": "tool_use",
+                "id": f"e{i}",
+                "name": "Edit",
+                "input": {"file_path": "/r/a.py", "old_string": str(i)},
+            }
+            recs += [
+                {"type": "assistant", "message": {"content": [use]}},
+                {
+                    "type": "user",
+                    "message": {
+                        "content": [
+                            {"type": "tool_result", "tool_use_id": f"g{i}", "content": self.ERR, "is_error": True}
+                        ]
+                    },
+                },
+                {"type": "assistant", "message": {"content": [edit]}},
+                {
+                    "type": "user",
+                    "message": {"content": [{"type": "tool_result", "tool_use_id": f"e{i}", "content": "ok"}]},
+                },
+            ]
+        self.agent.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in recs), encoding="utf-8")
+
+    def failure(self, mode: str) -> tuple[int, str, str]:
+        payload = {
+            "session_id": "s1",
+            "agent_id": "ag1",
+            "agent_type": "executor",
+            "transcript_path": str(self.session),
+            "tool_name": "Bash",
+            "tool_use_id": "now",
+            "tool_input": {"command": self.GATE},
+            "error": self.ERR,
+        }
+        return run_hook("post-tool-failure.sh", payload, self.base, {"XT_PROGRESS_SIGNALS": mode})
+
+    def stop(self, mode: str, report: str) -> tuple[int, str, str]:
+        payload = {
+            "session_id": "s1",
+            "agent_id": "ag1",
+            "agent_type": "executor",
+            "transcript_path": str(self.session),
+            "agent_transcript_path": str(self.agent),
+            "last_assistant_message": report,
+        }
+        return run_hook("subagent-stop.sh", payload, self.base, {"XT_PROGRESS_SIGNALS": mode})
+
+    def ledger(self) -> list[dict]:
+        folder = self.base / ".autopilot" / "slices"
+        files = sorted(folder.glob("*.jsonl")) if folder.is_dir() else []
+        return [json.loads(x) for f in files for x in f.read_text(encoding="utf-8").splitlines()]
+
+    def test_failure_hook_observe_warn_off(self) -> None:
+        self.transcript(edits=2)
+        code, off_out, _ = self.failure("off")
+        self.assertEqual(code, 0)
+        self.assertIn("loại test", json.loads(off_out)["hookSpecificOutput"]["additionalContext"])
+        self.assertEqual(self.ledger(), [])
+        code, out, _ = self.failure("observe")
+        self.assertEqual((code, out), (0, off_out))  # mặc định: output triage y nguyên, chỉ ghi sổ
+        (ev,) = self.ledger()
+        self.assertEqual(
+            (ev["kind"], ev["slice"], ev["data"]["fired"]), ("progress", "PLAN-x/T-0042", ["same_failure"])
+        )
+        code, out, _ = self.failure("warn")
+        ctx = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        self.assertEqual(code, 0)
+        self.assertTrue(ctx.startswith(json.loads(off_out)["hookSpecificOutput"]["additionalContext"]))
+        self.assertIn("Tín hiệu tiến triển", ctx)
+        self.assertNotIn(
+            self.CANARY, (self.base / ".autopilot" / "slices").joinpath("PLAN-x__T-0042.jsonl").read_text("utf-8")
+        )
+
+    def test_failure_hook_quiet_without_signal_or_module(self) -> None:
+        self.transcript(edits=1)  # mới hai lần đỏ: chưa bật
+        _, off_out, _ = self.failure("off")
+        self.assertEqual(self.failure("warn")[1], off_out)
+        self.transcript(edits=2)
+        (self.base / "scripts" / "xt_progress.py").unlink()
+        self.assertEqual(self.failure("warn"), (0, off_out, ""))
+        self.assertEqual(self.ledger(), [])
+
+    def test_subagent_stop_records_summary_and_keeps_auto02(self) -> None:
+        self.transcript(edits=3)
+        code, out, _ = self.stop("warn", "đã xong, chạy test → exit 0")
+        self.assertEqual((code, out), (0, ""))  # tín hiệu bật vẫn không in, không chặn
+        (ev,) = self.ledger()
+        self.assertEqual((ev["data"]["hook"], ev["data"]["fired"]), ("stop", ["same_failure"]))
+        code, out, _ = self.stop("observe", "đã xong")  # thiếu exit code: AUTO-02 chặn như cũ, một JSON
+        self.assertEqual((code, json.loads(out)["decision"]), (0, "block"))
+        self.assertEqual(len(self.ledger()), 2)
+        self.assertEqual(self.stop("off", "xong → exit 0"), (0, "", ""))
+        self.assertEqual(len(self.ledger()), 2)
+
+
 class GuardRemoteRefTest(unittest.TestCase):
     """AUD-SEC-119 (T-3563): Gate mẫu tối ưu đọc script/baseline từ `origin/main` — guard chặn mọi lối ghi ref theo dõi
     remote và tạo ref trùng `<remote>/…` (git giải `$GIT_DIR/<tên>`, `refs/tags/`, `refs/heads/` trước `refs/remotes/`);
