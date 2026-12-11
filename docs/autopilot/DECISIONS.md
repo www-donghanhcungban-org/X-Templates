@@ -2297,3 +2297,10 @@
 - Chọn: Bọc trong dev-task.sh: gọi xt_slots qua Python khi có, truyền số ô giữ được vào XT_JOBS; dự án đích không có Python thì chạy như hiện nay (không giữ ô)
 - Lý do (tiêu chí chất lượng cuối): Chủ repo chốt 2026-12-11 chia tải theo tổng nhân, việc nặng chờ đủ ô. Cổng commit là nguồn nặng thứ hai gây tải 29–31 nên phải cùng giữ ô, không chỉ riêng verify. Phương án 1 phủ cả dự án đích (cổng commit chạy ở đó) với chi phí khởi động Python mỗi lần chạy việc nặng, nhỏ so với hàng chục phút của cổng; fail-open khi thiếu Python giữ hành vi cũ. Phương án 2 chỉ phủ repo khung nên chồng tải vẫn xảy ra ở dự án đích. Đo trước khi tin: số ô giữ và thời gian chờ ghi ra để thấy việc nặng có bị bỏ đói không.
 - Đường lùi: XT_SLOTS=0 tắt giữ ô; hoặc revert PR
+
+### D-792 · 2026-12-11T03:24:13+00:00 · Mẫu số KPI chi phí trên mỗi task hoàn thành: đếm task hoàn thành có chi phí gán được, mọi task đã xong, hay giới hạn theo khoảng thời gian có transcript?
+
+- Phương án: (1) A: chỉ task hoàn thành có chi phí gán được (135); task không có chi phí và chi phí chưa gán báo riêng; độ phủ báo kèm mọi con số · (2) B: mọi task đã xong (557), chia cả chi phí chưa gán · (3) C: giới hạn nhóm task theo khoảng thời gian có transcript (cần ngày đóng task, PLAN chưa có)
+- Chọn: A: chỉ task hoàn thành có chi phí gán được (135); task không có chi phí và chi phí chưa gán báo riêng; độ phủ báo kèm mọi con số
+- Lý do (tiêu chí chất lượng cuối): Số đo thực tế là KPI (chủ repo chốt). B cho 2,28 USD mỗi task, thấp giả tạo vì phần lớn chi phí phiên chính không gán được task và 422 trên 557 task không có chi phí. C cần ngày đóng task mà PLAN không có. A trung thực nhất nhưng độ phủ mới 28,4 % theo USD (20,7 % theo lần chạy), nên con số 9,41 USD mỗi task là cận dưới chưa đủ để so trước sau. Vì vậy thêm T-5508: sự kiện cost mang thời điểm chạy thật, gán chi phí phiên chính và lần chạy không có mã task theo cửa sổ thời gian và nhánh làm việc, mỗi loại gán có provenance riêng; KPI chỉ dùng để quyết định đổi mặc định khi độ phủ đạt ngưỡng ghi ở T-5508. CE-07 dùng đúng định nghĩa mẫu số này.
+- Đường lùi: Đổi mẫu số bằng quyết định mới; báo cáo sinh lại từ sổ nên không mất dữ liệu

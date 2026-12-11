@@ -1,0 +1,911 @@
+"""Baseline chi phí agent và bản đồ điểm nóng (T-5503, CE-03). Chỉ stdlib, chỉ dùng trong repo khung, chỉ ĐỌC.
+
+KPI chính: chi phí trên mỗi task hoàn thành theo số đo thực tế. Nguồn: sự kiện `cost` của sổ lát (SPEC-slice-ledger §2.3,
+§2.9 — nối lần chạy với task và lát/PR) và, nếu có, transcript của host qua bộ đọc `xt_cost_ingest` (tổng gồm phiên chính
+và lần chạy chưa gán: mẫu số của độ phủ). Hai nguồn trùng `cost_id` thì lấy sổ (§2.5). Mỗi số là một số đo của
+`xt_eng.baseline` (giá trị, mẫu số, SHA, lệnh, exit, phiên bản Python); mẫu số 0, không có nguồn hay không định giá được
+→ `chưa đo` kèm lý do, không bao giờ thành 0. Tất định: cùng dữ liệu → cùng báo cáo (sắp xếp, làm tròn, không đồng hồ).
+Không in nội dung hội thoại, đường dẫn ngoài repo, ID phiên hay mã agent."""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import json
+import math
+import platform
+import sys
+from collections import Counter
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Final
+
+if __name__ == "__main__":
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import xt
+import xt_cost_ingest as ci
+import xt_flow
+
+from xt_eng import baseline as bl
+
+Doc = dict[str, Any]
+SCHEMA: Final = 1
+TASK: Final = "T-5503"
+COMMAND: Final = "python3 scripts/xt_eng/cost_baseline.py generate --project <checkout chính>"
+ROLES: Final = (
+    "main",
+    "executor-deep",
+    "executor",
+    "executor-mech",
+    "reviewer",
+    "reviewer-alt",
+    "researcher",
+    "explore",
+)
+LAYERS: Final = ("cr", "cw5", "cw1h", "in", "out")
+LAYER_LABEL: Final = {
+    "cr": "đọc cache",
+    "cw5": "ghi cache 5 phút",
+    "cw1h": "ghi cache 1 giờ",
+    "in": "input không cache",
+    "out": "output",
+}
+WHY_LABEL: Final = {
+    "main": "phiên chính",
+    "no_task": "lần chạy không có T-ID",
+    "ambiguous": "nhiều T-ID (mơ hồ)",
+    "not_in_plan": "T-ID không có trong PLAN nào",
+    "not_ingested": "gán được nhưng chưa nhập sổ (chạy sau lần nhập hoặc còn mở)",
+}
+CAUSES: Final = ("declared", "escalated", "override", "unknown")
+CAUSE_LABEL: Final = {
+    "declared": "khai sẵn (`exec: deep` trong PLAN)",
+    "escalated": f"chuyển cấp (≥ {xt.ESCALATE_AFTER} lần đỏ không phải tầng sâu trong runs.jsonl)",
+    "override": "ghi đè (PLAN khai tầng khác, không thấy chuyển cấp)",
+    "unknown": "chưa biết (lần chạy không gán được task trong PLAN)",
+}
+DEEP: Final = "executor-deep"
+EXECUTORS: Final = frozenset(("executor-deep", "executor", "executor-mech"))
+OWNER_SHARE: Final = 0.59  # chủ repo nêu (tỉ lệ usage subagent)
+CE01_SHARE: Final = 0.39  # CE-01 §2.1 (chi phí ước tính trên tổng)
+MATCH_TOL: Final = 0.02
+P90_MIN: Final = 10
+TOP: Final = 10
+NO_LEDGER: Final = "sổ lát không có sự kiện `cost`"
+NO_TOTAL: Final = "thiếu transcript, không có tổng"
+NO_TIMED: Final = "không có `cost` mang thời điểm lần chạy"
+NO_PRICE: Final = "không khoản nào định giá được"
+UTC_FLOOR: Final = datetime.datetime.min.replace(tzinfo=datetime.timezone.utc)
+
+
+@dataclass(frozen=True)
+class Item:
+    """Một khoản chi (một `cost_id`): lần chạy agent × model × dải giá. `why` = `task` khi gán được task qua sổ."""
+
+    cost_id: str
+    role: str
+    scope: str
+    model: str
+    run: str
+    tokens: dict[str, int]
+    usd: float | None
+    layer_usd: dict[str, float] | None
+    task: str | None = None
+    why: str = "task"
+    slice: str = ""
+    outcome: str = "unrecorded"
+    at: datetime.datetime | None = None
+
+    @property
+    def total(self) -> int:
+        return sum(self.tokens.values())
+
+
+@dataclass(frozen=True)
+class TaskInfo:
+    plan: str
+    done: bool
+    tier: str
+
+
+@dataclass
+class History:
+    """Từ `.autopilot/runs.jsonl`: số lượt, lần đỏ không phải tầng sâu, lần đỏ sau lần xanh đầu (rework)."""
+
+    rows: Counter[str] = field(default_factory=Counter)
+    red_non_deep: Counter[str] = field(default_factory=Counter)
+    rework: Counter[str] = field(default_factory=Counter)
+    first_green: dict[str, datetime.datetime] = field(default_factory=dict)
+
+
+@dataclass
+class Out:
+    """Bộ gom số đo: `has_items` = có khoản chi nào; `has_total` = có transcript (nguồn tổng)."""
+
+    ctx: bl.Context
+    has_items: bool
+    has_total: bool
+    metrics: list[Doc] = field(default_factory=list)
+
+    def add(
+        self,
+        name: str,
+        value: float | None,
+        den: int,
+        unit: str,
+        *,
+        total: bool = False,
+        reason: str = "",
+        zero: str = "mẫu số 0",
+        **extra: Any,
+    ) -> None:
+        """Lý do `chưa đo` theo thứ tự: thiếu nguồn → mẫu số 0 (`zero`) → `reason` của số đo → không có dữ liệu."""
+        ok = self.has_items and (self.has_total or not total)
+        run = bl.Run(COMMAND, 0 if ok else 1, 0.0, 0.0, "")
+        m = bl.metric(self.ctx, name, value, den, unit, run, ok)
+        m["samples"] = den
+        if m["status"] == bl.NOT_MEASURED:
+            source = NO_LEDGER if not self.has_items else NO_TOTAL
+            m["reason"] = source if not ok else zero if den == 0 else reason or "không có dữ liệu"
+        m.update({k: v for k, v in sorted(extra.items()) if v})
+        self.metrics.append(m)
+
+
+def _num(value: object) -> float:
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0.0
+
+
+def _text(value: object, default: str) -> str:
+    return value if isinstance(value, str) and value else default
+
+
+def _tokens(raw: object) -> dict[str, int]:
+    """Lớp có số nguyên ≥ 0; lớp vắng không ghi (thiếu, không phải 0)."""
+    src = raw if isinstance(raw, dict) else {}
+    return {k: v for k in LAYERS if isinstance(v := src.get(k), int) and not isinstance(v, bool) and v >= 0}
+
+
+def pricing(data: Doc) -> tuple[float | None, dict[str, float] | None]:
+    """USD ước tính như `xt_flow` (SPEC §2.4/§2.6) và tách theo lớp khi có bảng giá; gói thuê bao → không quy ra tiền."""
+    if data.get("plan"):
+        return None, None
+    usd = xt_flow._cost_usd(data)
+    price, tokens = data.get("price"), _tokens(data.get("tokens"))
+    if usd is None and tokens and not any(tokens.values()):
+        return 0.0, None  # lượt đo được 0 token (vd. `<synthetic>`): không có gì để định giá — 0 thật, không phải thiếu
+    if usd is None or not isinstance(price, dict):
+        return usd, None
+    return usd, {k: tokens.get(k, 0) * _num(xt_flow._layer_price(price, k)) / 1_000_000 for k in LAYERS}
+
+
+def ledger_items(events: list[Doc]) -> list[Item]:
+    """Khoản chi của sổ lát, mỗi `cost_id` một lần (`xt_flow._costs`). Thời điểm chỉ tin với sự kiện ghi lúc chạy
+    (`loop record`); sự kiện nhập transcript mang thời điểm nhập, không phải lúc chạy."""
+    out = []
+    for cid, ev in sorted(xt_flow._costs(events).items()):
+        d = ev["data"]
+        task = d.get("task") if isinstance(d.get("task"), str) and ci.TASK_RE.fullmatch(d["task"]) else None
+        usd, split = pricing(d)
+        outcome = d["outcome"] if d.get("outcome") in xt_flow.COST_OUTCOMES else "unrecorded"
+        at = None if ev.get("source") == ci.SOURCE else xt._deploy_utc(ev.get("at"))
+        out.append(
+            Item(
+                cid,
+                _text(d.get("role"), "unknown"),
+                _text(d.get("scope"), "unknown"),
+                _text(d.get("model"), "unknown"),
+                _text(d.get("run"), cid),
+                _tokens(d.get("tokens")),
+                usd,
+                split,
+                task,
+                "task" if task else "no_task",
+                ev["slice"],
+                outcome,
+                at,
+            )
+        )
+    return out
+
+
+def _tx_why(run: ci.Run, tasks: dict[str, TaskInfo]) -> str:
+    if run.scope == "main":
+        return "main"
+    if not run.tasks:
+        return "no_task"
+    if len(run.tasks) > 1:
+        return "ambiguous"
+    return "not_ingested" if next(iter(run.tasks)) in tasks else "not_in_plan"
+
+
+def transcript_items(
+    root: Path, prices: ci.Prices, tasks: dict[str, TaskInfo], known: dict[str, Item]
+) -> tuple[list[Item], Doc]:
+    """Khoản chi chỉ có ở transcript (đọc bằng `xt_cost_ingest`): phiên chính, lần chạy chưa gán, chưa nhập. Khoản đã có
+    trong sổ không lấy lại; token của chúng so với sổ để đối chiếu (`ledger_tokens` / `transcript_tokens`)."""
+    scan = ci.scan_root(root, 0.0, 0.0)
+    out, matched, matched_tx, matched_ledger = [], 0, 0, 0
+    for g in sorted(ci.groups(scan, prices), key=lambda g: g.cost_id):
+        if g.cost_id in known:
+            matched += 1
+            matched_tx += sum(g.tokens.values())
+            matched_ledger += known[g.cost_id].total
+            continue
+        data = ci.event_data(g, prices, None, None)
+        usd, split = pricing(data)
+        why = _tx_why(g.run, tasks)
+        out.append(Item(g.cost_id, g.run.role, g.run.scope, g.model, g.run.code, dict(g.tokens), usd, split, None, why))
+    stats = {
+        "runs": len(scan.runs),
+        "messages": len(scan.msgs),
+        "usage_missing": sum(m.tokens is None for m in scan.msgs.values()),
+        "bad_lines": scan.bad_lines,
+        "oversized_lines": scan.oversized_lines,
+        "unreadable_files": scan.unreadable_files,
+        "matched_cost_ids": matched,
+        "matched_transcript_tokens": matched_tx,
+        "matched_ledger_tokens": matched_ledger,
+    }
+    return out, stats
+
+
+def task_index(base: Path) -> dict[str, TaskInfo]:
+    """Task → (PLAN, đã `[x]`, tầng khai). Cùng thứ tự với `xt_cost_ingest.plan_index`: PLAN của vòng rồi `PLAN-*.md`."""
+    state = xt.read_state(base) or {}
+    first = [base / state["plan"]] if isinstance(state.get("plan"), str) and state["plan"] else []
+    out: dict[str, TaskInfo] = {}
+    for plan in [*first, *sorted((base / "docs" / "autopilot").glob("PLAN-*.md"))]:
+        try:
+            parsed = xt.parse_plan(plan)
+        except (OSError, ValueError):
+            continue
+        for t in parsed:
+            out.setdefault(t["id"], TaskInfo(plan.stem, t["state"] == "x", str(t["tier"])))
+    return out
+
+
+def history(base: Path) -> History:
+    h = History()
+    rows = [(xt._deploy_utc(r.get("finished")) or UTC_FLOOR, i, r) for i, r in enumerate(xt.read_runs(base))]
+    for when, _, r in sorted(rows, key=lambda x: (x[0], x[1])):
+        t, ok = r["task"], r["exit_code"] == 0
+        h.rows[t] += 1
+        if ok:
+            h.first_green.setdefault(t, when)
+        elif t in h.first_green:
+            h.rework[t] += 1
+        h.red_non_deep[t] += not ok and r.get("executor") != DEEP
+    return h
+
+
+def merged_prs(events: list[Doc]) -> dict[str, set[str]]:
+    out: dict[str, set[str]] = {}
+    for ev in events:
+        if ev["kind"] == "merged":
+            out.setdefault(ev["slice"], set()).add(ev["ref"])
+    return out
+
+
+def _sum_usd(items: Iterable[Item]) -> tuple[float, int, int]:
+    """(tổng phần định giá được, số khoản định giá, số khoản chưa định giá)."""
+    total, priced, unpriced = 0.0, 0, 0
+    for i in items:
+        if i.usd is None:
+            unpriced += 1
+        else:
+            total, priced = total + i.usd, priced + 1
+    return total, priced, unpriced
+
+
+def _ratio(num: float, den: float) -> float | None:
+    return round(num / den, 4) if den else None
+
+
+def _q(values: list[float], q: float) -> float | None:
+    """Phân vị hạng gần nhất (nearest-rank); rỗng → None."""
+    if not values:
+        return None
+    ordered = sorted(values)
+    return round(ordered[max(1, math.ceil(q * len(ordered))) - 1], 4)
+
+
+def add_usd(out: Out, name: str, items: list[Item], *, den: int | None = None, total: bool = False) -> float:
+    usd, priced, unpriced = _sum_usd(items)
+    n = len(items) if den is None else den
+    value = round(usd, 4) if priced or not items else None  # nhóm rỗng của một tập đã biết là 0 thật, không phải thiếu
+    out.add(name, value, n, "USD", total=total, reason=NO_PRICE, unpriced=unpriced)
+    return usd
+
+
+def add_dist(out: Out, name: str, values: list[float], unit: str, *, total: bool = False) -> None:
+    n = len(values)
+    out.add(f"{name}.p50", _q(values, 0.5), n, unit, total=total)
+    p90 = _q(values, 0.9) if n >= P90_MIN else None
+    out.add(f"{name}.p90", p90, n, unit, total=total, reason=f"dưới {P90_MIN} mẫu")
+
+
+@dataclass
+class RunAgg:
+    role: str
+    tokens: int = 0
+    usd: float | None = 0.0
+
+
+def runs_of(items: Iterable[Item]) -> dict[str, RunAgg]:
+    """Gộp khoản chi theo lần chạy; một khoản chưa định giá → USD của lần chạy chưa định giá."""
+    out: dict[str, RunAgg] = {}
+    for i in items:
+        r = out.setdefault(i.run, RunAgg(i.role))
+        r.tokens += i.total
+        r.usd = None if r.usd is None or i.usd is None else r.usd + i.usd
+    return out
+
+
+def roles_of(items: list[Item]) -> list[str]:
+    extra = sorted({i.role for i in items} - set(ROLES))
+    return [*ROLES, *extra]
+
+
+def role_metrics(out: Out, items: list[Item], roles: list[str]) -> None:
+    runs = runs_of(items)
+    for role in roles:
+        its = [i for i in items if i.role == role]
+        rr = [r for r in runs.values() if r.role == role]
+        add_usd(out, f"role.{role}.usd", its, total=True)
+        out.add(f"role.{role}.tokens", sum(i.total for i in its), len(its), "token", total=True)
+        out.add(f"role.{role}.runs", len(rr), len(runs), "lần chạy", total=True)
+        add_dist(out, f"role.{role}.run_usd", [r.usd for r in rr if r.usd is not None], "USD", total=True)
+        add_dist(out, f"role.{role}.run_tokens", [float(r.tokens) for r in rr], "token", total=True)
+
+
+def model_metrics(out: Out, items: list[Item], models: list[str]) -> None:
+    for model in models:
+        its = [i for i in items if i.model == model]
+        add_usd(out, f"model.{model}.usd", its, total=True)
+        out.add(f"model.{model}.tokens", sum(i.total for i in its), len(its), "token", total=True)
+
+
+def layer_metrics(out: Out, items: list[Item]) -> None:
+    split = [i.layer_usd for i in items if i.layer_usd is not None]
+    for k in LAYERS:
+        have = [i.tokens[k] for i in items if k in i.tokens]
+        out.add(f"layer.{k}.tokens", sum(have), len(have), "token", total=True)
+        out.add(f"layer.{k}.usd", round(sum(s[k] for s in split), 4) if split else None, len(split), "USD", total=True)
+    den = [i for i in items if all(k in i.tokens for k in ("in", "cr", "cw5", "cw1h"))]
+    inp = sum(i.tokens[k] for i in den for k in ("in", "cr", "cw5", "cw1h"))
+    hit = _ratio(sum(i.tokens["cr"] for i in den), inp)
+    out.add("layer.cache_hit_rate", hit, len(den), "tỉ lệ", total=True, reason="tổng token vào 0")
+
+
+def coverage_metrics(out: Out, items: list[Item]) -> None:
+    att = [i for i in items if i.why == "task"]
+    a_usd, t_usd = _sum_usd(att)[0], _sum_usd(items)[0]
+    out.add(
+        "coverage.usd_attributed_share",
+        _ratio(a_usd, t_usd),
+        len(items),
+        "tỉ lệ",
+        total=True,
+        reason=NO_PRICE,
+        numerator_usd=round(a_usd, 4),
+        denominator_usd=round(t_usd, 4),
+    )
+    a_tok, t_tok = sum(i.total for i in att), sum(i.total for i in items)
+    out.add(
+        "coverage.tokens_attributed_share", _ratio(a_tok, t_tok), len(items), "tỉ lệ", total=True, reason="tổng token 0"
+    )
+    a_runs, t_runs = len(runs_of(att)), len(runs_of(items))
+    out.add("coverage.runs_attributed_share", _ratio(a_runs, t_runs), t_runs, "tỉ lệ", total=True)
+
+
+def unattributed_metrics(out: Out, items: list[Item]) -> None:
+    rest = [i for i in items if i.why != "task"]
+    t_usd = _sum_usd(items)[0]
+    for why in WHY_LABEL:
+        its = [i for i in rest if i.why == why]
+        usd = add_usd(out, f"unattributed.{why}.usd", its, den=len(rest), total=True)
+        out.add(f"unattributed.{why}.usd_share", _ratio(usd, t_usd), len(items), "tỉ lệ", total=True, reason=NO_PRICE)
+        out.add(f"unattributed.{why}.runs", len(runs_of(its)), len(runs_of(rest)), "lần chạy", total=True)
+
+
+def completed_items(items: list[Item], tasks: dict[str, TaskInfo]) -> dict[str, list[Item]]:
+    """Task `[x]` → khoản chi đã gán (mọi lần chạy: thử, đỏ, huỷ, retry, review, rework)."""
+    per: dict[str, list[Item]] = {}
+    for i in items:
+        info = tasks.get(str(i.task))
+        if i.task and info is not None and info.done:
+            per.setdefault(i.task, []).append(i)
+    return dict(sorted(per.items()))
+
+
+def kpi_metrics(out: Out, per: dict[str, list[Item]], tasks: dict[str, TaskInfo]) -> float:
+    """KPI chính: tử số = tổng chi phí (phần định giá) mọi khoản của task hoàn thành; mẫu số = số task hoàn thành có
+    chi phí gán được. Task hoàn thành không có chi phí gán báo riêng, không vào mẫu số (tổng cohort của chúng là null)."""
+    done = sum(t.done for t in tasks.values())
+    its = [i for xs in per.values() for i in xs]
+    usd, priced, unpriced = _sum_usd(its)
+    n = len(per)
+    value = _ratio(usd, n) if priced else None
+    out.add(
+        "kpi.usd_per_completed_task",
+        value,
+        n,
+        "USD",
+        reason=NO_PRICE,
+        numerator_usd=round(usd, 4),
+        completed_tasks=done,
+        unpriced=unpriced,
+    )
+    tok = sum(i.total for i in its)
+    out.add("kpi.tokens_per_completed_task", _ratio(tok, n), n, "token", numerator_tokens=tok)
+    out.add("kpi.completed_tasks_without_cost", done - n, done, "task")
+    sums = [_sum_usd(xs) for xs in per.values()]
+    add_dist(out, "kpi.task_usd", [s[0] for s in sums if s[1]], "USD")
+    add_dist(out, "kpi.task_tokens", [float(sum(i.total for i in xs)) for xs in per.values()], "token")
+    return usd
+
+
+def kpi_breakdown(out: Out, per: dict[str, list[Item]], usd: float, prs: dict[str, set[str]]) -> None:
+    """Tử số KPI tách theo kết cục lượt và vai; task có nhiều lần chạy thực thi (retry); chi phí / PR đã merge (phụ)."""
+    its = [i for xs in per.values() for i in xs]
+    for o in (*xt_flow.COST_OUTCOMES, "unrecorded"):
+        add_usd(out, f"kpi.outcome.{o}.usd", [i for i in its if i.outcome == o], den=len(its))
+    for role in roles_of(its):
+        add_usd(out, f"kpi.role.{role}.usd", [i for i in its if i.role == role], den=len(its))
+    retry = [t for t, xs in per.items() if len({i.run for i in xs if i.role in EXECUTORS}) > 1]
+    out.add("kpi.retry_tasks", len(retry), len(per), "task")
+    r_usd = _sum_usd(i for t in retry for i in per[t])[0]
+    share = _ratio(r_usd, usd)
+    out.add("kpi.retry_usd_share", share, len(its), "tỉ lệ", reason=NO_PRICE, numerator_usd=round(r_usd, 4))
+    pr_items = [i for i in its if prs.get(i.slice)]
+    n_pr = len({p for i in pr_items for p in prs[i.slice]})
+    pr_usd = _sum_usd(pr_items)[0]
+    out.add("kpi.usd_per_merged_pr", _ratio(pr_usd, n_pr), n_pr, "USD", numerator_usd=round(pr_usd, 4))
+
+
+def _is_rework(i: Item, h: History) -> bool:
+    green = h.first_green.get(str(i.task))
+    return green is not None and i.at is not None and i.at > green
+
+
+def rework_metrics(out: Out, items: list[Item], tasks: dict[str, TaskInfo], h: History) -> None:
+    done = sorted(t for t, info in tasks.items() if info.done and h.rows[t])
+    rw = [t for t in done if h.rework[t]]
+    out.add("rework.task_rate", _ratio(len(rw), len(done)), len(done), "tỉ lệ", numerator_tasks=len(rw))
+    out.add("rework.red_runs", sum(h.rework[t] for t in done), sum(h.rows[t] for t in done), "lượt")
+    timed = [i for i in items if i.at is not None and i.task in tasks and tasks[str(i.task)].done]
+    after = [i for i in timed if _is_rework(i, h)]
+    usd = _sum_usd(after)[0]
+    out.add("rework.usd", round(usd, 4) if timed else None, len(timed), "USD", zero=NO_TIMED, rework_items=len(after))
+
+
+def deep_cause(i: Item, tasks: dict[str, TaskInfo], h: History) -> str:
+    info = tasks.get(str(i.task)) if i.task else None
+    if info is None:
+        return "unknown"
+    if info.tier == "deep":
+        return "declared"
+    return "escalated" if h.red_non_deep[str(i.task)] >= xt.ESCALATE_AFTER else "override"
+
+
+def deep_metrics(out: Out, items: list[Item], tasks: dict[str, TaskInfo], h: History) -> None:
+    deep = [i for i in items if i.role == DEEP]
+    n_runs = len(runs_of(deep))
+    for cause in CAUSES:
+        its = [i for i in deep if deep_cause(i, tasks, h) == cause]
+        out.add(f"deep.cause.{cause}.runs", len(runs_of(its)), n_runs, "lần chạy")
+        add_usd(out, f"deep.cause.{cause}.usd", its, den=len(deep))
+
+
+def _share(out: Out, name: str, part: list[Item], base: list[Item]) -> None:
+    out.add(
+        f"{name}.tokens",
+        _ratio(sum(i.total for i in part), sum(i.total for i in base)),
+        len(base),
+        "tỉ lệ",
+        total=True,
+        reason="tổng token 0",
+    )
+    p_usd, b_usd = _sum_usd(part)[0], _sum_usd(base)[0]
+    out.add(f"{name}.usd", _ratio(p_usd, b_usd), len(base), "tỉ lệ", total=True, reason=NO_PRICE)
+    out.add(f"{name}.runs", _ratio(len(runs_of(part)), len(runs_of(base))), len(runs_of(base)), "tỉ lệ", total=True)
+
+
+def share_metrics(out: Out, items: list[Item]) -> None:
+    """Đối chiếu hai thước đo executor-deep: trên tổng subagent (loại phiên chính) và trên tổng (gồm phiên chính)."""
+    sub = [i for i in items if i.scope == "subagent"]
+    _share(out, "deep.share_subagent", [i for i in sub if i.role == DEEP], sub)
+    _share(out, "deep.share_total", [i for i in items if i.role == DEEP], items)
+
+
+def _top(groups: dict[str, list[Item]]) -> list[tuple[str, list[Item]]]:
+    ranked = sorted(groups.items(), key=lambda kv: (-_sum_usd(kv[1])[0], kv[0]))
+    return ranked[:TOP]
+
+
+def hot_metrics(out: Out, items: list[Item], tasks: dict[str, TaskInfo]) -> dict[str, list[str]]:
+    att = [i for i in items if i.why == "task"]
+    by_task: dict[str, list[Item]] = {}
+    by_plan: dict[str, list[Item]] = {}
+    for i in att:
+        by_task.setdefault(str(i.task), []).append(i)
+        info = tasks.get(str(i.task))
+        by_plan.setdefault(info.plan if info else "(không có PLAN)", []).append(i)
+    rest: dict[str, list[Item]] = {}
+    for i in items:
+        if i.why != "task":
+            rest.setdefault(f"{i.why}.{i.role}", []).append(i)
+    names: dict[str, list[str]] = {}
+    for kind, groups, total in (("task", by_task, False), ("plan", by_plan, False), ("unattributed", rest, True)):
+        names[kind] = []
+        for key, its in _top(groups):
+            add_usd(out, f"hot.{kind}.{key}.usd", its, total=total)
+            out.add(f"hot.{kind}.{key}.runs", len(runs_of(its)), len(its), "lần chạy", total=total)
+            names[kind].append(key)
+    return names
+
+
+def round_metrics(out: Out, per: dict[str, list[Item]], tasks: dict[str, TaskInfo]) -> list[str]:
+    """KPI theo PLAN (mỗi PLAN một vòng) để so các vòng: chi phí / task hoàn thành có chi phí của PLAN đó."""
+    plans: dict[str, list[Item]] = {}
+    for task, xs in per.items():
+        plans.setdefault(tasks[task].plan, []).extend(xs)
+    for plan, its in sorted(plans.items()):
+        n = len({i.task for i in its})
+        usd, priced, unpriced = _sum_usd(its)
+        out.add(
+            f"round.{plan}.usd_per_completed_task",
+            _ratio(usd, n) if priced else None,
+            n,
+            "USD",
+            reason=NO_PRICE,
+            unpriced=unpriced,
+        )
+    return sorted(plans)
+
+
+def reconcile_metrics(out: Out, tx: Doc) -> None:
+    led, txt = tx.get("matched_ledger_tokens", 0), tx.get("matched_transcript_tokens", 0)
+    out.add(
+        "reconcile.ledger_vs_transcript_tokens",
+        _ratio(led, txt),
+        int(tx.get("matched_cost_ids", 0)),
+        "tỉ lệ",
+        total=True,
+    )
+    out.add(
+        "host.total_cost_usd",
+        None,
+        0,
+        "USD",
+        zero="bộ đọc `xt_cost_ingest` không trích số chi phí host tự khai (CE-01 §2.5)",
+    )
+
+
+def context(base: Path, runner: bl.Runner) -> bl.Context:
+    return bl.Context(runner(("git", "rev-parse", "HEAD"), base).stdout.strip(), platform.python_version())
+
+
+def build(base: Path, transcripts: Path | None, prices: ci.Prices, runner: bl.Runner = bl.run_cmd) -> Doc:
+    """Báo cáo JSON: số đo + chiều để vẽ bảng. Chỉ đọc sổ, runs.jsonl, PLAN và (nếu có) transcript."""
+    events, invalid = xt_flow.read_slices(base)
+    tasks, h = task_index(base), history(base)
+    ledger = ledger_items(events)
+    known = {i.cost_id: i for i in ledger}
+    has_total = transcripts is not None and transcripts.is_dir()
+    tx_items, tx = transcript_items(transcripts, prices, tasks, known) if transcripts and has_total else ([], {})
+    items = sorted([*ledger, *tx_items], key=lambda i: i.cost_id)
+    out = Out(context(base, runner), bool(ledger), has_total)
+    roles = roles_of(items)
+    models = sorted({i.model for i in items})
+    per = completed_items(items, tasks)
+    kpi_breakdown(out, per, kpi_metrics(out, per, tasks), merged_prs(events))
+    rework_metrics(out, items, tasks, h)
+    coverage_metrics(out, items)
+    role_metrics(out, items, roles)
+    model_metrics(out, items, models)
+    layer_metrics(out, items)
+    unattributed_metrics(out, items)
+    deep_metrics(out, items, tasks, h)
+    share_metrics(out, items)
+    hot = hot_metrics(out, items, tasks)
+    rounds = round_metrics(out, per, tasks)
+    reconcile_metrics(out, tx)
+    stamps = [e["at"] for e in events if e["kind"] == "cost"]
+    return {
+        "schema": SCHEMA,
+        "task": TASK,
+        "as_of": max(stamps) if stamps else None,
+        "host": {"nproc": 0, "note": "báo cáo chỉ đọc sổ, không đo máy: nproc 0 = không áp dụng"},
+        "prices": {"source": prices.source or None, "as_of": prices.as_of or None},
+        "sources": {
+            "ledger": {"cost_events": len(ledger), "invalid_lines": invalid, "events": len(events)},
+            "transcript": tx or None,
+            "plans": {"tasks": len(tasks), "completed": sum(t.done for t in tasks.values())},
+            "runs_jsonl": {"rows": sum(h.rows.values()), "tasks": len(h.rows)},
+        },
+        "dims": {"roles": roles, "models": models, "rounds": rounds, **{f"hot_{k}": v for k, v in hot.items()}},
+        "metrics": out.metrics,
+    }
+
+
+# --- Vẽ Markdown: mọi số lấy từ khối số đo (cái `check` kiểm), không tính lại ---------------------------------------
+
+
+def _vn(value: float, digits: int) -> str:
+    return f"{value:,.{digits}f}".replace(",", " ").replace(".", ",")
+
+
+def fmt(m: Doc | None) -> str:
+    if m is None:
+        return "—"
+    if m["status"] != bl.MEASURED:
+        return f"chưa đo ({m.get('reason', '')})"
+    v, unit = m["value"], m["unit"]
+    text = f"{_vn(100 * v, 1)} %" if unit == "tỉ lệ" else _vn(v, 2 if unit == "USD" else 0)
+    return text + (f" (+{m['unpriced']} khoản chưa định giá)" if m.get("unpriced") else "")
+
+
+def _row(cells: Sequence[str]) -> str:
+    return "| " + " | ".join(cells) + " |"
+
+
+def _table(idx: dict[str, Doc], head: Sequence[str], rows: Iterable[tuple[str, Sequence[str]]]) -> list[str]:
+    """Bảng: mỗi dòng = nhãn + các số đo theo tên; cột cuối là mẫu số của số đo đầu."""
+    lines = [_row([*head, "Mẫu số"]), _row(["---"] * (len(head) + 1))]
+    for label, names in rows:
+        first = idx.get(names[0])
+        den = str(first["denominator"]) if first else "—"
+        lines.append(_row([label, *(fmt(idx.get(n)) for n in names), den]))
+    return lines
+
+
+def _closest(idx: dict[str, Doc], names: Sequence[str], target: float) -> str:
+    cands = [(abs(m["value"] - target), n, m["value"]) for n in names if (m := idx[n])["status"] == bl.MEASURED]
+    if not cands:
+        return f"{_vn(100 * target, 1)} %: chưa đo được thước nào để so"
+    gap, name, value = min(cands)
+    verb = "tái hiện bởi" if gap <= MATCH_TOL else "không tái hiện; gần nhất là"
+    return f"{_vn(100 * target, 1)} %: {verb} `{name}` = {_vn(100 * value, 1)} %"
+
+
+def header(rep: Doc) -> list[str]:
+    m0, src = rep["metrics"][0], rep["sources"]
+    tx = src["transcript"]
+    tx_line = (
+        f"{tx['runs']} lần chạy, {tx['messages']} `message.id`, {tx['usage_missing']} thiếu usage, {tx['bad_lines']} dòng hỏng"
+        if tx
+        else "không có (mọi số cần tổng là `chưa đo`)"
+    )
+    return [
+        "# Baseline chi phí agent (T-5503, CE-03)",
+        "",
+        "> Máy sinh — không sửa tay. Sinh: `python3 scripts/xt_eng/cost_baseline.py generate --project <checkout chính>"
+        " --out docs/ops/COST-BASELINE.md`; kiểm: `python3 scripts/xt_eng/cost_baseline.py check docs/ops/COST-BASELINE.md`"
+        " (bộ kiểm `check` của `xt_eng/baseline.py`, Gate: `tests.test_cost_baseline`). Nguồn kế hoạch:"
+        " [research §5, §9](../../research/2026-12-11-agent-cost-efficiency-plan.md); sổ:"
+        " [SPEC-slice-ledger §2.9](../specs/SPEC-slice-ledger.md).",
+        "",
+        f"- **as_of** (sự kiện `cost` mới nhất của sổ): `{rep['as_of']}` · **SHA** checkout nguồn: `{m0['sha']}` ·"
+        f" Python {m0['python']}",
+        f"- **Giá**: `estimated` theo bảng niêm yết `{rep['prices']['source']}` (as_of `{rep['prices']['as_of']}`) —"
+        " không phải tiền đã trả.",
+        f"- **Sổ lát**: {src['ledger']['cost_events']} khoản `cost` (mỗi `cost_id` một lần), {src['ledger']['invalid_lines']}"
+        f" dòng hỏng · **PLAN**: {src['plans']['tasks']} task, {src['plans']['completed']} đã `[x]` · **runs.jsonl**:"
+        f" {src['runs_jsonl']['rows']} lượt Gate trên {src['runs_jsonl']['tasks']} task.",
+        f"- **Transcript host** (qua bộ đọc `xt_cost_ingest`, chỉ để có tổng và đối chiếu; ảnh chụp lúc sinh): {tx_line}.",
+        "- Quy ước: mỗi số có mẫu số (cột cuối; với tổng là số khoản/lần chạy cộng lại). `chưa đo (lý do)` = giá trị null:"
+        " mẫu số 0, thiếu nguồn hay không định giá được — không bao giờ là 0. Phân vị: hạng gần nhất; p90 cần"
+        f" ≥ {P90_MIN} mẫu.",
+        "",
+    ]
+
+
+def kpi_section(idx: dict[str, Doc], roles: list[str]) -> list[str]:
+    k = idx["kpi.usd_per_completed_task"]
+    lines = [
+        "## 1. KPI chính: chi phí trên mỗi task hoàn thành",
+        "",
+        f"Tử số = tổng chi phí mọi khoản gán được task đã `[x]` (thử, đỏ, huỷ, retry, review, rework): {_vn(k.get('numerator_usd', 0), 2)}"
+        f" USD. Mẫu số = số task hoàn thành có chi phí gán được: {k['denominator']} (trên {k.get('completed_tasks', 0)} task `[x]`)."
+        " Task hoàn thành không có chi phí gán được không vào mẫu số (tổng cohort của chúng là null, SPEC-slice-ledger §2.5);"
+        " chi phí chưa gán báo riêng ở §3, không chia đều.",
+        "",
+    ]
+    rows = [
+        ("USD / task hoàn thành", ["kpi.usd_per_completed_task"]),
+        ("token / task hoàn thành", ["kpi.tokens_per_completed_task"]),
+        ("task `[x]` không có chi phí gán được", ["kpi.completed_tasks_without_cost"]),
+        ("USD / task: p50 · p90", ["kpi.task_usd.p50", "kpi.task_usd.p90"]),
+        ("token / task: p50 · p90", ["kpi.task_tokens.p50", "kpi.task_tokens.p90"]),
+        ("task có ≥ 2 lần chạy thực thi (retry) · phần USD", ["kpi.retry_tasks", "kpi.retry_usd_share"]),
+        ("rework: task có lần đỏ sau lần xanh đầu (runs.jsonl)", ["rework.task_rate"]),
+        ("rework: lượt đỏ sau khi xong · USD rework", ["rework.red_runs", "rework.usd"]),
+        ("USD / PR đã merge (phụ, không thay KPI)", ["kpi.usd_per_merged_pr"]),
+    ]
+    rows += [(f"tử số theo kết cục `{o}`", [f"kpi.outcome.{o}.usd"]) for o in (*xt_flow.COST_OUTCOMES, "unrecorded")]
+    rows += [(f"tử số theo vai `{r}`", [f"kpi.role.{r}.usd"]) for r in roles if f"kpi.role.{r}.usd" in idx]
+    return [*lines, *_table(idx, ("Số đo", "Giá trị", "Giá trị 2"), _pad(rows)), ""]
+
+
+def _pad(rows: list[tuple[str, list[str]]]) -> list[tuple[str, list[str]]]:
+    """Mọi dòng hai cột số đo (thiếu → `—`)."""
+    return [(label, [*names, "-"][:2]) for label, names in rows]
+
+
+def breakdown_section(idx: dict[str, Doc], dims: Doc) -> list[str]:
+    roles = [
+        (f"`{r}`" + (" (phiên chính)" if r == "main" else ""), [f"role.{r}.{s}" for s in ROLE_COLS])
+        for r in dims["roles"]
+    ]
+    models = [(f"`{m}`", [f"model.{m}.usd", f"model.{m}.tokens"]) for m in dims["models"]]
+    layers = [(LAYER_LABEL[k], [f"layer.{k}.usd", f"layer.{k}.tokens"]) for k in LAYERS]
+    return [
+        "## 2. Chi phí và token theo vai, model, lớp cache",
+        "",
+        "Độ phủ (phần gán được task / tổng):",
+        "",
+        *_table(
+            idx,
+            ("Thước", "Giá trị"),
+            [
+                ("USD", ["coverage.usd_attributed_share"]),
+                ("token", ["coverage.tokens_attributed_share"]),
+                ("lần chạy", ["coverage.runs_attributed_share"]),
+            ],
+        ),
+        "",
+        *_table(idx, ("Vai", "USD", "token", "lần chạy", "USD/lần p50", "p90", "token/lần p50", "p90"), roles),
+        "",
+        *_table(idx, ("Model", "USD", "token"), models),
+        "",
+        *_table(idx, ("Lớp", "USD", "token"), [*layers, ("tỉ lệ trúng cache", ["layer.cache_hit_rate", "-"])]),
+        "",
+    ]
+
+
+ROLE_COLS: Final = ("usd", "tokens", "runs", "run_usd.p50", "run_usd.p90", "run_tokens.p50", "run_tokens.p90")
+
+
+def unattributed_section(idx: dict[str, Doc]) -> list[str]:
+    rows = [(label, [f"unattributed.{w}.{s}" for s in ("usd", "usd_share", "runs")]) for w, label in WHY_LABEL.items()]
+    return [
+        "## 3. Chi phí chưa gán (báo riêng, không chia vào KPI)",
+        "",
+        *_table(idx, ("Nhóm", "USD", "phần tổng USD", "lần chạy"), rows),
+        "",
+    ]
+
+
+def deep_section(idx: dict[str, Doc]) -> list[str]:
+    rows = [(CAUSE_LABEL[c], [f"deep.cause.{c}.runs", f"deep.cause.{c}.usd"]) for c in CAUSES]
+    sub = [f"deep.share_subagent.{s}" for s in ("tokens", "usd", "runs")]
+    tot = [f"deep.share_total.{s}" for s in ("tokens", "usd", "runs")]
+    return [
+        "## 4. Tầng sâu (executor-deep): nguyên nhân và đối chiếu hai thước đo",
+        "",
+        *_table(idx, ("Nguyên nhân", "lần chạy", "USD"), rows),
+        "",
+        *_table(
+            idx,
+            ("Thước đo trên", "theo token", "theo USD ước tính", "theo lần chạy"),
+            [("tổng subagent (loại phiên chính)", sub), ("tổng (gồm phiên chính)", tot)],
+        ),
+        "",
+        f"- {_closest(idx, sub + tot, OWNER_SHARE)}.",
+        f"- {_closest(idx, sub + tot, CE01_SHARE)}.",
+        "- Vì sao khác: thước 59 % lấy mẫu số là usage của subagent (không có phiên chính) và đếm token; token của tầng sâu"
+        " phần lớn là đọc cache (giá 0,05× input) nên tỉ lệ theo token cao hơn tỉ lệ theo tiền. Thước 39 % là chi phí ước tính"
+        " theo giá niêm yết trên tổng gồm phiên chính (phiên chính ghi cache 1 giờ, giá gấp 1,6 lần ghi 5 phút). Theo lần chạy"
+        " tầng sâu chiếm ít vì mỗi lần chạy dài. CE-01 chỉ định giá 4 model (bảng `as_of` 2026-11-24; Fable 5.1, Opus 4.8,"
+        " Sonnet 5 là unknown) nên tổng USD của nó nhỏ hơn và tỉ lệ tầng sâu cao hơn; bảng giá hiện hành định giá cả ba."
+        " **KPI dùng chi phí ước tính theo task** (§1); các tỉ lệ ở đây chỉ để đối chiếu.",
+        "",
+    ]
+
+
+def hot_section(idx: dict[str, Doc], dims: Doc) -> list[str]:
+    out = ["## 5. Bản đồ điểm nóng (xếp theo USD, mỗi bảng tối đa " + str(TOP) + " dòng)", ""]
+    for kind, title in (("task", "Task (đã gán)"), ("plan", "PLAN (đã gán)"), ("unattributed", "Chưa gán: nhóm.vai")):
+        rows = [(f"`{key}`", [f"hot.{kind}.{key}.usd", f"hot.{kind}.{key}.runs"]) for key in dims[f"hot_{kind}"]]
+        out += [*_table(idx, (title, "USD", "lần chạy"), rows), ""]
+    return out
+
+
+def rounds_section(idx: dict[str, Doc], dims: Doc) -> list[str]:
+    rows = [(f"`{p}`", [f"round.{p}.usd_per_completed_task"]) for p in dims["rounds"]]
+    return [
+        "## 6. Theo vòng (mỗi PLAN một vòng): USD / task hoàn thành có chi phí",
+        "",
+        *_table(idx, ("PLAN", "USD / task"), rows),
+        "",
+    ]
+
+
+def limits_section(idx: dict[str, Doc]) -> list[str]:
+    return [
+        "## 7. Đối chiếu nguồn và giới hạn dữ liệu",
+        "",
+        *_table(
+            idx,
+            ("Đối chiếu", "Giá trị"),
+            [
+                ("token sổ / token transcript trên cùng `cost_id`", ["reconcile.ledger_vs_transcript_tokens"]),
+                ("chi phí host tự khai", ["host.total_cost_usd"]),
+            ],
+        ),
+        "",
+        "- Một chủ, một máy, khoảng sáu tuần; cấu hình đổi giữa chừng (model phiên chính, effort khai báo, bỏ review từng PR"
+        " từ D-780) — ảnh chụp lịch sử, không phải baseline có đối chứng (CE-07).",
+        "- Tiền thật chưa biết (thuê bao hay API): USD là `estimated` theo bảng giá niêm yết; model ngoài bảng là chưa định giá,"
+        " không tính 0. Số host tự khai không dùng làm tiền thật (CE-01 §2.5: không khớp cách tính nào).",
+        "- `effort` trên sự kiện là mức thực chạy đọc từ dòng transcript (SPEC-slice-ledger §2.9), không phải khai báo hiện hành.",
+        "- Gán task chỉ qua `T-NNNN` trong mô tả giao việc của subagent; phiên chính tự làm task không gán được — vì thế"
+        " nhiều task `[x]` không có chi phí và phiên chính nằm ở chi phí chưa gán.",
+        "- Rework theo chi phí cần thời điểm lần chạy: chỉ sự kiện `loop record --cost` có; sự kiện nhập transcript mang thời"
+        " điểm nhập. Nguyên nhân chuyển cấp đọc `runs.jsonl` (lần đỏ không phải tầng sâu, mọi vòng), không đọc mô tả giao việc.",
+        "",
+    ]
+
+
+def json_block(rep: Doc) -> str:
+    head = {k: v for k, v in rep.items() if k != "metrics"}
+    body = json.dumps(head, ensure_ascii=False, sort_keys=True)[:-1]
+    rows = ",\n".join(json.dumps(m, ensure_ascii=False, sort_keys=True) for m in rep["metrics"])
+    return f'```json\n{body}, "metrics": [\n{rows}\n]}}\n```\n'
+
+
+def render(rep: Doc) -> str:
+    idx = {m["name"]: m for m in rep["metrics"]}
+    dims = rep["dims"]
+    parts = [
+        *header(rep),
+        *kpi_section(idx, dims["roles"]),
+        *breakdown_section(idx, dims),
+        *unattributed_section(idx),
+        *deep_section(idx),
+        *hot_section(idx, dims),
+        *rounds_section(idx, dims),
+        *limits_section(idx),
+        "## 8. Khối số đo máy đọc",
+        "",
+    ]
+    return "\n".join(parts) + "\n" + json_block(rep)
+
+
+def main(argv: Sequence[str] | None = None, runner: bl.Runner = bl.run_cmd) -> int:
+    ap = argparse.ArgumentParser(prog="xt_eng.cost_baseline", description="Baseline chi phí agent (T-5503).")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    g = sub.add_parser("generate", help="đọc sổ lát (+ transcript) và in báo cáo Markdown")
+    g.add_argument("--project", type=Path, default=Path.cwd(), help="checkout có `.autopilot/` và PLAN")
+    g.add_argument("--transcripts", type=Path, help="thư mục transcript host (mặc định suy từ --project)")
+    g.add_argument("--no-transcripts", action="store_true", help="chỉ đọc sổ (mọi số cần tổng là `chưa đo`)")
+    g.add_argument("--prices", type=Path, help="bảng giá có khối `prices` (mặc định model-tiers.json)")
+    g.add_argument("--out", type=Path, help="tệp đầu ra (mặc định stdout)")
+    c = sub.add_parser("check", help="kiểm báo cáo đã lưu bằng bộ kiểm của baseline.py")
+    c.add_argument("report", type=Path)
+    args = ap.parse_args(argv)
+    if args.cmd == "check":
+        errs = bl.check_report(args.report)
+        for e in errs:
+            print(f"LỖI: {e}", file=sys.stderr)
+        if errs:
+            return 1
+        print("OK")
+        return 0
+    base = args.project.resolve()
+    tx = None if args.no_transcripts else args.transcripts or ci.default_transcripts(base)
+    prices = ci.load_prices(args.prices) if args.prices else ci.load_prices()
+    text = render(build(base, tx, prices, runner))
+    if args.out:
+        args.out.write_text(text, encoding="utf-8")
+    else:
+        sys.stdout.write(text)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
