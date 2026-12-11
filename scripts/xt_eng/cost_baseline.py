@@ -766,7 +766,8 @@ GIT_LOG: Final = (
 
 def _epoch(text: str) -> datetime.datetime | None:
     try:
-        return datetime.datetime.fromtimestamp(int(text), tz=datetime.timezone.utc)
+        seconds = int(text)
+        return datetime.datetime.fromtimestamp(seconds, tz=datetime.timezone.utc)
     except (ValueError, OverflowError, OSError):
         return None
 
