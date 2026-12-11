@@ -4,7 +4,7 @@
 |---|---|
 | ID tính năng | Mục 12 của đề xuất 2026-11-23 — `T-4008` (SPEC này), `T-4009` (ghi và đọc), `T-4010` (baseline) |
 | Trạng thái | Approved for implementation (phiên chính tự duyệt, ADR-0008; PLAN đã duyệt ở D-544) |
-| Phiên bản | 1.8 (T-5508: thời điểm chạy `run_ts`, gán chi phí theo nhánh và cửa sổ thời gian, ngưỡng độ phủ của KPI §2.10; 1.7, T-5502: nhập usage từ transcript của host §2.9, bảng giá có lớp cache; 1.6, T-5229: §2.6 đã có mã; 1.5, T-5121: nguồn ghi `introduced_by` bằng `--introduced-by` §2.4; 1.4, T-5011: lịch sử xuất §2.7, kết cục lượt `cost` §2.3, mã `partial` §2.4 — schema duyệt ở D-698; 1.3, T-5010: độ phủ loại sự kiện mỗi lát §2.4, `loop record --cost` ghi cả lượt đỏ §2.3; 1.2, T-5228: lớp token cache §2.6; 1.1, T-5215: hợp đồng đo cohort §2.5) |
+| Phiên bản | 1.9 (T-5509: KPI chi phí theo cửa sổ thời gian §2.11; 1.8, T-5508: thời điểm chạy `run_ts`, gán chi phí theo nhánh và cửa sổ thời gian, ngưỡng độ phủ của KPI §2.10; 1.7, T-5502: nhập usage từ transcript của host §2.9, bảng giá có lớp cache; 1.6, T-5229: §2.6 đã có mã; 1.5, T-5121: nguồn ghi `introduced_by` bằng `--introduced-by` §2.4; 1.4, T-5011: lịch sử xuất §2.7, kết cục lượt `cost` §2.3, mã `partial` §2.4 — schema duyệt ở D-698; 1.3, T-5010: độ phủ loại sự kiện mỗi lát §2.4, `loop record --cost` ghi cả lượt đỏ §2.3; 1.2, T-5228: lớp token cache §2.6; 1.1, T-5215: hợp đồng đo cohort §2.5) |
 | Luật sẵn có (không chép lại) | `LOOP-ORCH-020` (chỉ tăng agent khi có số), sổ triển khai `docs/ops/DEPLOYS.json`, `xt_flow.report()` |
 | Kế hoạch | [`PLAN-improve-2026-11-23.md`](../autopilot/PLAN-improve-2026-11-23.md) lát 1E |
 
@@ -273,6 +273,32 @@ thêm ba trường của dòng transcript: `timestamp`, `gitBranch`, `cwd` (hai 
   định mới.
 - **Riêng tư** như §2.9: không ghi, không in nội dung, đường dẫn, tên nhánh hay ID phiên thô; chỉ mã task, thời điểm và số.
 
+### 2.11 KPI chi phí theo cửa sổ thời gian (T-5509, CE-03b, D-793)
+KPI chính của baseline chi phí (`scripts/xt_eng/cost_baseline.py`, cùng bộ đọc `xt_cost_ingest`, không có bộ đo thứ hai). Lý do:
+độ phủ gán từng task chỉ 32,1 % USD vì phiên chính điều phối nhiều task cùng lúc (D-793); KPI theo cửa sổ không cần gán.
+- **Tử số** = tổng chi phí ước tính (§2.4/§2.6) của **mọi** khoản — sổ và transcript, gồm phiên chính, lần chạy chưa gán,
+  review, retry, rework — chạy trong cửa sổ. Khoản có transcript được chia theo từng `message.id` (thời điểm `timestamp` đầu,
+  trọng số USD ước tính của lượt; model ngoài bảng giá: token; mọi trọng số 0: bằng nhau), vì phiên chính kéo dài nhiều ngày
+  (máy dev 2026-12-11: 595/1.173 USD phiên chính nằm ở nhóm dài hơn 24 giờ, dài nhất 86 giờ). Khoản không có transcript nằm
+  trọn ở thời điểm chạy của nó (`run_ts.first`, `at` của `loop record`). Phần **không có thời điểm chạy** báo riêng
+  (`window.untimed.*`), không vào tử số; khoản chưa định giá đếm `unpriced`, không tính 0.
+- **Mẫu số** = số task hoàn thành trong cửa sổ, chỉ từ git: lần đầu dòng ``- [x] `T-NNNN` `` được thêm vào một PLAN
+  (`docs/**/PLAN*.md`, `PLAN*.md`) ở commit first-parent của `main`, thời điểm là thời điểm commit (`%ct`, lúc vào `main`);
+  mỗi task một lần (chuyển PLAN vào lưu trữ, bỏ rồi đánh lại không đếm lại). Không đọc `runs.jsonl`. Mã task trong tiêu đề
+  commit không dùng: tiêu đề nêu cả task mới thêm, task huỷ (`docs(plan): … thêm T-…`), và đa số PR cũ không nêu mã.
+- **Cửa sổ** đóng hai đầu, cắt vào khoảng có dữ liệu chi phí (thời điểm chạy sớm nhất → muộn nhất; ngoài khoảng đó tử số
+  không biết nên mẫu số cũng không đếm): toàn bộ; từng tuần ISO (thứ Hai 00:00 UTC); từng vòng = PLAN, từ commit đầu chạm
+  PLAN trên `main` đến lần hoàn thành muộn nhất của task trong PLAN (task còn `[ ]` không kéo dài vòng, vì PLAN bỏ dở sẽ thành
+  cửa sổ mở mãi; PLAN không có task `[x]` không có vòng). Các vòng chồng nhau; mỗi cửa sổ tự đủ (mọi chi phí, mọi task trong
+  nó), không cộng các vòng với nhau. Tuần kèm p50 và p90 (hạng gần nhất, p90 cần ≥ 10 tuần). Mẫu số 0 → `chưa đo`; không đọc được git → `chưa đo` kèm lý do.
+- **Giới hạn**: cửa sổ ngắn nhiễu — task kéo dài qua nhiều cửa sổ nên chi phí và lúc xong rơi vào hai tuần khác nhau; đóng sổ
+  hàng loạt dồn mẫu số vào một tuần. **Chỉ so trước và sau trên cửa sổ đủ dài, ≥ 2 vòng mỗi bên**; số tuần chỉ để thấy độ
+  nhiễu. Đầu khoảng dữ liệu là nơi transcript của checkout chính còn trên máy (host dọn transcript cũ; phiên mở ở worktree có
+  thư mục transcript riêng), không phải lúc dự án bắt đầu. Task `[x]` mà không làm vẫn vào mẫu số. Ngưỡng độ phủ §2.10 áp cho
+  KPI gán từng task, không áp cho KPI theo cửa sổ (tử số đã là tổng). Bảng phân tách theo vai, model, lớp cache, lớp gán, điểm
+  nóng giữ nguyên.
+- **Riêng tư** như §2.9: từ git chỉ đọc thời điểm commit, tên tệp PLAN và mã task của dòng `[x]`; không đọc nội dung khác.
+
 ## 3. Ca biên (Given/When/Then)
 - Given hai lát chạy song song, When cả hai ghi sự kiện, Then mỗi lát một tệp, không merge conflict ở sổ.
 - Given cùng `cost_id` ghi hai lần (thử lại), Then `cost_usd_per_slice` tính một lần.
@@ -336,6 +362,12 @@ thêm ba trường của dòng transcript: `timestamp`, `gitBranch`, `cwd` (hai 
 - (T-5508) Given sự kiện cũ không có `run_ts` và transcript cùng `cost_id` còn, When `ingest` lại, Then không ghi thêm,
   `existing_without_run_ts` = 1, và baseline lấy thời điểm từ transcript.
 
+- (T-5509) Given phiên chính 22 USD có lượt ở hai tuần và một lượt không có `timestamp`, Then mỗi tuần nhận đúng phần USD của
+  lượt trong tuần, 2 USD vào `window.untimed.usd`, không vào tử số.
+- (T-5509) Given task đánh `[x]` ở PLAN rồi PLAN chuyển vào lưu trữ, Then task tính một lần ở lần đánh sớm nhất; Given dòng
+  `[x]` ở commit sau khoản chi muộn nhất, Then không vào mẫu số.
+- (T-5509) Given cửa sổ không có task hoàn thành, hoặc git không đọc được, Then KPI cửa sổ là `chưa đo` kèm lý do, không phải 0.
+
 ## 4. Không làm
 - Không đo năng suất từng agent hay xếp hạng người; không gửi số ra ngoài repo.
 - Không thêm bước ghi tay cho agent; không đọc lại API GitHub để dựng lịch sử cũ (baseline là việc của `T-4010`).
@@ -346,4 +378,6 @@ thêm ba trường của dòng transcript: `timestamp`, `gitBranch`, `cwd` (hai 
 - `T-5502`: `python3 -m unittest tests.test_cost_ingest` phủ mọi ca (T-5502) ở §3, 100 % dòng và nhánh của `xt_cost_ingest.py`.
 - `T-5508`: `python3 -m unittest tests.test_cost_ingest tests.test_cost_baseline` phủ mọi ca (T-5508) ở §3, 100 % dòng và nhánh
   của `xt_cost_ingest.py` và `xt_eng/cost_baseline.py`.
+- `T-5509`: `python3 -m unittest tests.test_cost_baseline` phủ mọi ca (T-5509) ở §3, 100 % dòng và nhánh của
+  `xt_eng/cost_baseline.py`.
 - `T-4010`: baseline 20 PR theo cùng định nghĩa §2.4, mỗi số kèm lệnh và ngày.
