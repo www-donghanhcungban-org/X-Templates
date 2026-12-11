@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import io
 import os
 import subprocess
 import sys
@@ -150,6 +151,114 @@ class SlotsTest(unittest.TestCase):
             self.assertEqual(sl.acquire(2, root=self.dir, total=2).total, 0)
         (self.dir / "slot-1.lock").rmdir()
         self.assertEqual(self.take(2, total=2).count, 2)
+
+    def test_dead_orderer_stops_waiting(self) -> None:
+        """`alive()` sai (bên đặt — bash cha của `hold` — đã chết): thôi chờ cửa xoay lẫn chờ ô, không đợi tới hạn."""
+        calls: List[str] = []
+
+        def dead(where: str) -> bool:
+            calls.append(where)
+            return False
+
+        other = self.take(4)
+        late = sl.acquire(2, wait=30, root=self.dir, total=4, alive=lambda: dead("ô"))
+        self.assertEqual((late.count, calls), (0, ["ô"]))  # hỏi một lần rồi thôi, không chờ tới hạn
+        fc = sl._fcntl()
+        assert fc is not None
+        turn = sl._try_lock(fc, self.dir / "turn.lock")
+        self.addCleanup(os.close, turn or 0)
+        other.release()
+        self.assertEqual(sl.acquire(2, wait=30, root=self.dir, total=4, alive=lambda: dead("cửa")).count, 0)
+        self.assertEqual(calls, ["ô", "cửa"])
+
+
+class NestedTest(unittest.TestCase):
+    def test_sets_and_restores(self) -> None:
+        env = {sl.JOBS: "7", "KHÁC": "x"}
+        with sl.nested(3, env):
+            self.assertEqual((env[sl.ENV], env[sl.JOBS]), ("0", "3"))
+        self.assertEqual(env, {sl.JOBS: "7", "KHÁC": "x"})  # XT_SLOTS vắng trước → xoá
+        env = {sl.ENV: "5"}
+        with self.assertRaises(RuntimeError), sl.nested(None, env):
+            self.assertEqual(env, {sl.ENV: "0"})  # không đặt jobs → không chạm XT_JOBS
+            raise RuntimeError
+        self.assertEqual(env, {sl.ENV: "5"})  # lỗi trong khối vẫn trả lại
+        with unittest.mock.patch.dict(os.environ, {sl.ENV: "2"}):
+            with sl.nested():
+                self.assertEqual(os.environ[sl.ENV], "0")
+            self.assertEqual(os.environ[sl.ENV], "2")
+
+
+class HoldTest(unittest.TestCase):
+    """`xt_slots.py hold N` — tiến trình giữ ô cho `dev-task.sh` (T-5339): in `giữ tổng giây_chờ`, giữ tới EOF stdin."""
+
+    def setUp(self) -> None:
+        self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.dir = self.tmp / f"xt-slots-{os.getuid()}"  # = slot_dir() khi TMPDIR là thư mục tạm của test
+        self.enterContext(unittest.mock.patch.object(sl, "slot_dir", return_value=self.dir))
+        self.enterContext(unittest.mock.patch.object(sl, "POLL", 0.02))
+        self.enterContext(unittest.mock.patch.dict(os.environ, {sl.ENV: "2"}))
+
+    def free(self) -> int:
+        with sl.acquire(2, wait=0.1, root=self.dir, total=2) as h:
+            return h.count
+
+    def test_hold_prints_then_holds_until_eof(self) -> None:
+        seen: List[int] = []
+
+        class Stdin(io.BytesIO):
+            def read(inner, *a: object) -> bytes:  # đọc trong lúc `hold` còn giữ ô
+                seen.append(self.free())
+                return b""
+
+        out = io.StringIO()
+        self.assertEqual(sl.hold(0, out, Stdin()), 0)  # 0 = mọi ô
+        held, total, waited = out.getvalue().split()
+        self.assertEqual((held, total, seen), ("2", "2", [0]))
+        self.assertGreaterEqual(float(waited), 0.0)
+        self.assertEqual(self.free(), 2)  # ra khỏi hold → nhả
+
+    def test_hold_parent_gone_stops_waiting(self) -> None:
+        blocker = sl.acquire(2, wait=0.1, root=self.dir, total=2)
+        self.addCleanup(blocker.release)
+        out = io.StringIO()
+        with unittest.mock.patch.object(os, "getppid", side_effect=[100] + [1] * 50):  # cha chết → nhận nuôi
+            self.assertEqual(sl.hold(1, out, io.BytesIO()), 0)
+        self.assertEqual(out.getvalue().split()[:2], ["0", "2"])
+
+    def test_hold_disabled_reports_zero_total(self) -> None:
+        out = io.StringIO()
+        with unittest.mock.patch.dict(os.environ, {sl.ENV: "0"}):
+            self.assertEqual(sl.hold(3, out, io.BytesIO(), alive=lambda: True), 0)
+        self.assertEqual(out.getvalue().split()[:2], ["0", "0"])
+
+    def test_main_usage_interrupt_and_broken_pipe(self) -> None:
+        with unittest.mock.patch("sys.stderr") as err:
+            for argv in ([], ["hold"], ["hold", "x"], ["hold", "-1"], ["hold", "３"], ["giữ", "1"], ["hold", "1", "2"]):
+                with self.subTest(argv=argv):
+                    self.assertEqual(sl.main(argv), 2)
+        self.assertIn("dùng: xt_slots.py hold N", "".join(c.args[0] for c in err.write.call_args_list))
+        for exc, code in ((KeyboardInterrupt, 130), (BrokenPipeError, 1)):
+            with self.subTest(exc=exc), unittest.mock.patch.object(sl, "hold", side_effect=exc):
+                self.assertEqual(sl.main(["hold", "1"]), code)
+        with unittest.mock.patch.object(sl, "hold", return_value=0) as h:
+            self.assertEqual(sl.main(["hold", "4"]), 0)
+        self.assertEqual(h.call_args.args[0], 4)
+
+    def test_cli_process_holds_until_stdin_closes(self) -> None:
+        env = {**os.environ, "TMPDIR": str(self.tmp), sl.ENV: "2"}
+        cmd = [sys.executable, str(ROOT / "scripts" / "xt_slots.py"), "hold", "0"]
+        p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
+        self.addCleanup(p.kill)
+        line = p.stdout.readline().split() if p.stdout else []
+        self.assertEqual(line[:2], ["2", "2"])
+        self.assertEqual(self.free(), 0)  # tiến trình giữ mọi ô
+        if p.stdin:
+            p.stdin.close()  # = bash cha xong việc hoặc chết
+        self.assertEqual(p.wait(timeout=30), 0)
+        if p.stdout:
+            p.stdout.close()
+        self.assertEqual(self.free(), 2)
 
 
 if __name__ == "__main__":

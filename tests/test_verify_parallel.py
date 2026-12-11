@@ -6,6 +6,7 @@ lúc A còn chạy) và so mốc tương đối — không ngưỡng giây cứn
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import subprocess
@@ -187,6 +188,7 @@ class VerifyParallelTest(TmpDirCase):
         self.enterContext(unittest.mock.patch.dict(os.environ, env))
         os.environ.pop(vp.ENV, None)
         os.environ.pop(xt_slots.ENV, None)
+        os.environ.pop(xt_slots.JOBS, None)  # cổng commit giữ ô đặt XT_JOBS cho cả bộ test (T-5339)
         self.slots = self.tmp / "slots"  # ô giả: không tranh ô thật của máy
         self.enterContext(unittest.mock.patch.object(xt_slots, "slot_dir", return_value=self.slots))
         for args in (["init", "-q", "-b", "main"], ["commit", "-q", "--allow-empty", "-m", "c"]):
@@ -355,6 +357,58 @@ class VerifyParallelTest(TmpDirCase):
             self.assertIn("XT_VERIFY_JOBS phải là số nguyên dương", err)
             self.assertFalse((self.repo / ".autopilot" / "verified.json").exists())
             self.assertFalse((self.marks / "a.start").exists())
+
+    def test_floor_holds_whole_machine_after_pool(self) -> None:
+        """T-5339: lệnh sàn chạy SAU bể (bể đã nhả hết ô), giữ mọi ô; lệnh thấy XT_JOBS = số ô giữ, XT_SLOTS=0; lệnh
+        trùng Gate vừa chạy hoặc trùng lệnh sàn trước bỏ; không lệnh nào → không gom ô."""
+        os.environ[xt_slots.ENV] = "2"
+        env_cmd = 'echo "J=${XT_JOBS:-vắng} S=${XT_SLOTS:-vắng}"'
+        floor = [("test", env_cmd), ("coverage", env_cmd), ("lint", "bash -c 'exit 3'"), ("typecheck", "true x")]
+        gates = [{"gate": "true x"}]
+        out = io.StringIO()
+        with (
+            unittest.mock.patch.object(xt, "gate_floor_commands", return_value=floor),
+            unittest.mock.patch("sys.stdout", out),
+        ):
+            runs = xt._verify_floor(self.repo, gates, 30)
+        self.assertEqual([(r["key"], r["exit_code"]) for r in runs], [("test", 0), ("lint", 3)])
+        self.assertIn("J=2 S=0", runs[0]["output_tail"])
+        self.assertIn("[xt] verify sàn Gate: giữ 2/2 ô CPU, chờ ", out.getvalue())
+        self.assertEqual(os.environ[xt_slots.ENV], "2")  # trả lại sau khi xong
+        self.assertNotIn("XT_JOBS", os.environ)
+        with sl_free(self.slots) as h:
+            self.assertEqual(h.count, 2)  # đã nhả
+        with unittest.mock.patch.object(xt, "gate_floor_commands", return_value=[("typecheck", "true x")]):
+            with unittest.mock.patch("sys.stdout", io.StringIO()) as quiet:
+                self.assertEqual(xt._verify_floor(self.repo, gates, 30), [])
+        self.assertNotIn("ô CPU", quiet.getvalue())
+
+    def test_pool_gates_see_slots_off(self) -> None:
+        """T-5339: Gate trong bể thấy XT_SLOTS=0 (bể đã tính ô cho chúng — dev-task.sh lồng không chờ ô của bể); XT_JOBS
+        không đổi; ra khỏi bể trả lại."""
+        os.environ[xt_slots.ENV] = "3"
+        seen: List[Tuple[str, str]] = []
+
+        def run(gate: str) -> Tuple[int, str]:
+            seen.append((os.environ.get(xt_slots.ENV, "vắng"), os.environ.get("XT_JOBS", "vắng")))
+            return 0, ""
+
+        tasks = [[{"id": f"T-00{i}", "gate": f"g{i}"}] for i in range(3)]
+        why = {f"T-00{i}": "--all" for i in range(3)}
+        with unittest.mock.patch("sys.stdout", io.StringIO()):
+            vp.verify_groups(tasks, why, run, lambda s: s, 2)
+        self.assertEqual(seen, [("0", "vắng")] * 3)
+        self.assertEqual(os.environ[xt_slots.ENV], "3")
+
+    def test_whole_machine_disabled_slots_keeps_jobs(self) -> None:
+        os.environ[xt_slots.ENV] = "0"
+        with unittest.mock.patch("sys.stdout", io.StringIO()) as out, vp.whole_machine(True):
+            self.assertNotIn("XT_JOBS", os.environ)
+        self.assertIn("giữ 0/0 ô CPU", out.getvalue())
+
+
+def sl_free(root: Path) -> xt_slots.Held:
+    return xt_slots.acquire(2, wait=0.2, root=root, total=2)
 
 
 if __name__ == "__main__":
