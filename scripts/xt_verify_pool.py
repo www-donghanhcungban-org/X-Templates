@@ -1,24 +1,44 @@
 """Bể luồng của `loop verify` (T-5335, D-788): chạy các nhóm Gate cùng lúc, giữ thứ tự kết quả và dòng in.
 
 Mỗi Gate vẫn là một tiến trình con riêng (`run_gate_shell` của `xt.py`, cùng `timeout`); luồng chỉ chờ tiến trình nên
-không vướng GIL. Số luồng: `XT_VERIFY_JOBS` (nguyên dương, `1` = tuần tự như trước T-5335), không đặt thì nửa số nhân —
-một Gate (vd `dev-task.sh test`) có thể tự song song. Chỉ stdlib, chạy trên CPython ≥ 3.13 (ADR-0094)."""
+không vướng GIL. Số luồng: `XT_VERIFY_JOBS` (nguyên dương, `1` = tuần tự như trước T-5335), không đặt thì số nhân còn
+trống (`free_cores`, T-5338) — đo MỘT lần khi khởi động bể, trước khi tạo luồng. Chỉ stdlib, CPython ≥ 3.13 (ADR-0094)."""
 
 from __future__ import annotations
 
 import os
+import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple, TypeVar
 
 ENV = "XT_VERIFY_JOBS"
+LOADAVG = "/proc/loadavg"
 T = TypeVar("T")
 R = TypeVar("R")
 
 
+def free_cores(cpus: Optional[int] = None, loadavg: str = LOADAVG) -> int:
+    """Số nhân còn trống (T-5338, D-788): `cpus` (mặc định `os.process_cpu_count()`, như `nproc`) trừ số tiến trình đang
+    chạy ở trường 4 `chạy/tổng` của `loadavg` — không kể chính tiến trình đang đo — trong `[1, cpus]`. Không đọc được hoặc
+    trường 4 không phải `số/số` (không phải Linux, tệp rác) → nửa số nhân, ít nhất 1. Cùng công thức với `free_jobs` của
+    `dev-task.sh` (bash thuần, không gọi Python; test đối chiếu hai đường trên cùng dữ liệu giả)."""
+    n = max(1, cpus if cpus is not None else (os.process_cpu_count() or 1))
+    try:
+        with open(loadavg, encoding="ascii", errors="replace") as f:
+            line = f.readline()
+    except OSError:
+        line = ""
+    fields = re.findall(r"[^ \t\n]+", line)
+    m = re.fullmatch(r"([0-9]{1,9})/[0-9]+", fields[3]) if len(fields) > 3 else None
+    if m is None:
+        return max(1, n // 2)
+    return max(1, n - max(0, int(m.group(1)) - 1))
+
+
 def default_jobs() -> int:
-    """Nửa số nhân, ít nhất 1 (`os.cpu_count()` không biết → 1)."""
-    return max(1, (os.cpu_count() or 1) // 2)
+    """Số luồng mặc định của `loop verify`: số nhân còn trống lúc gọi (`free_cores`)."""
+    return free_cores()
 
 
 def verify_jobs(env: Optional[Mapping[str, str]] = None) -> Optional[int]:

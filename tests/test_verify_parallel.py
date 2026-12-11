@@ -10,6 +10,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import threading
 import unittest
 import unittest.mock
@@ -37,21 +38,88 @@ exit "$3"
 """
 
 
+# (nội dung /proc/loadavg giả, số nhân, số luồng) — dùng chung với test đối chiếu bash `free_jobs` của dev-task.sh
+FREE_CASES: List[Tuple[str, int, int]] = [
+    ("0.10 0.20 0.30 1/400 9\n", 18, 18),  # rảnh: chỉ chính tiến trình đo đang chạy
+    ("0.00 0.00 0.00 0/400 9\n", 18, 18),  # 0 (không đếm được chính mình) → không âm
+    ("29.0 30.1 31.2 40/900 9\n", 18, 1),  # đầy máy (tải 29–31)
+    ("9 9 9 19/900 9\n", 18, 1),  # 18 tiến trình khác: vừa đủ đầy → 1
+    ("9 9 9 18/900 9\n", 18, 1),
+    ("9 9 9 17/900 9\n", 18, 2),
+    ("9 9 9 10/900 9\n", 18, 9),  # một nửa
+    ("1 1 1 3/5 7", 4, 2),  # không có xuống dòng
+    ("1 1 1 010/5 7\n", 18, 9),  # số 0 đứng đầu: thập phân, không bát phân
+    (" \t1 1 1 \t3/5 7\n", 8, 6),  # khoảng trắng/tab đầu và giữa
+    ("1 1 1 5/9 7\nrác 0/0\n", 8, 4),  # chỉ dòng đầu
+    ("1 1 1 999999999/9 7\n", 18, 1),
+    ("1 1 1 1/1 7\n", 1, 1),
+]
+# trường 4 không phải `số/số` hoặc thiếu → dự phòng nửa số nhân
+FALLBACK_TEXTS = [
+    "",
+    "\n",
+    "rác",
+    "1 1 1\n3/5 7\n",
+    "1 1 1 -3/100 7\n",
+    "1 1 1 +3/100 7\n",
+    "1 1 1 3 7\n",
+    "1 1 1 3/ 7\n",
+    "1 1 1 /100 7\n",
+    "1 1 1 3/100x 7\n",
+    "1 1 1 1234567890/9 7\n",
+    "1 1 1 ３/100 7\n",
+    "1 1 1 3\udcff/100 7\n",  # byte 0xff không phải UTF-8/ASCII (surrogateescape)
+]
+
+
+def write_loadavg(d: Path, text: str) -> Path:
+    """Ghi /proc/loadavg giả vào `d` (byte lạ qua surrogateescape)."""
+    path = d / "loadavg"
+    path.write_bytes(text.encode("utf-8", "surrogateescape"))
+    return path
+
+
 class PoolUnitTest(unittest.TestCase):
     """Hàm thuần của `xt_verify_pool`: số luồng, thứ tự, lỗi."""
 
-    def test_default_jobs_half_of_cpus_at_least_one(self) -> None:
-        for cpus, want in ((None, 1), (1, 1), (2, 1), (18, 9), (7, 3)):
-            with unittest.mock.patch.object(os, "cpu_count", return_value=cpus):
-                self.assertEqual(vp.default_jobs(), want, cpus)
+    def setUp(self) -> None:
+        self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+
+    def loadavg(self, text: str) -> Path:
+        return write_loadavg(self.tmp, text)
+
+    def test_free_cores_from_fake_loadavg(self) -> None:
+        """T-5338: số nhân trừ tiến trình đang chạy (trường 4, không kể chính mình), trong [1, số nhân]."""
+        for text, cpus, want in FREE_CASES:
+            with self.subTest(text=text, cpus=cpus):
+                self.assertEqual(vp.free_cores(cpus, str(self.loadavg(text))), want)
+
+    def test_free_cores_fallback_half_when_unreadable(self) -> None:
+        for text in FALLBACK_TEXTS:
+            for cpus, want in ((18, 9), (7, 3), (1, 1), (0, 1), (-4, 1)):
+                with self.subTest(text=text, cpus=cpus):
+                    self.assertEqual(vp.free_cores(cpus, str(self.loadavg(text))), want)
+        self.assertEqual(vp.free_cores(18, str(self.tmp / "khong-co")), 9)  # không phải Linux: không có tệp
+        self.assertEqual(vp.free_cores(18, str(self.tmp)), 9)  # thư mục: OSError
+
+    def test_free_cores_default_cpus_is_process_cpu_count(self) -> None:
+        path = str(self.loadavg("0.00 0.00 0.00 1/100 7\n"))
+        for cpus, want in ((None, 1), (6, 6)):
+            with unittest.mock.patch.object(os, "process_cpu_count", return_value=cpus):
+                self.assertEqual(vp.free_cores(loadavg=path), want, cpus)
+        real = vp.free_cores()  # /proc/loadavg thật (hoặc dự phòng): luôn trong [1, số nhân]
+        self.assertTrue(1 <= real <= (os.process_cpu_count() or 1), real)
 
     def test_verify_jobs_env(self) -> None:
-        with unittest.mock.patch.object(os, "cpu_count", return_value=18):
-            self.assertEqual(vp.verify_jobs({}), 9)
+        with unittest.mock.patch.object(vp, "free_cores", return_value=7):
+            self.assertEqual(vp.default_jobs(), 7)
+            self.assertEqual(vp.verify_jobs({}), 7)
             with unittest.mock.patch.dict(os.environ, {vp.ENV: "3"}):
                 self.assertEqual(vp.verify_jobs(), 3)
             with unittest.mock.patch.dict(os.environ, {}, clear=True):
-                self.assertEqual(vp.verify_jobs(), 9)
+                self.assertEqual(vp.verify_jobs(), 7)
+        with unittest.mock.patch.object(vp, "free_cores", return_value=1):  # biến tay thắng cả khi máy đầy
+            self.assertEqual(vp.verify_jobs({vp.ENV: "12"}), 12)
         self.assertEqual(vp.verify_jobs({vp.ENV: "1"}), 1)
         self.assertEqual(vp.verify_jobs({vp.ENV: " 12 "}), 12)
         for bad in ("0", "-2", "abc", "", "1.5"):
