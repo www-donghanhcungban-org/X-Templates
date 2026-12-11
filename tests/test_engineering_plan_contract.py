@@ -1,6 +1,7 @@
 """Hợp đồng SPEC-deterministic-engineering ↔ PLAN-deterministic-engineering (T-5401).
 
-Bắt ID lặp, thiếu chủ, bất biến critical thiếu yêu cầu gắn, task ngoài PLAN, yêu cầu không có định nghĩa thật.
+Bắt ID lặp, thiếu chủ (lớp, bất biến, yêu cầu, task), bất biến critical thiếu yêu cầu gắn, lớp không phủ bất biến của nó,
+task ngoài PLAN, yêu cầu không có định nghĩa thật.
 Hàm `check_contract` thuần: test hồi quy đưa fixture hỏng vào và đòi đúng lỗi; test repo đọc SPEC/PLAN thật."""
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ SPEC = ROOT / "docs" / "specs" / "SPEC-deterministic-engineering.md"
 PLAN = ROOT / "docs" / "autopilot" / "PLAN-deterministic-engineering-2026-12-10.md"
 EVIDENCE_KINDS = {"máy", "thủ công", "máy+thủ công"}
 INVARIANT_COUNT = 14
+LAYER_COUNT = 7
 REQUIREMENTS_MIN, REQUIREMENTS_MAX = 10, 20
 
 
@@ -94,6 +96,32 @@ def _gap_errors(spec: str, plan_ids: set[str]) -> list[str]:
     return errors + [f"{row[0]}: thiếu chủ hiện có" for row in gaps if not row[1]]
 
 
+def _layer_errors(spec: str, invariants: list[list[str]]) -> list[str]:
+    """Bảng lớp: đủ L1…L7, mỗi lớp có chủ và bất biến đã biết; lớp chính của mỗi bất biến phải phủ nó."""
+    layers = _rows(spec, r"L\d+")
+    names = [r[0] for r in layers]
+    errors = [f"{n}: lặp lớp" for n in _duplicates(names)]
+    expected = {f"L{n}" for n in range(1, LAYER_COUNT + 1)}
+    errors += [f"{n}: thiếu lớp" for n in sorted(expected - set(names))]
+    errors += [f"{n}: lớp lạ" for n in sorted(set(names) - expected)]
+    known = {r[0] for r in invariants}
+    covers: dict[str, set[str]] = {}
+    for row in layers:
+        name, _title, owner, cell = row[:4]
+        codes = _ids(cell, r"DE-I\d{2}")
+        covers[name] = set(codes)
+        if not owner:
+            errors.append(f"{name}: thiếu chủ")
+        if not codes:
+            errors.append(f"{name}: lớp không có bất biến nào")
+        errors += [f"{name}: trỏ bất biến lạ {c}" for c in codes if c not in known]
+    for row in invariants:
+        code, layer = row[0], f"L{row[1]}"
+        if layer in covers and code not in covers[layer]:
+            errors.append(f"{code}: lớp chính {layer} không liệt kê bất biến này")
+    return errors
+
+
 def check_contract(spec: str, plan_ids: set[str], defined: set[str]) -> list[str]:
     """Danh sách lỗi của hợp đồng; rỗng = đạt."""
     invariants = _rows(spec, r"DE-I\d{2}")
@@ -101,6 +129,7 @@ def check_contract(spec: str, plan_ids: set[str], defined: set[str]) -> list[str
     errors = [f"{c}: lặp mã bất biến" for c in _duplicates(codes)]
     if len(set(codes)) != INVARIANT_COUNT:
         errors.append(f"cần đúng {INVARIANT_COUNT} bất biến, có {len(set(codes))}")
+    errors += _layer_errors(spec, invariants)
     mapped: dict[str, set[str]] = {c: set() for c in codes}
     errors += _requirements(spec, defined, mapped)
     for row in invariants:
@@ -115,6 +144,9 @@ def _defined_requirement_ids() -> set[str]:
     return found
 
 
+_ALL_CODES = ", ".join(f"DE-I{n:02d}" for n in range(1, INVARIANT_COUNT + 1))
+
+
 class ContractCheckTest(unittest.TestCase):
     """Fixture hỏng: mỗi lỗi bị bắt đúng nội dung (không chỉ "có lỗi")."""
 
@@ -126,12 +158,19 @@ class ContractCheckTest(unittest.TestCase):
         f"| LOOP-STOP-{n:03d} | {'DE-I01' if n == 1 else 'DE-I02'} | chủ | máy |\n" for n in range(1, 11)
     )
     GOOD_GAP = "| T-5401 | chương trình này | x |\n"
+    ALL_CODES = _ALL_CODES
+    GOOD_LAYER = "".join(
+        f"| L{n} | lớp {n} | chủ lớp | {_ALL_CODES if n == 5 else 'DE-I01'} |\n" for n in range(1, LAYER_COUNT + 1)
+    )
     PLAN_IDS = {"T-5401"}
     DEFINED = {f"LOOP-STOP-{n:03d}" for n in range(1, 11)}
 
-    def spec(self, inv: str | None = None, req: str | None = None, gap: str | None = None) -> str:
+    def spec(
+        self, inv: str | None = None, req: str | None = None, gap: str | None = None, layer: str | None = None
+    ) -> str:
         return (
-            (inv if inv is not None else self.GOOD_INV)
+            (layer if layer is not None else self.GOOD_LAYER)
+            + (inv if inv is not None else self.GOOD_INV)
             + (req if req is not None else self.GOOD_REQ)
             + (gap if gap is not None else self.GOOD_GAP)
         )
@@ -149,6 +188,26 @@ class ContractCheckTest(unittest.TestCase):
     def test_wrong_invariant_count(self) -> None:
         errs = self.errors(inv=self.GOOD_INV.split("\n", 1)[1])
         self.assertIn(f"cần đúng {INVARIANT_COUNT} bất biến, có {INVARIANT_COUNT - 1}", errs)
+
+    def test_layer_missing_owner_duplicate_missing_and_unknown(self) -> None:
+        broken = (
+            self.GOOD_LAYER.replace("| L2 | lớp 2 | chủ lớp |", "| L2 | lớp 2 |  |")
+            .replace("| L3 | lớp 3 | chủ lớp | DE-I01 |\n", "")
+            .replace("| L4 | lớp 4 | chủ lớp | DE-I01 |", "| L4 | lớp 4 | chủ lớp | DE-I99 |")
+            .replace("| L6 | lớp 6 | chủ lớp | DE-I01 |", "| L6 | lớp 6 | chủ lớp | chưa có |")
+        )
+        errs = self.errors(layer=broken + "| L1 | lặp | chủ lớp | DE-I01 |\n| L8 | lạ | chủ lớp | DE-I01 |\n")
+        self.assertIn("L2: thiếu chủ", errs)
+        self.assertIn("L3: thiếu lớp", errs)
+        self.assertIn("L4: trỏ bất biến lạ DE-I99", errs)
+        self.assertIn("L6: lớp không có bất biến nào", errs)
+        self.assertIn("L1: lặp lớp", errs)
+        self.assertIn("L8: lớp lạ", errs)
+
+    def test_primary_layer_must_list_its_invariant(self) -> None:
+        errs = self.errors(layer=self.GOOD_LAYER.replace(f"| {self.ALL_CODES} |", "| DE-I01 |"))
+        self.assertIn("DE-I02: lớp chính L5 không liệt kê bất biến này", errs)
+        self.assertNotIn("DE-I01: lớp chính L5 không liệt kê bất biến này", errs)
 
     def test_duplicate_requirement_id(self) -> None:
         errs = self.errors(req=self.GOOD_REQ + "| LOOP-STOP-002 | DE-I02 | chủ | máy |\n")
@@ -227,8 +286,10 @@ class RepoContractTest(unittest.TestCase):
         self.assertIn(PLAN.name, SPEC.read_text(encoding="utf-8"))
 
     def test_plan_waves_match_documented_schedule(self) -> None:
-        """Tài liệu nguồn: 28 task, trần 3, 13 đợt — đổi phạm vi ghi làm lịch đổi thì phải sửa tài liệu cùng lượt."""
-        plan = xt.plan_waves(xt.parse_plan(PLAN), {}, 3)
+        """Tài liệu nguồn: 28 task, trần 3, 13 đợt — đổi phạm vi ghi làm lịch đổi thì phải sửa tài liệu cùng lượt.
+
+        Lịch là của cả chương trình: xếp như mọi task còn mở để tick tiến độ không làm đổi số đợt."""
+        plan = xt.plan_waves([{**t, "state": " "} for t in xt.parse_plan(PLAN)], {}, 3)
         self.assertEqual(plan["blocked"], [])
         self.assertEqual(len(plan["waves"]), 13)
         self.assertEqual(sum(len(w["tasks"]) for w in plan["waves"]), 28)
