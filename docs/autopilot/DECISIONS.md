@@ -2522,6 +2522,13 @@
 - Lý do (tiêu chí chất lượng cuối): Cách 2 cần sửa test ngoài files của task; cách 1 giữ lát nhỏ, đảo ngược được, bản cài đủ mô-đun luôn có xt_evidence (install.py và xt_pack.py đã thêm). Nâng lên import bắt buộc làm ở task sau.
 - Đường lùi: Đổi addon thành import đầu tệp và thêm xt_evidence vào danh sách chép của ba test
 
+### D-824 · 2026-12-12T15:23:58+00:00 · T-5414: ba khoảng trống 🟠 của worker (G1 hoàn tất không xét thế hệ, G3 crash trước commit đầu giữ lát vô hạn, G4 lượt mới thừa hưởng tuổi lượt cũ) xử lý thế nào?
+
+- Phương án: (1) Ghi sổ 🟠 chấp nhận có hạn 2027-01-21, chủ T-3853 (phần CÒN của PLAN-guard-split); mô phỏng T-5414 giữ đáp án đúng ở spec_finish và kịch bản để nhắc · (2) Mở rộng files T-5414 sang xt_parallel.py và xt_worker.py để sửa ngay cả ba
+- Chọn: Ghi sổ 🟠 chấp nhận có hạn 2027-01-21, chủ T-3853 (phần CÒN của PLAN-guard-split); mô phỏng T-5414 giữ đáp án đúng ở spec_finish và kịch bản để nhắc
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: ba khoảng trống là phối hợp worker (giữ lát, từ chối hoàn tất cũ), không phải lỗ hổng bảo mật hay mất dữ liệu, và merge vẫn qua CI cùng cổng merge. Sửa cần quyết định thiết kế (nơi ghi giờ nhận, nơi so epoch) thuộc T-3853; trộn vào lát mô phỏng làm phình phạm vi và khó đảo ngược. Test mô phỏng đã ghim các khoảng trống nên sẽ đỏ khi sửa để nhắc cập nhật fixture.
+- Đường lùi: Mở lại ba hàng AUD-HAR-1006/1008/1009 ở trạng thái mở và làm sớm trong T-3853
+
 ### D-825 · 2026-12-12T15:35:27+00:00 · T-5413: DIV-CARRY — SPEC DE-I03 nói review đúng head, nhưng hàm thật cho review sạch ở head cũ đi tiếp khi head mới chỉ là cập nhật nhánh sạch (AUD-HAR-059). Xử lý thế nào?
 
 - Phương án: (1) Giữ hàm thật; sửa SPEC DE-I03 và thêm biến thể carry vào model ở task sau (ghi hàng AUD 🟢 mở) · (2) Siết hàm thật, bỏ mang qua (thêm một vòng review sau mỗi lần cập nhật nhánh, đảo ngược AUD-HAR-059) · (3) Giữ nguyên, chỉ ghi nhận ca lệch
@@ -2535,3 +2542,17 @@
 - Chọn: Ghi nhận như hiện tại (giới hạn đã ghi trong fixture và FORMAL-MERGE-PILOT §9)
 - Lý do (tiêu chí chất lượng cuối): Phương án 2 gấp đôi thời gian test (~17 giây, đã gọi guard 240 lần mỗi lần dựng) chỉ để phủ một biến thể mà hàm thật không có đối ứng; hành vi thật đã đúng (đọc contract hiện tại, chặt hơn). Giới hạn được ghi trung thực nên không khai quá.
 - Đường lùi: Thêm chiều decided vào lưới ở tests/verification/merge/projection.py và sinh lại fixture
+
+### D-827 · 2026-12-12T17:22:41+00:00 · T-5410: mutant treo (timeout) và lỗi bộ chạy được chấm thế nào so với contract cũ của mutate-guard?
+
+- Phương án: (1) Giữ hai cách đọc song song: contract cũ tính cả hai là bị giết, bộ đo mới xt_mutate.measure để riêng và không tính vào điểm · (2) Đổi mutate-guard báo treo/lỗi bộ chạy riêng, exit khác 0 khi có lỗi bộ chạy
+- Chọn: Giữ hai cách đọc song song: contract cũ tính cả hai là bị giết, bộ đo mới xt_mutate.measure để riêng và không tính vào điểm
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: PLAN yêu cầu ghi kết quả song song với contract cũ trước khi xét đổi phần tổng hợp hay weekly job; đổi exit của mutate-guard là đổi cổng CI chưa có số đo thật. Điều kiện mở phương án 2 ghi ở MUTATION-POLICY-PILOT.md §4 (khi job tuần thật sự gặp treo hoặc lỗi bộ chạy).
+- Đường lùi: Đổi cmd_mutate_guard báo ba loại riêng và cập nhật test_mutate_guard cùng mutation.yml
+
+### D-828 · 2026-12-12T17:22:44+00:00 · T-5410: đưa xt_mutate.measure vào job tuần mutation.yml ngay hay chờ?
+
+- Phương án: (1) Thêm ngay một bước (~30 giây với 4 tiến trình) · (2) Chờ sửa GAP-HOLD-STALE-KEYS (mutant hold_stale sống) rồi mới thêm để job không đỏ
+- Chọn: Chờ sửa GAP-HOLD-STALE-KEYS (mutant hold_stale sống) rồi mới thêm để job không đỏ
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: thêm bước khi biết một mutant sống làm job tuần đỏ ngay hoặc phải nới ngưỡng, mà luật cấm nới cổng để xanh. Chờ có khẳng định đủ khoá ở test_merge_actor rồi mới nối; chạm cấu hình CI đã được tránh trong lát này. Thời gian thật của mutation.yml (~15 phút/36 mutant, chú thích ghi ~4 phút) cần đo lại trên runner trước.
+- Đường lùi: Thêm bước measure vào .github/workflows/mutation.yml kèm lý do trong commit
