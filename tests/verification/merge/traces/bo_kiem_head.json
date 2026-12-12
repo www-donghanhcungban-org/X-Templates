@@ -1,0 +1,177 @@
+{
+ "variant": "bo_kiem_head",
+ "bounds": {
+  "prs": 2,
+  "heads": 2,
+  "base_pushes": 1,
+  "policies": [
+   "strict",
+   "loose"
+  ]
+ },
+ "violation": [
+  "INV_HEAD"
+ ],
+ "steps": [
+  {
+   "step": 0,
+   "action": "init",
+   "state": {
+    "ext": 0,
+    "policy": "strict",
+    "prs": [
+     {
+      "needs_review": false,
+      "h": 0,
+      "behind": false,
+      "check": null,
+      "review": null,
+      "intent": null,
+      "landed": null
+     },
+     {
+      "needs_review": false,
+      "h": 0,
+      "behind": false,
+      "check": null,
+      "review": null,
+      "intent": null,
+      "landed": null
+     }
+    ]
+   }
+  },
+  {
+   "step": 1,
+   "action": "ci(PR0,pass)",
+   "state": {
+    "ext": 0,
+    "policy": "strict",
+    "prs": [
+     {
+      "needs_review": false,
+      "h": 0,
+      "behind": false,
+      "check": {
+       "value": "pass",
+       "fresh": true
+      },
+      "review": null,
+      "intent": null,
+      "landed": null
+     },
+     {
+      "needs_review": false,
+      "h": 0,
+      "behind": false,
+      "check": null,
+      "review": null,
+      "intent": null,
+      "landed": null
+     }
+    ]
+   }
+  },
+  {
+   "step": 2,
+   "action": "push(PR0)",
+   "state": {
+    "ext": 0,
+    "policy": "strict",
+    "prs": [
+     {
+      "needs_review": false,
+      "h": 1,
+      "behind": false,
+      "check": {
+       "value": "pass",
+       "fresh": false
+      },
+      "review": null,
+      "intent": null,
+      "landed": null
+     },
+     {
+      "needs_review": false,
+      "h": 0,
+      "behind": false,
+      "check": null,
+      "review": null,
+      "intent": null,
+      "landed": null
+     }
+    ]
+   }
+  },
+  {
+   "step": 3,
+   "action": "decide(PR0)",
+   "state": {
+    "ext": 0,
+    "policy": "strict",
+    "prs": [
+     {
+      "needs_review": false,
+      "h": 1,
+      "behind": false,
+      "check": {
+       "value": "pass",
+       "fresh": false
+      },
+      "review": null,
+      "intent": {
+       "fresh": true,
+       "policy": "strict"
+      },
+      "landed": null
+     },
+     {
+      "needs_review": false,
+      "h": 0,
+      "behind": false,
+      "check": null,
+      "review": null,
+      "intent": null,
+      "landed": null
+     }
+    ]
+   }
+  },
+  {
+   "step": 4,
+   "action": "merge(PR0)",
+   "state": {
+    "ext": 0,
+    "policy": "strict",
+    "prs": [
+     {
+      "needs_review": false,
+      "h": 0,
+      "behind": false,
+      "check": null,
+      "review": null,
+      "intent": null,
+      "landed": {
+       "check": {
+        "value": "pass",
+        "fresh": false
+       },
+       "review": null,
+       "behind": false,
+       "policy": "strict"
+      }
+     },
+     {
+      "needs_review": false,
+      "h": 0,
+      "behind": true,
+      "check": null,
+      "review": null,
+      "intent": null,
+      "landed": null
+     }
+    ]
+   }
+  }
+ ]
+}
