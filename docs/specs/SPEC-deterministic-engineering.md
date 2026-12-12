@@ -4,7 +4,7 @@
 |---|---|
 | ID tính năng | `T-5401` (chủ các task `T-5401…T-5428`) |
 | Trạng thái | Approved for implementation (phiên chính tự duyệt, D-784, xếp lại D-800, ADR-0008) |
-| Phiên bản | 1.1 (T-5401 chốt mốc `930bbce7`, §7) |
+| Phiên bản | 1.2 (T-5401 chốt mốc `930bbce7`, §7; T-5404 thêm §8) |
 | Kế hoạch | [`PLAN-deterministic-engineering-2026-12-10.md`](../autopilot/PLAN-deterministic-engineering-2026-12-10.md) |
 | Nguồn | [`research/2026-12-10-deterministic-engineering-plan.md`](../../research/2026-12-10-deterministic-engineering-plan.md) (khảo sát tại `bffbc5d2`, #1150; đối chiếu lại tại `930bbce7`, #1177) |
 | Mã | `tests/test_engineering_plan_contract.py` (kiểm hợp đồng này, chỉ stdlib) |
@@ -90,7 +90,7 @@ Không làm hai lần (khung: một chủ đề một nhà). Cột "Chủ hiện
 | T-5401 | chương trình này | SPEC, PLAN, test hợp đồng |
 | T-5402 | chương trình này | baseline và chi phí (#1160, `docs/ops/DETERMINISTIC-BASELINE.md`); timeout 2 400 s cho T-5423 và T-5427 |
 | T-5403 | PLAN-guard-split (T-3996, T-5069, T-5072, T-5075 xong) | dùng lại bộ phân tích `xt_guard_profile` |
-| T-5404 | PLAN-guard-split | chế độ báo cáo; T-5423 mới nối vào cổng |
+| T-5404 | PLAN-guard-split | chế độ báo cáo; T-5423 mới nối vào cổng; luật và ngoại lệ ở §8 |
 | T-5405 | PLAN-tool-independence (T-4202, T-4203) | đối chiếu manifest và phạm vi typecheck |
 | T-5406 | PLAN-guard-split (T-3987…3990 còn mở) | chỉ inventory và một refactor cơ học có characterization test |
 | T-5407 | chương trình này | một hàm quyết định merge/evidence, so đường cũ và mới |
@@ -148,3 +148,20 @@ Mốc: `930bbce765cade509c0f07f44f5d6b2be52a2c86` (`main`, #1177), worktree từ
   khai. D-800 cho chương trình chi phí chạy trước nên không song song chéo hai PLAN.
 - **Lệnh kiểm:** `python3 -m unittest tests.test_plan_files tests.test_engineering_plan_contract`, `python3 scripts/xt.py
   validate`, `python3 scripts/check-links.py` (exit code ghi ở evidence `loop record` của T-5401).
+
+## 8. Ranh giới domain/policy/I/O (T-5404, lớp 1, DE-I11)
+Chế độ **báo cáo** (D-800): `python3 scripts/xt_eng/boundaries.py check` luôn exit 0 khi đọc được luật (2 khi không đọc
+được); T-5423 mới nối vào cổng. Dùng lại đồ thị của `scripts/xt_eng/import_graph.py` (T-5403), không có bộ phân tích thứ hai.
+Luật nằm trong `docs/ops/architecture-baseline.json` cạnh phần đồ thị (ba khoá `boundary_zones`, `boundary_rules`,
+`boundary_exceptions`); chi tiết định dạng ở docstring của mô-đun.
+- **Tập cạnh có hướng:** quy tắc cấm cạnh `src -> dst` từ vùng `from` (hoặc `*`) tới vùng `to`; cạnh giữa hai tệp cùng vùng
+  không bao giờ vi phạm; mọi loại cạnh của đồ thị đều tính. Vi phạm trả về đúng cạnh: quy tắc, tệp nguồn, tệp đích, các loại cạnh.
+- **Ngoại lệ:** mỗi ngoại lệ gắn một quy tắc và một cạnh có hướng, **bắt buộc** có `reason`, `owner`, `remove_when` không
+  rỗng; thiếu một trường, quy tắc không tồn tại hoặc trùng → vi phạm. Ngoại lệ mà cạnh đã hết là "có thể xoá" (tin tốt).
+  `--base <tệp luật cũ>` báo ngoại lệ **mới** so với bản đó (tăng ngoại lệ).
+- **Luật hiện có (đề xuất của T-5404, chờ chủ duyệt qua `loop decide`):** `B-ENTRY` — không tệp nào import ngược `scripts/xt.py`
+  (điểm vào CLI, ADR-0090), 10 ngoại lệ ban đầu thuộc PLAN-guard-split; `B-POLICY-IO` — quyết định merge/review
+  (`xt_merge_intent`, `xt_merge_actor`, `xt_merge_queue`, `xt_review_ceiling`) không import mô-đun triển khai/phát hành
+  (`xt_deploy`, `xt_release_ops`, `xt_ops_setup`, `xt_field`), 0 ngoại lệ. Thêm vùng hoặc quy tắc là sửa dữ liệu, không sửa mã.
+- **Giới hạn:** `import_graph.py baseline` ghi lại cả tệp từ đồ thị và bỏ ba khoá luật (khi đó `check` thoát 2); sinh lại
+  phần đồ thị cần giữ ba khoá này.
