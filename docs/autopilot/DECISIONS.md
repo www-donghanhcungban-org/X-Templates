@@ -2542,3 +2542,17 @@
 - Chọn: Ghi nhận như hiện tại (giới hạn đã ghi trong fixture và FORMAL-MERGE-PILOT §9)
 - Lý do (tiêu chí chất lượng cuối): Phương án 2 gấp đôi thời gian test (~17 giây, đã gọi guard 240 lần mỗi lần dựng) chỉ để phủ một biến thể mà hàm thật không có đối ứng; hành vi thật đã đúng (đọc contract hiện tại, chặt hơn). Giới hạn được ghi trung thực nên không khai quá.
 - Đường lùi: Thêm chiều decided vào lưới ở tests/verification/merge/projection.py và sinh lại fixture
+
+### D-827 · 2026-12-12T17:22:41+00:00 · T-5410: mutant treo (timeout) và lỗi bộ chạy được chấm thế nào so với contract cũ của mutate-guard?
+
+- Phương án: (1) Giữ hai cách đọc song song: contract cũ tính cả hai là bị giết, bộ đo mới xt_mutate.measure để riêng và không tính vào điểm · (2) Đổi mutate-guard báo treo/lỗi bộ chạy riêng, exit khác 0 khi có lỗi bộ chạy
+- Chọn: Giữ hai cách đọc song song: contract cũ tính cả hai là bị giết, bộ đo mới xt_mutate.measure để riêng và không tính vào điểm
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: PLAN yêu cầu ghi kết quả song song với contract cũ trước khi xét đổi phần tổng hợp hay weekly job; đổi exit của mutate-guard là đổi cổng CI chưa có số đo thật. Điều kiện mở phương án 2 ghi ở MUTATION-POLICY-PILOT.md §4 (khi job tuần thật sự gặp treo hoặc lỗi bộ chạy).
+- Đường lùi: Đổi cmd_mutate_guard báo ba loại riêng và cập nhật test_mutate_guard cùng mutation.yml
+
+### D-828 · 2026-12-12T17:22:44+00:00 · T-5410: đưa xt_mutate.measure vào job tuần mutation.yml ngay hay chờ?
+
+- Phương án: (1) Thêm ngay một bước (~30 giây với 4 tiến trình) · (2) Chờ sửa GAP-HOLD-STALE-KEYS (mutant hold_stale sống) rồi mới thêm để job không đỏ
+- Chọn: Chờ sửa GAP-HOLD-STALE-KEYS (mutant hold_stale sống) rồi mới thêm để job không đỏ
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: thêm bước khi biết một mutant sống làm job tuần đỏ ngay hoặc phải nới ngưỡng, mà luật cấm nới cổng để xanh. Chờ có khẳng định đủ khoá ở test_merge_actor rồi mới nối; chạm cấu hình CI đã được tránh trong lát này. Thời gian thật của mutation.yml (~15 phút/36 mutant, chú thích ghi ~4 phút) cần đo lại trên runner trước.
+- Đường lùi: Thêm bước measure vào .github/workflows/mutation.yml kèm lý do trong commit
