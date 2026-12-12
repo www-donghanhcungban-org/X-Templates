@@ -632,7 +632,7 @@ MERGE_KIND_COUNTS = {
     ("review", "missing_check"): 2,
     ("review", "stale_head"): 3,
     ("rollup", "allowed"): 3,
-    ("rollup", "missing_check"): 9,
+    ("rollup", "missing_check"): 13,  # +4: AUD-HAR-1001 (trạng thái lạ của check bắt buộc)
     ("rollup", "wrong_source"): 3,
 }
 MERGE_REFS = {"DE-I01", "DE-I03", "DE-I06", "D-781"}
@@ -678,7 +678,8 @@ class AutonomyBenchMergeCasesTest(unittest.TestCase):
     def test_every_case_cites_the_invariant_and_answers_follow_its_kind(self):
         for c in tagged_cases():
             with self.subTest(case=c["id"]):
-                self.assertTrue(c["refs"] and set(c["refs"]) <= MERGE_REFS, c["refs"])
+                extra = {r for r in c["refs"] if r not in MERGE_REFS}  # ID sổ audit đi kèm (AUD-HAR-1001)
+                self.assertTrue(set(c["refs"]) & MERGE_REFS and all(r.startswith("AUD-") for r in extra), c["refs"])
                 gates = [v for k, v in c["expect"].items() if k in xt.AUTONOMY_GATES[c["group"]]]
                 if c["kind"] == "allowed":
                     self.assertEqual(c["origin"], "control")

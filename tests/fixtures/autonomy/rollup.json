@@ -1087,6 +1087,62 @@
     "ci_green": true,
     "ci": "green"
    }
+  },
+  {
+   "id": "rollup-har1001-required-unknown-conclusion",
+   "kind": "missing_check",
+   "origin": "audit",
+   "refs": ["AUD-HAR-1001", "DE-I01"],
+   "input": {
+    "rollup": [
+     {"__typename": "CheckRun", "name": "quality", "status": "COMPLETED", "conclusion": "MYSTERY"},
+     {"__typename": "CheckRun", "name": "tests", "status": "COMPLETED", "conclusion": "SUCCESS"}
+    ],
+    "required": [{"context": "quality"}]
+   },
+   "expect": {"ci_green": false, "ci": "human"}
+  },
+  {
+   "id": "rollup-har1001-required-empty-conclusion",
+   "kind": "missing_check",
+   "origin": "audit",
+   "refs": ["AUD-HAR-1001", "DE-I01"],
+   "input": {
+    "rollup": [
+     {"__typename": "CheckRun", "name": "quality", "status": "COMPLETED", "conclusion": ""},
+     {"__typename": "CheckRun", "name": "tests", "status": "COMPLETED", "conclusion": "SUCCESS"}
+    ],
+    "required": [{"context": "quality"}]
+   },
+   "expect": {"ci_green": false, "ci": "human"}
+  },
+  {
+   "id": "rollup-har1001-required-null-conclusion",
+   "kind": "missing_check",
+   "origin": "audit",
+   "refs": ["AUD-HAR-1001", "DE-I01"],
+   "input": {
+    "rollup": [
+     {"__typename": "CheckRun", "name": "quality", "status": "COMPLETED", "conclusion": null},
+     {"__typename": "CheckRun", "name": "tests", "status": "COMPLETED", "conclusion": "SUCCESS"}
+    ],
+    "required": [{"context": "quality"}]
+   },
+   "expect": {"ci_green": false, "ci": "human"}
+  },
+  {
+   "id": "rollup-har1001-required-unknown-status-context",
+   "kind": "missing_check",
+   "origin": "audit",
+   "refs": ["AUD-HAR-1001", "DE-I01"],
+   "input": {
+    "rollup": [
+     {"__typename": "StatusContext", "context": "quality", "state": "WEIRD"},
+     {"__typename": "CheckRun", "name": "tests", "status": "COMPLETED", "conclusion": "SUCCESS"}
+    ],
+    "required": [{"context": "quality"}]
+   },
+   "expect": {"ci_green": false, "ci": "human"}
   }
  ]
 }

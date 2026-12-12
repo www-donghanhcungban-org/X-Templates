@@ -6553,6 +6553,7 @@ CI_PENDING = {"PENDING", "EXPECTED", "QUEUED", "IN_PROGRESS", "WAITING", "REQUES
 
 
 NOT_RUN_STATES = {"SKIPPED", "NEUTRAL", "CANCELLED", "STALE"}  # GitHub coi required check skipped/neutral là "đạt"
+CI_KNOWN = CI_RED | CI_PENDING | NOT_RUN_STATES | {"SUCCESS"}  # trạng thái ngoài tập này của check bắt buộc: không đạt
 
 
 def _latest_checks(rollup: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -6590,8 +6591,8 @@ def _ci_buckets(
             matches = [
                 app for app in want[name] if app is None or (type(c.get("appId")) is int and c.get("appId") == app)
             ]
-            if not matches or st in NOT_RUN_STATES:
-                continue  # bản của app khác / bị bỏ qua / bị huỷ không thay được check bắt buộc
+            if not matches or st in NOT_RUN_STATES or st not in CI_KNOWN:
+                continue  # app khác / bỏ qua / huỷ / trạng thái lạ không thay được check bắt buộc (AUD-HAR-1001)
             for app in matches:
                 seen[(name, app)] = True
         if st in CI_RED:
