@@ -71,6 +71,7 @@ ARTIFACT_SCRIPTS = (
     "xt_toil.py",
     "xt_progress.py",
     "xt_mutate.py",
+    "xt_diagnostics.py",
 )
 PACKAGES = ("xt_app", "xt_checks")
 # Chỉ ở repo khung, không vào artefact hay bộ cài: `unclassified` đối chiếu cây `scripts/` với hai danh sách này.

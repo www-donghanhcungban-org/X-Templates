@@ -4774,6 +4774,16 @@ class MergeGuardPinnedMergeTest(MergeGuardBase):
             self.fake_gh(None)
             self.assertEqual(self.guard.merge_check(["7"], str(self.proj))["reasons"], ["merge-check không chạy được"])
 
+    def test_merge_check_unusable_output_is_error_verdict(self):
+        """Tiến trình con không chạy được hoặc stdout không phải JSON (merge-check nay in JSON cả khi hỏng — D-831,
+        nên đường thật không còn tới đây): guard vẫn tự dựng verdict `lỗi`."""
+        failed = subprocess.CompletedProcess([], 2, stdout="không phải JSON", stderr="")
+        for effect in ({"side_effect": OSError("boom")}, {"return_value": failed}):
+            with self.subTest(effect=effect):
+                with mock.patch.object(self.guard.subprocess, "run", **effect):
+                    got = self.guard.merge_check(["7"], str(self.proj))
+                self.assertEqual(got, {"verdict": "lỗi", "reasons": ["merge-check không chạy được"]})
+
     def test_merge_check_green_allows_pinned_merge(self):
         dec, why = self.d(f"gh pr merge 7 --squash --match-head-commit {MERGE_HEAD}", via_hook=True)
         self.assertEqual(dec, "allow")
