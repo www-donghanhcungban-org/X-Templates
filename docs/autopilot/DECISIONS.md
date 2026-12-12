@@ -2570,3 +2570,17 @@
 - Chọn: Giữ nguyên: loop status vẫn báo verify cho T-001 và loop verify cùng Stop hook chặn ở cuối
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: việc chặn ở cuối (verify, Stop hook) giữ nguyên, T-002 chưa thể ticked mà không có Gate xanh của chính nó; phương án 2 đổi ngữ nghĩa phụ thuộc cho mọi vòng đang chạy và cần test ghim riêng. Ghi hàng 🟢 để xét ở lát harden.
 - Đường lùi: Đổi open_dependencies đọc cả evidence hợp lệ của task trước và thêm test ghim
+
+### D-831 · 2026-12-12T22:16:36+00:00 · T-5420: ở --json, đường lỗi thoát 2 nay in JSON ra stdout (trước rỗng); merge-check là chỗ nhạy vì guard đọc stdout bất kể mã thoát. In gì?
+
+- Phương án: (1) In đúng dạng guard tự dựng khi hỏng (verdict lỗi, reasons merge-check không chạy được) cộng khối diagnostics · (2) Chỉ in JSON lỗi khi có cờ mới --diagnostics
+- Chọn: In đúng dạng guard tự dựng khi hỏng (verdict lỗi, reasons merge-check không chạy được) cộng khối diagnostics
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: quyết định và lời báo của guard giữ nguyên, thêm khối diagnostics mà không đổi hợp đồng cũ; đúng yêu cầu mở rộng JSON hiện có thay vì thêm cờ mới.
+- Đường lùi: Đổi sang cờ --diagnostics và bỏ in JSON ở đường lỗi
+
+### D-832 · 2026-12-12T22:16:39+00:00 · T-5420: phạm vi 'checks' và 'policy' của PLAN hiểu là lệnh nào?
+
+- Phương án: (1) checks = static-check (gói xt_checks), policy = merge-check; thêm --json cho xt.py checks ở task riêng nếu cần · (2) Thêm --json cho xt.py checks trong cùng task
+- Chọn: checks = static-check (gói xt_checks), policy = merge-check; thêm --json cho xt.py checks ở task riêng nếu cần
+- Lý do (tiêu chí chất lượng cuối): Nhỏ, đảo ngược được: chỉ mở rộng các lệnh đã có chế độ --json; thêm checks --json cần quy ước gom mã thoát 5 mục, là thiết kế riêng.
+- Đường lùi: Mở task thêm checks --json

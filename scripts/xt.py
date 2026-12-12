@@ -3233,6 +3233,21 @@ def addon(name: str) -> Any:
     return sys.modules.get(f"xt_{name}") if sibling_exists(f"xt_{name}.py") else None
 
 
+def _diagnostics() -> Any:
+    """Khối `diagnostics` của `--json` (`xt_diagnostics`, T-5420); bộ cài thiếu → None, JSON như trước."""
+    return addon("diagnostics")
+
+
+def _plan_label(st: Dict[str, Any]) -> str:
+    return str(st.get("plan") or "docs/autopilot/PLAN.md")
+
+
+def _json_failure(args: argparse.Namespace, code: str, path: str, expected: str, actual: str) -> None:
+    """Đường lỗi (thoát 2) của lệnh có `--json`: thêm tài liệu chẩn đoán ở stdout; stderr và mã thoát do nơi gọi giữ."""
+    if getattr(args, "json", False) and (dg := _diagnostics()):
+        print(json.dumps(dg.failure(code, path, expected, actual, redact_feedback), ensure_ascii=False))
+
+
 def loop_record(
     task: str, cmd: List[str], base: Optional[Path] = None, executor: Optional[str] = None, tick: bool = True
 ) -> int:
@@ -8547,6 +8562,8 @@ def _loop_status(args: argparse.Namespace, base: Path) -> int:
             "bad_links": plan_bad_links(tasks),
         }
         extra.update(session_mismatch=session_mismatch(st), denials=_denials().summary(base, session_id()))
+        if dg := _diagnostics():
+            extra["diagnostics"] = dg.loop_status(v, plan, _plan_label(st), redact_feedback)
         print(json.dumps({**v, **extra, "deferred": _deferred(st), **plan}, ensure_ascii=False))
     else:
         print(f"verdict: {v['verdict']} — {v['reason']}")
@@ -8561,10 +8578,12 @@ def _loop_next(args: argparse.Namespace, base: Path) -> int:
     tasks = _plan_tasks(base, st)
     if not tasks:
         print("✗ Không đọc được PLAN của vòng — chạy `loop init --plan …` trước", file=sys.stderr)
+        _json_failure(args, "XT-PLAN-INVALID", _plan_label(st), "PLAN của vòng đọc được", "không có task")
         return 2
     locked = stage_plan_problem(base, str(st.get("plan")))
     if locked:  # PLAN sửa sau `loop init` sang giai đoạn khoá → không giao task (ADR-0058)
         print(f"✗ {locked}", file=sys.stderr)
+        _json_failure(args, "XT-LOOP-BLOCKED", _plan_label(st), "giai đoạn mở", locked)
         return 2
     ready, design = plan_ready(tasks, _deferred(st)), addon("design")
     ready, held = design.hold(sys.modules[__name__], base, ready) if design else (ready, {})  # ADR-0106
@@ -8580,7 +8599,9 @@ def _loop_next(args: argparse.Namespace, base: Path) -> int:
         "design_hold": held,
     }
     if args.json:
-        print(json.dumps(out, ensure_ascii=False))
+        dg = _diagnostics()
+        extra = {"diagnostics": dg.loop_next(out, _plan_label(st), redact_feedback)} if dg else {}
+        print(json.dumps({**out, **extra}, ensure_ascii=False))
         return 0
     print("Sẵn sàng: " + (", ".join(r["id"] for r in out["ready"]) or "—"))
     for note in _unknown_after_note(unknown) + _bad_links_note(bad) + [f"⛔ {k} — {v}" for k, v in held.items()]:
@@ -11905,11 +11926,14 @@ def cmd_static_check(args: argparse.Namespace) -> int:
         import xt_checks  # gói tuỳ chọn: khung tối giản/bản cũ không có
     except ImportError:
         print("✗ static-check: khung này không có gói xt_checks — cài lại khung (ADR-0099)", file=sys.stderr)
+        _json_failure(args, "XT-CHECK-UNAVAILABLE", "static-check", "gói xt_checks", "không có")
         return 2
+    where = f"static-check:{args.kind}"
     try:
         report = xt_checks.run_report(args.kind, args.paths or ["."], xt_checks.parse_opts(args.opt))
     except xt_checks.CheckError as exc:
         print(f"✗ static-check {args.kind}: {exc}", file=sys.stderr)
+        _json_failure(args, "XT-CHECK-USAGE", where, "loại, đường dẫn, --opt hợp lệ", str(exc))
         return 2
     except (ValueError, ArithmeticError, RecursionError, KeyError, TypeError) as exc:
         # Lỗi của loại với nội dung tệp lạ: mã 2 (hỏng), không phải 1 ("có phát hiện") và không traceback (rà #785).
@@ -11917,10 +11941,13 @@ def cmd_static_check(args: argparse.Namespace) -> int:
             f"✗ static-check {args.kind}: lỗi nội bộ của loại ({type(exc).__name__}) — báo lỗi cho khung",
             file=sys.stderr,
         )
+        _json_failure(args, "XT-CHECK-INTERNAL", where, "loại kiểm chạy hết", type(exc).__name__)
         return 2
     found = report.findings
     if args.json:
         payload = {"schema": 1, "kind": args.kind, "checked": report.checked, "findings": [f.as_dict() for f in found]}
+        if dg := _diagnostics():
+            payload["diagnostics"] = dg.findings(payload["findings"], redact_feedback)
         print(xt_checks.printable(json.dumps(payload, ensure_ascii=False, indent=2)))
     else:
         for f in found:
@@ -13140,6 +13167,8 @@ def cmd_merge_check(args: argparse.Namespace) -> int:
         pr = load_pr(args)
     except PrInputError as exc:
         print(f"✗ {exc}", file=sys.stderr)
+        if args.json and (dg := _diagnostics()):  # gh/mạng mất: mã riêng, thử lại được; verdict không phải merge
+            print(json.dumps(dg.merge_failure(exc, args.pr, not args.pr_json, redact_feedback), ensure_ascii=False))
         return 2
     d, notes = _merge_eval(pr, local=True)
     _sibling_imports()
@@ -13150,7 +13179,9 @@ def cmd_merge_check(args: argparse.Namespace) -> int:
     d = render_merge_check(pr, derived_steward_only(gate(sys.modules[__name__], pr, d, "")))
     d = on_check(sys.modules[__name__], pr, d)  # ai merge (ADR-0130): sau mọi chốt, chỉ đổi verdict `merge` còn lại
     if args.json:
-        print(json.dumps({**d, "notes": notes}, ensure_ascii=False))
+        dg = _diagnostics()
+        extra = {"diagnostics": dg.merge(d, redact_feedback)} if dg else {}
+        print(json.dumps({**d, "notes": notes, **extra}, ensure_ascii=False))
     else:
         print(f"{d['verdict'].upper()} · PR #{d['pr']} · làn {d['lane']}")
         deferred = [f"{PHASE_DEFER_NOTE} — chưa có review sạch ở head"] if d["review_deferred"] else []
