@@ -1,0 +1,36 @@
+{
+  "steps": [
+    {"step": "install", "exit": 0, "task": null, "scope": null},
+    {"step": "configure-check", "exit": 0, "task": null, "scope": null},
+    {"step": "compose", "exit": 0, "task": null, "scope": null},
+    {"step": "plan-waves", "exit": 0, "task": "T-001", "scope": ["product/calc.py"]},
+    {"step": "loop-init", "exit": 0, "task": null, "scope": null},
+    {"step": "gate-check", "exit": 0, "task": null, "scope": null},
+    {"step": "ready-before", "exit": 0, "task": "T-001", "scope": ["product/calc.py"]},
+    {"step": "record-T-001", "exit": 0, "task": "T-001", "scope": ["product/calc.py"]},
+    {"step": "record-T-002", "exit": 0, "task": "T-002", "scope": ["product/fmt.py"]},
+    {"step": "read-next", "exit": 0, "task": null, "scope": null},
+    {"step": "read-status", "exit": 0, "task": null, "scope": null, "verdict": "done"},
+    {"step": "read-verify", "exit": 0, "task": null, "scope": null}
+  ],
+  "final": {
+    "plan": {"T-001": "x", "T-002": "x"},
+    "evidence": {
+      "T-001": {
+        "task": "T-001",
+        "schema": 2,
+        "exit_code": 0,
+        "scope": ["product/calc.py"],
+        "cmd": "python3 -m unittest product.check_calc"
+      },
+      "T-002": {
+        "task": "T-002",
+        "schema": 2,
+        "exit_code": 0,
+        "scope": ["product/fmt.py"],
+        "cmd": "python3 -m unittest product.check_fmt"
+      }
+    },
+    "verified": true
+  }
+}
