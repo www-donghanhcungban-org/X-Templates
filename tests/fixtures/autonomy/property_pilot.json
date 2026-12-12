@@ -1,0 +1,141 @@
+{
+  "schema": 1,
+  "seed": 5409,
+  "cases": 1000,
+  "note": "T-5409 pilot thuộc tính: claim đơn điệu khai bằng dữ liệu (pre = tiền điều kiện, chain = cấu hình đứng trước không tệ hơn cấu hình đứng sau; [actor, steward_workflow]); counterexample do `python3 tests/test_policy_properties.py --write-fixture` sinh lại. Không phải nhóm của autonomy-bench.",
+  "claims": [
+    {
+      "id": "R-ACTOR",
+      "pre": [
+        "merge",
+        "no_stale"
+      ],
+      "chain": [
+        [
+          "session",
+          false
+        ],
+        [
+          "steward",
+          true
+        ],
+        [
+          "human",
+          false
+        ]
+      ],
+      "expect": "holds",
+      "counterexample": null
+    },
+    {
+      "id": "R-ACTOR-NO-WORKFLOW",
+      "pre": [
+        "merge",
+        "no_stale"
+      ],
+      "chain": [
+        [
+          "session",
+          false
+        ],
+        [
+          "steward",
+          false
+        ],
+        [
+          "human",
+          false
+        ]
+      ],
+      "expect": "holds",
+      "counterexample": null
+    },
+    {
+      "id": "R-WORKFLOW",
+      "pre": [
+        "merge"
+      ],
+      "chain": [
+        [
+          "steward",
+          true
+        ],
+        [
+          "steward",
+          false
+        ]
+      ],
+      "expect": "holds",
+      "counterexample": null
+    },
+    {
+      "id": "W-ACTOR-NO-PRECONDITION",
+      "pre": [
+        "merge"
+      ],
+      "chain": [
+        [
+          "session",
+          false
+        ],
+        [
+          "steward",
+          true
+        ],
+        [
+          "human",
+          false
+        ]
+      ],
+      "expect": "falsified",
+      "counterexample": {
+        "found_index": 3,
+        "original_size": 207,
+        "case": {
+          "verdict": "merge",
+          "reasons": [],
+          "base_stale": "k"
+        }
+      }
+    },
+    {
+      "id": "W-WORKFLOW-REVERSED",
+      "pre": [
+        "merge"
+      ],
+      "chain": [
+        [
+          "steward",
+          false
+        ],
+        [
+          "steward",
+          true
+        ]
+      ],
+      "expect": "falsified",
+      "counterexample": {
+        "found_index": 1,
+        "original_size": 151,
+        "case": {
+          "verdict": "merge",
+          "reasons": []
+        }
+      }
+    }
+  ],
+  "gaps": [
+    {
+      "id": "GAP-ELIGIBLE-NOT-CLEARED",
+      "counterexample": {
+        "found_index": 3,
+        "original_size": 207,
+        "case": {
+          "verdict": "merge",
+          "reasons": [],
+          "eligible": true
+        }
+      }
+    }
+  ]
+}

@@ -2480,6 +2480,27 @@
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn trước: PLAN cho phép kết thúc bằng inventory khi chưa có ứng viên đủ an toàn; test-only là hợp đồng công khai có thể có người dùng ngoài repo (subject_fingerprint, perf_load) nên xoá là cách hiểu lỏng. Ba tệp đích gồm guard.py ở trần dòng và xt.py ở trần 23.626, không nên chạm cho lợi ích nhỏ. Giữ đường lùi: chỉ thêm mô-đun báo cáo. note_pr cần quyết riêng với chủ worker (PLAN-guard-split).
 - Đường lùi: Revert PR T-5406 (mô-đun xt_eng/dead_code.py, test, inventory; không đổi mã sản xuất)
 
+### D-818 · 2026-12-12T14:26:49+00:00 · T-5409: đề xuất Hypothesis dev-only trong PROPERTY-PILOT.md hay không?
+
+- Phương án: (1) Không đề xuất: chưa có số đo so sánh vì Hypothesis chưa cài; stdlib 1000 ca x 10 thuộc tính ~0,08 giây, bắt đủ 2 claim sai và 3 mutant · (2) Đề xuất ở lát sau kèm đo cùng mutant và cùng ngân sách thời gian
+- Chọn: Không đề xuất: chưa có số đo so sánh vì Hypothesis chưa cài; stdlib 1000 ca x 10 thuộc tính ~0,08 giây, bắt đủ 2 claim sai và 3 mutant
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: PLAN chỉ cho đề xuất khi số đo chứng minh lợi ích, hiện chưa có số; không thêm phụ thuộc. Điều kiện mở phương án 2 đã ghi ở mục 5 PROPERTY-PILOT.md; stdlib đã đủ cho mục tiêu pilot.
+- Đường lùi: Mở lát đo Hypothesis dev-only theo điều kiện mục 5 PROPERTY-PILOT.md; không có dữ liệu nào để lùi
+
+### D-819 · 2026-12-12T14:45:41+00:00 · T-5412: model merge stdlib (chưa chạy TLC) có được tính là bằng chứng lớp 4 cho DE-I02 khi nghiệm thu không?
+
+- Phương án: (1) Tính kèm phạm vi đã duyệt; chạy TLC thật là task riêng, không bắt buộc · (2) Giữ DE-I02 ở chưa kiểm chứng tới khi có TLC (ghim jar theo SHA-256, thêm Java vào job phát triển)
+- Chọn: Tính kèm phạm vi đã duyệt; chạy TLC thật là task riêng, không bắt buộc
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: báo cáo ghi trung thực chưa chạy TLC và phạm vi đã duyệt, DE-I02 phần TLC vẫn là chưa kiểm chứng, không khai quá bằng chứng. Phương án 2 kéo thêm phụ thuộc Java và ghim jar ra ngoài phạm vi task; tài liệu nguồn coi model stdlib là phương án riêng khi chưa có TLC.
+- Đường lùi: Đổi mô tả DE-I02 về chưa kiểm chứng ở FORMAL-MERGE-PILOT.md và bỏ tham chiếu bằng chứng lớp 4
+
+### D-820 · 2026-12-12T14:45:43+00:00 · T-5412: ghim head không phân biệt được trong model vì merge là nguyên tử (bo_ghim_rieng không vỡ gì). Xử lý thế nào?
+
+- Phương án: (1) Task sau (T-5413 hoặc riêng) tách merge thành đọc lại rồi merge để có cửa sổ xen giữa · (2) Chấp nhận là giới hạn đã ghi trong báo cáo
+- Chọn: Task sau (T-5413 hoặc riêng) tách merge thành đọc lại rồi merge để có cửa sổ xen giữa
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: đây là chỗ ghim head có giá trị thật nên cần model phân biệt được; giới hạn đang ghi rõ trong báo cáo nên không có khai quá. Không đổi gì ở T-5412, chỉ định hướng task sau (T-5413 chiếu state sang hàm quyết định thực).
+- Đường lùi: Bỏ ghi chú định hướng; model giữ nguyên
+
 ### D-821 · 2026-12-12T15:09:08+00:00 · T-5416: bằng chứng evidence đời cũ (thiếu trường v2) ở bước tick xử lý thế nào?
 
 - Phương án: (1) Vẫn cho tick, loop verify chạy lại Gate (loop verify --all trước done đã chạy lại mọi Gate) · (2) Bắt loop record lại mới được tick
