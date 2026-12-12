@@ -1143,6 +1143,46 @@
     "required": [{"context": "quality"}]
    },
    "expect": {"ci_green": false, "ci": "human"}
+  },
+  {
+   "id": "rollup-t5217-g3a-skipped-run-status-success",
+   "origin": "audit",
+   "refs": ["AUD-HAR-619", "DE-I01"],
+   "input": {
+    "check_runs": [
+     {"id": 1, "name": "ci", "status": "completed", "conclusion": "skipped", "started_at": "2026-11-30T10:00:00Z", "app": {"id": 15368}}
+    ],
+    "statuses": [{"context": "ci", "state": "success"}],
+    "required": [{"context": "ci"}]
+   },
+   "expect": {"ci_green": false, "ci": "human"},
+   "note": "T-5217 G3a: rule không ghim app, check-run bỏ qua + commit status cùng tên xanh — status không thay được job không chạy"
+  },
+  {
+   "id": "rollup-t5217-g3a-neutral-run-status-success",
+   "origin": "audit",
+   "refs": ["AUD-HAR-619", "DE-I01"],
+   "input": {
+    "rollup": [
+     {"__typename": "StatusContext", "context": "ci", "state": "SUCCESS"},
+     {"__typename": "CheckRun", "name": "ci", "status": "COMPLETED", "conclusion": "NEUTRAL"}
+    ],
+    "required": [{"context": "ci"}]
+   },
+   "expect": {"ci_green": false, "ci": "human"}
+  },
+  {
+   "id": "rollup-control-run-and-status-same-name-green",
+   "origin": "control",
+   "refs": ["AUD-HAR-619"],
+   "input": {
+    "check_runs": [
+     {"id": 1, "name": "ci", "status": "completed", "conclusion": "success", "started_at": "2026-11-30T10:00:00Z", "app": {"id": 15368}}
+    ],
+    "statuses": [{"context": "ci", "state": "success"}],
+    "required": [{"context": "ci"}]
+   },
+   "expect": {"ci_green": true}
   }
  ]
 }

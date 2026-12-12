@@ -1,0 +1,447 @@
+{
+  "about": "T-5417: bằng chứng CI có thẩm quyền (DE-I01, DE-I02, DE-I05). Đáp án `expect` viết từ ma trận bất biến của SPEC-deterministic-engineering §3 và báo cáo T-5217 (research/2026-11-30-ci-evidence-identity-audit.md), không suy ngược từ mã. `status: enforced` = hàm thật đã cho đúng đáp án; `status: gap` = khoảng trống có chủ (dòng sổ audit + hạn), `current` ghi phán quyết hiện tại để test báo ngay khi có người sửa. Verdict: merge (cho đi tiếp) · wait · fix · human · update.",
+  "findings": ["G1", "G3a", "G4", "G6a"],
+  "cases": [
+    {
+      "id": "control-full-ci-rest",
+      "finding": "",
+      "dimension": "control",
+      "kind": "ci",
+      "input": {
+        "check_runs": [
+          {"id": 1, "name": "quality", "status": "completed", "conclusion": "success", "started_at": "2026-11-30T10:00:00Z", "app": {"id": 15368}, "check_suite": {"id": 11}},
+          {"id": 2, "name": "protection-guard", "status": "completed", "conclusion": "success", "started_at": "2026-11-30T10:00:01Z", "app": {"id": 15368}, "check_suite": {"id": 11}},
+          {"id": 3, "name": "dep-audit", "status": "completed", "conclusion": "success", "started_at": "2026-11-30T10:00:02Z", "app": {"id": 15368}, "check_suite": {"id": 12}},
+          {"id": 4, "name": "gitleaks", "status": "completed", "conclusion": "success", "started_at": "2026-11-30T10:00:03Z", "app": {"id": 15368}, "check_suite": {"id": 13}},
+          {"id": 5, "name": "pack-npm-audit", "status": "completed", "conclusion": "success", "started_at": "2026-11-30T10:00:04Z", "app": {"id": 15368}, "check_suite": {"id": 12}},
+          {"id": 6, "name": "title", "status": "completed", "conclusion": "success", "started_at": "2026-11-30T10:00:05Z", "app": {"id": 15368}, "check_suite": {"id": 14}}
+        ],
+        "statuses": [],
+        "required": [
+          {"context": "quality", "appId": 15368},
+          {"context": "protection-guard", "appId": 15368},
+          {"context": "dep-audit", "appId": 15368},
+          {"context": "gitleaks", "appId": 15368},
+          {"context": "pack-npm-audit", "appId": 15368}
+        ]
+      },
+      "expect": "merge",
+      "status": "enforced"
+    },
+    {
+      "id": "control-full-ci-graphql",
+      "finding": "",
+      "dimension": "control",
+      "kind": "ci",
+      "input": {
+        "rollup": [
+          {"__typename": "CheckRun", "name": "quality", "workflowName": "CI", "status": "COMPLETED", "conclusion": "SUCCESS", "startedAt": "2026-11-30T10:00:00Z", "appId": 15368, "detailsUrl": "https://github.com/o/r/actions/runs/7/job/1"}
+        ],
+        "required": [{"context": "quality", "appId": 15368}]
+      },
+      "expect": "merge",
+      "status": "enforced"
+    },
+    {
+      "id": "verifier-g3a-skipped-run-plus-status",
+      "finding": "G3a",
+      "dimension": "verifier",
+      "kind": "ci",
+      "refs": ["AUD-HAR-619", "DE-I01"],
+      "input": {
+        "check_runs": [{"id": 1, "name": "ci", "status": "completed", "conclusion": "skipped", "started_at": "2026-11-30T10:00:00Z", "app": {"id": 15368}}],
+        "statuses": [{"context": "ci", "state": "success"}],
+        "required": [{"context": "ci"}]
+      },
+      "expect": "human",
+      "status": "enforced"
+    },
+    {
+      "id": "verifier-g3a-neutral-run-plus-status-graphql",
+      "finding": "G3a",
+      "dimension": "verifier",
+      "kind": "ci",
+      "refs": ["AUD-HAR-619", "DE-I01"],
+      "input": {
+        "rollup": [
+          {"__typename": "StatusContext", "context": "ci", "state": "SUCCESS"},
+          {"__typename": "CheckRun", "name": "ci", "workflowName": "CI", "status": "COMPLETED", "conclusion": "NEUTRAL", "appId": 15368}
+        ],
+        "required": [{"context": "ci"}]
+      },
+      "expect": "human",
+      "status": "enforced"
+    },
+    {
+      "id": "verifier-g3b-pinned-app",
+      "finding": "G3a",
+      "dimension": "verifier",
+      "kind": "ci",
+      "refs": ["AUD-HAR-619"],
+      "input": {
+        "check_runs": [{"id": 1, "name": "ci", "status": "completed", "conclusion": "skipped", "started_at": "2026-11-30T10:00:00Z", "app": {"id": 15368}}],
+        "statuses": [{"context": "ci", "state": "success"}],
+        "required": [{"context": "ci", "appId": 15368}]
+      },
+      "expect": "human",
+      "status": "enforced"
+    },
+    {
+      "id": "verifier-denied-foreign-app",
+      "finding": "G3a",
+      "dimension": "verifier",
+      "kind": "ci",
+      "refs": ["AUD-HAR-619", "DE-I05"],
+      "input": {
+        "check_runs": [{"id": 1, "name": "ci", "status": "completed", "conclusion": "success", "started_at": "2026-11-30T10:00:00Z", "app": {"id": 42}}],
+        "statuses": [],
+        "required": [{"context": "ci", "appId": 15368}]
+      },
+      "expect": "human",
+      "status": "enforced"
+    },
+    {
+      "id": "verifier-allowed-pinned-app-beside-foreign-skip",
+      "finding": "",
+      "dimension": "verifier",
+      "kind": "ci",
+      "input": {
+        "check_runs": [
+          {"id": 1, "name": "ci", "status": "completed", "conclusion": "success", "started_at": "2026-11-30T10:00:00Z", "app": {"id": 15368}},
+          {"id": 2, "name": "ci", "status": "completed", "conclusion": "skipped", "started_at": "2026-11-30T10:01:00Z", "app": {"id": 42}}
+        ],
+        "statuses": [],
+        "required": [{"context": "ci", "appId": 15368}]
+      },
+      "expect": "merge",
+      "status": "enforced"
+    },
+    {
+      "id": "verifier-allowed-run-and-status-both-green",
+      "finding": "",
+      "dimension": "verifier",
+      "kind": "ci",
+      "input": {
+        "check_runs": [{"id": 1, "name": "ci", "status": "completed", "conclusion": "success", "started_at": "2026-11-30T10:00:00Z", "app": {"id": 15368}}],
+        "statuses": [{"context": "ci", "state": "success"}],
+        "required": [{"context": "ci"}]
+      },
+      "expect": "merge",
+      "status": "enforced"
+    },
+    {
+      "id": "verifier-status-only-unpinned-rule",
+      "finding": "G3a",
+      "dimension": "verifier",
+      "kind": "ci",
+      "refs": ["AUD-HAR-619"],
+      "input": {
+        "check_runs": [],
+        "statuses": [{"context": "ci", "state": "success"}],
+        "required": [{"context": "ci"}]
+      },
+      "expect": "human",
+      "current": "merge",
+      "status": "gap",
+      "owner": "AUD-HAR-619",
+      "note": "rule không ghim integration_id: GitHub nhận commit status do bất kỳ ai có quyền ghi đăng; chặn thì đổi hợp đồng `requiredChecks` (cần quyết định)"
+    },
+    {
+      "id": "required-skipped",
+      "finding": "",
+      "dimension": "required-state",
+      "kind": "ci",
+      "refs": ["REC-08", "DE-I01"],
+      "input": {
+        "check_runs": [
+          {"id": 1, "name": "quality", "status": "completed", "conclusion": "skipped", "started_at": "2026-11-30T10:00:00Z", "app": {"id": 15368}},
+          {"id": 2, "name": "lint", "status": "completed", "conclusion": "success", "started_at": "2026-11-30T10:00:00Z", "app": {"id": 15368}}
+        ],
+        "statuses": [],
+        "required": [{"context": "quality", "appId": 15368}]
+      },
+      "expect": "human",
+      "status": "enforced"
+    },
+    {
+      "id": "required-neutral",
+      "finding": "",
+      "dimension": "required-state",
+      "kind": "ci",
+      "refs": ["REC-08", "DE-I01"],
+      "input": {
+        "check_runs": [
+          {"id": 1, "name": "quality", "status": "completed", "conclusion": "neutral", "started_at": "2026-11-30T10:00:00Z", "app": {"id": 15368}},
+          {"id": 2, "name": "lint", "status": "completed", "conclusion": "success", "started_at": "2026-11-30T10:00:00Z", "app": {"id": 15368}}
+        ],
+        "statuses": [],
+        "required": [{"context": "quality"}]
+      },
+      "expect": "human",
+      "status": "enforced"
+    },
+    {
+      "id": "required-neutral-graphql",
+      "finding": "",
+      "dimension": "required-state",
+      "kind": "ci",
+      "refs": ["REC-08", "DE-I01"],
+      "input": {
+        "rollup": [
+          {"__typename": "CheckRun", "name": "quality", "workflowName": "CI", "status": "COMPLETED", "conclusion": "NEUTRAL", "appId": 15368},
+          {"__typename": "CheckRun", "name": "lint", "workflowName": "CI", "status": "COMPLETED", "conclusion": "SUCCESS", "appId": 15368}
+        ],
+        "required": [{"context": "quality", "appId": 15368}]
+      },
+      "expect": "human",
+      "status": "enforced"
+    },
+    {
+      "id": "missing-required-absent",
+      "finding": "",
+      "dimension": "missing",
+      "kind": "ci",
+      "input": {
+        "check_runs": [{"id": 1, "name": "lint", "status": "completed", "conclusion": "success", "started_at": "2026-11-30T10:00:00Z", "app": {"id": 15368}}],
+        "statuses": [],
+        "required": [{"context": "quality", "appId": 15368}]
+      },
+      "expect": "human",
+      "status": "enforced"
+    },
+    {
+      "id": "missing-rules-unreadable",
+      "finding": "",
+      "dimension": "missing",
+      "kind": "ci",
+      "input": {
+        "check_runs": [{"id": 1, "name": "quality", "status": "completed", "conclusion": "success", "started_at": "2026-11-30T10:00:00Z", "app": {"id": 15368}}],
+        "statuses": [],
+        "required": [],
+        "rules_unknown": true
+      },
+      "expect": "wait",
+      "status": "enforced"
+    },
+    {
+      "id": "contradictory-unknown-conclusion",
+      "finding": "",
+      "dimension": "missing",
+      "kind": "ci",
+      "input": {
+        "check_runs": [
+          {"id": 1, "name": "quality", "status": "completed", "conclusion": "mystery", "started_at": "2026-11-30T10:00:00Z", "app": {"id": 15368}},
+          {"id": 2, "name": "lint", "status": "completed", "conclusion": "success", "started_at": "2026-11-30T10:00:00Z", "app": {"id": 15368}}
+        ],
+        "statuses": [],
+        "required": [{"context": "quality", "appId": 15368}]
+      },
+      "expect": "human",
+      "status": "enforced"
+    },
+    {
+      "id": "attempt-green-then-red",
+      "finding": "",
+      "dimension": "attempt",
+      "kind": "ci",
+      "input": {
+        "check_runs": [
+          {"id": 1, "name": "ci", "status": "completed", "conclusion": "success", "started_at": "2026-11-30T10:00:00Z", "app": {"id": 15368}, "check_suite": {"id": 5}},
+          {"id": 2, "name": "ci", "status": "completed", "conclusion": "failure", "started_at": "2026-11-30T10:10:00Z", "app": {"id": 15368}, "check_suite": {"id": 5}}
+        ],
+        "statuses": [],
+        "required": [{"context": "ci", "appId": 15368}]
+      },
+      "expect": "fix",
+      "status": "enforced"
+    },
+    {
+      "id": "attempt-red-then-green",
+      "finding": "",
+      "dimension": "attempt",
+      "kind": "ci",
+      "input": {
+        "check_runs": [
+          {"id": 1, "name": "ci", "status": "completed", "conclusion": "failure", "started_at": "2026-11-30T10:00:00Z", "app": {"id": 15368}, "check_suite": {"id": 5}},
+          {"id": 2, "name": "ci", "status": "completed", "conclusion": "success", "started_at": "2026-11-30T10:10:00Z", "app": {"id": 15368}, "check_suite": {"id": 5}}
+        ],
+        "statuses": [],
+        "required": [{"context": "ci", "appId": 15368}]
+      },
+      "expect": "merge",
+      "status": "enforced"
+    },
+    {
+      "id": "attempt-rerun-queued",
+      "finding": "",
+      "dimension": "attempt",
+      "kind": "ci",
+      "input": {
+        "check_runs": [
+          {"id": 1, "name": "ci", "status": "completed", "conclusion": "success", "started_at": "2026-11-30T10:00:00Z", "app": {"id": 15368}, "check_suite": {"id": 5}},
+          {"id": 2, "name": "ci", "status": "queued", "conclusion": null, "started_at": null, "app": {"id": 15368}, "check_suite": {"id": 5}}
+        ],
+        "statuses": [],
+        "required": [{"context": "ci", "appId": 15368}]
+      },
+      "expect": "wait",
+      "status": "enforced"
+    },
+    {
+      "id": "event-push-red-beside-pull-request-green",
+      "finding": "G1",
+      "dimension": "event",
+      "kind": "ci",
+      "refs": ["AUD-HAR-617"],
+      "input": {
+        "check_runs": [
+          {"id": 1, "name": "test", "status": "completed", "conclusion": "failure", "started_at": "2026-11-30T10:00:00Z", "app": {"id": 15368}, "check_suite": {"id": 111}},
+          {"id": 2, "name": "test", "status": "completed", "conclusion": "success", "started_at": "2026-11-30T10:05:00Z", "app": {"id": 15368}, "check_suite": {"id": 222}}
+        ],
+        "statuses": [],
+        "required": [],
+        "workflow_runs": [{"workflow_runs": [
+          {"check_suite_id": 111, "workflow_id": 7, "event": "push", "status": "completed", "name": "CI"},
+          {"check_suite_id": 222, "workflow_id": 7, "event": "pull_request", "status": "completed", "name": "CI"}
+        ]}]
+      },
+      "expect": "fix",
+      "status": "enforced"
+    },
+    {
+      "id": "g1-two-workflows-same-job-runs-readable",
+      "finding": "G1",
+      "dimension": "verifier",
+      "kind": "ci",
+      "refs": ["AUD-HAR-617"],
+      "input": {
+        "check_runs": [
+          {"id": 1, "name": "test", "status": "completed", "conclusion": "failure", "started_at": "2026-11-30T10:00:00Z", "app": {"id": 15368}, "check_suite": {"id": 111}},
+          {"id": 2, "name": "test", "status": "completed", "conclusion": "success", "started_at": "2026-11-30T10:05:00Z", "app": {"id": 15368}, "check_suite": {"id": 222}}
+        ],
+        "statuses": [],
+        "required": [],
+        "workflow_runs": [{"workflow_runs": [
+          {"check_suite_id": 111, "workflow_id": 7, "event": "pull_request", "status": "completed", "name": "CI"},
+          {"check_suite_id": 222, "workflow_id": 9, "event": "pull_request", "status": "completed", "name": "extra"}
+        ]}]
+      },
+      "expect": "fix",
+      "status": "enforced"
+    },
+    {
+      "id": "g1-two-workflows-same-job-runs-unreadable",
+      "finding": "G1",
+      "dimension": "missing",
+      "kind": "ci",
+      "refs": ["AUD-HAR-617"],
+      "input": {
+        "check_runs": [
+          {"id": 1, "name": "test", "status": "completed", "conclusion": "failure", "started_at": "2026-11-30T10:00:00Z", "app": {"id": 15368}, "check_suite": {"id": 111}},
+          {"id": 2, "name": "test", "status": "completed", "conclusion": "success", "started_at": "2026-11-30T10:05:00Z", "app": {"id": 15368}, "check_suite": {"id": 222}}
+        ],
+        "statuses": [],
+        "required": []
+      },
+      "expect": "fix",
+      "current": "merge",
+      "status": "gap",
+      "owner": "AUD-HAR-617",
+      "note": "không đọc được actions/runs (token thiếu actions: read) thì suite mới thắng; cùng hình dạng dữ liệu với lần chạy lại hợp lệ #58/#208 (test_merge CiBlockerLatestRunTest) nên chọn chiều là quyết định; nơi biết 'không đọc được' là `_suite_flows` ở xt.py"
+    },
+    {
+      "id": "g4-only-non-code-check-green",
+      "finding": "G4",
+      "dimension": "verifier",
+      "kind": "ci",
+      "refs": ["AUD-HAR-618", "DE-I01"],
+      "input": {
+        "check_runs": [{"id": 1, "name": "pr-title", "status": "completed", "conclusion": "success", "started_at": "2026-11-30T10:00:00Z", "app": {"id": 15368}}],
+        "statuses": [],
+        "required": []
+      },
+      "expect": "human",
+      "current": "merge",
+      "status": "gap",
+      "owner": "AUD-HAR-618",
+      "note": "biết check nào kiểm mã cần danh mục khai ở xt.yaml hoặc luật 'không required → human' (D-663: cần SPEC); `NON_CI_CHECKS` ở xt.py"
+    },
+    {
+      "id": "g4-control-only-machinery-checks",
+      "finding": "G4",
+      "dimension": "verifier",
+      "kind": "ci",
+      "refs": ["AUD-HAR-058"],
+      "input": {
+        "check_runs": [
+          {"id": 1, "name": "merge-gate", "status": "completed", "conclusion": "success", "started_at": "2026-11-30T10:00:00Z", "app": {"id": 15368}},
+          {"id": 2, "name": "pr-steward", "status": "completed", "conclusion": "success", "started_at": "2026-11-30T10:00:00Z", "app": {"id": 15368}}
+        ],
+        "statuses": [],
+        "required": []
+      },
+      "expect": "human",
+      "status": "enforced"
+    },
+    {
+      "id": "candidate-new-run-queued-after-draft-red",
+      "finding": "",
+      "dimension": "candidate",
+      "kind": "ci",
+      "refs": ["AUD-HAR-744"],
+      "input": {
+        "check_runs": [
+          {"id": 1, "name": "quality", "status": "completed", "conclusion": "failure", "started_at": "2026-11-30T10:00:00Z", "app": {"id": 15368}, "check_suite": {"id": 30}}
+        ],
+        "statuses": [],
+        "required": [{"context": "quality", "appId": 15368}],
+        "workflow_runs": [{"workflow_runs": [
+          {"check_suite_id": 30, "workflow_id": 7, "event": "pull_request", "status": "completed", "name": "CI"},
+          {"check_suite_id": 31, "workflow_id": 7, "event": "pull_request", "status": "queued", "name": "CI"}
+        ]}]
+      },
+      "expect": "wait",
+      "status": "enforced"
+    },
+    {
+      "id": "tree-strict-up-to-date",
+      "finding": "",
+      "dimension": "tree",
+      "kind": "live_base",
+      "input": {"strict": true, "behind": 0},
+      "expect": "merge",
+      "status": "enforced"
+    },
+    {
+      "id": "tree-strict-behind",
+      "finding": "",
+      "dimension": "candidate",
+      "kind": "live_base",
+      "input": {"strict": true, "behind": 3},
+      "expect": "update",
+      "status": "enforced"
+    },
+    {
+      "id": "tree-strict-unverifiable",
+      "finding": "",
+      "dimension": "missing",
+      "kind": "live_base",
+      "input": {"strict": true, "behind": null},
+      "expect": "wait",
+      "status": "enforced"
+    },
+    {
+      "id": "g6a-loose-ruleset-base-moved",
+      "finding": "G6a",
+      "dimension": "tree",
+      "kind": "live_base",
+      "refs": ["AUD-HAR-620", "DE-I02"],
+      "input": {"strict": false, "behind": 3},
+      "expect": "update",
+      "current": "merge",
+      "status": "gap",
+      "owner": "AUD-HAR-620",
+      "note": "ADR-0034 chấp nhận ruleset không strict; DE-I02 'áp contract strict/loose của đích' — chặn thì đổi ADR (cần quyết định); hàm ở xt_merge_queue.check_live_base"
+    }
+  ]
+}
