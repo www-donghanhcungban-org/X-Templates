@@ -2521,3 +2521,17 @@
 - Chọn: addon: bản cài tối giản thiếu xt_evidence.py giữ luật cũ
 - Lý do (tiêu chí chất lượng cuối): Cách 2 cần sửa test ngoài files của task; cách 1 giữ lát nhỏ, đảo ngược được, bản cài đủ mô-đun luôn có xt_evidence (install.py và xt_pack.py đã thêm). Nâng lên import bắt buộc làm ở task sau.
 - Đường lùi: Đổi addon thành import đầu tệp và thêm xt_evidence vào danh sách chép của ba test
+
+### D-825 · 2026-12-12T15:35:27+00:00 · T-5413: DIV-CARRY — SPEC DE-I03 nói review đúng head, nhưng hàm thật cho review sạch ở head cũ đi tiếp khi head mới chỉ là cập nhật nhánh sạch (AUD-HAR-059). Xử lý thế nào?
+
+- Phương án: (1) Giữ hàm thật; sửa SPEC DE-I03 và thêm biến thể carry vào model ở task sau (ghi hàng AUD 🟢 mở) · (2) Siết hàm thật, bỏ mang qua (thêm một vòng review sau mỗi lần cập nhật nhánh, đảo ngược AUD-HAR-059) · (3) Giữ nguyên, chỉ ghi nhận ca lệch
+- Chọn: Giữ hàm thật; sửa SPEC DE-I03 và thêm biến thể carry vào model ở task sau (ghi hàng AUD 🟢 mở)
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: hàm thật chặt bằng hoặc hơn model ở mọi ca lệch khác và cơ chế mang qua có lý do riêng đã audit (AUD-HAR-059, dấu phạm vi v2); siết nó đổi hành vi sản xuất ngoài phạm vi test-only của T-5413. Để SPEC lệch hàm thật mà không ghi là che khuất, nên ghi hàng mở để sửa SPEC và model.
+- Đường lùi: Bỏ hàng AUD-HAR-1011; ca lệch DIV-CARRY vẫn ghi ở fixture conformance
+
+### D-826 · 2026-12-12T15:35:28+00:00 · T-5413: policy_cu (contract lúc quyết) không có tương ứng trong hàm thật vì hàm thật luôn đọc contract hiện tại; chỉ lộ ở trace, không lộ ở lưới 240 dòng. Xử lý thế nào?
+
+- Phương án: (1) Ghi nhận như hiện tại (giới hạn đã ghi trong fixture và FORMAL-MERGE-PILOT §9) · (2) Thêm chiều decided vào lưới (số dòng gấp đôi, test chậm hơn)
+- Chọn: Ghi nhận như hiện tại (giới hạn đã ghi trong fixture và FORMAL-MERGE-PILOT §9)
+- Lý do (tiêu chí chất lượng cuối): Phương án 2 gấp đôi thời gian test (~17 giây, đã gọi guard 240 lần mỗi lần dựng) chỉ để phủ một biến thể mà hàm thật không có đối ứng; hành vi thật đã đúng (đọc contract hiện tại, chặt hơn). Giới hạn được ghi trung thực nên không khai quá.
+- Đường lùi: Thêm chiều decided vào lưới ở tests/verification/merge/projection.py và sinh lại fixture
