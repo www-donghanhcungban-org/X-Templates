@@ -4204,7 +4204,7 @@ GROUP_STATES = ("chưa quét", "đã quét", "rút gọn", "N/A")
 FINDING_STATES = ("mở", "đã sửa", "chấp nhận", "bác bỏ")
 FINDING_LEVELS = ("🔴", "🟠", "🟢")
 EVIDENCE_KINDS = ("đo được:", "suy luận:", "chưa biết:")
-FINDING_ID_RE = re.compile(r"^AUD-([A-Z0-9]+)-(\d{3})$")
+FINDING_ID_RE = re.compile(r"^AUD-([A-Z0-9]+)-(\d{3,})$")
 PLACEHOLDER_RE = re.compile(r"<[^<>\s|][^<>|]*>")
 
 LANG_EXT = {
