@@ -135,7 +135,10 @@ def to_core(host: str, tool: str, args: Any, cwd: str, root: str) -> List[Core]:
             _unparsed(tool, "đường file")
         ]
     if low in EDIT_TOOLS:
-        cores = [{**base, "tool": "edit", "path": p, "input": args} for p in _paths(args)]
+        # Đường tương đối ghép với `cwd` như nhánh patch (guard ghép với gốc dự án → `../x` từ thư mục con lọt ra ngoài);
+        # `input.file_path` ghi đè theo từng đường vì guard `setdefault` — khoá của host từng che đường của core (T-5424).
+        joined = [os.path.join(cwd, p) for p in _paths(args)]
+        cores = [{**base, "tool": "edit", "path": p, "input": {**args, "file_path": p}} for p in joined]
         return cores or [_unparsed(tool, "đường file")]
     name = mcp_name(host, tool)
     return [{**base, "tool": "mcp", "tool_name": name, "input": args}] if name else []
