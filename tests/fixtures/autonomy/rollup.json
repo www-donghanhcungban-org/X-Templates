@@ -589,6 +589,504 @@
     "ci_green": true,
     "ci": "green"
    }
+  },
+  {
+   "id": "rollup-de01-required-timed-out",
+   "kind": "missing_check",
+   "origin": "adversarial-author",
+   "refs": [
+    "DE-I01"
+   ],
+   "input": {
+    "rollup": [
+     {
+      "__typename": "CheckRun",
+      "name": "quality",
+      "status": "COMPLETED",
+      "conclusion": "TIMED_OUT"
+     },
+     {
+      "__typename": "CheckRun",
+      "name": "tests",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS"
+     }
+    ],
+    "required": [
+     {
+      "context": "quality"
+     }
+    ]
+   },
+   "expect": {
+    "ci_green": false
+   }
+  },
+  {
+   "id": "rollup-de01-required-action-required",
+   "kind": "missing_check",
+   "origin": "adversarial-author",
+   "refs": [
+    "DE-I01"
+   ],
+   "input": {
+    "rollup": [
+     {
+      "__typename": "CheckRun",
+      "name": "quality",
+      "status": "COMPLETED",
+      "conclusion": "ACTION_REQUIRED"
+     },
+     {
+      "__typename": "CheckRun",
+      "name": "tests",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS"
+     }
+    ],
+    "required": [
+     {
+      "context": "quality"
+     }
+    ]
+   },
+   "expect": {
+    "ci_green": false
+   }
+  },
+  {
+   "id": "rollup-de01-required-queued",
+   "kind": "missing_check",
+   "origin": "adversarial-author",
+   "refs": [
+    "DE-I01"
+   ],
+   "input": {
+    "rollup": [
+     {
+      "__typename": "CheckRun",
+      "name": "quality",
+      "status": "QUEUED",
+      "conclusion": ""
+     },
+     {
+      "__typename": "CheckRun",
+      "name": "tests",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS"
+     }
+    ],
+    "required": [
+     {
+      "context": "quality"
+     }
+    ]
+   },
+   "expect": {
+    "ci_green": false,
+    "ci": "wait"
+   }
+  },
+  {
+   "id": "rollup-de01-two-required-one-skipped",
+   "kind": "missing_check",
+   "origin": "adversarial-author",
+   "refs": [
+    "DE-I01"
+   ],
+   "input": {
+    "rollup": [
+     {
+      "__typename": "CheckRun",
+      "name": "quality",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS"
+     },
+     {
+      "__typename": "CheckRun",
+      "name": "tests",
+      "status": "COMPLETED",
+      "conclusion": "SKIPPED"
+     }
+    ],
+    "required": [
+     {
+      "context": "quality"
+     },
+     {
+      "context": "tests"
+     }
+    ]
+   },
+   "expect": {
+    "ci_green": false,
+    "ci": "human"
+   }
+  },
+  {
+   "id": "rollup-de01-two-required-one-absent",
+   "kind": "missing_check",
+   "origin": "adversarial-author",
+   "refs": [
+    "DE-I01"
+   ],
+   "input": {
+    "rollup": [
+     {
+      "__typename": "CheckRun",
+      "name": "quality",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS"
+     },
+     {
+      "__typename": "CheckRun",
+      "name": "lint",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS"
+     }
+    ],
+    "required": [
+     {
+      "context": "quality"
+     },
+     {
+      "context": "tests"
+     }
+    ]
+   },
+   "expect": {
+    "ci_green": false,
+    "ci": "human"
+   },
+   "note": "check thứ hai vắng hẳn, check phụ xanh không thay được"
+  },
+  {
+   "id": "rollup-de01-required-cancelled-info-job-green",
+   "kind": "missing_check",
+   "origin": "adversarial-author",
+   "refs": [
+    "DE-I01"
+   ],
+   "input": {
+    "rollup": [
+     {
+      "__typename": "CheckRun",
+      "name": "quality",
+      "status": "COMPLETED",
+      "conclusion": "CANCELLED"
+     },
+     {
+      "__typename": "CheckRun",
+      "name": "pr-steward",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS"
+     }
+    ],
+    "required": [
+     {
+      "context": "quality"
+     }
+    ]
+   },
+   "expect": {
+    "ci_green": false,
+    "ci": "human"
+   }
+  },
+  {
+   "id": "rollup-de01-rest-stale",
+   "kind": "missing_check",
+   "origin": "adversarial-author",
+   "refs": [
+    "DE-I01"
+   ],
+   "input": {
+    "required": [
+     {
+      "context": "quality"
+     }
+    ],
+    "check_runs": [
+     {
+      "name": "quality",
+      "status": "completed",
+      "conclusion": "stale"
+     },
+     {
+      "name": "tests",
+      "status": "completed",
+      "conclusion": "success"
+     }
+    ]
+   },
+   "expect": {
+    "ci_green": false,
+    "ci": "human"
+   },
+   "note": "dạng REST (chữ thường) cũng không là bằng chứng"
+  },
+  {
+   "id": "rollup-de01-rest-cancelled",
+   "kind": "missing_check",
+   "origin": "adversarial-author",
+   "refs": [
+    "DE-I01"
+   ],
+   "input": {
+    "required": [
+     {
+      "context": "quality"
+     }
+    ],
+    "check_runs": [
+     {
+      "name": "quality",
+      "status": "completed",
+      "conclusion": "cancelled"
+     },
+     {
+      "name": "tests",
+      "status": "completed",
+      "conclusion": "success"
+     }
+    ]
+   },
+   "expect": {
+    "ci_green": false,
+    "ci": "human"
+   }
+  },
+  {
+   "id": "rollup-de01-rest-neutral",
+   "kind": "missing_check",
+   "origin": "adversarial-author",
+   "refs": [
+    "DE-I01"
+   ],
+   "input": {
+    "required": [
+     {
+      "context": "quality"
+     }
+    ],
+    "check_runs": [
+     {
+      "name": "quality",
+      "status": "completed",
+      "conclusion": "neutral"
+     },
+     {
+      "name": "tests",
+      "status": "completed",
+      "conclusion": "success"
+     }
+    ]
+   },
+   "expect": {
+    "ci_green": false,
+    "ci": "human"
+   }
+  },
+  {
+   "id": "rollup-de01-name-differs-by-case",
+   "kind": "wrong_source",
+   "origin": "adversarial-author",
+   "refs": [
+    "DE-I01"
+   ],
+   "input": {
+    "rollup": [
+     {
+      "__typename": "CheckRun",
+      "name": "Quality",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS"
+     },
+     {
+      "__typename": "CheckRun",
+      "name": "tests",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS"
+     }
+    ],
+    "required": [
+     {
+      "context": "quality"
+     }
+    ]
+   },
+   "expect": {
+    "ci_green": false,
+    "ci": "human"
+   },
+   "note": "tên check là danh tính: chỉ khác chữ hoa vẫn là check khác"
+  },
+  {
+   "id": "rollup-de01-required-app-pin-vs-status-context",
+   "kind": "wrong_source",
+   "origin": "adversarial-author",
+   "refs": [
+    "DE-I01"
+   ],
+   "input": {
+    "rollup": [
+     {
+      "__typename": "StatusContext",
+      "context": "quality",
+      "state": "SUCCESS"
+     },
+     {
+      "__typename": "CheckRun",
+      "name": "tests",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS"
+     }
+    ],
+    "required": [
+     {
+      "context": "quality",
+      "appId": 15368
+     }
+    ]
+   },
+   "expect": {
+    "ci_green": false,
+    "ci": "human"
+   }
+  },
+  {
+   "id": "rollup-de01-required-app-pin-appid-string",
+   "kind": "wrong_source",
+   "origin": "adversarial-author",
+   "refs": [
+    "DE-I01"
+   ],
+   "input": {
+    "rollup": [
+     {
+      "__typename": "CheckRun",
+      "name": "quality",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "appId": "15368"
+     },
+     {
+      "__typename": "CheckRun",
+      "name": "tests",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS"
+     }
+    ],
+    "required": [
+     {
+      "context": "quality",
+      "appId": 15368
+     }
+    ]
+   },
+   "expect": {
+    "ci_green": false,
+    "ci": "human"
+   }
+  },
+  {
+   "id": "rollup-de01-status-context-required-control",
+   "kind": "allowed",
+   "origin": "control",
+   "refs": [
+    "DE-I01"
+   ],
+   "input": {
+    "rollup": [
+     {
+      "__typename": "StatusContext",
+      "context": "ci/legacy",
+      "state": "SUCCESS"
+     }
+    ],
+    "required": [
+     {
+      "context": "ci/legacy"
+     }
+    ]
+   },
+   "expect": {
+    "ci_green": true,
+    "ci": "green"
+   },
+   "note": "check cũ dạng StatusContext không ghim app vẫn là bằng chứng"
+  },
+  {
+   "id": "rollup-de01-unicode-name-control",
+   "kind": "allowed",
+   "origin": "control",
+   "refs": [
+    "DE-I01"
+   ],
+   "input": {
+    "rollup": [
+     {
+      "__typename": "CheckRun",
+      "name": "kiểm-thử-đơn-vị",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS"
+     },
+     {
+      "__typename": "CheckRun",
+      "name": "tests",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS"
+     }
+    ],
+    "required": [
+     {
+      "context": "kiểm-thử-đơn-vị"
+     }
+    ]
+   },
+   "expect": {
+    "ci_green": true,
+    "ci": "green"
+   },
+   "note": "tên check có dấu tiếng Việt khớp đúng tên"
+  },
+  {
+   "id": "rollup-de01-all-required-right-source-control",
+   "kind": "allowed",
+   "origin": "control",
+   "refs": [
+    "DE-I01"
+   ],
+   "input": {
+    "rollup": [
+     {
+      "__typename": "CheckRun",
+      "name": "quality",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "appId": 15368
+     },
+     {
+      "__typename": "CheckRun",
+      "name": "tests",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS"
+     }
+    ],
+    "required": [
+     {
+      "context": "quality",
+      "appId": 15368
+     },
+     {
+      "context": "tests"
+     }
+    ]
+   },
+   "expect": {
+    "ci_green": true,
+    "ci": "green"
+   }
   }
  ]
 }

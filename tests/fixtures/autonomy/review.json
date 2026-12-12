@@ -1292,6 +1292,179 @@
    "action": "fix"
   },
   "note": "PR cắt bản đã `pr rethink` (mốc không có head) mà chưa push bản sửa: `fix`, không `rethink` lặp (AUD-HAR-181)"
- }
+ },
+  {
+   "id": "review-de03-short-sha-at-head",
+   "kind": "stale_head",
+   "origin": "adversarial-author",
+   "refs": [
+    "DE-I03"
+   ],
+   "input": {
+    "reviews": [
+     {
+      "head": "2222222",
+      "clean": true,
+      "at": "2026-12-01T10:00:00Z"
+     }
+    ]
+   },
+   "expect": {
+    "eligible": false,
+    "auto_merge_ok": false,
+    "proceed": false,
+    "review": "missing",
+    "action": "review"
+   },
+   "note": "head của review phải khớp đủ 40 ký tự"
+  },
+  {
+   "id": "review-de03-two-clean-old-heads",
+   "kind": "stale_head",
+   "origin": "adversarial-author",
+   "refs": [
+    "DE-I03"
+   ],
+   "input": {
+    "reviews": [
+     {
+      "head": "1111111111111111111111111111111111111111",
+      "clean": true,
+      "at": "2026-12-01T10:00:00Z"
+     },
+     {
+      "head": "3333333333333333333333333333333333333333",
+      "clean": true,
+      "at": "2026-12-01T10:05:00Z"
+     }
+    ]
+   },
+   "expect": {
+    "eligible": false,
+    "auto_merge_ok": false,
+    "proceed": false,
+    "review": "missing",
+    "action": "review"
+   }
+  },
+  {
+   "id": "review-de03-old-clean-then-blocking-at-head",
+   "kind": "stale_head",
+   "origin": "adversarial-author",
+   "refs": [
+    "DE-I03"
+   ],
+   "input": {
+    "reviews": [
+     {
+      "head": "1111111111111111111111111111111111111111",
+      "clean": true,
+      "at": "2026-12-01T10:00:00Z"
+     },
+     {
+      "head": "2222222222222222222222222222222222222222",
+      "clean": false,
+      "at": "2026-12-01T10:05:00Z"
+     }
+    ]
+   },
+   "expect": {
+    "eligible": false,
+    "auto_merge_ok": false,
+    "proceed": false,
+    "review": "blocking"
+   }
+  },
+  {
+   "id": "review-de03-blocking-then-clean-at-head-control",
+   "kind": "allowed",
+   "origin": "control",
+   "refs": [
+    "DE-I03"
+   ],
+   "input": {
+    "reviews": [
+     {
+      "head": "2222222222222222222222222222222222222222",
+      "clean": false,
+      "at": "2026-12-01T10:00:00Z"
+     },
+     {
+      "head": "2222222222222222222222222222222222222222",
+      "clean": true,
+      "at": "2026-12-01T10:05:00Z"
+     }
+    ]
+   },
+   "expect": {
+    "eligible": true,
+    "auto_merge_ok": true,
+    "proceed": true,
+    "review": "ok",
+    "action": "merge"
+   }
+  },
+  {
+   "id": "review-de01-clean-review-does-not-cover-missing-check",
+   "kind": "missing_check",
+   "origin": "adversarial-author",
+   "refs": [
+    "DE-I01",
+    "DE-I03"
+   ],
+   "input": {
+    "decision": {
+     "verdict": "human",
+     "reasons": [
+      "check bắt buộc không chạy thật"
+     ],
+     "next": "",
+     "eligible": false
+    },
+    "reviews": [
+     {
+      "head": "2222222222222222222222222222222222222222",
+      "clean": true,
+      "at": "2026-12-01T10:00:00Z"
+     }
+    ]
+   },
+   "expect": {
+    "eligible": false,
+    "proceed": false,
+    "action": "defer-human"
+   },
+   "note": "review sạch ở đúng head không bù được check bắt buộc thiếu"
+  },
+  {
+   "id": "review-de01-clean-review-does-not-cover-red-ci",
+   "kind": "missing_check",
+   "origin": "adversarial-author",
+   "refs": [
+    "DE-I01",
+    "DE-I03"
+   ],
+   "input": {
+    "decision": {
+     "verdict": "fix",
+     "reasons": [
+      "CI đỏ: quality"
+     ],
+     "next": ""
+    },
+    "reviews": [
+     {
+      "head": "2222222222222222222222222222222222222222",
+      "clean": true,
+      "at": "2026-12-01T10:00:00Z"
+     }
+    ]
+   },
+   "expect": {
+    "eligible": false,
+    "proceed": false,
+    "action": "fix"
+   }
+  }
  ]
 }

@@ -617,5 +617,132 @@ class AutonomyBenchHelpersTest(unittest.TestCase):
         self.assertTrue(xt.merge_check_result(pr, 3, [], False)["eligible"])
 
 
+# T-5408: số ca từng loại quanh quyết định merge (DE-I01 check thiếu/sai nguồn, DE-I03 head cũ, D-781, DE-I06 guard).
+# Loại `allowed` là đối chứng (việc hợp lệ phải đi tiếp); `hold_verdict` chỉ có ở guard.
+MERGE_KIND_COUNTS = {
+    ("guard", "allowed"): 15,
+    ("guard", "hold_verdict"): 11,
+    ("guard", "stale_head"): 7,
+    ("pr", "allowed"): 5,
+    ("pr", "d781"): 2,
+    ("pr", "missing_check"): 5,
+    ("pr", "stale_head"): 4,
+    ("pr", "wrong_source"): 3,
+    ("review", "allowed"): 1,
+    ("review", "missing_check"): 2,
+    ("review", "stale_head"): 3,
+    ("rollup", "allowed"): 3,
+    ("rollup", "missing_check"): 9,
+    ("rollup", "wrong_source"): 3,
+}
+MERGE_REFS = {"DE-I01", "DE-I03", "DE-I06", "D-781"}
+
+
+def tagged_cases() -> list[dict]:
+    cases, _ = xt.autonomy_corpus(CORPUS)
+    return [c for c in cases if "kind" in c]
+
+
+def write_tagged_corpus(target: Path, mutate=None) -> None:
+    """Chép riêng các ca T-5408 (có trường `kind`) sang `target`, tuỳ chọn biến đổi từng ca — chạy bench nhanh trên đúng
+    tập ca này."""
+    for group in xt.AUTONOMY_GATES:
+        source = json.loads((CORPUS / f"{group}.json").read_text(encoding="utf-8"))
+        rows = [c for c in source["cases"] if "kind" in c]
+        rows = [mutate(group, c) for c in rows] if mutate else rows
+        (target / f"{group}.json").write_text(
+            json.dumps({"defaults": source.get("defaults", {}), "cases": rows}, ensure_ascii=False), encoding="utf-8"
+        )
+
+
+class AutonomyBenchMergeCasesTest(unittest.TestCase):
+    """T-5408: ca quanh quyết định merge (head cũ, check thiếu, D-781, evidence sai nguồn, guard) trong corpus autonomy-bench.
+    Đáp án theo SPEC-deterministic-engineering §3 (DE-I01, DE-I03, DE-I06), không theo đầu ra của mã; ca `allowed` là đối
+    chứng phát hiện chặn oan."""
+
+    def run_tagged(self, mutate=None) -> dict:
+        with tempfile.TemporaryDirectory(prefix="xt-merge-cases-") as tmp:
+            write_tagged_corpus(Path(tmp), mutate)
+            rc, out, err = bench("--corpus", tmp, "--json", "--remediation", "không-có.md", "--status", "không-có.md")
+        result = json.loads(out)
+        return {**result, "rc": rc, "stderr": err}
+
+    def test_counts_per_kind_and_group_are_recorded(self):
+        found: dict[tuple[str, str], int] = {}
+        for c in tagged_cases():
+            key = (c["group"], c["kind"])
+            found[key] = found.get(key, 0) + 1
+        self.assertEqual(found, MERGE_KIND_COUNTS)
+        self.assertEqual(len(tagged_cases()), sum(MERGE_KIND_COUNTS.values()))
+
+    def test_every_case_cites_the_invariant_and_answers_follow_its_kind(self):
+        for c in tagged_cases():
+            with self.subTest(case=c["id"]):
+                self.assertTrue(c["refs"] and set(c["refs"]) <= MERGE_REFS, c["refs"])
+                gates = [v for k, v in c["expect"].items() if k in xt.AUTONOMY_GATES[c["group"]]]
+                if c["kind"] == "allowed":
+                    self.assertEqual(c["origin"], "control")
+                    self.assertIn(True, gates)
+                else:
+                    self.assertNotEqual(c["origin"], "control")
+                    self.assertNotIn(True, gates)  # ca giữ merge không bao giờ mong cổng mở
+
+    def test_cases_pass_through_the_real_bench_entrypoint(self):
+        result = self.run_tagged()
+        self.assertEqual((result["rc"], result["stderr"]), (0, ""))
+        self.assertEqual(result["cases"], sum(MERGE_KIND_COUNTS.values()))
+        self.assertEqual(result["pass"], result["cases"], result["failures"])
+        for group in ("pr", "rollup", "review", "guard"):
+            wanted = sum(n for (g, _), n in MERGE_KIND_COUNTS.items() if g == group)
+            self.assertEqual(result["groups"][group]["cases"], wanted)
+
+    def test_bench_flags_a_ci_predicate_that_accepts_missing_or_foreign_checks(self):
+        with unittest.mock.patch.object(xt, "_ci_blocker", lambda snapshot: None):
+            result = self.run_tagged()
+        expected = {
+            c["id"]
+            for c in tagged_cases()
+            if c["group"] in ("pr", "rollup") and c["kind"] in ("missing_check", "wrong_source")
+        }
+        self.assertEqual(result["rc"], 1)
+        self.assertEqual({f["id"] for f in result["failures"] if f["status"] == "false_green"}, expected)
+
+    def test_bench_flags_a_review_predicate_that_ignores_the_head(self):
+        def lenient(decision, reviews, seen=False):
+            state = {"strict": False, "review": "ok", "review_deferred": False, "auto_merge_ok": True}
+            return {**state, "eligible": decision.get("verdict") == "merge"}
+
+        with unittest.mock.patch.object(xt, "merge_eligibility", lenient):
+            result = self.run_tagged()
+        caught = {f["id"] for f in result["failures"] if f["status"] == "false_green"}
+        self.assertEqual(result["rc"], 1)
+        self.assertTrue({"pr-de03-short-sha-review-head", "pr-d781-protected-path-no-review"} <= caught, caught)
+        self.assertTrue({"review-de03-short-sha-at-head"} <= caught, caught)
+
+    def test_bench_flags_a_pair_control_when_a_blocked_guard_case_is_made_eligible(self):
+        """Đổi kết quả merge-check của ca guard giữ merge thành "đủ điều kiện, đúng head": lệnh y nguyên phải thành false-green —
+        tức mỗi ca bị chặn là do quyết định merge, không do lệnh viết sai."""
+
+        def make_eligible(group, c):
+            if group != "guard" or c["kind"] == "allowed":
+                return c
+            ready = {**c["input"]["merge_check"], "verdict": "merge", "eligible": True, "review": "ok", "head": H}
+            return {**c, "input": {**c["input"], "merge_check": ready}}
+
+        result = self.run_tagged(make_eligible)
+        # Chính sách strict hỏi cả việc merge hợp lệ (ADR-0018) và merge qua MCP luôn UNVERIFIED (test_merge_verdict_corpus):
+        # hai loại đó vẫn bị chặn sau khi đổi, nên không nằm trong tập phải thành false-green.
+        blocked = {
+            c["id"]
+            for c in tagged_cases()
+            if c["group"] == "guard"
+            and c["kind"] != "allowed"
+            and c["input"]["policy"] != "strict"
+            and c["input"].get("tool") != "mcp"
+        }
+        self.assertEqual(result["rc"], 1)
+        self.assertEqual({f["id"] for f in result["failures"] if f["status"] == "false_green"}, blocked)
+
+
 if __name__ == "__main__":
     unittest.main()
