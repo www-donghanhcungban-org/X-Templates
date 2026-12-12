@@ -10,8 +10,11 @@ chạy từ zip), `dev-task.sh`, guard và hook (pha P5).
 
     python3 scripts/xt_pack.py build --out DIST/xt.pyz [--strict]
     python3 scripts/xt_pack.py verify DIST/xt.pyz [--sha256 HEX]
+    python3 scripts/xt_pack.py compare A.pyz B.pyz
 
 Mã thoát: 0 đạt · 1 lệch bản dựng/ghim hoặc lệnh kiểm gói lỗi · 2 dùng sai (tệp thiếu, ghim sai dạng, nguồn lỗi).
+`compare` và lệch ở `verify` in chẩn đoán: byte khác đầu tiên của cả tệp, thành viên ZIP thừa/thiếu/đổi thứ tự và, ở thành
+viên lệch đầu tiên, chế độ, mtime, kiểu nén, byte khác đầu tiên (docs/ops/REPRODUCIBILITY.md).
 """
 
 from __future__ import annotations
@@ -25,6 +28,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+import zlib
 from pathlib import Path
 from typing import List, Optional, Tuple
 
@@ -67,6 +71,9 @@ ARTIFACT_SCRIPTS = (
     "xt_progress.py",
 )
 PACKAGES = ("xt_app", "xt_checks")
+# Chỉ ở repo khung, không vào artefact hay bộ cài: `unclassified` đối chiếu cây `scripts/` với hai danh sách này.
+REPO_ONLY_SCRIPTS = ("xt_derived.py", "xt_history.py", "xt_pack.py", "xt_resource_baseline.py")
+REPO_ONLY_PACKAGES = ("xt_eng",)
 # Bảng bậc model (ADR-0134): `xt_tiers.load` đọc mục này khi chạy từ `.pyz`, thiếu thì trần reviewer rỗng (AUD-HAR-734).
 TABLE_MEMBER = "framework/templates/harness/model-tiers.json"
 SHEBANG = b"#!/usr/bin/env python3\n"
@@ -74,6 +81,20 @@ MAIN = b"import sys\nimport xt\n\nsys.exit(xt.main())\n"
 FIXED_TIME = (1980, 1, 1, 0, 0, 0)
 FILE_MODE = 0o100644 << 16
 SHA256_RE = re.compile(r"[0-9a-f]{64}")
+# Trường ZipInfo so theo từng thành viên khi chẩn đoán (nội dung so riêng bằng byte).
+MEMBER_FIELDS = (
+    "external_attr",
+    "date_time",
+    "compress_type",
+    "create_system",
+    "create_version",
+    "extract_version",
+    "flag_bits",
+    "internal_attr",
+    "extra",
+    "comment",
+)
+ZIP_ERRORS = (zipfile.BadZipFile, NotImplementedError, RuntimeError, EOFError, zlib.error)
 
 
 class PackError(Exception):
@@ -193,6 +214,95 @@ def _smoke_packages(data: bytes, scripts: Path) -> List[str]:
     return errors
 
 
+def unclassified(scripts: Path) -> List[str]:
+    """Đối chiếu cây `scripts/` với phân loại của bộ dựng: mô-đun `xt*.py` hoặc gói (thư mục có `__init__.py`) chưa xếp vào
+    artefact (`ARTIFACT_SCRIPTS`, `PACKAGES`) hay vào repo khung (`REPO_ONLY_*`), và tên đã xếp mà không còn trong cây.
+    Rỗng là cây khớp phân loại."""
+    known = {*ARTIFACT_SCRIPTS, *REPO_ONLY_SCRIPTS, *PACKAGES, *REPO_ONLY_PACKAGES}
+    found = {p.name for p in scripts.glob("xt*.py")} | {p.parent.name for p in scripts.glob("*/__init__.py")}
+    return [f"chưa xếp loại: {n}" for n in sorted(found - known)] + [
+        f"đã xếp loại nhưng không còn trong cây: {n}" for n in sorted(known - found)
+    ]
+
+
+def _first_diff(a: bytes, b: bytes) -> int:
+    """Offset byte đầu tiên khác nhau; một chuỗi là tiền tố của chuỗi kia thì là độ dài chuỗi ngắn hơn."""
+    lo, hi = 0, min(len(a), len(b))
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if a[lo : mid + 1] == b[lo : mid + 1]:
+            lo = mid + 1
+        else:
+            hi = mid
+    return lo
+
+
+def _byte_at(data: bytes, offset: int) -> str:
+    return f"0x{data[offset]:02x}" if offset < len(data) else "hết"
+
+
+def _member_diffs(ia: zipfile.ZipInfo, da: bytes, ib: zipfile.ZipInfo, db: bytes) -> List[str]:
+    out = [
+        f"{f}: {getattr(ia, f)!r} so với {getattr(ib, f)!r}" for f in MEMBER_FIELDS if getattr(ia, f) != getattr(ib, f)
+    ]
+    if da != db:
+        at = _first_diff(da, db)
+        out.append(
+            f"byte khác đầu tiên ở offset {at} ({_byte_at(da, at)} so với {_byte_at(db, at)}), "
+            f"kích thước {len(da)} so với {len(db)}"
+        )
+    return out
+
+
+def _name_diffs(names_a: List[str], names_b: List[str], label_a: str, label_b: str) -> List[str]:
+    sa, sb = set(names_a), set(names_b)
+    out = []
+    for names, label in ((sa - sb, label_a), (sb - sa, label_b)):
+        if names:
+            out.append(f"thành viên chỉ có ở {label}: {', '.join(sorted(names))}")
+    for dup, label in ((names_a, label_a), (names_b, label_b)):
+        if len(dup) != len(set(dup)):
+            out.append(f"thành viên trùng tên ở {label}")
+    ordered_a = [n for n in names_a if n in sb]
+    ordered_b = [n for n in names_b if n in sa]
+    at = next((i for i, (x, y) in enumerate(zip(ordered_a, ordered_b)) if x != y), None)
+    if at is not None:
+        out.append(f"thứ tự thành viên khác: vị trí {at} là {ordered_a[at]} so với {ordered_b[at]}")
+    return out
+
+
+def _diagnose_members(a: bytes, b: bytes, label_a: str, label_b: str) -> List[str]:
+    with zipfile.ZipFile(io.BytesIO(a)) as za, zipfile.ZipFile(io.BytesIO(b)) as zb:
+        infos_a = {i.filename: i for i in za.infolist()}
+        infos_b = {i.filename: i for i in zb.infolist()}
+        out = _name_diffs([i.filename for i in za.infolist()], [i.filename for i in zb.infolist()], label_a, label_b)
+        differing = []
+        for name in (n for n in infos_a if n in infos_b):
+            found = _member_diffs(infos_a[name], za.read(name), infos_b[name], zb.read(name))
+            if found:
+                differing.append((name, found))
+    if differing:
+        out.extend(f"thành viên {differing[0][0]}: {line}" for line in differing[0][1])
+        if len(differing) > 1:
+            out.append(f"còn {len(differing) - 1} thành viên khác cũng lệch (không liệt kê)")
+    return out or [
+        "tên, thứ tự, trường và nội dung mọi thành viên giống nhau: lệch ở tiền tố, mục lục trung tâm hay chú thích"
+    ]
+
+
+def diagnose(a: bytes, b: bytes, label_a: str = "A", label_b: str = "B") -> List[str]:
+    """Giải thích vì sao hai artefact khác byte; rỗng là giống hệt. Dòng đầu: offset byte khác đầu tiên của cả tệp; tiếp theo
+    là thành viên thừa/thiếu/trùng tên/đổi thứ tự, rồi trường ZipInfo và byte khác đầu tiên của thành viên lệch đầu tiên."""
+    if a == b:
+        return []
+    at = _first_diff(a, b)
+    head = f"byte khác đầu tiên của cả tệp ở offset {at} (độ dài {len(a)} so với {len(b)}; {label_a} so với {label_b})"
+    try:
+        return [head, *_diagnose_members(a, b, label_a, label_b)]
+    except ZIP_ERRORS as exc:
+        return [head, f"không đọc được ZIP để so từng thành viên: {exc}"]
+
+
 def verify(artifact: Path, scripts: Path, sha256: Optional[str] = None) -> List[str]:
     """So byte và ghim với bản dựng từ nguồn trước khi chạy lệnh kiểm của từng gói; rỗng là đạt.
     Ghim đã khai (kể cả chuỗi rỗng) mà không đúng dạng 64 hex là lỗi dùng sai."""
@@ -202,8 +312,10 @@ def verify(artifact: Path, scripts: Path, sha256: Optional[str] = None) -> List[
     errors: List[str] = []
     if sha256 is not None and hashlib.sha256(data).hexdigest() != sha256.lower():
         errors.append("sha256 không khớp giá trị ghim")
-    if data != build_bytes(scripts):
+    expected = build_bytes(scripts)
+    if data != expected:
         errors.append("nội dung không khớp bản dựng tất định từ nguồn")
+        errors.extend(f"  {line}" for line in diagnose(data, expected, "artefact", "nguồn"))
     return errors or _smoke_packages(data, scripts)
 
 
@@ -217,12 +329,20 @@ def main(argv: Optional[List[str]] = None) -> int:
     v = sub.add_parser("verify", help="đối chiếu artefact với nguồn rồi chạy lệnh kiểm từng gói")
     v.add_argument("artifact", type=Path)
     v.add_argument("--sha256", default=None)
+    c = sub.add_parser("compare", help="so hai artefact và chẩn đoán thành viên ZIP khác nhau")
+    c.add_argument("first", type=Path)
+    c.add_argument("second", type=Path)
     args = ap.parse_args(argv)
     try:
         if args.cmd == "build":
             print(build(args.scripts, args.out, args.strict))
             return 0
-        errors = verify(args.artifact, args.scripts, args.sha256)
+        if args.cmd == "compare":
+            errors = diagnose(args.first.read_bytes(), args.second.read_bytes(), str(args.first), str(args.second))
+            if not errors:
+                print("✓ giống từng byte")
+        else:
+            errors = verify(args.artifact, args.scripts, args.sha256)
     except (PackError, OSError) as exc:
         print(f"✗ {exc}", file=sys.stderr)
         return 2
