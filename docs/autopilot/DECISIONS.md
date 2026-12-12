@@ -2598,3 +2598,10 @@
 - Chọn: Ghi 🟢 mở: G5 chấp nhận để sau T-5258, G3 ghi SPEC §10 sau pilot; G1/G2 giữ chủ T-5257/T-5258 (GapTest đỏ khi tick)
 - Lý do (tiêu chí chất lượng cuối): Nhỏ, đảo ngược được: đổi giao ước canary ảnh hưởng dự án đích và SPEC-l4-canary, thuộc task riêng; GapTest bảo đảm khoảng trống không bị quên.
 - Đường lùi: Mở task mở rộng giao ước canary
+
+### D-835 · 2026-12-12T23:52:29+00:00 · T-5417: G1 (khi không đọc được actions/runs), G4 (không required), G6a (ruleset không strict) vẫn hở sau khi chặn G3a. Chặn thêm ngay hay ghi khoảng trống có chủ?
+
+- Phương án: (1) Ghi khoảng trống có chủ (AUD-HAR-617/618 giữ chấp nhận có hạn D-663, 620 mở), test tripwire test_gap_cases_still_open buộc chuyển sang enforced khi sửa; G3a chặn ngay · (2) Chặn G1 bản đỏ thắng, G4 trả human, G6a chặn ở pr next ngay trong task này
+- Chọn: Ghi khoảng trống có chủ (AUD-HAR-617/618 giữ chấp nhận có hạn D-663, 620 mở), test tripwire test_gap_cases_still_open buộc chuyển sang enforced khi sửa; G3a chặn ngay
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn nhưng giữ đường lùi: mỗi cách chặn đổi hành vi dự án đích hoặc trái ADR-0034 (G6a), sửa xt.py và test_merge ngoài phạm vi, và G1 làm chặn oan kiểu #58 khi token thiếu quyền actions:read; repo khung có 5 check bắt buộc và strict nên chưa dính. T-5423 quyết lại khi nối vào cổng.
+- Đường lùi: Mở task chặn G1/G4/G6a có ADR (G6a) và cắt bản cho dự án đích
