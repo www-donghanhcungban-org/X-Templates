@@ -17,7 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
-import xt
+import xt_mutate as mu
 
 FAKE_GUARD = '''
 def decide(x):
@@ -102,7 +102,7 @@ class MutateGuardTest(unittest.TestCase):
         return subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=300)
 
     def test_sites_only_inside_target_functions(self):
-        m = xt.GuardMutator(["decide", "policy"])
+        m = mu.GuardMutator(["decide", "policy"])
         m.visit(ast.parse(FAKE_GUARD))
         # decide: `not`, 'deny', Eq, IsNot, And, '', 'ask'; policy: 'deny', In, Or — `0 < n < 2` (hai phép so), `-1`,
         # chữ không phải quyết định ('khác', 'ok', docstring) và mọi thứ trong other() không đột biến
@@ -149,7 +149,7 @@ class MutateGuardTest(unittest.TestCase):
         self.assertIn("persist-credentials: false", body)
 
     def test_default_targets_exist_in_real_guard(self):
-        m = xt.GuardMutator(xt.MUTATE_FUNCS)
+        m = mu.GuardMutator(mu.MUTATE_FUNCS)
         m.visit(ast.parse((ROOT / ".claude" / "hooks" / "guard.py").read_text(encoding="utf-8")))
         self.assertGreater(len(m.sites), 20)
 
