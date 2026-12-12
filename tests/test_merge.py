@@ -6153,3 +6153,55 @@ class MergeRequiredEvidenceTest(unittest.TestCase):
         snapshot["requiredChecks"] = []
         rc, out, _ = run_main("merge-check", "--pr-json", "-", "--json", stdin=json.dumps(snapshot))
         self.assertEqual((rc, json.loads(out)["verdict"]), (0, "merge"))
+
+
+class RequiredConclusionTableTest(unittest.TestCase):
+    """T-5408 (DE-I01): bảng trạng thái của check bắt buộc ở lớp REST. Đáp án theo tập giá trị GitHub công bố cho
+    `conclusion` của check run (cộng `startup_failure` của workflow) và `state` của status: chỉ `success` là bằng chứng; mọi
+    trạng thái khác giữ merge (đỏ → fix, chưa xong → wait, huỷ/bỏ qua/trung lập/cũ → human). Số ca: 1 đối chứng success +
+    4 đỏ + 4 không chạy thật (mỗi kiểu chữ), 5 đang chạy, 2 vắng, 5 trạng thái status."""
+
+    REQUIRED = [{"context": "quality"}]
+    RED = ("failure", "timed_out", "action_required", "startup_failure")
+    NOT_RUN = ("neutral", "cancelled", "skipped", "stale")
+    RUNNING = ("queued", "in_progress", "waiting", "requested", "pending")
+
+    def blocker(self, runs: list[dict], statuses: list[dict] | None = None):
+        rollup = xt.rest_rollup(runs, statuses or [])
+        return xt._ci_blocker({"statusCheckRollup": rollup, "requiredChecks": self.REQUIRED})
+
+    @staticmethod
+    def check_run(status: str, conclusion: str | None, name: str = "quality") -> dict:
+        return {"name": name, "status": status, "conclusion": conclusion}
+
+    def test_only_success_of_the_required_check_is_evidence(self):
+        for style in (str.lower, str.upper):  # REST chữ thường, GraphQL chữ hoa: cùng một đáp án
+            with self.subTest(style=style.__name__):
+                done = style("completed")
+                self.assertIsNone(self.blocker([self.check_run(done, style("success"))]))
+                for conclusion in self.RED:
+                    self.assertEqual(self.blocker([self.check_run(done, style(conclusion))])[0], "fix", conclusion)
+                for conclusion in self.NOT_RUN:
+                    other = self.check_run(
+                        done, style("success"), "tests"
+                    )  # check phụ xanh không thay được check bắt buộc
+                    found = self.blocker([self.check_run(done, style(conclusion)), other])
+                    self.assertEqual(found[0], "human", conclusion)
+
+    def test_running_required_check_waits_even_when_others_are_green(self):
+        green = self.check_run("completed", "success", "tests")
+        for status in self.RUNNING:
+            with self.subTest(status):
+                self.assertEqual(self.blocker([self.check_run(status, None), green])[0], "wait")
+
+    def test_required_check_that_never_appeared_needs_a_human(self):
+        self.assertEqual(self.blocker([self.check_run("completed", "success", "tests")])[0], "human")
+        self.assertEqual(self.blocker([])[0], "human")
+
+    def test_status_context_states(self):
+        legacy = {"context": "quality"}
+        self.assertIsNone(self.blocker([], [{**legacy, "state": "success"}]))
+        for state in ("failure", "error"):
+            self.assertEqual(self.blocker([], [{**legacy, "state": state}])[0], "fix", state)
+        for state in ("pending", "expected"):
+            self.assertEqual(self.blocker([], [{**legacy, "state": state}])[0], "wait", state)

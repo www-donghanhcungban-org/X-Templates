@@ -376,6 +376,41 @@ class MergeQueueTests(TestCase):
         self.assertEqual(self.before_action("update"), "")
         self.assertIn("cổng vừa đổi", self.before_action("update"))
 
+    def test_before_action_head_must_be_the_exact_current_head(self):
+        """T-5408 (DE-I01/DE-I03): head của bước đã quyết (`pr next`) phải trùng đủ 40 ký tự thường với head PR đọc lại ngay
+        trước merge. Head cũ, tiền tố ngắn, chữ hoa, thừa/thiếu ký tự, kiểu sai đều bị giữ; head đúng (đối chứng) đi tiếp."""
+        live = "ab" * 20  # có chữ cái để biến thể chữ hoa khác bản gốc
+
+        stale = {
+            "head cũ": sha(1),
+            "tiền tố ngắn": live[:7],
+            "chữ hoa": live.upper(),
+            "thừa một ký tự": live + "0",
+            "thiếu một ký tự": live[:-1],
+            "có khoảng trắng": f" {live}",
+            "rỗng": "",
+            "kiểu số": OURS,
+        }
+        # PR đọc lại (như `_pr_rest`) mang ý định merge ghim đúng head hiện tại `live`
+        self.rows[OURS] = details(headRefOid=live, live_intent={**self.ours["live_intent"], "expected_head": live})
+        for name, head in stale.items():
+            with self.subTest(name):
+                self.assertIn("head đổi", queue.before_action(self.host, {**self.out, "head": head}, REPO, "main"))
+        self.assertEqual(queue.before_action(self.host, {**self.out, "head": live}, REPO, "main"), "")  # đối chứng
+
+    def test_before_action_holds_every_verdict_that_is_not_the_planned_action(self):
+        """Đã định `merge` nhưng đọc lại thấy verdict khác (CI đổi, cần người, cần sửa, tụt nhánh, đã đóng) → giữ; đối chứng
+        `merge` giữ nguyên thì đi tiếp. Chỉ `update` mới đi tiếp khi bước đã định là `update`."""
+        for verdict in ("wait", "human", "fix", "update", "review", "closed"):
+            with self.subTest(verdict):
+                self.rows[OURS] = details(case=verdict)
+                self.assertIn("cổng vừa đổi", self.before_action())
+        self.rows[OURS] = details(case="merge")
+        self.assertEqual(self.before_action(), "")
+        self.rows[OURS] = details(case="update")
+        self.assertEqual(self.before_action("update"), "")
+        self.assertIn("cổng vừa đổi", self.before_action("merge"))
+
     def test_event_advances_only_after_confirmed_merge_and_to_one_candidate(self):
         self.rows.update(
             {
