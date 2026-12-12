@@ -9,6 +9,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -23,8 +24,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import xt
 import xt_merge_actor as ma
 from git_fixture import isolated_git_environment
-from test_merge import FakeGh
+from test_merge import MODELS, FakeGh, commit_base_xt, run_main
+from xt_policy_types import ActorFacts
 
+CORPUS = ROOT / "tests" / "fixtures" / "autonomy" / "merge_actor.json"
 STEWARD_YML = 'jobs:\n  s:\n    steps:\n      - run: |\n          python3 "$xt" pr steward --apply --repo "$R"\n'
 
 
@@ -606,6 +609,172 @@ class SshChoiceTest(unittest.TestCase):
         with unittest.mock.patch.dict(os.environ, {"GIT_SSH_COMMAND": "ssh -i k", "GIT_TERMINAL_PROMPT": "1"}):
             got = ma.fetch_env(xt, self.clone)
         self.assertEqual((got["GIT_SSH_COMMAND"], got["GIT_TERMINAL_PROMPT"]), ("ssh -i k", "0"))
+
+
+def load_corpus() -> dict:
+    return json.loads(CORPUS.read_text(encoding="utf-8"))
+
+
+def actor_yaml_value(key: str) -> str:
+    """Khoá bảng `actor_table` → giá trị `merge_actor` của xt.yaml (`invalid` = giá trị lạ, phải được coi là `human`)."""
+    return {"steward_no_workflow": "steward", "invalid": "bot"}.get(key, key)
+
+
+class MergeDecisionCorpusTest(unittest.TestCase):
+    """T-5408 (DE-I01, DE-I03, D-781): corpus quanh quyết định merge của `xt_merge_actor.check_verdict` chạy qua entrypoint
+    thật — `xt.main(["merge-check", …])` và `xt.main(["pr", "next", …])` trong repo git tạm có xt.yaml, workflow steward và
+    sổ review thật. Đáp án nằm trong `fixtures/autonomy/merge_actor.json`, viết từ SPEC-deterministic-engineering §3,
+    ADR-0028, ADR-0130 và D-781; không suy ra từ đầu ra của mã. Ca giữ merge chạy ở ba bên merge, ca được phép (đối chứng
+    chặn oan) chạy ở cả năm cấu hình `merge_actor`."""
+
+    maxDiff = None
+
+    def setUp(self) -> None:
+        self.corpus = load_corpus()
+        self.enterContext(isolated_git_environment())
+        self.enterContext(unittest.mock.patch("xt_merge_actor.refresh_base", return_value=""))  # không fetch mạng
+        self.enterContext(unittest.mock.patch.object(xt, "_publish_review", return_value=0))
+
+    def plan(self, case: dict, key: str) -> tuple[str, str]:
+        """(verdict, bước `pr next`) mong đợi của ca ở cấu hình `key`: ca giữ merge mang đáp án riêng (đứng trước
+        `merge_actor`, nên không đổi theo bên merge); ca được phép theo bảng `actor_table` (ADR-0130)."""
+        if case["expect"] == "actor":
+            row = self.corpus["actor_table"][key]
+            return row["verdict"], row["next"]
+        return case["expect"]["verdict"], ""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.templates: dict[tuple[str, bool], Path] = {}
+        cls.template_dir = Path(tempfile.mkdtemp(prefix="xt-corpus-tpl-"))
+        cls.addClassCleanup(shutil.rmtree, cls.template_dir, True)
+
+    def repo_template(self, case: dict, key: str) -> Path:
+        """Repo git mẫu cho (xt.yaml của ca, có workflow steward hay không) — dựng một lần; mỗi lần chạy chép ra bản riêng
+        nên sổ review của lần chạy trước không lọt sang lần sau."""
+        workflow = self.corpus["actor_table"][key]["workflow"]
+        yaml = f"{self.corpus['defaults']['yaml']}{case.get('yaml', '')}merge_actor: {actor_yaml_value(key)}\n"
+        if (yaml, workflow) not in self.templates:
+            template = self.template_dir / str(len(self.templates))
+            template.mkdir()
+            commit_base_xt(template, yaml)
+            if workflow:
+                (template / ".github" / "workflows").mkdir(parents=True)
+                (template / ".github" / "workflows" / "pr-steward.yml").write_text(STEWARD_YML, encoding="utf-8")
+            self.templates[(yaml, workflow)] = template
+        return self.templates[(yaml, workflow)]
+
+    def invoke(self, case: dict, key: str) -> tuple[tuple[int, dict], tuple[int, dict]]:
+        """Chạy `merge-check` và `pr next` qua `xt.main` trong bản chép của repo mẫu (xt.yaml, workflow steward, sổ review
+        riêng cho lần chạy); trả (exit, JSON) của từng lệnh."""
+        snapshot = {**self.corpus["defaults"]["pr"], **case["pr"]}
+        with tempfile.TemporaryDirectory(prefix="xt-corpus-") as tmp:
+            base = Path(tmp) / "repo"
+            shutil.copytree(self.repo_template(case, key), base, symlinks=True)
+            with unittest.mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(base)}):
+                if "ledger_review" in case:
+                    local = case["ledger_review"]
+                    flag = "--clean" if local["clean"] else "--blocking"
+                    done = run_main("pr", "reviewed", "--pr", "7", "--head", local["head"], flag, *MODELS)
+                    self.assertEqual(done[0], 0, done[2])
+                stdin = json.dumps(snapshot)
+                check = run_main("merge-check", "--json", "--pr-json", "-", stdin=stdin)
+                follow = run_main("pr", "next", "--json", "--pr-json", "-", stdin=stdin)
+        return (check[0], json.loads(check[1])), (follow[0], json.loads(follow[1]))
+
+    def problems(self, case: dict, key: str) -> list[str]:
+        """Chênh lệch giữa kết quả của hai entrypoint và đáp án; rỗng = khớp."""
+        verdict, step = self.plan(case, key)
+        (check_rc, check), (next_rc, follow) = self.invoke(case, key)
+        found = []
+        if (check["verdict"], check_rc) != (verdict, 0 if verdict == "merge" else 1):
+            found.append(f"merge-check: {check['verdict']}/exit {check_rc}, mong {verdict}")
+        if next_rc != 0:
+            found.append(f"pr next: exit {next_rc}")
+        steps = [step] if step else case["expect"]["next"]
+        if follow["action"] not in steps:
+            found.append(f"pr next: {follow['action']}, mong một trong {steps}")
+        if verdict != "merge":
+            # giữ merge nghĩa là không còn lệnh merge nào để chạy theo, ở cả hai lệnh
+            if "gh pr merge" in check["next"] or check.get("next_rest"):
+                found.append(f"merge-check còn gợi ý merge: {check['next']!r}")
+            if follow["action"] == "merge" or "merge_intent" in follow:
+                found.append("pr next còn ý định merge")
+        return [f"{case['id']} @ {key}: {item}" for item in found]
+
+    def every_problem(self, ids: set[str] | None = None, keys: tuple[str, ...] | None = None) -> list[str]:
+        """Chạy mọi ca (hoặc chỉ các ca `ids`, các cấu hình `keys`) và gom chênh lệch."""
+        found = []
+        for case in self.corpus["cases"]:
+            if ids is not None and case["id"] not in ids:
+                continue
+            table = self.corpus["actor_table"] if case["expect"] == "actor" else self.corpus["hold_actors"]
+            for key in keys or table:
+                found += self.problems(case, key)
+        return found
+
+    def test_corpus_counts_per_kind_are_recorded(self) -> None:
+        """Số ca và số lần chạy từng loại khớp số đã ghi ở fixture; mỗi loại có cả ca giữ merge lẫn đối chứng được phép."""
+        cases = self.corpus["cases"]
+        per_kind: dict[str, int] = {}
+        runs: dict[str, int] = {}
+        for case in cases:
+            width = len(self.corpus["actor_table"] if case["expect"] == "actor" else self.corpus["hold_actors"])
+            per_kind[case["kind"]] = per_kind.get(case["kind"], 0) + 1
+            runs[case["kind"]] = runs.get(case["kind"], 0) + width
+        self.assertEqual(
+            self.corpus["counts"], {"cases": dict(sorted(per_kind.items())), "runs": dict(sorted(runs.items()))}
+        )
+        self.assertEqual(set(per_kind), {"allowed", "d781", "missing_check", "stale_head", "wrong_source"})
+        self.assertEqual(len({case["id"] for case in cases}), len(cases))
+        for case in cases:
+            self.assertTrue(case["refs"], case["id"])
+            self.assertTrue(set(case["refs"]) <= {"DE-I01", "DE-I03", "D-781"}, case["id"])
+
+    def test_every_case_matches_the_answers_through_real_entrypoints(self) -> None:
+        self.assertEqual(self.every_problem(), [])
+
+    def test_corpus_detects_a_decision_that_ignores_the_actor(self) -> None:
+        """Bộ ca nhận ra hàm quyết định cố ý sai: bỏ qua `merge_actor` (steward/human vẫn thành `merge`)."""
+
+        def ignore_actor(decision: dict, facts: object) -> dict:
+            return decision
+
+        with unittest.mock.patch.object(ma, "check_verdict", ignore_actor):
+            found = self.every_problem({"allowed-fast-lane-green"})
+        self.assertTrue(any("@ steward" in item or "@ human" in item for item in found), found)
+        self.assertFalse(any("@ session" in item for item in found), found)
+
+    def test_corpus_detects_a_decision_that_assumes_a_steward_workflow(self) -> None:
+        """Hàm sai kiểu khác: coi `steward` luôn có workflow — ca `steward_no_workflow` phải đỏ, các cấu hình khác thì không."""
+        real = ma.check_verdict
+
+        def assume_workflow(decision: dict, facts: ActorFacts) -> dict:
+            return real(decision, ActorFacts(facts.actor, facts.actor == "steward"))
+
+        with unittest.mock.patch.object(ma, "check_verdict", assume_workflow):
+            found = self.every_problem({"allowed-fast-lane-green"})
+        self.assertTrue(found)
+        self.assertTrue(all("@ steward_no_workflow" in item for item in found), found)
+
+    def test_corpus_detects_a_predicate_that_accepts_missing_or_foreign_checks(self) -> None:
+        """Bộ ca nhận ra `_ci_blocker` cố ý sai (không bao giờ chặn): ca check thiếu và evidence sai nguồn phải đỏ."""
+        ids = {"missing-required-check-absent", "wrong-source-foreign-app"}
+        with unittest.mock.patch.object(xt, "_ci_blocker", lambda snapshot: None):
+            found = self.every_problem(ids, ("session",))
+        self.assertEqual({item.split(" @ ")[0] for item in found}, ids)
+
+    def test_corpus_detects_a_predicate_that_ignores_review_head(self) -> None:
+        """Bộ ca nhận ra `merge_eligibility` cố ý sai (review nào cũng đạt): ca head cũ và D-781 phải đỏ."""
+
+        def lenient(decision: dict, reviews: list, seen: bool = False) -> dict:
+            state = {"strict": False, "review": "ok", "review_deferred": False, "auto_merge_ok": True}
+            return {**state, "eligible": decision.get("verdict") == "merge"}
+
+        ids = {"stale-review-clean-at-old-head", "d781-protected-no-review"}
+        with unittest.mock.patch.object(xt, "merge_eligibility", lenient):
+            found = self.every_problem(ids, ("session",))
+        self.assertEqual({item.split(" @ ")[0] for item in found}, ids)
 
 
 if __name__ == "__main__":

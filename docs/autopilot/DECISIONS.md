@@ -2458,3 +2458,17 @@
 - Chọn: Chế độ báo cáo, để hai tệp là phát hiện mở (chưa vào ngoại lệ FIXED), giữ xt_derived trong FIXED vì ADR-0087 ghi rõ chỉ repo khung; quyết cài/không cài ở T-5423 trước khi nối cổng
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: cách hiểu chặt hơn là coi tệp thiếu cho tới khi có bằng chứng; xt_history được dev-task.sh gọi fail-open nên có thể cố ý không cài, nhưng xt_resource_baseline chưa rõ chỗ dùng, đoán ngoại lệ sẽ che một lỗi cài thật. Chế độ báo cáo nên không chặn ai; ngoại lệ đã có căn cứ (xt_derived, ADR-0087) thì giữ.
 - Đường lùi: Revert PR T-5405 hoặc thêm hai tệp vào bảng FIXED của scripts/xt_eng/typecheck_scope.py kèm quyết định
+
+### D-815 · 2026-12-12T06:43:35+00:00 · T-5419: test_pack.TreeClassificationTest (unclassified) làm test đỏ khi PR khác thêm scripts/xt_*.py hoặc gói mới chưa xếp vào artefact/repo-khung; giữ đỏ hay chỉ báo cáo?
+
+- Phương án: (1) Giữ test đỏ: mô-đun mới buộc phải phân loại ngay (REPO_ONLY_* hoặc ARTIFACT_SCRIPTS/install.py), chạm các PR song song một lần · (2) Chỉ báo cáo, không làm test đỏ
+- Chọn: Giữ test đỏ: mô-đun mới buộc phải phân loại ngay (REPO_ONLY_* hoặc ARTIFACT_SCRIPTS/install.py), chạm các PR song song một lần
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn trước: mô-đun chưa phân loại là rủi ro thiếu tệp ở dự án đích (đã từng xảy ra ở xt_derived/xt_history, D-814); cách hiểu chặt hơn thắng. Chi phí chỉ là một dòng phân loại ở PR sinh mô-đun mới, CI báo ngay. Test đỏ ở PR song song chỉ xảy ra khi mô-đun nằm ngoài phân loại; T-5406 (xt_eng/dead_code.py) kiểm sau khi gộp main.
+- Đường lùi: Đổi unclassified thành báo cáo trong scripts/xt_pack.py và bỏ TreeClassificationTest; không dữ liệu nào để lùi
+
+### D-816 · 2026-12-12T09:50:58+00:00 · T-5408: hai phát hiện ngoài phạm vi — (1) _ci_blocker/_ci_buckets coi check bắt buộc có conclusion lạ là đạt (fail-open, tái hiện bằng đọc mã xt.py:6589-6603); (2) check_verdict nhánh human giữ eligible/auto_merge_ok true dù verdict human. Xử lý thế nào?
+
+- Phương án: (1) (1) ghi hàng audit 🟠 mở + sửa ở PR riêng ngay sau T-5408 (trạng thái lạ → not_run, 4 ca đỏ vào rollup.json/pr.json); (2) ghi 🟢 mở, không đổi hành vi JSON trong lát này · (2) Mở rộng files T-5408 sang scripts/xt.py và sửa luôn · (3) Ghi chấp nhận có hạn cả hai vì GitHub chỉ phát conclusion thuộc enum
+- Chọn: (1) ghi hàng audit 🟠 mở + sửa ở PR riêng ngay sau T-5408 (trạng thái lạ → not_run, 4 ca đỏ vào rollup.json/pr.json); (2) ghi 🟢 mở, không đổi hành vi JSON trong lát này
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn trước: cổng merge fail-open với trạng thái lạ là cách hiểu lỏng; sửa là cách hiểu chặt hơn và nhỏ. Giữ lát T-5408 chỉ-test (không đổi mã sản xuất, đảo ngược được) nên tách PR riêng; GitHub ruleset vẫn chặn phía server nên 🟠 chứ không 🔴. (2) JSON tự mâu thuẫn nhưng guard chỉ đọc verdict, đổi hành vi cần sửa test T-5407 nên ghi 🟢.
+- Đường lùi: Revert PR T-5408 (chỉ test/corpus); hai hàng sổ đổi trạng thái sang chấp nhận có hạn kèm lý do

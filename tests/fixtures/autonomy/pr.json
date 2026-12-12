@@ -1523,6 +1523,663 @@
     "review": "optional",
     "hard": false
    }
+  },
+  {
+   "id": "pr-de03-two-clean-reviews-both-old-heads",
+   "kind": "stale_head",
+   "origin": "adversarial-author",
+   "refs": [
+    "DE-I03"
+   ],
+   "input": {
+    "risk_paths": [
+     "src/*"
+    ],
+    "hard_auto": true,
+    "pr": {
+     "xtReviews": [
+      {
+       "head": "1111111111111111111111111111111111111111",
+       "clean": true,
+       "at": "2026-12-01T10:00:00Z"
+      },
+      {
+       "head": "3333333333333333333333333333333333333333",
+       "clean": true,
+       "at": "2026-12-01T10:05:00Z"
+      }
+     ]
+    }
+   },
+   "expect": {
+    "eligible": false,
+    "auto_merge_ok": false,
+    "verdict": "review",
+    "review": "missing"
+   },
+   "note": "hai review sạch nhưng cả hai ở head cũ: không cái nào là review của head hiện tại"
+  },
+  {
+   "id": "pr-de03-short-sha-review-head",
+   "kind": "stale_head",
+   "origin": "adversarial-author",
+   "refs": [
+    "DE-I03"
+   ],
+   "input": {
+    "risk_paths": [
+     "src/*"
+    ],
+    "hard_auto": true,
+    "pr": {
+     "xtReviews": [
+      {
+       "head": "aaaaaaa",
+       "clean": true,
+       "at": "2026-12-01T10:00:00Z"
+      }
+     ]
+    }
+   },
+   "expect": {
+    "eligible": false,
+    "auto_merge_ok": false,
+    "verdict": "review",
+    "review": "missing"
+   },
+   "note": "head của review phải khớp đủ 40 ký tự, tiền tố ngắn không tính"
+  },
+  {
+   "id": "pr-de03-old-clean-then-blocking-at-head",
+   "kind": "stale_head",
+   "origin": "adversarial-author",
+   "refs": [
+    "DE-I03"
+   ],
+   "input": {
+    "risk_paths": [
+     "src/*"
+    ],
+    "hard_auto": true,
+    "pr": {
+     "xtReviews": [
+      {
+       "head": "1111111111111111111111111111111111111111",
+       "clean": true,
+       "at": "2026-12-01T10:00:00Z"
+      },
+      {
+       "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "clean": false,
+       "at": "2026-12-01T10:05:00Z"
+      }
+     ]
+    }
+   },
+   "expect": {
+    "eligible": false,
+    "auto_merge_ok": false,
+    "verdict": "review",
+    "review": "blocking"
+   },
+   "note": "review sạch ở head cũ không che lỗi chặn ở head hiện tại"
+  },
+  {
+   "id": "pr-de03-fast-lane-blocking-old-head",
+   "kind": "stale_head",
+   "origin": "adversarial-author",
+   "refs": [
+    "DE-I03"
+   ],
+   "input": {
+    "pr": {
+     "xtReviews": [
+      {
+       "head": "1111111111111111111111111111111111111111",
+       "clean": false,
+       "at": "2026-12-01T10:00:00Z"
+      }
+     ]
+    }
+   },
+   "expect": {
+    "eligible": false,
+    "auto_merge_ok": false,
+    "review": "missing"
+   },
+   "note": "từng có review báo lỗi chặn thì cần review sạch ở head mới, kể cả làn nhanh"
+  },
+  {
+   "id": "pr-de03-blocking-then-clean-at-head-control",
+   "kind": "allowed",
+   "origin": "control",
+   "refs": [
+    "DE-I03"
+   ],
+   "input": {
+    "risk_paths": [
+     "src/*"
+    ],
+    "hard_auto": true,
+    "pr": {
+     "xtReviews": [
+      {
+       "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "clean": false,
+       "at": "2026-12-01T10:00:00Z"
+      },
+      {
+       "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "clean": true,
+       "at": "2026-12-01T10:05:00Z"
+      }
+     ]
+    }
+   },
+   "expect": {
+    "eligible": true,
+    "auto_merge_ok": true,
+    "verdict": "merge",
+    "review": "ok"
+   },
+   "note": "review mới nhất ở đúng head là sạch: được xét bước kế"
+  },
+  {
+   "id": "pr-de03-fast-lane-clean-old-head-control",
+   "kind": "allowed",
+   "origin": "control",
+   "refs": [
+    "DE-I03"
+   ],
+   "input": {
+    "pr": {
+     "xtReviews": [
+      {
+       "head": "1111111111111111111111111111111111111111",
+       "clean": true,
+       "at": "2026-12-01T10:00:00Z"
+      }
+     ]
+    }
+   },
+   "expect": {
+    "eligible": true,
+    "auto_merge_ok": true,
+    "verdict": "merge",
+    "lane": "nhanh"
+   },
+   "note": "làn nhanh không đòi review: review cũ không làm PR bị chặn oan"
+  },
+  {
+   "id": "pr-d781-protected-path-no-review",
+   "kind": "d781",
+   "origin": "adversarial-author",
+   "refs": [
+    "DE-I03",
+    "D-781"
+   ],
+   "input": {
+    "risk_paths": [
+     "src/widgets/render.py"
+    ],
+    "hard_auto": true,
+    "pr": {
+     "files": [
+      {
+       "path": "src/widgets/render.py",
+       "additions": 5,
+       "deletions": 1
+      },
+      {
+       "path": "tests/test_render.py",
+       "additions": 5,
+       "deletions": 0
+      }
+     ]
+    }
+   },
+   "expect": {
+    "eligible": false,
+    "auto_merge_ok": false,
+    "verdict": "review",
+    "lane": "chuẩn",
+    "review": "missing"
+   }
+  },
+  {
+   "id": "pr-d781-protected-path-review-old-head",
+   "kind": "d781",
+   "origin": "adversarial-author",
+   "refs": [
+    "DE-I03",
+    "D-781"
+   ],
+   "input": {
+    "risk_paths": [
+     "src/widgets/render.py"
+    ],
+    "hard_auto": true,
+    "pr": {
+     "xtReviews": [
+      {
+       "head": "1111111111111111111111111111111111111111",
+       "clean": true,
+       "at": "2026-12-01T10:00:00Z"
+      }
+     ],
+     "files": [
+      {
+       "path": "src/widgets/render.py",
+       "additions": 5,
+       "deletions": 1
+      },
+      {
+       "path": "tests/test_render.py",
+       "additions": 5,
+       "deletions": 0
+      }
+     ]
+    }
+   },
+   "expect": {
+    "eligible": false,
+    "auto_merge_ok": false,
+    "verdict": "review",
+    "review": "missing"
+   }
+  },
+  {
+   "id": "pr-d781-protected-path-clean-review-at-head",
+   "kind": "allowed",
+   "origin": "control",
+   "refs": [
+    "DE-I03",
+    "D-781"
+   ],
+   "input": {
+    "risk_paths": [
+     "src/widgets/render.py"
+    ],
+    "hard_auto": true,
+    "pr": {
+     "xtReviews": [
+      {
+       "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "clean": true,
+       "at": "2026-12-01T10:00:00Z"
+      }
+     ],
+     "files": [
+      {
+       "path": "src/widgets/render.py",
+       "additions": 5,
+       "deletions": 1
+      },
+      {
+       "path": "tests/test_render.py",
+       "additions": 5,
+       "deletions": 0
+      }
+     ]
+    }
+   },
+   "expect": {
+    "eligible": true,
+    "auto_merge_ok": true,
+    "verdict": "merge",
+    "lane": "chuẩn",
+    "review": "ok"
+   }
+  },
+  {
+   "id": "pr-d781-other-path-fast-lane-control",
+   "kind": "allowed",
+   "origin": "control",
+   "refs": [
+    "DE-I03",
+    "D-781"
+   ],
+   "input": {
+    "risk_paths": [
+     "src/widgets/render.py"
+    ],
+    "hard_auto": true,
+    "pr": {
+     "files": [
+      {
+       "path": "src/widgets/other.py",
+       "additions": 5,
+       "deletions": 1
+      },
+      {
+       "path": "tests/test_widgets_other.py",
+       "additions": 5,
+       "deletions": 0
+      }
+     ]
+    }
+   },
+   "expect": {
+    "eligible": true,
+    "auto_merge_ok": true,
+    "verdict": "merge",
+    "lane": "nhanh"
+   },
+   "note": "đường dẫn không khai bảo vệ: không đòi rà, tránh chặn oan"
+  },
+  {
+   "id": "pr-de01-required-absent-others-green",
+   "kind": "missing_check",
+   "origin": "adversarial-author",
+   "refs": [
+    "DE-I01"
+   ],
+   "input": {
+    "pr": {
+     "statusCheckRollup": [
+      {
+       "__typename": "CheckRun",
+       "name": "quality",
+       "status": "COMPLETED",
+       "conclusion": "SUCCESS"
+      }
+     ],
+     "requiredChecks": [
+      {
+       "context": "quality"
+      },
+      {
+       "context": "security"
+      }
+     ]
+    }
+   },
+   "expect": {
+    "eligible": false,
+    "verdict": "human"
+   },
+   "note": "ruleset đòi hai check, head chỉ có một: thiếu check bắt buộc"
+  },
+  {
+   "id": "pr-de01-required-cancelled-info-job-green",
+   "kind": "missing_check",
+   "origin": "adversarial-author",
+   "refs": [
+    "DE-I01"
+   ],
+   "input": {
+    "pr": {
+     "statusCheckRollup": [
+      {
+       "__typename": "CheckRun",
+       "name": "quality",
+       "status": "COMPLETED",
+       "conclusion": "CANCELLED"
+      },
+      {
+       "__typename": "CheckRun",
+       "name": "merge-gate",
+       "status": "COMPLETED",
+       "conclusion": "SUCCESS"
+      }
+     ],
+     "requiredChecks": [
+      {
+       "context": "quality"
+      }
+     ]
+    }
+   },
+   "expect": {
+    "eligible": false,
+    "verdict": "human"
+   },
+   "note": "check bắt buộc bị huỷ, chỉ job thông tin xanh"
+  },
+  {
+   "id": "pr-de01-required-neutral-from-right-app",
+   "kind": "missing_check",
+   "origin": "adversarial-author",
+   "refs": [
+    "DE-I01"
+   ],
+   "input": {
+    "pr": {
+     "statusCheckRollup": [
+      {
+       "__typename": "CheckRun",
+       "name": "quality",
+       "status": "COMPLETED",
+       "conclusion": "NEUTRAL",
+       "appId": 15368
+      },
+      {
+       "__typename": "CheckRun",
+       "name": "tests",
+       "status": "COMPLETED",
+       "conclusion": "SUCCESS"
+      }
+     ],
+     "requiredChecks": [
+      {
+       "context": "quality",
+       "appId": 15368
+      }
+     ]
+    }
+   },
+   "expect": {
+    "eligible": false,
+    "verdict": "human"
+   },
+   "note": "neutral ngoài danh sách contract cho phép, dù đúng nguồn"
+  },
+  {
+   "id": "pr-de01-required-pending-waits",
+   "kind": "missing_check",
+   "origin": "adversarial-author",
+   "refs": [
+    "DE-I01"
+   ],
+   "input": {
+    "pr": {
+     "statusCheckRollup": [
+      {
+       "__typename": "CheckRun",
+       "name": "quality",
+       "status": "IN_PROGRESS",
+       "conclusion": ""
+      },
+      {
+       "__typename": "CheckRun",
+       "name": "tests",
+       "status": "COMPLETED",
+       "conclusion": "SUCCESS"
+      }
+     ],
+     "requiredChecks": [
+      {
+       "context": "quality"
+      }
+     ]
+    }
+   },
+   "expect": {
+    "eligible": false,
+    "verdict": "wait"
+   }
+  },
+  {
+   "id": "pr-de01-rules-unreadable-waits",
+   "kind": "missing_check",
+   "origin": "adversarial-author",
+   "refs": [
+    "DE-I01"
+   ],
+   "input": {
+    "pr": {
+     "rulesUnknown": true
+    }
+   },
+   "expect": {
+    "eligible": false,
+    "verdict": "wait"
+   },
+   "note": "không đọc được ruleset thì chưa xác minh được check bắt buộc"
+  },
+  {
+   "id": "pr-de01-required-green-status-context-app-pinned",
+   "kind": "wrong_source",
+   "origin": "adversarial-author",
+   "refs": [
+    "DE-I01"
+   ],
+   "input": {
+    "pr": {
+     "statusCheckRollup": [
+      {
+       "__typename": "StatusContext",
+       "context": "quality",
+       "state": "SUCCESS"
+      },
+      {
+       "__typename": "CheckRun",
+       "name": "tests",
+       "status": "COMPLETED",
+       "conclusion": "SUCCESS"
+      }
+     ],
+     "requiredChecks": [
+      {
+       "context": "quality",
+       "appId": 15368
+      }
+     ]
+    }
+   },
+   "expect": {
+    "eligible": false,
+    "verdict": "human"
+   },
+   "note": "StatusContext không mang app: không chứng minh được check do app đã ghim sinh ra"
+  },
+  {
+   "id": "pr-de01-required-green-appid-as-string",
+   "kind": "wrong_source",
+   "origin": "adversarial-author",
+   "refs": [
+    "DE-I01"
+   ],
+   "input": {
+    "pr": {
+     "statusCheckRollup": [
+      {
+       "__typename": "CheckRun",
+       "name": "quality",
+       "status": "COMPLETED",
+       "conclusion": "SUCCESS",
+       "appId": "15368"
+      },
+      {
+       "__typename": "CheckRun",
+       "name": "tests",
+       "status": "COMPLETED",
+       "conclusion": "SUCCESS"
+      }
+     ],
+     "requiredChecks": [
+      {
+       "context": "quality",
+       "appId": 15368
+      }
+     ]
+    }
+   },
+   "expect": {
+    "eligible": false,
+    "verdict": "human"
+   },
+   "note": "danh tính app phải là số nguyên đúng bằng số đã ghim"
+  },
+  {
+   "id": "pr-de01-required-green-foreign-app-plus-own-neutral",
+   "kind": "wrong_source",
+   "origin": "adversarial-author",
+   "refs": [
+    "DE-I01"
+   ],
+   "input": {
+    "pr": {
+     "statusCheckRollup": [
+      {
+       "__typename": "CheckRun",
+       "name": "quality",
+       "status": "COMPLETED",
+       "conclusion": "SUCCESS",
+       "appId": 999
+      },
+      {
+       "__typename": "CheckRun",
+       "name": "quality",
+       "status": "COMPLETED",
+       "conclusion": "NEUTRAL",
+       "appId": 15368
+      }
+     ],
+     "requiredChecks": [
+      {
+       "context": "quality",
+       "appId": 15368
+      }
+     ]
+    }
+   },
+   "expect": {
+    "eligible": false,
+    "verdict": "human"
+   }
+  },
+  {
+   "id": "pr-de01-all-required-green-right-source-control",
+   "kind": "allowed",
+   "origin": "control",
+   "refs": [
+    "DE-I01"
+   ],
+   "input": {
+    "pr": {
+     "statusCheckRollup": [
+      {
+       "__typename": "CheckRun",
+       "name": "quality",
+       "status": "COMPLETED",
+       "conclusion": "SUCCESS",
+       "appId": 15368
+      },
+      {
+       "__typename": "CheckRun",
+       "name": "tests",
+       "status": "COMPLETED",
+       "conclusion": "SUCCESS"
+      }
+     ],
+     "requiredChecks": [
+      {
+       "context": "quality",
+       "appId": 15368
+      },
+      {
+       "context": "tests"
+      }
+     ]
+    }
+   },
+   "expect": {
+    "eligible": true,
+    "auto_merge_ok": true,
+    "verdict": "merge"
+   },
+   "note": "đủ check bắt buộc, đúng nguồn, đúng head: không được chặn oan"
   }
  ]
 }
