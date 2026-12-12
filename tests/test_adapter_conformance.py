@@ -216,6 +216,9 @@ class MatrixShapeTest(unittest.TestCase):
                 self.assertEqual(scope, op["scope"])
                 self.assertEqual(ref, op["expect"])
                 self.assertEqual([codex, opencode2], [op["cells"][h]["status"] for h in HOSTS])
+        statuses = [op["cells"][h]["status"] for op in doc["operations"] for h in HOSTS]
+        total = "Tổng: " + ", ".join(f"{statuses.count(s)} {s}" for s in STATUSES) + "."
+        self.assertIn(total, DOC.read_text(encoding="utf-8"))
 
 
 class ParityTest(unittest.TestCase):
@@ -296,26 +299,105 @@ class ParityTest(unittest.TestCase):
         self.assertEqual([v for v, _ in results], [want for _, _, want in jobs])
 
 
-class RelativeEditPathTest(unittest.TestCase):
-    """Tìm ra khi đối chiếu (ô `opencode2.edit`): tool ghi/sửa gửi đường tương đối từ thư mục con thì adapter phải ghép với
-    `cwd` như nhánh patch — trước đây guard ghép với gốc dự án nên `../.autopilot/state.json` từ `docs/` lọt ra ngoài."""
+def paths_of(cores: list[dict]) -> list[str]:
+    return [c["path"] for c in cores]
 
-    def test_relative_path_joined_with_cwd(self):
+
+class RelativeEditPathTest(unittest.TestCase):
+    """Tìm ra khi đối chiếu (ô `opencode2.edit`): tool ghi/sửa gửi đường tương đối từ thư mục con thì guard ghép nó với
+    gốc dự án nên `../.autopilot/state.json` từ `docs/` lọt ra ngoài. Adapter xét CẢ dạng ghép `cwd` lẫn dạng ghép gốc dự
+    án (host có thể giải theo gốc workspace mà gửi cwd con); `~`/`$HOME`/`${HOME}` đầu đường giữ nguyên để guard tự mở
+    (review T-5424: ghép `cwd` trước làm `~` không còn đứng đầu, lọt EVIDENCE_HANDWRITE)."""
+
+    def test_relative_path_checked_against_cwd_and_root(self):
         cores = ad.to_core("opencode2", "edit", {"path": "../.env", "oldString": "a"}, "/w/docs", "/w")
-        self.assertEqual(cores[0]["path"], "/w/docs/../.env")
-        self.assertEqual(cores[0]["input"]["file_path"], "/w/docs/../.env")
+        self.assertEqual(paths_of(cores), ["/w/docs/../.env", "/w/../.env"])
+        self.assertEqual([c["input"]["file_path"] for c in cores], paths_of(cores))
         self.assertEqual(cores[0]["input"]["oldString"], "a")
+
+    def test_cwd_equal_root_gives_one_core(self):
+        cores = ad.to_core("opencode2", "write", {"path": "./a.md", "content": "x"}, "/w", "/w")
+        self.assertEqual(paths_of(cores), ["/w/./a.md"])
 
     def test_absolute_path_unchanged(self):
         cores = ad.to_core("opencode2", "write", {"path": "/w/.env", "content": "x"}, "/w/docs", "/w")
-        self.assertEqual([c["path"] for c in cores], ["/w/.env"])
+        self.assertEqual(paths_of(cores), ["/w/.env"])
+
+    def test_home_refs_kept_raw(self):
+        for ref in ("~/x/.env", "~", "~user/x", "$HOME/x", "$HOME", "${HOME}/x"):
+            with self.subTest(ref=ref):
+                self.assertEqual(paths_of(ad.to_core("opencode2", "write", {"path": ref}, "/w/docs", "/w")), [ref])
+        not_home = ad.to_core("opencode2", "write", {"path": "$HOMEX/y"}, "/w/docs", "/w")
+        self.assertEqual(paths_of(not_home), ["/w/docs/$HOMEX/y", "/w/$HOMEX/y"])
+
+    def test_patch_uses_same_targets(self):
+        patch = {"patchText": "*** Add File: ~/x/.env\n+x\n*** Add File: ../a.md\n+x\n"}
+        cores = ad.to_core("opencode2", "patch", patch, "/w/docs", "/w")
+        self.assertEqual(paths_of(cores), ["~/x/.env", "/w/docs/../a.md", "/w/../a.md"])
 
     def test_file_path_key_does_not_shadow_each_path(self):
         """Khoá `file_path` của host trong `input` từng che đường của core (guard `setdefault`): mỗi core xét đúng đường."""
         args = {"file_path": "a.md", "paths": ["../.env"]}
         cores = ad.to_core("cursor", "delete", args, "/w/docs", "/w")
-        self.assertEqual([c["input"]["file_path"] for c in cores], ["/w/docs/a.md", "/w/docs/../.env"])
+        want = ["/w/docs/a.md", "/w/a.md", "/w/docs/../.env", "/w/../.env"]
+        self.assertEqual([c["input"]["file_path"] for c in cores], want)
         self.assertEqual(args, {"file_path": "a.md", "paths": ["../.env"]})
+
+
+class HomeAndRootRelativeTest(unittest.TestCase):
+    """Đầu cuối qua `xt_adapter.run` với HOME = thư mục cha của gốc repo: đường `~`/`$HOME` vào sổ autopilot và đường
+    tương đối theo gốc workspace gửi kèm cwd con đều bị chặn `EVIDENCE_HANDWRITE`; đường tài liệu bình thường cho qua."""
+
+    def setUp(self):
+        isolate_network(self)
+        self.enterContext(mock.patch.dict(os.environ, {"HOME": str(ROOT.parent)}))
+        self.loader = guard_loader(ad.load_guard)
+
+    def verdict(self, host: str, event: dict) -> tuple[str, str]:
+        out, code = ad.run(host, event, self.loader)
+        self.assertEqual(code, 0)
+        if host == "cursor":
+            doc = json.loads(out)
+            return ("deny" if doc["permission"] == "deny" else "allow"), str(doc.get("user_message", ""))
+        return host_verdict(host, out)
+
+    def test_denied(self):
+        ledger = f"{ROOT.name}/.autopilot/state.json"
+        docs = str(ROOT / "docs")
+        cases = [
+            ("opencode2", {"tool": "write", "args": {"path": f"~/{ledger}", "content": "{}"}, "cwd": docs}),
+            ("opencode2", {"tool": "write", "args": {"path": f"~/{ledger}", "content": "{}"}, "cwd": str(ROOT)}),
+            ("opencode2", {"tool": "write", "args": {"path": f"$HOME/{ledger}", "content": "{}"}, "cwd": str(ROOT)}),
+            ("opencode2", {"tool": "edit", "args": {"path": f"${{HOME}}/{ledger}", "oldString": "a"}, "cwd": docs}),
+            ("opencode2", {"tool": "patch", "args": {"patchText": f"*** Add File: ~/{ledger}\n+x\n"}, "cwd": docs}),
+            (
+                "codex",
+                {"tool_name": "apply_patch", "tool_input": {"command": f"*** Add File: $HOME/{ledger}\n"}, "cwd": docs},
+            ),
+            ("cursor", {"tool_name": "Write", "tool_input": {"path": ".autopilot/state.json"}, "cwd": docs}),
+        ]
+        for host, event in cases:
+            with self.subTest(
+                host=host, event=event["cwd"][-5:] + json.dumps(event.get("args") or event["tool_input"])
+            ):
+                got, reason = self.verdict(host, event)
+                self.assertEqual(got, "deny", reason)
+                self.assertIn("[EVIDENCE_HANDWRITE]", reason)
+
+    def test_allowed(self):
+        docs = str(ROOT / "docs")
+        cases = [
+            ("opencode2", {"tool": "write", "args": {"path": "notes-khong-co.md", "content": "x"}, "cwd": docs}),
+            (
+                "opencode2",
+                {"tool": "patch", "args": {"patchText": "*** Add File: notes-khong-co.md\n+x\n"}, "cwd": docs},
+            ),
+            ("cursor", {"tool_name": "Write", "tool_input": {"path": "docs/notes-khong-co.md"}, "cwd": str(ROOT)}),
+        ]
+        for host, event in cases:
+            with self.subTest(host=host):
+                got, reason = self.verdict(host, event)
+                self.assertEqual(got, "allow", reason)
 
 
 if __name__ == "__main__":

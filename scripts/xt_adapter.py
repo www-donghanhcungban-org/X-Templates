@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import types
@@ -45,6 +46,7 @@ PATH_KEYS = ("file_path", "filePath", "path", "target_file", "file", "filename",
 PATH_LIST_KEYS = ("paths", "files", "file_paths")
 PATCH_KEYS = ("command", "patchText", "input", "patch")
 UNPARSED = "UNPARSED"
+HOME_REF = re.compile(r"\$(?:HOME|\{HOME\})(?=/|$)")  # như `HOME_REF_RE` của guard
 HOSTS = ("codex", "gemini", "cursor", "copilot", "grok", "opencode", "opencode2")
 
 
@@ -115,6 +117,17 @@ def patch_paths(text: str) -> List[str]:
     return found
 
 
+def targets(path: str, cwd: str, root: str) -> List[str]:
+    """Các đường guard phải xét cho một đường ghi của host (T-5424). Tuyệt đối → giữ. `~`, `~user`, `$HOME`, `${HOME}`
+    đầu đường → giữ nguyên để guard tự mở (`_home_abs` chỉ mở khi đứng đầu; ghép `cwd` trước làm lọt — review T-5424).
+    Còn lại → dạng ghép `cwd` và, nếu khác, dạng ghép gốc dự án (host có thể giải theo gốc workspace mà gửi cwd con);
+    guard chặn khi một dạng bị deny (chiều chặt)."""
+    if os.path.isabs(path) or path.startswith("~") or HOME_REF.match(path):
+        return [path]
+    at_cwd, at_root = os.path.join(cwd, path), os.path.join(root, path)
+    return [at_cwd] if os.path.normpath(at_cwd) == os.path.normpath(at_root) else [at_cwd, at_root]
+
+
 def _unparsed(tool: str, what: str) -> Core:
     why = f"adapter: tool {tool!r} không có {what} đọc được (khoá đối số lạ) — guard không xét được nên chặn (AUD-SEC-351)"
     return {"tool": UNPARSED, "reason": why}
@@ -130,15 +143,12 @@ def to_core(host: str, tool: str, args: Any, cwd: str, root: str) -> List[Core]:
         cmds = _strings(args, SHELL_KEYS)
         return [{**base, "tool": "bash", "command": cmds[0]}] if cmds else [_unparsed(tool, "lệnh (`command`)")]
     if low in PATCH_TOOLS | HOST_PATCH_TOOLS.get(host, frozenset()):
-        found = [p for t in _strings(args, PATCH_KEYS) for p in patch_paths(t)]
-        return [{**base, "tool": "edit", "path": os.path.join(cwd, p)} for p in found] or [
-            _unparsed(tool, "đường file")
-        ]
+        found = [t for text in _strings(args, PATCH_KEYS) for p in patch_paths(text) for t in targets(p, cwd, root)]
+        return [{**base, "tool": "edit", "path": p} for p in found] or [_unparsed(tool, "đường file")]
     if low in EDIT_TOOLS:
-        # Đường tương đối ghép với `cwd` như nhánh patch (guard ghép với gốc dự án → `../x` từ thư mục con lọt ra ngoài);
         # `input.file_path` ghi đè theo từng đường vì guard `setdefault` — khoá của host từng che đường của core (T-5424).
-        joined = [os.path.join(cwd, p) for p in _paths(args)]
-        cores = [{**base, "tool": "edit", "path": p, "input": {**args, "file_path": p}} for p in joined]
+        found = [t for p in _paths(args) for t in targets(p, cwd, root)]
+        cores = [{**base, "tool": "edit", "path": p, "input": {**args, "file_path": p}} for p in found]
         return cores or [_unparsed(tool, "đường file")]
     name = mcp_name(host, tool)
     return [{**base, "tool": "mcp", "tool_name": name, "input": args}] if name else []
