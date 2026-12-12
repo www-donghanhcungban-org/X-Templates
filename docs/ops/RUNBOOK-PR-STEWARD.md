@@ -43,9 +43,9 @@ không có token thì steward không cập nhật nhánh tụt.
 
 Ruleset của repo khung: `.github/rulesets/main.json` đòi **5** check — `quality`, `protection-guard`, `gitleaks`,
 `dep-audit`, `pack-npm-audit` (thêm ở #622); **"up to date" bật** (`strict: true`), yêu cầu giải quyết luồng thảo luận
-tắt. Ruleset sống (kiểm `gh api repos/www-donghanhcungban-org/X-Templates/rules/branches/main` ngày 2026-11-17) mới có 4
-check đầu, ghim app 15368 — thiếu `pack-npm-audit` tới khi chủ repo import lại file. PR tụt sau `main` cần cập nhật để
-CI chạy lại.
+tắt. Ruleset sống (`gh api repos/www-donghanhcungban-org/X-Templates/rules/branches/main`) đã có đủ 5 check theo sổ
+[`GITHUB-SETTINGS-2026-12-04.md`](GITHUB-SETTINGS-2026-12-04.md) (kiểm ngày 2026-12-04; trước đó, ngày 2026-11-17, mới có
+4 check đầu, thiếu `pack-npm-audit`). PR tụt sau `main` cần cập nhật để CI chạy lại.
 
 ## 2. Triệu chứng và chẩn đoán
 

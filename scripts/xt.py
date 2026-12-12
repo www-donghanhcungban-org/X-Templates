@@ -1647,6 +1647,10 @@ def _loose_link_keys(group: str) -> List[str]:
 
 
 def _plan_link_parse(head: str) -> Tuple[Dict[str, List[str]], List[str]]:
+    """(`{sau, files}`, ghi chú không đọc được) của `(sau: T-A, T-B; files: p1, p2)` trong phần mô tả task (T-1511,
+    AUTO-01): `sau` = dependency TRONG PLAN (ID task), `files` = phạm vi ghi. Khoá ở bất kỳ đâu trong nhóm ngoặc
+    (`(S-001, sau: T-001)`), giá trị tới `;`/`)` cùng cấp hoặc khoá kế (`files: b (c).py` giữ nguyên); phần khác
+    (`REC-01`, `cần: …`) bị bỏ qua. Ghi chú không đọc được: không có ID T-NNN, danh sách rỗng, ngoặc không đóng."""
     out: Dict[str, List[str]] = {"sau": [], "files": []}
     bad: List[str] = []
     groups, unclosed = _paren_groups(head)
@@ -1663,18 +1667,6 @@ def _plan_link_parse(head: str) -> Tuple[Dict[str, List[str]], List[str]]:
         bad += _loose_link_keys(group)
     bad += [unclosed.strip()] if unclosed and PLAN_LINK_KEY_RE.search(unclosed) else []
     return {k: list(dict.fromkeys(v)) for k, v in out.items()}, bad
-
-
-def plan_links(head: str) -> Dict[str, List[str]]:
-    """`(sau: T-A, T-B; files: p1, p2)` trong phần mô tả task (T-1511, AUTO-01): `sau` = dependency TRONG PLAN (ID task),
-    `files` = phạm vi ghi. Khoá ở bất kỳ đâu trong nhóm ngoặc (`(S-001, sau: T-001)`, `(sau: T-1, files: a.py)`), giá
-    trị tới `;`/`)` cùng cấp hoặc khoá kế (`files: b (c).py` giữ nguyên); phần khác (`REC-01`, `cần: …`) bị bỏ qua."""
-    return _plan_link_parse(head)[0]
-
-
-def plan_link_problems(head: str) -> List[str]:
-    """Ghi chú `sau:`/`files:` trong ngoặc mà không đọc ra gì (không có ID T-NNN, danh sách rỗng, ngoặc không đóng)."""
-    return _plan_link_parse(head)[1]
 
 
 def plan_bad_links(tasks: List[Dict[str, Any]]) -> Dict[str, List[str]]:
@@ -2784,12 +2776,6 @@ def test_select_plan(root: Path, tests_dir: str, files: Sequence[str]) -> Option
             chosen.setdefault(t, set()).update(cls)
     _propagate_inherit(chosen, texts, parts)
     return {t: set(parts[t][1]) - cls for t, cls in chosen.items()}
-
-
-def test_select(root: Path, tests_dir: str, files: Sequence[str]) -> Optional[List[str]]:
-    """File test (POSIX, theo gốc) có lớp/phần liên quan tới `files`; None = chạy cả suite."""
-    plan = test_select_plan(root, tests_dir, files)
-    return None if plan is None else sorted(plan)
 
 
 def _unittest_pkg(tests_dir: str) -> str:
@@ -14516,10 +14502,6 @@ def _changed_exec_docs(root: Path, sha: str, docs: Set[str]) -> Set[str]:
     return xt_release_ops.changed_exec_docs(sys.modules[__name__], root, sha, docs)
 
 
-def _exec_doc_edited(root: Path, sha: str, path: str) -> bool:
-    return bool(_changed_exec_docs(root, sha, {path}))
-
-
 def review_debt(root: Path, status: Path) -> Tuple[List[str], List[str]]:
     """Nợ review (ADR-0031): (file ngoài tài liệu đổi sau SHA quét mà audit chưa phủ, SHA quét đã dùng). Nhóm đã quét/rút
     gọn của sổ phủ file thuộc nhóm đó (`_path_groups`) tới SHA của nhóm; file không thuộc nhóm nào (cấu hình cổng như
@@ -17330,11 +17312,6 @@ def _reviewed_contents(window: List[Dict[str, Any]], merges: object, head: str, 
     return {h for h in heads if not set(alias.get(h, [])) & heads}
 
 
-def review_rounds(reviews: List[Dict[str, Any]], rethinks: object = None) -> int:
-    """Số lượt review chưa sạch trong ngân sách (`review_window`)."""
-    return len(review_window(reviews, rethinks))
-
-
 def _pr_next_review(
     d: Dict[str, Any],
     auto_merge: bool,
@@ -18714,7 +18691,6 @@ def cmd_pr_steward(args: argparse.Namespace) -> int:
 # --------------------------------------------------------------------------- pr stats (TD-4)
 
 PR_STATS_DAYS = 30
-PR_RUN_BAD = ("failure", "cancelled")
 PR_REVERT_RE = re.compile(r'Revert "|revert(\([^)]*\))?!?: ')
 RUNS_LISTING_CAP = (
     1000  # GitHub chỉ trả tối đa 1.000 kết quả mỗi truy vấn listing (chưa xác minh với tài liệu — không đọc được mạng)

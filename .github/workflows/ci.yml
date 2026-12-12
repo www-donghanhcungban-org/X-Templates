@@ -7,8 +7,9 @@ on:
     branches: [main]
     # Không `edited`: sửa tiêu đề/thân PR không đổi SHA nhưng chạy lại cả CI nặng rồi `concurrency` huỷ run cũ (T-2401);
     # kiểm tiêu đề PR nằm ở `pr-title.yml` (nghe `edited`, vài giây).
-    # PR Draft chạy đầy đủ các job của CI để `quality` chỉ xanh khi có bằng chứng test thật.
-    # `ready_for_review` vẫn cho chạy lại để xác nhận đúng phiên bản trước khi cho merge.
+    # `ready_for_review`: PR nháp không chạy job nặng (mỗi job có `if: draft != true`); chuyển sang sẵn sàng thì chạy đủ.
+    # An toàn: job con bị bỏ → `skipped` ≠ `success` nên `quality` ĐỎ trên PR nháp (không có xanh giả); PR nháp cũng không
+    # merge được. `protection-guard` và các required check nhẹ ở workflow khác vẫn chạy.
     types: [opened, synchronize, reopened, ready_for_review]
   # pr-steward merge bằng GITHUB_TOKEN (thiếu XT_STEWARD_TOKEN) không kích `push` → steward gọi dispatch trên nhánh đích
   # (T-2402). Run dispatch trên `main` chạy đủ job như `push` (không job nào lọc theo sự kiện); nhóm concurrency = run_id.
@@ -39,6 +40,7 @@ jobs:
   # của `gate` có job, `quality` needs mọi job con và `if: always()`.
   build:
     name: build
+    if: ${{ github.event.pull_request.draft != true }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -70,6 +72,7 @@ jobs:
 
   typecheck:
     name: typecheck
+    if: ${{ github.event.pull_request.draft != true }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -90,6 +93,7 @@ jobs:
 
   lint:
     name: lint
+    if: ${{ github.event.pull_request.draft != true }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -113,6 +117,7 @@ jobs:
   # Run main 44697721941: shard có coverage 3/6 mất 593 s trên giới hạn 600 s. Chia thành 8 shard để giảm tải mỗi runner.
   test:
     name: test ${{ matrix.shard }}/8
+    if: ${{ github.event.pull_request.draft != true }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -164,6 +169,7 @@ jobs:
 
   coverage:
     name: coverage
+    if: ${{ github.event.pull_request.draft != true }}
     needs: [test]
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -192,6 +198,7 @@ jobs:
 
   test-main:
     name: test-main ${{ matrix.shard }}/8
+    if: ${{ github.event.pull_request.draft != true }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -200,8 +207,8 @@ jobs:
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - *runner-cpu-snapshot
-      # PR Draft cũng chạy đầy đủ. Trên push/dispatch vào `main`, job `test` đã checkout đúng nhánh `main`;
-      # test-main thoát sớm ở CẤP BƯỚC để tránh kiểm lại nguyên cây
+      # Job có `if:` cấp job (bỏ qua PR nháp, #1075; job con `skipped` làm `quality` đỏ trên PR nháp, cố ý). Ngoài ra thoát
+      # sớm ở CẤP BƯỚC: trên push/dispatch vào `main`, job `test` đã checkout đúng nhánh `main` → test-main lặp nguyên cây
       # (T-5047). Chỉ PR (checkout HEAD tách rời) mới cần kiểm nhánh tên `main`; các bước kiểm thử dưới đây chỉ chạy trên PR.
       - if: github.event_name == 'pull_request'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -234,6 +241,7 @@ jobs:
   # đã đo ở 3.15.2). Lỗi chỉ lộ ở 3.13 (cú pháp/API 3.14+) đỏ ở đây và chặn merge qua `quality`.
   compat-py313:
     name: compat-py313 ${{ matrix.shard }}/8
+    if: ${{ github.event.pull_request.draft != true }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -261,6 +269,7 @@ jobs:
 
   checks:
     name: checks
+    if: ${{ github.event.pull_request.draft != true }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -333,13 +342,14 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-  # E2E trình duyệt cho app cục bộ `xt.py app` (T-1992, D-133, PRF-WEB-006): 7 màn × 2 viewport (1280×800, 390×844),
+  # E2E trình duyệt cho app cục bộ `xt.py app` (T-1992, D-133, PRF-WEB-006): 8 màn × 2 viewport (1280×800, 390×844),
   # console sạch, không cuộn ngang, bàn phím, axe-core 4.14.0 (vendored ở tests_e2e/vendor/axe) 0 vi phạm critical/serious.
   # Phụ thuộc CHỈ ở job này (requirements-e2e.txt ghim hash) — bộ test chính, `xt.yaml` gate và runtime vẫn chỉ stdlib.
   # Trình duyệt: Chrome Headless Shell bản Playwright ghim (`--only-shell` bỏ Chromium đầy đủ ~200 MB); không cache theo
   # khuyến nghị docs CI Playwright (thư viện hệ thống không cache được). Gỡ job + requirements-e2e.txt + tests_e2e/ = về như cũ.
   app-e2e:
     name: app-e2e
+    if: ${{ github.event.pull_request.draft != true }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -356,7 +366,7 @@ jobs:
         run: pip install --quiet --require-hashes -r requirements-e2e.txt
       - name: Khởi chạy Chromium đã ghim
         run: bash framework/templates/packs/web-api-ts/starter/tests_e2e/prepare-chromium.sh python
-      - name: E2E app — 7 màn × 2 viewport, bàn phím, axe, luồng ghi BLUEPRINT.md
+      - name: E2E app — 8 màn × 2 viewport, bàn phím, axe, luồng ghi BLUEPRINT.md
         run: python -m unittest discover -s tests_e2e -t .
 
   # Required check `quality` (ruleset `.github/rulesets/main.json`): job TỔNG HỢP của mọi job con ở trên (WF-CI-001).
