@@ -2451,3 +2451,10 @@
 - Chọn: Giữ hai luật seed executor đặt, SPEC §8 ghi đề xuất; chế độ báo cáo; sửa import_graph baseline giữ khoá boundary_* ở T-5423
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: chế độ báo cáo, chưa nối cổng (T-5423 mới nối) nên luật sai chỉ cho báo cáo sai, không chặn ai; hai luật đo được từ ADR-0090 và ranh giới nhóm merge hiện 0 vi phạm. Chờ chủ làm dừng cả chương trình trong khi sửa luật chỉ là sửa JSON, đảo ngược được. Rủi ro xoá khoá boundary_* được che vì boundaries check thoát 2 khi thiếu khoá và SPEC §8 ghi giới hạn; sửa gốc ở T-5423 trước khi nối cổng.
 - Đường lùi: Revert PR T-5404; hoặc sửa boundary_zones/boundary_rules trong architecture-baseline.json, không đổi mã
+
+### D-814 · 2026-12-12T01:47:49+00:00 · T-5405: báo cáo typecheck_scope thấy xt_history.py và xt_resource_baseline.py (có khối __main__) không có trong optional_scripts của install.py; xt_derived.py đã được executor xếp build-dev-only theo ADR-0087. Cài sang dự án đích hay dev-only?
+
+- Phương án: (1) Chế độ báo cáo, để hai tệp là phát hiện mở (chưa vào ngoại lệ FIXED), giữ xt_derived trong FIXED vì ADR-0087 ghi rõ chỉ repo khung; quyết cài/không cài ở T-5423 trước khi nối cổng · (2) Đưa ngay hai tệp vào FIXED là dev-only
+- Chọn: Chế độ báo cáo, để hai tệp là phát hiện mở (chưa vào ngoại lệ FIXED), giữ xt_derived trong FIXED vì ADR-0087 ghi rõ chỉ repo khung; quyết cài/không cài ở T-5423 trước khi nối cổng
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: cách hiểu chặt hơn là coi tệp thiếu cho tới khi có bằng chứng; xt_history được dev-task.sh gọi fail-open nên có thể cố ý không cài, nhưng xt_resource_baseline chưa rõ chỗ dùng, đoán ngoại lệ sẽ che một lỗi cài thật. Chế độ báo cáo nên không chặn ai; ngoại lệ đã có căn cứ (xt_derived, ADR-0087) thì giữ.
+- Đường lùi: Revert PR T-5405 hoặc thêm hai tệp vào bảng FIXED của scripts/xt_eng/typecheck_scope.py kèm quyết định
