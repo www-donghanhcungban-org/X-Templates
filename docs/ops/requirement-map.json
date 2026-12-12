@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "LOOP-STOP-022",
+      "evidence_kind": "máy+thủ công",
+      "implementation": ["scripts/xt_merge_actor.py", "scripts/xt.py"],
+      "checks": [
+        {"id": "tests.test_merge_actor.MergeActorTest.test_on_next_steward_waits_passively", "type": "machine"},
+        {"id": "tests.test_merge_actor.MergeActorTest.test_on_next_derived_lane_keeps_its_own_rule_in_session", "type": "machine"},
+        {"id": "review:merge-path-signoff", "type": "review", "path": "docs/ops/AUDIT-STATUS.md"}
+      ]
+    },
+    {
+      "id": "LOOP-STOP-029",
+      "evidence_kind": "máy",
+      "implementation": [".github/workflows/pr-steward.yml", "scripts/xt.py"],
+      "checks": [
+        {"id": "tests.test_merge.PrStewardTest.test_steward_dry_run_and_apply", "type": "machine"},
+        {"id": "tests.test_merge.PrStewardTrustTest.test_untrusted_prs_are_left_to_humans", "type": "machine"}
+      ]
+    },
+    {
+      "id": "LOOP-STOP-031",
+      "evidence_kind": "máy",
+      "implementation": ["scripts/xt_merge_queue.py", ".claude/hooks/guard.py"],
+      "checks": [
+        {"id": "tests.test_guard_pr_draft.GuardPrDraftTest.test_mcp_create_pull_request", "type": "machine"},
+        {"id": "tests.test_merge_queue.MergeQueueTests.test_draft_head_of_queue_is_told_to_ready_now", "type": "machine"}
+      ]
+    },
+    {
+      "id": "LOOP-STOP-009",
+      "evidence_kind": "máy",
+      "implementation": ["scripts/xt.py", "scripts/xt_merge_actor.py"],
+      "checks": [
+        {"id": "tests.test_merge.MergeDecisionTest.test_fast_lane_green_at_l2_merges_with_head_guard", "type": "machine"},
+        {"id": "tests.test_merge.MergeDecisionTest.test_default_autonomy_l1_leaves_merge_to_human", "type": "machine"}
+      ]
+    },
+    {
+      "id": "LOOP-STOP-002",
+      "evidence_kind": "máy",
+      "implementation": [".claude/hooks/guard.py"],
+      "checks": [{"id": "tests.test_hooks.PreBashGuardTest.test_ask_external_actions", "type": "machine"}]
+    },
+    {
+      "id": "LOOP-STOP-025",
+      "evidence_kind": "máy",
+      "implementation": ["scripts/xt_denials.py", "scripts/xt_merge_actor.py"],
+      "checks": [
+        {"id": "tests.test_denials.WiringTest.test_stop_hook_reminds_after_three_in_session", "type": "machine"},
+        {"id": "tests.test_merge_actor.MergeActorTest.test_on_next_steward_waits_passively", "type": "machine"}
+      ]
+    },
+    {
+      "id": "LOOP-STOP-027",
+      "evidence_kind": "máy",
+      "implementation": ["scripts/xt.py", "scripts/dev-task.sh"],
+      "checks": [
+        {"id": "tests.test_xt_loop.LoopRunTest.test_agent_args_go_through_guard", "type": "machine"},
+        {"id": "tests.test_ci.GateFanOutTest.test_xt_yaml_commands_pass_repo_guard", "type": "machine"}
+      ]
+    },
+    {
+      "id": "LOOP-DESIGN-022",
+      "evidence_kind": "máy",
+      "implementation": ["scripts/xt.py"],
+      "checks": [
+        {"id": "tests.test_xt_core.LoopVerifyTest.test_stop_requires_final_verify_then_passes", "type": "machine"},
+        {"id": "tests.test_xt_core.LoopVerifyTest.test_partial_verify_not_enough_for_done", "type": "machine"},
+        {"id": "tests.test_xt_core.LoopVerifyTest.test_tree_change_after_verify_invalidates", "type": "machine"}
+      ]
+    },
+    {
+      "id": "LOOP-DESIGN-004",
+      "evidence_kind": "máy",
+      "implementation": ["scripts/xt.py", ".claude/settings.json"],
+      "checks": [
+        {"id": "tests.test_xt_cli.LoopCommandsTest.test_hook_stop_blocks_with_json_when_work_remains", "type": "machine"},
+        {"id": "tests.test_xt_cli.LoopCommandsTest.test_hook_stop_allows_stop_when_inactive", "type": "machine"}
+      ]
+    },
+    {
+      "id": "LOOP-ORCH-006",
+      "evidence_kind": "máy",
+      "implementation": ["scripts/xt_worker.py"],
+      "checks": [
+        {"id": "tests.test_worker_queue.FilesOverlapTest.test_overlapping_slice_is_not_given_while_the_other_is_held", "type": "machine"},
+        {"id": "tests.test_worker_queue.FilesOverlapTest.test_overlap_skips_to_a_later_disjoint_slice", "type": "machine"}
+      ]
+    },
+    {
+      "id": "LOOP-CI-001",
+      "evidence_kind": "máy+thủ công",
+      "implementation": [".claude/hooks/guard.py", ".claude/hooks/pre-edit-guard.sh"],
+      "checks": [
+        {"id": "tests.test_hooks.GuardMatrixTest.test_edit_guard_existing_tests", "type": "machine"},
+        {"id": "tests.test_hooks.GuardBashWave3Test.test_guard_bash_test_weakening", "type": "machine"},
+        {"id": "review:gate-config-diff-review", "type": "review", "path": "docs/ops/AUDIT-STATUS.md"}
+      ]
+    },
+    {
+      "id": "LOOP-CTX-006",
+      "evidence_kind": "thủ công",
+      "implementation": ["AGENTS.md", "PROGRESS.md"],
+      "checks": [{"id": "review:fresh-session-continuation", "type": "review", "path": "docs/ops/AUDIT-STATUS.md"}]
+    }
+  ]
+}
