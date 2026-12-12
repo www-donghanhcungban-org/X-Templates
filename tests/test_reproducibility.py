@@ -207,7 +207,9 @@ class InterpreterMatrixTest(Builds):
                     self.assertEqual(run.returncode, 0, run.stderr)
                     probe = json.loads(run.stdout)
                     self.assertEqual(tuple(probe["version"]), version[:2])
-                    honoured = probe["date"] == [2023, 11, 14, 22, 13, 20]  # giờ UTC, không theo TZ
+                    # Chỉ kiểm epoch có được đọc (năm 2023 thay vì năm hiện tại): 3.14.4 đổi sang giờ địa phương
+                    # (ngày 14 hoặc 15 theo TZ), 3.14.6 giữ UTC — múi giờ không phải tiền đề của ca hồi quy.
+                    honoured = probe["date"][:3] in ([2023, 11, 14], [2023, 11, 15])
                     self.assertEqual(honoured, version[:2] >= (3, 14), probe)
 
     def test_pack_bytes_are_independent_of_interpreter_epoch_and_zone(self):

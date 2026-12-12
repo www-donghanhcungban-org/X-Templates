@@ -51,7 +51,8 @@ Câu tuyên bố mẫu, chỉ đúng khi đã chạy test trên môi trường �
 | Ghim `sha256` đã khớp thì `verify` đạt | `CleanRebuildTest.test_digest_is_the_pin_that_verify_accepts` |
 
 **CPython 3.13 so với 3.14+ khi đặt `SOURCE_DATE_EPOCH`.** Đo 2026-12-12 trên 3.13.15, 3.14.6, 3.15.2: `ZipFile.writestr(tên, …)`
-đọc `SOURCE_DATE_EPOCH` (giờ UTC, không theo `TZ`) từ 3.14, còn 3.13 dùng giờ hiện tại. `writestr(ZipInfo(...), …)` luôn dùng
+đọc `SOURCE_DATE_EPOCH` từ 3.14, còn 3.13 dùng giờ hiện tại. Múi giờ của giá trị đọc được khác nhau theo bản vá: 3.14.6 đo là
+UTC, còn 3.14.4 ở CI (2026-12-12) ra giờ địa phương theo `TZ`; test ma trận vì vậy chỉ kiểm epoch có được đọc, không kiểm múi giờ. `writestr(ZipInfo(...), …)` luôn dùng
 `date_time` của `ZipInfo`, nên bộ dựng không đổi theo biến này. Đổi thành `writestr(tên, …)` làm test ma trận đỏ trên cả ba bản
 (thử ngược ngày 2026-12-12). `ZipFile.write` và `ZipInfo.from_file` không đọc biến này ở ba bản trên (lấy mtime tệp) — bộ dựng cũng
 không dùng chúng.
