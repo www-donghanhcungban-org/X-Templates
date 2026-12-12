@@ -64,13 +64,21 @@ def source_problem(state: Path, task: str) -> str:
     return "" if path.is_file() else f"không phải tệp thường do recorder ghi — {UNTRUSTED}"
 
 
+def task_mismatch(ev: Mapping[str, Any], task_id: str) -> str:
+    """Recorder luôn ghi `task` (từ bản đầu): bằng chứng mang dấu `schema` mà thiếu hoặc lệch `task` là không nhận,
+    không tự điền ID đang xét. Đời cũ (không dấu `schema`) thiếu `task` thì giữ cách đọc cũ."""
+    if "task" not in ev and "schema" not in ev:
+        return ""
+    return "" if ev.get("task") == task_id else f"ghi cho task khác ({ev.get('task', 'thiếu')})"
+
+
 def task_problem(core: ModuleType, base: Path, t: Mapping[str, Any], ev: Mapping[str, Any]) -> str:
     """Nơi tiêu thụ của vòng lặp (tick, giữ kết quả): nguồn → schema → task → revision spec; '' = nhận. Trường vắng
     không bị suy ra (evidence đời cũ): `req_rev`/`task` chỉ so khi có mặt."""
     checks: tuple[Callable[[], str], ...] = (
         lambda: source_problem(core.state_dir(base), str(t["id"])),
         lambda: shape_problem(ev, core.EVIDENCE_SCHEMA),
-        lambda: f"ghi cho task khác ({ev['task']})" if ev.get("task", t["id"]) != t["id"] else "",
+        lambda: task_mismatch(ev, str(t["id"])),
         lambda: "ghi cho đoạn spec cũ (req_rev)" if "req_rev" in ev and ev["req_rev"] != core.task_req_rev(t) else "",
     )
     return next((why for check in checks if (why := check())), "")

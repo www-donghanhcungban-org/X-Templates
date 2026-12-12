@@ -164,6 +164,19 @@ class LoopConsumerTest(TmpRepoCase):
         self.assertIn("task khác", self.tick_reason())
         self.assertIn("task khác", xt.evidence_stale(self.task(), self.base))
 
+    def test_schema_stamped_evidence_without_task_is_not_ticked(self) -> None:
+        ev = json.loads(self.evidence.read_text(encoding="utf-8"))
+        del ev["task"]
+        self.evidence.write_text(json.dumps(ev), encoding="utf-8")
+        self.assertIn("task khác", self.tick_reason())
+        self.assertIn("task khác", xt.evidence_stale(self.task(), self.base))
+
+    def test_legacy_evidence_without_task_keeps_the_old_reading(self) -> None:
+        ev = json.loads(self.evidence.read_text(encoding="utf-8"))
+        del ev["task"], ev["schema"]
+        self.evidence.write_text(json.dumps(ev), encoding="utf-8")
+        self.assertEqual(self.tick_reason(), "")
+
     def test_wrong_revision_is_not_ticked(self) -> None:
         text = self.plan.read_text(encoding="utf-8")
         self.plan.write_text(text.replace("việc trong phạm vi", "việc đã đổi yêu cầu"), encoding="utf-8")
