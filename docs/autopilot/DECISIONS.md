@@ -2486,3 +2486,17 @@
 - Chọn: Không đề xuất: chưa có số đo so sánh vì Hypothesis chưa cài; stdlib 1000 ca x 10 thuộc tính ~0,08 giây, bắt đủ 2 claim sai và 3 mutant
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: PLAN chỉ cho đề xuất khi số đo chứng minh lợi ích, hiện chưa có số; không thêm phụ thuộc. Điều kiện mở phương án 2 đã ghi ở mục 5 PROPERTY-PILOT.md; stdlib đã đủ cho mục tiêu pilot.
 - Đường lùi: Mở lát đo Hypothesis dev-only theo điều kiện mục 5 PROPERTY-PILOT.md; không có dữ liệu nào để lùi
+
+### D-819 · 2026-12-12T14:45:41+00:00 · T-5412: model merge stdlib (chưa chạy TLC) có được tính là bằng chứng lớp 4 cho DE-I02 khi nghiệm thu không?
+
+- Phương án: (1) Tính kèm phạm vi đã duyệt; chạy TLC thật là task riêng, không bắt buộc · (2) Giữ DE-I02 ở chưa kiểm chứng tới khi có TLC (ghim jar theo SHA-256, thêm Java vào job phát triển)
+- Chọn: Tính kèm phạm vi đã duyệt; chạy TLC thật là task riêng, không bắt buộc
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: báo cáo ghi trung thực chưa chạy TLC và phạm vi đã duyệt, DE-I02 phần TLC vẫn là chưa kiểm chứng, không khai quá bằng chứng. Phương án 2 kéo thêm phụ thuộc Java và ghim jar ra ngoài phạm vi task; tài liệu nguồn coi model stdlib là phương án riêng khi chưa có TLC.
+- Đường lùi: Đổi mô tả DE-I02 về chưa kiểm chứng ở FORMAL-MERGE-PILOT.md và bỏ tham chiếu bằng chứng lớp 4
+
+### D-820 · 2026-12-12T14:45:43+00:00 · T-5412: ghim head không phân biệt được trong model vì merge là nguyên tử (bo_ghim_rieng không vỡ gì). Xử lý thế nào?
+
+- Phương án: (1) Task sau (T-5413 hoặc riêng) tách merge thành đọc lại rồi merge để có cửa sổ xen giữa · (2) Chấp nhận là giới hạn đã ghi trong báo cáo
+- Chọn: Task sau (T-5413 hoặc riêng) tách merge thành đọc lại rồi merge để có cửa sổ xen giữa
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: đây là chỗ ghim head có giá trị thật nên cần model phân biệt được; giới hạn đang ghi rõ trong báo cáo nên không có khai quá. Không đổi gì ở T-5412, chỉ định hướng task sau (T-5413 chiếu state sang hàm quyết định thực).
+- Đường lùi: Bỏ ghi chú định hướng; model giữ nguyên

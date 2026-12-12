@@ -1,0 +1,217 @@
+{
+ "variant": "review_moi_head",
+ "bounds": {
+  "prs": 2,
+  "heads": 2,
+  "base_pushes": 1,
+  "policies": [
+   "strict",
+   "loose"
+  ]
+ },
+ "violation": [
+  "INV_REVIEW"
+ ],
+ "steps": [
+  {
+   "step": 0,
+   "action": "init",
+   "state": {
+    "ext": 0,
+    "policy": "strict",
+    "prs": [
+     {
+      "needs_review": false,
+      "h": 0,
+      "behind": false,
+      "check": null,
+      "review": null,
+      "intent": null,
+      "landed": null
+     },
+     {
+      "needs_review": true,
+      "h": 0,
+      "behind": false,
+      "check": null,
+      "review": null,
+      "intent": null,
+      "landed": null
+     }
+    ]
+   }
+  },
+  {
+   "step": 1,
+   "action": "review(PR1,ok)",
+   "state": {
+    "ext": 0,
+    "policy": "strict",
+    "prs": [
+     {
+      "needs_review": false,
+      "h": 0,
+      "behind": false,
+      "check": null,
+      "review": null,
+      "intent": null,
+      "landed": null
+     },
+     {
+      "needs_review": true,
+      "h": 0,
+      "behind": false,
+      "check": null,
+      "review": {
+       "value": "ok",
+       "fresh": true
+      },
+      "intent": null,
+      "landed": null
+     }
+    ]
+   }
+  },
+  {
+   "step": 2,
+   "action": "push(PR1)",
+   "state": {
+    "ext": 0,
+    "policy": "strict",
+    "prs": [
+     {
+      "needs_review": false,
+      "h": 0,
+      "behind": false,
+      "check": null,
+      "review": null,
+      "intent": null,
+      "landed": null
+     },
+     {
+      "needs_review": true,
+      "h": 1,
+      "behind": false,
+      "check": null,
+      "review": {
+       "value": "ok",
+       "fresh": false
+      },
+      "intent": null,
+      "landed": null
+     }
+    ]
+   }
+  },
+  {
+   "step": 3,
+   "action": "ci(PR1,pass)",
+   "state": {
+    "ext": 0,
+    "policy": "strict",
+    "prs": [
+     {
+      "needs_review": false,
+      "h": 0,
+      "behind": false,
+      "check": null,
+      "review": null,
+      "intent": null,
+      "landed": null
+     },
+     {
+      "needs_review": true,
+      "h": 1,
+      "behind": false,
+      "check": {
+       "value": "pass",
+       "fresh": true
+      },
+      "review": {
+       "value": "ok",
+       "fresh": false
+      },
+      "intent": null,
+      "landed": null
+     }
+    ]
+   }
+  },
+  {
+   "step": 4,
+   "action": "decide(PR1)",
+   "state": {
+    "ext": 0,
+    "policy": "strict",
+    "prs": [
+     {
+      "needs_review": false,
+      "h": 0,
+      "behind": false,
+      "check": null,
+      "review": null,
+      "intent": null,
+      "landed": null
+     },
+     {
+      "needs_review": true,
+      "h": 1,
+      "behind": false,
+      "check": {
+       "value": "pass",
+       "fresh": true
+      },
+      "review": {
+       "value": "ok",
+       "fresh": false
+      },
+      "intent": {
+       "fresh": true,
+       "policy": "strict"
+      },
+      "landed": null
+     }
+    ]
+   }
+  },
+  {
+   "step": 5,
+   "action": "merge(PR1)",
+   "state": {
+    "ext": 0,
+    "policy": "strict",
+    "prs": [
+     {
+      "needs_review": false,
+      "h": 0,
+      "behind": true,
+      "check": null,
+      "review": null,
+      "intent": null,
+      "landed": null
+     },
+     {
+      "needs_review": true,
+      "h": 0,
+      "behind": false,
+      "check": null,
+      "review": null,
+      "intent": null,
+      "landed": {
+       "check": {
+        "value": "pass",
+        "fresh": true
+       },
+       "review": {
+        "value": "ok",
+        "fresh": false
+       },
+       "behind": false,
+       "policy": "strict"
+      }
+     }
+    ]
+   }
+  }
+ ]
+}

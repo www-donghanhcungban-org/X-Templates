@@ -1,0 +1,288 @@
+{
+  "schema": 1,
+  "task": "T-5412",
+  "spec": "tests/verification/merge/merge_model.py",
+  "tool": {
+    "name": "bộ liệt kê trạng thái stdlib: BFS đầy đủ, dừng ở vi phạm đầu tiên (merge_model.explore)",
+    "command": "python3 tests/verification/merge/check.py",
+    "python": "CPython 3.15.2 (sàn của repo 3.13; số trạng thái không phụ thuộc phiên bản)",
+    "date": "2026-12-12"
+  },
+  "tlc": {
+    "status": "chưa chạy",
+    "why": "máy phát triển và CI không có tla2tools.jar (khảo sát 2026-12-10: TLC 1.8.0 cần Java 11+, CI chưa cài Java); pilot dùng bộ liệt kê stdlib, không có số trạng thái hay mã thoát nào của TLC",
+    "not_measured": [
+      "mã thoát của TLC khi vi phạm invariant (câu hỏi mở của tài liệu nguồn)",
+      "số trạng thái phân biệt TLC đếm cho cùng phạm vi, để so với bộ liệt kê"
+    ]
+  },
+  "bounds": {
+    "prs": 2,
+    "heads": 2,
+    "base_pushes": 1,
+    "policies": [
+      "strict",
+      "loose"
+    ]
+  },
+  "invariants": {
+    "TYPE_OK": {
+      "de": [],
+      "text": "mọi biến trong miền và phạm vi; PR đã vào nhánh đích đóng băng (chỉ còn ảnh chụp landed)"
+    },
+    "INV_HEAD": {
+      "de": [
+        "DE-I01",
+        "DE-I02"
+      ],
+      "text": "PR vào nhánh đích thì check bắt buộc pass trên đúng head được merge"
+    },
+    "INV_REVIEW": {
+      "de": [
+        "DE-I03"
+      ],
+      "text": "PR thuộc diện review (D-781) vào nhánh đích thì có review ok ở đúng head được merge"
+    },
+    "INV_STRICT": {
+      "de": [
+        "DE-I02"
+      ],
+      "text": "contract lúc merge là strict thì cây PR đã gộp revision mới nhất của nhánh đích (cây được kiểm là cây vào đích)"
+    }
+  },
+  "properties": {
+    "CAN_LAND": "từ mọi trạng thái đạt được, mỗi PR chưa vào vẫn còn đường vào nhánh đích (EF, không fairness); `stuck` đếm trạng thái trái điều này"
+  },
+  "assumptions": [
+    {
+      "id": "A1",
+      "text": "Một check bắt buộc duy nhất, kết quả chỉ pass hoặc fail, chạy lại được bất kỳ lúc nào trên head hiện tại."
+    },
+    {
+      "id": "A2",
+      "text": "Merge là nguyên tử: lần kiểm lại lúc merge và việc đưa vào nhánh đích là một bước, không có cửa sổ xen giữa."
+    },
+    {
+      "id": "A3",
+      "text": "Head chỉ đi tới: mỗi lần đẩy hay cập nhật tạo sha chưa từng có, nên sha được trừu tượng thành cờ khớp head hiện tại; force-push về sha cũ không có trong model."
+    },
+    {
+      "id": "A4",
+      "text": "Nhánh đích dịch chuyển không đổi head của PR (check và review không cũ đi), chỉ làm PR tụt sau; cập nhật theo đích tạo head mới."
+    },
+    {
+      "id": "A5",
+      "text": "Contract loose chấp nhận PR tụt sau vào nhánh đích; contract đổi bất kỳ lúc nào và có hiệu lực ngay ở lần merge kế."
+    },
+    {
+      "id": "A6",
+      "text": "PR thuộc diện review được cố định từ đầu; review ở head cũ không bị tự gỡ (cách hiểu chặt nhất)."
+    },
+    {
+      "id": "A7",
+      "text": "Bên merge (session, steward, human) không đổi bằng chứng cần có, nên mọi bên gộp thành một thao tác merge."
+    },
+    {
+      "id": "A8",
+      "text": "CAN_LAND chỉ là khả năng còn đường (EF), không phải tính sống dưới fairness: không giả định check kết thúc hay steward chắc chắn chạy."
+    }
+  ],
+  "abstraction": {
+    "modeled": [
+      {
+        "id": "M1",
+        "text": "2 PR cùng nhánh đích, mỗi PR 2 head khả dĩ, nhánh đích nhận tối đa 1 commit từ ngoài cộng các PR đã vào."
+      },
+      {
+        "id": "M2",
+        "text": "Contract strict hoặc loose của nhánh đích, đổi qua lại tuỳ ý."
+      },
+      {
+        "id": "M3",
+        "text": "Check bắt buộc và review D-781 cùng cờ đúng head, kể cả dấu ở head cũ."
+      },
+      {
+        "id": "M4",
+        "text": "Quyết merge (pr next, ghim head) tách khỏi lệnh merge; giữa hai bước mọi thao tác khác xen vào được: đẩy head, cập nhật, đích dịch, đổi contract, PR kia merge."
+      },
+      {
+        "id": "M5",
+        "text": "Kiểm lại lúc merge (cổng nhánh đích, before_action) theo contract hiện tại, và ghim head của lệnh merge."
+      }
+    ],
+    "not_modeled": [
+      {
+        "id": "N1",
+        "text": "Nhiều check bắt buộc, danh tính app, trạng thái skipped, neutral, cancelled, stale hay lạ: thuộc corpus T-5408 ở mức bảng."
+      },
+      {
+        "id": "N2",
+        "text": "Xung đột, nháp, tiêu đề, nhãn risk, ngoại lệ cứng, mức tự chủ L1 đến L4, làn derived, PR từ fork."
+      },
+      {
+        "id": "N3",
+        "text": "merge_actor và workflow steward (xem A7); check_verdict có test riêng từ T-5407 và T-5408."
+      },
+      {
+        "id": "N4",
+        "text": "Độ trễ và nhất quán cuối của API GitHub (mergeable chưa tính, ruleset không đọc được), fetch nhánh đích lỗi (base_stale)."
+      },
+      {
+        "id": "N5",
+        "text": "Hàng đợi merge quá 2 PR, quá 2 head mỗi PR, quá 1 commit ngoài: không gian lớn hơn chưa duyệt."
+      },
+      {
+        "id": "N6",
+        "text": "Tính sống dưới fairness và rút gọn đối xứng PR0 với PR1 (bộ đếm tính cả hai)."
+      },
+      {
+        "id": "N7",
+        "text": "Chiếu trace sang hàm quyết định thật (merge_decision, check_verdict): việc của T-5413."
+      }
+    ]
+  },
+  "variants": [
+    {
+      "name": "dung",
+      "flags": {},
+      "expect": null,
+      "liveness": true
+    },
+    {
+      "name": "bo_kiem_head",
+      "flags": {
+        "check_head": false,
+        "review_head": false,
+        "pin_head": false
+      },
+      "expect": "INV_HEAD",
+      "trace": "traces/bo_kiem_head.json"
+    },
+    {
+      "name": "check_moi_head",
+      "flags": {
+        "check_head": false
+      },
+      "expect": "INV_HEAD",
+      "trace": "traces/check_moi_head.json"
+    },
+    {
+      "name": "review_moi_head",
+      "flags": {
+        "review_head": false
+      },
+      "expect": "INV_REVIEW",
+      "trace": "traces/review_moi_head.json"
+    },
+    {
+      "name": "bo_strict",
+      "flags": {
+        "strict": false
+      },
+      "expect": "INV_STRICT",
+      "trace": "traces/bo_strict.json"
+    },
+    {
+      "name": "khong_kiem_lai",
+      "flags": {
+        "recheck": "none"
+      },
+      "expect": "INV_STRICT",
+      "trace": "traces/khong_kiem_lai.json"
+    },
+    {
+      "name": "policy_cu",
+      "flags": {
+        "recheck": "decision"
+      },
+      "expect": "INV_STRICT",
+      "trace": "traces/policy_cu.json"
+    },
+    {
+      "name": "bo_ghim_rieng",
+      "flags": {
+        "pin_head": false
+      },
+      "expect": null
+    }
+  ],
+  "results": {
+    "dung": {
+      "initial": 8,
+      "states": 180600,
+      "edges": 1926720,
+      "depth": 16,
+      "violation": [],
+      "trace_len": 0,
+      "stuck": 0
+    },
+    "bo_kiem_head": {
+      "initial": 8,
+      "states": 4952,
+      "edges": 17266,
+      "depth": 5,
+      "violation": [
+        "INV_HEAD"
+      ],
+      "trace_len": 5
+    },
+    "check_moi_head": {
+      "initial": 8,
+      "states": 4936,
+      "edges": 17250,
+      "depth": 5,
+      "violation": [
+        "INV_HEAD"
+      ],
+      "trace_len": 5
+    },
+    "review_moi_head": {
+      "initial": 8,
+      "states": 13022,
+      "edges": 56909,
+      "depth": 6,
+      "violation": [
+        "INV_REVIEW"
+      ],
+      "trace_len": 6
+    },
+    "bo_strict": {
+      "initial": 8,
+      "states": 4804,
+      "edges": 16768,
+      "depth": 5,
+      "violation": [
+        "INV_STRICT"
+      ],
+      "trace_len": 5
+    },
+    "khong_kiem_lai": {
+      "initial": 8,
+      "states": 4875,
+      "edges": 17135,
+      "depth": 5,
+      "violation": [
+        "INV_STRICT"
+      ],
+      "trace_len": 5
+    },
+    "policy_cu": {
+      "initial": 8,
+      "states": 17036,
+      "edges": 80882,
+      "depth": 6,
+      "violation": [
+        "INV_STRICT"
+      ],
+      "trace_len": 6
+    },
+    "bo_ghim_rieng": {
+      "initial": 8,
+      "states": 180600,
+      "edges": 1926720,
+      "depth": 16,
+      "violation": [],
+      "trace_len": 0
+    }
+  }
+}
