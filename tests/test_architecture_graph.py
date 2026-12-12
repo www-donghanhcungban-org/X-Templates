@@ -1,5 +1,6 @@
 """Kiểm đồ thị import của scripts và hook (T-5403, SPEC-deterministic-engineering, lớp kiến trúc): loại cạnh, SCC tất
-định, lệch so với đường cơ sở (SCC mới, cạnh mới trong SCC cũ), import động chưa giải, tệp hỏng/rỗng/Unicode."""
+định, lệch so với đường cơ sở (SCC mới, cạnh mới trong SCC cũ), import động chưa giải, tệp hỏng/rỗng/Unicode; và ranh
+giới domain/policy/I/O (T-5404): vi phạm trả về cạnh, import ngược, ngoại lệ có chủ, tăng ngoại lệ."""
 
 from __future__ import annotations
 
@@ -14,11 +15,13 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
+from xt_eng import boundaries as bd
 from xt_eng import import_graph as ig
 
 S = "scripts/"
@@ -485,6 +488,352 @@ class CliTest(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 runpy.run_path(str(ROOT / "scripts" / "xt_eng" / "import_graph.py"), run_name="__main__")
         self.assertEqual(ctx.exception.code, 0)
+
+
+MAIN, POL_A, POL_B, IO_A, OTHER = (f"{S}{n}.py" for n in ("main", "pol_a", "pol_b", "io_a", "other"))
+ZONES = [("entry", MAIN), ("policy", f"{S}pol_*.py"), ("io", f"{S}io_*.py")]
+RULES = [("R-ENTRY", "*", "entry", "lý do entry"), ("R-PIO", "policy", "io", "lý do policy-io")]
+
+
+def exemption(rule: str, src: str, dst: str, **over: str) -> dict[str, str]:
+    item = {"rule": rule, "src": src, "dst": dst, "reason": "lý do", "owner": "chủ", "remove_when": "khi tách xong"}
+    return {**item, **over}
+
+
+def boundary_doc(
+    exemptions: list[dict[str, str]] | None = None,
+    rules: list[tuple[str, str, str, str]] | None = None,
+    zones: list[tuple[str, str]] | None = None,
+) -> dict[str, Any]:
+    return {
+        bd.ZONES_KEY: [{"zone": z, "path": p} for z, p in (ZONES if zones is None else zones)],
+        bd.RULES_KEY: [
+            {"id": i, "from": f, "to": t, "reason": r} for i, f, t, r in (RULES if rules is None else rules)
+        ],
+        bd.EXCEPTIONS_KEY: exemptions or [],
+    }
+
+
+def policy_of(*args: Any, **kwargs: Any) -> bd.Policy:
+    return bd.policy_from_doc(boundary_doc(*args, **kwargs))
+
+
+def check_edges(
+    edges: set[tuple[str, str, str]], exemptions: list[dict[str, str]] | None = None, base: bd.Policy | None = None
+) -> bd.Findings:
+    return bd.evaluate(edges, policy_of(exemptions), base)
+
+
+class ZoneTest(unittest.TestCase):
+    def test_first_matching_pattern_wins_and_unmatched_has_no_zone(self) -> None:
+        zones = [("a", f"{S}x_*.py"), ("b", f"{S}*.py")]
+        self.assertEqual(bd.zone_of(zones, f"{S}x_1.py"), "a")
+        self.assertEqual(bd.zone_of(zones, f"{S}y.py"), "b")
+        self.assertIsNone(bd.zone_of(zones, "tests/z.py"))
+        self.assertIsNone(bd.zone_of([], f"{S}y.py"))
+
+    def test_unicode_pattern(self) -> None:
+        self.assertEqual(bd.zone_of([("u", f"{S}đ_*.py")], f"{S}đ_tên.py"), "u")
+
+
+class ViolationTest(unittest.TestCase):
+    def test_reverse_import_returns_edge_and_paths(self) -> None:
+        got = bd.violations({(POL_A, MAIN, "static")}, policy_of())
+        self.assertEqual(got, (bd.Violation("R-ENTRY", POL_A, MAIN, ("static",)),))
+        self.assertEqual((got[0].src, got[0].dst, got[0].key), (POL_A, MAIN, ("R-ENTRY", POL_A, MAIN)))
+
+    def test_kinds_of_one_directed_edge_are_merged_and_sorted(self) -> None:
+        edges = {(POL_A, MAIN, "static"), (POL_A, MAIN, "deferred"), (POL_A, MAIN, "typing")}
+        self.assertEqual(bd.violations(edges, policy_of())[0].kinds, ("deferred", "static", "typing"))
+
+    def test_allowed_directions_are_not_violations(self) -> None:
+        cases: list[tuple[str, set[tuple[str, str, str]]]] = [
+            ("không có cạnh", set()),
+            ("entry gọi xuống", {(MAIN, POL_A, "static"), (MAIN, IO_A, "dynamic")}),
+            ("cùng vùng", {(POL_A, POL_B, "static")}),
+            ("io gọi policy", {(IO_A, POL_A, "static")}),
+            ("ngoài vùng tới io", {(OTHER, IO_A, "static")}),
+            ("ngoài vùng tới ngoài vùng", {(OTHER, f"{S}more.py", "static")}),
+            ("entry tự tham chiếu cùng vùng", {(MAIN, MAIN, "static")}),
+        ]
+        for label, edges in cases:
+            with self.subTest(label):
+                self.assertEqual(bd.violations(edges, policy_of()), ())
+
+    def test_wildcard_source_includes_unzoned_files(self) -> None:
+        got = bd.violations({(OTHER, MAIN, "static"), (IO_A, MAIN, "deferred")}, policy_of())
+        self.assertEqual([(v.src, v.kinds) for v in got], [(IO_A, ("deferred",)), (OTHER, ("static",))])
+
+    def test_policy_to_io_is_a_violation_only_for_that_pair(self) -> None:
+        got = bd.violations({(POL_A, IO_A, "dynamic")}, policy_of())
+        self.assertEqual(got, (bd.Violation("R-PIO", POL_A, IO_A, ("dynamic",)),))
+
+    def test_one_edge_can_break_two_rules_sorted_by_rule(self) -> None:
+        rules = [("R-2", "policy", "io", "b"), ("R-1", "*", "io", "a")]
+        got = bd.violations({(POL_A, IO_A, "static")}, policy_of(rules=rules))
+        self.assertEqual([v.rule for v in got], ["R-1", "R-2"])
+
+    def test_result_is_independent_of_edge_order(self) -> None:
+        edges = [(POL_A, MAIN, "static"), (OTHER, MAIN, "deferred"), (POL_B, IO_A, "static")]
+        results = {bd.violations(order, policy_of()) for order in itertools.permutations(edges)}
+        self.assertEqual(len(results), 1)
+
+
+class EvaluateTest(unittest.TestCase):
+    EDGE = (POL_A, MAIN, "static")
+
+    def test_clean_graph_has_no_findings(self) -> None:
+        self.assertEqual(check_edges({(MAIN, POL_A, "static")}), bd.Findings((), (), (), ()))
+
+    def test_unexcepted_violation_is_reported_with_edge(self) -> None:
+        got = check_edges({self.EDGE})
+        self.assertEqual([(v.rule, v.src, v.dst) for v in got.violations], [("R-ENTRY", POL_A, MAIN)])
+        self.assertEqual(got.total, 1)
+
+    def test_exception_hides_exactly_its_directed_edge_in_any_kind(self) -> None:
+        item = exemption("R-ENTRY", POL_A, MAIN)
+        edges = {(POL_A, MAIN, "static"), (POL_A, MAIN, "deferred")}
+        self.assertEqual(check_edges(edges, [item]).total, 0)
+        sibling = check_edges(edges | {(POL_B, MAIN, "static")}, [item])
+        self.assertEqual([v.src for v in sibling.violations], [POL_B])
+        other_rule = check_edges({(POL_A, IO_A, "static")}, [exemption("R-ENTRY", POL_A, IO_A)])
+        self.assertEqual([v.rule for v in other_rule.violations], ["R-PIO"])
+        self.assertEqual([e.rule for e in other_rule.stale], ["R-ENTRY"])
+
+    def test_exception_is_directional(self) -> None:
+        got = check_edges({(MAIN, MAIN, "static"), (POL_A, MAIN, "static")}, [exemption("R-ENTRY", MAIN, POL_A)])
+        self.assertEqual([v.src for v in got.violations], [POL_A])
+
+    def test_stale_exception_is_good_news_not_a_finding(self) -> None:
+        item = exemption("R-ENTRY", POL_A, MAIN)
+        got = check_edges({(MAIN, POL_A, "static")}, [item])
+        self.assertEqual((got.total, [e.key for e in got.stale]), (0, [("R-ENTRY", POL_A, MAIN)]))
+
+    def test_invalid_exceptions_and_rules_count_as_findings(self) -> None:
+        item = exemption("R-ENTRY", POL_A, MAIN)
+        dup = [("R-ENTRY", "*", "entry", "a"), ("R-ENTRY", "policy", "io", "b")]
+        cases: list[tuple[str, dict[str, Any], str]] = [
+            ("thiếu lý do", boundary_doc([{**item, "reason": " "}]), "thiếu reason"),
+            ("thiếu chủ", boundary_doc([{**item, "owner": ""}]), "thiếu owner"),
+            ("thiếu điều kiện xoá", boundary_doc([{**item, "remove_when": "\t"}]), "thiếu remove_when"),
+            ("quy tắc không tồn tại", boundary_doc([exemption("R-X", POL_A, MAIN)]), "quy tắc không tồn tại"),
+            ("ngoại lệ trùng", boundary_doc([item, item]), "trùng"),
+            ("id quy tắc trùng", boundary_doc(rules=dup), "id trùng"),
+            ("quy tắc thiếu lý do", boundary_doc(rules=[("R-ENTRY", "*", "entry", " ")]), "thiếu reason"),
+            ("quy tắc thiếu id", boundary_doc(rules=[(" ", "*", "entry", "x")]), "thiếu id"),
+            ("vùng đích lạ", boundary_doc(rules=[("R-Z", "*", "lạ", "x")]), "không có trong boundary_zones"),
+            ("vùng nguồn lạ", boundary_doc(rules=[("R-Z", "lạ", "io", "x")]), "không có trong boundary_zones"),
+        ]
+        for label, doc, expect in cases:
+            with self.subTest(label):
+                got = bd.evaluate(set(), bd.policy_from_doc(doc))
+                self.assertEqual(got.total, len(got.invalid))
+                self.assertTrue(any(expect in line for line in got.invalid), got.invalid)
+
+    def test_increasing_exceptions_against_base_is_reported(self) -> None:
+        old = exemption("R-ENTRY", POL_A, MAIN)
+        new = exemption("R-ENTRY", POL_B, MAIN)
+        edges = {(POL_A, MAIN, "static"), (POL_B, MAIN, "static")}
+        base = policy_of([old])
+        got = check_edges(edges, [old, new], base)
+        self.assertEqual([e.key for e in got.added], [("R-ENTRY", POL_B, MAIN)])
+        self.assertEqual((got.violations, got.total), ((), 1))
+
+    def test_without_base_or_with_fewer_exceptions_nothing_is_added(self) -> None:
+        old, new = exemption("R-ENTRY", POL_A, MAIN), exemption("R-ENTRY", POL_B, MAIN)
+        edges = {(POL_A, MAIN, "static"), (POL_B, MAIN, "static")}
+        self.assertEqual(check_edges(edges, [old, new]).added, ())
+        self.assertEqual(check_edges(edges, [old, new], policy_of([old, new])).added, ())
+        self.assertEqual(check_edges(edges, [old], policy_of([old, new])).added, ())
+
+    def test_exception_needed_for_nothing_when_base_already_has_it(self) -> None:
+        item = exemption("R-ENTRY", POL_A, MAIN)
+        self.assertEqual(check_edges({self.EDGE}, [item], policy_of([item])).total, 0)
+
+    def test_total_sums_violations_invalid_and_added(self) -> None:
+        bad = exemption("R-ENTRY", POL_B, MAIN, owner="")
+        got = check_edges({self.EDGE}, [bad], policy_of())
+        self.assertEqual((len(got.violations), len(got.invalid), len(got.added), got.total), (1, 1, 1, 3))
+
+
+class PolicyDocTest(unittest.TestCase):
+    def test_fields_are_read_in_order(self) -> None:
+        item = exemption("R-ENTRY", POL_A, MAIN)
+        got = policy_of([item])
+        self.assertEqual(got.zones[0], ("entry", MAIN))
+        self.assertEqual(got.rules[1], bd.Rule("R-PIO", "policy", "io", "lý do policy-io"))
+        self.assertEqual(got.exemptions, (bd.Exemption("R-ENTRY", POL_A, MAIN, "lý do", "chủ", "khi tách xong"),))
+        self.assertEqual(got.exemptions[0].key, ("R-ENTRY", POL_A, MAIN))
+
+    def test_bad_shapes_raise_graph_error(self) -> None:
+        good = boundary_doc([exemption("R-ENTRY", POL_A, MAIN)])
+        cases: list[tuple[str, dict[str, Any]]] = [
+            *[(f"thiếu {k}", {n: v for n, v in good.items() if n != k}) for k in good],
+            ("zones không phải list", {**good, bd.ZONES_KEY: "x"}),
+            ("rule không phải object", {**good, bd.RULES_KEY: ["x"]}),
+            ("rule thiếu trường", {**good, bd.RULES_KEY: [{"id": "a", "from": "b", "to": "c"}]}),
+            ("exception trường là số", {**good, bd.EXCEPTIONS_KEY: [{**good[bd.EXCEPTIONS_KEY][0], "owner": 1}]}),
+        ]
+        for label, doc in cases:
+            with self.subTest(label), self.assertRaises(ig.GraphError):
+                bd.policy_from_doc(doc)
+
+
+class BoundaryRenderTest(unittest.TestCase):
+    def test_render_lists_every_kind_of_finding_with_paths(self) -> None:
+        old = exemption("R-ENTRY", POL_B, MAIN)
+        new = exemption("R-PIO", POL_A, IO_A, owner="Hà", remove_when="khi tách")
+        stale = exemption("R-ENTRY", IO_A, MAIN)
+        bad = exemption("R-ENTRY", POL_A, f"{S}x.py", reason="")
+        policy = policy_of([old, new, stale, bad])
+        edges = frozenset({(OTHER, MAIN, "deferred"), (POL_B, MAIN, "static"), (POL_A, IO_A, "static")})
+        text = bd.render(policy, edges, bd.evaluate(edges, policy, policy_of([old, stale, bad])))
+        self.assertIn("Ranh giới: 2 quy tắc, 3 mẫu vùng, 4 ngoại lệ, 3 cạnh", text)
+        self.assertIn(f"Vi phạm R-ENTRY: {OTHER} (-) -> {MAIN} (entry) [deferred]: lý do entry", text)
+        self.assertIn(f"Ngoại lệ không hợp lệ: ngoại lệ R-ENTRY {POL_A} -> {S}x.py: thiếu reason", text)
+        self.assertIn(f"Ngoại lệ mới: R-PIO {POL_A} -> {IO_A} (chủ: Hà; xoá khi: khi tách)", text)
+        self.assertIn(f"Ngoại lệ có thể xoá (cạnh đã hết): R-ENTRY {IO_A} -> {MAIN}", text)
+        self.assertNotIn("Không có vi phạm", text)
+
+    def test_render_clean(self) -> None:
+        policy = policy_of()
+        text = bd.render(policy, frozenset(), bd.evaluate(set(), policy))
+        self.assertTrue(text.endswith("Không có vi phạm ranh giới cần báo.\n"))
+
+
+class BoundaryCliTest(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        write(self.root, "scripts/main.py", "")
+        write(self.root, "scripts/pol_a.py", "import main\n")
+        write(self.root, "scripts/io_a.py", "")
+
+    def put(self, doc: dict[str, Any], name: str = ig.BASELINE) -> Path:
+        write(self.root, name, ig.dumps(doc))
+        return self.root / name
+
+    def check(self, *extra: str) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = bd.main(["check", "--repo", str(self.root), *extra])
+        return code, out.getvalue(), err.getvalue()
+
+    def test_violation_is_printed_with_edge_and_exit_is_zero(self) -> None:
+        self.put(boundary_doc())
+        code, out, err = self.check()
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn(f"Vi phạm R-ENTRY: {POL_A} (policy) -> {MAIN} (entry) [static]: lý do entry", out)
+        self.assertNotIn(str(self.root), out)
+
+    def test_exception_makes_check_clean(self) -> None:
+        self.put(boundary_doc([exemption("R-ENTRY", POL_A, MAIN)]))
+        code, out, _ = self.check()
+        self.assertEqual(code, 0)
+        self.assertIn("Không có vi phạm ranh giới cần báo.", out)
+
+    def test_base_file_reports_increase_of_exceptions(self) -> None:
+        self.put(boundary_doc([exemption("R-ENTRY", POL_A, MAIN)]))
+        base = self.put(boundary_doc(), "base.json")
+        code, out, _ = self.check("--base", str(base))
+        self.assertEqual(code, 0)
+        self.assertIn(f"Ngoại lệ mới: R-ENTRY {POL_A} -> {MAIN} (chủ: chủ; xoá khi: khi tách xong)", out)
+
+    def test_custom_file(self) -> None:
+        mine = self.put(boundary_doc([exemption("R-ENTRY", POL_A, MAIN)]), "mine.json")
+        self.assertFalse((self.root / ig.BASELINE).exists())
+        self.assertEqual(self.check("--file", str(mine))[0], 0)
+
+    def test_unreadable_rules_exit_two_without_leaking_paths(self) -> None:
+        code, out, err = self.check()
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("không đọc được luật ranh giới", err)
+        self.assertNotIn(str(self.root), err)
+        bad = self.root / "bad.json"
+        for text in ("{", "[]", '{"schema": 1}', json.dumps({**boundary_doc(), bd.RULES_KEY: 3})):
+            bad.write_text(text, encoding="utf-8")
+            with self.subTest(text):
+                self.assertEqual(self.check("--file", str(bad))[0], 2)
+
+    def test_unreadable_base_exits_two(self) -> None:
+        self.put(boundary_doc())
+        self.assertEqual(self.check("--base", str(self.root / "nope.json"))[0], 2)
+
+    def test_check_does_not_write_anything(self) -> None:
+        path = self.put(boundary_doc())
+        before = path.read_bytes()
+        self.check()
+        self.assertEqual(path.read_bytes(), before)
+        self.assertEqual(sorted(p.name for p in (self.root / "scripts").iterdir()), ["io_a.py", "main.py", "pol_a.py"])
+
+    def test_script_entry(self) -> None:
+        self.put(boundary_doc())
+        argv = ["boundaries.py", "check", "--repo", str(self.root)]
+        self.addCleanup(setattr, sys, "dont_write_bytecode", sys.dont_write_bytecode)
+        patches = (mock.patch.object(sys, "argv", argv), mock.patch.object(sys, "path", list(sys.path)))
+        with patches[0], patches[1], self.assertRaises(SystemExit) as ctx:
+            with contextlib.redirect_stdout(io.StringIO()):
+                runpy.run_path(str(ROOT / "scripts" / "xt_eng" / "boundaries.py"), run_name="__main__")
+        self.assertEqual(ctx.exception.code, 0)
+
+
+class RepoBoundaryTest(unittest.TestCase):
+    """Luật đã duyệt trong `docs/ops/architecture-baseline.json` áp lên mã thật của repo."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.doc = json.loads((ROOT / ig.BASELINE).read_text(encoding="utf-8"))
+        cls.policy = bd.policy_from_doc(cls.doc)
+        cls.edges = ig.analyse(repo_parsed()).edges
+
+    def test_repo_has_no_unexcepted_violation_and_valid_rules(self) -> None:
+        found = bd.evaluate(self.edges, self.policy)
+        self.assertEqual((found.violations, found.invalid, found.added), ((), (), ()))
+
+    def test_every_exception_has_reason_owner_and_removal_condition(self) -> None:
+        self.assertGreater(len(self.policy.exemptions), 0)
+        for item in self.policy.exemptions:
+            with self.subTest(item.key):
+                self.assertTrue(item.reason.strip() and item.owner.strip() and item.remove_when.strip())
+
+    def test_every_exception_still_has_its_edge(self) -> None:
+        self.assertEqual(bd.evaluate(self.edges, self.policy).stale, ())
+
+    def test_new_reverse_import_of_entry_is_caught_with_edge(self) -> None:
+        edge = ("scripts/xt_deploy.py", "scripts/xt.py", "deferred")
+        found = bd.evaluate(self.edges | {edge}, self.policy)
+        self.assertEqual(
+            [(v.rule, v.src, v.dst, v.kinds) for v in found.violations], [("B-ENTRY", *edge[:2], ("deferred",))]
+        )
+
+    def test_policy_importing_io_is_caught(self) -> None:
+        edge = ("scripts/xt_merge_actor.py", "scripts/xt_deploy.py", "static")
+        found = bd.evaluate(self.edges | {edge}, self.policy)
+        self.assertEqual([(v.rule, v.src, v.dst) for v in found.violations], [("B-POLICY-IO", *edge[:2])])
+
+    def test_removing_an_exception_exposes_its_edge(self) -> None:
+        first, rest = self.policy.exemptions[0], self.policy.exemptions[1:]
+        found = bd.evaluate(self.edges, bd.Policy(self.policy.zones, self.policy.rules, rest))
+        self.assertEqual([v.key for v in found.violations], [first.key])
+
+    def test_adding_an_exception_against_committed_base_is_caught(self) -> None:
+        extra = bd.Exemption("B-ENTRY", "scripts/xt_deploy.py", "scripts/xt.py", "r", "chủ", "khi tách")
+        grown = bd.Policy(self.policy.zones, self.policy.rules, (*self.policy.exemptions, extra))
+        found = bd.evaluate(self.edges | {(*extra.key[1:], "static")}, grown, self.policy)
+        self.assertEqual((found.violations, found.added), ((), (extra,)))
+
+    def test_cli_on_real_repo_reports_and_exits_zero(self) -> None:
+        out = io.StringIO()
+        with mock.patch.object(ig, "collect", return_value=repo_parsed()), contextlib.redirect_stdout(out):
+            code = bd.main(["check", "--repo", str(ROOT)])
+        self.assertEqual(code, 0)
+        self.assertIn("Không có vi phạm ranh giới cần báo.", out.getvalue())
+
+    def test_committed_rules_are_private(self) -> None:
+        text = (ROOT / ig.BASELINE).read_text(encoding="utf-8")
+        self.assertNotIn(str(ROOT), text)
+        self.assertNotIn("/home/", text)
 
 
 class ParsePythonTest(unittest.TestCase):

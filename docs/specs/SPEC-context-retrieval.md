@@ -1,0 +1,148 @@
+# SPEC-context-retrieval — Truy xuất mã theo task (XCE): truy vấn, block, nhãn và bộ chấm ngoại tuyến
+
+| Trường | Giá trị |
+|---|---|
+| ID tính năng | XCE P0 — `T-5512` (SPEC này, bộ dữ liệu, bộ chấm, baseline A0/A1); `T-5513`…`T-5516` dùng giao ước ở đây |
+| Trạng thái | Approved for implementation (PLAN đã duyệt ở D-807; các ngưỡng chọn nhãn ở §2.4 chờ phiên chính ghi D-NNN) |
+| Phiên bản | 1.0 (T-5512) |
+| Luật sẵn có (không chép lại) | Sổ chi phí và quy tắc kết luận CE-07 ([COST-BENCH](../ops/COST-BENCH.md)); mặc định giữ cũ (D-804); `xt.py context --symbols` |
+| Kế hoạch | [`PLAN-context-retrieval-2026-12-11.md`](../autopilot/PLAN-context-retrieval-2026-12-11.md) · [nghiên cứu](../../research/2026-12-11-context-retrieval.md) |
+
+## 1. User story
+Là phiên điều phối, tôi muốn giao cho executor đúng các đoạn mã cần để bắt đầu task (thân hàm phải sửa, caller và test liên
+quan), kèm vị trí và phiên bản kiểm chứng được, để giảm lượt đọc thăm dò mà không làm thiếu ngữ cảnh. Trước khi chỉnh bất kỳ
+bộ xếp hạng nào phải có thước đo cố định: bộ task lịch sử có nhãn, cách chấm và baseline đơn giản. SPEC này chốt thước đo đó.
+
+## 2. Giao ước
+
+### 2.1 Truy vấn
+Truy vấn chỉ chứa dữ kiện có **ở thời điểm truy vấn**, theo lớp task:
+
+| Lớp | Snapshot | Query (`tasks.json`) |
+|---|---|---|
+| `fix` (sửa theo PLAN) | cha first-parent của commit đánh `[x]` | dòng task chưa tick nguyên văn trong PLAN ở snapshot (`text`), `files:`, Gate, đường dẫn PLAN, mã task |
+| `review` | cha của commit được review | tiêu đề PR, mọi đường dẫn đổi, vị trí hunk phía cũ (`path`, `old: [dòng đầu, số dòng]`) của tệp Python trong phạm vi; không nội dung |
+| `ci` (CI triage) | cha của commit sửa | định danh test bị thêm/sửa ở commit sửa (`tests/x.py::Lớp.test_y`, tối đa 10): đúng các test đỏ trên mã cũ, tín hiệu CI có trước khi sửa; không nội dung test, không tiêu đề commit |
+
+Phần diff gợi ý chỗ liên quan; quyền sửa vẫn do PLAN/SPEC cấp. Lớp `ci` là **xấp xỉ**: lịch sử repo không giữ log CI, nên tên
+test của commit sửa thay cho frame lỗi thật (T-5519 ghép frame thật khi nối CI triage).
+
+### 2.2 Block, khoảng byte và dòng
+- Block Python = hàm, hàm `async`, lớp và định nghĩa lồng trong lớp (method, lớp lồng); không xuống thân hàm. Định danh
+  `đường/dẫn.py::Lớp.method`.
+- Khoảng byte **nửa mở** `[start, end)` trên đúng byte của blob ở snapshot: `start` là đầu dòng đầu tiên của block (decorator
+  đầu nếu có), `end` là byte ngay sau ký tự xuống dòng của dòng cuối (`end_lineno`); dòng cuối không có xuống dòng thì `end` là
+  hết tệp. `head` là byte sau dòng chứa từ khoá `def`/`class` (vùng skeleton tối thiểu).
+- Dòng **1-based**, đóng hai đầu `[line0, line1]`, tách theo LF; CRLF giữ nguyên trong byte (CR thuộc dòng). Tệp có CR đơn lẻ,
+  byte NUL hay không phải UTF-8 không được đọc (dòng của `ast` sẽ lệch, hoặc là binary). BOM nằm trong byte của dòng 1.
+- Đối chiếu nguồn: mỗi block mang `sha256` của đúng `[start, end)`; khớp sha256 ở snapshot là điều kiện "khoảng đối chiếu đúng
+  nguồn".
+
+### 2.3 Trường `retrieval` (giao ước cho T-5515, bản 1)
+Chỉ xuất khi bật `--retrieve`; bỏ cờ thì output và exit cũ không đổi. Khoá: `schema_version` (1), `backend` (vd `exact+lexical`,
+`fts5`), `snapshot` (`sha`, `dirty`), `status` (`ok` · `partial` · `fallback`), `budget` (`limit`, `used`, `estimator`),
+`blocks` (mỗi mục: `path`, `symbol`, `kind`, `mode` = `full` · `skeleton` · `location`, `bytes`, `lines`, `sha256`, `reason`),
+`dropped` (số block bỏ vì budget), `read_next` (vị trí và lý do cần đọc tiếp), `fallback_reason`. Nội dung `full`/`skeleton`
+chỉ lấy byte từ nguồn đã hash; chú thích ở metadata. Bộ chấm §2.6 nhận cùng hình dạng mục (`path`, `symbol`, `mode`, khoảng
+nội dung).
+
+### 2.4 Nhãn `any` và `full`
+- `full` (phải thấy nguyên thân): block nguồn ngoài `tests/` ở snapshot chứa dòng bị sửa của diff (phía cũ). Hunk chèn `-a,0`
+  thuộc block chứa dòng `a` khi `a` chưa là dòng cuối của block (chèn sau dòng cuối coi là anh em mới). Lấy block trong cùng.
+- `any` (phải thấy ít nhất vị trí): `full` cộng block test bị sửa (lớp `fix`, `review`) cộng caller/test **ngoài diff** có tham
+  chiếu tên block bị sửa (`Name` đọc hoặc `Attribute`), khi tên đó có ≤ 3 block tham chiếu; quá 3 thì ghi `refs_skipped` (tên phổ
+  biến không phải nhãn đáng tin).
+- Provenance mỗi nhãn: `source` = `diff` · `caller` · `test`, `via` (block bị sửa dẫn tới nhãn), khoảng byte/dòng, `sha256`;
+  mỗi task: `change` (SHA commit sửa), `primary` (tệp nguồn đổi nhiều dòng nhất), `unlabeled_hunks` (hunk cấp tệp), `renamed`
+  (cặp cũ → mới; nhãn luôn dùng đường dẫn cũ, có ở snapshot).
+- Nhãn suy **tất định** từ diff sau sửa và AST của snapshot; không gán tay. Task không suy được nhãn thì không vào bộ dữ liệu
+  và lý do được đếm ở `selection.<lớp>.rejected`.
+- Ngưỡng chọn ứng viên (ghi trong `labels.json` → `rules`): ≤ 3 tệp nguồn đổi, ≤ 300 dòng Python đổi, 1…12 block `full`,
+  ≤ 6 task cùng tệp chính, hạt `T-5512/D-807`.
+
+### 2.5 Estimator và budget
+Token ước tính = ⌈byte UTF-8 / 4⌉, tính cả metadata mỗi mục (`path`, `symbol`, khoảng byte); **không phải** usage của host.
+Budget thử: 2 000, 8 000, 16 000 token ước tính, cùng estimator cho mọi nhánh. Mục lấy theo thứ tự tới mục đầu tiên không vừa;
+mục đọc tệp không vừa thì lấy phần đầu vừa budget, cắt ở cuối dòng.
+
+### 2.6 Số đo
+Mỗi task: recall-any = nhãn `any` thấy / số nhãn `any`; recall-full = nhãn `full` có nguyên thân trong mục `full` / số nhãn
+`full`; precision = byte nội dung trả về nằm trong khoảng nhãn / byte nội dung trả về; "đủ block" = đủ mọi nhãn `any` và
+`full`. "Thấy" = đúng định danh, hoặc nội dung trả về phủ từ `start` tới `head`. Tổng hợp theo tập (`all`, `tune`, `eval`) ×
+lớp (`all`, `fix`, `review`, `ci`): tử/mẫu cộng dồn (`micro`) và **macro** = trung bình tỉ lệ từng task có mẫu > 0, kèm `n`.
+Mẫu số 0 hay task thiếu nhãn → `chưa đo` (task thiếu nhãn đếm ở `missing_labels`), không bao giờ 0 giả.
+
+### 2.7 Baseline
+- **A0**: đúng `xt_guard_profile.symbols_for` (đường `context --symbols`) chạy trên bản sao snapshot của các tệp khai (`files:`
+  với `fix`, đường dẫn đổi với `review`, tệp test với `ci`): mục `location`, không thân hàm, nên recall-full và precision của A0
+  luôn 0 hay `chưa đo` theo định nghĩa. Trace đọc của Explore ở snapshot lịch sử không có: phần trace của A0 ghi `chưa đo`.
+- **A1**: tìm lexical — hạng tệp theo số token truy vấn khác nhau (định danh, tách `snake_case`/`camelCase`, ≥ 3 ký tự, bỏ từ
+  dừng) có trong đường dẫn + nội dung, hoà theo đường dẫn — rồi đọc nguyên tệp theo hạng tới hết budget.
+- B1…B4 và ranker (T-5514…T-5520) chấm cùng bộ dữ liệu, cùng estimator; chọn tham số trên `tune`, báo kết quả trên `eval`.
+
+### 2.8 Tiêu chí quyết định
+Mốc **đề xuất** ở 8k token ước tính trên tập `eval`: recall-any ≥ 90 %, recall-full ≥ 80 %, 100 % khoảng `full` đối chiếu đúng
+nguồn (sha256 khớp). Mốc chỉ quyết **mở pilot** (T-5521, quy tắc CE-07, mặc định giữ cũ theo D-804); không quyết bật mặc định.
+Mỗi tín hiệu B chỉ được giữ khi tăng recall hoặc giảm byte với chất lượng tương đương so với bước trước ở cùng budget.
+
+### 2.9 Bộ dữ liệu
+`research/data/xce/` ([README](../../research/data/xce/README.md)): `tasks.json` (đầu vào duy nhất của bộ truy xuất: `id`,
+`class`, `split`, `group`, `snapshot`, `query`), `labels.json` (nhãn, provenance, `rules`, `selection`), `baseline.json` (máy
+sinh). 24 task = 8 `fix` + 8 `review` + 8 `ci`, chọn tất định từ lịch sử first-parent tới `upto` (ghim SHA): ứng viên xếp
+theo sha256(hạt, lớp, SHA), `fix` lấy từ commit đánh đúng một `[x]`, `ci` rồi `review` lấy từ commit không chạm PLAN; mỗi
+commit tối đa một task. **Nhóm thay đổi**: hai task cùng nhóm khi block `full` của task này là nhãn của task kia (bao đóng
+bắc cầu); cả nhóm về một phía. Nhóm xếp theo sha256 rồi vào phía đang ít task cùng lớp hơn (hoà → `tune`).
+
+### 2.10 Ranh giới dữ liệu và riêng tư
+- Chỉ đọc qua git (`ls-tree`, `cat-file`, `diff`), không checkout, không đụng working tree; biến `GIT_*` của môi trường bị bỏ để
+  gốc luôn là checkout được chỉ định.
+- Chỉ regular file `.py` dưới `scripts/`, `.claude/hooks/`, `tests/`: bỏ symlink (kể cả trỏ ra ngoài gốc), submodule, đường có
+  `..`, tên nhạy cảm (`secret`, `credential`, `passw`, `.env`, `.pem`, `.key`), binary và tệp không UTF-8.
+- Dữ liệu không chép nội dung tệp mã: chỉ SHA, đường dẫn tương đối, định danh symbol, khoảng byte/dòng, sha256; query giữ dòng
+  PLAN, tiêu đề PR, tên test. Output không in đường dẫn tuyệt đối. Không gọi mô hình, mạng hay API (0 USD).
+
+### 2.11 Điểm dừng của P0
+Dừng sau báo cáo T-5516 và giữ đường Explore khi: A0 hoặc A1 đã đạt mốc §2.8; hoặc pack ở 8k thiếu thân hàm `full` của tập
+`eval` dưới mốc và không bước B nào cải thiện được; hoặc bộ dữ liệu không còn đủ task có nhãn tự động cho một lớp (ghi số
+thực có và lý do, không bịa nhãn). Chạy trả phí bất kỳ cần manifest, trần và phê duyệt riêng (PLAN §Phạm vi).
+
+### 2.12 Baseline hiện tại (T-5512)
+Bộ dữ liệu ở `upto` `396d1dd1`: đủ 24 task có nhãn tự động (8/8/8; `tune` 12, `eval` 12, mỗi lớp 4/4), 161 nhãn `any`
+trong đó 66 nhãn `full`. Số xét và lý do loại từng lớp ở `labels.json` → `selection`. Tử/mẫu cộng dồn, macro trong ngoặc;
+precision A0 là `chưa đo` vì A0 không trả byte nội dung (mẫu số 0).
+
+| Nhánh | Budget | Recall-any (all) | Recall-full (all) | Recall-any (eval) | Recall-full (eval) | Precision byte (all) | Đủ block |
+|---|---:|---|---|---|---|---|---|
+| A0 | 2k | 40/161 (0,24) | 0/66 | 20/79 (0,22) | 0/36 | chưa đo | 0/24 |
+| A0 | 8k | 45/161 (0,25) | 0/66 | 20/79 (0,22) | 0/36 | chưa đo | 0/24 |
+| A0 | 16k | 55/161 (0,32) | 0/66 | 25/79 (0,32) | 0/36 | chưa đo | 0/24 |
+| A1 | 2k | 0/161 | 0/66 | 0/79 | 0/36 | 0/190 431 | 0/24 |
+| A1 | 8k | 0/161 | 0/66 | 0/79 | 0/36 | 0/766 093 | 0/24 |
+| A1 | 16k | 2/161 (0,01) | 0/66 | 0/79 | 0/36 | 4 387/1 534 058 | 0/24 |
+
+Theo lớp ở 8k, tập `eval`: A0 review 20/34 (0,65) vì tệp khai chính là tệp trong diff, A0 fix 0/21 và ci 0/24. Với A1, tệp
+lớn (`scripts/xt.py`, `.claude/hooks/guard.py`) có nhiều token truy vấn nhất nên đứng đầu hạng và chiếm hết budget từ đầu tệp,
+không tới thân hàm cần. Không nhánh nào đạt mốc §2.8; trace Explore `chưa đo`. Số máy sinh đầy đủ:
+`research/data/xce/baseline.json`.
+
+## 3. Ca biên (Given/When/Then)
+- Given query của task chứa SHA commit sửa của chính nó, When `check`, Then báo lộ diff tương lai.
+- Given query `fix` không còn nguyên văn ở PLAN của snapshot, Then báo lộ tương lai.
+- Given nhãn trỏ tên tệp sau đổi tên (không có ở snapshot), Then "nhãn trỏ ra ngoài snapshot"; Given sha256 lệch, Then "nhãn
+  lệch nguồn".
+- Given task không có nhãn, Then `check` báo thiếu nhãn và bộ chấm ghi `chưa đo`, đếm `missing_labels`, không tính 0.
+- Given A0 chỉ trả vị trí (0 byte nội dung), Then precision `chưa đo` (mẫu số 0).
+- Given `tasks.json` có khoá ngoài `id/class/split/group/snapshot/query`, Then từ chối (nhãn có thể lộ cho bộ truy xuất).
+- Given snapshot không phải cha first-parent của commit sửa, Then báo lỗi.
+- Given tệp CRLF, Unicode, decorator nhiều dòng, method async, lớp lồng, Then khoảng byte/dòng khớp byte nguồn.
+- Given tệp binary, CR đơn lẻ, không UTF-8, lỗi cú pháp, symlink ra ngoài hay tên nhạy cảm, Then không đọc, không có block.
+- Given chạy `manifest` hai lần cùng `--upto`, Then cùng tệp; tệp đã có khác nội dung thì không ghi đè.
+
+## 4. Không làm
+Không trích block ngôn ngữ khác Python (T-5518), không index hay BM25 (T-5514), không pack (T-5515), không ranker (T-5520),
+không đổi `xt.py`, không chạy agent hay đo usage thật.
+
+## 5. Kiểm
+- `python3 -m unittest tests.test_retrieval_eval` (repo git tổng hợp; phủ 100 % dòng và nhánh của `scripts/xt_eng/retrieval_eval.py`).
+- `python3 scripts/xt_eng/retrieval_eval.py check`: bộ dữ liệu và `baseline.json` khớp bản máy sinh (cần lịch sử đầy đủ).
+- Tái lập: `python3 scripts/xt_eng/retrieval_eval.py manifest --upto <upto>` rồi `baseline --write`.

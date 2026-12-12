@@ -1,0 +1,3223 @@
+{
+ "labels": [
+  {
+   "change": "457a69eaf588f51052145fa6fb7481dd28947bff",
+   "id": "XCE-F01",
+   "labels": [
+    {
+     "bytes": [
+      745279,
+      777206
+     ],
+     "head": 745326,
+     "kind": "def",
+     "lines": [
+      14086,
+      14558
+     ],
+     "need": "full",
+     "path": "scripts/xt.py",
+     "sha256": "d127dd64a1205f93a79d60ab98058b714caaa3e3e5ee580b4a8507d6e2e17db0",
+     "source": "diff",
+     "symbol": "build_parser"
+    },
+    {
+     "bytes": [
+      777208,
+      778743
+     ],
+     "head": 777259,
+     "kind": "def",
+     "lines": [
+      14561,
+      14588
+     ],
+     "need": "any",
+     "path": "scripts/xt.py",
+     "sha256": "066ebc558b538ba4f4c0475d10d78c2e505fcc285afe08ecd9a130c7388bbdc2",
+     "source": "caller",
+     "symbol": "main",
+     "via": "scripts/xt.py::build_parser"
+    },
+    {
+     "bytes": [
+      15834,
+      16814
+     ],
+     "head": 15907,
+     "kind": "def",
+     "lines": [
+      315,
+      326
+     ],
+     "need": "any",
+     "path": "tests/test_perf.py",
+     "sha256": "68f18b3a4ea46c1700007f7ce3ba743ebdc3fe74f313872080c45b281afcaf06",
+     "source": "test",
+     "symbol": "PerfSampleTest.test_sample_timing_resolution_timeout_arg_positive_finite",
+     "via": "scripts/xt.py::build_parser"
+    },
+    {
+     "bytes": [
+      64628,
+      65846
+     ],
+     "head": 64678,
+     "kind": "def",
+     "lines": [
+      1273,
+      1287
+     ],
+     "need": "any",
+     "path": "tests/test_xt.py",
+     "sha256": "19d4a1ad23774a09c143e92f1ef93f707b5c6e929e6f478f1f8a629edf70f038",
+     "source": "test",
+     "symbol": "CliContractTest.test_readme_lists_every_subcommand",
+     "via": "scripts/xt.py::build_parser"
+    }
+   ],
+   "notes": {
+    "refs_skipped": [],
+    "renamed": [],
+    "unlabeled_hunks": 3
+   },
+   "primary": "scripts/xt.py"
+  },
+  {
+   "change": "58a707b23a3c22463aa441434439e446579af540",
+   "id": "XCE-F02",
+   "labels": [
+    {
+     "bytes": [
+      74731,
+      75586
+     ],
+     "head": 74841,
+     "kind": "def",
+     "lines": [
+      1383,
+      1392
+     ],
+     "need": "full",
+     "path": "scripts/install.py",
+     "sha256": "acee85211331e0f299e42492925492aaaf04ed859c9e067d680fe93433a9283a",
+     "source": "diff",
+     "symbol": "managed_action"
+    },
+    {
+     "bytes": [
+      99705,
+      100789
+     ],
+     "head": 99747,
+     "kind": "def",
+     "lines": [
+      1858,
+      1873
+     ],
+     "need": "full",
+     "path": "scripts/install.py",
+     "sha256": "b27ececce67058a0dc2fb057700ecb30b5dcc2e306822e916aecbc0493795b06",
+     "source": "diff",
+     "symbol": "migrate_legacy"
+    },
+    {
+     "bytes": [
+      31777,
+      36731
+     ],
+     "head": 31823,
+     "kind": "class",
+     "lines": [
+      541,
+      627
+     ],
+     "need": "any",
+     "path": "tests/test_install.py",
+     "sha256": "ee43a10e58c24d6b2c814f13c184ec070e1bd6d5e85785b264ac7bf90c4b69bb",
+     "source": "diff",
+     "symbol": "LegacyMigrationTest"
+    },
+    {
+     "bytes": [
+      19589,
+      21408
+     ],
+     "head": 19622,
+     "kind": "class",
+     "lines": [
+      361,
+      391
+     ],
+     "need": "any",
+     "path": "tests/test_install_pack.py",
+     "sha256": "10fb19ad9113e25c57ad2d7573941477bf682c8fb1bd053d0c424ec67e15ca06",
+     "source": "diff",
+     "symbol": "PackSymlinkTest"
+    },
+    {
+     "bytes": [
+      77156,
+      78406
+     ],
+     "head": 77230,
+     "kind": "def",
+     "lines": [
+      1433,
+      1455
+     ],
+     "need": "any",
+     "path": "scripts/install.py",
+     "sha256": "9dca766bc564f4e6718b1b83370090b5c9356be3af1d2f69d5557a6392b722a3",
+     "source": "caller",
+     "symbol": "install_pack_managed",
+     "via": "scripts/install.py::managed_action"
+    },
+    {
+     "bytes": [
+      75588,
+      76291
+     ],
+     "head": 75657,
+     "kind": "def",
+     "lines": [
+      1395,
+      1409
+     ],
+     "need": "any",
+     "path": "scripts/install.py",
+     "sha256": "9bdeadcf73bb467365406e8804bf3008a268e397e56573c7f6ceae53a35eaead",
+     "source": "caller",
+     "symbol": "pack_plan",
+     "via": "scripts/install.py::managed_action"
+    },
+    {
+     "bytes": [
+      117129,
+      119256
+     ],
+     "head": 117142,
+     "kind": "def",
+     "lines": [
+      2199,
+      2251
+     ],
+     "need": "any",
+     "path": "scripts/install.py",
+     "sha256": "433aee4349343f9cf53734716262a28d751b1cb4e2dc343cfca2a143a6c12e7f",
+     "source": "caller",
+     "symbol": "install",
+     "via": "scripts/install.py::migrate_legacy"
+    }
+   ],
+   "notes": {
+    "refs_skipped": [],
+    "renamed": [],
+    "unlabeled_hunks": 1
+   },
+   "primary": "scripts/install.py"
+  },
+  {
+   "change": "49094ef71f7174d97cac538d6af6f5d6121317fd",
+   "id": "XCE-F03",
+   "labels": [
+    {
+     "bytes": [
+      348841,
+      350089
+     ],
+     "head": 348916,
+     "kind": "def",
+     "lines": [
+      6353,
+      6370
+     ],
+     "need": "full",
+     "path": ".claude/hooks/guard.py",
+     "sha256": "543921fd3ddd514a5937bc4eb117c9e9205789b268797c8e0538e6b17c01a7e4",
+     "source": "diff",
+     "symbol": "git_rules"
+    },
+    {
+     "bytes": [
+      395141,
+      396144
+     ],
+     "head": 395231,
+     "kind": "def",
+     "lines": [
+      7206,
+      7227
+     ],
+     "need": "full",
+     "path": ".claude/hooks/guard.py",
+     "sha256": "45917f69629a5861acd878e3307476e46df0c768af25119a7e5777104830ca02",
+     "source": "diff",
+     "symbol": "command_rules"
+    },
+    {
+     "bytes": [
+      421790,
+      441943
+     ],
+     "head": 421838,
+     "kind": "class",
+     "lines": [
+      7715,
+      8078
+     ],
+     "need": "any",
+     "path": "tests/test_hooks.py",
+     "sha256": "ed12168ffc65f392408ef78f61026effad366bd9b5316b40b5a5b5b97d406c3c",
+     "source": "diff",
+     "symbol": "GuardRemoteDeleteTest"
+    },
+    {
+     "bytes": [
+      433766,
+      434972
+     ],
+     "head": 433821,
+     "kind": "def",
+     "lines": [
+      7923,
+      7943
+     ],
+     "need": "any",
+     "path": "tests/test_hooks.py",
+     "sha256": "71a609db61c9645ca9d1df9ce8a996d56349b06a0fb5dae5ad9ba85d51e0d09f",
+     "source": "diff",
+     "symbol": "GuardRemoteDeleteTest.test_strict_build_phase_and_concurrency"
+    },
+    {
+     "bytes": [
+      661679,
+      662216
+     ],
+     "head": 661701,
+     "kind": "def",
+     "lines": [
+      11934,
+      11940
+     ],
+     "need": "any",
+     "path": ".claude/hooks/guard.py",
+     "sha256": "2c9d2abcff6da4906131c2cc467ac4864b1004cda5cbfbb6049f8b4275d196d7",
+     "source": "caller",
+     "symbol": "_command_verdict",
+     "via": ".claude/hooks/guard.py::command_rules"
+    }
+   ],
+   "notes": {
+    "refs_skipped": [
+     {
+      "blocks": 4,
+      "via": ".claude/hooks/guard.py::git_rules"
+     }
+    ],
+    "renamed": [],
+    "unlabeled_hunks": 2
+   },
+   "primary": ".claude/hooks/guard.py"
+  },
+  {
+   "change": "00f8d62aa0f53f82eced78fea68332f070350eaf",
+   "id": "XCE-F04",
+   "labels": [
+    {
+     "bytes": [
+      725738,
+      729358
+     ],
+     "head": 725757,
+     "kind": "def",
+     "lines": [
+      13016,
+      13071
+     ],
+     "need": "full",
+     "path": ".claude/hooks/guard.py",
+     "sha256": "651130b85bcdf8e8db2dfa72e6349c36fc61a6b607cdd14028221fe2c589798a",
+     "source": "diff",
+     "symbol": "_scan_command"
+    },
+    {
+     "bytes": [
+      946435,
+      947497
+     ],
+     "head": 946450,
+     "kind": "def",
+     "lines": [
+      16849,
+      16866
+     ],
+     "need": "any",
+     "path": ".claude/hooks/guard.py",
+     "sha256": "7011bafeaf275d2c0b7a39c9b7a35292d72777ef9bd32e4aca484afcb379a44a",
+     "source": "caller",
+     "symbol": "_cwd_scan",
+     "via": ".claude/hooks/guard.py::_scan_command"
+    }
+   ],
+   "notes": {
+    "refs_skipped": [],
+    "renamed": [],
+    "unlabeled_hunks": 2
+   },
+   "primary": ".claude/hooks/guard.py"
+  },
+  {
+   "change": "69498d0c129324e0fe8833a776f641c43615f83c",
+   "id": "XCE-F05",
+   "labels": [
+    {
+     "bytes": [
+      535224,
+      536253
+     ],
+     "head": 535299,
+     "kind": "def",
+     "lines": [
+      9613,
+      9629
+     ],
+     "need": "full",
+     "path": ".claude/hooks/guard.py",
+     "sha256": "2ebb879d245f675f8071fecc47485adcaf2c1f67e52e6c6f6fc0f41584b2d7f3",
+     "source": "diff",
+     "symbol": "_gh_own_rule"
+    },
+    {
+     "bytes": [
+      536255,
+      536655
+     ],
+     "head": 536326,
+     "kind": "def",
+     "lines": [
+      9632,
+      9637
+     ],
+     "need": "full",
+     "path": ".claude/hooks/guard.py",
+     "sha256": "66a56ff97b5bfce9d6c7bf84a84e8d54e2ffc015587d7a757bb44366a6de6bc4",
+     "source": "diff",
+     "symbol": "_gh_api_write_rule"
+    },
+    {
+     "bytes": [
+      766917,
+      767858
+     ],
+     "head": 766968,
+     "kind": "def",
+     "lines": [
+      13734,
+      13744
+     ],
+     "need": "full",
+     "path": ".claude/hooks/guard.py",
+     "sha256": "6e4706562402e15b3822a68ab817870cedd980ba741ad641b2c4f11ef8c26381",
+     "source": "diff",
+     "symbol": "_dyn_exec_check"
+    },
+    {
+     "bytes": [
+      189764,
+      191233
+     ],
+     "head": 189807,
+     "kind": "def",
+     "lines": [
+      3370,
+      3409
+     ],
+     "need": "any",
+     "path": "tests/test_hooks.py",
+     "sha256": "ffe64875fd5b5660b3f46ac8b608aa09024e3ba314a0fe61a52fa532e55f1403",
+     "source": "diff",
+     "symbol": "GuardBashWave3Test.test_guard_publish_variants"
+    },
+    {
+     "bytes": [
+      534109,
+      534508
+     ],
+     "head": 534183,
+     "kind": "def",
+     "lines": [
+      9590,
+      9595
+     ],
+     "need": "any",
+     "path": ".claude/hooks/guard.py",
+     "sha256": "a32eb93b90d88ab7aeeeafcb8367b809c531fd4b7619b71e63428229ed052ce8",
+     "source": "caller",
+     "symbol": "_gh_reading",
+     "via": ".claude/hooks/guard.py::_gh_own_rule"
+    },
+    {
+     "bytes": [
+      792006,
+      792815
+     ],
+     "head": 792030,
+     "kind": "def",
+     "lines": [
+      14189,
+      14200
+     ],
+     "need": "any",
+     "path": ".claude/hooks/guard.py",
+     "sha256": "2dba9a50a44ea5b77d94ab38f43f846201215f98677939a67b2fa9dc791094b4",
+     "source": "caller",
+     "symbol": "_tool_exec_sources",
+     "via": ".claude/hooks/guard.py::_dyn_exec_check"
+    }
+   ],
+   "notes": {
+    "refs_skipped": [],
+    "renamed": [],
+    "unlabeled_hunks": 5
+   },
+   "primary": ".claude/hooks/guard.py"
+  },
+  {
+   "change": "ec541a298b9830c37aaa015117e061c0193d6b6a",
+   "id": "XCE-F06",
+   "labels": [
+    {
+     "bytes": [
+      761085,
+      761834
+     ],
+     "head": 761148,
+     "kind": "def",
+     "lines": [
+      14462,
+      14472
+     ],
+     "need": "full",
+     "path": "scripts/xt.py",
+     "sha256": "4978f27551d12cf28541697ba878af800ce50833243dc223439c141840b95107",
+     "source": "diff",
+     "symbol": "_exec_doc_edited"
+    },
+    {
+     "bytes": [
+      762413,
+      764023
+     ],
+     "head": 762499,
+     "kind": "def",
+     "lines": [
+      14483,
+      14506
+     ],
+     "need": "full",
+     "path": "scripts/xt.py",
+     "sha256": "1e354740c83ea36a4cac67e12eb9383c284aa7f27aa7fcc86c60d6aea3618ee6",
+     "source": "diff",
+     "symbol": "_review_debt_since"
+    },
+    {
+     "bytes": [
+      410,
+      1326
+     ],
+     "head": 448,
+     "kind": "class",
+     "lines": [
+      20,
+      38
+     ],
+     "need": "full",
+     "path": "scripts/xt_release_ops.py",
+     "sha256": "c234d9f9ca7a3b8c64308d186861147b01a9ce4dde08a06a4ead1e005a93100d",
+     "source": "diff",
+     "symbol": "Core"
+    },
+    {
+     "bytes": [
+      1048,
+      4685
+     ],
+     "head": 1097,
+     "kind": "class",
+     "lines": [
+      34,
+      108
+     ],
+     "need": "any",
+     "path": "tests/test_executable_docs.py",
+     "sha256": "597f2096eab133ed36faa3e937aa88db16fab25123844edd9806820538ebcf64",
+     "source": "diff",
+     "symbol": "ExecutableDocsDebtTest"
+    }
+   ],
+   "notes": {
+    "refs_skipped": [
+     {
+      "blocks": 5,
+      "via": "scripts/xt.py::_review_debt_since"
+     },
+     {
+      "blocks": 26,
+      "via": "scripts/xt_release_ops.py::Core"
+     }
+    ],
+    "renamed": [],
+    "unlabeled_hunks": 8
+   },
+   "primary": "scripts/xt_release_ops.py"
+  },
+  {
+   "change": "cacfa27f0e65aa03607aa5ecb9cb1d5f47bd853e",
+   "id": "XCE-F07",
+   "labels": [
+    {
+     "bytes": [
+      51148,
+      54299
+     ],
+     "head": 51232,
+     "kind": "def",
+     "lines": [
+      941,
+      1006
+     ],
+     "need": "full",
+     "path": "scripts/install.py",
+     "sha256": "721c54ac94b9fca4a120cacbbe74f1788270edc0f398ec6ff94c3e47f1d8a6a5",
+     "source": "diff",
+     "symbol": "install_framework"
+    },
+    {
+     "bytes": [
+      166370,
+      168156
+     ],
+     "head": 166447,
+     "kind": "def",
+     "lines": [
+      3198,
+      3224
+     ],
+     "need": "full",
+     "path": "scripts/xt.py",
+     "sha256": "5753f9d53e03f8010ff07bbe413bf2958fe1a7c6665abe2b1717e7e41538b2de",
+     "source": "diff",
+     "symbol": "final_check"
+    },
+    {
+     "bytes": [
+      299667,
+      301549
+     ],
+     "head": 299723,
+     "kind": "def",
+     "lines": [
+      5917,
+      5947
+     ],
+     "need": "full",
+     "path": "scripts/xt.py",
+     "sha256": "b3afc0fe659ab106177fec066e1652884fd0f3693559aba2be6beeb81aebc317",
+     "source": "diff",
+     "symbol": "_doctor_orchestration"
+    },
+    {
+     "bytes": [
+      511638,
+      513067
+     ],
+     "head": 511701,
+     "kind": "def",
+     "lines": [
+      9792,
+      9820
+     ],
+     "need": "full",
+     "path": "scripts/xt.py",
+     "sha256": "a6388df90824883cc39cef345e412fe8cc0d77a6426a2d0858884e4ef8889f29",
+     "source": "diff",
+     "symbol": "_loop_decide"
+    },
+    {
+     "bytes": [
+      514919,
+      517261
+     ],
+     "head": 514987,
+     "kind": "def",
+     "lines": [
+      9854,
+      9888
+     ],
+     "need": "full",
+     "path": "scripts/xt.py",
+     "sha256": "b13bc15284786b5c5263aca56ffd7a1c2442db09f3ea7193be954b8ec5bdc968",
+     "source": "diff",
+     "symbol": "_loop_decide_prod"
+    },
+    {
+     "bytes": [
+      929361,
+      930340
+     ],
+     "head": 929413,
+     "kind": "def",
+     "lines": [
+      17640,
+      17652
+     ],
+     "need": "full",
+     "path": "scripts/xt.py",
+     "sha256": "f672a534101cc56ed9e61153f165d4991985b11e1878985eff5e7540cd0b977d",
+     "source": "diff",
+     "symbol": "_ledger_clean_valid"
+    },
+    {
+     "bytes": [
+      974891,
+      976056
+     ],
+     "head": 974968,
+     "kind": "def",
+     "lines": [
+      18392,
+      18415
+     ],
+     "need": "full",
+     "path": "scripts/xt.py",
+     "sha256": "34e55815aa41d9b39e7e21c5cce604e511a8ee914e0373c9b44382c28d2002c4",
+     "source": "diff",
+     "symbol": "_pr_reviewed_key"
+    },
+    {
+     "bytes": [
+      2108,
+      3534
+     ],
+     "head": 2129,
+     "kind": "def",
+     "lines": [
+      59,
+      83
+     ],
+     "need": "any",
+     "path": "tests/test_doctor.py",
+     "sha256": "a5def6c1a035e1bf8209d5bbb8e7d3e45d96b03fdad31c6fac9e674770ff175f",
+     "source": "diff",
+     "symbol": "DoctorCase.setUp"
+    },
+    {
+     "bytes": [
+      1303,
+      2288
+     ],
+     "head": 1425,
+     "kind": "def",
+     "lines": [
+      36,
+      50
+     ],
+     "need": "any",
+     "path": "tests/test_hook_precompact_output.py",
+     "sha256": "d78f77d86024b491a72dcd639878a23ad9cb3c4174b46c964694ccfac55dc9e6",
+     "source": "diff",
+     "symbol": "PreCompactOutputTest.project"
+    },
+    {
+     "bytes": [
+      202901,
+      203783
+     ],
+     "head": 202956,
+     "kind": "def",
+     "lines": [
+      3476,
+      3489
+     ],
+     "need": "any",
+     "path": "tests/test_hooks.py",
+     "sha256": "c4d7f77afc745e5c8122b5a0d605d15d375b1081d7d2ebd3c3e3d6380d199aed",
+     "source": "diff",
+     "symbol": "StopAndSessionTest.test_stop_guard_blocks_when_loop_active"
+    },
+    {
+     "bytes": [
+      207722,
+      208572
+     ],
+     "head": 207782,
+     "kind": "def",
+     "lines": [
+      3555,
+      3568
+     ],
+     "need": "any",
+     "path": "tests/test_hooks.py",
+     "sha256": "73623eb6e880b562187e5bbdd7b2b6eda038951c5575417a957933ecea3df333",
+     "source": "diff",
+     "symbol": "StopAndSessionTest.project_with_loop"
+    },
+    {
+     "bytes": [
+      202143,
+      204364
+     ],
+     "head": 202195,
+     "kind": "def",
+     "lines": [
+      3096,
+      3125
+     ],
+     "need": "any",
+     "path": "tests/test_merge.py",
+     "sha256": "0e75ea168e4177d6e327d684f6bda97dcb8c9b3827ae2896eb22e819a164de58",
+     "source": "diff",
+     "symbol": "PrNextCliTest.test_clean_review_needs_valid_models"
+    },
+    {
+     "bytes": [
+      204365,
+      206551
+     ],
+     "head": 204415,
+     "kind": "def",
+     "lines": [
+      3127,
+      3150
+     ],
+     "need": "any",
+     "path": "tests/test_merge.py",
+     "sha256": "7e83ba074b9dbfb96cf39665f025a66578301795d9476fb1f4666471d04082de",
+     "source": "diff",
+     "symbol": "PrNextCliTest.test_clean_review_judges_name_tail"
+    },
+    {
+     "bytes": [
+      206552,
+      213160
+     ],
+     "head": 206609,
+     "kind": "def",
+     "lines": [
+      3152,
+      3249
+     ],
+     "need": "any",
+     "path": "tests/test_merge.py",
+     "sha256": "60fa3eec49136f5d77125be8df93ba7cf8103f87fc1192d4f45f8384365ff2f7",
+     "source": "diff",
+     "symbol": "PrNextCliTest.test_clean_review_needs_higher_capability"
+    },
+    {
+     "bytes": [
+      213161,
+      214795
+     ],
+     "head": 213216,
+     "kind": "def",
+     "lines": [
+      3251,
+      3273
+     ],
+     "need": "any",
+     "path": "tests/test_merge.py",
+     "sha256": "9659389ea46ac24c390c3bd441063c36aca8cb138b469ee368a50a596bc7cd67",
+     "source": "diff",
+     "symbol": "PrNextCliTest.test_config_effort_follows_config_model"
+    },
+    {
+     "bytes": [
+      214796,
+      215782
+     ],
+     "head": 214857,
+     "kind": "def",
+     "lines": [
+      3275,
+      3287
+     ],
+     "need": "any",
+     "path": "tests/test_merge.py",
+     "sha256": "c1e2e8c8f6d83be7937c11a38b28d9bc70a6214372d86c23e6b037be42885508",
+     "source": "diff",
+     "symbol": "PrNextCliTest.test_reviewed_rerun_with_effort_is_idempotent"
+    },
+    {
+     "bytes": [
+      25218,
+      25920
+     ],
+     "head": 25257,
+     "kind": "def",
+     "lines": [
+      436,
+      450
+     ],
+     "need": "any",
+     "path": "tests/test_merge_review_source.py",
+     "sha256": "ea22d112c585381bc18b23d2597bb925ee1411d58efd073b009f52d11825d8f5",
+     "source": "diff",
+     "symbol": "ReviewSourceTest.test_xfeat011_one_liner"
+    },
+    {
+     "bytes": [
+      26846,
+      31549
+     ],
+     "head": 26891,
+     "kind": "def",
+     "lines": [
+      465,
+      533
+     ],
+     "need": "any",
+     "path": "tests/test_merge_review_source.py",
+     "sha256": "41e2c67843d1a3a423d9711fc3854a218503e4a935b5306137361b803faa8f31",
+     "source": "diff",
+     "symbol": "ReviewSourceTest.test_unpublished_review_steps"
+    },
+    {
+     "bytes": [
+      320759,
+      321913
+     ],
+     "head": 320861,
+     "kind": "def",
+     "lines": [
+      6332,
+      6346
+     ],
+     "need": "any",
+     "path": "scripts/xt.py",
+     "sha256": "ece12e3a7d05eee1c14fbd3ebabb46bd89c4e6f6193c50bc008f800432cd2d45",
+     "source": "caller",
+     "symbol": "doctor_findings",
+     "via": "scripts/xt.py::_doctor_orchestration"
+    },
+    {
+     "bytes": [
+      938533,
+      940215
+     ],
+     "head": 938557,
+     "kind": "def",
+     "lines": [
+      17780,
+      17801
+     ],
+     "need": "any",
+     "path": "scripts/xt.py",
+     "sha256": "4065f861d6ab44b7bb85d2c81bdd76829d83bbb07bc3133a2e35c91525884a11",
+     "source": "caller",
+     "symbol": "_pr_next_republish",
+     "via": "scripts/xt.py::_ledger_clean_valid"
+    },
+    {
+     "bytes": [
+      163984,
+      173907
+     ],
+     "head": 164046,
+     "kind": "def",
+     "lines": [
+      2553,
+      2678
+     ],
+     "need": "any",
+     "path": "tests/test_merge.py",
+     "sha256": "4378f0550ebb09e3b8c59abc9a74ac2904997b4c822037b71d1dd13243a20e26",
+     "source": "test",
+     "symbol": "PrNextCliTest.test_debt_fixed_red_once_without_second_review",
+     "via": "scripts/xt.py::_ledger_clean_valid"
+    },
+    {
+     "bytes": [
+      158261,
+      163983
+     ],
+     "head": 158310,
+     "kind": "def",
+     "lines": [
+      2472,
+      2551
+     ],
+     "need": "any",
+     "path": "tests/test_merge.py",
+     "sha256": "be5b9a6ea194f0ac9c79d38f3d87a759beb8649a1825e202f447388c37cdfd97",
+     "source": "test",
+     "symbol": "PrNextCliTest.test_debt_records_ledger_findings",
+     "via": "scripts/xt.py::_ledger_clean_valid"
+    },
+    {
+     "bytes": [
+      976058,
+      978456
+     ],
+     "head": 976121,
+     "kind": "def",
+     "lines": [
+      18418,
+      18462
+     ],
+     "need": "any",
+     "path": "scripts/xt.py",
+     "sha256": "9dc2f6adb18d9f3d9035ecbd3453cedea9c3959cf226c9fb4fa6b7284e329a29",
+     "source": "caller",
+     "symbol": "_pr_reviewed",
+     "via": "scripts/xt.py::_pr_reviewed_key"
+    }
+   ],
+   "notes": {
+    "refs_skipped": [
+     {
+      "blocks": 6,
+      "via": "scripts/install.py::install_framework"
+     },
+     {
+      "blocks": 14,
+      "via": "scripts/xt.py::final_check"
+     }
+    ],
+    "renamed": [],
+    "unlabeled_hunks": 4
+   },
+   "primary": "scripts/xt.py"
+  },
+  {
+   "change": "4962909eac3536fb87b7e988a8541742a806acba",
+   "id": "XCE-F08",
+   "labels": [
+    {
+     "bytes": [
+      15235,
+      15546
+     ],
+     "head": 15278,
+     "kind": "def",
+     "lines": [
+      306,
+      311
+     ],
+     "need": "full",
+     "path": ".claude/hooks/guard.py",
+     "sha256": "fcd6dd179a5a646d03448900a5342ebd0087f05ba3f29dedbc1096db8c4eb989",
+     "source": "diff",
+     "symbol": "path_kind"
+    },
+    {
+     "bytes": [
+      1219873,
+      1222851
+     ],
+     "head": 1219898,
+     "kind": "def",
+     "lines": [
+      21676,
+      21725
+     ],
+     "need": "any",
+     "path": ".claude/hooks/guard.py",
+     "sha256": "fcdce35635742cdd965d65aa2751e104bba6408b47e27607b9b4b6c2ea8ba0ba",
+     "source": "caller",
+     "symbol": "_interp_literal_ask",
+     "via": ".claude/hooks/guard.py::path_kind"
+    },
+    {
+     "bytes": [
+      949936,
+      950292
+     ],
+     "head": 949985,
+     "kind": "def",
+     "lines": [
+      16995,
+      17000
+     ],
+     "need": "any",
+     "path": ".claude/hooks/guard.py",
+     "sha256": "e6006f7ee5c37e27600453bc7ed1d0689babd6ae85a335e29c71c3449bcc3aea",
+     "source": "caller",
+     "symbol": "_target_kind",
+     "via": ".claude/hooks/guard.py::path_kind"
+    },
+    {
+     "bytes": [
+      64844,
+      67204
+     ],
+     "head": 64952,
+     "kind": "def",
+     "lines": [
+      1198,
+      1239
+     ],
+     "need": "any",
+     "path": ".claude/hooks/guard.py",
+     "sha256": "b49cface545251d0b1e05c04ade851c25ee89d0f3683e31ff481332fbc5fd447",
+     "source": "caller",
+     "symbol": "edit_decision",
+     "via": ".claude/hooks/guard.py::path_kind"
+    }
+   ],
+   "notes": {
+    "refs_skipped": [],
+    "renamed": [],
+    "unlabeled_hunks": 2
+   },
+   "primary": ".claude/hooks/guard.py"
+  },
+  {
+   "change": "5b8b8a6579fe81890206aabcd0765adb64e9f482",
+   "id": "XCE-R01",
+   "labels": [
+    {
+     "bytes": [
+      34863,
+      35378
+     ],
+     "head": 34907,
+     "kind": "def",
+     "lines": [
+      641,
+      652
+     ],
+     "need": "full",
+     "path": "scripts/install.py",
+     "sha256": "ca9beea2bec34dd5785b060464da6061f215298b49efefd0046814fc37b34b0a",
+     "source": "diff",
+     "symbol": "ruleset_required_checks"
+    },
+    {
+     "bytes": [
+      36416,
+      38240
+     ],
+     "head": 36458,
+     "kind": "def",
+     "lines": [
+      679,
+      702
+     ],
+     "need": "full",
+     "path": "scripts/install.py",
+     "sha256": "1c3615ea216d2fd39d947cc54ff1a75e9da0fd7eef5bddf877de83c5dcb773df",
+     "source": "diff",
+     "symbol": "install_github"
+    },
+    {
+     "bytes": [
+      1734,
+      2139
+     ],
+     "head": 1775,
+     "kind": "def",
+     "lines": [
+      48,
+      53
+     ],
+     "need": "any",
+     "path": "tests/test_ci_template.py",
+     "sha256": "fce384929899b10349ebf3865518d696a367e600580c4a35ea0cfa397f8f8565",
+     "source": "diff",
+     "symbol": "CiTemplateTest.test_jobs_and_check_names"
+    },
+    {
+     "bytes": [
+      2140,
+      2670
+     ],
+     "head": 2196,
+     "kind": "def",
+     "lines": [
+      55,
+      63
+     ],
+     "need": "any",
+     "path": "tests/test_ci_template.py",
+     "sha256": "5105b8e8826ba78cf4a85457468ea85e7c0143f3d0644694914cb3234558b70e",
+     "source": "diff",
+     "symbol": "CiTemplateTest.test_quality_aggregates_every_job_always"
+    },
+    {
+     "bytes": [
+      3383,
+      4721
+     ],
+     "head": 3448,
+     "kind": "def",
+     "lines": [
+      79,
+      96
+     ],
+     "need": "any",
+     "path": "tests/test_ci_template.py",
+     "sha256": "914090f22033421c4e4d34a8a0d2a83c1dcf79b498ba332f87d25222b0bf8bc7",
+     "source": "diff",
+     "symbol": "CiTemplateTest.test_gate_tasks_run_declared_commands_after_setup"
+    },
+    {
+     "bytes": [
+      4722,
+      6152
+     ],
+     "head": 4778,
+     "kind": "def",
+     "lines": [
+      98,
+      119
+     ],
+     "need": "any",
+     "path": "tests/test_ci_template.py",
+     "sha256": "c573368d3cc8c48307d2987b0344bbab212dbf36a11e40e66a4c4838ce99dbc3",
+     "source": "diff",
+     "symbol": "CiTemplateTest.test_test_plan_shards_only_when_declared"
+    },
+    {
+     "bytes": [
+      7646,
+      8037
+     ],
+     "head": 7711,
+     "kind": "def",
+     "lines": [
+      147,
+      151
+     ],
+     "need": "any",
+     "path": "tests/test_ci_template.py",
+     "sha256": "cc7480ac33eb82bcac11d4cc03bad15171c7f373ac022eb99564e2bfb866cd7f",
+     "source": "diff",
+     "symbol": "CiTemplateTest.test_ruleset_checks_are_provided_except_dep_audit"
+    },
+    {
+     "bytes": [
+      12280,
+      13202
+     ],
+     "head": 12342,
+     "kind": "def",
+     "lines": [
+      230,
+      242
+     ],
+     "need": "any",
+     "path": "tests/test_install.py",
+     "sha256": "bed94a8e8f8fc1db3738a97cf340c4ee0086c47fcfc1c054004fcb9ec0ab1988",
+     "source": "diff",
+     "symbol": "InstallTest.test_with_github_warns_only_checks_without_job"
+    },
+    {
+     "bytes": [
+      26989,
+      28587
+     ],
+     "head": 27056,
+     "kind": "def",
+     "lines": [
+      465,
+      488
+     ],
+     "need": "any",
+     "path": "tests/test_install.py",
+     "sha256": "d63dc27a1ee9727a27bda9eee50a87ddb9c7bb59468e08150ac9c9ff27bdf482",
+     "source": "diff",
+     "symbol": "make_fake_src"
+    },
+    {
+     "bytes": [
+      50493,
+      51817
+     ],
+     "head": 50612,
+     "kind": "def",
+     "lines": [
+      953,
+      984
+     ],
+     "need": "any",
+     "path": "scripts/install.py",
+     "sha256": "ec058db34e7fecf2f80edf4be0d23c85e92070f4a6faa76f8a38802b84c90088",
+     "source": "caller",
+     "symbol": "install",
+     "via": "scripts/install.py::install_github"
+    }
+   ],
+   "notes": {
+    "refs_skipped": [],
+    "renamed": [],
+    "unlabeled_hunks": 5
+   },
+   "primary": "scripts/install.py"
+  },
+  {
+   "change": "531c168a2ae30b95f94ebe9348407d7e6c843ce1",
+   "id": "XCE-R02",
+   "labels": [
+    {
+     "bytes": [
+      13831,
+      14314
+     ],
+     "head": 13880,
+     "kind": "def",
+     "lines": [
+      227,
+      236
+     ],
+     "need": "full",
+     "path": "scripts/install.py",
+     "sha256": "f53465a8d590e9696171dcb1ae659b267e76f07b77f6f260cdb6082d5d75b8ec",
+     "source": "diff",
+     "symbol": "write_atomic"
+    }
+   ],
+   "notes": {
+    "refs_skipped": [
+     {
+      "blocks": 31,
+      "via": "scripts/install.py::write_atomic"
+     }
+    ],
+    "renamed": [],
+    "unlabeled_hunks": 1
+   },
+   "primary": "scripts/install.py"
+  },
+  {
+   "change": "46148d11c90ce9b3394b50312ff04d3218b2d0e3",
+   "id": "XCE-R03",
+   "labels": [
+    {
+     "bytes": [
+      11838,
+      15851
+     ],
+     "head": 11885,
+     "kind": "def",
+     "lines": [
+      289,
+      377
+     ],
+     "need": "full",
+     "path": "scripts/xt_ops_setup.py",
+     "sha256": "3c4f5778cbf5e7b913bdaeb33a3a31f2fe48f505c696987e23aed442d1b7e5da",
+     "source": "diff",
+     "symbol": "remote_items"
+    },
+    {
+     "bytes": [
+      3595,
+      4774
+     ],
+     "head": 3655,
+     "kind": "def",
+     "lines": [
+      94,
+      111
+     ],
+     "need": "any",
+     "path": "tests/test_admin_plan.py",
+     "sha256": "f91dfc9e4639a16704468d609349771d78dc94d90f58b9cb48122c9a9bf2fd7b",
+     "source": "diff",
+     "symbol": "SetupTest.test_fresh_repo_no_remote_never_claims_setup"
+    },
+    {
+     "bytes": [
+      15853,
+      16552
+     ],
+     "head": 15899,
+     "kind": "def",
+     "lines": [
+      380,
+      395
+     ],
+     "need": "any",
+     "path": "scripts/xt_ops_setup.py",
+     "sha256": "6ea3cbe7e23249e95a46d4d7426fb644a7e0d07f01996ea9042c35b499e655a4",
+     "source": "caller",
+     "symbol": "inventory",
+     "via": "scripts/xt_ops_setup.py::remote_items"
+    }
+   ],
+   "notes": {
+    "refs_skipped": [],
+    "renamed": [],
+    "unlabeled_hunks": 2
+   },
+   "primary": "scripts/xt_ops_setup.py"
+  },
+  {
+   "change": "1c1f0f1eb9a446d44f3d23da06be9be91bddf50d",
+   "id": "XCE-R04",
+   "labels": [
+    {
+     "bytes": [
+      1660,
+      1832
+     ],
+     "head": 1734,
+     "kind": "def",
+     "lines": [
+      54,
+      55
+     ],
+     "need": "full",
+     "path": "scripts/xt_checks/kind_credits.py",
+     "sha256": "e59ff05995b2527c45b6eb9a837e7ac8b6de4c08030ec120c71f2e09d4a4e693",
+     "source": "diff",
+     "symbol": "_col"
+    },
+    {
+     "bytes": [
+      1834,
+      2470
+     ],
+     "head": 1873,
+     "kind": "def",
+     "lines": [
+      58,
+      70
+     ],
+     "need": "full",
+     "path": "scripts/xt_checks/kind_credits.py",
+     "sha256": "b2637e83999a590ddb103d032e47082fe589d6e94a9f7a97176922ac6774af22",
+     "source": "diff",
+     "symbol": "_rows"
+    },
+    {
+     "bytes": [
+      3526,
+      4958
+     ],
+     "head": 3595,
+     "kind": "def",
+     "lines": [
+      98,
+      121
+     ],
+     "need": "full",
+     "path": "scripts/xt_checks/kind_credits.py",
+     "sha256": "883f1faf55dcbdd095c4f6950ad7c4b9d09c90c7ed26ca69d65d3090b45f92d5",
+     "source": "diff",
+     "symbol": "check"
+    },
+    {
+     "bytes": [
+      4419,
+      6006
+     ],
+     "head": 4488,
+     "kind": "def",
+     "lines": [
+      81,
+      109
+     ],
+     "need": "full",
+     "path": "scripts/xt_checks/kind_pii_vn.py",
+     "sha256": "54def999232a3977ee6cc8272679319e60e0f44bf8fe2d0e2cd7720bc971d8bd",
+     "source": "diff",
+     "symbol": "check"
+    },
+    {
+     "bytes": [
+      440,
+      5863
+     ],
+     "head": 478,
+     "kind": "class",
+     "lines": [
+      17,
+      129
+     ],
+     "need": "any",
+     "path": "tests/test_check_credits.py",
+     "sha256": "e06105b354e8c17b381d9d336263ac831833fe904f24c5da17bb2b66c03f4f75",
+     "source": "diff",
+     "symbol": "CreditsTest"
+    },
+    {
+     "bytes": [
+      546,
+      5072
+     ],
+     "head": 582,
+     "kind": "class",
+     "lines": [
+      18,
+      100
+     ],
+     "need": "any",
+     "path": "tests/test_check_pii_vn.py",
+     "sha256": "d57a6545bdba2f701845ac3aad07c052aea738da2c8ba8d6987a17eab6533911",
+     "source": "diff",
+     "symbol": "PiiVnTest"
+    }
+   ],
+   "notes": {
+    "refs_skipped": [
+     {
+      "blocks": 250,
+      "via": "scripts/xt_checks/kind_credits.py::check"
+     },
+     {
+      "blocks": 250,
+      "via": "scripts/xt_checks/kind_pii_vn.py::check"
+     }
+    ],
+    "renamed": [],
+    "unlabeled_hunks": 2
+   },
+   "primary": "scripts/xt_checks/kind_credits.py"
+  },
+  {
+   "change": "6c7ce8239d43ada597b23e30fd45f3309f5851df",
+   "id": "XCE-R05",
+   "labels": [
+    {
+     "bytes": [
+      2842,
+      3022
+     ],
+     "head": 2875,
+     "kind": "def",
+     "lines": [
+      58,
+      60
+     ],
+     "need": "full",
+     "path": "scripts/xt_resource_baseline.py",
+     "sha256": "f5910c7de39045a03f6528d7c5c7f1673f271174b9447ab183897f2ad759450a",
+     "source": "diff",
+     "symbol": "read_text"
+    },
+    {
+     "bytes": [
+      6646,
+      7300
+     ],
+     "head": 6730,
+     "kind": "def",
+     "lines": [
+      153,
+      167
+     ],
+     "need": "full",
+     "path": "scripts/xt_resource_baseline.py",
+     "sha256": "1342155a8bc8ca922fbbb11ea534607d84fb7ccb013e5aaf469cb0aace4e2b79",
+     "source": "diff",
+     "symbol": "power_online"
+    },
+    {
+     "bytes": [
+      7672,
+      8435
+     ],
+     "head": 7728,
+     "kind": "def",
+     "lines": [
+      175,
+      187
+     ],
+     "need": "full",
+     "path": "scripts/xt_resource_baseline.py",
+     "sha256": "a05fdac386404b2a8e86b56fb4e128b8a56223094a87b2cfb5351703c7e41a52",
+     "source": "diff",
+     "symbol": "redacted_command"
+    },
+    {
+     "bytes": [
+      11447,
+      12617
+     ],
+     "head": 11463,
+     "kind": "def",
+     "lines": [
+      261,
+      284
+     ],
+     "need": "full",
+     "path": "scripts/xt_resource_baseline.py",
+     "sha256": "4d2b595aa8a6021185c640ef7124ee7dd8e46de7df49ac0b19853c0134d097a8",
+     "source": "diff",
+     "symbol": "run_sample"
+    },
+    {
+     "bytes": [
+      14383,
+      15791
+     ],
+     "head": 14435,
+     "kind": "def",
+     "lines": [
+      330,
+      350
+     ],
+     "need": "full",
+     "path": "scripts/xt_resource_baseline.py",
+     "sha256": "efa12b9d7c0aa4e83392a831f735b013992a95b7b4ba7383f24ee7503359b756",
+     "source": "diff",
+     "symbol": "main"
+    },
+    {
+     "bytes": [
+      5098,
+      5746
+     ],
+     "head": 5163,
+     "kind": "def",
+     "lines": [
+      125,
+      135
+     ],
+     "need": "any",
+     "path": "tests/test_resource_baseline.py",
+     "sha256": "f0c778b3b577b3adbc19b9ccdbe47defa0c650d037b87f93116a265e7534980e",
+     "source": "diff",
+     "symbol": "ConditionTests.test_power_online_any_mains_supply_online"
+    },
+    {
+     "bytes": [
+      10554,
+      10788
+     ],
+     "head": 10617,
+     "kind": "def",
+     "lines": [
+      232,
+      234
+     ],
+     "need": "any",
+     "path": "tests/test_resource_baseline.py",
+     "sha256": "03701eb29530f62aa93bdd039f1d880f248294830d5e2a84a97c8c0e7c5dfb8c",
+     "source": "diff",
+     "symbol": "TreeTests.test_main_rejects_non_positive_interval"
+    },
+    {
+     "bytes": [
+      10828,
+      11185
+     ],
+     "head": 10876,
+     "kind": "def",
+     "lines": [
+      238,
+      242
+     ],
+     "need": "any",
+     "path": "tests/test_resource_baseline.py",
+     "sha256": "c323fdff03afd043cd3254637986bf7235b3b1ebe24128ccfe9a41355a771537",
+     "source": "diff",
+     "symbol": "SampleTests.test_sample_has_all_keys"
+    },
+    {
+     "bytes": [
+      11608,
+      12201
+     ],
+     "head": 11664,
+     "kind": "def",
+     "lines": [
+      252,
+      261
+     ],
+     "need": "any",
+     "path": "tests/test_resource_baseline.py",
+     "sha256": "5108855c0da091a88f812a4b8e7b3bb0405ea40e2e1f8ac1aad1047a586c593c",
+     "source": "diff",
+     "symbol": "SampleTests.test_utilization_from_fake_clock"
+    },
+    {
+     "bytes": [
+      12203,
+      15869
+     ],
+     "head": 12243,
+     "kind": "class",
+     "lines": [
+      264,
+      334
+     ],
+     "need": "any",
+     "path": "tests/test_resource_baseline.py",
+     "sha256": "bd40ada6accd6d67eda579ea204fde3d36c433fcff4f132fc115c97484e4f151",
+     "source": "diff",
+     "symbol": "ManifestTests"
+    },
+    {
+     "bytes": [
+      7302,
+      7670
+     ],
+     "head": 7412,
+     "kind": "def",
+     "lines": [
+      170,
+      172
+     ],
+     "need": "any",
+     "path": "scripts/xt_resource_baseline.py",
+     "sha256": "dd515d562c1afcec61399bf066c51b45dd6e76709e366bb7036508f44521b673",
+     "source": "caller",
+     "symbol": "conditions",
+     "via": "scripts/xt_resource_baseline.py::power_online"
+    },
+    {
+     "bytes": [
+      5747,
+      6167
+     ],
+     "head": 5817,
+     "kind": "def",
+     "lines": [
+      137,
+      144
+     ],
+     "need": "any",
+     "path": "tests/test_resource_baseline.py",
+     "sha256": "2f8db3352e5f3b690759470e6bb6e01ca20a9f46742bbf5af3465f714f328438",
+     "source": "test",
+     "symbol": "ConditionTests.test_power_online_unknown_without_mains_supply",
+     "via": "scripts/xt_resource_baseline.py::power_online"
+    },
+    {
+     "bytes": [
+      12619,
+      13407
+     ],
+     "head": 12639,
+     "kind": "def",
+     "lines": [
+      287,
+      307
+     ],
+     "need": "any",
+     "path": "scripts/xt_resource_baseline.py",
+     "sha256": "08b76ca0c4bc3336bc89819fc1a79b5c8db381c9e437cf41c092a47e44763f5c",
+     "source": "caller",
+     "symbol": "build_manifest",
+     "via": "scripts/xt_resource_baseline.py::run_sample"
+    },
+    {
+     "bytes": [
+      11186,
+      11395
+     ],
+     "head": 11246,
+     "kind": "def",
+     "lines": [
+      244,
+      246
+     ],
+     "need": "any",
+     "path": "tests/test_resource_baseline.py",
+     "sha256": "e9f499166a1fc722a067f74584aa845f7709e116c5f730748dc2c4f662d4baaa",
+     "source": "test",
+     "symbol": "SampleTests.test_failing_command_keeps_exit_code",
+     "via": "scripts/xt_resource_baseline.py::run_sample"
+    },
+    {
+     "bytes": [
+      11396,
+      11607
+     ],
+     "head": 11458,
+     "kind": "def",
+     "lines": [
+      248,
+      250
+     ],
+     "need": "any",
+     "path": "tests/test_resource_baseline.py",
+     "sha256": "28d822f41add5350172b49169dde153aafdc65c346671e25eae2dce87a07d1a7",
+     "source": "test",
+     "symbol": "SampleTests.test_utilization_unknown_when_no_grant",
+     "via": "scripts/xt_resource_baseline.py::run_sample"
+    }
+   ],
+   "notes": {
+    "refs_skipped": [
+     {
+      "blocks": 827,
+      "via": "scripts/xt_resource_baseline.py::read_text"
+     },
+     {
+      "blocks": 5,
+      "via": "scripts/xt_resource_baseline.py::redacted_command"
+     },
+     {
+      "blocks": 213,
+      "via": "scripts/xt_resource_baseline.py::main"
+     }
+    ],
+    "renamed": [],
+    "unlabeled_hunks": 4
+   },
+   "primary": "scripts/xt_resource_baseline.py"
+  },
+  {
+   "change": "5c74ae7497b8f91337893f546d6a7ac608159f3b",
+   "id": "XCE-R06",
+   "labels": [
+    {
+     "bytes": [
+      4371,
+      4474
+     ],
+     "head": 4420,
+     "kind": "def",
+     "lines": [
+      113,
+      114
+     ],
+     "need": "full",
+     "path": "scripts/xt_history.py",
+     "sha256": "395190bd066dfc648ee4aba7ddd629987ef2e99bb9ea67b227f9bd5f14181be7",
+     "source": "diff",
+     "symbol": "ledger_path"
+    },
+    {
+     "bytes": [
+      7940,
+      8339
+     ],
+     "head": 8026,
+     "kind": "def",
+     "lines": [
+      203,
+      211
+     ],
+     "need": "full",
+     "path": "scripts/xt_history.py",
+     "sha256": "714138936e527bd790b64dad89a22f2cbf4e4069b69641a3119359f1ca17e66c",
+     "source": "diff",
+     "symbol": "cmd_export"
+    },
+    {
+     "bytes": [
+      10442,
+      10946
+     ],
+     "head": 10524,
+     "kind": "def",
+     "lines": [
+      262,
+      271
+     ],
+     "need": "full",
+     "path": "scripts/xt_history.py",
+     "sha256": "4687e945410eaac1cdc24f0302fba0f32a047a41f2f71dad16463e63d8da8973",
+     "source": "diff",
+     "symbol": "cmd_ci_import"
+    },
+    {
+     "bytes": [
+      12511,
+      12817
+     ],
+     "head": 12598,
+     "kind": "def",
+     "lines": [
+      309,
+      315
+     ],
+     "need": "full",
+     "path": "scripts/xt_history.py",
+     "sha256": "7e96835040860d222414973b0dd4263ee5c5da2efd99dadd73fba4cca9ea1bd6",
+     "source": "diff",
+     "symbol": "cmd_summary"
+    },
+    {
+     "bytes": [
+      12819,
+      13914
+     ],
+     "head": 12866,
+     "kind": "def",
+     "lines": [
+      318,
+      336
+     ],
+     "need": "full",
+     "path": "scripts/xt_history.py",
+     "sha256": "b70af2884666f1827b160b6c7f268e63c4a7da5e8a3ea2cc0072dee337f1ec73",
+     "source": "diff",
+     "symbol": "build_parser"
+    },
+    {
+     "bytes": [
+      21451,
+      22723
+     ],
+     "head": 21525,
+     "kind": "def",
+     "lines": [
+      394,
+      416
+     ],
+     "need": "full",
+     "path": "scripts/xt_parallel.py",
+     "sha256": "5eb22ebe55bfe08cdb49461d6aa63664b26272a2a2a8fc926b534148f971a061",
+     "source": "diff",
+     "symbol": "compile_fragments"
+    },
+    {
+     "bytes": [
+      2690,
+      2867
+     ],
+     "head": 2730,
+     "kind": "def",
+     "lines": [
+      83,
+      85
+     ],
+     "need": "any",
+     "path": "tests/test_history.py",
+     "sha256": "98290a41a0c0b2a6fce6ee5aac8caa4c7c148ff511717260e324482a557e6665",
+     "source": "diff",
+     "symbol": "SmallTests.test_ledger_path"
+    },
+    {
+     "bytes": [
+      13075,
+      14989
+     ],
+     "head": 13118,
+     "kind": "class",
+     "lines": [
+      303,
+      340
+     ],
+     "need": "any",
+     "path": "tests/test_history.py",
+     "sha256": "d3afe1e16335f00e30a9a4998a734478a6dd72a6b5320cd97ecae577bac9f432",
+     "source": "diff",
+     "symbol": "DevTaskHookTests"
+    },
+    {
+     "bytes": [
+      13451,
+      14169
+     ],
+     "head": 13533,
+     "kind": "def",
+     "lines": [
+      310,
+      324
+     ],
+     "need": "any",
+     "path": "tests/test_history.py",
+     "sha256": "c991fa2546698de15c50d432079cd1882a39e2ec01ff185e2d3333bcfc237906",
+     "source": "diff",
+     "symbol": "DevTaskHookTests.run_task"
+    },
+    {
+     "bytes": [
+      16202,
+      23137
+     ],
+     "head": 16241,
+     "kind": "class",
+     "lines": [
+      339,
+      473
+     ],
+     "need": "any",
+     "path": "tests/test_shared_files.py",
+     "sha256": "3d27bc9f104f2396d4c006256b872365f47c3879782350494336ac6962a6b4f4",
+     "source": "diff",
+     "symbol": "FragmentTest"
+    },
+    {
+     "bytes": [
+      4790,
+      5374
+     ],
+     "head": 4902,
+     "kind": "def",
+     "lines": [
+      124,
+      133
+     ],
+     "need": "any",
+     "path": "scripts/xt_history.py",
+     "sha256": "ace06859e3dc1d6807aa3a27248d57739a401a66cb290a3182a93c59014abb58",
+     "source": "caller",
+     "symbol": "cmd_record",
+     "via": "scripts/xt_history.py::ledger_path"
+    },
+    {
+     "bytes": [
+      13916,
+      14229
+     ],
+     "head": 13968,
+     "kind": "def",
+     "lines": [
+      339,
+      347
+     ],
+     "need": "any",
+     "path": "scripts/xt_history.py",
+     "sha256": "437c9502e7102acfe4b300d277fec021ac66eba99805b448722d626972e7e01f",
+     "source": "caller",
+     "symbol": "main",
+     "via": "scripts/xt_history.py::cmd_export"
+    },
+    {
+     "bytes": [
+      10292,
+      11135
+     ],
+     "head": 10334,
+     "kind": "def",
+     "lines": [
+      240,
+      258
+     ],
+     "need": "any",
+     "path": "tests/test_history.py",
+     "sha256": "a8a0f71b9581825f04f23d1a49c5f3b66354ccbeeb253c7e091237dd316878da",
+     "source": "test",
+     "symbol": "CiTests.test_import_errors",
+     "via": "scripts/xt_history.py::cmd_ci_import"
+    },
+    {
+     "bytes": [
+      8665,
+      9554
+     ],
+     "head": 8723,
+     "kind": "def",
+     "lines": [
+      211,
+      225
+     ],
+     "need": "any",
+     "path": "tests/test_history.py",
+     "sha256": "742966f82b92fb9232bd835c28436461758b8673872cb2777815b1fc8c23c902",
+     "source": "test",
+     "symbol": "CiTests.test_import_idempotent_and_summary",
+     "via": "scripts/xt_history.py::cmd_ci_import"
+    },
+    {
+     "bytes": [
+      9555,
+      10291
+     ],
+     "head": 9624,
+     "kind": "def",
+     "lines": [
+      227,
+      238
+     ],
+     "need": "any",
+     "path": "tests/test_history.py",
+     "sha256": "d5f729f747b575fe7d76d56f14c502e64b16bdacf9813db097c5d4563bf755aa",
+     "source": "test",
+     "symbol": "CiTests.test_incomplete_run_is_skipped_in_both_orders",
+     "via": "scripts/xt_history.py::cmd_ci_import"
+    },
+    {
+     "bytes": [
+      22725,
+      23414
+     ],
+     "head": 22810,
+     "kind": "def",
+     "lines": [
+      419,
+      430
+     ],
+     "need": "any",
+     "path": "scripts/xt_parallel.py",
+     "sha256": "4183ae921437d584ffb54de03964adc8b6e9776cb2e9fc1d5f8a2f0f2d41ba51",
+     "source": "caller",
+     "symbol": "add_parsers",
+     "via": "scripts/xt_parallel.py::compile_fragments"
+    }
+   ],
+   "notes": {
+    "refs_skipped": [
+     {
+      "blocks": 20,
+      "via": "scripts/xt_history.py::build_parser"
+     }
+    ],
+    "renamed": [],
+    "unlabeled_hunks": 6
+   },
+   "primary": "scripts/xt_history.py"
+  },
+  {
+   "change": "433eb7bc4d430a8db818b097effd3a60cf742ec2",
+   "id": "XCE-R07",
+   "labels": [
+    {
+     "bytes": [
+      43387,
+      44493
+     ],
+     "head": 43452,
+     "kind": "def",
+     "lines": [
+      913,
+      934
+     ],
+     "need": "full",
+     "path": "scripts/xt_flow.py",
+     "sha256": "dbf55f56f08635e1a9e116e44b9c9897173bc2bfaf73bfaca9d45b82aa8fd0d1",
+     "source": "diff",
+     "symbol": "compact_report"
+    },
+    {
+     "bytes": [
+      624,
+      22757
+     ],
+     "head": 669,
+     "kind": "class",
+     "lines": [
+      27,
+      433
+     ],
+     "need": "any",
+     "path": "tests/test_factory_metrics.py",
+     "sha256": "e5872960bc01d060fc06af6a78f7f864a7b89c618a0b270e887e8c609dcef2dc",
+     "source": "diff",
+     "symbol": "FactoryMetricsTest"
+    },
+    {
+     "bytes": [
+      12140,
+      13655
+     ],
+     "head": 12217,
+     "kind": "def",
+     "lines": [
+      249,
+      273
+     ],
+     "need": "any",
+     "path": "tests/test_factory_metrics.py",
+     "sha256": "d2d8a69f0eeb8ee31c4b1fca64b353dab41e9b4ef615251e02e35c205c93a707",
+     "source": "diff",
+     "symbol": "FactoryMetricsTest.test_compact_flow_same_next_without_history_or_remote_consent"
+    },
+    {
+     "bytes": [
+      5657,
+      8120
+     ],
+     "head": 5715,
+     "kind": "def",
+     "lines": [
+      110,
+      172
+     ],
+     "need": "any",
+     "path": "tests/test_skill_factory.py",
+     "sha256": "5ae10d55785325955e2aebbdde07de4f74685f017b80312c913b019ee0d027e3",
+     "source": "diff",
+     "symbol": "FactoryEntryTest.test_each_stage_has_its_checks_and_handoff"
+    },
+    {
+     "bytes": [
+      47584,
+      50259
+     ],
+     "head": 47632,
+     "kind": "def",
+     "lines": [
+      1000,
+      1047
+     ],
+     "need": "any",
+     "path": "scripts/xt_flow.py",
+     "sha256": "57eef36868c602f2d4cb8a2465fb4d58e90666c169cedfe76d8fa6863aa462e0",
+     "source": "caller",
+     "symbol": "main",
+     "via": "scripts/xt_flow.py::compact_report"
+    },
+    {
+     "bytes": [
+      13656,
+      14394
+     ],
+     "head": 13715,
+     "kind": "def",
+     "lines": [
+      275,
+      286
+     ],
+     "need": "any",
+     "path": "tests/test_factory_metrics.py",
+     "sha256": "3c6a277c26b1ee89c4bbbe436035ae749ea9a0ec9109ceebcc87b42854f9de94",
+     "source": "test",
+     "symbol": "FactoryMetricsTest.test_compact_audit_missing_invalid_or_count",
+     "via": "scripts/xt_flow.py::compact_report"
+    }
+   ],
+   "notes": {
+    "refs_skipped": [],
+    "renamed": [],
+    "unlabeled_hunks": 0
+   },
+   "primary": "scripts/xt_flow.py"
+  },
+  {
+   "change": "25c179438bf5f03d3880526e00ecdda2f2d81cc8",
+   "id": "XCE-R08",
+   "labels": [
+    {
+     "bytes": [
+      43387,
+      44694
+     ],
+     "head": 43452,
+     "kind": "def",
+     "lines": [
+      913,
+      938
+     ],
+     "need": "full",
+     "path": "scripts/xt_flow.py",
+     "sha256": "d1a186b6bdb0675e2f907b2d95d48378c2e1dd0476d3718057da5b0215879ca2",
+     "source": "diff",
+     "symbol": "compact_report"
+    },
+    {
+     "bytes": [
+      624,
+      23847
+     ],
+     "head": 669,
+     "kind": "class",
+     "lines": [
+      27,
+      454
+     ],
+     "need": "any",
+     "path": "tests/test_factory_metrics.py",
+     "sha256": "9ee161c85f38e003b131a45487f7ebb24aada26da95e24b89c5f478250b69b91",
+     "source": "diff",
+     "symbol": "FactoryMetricsTest"
+    },
+    {
+     "bytes": [
+      12140,
+      13863
+     ],
+     "head": 12217,
+     "kind": "def",
+     "lines": [
+      249,
+      276
+     ],
+     "need": "any",
+     "path": "tests/test_factory_metrics.py",
+     "sha256": "835e7c738334c0daf5ddc838ee58457b2b10780adc8a37e99cc5003f5034f773",
+     "source": "diff",
+     "symbol": "FactoryMetricsTest.test_compact_flow_same_next_without_history_or_remote_consent"
+    },
+    {
+     "bytes": [
+      5657,
+      6737
+     ],
+     "head": 5730,
+     "kind": "def",
+     "lines": [
+      110,
+      124
+     ],
+     "need": "any",
+     "path": "tests/test_skill_factory.py",
+     "sha256": "363269b6837411c020c958ed27d745233aedaefd72646fbcf851c28b89afff7c",
+     "source": "diff",
+     "symbol": "FactoryEntryTest.test_factory_binds_stage_transitions_to_observed_revision"
+    },
+    {
+     "bytes": [
+      47785,
+      50460
+     ],
+     "head": 47833,
+     "kind": "def",
+     "lines": [
+      1004,
+      1051
+     ],
+     "need": "any",
+     "path": "scripts/xt_flow.py",
+     "sha256": "57eef36868c602f2d4cb8a2465fb4d58e90666c169cedfe76d8fa6863aa462e0",
+     "source": "caller",
+     "symbol": "main",
+     "via": "scripts/xt_flow.py::compact_report"
+    },
+    {
+     "bytes": [
+      14746,
+      15484
+     ],
+     "head": 14805,
+     "kind": "def",
+     "lines": [
+      296,
+      307
+     ],
+     "need": "any",
+     "path": "tests/test_factory_metrics.py",
+     "sha256": "3c6a277c26b1ee89c4bbbe436035ae749ea9a0ec9109ceebcc87b42854f9de94",
+     "source": "test",
+     "symbol": "FactoryMetricsTest.test_compact_audit_missing_invalid_or_count",
+     "via": "scripts/xt_flow.py::compact_report"
+    },
+    {
+     "bytes": [
+      13864,
+      14745
+     ],
+     "head": 13933,
+     "kind": "def",
+     "lines": [
+      278,
+      294
+     ],
+     "need": "any",
+     "path": "tests/test_factory_metrics.py",
+     "sha256": "21fbeea52b78efa27de2169d80202de498372758059acc0c57dcf17a383ca613",
+     "source": "test",
+     "symbol": "FactoryMetricsTest.test_compact_rejects_revision_changed_with_same_stage",
+     "via": "scripts/xt_flow.py::compact_report"
+    }
+   ],
+   "notes": {
+    "refs_skipped": [],
+    "renamed": [],
+    "unlabeled_hunks": 1
+   },
+   "primary": "scripts/xt_flow.py"
+  },
+  {
+   "change": "11f2770998da4017eeae08dcbdae1e6e8fb9301d",
+   "id": "XCE-C01",
+   "labels": [
+    {
+     "bytes": [
+      35033,
+      36052
+     ],
+     "head": 35103,
+     "kind": "def",
+     "lines": [
+      824,
+      842
+     ],
+     "need": "full",
+     "path": ".claude/hooks/guard.py",
+     "sha256": "ba5529236d75a41dcf83a1b19e5101f76d1ac85705f19dd9f44a95c801ab2f36",
+     "source": "diff",
+     "symbol": "merge_check"
+    },
+    {
+     "bytes": [
+      116326,
+      117857
+     ],
+     "head": 116345,
+     "kind": "def",
+     "lines": [
+      2390,
+      2419
+     ],
+     "need": "full",
+     "path": ".claude/hooks/guard.py",
+     "sha256": "9693789c6f326935ecf9d6dacade0911e3cb1d8364187ba6c2ce4b89915bc6e0",
+     "source": "diff",
+     "symbol": "main"
+    },
+    {
+     "bytes": [
+      47198,
+      48569
+     ],
+     "head": 47290,
+     "kind": "def",
+     "lines": [
+      1056,
+      1070
+     ],
+     "need": "any",
+     "path": ".claude/hooks/guard.py",
+     "sha256": "752f9b2c53ec501da0a648cc0e1198db92da0f8820a011f11a94424e4d562cb1",
+     "source": "caller",
+     "symbol": "_auto_merge_verdict",
+     "via": ".claude/hooks/guard.py::merge_check"
+    },
+    {
+     "bytes": [
+      50435,
+      51611
+     ],
+     "head": 50532,
+     "kind": "def",
+     "lines": [
+      1107,
+      1121
+     ],
+     "need": "any",
+     "path": ".claude/hooks/guard.py",
+     "sha256": "b904010bdd885cfbdf8e316d2dcdab7b025dcff4fe7b923b84afaa4734a8fe5f",
+     "source": "caller",
+     "symbol": "_merge_verdict",
+     "via": ".claude/hooks/guard.py::merge_check"
+    }
+   ],
+   "notes": {
+    "refs_skipped": [
+     {
+      "blocks": 26,
+      "via": ".claude/hooks/guard.py::main"
+     }
+    ],
+    "renamed": [],
+    "unlabeled_hunks": 3
+   },
+   "primary": ".claude/hooks/guard.py"
+  },
+  {
+   "change": "43d5d1e29cf4775ea365b5a58d4161c4d3aa8b8f",
+   "id": "XCE-C02",
+   "labels": [
+    {
+     "bytes": [
+      195146,
+      196398
+     ],
+     "head": 195208,
+     "kind": "def",
+     "lines": [
+      3878,
+      3902
+     ],
+     "need": "full",
+     "path": "scripts/xt.py",
+     "sha256": "4d0ef61ec0418c53362370a2fde1712cf90a39ef995918c1396bcbee80652382",
+     "source": "diff",
+     "symbol": "audit_rescan"
+    },
+    {
+     "bytes": [
+      340243,
+      340892
+     ],
+     "head": 340313,
+     "kind": "def",
+     "lines": [
+      6597,
+      6607
+     ],
+     "need": "full",
+     "path": "scripts/xt.py",
+     "sha256": "fd2456978808b4493cc967b3cb90c08c698f2915f1b6e4936879bb506df36a72",
+     "source": "diff",
+     "symbol": "_init_input_problem"
+    },
+    {
+     "bytes": [
+      477130,
+      478787
+     ],
+     "head": 477200,
+     "kind": "def",
+     "lines": [
+      9319,
+      9346
+     ],
+     "need": "full",
+     "path": "scripts/xt.py",
+     "sha256": "f4de2de69f2888d6b055a62b19e4767879ba53ee474d3cbdfa6201e93cf866c4",
+     "source": "diff",
+     "symbol": "_release_blueprint"
+    },
+    {
+     "bytes": [
+      480810,
+      481626
+     ],
+     "head": 480908,
+     "kind": "def",
+     "lines": [
+      9396,
+      9410
+     ],
+     "need": "full",
+     "path": "scripts/xt.py",
+     "sha256": "3735490343ac149f08d915a80432434b5a62a4ae34be104fdb072816031c8a53",
+     "source": "diff",
+     "symbol": "_release_prod_switch"
+    },
+    {
+     "bytes": [
+      481628,
+      482341
+     ],
+     "head": 481678,
+     "kind": "def",
+     "lines": [
+      9413,
+      9425
+     ],
+     "need": "full",
+     "path": "scripts/xt.py",
+     "sha256": "1b31430550158d4c32efe2869e07e357080a0d62471c7dd0be59a20517bc1b5b",
+     "source": "diff",
+     "symbol": "_release_phase"
+    },
+    {
+     "bytes": [
+      482920,
+      484485
+     ],
+     "head": 483006,
+     "kind": "def",
+     "lines": [
+      9436,
+      9459
+     ],
+     "need": "full",
+     "path": "scripts/xt.py",
+     "sha256": "424746823314642e6cfb88b843d47c15206bf771121c9392bc236bd4f35f66eb",
+     "source": "diff",
+     "symbol": "_review_debt_since"
+    },
+    {
+     "bytes": [
+      490128,
+      491343
+     ],
+     "head": 490213,
+     "kind": "def",
+     "lines": [
+      9550,
+      9567
+     ],
+     "need": "full",
+     "path": "scripts/xt.py",
+     "sha256": "04a8f29c7742b1d1122c4f4e0a4eaf2d22f94a0c084e1e66e18b609f04b4e85f",
+     "source": "diff",
+     "symbol": "_release_run"
+    },
+    {
+     "bytes": [
+      491345,
+      492567
+     ],
+     "head": 491431,
+     "kind": "def",
+     "lines": [
+      9570,
+      9587
+     ],
+     "need": "full",
+     "path": "scripts/xt.py",
+     "sha256": "a04d09016f6d9de57414c5b40a303de994c620dae48242a73f8b10c85f4e8c4b",
+     "source": "diff",
+     "symbol": "_release_unchecked_must"
+    },
+    {
+     "bytes": [
+      672996,
+      674319
+     ],
+     "head": 673047,
+     "kind": "def",
+     "lines": [
+      12802,
+      12826
+     ],
+     "need": "full",
+     "path": "scripts/xt.py",
+     "sha256": "2511d056de0785736d5b7b2bf5437ad1ed2befedbbd930bb80e08121ca128844",
+     "source": "diff",
+     "symbol": "main"
+    },
+    {
+     "bytes": [
+      340894,
+      343928
+     ],
+     "head": 340955,
+     "kind": "def",
+     "lines": [
+      6610,
+      6668
+     ],
+     "need": "any",
+     "path": "scripts/xt.py",
+     "sha256": "26a07f9af384a425c7ee64c2bdd082dfb64e9fc8778aedf125eca63c70e0aaae",
+     "source": "caller",
+     "symbol": "_loop_init",
+     "via": "scripts/xt.py::_init_input_problem"
+    },
+    {
+     "bytes": [
+      492569,
+      494256
+     ],
+     "head": 492677,
+     "kind": "def",
+     "lines": [
+      9590,
+      9618
+     ],
+     "need": "any",
+     "path": "scripts/xt.py",
+     "sha256": "db95eb634422fad6fa8b2fb94d18ed6f9e9db8d7b29463e6fc506293a4b67d7d",
+     "source": "caller",
+     "symbol": "release_check",
+     "via": "scripts/xt.py::_release_blueprint"
+    }
+   ],
+   "notes": {
+    "refs_skipped": [
+     {
+      "blocks": 4,
+      "via": "scripts/xt.py::audit_rescan"
+     },
+     {
+      "blocks": 5,
+      "via": "scripts/xt.py::_review_debt_since"
+     },
+     {
+      "blocks": 99,
+      "via": "scripts/xt.py::main"
+     }
+    ],
+    "renamed": [],
+    "unlabeled_hunks": 0
+   },
+   "primary": "scripts/xt.py"
+  },
+  {
+   "change": "47fffc3480f8ecb3337807dfba0a3e096812148b",
+   "id": "XCE-C03",
+   "labels": [
+    {
+     "bytes": [
+      259833,
+      260687
+     ],
+     "head": 259912,
+     "kind": "def",
+     "lines": [
+      5145,
+      5154
+     ],
+     "need": "full",
+     "path": "scripts/xt.py",
+     "sha256": "5786d9524c1c82315c2e173beeb6081df360ba890f4243a18e7ad171daee4871",
+     "source": "diff",
+     "symbol": "doctor_findings"
+    }
+   ],
+   "notes": {
+    "refs_skipped": [
+     {
+      "blocks": 4,
+      "via": "scripts/xt.py::doctor_findings"
+     }
+    ],
+    "renamed": [],
+    "unlabeled_hunks": 1
+   },
+   "primary": "scripts/xt.py"
+  },
+  {
+   "change": "ddaead350ec83b31a86b9b33aea0aef9bfa0ac8c",
+   "id": "XCE-C04",
+   "labels": [
+    {
+     "bytes": [
+      665857,
+      666364
+     ],
+     "head": 665922,
+     "kind": "def",
+     "lines": [
+      12546,
+      12553
+     ],
+     "need": "full",
+     "path": "scripts/xt.py",
+     "sha256": "13426d246f0daa6490d204e6d07f469834a7b2b2836a8bdff837bfbc69df4c5f",
+     "source": "diff",
+     "symbol": "_sarif_level"
+    },
+    {
+     "bytes": [
+      666366,
+      667603
+     ],
+     "head": 666424,
+     "kind": "def",
+     "lines": [
+      12556,
+      12570
+     ],
+     "need": "any",
+     "path": "scripts/xt.py",
+     "sha256": "feb9d44f695668763bcc8c48aec95180209654f7116640c7247a5e55e5bab452",
+     "source": "caller",
+     "symbol": "_sarif_result",
+     "via": "scripts/xt.py::_sarif_level"
+    }
+   ],
+   "notes": {
+    "refs_skipped": [],
+    "renamed": [],
+    "unlabeled_hunks": 1
+   },
+   "primary": "scripts/xt.py"
+  },
+  {
+   "change": "073af61b2958bed88d40c8c6f87e474ee393f0be",
+   "id": "XCE-C05",
+   "labels": [
+    {
+     "bytes": [
+      117367,
+      119882
+     ],
+     "head": 117385,
+     "kind": "def",
+     "lines": [
+      2180,
+      2232
+     ],
+     "need": "full",
+     "path": "scripts/install.py",
+     "sha256": "cbae08a6d184107011600fda988fa234ce2d82ed5599175a3037e51ca0f61864",
+     "source": "diff",
+     "symbol": "install_plan"
+    },
+    {
+     "bytes": [
+      119884,
+      122063
+     ],
+     "head": 119897,
+     "kind": "def",
+     "lines": [
+      2235,
+      2288
+     ],
+     "need": "full",
+     "path": "scripts/install.py",
+     "sha256": "dd8a4fcf43dc6fdee11d5d8d6d6fbecdbfc76525b7f388e64dc5b7fa3c802bb1",
+     "source": "diff",
+     "symbol": "install"
+    },
+    {
+     "bytes": [
+      135055,
+      138849
+     ],
+     "head": 135103,
+     "kind": "def",
+     "lines": [
+      2573,
+      2662
+     ],
+     "need": "any",
+     "path": "scripts/install.py",
+     "sha256": "090c619e953bca6754ae905912f1e16ee7c3af82222bdf5a6a971c3a7a0e8983",
+     "source": "caller",
+     "symbol": "main",
+     "via": "scripts/install.py::install_plan"
+    }
+   ],
+   "notes": {
+    "refs_skipped": [
+     {
+      "blocks": 186,
+      "via": "scripts/install.py::install"
+     }
+    ],
+    "renamed": [],
+    "unlabeled_hunks": 1
+   },
+   "primary": "scripts/install.py"
+  },
+  {
+   "change": "ab17e6248ae61303ca5e14c54dee1a469f89bd0f",
+   "id": "XCE-C06",
+   "labels": [
+    {
+     "bytes": [
+      277243,
+      277886
+     ],
+     "head": 277296,
+     "kind": "def",
+     "lines": [
+      5085,
+      5094
+     ],
+     "need": "full",
+     "path": ".claude/hooks/guard.py",
+     "sha256": "d734c756738352d5e48b2c7745a328d65ff24178a45f7565e6354b4ee778f0cf",
+     "source": "diff",
+     "symbol": "_env_opt"
+    },
+    {
+     "bytes": [
+      752451,
+      753273
+     ],
+     "head": 752502,
+     "kind": "def",
+     "lines": [
+      13468,
+      13477
+     ],
+     "need": "full",
+     "path": ".claude/hooks/guard.py",
+     "sha256": "24cd30c8d652716af181ebd9d86fe5d68d2a4c88e9301f222cd2ffbdce1472c5",
+     "source": "diff",
+     "symbol": "_dyn_exec_check"
+    },
+    {
+     "bytes": [
+      757705,
+      757994
+     ],
+     "head": 757753,
+     "kind": "def",
+     "lines": [
+      13572,
+      13578
+     ],
+     "need": "full",
+     "path": ".claude/hooks/guard.py",
+     "sha256": "e4d778c5b3b4dc0a653b20b9f448a047349b78b422f03a472fdeb28eaf0948aa",
+     "source": "diff",
+     "symbol": "_exec_env_token"
+    },
+    {
+     "bytes": [
+      275596,
+      276356
+     ],
+     "head": 275672,
+     "kind": "def",
+     "lines": [
+      5045,
+      5057
+     ],
+     "need": "any",
+     "path": ".claude/hooks/guard.py",
+     "sha256": "5eb99844c81f030749aa252371e73d349ae6e8943b3d9f8a3b5f30c882a907ee",
+     "source": "caller",
+     "symbol": "_skip_env_args",
+     "via": ".claude/hooks/guard.py::_env_opt"
+    },
+    {
+     "bytes": [
+      288279,
+      288672
+     ],
+     "head": 288329,
+     "kind": "def",
+     "lines": [
+      5301,
+      5307
+     ],
+     "need": "any",
+     "path": ".claude/hooks/guard.py",
+     "sha256": "cb5ff3d80fd1e1b63c193f9544fa27823fc72359e5a9f3a7c59c131897322062",
+     "source": "caller",
+     "symbol": "_wrapper_value",
+     "via": ".claude/hooks/guard.py::_env_opt"
+    },
+    {
+     "bytes": [
+      35188,
+      35848
+     ],
+     "head": 35231,
+     "kind": "def",
+     "lines": [
+      615,
+      623
+     ],
+     "need": "any",
+     "path": "tests/test_guard_review186.py",
+     "sha256": "328dc84fe7e22d05ea7145458a1bd17d7b59a03f094c4242994bc7d76b57ec2f",
+     "source": "test",
+     "symbol": "Review3Test.test_env_long_abbrev_helper",
+     "via": ".claude/hooks/guard.py::_env_opt"
+    },
+    {
+     "bytes": [
+      772494,
+      773303
+     ],
+     "head": 772518,
+     "kind": "def",
+     "lines": [
+      13829,
+      13840
+     ],
+     "need": "any",
+     "path": ".claude/hooks/guard.py",
+     "sha256": "2dba9a50a44ea5b77d94ab38f43f846201215f98677939a67b2fa9dc791094b4",
+     "source": "caller",
+     "symbol": "_tool_exec_sources",
+     "via": ".claude/hooks/guard.py::_dyn_exec_check"
+    },
+    {
+     "bytes": [
+      757996,
+      758749
+     ],
+     "head": 758064,
+     "kind": "def",
+     "lines": [
+      13581,
+      13590
+     ],
+     "need": "any",
+     "path": ".claude/hooks/guard.py",
+     "sha256": "bf86edddc0f07b34d7ab2d8b480612d679d59302e33bea0d69b3c0dd965b00be",
+     "source": "caller",
+     "symbol": "_exec_env_why",
+     "via": ".claude/hooks/guard.py::_exec_env_token"
+    }
+   ],
+   "notes": {
+    "refs_skipped": [],
+    "renamed": [],
+    "unlabeled_hunks": 2
+   },
+   "primary": ".claude/hooks/guard.py"
+  },
+  {
+   "change": "5e3e54a7388a311f4c4d0076fdf160d07bdf98f1",
+   "id": "XCE-C07",
+   "labels": [
+    {
+     "bytes": [
+      835283,
+      836319
+     ],
+     "head": 835333,
+     "kind": "def",
+     "lines": [
+      15786,
+      15800
+     ],
+     "need": "full",
+     "path": "scripts/xt.py",
+     "sha256": "c57c81c48ff4b3cb610f055060b02b9bdcf276993c02e14d78d9ce566c6ecc58",
+     "source": "diff",
+     "symbol": "_deploy_receipt_problem"
+    },
+    {
+     "bytes": [
+      14089,
+      15332
+     ],
+     "head": 14141,
+     "kind": "def",
+     "lines": [
+      328,
+      345
+     ],
+     "need": "full",
+     "path": "scripts/xt_deploy.py",
+     "sha256": "c92d4a8de68754d94d8e141c2329679f2d97d5127724f3efe4c18989ec7d17b1",
+     "source": "diff",
+     "symbol": "canary_problem"
+    },
+    {
+     "bytes": [
+      32588,
+      33340
+     ],
+     "head": 32669,
+     "kind": "def",
+     "lines": [
+      651,
+      660
+     ],
+     "need": "full",
+     "path": "scripts/xt_deploy.py",
+     "sha256": "1943c1fa9d8bc6ec47d8f7abddabf43b5c82d6da7e377efce8d491fcd2939171",
+     "source": "diff",
+     "symbol": "rollback_events"
+    },
+    {
+     "bytes": [
+      39428,
+      40250
+     ],
+     "head": 39508,
+     "kind": "def",
+     "lines": [
+      777,
+      789
+     ],
+     "need": "full",
+     "path": "scripts/xt_deploy.py",
+     "sha256": "c6ce6b0e44e3f7e7132f6685408ba0493deeea3d9081bbabeb15750dac9ff546",
+     "source": "diff",
+     "symbol": "_promote"
+    },
+    {
+     "bytes": [
+      41645,
+      43588
+     ],
+     "head": 41765,
+     "kind": "def",
+     "lines": [
+      827,
+      858
+     ],
+     "need": "full",
+     "path": "scripts/xt_deploy.py",
+     "sha256": "7803fb8aa9d9e754ea68f21ecbbfbc64f1575842db0ecd9982de242b075f82e2",
+     "source": "diff",
+     "symbol": "_gate_record"
+    },
+    {
+     "bytes": [
+      43590,
+      45466
+     ],
+     "head": 43688,
+     "kind": "def",
+     "lines": [
+      861,
+      887
+     ],
+     "need": "full",
+     "path": "scripts/xt_deploy.py",
+     "sha256": "2bccbee06db36f464fa20e702b3bc7e34097daee36eab52bda236d47c420bcba",
+     "source": "diff",
+     "symbol": "canary_gate"
+    },
+    {
+     "bytes": [
+      16738,
+      17661
+     ],
+     "head": 16795,
+     "kind": "def",
+     "lines": [
+      377,
+      389
+     ],
+     "need": "any",
+     "path": "scripts/xt_deploy.py",
+     "sha256": "db81a7de5ba41e84abd8441bdda53f22453f7f78c84064ef2116eb6561d1880d",
+     "source": "caller",
+     "symbol": "canary_event_problem",
+     "via": "scripts/xt_deploy.py::canary_problem"
+    },
+    {
+     "bytes": [
+      64633,
+      66823
+     ],
+     "head": 64700,
+     "kind": "def",
+     "lines": [
+      1158,
+      1194
+     ],
+     "need": "any",
+     "path": "tests/test_deploy_canary.py",
+     "sha256": "8021cd312114f151fb029e33f1ac464c1df835873b1fec383bbf5afee6cc26e8",
+     "source": "test",
+     "symbol": "CanaryGateUnitTest.test_decision_shape_of_the_canary_object_and_events",
+     "via": "scripts/xt_deploy.py::canary_problem"
+    },
+    {
+     "bytes": [
+      53135,
+      54749
+     ],
+     "head": 53194,
+     "kind": "def",
+     "lines": [
+      955,
+      980
+     ],
+     "need": "any",
+     "path": "tests/test_deploy_canary.py",
+     "sha256": "64cd135607536074e4692f00bef7d134375d8dd19aac9ee8f3d5fb459c3d7ee1",
+     "source": "test",
+     "symbol": "CanaryUnitTest.test_promoted_canary_holds_the_full_traffic",
+     "via": "scripts/xt_deploy.py::canary_problem"
+    },
+    {
+     "bytes": [
+      55610,
+      58383
+     ],
+     "head": 55695,
+     "kind": "def",
+     "lines": [
+      993,
+      1030
+     ],
+     "need": "any",
+     "path": "tests/test_deploy_canary.py",
+     "sha256": "ed3000ebccab872cf84053dbc859fcb75e24d400425be1605ac52ce411501d5b",
+     "source": "test",
+     "symbol": "CanaryUnitTest.test_rollback_plan_targets_the_serving_version_for_every_ledger_shape",
+     "via": "scripts/xt_deploy.py::rollback_events"
+    },
+    {
+     "bytes": [
+      45775,
+      46960
+     ],
+     "head": 45836,
+     "kind": "def",
+     "lines": [
+      897,
+      913
+     ],
+     "need": "any",
+     "path": "scripts/xt_deploy.py",
+     "sha256": "5309388249d4ef78fbc07703fc068c978bca3f7c34e8f5a1e763fc504faae3ac",
+     "source": "caller",
+     "symbol": "cmd_canary",
+     "via": "scripts/xt_deploy.py::canary_gate"
+    }
+   ],
+   "notes": {
+    "refs_skipped": [
+     {
+      "blocks": 4,
+      "via": "scripts/xt.py::_deploy_receipt_problem"
+     }
+    ],
+    "renamed": [],
+    "unlabeled_hunks": 2
+   },
+   "primary": "scripts/xt_deploy.py"
+  },
+  {
+   "change": "3b6f898dec4b3793216f971ee9ed7984840b296d",
+   "id": "XCE-C08",
+   "labels": [
+    {
+     "bytes": [
+      917649,
+      922663
+     ],
+     "head": 917670,
+     "kind": "def",
+     "lines": [
+      17326,
+      17400
+     ],
+     "need": "full",
+     "path": "scripts/xt.py",
+     "sha256": "684ef29e1ce52740797222bc8e35dc1529aecdff91e1b1e1e13fd4af7f8840bd",
+     "source": "diff",
+     "symbol": "_pr_next_review"
+    },
+    {
+     "bytes": [
+      938200,
+      942483
+     ],
+     "head": 938213,
+     "kind": "def",
+     "lines": [
+      17659,
+      17725
+     ],
+     "need": "any",
+     "path": "scripts/xt.py",
+     "sha256": "79998feb1fdb3ea88b1ac67c5a952f4d777801e1d5481805a04667e3953cee76",
+     "source": "caller",
+     "symbol": "pr_next",
+     "via": "scripts/xt.py::_pr_next_review"
+    }
+   ],
+   "notes": {
+    "refs_skipped": [],
+    "renamed": [],
+    "unlabeled_hunks": 0
+   },
+   "primary": "scripts/xt.py"
+  }
+ ],
+ "rules": {
+  "file_cap": 6,
+  "max_changed": 300,
+  "max_full": 12,
+  "max_src_files": 3,
+  "max_tests": 10,
+  "quota": {
+   "ci": 8,
+   "fix": 8,
+   "review": 8
+  },
+  "ref_cap": 3,
+  "scope": [
+   "scripts/",
+   ".claude/hooks/",
+   "tests/"
+  ],
+  "seed": "T-5512/D-807"
+ },
+ "schema": 1,
+ "selection": {
+  "ci": {
+   "examined": 8,
+   "picked": 8,
+   "pool": 329,
+   "rejected": {},
+   "short": 0
+  },
+  "fix": {
+   "examined": 68,
+   "picked": 8,
+   "pool": 269,
+   "rejected": {
+    "diff Python quá 300 dòng": 32,
+    "dòng task chưa có ở snapshot": 7,
+    "không đúng một task được đánh [x]": 21
+   },
+   "short": 0
+  },
+  "review": {
+   "examined": 47,
+   "picked": 8,
+   "pool": 329,
+   "rejected": {
+    "diff Python quá 300 dòng": 10,
+    "số block nguồn bị sửa ngoài 1..12": 2,
+    "trần số task mỗi tệp chính": 27
+   },
+   "short": 0
+  }
+ },
+ "task": "T-5512",
+ "upto": "396d1dd166660ce9aae5999b0f797058610ae0e9"
+}

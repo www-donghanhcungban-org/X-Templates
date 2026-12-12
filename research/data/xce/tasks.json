@@ -1,0 +1,1042 @@
+{
+ "budgets": [
+  2000,
+  8000,
+  16000
+ ],
+ "estimator": "token ước tính = ceil(byte UTF-8 / 4), tính cả metadata mỗi mục; không phải usage của host",
+ "schema": 1,
+ "task": "T-5512",
+ "tasks": [
+  {
+   "class": "fix",
+   "group": "G01",
+   "id": "XCE-F01",
+   "query": {
+    "files": [
+     "scripts/xt.py",
+     "tests/test_xt_cli.py",
+     "tests/fixtures/",
+     "framework/12-security/ai-security.md",
+     "framework/templates/ci.yml"
+    ],
+    "gate": "python3 -m unittest -q tests.test_xt_cli.PromptAssetsScanTest && python3 -m mypy --strict scripts/xt.py && python3 scripts/xt.py validate",
+    "plan": "docs/autopilot/PLAN-upgrade-2026-11-01.md",
+    "task": "T-3613",
+    "text": "`xt.py prompt-assets-scan [--dirs …] [--exempt F] [--json]`: 6 luật của `SEC-AI-018` (injection cùng nguồn với bộ lọc runtime, ký tự ẩn, lệnh nguy hiểm, chuỗi giống bí mật, lời bỏ hàng rào, gói không ghim) + luật `SEC-AI-028` (URL nhánh không ghim) + luật `CMP-LIC-024` (system prompt rò rỉ); quét `.claude/`, `prompts/`, `skills/`, README, `docs/`; miễn trừ có `reason` + `expires`; fixture xấu đỏ/tốt xanh; mẫu workflow + bảng `ai-security.md` trỏ lệnh (sau: T-3612; topo: review; files: scripts/xt.py, tests/test_xt_cli.py, tests/fixtures/, framework/12-security/ai-security.md, framework/templates/ci.yml) — Gate: `python3 -m unittest -q tests.test_xt_cli.PromptAssetsScanTest && python3 -m mypy --strict scripts/xt.py && python3 scripts/xt.py validate`"
+   },
+   "snapshot": "1a95860ef6cbf51fa2ed3c83d3a5dcda198f95de",
+   "split": "eval"
+  },
+  {
+   "class": "fix",
+   "group": "G02",
+   "id": "XCE-F02",
+   "query": {
+    "files": [],
+    "gate": "python3 -m unittest tests.test_install_pack",
+    "plan": "docs/autopilot/PLAN-harden-2026-11-11.md",
+    "task": "T-3716",
+    "text": "🔴 AUD-SEC-616 install.py: `.xtemplates-new` là symlink → `skipped-symlink` (topo: review) — Gate: `python3 -m unittest tests.test_install_pack`"
+   },
+   "snapshot": "058e652a2d7499aacc44cd13d54ea72b0d0358e1",
+   "split": "eval"
+  },
+  {
+   "class": "fix",
+   "group": "G03",
+   "id": "XCE-F03",
+   "query": {
+    "files": [],
+    "gate": "python3 -m unittest tests.test_hooks.GuardRemoteDeleteTest",
+    "plan": "docs/autopilot/PLAN-harden-2026-11-11.md",
+    "task": "T-3731",
+    "text": "🔴 AUD-SEC-621 guard: chặn plumbing đẩy `git send-pack`/`git http-push` (topo: review) — Gate: `python3 -m unittest tests.test_hooks.GuardRemoteDeleteTest`"
+   },
+   "snapshot": "8bc265b4184c2bfee2f7ee194cc0cde48759a053",
+   "split": "tune"
+  },
+  {
+   "class": "fix",
+   "group": "G04",
+   "id": "XCE-F04",
+   "query": {
+    "files": [],
+    "gate": "python3 -m unittest tests.test_hooks.GuardGitRedirectArgsTest",
+    "plan": "docs/autopilot/PLAN-harden-2026-11-16.md",
+    "task": "T-3895",
+    "text": "🔴 AUD-SEC-680: chuyển hướng giữa lệnh con git và đối số không che luật — Gate: `python3 -m unittest tests.test_hooks.GuardGitRedirectArgsTest` (sau: T-3894; files: .claude/hooks/guard.py, tests/test_hooks.py)"
+   },
+   "snapshot": "b55429ae2b7cd5894ae2c6c31f0ca49d1f12b92d",
+   "split": "tune"
+  },
+  {
+   "class": "fix",
+   "group": "G05",
+   "id": "XCE-F05",
+   "query": {
+    "files": [],
+    "gate": "python3 -m unittest tests.test_hooks.GuardRemoteRefTest",
+    "plan": "docs/autopilot/PLAN-harden-2026-11-17.md",
+    "task": "T-3907",
+    "text": "🟠 AUD-SEC-554/623/626/544: `switch` rồi `push -d HEAD`, `gh repo sync --force`, graphql gỡ bảo vệ nhánh, ghi thẳng nhánh chính qua `gh api` — Gate: `python3 -m unittest tests.test_hooks.GuardRemoteRefTest` (files: .claude/hooks/guard.py, tests/test_hooks.py)"
+   },
+   "snapshot": "91b09a8faaa9597f109f601741800077cdbbd707",
+   "split": "eval"
+  },
+  {
+   "class": "fix",
+   "group": "G01",
+   "id": "XCE-F06",
+   "query": {
+    "files": [
+     "scripts/xt.py",
+     "tests/test_executable_docs.py",
+     "docs/ops/AUDIT-STATUS.md",
+     "CHANGELOG.md"
+    ],
+    "gate": "python3 -m unittest tests.test_executable_docs",
+    "plan": "docs/autopilot/PLAN-harden-2026-11-24.md",
+    "task": "T-5004",
+    "text": "bộ dò đổi lệnh trong tài liệu thực thi dùng chính parser chạy lệnh và giữ cặp ID–lệnh; đóng AUD-HAR-478 trước hạn (files: scripts/xt.py, tests/test_executable_docs.py, docs/ops/AUDIT-STATUS.md, CHANGELOG.md) — Gate: `python3 -m unittest tests.test_executable_docs`"
+   },
+   "snapshot": "b6352d8caa220b3fedc81379ad77fd6cec15a1ac",
+   "split": "eval"
+  },
+  {
+   "class": "fix",
+   "group": "G06",
+   "id": "XCE-F07",
+   "query": {
+    "files": [
+     "scripts/xt.py",
+     ".claude/hooks/",
+     "tests/test_model_tiers.py",
+     "tests/test_hooks.py",
+     "CHANGELOG.md"
+    ],
+    "gate": "python3 -m unittest tests.test_model_tiers tests.test_hooks tests.test_docs_budget",
+    "plan": "docs/autopilot/PLAN-upgrade-2026-11-27.md",
+    "task": "T-5071",
+    "text": "máy cưỡng chế trần reviewer của ADR-0110: `pr reviewed` từ chối `--reviewer-effort` trên `high` và reviewer bậc top; hook `PreToolUse` từ chối lời gọi Agent hai vai reviewer có `effort` trên `high`; `doctor` báo `CLAUDE_CODE_EFFORT_LEVEL` vượt trần; dấu review cũ ở effort `max` giữ nguyên lịch sử (sau: T-5063, T-5069; files: scripts/xt.py, .claude/hooks/, tests/test_model_tiers.py, tests/test_hooks.py, CHANGELOG.md; topo: review) — Gate: `python3 -m unittest tests.test_model_tiers tests.test_hooks tests.test_docs_budget`"
+   },
+   "snapshot": "d1565bfcb3e45ff0af230cc4918fd1bf9369078d",
+   "split": "tune"
+  },
+  {
+   "class": "fix",
+   "group": "G07",
+   "id": "XCE-F08",
+   "query": {
+    "files": [
+     ".claude/hooks/guard.py",
+     "tests/test_guard_*.py",
+     "tests/fixtures/autonomy/guard.json"
+    ],
+    "gate": "python3 -m unittest tests.test_guard_worktree_evidence",
+    "plan": "docs/autopilot/PLAN-factory-e2e.md",
+    "task": "T-5247",
+    "text": "guard (ADR-0124 P-3, D-696): `.autopilot/` của mọi worktree cùng `git-common-dir` là lớp `evidence` theo cả hai chiều (worktree → cây chính, cây chính → worktree lồng hoặc anh em) cho Write/Edit và Bash; test payload giả trên worktree git thật, cả hai chính sách mặc định/`strict`, ca cho chạy (`.autopilot/` của repo khác, tệp không thuộc `.autopilot/`) và ca bị chặn (sau: T-3850; files: .claude/hooks/guard.py, tests/test_guard_*.py, tests/fixtures/autonomy/guard.json; topo: review; exec: deep) — Gate: `python3 -m unittest tests.test_guard_worktree_evidence`"
+   },
+   "snapshot": "4590fc879eda430900d64f6c43bf03a37e8c3203",
+   "split": "tune"
+  },
+  {
+   "class": "review",
+   "group": "G02",
+   "id": "XCE-R01",
+   "query": {
+    "hunks": [
+     {
+      "old": [
+       66,
+       3
+      ],
+      "path": "scripts/install.py"
+     },
+     {
+      "old": [
+       70,
+       1
+      ],
+      "path": "scripts/install.py"
+     },
+     {
+      "old": [
+       644,
+       1
+      ],
+      "path": "scripts/install.py"
+     },
+     {
+      "old": [
+       699,
+       2
+      ],
+      "path": "scripts/install.py"
+     },
+     {
+      "old": [
+       2,
+       2
+      ],
+      "path": "tests/test_ci_template.py"
+     },
+     {
+      "old": [
+       24,
+       1
+      ],
+      "path": "tests/test_ci_template.py"
+     },
+     {
+      "old": [
+       49,
+       1
+      ],
+      "path": "tests/test_ci_template.py"
+     },
+     {
+      "old": [
+       50,
+       0
+      ],
+      "path": "tests/test_ci_template.py"
+     },
+     {
+      "old": [
+       52,
+       1
+      ],
+      "path": "tests/test_ci_template.py"
+     },
+     {
+      "old": [
+       57,
+       1
+      ],
+      "path": "tests/test_ci_template.py"
+     },
+     {
+      "old": [
+       88,
+       2
+      ],
+      "path": "tests/test_ci_template.py"
+     },
+     {
+      "old": [
+       91,
+       1
+      ],
+      "path": "tests/test_ci_template.py"
+     },
+     {
+      "old": [
+       98,
+       22
+      ],
+      "path": "tests/test_ci_template.py"
+     },
+     {
+      "old": [
+       147,
+       3
+      ],
+      "path": "tests/test_ci_template.py"
+     },
+     {
+      "old": [
+       352,
+       0
+      ],
+      "path": "tests/test_ci_template.py"
+     },
+     {
+      "old": [
+       230,
+       3
+      ],
+      "path": "tests/test_install.py"
+     },
+     {
+      "old": [
+       235,
+       0
+      ],
+      "path": "tests/test_install.py"
+     },
+     {
+      "old": [
+       237,
+       6
+      ],
+      "path": "tests/test_install.py"
+     },
+     {
+      "old": [
+       478,
+       2
+      ],
+      "path": "tests/test_install.py"
+     },
+     {
+      "old": [
+       480,
+       0
+      ],
+      "path": "tests/test_install.py"
+     },
+     {
+      "old": [
+       485,
+       1
+      ],
+      "path": "tests/test_install.py"
+     }
+    ],
+    "paths": [
+     "CHANGELOG.md",
+     "PROGRESS.md",
+     "README.md",
+     "VERSION",
+     "docs/adr/0034-target-ci-ruleset-minimal-max-parallel.md",
+     "docs/autopilot/DECISIONS.md",
+     "framework/01-baseline/quality-gates.md",
+     "framework/02-profiles/monorepo.md",
+     "framework/07-frontend/build-and-tooling.md",
+     "framework/10-workflow/README.md",
+     "framework/10-workflow/ci-cd-pipeline.md",
+     "framework/10-workflow/git-and-branching.md",
+     "framework/11-autonomous-loop/harness-files.md",
+     "framework/11-autonomous-loop/stop-points-and-escalation.md",
+     "framework/14-testing-quality/e2e-and-accessibility.md",
+     "framework/14-testing-quality/static-analysis-and-code-quality.md",
+     "framework/templates/README.md",
+     "framework/templates/ci.yml",
+     "framework/templates/ruleset-main.json",
+     "framework/templates/xt.yaml",
+     "scripts/dev-task.sh",
+     "scripts/install.py",
+     "tests/test_ci_template.py",
+     "tests/test_install.py"
+    ],
+    "subject": "feat(templates): CI, E2E, ruleset dự án đích tối thiểu, song song tối đa (#194)"
+   },
+   "snapshot": "30e0ea6c75891066dfe71df1184952aeabe9fab7",
+   "split": "eval"
+  },
+  {
+   "class": "review",
+   "group": "G08",
+   "id": "XCE-R02",
+   "query": {
+    "hunks": [
+     {
+      "old": [
+       227,
+       2
+      ],
+      "path": "scripts/install.py"
+     },
+     {
+      "old": [
+       231,
+       1
+      ],
+      "path": "scripts/install.py"
+     },
+     {
+      "old": [
+       232,
+       0
+      ],
+      "path": "scripts/install.py"
+     },
+     {
+      "old": [
+       3255,
+       0
+      ],
+      "path": "tests/test_install.py"
+     }
+    ],
+    "paths": [
+     "scripts/install.py",
+     "tests/test_install.py"
+    ],
+    "subject": "fix(install): đồng bộ write_atomic và kiểm khớp template_body với xt.py (AUD-ARCH-001) (#720)"
+   },
+   "snapshot": "b03a706e006aef23cf54b4432f10ca0da97bf035",
+   "split": "tune"
+  },
+  {
+   "class": "review",
+   "group": "G09",
+   "id": "XCE-R03",
+   "query": {
+    "hunks": [
+     {
+      "old": [
+       231,
+       0
+      ],
+      "path": "scripts/xt_ops_setup.py"
+     },
+     {
+      "old": [
+       376,
+       0
+      ],
+      "path": "scripts/xt_ops_setup.py"
+     },
+     {
+      "old": [
+       103,
+       1
+      ],
+      "path": "tests/test_admin_plan.py"
+     },
+     {
+      "old": [
+       190,
+       0
+      ],
+      "path": "tests/test_ops_setup_edges.py"
+     }
+    ],
+    "paths": [
+     "PROGRESS.md",
+     "docs/ops/AUDIT-STATUS.md",
+     "scripts/xt_ops_setup.py",
+     "tests/test_admin_plan.py",
+     "tests/test_ops_setup_edges.py"
+    ],
+    "subject": "fix(ops): kiểm tra quyền Actions tạo PR và môi trường xt-field-read (AUD-CI-037) (#725)"
+   },
+   "snapshot": "b3ffb92280c27557904ccd12b67adf475b8ca32e",
+   "split": "eval"
+  },
+  {
+   "class": "review",
+   "group": "G10",
+   "id": "XCE-R04",
+   "query": {
+    "hunks": [
+     {
+      "old": [
+       43,
+       1
+      ],
+      "path": "scripts/xt_checks/kind_credits.py"
+     },
+     {
+      "old": [
+       54,
+       2
+      ],
+      "path": "scripts/xt_checks/kind_credits.py"
+     },
+     {
+      "old": [
+       62,
+       1
+      ],
+      "path": "scripts/xt_checks/kind_credits.py"
+     },
+     {
+      "old": [
+       67,
+       1
+      ],
+      "path": "scripts/xt_checks/kind_credits.py"
+     },
+     {
+      "old": [
+       115,
+       1
+      ],
+      "path": "scripts/xt_checks/kind_credits.py"
+     },
+     {
+      "old": [
+       28,
+       0
+      ],
+      "path": "scripts/xt_checks/kind_pii_vn.py"
+     },
+     {
+      "old": [
+       97,
+       0
+      ],
+      "path": "scripts/xt_checks/kind_pii_vn.py"
+     },
+     {
+      "old": [
+       43,
+       0
+      ],
+      "path": "tests/test_check_credits.py"
+     },
+     {
+      "old": [
+       34,
+       0
+      ],
+      "path": "tests/test_check_pii_vn.py"
+     }
+    ],
+    "paths": [
+     "CHANGELOG.md",
+     "scripts/xt_checks/kind_credits.py",
+     "scripts/xt_checks/kind_pii_vn.py",
+     "tests/test_check_credits.py",
+     "tests/test_check_pii_vn.py"
+    ],
+    "subject": "fix(static-check): pii-vn bỏ BOM và credits báo thiếu cột nguồn (rà lô 3) (#809)"
+   },
+   "snapshot": "8edb4f1254b34fd6ec94d914a11554019426dfeb",
+   "split": "eval"
+  },
+  {
+   "class": "review",
+   "group": "G11",
+   "id": "XCE-R05",
+   "query": {
+    "hunks": [
+     {
+      "old": [
+       38,
+       0
+      ],
+      "path": "scripts/xt_resource_baseline.py"
+     },
+     {
+      "old": [
+       47,
+       3
+      ],
+      "path": "scripts/xt_resource_baseline.py"
+     },
+     {
+      "old": [
+       59,
+       2
+      ],
+      "path": "scripts/xt_resource_baseline.py"
+     },
+     {
+      "old": [
+       154,
+       2
+      ],
+      "path": "scripts/xt_resource_baseline.py"
+     },
+     {
+      "old": [
+       163,
+       1
+      ],
+      "path": "scripts/xt_resource_baseline.py"
+     },
+     {
+      "old": [
+       174,
+       0
+      ],
+      "path": "scripts/xt_resource_baseline.py"
+     },
+     {
+      "old": [
+       176,
+       8
+      ],
+      "path": "scripts/xt_resource_baseline.py"
+     },
+     {
+      "old": [
+       271,
+       1
+      ],
+      "path": "scripts/xt_resource_baseline.py"
+     },
+     {
+      "old": [
+       274,
+       0
+      ],
+      "path": "scripts/xt_resource_baseline.py"
+     },
+     {
+      "old": [
+       279,
+       0
+      ],
+      "path": "scripts/xt_resource_baseline.py"
+     },
+     {
+      "old": [
+       339,
+       2
+      ],
+      "path": "scripts/xt_resource_baseline.py"
+     },
+     {
+      "old": [
+       129,
+       1
+      ],
+      "path": "tests/test_resource_baseline.py"
+     },
+     {
+      "old": [
+       232,
+       3
+      ],
+      "path": "tests/test_resource_baseline.py"
+     },
+     {
+      "old": [
+       240,
+       1
+      ],
+      "path": "tests/test_resource_baseline.py"
+     },
+     {
+      "old": [
+       253,
+       1
+      ],
+      "path": "tests/test_resource_baseline.py"
+     },
+     {
+      "old": [
+       261,
+       0
+      ],
+      "path": "tests/test_resource_baseline.py"
+     },
+     {
+      "old": [
+       321,
+       0
+      ],
+      "path": "tests/test_resource_baseline.py"
+     }
+    ],
+    "paths": [
+     "CHANGELOG.md",
+     "PROGRESS.md",
+     "research/2026-12-01-resource-baseline.md",
+     "scripts/xt_resource_baseline.py",
+     "tests/test_resource_baseline.py"
+    ],
+    "subject": "fix(ops): trả nợ review #978 cho công cụ đo baseline (T-5241) (#979)"
+   },
+   "snapshot": "e9e9a9274f9f3cdb5d0d68208391228fcf596920",
+   "split": "eval"
+  },
+  {
+   "class": "review",
+   "group": "G12",
+   "id": "XCE-R06",
+   "query": {
+    "hunks": [
+     {
+      "old": [
+       7,
+       1
+      ],
+      "path": "scripts/xt_history.py"
+     },
+     {
+      "old": [
+       112,
+       0
+      ],
+      "path": "scripts/xt_history.py"
+     },
+     {
+      "old": [
+       114,
+       1
+      ],
+      "path": "scripts/xt_history.py"
+     },
+     {
+      "old": [
+       202,
+       0
+      ],
+      "path": "scripts/xt_history.py"
+     },
+     {
+      "old": [
+       206,
+       1
+      ],
+      "path": "scripts/xt_history.py"
+     },
+     {
+      "old": [
+       262,
+       1
+      ],
+      "path": "scripts/xt_history.py"
+     },
+     {
+      "old": [
+       266,
+       1
+      ],
+      "path": "scripts/xt_history.py"
+     },
+     {
+      "old": [
+       310,
+       1
+      ],
+      "path": "scripts/xt_history.py"
+     },
+     {
+      "old": [
+       333,
+       1
+      ],
+      "path": "scripts/xt_history.py"
+     },
+     {
+      "old": [
+       393,
+       0
+      ],
+      "path": "scripts/xt_parallel.py"
+     },
+     {
+      "old": [
+       403,
+       1
+      ],
+      "path": "scripts/xt_parallel.py"
+     },
+     {
+      "old": [
+       412,
+       3
+      ],
+      "path": "scripts/xt_parallel.py"
+     },
+     {
+      "old": [
+       25,
+       0
+      ],
+      "path": "tests/test_history.py"
+     },
+     {
+      "old": [
+       84,
+       1
+      ],
+      "path": "tests/test_history.py"
+     },
+     {
+      "old": [
+       86,
+       0
+      ],
+      "path": "tests/test_history.py"
+     },
+     {
+      "old": [
+       310,
+       3
+      ],
+      "path": "tests/test_history.py"
+     },
+     {
+      "old": [
+       317,
+       1
+      ],
+      "path": "tests/test_history.py"
+     },
+     {
+      "old": [
+       337,
+       0
+      ],
+      "path": "tests/test_history.py"
+     },
+     {
+      "old": [
+       463,
+       0
+      ],
+      "path": "tests/test_shared_files.py"
+     }
+    ],
+    "paths": [
+     "CHANGELOG.md",
+     "README.md",
+     "docs/ops/AUDIT-STATUS.md",
+     "ruff.toml",
+     "scripts/dev-task.sh",
+     "scripts/xt_history.py",
+     "scripts/xt_parallel.py",
+     "tests/test_history.py",
+     "tests/test_shared_files.py"
+    ],
+    "subject": "fix(history): sửa nợ rà sổ lịch sử và dev-task AUD-HAR-691…693 (T-5300) (#1094)"
+   },
+   "snapshot": "371f3678562f6ec79b3e4a01bd9cf590c78d7aa2",
+   "split": "tune"
+  },
+  {
+   "class": "review",
+   "group": "G13",
+   "id": "XCE-R07",
+   "query": {
+    "hunks": [
+     {
+      "old": [
+       916,
+       0
+      ],
+      "path": "scripts/xt_flow.py"
+     },
+     {
+      "old": [
+       922,
+       0
+      ],
+      "path": "scripts/xt_flow.py"
+     },
+     {
+      "old": [
+       933,
+       1
+      ],
+      "path": "scripts/xt_flow.py"
+     },
+     {
+      "old": [
+       265,
+       0
+      ],
+      "path": "tests/test_factory_metrics.py"
+     },
+     {
+      "old": [
+       274,
+       0
+      ],
+      "path": "tests/test_factory_metrics.py"
+     },
+     {
+      "old": [
+       121,
+       0
+      ],
+      "path": "tests/test_skill_factory.py"
+     }
+    ],
+    "paths": [
+     ".agents/skills/factory/SKILL.md",
+     ".claude/skills/factory/SKILL.md",
+     "CHANGELOG.md",
+     "scripts/xt_flow.py",
+     "tests/test_factory_metrics.py",
+     "tests/test_skill_factory.py"
+    ],
+    "subject": "feat(factory): tiếp tục phiên với compact stage revision (#1127)"
+   },
+   "snapshot": "667ea6ed438baa0a7d988719fae1e57337c99c1d",
+   "split": "tune"
+  },
+  {
+   "class": "review",
+   "group": "G13",
+   "id": "XCE-R08",
+   "query": {
+    "hunks": [
+     {
+      "old": [
+       912,
+       0
+      ],
+      "path": "scripts/xt_flow.py"
+     },
+     {
+      "old": [
+       926,
+       0
+      ],
+      "path": "scripts/xt_flow.py"
+     },
+     {
+      "old": [
+       266,
+       0
+      ],
+      "path": "tests/test_factory_metrics.py"
+     },
+     {
+      "old": [
+       277,
+       0
+      ],
+      "path": "tests/test_factory_metrics.py"
+     },
+     {
+      "old": [
+       121,
+       0
+      ],
+      "path": "tests/test_skill_factory.py"
+     }
+    ],
+    "paths": [
+     ".agents/skills/factory/SKILL.md",
+     ".claude/skills/factory/SKILL.md",
+     "CHANGELOG.md",
+     "README.md",
+     "docs/adr/0154-compact-cycle-request-resume.md",
+     "scripts/xt_flow.py",
+     "tests/test_factory_metrics.py",
+     "tests/test_skill_factory.py"
+    ],
+    "subject": "feat(flow): hiển thị request-id chu kỳ hiện tại trong compact (#1132)"
+   },
+   "snapshot": "b9322df93c6eb267cbb51575f8bbac9ff1d1b44f",
+   "split": "tune"
+  },
+  {
+   "class": "ci",
+   "group": "G14",
+   "id": "XCE-C01",
+   "query": {
+    "tests": [
+     "tests/test_hooks.py::HookRunnerTest.test_guard_fields_reads_every_field",
+     "tests/test_hooks.py::HookRunnerTest.test_guard_nul_output",
+     "tests/test_hooks.py::HookRunnerTest.test_nul_fields_and_no_pycache_in_project",
+     "tests/test_hooks.py::MergeGuardTest.test_l3_enables_auto_merge_on_open",
+     "tests/test_hooks.py::MergeGuardTest.test_mcp_merge_pinned_allows",
+     "tests/test_hooks.py::MergeGuardTest.test_merge_check_green_allows_pinned_merge",
+     "tests/test_hooks.py::MergeGuardTest.test_merge_check_not_merge_or_head_moved_asks_with_reason"
+    ]
+   },
+   "snapshot": "7fc4af8ad78d692d8af97e8ee261d2a8070fd36d",
+   "split": "tune"
+  },
+  {
+   "class": "ci",
+   "group": "G01",
+   "id": "XCE-C02",
+   "query": {
+    "tests": [
+     "tests/test_delivery_phase.py::DeliveryPhaseReleaseTest.test_delivery_phase_review_debt_rename_into_docs",
+     "tests/test_next_step.py::NextStepCliTest.test_init_refuses_undecodable_plan",
+     "tests/test_next_step.py::NextStepStateTest.test_init_notes_reopened_batch",
+     "tests/test_xt.py::AuditPlanTest.test_audit_plan_rescan_from_status",
+     "tests/test_xt_cli.py::ReleaseCheckTest.test_autopilot_verify_and_prod_switch_rows",
+     "tests/test_xt_cli.py::ReleaseCheckTest.test_blueprint_failures_and_missing_inputs",
+     "tests/test_xt_cli.py::ReleaseCheckTest.test_cli_undecodable_file_exits_2"
+    ]
+   },
+   "snapshot": "1a015a81a2e215f658d60627fb9ccd10f1d21f64",
+   "split": "eval"
+  },
+  {
+   "class": "ci",
+   "group": "G06",
+   "id": "XCE-C03",
+   "query": {
+    "tests": [
+     "tests/test_doctor.py::DoctorOrchestrationTest.test_agent_teams_from_session_env_and_settings_warn",
+     "tests/test_doctor.py::DoctorOrchestrationTest.test_agent_teams_with_adr_or_disabled_is_fine",
+     "tests/test_doctor.py::DoctorOrchestrationTest.test_fresh_install_is_clean",
+     "tests/test_doctor.py::DoctorOrchestrationTest.test_malformed_settings_env_fail_open",
+     "tests/test_doctor.py::DoctorOrchestrationTest.test_third_party_agent_pinned_model_warns",
+     "tests/test_doctor.py::DoctorOrchestrationTest.test_unreadable_entries_fail_open",
+     "tests/test_skill_routing.py::SkillRoutingTest.test_descriptions_do_not_collide",
+     "tests/test_skill_routing.py::SkillRoutingTest.test_every_skill_has_prompts",
+     "tests/test_skill_routing.py::SkillRoutingTest.test_expected_skill_ranks_first",
+     "tests/test_skill_routing.py::SkillRoutingTest.test_tokens_ignore_unicode_form"
+    ]
+   },
+   "snapshot": "7d1bbeec36a5980993ce053881bd55269454540a",
+   "split": "tune"
+  },
+  {
+   "class": "ci",
+   "group": "G15",
+   "id": "XCE-C04",
+   "query": {
+    "tests": [
+     "tests/test_report_fixtures.py::RealReportFixtureTest.test_gitleaks_leak_is_fail",
+     "tests/test_report_fixtures.py::RealReportFixtureTest.test_gitleaks_sarif",
+     "tests/test_report_fixtures.py::RealReportFixtureTest.test_pip_audit_json",
+     "tests/test_report_fixtures.py::RealReportFixtureTest.test_pytest_junit",
+     "tests/test_report_fixtures.py::RealReportFixtureTest.test_secret_scanner_vs_other_tools"
+    ]
+   },
+   "snapshot": "350287c61df2bc68d7957f986c3b4eb30f180508",
+   "split": "eval"
+  },
+  {
+   "class": "ci",
+   "group": "G02",
+   "id": "XCE-C05",
+   "query": {
+    "tests": [
+     "tests/test_install.py::HooksPathSymlinkTest.test_hooks_path_to_regular_file_is_rejected_before_install"
+    ]
+   },
+   "snapshot": "a874829f01ebc4e438133f0167e77bbce94eeb2a",
+   "split": "eval"
+  },
+  {
+   "class": "ci",
+   "group": "G05",
+   "id": "XCE-C06",
+   "query": {
+    "tests": [
+     "tests/test_hooks.py::GuardEnvFileTest.test_env_file_is_budget",
+     "tests/test_hooks.py::GuardEnvFileTest.test_env_without_file_still_runs"
+    ]
+   },
+   "snapshot": "6b87218f90d98151ab4e8c41023a1538c70400d8",
+   "split": "eval"
+  },
+  {
+   "class": "ci",
+   "group": "G16",
+   "id": "XCE-C07",
+   "query": {
+    "tests": [
+     "tests/test_deploy_canary.py::CanaryGateTest.test_final_state_records_do_not_keep_served_percent",
+     "tests/test_deploy_canary.py::CanaryGateTest.test_interrupted_promotion_remembers_the_full_traffic",
+     "tests/test_deploy_canary.py::CanaryUnitTest.test_promoted_canary_holds_the_full_traffic",
+     "tests/test_deploy_receipt.py::DeployStatusTest.test_rejects_receipt_with_impossible_success_or_timestamps"
+    ]
+   },
+   "snapshot": "61bee848027fd58291c3816055d2060648a35302",
+   "split": "tune"
+  },
+  {
+   "class": "ci",
+   "group": "G17",
+   "id": "XCE-C08",
+   "query": {
+    "tests": [
+     "tests/test_merge.py::PrNextTest.test_standard_lane_needs_clean_review_at_head"
+    ]
+   },
+   "snapshot": "8b5a6fe5efb8b310dbc5d8367dff7e1505c82545",
+   "split": "tune"
+  }
+ ],
+ "upto": "396d1dd166660ce9aae5999b0f797058610ae0e9"
+}
