@@ -1,0 +1,358 @@
+{
+  "task": "T-5414",
+  "invariant": "DE-I04",
+  "owner": "T-3853",
+  "seed": 5414,
+  "tick_hours": 13,
+  "stale_hours": 24,
+  "exhaustive_depth": 4,
+  "random": {
+    "schedules": 300,
+    "length": 20,
+    "weights": {
+      "pick": 4,
+      "claim": 4,
+      "push": 3,
+      "finish": 2,
+      "crash": 1,
+      "restart": 2,
+      "takeover": 3,
+      "tick": 3
+    }
+  },
+  "plans": {
+    "overlap": {
+      "files": {
+        "T-0001": "src/",
+        "T-0002": "src/core.py"
+      },
+      "after": {},
+      "overlap": true
+    },
+    "disjoint": {
+      "files": {
+        "T-0001": "src/a/",
+        "T-0002": "src/b/"
+      },
+      "after": {},
+      "overlap": false
+    },
+    "dependency": {
+      "files": {
+        "T-0001": "src/a/",
+        "T-0002": "src/b/"
+      },
+      "after": {
+        "T-0002": [
+          "T-0001"
+        ]
+      },
+      "overlap": false
+    }
+  },
+  "scenarios": [
+    {
+      "name": "race_same_slice",
+      "plan": "overlap",
+      "events": [
+        "pick:W1",
+        "pick:W2",
+        "claim:W1",
+        "claim:W2",
+        "pick:W2"
+      ],
+      "trace": [
+        "T-0001",
+        "T-0001",
+        "created",
+        "exists",
+        "none:files_overlap"
+      ]
+    },
+    {
+      "name": "crash_takeover_stale_finish",
+      "plan": "overlap",
+      "events": [
+        "pick:W1",
+        "claim:W1",
+        "push:W1",
+        "crash:W1",
+        "tick",
+        "tick",
+        "takeover:W2",
+        "restart:W1",
+        "finish:W1",
+        "finish:W2",
+        "pick:W1",
+        "claim:W1"
+      ],
+      "trace": [
+        "T-0001",
+        "created",
+        "T-0001/r1",
+        "down",
+        "13",
+        "26",
+        "T-0001/r2",
+        "T-0001/r1",
+        "refused_stale",
+        "accepted",
+        "T-0002",
+        "created"
+      ]
+    },
+    {
+      "name": "crash_before_push_never_stale",
+      "plan": "overlap",
+      "events": [
+        "pick:W1",
+        "claim:W1",
+        "crash:W1",
+        "tick",
+        "tick",
+        "tick",
+        "takeover:W2",
+        "pick:W2"
+      ],
+      "trace": [
+        "T-0001",
+        "created",
+        "down",
+        "13",
+        "26",
+        "39",
+        "none",
+        "none:files_overlap"
+      ]
+    },
+    {
+      "name": "takeover_inherits_age",
+      "plan": "overlap",
+      "events": [
+        "pick:W1",
+        "claim:W1",
+        "push:W1",
+        "crash:W1",
+        "tick",
+        "tick",
+        "takeover:W2",
+        "restart:W1",
+        "finish:W1",
+        "takeover:W1",
+        "finish:W2",
+        "finish:W1"
+      ],
+      "trace": [
+        "T-0001",
+        "created",
+        "T-0001/r1",
+        "down",
+        "13",
+        "26",
+        "T-0001/r2",
+        "T-0001/r1",
+        "refused_stale",
+        "T-0001/r3",
+        "refused_stale",
+        "accepted"
+      ]
+    },
+    {
+      "name": "disjoint_parallel",
+      "plan": "disjoint",
+      "events": [
+        "pick:W1",
+        "claim:W1",
+        "pick:W2",
+        "claim:W2",
+        "finish:W2",
+        "finish:W1",
+        "pick:W1"
+      ],
+      "trace": [
+        "T-0001",
+        "created",
+        "T-0002",
+        "created",
+        "accepted",
+        "accepted",
+        "none:no_open_slice"
+      ]
+    },
+    {
+      "name": "dependency_waits",
+      "plan": "dependency",
+      "events": [
+        "pick:W1",
+        "claim:W1",
+        "pick:W2",
+        "finish:W1",
+        "pick:W2",
+        "claim:W2"
+      ],
+      "trace": [
+        "T-0001",
+        "created",
+        "none:waiting_dependencies",
+        "accepted",
+        "T-0002",
+        "created"
+      ]
+    },
+    {
+      "name": "disabled_events_skip",
+      "plan": "overlap",
+      "events": [
+        "claim:W1",
+        "finish:W2",
+        "restart:W1",
+        "push:W1",
+        "takeover:W1",
+        "crash:W2",
+        "crash:W2",
+        "pick:W2",
+        "tick"
+      ],
+      "trace": [
+        "skip",
+        "skip",
+        "skip",
+        "skip",
+        "none",
+        "down",
+        "skip",
+        "skip",
+        "13"
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "id": "G1",
+      "owner": "T-3853",
+      "transition": "finish",
+      "summary": "Không có transition hoàn tất xét thế hệ: `xt_parallel` ghi `epoch` trong bảng `worktrees` (chú thích STATE_KEY) nhưng `record_scope`/`note_pr` không đọc, không so với lượt ref cao nhất — worker cũ hoàn tất sau khi giao lại không bị từ chối (DE-I04). Mô phỏng giữ đáp án ở `spec_finish`."
+    },
+    {
+      "id": "G2",
+      "owner": "T-3853",
+      "transition": "reassign/stop",
+      "summary": "Chưa có lệnh giao lại/dừng (PLAN T-3853 phần CÒN). Mô phỏng tạo ref lượt kế bằng `claim(..., epoch=N+1)` thật từ đầu nhánh lượt cũ khi `status` báo quá hạn."
+    },
+    {
+      "id": "G3",
+      "owner": "T-3853",
+      "transition": "status",
+      "summary": "Lát nhận xong mà worker crash trước commit đầu: ref trỏ đầu nhánh chính, `ahead` = 0, tuổi chưa rõ nên không bao giờ quá hạn — lát bị giữ vô hạn, không có báo quá hạn để giao lại (kịch bản crash_before_push_never_stale)."
+    },
+    {
+      "id": "G4",
+      "owner": "T-3853",
+      "transition": "status/reassign",
+      "summary": "Ref lượt mới tạo từ đầu nhánh lượt cũ nên thừa hưởng giờ commit cuối của lượt cũ: ngay sau khi giao lại đã quá hạn, giao lại tiếp được mà người nhận chưa kịp đẩy (kịch bản takeover_inherits_age, r2 → r3)."
+    },
+    {
+      "id": "G5",
+      "owner": "T-3853",
+      "transition": "claim/recover",
+      "summary": "Ref không mang danh tính worker và worker không có nhật ký nhận việc: sau crash worker không biết lát nào của mình (`worker next` bỏ qua lát đã có chủ). Mô phỏng khôi phục bằng nhật ký riêng (`recover`)."
+    }
+  ],
+  "counts": {
+    "exhaustive": {
+      "dependency": {
+        "steps": 4410,
+        "labels": {
+          "claim=created": 120,
+          "claim=exists": 4,
+          "claim=skip": 464,
+          "crash=down": 432,
+          "crash=skip": 156,
+          "finish=accepted": 30,
+          "finish=skip": 558,
+          "pick=none:waiting_dependencies": 22,
+          "pick=skip": 310,
+          "pick=slice": 256,
+          "push=r1": 30,
+          "push=skip": 558,
+          "restart=idle": 154,
+          "restart=r1": 2,
+          "restart=skip": 432,
+          "takeover=none": 278,
+          "takeover=skip": 310,
+          "tick": 294
+        },
+        "violations": {}
+      },
+      "disjoint": {
+        "steps": 4410,
+        "labels": {
+          "claim=created": 122,
+          "claim=exists": 4,
+          "claim=skip": 462,
+          "crash=down": 432,
+          "crash=skip": 156,
+          "finish=accepted": 30,
+          "finish=skip": 558,
+          "pick=skip": 312,
+          "pick=slice": 276,
+          "push=r1": 30,
+          "push=skip": 558,
+          "restart=idle": 154,
+          "restart=r1": 2,
+          "restart=skip": 432,
+          "takeover=none": 276,
+          "takeover=skip": 312,
+          "tick": 294
+        },
+        "violations": {}
+      },
+      "overlap": {
+        "steps": 4410,
+        "labels": {
+          "claim=created": 120,
+          "claim=exists": 4,
+          "claim=skip": 464,
+          "crash=down": 432,
+          "crash=skip": 156,
+          "finish=accepted": 30,
+          "finish=skip": 558,
+          "pick=none:files_overlap": 22,
+          "pick=skip": 310,
+          "pick=slice": 256,
+          "push=r1": 30,
+          "push=skip": 558,
+          "restart=idle": 154,
+          "restart=r1": 2,
+          "restart=skip": 432,
+          "takeover=none": 278,
+          "takeover=skip": 310,
+          "tick": 294
+        },
+        "violations": {}
+      }
+    },
+    "random": {
+      "steps": 6000,
+      "labels": {
+        "claim=created": 479,
+        "claim=exists": 94,
+        "crash=down": 621,
+        "finish=accepted": 316,
+        "finish=refused_stale": 5,
+        "pick=none:files_overlap": 132,
+        "pick=none:no_open_slice": 252,
+        "pick=none:waiting_dependencies": 126,
+        "pick=slice": 778,
+        "push=r1": 455,
+        "push=r2": 8,
+        "restart=idle": 369,
+        "restart=r1": 111,
+        "takeover=none": 956,
+        "takeover=r2": 15,
+        "tick": 1283
+      },
+      "violations": {}
+    }
+  }
+}
