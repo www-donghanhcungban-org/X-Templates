@@ -2980,9 +2980,6 @@ def _allowlist_why(cmd: str, root: str = "", cwd: Optional[str] = None) -> str:
 
 # AUD-SEC-660/661 (D-415): thân hàm được quét lúc định nghĩa, với bảng biến lúc đó — biến gán sau (trước lời gọi) không
 # được biết; shell trong hàm/nhóm đọc stdin của lời gọi/nhóm mà guard không quét như script.
-FUNC_DEF_RE = re.compile(
-    r"(?:^|[\s;&|(){}])(?:function\s+[^\s(){};&|]+\s*(?:\(\s*\))?|[^\s(){};&|$`]+\s*\(\s*\))\s*[{(]"
-)
 STDIN_RUNNER_RE = re.compile(rf"(?<![\w/.-])(?:{'|'.join(sorted(SHELLS))}|source|\.|xargs|eval)(?=[\s;&|)}}]|$)")
 GROUP_STDIN_RE = re.compile(r"\|\s*\{|\}\s*(?:\d*<|\|)")
 FUNC_SCOPE_WHY = (
@@ -3864,11 +3861,8 @@ def _func_names(cmd: str) -> Set[str]:
     return names - {""}
 
 
-CD_WORD_RE = re.compile(r"(?<![\w.-])(?:cd|pushd|env)(?![\w.-])")
-
-
 def _opaque_value_why(cmd: str, root: str = "", cwd: Optional[str] = None) -> str:
-    cmds = _simple_cmds(cmd) if DD_SUBST_RE.search(cmd) or "$" in cmd or CD_WORD_RE.search(cmd) else None
+    cmds = _simple_cmds(cmd) if DD_SUBST_RE.search(cmd) or "$" in cmd or CD_ONLY_RE.search(cmd) else None
     if not cmds:
         return ""
     token = SUBST_ROOTED.set(_cwd_rooted(cmds, root, cwd))
@@ -4930,7 +4924,6 @@ XARGS_BARE_WRAPS = frozenset(
     "env nice timeout nohup setsid stdbuf ionice chrt taskset time command exec builtin sudo doas busybox".split()
 )
 XARGS_ARG_RE = re.compile(r"[\d.]+[smhd]?|[A-Za-z_]\w*=.*", re.S)  # `timeout 30`, `env X=1`
-POSITIONAL_USE_RE = re.compile(r"\$(?:[1-9@*]|\{[1-9@*#])")
 XARGS_WHY = (
     "xargs đưa chữ stdin vào shell/trình bọc thiếu lệnh/lệnh xoá/git (`{}`) — guard không thấy đối số lúc chạy (D-503);"
     " viết lại: liệt kê đích nguyên văn trong lệnh (`rm -f a b`, `git add -- a b`)"
@@ -5110,7 +5103,6 @@ XARGS_SECRET_NAMES += ("id_ed25519", ".envrc", ".npmrc", ".pypirc", ".netrc", "s
 XARGS_DOT_RE = re.compile(r"(?:^|/)(?:\.claude|\.autopilot|\.git|\.codex|\.agents|\.[^/]*[*?\[][^/]*)(?:/|$)")
 XARGS_FIND_FILTERS = frozenset({"-name", "-iname", "-path", "-ipath", "-wholename", "-iwholename", "-regex", "-iregex"})
 XARGS_FIND_ACTIONS = frozenset("-printf -fprint -fprint0 -fprintf -exec -execdir -ok -okdir -ls -fls".split())
-XARGS_FIND_PRINTS = ("-print", "-print0")  # chỉ ở cuối nhánh: đứng giữa thì in trước bộ lọc sau nó
 
 
 def _xargs_dirs(cmd: str, root: str, cwd: Optional[str]) -> Optional[List[str]]:
@@ -5189,7 +5181,7 @@ def _xargs_find_safe(
         return False
     branches: List[List[Tuple[str, str]]] = [[]]
     for i, w in enumerate(expr):
-        if w in XARGS_FIND_PRINTS and expr[i + 1 : i + 2] not in ([], ["-o"], ["-or"]):
+        if w in FIND_PRINTS and expr[i + 1 : i + 2] not in ([], ["-o"], ["-or"]):  # giữa nhánh: in trước lọc sau
             return False
         if w in ("-o", "-or"):
             branches.append([])
@@ -6071,7 +6063,6 @@ ARRAY_WORD_RE = re.compile(r'(")?\$\{([A-Za-z_]\w*)\[(@|\*|\d+)\]\}(?(1)")')
 ARRAY_PLAIN_RE = re.compile(r"[\w./@%+=:,~^-]+")  # phần tử giữ nguyên khi tách từ không nháy
 POSITIONAL_USE_RE = re.compile(r"\$(?:[@*1-9]|\{[@*1-9])")
 FUNC_DEF_RE = re.compile(r"(?:^|[\s;&|(){}])(?:function[ \t]+[^\s(){};&|]+|[A-Za-z_][\w.:-]*[ \t]*\([ \t]*\))")
-SET_VALUE_OPTS = ("-o", "+o")
 
 
 def _array_arg_why(cmd: str) -> str:
@@ -6124,7 +6115,7 @@ def _sets_positional(head: str, args: List[str]) -> bool:
 
 
 def _set_value_opt(w: str) -> bool:
-    return w[:1] in "-+" and w not in ("--", "-") and "o" in w[1:]  # `-o`/`+o` (SET_VALUE_OPTS), gộp `-eo`
+    return w[:1] in "-+" and w not in ("--", "-") and "o" in w[1:]  # `-o`/`+o`, gộp `-eo`
 
 
 def _array_lifted(cmd: str) -> str:
@@ -7625,7 +7616,6 @@ GH_API_MARK_RE = re.compile(r"(?:^|/)(?:comments|reviews)(?:/|$|\?)|^/?graphql$|
 # (`g() if …; fi` — AUD-SEC-667 ý 6, như `function g if …`).
 GH_FUNC_RE = re.compile(r"\(\s*\)\s*(?:[{(]|\[\[|(?:if|while|until|for|case|select)\b)|\bfunction\s+\S")
 GH_CWD = "\0xt-cwd"  # thư mục đầu khi không biết `cwd`: khác nó = lệnh chạy sau khi đổi thư mục
-GH_STDIN_PATHS = ("-", "/dev/stdin", "/dev/fd/0", "/proc/self/fd/0")
 
 
 def _gh_flag_values(args: List[str], flags: Tuple[str, ...]) -> List[Tuple[str, str]]:
@@ -7709,7 +7699,7 @@ def _gh_path_bad(path: str, moved: bool, home: bool) -> bool:
     """Tệp guard không lần được: stdin, `/dev`/`/proc`, đường tương đối sau khi đổi thư mục, `~` khi gán `HOME`, rỗng."""
     return (
         not path
-        or path in GH_STDIN_PATHS
+        or path in STDIN_PATHS
         or _dev_path(path)  # cả `//dev/stdin`, `/dev/./fd/3` (AUD-SEC-511)
         or (moved and not path.startswith("/"))
         or (home and path.startswith("~"))
@@ -7813,7 +7803,7 @@ def _gh_body_why(c: _GhCmd) -> str:
             path = val.split("=@", 1)[1]
         if path is None:
             continue
-        bad = not _gh_stdin_seen(c) if path in GH_STDIN_PATHS else _gh_path_bad(path, c.moved, c.line.home)
+        bad = not _gh_stdin_seen(c) if path in STDIN_PATHS else _gh_path_bad(path, c.moved, c.line.home)
         if bad:
             return f"thân `{f} {path}` từ stdin/tệp guard không lần được (ống, đổi thư mục, `HOME`)"
     return ""
@@ -11030,11 +11020,10 @@ MERGE_FIELDS = {
 REST_MERGE_PATH_RE = re.compile(r"repos/\{owner\}/\{repo\}/pulls/(\d+)/merge")
 MERGE_METHODS = {"squash", "merge", "rebase"}
 # `gh api` ghi (khác GET; `-f`/`-F`/`--input` ngầm là POST) = hành động đối ngoại, kể cả merge qua REST (AUD-SEC-020).
-GH_API_FIELD_FLAGS = ("-f", "-F", "--field", "--raw-field", "--input")
 # `-R/--repo`: gh 2.89 `api` không nhận (báo lỗi, không gửi), nhưng `gh -R o/r api …` (cobra nhấc `api`) bị `_gh_lift_repo`
 # dời ra sau — đọc như cờ ăn giá trị để endpoint không lẫn với repo (đường chặt, D-409).
 GH_API_VALUE_FLAGS: Tuple[str, ...] = (
-    *GH_API_FIELD_FLAGS,
+    *GH_API_WRITE,
     *("-X", "--method", "-H", "--header", "-q", "--jq", "-t", "--template", "-p", "--preview", "--cache", "--hostname"),
     *("-R", "--repo"),
 )
@@ -11448,7 +11437,6 @@ FINDER_UNSOLVED = "$xt-chưa-giải -delete"  # đích không xác định + hà
 FIND_WRITE_RE = re.compile(r"(?<![\w-])-(?:delete|fprint0?|fprintf|fls)(?![\w-])")
 FIND_EXEC_CMD_RE = re.compile(r"(?<![\w-])-(?:exec|execdir|ok|okdir)(?![\w-])(?:[ \t]+(\S+))?")
 FIND_OUT_RE = re.compile(r"(?<![\w-])-(?:fprint0?|fprintf|fls)[ \t]+(\S+)")
-CD_WORD_RE = re.compile(r"(?<![\w.-])(?:cd|pushd|popd)(?![\w.-])")
 FIND_ROOT_RO_EXEC = frozenset(
     # không `rg` (`--pre <lệnh>` chạy lệnh tuỳ ý), không `file` (`file -C` ghi magic.mgc)
     "cat grep egrep fgrep ls head tail wc stat du sha256sum sha1sum md5sum basename dirname realpath echo "
@@ -11532,7 +11520,7 @@ def find_root_scan(cmd: str, root: str, cwd: Optional[str]) -> str:
     last_act = max((a.start() for a in FINDER_ACT_RE.finditer(norm)), default=-1) if kin else -1  # một lượt quét
     for m in (m for m in FIND_WORD_RE.finditer(norm) if not inert or m[1] == "find"):
         rest = _finder_rest(m[1], norm[m.end() :], last_act - m.end(), quoted)
-        moved = bool(CD_WORD_RE.search(norm, 0, m.start()))
+        moved = bool(CD_ONLY_RE.search(norm, 0, m.start()))
         acting = FIND_ACT_RE.search(rest) and not _find_exec_readonly(rest)
         starts = (_find_starts(rest) or ["."]) if acting else []
         bad = next((s for s in starts if _find_bad_start(s, root, cwd, moved)), None)
@@ -11687,7 +11675,6 @@ def _snapshot_update_rule(n: List[str]) -> Tuple[str, str]:
 
 # `--del`, `--delete`, `--delete-after`, cả tên nhiều đoạn `--delete-missing-args` (AUD-SEC-076)
 RSYNC_DELETE_RE = re.compile(r"--(?:del|delete(?:-[\w-]+)?)(?:=.*)?")
-HOME_ROOT_TARGETS = {"/", "~", "$HOME", "${HOME}"}  # dời đi đâu cũng là mất (`mv ~ ./x`)
 
 
 def _drop_redirects(args: List[str]) -> List[str]:
@@ -11742,7 +11729,7 @@ def _mv_wipes(args: List[str], root: str, cwd: Optional[str]) -> List[str]:
     return [
         s
         for s in srcs
-        if _rm_target(s) in HOME_ROOT_TARGETS
+        if _rm_target(s) in SYSTEM_ROOTS  # dời đi đâu cũng là mất (`mv ~ ./x`)
         or (away and _outside_project(s, root, cwd) and os.path.isdir(os.path.join(cwd or root, os.path.expanduser(s))))
     ]
 
@@ -12238,15 +12225,12 @@ def _release_sign_help(argv: List[str], root: str, cwd: Optional[str]) -> bool:
     return len(others) < len(tail) and "--" not in tail and _approve_opts(others, RELEASE_SIGN_OPTS)
 
 
-PY_STDIN_SCRIPTS = frozenset({"-", "/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"})  # script đọc từ stdin
-
-
 def _xt_runs(argv: List[str]) -> Iterator[List[str]]:
     """Phần sau script của mọi dạng gọi xt mà luật `stage approve` nhận (`python3 -m xt`, `x?.py`, `"$XT"`, `python3 -`)."""
     n = normalize(_no_redirects(argv))
     py = False
     for k, t in enumerate(n):
-        if _xt_named(n, k) or (k == 0 or py) and (_vague(t) or t in PY_STDIN_SCRIPTS):
+        if _xt_named(n, k) or (k == 0 or py) and (_vague(t) or t in STDIN_PATHS):
             yield n[k + 1 :]
         py = py or bool(PYTHON_RE.fullmatch(posixpath.basename(t)))
 
@@ -14109,11 +14093,6 @@ def _gh_delete_flag(rest: List[str], flags: Tuple[str, ...]) -> bool:
         elif a.split("=", 1)[0] == "--delete-branch" or _gh_short_has(a, "d", vals):
             return True
     return False
-
-
-def _gh_close_short_deletes(a: str) -> bool:
-    """Cụm cờ ngắn của `gh pr close` mang `-d` (`c`, `R` ăn giá trị — `_gh_short_has`)."""
-    return _gh_short_has(a, "d", "cR")
 
 
 def _gh_short_has(a: str, flag: str, vals: str) -> bool:
@@ -20304,7 +20283,6 @@ XARGS_WRITERS = {
 }
 
 
-LEDGER_DIR_PARTS = STAGE_LEDGER.split("/")[:-1]
 # Tính các đoạn thư mục một lần. Bộ quét xargs xét từng đối số của lệnh.
 LEDGER_DIR_SLICES = {
     path[-1]: [path[a:b] for a in range(len(path) - 1) for b in range(a + 1, len(path))] for path in LEDGER_COMPONENTS
@@ -22995,8 +22973,8 @@ def _gh_api_files(args: List[str]) -> List[str]:
     """File `gh api` đọc để gửi đi: `-F k=@f`/`--field k=@f`/`-Fk=@f`/`--field=k=@f`, `--input f` (AUD-SEC-075)."""
     out: List[str] = []
     for i, a in enumerate(args):
-        flag, val = (a, args[i + 1] if i + 1 < len(args) else "") if a in GH_API_FIELD_FLAGS else ("", "")
-        if not flag and a.startswith("--") and a.split("=", 1)[0] in GH_API_FIELD_FLAGS and "=" in a:
+        flag, val = (a, args[i + 1] if i + 1 < len(args) else "") if a in GH_API_WRITE else ("", "")
+        if not flag and a.startswith("--") and a.split("=", 1)[0] in GH_API_WRITE and "=" in a:
             flag, val = a.split("=", 1)
         elif not flag and a[:2] == "-F" and len(a) > 2:
             flag, val = "-F", a[2:]
@@ -23564,7 +23542,6 @@ EMPTY_REF_RE = re.compile(r"\$(?:\{([^{}]*)\}|([A-Za-z_]\w*|[0-9@*]))")
 EMPTY_SAFE_ASSIGN_RE = re.compile(r"""(?:[A-Za-z_]\w*\s+)*([A-Za-z_]\w*)=["']?\$\(\s*(?:mktemp|date)(?!\w)""")
 EMPTY_DEFAULT_RE = re.compile(r":?[-=](.*)", re.S)
 EMPTY_LEAD = SHELL_KEYWORDS | {"(", ")"}
-EMPTY_SKIP_OPS = ("<<", "<<-", "<<<")
 
 
 def _empty_keep(cmds: List[Tuple[List[str], List[str]]], cmd: str) -> Set[str]:
@@ -23624,7 +23601,7 @@ def _empty_seg(seg: List[str], keep: Set[str], fill: str) -> str:
     out: List[str] = []
     changed, skip = False, False
     for t in seg:
-        if skip or t in EMPTY_SKIP_OPS:
+        if skip or t in STDIN_HERE_OPS:
             skip = not skip
             continue
         if not out and t in EMPTY_LEAD:
