@@ -2066,45 +2066,39 @@ def _verdict_task(
 ) -> Optional[Dict[str, Any]]:
     """Một task trong PLAN: chưa làm → continue (trừ khi đang chờ người); đã tick mà thiếu/lệch/cũ bằng chứng → verify;
     bỏ `[~]` phải ghi lý do; ổn thì None. `started`: lúc `loop init` — bằng chứng cũ hơn là của vòng trước (PLAN cũ)."""
-    if t["state"] == " " and t["id"] in deferred:
-        return None
+    i = t["id"]
     if t["state"] == " ":
-        return {"verdict": "continue", "task": t["id"], "reason": f"làm task {t['id']}: {t['title']}"}
+        return None if i in deferred else {"verdict": "continue", "task": i, "reason": f"làm task {i}: {t['title']}"}
     if t["state"] != "x":
-        if PLAN_SKIP_RE.search(t["rest"]):
-            return None
-        return {"verdict": "verify", "task": t["id"], "reason": f"task {t['id']} bỏ `[~]` mà không ghi `— Bỏ: <lý do>`"}
-    ev = read_evidence(t["id"], base)
+        return None if PLAN_SKIP_RE.search(t["rest"]) else _verify(i, f"task {i} bỏ `[~]` mà không ghi `— Bỏ: <lý do>`")
+    ev = read_evidence(i, base)
     if ev is not None and _evidence_before(ev, started):
-        return {
-            "verdict": "verify",
-            "task": t["id"],
-            "reason": f"bằng chứng {t['id']} có từ trước lần loop init này (vòng/PLAN trước) — chạy lại loop record",
-        }
-    odd = _evidence_time_problem(ev)
+        return _verify(i, f"bằng chứng {i} có từ trước lần loop init này (vòng/PLAN trước) — chạy lại loop record")
+    odd = _evidence_time_problem(ev) or _evidence_v2_problem(t, base, ev)  # nơi tiêu thụ tick (T-5416, DE-I05)
     if odd:
-        return {"verdict": "verify", "task": t["id"], "reason": f"bằng chứng {t['id']} {odd} — chạy lại loop record"}
+        return _verify(i, f"bằng chứng {i} {odd} — chạy lại loop record")
     if ev is None or ev.get("exit_code") != 0:
-        return {
-            "verdict": "verify",
-            "task": t["id"],
-            "reason": f"task {t['id']} đã tick nhưng chưa có bằng chứng xanh — chạy: xt.py loop record --task {t['id']} -- <lệnh kiểm>",
-        }
+        return _verify(
+            i, f"task {i} đã tick nhưng chưa có bằng chứng xanh — chạy: xt.py loop record --task {i} -- <lệnh kiểm>"
+        )
     if not t["gate"]:
-        return {
-            "verdict": "verify",
-            "task": t["id"],
-            "reason": f"task {t['id']} không có Gate máy kiểm — thêm `Gate:` + lệnh trong backtick vào PLAN rồi `loop record`",
-        }
-    if ev.get("cmd_sha256") != cmd_sha256(t["gate"]) and not same_command(
-        ev.get("cmd") or "", redact(t["gate"])
-    ):  # bằng chứng lưu lệnh đã che bí mật; dấu vân tay khớp nguyên văn thì không cần so ngữ nghĩa (T-1502)
-        return {
-            "verdict": "verify",
-            "task": t["id"],
-            "reason": f"task {t['id']} khai Gate `{t['gate']}` nhưng bằng chứng chạy lệnh khác",
-        }
+        return _verify(
+            i, f"task {i} không có Gate máy kiểm — thêm `Gate:` + lệnh trong backtick vào PLAN rồi `loop record`"
+        )
+    # bằng chứng lưu lệnh đã che bí mật; dấu vân tay khớp nguyên văn thì không cần so ngữ nghĩa (T-1502)
+    if ev.get("cmd_sha256") != cmd_sha256(t["gate"]) and not same_command(ev.get("cmd") or "", redact(t["gate"])):
+        return _verify(i, f"task {i} khai Gate `{t['gate']}` nhưng bằng chứng chạy lệnh khác")
     return None
+
+
+def _verify(task: str, reason: str) -> Dict[str, Any]:
+    return {"verdict": "verify", "task": task, "reason": reason}
+
+
+def _evidence_v2_problem(t: Dict[str, Any], base: Path, ev: Optional[Dict[str, Any]]) -> str:
+    """Nguồn, schema, task, revision của evidence (`xt_evidence`, T-5416); bộ cài thiếu mô-đun → luật cũ ('')."""
+    ext = addon("evidence")
+    return str(ext.task_problem(sys.modules[__name__], base, t, ev)) if ext and ev is not None else ""
 
 
 def _checked_plan(plan: Path) -> Tuple[List[Dict[str, Any]], Optional[Dict[str, Any]]]:
@@ -2346,6 +2340,7 @@ def cmd_sha256(cmd: str) -> str:
 # ghi, `req_rev` = sha256[:16] đoạn spec của task (trước `Gate:`), `files_digest` = sha256 cây các đường dẫn trong
 # `scope` lúc BẮT ĐẦU chạy Gate (task không khai `files:` / đọc lỗi → None: không có gì để giữ, verify luôn chạy lại).
 EVIDENCE_V2_KEYS = ("cmd_sha256", "scope", "req_rev", "files_digest")
+EVIDENCE_SCHEMA = 2  # dấu schema recorder ghi từ T-5416 (vắng = v2 trước đó); bản khác → `xt_evidence` không nhận
 DIGEST_SKIP_PARTS = frozenset({".git", ".autopilot", "__pycache__"})  # sinh ra khi chạy, không phải đầu vào
 
 
@@ -2434,7 +2429,7 @@ def evidence_stale(t: Dict[str, Any], base: Path) -> str:
         ("task không khai `files:` — không có digest để giữ", lambda: not t["files"]),
         ("file trong phạm vi đổi (files_digest)", lambda: _digest_changed(base, t["files"], got["files_digest"])),
     ]
-    return next((why for why, bad in checks if bad()), "")
+    return next((why for why, bad in checks if bad()), "") or _evidence_v2_problem(t, base, got)
 
 
 def _record_timeout() -> Optional[int]:
@@ -3277,6 +3272,7 @@ def loop_record(
     code, out = (code or 1, f"{out}\n{scope['red']}") if scope and scope["red"] else (code, out)
     ev: Dict[str, Any] = {
         "task": task,
+        "schema": EVIDENCE_SCHEMA,
         "cmd": redact(cmd_str),
         "cmd_sha256": cmd_sha256(cmd_str),
         **meta,
@@ -7054,6 +7050,8 @@ def merge_decision(
         )
     elif pr.get("reviewDecision") == "REVIEW_REQUIRED":
         verdict, reasons = "human", ["ruleset đòi review của người"]
+    elif not pr.get("headRefOid"):  # merge gắn subject = head (`--match-head-commit`); thiếu → đọc lại (T-5416)
+        verdict, reasons = "wait", ["dữ liệu PR thiếu head — chưa gắn được lệnh merge với commit nào; đọc lại PR"]
     elif lane_reasons:  # L3 (ADR-0015) tự merge làn chuẩn, ghi đúng làn (AUD-CODE-010); L4 = L3 về merge (ADR-0136 §1)
         tag = MERGE_LEVEL_TAGS.get(autonomy, f"L{autonomy}")  # mức ngoài bảng ghi đúng số mức, không mượn nhãn L4
         verdict, reasons = "merge", [f"{tag}: làn chuẩn, CI xanh, không xung đột — {'; '.join(lane_reasons)}"]
