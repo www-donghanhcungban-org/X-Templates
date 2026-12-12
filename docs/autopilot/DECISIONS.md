@@ -2584,3 +2584,17 @@
 - Chọn: checks = static-check (gói xt_checks), policy = merge-check; thêm --json cho xt.py checks ở task riêng nếu cần
 - Lý do (tiêu chí chất lượng cuối): Nhỏ, đảo ngược được: chỉ mở rộng các lệnh đã có chế độ --json; thêm checks --json cần quy ước gom mã thoát 5 mục, là thiết kế riêng.
 - Đường lùi: Mở task thêm checks --json
+
+### D-833 · 2026-12-12T23:07:57+00:00 · T-5415 G4: tiến trình chết sau canary_shift nhưng trước khi canary_run ghi sổ làm lưu lượng rò (sổ chỉ có unknown, rollback đường thường không đưa canary về 0). Xử lý thế nào?
+
+- Phương án: (1) Ghi nợ AUD-HAR 🟠 chấp nhận có hạn, chủ T-5257/T-5258 (phương án sửa: ghi ý định canary vào sổ trước khi shift) · (2) Sửa ngay xt_deploy.py trong task mô phỏng
+- Chọn: Ghi nợ AUD-HAR 🟠 chấp nhận có hạn, chủ T-5257/T-5258 (phương án sửa: ghi ý định canary vào sổ trước khi shift)
+- Lý do (tiêu chí chất lượng cuối): Đúng và giữ đường lùi: task chỉ mô phỏng, sửa mã deploy cần thiết kế ghi ý định trước (đổi hợp đồng sổ) nên thuộc task riêng; test kịch bản crash_after_shift_leaks ghim lỗ hổng và đỏ khi vá.
+- Đường lùi: Bỏ hàng AUD và mở task sửa xt_deploy.py
+
+### D-834 · 2026-12-12T23:08:05+00:00 · T-5415 G3/G5/G1/G2: không control nhóm đối chứng, rollback không idempotent, halt còn stub, chưa có trọn vòng canary. Xử lý?
+
+- Phương án: (1) Ghi 🟢 mở: G5 chấp nhận để sau T-5258, G3 ghi SPEC §10 sau pilot; G1/G2 giữ chủ T-5257/T-5258 (GapTest đỏ khi tick) · (2) Mở rộng giao ước ngay (operation ID, control) trong task này
+- Chọn: Ghi 🟢 mở: G5 chấp nhận để sau T-5258, G3 ghi SPEC §10 sau pilot; G1/G2 giữ chủ T-5257/T-5258 (GapTest đỏ khi tick)
+- Lý do (tiêu chí chất lượng cuối): Nhỏ, đảo ngược được: đổi giao ước canary ảnh hưởng dự án đích và SPEC-l4-canary, thuộc task riêng; GapTest bảo đảm khoảng trống không bị quên.
+- Đường lùi: Mở task mở rộng giao ước canary
