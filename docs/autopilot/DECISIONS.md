@@ -2556,3 +2556,17 @@
 - Chọn: Chờ sửa GAP-HOLD-STALE-KEYS (mutant hold_stale sống) rồi mới thêm để job không đỏ
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: thêm bước khi biết một mutant sống làm job tuần đỏ ngay hoặc phải nới ngưỡng, mà luật cấm nới cổng để xanh. Chờ có khẳng định đủ khoá ở test_merge_actor rồi mới nối; chạm cấu hình CI đã được tránh trong lát này. Thời gian thật của mutation.yml (~15 phút/36 mutant, chú thích ghi ~4 phút) cần đo lại trên runner trước.
 - Đường lùi: Thêm bước measure vào .github/workflows/mutation.yml kèm lý do trong commit
+
+### D-829 · 2026-12-12T17:53:57+00:00 · T-5411: loop record --task T -- "" (lệnh rỗng) trả exit 0 và ghi evidence exit_code 0, trong khi record -- không có lệnh trả exit 2. Xử lý thế nào?
+
+- Phương án: (1) Từ chối lệnh rỗng hoặc chỉ khoảng trắng bằng exit 2, nhất quán với ca thiếu lệnh (task nhỏ riêng chạm xt.py) · (2) Giữ nguyên, coi như true/: (lệnh bất kỳ khác Gate đã bị loop verify không nhận)
+- Chọn: Từ chối lệnh rỗng hoặc chỉ khoảng trắng bằng exit 2, nhất quán với ca thiếu lệnh (task nhỏ riêng chạm xt.py)
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: evidence exit 0 từ lệnh rỗng là bằng chứng giả dù hiện không tick và không được nhận; từ chối ở gốc chặt hơn. Nhưng sửa đổi mã sản xuất ở xt.py nằm ngoài lát test-only của T-5411 nên ghi hàng 🟢 mở và làm ở lát riêng; test hiện ghim không tick và không thành bằng chứng Gate.
+- Đường lùi: Bỏ hàng AUD-HAR-1016; hành vi record với lệnh rỗng giữ nguyên
+
+### D-830 · 2026-12-12T17:53:58+00:00 · T-5411: khi evidence T-001 bị sửa tay thành task khác, loop next vẫn báo Sẵn sàng T-002 vì open_dependencies chỉ đọc ô [x] trong PLAN, không đọc evidence. Xử lý thế nào?
+
+- Phương án: (1) Giữ nguyên: loop status vẫn báo verify cho T-001 và loop verify cùng Stop hook chặn ở cuối · (2) Bắt sau: yêu cầu evidence hợp lệ của task trước
+- Chọn: Giữ nguyên: loop status vẫn báo verify cho T-001 và loop verify cùng Stop hook chặn ở cuối
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: việc chặn ở cuối (verify, Stop hook) giữ nguyên, T-002 chưa thể ticked mà không có Gate xanh của chính nó; phương án 2 đổi ngữ nghĩa phụ thuộc cho mọi vòng đang chạy và cần test ghim riêng. Ghi hàng 🟢 để xét ở lát harden.
+- Đường lùi: Đổi open_dependencies đọc cả evidence hợp lệ của task trước và thêm test ghim
