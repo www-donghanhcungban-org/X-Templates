@@ -2500,3 +2500,10 @@
 - Chọn: Task sau (T-5413 hoặc riêng) tách merge thành đọc lại rồi merge để có cửa sổ xen giữa
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: đây là chỗ ghim head có giá trị thật nên cần model phân biệt được; giới hạn đang ghi rõ trong báo cáo nên không có khai quá. Không đổi gì ở T-5412, chỉ định hướng task sau (T-5413 chiếu state sang hàm quyết định thực).
 - Đường lùi: Bỏ ghi chú định hướng; model giữ nguyên
+
+### D-824 · 2026-12-12T15:23:58+00:00 · T-5414: ba khoảng trống 🟠 của worker (G1 hoàn tất không xét thế hệ, G3 crash trước commit đầu giữ lát vô hạn, G4 lượt mới thừa hưởng tuổi lượt cũ) xử lý thế nào?
+
+- Phương án: (1) Ghi sổ 🟠 chấp nhận có hạn 2027-01-21, chủ T-3853 (phần CÒN của PLAN-guard-split); mô phỏng T-5414 giữ đáp án đúng ở spec_finish và kịch bản để nhắc · (2) Mở rộng files T-5414 sang xt_parallel.py và xt_worker.py để sửa ngay cả ba
+- Chọn: Ghi sổ 🟠 chấp nhận có hạn 2027-01-21, chủ T-3853 (phần CÒN của PLAN-guard-split); mô phỏng T-5414 giữ đáp án đúng ở spec_finish và kịch bản để nhắc
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: ba khoảng trống là phối hợp worker (giữ lát, từ chối hoàn tất cũ), không phải lỗ hổng bảo mật hay mất dữ liệu, và merge vẫn qua CI cùng cổng merge. Sửa cần quyết định thiết kế (nơi ghi giờ nhận, nơi so epoch) thuộc T-3853; trộn vào lát mô phỏng làm phình phạm vi và khó đảo ngược. Test mô phỏng đã ghim các khoảng trống nên sẽ đỏ khi sửa để nhắc cập nhật fixture.
+- Đường lùi: Mở lại ba hàng AUD-HAR-1006/1008/1009 ở trạng thái mở và làm sớm trong T-3853
