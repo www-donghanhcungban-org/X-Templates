@@ -6062,7 +6062,7 @@ ARRAY_TARGET_HEADS = frozenset({"read", "mapfile", "readarray", "printf", "getop
 ARRAY_WORD_RE = re.compile(r'(")?\$\{([A-Za-z_]\w*)\[(@|\*|\d+)\]\}(?(1)")')
 ARRAY_PLAIN_RE = re.compile(r"[\w./@%+=:,~^-]+")  # phần tử giữ nguyên khi tách từ không nháy
 POSITIONAL_USE_RE = re.compile(r"\$(?:[@*1-9]|\{[@*1-9])")
-FUNC_DEF_RE = re.compile(r"(?:^|[\s;&|(){}])(?:function[ \t]+[^\s(){};&|]+|[A-Za-z_][\w.:-]*[ \t]*\([ \t]*\))")
+FUNC_DEF_RE = re.compile(r"(?:^|[\s;&|(){}])(?:function[ \t]+[^\s(){};&|]+|[A-Za-z0-9_][\w.:-]*[ \t]*\([ \t]*\))")
 
 
 def _array_arg_why(cmd: str) -> str:

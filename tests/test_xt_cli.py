@@ -729,6 +729,15 @@ class AuditCheckEdgeTest(TmpDirCase):
             ["AUD-CODE-001: hạn `2026-13-45` không phải ngày hợp lệ"],
         )
 
+    def test_finding_id_accepts_four_digit_number_but_not_two(self):
+        # Số thứ tự tăng đơn điệu: AUD-SEC-1000 (sau 999) phải hợp lệ; 2 chữ số vẫn sai dạng.
+        ok = "AUD-SEC-1000 | 🟢 | mở | a | đo được: x |  | "
+        self.assertEqual(self.check(audit_status_text(findings=[ok])), [])
+        bad = "AUD-SEC-99 | 🟢 | mở | a | đo được: x |  | "
+        errors = self.check(audit_status_text(findings=[bad]))
+        self.assertEqual(len(errors), 1)
+        self.assertIn("ID phải dạng AUD-<MÃ>-NNN", errors[0])
+
     def test_finding_without_summary(self):
         row = "AUD-SEC-001 | 🟢 | mở |  | đo được: x |  | "
         errors = self.check(audit_status_text(findings=[row]))
