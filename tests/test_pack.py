@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 import re
@@ -10,7 +11,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import warnings
 import zipfile
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -190,9 +193,11 @@ class PackTest(unittest.TestCase):
         raw[-30] ^= 0x01  # một byte trong thư mục trung tâm của zip
         out.write_bytes(bytes(raw))
         errors = xt_pack.verify(out, s, pin)
-        self.assertEqual(len(errors), 2)
         self.assertIn("sha256", errors[0])
-        self.assertEqual(len(xt_pack.verify(out, s)), 1)
+        self.assertIn("không khớp bản dựng", errors[1])
+        self.assertTrue(all(line.startswith("  ") for line in errors[2:]), errors)  # chẩn đoán thụt vào dưới lỗi
+        self.assertIn("offset", errors[2])
+        self.assertEqual(xt_pack.verify(out, s)[0], errors[1])
 
     def test_verify_reports_failure_from_each_packaged_command(self):
         s = self.fake_scripts()
@@ -325,6 +330,156 @@ class PackTest(unittest.TestCase):
         block = text[start : text.index(")", start)]
         listed = {line.strip().strip('",') for line in block.splitlines()[1:] if line.strip().startswith('"')}
         self.assertEqual(set(xt_pack.ARTIFACT_SCRIPTS) - {"xt.py"}, listed)
+
+
+def make_zip(members, *, prefix=xt_pack.SHEBANG, mode=xt_pack.FILE_MODE, date=xt_pack.FIXED_TIME, comment=b"") -> bytes:
+    """Zip thử nghiệm với bố cục của bộ dựng; mỗi tham số đổi đúng một thứ để dựng ca lệch."""
+    buf = io.BytesIO()
+    buf.write(prefix)
+    with warnings.catch_warnings(), zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
+        warnings.simplefilter("ignore")  # tên trùng chỉ cảnh báo
+        for name, data in members:
+            info = zipfile.ZipInfo(name, date)
+            info.external_attr = mode
+            z.writestr(info, data)
+        z.comment = comment
+    return buf.getvalue()
+
+
+MEMBERS = [("a.py", b"A = 1\n"), ("b.py", b"B = 2\n")]
+
+
+class DiagnoseTest(unittest.TestCase):
+    """Chẩn đoán khi hai artefact khác byte (T-5419): tên, thứ tự, mode, mtime rồi byte thành viên đầu tiên khác."""
+
+    def diagnose(self, a: bytes, b: bytes) -> str:
+        lines = xt_pack.diagnose(a, b, "bản A", "bản B")
+        self.assertTrue(lines[0].startswith("byte khác đầu tiên của cả tệp ở offset"), lines)
+        return "\n".join(lines[1:])
+
+    def test_identical_bytes_have_no_diagnosis(self):
+        self.assertEqual(xt_pack.diagnose(make_zip(MEMBERS), make_zip(MEMBERS)), [])
+        self.assertEqual(xt_pack.diagnose(b"", b""), [])
+
+    def test_first_diff_offset(self):
+        for a, b, at in (
+            (b"abc", b"abc", 3),
+            (b"abc", b"xbc", 0),
+            (b"abc", b"abx", 2),
+            (b"abcdef", b"abcxef", 3),
+            (b"abc", b"abcdef", 3),  # tiền tố: khác bắt đầu ở độ dài chuỗi ngắn hơn
+            (b"abcdef", b"abc", 3),
+            (b"", b"a", 0),
+            (b"ab" * 500 + b"x", b"ab" * 500 + b"y", 1000),
+        ):
+            with self.subTest(a=a[:8], b=b[:8]):
+                self.assertEqual(xt_pack._first_diff(a, b), at)
+                self.assertEqual(xt_pack._first_diff(b, a), at)
+
+    def test_missing_extra_and_duplicate_members(self):
+        text = self.diagnose(make_zip(MEMBERS), make_zip([*MEMBERS, ("c.py", b"C\n")]))
+        self.assertIn("thành viên chỉ có ở bản B: c.py", text)
+        self.assertNotIn("bản A: ", text)
+        text = self.diagnose(make_zip([MEMBERS[0]]), make_zip([MEMBERS[1]]))
+        self.assertIn("chỉ có ở bản A: a.py", text)
+        self.assertIn("chỉ có ở bản B: b.py", text)
+        text = self.diagnose(make_zip([*MEMBERS, MEMBERS[0]]), make_zip(MEMBERS))
+        self.assertIn("trùng tên ở bản A", text)
+        self.assertNotIn("trùng tên ở bản B", text)
+        self.assertIn("trùng tên ở bản B", self.diagnose(make_zip(MEMBERS), make_zip([*MEMBERS, MEMBERS[0]])))
+
+    def test_reordered_members_report_first_position(self):
+        text = self.diagnose(make_zip(MEMBERS), make_zip(MEMBERS[::-1]))
+        self.assertIn("thứ tự thành viên khác: vị trí 0 là a.py so với b.py", text)
+        self.assertNotIn("byte khác đầu tiên ở offset", text)  # nội dung từng thành viên giống nhau
+
+    def test_member_mode_mtime_and_compression(self):
+        text = self.diagnose(make_zip(MEMBERS), make_zip(MEMBERS, mode=0o100755 << 16))
+        self.assertIn(f"thành viên a.py: external_attr: {xt_pack.FILE_MODE} so với {0o100755 << 16}", text)
+        self.assertIn("còn 1 thành viên khác cũng lệch", text)
+        text = self.diagnose(make_zip(MEMBERS), make_zip(MEMBERS, date=(2023, 11, 14, 22, 13, 20)))
+        self.assertIn("date_time: (1980, 1, 1, 0, 0, 0) so với (2023, 11, 14, 22, 13, 20)", text)
+        one = make_zip(MEMBERS[:1])
+        buf = io.BytesIO()
+        buf.write(xt_pack.SHEBANG)
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            info = zipfile.ZipInfo("a.py", xt_pack.FIXED_TIME)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = xt_pack.FILE_MODE
+            z.writestr(info, MEMBERS[0][1])
+        text = self.diagnose(one, buf.getvalue())
+        self.assertIn("compress_type: 0 so với 8", text)
+        self.assertNotIn("còn ", text)  # chỉ một thành viên lệch
+
+    def test_first_differing_member_byte_and_size(self):
+        changed = [("a.py", b"A = 1\n"), ("b.py", b"B = 3\n")]
+        text = self.diagnose(make_zip(MEMBERS), make_zip(changed))
+        self.assertIn("thành viên b.py: byte khác đầu tiên ở offset 4 (0x32 so với 0x33), kích thước 6 so với 6", text)
+        self.assertNotIn("thành viên a.py", text)
+        longer = [("a.py", b"A = 1\n"), ("b.py", b"B = 2\n#")]
+        text = self.diagnose(make_zip(MEMBERS), make_zip(longer))
+        self.assertIn("offset 6 (hết so với 0x23), kích thước 6 so với 7", text)
+
+    def test_difference_outside_the_members(self):
+        for name, other in (
+            ("tiền tố", make_zip(MEMBERS, prefix=b"#!/usr/bin/python3\n")),
+            ("chú thích", make_zip(MEMBERS, comment=b"note")),
+        ):
+            with self.subTest(name):
+                text = self.diagnose(make_zip(MEMBERS), other)
+                self.assertIn("giống nhau: lệch ở tiền tố, mục lục trung tâm hay chú thích", text)
+
+    def test_unreadable_zip_still_reports_the_first_offset(self):
+        good = make_zip(MEMBERS)
+        text = self.diagnose(b"not a zip", good)
+        self.assertIn("không đọc được ZIP để so từng thành viên", text)
+        flipped = bytearray(good)
+        flipped[good.index(b"B = 2") + 4] ^= 1  # nội dung thành viên đổi, CRC cũ → BadZipFile khi đọc
+        self.assertIn("không đọc được ZIP", self.diagnose(bytes(flipped), good))
+
+    def test_compare_cli(self):
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        a, b = tmp / "a.pyz", tmp / "b.pyz"
+        a.write_bytes(make_zip(MEMBERS))
+        b.write_bytes(make_zip(MEMBERS))
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            self.assertEqual(xt_pack.main(["compare", str(a), str(b)]), 0)
+        self.assertEqual((out.getvalue().strip(), err.getvalue()), ("✓ giống từng byte", ""))
+        b.write_bytes(make_zip(MEMBERS[::-1]))
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            self.assertEqual(xt_pack.main(["compare", str(a), str(b)]), 1)
+        self.assertEqual(out.getvalue(), "")
+        self.assertIn(f"{a} so với {b}", err.getvalue())
+        self.assertIn("thứ tự thành viên khác", err.getvalue())
+        with redirect_stderr(io.StringIO()):
+            self.assertEqual(xt_pack.main(["compare", str(a), str(tmp / "absent.pyz")]), 2)
+
+
+class TreeClassificationTest(unittest.TestCase):
+    """Cây `scripts/` phải khớp phân loại của bộ dựng: mô-đun mới không lặng lẽ rơi khỏi artefact và bộ cài."""
+
+    def test_real_tree_is_fully_classified(self):
+        self.assertEqual(xt_pack.unclassified(SCRIPTS), [])
+
+    def test_new_and_stale_names_are_reported(self):
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (tmp / "xt.py").write_text("", encoding="utf-8")
+        (tmp / "xt_new.py").write_text("", encoding="utf-8")
+        (tmp / "xt_app").mkdir()
+        (tmp / "xt_app" / "__init__.py").write_text("", encoding="utf-8")
+        (tmp / "xt_newpkg").mkdir()
+        (tmp / "xt_newpkg" / "__init__.py").write_text("", encoding="utf-8")
+        (tmp / "static").mkdir()  # thư mục không phải gói (không có __init__.py) không tính
+        (tmp / "install.py").write_text("", encoding="utf-8")
+        report = xt_pack.unclassified(tmp)
+        self.assertIn("chưa xếp loại: xt_new.py", report)
+        self.assertIn("chưa xếp loại: xt_newpkg", report)
+        self.assertNotIn("chưa xếp loại: xt_app", report)
+        self.assertIn("đã xếp loại nhưng không còn trong cây: xt_flow.py", report)
+        self.assertIn("đã xếp loại nhưng không còn trong cây: xt_eng", report)
+        self.assertEqual([line for line in report if "xt.py" in line or "install" in line or "static" in line], [])
 
 
 class ArtifactHelpersTest(unittest.TestCase):
