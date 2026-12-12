@@ -2501,9 +2501,44 @@
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: đây là chỗ ghim head có giá trị thật nên cần model phân biệt được; giới hạn đang ghi rõ trong báo cáo nên không có khai quá. Không đổi gì ở T-5412, chỉ định hướng task sau (T-5413 chiếu state sang hàm quyết định thực).
 - Đường lùi: Bỏ ghi chú định hướng; model giữ nguyên
 
+### D-821 · 2026-12-12T15:09:08+00:00 · T-5416: bằng chứng evidence đời cũ (thiếu trường v2) ở bước tick xử lý thế nào?
+
+- Phương án: (1) Vẫn cho tick, loop verify chạy lại Gate (loop verify --all trước done đã chạy lại mọi Gate) · (2) Bắt loop record lại mới được tick
+- Chọn: Vẫn cho tick, loop verify chạy lại Gate (loop verify --all trước done đã chạy lại mọi Gate)
+- Lý do (tiêu chí chất lượng cuối): Phương án 2 chặt hơn nhưng làm đỏ nhiều fixture viết tay ngoài files và buộc mọi vòng đang chạy record lại. Phương án 1 vẫn fail-closed ở cổng done vì verify --all chạy lại mọi Gate; evidence lạ, sai task, sai revision, nguồn symlink thì không được nhận.
+- Đường lùi: Đổi _verdict_task đòi schema 2 và sửa các fixture test_xt_loop tương ứng
+
+### D-822 · 2026-12-12T15:09:10+00:00 · T-5416: merge_decision khi PR thiếu headRefOid trả gì?
+
+- Phương án: (1) wait (đọc lại PR, dữ liệu gh có thể thiếu tạm thời) · (2) human
+- Chọn: wait (đọc lại PR, dữ liệu gh có thể thiếu tạm thời)
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: trước đó máy ra lệnh --match-head-commit rỗng (tái hiện bằng probe), nay không merge khi thiếu head; wait không bao giờ cho merge, tự hết khi gh trả đủ dữ liệu, không kéo người vào việc thoáng qua.
+- Đường lùi: Đổi nhánh thiếu head sang verdict human ở merge_decision
+
+### D-823 · 2026-12-12T15:09:11+00:00 · T-5416: xt_evidence.py nạp tuỳ chọn (addon) hay bắt buộc import?
+
+- Phương án: (1) addon: bản cài tối giản thiếu xt_evidence.py giữ luật cũ · (2) Bắt buộc import, sửa danh sách chép mô-đun ở test_hooks, test_loop_wait, test_hook_precompact_output
+- Chọn: addon: bản cài tối giản thiếu xt_evidence.py giữ luật cũ
+- Lý do (tiêu chí chất lượng cuối): Cách 2 cần sửa test ngoài files của task; cách 1 giữ lát nhỏ, đảo ngược được, bản cài đủ mô-đun luôn có xt_evidence (install.py và xt_pack.py đã thêm). Nâng lên import bắt buộc làm ở task sau.
+- Đường lùi: Đổi addon thành import đầu tệp và thêm xt_evidence vào danh sách chép của ba test
+
 ### D-824 · 2026-12-12T15:23:58+00:00 · T-5414: ba khoảng trống 🟠 của worker (G1 hoàn tất không xét thế hệ, G3 crash trước commit đầu giữ lát vô hạn, G4 lượt mới thừa hưởng tuổi lượt cũ) xử lý thế nào?
 
 - Phương án: (1) Ghi sổ 🟠 chấp nhận có hạn 2027-01-21, chủ T-3853 (phần CÒN của PLAN-guard-split); mô phỏng T-5414 giữ đáp án đúng ở spec_finish và kịch bản để nhắc · (2) Mở rộng files T-5414 sang xt_parallel.py và xt_worker.py để sửa ngay cả ba
 - Chọn: Ghi sổ 🟠 chấp nhận có hạn 2027-01-21, chủ T-3853 (phần CÒN của PLAN-guard-split); mô phỏng T-5414 giữ đáp án đúng ở spec_finish và kịch bản để nhắc
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: ba khoảng trống là phối hợp worker (giữ lát, từ chối hoàn tất cũ), không phải lỗ hổng bảo mật hay mất dữ liệu, và merge vẫn qua CI cùng cổng merge. Sửa cần quyết định thiết kế (nơi ghi giờ nhận, nơi so epoch) thuộc T-3853; trộn vào lát mô phỏng làm phình phạm vi và khó đảo ngược. Test mô phỏng đã ghim các khoảng trống nên sẽ đỏ khi sửa để nhắc cập nhật fixture.
 - Đường lùi: Mở lại ba hàng AUD-HAR-1006/1008/1009 ở trạng thái mở và làm sớm trong T-3853
+
+### D-825 · 2026-12-12T15:35:27+00:00 · T-5413: DIV-CARRY — SPEC DE-I03 nói review đúng head, nhưng hàm thật cho review sạch ở head cũ đi tiếp khi head mới chỉ là cập nhật nhánh sạch (AUD-HAR-059). Xử lý thế nào?
+
+- Phương án: (1) Giữ hàm thật; sửa SPEC DE-I03 và thêm biến thể carry vào model ở task sau (ghi hàng AUD 🟢 mở) · (2) Siết hàm thật, bỏ mang qua (thêm một vòng review sau mỗi lần cập nhật nhánh, đảo ngược AUD-HAR-059) · (3) Giữ nguyên, chỉ ghi nhận ca lệch
+- Chọn: Giữ hàm thật; sửa SPEC DE-I03 và thêm biến thể carry vào model ở task sau (ghi hàng AUD 🟢 mở)
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: hàm thật chặt bằng hoặc hơn model ở mọi ca lệch khác và cơ chế mang qua có lý do riêng đã audit (AUD-HAR-059, dấu phạm vi v2); siết nó đổi hành vi sản xuất ngoài phạm vi test-only của T-5413. Để SPEC lệch hàm thật mà không ghi là che khuất, nên ghi hàng mở để sửa SPEC và model.
+- Đường lùi: Bỏ hàng AUD-HAR-1011; ca lệch DIV-CARRY vẫn ghi ở fixture conformance
+
+### D-826 · 2026-12-12T15:35:28+00:00 · T-5413: policy_cu (contract lúc quyết) không có tương ứng trong hàm thật vì hàm thật luôn đọc contract hiện tại; chỉ lộ ở trace, không lộ ở lưới 240 dòng. Xử lý thế nào?
+
+- Phương án: (1) Ghi nhận như hiện tại (giới hạn đã ghi trong fixture và FORMAL-MERGE-PILOT §9) · (2) Thêm chiều decided vào lưới (số dòng gấp đôi, test chậm hơn)
+- Chọn: Ghi nhận như hiện tại (giới hạn đã ghi trong fixture và FORMAL-MERGE-PILOT §9)
+- Lý do (tiêu chí chất lượng cuối): Phương án 2 gấp đôi thời gian test (~17 giây, đã gọi guard 240 lần mỗi lần dựng) chỉ để phủ một biến thể mà hàm thật không có đối ứng; hành vi thật đã đúng (đọc contract hiện tại, chặt hơn). Giới hạn được ghi trung thực nên không khai quá.
+- Đường lùi: Thêm chiều decided vào lưới ở tests/verification/merge/projection.py và sinh lại fixture

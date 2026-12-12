@@ -1,0 +1,716 @@
+{
+ "schema": 1,
+ "task": "T-5413",
+ "note": "T-5413: chiếu cùng state/trace của model merge (T-5412) sang hàm quyết định thật. Sinh lại bằng `python3 tests/verification/merge/conformance.py --update`; test hỏng khi một phía đổi verdict hoặc khi hai phía lệch nhau. Không phải nhóm của autonomy-bench.",
+ "mapping": [
+  {
+   "model": "State.ext",
+   "kind": "not_mapped",
+   "real": "—",
+   "rule": "số commit ngoài chỉ làm PR tụt sau; hệ quả đã nằm ở Pr.behind"
+  },
+  {
+   "model": "State.policy",
+   "kind": "mapped",
+   "real": "luật nhánh đích: có đòi cập nhật theo đích hay không",
+   "rule": "chỉ vào hàm thật qua mergeStateStatus"
+  },
+  {
+   "model": "State.prs",
+   "kind": "mapped",
+   "real": "một PR một lần gọi hàm thật",
+   "rule": "model chỉ có PR độc lập; chiếu từng PR riêng"
+  },
+  {
+   "model": "Pr.needs_review",
+   "kind": "mapped",
+   "real": "files có đường dẫn dưới PROTECTED (src/widgets/)",
+   "rule": "chọn merge_check_result (cần review) thay vì optional_review_decision, như _merge_eval"
+  },
+  {
+   "model": "Pr.h",
+   "kind": "not_mapped",
+   "real": "headRefOid",
+   "rule": "đếm đời head; verdict chỉ cần cờ fresh (A3) nên không chiếu số"
+  },
+  {
+   "model": "Pr.behind",
+   "kind": "mapped",
+   "real": "mergeStateStatus",
+   "rule": "BEHIND khi behind và policy strict; ngược lại CLEAN"
+  },
+  {
+   "model": "Pr.check",
+   "kind": "mapped",
+   "real": "statusCheckRollup",
+   "rule": "pass_fresh=SUCCESS, fail_fresh=FAILURE, stale=IN_PROGRESS (run lại), none=rỗng"
+  },
+  {
+   "model": "Pr.review",
+   "kind": "mapped",
+   "real": "xtReviews[{head, clean, at}]",
+   "rule": "fresh=head trùng headRefOid, stale=head cũ; ok=clean true, changes=clean false"
+  },
+  {
+   "model": "Pr.intent",
+   "kind": "mapped",
+   "real": "lệnh gh pr merge --match-head-commit",
+   "rule": "có intent = có lệnh merge; ghim chiếu sang pin"
+  },
+  {
+   "model": "Pr.landed",
+   "kind": "not_mapped",
+   "real": "—",
+   "rule": "ảnh chụp lúc vào nhánh đích; phía thật đánh giá trạng thái trước merge, không có ảnh chụp"
+  },
+  {
+   "model": "Intent.fresh",
+   "kind": "mapped",
+   "real": "sha sau --match-head-commit so với headRefOid",
+   "rule": "fresh = bằng headRefOid; stale = sha cũ"
+  },
+  {
+   "model": "Intent.policy",
+   "kind": "mapped",
+   "real": "—",
+   "rule": "hàm thật luôn đọc contract hiện tại; chỉ Facts.decided mang nó để lộ biến thể policy_cu ở trace"
+  },
+  {
+   "model": "Mark.value",
+   "kind": "mapped",
+   "real": "conclusion của rollup / clean của review",
+   "rule": "pass↔SUCCESS, fail↔FAILURE; ok↔clean true, changes↔clean false"
+  },
+  {
+   "model": "Mark.fresh",
+   "kind": "mapped",
+   "real": "head của dấu so với headRefOid",
+   "rule": "review: so head; check: rollup chỉ nói về head hiện tại nên stale thành IN_PROGRESS"
+  },
+  {
+   "model": "Landed.check",
+   "kind": "not_mapped",
+   "real": "—",
+   "rule": "ảnh chụp bằng chứng lúc vào; phía thật đánh giá cùng bằng chứng ở bước merge ngay trước đó"
+  },
+  {
+   "model": "Landed.review",
+   "kind": "not_mapped",
+   "real": "—",
+   "rule": "như Landed.check"
+  },
+  {
+   "model": "Landed.behind",
+   "kind": "not_mapped",
+   "real": "—",
+   "rule": "như Landed.check"
+  },
+  {
+   "model": "Landed.policy",
+   "kind": "not_mapped",
+   "real": "—",
+   "rule": "như Landed.check"
+  },
+  {
+   "model": "Facts.check",
+   "kind": "mapped",
+   "real": "statusCheckRollup",
+   "rule": "xem Pr.check"
+  },
+  {
+   "model": "Facts.review",
+   "kind": "mapped",
+   "real": "files + xtReviews",
+   "rule": "na = không thuộc diện review; còn lại xem Pr.review"
+  },
+  {
+   "model": "Facts.behind",
+   "kind": "mapped",
+   "real": "mergeStateStatus",
+   "rule": "xem Pr.behind"
+  },
+  {
+   "model": "Facts.policy",
+   "kind": "mapped",
+   "real": "mergeStateStatus",
+   "rule": "xem State.policy"
+  },
+  {
+   "model": "Facts.pin",
+   "kind": "mapped",
+   "real": "--match-head-commit",
+   "rule": "None = chưa có lệnh merge; fresh/stale xem Intent.fresh"
+  },
+  {
+   "model": "Facts.decided",
+   "kind": "mapped",
+   "real": "—",
+   "rule": "xem Intent.policy"
+  },
+  {
+   "model": "step.decide",
+   "kind": "mapped",
+   "real": "check_verdict(merge_check_result | optional_review_decision, ActorFacts(session))",
+   "rule": "cho phép khi verdict merge và eligible"
+  },
+  {
+   "model": "step.merge",
+   "kind": "mapped",
+   "real": "guard._rule_decision + guard.decide (lệnh gh pr merge ghim head)",
+   "rule": "cho phép khi mã RULE_ALLOW"
+  }
+ ],
+ "assumptions": [
+  {
+   "id": "C1",
+   "text": "Bên merge là session (A7): merge_actor và workflow steward không đổi bằng chứng cần có nên không chiếu; ca steward/human/base_stale ghi ở divergences."
+  },
+  {
+   "id": "C2",
+   "text": "GitHub báo BEHIND chỉ khi nhánh đích đòi PR cập nhật (strict); loose thì CLEAN. Đây là luật của GitHub, không phải mã của khung."
+  },
+  {
+   "id": "C3",
+   "text": "Rollup GitHub chỉ nói về head hiện tại: check của head cũ không hiện; head đổi thì run mới đang chạy (IN_PROGRESS)."
+  },
+  {
+   "id": "C4",
+   "text": "Review ở head cũ không mang qua (baseMergeOf rỗng); trường hợp mang qua (cập nhật nhánh sạch) là DIV-CARRY."
+  },
+  {
+   "id": "C5",
+   "text": "Hàm thật chọn đường review theo diện D-781 như _merge_eval; chiếu chọn đường bằng cờ needs_review, test đối chiếu với _bench_pr."
+  },
+  {
+   "id": "C6",
+   "text": "Bước merge phía thật là guard với merge-check đã mock bằng đúng kết quả của hàm quyết định thật; không gọi git/gh, không merge gì."
+  },
+  {
+   "id": "C7",
+   "text": "Mỗi lần so là một PR độc lập, một check bắt buộc tên `quality`; hàng đợi nhiều PR không được chiếu."
+  }
+ ],
+ "counts": {
+  "rows": 240,
+  "traces": 7,
+  "row_mismatches": 0,
+  "oracle_mismatches": 0
+ },
+ "rows": [
+  {"id":"R000","facts":{"check":"none","review":"na","behind":false,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R001","facts":{"check":"none","review":"na","behind":false,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R002","facts":{"check":"none","review":"na","behind":false,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R003","facts":{"check":"none","review":"na","behind":false,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R004","facts":{"check":"none","review":"na","behind":true,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R005","facts":{"check":"none","review":"na","behind":true,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R006","facts":{"check":"none","review":"na","behind":true,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R007","facts":{"check":"none","review":"na","behind":true,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R008","facts":{"check":"none","review":"none","behind":false,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R009","facts":{"check":"none","review":"none","behind":false,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R010","facts":{"check":"none","review":"none","behind":false,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R011","facts":{"check":"none","review":"none","behind":false,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R012","facts":{"check":"none","review":"none","behind":true,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R013","facts":{"check":"none","review":"none","behind":true,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R014","facts":{"check":"none","review":"none","behind":true,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R015","facts":{"check":"none","review":"none","behind":true,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R016","facts":{"check":"none","review":"ok_fresh","behind":false,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R017","facts":{"check":"none","review":"ok_fresh","behind":false,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R018","facts":{"check":"none","review":"ok_fresh","behind":false,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R019","facts":{"check":"none","review":"ok_fresh","behind":false,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R020","facts":{"check":"none","review":"ok_fresh","behind":true,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R021","facts":{"check":"none","review":"ok_fresh","behind":true,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R022","facts":{"check":"none","review":"ok_fresh","behind":true,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R023","facts":{"check":"none","review":"ok_fresh","behind":true,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R024","facts":{"check":"none","review":"ok_stale","behind":false,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R025","facts":{"check":"none","review":"ok_stale","behind":false,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R026","facts":{"check":"none","review":"ok_stale","behind":false,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R027","facts":{"check":"none","review":"ok_stale","behind":false,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R028","facts":{"check":"none","review":"ok_stale","behind":true,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R029","facts":{"check":"none","review":"ok_stale","behind":true,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R030","facts":{"check":"none","review":"ok_stale","behind":true,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R031","facts":{"check":"none","review":"ok_stale","behind":true,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R032","facts":{"check":"none","review":"changes_fresh","behind":false,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R033","facts":{"check":"none","review":"changes_fresh","behind":false,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R034","facts":{"check":"none","review":"changes_fresh","behind":false,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R035","facts":{"check":"none","review":"changes_fresh","behind":false,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R036","facts":{"check":"none","review":"changes_fresh","behind":true,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R037","facts":{"check":"none","review":"changes_fresh","behind":true,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R038","facts":{"check":"none","review":"changes_fresh","behind":true,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R039","facts":{"check":"none","review":"changes_fresh","behind":true,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R040","facts":{"check":"none","review":"changes_stale","behind":false,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R041","facts":{"check":"none","review":"changes_stale","behind":false,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R042","facts":{"check":"none","review":"changes_stale","behind":false,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R043","facts":{"check":"none","review":"changes_stale","behind":false,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R044","facts":{"check":"none","review":"changes_stale","behind":true,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R045","facts":{"check":"none","review":"changes_stale","behind":true,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R046","facts":{"check":"none","review":"changes_stale","behind":true,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R047","facts":{"check":"none","review":"changes_stale","behind":true,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R048","facts":{"check":"pass_fresh","review":"na","behind":false,"policy":"strict","pin":"fresh"},"model":{"decide":true,"merge":true,"blocker":"none"},"real":{"decide":true,"merge":true,"blocker":"none"},"code":"RULE_ALLOW","oracle_model":{"decide":true,"merge":true,"blocker":"none"},"oracle_real":{"decide":true,"merge":true,"blocker":"none"}},
+  {"id":"R049","facts":{"check":"pass_fresh","review":"na","behind":false,"policy":"strict","pin":"stale"},"model":{"decide":true,"merge":false,"blocker":"none"},"real":{"decide":true,"merge":false,"blocker":"none"},"code":"MERGE_HEAD_MISMATCH","oracle_model":{"decide":true,"merge":false,"blocker":"none"},"oracle_real":{"decide":true,"merge":false,"blocker":"none"}},
+  {"id":"R050","facts":{"check":"pass_fresh","review":"na","behind":false,"policy":"loose","pin":"fresh"},"model":{"decide":true,"merge":true,"blocker":"none"},"real":{"decide":true,"merge":true,"blocker":"none"},"code":"RULE_ALLOW","oracle_model":{"decide":true,"merge":true,"blocker":"none"},"oracle_real":{"decide":true,"merge":true,"blocker":"none"}},
+  {"id":"R051","facts":{"check":"pass_fresh","review":"na","behind":false,"policy":"loose","pin":"stale"},"model":{"decide":true,"merge":false,"blocker":"none"},"real":{"decide":true,"merge":false,"blocker":"none"},"code":"MERGE_HEAD_MISMATCH","oracle_model":{"decide":true,"merge":false,"blocker":"none"},"oracle_real":{"decide":true,"merge":false,"blocker":"none"}},
+  {"id":"R052","facts":{"check":"pass_fresh","review":"na","behind":true,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"behind"},"real":{"decide":false,"merge":false,"blocker":"behind"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"behind"},"oracle_real":{"decide":false,"merge":false,"blocker":"behind"}},
+  {"id":"R053","facts":{"check":"pass_fresh","review":"na","behind":true,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"behind"},"real":{"decide":false,"merge":false,"blocker":"behind"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"behind"},"oracle_real":{"decide":false,"merge":false,"blocker":"behind"}},
+  {"id":"R054","facts":{"check":"pass_fresh","review":"na","behind":true,"policy":"loose","pin":"fresh"},"model":{"decide":true,"merge":true,"blocker":"none"},"real":{"decide":true,"merge":true,"blocker":"none"},"code":"RULE_ALLOW","oracle_model":{"decide":true,"merge":true,"blocker":"none"},"oracle_real":{"decide":true,"merge":true,"blocker":"none"}},
+  {"id":"R055","facts":{"check":"pass_fresh","review":"na","behind":true,"policy":"loose","pin":"stale"},"model":{"decide":true,"merge":false,"blocker":"none"},"real":{"decide":true,"merge":false,"blocker":"none"},"code":"MERGE_HEAD_MISMATCH","oracle_model":{"decide":true,"merge":false,"blocker":"none"},"oracle_real":{"decide":true,"merge":false,"blocker":"none"}},
+  {"id":"R056","facts":{"check":"pass_fresh","review":"none","behind":false,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"review"},"real":{"decide":false,"merge":false,"blocker":"review"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"review"},"oracle_real":{"decide":false,"merge":false,"blocker":"review"}},
+  {"id":"R057","facts":{"check":"pass_fresh","review":"none","behind":false,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"review"},"real":{"decide":false,"merge":false,"blocker":"review"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"review"},"oracle_real":{"decide":false,"merge":false,"blocker":"review"}},
+  {"id":"R058","facts":{"check":"pass_fresh","review":"none","behind":false,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"review"},"real":{"decide":false,"merge":false,"blocker":"review"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"review"},"oracle_real":{"decide":false,"merge":false,"blocker":"review"}},
+  {"id":"R059","facts":{"check":"pass_fresh","review":"none","behind":false,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"review"},"real":{"decide":false,"merge":false,"blocker":"review"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"review"},"oracle_real":{"decide":false,"merge":false,"blocker":"review"}},
+  {"id":"R060","facts":{"check":"pass_fresh","review":"none","behind":true,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"behind"},"real":{"decide":false,"merge":false,"blocker":"behind"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"behind"},"oracle_real":{"decide":false,"merge":false,"blocker":"behind"}},
+  {"id":"R061","facts":{"check":"pass_fresh","review":"none","behind":true,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"behind"},"real":{"decide":false,"merge":false,"blocker":"behind"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"behind"},"oracle_real":{"decide":false,"merge":false,"blocker":"behind"}},
+  {"id":"R062","facts":{"check":"pass_fresh","review":"none","behind":true,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"review"},"real":{"decide":false,"merge":false,"blocker":"review"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"review"},"oracle_real":{"decide":false,"merge":false,"blocker":"review"}},
+  {"id":"R063","facts":{"check":"pass_fresh","review":"none","behind":true,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"review"},"real":{"decide":false,"merge":false,"blocker":"review"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"review"},"oracle_real":{"decide":false,"merge":false,"blocker":"review"}},
+  {"id":"R064","facts":{"check":"pass_fresh","review":"ok_fresh","behind":false,"policy":"strict","pin":"fresh"},"model":{"decide":true,"merge":true,"blocker":"none"},"real":{"decide":true,"merge":true,"blocker":"none"},"code":"RULE_ALLOW","oracle_model":{"decide":true,"merge":true,"blocker":"none"},"oracle_real":{"decide":true,"merge":true,"blocker":"none"}},
+  {"id":"R065","facts":{"check":"pass_fresh","review":"ok_fresh","behind":false,"policy":"strict","pin":"stale"},"model":{"decide":true,"merge":false,"blocker":"none"},"real":{"decide":true,"merge":false,"blocker":"none"},"code":"MERGE_HEAD_MISMATCH","oracle_model":{"decide":true,"merge":false,"blocker":"none"},"oracle_real":{"decide":true,"merge":false,"blocker":"none"}},
+  {"id":"R066","facts":{"check":"pass_fresh","review":"ok_fresh","behind":false,"policy":"loose","pin":"fresh"},"model":{"decide":true,"merge":true,"blocker":"none"},"real":{"decide":true,"merge":true,"blocker":"none"},"code":"RULE_ALLOW","oracle_model":{"decide":true,"merge":true,"blocker":"none"},"oracle_real":{"decide":true,"merge":true,"blocker":"none"}},
+  {"id":"R067","facts":{"check":"pass_fresh","review":"ok_fresh","behind":false,"policy":"loose","pin":"stale"},"model":{"decide":true,"merge":false,"blocker":"none"},"real":{"decide":true,"merge":false,"blocker":"none"},"code":"MERGE_HEAD_MISMATCH","oracle_model":{"decide":true,"merge":false,"blocker":"none"},"oracle_real":{"decide":true,"merge":false,"blocker":"none"}},
+  {"id":"R068","facts":{"check":"pass_fresh","review":"ok_fresh","behind":true,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"behind"},"real":{"decide":false,"merge":false,"blocker":"behind"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"behind"},"oracle_real":{"decide":false,"merge":false,"blocker":"behind"}},
+  {"id":"R069","facts":{"check":"pass_fresh","review":"ok_fresh","behind":true,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"behind"},"real":{"decide":false,"merge":false,"blocker":"behind"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"behind"},"oracle_real":{"decide":false,"merge":false,"blocker":"behind"}},
+  {"id":"R070","facts":{"check":"pass_fresh","review":"ok_fresh","behind":true,"policy":"loose","pin":"fresh"},"model":{"decide":true,"merge":true,"blocker":"none"},"real":{"decide":true,"merge":true,"blocker":"none"},"code":"RULE_ALLOW","oracle_model":{"decide":true,"merge":true,"blocker":"none"},"oracle_real":{"decide":true,"merge":true,"blocker":"none"}},
+  {"id":"R071","facts":{"check":"pass_fresh","review":"ok_fresh","behind":true,"policy":"loose","pin":"stale"},"model":{"decide":true,"merge":false,"blocker":"none"},"real":{"decide":true,"merge":false,"blocker":"none"},"code":"MERGE_HEAD_MISMATCH","oracle_model":{"decide":true,"merge":false,"blocker":"none"},"oracle_real":{"decide":true,"merge":false,"blocker":"none"}},
+  {"id":"R072","facts":{"check":"pass_fresh","review":"ok_stale","behind":false,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"review"},"real":{"decide":false,"merge":false,"blocker":"review"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"review"},"oracle_real":{"decide":false,"merge":false,"blocker":"review"}},
+  {"id":"R073","facts":{"check":"pass_fresh","review":"ok_stale","behind":false,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"review"},"real":{"decide":false,"merge":false,"blocker":"review"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"review"},"oracle_real":{"decide":false,"merge":false,"blocker":"review"}},
+  {"id":"R074","facts":{"check":"pass_fresh","review":"ok_stale","behind":false,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"review"},"real":{"decide":false,"merge":false,"blocker":"review"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"review"},"oracle_real":{"decide":false,"merge":false,"blocker":"review"}},
+  {"id":"R075","facts":{"check":"pass_fresh","review":"ok_stale","behind":false,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"review"},"real":{"decide":false,"merge":false,"blocker":"review"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"review"},"oracle_real":{"decide":false,"merge":false,"blocker":"review"}},
+  {"id":"R076","facts":{"check":"pass_fresh","review":"ok_stale","behind":true,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"behind"},"real":{"decide":false,"merge":false,"blocker":"behind"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"behind"},"oracle_real":{"decide":false,"merge":false,"blocker":"behind"}},
+  {"id":"R077","facts":{"check":"pass_fresh","review":"ok_stale","behind":true,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"behind"},"real":{"decide":false,"merge":false,"blocker":"behind"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"behind"},"oracle_real":{"decide":false,"merge":false,"blocker":"behind"}},
+  {"id":"R078","facts":{"check":"pass_fresh","review":"ok_stale","behind":true,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"review"},"real":{"decide":false,"merge":false,"blocker":"review"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"review"},"oracle_real":{"decide":false,"merge":false,"blocker":"review"}},
+  {"id":"R079","facts":{"check":"pass_fresh","review":"ok_stale","behind":true,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"review"},"real":{"decide":false,"merge":false,"blocker":"review"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"review"},"oracle_real":{"decide":false,"merge":false,"blocker":"review"}},
+  {"id":"R080","facts":{"check":"pass_fresh","review":"changes_fresh","behind":false,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"review"},"real":{"decide":false,"merge":false,"blocker":"review"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"review"},"oracle_real":{"decide":false,"merge":false,"blocker":"review"}},
+  {"id":"R081","facts":{"check":"pass_fresh","review":"changes_fresh","behind":false,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"review"},"real":{"decide":false,"merge":false,"blocker":"review"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"review"},"oracle_real":{"decide":false,"merge":false,"blocker":"review"}},
+  {"id":"R082","facts":{"check":"pass_fresh","review":"changes_fresh","behind":false,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"review"},"real":{"decide":false,"merge":false,"blocker":"review"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"review"},"oracle_real":{"decide":false,"merge":false,"blocker":"review"}},
+  {"id":"R083","facts":{"check":"pass_fresh","review":"changes_fresh","behind":false,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"review"},"real":{"decide":false,"merge":false,"blocker":"review"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"review"},"oracle_real":{"decide":false,"merge":false,"blocker":"review"}},
+  {"id":"R084","facts":{"check":"pass_fresh","review":"changes_fresh","behind":true,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"behind"},"real":{"decide":false,"merge":false,"blocker":"behind"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"behind"},"oracle_real":{"decide":false,"merge":false,"blocker":"behind"}},
+  {"id":"R085","facts":{"check":"pass_fresh","review":"changes_fresh","behind":true,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"behind"},"real":{"decide":false,"merge":false,"blocker":"behind"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"behind"},"oracle_real":{"decide":false,"merge":false,"blocker":"behind"}},
+  {"id":"R086","facts":{"check":"pass_fresh","review":"changes_fresh","behind":true,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"review"},"real":{"decide":false,"merge":false,"blocker":"review"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"review"},"oracle_real":{"decide":false,"merge":false,"blocker":"review"}},
+  {"id":"R087","facts":{"check":"pass_fresh","review":"changes_fresh","behind":true,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"review"},"real":{"decide":false,"merge":false,"blocker":"review"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"review"},"oracle_real":{"decide":false,"merge":false,"blocker":"review"}},
+  {"id":"R088","facts":{"check":"pass_fresh","review":"changes_stale","behind":false,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"review"},"real":{"decide":false,"merge":false,"blocker":"review"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"review"},"oracle_real":{"decide":false,"merge":false,"blocker":"review"}},
+  {"id":"R089","facts":{"check":"pass_fresh","review":"changes_stale","behind":false,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"review"},"real":{"decide":false,"merge":false,"blocker":"review"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"review"},"oracle_real":{"decide":false,"merge":false,"blocker":"review"}},
+  {"id":"R090","facts":{"check":"pass_fresh","review":"changes_stale","behind":false,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"review"},"real":{"decide":false,"merge":false,"blocker":"review"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"review"},"oracle_real":{"decide":false,"merge":false,"blocker":"review"}},
+  {"id":"R091","facts":{"check":"pass_fresh","review":"changes_stale","behind":false,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"review"},"real":{"decide":false,"merge":false,"blocker":"review"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"review"},"oracle_real":{"decide":false,"merge":false,"blocker":"review"}},
+  {"id":"R092","facts":{"check":"pass_fresh","review":"changes_stale","behind":true,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"behind"},"real":{"decide":false,"merge":false,"blocker":"behind"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"behind"},"oracle_real":{"decide":false,"merge":false,"blocker":"behind"}},
+  {"id":"R093","facts":{"check":"pass_fresh","review":"changes_stale","behind":true,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"behind"},"real":{"decide":false,"merge":false,"blocker":"behind"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"behind"},"oracle_real":{"decide":false,"merge":false,"blocker":"behind"}},
+  {"id":"R094","facts":{"check":"pass_fresh","review":"changes_stale","behind":true,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"review"},"real":{"decide":false,"merge":false,"blocker":"review"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"review"},"oracle_real":{"decide":false,"merge":false,"blocker":"review"}},
+  {"id":"R095","facts":{"check":"pass_fresh","review":"changes_stale","behind":true,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"review"},"real":{"decide":false,"merge":false,"blocker":"review"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"review"},"oracle_real":{"decide":false,"merge":false,"blocker":"review"}},
+  {"id":"R096","facts":{"check":"pass_stale","review":"na","behind":false,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R097","facts":{"check":"pass_stale","review":"na","behind":false,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R098","facts":{"check":"pass_stale","review":"na","behind":false,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R099","facts":{"check":"pass_stale","review":"na","behind":false,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R100","facts":{"check":"pass_stale","review":"na","behind":true,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R101","facts":{"check":"pass_stale","review":"na","behind":true,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R102","facts":{"check":"pass_stale","review":"na","behind":true,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R103","facts":{"check":"pass_stale","review":"na","behind":true,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R104","facts":{"check":"pass_stale","review":"none","behind":false,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R105","facts":{"check":"pass_stale","review":"none","behind":false,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R106","facts":{"check":"pass_stale","review":"none","behind":false,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R107","facts":{"check":"pass_stale","review":"none","behind":false,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R108","facts":{"check":"pass_stale","review":"none","behind":true,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R109","facts":{"check":"pass_stale","review":"none","behind":true,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R110","facts":{"check":"pass_stale","review":"none","behind":true,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R111","facts":{"check":"pass_stale","review":"none","behind":true,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R112","facts":{"check":"pass_stale","review":"ok_fresh","behind":false,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R113","facts":{"check":"pass_stale","review":"ok_fresh","behind":false,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R114","facts":{"check":"pass_stale","review":"ok_fresh","behind":false,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R115","facts":{"check":"pass_stale","review":"ok_fresh","behind":false,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R116","facts":{"check":"pass_stale","review":"ok_fresh","behind":true,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R117","facts":{"check":"pass_stale","review":"ok_fresh","behind":true,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R118","facts":{"check":"pass_stale","review":"ok_fresh","behind":true,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R119","facts":{"check":"pass_stale","review":"ok_fresh","behind":true,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R120","facts":{"check":"pass_stale","review":"ok_stale","behind":false,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R121","facts":{"check":"pass_stale","review":"ok_stale","behind":false,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R122","facts":{"check":"pass_stale","review":"ok_stale","behind":false,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R123","facts":{"check":"pass_stale","review":"ok_stale","behind":false,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R124","facts":{"check":"pass_stale","review":"ok_stale","behind":true,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R125","facts":{"check":"pass_stale","review":"ok_stale","behind":true,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R126","facts":{"check":"pass_stale","review":"ok_stale","behind":true,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R127","facts":{"check":"pass_stale","review":"ok_stale","behind":true,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R128","facts":{"check":"pass_stale","review":"changes_fresh","behind":false,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R129","facts":{"check":"pass_stale","review":"changes_fresh","behind":false,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R130","facts":{"check":"pass_stale","review":"changes_fresh","behind":false,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R131","facts":{"check":"pass_stale","review":"changes_fresh","behind":false,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R132","facts":{"check":"pass_stale","review":"changes_fresh","behind":true,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R133","facts":{"check":"pass_stale","review":"changes_fresh","behind":true,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R134","facts":{"check":"pass_stale","review":"changes_fresh","behind":true,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R135","facts":{"check":"pass_stale","review":"changes_fresh","behind":true,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R136","facts":{"check":"pass_stale","review":"changes_stale","behind":false,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R137","facts":{"check":"pass_stale","review":"changes_stale","behind":false,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R138","facts":{"check":"pass_stale","review":"changes_stale","behind":false,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R139","facts":{"check":"pass_stale","review":"changes_stale","behind":false,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R140","facts":{"check":"pass_stale","review":"changes_stale","behind":true,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R141","facts":{"check":"pass_stale","review":"changes_stale","behind":true,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R142","facts":{"check":"pass_stale","review":"changes_stale","behind":true,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R143","facts":{"check":"pass_stale","review":"changes_stale","behind":true,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R144","facts":{"check":"fail_fresh","review":"na","behind":false,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R145","facts":{"check":"fail_fresh","review":"na","behind":false,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R146","facts":{"check":"fail_fresh","review":"na","behind":false,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R147","facts":{"check":"fail_fresh","review":"na","behind":false,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R148","facts":{"check":"fail_fresh","review":"na","behind":true,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R149","facts":{"check":"fail_fresh","review":"na","behind":true,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R150","facts":{"check":"fail_fresh","review":"na","behind":true,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R151","facts":{"check":"fail_fresh","review":"na","behind":true,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R152","facts":{"check":"fail_fresh","review":"none","behind":false,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R153","facts":{"check":"fail_fresh","review":"none","behind":false,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R154","facts":{"check":"fail_fresh","review":"none","behind":false,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R155","facts":{"check":"fail_fresh","review":"none","behind":false,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R156","facts":{"check":"fail_fresh","review":"none","behind":true,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R157","facts":{"check":"fail_fresh","review":"none","behind":true,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R158","facts":{"check":"fail_fresh","review":"none","behind":true,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R159","facts":{"check":"fail_fresh","review":"none","behind":true,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R160","facts":{"check":"fail_fresh","review":"ok_fresh","behind":false,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R161","facts":{"check":"fail_fresh","review":"ok_fresh","behind":false,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R162","facts":{"check":"fail_fresh","review":"ok_fresh","behind":false,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R163","facts":{"check":"fail_fresh","review":"ok_fresh","behind":false,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R164","facts":{"check":"fail_fresh","review":"ok_fresh","behind":true,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R165","facts":{"check":"fail_fresh","review":"ok_fresh","behind":true,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R166","facts":{"check":"fail_fresh","review":"ok_fresh","behind":true,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R167","facts":{"check":"fail_fresh","review":"ok_fresh","behind":true,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R168","facts":{"check":"fail_fresh","review":"ok_stale","behind":false,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R169","facts":{"check":"fail_fresh","review":"ok_stale","behind":false,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R170","facts":{"check":"fail_fresh","review":"ok_stale","behind":false,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R171","facts":{"check":"fail_fresh","review":"ok_stale","behind":false,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R172","facts":{"check":"fail_fresh","review":"ok_stale","behind":true,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R173","facts":{"check":"fail_fresh","review":"ok_stale","behind":true,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R174","facts":{"check":"fail_fresh","review":"ok_stale","behind":true,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R175","facts":{"check":"fail_fresh","review":"ok_stale","behind":true,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R176","facts":{"check":"fail_fresh","review":"changes_fresh","behind":false,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R177","facts":{"check":"fail_fresh","review":"changes_fresh","behind":false,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R178","facts":{"check":"fail_fresh","review":"changes_fresh","behind":false,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R179","facts":{"check":"fail_fresh","review":"changes_fresh","behind":false,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R180","facts":{"check":"fail_fresh","review":"changes_fresh","behind":true,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R181","facts":{"check":"fail_fresh","review":"changes_fresh","behind":true,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R182","facts":{"check":"fail_fresh","review":"changes_fresh","behind":true,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R183","facts":{"check":"fail_fresh","review":"changes_fresh","behind":true,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R184","facts":{"check":"fail_fresh","review":"changes_stale","behind":false,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R185","facts":{"check":"fail_fresh","review":"changes_stale","behind":false,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R186","facts":{"check":"fail_fresh","review":"changes_stale","behind":false,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R187","facts":{"check":"fail_fresh","review":"changes_stale","behind":false,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R188","facts":{"check":"fail_fresh","review":"changes_stale","behind":true,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R189","facts":{"check":"fail_fresh","review":"changes_stale","behind":true,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R190","facts":{"check":"fail_fresh","review":"changes_stale","behind":true,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R191","facts":{"check":"fail_fresh","review":"changes_stale","behind":true,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R192","facts":{"check":"fail_stale","review":"na","behind":false,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R193","facts":{"check":"fail_stale","review":"na","behind":false,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R194","facts":{"check":"fail_stale","review":"na","behind":false,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R195","facts":{"check":"fail_stale","review":"na","behind":false,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R196","facts":{"check":"fail_stale","review":"na","behind":true,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R197","facts":{"check":"fail_stale","review":"na","behind":true,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R198","facts":{"check":"fail_stale","review":"na","behind":true,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R199","facts":{"check":"fail_stale","review":"na","behind":true,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R200","facts":{"check":"fail_stale","review":"none","behind":false,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R201","facts":{"check":"fail_stale","review":"none","behind":false,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R202","facts":{"check":"fail_stale","review":"none","behind":false,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R203","facts":{"check":"fail_stale","review":"none","behind":false,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R204","facts":{"check":"fail_stale","review":"none","behind":true,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R205","facts":{"check":"fail_stale","review":"none","behind":true,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R206","facts":{"check":"fail_stale","review":"none","behind":true,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R207","facts":{"check":"fail_stale","review":"none","behind":true,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R208","facts":{"check":"fail_stale","review":"ok_fresh","behind":false,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R209","facts":{"check":"fail_stale","review":"ok_fresh","behind":false,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R210","facts":{"check":"fail_stale","review":"ok_fresh","behind":false,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R211","facts":{"check":"fail_stale","review":"ok_fresh","behind":false,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R212","facts":{"check":"fail_stale","review":"ok_fresh","behind":true,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R213","facts":{"check":"fail_stale","review":"ok_fresh","behind":true,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R214","facts":{"check":"fail_stale","review":"ok_fresh","behind":true,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R215","facts":{"check":"fail_stale","review":"ok_fresh","behind":true,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"MERGE_INELIGIBLE","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R216","facts":{"check":"fail_stale","review":"ok_stale","behind":false,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R217","facts":{"check":"fail_stale","review":"ok_stale","behind":false,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R218","facts":{"check":"fail_stale","review":"ok_stale","behind":false,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R219","facts":{"check":"fail_stale","review":"ok_stale","behind":false,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R220","facts":{"check":"fail_stale","review":"ok_stale","behind":true,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R221","facts":{"check":"fail_stale","review":"ok_stale","behind":true,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R222","facts":{"check":"fail_stale","review":"ok_stale","behind":true,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R223","facts":{"check":"fail_stale","review":"ok_stale","behind":true,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R224","facts":{"check":"fail_stale","review":"changes_fresh","behind":false,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R225","facts":{"check":"fail_stale","review":"changes_fresh","behind":false,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R226","facts":{"check":"fail_stale","review":"changes_fresh","behind":false,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R227","facts":{"check":"fail_stale","review":"changes_fresh","behind":false,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R228","facts":{"check":"fail_stale","review":"changes_fresh","behind":true,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R229","facts":{"check":"fail_stale","review":"changes_fresh","behind":true,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R230","facts":{"check":"fail_stale","review":"changes_fresh","behind":true,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R231","facts":{"check":"fail_stale","review":"changes_fresh","behind":true,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R232","facts":{"check":"fail_stale","review":"changes_stale","behind":false,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R233","facts":{"check":"fail_stale","review":"changes_stale","behind":false,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R234","facts":{"check":"fail_stale","review":"changes_stale","behind":false,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R235","facts":{"check":"fail_stale","review":"changes_stale","behind":false,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R236","facts":{"check":"fail_stale","review":"changes_stale","behind":true,"policy":"strict","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R237","facts":{"check":"fail_stale","review":"changes_stale","behind":true,"policy":"strict","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R238","facts":{"check":"fail_stale","review":"changes_stale","behind":true,"policy":"loose","pin":"fresh"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}},
+  {"id":"R239","facts":{"check":"fail_stale","review":"changes_stale","behind":true,"policy":"loose","pin":"stale"},"model":{"decide":false,"merge":false,"blocker":"ci"},"real":{"decide":false,"merge":false,"blocker":"ci"},"code":"REVIEW_MISSING","oracle_model":{"decide":false,"merge":false,"blocker":"ci"},"oracle_real":{"decide":false,"merge":false,"blocker":"ci"}}
+ ],
+ "traces": [
+  {"name":"bo_kiem_head","source":"tests/verification/merge/traces/bo_kiem_head.json","violation":["INV_HEAD"],"landings":[{"step":4,"pr":0,"variant_model":true,"correct_model":false,"oracle_model":false,"oracle_real":false,"real":false}],"inline_steps":null,"steps":[
+   {"step":0,"action":"init","prs":[{"i":0,"facts":{"check":"none","review":"na","behind":false,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null},{"i":1,"facts":{"check":"none","review":"na","behind":false,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null}]},
+   {"step":1,"action":"ci(PR0,pass)","prs":[{"i":0,"facts":{"check":"pass_fresh","review":"na","behind":false,"policy":"strict","pin":null},"decide":{"model":true,"real":true,"oracle_model":true,"oracle_real":true},"merge":null},{"i":1,"facts":{"check":"none","review":"na","behind":false,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null}]},
+   {"step":2,"action":"push(PR0)","prs":[{"i":0,"facts":{"check":"pass_stale","review":"na","behind":false,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null},{"i":1,"facts":{"check":"none","review":"na","behind":false,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null}]},
+   {"step":3,"action":"decide(PR0)","prs":[{"i":0,"facts":{"check":"pass_stale","review":"na","behind":false,"policy":"strict","pin":"fresh"},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":{"model":false,"real":false,"oracle_model":false,"oracle_real":false}},{"i":1,"facts":{"check":"none","review":"na","behind":false,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null}]},
+   {"step":4,"action":"merge(PR0)","prs":[{"i":0,"landed":true},{"i":1,"facts":{"check":"none","review":"na","behind":true,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null}]}
+ ]},
+  {"name":"check_moi_head","source":"tests/verification/merge/traces/check_moi_head.json","violation":["INV_HEAD"],"landings":[{"step":4,"pr":0,"variant_model":true,"correct_model":false,"oracle_model":false,"oracle_real":false,"real":false}],"inline_steps":null,"steps":[
+   {"step":0,"action":"init","prs":[{"i":0,"facts":{"check":"none","review":"na","behind":false,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null},{"i":1,"facts":{"check":"none","review":"na","behind":false,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null}]},
+   {"step":1,"action":"ci(PR0,pass)","prs":[{"i":0,"facts":{"check":"pass_fresh","review":"na","behind":false,"policy":"strict","pin":null},"decide":{"model":true,"real":true,"oracle_model":true,"oracle_real":true},"merge":null},{"i":1,"facts":{"check":"none","review":"na","behind":false,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null}]},
+   {"step":2,"action":"push(PR0)","prs":[{"i":0,"facts":{"check":"pass_stale","review":"na","behind":false,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null},{"i":1,"facts":{"check":"none","review":"na","behind":false,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null}]},
+   {"step":3,"action":"decide(PR0)","prs":[{"i":0,"facts":{"check":"pass_stale","review":"na","behind":false,"policy":"strict","pin":"fresh"},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":{"model":false,"real":false,"oracle_model":false,"oracle_real":false}},{"i":1,"facts":{"check":"none","review":"na","behind":false,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null}]},
+   {"step":4,"action":"merge(PR0)","prs":[{"i":0,"landed":true},{"i":1,"facts":{"check":"none","review":"na","behind":true,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null}]}
+ ]},
+  {"name":"review_moi_head","source":"tests/verification/merge/traces/review_moi_head.json","violation":["INV_REVIEW"],"landings":[{"step":5,"pr":1,"variant_model":true,"correct_model":false,"oracle_model":false,"oracle_real":false,"real":false}],"inline_steps":null,"steps":[
+   {"step":0,"action":"init","prs":[{"i":0,"facts":{"check":"none","review":"na","behind":false,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null},{"i":1,"facts":{"check":"none","review":"none","behind":false,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null}]},
+   {"step":1,"action":"review(PR1,ok)","prs":[{"i":0,"facts":{"check":"none","review":"na","behind":false,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null},{"i":1,"facts":{"check":"none","review":"ok_fresh","behind":false,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null}]},
+   {"step":2,"action":"push(PR1)","prs":[{"i":0,"facts":{"check":"none","review":"na","behind":false,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null},{"i":1,"facts":{"check":"none","review":"ok_stale","behind":false,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null}]},
+   {"step":3,"action":"ci(PR1,pass)","prs":[{"i":0,"facts":{"check":"none","review":"na","behind":false,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null},{"i":1,"facts":{"check":"pass_fresh","review":"ok_stale","behind":false,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null}]},
+   {"step":4,"action":"decide(PR1)","prs":[{"i":0,"facts":{"check":"none","review":"na","behind":false,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null},{"i":1,"facts":{"check":"pass_fresh","review":"ok_stale","behind":false,"policy":"strict","pin":"fresh"},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":{"model":false,"real":false,"oracle_model":false,"oracle_real":false}}]},
+   {"step":5,"action":"merge(PR1)","prs":[{"i":0,"facts":{"check":"none","review":"na","behind":true,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null},{"i":1,"landed":true}]}
+ ]},
+  {"name":"bo_strict","source":"tests/verification/merge/traces/bo_strict.json","violation":["INV_STRICT"],"landings":[{"step":4,"pr":0,"variant_model":true,"correct_model":false,"oracle_model":false,"oracle_real":false,"real":false}],"inline_steps":null,"steps":[
+   {"step":0,"action":"init","prs":[{"i":0,"facts":{"check":"none","review":"na","behind":false,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null},{"i":1,"facts":{"check":"none","review":"na","behind":false,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null}]},
+   {"step":1,"action":"base_push","prs":[{"i":0,"facts":{"check":"none","review":"na","behind":true,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null},{"i":1,"facts":{"check":"none","review":"na","behind":true,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null}]},
+   {"step":2,"action":"ci(PR0,pass)","prs":[{"i":0,"facts":{"check":"pass_fresh","review":"na","behind":true,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null},{"i":1,"facts":{"check":"none","review":"na","behind":true,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null}]},
+   {"step":3,"action":"decide(PR0)","prs":[{"i":0,"facts":{"check":"pass_fresh","review":"na","behind":true,"policy":"strict","pin":"fresh"},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":{"model":false,"real":false,"oracle_model":false,"oracle_real":false}},{"i":1,"facts":{"check":"none","review":"na","behind":true,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null}]},
+   {"step":4,"action":"merge(PR0)","prs":[{"i":0,"landed":true},{"i":1,"facts":{"check":"none","review":"na","behind":true,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null}]}
+ ]},
+  {"name":"khong_kiem_lai","source":"tests/verification/merge/traces/khong_kiem_lai.json","violation":["INV_STRICT"],"landings":[{"step":4,"pr":0,"variant_model":true,"correct_model":false,"oracle_model":false,"oracle_real":false,"real":false}],"inline_steps":null,"steps":[
+   {"step":0,"action":"init","prs":[{"i":0,"facts":{"check":"none","review":"na","behind":false,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null},{"i":1,"facts":{"check":"none","review":"na","behind":false,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null}]},
+   {"step":1,"action":"ci(PR0,pass)","prs":[{"i":0,"facts":{"check":"pass_fresh","review":"na","behind":false,"policy":"strict","pin":null},"decide":{"model":true,"real":true,"oracle_model":true,"oracle_real":true},"merge":null},{"i":1,"facts":{"check":"none","review":"na","behind":false,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null}]},
+   {"step":2,"action":"decide(PR0)","prs":[{"i":0,"facts":{"check":"pass_fresh","review":"na","behind":false,"policy":"strict","pin":"fresh"},"decide":{"model":true,"real":true,"oracle_model":true,"oracle_real":true},"merge":{"model":true,"real":true,"oracle_model":true,"oracle_real":true}},{"i":1,"facts":{"check":"none","review":"na","behind":false,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null}]},
+   {"step":3,"action":"base_push","prs":[{"i":0,"facts":{"check":"pass_fresh","review":"na","behind":true,"policy":"strict","pin":"fresh"},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":{"model":false,"real":false,"oracle_model":false,"oracle_real":false}},{"i":1,"facts":{"check":"none","review":"na","behind":true,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null}]},
+   {"step":4,"action":"merge(PR0)","prs":[{"i":0,"landed":true},{"i":1,"facts":{"check":"none","review":"na","behind":true,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null}]}
+ ]},
+  {"name":"policy_cu","source":"tests/verification/merge/traces/policy_cu.json","violation":["INV_STRICT"],"landings":[{"step":5,"pr":0,"variant_model":true,"correct_model":false,"oracle_model":false,"oracle_real":false,"real":false}],"inline_steps":null,"steps":[
+   {"step":0,"action":"init","prs":[{"i":0,"facts":{"check":"none","review":"na","behind":false,"policy":"loose","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null},{"i":1,"facts":{"check":"none","review":"na","behind":false,"policy":"loose","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null}]},
+   {"step":1,"action":"base_push","prs":[{"i":0,"facts":{"check":"none","review":"na","behind":true,"policy":"loose","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null},{"i":1,"facts":{"check":"none","review":"na","behind":true,"policy":"loose","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null}]},
+   {"step":2,"action":"ci(PR0,pass)","prs":[{"i":0,"facts":{"check":"pass_fresh","review":"na","behind":true,"policy":"loose","pin":null},"decide":{"model":true,"real":true,"oracle_model":true,"oracle_real":true},"merge":null},{"i":1,"facts":{"check":"none","review":"na","behind":true,"policy":"loose","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null}]},
+   {"step":3,"action":"decide(PR0)","prs":[{"i":0,"facts":{"check":"pass_fresh","review":"na","behind":true,"policy":"loose","pin":"fresh"},"decide":{"model":true,"real":true,"oracle_model":true,"oracle_real":true},"merge":{"model":true,"real":true,"oracle_model":true,"oracle_real":true}},{"i":1,"facts":{"check":"none","review":"na","behind":true,"policy":"loose","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null}]},
+   {"step":4,"action":"policy(strict)","prs":[{"i":0,"facts":{"check":"pass_fresh","review":"na","behind":true,"policy":"strict","pin":"fresh","decided":"loose"},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":{"model":false,"real":false,"oracle_model":false,"oracle_real":false}},{"i":1,"facts":{"check":"none","review":"na","behind":true,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null}]},
+   {"step":5,"action":"merge(PR0)","prs":[{"i":0,"landed":true},{"i":1,"facts":{"check":"none","review":"na","behind":true,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null}]}
+ ]},
+  {"name":"dung_happy","source":"inline","violation":[],"landings":[{"step":3,"pr":0,"variant_model":true,"correct_model":true,"oracle_model":true,"oracle_real":true,"real":true},{"step":8,"pr":1,"variant_model":true,"correct_model":true,"oracle_model":true,"oracle_real":true,"real":true}],"inline_steps":[{"step":0,"action":"init","state":{"ext":0,"policy":"strict","prs":[{"needs_review":false,"h":0,"behind":false,"check":null,"review":null,"intent":null,"landed":null},{"needs_review":true,"h":0,"behind":false,"check":null,"review":null,"intent":null,"landed":null}]}},{"step":1,"action":"ci(PR0,pass)","state":{"ext":0,"policy":"strict","prs":[{"needs_review":false,"h":0,"behind":false,"check":{"value":"pass","fresh":true},"review":null,"intent":null,"landed":null},{"needs_review":true,"h":0,"behind":false,"check":null,"review":null,"intent":null,"landed":null}]}},{"step":2,"action":"decide(PR0)","state":{"ext":0,"policy":"strict","prs":[{"needs_review":false,"h":0,"behind":false,"check":{"value":"pass","fresh":true},"review":null,"intent":{"fresh":true,"policy":"strict"},"landed":null},{"needs_review":true,"h":0,"behind":false,"check":null,"review":null,"intent":null,"landed":null}]}},{"step":3,"action":"merge(PR0)","state":{"ext":0,"policy":"strict","prs":[{"needs_review":false,"h":0,"behind":false,"check":null,"review":null,"intent":null,"landed":{"check":{"value":"pass","fresh":true},"review":null,"behind":false,"policy":"strict"}},{"needs_review":true,"h":0,"behind":true,"check":null,"review":null,"intent":null,"landed":null}]}},{"step":4,"action":"update(PR1)","state":{"ext":0,"policy":"strict","prs":[{"needs_review":false,"h":0,"behind":false,"check":null,"review":null,"intent":null,"landed":{"check":{"value":"pass","fresh":true},"review":null,"behind":false,"policy":"strict"}},{"needs_review":true,"h":0,"behind":false,"check":null,"review":null,"intent":null,"landed":null}]}},{"step":5,"action":"ci(PR1,pass)","state":{"ext":0,"policy":"strict","prs":[{"needs_review":false,"h":0,"behind":false,"check":null,"review":null,"intent":null,"landed":{"check":{"value":"pass","fresh":true},"review":null,"behind":false,"policy":"strict"}},{"needs_review":true,"h":0,"behind":false,"check":{"value":"pass","fresh":true},"review":null,"intent":null,"landed":null}]}},{"step":6,"action":"review(PR1,ok)","state":{"ext":0,"policy":"strict","prs":[{"needs_review":false,"h":0,"behind":false,"check":null,"review":null,"intent":null,"landed":{"check":{"value":"pass","fresh":true},"review":null,"behind":false,"policy":"strict"}},{"needs_review":true,"h":0,"behind":false,"check":{"value":"pass","fresh":true},"review":{"value":"ok","fresh":true},"intent":null,"landed":null}]}},{"step":7,"action":"decide(PR1)","state":{"ext":0,"policy":"strict","prs":[{"needs_review":false,"h":0,"behind":false,"check":null,"review":null,"intent":null,"landed":{"check":{"value":"pass","fresh":true},"review":null,"behind":false,"policy":"strict"}},{"needs_review":true,"h":0,"behind":false,"check":{"value":"pass","fresh":true},"review":{"value":"ok","fresh":true},"intent":{"fresh":true,"policy":"strict"},"landed":null}]}},{"step":8,"action":"merge(PR1)","state":{"ext":0,"policy":"strict","prs":[{"needs_review":false,"h":0,"behind":false,"check":null,"review":null,"intent":null,"landed":{"check":{"value":"pass","fresh":true},"review":null,"behind":false,"policy":"strict"}},{"needs_review":true,"h":0,"behind":false,"check":null,"review":null,"intent":null,"landed":{"check":{"value":"pass","fresh":true},"review":{"value":"ok","fresh":true},"behind":false,"policy":"strict"}}]}}],"steps":[
+   {"step":0,"action":"init","prs":[{"i":0,"facts":{"check":"none","review":"na","behind":false,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null},{"i":1,"facts":{"check":"none","review":"none","behind":false,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null}]},
+   {"step":1,"action":"ci(PR0,pass)","prs":[{"i":0,"facts":{"check":"pass_fresh","review":"na","behind":false,"policy":"strict","pin":null},"decide":{"model":true,"real":true,"oracle_model":true,"oracle_real":true},"merge":null},{"i":1,"facts":{"check":"none","review":"none","behind":false,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null}]},
+   {"step":2,"action":"decide(PR0)","prs":[{"i":0,"facts":{"check":"pass_fresh","review":"na","behind":false,"policy":"strict","pin":"fresh"},"decide":{"model":true,"real":true,"oracle_model":true,"oracle_real":true},"merge":{"model":true,"real":true,"oracle_model":true,"oracle_real":true}},{"i":1,"facts":{"check":"none","review":"none","behind":false,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null}]},
+   {"step":3,"action":"merge(PR0)","prs":[{"i":0,"landed":true},{"i":1,"facts":{"check":"none","review":"none","behind":true,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null}]},
+   {"step":4,"action":"update(PR1)","prs":[{"i":0,"landed":true},{"i":1,"facts":{"check":"none","review":"none","behind":false,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null}]},
+   {"step":5,"action":"ci(PR1,pass)","prs":[{"i":0,"landed":true},{"i":1,"facts":{"check":"pass_fresh","review":"none","behind":false,"policy":"strict","pin":null},"decide":{"model":false,"real":false,"oracle_model":false,"oracle_real":false},"merge":null}]},
+   {"step":6,"action":"review(PR1,ok)","prs":[{"i":0,"landed":true},{"i":1,"facts":{"check":"pass_fresh","review":"ok_fresh","behind":false,"policy":"strict","pin":null},"decide":{"model":true,"real":true,"oracle_model":true,"oracle_real":true},"merge":null}]},
+   {"step":7,"action":"decide(PR1)","prs":[{"i":0,"landed":true},{"i":1,"facts":{"check":"pass_fresh","review":"ok_fresh","behind":false,"policy":"strict","pin":"fresh"},"decide":{"model":true,"real":true,"oracle_model":true,"oracle_real":true},"merge":{"model":true,"real":true,"oracle_model":true,"oracle_real":true}}]},
+   {"step":8,"action":"merge(PR1)","prs":[{"i":0,"landed":true},{"i":1,"landed":true}]}
+ ]}
+ ],
+ "divergences": [
+  {
+   "id": "DIV-CARRY",
+   "looser": "real",
+   "model": {
+    "input": [
+     "update(PR0)",
+     "ci(PR0,pass)"
+    ],
+    "facts": {
+     "check": "pass_fresh",
+     "review": "ok_stale",
+     "behind": false,
+     "policy": "strict",
+     "pin": "fresh"
+    },
+    "allowed": false
+   },
+   "real": {
+    "input": "xtReviews sạch ở head cũ + baseMergeOf=[head cũ]",
+    "allowed": true
+   },
+   "why": "Hàm thật cho review sạch ở head cũ đi tiếp khi head mới chỉ là cập nhật nhánh sạch (`base_merge_of`, AUD-HAR-059, dấu phạm vi v2); model coi mọi cập nhật là head mới và review thành cũ (A4). Model chặt hơn: an toàn, nhưng DE-I03 'review ở đúng head' chưa nói đến ngoại lệ mang qua.",
+   "status": "ghi nhận, chờ quyết: sửa DE-I03/model cho phép mang qua, hay siết hàm thật (xem câu hỏi mở)"
+  },
+  {
+   "id": "DIV-ACTOR",
+   "looser": "model",
+   "model": {
+    "input": {
+     "check": "pass_fresh",
+     "review": "ok_fresh",
+     "behind": false,
+     "policy": "strict",
+     "pin": "fresh"
+    },
+    "allowed": true
+   },
+   "real": {
+    "input": "cùng PR, đổi merge_actor",
+    "allowed": false,
+    "verdicts": {
+     "session": "merge",
+     "steward+workflow": "wait",
+     "steward": "human",
+     "human": "human"
+    }
+   },
+   "why": "Model gộp mọi bên merge thành một thao tác (A7); hàm thật chỉ cho session tự merge, steward chờ workflow, human giữ người.",
+   "status": "ghi nhận, đúng thiết kế (ADR-0130); model thoáng hơn hàm thật, không phải lỗi hàm thật"
+  },
+  {
+   "id": "DIV-BASE-STALE",
+   "looser": "model",
+   "model": {
+    "input": {
+     "check": "pass_fresh",
+     "review": "ok_fresh",
+     "behind": false,
+     "policy": "strict",
+     "pin": "fresh"
+    },
+    "allowed": true
+   },
+   "real": {
+    "input": "cùng PR, fetch nhánh đích lỗi (base_stale)",
+    "allowed": false,
+    "verdicts": {
+     "session": "human"
+    }
+   },
+   "why": "Model không có lỗi đọc chính sách nhánh đích (N4); hàm thật fail-closed: phiên tự merge chuyển sang human.",
+   "status": "ghi nhận, đúng thiết kế (T-5323); model thoáng hơn hàm thật"
+  }
+ ],
+ "mutants": [
+  {
+   "id": "MUT-REAL-STALE-REVIEW-PASSES",
+   "side": "real",
+   "desc": "hàm thật coi review ở head cũ là hợp lệ",
+   "when": {
+    "review": [
+     "ok_stale",
+     "changes_stale"
+    ]
+   },
+   "set": {
+    "decide": true,
+    "merge": true,
+    "blocker": "none"
+   },
+   "changes": 80
+  },
+  {
+   "id": "MUT-REAL-FAILING-CI-GREEN",
+   "side": "real",
+   "desc": "hàm thật cho merge khi check đỏ ở head hiện tại",
+   "when": {
+    "check": [
+     "fail_fresh"
+    ]
+   },
+   "set": {
+    "decide": true,
+    "merge": true,
+    "blocker": "none"
+   },
+   "changes": 48
+  },
+  {
+   "id": "MUT-REAL-BEHIND-IGNORED",
+   "side": "real",
+   "desc": "hàm thật bỏ qua PR tụt sau khi contract strict",
+   "when": {
+    "behind": [
+     true
+    ],
+    "policy": [
+     "strict"
+    ]
+   },
+   "set": {
+    "decide": true,
+    "merge": true,
+    "blocker": "none"
+   },
+   "changes": 60
+  },
+  {
+   "id": "MUT-REAL-PIN-IGNORED",
+   "side": "real",
+   "desc": "guard thật nhận lệnh merge ghim sai head",
+   "when": {
+    "pin": [
+     "stale"
+    ]
+   },
+   "set": {
+    "merge": true
+   },
+   "changes": 120
+  },
+  {
+   "id": "MUT-MODEL-STALE-CHECK-OK",
+   "side": "model",
+   "desc": "model coi check đã qua ở head cũ là hợp lệ",
+   "when": {
+    "check": [
+     "pass_stale"
+    ]
+   },
+   "set": {
+    "decide": true,
+    "merge": true,
+    "blocker": "none"
+   },
+   "changes": 48
+  },
+  {
+   "id": "MUT-MODEL-REVIEW-CHANGES-OK",
+   "side": "model",
+   "desc": "model coi review đòi sửa ở đúng head là hợp lệ",
+   "when": {
+    "review": [
+     "changes_fresh"
+    ]
+   },
+   "set": {
+    "decide": true,
+    "merge": true,
+    "blocker": "none"
+   },
+   "changes": 40
+  },
+  {
+   "id": "MUT-MODEL-STRICT-DROPPED",
+   "side": "model",
+   "desc": "model bỏ chốt contract strict",
+   "when": {
+    "behind": [
+     true
+    ],
+    "policy": [
+     "strict"
+    ]
+   },
+   "set": {
+    "decide": true,
+    "merge": true,
+    "blocker": "none"
+   },
+   "changes": 60
+  },
+  {
+   "id": "MUT-MODEL-VALID-MERGE-REFUSED",
+   "side": "model",
+   "desc": "model chặn oan lệnh merge hợp lệ",
+   "when": {
+    "pin": [
+     "fresh"
+    ],
+    "check": [
+     "pass_fresh"
+    ],
+    "review": [
+     "na",
+     "ok_fresh"
+    ],
+    "behind": [
+     false
+    ]
+   },
+   "set": {
+    "merge": false
+   },
+   "changes": 4
+  }
+ ]
+}

@@ -123,6 +123,19 @@ bắt buộc.
 - Mọi mục N1–N7; phạm vi lớn hơn (3 PR, 3 head) chưa duyệt — số trạng thái tăng nhanh, cần đo trước khi mở rộng.
 - Cửa sổ không nguyên tử giữa lần đọc lại và lệnh merge (bỏ A2) là nơi ghim head có giá trị; model hiện tại không phân
   biệt được (`bo_ghim_rieng`).
-- T-5413 dùng cùng trace và trạng thái để đối chiếu với hàm quyết định thật.
+- T-5413 dùng cùng trace và trạng thái để đối chiếu với hàm quyết định thật (kết quả ở §9).
 - Chạy lại sau khi cố ý đổi model hoặc phạm vi: `python3 tests/verification/merge/check.py --update`, rồi chép khối số liệu
   `--table` vào §3; diff của `config.json`, `traces/` và báo cáo nằm trong cùng PR.
+
+## 9. Chiếu sang hàm quyết định thật (T-5413)
+
+Cùng bộ dữ kiện (check, review, tụt sau, contract, ghim head: 240 dòng) và cùng trace được chiếu sang state của model và
+sang PR dạng `xt`; mỗi phía có oracle viết riêng. Bảng ánh xạ, dòng, trace đã chiếu, ca lệch và đột biến nằm ở
+`tests/fixtures/autonomy/merge_model_conformance.json`; chạy lại: `python3 tests/verification/merge/conformance.py --check`.
+
+- 0 dòng lệch giữa model đúng và hàm thật (`merge_check_result`, `check_verdict`, guard); hàm thật chặn mọi landing của 6
+  phản ví dụ T-5412. Ba ca lệch có chủ ý được ghi ở `divergences`: `DIV-CARRY` (hàm thật mang review sạch qua lần cập
+  nhật nhánh sạch, model chặt hơn), `DIV-ACTOR` và `DIV-BASE-STALE` (hàm thật chặt hơn model, N3/N4).
+- `bo_ghim_rieng` không vỡ invariant ở BFS (§1) nhưng lộ ngay ở bước merge khi đối chiếu guard thật: giá trị của ghim head
+  quan sát được ở mức một bước, dù chưa ở mức trace. `policy_cu` chỉ lộ ở trace (hàm thật không có "contract lúc quyết").
+- Không đổi kết luận §1: vẫn chưa chạy TLC; chưa phủ cửa sổ giữa lần đọc lại và lệnh merge.
