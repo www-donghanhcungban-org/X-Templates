@@ -1013,6 +1013,7 @@ def install_framework(xt_dir: Path, label: str | None, repo: object = None) -> s
         "xt_parallel.py",
         "xt_checks_rank.py",
         "xt_verify_pool.py",
+        "xt_evidence.py",
         "xt_cost_ingest.py",
         "xt_slots.py",
         "xt_toil.py",

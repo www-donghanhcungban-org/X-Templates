@@ -2501,6 +2501,27 @@
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: đây là chỗ ghim head có giá trị thật nên cần model phân biệt được; giới hạn đang ghi rõ trong báo cáo nên không có khai quá. Không đổi gì ở T-5412, chỉ định hướng task sau (T-5413 chiếu state sang hàm quyết định thực).
 - Đường lùi: Bỏ ghi chú định hướng; model giữ nguyên
 
+### D-821 · 2026-12-12T15:09:08+00:00 · T-5416: bằng chứng evidence đời cũ (thiếu trường v2) ở bước tick xử lý thế nào?
+
+- Phương án: (1) Vẫn cho tick, loop verify chạy lại Gate (loop verify --all trước done đã chạy lại mọi Gate) · (2) Bắt loop record lại mới được tick
+- Chọn: Vẫn cho tick, loop verify chạy lại Gate (loop verify --all trước done đã chạy lại mọi Gate)
+- Lý do (tiêu chí chất lượng cuối): Phương án 2 chặt hơn nhưng làm đỏ nhiều fixture viết tay ngoài files và buộc mọi vòng đang chạy record lại. Phương án 1 vẫn fail-closed ở cổng done vì verify --all chạy lại mọi Gate; evidence lạ, sai task, sai revision, nguồn symlink thì không được nhận.
+- Đường lùi: Đổi _verdict_task đòi schema 2 và sửa các fixture test_xt_loop tương ứng
+
+### D-822 · 2026-12-12T15:09:10+00:00 · T-5416: merge_decision khi PR thiếu headRefOid trả gì?
+
+- Phương án: (1) wait (đọc lại PR, dữ liệu gh có thể thiếu tạm thời) · (2) human
+- Chọn: wait (đọc lại PR, dữ liệu gh có thể thiếu tạm thời)
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: trước đó máy ra lệnh --match-head-commit rỗng (tái hiện bằng probe), nay không merge khi thiếu head; wait không bao giờ cho merge, tự hết khi gh trả đủ dữ liệu, không kéo người vào việc thoáng qua.
+- Đường lùi: Đổi nhánh thiếu head sang verdict human ở merge_decision
+
+### D-823 · 2026-12-12T15:09:11+00:00 · T-5416: xt_evidence.py nạp tuỳ chọn (addon) hay bắt buộc import?
+
+- Phương án: (1) addon: bản cài tối giản thiếu xt_evidence.py giữ luật cũ · (2) Bắt buộc import, sửa danh sách chép mô-đun ở test_hooks, test_loop_wait, test_hook_precompact_output
+- Chọn: addon: bản cài tối giản thiếu xt_evidence.py giữ luật cũ
+- Lý do (tiêu chí chất lượng cuối): Cách 2 cần sửa test ngoài files của task; cách 1 giữ lát nhỏ, đảo ngược được, bản cài đủ mô-đun luôn có xt_evidence (install.py và xt_pack.py đã thêm). Nâng lên import bắt buộc làm ở task sau.
+- Đường lùi: Đổi addon thành import đầu tệp và thêm xt_evidence vào danh sách chép của ba test
+
 ### D-825 · 2026-12-12T15:35:27+00:00 · T-5413: DIV-CARRY — SPEC DE-I03 nói review đúng head, nhưng hàm thật cho review sạch ở head cũ đi tiếp khi head mới chỉ là cập nhật nhánh sạch (AUD-HAR-059). Xử lý thế nào?
 
 - Phương án: (1) Giữ hàm thật; sửa SPEC DE-I03 và thêm biến thể carry vào model ở task sau (ghi hàng AUD 🟢 mở) · (2) Siết hàm thật, bỏ mang qua (thêm một vòng review sau mỗi lần cập nhật nhánh, đảo ngược AUD-HAR-059) · (3) Giữ nguyên, chỉ ghi nhận ca lệch
