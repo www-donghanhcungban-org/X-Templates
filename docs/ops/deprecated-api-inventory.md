@@ -8,16 +8,16 @@
 ## 1. Kết luận
 
 **Không có ứng viên xoá cơ học (`safe` = 0), nên không thử refactor nào.** T-5406 kết thúc bằng inventory có chứng cứ.
-Lý do không tự xoá: 22 ứng viên `test-only` đều là hợp đồng/API công khai chỉ có test chạm tới (cần người quyết định
+Lý do không tự xoá: 23 ứng viên `test-only` đều là hợp đồng/API công khai chỉ có test chạm tới (cần người quyết định
 giữ, nối vào lệnh hay xoá cùng test), và các tệp cần sửa (`scripts/xt.py`, `xt_parallel.py`, `xt_checks*`, `guard.py`)
 nằm ngoài `files:` của task. Đợt xoá mã chết trước (D-809, #1190) đã lấy hết phần không có người gọi.
 
 - **Mốc:** `origin/main` `8d9f815b` (#1197) cộng mô-đun mới; CPython 3.15.2; 2026-12-12.
 - **Lệnh:** `python3 scripts/xt_eng/dead_code.py report` (văn bản) hoặc `… report --json` → exit 0; hai lần `--json` liên tiếp
   trùng byte.
-- **Quy mô:** 81 tệp `.py` (dưới `scripts/` và `.claude/hooks/`), 7 618 định nghĩa cấp mô-đun (`def`, `class`, hằng IN HOA).
-- **Ứng viên xoá:** 22 (`safe` 0, `dynamic-risk` 0, `test-only` 22). **Giữ vì caller động:** 34. Giữ vì decorator: 0.
-  Tra cứu động: 19 vị trí. Entrypoint: 15. Tệp mồ côi: 0. API đánh dấu lỗi thời: 0 thật (5 lần khớp từ khoá, xem §5).
+- **Quy mô:** 81 tệp `.py` (dưới `scripts/` và `.claude/hooks/`), 7 629 định nghĩa cấp mô-đun (`def`, `class`, hằng IN HOA).
+- **Ứng viên xoá:** 23 (`safe` 0, `dynamic-risk` 0, `test-only` 23). **Giữ vì caller động:** 34. Giữ vì decorator: 0.
+  Tra cứu động: 23 vị trí (số đo sau khi gộp T-5419; trước đó 19). Entrypoint: 15. Tệp mồ côi: 0. API đánh dấu lỗi thời: 0 thật (5 lần khớp từ khoá, xem §5).
 
 ## 2. Cách phân loại (khớp theo tên, thận trọng)
 
@@ -27,7 +27,7 @@ chính nó ở cùng tệp, không có hằng chuỗi/đoạn mã trong chuỗi 
 thận trọng hơn, không nới. Không tính dây chuyền (hàm chỉ được gọi bởi hàm `safe` khác vẫn `used` cho tới khi xoá lượt đầu).
 Docstring không tính là nơi gọi. Chi tiết và ranh giới: docstring của mô-đun.
 
-## 3. 22 ứng viên `test-only` (chỉ test dùng; cần người quyết)
+## 3. 23 ứng viên `test-only` (chỉ test dùng; cần người quyết)
 
 Mỗi dòng tái hiện bằng `grep -rnw <tên> scripts .claude/hooks xt.yaml .github`: chỉ ra định nghĩa và lời văn
 (docstring/ghi chú), không có lời gọi production.
@@ -37,6 +37,7 @@ Mỗi dòng tái hiện bằng `grep -rnw <tên> scripts .claude/hooks xt.yaml .
 | `scripts/xt.py:15166 subject_fingerprint` | grep: định nghĩa + 1 docstring; bản có gạch dưới `_subject_fingerprint` là bản đang chạy; test `test_release_contract`, `test_release_signoff` gọi | (a) giữ làm cổng công khai cho test, (b) đổi test sang `_subject_fingerprint` rồi xoá |
 | `scripts/xt.py:19958 perf_load` | grep: định nghĩa + 1 docstring (`perf_samples`, dòng 19971); `tests/test_perf.py` gọi | như trên |
 | `scripts/xt_checks_rank.py:181 suite_workflows` | grep: định nghĩa + docstring của `shared_suites` (dòng 144) nói chỉ gọi khi có ≥ 2 check suite, nhưng không có nơi gọi; `tests/test_merge.py` gọi | (a) nối vào đường xếp hạng check, (b) xoá cùng test |
+| `scripts/xt_pack.py:217 unclassified` | thêm ở T-5419 (#1199): phép kiểm lúc test cây `scripts/` đã phân loại artefact/repo-khung; chỉ `tests/test_pack.py` và `tests/test_reproducibility.py` gọi, có chủ ý | giữ (hợp đồng test, D-815) |
 | `scripts/xt_parallel.py:148 note_pr` | grep: định nghĩa + 3 lời văn (docstring dòng 9, 262, thông báo lỗi dòng 271 bảo "gọi lại note_pr"); **không có nơi nào gọi** ngoài `tests/test_shared_files.py` | **hở nối dây, không phải mã chết**: kiểm S-420 giả định worker gọi `note_pr` khi mở PR; trả về chủ worker (PLAN-guard-split/T-3853) quyết nối hay bỏ |
 | `.claude/hooks/guard.py:25169 DANGER_MARKERS` | grep: chỉ dòng định nghĩa; `tests/test_hooks.py` đọc | (a) giữ, (b) test tự dựng `tuple(m for m, _ in REASON_CODES)` rồi xoá |
 | 17 hằng `HELP` ở `scripts/xt_checks/kind_*.py` (`ac_trace credits dedup_leak design_evidence design_outcome eval_evidence eval_report i18n llms_txt motion nfc pii_vn sbom srm tokens trace vex`) | `scripts/xt_checks/__init__.py` dòng 1-3 ghi `HELP` là một phần hợp đồng của module loại kiểm; `grep -rn "\.HELP\|\"HELP\"" scripts` rỗng; `tests/test_static_check.py:53` khẳng định `module.HELP` có | (a) giữ như hợp đồng test-only, (b) in `HELP` ở `xt.py static-check --help` rồi nó hết là test-only |
