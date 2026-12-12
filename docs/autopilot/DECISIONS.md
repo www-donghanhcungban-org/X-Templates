@@ -2472,3 +2472,10 @@
 - Chọn: (1) ghi hàng audit 🟠 mở + sửa ở PR riêng ngay sau T-5408 (trạng thái lạ → not_run, 4 ca đỏ vào rollup.json/pr.json); (2) ghi 🟢 mở, không đổi hành vi JSON trong lát này
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn trước: cổng merge fail-open với trạng thái lạ là cách hiểu lỏng; sửa là cách hiểu chặt hơn và nhỏ. Giữ lát T-5408 chỉ-test (không đổi mã sản xuất, đảo ngược được) nên tách PR riêng; GitHub ruleset vẫn chặn phía server nên 🟠 chứ không 🔴. (2) JSON tự mâu thuẫn nhưng guard chỉ đọc verdict, đổi hành vi cần sửa test T-5407 nên ghi 🟢.
 - Đường lùi: Revert PR T-5408 (chỉ test/corpus); hai hàng sổ đổi trạng thái sang chấp nhận có hạn kèm lý do
+
+### D-817 · 2026-12-12T10:18:16+00:00 · T-5406: kiểm kê có 22 ứng viên chỉ còn test gọi (subject_fingerprint, perf_load, suite_workflows, note_pr, DANGER_MARKERS, 17 HELP ở xt_checks/kind_*), 0 ứng viên xoá cơ học an toàn. Xoá, giữ hay mở files sang xt.py/guard.py/xt_checks để thử refactor?
+
+- Phương án: (1) Kết thúc bằng inventory có chứng cứ (chế độ báo cáo), không xoá gì; ghi note_pr (docstring bảo worker gọi nhưng không ai gọi) là 🟢 mở vì là hở nối dây chứ không phải mã chết · (2) Mở files sang xt.py/xt_parallel.py/guard.py/xt_checks* và xoá các ứng viên test-only cùng assert · (3) Ghi chấp nhận có hạn cả 22
+- Chọn: Kết thúc bằng inventory có chứng cứ (chế độ báo cáo), không xoá gì; ghi note_pr (docstring bảo worker gọi nhưng không ai gọi) là 🟢 mở vì là hở nối dây chứ không phải mã chết
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn trước: PLAN cho phép kết thúc bằng inventory khi chưa có ứng viên đủ an toàn; test-only là hợp đồng công khai có thể có người dùng ngoài repo (subject_fingerprint, perf_load) nên xoá là cách hiểu lỏng. Ba tệp đích gồm guard.py ở trần dòng và xt.py ở trần 23.626, không nên chạm cho lợi ích nhỏ. Giữ đường lùi: chỉ thêm mô-đun báo cáo. note_pr cần quyết riêng với chủ worker (PLAN-guard-split).
+- Đường lùi: Revert PR T-5406 (mô-đun xt_eng/dead_code.py, test, inventory; không đổi mã sản xuất)
