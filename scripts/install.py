@@ -998,6 +998,7 @@ def install_framework(xt_dir: Path, label: str | None, repo: object = None) -> s
         "xt_shard.py",
         "xt_merge_queue.py",
         "xt_merge_actor.py",
+        "xt_policy_types.py",
         "xt_review_ceiling.py",
         "xt_review_claim.py",
         "xt_tiers.py",
