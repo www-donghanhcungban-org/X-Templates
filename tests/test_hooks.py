@@ -12791,10 +12791,10 @@ class GuardReview487DebtTest(_GuardDebtCase):
         """`=` không còn tách cụm không chỉ chữ: token gh từ chối/bỏ qua (`-4=d`, `-test.=d`) tính là có `-d` — chặt hơn."""
         for a in ("-4=d", "-test.=d", "-d=false", "-dRo/r"):
             with self.subTest(a):
-                self.assertTrue(self.g._gh_close_short_deletes(a))
+                self.assertTrue(self.g._gh_short_has(a, "d", "cR"))  # `gh pr close`: `c`, `R` ăn giá trị
         for a in ("-c=-d", "-Ro/r-d", "-c.d", "-4c=d"):
             with self.subTest(a):
-                self.assertFalse(self.g._gh_close_short_deletes(a))
+                self.assertFalse(self.g._gh_short_has(a, "d", "cR"))
 
 
 class GuardReview488DebtTest(_GuardDebtCase):
@@ -15738,7 +15738,7 @@ class GuardGateNamesTest(unittest.TestCase):
         # So bằng basename của ĐƯỜNG DẪN (tệp sổ, `.git`) hay tên hàm thư viện khi đọc mã trình thông dịch
         # (`_exec_argv`): không phải tên lệnh
         cls.not_heads = {".git", "create_subprocess_exec", *cls.g.NODE_FILE_EXEC, *cls.g.EVIDENCE_NAMES}
-        cls.not_heads |= set(cls.g.LEDGER_DIR_PARTS)
+        cls.not_heads |= set(cls.g.STAGE_LEDGER.split("/")[:-1])  # thư mục tệp sổ: `docs`, `autopilot`
         cls.names = names - cls.not_heads
         cls.base = {"git", "gh", "eval", "source"} | cls.g.SHELLS | cls.g.WRAPPERS
 
