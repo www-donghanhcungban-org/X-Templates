@@ -2437,3 +2437,17 @@
 - Chọn: Trần 50 USD, một biến (đường context T-5505), cohort 2 task lớp vừa, tối đa 4 lượt (~38 USD); kết luận luôn 'chưa đủ dữ kiện' vì dưới 6 cặp, chỉ đo khả thi và chi phí thật mỗi lượt
 - Lý do (tiêu chí chất lượng cuối): Chủ repo chọn trần 50 USD và giao hướng thu hẹp cho phiên chính. Đúng và an toàn trước: không để benchmark tuyên bố thắng trên 2 cặp, nên thêm sàn MIN_PAIRS=6 khiến kết luận pilot luôn là chưa đủ dữ kiện, không bao giờ 'đạt'. Phương án hai đốt 50 USD cho lịch bị cắt giữa chừng; một biến, 2 task cho số đo USD/lượt thật và kiểm tra bộ chạy hoạt động, đủ làm đầu vào cho pilot XCE và cho quyết định có đáng chi 150 USD hay không. CE-08 vẫn giữ mặc định cũ; D-802 vẫn khoá chạy thật, chưa mở. Chạy thật vẫn cần manifest chủ duyệt.
 - Đường lùi: Đặt lại CAP_USD=150, QUOTA 3/3/2, bỏ PILOT_VARIANTS và MIN_PAIRS trong scripts/xt_eng/paired_bench.py rồi sinh lại docs/ops/COST-BENCH.md; không có dữ liệu nào để lùi
+
+### D-812 · 2026-12-12T00:19:46+00:00 · T-5407: mô-đun mới xt_policy_types nhập trong thân on_check hay ở đầu xt_merge_actor.py? Nhập ở đầu làm đỏ các test chép một vài mô-đun (tests/test_hooks, test_loop_wait, test_hook_precompact_output), nằm ngoài files của task
+
+- Phương án: (1) Giữ nhập trong thân hàm; bản cài thiếu xt_policy_types chỉ lỗi khi merge-check gặp verdict merge (không bao giờ cho merge nhầm), ghi nợ chuyển lên đầu tệp · (2) Chuyển lên đầu tệp và sửa các test ngoài phạm vi files
+- Chọn: Giữ nhập trong thân hàm; bản cài thiếu xt_policy_types chỉ lỗi khi merge-check gặp verdict merge (không bao giờ cho merge nhầm), ghi nợ chuyển lên đầu tệp
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: lỗi chỉ làm merge-check thất bại (fail-closed: guard đọc stdout rỗng thành `lỗi` rồi `ask`), không đổi verdict; cài đúng luôn có đủ hai tệp (install.py và xt_pack.py đã thêm, test_pack kiểm khớp). Giữ phạm vi task nhỏ, đảo ngược được; nâng lên đầu tệp là việc riêng kèm sửa các test chép mô-đun. Rà độc lập (opus, xhigh) đã tái hiện bản cài thiếu mô-đun và xác nhận không nơi nào nuốt lỗi rồi cho merge.
+- Đường lùi: Chuyển import lên đầu xt_merge_actor.py và thêm xt_policy_types vào danh sách chép của các test
+
+### D-813 · 2026-12-12T01:32:10+00:00 · T-5404: PLAN nói 'ranh giới domain/policy/I/O đã duyệt' nhưng repo không có tài liệu nào liệt kê ranh giới đó, và import_graph.py baseline sẽ xoá ba khoá boundary_* khỏi architecture-baseline.json. Chốt vùng/luật và xử lý baseline thế nào?
+
+- Phương án: (1) Giữ hai luật seed executor đặt (B-ENTRY: không tệp nào import ngược scripts/xt.py theo ADR-0090, 10 ngoại lệ có chủ/lý do/điều kiện xoá; B-POLICY-IO: nhóm merge/review-ceiling không import deploy/release_ops/ops_setup/field, 0 vi phạm), SPEC §8 ghi đề xuất; chế độ báo cáo; sửa import_graph baseline giữ khoá boundary_* ở T-5423 · (2) Chờ chủ duyệt danh sách vùng/luật trước khi nhận T-5404
+- Chọn: Giữ hai luật seed executor đặt, SPEC §8 ghi đề xuất; chế độ báo cáo; sửa import_graph baseline giữ khoá boundary_* ở T-5423
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: chế độ báo cáo, chưa nối cổng (T-5423 mới nối) nên luật sai chỉ cho báo cáo sai, không chặn ai; hai luật đo được từ ADR-0090 và ranh giới nhóm merge hiện 0 vi phạm. Chờ chủ làm dừng cả chương trình trong khi sửa luật chỉ là sửa JSON, đảo ngược được. Rủi ro xoá khoá boundary_* được che vì boundaries check thoát 2 khi thiếu khoá và SPEC §8 ghi giới hạn; sửa gốc ở T-5423 trước khi nối cổng.
+- Đường lùi: Revert PR T-5404; hoặc sửa boundary_zones/boundary_rules trong architecture-baseline.json, không đổi mã
