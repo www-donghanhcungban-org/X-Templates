@@ -184,5 +184,11 @@ def file_blocks(root: Path, rel: str) -> tuple[bytes, list[Block]] | None:
     """(byte tệp, block theo thứ tự nguồn) của tệp đủ điều kiện; không đủ điều kiện hay không phân tích được → None.
     Tệp hợp lệ nhưng không có định nghĩa nào → `(data, [])`."""
     data = read_source(root, rel)
-    tree = None if data is None else _parse(data)
-    return None if data is None or tree is None else (data, _blocks_of(tree, rel, data))
+    blocks = None if data is None else blocks_from(rel, data)
+    return None if data is None or blocks is None else (data, blocks)
+
+
+def blocks_from(path: str, data: bytes) -> list[Block] | None:
+    """Block của byte đã đọc (qua `read_source`); không phân tích được → None, khác với tệp hợp lệ không có định nghĩa → []."""
+    tree = _parse(data)
+    return None if tree is None else _blocks_of(tree, path, data)
