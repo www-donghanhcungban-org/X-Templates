@@ -2724,3 +2724,10 @@
 - Chọn: Tiếp P1 có điểm dừng cứng: làm T-5517 (đồ thị import một bước) trước; nếu recall-any ở 8k/eval không tăng ≥ 0,15 so với B2 hiện tại (0,25) thì dừng P1/P2, giữ Explore, đóng T-5518/5520/5521/5522
 - Lý do (tiêu chí chất lượng cuối): Số đo thật: recall-any B2 0,25 = A0 0,25, full 0,22 so 0 và nguồn khớp 100 % — chưa đạt mốc 0,90/0,80 nên không mở pilot (tiêu chí 1: đúng, an toàn); dừng ngay bỏ phí hướng đồ thị chưa thử, nhưng cho P1 chạy vô hạn thì tốn; điểm dừng cứng giữ đường lùi (tiêu chí 2). Pack ở 8k hầu hết partial và lớp ci gần 0 là chỗ T-5517 nhắm tới.
 - Đường lùi: Bỏ xt_context khỏi vòng đo: cờ --retrieve chưa nối, không đổi hành vi nào khác; đóng T-5517…T-5522 bằng loop defer
+
+### D-853 · 2026-12-13T13:18:38+00:00 · T-5517: đồ thị một bước không nâng recall (G-co-3 chọn theo tune: eval 0,22 so B2 0,25) — dừng P1/P2 như điểm dừng D-852 hay thử thêm?
+
+- Phương án: (1) Dừng P1/P2 theo D-852: defer T-5518, T-5519, T-5520, T-5521, T-5522, T-5523; giữ Explore, không mở pilot trả phí; giữ mã xt_context và báo cáo làm bằng chứng · (2) Thử thêm tín hiệu (call graph, đồng thay đổi có trọng số, thay BM25) cho tới khi có lợi · (3) Mở pilot trả phí với cấu hình B2 hiện có
+- Chọn: Dừng P1/P2 theo D-852: defer T-5518, T-5519, T-5520, T-5521, T-5522, T-5523; giữ Explore, không mở pilot trả phí; giữ mã xt_context và báo cáo làm bằng chứng
+- Lý do (tiêu chí chất lượng cuối): Số đo: lợi −0,04 (cần ≥ +0,15); import một bước không thêm tệp nhãn nào (trần tệp 54 → 54), đồng thay đổi có trần 78/79 nhưng recall block không tăng vì nút thắt là chọn block trong tệp (tệp đã có 54/79, block chỉ 20/79). Điểm dừng đã tự đặt trước ở D-852 (tiêu chí 1: đúng và an toàn; không đổi tiêu chí sau khi thấy số). Thử thêm là chạy theo số đo tune đã thấy lệch khỏi eval (quá khớp), pilot trả phí chưa đạt mốc 0,90/0,80 và chưa có phê duyệt riêng. Mở lại chỉ khi có ranker cấp block do chủ duyệt (T-5520) hoặc bộ dữ liệu mới.
+- Đường lùi: Bỏ defer: mở lại từng task từ PLAN; mã graph.py, search scope và pack expand tắt mặc định nên không ảnh hưởng gì khác

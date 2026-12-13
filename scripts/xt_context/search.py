@@ -14,7 +14,7 @@ import math
 import re
 import sqlite3
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 from typing import Final
 
@@ -160,8 +160,12 @@ def rank_scores(corpus: Corpus, scores: dict[int, float], query: Sequence[str], 
     return [Hit(corpus.recs[i], scores[i], _matched(corpus.recs[i], query), n + 1) for n, i in enumerate(order[:limit])]
 
 
-def lexical(index: ix.Index, text: str, limit: int = 20, backend: str = "auto") -> Result:
-    """BM25 trên `text` (đã tách token). `backend`: `auto` (FTS5 nếu có, không thì stdlib), `fts5`, `bm25`."""
+def lexical(
+    index: ix.Index, text: str, limit: int = 20, backend: str = "auto", scope: Collection[str] | None = None
+) -> Result:
+    """BM25 trên `text` (đã tách token). `backend`: `auto` (FTS5 nếu có, không thì stdlib), `fts5`, `bm25`.
+
+    `scope` (đường dẫn) giới hạn ứng viên vào các tệp đó; điểm vẫn tính trên cả index nên không đổi so với khi không giới hạn."""
     query = tk.query_terms(text)
     if not query:
         return Result("none", "truy vấn không có token dùng được", [])
@@ -169,6 +173,8 @@ def lexical(index: ix.Index, text: str, limit: int = 20, backend: str = "auto") 
     if not corpus.recs:
         return Result("none", "index không có block nào", [])
     used, reason, scores = score_with(corpus, query, backend)
+    if scope is not None:
+        scores = {i: s for i, s in scores.items() if corpus.recs[i].path in scope}
     return Result(used, reason, rank_scores(corpus, scores, query, limit))
 
 

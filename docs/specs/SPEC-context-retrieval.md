@@ -235,6 +235,27 @@ báo cáo `docs/ops/XCE-OFFLINE.md` (máy sinh, không sửa tay). 0 USD: không
   `offline.json`, báo cáo Markdown bằng đúng `render_md(offline.json)`. Sinh lại cần lịch sử git đầy đủ và CPython ≥ 3.14 (bộ dữ liệu
   có cú pháp 3.14; trên 3.13 `check` baseline lệch ở A0 XCE-R03 — có sẵn từ trước).
 
+### 2.17 Tín hiệu đồ thị một bước (T-5517)
+Mã: `scripts/xt_context/graph.py` (hàm thuần: `parse_log`, `cochange_neighbours`, `import_neighbours`, `merge`), `search.lexical(scope=)`,
+`pack.pack_index(expand=, policy=)`; nhánh đo `G-<tín hiệu>-<k>` trong `retrieval_report.py`. Tắt `expand` thì kết quả **y nguyên** (B2).
+- **Tín hiệu** (mỗi tín hiệu cho `{tệp lân cận: lý do}` của tệp hạt giống = tệp của 10 hit đầu): `imp` = import một bước qua cạnh **chắc**
+  (`static`, đồ thị T-5403; `deferred`/`optional`/`typing`/`dynamic` và import chưa giải được bị loại, cả hai chiều); `co` = tệp
+  `.py` từng đổi cùng commit trong 400 commit gần nhất **trước** snapshot (bỏ commit > 30 tệp `.py` và commit một tệp); `both` = hợp.
+  Tối đa k ∈ {3, 5, 10} tệp lân cận mỗi hạt giống, hoà thì theo tên. Không dựng parser mới (T-5403 đã có); đồ thị call/test chưa làm vì
+  trần mức tệp của import đã bằng 0 (dưới).
+- **Ghép**: block khớp truy vấn (BM25 trên cả index, lọc theo tệp lân cận, tối đa 20) ghép vào danh sách hit theo `interleave` (xen kẽ
+  1:1) hoặc `append` (sau 60 hit chính; ở 8k không bao giờ vào kịp budget nên trùng B2 — thăm dò, không đưa vào báo cáo).
+- **Clone nông / lịch sử thiếu**: `git log` không đọc được SHA thì bảng đồng thay đổi rỗng và nhánh G = B2; không bao giờ lỗi. Số
+  commit đọc/dùng được/bỏ ghi trong báo cáo.
+- **Quy trình chọn**: chọn cấu hình theo recall-any ở 8k trên tập `tune` (hoà: đứng trước), đo lợi so với B2 trên `eval`; điểm dừng
+  D-852: lợi < 0,15 → `stop-p1` (dừng P1/P2, giữ Explore, không mở pilot).
+- **Kết quả** (8k): `G-imp-*` 18/79 (0,23) < B2 20/79 (0,25) trên eval; `G-co-*`/`G-both-*` tốt hơn B2 trên tune (16–17/82 so 13/82) nhưng
+  **kém hơn** trên eval (16–17/79); cấu hình chọn `G-co-3`: lợi −0,04 → **dừng P1/P2** (D-853).
+- **Chẩn đoán** (trần mức tệp): tệp của nhãn nằm trong hạt giống ở 54/79 (eval) nhưng recall block chỉ 20/79; import một bước không thêm tệp
+  nhãn nào (54 → 54); đồng thay đổi đưa trần lên 78/79 nhưng kéo thêm ~8 tệp mỗi task, và BM25 không chọn được đúng block trong các tệp
+  đó. Nút thắt là **chọn block trong tệp**, không phải tìm tệp; đồ thị không giải được. Hướng còn lại (ranker cấp block) cần model và
+  tiền thật, ngoài phạm vi P1 ngoại tuyến.
+
 ## 3. Ca biên (Given/When/Then)
 - Given query của task chứa SHA commit sửa của chính nó, When `check`, Then báo lộ diff tương lai.
 - Given query `fix` không còn nguyên văn ở PLAN của snapshot, Then báo lộ tương lai.
