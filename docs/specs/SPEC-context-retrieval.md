@@ -140,7 +140,33 @@ trên **byte** của tệp (không phải `xt_guard_profile.parse_python`, vốn
   vốn chỉ xét tên tệp); không quá `MAX_BYTES` (2 000 000, vượt là bỏ cả tệp, không cắt); UTF-8, không NUL, không CR đơn lẻ.
   Tệp bị loại hay không phân tích được trả `None`: không block, không metadata, không lỗi ném ra, không đường dẫn tuyệt đối.
   Tệp hợp lệ không có định nghĩa nào trả `(byte, [])`, khác với bị loại.
-- Chưa làm ở lát này (thuộc T-5514/T-5515): phạm vi thư mục quét, index, đóng gói theo budget, CLI.
+- Chưa làm ở lát này (thuộc T-5515): phạm vi thư mục quét mặc định của CLI, đóng gói theo budget, nối CLI.
+
+### 2.14 Index, exact và lexical (T-5514)
+Mã: `scripts/xt_context/{tokens,index,search}.py`. Chỉ đọc, 0 USD, không mạng.
+- **Index theo băm nội dung.** Mỗi lần dựng/làm mới đọc và băm (sha256) mọi tệp `.py` đủ điều kiện (§2.13) và chỉ phân tích
+  lại tệp có băm đổi; `mtime` không bao giờ được tin, nên bản sửa cùng kích thước cùng `mtime` vẫn bị thấy. Tệp đã xoá khỏi
+  đĩa nhưng còn trong `git ls-files` bị loại (`rejected`); đổi tên là đường dẫn mới cùng băm tệp. Danh sách tệp: `git ls-files
+  --cached --others --exclude-standard` (biến `GIT_*` bị bỏ), không phải repo/git lỗi → duyệt cây, bỏ symlink và `.git`,
+  `__pycache__`, `node_modules`, `.venv`. Tối đa 20 000 tệp (phần dư đếm ở `over_cap`). `digest` = sha256 các cặp (đường dẫn,
+  băm tệp) đã sắp: hai index cùng `digest` có cùng nội dung. `stats`: `files`, `blocks`, `parsed`, `reused`, `rejected`,
+  `removed`, `over_cap`.
+- **Token** (`tokens.py`): mỗi từ ứng viên cho cả phần (`parse`, `blocks`, `003`) lẫn tên ghép (`parseblocks`, `basegate003`,
+  `t5514`); camelCase, `snake_case`, `ID-có-gạch-nối` và `a.b` đều tách; chỉ `[a-z0-9]`, ≥ 2 ký tự, bỏ từ dừng của Python; cùng
+  bộ tách cho tài liệu và truy vấn. Ba trường mỗi block: `symbol` (trọng số 3), `path`, `body`.
+- **Exact** (`exact`): khớp từng ký tự, phân biệt hoa thường, theo `path::Lớp.method` (`key`), `Lớp.method` (`symbol`) hoặc
+  đuôi (`suffix`, gồm tên trần của method). Trùng tên giữa mô-đun trả mọi ứng viên theo thứ tự lớp khớp, đường dẫn, dòng và
+  đặt `ambiguous`; không tự chọn một.
+- **Lexical** (`lexical`): BM25 (`k1` 1,2, `b` 0,75) tính bằng `fts5` (bm25() của SQLite, cột `symbol`/`path`/`body` trọng số
+  3/1/1) hoặc `bm25` (stdlib thuần, cùng công thức: độ dài = tổng token mọi trường, tần suất có trọng số, idf ≤ 0 → 1e-6).
+  Kết quả ghi `backend` thật sự dùng và lý do; SQLite không dựng được bảng FTS5 thì tự dùng `bm25` và nói rõ. Hoà điểm (làm
+  tròn 9 chữ số) xếp theo đường dẫn rồi dòng. Trên repo này hai backend cho **cùng điểm và cùng thứ tự** (test so từng cặp).
+- `search` = exact cho các symbol được chỉ định (`identifiers(text)` gợi ý tên có dạng mã: trong dấu huyền, có `_`/`.`/`::`
+  hay chữ hoa giữa từ) rồi lexical cho phần còn lại, không lặp block; `backend` dạng `exact+fts5`/`exact+bm25`/`exact+none`.
+- **Số đo thô** (máy 4 CPU, Python 3.13.18, 385 tệp, 16 890 block gồm test): dựng nguội 8,4 giây; làm mới ấm 0,04 giây (385
+  tệp dùng lại); một truy vấn lexical 0,86 giây (`bm25`) và 1,44 giây (`fts5`) vì kho đảo/bảng FTS5 dựng lại mỗi lần gọi. Đây là
+  số tham khảo của lát này, không phải kết luận; T-5516 đo lại có manifest và quyết backend mặc định theo số, cùng việc có nên
+  giữ kho đảo giữa các lần gọi.
 
 ## 3. Ca biên (Given/When/Then)
 - Given query của task chứa SHA commit sửa của chính nó, When `check`, Then báo lộ diff tương lai.
