@@ -16,7 +16,7 @@
 2. Chạy CE-07 theo D-849 (`paired_bench manifest` → `run`, trần 150 USD), rồi T-5511 quyết lại từ số thật và T-5425 xét lại việc rút gọn hướng dẫn (D-845).
 3. **Hạn 2026-12-15**: khoảng 27 hàng chấp nhận có hạn trong `docs/ops/AUDIT-STATUS.md` (`grep "hạn: 2026-12-15"`); 2026-12-31 (nợ 🟢 nhiều mục, AUD-HAR-928); **2027-01-21** (AUD-HAR-927/929, xét lại guard, sandbox Bash opt-in D-331/D-332, AUD-SEC-406/931/943/955/965). Chờ người: T-5275, T-5269/5270 (≥ 2026-12-18), T-5218, T-4007, `XT_STEWARD_TOKEN`, Dependabot security updates (RUNBOOK-PR-STEWARD §1).
 4. Dọn worktree phụ đã merge (chỉ của mình: `t55*`, `t53*`, `tstamp*`, `tce*`, `trel`, `tprog`…) và thư mục tạm `/tmp/xt-review-*`, `/tmp/xt-sim-slots` bằng `xt.py tmp-clean` khi được phép.
-5. Giữ cổng: C901 ≤ 10, `mypy --strict`, coverage dòng + nhánh 100 %, `changelog-check`, trần byte (ADR-0043); `scripts/xt.py` 23.620 dòng, trần 23.626 (mã mới ở mô-đun riêng); không `noqa`/`type: ignore`/pragma; nới trần chỉ bằng ADR.
+5. Treo: thêm `scripts/xt_context` vào `typecheck` (xt.yaml) — cổng đầy đủ >1200 giây (hạn hook) trên 4 CPU, làm ở máy nhiều nhân. Giữ cổng: C901 ≤ 10, `mypy --strict`, coverage dòng + nhánh 100 %, `changelog-check`, trần byte (ADR-0043); `scripts/xt.py` 23.620 dòng, trần 23.626 (mã mới ở mô-đun riêng); không `noqa`/`type: ignore`/pragma; nới trần chỉ bằng ADR.
 
 ## Quyết định
 > Chi tiết ở `docs/adr/` và `docs/autopilot/DECISIONS.md` (D-NNN); ở đây chỉ giữ điều chưa có nhà khác.
