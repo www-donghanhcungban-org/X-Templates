@@ -267,7 +267,8 @@ class ChangedPathsTest(unittest.TestCase):
                 self.assertIn("không lấy được tệp đổi", why)
 
     def test_real_git_diff_in_a_temporary_repository(self) -> None:
-        tmp = Path(tempfile.mkdtemp())
+        tmp = Path(tempfile.mkdtemp(prefix="xt-gate-"))
+        self.addCleanup(shutil.rmtree, tmp, True)
         run = ["git", "-C", str(tmp), "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
         subprocess.run(["git", "init", "-q", str(tmp)], check=True)
         (tmp / "a.md").write_text("1\n", encoding="utf-8")
