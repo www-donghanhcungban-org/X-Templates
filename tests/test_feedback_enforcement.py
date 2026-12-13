@@ -11,8 +11,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
-from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -69,12 +69,12 @@ LEDGER_TEXT = (
 REG = "tests.test_t.T.test_reg"
 CTL = "tests.test_t.T.test_ctl"
 SWAP = ["src/lib.py", 'text.removeprefix("B")', "text"]
-SECRET = "TOKEN=abc"
+LEAK = "TOKEN=abc"
 LAYER_CYCLE = ("static-check", "hook", "merge", "ci", "loop")
 
 
 def redact(text: str) -> str:
-    return text.replace(SECRET, "TOKEN=***")
+    return text.replace(LEAK, "TOKEN=***")
 
 
 def fields(**over: str) -> dict[str, str]:
@@ -149,7 +149,7 @@ class RealReportTest(unittest.TestCase):
         self.assertEqual(len(set(fe.LAYERS)), len(fe.LAYERS))
 
     def test_cli_check_on_real_report(self) -> None:
-        with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(ROOT)}):
+        with unittest.mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(ROOT)}):
             rc, out, err = run_cli("--json")
         self.assertEqual((rc, err), (0, ""))
         data = json.loads(out)
@@ -157,13 +157,13 @@ class RealReportTest(unittest.TestCase):
         self.assertGreaterEqual(data["records"], fe.MIN_RECORDS)
 
     def test_real_regressions_and_controls_run_green(self) -> None:
-        with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(ROOT)}):
+        with unittest.mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(ROOT)}):
             rc, out, err = run_cli("run")
         self.assertEqual(rc, 0, out + err)
         self.assertIn("✓ enforcement run", out)
 
     def test_real_regressions_turn_red_when_the_fix_is_reverted(self) -> None:
-        with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(ROOT)}):
+        with unittest.mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(ROOT)}):
             rc, out, err = run_cli("revert")
         self.assertEqual(rc, 0, out + err)
         self.assertIn("✓ enforcement revert", out)
@@ -191,8 +191,8 @@ class FixtureCase(unittest.TestCase):
     def check(self, *blocks: str, min_records: int = 1, min_layers: int = 1) -> list[fe.Finding]:
         text = "# Báo cáo\n\n" + "\n\n".join(blocks) + "\n"
         with (
-            mock.patch.object(fe, "MIN_RECORDS", min_records),
-            mock.patch.object(fe, "MIN_LAYERS", min_layers),
+            unittest.mock.patch.object(fe, "MIN_RECORDS", min_records),
+            unittest.mock.patch.object(fe, "MIN_LAYERS", min_layers),
         ):
             return fe.check_report(self.root, text, redact)
 
@@ -207,9 +207,9 @@ class ParseRenderTest(FixtureCase):
         self.assertEqual(recs[0].fields["layer"], "static-check")
 
     def test_render_collapses_lines_and_redacts_before_saving(self) -> None:
-        out = fe.render_record("ENF-009", fields(symptom=f"một\nhai {SECRET}", reason=""), redact)
+        out = fe.render_record("ENF-009", fields(symptom=f"một\nhai {LEAK}", reason=""), redact)
         self.assertIn("- Triệu chứng: một hai TOKEN=***", out)
-        self.assertNotIn(SECRET, out)
+        self.assertNotIn(LEAK, out)
         self.assertNotIn("Lý do chọn", out)
         self.assertTrue(out.startswith("## ENF-009 · AUD-T-001\n\n- Sổ: AUD-T-001\n"))
         self.assertEqual(fe.render_record("ENF-010", {}, redact), "## ENF-010 · \n")
@@ -325,7 +325,7 @@ class CheckReportTest(FixtureCase):
         self.assertEqual(self.check(block(revert=spec("src/lib.py", "return", "yield"))), [])
 
     def test_unredacted_or_non_canonical_blocks_are_rejected(self) -> None:
-        raw = fe.render_record("ENF-001", fields(symptom=f"lộ {SECRET}"), lambda s: s)
+        raw = fe.render_record("ENF-001", fields(symptom=f"lộ {LEAK}"), lambda s: s)
         self.assertEqual(codes(self.check(raw)), ["FE009", "FE012"])
         self.assertEqual(codes(self.check(block() + "\n\nnhiều dòng thừa")), ["FE012"])
         swapped = block().replace("- Mức: 🔴\n- Lớp: static-check", "- Lớp: static-check\n- Mức: 🔴")
@@ -346,18 +346,18 @@ class RunTest(FixtureCase):
 
     def test_timeout_is_reported_for_run_and_revert(self) -> None:
         boom = subprocess.TimeoutExpired("x", 1)
-        with mock.patch.object(fe.subprocess, "run", side_effect=boom):
+        with unittest.mock.patch.object(fe.subprocess, "run", side_effect=boom):
             self.assertEqual([f.code for f in fe.run_green(self.root, self.record(), redact, 3)], ["FE023"])
             self.assertEqual([f.code for f in fe.run_revert(self.root, self.record(), redact, 3)], ["FE023"])
 
     def test_tail_is_redacted(self) -> None:
         self.write(
             "tests/test_leak.py",
-            f"import unittest\n\n\nclass L(unittest.TestCase):\n    def test_x(self):\n        self.fail('{SECRET}')\n",
+            f"import unittest\n\n\nclass L(unittest.TestCase):\n    def test_x(self):\n        self.fail('{LEAK}')\n",
         )
         found = fe.run_green(self.root, self.record(regression="tests.test_leak.L.test_x"), redact)
         self.assertIn("TOKEN=***", found[0].message)
-        self.assertNotIn(SECRET, found[0].message)
+        self.assertNotIn(LEAK, found[0].message)
 
     def test_revert_turns_regression_red_and_leaves_control_green(self) -> None:
         self.assertEqual(fe.run_revert(self.root, self.record(), redact), [])
@@ -394,8 +394,8 @@ class CliTest(FixtureCase):
     def cli(self, mode: str, *only: str, as_json: bool = False) -> tuple[int, str, str]:
         out, err = io.StringIO(), io.StringIO()
         with (
-            mock.patch.object(fe, "MIN_RECORDS", 1),
-            mock.patch.object(fe, "MIN_LAYERS", 1),
+            unittest.mock.patch.object(fe, "MIN_RECORDS", 1),
+            unittest.mock.patch.object(fe, "MIN_LAYERS", 1),
             contextlib.redirect_stdout(out),
             contextlib.redirect_stderr(err),
         ):
@@ -452,7 +452,7 @@ class XtHandlerTest(FixtureCase):
     def test_xt_loads_the_module_once_and_runs_modes(self) -> None:
         self.write("docs/ops/ENFORCEMENT-REPORT.md", "# R\n\n" + block() + "\n")
         env = {"CLAUDE_PROJECT_DIR": str(self.root)}
-        with mock.patch.dict(sys.modules), mock.patch.dict(os.environ, env):
+        with unittest.mock.patch.dict(sys.modules), unittest.mock.patch.dict(os.environ, env):
             sys.modules.pop("xt_feedback_enforcement", None)
             first = run_cli("--only", "ENF-001")
             second = run_cli("check", "--json", "--report", fe.DEFAULT_REPORT)
@@ -462,7 +462,7 @@ class XtHandlerTest(FixtureCase):
         self.assertEqual(json.loads(second[1])["mode"], "check")
 
     def test_without_the_repo_only_package_the_command_refuses(self) -> None:
-        with tempfile.TemporaryDirectory() as empty, mock.patch.object(xt, "SCRIPT_DIR", Path(empty)):
+        with tempfile.TemporaryDirectory() as empty, unittest.mock.patch.object(xt, "SCRIPT_DIR", Path(empty)):
             rc, out, err = run_cli()
         self.assertEqual((rc, out), (2, ""))
         self.assertIn("chỉ chạy ở repo khung", err)
