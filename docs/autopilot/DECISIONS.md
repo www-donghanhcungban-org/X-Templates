@@ -2696,3 +2696,10 @@
 - Chọn: Giữ hành vi: hiểu 'dừng' là dừng ghi đè tệp chủ (đã kiểm owner-files-kept); không thêm cờ strict (đổi hợp đồng ADR-0097, nâng cấp tự động dựa exit 0); đích bận exit 2 chưa ghi gì; ngoại lệ nối chú thích ở xt.yaml được test cho phép đúng dạng; sửa chữ DE-I14/SPEC §5 ở T-5427
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn, giữ đường lùi: tệp chủ không bị ghi đè là điều cốt lõi và đã có test đỏ khi đảo; cờ mới đổi hợp đồng công khai cần ADR và cắt bản, tách lát riêng. Mã 2 nhất quán nhóm lỗi đích và đã ghi trong docstring.
 - Đường lùi: Mở task thêm --strict-conflicts kèm ADR và đổi chỗ nối chú thích
+
+### D-849 · 2026-12-13T05:57:37+00:00 · CE-07 (benchmark trả phí paired, bộ chạy paired_bench): mở khoá chạy thật với ngân sách nào, và khi nào?
+
+- Phương án: (1) Mở khoá theo lời duyệt của chủ 2026-12-13 ('tới lượt thì cứ chạy đi, tôi duyệt 150$-200$'): trần 150 USD, tuyệt đối không vượt 200 USD, dùng manifest do paired_bench manifest sinh, chạy sau khi chương trình tất định đóng (T-5427, T-5428), dừng ngay khi chạm trần, báo số thật · (2) Giữ khoá chạy thật và trần 50 USD của D-811
+- Chọn: Mở khoá theo lời duyệt của chủ 2026-12-13 ('tới lượt thì cứ chạy đi, tôi duyệt 150$-200$'): trần 150 USD, tuyệt đối không vượt 200 USD, dùng manifest do paired_bench manifest sinh, chạy sau khi chương trình tất định đóng (T-5427, T-5428), dừng ngay khi chạm trần, báo số thật
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: chi tiền thật chỉ khi chủ duyệt rõ ràng và có số tiền; trần thấp hơn mức chủ duyệt (150, không dùng hết 200) và dừng khi chạm trần giữ đường lùi; số paired thật là điều kiện để T-5511 quyết nâng biến mặc định (D-804) và xét lại T-5425 (D-845).
+- Đường lùi: Đặt lại khoá chạy thật ở paired_bench (exit 3) và trần 50 USD của D-811
