@@ -1,0 +1,243 @@
+"""T-5515 (XCE P0): đóng gói truy xuất `xt_context.pack` (phần thư viện; móc `xt.py context --retrieve` ở T-5523).
+Kiểm: chế độ full/skeleton/location theo budget và quy tắc `FULL_SHARE`; budget tính trên cả khối (`tokens(khối) ≤ used ≤
+limit` ở mọi budget); đối chiếu sha256 khi đọc (tệp đổi cùng kích thước, tệp mất → partial); `files:` xếp trước; fallback
+(budget nhỏ, không có tệp, không có khớp, lỗi); pack chỉ đọc (không tạo/sửa tệp, kể cả `.git/index`); tất định."""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from test_retrieval_index import A_PY, B_PY, Repo, git
+from xt_context import blocks as bk
+from xt_context import index as ix
+from xt_context import pack
+from xt_context import search as sr
+
+QUERY = {"text": "Sửa render_report và parse trong b.py", "gate": "true", "files": ["scripts/b.py"]}
+WIDE = "def wide_signature(" + ", ".join(f"argument_number_{i}: int = {i}" for i in range(40)) + "):\n    return 1\n"
+BIG = (
+    "def huge_function(value):\n"
+    + "".join(f"    value = value + {i}  # bước số {i}\n" for i in range(120))
+    + "    return value\n"
+)
+
+
+def tree_state(root: Path) -> dict[str, tuple[int, bytes]]:
+    out: dict[str, tuple[int, bytes]] = {}
+    for cur, dirs, names in os.walk(root):
+        dirs[:] = [d for d in dirs if d != ".git"]
+        for n in names:
+            p = Path(cur) / n
+            out[p.relative_to(root).as_posix()] = (p.stat().st_mtime_ns, p.read_bytes())
+    return out
+
+
+class PackBase(Repo):
+    def setUp(self) -> None:
+        super().setUp()
+        self.fixture()
+        self.put("scripts/big.py", BIG)
+        self.init_git()
+        git(self.root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "x")
+
+    def run_pack(self, query: dict[str, object] | None = None, budget: int = 8000, **kw: bool) -> dict[str, object]:
+        return pack.retrieval_for(self.root, query or QUERY, budget, **kw)
+
+    def blocks(self, obj: dict[str, object]) -> list[dict[str, object]]:
+        out = obj["blocks"]
+        assert isinstance(out, list)
+        return out
+
+
+class PackTest(PackBase):
+    def test_modes_text_and_sha_match_source(self) -> None:
+        obj = self.run_pack()
+        self.assertEqual((obj["status"], obj["schema_version"], obj["fallback_reason"]), ("ok", 1, None))
+        self.assertTrue(str(obj["backend"]).startswith("exact+"))
+        blocks = self.blocks(obj)
+        self.assertEqual(blocks[0]["path"], "scripts/b.py")
+        for item in blocks:
+            data = (self.root / str(item["path"])).read_bytes()
+            blk = next(b for b in bk.parse_blocks(str(item["path"]), data) if b.symbol == item["symbol"])
+            self.assertEqual(item["sha256"], bk.block_sha(data, blk))
+            self.assertEqual(item["lines"], [blk.line0, blk.line1])
+            if item["mode"] == "full":
+                self.assertEqual(item["text"], bk.block_bytes(data, blk).decode())
+                self.assertEqual(item["bytes"], blk.end - blk.start)
+            elif item["mode"] == "skeleton":
+                self.assertEqual(item["text"], bk.skeleton_bytes(data, blk).decode())
+            else:
+                self.assertNotIn("text", item)
+
+    def test_budget_covers_whole_block_at_every_size(self) -> None:
+        for budget in (256, 300, 400, 700, 1500, 4000, 8000, 16000):
+            obj = self.run_pack(budget=budget)
+            budget_doc = obj["budget"]
+            assert isinstance(budget_doc, dict)
+            self.assertEqual(budget_doc["limit"], budget)
+            self.assertLessEqual(pack.tokens(obj), budget_doc["used"], budget)
+            self.assertLessEqual(budget_doc["used"], budget, budget)
+            self.assertEqual(json.loads(json.dumps(obj)), obj)
+
+    def test_large_function_degrades_to_skeleton_then_location(self) -> None:
+        query = {"text": "huge_function", "gate": "", "files": []}
+        self.assertEqual(self.blocks(self.run_pack(query, 8000))[0]["mode"], "full")
+        small = self.run_pack(query, 1000)
+        first = self.blocks(small)[0]
+        self.assertEqual((first["symbol"], first["mode"]), ("huge_function", "skeleton"))
+        self.assertEqual(first["text"], "def huge_function(value):\n")
+        self.assertIn("chế độ skeleton", json.dumps(small["read_next"], ensure_ascii=False))
+        self.put("scripts/wide.py", WIDE)
+        tight = self.run_pack({"text": "wide_signature", "gate": "", "files": []}, 300)
+        first = self.blocks(tight)[0]
+        self.assertEqual((first["symbol"], first["mode"], first["bytes"]), ("wide_signature", "location", 0))
+        self.assertNotIn("text", first)
+
+    def test_one_line_block_has_no_separate_skeleton(self) -> None:
+        self.put("scripts/one.py", "def tiny_one(): return 1\n")
+        obj = self.run_pack({"text": "tiny_one", "gate": "", "files": []}, 8000)
+        self.assertEqual([(b["symbol"], b["mode"]) for b in self.blocks(obj)][:1], [("tiny_one", "full")])
+
+    def test_partial_when_budget_cannot_hold_every_hit(self) -> None:
+        obj = self.run_pack({"text": "filler value parse", "gate": "", "files": []}, 300)
+        self.assertEqual(obj["status"], "partial")
+        self.assertGreater(obj["dropped"], 0)
+        self.assertTrue(self.blocks(obj))
+        self.assertIn("bỏ vì budget", json.dumps(obj["read_next"], ensure_ascii=False))
+        read_next = obj["read_next"]
+        assert isinstance(read_next, list)
+        self.assertLessEqual(len(read_next), pack.READ_NEXT_CAP)
+
+    def test_declared_files_first_and_opt_out(self) -> None:
+        query = {"text": "`parse`", "gate": "", "files": ["scripts/b.py"]}
+        paths = [b["path"] for b in self.blocks(self.run_pack(query))]
+        self.assertEqual(paths[0], "scripts/b.py")
+        self.assertLess(paths.index("scripts/b.py"), paths.index("scripts/a.py"))
+        plain = [(b["path"], b["symbol"]) for b in self.blocks(self.run_pack(query, prefer_files=False))][:2]
+        self.assertEqual(plain, [("scripts/a.py", "parse"), ("scripts/b.py", "parse")])
+        self.assertTrue(pack.declared("scripts/b.py", ["scripts"]))
+        self.assertTrue(pack.declared("scripts/b.py", ["scripts/"]))
+        self.assertFalse(pack.declared("scripts2/b.py", ["scripts"]))
+
+    def test_snapshot_reports_head_dirty_and_digest(self) -> None:
+        clean = self.run_pack()["snapshot"]
+        assert isinstance(clean, dict)
+        self.assertRegex(str(clean["sha"]), r"^[0-9a-f]{40}$")
+        self.assertIs(clean["dirty"], False)
+        self.assertEqual(len(str(clean["digest"])), 64)
+        self.put("scripts/b.py", B_PY + "\n# sửa dở\n")
+        dirty = self.run_pack()["snapshot"]
+        assert isinstance(dirty, dict)
+        self.assertIs(dirty["dirty"], True)
+        self.assertNotEqual(dirty["digest"], clean["digest"])
+        plain = Path(self._tmp.name) / "plain"
+        plain.mkdir()
+        (plain / "m.py").write_text("def only_one():\n    return 1\n")
+        loose = pack.retrieval_for(plain, {"text": "only_one", "gate": "", "files": []})["snapshot"]
+        self.assertEqual((loose["sha"], loose["dirty"]), (None, None))
+
+    def test_pack_is_read_only_and_leaks_no_absolute_path(self) -> None:
+        before = tree_state(self.root)
+        git_index = (self.root / ".git" / "index").read_bytes()
+        obj = self.run_pack()
+        self.assertEqual(tree_state(self.root), before)
+        self.assertEqual((self.root / ".git" / "index").read_bytes(), git_index)
+        self.assertNotIn(str(self.root), json.dumps(obj, ensure_ascii=False))
+
+    def test_deterministic(self) -> None:
+        self.assertEqual(self.run_pack(), self.run_pack())
+
+
+class StaleSourceTest(PackBase):
+    def hits(self) -> tuple[ix.Index, list[sr.Hit]]:
+        idx = ix.build(self.root)
+        return idx, sr.search(idx, "helper_alpha render_report", ["helper_alpha", "render_report"], 10).hits
+
+    def packed(self, idx: ix.Index, hits: list[sr.Hit]) -> dict[str, object]:
+        return pack.pack_hits(self.root, hits, 8000, {"sha": None, "dirty": None, "digest": idx.digest}, "t", "t")
+
+    def test_same_size_edit_between_index_and_pack_is_detected(self) -> None:
+        idx, hits = self.hits()
+        path = self.root / "scripts/a.py"
+        path.write_text(A_PY.replace("return x + 1", "return x + 2"))
+        self.assertEqual(path.stat().st_size, len(A_PY.encode()))
+        obj = self.packed(idx, hits)
+        self.assertEqual((obj["status"], obj["dropped"]), ("partial", 1))
+        self.assertEqual([b["symbol"] for b in self.blocks(obj)], ["render_report"])
+        self.assertIn("nguồn đã đổi", json.dumps(obj["read_next"], ensure_ascii=False))
+        self.assertNotIn("x + 2", json.dumps(obj))
+
+    def test_missing_file_between_index_and_pack_is_partial(self) -> None:
+        idx, hits = self.hits()
+        (self.root / "scripts/b.py").unlink()
+        obj = self.packed(idx, hits)
+        self.assertEqual((obj["status"], obj["dropped"]), ("partial", 1))
+        self.assertEqual([b["symbol"] for b in self.blocks(obj)], ["helper_alpha"])
+
+    def test_shrunk_file_is_detected(self) -> None:
+        idx, hits = self.hits()
+        (self.root / "scripts/b.py").write_text("x = 1\n")
+        obj = self.packed(idx, hits)
+        self.assertEqual(obj["dropped"], 1)
+
+
+class FallbackTest(PackBase):
+    def test_budget_below_minimum(self) -> None:
+        obj = self.run_pack(budget=pack.MIN_BUDGET - 1)
+        self.assertEqual(obj["status"], "fallback")
+        self.assertIn("tối thiểu", str(obj["fallback_reason"]))
+        self.assertEqual((obj["blocks"], obj["snapshot"], obj["backend"]), ([], None, "none"))
+        self.assertLessEqual(pack.tokens(obj), pack.MIN_BUDGET)
+
+    def test_minimum_budget_still_fits_envelope(self) -> None:
+        obj = self.run_pack(budget=pack.MIN_BUDGET)
+        self.assertNotEqual(obj["status"], "fallback")
+        self.assertLessEqual(pack.tokens(obj), pack.MIN_BUDGET)
+
+    def test_no_python_files_and_no_match(self) -> None:
+        empty = Path(self._tmp.name) / "empty"
+        empty.mkdir()
+        obj = pack.retrieval_for(empty, QUERY)
+        self.assertEqual(
+            (obj["status"], obj["fallback_reason"]), ("fallback", "không có tệp Python đủ điều kiện dưới gốc dự án")
+        )
+        none = self.run_pack({"text": "zzqqxx", "gate": "", "files": []})
+        self.assertEqual((none["status"], none["fallback_reason"]), ("fallback", "không có block nào khớp truy vấn"))
+
+    def test_errors_become_fallback(self) -> None:
+        with mock.patch.object(pack.ix, "build", side_effect=OSError("boom")):
+            obj = self.run_pack()
+        self.assertEqual((obj["status"], obj["fallback_reason"]), ("fallback", "lỗi khi truy xuất: OSError"))
+
+    def test_git_unavailable_gives_no_snapshot(self) -> None:
+        with mock.patch.object(pack.subprocess, "run", side_effect=OSError):
+            snap = self.run_pack()["snapshot"]
+        assert isinstance(snap, dict)
+        self.assertEqual((snap["sha"], snap["dirty"]), (None, None))
+
+
+class ShrinkInvariantTest(unittest.TestCase):
+    def test_tokens_is_ceil_of_compact_json_bytes(self) -> None:
+        obj = {"a": "ý", "b": [1, 2]}
+        raw = json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode()
+        self.assertEqual(pack.tokens(obj), math.ceil(len(raw) / 4))
+
+    def test_try_add_rolls_back_when_over_limit(self) -> None:
+        obj: dict[str, object] = {"blocks": []}
+        self.assertTrue(pack.try_add(obj, "blocks", {"x": "a"}, 100))
+        self.assertFalse(pack.try_add(obj, "blocks", {"x": "b" * 1000}, 100))
+        self.assertEqual(obj["blocks"], [{"x": "a"}])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -168,6 +168,55 @@ Mã: `scripts/xt_context/{tokens,index,search}.py`. Chỉ đọc, 0 USD, không 
   số tham khảo của lát này, không phải kết luận; T-5516 đo lại có manifest và quyết backend mặc định theo số, cùng việc có nên
   giữ kho đảo giữa các lần gọi.
 
+### 2.15 Đóng gói và CLI (T-5515, T-5523)
+Mã: `scripts/xt_context/pack.py` (`retrieval_for(base, {"text", "gate", "files"}, budget)`, T-5515, đã có). Móc ở `xt.py` là
+`context --task T-NNN --json --retrieve [--budget N]` — **T-5523, chưa nối** (D-851: mọi commit chạm `xt.py` làm cổng commit chọn
+gần như mọi test, ~1 070 giây và 3 747 giây CPU trên máy 4 nhân, vượt hạn 1 200 giây của hook; làm ở máy ≥ 8 CPU). `--retrieve`
+chỉ với `--json` như `--symbols`; mặc định tắt; chế độ chữ không đổi. Tắt cờ: đầu ra và exit code **y nguyên** như trước; bật
+cờ: chỉ thêm khoá `retrieval`, mọi khoá cũ (spec, Gate, files, bytes…) bất biến. Patch của móc (đã chạy xanh ở phiên viết):
+```python
+def _retrieval(base: Path, pack: Dict[str, Any], budget: int) -> Dict[str, Any]:  # trước cmd_context
+    _sibling_imports()
+    try:
+        mod = importlib.import_module("xt_context.pack")
+    except ImportError:  # bản cài không có xt_context
+        return {"schema_version": 1, "status": "fallback", "blocks": [], "fallback_reason": "xt_context không có trong bản cài"}
+    return dict(mod.retrieval_for(base, {"text": pack["spec"], "gate": pack["gate"], "files": pack["files"]}, budget))
+# trong cmd_context, sau khối `if args.symbols:`
+    if args.retrieve:
+        pack["retrieval"] = _retrieval(base, pack, args.budget)
+# trong parser của `context`, trước `--json`
+    pcx.add_argument("--retrieve", action="store_true", help="chỉ với --json: thêm `retrieval` (block mã theo task, XCE; tắt mặc định)")
+    pcx.add_argument("--budget", type=_positive_int, default=8000, help="với --retrieve: token ước tính (mặc định 8000, tối thiểu 256)")
+```
+Ca kiểm của T-5523 (`tests/test_retrieval_cli.py`, dựng trên repo git tạm có PLAN): tắt cờ so với bật cờ — gỡ khoá `retrieval` thì
+từng khoá cũ bằng nhau; `--budget` truyền xuống (`budget.limit`) và `tokens(retrieval) ≤ limit`; chế độ chữ không đổi khi có cờ;
+`--budget 0` bị bộ phân tích từ chối (exit 2) và `--help` nêu `--retrieve`/"chỉ với --json"; `import_module` giả lỗi `ImportError`
+→ `status: fallback` mà phần còn lại không đổi; chạy `install.py` thật vào thư mục tạm rồi `xt.py context --retrieve` ở dự án cài:
+không có `.xtemplates/scripts/xt_context`, `status: fallback`, `fallback_reason` chứa "không có trong bản cài", exit 0, các khoá còn lại
+bằng khi không có cờ.
+- Khối `retrieval` đúng §2.3, thêm `backend_reason` và mỗi mục thêm `text` (chỉ `full`/`skeleton`: byte nguồn đã đối chiếu).
+  Chế độ thử theo thứ tự xếp hạng: `full` (nguyên thân) → `skeleton` (decorator tới hết dòng `def`/`class`) → `location`;
+  `full` lớn hơn nửa budget (`FULL_SHARE`) bị hạ xuống `skeleton`; không vừa mọi chế độ thì bỏ. Hạ chế độ hay bỏ mục ghi ở
+  `read_next` (≤ 10 mục, vị trí và lý do). Block một dòng không có skeleton riêng.
+- **Budget** (mặc định 8 000, tối thiểu 256, token ước tính = ceil(byte JSON gọn UTF-8 / 4)) tính trên **cả khối** gồm metadata,
+  nội dung và `read_next`; mỗi mục chỉ nhận khi cả khối vẫn ≤ budget, nên `tokens(khối) ≤ budget.used ≤ budget.limit` ở mọi
+  budget (test quét 256…16 000). `used` là cận trên (trường đếm đặt trước bằng giá trị lớn nhất rồi thay bằng giá trị thật).
+- **Đối chiếu nguồn khi đọc**: đọc lại tệp và so sha256 của `[start, end)` với bản ghi index; lệch (kể cả sửa cùng kích thước) hay
+  tệp mất thì bỏ mục, đếm vào `dropped`, `status: partial`, ghi `read_next` "nguồn đã đổi sau khi lập index". `status`: `ok`
+  (không mục nào bị bỏ/lệch), `partial`, `fallback` (budget < 256, không có tệp Python đủ điều kiện, không có block khớp, lỗi
+  I/O/SQLite khi truy xuất; `fallback_reason` nêu lý do; lệnh vẫn thoát 0 với phần còn lại của gói cũ).
+- `files:` của task là tín hiệu ưu tiên (`prefer_files`, mặc định bật): block thuộc tệp/thư mục khai xếp trước, giữ thứ tự xếp hạng
+  trong từng nhóm. Truy vấn = spec + Gate + `files:`; exact cho định danh có dạng mã trong đó, lexical cho phần còn lại. Mặc định
+  `prefer_files` và `FULL_SHARE` là giá trị khởi đầu, chọn lại trên tập `tune` ở T-5516.
+- **Chỉ đọc**: không tạo/sửa/xoá tệp (test so mtime và byte mọi tệp ngoài `.git`, và byte `.git/index`: `git` chạy với
+  `--no-optional-locks`); không lộ đường dẫn tuyệt đối; tất định (hai lần chạy cùng kết quả).
+- **Dự án đã cài**: `xt_context` chỉ ở repo khung (không vào `.pyz`, bộ cài hay digest), nên ở dự án đích `--retrieve` trả
+  `status: fallback`, `fallback_reason: "xt_context không có trong bản cài"` và vẫn thoát 0 với gói cũ nguyên vẹn (T-5523 kiểm bằng
+  `install.py` thật rồi `xt.py context --retrieve` ở dự án cài). Đưa `xt_context` vào bản cài là quyết định riêng (đổi digest `.pyz`).
+- Số đo thô (máy 4 CPU, repo này, task T-5515): mỗi lần gọi dựng index nguội ~10 giây; ở 2 000 token: 7 mục `full`, 53 bị bỏ; ở
+  8 000: 28 `full` + 4 `skeleton`. Chưa phải kết luận; T-5516 chấm theo bộ nhãn và quyết có cần giữ index giữa các lần gọi.
+
 ## 3. Ca biên (Given/When/Then)
 - Given query của task chứa SHA commit sửa của chính nó, When `check`, Then báo lộ diff tương lai.
 - Given query `fix` không còn nguyên văn ở PLAN của snapshot, Then báo lộ tương lai.
