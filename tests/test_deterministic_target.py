@@ -204,7 +204,9 @@ class Sandbox:
         self.repo, self.home, self.tmp = base / "repo", base / "home", base / "tmp"
         for path in (self.repo, self.home, self.tmp):
             path.mkdir(parents=True)
-        env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "CLAUDE", "XT_"))}
+        # COVERAGE_*: CI đo coverage cả tiến trình con (COVERAGE_PROCESS_START) và ghi dữ liệu vào thư mục ngoài ô; trong
+        # bwrap thư mục đó chỉ đọc nên mỗi tiến trình con in OSError EROFS với tên tệp ngẫu nhiên (thấy ở CI của #1219).
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "CLAUDE", "XT_", "COVERAGE"))}
         env.update(
             HOME=str(self.home),
             TMPDIR=str(self.tmp),
@@ -1016,6 +1018,18 @@ class ConcurrentInstallTest(PilotCase):
         sources = make_sources(base)
         result = concurrent_capability(spec, sources, Isolation.probe(), base / "song-song")
         self.assertEqual(result["status"], "pass", result["reason"])
+
+
+class SandboxEnvironmentTest(unittest.TestCase):
+    def test_child_processes_do_not_inherit_coverage_or_session_variables(self) -> None:
+        """CI đặt COVERAGE_PROCESS_START/COVERAGE_FILE ra ngoài ô; trong bwrap chúng làm mỗi tiến trình con in OSError EROFS."""
+        base = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="xt-dtp-")))
+        leaked = {"COVERAGE_PROCESS_START": "x", "COVERAGE_FILE": "y", "GIT_DIR": "z", "XT_SLOTS": "9", "CLAUDE_X": "w"}
+        with mock.patch.dict(os.environ, leaked):
+            sandbox = Sandbox(base, Isolation.probe(), base / "shared")
+        self.assertEqual([k for k in sandbox.env if k.startswith(("COVERAGE", "CLAUDE"))], [])
+        self.assertNotIn("GIT_DIR", sandbox.env)
+        self.assertEqual(sandbox.env["XT_SLOTS"], "0")
 
 
 class InstallLockTest(unittest.TestCase):
