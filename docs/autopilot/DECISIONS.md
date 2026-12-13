@@ -2633,3 +2633,17 @@
 - Chọn: Chưa chọn: pilot chứng minh bwrap dựng được và tách actor giữ credential; chọn backend thuộc SC-09/PC-08 của hai SPEC, ghi khoảng trống trả về
 - Lý do (tiêu chí chất lượng cuối): Đảo ngược được: sandbox Claude Code (D-753) chưa bật và không bị pilot chạm (D-754 cấm ghi ~/.claude); chọn backend cho dự án đích cần SPEC và kiểm 'dựng được namespace' trên nhiều môi trường, chưa có bằng chứng.
 - Đường lùi: Mở task chọn backend kèm ADR
+
+### D-840 · 2026-12-13T01:10:38+00:00 · T-5424: ở XT_GUARD_POLICY=strict hook Claude hỏi người, còn adapter luôn dùng chính sách mặc định nên Codex/OpenCode cho qua. Xử lý?
+
+- Phương án: (1) Giữ nguyên như ADR-0082 ghi ask không hỗ trợ; ghi AUD 🟠 chấp nhận có hạn, sửa ở lát riêng (khi strict adapter đổi ask thành deny) · (2) Sửa ngay xt_adapter.decide trong task này
+- Chọn: Giữ nguyên như ADR-0082 ghi ask không hỗ trợ; ghi AUD 🟠 chấp nhận có hạn, sửa ở lát riêng (khi strict adapter đổi ask thành deny)
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn nhưng nhỏ, đảo ngược được: đổi ask thành deny ở mọi host đổi hành vi dự án đích (cần cắt bản, CHANGELOG mục dự án đích, cập nhật probe fixture) và đã trải 3 vòng review cho bản sửa ~/$HOME; tách lát để không phình PR chạm guard. Chặt hơn là hướng đã chọn.
+- Đường lùi: Bỏ hàng AUD và giữ ask không hỗ trợ
+
+### D-841 · 2026-12-13T01:10:42+00:00 · T-5424: ô mcp.merge x opencode2 chưa xác minh tên tool MCP; các nợ ngoài diff (OpenCode cd, symlink giữa đường, tiền tố local: khi bật cờ machines) và ba 🟢 của review lần 3. Xử lý?
+
+- Phương án: (1) Giữ mcp.merge x opencode2 là not-run; ghi sổ các nợ: local:/cd/symlink 🟠 chấp nhận có hạn, ba 🟢 và đo độ trễ patch lớn 🟢 mở; không mở task research ngay · (2) Mở task research đọc mã nguồn OpenCode 2.x và sửa local:/cd ngay
+- Chọn: Giữ mcp.merge x opencode2 là not-run; ghi sổ các nợ: local:/cd/symlink 🟠 chấp nhận có hạn, ba 🟢 và đo độ trễ patch lớn 🟢 mở; không mở task research ngay
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: không tuyên bố parity khi chưa có nguồn; cờ machines mặc định tắt ở bản phát hành và guard + CI vẫn chặn ghi tay .autopilot ở Claude; sửa local:/cd cần plugin theo dõi cd hoặc dạng xét thêm, là lát riêng có test host thật. Ba 🟢 là chữ trong tài liệu/test, ghi nợ.
+- Đường lùi: Mở task research OpenCode 2.x

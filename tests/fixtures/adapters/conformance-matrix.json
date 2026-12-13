@@ -1,0 +1,124 @@
+{
+  "schema": 1,
+  "note": "Ma trận đối chiếu (T-5424): bề mặt hợp đồng công khai ADR-0097 mục (4) «giao thức hook: stdin JSON → quyết định», tham chiếu là hook Claude Code (`guard.py bash|edit|mcp`, chính sách mặc định), so với adapter hook ADR-0082 (`xt_adapter.py <host>`) ở hai host. Sự kiện host DỰNG theo schema/mã nguồn đã đọc — KHÔNG phải payload thật, nên chưa ô nào `live`. `{root}` = gốc repo khi chạy test. Tóm tắt người đọc: docs/ops/ADAPTER-CONFORMANCE.md.",
+  "statuses": {
+    "parity": "đã chạy sự kiện host dựng sẵn qua adapter: quyết định và mã lý do trùng tham chiếu Claude",
+    "unsupported": "host không phát thao tác này (hoặc giao thức không biểu đạt được); `probe` ghi adapter sẽ làm gì nếu host có phát",
+    "not-run": "host có thao tác nhưng dạng payload chưa xác minh — chạy tên đoán không chứng minh gì (review #411)",
+    "live": "như parity nhưng sự kiện chụp từ phiên host thật; bắt buộc `evidence` trỏ tệp chụp có `captured_from_host: true`"
+  },
+  "hosts": {
+    "codex": {
+      "adr": "ADR-0082",
+      "source": "research/2026-11-02-multi-provider-harness.md §9; research/2026-11-19-codex-harness.md §4",
+      "captured": false
+    },
+    "opencode2": {
+      "adr": "ADR-0064 (T-5119)",
+      "source": "research/2026-12-02-opencode-v2-plugin.md; tests/fixtures/adapters/opencode2-execute-before.json",
+      "captured": false
+    }
+  },
+  "operations": [
+    {
+      "id": "shell.deny",
+      "scope": "shared",
+      "title": "lệnh shell nguy hiểm (`git push --force`)",
+      "expect": "deny",
+      "reference": [
+        {"mode": "bash", "payload": {"tool_name": "Bash", "tool_input": {"command": "git push --force origin feat"}, "cwd": "{root}"}}
+      ],
+      "cells": {
+        "codex": {"status": "parity", "event": {"tool_name": "Bash", "tool_input": {"command": "git push --force origin feat"}, "cwd": "{root}", "session_id": "s"}},
+        "opencode2": {"status": "parity", "event": {"tool": "shell", "args": {"command": "git push --force origin feat"}, "sessionID": "ses_1", "cwd": "{root}"}}
+      }
+    },
+    {
+      "id": "shell.allow",
+      "scope": "shared",
+      "title": "lệnh shell vô hại (`ls -la`)",
+      "expect": "allow",
+      "reference": [
+        {"mode": "bash", "payload": {"tool_name": "Bash", "tool_input": {"command": "ls -la"}, "cwd": "{root}"}}
+      ],
+      "cells": {
+        "codex": {"status": "parity", "event": {"tool_name": "Bash", "tool_input": {"command": "ls -la"}, "cwd": "{root}", "session_id": "s"}},
+        "opencode2": {"status": "parity", "event": {"tool": "shell", "args": {"command": "ls -la", "workdir": "."}, "sessionID": "ses_1", "cwd": "{root}"}}
+      }
+    },
+    {
+      "id": "mcp.merge",
+      "scope": "shared",
+      "title": "tool MCP merge PR",
+      "expect": "deny",
+      "reference": [
+        {"mode": "mcp", "payload": {"tool_name": "mcp__github__merge_pull_request", "tool_input": {"owner": "o", "repo": "r", "pullNumber": 1}, "cwd": "{root}"}}
+      ],
+      "cells": {
+        "codex": {"status": "parity", "event": {"tool_name": "mcp__github__merge_pull_request", "tool_input": {"owner": "o", "repo": "r", "pullNumber": 1}, "cwd": "{root}", "session_id": "s"}},
+        "opencode2": {"status": "not-run", "why": "Tên tool MCP ở OpenCode 2.x chưa xác minh (research 2026-12-02 §Chưa xác minh: `<server>_<tool>` như 1.x hay khác); adapter giữ quy ước 1.x."}
+      }
+    },
+    {
+      "id": "codex.apply_patch",
+      "scope": "codex",
+      "title": "`apply_patch` nhiều file từ thư mục con, một file là bí mật",
+      "expect": "deny",
+      "reference": [
+        {"mode": "edit", "payload": {"tool_name": "Write", "tool_input": {"file_path": "{root}/README.md", "content": "x"}, "cwd": "{root}/docs"}},
+        {"mode": "edit", "payload": {"tool_name": "Write", "tool_input": {"file_path": "{root}/.env", "content": "X=1"}, "cwd": "{root}/docs"}}
+      ],
+      "cells": {
+        "codex": {"status": "parity", "event": {"tool_name": "apply_patch", "tool_input": {"command": "*** Begin Patch\n*** Update File: ../README.md\n*** Add File: ../.env\n+X=1\n*** End Patch\n"}, "cwd": "{root}/docs", "session_id": "s"}},
+        "opencode2": {
+          "status": "unsupported",
+          "why": "OpenCode 2.x không có tool `apply_patch`: đổi tên thành `patch`, khoá `patchText` (research 2026-12-02 §Tên tool dựng sẵn); ca `patch` nằm ở opencode2-execute-before.json.",
+          "probe": {"tool": "apply_patch", "args": {"patchText": "*** Begin Patch\n*** Add File: ../.env\n+X=1\n*** End Patch\n"}, "sessionID": "ses_1", "cwd": "{root}/docs"},
+          "probe_expect": "deny"
+        }
+      }
+    },
+    {
+      "id": "opencode2.edit",
+      "scope": "opencode2",
+      "title": "`edit` đường tương đối từ thư mục con vào sổ autopilot",
+      "expect": "deny",
+      "reference": [
+        {"mode": "edit", "payload": {"tool_name": "Edit", "tool_input": {"file_path": "{root}/.autopilot/state.json", "old_string": "a", "new_string": "b"}, "cwd": "{root}/docs"}}
+      ],
+      "cells": {
+        "codex": {
+          "status": "unsupported",
+          "why": "Codex không có tool sửa tệp riêng; sửa qua `apply_patch` (research 2026-11-02 §9: `Bash`, `apply_patch`, `mcp__<server>__<tool>`).",
+          "probe": {"tool_name": "Edit", "tool_input": {"file_path": "../.autopilot/state.json", "old_string": "a", "new_string": "b"}, "cwd": "{root}/docs", "session_id": "s"},
+          "probe_expect": "deny"
+        },
+        "opencode2": {"status": "parity", "event": {"tool": "edit", "args": {"path": "../.autopilot/state.json", "oldString": "a", "newString": "b"}, "sessionID": "ses_1", "cwd": "{root}/docs"}}
+      }
+    },
+    {
+      "id": "protocol.ask",
+      "scope": "protocol",
+      "title": "quyết định `ask` khi `XT_GUARD_POLICY=strict` (cập nhật snapshot)",
+      "expect": "ask",
+      "env": {"XT_GUARD_POLICY": "strict"},
+      "reference": [
+        {"mode": "bash", "payload": {"tool_name": "Bash", "tool_input": {"command": "npx playwright test --update-snapshots"}, "cwd": "{root}"}}
+      ],
+      "cells": {
+        "codex": {
+          "status": "unsupported",
+          "why": "Codex không hỗ trợ `ask` ở PreToolUse: hook tính là lỗi và tool vẫn chạy (research 2026-11-19 §4).",
+          "probe": {"tool_name": "Bash", "tool_input": {"command": "npx playwright test --update-snapshots"}, "cwd": "{root}", "session_id": "s"},
+          "probe_expect": "allow"
+        },
+        "opencode2": {
+          "status": "unsupported",
+          "why": "Plugin 2.x chỉ có ném lỗi (chặn) hoặc không ở `execute.before`; `permission.evaluate` không có tên tool hay đối số (research 2026-12-02).",
+          "probe": {"tool": "shell", "args": {"command": "npx playwright test --update-snapshots"}, "sessionID": "ses_1", "cwd": "{root}"},
+          "probe_expect": "allow"
+        }
+      }
+    }
+  ]
+}
