@@ -23,6 +23,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
+from xt_context import blocks as bk
 from xt_eng import retrieval_eval as rv
 
 Doc = dict[str, Any]
@@ -257,8 +258,8 @@ class BlockTest(unittest.TestCase):
 
     def test_empty_broken_and_text_check(self) -> None:
         self.assertEqual(rv.parse_blocks("e.py", b""), [])
-        self.assertEqual(rv.line_ends(b""), [0])
-        self.assertEqual(rv.line_ends(b"a\n"), [2])
+        self.assertEqual(bk.line_ends(b""), [0])
+        self.assertEqual(bk.line_ends(b"a\n"), [2])
         self.assertEqual(rv.parse_blocks("bad.py", b"def (:\n"), [])
         self.assertEqual(rv.parse_blocks("nul.py", b"x = 1\0"), [])
         for bad in (b"\0", b"a\rb", b"\xe9"):

@@ -37,6 +37,7 @@ if __name__ == "__main__":
 import xt
 import xt_guard_profile as gp
 
+from xt_context.blocks import DEFS, SECRET_RE, Block, parse_blocks, source_ok
 from xt_eng import baseline as bl
 from xt_eng import cost_baseline as cb
 from xt_eng import paired_bench as pb
@@ -59,7 +60,6 @@ REF_CAP: Final = 3
 MAX_TESTS: Final = 10
 SCOPE: Final = ("scripts/", ".claude/hooks/", "tests/")
 REGULAR: Final = frozenset({"100644", "100755"})
-SECRET_RE: Final = re.compile(r"(?i)(secret|credential|passw|^\.env|\.pem$|\.key$)")
 PLAN_RE: Final = re.compile(r"(^|/)PLAN[^/]*\.md$")
 HUNK_RE: Final = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 WORD_RE: Final = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -68,7 +68,6 @@ STOP: Final = frozenset(
     "the and for with from into that this then none true false self return import class async await def "
     "files gate python python3 unittest tests test scripts check docs autopilot plan json path theo trong thanh".split()
 )
-DEFS: Final = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
 TASK_KEYS: Final = frozenset({"id", "class", "split", "group", "snapshot", "query"})
 QUERY_KEYS: Final = {
     "fix": frozenset({"plan", "task", "text", "files", "gate"}),
@@ -86,27 +85,6 @@ TRACE: Final = "trace đọc của Explore ở snapshot lịch sử không có: 
 DIFF_ARGS: Final = ("diff", "--unified=0", "--no-color", "--no-ext-diff", "-M")
 DATA_DIR: Final = "research/data/xce"
 CMD: Final = "python3 scripts/xt_eng/retrieval_eval.py"
-
-
-@dataclass(frozen=True)
-class Block:
-    """Một định nghĩa (hàm, method, lớp) của tệp Python: khoảng byte nửa mở [start, end) gồm decorator tới hết dòng cuối,
-    dòng 1-based [line0, line1], `head` = byte sau dòng có từ khoá def/class, `line` = dòng của từ khoá."""
-
-    path: str
-    symbol: str
-    kind: str
-    start: int
-    end: int
-    head: int
-    line0: int
-    line1: int
-    line: int
-    node: ast.stmt = field(compare=False, repr=False)
-
-    @property
-    def key(self) -> str:
-        return f"{self.path}::{self.symbol}"
 
 
 @dataclass
@@ -168,56 +146,7 @@ class Label:
     head: int
 
 
-# --- Nguồn Python: block, khoảng byte/dòng -------------------------------------------------------------------------
-
-
-def source_ok(data: bytes) -> bool:
-    """Văn bản đọc được: không NUL (binary), UTF-8 hợp lệ, không CR đơn lẻ (dòng của `ast` sẽ lệch)."""
-    if b"\0" in data or b"\r" in data.replace(b"\r\n", b""):
-        return False
-    try:
-        data.decode("utf-8")
-    except UnicodeDecodeError:
-        return False
-    return True
-
-
-def line_ends(data: bytes) -> list[int]:
-    """ends[k] = byte ngay sau ký tự xuống dòng của dòng k+1 (dòng cuối không xuống dòng: hết tệp)."""
-    ends = [m.end() for m in re.finditer(rb"\n", data)]
-    if not ends or ends[-1] != len(data):
-        ends.append(len(data))
-    return ends
-
-
-def _kind(node: ast.stmt) -> str:
-    if isinstance(node, ast.ClassDef):
-        return "class"
-    return "async" if isinstance(node, ast.AsyncFunctionDef) else "def"
-
-
-def _collect(body: list[ast.stmt], prefix: str, path: str, ends: list[int], out: list[Block]) -> None:
-    for node in body:
-        if not isinstance(node, DEFS):
-            continue
-        first = min([node.lineno, *(d.lineno for d in node.decorator_list)])
-        last = node.end_lineno or node.lineno
-        start = ends[first - 2] if first > 1 else 0
-        end, head = ends[last - 1], ends[node.lineno - 1]
-        out.append(Block(path, prefix + node.name, _kind(node), start, end, head, first, last, node.lineno, node))
-        if isinstance(node, ast.ClassDef):
-            _collect(node.body, f"{prefix}{node.name}.", path, ends, out)
-
-
-def parse_blocks(path: str, data: bytes) -> list[Block]:
-    """Hàm, method, lớp lồng trong lớp (không xuống thân hàm); tệp không phân tích được → rỗng."""
-    try:
-        tree = ast.parse(data)
-    except (SyntaxError, ValueError, RecursionError, MemoryError):
-        return []
-    out: list[Block] = []
-    _collect(tree.body, "", path, line_ends(data), out)
-    return out
+# --- Nguồn Python: block, khoảng byte/dòng — nhà ở `xt_context/blocks.py` (T-5513) ---------------------------------
 
 
 def own_names(b: Block) -> frozenset[str]:
