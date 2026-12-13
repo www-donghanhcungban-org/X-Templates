@@ -125,6 +125,23 @@ lớn (`scripts/xt.py`, `.claude/hooks/guard.py`) có nhiều token truy vấn n
 không tới thân hàm cần. Không nhánh nào đạt mốc §2.8; trace Explore `chưa đo`. Số máy sinh đầy đủ:
 `research/data/xce/baseline.json`.
 
+### 2.13 Trích block từ worktree (T-5513)
+Nhà của mã: `scripts/xt_context/blocks.py`; bộ chấm `xt_eng/retrieval_eval.py` **dùng lại** `Block`, `parse_blocks`, `source_ok`
+từ đây (một bộ phân tích cho nhãn và đoạn trả cho agent, nên khoảng §2.2 không thể lệch giữa hai nơi). Parser là `ast.parse`
+trên **byte** của tệp (không phải `xt_guard_profile.parse_python`, vốn đọc `Path` và chỉ trả cây cấp tệp): byte/dòng phải khớp
+đúng nguồn nên không giải mã rồi mã hoá lại; `symbols_for` của A0 giữ nguyên.
+- Diễn giải byte/dòng là §2.2: block gồm decorator đầu, nửa mở `[start, end)`, `head` là byte sau dòng có `def`/`class`;
+  `skeleton` = `[start, head)`; `sha256` = băm đúng `[start, end)`. Mọi khoảng được kiểm round-trip với dòng tách theo LF cho tệp
+  LF, CRLF, BOM, Unicode và không xuống dòng cuối, và trên mọi tệp `scripts/*.py` của repo.
+- Đọc worktree (`read_source`/`file_blocks`) chỉ nhận regular file `.py` dưới gốc: đường dẫn tương đối sạch (không rỗng, không
+  tuyệt đối, không `.`/`..`/phần rỗng, không `\`/NUL); **không thành phần nào** (cả thư mục cha) là symlink — kiểm bằng `lstat`
+  từng thành phần rồi mở bằng `O_NOFOLLOW|O_NONBLOCK` và kiểm lại `fstat` là regular file, nên FIFO/thiết bị không làm treo;
+  không thành phần đường dẫn nào khớp tên nhạy cảm (`secret`, `credential`, `passw`, `.env`, `.pem`, `.key`; chặt hơn §2.10,
+  vốn chỉ xét tên tệp); không quá `MAX_BYTES` (2 000 000, vượt là bỏ cả tệp, không cắt); UTF-8, không NUL, không CR đơn lẻ.
+  Tệp bị loại hay không phân tích được trả `None`: không block, không metadata, không lỗi ném ra, không đường dẫn tuyệt đối.
+  Tệp hợp lệ không có định nghĩa nào trả `(byte, [])`, khác với bị loại.
+- Chưa làm ở lát này (thuộc T-5514/T-5515): phạm vi thư mục quét, index, đóng gói theo budget, CLI.
+
 ## 3. Ca biên (Given/When/Then)
 - Given query của task chứa SHA commit sửa của chính nó, When `check`, Then báo lộ diff tương lai.
 - Given query `fix` không còn nguyên văn ở PLAN của snapshot, Then báo lộ tương lai.
