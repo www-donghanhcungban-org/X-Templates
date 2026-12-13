@@ -369,6 +369,34 @@ jobs:
       - name: E2E app — 8 màn × 2 viewport, bàn phím, axe, luồng ghi BLUEPRINT.md
         run: python -m unittest discover -s tests_e2e -t .
 
+  # Tầng `critical` (T-5423, docs/ops/DETERMINISTIC-GATES.md): kiểm THÊM theo tệp đổi của PR, đúng khoá `critical` của
+  # xt.yaml (`scripts/xt_eng/gate_tiers.py run`). Không thay job nào ở trên; là job con của `quality` nên đỏ/huỷ/bỏ qua
+  # đều làm `quality` đỏ. Tệp đổi lấy từ base SHA của sự kiện `pull_request` (cần lịch sử: fetch-depth 0); push,
+  # dispatch, git lỗi, đổi cấu hình chọn kiểm hay tệp không phân loại được → chạy mọi kiểm của tầng. `require` đỏ khi
+  # khoá rỗng hoặc no-op, để job không xanh rỗng. Tổng hạn giờ các kiểm 480 s (`JOB_LIMIT_S`), chừa cài đặt trong 10 phút.
+  critical:
+    name: critical
+    if: ${{ github.event.pull_request.draft != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - *runner-cpu-snapshot
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # so tệp đổi với base SHA của PR
+          persist-credentials: false # AUD-CI-028
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15.2"
+          cache: pip # AUD-CI-028
+          cache-dependency-path: requirements-dev.txt
+      - name: Công cụ ghim kèm hash (requirements-dev.txt — ca máy của bản đồ requirement cần đủ công cụ như job test)
+        run: pip install --quiet --require-hashes -r requirements-dev.txt
+      - name: Khoá `critical` phải là lệnh thật
+        run: scripts/dev-task.sh require critical
+      - name: critical — đúng lệnh trong xt.yaml
+        run: scripts/dev-task.sh critical
+
   # Required check `quality` (ruleset `.github/rulesets/main.json`): job TỔNG HỢP của mọi job con ở trên (WF-CI-001).
   # `always()` — không phải `!cancelled()`: run bị huỷ (push mới, hết giờ) thì `quality` vẫn chạy và ĐỎ (job con
   # `cancelled`/`skipped` ≠ `success`). Với `!cancelled()`, run bị huỷ làm `quality` thành `skipped`, mà required check
@@ -376,7 +404,7 @@ jobs:
   # quả gộp (một shard đỏ → `failure`). Thêm job con mà quên `needs` → `tests/test_ci.py` đỏ.
   quality:
     name: quality
-    needs: [build, typecheck, lint, test, coverage, test-main, compat-py313, checks, app-e2e]
+    needs: [build, typecheck, lint, test, coverage, test-main, compat-py313, checks, app-e2e, critical]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
