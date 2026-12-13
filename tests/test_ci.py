@@ -245,12 +245,26 @@ class GateFanOutTest(unittest.TestCase):
     def test_gate_tasks_known(self):
         self.assertEqual(gate_tasks(), ["build", "typecheck", "lint", "test"])
 
-    def test_gate_optional_test_floor_last(self):
-        """T-1812: task tuỳ chọn duy nhất của `gate` là `$FLOOR` (= `test_floor` khi xt.yaml khai), đứng sau `test`."""
-        self.assertEqual(gate_loop(), ["build", "typecheck", "lint", "test", "$FLOOR"])
+    def test_gate_optional_test_floor_then_critical_last(self):
+        """T-1812: `$FLOOR` (= `test_floor` khi xt.yaml khai) đứng sau `test`; T-5423: `$CRIT` (= `critical` khi khai) cuối."""
+        self.assertEqual(gate_loop(), ["build", "typecheck", "lint", "test", "$FLOOR", "$CRIT"])
         src = (ROOT / "scripts" / "dev-task.sh").read_text(encoding="utf-8")
         self.assertIn('[ -n "$(declared_cmd test_floor)" ] && FLOOR=test_floor', src)
-        self.assertIn("guard_turn build typecheck lint test $FLOOR", src)
+        self.assertIn('[ -n "$(declared_cmd critical)" ] && CRIT=critical', src)
+        self.assertIn("guard_turn build typecheck lint test $FLOOR $CRIT", src)
+
+    def test_declared_critical_tier_has_its_own_quality_child_job(self):
+        """T-5423: khoá `critical` của xt.yaml có job cùng tên gọi đúng `dev-task.sh critical`, sau bước `require` (khoá
+        rỗng/no-op → đỏ, không xanh rỗng); cần lịch sử để so tệp đổi với base; là job con của `quality`."""
+        self.assertIn("critical", xt._xt_keys(ROOT))
+        body = self.jobs["critical"]
+        self.assertEqual(job_key(body, "name"), "critical")
+        self.assertIn("fetch-depth: 0", body)
+        self.assertLess(
+            body.index("run: scripts/dev-task.sh require critical\n"), body.index("run: scripts/dev-task.sh critical\n")
+        )
+        self.assertIn("critical", flow_list(job_key(self.jobs[AGGREGATE], "needs")))
+        self.assertEqual(job_key(body, "needs"), "")  # chạy song song, không chờ job khác
 
     def test_lint_uses_pinned_shellcheck_from_pip(self):
         """T-1812: shellcheck của `lint` là bản ghim kèm hash (`shellcheck-py`) — job `lint` cài requirements-dev.txt
@@ -1354,6 +1368,37 @@ class TestShardTest(unittest.TestCase):
         r = self.run_dt("gate", XT_GUARD_POLICY="")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.ran(), ["build"])
+
+    def test_gate_runs_declared_critical_last_and_red_critical_is_red(self):
+        """T-5423: `gate`/`gate-par` chạy `critical` sau `test` (và `test_floor`) khi khai; đỏ → cổng đỏ; vắng khoá → không
+        chạy, không log skip; `gate-fast` (cổng commit) không bao giờ chạy nó; `require critical` đỏ khi vắng."""
+        base = {n: self.rec(n) for n in ("build", "typecheck", "lint", "test")}
+        self.yaml(**base, test_floor=self.rec("floor"), critical=self.rec("critical"))
+        for task in ("gate", "gate-par"):
+            with self.subTest(task=task):
+                r = self.run_dt(task)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(sorted(self.ran()), ["build", "critical", "floor", "lint", "test", "typecheck"])
+                self.assertLess(r.stderr.index("run [test_floor]"), r.stderr.index("run [critical]"))
+        self.yaml(**base, critical=self.rec("critical") + " && exit 4")
+        r = self.run_dt("gate")
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertIn("GATE ĐỎ ở 'critical'", r.stderr)
+        self.assertEqual(self.run_dt("critical").returncode, 4)
+        self.ran()
+        self.yaml(**base)
+        r = self.run_dt("gate")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("critical", r.stderr)
+        self.assertEqual(sorted(self.ran()), ["build", "lint", "test", "typecheck"])
+        self.assertEqual(self.run_dt("require", "critical").returncode, 1)
+        self.yaml(format_check=self.rec("fmt"), lint=self.rec("lint"), typecheck=self.rec("tc"), test=self.rec("test"))
+        (self.tmp / "xt.yaml").write_text(
+            (self.tmp / "xt.yaml").read_text(encoding="utf-8") + f"critical: {self.rec('critical')}\n", encoding="utf-8"
+        )
+        r = self.run_dt("gate-fast")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("critical", self.ran())
 
     def test_unknown_task_lists_shard_tasks(self):
         r = self.run_dt("nope")

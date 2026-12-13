@@ -33,6 +33,11 @@ test_combine: export COVERAGE_FILE="$XT_COV_DIR/.coverage" && python3 -m coverag
 # test_fast (chỉ lớp test liên quan file đổi, KHÔNG coverage); cổng đầy đủ `dev-task.sh gate` (ngưỡng 100 %) là CI
 # `quality`; cục bộ trước cắt bản (ADR-0056). Vắng = full.
 commit_gate: fast
+# critical (T-5423): tầng kiểm THÊM theo tệp đổi, không thay job bắt buộc nào. `dev-task.sh gate` chạy sau `test`, CI
+# chạy ở job `critical` (job con của `quality`). Bộ phân loại ở `scripts/xt_eng/gate_tiers.py`: đổi cấu hình chọn kiểm,
+# tệp không phân loại được hay không biết tệp đổi (cục bộ, push) → chạy mọi kiểm của tầng. Không vào cổng commit (fast).
+# Bảng tầng, chứng cứ và lý do chưa nối: docs/ops/DETERMINISTIC-GATES.md.
+critical: python3 scripts/xt_eng/gate_tiers.py run
 # test_fast: `xt.py test-select` đọc XT_CHANGED_FILES (dev-task.sh đặt) → id lớp test liên quan, chọn theo LỚP (thân
 # lớp nhắc file đổi/glob khớp tên, hoặc nhắc tên lớp đã chọn cùng file; D-516 — file không ánh xạ được → cả suite),
 # mỗi lớp một tiến trình như `test`. Module test lỗi import → test-select exit 1 → cổng đỏ.

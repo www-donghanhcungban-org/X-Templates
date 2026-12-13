@@ -2675,3 +2675,17 @@
 - Chọn: Hoãn đến sau CE-07; paired_bench giữ biến context, test T-5425 đỏ khi bộ chạy có biến hướng dẫn để nhắc xét lại
 - Lý do (tiêu chí chất lượng cuối): Nhỏ, đảo ngược được: không có ngân sách chạy thật (D-802, D-811) nên biến mới chưa tạo ra số đo; thêm biến sau khi CE-07 được duyệt và có manifest.
 - Đường lùi: Mở task thêm biến guidance vào paired_bench
+
+### D-846 · 2026-12-13T03:16:40+00:00 · T-5423: thiết kế tầng critical — mô-đun gate_tiers.py ngoài files: của PLAN, tầng chỉ THÊM kiểm (không thay job bắt buộc), nằm trong needs của quality. Chấp nhận?
+
+- Phương án: (1) Chấp nhận: scripts/xt_eng/gate_tiers.py không import xt (tránh B-ENTRY, xt.py chỉ còn ~115 dòng), tầng critical = kiểm thêm theo tệp đổi, chọn rỗng/thiếu kết quả/hết giờ đều đỏ, tệp không phân loại được và đổi cấu hình thì chạy mọi kiểm; gate-fast không đổi; sửa files: của PLAN · (2) Gói classifier vào xt.py
+- Chọn: Chấp nhận: scripts/xt_eng/gate_tiers.py không import xt (tránh B-ENTRY, xt.py chỉ còn ~115 dòng), tầng critical = kiểm thêm theo tệp đổi, chọn rỗng/thiếu kết quả/hết giờ đều đỏ, tệp không phân loại được và đổi cấu hình thì chạy mọi kiểm; gate-fast không đổi; sửa files: của PLAN
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: classifier cần coverage 100% và mypy --strict, đặt trong xt.py vượt trần dòng; thiết kế chỉ thêm kiểm và rơi về chặt hơn nên không làm lỏng cổng; fan-in quality vẫn đòi mọi job con success.
+- Đường lùi: Gỡ job critical khỏi needs của quality và khoá critical ở xt.yaml
+
+### D-847 · 2026-12-13T03:16:48+00:00 · T-5423: D-813 (import_graph.py baseline xoá khoá boundary_*), D-814 (xt_history.py/xt_resource_baseline.py cài sang dự án đích hay dev-only nên typecheck_scope chưa nối), cách nối REQ-EVIDENCE --machine-only, job critical chưa có run CI thật. Xử lý?
+
+- Phương án: (1) Ghi nợ: không nối typecheck_scope/import_graph/dead_code (lý do ở DETERMINISTIC-GATES §3); giữ --machine-only theo D-837; ranh giới đã chặn ở PR qua RepoBoundaryTest; run CI thật của job critical kiểm ở PR này · (2) Quyết D-813/D-814 và sửa import_graph trong task này
+- Chọn: Ghi nợ: không nối typecheck_scope/import_graph/dead_code (lý do ở DETERMINISTIC-GATES §3); giữ --machine-only theo D-837; ranh giới đã chặn ở PR qua RepoBoundaryTest; run CI thật của job critical kiểm ở PR này
+- Lý do (tiêu chí chất lượng cuối): Đúng và đảo ngược được: nối kiểm khi chưa quyết phạm vi cài đặt hoặc khi baseline còn xoá khoá sẽ cho tín hiệu sai; test ranh giới đã giữ ở tầng PR nên không mất bảo vệ; chi phí job critical xác nhận bằng CI thật.
+- Đường lùi: Mở task sửa baseline và quyết phạm vi cài đặt rồi nối typecheck_scope
