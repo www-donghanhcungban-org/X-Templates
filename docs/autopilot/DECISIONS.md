@@ -2605,3 +2605,17 @@
 - Chọn: Ghi khoảng trống có chủ (AUD-HAR-617/618 giữ chấp nhận có hạn D-663, 620 mở), test tripwire test_gap_cases_still_open buộc chuyển sang enforced khi sửa; G3a chặn ngay
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn nhưng giữ đường lùi: mỗi cách chặn đổi hành vi dự án đích hoặc trái ADR-0034 (G6a), sửa xt.py và test_merge ngoài phạm vi, và G1 làm chặn oan kiểu #58 khi token thiếu quyền actions:read; repo khung có 5 check bắt buộc và strict nên chưa dính. T-5423 quyết lại khi nối vào cổng.
 - Đường lùi: Mở task chặn G1/G4/G6a có ADR (G6a) và cắt bản cho dự án đích
+
+### D-836 · 2026-12-13T00:19:17+00:00 · T-5421: requirement_map.py import xt.py (static) để dùng xt.load_docs nên phạm B-ENTRY, test_architecture_graph đỏ 6 ca; tệp architecture-baseline.json ngoài files: của task. Xử lý?
+
+- Phương án: (1) Thêm ngoại lệ B-ENTRY cho requirement_map.py vào boundary_exceptions (giống baseline, cost_baseline, paired_bench, tier_report), chủ PLAN-guard-split, và bổ sung tệp vào files: của PLAN · (2) Import động bằng importlib để né luật
+- Chọn: Thêm ngoại lệ B-ENTRY cho requirement_map.py vào boundary_exceptions (giống baseline, cost_baseline, paired_bench, tier_report), chủ PLAN-guard-split, và bổ sung tệp vào files: của PLAN
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: né luật bằng import động là lách cổng; ngoại lệ có chủ và điều kiện gỡ đúng mẫu các mô-đun cùng loại, đảo ngược được.
+- Đường lùi: Gỡ dòng ngoại lệ và tách load_docs khỏi xt.py trong PLAN-guard-split
+
+### D-837 · 2026-12-13T00:19:20+00:00 · T-5421: chứng cứ review (ba ca LOOP-STOP-022, LOOP-CI-001, LOOP-CTX-006) nằm ở đâu và ai ghi?
+
+- Phương án: (1) Người ký thêm bản ghi source: review vào tệp chứng cứ lúc ký (đã có test); các ca review hiện trỏ tạm docs/ops/AUDIT-STATUS.md · (2) Nối với signoff-package/GO-NO-GO.md để sinh bản ghi review tự động
+- Chọn: Người ký thêm bản ghi source: review vào tệp chứng cứ lúc ký (đã có test); các ca review hiện trỏ tạm docs/ops/AUDIT-STATUS.md
+- Lý do (tiêu chí chất lượng cuối): Nhỏ, đảo ngược được: không đổi gói ký; bản đồ phân biệt review với kiểm máy nên không giả máy bằng review. T-5423 quyết nối vào cổng khi đã có chứng cứ review thật.
+- Đường lùi: Chuyển sang sinh bản ghi từ signoff-package ở T-5423
