@@ -57,6 +57,7 @@ SOURCE_ITEMS = (
 )
 STATUSES = ("pass", "fail", "not-run", "unsupported", "fixture-only")
 PACK = "web-api-ts"
+FRAME_RE = re.compile(r'\s*File ".+", line \d+')  # khung của traceback Python
 FIXED_DATE = "2026-12-13T00:00:00+00:00"
 BUSY = "một lần cài khác đang chạy"
 # Tệp tạm của PROGRESS.md mang SHA HEAD của repo dự án: đổi khi cài lại theo trạng thái git, không theo bản khung.
@@ -703,6 +704,31 @@ class Cell:
         }
 
 
+def install_failures(text: str) -> list[str]:
+    """Dòng lỗi thật trong đầu ra của một lần cài: traceback ở đầu dòng, dòng `✗` không phải báo đích bận, dòng nhắc tệp
+    tạm `framework.tmp` (lỗi đua cũ). Không quét chuỗi "File exists"/"Traceback" ở bất kỳ đâu: cài lại lên đích đã có in
+    các bước "Dự án đích" của CHANGELOG, văn xuôi tuỳ ý nên có thể chứa các từ đó mà không phải lỗi."""
+    found = []
+    for line in text.splitlines():
+        failed = line.startswith("[install] ✗") and BUSY not in line
+        trace = "Traceback (most recent call last)" in line or FRAME_RE.match(line) or "[Errno " in line
+        if failed or trace or "framework.tmp" in line:
+            found.append(line)
+    return found
+
+
+def new_failures(text: str, base: Path, baseline: str, baseline_base: Path) -> list[str]:
+    """Dòng lỗi của `text` mà lần cài tuần tự chuẩn (`baseline`) không có — chỉ cái do chạy song song mới tính; cảnh báo
+    của môi trường (có cả ở lần tuần tự) không làm ca đồng thời đỏ. Đường dẫn ô được chuẩn hoá trước khi so."""
+    known = {line.replace(str(baseline_base), "<ô>") for line in install_failures(baseline)}
+    return [line for line in install_failures(text) if line.replace(str(base), "<ô>") not in known]
+
+
+def leaked(lines: list[str], limit: int = 600) -> str:
+    """Các dòng lỗi nối lại, cắt ≤ `limit` ký tự — để đọc được trên CI."""
+    return "\n".join(lines)[:limit]
+
+
 def concurrent_capability(
     spec: dict[str, Any], sources: Sources, isolation: Isolation, base: Path, workers: int = 3
 ) -> dict[str, str]:
@@ -710,7 +736,7 @@ def concurrent_capability(
     công, không còn lỗi tệp tạm "File exists", và cây tệp cuối trùng lần cài tuần tự."""
     reference = Cell(spec, sources, isolation, base / "tuan-tu")
     reference.materialize_brownfield()
-    reference.sb.install(sources.old, sources.labels["old"], *spec["flags"])
+    baseline = reference.sb.install(sources.old, sources.labels["old"], *spec["flags"])
     racing = Cell(spec, sources, isolation, base / "dong-thoi")
     racing.materialize_brownfield()
     argv = racing.sb.installer(sources.old, sources.labels["old"], *spec["flags"])
@@ -723,8 +749,9 @@ def concurrent_capability(
         problems.append(f"exit {codes}")
     if any(code == 2 and BUSY not in out for out, code in outputs):
         problems.append("exit 2 không kèm thông báo bận")
-    if "File exists" in texts or "Traceback" in texts:
-        problems.append("lỗi tệp tạm/traceback lọt ra")
+    extra = new_failures(texts, racing.sb.base, baseline.text, reference.sb.base)
+    if extra:
+        problems.append(f"lỗi tệp tạm/traceback lọt ra: {leaked(extra)}")
     if tree_digests(racing.sb.repo) != tree_digests(reference.sb.repo):
         problems.append("cây tệp cuối khác lần cài tuần tự")
     return check(
@@ -921,6 +948,39 @@ class NegativeCaseTest(PilotCase):
         self.assertIn("không phải chú thích", violations(repo, owner, ("xt.yaml",))[0])
         path.write_bytes(b"lint: z\n")
         self.assertIn("đổi byte", violations(repo, owner, ("xt.yaml",))[0])
+
+    def test_install_failure_detector_ignores_changelog_prose_but_not_real_failures(self) -> None:
+        """Cài lại lên đích đã có in các bước "Dự án đích" của CHANGELOG (văn xuôi tuỳ ý, có thể nhắc "Traceback" hay
+        "File exists"); đó không phải lỗi. Lỗi thật: traceback ở đầu dòng, dòng `✗` không phải báo bận, hay tệp tạm."""
+        prose = (
+            "[install] Bước làm tay từ CHANGELOG (3.39.0 → 3.39.0):\n"
+            "[install]   - không còn lỗi `File exists` hay Traceback thô khi cài song song\n"
+            f"[install] ✗ {BUSY} vào /tmp/x — chờ\n"
+        )
+        self.assertEqual(install_failures(prose), [])
+        real = (
+            "Traceback (most recent call last):\n"
+            "[install] ✗ install dừng giữa chừng khi ghi /x/.xtemplates/framework.tmp: File exists\n"
+            "[install]   Khôi phục: chạy lại; framework.tmp còn\n"
+        )
+        self.assertEqual(len(install_failures(real)), 3)
+        self.assertLessEqual(len(leaked(install_failures(real), 50)), 50)
+        warned = (
+            "[install] ⚠ sổ giai đoạn: Traceback (most recent call last):\n"
+            '  File "/x/xt.py", line 9, in <module>\n'
+            "OSError: [Errno 17] File exists: '/x/y'\n"
+        )
+        self.assertEqual(len(install_failures(warned)), 3)
+
+    def test_concurrency_only_counts_failures_that_the_sequential_install_lacks(self) -> None:
+        """Cảnh báo của môi trường (có cả ở lần cài tuần tự) không làm ca đồng thời đỏ; lỗi chỉ có khi song song thì đỏ."""
+        base, seq = Path("/tmp/xt-dtp-a/dong-thoi"), Path("/tmp/xt-dtp-a/tuan-tu")
+        env_warning = "[install] ⚠ sổ giai đoạn: Traceback (most recent call last):"
+        racing = f"{env_warning}\n[install] ✗ lỗi ghi {base}/repo/.xtemplates/framework.tmp: File exists\n"
+        baseline = f"{env_warning}\n"
+        found = new_failures(racing, base, baseline, seq)
+        self.assertEqual(found, [f"[install] ✗ lỗi ghi {base}/repo/.xtemplates/framework.tmp: File exists"])
+        self.assertEqual(new_failures(baseline, base, baseline, seq), [])
 
     def test_status_vocabulary_is_closed(self) -> None:
         with self.assertRaisesRegex(AssertionError, "trạng thái lạ"):
