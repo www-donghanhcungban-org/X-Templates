@@ -164,7 +164,8 @@ class StaleSourceTest(PackBase):
         return idx, sr.search(idx, "helper_alpha render_report", ["helper_alpha", "render_report"], 10).hits
 
     def packed(self, idx: ix.Index, hits: list[sr.Hit]) -> dict[str, object]:
-        return pack.pack_hits(self.root, hits, 8000, {"sha": None, "dirty": None, "digest": idx.digest}, "t", "t")
+        head = {"sha": None, "dirty": None, "digest": idx.digest}
+        return pack.pack_hits(lambda rel: bk.read_source(self.root, rel), hits, 8000, head, "t", "t")
 
     def test_same_size_edit_between_index_and_pack_is_detected(self) -> None:
         idx, hits = self.hits()

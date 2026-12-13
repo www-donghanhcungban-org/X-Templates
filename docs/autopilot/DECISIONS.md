@@ -2717,3 +2717,10 @@
 - Chọn: Tách móc xt.py sang T-5523 chờ máy nhiều nhân, hạ cánh phần thư viện pack.py trước
 - Lý do (tiêu chí chất lượng cuối): Bằng chứng: hai lần commit chạm xt.py đều quá hạn 1200 giây (mỗi lần ~20 phút), gate-fast độc lập 1070 giây và 3747 giây CPU vì xt.py làm cổng chọn gần như mọi test; phương án 2 lặp lại kết quả đã thấy, phương án 3 là tắt/bỏ qua hook (bị chặn, AGENTS.md §3). Phương án 1 giữ đường lùi (đúng, an toàn): phần thư viện có test và coverage 100%, T-5516 dùng thẳng retrieval_for; móc là 15 dòng đã có patch và test viết sẵn.
 - Đường lùi: Gộp lại T-5523 vào T-5515 khi có máy đủ nhân; bỏ xt_context không ảnh hưởng gì vì cờ mặc định tắt
+
+### D-852 · 2026-12-13T12:08:45+00:00 · T-5516: kết luận P0 ngoại tuyến (B1/B2 so A0/A1 ở 8k, tập eval) — tiếp P1 hay dừng?
+
+- Phương án: (1) Tiếp P1 có điểm dừng cứng: làm T-5517 (đồ thị import một bước) trước; nếu recall-any ở 8k/eval không tăng ≥ 0,15 so với B2 hiện tại (0,25) thì dừng P1/P2, giữ Explore, đóng T-5518/5520/5521/5522 · (2) Dừng ngay: B không vượt baseline ở recall-any (0,25 so 0,25), chỉ hơn ở recall-full · (3) Mở pilot trả phí ngay bằng cấu hình P0
+- Chọn: Tiếp P1 có điểm dừng cứng: làm T-5517 (đồ thị import một bước) trước; nếu recall-any ở 8k/eval không tăng ≥ 0,15 so với B2 hiện tại (0,25) thì dừng P1/P2, giữ Explore, đóng T-5518/5520/5521/5522
+- Lý do (tiêu chí chất lượng cuối): Số đo thật: recall-any B2 0,25 = A0 0,25, full 0,22 so 0 và nguồn khớp 100 % — chưa đạt mốc 0,90/0,80 nên không mở pilot (tiêu chí 1: đúng, an toàn); dừng ngay bỏ phí hướng đồ thị chưa thử, nhưng cho P1 chạy vô hạn thì tốn; điểm dừng cứng giữ đường lùi (tiêu chí 2). Pack ở 8k hầu hết partial và lớp ci gần 0 là chỗ T-5517 nhắm tới.
+- Đường lùi: Bỏ xt_context khỏi vòng đo: cờ --retrieve chưa nối, không đổi hành vi nào khác; đóng T-5517…T-5522 bằng loop defer

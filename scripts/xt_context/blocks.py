@@ -163,7 +163,13 @@ def read_source(root: Path, rel: str) -> bytes | None:
         return None
     finally:
         os.close(fd)
-    return data if data is not None and source_ok(data) else None
+    return accept(rel, data)
+
+
+def accept(rel: str, data: bytes | None) -> bytes | None:
+    """Byte đã đọc (worktree hay blob git) nếu đủ điều kiện: đường dẫn sạch, không nhạy cảm, ≤ `MAX_BYTES`, văn bản hợp lệ."""
+    ok = data is not None and safe_rel(rel) and not sensitive(rel) and len(data) <= MAX_BYTES and source_ok(data)
+    return data if ok else None
 
 
 def _read_all(fd: int) -> bytes | None:
