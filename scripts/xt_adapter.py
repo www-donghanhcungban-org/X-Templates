@@ -118,14 +118,18 @@ def patch_paths(text: str) -> List[str]:
 
 
 def targets(path: str, cwd: str, root: str) -> List[str]:
-    """Các đường guard phải xét cho một đường ghi của host (T-5424). Tuyệt đối → giữ. `~`, `~user`, `$HOME`, `${HOME}`
-    đầu đường → giữ nguyên để guard tự mở (`_home_abs` chỉ mở khi đứng đầu; ghép `cwd` trước làm lọt — review T-5424).
-    Còn lại → dạng ghép `cwd` và, nếu khác, dạng ghép gốc dự án (host có thể giải theo gốc workspace mà gửi cwd con);
-    guard chặn khi một dạng bị deny (chiều chặt)."""
-    if os.path.isabs(path) or path.startswith("~") or HOME_REF.match(path):
+    """Các đường guard phải xét cho một đường ghi của host (T-5424); guard chặn khi một dạng bị deny (chiều chặt).
+    Tuyệt đối → giữ. Tương đối → (1) nguyên văn nếu bắt đầu bằng `~`, `~user`, `$HOME`, `${HOME}` (guard mở như shell;
+    OpenCode 2.x mở `~`/`~/`), (2) ghép `cwd` (Codex không mở home: `~`/`$HOME` là thư mục tương đối), (3) ghép `cwd` rồi
+    gộp `..` theo chữ như host (guard theo đường vật lý — cwd dưới symlink lệch), (4) ghép gốc dự án khi khác (host giải
+    theo gốc workspace mà gửi cwd con). Bỏ dạng trùng chữ."""
+    if os.path.isabs(path):
         return [path]
+    raw = [path] if path.startswith("~") or HOME_REF.match(path) else []
     at_cwd, at_root = os.path.join(cwd, path), os.path.join(root, path)
-    return [at_cwd] if os.path.normpath(at_cwd) == os.path.normpath(at_root) else [at_cwd, at_root]
+    lexical = os.path.normpath(at_cwd)
+    rooted = [] if lexical == os.path.normpath(at_root) else [at_root]
+    return list(dict.fromkeys([*raw, at_cwd, lexical, *rooted]))
 
 
 def _unparsed(tool: str, what: str) -> Core:

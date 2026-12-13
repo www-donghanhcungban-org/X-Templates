@@ -12,6 +12,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 import unittest.mock as mock
 from concurrent.futures import ThreadPoolExecutor
@@ -311,35 +312,41 @@ class RelativeEditPathTest(unittest.TestCase):
 
     def test_relative_path_checked_against_cwd_and_root(self):
         cores = ad.to_core("opencode2", "edit", {"path": "../.env", "oldString": "a"}, "/w/docs", "/w")
-        self.assertEqual(paths_of(cores), ["/w/docs/../.env", "/w/../.env"])
+        self.assertEqual(paths_of(cores), ["/w/docs/../.env", "/w/.env", "/w/../.env"])
         self.assertEqual([c["input"]["file_path"] for c in cores], paths_of(cores))
         self.assertEqual(cores[0]["input"]["oldString"], "a")
 
-    def test_cwd_equal_root_gives_one_core(self):
+    def test_cwd_equal_root_skips_root_form(self):
+        """cwd = gốc: không thêm dạng ghép gốc; dạng gộp `..`/`.` theo chữ (như host) chỉ thêm khi khác chữ."""
         cores = ad.to_core("opencode2", "write", {"path": "./a.md", "content": "x"}, "/w", "/w")
-        self.assertEqual(paths_of(cores), ["/w/./a.md"])
+        self.assertEqual(paths_of(cores), ["/w/./a.md", "/w/a.md"])
+        self.assertEqual(paths_of(ad.to_core("opencode2", "write", {"path": "a.md"}, "/w", "/w")), ["/w/a.md"])
 
     def test_absolute_path_unchanged(self):
         cores = ad.to_core("opencode2", "write", {"path": "/w/.env", "content": "x"}, "/w/docs", "/w")
         self.assertEqual(paths_of(cores), ["/w/.env"])
 
-    def test_home_refs_kept_raw(self):
+    def test_home_refs_kept_raw_and_joined(self):
+        """Review lần 2: Codex không mở `~`/`$HOME` (đường tương đối với cwd), OpenCode 2.x chỉ mở `~`/`~/` — nên xét
+        dạng nguyên văn (guard mở như shell) VÀ các dạng ghép."""
         for ref in ("~/x/.env", "~", "~user/x", "$HOME/x", "$HOME", "${HOME}/x"):
             with self.subTest(ref=ref):
-                self.assertEqual(paths_of(ad.to_core("opencode2", "write", {"path": ref}, "/w/docs", "/w")), [ref])
+                got = paths_of(ad.to_core("opencode2", "write", {"path": ref}, "/w/docs", "/w"))
+                self.assertEqual(got, [ref, f"/w/docs/{ref}", f"/w/{ref}"])
         not_home = ad.to_core("opencode2", "write", {"path": "$HOMEX/y"}, "/w/docs", "/w")
         self.assertEqual(paths_of(not_home), ["/w/docs/$HOMEX/y", "/w/$HOMEX/y"])
 
     def test_patch_uses_same_targets(self):
         patch = {"patchText": "*** Add File: ~/x/.env\n+x\n*** Add File: ../a.md\n+x\n"}
         cores = ad.to_core("opencode2", "patch", patch, "/w/docs", "/w")
-        self.assertEqual(paths_of(cores), ["~/x/.env", "/w/docs/../a.md", "/w/../a.md"])
+        want = ["~/x/.env", "/w/docs/~/x/.env", "/w/~/x/.env", "/w/docs/../a.md", "/w/a.md", "/w/../a.md"]
+        self.assertEqual(paths_of(cores), want)
 
     def test_file_path_key_does_not_shadow_each_path(self):
         """Khoá `file_path` của host trong `input` từng che đường của core (guard `setdefault`): mỗi core xét đúng đường."""
         args = {"file_path": "a.md", "paths": ["../.env"]}
         cores = ad.to_core("cursor", "delete", args, "/w/docs", "/w")
-        want = ["/w/docs/a.md", "/w/a.md", "/w/docs/../.env", "/w/../.env"]
+        want = ["/w/docs/a.md", "/w/a.md", "/w/docs/../.env", "/w/.env", "/w/../.env"]
         self.assertEqual([c["input"]["file_path"] for c in cores], want)
         self.assertEqual(args, {"file_path": "a.md", "paths": ["../.env"]})
 
@@ -380,6 +387,68 @@ class HomeAndRootRelativeTest(unittest.TestCase):
             with self.subTest(
                 host=host, event=event["cwd"][-5:] + json.dumps(event.get("args") or event["tool_input"])
             ):
+                got, reason = self.verdict(host, event)
+                self.assertEqual(got, "deny", reason)
+                self.assertIn("[EVIDENCE_HANDWRITE]", reason)
+
+    def test_literal_home_relative_to_cwd_denied(self):
+        """Review lần 2: host coi `~`, `~user`, `$HOME` là tên thư mục tương đối với cwd (Codex mọi dạng; OpenCode 2.x trừ
+        `~/`) nên `~/../../.autopilot/state.json` từ `docs/` ghi thật vào sổ của repo."""
+        docs = str(ROOT / "docs")
+        ops = str(ROOT / "docs" / "ops")
+        cases = [
+            (
+                "codex",
+                {
+                    "tool_name": "apply_patch",
+                    "tool_input": {"command": "*** Add File: ~/../../.autopilot/state.json\n"},
+                    "cwd": docs,
+                },
+            ),
+            (
+                "opencode2",
+                {
+                    "tool": "patch",
+                    "args": {"patchText": "*** Add File: $HOME/../../.autopilot/state.json\n"},
+                    "cwd": docs,
+                },
+            ),
+            ("opencode2", {"tool": "write", "args": {"path": "$HOME/../../.autopilot/state.json"}, "cwd": docs}),
+            ("opencode2", {"tool": "write", "args": {"path": "~nobody_xt/../../.autopilot/state.json"}, "cwd": docs}),
+            (
+                "codex",
+                {
+                    "tool_name": "apply_patch",
+                    "tool_input": {"command": "*** Add File: ~/../../../.autopilot/state.json\n"},
+                    "cwd": ops,
+                },
+            ),
+        ]
+        for host, event in cases:
+            with self.subTest(host=host, event=json.dumps(event.get("args") or event["tool_input"])):
+                got, reason = self.verdict(host, event)
+                self.assertEqual(got, "deny", reason)
+                self.assertIn("[EVIDENCE_HANDWRITE]", reason)
+
+    def test_cwd_under_symlink_uses_lexical_dotdot(self):
+        """Host gộp `..` theo chữ (Node `path.resolve`, Codex `PathUri::join`), guard theo đường vật lý: cwd là symlink
+        `docs/lnk → x/y/z` thì `../../.autopilot/state.json` host ghi vào `<repo>/.autopilot/state.json`."""
+        repo = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="xt-t5424-"))).resolve()
+        subprocess.run(["git", "init", "-q", str(repo)], check=True, timeout=30)
+        (repo / "x" / "y" / "z").mkdir(parents=True)
+        (repo / "docs").mkdir()
+        (repo / "docs" / "lnk").symlink_to(repo / "x" / "y" / "z")
+        cwd, path = str(repo / "docs" / "lnk"), "../../.autopilot/state.json"
+        events = [
+            ("opencode2", {"tool": "write", "args": {"path": path, "content": "x"}, "cwd": cwd}),
+            (
+                "codex",
+                {"tool_name": "apply_patch", "tool_input": {"command": f"*** Add File: {path}\n+x\n"}, "cwd": cwd},
+            ),
+        ]
+        self.loader = guard_loader(lambda _root: ad.load_guard(str(ROOT)))  # guard của khung, gốc dự án là repo tạm
+        for host, event in events:
+            with self.subTest(host=host):
                 got, reason = self.verdict(host, event)
                 self.assertEqual(got, "deny", reason)
                 self.assertIn("[EVIDENCE_HANDWRITE]", reason)
