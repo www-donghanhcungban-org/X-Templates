@@ -2584,3 +2584,52 @@
 - Chọn: checks = static-check (gói xt_checks), policy = merge-check; thêm --json cho xt.py checks ở task riêng nếu cần
 - Lý do (tiêu chí chất lượng cuối): Nhỏ, đảo ngược được: chỉ mở rộng các lệnh đã có chế độ --json; thêm checks --json cần quy ước gom mã thoát 5 mục, là thiết kế riêng.
 - Đường lùi: Mở task thêm checks --json
+
+### D-833 · 2026-12-12T23:07:57+00:00 · T-5415 G4: tiến trình chết sau canary_shift nhưng trước khi canary_run ghi sổ làm lưu lượng rò (sổ chỉ có unknown, rollback đường thường không đưa canary về 0). Xử lý thế nào?
+
+- Phương án: (1) Ghi nợ AUD-HAR 🟠 chấp nhận có hạn, chủ T-5257/T-5258 (phương án sửa: ghi ý định canary vào sổ trước khi shift) · (2) Sửa ngay xt_deploy.py trong task mô phỏng
+- Chọn: Ghi nợ AUD-HAR 🟠 chấp nhận có hạn, chủ T-5257/T-5258 (phương án sửa: ghi ý định canary vào sổ trước khi shift)
+- Lý do (tiêu chí chất lượng cuối): Đúng và giữ đường lùi: task chỉ mô phỏng, sửa mã deploy cần thiết kế ghi ý định trước (đổi hợp đồng sổ) nên thuộc task riêng; test kịch bản crash_after_shift_leaks ghim lỗ hổng và đỏ khi vá.
+- Đường lùi: Bỏ hàng AUD và mở task sửa xt_deploy.py
+
+### D-834 · 2026-12-12T23:08:05+00:00 · T-5415 G3/G5/G1/G2: không control nhóm đối chứng, rollback không idempotent, halt còn stub, chưa có trọn vòng canary. Xử lý?
+
+- Phương án: (1) Ghi 🟢 mở: G5 chấp nhận để sau T-5258, G3 ghi SPEC §10 sau pilot; G1/G2 giữ chủ T-5257/T-5258 (GapTest đỏ khi tick) · (2) Mở rộng giao ước ngay (operation ID, control) trong task này
+- Chọn: Ghi 🟢 mở: G5 chấp nhận để sau T-5258, G3 ghi SPEC §10 sau pilot; G1/G2 giữ chủ T-5257/T-5258 (GapTest đỏ khi tick)
+- Lý do (tiêu chí chất lượng cuối): Nhỏ, đảo ngược được: đổi giao ước canary ảnh hưởng dự án đích và SPEC-l4-canary, thuộc task riêng; GapTest bảo đảm khoảng trống không bị quên.
+- Đường lùi: Mở task mở rộng giao ước canary
+
+### D-835 · 2026-12-12T23:52:29+00:00 · T-5417: G1 (khi không đọc được actions/runs), G4 (không required), G6a (ruleset không strict) vẫn hở sau khi chặn G3a. Chặn thêm ngay hay ghi khoảng trống có chủ?
+
+- Phương án: (1) Ghi khoảng trống có chủ (AUD-HAR-617/618 giữ chấp nhận có hạn D-663, 620 mở), test tripwire test_gap_cases_still_open buộc chuyển sang enforced khi sửa; G3a chặn ngay · (2) Chặn G1 bản đỏ thắng, G4 trả human, G6a chặn ở pr next ngay trong task này
+- Chọn: Ghi khoảng trống có chủ (AUD-HAR-617/618 giữ chấp nhận có hạn D-663, 620 mở), test tripwire test_gap_cases_still_open buộc chuyển sang enforced khi sửa; G3a chặn ngay
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn nhưng giữ đường lùi: mỗi cách chặn đổi hành vi dự án đích hoặc trái ADR-0034 (G6a), sửa xt.py và test_merge ngoài phạm vi, và G1 làm chặn oan kiểu #58 khi token thiếu quyền actions:read; repo khung có 5 check bắt buộc và strict nên chưa dính. T-5423 quyết lại khi nối vào cổng.
+- Đường lùi: Mở task chặn G1/G4/G6a có ADR (G6a) và cắt bản cho dự án đích
+
+### D-836 · 2026-12-13T00:19:17+00:00 · T-5421: requirement_map.py import xt.py (static) để dùng xt.load_docs nên phạm B-ENTRY, test_architecture_graph đỏ 6 ca; tệp architecture-baseline.json ngoài files: của task. Xử lý?
+
+- Phương án: (1) Thêm ngoại lệ B-ENTRY cho requirement_map.py vào boundary_exceptions (giống baseline, cost_baseline, paired_bench, tier_report), chủ PLAN-guard-split, và bổ sung tệp vào files: của PLAN · (2) Import động bằng importlib để né luật
+- Chọn: Thêm ngoại lệ B-ENTRY cho requirement_map.py vào boundary_exceptions (giống baseline, cost_baseline, paired_bench, tier_report), chủ PLAN-guard-split, và bổ sung tệp vào files: của PLAN
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: né luật bằng import động là lách cổng; ngoại lệ có chủ và điều kiện gỡ đúng mẫu các mô-đun cùng loại, đảo ngược được.
+- Đường lùi: Gỡ dòng ngoại lệ và tách load_docs khỏi xt.py trong PLAN-guard-split
+
+### D-837 · 2026-12-13T00:19:20+00:00 · T-5421: chứng cứ review (ba ca LOOP-STOP-022, LOOP-CI-001, LOOP-CTX-006) nằm ở đâu và ai ghi?
+
+- Phương án: (1) Người ký thêm bản ghi source: review vào tệp chứng cứ lúc ký (đã có test); các ca review hiện trỏ tạm docs/ops/AUDIT-STATUS.md · (2) Nối với signoff-package/GO-NO-GO.md để sinh bản ghi review tự động
+- Chọn: Người ký thêm bản ghi source: review vào tệp chứng cứ lúc ký (đã có test); các ca review hiện trỏ tạm docs/ops/AUDIT-STATUS.md
+- Lý do (tiêu chí chất lượng cuối): Nhỏ, đảo ngược được: không đổi gói ký; bản đồ phân biệt review với kiểm máy nên không giả máy bằng review. T-5423 quyết nối vào cổng khi đã có chứng cứ review thật.
+- Đường lùi: Chuyển sang sinh bản ghi từ signoff-package ở T-5423
+
+### D-838 · 2026-12-13T00:49:02+00:00 · T-5418: Gate pilot sandbox exit 0 khi thiếu backend (not-run, chưa kiểm chứng). Giữ vậy hay bắt CI chạy --require-backend (exit 3)?
+
+- Phương án: (1) Giữ: Gate exit 0 và in 'chưa kiểm chứng' khi thiếu bwrap; --require-backend có sẵn cho ai muốn ép · (2) Ép CI chạy --require-backend, cài bubblewrap và nới hạn chế userns apparmor trên runner
+- Chọn: Giữ: Gate exit 0 và in 'chưa kiểm chứng' khi thiếu bwrap; --require-backend có sẵn cho ai muốn ép
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: không báo xanh giả (not-run ghi rõ chưa kiểm chứng); runner CI Ubuntu 24.04 chưa xác minh dựng được namespace nên ép sẽ làm CI đỏ vì môi trường. Cùng mẫu T-5412 (TLC). T-5427 quyết lại khi nghiệm thu DE-I13.
+- Đường lùi: Bật --require-backend ở CI sau khi xác minh runner
+
+### D-839 · 2026-12-13T00:49:05+00:00 · T-5418: chọn backend cách ly cho dự án đích (bwrap trực tiếp, sandbox Bash của Claude Code D-753, hay devcontainer)?
+
+- Phương án: (1) Chưa chọn: pilot chứng minh bwrap dựng được và tách actor giữ credential; chọn backend thuộc SC-09/PC-08 của hai SPEC, ghi khoảng trống trả về · (2) Chọn bwrap làm backend chuẩn ngay
+- Chọn: Chưa chọn: pilot chứng minh bwrap dựng được và tách actor giữ credential; chọn backend thuộc SC-09/PC-08 của hai SPEC, ghi khoảng trống trả về
+- Lý do (tiêu chí chất lượng cuối): Đảo ngược được: sandbox Claude Code (D-753) chưa bật và không bị pilot chạm (D-754 cấm ghi ~/.claude); chọn backend cho dự án đích cần SPEC và kiểm 'dựng được namespace' trên nhiều môi trường, chưa có bằng chứng.
+- Đường lùi: Mở task chọn backend kèm ADR

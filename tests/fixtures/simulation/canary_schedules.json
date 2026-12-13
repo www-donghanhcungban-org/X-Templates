@@ -1,0 +1,895 @@
+{
+  "task": "T-5415",
+  "invariants": [
+    "DE-I07",
+    "DE-I10"
+  ],
+  "owner": "PLAN-l4-canary (T-5257, T-5258)",
+  "origin_receipt": {
+    "task": "T-5292",
+    "cmd": "python3 -m unittest tests.test_deploy_canary tests.test_deploy_prod tests.test_deploy_run tests.test_deploy_receipt tests.test_flow tests.test_docs_budget",
+    "cmd_sha256": "f89cef30335e2f287e70fbd7d37d44ad5ee894d77f854669a14b38e5d8ff1137",
+    "req_rev": "705768f4b7d545c0",
+    "files_digest": "f81ae1f02cb7e3ea5040398864ee39f023867054bd19453fdc63a00a838a902b",
+    "exit_code": 0,
+    "started": "2026-12-06T21:08:07+00:00",
+    "finished": "2026-12-06T21:18:57+00:00",
+    "head": "c1a6cb948c2115660a4b9122236a30c580862432",
+    "merged_as": "2697ea7d",
+    "scope": [
+      "scripts/xt_deploy.py",
+      "scripts/xt.py",
+      "tests/test_deploy_canary.py"
+    ],
+    "cases": {
+      "r1b": "A lên bằng đường cũ (previous null) rồi canary B: rollback exit 0, phục vụ A",
+      "r2": "Z → A → canary B: rollback phục vụ A, previous vẫn là Z"
+    }
+  },
+  "integration": {
+    "T-5257": "deploy halt (kill switch, halted/halt_failed)",
+    "T-5258": "trọn vòng adapter giả + khối autonomy của xt_flow"
+  },
+  "seed": 5415,
+  "tick_minutes": 35,
+  "config": {
+    "canary_percent": 10,
+    "canary_window_minutes": 30,
+    "canary_slo_p95_ms": [
+      300,
+      400
+    ],
+    "canary_slo_error_pct": "1.5",
+    "canary_slo_min_requests": 100
+  },
+  "metrics": {
+    "good": {
+      "requests": 500,
+      "errors": 1,
+      "p95_ms": 120
+    },
+    "slow": {
+      "requests": 500,
+      "errors": 1,
+      "p95_ms": 900
+    },
+    "errors": {
+      "requests": 500,
+      "errors": 50,
+      "p95_ms": 120
+    },
+    "few": {
+      "requests": 10,
+      "errors": 0,
+      "p95_ms": 120
+    },
+    "control": {
+      "requests": 500,
+      "errors": 1,
+      "p95_ms": 120,
+      "control": {
+        "requests": 4500,
+        "errors": 9,
+        "p95_ms": 118
+      }
+    },
+    "digest": {
+      "requests": 500,
+      "errors": 1,
+      "p95_ms": 120
+    },
+    "bad": null
+  },
+  "origins": {
+    "r1b": {
+      "deploys": [
+        "A"
+      ],
+      "ledger": {
+        "schema": 1,
+        "envs": {
+          "prod": {
+            "current": {
+              "env": "prod",
+              "subject": {
+                "head": "5415541554155415541554155415541554155415",
+                "content": "49114a9a2b7d46ec27be62ae3eade12f78d46cf5a99c52cd4f80381d723eed6e",
+                "digest": "39bbf9730a24e310a749a23df72907ecb1e9d4f596b26b0015d43c7a84b21889"
+              },
+              "artifacts": [
+                {
+                  "path": "dist/app.tgz",
+                  "sha256": "772fee2ed98063400dd748fe1af12b55d332c50179128c517f2e7c004b2289da"
+                }
+              ],
+              "started": "2026-12-01T00:00:00+00:00",
+              "previous_digest": null,
+              "url": "https://example.invalid/prod",
+              "deploy": {
+                "cmd_sha256": "af3bd3b9cc88925b74e57750525a5c2cf683e92abc817373635cec483a3a0086",
+                "exit_code": 0
+              },
+              "rollback": null,
+              "smoke": {
+                "cmd_sha256": "c7602ea4b29c095bd44d33307e74ac5da4ffa9b2346fcdae23ffbd3140f000af",
+                "exit_code": 0
+              },
+              "served_digest": "39bbf9730a24e310a749a23df72907ecb1e9d4f596b26b0015d43c7a84b21889",
+              "runner": {
+                "kind": "local",
+                "run_id": null,
+                "run_url": null
+              },
+              "session": null,
+              "result": "deployed",
+              "finished": "2026-12-01T00:00:00+00:00"
+            },
+            "previous": null,
+            "unknown": false
+          }
+        },
+        "events": [
+          {
+            "env": "prod",
+            "subject": {
+              "head": "5415541554155415541554155415541554155415",
+              "content": "49114a9a2b7d46ec27be62ae3eade12f78d46cf5a99c52cd4f80381d723eed6e",
+              "digest": "39bbf9730a24e310a749a23df72907ecb1e9d4f596b26b0015d43c7a84b21889"
+            },
+            "artifacts": [
+              {
+                "path": "dist/app.tgz",
+                "sha256": "772fee2ed98063400dd748fe1af12b55d332c50179128c517f2e7c004b2289da"
+              }
+            ],
+            "started": "2026-12-01T00:00:00+00:00",
+            "previous_digest": null,
+            "url": "https://example.invalid/prod",
+            "deploy": {
+              "cmd_sha256": "af3bd3b9cc88925b74e57750525a5c2cf683e92abc817373635cec483a3a0086",
+              "exit_code": 0
+            },
+            "rollback": null,
+            "smoke": {
+              "cmd_sha256": "c7602ea4b29c095bd44d33307e74ac5da4ffa9b2346fcdae23ffbd3140f000af",
+              "exit_code": 0
+            },
+            "served_digest": "39bbf9730a24e310a749a23df72907ecb1e9d4f596b26b0015d43c7a84b21889",
+            "runner": {
+              "kind": "local",
+              "run_id": null,
+              "run_url": null
+            },
+            "session": null,
+            "result": "deployed",
+            "finished": "2026-12-01T00:00:00+00:00"
+          }
+        ]
+      }
+    },
+    "r2": {
+      "deploys": [
+        "Z",
+        "A"
+      ],
+      "ledger": {
+        "schema": 1,
+        "envs": {
+          "prod": {
+            "current": {
+              "env": "prod",
+              "subject": {
+                "head": "5415541554155415541554155415541554155415",
+                "content": "49114a9a2b7d46ec27be62ae3eade12f78d46cf5a99c52cd4f80381d723eed6e",
+                "digest": "39bbf9730a24e310a749a23df72907ecb1e9d4f596b26b0015d43c7a84b21889"
+              },
+              "artifacts": [
+                {
+                  "path": "dist/app.tgz",
+                  "sha256": "772fee2ed98063400dd748fe1af12b55d332c50179128c517f2e7c004b2289da"
+                }
+              ],
+              "started": "2026-12-01T00:00:00+00:00",
+              "previous_digest": "7db0aae43c91e30b38a4fe7e491d340a8f5a81a7a5f80382dd0a71ecdd305a98",
+              "url": "https://example.invalid/prod",
+              "deploy": {
+                "cmd_sha256": "af3bd3b9cc88925b74e57750525a5c2cf683e92abc817373635cec483a3a0086",
+                "exit_code": 0
+              },
+              "rollback": null,
+              "smoke": {
+                "cmd_sha256": "c7602ea4b29c095bd44d33307e74ac5da4ffa9b2346fcdae23ffbd3140f000af",
+                "exit_code": 0
+              },
+              "served_digest": "39bbf9730a24e310a749a23df72907ecb1e9d4f596b26b0015d43c7a84b21889",
+              "runner": {
+                "kind": "local",
+                "run_id": null,
+                "run_url": null
+              },
+              "session": null,
+              "result": "deployed",
+              "finished": "2026-12-01T00:00:00+00:00"
+            },
+            "previous": {
+              "env": "prod",
+              "subject": {
+                "head": "5415541554155415541554155415541554155415",
+                "content": "25bc45b6319667003397bef739ca28649516954f3af28718029087a89aab65c6",
+                "digest": "7db0aae43c91e30b38a4fe7e491d340a8f5a81a7a5f80382dd0a71ecdd305a98"
+              },
+              "artifacts": [
+                {
+                  "path": "dist/app.tgz",
+                  "sha256": "35ceeb39788d25301d823c74f003e118eea357416671637d617bdcbb092a54a1"
+                }
+              ],
+              "started": "2026-12-01T00:00:00+00:00",
+              "previous_digest": null,
+              "url": "https://example.invalid/prod",
+              "deploy": {
+                "cmd_sha256": "af3bd3b9cc88925b74e57750525a5c2cf683e92abc817373635cec483a3a0086",
+                "exit_code": 0
+              },
+              "rollback": null,
+              "smoke": {
+                "cmd_sha256": "c7602ea4b29c095bd44d33307e74ac5da4ffa9b2346fcdae23ffbd3140f000af",
+                "exit_code": 0
+              },
+              "served_digest": "7db0aae43c91e30b38a4fe7e491d340a8f5a81a7a5f80382dd0a71ecdd305a98",
+              "runner": {
+                "kind": "local",
+                "run_id": null,
+                "run_url": null
+              },
+              "session": null,
+              "result": "deployed",
+              "finished": "2026-12-01T00:00:00+00:00"
+            },
+            "unknown": false
+          }
+        },
+        "events": [
+          {
+            "env": "prod",
+            "subject": {
+              "head": "5415541554155415541554155415541554155415",
+              "content": "25bc45b6319667003397bef739ca28649516954f3af28718029087a89aab65c6",
+              "digest": "7db0aae43c91e30b38a4fe7e491d340a8f5a81a7a5f80382dd0a71ecdd305a98"
+            },
+            "artifacts": [
+              {
+                "path": "dist/app.tgz",
+                "sha256": "35ceeb39788d25301d823c74f003e118eea357416671637d617bdcbb092a54a1"
+              }
+            ],
+            "started": "2026-12-01T00:00:00+00:00",
+            "previous_digest": null,
+            "url": "https://example.invalid/prod",
+            "deploy": {
+              "cmd_sha256": "af3bd3b9cc88925b74e57750525a5c2cf683e92abc817373635cec483a3a0086",
+              "exit_code": 0
+            },
+            "rollback": null,
+            "smoke": {
+              "cmd_sha256": "c7602ea4b29c095bd44d33307e74ac5da4ffa9b2346fcdae23ffbd3140f000af",
+              "exit_code": 0
+            },
+            "served_digest": "7db0aae43c91e30b38a4fe7e491d340a8f5a81a7a5f80382dd0a71ecdd305a98",
+            "runner": {
+              "kind": "local",
+              "run_id": null,
+              "run_url": null
+            },
+            "session": null,
+            "result": "deployed",
+            "finished": "2026-12-01T00:00:00+00:00"
+          },
+          {
+            "env": "prod",
+            "subject": {
+              "head": "5415541554155415541554155415541554155415",
+              "content": "49114a9a2b7d46ec27be62ae3eade12f78d46cf5a99c52cd4f80381d723eed6e",
+              "digest": "39bbf9730a24e310a749a23df72907ecb1e9d4f596b26b0015d43c7a84b21889"
+            },
+            "artifacts": [
+              {
+                "path": "dist/app.tgz",
+                "sha256": "772fee2ed98063400dd748fe1af12b55d332c50179128c517f2e7c004b2289da"
+              }
+            ],
+            "started": "2026-12-01T00:00:00+00:00",
+            "previous_digest": "7db0aae43c91e30b38a4fe7e491d340a8f5a81a7a5f80382dd0a71ecdd305a98",
+            "url": "https://example.invalid/prod",
+            "deploy": {
+              "cmd_sha256": "af3bd3b9cc88925b74e57750525a5c2cf683e92abc817373635cec483a3a0086",
+              "exit_code": 0
+            },
+            "rollback": null,
+            "smoke": {
+              "cmd_sha256": "c7602ea4b29c095bd44d33307e74ac5da4ffa9b2346fcdae23ffbd3140f000af",
+              "exit_code": 0
+            },
+            "served_digest": "39bbf9730a24e310a749a23df72907ecb1e9d4f596b26b0015d43c7a84b21889",
+            "runner": {
+              "kind": "local",
+              "run_id": null,
+              "run_url": null
+            },
+            "session": null,
+            "result": "deployed",
+            "finished": "2026-12-01T00:00:00+00:00"
+          }
+        ]
+      }
+    }
+  },
+  "exhaustive": {
+    "origin": "r1b",
+    "depth": 4,
+    "alphabet": [
+      "run",
+      "gate",
+      "rollback",
+      "tick",
+      "fail:rollback",
+      "lost:shift",
+      "crash:shift",
+      "metrics:slow"
+    ]
+  },
+  "random": {
+    "schedules": 240,
+    "length": 16,
+    "weights": {
+      "run": 6,
+      "gate": 7,
+      "rollback": 2,
+      "tick": 6,
+      "fail:deploy": 1,
+      "fail:smoke": 1,
+      "fail:shift": 1,
+      "fail:rollback": 1,
+      "lost:shift": 1,
+      "crash:shift": 1,
+      "crash:smoke": 2,
+      "metrics:good": 3,
+      "metrics:slow": 1,
+      "metrics:errors": 1,
+      "metrics:few": 2,
+      "metrics:control": 1,
+      "metrics:digest": 1,
+      "metrics:bad": 1,
+      "revoke": 1,
+      "autonomy": 1,
+      "retune": 1
+    }
+  },
+  "scenarios": [
+    {
+      "name": "promote_then_retry",
+      "origin": "r1b",
+      "events": [
+        "run",
+        "gate",
+        "tick",
+        "gate",
+        "gate"
+      ],
+      "trace": [
+        "canary",
+        "wait",
+        "35",
+        "promoted",
+        "refused"
+      ],
+      "effects": {
+        "install": 1,
+        "shift:10": 1,
+        "shift:100": 1
+      }
+    },
+    {
+      "name": "second_run_refused",
+      "origin": "r1b",
+      "events": [
+        "run",
+        "run",
+        "tick",
+        "gate"
+      ],
+      "trace": [
+        "canary",
+        "refused",
+        "35",
+        "promoted"
+      ],
+      "effects": {
+        "install": 1,
+        "shift:10": 1,
+        "shift:100": 1
+      }
+    },
+    {
+      "name": "slo_p95",
+      "origin": "r2",
+      "events": [
+        "metrics:slow",
+        "run",
+        "tick",
+        "gate",
+        "run"
+      ],
+      "trace": [
+        "slow",
+        "canary",
+        "35",
+        "rolled_back:slo_p95",
+        "canary"
+      ]
+    },
+    {
+      "name": "slo_error",
+      "origin": "r1b",
+      "events": [
+        "metrics:errors",
+        "run",
+        "tick",
+        "gate"
+      ],
+      "trace": [
+        "errors",
+        "canary",
+        "35",
+        "rolled_back:slo_error"
+      ]
+    },
+    {
+      "name": "few_samples",
+      "origin": "r1b",
+      "events": [
+        "metrics:few",
+        "run",
+        "tick",
+        "gate"
+      ],
+      "trace": [
+        "few",
+        "canary",
+        "35",
+        "rolled_back:unknown_metrics"
+      ]
+    },
+    {
+      "name": "control_sample_rejected",
+      "origin": "r1b",
+      "events": [
+        "metrics:control",
+        "run",
+        "tick",
+        "gate"
+      ],
+      "trace": [
+        "control",
+        "canary",
+        "35",
+        "rolled_back:unknown_metrics"
+      ]
+    },
+    {
+      "name": "wrong_digest",
+      "origin": "r1b",
+      "events": [
+        "metrics:digest",
+        "run",
+        "tick",
+        "gate"
+      ],
+      "trace": [
+        "digest",
+        "canary",
+        "35",
+        "rolled_back:unknown_metrics"
+      ]
+    },
+    {
+      "name": "metrics_command_fails",
+      "origin": "r1b",
+      "events": [
+        "metrics:bad",
+        "run",
+        "tick",
+        "gate"
+      ],
+      "trace": [
+        "bad",
+        "canary",
+        "35",
+        "rolled_back:unknown_metrics"
+      ]
+    },
+    {
+      "name": "retry_after_lost_ack",
+      "origin": "r1b",
+      "events": [
+        "lost:shift",
+        "run",
+        "run",
+        "tick",
+        "gate",
+        "gate"
+      ],
+      "trace": [
+        "armed",
+        "rolled_back",
+        "canary",
+        "35",
+        "promoted",
+        "refused"
+      ],
+      "effects": {
+        "install": 2,
+        "shift:10": 2,
+        "rollback": 1,
+        "shift:100": 1
+      }
+    },
+    {
+      "name": "rollback_failed_visible",
+      "origin": "r1b",
+      "events": [
+        "run",
+        "tick",
+        "metrics:slow",
+        "fail:rollback",
+        "gate",
+        "gate",
+        "run",
+        "rollback",
+        "run"
+      ],
+      "trace": [
+        "canary",
+        "35",
+        "slow",
+        "armed",
+        "rollback_failed",
+        "refused",
+        "refused",
+        "rolled_back",
+        "canary"
+      ]
+    },
+    {
+      "name": "shift_and_rollback_fail",
+      "origin": "r2",
+      "events": [
+        "fail:shift",
+        "fail:rollback",
+        "run",
+        "run",
+        "rollback",
+        "run"
+      ],
+      "trace": [
+        "armed",
+        "armed",
+        "rollback_failed",
+        "refused",
+        "rolled_back",
+        "canary"
+      ]
+    },
+    {
+      "name": "t5292_r1b",
+      "origin": "r1b",
+      "events": [
+        "run",
+        "rollback",
+        "run"
+      ],
+      "trace": [
+        "canary",
+        "rolled_back",
+        "canary"
+      ]
+    },
+    {
+      "name": "t5292_r2_then_second_rollback",
+      "origin": "r2",
+      "events": [
+        "run",
+        "rollback",
+        "rollback"
+      ],
+      "trace": [
+        "canary",
+        "rolled_back",
+        "rolled_back"
+      ]
+    },
+    {
+      "name": "expired",
+      "origin": "r1b",
+      "events": [
+        "run",
+        "tick",
+        "tick",
+        "gate"
+      ],
+      "trace": [
+        "canary",
+        "35",
+        "70",
+        "rolled_back:expired"
+      ]
+    },
+    {
+      "name": "revoked_then_granted",
+      "origin": "r1b",
+      "events": [
+        "run",
+        "revoke",
+        "gate",
+        "tick",
+        "gate",
+        "rollback",
+        "run",
+        "revoke",
+        "gate"
+      ],
+      "trace": [
+        "canary",
+        "revoked",
+        "wait",
+        "35",
+        "refused",
+        "refused",
+        "refused",
+        "granted",
+        "promoted"
+      ]
+    },
+    {
+      "name": "crash_during_promotion",
+      "origin": "r1b",
+      "events": [
+        "run",
+        "tick",
+        "crash:smoke",
+        "gate",
+        "gate",
+        "run",
+        "rollback",
+        "run"
+      ],
+      "trace": [
+        "canary",
+        "35",
+        "armed",
+        "crash",
+        "refused",
+        "refused",
+        "rolled_back",
+        "canary"
+      ]
+    },
+    {
+      "name": "crash_after_shift_leaks",
+      "origin": "r1b",
+      "events": [
+        "crash:shift",
+        "run",
+        "run",
+        "gate",
+        "rollback"
+      ],
+      "trace": [
+        "armed",
+        "crash",
+        "refused",
+        "refused",
+        "rolled_back"
+      ],
+      "violations": [
+        "traffic_leak@rollback"
+      ]
+    },
+    {
+      "name": "below_l4",
+      "origin": "r1b",
+      "events": [
+        "run",
+        "autonomy",
+        "tick",
+        "gate",
+        "metrics:slow",
+        "gate",
+        "run"
+      ],
+      "trace": [
+        "canary",
+        "L3",
+        "35",
+        "hold",
+        "slow",
+        "rolled_back:slo_p95",
+        "refused"
+      ]
+    },
+    {
+      "name": "retune_mid_canary",
+      "origin": "r1b",
+      "events": [
+        "run",
+        "retune",
+        "tick",
+        "gate"
+      ],
+      "trace": [
+        "canary",
+        "400",
+        "35",
+        "rolled_back:unknown_metrics"
+      ]
+    },
+    {
+      "name": "install_smoke_fail",
+      "origin": "r2",
+      "events": [
+        "fail:smoke",
+        "run",
+        "run"
+      ],
+      "trace": [
+        "armed",
+        "rolled_back",
+        "canary"
+      ]
+    },
+    {
+      "name": "crash_during_install",
+      "origin": "r1b",
+      "events": [
+        "crash:smoke",
+        "run",
+        "rollback",
+        "run"
+      ],
+      "trace": [
+        "armed",
+        "crash",
+        "rolled_back",
+        "canary"
+      ]
+    },
+    {
+      "name": "promotion_smoke_fails",
+      "origin": "r2",
+      "events": [
+        "run",
+        "tick",
+        "fail:smoke",
+        "gate",
+        "run"
+      ],
+      "trace": [
+        "canary",
+        "35",
+        "armed",
+        "rolled_back:smoke_failed",
+        "canary"
+      ],
+      "effects": {
+        "install": 2,
+        "shift:10": 2,
+        "shift:100": 1,
+        "rollback": 1
+      }
+    }
+  ],
+  "gaps": [
+    {
+      "id": "G1",
+      "owner": "T-5257",
+      "summary": "`deploy halt` còn stub (`xt_deploy.cmd_halt` exit 2): trạng thái `halted`/`halt_failed` không tới được, nên mô phỏng không có sự kiện halt. Khi quyền production bị thu giữa canary, đường lùi duy nhất (`deploy rollback`) cũng bị từ chối — chưa có kill switch không cần quyền (SPEC-l4-canary §2.5)."
+    },
+    {
+      "id": "G2",
+      "owner": "T-5258",
+      "summary": "Chưa có trọn vòng tích hợp trên adapter giả ở `research/` và khối `autonomy` của `xt_flow` chưa đọc số can thiệp/lỗi lọt từ sổ. Mô phỏng dừng ở mức mô phỏng: nghiệm thu tích hợp dùng receipt của T-5292 (`origin_receipt`) hoặc chạy lại đúng ca ở SHA đã tích hợp."
+    },
+    {
+      "id": "G3",
+      "owner": "PLAN-l4-canary",
+      "summary": "Giao ước số đo (SPEC-l4-canary §2.4) không có control cùng cửa sổ: `canary_metrics_E` chỉ in số của bản thử; JSON có thêm khoá `control` bị coi là sai hình → `unknown_metrics` → quay lui. Số mẫu tối thiểu chỉ áp cho bản thử, không có cho control."
+    },
+    {
+      "id": "G4",
+      "owner": "PLAN-l4-canary",
+      "summary": "Crash sau khi `canary_shift_E` đã chuyển lưu lượng nhưng trước khi `canary_run` ghi sổ: sổ chỉ có dấu `unknown`, không có ý định canary. `deploy rollback` sau đó đi đường thường (không `XT_DEPLOY_MODE=canary`), adapter theo đúng chữ giao ước không đưa phần bản mới về 0 → sổ ghi bản cũ phục vụ nhưng bản mới vẫn nhận lưu lượng (vi phạm `traffic_leak`, kịch bản `crash_after_shift_leaks`)."
+    },
+    {
+      "id": "G5",
+      "owner": "PLAN-l4-canary",
+      "summary": "Giao ước adapter không có operation ID hay khoá idempotent: retry chỉ được hoà giải qua dấu `unknown` + `deploy rollback`. Gọi `deploy rollback` lần hai sau khi lùi canary đạt là một lần lùi mới về `previous` (R2: về Z), không phải no-op (kịch bản `t5292_r2_then_second_rollback`)."
+    }
+  ],
+  "counts": {
+    "exhaustive": {
+      "steps": 4680,
+      "labels": {
+        "crash": 585,
+        "fail": 585,
+        "gate=crash": 2,
+        "gate=promoted": 10,
+        "gate=refused": 462,
+        "gate=rolled_back:expired": 1,
+        "gate=rolled_back:shift_failed": 2,
+        "gate=rolled_back:slo_p95": 3,
+        "gate=wait": 105,
+        "lost": 585,
+        "metrics": 585,
+        "rollback=refused": 437,
+        "rollback=rollback_failed": 38,
+        "rollback=rolled_back": 110,
+        "run=canary": 188,
+        "run=crash": 125,
+        "run=refused": 147,
+        "run=rollback_failed": 35,
+        "run=rolled_back": 90,
+        "tick": 585
+      },
+      "effects": {
+        "install": 438,
+        "rollback": 206,
+        "shift:10": 438,
+        "shift:100": 14
+      },
+      "violations": {
+        "traffic_leak": 21
+      }
+    },
+    "random": {
+      "steps": 3840,
+      "labels": {
+        "autonomy": 95,
+        "crash": 308,
+        "fail": 345,
+        "gate=crash": 8,
+        "gate=hold": 2,
+        "gate=promoted": 5,
+        "gate=refused": 474,
+        "gate=rollback_failed": 7,
+        "gate=rolled_back:expired": 5,
+        "gate=rolled_back:shift_failed": 1,
+        "gate=rolled_back:slo_error": 1,
+        "gate=rolled_back:slo_p95": 2,
+        "gate=rolled_back:smoke_failed": 1,
+        "gate=rolled_back:unknown_metrics": 5,
+        "gate=wait": 102,
+        "lost": 100,
+        "metrics": 927,
+        "retune": 98,
+        "revoke": 88,
+        "rollback=crash": 29,
+        "rollback=refused": 74,
+        "rollback=rollback_failed": 17,
+        "rollback=rolled_back": 76,
+        "run=canary": 122,
+        "run=crash": 51,
+        "run=refused": 321,
+        "run=rollback_failed": 14,
+        "run=rolled_back": 48,
+        "tick": 514
+      },
+      "effects": {
+        "install": 209,
+        "rollback": 191,
+        "shift:10": 145,
+        "shift:100": 9
+      },
+      "violations": {}
+    }
+  }
+}
