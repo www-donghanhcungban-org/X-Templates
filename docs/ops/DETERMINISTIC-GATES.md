@@ -11,9 +11,9 @@
 | Tầng | Chạy ở đâu | Nội dung | Ngân sách |
 |---|---|---|---|
 | fast | `scripts/dev-task.sh gate-fast` (cổng commit, `commit_gate: fast`) | format, lint, typecheck, lớp test liên quan tệp đổi | giữ nhẹ: không kiểm nào của tầng `critical`, không bench, không mutation |
-| PR | CI `quality` = mọi job con của `ci.yml` (build, typecheck, lint, test 8 shard, coverage, test-main, compat-py313, checks, app-e2e, critical) | toàn bộ bộ test với coverage dòng + nhánh 100 % và các kiểm khung | mỗi job ≤ 10 phút |
+| PR | CI `quality` = mọi job con của `ci.yml` (build, typecheck, lint, test 8 shard, coverage, test-main, compat-py313, checks, app-e2e, critical) | toàn bộ bộ test với coverage dòng + nhánh 100 % và các kiểm khung; ngoài `quality`, ruleset còn đòi `protection-guard`, `gitleaks`, `dep-audit`, `pack-npm-audit` | mỗi job ≤ 10 phút |
 | critical | khoá `critical` của `xt.yaml`: job CI `critical` và bước cuối của `dev-task.sh gate` | kiểm THÊM theo tệp đổi (§2) | tổng `cost_s` ≤ 120 s, tổng hạn giờ ≤ 480 s |
-| scheduled | workflow định kỳ (`mutation.yml`, `feedback-routine.yml`, `codeql.yml`, `dep-audit.yml`, `links.yml`, `secret-scan.yml`) | kiểm đắt hoặc phụ thuộc nguồn ngoài, giá trị tại revision đã chạy | theo từng workflow |
+| scheduled | workflow định kỳ (`mutation.yml`, `feedback-routine.yml`, `links.yml`; `codeql.yml`, `dep-audit.yml`, `secret-scan.yml` chạy định kỳ và cả ở PR) | kiểm đắt hoặc phụ thuộc nguồn ngoài, giá trị tại revision đã chạy | theo từng workflow |
 | release | `xt.py release-check` (G7), `dev-task.sh gate` cục bộ trước cắt bản (ADR-0056) | điều kiện cắt bản và ký | — |
 
 Tệp đổi chỉ dùng để **thêm** kiểm; không job bắt buộc nào bị bỏ theo tệp đổi, ruleset và `quality` giữ nguyên tập
