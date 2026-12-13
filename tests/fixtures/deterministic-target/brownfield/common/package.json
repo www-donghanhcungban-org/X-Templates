@@ -1,0 +1,8 @@
+{
+  "name": "cua-hang-so-api",
+  "private": true,
+  "version": "0.3.1",
+  "scripts": {
+    "test": "node --test"
+  }
+}
