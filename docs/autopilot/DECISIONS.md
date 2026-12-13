@@ -2661,3 +2661,17 @@
 - Chọn: Chấp nhận có ghi giới hạn: ENF-004/ENF-003 ghi rõ trong báo cáo và hàng AUD 🟢; mở rộng nhiều phép thay khi cần
 - Lý do (tiêu chí chất lượng cuối): Nhỏ, đảo ngược được: bằng chứng hiện có (regression đỏ khi bỏ bản sửa, đối chứng xanh) đã trung thực với giới hạn nêu rõ; hỗ trợ nhiều phép thay là thiết kế JSON khác, làm khi mở rộng ngoài năm lỗi.
 - Đường lùi: Mở rộng Gỡ sửa thành danh sách phép thay
+
+### D-844 · 2026-12-13T02:33:34+00:00 · T-5425: không cắt văn bản nào (nhóm LOOP-HARNESS-027 máy chưa kiểm tương đương toàn phần, LOOP-STOP-031 phần b không bị chặn, không có số paired). Ghi quyết định xác nhận 'giữ'?
+
+- Phương án: (1) Ghi D-NNN: giữ nguyên AGENTS.md và framework, kết luận ở AGENT-EVAL-SUMMARY.md, xét lại sau CE-07 khi bộ chạy paired có biến hướng dẫn · (2) Chỉ để báo cáo và CHANGELOG
+- Chọn: Ghi D-NNN: giữ nguyên AGENTS.md và framework, kết luận ở AGENT-EVAL-SUMMARY.md, xét lại sau CE-07 khi bộ chạy paired có biến hướng dẫn
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: rút gọn khi chưa chứng minh máy kiểm tương đương và chưa có số đo bỏ mất phạm vi luật (P1); D-804 đã quyết không đổi mặc định khi chưa có số; ghi quyết định để task sau không lặp lại việc xét.
+- Đường lùi: Xét lại nhóm hướng dẫn khi paired_bench có biến guidance và CE-07 được duyệt
+
+### D-845 · 2026-12-13T02:33:36+00:00 · T-5425: có thêm biến 'guidance' vào bộ chạy paired (scripts/xt_eng/paired_bench.py) không? Việc này vượt D-811 (chỉ biến context) và nằm ngoài files: của task.
+
+- Phương án: (1) Hoãn đến sau CE-07; paired_bench giữ biến context, test T-5425 đỏ khi bộ chạy có biến hướng dẫn để nhắc xét lại · (2) Mở task mới thêm biến guidance ngay
+- Chọn: Hoãn đến sau CE-07; paired_bench giữ biến context, test T-5425 đỏ khi bộ chạy có biến hướng dẫn để nhắc xét lại
+- Lý do (tiêu chí chất lượng cuối): Nhỏ, đảo ngược được: không có ngân sách chạy thật (D-802, D-811) nên biến mới chưa tạo ra số đo; thêm biến sau khi CE-07 được duyệt và có manifest.
+- Đường lùi: Mở task thêm biến guidance vào paired_bench
