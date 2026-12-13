@@ -1344,6 +1344,12 @@
    "ids": [
     "AUD-HAR-1026"
    ]
+  },
+  {
+   "reason": "T-5426: đua ghi `.xtemplates/framework.tmp` khi hai `install.py` chạy song song vào cùng đích là hành vi của trình cài, không phải quyết định cho/chặn của guard, PR, rollup hay review. Ca hồi quy: `python3 -m unittest tests.test_deterministic_target.ConcurrentInstallTest tests.test_deterministic_target.InstallLockTest`.",
+   "ids": [
+    "AUD-HAR-1033"
+   ]
   }
  ]
 }

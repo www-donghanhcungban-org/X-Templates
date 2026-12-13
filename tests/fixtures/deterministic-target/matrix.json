@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "note": "Ma trận pilot dự án đích (T-5426, DE-I14): bốn ô theo research/2026-12-10-deterministic-engineering-plan.md §5, trạng thái mong đợi viết trước khi chạy.",
+  "labels": {"old": "3.39.0", "new": "3.40.0"},
+  "old_delta": [
+    {"path": "framework/templates/AGENTS.md", "append": "\n<!-- mẫu bản cũ (fixture T-5426) -->\n"},
+    {"path": ".claude/hooks/session-start.sh", "append": "\n# hook bản cũ (fixture T-5426)\n"},
+    {"path": "framework/templates/packs/web-api-ts/managed/ops/dev/compose.yaml", "append": "\n# managed bản cũ (fixture T-5426)\n"}
+  ],
+  "owner_crlf": ["CLAUDE.md"],
+  "owner_append_only": ["xt.yaml"],
+  "cells": [
+    {
+      "id": "GF-S",
+      "layout": "greenfield",
+      "scale": "S",
+      "flags": ["--pack", "web-api-ts"],
+      "owner_edits": {"AGENTS.md": "\n## Luật riêng của chủ (greenfield S)\n- Giữ nguyên byte.\n", "src/server.ts": "\n// chủ đã sửa starter\n"},
+      "capabilities": {
+        "install": "pass",
+        "compose": "pass",
+        "starter-copy": "pass",
+        "managed-in-place": "pass",
+        "conflict-reported": "pass",
+        "owner-files-kept": "pass",
+        "upgrade": "pass",
+        "rollback": "pass",
+        "reinstall-idempotent": "pass",
+        "no-write-outside": "pass",
+        "concurrent-install": "not-run",
+        "gate-real-work": "not-run"
+      }
+    },
+    {
+      "id": "GF-M",
+      "layout": "greenfield",
+      "scale": "M",
+      "flags": ["--pack", "web-api-ts"],
+      "owner_edits": {"AGENTS.md": "\n## Luật riêng của chủ (greenfield M)\n- Giữ nguyên byte.\n", "src/server.ts": "\n// chủ đã sửa starter\n"},
+      "capabilities": {
+        "install": "pass",
+        "compose": "pass",
+        "starter-copy": "pass",
+        "managed-in-place": "pass",
+        "conflict-reported": "pass",
+        "owner-files-kept": "pass",
+        "upgrade": "pass",
+        "rollback": "pass",
+        "reinstall-idempotent": "pass",
+        "no-write-outside": "pass",
+        "concurrent-install": "not-run",
+        "gate-real-work": "not-run"
+      }
+    },
+    {
+      "id": "BF-M",
+      "layout": "brownfield",
+      "scale": "M",
+      "fixture": "M",
+      "flags": ["--with-github", "--pack", "web-api-ts"],
+      "capabilities": {
+        "install": "pass",
+        "compose": "unsupported",
+        "starter-copy": "unsupported",
+        "managed-in-place": "unsupported",
+        "conflict-reported": "pass",
+        "owner-files-kept": "pass",
+        "upgrade": "pass",
+        "rollback": "pass",
+        "reinstall-idempotent": "pass",
+        "no-write-outside": "pass",
+        "concurrent-install": "pass",
+        "gate-real-work": "not-run"
+      }
+    },
+    {
+      "id": "BF-L",
+      "layout": "brownfield",
+      "scale": "L",
+      "fixture": "L",
+      "flags": ["--with-github", "--harness", "codex"],
+      "capabilities": {
+        "install": "pass",
+        "compose": "unsupported",
+        "starter-copy": "unsupported",
+        "managed-in-place": "unsupported",
+        "conflict-reported": "pass",
+        "owner-files-kept": "pass",
+        "upgrade": "pass",
+        "rollback": "pass",
+        "reinstall-idempotent": "pass",
+        "no-write-outside": "pass",
+        "concurrent-install": "not-run",
+        "critical-policy-kept": "pass",
+        "adapter-files:codex": "pass",
+        "adapter-live:codex": "fixture-only",
+        "gate-real-work": "not-run"
+      }
+    }
+  ]
+}

@@ -2689,3 +2689,10 @@
 - Chọn: Ghi nợ: không nối typecheck_scope/import_graph/dead_code (lý do ở DETERMINISTIC-GATES §3); giữ --machine-only theo D-837; ranh giới đã chặn ở PR qua RepoBoundaryTest; run CI thật của job critical kiểm ở PR này
 - Lý do (tiêu chí chất lượng cuối): Đúng và đảo ngược được: nối kiểm khi chưa quyết phạm vi cài đặt hoặc khi baseline còn xoá khoá sẽ cho tín hiệu sai; test ranh giới đã giữ ở tầng PR nên không mất bảo vệ; chi phí job critical xác nhận bằng CI thật.
 - Đường lùi: Mở task sửa baseline và quyết phạm vi cài đặt rồi nối typecheck_scope
+
+### D-848 · 2026-12-13T04:51:30+00:00 · T-5426: DE-I14 ghi 'xung đột với tệp chủ → báo và dừng' nhưng installer báo bằng .xtemplates-new rồi tiếp tục (exit 0); xt.yaml được nối khối chú thích; đích bận thoát mã 2. Xử lý?
+
+- Phương án: (1) Giữ hành vi: hiểu 'dừng' là dừng ghi đè tệp chủ (đã kiểm owner-files-kept); không thêm cờ strict (đổi hợp đồng ADR-0097, nâng cấp tự động dựa exit 0); đích bận exit 2 chưa ghi gì; ngoại lệ nối chú thích ở xt.yaml được test cho phép đúng dạng; sửa chữ DE-I14/SPEC §5 ở T-5427 · (2) Thêm cờ --strict-conflicts và đưa khối chú thích sang xt.yaml.xtemplates-new
+- Chọn: Giữ hành vi: hiểu 'dừng' là dừng ghi đè tệp chủ (đã kiểm owner-files-kept); không thêm cờ strict (đổi hợp đồng ADR-0097, nâng cấp tự động dựa exit 0); đích bận exit 2 chưa ghi gì; ngoại lệ nối chú thích ở xt.yaml được test cho phép đúng dạng; sửa chữ DE-I14/SPEC §5 ở T-5427
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn, giữ đường lùi: tệp chủ không bị ghi đè là điều cốt lõi và đã có test đỏ khi đảo; cờ mới đổi hợp đồng công khai cần ADR và cắt bản, tách lát riêng. Mã 2 nhất quán nhóm lỗi đích và đã ghi trong docstring.
+- Đường lùi: Mở task thêm --strict-conflicts kèm ADR và đổi chỗ nối chú thích

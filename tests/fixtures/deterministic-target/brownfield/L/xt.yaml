@@ -1,0 +1,15 @@
+# xt.yaml của chủ dự án (quy mô L, có tiền thật) — chủ đã chỉnh, khung chỉ được thêm khoá mới dạng chú thích.
+lint: "make lint"
+typecheck: "make typecheck"
+test: "make test"
+build: "make build"
+format: "make format"
+setup: "make setup"
+coverage: "make coverage"
+commit_gate: full
+merge_autonomy: L1
+merge_review: required
+merge_hard_exceptions: human
+merge_risk_paths: "src/thanh-toan/**,src/xac-thuc/**"
+delivery_phase: harden
+acceptance_paths: "tests/nghiem-thu"

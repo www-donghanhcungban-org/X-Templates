@@ -1,0 +1,12 @@
+# xt.yaml của chủ dự án (quy mô M) — chủ đã chỉnh, khung chỉ được thêm khoá mới dạng chú thích.
+lint: "make lint"
+typecheck: "make typecheck"
+test: "make test"
+build: "make build"
+format: "make format"
+setup: "make setup"
+commit_gate: fast
+merge_autonomy: L2
+merge_review: optional
+merge_hard_exceptions: human
+delivery_phase: build

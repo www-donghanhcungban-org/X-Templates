@@ -45,13 +45,15 @@ Dùng:
   --stage-init: dự án mới — tạo sổ giai đoạn sản phẩm docs/autopilot/STAGE.json (giai đoạn 1, ADR-0058) khi chưa có; không
                 cờ thì không tạo. Sau cài luôn kiểm sổ bằng `xt.py stage status` (sổ có sẵn giữ nguyên).
   (chạy từ bản clone của X-Templates; hoặc: python3 -c "$(curl ...)" KHÔNG được khuyến khích — tải về, kiểm checksum rồi chạy)
-Thoát 0 = ổn; 1 = bootstrap/doctor hỏng hoặc lỗi ghi giữa chừng (in tệp và cách khôi phục); 2 = lỗi tham số/đích.
+Thoát 0 = ổn; 1 = bootstrap/doctor hỏng hoặc lỗi ghi giữa chừng (in tệp và cách khôi phục); 2 = lỗi tham số/đích, hoặc đích đang bận vì lần cài khác (khoá
+`flock` trên thư mục đích, không để lại tệp; bên đến sau thoát 2 và chưa ghi gì).
 """
 
 from __future__ import annotations
 
 import argparse
 import errno
+import fcntl
 import hashlib
 import json
 import os
@@ -3569,19 +3571,65 @@ def main(argv: list[str] | None = None) -> int:
             a.no_git_hooks,
             pack,
         )
+    return install_guarded(a, hosts, pack)
+
+
+def open_lock_dir(target: Path) -> int | None:
+    """Mở thư mục đích để khoá; không mở được (không có, không phải thư mục, quyền) → None: `install` tự báo lỗi đích."""
     try:
-        return install(
-            Path(a.target),
-            a.force_harness,
-            a.no_harness,
-            a.label,
-            a.with_github,
-            a.preset,
-            a.stage_init,
-            hosts,
-            a.no_git_hooks,
-            pack,
-        )
+        return os.open(target, os.O_RDONLY | os.O_DIRECTORY)
+    except OSError:
+        return None
+
+
+def lock_taken(fd: int) -> bool:
+    """True khi tiến trình khác đang giữ khoá độc quyền của thư mục. Hệ tệp không hỗ trợ flock (NFS cũ…) → coi như
+    rảnh: cài như trước khi có khoá, không chặn người dùng."""
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return True
+    except OSError:
+        pass
+    return False
+
+
+@contextmanager
+def install_lock(target: Path) -> Iterator[bool]:
+    """Khoá độc quyền không chặn (`flock` trên chính thư mục đích, không để lại tệp) suốt một lần cài: hai lần cài song
+    song vào cùng đích từng đua nhau ở `.xtemplates/framework.tmp` và một bên chết với "File exists" khó hiểu (T-5426).
+    Sinh `False` khi đích đang bận; khoá tự nhả khi đóng hoặc khi tiến trình chết."""
+    fd = open_lock_dir(target)
+    try:
+        yield fd is None or not lock_taken(fd)
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
+def install_guarded(a: argparse.Namespace, hosts: list[str], pack: dict[str, Any] | None) -> int:
+    """`install` dưới khoá đích; đích đang bận → thoát 2, chưa ghi gì."""
+    target = Path(a.target)
+    try:
+        with install_lock(target) as free:
+            if not free:
+                log(
+                    f"✗ một lần cài khác đang chạy vào {target} — chờ nó xong rồi chạy lại (lần này chưa ghi gì, "
+                    "cài lại luôn hội tụ)"
+                )
+                return 2
+            return install(
+                target,
+                a.force_harness,
+                a.no_harness,
+                a.label,
+                a.with_github,
+                a.preset,
+                a.stage_init,
+                hosts,
+                a.no_git_hooks,
+                pack,
+            )
     except OSError as exc:
         return write_failed(exc)
 
