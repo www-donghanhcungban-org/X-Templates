@@ -1,4 +1,4 @@
-# XCE — báo cáo P0 ngoại tuyến (T-5516)
+# XCE — báo cáo P0 ngoại tuyến (T-5516, T-5517)
 
 Máy sinh từ `research/data/xce/offline.json`; không sửa tay. Tái lập (cần lịch sử git đầy đủ và CPython ≥ 3.14): `python3 scripts/xt_eng/retrieval_eval.py report --write`; kiểm không cần git: `python3 scripts/xt_eng/retrieval_eval.py check docs/ops/XCE-OFFLINE.md`. 0 USD, không gọi mô hình hay mạng.
 
@@ -70,12 +70,50 @@ Máy sinh từ `research/data/xce/offline.json`; không sửa tay. Tái lập (c
 - B2 8000: {'partial': 24}
 - B2 16000: {'partial': 24}
 
+## Tín hiệu đồ thị một bước (T-5517) ở 8000 token
+- Hạt giống = tệp của 10 hit đầu; mỗi tín hiệu cho tối đa k tệp lân cận mỗi hạt giống (k ∈ 3, 5, 10), block khớp truy vấn trong các tệp đó (tối đa 20) ghép vào danh sách xếp hạng theo chính sách `interleave` rồi đóng gói như B2.
+- G-imp-K: tệp import hoặc được import bởi hạt giống qua cạnh chắc (`static`, T-5403).
+- G-co-K: tệp từng đổi cùng commit với hạt giống trong 400 commit trước snapshot (bỏ commit > 30 tệp `.py`).
+- G-both-K: hợp của hai tín hiệu trên.
+- Lịch sử: trung bình 380.1 commit đọc mỗi task (211.7 dùng được; bỏ 0 commit hàng loạt và 4043 commit một tệp trên 24 task); clone nông cho ít commit hơn và không bao giờ lỗi.
+
+| Nhánh | Budget | Tập | Lớp | Recall-any | Recall-full | Precision byte | Nguồn khớp | Đủ block |
+|---|---:|---|---|---|---|---|---|---|
+| B2 | 8000 | tune | all | 13/82 (0,16) | 1/30 (0,03) | 39542/283625 (0,14) | 1/1 (1,00) | 1/12 |
+| G-imp-3 | 8000 | tune | all | 12/82 (0,15) | 1/30 (0,03) | 37144/283612 (0,13) | 1/1 (1,00) | 1/12 |
+| G-imp-5 | 8000 | tune | all | 12/82 (0,15) | 1/30 (0,03) | 37144/283612 (0,13) | 1/1 (1,00) | 1/12 |
+| G-imp-10 | 8000 | tune | all | 12/82 (0,15) | 1/30 (0,03) | 37144/283612 (0,13) | 1/1 (1,00) | 1/12 |
+| G-co-3 | 8000 | tune | all | 17/82 (0,21) | 3/30 (0,10) | 34907/279477 (0,12) | 3/3 (1,00) | 1/12 |
+| G-co-5 | 8000 | tune | all | 16/82 (0,20) | 3/30 (0,10) | 34084/280086 (0,12) | 3/3 (1,00) | 1/12 |
+| G-co-10 | 8000 | tune | all | 16/82 (0,20) | 3/30 (0,10) | 33545/282644 (0,12) | 3/3 (1,00) | 1/12 |
+| G-both-3 | 8000 | tune | all | 17/82 (0,21) | 3/30 (0,10) | 34907/279477 (0,12) | 3/3 (1,00) | 1/12 |
+| G-both-5 | 8000 | tune | all | 16/82 (0,20) | 3/30 (0,10) | 34084/280086 (0,12) | 3/3 (1,00) | 1/12 |
+| G-both-10 | 8000 | tune | all | 16/82 (0,20) | 3/30 (0,10) | 33545/282644 (0,12) | 3/3 (1,00) | 1/12 |
+| B2 | 8000 | eval | all | 20/79 (0,25) | 8/36 (0,22) | 34566/277374 (0,12) | 8/8 (1,00) | 0/12 |
+| G-imp-3 | 8000 | eval | all | 18/79 (0,23) | 7/36 (0,19) | 26256/273810 (0,10) | 7/7 (1,00) | 0/12 |
+| G-imp-5 | 8000 | eval | all | 18/79 (0,23) | 7/36 (0,19) | 26256/273810 (0,10) | 7/7 (1,00) | 0/12 |
+| G-imp-10 | 8000 | eval | all | 18/79 (0,23) | 7/36 (0,19) | 26256/273810 (0,10) | 7/7 (1,00) | 0/12 |
+| G-co-3 | 8000 | eval | all | 17/79 (0,22) | 7/36 (0,19) | 25452/268628 (0,09) | 7/7 (1,00) | 0/12 |
+| G-co-5 | 8000 | eval | all | 16/79 (0,20) | 7/36 (0,19) | 30138/270919 (0,11) | 7/7 (1,00) | 0/12 |
+| G-co-10 | 8000 | eval | all | 17/79 (0,22) | 7/36 (0,19) | 31001/272487 (0,11) | 7/7 (1,00) | 0/12 |
+| G-both-3 | 8000 | eval | all | 17/79 (0,22) | 7/36 (0,19) | 25452/270627 (0,09) | 7/7 (1,00) | 0/12 |
+| G-both-5 | 8000 | eval | all | 16/79 (0,20) | 7/36 (0,19) | 30138/272918 (0,11) | 7/7 (1,00) | 0/12 |
+| G-both-10 | 8000 | eval | all | 17/79 (0,22) | 7/36 (0,19) | 31001/274486 (0,11) | 7/7 (1,00) | 0/12 |
+
+### Trần mức tệp (tệp của nhãn có nằm trong tập ứng viên không; không phải recall block)
+| Tập | Nhãn | Hạt giống | + import | + đồng thay đổi | + cả hai | Số tệp trung bình (hạt giống → cả hai) |
+|---|---:|---|---|---|---|---|
+| tune | 82 | 55/82 | 55/82 | 79/82 | 79/82 | 4.6 → 12.9 |
+| eval | 79 | 54/79 | 54/79 | 78/79 | 78/79 | 4.2 → 12.2 |
+
+- Chọn theo tune: `G-co-3` (recall-any 0.21); trên eval 0.22 so với B2 0.25, lợi -0.04 (cần ≥ 0.15).
+
 ## Thời gian và kích thước index (phụ thuộc máy, không kiểm)
-- Máy: 4 CPU, CPython 3.14.6. Dựng nguội (snapshot đầu) 3.01 giây; làm mới ấm cùng snapshot không đổi 48.5 ms (chỉ đọc và băm); cập nhật tăng dần giữa hai snapshot xa nhau trong lịch sử (không phải một lần sửa) trung bình 4124.7 ms; một truy vấn + đóng gói trung bình 657.5 ms (BM25 stdlib).
+- Máy: 4 CPU, CPython 3.14.6. Dựng nguội (snapshot đầu) 2.92 giây; làm mới ấm cùng snapshot không đổi 46.6 ms (chỉ đọc và băm); cập nhật tăng dần giữa hai snapshot xa nhau trong lịch sử (không phải một lần sửa) trung bình 3805.4 ms; một truy vấn + đóng gói trung bình 619.0 ms (BM25 stdlib).
 - Index theo snapshot: 12–280 tệp, 1125–13698 block, 67883–882480 mục token-theo-trường.
 
 ## Quyết định
-- Chưa đạt mốc §2.8 nhưng B hơn baseline: tiếp P1 (T-5517…), thử từng cải tiến độc lập. (outcome `continue-p1`).
+- Dừng P1/P2 theo D-852: đồ thị một bước không nâng recall-any đủ mức; giữ đường Explore, không mở pilot. (outcome `stop-p1`).
 - Tốt nhất ở 8000/eval: baseline any 0.25, full 0.00; B any 0.25, full 0.22; mốc any ≥ 0.9, full ≥ 0.8, nguồn 100 %.
 - Khoảng cách tới mốc của nhánh B tốt nhất: any 0.65, full 0.58.
 - Tín hiệu `files:` (B2 so B1): giữ — tăng recall.

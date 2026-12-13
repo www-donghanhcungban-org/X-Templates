@@ -654,11 +654,11 @@ class CliTest(RepoCase):
         self.assertIn("thiếu hay hỏng", err.getvalue())
 
 
-def fake_cell(arm: str, any_m: float | str, full_m: float | str, rate: float = 1.0) -> Doc:
+def fake_cell(arm: str, any_m: float | str, full_m: float | str, rate: float = 1.0, split: str = "eval") -> Doc:
     return {
         "arm": arm,
         "budget": rr.EVAL_BUDGET,
-        "split": "eval",
+        "split": split,
         "class": "all",
         "any": {"micro": any_m},
         "full": {"micro": full_m},
@@ -675,14 +675,40 @@ class DecisionTest(unittest.TestCase):
         a1: tuple[float, float],
         b1: tuple[float, float, float],
         b2: tuple[float, float, float],
+        graph: dict[str, tuple[float, float]] | None = None,
     ) -> Doc:
+        """`graph`: nhánh G → (recall-any tune, recall-any eval); nhánh không nêu = (0, 0)."""
         base = [fake_cell("A0", *a0), fake_cell("A1", *a1)]
-        return rr.decide(base, [fake_cell("B1", *b1), fake_cell("B2", *b2)])
+        gcells = []
+        for arm in rr.GRAPH_ARMS:
+            tune, held = (graph or {}).get(arm, (0.0, 0.0))
+            gcells += [fake_cell(arm, tune, 0.0, split="tune"), fake_cell(arm, held, 0.0)]
+        b = [fake_cell("B1", *b1), fake_cell("B2", *b2), fake_cell("B2", b2[0], b2[1], split="tune"), *gcells]
+        return rr.decide(base, b)
+
+    def test_graph_verdict_picks_on_tune_and_stops_without_lift(self) -> None:
+        dec = self.decide((0.2, 0.0), (0, 0), (0.5, 0.5, 1.0), (0.3, 0.1, 0.9))
+        self.assertEqual(dec["outcome"], "stop-p1")
+        self.assertEqual(dec["graph"]["pick"], next(iter(rr.GRAPH_ARMS)))  # hoà tune: cấu hình đứng trước
+        self.assertTrue(dec["graph"]["stop"])
+        self.assertIn("D-852", dec["text"])
+        got = {"G-co-5": (0.4, 0.1), "G-imp-3": (0.3, 0.9)}  # chọn theo tune, không theo eval
+        dec = self.decide((0.2, 0.0), (0, 0), (0.5, 0.5, 1.0), (0.3, 0.1, 0.9), got)
+        self.assertEqual((dec["graph"]["pick"], dec["graph"]["eval_any"], dec["graph"]["lift"]), ("G-co-5", 0.1, -0.2))
+        self.assertEqual(dec["outcome"], "stop-p1")
+
+    def test_graph_lift_keeps_p1_open(self) -> None:
+        dec = self.decide((0.2, 0.0), (0, 0), (0.5, 0.5, 1.0), (0.3, 0.1, 0.9), {"G-both-5": (0.5, 0.45)})
+        self.assertEqual((dec["graph"]["pick"], dec["graph"]["lift"], dec["graph"]["stop"]), ("G-both-5", 0.15, False))
+        self.assertEqual(dec["outcome"], "continue-p1")
 
     def test_four_outcomes(self) -> None:
         self.assertEqual(self.decide((0.95, 0.9), (0, 0), (0.1, 0.1, 1.0), (0.1, 0.1, 1.0))["outcome"], "stop-baseline")
         self.assertEqual(self.decide((0.2, 0.0), (0, 0), (0.5, 0.5, 1.0), (0.95, 0.85, 1.0))["outcome"], "open-pilot")
-        self.assertEqual(self.decide((0.2, 0.0), (0, 0), (0.5, 0.5, 1.0), (0.95, 0.85, 0.9))["outcome"], "continue-p1")
+        keep = {"G-co-5": (0.5, 0.5)}
+        self.assertEqual(
+            self.decide((0.2, 0.0), (0, 0), (0.5, 0.5, 1.0), (0.3, 0.1, 0.9), keep)["outcome"], "continue-p1"
+        )
         self.assertEqual(self.decide((0.3, 0.1), (0, 0), (0.2, 0.1, 1.0), (0.3, 0.1, 1.0))["outcome"], "stop-no-gain")
 
     def test_gap_prior_and_not_measured(self) -> None:
@@ -706,8 +732,9 @@ class ReportTest(RepoCase):
             self.assertEqual(set(timing), {"cold_s", "warm_same_ms", "update_ms_mean", "query_ms_mean"})
         self.assertEqual(a, b)
         n = len(self.tasks["tasks"])
-        self.assertEqual(len(a["rows"]), 2 * 3 * n)
-        self.assertEqual(len(a["cells"]), 2 * 3 * 3 * 4)
+        arms = 2 * 3 + len(rr.GRAPH_ARMS)  # B1/B2 ở ba budget, nhánh G chỉ ở 8000
+        self.assertEqual(len(a["rows"]), arms * n)
+        self.assertEqual(len(a["cells"]), arms * 3 * 4)
         self.assertEqual([s["task"] for s in a["index"]], [t["id"] for t in self.tasks["tasks"]])
         self.assertEqual(a["dataset"]["tasks"], n)
         self.assertEqual(a["dataset"]["missing_labels"], [])
@@ -722,6 +749,80 @@ class ReportTest(RepoCase):
         self.assertGreater(allc[("B2", 16000)]["any"]["num"], 0)
         self.assertEqual(allc[("B2", 16000)]["src"]["rate"], 1.0)
         self.assertNotIn(str(self.root), rv.dump(a))
+
+    def test_graph_block_and_ceiling(self) -> None:
+        rep = self.evaluate()
+        g = rep["graph"]
+        self.assertEqual((g["policy"], g["per_seed"], g["history"]), ("interleave", [3, 5, 10], 400))
+        self.assertEqual(sorted(g["signals"]), sorted(["imp", "co", "both"]))
+        h = g["history_stats"]
+        self.assertEqual(h["tasks"], len(self.tasks["tasks"]))
+        self.assertGreater(h["commits_mean"], 0)
+        self.assertLessEqual(h["used_mean"], h["commits_mean"])
+        for split in ("tune", "eval"):
+            c = g["ceiling"][split]
+            cov = c["covered"]
+            self.assertLessEqual(cov["seed"], cov["imp"])
+            self.assertLessEqual(cov["seed"], cov["co"])
+            self.assertLessEqual(max(cov["imp"], cov["co"]), cov["both"])
+            self.assertLessEqual(cov["both"], c["labels"])
+            self.assertLessEqual(c["files_mean"]["seed"], c["files_mean"]["both"])
+        self.assertEqual(sum(g["ceiling"][s]["tasks"] for s in ("tune", "eval")), len(self.tasks["tasks"]))
+        arms = {c["arm"] for c in rep["cells"]}
+        self.assertTrue(set(rr.GRAPH_ARMS) <= arms)
+        budgets = {c["budget"] for c in rep["cells"] if c["arm"] in rr.GRAPH_ARMS}
+        self.assertEqual(budgets, {rr.EVAL_BUDGET})
+
+    def test_graph_off_is_b2(self) -> None:
+        """Hàng xóm rỗng thì G y hệt B2 (cùng số trên mọi ô)."""
+        repo = rv.Repo(self.root)
+        fix, entry = self.by_change("fix")
+        sha = fix["snapshot"]
+        repo.objects(sorted(set(repo.tree(sha).values())))
+
+        def read(rel: str) -> bytes | None:
+            return repo.source(sha, rel)
+
+        idx = ix.build_from(read, sorted(repo.tree(sha)))
+        base = rr.arm_row(idx, read, fix, entry, 8000, True)
+        self.assertEqual(rr.arm_row(idx, read, fix, entry, 8000, True, lambda seeds: {}), base)
+
+    def test_signals_cochange_imports_and_failures(self) -> None:
+        repo = rv.Repo(self.root)
+        fix, _ = self.by_change("fix")
+        sha = fix["snapshot"]
+        repo.objects(sorted(set(repo.tree(sha).values())))
+        sig = rr.snapshot_signals(repo, sha, lambda rel: repo.source(sha, rel))
+        self.assertGreaterEqual(sig.seen["commits"], 1)
+        near = sig.expander("both", 5)(["scripts/a.py"])
+        self.assertNotIn("scripts/a.py", near)
+        self.assertEqual(near, sig.expander("both", 5)(["scripts/a.py"]))
+        self.assertEqual(sig.expander("imp", 5)(["lạ.py"]), {})
+        broken = rr.snapshot_signals(repo, sha, lambda rel: b"def (:\n" if rel.endswith("a.py") else None)
+        self.assertEqual(broken.edges, frozenset())
+        with mock.patch.object(rv.Repo, "git", lambda self, *a, **k: None):
+            quiet = rr.snapshot_signals(repo, sha, lambda rel: None)
+        self.assertEqual((quiet.co, quiet.seen["commits"]), ({}, 0))
+
+    def test_ceiling_row_without_labels(self) -> None:
+        repo = rv.Repo(self.root)
+        fix, entry = self.by_change("fix")
+        sha = fix["snapshot"]
+        repo.objects(sorted(set(repo.tree(sha).values())))
+
+        def read(rel: str) -> bytes | None:
+            return repo.source(sha, rel)
+
+        idx = ix.build_from(read, sorted(repo.tree(sha)))
+        doc = rr.run_pack(idx, read, fix, 8000, True)
+        sig = rr.snapshot_signals(repo, sha, read)
+        self.assertIsNone(rr.ceiling_row(fix, None, doc, sig, repo.tree(sha)))
+        row = rr.ceiling_row(fix, entry, doc, sig, repo.tree(sha))
+        assert row is not None
+        self.assertEqual((row["task"], row["labels"]), (fix["id"], len(entry["labels"])))
+        self.assertEqual(rr.coverage(None, {"scripts/a.py"}), 0)
+        self.assertGreater(rr.mean([2, 3]), 2.4)
+        self.assertEqual(rr.mean([]), 0.0)
 
     def test_missing_labels_are_counted_not_zeroed(self) -> None:
         lab = copy.deepcopy(self.labels)

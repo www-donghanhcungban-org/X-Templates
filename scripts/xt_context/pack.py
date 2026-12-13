@@ -23,15 +23,19 @@ import math
 import os
 import sqlite3
 import subprocess
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Final
 
 from xt_context import blocks as bk
+from xt_context import graph as gr
 from xt_context import index as ix
 from xt_context import search as sr
 
 Doc = dict[str, Any]
+Expander = Callable[[Sequence[str]], Mapping[str, str]]  # đường dẫn hạt giống → {tệp lân cận: lý do}
+SEED_HITS: Final = 10
+EXTRA_HITS: Final = 20
 SCHEMA: Final = 1
 ESTIMATOR: Final = (
     "token ước tính = ceil(byte JSON gọn UTF-8 / 4), tính cả metadata, nội dung và read_next; không phải usage của host"
@@ -208,8 +212,13 @@ def pack_index(
     head: Doc,
     prefer_files: bool = True,
     backend: str = "auto",
+    expand: Expander | None = None,
+    policy: str = "interleave",
 ) -> Doc:
-    """Truy xuất và đóng gói trên một index đã dựng (worktree hay snapshot); `budget` ≥ `MIN_BUDGET`, `read` đọc nguồn."""
+    """Truy xuất và đóng gói trên một index đã dựng (worktree hay snapshot); `budget` ≥ `MIN_BUDGET`, `read` đọc nguồn.
+
+    `expand` (tùy chọn, T-5517) nhận đường dẫn các tệp hạt giống và trả tệp lân cận; block khớp truy vấn trong các tệp đó được ghép
+    vào danh sách xếp hạng theo `policy` (`graph.merge`). Tắt (None) thì kết quả y nguyên."""
     files = [str(f) for f in query.get("files", [])]
     text = " ".join([str(query.get("text", "")), str(query.get("gate", "")), *files])
     res = sr.search(idx, text, sr.identifiers(text), MAX_HITS, backend)
@@ -217,4 +226,21 @@ def pack_index(
         return fallback("không có tệp Python đủ điều kiện dưới gốc dự án", budget)
     if not res.hits:
         return fallback("không có block nào khớp truy vấn", budget)
-    return pack_hits(read, order(res.hits, files, prefer_files), budget, head, res.backend, res.reason)
+    hits = order(res.hits, files, prefer_files)
+    if expand is not None:
+        hits = with_neighbours(idx, text, hits, expand, policy, backend)
+    return pack_hits(read, hits, budget, head, res.backend, res.reason)
+
+
+def with_neighbours(
+    idx: ix.Index, text: str, hits: list[sr.Hit], expand: Expander, policy: str, backend: str
+) -> list[sr.Hit]:
+    """Ghép hit của tệp lân cận (hạt giống = tệp của `SEED_HITS` hit đầu) vào `hits`, không lặp block; lý do ghi quan hệ."""
+    seeds = list(dict.fromkeys(h.rec.path for h in hits[:SEED_HITS]))
+    near = expand(seeds)
+    if not near:
+        return hits
+    have = {h.rec.key for h in hits}
+    got = sr.lexical(idx, text, EXTRA_HITS, backend, scope=set(near)).hits
+    extra = [sr.Hit(h.rec, h.score, f"{near[h.rec.path]}; {h.reason}", h.rank) for h in got if h.rec.key not in have]
+    return gr.merge(hits, extra, policy)

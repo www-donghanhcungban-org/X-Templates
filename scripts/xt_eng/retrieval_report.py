@@ -1,4 +1,4 @@
-"""Báo cáo P0 ngoại tuyến của XCE (T-5516; D-806, D-807). Chỉ stdlib, chỉ dùng trong repo khung; không gọi mô hình, mạng hay API
+"""Báo cáo P0 ngoại tuyến của XCE (T-5516, T-5517; D-806, D-807, D-852). Chỉ stdlib, chỉ dùng trong repo khung; không gọi mô hình, mạng hay API
 (0 USD). Giao ước: `docs/specs/SPEC-context-retrieval.md` §2.6–§2.8, §2.11, §2.16.
 
 Chạy bộ truy xuất thật (`xt_context`: index theo băm, exact + BM25, đóng gói `pack.pack_index`) trên **snapshot lịch sử** của
@@ -9,27 +9,35 @@ Chấm bằng đúng bộ chấm của baseline (`retrieval_eval.score_task`, `c
 chính xác nguồn (block `full` trả về có sha256 khớp nhãn), trạng thái pack, thời gian nguội/ấm, chi phí cập nhật, kích thước
 index. Tệp `offline.json` (số tất định, kèm khối `timing` phụ thuộc máy) và `docs/ops/XCE-OFFLINE.md` do máy sinh từ nó.
 
+T-5517 thêm các nhánh `G-<tín hiệu>-<k>` ở budget 8 000: B2 + block khớp truy vấn trong tệp lân cận của tệp hạt giống (import một
+bước qua cạnh chắc của T-5403, đồng thay đổi trong lịch sử git trước snapshot), cấu hình chọn trên tập `tune`, lợi đo trên `eval`
+(điểm dừng D-852: lợi recall-any < `MIN_LIFT` → dừng P1/P2). Kèm trần mức tệp để giải thích vì sao tín hiệu có/không giúp.
+
 `check <báo cáo>` không đọc lịch sử git: kiểm `offline.json` khớp dữ liệu và baseline hiện có, báo cáo Markdown đúng bản dựng
 từ `offline.json`, và quyết định khớp số. Dựng lại số cần lịch sử git đầy đủ và CPython ≥ 3.14 (dữ liệu có cú pháp 3.14)."""
 
 from __future__ import annotations
 
 import argparse
+import ast
 import os
 import sys
 import time
 from collections import Counter
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Final
 
+from xt_context import graph as gr
 from xt_context import index as ix
 from xt_context import pack
+from xt_eng import import_graph as ig
 from xt_eng import paired_bench as pb
 from xt_eng import retrieval_eval as ev
 
 Doc = dict[str, Any]
 SCHEMA: Final = 1
-TASK: Final = "T-5516"
+TASK: Final = "T-5516/T-5517"
 OFFLINE: Final = "offline.json"
 REPORT: Final = "docs/ops/XCE-OFFLINE.md"
 CMD: Final = "python3 scripts/xt_eng/retrieval_eval.py report --write"
@@ -41,6 +49,16 @@ EVAL_BUDGET: Final = 8000
 MIN_ANY: Final = 0.9
 MIN_FULL: Final = 0.8
 PRIOR: Final = (("B1", False), ("B2", True))
+# T-5517: B2 + hàng xóm đồ thị một bước. Tên `G-<tín hiệu>-<k>`: tối đa k tệp lân cận mỗi hạt giống, ghép xen kẽ (`graph.merge`).
+GRAPH_SIGNALS: Final = {
+    "imp": "tệp import hoặc được import bởi hạt giống qua cạnh chắc (`static`, T-5403)",
+    "co": f"tệp từng đổi cùng commit với hạt giống trong {gr.HISTORY} commit trước snapshot (bỏ commit > {gr.COMMIT_CAP} tệp `.py`)",
+    "both": "hợp của hai tín hiệu trên",
+}
+GRAPH_K: Final = (3, 5, 10)
+GRAPH_ARMS: Final = {f"G-{sig}-{k}": (sig, k) for sig in GRAPH_SIGNALS for k in GRAPH_K}
+GRAPH_POLICY: Final = "interleave"
+MIN_LIFT: Final = 0.15  # D-852: P1/P2 chỉ tiếp khi recall-any ở 8k/eval tăng ≥ mức này so với B2
 
 
 def task_query(task: Doc) -> Doc:
@@ -78,9 +96,25 @@ def source_counts(entry: Doc, pairs: list[tuple[ev.Item, str]]) -> list[int]:
     return [num, den]
 
 
-def arm_row(idx: ix.Index, read: ix.Reader, task: Doc, entry: Doc | None, budget: int, prior: bool) -> Doc | None:
+def run_pack(
+    idx: ix.Index, read: ix.Reader, task: Doc, budget: int, prior: bool, expand: pack.Expander | None = None
+) -> Doc:
     head = {"sha": task["snapshot"], "dirty": False, "digest": idx.digest}
-    doc = pack.pack_index(idx, read, task_query(task), budget, head, prior, backend="bm25")
+    return pack.pack_index(
+        idx, read, task_query(task), budget, head, prior, backend="bm25", expand=expand, policy=GRAPH_POLICY
+    )
+
+
+def arm_row(
+    idx: ix.Index,
+    read: ix.Reader,
+    task: Doc,
+    entry: Doc | None,
+    budget: int,
+    prior: bool,
+    expand: pack.Expander | None = None,
+) -> Doc | None:
+    doc = run_pack(idx, read, task, budget, prior, expand)
     if entry is None:
         return None
     pairs = items_of(idx, doc)
@@ -101,12 +135,76 @@ def mean_ms(values: list[float]) -> float:
     return round(1000 * sum(values) / len(values), 1) if values else 0.0
 
 
+class Signals:
+    """Dữ kiện đồ thị của một snapshot: cạnh import (T-5403), bảng đồng thay đổi và số đếm đọc lịch sử."""
+
+    def __init__(self, edges: frozenset[ig.Edge], co: gr.CoChange, seen: dict[str, int]) -> None:
+        self.edges = edges
+        self.co = co
+        self.seen = seen
+
+    def expander(self, signal: str, k: int) -> pack.Expander:
+        def expand(seeds: Sequence[str]) -> dict[str, str]:
+            near: dict[str, str] = {}
+            if signal in ("imp", "both"):
+                near |= gr.import_neighbours(self.edges, seeds, k)
+            if signal in ("co", "both"):
+                near |= gr.cochange_neighbours(self.co, seeds, k)
+            return near
+
+        return expand
+
+
+def snapshot_signals(repo: ev.Repo, sha: str, read: ix.Reader) -> Signals:
+    """Đồ thị import của hai gốc `scripts/` và `.claude/hooks/` ở snapshot, và đồng thay đổi từ `HISTORY` commit trước nó.
+
+    Lịch sử đọc không được (clone nông không có SHA, lỗi git) thì bảng đồng thay đổi rỗng — không bao giờ lỗi."""
+    parsed: dict[str, ast.Module | str] = {}
+    for rel in sorted(repo.tree(sha)):
+        data = read(rel) if ig.locate(rel) is not None else None
+        if data is None:
+            continue
+        try:
+            parsed[rel] = ast.parse(data)
+        except (SyntaxError, ValueError, RecursionError) as exc:
+            parsed[rel] = type(exc).__name__
+    out = repo.git("log", "--no-merges", f"-n{gr.HISTORY}", "--name-only", "--format=%x00%H", sha)
+    co, seen = gr.parse_log((out or b"").decode("utf-8", "replace"))
+    return Signals(ig.analyse(parsed).edges, co, seen)
+
+
+def coverage(entry: Doc | None, files: set[str]) -> int:
+    """Số nhãn `.py` (mọi mức) có tệp nằm trong `files`; nhãn của tệp khác bị bỏ (index chỉ có tệp Python)."""
+    return sum(lb["path"] in files for lb in (entry or {"labels": []})["labels"])
+
+
+def ceiling_row(task: Doc, entry: Doc | None, doc: Doc, sig: Signals, tree: dict[str, str]) -> Doc | None:
+    """Trần mức tệp: tệp của nhãn có nằm trong tập tệp ứng viên không (hạt giống = tệp B2 đã đóng gói và tệp `files:` có thật)."""
+    if entry is None:
+        return None
+    query = task_query(task)
+    seeds = {b["path"] for b in doc["blocks"]} | {f for f in query["files"] if f in tree and f.endswith(".py")}
+    imp = set(gr.import_neighbours(sig.edges, seeds, GRAPH_K[1]))
+    co = set(gr.cochange_neighbours(sig.co, seeds, GRAPH_K[1]))
+    sets = {"seed": seeds, "imp": seeds | imp, "co": seeds | co, "both": seeds | imp | co}
+    return {
+        "task": task["id"],
+        "split": task["split"],
+        "labels": len(entry["labels"]),
+        "covered": {k: coverage(entry, v) for k, v in sets.items()},
+        "files": {k: len(v) for k, v in sets.items()},
+    }
+
+
 def evaluate(repo: ev.Repo, tasks_doc: Doc, labels_doc: Doc) -> Doc:
-    """Chạy B1/B2 trên mọi snapshot; index làm mới tăng dần giữa các snapshot (dựng nguội một lần)."""
+    """Chạy B1/B2 và nhánh đồ thị G trên mọi snapshot; index làm mới tăng dần giữa các snapshot (dựng nguội một lần)."""
     entries = {e["id"]: e for e in labels_doc["labels"] if e["labels"]}
     prev: ix.Index | None = None
     res: dict[tuple[str, int], dict[str, Doc | None]] = {(a, b): {} for a, _ in PRIOR for b in ev.BUDGETS}
+    res |= {(name, EVAL_BUDGET): {} for name in GRAPH_ARMS}
     sizes: list[Doc] = []
+    ceil: list[Doc | None] = []
+    history: list[dict[str, int]] = []
     build_s: list[float] = []
     run_s: list[float] = []
     for t in tasks_doc["tasks"]:
@@ -133,6 +231,15 @@ def evaluate(repo: ev.Repo, tasks_doc: Doc, labels_doc: Doc) -> Doc:
                 t1 = time.perf_counter()
                 res[(arm, budget)][t["id"]] = arm_row(idx, read, t, entries.get(t["id"]), budget, prior)
                 run_s.append(time.perf_counter() - t1)
+        sig = snapshot_signals(repo, sha, read)
+        history.append(sig.seen)
+        for name, (signal, k) in GRAPH_ARMS.items():
+            res[(name, EVAL_BUDGET)][t["id"]] = arm_row(
+                idx, read, t, entries.get(t["id"]), EVAL_BUDGET, True, sig.expander(signal, k)
+            )
+        ceil.append(
+            ceiling_row(t, entries.get(t["id"]), run_pack(idx, read, t, EVAL_BUDGET, True), sig, repo.tree(sha))
+        )
     t2 = time.perf_counter()
     ix.build_from(read, sorted(repo.tree(sha)), prev)  # cùng snapshot lần nữa: chỉ đọc và băm, không phân tích lại
     timing = {
@@ -140,11 +247,55 @@ def evaluate(repo: ev.Repo, tasks_doc: Doc, labels_doc: Doc) -> Doc:
         "warm_same_ms": mean_ms([time.perf_counter() - t2]),
         "update_ms_mean": mean_ms(build_s[1:]),
     }
-    return assemble(tasks_doc, labels_doc, res, sizes, timing | {"query_ms_mean": mean_ms(run_s)})
+    return assemble(
+        tasks_doc, labels_doc, res, sizes, timing | {"query_ms_mean": mean_ms(run_s)}, graph_doc(ceil, history)
+    )
+
+
+CEIL_SETS: Final = ("seed", "imp", "co", "both")
+
+
+def mean(values: list[int], digits: int = 1) -> float:
+    return round(sum(values) / len(values), digits) if values else 0.0
+
+
+def graph_doc(ceil: list[Doc | None], history: list[dict[str, int]]) -> Doc:
+    """Cấu hình tín hiệu đồ thị, số đếm lịch sử và trần mức tệp theo tập (tune/eval)."""
+    ceiling: Doc = {}
+    for split in ev.SPLITS:
+        rows = [r for r in ceil if r is not None and r["split"] == split]
+        ceiling[split] = {
+            "tasks": len(rows),
+            "labels": sum(r["labels"] for r in rows),
+            "covered": {k: sum(r["covered"][k] for r in rows) for k in CEIL_SETS},
+            "files_mean": {k: mean([r["files"][k] for r in rows]) for k in CEIL_SETS},
+        }
+    return {
+        "policy": GRAPH_POLICY,
+        "per_seed": list(GRAPH_K),
+        "signals": dict(GRAPH_SIGNALS),
+        "history": gr.HISTORY,
+        "commit_cap": gr.COMMIT_CAP,
+        "seed_hits": pack.SEED_HITS,
+        "extra_hits": pack.EXTRA_HITS,
+        "history_stats": {
+            "tasks": len(history),
+            "commits_mean": mean([h["commits"] for h in history]),
+            "used_mean": mean([h["used"] for h in history]),
+            "bulk_total": sum(h["bulk"] for h in history),
+            "single_total": sum(h["single"] for h in history),
+        },
+        "ceiling": ceiling,
+    }
 
 
 def assemble(
-    tasks_doc: Doc, labels_doc: Doc, res: dict[tuple[str, int], dict[str, Doc | None]], sizes: list[Doc], timing: Doc
+    tasks_doc: Doc,
+    labels_doc: Doc,
+    res: dict[tuple[str, int], dict[str, Doc | None]],
+    sizes: list[Doc],
+    timing: Doc,
+    graph: Doc,
 ) -> Doc:
     tasks = tasks_doc["tasks"]
     rows = [
@@ -191,6 +342,7 @@ def assemble(
         "cells": cells,
         "rows": rows,
         "index": sizes,
+        "graph": graph,
         "timing": timing,
     }
 
@@ -214,6 +366,27 @@ def reaches(c: Doc, exact_source: bool) -> bool:
     return ok and (not exact_source or c["src"]["rate"] == 1.0)
 
 
+def at(cells: list[Doc], arm: str, split: str) -> Doc:
+    key = (arm, EVAL_BUDGET, split, "all")
+    return next(c for c in cells if (c["arm"], c["budget"], c["split"], c["class"]) == key)
+
+
+def graph_verdict(cells: list[Doc]) -> Doc:
+    """Chọn cấu hình G theo recall-any ở tập tune (hoà: cấu hình đứng trước), rồi đo lợi trên eval so với B2 (D-852)."""
+    best = max(GRAPH_ARMS, key=lambda arm: (micro(at(cells, arm, "tune"), "any"), -list(GRAPH_ARMS).index(arm)))
+    base, got = micro(at(cells, "B2", "eval"), "any"), micro(at(cells, best, "eval"), "any")
+    lift = round(got - base, 4)
+    return {
+        "pick": best,
+        "tune_any": micro(at(cells, best, "tune"), "any"),
+        "base_any": base,
+        "eval_any": got,
+        "lift": lift,
+        "min_lift": MIN_LIFT,
+        "stop": lift < MIN_LIFT,
+    }
+
+
 def decide(base_cells: list[Doc], b_cells: list[Doc]) -> Doc:
     a = {arm: pick(base_cells, arm) for arm in ("A0", "A1")}
     b = {arm: pick(b_cells, arm) for arm, _ in PRIOR}
@@ -233,8 +406,15 @@ def decide(base_cells: list[Doc], b_cells: list[Doc]) -> Doc:
             "stop-no-gain",
             "Dừng: pack ở 8k thiếu thân hàm `full` dưới mốc và không nhánh B nào hơn baseline (§2.11).",
         )
+    graph = graph_verdict(b_cells)
+    if outcome == "continue-p1" and graph["stop"]:
+        outcome, text = (
+            "stop-p1",
+            "Dừng P1/P2 theo D-852: đồ thị một bước không nâng recall-any đủ mức; giữ đường Explore, không mở pilot.",
+        )
     prior_gain = micro(b["B2"], "any") > micro(b["B1"], "any") or micro(b["B2"], "full") > micro(b["B1"], "full")
     return {
+        "graph": graph,
         "budget": EVAL_BUDGET,
         "split": "eval",
         "thresholds": {"any": MIN_ANY, "full": MIN_FULL, "source": 1.0},
@@ -270,6 +450,39 @@ def table(cells: list[Doc], rows: list[tuple[str, int, str, str]]) -> list[str]:
     return out
 
 
+def graph_lines(rep: Doc, cells: list[Doc]) -> list[str]:
+    g, v = rep["graph"], rep["decision"]["graph"]
+    h = g["history_stats"]
+    keys = [(a, EVAL_BUDGET, s, "all") for s in ev.SPLITS for a in ("B2", *GRAPH_ARMS)]
+    out = [
+        f"## Tín hiệu đồ thị một bước (T-5517) ở {EVAL_BUDGET} token",
+        f"- Hạt giống = tệp của {g['seed_hits']} hit đầu; mỗi tín hiệu cho tối đa k tệp lân cận mỗi hạt giống (k ∈ {', '.join(map(str, g['per_seed']))}),"
+        f" block khớp truy vấn trong các tệp đó (tối đa {g['extra_hits']}) ghép vào danh sách xếp hạng theo chính sách `{g['policy']}` rồi đóng gói như B2.",
+        *[f"- G-{k}-K: {g['signals'][k]}." for k in GRAPH_SIGNALS],
+        f"- Lịch sử: trung bình {h['commits_mean']} commit đọc mỗi task ({h['used_mean']} dùng được; bỏ {h['bulk_total']} commit hàng loạt và"
+        f" {h['single_total']} commit một tệp trên {h['tasks']} task); clone nông cho ít commit hơn và không bao giờ lỗi.",
+        "",
+        *table(cells, keys),
+        "",
+        "### Trần mức tệp (tệp của nhãn có nằm trong tập ứng viên không; không phải recall block)",
+        "| Tập | Nhãn | Hạt giống | + import | + đồng thay đổi | + cả hai | Số tệp trung bình (hạt giống → cả hai) |",
+        "|---|---:|---|---|---|---|---|",
+    ]
+    for split in ev.SPLITS:
+        c = g["ceiling"][split]
+        cov = [f"{c['covered'][k]}/{c['labels']}" for k in CEIL_SETS]
+        out.append(
+            f"| {split} | {c['labels']} | {' | '.join(cov)} | {c['files_mean']['seed']} → {c['files_mean']['both']} |"
+        )
+    out += [
+        "",
+        f"- Chọn theo tune: `{v['pick']}` (recall-any {v['tune_any']:.2f}); trên eval {v['eval_any']:.2f} so với B2 {v['base_any']:.2f},"
+        f" lợi {v['lift']:+.2f} (cần ≥ {v['min_lift']:.2f}).",
+        "",
+    ]
+    return out
+
+
 def render_md(rep: Doc, base: Doc) -> str:
     cells = base["cells"] + rep["cells"]
     arms = ("A0", "A1", "B1", "B2")
@@ -278,7 +491,7 @@ def render_md(rep: Doc, base: Doc) -> str:
     keys_budget = [(a, b, s, "all") for s in ("eval", "all") for b in rep["budgets"] for a in arms]
     keys_class = [(a, EVAL_BUDGET, "eval", c) for c in ev.CLASSES for a in arms]
     lines = [
-        "# XCE — báo cáo P0 ngoại tuyến (T-5516)",
+        "# XCE — báo cáo P0 ngoại tuyến (T-5516, T-5517)",
         "",
         f"Máy sinh từ `research/data/xce/{OFFLINE}`; không sửa tay. Tái lập (cần lịch sử git đầy đủ và CPython ≥ 3.14): `{rep['command']}`;"
         f" kiểm không cần git: `python3 scripts/xt_eng/retrieval_eval.py check {REPORT}`. 0 USD, không gọi mô hình hay mạng.",
@@ -304,9 +517,10 @@ def render_md(rep: Doc, base: Doc) -> str:
         *[
             f"- {c['arm']} {c['budget']}: {c['status']}"
             for c in rep["cells"]
-            if (c["split"], c["class"]) == ("all", "all")
+            if (c["split"], c["class"]) == ("all", "all") and c["arm"] in ("B1", "B2")
         ],
         "",
+        *graph_lines(rep, cells),
         "## Thời gian và kích thước index (phụ thuộc máy, không kiểm)",
         f"- Máy: {t['machine']}, CPython {t['python']}. Dựng nguội (snapshot đầu) {t['cold_s']} giây; làm mới ấm cùng snapshot không đổi {t['warm_same_ms']} ms"
         f" (chỉ đọc và băm); cập nhật tăng dần giữa hai snapshot xa nhau trong lịch sử (không phải một lần sửa) trung bình {t['update_ms_mean']} ms;"
