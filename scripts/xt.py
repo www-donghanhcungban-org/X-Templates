@@ -60,6 +60,7 @@ Lệnh:
   feedback collect [--blueprint F]  Gom MUST bị miễn và lý do autopilot bị chặn thành FB-NNN (không trùng).
   feedback list [DIR] [--json]  Liệt kê phản hồi.
   feedback aggregate --from DỰ_ÁN=GỐC_REPO|THƯ_MỤC ... [--json]  Gộp phản hồi theo (loại, ID), đánh dấu đủ ngưỡng sửa.
+  feedback enforce [check|run|revert] [--report F] [--only ENF-NNN] [--json]  Kiểm báo cáo lỗi lịch sử đã sửa; chạy regression/gỡ sửa.
   registry [--file F] [--json] [--today D] [--strict]  Kiểm phiên bản và hạn ngoại lệ ở docs/ops/registry.json.
   release-sign --note TEXT [--file F]  Agent ký §5 GO-NO-GO khi được cấu hình và đã qua cổng (ADR-0074).
   deploy status [--env E] [--json]  Đọc sổ triển khai (ADR-0077).
@@ -12983,12 +12984,25 @@ def _feedback_routine(args: argparse.Namespace, base: Path) -> int:
     return int(bool(pending and since and (_dt.datetime.now(_dt.timezone.utc) - since).days >= args.days))
 
 
+def _feedback_enforce(args: argparse.Namespace, base: Path) -> int:
+    """Báo cáo lỗi lịch sử đã sửa có regression/đối chứng chạy thật (T-5422); mô-đun chỉ có ở repo khung."""
+    path = SCRIPT_DIR / "xt_eng" / "feedback_enforcement.py"
+    if not path.is_file():
+        print("✗ feedback enforce chỉ chạy ở repo khung (thiếu scripts/xt_eng/)", file=sys.stderr)
+        return 2
+    mod = sys.modules.setdefault("xt_feedback_enforcement", types.ModuleType("xt_feedback_enforcement"))
+    if not hasattr(mod, "cli"):
+        _exec_source(path, mod)
+    return int(mod.cli(base, args.report, args.mode, args.json, redact_feedback, args.only))
+
+
 FEEDBACK_HANDLERS: Dict[str, Callable[[argparse.Namespace, Path], int]] = {
     "add": _feedback_add,
     "collect": _feedback_collect,
     "list": _feedback_list,
     "aggregate": _feedback_aggregate,
     "routine-check": _feedback_routine,
+    "enforce": _feedback_enforce,
 }
 
 
@@ -23381,6 +23395,13 @@ def build_parser() -> argparse.ArgumentParser:
     routine = fsub.add_parser("routine-check", help="kiểm tín hiệu mới ở các clone trong registry và PR báo cáo")
     routine.add_argument("--from", dest="source", required=True, metavar="THƯ_MỤC_CLONE")
     routine.add_argument("--days", type=int, default=8)
+    enforce = fsub.add_parser(
+        "enforce", help="repo khung: kiểm báo cáo lỗi lịch sử đã sửa, chạy regression và đối chứng"
+    )
+    enforce.add_argument("mode", nargs="?", default="check", choices=("check", "run", "revert"))
+    enforce.add_argument("--report", default="docs/ops/ENFORCEMENT-REPORT.md")
+    enforce.add_argument("--only", action="append", default=[], metavar="ENF-NNN")
+    enforce.add_argument("--json", action="store_true")
     pfb.set_defaults(fn=cmd_feedback)
     phc = sub.add_parser("harness-check", help="lệnh kiểm chỉ đọc mục hàng rào: guard, settings, agents (T-2621)")
     phc.set_defaults(fn=cmd_harness_check)
