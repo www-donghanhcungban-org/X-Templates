@@ -4,6 +4,8 @@ chỉ tin `promotion.state == approved`, không tin riêng `go`/exit code."""
 
 from __future__ import annotations
 
+import contextlib
+import io
 import os
 import subprocess
 import sys
@@ -113,8 +115,10 @@ class ReaderCompatibilityTest(unittest.TestCase):
             (d / "VERSION").write_text("9.9.9\n", encoding="utf-8")
             (d / "xt.yaml").write_text("release_signoff: agent\n", encoding="utf-8")
         self.target = "c" * 40
+        self.versions: list[str] = []
 
-    def check(self, **release):
+    def check(self, docs=None, **release):
+        """`docs`: GO-NO-GO theo thư mục (`{base|main: {path: text}}`); vắng = hai bên cùng rỗng."""
         doc = {
             "head": self.target,
             "subject": {"head": self.target, "content": "d" * 64},
@@ -124,7 +128,9 @@ class ReaderCompatibilityTest(unittest.TestCase):
             "promotion": {"state": "pending_signoff", "reasons": ["go_no_go"]},
         } | release
         core = SimpleNamespace(
-            _go_no_go_docs=lambda base, version: [],
+            _go_no_go_docs=lambda base, version: (
+                self.versions.append(version) or list((docs or {}).get(base, {}).items())
+            ),
             release_check=lambda base, blueprint, status: doc,
             promotion_pending=xt.promotion_pending,
             RELEASE_SIGN_BLUEPRINT="BLUEPRINT.md",
@@ -146,6 +152,59 @@ class ReaderCompatibilityTest(unittest.TestCase):
             self.check(promotion={"state": "rejected", "reasons": ["x"]}, verdict="GO", human=[])
         with self.assertRaises(ValueError):
             self.check(promotion=approved, verdict="GO (chờ người)", human=["prod_switch"])
+
+    APPROVED = {"promotion": {"state": "approved", "reasons": ["G.md"]}, "verdict": "GO", "human": []}
+
+    def test_pending_prints_the_wait_message_and_returns_false(self):
+        """T-5428 (DE-I10) pending: bản tăng VERSION chưa ký không raise — workflow ghi `approved=false`, không đỏ."""
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertIs(self.check(), False)
+        self.assertIn("v9.9.9 đang chờ chữ ký GO-NO-GO", out.getvalue())
+        self.assertEqual(self.versions, ["9.9.9", "9.9.9"])  # VERSION đã strip, đọc ở cả base lẫn main
+        self.assertIs(self.check(**self.APPROVED), True)
+
+    def test_pending_needs_go(self):
+        """Chờ ký chỉ khi kiểm kỹ thuật GO; `go` False mà promotion còn chờ là NO-GO → raise, không lặng lẽ False."""
+        with self.assertRaises(ValueError):
+            self.check(go=False)
+
+    def test_subject_must_bind_the_candidate_before_any_decision(self):
+        """T-5428 sai subject: head báo cáo, `subject.head` và `subject.content` độc lập — lệch một là raise, kể cả khi
+        promotion đang chờ ký (không được trả False rồi để PR ký sau gắn nhầm SHA)."""
+        other = "e" * 40
+        for bad in (
+            {"head": other},
+            {"subject": {"head": other, "content": "d" * 64}},
+            {"subject": {"head": self.target, "content": ""}},
+            {"subject": {"head": self.target, "content": None}},
+        ):
+            for state, base in (("approved", self.APPROVED), ("pending", {})):
+                with self.subTest(bad=bad, state=state):
+                    with self.assertRaisesRegex(ValueError, "SHA"):
+                        self.check(**(base | bad))
+
+    def test_go_no_go_on_main_must_equal_the_candidate(self):
+        """T-5428 đúng VERSION: GO-NO-GO của bản này trên main sửa, thêm hay xoá so với ứng viên → raise."""
+        same = {"docs/ops/GO-NO-GO-v9.9.9.md": "GO"}
+        self.assertIs(self.check(docs={self.base: same, self.main: dict(same)}, **self.APPROVED), True)
+        for main in (
+            {"docs/ops/GO-NO-GO-v9.9.9.md": "NO-GO"},
+            same | {"GO-NO-GO-v9.9.9.md": "NO-GO"},
+            {},
+        ):
+            with self.subTest(main=main):
+                with self.assertRaisesRegex(ValueError, "GO-NO-GO của v9.9.9 đã đổi"):
+                    self.check(docs={self.base: same, self.main: main}, **self.APPROVED)
+
+    def test_version_and_config_compared_byte_for_byte(self):
+        for name, data in (("VERSION", b"9.9.9"), ("VERSION", b"9.9.10\n"), ("xt.yaml", b"release_signoff: agent \n")):
+            with self.subTest(name=name, data=data):
+                original = (self.main / name).read_bytes()
+                (self.main / name).write_bytes(data)
+                with self.assertRaisesRegex(ValueError, f"{name} đã đổi trên main"):
+                    self.check(**self.APPROVED)
+                (self.main / name).write_bytes(original)
 
     def test_release_schema_accepts_current_and_previous_only(self):
         self.assertEqual(xt.RELEASE_SCHEMA, 4)

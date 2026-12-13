@@ -27,9 +27,9 @@
 | DE-I07 | 4 | critical | T-5414 (#1207), T-5415 (#1211) | 22 kịch bản canary/rollback trên adapter giả, lịch ≤ 4 bước liệt kê hết (`tests.test_deploy_simulation`) | crash sau khi đẩy lưu lượng làm rò (G4) ghim bằng ca `crash_after_shift_leaks`; 9 mutant đều đỏ | một phần | AUD-HAR-1019, AUD-HAR-1020, AUD-HAR-1021, AUD-HAR-1022 |
 | DE-I08 | 5 | critical | T-5419 (#1199) | bộ dựng cho cùng byte ở hai lần dựng (`tests.test_reproducibility`, `tests.test_pack`) | khác byte hoặc thiếu tệp trong gói bị bắt (`tests.test_distribution_bytes`) | đủ | - |
 | DE-I09 | 7 | thường | T-5424 (#1215), T-5426 (#1219) | ma trận 6 thao tác × 2 host: 7 parity, 4 unsupported, 1 not-run, 0 live (`docs/ops/ADAPTER-CONFORMANCE.md`) | ô lệch quyết định guard hoặc thiếu lý do not-run bị từ chối | một phần | AUD-HAR-1027, AUD-HAR-1028, AUD-HAR-1029 |
-| DE-I10 | 5 | critical | T-5415 (#1211), T-5428 | canary và rollback có receipt trên adapter giả (`tests.test_deploy_receipt`) | rollback về bản trước khi đã canary bị bắt; đường quyết định phát hành bằng fixture là T-5428 (sau gói này) | một phần | AUD-HAR-1019 |
+| DE-I10 | 5 | critical | T-5415 (#1211), T-5428 | canary và rollback có receipt trên adapter giả (`tests.test_deploy_receipt`); `approved_for_tag` và bước `approval` của `release-tag.yml` trên repo fixture: đã ký thì cho tag, chưa ký thì chờ không lỗi (`tests.test_release_states`, `tests.test_release_contract`, `tests.test_release_signoff`) | rollback về bản trước khi đã canary bị bắt; ca âm phát hành: rejected, sai subject/SHA, VERSION hoặc GO-NO-GO đổi trên main đều dừng, 9/9 mutant tay của `approved_for_tag` bị giết | một phần | AUD-HAR-1019 |
 | DE-I11 | 1 | thường | T-5404 (#1196), T-5405 (#1197), T-5410 (#1208), T-5423 (#1218) | tầng `critical` xanh trên CI thật (job 38 s), `quality` giữ fan-in và đủ job bắt buộc | bộ phân loại chọn rỗng, thiếu kết quả, hết giờ hoặc tệp không phân loại được thì đỏ hoặc chạy mọi kiểm (`tests.test_engineering_gate`) | một phần | AUD-HAR-1015, AUD-HAR-1032 |
-| DE-I12 | 6 | thường | T-5421 (#1213), T-5422 (#1216), T-5427 | 12 requirement ID qua 25 ca kiểm, 22 ca máy `passed`; 5 lỗi lịch sử đã sửa chạy regression và đối chứng (`tests.test_requirement_map`, `tests.test_feedback_enforcement`) | mã lỗi RM001…RM026 cho ID trùng, treo, ca không chạy, chứng cứ cũ, nhầm review với kiểm máy; gỡ bản sửa thì regression đỏ | một phần | AUD-HAR-1024, AUD-HAR-1030 |
+| DE-I12 | 6 | thường | T-5421 (#1213), T-5422 (#1216), T-5427 (#1220) | 12 requirement ID qua 25 ca kiểm, 22 ca máy `passed`; 5 lỗi lịch sử đã sửa chạy regression và đối chứng (`tests.test_requirement_map`, `tests.test_feedback_enforcement`) | mã lỗi RM001…RM026 cho ID trùng, treo, ca không chạy, chứng cứ cũ, nhầm review với kiểm máy; gỡ bản sửa thì regression đỏ | một phần | AUD-HAR-1024, AUD-HAR-1030 |
 | DE-I13 | 5 | critical | T-5418 (#1214) | ba thao tác trong quyền chạy được trong bubblewrap | tám thao tác ngoài phạm vi bị chính môi trường từ chối; thiếu backend thì `not-run` (`tests.test_capability_contract`) | một phần | AUD-HAR-1025 |
 | DE-I14 | 7 | thường | T-5426 (#1219) | cài, nâng, lùi, cài lại ở 4 ô S/M/L, tệp chủ không bị ghi đè (`tests.test_deterministic_target`) | hai mutant `install.py` (ghi đè tệp chủ, lùi không hoàn nguyên) làm ô đỏ; cài song song khoá đích (AUD-HAR-1033 đã sửa) | một phần | AUD-HAR-1034 |
 
@@ -66,8 +66,8 @@ Cột "Sau" là nhánh phụ thuộc theo PLAN: mọi task ở cột đó đều
 | T-5424 | xong | #1215 | T-5420 | `python3 -m unittest tests.test_adapter_conformance && scripts/dev-task.sh typecheck` |
 | T-5425 | xong | #1217 | T-5422, T-5424 | `python3 -m unittest tests.test_agent_guidance && python3 scripts/xt.py validate && python3 scripts/xt.py autonomy-bench` |
 | T-5426 | xong | #1219 | T-5411, T-5419, T-5423, T-5424, T-5425 | `python3 -m unittest tests.test_deterministic_target tests.test_install tests.test_packs && python3 scripts/xt.py validate` |
-| T-5427 | xong | (PR này) | T-5406, T-5418, T-5426 | `python3 -m unittest tests.test_deterministic_acceptance && scripts/dev-task.sh gate && python3 scripts/xt.py autonomy-bench && python3 scripts/xt.py audit check docs/ops/AUDIT-STATUS.md` |
-| T-5428 | chờ | - | T-5427 | `python3 -m unittest tests.test_release_states tests.test_release_signoff tests.test_release_contract` |
+| T-5427 | xong | #1220 | T-5406, T-5418, T-5426 | `python3 -m unittest tests.test_deterministic_acceptance && scripts/dev-task.sh gate && python3 scripts/xt.py autonomy-bench && python3 scripts/xt.py audit check docs/ops/AUDIT-STATUS.md` |
+| T-5428 | xong | (PR này) | T-5427 | `python3 -m unittest tests.test_release_states tests.test_release_signoff tests.test_release_contract` |
 
 ## 4. Chi phí (số đo một lần, máy dev 18 CPU, CPython 3.15.2, trừ khi ghi khác)
 
@@ -129,6 +129,7 @@ Mỗi hàng chép từ `docs/ops/AUDIT-STATUS.md` (test đối chiếu mức, tr
 ## 6. Quyết định và việc còn lại
 
 - Quyết định tự duyệt của chương trình: D-784, D-800…D-849 (`docs/autopilot/DECISIONS.md`); D-849 mở khoá chạy CE-07 theo lời duyệt của chủ.
-- Làm sau gói này: T-5428 (kiểm đường quyết định phát hành bằng fixture), rồi cổng ký harden: audit độc lập, điều kiện sổ sạch, kết luận pha,
-  ký và cắt bản thật (§6 của SPEC).
+- T-5428 đã đóng đường quyết định phát hành bằng fixture (không tìm thấy lỗi thật ở `approved_for_tag`/`release-check`). Chưa giết mutant nào
+  trên chính tệp workflow vì task không sửa nó; test đỏ nếu bước `approval` đổi id hoặc đường CLI.
+- Làm sau gói này: cổng ký harden: audit độc lập, điều kiện sổ sạch, kết luận pha, ký và cắt bản thật (§6 của SPEC).
 - Chưa làm và không tính vào gói: TLC thật cho model merge (D-819), `typecheck_scope`/`import_graph`/`dead_code` vào cổng (D-813, D-814), benchmark CE-07.

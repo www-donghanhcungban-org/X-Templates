@@ -131,7 +131,7 @@ def check_prs(code: str, cell: str, tasks: dict[str, dict[str, str]]) -> list[st
     problems: list[str] = []
     for task, pr in re.findall(r"(T-54\d\d)(?: \(#(\d+)\))?", cell):
         done = tasks.get(task, {}).get("done") == "xong"
-        if done and task != "T-5427" and not pr:
+        if done and task != "T-5428" and not pr:
             problems.append(f"{code}: {task} đã xong mà thiếu PR")
         if not done and pr:
             problems.append(f"{code}: {task} chưa xong mà có PR")
@@ -150,7 +150,7 @@ def check_tasks(doc: str, plan: str) -> list[str]:
             continue
         if row[1] != want["done"] or row[4] != want["gate"].join(["`", "`"]) or row[3] != want["after"]:
             problems.append(f"{name}: trạng thái, nhánh phụ thuộc hoặc Gate lệch PLAN")
-        if want["done"] == "xong" and name != "T-5427" and not re.fullmatch(r"#\d+", row[2]):
+        if want["done"] == "xong" and name != "T-5428" and not re.fullmatch(r"#\d+", row[2]):
             problems.append(f"{name}: thiếu số PR")
     return problems + check_pr_numbers(doc)
 
@@ -301,7 +301,7 @@ class NegativeCaseTest(unittest.TestCase):
         )
 
     def test_unticked_task_shown_as_done_is_caught(self) -> None:
-        self.expect("T-5428: trạng thái", plan=self.plan.replace("- [ ] `T-5428`", "- [x] `T-5428`", 1))
+        self.expect("T-5402: trạng thái", plan=self.plan.replace("- [x] `T-5402`", "- [ ] `T-5402`", 1))
 
     def test_debt_with_wrong_deadline_or_level_is_caught(self) -> None:
         self.expect(

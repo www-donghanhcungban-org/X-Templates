@@ -2703,3 +2703,10 @@
 - Chọn: Mở khoá theo lời duyệt của chủ 2026-12-13 ('tới lượt thì cứ chạy đi, tôi duyệt 150$-200$'): trần 150 USD, tuyệt đối không vượt 200 USD, dùng manifest do paired_bench manifest sinh, chạy sau khi chương trình tất định đóng (T-5427, T-5428), dừng ngay khi chạm trần, báo số thật
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: chi tiền thật chỉ khi chủ duyệt rõ ràng và có số tiền; trần thấp hơn mức chủ duyệt (150, không dùng hết 200) và dừng khi chạm trần giữ đường lùi; số paired thật là điều kiện để T-5511 quyết nâng biến mặc định (D-804) và xét lại T-5425 (D-845).
 - Đường lùi: Đặt lại khoá chạy thật ở paired_bench (exit 3) và trần 50 USD của D-811
+
+### D-850 · 2026-12-13T06:37:17+00:00 · T-5428: kiểm đường quyết định phát hành bằng fixture — chấp nhận kết quả của executor (chỉ thêm test, không sửa mã sản xuất) và đóng task?
+
+- Phương án: (1) Chấp nhận: 177 test xanh, ca âm cho pending/rejected/sai subject/VERSION/GO-NO-GO đổi, chạy thật bước approval của release-tag.yml trên repo fixture, 9/9 mutant tay bị giết; không có lỗi thật ở approved_for_tag · (2) Đòi thêm mutant trên chính tệp workflow trước khi đóng
+- Chọn: Chấp nhận: 177 test xanh, ca âm cho pending/rejected/sai subject/VERSION/GO-NO-GO đổi, chạy thật bước approval của release-tag.yml trên repo fixture, 9/9 mutant tay bị giết; không có lỗi thật ở approved_for_tag
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: mọi trạng thái trong PLAN đều có ca âm chạy bằng máy và mutant bị giết; sửa workflow nằm ngoài files của task và thuộc vùng cổng merge cần ADR; khoảng hở ghi thành nợ AUD-HAR-1036 để cổng ký harden xét.
+- Đường lùi: Hoàn nguyên commit test; T-5428 mở lại

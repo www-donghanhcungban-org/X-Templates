@@ -10,6 +10,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 import unittest
 import unittest.mock
@@ -20,6 +21,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import xt
 import xt_release_ops
+from test_ci import WORKFLOWS, ci_jobs, step_run
 from test_xt import audit_status_text
 from test_xt_cli import TmpDirCase, TmpRepoCase, run_main
 
@@ -844,6 +846,77 @@ class PromotionTest(ReleaseCase):
         self.commit()
         with self.assertRaisesRegex(ValueError, "blocked"):
             xt_release_ops.approved_for_tag(xt, self.repo, self.repo, self.git("rev-parse", "HEAD"))
+
+    def tag_step(self, checkout: str, target: str | None = None) -> tuple[int, str, str]:
+        """Chạy đúng script bước `approval` của `release-tag.yml` (bash, `python3 -P -`) trên worktree ứng viên tách ở
+        `checkout`, main = `self.repo`. Chỉ thay đường CLI của dự án đích (`.xtemplates/scripts`) bằng `scripts/` của
+        repo này; không có CLAUDE_PROJECT_DIR như runner. Trả (exit, stdout+stderr, nội dung GITHUB_OUTPUT)."""
+        script = step_run(ci_jobs((WORKFLOWS / "release-tag.yml").read_text(encoding="utf-8"))["approve"], "approval")
+        cli = '"$GITHUB_WORKSPACE/.xtemplates/scripts"'
+        self.assertEqual(script.count(cli), 1, script)
+        script = script.replace(cli, json.dumps(str(ROOT / "scripts")))
+        runner = Path(self.enterContext(tempfile.TemporaryDirectory(dir=self.tmp)))
+        self.git("worktree", "add", "-q", "--detach", str(runner / "candidate"), checkout)
+        shim = runner / "bin"
+        shim.mkdir()
+        (shim / "python3").symlink_to(sys.executable)
+        output = runner / "github_output"
+        output.write_text("", encoding="utf-8")
+        env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"} | {
+            "PATH": f"{shim}{os.pathsep}{os.environ.get('PATH', '')}",
+            "GITHUB_WORKSPACE": str(self.repo),
+            "RUNNER_TEMP": str(runner),
+            "GITHUB_OUTPUT": str(output),
+            "TARGET": target or checkout,
+        }
+        run = subprocess.run(
+            ["bash", "-c", script], capture_output=True, text=True, env=env, cwd=self.tmp, timeout=120, check=False
+        )
+        return run.returncode, run.stdout + run.stderr, output.read_text(encoding="utf-8")
+
+    def test_tag_workflow_pending_then_signed(self):
+        """T-5428 (DE-I10): workflow phát hành qua fixture — tăng VERSION chưa ký: exit 0 + `approved=false` + lời chờ;
+        ký GO đúng `subject: content`: `approved=true` (job `tag` chỉ chạy khi đúng chuỗi này — test_ci)."""
+        self.setup_xt()
+        unsigned = self.git("rev-parse", "HEAD")
+        code, log, output = self.tag_step(unsigned)
+        self.assertEqual((code, output), (0, "approved=false\n"), log)
+        self.assertIn("v1.2.0 đang chờ chữ ký GO-NO-GO", log)
+        self.go_no_go()
+        code, log, output = self.tag_step(self.git("rev-parse", "HEAD"))
+        self.assertEqual((code, output), (0, "approved=true\n"), log)
+
+    def test_tag_workflow_refuses_wrong_subject_version_and_rejection(self):
+        """T-5428 ca âm qua workflow: mỗi ca exit ≠ 0, không ghi `approved=` (job `tag` không chạy), lý do đúng."""
+        self.setup_xt()
+        unsigned = self.git("rev-parse", "HEAD")
+        self.go_no_go()
+        signed = self.git("rev-parse", "HEAD")
+        self.assertEqual(self.tag_step(signed)[::2], (0, "approved=true\n"))
+
+        def refused(checkout: str, reason: str, target: str | None = None) -> None:
+            code, log, output = self.tag_step(checkout, target)
+            self.assertNotEqual(code, 0, log)
+            self.assertEqual(output, "", log)
+            self.assertIn(reason, log)
+
+        with self.subTest("sai subject: TARGET khác checkout ứng viên"):
+            refused(signed, "đúng SHA và nội dung ứng viên", target=unsigned)
+            # checkout chưa ký thiếu GO-NO-GO main đang có: chặn sớm hơn, trước khi đối chiếu SHA
+            refused(unsigned, "GO-NO-GO của v1.2.0 đã đổi", target=signed)
+            (self.repo / "readme.md").write_text("Independent change on main.\n", encoding="utf-8")
+            self.commit()
+            refused(signed, "đúng SHA và nội dung ứng viên", target=self.git("rev-parse", "HEAD"))
+        with self.subTest("đúng VERSION: main tăng VERSION sau commit đã ký"):
+            (self.repo / "VERSION").write_text("1.3.0\n", encoding="utf-8")
+            self.commit()
+            refused(signed, "VERSION đã đổi trên main")
+            (self.repo / "VERSION").write_text("1.2.0\n", encoding="utf-8")
+            self.commit()
+        with self.subTest("rejected: GO-NO-GO đổi thành NO-GO trên main"):
+            self.go_no_go(decision="NO-GO")
+            refused(signed, "GO-NO-GO của v1.2.0 đã đổi")
+            refused(self.git("rev-parse", "HEAD"), "rejected")
 
     def test_unreadable_git_index_blocks_promotion(self):
         tracked = self.repo / "app.py"
