@@ -145,7 +145,7 @@ def note(rec: ix.BlockRec, why: str) -> Doc:
     return {"path": rec.path, "symbol": rec.symbol, "lines": [rec.line0, rec.line1], "reason": why}
 
 
-def pack_hits(root: Path, hits: Sequence[sr.Hit], limit: int, head: Doc, backend: str, why: str) -> Doc:
+def pack_hits(read: ix.Reader, hits: Sequence[sr.Hit], limit: int, head: Doc, backend: str, why: str) -> Doc:
     # Đặt giá trị cận trên cho trường đếm/trạng thái; giá trị thật (ngắn hơn hoặc bằng) thay vào cuối.
     obj: Doc = {
         "schema_version": SCHEMA,
@@ -165,7 +165,7 @@ def pack_hits(root: Path, hits: Sequence[sr.Hit], limit: int, head: Doc, backend
     for hit in hits:
         rec = hit.rec
         if rec.path not in cache:
-            cache[rec.path] = bk.read_source(root, rec.path)
+            cache[rec.path] = bk.accept(rec.path, read(rec.path))
         data = cache[rec.path]
         if data is None or not valid(rec, data):
             lost += 1
@@ -190,16 +190,31 @@ def retrieval_for(base: Path, query: Mapping[str, Any], budget: int = DEFAULT_BU
     """Khối `retrieval` của một task; không ném lỗi (lỗi → `status: fallback`)."""
     if budget < MIN_BUDGET:
         return fallback(f"budget {budget} nhỏ hơn mức tối thiểu {MIN_BUDGET}", budget)
-    files = [str(f) for f in query.get("files", [])]
-    text = " ".join([str(query.get("text", "")), str(query.get("gate", "")), *files])
     try:
         idx = ix.build(base)
-        res = sr.search(idx, text, sr.identifiers(text), MAX_HITS)
-        head = snapshot(idx.root, idx.digest)
+        root = idx.root
+        return pack_index(
+            idx, lambda rel: bk.read_source(root, rel), query, budget, snapshot(root, idx.digest), prefer_files
+        )
     except (OSError, ValueError, sqlite3.Error) as exc:
         return fallback(f"lỗi khi truy xuất: {type(exc).__name__}", budget)
+
+
+def pack_index(
+    idx: ix.Index,
+    read: ix.Reader,
+    query: Mapping[str, Any],
+    budget: int,
+    head: Doc,
+    prefer_files: bool = True,
+    backend: str = "auto",
+) -> Doc:
+    """Truy xuất và đóng gói trên một index đã dựng (worktree hay snapshot); `budget` ≥ `MIN_BUDGET`, `read` đọc nguồn."""
+    files = [str(f) for f in query.get("files", [])]
+    text = " ".join([str(query.get("text", "")), str(query.get("gate", "")), *files])
+    res = sr.search(idx, text, sr.identifiers(text), MAX_HITS, backend)
     if not idx.files:
         return fallback("không có tệp Python đủ điều kiện dưới gốc dự án", budget)
     if not res.hits:
         return fallback("không có block nào khớp truy vấn", budget)
-    return pack_hits(idx.root, order(res.hits, files, prefer_files), budget, head, res.backend, res.reason)
+    return pack_hits(read, order(res.hits, files, prefer_files), budget, head, res.backend, res.reason)

@@ -24,7 +24,10 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from xt_context import blocks as bk
+from xt_context import index as ix
+from xt_context import pack
 from xt_eng import retrieval_eval as rv
+from xt_eng import retrieval_report as rr
 
 Doc = dict[str, Any]
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")} | {
@@ -649,6 +652,212 @@ class CliTest(RepoCase):
                 runpy.run_path(str(ROOT / "scripts" / "xt_eng" / "retrieval_eval.py"), run_name="__main__")
         self.assertEqual(cm.exception.code, 1)
         self.assertIn("thiếu hay hỏng", err.getvalue())
+
+
+def fake_cell(arm: str, any_m: float | str, full_m: float | str, rate: float = 1.0) -> Doc:
+    return {
+        "arm": arm,
+        "budget": rr.EVAL_BUDGET,
+        "split": "eval",
+        "class": "all",
+        "any": {"micro": any_m},
+        "full": {"micro": full_m},
+        "src": {"rate": rate},
+    }
+
+
+class DecisionTest(unittest.TestCase):
+    """T-5516: quyết định tiếp hoặc dừng theo mốc §2.8 và điểm dừng §2.11."""
+
+    def decide(
+        self,
+        a0: tuple[float | str, float | str],
+        a1: tuple[float, float],
+        b1: tuple[float, float, float],
+        b2: tuple[float, float, float],
+    ) -> Doc:
+        base = [fake_cell("A0", *a0), fake_cell("A1", *a1)]
+        return rr.decide(base, [fake_cell("B1", *b1), fake_cell("B2", *b2)])
+
+    def test_four_outcomes(self) -> None:
+        self.assertEqual(self.decide((0.95, 0.9), (0, 0), (0.1, 0.1, 1.0), (0.1, 0.1, 1.0))["outcome"], "stop-baseline")
+        self.assertEqual(self.decide((0.2, 0.0), (0, 0), (0.5, 0.5, 1.0), (0.95, 0.85, 1.0))["outcome"], "open-pilot")
+        self.assertEqual(self.decide((0.2, 0.0), (0, 0), (0.5, 0.5, 1.0), (0.95, 0.85, 0.9))["outcome"], "continue-p1")
+        self.assertEqual(self.decide((0.3, 0.1), (0, 0), (0.2, 0.1, 1.0), (0.3, 0.1, 1.0))["outcome"], "stop-no-gain")
+
+    def test_gap_prior_and_not_measured(self) -> None:
+        dec = self.decide((rv.NOT_MEASURED, rv.NOT_MEASURED), (0, 0), (0.25, 0.2, 1.0), (0.25, 0.22, 1.0))
+        self.assertEqual(dec["best_baseline"], {"any": 0.0, "full": 0.0})
+        self.assertEqual(dec["gap"], {"any": 0.65, "full": 0.58})
+        self.assertTrue(dec["keep_files_prior"])
+        same = self.decide((0, 0), (0, 0), (0.25, 0.2, 1.0), (0.25, 0.2, 1.0))
+        self.assertFalse(same["keep_files_prior"])
+        self.assertEqual(rr.micro({"any": {"micro": rv.NOT_MEASURED}}, "any"), -1.0)
+
+
+class ReportTest(RepoCase):
+    def evaluate(self) -> Doc:
+        return rr.evaluate(rv.Repo(self.root), self.tasks, self.labels)
+
+    def test_evaluate_shape_and_determinism(self) -> None:
+        a, b = self.evaluate(), self.evaluate()
+        for rep in (a, b):
+            timing = rep.pop("timing")
+            self.assertEqual(set(timing), {"cold_s", "warm_same_ms", "update_ms_mean", "query_ms_mean"})
+        self.assertEqual(a, b)
+        n = len(self.tasks["tasks"])
+        self.assertEqual(len(a["rows"]), 2 * 3 * n)
+        self.assertEqual(len(a["cells"]), 2 * 3 * 3 * 4)
+        self.assertEqual([s["task"] for s in a["index"]], [t["id"] for t in self.tasks["tasks"]])
+        self.assertEqual(a["dataset"]["tasks"], n)
+        self.assertEqual(a["dataset"]["missing_labels"], [])
+        self.assertEqual(a["data_sha256"]["tasks"], rv.pb.sha256(rv.pb.canon(self.tasks)))
+        for row in a["rows"]:
+            self.assertEqual(set(row["src"]), set(row["src"]))
+            self.assertLessEqual(row["src"][0], row["src"][1])
+            self.assertIn(row["status"], {"ok", "partial", "fallback"})
+        allc = {(c["arm"], c["budget"]): c for c in a["cells"] if c["split"] == "all" and c["class"] == "all"}
+        total = sum(len(e["labels"]) for e in self.labels["labels"])
+        self.assertEqual(allc[("B2", 8000)]["any"]["den"], total)
+        self.assertGreater(allc[("B2", 16000)]["any"]["num"], 0)
+        self.assertEqual(allc[("B2", 16000)]["src"]["rate"], 1.0)
+        self.assertNotIn(str(self.root), rv.dump(a))
+
+    def test_missing_labels_are_counted_not_zeroed(self) -> None:
+        lab = copy.deepcopy(self.labels)
+        lab["labels"][0]["labels"] = []
+        rep = rr.evaluate(rv.Repo(self.root), self.tasks, lab)
+        self.assertEqual(rep["dataset"]["missing_labels"], [lab["labels"][0]["id"]])
+        first = next(r for r in rep["rows"] if r["task"] == lab["labels"][0]["id"])
+        self.assertEqual(first["labels"], rv.NOT_MEASURED)
+        cell = next(
+            c for c in rep["cells"] if (c["arm"], c["budget"], c["split"], c["class"]) == ("B1", 2000, "all", "all")
+        )
+        self.assertEqual(cell["missing_labels"], 1)
+
+    def test_task_query_uses_only_query_fields(self) -> None:
+        fix, _ = self.by_change("fix")
+        self.assertEqual(set(rr.task_query(fix)), {"text", "gate", "files"})
+        self.assertEqual(rr.task_query(fix)["files"], fix["query"]["files"])
+        rev, _ = self.by_change("review")
+        q = rr.task_query(rev)
+        self.assertEqual((q["gate"], q["files"]), ("", rev["query"]["paths"]))
+        self.assertIn(rev["query"]["subject"], q["text"])
+        ci, _ = self.by_change("ci")
+        q = rr.task_query(ci)
+        self.assertEqual(q["files"], sorted({t.split("::", 1)[0] for t in ci["query"]["tests"]}))
+        self.assertEqual(q["text"], " ".join(ci["query"]["tests"]))
+
+    def test_items_and_source_counts(self) -> None:
+        repo = rv.Repo(self.root)
+        fix, entry = self.by_change("fix")
+        sha = fix["snapshot"]
+        repo.objects(sorted(set(repo.tree(sha).values())))
+        idx = ix.build_from(lambda rel: repo.source(sha, rel), sorted(repo.tree(sha)))
+        doc = pack.pack_index(
+            idx,
+            lambda rel: repo.source(sha, rel),
+            rr.task_query(fix),
+            8000,
+            {"sha": sha, "dirty": False, "digest": idx.digest},
+            True,
+            "bm25",
+        )
+        pairs = rr.items_of(idx, doc)
+        self.assertEqual(len(pairs), len(doc["blocks"]))
+        recs = {(r.path, r.symbol): r for r in idx.blocks}
+        for (item, digest), block in zip(pairs, doc["blocks"], strict=True):
+            r = recs[(block["path"], block["symbol"])]
+            want = {"full": (r.start, r.end), "skeleton": (r.start, r.head), "location": (r.start, r.start)}[
+                block["mode"]
+            ]
+            self.assertEqual((item.cs, item.ce, digest), (*want, block["sha256"]))
+            self.assertEqual(item.tokens, pack.tokens(block))
+        full = [lb for lb in entry["labels"] if lb["need"] == "full"]
+        num, den = rr.source_counts(entry, pairs)
+        self.assertLessEqual(den, len(full))
+        self.assertEqual(num, den)
+        broken = copy.deepcopy(entry)
+        for lb in broken["labels"]:
+            lb["sha256"] = "0" * 64
+        self.assertEqual(rr.source_counts(broken, pairs), [0, den])
+
+    def test_arm_row_without_labels(self) -> None:
+        repo = rv.Repo(self.root)
+        fix, _ = self.by_change("fix")
+        sha = fix["snapshot"]
+        idx = ix.build_from(lambda rel: repo.source(sha, rel), sorted(repo.tree(sha)))
+        self.assertIsNone(rr.arm_row(idx, lambda rel: repo.source(sha, rel), fix, None, 8000, False))
+
+
+class ReportFilesTest(RepoCase):
+    def setUp(self) -> None:
+        self.data = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="xt-xce-rep-")))
+        (self.data / "tasks.json").write_text(rv.dump(self.tasks), encoding="utf-8")
+        (self.data / "labels.json").write_text(rv.dump(self.labels), encoding="utf-8")
+        self.base = rv.build_baseline(rv.Repo(self.root), self.tasks, self.labels)
+        (self.data / "baseline.json").write_text(rv.dump(self.base), encoding="utf-8")
+        self.report = self.root / rr.REPORT
+        self.addCleanup(lambda: self.report.unlink(missing_ok=True))
+
+    def test_report_write_check_and_tamper(self) -> None:
+        code, out, err = self.run_main("--data", str(self.data), "report")
+        self.assertEqual((code, err), (0, ""))
+        self.assertFalse((self.data / rr.OFFLINE).exists())
+        self.assertIn("## Quyết định", out)
+        self.assertIn("| B2 | 8000 | eval | all |", out)
+        self.assertNotIn(str(self.root), out)
+        code, _, _ = self.run_main("--data", str(self.data), "report", "--write")
+        self.assertEqual(code, 0)
+        self.assertTrue(self.report.is_file())
+        rep = json.loads((self.data / rr.OFFLINE).read_text(encoding="utf-8"))
+        self.assertEqual(rep["decision"], rr.decide(self.base["cells"], rep["cells"]))
+        self.assertEqual(rr.render_md(rep, self.base), self.report.read_text(encoding="utf-8"))
+        ok = self.run_main("--data", str(self.data), "check", rr.REPORT)
+        self.assertEqual(ok, (0, "OK\n", ""))
+        text = self.report.read_text(encoding="utf-8")
+        self.report.write_text(text + "sửa tay\n", encoding="utf-8")
+        code, _, err = self.run_main("--data", str(self.data), "check", rr.REPORT)
+        self.assertEqual(code, 1)
+        self.assertIn("không phải bản dựng", err)
+        self.report.write_text(text, encoding="utf-8")
+        tampered = copy.deepcopy(rep)
+        tampered["decision"]["outcome"] = "stop-no-gain" if rep["decision"]["outcome"] == "open-pilot" else "open-pilot"
+        (self.data / rr.OFFLINE).write_text(rv.dump(tampered), encoding="utf-8")
+        _, _, err = self.run_main("--data", str(self.data), "check", rr.REPORT)
+        self.assertIn("quyết định không khớp", err)
+        stale = copy.deepcopy(rep)
+        stale["data_sha256"]["tasks"] = "0" * 64
+        (self.data / rr.OFFLINE).write_text(rv.dump(stale), encoding="utf-8")
+        _, _, err = self.run_main("--data", str(self.data), "check", rr.REPORT)
+        self.assertIn("không khớp bộ dữ liệu", err)
+        self.report.unlink()
+        (self.data / rr.OFFLINE).write_text(rv.dump(rep), encoding="utf-8")
+        _, _, err = self.run_main("--data", str(self.data), "check", rr.REPORT)
+        self.assertIn("không phải bản dựng", err)
+
+    def test_missing_or_broken_inputs(self) -> None:
+        code, _, err = self.run_main("--data", str(self.data), "check", rr.REPORT)
+        self.assertEqual(code, 1)
+        self.assertIn(f"thiếu hay hỏng tasks.json/labels.json/baseline.json/{rr.OFFLINE}", err)
+        (self.data / "baseline.json").unlink()
+        code, _, err = self.run_main("--data", str(self.data), "report")
+        self.assertEqual((code, err), (2, "LỖI: thiếu hay hỏng tasks.json/labels.json/baseline.json\n"))
+        (self.data / "baseline.json").write_text(rv.dump(self.base), encoding="utf-8")
+        broken = copy.deepcopy(self.tasks)
+        broken["tasks"][0]["query"]["lộ"] = 1
+        (self.data / "tasks.json").write_text(rv.dump(broken), encoding="utf-8")
+        code, _, err = self.run_main("--data", str(self.data), "report")
+        self.assertEqual(code, 2)
+        self.assertIn("khác", err)
+
+    def test_script_entry_point_runs_report_check(self) -> None:
+        argv = ["retrieval_eval.py", "--project", str(self.root), "--data", str(self.data), "check", rr.REPORT]
+        err = io.StringIO()
+        with mock.patch.object(sys, "argv", argv), contextlib.redirect_stderr(err):
+            with self.assertRaises(SystemExit) as cm:
+                runpy.run_path(str(ROOT / "scripts" / "xt_eng" / "retrieval_eval.py"), run_name="__main__")
+        self.assertEqual(cm.exception.code, 1)
 
 
 if __name__ == "__main__":

@@ -217,6 +217,24 @@ bằng khi không có cờ.
 - Số đo thô (máy 4 CPU, repo này, task T-5515): mỗi lần gọi dựng index nguội ~10 giây; ở 2 000 token: 7 mục `full`, 53 bị bỏ; ở
   8 000: 28 `full` + 4 `skeleton`. Chưa phải kết luận; T-5516 chấm theo bộ nhãn và quyết có cần giữ index giữa các lần gọi.
 
+### 2.16 Báo cáo P0 ngoại tuyến (T-5516)
+Mã: `scripts/xt_eng/retrieval_report.py` (gọi qua `retrieval_eval.py report [--write]` và `check <báo cáo>`); số liệu `research/data/xce/offline.json`,
+báo cáo `docs/ops/XCE-OFFLINE.md` (máy sinh, không sửa tay). 0 USD: không gọi mô hình hay mạng.
+- **Nhánh B** (cùng bộ task, nhãn và snapshot với A0/A1 ở §2.7): **B1** = exact + lexical BM25 trên spec/Gate/đường dẫn, đóng gói theo
+  budget bằng `xt_context.pack`; **B2** = B1 + `prefer_files` (block thuộc `files:`/đường dẫn đổi/tệp test của task xếp trước). Index dựng
+  từ blob của snapshot (`index.build_from` với bộ đọc `git`, dùng lại bản ghi cùng băm), không chạm cây làm việc; mỗi mục `full`/
+  `skeleton` đối chiếu sha256 với blob (`pack_index`), nên "nguồn khớp" đo được. Ba budget 2 000 / 8 000 / 16 000; ước lượng §2.15
+  (cả khối JSON, chặt hơn baseline đếm theo mục).
+- **Số báo cáo**: recall-any/full, precision byte, nguồn khớp, đủ block, theo budget × tập (`eval`/`tune`/`all`) × lớp; trạng thái pack; task
+  thiếu nhãn; thời gian nguội/ấm/cập nhật/một truy vấn và kích thước index (**phụ thuộc máy, không kiểm**); manifest (upto, sha256 tasks và
+  labels, tham số, lệnh tái lập).
+- **Quyết định** (`decide`, tất định từ số ở 8 000/eval): `stop-baseline` nếu A0/A1 đã đạt mốc §2.8 (any ≥ 0,90, full ≥ 0,80, nguồn
+  100 %); `open-pilot` nếu B đạt mốc; `continue-p1` nếu B hơn baseline mà chưa đạt; `stop-no-gain` nếu không hơn (§2.11). Cũng ghi có giữ
+  tín hiệu `files:` (B2 so B1).
+- **Kiểm** (`check REPORT`, không cần git, chạy được trên CPython 3.13): `data_sha256` khớp tasks/labels, quyết định tính lại bằng số trong
+  `offline.json`, báo cáo Markdown bằng đúng `render_md(offline.json)`. Sinh lại cần lịch sử git đầy đủ và CPython ≥ 3.14 (bộ dữ liệu
+  có cú pháp 3.14; trên 3.13 `check` baseline lệch ở A0 XCE-R03 — có sẵn từ trước).
+
 ## 3. Ca biên (Given/When/Then)
 - Given query của task chứa SHA commit sửa của chính nó, When `check`, Then báo lộ diff tương lai.
 - Given query `fix` không còn nguyên văn ở PLAN của snapshot, Then báo lộ tương lai.

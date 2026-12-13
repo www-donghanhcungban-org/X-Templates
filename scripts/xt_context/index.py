@@ -14,7 +14,7 @@ import hashlib
 import os
 import subprocess
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final
@@ -22,6 +22,8 @@ from typing import Final
 from xt_context import blocks as bk
 from xt_context import tokens as tk
 
+Reader = Callable[[str], bytes | None]
+SNAPSHOT: Final = Path("<snapshot>")  # `root` của index dựng từ bộ đọc tùy ý (không phải thư mục thật)
 MAX_FILES: Final = 20000
 SKIP_DIRS: Final = frozenset({".git", "__pycache__", "node_modules", ".venv", "venv", ".mypy_cache", ".ruff_cache"})
 GIT_TIMEOUT: Final = 60
@@ -136,9 +138,9 @@ def _digest(files: Iterable[FileRec]) -> str:
     return h.hexdigest()
 
 
-def _scan(root: Path, rel: str, old: FileRec | None) -> tuple[FileRec | None, str]:
+def _scan(read: Reader, rel: str, old: FileRec | None) -> tuple[FileRec | None, str]:
     """(bản ghi mới hoặc None, nhãn thống kê): `reused` khi băm và đường dẫn không đổi, `parsed` khi phân tích lại."""
-    got = bk.read_source(root, rel)
+    got = bk.accept(rel, read(rel))
     if got is None:
         return None, "rejected"
     if old is not None and old.sha256 == hashlib.sha256(got).hexdigest():
@@ -150,12 +152,16 @@ def _scan(root: Path, rel: str, old: FileRec | None) -> tuple[FileRec | None, st
 def build(root: Path, previous: Index | None = None, lister: Callable[[Path], list[str]] = list_files) -> Index:
     """Dựng index của `root`; có `previous` thì dùng lại tệp cùng đường dẫn và cùng băm nội dung (làm mới tăng dần)."""
     root = root.resolve()
-    paths = lister(root)
+    return build_from(lambda rel: bk.read_source(root, rel), lister(root), previous, root)
+
+
+def build_from(read: Reader, paths: Sequence[str], previous: Index | None = None, root: Path = SNAPSHOT) -> Index:
+    """Dựng index từ bộ đọc tùy ý (`read(đường dẫn)` → byte hoặc None; byte vẫn qua `blocks.accept`), vd blob của snapshot git."""
     old = previous.files if previous is not None and previous.root == root else {}
     files: dict[str, FileRec] = {}
     stats: Counter[str] = Counter()
     for rel in paths[:MAX_FILES]:
-        rec, label = _scan(root, rel, old.get(rel))
+        rec, label = _scan(read, rel, old.get(rel))
         stats[label] += 1
         if rec is not None:
             files[rel] = rec
