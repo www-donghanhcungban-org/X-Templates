@@ -2731,3 +2731,10 @@
 - Chọn: Dừng P1/P2 theo D-852: defer T-5518, T-5519, T-5520, T-5521, T-5522, T-5523; giữ Explore, không mở pilot trả phí; giữ mã xt_context và báo cáo làm bằng chứng
 - Lý do (tiêu chí chất lượng cuối): Số đo: lợi −0,04 (cần ≥ +0,15); import một bước không thêm tệp nhãn nào (trần tệp 54 → 54), đồng thay đổi có trần 78/79 nhưng recall block không tăng vì nút thắt là chọn block trong tệp (tệp đã có 54/79, block chỉ 20/79). Điểm dừng đã tự đặt trước ở D-852 (tiêu chí 1: đúng và an toàn; không đổi tiêu chí sau khi thấy số). Thử thêm là chạy theo số đo tune đã thấy lệch khỏi eval (quá khớp), pilot trả phí chưa đạt mốc 0,90/0,80 và chưa có phê duyệt riêng. Mở lại chỉ khi có ranker cấp block do chủ duyệt (T-5520) hoặc bộ dữ liệu mới.
 - Đường lùi: Bỏ defer: mở lại từng task từ PLAN; mã graph.py, search scope và pack expand tắt mặc định nên không ảnh hưởng gì khác
+
+### D-854 · 2026-12-13T16:23:35+00:00 · Duyệt PLAN-harden-2026-12-13: trả nợ audit delta cổng ký (2 🔴 guard, 3 🟠, các 🟢) trước khi ký?
+
+- Phương án: (1) Sửa gộp 6 task (guard riêng, rà độc lập ở head), rồi verify --all và ký · (2) Chấp nhận có hạn hai 🔴 guard và ký ngay
+- Chọn: Sửa gộp 6 task (guard riêng, rà độc lập ở head), rồi verify --all và ký
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí (1) đúng và an toàn: guard được cài sang mọi dự án đích và hai 🔴 lách được luật deny; chấp nhận có hạn trái luật không ký khi còn 🔴 mở
+- Đường lùi: Đổi task thành [~] kèm lý do và chuyển hàng sổ sang chấp nhận có hạn
