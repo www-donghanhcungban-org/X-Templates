@@ -112,7 +112,7 @@ Không làm hai lần (khung: một chủ đề một nhà). Cột "Chủ hiện
 | T-5423 | chương trình này | nối kiểm đủ chứng cứ vào đúng tầng CI, giữ fan-in `quality` |
 | T-5424 | ADR-0082, ADR-0097 | parity, unsupported, not-run, live theo ô |
 | T-5425 | chương trình này; bộ chạy paired thuộc PLAN-cost-efficiency (T-5510) | benchmark paired dùng lại bộ của T-5510; giữ văn bản nếu chưa có dữ liệu |
-| T-5426 | chương trình này | cài–nâng–lùi, tệp chủ giữ nguyên byte |
+| T-5426 | chương trình này | cài–nâng–lùi; tệp chủ không bị ghi đè, xung đột báo bằng `*.xtemplates-new` rồi tiếp tục (D-848), ngoại lệ duy nhất `xt.yaml` được nối khối chú thích |
 | T-5427 | chương trình này | gói nghiệm thu cho cổng ký harden |
 | T-5428 | chương trình này | fixture qua `approved_for_tag`; ký thật là bước sau |
 
