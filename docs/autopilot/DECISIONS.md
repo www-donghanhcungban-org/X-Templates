@@ -2619,3 +2619,17 @@
 - Chọn: Người ký thêm bản ghi source: review vào tệp chứng cứ lúc ký (đã có test); các ca review hiện trỏ tạm docs/ops/AUDIT-STATUS.md
 - Lý do (tiêu chí chất lượng cuối): Nhỏ, đảo ngược được: không đổi gói ký; bản đồ phân biệt review với kiểm máy nên không giả máy bằng review. T-5423 quyết nối vào cổng khi đã có chứng cứ review thật.
 - Đường lùi: Chuyển sang sinh bản ghi từ signoff-package ở T-5423
+
+### D-838 · 2026-12-13T00:49:02+00:00 · T-5418: Gate pilot sandbox exit 0 khi thiếu backend (not-run, chưa kiểm chứng). Giữ vậy hay bắt CI chạy --require-backend (exit 3)?
+
+- Phương án: (1) Giữ: Gate exit 0 và in 'chưa kiểm chứng' khi thiếu bwrap; --require-backend có sẵn cho ai muốn ép · (2) Ép CI chạy --require-backend, cài bubblewrap và nới hạn chế userns apparmor trên runner
+- Chọn: Giữ: Gate exit 0 và in 'chưa kiểm chứng' khi thiếu bwrap; --require-backend có sẵn cho ai muốn ép
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: không báo xanh giả (not-run ghi rõ chưa kiểm chứng); runner CI Ubuntu 24.04 chưa xác minh dựng được namespace nên ép sẽ làm CI đỏ vì môi trường. Cùng mẫu T-5412 (TLC). T-5427 quyết lại khi nghiệm thu DE-I13.
+- Đường lùi: Bật --require-backend ở CI sau khi xác minh runner
+
+### D-839 · 2026-12-13T00:49:05+00:00 · T-5418: chọn backend cách ly cho dự án đích (bwrap trực tiếp, sandbox Bash của Claude Code D-753, hay devcontainer)?
+
+- Phương án: (1) Chưa chọn: pilot chứng minh bwrap dựng được và tách actor giữ credential; chọn backend thuộc SC-09/PC-08 của hai SPEC, ghi khoảng trống trả về · (2) Chọn bwrap làm backend chuẩn ngay
+- Chọn: Chưa chọn: pilot chứng minh bwrap dựng được và tách actor giữ credential; chọn backend thuộc SC-09/PC-08 của hai SPEC, ghi khoảng trống trả về
+- Lý do (tiêu chí chất lượng cuối): Đảo ngược được: sandbox Claude Code (D-753) chưa bật và không bị pilot chạm (D-754 cấm ghi ~/.claude); chọn backend cho dự án đích cần SPEC và kiểm 'dựng được namespace' trên nhiều môi trường, chưa có bằng chứng.
+- Đường lùi: Mở task chọn backend kèm ADR
