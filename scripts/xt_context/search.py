@@ -26,6 +26,7 @@ B: Final = 0.75
 WEIGHTS: Final = (3.0, 1.0, 1.0)  # symbol, path, body
 EPS: Final = 1e-6
 ROUND: Final = 9
+REASON_TERMS: Final = 6
 BACKENDS: Final = ("fts5", "bm25")
 IDENT_RE: Final = re.compile(r"`([^`\n]+)`|([A-Za-z_][\w./]*(?:::[\w.]+)?)")
 FTS_TABLE: Final = "create virtual table d using fts5(symbol, path, body, tokenize='unicode61 remove_diacritics 0')"
@@ -144,9 +145,14 @@ def fts5_scores(corpus: Corpus, query: Sequence[str]) -> dict[int, float] | None
 
 
 def _matched(rec: ix.BlockRec, query: Sequence[str]) -> str:
+    """Lý do lexical: tối đa `REASON_TERMS` khoá `trường:token` khớp (symbol trước path trước body), số còn lại ở `(+n)`."""
     wanted = set(query)
-    names = [key for key, _ in rec.counts if key.split(":", 1)[1] in wanted]
-    return "lexical: " + ", ".join(names)
+    names = sorted(
+        (key for key, _ in rec.counts if key.split(":", 1)[1] in wanted),
+        key=lambda k: (ix.FIELDS.index(k.split(":", 1)[0]), k),
+    )
+    extra = f" (+{len(names) - REASON_TERMS})" if len(names) > REASON_TERMS else ""
+    return "lexical: " + ", ".join(names[:REASON_TERMS]) + extra
 
 
 def rank_scores(corpus: Corpus, scores: dict[int, float], query: Sequence[str], limit: int) -> list[Hit]:

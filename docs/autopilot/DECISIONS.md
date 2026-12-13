@@ -2710,3 +2710,10 @@
 - Chọn: Chấp nhận: 177 test xanh, ca âm cho pending/rejected/sai subject/VERSION/GO-NO-GO đổi, chạy thật bước approval của release-tag.yml trên repo fixture, 9/9 mutant tay bị giết; không có lỗi thật ở approved_for_tag
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: mọi trạng thái trong PLAN đều có ca âm chạy bằng máy và mutant bị giết; sửa workflow nằm ngoài files của task và thuộc vùng cổng merge cần ADR; khoảng hở ghi thành nợ AUD-HAR-1036 để cổng ký harden xét.
 - Đường lùi: Hoàn nguyên commit test; T-5428 mở lại
+
+### D-851 · 2026-12-13T11:35:06+00:00 · T-5515: móc xt.py context --retrieve làm sao khi mọi commit chạm xt.py vượt hạn 1200 giây của hook cổng commit trên máy 4 CPU?
+
+- Phương án: (1) Tách móc xt.py sang T-5523 chờ máy nhiều nhân, hạ cánh phần thư viện pack.py trước · (2) Thử commit lần nữa cho tới khi lọt hạn · (3) Nới hạn hook hoặc bỏ qua cổng commit
+- Chọn: Tách móc xt.py sang T-5523 chờ máy nhiều nhân, hạ cánh phần thư viện pack.py trước
+- Lý do (tiêu chí chất lượng cuối): Bằng chứng: hai lần commit chạm xt.py đều quá hạn 1200 giây (mỗi lần ~20 phút), gate-fast độc lập 1070 giây và 3747 giây CPU vì xt.py làm cổng chọn gần như mọi test; phương án 2 lặp lại kết quả đã thấy, phương án 3 là tắt/bỏ qua hook (bị chặn, AGENTS.md §3). Phương án 1 giữ đường lùi (đúng, an toàn): phần thư viện có test và coverage 100%, T-5516 dùng thẳng retrieval_for; móc là 15 dòng đã có patch và test viết sẵn.
+- Đường lùi: Gộp lại T-5523 vào T-5515 khi có máy đủ nhân; bỏ xt_context không ảnh hưởng gì vì cờ mặc định tắt
