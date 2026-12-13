@@ -2647,3 +2647,17 @@
 - Chọn: Giữ mcp.merge x opencode2 là not-run; ghi sổ các nợ: local:/cd/symlink 🟠 chấp nhận có hạn, ba 🟢 và đo độ trễ patch lớn 🟢 mở; không mở task research ngay
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: không tuyên bố parity khi chưa có nguồn; cờ machines mặc định tắt ở bản phát hành và guard + CI vẫn chặn ghi tay .autopilot ở Claude; sửa local:/cd cần plugin theo dõi cd hoặc dạng xét thêm, là lát riêng có test host thật. Ba 🟢 là chữ trong tài liệu/test, ghi nợ.
 - Đường lùi: Mở task research OpenCode 2.x
+
+### D-842 · 2026-12-13T01:59:56+00:00 · T-5422: executor đặt mô-đun ở scripts/xt_eng/ (không phải xt_checks/ như files: của PLAN) và sửa README.md (ngoài files:) để test_readme_lists_every_subcommand qua. Chấp nhận?
+
+- Phương án: (1) Chấp nhận: xt_eng là gói chỉ-repo-khung nằm trong typecheck, không import xt.py (tránh B-ENTRY), xt_checks được cài vào dự án đích; sửa files: của PLAN cho khớp (thêm xt_eng/feedback_enforcement.py và README.md) · (2) Chuyển mô-đun sang xt_checks theo nguyên văn files:
+- Chọn: Chấp nhận: xt_eng là gói chỉ-repo-khung nằm trong typecheck, không import xt.py (tránh B-ENTRY), xt_checks được cài vào dự án đích; sửa files: của PLAN cho khớp (thêm xt_eng/feedback_enforcement.py và README.md)
+- Lý do (tiêu chí chất lượng cuối): Đúng và đơn giản: lệnh feedback enforce chỉ có nghĩa ở repo khung (cần sổ audit), đặt trong gói cài vào dự án đích sẽ phát hành mã vô dụng; README bắt buộc liệt kê mọi lệnh con.
+- Đường lùi: Chuyển mô-đun sang xt_checks và cập nhật install/pack
+
+### D-843 · 2026-12-13T01:59:59+00:00 · T-5422: cơ chế gỡ sửa (revert) chỉ là một phép thay văn bản, ENF-004 (đổi thứ tự) chỉ chứng minh bắt được việc thiếu đối chiếu, ENF-003 có hai lớp bảo vệ dư. Chấp nhận mức bằng chứng này?
+
+- Phương án: (1) Chấp nhận có ghi giới hạn: ENF-004/ENF-003 ghi rõ trong báo cáo và hàng AUD 🟢; mở rộng nhiều phép thay khi cần · (2) Bắt thêm phép thay cho thứ tự và lớp dư trong task này
+- Chọn: Chấp nhận có ghi giới hạn: ENF-004/ENF-003 ghi rõ trong báo cáo và hàng AUD 🟢; mở rộng nhiều phép thay khi cần
+- Lý do (tiêu chí chất lượng cuối): Nhỏ, đảo ngược được: bằng chứng hiện có (regression đỏ khi bỏ bản sửa, đối chứng xanh) đã trung thực với giới hạn nêu rõ; hỗ trợ nhiều phép thay là thiết kế JSON khác, làm khi mở rộng ngoài năm lỗi.
+- Đường lùi: Mở rộng Gỡ sửa thành danh sách phép thay
