@@ -1338,6 +1338,12 @@
    "ids": [
     "AUD-HAR-910"
    ]
+  },
+  {
+   "reason": "T-5424: hình dạng sự kiện của adapter host (Codex, OpenCode 2.x) và ghép đường tương đối với cwd/gốc dự án ở `xt_adapter.targets` đứng trước guard; corpus guard nhận đường đã chuẩn hoá nên không có ca. Ca hồi quy: `python3 -m unittest tests.test_adapter_conformance tests.test_adapters`.",
+   "ids": [
+    "AUD-HAR-1026"
+   ]
   }
  ]
 }
