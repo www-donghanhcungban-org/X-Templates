@@ -3,9 +3,11 @@ có hiệu lực khi CẢ xt.yaml ở cây làm việc LẪN bản đã commit �
 `release-check` không FAIL, việc người còn lại chỉ là chữ ký, dòng `subject:` khớp, và ô tên luôn là `agent`."""
 
 import base64
+import contextlib
 import datetime as dt
 import functools
 import http.server
+import io
 import json
 import os
 import subprocess
@@ -22,6 +24,7 @@ sys.path.insert(0, str(ROOT / ".claude" / "hooks"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # test_xt_cli
 import guard
 import xt
+import xt_release_ops
 from test_xt import audit_status_text
 from test_xt_cli import TmpRepoCase, run_main
 
@@ -493,6 +496,27 @@ class ReleaseSignRealCheckTest(RealCheckRepo):
 
     def test_baseline_signs(self):
         self.assert_signs()
+
+    def test_tag_decision_follows_agent_signoff(self):
+        """T-5428 (DE-I10): `release_signoff: agent` — trước ký `approved_for_tag` chờ (`pending_signoff`, False, không
+        raise); `release-sign` + commit → True cho đúng SHA đó; NO-GO của người cùng bản → raise `rejected`."""
+        unsigned = self.git("rev-parse", "HEAD")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertIs(xt_release_ops.approved_for_tag(xt, self.proj, self.proj, unsigned), False)
+        self.assertIn("v1.2.0 đang chờ chữ ký GO-NO-GO", out.getvalue())
+        _, report, _ = run_main("release-check", "--json")
+        self.assertEqual(json.loads(report)["promotion"]["state"], "pending_signoff")
+        self.assert_signs()
+        self.commit()
+        signed = self.git("rev-parse", "HEAD")
+        self.assertIs(xt_release_ops.approved_for_tag(xt, self.proj, self.proj, signed), True)
+        with self.assertRaisesRegex(ValueError, "SHA"):
+            xt_release_ops.approved_for_tag(xt, self.proj, self.proj, unsigned)
+        self.write(self.REFUSED, refusal_doc())
+        self.commit()
+        with self.assertRaisesRegex(ValueError, "rejected"):
+            xt_release_ops.approved_for_tag(xt, self.proj, self.proj, self.git("rev-parse", "HEAD"))
 
     def test_rejected_in_tree_not_overridden(self):
         """Review #480 🔴 (a): A có NO-GO của người, B chưa ký → promotion rejected; `release-sign --file B` từ chối."""
