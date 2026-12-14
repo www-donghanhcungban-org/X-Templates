@@ -38,7 +38,10 @@ def install_framework():
 
 
 def pack(*scripts: str) -> str:
-    return f"ARTIFACT_SCRIPTS = {scripts!r}\nPACKAGES = ('xt_pkg',)\n"
+    return (
+        f"ARTIFACT_SCRIPTS = {scripts!r}\nPACKAGES = ('xt_pkg',)\n"
+        "REPO_ONLY_SCRIPTS = ('xt_pack.py',)\nREPO_ONLY_PACKAGES = ('xt_eng',)\n"
+    )
 
 
 PACK = pack("xt.py", "xt_a.py")
@@ -254,6 +257,26 @@ class TypecheckScopeTest(RepoCase):
         write(root, "xt.yaml", "typecheck: /usr/bin/mypy --strict scripts\n")
         self.assertEqual(ts.typecheck_scope(root), ts.TypeScope(True, ("scripts",)))
 
+    def test_paths_and_strict_stop_at_shell_operator(self) -> None:
+        root = self.repo()
+        for operator in ("&&", "||", ";", "|"):
+            with self.subTest(operator=operator):
+                text = f"typecheck: python3 -m mypy --strict scripts/xt.py scripts/xt_a.py {operator} python3 -m ruff --strict scripts/ghost.py --x\n"
+                write(root, "xt.yaml", text)
+                self.assertEqual(ts.typecheck_scope(root), ts.TypeScope(True, ("scripts/xt.py", "scripts/xt_a.py")))
+                self.assertNotIn(("stale-entry", "scripts/ghost.py"), self.findings(root))
+
+    def test_strict_after_operator_does_not_count(self) -> None:
+        root = self.repo()
+        write(root, "xt.yaml", "typecheck: python3 -m mypy scripts/xt.py && python3 -m other --strict scripts\n")
+        self.assertEqual(ts.typecheck_scope(root), ts.TypeScope(False, ("scripts/xt.py",)))
+        self.assertIn(("typecheck", "xt.yaml"), self.findings(root))
+
+    def test_operator_before_mypy_is_not_the_end(self) -> None:
+        root = self.repo()
+        write(root, "xt.yaml", "typecheck: cd . && python3 -m mypy --strict scripts && echo done\n")
+        self.assertEqual(ts.typecheck_scope(root), ts.TypeScope(True, ("scripts",)))
+
     def test_unreadable_command(self) -> None:
         cases = {
             "other: x\n": "không có lệnh typecheck",
@@ -302,6 +325,38 @@ class CoverageScopeTest(RepoCase):
         self.assertNotIn(("coverage", "scripts/xt.py"), found)
         self.assertIn(("coverage", "scripts/xt_a.py"), found)
 
+    def test_report_include_star_does_not_cross_slash(self) -> None:
+        found = self.cov(COVERAGERC + "[report]\ninclude = scripts/*.py, .claude/hooks/*.py\n")
+        self.assertEqual(
+            found,
+            {
+                ("coverage", "scripts/xt_pkg/__init__.py"),
+                ("coverage", "scripts/xt_pkg/m.py"),
+                ("coverage", "scripts/xt_eng/__init__.py"),
+                ("coverage", "scripts/xt_eng/tool.py"),
+            },
+        )
+        one_level = self.cov(COVERAGERC + "[report]\ninclude = scripts/*/*.py, .claude/hooks/*.py\n")
+        self.assertIn(("coverage", "scripts/xt.py"), one_level)
+        self.assertNotIn(("coverage", "scripts/xt_pkg/m.py"), one_level)
+
+    def test_report_include_trailing_star_and_double_star_cross_slash(self) -> None:
+        for pattern in ("scripts/*", "scripts/**/*.py", "scripts/**"):
+            with self.subTest(pattern=pattern):
+                found = self.cov(COVERAGERC + f"[report]\ninclude = {pattern}, .claude/hooks/*\n")
+                self.assertEqual(found, set())
+
+    def test_omit_star_does_not_cross_slash(self) -> None:
+        self.assertEqual(self.cov(COVERAGERC + "omit = scripts/*/m.py\n"), {("coverage", "scripts/xt_pkg/m.py")})
+        deeper = self.cov(
+            COVERAGERC + "omit = scripts/*/x.py\n",
+            **{"scripts/xt_pkg/sub/__init__.py": "", "scripts/xt_pkg/sub/x.py": "X = 1\n"},
+        )
+        self.assertEqual(deeper, set())  # `*` không đi qua `/`: tệp ở sâu hơn một cấp vẫn được đo
+
+    def test_omit_pattern_without_slash_matches_name_anywhere(self) -> None:
+        self.assertEqual(self.cov(COVERAGERC + "omit = m.py\n"), {("coverage", "scripts/xt_pkg/m.py")})
+
     def test_namespace_packages_allow_missing_init(self) -> None:
         extra = {"scripts__newdir__x": "N = 1\n"}
         for section in ("run", "report"):
@@ -329,6 +384,112 @@ class CoverageScopeTest(RepoCase):
     def test_missing_coveragerc(self) -> None:
         with self.assertRaisesRegex(ts.ScopeError, "không đọc được .coveragerc"):
             ts.scan(self.repo(**{".coveragerc": None}))
+
+
+class GlobMatchTest(unittest.TestCase):
+    """`glob_match` theo ngữ nghĩa glob của coverage: `*` không đi qua `/`, `**` đi qua, mẫu không có `/` khớp tên."""
+
+    def test_semantics(self) -> None:
+        cases = (
+            ("scripts/a.py", "scripts/*.py", True),
+            ("scripts/pkg/a.py", "scripts/*.py", False),
+            ("scripts/pkg/a.py", "scripts/*/a.py", True),
+            ("scripts/pkg/sub/a.py", "scripts/*/a.py", False),
+            ("scripts/pkg/sub/a.py", "scripts/**/a.py", True),
+            ("scripts/a.py", "scripts/**/a.py", True),
+            ("scripts/pkg/sub/a.py", "scripts/*", True),
+            ("scripts/pkg/sub/a.py", "scripts/**", True),
+            ("scripts/pkg/a.py", "*/a.py", True),
+            ("a.py", "*/a.py", True),
+            ("scripts/pkg/a.py", "a.py", True),
+            ("scripts/pkg/ab.py", "a.py", False),
+            ("scripts/pkg/a.py", "./scripts/pkg/a.py", True),
+            ("scripts/a1.py", "scripts/a?.py", True),
+            ("scripts/a/.py", "scripts/a?.py", False),
+            ("scripts/ab.py", "scripts/a[bc].py", True),
+            ("scripts/ad.py", "scripts/a[bc].py", False),
+            ("scripts/a+b.py", "scripts/a+b.py", True),
+            ("scripts/aab.py", "scripts/a+b.py", False),
+            ("scripts/tiếng_việt.py", "scripts/tiếng_*.py", True),
+            ("scripts/xt_a.py", "scripts/xt_a*", True),
+        )
+        for path, pattern, expected in cases:
+            with self.subTest(path=path, pattern=pattern):
+                self.assertEqual(ts.glob_match(path, [pattern]), expected)
+
+    def test_any_pattern_and_empty(self) -> None:
+        self.assertTrue(ts.glob_match("scripts/a.py", ["x.py", "scripts/*.py"]))
+        self.assertFalse(ts.glob_match("scripts/a.py", []))
+
+    def test_invalid_patterns_are_scope_errors(self) -> None:
+        for pattern in ("scripts/***/x", "scripts/a**", "scripts/**a", "scripts/**/**", "scripts/a]"):
+            with self.subTest(pattern=pattern):
+                with self.assertRaisesRegex(ts.ScopeError, "mẫu glob không hợp lệ"):
+                    ts.glob_match("scripts/a.py", [pattern])
+
+    def test_invalid_omit_pattern_in_coveragerc_exits_two(self) -> None:
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for rel, text in GOOD.items():
+            write(root, rel, text)
+        write(root, ".coveragerc", COVERAGERC + "omit = scripts/***/x\n")
+        with self.assertRaisesRegex(ts.ScopeError, "mẫu glob không hợp lệ"):
+            ts.scan(root)
+
+
+class RepoOnlyTest(RepoCase):
+    def test_classification_follows_repo_only_constants(self) -> None:
+        extra = "REPO_ONLY_SCRIPTS = ('xt_pack.py', 'xt_a.py')\nREPO_ONLY_PACKAGES = ('xt_eng', 'xt_pkg')\n"
+        root = self.repo(scripts__xt_pack=pack("xt.py").split("REPO_ONLY")[0] + extra)
+        kinds = {e.path: (e.kind, e.ships) for e in ts.scan(root).entries}
+        for path in ("scripts/xt_a.py", "scripts/xt_pkg/m.py", "scripts/xt_pkg/__init__.py", "scripts/xt_eng/tool.py"):
+            with self.subTest(path=path):
+                self.assertEqual(kinds[path], (ts.DEV_ONLY, ()))
+        self.assertEqual(kinds["scripts/xt.py"], (ts.ENTRYPOINT, (ts.INSTALL, ts.PACK)))  # FIXED thắng REPO_ONLY
+
+    def test_repo_only_module_with_main_block_is_still_dev_only_and_needs_no_manifest(self) -> None:
+        root = self.repo(scripts__xt_eng__tool="T = 1\nif __name__ == '__main__':\n    pass\n")
+        entry = next(e for e in ts.scan(root).entries if e.path == "scripts/xt_eng/tool.py")
+        self.assertEqual((entry.kind, entry.reason), (ts.DEV_ONLY, ts.REASON_REPO_ONLY))
+        self.assertEqual(self.findings(root), set())
+
+    def test_new_repo_only_package_is_not_demanded_by_manifests(self) -> None:
+        listed = pack("xt.py", "xt_a.py").replace("('xt_eng',)", "('xt_eng', 'xt_ctx')")
+        root = self.repo(
+            scripts__xt_pack=listed, **{"scripts/xt_ctx/__init__.py": "", "scripts/xt_ctx/m.py": "C = 1\n"}
+        )
+        self.assertEqual(
+            self.findings(root), {("typecheck", "scripts/xt_ctx/__init__.py"), ("typecheck", "scripts/xt_ctx/m.py")}
+        )
+
+    def test_unlisted_package_is_still_production(self) -> None:
+        root = self.repo(**{"scripts/xt_ctx/__init__.py": "", "scripts/xt_ctx/m.py": "C = 1\n"})
+        self.assertEqual(
+            self.findings(root),
+            {
+                ("typecheck", "scripts/xt_ctx/__init__.py"),
+                ("typecheck", "scripts/xt_ctx/m.py"),
+                ("manifest-install", "scripts/xt_ctx/__init__.py"),
+                ("manifest-install", "scripts/xt_ctx/m.py"),
+            },
+        )
+
+    def test_missing_or_bad_repo_only_constants(self) -> None:
+        base = 'ARTIFACT_SCRIPTS = ("xt.py", "xt_a.py")\nPACKAGES = ("xt_pkg",)\n'
+        for text, message in (
+            (base, "không thấy REPO_ONLY_SCRIPTS"),
+            (base + "REPO_ONLY_SCRIPTS = ()\n", "không thấy REPO_ONLY_PACKAGES"),
+            (base + "REPO_ONLY_SCRIPTS = (x,)\nREPO_ONLY_PACKAGES = ()\n", "không phải hằng"),
+        ):
+            with self.subTest(message=message):
+                with self.assertRaisesRegex(ts.ScopeError, message):
+                    ts.scan(self.repo(scripts__xt_pack=text))
+
+    def test_classify_without_repo_only_reads_this_repos_xt_pack(self) -> None:
+        tree = "T = 1\n"
+        self.assertEqual(ts.classify("scripts/xt_eng/x.py", tree).kind, ts.DEV_ONLY)
+        self.assertEqual(ts.classify("scripts/xt_context/x.py", tree).kind, ts.DEV_ONLY)
+        self.assertEqual(ts.classify("scripts/xt_derived.py", tree).kind, ts.DEV_ONLY)
+        self.assertEqual(ts.classify("scripts/xt_checks/x.py", tree).kind, ts.PRODUCTION)
 
 
 class ManifestReaderTest(RepoCase):
@@ -433,6 +594,19 @@ class RepoTest(unittest.TestCase):
         self.assertTrue(ts.typecheck_scope(ROOT).strict)
         self.assertIn("scripts/xt_eng", ts.typecheck_scope(ROOT).paths)
         self.assertEqual(ts.coverage_scope(ROOT).sources, ("scripts", ".claude/hooks"))
+
+    def test_repo_only_constants_drive_classification_and_xt_context_is_typechecked(self) -> None:
+        import xt_pack
+
+        only = ts.repo_only(ROOT)
+        self.assertEqual(
+            (only.scripts, only.packages), (frozenset(xt_pack.REPO_ONLY_SCRIPTS), frozenset(xt_pack.REPO_ONLY_PACKAGES))
+        )
+        by_path = {e.path: e for e in self.scope.entries}
+        self.assertEqual(by_path["scripts/xt_context/index.py"].kind, ts.DEV_ONLY)
+        self.assertEqual(by_path["scripts/xt_history.py"].kind, ts.DEV_ONLY)
+        self.assertIn("scripts/xt_context", ts.typecheck_scope(ROOT).paths)
+        self.assertEqual({f for f in self.scope.findings if f.check in ("typecheck", "manifest-install")}, set())
 
     def test_findings_are_sorted_and_stable(self) -> None:
         keys = [(f.check, f.path, f.detail) for f in self.scope.findings]
