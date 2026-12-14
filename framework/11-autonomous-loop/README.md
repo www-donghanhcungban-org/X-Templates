@@ -1,7 +1,7 @@
 ---
 title: Vòng lặp tự động (autopilot)
 kind: index
-updated: 2026-12-02
+updated: 2026-12-15
 ---
 
 # 11 — Vòng lặp tự động (autopilot)
@@ -81,7 +81,7 @@ template và `AGENTS.md` chỉ tóm tắt và liên kết, không chép bảng/n
     `review` — năng lực cao hơn người viết ([`LOOP-ORCH-005`](orchestration-and-subagents.md); không kết luận được →
     `<XT> pr reviewed --inconclusive` rồi giao reviewer khác); ghi `<XT> pr reviewed` theo lệnh máy in (đăng lên PR để
     `pr-steward` làm thay — ADR-0027). Cần push thêm → gói sửa vào một commit (máy merge head đã đánh giá — ADR-0036).
-    Luật làn, ngoại lệ cứng, pha build: [`LOOP-STOP-022`](stop-points-and-escalation.md), ADR-0024/0025/0031/0033.
+    Luật làn, ngoại lệ cứng, pha build: [`LOOP-STOP-022`](stop-points-and-escalation.md), ADR-0024/0025/0031/0033. Sau mỗi 5 PR của đợt: fetch, cập nhật main, `gh pr list --state open`, PR mở đi qua `pr next` trước khi làm tiếp ([`LOOP-STOP-032`](stop-points-and-escalation.md)).
 13. **Stop hook quyết** (`stop-guard.sh` → `<XT> loop hook-stop`): `continue`/`verify` → trả `block` kèm lý do, agent làm
     tiếp (`verify` = task tick mà thiếu/khác bằng chứng, hoặc chưa chạy `<XT> loop verify --all` trên cây cuối —
     [`LOOP-DESIGN-022`](loop-design.md)); `done`/`blocked`/`budget` → cho dừng. Lượt Stop của phiên khác phiên đã gắn
