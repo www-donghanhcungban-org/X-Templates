@@ -48,7 +48,13 @@ class BlockRec:
 
     @property
     def key(self) -> str:
+        """Tên `path::symbol`; getter/setter cùng khoá. Định danh block là `ident`."""
         return f"{self.path}::{self.symbol}"
+
+    @property
+    def ident(self) -> tuple[str, int]:
+        """`(path, start)` — duy nhất trong một index (cùng quy ước `blocks.Block.ident`)."""
+        return self.path, self.start
 
     @property
     def name(self) -> str:

@@ -43,6 +43,7 @@ from xt_eng import cost_baseline as cb
 from xt_eng import paired_bench as pb
 
 Doc = dict[str, Any]
+Ident = tuple[str, int]  # `(path, start)` của block trong một snapshot (`Block.ident`)
 SCHEMA: Final = 1
 TASK: Final = "T-5512"
 SEED: Final = "T-5512/D-807"
@@ -234,8 +235,8 @@ class Repo:
         self._obj: dict[str, bytes | None] = {}
         self._trees: dict[str, dict[str, str] | None] = {}
         self._blocks: dict[tuple[str, str], list[Block]] = {}
-        self._names: dict[tuple[str, str], list[tuple[str, frozenset[str]]]] = {}
-        self._refs: dict[str, dict[str, list[str]]] = {}
+        self._names: dict[tuple[str, str], list[tuple[Ident, frozenset[str]]]] = {}
+        self._refs: dict[str, dict[str, list[Ident]]] = {}
         self._low: dict[tuple[str, str], str] = {}
 
     def git(self, *args: str, data: bytes | None = None) -> bytes | None:
@@ -287,28 +288,28 @@ class Repo:
             self._low[key] = "" if data is None else f"{path}\n{data.decode('utf-8')}".lower()
         return self._low[key]
 
-    def names(self, sha: str, path: str) -> list[tuple[str, frozenset[str]]]:
+    def names(self, sha: str, path: str) -> list[tuple[Ident, frozenset[str]]]:
         key = (path, self.tree(sha).get(path, ""))
         if key not in self._names:
-            self._names[key] = [(b.key, own_names(b)) for b in self.blocks(sha, path)]
+            self._names[key] = [(b.ident, own_names(b)) for b in self.blocks(sha, path)]
         return self._names[key]
 
-    def refs(self, sha: str) -> dict[str, list[str]]:
-        """Tên → khoá các block có tham chiếu tên đó, trên toàn phạm vi của snapshot."""
+    def refs(self, sha: str) -> dict[str, list[Ident]]:
+        """Tên → định danh `(path, start)` các block có tham chiếu tên đó, trên toàn phạm vi của snapshot."""
         if sha not in self._refs:
             tree = self.tree(sha)
             self.objects(sorted(set(tree.values())))
-            idx: dict[str, set[str]] = {}
+            idx: dict[str, set[Ident]] = {}
             for path in sorted(tree):
-                for key, names in self.names(sha, path):
+                for ident, names in self.names(sha, path):
                     for n in names:
-                        idx.setdefault(n, set()).add(key)
+                        idx.setdefault(n, set()).add(ident)
             self._refs[sha] = {n: sorted(v) for n, v in idx.items()}
         return self._refs[sha]
 
-    def block(self, sha: str, key: str) -> Block:
-        path, symbol = key.split("::", 1)
-        return next(b for b in self.blocks(sha, path) if b.symbol == symbol)
+    def block(self, sha: str, ident: Ident) -> Block:
+        path, start = ident
+        return next(b for b in self.blocks(sha, path) if b.start == start)
 
 
 # --- Lịch sử và diff ----------------------------------------------------------------------------------------------
@@ -469,7 +470,7 @@ def add_refs(repo: Repo, p: Picked) -> None:
     """Caller/test ngoài diff tham chiếu tên block bị sửa: thêm làm nhãn any khi ≤ REF_CAP block, quá thì ghi lý do bỏ."""
     sha = p.commit.parents[0]
     idx = repo.refs(sha)
-    have = set(p.keys())
+    have = {b.ident for b in [*p.full, *p.extra, *(r for r, _ in p.refs)]}
     for b in p.full:
         name = b.symbol.rsplit(".", 1)[-1]
         users = [k for k in idx.get(name, []) if k not in have]
