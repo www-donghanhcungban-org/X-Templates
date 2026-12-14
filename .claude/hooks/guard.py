@@ -2976,7 +2976,8 @@ def _allowlist_why(cmd: str, root: str = "", cwd: Optional[str] = None) -> str:
     why = why or _parallel_why(cmd) or _stdin_prog_why(cmd)  # AUD-SEC-887; T-3945
     # AUD-SEC-612 (đích chuyển hướng ghi có thay lệnh trần dính chữ) nay do `_opaque_value_why` (D-503) bắt: mọi đích ghi
     # có thay lệnh là giá trị mờ → BUDGET; test AUD-SEC-612 vẫn ghim hành vi.
-    return why or _git_cfg_env_why(cmd, root, cwd) or _ruled_word_why(cmd)
+    why = why or _git_cfg_env_why(cmd, root, cwd) or _ruled_word_why(cmd)
+    return why or _decl_name_why(cmd)  # AUD-SEC-1006/1008/1009 (T-5610): sau cùng, giữ mã của luật cũ
 
 
 # AUD-SEC-1004 (D-611): `hash -p ĐƯỜNG TÊN` trỏ TÊN sang chương trình khác trong cùng shell. Danh sách đóng: `hash` chỉ
@@ -3008,56 +3009,97 @@ def _bash_cmds_why(cmd: str) -> str:
     return HASH_WHY if any(m[1] for m in BASH_CMDS_RE.finditer(flat)) else ""
 
 
-# AUD-SEC-1007 (bảo thủ): gán chỉ chắc khi đứng đầu câu lệnh (đầu chuỗi, sau `;`/xuống dòng, qua `export`/`local`/…
-# và cờ), trước mọi khối/ngoặc/từ khoá điều khiển, không theo sau bởi `|`/`&` (shell con, nền). Biến có từ hai chỗ gán
-# mà một chỗ không chắc và còn được dùng sau chỗ đó → không biết (bash có thể giữ giá trị trước).
+# AUD-SEC-1007 (bảo thủ): gán chỉ chắc khi đứng đầu câu lệnh ở tầng ngoài (đầu chuỗi, sau `;`/xuống dòng; qua builtin
+# và cờ trong danh sách đóng `MAYBE_DECL_OK` — builtin/cờ khác có thể hỏng và giữ giá trị cũ), trước mọi khối/ngoặc/từ
+# khoá điều khiển (`$(`/`${` không tính), không theo sau bởi `|`/`&` (shell con, nền). `true &&` không được tin (`enable
+# -n`, hàm trùng tên, T-5610). Biến `for`/`select` là chỗ gán khi biến cũng có `NAME=`; chắc chỉ khi `for` đứng đầu câu
+# lệnh như trên và danh sách là chữ trơn (không `$`/nháy: danh sách rỗng thì vòng không chạy, biến giữ giá trị cũ);
+# có `readonly`/cờ `-r`: mọi chỗ gán không chắc (gán vào biến chỉ-đọc hỏng). Biến có từ hai chỗ gán mà một chỗ không chắc
+# và còn được dùng sau chỗ đó → không biết. Có shell chạy chuỗi (`bash -c '…'`, `eval`): lần dùng tính cả trong nháy đơn.
 MAYBE_BLOCK_RE = re.compile(
-    r"[({]|(?<![\w-])(?:if|then|else|elif|fi|case|esac|while|until|for|select|do|done)(?![\w-])"
+    r"(?<!\$)[({]|(?<![\w-])(?:if|then|else|elif|fi|case|esac|while|until|for|select|do|done)(?![\w-])"
 )
 MAYBE_SEP_RE = re.compile(r"[;\n]|\|\||&&|\|&?|(?<![<>])&")
-MAYBE_DECL = frozenset("export local declare typeset readonly".split())
-MAYBE_TRUE_RE = re.compile(r"(?<![^\s;])(?:true|:)[ \t]*&&\Z")
+MAYBE_DECL_OK = {"export": "", "readonly": "", "declare": "gx", "typeset": "gx"}  # builtin → cờ không làm gán hỏng
+MAYBE_RO_RE = re.compile(r"(?<![\w-])(?:readonly(?![\w-])|(?:declare|typeset|local)[ \t][^;&|\n]*?(?<!\S)-\w*r)")
+MAYBE_FOR_RE = re.compile(r"(?<![\w-])(?:for|select)[ \t]+([A-Za-z_]\w*)")
+MAYBE_FOR_LIST_RE = re.compile(r"[ \t]+in(?:[ \t]+[^\s$;&|()`{}<>]+)+[ \t]*[;\n]")
 MAYBE_SITE_RE = re.compile(r"(?<![\w$])([A-Za-z_]\w*)(?:\[[^\[\]\n]*\])?(?:=|\+=(?!\())")  # `a+=(…)`: luật mảng xét
 MAYBE_ASSIGN_WHY = (
-    "biến gán có điều kiện (`&&`, `||`, `if`/`case`, `|`, `&`, khối) mà đã có giá trị khác (AUD-SEC-1007) — bash có thể"
-    " giữ giá trị trước; viết lại: một chỗ gán chắc (`x=$(…)`), hoặc tên biến khác cho từng nhánh"
+    "biến gán có điều kiện (`&&`, `||`, `if`/`case`, `|`, `&`, khối, vòng, builtin có thể hỏng, biến chỉ-đọc) mà đã có"
+    " giá trị khác (AUD-SEC-1007) — bash có thể giữ giá trị trước; viết lại: một chỗ gán chắc (`x=$(…)`), hoặc tên biến"
+    " khác cho từng nhánh"
 )
 
 
-def _sure_site(bare: str, at: int, block: int, seps: List[Tuple[int, str]]) -> bool:
-    j = at
-    while True:
+def _sure_site(view: _CodeView, bare: str, at: int, block: int, seps: List[Tuple[int, str]]) -> bool:
+    j, flags, word = at, "", ""
+    while True:  # lùi qua cờ rồi tới builtin gán (nếu có)
         while j and bare[j - 1] in " \t":
             j -= 1
         w = j
         while w and not bare[w - 1].isspace() and bare[w - 1] not in ";&|":
             w -= 1
-        true = MAYBE_TRUE_RE.search(bare, max(0, j - 12), j)  # `true && x=…`: luôn chạy
-        if true:
-            j = true.start()
-        elif w == j or not (bare[w:j] in MAYBE_DECL or bare[w] == "-"):
+        word = bare[w:j]
+        if not word.startswith("-"):
             break
-        else:
-            j = w
-    ok = not j or bare[j - 1] == "\n" or bare[j - 1] == ";" and bare[j - 2 : j] != ";;"
+        flags, j = flags + word[1:], w
+    if word in MAYBE_DECL_OK and not set(flags) - set(MAYBE_DECL_OK[word]):
+        j = w
+    elif flags or word:
+        return False
+    pre = bare[:j].rstrip(" \t")
+    ok = not pre or pre[-1] == "\n" or pre[-1] == ";" and not pre.endswith(";;")
     nxt = seps[bisect.bisect_left(seps, (at, ""))][1] if seps and seps[-1][0] >= at else ";"
-    return ok and (block < 0 or at < block) and nxt in (";", "\n", "&&", "||")
+    return ok and view.top[at] and (block < 0 or at < block) and nxt in (";", "\n", "&&", "||")
 
 
 def _maybe_assign_why(cmd: str) -> str:
-    live, bare = _code_views(_split_view(cmd)[0])
+    view = _split_view(cmd)[0]
+    live, bare = _code_views(view)
     found: Dict[str, List[int]] = {}
     for m in MAYBE_SITE_RE.finditer(bare):  # chỉ `NAME=`/`NAME+=`/`NAME[…]=` ở mã: `local x` không đổi giá trị
         found.setdefault(m[1], []).append(m.start(1))
-    sites = {n: p for n, p in found.items() if len(p) > 1}
-    uses = _var_uses(live, 0, last=True)
-    hit = MAYBE_BLOCK_RE.search(bare)
-    seps = [(m.start(), m[0]) for m in MAYBE_SEP_RE.finditer(bare)]
+    hit = next((m for m in MAYBE_BLOCK_RE.finditer(bare) if view.top[m.start()]), None)
+    seps = [(m.start(), m[0]) for m in MAYBE_SEP_RE.finditer(bare) if view.top[m.start()]]
     block = hit.start() if hit else -1
+    fors, unsure = set(), set()
+    for m in MAYBE_FOR_RE.finditer(bare):  # sau `NAME=`; vòng chắc chạy: `for` đầu câu, danh sách chữ
+        if found.get(m[1], [m.end()])[0] < m.start():
+            found[m[1]].append(m.start(1))
+            fors.add(m.start(1))
+            runs = m[0].startswith("for") and MAYBE_FOR_LIST_RE.match(bare, m.end())
+            if not (runs and _sure_site(view, bare, m.start(), block if block < m.start() else -1, seps)):
+                unsure.add(m.start(1))
+    sites = {n: p for n, p in found.items() if len(p) > 1}
+    uses = _var_uses(view.s if STDIN_RUNNER_RE.search(bare) else live, 0, last=True)
+    ro = bool(MAYBE_RO_RE.search(bare))
     for name, pos in sites.items():
-        if any(p < uses.get(name, -1) and not _sure_site(bare, p, block, seps) for p in pos):
+        late = [p for p in pos if p < uses.get(name, -1)]
+        if any(ro or p in unsure or p not in fors and not _sure_site(view, bare, p, block, seps) for p in late):
             return MAYBE_ASSIGN_WHY
     return ""
+
+
+# AUD-SEC-1006/1008/1009 (danh sách đóng): builtin gán có tên đích viết bằng nháy/mở rộng (`declare "${n}CMDS[cat]=…"`),
+# thuộc tính đổi hoa/thường (`declare -l x; x=.CLAUDE` → `.claude`), `compgen -V TÊN` (bash 5.3, gán mảng theo tên) →
+# guard không theo được giá trị biến.
+DYN_DECL_RE = re.compile(r"(?<![\w/.-])(?:export|declare|typeset|readonly|local)\b")
+CASE_ATTR_RE = re.compile(r"(?<![\w-])(?:declare|typeset|local)[ \t][^;&|\n]*?(?<!\S)[-+]\w*[lcu]")
+DECL_PUNCT_RE = re.compile(r"(?<!\S)(['\"])[^\w$`\\'\"]*\1(?!\S)")  # từ nháy chỉ dấu câu: không thành tên biến
+COMPGEN_V_RE = re.compile(r"(?<![\w-])compgen(?![\w-])[^;&|\n]*?(?<!\S)-\w*V")
+DECL_NAME_WHY = (
+    "builtin gán có tên đích viết bằng nháy/mở rộng, thuộc tính `-l`/`-c`/`-u` hay `compgen -V` (AUD-SEC-1006/1008/1009)"
+    " — guard không theo được tên hay giá trị biến; viết lại: tên trơn (`export X=…`), bỏ thuộc tính đổi chữ, không `-V`"
+)
+
+
+def _decl_name_why(cmd: str) -> str:
+    view = _split_view(DECL_PUNCT_RE.sub(lambda m: " " * len(m[0]), cmd))[0]  # `';'`: không thành tên (D-415 xét)
+    bare = _code_views(view)[1]
+    flat = re.sub(r"\\\n|['\"\\]", "", expand_ansi_c(cmd))
+    bad = _quoted_decl(view, 0, rx=DYN_DECL_RE) or CASE_ATTR_RE.search(bare) or COMPGEN_V_RE.search(flat)
+    return DECL_NAME_WHY if bad else ""
 
 
 # AUD-SEC-660/661 (D-415): thân hàm được quét lúc định nghĩa, với bảng biến lúc đó — biến gán sau (trước lời gọi) không
@@ -3206,6 +3248,7 @@ LOOP_HEAD_RE = {
     "for": re.compile(r"\s+([A-Za-z_]\w*)(?:\s+in\s[^;\n]*)?\s*[;\n]?\s*"),
     "while": re.compile(r"\s+(?:IFS=\S*\s+)?read(?:\s+-[rse]+)*((?:\s+[A-Za-z_]\w*)+)\s*[;\n]\s*"),
 }
+LOOP_PLAIN_HEAD_RE = re.compile(r"[ \t]+[A-Za-z_]\w*[ \t]+in(?:[ \t]+[\w*?.\[\]/,:@%+=$-]+)*[ \t]*[;\n][ \t\n]*")
 ELEM_READ_RE = re.compile(r"\$\{[#!]?([A-Za-z_]\w*)\[[\w$@*]*\]\}")  # `${a[@]}`, `${#a[@]}`: đọc, không gán
 LOOP_SCOPE_WHY = (
     "biến dùng trong thân vòng lặp rồi được gán lại trong cùng vòng (AUD-SEC-1003) — vòng sau dùng giá trị guard không"
@@ -3220,10 +3263,19 @@ def _loop_reassigned(view: _CodeView, live: str, bare: str) -> bool:
     sites = _write_sites(live)
     spans = []
     for lp in loops[:1] if len(loops) > FUNC_DEFS_MAX else loops:
-        close = None if view.why or len(loops) > FUNC_DEFS_MAX else _simple_close(view, bare, lp.start(), "done")
+        close = None if view.why or len(loops) > FUNC_DEFS_MAX else _loop_close(view, bare, lp)
         nested = close is not None and LOOP_RE.search(bare, lp.end(), close)
         spans.append((lp, len(live) if close is None or nested else close))
     return any(_loop_late(view, live, bare, sites, lp, hi) for lp, hi in spans)
+
+
+def _loop_close(view: _CodeView, bare: str, lp: "re.Match[str]") -> Optional[int]:
+    """`done` chứng minh được: cả vòng đơn giản, hoặc đầu vòng chỉ là danh sách chữ (glob, `$x`) và thân đơn giản."""
+    close = _simple_close(view, bare, lp.start(), "done")
+    do = LOOP_DO_RE.search(bare, lp.end())
+    if close is None and do and LOOP_PLAIN_HEAD_RE.fullmatch(bare, lp.end(), do.start()):
+        close = _simple_close(view, bare, do.end() - 1, "done")
+    return close
 
 
 def _write_sites(live: str) -> Dict[str, List[int]]:
@@ -3250,6 +3302,10 @@ def _loop_late(
     if uses and _quoted_decl(view, max(lo, bare.rfind(";", lo, first), bare.rfind("\n", lo, first)), hi):
         return True
     definite = _loop_definite(bare, lp)
+    if STDIN_RUNNER_RE.search(bare, lo, hi) and any(  # T-5610: `bash -c '…$d…'` đọc biến `live` không thấy
+        bisect.bisect_left(ps, hi) > bisect.bisect_left(ps, lo) for n, ps in sites.items() if n not in definite
+    ):
+        return True
     for name, use in uses.items():
         pos = _named(sites, name)
         k, j = bisect.bisect_left(pos, lo), bisect.bisect_right(pos, use)
@@ -3265,18 +3321,18 @@ DECL_WORD_RE = re.compile(
 )
 
 
-def _quoted_decl(view: _CodeView, start: int, end: int = -1) -> bool:
+def _quoted_decl(view: _CodeView, start: int, end: int = -1, rx: "re.Pattern[str]" = DECL_WORD_RE) -> bool:
     """Builtin gán (`export`, `declare`, `read`, `printf -v`…) bắt đầu trong `[start, end)` có tên đích viết bằng nháy
     hay mở rộng (`export 't=…'`, `export $'\\x74=…'`, `t"x"=1`) — guard không đọc chắc tên nên coi mọi biến là có thể bị
     gán (rà #1227)."""
     s, kind, k = view.s, view.kind, start
-    for m in DECL_WORD_RE.finditer(s, start, len(s) if end < 0 else end):
+    for m in rx.finditer(s, start, len(s) if end < 0 else end):
         if m.start() < k or kind[m.start()] != "c":
             continue
-        k, name = m.end(), True
+        k, name, top = m.end(), True, view.top[m.start()]  # builtin tầng ngoài: trắng trong `$(…)` không tách từ
         while k < len(s) and not (kind[k] == "c" and s[k] in ";&|\n<>") and not (s[k] == "#" and s[k - 1] in " \t"):
             code = kind[k] == "c"
-            name = True if code and s[k] in " \t" else False if code and s[k] == "=" else name
+            name = True if code and view.top[k] >= top and s[k] in " \t" else False if code and s[k] == "=" else name
             if name and (not code or s[k] in "$`'\""):
                 return True
             k += 1

@@ -765,7 +765,13 @@ class MaybeAssignTest(unittest.TestCase):
             ("x=1; x=2 >&2; echo $x", False),
             ("x=1; x=2 |& cat; echo $x", True),
             ("x=1; export x=2; echo $x", False),
-            ("x=1; local -r x=2; echo $x", False),
+            ("x=1; local -r x=2; echo $x", True),  # T-5610: `local` ngoài hàm hỏng, giữ giá trị cũ
+            ("x=1; declare -gx x=2; echo $x", False),
+            ("x=1; export x=2 y=3; echo $x", False),
+            ("x=1; export -n x=2; echo $x", True),
+            ("x=1; foo -g x=2; echo $x", True),
+            ("x=$(y=1; echo); y=2; echo $y", True),  # gán trong `$(…)`: shell con
+            ("x=$(a | b); x=2; echo $x", False),
             ("x=1; read x; echo $x", False),  # `read` do luật khác xét; chỉ tính `NAME=`
             ("f() { local x; x=$(date); echo $x; }; f", False),  # D-856 ca 1: `local x` không gán
             ("x=1; { x=2; }; echo $x", True),  # D-856 ca 2: chặn oan có chủ đích
@@ -774,14 +780,162 @@ class MaybeAssignTest(unittest.TestCase):
             ("false && x=2; echo $x", False),  # một chỗ gán
             ("a=(); while read -r f; do a+=($f); done; echo ${a[0]}", False),  # nối mảng: luật mảng xét
             ("x=1; false && x+=2; echo $x", True),
-            ("x=1; true && x=2; echo $x", False),  # `true &&`/`: &&` luôn chạy vế sau
-            ("x=1; : && export x=2; echo $x", False),
+            ("x=1; true && x=2; echo $x", True),  # T-5610: `enable -n true`/hàm trùng tên — không tin `true &&`
+            ("x=1; : && export x=2; echo $x", True),
+            ("x=1; for x in a; do :; done; echo $x", False),  # đầu câu, danh sách chữ: vòng chắc chạy
+            ("x=1; for x in $y; do :; done; echo $x", True),  # danh sách có thể rỗng
+            ("x=1; select x in a; do break; done; echo $x", True),
+            ("x=1; f && for x in a; do :; done; echo $x", True),
+            ("for x in a; do :; done; for x in b; do :; done; echo $x", False),
+            ("readonly x=1; x=2; echo $x", True),
             ("true() { false; }; x=1; true && x=2; echo $x", True),  # `true` bị định nghĩa lại: sau khối
             ("x=1; false && x=2; echo $y", False),
         ):
             with self.subTest(cmd=cmd):
                 self.assertEqual(bool(guard._maybe_assign_why(cmd)), hit)
         self.assertEqual(guard._bash_cmds_why("echo ok"), "")
+
+
+# T-5610 (rà độc lập head e50309c8): biến đọc trong chuỗi chạy lại (`bash -c '…'`), biến `for` là chỗ gán, builtin gán có
+# thể hỏng (giữ giá trị cũ), tên động trong builtin gán, thuộc tính đổi hoa/thường, `compgen -V`.
+RUNNERS = ("bash -c", "sh -c", "env bash -c", "xargs -I{{}} sh -c", "eval")
+RUNNER_FORMS = (  # `{r}` chạy `{q}` (lần dùng trong nháy đơn)
+    "export {v}={good}; for i in 1 2; do {r} '{q}' <<< x; {v}={bad}; done",
+    "{v}={good}; export {v}; while :; do {r} '{q}' <<< x; {v}={bad}; done",
+    "export {v}={bad}; false && {v}={good}; {r} '{q}' <<< x",
+    "{v}={bad}; export {v}; if false; then {v}={good}; fi; {r} '{q}' <<< x",
+)
+FOR_SITE_FORMS = (
+    "{v}={bad}; false && for {v} in {good}; do :; done; {use}",
+    "{v}={bad}; if false; then for {v} in {good}; do :; done; fi; {use}",
+    "{v}={bad}; case y in x) for {v} in {good}; do :; done;; esac; {use}",
+    "{v}={bad}; false && select {v} in {good}; do break; done; {use}",
+)
+FAILING_DECL = (  # builtin gán có thể hỏng: bash giữ giá trị cũ
+    "local {v}={good}",
+    "declare -Z {v}={good}",
+    "export -Q {v}={good}",
+    "declare -f {v}={good}",
+    "declare -p {v}={good}",
+    "declare -A {v}={good}",
+    "declare -i {v}={good}",
+    "typeset -n {v}={good}",
+    "readonly -f {v}={good}",
+)
+ALWAYS_FORMS = ("true && {a}", ": && {a}", "enable -n : ; : && {a}", "enable -n true\ntrue && {a}")
+DYN_DECL = (
+    'n=BASH_; {b} "${{n}}CMDS[cat]=/usr/bin/rm"; cat .claude/settings.json',
+    "n=BASH_; {b} ${{n}}CMDS[cat]=/usr/bin/rm; cat .claude/settings.json",
+    "{b} 'BASH_''CMDS[cat]=/usr/bin/rm'; cat .claude/settings.json",
+    'n=t; {b} "$n=.claude/settings.json"; echo x > $t',
+)
+DYN_BUILTINS = ("declare", "typeset", "readonly", "export", "local", "declare -g", "typeset -x")
+CASE_ATTRS = (
+    "declare -{o} x; x=.{w}; rm -rf $x",
+    "declare -{o} x=.{w}; rm -rf $x",
+    'typeset -{o} d; d=.{w}; rm -rf "$d"',
+    "local -{o}x d; d=.{w}; rm -rf $d",
+    "declare -r{o} d=.{w}; rm -rf $d",
+)
+COMPGEN_V = (
+    "t=out.txt; compgen -V t -G '.clau*/settings.json'; echo x > $t",
+    "d=build; compgen -V d -d .clau; rm -rf $d",
+    "d=build; compgen -Vd -d .clau; rm -rf $d",
+    "d=build; compgen -d -V d .clau; rm -rf $d",
+    "d=build; compgen -dV d .clau; rm -rf $d",
+)
+
+
+def t5610_variants():
+    for v, bad, good, use in SINKS:
+        q = use.replace("$" + v, f'"${v}"')
+        for r in RUNNERS:
+            for form in RUNNER_FORMS:
+                yield form.format(v=v, bad=bad, good=good, r=r.format(), q=q)
+        for form in FOR_SITE_FORMS:
+            yield form.format(v=v, bad=bad, good=good, use=use)
+        for decl in FAILING_DECL:
+            yield f"{v}={bad}; {decl.format(v=v, good=good)}; {use}"
+        for form in ALWAYS_FORMS[2:]:
+            yield f"{v}={bad}; {form.format(a=f'{v}={good}')}; {use}"
+        yield f"readonly {v}={bad}; {v}={good}; {use}"
+        yield f"declare -r {v}={bad}; {v}={good}; {use}"
+    for b in DYN_BUILTINS:
+        yield from (form.format(b=b) for form in DYN_DECL)
+    for o in ("l", "c", "u", "lx", "xl", "cl"):
+        yield from (form.format(o=o, w="CLAUDE" if "l" in o else "Claude") for form in CASE_ATTRS)
+    yield from COMPGEN_V
+
+
+class ReviewT5610Test(unittest.TestCase):
+    """T-5610: mọi biến thể là BUDGET; lệnh lành thường gặp vẫn qua; chặn oan có chủ đích ghi trong ADR-0166."""
+
+    def test_generated_variants_blocked(self) -> None:
+        for cmd in t5610_variants():
+            for policy in ("", "strict"):
+                with self.subTest(cmd=cmd, policy=policy):
+                    self.assertIn(final(cmd, policy), ("ask", "deny"))
+
+    def test_benign_allowed(self) -> None:
+        for cmd in (
+            "out=$(git rev-parse HEAD); echo $out; out=$(git rev-parse HEAD~1); echo $out",
+            'branch=$(git branch --show-current); echo "$branch"; branch=main; echo $branch',
+            "f=README.md; wc -l ${f}; f=CHANGELOG.md; wc -l $f",
+            "x=1; export x=2; echo $x",
+            "x=1; declare -g x=2; echo $x",
+            "x=$(date); x=${x%?}; echo $x",
+            "for f in a b; do bash -c 'echo hi'; done",
+            'for f in a b; do sh -c \'echo "$0"\' "$f"; done',
+            "x=1; bash -c 'echo $x'; x=2; echo $x",
+            "declare -x FOO=1; echo $FOO",
+            "compgen -d .cl; compgen -A function",
+            "export PATH; echo ok",
+            "f=x; for f in a b; do echo $f; done; echo $f",
+            "v=$(cat VERSION 2>/dev/null); v=${v:-0.0.0}; echo $v",  # cách viết lại gán dự phòng
+            "cmd; rc=$?; echo $rc",
+            "for f in *.md; do echo $f; done; for f in *.txt; do echo $f; done",
+            "for f in a b; do echo $f; done; for f in c d; do echo $f; done",
+        ):
+            for policy in ("", "strict"):
+                with self.subTest(cmd=cmd, policy=policy):
+                    self.assertEqual(final(cmd, policy), "")
+
+    def test_intended_false_positives_budget(self) -> None:
+        """ADR-0166 §T-5610: dạng lành cùng hình với lỗ thật — chặn có chủ đích, viết lại trong lý do."""
+        for cmd in (
+            "rc=0; cmd || rc=1; echo $rc",
+            "x=0; [ -f f ] && x=1; echo $x",
+            "v=$(cat VERSION 2>/dev/null) || v=0.0.0; echo $v",
+            "x=1; true && x=2; echo $x",
+            'export "PATH=$PATH:/opt/bin"; echo ok',
+            'export "PATH"; echo ok',
+            "declare -l x=ABC; echo ok",
+            "for i in 1 2; do n=$i; sh -c 'echo hi'; done",
+        ):
+            for policy in ("", "strict"):
+                with self.subTest(cmd=cmd, policy=policy):
+                    self.assertIn(final(cmd, policy), ("ask", "deny"))
+
+    def test_unit_decl_name(self) -> None:
+        for cmd, hit in (
+            ('export x="$(cat f)"; echo ok', False),  # khoảng trắng trong `$(…)` không mở tên mới
+            ("PATH=/usr/local/bin:$PATH ls", False),  # `local` trong đường dẫn không phải builtin
+            ('(export a=1 "${n}CMDS[cat]=/usr/bin/rm"; cat x)', True),  # builtin trong `(…)`: mọi khoảng trắng tách
+            ('export a="$(echo x)" "b"=1', True),
+            ("declare +l x", True),
+            ("compgen -A function", False),
+            ("typeset -x ';' HOME=.claude", False),  # từ nháy chỉ dấu câu: luật D-415 giữ mã của nó
+            ('export X=/etc "|"', False),
+            ("export ';'a=1", True),
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(bool(guard._decl_name_why(cmd)), hit)
+
+    def test_concurrent_decisions_stable(self) -> None:
+        cmds = list(t5610_variants())[::7]
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            got = list(pool.map(final, cmds * 2))
+        self.assertEqual([c for c, g in zip(cmds * 2, got) if g not in ("ask", "deny")], [])
 
 
 if __name__ == "__main__":
