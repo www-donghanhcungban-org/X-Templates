@@ -2992,11 +2992,134 @@ FUNC_SCOPE_WHY = (
 def _late_assigned(live: str, start: int) -> bool:
     """Biến dùng sau `start` (`$d`, `${d…}`, `~` = HOME) lại được gán ở chỗ sau lần dùng đầu (`d=…`, `read d`, `export d`)
     — thân hàm thấy giá trị lúc gọi, guard chỉ thấy giá trị lúc định nghĩa."""
-    uses = {m[1] or m[2]: m.start() for m in reversed(list(VAR_NAME_USE_RE.finditer(live, start)))}
-    tilde = FUNC_TILDE_RE.search(live, start)
-    if tilde:
-        uses.setdefault("HOME", tilde.start())
+    uses = _var_uses(live, start)
     return any(re.compile(LATE_ASSIGN_FMT.format(re.escape(n))).search(live, at) for n, at in uses.items())
+
+
+def _assigned_used(sites: Dict[str, List[int]], at: int, last: Dict[str, int], close: Optional[int]) -> bool:
+    """Có biến gán sau `at` mà còn dùng sau đó (`close` None) hay gán trong `[at, close)` mà dùng sau `close`. `sites`:
+    tên → vị trí các lần gán, dựng một lần cho mọi định nghĩa (rà #1227 lượt ba: không quét lại theo từng định nghĩa)."""
+    for name, use in last.items():
+        pos = sites.get(name, [])
+        k = bisect.bisect_left(pos, at)
+        if k < len(pos) and (pos[k] < use if close is None else use > close and pos[k] < close):
+            return True
+    return False
+
+
+def _var_uses(live: str, start: int, last: bool = False) -> Dict[str, int]:
+    """Tên biến dùng sau `start` → vị trí dùng đầu (hay cuối, `last`); `~` tính là `HOME`."""
+    found = list(VAR_NAME_USE_RE.finditer(live, start))
+    uses = {m[1] or m[2]: m.start() for m in (found if last else reversed(found))}
+    tildes = [t.start() for t in FUNC_TILDE_RE.finditer(live, start)]
+    if tildes:
+        uses["HOME"] = max(uses.get("HOME", -1), tildes[-1]) if last else uses.get("HOME", tildes[0])
+    return uses
+
+
+def _body_assigned(view: _CodeView, live: str, bare: str) -> bool:
+    """AUD-SEC-1002 (D-611, danh sách đóng): chỉ tin ranh giới thân `{ … }` khi thân đơn giản chứng minh được
+    (`_simple_close`); khi đó biến gán trong thân mà còn dùng sau thân là không biết. Thân khác (không chứng minh được,
+    thân từ khoá, view guard bỏ dở, quá `FUNC_DEFS_MAX` định nghĩa): biến gán sau điểm mở thân mà còn dùng sau đó là không
+    biết. Thân `( … )` chạy ở shell con: bỏ qua."""
+    defs = list(itertools.islice(FUNC_DEF_RE.finditer(bare), FUNC_DEFS_MAX + 1))
+    if not defs:
+        return False
+    last, sites = _var_uses(live, 0, last=True), _assign_sites(live)
+    if len(defs) > FUNC_DEFS_MAX:
+        return _assigned_used(sites, defs[0].end(), last, None)
+    for d in defs:
+        body = FUNC_BODY_RE.match(bare, d.end())
+        if not body or body[1] == "(":
+            continue
+        close = _simple_close(view, bare, body.start(1)) if body[1] == "{" and not view.why else None
+        if _assigned_used(sites, body.start(1), last, close):
+            return True
+    return False
+
+
+# Vị trí gán của mọi tên trong một lượt quét — tập cha của `LATE_ASSIGN_FMT` theo từng tên: `X=`/`X+=`/`X[` (cả
+# `${X:=…}`), `for`/`select X`, mọi từ sau builtin gán trong cùng lệnh đơn (vị trí của từ, không của builtin).
+ASSIGN_SITE_RE = re.compile(
+    r"(?<![\w$])([A-Za-z_]\w*)(?:\[|[+:]?=)|(?<![\w$])(?:for|select)\s+([A-Za-z_]\w*)"
+    r"|(?:read|export|declare|typeset|local|readonly|mapfile|readarray|getopts|unset|-v)\b([^;&|\n]*)"
+)
+SITE_WORD_RE = re.compile(r"(?<![\w$])[A-Za-z_]\w*")
+
+
+def _assign_sites(live: str) -> Dict[str, List[int]]:
+    sites: Dict[str, List[int]] = {}
+    for m in ASSIGN_SITE_RE.finditer(live):
+        group = 1 if m[1] else 2 if m[2] else 3
+        found = SITE_WORD_RE.finditer(live, m.start(3), m.end(3)) if group == 3 else (m,)
+        for w in found:
+            sites.setdefault(w[group if group < 3 else 0], []).append(w.start(group if group < 3 else 0))
+    return sites
+
+
+FUNC_DEFS_MAX = 64  # quá số định nghĩa này: không biết (giữ chi phí tuyến tính theo độ dài lệnh)
+FUNC_BODY_RE = re.compile(r"\s*(?:\(\s*\)\s*)?(\{(?=\s)|\((?!\()|\(\(|\[\[|(?:if|for|while|until|case|select)\b)")
+# Danh sách trắng của thân đơn giản (rà #1227 lượt ba, D-611): ký tự mã an toàn, `$x`/`${`, `$((…))` và `$(…)` một
+# tầng; mọi ký tự khác (`[`, `]`, `!`, `*`, `?`, `~`, `#`, `\`, `^`, `{`, `(`, backtick, ngoài ASCII…) → không đơn giản.
+SIMPLE_VAR = r"\$(?:[A-Za-z0-9_@*#?!$-]|\{)"
+SIMPLE_BODY_RE = re.compile(
+    rf"(?:[A-Za-z0-9_ \t\n.,/:@%+=;&|<>\"'-]|{SIMPLE_VAR}|\$\(\([A-Za-z0-9_ \t+*/%$<>=!&|-]*\)\)"
+    rf"|\$\((?:[A-Za-z0-9_ \t.,/:@%+=<>\"'-]|{SIMPLE_VAR})*\))*"
+)
+SIMPLE_PARAM = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_:+=./,%#@*?^- }")
+BODY_END_OK = ("", " ", "\t", "\n", ";", "&", "|", ")", "<", ">")
+
+
+def _simple_mask(view: _CodeView, lo: int, hi: int) -> str:
+    """Chữ `[lo, hi)` cho `SIMPLE_BODY_RE`: mã giữ nguyên, chữ trong nháy thành khoảng trắng (trừ `$(`/`(` mở thay lệnh
+    trong nháy kép — phần trong là mã), ký tự không chứng minh được thành `!`: ngoài ASCII; `\\`, comment `#`, `{`, `}` ở
+    nháy đơn/thoát; `\\`, backtick, `}`, `{` không sau `$`, `$[`/`$'`/`$"` trong nháy kép; `${…}` có ký tự lạ."""
+    s, kind, out = view.s, view.kind, []
+    for k in range(lo, hi):
+        ch, kd, pre, nxt = s[k], kind[k], s[k - 1], s[k + 1 : k + 2]
+        if not ch.isascii() or kd == "q" and ch in "\\#{}" or kd == "p" and ch not in SIMPLE_PARAM:
+            out.append("!")
+        elif kd == "c" or kd == "d" and (ch == "$" and nxt == "(" or ch == "(" and pre == "$"):
+            out.append(ch)
+        elif kd == "d" and (ch in "\\`}" or ch == "{" and pre != "$" or ch == "$" and nxt in "[\"'"):
+            out.append("!")
+        else:
+            out.append(" ")
+    return "".join(out)
+
+
+def _simple_close(view: _CodeView, bare: str, at: int) -> Optional[int]:
+    """`}` đóng thân `{ … }` mở ở `at` khi thân đơn giản chứng minh được: `}` mã đầu tiên sau `at`, đứng sau `;`/`&`
+    đơn/xuống dòng, theo sau là ký tự tách; mọi ký tự của thân thuộc danh sách trắng (`SIMPLE_BODY_RE` trên
+    `_simple_mask`), không `<<`. None = không chứng minh được."""
+    close = bare.find("}", at + 1)
+    body = _simple_mask(view, at + 1, close) if close > 0 else "!"
+    tail = body.rstrip(" \t")
+    end_ok = tail.endswith((";", "\n")) or tail.endswith("&") and not tail.endswith(("&&", ">&", "<&", "|&"))
+    ok = end_ok and bare[close + 1 : close + 2] in BODY_END_OK and "<<" not in body
+    return close if ok and SIMPLE_BODY_RE.fullmatch(body) else None
+
+
+DECL_WORD_RE = re.compile(
+    r"(?<![\w-])(?:export|declare|typeset|readonly|local|read|mapfile|readarray|unset|printf\s+-v)\b"
+)
+
+
+def _quoted_decl(view: _CodeView, start: int) -> bool:
+    """Builtin gán (`export`, `declare`, `read`, `printf -v`…) có tên đích viết bằng nháy hay mở rộng (`export 't=…'`,
+    `export $'\\x74=…'`, `t"x"=1`) — guard không đọc chắc tên nên coi mọi biến là có thể bị gán (rà #1227)."""
+    s, kind, k = view.s, view.kind, start
+    for m in DECL_WORD_RE.finditer(s, start):
+        if m.start() < k or kind[m.start()] != "c":
+            continue
+        k, name = m.end(), True
+        while k < len(s) and not (kind[k] == "c" and s[k] in ";&|\n<>") and not (s[k] == "#" and s[k - 1] in " \t"):
+            code = kind[k] == "c"
+            name = True if code and s[k] in " \t" else False if code and s[k] == "=" else name
+            if name and (not code or s[k] in "$`'\""):
+                return True
+            k += 1
+    return False
 
 
 VAR_NAME_USE_RE = re.compile(r"\$(?:([A-Za-z_]\w*)|\{[#!]?([A-Za-z_]\w*))")
@@ -3010,9 +3133,12 @@ LATE_ASSIGN_FMT = (
 
 
 def _func_scope_why(cmd: str) -> str:
-    live = _code_views(_split_view(cmd)[0])[0]
+    view = _split_view(cmd)[0]
+    live, bare = _code_views(view)
     m = FUNC_DEF_RE.search(live)
-    if m and (_late_assigned(live, m.end()) or STDIN_RUNNER_RE.search(live, m.end())):
+    e = m.end() if m else 0
+    quoted = m is not None and _quoted_decl(view, m.start()) and bool(_var_uses(live, m.start()))
+    if m and (quoted or _late_assigned(live, e) or _body_assigned(view, live, bare) or STDIN_RUNNER_RE.search(live, e)):
         return FUNC_SCOPE_WHY
     groups = [g for g in re.finditer(r"\{\s[^{}]*\}", live) if STDIN_RUNNER_RE.search(g.group())]
     near = [live[max(0, g.start() - 3) : g.end() + 4] for g in groups]
@@ -6062,7 +6188,11 @@ ARRAY_TARGET_HEADS = frozenset({"read", "mapfile", "readarray", "printf", "getop
 ARRAY_WORD_RE = re.compile(r'(")?\$\{([A-Za-z_]\w*)\[(@|\*|\d+)\]\}(?(1)")')
 ARRAY_PLAIN_RE = re.compile(r"[\w./@%+=:,~^-]+")  # phần tử giữ nguyên khi tách từ không nháy
 POSITIONAL_USE_RE = re.compile(r"\$(?:[@*1-9]|\{[@*1-9])")
-FUNC_DEF_RE = re.compile(r"(?:^|[\s;&|(){}])(?:function[ \t]+[^\s(){};&|]+|[A-Za-z0-9_][\w.:-]*[ \t]*\([ \t]*\))")
+# AUD-SEC-1001 (D-611): tên là MỌI từ đứng ngay trước `()` (như `_func_names`), trừ từ gán (`a=()`, `a+=()`, `a[0]=()`).
+FUNC_DEF_RE = re.compile(
+    r"(?:^|[\s;&|(){}])function[ \t]+[^\s(){};&|]+"
+    r"|(?:^|[\s;&|()<>`])(?![A-Za-z_]\w*(?:\[[^\]\s;&|()<>$`'\"]*\])?\+?=)[^\s;&|()<>$`'\"]+[ \t]*\([ \t]*\)"
+)
 
 
 def _array_arg_why(cmd: str) -> str:

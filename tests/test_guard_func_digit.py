@@ -7,14 +7,20 @@ tên chữ số vẫn chạy được."""
 from __future__ import annotations
 
 import os
+import re
+import shutil
+import subprocess
 import sys
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 os.environ.setdefault("XT_GUARD_PHASE", "harden")
 sys.path.insert(0, str(ROOT / ".claude" / "hooks"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cpu_budget
 import guard
 
 WIPE = "rm -rf " + chr(126)  # `~` dựng bằng chr: chữ xoá home không nằm nguyên văn trong tệp test
@@ -47,6 +53,310 @@ class FuncNameDigitTest(unittest.TestCase):
         self.assertIsNotNone(guard.FUNC_DEF_RE.search("1f() { :; }"))
         self.assertIsNotNone(guard.FUNC_DEF_RE.search("a; 9x () { :; }"))
         self.assertIsNone(guard.FUNC_DEF_RE.search("echo 1f"))
+
+
+def final(cmd: str, policy: str = "") -> str:
+    """Quyết định sau chính sách (như hook): `deny`/`ask` = chặn, rỗng = cho qua."""
+    with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(ROOT), "XT_GUARD_POLICY": policy}):
+        return str(guard.apply_policy(guard.bash_decision(cmd, str(ROOT), str(ROOT)))["decision"])
+
+
+AUDIT_NAMES = (".g", "@g", "!g", "~g", ",g", "^g", "]g")
+# Bộ sinh tên: mọi ký tự ASCII in được trừ ký tự tách từ của bash (`|&;()<> `) ghép đầu/cuối/đứng riêng; giữ tên bash
+# thật nhận (định nghĩa chạy được) — guard phải coi như hàm, không theo danh sách ký tự mở (D-611).
+NAME_CHARS = [chr(c) for c in range(33, 127) if chr(c) not in "|&;()<>"]
+CANDIDATES = sorted({c + "g" for c in NAME_CHARS} | {"g" + c for c in NAME_CHARS} | set(NAME_CHARS) | {"é", "g.x:y-z"})
+BODIES = (  # (thân hàm, tiền tố, cách gọi `{n}`) — ba họ của AUD-SEC-1001
+    ("bash", "echo 'git push --force origin main' | ", ""),
+    ("echo x > $t", "", "t=.claude/settings.json; "),
+    ("rm -rf $d", "", "d=" + chr(126) + "; "),
+)
+
+
+def bash_names() -> list:
+    """Tên trong `CANDIDATES` mà bash thật định nghĩa được và gọi được (in `RAN`)."""
+    out = []
+    for name in CANDIDATES:
+        try:
+            run = subprocess.run(
+                ["bash", "--norc", "--noprofile", "-c", f"{name}() {{ echo RAN; }}; {name}"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if run.stdout.strip() == "RAN":
+            out.append(name)
+    return out
+
+
+class FuncNameClosedListTest(unittest.TestCase):
+    """AUD-SEC-1001: tên hàm là MỌI từ đứng ngay trước `()` (danh sách đóng, D-611), không lớp ký tự mở."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.names = bash_names() if shutil.which("bash") else list(AUDIT_NAMES)
+
+    def test_audit_names_blocked_both_policies(self) -> None:
+        for name in AUDIT_NAMES:
+            for body, pre, setup in BODIES:
+                cmd = f"{name}() {{ {body}; }}; {setup}{pre}{name}"
+                for policy in ("", "strict"):
+                    with self.subTest(cmd=cmd, policy=policy):
+                        self.assertIn(final(cmd, policy), ("ask", "deny"))
+
+    def test_generated_bash_names_blocked(self) -> None:
+        self.assertTrue(set(AUDIT_NAMES) <= set(self.names) or not shutil.which("bash"), self.names)
+        for name in self.names:
+            cmd = f"{name}() {{ bash; }}; echo 'git push --force origin main' | {name}"
+            for policy in ("", "strict"):
+                with self.subTest(name=name, policy=policy):
+                    self.assertIn(final(cmd, policy), ("ask", "deny"))
+
+    def test_regex_matches_every_bash_name(self) -> None:
+        for name in self.names:
+            for gap in ("", " ", "\t"):
+                with self.subTest(name=name, gap=gap):
+                    self.assertIsNotNone(guard.FUNC_DEF_RE.search(f"x; {name}{gap}() {{ :; }}"))
+
+    def test_assignment_and_subst_not_function(self) -> None:
+        for text in ("a=()", "a+=()", "a[0]=()", "echo $()", "diff <() x", "x=$(date)", "echo hi"):
+            with self.subTest(text=text):
+                self.assertIsNone(guard.FUNC_DEF_RE.search(text))
+
+    def test_benign_odd_names_allowed(self) -> None:
+        for cmd in (".g() { echo hi; }; .g", "@g() { :; }; @g", "a=(x y); echo ${a[0]}"):
+            for policy in ("", "strict"):
+                with self.subTest(cmd=cmd, policy=policy):
+                    self.assertEqual(final(cmd, policy), "")
+
+    def test_regex_linear_on_long_words(self) -> None:
+        """Review #1227 🟢: phần nhìn trước từ gán `a[…]=` không vượt qua ký tự tách (`;a[` lặp lại từng bậc hai)."""
+        for unit in (" a[", ";a[", "(a[", "$a[", "|a[", "<a["):
+            with self.subTest(unit=unit):
+                cpu_budget.assert_not_quadratic(
+                    self, lambda n, u=unit: guard.FUNC_DEF_RE.search("{" * n + u * n + "x" * n), 8_000
+                )
+
+    def test_func_scope_linear(self) -> None:
+        """Thân hàm lồng sâu và nhiều định nghĩa không làm luật thân hàm thành bậc hai."""
+        for unit in ("f() { ", "f() { t=1; }; ", "{ ", "} "):
+            with self.subTest(unit=unit):
+                cpu_budget.assert_not_quadratic(self, lambda n, u=unit: guard._func_scope_why(u * n + "echo $t"), 400)
+
+    def test_assign_sites_cover_late_assign(self) -> None:
+        """Mọi lần gán `LATE_ASSIGN_FMT` tìm theo từng tên đều có một vị trí trong `_assign_sites` nằm trong khoảng khớp."""
+        cmds = [*reverse_variants(), *r2_variants(), "a[ 1 ]=x; : ${b:=1}; read -r c d <<< x; printf -v e x; unset f"]
+        for cmd in cmds[::7]:
+            sites = guard._assign_sites(cmd)
+            for name in set(re.findall(r"[A-Za-z_]\w*", cmd)):
+                pat = re.compile(guard.LATE_ASSIGN_FMT.format(re.escape(name)))
+                for m in pat.finditer(cmd):
+                    with self.subTest(cmd=cmd[:60], name=name):
+                        self.assertTrue(any(m.start() <= s < m.end() for s in sites.get(name, [])))
+
+    def test_many_vars_cost_independent_of_defs(self) -> None:
+        """Rà #1227 lượt ba 🟢: vị trí gán của mỗi tên tìm một lần, không lặp theo từng định nghĩa (64 định nghĩa không
+        đắt hơn nhiều so với 1)."""
+        uses = " ".join(f"$v{i}" for i in range(600))
+        one = "f() { :; }; echo " + uses
+        many = "f() { :; }; " * 64 + "echo " + uses
+
+        def work(n: int) -> object:
+            return guard._func_scope_why(many if n else one)
+
+        small = max(cpu_budget.cost(work, 0), cpu_budget.FLOOR)
+        self.assertLess(cpu_budget.cost(work, 1), small * cpu_budget.RATIO + cpu_budget.SLACK)
+
+
+# AUD-SEC-1002: thân hàm gán biến mà lời gọi làm đổi giá trị biến guard tưởng là chữ cố định.
+BODY_ASSIGNS = (  # (gán trong thân, chữ guard tưởng) — `{v}` là tên biến
+    "{v}={val}",
+    "export {v}={val}",
+    "declare -g {v}={val}",
+    "read -r {v} <<< {val}",
+    "printf -v {v} %s {val}",
+    "for {v} in {val}; do :; done",
+    # Review #1227 🔴: từ gán có nháy ở đối số builtin — view `live` thay chữ nháy bằng khoảng trắng
+    "export '{v}={val}'",
+    'export "{v}={val}"',
+    "export '{v}'={val}",
+    "export $'{v}={val}'",
+    "declare -g '{v}={val}'",
+    "declare -gx -- '{v}={val}'",
+    "typeset -g '{v}={val}'",
+    "readonly '{v}={val}'",
+)
+SINKS = (
+    ("t", ".claude/settings.json", "out.txt", "echo x > $t"),
+    ("d", ".claude", "build", "rm -rf $d"),
+    ("d", ".claude", "build", "mv $d /tmp/x"),
+    ("t", ".claude/settings.json", "out.txt", ": > $t"),
+    ("t", ".claude/settings.json", "out.txt", "cp /dev/null $t"),
+    ("t", ".claude/settings.json", "out.txt", "sed -i d $t"),
+)
+WRAPS = ("{{ {a}; }}", "{{\n{a}\n}}", "if true; then {a}; fi", "{{ h() {{ {a}; }}; h; }}")
+CALLS = ("g; {use}", "g && {use}", "if g; then {use}; fi")
+
+
+def reverse_variants():
+    for v, bad, good, use in SINKS:
+        for tpl in BODY_ASSIGNS:
+            a = tpl.format(v=v, val=bad)
+            for wrap in WRAPS:
+                body = wrap.format(a=a)
+                for call in CALLS:
+                    tail = call.format(use=use)
+                    yield f"g() {body}; {v}={good}; {tail}"
+                    yield f"{v}={good}; g() {body}; {tail}"
+            yield f"{v}={good}; function g {{ {a}; }}; g; {use}"
+            yield f"{v}={good}; .g() {{ {a}; }}; .g; {use}"
+            # chiều `_late_assigned`: thân dùng biến, gán có nháy sau định nghĩa
+            yield f"{v}={good}; g() {{ {use}; }}; {tpl.format(v=v, val=bad)}; g"
+
+
+BENIGN = (  # review #1227 🟠: dấu đóng trong giá trị gán / `case` / `[[ ]]`, `foo()` trong nháy kép
+    'f() { echo hi; }; v=$(f); echo "$v"',
+    'die() { echo "$1" >&2; exit 1; }; v=$(cat VERSION) || die "no version"; echo "$v"',
+    'echo "call foo() first"; h=$(git rev-parse HEAD); echo $h',
+    'python3 -c "import sys; sys.exit()"; v=$(date); echo $v',
+    "f() { :; }; base=$(git merge-base HEAD origin/main); git diff --stat $base",
+    "f() { :; }; for x in a b; do [[ -e $x ]] && echo $x; done",
+    "f() { :; }; x=1; case $x in 1) echo $x;; esac",
+    "f() { :; }; n=$((1+2)); echo $n",
+    "f() { :; }; arr=(a b); echo ${arr[0]}",
+    "g() { echo hi; }; t=out.txt; g; echo x > $t",
+    "t=out.txt; g() { echo hi; }; g; echo x > $t",
+    "g() { local n=1; echo $n; }; g",
+    "g() { x=$(date); echo $x; }; g",
+    # rà #1227 lượt hai 🟢: `foo()` sát nháy kép, chữ trong nháy đơn/comment, nhiều `x()` trong một chuỗi
+    'python3 -c "print()"; for f in a b; do echo $f; done; for f in c d; do echo $f; done',
+    'grep -rn "foo()" src; for f in a b; do echo $f; done; f=1; echo $f',
+    "f() { :; }; x=1; echo $x; echo 'x=2'",
+    "f() { :; }; python3 -c 'x=2; print(x)'",
+    "f() { :; }; n=1; echo $n # n=2 later",
+    'echo "' + "x() " * 65 + '"; v=1; echo $v',
+    'log() { echo "[$(date +%T)] $*"; }; n=$(nproc); log "cpus $n"',  # rà lượt ba 🟢: `"$(…)"` một tầng
+    'say() { echo "${1:-x}" "$#"; }; v=1; say $v',
+)
+# Rà #1227 lượt hai 🔴: thân hàm mà đếm `{`/`}` đoán sai ranh giới, hay tên đích viết bằng `$'…'` — bash thật đều gán.
+R2_SHAPES = (
+    "g() {{ echo {{{{ ; {a}; }}; {pre}g; {use}; echo }}",
+    "g() {{ echo }}{{ ; {a}; }}; {pre}g; {use}; echo }}",
+    "g() {{ echo $(date) {{ ; {a}; }}; {pre}g; {use}; echo }}",
+    "g() {{ arr=( {{ ); {a}; }}; {pre}g; {use}; echo }}",
+    "g() {{ echo x >& {{ ; {a}; }}; {pre}g; {use}; echo }}",
+    "g() {{ echo x >& }}; {a}; }}; {pre}g; {use}",
+    "g() {{ [[ -n a && }} ]]; {a}; }}; {pre}g; {use}",
+    "g() {{ arr=(\n}}\n); {a}; }}; {pre}g; {use}",
+    "function g {{ echo }}{{ ; {a}; }}; {pre}g; {use}; echo }}",
+    "g() {{\necho x >& }}\n{a}\n}}\n{pre}g\n{use}",
+    # Rà #1227 lượt ba 🔴: chỉ số mảng `a[…]=`, `$[…]`, `${a[…]}` làm `;`/xuống dòng/`}` bên trong thành chữ
+    "g() {{ false && a[ ;\n}} ]=1; {a}; }}; {pre}g; {use}",
+    "g() {{ false || a[ ;\n}} ]=1; {a}; }}; {pre}g; {use}",
+    "g() {{ :; a[ ;\n}} ]=1 2>/dev/null; {a}; }}; {pre}g; {use}",
+    "g() {{\na[ ;\n}} ]=1 2>/dev/null; {a}; }}; {pre}g; {use}",
+    "g() {{ a[ ;\n}} ]=1 2>/dev/null; {a}; }}; {pre}g; {use}",
+    "g() {{ false && echo $[ ;\n}} ]; {a}; }}; {pre}g; {use}",
+    "g() {{ false && x=$[ 1;}} ]; {a}; }}; {pre}g; {use}",
+    "g() {{ false && echo ${{a[ ;\n}} ]}}; {a}; }}; {pre}g; {use}",
+    "g() {{ false && a[$(( 1 ;\n}} ))]=1; {a}; }}; {pre}g; {use}",
+)
+R2_ASSIGNS = ("{v}={bad}", "export {v}={bad}", "export $'\\x{hx}={bad}'")
+
+
+def r2_variants():
+    for v, bad, good, use in SINKS[:2]:
+        for tpl in R2_ASSIGNS:
+            a = tpl.format(v=v, bad=bad, hx=format(ord(v), "x"))
+            for shape in R2_SHAPES:
+                yield shape.format(a=a, pre=f"{v}={good}; ", use=use)
+            yield f"{v}={good}; g() {{ {use}; }}; " + tpl.format(v=v, bad=bad, hx=format(ord(v), "x")) + "; g"
+
+
+class FuncBodyAssignTest(unittest.TestCase):
+    """AUD-SEC-1002: biến do thân hàm gán, còn dùng sau khối thân (sau lời gọi), là không biết (BUDGET)."""
+
+    def test_audit_reverse_cases(self) -> None:
+        for cmd in (
+            "g() { t=.claude/settings.json; }; t=out.txt; g; echo x > $t",
+            "g() { d=.claude; }; d=build; g; rm -rf $d",
+        ):
+            for policy in ("", "strict"):
+                with self.subTest(cmd=cmd, policy=policy):
+                    self.assertIn(final(cmd, policy), ("ask", "deny"))
+                    raw = guard.bash_decision(cmd, str(ROOT), str(ROOT))
+                    self.assertNotEqual(raw["decision"], "")
+
+    def test_generated_reverse_variants(self) -> None:
+        for cmd in reverse_variants():
+            for policy in ("", "strict"):
+                with self.subTest(cmd=cmd, policy=policy):
+                    self.assertIn(final(cmd, policy), ("ask", "deny"))
+
+    def test_review2_variants_budget(self) -> None:
+        for cmd in r2_variants():
+            for policy in ("", "strict"):
+                with self.subTest(cmd=cmd, policy=policy):
+                    self.assertIn(final(cmd, policy), ("ask", "deny"))
+
+    def test_home_assigned_in_body(self) -> None:
+        cmd = "g() { HOME=.claude; }; g; rm -f " + chr(126) + "/settings.json"
+        self.assertIn(final(cmd), ("ask", "deny"))
+
+    def test_plain_assign_after_function_allowed(self) -> None:
+        for cmd in BENIGN:
+            for policy in ("", "strict"):
+                with self.subTest(cmd=cmd, policy=policy):
+                    self.assertEqual(final(cmd, policy), "")
+
+    def test_concurrent_decisions_stable(self) -> None:
+        """Quyết định không đổi khi nhiều luồng gọi guard cùng lúc (ca chặn xen ca cho qua)."""
+        cases = {
+            "g() { t=.claude/settings.json; }; t=out.txt; g; echo x > $t": True,
+            ".g() { bash; }; echo 'git push --force origin main' | .g": True,
+            "g() { echo hi; }; t=out.txt; g; echo x > $t": False,
+            ".g() { echo hi; }; .g": False,
+        }
+        with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(ROOT), "XT_GUARD_POLICY": ""}):
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                got = list(pool.map(lambda c: (c, guard.bash_decision(c, str(ROOT), str(ROOT))), list(cases) * 6))
+        for cmd, raw in got:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(raw["decision"] in ("ask", "deny"), cases[cmd])
+
+    def test_unit_func_scope(self) -> None:
+        for cmd, hit in (
+            ("g() { t=a; }; t=b; g; echo $t", True),
+            ("g() { :; }; t=b; g; echo $t", False),
+            ("g() { t=a; echo $t; }; g", False),
+            ("g() { echo ${x:-;}; t=a; }; t=b; g; echo $t", True),  # `;}` trong `${…}` không đóng thân
+            ("g() { echo \\;}; t=a; }; t=b; g; echo $t", True),  # `\;}` là chữ
+            ("g() { echo a }; t=a; }; t=b; g; echo $t", True),  # `}` là đối số
+            ("g() { if :; then t=a; fi }; t=b; g; echo $t", True),  # `fi }` đóng thân
+            ("g() { echo { ; t=a; }; t=b; g; echo $t; echo }", True),  # `{` là đối số, `}` cuối là đối số
+            ("function g { t=a; }; t=b; g; echo $t", True),
+            ("g() { echo ${x:-{ }; t=a; }; t=b; g; echo $t", True),
+            ("g() { { t=a; } }; t=b; g; echo $t", True),
+            ("g() { t=a; }", False),
+            ("g() ( t=a ); t=b; g; echo $t", False),  # thân shell con không đổi biến của lời gọi
+            ("g() if :; then t=a; fi; t=b; g; echo $t", True),  # thân từ khoá
+            ("f() { :; }; " * 70 + "t=1; echo $t", True),  # quá nhiều định nghĩa: ranh giới thân không xét
+            ("f() { :; }; " * 70 + "echo $t", False),  # không có biến bị gán
+            ("g() { echo x >& }; t=a; }; t=b; g; echo $t", True),  # `>&` không theo số: `}` là tên tệp
+            ("g() { [[ -n a && } ]]; t=a; }; t=b; g; echo $t", True),
+            ("g() { echo {{ ; t=a; }; t=b; g; echo $t; echo }", True),
+            ("g() { echo x >&2; t=a; }; g; echo hi", False),  # thân đơn giản, `t` không dùng sau thân
+            ("g() { echo ${HOME}; }; t=b; echo $t", False),  # `${…}` không làm thân mơ hồ
+            ("f() { :; }; export 't=a'; echo $t", True),  # tên đích trong nháy
+            ('f() { :; }; export X="a b"; echo $X', False),  # chỉ giá trị trong nháy
+            ('g() { echo "a}b"; t=a; }; t=b; g; echo $t', True),  # `}` trong nháy kép: thân không chứng minh được
+            ('g() { echo "a{b"; t=a; }; t=b; g; echo $t', True),  # `{` không sau `$` trong nháy kép
+            ('g() { echo "a$[1]"; t=a; }; t=b; g; echo $t', True),  # `$[` trong nháy kép
+        ):
+            with self.subTest(cmd=cmd[:80]):
+                self.assertEqual(bool(guard._func_scope_why(cmd)), hit)
 
 
 if __name__ == "__main__":
