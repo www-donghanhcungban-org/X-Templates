@@ -64,10 +64,13 @@ CODES: Mapping[str, Code] = MappingProxyType(
 LOOP_OK = frozenset({"continue", "done", "inactive"})
 LOOP_CODES = {"verify": "XT-LOOP-VERIFY", "budget": "XT-LOOP-BUDGET"}  # verdict khác (cả lạ) → XT-LOOP-BLOCKED
 # Chữ ký lỗi mạng trong stderr của gh: không tới được máy chủ hoặc máy chủ quá tải — không phải "không có/không cho".
+# Có ranh giới từ ("runtime out", "HTTP 5000" không khớp) và chỉ áp lên phần stderr (`GH_STDERR_RE`), không áp lên lời của xt.py.
 NETWORK_RE = re.compile(
-    r"(?i)error connecting|could not resolve|connection (?:refused|reset|timed out)|network is unreachable|"
-    r"timed? ?out|tls handshake|temporary failure|no such host|HTTP (?:5\d\d|429)|rate limit|unexpected EOF"
+    r"(?i)\b(?:error connecting|could not resolve|connection (?:refused|reset|timed out)|network is unreachable|"
+    r"timed? ?out|tls handshake|temporary failure|no such host|HTTP (?:5\d\d|429)|rate limit|unexpected EOF)\b"
 )
+# PrInputError của xt.py ghép `gh <lệnh> lỗi: <stderr>`; tách ở "lỗi:" đầu tiên sau lệnh.
+GH_STDERR_RE = re.compile(r"^gh .+? lỗi: (?P<stderr>.*)$", re.DOTALL)
 
 
 def _visible(ch: str) -> str:
@@ -155,7 +158,10 @@ def backend_code(exc: BaseException, via_backend: bool) -> str:
     if not via_backend:
         return "XT-INPUT-INVALID"
     cause = exc.__cause__
-    if isinstance(cause, (subprocess.TimeoutExpired, TimeoutError, ConnectionError)) or NETWORK_RE.search(str(exc)):
+    gh = GH_STDERR_RE.match(str(exc))
+    if isinstance(cause, (subprocess.TimeoutExpired, TimeoutError, ConnectionError)) or (
+        gh is not None and NETWORK_RE.search(gh["stderr"])
+    ):
         return "XT-BACKEND-UNAVAILABLE"
     return "XT-BACKEND-MISSING" if isinstance(cause, OSError) else "XT-BACKEND-REJECTED"
 
