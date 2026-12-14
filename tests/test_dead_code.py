@@ -465,6 +465,18 @@ class EdgeTest(unittest.TestCase):
         inv = dc.scan(repo)
         self.assertEqual([c.status for c in inv.candidates], [dc.SAFE])
 
+    def test_worktree_copies_are_not_text_sources(self) -> None:
+        """AUD-HAR-1037: `.claude/worktrees/` (bị gitignore) không được là nơi tham chiếu, kết quả không đổi theo cây cục bộ."""
+        files = {
+            "scripts/xt_a.py": "def lone():\n    return 1\n",
+            ".claude/skills/x.md": "không nhắc tên nào\n",
+        }
+        clean = dc.scan(make_repo(self, files))
+        dirty = make_repo(self, {**files, ".claude/worktrees/agent-1/NOTE.md": "gọi lone() ở đây\n"})
+        self.assertEqual(list(dc.text_files(dirty)), [".claude/skills/x.md"])
+        self.assertEqual(dc.scan(dirty), clean)
+        self.assertEqual([c.status for c in clean.candidates], [dc.SAFE])
+
     def test_unparsable_production_file_is_reported_by_graph_not_crash(self) -> None:
         repo = make_repo(self, {"scripts/xt_a.py": "def lone():\n    return 1\n", "scripts/xt_bad.py": "def (:\n"})
         inv = dc.scan(repo)

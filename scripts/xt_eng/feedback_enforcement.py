@@ -12,7 +12,7 @@ không phải 🔴/🟠 `đã sửa` hay lệch mức (FE005), ID test không t�
 `skip`/`expectedFailure` (FE007), bằng chứng thiếu lệnh/exit hay không nhắc cả hai test (FE008), dữ liệu chưa qua `redact`
 (FE009), cách gỡ bản sửa sai dạng hay không khớp đúng một chỗ (FE010), quá ít lớp (FE011), khối không đúng dạng chính tắc
 (FE012). `run` chạy regression + đối chứng thật (FE021, FE023). `revert` sao chép cây vào thư mục tạm, gỡ bản sửa theo
-`Gỡ sửa` rồi chạy lại: regression phải đỏ do assertion, đối chứng phải còn xanh (FE022, FE023)."""
+`Gỡ sửa` rồi chạy lại: regression phải đỏ do assertion, đối chứng phải còn xanh (FE022, FE023); lỗi dựng bản sao tạm (hết chỗ, tệp không đọc được, đích thoát khỏi thư mục tạm) là FE024."""
 
 from __future__ import annotations
 
@@ -61,7 +61,7 @@ HEAD_RE: Final = re.compile(r"^## (ENF-\d{3}) · (\S+)$")
 LINE_RE: Final = re.compile(r"^- ([^:]+): (.*)$")
 LEDGER_RE: Final = re.compile(r"^\| (AUD-[A-Z0-9]+-\d+) \| (\S+) \| ([^|]+?) \|", re.M)
 EVIDENCE_RE: Final = re.compile(r"`([^`]+)` → exit (\d+)")
-RESULT_RE: Final = re.compile(r"^(FAIL|ERROR): (\w+) ", re.M)
+RESULT_RE: Final = re.compile(r"^(FAIL|ERROR): (.+)$", re.M)
 NOT_GREEN_RE: Final = re.compile(r"skipped=|expected failures=|unexpected successes=")
 COPY_ALWAYS: Final = "tests"
 SKIP_COPY: Final = frozenset((".git", "node_modules"))
@@ -340,17 +340,51 @@ def run_green(root: Path, rec: Record, redact: Redact, timeout: int = TIMEOUT) -
     return []
 
 
-def _clone(root: Path, dest: Path, copy: frozenset[str]) -> None:
-    """Cây thử: mục trong `copy` (thư mục hay tệp) chép thật, mọi mục khác (trừ `.git`) là liên kết về bản gốc."""
-    for entry in root.iterdir():
-        if entry.name in SKIP_COPY:
-            continue
-        if entry.name not in copy:
-            (dest / entry.name).symlink_to(entry)
-        elif entry.is_dir():
-            shutil.copytree(entry, dest / entry.name, symlinks=True, ignore=shutil.ignore_patterns("__pycache__"))
-        else:
-            shutil.copy2(entry, dest / entry.name)
+def _link_siblings(src: Path, dst: Path, skip: frozenset[str]) -> None:
+    for entry in src.iterdir():
+        if entry.name not in skip:
+            (dst / entry.name).symlink_to(entry)
+
+
+def _clone(root: Path, dest: Path, target: PurePosixPath) -> None:
+    """Cây thử (AUD-HAR-1038): chỉ `tests` và tệp đích `target` được chép thật; thư mục dọc đường tới tệp là thư mục
+    thật chứa liên kết về anh em của nó; mọi mục còn lại (trừ `.git`) là liên kết về bản gốc. Không chép cả thư mục cấp gốc
+    (vd `.claude/worktrees`). Lỗi I/O ném ra cho người gọi (`OSError`, gồm `shutil.Error`)."""
+    shutil.copytree(root / COPY_ALWAYS, dest / COPY_ALWAYS, symlinks=True, ignore=shutil.ignore_patterns("__pycache__"))
+    walk = target.parts if target.parts[0] != COPY_ALWAYS else ()  # đích trong `tests` đã nằm trong bản chép
+    src, dst, skip = root, dest, SKIP_COPY | {COPY_ALWAYS}
+    for part in walk[:-1]:
+        _link_siblings(src, dst, skip | {part})
+        src, dst, skip = src / part, dst / part, frozenset()
+        dst.mkdir()
+    _link_siblings(src, dst, skip | set(walk[-1:]))
+    for name in walk[-1:]:
+        shutil.copy2(src / name, dst / name)
+
+
+def _write_reverted(root: Path, dest: Path, spec: tuple[str, str, str]) -> None:
+    """Dựng cây thử rồi ghi bản đã gỡ sửa; đích phải nằm trong `dest` sau khi giải liên kết (AUD-HAR-1040), không thì
+    `ValueError`. Gỡ liên kết trước khi ghi để không bao giờ ghi xuyên về bản gốc."""
+    path, old, new = spec
+    _clone(root, dest, PurePosixPath(path))
+    target = dest / path
+    if not target.resolve().is_relative_to(dest.resolve()):
+        raise ValueError("đường dẫn đích thoát ra ngoài thư mục tạm")
+    changed = target.read_text(encoding="utf-8").replace(old, new)
+    target.unlink()
+    target.write_text(changed, encoding="utf-8")
+
+
+def _revert_verdict(rec: Record, output: str, redact: Redact) -> list[Finding]:
+    """Regression phải đỏ do assertion; mọi kết quả đỏ khác (đối chứng, `setUpClass`, lỗi import) làm đối chứng hỏng."""
+    reg = rec.fields["regression"]
+    results = RESULT_RE.findall(output)
+    red = [desc for kind, desc in results if kind == "FAIL" and f"({reg})" in desc]
+    if not red:
+        return [Finding("FE022", rec.id, f"gỡ sửa mà regression không đỏ do assertion: {_tail(output, redact)}")]
+    if len(results) > len(red):
+        return [Finding("FE022", rec.id, "gỡ sửa làm đối chứng đỏ: đối chứng không tách được ca hợp lệ")]
+    return []
 
 
 def run_revert(root: Path, rec: Record, redact: Redact, timeout: int = TIMEOUT) -> list[Finding]:
@@ -358,24 +392,15 @@ def run_revert(root: Path, rec: Record, redact: Redact, timeout: int = TIMEOUT) 
     spec = parse_revert(rec.fields["revert"])
     if spec is None:
         return [Finding("FE010", rec.id, "Gỡ sửa sai dạng")]
-    path, old, new = spec
-    reg, ctl = rec.fields["regression"], rec.fields["control"]
     with tempfile.TemporaryDirectory(prefix="xt-enf-") as tmp:
-        dest = Path(tmp)
-        _clone(root, dest, frozenset({COPY_ALWAYS, PurePosixPath(path).parts[0]}))
-        target = dest / path
-        changed = target.read_text(encoding="utf-8").replace(old, new)
-        target.unlink()  # liên kết trong bản chép: gỡ liên kết rồi ghi tệp thường, không ghi xuyên về bản gốc
-        target.write_text(changed, encoding="utf-8")
-        out = run_unittest(dest, [reg, ctl], timeout)
+        try:
+            _write_reverted(root, Path(tmp), spec)
+        except (OSError, ValueError) as exc:  # `shutil.Error` là con của `OSError`; ValueError gồm UnicodeDecodeError
+            return [Finding("FE024", rec.id, redact(f"không dựng được bản sao tạm: {one_line(str(exc))}"))]
+        out = run_unittest(Path(tmp), [rec.fields["regression"], rec.fields["control"]], timeout)
     if out.timed_out:
         return [Finding("FE023", rec.id, f"quá {timeout}s")]
-    results = {(kind, name) for kind, name in RESULT_RE.findall(out.output)}
-    if ("FAIL", reg.rsplit(".", 1)[1]) not in results:
-        return [Finding("FE022", rec.id, f"gỡ sửa mà regression không đỏ do assertion: {_tail(out.output, redact)}")]
-    if any(name == ctl.rsplit(".", 1)[1] for _, name in results):
-        return [Finding("FE022", rec.id, "gỡ sửa làm đối chứng đỏ: đối chứng không tách được ca hợp lệ")]
-    return []
+    return _revert_verdict(rec, out.output, redact)
 
 
 def _select(records: Sequence[Record], only: Sequence[str]) -> list[Record]:

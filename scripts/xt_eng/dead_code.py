@@ -53,6 +53,9 @@ from xt_eng import typecheck_scope as ts
 SCHEMA: Final = 1
 TEST_ROOTS: Final = ("tests", "tests_e2e")
 TEXT_GLOBS: Final = ("xt.yaml", ".github/**/*.yml", ".claude/settings.json", "scripts/*.sh", ".claude/**/*.md")
+UNTRACKED_DIRS: Final = (
+    (".claude", "worktrees"),
+)  # bị gitignore: bản sao cục bộ, không phải nguồn tham chiếu (AUD-HAR-1037)
 SAFE: Final = "safe"
 DYNAMIC_RISK: Final = "dynamic-risk"
 TEST_ONLY: Final = "test-only"
@@ -256,6 +259,9 @@ def text_files(repo: Path) -> dict[str, str]:
     out: dict[str, str] = {}
     for pattern in TEXT_GLOBS:
         for path in sorted(repo.glob(pattern)):
+            parts = path.relative_to(repo).parts
+            if any(parts[: len(skip)] == skip for skip in UNTRACKED_DIRS):
+                continue
             try:
                 out[path.relative_to(repo).as_posix()] = path.read_text(encoding="utf-8", errors="replace")
             except OSError:
