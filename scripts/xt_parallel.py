@@ -94,6 +94,8 @@ def in_scope(path: str, scope: str) -> bool:
     """`path` (đường từ gốc repo) nằm trong một mục `files:`: trùng, dưới thư mục, glob từng đoạn (tên trùng chữ thắng
     glob — thư mục `[id]`), `**` = 0…n đoạn, `.` = cả repo. So chuỗi đường dẫn git thấy — không theo symlink."""
     segs = posixpath.normpath(scope.strip() or ".").split("/")
+    # `**/**` = `**`: gộp để mẫu lặp `**` không đệ quy sâu/bùng tổ hợp (AUD-HAR-1050)
+    segs = [s for i, s in enumerate(segs) if not (s == "**" and i and segs[i - 1] == "**")]
     return segs == ["."] or _match(path.split("/"), segs)
 
 

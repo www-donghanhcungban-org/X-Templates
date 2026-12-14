@@ -6,6 +6,7 @@ tuyệt đối; chạy hai lần cho cùng kết quả."""
 
 from __future__ import annotations
 
+import ast
 import contextlib
 import copy
 import hashlib
@@ -18,7 +19,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -385,6 +386,30 @@ class ManifestTest(RepoCase):
         self.assertEqual(ren["notes"]["renamed"], [["scripts/b.py", "scripts/b2.py"]])
         self.assertEqual({lb["path"] for lb in ren["labels"] if lb["need"] == "full"}, {"scripts/b.py"})
         self.assertNotIn("bytes_text", json.dumps(self.labels))
+
+    def test_ref_labels_keep_symbol_order_not_start_order(self) -> None:
+        """AUD-HAR-1049: nhãn caller theo `path::symbol` (rồi `start`) như bộ P1 đã ghim, không theo `(path, start)`."""
+
+        def blk(path: str, symbol: str, start: int) -> bk.Block:
+            return bk.Block(path, symbol, "function", start, start + 5, start + 3, 1, 2, 1, ast.Pass())
+
+        users = [blk("m.py", "zeta", 10), blk("m.py", "alpha", 50), blk("m.py", "C.v", 70), blk("m.py", "C.v", 60)]
+        by_ident = {b.ident: b for b in users}
+
+        class FakeRepo:
+            def refs(self, sha: str) -> dict[str, list[tuple[str, int]]]:
+                return {"target": sorted(by_ident)}  # đúng thứ tự `(path, start)` của `Repo.refs`
+
+            def block(self, sha: str, ident: tuple[str, int]) -> bk.Block:
+                return by_ident[ident]
+
+        target = blk("lib.py", "target", 0)
+        picked = rv.Picked("fix", rv.Commit("c", ("p",), 0), {}, [target], [], "lib.py", {"refs_skipped": []})
+        with mock.patch.object(rv, "REF_CAP", 10):
+            rv.add_refs(cast(rv.Repo, FakeRepo()), picked)
+        self.assertEqual(
+            [(b.symbol, b.start) for b, _ in picked.refs], [("C.v", 60), ("C.v", 70), ("alpha", 50), ("zeta", 10)]
+        )
 
     def test_groups_and_splits(self) -> None:
         group = {t["id"]: t["group"] for t in self.tasks["tasks"]}

@@ -64,10 +64,11 @@ CODES: Mapping[str, Code] = MappingProxyType(
 LOOP_OK = frozenset({"continue", "done", "inactive"})
 LOOP_CODES = {"verify": "XT-LOOP-VERIFY", "budget": "XT-LOOP-BUDGET"}  # verdict khác (cả lạ) → XT-LOOP-BLOCKED
 # Chữ ký lỗi mạng trong stderr của gh: không tới được máy chủ hoặc máy chủ quá tải — không phải "không có/không cho".
-# Có ranh giới từ ("runtime out", "HTTP 5000" không khớp) và chỉ áp lên phần stderr (`GH_STDERR_RE`), không áp lên lời của xt.py.
+# Có ranh giới từ tính cả gạch nối ("runtime out", "HTTP 5000", "fix-timeout-xyz" không khớp) và chỉ áp lên phần stderr
+# (`GH_STDERR_RE`), không áp lên lời của xt.py.
 NETWORK_RE = re.compile(
-    r"(?i)\b(?:error connecting|could not resolve|connection (?:refused|reset|timed out)|network is unreachable|"
-    r"timed? ?out|tls handshake|temporary failure|no such host|HTTP (?:5\d\d|429)|rate limit|unexpected EOF)\b"
+    r"(?i)(?<![\w-])(?:error connecting|could not resolve|connection (?:refused|reset|timed out)|network is unreachable|"
+    r"timed? ?out|tls handshake|temporary failure|no such host|HTTP (?:5\d\d|429)|rate limit|unexpected EOF)(?![\w-])"
 )
 # PrInputError của xt.py ghép `gh <lệnh> lỗi: <stderr>`; tách ở "lỗi:" đầu tiên sau lệnh.
 GH_STDERR_RE = re.compile(r"^gh .+? lỗi: (?P<stderr>.*)$", re.DOTALL)

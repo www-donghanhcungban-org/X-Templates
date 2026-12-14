@@ -25,6 +25,8 @@ DEFS: Final = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
 # Không theo symlink, không mở FIFO/thiết bị làm treo tiến trình: `O_NOFOLLOW` + `O_NONBLOCK`, rồi kiểm lại bằng fstat.
 DIR_FD_OK: Final = os.open in os.supports_dir_fd  # có `openat`: mở từng thành phần không theo symlink
 OPEN_FLAGS: Final = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+# Thư mục trên đường chỉ cần quyền đi qua (x): `O_PATH` (Linux) không đòi quyền đọc; nền không có thì như cũ `O_RDONLY`.
+DIR_FLAGS: Final = getattr(os, "O_PATH", os.O_RDONLY) | os.O_DIRECTORY
 
 
 @dataclass(frozen=True)
@@ -148,10 +150,10 @@ def _open_under(root: Path, rel: str) -> int | None:
     if not DIR_FD_OK:
         return None
     *dirs, name = rel.split("/")
-    cur = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+    cur = os.open(root, DIR_FLAGS)
     try:
         for part in dirs:
-            nxt = os.open(part, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0), dir_fd=cur)
+            nxt = os.open(part, DIR_FLAGS | getattr(os, "O_NOFOLLOW", 0), dir_fd=cur)
             os.close(cur)
             cur = nxt
         return os.open(name, OPEN_FLAGS, dir_fd=cur)

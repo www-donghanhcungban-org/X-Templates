@@ -128,6 +128,15 @@ class LimitTest(unittest.TestCase):
         env = dg.envelope(items, CLEAN)
         self.assertEqual((len(env["errors"]), env["truncated"], env["omitted"]), (dg.MAX_ERRORS, True, 7))
 
+    def test_byte_cap_is_inclusive(self):
+        """AUD-HAR-1050: khối đúng bằng `MAX_BYTES` được giữ; một byte hơn thì bỏ (đột biến `>`→`>=` đỏ)."""
+        item = dg.diag("XT-CHECK-FINDING", "a", "e", "a")
+        size = len(json.dumps(dg.head([item], [], 0), ensure_ascii=False).encode("utf-8")) + 16
+        cost = len(json.dumps(dg._clean_item(item, lambda s: s), ensure_ascii=False).encode("utf-8")) + 2
+        for cap, kept in ((size + cost, 1), (size + cost - 1, 0)):
+            with self.subTest(cap=cap), unittest.mock.patch.object(dg, "MAX_BYTES", cap):
+                self.assertEqual(len(dg.envelope([item], lambda s: s)["errors"]), kept)
+
     def test_byte_cap_holds_with_largest_fields(self):
         wide = "€" * (dg.MAX_FIELD * 2)  # 3 byte UTF-8 mỗi ký tự, cắt về MAX_FIELD
         items = [dg.diag("XT-CHECK-FINDING", wide, wide, wide, wide, wide) for _ in range(dg.MAX_ERRORS)]
@@ -177,6 +186,12 @@ class BackendCodeTest(unittest.TestCase):
             (self.err("gh api x lỗi: HTTP 502 (https://api.github.com/x)"), "XT-BACKEND-UNAVAILABLE"),
             (self.err("gh api x lỗi: HTTP 429"), "XT-BACKEND-UNAVAILABLE"),
             (self.err("gh api x lỗi: lỗi: timed out"), "XT-BACKEND-UNAVAILABLE"),  # chỉ tách ở "lỗi:" đầu tiên
+            # AUD-HAR-1050: gạch nối là một phần tên (nhánh/SHA), không là ranh giới chữ ký mạng
+            (self.err("gh api x lỗi: No commit found for SHA: fix-timeout-xyz (HTTP 422)"), "XT-BACKEND-REJECTED"),
+            (self.err("gh pr list lỗi: HTTP 404: Not Found head=o:fix-timeout"), "XT-BACKEND-REJECTED"),
+            (self.err("gh api x lỗi: rate-limit-fix not found"), "XT-BACKEND-REJECTED"),
+            # tách lười ở "lỗi:" đầu tiên: chữ ký trước "lỗi:" thứ hai vẫn thuộc stderr (đột biến `.+` cắt mất nó)
+            (self.err("gh api x lỗi: timed out; lỗi: thử lại"), "XT-BACKEND-UNAVAILABLE"),
         )
         for exc, want in cases:
             with self.subTest(msg=str(exc)):

@@ -162,6 +162,24 @@ class PackTest(PackBase):
         self.assertEqual(len({h.rec.ident for h in lex.hits}), len(lex.hits))
         self.assertEqual(len([h for h in lex.hits if h.rec.key == "scripts/prop.py::Thing.value"]), 2)
 
+    def test_with_neighbours_dedups_by_ident_not_key(self) -> None:
+        """AUD-HAR-1050: hit chỉ có getter; setter cùng `key` khác `start` ở tệp lân cận vẫn được ghép (đột biến `.key` đỏ),
+        còn getter đã có thì không lặp."""
+        self.put("scripts/prop.py", PROP_PY)
+        idx = ix.build(self.root)
+        lex = sr.lexical(idx, "value new", 20, "bm25").hits
+        getter = [h for h in lex if h.rec.key == "scripts/prop.py::Thing.value" and h.rec.line0 == 2]
+        self.assertEqual(len(getter), 1)
+        out = pack.with_neighbours(
+            idx, "value new", getter, lambda seeds: {"scripts/prop.py": "cạnh"}, "append", "bm25"
+        )
+        got = [(h.rec.key, h.rec.line0) for h in out if h.rec.path == "scripts/prop.py"]
+        self.assertEqual(
+            sorted(got),
+            [("scripts/prop.py::Thing", 1), ("scripts/prop.py::Thing.value", 2), ("scripts/prop.py::Thing.value", 6)],
+        )
+        self.assertIs(out[0], getter[0])
+
     def test_neighbour_with_same_key_as_a_hit_is_not_dropped(self) -> None:
         self.put("scripts/prop.py", PROP_PY)
         idx = ix.build(self.root)
@@ -283,6 +301,18 @@ class FallbackTest(PackBase):
         with mock.patch.object(pack.ix, "build", side_effect=OSError("boom")):
             obj = self.run_pack()
         self.assertEqual((obj["status"], obj["fallback_reason"]), ("fallback", "lỗi khi truy xuất: OSError"))
+
+    def test_deep_files_glob_never_raises(self) -> None:
+        """AUD-HAR-1050: `files:` lồng 1200 `**` (gộp thành một) hay 600 cặp `**/x` không làm `retrieval_for` ném;
+        đệ quy còn sót (nếu có) thành `fallback`, không văng ra."""
+        repeated = self.run_pack({"text": "parse", "gate": "", "files": ["/".join(["**"] * 1200)]})
+        self.assertEqual(repeated["status"], "ok")
+        self.assertTrue(pack.declared("scripts/b.py", ["/".join(["**"] * 1200)]))
+        alternating = self.run_pack({"text": "parse", "gate": "", "files": ["/".join(["**", "x"] * 600)]})
+        self.assertEqual(alternating["status"], "ok")
+        with mock.patch.object(pack, "in_scope", side_effect=RecursionError):
+            obj = self.run_pack()
+        self.assertEqual((obj["status"], obj["fallback_reason"]), ("fallback", "lỗi khi truy xuất: RecursionError"))
 
     def test_git_unavailable_gives_no_snapshot(self) -> None:
         with mock.patch.object(pack.subprocess, "run", side_effect=OSError):
