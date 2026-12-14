@@ -11567,6 +11567,8 @@ class GuardFuncScopeTest(unittest.TestCase):
         "d=build; for i in 1 2; do rm -rf $d; d=.claude; done",  # AUD-SEC-1003: gán lại sau lần dùng trong vòng
         "t=out.txt; while true; do echo x > $t; t=.claude/settings.json; done",
         "t=out.txt; for i in 1 2; do echo x > $t; g() { t=.claude/settings.json; }; g; done",
+        "hash -p /usr/bin/rm cat; cat .claude/settings.json",  # AUD-SEC-1004
+        "g(){ read -at < p; }; t=out.txt; g; echo x > $t",  # AUD-SEC-1005
     )
     ALLOW = (
         "g() { echo hi; }; g",

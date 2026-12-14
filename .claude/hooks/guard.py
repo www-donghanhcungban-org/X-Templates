@@ -2968,6 +2968,7 @@ def _allowlist_why(cmd: str, root: str = "", cwd: Optional[str] = None) -> str:
     why = why or _array_arg_why(cmd) or _script_run_why(cmd) or _reuse_live_why(cmd) or _fd_script_why(cmd)
     why = why or _home_dyn_why(cmd) or _run_named_why(cmd) or _implicit_load_why(cmd) or _patch_file_why(cmd)
     why = why or _prefix_why(cmd) or _nested_quote_why(cmd) or _func_scope_why(cmd)  # P0 lát 4; AUD-SEC-750/660/661
+    why = why or _hash_why(cmd)  # AUD-SEC-1004
     why = why or _prod_decided_bash_why(cmd)  # AUD-SEC-641
     why = why or _set_positional_why(cmd) or _autocorrect_lookup_why(cmd)  # AUD-SEC-731/681
     why = why or _opaque_value_why(cmd, root, cwd) or _trap_assign_why(cmd)  # D-502: AUD-SEC-821/822/823/830
@@ -2976,6 +2977,25 @@ def _allowlist_why(cmd: str, root: str = "", cwd: Optional[str] = None) -> str:
     # AUD-SEC-612 (đích chuyển hướng ghi có thay lệnh trần dính chữ) nay do `_opaque_value_why` (D-503) bắt: mọi đích ghi
     # có thay lệnh là giá trị mờ → BUDGET; test AUD-SEC-612 vẫn ghim hành vi.
     return why or _git_cfg_env_why(cmd, root, cwd) or _ruled_word_why(cmd)
+
+
+# AUD-SEC-1004 (D-611): `hash -p ĐƯỜNG TÊN` trỏ TÊN sang chương trình khác trong cùng shell. Danh sách đóng: `hash` chỉ
+# qua khi mọi đối số là cờ `-[dlrt]+`/`--` hay tên trơn không `/`; chữ `hash` mà lệnh không tách được → không biết.
+HASH_WORD_RE = re.compile(r"(?<![\w-])hash(?![\w-])")
+HASH_ARG_OK_RE = re.compile(r"-[dlrt]+|--|[A-Za-z0-9_.+:@%,][A-Za-z0-9_.+:@%,=-]*")
+HASH_WHY = (
+    "`hash` có đường dẫn hay cờ ngoài `-d`/`-l`/`-r`/`-t` (`hash -p ĐƯỜNG TÊN` trỏ lại tên lệnh, AUD-SEC-1004) — guard"
+    " không theo được tên lệnh sau đó; viết lại: gọi chương trình bằng đường dẫn đầy đủ"
+)
+
+
+def _hash_why(cmd: str) -> str:
+    if not HASH_WORD_RE.search(re.sub(r"\\\n|['\"\\]", "", expand_ansi_c(cmd))):
+        return ""
+    argvs = _ifs_argvs(cmd)
+    heads = [_ifs_head(s) for a in argvs or [] for s in _brace_segments(a)]
+    bad = any(h == "hash" and not all(map(HASH_ARG_OK_RE.fullmatch, args)) for h, args in heads)
+    return HASH_WHY if argvs is None or bad else ""
 
 
 # AUD-SEC-660/661 (D-415): thân hàm được quét lúc định nghĩa, với bảng biến lúc đó — biến gán sau (trước lời gọi) không
@@ -3000,7 +3020,7 @@ def _assigned_used(sites: Dict[str, List[int]], at: int, last: Dict[str, int], c
     """Có biến gán sau `at` mà còn dùng sau đó (`close` None) hay gán trong `[at, close)` mà dùng sau `close`. `sites`:
     tên → vị trí các lần gán, dựng một lần cho mọi định nghĩa (rà #1227 lượt ba: không quét lại theo từng định nghĩa)."""
     for name, use in last.items():
-        pos = sites.get(name, [])
+        pos = _named(sites, name)
         k = bisect.bisect_left(pos, at)
         if k < len(pos) and (pos[k] < use if close is None else use > close and pos[k] < close):
             return True
@@ -3042,19 +3062,32 @@ def _body_assigned(view: _CodeView, live: str, bare: str) -> bool:
 # `${X:=…}`), `for`/`select X`, mọi từ sau builtin gán trong cùng lệnh đơn (vị trí của từ, không của builtin).
 ASSIGN_SITE_RE = re.compile(
     r"(?<![\w$])([A-Za-z_]\w*)(?:\[|[+:]?=)|(?<![\w$])(?:for|select)\s+([A-Za-z_]\w*)"
-    r"|(?:read|export|declare|typeset|local|readonly|mapfile|readarray|getopts|unset|-v)\b([^;&|\n]*)"
+    r"|(?:(?:read|export|declare|typeset|local|readonly|mapfile|readarray|getopts|unset|wait)\b|(?=-v))([^;&|\n]*)"
 )
-SITE_WORD_RE = re.compile(r"(?<![\w$])[A-Za-z_]\w*")
+# AUD-SEC-1005 (D-611): tên đích dính cụm option (`read -at`, `printf -vt`, `wait -pt`) là một đuôi của cụm — ghi mọi
+# đuôi bắt đầu bằng chữ cái/`_`; cụm dài hơn `CLUSTER_MAX` → `*` (mọi tên, `_named`).
+SITE_WORD_RE = re.compile(r"(?<![\w$])(?:-(\w+)|([A-Za-z_]\w*))")
+CLUSTER_MAX = 64
 
 
 def _assign_sites(live: str) -> Dict[str, List[int]]:
     sites: Dict[str, List[int]] = {}
     for m in ASSIGN_SITE_RE.finditer(live):
-        group = 1 if m[1] else 2 if m[2] else 3
-        found = SITE_WORD_RE.finditer(live, m.start(3), m.end(3)) if group == 3 else (m,)
-        for w in found:
-            sites.setdefault(w[group if group < 3 else 0], []).append(w.start(group if group < 3 else 0))
+        if m[3] is None:
+            k = 1 if m[1] else 2
+            sites.setdefault(m[k], []).append(m.start(k))
+            continue
+        for w in SITE_WORD_RE.finditer(live, m.start(3), m.end(3)):
+            word = w[1] or w[2]
+            tails = [word] if w[2] else ["*"] if len(word) > CLUSTER_MAX else [word[i:] for i in range(len(word))]
+            for name in (t for t in tails if not t[0].isdigit()):
+                sites.setdefault(name, []).append(w.start())
     return sites
+
+
+def _named(sites: Dict[str, List[int]], name: str) -> List[int]:
+    wild = sites.get("*", [])
+    return sorted(sites.get(name, []) + wild) if wild else sites.get(name, [])
 
 
 FUNC_DEFS_MAX = 64  # quá số định nghĩa này: không biết (giữ chi phí tuyến tính theo độ dài lệnh)
@@ -3151,7 +3184,7 @@ def _loop_late(
         return True
     definite = _loop_definite(bare, lp)
     for name, use in uses.items():
-        pos = sites.get(name, [])
+        pos = _named(sites, name)
         k, j = bisect.bisect_left(pos, lo), bisect.bisect_right(pos, use)
         if j < len(pos) and pos[j] < hi:
             return True
@@ -3189,7 +3222,8 @@ FUNC_TILDE_RE = re.compile(r"(?<![\w/.-])~")
 # `unset`: biến rỗng đổi đích `"$d/"` thành `/`), biến vòng `for X`/`select X`.
 LATE_ASSIGN_FMT = (
     r"(?<![\w$]){0}(?:\[[^\]]*\])?[+:]?=|(?<![\w$])(?:for|select)\s+{0}\b"
-    r"|(?:read|export|declare|typeset|local|readonly|mapfile|readarray|getopts|unset|-v)\b[^;&|\n]*(?<![\w$]){0}\b"
+    r"|(?:(?:read|export|declare|typeset|local|readonly|mapfile|readarray|getopts|unset|wait)\b|(?=-v))"
+    r"[^;&|\n]*(?<![\w$])(?:-\w*)?{0}\b"  # AUD-SEC-1005: tên dính cụm option (`read -at`)
 )
 
 
@@ -3331,9 +3365,13 @@ def _name_slots(head: str, plain: List[str]) -> List[str]:
     """Từ ở vị trí tên đích của builtin ghi biến: `getopts` từ thứ hai; `read`/`mapfile` bỏ giá trị cờ."""
     if head == "getopts":
         return plain[2:3]
+    if head == "wait":  # AUD-SEC-1005: chỉ `-p TÊN`/`-pTÊN`; đối số vị trí là PID (`wait "$pid"`)
+        return _opt_targets(plain[1:], "p", "p", False)
     vals = READ_VALUE_FLAGS if head == "read" else MAPFILE_VALUE_FLAGS if head in ("mapfile", "readarray") else ""
     flag_value = [bool(vals) and p[:1] == "-" and p != "--" and p[-1:] in vals for p in plain]
-    return [a for a, v in zip(plain[1:], flag_value) if a[:1] != "-" and not v]
+    takes, names, _ = IFS_OPT_TARGETS.get(head, ("", "", False))  # AUD-SEC-1005: `read -at`, `wait -pt`
+    dashed = [x for p in plain[1:] if p[:1] == "-" for x in _cluster_target(p, iter(()), takes + names, names)]
+    return [a for a, v in zip(plain[1:], flag_value) if a[:1] != "-" and not v] + [x for x in dashed if x]
 
 
 def _opaque_names(cmds: List[Tuple[List[str], List[str]]], weak: bool = False, ref: bool = False) -> Set[str]:
@@ -3868,7 +3906,7 @@ def _weak_seeds(seg: List[str], ref: bool = False) -> Set[str]:
     if head in ("for", "select") and k + 1 < len(raw):
         lits = all(not re.search(r"[$`]", t) or FOR_ARRAY_RE.fullmatch(t) for t in raw[k + 3 :])
         return set() if head == "for" and lits else {raw[k + 1]}
-    if head in ("read", "mapfile", "readarray", "getopts"):
+    if head in ("read", "mapfile", "readarray", "getopts", "wait"):
         return {n.partition("[")[0] for n in _name_slots(head, [_dequote(t) for t in raw[k:]])}
     # gán đứng riêng (gán tiền tố `d=$(…) true` chỉ sống trong lệnh đó) hay qua `export`/`local`…
     assigns = raw[:k] if k == len(raw) else raw[k + 1 :] if head in DECLARE_CMDS else []
@@ -21003,7 +21041,7 @@ def _record_assigns(c: List[str], env: Dict[str, str], pick: int = 0, home0: Opt
                 env[k] = val
 
 
-DYN_ASSIGNERS = frozenset({"read", "mapfile", "readarray", "getopts", "printf"})  # ghi biến theo TÊN đối số
+DYN_ASSIGNERS = frozenset({"read", "mapfile", "readarray", "getopts", "printf", "wait"})  # ghi biến theo TÊN đối số
 DYN_NAME_RE = re.compile(r"(?:-v)?([A-Za-z_]\w*)\+?(?:=.*)?", re.S)
 
 
@@ -21016,8 +21054,10 @@ def _dyn_assigned(c: List[str], env: Optional[Dict[str, str]] = None) -> List[st
         lit = env is not None and c[2:3] == ["in"] and not any(re.search(r"[$`*?\[]", w) for w in c[3:])
         return [] if lit else [c[1]]
     at = next((i for i, t in enumerate(c) if posixpath.basename(t) in DYN_ASSIGNERS), -1)
-    if at >= 0:
-        return [m[1] for t in c[at + 1 :] if (m := DYN_NAME_RE.fullmatch(t))]
+    if at >= 0:  # AUD-SEC-1005: cả tên dính cụm option (`read -at`, `wait -pt`) theo `IFS_OPT_TARGETS`
+        takes, names, _ = IFS_OPT_TARGETS.get(posixpath.basename(c[at]), ("", "", False))
+        dashed = [x for t in c[at + 1 :] if t[:1] == "-" for x in _cluster_target(t, iter(()), takes + names, names)]
+        return list(dict.fromkeys(m[1] for t in [*c[at + 1 :], *dashed] if (m := DYN_NAME_RE.fullmatch(t))))
     assigns = [t.partition("=") for t in c if ASSIGN_ANY_RE.fullmatch(t) and re.search(r"[$`]", t)]
     return [k.rstrip("+") for k, _, v in assigns if env is None or _dyn_value(v, env)]
 

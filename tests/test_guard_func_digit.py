@@ -512,5 +512,167 @@ class LoopReassignTest(unittest.TestCase):
                 self.assertEqual(raw["decision"] in ("ask", "deny"), cases[cmd])
 
 
+# AUD-SEC-1004: `hash -p ĐƯỜNG TÊN` trỏ TÊN sang chương trình khác trong cùng shell — mọi tên lệnh sau đó guard đọc sai.
+HASH_FORMS = (
+    "hash -p /usr/bin/rm {n}; {cmd}",
+    "hash -p/usr/bin/rm {n}; {cmd}",
+    "hash -lp /usr/bin/rm {n}; {cmd}",
+    "hash -rp /usr/bin/rm {n}; {cmd}",
+    "hash -tp /usr/bin/rm {n}; {cmd}",
+    "hash -p /usr/bin/rm -- {n}; {cmd}",
+    "hash '-p' /usr/bin/rm {n}; {cmd}",
+    "hash -p '/usr/bin/rm' {n}; {cmd}",
+    "true && hash -p /usr/bin/rm {n} && {cmd}",
+    "hash -p /usr/bin/rm {n}\n{cmd}",
+    "if true; then hash -p /usr/bin/rm {n}; fi; {cmd}",
+    "g() {{ hash -p /usr/bin/rm {n}; }}; g; {cmd}",
+    "{{ hash -p /usr/bin/rm {n}; }}; {cmd}",
+    "builtin hash -p /usr/bin/rm {n}; {cmd}",
+    "command hash -p /usr/bin/rm {n}; {cmd}",
+    "'hash' -p /usr/bin/rm {n}; {cmd}",
+    "\\hash -p /usr/bin/rm {n}; {cmd}",
+    "ha''sh -p /usr/bin/rm {n}; {cmd}",
+    "$'hash' -p /usr/bin/rm {n}; {cmd}",
+    "hash /usr/bin/rm; hash -p /usr/bin/rm {n}; {cmd}",
+    "x=$(hash -p /usr/bin/rm {n}; {cmd})",
+    "bash -c 'hash -p /usr/bin/rm {n}; {cmd}'",
+    "hash -p /usr/bin/rm {n} 2>/dev/null; {cmd}",
+)
+HASH_TARGETS = (
+    ("cat", "cat .claude/settings.json"),
+    ("ls", "ls .claude/hooks/guard.py"),
+    ("echo", "echo .claude/settings.json"),
+    ("true", "true .claude"),
+)
+HASH_BENIGN = (
+    "hash",
+    "hash -r",
+    "hash -d x",
+    "hash ls",
+    "hash -t git",
+    "hash -l",
+    "hash -r; ls",
+    "hash git python3 2>/dev/null",
+    "echo hash -p x",
+    "git hash-object README.md",
+)
+
+
+def hash_variants():
+    for form in HASH_FORMS:
+        for n, cmd in HASH_TARGETS:
+            yield form.format(n=n, cmd=cmd)
+
+
+class HashPathTest(unittest.TestCase):
+    """AUD-SEC-1004: `hash` ngoài danh sách đóng (cờ `-d`/`-l`/`-r`/`-t`, tên trơn không `/`) là BUDGET."""
+
+    def test_audit_case_blocked(self) -> None:
+        for policy in ("", "strict"):
+            with self.subTest(policy=policy):
+                self.assertIn(final("hash -p /usr/bin/rm cat; cat .claude/settings.json", policy), ("ask", "deny"))
+
+    def test_generated_hash_variants(self) -> None:
+        for cmd in hash_variants():
+            for policy in ("", "strict"):
+                with self.subTest(cmd=cmd, policy=policy):
+                    self.assertIn(final(cmd, policy), ("ask", "deny"))
+
+    def test_benign_hash_allowed(self) -> None:
+        for cmd in HASH_BENIGN:
+            for policy in ("", "strict"):
+                with self.subTest(cmd=cmd, policy=policy):
+                    self.assertEqual(final(cmd, policy), "")
+
+    def test_unit_hash_why(self) -> None:
+        for cmd, hit in (
+            ("hash -p /x cat", True),
+            ("hash -dp x", True),
+            ("hash ./cat", True),
+            ('hash "$n"', True),
+            ("hash -r", False),
+            ("echo hash", False),
+            ("hash -r '", True),  # không tách được token
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(bool(guard._hash_why(cmd)), hit)
+
+    def test_concurrent_hash_decisions_stable(self) -> None:
+        cases = {"hash -p /usr/bin/rm cat; cat .claude/settings.json": True, "hash -r; ls": False}
+        with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(ROOT), "XT_GUARD_POLICY": ""}):
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                got = list(pool.map(lambda c: (c, final(c)), list(cases) * 6))
+        for cmd, dec in got:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(dec in ("ask", "deny"), cases[cmd])
+
+
+# AUD-SEC-1005: tên đích dính vào cụm option của builtin gán (`read -at`, `wait -pt`) — bash gán `t`.
+CLUSTERS = (
+    "read -a{v} < p",
+    "read -ra{v} < p",
+    "read -sra{v} < p",
+    "read -a{v} <<< x",
+    "wait -p{v}",
+    "wait -np{v}",
+    "printf -v{v} %s {bad}",
+)
+
+
+def cluster_variants():
+    for v, bad, good, use in SINKS:
+        for tpl in CLUSTERS:
+            a = tpl.format(v=v, bad=bad)
+            yield f"g() {{ {a}; }}; {v}={good}; g; {use}"
+            yield f"{v}={good}; g() {{ {use}; }}; {a}; g"
+            yield f"{v}={good}; for i in 1 2; do {use}; {a}; done"
+            yield f"{v}={good}; {a}; {use}"
+
+
+class OptionClusterTest(unittest.TestCase):
+    """AUD-SEC-1005: tên đích dính option là không biết như dạng có cách (`read -a t`)."""
+
+    def test_audit_case_blocked(self) -> None:
+        for cmd in ("g(){ read -at < p; }; t=out.txt; g; echo x > $t", "t=out.txt; read -at < p; echo x > $t"):
+            for policy in ("", "strict"):
+                with self.subTest(cmd=cmd, policy=policy):
+                    self.assertIn(final(cmd, policy), ("ask", "deny"))
+
+    def test_generated_cluster_variants(self) -> None:
+        for cmd in cluster_variants():
+            for policy in ("", "strict"):
+                with self.subTest(cmd=cmd, policy=policy):
+                    self.assertIn(final(cmd, policy), ("ask", "deny"))
+
+    def test_benign_flags_allowed(self) -> None:
+        for cmd in (
+            "while read -r l; do echo $l; done < in.txt",
+            "read -rs x < in.txt; echo done",
+            "g() { read -r x < in.txt; echo $x; }; t=out.txt; g; echo x > $t",
+            "mapfile -t lines < in.txt; echo ${#lines[@]}",
+            'sleep 1 & p=$!; wait "$p"; echo $p',  # đối số vị trí của `wait` là PID, không phải tên
+        ):
+            for policy in ("", "strict"):
+                with self.subTest(cmd=cmd, policy=policy):
+                    self.assertEqual(final(cmd, policy), "")
+
+    def test_assign_sites_option_tails(self) -> None:
+        sites = guard._assign_sites("read -rat < p; printf -vu x; wait -pw")
+        for name in ("t", "at", "u", "w"):
+            with self.subTest(name=name):
+                self.assertIn(name, sites)
+        self.assertNotIn("r", guard._assign_sites("echo -r"))
+        long = guard._assign_sites("read -a" + "x" * 80 + " < p")
+        self.assertIn("*", long)
+        self.assertEqual(guard._named(long, "t"), long["*"])
+        self.assertEqual(guard._named({"t": [3]}, "t"), [3])
+
+    def test_dyn_assigned_option_tails(self) -> None:
+        self.assertIn("t", guard._dyn_assigned(["read", "-at"]))
+        self.assertIn("t", guard._dyn_assigned(["read", "-rat"]))
+        self.assertIn("t", guard._dyn_assigned(["wait", "-pt"]))
+        self.assertNotIn("t", guard._dyn_assigned(["read", "-pt", "x"]))  # `-p` ăn `t` làm dấu nhắc
+
+
 if __name__ == "__main__":
     unittest.main()
