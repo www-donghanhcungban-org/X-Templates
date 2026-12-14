@@ -14,6 +14,7 @@ import tempfile
 import textwrap
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -214,14 +215,12 @@ class ReadTest(Tree):
         real_open = os.open
         swapped: list[bool] = []
 
-        def swap_then_open(
-            path: str | os.PathLike[str], flags: int, mode: int = 0o777, *, dir_fd: int | None = None
-        ) -> int:
+        def swap_then_open(*args: Any, **kwargs: Any) -> int:
             if not swapped:
                 swapped.append(True)
                 os.rename(self.root / "pkg", self.root / "pkg_real")
                 os.symlink(self.outside, self.root / "pkg")
-            return real_open(path, flags, mode, dir_fd=dir_fd)
+            return real_open(*args, **kwargs)
 
         with mock.patch.object(bk.os, "open", side_effect=swap_then_open):
             self.assertIsNone(bk.read_source(self.root, "pkg/m.py"))
