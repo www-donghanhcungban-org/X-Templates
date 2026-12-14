@@ -11,6 +11,7 @@ import io
 import itertools
 import json
 import runpy
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -50,6 +51,16 @@ def write(root: Path, rel: str, text: str | bytes = "") -> None:
         path.write_text(text, encoding="utf-8")
 
 
+def committed_policy() -> bd.Policy | None:
+    """Luật ranh giới ở `HEAD` (bản đã commit) làm `base` cho `evaluate`; không có git hoặc chưa commit → None."""
+    shown = subprocess.run(
+        ["git", "show", f"HEAD:{ig.BASELINE}"], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", check=False
+    )
+    if shown.returncode != 0:
+        return None
+    return bd.policy_from_doc(json.loads(shown.stdout))
+
+
 def run_main(*argv: str) -> tuple[int, str, str]:
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -74,7 +85,16 @@ class EdgeKindTest(unittest.TestCase):
             ("try", "try:\n    import b\nexcept ImportError:\n    pass\n", {(a, b, "optional")}),
             ("nhánh except", "try:\n    pass\nexcept ImportError:\n    import b\n", {(a, b, "optional")}),
             ("try*", "try:\n    import b\nexcept* ImportError:\n    pass\n", {(a, b, "optional")}),
-            ("hàm trong try", "try:\n    def f():\n        import b\nexcept E:\n    pass\n", {(a, b, "optional")}),
+            (
+                "hàm trong try bắt ImportError",
+                "try:\n    def f():\n        import b\nexcept ImportError:\n    pass\n",
+                {(a, b, "optional")},
+            ),
+            (
+                "hàm trong try không bắt ImportError",
+                "try:\n    def f():\n        import b\nexcept E:\n    pass\n",
+                {(a, b, "deferred")},
+            ),
             (
                 "TYPE_CHECKING",
                 "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    import b\n",
@@ -101,6 +121,79 @@ class EdgeKindTest(unittest.TestCase):
         for label, source, want in cases:
             with self.subTest(label):
                 self.assertEqual(edges_of({a: source, b: ""}), want)
+
+    def test_optional_only_when_a_handler_catches_import_error(self) -> None:
+        """AUD-HAR-1042 (2): `try`/`finally`/`else` không đủ để là tuỳ chọn; phải có handler bắt được ImportError."""
+        a, b = f"{S}a.py", f"{S}b.py"
+        guarded = "try:\n    import b\nexcept {}:\n    pass\n"
+        cases: list[tuple[str, str, str]] = [
+            ("try/finally", "try:\n    import b\nfinally:\n    pass\n", "static"),
+            ("handler khác", guarded.format("ValueError"), "static"),
+            ("nhóm không có ImportError", guarded.format("(ValueError, KeyError)"), "static"),
+            ("handler khác chứa import", "try:\n    pass\nexcept ValueError:\n    import b\n", "static"),
+            ("else", "try:\n    pass\nexcept ImportError:\n    pass\nelse:\n    import b\n", "static"),
+            (
+                "finally sau handler bắt ImportError",
+                "try:\n    pass\nexcept ImportError:\n    pass\nfinally:\n    import b\n",
+                "static",
+            ),
+            ("ImportError", guarded.format("ImportError"), "optional"),
+            ("ModuleNotFoundError", guarded.format("ModuleNotFoundError"), "optional"),
+            ("nhóm có ImportError", guarded.format("(ValueError, ImportError)"), "optional"),
+            ("tên qua thuộc tính", guarded.format("builtins.ImportError"), "optional"),
+            ("Exception", guarded.format("Exception"), "optional"),
+            ("BaseException", guarded.format("BaseException"), "optional"),
+            ("except trần", "try:\n    import b\nexcept:\n    pass\n", "optional"),
+            (
+                "try lồng, try ngoài bắt",
+                "try:\n    try:\n        import b\n    except ValueError:\n        pass\nexcept ImportError:\n    pass\n",
+                "optional",
+            ),
+            (
+                "try lồng, chỉ try trong là ValueError",
+                "try:\n    try:\n        import b\n    except ValueError:\n        pass\nexcept KeyError:\n    pass\n",
+                "static",
+            ),
+        ]
+        for label, source, kind in cases:
+            with self.subTest(label):
+                self.assertEqual(edges_of({a: source, b: ""}), {(a, b, kind)})
+
+    def test_dynamic_import_through_alias_is_an_edge_or_unresolved(self) -> None:
+        """AUD-HAR-1042 (1): `import_module` đổi tên (`as`, gán lại) vẫn sinh cạnh động hoặc vào `unresolved`."""
+        a, b = f"{S}a.py", f"{S}b.py"
+        edge_cases = [
+            ("from … as", 'from importlib import import_module as im\nim("b")\n'),
+            ("__import__ as", 'from builtins import __import__ as imp\nimp("b")\n'),
+            ("import importlib as", 'import importlib as il\nil.import_module("b")\n'),
+            ("gán lại thuộc tính", 'import importlib\nload = importlib.import_module\nload("b")\n'),
+            ("gán lại tên trần", 'from importlib import import_module\nload = import_module\nload("b")\n'),
+            ("khai báo sau chỗ gọi", 'def f():\n    return im("b")\nfrom importlib import import_module as im\n'),
+        ]
+        for label, source in edge_cases:
+            with self.subTest(label):
+                got = graph({a: source, b: ""})
+                self.assertIn((a, b, "dynamic"), got.edges)
+        unresolved = graph({a: "from importlib import import_module as im\nim(name)\n"}).unresolved
+        self.assertEqual(unresolved, frozenset({(a, "import_module", "name")}))
+        self.assertEqual(
+            graph({a: "from importlib import __import__ as imp\nimp()\n"}).unresolved,
+            frozenset({(a, "__import__", ig.NO_ARG)}),
+        )
+
+    def test_alias_from_other_modules_or_unrelated_names_is_not_dynamic(self) -> None:
+        a, b = f"{S}a.py", f"{S}b.py"
+        sources = [
+            'from other import import_module as im\nim("b")\n',
+            'from importlib import util as im\nim("b")\n',
+            'from importlib import import_module as im\nobj.im("b")\n',
+            'x = something_else\nx("b")\n',
+            'from .importlib import import_module as im\nim("b")\n',
+        ]
+        for source in sources:
+            with self.subTest(source):
+                got = graph({a: source, b: ""})
+                self.assertEqual((got.edges, got.unresolved), (frozenset(), frozenset()))
 
     def test_deferred_does_not_leak_after_function(self) -> None:
         a, b, c = f"{S}a.py", f"{S}b.py", f"{S}c.py"
@@ -400,7 +493,32 @@ class CompareTest(unittest.TestCase):
         after = {**before, self.A: "import b\nimport c\n"}
         got = self.found(before, after)
         self.assertEqual(got.new_sccs, ((self.A, self.B, self.C),))
-        self.assertEqual(got.resolved_sccs, ((self.A, self.B),))
+        self.assertEqual(got.resolved_sccs, ())  # SCC lớn lên không phải "đã gỡ" (AUD-HAR-1042)
+
+    def test_merged_sccs_are_not_reported_as_resolved(self) -> None:
+        before = {self.A: "import b\n", self.B: "import a\n", self.C: "import d\n", self.D: "import c\n"}
+        after = {**before, self.B: "import a\nimport c\n", self.D: "import c\nimport b\n"}
+        old, new = graph(before), graph(after)
+        self.assertEqual(len(old.sccs), 2)
+        self.assertEqual(new.sccs, ((self.A, self.B, self.C, self.D),))
+        got = ig.compare(old, new)
+        self.assertEqual((got.resolved_sccs, got.new_sccs), ((), new.sccs))
+
+    def test_shrunk_scc_is_reported_as_resolved(self) -> None:
+        before = {self.A: "import b\n", self.B: "import a\nimport c\n", self.C: "import a\n"}
+        after = {**before, self.C: ""}
+        got = self.found(before, after)
+        self.assertEqual((got.resolved_sccs, got.new_sccs), (((self.A, self.B, self.C),), ()))
+
+    def test_render_does_not_claim_growth_as_removal(self) -> None:
+        before = {self.A: "import b\n", self.B: "import a\n", self.C: "import a\n"}
+        grown = {**before, self.A: "import b\nimport c\n"}
+        old, new = graph(before), graph(grown)
+        text = ig.render(old, new, ig.compare(old, new))
+        self.assertIn("SCC mới: ", text)
+        self.assertNotIn("SCC đã gỡ hoặc thu nhỏ", text)
+        shrunk = ig.render(new, old, ig.compare(new, old))
+        self.assertIn(f"SCC đã gỡ hoặc thu nhỏ: {', '.join((self.A, self.B, self.C))}", shrunk)
 
     def test_resolved_scc_is_good_news(self) -> None:
         before = {self.A: "import b\n", self.B: "import a\n"}
@@ -442,7 +560,7 @@ class CliTest(unittest.TestCase):
         code, out, _ = run_main("check", "--repo", str(self.root))
         self.assertEqual(code, 0)
         self.assertIn("SCC mới: scripts/a.py, scripts/b.py, scripts/c.py", out)
-        self.assertIn("SCC đã gỡ hoặc thu nhỏ: scripts/a.py, scripts/b.py", out)
+        self.assertNotIn("SCC đã gỡ hoặc thu nhỏ", out)  # SCC lớn lên không phải đã gỡ (AUD-HAR-1042)
 
     def test_check_reports_edge_inside_old_scc_and_dynamic(self) -> None:
         run_main("baseline", "--repo", str(self.root))
@@ -786,10 +904,24 @@ class RepoBoundaryTest(unittest.TestCase):
         cls.doc = json.loads((ROOT / ig.BASELINE).read_text(encoding="utf-8"))
         cls.policy = bd.policy_from_doc(cls.doc)
         cls.edges = ig.analyse(repo_parsed()).edges
+        cls.base = committed_policy() or cls.policy
 
     def test_repo_has_no_unexcepted_violation_and_valid_rules(self) -> None:
-        found = bd.evaluate(self.edges, self.policy)
-        self.assertEqual((found.violations, found.invalid, found.added), ((), (), ()))
+        found = bd.evaluate(self.edges, self.policy, self.base)
+        self.assertEqual((found.violations, found.invalid), ((), ()))
+
+    def test_added_exceptions_are_those_absent_from_the_committed_base(self) -> None:
+        """AUD-HAR-1043: `evaluate` được truyền `base` (bản đã commit) nên `added` có nghĩa; đây là phép đối chiếu, không
+        phải cổng (D-800: tăng ngoại lệ chỉ báo cáo, cổng chạy trước commit không được đỏ vì chính thay đổi đó)."""
+        known = {e.key for e in self.base.exemptions}
+        want = tuple(e for e in self.policy.exemptions if e.key not in known)
+        self.assertEqual(bd.evaluate(self.edges, self.policy, self.base).added, want)
+
+    def test_base_without_the_first_exception_reports_it_as_added(self) -> None:
+        first, rest = self.policy.exemptions[0], self.policy.exemptions[1:]
+        older = bd.Policy(self.policy.zones, self.policy.rules, rest)
+        self.assertEqual(bd.evaluate(self.edges, self.policy, older).added, (first,))
+        self.assertEqual(bd.evaluate(self.edges, self.policy).added, ())  # không base: không biết cái nào mới
 
     def test_every_exception_has_reason_owner_and_removal_condition(self) -> None:
         self.assertGreater(len(self.policy.exemptions), 0)
@@ -798,23 +930,23 @@ class RepoBoundaryTest(unittest.TestCase):
                 self.assertTrue(item.reason.strip() and item.owner.strip() and item.remove_when.strip())
 
     def test_every_exception_still_has_its_edge(self) -> None:
-        self.assertEqual(bd.evaluate(self.edges, self.policy).stale, ())
+        self.assertEqual(bd.evaluate(self.edges, self.policy, self.base).stale, ())
 
     def test_new_reverse_import_of_entry_is_caught_with_edge(self) -> None:
         edge = ("scripts/xt_deploy.py", "scripts/xt.py", "deferred")
-        found = bd.evaluate(self.edges | {edge}, self.policy)
+        found = bd.evaluate(self.edges | {edge}, self.policy, self.base)
         self.assertEqual(
             [(v.rule, v.src, v.dst, v.kinds) for v in found.violations], [("B-ENTRY", *edge[:2], ("deferred",))]
         )
 
     def test_policy_importing_io_is_caught(self) -> None:
         edge = ("scripts/xt_merge_actor.py", "scripts/xt_deploy.py", "static")
-        found = bd.evaluate(self.edges | {edge}, self.policy)
+        found = bd.evaluate(self.edges | {edge}, self.policy, self.base)
         self.assertEqual([(v.rule, v.src, v.dst) for v in found.violations], [("B-POLICY-IO", *edge[:2])])
 
     def test_removing_an_exception_exposes_its_edge(self) -> None:
         first, rest = self.policy.exemptions[0], self.policy.exemptions[1:]
-        found = bd.evaluate(self.edges, bd.Policy(self.policy.zones, self.policy.rules, rest))
+        found = bd.evaluate(self.edges, bd.Policy(self.policy.zones, self.policy.rules, rest), self.base)
         self.assertEqual([v.key for v in found.violations], [first.key])
 
     def test_adding_an_exception_against_committed_base_is_caught(self) -> None:

@@ -11557,8 +11557,32 @@ class GuardFuncScopeTest(unittest.TestCase):
         "g() { bash -s; }; g <<< 'git push --force origin main'",
         "g() { xargs -I{} sh -c {}; }; echo 'git push --force origin main' | g",
         "g() { source /dev/stdin; }; echo 'git push --force origin main' | g",
+        ".g() { bash; }; echo 'git push --force origin main' | .g",  # AUD-SEC-1001: tên là mọi từ trước `()`
+        ".g() { echo x > $t; }; t=.claude/settings.json; .g",
+        "]g() { rm -rf $d; }; d=/; ]g",
+        "g() { t=.claude/settings.json; }; t=out.txt; g; echo x > $t",  # AUD-SEC-1002: thân hàm gán, dùng sau lời gọi
+        "g() { d=.claude; }; d=build; g; rm -rf $d",
+        "g() { export 'd=.claude'; }; d=build; g; rm -rf $d",  # review #1227: từ gán có nháy
+        "d=build; g() { rm -rf $d; }; export 'd=.claude'; g",
+        "d=build; for i in 1 2; do rm -rf $d; d=.claude; done",  # AUD-SEC-1003: gán lại sau lần dùng trong vòng
+        "t=out.txt; while true; do echo x > $t; t=.claude/settings.json; done",
+        "t=out.txt; for i in 1 2; do echo x > $t; g() { t=.claude/settings.json; }; g; done",
+        "hash -p /usr/bin/rm cat; cat .claude/settings.json",  # AUD-SEC-1004
+        "g(){ read -at < p; }; t=out.txt; g; echo x > $t",  # AUD-SEC-1005
+        "BASH_CMDS[cat]=/usr/bin/rm; cat .claude/settings.json",  # AUD-SEC-1006
+        "d=.claude; false && d=build; rm -rf $d",  # AUD-SEC-1007
     )
-    ALLOW = ("g() { echo hi; }; g", "{ echo a; echo b; } > out.txt", "echo a | { read -r x; echo done; }")
+    ALLOW = (
+        "g() { echo hi; }; g",
+        "{ echo a; echo b; } > out.txt",
+        "echo a | { read -r x; echo done; }",
+        ".g() { echo hi; }; .g",
+        "g() { echo hi; }; t=out.txt; g; echo x > $t",
+        'f() { echo hi; }; v=$(f); echo "$v"',  # review #1227: `)` của giá trị gán không đóng thân hàm
+        "f() { :; }; x=1; case $x in 1) echo $x;; esac",
+        "for f in a b; do echo $f; done; f=1; echo $f",  # AUD-SEC-1003: `done` chứng minh được, gán sau vòng
+        "for i in 1 2; do d=build; rm -rf $d; done",  # gán trước lần dùng trong thân
+    )
 
     @classmethod
     def setUpClass(cls):

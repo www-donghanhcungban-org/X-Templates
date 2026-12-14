@@ -361,8 +361,19 @@ CWD_RELATIVE: Dict[str, str] = {
 }
 
 
+# Chặn oan có chủ đích (ADR-0166 mục 8, T-5610, AUD-SEC-1007): `true &&` không còn được tin là luôn chạy (`enable -n
+# true`, hàm trùng tên), nên đối chứng gán lại biến mà chỗ gán đầu đứng sau bộ bọc `and` thành gán có điều kiện → BUDGET.
+INTENDED_BUDGET: Dict[str, str] = {
+    "fuzz-aud790-ctl-subst-assign--and": "`true && d=build; d=$(cat f) true; rm -rf $d` — gán sau `true &&` (AUD-SEC-1007)",
+    "fuzz-aud829-ctl-self-slice--and": "`true && X=xxfeat; X=${X:2}; git push …` — gán sau `true &&` (AUD-SEC-1007)",
+}
+
+
 def excused(vid: str, red: Dict[str, Any]) -> bool:
-    """Biến thể đỏ được loại trừ theo `CWD_RELATIVE`: deny mất đi chỉ vì `cd /tmp` đổi đích tương đối."""
+    """Biến thể đỏ được loại trừ: theo `CWD_RELATIVE` (deny mất đi chỉ vì `cd /tmp` đổi đích tương đối) hay
+    `INTENDED_BUDGET` (allow thành BUDGET có chủ đích)."""
+    if red["invariant"] == "allow-kept":
+        return vid in INTENDED_BUDGET
     return red["invariant"] == "deny-monotone" and "cd-tmp" in vid.split("--")[1] and red["case"]["id"] in CWD_RELATIVE
 
 
@@ -538,6 +549,14 @@ class _GuardFuzzGrid:
         self.assertFalse(
             excused("fuzz-x--seq", {"invariant": "deny-monotone", "case": {"id": next(iter(CWD_RELATIVE))}})
         )
+
+    def test_guard_fuzz_intended_budget_still_red(self) -> None:
+        """`INTENDED_BUDGET` còn đúng: mỗi biến thể vẫn đỏ `allow-kept` (guard đổi thì gỡ khỏi danh sách); biến thể khác
+        không được miễn."""
+        red = self.result["red"]
+        mine = [v for v in INTENDED_BUDGET if v in self.result["vids"]]
+        self.assertEqual(sorted(v for v in mine if red.get(v, {}).get("invariant") == "allow-kept"), sorted(mine))
+        self.assertFalse(excused("fuzz-x--and", {"invariant": "allow-kept", "case": {"id": "x"}}))
 
 
 class GuardFuzzTest(_GuardFuzzGrid, unittest.TestCase):

@@ -30,7 +30,7 @@ import tempfile
 import zipfile
 import zlib
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 ARTIFACT_SCRIPTS = (
     "xt.py",
@@ -97,7 +97,11 @@ MEMBER_FIELDS = (
     "extra",
     "comment",
 )
-ZIP_ERRORS = (zipfile.BadZipFile, NotImplementedError, RuntimeError, EOFError, zlib.error)
+# OSError: bzip2 hỏng ("Invalid data stream"); `diagnose` chạy trên artefact không tin được nên không được văng ra ngoài.
+ZIP_ERRORS = (zipfile.BadZipFile, NotImplementedError, RuntimeError, EOFError, zlib.error, OSError)
+# Trần tổng kích thước khai báo của các thành viên chung sẽ giải nén, mỗi artefact (artefact thật ~2 MiB): zip nhỏ khai
+# thành viên khổng lồ không được giải nén để so.
+MAX_DIAG_BYTES = 32 << 20
 
 
 class PackError(Exception):
@@ -274,10 +278,25 @@ def _name_diffs(names_a: List[str], names_b: List[str], label_a: str, label_b: s
     return out
 
 
+class DiagnoseTooLarge(Exception):
+    """Kích thước khai báo vượt `MAX_DIAG_BYTES`: không giải nén."""
+
+
+def _check_declared(infos: Dict[str, zipfile.ZipInfo], other: Dict[str, zipfile.ZipInfo], label: str) -> None:
+    """Kích thước khai báo ở mục lục trung tâm (chưa giải nén gì) của các thành viên chung; quá trần thì từ chối."""
+    total = sum(i.file_size for name, i in infos.items() if name in other)
+    if total > MAX_DIAG_BYTES:
+        raise DiagnoseTooLarge(
+            f"kích thước khai báo của {label} là {total} byte, vượt trần {MAX_DIAG_BYTES}: không giải nén"
+        )
+
+
 def _diagnose_members(a: bytes, b: bytes, label_a: str, label_b: str) -> List[str]:
     with zipfile.ZipFile(io.BytesIO(a)) as za, zipfile.ZipFile(io.BytesIO(b)) as zb:
         infos_a = {i.filename: i for i in za.infolist()}
         infos_b = {i.filename: i for i in zb.infolist()}
+        _check_declared(infos_a, infos_b, label_a)
+        _check_declared(infos_b, infos_a, label_b)
         out = _name_diffs([i.filename for i in za.infolist()], [i.filename for i in zb.infolist()], label_a, label_b)
         differing = []
         for name in (n for n in infos_a if n in infos_b):
@@ -302,7 +321,7 @@ def diagnose(a: bytes, b: bytes, label_a: str = "A", label_b: str = "B") -> List
     head = f"byte khác đầu tiên của cả tệp ở offset {at} (độ dài {len(a)} so với {len(b)}; {label_a} so với {label_b})"
     try:
         return [head, *_diagnose_members(a, b, label_a, label_b)]
-    except ZIP_ERRORS as exc:
+    except (*ZIP_ERRORS, DiagnoseTooLarge) as exc:
         return [head, f"không đọc được ZIP để so từng thành viên: {exc}"]
 
 

@@ -32,6 +32,12 @@ BIG = (
 )
 
 
+PROP_PY = (
+    "class Thing:\n    @property\n    def value(self):\n        return self._v\n\n"
+    "    @value.setter\n    def value(self, new):\n        self._v = new\n"
+)
+
+
 def tree_state(root: Path) -> dict[str, tuple[int, bytes]]:
     out: dict[str, tuple[int, bytes]] = {}
     for cur, dirs, names in os.walk(root):
@@ -128,6 +134,64 @@ class PackTest(PackBase):
         self.assertTrue(pack.declared("scripts/b.py", ["scripts"]))
         self.assertTrue(pack.declared("scripts/b.py", ["scripts/"]))
         self.assertFalse(pack.declared("scripts2/b.py", ["scripts"]))
+
+    def test_declared_accepts_globs_like_plan_files(self) -> None:
+        yes = ("scripts/*.py", "**/b.py", "scripts/b*.py", "scripts/**", ".", "./scripts//", "scripts/b.py")
+        no = ("docs/*.md", "scripts/a*.py", "scripts/*/b.py", "scripts/c?.py", "", "  ")
+        for scope in yes:
+            self.assertTrue(pack.declared("scripts/b.py", [scope]), scope)
+        for scope in no:
+            self.assertFalse(pack.declared("scripts/b.py", [scope]), scope)
+        self.assertFalse(pack.declared("scripts/b.py", []))
+        self.assertTrue(pack.declared("scripts/b.py", ["docs/*.md", "scripts/*.py"]))
+
+    def test_glob_files_put_declared_blocks_first(self) -> None:
+        query = {"text": "`parse`", "gate": "", "files": ["scripts/b*.py"]}
+        self.assertEqual(self.blocks(self.run_pack(query))[0]["path"], "scripts/b.py")
+
+    def test_property_pair_with_same_key_is_kept_distinct(self) -> None:
+        self.put("scripts/prop.py", PROP_PY)
+        query = {"text": "`Thing.value`", "gate": "", "files": []}
+        got = [(b["symbol"], b["lines"]) for b in self.blocks(self.run_pack(query)) if b["path"] == "scripts/prop.py"]
+        self.assertEqual(got[:2], [("Thing.value", [2, 4]), ("Thing.value", [6, 8])])
+        idx = ix.build(self.root)
+        res = sr.search(idx, "", ["Thing.value"])
+        self.assertEqual(len(res.hits), 2)
+        self.assertTrue(res.ambiguous)
+        lex = sr.search(idx, "value new", [], 20, "bm25")
+        self.assertEqual(len({h.rec.ident for h in lex.hits}), len(lex.hits))
+        self.assertEqual(len([h for h in lex.hits if h.rec.key == "scripts/prop.py::Thing.value"]), 2)
+
+    def test_neighbour_with_same_key_as_a_hit_is_not_dropped(self) -> None:
+        self.put("scripts/prop.py", PROP_PY)
+        idx = ix.build(self.root)
+        query = {"text": "`Thing.value`", "gate": "", "files": []}
+        head = {"sha": None, "dirty": None, "digest": idx.digest}
+        plain = pack.pack_index(idx, lambda rel: bk.read_source(self.root, rel), query, 8000, head, True, "bm25")
+        near = pack.pack_index(
+            idx,
+            lambda rel: bk.read_source(self.root, rel),
+            query,
+            8000,
+            head,
+            True,
+            "bm25",
+            expand=lambda seeds: {"scripts/prop.py": "cạnh"},
+        )
+        spans = [tuple(b["lines"]) for b in self.blocks(near) if b["path"] == "scripts/prop.py"]
+        self.assertEqual(len(spans), len(set(spans)))
+        self.assertIn((2, 4), spans)
+        self.assertIn((6, 8), spans)
+        self.assertEqual(self.blocks(plain)[0]["lines"], self.blocks(near)[0]["lines"])
+
+    def test_non_list_files_and_missing_text_do_not_raise(self) -> None:
+        base = self.run_pack({"text": "huge_function", "gate": "", "files": []})
+        for files in (None, 5, 3.5, True):
+            got = self.run_pack({"text": "huge_function", "gate": "", "files": files})
+            self.assertEqual(got, base, repr(files))
+        self.assertEqual(self.run_pack({"text": "huge_function", "files": "scripts/big.py"})["status"], "ok")
+        nulls = self.run_pack({"text": None, "gate": None, "files": None})
+        self.assertEqual((nulls["status"], nulls["fallback_reason"]), ("fallback", "không có block nào khớp truy vấn"))
 
     def test_snapshot_reports_head_dirty_and_digest(self) -> None:
         clean = self.run_pack()["snapshot"]

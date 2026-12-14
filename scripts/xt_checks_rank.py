@@ -95,8 +95,9 @@ def latest(rollup: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def not_run_shadows(rollup: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Bỏ commit status xanh trùng tên một check-run còn hiệu lực đang `SKIPPED`/`NEUTRAL` (G3a của T-5217, AUD-HAR-619):
     GitHub đòi cả hai đạt và tính bản bỏ qua là đạt, nên rule không ghim app nhận status do bất kỳ ai có quyền ghi đăng
-    thay cho job không chạy. Hai nguồn cùng tên mâu thuẫn → bản bất lợi thắng; check-run thật (xanh, đỏ, đang chạy) giữ
-    nguyên status bên cạnh."""
+    thay cho job không chạy. Chỉ che đúng ca đó: check-run `CANCELLED`/`STALE` (hay xanh, đỏ, đang chạy) không che status
+    `SUCCESS` cùng tên — hàm giữ nguyên cả hai, không chọn bản bất lợi, nên check bắt buộc có cặp đó vẫn có thể tính là
+    đạt nhờ status (AUD-HAR-1045; đường REST thật không sinh cặp này)."""
     idle = {str(c.get("name")) for c in rollup if c.get("__typename") == "CheckRun" and _state(c) in NOT_RUN_QUIET}
     return [
         c

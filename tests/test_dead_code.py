@@ -465,6 +465,18 @@ class EdgeTest(unittest.TestCase):
         inv = dc.scan(repo)
         self.assertEqual([c.status for c in inv.candidates], [dc.SAFE])
 
+    def test_worktree_copies_are_not_text_sources(self) -> None:
+        """AUD-HAR-1037: `.claude/worktrees/` (bị gitignore) không được là nơi tham chiếu, kết quả không đổi theo cây cục bộ."""
+        files = {
+            "scripts/xt_a.py": "def lone():\n    return 1\n",
+            ".claude/skills/x.md": "không nhắc tên nào\n",
+        }
+        clean = dc.scan(make_repo(self, files))
+        dirty = make_repo(self, {**files, ".claude/worktrees/agent-1/NOTE.md": "gọi lone() ở đây\n"})
+        self.assertEqual(list(dc.text_files(dirty)), [".claude/skills/x.md"])
+        self.assertEqual(dc.scan(dirty), clean)
+        self.assertEqual([c.status for c in clean.candidates], [dc.SAFE])
+
     def test_unparsable_production_file_is_reported_by_graph_not_crash(self) -> None:
         repo = make_repo(self, {"scripts/xt_a.py": "def lone():\n    return 1\n", "scripts/xt_bad.py": "def (:\n"})
         inv = dc.scan(repo)
@@ -480,6 +492,50 @@ class EdgeTest(unittest.TestCase):
         repo = make_repo(self, {"scripts/xt_a.py": '# thay bằng việc mới: lỗi thời\nVIỆC = "tiếng Việt"\n'})
         inv = dc.scan(repo)
         self.assertEqual([(m.name, m.why) for m in inv.markers], [("VIỆC", "ghi chú phía trên")])
+
+
+class OrphanImportTest(unittest.TestCase):
+    """AUD-HAR-1042 (4): tệp mồ côi theo quan hệ import thật, không theo tên trùng ở thuộc tính/chuỗi trong test."""
+
+    FILES = {
+        "scripts/search.py": "X = 1\n",
+        "scripts/pack.py": "X = 1\n",
+        "scripts/graph.py": "X = 1\n",
+        "scripts/xt_imported.py": "X = 1\n",
+        "scripts/xt_eng/__init__.py": "",
+        "scripts/xt_eng/deep.py": "X = 1\n",
+        "scripts/xt_eng/late.py": "X = 1\n",
+        "scripts/xt_lazy.py": "X = 1\n",
+        "scripts/xt_by_prod.py": "X = 1\n",
+        "scripts/xt_user.py": "import xt_by_prod\n\nVALUE = xt_by_prod\n",
+        "tests/test_names.py": (
+            "import xt_imported\n"
+            "from xt_eng import deep\n"
+            "import importlib\n"
+            "import xt_user\n\n"
+            "def check(result):\n"
+            "    importlib.import_module('xt_lazy')\n"
+            "    from xt_eng.late import X\n"
+            "    return result.search, result.graph(), 'pack', X, xt_imported, deep, xt_user\n"
+        ),
+        "tests/test_broken.py": "def (:\n",
+    }
+
+    def test_same_name_attribute_or_string_is_not_an_import(self) -> None:
+        inv = dc.scan(make_repo(self, self.FILES))
+        self.assertEqual(inv.orphans, ("scripts/graph.py", "scripts/pack.py", "scripts/search.py"))
+
+    def test_orphan_without_any_importer_is_reported(self) -> None:
+        repo = make_repo(self, {"scripts/search.py": "X = 1\n", "tests/test_s.py": "def t(r):\n    return r.search\n"})
+        self.assertEqual(dc.scan(repo).orphans, ("scripts/search.py",))
+
+    def test_test_edges_ignore_unparsable_tests(self) -> None:
+        prod = {
+            "scripts/xt_a.py": ast.parse("X = 1\n"),
+            "scripts/__init__.py": ast.parse(""),
+        }  # `__init__` gốc: không tên
+        tests = {"tests/test_a.py": ast.parse("import xt_a\n"), "tests/test_bad.py": "SyntaxError"}
+        self.assertEqual(dc.test_edges(prod, tests), {("tests/test_a.py", "scripts/xt_a.py", ig.STATIC)})
 
 
 class CliTest(unittest.TestCase):

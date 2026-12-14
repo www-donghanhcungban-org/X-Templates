@@ -2491,7 +2491,7 @@ def _load_guard(path: Path) -> Any:
 
 def _guard_decide(mod: Any, cmd_str: str, base: Path, strict: bool) -> Dict[str, Any]:
     """Guard không nạp được hoặc xử lý lỗi cũng hỏng → chặn (ADR-0054). Guard đã nạp mà ném lỗi lúc kiểm →
-    `_failure_decision` khỏe của nó (merge/`gh api` hỏi → bị chặn; lệnh khác cho qua — ADR-0002)."""
+    `_failure_decision` khỏe của nó (merge/`gh api` hỏi, lệnh xoá/ghi tệp → bị chặn; lệnh khác cho qua — ADR-0002)."""
     closed = {"decision": "deny", "reason": "guard không hoạt động — khôi phục bằng install.py rồi chạy lại"}
     if mod is None:
         return closed
@@ -4216,7 +4216,7 @@ GROUP_STATES = ("chưa quét", "đã quét", "rút gọn", "N/A")
 FINDING_STATES = ("mở", "đã sửa", "chấp nhận", "bác bỏ")
 FINDING_LEVELS = ("🔴", "🟠", "🟢")
 EVIDENCE_KINDS = ("đo được:", "suy luận:", "chưa biết:")
-FINDING_ID_RE = re.compile(r"^AUD-([A-Z0-9]+)-(\d{3,})$")
+FINDING_ID_RE = re.compile(r"^AUD-([A-Z0-9]+)-(\d{3}|[1-9]\d{3,})$")  # đệm 0 tới 3 chữ số; một số thứ tự, một ID
 PLACEHOLDER_RE = re.compile(r"<[^<>\s|][^<>|]*>")
 
 LANG_EXT = {

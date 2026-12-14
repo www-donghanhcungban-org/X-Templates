@@ -23,6 +23,7 @@ MAX_BYTES: Final = 2_000_000
 SECRET_RE: Final = re.compile(r"(?i)(secret|credential|passw|^\.env|\.pem$|\.key$)")
 DEFS: Final = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
 # Không theo symlink, không mở FIFO/thiết bị làm treo tiến trình: `O_NOFOLLOW` + `O_NONBLOCK`, rồi kiểm lại bằng fstat.
+DIR_FD_OK: Final = os.open in os.supports_dir_fd  # có `openat`: mở từng thành phần không theo symlink
 OPEN_FLAGS: Final = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
 
 
@@ -44,7 +45,13 @@ class Block:
 
     @property
     def key(self) -> str:
+        """Tên (`path::symbol`): getter/setter hay định nghĩa lặp trùng tên cùng khoá — dùng `ident` để phân biệt block."""
         return f"{self.path}::{self.symbol}"
+
+    @property
+    def ident(self) -> tuple[str, int]:
+        """Định danh block trong một snapshot: `(path, start)`; hai block của một tệp không bao giờ cùng `start`."""
+        return self.path, self.start
 
 
 def source_ok(data: bytes) -> bool:
@@ -134,26 +141,33 @@ def safe_rel(rel: str) -> bool:
     return clean and all(p not in ("", ".", "..") for p in parts) and rel.endswith(".py")
 
 
-def _through_symlink(root: Path, rel: str) -> bool:
-    """Có thành phần nào của `root/rel` (kể cả thư mục cha) là symlink hay không tồn tại."""
-    cur = root
-    for part in rel.split("/"):
-        cur = cur / part
-        try:
-            if stat.S_ISLNK(os.lstat(cur).st_mode):
-                return True
-        except OSError:
-            return True
-    return False
+def _open_under(root: Path, rel: str) -> int | None:
+    """Mở `root/rel` bằng chuỗi `openat`: từng thành phần mở qua `dir_fd` của thư mục cha với `O_NOFOLLOW`, nên không có
+    khoảng hở giữa kiểm và mở (thành phần bị thay bằng symlink → `ELOOP`). `root` tự nó được theo symlink (người gọi đã chọn).
+    Nền không có `dir_fd` (không thể mở an toàn) → None, không dự phòng bằng đường dẫn chuỗi."""
+    if not DIR_FD_OK:
+        return None
+    *dirs, name = rel.split("/")
+    cur = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        for part in dirs:
+            nxt = os.open(part, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0), dir_fd=cur)
+            os.close(cur)
+            cur = nxt
+        return os.open(name, OPEN_FLAGS, dir_fd=cur)
+    finally:
+        os.close(cur)
 
 
 def read_source(root: Path, rel: str) -> bytes | None:
     """Byte của tệp Python đủ điều kiện dưới `root`, hoặc None. Không ném lỗi, không in đường dẫn."""
-    if not safe_rel(rel) or sensitive(rel) or _through_symlink(root, rel):
+    if not safe_rel(rel) or sensitive(rel):
         return None
     try:
-        fd = os.open(root / rel, OPEN_FLAGS)
+        fd = _open_under(root, rel)
     except OSError:
+        return None
+    if fd is None:
         return None
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):

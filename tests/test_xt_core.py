@@ -27,6 +27,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "tests"))
 import cpu_budget
 import xt
+import xt_checks_rank
 
 SECTION_DIRS = ("01-baseline", "02-profiles", "03-industries", "08-backend")
 
@@ -2610,6 +2611,42 @@ class TaskDagTest(TmpMixin, unittest.TestCase):
         )
         self.assertEqual(json.loads(self.run_main("loop", "next", "--json")[1])["unknown_after"], {})
         self.assertNotIn("không có trong PLAN", self.run_main("loop", "status")[1])
+
+
+class AuditFindingIdTest(unittest.TestCase):
+    """AUD-HAR-1045: một số thứ tự chỉ có một ID (`AUD-HAR-619` và `AUD-HAR-0619` không cùng tồn tại)."""
+
+    @staticmethod
+    def errors(fid: str) -> list[str]:
+        row = {"ID": fid, "Mức": "🟢", "Trạng thái": "mở", "Tóm tắt": "a"}
+        return xt._audit_finding_form_errors(row, "w")
+
+    def test_zero_padding_only_to_three_digits(self):
+        for ok in ("AUD-HAR-001", "AUD-HAR-024", "AUD-HAR-619", "AUD-HAR-999", "AUD-HAR-1000", "AUD-SEC-12345"):
+            with self.subTest(ok):
+                self.assertEqual(self.errors(ok), [])
+        for bad in ("AUD-HAR-0619", "AUD-HAR-00619", "AUD-HAR-0000", "AUD-HAR-99", "AUD-HAR-", "AUD-HAR-1a00"):
+            with self.subTest(bad):
+                self.assertEqual(len(self.errors(bad)), 1)
+                self.assertIn("ID phải dạng AUD-<MÃ>-NNN", self.errors(bad)[0])
+
+
+class NotRunShadowsDocTest(unittest.TestCase):
+    """AUD-HAR-1045: `not_run_shadows` chỉ che status xanh trước check-run SKIPPED/NEUTRAL; CANCELLED/STALE thì không."""
+
+    @staticmethod
+    def pair(conclusion: str) -> list[dict[str, str]]:
+        run = {"__typename": "CheckRun", "name": "ci", "status": "COMPLETED", "conclusion": conclusion}
+        return [run, {"__typename": "StatusContext", "context": "ci", "state": "SUCCESS"}]
+
+    def test_only_skipped_and_neutral_shadow_a_green_status(self):
+        for conclusion in ("SKIPPED", "NEUTRAL"):
+            with self.subTest(conclusion):
+                self.assertEqual(xt_checks_rank.not_run_shadows(self.pair(conclusion)), self.pair(conclusion)[:1])
+        for conclusion in ("CANCELLED", "STALE", "SUCCESS", "FAILURE"):
+            with self.subTest(conclusion):
+                self.assertEqual(xt_checks_rank.not_run_shadows(self.pair(conclusion)), self.pair(conclusion))
+        self.assertIn("không che", xt_checks_rank.not_run_shadows.__doc__ or "")
 
 
 if __name__ == "__main__":

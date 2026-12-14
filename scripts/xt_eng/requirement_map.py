@@ -282,7 +282,7 @@ def _id_problems(req: Requirement, defined: Mapping[str, xt.Item]) -> list[Probl
     item = defined.get(req.id)
     if item is None:
         return [Problem("RM002", req.id, "", "không có dòng định nghĩa trong framework/ (ID treo)")]
-    if item.level == "MAY" and item.text.startswith(DEPRECATED_PREFIX):
+    if item.level == "MAY" and item.text.lstrip("*( ").startswith(DEPRECATED_PREFIX):
         return [Problem("RM003", req.id, "", "ID đã ngừng dùng, không còn là yêu cầu")]
     return []
 

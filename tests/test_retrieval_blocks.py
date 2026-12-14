@@ -14,6 +14,7 @@ import tempfile
 import textwrap
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -98,6 +99,13 @@ class ParseTest(unittest.TestCase):
         )
         self.assertNotIn("Outer.method.inner", b)
         self.assertEqual(b["Outer.method"].key, "a.py::Outer.method")
+
+    def test_ident_is_path_and_start_so_property_pairs_stay_distinct(self) -> None:
+        data = b"class C:\n    @property\n    def v(self):\n        return 1\n\n    @v.setter\n    def v(self, x):\n        pass\n"
+        getter, setter = (b for b in bk.parse_blocks("a.py", data) if b.symbol == "C.v")
+        self.assertEqual(getter.key, setter.key)
+        self.assertNotEqual(getter.ident, setter.ident)
+        self.assertEqual((getter.ident, setter.ident), (("a.py", getter.start), ("a.py", setter.start)))
 
     def test_round_trip_byte_and_line_ranges(self) -> None:
         for data in (SAMPLE.encode(), SAMPLE.replace("\n", "\r\n").encode(), b"\xef\xbb\xbf" + SAMPLE.encode()):
@@ -199,6 +207,35 @@ class ReadTest(Tree):
         for rel in ("pkg/link.py", "linkdir/x.py", "pkg/inside.py"):
             self.assertIsNone(bk.file_blocks(self.root, rel), rel)
         self.assertIsNotNone(bk.file_blocks(self.root, "pkg/real.py"))
+
+    def test_parent_swapped_for_symlink_between_check_and_open_is_refused(self) -> None:
+        """TOCTOU: ngay trước lần mở đầu tiên, thư mục cha bị thay bằng symlink ra ngoài; không được đọc tệp ngoài gốc."""
+        self.put("pkg/m.py", b"def mine():\n    return 1\n")
+        (self.outside / "m.py").write_bytes(b"def leak():\n    return 2\n")
+        real_open = os.open
+        swapped: list[bool] = []
+
+        def swap_then_open(*args: Any, **kwargs: Any) -> int:
+            if not swapped:
+                swapped.append(True)
+                os.rename(self.root / "pkg", self.root / "pkg_real")
+                os.symlink(self.outside, self.root / "pkg")
+            return real_open(*args, **kwargs)
+
+        with mock.patch.object(bk.os, "open", side_effect=swap_then_open):
+            self.assertIsNone(bk.read_source(self.root, "pkg/m.py"))
+        self.assertTrue(swapped)
+
+    def test_symlinked_root_itself_is_followed_but_components_are_not(self) -> None:
+        self.put("pkg/m.py", b"X = 1\n")
+        alias = self.root.parent / "alias"
+        os.symlink(self.root, alias)
+        self.assertEqual(bk.read_source(alias, "pkg/m.py"), b"X = 1\n")
+
+    def test_platform_without_dir_fd_refuses_instead_of_falling_back(self) -> None:
+        self.put("pkg/m.py", b"X = 1\n")
+        with mock.patch.object(bk, "DIR_FD_OK", False):
+            self.assertIsNone(bk.read_source(self.root, "pkg/m.py"))
 
     def test_fifo_does_not_block_and_is_refused(self) -> None:
         os.mkfifo(self.root / "pkg" / "pipe.py")
