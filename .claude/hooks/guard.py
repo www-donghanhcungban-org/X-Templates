@@ -2989,17 +2989,20 @@ FUNC_SCOPE_WHY = (
 )
 
 
-def _late_assigned(live: str, start: int, deq: str = "") -> bool:
+def _late_assigned(live: str, start: int) -> bool:
     """Biến dùng sau `start` (`$d`, `${d…}`, `~` = HOME) lại được gán ở chỗ sau lần dùng đầu (`d=…`, `read d`, `export d`)
     — thân hàm thấy giá trị lúc gọi, guard chỉ thấy giá trị lúc định nghĩa."""
-    return any(_assigned(n, live, deq, at, len(live)) for n, at in _var_uses(live, start).items())
+    uses = _var_uses(live, start)
+    return any(re.compile(LATE_ASSIGN_FMT.format(re.escape(n))).search(live, at) for n, at in uses.items())
 
 
-def _assigned(name: str, live: str, deq: str, start: int, end: int) -> bool:
-    """`name` bị gán trong `[start, end)` — ở chữ mã (`live`) hay chữ đã bỏ dấu nháy (`deq`: `export 't=…'`, `$'t=…'`,
-    `'t'=…` — review #1227)."""
-    pat = re.compile(LATE_ASSIGN_FMT.format(re.escape(name)))
-    return any(pat.search(s, start, end) for s in (live, deq) if s)
+def _assigned_used(live: str, at: int, last: Dict[str, int], close: Optional[int]) -> bool:
+    """Có biến gán sau `at` mà còn dùng sau đó (`close` None) hay gán trong `[at, close)` mà dùng sau `close`."""
+    for name, use in last.items():
+        pat = re.compile(LATE_ASSIGN_FMT.format(re.escape(name)))
+        if pat.search(live, at, use) if close is None else use > close and pat.search(live, at, close):
+            return True
+    return False
 
 
 def _var_uses(live: str, start: int, last: bool = False) -> Dict[str, int]:
@@ -3012,51 +3015,68 @@ def _var_uses(live: str, start: int, last: bool = False) -> Dict[str, int]:
     return uses
 
 
-def _body_assigned(live: str, bare: str, deq: str) -> bool:
-    """AUD-SEC-1002: thân hàm `{ … }` gán biến còn dùng sau thân — lời gọi đổi giá trị mà guard tưởng chữ cố định.
-    Dấu đóng không chắc (`fi }`, `}` là đối số) → xét rộng: gán tới dấu đóng muộn nhất, dùng sau dấu đóng sớm nhất. Thân
-    `( … )` chạy ở shell con: bỏ qua; thân từ khoá (`if`, `for`…): dùng ở mọi chỗ sau định nghĩa."""
-    defs = list(itertools.islice(FUNC_DEF_RE.finditer(live), FUNC_DEFS_MAX + 1))
-    if len(defs) > FUNC_DEFS_MAX:
-        return True
+def _body_assigned(view: _CodeView, live: str, bare: str) -> bool:
+    """AUD-SEC-1002 (D-611, danh sách đóng): chỉ tin ranh giới thân `{ … }` khi thân đơn giản chứng minh được
+    (`_simple_close`); khi đó biến gán trong thân mà còn dùng sau thân là không biết. Thân khác (không chứng minh được,
+    thân từ khoá, view guard bỏ dở, quá `FUNC_DEFS_MAX` định nghĩa): biến gán sau điểm mở thân mà còn dùng sau đó là không
+    biết. Thân `( … )` chạy ở shell con: bỏ qua."""
+    defs = list(itertools.islice(FUNC_DEF_RE.finditer(bare), FUNC_DEFS_MAX + 1))
     last = _var_uses(live, 0, last=True)
+    if len(defs) > FUNC_DEFS_MAX:
+        return _assigned_used(live, defs[0].end(), last, None)
     for d in defs:
         body = FUNC_BODY_RE.match(bare, d.end())
         if not body or body[1] == "(":
             continue
-        at = body.start(1)
-        lo, hi = (_group_close(bare, at, True), _group_close(bare, at, False)) if body[1] == "{" else (None, None)
-        lo, hi = at if lo is None else lo, len(bare) if hi is None else hi  # không thấy dấu đóng: mọi chỗ sau `at`
-        if any(use > lo and _assigned(n, live, deq, at, hi) for n, use in last.items()):
+        close = _simple_close(bare, body.start(1)) if body[1] == "{" and not view.why else None
+        if _assigned_used(live, body.start(1), last, close):
             return True
     return False
 
 
 FUNC_DEFS_MAX = 64  # quá số định nghĩa này: không biết (giữ chi phí tuyến tính theo độ dài lệnh)
 FUNC_BODY_RE = re.compile(r"\s*(?:\(\s*\)\s*)?(\{(?=\s)|\((?!\()|\(\(|\[\[|(?:if|for|while|until|case|select)\b)")
-GROUP_TOK_RE = re.compile(r"(?<!\$)\{(?=\s)|\}(?=[\s;&|)<>]|$)")  # `${…}` đã bị `bare` xoá cả dấu đóng
+SIMPLE_SUBST_RE = re.compile(r"\$\(\(?[^(){}`;&|\n]*\)?\)")  # `$(…)`/`$((…))` một tầng, không `;`/ngoặc bên trong
+BODY_AMBIG_RE = re.compile(
+    r"(?<!\$)\{|[()`]|\[\[|\]\]|<<|[<>]&(?![0-9-])|(?<![\w-])(?:case|esac|select|coproc)(?![\w-])"
+)
+BODY_END_OK = ("", " ", "\t", "\n", ";", "&", "|", ")", "<", ">")
 
 
-def _group_close(bare: str, at: int, early: bool) -> Optional[int]:
-    """Vị trí `}` đóng nhóm mở ở `at` (`None` nếu không thấy). `early`: dấu đóng sớm nhất bash có thể nhận (chỉ mở nhóm ở
-    vị trí lệnh, đóng ở mọi `}` đứng riêng); không: muộn nhất (mọi `{ ` mở nhóm, chỉ đóng sau `;`/`&`/xuống dòng)."""
-    depth = 1
-    for t in GROUP_TOK_RE.finditer(bare, at + 1):
-        s = k = t.start()
-        while bare[k - 1] in " \t":
-            k -= 1
-        if t[0] == "{":
-            depth += 1 if not early or bare[k - 1] in ";&|(){}\n`" else 0
-        elif bare[s - 1] in " \t\n;&)}" if early else bare[k - 1] in ";&\n":
-            depth -= 1
-            if not depth:
-                return s
-    return None
+def _simple_close(bare: str, at: int) -> Optional[int]:
+    """`}` đóng thân `{ … }` mở ở `at` khi thân đơn giản chứng minh được: `}` đầu tiên sau `at` (`bare` đã xoá chữ nháy,
+    `\\x`, comment, `}` của `${…}`), đứng sau `;`/`&` đơn/xuống dòng; thân không có `{`, ngoặc ngoài `$(…)`/`$((…))` một
+    tầng, backtick, `[[`, `<<`, `>&`/`<&` không theo số, `case`/`select`/`coproc`. None = không chứng minh được."""
+    close = bare.find("}", at + 1)
+    body = SIMPLE_SUBST_RE.sub(" ", bare[at + 1 : close]).rstrip(" \t") if close > 0 else "("
+    end_ok = body.endswith((";", "\n")) or body.endswith("&") and not body.endswith(("&&", ">&", "<&", "|&"))
+    return close if end_ok and bare[close + 1 : close + 2] in BODY_END_OK and not BODY_AMBIG_RE.search(body) else None
+
+
+DECL_WORD_RE = re.compile(
+    r"(?<![\w-])(?:export|declare|typeset|readonly|local|read|mapfile|readarray|unset|printf\s+-v)\b"
+)
+
+
+def _quoted_decl(view: _CodeView, start: int) -> bool:
+    """Builtin gán (`export`, `declare`, `read`, `printf -v`…) có tên đích viết bằng nháy hay mở rộng (`export 't=…'`,
+    `export $'\\x74=…'`, `t"x"=1`) — guard không đọc chắc tên nên coi mọi biến là có thể bị gán (rà #1227)."""
+    s, kind, k = view.s, view.kind, start
+    for m in DECL_WORD_RE.finditer(s, start):
+        if m.start() < k or kind[m.start()] != "c":
+            continue
+        k, name = m.end(), True
+        while k < len(s) and not (kind[k] == "c" and s[k] in ";&|\n<>") and not (s[k] == "#" and s[k - 1] in " \t"):
+            code = kind[k] == "c"
+            name = True if code and s[k] in " \t" else False if code and s[k] == "=" else name
+            if name and (not code or s[k] in "$`'\""):
+                return True
+            k += 1
+    return False
 
 
 VAR_NAME_USE_RE = re.compile(r"\$(?:([A-Za-z_]\w*)|\{[#!]?([A-Za-z_]\w*))")
 FUNC_TILDE_RE = re.compile(r"(?<![\w/.-])~")
-QUOTE_CHAR_RE = re.compile(r"['\"]")
 # AUD-SEC-801: mọi dạng gán sau định nghĩa — `X=`/`X+=`/`${X:=…}`/`${X=…}`, tên đích của builtin (cả `getopts`, và
 # `unset`: biến rỗng đổi đích `"$d/"` thành `/`), biến vòng `for X`/`select X`.
 LATE_ASSIGN_FMT = (
@@ -3067,10 +3087,11 @@ LATE_ASSIGN_FMT = (
 
 def _func_scope_why(cmd: str) -> str:
     view = _split_view(cmd)[0]
-    (live, bare), deq = _code_views(view), QUOTE_CHAR_RE.sub("\0", view.s)  # `deq`: cùng độ dài, bỏ dấu nháy
+    live, bare = _code_views(view)
     m = FUNC_DEF_RE.search(live)
     e = m.end() if m else 0
-    if m and (_late_assigned(live, e, deq) or _body_assigned(live, bare, deq) or STDIN_RUNNER_RE.search(live, e)):
+    quoted = m is not None and _quoted_decl(view, m.start()) and bool(_var_uses(live, m.start()))
+    if m and (quoted or _late_assigned(live, e) or _body_assigned(view, live, bare) or STDIN_RUNNER_RE.search(live, e)):
         return FUNC_SCOPE_WHY
     groups = [g for g in re.finditer(r"\{\s[^{}]*\}", live) if STDIN_RUNNER_RE.search(g.group())]
     near = [live[max(0, g.start() - 3) : g.end() + 4] for g in groups]
@@ -6123,7 +6144,7 @@ POSITIONAL_USE_RE = re.compile(r"\$(?:[@*1-9]|\{[@*1-9])")
 # AUD-SEC-1001 (D-611): tên là MỌI từ đứng ngay trước `()` (như `_func_names`), trừ từ gán (`a=()`, `a+=()`, `a[0]=()`).
 FUNC_DEF_RE = re.compile(
     r"(?:^|[\s;&|(){}])function[ \t]+[^\s(){};&|]+"
-    r"|(?:^|[\s;&|()<>$`'\"])(?![A-Za-z_]\w*(?:\[[^\]\s;&|()<>$`'\"]*\])?\+?=)[^\s;&|()<>$`'\"]+[ \t]*\([ \t]*\)"
+    r"|(?:^|[\s;&|()<>`])(?![A-Za-z_]\w*(?:\[[^\]\s;&|()<>$`'\"]*\])?\+?=)[^\s;&|()<>$`'\"]+[ \t]*\([ \t]*\)"
 )
 
 

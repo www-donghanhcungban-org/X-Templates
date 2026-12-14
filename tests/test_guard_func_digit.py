@@ -205,7 +205,37 @@ BENIGN = (  # review #1227 🟠: dấu đóng trong giá trị gán / `case` / `
     "t=out.txt; g() { echo hi; }; g; echo x > $t",
     "g() { local n=1; echo $n; }; g",
     "g() { x=$(date); echo $x; }; g",
+    # rà #1227 lượt hai 🟢: `foo()` sát nháy kép, chữ trong nháy đơn/comment, nhiều `x()` trong một chuỗi
+    'python3 -c "print()"; for f in a b; do echo $f; done; for f in c d; do echo $f; done',
+    'grep -rn "foo()" src; for f in a b; do echo $f; done; f=1; echo $f',
+    "f() { :; }; x=1; echo $x; echo 'x=2'",
+    "f() { :; }; python3 -c 'x=2; print(x)'",
+    "f() { :; }; n=1; echo $n # n=2 later",
+    'echo "' + "x() " * 65 + '"; v=1; echo $v',
 )
+# Rà #1227 lượt hai 🔴: thân hàm mà đếm `{`/`}` đoán sai ranh giới, hay tên đích viết bằng `$'…'` — bash thật đều gán.
+R2_SHAPES = (
+    "g() {{ echo {{{{ ; {a}; }}; {pre}g; {use}; echo }}",
+    "g() {{ echo }}{{ ; {a}; }}; {pre}g; {use}; echo }}",
+    "g() {{ echo $(date) {{ ; {a}; }}; {pre}g; {use}; echo }}",
+    "g() {{ arr=( {{ ); {a}; }}; {pre}g; {use}; echo }}",
+    "g() {{ echo x >& {{ ; {a}; }}; {pre}g; {use}; echo }}",
+    "g() {{ echo x >& }}; {a}; }}; {pre}g; {use}",
+    "g() {{ [[ -n a && }} ]]; {a}; }}; {pre}g; {use}",
+    "g() {{ arr=(\n}}\n); {a}; }}; {pre}g; {use}",
+    "function g {{ echo }}{{ ; {a}; }}; {pre}g; {use}; echo }}",
+    "g() {{\necho x >& }}\n{a}\n}}\n{pre}g\n{use}",
+)
+R2_ASSIGNS = ("{v}={bad}", "export {v}={bad}", "export $'\\x{hx}={bad}'")
+
+
+def r2_variants():
+    for v, bad, good, use in SINKS[:2]:
+        for tpl in R2_ASSIGNS:
+            a = tpl.format(v=v, bad=bad, hx=format(ord(v), "x"))
+            for shape in R2_SHAPES:
+                yield shape.format(a=a, pre=f"{v}={good}; ", use=use)
+            yield f"{v}={good}; g() {{ {use}; }}; " + tpl.format(v=v, bad=bad, hx=format(ord(v), "x")) + "; g"
 
 
 class FuncBodyAssignTest(unittest.TestCase):
@@ -224,6 +254,12 @@ class FuncBodyAssignTest(unittest.TestCase):
 
     def test_generated_reverse_variants(self) -> None:
         for cmd in reverse_variants():
+            for policy in ("", "strict"):
+                with self.subTest(cmd=cmd, policy=policy):
+                    self.assertIn(final(cmd, policy), ("ask", "deny"))
+
+    def test_review2_variants_budget(self) -> None:
+        for cmd in r2_variants():
             for policy in ("", "strict"):
                 with self.subTest(cmd=cmd, policy=policy):
                     self.assertIn(final(cmd, policy), ("ask", "deny"))
@@ -269,7 +305,15 @@ class FuncBodyAssignTest(unittest.TestCase):
             ("g() { t=a; }", False),
             ("g() ( t=a ); t=b; g; echo $t", False),  # thân shell con không đổi biến của lời gọi
             ("g() if :; then t=a; fi; t=b; g; echo $t", True),  # thân từ khoá
-            ("f() { :; }; " * 70 + "echo $t", True),  # quá nhiều định nghĩa: không biết
+            ("f() { :; }; " * 70 + "t=1; echo $t", True),  # quá nhiều định nghĩa: ranh giới thân không xét
+            ("f() { :; }; " * 70 + "echo $t", False),  # không có biến bị gán
+            ("g() { echo x >& }; t=a; }; t=b; g; echo $t", True),  # `>&` không theo số: `}` là tên tệp
+            ("g() { [[ -n a && } ]]; t=a; }; t=b; g; echo $t", True),
+            ("g() { echo {{ ; t=a; }; t=b; g; echo $t; echo }", True),
+            ("g() { echo x >&2; t=a; }; g; echo hi", False),  # thân đơn giản, `t` không dùng sau thân
+            ("g() { echo ${HOME}; }; t=b; echo $t", False),  # `${…}` không làm thân mơ hồ
+            ("f() { :; }; export 't=a'; echo $t", True),  # tên đích trong nháy
+            ('f() { :; }; export X="a b"; echo $X', False),  # chỉ giá trị trong nháy
         ):
             with self.subTest(cmd=cmd[:80]):
                 self.assertEqual(bool(guard._func_scope_why(cmd)), hit)
