@@ -3022,8 +3022,9 @@ MAYBE_BLOCK_RE = re.compile(
 MAYBE_SEP_RE = re.compile(r"[;\n]|\|\||&&|\|&?|(?<![<>])&")
 MAYBE_DECL_OK = {"export": "", "readonly": "", "declare": "gx", "typeset": "gx"}  # builtin → cờ không làm gán hỏng
 MAYBE_RO_RE = re.compile(r"(?<![\w-])(?:readonly(?![\w-])|(?:declare|typeset|local)[ \t][^;&|\n]*?(?<!\S)-\w*r)")
+MAYBE_ENABLE_RE = re.compile(r"(?<![\w-])enable(?![\w-])")  # chữ `enable` rời (sau khi bỏ nháy/`\`): builtin không chắc
 MAYBE_FOR_RE = re.compile(r"(?<![\w-])(?:for|select)[ \t]+([A-Za-z_]\w*)")
-MAYBE_FOR_LIST_RE = re.compile(r"[ \t]+in(?:[ \t]+[^\s$;&|()`{}<>]+)+[ \t]*[;\n]")
+MAYBE_FOR_LIST_RE = re.compile(r"[ \t]+in(?:[ \t]+[^\s$;&|()`{}<>*?\[]+)+[ \t]*[;\n]")  # glob: `nullglob` → rỗng
 MAYBE_SITE_RE = re.compile(r"(?<![\w$])([A-Za-z_]\w*)(?:\[[^\[\]\n]*\])?(?:=|\+=(?!\())")  # `a+=(…)`: luật mảng xét
 MAYBE_ASSIGN_WHY = (
     "biến gán có điều kiện (`&&`, `||`, `if`/`case`, `|`, `&`, khối, vòng, builtin có thể hỏng, biến chỉ-đọc) mà đã có"
@@ -3032,7 +3033,9 @@ MAYBE_ASSIGN_WHY = (
 )
 
 
-def _sure_site(view: _CodeView, bare: str, at: int, block: int, seps: List[Tuple[int, str]]) -> bool:
+def _sure_site(
+    view: _CodeView, bare: str, at: int, block: int, seps: List[Tuple[int, str]], decl: Dict[str, str] = MAYBE_DECL_OK
+) -> bool:
     j, flags, word = at, "", ""
     while True:  # lùi qua cờ rồi tới builtin gán (nếu có)
         while j and bare[j - 1] in " \t":
@@ -3044,7 +3047,7 @@ def _sure_site(view: _CodeView, bare: str, at: int, block: int, seps: List[Tuple
         if not word.startswith("-"):
             break
         flags, j = flags + word[1:], w
-    if word in MAYBE_DECL_OK and not set(flags) - set(MAYBE_DECL_OK[word]):
+    if word in decl and not set(flags) - set(decl[word]):
         j = w
     elif flags or word:
         return False
@@ -3074,9 +3077,11 @@ def _maybe_assign_why(cmd: str) -> str:
     sites = {n: p for n, p in found.items() if len(p) > 1}
     uses = _var_uses(view.s if STDIN_RUNNER_RE.search(bare) else live, 0, last=True)
     ro = bool(MAYBE_RO_RE.search(bare))
+    flat = re.sub(r"\\\n|['\"\\]", "", expand_ansi_c(cmd))
+    decl = {} if MAYBE_ENABLE_RE.search(flat) else MAYBE_DECL_OK  # AUD-SEC-1010: `enable -n export` tắt builtin gán
     for name, pos in sites.items():
         late = [p for p in pos if p < uses.get(name, -1)]
-        if any(ro or p in unsure or p not in fors and not _sure_site(view, bare, p, block, seps) for p in late):
+        if any(ro or p in unsure or p not in fors and not _sure_site(view, bare, p, block, seps, decl) for p in late):
             return MAYBE_ASSIGN_WHY
     return ""
 

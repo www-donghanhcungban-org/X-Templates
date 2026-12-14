@@ -786,6 +786,7 @@ class MaybeAssignTest(unittest.TestCase):
             ("x=1; for x in $y; do :; done; echo $x", True),  # danh sách có thể rỗng
             ("x=1; select x in a; do break; done; echo $x", True),
             ("x=1; f && for x in a; do :; done; echo $x", True),
+            ("x=1; shopt -s nullglob; for x in *.zz; do :; done; echo $x", True),  # glob rỗng: vòng không chạy
             ("for x in a; do :; done; for x in b; do :; done; echo $x", False),
             ("readonly x=1; x=2; echo $x", True),
             ("true() { false; }; x=1; true && x=2; echo $x", True),  # `true` bị định nghĩa lại: sau khối
@@ -823,6 +824,18 @@ FAILING_DECL = (  # builtin gán có thể hỏng: bash giữ giá trị cũ
     "readonly -f {v}={good}",
 )
 ALWAYS_FORMS = ("true && {a}", ": && {a}", "enable -n : ; : && {a}", "enable -n true\ntrue && {a}")
+ENABLE_FORMS = (
+    "enable -n {b}",
+    "enable -n -- {b}",
+    "builtin enable -n {b}",
+    "command enable -n {b}",
+    "\\enable -n {b}",
+    '"enable" -n {b}',
+    "en''able -n {b}",
+    "$'enable' -n {b}",
+    'enable -n "{b}"',
+    "enable -n {b}\n:",
+)
 DYN_DECL = (
     'n=BASH_; {b} "${{n}}CMDS[cat]=/usr/bin/rm"; cat .claude/settings.json',
     "n=BASH_; {b} ${{n}}CMDS[cat]=/usr/bin/rm; cat .claude/settings.json",
@@ -846,6 +859,13 @@ COMPGEN_V = (
 )
 
 
+def enable_variants(v, bad, good, use):
+    """T-5611 (AUD-SEC-1010): `enable -n` tắt builtin gán, biến giữ giá trị cũ."""
+    for en in ENABLE_FORMS:
+        for b in ("export", "declare", "typeset", "readonly", "declare -g", "typeset -x"):
+            yield f"{v}={bad}; {en.format(b=b.split()[0])}; {b} {v}={good}; {use}"
+
+
 def t5610_variants():
     for v, bad, good, use in SINKS:
         q = use.replace("$" + v, f'"${v}"')
@@ -858,6 +878,7 @@ def t5610_variants():
             yield f"{v}={bad}; {decl.format(v=v, good=good)}; {use}"
         for form in ALWAYS_FORMS[2:]:
             yield f"{v}={bad}; {form.format(a=f'{v}={good}')}; {use}"
+        yield from enable_variants(v, bad, good, use)
         yield f"readonly {v}={bad}; {v}={good}; {use}"
         yield f"declare -r {v}={bad}; {v}={good}; {use}"
     for b in DYN_BUILTINS:
@@ -890,6 +911,9 @@ class ReviewT5610Test(unittest.TestCase):
             "declare -x FOO=1; echo $FOO",
             "compgen -d .cl; compgen -A function",
             "export PATH; echo ok",
+            "enable -n echo; x=1; echo ok",  # T-5611: `enable` không chạm builtin gán của biến dùng lại
+            "x=1; enable -n test; x=2; echo $x",
+            'x=.claude; enable -n export; x=build; rm -rf "$x"',
             "f=x; for f in a b; do echo $f; done; echo $f",
             "v=$(cat VERSION 2>/dev/null); v=${v:-0.0.0}; echo $v",  # cách viết lại gán dự phòng
             "cmd; rc=$?; echo $rc",
