@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import hashlib
 import os
 import sys
 import time
@@ -75,24 +76,30 @@ def task_query(task: Doc) -> Doc:
     return {"text": " ".join(q["tests"]), "gate": "", "files": sorted({t.split("::", 1)[0] for t in q["tests"]})}
 
 
-def items_of(idx: ix.Index, doc: Doc) -> list[tuple[ev.Item, str]]:
-    """Khối `retrieval` → (mục chấm, sha256 của block); khoảng byte lấy từ index (pack không in `start`/`end`)."""
-    recs = {(r.path, r.symbol): r for r in idx.blocks}
-    out: list[tuple[ev.Item, str]] = []
+def items_of(idx: ix.Index, doc: Doc) -> list[tuple[ev.Item, bytes]]:
+    """Khối `retrieval` → (mục chấm, byte nội dung đã trả cho agent; rỗng khi `location`). Khoảng byte lấy từ index (pack không
+    in `start`/`end`); block định danh theo `(path, start)` — pack in `lines[0]`, cùng một block với `line0`."""
+    recs = {(r.path, r.line0): r for r in idx.blocks}
+    out: list[tuple[ev.Item, bytes]] = []
     for b in doc["blocks"]:
-        r = recs[(b["path"], b["symbol"])]
+        r = recs[(b["path"], b["lines"][0])]
         stop = {"full": r.end, "skeleton": r.head}.get(b["mode"], r.start)
-        out.append((ev.Item(r.path, r.symbol, b["mode"], r.start, stop, pack.tokens(b)), b["sha256"]))
+        out.append(
+            (ev.Item(r.path, r.symbol, b["mode"], r.start, stop, pack.tokens(b)), b.get("text", "").encode("utf-8"))
+        )
     return out
 
 
-def source_counts(entry: Doc, pairs: list[tuple[ev.Item, str]]) -> list[int]:
-    """[nhãn `full` được block `full` phủ có sha256 khớp nhãn, nhãn `full` được block `full` phủ]."""
+def source_counts(entry: Doc, pairs: list[tuple[ev.Item, bytes]]) -> list[int]:
+    """[nhãn `full` được mục `full` phủ mà đoạn byte của nhãn trong nội dung đã trả có sha256 khớp nhãn, nhãn `full` được mục
+    `full` phủ]. So đúng đoạn `[start, end)` của nhãn (một lớp phủ method thì so phần method, không so cả lớp)."""
     num = den = 0
     for lb, raw in zip(ev.labels_of(entry), entry["labels"], strict=True):
-        got = [sha for it, sha in pairs if lb.need == "full" and ev.full_hit(it, lb)]
+        got = [
+            text[lb.start - it.cs : lb.end - it.cs] for it, text in pairs if lb.need == "full" and ev.full_hit(it, lb)
+        ]
         den += bool(got)
-        num += any(sha == raw["sha256"] for sha in got)
+        num += any(hashlib.sha256(span).hexdigest() == raw["sha256"] for span in got)
     return [num, den]
 
 

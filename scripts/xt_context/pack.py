@@ -23,7 +23,7 @@ import math
 import os
 import sqlite3
 import subprocess
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Final
 
@@ -31,6 +31,7 @@ from xt_context import blocks as bk
 from xt_context import graph as gr
 from xt_context import index as ix
 from xt_context import search as sr
+from xt_parallel import in_scope  # phép so `files:` của PLAN, dùng chung (không chép lại)
 
 Doc = dict[str, Any]
 Expander = Callable[[Sequence[str]], Mapping[str, str]]  # đường dẫn hạt giống → {tệp lân cận: lý do}
@@ -89,7 +90,9 @@ def fallback(reason: str, limit: int) -> Doc:
 
 
 def declared(path: str, files: Sequence[str]) -> bool:
-    return any(path == f or path.startswith(f.rstrip("/") + "/") for f in files)
+    """`path` thuộc một mục `files:` theo đúng phép so của PLAN (`xt_parallel.in_scope`): trùng, dưới thư mục, glob từng đoạn,
+    `**`, `.`. Mục rỗng không khớp gì (khác `.` = cả repo)."""
+    return any(f.strip() and in_scope(path, f) for f in files)
 
 
 def order(hits: Sequence[sr.Hit], files: Sequence[str], prefer_files: bool) -> list[sr.Hit]:
@@ -204,6 +207,15 @@ def retrieval_for(base: Path, query: Mapping[str, Any], budget: int = DEFAULT_BU
         return fallback(f"lỗi khi truy xuất: {type(exc).__name__}", budget)
 
 
+def query_files(query: Mapping[str, Any]) -> list[str]:
+    """`files:` của truy vấn dưới dạng danh sách chuỗi: danh sách/tập thì từng phần tử, chuỗi đơn là một mục, None hay giá trị
+    không lặp được (số, bool) là rỗng — đầu vào xấu không làm `retrieval_for` ném."""
+    raw = query.get("files")
+    if isinstance(raw, str):
+        return [raw]
+    return [str(f) for f in raw] if isinstance(raw, Iterable) else []
+
+
 def pack_index(
     idx: ix.Index,
     read: ix.Reader,
@@ -219,8 +231,8 @@ def pack_index(
 
     `expand` (tùy chọn, T-5517) nhận đường dẫn các tệp hạt giống và trả tệp lân cận; block khớp truy vấn trong các tệp đó được ghép
     vào danh sách xếp hạng theo `policy` (`graph.merge`). Tắt (None) thì kết quả y nguyên."""
-    files = [str(f) for f in query.get("files", [])]
-    text = " ".join([str(query.get("text", "")), str(query.get("gate", "")), *files])
+    files = query_files(query)
+    text = " ".join([str(query.get("text") or ""), str(query.get("gate") or ""), *files])
     res = sr.search(idx, text, sr.identifiers(text), MAX_HITS, backend)
     if not idx.files:
         return fallback("không có tệp Python đủ điều kiện dưới gốc dự án", budget)
@@ -240,7 +252,7 @@ def with_neighbours(
     near = expand(seeds)
     if not near:
         return hits
-    have = {h.rec.key for h in hits}
+    have = {h.rec.ident for h in hits}
     got = sr.lexical(idx, text, EXTRA_HITS, backend, scope=set(near)).hits
-    extra = [sr.Hit(h.rec, h.score, f"{near[h.rec.path]}; {h.reason}", h.rank) for h in got if h.rec.key not in have]
+    extra = [sr.Hit(h.rec, h.score, f"{near[h.rec.path]}; {h.reason}", h.rank) for h in got if h.rec.ident not in have]
     return gr.merge(hits, extra, policy)

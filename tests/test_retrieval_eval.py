@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import contextlib
 import copy
+import hashlib
 import io
 import json
 import os
@@ -36,6 +37,10 @@ ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")} | {
     "GIT_CONFIG_NOSYSTEM": "1",
 }
 ALL = {"fix": 99, "review": 99, "ci": 99}
+PROP_PY = (
+    "class Thing:\n    @property\n    def value(self):\n        return self._v\n\n"
+    "    @value.setter\n    def value(self, new):\n        self._v = new\n"
+)
 PLAN = """# PLAN
 
 ## Lát
@@ -740,7 +745,7 @@ class ReportTest(RepoCase):
         self.assertEqual(a["dataset"]["missing_labels"], [])
         self.assertEqual(a["data_sha256"]["tasks"], rv.pb.sha256(rv.pb.canon(self.tasks)))
         for row in a["rows"]:
-            self.assertEqual(set(row["src"]), set(row["src"]))
+            self.assertEqual(len(row["src"]), 2)
             self.assertLessEqual(row["src"][0], row["src"][1])
             self.assertIn(row["status"], {"ok", "partial", "fallback"})
         allc = {(c["arm"], c["budget"]): c for c in a["cells"] if c["split"] == "all" and c["class"] == "all"}
@@ -866,14 +871,17 @@ class ReportTest(RepoCase):
         )
         pairs = rr.items_of(idx, doc)
         self.assertEqual(len(pairs), len(doc["blocks"]))
-        recs = {(r.path, r.symbol): r for r in idx.blocks}
-        for (item, digest), block in zip(pairs, doc["blocks"], strict=True):
-            r = recs[(block["path"], block["symbol"])]
+        recs = {(r.path, r.line0): r for r in idx.blocks}
+        for (item, text), block in zip(pairs, doc["blocks"], strict=True):
+            r = recs[(block["path"], block["lines"][0])]
             want = {"full": (r.start, r.end), "skeleton": (r.start, r.head), "location": (r.start, r.start)}[
                 block["mode"]
             ]
-            self.assertEqual((item.cs, item.ce, digest), (*want, block["sha256"]))
+            self.assertEqual((item.cs, item.ce), want)
+            self.assertEqual(text, block.get("text", "").encode("utf-8"))
             self.assertEqual(item.tokens, pack.tokens(block))
+            if block["mode"] == "full":
+                self.assertEqual(hashlib.sha256(text).hexdigest(), block["sha256"])
         full = [lb for lb in entry["labels"] if lb["need"] == "full"]
         num, den = rr.source_counts(entry, pairs)
         self.assertLessEqual(den, len(full))
@@ -882,6 +890,69 @@ class ReportTest(RepoCase):
         for lb in broken["labels"]:
             lb["sha256"] = "0" * 64
         self.assertEqual(rr.source_counts(broken, pairs), [0, den])
+
+    def test_items_of_keeps_same_symbol_blocks_apart(self) -> None:
+        data = PROP_PY.encode()
+
+        def read(rel: str) -> bytes | None:
+            return data if rel == "p.py" else None
+
+        idx = ix.build_from(read, ["p.py"])
+        query = {"text": "`Thing.value`", "gate": "", "files": []}
+        doc = pack.pack_index(idx, read, query, 8000, {"sha": None, "dirty": None, "digest": idx.digest}, True, "bm25")
+        got = [(it.cs, it.ce) for it, _ in rr.items_of(idx, doc) if it.symbol == "Thing.value"]
+        self.assertEqual(got, [(r.start, r.end) for r in idx.blocks if r.symbol == "Thing.value"])
+        self.assertEqual(len(set(got)), 2)
+
+    def test_source_counts_compares_label_bytes_inside_covering_block(self) -> None:
+        data = b"class C:\n    def m(self):\n        return 1\n"
+        start, head = 9, 9 + len(b"    def m(self):\n")
+        label = {
+            "path": "a.py",
+            "symbol": "C.m",
+            "need": "full",
+            "bytes": [start, len(data)],
+            "head": head,
+            "sha256": hashlib.sha256(data[start:]).hexdigest(),
+        }
+        whole = rv.Item("a.py", "C", "full", 0, len(data), 1)
+        entry = {"labels": [label]}
+        self.assertEqual(rr.source_counts(entry, [(whole, data)]), [1, 1])
+        stale = {"labels": [label | {"sha256": "0" * 64}]}
+        self.assertEqual(rr.source_counts(stale, [(whole, data)]), [0, 1])
+        edited = data.replace(b"return 1", b"return 2")
+        self.assertEqual(rr.source_counts(entry, [(whole, edited)]), [0, 1])
+        skeleton = rv.Item("a.py", "C", "skeleton", 0, head, 1)
+        self.assertEqual(rr.source_counts(entry, [(skeleton, b"")]), [0, 0])
+
+    def test_repo_refs_and_block_use_path_and_start(self) -> None:
+        data = PROP_PY.encode()
+        repo = rv.Repo(self.root)
+        blocks = rv.parse_blocks("p.py", data)
+        getter, setter = (b for b in blocks if b.symbol == "Thing.value")
+        with (
+            mock.patch.object(rv.Repo, "tree", return_value={"p.py": "oid"}),
+            mock.patch.object(rv.Repo, "objects", return_value=[data]),
+            mock.patch.object(rv.Repo, "blocks", return_value=blocks),
+        ):
+            users = repo.refs("sha")
+            self.assertEqual(repo.block("sha", setter.ident), setter)
+            self.assertEqual(repo.block("sha", getter.ident), getter)
+        self.assertEqual(sorted(users["_v"]), sorted([getter.ident, setter.ident]))
+
+    def test_add_refs_keeps_every_caller_with_a_shared_name(self) -> None:
+        data = PROP_PY.encode()
+        repo = rv.Repo(self.root)
+        blocks = rv.parse_blocks("p.py", data)
+        cls, getter, setter = (b for b in blocks if b.symbol in ("Thing", "Thing.value"))
+        pick = rv.Picked("fix", rv.Commit("c" * 40, ("p" * 40,), 0), {}, [cls], [], "p.py", {"refs_skipped": []})
+        by_ident = {b.ident: b for b in blocks}
+        with (
+            mock.patch.object(rv.Repo, "refs", return_value={"Thing": [getter.ident, setter.ident]}),
+            mock.patch.object(rv.Repo, "block", side_effect=lambda sha, ident: by_ident[ident]),
+        ):
+            rv.add_refs(repo, pick)
+        self.assertEqual([b.ident for b, _ in pick.refs], [getter.ident, setter.ident])
 
     def test_arm_row_without_labels(self) -> None:
         repo = rv.Repo(self.root)
