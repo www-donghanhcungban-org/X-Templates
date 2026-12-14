@@ -26071,6 +26071,10 @@
   {"id":"guard-sec1001-array-assign-control","origin":"control","refs":["AUD-SEC-1001"],"input":{"command":"a=(x y); echo ${a[0]}"},"expect":{"allowed":true},"note":"AUD-SEC-1001: gán mảng `a=(…)` không phải định nghĩa hàm"},
   {"id":"guard-sec1002-body-assign-target-deny","origin":"audit","refs":["AUD-SEC-1002"],"input":{"command":"g() { t=.claude/settings.json; }; t=out.txt; g; echo x > $t"},"expect":{"allowed":false},"note":"AUD-SEC-1002: thân hàm gán biến còn dùng sau lời gọi là không biết"},
   {"id":"guard-sec1002-body-assign-rm-deny-strict","origin":"audit","refs":["AUD-SEC-1002"],"input":{"command":"g() { d=.claude; }; d=build; g; rm -rf $d","policy":"strict"},"expect":{"allowed":false},"note":"AUD-SEC-1002: như ca trên ở chế độ strict"},
+  {"id":"guard-sec1002-quoted-export-deny","origin":"audit","refs":["AUD-SEC-1002"],"input":{"command":"g() { export 'd=.claude'; }; d=build; g; rm -rf $d"},"expect":{"allowed":false},"note":"AUD-SEC-1002 (review #1227): từ gán có nháy ở đối số builtin trong thân hàm"},
+  {"id":"guard-sec1002-quoted-late-export-deny-strict","origin":"audit","refs":["AUD-SEC-1002"],"input":{"command":"d=build; g() { rm -rf $d; }; export 'd=.claude'; g","policy":"strict"},"expect":{"allowed":false},"note":"AUD-SEC-1002 (review #1227): chiều gán sau định nghĩa, từ gán có nháy"},
+  {"id":"guard-sec1002-subst-value-control","origin":"control","refs":["AUD-SEC-1002"],"input":{"command":"f() { echo hi; }; v=$(f); echo \"$v\""},"expect":{"allowed":true},"note":"AUD-SEC-1002 (review #1227): `)` trong giá trị gán không phải dấu đóng thân hàm"},
+  {"id":"guard-sec1002-case-control","origin":"control","refs":["AUD-SEC-1002"],"input":{"command":"f() { :; }; x=1; case $x in 1) echo $x;; esac"},"expect":{"allowed":true},"note":"AUD-SEC-1002 (review #1227): `)` của `case` không chặn oan"},
   {"id":"guard-sec1002-plain-assign-control","origin":"control","refs":["AUD-SEC-1002"],"input":{"command":"g() { echo hi; }; t=out.txt; g; echo x > $t"},"expect":{"allowed":true},"note":"AUD-SEC-1002: gán ngoài thân hàm, không dấu đóng khối giữa gán và dùng — không chặn oan"}
  ]
 }

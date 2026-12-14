@@ -11562,6 +11562,8 @@ class GuardFuncScopeTest(unittest.TestCase):
         "]g() { rm -rf $d; }; d=/; ]g",
         "g() { t=.claude/settings.json; }; t=out.txt; g; echo x > $t",  # AUD-SEC-1002: thân hàm gán, dùng sau lời gọi
         "g() { d=.claude; }; d=build; g; rm -rf $d",
+        "g() { export 'd=.claude'; }; d=build; g; rm -rf $d",  # review #1227: từ gán có nháy
+        "d=build; g() { rm -rf $d; }; export 'd=.claude'; g",
     )
     ALLOW = (
         "g() { echo hi; }; g",
@@ -11569,6 +11571,8 @@ class GuardFuncScopeTest(unittest.TestCase):
         "echo a | { read -r x; echo done; }",
         ".g() { echo hi; }; .g",
         "g() { echo hi; }; t=out.txt; g; echo x > $t",
+        'f() { echo hi; }; v=$(f); echo "$v"',  # review #1227: `)` của giá trị gán không đóng thân hàm
+        "f() { :; }; x=1; case $x in 1) echo $x;; esac",
     )
 
     @classmethod

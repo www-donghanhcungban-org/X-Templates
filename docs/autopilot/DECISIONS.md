@@ -2738,3 +2738,10 @@
 - Chọn: Sửa gộp 6 task (guard riêng, rà độc lập ở head), rồi verify --all và ký
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí (1) đúng và an toàn: guard được cài sang mọi dự án đích và hai 🔴 lách được luật deny; chấp nhận có hạn trái luật không ký khi còn 🔴 mở
 - Đường lùi: Đổi task thành [~] kèm lý do và chuyển hàng sổ sang chấp nhận có hạn
+
+### D-855 · 2026-12-14T02:01:32+00:00 · Sau khi pack.declared nhận glob (T-5605), số đo XCE-OFFLINE lệch mẫu số precision byte của B2/G-* (XCE-F08 khai tests/test_guard_*.py): dựng lại báo cáo hay giữ bản cũ và ghi chú?
+
+- Phương án: (1) A: chạy lại report --write để XCE-OFFLINE.md và offline.json khớp mã mới (chạy ~15 phút), kèm ghi chú đổi mẫu số · (2) B: giữ bản cũ, chỉ ghi chú ở CHANGELOG và sổ
+- Chọn: A: chạy lại report --write để XCE-OFFLINE.md và offline.json khớp mã mới (chạy ~15 phút), kèm ghi chú đổi mẫu số
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 đúng và an toàn: số công bố phải tái lập được từ mã hiện tại; chênh chỉ ở mẫu số precision byte, tử số recall/full và quyết định dừng P1/P2 (D-852/D-853) không đổi; B để số liệu lệch mã mà check không phát hiện
+- Đường lùi: git revert commit dựng lại báo cáo, trả hai tệp về bản cũ
