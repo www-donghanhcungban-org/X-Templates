@@ -764,10 +764,14 @@ class MaybeAssignTest(unittest.TestCase):
             ("x=1; x=2 || :; echo $x", False),  # gán vẫn chạy trước `||`
             ("x=1; x=2 >&2; echo $x", False),
             ("x=1; x=2 |& cat; echo $x", True),
-            ("x=1; export x=2; echo $x", False),
-            ("x=1; local -r x=2; echo $x", True),  # T-5610: `local` ngoài hàm hỏng, giữ giá trị cũ
-            ("x=1; declare -gx x=2; echo $x", False),
-            ("x=1; export x=2 y=3; echo $x", False),
+            ("x=1; export x=2; echo $x", True),  # T-5612: gán qua builtin không chắc (`set -k`, chuyển hướng hỏng)
+            ("x=1; local -r x=2; echo $x", True),
+            ("x=1; declare -gx x=2; echo $x", True),
+            ("x=1; export x; x=2; echo $x", False),  # gán trơn đầu câu vẫn chắc
+            ("x=1; set -k; x=2 </nope; echo $x", False),
+            ('x=1; for x in "$@"; do :; done; echo $x', True),  # danh sách chữ gốc có nháy/`$`: có thể rỗng
+            ("x=1; for x in '$x'; do :; done; echo $x", True),
+            ("x=1; for x in a/b.c d+e; do :; done; echo $x", False),
             ("x=1; export -n x=2; echo $x", True),
             ("x=1; foo -g x=2; echo $x", True),
             ("x=$(y=1; echo); y=2; echo $y", True),  # gán trong `$(…)`: shell con
@@ -864,6 +868,24 @@ def enable_variants(v, bad, good, use):
     for en in ENABLE_FORMS:
         for b in ("export", "declare", "typeset", "readonly", "declare -g", "typeset -x"):
             yield f"{v}={bad}; {en.format(b=b.split()[0])}; {b} {v}={good}; {use}"
+    for pre, post in BUILTIN_FAIL:  # T-5612 (AUD-SEC-1011/1012): builtin không gán, biến giữ giá trị cũ
+        for b in ("export", "declare", "typeset", "declare -g"):
+            yield f"{v}={bad}; {pre}{b} {v}={good}{post}; {use}"
+    for words in FOR_EMPTY:  # T-5612 (AUD-SEC-1013): danh sách có thể rỗng
+        yield f"{v}={bad}; for {v} in {words}; do :; done; {use}"
+
+
+BUILTIN_FAIL = (
+    ("set -k; ", ""),
+    ("set -o keyword; ", ""),
+    ("shopt -so keyword; ", ""),
+    ("set -ek; ", ""),
+    ("set -$'k'; ", ""),
+    ("", " </nonexistent"),
+    ("", " <&9"),
+    ("", " >/nonexistent/d/f"),
+)
+FOR_EMPTY = ('"$@"', '"${@}"', '"$@" "$@"', "$*", "*.zz", "$e", "`true`")
 
 
 def t5610_variants():
@@ -880,6 +902,8 @@ def t5610_variants():
             yield f"{v}={bad}; {form.format(a=f'{v}={good}')}; {use}"
         yield from enable_variants(v, bad, good, use)
         yield f"readonly {v}={bad}; {v}={good}; {use}"
+        yield f"{v}={bad}; readonly {v}; {v}={good}; {use}"  # gán trơn vào biến chỉ-đọc hỏng
+        yield f"{v}={bad}; declare -r {v}; {v}={good}; {use}"
         yield f"declare -r {v}={bad}; {v}={good}; {use}"
     for b in DYN_BUILTINS:
         yield from (form.format(b=b) for form in DYN_DECL)
@@ -902,8 +926,10 @@ class ReviewT5610Test(unittest.TestCase):
             "out=$(git rev-parse HEAD); echo $out; out=$(git rev-parse HEAD~1); echo $out",
             'branch=$(git branch --show-current); echo "$branch"; branch=main; echo $branch',
             "f=README.md; wc -l ${f}; f=CHANGELOG.md; wc -l $f",
-            "x=1; export x=2; echo $x",
-            "x=1; declare -g x=2; echo $x",
+            "x=1; export x; x=2; echo $x",
+            'x=.claude; set -k; x=build; rm -rf "$x"',  # T-5612: gán trơn không đổi bởi `set -k`/chuyển hướng
+            'x=.claude; x=build </nonexistent; rm -rf "$x"',
+            "echo '# enable'; x=1; x=2; echo $x",
             "x=$(date); x=${x%?}; echo $x",
             "for f in a b; do bash -c 'echo hi'; done",
             'for f in a b; do sh -c \'echo "$0"\' "$f"; done',
@@ -935,6 +961,8 @@ class ReviewT5610Test(unittest.TestCase):
             'export "PATH"; echo ok',
             "declare -l x=ABC; echo ok",
             "for i in 1 2; do n=$i; sh -c 'echo hi'; done",
+            "x=1; export x=2; echo $x",  # T-5612: gán qua builtin không chắc — viết lại `x=2; export x`
+            "x=1; declare -g x=2; echo $x",
         ):
             for policy in ("", "strict"):
                 with self.subTest(cmd=cmd, policy=policy):

@@ -3009,22 +3009,20 @@ def _bash_cmds_why(cmd: str) -> str:
     return HASH_WHY if any(m[1] for m in BASH_CMDS_RE.finditer(flat)) else ""
 
 
-# AUD-SEC-1007 (bảo thủ): gán chỉ chắc khi đứng đầu câu lệnh ở tầng ngoài (đầu chuỗi, sau `;`/xuống dòng; qua builtin
-# và cờ trong danh sách đóng `MAYBE_DECL_OK` — builtin/cờ khác có thể hỏng và giữ giá trị cũ), trước mọi khối/ngoặc/từ
-# khoá điều khiển (`$(`/`${` không tính), không theo sau bởi `|`/`&` (shell con, nền). `true &&` không được tin (`enable
-# -n`, hàm trùng tên, T-5610). Biến `for`/`select` là chỗ gán khi biến cũng có `NAME=`; chắc chỉ khi `for` đứng đầu câu
-# lệnh như trên và danh sách là chữ trơn (không `$`/nháy: danh sách rỗng thì vòng không chạy, biến giữ giá trị cũ);
-# có `readonly`/cờ `-r`: mọi chỗ gán không chắc (gán vào biến chỉ-đọc hỏng). Biến có từ hai chỗ gán mà một chỗ không chắc
-# và còn được dùng sau chỗ đó → không biết. Có shell chạy chuỗi (`bash -c '…'`, `eval`): lần dùng tính cả trong nháy đơn.
+# AUD-SEC-1007 (danh sách đóng, T-5612): chỗ gán chắc chỉ là `NAME=` trơn đứng đầu câu lệnh ở tầng ngoài (đầu chuỗi,
+# sau `;`/xuống dòng), trước mọi khối/ngoặc/từ khoá điều khiển (`$(`/`${` không tính), không theo sau bởi `|`/`&`. Gán
+# qua builtin (`export`/`declare`/… — `enable -n`, `set -k`, chuyển hướng hỏng, cờ lạ làm builtin không gán) và sau
+# `true &&` không chắc. Biến `for` là chỗ gán khi biến cũng có `NAME=`; chắc chỉ khi `for` đứng đầu câu như trên và mỗi
+# từ danh sách (chữ GỐC) thuộc `[A-Za-z0-9_./+-]` (danh sách rỗng — `"$@"`, glob với `nullglob` — giữ giá trị cũ).
+# Có `readonly`/cờ `-r`: mọi chỗ gán không chắc. Biến có từ hai chỗ gán mà một chỗ không chắc và còn được dùng sau chỗ
+# đó → không biết. Có shell chạy chuỗi (`bash -c '…'`, `eval`): lần dùng tính cả trong nháy đơn.
 MAYBE_BLOCK_RE = re.compile(
     r"(?<!\$)[({]|(?<![\w-])(?:if|then|else|elif|fi|case|esac|while|until|for|select|do|done)(?![\w-])"
 )
 MAYBE_SEP_RE = re.compile(r"[;\n]|\|\||&&|\|&?|(?<![<>])&")
-MAYBE_DECL_OK = {"export": "", "readonly": "", "declare": "gx", "typeset": "gx"}  # builtin → cờ không làm gán hỏng
 MAYBE_RO_RE = re.compile(r"(?<![\w-])(?:readonly(?![\w-])|(?:declare|typeset|local)[ \t][^;&|\n]*?(?<!\S)-\w*r)")
-MAYBE_ENABLE_RE = re.compile(r"(?<![\w-])enable(?![\w-])")  # chữ `enable` rời (sau khi bỏ nháy/`\`): builtin không chắc
 MAYBE_FOR_RE = re.compile(r"(?<![\w-])(?:for|select)[ \t]+([A-Za-z_]\w*)")
-MAYBE_FOR_LIST_RE = re.compile(r"[ \t]+in(?:[ \t]+[^\s$;&|()`{}<>*?\[]+)+[ \t]*[;\n]")  # glob: `nullglob` → rỗng
+MAYBE_FOR_LIST_RE = re.compile(r"[ \t]+in(?:[ \t]+[A-Za-z0-9_./+-]+)+[ \t]*[;\n]")
 MAYBE_SITE_RE = re.compile(r"(?<![\w$])([A-Za-z_]\w*)(?:\[[^\[\]\n]*\])?(?:=|\+=(?!\())")  # `a+=(…)`: luật mảng xét
 MAYBE_ASSIGN_WHY = (
     "biến gán có điều kiện (`&&`, `||`, `if`/`case`, `|`, `&`, khối, vòng, builtin có thể hỏng, biến chỉ-đọc) mà đã có"
@@ -3033,25 +3031,8 @@ MAYBE_ASSIGN_WHY = (
 )
 
 
-def _sure_site(
-    view: _CodeView, bare: str, at: int, block: int, seps: List[Tuple[int, str]], decl: Dict[str, str] = MAYBE_DECL_OK
-) -> bool:
-    j, flags, word = at, "", ""
-    while True:  # lùi qua cờ rồi tới builtin gán (nếu có)
-        while j and bare[j - 1] in " \t":
-            j -= 1
-        w = j
-        while w and not bare[w - 1].isspace() and bare[w - 1] not in ";&|":
-            w -= 1
-        word = bare[w:j]
-        if not word.startswith("-"):
-            break
-        flags, j = flags + word[1:], w
-    if word in decl and not set(flags) - set(decl[word]):
-        j = w
-    elif flags or word:
-        return False
-    pre = bare[:j].rstrip(" \t")
+def _sure_site(view: _CodeView, bare: str, at: int, block: int, seps: List[Tuple[int, str]]) -> bool:
+    pre = bare[:at].rstrip(" \t")  # chỉ `NAME=` đứng đầu câu lệnh; qua builtin (`export x=…`) không chắc (T-5612)
     ok = not pre or pre[-1] == "\n" or pre[-1] == ";" and not pre.endswith(";;")
     nxt = seps[bisect.bisect_left(seps, (at, ""))][1] if seps and seps[-1][0] >= at else ";"
     return ok and view.top[at] and (block < 0 or at < block) and nxt in (";", "\n", "&&", "||")
@@ -3071,17 +3052,15 @@ def _maybe_assign_why(cmd: str) -> str:
         if found.get(m[1], [m.end()])[0] < m.start():
             found[m[1]].append(m.start(1))
             fors.add(m.start(1))
-            runs = m[0].startswith("for") and MAYBE_FOR_LIST_RE.match(bare, m.end())
+            runs = m[0].startswith("for") and MAYBE_FOR_LIST_RE.match(view.s, m.end())  # chữ gốc, không `bare`
             if not (runs and _sure_site(view, bare, m.start(), block if block < m.start() else -1, seps)):
                 unsure.add(m.start(1))
     sites = {n: p for n, p in found.items() if len(p) > 1}
     uses = _var_uses(view.s if STDIN_RUNNER_RE.search(bare) else live, 0, last=True)
     ro = bool(MAYBE_RO_RE.search(bare))
-    flat = re.sub(r"\\\n|['\"\\]", "", expand_ansi_c(cmd))
-    decl = {} if MAYBE_ENABLE_RE.search(flat) else MAYBE_DECL_OK  # AUD-SEC-1010: `enable -n export` tắt builtin gán
     for name, pos in sites.items():
         late = [p for p in pos if p < uses.get(name, -1)]
-        if any(ro or p in unsure or p not in fors and not _sure_site(view, bare, p, block, seps, decl) for p in late):
+        if any(ro or p in unsure or p not in fors and not _sure_site(view, bare, p, block, seps) for p in late):
             return MAYBE_ASSIGN_WHY
     return ""
 
