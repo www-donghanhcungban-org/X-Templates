@@ -563,6 +563,12 @@ class DiagnoseTest(unittest.TestCase):
             text = "\n".join(xt_pack.diagnose(make_zip(MEMBERS), make_zip(MEMBERS[::-1]), "A", "B"))
         self.assertIn("không đọc được ZIP để so từng thành viên: Corrupt input data", text)
 
+    def test_optional_errors_skip_modules_missing_from_the_build(self):
+        """Bản dựng thiếu mô-đun (zstd ở 3.13) hoặc thiếu tên lớp: bỏ qua mục đó, các mục còn lại vẫn nạp."""
+        table = (("no_such_module_xt", "Boom"), ("lzma", "NoSuchError"), ("lzma", "LZMAError"))
+        self.assertEqual(xt_pack.optional_errors(table), (lzma.LZMAError,))
+        self.assertEqual(xt_pack.optional_errors(()), ())
+
     def test_compare_cli(self):
         tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
         a, b = tmp / "a.pyz", tmp / "b.pyz"

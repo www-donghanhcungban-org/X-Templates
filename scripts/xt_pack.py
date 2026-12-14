@@ -100,6 +100,20 @@ MEMBER_FIELDS = (
 )
 # OSError: bzip2 hỏng ("Invalid data stream"); `diagnose` chạy trên artefact không tin được nên không được văng ra ngoài.
 # lzma.LZMAError và ZstdError (từ 3.14, không có ở 3.13) không là con của OSError; mô-đun nào thiếu ở bản dựng thì bỏ qua.
+OPTIONAL_ZIP_ERRORS: Tuple[Tuple[str, str], ...] = (("lzma", "LZMAError"), ("compression.zstd", "ZstdError"))
+
+
+def optional_errors(table: Tuple[Tuple[str, str], ...]) -> Tuple[type[BaseException], ...]:
+    """Lớp lỗi của các mô-đun có thể thiếu ở bản dựng (bảng `(mô-đun, tên lớp)`); mục không nạp được thì bỏ qua."""
+    found: list[type[BaseException]] = []
+    for mod, name in table:
+        try:
+            found.append(getattr(importlib.import_module(mod), name))
+        except (ImportError, AttributeError):
+            continue
+    return tuple(found)
+
+
 ZIP_ERRORS: Tuple[type[BaseException], ...] = (
     zipfile.BadZipFile,
     NotImplementedError,
@@ -107,12 +121,8 @@ ZIP_ERRORS: Tuple[type[BaseException], ...] = (
     EOFError,
     zlib.error,
     OSError,
+    *optional_errors(OPTIONAL_ZIP_ERRORS),
 )
-for _mod, _err in (("lzma", "LZMAError"), ("compression.zstd", "ZstdError")):
-    try:
-        ZIP_ERRORS = (*ZIP_ERRORS, getattr(importlib.import_module(_mod), _err))
-    except (ImportError, AttributeError):
-        pass
 # Trần tổng kích thước khai báo của các thành viên chung sẽ giải nén, mỗi artefact (artefact thật ~2 MiB): zip nhỏ khai
 # thành viên khổng lồ không được giải nén để so; cũng là trần cộng dồn số byte giải nén thật (khai báo có thể sai).
 MAX_DIAG_BYTES = 32 << 20
