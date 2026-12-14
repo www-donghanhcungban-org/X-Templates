@@ -1357,6 +1357,12 @@
     "AUD-HAR-1037",
     "AUD-HAR-1038"
    ]
+  },
+  {
+   "reason": "T-5603: phạm vi lệnh `typecheck` của `xt.yaml` (thiếu gói `scripts/xt_context`) là cấu hình cổng mypy của repo khung, không phải quyết định cho/chặn của guard, PR, rollup hay review. Ca hồi quy: `python3 -m unittest tests.test_typecheck_scope.RepoTest tests.test_engineering_gate`.",
+   "ids": [
+    "AUD-HAR-1039"
+   ]
   }
  ]
 }
