@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- chore(deps) #1229 (không đổi ID checklist, không đổi hành vi `xt.py`; **dự án đích:** khoá `tests_e2e/requirements.txt` của starter `web-api-ts` ghim Playwright 1.65.3 thay 1.65.2, cùng hash với `requirements-e2e.txt`): Dependabot nâng nhóm dev-tools (cyclonedx-python-lib 11.14.0, filelock 4.3.3, idna 3.21, playwright 1.65.3); đồng bộ khoá starter để `tests.test_pack_ui` (khoá khớp từng dòng pin + hash với `requirements-e2e.txt`) xanh lại. Nguồn: PyPI JSON 2026-12-14, bản ổn định, không bị yanked, đủ hash khớp tệp phát hành.
+
 - T-5604 (🟢 AUD-HAR-1042 phần 4; không đổi ID checklist, không đổi hành vi lệnh `xt.py`; **dự án đích:** không đổi gì, `dead_code.py` chỉ ở repo khung): `scripts/xt_eng/dead_code.py` `orphan_paths` xét tệp mồ côi theo quan hệ import thật thay cho `stem in tests` (khớp tên thuộc tính/chuỗi): mô-đun chỉ là mô-đun khi có tệp khác, kể cả test, nhập nó qua `import_graph.Collector` (hàm mới `test_edges` cho cạnh từ test); `search`, `pack`, `graph` không còn được coi là có người nhập chỉ vì tên trùng ở test, và `from gói.mô_đun import tên` trong test được tính là nhập. Cây thật: 0 tệp mồ côi trước và sau. Test `OrphanImportTest` đỏ trước, xanh sau.
 
 - T-5617 (🔴 AUD-SEC-1023, dạng trong nháy kép; rà xác nhận `4f0e9874`; [ADR-0166](docs/adr/0166-guard-loop-reassign-hash-path-option-cluster-line-ceiling.md) mục 10; không đổi ID checklist; sửa hàng rào guard — lý do: lỗ có thật, chỉ siết; **dự án đích:** nhận khi cập nhật khung): `.claude/hooks/guard.py` — `$[…]` trong chuỗi nháy kép cũng theo danh sách đóng `OLD_ARITH_RE` (thân có `"`/xuống dòng → `BUDGET`). Trần dòng `guard.py` không đổi.
