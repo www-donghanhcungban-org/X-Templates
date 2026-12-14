@@ -2491,7 +2491,7 @@ def _load_guard(path: Path) -> Any:
 
 def _guard_decide(mod: Any, cmd_str: str, base: Path, strict: bool) -> Dict[str, Any]:
     """Guard không nạp được hoặc xử lý lỗi cũng hỏng → chặn (ADR-0054). Guard đã nạp mà ném lỗi lúc kiểm →
-    `_failure_decision` khỏe của nó (merge/`gh api` hỏi → bị chặn; lệnh khác cho qua — ADR-0002)."""
+    `_failure_decision` khỏe của nó (merge/`gh api` hỏi, lệnh xoá/ghi tệp → bị chặn; lệnh khác cho qua — ADR-0002)."""
     closed = {"decision": "deny", "reason": "guard không hoạt động — khôi phục bằng install.py rồi chạy lại"}
     if mod is None:
         return closed

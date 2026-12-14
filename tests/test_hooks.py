@@ -11564,6 +11564,13 @@ class GuardFuncScopeTest(unittest.TestCase):
         "g() { d=.claude; }; d=build; g; rm -rf $d",
         "g() { export 'd=.claude'; }; d=build; g; rm -rf $d",  # review #1227: từ gán có nháy
         "d=build; g() { rm -rf $d; }; export 'd=.claude'; g",
+        "d=build; for i in 1 2; do rm -rf $d; d=.claude; done",  # AUD-SEC-1003: gán lại sau lần dùng trong vòng
+        "t=out.txt; while true; do echo x > $t; t=.claude/settings.json; done",
+        "t=out.txt; for i in 1 2; do echo x > $t; g() { t=.claude/settings.json; }; g; done",
+        "hash -p /usr/bin/rm cat; cat .claude/settings.json",  # AUD-SEC-1004
+        "g(){ read -at < p; }; t=out.txt; g; echo x > $t",  # AUD-SEC-1005
+        "BASH_CMDS[cat]=/usr/bin/rm; cat .claude/settings.json",  # AUD-SEC-1006
+        "d=.claude; false && d=build; rm -rf $d",  # AUD-SEC-1007
     )
     ALLOW = (
         "g() { echo hi; }; g",
@@ -11573,6 +11580,8 @@ class GuardFuncScopeTest(unittest.TestCase):
         "g() { echo hi; }; t=out.txt; g; echo x > $t",
         'f() { echo hi; }; v=$(f); echo "$v"',  # review #1227: `)` của giá trị gán không đóng thân hàm
         "f() { :; }; x=1; case $x in 1) echo $x;; esac",
+        "for f in a b; do echo $f; done; f=1; echo $f",  # AUD-SEC-1003: `done` chứng minh được, gán sau vòng
+        "for i in 1 2; do d=build; rm -rf $d; done",  # gán trước lần dùng trong thân
     )
 
     @classmethod

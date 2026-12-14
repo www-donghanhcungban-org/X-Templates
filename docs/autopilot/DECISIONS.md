@@ -2745,3 +2745,17 @@
 - Chọn: A: chạy lại report --write để XCE-OFFLINE.md và offline.json khớp mã mới (chạy ~15 phút), kèm ghi chú đổi mẫu số
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 đúng và an toàn: số công bố phải tái lập được từ mã hiện tại; chênh chỉ ở mẫu số precision byte, tử số recall/full và quyết định dừng P1/P2 (D-852/D-853) không đổi; B để số liệu lệch mã mà check không phát hiện
 - Đường lùi: git revert commit dựng lại báo cáo, trả hai tệp về bản cũ
+
+### D-856 · 2026-12-14T08:14:08+00:00 · AUD-SEC-1007 (gán có điều kiện): dạng lành 'if c; then x=1; else x=2; fi; echo $x' giống hệt lỗ thật 'if true; then d=.claude; else d=build; fi; rm -rf $d'. Chặn cả hai, sửa một phần, hay tách task?
+
+- Phương án: (1) A: sửa ca local x (gỡ chặn oan), chấp nhận chặn oan ca 'x=1; { x=2; }' và ca if/else có gán hai nhánh, ghi ADR-0166 và CHANGELOG như chặn oan có chủ đích; sửa trọn AUD-SEC-1007 · (2) B: chỉ coi gán trong if/case là 'có thể' khi biến có giá trị chắc ở trước khối: lọt 'if c; then d=.claude; else d=build; fi; rm -rf $d', sửa một phần · (3) C: tách 1006 ngay, để 1007 thành task riêng và ghi sổ 🔴 mở
+- Chọn: A: sửa ca local x (gỡ chặn oan), chấp nhận chặn oan ca 'x=1; { x=2; }' và ca if/else có gán hai nhánh, ghi ADR-0166 và CHANGELOG như chặn oan có chủ đích; sửa trọn AUD-SEC-1007
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng và an toàn, cách hiểu chặt hơn): hai ca bị chặn oan đều có cách viết lại (gán chắc một lần, tên biến khác cho mỗi nhánh), còn B và C để lại một lỗ 🔴 thật ở lớp hàng rào guard; phân biệt lành với lỗ phải đoán cú pháp nhánh if, đã cho thấy ở #1227 là vô tận; cho nhóm lành bị chặn oan có chủ đích ghi trong ADR
+- Đường lùi: git revert commit T-5609: trả luật gán có điều kiện về bản T-5608; hai ca lành qua lại, lỗ 1007 mở lại
+
+### D-857 · 2026-12-14T14:42:08+00:00 · Lát guard T-5607…T-5614 (AUD-SEC-1003…1019): sau 5 vòng rà độc lập còn tiếp tục vá hay đưa lên main và chấp nhận rủi ro dư của bộ chặn dựa trên danh sách
+
+- Phương án: (1) Vá tiếp tới khi một lượt rà không còn 🔴 (không có điểm dừng, mỗi vòng ra lớp mới) · (2) Đưa lát lên main (nới 0, 17 hàng AUD-SEC-1003…1019 đã sửa, mọi PoC đã biết bị chặn theo kiểm của người sửa; commit T-5614 chưa có lượt rà thứ sáu), ghi rủi ro dư thành hàng sổ chấp nhận có hạn 2027-01-21, bỏ bộ chặn dựa trên danh sách làm biên bảo mật (sandbox Bash opt-in D-331/D-332 là lớp thật)
+- Chọn: Đưa lát lên main (nới 0, 17 hàng AUD-SEC-1003…1019 đã sửa, mọi PoC đã biết bị chặn theo kiểm của người sửa; commit T-5614 chưa có lượt rà thứ sáu), ghi rủi ro dư thành hàng sổ chấp nhận có hạn 2027-01-21, bỏ bộ chặn dựa trên danh sách làm biên bảo mật (sandbox Bash opt-in D-331/D-332 là lớp thật)
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 đúng và an toàn: lát chỉ siết (nới 0 trên 49.834 + 7.318 chuỗi, hai chính sách, so base 370e98ca) nên đưa lên không tệ hơn base; mỗi vòng rà ra lớp lỗi mới ở cùng một khái niệm (gán chắc) và 5 vòng đã đổi thiết kế sang danh sách đóng (D-611); guard là heuristic theo ADR-0018, không phải biên bảo mật; giữ trần chặn oan ghi ADR-0166
+- Đường lùi: Mở PR đảo lát hoặc nối T-5615 tiếp tục vá; hàng AUD-SEC-1020 chuyển mở
