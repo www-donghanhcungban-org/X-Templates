@@ -295,8 +295,12 @@ def typecheck_scope(repo: Path) -> TypeScope:
     line = next((x for x in read_text(repo, YAML).splitlines() if x.startswith("typecheck:")), None)
     if line is None:
         raise ScopeError(f"{YAML}: không có lệnh typecheck")
+    # `punctuation_chars` tách toán tử dính liền chữ (`x.py;`, `a&&b`) mà `shlex.split` để nguyên (AUD-HAR-1047)
+    lexer = shlex.shlex(line.partition(":")[2], posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    lexer.commenters = ""
     try:
-        tokens = shlex.split(line.partition(":")[2])
+        tokens = list(lexer)
     except ValueError as exc:
         raise ScopeError(f"{YAML}: lệnh typecheck sai cú pháp") from exc
     start = next((i for i, t in enumerate(tokens) if t == "mypy" or t.endswith("/mypy")), None)

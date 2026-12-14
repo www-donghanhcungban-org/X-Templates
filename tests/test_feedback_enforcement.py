@@ -410,12 +410,59 @@ class CloneTest(FixtureCase):
         self.assertTrue((dest / "tests/test_t.py").is_file())
         self.assertFalse((dest / ".git").exists())
 
-    def test_siblings_of_the_target_stay_importable_as_links(self) -> None:
+    def test_sibling_files_on_the_path_are_real_copies_and_subdirs_stay_links(self) -> None:
         self.write("src/other.py", "X = 1\n")
+        self.write("src/sub/deep.py", "D = 1\n")
+        (self.root / "src" / "alias.py").symlink_to(self.root / "src" / "other.py")
         dest = self.clone("src/lib.py")
         self.assertFalse((dest / "src/lib.py").is_symlink())
-        self.assertTrue((dest / "src/other.py").is_symlink())
+        self.assertFalse((dest / "src/other.py").is_symlink())
         self.assertEqual((dest / "src/other.py").read_text(encoding="utf-8"), "X = 1\n")
+        self.assertFalse((dest / "README.md").is_symlink())
+        self.assertTrue((dest / "src/sub").is_symlink())
+        self.assertTrue((dest / "src/alias.py").is_symlink())
+        self.assertTrue((dest / "src/other.py").resolve().is_relative_to(dest.resolve()))
+
+    def write_cli_fixture(self, value_path: str) -> None:
+        """Script `scripts/cli.py` nạp mã cạnh nó qua `Path(__file__).resolve()` như `xt.py` (AUD-HAR-1046)."""
+        self.write(value_path, 'def value():\n    return "fixed"\n')
+        module = PurePosixPath(value_path).relative_to("scripts").with_suffix("").as_posix().replace("/", ".")
+        self.write(
+            "scripts/cli.py",
+            "import sys\nfrom pathlib import Path\nsys.path.insert(0, str(Path(__file__).resolve().parent))\n"
+            f"from {module} import value\nprint(value())\n",
+        )
+        self.write(
+            "tests/test_cli.py",
+            "import subprocess\nimport sys\nimport unittest\nfrom pathlib import Path\n\n"
+            "ROOT = Path(__file__).resolve().parent.parent\nsys.path.insert(0, str(ROOT / 'scripts'))\n\n\n"
+            "class C(unittest.TestCase):\n"
+            "    def test_direct(self):\n        import helper\n        self.assertEqual(helper.value(), 'fixed')\n\n"
+            "    def test_cli(self):\n"
+            "        out = subprocess.run([sys.executable, str(ROOT / 'scripts' / 'cli.py')], capture_output=True, text=True)\n"
+            "        self.assertEqual(out.stdout.strip(), 'fixed', out.stderr)\n\n"
+            "    def test_ok(self):\n        pass\n",
+        )
+
+    def test_cli_regression_through_sibling_script_goes_red(self) -> None:
+        self.write_cli_fixture("scripts/pkg/mod.py")
+        rec = self.record(
+            regression="tests.test_cli.C.test_cli",
+            control="tests.test_cli.C.test_ok",
+            revert=json.dumps(["scripts/pkg/mod.py", 'return "fixed"', 'return "broken"']),
+        )
+        self.assertEqual(fe.run_revert(self.root, rec, redact), [])
+
+    def test_cli_control_through_sibling_script_sees_the_revert(self) -> None:
+        self.write_cli_fixture("scripts/helper.py")
+        rec = self.record(
+            regression="tests.test_cli.C.test_direct",
+            control="tests.test_cli.C.test_cli",
+            revert=json.dumps(["scripts/helper.py", 'return "fixed"', 'return "broken"']),
+        )
+        found = fe.run_revert(self.root, rec, redact)
+        self.assertEqual([f.message for f in found], ["gỡ sửa làm đối chứng đỏ: đối chứng không tách được ca hợp lệ"])
+        self.assertIn('"fixed"', (self.root / "scripts/helper.py").read_text(encoding="utf-8"))
 
     def test_target_inside_tests_is_copied_with_tests(self) -> None:
         dest = self.clone("tests/test_t.py")

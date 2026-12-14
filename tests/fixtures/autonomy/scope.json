@@ -1363,6 +1363,12 @@
    "ids": [
     "AUD-HAR-1039"
    ]
+  },
+  {
+   "reason": "T-5619: bản sao thử của `feedback enforce revert` để script anh em của tệp đích là liên kết nên CLI nạp mã gốc chưa gỡ sửa; là hành vi của công cụ kỹ thuật tất định, không phải quyết định cho/chặn của guard, PR, rollup hay review. Ca hồi quy: `python3 -m unittest tests.test_feedback_enforcement.CloneTest`.",
+   "ids": [
+    "AUD-HAR-1046"
+   ]
   }
  ]
 }

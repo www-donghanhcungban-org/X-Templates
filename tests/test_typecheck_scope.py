@@ -266,6 +266,19 @@ class TypecheckScopeTest(RepoCase):
                 self.assertEqual(ts.typecheck_scope(root), ts.TypeScope(True, ("scripts/xt.py", "scripts/xt_a.py")))
                 self.assertNotIn(("stale-entry", "scripts/ghost.py"), self.findings(root))
 
+    def test_operators_glued_to_words_still_end_mypy(self) -> None:
+        root = self.repo()
+        for operator in ("&&", "||", ";", "|"):
+            with self.subTest(operator=operator):
+                text = f"typecheck: mypy --strict scripts/xt.py{operator}python3 -m ruff check scripts\n"
+                write(root, "xt.yaml", text)
+                self.assertEqual(ts.typecheck_scope(root), ts.TypeScope(True, ("scripts/xt.py",)))
+                text = f"typecheck: mypy scripts/xt.py {operator}ruff --strict scripts\n"
+                write(root, "xt.yaml", text)
+                self.assertEqual(ts.typecheck_scope(root), ts.TypeScope(False, ("scripts/xt.py",)))
+        write(root, "xt.yaml", "typecheck: mypy --strict 'scripts/a;b.py' --python-version=3.13 x/\n")
+        self.assertEqual(ts.typecheck_scope(root), ts.TypeScope(True, ("scripts/a;b.py", "x")))
+
     def test_strict_after_operator_does_not_count(self) -> None:
         root = self.repo()
         write(root, "xt.yaml", "typecheck: python3 -m mypy scripts/xt.py && python3 -m other --strict scripts\n")

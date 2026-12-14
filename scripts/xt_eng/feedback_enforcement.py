@@ -340,24 +340,30 @@ def run_green(root: Path, rec: Record, redact: Redact, timeout: int = TIMEOUT) -
     return []
 
 
-def _link_siblings(src: Path, dst: Path, skip: frozenset[str]) -> None:
+def _fill_level(src: Path, dst: Path, skip: frozenset[str]) -> None:
+    """Tệp thường được chép thật (AUD-HAR-1046): Python giải liên kết khi tính `sys.path[0]` và `__file__`, nên script
+    anh em là liên kết sẽ nạp mã gốc chưa gỡ sửa. Thư mục con và liên kết sẵn có vẫn là liên kết về bản gốc."""
     for entry in src.iterdir():
-        if entry.name not in skip:
+        if entry.name in skip:
+            continue
+        if entry.is_file() and not entry.is_symlink():
+            shutil.copy2(entry, dst / entry.name)
+        else:
             (dst / entry.name).symlink_to(entry)
 
 
 def _clone(root: Path, dest: Path, target: PurePosixPath) -> None:
-    """Cây thử (AUD-HAR-1038): chỉ `tests` và tệp đích `target` được chép thật; thư mục dọc đường tới tệp là thư mục
-    thật chứa liên kết về anh em của nó; mọi mục còn lại (trừ `.git`) là liên kết về bản gốc. Không chép cả thư mục cấp gốc
-    (vd `.claude/worktrees`). Lỗi I/O ném ra cho người gọi (`OSError`, gồm `shutil.Error`)."""
+    """Cây thử (AUD-HAR-1038): `tests` được chép cả cây; mỗi thư mục dọc đường tới tệp đích `target` (gồm cấp gốc) là
+    thư mục thật có tệp thường chép thật, thư mục con là liên kết về bản gốc (trừ `.git`). Không chép thư mục con nào
+    ngoài đường đi (vd `.claude/worktrees`). Lỗi I/O ném ra cho người gọi (`OSError`, gồm `shutil.Error`)."""
     shutil.copytree(root / COPY_ALWAYS, dest / COPY_ALWAYS, symlinks=True, ignore=shutil.ignore_patterns("__pycache__"))
     walk = target.parts if target.parts[0] != COPY_ALWAYS else ()  # đích trong `tests` đã nằm trong bản chép
     src, dst, skip = root, dest, SKIP_COPY | {COPY_ALWAYS}
     for part in walk[:-1]:
-        _link_siblings(src, dst, skip | {part})
+        _fill_level(src, dst, skip | {part})
         src, dst, skip = src / part, dst / part, frozenset()
         dst.mkdir()
-    _link_siblings(src, dst, skip | set(walk[-1:]))
+    _fill_level(src, dst, skip | set(walk[-1:]))
     for name in walk[-1:]:
         shutil.copy2(src / name, dst / name)
 
