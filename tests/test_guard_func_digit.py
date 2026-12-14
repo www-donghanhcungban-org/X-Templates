@@ -601,7 +601,15 @@ class HashPathTest(unittest.TestCase):
         cases = {"hash -p /usr/bin/rm cat; cat .claude/settings.json": True, "hash -r; ls": False}
         with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(ROOT), "XT_GUARD_POLICY": ""}):
             with ThreadPoolExecutor(max_workers=8) as pool:
-                got = list(pool.map(lambda c: (c, final(c)), list(cases) * 6))
+                got = list(  # không gọi `final` (có `mock.patch.dict`) trong luồng: vào/ra song song làm `os.environ` trống tạm
+                    pool.map(
+                        lambda c: (
+                            c,
+                            str(guard.apply_policy(guard.bash_decision(c, str(ROOT), str(ROOT)))["decision"]),
+                        ),
+                        list(cases) * 6,
+                    )
+                )
         for cmd, dec in got:
             with self.subTest(cmd=cmd):
                 self.assertEqual(dec in ("ask", "deny"), cases[cmd])
@@ -987,8 +995,15 @@ class ReviewT5610Test(unittest.TestCase):
 
     def test_concurrent_decisions_stable(self) -> None:
         cmds = list(t5610_variants())[::7]
-        with ThreadPoolExecutor(max_workers=8) as pool:
-            got = list(pool.map(final, cmds * 2))
+
+        def decide(
+            cmd: str,
+        ) -> str:  # không `mock.patch.dict` trong luồng: vào/ra song song làm `os.environ` trống tạm (KeyError PATH)
+            return str(guard.apply_policy(guard.bash_decision(cmd, str(ROOT), str(ROOT)))["decision"])
+
+        with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(ROOT), "XT_GUARD_POLICY": ""}):
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                got = list(pool.map(decide, cmds * 2))
         self.assertEqual([c for c, g in zip(cmds * 2, got) if g not in ("ask", "deny")], [])
 
 
@@ -1106,6 +1121,128 @@ class ReviewT5614Test(unittest.TestCase):
                 with self.subTest(cmd=cmd, policy=policy):
                     self.assertIn(final(cmd, policy), ("ask", "deny"))
         self.assertEqual(guard._failure_decision("bash", {}, "git clean -fdx")["decision"], "deny")
+
+
+# T-5615: từ có nháy/`\`/`$'…'` trong phần `NAME=` — bash báo `command not found`, biến giữ giá trị cũ (AUD-SEC-1021)
+QUOTED_NAMES = ("''{v}=", "\\{v}=", "$''{v}=", "{v}''=", '{v}""=', "{v}\\=", "{v}'='", "$'{v}'=", '$"{v}"=', '"{v}"=')
+QUOTED_SEPS = ("; ", "\n", "; true && ", "\necho a\n", "; a=1 ", '; a="1 2" ')  # sau gán tiền tố: tên lệnh
+# `NAME=` nằm trong `${…}` chưa đóng kéo qua nhiều dòng — mở rộng tham số, không phải câu lệnh (AUD-SEC-1022)
+PARAM_OPENS = (
+    ": ${{y:-\n",
+    ": ${{y:+\n",
+    ": ${{y#\n",
+    ": ${{y:=\n",
+    ": ${{y%\n",
+    "echo ${{y:-a;\n",
+    ": ${{y:-${{z:-\n",
+)
+
+
+def t5615_variants():
+    for v, bad, good, use in SINKS:
+        for q in QUOTED_NAMES + ("''{v}+=",):
+            for sep in QUOTED_SEPS:
+                yield f"{v}={bad}{sep}{q.format(v=v)}{good}; {use}"
+        for op in PARAM_OPENS:
+            close = "}" * op.count("{{")
+            yield f"{v}={bad}; {op.format()}{v}={good}{close}\n{use}"
+
+
+class ReviewT5615Test(unittest.TestCase):
+    """T-5615: chỉ `NAME=` trơn là gán; `NAME=` trong `${…}` nhiều dòng là không chắc; dòng sau `${…}` đã đóng là câu mới."""
+
+    def test_generated_variants_blocked(self) -> None:
+        for cmd in t5615_variants():
+            for policy in ("", "strict"):
+                with self.subTest(cmd=cmd, policy=policy):
+                    self.assertIn(final(cmd, policy), ("ask", "deny"))
+
+    def test_benign_allowed(self) -> None:
+        for cmd in (
+            'x=1; echo "x=2"; echo "$x"',  # chữ nháy ở vị trí đối số: không phải từ gán
+            "x=1; echo 'a ''x=2'; echo \"$x\"",
+            "x=1; echo 'a;''x=2'; echo \"$x\"",  # `;` trong nháy: không mở câu lệnh
+            "x=1; ''echo hi; x=2; echo \"$x\"",  # từ có nháy nhưng không phải `NAME=`
+            "x=''; x=build; echo \"$x\"",  # nháy chỉ ở giá trị
+            'a["k"]=1; a["k"]=2; echo "${a[k]}"',
+            'x=1; : ${y:-a}\nx=2\necho "$x"',  # `}` đóng `${…}`: dòng sau là câu mới
+            'x=1; echo "${y:-a}"\nx=2\necho "$x"',
+            'x=$(pwd)\nx=$(dirname "$x")\necho "$x"',
+        ):
+            for policy in ("", "strict"):
+                with self.subTest(cmd=cmd, policy=policy):
+                    self.assertEqual(final(cmd, policy), "")
+
+    def test_intended_false_positives_budget(self) -> None:
+        for cmd in (
+            "x=1; : ${x=2}; echo $x",  # `${x=…}` gán khi chưa đặt: coi như không chắc
+            "x=1; ''x=2 true; echo $x",  # từ có nháy dạng gán ở vị trí lệnh: luôn không chắc
+        ):
+            for policy in ("", "strict"):
+                with self.subTest(cmd=cmd, policy=policy):
+                    self.assertIn(final(cmd, policy), ("ask", "deny"))
+
+
+# T-5616 (AUD-SEC-1023): `$[…]` nhiều dòng — bash lỗi cú pháp số học, `x=build` bên trong không chạy
+OLD_ARITH_OPENS = (
+    "$[ 1\n",
+    "$[ $(true)\n",
+    '$[ "2"\n',
+    "$[ 1 ${{y:-}}\n",
+    "$[ ${{y}}\n",
+    "$[ 1 ${{y:-}}\n\n",
+    "$[ 1; ",
+)
+OLD_ARITH_WRAPS = (": {a}]", ": $[ $[ 1\n]\n{a}]", ": $(( {a}] ))")
+
+
+def t5616_variants():
+    for v, bad, good, use in SINKS:
+        for op in OLD_ARITH_OPENS:
+            for wrap in OLD_ARITH_WRAPS:
+                body = op.format() + f"{v}={good}\n"
+                yield f"{v}={bad}; " + wrap.format(a=body) + f"\n{use}"
+        yield f"{v}={bad}; : $[ 1 ${{y:-}}\nfor {v} in {good}; do :; done\n]\n{use}"
+        for pre in ('"', '"${y:-}', '"$(true)', '"a'):  # T-5617: `$[` trong nháy kép, thân có `"` (bad substitution)
+            for tail in (
+                ': {q}$[ 1 "\n{a}\n" ]"',
+                'case a in a) : {q}$[ "\n{a}\n" ]";; esac',
+                'g() {{ : {q}$[ "\n{a}\n"]"; }}; g',
+            ):
+                yield f"{v}={bad}; " + tail.format(q=pre, a=f"{v}={good}") + f"\n{use}"
+
+
+class ReviewT5616Test(unittest.TestCase):
+    """T-5616: `$[…]` chỉ tin khi thân một dòng, không `;`/nháy/ngoặc/mở rộng lồng; còn lại ngoài tập con (BUDGET)."""
+
+    def test_generated_variants_blocked(self) -> None:
+        for cmd in t5616_variants():
+            for policy in ("", "strict"):
+                with self.subTest(cmd=cmd, policy=policy):
+                    self.assertIn(final(cmd, policy), ("ask", "deny"))
+
+    def test_benign_allowed(self) -> None:
+        for cmd in (
+            'x=$[1+2]\nx=build\necho "$x"',
+            'echo $[1+2]\nx=build\necho "$x"',
+            'echo "$[1+2]"',
+            'x="$[1+2]"\nx=build\necho "$x"',
+            'i=1; echo "a $[ i ] b"',
+        ):
+            for policy in ("", "strict"):
+                with self.subTest(cmd=cmd, policy=policy):
+                    self.assertEqual(final(cmd, policy), "")
+        self.assertEqual(guard._CodeView("echo $[i*2] $[$i+1]").why, "")
+        for bad in (
+            "echo $[ 1\n]",
+            'echo "$[ 1\n]"',  # T-5617: trong nháy kép cũng theo danh sách đóng
+            "echo $[ 1; x=1 ]",
+            "echo $[ '1' ]",
+            "echo $[ $(true) ]",
+            "echo $[ ${y} ]",
+            "echo $[ (1) ]",
+        ):
+            self.assertIn("AUD-SEC-1023", guard._CodeView(bad).why, bad)
 
 
 if __name__ == "__main__":
