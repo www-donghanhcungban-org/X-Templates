@@ -166,11 +166,14 @@ def from_aliases(tree: ast.AST) -> dict[str, str]:
 
 
 def assign_aliases(tree: ast.AST) -> dict[str, str]:
-    """`load = importlib.import_module` (hoặc tên trần): tên được gán → tên hàm gốc."""
+    """`load = importlib.import_module` hoặc `LOAD: Final = …` (hoặc tên trần): tên được gán → tên hàm gốc."""
     out: dict[str, str] = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.Assign) and call_name(node.value) in DYNAMIC_CALLS:
             out.update({t.id: call_name(node.value) for t in node.targets if isinstance(t, ast.Name)})
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value is not None:
+            if call_name(node.value) in DYNAMIC_CALLS:
+                out[node.target.id] = call_name(node.value)
     return out
 
 
