@@ -2968,7 +2968,7 @@ def _allowlist_why(cmd: str, root: str = "", cwd: Optional[str] = None) -> str:
     why = why or _array_arg_why(cmd) or _script_run_why(cmd) or _reuse_live_why(cmd) or _fd_script_why(cmd)
     why = why or _home_dyn_why(cmd) or _run_named_why(cmd) or _implicit_load_why(cmd) or _patch_file_why(cmd)
     why = why or _prefix_why(cmd) or _nested_quote_why(cmd) or _func_scope_why(cmd)  # P0 lát 4; AUD-SEC-750/660/661
-    why = why or _hash_why(cmd)  # AUD-SEC-1004
+    why = why or _hash_why(cmd) or _bash_cmds_why(cmd) or _maybe_assign_why(cmd)  # AUD-SEC-1004/1006/1007
     why = why or _prod_decided_bash_why(cmd)  # AUD-SEC-641
     why = why or _set_positional_why(cmd) or _autocorrect_lookup_why(cmd)  # AUD-SEC-731/681
     why = why or _opaque_value_why(cmd, root, cwd) or _trap_assign_why(cmd)  # D-502: AUD-SEC-821/822/823/830
@@ -2996,6 +2996,68 @@ def _hash_why(cmd: str) -> str:
     heads = [_ifs_head(s) for a in argvs or [] for s in _brace_segments(a)]
     bad = any(h == "hash" and not all(map(HASH_ARG_OK_RE.fullmatch, args)) for h, args in heads)
     return HASH_WHY if argvs is None or bad else ""
+
+
+# AUD-SEC-1006 (D-611): `BASH_CMDS[TÊN]=ĐƯỜNG` trỏ TÊN như `hash -p`. Chỉ tin đọc trơn `$BASH_CMDS`/`${…BASH_CMDS[…]}`;
+# mọi lần nhắc khác (gán, `declare`, `unset`, `read`/`printf -v`, nameref, `${…:=…}`) sau khi bỏ nháy/`\` → không biết.
+BASH_CMDS_RE = re.compile(r"\$\{[#!]?BASH_CMDS(?:\[[^\]{}$`=]*\])?\}|\$BASH_CMDS(?![\w\[])|(BASH_CMDS)")
+
+
+def _bash_cmds_why(cmd: str) -> str:
+    flat = re.sub(r"\\\n|['\"\\]", "", expand_ansi_c(cmd))
+    return HASH_WHY if any(m[1] for m in BASH_CMDS_RE.finditer(flat)) else ""
+
+
+# AUD-SEC-1007 (bảo thủ): gán chỉ chắc khi đứng đầu câu lệnh (đầu chuỗi, sau `;`/xuống dòng, qua `export`/`local`/…
+# và cờ), trước mọi khối/ngoặc/từ khoá điều khiển, không theo sau bởi `|`/`&` (shell con, nền). Biến có từ hai chỗ gán
+# mà một chỗ không chắc và còn được dùng sau chỗ đó → không biết (bash có thể giữ giá trị trước).
+MAYBE_BLOCK_RE = re.compile(
+    r"[({]|(?<![\w-])(?:if|then|else|elif|fi|case|esac|while|until|for|select|do|done)(?![\w-])"
+)
+MAYBE_SEP_RE = re.compile(r"[;\n]|\|\||&&|\|&?|(?<![<>])&")
+MAYBE_DECL = frozenset("export local declare typeset readonly".split())
+MAYBE_TRUE_RE = re.compile(r"(?<![^\s;])(?:true|:)[ \t]*&&\Z")
+MAYBE_SITE_RE = re.compile(r"(?<![\w$])([A-Za-z_]\w*)(?:\[[^\[\]\n]*\])?(?:=|\+=(?!\())")  # `a+=(…)`: luật mảng xét
+MAYBE_ASSIGN_WHY = (
+    "biến gán có điều kiện (`&&`, `||`, `if`/`case`, `|`, `&`, khối) mà đã có giá trị khác (AUD-SEC-1007) — bash có thể"
+    " giữ giá trị trước; viết lại: một chỗ gán chắc (`x=$(…)`), hoặc tên biến khác cho từng nhánh"
+)
+
+
+def _sure_site(bare: str, at: int, block: int, seps: List[Tuple[int, str]]) -> bool:
+    j = at
+    while True:
+        while j and bare[j - 1] in " \t":
+            j -= 1
+        w = j
+        while w and not bare[w - 1].isspace() and bare[w - 1] not in ";&|":
+            w -= 1
+        true = MAYBE_TRUE_RE.search(bare, max(0, j - 12), j)  # `true && x=…`: luôn chạy
+        if true:
+            j = true.start()
+        elif w == j or not (bare[w:j] in MAYBE_DECL or bare[w] == "-"):
+            break
+        else:
+            j = w
+    ok = not j or bare[j - 1] == "\n" or bare[j - 1] == ";" and bare[j - 2 : j] != ";;"
+    nxt = seps[bisect.bisect_left(seps, (at, ""))][1] if seps and seps[-1][0] >= at else ";"
+    return ok and (block < 0 or at < block) and nxt in (";", "\n", "&&", "||")
+
+
+def _maybe_assign_why(cmd: str) -> str:
+    live, bare = _code_views(_split_view(cmd)[0])
+    found: Dict[str, List[int]] = {}
+    for m in MAYBE_SITE_RE.finditer(bare):  # chỉ `NAME=`/`NAME+=`/`NAME[…]=` ở mã: `local x` không đổi giá trị
+        found.setdefault(m[1], []).append(m.start(1))
+    sites = {n: p for n, p in found.items() if len(p) > 1}
+    uses = _var_uses(live, 0, last=True)
+    hit = MAYBE_BLOCK_RE.search(bare)
+    seps = [(m.start(), m[0]) for m in MAYBE_SEP_RE.finditer(bare)]
+    block = hit.start() if hit else -1
+    for name, pos in sites.items():
+        if any(p < uses.get(name, -1) and not _sure_site(bare, p, block, seps) for p in pos):
+            return MAYBE_ASSIGN_WHY
+    return ""
 
 
 # AUD-SEC-660/661 (D-415): thân hàm được quét lúc định nghĩa, với bảng biến lúc đó — biến gán sau (trước lời gọi) không
@@ -3155,14 +3217,19 @@ def _loop_reassigned(view: _CodeView, live: str, bare: str) -> bool:
     loops = list(itertools.islice(LOOP_RE.finditer(bare), FUNC_DEFS_MAX + 1))
     if not loops:
         return False
-    reads = {m.start(1) for m in ELEM_READ_RE.finditer(live)}
-    sites = {n: [p for p in ps if p not in reads] for n, ps in _assign_sites(live).items()}
+    sites = _write_sites(live)
     spans = []
     for lp in loops[:1] if len(loops) > FUNC_DEFS_MAX else loops:
         close = None if view.why or len(loops) > FUNC_DEFS_MAX else _simple_close(view, bare, lp.start(), "done")
         nested = close is not None and LOOP_RE.search(bare, lp.end(), close)
         spans.append((lp, len(live) if close is None or nested else close))
     return any(_loop_late(view, live, bare, sites, lp, hi) for lp, hi in spans)
+
+
+def _write_sites(live: str) -> Dict[str, List[int]]:
+    """`_assign_sites` bỏ các vị trí là đọc phần tử (`${a[@]}`, `${#a[i]}`)."""
+    reads = {m.start(1) for m in ELEM_READ_RE.finditer(live)}
+    return {n: [p for p in ps if p not in reads] for n, ps in _assign_sites(live).items()}
 
 
 def _loop_definite(bare: str, lp: "re.Match[str]") -> Set[str]:

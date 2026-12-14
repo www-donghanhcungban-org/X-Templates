@@ -26092,6 +26092,11 @@
   {"id":"guard-sec1004-hash-reset-control","origin":"control","refs":["AUD-SEC-1004"],"input":{"command":"hash -r; hash -t git"},"expect":{"allowed":true},"note":"AUD-SEC-1004: `hash -r`/`-t` trong danh sách đóng — không chặn oan"},
   {"id":"guard-sec1005-read-attached-deny","origin":"audit","refs":["AUD-SEC-1005"],"input":{"command":"g(){ read -at < p; }; t=out.txt; g; echo x > $t"},"expect":{"allowed":false},"note":"AUD-SEC-1005: tên đích dính cụm option `read -at`"},
   {"id":"guard-sec1005-wait-attached-deny-strict","origin":"audit","refs":["AUD-SEC-1005"],"input":{"command":"d=build; wait -pd; rm -rf $d","policy":"strict"},"expect":{"allowed":false},"note":"AUD-SEC-1005: `wait -pNAME` gán biến"},
-  {"id":"guard-sec1005-read-flags-control","origin":"control","refs":["AUD-SEC-1005"],"input":{"command":"while read -r l; do echo $l; done < in.txt"},"expect":{"allowed":true},"note":"AUD-SEC-1005: cụm cờ không ăn tên — không chặn oan"}
+  {"id":"guard-sec1005-read-flags-control","origin":"control","refs":["AUD-SEC-1005"],"input":{"command":"while read -r l; do echo $l; done < in.txt"},"expect":{"allowed":true},"note":"AUD-SEC-1005: cụm cờ không ăn tên — không chặn oan"},
+  {"id":"guard-sec1006-bash-cmds-deny","origin":"audit","refs":["AUD-SEC-1006"],"input":{"command":"BASH_CMDS[cat]=/usr/bin/rm; cat .claude/settings.json"},"expect":{"allowed":false},"note":"AUD-SEC-1006: `BASH_CMDS` trỏ lại tên lệnh như `hash -p`"},
+  {"id":"guard-sec1006-bash-cmds-read-control","origin":"control","refs":["AUD-SEC-1006"],"input":{"command":"echo ${#BASH_CMDS[@]}"},"expect":{"allowed":true},"note":"AUD-SEC-1006: đọc trơn `BASH_CMDS` không chặn oan"},
+  {"id":"guard-sec1007-cond-assign-deny","origin":"audit","refs":["AUD-SEC-1007"],"input":{"command":"d=.claude; false && d=build; rm -rf $d"},"expect":{"allowed":false},"note":"AUD-SEC-1007: gán có điều kiện khi biến đã có giá trị"},
+  {"id":"guard-sec1007-if-else-deny-strict","origin":"audit","refs":["AUD-SEC-1007"],"input":{"command":"if true; then d=.claude; else d=build; fi; rm -rf $d","policy":"strict"},"expect":{"allowed":false},"note":"AUD-SEC-1007: gán trong nhánh `if`/`else`"},
+  {"id":"guard-sec1007-single-assign-control","origin":"control","refs":["AUD-SEC-1007"],"input":{"command":"[ -f a ] && x=1; echo $x"},"expect":{"allowed":true},"note":"AUD-SEC-1007: một chỗ gán duy nhất — không chặn oan"}
  ]
 }

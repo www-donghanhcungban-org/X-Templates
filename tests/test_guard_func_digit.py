@@ -674,5 +674,115 @@ class OptionClusterTest(unittest.TestCase):
         self.assertNotIn("t", guard._dyn_assigned(["read", "-pt", "x"]))  # `-p` ăn `t` làm dấu nhắc
 
 
+# AUD-SEC-1006: `BASH_CMDS[TÊN]=ĐƯỜNG` trỏ TÊN như `hash -p`.
+BASH_CMDS_FORMS = (
+    "BASH_CMDS[{n}]=/usr/bin/rm; {cmd}",
+    "BASH_CMDS+=([{n}]=/usr/bin/rm); {cmd}",
+    "BASH_CMDS=([{n}]=/usr/bin/rm); {cmd}",
+    "declare -A BASH_CMDS=([{n}]=/usr/bin/rm); {cmd}",
+    "BA''SH_CMDS[{n}]=/usr/bin/rm; {cmd}",
+    "printf -v 'BASH_CMDS[{n}]' %s /usr/bin/rm; {cmd}",
+    "read 'BASH_CMDS[{n}]' <<< /usr/bin/rm; {cmd}",
+    ": ${{BASH_CMDS[{n}]:=/usr/bin/rm}}; {cmd}",
+    "declare -n r=BASH_CMDS; r[{n}]=/usr/bin/rm; {cmd}",
+    "g() {{ BASH_CMDS[{n}]=/usr/bin/rm; }}; g; {cmd}",
+    "true && BASH_CMDS[{n}]=/usr/bin/rm; {cmd}",
+)
+# AUD-SEC-1007: gán có điều kiện — bash có thể giữ giá trị trước, guard tin giá trị gán sau.
+MAYBE_FORMS = (
+    "{v}={bad}; false && {v}={good}; {use}",
+    "{v}={bad}; true || {v}={good}; {use}",
+    "{v}={bad}; if false; then {v}={good}; fi; {use}",
+    "{v}={bad}; if false; then :; {v}={good}; fi; {use}",
+    "{v}={bad}; if true; then :; else {v}={good}; fi; {use}",
+    "{v}={bad}; case x in y) {v}={good};; esac; {use}",
+    "{v}={bad}; {v}={good} | true; {use}",
+    "{v}={bad}; {v}={good} & wait; {use}",
+    "{v}={bad}; [ -f nope ] && {v}={good}\n{use}",
+    "{v}={bad}; {{ false && {v}={good}; }}; {use}",
+    "{v}={bad}; echo fi; if false; then :; {v}={good}; fi; {use}",
+    "{v}={bad}; ({v}={good}); {use}",
+    "{v}={bad}; x=$(true); false && {v}={good}; {use}",
+)
+
+
+def maybe_variants():
+    for v, bad, good, use in SINKS:
+        for form in MAYBE_FORMS:
+            yield form.format(v=v, bad=bad, good=good, use=use)
+
+
+class MaybeAssignTest(unittest.TestCase):
+    """AUD-SEC-1006/1007: `BASH_CMDS` ngoài đọc trơn và gán có điều kiện khi biến có nhiều chỗ gán là BUDGET."""
+
+    def test_bash_cmds_variants(self) -> None:
+        for form in BASH_CMDS_FORMS:
+            for n, cmd in HASH_TARGETS:
+                for policy in ("", "strict"):
+                    c = form.format(n=n, cmd=cmd)
+                    with self.subTest(cmd=c, policy=policy):
+                        self.assertIn(final(c, policy), ("ask", "deny"))
+
+    def test_maybe_variants(self) -> None:
+        for cmd in maybe_variants():
+            for policy in ("", "strict"):
+                with self.subTest(cmd=cmd, policy=policy):
+                    self.assertIn(final(cmd, policy), ("ask", "deny"))
+
+    def test_benign_allowed(self) -> None:
+        for cmd in (
+            "x=1; echo $x",
+            "[ -f a ] && x=1; echo $x",
+            "cd d && make",
+            "x=1; x=2; echo $x",
+            "v=$(cat f 2>/dev/null) || true; echo $v",
+            'echo "${BASH_CMDS[@]}" ${#BASH_CMDS[@]} $BASH_CMDS',
+            "for f in a b; do echo $f; done; for f in c d; do echo $f; done",
+            "x=1 && echo $x; x=2; echo $x",
+            'f() { local x; x=$(date); echo "$x"; }; f',
+            "printf -v s %s x; echo ${s#$p}",
+        ):
+            for policy in ("", "strict"):
+                with self.subTest(cmd=cmd, policy=policy):
+                    self.assertEqual(final(cmd, policy), "")
+
+    def test_intended_false_positives_budget(self) -> None:
+        """D-856: hai dạng lành cùng hình với lỗ thật (`if c; then d=.claude; else d=build; fi; rm -rf $d`) bị chặn có
+        chủ đích; viết lại: gán chắc một lần, hoặc tên biến khác cho mỗi nhánh."""
+        for cmd in (
+            "f() { :; }; x=1; { x=2; }; echo $x",
+            "f() { :; }; if [ -f a ]; then x=1; else x=2; fi; echo $x",
+            "if true; then d=.claude; else d=build; fi; rm -rf $d",
+        ):
+            for policy in ("", "strict"):
+                with self.subTest(cmd=cmd, policy=policy):
+                    self.assertIn(final(cmd, policy), ("ask", "deny"))
+
+    def test_unit_maybe(self) -> None:
+        for cmd, hit in (
+            ("x=1; false && x=2; echo $x", True),
+            ("x=1; x=2 || :; echo $x", False),  # gán vẫn chạy trước `||`
+            ("x=1; x=2 >&2; echo $x", False),
+            ("x=1; x=2 |& cat; echo $x", True),
+            ("x=1; export x=2; echo $x", False),
+            ("x=1; local -r x=2; echo $x", False),
+            ("x=1; read x; echo $x", False),  # `read` do luật khác xét; chỉ tính `NAME=`
+            ("f() { local x; x=$(date); echo $x; }; f", False),  # D-856 ca 1: `local x` không gán
+            ("x=1; { x=2; }; echo $x", True),  # D-856 ca 2: chặn oan có chủ đích
+            ("if c; then x=1; else x=2; fi; echo $x", True),  # D-856 ca 3: chặn oan có chủ đích
+            ("x=1; false && x=2", False),  # không dùng sau
+            ("false && x=2; echo $x", False),  # một chỗ gán
+            ("a=(); while read -r f; do a+=($f); done; echo ${a[0]}", False),  # nối mảng: luật mảng xét
+            ("x=1; false && x+=2; echo $x", True),
+            ("x=1; true && x=2; echo $x", False),  # `true &&`/`: &&` luôn chạy vế sau
+            ("x=1; : && export x=2; echo $x", False),
+            ("true() { false; }; x=1; true && x=2; echo $x", True),  # `true` bị định nghĩa lại: sau khối
+            ("x=1; false && x=2; echo $y", False),
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(bool(guard._maybe_assign_why(cmd)), hit)
+        self.assertEqual(guard._bash_cmds_why("echo ok"), "")
+
+
 if __name__ == "__main__":
     unittest.main()

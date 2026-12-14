@@ -11569,6 +11569,8 @@ class GuardFuncScopeTest(unittest.TestCase):
         "t=out.txt; for i in 1 2; do echo x > $t; g() { t=.claude/settings.json; }; g; done",
         "hash -p /usr/bin/rm cat; cat .claude/settings.json",  # AUD-SEC-1004
         "g(){ read -at < p; }; t=out.txt; g; echo x > $t",  # AUD-SEC-1005
+        "BASH_CMDS[cat]=/usr/bin/rm; cat .claude/settings.json",  # AUD-SEC-1006
+        "d=.claude; false && d=build; rm -rf $d",  # AUD-SEC-1007
     )
     ALLOW = (
         "g() { echo hi; }; g",
