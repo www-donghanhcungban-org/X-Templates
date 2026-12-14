@@ -1195,6 +1195,13 @@ def t5616_variants():
                 body = op.format() + f"{v}={good}\n"
                 yield f"{v}={bad}; " + wrap.format(a=body) + f"\n{use}"
         yield f"{v}={bad}; : $[ 1 ${{y:-}}\nfor {v} in {good}; do :; done\n]\n{use}"
+        for pre in ('"', '"${y:-}', '"$(true)', '"a'):  # T-5617: `$[` trong nháy kép, thân có `"` (bad substitution)
+            for tail in (
+                ': {q}$[ 1 "\n{a}\n" ]"',
+                'case a in a) : {q}$[ "\n{a}\n" ]";; esac',
+                'g() {{ : {q}$[ "\n{a}\n"]"; }}; g',
+            ):
+                yield f"{v}={bad}; " + tail.format(q=pre, a=f"{v}={good}") + f"\n{use}"
 
 
 class ReviewT5616Test(unittest.TestCase):
@@ -1207,13 +1214,20 @@ class ReviewT5616Test(unittest.TestCase):
                     self.assertIn(final(cmd, policy), ("ask", "deny"))
 
     def test_benign_allowed(self) -> None:
-        for cmd in ('x=$[1+2]\nx=build\necho "$x"', 'echo $[1+2]\nx=build\necho "$x"', 'echo "$[ 1\n]"'):
+        for cmd in (
+            'x=$[1+2]\nx=build\necho "$x"',
+            'echo $[1+2]\nx=build\necho "$x"',
+            'echo "$[1+2]"',
+            'x="$[1+2]"\nx=build\necho "$x"',
+            'i=1; echo "a $[ i ] b"',
+        ):
             for policy in ("", "strict"):
                 with self.subTest(cmd=cmd, policy=policy):
                     self.assertEqual(final(cmd, policy), "")
         self.assertEqual(guard._CodeView("echo $[i*2] $[$i+1]").why, "")
         for bad in (
             "echo $[ 1\n]",
+            'echo "$[ 1\n]"',  # T-5617: trong nháy kép cũng theo danh sách đóng
             "echo $[ 1; x=1 ]",
             "echo $[ '1' ]",
             "echo $[ $(true) ]",

@@ -1974,7 +1974,7 @@ class _CodeView:
             self.why = "backtick — dùng `$(…)` (AUD-SEC-181/231/245)"
         if s[i] == "\\" or self.why:
             return i + 2
-        if s.startswith("$[", i) and ctx != '"' and not OLD_ARITH_RE.match(s, i):  # `${`: nháy lồng đã chặn
+        if s.startswith("$[", i) and not OLD_ARITH_RE.match(s, i):  # cả trong nháy kép (T-5617)
             self.late = self.late or "`$[…]` nhiều dòng/có `;`/nháy/lồng (AUD-SEC-1023) — dùng `$((…))` một dòng"
         if s.startswith(("$(", "${"), i):
             self.kind[i : i + 2] = ["c" if ctx in ("", "(", "$(") else "d"] * 2
