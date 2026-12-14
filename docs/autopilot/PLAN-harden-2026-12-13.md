@@ -33,6 +33,20 @@
 - [ ] `T-5605` 🟢 AUD-HAR-1044: Context Engine — định danh block theo `(path, start)`, `source_counts` so đoạn byte của nhãn, `pack.declared` nhận glob như `files:` của PLAN, đọc nguồn bằng `dir_fd` + `O_NOFOLLOW`, `retrieval_for` không ném, sửa assert tự so (nguồn: audit:AUD-HAR-1044; files: scripts/xt_context/, scripts/xt_eng/retrieval_report.py, scripts/xt_eng/retrieval_eval.py, tests/test_retrieval_blocks.py, tests/test_retrieval_pack.py, tests/test_retrieval_eval.py, docs/ops/AUDIT-STATUS.md, CHANGELOG.md; số đo `XCE-OFFLINE.md` phải không đổi) — Gate: `python3 -m unittest tests.test_retrieval_blocks tests.test_retrieval_pack tests.test_retrieval_eval tests.test_retrieval_index tests.test_retrieval_graph && python3 scripts/xt_eng/retrieval_eval.py check docs/ops/XCE-OFFLINE.md`
 - [ ] `T-5606` 🟢 AUD-HAR-1045: `NETWORK_RE` có ranh giới từ và chỉ khớp stderr của gh, `diagnose` bắt `OSError` (exit 1 như bản base) và so kích thước/CRC trước khi giải nén cùng trần, ID `AUD-…` không nhận số 0 đứng đầu, sửa docstring `not_run_shadows` cho đúng hành vi (nguồn: audit:AUD-HAR-1045; files: scripts/xt_diagnostics.py, scripts/xt_pack.py, scripts/xt_checks_rank.py, scripts/xt.py, tests/test_diagnostics.py, tests/test_pack.py, tests/test_xt_core.py, docs/ops/AUDIT-STATUS.md, CHANGELOG.md; `xt.py` có trần byte: mã mới ở mô-đun riêng) — Gate: `python3 -m unittest tests.test_diagnostics tests.test_pack tests.test_xt_core`
 
+### Lát 4 — sửa theo các lượt rà (thêm sau, để truy vết; nội dung ở CHANGELOG)
+
+- [x] `T-5609` 🔴 AUD-SEC-1006, 1007: guard — `BASH_CMDS`, gán có điều kiện (D-856; #1239) — Gate: `python3 -m unittest tests.test_hooks tests.test_guard_func_digit tests.test_docs_budget`
+- [x] `T-5610` 🔴 AUD-SEC-1003, 1006…1008, 🟠 1009: guard — rà độc lập head `e50309c8` (#1239) — Gate: `python3 -m unittest tests.test_hooks tests.test_guard_func_digit tests.test_docs_budget`
+- [x] `T-5611` 🔴 AUD-SEC-1010: guard — rà lượt hai (#1239) — Gate: `python3 -m unittest tests.test_hooks tests.test_guard_func_digit tests.test_docs_budget`
+- [x] `T-5612` 🔴 AUD-SEC-1011…1013: guard — rà lượt ba, gán qua builtin không chắc (#1239) — Gate: `python3 -m unittest tests.test_hooks tests.test_guard_func_digit tests.test_docs_budget`
+- [x] `T-5613` 🔴 AUD-SEC-1014…1016: guard — rà lượt bốn, fail-closed khi lỗi nội bộ (#1239) — Gate: `python3 -m unittest tests.test_hooks tests.test_guard_func_digit tests.test_docs_budget`
+- [x] `T-5614` 🔴 AUD-SEC-1017, 1019, 🟠 1018: guard — rà lượt năm (#1239) — Gate: `python3 -m unittest tests.test_hooks tests.test_guard_func_digit tests.test_docs_budget`
+- [x] `T-5615` 🔴 AUD-SEC-1021, 1022: guard — từ gán có nháy, gán trong `${…}` nhiều dòng (#1241) — Gate: `python3 -m unittest tests.test_hooks tests.test_guard_func_digit tests.test_docs_budget`
+- [x] `T-5616` 🔴 AUD-SEC-1023: guard — `$[…]` cũ (#1241) — Gate: `python3 -m unittest tests.test_hooks tests.test_guard_func_digit tests.test_docs_budget`
+- [x] `T-5617` 🔴 AUD-SEC-1023: guard — `$[` trong nháy kép (#1241) — Gate: `python3 -m unittest tests.test_hooks tests.test_guard_func_digit tests.test_docs_budget`
+- [x] `T-5618` `LOOP-STOP-032`: quét PR mở sau mỗi 5 PR (#1242) — Gate: `scripts/dev-task.sh gate-fast`
+- [x] `T-5620` 🟠 AUD-HAR-1048, 1049, 🟢 1050, 1051: rà delta cổng ký lô B (Context Engine) và lô C (chẩn đoán/pack/tài liệu) — zip khai sai kích thước, thứ tự nhãn P1, ngoại lệ retrieval, tài liệu (files: scripts/xt_pack.py, scripts/xt_diagnostics.py, scripts/xt_parallel.py, scripts/xt_context/, scripts/xt_eng/retrieval_eval.py, tests/, docs/, CHANGELOG.md) — Gate: `python3 -m unittest tests.test_diagnostics tests.test_pack tests.test_retrieval_blocks tests.test_retrieval_pack tests.test_retrieval_eval tests.test_retrieval_index tests.test_retrieval_graph tests.test_audit_ledger_truth tests.test_docs_budget && python3 -m unittest tests.test_xt_core && python3 scripts/xt_eng/retrieval_eval.py check docs/ops/XCE-OFFLINE.md`
+
 ## Cổng ký (sau khi mọi task `[x]`)
 
 - `loop verify --all`, `audit check --strict`, `release-check --json` → `loop next-step --objective harden-to-signoff` → GO-NO-GO, `release-sign` (ADR-0074).

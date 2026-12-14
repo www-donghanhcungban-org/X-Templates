@@ -473,7 +473,9 @@ def add_refs(repo: Repo, p: Picked) -> None:
     have = {b.ident for b in [*p.full, *p.extra, *(r for r, _ in p.refs)]}
     for b in p.full:
         name = b.symbol.rsplit(".", 1)[-1]
-        users = [k for k in idx.get(name, []) if k not in have]
+        # Thứ tự nhãn theo `path::symbol` như trước #1235 (rồi `start`): labels.json của bộ P1 dựng lại đúng từng byte
+        # (AUD-HAR-1049); `refs()` sắp theo `(path, start)`.
+        users = sorted((k for k in idx.get(name, []) if k not in have), key=lambda k: (repo.block(sha, k).key, k))
         if len(users) > REF_CAP:
             p.notes["refs_skipped"].append({"via": b.key, "blocks": len(users)})
             continue

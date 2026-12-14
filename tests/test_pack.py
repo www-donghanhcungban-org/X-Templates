@@ -5,14 +5,17 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import lzma
 import os
 import re
+import struct
 import subprocess
 import sys
 import tempfile
 import unittest
 import warnings
 import zipfile
+import zlib
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
@@ -485,6 +488,80 @@ class DiagnoseTest(unittest.TestCase):
             self.assertIn("vượt trần 1000", "\n".join(lines))  # 1200 B tổng
             lines = xt_pack.diagnose(make_zip(big), make_zip([("a.py", b"x" * 599)]), "A", "B")
             self.assertNotIn("vượt trần", "\n".join(lines))  # b.py chỉ có ở một bên: không giải nén, không tính
+            exact = [("a.py", b"x" * 1000)]  # đúng bằng trần: vẫn so (đột biến `>`→`>=` đỏ)
+            lines = xt_pack.diagnose(make_zip(exact), make_zip([("a.py", b"x" * 999 + b"y")]), "A", "B")
+            self.assertNotIn("vượt trần", "\n".join(lines))
+            self.assertIn("byte khác đầu tiên ở offset 999", "\n".join(lines))
+
+    @staticmethod
+    def lying_zip(method: int, real: int, declared: int = 1000) -> bytes:
+        """Thành viên nén thật `real` byte 0 nhưng mục lục khai `file_size=declared` kèm CRC của `declared` byte 0."""
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", method) as z:
+            z.writestr("a.py", bytes(real))
+        raw = bytearray(buf.getvalue())
+        cd = raw.index(b"PK\x01\x02")
+        struct.pack_into("<I", raw, cd + 16, zlib.crc32(bytes(declared)))
+        struct.pack_into("<I", raw, cd + 24, declared)
+        return bytes(raw)
+
+    def test_lying_declared_size_is_never_decompressed_unbounded(self):
+        """AUD-HAR-1048: khai `file_size` nhỏ để lọt trần; bzip2/lzma giải nén cả khối nên không được đụng tới bộ giải nén."""
+        other = make_zip([("a.py", bytes(1000))])
+        for method, decomp in ((zipfile.ZIP_BZIP2, "bz2.BZ2Decompressor"), (zipfile.ZIP_LZMA, "lzma.LZMADecompressor")):
+            bomb = self.lying_zip(method, 4 << 20)
+            with self.subTest(method), mock.patch(decomp, side_effect=AssertionError("đã giải nén")):
+                for first, second in ((bomb, other), (other, bomb)):
+                    text = "\n".join(xt_pack.diagnose(first, second, "A", "B"))
+                    self.assertIn(f"nén kiểu {method} (chỉ đọc 0/8): không giải nén", text)
+                    self.assertIn("không đọc được ZIP để so từng thành viên", text)
+
+    def test_lying_deflate_member_reads_at_most_the_declared_size(self):
+        """ZIP_DEFLATED vẫn đọc (zlib có `max_length`): đếm byte đọc ra thật, không vượt kích thước khai báo."""
+        bomb = self.lying_zip(zipfile.ZIP_DEFLATED, 4 << 20)
+        seen: list[int] = []
+        real_read = zipfile.ZipExtFile.read
+
+        def counting(fp: zipfile.ZipExtFile, n: int = -1) -> bytes:
+            data = real_read(fp, n)
+            seen.append(len(data))
+            return data
+
+        with mock.patch.object(zipfile.ZipExtFile, "read", counting):
+            text = "\n".join(xt_pack.diagnose(bomb, make_zip([("a.py", b"x")]), "A", "B"))
+        self.assertLessEqual(sum(seen), 1000 + 1)  # đối chiếu 1 byte "x"
+        self.assertTrue(seen and max(seen) <= xt_pack.DIAG_CHUNK)
+        self.assertIn("kích thước 1000 so với 1", text)
+
+    def test_real_decompressed_bytes_have_a_running_cap(self):
+        with mock.patch.object(xt_pack, "MAX_DIAG_BYTES", 1000), mock.patch.object(xt_pack, "DIAG_CHUNK", 100):
+            budget = [1000]
+            with zipfile.ZipFile(io.BytesIO(make_zip([("a.py", b"x" * 1000)]))) as z:
+                self.assertEqual(len(xt_pack._read_member(z, z.getinfo("a.py"), budget, "A")), 1000)
+                self.assertEqual(budget, [0])
+                with self.assertRaisesRegex(xt_pack.DiagnoseTooLarge, "vượt trần 1000"):
+                    xt_pack._read_member(z, z.getinfo("a.py"), [999], "A")
+
+    def test_verify_lying_bzip2_artifact_exits_one_without_decompressing(self):
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        bad = tmp / "bomb.pyz"
+        bad.write_bytes(self.lying_zip(zipfile.ZIP_BZIP2, 4 << 20))
+        with (
+            mock.patch.object(xt_pack, "build_bytes", return_value=make_zip([("a.py", bytes(1000))])),
+            mock.patch("bz2.BZ2Decompressor", side_effect=AssertionError("đã giải nén")),
+            redirect_stdout(io.StringIO()),
+            redirect_stderr(io.StringIO()) as err,
+        ):
+            code = xt_pack.main(["verify", str(bad)])
+        self.assertEqual(code, 1, err.getvalue())
+        self.assertIn("không giải nén", err.getvalue())
+
+    def test_lzma_error_is_reported_not_raised(self):
+        """AUD-HAR-1050: LZMAError không là con của OSError; `compare` phải ra mã 1, không traceback."""
+        self.assertIn(lzma.LZMAError, xt_pack.ZIP_ERRORS)
+        with mock.patch.object(xt_pack, "_read_member", side_effect=lzma.LZMAError("Corrupt input data")):
+            text = "\n".join(xt_pack.diagnose(make_zip(MEMBERS), make_zip(MEMBERS[::-1]), "A", "B"))
+        self.assertIn("không đọc được ZIP để so từng thành viên: Corrupt input data", text)
 
     def test_compare_cli(self):
         tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))

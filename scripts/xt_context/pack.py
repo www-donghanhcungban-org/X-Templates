@@ -203,7 +203,7 @@ def retrieval_for(base: Path, query: Mapping[str, Any], budget: int = DEFAULT_BU
         return pack_index(
             idx, lambda rel: bk.read_source(root, rel), query, budget, snapshot(root, idx.digest), prefer_files
         )
-    except (OSError, ValueError, sqlite3.Error) as exc:
+    except (OSError, ValueError, sqlite3.Error, RecursionError) as exc:  # RecursionError: glob `files:` lồng sâu
         return fallback(f"lỗi khi truy xuất: {type(exc).__name__}", budget)
 
 

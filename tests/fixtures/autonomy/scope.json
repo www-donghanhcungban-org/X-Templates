@@ -1363,6 +1363,13 @@
    "ids": [
     "AUD-HAR-1039"
    ]
+  },
+  {
+   "reason": "T-5620: `xt_pack.diagnose` giải nén thành viên khai sai kích thước của artefact lạ (bộ nhớ) và thứ tự nhãn caller của bộ chấm `retrieval_eval` là hành vi của công cụ đóng gói/đo, không phải quyết định cho/chặn của guard, PR, rollup hay review. Ca hồi quy: `python3 -m unittest tests.test_pack tests.test_retrieval_eval`.",
+   "ids": [
+    "AUD-HAR-1048",
+    "AUD-HAR-1049"
+   ]
   }
  ]
 }

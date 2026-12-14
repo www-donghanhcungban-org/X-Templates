@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib
 import io
 import os
 import re
@@ -98,10 +99,24 @@ MEMBER_FIELDS = (
     "comment",
 )
 # OSError: bzip2 hỏng ("Invalid data stream"); `diagnose` chạy trên artefact không tin được nên không được văng ra ngoài.
-ZIP_ERRORS = (zipfile.BadZipFile, NotImplementedError, RuntimeError, EOFError, zlib.error, OSError)
+# lzma.LZMAError và ZstdError (từ 3.14, không có ở 3.13) không là con của OSError; mô-đun nào thiếu ở bản dựng thì bỏ qua.
+ZIP_ERRORS: Tuple[type[BaseException], ...] = (
+    zipfile.BadZipFile,
+    NotImplementedError,
+    RuntimeError,
+    EOFError,
+    zlib.error,
+    OSError,
+)
+for _mod, _err in (("lzma", "LZMAError"), ("compression.zstd", "ZstdError")):
+    try:
+        ZIP_ERRORS = (*ZIP_ERRORS, getattr(importlib.import_module(_mod), _err))
+    except (ImportError, AttributeError):
+        pass
 # Trần tổng kích thước khai báo của các thành viên chung sẽ giải nén, mỗi artefact (artefact thật ~2 MiB): zip nhỏ khai
-# thành viên khổng lồ không được giải nén để so.
+# thành viên khổng lồ không được giải nén để so; cũng là trần cộng dồn số byte giải nén thật (khai báo có thể sai).
 MAX_DIAG_BYTES = 32 << 20
+DIAG_CHUNK = 1 << 16
 
 
 class PackError(Exception):
@@ -279,7 +294,7 @@ def _name_diffs(names_a: List[str], names_b: List[str], label_a: str, label_b: s
 
 
 class DiagnoseTooLarge(Exception):
-    """Kích thước khai báo vượt `MAX_DIAG_BYTES`: không giải nén."""
+    """Kích thước khai báo hay số byte giải nén thật vượt `MAX_DIAG_BYTES`, hoặc kiểu nén không đọc có giới hạn: dừng."""
 
 
 def _check_declared(infos: Dict[str, zipfile.ZipInfo], other: Dict[str, zipfile.ZipInfo], label: str) -> None:
@@ -291,6 +306,26 @@ def _check_declared(infos: Dict[str, zipfile.ZipInfo], other: Dict[str, zipfile.
         )
 
 
+def _read_member(z: zipfile.ZipFile, info: zipfile.ZipInfo, budget: List[int], label: str) -> bytes:
+    """Đọc một thành viên với trần cộng dồn `budget[0]` byte đã giải nén của cả artefact (AUD-HAR-1048).
+
+    `file_size` ở mục lục chỉ là lời khai: zip khai nhỏ mà nén thật hàng trăm MiB thì `ZipFile.read` vẫn giải nén hết rồi
+    mới cắt. Chỉ đọc `ZIP_STORED` (định dạng artefact) và `ZIP_DEFLATED` (zlib giải nén có `max_length`, mỗi lần đọc ra
+    tối đa một khúc); bzip2/lzma/zstd giải nén cả khối không giới hạn đầu ra nên từ chối, không giải nén."""
+    if info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+        raise DiagnoseTooLarge(
+            f"thành viên {info.filename} của {label} nén kiểu {info.compress_type} (chỉ đọc 0/8): không giải nén"
+        )
+    parts: List[bytes] = []
+    with z.open(info) as fp:
+        while chunk := fp.read(DIAG_CHUNK):
+            budget[0] -= len(chunk)
+            if budget[0] < 0:
+                raise DiagnoseTooLarge(f"nội dung giải nén của {label} vượt trần {MAX_DIAG_BYTES}: dừng giải nén")
+            parts.append(chunk)
+    return b"".join(parts)
+
+
 def _diagnose_members(a: bytes, b: bytes, label_a: str, label_b: str) -> List[str]:
     with zipfile.ZipFile(io.BytesIO(a)) as za, zipfile.ZipFile(io.BytesIO(b)) as zb:
         infos_a = {i.filename: i for i in za.infolist()}
@@ -299,8 +334,10 @@ def _diagnose_members(a: bytes, b: bytes, label_a: str, label_b: str) -> List[st
         _check_declared(infos_b, infos_a, label_b)
         out = _name_diffs([i.filename for i in za.infolist()], [i.filename for i in zb.infolist()], label_a, label_b)
         differing = []
+        budget_a, budget_b = [MAX_DIAG_BYTES], [MAX_DIAG_BYTES]
         for name in (n for n in infos_a if n in infos_b):
-            found = _member_diffs(infos_a[name], za.read(name), infos_b[name], zb.read(name))
+            da = _read_member(za, infos_a[name], budget_a, label_a)
+            found = _member_diffs(infos_a[name], da, infos_b[name], _read_member(zb, infos_b[name], budget_b, label_b))
             if found:
                 differing.append((name, found))
     if differing:
@@ -321,7 +358,7 @@ def diagnose(a: bytes, b: bytes, label_a: str = "A", label_b: str = "B") -> List
     head = f"byte khác đầu tiên của cả tệp ở offset {at} (độ dài {len(a)} so với {len(b)}; {label_a} so với {label_b})"
     try:
         return [head, *_diagnose_members(a, b, label_a, label_b)]
-    except (*ZIP_ERRORS, DiagnoseTooLarge) as exc:
+    except ZIP_ERRORS + (DiagnoseTooLarge,) as exc:
         return [head, f"không đọc được ZIP để so từng thành viên: {exc}"]
 
 

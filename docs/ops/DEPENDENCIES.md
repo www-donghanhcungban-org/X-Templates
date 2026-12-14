@@ -38,7 +38,7 @@
 - **E2E app cục bộ (T-1992, D-133):** `requirements-e2e.txt` (Playwright for Python và bắc cầu) chỉ cài ở job CI
   `app-e2e` và máy dev chạy `tests_e2e/`; không nằm trong `xt.yaml` (`test`/`gate`), không phải phụ thuộc runtime của
   `xt.py app` (vẫn chỉ stdlib), không phân phối kèm khung hay dự án đích. Hash từ PyPI JSON từng phiên bản, đối chiếu
-  2026-11-14. Khoá giữ 8 wheel Playwright 1.64.1 và chọn wheel Greenlet 3.5.6 cho CPython 3.15/3.15t Linux x86_64
+  2026-11-14. Khoá giữ 8 wheel Playwright 1.65.3 (#1229) và chọn wheel Greenlet 3.5.6 cho CPython 3.15/3.15t Linux x86_64
   (manylinux và musllinux). Bản `pyee` 14.0.0 dùng trên 3.15 nằm trong dải `>=13,<15` của Playwright.
   Trình duyệt (Chrome Headless Shell bản Playwright ghim, `playwright install --with-deps --only-shell chromium`)
   chỉ tải trên runner, không vào repo. Telemetry Playwright: chưa có tuyên bố chính thức (research
@@ -69,12 +69,12 @@
 | Gói | Bản | License |
 |---|---|---|
 | ast-serialize | 0.13.1 | MIT |
-| coverage | 7.17.2 | Apache-2.0 |
-| librt | 0.16.0 | MIT |
+| coverage | 7.18.0 | Apache-2.0 |
+| librt | 0.17.0 | MIT |
 | mypy | 2.4.1 | MIT |
 | mypy-extensions | 1.2.0 | MIT |
 | pathspec | 1.1.1 | MPL-2.0 (classifier PyPI; chấp nhận — xem trên) |
-| ruff | 0.17.4 | MIT |
+| ruff | 0.17.6 | MIT |
 | shellcheck-py | 0.11.0.1 | MIT (binary `shellcheck` kèm theo: GPL-3.0, chỉ chạy dev/CI — xem trên) |
 | typing-extensions | 4.16.0 | PSF-2.0 |
 
@@ -83,24 +83,24 @@
 | Gói | Bản | License |
 |---|---|---|
 | boolean-py | 5.0 | BSD-2-Clause |
-| cachecontrol | 0.14.4 | Apache-2.0 |
-| certifi | 2026.10.23 | MPL-2.0 (chấp nhận — xem trên) |
-| charset-normalizer | 3.5.2 | MIT |
-| cyclonedx-python-lib | 11.12.0 | Apache-2.0 |
+| cachecontrol | 0.15.0 | Apache-2.0 |
+| certifi | 2026.11.20 | MPL-2.0 (chấp nhận — xem trên) |
+| charset-normalizer | 3.5.3 | MIT |
+| cyclonedx-python-lib | 11.14.0 | Apache-2.0 |
 | defusedxml | 0.7.1 | PSFL |
-| filelock | 4.2.9 | MIT |
-| idna | 3.20 | BSD-3-Clause |
+| filelock | 4.3.3 | MIT |
+| idna | 3.21 | BSD-3-Clause |
 | license-expression | 30.4.4 | Apache-2.0 |
-| markdown-it-py | 4.2.0 | MIT |
+| markdown-it-py | 4.3.0 | MIT |
 | mdurl | 0.1.2 | MIT |
 | msgpack | 1.2.4 | Apache-2.0 |
 | packageurl-python | 0.17.6 | MIT |
-| packaging | 26.3 | Apache-2.0 OR BSD-2-Clause |
+| packaging | 26.4 | Apache-2.0 OR BSD-2-Clause |
 | pip | 26.3 | MIT |
 | pip-api | 0.0.35 | Apache-2.0 |
 | pip-audit | 2.10.1 | Apache-2.0 |
 | pip-requirements-parser | 32.0.1 | MIT |
-| platformdirs | 4.14.5 | MIT |
+| platformdirs | 4.14.9 | MIT |
 | py-serializable | 2.2.0 | Apache-2.0 |
 | pygments | 2.21.0 | BSD-2-Clause |
 | pyparsing | 3.3.3 | MIT |
@@ -110,13 +110,17 @@
 | tomli | 2.5.0 | MIT |
 | tomli-w | 1.2.0 | MIT |
 | urllib3 | 2.8.0 | MIT |
-| zizmor | 1.32.0 | MIT |
+| zizmor | 1.33.1 | MIT |
+
+Ba bảng Python đồng bộ với tệp ghim ngày 2026-12-15 (T-5620). License của cyclonedx-python-lib 11.14.0, filelock 4.3.3,
+idna 3.21 và playwright 1.65.3 đã đối chiếu PyPI JSON ngày 2026-12-14. License của các bản nâng khác vẫn lấy theo bản
+trước (chưa xác minh lại).
 
 ## `requirements-e2e.txt` và mã vendored của E2E
 
 | Gói | Bản | License | Dùng ở |
 |---|---|---|---|
-| playwright | 1.64.1 | Apache-2.0 | job CI `app-e2e`, máy dev (`tests_e2e/`) |
+| playwright | 1.65.3 | Apache-2.0 | job CI `app-e2e`, máy dev (`tests_e2e/`) |
 | greenlet | 3.5.6 | MIT AND PSF-2.0 | như trên (bắc cầu của playwright) |
 | pyee | 14.0.0 | MIT | như trên (bắc cầu) |
 | typing-extensions | 4.16.0 | PSF-2.0 | như trên (bắc cầu của pyee) |

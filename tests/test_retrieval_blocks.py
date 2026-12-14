@@ -232,6 +232,19 @@ class ReadTest(Tree):
         os.symlink(self.root, alias)
         self.assertEqual(bk.read_source(alias, "pkg/m.py"), b"X = 1\n")
 
+    @unittest.skipUnless(hasattr(os, "O_PATH") and hasattr(os, "geteuid"), "cần O_PATH (Linux)")
+    def test_traverse_only_directory_is_readable(self) -> None:
+        """AUD-HAR-1050: thư mục giữa đường chỉ có quyền x (0o311) vẫn đi qua được như `open()` thường."""
+        if os.geteuid() == 0:
+            self.skipTest("root bỏ qua quyền thư mục")
+        self.put("pkg/m.py", b"X = 1\n")
+        (self.root / "pkg").chmod(0o311)
+        self.addCleanup((self.root / "pkg").chmod, 0o755)
+        self.assertEqual((self.root / "pkg" / "m.py").read_bytes(), b"X = 1\n")
+        self.assertEqual(bk.read_source(self.root, "pkg/m.py"), b"X = 1\n")
+        with mock.patch.object(bk, "DIR_FLAGS", os.O_RDONLY | os.O_DIRECTORY):
+            self.assertIsNone(bk.read_source(self.root, "pkg/m.py"))  # cách cũ đòi quyền đọc thư mục
+
     def test_platform_without_dir_fd_refuses_instead_of_falling_back(self) -> None:
         self.put("pkg/m.py", b"X = 1\n")
         with mock.patch.object(bk, "DIR_FD_OK", False):

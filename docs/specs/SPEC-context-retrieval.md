@@ -134,8 +134,10 @@ trên **byte** của tệp (không phải `xt_guard_profile.parse_python`, vốn
   `skeleton` = `[start, head)`; `sha256` = băm đúng `[start, end)`. Mọi khoảng được kiểm round-trip với dòng tách theo LF cho tệp
   LF, CRLF, BOM, Unicode và không xuống dòng cuối, và trên mọi tệp `scripts/*.py` của repo.
 - Đọc worktree (`read_source`/`file_blocks`) chỉ nhận regular file `.py` dưới gốc: đường dẫn tương đối sạch (không rỗng, không
-  tuyệt đối, không `.`/`..`/phần rỗng, không `\`/NUL); **không thành phần nào** (cả thư mục cha) là symlink — kiểm bằng `lstat`
-  từng thành phần rồi mở bằng `O_NOFOLLOW|O_NONBLOCK` và kiểm lại `fstat` là regular file, nên FIFO/thiết bị không làm treo;
+  tuyệt đối, không `.`/`..`/phần rỗng, không `\`/NUL); **không thành phần nào** (cả thư mục cha) là symlink — mở từng thành phần
+  bằng chuỗi `openat` (`dir_fd` của thư mục cha, `O_NOFOLLOW`; thư mục mở `O_PATH` nếu nền có, chỉ cần quyền đi qua), tệp cuối
+  `O_NOFOLLOW|O_NONBLOCK`, kiểm lại `fstat` là regular file — không có khoảng hở kiểm-rồi-mở, FIFO/thiết bị không làm treo;
+  nền không có `dir_fd` thì từ chối; gốc tự nó được theo symlink;
   không thành phần đường dẫn nào khớp tên nhạy cảm (`secret`, `credential`, `passw`, `.env`, `.pem`, `.key`; chặt hơn §2.10,
   vốn chỉ xét tên tệp); không quá `MAX_BYTES` (2 000 000, vượt là bỏ cả tệp, không cắt); UTF-8, không NUL, không CR đơn lẻ.
   Tệp bị loại hay không phân tích được trả `None`: không block, không metadata, không lỗi ném ra, không đường dẫn tuyệt đối.
@@ -207,7 +209,8 @@ bằng khi không có cờ.
   (không mục nào bị bỏ/lệch), `partial`, `fallback` (budget < 256, không có tệp Python đủ điều kiện, không có block khớp, lỗi
   I/O/SQLite khi truy xuất; `fallback_reason` nêu lý do; lệnh vẫn thoát 0 với phần còn lại của gói cũ).
 - `files:` của task là tín hiệu ưu tiên (`prefer_files`, mặc định bật): block thuộc tệp/thư mục khai xếp trước, giữ thứ tự xếp hạng
-  trong từng nhóm. Truy vấn = spec + Gate + `files:`; exact cho định danh có dạng mã trong đó, lexical cho phần còn lại. Mặc định
+  trong từng nhóm. Mục `files:` so như `files:` của PLAN (`xt_parallel.in_scope`): trùng, dưới thư mục, glob từng đoạn, `**`
+  (gộp `**/**` liên tiếp), `.` = cả repo; mục rỗng không khớp gì. Truy vấn = spec + Gate + `files:`; exact cho định danh có dạng mã trong đó, lexical cho phần còn lại. Mặc định
   `prefer_files` và `FULL_SHARE` là giá trị khởi đầu, chọn lại trên tập `tune` ở T-5516.
 - **Chỉ đọc**: không tạo/sửa/xoá tệp (test so mtime và byte mọi tệp ngoài `.git`, và byte `.git/index`: `git` chạy với
   `--no-optional-locks`); không lộ đường dẫn tuyệt đối; tất định (hai lần chạy cùng kết quả).
