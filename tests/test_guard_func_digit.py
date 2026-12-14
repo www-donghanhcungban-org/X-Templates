@@ -601,7 +601,15 @@ class HashPathTest(unittest.TestCase):
         cases = {"hash -p /usr/bin/rm cat; cat .claude/settings.json": True, "hash -r; ls": False}
         with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(ROOT), "XT_GUARD_POLICY": ""}):
             with ThreadPoolExecutor(max_workers=8) as pool:
-                got = list(pool.map(lambda c: (c, final(c)), list(cases) * 6))
+                got = list(  # không gọi `final` (có `mock.patch.dict`) trong luồng: vào/ra song song làm `os.environ` trống tạm
+                    pool.map(
+                        lambda c: (
+                            c,
+                            str(guard.apply_policy(guard.bash_decision(c, str(ROOT), str(ROOT)))["decision"]),
+                        ),
+                        list(cases) * 6,
+                    )
+                )
         for cmd, dec in got:
             with self.subTest(cmd=cmd):
                 self.assertEqual(dec in ("ask", "deny"), cases[cmd])
