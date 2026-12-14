@@ -51,14 +51,26 @@ def write(root: Path, rel: str, text: str | bytes = "") -> None:
         path.write_text(text, encoding="utf-8")
 
 
-def committed_policy() -> bd.Policy | None:
-    """Luật ranh giới ở `HEAD` (bản đã commit) làm `base` cho `evaluate`; không có git hoặc chưa commit → None."""
+def committed_doc() -> dict[str, Any] | None:
+    """Đường cơ sở ở `HEAD` (bản đã commit) dạng JSON thô; không có git hoặc chưa commit → None."""
     shown = subprocess.run(
         ["git", "show", f"HEAD:{ig.BASELINE}"], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", check=False
     )
     if shown.returncode != 0:
         return None
-    return bd.policy_from_doc(json.loads(shown.stdout))
+    doc: dict[str, Any] = json.loads(shown.stdout)
+    return doc
+
+
+def committed_policy() -> bd.Policy | None:
+    """Luật ranh giới ở `HEAD` làm `base` cho `evaluate`; không có git hoặc chưa commit → None."""
+    doc = committed_doc()
+    return None if doc is None else bd.policy_from_doc(doc)
+
+
+def raw_exception_keys(doc: dict[str, Any]) -> list[tuple[str, str, str]]:
+    """Khoá ngoại lệ đọc thẳng từ JSON, không qua `boundaries` (phép đối chiếu độc lập, AUD-HAR-1047)."""
+    return [(r["rule"], r["src"], r["dst"]) for r in doc["boundary_exceptions"]]
 
 
 def run_main(*argv: str) -> tuple[int, str, str]:
@@ -169,6 +181,7 @@ class EdgeKindTest(unittest.TestCase):
             ("gán lại thuộc tính", 'import importlib\nload = importlib.import_module\nload("b")\n'),
             ("gán lại tên trần", 'from importlib import import_module\nload = import_module\nload("b")\n'),
             ("khai báo sau chỗ gọi", 'def f():\n    return im("b")\nfrom importlib import import_module as im\n'),
+            ("gán có chú thích Final", 'import importlib\nLOAD: Final = importlib.import_module\nLOAD("b")\n'),
         ]
         for label, source in edge_cases:
             with self.subTest(label):
@@ -176,6 +189,9 @@ class EdgeKindTest(unittest.TestCase):
                 self.assertIn((a, b, "dynamic"), got.edges)
         unresolved = graph({a: "from importlib import import_module as im\nim(name)\n"}).unresolved
         self.assertEqual(unresolved, frozenset({(a, "import_module", "name")}))
+        annotated = graph({a: "import importlib\nLOAD: Final = importlib.import_module\nLOAD(name)\n"}).unresolved
+        self.assertEqual(annotated, frozenset({(a, "import_module", "name")}))
+        self.assertEqual(graph({a: "LOAD: Callable\nLOAD('b')\n", b: ""}).edges, frozenset())
         self.assertEqual(
             graph({a: "from importlib import __import__ as imp\nimp()\n"}).unresolved,
             frozenset({(a, "__import__", ig.NO_ARG)}),
@@ -913,9 +929,13 @@ class RepoBoundaryTest(unittest.TestCase):
     def test_added_exceptions_are_those_absent_from_the_committed_base(self) -> None:
         """AUD-HAR-1043: `evaluate` được truyền `base` (bản đã commit) nên `added` có nghĩa; đây là phép đối chiếu, không
         phải cổng (D-800: tăng ngoại lệ chỉ báo cáo, cổng chạy trước commit không được đỏ vì chính thay đổi đó)."""
-        known = {e.key for e in self.base.exemptions}
-        want = tuple(e for e in self.policy.exemptions if e.key not in known)
-        self.assertEqual(bd.evaluate(self.edges, self.policy, self.base).added, want)
+        committed = committed_doc() or self.doc
+        old = raw_exception_keys(committed)
+        want = [k for k in raw_exception_keys(self.doc) if k not in old]  # đọc JSON thô, không qua `boundaries`
+        got = bd.evaluate(self.edges, self.policy, self.base).added
+        self.assertEqual([(e.rule, e.src, e.dst) for e in got], want)
+        if committed == self.doc:
+            self.assertEqual(got, ())  # cây sạch: không ngoại lệ nào mới
 
     def test_base_without_the_first_exception_reports_it_as_added(self) -> None:
         first, rest = self.policy.exemptions[0], self.policy.exemptions[1:]
