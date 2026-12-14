@@ -37,6 +37,7 @@ updated: 2026-12-13
 - [ ] `AB-001` **MUST** Yêu cầu một.
 - [ ] `AB-002` **SHOULD** Yêu cầu hai.
 - [ ] `AB-003` **MAY** Ngừng dùng 2026-10-14 — gộp vào AB-001.
+- [ ] `AB-004` **MAY** *(Ngừng dùng, ADR-0126, D-717)* Dạng đánh dấu có ngoặc, như `LOOP-ORCH-025`.
 """
 
 IMPL = "def f() -> int:\n    return 1\n"
@@ -280,6 +281,18 @@ class StructureTest(Base):
     def test_deprecated_requirement_id(self) -> None:
         self.assertEqual(codes(self.structure(mutated(requirements=[requirement(id="AB-003")]))), ["RM003"])
 
+    def test_deprecated_requirement_id_with_parenthesised_marker(self) -> None:
+        """AUD-HAR-1043: `*(Ngừng dùng, …)*` (dạng của LOOP-ORCH-025) cũng là ID đã ngừng dùng."""
+        got = self.structure(mutated(requirements=[requirement(id="AB-004")]))
+        self.assertEqual(codes(got), ["RM003"])
+        self.assertEqual(got[0].requirement, "AB-004")
+
+    def test_may_without_deprecation_marker_is_not_flagged(self) -> None:
+        for text in ("Ngừng", "Không còn ngừng dùng", "*(Khuyến nghị)* Ngừng dùng", ""):
+            with self.subTest(text):
+                item = rm.xt.Item("AB-005", "MAY", None, text, "open", 1)
+                self.assertEqual(rm._id_problems(rm.Requirement("AB-005", "machine", (), ()), {"AB-005": item}), [])
+
     def test_implementation_missing_or_dangling(self) -> None:
         self.assertEqual(codes(self.structure(mutated(requirements=[requirement(implementation=[])]))), ["RM004"])
         got = self.structure(mutated(requirements=[requirement(implementation=["scripts/gone.py", "scripts"])]))
@@ -375,7 +388,7 @@ class StructureTest(Base):
 class DefinedIdsTest(Base):
     def test_reads_levels_and_deprecation_from_framework(self) -> None:
         defined = rm.defined_ids(self.root / "framework")
-        self.assertEqual(sorted(defined), ["AB-001", "AB-002", "AB-003"])
+        self.assertEqual(sorted(defined), ["AB-001", "AB-002", "AB-003", "AB-004"])
         self.assertEqual(defined["AB-003"].level, "MAY")
 
     def test_framework_load_errors_raise(self) -> None:

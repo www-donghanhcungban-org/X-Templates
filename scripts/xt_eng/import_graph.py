@@ -3,8 +3,10 @@ chỉ dùng trong repo khung, chỉ báo cáo (D-800): `check` không bao giờ 
 
 Nút là tệp `.py` (đường dẫn tương đối repo). Cạnh `(nguồn, đích, loại)` chỉ có khi đích là tệp trong hai gốc trên; import
 thư viện chuẩn/bên ngoài không phải cạnh. Loại cạnh: `static` (cấp mô-đun, chạy lúc nạp), `deferred` (trong hàm),
-`optional` (trong `try`), `typing` (trong `if TYPE_CHECKING`), `dynamic` (`importlib.import_module`/`__import__` với
-tên là hằng chuỗi giải được). Lời gọi động mà tên không phải hằng (f-string, biến), không có đối số hoặc là tên tương đối
+`optional` (trong thân hoặc handler của `try` có handler bắt `ImportError`, kể cả qua lớp cha; `else`/`finally` và `try`
+không bắt `ImportError` giữ loại ngoài), `typing` (trong `if TYPE_CHECKING`), `dynamic` (`importlib.import_module`/
+`__import__` với tên là hằng chuỗi giải được, kể cả khi đổi tên bằng `from importlib import import_module as x` hoặc
+`x = importlib.import_module`). Lời gọi động mà tên không phải hằng (f-string, biến), không có đối số hoặc là tên tương đối
 không giải được thành `unresolved` — ghi lại, không bỏ qua. Import tương đối và `from gói import tên` (tên là mô-đun) được
 giải; `import a.b.c` chỉ tạo cạnh tới `a.b.c`, không tới `a`, `a.b` (gói cha). Cạnh tự trỏ bị bỏ. Tệp không phân tích
 được vào `unparsed`. Các lời gọi `spec_from_file_location`, `runpy`, `exec` không được theo dõi.
@@ -41,6 +43,8 @@ OPTIONAL: Final = "optional"
 TYPING: Final = "typing"
 DYNAMIC: Final = "dynamic"
 DYNAMIC_CALLS: Final = frozenset({"import_module", "__import__"})
+DYNAMIC_MODULES: Final = frozenset({"importlib", "builtins"})
+IMPORT_ERRORS: Final = frozenset({"ImportError", "ModuleNotFoundError", "Exception", "BaseException"})
 NO_ARG: Final = "<không có đối số>"
 EXPR_MAX: Final = 80
 
@@ -143,6 +147,33 @@ def call_target(node: ast.Call) -> ast.expr | None:
     return next((k.value for k in node.keywords if k.arg == "name"), None)
 
 
+def catches_import_error(handler: ast.ExceptHandler) -> bool:
+    """Handler có bắt được `ImportError` không: `except:` trần, `ImportError`/`ModuleNotFoundError` hoặc lớp cha của
+    chúng (`Exception`, `BaseException`), đứng riêng hoặc trong nhóm."""
+    if handler.type is None:
+        return True
+    named = handler.type.elts if isinstance(handler.type, ast.Tuple) else [handler.type]
+    return any(call_name(n) in IMPORT_ERRORS for n in named)
+
+
+def from_aliases(tree: ast.AST) -> dict[str, str]:
+    """`from importlib import import_module as im` (và `builtins.__import__`): tên cục bộ → tên hàm gốc."""
+    out: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and not node.level and node.module in DYNAMIC_MODULES:
+            out.update({a.asname: a.name for a in node.names if a.asname and a.name in DYNAMIC_CALLS})
+    return out
+
+
+def assign_aliases(tree: ast.AST) -> dict[str, str]:
+    """`load = importlib.import_module` (hoặc tên trần): tên được gán → tên hàm gốc."""
+    out: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and call_name(node.value) in DYNAMIC_CALLS:
+            out.update({t.id: call_name(node.value) for t in node.targets if isinstance(t, ast.Name)})
+    return out
+
+
 class Collector(ast.NodeVisitor):
     """Gom cạnh và lời gọi động chưa giải của một mô-đun, nhớ ngữ cảnh (hàm, try, TYPE_CHECKING) đang đi qua."""
 
@@ -152,6 +183,11 @@ class Collector(ast.NodeVisitor):
         self.edges: set[Edge] = set()
         self.unresolved: set[Triple] = set()
         self.depth: Counter[str] = Counter()
+        self.aliases: dict[str, str] = {}
+
+    def visit_Module(self, node: ast.Module) -> None:
+        self.aliases = {**from_aliases(node), **assign_aliases(node)}
+        self.generic_visit(node)
 
     def kind(self) -> str:
         if self.depth["typing"]:
@@ -187,11 +223,22 @@ class Collector(ast.NodeVisitor):
     def visit_Lambda(self, node: ast.Lambda) -> None:
         self.within("func", ast.iter_child_nodes(node))
 
+    def guarded(self, node: ast.Try | ast.TryStar) -> None:
+        """Chỉ thân `try` và các handler của nó là tuỳ chọn, và chỉ khi có handler bắt được ImportError; `else`/`finally`
+        không được handler bảo vệ nên giữ loại của ngữ cảnh ngoài."""
+        rest: list[ast.AST] = [*node.orelse, *node.finalbody]
+        if any(catches_import_error(h) for h in node.handlers):
+            self.within("try", [*node.body, *node.handlers])
+        else:
+            rest = [*node.body, *node.handlers, *rest]
+        for child in rest:
+            self.visit(child)
+
     def visit_Try(self, node: ast.Try) -> None:
-        self.within("try", ast.iter_child_nodes(node))
+        self.guarded(node)
 
     def visit_TryStar(self, node: ast.TryStar) -> None:
-        self.within("try", ast.iter_child_nodes(node))
+        self.guarded(node)
 
     def visit_If(self, node: ast.If) -> None:
         if not is_type_checking(node.test):
@@ -203,6 +250,8 @@ class Collector(ast.NodeVisitor):
 
     def visit_Call(self, node: ast.Call) -> None:
         via = call_name(node.func)
+        if isinstance(node.func, ast.Name):
+            via = self.aliases.get(via, via)
         if via in DYNAMIC_CALLS:
             self.dynamic(node, via)
         self.generic_visit(node)
@@ -369,7 +418,8 @@ def compare(base: Graph, cur: Graph) -> Findings:
     nhất). Cạnh trong SCC cũ = cạnh mới có cả hai đầu cùng trong một SCC cũ: tập SCC không đổi nhưng đồ thị đổi."""
     old = [frozenset(s) for s in base.sccs]
     new_sccs = tuple(s for s in cur.sccs if not any(set(s) <= o for o in old))
-    resolved = tuple(s for s in base.sccs if s not in cur.sccs)
+    grown = [frozenset(s) for s in cur.sccs]
+    resolved = tuple(s for s in base.sccs if not any(set(s) <= c for c in grown))
     inside = tuple(e for e in sorted(cur.edges - base.edges) if any(e[0] in o and e[1] in o for o in old))
     return Findings(
         new_sccs,

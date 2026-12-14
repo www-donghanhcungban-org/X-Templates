@@ -122,6 +122,8 @@ Mỗi hàng chép từ `docs/ops/AUDIT-STATUS.md` (test đối chiếu mức, tr
 | AUD-HAR-1031 | 🟢 | mở | - | phiên chính |
 | AUD-HAR-1032 | 🟢 | mở | - | cổng ký harden |
 | AUD-HAR-1034 | 🟢 | mở | - | cổng ký harden |
+| AUD-HAR-1035 | 🟢 | mở | - | cổng ký harden |
+| AUD-HAR-1036 | 🟢 | mở | - | cổng ký harden |
 
 Đã sửa trong chương trình, không còn nợ: AUD-HAR-1026 (đường tương đối và `~`/`$HOME` lọt adapter, #1215) và AUD-HAR-1033 (cài song song
 đua tệp tạm, #1219).
