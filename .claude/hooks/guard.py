@@ -1777,6 +1777,8 @@ STRICT_PLAIN = {
 }
 STRICT_WORD_BREAK = " \t\n;&|()<>"
 STRICT_BRACE_RE = re.compile(r"\{[^{}\s]*(?:,|\.\.)[^{}\s]*\}")
+# T-5616 (AUD-SEC-1023, danh sách đóng): `$[…]` cũ chỉ tin khi thân một dòng, không `;`/nháy/ngoặc/mở rộng lồng
+OLD_ARITH_RE = re.compile(r"\$\[(?:[^\[\]\n;$`'\"(){}\\#]|\$\w)*\]")
 # ADR-0076 P6 (lát 1): cú pháp toàn lệnh không gắn tên lệnh nên vẫn là bảng cấm như ADR-0063 — cổng dương của các lát sau
 # chỉ xét lệnh có tên có luật. `${ …; }`/`${| …; }` (bash 5.3) chạy lệnh cả trong nháy kép và thân heredoc không nháy.
 FUNSUB_RE = re.compile(r"\$\{[\s|]")
@@ -1942,7 +1944,7 @@ class _CodeView:
     đầu tiên guard không mô phỏng chắc (rỗng = trong tập con)."""
 
     def __init__(self, s: str) -> None:
-        self.s, self.kind, self.stack, self.why = s, ["q"] * len(s), [""], ""
+        self.s, self.kind, self.stack, self.why, self.late = s, ["q"] * len(s), [""], "", ""
         self.opens: List[int] = []  # vị trí `"` mở đang chờ đóng
         self.top = [False] * len(s)  # ký tự ở tầng ngoài cùng (không trong `$(`/`(`/nháy/`${`)
         self.dq_dollars: Set[int] = set()  # `$` (không thoát) nằm TRỰC TIẾP trong chuỗi nháy kép (ADR-0065)
@@ -1956,6 +1958,7 @@ class _CodeView:
             i = j
         if not self.why and len(self.stack) > 1:
             self.why = "nháy/ngoặc không đóng (AUD-SEC-214)"
+        self.why = self.why or self.late  # quét hết để luật khác (`#` trong số học) vẫn đọc được view
 
     def _step(self, i: int) -> int:
         s, ctx = self.s, self.stack[-1]
@@ -1971,6 +1974,8 @@ class _CodeView:
             self.why = "backtick — dùng `$(…)` (AUD-SEC-181/231/245)"
         if s[i] == "\\" or self.why:
             return i + 2
+        if s.startswith("$[", i) and not OLD_ARITH_RE.match(s, i):  # cả trong nháy kép (T-5617)
+            self.late = self.late or "`$[…]` nhiều dòng/có `;`/nháy/lồng (AUD-SEC-1023) — dùng `$((…))` một dòng"
         if s.startswith(("$(", "${"), i):
             self.kind[i : i + 2] = ["c" if ctx in ("", "(", "$(") else "d"] * 2
             self.stack.append(s[i : i + 2])
@@ -3026,6 +3031,12 @@ MAYBE_WORD_END_RE = re.compile(r"[\w.,/:@%+=~\]\"'-]")  # ký tự cuối dòng 
 MAYBE_DONE_TAIL_RE = re.compile(r"[ \t]*(?:[;\n]|\Z)")  # sau `done`: không ống/nền/chuyển hướng
 MAYBE_FOR_LIST_RE = re.compile(r"[ \t]+in(?:[ \t]+[A-Za-z0-9_./+-]+)+[ \t]*[;\n]")
 MAYBE_SITE_RE = re.compile(r"(?<![\w$])([A-Za-z_]\w*)(?:\[[^\[\]\n]*\])?(?:=|\+=(?!\())")  # `a+=(…)`: luật mảng xét
+# T-5615 (AUD-SEC-1021): từ đầu (sau tách từ) có nháy/`\`/`$'…'` trong phần `NAME=` — bash không gán, luật khác coi là gán
+MAYBE_QWORD_RE = re.compile(  # vị trí lệnh, sau các gán tiền tố (`a=1 x''=b`)
+    STRICT_CMD_POS + r"(?:[A-Za-z_]\w*\+?=(?:[^\s;&|()'\"]|'[^'\n]*'|\"[^\"\n]*\")*[ \t]+)*"
+    r"((?:[\w\[\]+=]|\\[^\n]|\$?'[^'\n]*'|\$?\"[^\"$`\\\n]*\")+)"
+)
+MAYBE_PLAIN_RE = re.compile(r"[A-Za-z_]\w*(?:\[[^\[\]\n]*\])?\+?=")
 MAYBE_ASSIGN_WHY = (
     "biến gán có điều kiện (`&&`, `||`, `if`/`case`, `|`, `&`, khối, vòng, builtin có thể hỏng, biến chỉ-đọc) mà đã có"
     " giá trị khác (AUD-SEC-1007) — bash có thể giữ giá trị trước; viết lại: một chỗ gán chắc (`x=$(…)`), hoặc tên biến"
@@ -3036,7 +3047,8 @@ MAYBE_ASSIGN_WHY = (
 def _sure_site(view: _CodeView, bare: str, at: int, block: int, seps: List[Tuple[int, str]]) -> bool:
     pre = bare[:at].rstrip(" \t")  # chỉ `NAME=` đứng đầu câu lệnh; qua builtin (`export x=…`) không chắc (T-5612)
     last = pre.rstrip()  # T-5613: sau `&&`/`||`/`|`/`!`+xuống dòng (cả dòng trống, comment) vẫn là nối tiếp
-    end = last[-1:] == ")" and not view.top[len(last) - 1]  # `)` đóng `$(…)`; `f()`/`( … )` ở tầng ngoài: không
+    tails = (last, view.s[:at].rstrip())  # chữ gốc: `}` đóng `${…}` (T-5615); `f()`/`( … )`/`{ …; }` ngoài: không
+    end = any(t[-1:] in (")", "}") and not view.top[len(t) - 1] for t in tails)
     word_end = pre[-1:] == "\n" and (end or bool(MAYBE_WORD_END_RE.match(last[-1:])))
     ok = (not last or last[-1] == ";" and not last.endswith(";;") or word_end) and "<<" not in pre  # `<<`: thân?
     nxt = seps[bisect.bisect_left(seps, (at, ""))][1] if seps and seps[-1][0] >= at else ";"
@@ -3064,6 +3076,7 @@ def _maybe_assign_why(cmd: str) -> str:
             runs = done is not None and MAYBE_DONE_TAIL_RE.match(bare, done + 4)  # T-5613: `done | cat`, `done <x`
             if not (runs and _sure_site(view, bare, m.start(), block if block < m.start() else -1, seps)):
                 unsure.add(m.start(1))
+    _odd_sites(view, found, unsure)
     sites = {n: p for n, p in found.items() if len(p) > 1}
     uses = _var_uses(view.s if STDIN_RUNNER_RE.search(bare) else live, 0, last=True)
     ro = bool(MAYBE_RO_RE.search(re.sub(r"\\\n|['\"\\]", "", expand_ansi_c(cmd))))  # 1019: `\readonly`, `r\eadonly`
@@ -3072,6 +3085,24 @@ def _maybe_assign_why(cmd: str) -> str:
         if any(ro or p in unsure or p not in fors and not _sure_site(view, bare, p, block, seps) for p in late):
             return MAYBE_ASSIGN_WHY
     return ""
+
+
+def _odd_sites(view: _CodeView, found: Dict[str, List[int]], unsure: Set[int]) -> None:
+    """T-5615: chỗ gán không chắc thêm — từ có nháy/`\\` trong `NAME=` (AUD-SEC-1021); `NAME=` trong `${…}` (1022)."""
+    s = view.s
+    for m in MAYBE_QWORD_RE.finditer(s):  # chữ GỐC: chỉ `NAME=` trơn là gán
+        if m.start(1) and view.kind[m.start(1) - 1] != "c" or MAYBE_PLAIN_RE.match(m[1]):
+            continue
+        q = MAYBE_PLAIN_RE.match(_dequote(m[1]))
+        if q:
+            name = re.sub(r"[\[+=].*", "", q[0], flags=re.S)
+            pos = [p for p in found.get(name, []) if m.start(1) <= p < m.end()] or [m.start(1)]
+            have = found.setdefault(name, [])
+            have += [p for p in pos if p not in have]
+            unsure.update(pos)
+    param = "".join(ch if k == "p" else " " for ch, k in zip(s, view.kind))  # không ở tầng ngoài: `_sure_site` sai
+    for m in MAYBE_SITE_RE.finditer(param):
+        found.setdefault(m[1], []).append(m.start(1))
 
 
 # AUD-SEC-1006/1008/1009 (danh sách đóng): builtin gán có tên đích viết bằng nháy/mở rộng (`declare "${n}CMDS[cat]=…"`),
