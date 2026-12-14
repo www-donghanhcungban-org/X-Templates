@@ -437,6 +437,55 @@ class DiagnoseTest(unittest.TestCase):
         flipped[good.index(b"B = 2") + 4] ^= 1  # nội dung thành viên đổi, CRC cũ → BadZipFile khi đọc
         self.assertIn("không đọc được ZIP", self.diagnose(bytes(flipped), good))
 
+    def test_corrupt_bzip2_member_is_reported_not_raised(self):
+        """AUD-HAR-1045: bzip2 hỏng ném OSError; `verify` phải ra mã 1 kèm chẩn đoán, không văng thành mã 2."""
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_BZIP2) as z:
+            z.writestr("a.py", b"A = 1\n" * 50)
+        raw = bytearray(buf.getvalue())
+        raw[raw.index(b"BZh") + 12] ^= 0xFF  # lõi luồng bzip2
+        text = self.diagnose(bytes(raw), make_zip([("a.py", b"A = 1\n" * 50)]))
+        self.assertIn("không đọc được ZIP để so từng thành viên", text)
+
+    def test_verify_corrupt_bzip2_artifact_exits_one(self):
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_BZIP2) as z:
+            z.writestr("a.py", b"A = 1\n" * 50)
+        raw = bytearray(buf.getvalue())
+        raw[raw.index(b"BZh") + 12] ^= 0xFF
+        bad = tmp / "bad.pyz"
+        bad.write_bytes(bytes(raw))
+        with (
+            mock.patch.object(xt_pack, "build_bytes", return_value=make_zip(MEMBERS)),
+            redirect_stdout(io.StringIO()),
+            redirect_stderr(io.StringIO()) as err,
+        ):
+            code = xt_pack.main(["verify", str(bad)])
+        self.assertEqual(code, 1, err.getvalue())
+        self.assertIn("không đọc được ZIP", err.getvalue())
+
+    def test_declared_size_over_cap_is_not_decompressed(self):
+        """AUD-HAR-1045: zip nhỏ khai thành viên khổng lồ (bom) không được giải nén; chặn theo kích thước khai báo."""
+        bomb = io.BytesIO()
+        with zipfile.ZipFile(bomb, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("a.py", b"\0" * 5000)
+        small = make_zip([("a.py", b"A = 1\n")])
+        for first, second, label in ((bomb.getvalue(), small, "A"), (small, bomb.getvalue(), "B")):
+            with self.subTest(label), mock.patch.object(xt_pack, "MAX_DIAG_BYTES", 1000):
+                with mock.patch.object(zipfile.ZipFile, "read", side_effect=AssertionError("đã giải nén")):
+                    lines = xt_pack.diagnose(first, second, "A", "B")
+            self.assertIn("vượt trần 1000", "\n".join(lines))
+            self.assertIn("không đọc được ZIP để so từng thành viên", "\n".join(lines))
+
+    def test_cap_counts_only_shared_members_and_total_size(self):
+        big = [("a.py", b"x" * 600), ("b.py", b"y" * 600)]
+        with mock.patch.object(xt_pack, "MAX_DIAG_BYTES", 1000):
+            lines = xt_pack.diagnose(make_zip(big), make_zip(big[::-1]), "A", "B")
+            self.assertIn("vượt trần 1000", "\n".join(lines))  # 1200 B tổng
+            lines = xt_pack.diagnose(make_zip(big), make_zip([("a.py", b"x" * 599)]), "A", "B")
+            self.assertNotIn("vượt trần", "\n".join(lines))  # b.py chỉ có ở một bên: không giải nén, không tính
+
     def test_compare_cli(self):
         tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
         a, b = tmp / "a.pyz", tmp / "b.pyz"

@@ -5,8 +5,8 @@ input, cwd, project_dir}`), chạy bộ luật của guard TRONG tiến trình (
 như `py_run` — AUD-SEC-074), rồi trả quyết định theo giao thức của host. Payload và giao thức từng host: research 2026-11-02 §9.
 
 Lời gọi sửa nhiều file (Codex `apply_patch`) xét từng file — một file bị chặn là chặn cả lời gọi. Không có guard (dự án
-chưa cài harness) → cho qua. Lỗi giữa chừng → `_failure_decision` của guard (fail-open về luồng, merge thì chặn —
-ADR-0002, AUD-SEC-032).
+chưa cài harness) → cho qua. Lỗi giữa chừng → `_failure_decision` của guard (fail-open về luồng; merge và lệnh xoá/ghi
+tệp thì chặn — ADR-0002, AUD-SEC-032, AUD-SEC-1016).
 """
 
 from __future__ import annotations

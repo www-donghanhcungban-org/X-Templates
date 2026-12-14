@@ -63,7 +63,7 @@ def exact(index: ix.Index, query: str) -> Result:
     found.sort(key=lambda p: (EXACT_ORDER[p[0]], p[1].path, p[1].line0, p[1].symbol))
     hits = [Hit(r, 1.0 / (1 + EXACT_ORDER[c]), f"khớp chính xác ({c})", i + 1) for i, (c, r) in enumerate(found)]
     reason = f"{len(hits)} định nghĩa khớp chính xác" if hits else "không có định nghĩa trùng tên"
-    return Result("exact", reason, hits, len({h.rec.key for h in hits}) > 1)
+    return Result("exact", reason, hits, len({h.rec.ident for h in hits}) > 1)
 
 
 @dataclass(frozen=True)
@@ -201,16 +201,16 @@ def identifiers(text: str) -> list[str]:
 
 def search(index: ix.Index, text: str, symbols: Sequence[str] = (), limit: int = 20, backend: str = "auto") -> Result:
     """Exact cho từng symbol trong `symbols`, rồi lexical cho `text`; không lặp block, cắt ở `limit`."""
-    merged: dict[str, Hit] = {}
+    merged: dict[tuple[str, int], Hit] = {}
     ambiguous = False
     for sym in symbols:
         res = exact(index, sym)
         ambiguous = ambiguous or res.ambiguous
         for h in res.hits:
-            merged.setdefault(h.rec.key, h)
+            merged.setdefault(h.rec.ident, h)
     found = len(merged)
     lex = lexical(index, text, limit, backend)
     for h in lex.hits:
-        merged.setdefault(h.rec.key, h)
+        merged.setdefault(h.rec.ident, h)
     hits = [Hit(h.rec, h.score, h.reason, n + 1) for n, h in enumerate(list(merged.values())[:limit])]
     return Result(f"exact+{lex.backend}", f"{found} exact; {lex.reason}", hits, ambiguous)

@@ -7,12 +7,13 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 import unittest.mock
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -385,6 +386,119 @@ class RunTest(FixtureCase):
                 self.assertIsInstance(fe.run_revert(self.root, rec, redact), list)
         self.assertEqual((self.root / "top.py").read_text(encoding="utf-8"), 'V = "B"\n')
         self.assertEqual((self.root / "src" / "lib.py").read_text(encoding="utf-8"), LIB + "# B\n")
+
+
+class CloneTest(FixtureCase):
+    """AUD-HAR-1038/1040: bản sao tạm chỉ chép tệp đích và `tests`, không ghi xuyên về bản gốc, lỗi chép có mã."""
+
+    def clone(self, path: str) -> Path:
+        dest = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        fe._clone(self.root, dest, PurePosixPath(path))
+        return dest
+
+    def test_only_target_file_and_tests_are_copied(self) -> None:
+        self.write("src/other.py", "X = 1\n")
+        self.write(".claude/worktrees/big/blob.txt", "nặng\n")
+        self.write(".claude/hooks/guard.py", "G = 1\n")
+        dest = self.clone(".claude/hooks/guard.py")
+        self.assertTrue((dest / ".claude/hooks/guard.py").is_file())
+        self.assertFalse((dest / ".claude/hooks/guard.py").is_symlink())
+        self.assertFalse((dest / ".claude").is_symlink())
+        self.assertTrue((dest / ".claude/worktrees").is_symlink())
+        self.assertTrue((dest / "src").is_symlink())
+        self.assertTrue((dest / "tests").is_dir() and not (dest / "tests").is_symlink())
+        self.assertTrue((dest / "tests/test_t.py").is_file())
+        self.assertFalse((dest / ".git").exists())
+
+    def test_siblings_of_the_target_stay_importable_as_links(self) -> None:
+        self.write("src/other.py", "X = 1\n")
+        dest = self.clone("src/lib.py")
+        self.assertFalse((dest / "src/lib.py").is_symlink())
+        self.assertTrue((dest / "src/other.py").is_symlink())
+        self.assertEqual((dest / "src/other.py").read_text(encoding="utf-8"), "X = 1\n")
+
+    def test_target_inside_tests_is_copied_with_tests(self) -> None:
+        dest = self.clone("tests/test_t.py")
+        self.assertFalse((dest / "tests/test_t.py").is_symlink())
+        self.assertTrue((dest / "src").is_symlink())
+
+    def test_revert_through_directory_link_never_touches_the_original(self) -> None:
+        self.write("real/lib.py", LIB)
+        (self.root / "src" / "lnk").symlink_to(Path("..") / "real")
+        rec = self.record(revert=json.dumps(["src/lnk/lib.py", 'text.removeprefix("B")', "text"]))
+        self.assertIsInstance(fe.run_revert(self.root, rec, redact), list)
+        self.assertEqual((self.root / "real/lib.py").read_text(encoding="utf-8"), LIB)
+        self.assertTrue((self.root / "src/lnk").is_symlink())
+
+    def test_target_resolving_outside_the_temp_tree_is_refused(self) -> None:
+        self.write("real/lib.py", LIB)
+        (self.root / "tests" / "lnk").symlink_to(Path("..") / "real")
+        rec = self.record(revert=json.dumps(["tests/lnk/lib.py", 'text.removeprefix("B")', "text"]))
+        found = fe.run_revert(self.root, rec, redact)
+        self.assertEqual(codes(found), ["FE024"])
+        self.assertIn("ngoài thư mục tạm", found[0].message)
+        self.assertEqual((self.root / "real/lib.py").read_text(encoding="utf-8"), LIB)
+
+    def test_copy_errors_become_a_coded_finding(self) -> None:
+        errors = (OSError(28, "No space left on device"), shutil.Error([("a", "b", "không đọc được")]))
+        for error in errors:
+            with self.subTest(error=type(error).__name__):
+                with unittest.mock.patch.object(fe.shutil, "copytree", side_effect=error):
+                    found = fe.run_revert(self.root, self.record(), redact)
+                self.assertEqual(codes(found), ["FE024"])
+                self.assertIn("không dựng được bản sao tạm", found[0].message)
+        with unittest.mock.patch.object(fe.shutil, "copy2", side_effect=OSError(13, "Permission denied")):
+            self.assertEqual(codes(fe.run_revert(self.root, self.record(), redact)), ["FE024"])
+
+    def test_missing_or_undecodable_target_is_a_coded_finding(self) -> None:
+        gone = self.record(revert=json.dumps(["src/none.py", "a", "b"]))
+        self.assertEqual(codes(fe.run_revert(self.root, gone, redact)), ["FE024"])
+        (self.root / "src" / "bin.py").write_bytes(b"\xff\xfe\x00")
+        binary = self.record(revert=json.dumps(["src/bin.py", "a", "b"]))
+        self.assertEqual(codes(fe.run_revert(self.root, binary, redact)), ["FE024"])
+
+    def test_message_is_redacted(self) -> None:
+        with unittest.mock.patch.object(fe.shutil, "copytree", side_effect=OSError(f"{LEAK} đầy")):
+            found = fe.run_revert(self.root, self.record(), redact)
+        self.assertIn("TOKEN=***", found[0].message)
+        self.assertNotIn(LEAK, found[0].message)
+
+    def test_missing_tests_dir_is_a_coded_finding(self) -> None:
+        shutil.rmtree(self.root / "tests")
+        self.assertEqual(codes(fe.run_revert(self.root, self.record(), redact)), ["FE024"])
+
+
+class ControlErrorTest(FixtureCase):
+    """AUD-HAR-1040: đối chứng hỏng ở `setUpClass`/import không còn lọt thành "đối chứng xanh"."""
+
+    BROKEN = (
+        "import unittest\n\n\nclass B(unittest.TestCase):\n"
+        "    @classmethod\n    def setUpClass(cls):\n        raise RuntimeError('hỏng')\n\n"
+        "    def test_c(self):\n        pass\n"
+    )
+
+    def test_setup_class_error_in_control_is_reported(self) -> None:
+        self.write("tests/test_b.py", self.BROKEN)
+        found = fe.run_revert(self.root, self.record(control="tests.test_b.B.test_c"), redact)
+        self.assertEqual(codes(found), ["FE022"])
+        self.assertIn("đối chứng", found[0].message)
+
+    def test_import_error_in_control_is_reported(self) -> None:
+        self.write("tests/test_imp.py", "import không_có_mô_đun_này\n")
+        found = fe.run_revert(self.root, self.record(control="tests.test_imp.I.test_c"), redact)
+        self.assertEqual(codes(found), ["FE022"])
+        self.assertIn("đối chứng", found[0].message)
+
+    def test_same_method_name_in_another_class_is_not_confused_with_regression(self) -> None:
+        self.write(
+            "tests/test_same.py",
+            "import sys\nimport unittest\nfrom pathlib import Path\n\n"
+            "sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'src'))\n"
+            "from lib import norm\n\n\nclass A(unittest.TestCase):\n    def test_x(self):\n"
+            "        self.assertEqual(norm('Bx'), 'x')\n\n\nclass C(unittest.TestCase):\n    def test_x(self):\n        pass\n",
+        )
+        rec = self.record(regression="tests.test_same.A.test_x", control="tests.test_same.C.test_x")
+        self.assertEqual(fe.run_revert(self.root, rec, redact), [])
 
 
 class CliTest(FixtureCase):

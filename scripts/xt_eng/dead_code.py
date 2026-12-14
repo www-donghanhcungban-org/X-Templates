@@ -21,8 +21,9 @@ Site (tra cứu động): `getattr`/`hasattr`/`setattr`/`delattr` với tên kh�
 
 Entrypoint: tệp phân loại `public-entrypoint` (`typecheck_scope.classify`) kèm nơi nhắc tên script (khớp tên tệp
 `.py`, không chứng minh lệnh có chạy): `text` (tệp cấu hình/tài liệu), `string` (chuỗi không phải docstring trong mã
-production, vd tên script cho subprocess), `test`. Tệp không phải entrypoint mà không ai nhập,
-không ai gọi theo tên là `orphan`. Bảng lệnh (`dict` tên → hàm, `set_defaults(fn=…)`) là phép đọc tên (`Name` Load) bình thường
+production, vd tên script cho subprocess), `test`. Tệp không phải entrypoint mà không tệp nào
+(kể cả test) nhập qua đồ thị import (`import_graph.Collector`, không khớp theo tên thuộc tính/chuỗi) và không ai gọi theo tên
+là `orphan`. Bảng lệnh (`dict` tên → hàm, `set_defaults(fn=…)`) là phép đọc tên (`Name` Load) bình thường
 nên hàm trong bảng luôn là `internal`.
 
 API lỗi thời: định nghĩa có decorator `deprecated`, docstring hoặc ghi chú ngay phía trên chứa `deprecated`, `obsolete`,
@@ -53,6 +54,9 @@ from xt_eng import typecheck_scope as ts
 SCHEMA: Final = 1
 TEST_ROOTS: Final = ("tests", "tests_e2e")
 TEXT_GLOBS: Final = ("xt.yaml", ".github/**/*.yml", ".claude/settings.json", "scripts/*.sh", ".claude/**/*.md")
+UNTRACKED_DIRS: Final = (
+    (".claude", "worktrees"),
+)  # bị gitignore: bản sao cục bộ, không phải nguồn tham chiếu (AUD-HAR-1037)
 SAFE: Final = "safe"
 DYNAMIC_RISK: Final = "dynamic-risk"
 TEST_ONLY: Final = "test-only"
@@ -256,6 +260,9 @@ def text_files(repo: Path) -> dict[str, str]:
     out: dict[str, str] = {}
     for pattern in TEXT_GLOBS:
         for path in sorted(repo.glob(pattern)):
+            parts = path.relative_to(repo).parts
+            if any(parts[: len(skip)] == skip for skip in UNTRACKED_DIRS):
+                continue
             try:
                 out[path.relative_to(repo).as_posix()] = path.read_text(encoding="utf-8", errors="replace")
             except OSError:
@@ -412,14 +419,33 @@ def entrypoint_rows(
     return [Entrypoint(e.path, mains[e.path], callers_of(e.path, sources)) for e in entries if e.kind == ts.ENTRYPOINT]
 
 
+def test_edges(prod: Parsed, tests: Parsed) -> set[ig.Edge]:
+    """Cạnh import từ tệp test tới tệp production, cùng `import_graph.Collector` (cùng cách giải `import`, `from … import`,
+    `import_module` hằng chuỗi). Test không thuộc hai gốc của đồ thị nên coi như mô-đun cấp gốc `scripts` (tên = tên tệp,
+    không gói): import tương đối trong test không giải được. Test không phân tích được bị bỏ."""
+    index: ig.Index = {root: {} for root in ig.ROOTS}
+    for path in prod:
+        if mod := ig.locate(path):
+            index[mod.root][mod.name] = mod.path
+    edges: set[ig.Edge] = set()
+    for path, tree in tests.items():
+        if isinstance(tree, ast.Module):
+            collector = ig.Collector(ig.Module(path, ig.ROOTS[0], Path(path).stem, ""), index)
+            collector.visit(tree)
+            edges |= collector.edges
+    return edges
+
+
 def orphan_paths(
-    entries: Iterable[ts.Entry], edges: Iterable[ig.Edge], sources: Mapping[str, tuple[str, set[str]]], tests: Index
+    entries: Iterable[ts.Entry], edges: Iterable[ig.Edge], sources: Mapping[str, tuple[str, set[str]]]
 ) -> list[str]:
+    """Tệp không phải entrypoint, không phải `__init__`, không tệp nào (kể cả test) nhập qua đồ thị import (`edges` đã gộp
+    cạnh của test) và không ai nhắc tên script. Không khớp theo tên thuộc tính/chuỗi: `search`, `pack` xuất hiện ở test
+    không làm mô-đun cùng tên thành có người nhập (AUD-HAR-1042)."""
     imported = {dst for _, dst, _ in edges}
     out: list[str] = []
     for e in entries:
-        stem = Path(e.path).stem
-        if e.kind == ts.ENTRYPOINT or stem == "__init__" or e.path in imported or stem in tests:
+        if e.kind == ts.ENTRYPOINT or Path(e.path).stem == "__init__" or e.path in imported:
             continue
         if not callers_of(e.path, sources):
             out.append(e.path)
@@ -457,7 +483,7 @@ def scan(repo: Path) -> Inventory:
         tuple(c for c in cands if c.status not in REMOVAL),
         tuple(sites),
         tuple(entrypoint_rows(entries, {p: ts.has_main(t) for p, t in prod.items()}, sources)),
-        tuple(orphan_paths(entries, graph.edges, sources, world.tests)),
+        tuple(orphan_paths(entries, graph.edges | test_edges(prod, tests), sources)),
         tuple(marks),
         sum(isinstance(t, str) for t in tests.values()),
     )

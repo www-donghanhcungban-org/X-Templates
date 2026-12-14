@@ -161,6 +161,27 @@ class BackendCodeTest(unittest.TestCase):
             with self.subTest(msg=str(exc)):
                 self.assertEqual(dg.backend_code(exc, via), want)
 
+    def test_network_signature_only_in_gh_stderr_with_word_boundaries(self):
+        """AUD-HAR-1045: lời của chính xt.py (tên nhánh có `timeout`) hay mảnh chữ không phải chữ ký mạng."""
+        cases = (
+            (self.err("không có PR mở cho nhánh fix-timeout"), "XT-BACKEND-REJECTED"),
+            (self.err("nhiều PR mở cho nhánh rate-limit-fix — chọn số bằng --pr"), "XT-BACKEND-REJECTED"),
+            (self.err("gh api repos/o/fix-timeout/pulls lỗi: HTTP 404: Not Found"), "XT-BACKEND-REJECTED"),
+            (self.err("gh api x lỗi: HTTP 5000: lạ"), "XT-BACKEND-REJECTED"),
+            (self.err("gh api x lỗi: HTTP 4291"), "XT-BACKEND-REJECTED"),
+            (self.err("gh api x lỗi: runtime out of memory"), "XT-BACKEND-REJECTED"),
+            (self.err("gh api x lỗi: no such hostname"), "XT-BACKEND-REJECTED"),
+            (self.err("gh api x lỗi: "), "XT-BACKEND-REJECTED"),
+            (self.err("gh api x lỗi: i/o timeout"), "XT-BACKEND-UNAVAILABLE"),
+            (self.err("gh run view 9 lỗi: dial tcp: Temporary failure in name resolution"), "XT-BACKEND-UNAVAILABLE"),
+            (self.err("gh api x lỗi: HTTP 502 (https://api.github.com/x)"), "XT-BACKEND-UNAVAILABLE"),
+            (self.err("gh api x lỗi: HTTP 429"), "XT-BACKEND-UNAVAILABLE"),
+            (self.err("gh api x lỗi: lỗi: timed out"), "XT-BACKEND-UNAVAILABLE"),  # chỉ tách ở "lỗi:" đầu tiên
+        )
+        for exc, want in cases:
+            with self.subTest(msg=str(exc)):
+                self.assertEqual(dg.backend_code(exc, True), want)
+
 
 class Tmp(unittest.TestCase):
     def setUp(self):

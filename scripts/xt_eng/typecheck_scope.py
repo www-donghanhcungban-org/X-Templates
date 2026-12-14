@@ -5,14 +5,17 @@ luôn exit 0 kể cả khi có phát hiện; exit 2 khi không đọc được c
 Tập tệp là mọi `.py` dưới `scripts/` và `.claude/hooks/` (`import_graph.collect`, dùng lại, không dựng parser thứ hai).
 Mỗi tệp được phân loại, kèm lý do: `production` (mô-đun của khung, mặc định cài sang dự án đích), `public-entrypoint`
 (lệnh người hoặc host gọi trực tiếp: bảng cố định, hoặc có khối `if __name__ == "__main__"`), `build-dev-only` (công cụ
-của repo khung, không vào trình cài và `.pyz`). Bảng `FIXED`/`PREFIXES` là danh sách ngoại lệ có lý do; tệp ngoài bảng
-mặc định là production phải cài.
+của repo khung, không vào trình cài và `.pyz`: đúng `REPO_ONLY_SCRIPTS`/`REPO_ONLY_PACKAGES` của `xt_pack.py`, đọc bằng
+AST, không chép tay). Bảng `FIXED` là danh sách ngoại lệ có lý do; tệp ngoài bảng và ngoài `REPO_ONLY_*` mặc định là
+production phải cài.
 
 Các phép đối chiếu (mỗi phát hiện: `check`, tệp, chi tiết):
 - `typecheck`: tệp không nằm trong lệnh `typecheck` của `xt.yaml` (tệp hoặc thư mục liệt kê), lệnh thiếu `--strict`,
-  mục liệt kê không còn tồn tại. Mọi loại tệp đều phải qua mypy strict.
+  mục liệt kê không còn tồn tại. Mọi loại tệp đều phải qua mypy strict. Chỉ đọc lệnh mypy: đường dẫn và `--strict` dừng
+  ở toán tử shell đầu tiên (`&&`, `||`, `;`, `|`).
 - `coverage`: tệp mà `.coveragerc` không đo: ngoài `source`, bị `omit`, ngoài `report.include`, hoặc thư mục trung gian
   thiếu `__init__.py` (coverage bỏ qua cả thư mục, tệp không bị đếm là chưa phủ). `source` chỉ nhận đường dẫn thư mục.
+  Mẫu `omit`/`include` theo ngữ nghĩa glob của coverage (`*` không đi qua `/`); mẫu coverage từ chối → exit 2.
 - `manifest-install` / `manifest-pack`: tệp phải cài/đóng gói (`ships` của phân loại) mà manifest không liệt kê. Manifest
   đọc bằng AST từ `install.py` (`optional_scripts`, bộ tên trong `install_framework`, `HARNESS_DIRS`) và `xt_pack.py`
   (`ARTIFACT_SCRIPTS`, `PACKAGES`), không nhập mô-đun. `.pyz` là tập con có chủ ý: chỉ tệp có `ships` chứa `pack` bị đòi.
@@ -29,8 +32,9 @@ from __future__ import annotations
 import argparse
 import ast
 import configparser
-import fnmatch
+import functools
 import json
+import re
 import shlex
 import sys
 from collections.abc import Iterable, Mapping, Sequence
@@ -75,15 +79,32 @@ FIXED: Final[Mapping[str, tuple[str, str, tuple[str, ...]]]] = {
         (INSTALL,),
     ),
     "scripts/install.py": (ENTRYPOINT, "trình cài chạy từ repo khung, không tự chép sang dự án đích", ()),
-    "scripts/xt_pack.py": (DEV_ONLY, "dựng .pyz ở repo khung (build), không vào gói", ()),
-    "scripts/xt_derived.py": (
-        DEV_ONLY,
-        "chỉ repo khung, không cài vào dự án đích (ADR-0087; `xt.py` kiểm `DERIVED_MODULE`)",
-        (),
-    ),
 }
-PREFIXES: Final[tuple[tuple[str, str, str], ...]] = (
-    ("scripts/xt_eng/", DEV_ONLY, "công cụ đo và kiểm kỹ thuật của repo khung; không vào trình cài và .pyz"),
+# Tệp/gói chỉ ở repo khung (`build-dev-only`) lấy từ `xt_pack.REPO_ONLY_SCRIPTS`/`REPO_ONLY_PACKAGES` (nhà duy nhất
+# của danh sách, đọc bằng AST), không chép tay ở đây: thêm gói mới chỉ cần khai ở `xt_pack.py` (AUD-HAR-1041).
+REPO_ONLY_NAMES: Final = ("REPO_ONLY_SCRIPTS", "REPO_ONLY_PACKAGES")
+REASON_REPO_ONLY: Final = "chỉ ở repo khung (`xt_pack.REPO_ONLY_*`); không vào trình cài và .pyz"
+SHELL_OPERATORS: Final = frozenset({"&&", "||", ";", "|", "&"})
+# Token glob của coverage (`coverage.files.G2RX_TOKENS`, bản 7.x), thử lần lượt tại mỗi vị trí: `None` là mẫu coverage
+# từ chối; `\g<0>` giữ nguyên; `*` không đi qua `/`, `**` và `/*` cuối mẫu thì có.
+GLOB_TOKENS: Final = tuple(
+    (re.compile(rx), sub)
+    for rx, sub in (
+        (r"\*\*\*+", None),
+        (r"[^/]+\*\*+", None),
+        (r"\*\*+[^/]+", None),
+        (r"\*\*/\*\*", None),
+        (r"^\*+/", "(?:.*/)?"),
+        (r"/\*+$", "/.*"),
+        (r"\*\*/", "(?:.*/)?"),
+        (r"/", "/"),
+        (r"\*", "[^/]*"),
+        (r"\?", "[^/]"),
+        (r"\[.*?\]", r"\g<0>"),
+        (r"[a-zA-Z0-9_-]+", r"\g<0>"),
+        (r"[\[\]]", None),
+        (r"[\s\S]", r"\\\g<0>"),
+    )
 )
 
 
@@ -148,13 +169,19 @@ def has_main(tree: ast.Module | str) -> bool:
     return any(isinstance(n, ast.If) and ast.unparse(n.test) in MAIN_TESTS for n in tree.body)
 
 
-def classify(path: str, tree: ast.Module | str) -> Entry:
+@functools.cache
+def own_repo_only() -> Manifest:
+    """`REPO_ONLY_*` của `xt_pack.py` cạnh công cụ này: mặc định của `classify` khi người gọi không truyền (vd
+    `dead_code`, quét chính repo khung)."""
+    return repo_only(Path(__file__).resolve().parent.parent.parent)
+
+
+def classify(path: str, tree: ast.Module | str, only: Manifest | None = None) -> Entry:
     fixed = FIXED.get(path)
     if fixed:
         return Entry(path, *fixed)
-    for prefix, kind, reason in PREFIXES:
-        if path.startswith(prefix):
-            return Entry(path, kind, reason, ())
+    if (only or own_repo_only()).ships(path):
+        return Entry(path, DEV_ONLY, REASON_REPO_ONLY, ())
     if has_main(tree):
         return Entry(path, ENTRYPOINT, REASON_MAIN, (INSTALL,))
     return Entry(path, PRODUCTION, REASON_DEFAULT, (INSTALL,))
@@ -198,6 +225,13 @@ def pack_manifest(repo: Path) -> Manifest:
     scripts = module_strings(tree, "ARTIFACT_SCRIPTS", PACK_PY)
     packages = module_strings(tree, "PACKAGES", PACK_PY)
     return Manifest(PACK, frozenset(scripts), frozenset(packages), False)
+
+
+def repo_only(repo: Path) -> Manifest:
+    """Tệp và gói chỉ ở repo khung: `REPO_ONLY_SCRIPTS`/`REPO_ONLY_PACKAGES` của `xt_pack.py` (không nhập mô-đun)."""
+    tree = parse_file(repo, PACK_PY)
+    scripts, packages = (module_strings(tree, name, PACK_PY) for name in REPO_ONLY_NAMES)
+    return Manifest("repo-only", frozenset(scripts), frozenset(packages), False)
 
 
 def local_tuples(func: ast.FunctionDef) -> dict[str, tuple[str, ...]]:
@@ -268,14 +302,17 @@ def typecheck_scope(repo: Path) -> TypeScope:
     start = next((i for i, t in enumerate(tokens) if t == "mypy" or t.endswith("/mypy")), None)
     if start is None:
         raise ScopeError(f"{YAML}: lệnh typecheck không gọi mypy")
+    # lệnh mypy dừng ở toán tử shell đầu tiên: phần sau (`&& ruff … --strict x`) không phải đối số mypy
+    end = next((i for i in range(start + 1, len(tokens)) if tokens[i] in SHELL_OPERATORS), len(tokens))
+    args = tokens[start + 1 : end]
     paths: list[str] = []
     skip = False
-    for token in tokens[start + 1 :]:
+    for token in args:
         if skip or token.startswith("-"):
             skip = token in MYPY_VALUE_OPTIONS
             continue
         paths.append(token.removeprefix("./").rstrip("/"))
-    return TypeScope("--strict" in tokens, tuple(paths))
+    return TypeScope("--strict" in args, tuple(paths))
 
 
 def split_list(value: str) -> tuple[str, ...]:
@@ -300,9 +337,26 @@ def coverage_scope(repo: Path) -> CovScope:
     )
 
 
+def glob_regex(pattern: str) -> re.Pattern[str]:
+    """Mẫu glob của `.coveragerc` → regex theo ngữ nghĩa coverage (`GLOB_TOKENS`); mẫu coverage từ chối → ScopeError."""
+    pattern = pattern.removeprefix("./")
+    if "/" not in pattern:
+        pattern = f"**/{pattern}"  # mẫu không có `/` khớp tên tệp ở mọi nơi
+    out: list[str] = []
+    pos = 0
+    while pos < len(pattern):
+        match, sub = next((m, s) for rx, s in GLOB_TOKENS if (m := rx.match(pattern, pos)))
+        if sub is None:
+            raise ScopeError(f"{COVERAGERC}: mẫu glob không hợp lệ ({pattern!r})")
+        out.append(match.expand(sub))
+        pos = match.end()
+    return re.compile("".join(out))
+
+
 def glob_match(path: str, patterns: Iterable[str]) -> bool:
-    """Khớp kiểu coverage nhưng rộng hơn (`*` đi qua `/`): khớp rộng → coi là bị loại → báo nhiều hơn, không bỏ sót."""
-    return any(fnmatch.fnmatchcase(c, p.removeprefix("./")) for p in patterns for c in (path, f"/{path}"))
+    """Khớp đúng ngữ nghĩa glob của coverage: `*` không đi qua `/` (`**` thì có), nên `report.include = scripts/*.py`
+    không phủ `scripts/pkg/x.py`. Thử cả `path` và `/path` (mẫu bắt đầu bằng `*/` còn khớp đường dẫn tuyệt đối)."""
+    return any(glob_regex(p).fullmatch(c) for p in patterns for c in (path, f"/{path}"))
 
 
 def coverage_gap(repo: Path, path: str, cov: CovScope) -> str:
@@ -389,8 +443,9 @@ def closure_findings(edges: Iterable[ig.Edge], manifests: Sequence[Manifest]) ->
 def scan(repo: Path) -> Scope:
     """Phân loại mọi tệp và gom phát hiện của các phép đối chiếu; thiếu cấu hình nguồn → ScopeError."""
     parsed = ig.collect(repo)
-    entries = tuple(classify(p, t) for p, t in sorted(parsed.items()))
     manifests = (install_manifest(repo), pack_manifest(repo))
+    only = repo_only(repo)
+    entries = tuple(classify(p, t, only) for p, t in sorted(parsed.items()))
     findings = [
         *typecheck_findings(repo, entries, typecheck_scope(repo)),
         *coverage_findings(repo, entries, coverage_scope(repo)),
