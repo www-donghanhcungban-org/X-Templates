@@ -987,8 +987,15 @@ class ReviewT5610Test(unittest.TestCase):
 
     def test_concurrent_decisions_stable(self) -> None:
         cmds = list(t5610_variants())[::7]
-        with ThreadPoolExecutor(max_workers=8) as pool:
-            got = list(pool.map(final, cmds * 2))
+
+        def decide(
+            cmd: str,
+        ) -> str:  # không `mock.patch.dict` trong luồng: vào/ra song song làm `os.environ` trống tạm (KeyError PATH)
+            return str(guard.apply_policy(guard.bash_decision(cmd, str(ROOT), str(ROOT)))["decision"])
+
+        with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(ROOT), "XT_GUARD_POLICY": ""}):
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                got = list(pool.map(decide, cmds * 2))
         self.assertEqual([c for c, g in zip(cmds * 2, got) if g not in ("ask", "deny")], [])
 
 
