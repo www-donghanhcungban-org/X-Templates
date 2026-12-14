@@ -1175,5 +1175,53 @@ class ReviewT5615Test(unittest.TestCase):
                     self.assertIn(final(cmd, policy), ("ask", "deny"))
 
 
+# T-5616 (AUD-SEC-1023): `$[…]` nhiều dòng — bash lỗi cú pháp số học, `x=build` bên trong không chạy
+OLD_ARITH_OPENS = (
+    "$[ 1\n",
+    "$[ $(true)\n",
+    '$[ "2"\n',
+    "$[ 1 ${{y:-}}\n",
+    "$[ ${{y}}\n",
+    "$[ 1 ${{y:-}}\n\n",
+    "$[ 1; ",
+)
+OLD_ARITH_WRAPS = (": {a}]", ": $[ $[ 1\n]\n{a}]", ": $(( {a}] ))")
+
+
+def t5616_variants():
+    for v, bad, good, use in SINKS:
+        for op in OLD_ARITH_OPENS:
+            for wrap in OLD_ARITH_WRAPS:
+                body = op.format() + f"{v}={good}\n"
+                yield f"{v}={bad}; " + wrap.format(a=body) + f"\n{use}"
+        yield f"{v}={bad}; : $[ 1 ${{y:-}}\nfor {v} in {good}; do :; done\n]\n{use}"
+
+
+class ReviewT5616Test(unittest.TestCase):
+    """T-5616: `$[…]` chỉ tin khi thân một dòng, không `;`/nháy/ngoặc/mở rộng lồng; còn lại ngoài tập con (BUDGET)."""
+
+    def test_generated_variants_blocked(self) -> None:
+        for cmd in t5616_variants():
+            for policy in ("", "strict"):
+                with self.subTest(cmd=cmd, policy=policy):
+                    self.assertIn(final(cmd, policy), ("ask", "deny"))
+
+    def test_benign_allowed(self) -> None:
+        for cmd in ('x=$[1+2]\nx=build\necho "$x"', 'echo $[1+2]\nx=build\necho "$x"', 'echo "$[ 1\n]"'):
+            for policy in ("", "strict"):
+                with self.subTest(cmd=cmd, policy=policy):
+                    self.assertEqual(final(cmd, policy), "")
+        self.assertEqual(guard._CodeView("echo $[i*2] $[$i+1]").why, "")
+        for bad in (
+            "echo $[ 1\n]",
+            "echo $[ 1; x=1 ]",
+            "echo $[ '1' ]",
+            "echo $[ $(true) ]",
+            "echo $[ ${y} ]",
+            "echo $[ (1) ]",
+        ):
+            self.assertIn("AUD-SEC-1023", guard._CodeView(bad).why, bad)
+
+
 if __name__ == "__main__":
     unittest.main()

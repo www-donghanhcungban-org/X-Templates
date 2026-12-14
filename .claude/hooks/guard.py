@@ -1777,6 +1777,8 @@ STRICT_PLAIN = {
 }
 STRICT_WORD_BREAK = " \t\n;&|()<>"
 STRICT_BRACE_RE = re.compile(r"\{[^{}\s]*(?:,|\.\.)[^{}\s]*\}")
+# T-5616 (AUD-SEC-1023, danh sách đóng): `$[…]` cũ chỉ tin khi thân một dòng, không `;`/nháy/ngoặc/mở rộng lồng
+OLD_ARITH_RE = re.compile(r"\$\[(?:[^\[\]\n;$`'\"(){}\\#]|\$\w)*\]")
 # ADR-0076 P6 (lát 1): cú pháp toàn lệnh không gắn tên lệnh nên vẫn là bảng cấm như ADR-0063 — cổng dương của các lát sau
 # chỉ xét lệnh có tên có luật. `${ …; }`/`${| …; }` (bash 5.3) chạy lệnh cả trong nháy kép và thân heredoc không nháy.
 FUNSUB_RE = re.compile(r"\$\{[\s|]")
@@ -1942,7 +1944,7 @@ class _CodeView:
     đầu tiên guard không mô phỏng chắc (rỗng = trong tập con)."""
 
     def __init__(self, s: str) -> None:
-        self.s, self.kind, self.stack, self.why = s, ["q"] * len(s), [""], ""
+        self.s, self.kind, self.stack, self.why, self.late = s, ["q"] * len(s), [""], "", ""
         self.opens: List[int] = []  # vị trí `"` mở đang chờ đóng
         self.top = [False] * len(s)  # ký tự ở tầng ngoài cùng (không trong `$(`/`(`/nháy/`${`)
         self.dq_dollars: Set[int] = set()  # `$` (không thoát) nằm TRỰC TIẾP trong chuỗi nháy kép (ADR-0065)
@@ -1956,6 +1958,7 @@ class _CodeView:
             i = j
         if not self.why and len(self.stack) > 1:
             self.why = "nháy/ngoặc không đóng (AUD-SEC-214)"
+        self.why = self.why or self.late  # quét hết để luật khác (`#` trong số học) vẫn đọc được view
 
     def _step(self, i: int) -> int:
         s, ctx = self.s, self.stack[-1]
@@ -1971,6 +1974,8 @@ class _CodeView:
             self.why = "backtick — dùng `$(…)` (AUD-SEC-181/231/245)"
         if s[i] == "\\" or self.why:
             return i + 2
+        if s.startswith("$[", i) and ctx != '"' and not OLD_ARITH_RE.match(s, i):  # `${`: nháy lồng đã chặn
+            self.late = self.late or "`$[…]` nhiều dòng/có `;`/nháy/lồng (AUD-SEC-1023) — dùng `$((…))` một dòng"
         if s.startswith(("$(", "${"), i):
             self.kind[i : i + 2] = ["c" if ctx in ("", "(", "$(") else "d"] * 2
             self.stack.append(s[i : i + 2])
