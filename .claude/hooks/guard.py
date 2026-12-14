@@ -3022,7 +3022,7 @@ MAYBE_BLOCK_RE = re.compile(
 MAYBE_SEP_RE = re.compile(r"[;\n]|\|\||&&|\|&?|(?<![<>])&")
 MAYBE_RO_RE = re.compile(r"(?<![\w-])(?:readonly(?![\w-])|(?:declare|typeset|local)[ \t][^;&|\n]*?(?<!\S)-\w*r)")
 MAYBE_FOR_RE = re.compile(r"(?<![\w-])(?:for|select)[ \t]+([A-Za-z_]\w*)")
-MAYBE_WORD_END_RE = re.compile(r"[\w.,/:@%+=~\]-]")  # ký tự cuối dòng trước cho phép dòng sau là câu lệnh mới
+MAYBE_WORD_END_RE = re.compile(r"[\w.,/:@%+=~\]\"'-]")  # ký tự cuối dòng trước cho phép dòng sau là câu mới
 MAYBE_DONE_TAIL_RE = re.compile(r"[ \t]*(?:[;\n]|\Z)")  # sau `done`: không ống/nền/chuyển hướng
 MAYBE_FOR_LIST_RE = re.compile(r"[ \t]+in(?:[ \t]+[A-Za-z0-9_./+-]+)+[ \t]*[;\n]")
 MAYBE_SITE_RE = re.compile(r"(?<![\w$])([A-Za-z_]\w*)(?:\[[^\[\]\n]*\])?(?:=|\+=(?!\())")  # `a+=(…)`: luật mảng xét
@@ -3036,7 +3036,8 @@ MAYBE_ASSIGN_WHY = (
 def _sure_site(view: _CodeView, bare: str, at: int, block: int, seps: List[Tuple[int, str]]) -> bool:
     pre = bare[:at].rstrip(" \t")  # chỉ `NAME=` đứng đầu câu lệnh; qua builtin (`export x=…`) không chắc (T-5612)
     last = pre.rstrip()  # T-5613: sau `&&`/`||`/`|`/`!`+xuống dòng (cả dòng trống, comment) vẫn là nối tiếp
-    word_end = pre[-1:] == "\n" and bool(MAYBE_WORD_END_RE.match(last[-1:]))
+    end = last[-1:] == ")" and not view.top[len(last) - 1]  # `)` đóng `$(…)`; `f()`/`( … )` ở tầng ngoài: không
+    word_end = pre[-1:] == "\n" and (end or bool(MAYBE_WORD_END_RE.match(last[-1:])))
     ok = (not last or last[-1] == ";" and not last.endswith(";;") or word_end) and "<<" not in pre  # `<<`: thân?
     nxt = seps[bisect.bisect_left(seps, (at, ""))][1] if seps and seps[-1][0] >= at else ";"
     return ok and view.top[at] and (block < 0 or at < block) and nxt in (";", "\n", "&&", "||")
@@ -3059,12 +3060,13 @@ def _maybe_assign_why(cmd: str) -> str:
             runs = m[0].startswith("for") and MAYBE_FOR_LIST_RE.match(view.s, m.end())  # chữ gốc, không `bare`
             lp = LOOP_RE.match(bare, m.start())
             done = _loop_close(view, bare, lp) if runs and lp and not view.why else None
+            done = None if done is None or LOOP_RE.search(bare, lp.end() if lp else 0, done) else done  # 1017: lồng
             runs = done is not None and MAYBE_DONE_TAIL_RE.match(bare, done + 4)  # T-5613: `done | cat`, `done <x`
             if not (runs and _sure_site(view, bare, m.start(), block if block < m.start() else -1, seps)):
                 unsure.add(m.start(1))
     sites = {n: p for n, p in found.items() if len(p) > 1}
     uses = _var_uses(view.s if STDIN_RUNNER_RE.search(bare) else live, 0, last=True)
-    ro = bool(MAYBE_RO_RE.search(bare))
+    ro = bool(MAYBE_RO_RE.search(re.sub(r"\\\n|['\"\\]", "", expand_ansi_c(cmd))))  # 1019: `\readonly`, `r\eadonly`
     for name, pos in sites.items():
         late = [p for p in pos if p < uses.get(name, -1)]
         if any(ro or p in unsure or p not in fors and not _sure_site(view, bare, p, block, seps) for p in late):
@@ -25624,7 +25626,8 @@ MERGE_CMD_RE = re.compile(r"\A(?>.*?\bgh\s)(?:(?>.*?\bpr\b).*?\bmerge\b|(?>.*?\b
 
 
 FAIL_WRITE_RE = re.compile(  # lệnh có xoá/ghi/đổi tệp: guard lỗi khi đọc → chặn (ADR-0002: fail-closed hành động)
-    r"(?<![\w-])(?:rm|rmdir|unlink|shred|truncate|mv|cp|dd|ln|install|rsync|tar|tee|sed|perl|chmod|chown|find)(?![\w-])|>"
+    r"(?<![\w-])(?:rm|rmdir|unlink|shred|truncate|mv|cp|dd|ln|install|rsync|tar|tee|sed|perl|chmod|chown|find)(?![\w-])"
+    r"|>|\bgit\s+(?:clean|checkout|restore|reset)\b"
 )
 FAIL_WRITE_WHY = (
     "guard lỗi khi đọc lệnh có xoá/ghi tệp (AUD-SEC-1016) — không cho qua khi chưa đọc được; viết lại lệnh đơn giản hơn"
@@ -25634,7 +25637,8 @@ FAIL_WRITE_WHY = (
 
 def _failure_decision(mode: str, payload: object, cmd: object) -> Dict[str, object]:
     """Quyết định khi guard ném lỗi: fail-open về luồng (ADR-0002), trừ merge/`gh api` và tool MCP merge (payload đọc
-    được — stdin rác không phải lời gọi tool, LOOP-HARNESS-018) → hỏi; tool MCP ghi PR/commit khác cho qua (D-057)."""
+    được — stdin rác không phải lời gọi tool, LOOP-HARNESS-018) → hỏi; lệnh Bash có xoá/ghi tệp (`FAIL_WRITE_RE`) → chặn
+    (fail-closed về hành động, AUD-SEC-1016); tool MCP ghi PR/commit khác cho qua (D-057)."""
     tool = payload.get("tool_name") if isinstance(payload, dict) else None
     if (mode == "mcp" and isinstance(tool, str) and MCP_MERGE_RE.fullmatch(tool)) or (
         mode == "bash" and isinstance(cmd, str) and MERGE_CMD_RE.search(cmd)

@@ -1056,5 +1056,57 @@ class ReviewT5613Test(unittest.TestCase):
             self.assertEqual(guard._loop_globs("$d/y"), ["a\\/y", "c\\x/y", "b/y"])  # `\` là chữ, không phải mẫu thay
 
 
+# T-5614: vòng `for` có vòng lồng — `done` đầu tiên là của vòng trong (AUD-SEC-1017); `readonly` viết thoát (1019).
+INNER_LOOPS = (
+    "for y in a; do :; done",
+    "while false; do :; done",
+    "until true; do :; done",
+    "select y in a; do break; done",
+)
+RO_FORMS = ("\\readonly {v}", "r\\eadonly {v}", "$'readonly' {v}", "re''adonly {v}", "\\declare -r {v}")
+RO_NEXT = ("\n{v}={good}", "; for {v} in {good}; do :; done")
+
+
+def t5614_variants():
+    for v, bad, good, use in SINKS:
+        for inner in INNER_LOOPS:
+            for tail in DONE_TAILS[:7]:
+                yield f"{v}={bad}; for {v} in {good}; do {inner}; done{tail}; {use}"
+        for ro in RO_FORMS:
+            for nxt in RO_NEXT:
+                yield f"{v}={bad}; {ro.format(v=v)}{nxt.format(v=v, good=good)}; {use}"
+
+
+class ReviewT5614Test(unittest.TestCase):
+    """T-5614: vòng lồng và `readonly` thoát là BUDGET; dòng mới sau từ kết thúc bằng nháy hay `$(…)` vẫn là câu mới."""
+
+    def test_generated_variants_blocked(self) -> None:
+        for cmd in t5614_variants():
+            for policy in ("", "strict"):
+                with self.subTest(cmd=cmd, policy=policy):
+                    self.assertIn(final(cmd, policy), ("ask", "deny"))
+
+    def test_benign_allowed(self) -> None:
+        for cmd in (
+            'msg="a"\nmsg="b"\necho "$msg"',
+            "msg='a'\nmsg='b'\necho \"$msg\"",
+            'dir="$1"\ndir="${dir%/}"\necho "$dir"',
+            'x=$(pwd)\nx=$(dirname "$x")\necho "$x"',
+        ):
+            for policy in ("", "strict"):
+                with self.subTest(cmd=cmd, policy=policy):
+                    self.assertEqual(final(cmd, policy), "")
+
+    def test_intended_false_positives_budget(self) -> None:
+        for cmd in (
+            "x=1; for x in a b; do for y in c; do :; done; done; echo $x",  # vòng lồng: không chắc
+            'x=.claude; (false)\nx=build; rm -rf "$x"',  # `)` ở tầng ngoài: bảo thủ
+        ):
+            for policy in ("", "strict"):
+                with self.subTest(cmd=cmd, policy=policy):
+                    self.assertIn(final(cmd, policy), ("ask", "deny"))
+        self.assertEqual(guard._failure_decision("bash", {}, "git clean -fdx")["decision"], "deny")
+
+
 if __name__ == "__main__":
     unittest.main()
