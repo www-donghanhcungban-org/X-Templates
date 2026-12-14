@@ -358,6 +358,159 @@ class FuncBodyAssignTest(unittest.TestCase):
             with self.subTest(cmd=cmd[:80]):
                 self.assertEqual(bool(guard._func_scope_why(cmd)), hit)
 
+    def test_simple_mask_quoted_close_brace(self) -> None:
+        """Rà delta #1227 🟢: thân KHÔNG gán biến, `}` trong nháy kép — chỉ `_simple_close` None mới giữ được kết quả."""
+        cmd = 'g() { echo "a}b"; }; t=b; g; echo $t'
+        view = guard._split_view(cmd)[0]
+        bare = guard._code_views(view)[1]
+        self.assertIsNone(guard._simple_close(view, bare, bare.index("{")))
+        ok = 'g() { echo "ab"; }; t=b; g; echo $t'
+        view = guard._split_view(ok)[0]
+        bare = guard._code_views(view)[1]
+        self.assertEqual(guard._simple_close(view, bare, bare.index("{")), ok.index("}"))
+
+
+# AUD-SEC-1003: thân vòng lặp chạy lại — biến gán sau lần dùng (hay trong chính từ dùng nó) đến lần dùng ở vòng sau.
+LOOPS = (
+    "for i in 1 2; do {b}; done",
+    "for i in 1 2\ndo\n{b}\ndone",
+    "while true; do {b}; done",
+    "until false; do {b}; done",
+    "select i in 1 2; do {b}; done",
+    "for ((i=0; i<2; i++)); do {b}; done",
+    "for i in 1 2; do {{ {b}; }}; done",
+    "while :; do if true; then {b}; fi; done",
+    "for j in 1; do for i in 1 2; do {b}; done; done",
+    "x=$(for i in 1 2; do {b}; done)",
+    "for i in 1 2; do {b}; done; echo done",
+)
+LOOP_ASSIGNS = (  # `{a}` gán sau lần dùng `{use}` trong cùng thân
+    "{use}; {v}={bad}",
+    "{use}; export {v}={bad}",
+    "{use}; declare -g {v}={bad}",
+    "{use}; read -r {v} <<< {bad}",
+    "{use}; printf -v {v} %s {bad}",
+    "{use}; export '{v}={bad}'",
+    "{use}; {v}='{bad}'",
+    "{use}; g() {{ {v}={bad}; }}; g",
+    "{use} && {v}={bad}",
+    "{use}\n{v}={bad}",
+)
+# Ranh giới `done` mà bash không coi là dấu đóng vòng này (vòng lồng, chữ `done` là đối số/tệp/chỉ số mảng…).
+LOOP_BOUNDS = (
+    "for i in 1 2; do for j in 1; do :; done; {b}; done",
+    "for i in 1 2; do echo $(for j in 1; do :; done); {b}; done",
+    "for i in 1 2; do echo x >& done; {b}; done",
+    "for i in 1 2; do a[ ;done ]=1; {b}; done",
+    "for i in 1 2; do arr=(\n;done\n); {b}; done",
+    "for i in 1 2; do case x in done) ;; esac; {b}; done",
+    "for i in 1 2; do echo \\;done; {b}; done",
+    "for i in 1 2; do echo # ;done\n{b}; done",
+    "for i in 1 2; do cat <<E\n;done\nE\n{b}; done",
+    "for i in 1 2; do echo done; {b}; done",
+    "for i in 1 2; do undone=1; {b}; done",
+)
+
+
+def loop_variants():
+    for v, bad, good, use in SINKS:
+        for shape in LOOP_ASSIGNS:
+            body = shape.format(v=v, bad=bad, use=use)
+            for loop in LOOPS + LOOP_BOUNDS:
+                yield f"{v}={good}; " + loop.format(b=body)
+
+
+LOOP_BENIGN = (
+    "for f in a b; do echo $f; done",
+    "for x in a b; do [[ -e $x ]] && echo $x; done",
+    "for f in a b; do echo $f; done; for f in c d; do echo $f; done",
+    "for f in a b; do echo $f; done; f=1; echo $f",
+    'for f in a b; do echo "$f"; done; f=1; echo "$f"',
+    "while read -r l; do echo $l; done < in.txt",
+    "for i in 1 2; do d=build; rm -rf $d; done",
+    "for f in a b; do x=$(wc -l < $f); echo $f $x; done",
+    "for i in 1 2 3; do echo $i; done; i=4; echo $i",
+    "t=out.txt; for i in 1 2; do echo x > $t; done; echo $t",
+    "git log --format='%H%x09%an%x09%s' v3.20.0..origin/main | while IFS=$'\\t' read -r h a s; do"
+    ' case "$a" in *\'[bot]\') continue ;; esac; s="${s% (#[0-9]*)}"; echo "$h $s"; done',
+    'while read -r line; do line="${line%x}"; echo "$line"; done < in.txt',
+    'read -ra a < f; for x in "${a[@]}"; do echo "$x"; done',
+    "set -- 1; for x do echo $x; done",
+    "files=(); while IFS= read -r -d '' f; do files+=(\"$f\"); done < <(git ls-files -z); echo ${#files[@]}",
+)
+
+
+class LoopReassignTest(unittest.TestCase):
+    """AUD-SEC-1003: biến dùng trong thân vòng lặp rồi gán lại trong cùng vòng là không biết (BUDGET)."""
+
+    def test_audit_loop_cases(self) -> None:
+        for cmd in (
+            "d=build; for i in 1 2; do rm -rf $d; d=.claude; done",
+            "t=out.txt; for i in 1 2; do cp /dev/null $t; t=.claude/settings.json; done",
+            "t=out.txt; while true; do echo x > $t; t=.claude/settings.json; done",
+            "t=out.txt; until false; do echo x > $t; t=.claude/settings.json; done",
+            "t=out.txt; for i in 1 2; do echo x > $t; g() { t=.claude/settings.json; }; g; done",
+            "t=.claude/settings.json.bak; for i in 1 2 3 4; do t=${t%?}; done; rm $t",  # gán trong từ dùng nó
+        ):
+            for policy in ("", "strict"):
+                with self.subTest(cmd=cmd, policy=policy):
+                    self.assertIn(final(cmd, policy), ("ask", "deny"))
+
+    def test_generated_loop_variants(self) -> None:
+        for cmd in loop_variants():
+            for policy in ("", "strict"):
+                with self.subTest(cmd=cmd, policy=policy):
+                    self.assertIn(final(cmd, policy), ("ask", "deny"))
+
+    def test_benign_loops_allowed(self) -> None:
+        for cmd in LOOP_BENIGN:
+            for policy in ("", "strict"):
+                with self.subTest(cmd=cmd, policy=policy):
+                    self.assertEqual(final(cmd, policy), "")
+
+    def test_unit_loop_scope(self) -> None:
+        for cmd, hit in (
+            ("for i in 1; do echo $t; t=a; done", True),
+            ("for i in 1; do t=a; echo $t; done", False),
+            ("for i in 1; do t=${t}a; done", True),  # gán trong cùng lệnh với lần dùng
+            ("for i in 1; do echo $t; done; t=a", False),  # gán sau `done` chứng minh được
+            ("for i in 1; do [[ $t ]]; done; t=a", True),  # thân không đơn giản: tới hết lệnh
+            ("for i in 1; do echo $t; export 'x=a'; done", True),  # tên đích trong nháy
+            ("for i in 1; do echo `x`; t=a; echo $t; done", False),  # view bỏ dở, không dùng trước gán
+            ("for i in 1; do echo $t; done; " * 70 + "t=a", True),  # quá nhiều vòng: tới hết lệnh
+            ("for i in 1; do echo $t; done; " * 70, False),
+            ("echo for; t=a; echo $t", False),
+            ("while read -r s; do s=${s%x}; echo $s; done", False),  # `read` là cả điều kiện: gán lại mỗi vòng
+            ("while IFS= read -rs a b; do b=${b%x}; done", False),
+            ("while read -t 0 s; do s=${s%x}; done", True),  # `-t` ngoài danh sách đóng: không chắc gán
+            ("while read s && :; do s=${s%x}; done", True),
+            ("until read -r s; do s=${s%x}; done", True),
+            ("for x do x=${x%y}; echo $x; done", False),  # biến `for` gán lại mỗi vòng
+            ("for x in a b; do y=${y}$x; done", True),
+            ('read -ra a < f; for x in "${a[@]}"; do echo "${#a[@]}"; done', False),  # `${a[@]}` là đọc
+            ("for i in 1; do : ${t[0]:=a}; echo ${t[0]}; done", True),  # `${t[0]:=…}` vẫn là gán
+            ("for i in 1; do read 't' <<< \"$t.x\"; done", True),  # tên trong nháy, cùng lệnh với lần dùng
+            ("for i in 1; do echo $t; done; export 'x=a'", False),  # tên trong nháy sau `done` chứng minh được
+            ("select x in a; do x=${x}y; done", False),
+            ("for ((i=0; i<2; i++)); do t=${t}a; done", True),
+        ):
+            with self.subTest(cmd=cmd[:80]):
+                self.assertEqual(bool(guard._func_scope_why(cmd)), hit)
+
+    def test_loop_scope_linear(self) -> None:
+        for unit in ("for i in 1; do echo $t; ", "while :; do ", "done; "):
+            with self.subTest(unit=unit):
+                cpu_budget.assert_not_quadratic(self, lambda n, u=unit: guard._func_scope_why(u * n + "t=1"), 400)
+
+    def test_concurrent_loop_decisions_stable(self) -> None:
+        cases = {LOOP_BENIGN[0]: False, "d=build; for i in 1 2; do rm -rf $d; d=.claude; done": True}
+        with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(ROOT), "XT_GUARD_POLICY": ""}):
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                got = list(pool.map(lambda c: (c, guard.bash_decision(c, str(ROOT), str(ROOT))), list(cases) * 6))
+        for cmd, raw in got:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(raw["decision"] in ("ask", "deny"), cases[cmd])
+
 
 if __name__ == "__main__":
     unittest.main()

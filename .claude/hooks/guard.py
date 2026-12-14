@@ -3088,16 +3088,76 @@ def _simple_mask(view: _CodeView, lo: int, hi: int) -> str:
     return "".join(out)
 
 
-def _simple_close(view: _CodeView, bare: str, at: int) -> Optional[int]:
-    """`}` đóng thân `{ … }` mở ở `at` khi thân đơn giản chứng minh được: `}` mã đầu tiên sau `at`, đứng sau `;`/`&`
-    đơn/xuống dòng, theo sau là ký tự tách; mọi ký tự của thân thuộc danh sách trắng (`SIMPLE_BODY_RE` trên
-    `_simple_mask`), không `<<`. None = không chứng minh được."""
-    close = bare.find("}", at + 1)
+def _simple_close(view: _CodeView, bare: str, at: int, word: str = "}") -> Optional[int]:
+    """`word` (`}` của thân `{ … }`, `done` của vòng) đóng khối mở ở `at` khi thân đơn giản chứng minh được: `word` mã
+    đầu tiên sau `at`, đứng sau `;`/`&` đơn/xuống dòng, theo sau là ký tự tách; mọi ký tự của thân thuộc danh sách trắng
+    (`SIMPLE_BODY_RE` trên `_simple_mask`), không `<<`. None = không chứng minh được."""
+    close = bare.find(word, at + 1)
     body = _simple_mask(view, at + 1, close) if close > 0 else "!"
-    tail = body.rstrip(" \t")
+    tail, after = body.rstrip(" \t"), close + len(word)
     end_ok = tail.endswith((";", "\n")) or tail.endswith("&") and not tail.endswith(("&&", ">&", "<&", "|&"))
-    ok = end_ok and bare[close + 1 : close + 2] in BODY_END_OK and "<<" not in body
+    ok = end_ok and bare[after : after + 1] in BODY_END_OK and "<<" not in body
     return close if ok and SIMPLE_BODY_RE.fullmatch(body) else None
+
+
+# AUD-SEC-1003 (D-611, bảo thủ): thân vòng lặp chạy lại — biến gán sau lần dùng đầu trong vòng (hay trong cùng lệnh với
+# lần dùng, `t=${t%?}`) đến lần dùng ở vòng sau mà guard tính theo giá trị trước vòng. Vùng vòng: từ từ khoá tới `done`
+# chỉ khi `_simple_close` chứng minh được và không có vòng lồng; không chứng minh được: tới hết lệnh. Tên gán lại chắc
+# chắn đầu mỗi vòng (biến `for`/`select NAME`, tên của `read` là cả điều kiện `while`) không mang giá trị vòng trước.
+LOOP_RE = re.compile(r"(?<![^\s;&|(){}])(?:for|while|until|select)(?=[\s;&|()]|$)")
+LOOP_SEP_RE = re.compile(r"[;\n]|&&|\|\|")
+LOOP_DO_RE = re.compile(r"(?<![^\s;&|])do(?=\s)")
+LOOP_HEAD_RE = {
+    "for": re.compile(r"\s+([A-Za-z_]\w*)(?:\s+in\s[^;\n]*)?\s*[;\n]?\s*"),
+    "while": re.compile(r"\s+(?:IFS=\S*\s+)?read(?:\s+-[rse]+)*((?:\s+[A-Za-z_]\w*)+)\s*[;\n]\s*"),
+}
+ELEM_READ_RE = re.compile(r"\$\{[#!]?([A-Za-z_]\w*)\[[\w$@*]*\]\}")  # `${a[@]}`, `${#a[@]}`: đọc, không gán
+LOOP_SCOPE_WHY = (
+    "biến dùng trong thân vòng lặp rồi được gán lại trong cùng vòng (AUD-SEC-1003) — vòng sau dùng giá trị guard không"
+    " theo được; viết lại: gán trước lần dùng trong thân (lệnh riêng), hoặc ghi script bằng Write rồi chạy"
+)
+
+
+def _loop_reassigned(view: _CodeView, live: str, bare: str) -> bool:
+    loops = list(itertools.islice(LOOP_RE.finditer(bare), FUNC_DEFS_MAX + 1))
+    if not loops:
+        return False
+    reads = {m.start(1) for m in ELEM_READ_RE.finditer(live)}
+    sites = {n: [p for p in ps if p not in reads] for n, ps in _assign_sites(live).items()}
+    spans = []
+    for lp in loops[:1] if len(loops) > FUNC_DEFS_MAX else loops:
+        close = None if view.why or len(loops) > FUNC_DEFS_MAX else _simple_close(view, bare, lp.start(), "done")
+        nested = close is not None and LOOP_RE.search(bare, lp.end(), close)
+        spans.append((lp, len(live) if close is None or nested else close))
+    return any(_loop_late(view, live, bare, sites, lp, hi) for lp, hi in spans)
+
+
+def _loop_definite(bare: str, lp: "re.Match[str]") -> Set[str]:
+    do = LOOP_DO_RE.search(bare, lp.end())
+    rx = LOOP_HEAD_RE.get("for" if lp[0] == "select" else lp[0])
+    m = rx.fullmatch(bare, lp.end(), do.start()) if rx and do else None
+    return set(m[1].split()) if m else set()
+
+
+def _loop_late(
+    view: _CodeView, live: str, bare: str, sites: Dict[str, List[int]], lp: "re.Match[str]", hi: int
+) -> bool:
+    """Trong `[lo, hi)`: biến có lần gán sau lần dùng đầu, hay lần gán cuối trước lần dùng đầu cùng lệnh với nó (trừ tên
+    gán lại chắc chắn đầu mỗi vòng); builtin gán có tên đích viết bằng nháy (`_quoted_decl`) từ lệnh của lần dùng đầu."""
+    lo = lp.start()
+    uses = {n: u for n, u in _var_uses(live, lo).items() if u < hi}
+    first = min(uses.values(), default=hi)
+    if uses and _quoted_decl(view, max(lo, bare.rfind(";", lo, first), bare.rfind("\n", lo, first)), hi):
+        return True
+    definite = _loop_definite(bare, lp)
+    for name, use in uses.items():
+        pos = sites.get(name, [])
+        k, j = bisect.bisect_left(pos, lo), bisect.bisect_right(pos, use)
+        if j < len(pos) and pos[j] < hi:
+            return True
+        if k < j and name not in definite and not LOOP_SEP_RE.search(bare, pos[j - 1], use):
+            return True
+    return False
 
 
 DECL_WORD_RE = re.compile(
@@ -3105,11 +3165,12 @@ DECL_WORD_RE = re.compile(
 )
 
 
-def _quoted_decl(view: _CodeView, start: int) -> bool:
-    """Builtin gán (`export`, `declare`, `read`, `printf -v`…) có tên đích viết bằng nháy hay mở rộng (`export 't=…'`,
-    `export $'\\x74=…'`, `t"x"=1`) — guard không đọc chắc tên nên coi mọi biến là có thể bị gán (rà #1227)."""
+def _quoted_decl(view: _CodeView, start: int, end: int = -1) -> bool:
+    """Builtin gán (`export`, `declare`, `read`, `printf -v`…) bắt đầu trong `[start, end)` có tên đích viết bằng nháy
+    hay mở rộng (`export 't=…'`, `export $'\\x74=…'`, `t"x"=1`) — guard không đọc chắc tên nên coi mọi biến là có thể bị
+    gán (rà #1227)."""
     s, kind, k = view.s, view.kind, start
-    for m in DECL_WORD_RE.finditer(s, start):
+    for m in DECL_WORD_RE.finditer(s, start, len(s) if end < 0 else end):
         if m.start() < k or kind[m.start()] != "c":
             continue
         k, name = m.end(), True
@@ -3135,6 +3196,8 @@ LATE_ASSIGN_FMT = (
 def _func_scope_why(cmd: str) -> str:
     view = _split_view(cmd)[0]
     live, bare = _code_views(view)
+    if _loop_reassigned(view, live, bare):
+        return LOOP_SCOPE_WHY
     m = FUNC_DEF_RE.search(live)
     e = m.end() if m else 0
     quoted = m is not None and _quoted_decl(view, m.start()) and bool(_var_uses(live, m.start()))
