@@ -3022,6 +3022,8 @@ MAYBE_BLOCK_RE = re.compile(
 MAYBE_SEP_RE = re.compile(r"[;\n]|\|\||&&|\|&?|(?<![<>])&")
 MAYBE_RO_RE = re.compile(r"(?<![\w-])(?:readonly(?![\w-])|(?:declare|typeset|local)[ \t][^;&|\n]*?(?<!\S)-\w*r)")
 MAYBE_FOR_RE = re.compile(r"(?<![\w-])(?:for|select)[ \t]+([A-Za-z_]\w*)")
+MAYBE_WORD_END_RE = re.compile(r"[\w.,/:@%+=~\]-]")  # ký tự cuối dòng trước cho phép dòng sau là câu lệnh mới
+MAYBE_DONE_TAIL_RE = re.compile(r"[ \t]*(?:[;\n]|\Z)")  # sau `done`: không ống/nền/chuyển hướng
 MAYBE_FOR_LIST_RE = re.compile(r"[ \t]+in(?:[ \t]+[A-Za-z0-9_./+-]+)+[ \t]*[;\n]")
 MAYBE_SITE_RE = re.compile(r"(?<![\w$])([A-Za-z_]\w*)(?:\[[^\[\]\n]*\])?(?:=|\+=(?!\())")  # `a+=(…)`: luật mảng xét
 MAYBE_ASSIGN_WHY = (
@@ -3033,7 +3035,9 @@ MAYBE_ASSIGN_WHY = (
 
 def _sure_site(view: _CodeView, bare: str, at: int, block: int, seps: List[Tuple[int, str]]) -> bool:
     pre = bare[:at].rstrip(" \t")  # chỉ `NAME=` đứng đầu câu lệnh; qua builtin (`export x=…`) không chắc (T-5612)
-    ok = not pre or pre[-1] == "\n" or pre[-1] == ";" and not pre.endswith(";;")
+    last = pre.rstrip()  # T-5613: sau `&&`/`||`/`|`/`!`+xuống dòng (cả dòng trống, comment) vẫn là nối tiếp
+    word_end = pre[-1:] == "\n" and bool(MAYBE_WORD_END_RE.match(last[-1:]))
+    ok = (not last or last[-1] == ";" and not last.endswith(";;") or word_end) and "<<" not in pre  # `<<`: thân?
     nxt = seps[bisect.bisect_left(seps, (at, ""))][1] if seps and seps[-1][0] >= at else ";"
     return ok and view.top[at] and (block < 0 or at < block) and nxt in (";", "\n", "&&", "||")
 
@@ -3053,6 +3057,9 @@ def _maybe_assign_why(cmd: str) -> str:
             found[m[1]].append(m.start(1))
             fors.add(m.start(1))
             runs = m[0].startswith("for") and MAYBE_FOR_LIST_RE.match(view.s, m.end())  # chữ gốc, không `bare`
+            lp = LOOP_RE.match(bare, m.start())
+            done = _loop_close(view, bare, lp) if runs and lp and not view.why else None
+            runs = done is not None and MAYBE_DONE_TAIL_RE.match(bare, done + 4)  # T-5613: `done | cat`, `done <x`
             if not (runs and _sure_site(view, bare, m.start(), block if block < m.start() else -1, seps)):
                 unsure.add(m.start(1))
     sites = {n: p for n, p in found.items() if len(p) > 1}
@@ -3232,6 +3239,7 @@ LOOP_HEAD_RE = {
     "for": re.compile(r"\s+([A-Za-z_]\w*)(?:\s+in\s[^;\n]*)?\s*[;\n]?\s*"),
     "while": re.compile(r"\s+(?:IFS=\S*\s+)?read(?:\s+-[rse]+)*((?:\s+[A-Za-z_]\w*)+)\s*[;\n]\s*"),
 }
+LOOP_BSLASH_RE = re.compile(r"(?<![\w-])(?:for|select)\s+[A-Za-z_]\w*\s+in\s[^;\n]*\\")
 LOOP_PLAIN_HEAD_RE = re.compile(r"[ \t]+[A-Za-z_]\w*[ \t]+in(?:[ \t]+[\w*?.\[\]/,:@%+=$-]+)*[ \t]*[;\n][ \t\n]*")
 ELEM_READ_RE = re.compile(r"\$\{[#!]?([A-Za-z_]\w*)\[[\w$@*]*\]\}")  # `${a[@]}`, `${#a[@]}`: đọc, không gán
 LOOP_SCOPE_WHY = (
@@ -3244,6 +3252,8 @@ def _loop_reassigned(view: _CodeView, live: str, bare: str) -> bool:
     loops = list(itertools.islice(LOOP_RE.finditer(bare), FUNC_DEFS_MAX + 1))
     if not loops:
         return False
+    if LOOP_BSLASH_RE.search(view.s):  # AUD-SEC-1016: từ danh sách có `\` (`a\\\ .claude`) — guard không tách chắc
+        return True
     sites = _write_sites(live)
     spans = []
     for lp in loops[:1] if len(loops) > FUNC_DEFS_MAX else loops:
@@ -12164,7 +12174,8 @@ def _loop_globs(target: str) -> List[str]:
         for m in LOOP_LIST_RE.finditer(layer):
             ref = re.compile(rf"\$(?:{m[1]}(?!\w)|\{{{m[1]}\}})")
             words = [_dequote(w) for w in m[2].split()]
-            out += [ref.sub(w, _dequote(target)) for w in words if "$" not in w and ref.search(target)]
+            # AUD-SEC-1016: từ lệnh là chuỗi thay thế nguyên văn (`a\ .claude` từng làm `re` ném lỗi → fail-open)
+            out += [ref.sub(lambda _m: w, _dequote(target)) for w in words if "$" not in w and ref.search(target)]
     return out
 
 
@@ -25612,6 +25623,15 @@ def permission_output(out: Dict[str, object]) -> str:
 MERGE_CMD_RE = re.compile(r"\A(?>.*?\bgh\s)(?:(?>.*?\bpr\b).*?\bmerge\b|(?>.*?\bapi\b))", re.S)
 
 
+FAIL_WRITE_RE = re.compile(  # lệnh có xoá/ghi/đổi tệp: guard lỗi khi đọc → chặn (ADR-0002: fail-closed hành động)
+    r"(?<![\w-])(?:rm|rmdir|unlink|shred|truncate|mv|cp|dd|ln|install|rsync|tar|tee|sed|perl|chmod|chown|find)(?![\w-])|>"
+)
+FAIL_WRITE_WHY = (
+    "guard lỗi khi đọc lệnh có xoá/ghi tệp (AUD-SEC-1016) — không cho qua khi chưa đọc được; viết lại lệnh đơn giản hơn"
+    " hoặc ghi script bằng Write rồi chạy"
+)
+
+
 def _failure_decision(mode: str, payload: object, cmd: object) -> Dict[str, object]:
     """Quyết định khi guard ném lỗi: fail-open về luồng (ADR-0002), trừ merge/`gh api` và tool MCP merge (payload đọc
     được — stdin rác không phải lời gọi tool, LOOP-HARNESS-018) → hỏi; tool MCP ghi PR/commit khác cho qua (D-057)."""
@@ -25625,6 +25645,8 @@ def _failure_decision(mode: str, payload: object, cmd: object) -> Dict[str, obje
             "code": UNPARSED,
             "confidence": "unsure",
         }
+    if mode == "bash" and isinstance(cmd, str) and FAIL_WRITE_RE.search(cmd):  # AUD-SEC-1016: hành động nguy hiểm
+        return {"decision": "deny", "reason": FAIL_WRITE_WHY, "code": BUDGET, "confidence": "unsure"}
     return {"decision": ""}
 
 

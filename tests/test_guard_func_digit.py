@@ -772,6 +772,8 @@ class MaybeAssignTest(unittest.TestCase):
             ('x=1; for x in "$@"; do :; done; echo $x', True),  # danh sách chữ gốc có nháy/`$`: có thể rỗng
             ("x=1; for x in '$x'; do :; done; echo $x", True),
             ("x=1; for x in a/b.c d+e; do :; done; echo $x", False),
+            ("x=1; :/for x in a; do :; done; echo $x", True),  # `for` không ở vị trí từ khoá vòng
+            ("x=1; for x in a; do :; done |\ncat; echo $x", True),
             ("x=1; export -n x=2; echo $x", True),
             ("x=1; foo -g x=2; echo $x", True),
             ("x=$(y=1; echo); y=2; echo $y", True),  # gán trong `$(…)`: shell con
@@ -988,6 +990,70 @@ class ReviewT5610Test(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=8) as pool:
             got = list(pool.map(final, cmds * 2))
         self.assertEqual([c for c, g in zip(cmds * 2, got) if g not in ("ask", "deny")], [])
+
+
+# T-5613: sau toán tử nối dòng không phải đầu câu lệnh (AUD-SEC-1014); vòng `for` cần đuôi `done` sạch (1015); từ danh
+# sách `for` có `\` (1016, từng làm `re` ném lỗi → fail-open).
+JOIN_OPS = ("false &&", "true ||", "echo a |", "echo a |&")
+JOINTS = ("\n", "\n\n  ", " # c\n", " <<E\nhi\nE\n")
+JOIN_ASSIGN = ("{v}={good}", "for {v} in {good}; do :; done")
+DONE_TAILS = (
+    " | cat",
+    " |& cat",
+    " 2>&1 | cat",
+    " & wait",
+    " </nonexistent",
+    " <&9",
+    " 2>/dev/null </nonexistent",
+    " > >(cat)",
+    " && :",
+)
+BSLASH_LISTS = ("a\\ {bad}", "{bad}\\ x", "a\\\\\\ {bad}", "b\\ {bad}")
+
+
+def t5613_variants():
+    for v, bad, good, use in SINKS:
+        for op in JOIN_OPS:
+            for joint in JOINTS:
+                for a in JOIN_ASSIGN:
+                    yield f"{v}={bad}; {op}{joint}{a.format(v=v, good=good)}; {use}"
+        for tail in DONE_TAILS:
+            yield f"{v}={bad}; for {v} in {good}; do :; done{tail}; {use}"
+            yield f"{v}={bad}; for {v} in {good}\ndo :; done{tail}; {use}"
+        for words in BSLASH_LISTS:
+            yield f"for {v} in {words.format(bad=bad)}; do :; done; {use}"
+
+
+class ReviewT5613Test(unittest.TestCase):
+    """T-5613: mọi biến thể là BUDGET; xuống dòng thường vẫn là đầu câu lệnh; guard lỗi với lệnh ghi/xoá → chặn."""
+
+    def test_generated_variants_blocked(self) -> None:
+        for cmd in t5613_variants():
+            for policy in ("", "strict"):
+                with self.subTest(cmd=cmd, policy=policy):
+                    self.assertIn(final(cmd, policy), ("ask", "deny"))
+
+    def test_benign_allowed(self) -> None:
+        for cmd in (
+            'x=.claude; x=build\nrm -rf "$x"',
+            'echo a\nx=.claude\nx=build\nrm -rf "$x"',
+            'x=.claude; for x in build; do :; done\nrm -rf "$x"',
+            "git status &&\ngit log -1",
+            "[ -f f ] &&\ncat f",
+        ):
+            for policy in ("", "strict"):
+                with self.subTest(cmd=cmd, policy=policy):
+                    self.assertEqual(final(cmd, policy), "")
+
+    def test_failure_decision_closed_for_writes(self) -> None:
+        deny = guard._failure_decision("bash", {}, "rm -rf x")
+        self.assertEqual((deny["decision"], deny["code"]), ("deny", guard.BUDGET))
+        self.assertEqual(guard._failure_decision("bash", {}, "ls -la")["decision"], "")
+        self.assertEqual(guard._failure_decision("edit", {}, None)["decision"], "")
+        self.assertEqual(guard._loop_globs("$d"), [])  # ngoài vòng: không tầng nào
+        with mock.patch.object(guard, "SHADOW") as shadow:
+            shadow.get.return_value = ["for d in 'a\\' 'c\\x' b; do"]
+            self.assertEqual(guard._loop_globs("$d/y"), ["a\\/y", "c\\x/y", "b/y"])  # `\` là chữ, không phải mẫu thay
 
 
 if __name__ == "__main__":
