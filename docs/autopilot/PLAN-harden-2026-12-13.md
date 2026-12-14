@@ -18,7 +18,7 @@
 
 ### Lát 1 — 🔴 guard (PR chạm guard: rà độc lập ở head trước merge, D-782)
 
-- [ ] `T-5601` 🔴 AUD-SEC-1001, AUD-SEC-1002: guard — `FUNC_DEF_RE` nhận tên hàm theo danh sách đóng (mọi từ đứng ngay trước `()` như `_func_names`, D-611) và `_func_scope_why` coi biến do thân hàm gán, còn dùng sau lời gọi, là không biết (BUDGET); test đỏ trước khi sửa cho `.g`/`@g`/`!g`/`~g`/`,g`/`^g`/`]g` và hai ca chiều ngược, kèm bộ sinh biến thể, số đo nới 0 ở mặc định và `strict`; ADR nâng trần dòng (nguồn: audit:AUD-SEC-1001; files: .claude/hooks/guard.py, tests/test_hooks.py, tests/test_guard_func_digit.py, tests/fixtures/autonomy/, docs/adr/, docs/ops/AUDIT-STATUS.md, CHANGELOG.md; topo: review; exec: deep) — Gate: `python3 -m unittest tests.test_hooks tests.test_guard_func_digit`
+- [x] `T-5601` 🔴 AUD-SEC-1001, AUD-SEC-1002: guard — `FUNC_DEF_RE` nhận tên hàm theo danh sách đóng (mọi từ đứng ngay trước `()` như `_func_names`, D-611) và `_func_scope_why` coi biến do thân hàm gán, còn dùng sau lời gọi, là không biết (BUDGET); test đỏ trước khi sửa cho `.g`/`@g`/`!g`/`~g`/`,g`/`^g`/`]g` và hai ca chiều ngược, kèm bộ sinh biến thể, số đo nới 0 ở mặc định và `strict`; ADR nâng trần dòng (nguồn: audit:AUD-SEC-1001; files: .claude/hooks/guard.py, tests/test_hooks.py, tests/test_guard_func_digit.py, tests/fixtures/autonomy/, docs/adr/, docs/ops/AUDIT-STATUS.md, CHANGELOG.md; topo: review; exec: deep) — Gate: `python3 -m unittest tests.test_hooks tests.test_guard_func_digit`
 
 ### Lát 2 — 🟠 xt_eng và cổng kiểu
 

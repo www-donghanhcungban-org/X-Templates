@@ -2992,15 +2992,33 @@ FUNC_SCOPE_WHY = (
 def _late_assigned(live: str, start: int) -> bool:
     """Biến dùng sau `start` (`$d`, `${d…}`, `~` = HOME) lại được gán ở chỗ sau lần dùng đầu (`d=…`, `read d`, `export d`)
     — thân hàm thấy giá trị lúc gọi, guard chỉ thấy giá trị lúc định nghĩa."""
-    uses = {m[1] or m[2]: m.start() for m in reversed(list(VAR_NAME_USE_RE.finditer(live, start)))}
-    tilde = FUNC_TILDE_RE.search(live, start)
-    if tilde:
-        uses.setdefault("HOME", tilde.start())
+    uses = _var_uses(live, start)
     return any(re.compile(LATE_ASSIGN_FMT.format(re.escape(n))).search(live, at) for n, at in uses.items())
+
+
+def _var_uses(live: str, start: int, last: bool = False) -> Dict[str, int]:
+    """Tên biến dùng sau `start` → vị trí dùng đầu (hay cuối, `last`); `~` tính là `HOME`."""
+    found = list(VAR_NAME_USE_RE.finditer(live, start))
+    uses = {m[1] or m[2]: m.start() for m in (found if last else reversed(found))}
+    tildes = [t.start() for t in FUNC_TILDE_RE.finditer(live, start)]
+    if tildes:
+        uses["HOME"] = max(uses.get("HOME", -1), tildes[-1]) if last else uses.get("HOME", tildes[0])
+    return uses
+
+
+def _body_assigned(live: str, bare: str, start: int) -> bool:
+    """AUD-SEC-1002: biến gán sau `start` rồi còn dùng sau một dấu đóng khối — thân hàm gán, lời gọi đổi giá trị mà
+    guard tưởng chữ cố định. Gán và dùng trong cùng khối (không dấu đóng ở giữa) không tính."""
+    for name, at in _var_uses(live, start, last=True).items():
+        first = re.compile(LATE_ASSIGN_FMT.format(re.escape(name))).search(live, start, at)
+        if first and FUNC_CLOSE_RE.search(bare, first.end(), at):
+            return True
+    return False
 
 
 VAR_NAME_USE_RE = re.compile(r"\$(?:([A-Za-z_]\w*)|\{[#!]?([A-Za-z_]\w*))")
 FUNC_TILDE_RE = re.compile(r"(?<![\w/.-])~")
+FUNC_CLOSE_RE = re.compile(r"[})]|\]\]|\b(?:fi|done|esac)\b")  # mọi dạng thân hàm kết bằng một trong các dấu này
 # AUD-SEC-801: mọi dạng gán sau định nghĩa — `X=`/`X+=`/`${X:=…}`/`${X=…}`, tên đích của builtin (cả `getopts`, và
 # `unset`: biến rỗng đổi đích `"$d/"` thành `/`), biến vòng `for X`/`select X`.
 LATE_ASSIGN_FMT = (
@@ -3010,9 +3028,10 @@ LATE_ASSIGN_FMT = (
 
 
 def _func_scope_why(cmd: str) -> str:
-    live = _code_views(_split_view(cmd)[0])[0]
+    live, bare = _code_views(_split_view(cmd)[0])
     m = FUNC_DEF_RE.search(live)
-    if m and (_late_assigned(live, m.end()) or STDIN_RUNNER_RE.search(live, m.end())):
+    e = m.end() if m else 0
+    if m and (_late_assigned(live, e) or _body_assigned(live, bare, e) or STDIN_RUNNER_RE.search(live, e)):
         return FUNC_SCOPE_WHY
     groups = [g for g in re.finditer(r"\{\s[^{}]*\}", live) if STDIN_RUNNER_RE.search(g.group())]
     near = [live[max(0, g.start() - 3) : g.end() + 4] for g in groups]
@@ -6062,7 +6081,11 @@ ARRAY_TARGET_HEADS = frozenset({"read", "mapfile", "readarray", "printf", "getop
 ARRAY_WORD_RE = re.compile(r'(")?\$\{([A-Za-z_]\w*)\[(@|\*|\d+)\]\}(?(1)")')
 ARRAY_PLAIN_RE = re.compile(r"[\w./@%+=:,~^-]+")  # phần tử giữ nguyên khi tách từ không nháy
 POSITIONAL_USE_RE = re.compile(r"\$(?:[@*1-9]|\{[@*1-9])")
-FUNC_DEF_RE = re.compile(r"(?:^|[\s;&|(){}])(?:function[ \t]+[^\s(){};&|]+|[A-Za-z0-9_][\w.:-]*[ \t]*\([ \t]*\))")
+# AUD-SEC-1001 (D-611): tên là MỌI từ đứng ngay trước `()` (như `_func_names`), trừ từ gán (`a=()`, `a+=()`, `a[0]=()`).
+FUNC_DEF_RE = re.compile(
+    r"(?:^|[\s;&|(){}])function[ \t]+[^\s(){};&|]+"
+    r"|(?:^|[\s;&|()<>$`'\"])(?![A-Za-z_]\w*(?:\[[^\]\s]*\])?\+?=)[^\s;&|()<>$`'\"]+[ \t]*\([ \t]*\)"
+)
 
 
 def _array_arg_why(cmd: str) -> str:
