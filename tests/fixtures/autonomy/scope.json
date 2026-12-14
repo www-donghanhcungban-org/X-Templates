@@ -1350,6 +1350,13 @@
    "ids": [
     "AUD-HAR-1033"
    ]
+  },
+  {
+   "reason": "T-5602: kiểm kê mã chết (`dead_code`) quét nhầm `.claude/worktrees/` và bản sao thử của `feedback enforce revert` chép cả thư mục cấp gốc là hành vi của công cụ kỹ thuật tất định, không phải quyết định cho/chặn của guard, PR, rollup hay review. Ca hồi quy: `python3 -m unittest tests.test_dead_code.EdgeTest.test_worktree_copies_are_not_text_sources tests.test_feedback_enforcement.CloneTest`.",
+   "ids": [
+    "AUD-HAR-1037",
+    "AUD-HAR-1038"
+   ]
   }
  ]
 }
