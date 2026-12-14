@@ -494,6 +494,50 @@ class EdgeTest(unittest.TestCase):
         self.assertEqual([(m.name, m.why) for m in inv.markers], [("VIỆC", "ghi chú phía trên")])
 
 
+class OrphanImportTest(unittest.TestCase):
+    """AUD-HAR-1042 (4): tệp mồ côi theo quan hệ import thật, không theo tên trùng ở thuộc tính/chuỗi trong test."""
+
+    FILES = {
+        "scripts/search.py": "X = 1\n",
+        "scripts/pack.py": "X = 1\n",
+        "scripts/graph.py": "X = 1\n",
+        "scripts/xt_imported.py": "X = 1\n",
+        "scripts/xt_eng/__init__.py": "",
+        "scripts/xt_eng/deep.py": "X = 1\n",
+        "scripts/xt_eng/late.py": "X = 1\n",
+        "scripts/xt_lazy.py": "X = 1\n",
+        "scripts/xt_by_prod.py": "X = 1\n",
+        "scripts/xt_user.py": "import xt_by_prod\n\nVALUE = xt_by_prod\n",
+        "tests/test_names.py": (
+            "import xt_imported\n"
+            "from xt_eng import deep\n"
+            "import importlib\n"
+            "import xt_user\n\n"
+            "def check(result):\n"
+            "    importlib.import_module('xt_lazy')\n"
+            "    from xt_eng.late import X\n"
+            "    return result.search, result.graph(), 'pack', X, xt_imported, deep, xt_user\n"
+        ),
+        "tests/test_broken.py": "def (:\n",
+    }
+
+    def test_same_name_attribute_or_string_is_not_an_import(self) -> None:
+        inv = dc.scan(make_repo(self, self.FILES))
+        self.assertEqual(inv.orphans, ("scripts/graph.py", "scripts/pack.py", "scripts/search.py"))
+
+    def test_orphan_without_any_importer_is_reported(self) -> None:
+        repo = make_repo(self, {"scripts/search.py": "X = 1\n", "tests/test_s.py": "def t(r):\n    return r.search\n"})
+        self.assertEqual(dc.scan(repo).orphans, ("scripts/search.py",))
+
+    def test_test_edges_ignore_unparsable_tests(self) -> None:
+        prod = {
+            "scripts/xt_a.py": ast.parse("X = 1\n"),
+            "scripts/__init__.py": ast.parse(""),
+        }  # `__init__` gốc: không tên
+        tests = {"tests/test_a.py": ast.parse("import xt_a\n"), "tests/test_bad.py": "SyntaxError"}
+        self.assertEqual(dc.test_edges(prod, tests), {("tests/test_a.py", "scripts/xt_a.py", ig.STATIC)})
+
+
 class CliTest(unittest.TestCase):
     def run_main(self, *argv: str) -> tuple[int, str, str]:
         out, err = io.StringIO(), io.StringIO()
