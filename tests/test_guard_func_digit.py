@@ -351,6 +351,9 @@ class FuncBodyAssignTest(unittest.TestCase):
             ("g() { echo ${HOME}; }; t=b; echo $t", False),  # `${…}` không làm thân mơ hồ
             ("f() { :; }; export 't=a'; echo $t", True),  # tên đích trong nháy
             ('f() { :; }; export X="a b"; echo $X', False),  # chỉ giá trị trong nháy
+            ('g() { echo "a}b"; t=a; }; t=b; g; echo $t', True),  # `}` trong nháy kép: thân không chứng minh được
+            ('g() { echo "a{b"; t=a; }; t=b; g; echo $t', True),  # `{` không sau `$` trong nháy kép
+            ('g() { echo "a$[1]"; t=a; }; t=b; g; echo $t', True),  # `$[` trong nháy kép
         ):
             with self.subTest(cmd=cmd[:80]):
                 self.assertEqual(bool(guard._func_scope_why(cmd)), hit)
