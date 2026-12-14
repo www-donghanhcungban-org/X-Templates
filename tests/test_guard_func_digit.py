@@ -7,6 +7,7 @@ tên chữ số vẫn chạy được."""
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -144,6 +145,30 @@ class FuncNameClosedListTest(unittest.TestCase):
             with self.subTest(unit=unit):
                 cpu_budget.assert_not_quadratic(self, lambda n, u=unit: guard._func_scope_why(u * n + "echo $t"), 400)
 
+    def test_assign_sites_cover_late_assign(self) -> None:
+        """Mọi lần gán `LATE_ASSIGN_FMT` tìm theo từng tên đều có một vị trí trong `_assign_sites` nằm trong khoảng khớp."""
+        cmds = [*reverse_variants(), *r2_variants(), "a[ 1 ]=x; : ${b:=1}; read -r c d <<< x; printf -v e x; unset f"]
+        for cmd in cmds[::7]:
+            sites = guard._assign_sites(cmd)
+            for name in set(re.findall(r"[A-Za-z_]\w*", cmd)):
+                pat = re.compile(guard.LATE_ASSIGN_FMT.format(re.escape(name)))
+                for m in pat.finditer(cmd):
+                    with self.subTest(cmd=cmd[:60], name=name):
+                        self.assertTrue(any(m.start() <= s < m.end() for s in sites.get(name, [])))
+
+    def test_many_vars_cost_independent_of_defs(self) -> None:
+        """Rà #1227 lượt ba 🟢: vị trí gán của mỗi tên tìm một lần, không lặp theo từng định nghĩa (64 định nghĩa không
+        đắt hơn nhiều so với 1)."""
+        uses = " ".join(f"$v{i}" for i in range(600))
+        one = "f() { :; }; echo " + uses
+        many = "f() { :; }; " * 64 + "echo " + uses
+
+        def work(n: int) -> object:
+            return guard._func_scope_why(many if n else one)
+
+        small = max(cpu_budget.cost(work, 0), cpu_budget.FLOOR)
+        self.assertLess(cpu_budget.cost(work, 1), small * cpu_budget.RATIO + cpu_budget.SLACK)
+
 
 # AUD-SEC-1002: thân hàm gán biến mà lời gọi làm đổi giá trị biến guard tưởng là chữ cố định.
 BODY_ASSIGNS = (  # (gán trong thân, chữ guard tưởng) — `{v}` là tên biến
@@ -212,6 +237,8 @@ BENIGN = (  # review #1227 🟠: dấu đóng trong giá trị gán / `case` / `
     "f() { :; }; python3 -c 'x=2; print(x)'",
     "f() { :; }; n=1; echo $n # n=2 later",
     'echo "' + "x() " * 65 + '"; v=1; echo $v',
+    'log() { echo "[$(date +%T)] $*"; }; n=$(nproc); log "cpus $n"',  # rà lượt ba 🟢: `"$(…)"` một tầng
+    'say() { echo "${1:-x}" "$#"; }; v=1; say $v',
 )
 # Rà #1227 lượt hai 🔴: thân hàm mà đếm `{`/`}` đoán sai ranh giới, hay tên đích viết bằng `$'…'` — bash thật đều gán.
 R2_SHAPES = (
@@ -225,6 +252,16 @@ R2_SHAPES = (
     "g() {{ arr=(\n}}\n); {a}; }}; {pre}g; {use}",
     "function g {{ echo }}{{ ; {a}; }}; {pre}g; {use}; echo }}",
     "g() {{\necho x >& }}\n{a}\n}}\n{pre}g\n{use}",
+    # Rà #1227 lượt ba 🔴: chỉ số mảng `a[…]=`, `$[…]`, `${a[…]}` làm `;`/xuống dòng/`}` bên trong thành chữ
+    "g() {{ false && a[ ;\n}} ]=1; {a}; }}; {pre}g; {use}",
+    "g() {{ false || a[ ;\n}} ]=1; {a}; }}; {pre}g; {use}",
+    "g() {{ :; a[ ;\n}} ]=1 2>/dev/null; {a}; }}; {pre}g; {use}",
+    "g() {{\na[ ;\n}} ]=1 2>/dev/null; {a}; }}; {pre}g; {use}",
+    "g() {{ a[ ;\n}} ]=1 2>/dev/null; {a}; }}; {pre}g; {use}",
+    "g() {{ false && echo $[ ;\n}} ]; {a}; }}; {pre}g; {use}",
+    "g() {{ false && x=$[ 1;}} ]; {a}; }}; {pre}g; {use}",
+    "g() {{ false && echo ${{a[ ;\n}} ]}}; {a}; }}; {pre}g; {use}",
+    "g() {{ false && a[$(( 1 ;\n}} ))]=1; {a}; }}; {pre}g; {use}",
 )
 R2_ASSIGNS = ("{v}={bad}", "export {v}={bad}", "export $'\\x{hx}={bad}'")
 
