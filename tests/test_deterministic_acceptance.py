@@ -19,7 +19,8 @@ LEDGER = "docs/ops/AUDIT-STATUS.md"
 DECISIONS = "docs/autopilot/DECISIONS.md"
 VERDICTS = {"đủ", "một phần", "chưa kiểm chứng"}
 OWNER_DONE = "cổng ký harden"
-DEBT_IDS = {f"AUD-HAR-{n}" for n in (*range(1004, 1035), 617, 618, 619, 620)}
+# Biên số của chương trình (AUD-HAR-1004…1036 ghi ở T-5403…T-5428 và 617…620 kế thừa); thành viên lấy từ sổ, không liệt kê tay.
+PROGRAM_DEBT_NUMBERS = (range(617, 621), range(1004, 1037))
 FIXED_IN_PROGRAM = {"AUD-HAR-1026", "AUD-HAR-1033"}
 TASK_RE = re.compile(r"T-54\d\d")
 
@@ -165,6 +166,15 @@ def check_pr_numbers(doc: str) -> list[str]:
     return problems
 
 
+def program_debts(ledger: dict[str, dict[str, str]]) -> set[str]:
+    """Nợ chưa sửa của chương trình, lấy từ sổ: mã `AUD-HAR-n` có `n` trong biên chương trình và trạng thái khác `đã sửa`."""
+    return {
+        code
+        for code, row in ledger.items()
+        if any(int(code.rsplit("-", 1)[1]) in span for span in PROGRAM_DEBT_NUMBERS) and row["status"] != "đã sửa"
+    }
+
+
 def check_debts(doc: str, ledger: dict[str, dict[str, str]], plan: str) -> list[str]:
     problems: list[str] = []
     tasks = plan_tasks(plan)
@@ -183,7 +193,7 @@ def check_debts(doc: str, ledger: dict[str, dict[str, str]], plan: str) -> list[
             problems.append(f"{code}: chủ {owner} đã xong, phải chuyển cho cổng ký")
         if level == "🟠" and not valid_date(deadline):
             problems.append(f"{code}: 🟠 không có hạn hợp lệ")
-    open_ids = {c for c, r in ledger.items() if c in DEBT_IDS and r["status"] != "đã sửa"}
+    open_ids = program_debts(ledger)
     if open_ids - listed:
         problems.append(f"nợ chưa vào §5: {sorted(open_ids - listed)}")
     fixed_text = doc.split("Đã sửa trong chương trình", 1)[-1]
@@ -322,6 +332,26 @@ class NegativeCaseTest(unittest.TestCase):
     def test_open_debt_missing_from_the_package_is_caught(self) -> None:
         line = next(x for x in self.doc.splitlines() if x.startswith("| AUD-HAR-1031 |"))
         self.expect("nợ chưa vào §5", doc=self.doc.replace(line + "\n", ""))
+
+    def test_debt_added_after_the_package_is_demanded_from_the_ledger(self) -> None:
+        """AUD-HAR-1043: AUD-HAR-1036 (và 1035) có trong sổ nên phải có ở §5; không còn danh sách cố định."""
+        for code in ("AUD-HAR-1035", "AUD-HAR-1036"):
+            with self.subTest(code):
+                line = next(x for x in self.doc.splitlines() if x.startswith(f"| {code} |"))
+                self.expect("nợ chưa vào §5", doc=self.doc.replace(line + "\n", ""))
+
+    def test_program_debts_follow_the_ledger(self) -> None:
+        row = {"level": "🟢", "deadline": "-", "owner": "-"}
+        ledger = {
+            "AUD-HAR-616": {**row, "status": "mở"},
+            "AUD-HAR-617": {**row, "status": "chấp nhận"},
+            "AUD-HAR-1003": {**row, "status": "mở"},
+            "AUD-HAR-1004": {**row, "status": "mở"},
+            "AUD-HAR-1026": {**row, "status": "đã sửa"},
+            "AUD-HAR-1036": {**row, "status": "mở"},
+            "AUD-HAR-1037": {**row, "status": "mở"},
+        }
+        self.assertEqual(program_debts(ledger), {"AUD-HAR-617", "AUD-HAR-1004", "AUD-HAR-1036"})
 
     def test_missing_gate_test_module_is_caught(self) -> None:
         self.expect("thiếu tests/test_nao_do.py", doc=self.doc.replace("tests.test_plan_files", "tests.test_nao_do", 1))
