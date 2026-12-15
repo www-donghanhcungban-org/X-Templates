@@ -217,7 +217,7 @@ class AgentTomlTest(unittest.TestCase):
             '""""""',
             "không xuống dòng ở cuối",
             "có xuống dòng\n",
-            "tab\tCR\rCRLF\r\nNUL\x00DEL\x7fESC\x1bFF\x0cVT\x0bNEL\x85 U+2028  tiếng Việt: ằ ẩ ữ ỵ 🙂",
+            "tab\tCR\rCRLF\r\nNUL\x00DEL\x7fESC\x1bFF\x0cVT\x0bNEL\x85 U+2028\u2028 tiếng Việt: ằ ẩ ữ ỵ 🙂",
             '"\n"""\n"',
             "",
         )
@@ -232,7 +232,7 @@ class AgentTomlTest(unittest.TestCase):
                 self.assertEqual(doc["model_reasoning_effort"], "max")
 
     def test_strings_round_trip_fuzz(self):
-        alphabet = ['"', "'", "\\", "\n", "\r", "\t", "a", "ế", "\x00", "\x1f", "\x7f", " ", "#", "=", "[", "u"]
+        alphabet = ['"', "'", "\\", "\n", "\r", "\t", "a", "ế", "\x00", "\x1f", "\x7f", "\u2028", "#", "=", "[", "u"]
         rng = random.Random(3966)
         for _ in range(600):
             s = "".join(rng.choice(alphabet) for _ in range(rng.randrange(0, 14)))
@@ -337,10 +337,22 @@ class AgentTomlTest(unittest.TestCase):
         text = "---\r\nname: a\t\r\ndescription: \t nbsp giữ　  #x\t\r\n---\r\nb"
         doc = tomllib.loads(install.agent_toml(text, "s"))
         self.assertEqual((doc["name"], doc["description"]), ("a", " nbsp giữ　  #x"))
-        for bad in ("d\x85x", "d x", "d x", "a\rb", "d\x01", "d\x0bx", "d\x7f", "d\x80", "d\x9bx", "d\x9f", "d﻿x"):
+        for bad in (
+            "d\x85x",
+            "d\u2028x",
+            "d\u2029x",
+            "a\rb",
+            "d\x01",
+            "d\x0bx",
+            "d\x7f",
+            "d\x80",
+            "d\x9bx",
+            "d\x9f",
+            "d\ufeffx",
+        ):
             with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "dòng 3: ký tự điều khiển hoặc ngắt dòng"):
                 install.agent_toml(f"---\nname: a\ndescription: {bad}\n---\nb", "s")
-        for line in ("# chú thích name: b", " ", " "):
+        for line in ("# chú thích\u2028name: b", "\u2028", " "):
             with self.subTest(line=line), self.assertRaisesRegex(ValueError, "dòng 4: "):
                 install.agent_toml(f"---\nname: a\ndescription: d\n{line}\n---\nb", "s")
         with self.assertRaisesRegex(ValueError, "dòng 2: ký tự điều khiển"):  # chỉ một `\r` cuối dòng là CRLF

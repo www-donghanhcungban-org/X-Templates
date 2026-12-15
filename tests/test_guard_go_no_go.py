@@ -495,7 +495,7 @@ NOTED_HEAD = HEAD.replace("Bản vá.", "Bản vá. <!-- ghi chú -->")
 # Mảnh dòng cho fuzz đồng bộ guard↔xt (AUD-SEC-615): tiêu đề, dòng ký trọn/mảnh, mọi cách mở/đóng khối ẩn của xt.
 FUZZ_LINES = (
     "## 5. Ký",
-    "﻿## 5. Ký",
+    "\ufeff## 5. Ký",
     "## 6. Sau",
     "## 1. x",
     SIGNED_ROW[:-1],

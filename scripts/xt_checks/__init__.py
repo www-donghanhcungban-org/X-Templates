@@ -1,6 +1,7 @@
 """Bộ kiểm tĩnh theo loại (ADR-0099): `xt.py static-check <loại> [ĐƯỜNG…]`. Mỗi loại là một module `kind_<tên>.py` có `HELP`,
 `SUFFIXES` (đuôi tệp khi quét thư mục; rỗng = mọi tệp), `OPTS`, tuỳ chọn `SNIFF` (`sniff(text)` hay `sniff(text, opts)`) và
-`NAMES` (tên tệp được nhận khi quét thư mục), và `check(files, opts) -> list[Finding]`. Chỉ stdlib, tất định, chỉ đọc.
+`NAMES` (tên tệp được nhận khi quét thư mục), tuỳ chọn `gather(paths) -> list[Path]` (loại tự chọn tệp thay `collect`), và
+`check(files, opts) -> list[Finding]`. Chỉ stdlib, tất định, chỉ đọc.
 Danh sách `KINDS` là tường minh (không tự dò module) để test kiểm được và zipapp không phụ thuộc cách quét gói."""
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ KINDS: tuple[str, ...] = (
     "eval-evidence",
     "eval-report",
     "i18n",
+    "invisible-chars",
     "llms-txt",
     "motion",
     "nfc",
@@ -241,7 +243,11 @@ def run_report(kind: str, paths: list[str], opts: dict[str, str]) -> CheckReport
     """Chạy loại `kind` trên `paths`; kết quả sắp theo (đường dẫn, dòng, mã)."""
     module = load(kind)
     validate_opts(module, opts)
-    files = collect(paths, module.SUFFIXES, sniff_for(module, opts), getattr(module, "NAMES", None))
+    gather: Callable[[list[str]], list[Path]] | None = getattr(module, "gather", None)
+    if gather is not None:  # loại tự chọn tệp (vd `invisible-chars` đọc `git ls-files`)
+        files = gather(paths)
+    else:
+        files = collect(paths, module.SUFFIXES, sniff_for(module, opts), getattr(module, "NAMES", None))
     report: CheckReport
     if hasattr(module, "check_report"):
         report = module.check_report(files, opts)

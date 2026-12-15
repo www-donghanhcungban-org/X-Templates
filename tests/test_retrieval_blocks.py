@@ -126,7 +126,7 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(bk.block_sha(data, deco), bk.sha256_of(bk.block_bytes(data, deco)))
 
     def test_unicode_crlf_bom_and_missing_final_newline(self) -> None:
-        data = "﻿def f():\r\n    return 'ý'\r\n\r\ndef g():\r\n    return 'ế'".encode()
+        data = "\ufeffdef f():\r\n    return 'ý'\r\n\r\ndef g():\r\n    return 'ế'".encode()
         b = self.blocks(data)
         self.assertEqual(b["f"].start, 0)
         self.assertEqual(

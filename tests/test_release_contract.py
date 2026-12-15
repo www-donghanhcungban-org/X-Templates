@@ -214,7 +214,7 @@ class ReportAdapterTest(TmpDirCase):
 
     def test_junit_bom_and_skipped_error(self):
         """Review lát A 🟢14: BOM UTF-8 vẫn là JUnit; testcase vừa skipped vừa error tính là đã chạy và hỏng."""
-        r = self.result("﻿" + JUNIT_OK)
+        r = self.result("\ufeff" + JUNIT_OK)
         self.assertEqual((r["kind"], r["status"]), ("junit", "PASS"))
         r = self.result('<testsuite><testcase name="a"><skipped/><error/></testcase></testsuite>')
         self.assertEqual((r["status"], r["total"], r["failed"]), ("FAIL", 1, 1))
@@ -1666,7 +1666,7 @@ class MarkdownShownTest(unittest.TestCase):
                 self.assert_hidden(text)
 
     def test_shown_text_keeps_original_line(self):
-        self.assertEqual(xt._markdown_shown("﻿a\t<!-- x -->b\r\n```\nc\n```\r\nd"), "a\tb\r\nd")
+        self.assertEqual(xt._markdown_shown("\ufeffa\t<!-- x -->b\r\n```\nc\n```\r\nd"), "a\tb\r\nd")
         self.assertEqual(xt._markdown_shown("    \nx <!-- a --> y <!-- b --> z"), "    \nx  y  z")
         self.assertEqual(xt._markdown_shown("a --> b --!> c"), "a --> b --!> c")  # đuôi lẻ là chữ, không bị bỏ
 

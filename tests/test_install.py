@@ -1023,7 +1023,7 @@ class InstallEdgeTest(unittest.TestCase):
         self.assertTrue(gi.read_bytes().startswith(b"caf\xe9\n"))
         self.assertTrue(gi.read_bytes().endswith(b"\n.autopilot/\n.claude/settings.local.json\n"))
         subprocess.run(["git", "init", "-q", str(self.target)], check=True)
-        for same in (".claude/\n.autopilot/*\n", "﻿.autopilot/\n*.local.*\n", ".claude/**\n.autopilot\n"):
+        for same in (".claude/\n.autopilot/*\n", "\ufeff.autopilot/\n*.local.*\n", ".claude/**\n.autopilot\n"):
             with self.subTest(same=same):
                 gi.write_text(same, encoding="utf-8")
                 with redirect_stderr(io.StringIO()):

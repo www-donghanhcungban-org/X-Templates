@@ -22,6 +22,7 @@ from test_check_vex import GOOD as VEX, STMT
 TEXT = {
     "ac-trace": ("spec.md", "# Tiêu chí\n"),
     "credits": ("asset.png", ""),
+    "invisible-chars": ("text.md", "Tiếng Việt\n"),
     "llms-txt": ("llms.txt", "# Tài liệu\n> Mô tả\n## Ví dụ\n- [Mẫu](/mau)\n"),
     "motion": ("motion.css", "p { opacity: 1; }"),
     "nfc": ("text.json", "null"),

@@ -421,23 +421,23 @@ class AdapterHostTest(unittest.TestCase):
         cảnh ` *** Update File: x` trong hunk cũng bị coi là tiêu đề."""
         b, e, bait = "*** Begin Patch\n", "*** End Patch\n", "*** Add File: docs/a.md\n+x\n"
         bom = {
-            "BOM trước tiêu đề sau mồi": (b + bait + "﻿*** Add File: .env\n+X=1\n" + e, ".env"),
-            "BOM trước đường": (b + "*** Add File: ﻿.env\n+X=1\n" + e, ".env"),
-            "BOM sau đường": (b + "*** Add File: .env﻿\n+X=1\n" + e, ".env"),
-            "BOM trước đường sổ": (b + "*** Add File: ﻿.autopilot/state.json\n+{}\n" + e, ".autopilot/state.json"),
-            "Move to BOM": (b + "*** Update File: docs/a.md\n*** Move to: ﻿.env\n@@\n-x\n+y\n" + e, ".env"),
+            "BOM trước tiêu đề sau mồi": (b + bait + "\ufeff*** Add File: .env\n+X=1\n" + e, ".env"),
+            "BOM trước đường": (b + "*** Add File: \ufeff.env\n+X=1\n" + e, ".env"),
+            "BOM sau đường": (b + "*** Add File: .env\ufeff\n+X=1\n" + e, ".env"),
+            "BOM trước đường sổ": (b + "*** Add File: \ufeff.autopilot/state.json\n+{}\n" + e, ".autopilot/state.json"),
+            "Move to BOM": (b + "*** Update File: docs/a.md\n*** Move to: \ufeff.env\n@@\n-x\n+y\n" + e, ".env"),
         }
         for name, (text, path) in bom.items():
             with self.subTest(case=name):
                 self.assertEqual(ad.patch_paths(text)[-1], path)
                 raw = {"tool": "patch", "args": {"patchText": text}, "cwd": str(ROOT)}
                 self.assertTrue(verdict("opencode2", *ad.run("opencode2", raw, self.loader)))
-        for ws in (" ", "　", " ", "\v\f", " \t  "):
+        for ws in (" ", "　", "\u2028", "\v\f", " \t\u2029 "):
             with self.subTest(ws=repr(ws)):
                 self.assertEqual(
                     ad.patch_paths(bait + ws + "*** Add File:" + ws + ".env" + ws + "\n"), ["docs/a.md", ".env"]
                 )
-        self.assertEqual(ad.patch_paths("​*** Add File: .env\n"), [])  # ZWSP: JS trim() không bỏ, OpenCode từ chối
+        self.assertEqual(ad.patch_paths("\u200b*** Add File: .env\n"), [])  # ZWSP: JS trim() không bỏ, OpenCode từ chối
         self.assertEqual(ad.patch_paths("*** Add File: a" + " " * 200_000 + "x\n"), ["a" + " " * 200_000 + "x"])
         self.assertEqual(ad.patch_paths("*** Add File:" + " \t" * 100_000), [])
 
@@ -448,7 +448,7 @@ class AdapterHostTest(unittest.TestCase):
         old = re.compile(r"\s")
         chars = (chr(c) for c in range(0x110000) if not 0xD800 <= c <= 0xDFFF)
         self.assertEqual([hex(ord(c)) for c in chars if old.match(c) and c not in ad.PATCH_TRIM], [])
-        js_trim = "﻿      　" + "".join(map(chr, range(0x2000, 0x200B)))
+        js_trim = "\ufeff  \u2028\u2029  　" + "".join(map(chr, range(0x2000, 0x200B)))
         self.assertEqual([hex(ord(c)) for c in js_trim if c not in ad.PATCH_TRIM], [])  # tập JS đo bằng node
         b, e, bait = "*** Begin Patch\n", "*** End Patch\n", "*** Add File: docs/a.md\n+x\n"
         cases = {
