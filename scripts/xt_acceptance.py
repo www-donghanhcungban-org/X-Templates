@@ -424,14 +424,17 @@ def verify(core: ModuleType, base: Path) -> dict[str, Any]:
     return out
 
 
+def _case_child_ok(child: ET.Element) -> bool:
+    """Con hợp lệ của `<testcase>`: kết quả/luồng ra không có con, hoặc `<properties>` chỉ chứa `<property>` lá (pytest
+    `record_property`, AUD-CODE-073)."""
+    if child.tag == "properties":
+        return all(item.tag == "property" and not len(item) for item in child)
+    return child.tag in ("failure", "error", "skipped", "system-out", "system-err") and not len(child)
+
+
 def _case_outcome(case: ET.Element) -> str:
     outcomes = [child.tag for child in case if child.tag in ("failure", "error", "skipped")]
-    if (
-        any(
-            child.tag not in ("failure", "error", "skipped", "system-out", "system-err") or len(child) for child in case
-        )
-        or len(outcomes) > 1
-    ):
+    if not all(map(_case_child_ok, case)) or len(outcomes) > 1:
         raise ValueError("JUnit testcase có kết quả hoặc cấu trúc mâu thuẫn")
     outcome = outcomes[0] if outcomes else "passed"
     aliases = {

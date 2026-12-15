@@ -648,6 +648,37 @@ test('empty generated content in overflowing clips is UNMEASURED only with visib
   status(await sample.run(['--strict', '--widths', '320']), 1);
 });
 
+// AUD-A11Y-013: chữ sinh bởi `content` của ::before/::after không có trong Range của DOM nên không đo được vết cắt.
+test('generated text of ::before/::after in an overflowing clip is UNMEASURED, not a pass', async (t) => {
+  const sample = await fixture(t, page({
+    css: '.clip { width: 120px; overflow: hidden; white-space: nowrap; }' +
+      '#before::before, #after span::after { content: "Generated label that is wider than the box"; }' +
+      '#contents::before { content: "Generated label that is wider than the box"; display: contents; }' +
+      '#counter::before { content: counter(item) " generated counter label that is wider"; }' +
+      '#faded::before { content: "Generated label that is wider than the box"; opacity: 0; }' +
+      '#absent::before { content: "Generated label that is wider than the box"; display: none; }' +
+      '#short::before { content: "Ok"; }',
+    markup: '<div class="clip" id="before"></div><div class="clip" id="after"><span></span></div>' +
+      '<div class="clip" id="contents"></div><div class="clip" id="counter"></div>' +
+      '<div class="clip" id="faded"></div><div class="clip" id="absent"></div><div class="clip" id="short"></div>',
+  }));
+  const advice = await sample.run(['--widths', '320']);
+  status(advice, 0);
+  const diagnostics = advice.stdout.split('\n').filter((line) => line.includes('check=reflow'));
+  assert.equal(diagnostics.length, 4, advice.stdout);
+  for (const id of ['before', 'after', 'contents', 'counter']) {
+    assert.match(advice.stdout, new RegExp(`^UNMEASURED .*check=reflow element="#${id}" — chữ sinh bởi ::before/::after`, 'm'));
+  }
+  status(await sample.run(['--strict', '--widths', '320']), 1);
+  const cut = await fixture(t, page({
+    css: '#mixed { width: 120px; overflow: hidden; white-space: nowrap; } #mixed::before { content: "Generated"; }',
+    markup: '<div id="mixed">Real text in the document that is cut by the clipping box edge</div>',
+  }));
+  const measured = await cut.run(['--widths', '320']);
+  status(measured, 1);
+  assert.match(measured.stdout, /^✗ .*check=reflow element="#mixed" — chữ bị cắt/m);
+});
+
 test('measured cuts take precedence over earlier UNMEASURED results within the 20 diagnostic limit', async (t) => {
   const image = `<img alt="" src="${SAMPLE_IMAGE}" width="400" height="20">`;
   const clips = Array.from({ length: 21 }, (_, index) => `<div id="image-${index}" style="width:120px;overflow:hidden">${image}</div>`);

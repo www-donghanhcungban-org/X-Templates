@@ -56,11 +56,13 @@ class SafeReadTest(TmpTest):
         with unittest.mock.patch.object(xt_checks, "MAX_BYTES", 2):
             self.assertIsNone(xt_checks.read_text(small))
 
-    def test_walk_skips_fifo_and_links_without_opening_them(self):
+    def test_walk_skips_fifo_and_refuses_links_without_opening_them(self):
         good = self.put("tree/a.md", "x")
         os.mkfifo(self.base / "tree" / "b.md")
-        (self.base / "tree" / "c.md").symlink_to(good)
         self.assertEqual(xt_checks.collect([str(self.base / "tree")], (".md",)), [good])
+        (self.base / "tree" / "c.md").symlink_to("/dev/zero")  # AUD-HAR-597: liên kết → lỗi dùng, không mở đích
+        with self.assertRaisesRegex(xt_checks.CheckError, "liên kết tượng trưng"):
+            xt_checks.collect([str(self.base / "tree")], (".md",))
 
 
 class OptsAndSniffTest(TmpTest):
