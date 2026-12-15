@@ -1,6 +1,6 @@
 # ADR-0105: Hàng merge FIFO theo số PR — chỉ PR đầu hàng được cập nhật nhánh hoặc merge (LOOP-STOP-031)
 
-- **Trạng thái:** Đã chấp nhận ngày 2026-11-26 (D-614).
+- **Trạng thái:** Đã chấp nhận ngày 2026-11-26 (D-614). Một câu ở §Kẹt ("PR có verdict thô `update` (BEHIND) không bao giờ KẸT") bị [ADR-0167](0167-merge-queue-behind-exemption-only-when-update-leads-to-merge.md) thay thế ngày 2026-12-15: chỉ miễn khi bản đã cập nhật có verdict `merge`.
 - **Trạng thái triển khai:** T-5075 đưa cổng FIFO vào CLI và steward; kiểm bằng dữ liệu giả trong `tests/test_merge_queue.py`.
 - **Liên quan:** [ADR-0027](0027-pr-steward-on-github.md), [ADR-0079](0079-green-check-merge.md), ADR-0036, ADR-0096, `LOOP-ORCH-013`.
 

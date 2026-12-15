@@ -524,17 +524,19 @@ def _merge(section: list[str], groups: Groups) -> list[str]:
 
 
 def _commit_compile(core: ModuleType, path: Path, original: str, merged: str, frags: list[Path]) -> str:
-    """Ghi CHANGELOG nguyên tử rồi xoá mảnh; xoá hỏng giữa chừng → trả tên mảnh lỗi sau khi hoàn tác (CHANGELOG về
-    `original`, mảnh đã xoá viết lại) để chạy lại không nhân đôi mục; xong trọn → rỗng."""
-    saved = {p: p.read_text(encoding="utf-8") for p in frags}
+    """Ghi CHANGELOG nguyên tử rồi xoá mảnh; xoá hỏng giữa chừng → trả tên mảnh lỗi sau khi hoàn tác để chạy lại không
+    nhân đôi mục; xong trọn → rỗng. Hoàn tác (AUD-HAR-841): viết lại đúng byte gốc chỉ các mảnh đã xoá (mảnh chưa xoá
+    có thể chỉ đọc), mảnh trước rồi CHANGELOG về `original` (giữ nguyên xuống dòng) — khôi phục mảnh hỏng thì CHANGELOG
+    còn bản gộp nên mục không mất ở cả hai nơi."""
+    saved = [p.read_bytes() for p in frags]
     core.write_atomic(path, merged, keep_mode=True)
-    for p in frags:
+    for i, p in enumerate(frags):
         try:
             p.unlink()
         except OSError:
+            for q, raw in zip(frags[:i], saved):
+                q.write_bytes(raw)
             core.write_atomic(path, original, keep_mode=True)
-            for q, text in saved.items():
-                q.write_text(text, encoding="utf-8")
             return p.name
     return ""
 
@@ -548,7 +550,7 @@ def compile_fragments(core: ModuleType, args: argparse.Namespace) -> int:
     if not frags:
         print(f"✓ không có mảnh trong {folder} — CHANGELOG giữ nguyên.")
         return 0
-    original = path.read_text(encoding="utf-8")
+    original = path.read_bytes().decode("utf-8")  # không dịch xuống dòng: hoàn tác trả đúng byte gốc (AUD-HAR-841)
     lines = original.splitlines()
     bounds = _unreleased_bounds(lines)
     errors = fragment_errors(core, folder) + ([] if bounds else [f"{path}: không có mục `## [Unreleased]`"])

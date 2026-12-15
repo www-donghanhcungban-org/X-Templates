@@ -97,6 +97,15 @@ class StageAgentApprovalCliTest(TmpRepoCase):
             self.git("remote", "set-url", "origin", str(self.tmp / "khong-co.git"))
             self.assertFalse(xt.stage_agent_approval(self.repo))  # fetch lỗi → chỉ người
 
+    def test_fetch_main_refs_never_prompts(self):  # AUD-HAR-891
+        """Fetch đọc tươi chạy không người: không hỏi mật khẩu terminal, ssh batch khi người dùng chưa chọn lệnh ssh."""
+        clean = {k: v for k, v in os.environ.items() if k not in ("GIT_SSH_COMMAND", "GIT_SSH")}
+        with unittest.mock.patch.dict(os.environ, clean, clear=True):
+            with unittest.mock.patch.object(xt, "_git", wraps=xt._git) as g:
+                self.assertTrue(xt._fetch_main_refs(self.repo))
+        env = next(c.kwargs["env"] for c in g.call_args_list if c.args[1] == "fetch")
+        self.assertEqual((env["GIT_TERMINAL_PROMPT"], env["GIT_SSH_COMMAND"]), ("0", "ssh -o BatchMode=yes"))
+
     def test_release_promotion_key_fresh_in_agent_session(self):  # AUD-SEC-625
         keys = {xt.RELEASE_SIGNOFF_KEY: xt.RELEASE_AGENT_NAME}
         self.enterContext(unittest.mock.patch.object(xt, "_xt_keys", return_value=keys))

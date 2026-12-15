@@ -22,6 +22,7 @@ import unittest
 import unittest.mock
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_parallel_scope as ps
@@ -484,6 +485,43 @@ class FragmentTest(unittest.TestCase):
         self.assertEqual(second.read_text(encoding="utf-8"), "### Added\n- mục B\n")
         self.assertEqual(self.compile()[0], 0)
         self.assertEqual(self.log.read_text(encoding="utf-8").count("- mục B"), 1)
+
+    def flaky_second(self, second: Path) -> Any:
+        real_unlink = Path.unlink
+
+        def flaky(path: Path, *a: object, **k: object) -> None:
+            if path == second:
+                raise PermissionError("không xoá được")
+            real_unlink(path)
+
+        return unittest.mock.patch.object(Path, "unlink", flaky)
+
+    def test_rollback_restores_exact_bytes_and_only_deleted_fragments(self) -> None:
+        """AUD-HAR-841: hoàn tác giữ nguyên byte (CRLF không thành LF) và chỉ viết lại mảnh đã xoá — mảnh chưa xoá (có thể
+        chỉ đọc) không bị ghi."""
+        crlf = CHANGELOG.replace("\n", "\r\n").encode()
+        self.log.write_bytes(crlf)
+        first = self.frag("T-A.md", "")
+        first.write_bytes(FRAG_OK.replace("\n", "\r\n").encode())
+        second = self.frag("T-B.md", "### Added\n- mục B\n")
+        second.chmod(0o444)
+        self.addCleanup(second.chmod, 0o644)
+        with self.flaky_second(second):
+            code, out = self.compile()
+        self.assertEqual(code, 1, out)
+        self.assertIn("đã hoàn tác", out)
+        self.assertEqual(self.log.read_bytes(), crlf)
+        self.assertEqual(first.read_bytes(), FRAG_OK.replace("\n", "\r\n").encode())
+        self.assertEqual(second.read_bytes(), "### Added\n- mục B\n".encode())
+
+    def test_double_fault_keeps_entries_in_the_changelog(self) -> None:
+        """AUD-HAR-841: khôi phục mảnh hỏng (lỗi kép) → CHANGELOG chưa hoàn tác, mục của mảnh đã xoá không mất."""
+        first = self.frag("T-A.md", FRAG_OK)
+        second = self.frag("T-B.md", "### Added\n- mục B\n")
+        with self.flaky_second(second), unittest.mock.patch.object(Path, "write_bytes", side_effect=OSError("đầy")):
+            with self.assertRaises(OSError):
+                PAR._commit_compile(xt, self.log, "x", "merged - mục mới (T-A)\n", [first, second])
+        self.assertIn("mục mới (T-A)", self.log.read_text(encoding="utf-8"))
 
     def test_checks_aggregate_sees_fragments(self) -> None:
         """`xt.py checks` chạy `changelog-check` qua `main` → cũng kiểm mảnh (mảnh hỏng làm mục changelog-check đỏ)."""

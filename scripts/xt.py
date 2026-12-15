@@ -115,6 +115,7 @@ import types
 import unicodedata
 import urllib.parse
 import zipfile
+import zlib
 from collections import Counter
 from dataclasses import dataclass, field
 from graphlib import TopologicalSorter
@@ -167,7 +168,7 @@ def artifact_member(name: str) -> Optional[bytes]:
     try:
         with zipfile.ZipFile(SCRIPT_DIR) as z:
             return z.read(name)
-    except (OSError, KeyError, zipfile.BadZipFile):  # mục hỏng (sai CRC) hay zip đổi giữa chừng: như không có
+    except (OSError, KeyError, zipfile.BadZipFile, zlib.error, NotImplementedError, RuntimeError):  # mục hỏng (842)
         return None
 
 
@@ -6632,7 +6633,7 @@ HARD_RISK_LABELS = {"risk:auth", "risk:payment", "risk:pii", "risk:crypto", "ris
 # Harness agent: "session"/"permission" ở đây là phiên/quyền của agent (`.claude/hooks/session-start.sh`), không phải
 # xác thực của ứng dụng — miễn nhóm "auth"; vẫn vào làn chuẩn qua "cổng/CI" (D-020).
 HARD_KEY = "merge_hard_exceptions"
-HARD_KEY_REASON = f"đổi `{HARD_KEY}`/`stage_approval`/`stage_approval_max`/`release_signoff`/`release_signoff_scale`/`canary_*`, nới `merge_actor` (human > steward > session) hoặc nâng `merge_autonomy` trong xt.yaml (kể cả khoá `merge_actor`/`merge_autonomy` lặp ở đáy, đầu PR hay nhánh đích — gỡ dòng lặp ở xt.yaml của nhánh đích) hoặc hiệu lực ủy quyền production trong PLAN.md (ADR-0020, ADR-0022, ADR-0069, ADR-0074, ADR-0130, ADR-0136, ADR-0138) — luôn người merge"
+HARD_KEY_REASON = f"đổi `{HARD_KEY}`/`stage_approval`/`stage_approval_max`/`release_signoff`/`release_signoff_scale`/`canary_*`, nới `merge_actor` (human > steward > session) hoặc nâng `merge_autonomy` trong xt.yaml (kể cả khoá `merge_actor`/`merge_autonomy` lặp ở đáy, đầu PR hay nhánh đích — gỡ dòng lặp ở xt.yaml của nhánh đích; nhánh đích siết sau lúc PR tách thì rebase lên nhánh đích) hoặc hiệu lực ủy quyền production trong PLAN.md (ADR-0020, ADR-0022, ADR-0069, ADR-0074, ADR-0130, ADR-0136, ADR-0138) — luôn người merge"
 TRUNCATED_REASON = (
     "danh sách file của PR bị cắt (quá giới hạn REST) — không xác minh được ủy quyền/khoá, luôn người merge"
 )
@@ -7736,9 +7737,9 @@ def local_merge_conflicts(
         refs = [base_ref] if base_ref else []
         refs += [f"refs/pull/{number}/head"] if number else []
         # Repo nông (CI checkout depth 1): fetch không `--depth` kéo cả lịch sử tổ tiên của head mà merge-tree vẫn lỗi
-        # "unrelated histories" — không fetch, không kiểm được (review #164). `GIT_TERMINAL_PROMPT=0`: không treo đợi mật khẩu.
+        # "unrelated histories" — không fetch, không kiểm được (review #164). `fetch_env`: không treo đợi mật khẩu/ssh (891).
         shallow = _git(cwd, "rev-parse", "--is-shallow-repository").stdout.strip() == "true"
-        env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+        env = importlib.import_module("xt_merge_actor").fetch_env(sys.modules[__name__], cwd)
         if shallow or not refs or _git(cwd, "fetch", "-q", "--no-tags", "origin", *refs, env=env).returncode != 0:
             return None
         if any(_git(cwd, "cat-file", "-e", f"{c}^{{commit}}").returncode != 0 for c in missing):
@@ -7878,7 +7879,7 @@ def _pr_rest_details(
     prefix = project_prefix()
     gated = any(isinstance(f, dict) and _gated_file(f, prefix) for f in files)
     bottom = _merge_base(repo, str(base.get("sha", "")), sha) if gated else ""
-    tip = urllib.parse.quote(str(base.get("ref") or ""), safe="/")  # đầu nhánh đích HIỆN TẠI theo tên (AUD-HAR-705)
+    tip = urllib.parse.quote(f"refs/heads/{base['ref']}", safe="/") if base.get("ref") else ""  # AUD-HAR-705/807
     # GitHub chưa tính xong / báo xung đột → kiểm cục bộ để biết ngay sạch hay xung đột ở file nào (không đợi `wait`).
     conflicts = (
         local_merge_conflicts(str(base.get("ref") or ""), str(base.get("sha") or ""), sha, str(n))
@@ -13551,13 +13552,10 @@ def stage_agent_approval(base: Path) -> bool:
 
 
 def _fetch_main_refs(base: Path) -> bool:
-    """Cập nhật `STAGE_MAIN_REFS` từ `origin` (AUD-SEC-625/637): chủ dự án tắt khoá trên remote thì phiên agent chưa
-    fetch không được dùng bản cũ của ref theo dõi. Fetch nhánh đầu tiên remote có; lỗi/mạng → False (fail-closed)."""
-    for ref in STAGE_MAIN_REFS:
-        branch = ref.split("/", 1)[1]
-        if _git(base, "fetch", "-q", "--no-tags", "origin", f"+refs/heads/{branch}:refs/remotes/{ref}").returncode == 0:
-            return True
-    return False
+    """Cập nhật `STAGE_MAIN_REFS` từ `origin` (AUD-SEC-625/637), không hỏi người (`fetch_env`, AUD-HAR-891); lỗi → False."""
+    env = importlib.import_module("xt_merge_actor").fetch_env(sys.modules[__name__], base)
+    specs = (f"+refs/heads/{ref.split('/', 1)[1]}:refs/remotes/{ref}" for ref in STAGE_MAIN_REFS)
+    return any(_git(base, "fetch", "-q", "--no-tags", "origin", spec, env=env).returncode == 0 for spec in specs)
 
 
 def _main_key_is(base: Path, key: str, value: str, fresh: bool = False) -> bool:

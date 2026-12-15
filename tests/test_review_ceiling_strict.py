@@ -16,6 +16,7 @@ import types
 import unittest
 import unittest.mock
 import zipfile
+import zlib
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -91,6 +92,45 @@ class AtCeilingStrictTest(unittest.TestCase):
             with self.subTest(model=model):
                 self.assertFalse(self.ok(model), model)
                 self.assertFalse(self.ok(model, "xhigh"), model)
+
+    def test_routed_and_bedrock_ids_are_at_ceiling(self):
+        """AUD-HAR-842: ID khai trung thực qua Bedrock/bộ định tuyến không bị từ chối oan; nhà cung cấp sai vẫn từ chối."""
+        for model in (
+            "us.anthropic.claude-opus-5-5-v1:0",
+            "anthropic.claude-opus-5-5-20261101-v1:0",
+            "global.anthropic.claude-opus-5-5",
+            "openrouter/anthropic/claude-opus-5-5",
+            "claude-opus-5.5",
+            "us-gov.anthropic.claude-opus-5-5-v1:0",
+            "apac.anthropic.claude-opus-5-5",
+            "global.openai.gpt-6.2-sol",  # vùng đóng + nhà cung cấp của họ gpt
+            "openai.gpt-6.2-sol",  # không vùng: `openai.` đọc là nhà cung cấp, đúng nhà cung cấp của họ
+        ):
+            with self.subTest(model=model):
+                self.assertTrue(self.ok(model), model)
+        for model in (
+            "us.openai.claude-opus-5-5-v1:0",
+            "us.anthropic.claude-opus-4-1-v1:0",
+            "x/us.anthropic.claude-opus-5-5",
+            "openrouter/openai/claude-opus-5-5",
+            "anthropic.magnum-opus-72b",
+            # Review lát F: vùng Bedrock chỉ theo danh sách đóng — từ 2–6 chữ bất kỳ (tên họ) không phải vùng.
+            "haiku.anthropic.claude-opus-5-5",
+            "sonnet.anthropic.claude-opus-5-5",
+            "mythos.anthropic.opus",
+            "a.anthropic.claude-opus-5-5",
+            "us_gov.anthropic.claude-opus-5-5",
+            # Đoạn nhà cung cấp rỗng (`//`) không phải "không có nhà cung cấp".
+            "openai//claude-opus-5-5",
+            "anthropic//claude-opus-5-5",
+            "anthropic//gpt-6.2-sol",
+            "evil//gpt-6.2-sol",
+            # `openai.` là nhà cung cấp, không phải vùng: nhà cung cấp sai vẫn từ chối.
+            "global.anthropic.gpt-6.2-sol",
+            "openai.claude-opus-5-5",
+        ):
+            with self.subTest(model=model):
+                self.assertFalse(self.ok(model), model)
 
     def test_every_valid_variant_from_the_table_is_still_at_ceiling(self):
         """Đối chứng: tên `top-1` sinh từ bảng và mọi biến thể đều vào trần ở cả `high` và `xhigh`."""
@@ -272,6 +312,10 @@ class ArtifactTableTest(unittest.TestCase):
         broken = self.tmp / "broken.pyz"
         broken.write_bytes(b"not a zip")
         self.assertIs(xt_tiers.load(broken), xt_tiers.EMPTY)
+        for exc in (zlib.error("bad"), NotImplementedError("method"), RuntimeError("encrypted")):  # AUD-HAR-842 (2)
+            with self.subTest(exc=type(exc).__name__):
+                with unittest.mock.patch.object(zipfile.ZipFile, "read", side_effect=exc):
+                    self.assertIs(xt_tiers.load(good), xt_tiers.EMPTY)
         self.assertEqual(xt_pack.TABLE_MEMBER, "/".join(xt_tiers.TABLE_REL))
 
 

@@ -468,12 +468,16 @@ class MergeDecisionTest(unittest.TestCase):
         u2 = commit("u2")
         self.assertEqual(xt.local_merge_conflicts("u1", u1, u2, "7", d), ["tên có dấu.txt"])  # -z: không quote bát phân
         missing = "0" * 39 + "1"
-        with unittest.mock.patch.object(xt, "_git", wraps=xt._git) as g:
-            self.assertIsNone(
-                xt.local_merge_conflicts("base", base_bad, missing, "7", d)
-            )  # fetch (không có origin) hỏng
+        clean = {k: v for k, v in os.environ.items() if k not in ("GIT_SSH_COMMAND", "GIT_SSH")}
+        with unittest.mock.patch.dict(os.environ, clean, clear=True):
+            with unittest.mock.patch.object(xt, "_git", wraps=xt._git) as g:
+                self.assertIsNone(
+                    xt.local_merge_conflicts("base", base_bad, missing, "7", d)
+                )  # fetch (không có origin) hỏng
         fetches = [c for c in g.call_args_list if c.args[1] == "fetch"]
         self.assertEqual(fetches[0].args[1:], ("fetch", "-q", "--no-tags", "origin", "base", "refs/pull/7/head"))
+        env = fetches[0].kwargs["env"]  # AUD-HAR-891: ssh batch như `xt_merge_actor.fetch_env`
+        self.assertEqual((env["GIT_TERMINAL_PROMPT"], env["GIT_SSH_COMMAND"]), ("0", "ssh -o BatchMode=yes"))
         self.assertIsNone(xt.local_merge_conflicts("", base_bad, missing, "", d))  # không biết lấy ở đâu → không fetch
         with unittest.mock.patch.object(xt, "_git") as g:  # fetch xong mà commit vẫn thiếu → None
             g.side_effect = lambda *a, **k: subprocess.CompletedProcess(a, 0 if a[1] == "fetch" else 128, "", "")
@@ -489,7 +493,9 @@ class MergeDecisionTest(unittest.TestCase):
 
         with unittest.mock.patch.object(xt, "_git", side_effect=fetch_then_ok):
             self.assertEqual(xt.local_merge_conflicts("base", base_bad, missing, "7", d), [])
-        self.assertEqual(seen, ["cat-file", "cat-file", "rev-parse", "fetch", "cat-file", "cat-file", "merge-tree"])
+        self.assertEqual(
+            seen, ["cat-file", "cat-file", "rev-parse", "config", "fetch", "cat-file", "cat-file", "merge-tree"]
+        )
         old_git = subprocess.CompletedProcess([], 129, "", "unknown option")  # git cũ: không có --write-tree
         with unittest.mock.patch.object(xt, "_git") as g:
             g.side_effect = lambda *a, **k: (
@@ -1109,12 +1115,13 @@ class MergeConfigTest(unittest.TestCase):
                 f"{repo}/compare/old...{FakeGh.SHA}?per_page=1": json.dumps({"merge_base_commit": {"sha": "mb"}}),
                 f"{repo}/contents/xt.yaml?ref=mb": enc("merge_actor: steward\nlint: x\n"),
                 f"{repo}/contents/xt.yaml?ref={FakeGh.SHA}": enc("lint: x\nmerge_actor: steward\n"),
-                f"{repo}/contents/xt.yaml?ref=rel/1.x": enc(tip_text),
+                f"{repo}/contents/xt.yaml?ref=refs/heads/rel/1.x": enc(tip_text),  # tên đủ (AUD-HAR-807)
             }
             gh = FakeGh(pull={"base": {"sha": "old", "ref": "rel/1.x"}}, raw=raw)
             with self.subTest(tip=tip_text), gh.patch():
                 self.assertEqual(bool(xt._pr_rest("7")["files"][0].get("hard_key")), hard)
-                self.assertTrue([p for p in gh.paths() if p.endswith("/contents/xt.yaml?ref=rel/1.x")])
+                self.assertTrue([p for p in gh.paths() if p.endswith("/contents/xt.yaml?ref=refs/heads/rel/1.x")])
+        self.assertIn("rebase lên nhánh đích", xt.HARD_KEY_REASON)  # AUD-HAR-807: PR tách trước khi siết
 
     def test_pr_rest_hard_keys_and_grants_at_target_tip(self):
         """AUD-HAR-808 (probe_move/probe_delete/probe_grant): PR chỉ dời dòng `stage_approval: agent` hay dòng grant (đáy =
@@ -1140,7 +1147,7 @@ class MergeConfigTest(unittest.TestCase):
                 f"{repo}/contents/{path}?ref={FakeGh.SHA}": enc(
                     ("x: 1\n" if path == "xt.yaml" else "x\n") + line, path
                 ),
-                f"{repo}/contents/{path}?ref=main": enc(tip_text, path),
+                f"{repo}/contents/{path}?ref=refs/heads/main": enc(tip_text, path),
             }
             gh = FakeGh(pull={"base": {"sha": "old", "ref": "main"}}, raw=raw)
             with self.subTest(path=path, tip=tip_text), gh.patch():
