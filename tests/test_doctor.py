@@ -1333,7 +1333,7 @@ class DoctorOrchestrationTest(DoctorCase):
         subprocess.run([*git, "status", "--porcelain"], check=True, capture_output=True)  # base là repo git
         self.write(".claude/settings.local.json", "{}")
         gi = self.base / ".gitignore"
-        for text in (".claude/\n", ".claude/*\n", ".claude/**\n", "*.local.*\n", "﻿.claude/settings.local.json\n"):
+        for text in (".claude/\n", ".claude/*\n", ".claude/**\n", "*.local.*\n", "\ufeff.claude/settings.local.json\n"):
             with self.subTest(text=text):
                 gi.write_text(text, encoding="utf-8")
                 self.assertEqual(self.orch(), [])

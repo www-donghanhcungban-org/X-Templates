@@ -368,7 +368,7 @@ class CliTest(Case):
         self.assertEqual((code, "phải là object" in err), (1, True))
         code, _, err = self.run_cli("pilot", None)
         self.assertEqual((code, "chưa đạt" in err), (1, True))
-        code, _, err = self.run_cli("tag-drill", "﻿{}")
+        code, _, err = self.run_cli("tag-drill", "\ufeff{}")
         self.assertEqual(code, 1)
 
     def test_default_fetch_is_read_only_gh_get(self):

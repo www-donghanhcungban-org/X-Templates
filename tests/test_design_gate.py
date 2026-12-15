@@ -41,12 +41,12 @@ def submit(sha=SHA, evidence="docs/m.png", digest=PNG):
 # Review vòng 2 PR #845: ký tự mà `str.splitlines()` coi là ngắt dòng còn markdown thì không (U+2028/2029, VT, FF, NEL)
 # từng giấu dòng khai thứ hai trong cùng dòng markdown — bản trước (tách bằng `splitlines()`) khoá, bản tách markdown mở.
 SPLIT_DECLARATIONS = (
-    "# Site - Duyệt thiết kế: khách\n",
+    "# Site\u2028- Duyệt thiết kế: khách\n",
     "Stack: Node\x0b- Duyệt thiết kế: khách\n",
     "Stack: Node\x0c- Duyệt thiết kế: khách\n",
     "Stack: Node\x85- Duyệt thiết kế: khách\n",
-    "Stack: Node - Duyệt thiết kế: khách\n",
-    "- Duyệt thiết kế: không - Duyệt thiết kế: có\n",
+    "Stack: Node\u2029- Duyệt thiết kế: khách\n",
+    "- Duyệt thiết kế: không\u2028- Duyệt thiết kế: có\n",
     "- Duyệt thiết kế: không\x0b- Duyệt thiết kế:\n",
 )
 
@@ -202,9 +202,9 @@ class DesignDeclareTest(TmpRepoCase):
             "| Duyệt thiết kế: khách |\n",
             "| Duyệt thiết kế | khách |\n",
             "- Duyệt thiết kế: khách\n",  # NBSP trong nhãn
-            "﻿Duyệt thiết kế: khách\n",  # BOM đầu tệp
-            "​- Duyệt thiết kế: khách\n",  # ZWSP
-            "- Duyệt thiết​kế: khách\n",
+            "\ufeffDuyệt thiết kế: khách\n",  # BOM đầu tệp
+            "\u200b- Duyệt thiết kế: khách\n",  # ZWSP
+            "- Duyệt thiết\u200bkế: khách\n",
             "_Duyệt thiết kế:_ khách\n",
             "## Duyệt thiết kế: khách\n",
             "- [x] Duyệt thiết kế: khách\n",
@@ -318,19 +318,19 @@ class DesignDeclareTest(TmpRepoCase):
         for text in SPLIT_DECLARATIONS:
             with self.subTest(text=text):
                 self.assertTrue(self.declare(text)[0])
-        for sep in (" ", " ", "\x85", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e"):
+        for sep in ("\u2028", "\u2029", "\x85", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e"):
             with self.subTest(sep=repr(sep)):
                 self.assertEqual(self.declare(f"- Duyệt thiết kế:{sep}không\n")[0], True)  # đoạn đầu: giá trị rỗng
                 self.assertEqual(self.declare(f"- Duyệt thiết kế: không{sep}- Duyệt thiết kế: không\n"), (False, ""))
                 self.assertEqual(self.declare(f"Stack{sep}- Duyệt thiết kế: không\n"), (False, ""))
-        client, note = self.declare("```\nx - Duyệt thiết kế: khách\n```\n")
+        client, note = self.declare("```\nx\u2028- Duyệt thiết kế: khách\n```\n")
         self.assertEqual((client, "trong code fence vẫn tính" in note), (True, True))
-        self.assertEqual(self.declare("```\nx - Duyệt thiết kế: không\n```\n"), (False, ""))  # rào giấu `không`
+        self.assertEqual(self.declare("```\nx\u2028- Duyệt thiết kế: không\n```\n"), (False, ""))  # rào giấu `không`
 
     def test_lines_split_at_newlines(self):
         """Review PR #845: dòng markdown tách ở `\\r\\n`/`\\r`/`\\n` — `không<U+2028>khách` cũng là một dòng có chữ
         `khách`; rào nhận trên dòng gốc (ký tự vô hình trước ``` → không là rào)."""
-        for sep in (" ", " ", "\x85", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e"):
+        for sep in ("\u2028", "\u2029", "\x85", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e"):
             with self.subTest(sep=repr(sep)):
                 client, note = self.declare(f"- Duyệt thiết kế: không{sep}khách\n")
                 self.assertTrue(client)
@@ -339,7 +339,7 @@ class DesignDeclareTest(TmpRepoCase):
             with self.subTest(text=text):
                 self.assertEqual(self.declare(text)[0], "khách\r" in text)
         line = "- Duyệt thiết kế: khách\n"
-        for text in ("​```\n" + line + "​```\n", "x ```\n" + line + "x ```\n"):
+        for text in ("\u200b```\n" + line + "\u200b```\n", "x\u2028```\n" + line + "x\u2028```\n"):
             with self.subTest(text=text):
                 self.assertEqual(self.declare(text), (True, ""))  # không phải rào → dòng thường, không ghi chú
 
@@ -376,7 +376,7 @@ class DesignDeclareTest(TmpRepoCase):
             "   ```\n" + line + "``` \t\n",
             "```\n" + line + "```\n",
             "~~~\n```\n" + line + "~~~\n",
-            "﻿```\n" + line + "```\n",
+            "\ufeff```\n" + line + "```\n",
             "```Duyệt thiết kế: khách\n```\n",  # info string của rào mở cũng trong rào
             # (a) rào mở trong mục danh sách quên đóng, cuối tệp có code block bình thường
             "- Build:\n  ```bash\n  npm run build\n" + line + "\n## Lệnh\n```bash\nnpm test\n```\n",

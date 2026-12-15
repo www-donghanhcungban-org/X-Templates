@@ -102,9 +102,9 @@ REJECT = {
     "mô tả xuống dòng": ({"description": "a\nb"}, "điều khiển"),
     "mô tả tab": ({"description": "a\tb"}, "điều khiển"),
     "mô tả NUL": ({"description": "a\x00b"}, "điều khiển"),
-    "mô tả bidi": ({"description": "abc‮def"}, "điều khiển"),
-    "mô tả zero-width": ({"description": "a​b"}, "điều khiển"),
-    "mô tả line separator": ({"description": "a b"}, "điều khiển"),
+    "mô tả bidi": ({"description": "abc\u202edef"}, "điều khiển"),
+    "mô tả zero-width": ({"description": "a\u200bb"}, "điều khiển"),
+    "mô tả line separator": ({"description": "a\u2028b"}, "điều khiển"),
     "mô tả surrogate lẻ": ({"description": "a\ud800b"}, "điều khiển"),
     "mô tả NFD": ({"description": unicodedata.normalize("NFD", "Dự án")}, "NFC"),
     "mô tả số điện thoại": ({"description": "gọi 0912 345 678"}, "dãy số dài"),
