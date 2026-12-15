@@ -161,7 +161,8 @@ class KiemRegexTest(unittest.TestCase):
             if tag in ln
         }
 
-    def test_base_sec_010_catches_every_non_loopback_publish(self) -> None:
+    def test_sec_infra_028_catches_every_non_loopback_publish(self) -> None:
+        """Vế Docker của `BASE-SEC-010` có nhà ở `SEC-INFRA-028` (AUD-DOC-154); lệnh Kiểm chạy trên fixture."""
         (self.root / "docker-compose.yml").write_text(
             "services:\n  web:\n    ports:\n"
             '      - "127.0.0.1:8080:80"  # OK\n'
@@ -195,7 +196,7 @@ class KiemRegexTest(unittest.TestCase):
             "docker run \\\n  -p 127.0.0.1:9092:90 \\\n  -p [::1]:9093:90 \\\n  img OK\n",
             encoding="utf-8",
         )
-        got = self.flagged("BASE-SEC-010")
+        got = self.flagged("SEC-INFRA-028")
         self.assertTrue(got)
         self.assertEqual(got & self.marked("OK"), set())
         self.assertEqual(got, self.marked("BAD"))
