@@ -1408,6 +1408,14 @@
    "ids": [
     "AUD-CODE-071"
    ]
+  },
+  {
+   "reason": "T-5629/T-5630: công cụ kiểm của khung (`static-check` quét thư mục/motion/ac-trace, `verify-render`) và đường canary của `xt_deploy.py` không phải quyết định cho/chặn của guard, PR, rollup hay review. Gate: `python3 -m unittest tests.test_static_check tests.test_check_motion tests.test_check_ac_trace tests.test_verify_render tests.test_deploy_canary`.",
+   "ids": [
+    "AUD-A11Y-015",
+    "AUD-CODE-085",
+    "AUD-HAR-1052"
+   ]
   }
  ]
 }
