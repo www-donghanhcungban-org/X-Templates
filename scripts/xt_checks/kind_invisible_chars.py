@@ -2,12 +2,17 @@
 tệp văn bản do git theo dõi — mã đọc trên màn hình khác mã chạy. Thư mục nêu ra (mặc định `.`) được liệt kê bằng
 `git ls-files -z`, không đi cây: tệp chưa theo dõi hay bị `.gitignore` không bị quét, tệp theo dõi ở thư mục ẩn vẫn bị quét;
 thư mục ngoài repo git (hay máy không có git) → `CheckError`, mã thoát 2 (QA-STATIC-021). Tệp nêu đích danh được quét dù
-không theo dõi. Bỏ tệp nhị phân (có byte NUL hoặc không giải được UTF-8), liên kết tượng trưng và mục không phải tệp thường.
-`INV000` tệp theo dõi không đọc được hay quá `MAX_SCAN`, `INV001` điều khiển bidi, `INV002` ký tự vô hình/định dạng,
-`INV003` khối Tag. BOM U+FEFF ở đầu tệp được phép (BOM của Windows), ở chỗ khác là `INV002`. Ngoại lệ chỉ qua tệp JSON
-`--opt allow=TỆP` (xem lại được trong diff, không có chú thích tắt theo dòng): mảng `{"path": glob, "codepoints":
-["U+200D"], "reason": "…"}`; `path` khớp theo đoạn (`PurePosixPath.full_match`, `**` phủ thư mục con); thiếu lý do hay
-điểm mã ngoài danh sách quét → `CheckError`. Test cần các ký tự này viết dạng escape (`"\\u202e"`), không ghi ký tự thật."""
+không theo dõi. Bỏ liên kết tượng trưng, mục không phải tệp thường và tệp nhị phân — chỉ khi có NUL trong `SNIFF` byte đầu
+(như git), xét TRƯỚC giới hạn kích thước. Tệp có BOM UTF-16 (FF FE / FE FF) giải bằng UTF-16; còn lại giải UTF-8 với
+`errors="replace"` (byte lạ thành U+FFFD, ký tự bidi quanh đó vẫn bị quét — một byte lạ không làm tệp lọt cổng).
+`INV000` tệp theo dõi không đọc được, quá `MAX_SCAN` hay UTF-16 hỏng, `INV001` điều khiển bidi, `INV002` ký tự vô hình/định
+dạng, `INV003` khối Tag. BOM U+FEFF ở đầu tệp được phép (BOM của Windows), ở chỗ khác là `INV002`. Cột đếm theo điểm mã,
+từ 1; dòng 1 tính cả BOM. Ngoại lệ có lý do qua tệp JSON `--opt allow=TỆP` (xem lại được trong diff, không có chú thích
+tắt theo dòng): mảng `{"path": glob, "codepoints": ["U+200D"], "reason": "…"}`; `path` khớp theo đoạn
+(`PurePosixPath.full_match`, `**` phủ thư mục con), so với đường dẫn theo đối số dòng lệnh; thiếu lý do hay điểm mã ngoài
+danh sách quét → `CheckError`. `--opt ignore=INV001,…` tắt CẢ mã lỗi trên mọi tệp, không cần lý do — chỉ dùng tạm.
+Chưa quét U+3164/U+115F/U+1160/U+FFA0 (Hangul filler) và variation selectors — danh sách mở rộng cần D-NNN.
+Test cần các ký tự này viết dạng escape (`"\\u202e"`), không ghi ký tự thật."""
 
 from __future__ import annotations
 
@@ -26,6 +31,8 @@ HELP = "ký tự bidi/vô hình (Trojan Source) trong mọi tệp văn bản git
 SUFFIXES: tuple[str, ...] = ()
 OPTS = ("allow", "ignore")
 MAX_SCAN = 64 * 1024 * 1024
+SNIFF = 8000  # đúng ngưỡng git (`FIRST_FEW_BYTES` của `buffer_is_binary`): NUL sau đó git vẫn diff như văn bản
+UTF16 = {b"\xff\xfe": "utf-16-le", b"\xfe\xff": "utf-16-be"}
 BOM = 0xFEFF
 BIDI = frozenset([0x061C, 0x200E, 0x200F, *range(0x202A, 0x202F), *range(0x2066, 0x206A)])
 INVISIBLE = frozenset(
@@ -139,14 +146,24 @@ def check(files: list[Path], opts: dict[str, str]) -> list[Finding]:
     found: list[Finding] = []
     for path in files:
         data = _read_prefix(path, MAX_SCAN + 1)
-        if data is None or len(data) > MAX_SCAN:
-            found.append(Finding(str(path), 0, "INV000", "không đọc được hoặc quá lớn — chưa kiểm ký tự ẩn"))
-            continue
-        if b"\0" in data:
-            continue
-        try:
-            text = data.decode("utf-8")
-        except UnicodeDecodeError:
+        codec = UTF16.get(data[:2]) if data is not None else None
+        if data is not None and codec is None and b"\0" in data[:SNIFF]:
+            continue  # nhị phân như git; xét trước kích thước để tệp nhị phân lớn không bị báo INV000 oan
+        text = _decode(data, codec)
+        if text is None:
+            found.append(
+                Finding(str(path), 0, "INV000", "không đọc được, quá lớn hoặc UTF-16 hỏng — chưa kiểm ký tự ẩn")
+            )
             continue
         found += _scan(path, text, allow)
     return [f for f in found if f.code not in ignore]
+
+
+def _decode(data: bytes | None, codec: str | None) -> str | None:
+    """UTF-16 (theo BOM, giữ BOM làm U+FEFF ở cột 1) giải chặt, hỏng → None; UTF-8 thay byte lạ bằng U+FFFD."""
+    if data is None or len(data) > MAX_SCAN:
+        return None
+    try:
+        return data.decode(codec or "utf-8", errors="strict" if codec else "replace")
+    except UnicodeDecodeError:
+        return None

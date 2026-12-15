@@ -93,15 +93,47 @@ class InvisibleCharsTest(unittest.TestCase):
             [(2, "INV002", "cột 1: U+FEFF ZERO WIDTH NO-BREAK SPACE"), (2, "INV002")], [found[0], found[1][:2]]
         )
 
-    def test_binary_files_are_skipped(self) -> None:
+    def codes(self, data: bytes, name: str = "a.c") -> list[tuple[int, str]]:
+        return [(line, code) for line, code, _ in self.scan(data, name=name)]
+
+    def test_binary_means_nul_within_git_sniff_window(self) -> None:
         self.assertEqual(self.scan(b"PNG\x00" + RLO.encode("utf-8"), name="a.png"), [])
-        self.assertEqual(self.scan(b"\xff\xfe" + RLO.encode("utf-16-le"), name="u16.txt"), [])
+        pad = b"x" * 7999  # viết số cứng (ngưỡng 8000 của git), không đọc inv.SNIFF: đổi ngưỡng thì test đỏ
+        self.assertEqual(self.codes(pad + b"\x00" + RLO.encode("utf-8")), [])  # NUL ở byte cuối cửa sổ: nhị phân
+        trojan = pad + b"x\x00\n" + RLO.encode("utf-8") + b"\n"  # NUL ngay sau cửa sổ: git vẫn coi là văn bản
+        self.assertEqual(self.codes(trojan), [(2, "INV001")])
+
+    def test_stray_byte_does_not_hide_trojan_source(self) -> None:
+        evil_c = b"/* \xff */\nif (x != 'user" + RLO.encode("utf-8") + b"') {}\n"
+        found = self.scan(evil_c, name="evil.c")
+        self.assertEqual([(2, "INV001", "cột 15: U+202E RIGHT-TO-LEFT OVERRIDE")], found)
+        evil_js = b"// \xe2\x80\nx = '" + RLO.encode("utf-8") + b"'\n"  # chuỗi UTF-8 cụt ngay trước ký tự bidi
+        self.assertEqual(self.codes(evil_js, name="evil.js"), [(2, "INV001")])
+
+    def test_utf16_with_bom_is_decoded_and_scanned(self) -> None:
+        body = "x = 1\r\n$a = 'b" + RLO + "'\r\n"
+        for codec, bom in (("utf-16-le", b"\xff\xfe"), ("utf-16-be", b"\xfe\xff")):
+            with self.subTest(codec):
+                found = self.scan(bom + body.encode(codec), name="evil.ps1")
+                self.assertEqual([(2, "INV001", "cột 8: U+202E RIGHT-TO-LEFT OVERRIDE")], found)
+        found = self.scan(b"\xff\xfe" + (ZWSP + "a").encode("utf-16-le"), name="u16.txt")  # BOM chiếm cột 1
+        self.assertEqual([(1, "INV002", "cột 2: U+200B ZERO WIDTH SPACE")], found)
+
+    def test_broken_utf16_is_reported_not_skipped(self) -> None:
+        for data in (b"\xff\xfex\x00y", b"\xff\xfe\x00\xd8x\x00"):  # lẻ byte; nửa cặp thay thế
+            with self.subTest(data=data):
+                self.assertEqual(self.codes(data, name="u16.txt"), [(0, "INV000")])
 
     def test_unreadable_or_oversized_file_is_reported(self) -> None:
         missing = inv.check([self.base / "gone.txt"], {})
         self.assertEqual([(0, "INV000")], [(f.line, f.code) for f in missing])
         with mock.patch.object(inv, "MAX_SCAN", 3):
             self.assertEqual([(0, "INV000")], [(line, code) for line, code, _ in self.scan("abcd")])
+
+    def test_large_binary_is_skipped_before_size_limit(self) -> None:
+        with mock.patch.object(inv, "MAX_SCAN", 16):
+            self.assertEqual(self.codes(b"\x00" * 64, name="model.bin"), [])
+            self.assertEqual(self.codes(b"\xff\xfe" + b"a\x00" * 16, name="big16.txt"), [(0, "INV000")])
 
     def test_ignore_option_drops_one_code(self) -> None:
         text = "a" + RLO + ZWSP + "\n"
