@@ -1,6 +1,6 @@
 """Loại `ac-trace` (WF-SDD-003, WF-SDD-008): mỗi tiêu chí chấp nhận `AC-<số>` định nghĩa trong spec phải được ít nhất một test nhắc
 (tên test, docstring, chú thích). Mã trực tiếp hoặc trong dấu backtick ở đầu dòng spec là định nghĩa. Các dấu `-`, `*`, `#`,
-`|` và khoảng trắng có thể đứng trước mã. `ACT000` báo thư mục test không đọc được, `ACT001` báo AC thiếu test, `ACT002`
+`|` và khoảng trắng có thể đứng trước mã. `ACT000` báo thư mục test không có hay không quét được (kèm lý do, vd liên kết tượng trưng bên trong), `ACT001` báo AC thiếu test, `ACT002`
 báo test nhắc AC lạ và `ACT003` báo AC định nghĩa hai nơi. Tuỳ chọn gồm `--opt tests=<thư mục>` và `--opt test_suffixes=.py,.go,…`."""
 
 from __future__ import annotations
@@ -43,12 +43,12 @@ def _definitions(files: list[Path]) -> tuple[dict[str, tuple[str, int]], list[Fi
 def check(files: list[Path], opts: dict[str, str]) -> list[Finding]:
     folder = opts.get("tests", "tests")
     suffixes = tuple(s.strip().lower() for s in opts.get("test_suffixes", TEST_SUFFIXES).split(",") if s.strip())
+    if not Path(folder).is_dir():
+        return [Finding(folder, 0, "ACT000", "thư mục test không có hoặc không phải thư mục")]
     try:
-        tests = collect([folder], suffixes) if Path(folder).is_dir() else None
-    except CheckError:
-        tests = None
-    if tests is None:
-        return [Finding(folder, 0, "ACT000", "thư mục test không có hoặc không đọc được")]
+        tests = collect([folder], suffixes)
+    except CheckError as error:  # nêu lý do thật (liên kết, quyền…), không quy hết về "không có thư mục"
+        return [Finding(folder, 0, "ACT000", f"không quét được thư mục test: {error}")]
     defined, found = _definitions(files)
     mentioned: set[str] = set()
     for path in tests:

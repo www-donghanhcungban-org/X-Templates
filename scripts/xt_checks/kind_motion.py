@@ -2,9 +2,11 @@
 `prefers-reduced-motion`, không chớp quá 3 lần/giây và dừng được. Quét bằng regex (heuristic: bỏ chú thích `/* */`, không
 phân tích @import, biến `var()`, hay khai báo trải nhiều tệp). Báo: `MOT001` `transition: all`; `MOT002` tệp có chuyển động
 nhưng không có khối `@media (prefers-reduced-motion: reduce)` (một phát hiện ở dòng chuyển động đầu tiên); `MOT003` hoạt ảnh
-`infinite` có thời lượng < 0,34 giây (từng hoạt ảnh trong danh sách phẩy; `infinite` ở shorthand hay ở
-`animation-iteration-count` riêng; thời lượng đọc từ `animation-duration` cùng khối quy tắc, không có thì mốc thời gian đầu
-của mục tương ứng trong shorthand `animation:`, trước hay sau `infinite`; đơn vị s, ms — AUD-A11Y-012); `MOT004` hoạt ảnh `infinite` mà tệp không có `animation-play-state`. Bỏ một mã cho
+`infinite` có thời lượng < 0,34 giây (từng hoạt ảnh của khối quy tắc: số hoạt ảnh theo danh sách tên hay shorthand, số lần
+lặp và thời lượng thứ i theo `animation-iteration-count`/`animation-duration` hay mục thứ i của shorthand `animation:` —
+khai báo sau thắng, danh sách ngắn lặp vòng như CSS; thời lượng là mốc thời gian đầu của mục, trước hay sau `infinite`;
+từ khoá và đơn vị s, ms không phân biệt hoa thường — AUD-A11Y-012); `MOT004` hoạt ảnh `infinite` mà tệp không có
+`animation-play-state`. Bỏ một mã cho
 một dòng bằng `/* xt-allow: MOT00N */`; `--opt ignore=MOT002,…` bỏ mã toàn cục."""
 
 from __future__ import annotations
@@ -30,10 +32,12 @@ MOTION = re.compile(
     r"@keyframes\b|(?<![\w-])(?:-[a-z]+-)?(?:(?:animation|transition)[\w-]*+|view-transition-name)\s*:", re.IGNORECASE
 )
 REDUCED = re.compile(r"@media[^{]{0,300}prefers-reduced-motion\s*:\s*reduce")
-ANIMATION = re.compile(r"\banimation(?P<count>-iteration-count)?\s*:(?P<value>[^;}]{0,300})")
-INFINITE = re.compile(r"\binfinite\b")
-DURATION = re.compile(r"\banimation-duration\s*:([^;}]{0,300})")
-TIME = re.compile(r"(?<![\w.-])(\d++(?:\.\d++)?|\.\d++)(ms|s)\b")
+ANIMATION = re.compile(r"\banimation(?:-iteration-count)?\s*:(?P<value>[^;}]{0,300})")
+# Từ khoá CSS không phân biệt hoa thường; tên hoạt ảnh như `infinite-fade` không phải số lần lặp.
+INFINITE = re.compile(r"(?<![\w-])infinite(?![\w-])", re.IGNORECASE)
+# Khai báo quyết định từng hoạt ảnh của khối, theo thứ tự xuất hiện (cái sau thắng; shorthand đặt lại cả ba longhand).
+DECLARATION = re.compile(r"\banimation(?P<prop>-name|-duration|-iteration-count)?\s*:(?P<value>[^;}]{0,300})")
+TIME = re.compile(r"(?<![\w.-])(\d++(?:\.\d++)?|\.\d++)(ms|s)\b", re.IGNORECASE)
 
 
 def _blank_comments(text: str) -> str:
@@ -53,7 +57,7 @@ def _blank_comments(text: str) -> str:
 
 def _seconds(match: re.Match[str]) -> float:
     value = float(match.group(1))
-    return value / 1000 if match.group(2) == "ms" else value
+    return value / 1000 if match.group(2).lower() == "ms" else value
 
 
 def _block(clean: str, hit: re.Match[str]) -> str:
@@ -82,16 +86,22 @@ def _first_time(item: str) -> float | None:
     return _seconds(found) if found else None
 
 
-def _durations(block: str, hit: re.Match[str]) -> list[float | None]:
-    """Thời lượng từng hoạt ảnh: `animation-duration` của khối nếu có, không thì shorthand `animation:` (chính `hit` hoặc
-    shorthand cùng khối khi `hit` là `animation-iteration-count` khai báo riêng)."""
-    declared = DURATION.search(block)
-    if declared:
-        return [_first_time(item) for item in _items(declared.group(1))]
-    shorthand = (
-        hit if hit["count"] is None else next((m for m in ANIMATION.finditer(block) if m["count"] is None), None)
-    )
-    return [_first_time(item) for item in _items(shorthand["value"])] if shorthand else []
+def _animations(block: str) -> tuple[int, list[float | None], list[bool]]:
+    """Số hoạt ảnh, thời lượng và cờ lặp vô hạn của khối, đọc theo thứ tự khai báo như cascade CSS: khai báo sau thắng,
+    shorthand `animation:` đặt lại tên, thời lượng và số lần lặp. Số hoạt ảnh là độ dài danh sách tên (`animation-name` hay
+    số mục shorthand); khối không khai tên thì lấy danh sách longhand dài nhất (tên có thể ở quy tắc khác)."""
+    names: list[str] | None = None
+    durations: list[float | None] = []
+    loops: list[bool] = []
+    for declaration in DECLARATION.finditer(block):
+        items, prop = _items(declaration["value"]), declaration["prop"]
+        if prop is None or prop == "-name":
+            names = items
+        if prop is None or prop == "-duration":
+            durations = [_first_time(item) for item in items]
+        if prop is None or prop == "-iteration-count":
+            loops = [INFINITE.search(item) is not None for item in items]
+    return (len(names) if names is not None else max(len(durations), len(loops))), durations, loops
 
 
 def _looping(clean: str) -> list[re.Match[str]]:
@@ -100,11 +110,12 @@ def _looping(clean: str) -> list[re.Match[str]]:
 
 
 def _too_fast(clean: str, hit: re.Match[str]) -> bool:
-    """Có hoạt ảnh lặp vô hạn nào thời lượng < `MIN_SECONDS` (AUD-A11Y-012): mục thứ i của danh sách lặp ghép với thời
-    lượng thứ i (danh sách ngắn hơn lặp vòng như CSS)."""
-    durations = _durations(_block(clean, hit), hit)
-    loops = [i for i, item in enumerate(_items(hit["value"])) if INFINITE.search(item)]
-    picked = [durations[i % len(durations)] for i in loops] if durations else []
+    """Có hoạt ảnh lặp vô hạn nào thời lượng < `MIN_SECONDS` (AUD-A11Y-012): hoạt ảnh thứ i lấy số lần lặp và thời lượng
+    thứ i (danh sách ngắn hơn số hoạt ảnh lặp vòng như CSS, nên một `infinite` áp cho mọi hoạt ảnh)."""
+    count, durations, loops = _animations(_block(clean, hit))
+    if not durations or not loops:
+        return False
+    picked = [durations[i % len(durations)] for i in range(count) if loops[i % len(loops)]]
     return any(seconds is not None and seconds < MIN_SECONDS for seconds in picked)
 
 

@@ -657,18 +657,25 @@ test('generated text of ::before/::after in an overflowing clip is UNMEASURED, n
       '#counter::before { content: counter(item) " generated counter label that is wider"; }' +
       '#faded::before { content: "Generated label that is wider than the box"; opacity: 0; }' +
       '#absent::before { content: "Generated label that is wider than the box"; display: none; }' +
-      '#short::before { content: "Ok"; }',
+      '#short::before { content: "Ok"; }' +
+      // Chuỗi chỉ có khoảng trắng (clearfix) không có chữ để cắt; có nét vẽ thì vẫn là nội dung giả không đo được.
+      '#clearfix::before, #clearfix::after { content: " "; display: table; }' +
+      '#space-paint::before { content: "  "; display: block; width: 240px; height: 16px; background-color: #143; }' +
+      '.wide { width: 400px; height: 8px; }',
     markup: '<div class="clip" id="before"></div><div class="clip" id="after"><span></span></div>' +
       '<div class="clip" id="contents"></div><div class="clip" id="counter"></div>' +
-      '<div class="clip" id="faded"></div><div class="clip" id="absent"></div><div class="clip" id="short"></div>',
+      '<div class="clip" id="faded"></div><div class="clip" id="absent"></div><div class="clip" id="short"></div>' +
+      '<div class="clip" id="clearfix">Fits<div class="wide"></div></div><div class="clip" id="space-paint"></div>',
   }));
   const advice = await sample.run(['--widths', '320']);
   status(advice, 0);
   const diagnostics = advice.stdout.split('\n').filter((line) => line.includes('check=reflow'));
-  assert.equal(diagnostics.length, 4, advice.stdout);
+  assert.equal(diagnostics.length, 5, advice.stdout);
   for (const id of ['before', 'after', 'contents', 'counter']) {
     assert.match(advice.stdout, new RegExp(`^UNMEASURED .*check=reflow element="#${id}" — chữ sinh bởi ::before/::after`, 'm'));
   }
+  assert.match(advice.stdout, /^UNMEASURED .*check=reflow element="#space-paint" — .*nội dung giả/m);
+  assert.doesNotMatch(advice.stdout, /check=reflow element="#clearfix"/);
   status(await sample.run(['--strict', '--widths', '320']), 1);
   const cut = await fixture(t, page({
     css: '#mixed { width: 120px; overflow: hidden; white-space: nowrap; } #mixed::before { content: "Generated"; }',

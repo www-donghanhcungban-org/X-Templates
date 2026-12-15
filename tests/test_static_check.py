@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import sys
 import tempfile
 import types
@@ -132,12 +133,62 @@ class RegistryTest(TmpTest):
         with self.assertRaisesRegex(xt_checks.CheckError, "ld: liên kết tượng trưng"):
             xt_checks.collect([tree], (".md",))
 
+    def lock(self, folder: Path, mode: int) -> None:
+        """Đổi quyền THẬT của thư mục (trả lại ở `addCleanup` để thư mục tạm xoá được); root bỏ qua quyền nên không tái hiện."""
+        if os.geteuid() == 0:
+            self.skipTest("root bỏ qua quyền thư mục — không tái hiện được")
+        folder.chmod(mode)
+        self.addCleanup(folder.chmod, 0o755)
+
     def test_collect_refuses_unreadable_directory_found_while_walking(self):
-        self.put("tree/sub/a.md", "x")
-        denied = PermissionError(13, "Permission denied", str(self.base / "tree" / "sub"))
-        with unittest.mock.patch.object(xt_checks.os, "scandir", side_effect=denied):
-            with self.assertRaisesRegex(xt_checks.CheckError, "sub: không đọc được thư mục"):
-                xt_checks.collect([str(self.base / "tree")], (".md",))
+        # Lỗi xảy ra ở thư mục CON thật (chmod 000), thư mục gốc vẫn liệt kê được.
+        self.put("tree/a.md", "x")
+        self.put("tree/sub/b.md", "x")
+        self.lock(self.base / "tree" / "sub", 0o000)
+        with self.assertRaisesRegex(xt_checks.CheckError, "sub: không đọc được thư mục"):
+            xt_checks.collect([str(self.base / "tree")], (".md",))
+
+    def test_collect_refuses_listable_directory_without_search_permission(self):
+        # Rà độc lập 3.43.0 🟠: thư mục 644 liệt kê được tên tệp nhưng `lstat` con báo EACCES — không phải "0 tệp, đạt".
+        self.put("data/kh.md", "x")
+        self.put("data/skip.bin", "x")
+        self.lock(self.base / "data", 0o644)
+        with self.assertRaisesRegex(xt_checks.CheckError, "kh.md: không đọc được"):
+            xt_checks.collect([str(self.base)], (".md",))
+        self.assertEqual(xt_checks.collect([str(self.base)], (".txt",)), [])  # đuôi không khớp: không cần lstat
+        rc, _, err = run_cli("nfc", str(self.base))
+        self.assertEqual(rc, 2)
+        self.assertIn("không đọc được", err)
+
+    def test_collect_skips_entries_that_vanish_while_walking_but_not_the_root(self):
+        # Đua với tiến trình khác: thư mục con hay tệp biến mất sau khi cha đã liệt kê thì bỏ qua như không có.
+        keep = self.put("tree/a.md", "x")
+        self.put("tree/gone/b.md", "x")
+        real_scandir = os.scandir
+
+        def vanishing(path="."):
+            if Path(path).name == "gone":
+                (Path(path) / "b.md").unlink()
+                Path(path).rmdir()
+            return real_scandir(path)
+
+        with unittest.mock.patch.object(xt_checks.os, "scandir", side_effect=vanishing):
+            self.assertEqual(xt_checks.collect([str(self.base / "tree")], (".md",)), [keep])
+        self.put("tree/late.md", "x")
+        real_lstat = os.lstat
+
+        def late(path, *args, **kwargs):
+            if Path(path).name == "late.md":
+                raise FileNotFoundError(2, "No such file or directory", str(path))
+            return real_lstat(path, *args, **kwargs)
+
+        with unittest.mock.patch.object(xt_checks.os, "lstat", side_effect=late):
+            self.assertEqual(xt_checks.collect([str(self.base / "tree")], (".md",)), [keep])
+        root = str(self.base / "tree")
+        gone_root = FileNotFoundError(2, "No such file or directory", root)
+        with unittest.mock.patch.object(xt_checks.os, "scandir", side_effect=gone_root):
+            with self.assertRaisesRegex(xt_checks.CheckError, "tree: không đọc được thư mục"):
+                xt_checks.collect([root], (".md",))
 
     def test_cli_exits_2_on_link_found_while_walking(self):
         real = self.put("data/real/kh.md", "x")

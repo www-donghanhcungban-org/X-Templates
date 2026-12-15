@@ -384,7 +384,7 @@ const findReflow = (path, limit) => {
   };
   const stroke = (width, style, color) => parseFloat(width) > 0 && !['none', 'hidden'].includes(style) && paints(color);
   // `pseudo-text`: chữ sinh bởi `content` khác rỗng không có trong Range của DOM nên không đo được vết cắt (AUD-A11Y-013).
-  // `pseudo`: nội dung giả rỗng có nét vẽ. Cả hai báo UNMEASURED; chữ DOM bị cắt (`cut`) vẫn được ưu tiên.
+  // `pseudo`: nội dung giả rỗng (hay chỉ khoảng trắng) có nét vẽ. Cả hai báo UNMEASURED; chữ DOM bị cắt (`cut`) vẫn được ưu tiên.
   const pseudoKind = (el) => {
     for (const pseudo of ['::before', '::after']) {
       const style = getComputedStyle(el, pseudo);
@@ -392,7 +392,8 @@ const findReflow = (path, limit) => {
           style.visibility !== 'visible' || Number(style.opacity) === 0) continue;
       // Pseudo có thể đặt visibility:visible khi chủ của nó dùng visibility:hidden.
       if (!shown(el, false)) return null;
-      if (style.content !== '""') return 'pseudo-text';
+      // Chuỗi chỉ có khoảng trắng (clearfix `content: " "`) không có chữ để cắt: xét như rỗng, chỉ còn nét vẽ.
+      if (!/^(["'])\s*\1$/.test(style.content)) return 'pseudo-text';
       if (style.display === 'contents') continue;
       const shadowColors = style.boxShadow.match(colorFunctions) ?? [];
       if (paints(style.backgroundColor) || backgroundImageMayPaint(style.backgroundImage) || shadowColors.some(paints) ||

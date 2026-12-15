@@ -91,6 +91,39 @@ class MotionTest(unittest.TestCase):
             with self.subTest(rule=rule):
                 self.assertEqual(self.codes(rule + "\n" + tail), [])
 
+    def test_animation_count_follows_names_and_cascade(self) -> None:
+        # Rà độc lập 3.43.0: số hoạt ảnh theo danh sách tên/shorthand, một `infinite` áp cho mọi hoạt ảnh (lặp vòng),
+        # khai báo sau thắng và shorthand đặt lại longhand đứng trước.
+        tail = STOP + REDUCED
+        for rule in (
+            ".a { animation: spin 2s, blink 0.1s; animation-iteration-count: infinite; }",
+            ".a { animation-name: spin, blink; animation-duration: 2s, 0.1s; animation-iteration-count: infinite; }",
+            ".a { animation-duration: var(--d); animation: blink 0.1s infinite; }",
+            ".a { animation-duration: 2s; animation: blink 0.1s infinite; }",
+            ".a { animation: slow 2s; animation: blink 0.1s; animation-iteration-count: infinite; }",
+            ".a { animation-name: x; animation-duration: 0.1s; animation-iteration-count: infinite; }",
+        ):
+            with self.subTest(rule=rule):
+                self.assertEqual(self.codes(rule + "\n" + tail), [(1, "MOT003")])
+        for rule in (
+            ".a { animation-name: spin; animation-duration: 2s, 0.1s; animation-iteration-count: infinite; }",
+            ".a { animation: blink 0.1s infinite; animation-duration: var(--d); }",
+            ".a { animation: blink 0.1s infinite; animation-iteration-count: 1; }",
+            ".a { animation-name: x; animation-iteration-count: infinite; }",
+        ):
+            with self.subTest(rule=rule):
+                self.assertEqual(self.codes(rule + "\n" + tail), [])
+
+    def test_infinite_keyword_is_a_whole_case_insensitive_word(self) -> None:
+        tail = STOP + REDUCED
+        self.assertEqual(self.codes(".a { animation: infinite-fade 0.2s ease-out; }\n" + REDUCED), [])
+        self.assertEqual(self.codes(".a { animation: fade-infinite 0.2s; }\n" + REDUCED), [])
+        self.assertEqual(self.codes(".a { animation: infinite-scroll 20s linear infinite; }\n" + tail), [])
+        for rule in (".a { animation: blink 0.1S INFINITE; }", ".a { animation: blink 100MS Infinite; }"):
+            with self.subTest(rule=rule):
+                self.assertEqual(self.codes(rule + "\n" + tail), [(1, "MOT003")])
+        self.assertEqual(self.codes(".a { animation: blink 340MS INFINITE; }\n" + tail), [])
+
     def test_unterminated_block_and_no_stop(self) -> None:
         self.assertEqual(self.codes(".a { animation: x 1s infinite", ignore="MOT002"), [(1, "MOT004")])
         self.assertEqual(self.codes(".a { animation: x 1s infinite; }\n" + REDUCED), [(1, "MOT004")])
