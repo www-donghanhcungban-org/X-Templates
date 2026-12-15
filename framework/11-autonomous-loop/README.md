@@ -99,7 +99,7 @@ template và `AGENTS.md` chỉ tóm tắt và liên kết, không chép bảng/n
     smoke: `stage-submit` để trình bản dev, audit tổng thể ở pha hoàn thiện. Lỗi đã biết theo sổ vẫn cần xử lý. Ở dự án khác,
     `audit` → rà delta (lần đầu full), `replan` → gom 🔴/🟠 và MUST vào PLAN kế, giữ ID chờ người. `blocked`/`budget` → báo lý do.
 17. **Pha 3 — hoàn thiện** (`/complete`, ADR-0046; dự án đã `harden` chạy luật này từ bước 12): PR đặt `delivery_phase: harden`
-    → `PLAN-harden-<ngày>.md` từ sổ audit → bước 9–15 hết việc → cổng ký: audit delta + nợ review, FAIL → lặp (ADR-0080) → `<XT> release-check` không NO-GO → người ký
+    → `PLAN-harden-<ngày>.md` từ sổ audit → bước 9–15 hết việc → cổng ký: audit delta + nợ review, FAIL → lặp (ADR-0080) → `<XT> release-check` không NO-GO (kèm ba hàng cổng production `migration_check`/`acceptance`/`rollback` của `xt.yaml`, ADR-0062: không hàng nào được N/A khi chưa có lý do người ký) → người ký
     `GO-NO-GO.md`. Agent chỉ ký khi đã bật `release_signoff: agent` và đủ điều kiện ADR-0074.
 
 ## Lệnh thật

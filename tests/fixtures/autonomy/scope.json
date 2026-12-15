@@ -1376,6 +1376,13 @@
    "ids": [
     "AUD-HAR-1046"
    ]
+  },
+  {
+   "reason": "T-5624: sàn runtime CPython 3.13 ở `BLUEPRINT.md` `BASE-DEP-003` (Kiểm `>= (3, 13)`) và cấu hình ruff `py313` (cờ lặp ở `xt.yaml` đã bỏ) là cấu hình/tài liệu của repo khung, không phải quyết định cho/chặn của guard, PR, rollup hay review. Gate: `python3 scripts/xt.py blueprint-status BLUEPRINT.md --strict` và `python3 -m ruff format --check scripts tests .claude/hooks`; job `compat-py313` của CI giữ sàn 3.13 bằng bộ test.",
+   "ids": [
+    "AUD-CI-043",
+    "AUD-DEP-038"
+   ]
   }
  ]
 }
