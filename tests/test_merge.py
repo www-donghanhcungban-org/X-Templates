@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import xt
+import xt_rethink
 import xt_checks_rank
 import xt_merge_actor
 from nonet import no_base_fetch
@@ -2458,9 +2459,34 @@ class PrNextCliTest(unittest.TestCase):
         self.assertIn("✗ PR #7 đã dùng 1/1 lần `pr rethink` (xt.yaml max_rethink, ADR-0061)", err)
         self.assertEqual(xt.read_reviews(self.base)["7"]["rethinks"], [other])
         full: list[int] = []
-        fn = xt._rethink_append({"decision": "D-006"}, 0, full)  # cap 0 (không trần/PR cắt bản): luôn ghi
+        fn = xt_rethink.append({"decision": "D-006"}, 0, full)  # cap 0 (không trần/PR cắt bản): luôn ghi
         self.assertEqual(len(fn({"rethinks": [other, other]})["rethinks"]), 3)
         self.assertEqual(full, [])
+
+    def test_rethink_cap_error_names_stricter_base_branch(self):
+        """AUD-HAR-176: cây ghi `max_rethink: 3` mà nhánh đích khoá 1 → thông báo hết trần nêu nguồn trần thực dùng (cả kiểm
+        ngoài khoá và kiểm lại trong khoá), không chỉ "xt.yaml max_rethink" làm người đọc cây thấy 3 mà bị chặn ở 1."""
+        commit_base_xt(self.base, "merge_autonomy: L3\nmax_rethink: 1\n", "merge_autonomy: L3\nmax_rethink: 3\n")
+        source = "(max_rethink ở origin/main là 1 < cây làm việc 3 — dùng 1, ADR-0061)"
+        run_main("pr", "reviewed", "--pr", "7", "--head", "d" * 40, "--blocking")
+        run_main("pr", "reviewed", "--pr", "7", "--head", self.head, "--blocking")
+        self.decisions(self.base, f"### D-005 · {self.soon(2)} · PR #7 quá trần review: tách PR?")
+        other = {"decision": "D-004", "at": self.soon(1)}
+        real = xt._rethink_problem
+
+        def racing(*args: object) -> object:
+            xt.update_reviews(self.base, "7", lambda r: {**r, "rethinks": [*xt._rec_rethinks(r), other]})
+            return real(*args)
+
+        with unittest.mock.patch.object(xt, "_rethink_problem", side_effect=racing):
+            rc, _, err = self.rethink("D-005")
+        self.assertEqual(rc, 2)
+        self.assertIn(f"✗ PR #7 đã dùng 1/1 lần `pr rethink` {source}", err)  # trong khoá
+        old = {"decision": "D-003", "at": "2026-01-01T00:00:00+00:00"}  # trước mọi review: `pr next` vẫn `debt`
+        xt.update_reviews(self.base, "7", lambda r: {**r, "rethinks": [old]})
+        rc, _, err = self.rethink("D-005")
+        self.assertEqual(rc, 2)
+        self.assertIn(f"✗ PR #7 đã dùng 1/1 lần `pr rethink` {source}", err)  # ngoài khoá, trước D-NNN
 
     def test_rethink_decision_must_follow_every_unclean_review(self):
         """Review #298 lượt 2: quyết định ghi GIỮA hai review chưa sạch (cũ hơn review cuối) không mở được trần; một D-NNN

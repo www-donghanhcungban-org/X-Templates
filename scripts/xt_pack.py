@@ -54,6 +54,7 @@ ARTIFACT_SCRIPTS = (
     "xt_policy_types.py",
     "xt_review_ceiling.py",
     "xt_review_claim.py",
+    "xt_rethink.py",
     "xt_tiers.py",
     "xt_slice.py",
     "xt_worker.py",

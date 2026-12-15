@@ -140,6 +140,7 @@ from typing import (
 
 if TYPE_CHECKING:
     from xt_merge_intent import RepoTarget
+    from xt_rethink import Limit
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 DEFAULT_FRAMEWORK = (SCRIPT_DIR.parent / "framework").resolve()
@@ -17284,12 +17285,17 @@ def max_rethink_error(keys: Dict[str, str]) -> Optional[str]:
 
 
 def pr_rethink_cap(base: Path, pr: Dict[str, Any]) -> int:
-    """Trần `max_rethink` CHẶT hơn giữa cây làm việc và xt.yaml đã commit ở nhánh đích của PR (như `merge_autonomy_level`):
-    sửa tại chỗ chỉ siết được, nới (kể cả `0` = không trần) phải qua PR đã merge (review #380). `0` là lỏng nhất."""
-    work = rethink_cap(_xt_keys(base))
-    committed = rethink_cap(_committed_xt_keys(base, _pr_policy_ref(base, pr.get("baseRefName"))))
-    caps = [c for c in (work, committed) if c > 0]
-    return min(caps) if caps else 0
+    return pr_rethink_limit(base, pr).value
+
+
+def pr_rethink_limit(base: Path, pr: Dict[str, Any]) -> "Limit":
+    """Trần `max_rethink` CHẶT hơn giữa cây và xt.yaml đã commit ở nhánh đích của PR, kèm nguồn (`xt_rethink.limit`):
+    sửa tại chỗ chỉ siết được, nới (kể cả `0` = không trần) phải qua PR đã merge (review #380)."""
+    from xt_rethink import limit
+
+    branch, work = str(pr.get("baseRefName") or "main"), rethink_cap(_xt_keys(base))
+    ck = _committed_xt_keys(base, _pr_policy_ref(base, branch))
+    return limit(work, rethink_cap(ck), branch, bool(MAX_RETHINK_RE.fullmatch(ck.get(MAX_RETHINK_KEY, ""))))
 
 
 def rethink_count(rethinks: object) -> int:
@@ -17705,8 +17711,10 @@ def pr_next(
     review: ghi nợ — ADR-0059) · rethink (hết lượt mà review cuối chưa kết luận hoặc có `review_identity` — ADR-0053; PR cắt
     bản — ADR-0059 §6) · split-or-close (như `rethink` nhưng PR đã hết trần `max_rethink` — ADR-0061) · merge (ghim head) ·
     wait. Máy không bật auto-merge của GitHub (ADR-0036)."""
+    from xt_rethink import exhausted
+
     n, head = d.get("pr", ""), str(d.get("head", ""))
-    capped = 0 < max_rethink <= rethink_count(rec.get("rethinks")) and not d.get("release")
+    capped = exhausted(max_rethink, rethink_count(rec.get("rethinks")), d.get("release"))
     reviews = [r for r in rec.get("reviews", []) if isinstance(r, dict)]
     # Từng vào làn chuẩn hoặc từng có review báo lỗi chặn → chỉ merge khi review sạch ở head, bất kể làn hiện tại (bước 3).
     gate = review_gate(d, reviews, bool(rec.get("standard_seen")))
@@ -18074,9 +18082,11 @@ def _pr_rethink(args: argparse.Namespace, base: Path) -> int:
     except PrInputError as exc:
         print(f"✗ {exc}", file=sys.stderr)
         return 2
+    from xt_rethink import append, cap_error, exhausted
+
     d, data, rec = _pr_next_state(pr, base)
-    cap = pr_rethink_cap(base, pr)
-    key, action = str(d["pr"]), pr_next(d, bool(pr.get("autoMergeRequest")), rec, cap)["action"]
+    lim = pr_rethink_limit(base, pr)
+    key, action = str(d["pr"]), pr_next(d, bool(pr.get("autoMergeRequest")), rec, lim.value)["action"]
     if action not in ("debt", "rethink"):  # ADR-0059: hết lượt → `debt` (còn 🔴 thì thêm lần sửa ở đây) hoặc `rethink`
         print(
             f"✗ `pr next` của PR #{key} là `{action}`, không phải `debt`/`rethink` — làm bước đó trước", file=sys.stderr
@@ -18085,8 +18095,8 @@ def _pr_rethink(args: argparse.Namespace, base: Path) -> int:
     rethinks = _rec_rethinks(_pr_record(data, key))
     # ADR-0061: trần theo PR, kiểm TRƯỚC D-NNN (không bắt ghi quyết định vĩnh viễn rồi mới báo hết trần — review #380);
     # PR cắt bản miễn (ADR-0059 §6)
-    if 0 < cap <= len(rethinks) and not d.get("release"):
-        print(_rethink_cap_error(key, len(rethinks), cap), file=sys.stderr)
+    if exhausted(lim.value, len(rethinks), d.get("release")):
+        print(cap_error(key, len(rethinks), lim), file=sys.stderr)
         return 2
     problem = _rethink_problem(base, args.decision, key, rec, rethinks)
     if problem:
@@ -18103,34 +18113,12 @@ def _pr_rethink(args: argparse.Namespace, base: Path) -> int:
         if not error and not extra:
             entry["head"] = head
     full: List[int] = []
-    update_reviews(base, key, _rethink_append(entry, 0 if d.get("release") else cap, full))
+    update_reviews(base, key, append(entry, 0 if d.get("release") else lim.value, full))
     if full:  # tiến trình khác đã ghi lần rethink cuối trong lúc này (AUD-CODE-040)
-        print(_rethink_cap_error(key, full[0], cap), file=sys.stderr)
+        print(cap_error(key, full[0], lim), file=sys.stderr)
         return 2
     print(f"✓ PR #{key}: mở thêm một lần sửa theo {args.decision} — sửa hết, push, chạy lại `xt.py pr next --pr {key}`")
     return 0
-
-
-def _rethink_cap_error(key: str, used: int, cap: int) -> str:
-    return (
-        f"✗ PR #{key} đã dùng {used}/{cap} lần `pr rethink` (xt.yaml {MAX_RETHINK_KEY}, ADR-0061) — tách PR nhỏ hơn hoặc"
-        " đóng, ghi sổ phần đã học; không mở thêm lượt"
-    )
-
-
-def _rethink_append(entry: Dict[str, Any], cap: int, full: List[int]) -> RecFn:
-    """`fn` cho `update_reviews`: thêm `entry` vào `rethinks[]` sau khi kiểm lại trần TRÊN sổ đọc trong khoá — kiểm ngoài
-    khoá ở `_pr_rethink` để báo sớm; hai `pr rethink` đồng thời không cùng qua trần (AUD-CODE-040). Hết trần → None (không
-    ghi), số lần đã dùng vào `full`. `cap` 0 = không trần (cả PR cắt bản)."""
-
-    def fn(rec: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-        rethinks = _rec_rethinks(rec)
-        if 0 < cap <= len(rethinks):
-            full.append(len(rethinks))
-            return None
-        return {**rec, "rethinks": [*rethinks, entry]}
-
-    return fn
 
 
 # Tên file đổi, tách bằng NUL: `-z` không bọc nháy/escape tên nào (`core.quotePath=false` vẫn bọc tên có `"`, `\` hay ký
