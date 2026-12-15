@@ -870,6 +870,38 @@ class CanaryGateTest(CanaryFixture):
         self.assertIn("smoke - -", modes)
         self.assertIn("rollback canary 100", modes)
 
+    def test_unwritable_stderr_does_not_stop_the_flow_after_the_full_shift(self):
+        # Rà độc lập 3.43.0 (F1): lệnh in cảnh báo cũng có thể lỗi (stderr đầy/đóng) — không được dừng trước
+        # smoke/quay lui, nếu không production ở 100% trên bản chưa xác nhận.
+        self.ready()
+        (self.state / "break-100").touch()
+
+        class Dead:
+            def write(self, *_a):
+                raise OSError("no space left on device")
+
+            def flush(self):
+                raise OSError("no space left on device")
+
+        def broken(*_args):
+            def fail():
+                raise OSError("disk full")
+
+            return fail
+
+        before = len(self.modes())
+        out = io.StringIO()
+        with (
+            mock.patch.object(xt_deploy, "_served_marker", broken),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(Dead()),
+        ):
+            code = xt.main(["deploy", "canary", "--env", "prod", "--json"])
+        self.assertEqual((code, json.loads(out.getvalue())["state"]), (1, "rollback_failed"))
+        modes = self.modes()[before:]
+        self.assertIn("smoke - -", modes)
+        self.assertIn("rollback canary 100", modes)
+
     def test_rollback_keeps_the_configured_percent_when_the_full_shift_failed(self):
         # Shift 100% hỏng → lưu lượng không chắc ở 100: giữ `canary_percent` như SPEC; sổ không thêm trường.
         self.ready()

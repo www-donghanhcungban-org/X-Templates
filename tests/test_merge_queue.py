@@ -242,9 +242,10 @@ class MergeQueueTests(TestCase):
         self.assertIsNone(queue.stall_minutes("٤"))
 
     def behind_merges_after_update(self):
-        """Như `_merge_blockers` thật: BEHIND đứng sau xung đột/CI/review đòi sửa (`fix`) nhưng trước check bắt buộc vắng
-        (`human`), "chưa tính mergeable" (`wait`) và mọi verdict của làn (`merge`, `review`) — nên các verdict đó của bản
-        CLEAN hoá thành `update` ở bản thô."""
+        """Mô phỏng `_merge_blockers` thật ở các nhánh liên quan: BEHIND đứng sau xung đột/CI/review đòi sửa (`fix`) nhưng
+        trước "chưa tính mergeable" (`wait`), check bắt buộc vắng (`human`) và mọi verdict của làn (`merge`, `review`) —
+        nên các verdict đó của bản CLEAN hoá thành `update` ở bản thô. `wait`/`human` ở đây là "chưa tính mergeable"/thiếu
+        check bắt buộc; CI đang chạy, `rulesUnknown` hay check không chạy đứng TRƯỚC BEHIND nên giữ verdict thô."""
 
         def evaluate(pr, refresh=True):
             d = decision(pr)
