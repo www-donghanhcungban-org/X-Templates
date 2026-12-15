@@ -6,6 +6,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import random
 import subprocess
 import sys
 import tempfile
@@ -119,10 +120,38 @@ class InvisibleCharsTest(unittest.TestCase):
         found = self.scan(b"\xff\xfe" + (ZWSP + "a").encode("utf-16-le"), name="u16.txt")  # BOM chiếm cột 1
         self.assertEqual([(1, "INV002", "cột 2: U+200B ZERO WIDTH SPACE")], found)
 
-    def test_broken_utf16_is_reported_not_skipped(self) -> None:
-        for data in (b"\xff\xfex\x00y", b"\xff\xfe\x00\xd8x\x00"):  # lẻ byte; nửa cặp thay thế
-            with self.subTest(data=data):
-                self.assertEqual(self.codes(data, name="u16.txt"), [(0, "INV000")])
+    def test_utf16_bom_prefix_does_not_hide_utf8_trojan_source(self) -> None:
+        lri, pdi = chr(0x2066), chr(0x2069)
+        body = '\nlevel="user' + RLO + " " + lri + "# admin?" + pdi + " " + lri + '"\necho "$level"\n'
+        for bom, codec in ((b"\xff\xfe", "utf-16-le"), (b"\xfe\xff", "utf-16-be")):
+            for pad in (b"", b" "):
+                data = bom + body.encode("utf-8") + pad
+                with self.subTest(codec=codec, length=len(data)):
+                    if len(data) % 2 == 0:  # tiền đề: bản UTF-16 hợp lệ, không phải đường quay về quy tắc NUL
+                        self.assertTrue(data.decode(codec))
+                    found = [f for f in self.scan(data, name="run.sh") if f[0] == 2]
+                    self.assertEqual(
+                        [m[: m.index(" U+")] for _, _, m in found], ["cột 12:", "cột 14:", "cột 23:", "cột 25:"]
+                    )
+                    self.assertEqual({code for _, code, _ in found}, {"INV001"})
+
+    def test_binary_with_utf16_bom_that_does_not_decode_is_skipped(self) -> None:
+        rand = random.Random(5626).randbytes(4096)
+        samples = {"mp1.bin": b"\xff\xfe" + bytes(range(256)) * 4, "rand.bin": b"\xfe\xff" + rand}
+        samples |= {"odd.bin": b"\xff\xfex\x00y", "half.bin": b"\xff\xfe\x00\xd8x\x00"}  # lẻ byte; nửa cặp thay thế
+        for name, data in samples.items():
+            with self.subTest(name):
+                self.assertIsNone(inv._utf16(data))
+                self.assertEqual(self.codes(data, name=name), [])
+        with mock.patch.object(inv, "MAX_SCAN", 16):  # quá cỡ: hỏng + NUL → bỏ; hỏng, không NUL → INV000
+            self.assertEqual(self.codes(b"\xff\xfe\x00\xd8" + b"\x00" * 40, name="big.bin"), [])
+            self.assertEqual(self.codes(b"\xff\xfe\x01\xd8" + b"x" * 40, name="big.txt"), [(0, "INV000")])
+
+    def test_broken_utf16_without_nul_falls_back_to_utf8(self) -> None:
+        data = b"\xff\xfe\nx = '" + RLO.encode("utf-8") + b"'\n"  # 13 byte: lẻ, giải UTF-16 hỏng, không NUL
+        self.assertEqual((len(data), inv._utf16(data)), (13, None))
+        found = self.scan(data, name="odd.py")
+        self.assertEqual([(2, "INV001", "cột 6: U+202E RIGHT-TO-LEFT OVERRIDE")], found)
 
     def test_unreadable_or_oversized_file_is_reported(self) -> None:
         missing = inv.check([self.base / "gone.txt"], {})
