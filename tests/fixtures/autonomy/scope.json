@@ -1383,6 +1383,14 @@
     "AUD-CI-043",
     "AUD-DEP-038"
    ]
+  },
+  {
+   "reason": "T-5626: lệnh quét `static-check invisible-chars` (nhận tệp có byte lạ/UTF-16) và luật văn xuôi `BASE-GATE-021`, `SEC-WEB-029` là công cụ quét/tài liệu của khung, không phải quyết định cho/chặn của guard, PR, rollup hay review. Gate: `python3 -m unittest tests.test_check_invisible_chars` và `python3 scripts/xt.py validate`.",
+   "ids": [
+    "AUD-DOC-341",
+    "AUD-SEC-1024",
+    "AUD-SEC-1025"
+   ]
   }
  ]
 }
