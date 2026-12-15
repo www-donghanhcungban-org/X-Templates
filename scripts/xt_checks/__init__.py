@@ -150,16 +150,30 @@ def _sniffed(sniff: Callable[[str], bool], path: Path) -> bool:
     return head is None or sniff(head)
 
 
+def _walk_error(error: OSError) -> None:
+    """`onerror` của `os.walk`: thư mục con không đọc được là lỗi dùng (exit 2), không bỏ im lặng (AUD-HAR-597)."""
+    raise CheckError(f"{error.filename}: không đọc được thư mục ({error.strerror})")
+
+
+def _refuse_link(path: Path) -> None:
+    """Liên kết tượng trưng gặp khi quét là lỗi dùng như khi nêu đích danh (AUD-HAR-597): không theo, không bỏ im lặng."""
+    if path.is_symlink():
+        raise CheckError(f"{path}: liên kết tượng trưng — từ chối")
+
+
 def _walk(folder: Path, suffixes: tuple[str, ...], only: frozenset[str] | None = None) -> list[Path]:
     found: list[Path] = []
-    for here, dirs, names in os.walk(folder, followlinks=False):
-        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not Path(here, d).is_symlink())
+    for here, dirs, names in os.walk(folder, onerror=_walk_error, followlinks=False):
+        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
+        for name in dirs:
+            _refuse_link(Path(here, name))
         for name in sorted(names):
             path = Path(here, name)
             if (suffixes and path.suffix.lower() not in suffixes) or (only is not None and name not in only):
                 continue
+            _refuse_link(path)
             try:
-                regular = stat.S_ISREG(os.lstat(path).st_mode)  # lstat: liên kết và FIFO/thiết bị bị bỏ, không mở chúng
+                regular = stat.S_ISREG(os.lstat(path).st_mode)  # lstat: FIFO/thiết bị bị bỏ, không mở chúng
             except OSError:  # tệp biến mất giữa lúc liệt kê và lúc kiểm (đua với tiến trình khác)
                 continue
             if regular:
@@ -175,8 +189,8 @@ def collect(
 ) -> list[Path]:
     """Tệp cần kiểm theo thứ tự ổn định: tệp nêu đích danh (bất kể đuôi, tên) và tệp trong thư mục có đuôi khớp. Khi quét
     thư mục, `names` (nếu có) chỉ giữ tệp đúng tên (`llms-txt` không kiểm mọi `.txt`), `sniff` (nếu có) giữ lại tệp mang
-    dấu hiệu đúng định dạng — nên `sbom` không báo mọi `.json` của repo (rà #776). Liên kết tượng trưng hoặc đường dẫn
-    không có → `CheckError` (không âm thầm bỏ qua đích người dùng đã nêu)."""
+    dấu hiệu đúng định dạng — nên `sbom` không báo mọi `.json` của repo (rà #776). Liên kết tượng trưng (nêu đích danh hay
+    gặp khi quét), thư mục con không đọc được hoặc đường dẫn không có → `CheckError` (không âm thầm bỏ qua, AUD-HAR-597)."""
     out: list[Path] = []
     for raw in paths:
         path = Path(raw)

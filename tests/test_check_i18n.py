@@ -251,8 +251,17 @@ class IcuTest(Base):
         self.assertEqual([f.code for f in found], ["LOC003"])
         self.assertIn("a: ICU hỏng", found[0].message)
 
-    def test_broken_icu_in_source_does_not_add_param_noise(self) -> None:
-        self.assertEqual(self.codes({"a": "{n"}, {"a": "{m}"}), [])
+    def test_broken_icu_in_source_is_reported_once_on_the_source(self) -> None:
+        # AUD-CODE-072: nguồn hỏng tắt LOC004 của khoá đó, nên chính nguồn phải bị báo LOC003 (không lọt exit 0).
+        found = self.run_check({"a": "Hello {name", "b": "{n}", "c": 1}, {"a": "Xin chao", "b": "{n}"}, {"a": "{m}"})
+        self.assertEqual(
+            [(Path(f.path).name, f.code) for f in found],
+            [("en.json", "LOC003"), ("t0.json", "LOC001"), ("t1.json", "LOC001"), ("t1.json", "LOC006")],
+        )
+        self.assertIn("a: ICU hỏng ở nguồn", found[0].message)
+        self.assertEqual(self.codes({"a": "{n"}, {"a": "{n"}, ignore="LOC003"), [])
+        source = {f"k{i:02d}": "{" for i in range(25)}
+        self.assertEqual(len(self.run_check(source)), 21)  # cùng trần mỗi khoá như đích; không cần tệp đích
 
     def test_per_key_findings_are_capped(self) -> None:
         source = {f"k{i:02d}": "x" for i in range(25)}
@@ -423,7 +432,9 @@ class LinearTimeTest(Base):
         def work(n: int) -> None:
             src = self.big_catalog(n)
             tgt = {f"k{i}": "w {x}" for i in range(0, n, 2)}
-            kind_i18n._compare(Path("t.json"), src, tgt, 0.0, {})
+            cache: dict[str, tuple[str, frozenset[str]]] = {}
+            kind_i18n._source_icu(Path("en.json"), src, cache)
+            kind_i18n._compare(Path("t.json"), src, tgt, 0.0, cache)
 
         work(200000)
         assert_not_quadratic(self, work, 50000)

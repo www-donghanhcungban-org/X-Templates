@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -385,6 +386,25 @@ class AcceptanceLockTest(unittest.TestCase):
         lock.report_identities(f"<testsuites>{suites}</testsuites>".encode(), {self.case})
         with self.assertRaisesRegex(ValueError, "namespace"):
             lock.report_identities(b'<testsuite xmlns:sample="urn:sample"/>', {self.case})
+
+    def test_junit_testcase_properties_from_record_property(self):
+        # AUD-CODE-073: pytest `record_property` ghi `<properties>` trong `<testcase>`; ca vẫn đếm, kết quả giữ nguyên.
+        props = '<properties><property name="ac" value="AC-1"/><property name="n" value="2"/></properties>'
+        xml = (
+            f'<testsuite><testcase file="{self.case}" name="a">{props}</testcase>'
+            f'<testcase file="{self.case}" name="b">{props}<failure/></testcase></testsuite>'
+        )
+        identities, failed = lock.report_identities(xml.encode(), {self.case})
+        self.assertEqual(len(identities[self.case]), 2)
+        self.assertEqual(failed, {self.case})
+        self.assertEqual(lock._case_outcome(ET.fromstring(f"<testcase>{props}<failure/></testcase>")), "failure")
+        for body in (
+            '<properties><property name="x"><failure/></property></properties>',
+            "<properties><failure/></properties>",
+            "<properties><testcase/></properties>",
+        ):
+            with self.subTest(body=body), self.assertRaisesRegex(ValueError, "mâu thuẫn"):
+                lock._case_outcome(ET.fromstring(f"<testcase>{body}</testcase>"))
 
     def test_release_oversized_report(self):
         self.create()

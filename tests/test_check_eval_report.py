@@ -216,6 +216,84 @@ class EvalReportTests(unittest.TestCase):
         self.report["counts"]["pass"] = 2
         self.assert_code("EVR001")
 
+    # AUD-TEST-159: mỗi luật dưới đây có một ca chỉ chính nó làm đỏ (thông điệp đúng luật) và một ca biên xanh, để đột
+    # biến bỏ hay nới riêng luật đó bị bắt — các luật khác không che.
+    def spread(self, *statuses, infra_excluded=True):
+        """Báo cáo bốn ca một lần thử (`c0`..`c3`) với trạng thái cho trước; chính sách khớp, không ca critical."""
+        ids = [f"c{index}" for index in range(len(statuses))]
+        first = self.report["cases"][0]
+        cases = [dict(first, id=name, cluster=name, status=status) for name, status in zip(ids, statuses)]
+        confirmation = {"confirmed": True, "reason": "network", "evidence_sha256": "e" * 64}
+        for case in cases:
+            if case["status"] == "infra_failure":
+                case["infra_confirmation"] = dict(confirmation)
+        counts = dict.fromkeys(kind_eval_report.STATUSES, 0)
+        for status in statuses:
+            counts[status] += 1
+        counts.update(total=len(cases), eligible=len(cases) - counts["infra_failure"])
+        self.report.update(cases=cases, counts=counts)
+        exclusions = [
+            {"id": c["id"], "attempt": 1, "reason": "network", "evidence_sha256": "e" * 64}
+            for c in cases
+            if c["status"] == "infra_failure" and infra_excluded
+        ]
+        self.policy.update(
+            case_ids=ids, critical_ids=[], clusters={name: name for name in ids}, infra_exclusions=exclusions
+        )
+
+    def test_min_success_rate_alone(self):
+        self.spread("pass", "pass", "pass", "fail")
+        self.policy.update(min_success_rate=0.75, max_infra_rate=0)
+        self.assertEqual(self.gate()[0], [])
+        self.policy["min_success_rate"] = 0.76
+        self.assertEqual(self.gate()[0], [("EVR001", "quality threshold")])
+
+    def test_max_infra_rate_alone(self):
+        self.spread("pass", "pass", "pass", "infra_failure")
+        self.policy.update(min_success_rate=1, max_infra_rate=0.25)
+        self.assertEqual(self.gate()[0], [])
+        self.policy["max_infra_rate"] = 0.24
+        self.assertEqual(self.gate()[0], [("EVR001", "quality threshold")])
+
+    def test_cache_must_match_policy_alone(self):
+        self.report["execution"]["cache"] = "provider"
+        self.assertEqual(self.gate()[0], [("EVR001", "claim/execution")])
+        self.policy["cache"] = "provider"
+        self.assertEqual(self.gate()[0], [])
+
+    def test_attempts_per_case_must_match_policy_alone(self):
+        self.report["execution"]["attempts_per_case"] = 2
+        self.assertEqual(self.gate()[0], [("EVR001", "claim/execution")])
+        self.policy["attempts_per_case"] = 2
+        self.spread("pass")
+        second = dict(self.report["cases"][0], attempt=2)
+        self.report["cases"].append(second)
+        self.report["counts"].update(total=2, eligible=2, **{"pass": 2})
+        self.assertEqual(self.gate()[0], [])
+
+    def test_duplicate_case_pair_alone(self):
+        # Hai bản ghi cùng (id, attempt) mà đếm vẫn khớp: không luật nào khác bắt (manifest chỉ so số lượng và miền).
+        self.spread("pass", "pass")
+        self.report["cases"][1] = dict(self.report["cases"][0])
+        self.assertEqual(evaluate(self.report)[0], [("EVR000", "duplicate case")])
+        self.assertEqual(self.gate()[0], [("EVR000", "duplicate case")])
+
+    def test_duplicate_infra_exclusion_alone(self):
+        self.spread("pass", "infra_failure")
+        self.policy.update(min_success_rate=1, max_infra_rate=0.5)
+        self.assertEqual(self.gate()[0], [])
+        self.policy["infra_exclusions"].append(dict(self.policy["infra_exclusions"][0]))
+        self.assertEqual(self.gate()[0], [("EVR000", "duplicate exclusion")])
+
+    def test_each_unusable_status_alone(self):
+        for status in ("error", "unscored", "skipped"):
+            with self.subTest(status=status):
+                self.spread("pass", "pass", "pass", status)
+                self.policy.update(min_success_rate=0.75, max_infra_rate=0)
+                self.assertEqual(self.gate()[0], [("EVR001", "unusable result")])
+        self.spread("pass", "pass", "pass", "fail")
+        self.assertEqual(self.gate()[0], [])
+
     def test_read_and_wrapper(self):
         opts = {"mode": "gate", "policy": str(FIXTURES / "policy.json"), "revision": REVISION, "at": AT}
         self.assertEqual(check_report([FIXTURES / "report.json"], opts).findings, [])

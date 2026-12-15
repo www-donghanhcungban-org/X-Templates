@@ -115,11 +115,36 @@ class RegistryTest(TmpTest):
         with self.assertRaisesRegex(xt_checks.CheckError, "không thấy"):
             xt_checks.collect([str(self.base / "absent")], ())
 
-    def test_collect_skips_links_found_while_walking(self):
+    def test_collect_refuses_links_found_while_walking(self):
+        # AUD-HAR-597: liên kết gặp khi quét thư mục là lỗi dùng (exit 2) như khi nêu đích danh, không bỏ im lặng.
         real = self.put("tree/a.md", "x")
+        tree = str(self.base / "tree")
+        (self.base / "tree" / "l.txt").symlink_to(real)  # đuôi không khớp: không phải đích của loại, không chặn
+        (self.base / "tree" / "node_modules").mkdir()
+        (self.base / "tree" / "node_modules" / "m.md").symlink_to(real)  # thư mục bỏ qua: không vào
+        (self.base / "tree" / "node_modules" / "ld").symlink_to(real.parent, target_is_directory=True)
+        self.assertEqual(xt_checks.collect([tree], (".md",)), [real])
         (self.base / "tree" / "l.md").symlink_to(real)
+        with self.assertRaisesRegex(xt_checks.CheckError, "l.md: liên kết tượng trưng"):
+            xt_checks.collect([tree], (".md",))
+        (self.base / "tree" / "l.md").unlink()
         (self.base / "tree" / "ld").symlink_to(self.base / "tree", target_is_directory=True)
-        self.assertEqual(xt_checks.collect([str(self.base / "tree")], (".md",)), [real])
+        with self.assertRaisesRegex(xt_checks.CheckError, "ld: liên kết tượng trưng"):
+            xt_checks.collect([tree], (".md",))
+
+    def test_collect_refuses_unreadable_directory_found_while_walking(self):
+        self.put("tree/sub/a.md", "x")
+        denied = PermissionError(13, "Permission denied", str(self.base / "tree" / "sub"))
+        with unittest.mock.patch.object(xt_checks.os, "scandir", side_effect=denied):
+            with self.assertRaisesRegex(xt_checks.CheckError, "sub: không đọc được thư mục"):
+                xt_checks.collect([str(self.base / "tree")], (".md",))
+
+    def test_cli_exits_2_on_link_found_while_walking(self):
+        real = self.put("data/real/kh.md", "x")
+        (self.base / "data" / "kh.md").symlink_to(real)
+        rc, _, err = run_cli("nfc", str(self.base / "data"))
+        self.assertEqual(rc, 2)
+        self.assertIn("liên kết tượng trưng", err)
 
     def test_run_sorts_findings(self):
         self.put("b.md", NFD + "\n")

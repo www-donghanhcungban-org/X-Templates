@@ -65,6 +65,32 @@ class MotionTest(unittest.TestCase):
         self.assertEqual(self.codes(short + tail), [(3, "MOT003")])
         self.assertEqual(self.codes(".a { animation: x infinite; }\n" + tail), [])
 
+    def test_short_infinite_anywhere_in_shorthand_or_split_count(self) -> None:
+        # AUD-A11Y-012 (WCAG 2.3.1): thời lượng sau `infinite`, nhiều hoạt ảnh trong shorthand, số lần lặp khai báo riêng.
+        tail = STOP + REDUCED
+        for rule in (
+            ".a { animation: blink infinite 0.1s; }",
+            ".a { animation: spin 2s linear, blink 0.1s steps(2, end) infinite; }",
+            ".a { animation: blink infinite 100ms 2s; }",  # thời lượng là mốc thời gian đầu, độ trễ sau đó
+            ".a { animation: blink 0.1s; animation-iteration-count: infinite; }",
+            ".a { animation: spin 2s, blink 0.1s; animation-iteration-count: 1, infinite; }",
+            ".a { animation-duration: 2s, 0.1s; animation-iteration-count: 1, infinite; }",
+            ".a { animation-duration: 0.1s; animation-iteration-count: 1, infinite; }",  # danh sách lặp vòng
+        ):
+            with self.subTest(rule=rule):
+                self.assertEqual(self.codes(rule + "\n" + tail), [(1, "MOT003")])
+        for rule in (
+            ".a { animation: blink 0.1s, spin 2s infinite; }",  # hoạt ảnh nhanh không lặp vô hạn
+            ".a { animation: blink infinite 2s 0.1s; }",  # 0.1s là độ trễ
+            ".a { animation: spin 2s, blink 0.1s; animation-iteration-count: infinite, 1; }",
+            ".a { animation-duration: 2s, 0.1s; animation-iteration-count: infinite, 1; }",
+            ".a { animation-iteration-count: infinite; }",  # không biết thời lượng: không đoán
+            ".a { animation-duration: x, 2s; animation-iteration-count: 1, infinite; }",
+            ".a { animation: blink 0.1s; animation-duration: 1s; animation-iteration-count: infinite; }",
+        ):
+            with self.subTest(rule=rule):
+                self.assertEqual(self.codes(rule + "\n" + tail), [])
+
     def test_unterminated_block_and_no_stop(self) -> None:
         self.assertEqual(self.codes(".a { animation: x 1s infinite", ignore="MOT002"), [(1, "MOT004")])
         self.assertEqual(self.codes(".a { animation: x 1s infinite; }\n" + REDUCED), [(1, "MOT004")])
