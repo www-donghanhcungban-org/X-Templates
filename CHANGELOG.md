@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- T-5622 (D-859 S2; không đổi ID checklist, không đổi lệnh `xt.py`; **dự án đích:** không đổi gì, chỉ là test của repo khung): bản sao nguồn khung của `tests/test_deterministic_target.py` (`copy_source`) bỏ `.claude/worktrees/`, `.claude/settings.local.json`, `.autopilot/`, `.xt-history/`, `.venv/` — trước đây chép cả `.claude/worktrees/` (có thể hàng GB) vào `/tmp` (tmpfs) nhiều bản song song làm cổng commit hết chỗ (`ENOSPC`); đo trên cây có worktrees: 297920 KB → 14020 KB mỗi bản; thêm `SourceCopyScopeTest`.
+
 ## [3.41.0] - 2026-12-15
 
 Gồm các commit kể từ v3.40.0 (#1186…#1245): cổng ký pha harden — guard siết theo danh sách đóng (T-5607…T-5617, ADR-0166; **guard vẫn là lớp heuristic, không phải ranh giới bảo mật**, rủi ro còn lại AUD-SEC-1020 chấp nhận có hạn 2027-01-21, D-857), công cụ kỹ thuật tất định và Context Engine sửa theo audit delta ba lô (T-5601…T-5606, T-5619, T-5620), ghim phụ thuộc (#1229, #1231) và luật mới **LOOP-STOP-032**: sau mỗi 5 PR cập nhật `main` và xử lý PR đang mở trước khi làm tiếp (T-5618). **Dự án đích:** cập nhật khung (`install.py`) để nhận `AGENTS.md` mẫu có LOOP-STOP-032 và các công cụ đã sửa; không đổi ID checklist đã có.
