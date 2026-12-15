@@ -99,6 +99,8 @@ def top1_name(model: str, table: Any) -> bool:
 # ID định tuyến Bedrock: vùng tuỳ chọn theo DANH SÁCH ĐÓNG rồi nhà cung cấp, nối bằng dấu chấm
 # (`us.anthropic.claude-opus-5-5-v1:0`, `anthropic.claude-…`). Từ khác ở vị trí vùng (tên họ `haiku.`, `sonnet.`)
 # không phải vùng: đoạn đầu khi đó là nhà cung cấp và phải đúng nhà cung cấp của họ (`openai.gpt-…` hợp lệ).
+# Danh sách vùng chưa đối chiếu với tài liệu AWS hiện hành (chưa xác minh, rà độc lập 3.43.0 F2): thiếu tiền tố thật thì
+# chỉ từ chối oan (khai tên chuẩn `claude-…` vẫn qua), không bao giờ nới tên.
 _BEDROCK_RE = re.compile(r"(?:(?:us-gov|us|eu|apac|jp|au|ca|global)\.)?([a-z][a-z0-9-]*)\.")
 
 

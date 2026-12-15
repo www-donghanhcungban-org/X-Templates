@@ -2794,3 +2794,10 @@
 - Chọn: Sửa 15 hàng không chạm guard.py/ADR (công cụ static-check, verify-render, nghiệm thu, xt.py/merge/deploy/worker), đóng 2 hàng nhờ đã cắt bản, gia hạn 7 hàng cần guard.py/ADR/claude thật đến 2027-01-21
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: hàng sửa được thì đóng thật thay vì kéo nợ (nhất quán D-860); guard.py ở trần dòng nên sửa gộp một lô sau ADR nâng trần và rà độc lập (D-857); hàng cần claude thật hoặc ADR không thể đóng bằng test cục bộ. Hạn mới trùng hạn guard 2027-01-21.
 - Đường lùi: Hàng đã gia hạn: đặt lại hạn sớm hơn trong sổ; hàng đã sửa: revert PR sửa.
+
+### D-863 · 2026-12-15T15:56:57+00:00 · Cắt bản 3.43.0 ngay sau 3.42.0?
+
+- Phương án: (1) Cắt 3.43.0 (minor): hàng merge chỉ miễn kẹt khi cập nhật dẫn tới merge, trần reviewer theo danh sách vùng đóng, static-check chặn liên kết, sửa 13 hàng sổ hết hạn 2026-12-31 · (2) Chờ gom thêm lô guard.py rồi mới cắt
+- Chọn: Cắt 3.43.0 (minor): hàng merge chỉ miễn kẹt khi cập nhật dẫn tới merge, trần reviewer theo danh sách vùng đóng, static-check chặn liên kết, sửa 13 hàng sổ hết hạn 2026-12-31
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: bản sửa đổi hành vi cổng merge và static-check ở dự án đích (liên kết tượng trưng nay exit 2), nên dự án đích cần bản mới có ghi chú; hạn chấp nhận 12-31 đã xử lý; delta được rà độc lập trước khi cắt. Không chờ lô guard.py vì cần ADR nâng trần và rà riêng, đã gia hạn có chủ đến 2027-01-21.
+- Đường lùi: Không đánh thẻ: xoá PR ký chưa merge; đã gắn thẻ thì phát hành bản vá 3.43.1, không xoá thẻ.

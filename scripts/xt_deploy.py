@@ -13,7 +13,7 @@ import shutil
 import sys
 import tempfile
 from collections.abc import Mapping, Sequence
-from contextlib import AbstractContextManager
+from contextlib import AbstractContextManager, suppress
 from pathlib import Path
 from typing import Any, Callable, Protocol
 from urllib.parse import urlsplit
@@ -802,7 +802,9 @@ def _promote(core: Core, driver: Any, receipt: Doc, config: Doc, served: Callabl
         try:
             served()
         except OSError as exc:
-            print(f"⚠ không ghi được served_percent vào sổ ({exc}) — đi tiếp smoke/quay lui", file=sys.stderr)
+            # Cảnh báo chỉ là phụ: stderr hỏng/đóng (OSError, ValueError) không được dừng trước smoke/quay lui.
+            with suppress(OSError, ValueError):
+                print(f"⚠ không ghi được served_percent vào sổ ({exc}) — đi tiếp smoke/quay lui", file=sys.stderr)
         driver.canary_env = canary_mode(100)
         receipt["smoke"], receipt["served_digest"] = driver.confirm()
         if receipt["served_digest"] == driver.subject["digest"]:
