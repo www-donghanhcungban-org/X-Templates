@@ -150,33 +150,42 @@ def _sniffed(sniff: Callable[[str], bool], path: Path) -> bool:
     return head is None or sniff(head)
 
 
-def _walk_error(error: OSError) -> None:
-    """`onerror` của `os.walk`: thư mục con không đọc được là lỗi dùng (exit 2), không bỏ im lặng (AUD-HAR-597)."""
+def _walk_error(error: OSError, root: str) -> None:
+    """`onerror` của `os.walk`: thư mục con không đọc được là lỗi dùng (exit 2), không bỏ im lặng (AUD-HAR-597). Thư mục
+    con biến mất giữa lúc liệt kê và lúc vào (đua với tiến trình khác) được bỏ qua như tệp biến mất; thư mục gốc thì không."""
+    if isinstance(error, FileNotFoundError) and error.filename != root:
+        return
     raise CheckError(f"{error.filename}: không đọc được thư mục ({error.strerror})")
 
 
-def _refuse_link(path: Path) -> None:
-    """Liên kết tượng trưng gặp khi quét là lỗi dùng như khi nêu đích danh (AUD-HAR-597): không theo, không bỏ im lặng."""
-    if path.is_symlink():
+def _mode(path: Path) -> int | None:
+    """Kiểu của mục gặp khi quét qua `lstat` (không theo liên kết, không mở FIFO/thiết bị). Liên kết tượng trưng là lỗi dùng
+    như khi nêu đích danh (AUD-HAR-597). Mục biến mất giữa lúc liệt kê và lúc kiểm (đua với tiến trình khác) → None; lỗi
+    khác (vd thư mục có quyền đọc mà không có quyền duyệt `x`) → `CheckError`, không phải "0 tệp, đạt"."""
+    try:
+        mode = os.lstat(path).st_mode
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        raise CheckError(f"{path}: không đọc được ({error.strerror})") from error
+    if stat.S_ISLNK(mode):
         raise CheckError(f"{path}: liên kết tượng trưng — từ chối")
+    return mode
 
 
 def _walk(folder: Path, suffixes: tuple[str, ...], only: frozenset[str] | None = None) -> list[Path]:
     found: list[Path] = []
-    for here, dirs, names in os.walk(folder, onerror=_walk_error, followlinks=False):
+    root = os.fspath(folder)
+    for here, dirs, names in os.walk(root, onerror=lambda error: _walk_error(error, root), followlinks=False):
         dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
         for name in dirs:
-            _refuse_link(Path(here, name))
+            _mode(Path(here, name))
         for name in sorted(names):
             path = Path(here, name)
             if (suffixes and path.suffix.lower() not in suffixes) or (only is not None and name not in only):
                 continue
-            _refuse_link(path)
-            try:
-                regular = stat.S_ISREG(os.lstat(path).st_mode)  # lstat: FIFO/thiết bị bị bỏ, không mở chúng
-            except OSError:  # tệp biến mất giữa lúc liệt kê và lúc kiểm (đua với tiến trình khác)
-                continue
-            if regular:
+            mode = _mode(path)
+            if mode is not None and stat.S_ISREG(mode):
                 found.append(path)
     return found
 

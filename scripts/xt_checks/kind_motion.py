@@ -1,11 +1,10 @@
 """Loại `motion` (UX-VISUAL-001..003, UX-A11Y-015, UX-STATE-020, FE-TEST-014): chuyển động CSS phải tôn trọng
 `prefers-reduced-motion`, không chớp quá 3 lần/giây và dừng được. Quét bằng regex (heuristic: bỏ chú thích `/* */`, không
-phân tích @import, biến `var()`, hay khai báo trải nhiều tệp). Báo: `MOT001` `transition: all`; `MOT002` tệp có chuyển động
-nhưng không có khối `@media (prefers-reduced-motion: reduce)` (một phát hiện ở dòng chuyển động đầu tiên); `MOT003` hoạt ảnh
-`infinite` có thời lượng < 0,34 giây (từng hoạt ảnh trong danh sách phẩy; `infinite` ở shorthand hay ở
-`animation-iteration-count` riêng; thời lượng đọc từ `animation-duration` cùng khối quy tắc, không có thì mốc thời gian đầu
-của mục tương ứng trong shorthand `animation:`, trước hay sau `infinite`; đơn vị s, ms — AUD-A11Y-012); `MOT004` hoạt ảnh `infinite` mà tệp không có `animation-play-state`. Bỏ một mã cho
-một dòng bằng `/* xt-allow: MOT00N */`; `--opt ignore=MOT002,…` bỏ mã toàn cục."""
+phân tích @import hay khai báo trải nhiều tệp). Báo: `MOT001` `transition: all`; `MOT002` tệp có chuyển động nhưng không có
+khối `@media (prefers-reduced-motion: reduce)` (một phát hiện ở dòng chuyển động đầu tiên); `MOT003` hoạt ảnh `infinite` có
+thời lượng < 0,34 giây (AUD-A11Y-012; mô hình cascade theo danh sách đóng ở `_rule_fast`); `MOT004` hoạt ảnh `infinite` mà
+tệp không có `animation-play-state`. Bỏ một mã cho một dòng bằng `/* xt-allow: MOT00N */`; `--opt ignore=MOT002,…` bỏ mã
+toàn cục."""
 
 from __future__ import annotations
 
@@ -21,7 +20,6 @@ HELP = (
 OPTS = ("ignore",)
 SUFFIXES = (".css", ".scss")
 MIN_SECONDS = 0.34
-LOOKAHEAD = 2000  # khối khai báo dài hơn mức này không xét: giữ thời gian quét tuyến tính theo cỡ tệp (rà #776)
 ALLOW = re.compile(r"xt-allow:\s*([A-Z0-9, ]+)")
 TRANSITION_ALL = re.compile(r"\btransition(?:-property)?\s*:[^;}]{0,300}\ball\b")
 # Neo lookbehind (cho phép tiền tố nhà cung cấp `-webkit-`): chỉ thử ở đầu mỗi tên thuộc tính; `\b` khớp sau mỗi dấu `-` nên
@@ -30,10 +28,30 @@ MOTION = re.compile(
     r"@keyframes\b|(?<![\w-])(?:-[a-z]+-)?(?:(?:animation|transition)[\w-]*+|view-transition-name)\s*:", re.IGNORECASE
 )
 REDUCED = re.compile(r"@media[^{]{0,300}prefers-reduced-motion\s*:\s*reduce")
-ANIMATION = re.compile(r"\banimation(?P<count>-iteration-count)?\s*:(?P<value>[^;}]{0,300})")
-INFINITE = re.compile(r"\binfinite\b")
-DURATION = re.compile(r"\banimation-duration\s*:([^;}]{0,300})")
-TIME = re.compile(r"(?<![\w.-])(\d++(?:\.\d++)?|\.\d++)(ms|s)\b")
+ANIMATION = re.compile(r"\banimation(?:-iteration-count)?\s*:(?P<value>[^;}]{0,300})", re.IGNORECASE)
+# Từ khoá CSS không phân biệt hoa thường; tên hoạt ảnh như `infinite-fade` không phải số lần lặp.
+INFINITE = re.compile(r"(?<![\w-])infinite(?![\w-])", re.IGNORECASE)
+TIME = re.compile(r"(?<![\w.-])(\d++(?:\.\d++)?|\.\d++)(ms|s)\b", re.IGNORECASE)
+# Danh sách đóng (D-611) của cascade MOT003: chỉ các thuộc tính dưới đây (kèm tiền tố nhà cung cấp trong danh sách) đổi
+# trạng thái hoạt ảnh; thuộc tính khác, kể cả biến `--…-animation…`, không ghi đè được khai báo thật.
+FIELDS: dict[str, tuple[str, ...]] = {
+    "": ("names", "durations", "loops"),  # shorthand `animation:` đặt lại cả ba longhand
+    "-name": ("names",),
+    "-duration": ("durations",),
+    "-iteration-count": ("loops",),
+}
+DECLARATION = re.compile(
+    r"(?<![\w-])(?P<prefix>-webkit-|-moz-|-o-)?animation(?P<prop>-name|-duration|-iteration-count)?\s*:"
+    r"(?P<value>[^;{}]{0,300})",
+    re.IGNORECASE,
+)
+CUSTOM = re.compile(r"(?<![\w-])(?P<name>--[\w-]+)\s*:(?P<value>[^;{}]{0,300})")
+VAR = re.compile(r"var\(\s*(?P<name>--[\w-]+)\s*(?:,(?P<fallback>[^()]*))?\)")
+IMPORTANT = re.compile(r"!\s*important\s*$", re.IGNORECASE)
+BRACES = re.compile(r"[{}]")
+INTERPOLATION = re.compile(r"#\{[^{}\n]{0,300}\}")  # nội suy Sass `#{…}`: không mở khối, không cắt giá trị
+
+Declaration = tuple[str, list[str], bool]  # (đuôi thuộc tính trong FIELDS, các mục, !important)
 
 
 def _blank_comments(text: str) -> str:
@@ -53,16 +71,7 @@ def _blank_comments(text: str) -> str:
 
 def _seconds(match: re.Match[str]) -> float:
     value = float(match.group(1))
-    return value / 1000 if match.group(2) == "ms" else value
-
-
-def _block(clean: str, hit: re.Match[str]) -> str:
-    low = max(0, hit.start() - LOOKAHEAD)
-    opener = clean.rfind("{", low, hit.start())
-    start = opener + 1 if opener >= 0 else low
-    high = min(len(clean), hit.end() + LOOKAHEAD)
-    closer = clean.find("}", hit.end(), high)
-    return clean[start : closer if closer >= 0 else high]
+    return value / 1000 if match.group(2).lower() == "ms" else value
 
 
 def _items(value: str) -> list[str]:
@@ -82,30 +91,91 @@ def _first_time(item: str) -> float | None:
     return _seconds(found) if found else None
 
 
-def _durations(block: str, hit: re.Match[str]) -> list[float | None]:
-    """Thời lượng từng hoạt ảnh: `animation-duration` của khối nếu có, không thì shorthand `animation:` (chính `hit` hoặc
-    shorthand cùng khối khi `hit` là `animation-iteration-count` khai báo riêng)."""
-    declared = DURATION.search(block)
-    if declared:
-        return [_first_time(item) for item in _items(declared.group(1))]
-    shorthand = (
-        hit if hit["count"] is None else next((m for m in ANIMATION.finditer(block) if m["count"] is None), None)
-    )
-    return [_first_time(item) for item in _items(shorthand["value"])] if shorthand else []
+class _Rules:
+    """Phân tệp thành quy tắc theo ngoặc nhọn trong MỘT lượt tuyến tính: mỗi quy tắc chỉ giữ khai báo của chính nó — khai
+    báo của quy tắc con lồng (SCSS, CSS nesting, `@media` lồng) và phần đầu (bộ chọn) của chúng không thuộc quy tắc cha."""
+
+    def __init__(self, clean: str) -> None:
+        self.starts, self.owners = (
+            [0],
+            [-1],
+        )  # đoạn thứ k bắt đầu ở starts[k], thuộc quy tắc mở ở owners[k] (-1: ngoài khối)
+        self.own: dict[int, list[str]] = {-1: []}
+        self.fast: dict[int, bool] = {}
+        stack: list[int] = []
+        pos = 0
+        for brace in BRACES.finditer(clean):
+            owner = stack[-1] if stack else -1
+            piece = clean[pos : brace.start()]
+            if brace.group() == "{":
+                piece = piece[: piece.rfind(";") + 1]  # bỏ bộ chọn/điều kiện của quy tắc con
+                stack.append(brace.start())
+                self.own[brace.start()] = []
+            elif stack:
+                stack.pop()
+            self.own[owner].append(piece)
+            pos = brace.end()
+            self.starts.append(pos)
+            self.owners.append(stack[-1] if stack else -1)
+        self.own[stack[-1] if stack else -1].append(clean[pos:])
+
+    def too_fast(self, offset: int) -> bool:
+        """Quy tắc chứa `offset` có hoạt ảnh lặp vô hạn quá nhanh; mỗi quy tắc chỉ tính một lần (nhiều hit cùng khối)."""
+        owner = self.owners[bisect.bisect_right(self.starts, offset) - 1]
+        if owner not in self.fast:
+            self.fast[owner] = _rule_fast(";".join(self.own[owner]))
+        return self.fast[owner]
+
+
+def _resolve(value: str, custom: dict[str, str]) -> str:
+    """Thế `var(--x[, dự phòng])` bằng giá trị `--x` khai trong cùng quy tắc (không có thì dự phòng); một tầng, không đệ quy."""
+
+    def one(match: re.Match[str]) -> str:
+        return custom.get(match["name"], match["fallback"] if match["fallback"] is not None else match.group())
+
+    return VAR.sub(one, value)
+
+
+def _rule_fast(text: str) -> bool:
+    """Mô hình cascade MOT003 trên khai báo của một quy tắc, theo danh sách đóng `FIELDS`: khai báo sau thắng; `!important`
+    thắng khai báo thường bất kể thứ tự (hai `!important` thì sau thắng); mỗi tiền tố nhà cung cấp là một họ riêng (họ nào
+    nhanh cũng báo); biến tên `--…animation` là một shorthand đứng riêng; `var(--x)` lấy `--x` của cùng quy tắc."""
+    custom = {match["name"]: match["value"] for match in CUSTOM.finditer(text)}
+    families: dict[str, list[Declaration]] = {}
+    for match in DECLARATION.finditer(text):
+        value = _resolve(match["value"], custom)
+        important = IMPORTANT.search(value) is not None
+        declaration = ((match["prop"] or "").lower(), _items(IMPORTANT.sub("", value)), important)
+        families.setdefault((match["prefix"] or "").lower(), []).append(declaration)
+    tokens = [[("", _items(value), False)] for name, value in custom.items() if name.lower().endswith("animation")]
+    return any(_family_fast(declarations) for declarations in [*families.values(), *tokens])
+
+
+def _family_fast(declarations: list[Declaration]) -> bool:
+    """Hoạt ảnh thứ i lấy tên, số lần lặp và thời lượng thứ i (danh sách ngắn lặp vòng như CSS, nên một `infinite` áp cho
+    mọi hoạt ảnh); số hoạt ảnh theo danh sách tên, không có tên thì theo longhand dài nhất (tên có thể ở quy tắc khác)."""
+    state: dict[str, tuple[list[str], bool]] = {}
+    for prop, items, important in declarations:
+        for field in FIELDS[prop]:
+            if important or not state.get(field, ([], False))[1]:
+                state[field] = (items, important)
+    names = state["names"][0] if "names" in state else None
+    durations = [_first_time(item) for item in state.get("durations", ([], False))[0]]
+    loops = [INFINITE.search(item) is not None for item in state.get("loops", ([], False))[0]]
+    if not durations or not loops:
+        return False
+    count = len(names) if names is not None else max(len(durations), len(loops))
+    for i in range(count):
+        seconds = durations[i % len(durations)]
+        running = names is None or names[i].strip().lower() != "none"
+        if running and loops[i % len(loops)] and seconds is not None and seconds < MIN_SECONDS:
+            return True
+    return False
 
 
 def _looping(clean: str) -> list[re.Match[str]]:
     """Khai báo `animation`/`animation-iteration-count` có `infinite` trong giá trị."""
     return [hit for hit in ANIMATION.finditer(clean) if INFINITE.search(hit["value"])]
-
-
-def _too_fast(clean: str, hit: re.Match[str]) -> bool:
-    """Có hoạt ảnh lặp vô hạn nào thời lượng < `MIN_SECONDS` (AUD-A11Y-012): mục thứ i của danh sách lặp ghép với thời
-    lượng thứ i (danh sách ngắn hơn lặp vòng như CSS)."""
-    durations = _durations(_block(clean, hit), hit)
-    loops = [i for i, item in enumerate(_items(hit["value"])) if INFINITE.search(item)]
-    picked = [durations[i % len(durations)] for i in loops] if durations else []
-    return any(seconds is not None and seconds < MIN_SECONDS for seconds in picked)
 
 
 def _check_text(path: str, text: str, ignore: set[str]) -> list[Finding]:
@@ -114,7 +184,7 @@ def _check_text(path: str, text: str, ignore: set[str]) -> list[Finding]:
         marker = ALLOW.search(raw)
         if marker:
             allow[number] = {c.strip() for c in marker.group(1).split(",")}
-    clean = _blank_comments(text)
+    clean = INTERPOLATION.sub(lambda match: "_" * len(match.group()), _blank_comments(text))  # giữ vị trí, số dòng
     seen: dict[tuple[int, str], Finding] = {}
     newlines = [m.start() for m in re.finditer("\n", clean)]  # một lần: đếm lại từ đầu tệp cho mỗi phát hiện là bậc hai
     pausable = "animation-play-state" in clean
@@ -129,8 +199,9 @@ def _check_text(path: str, text: str, ignore: set[str]) -> list[Finding]:
     first = MOTION.search(clean)
     if first and not REDUCED.search(clean):
         add(first.start(), "MOT002", "có chuyển động nhưng thiếu @media (prefers-reduced-motion: reduce)")
+    rules = _Rules(clean)
     for hit in _looping(clean):
-        if _too_fast(clean, hit):
+        if rules.too_fast(hit.start()):
             add(hit.start(), "MOT003", "hoạt ảnh lặp vô hạn dưới 0,34 giây — nguy cơ chớp quá 3 lần/giây")
         if not pausable:
             add(hit.start(), "MOT004", "hoạt ảnh lặp vô hạn không có animation-play-state — không dừng được")
