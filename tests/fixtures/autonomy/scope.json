@@ -1391,6 +1391,23 @@
     "AUD-SEC-1024",
     "AUD-SEC-1025"
    ]
+  },
+  {
+   "reason": "T-5627: các công cụ kiểm `static-check` (quét thư mục, motion, i18n, eval-report), khoá nghiệm thu từ JUnit và `verify-render` là công cụ chất lượng của khung, không phải quyết định cho/chặn của guard, PR, rollup hay review. Gate: `python3 -m unittest discover -s tests -p 'test_check_*.py'`, `tests.test_static_check`, `tests.test_acceptance_lock` và `node --test tests_e2e/verify_render.test.mjs`.",
+   "ids": [
+    "AUD-A11Y-012",
+    "AUD-A11Y-013",
+    "AUD-CODE-072",
+    "AUD-CODE-073",
+    "AUD-HAR-597",
+    "AUD-TEST-159"
+   ]
+  },
+  {
+   "reason": "T-5628: hạn KẸT của hàng merge (ADR-0105, ADR-0167) tính theo thời gian chờ trên danh sách PR đồng thời (`updated_at`, `merge_queue_stall_minutes`); corpus này đánh giá từng lệnh/PR riêng lẻ và không mô phỏng hàng nhiều PR. Gate: `python3 -m unittest tests.test_merge_queue`, ca `test_only_a_candidate_that_merges_after_update_never_stalls` (hai nhánh review/wait, 80 phút còn giữ, quá 120 phút ra hàng).",
+   "ids": [
+    "AUD-CODE-071"
+   ]
   }
  ]
 }

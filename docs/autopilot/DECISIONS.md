@@ -2787,3 +2787,10 @@
 - Chọn: Cắt 3.42.0 (minor): lệnh static-check invisible-chars, luật SHOULD mới, sửa sổ hết hạn 2026-12-15
 - Lý do (tiêu chí chất lượng cuối): Dự án đích chỉ nhận lệnh quét ký tự bidi/vô hình và các luật SHOULD khi có bản mới; hạn chấp nhận của 20 hàng sổ đã xử lý nên không còn lý do chờ; hai lượt rà độc lập (0 🔴, mọi 🟠 đã sửa, kể cả lỗ tiền tố BOM UTF-16 ở #1256) đã xong trước khi cắt. Đúng và an toàn thắng tốc độ: không chờ thêm vì không có thay đổi mở.
 - Đường lùi: Không đánh thẻ: xoá PR ký chưa merge; đã gắn thẻ thì phát hành bản vá 3.42.1, không xoá thẻ.
+
+### D-862 · 2026-12-15T13:22:43+00:00 · 24 hàng chấp nhận hết hạn 2026-12-31 trong sổ audit: xử lý thế nào?
+
+- Phương án: (1) Gia hạn cả 24 hàng đến 2027-01-21 · (2) Sửa 15 hàng không chạm guard.py/ADR (công cụ static-check, verify-render, nghiệm thu, xt.py/merge/deploy/worker), đóng 2 hàng nhờ đã cắt bản, gia hạn 7 hàng cần guard.py/ADR/claude thật đến 2027-01-21 · (3) Sửa tất cả kể cả guard.py
+- Chọn: Sửa 15 hàng không chạm guard.py/ADR (công cụ static-check, verify-render, nghiệm thu, xt.py/merge/deploy/worker), đóng 2 hàng nhờ đã cắt bản, gia hạn 7 hàng cần guard.py/ADR/claude thật đến 2027-01-21
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: hàng sửa được thì đóng thật thay vì kéo nợ (nhất quán D-860); guard.py ở trần dòng nên sửa gộp một lô sau ADR nâng trần và rà độc lập (D-857); hàng cần claude thật hoặc ADR không thể đóng bằng test cục bộ. Hạn mới trùng hạn guard 2027-01-21.
+- Đường lùi: Hàng đã gia hạn: đặt lại hạn sớm hơn trong sổ; hàng đã sửa: revert PR sửa.
