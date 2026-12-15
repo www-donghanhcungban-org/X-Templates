@@ -32,7 +32,7 @@ import sys
 import tempfile
 import unittest
 import unittest.mock as mock
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager, redirect_stderr
 from dataclasses import dataclass
 from pathlib import Path
@@ -116,13 +116,33 @@ def aggregate(digests: dict[str, str]) -> str:
     return hashlib.sha256(joined.encode()).hexdigest()
 
 
-def copy_source(dest: Path, version: str | None, delta: list[dict[str, str]], mutant: str | None = None) -> Path:
+LOCAL_STATE = (".claude/worktrees", ".claude/settings.local.json", ".autopilot", ".xt-history", ".venv")
+
+
+def source_ignore(root: Path) -> Callable[[str, list[str]], set[str]]:
+    """Bộ lọc `copytree` cho bản sao nguồn khung: bỏ rác sinh ra (`__pycache__`, `node_modules`, `.git`) và trạng thái cục bộ
+    bị git bỏ qua (`LOCAL_STATE`, tính từ gốc `root`). `.claude/worktrees/` có thể nặng cả GB — chép nó vào `/tmp` (tmpfs)
+    nhiều bản song song làm cổng commit hết chỗ (T-5622); bản cũ nguồn khung chỉ cần tệp khung."""
+    generated = shutil.ignore_patterns("__pycache__", "*.pyc", "node_modules", ".git")
+    local = {(root / rel).as_posix() for rel in LOCAL_STATE}
+
+    def ignore(directory: str, names: list[str]) -> set[str]:
+        skipped = set(generated(directory, names))
+        skipped.update(name for name in names if (Path(directory) / name).as_posix() in local)
+        return skipped
+
+    return ignore
+
+
+def copy_source(
+    dest: Path, version: str | None, delta: list[dict[str, str]], mutant: str | None = None, root: Path = ROOT
+) -> Path:
     """Bản sao khung ở `dest` để chạy `install.py` từ đó (`SRC` = cha của `scripts/`). `delta` biến bản sao thành 'bản cũ',
     `mutant` hỏng cố ý một chỗ của installer (phải khớp đúng một lần — không khớp là lỗi của test, không phải kết quả)."""
-    ignore = shutil.ignore_patterns("__pycache__", "*.pyc", "node_modules", ".git")
+    ignore = source_ignore(root)
     dest.mkdir(parents=True)
     for name in SOURCE_ITEMS:
-        src = ROOT / name
+        src = root / name
         if src.is_dir():
             shutil.copytree(src, dest / name, ignore=ignore, symlinks=True)
         elif src.is_file():
@@ -895,6 +915,62 @@ class FaithfulSourceTest(PilotCase):
             tree.pop(".xtemplates/manifest.json")
         self.assertEqual(trees[0], trees[1])
         self.assertEqual(manifests[0], manifests[1])
+
+
+class SourceCopyScopeTest(PilotCase):
+    """T-5622: bản sao nguồn khung không chép trạng thái cục bộ bị git bỏ qua (nặng cả GB trong `.claude/worktrees/`)."""
+
+    def make_root(self, base: Path) -> Path:
+        root = base / "goc"
+        files = {
+            "scripts/xt.py": "print('khung')\n",
+            "scripts/__pycache__/xt.pyc": "rac",
+            ".claude/settings.json": "{}\n",
+            ".claude/settings.local.json": "{}\n",
+            ".claude/worktrees/x/big.bin": "B" * 40_000,
+            ".claude/worktrees/x/.claude/hooks/guard.py": "g\n",
+            ".autopilot/state.json": "{}\n",
+            ".venv/lib/mod.py": "v\n",
+            "framework/tên-có-dấu/đặc-tả.md": "# Đặc tả\n",
+            "framework/worktrees/giu.md": "tên trùng nhưng không ở gốc .claude\n",
+            "VERSION": "3.41.0\n",
+        }
+        for rel, text in files.items():
+            path = root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        return root
+
+    def test_copy_skips_local_state_and_keeps_tracked_files(self) -> None:
+        base = self.workspace()
+        root = self.make_root(base)
+        copy = copy_source(base / "ban-sao", None, [], root=root)
+        found = set(tree_digests(copy))
+        self.assertEqual(
+            found,
+            {
+                "scripts/xt.py",
+                ".claude/settings.json",
+                "framework/tên-có-dấu/đặc-tả.md",
+                "framework/worktrees/giu.md",
+                "VERSION",
+            },
+        )
+        self.assertLess(sum(p.stat().st_size for p in copy.rglob("*") if p.is_file()), 1_000)
+
+    def test_empty_optional_items_and_missing_local_state_copy_cleanly(self) -> None:
+        base = self.workspace()
+        root = base / "goc"
+        (root / "scripts").mkdir(parents=True)
+        (root / "scripts" / "a.py").write_text("x\n", encoding="utf-8")
+        copy = copy_source(base / "ban-sao", "1.0.0", [], root=root)
+        self.assertEqual(set(tree_digests(copy)), {"scripts/a.py", "VERSION"})
+        self.assertEqual((copy / "VERSION").read_text(encoding="utf-8"), "1.0.0\n")
+
+    def test_copy_source_of_the_real_tree_has_no_worktrees(self) -> None:
+        copy = copy_source(self.workspace() / "ban-sao", None, [])
+        self.assertFalse((copy / ".claude" / "worktrees").exists())
+        self.assertTrue((copy / "scripts" / "install.py").is_file())
 
 
 class NegativeCaseTest(PilotCase):
