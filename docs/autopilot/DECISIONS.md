@@ -2780,3 +2780,10 @@
 - Chọn: Sửa 11 hàng rẻ không chạm guard.py (tài liệu, cấu hình, nguồn pr_rethink_cap), gia hạn 9 hàng cần guard.py hoặc ADR đến 2027-01-21
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: hàng sửa rẻ đóng thật thay vì kéo nợ; guard.py ở đúng trần dòng nên mọi sửa guard cần ADR nâng trần và rà độc lập, gom một lô cùng AUD-SEC-1020/AUD-HAR-1051 (D-857, hạn 2027-01-21) an toàn hơn vá lẻ từng ca. Hạn mới trùng hạn guard đã chấp nhận, vẫn có chủ và quyết định.
 - Đường lùi: Hàng đã gia hạn: đặt lại hạn sớm hơn trong sổ; hàng đã sửa: revert PR sửa.
+
+### D-861 · 2026-12-15T11:04:12+00:00 · Cắt bản 3.42.0 ngay sau 3.41.0?
+
+- Phương án: (1) Cắt 3.42.0 (minor): lệnh static-check invisible-chars, luật SHOULD mới, sửa sổ hết hạn 2026-12-15 · (2) Chờ gom thêm thay đổi rồi mới cắt
+- Chọn: Cắt 3.42.0 (minor): lệnh static-check invisible-chars, luật SHOULD mới, sửa sổ hết hạn 2026-12-15
+- Lý do (tiêu chí chất lượng cuối): Dự án đích chỉ nhận lệnh quét ký tự bidi/vô hình và các luật SHOULD khi có bản mới; hạn chấp nhận của 20 hàng sổ đã xử lý nên không còn lý do chờ; hai lượt rà độc lập (0 🔴, mọi 🟠 đã sửa, kể cả lỗ tiền tố BOM UTF-16 ở #1256) đã xong trước khi cắt. Đúng và an toàn thắng tốc độ: không chờ thêm vì không có thay đổi mở.
+- Đường lùi: Không đánh thẻ: xoá PR ký chưa merge; đã gắn thẻ thì phát hành bản vá 3.42.1, không xoá thẻ.
