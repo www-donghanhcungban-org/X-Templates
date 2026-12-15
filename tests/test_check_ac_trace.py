@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import errno
+import os
 import sys
 import tempfile
 import unittest
@@ -114,6 +116,22 @@ class AcTraceTest(unittest.TestCase):
         self.assertEqual([(f.code, f.line) for f in found], [("ACT000", 0)])
         self.assertIn("không quét được thư mục test", found[0].message)
         self.assertIn("data: liên kết tượng trưng — từ chối", found[0].message)
+
+    def test_tests_dir_behind_untraversable_parent_is_not_reported_missing(self) -> None:
+        # Vòng hai: thư mục test có thật nhưng cha không có quyền duyệt (EACCES ở `stat`) — nêu lỗi thật, không "không có".
+        if os.geteuid() == 0:
+            self.skipTest("root bỏ qua quyền thư mục — không tái hiện được")
+        spec = self.put("s.md", "- AC-1 đăng nhập\n")
+        self.put("locked/tests/test_a.py", "# AC-1\n")
+        (self.base / "locked").chmod(0o600)
+        self.addCleanup((self.base / "locked").chmod, 0o755)
+        found = kind_ac_trace.check([spec], {"tests": str(self.base / "locked" / "tests")})
+        self.assertEqual([(f.code, f.line) for f in found], [("ACT000", 0)])
+        self.assertIn("không truy cập được thư mục test", found[0].message)
+        self.assertIn(os.strerror(errno.EACCES), found[0].message)
+        self.put("plain.txt", "x")
+        under_file = kind_ac_trace.check([spec], {"tests": str(self.base / "plain.txt" / "tests")})  # ENOTDIR
+        self.assertEqual([f.message for f in under_file], ["thư mục test không có hoặc không phải thư mục"])
 
     def test_suffix_option_and_non_utf8(self) -> None:
         spec = self.put("s.md", "AC-1\n")

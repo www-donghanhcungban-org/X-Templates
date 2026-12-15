@@ -394,6 +394,8 @@ const findReflow = (path, limit) => {
       if (!shown(el, false)) return null;
       // Chuỗi chỉ có khoảng trắng (clearfix `content: " "`) không có chữ để cắt: xét như rỗng, chỉ còn nét vẽ.
       if (!/^(["'])\s*\1$/.test(style.content)) return 'pseudo-text';
+      // Khoảng trắng vẫn vẽ nét gạch chân/gạch ngang (`white-space: pre`, NBSP), kể cả khi pseudo là `display: contents`.
+      if (style.content.length > 2 && style.textDecorationLine !== 'none') return 'pseudo';
       if (style.display === 'contents') continue;
       const shadowColors = style.boxShadow.match(colorFunctions) ?? [];
       if (paints(style.backgroundColor) || backgroundImageMayPaint(style.backgroundImage) || shadowColors.some(paints) ||

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import sys
 import tempfile
 import unittest
@@ -158,6 +159,128 @@ class MotionTest(unittest.TestCase):
     def test_unicode_content(self) -> None:
         css = "/* Việt hoá */\n.a::after { content: 'Đang tải'; animation: x 1s infinite; }\n" + STOP + REDUCED
         self.assertEqual(self.codes(css), [])
+
+
+class MotionCascadeTest(unittest.TestCase):
+    """Rà độc lập 3.43.0 vòng hai: quy tắc lồng, `!important`, biến CSS, tiền tố và nội suy Sass trong cascade MOT003."""
+
+    def mot3(self, css: str) -> list[int]:
+        found = kind_motion._check_text("a.scss", css + "\n" + STOP + REDUCED, set())
+        return sorted(f.line for f in found if f.code == "MOT003")
+
+    def test_nested_rule_declarations_do_not_override_the_parent(self) -> None:
+        for nested in (
+            "@media (prefers-reduced-motion: reduce) { animation: none; }",
+            "&:hover { animation: none; }",
+            "&.is-done { animation-iteration-count: 1; }",
+            "@media (prefers-reduced-motion: reduce) { animation-duration: 1ms; animation-iteration-count: 1; }",
+            "&.no-animation:hover { color: red; }",
+            "& .animation:hover { color: red; }",  # bộ chọn của quy tắc con không phải khai báo `animation:`
+        ):
+            with self.subTest(nested=nested):
+                self.assertEqual(self.mot3(".blink {\n  animation: blink .2s infinite;\n  " + nested + "\n}"), [2])
+                self.assertEqual(self.mot3(".blink {\n  " + nested + "\n  animation: blink .2s infinite;\n}"), [3])
+        self.assertEqual(self.mot3(".a { animation: x 2s infinite; &:hover { animation: y .1s infinite; } }"), [1])
+        self.assertEqual(self.mot3(".a {\n  animation: x 2s infinite;\n  &:hover { animation-duration: .1s; }\n}"), [])
+        self.assertEqual(
+            self.mot3(".blink { animation: blink .2s infinite; }\n@media (min-width: 1px) { .x { } }"), [1]
+        )
+        self.assertEqual(self.mot3("} .a { animation: blink .1s infinite; }"), [1])  # `}` lạc không phá phân khối
+
+    def test_important_wins_regardless_of_order(self) -> None:
+        for rule in (
+            ".a { animation-duration: .1s !important; animation: blink 2s infinite; }",
+            ".a { animation: blink .1s infinite !important; animation: slow 2s infinite; }",
+            ".a { animation: blink .1s infinite !important; animation-duration: 2s; }",
+            ".a { animation-iteration-count: infinite !IMPORTANT; animation: blink .1s; }",
+            ".a { animation: slow 2s infinite !important; animation: blink .1s infinite ! important; }",
+        ):
+            with self.subTest(rule=rule):
+                self.assertEqual(self.mot3(rule), [1])
+        self.assertEqual(self.mot3(".a { animation: blink .1s infinite !important; animation: x 2s !important; }"), [])
+
+    def test_custom_properties_and_var(self) -> None:
+        for rule in (
+            ".loader { animation: pulse .2s infinite; --loader-animation: none; }",
+            ".a { animation: blink .1s infinite; --x-animation-iteration-count: 1; --x-animation-name: a, b; }",
+            ".a { --fast-animation: blink .1s infinite; animation: var(--fast-animation); }",
+            ":root { --fast-animation: blink .1s infinite; }",
+            ".a { --animation-duration: .1s; animation: blink var(--animation-duration) infinite; }",
+            ".a { animation: blink var(--missing, .1s) infinite; }",
+            ".s { --sp: .2s; --nm: spin; animation: var(--sp) linear infinite var(--nm); }",
+        ):
+            with self.subTest(rule=rule):
+                self.assertEqual(self.mot3(rule), [1])
+        self.assertEqual(self.mot3(".a { animation: blink var(--d) infinite; }"), [])  # không biết thời lượng
+
+    def test_vendor_prefix_families_and_sass_interpolation(self) -> None:
+        for rule in (
+            ".a { animation: blink .1s infinite; -webkit-animation-duration: 2s; }",
+            ".a { -webkit-animation: blink .1s infinite; animation: blink 2s infinite; }",
+            ".a { animation: #{$name} .1s infinite; }",
+            ".a { ANIMATION-DURATION: .1s; Animation-Iteration-Count: infinite; }",
+        ):
+            with self.subTest(rule=rule):
+                self.assertEqual(self.mot3(rule), [1])
+        self.assertEqual(self.mot3(".a { animation: blink .1s infinite; animation-name: none; }"), [])
+        self.assertEqual(self.mot3(".a { animation: blink .1s infinite, x 2s; animation-name: none, x; }"), [])
+
+
+# Mô hình tham chiếu nhỏ, độc lập với mã: mỗi mục khai sẵn trường nó đặt (một hoạt ảnh; None = không đặt trường đó).
+POOL: tuple[tuple[str, dict[str, object]], ...] = (
+    ("animation: blink .1s infinite", {"name": "blink", "dur": 0.1, "loop": True}),
+    ("animation: spin 2s infinite", {"name": "spin", "dur": 2.0, "loop": True}),
+    ("animation: blink .1s", {"name": "blink", "dur": 0.1, "loop": False}),
+    ("animation: none", {"name": "none", "dur": None, "loop": False}),
+    ("animation-duration: 2s", {"dur": 2.0}),
+    ("animation-duration: .1s", {"dur": 0.1}),
+    ("animation-iteration-count: infinite", {"loop": True}),
+    ("animation-iteration-count: 1", {"loop": False}),
+    ("animation-name: none", {"name": "none"}),
+)
+NESTED = (
+    ("@media (prefers-reduced-motion: reduce) { animation: none; }", False),
+    ("&:hover { animation-duration: 2s; animation-iteration-count: 1; }", False),
+    ("&:hover { animation: flash .1s infinite; }", True),
+)
+
+
+def model(declarations: list[tuple[int, bool]]) -> bool:
+    """CSS Cascade 4 trong một quy tắc: `!important` thắng thường, cùng mức thì sau thắng; shorthand đặt mọi trường."""
+    state: dict[str, tuple[object, bool]] = {}
+    for index, important in declarations:
+        for field, value in POOL[index][1].items():
+            if important or not state.get(field, (None, False))[1]:
+                state[field] = (value, important)
+    name, dur, loop = (state.get(key, (None, False))[0] for key in ("name", "dur", "loop"))
+    return name != "none" and loop is True and isinstance(dur, float) and dur < kind_motion.MIN_SECONDS
+
+
+class MotionReferenceModelTest(unittest.TestCase):
+    """Biến thể sinh tổ hợp (thứ tự, `!important`, quy tắc lồng ở mọi vị trí) so với `model` — không vá từng ca (D-611)."""
+
+    def render(self, declarations: list[tuple[int, bool]], nested: tuple[int, int] | None) -> str:
+        lines = [POOL[i][0] + (" !important" if important else "") + ";" for i, important in declarations]
+        if nested is not None:
+            lines.insert(nested[1], NESTED[nested[0]][0])
+        return ".a {\n" + "\n".join(lines) + "\n}\n" + STOP + REDUCED
+
+    def test_generated_variants_match_the_reference_model(self) -> None:
+        choices = [(i, important) for i in range(len(POOL)) for important in (False, True)]
+        checked = 0
+        for size in (1, 2, 3):
+            for declarations in itertools.product(choices, repeat=size):
+                spots = [None] + [(n, at) for n in range(len(NESTED)) for at in range(size + 1)] if size < 3 else [None]
+                for nested in spots:
+                    css = self.render(list(declarations), nested)
+                    lines = {f.line for f in kind_motion._check_text("a.scss", css, set()) if f.code == "MOT003"}
+                    nested_line = 2 + nested[1] if nested is not None else None
+                    outer = {line for line in lines if line != nested_line}
+                    with self.subTest(css=css):
+                        self.assertEqual(bool(outer), model(list(declarations)))
+                        self.assertEqual(nested_line in lines, nested is not None and NESTED[nested[0]][1])
+                    checked += 1
+        self.assertGreater(checked, 6000)
 
 
 if __name__ == "__main__":
