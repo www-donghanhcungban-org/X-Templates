@@ -87,9 +87,26 @@ def top1_name(model: str, table: Any) -> bool:
     tiers, tops = ranks(table)
     ids: Mapping[str, str] = getattr(table, "ids", {})
     head, _, tail = unicodedata.normalize("NFKC", model).strip().lower().rpartition("/")
-    name = _squash(_SUFFIX_RE.sub("", tail, count=1))  # hậu tố dài nhất ở cuối (khớp sớm nhất của mẫu neo `\Z`)
-    top1 = (fam for fam, rank in tiers.items() if rank == tops[fam] - 1)
-    return any(head in ("", table.vendor.get(f, f)) and name in _forms(f, ids.get(f, f)) for f in top1)
+    top1 = [fam for fam, rank in tiers.items() if rank == tops[fam] - 1]
+    return any(
+        marker in ("", table.vendor.get(f, f))
+        and _squash(_SUFFIX_RE.sub("", rest, count=1)) in _forms(f, ids.get(f, f))
+        for marker, rest in _readings(head, tail)
+        for f in top1
+    )  # `_SUFFIX_RE`: hậu tố dài nhất ở cuối (khớp sớm nhất của mẫu neo `\Z`)
+
+
+# ID định tuyến Bedrock: vùng tuỳ chọn rồi nhà cung cấp, nối bằng dấu chấm (`us.anthropic.claude-opus-5-5-v1:0`).
+_BEDROCK_RE = re.compile(r"(?:[a-z]{2,6}\.)?([a-z][a-z0-9-]*)\.")
+
+
+def _readings(head: str, tail: str) -> list[tuple[str, str]]:
+    """Các cách đọc (dấu nhà cung cấp, tên) của một ID (AUD-HAR-842): đoạn đường cuối trước `/` là nhà cung cấp
+    (`anthropic/…`, `openrouter/anthropic/…`); không có `/` thì thêm cách đọc tiền tố Bedrock. Tên nào cũng phải khớp
+    danh sách đóng — cách đọc thêm chỉ bớt từ chối oan, không nới tên."""
+    found = [(head.rpartition("/")[2], tail)]
+    bedrock = _BEDROCK_RE.match(tail) if not head else None
+    return found + [(bedrock[1], tail[bedrock.end() :])] if bedrock else found
 
 
 def is_top_model(model: str, table: Any, family: Callable[[str], Optional[str]]) -> bool:

@@ -241,20 +241,40 @@ class MergeQueueTests(TestCase):
         self.assertIsNone(queue.stall_minutes("9" * 5000))
         self.assertIsNone(queue.stall_minutes("٤"))
 
-    def test_merge_candidate_that_needs_update_never_stalls(self):
-        self.rows[2] = details(2, case="review", mergeStateStatus="BEHIND")
+    def behind_merges_after_update(self):
+        """Bản thật: PR sẵn merge mà BEHIND thì verdict thô là `update`."""
+
+        def evaluate(pr, refresh=True):
+            d = decision(pr)
+            if pr.get("mergeStateStatus") == "BEHIND" and d["verdict"] == "merge":
+                d["verdict"] = "update"
+            return d, []
+
+        self.host._merge_eval.side_effect = evaluate
+
+    def test_only_a_candidate_that_merges_after_update_never_stalls(self):
+        # AUD-CODE-071: BEHIND mà bản CLEAN hoá chỉ tới `review` (review bắt buộc) → verdict thô `update` không được che
+        # `review`, hạn 120 phút vẫn áp; chỉ PR sẽ merge ngay sau update mới giữ đầu hàng quá hạn.
+        self.behind_merges_after_update()
+        self.rows[2] = details(2, case="merge", mergeStateStatus="BEHIND")
         self.host._pr_open.return_value = [summary(2, minutes=200)]
         self.assert_waits_for(self.gate(), 2)
         self.assertEqual(self.rows[2]["mergeStateStatus"], "BEHIND")
-        self.rows[2]["hard"] = ["held out"]
-        self.assertEqual(self.gate()["verdict"], "merge")
-        self.rows[2].update(hard=[], case="wait")
+        for case in ("review", "wait"):
+            with self.subTest(case=case):
+                self.rows[2]["case"] = case
+                self.assertEqual(self.gate()["verdict"], "merge")  # quá 120 phút: hết giữ hàng
+                self.host._pr_open.return_value = [summary(2, minutes=80)]
+                self.assert_waits_for(self.gate(), 2)  # còn trong hạn: vẫn giữ
+                self.host._pr_open.return_value = [summary(2, minutes=200)]
+        self.rows[2].update(case="merge", hard=["held out"])
         self.assertEqual(self.gate()["verdict"], "merge")
 
     def test_candidates_never_refetch_the_target_branch(self):
         """Review T-5327 🟢 (AUD-HAR-864): ứng viên cùng nhánh đích dùng chính sách `_merge_eval` của PR đang xét vừa làm
         tươi — cả hai lần đánh giá ứng viên (bản CLEAN hoá và bản BEHIND) đều `refresh=False`, app chỉ đọc không fetch."""
-        self.rows[2] = details(2, case="review", mergeStateStatus="BEHIND")
+        self.behind_merges_after_update()
+        self.rows[2] = details(2, case="merge", mergeStateStatus="BEHIND")
         self.host._pr_open.return_value = [summary(2, minutes=200)]
         self.assertTrue(self.ours.get("live_intent"))
         self.assert_waits_for(self.gate(), 2)

@@ -653,6 +653,13 @@ class ArtifactHelpersTest(unittest.TestCase):
             self.assertFalse(xt.sibling_exists("xt_flow.py"))
             self.assertIsNone(xt.artifact_member("VERSION"))
 
+    def test_member_with_a_broken_compression_has_no_content(self):
+        # AUD-HAR-842 (2): phương thức nén lạ/dữ liệu nén hỏng → như không có mục, không làm sập `import xt`.
+        for exc in (zlib.error("bad"), NotImplementedError("method"), RuntimeError("encrypted")):
+            with self.subTest(exc=type(exc).__name__), self.at(self.pyz):
+                with mock.patch.object(zipfile.ZipFile, "read", side_effect=exc):
+                    self.assertIsNone(xt.artifact_member("VERSION"))
+
     def corrupt(self, needle: bytes) -> Path:
         """Bản sao của zip với một byte của nội dung `needle` bị đổi (sai CRC, tiêu đề vẫn đọc được)."""
         raw = bytearray(self.pyz.read_bytes())

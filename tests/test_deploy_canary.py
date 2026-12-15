@@ -849,6 +849,25 @@ class CanaryGateTest(CanaryFixture):
         self.assertEqual(self.call(op="rollback")["result"], "rolled_back")
         self.assertEqual(self.modes()[before:], ["rollback canary 100", "smoke - -", "digest - -"])
 
+    def test_ledger_error_after_the_full_shift_still_runs_smoke_and_rollback(self):
+        # AUD-HAR-893: ghi `served_percent` hỏng (OSError) sau shift 100% không được dừng trước smoke/quay lui; lần lùi
+        # ngay vẫn nhận 100 qua `canary_env`.
+        self.ready()
+        (self.state / "break-100").touch()
+
+        def broken(*_args):
+            def fail():
+                raise OSError("disk full")
+
+            return fail
+
+        before = len(self.modes())
+        with mock.patch.object(xt_deploy, "_served_marker", broken):
+            self.assertEqual(self.gate(1)["state"], "rollback_failed")
+        modes = self.modes()[before:]
+        self.assertIn("smoke - -", modes)
+        self.assertIn("rollback canary 100", modes)
+
     def test_rollback_keeps_the_configured_percent_when_the_full_shift_failed(self):
         # Shift 100% hỏng → lưu lượng không chắc ở 100: giữ `canary_percent` như SPEC; sổ không thêm trường.
         self.ready()

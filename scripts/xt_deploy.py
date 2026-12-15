@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime
 import hashlib
 import json
@@ -797,7 +798,10 @@ def _promote(core: Core, driver: Any, receipt: Doc, config: Doc, served: Callabl
     rc = _canary_shift(core, driver, {**settings, "percent": 100})
     receipt["deploy"] = {"cmd_sha256": hashlib.sha256(settings["shift"].encode()).hexdigest(), "exit_code": rc}
     if rc == 0:
-        served()  # AUD-HAR-879: lưu lượng đã ở 100 — ghi sổ trước smoke để `deploy rollback` sau nhận 100 dù bị ngắt
+        # AUD-HAR-879: lưu lượng đã ở 100 — ghi sổ trước smoke để `deploy rollback` sau nhận 100 dù bị ngắt;
+        # AUD-HAR-893: ghi hỏng (OSError) thì đi tiếp — lần lùi ngay vẫn nhận 100 qua `canary_env`.
+        with contextlib.suppress(OSError):
+            served()
         driver.canary_env = canary_mode(100)
         receipt["smoke"], receipt["served_digest"] = driver.confirm()
         if receipt["served_digest"] == driver.subject["digest"]:
