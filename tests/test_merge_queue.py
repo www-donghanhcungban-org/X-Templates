@@ -242,11 +242,13 @@ class MergeQueueTests(TestCase):
         self.assertIsNone(queue.stall_minutes("٤"))
 
     def behind_merges_after_update(self):
-        """Bản thật: PR sẵn merge mà BEHIND thì verdict thô là `update`."""
+        """Như `_merge_blockers` thật: BEHIND đứng sau xung đột/CI/review đòi sửa (`fix`) nhưng trước check bắt buộc vắng
+        (`human`), "chưa tính mergeable" (`wait`) và mọi verdict của làn (`merge`, `review`) — nên các verdict đó của bản
+        CLEAN hoá thành `update` ở bản thô."""
 
         def evaluate(pr, refresh=True):
             d = decision(pr)
-            if pr.get("mergeStateStatus") == "BEHIND" and d["verdict"] == "merge":
+            if pr.get("mergeStateStatus") == "BEHIND" and d["verdict"] in ("merge", "review", "wait", "human"):
                 d["verdict"] = "update"
             return d, []
 

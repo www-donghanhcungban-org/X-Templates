@@ -96,17 +96,22 @@ def top1_name(model: str, table: Any) -> bool:
     )  # `_SUFFIX_RE`: hậu tố dài nhất ở cuối (khớp sớm nhất của mẫu neo `\Z`)
 
 
-# ID định tuyến Bedrock: vùng tuỳ chọn rồi nhà cung cấp, nối bằng dấu chấm (`us.anthropic.claude-opus-5-5-v1:0`).
-_BEDROCK_RE = re.compile(r"(?:[a-z]{2,6}\.)?([a-z][a-z0-9-]*)\.")
+# ID định tuyến Bedrock: vùng tuỳ chọn theo DANH SÁCH ĐÓNG rồi nhà cung cấp, nối bằng dấu chấm
+# (`us.anthropic.claude-opus-5-5-v1:0`, `anthropic.claude-…`). Từ khác ở vị trí vùng (tên họ `haiku.`, `sonnet.`)
+# không phải vùng: đoạn đầu khi đó là nhà cung cấp và phải đúng nhà cung cấp của họ (`openai.gpt-…` hợp lệ).
+_BEDROCK_RE = re.compile(r"(?:(?:us-gov|us|eu|apac|jp|au|ca|global)\.)?([a-z][a-z0-9-]*)\.")
 
 
 def _readings(head: str, tail: str) -> list[tuple[str, str]]:
-    """Các cách đọc (dấu nhà cung cấp, tên) của một ID (AUD-HAR-842): đoạn đường cuối trước `/` là nhà cung cấp
-    (`anthropic/…`, `openrouter/anthropic/…`); không có `/` thì thêm cách đọc tiền tố Bedrock. Tên nào cũng phải khớp
-    danh sách đóng — cách đọc thêm chỉ bớt từ chối oan, không nới tên."""
-    found = [(head.rpartition("/")[2], tail)]
-    bedrock = _BEDROCK_RE.match(tail) if not head else None
-    return found + [(bedrock[1], tail[bedrock.end() :])] if bedrock else found
+    """Các cách đọc (dấu nhà cung cấp, tên) của một ID (AUD-HAR-842): có `/` thì đoạn đường cuối trước tên là nhà cung
+    cấp (`anthropic/…`, `openrouter/anthropic/…`) — đoạn rỗng (`openai//…`) không có cách đọc nào; không có `/` thì tên
+    trần, và thêm cách đọc tiền tố Bedrock (vùng đóng + nhà cung cấp). Cách đọc thêm nhận cả tên khai qua bộ định tuyến
+    vốn bị từ chối, nhưng tên sau tiền tố vẫn phải khớp danh sách đóng và nhà cung cấp phải đúng của họ."""
+    if head:
+        vendor = head.rpartition("/")[2]
+        return [(vendor, tail)] if vendor else []
+    bedrock = _BEDROCK_RE.match(tail)
+    return [("", tail)] + ([(bedrock[1], tail[bedrock.end() :])] if bedrock else [])
 
 
 def is_top_model(model: str, table: Any, family: Callable[[str], Optional[str]]) -> bool:

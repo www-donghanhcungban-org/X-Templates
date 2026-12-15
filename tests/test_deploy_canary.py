@@ -863,7 +863,9 @@ class CanaryGateTest(CanaryFixture):
 
         before = len(self.modes())
         with mock.patch.object(xt_deploy, "_served_marker", broken):
-            self.assertEqual(self.gate(1)["state"], "rollback_failed")
+            code, out, err = run_main("deploy", "canary", "--env", "prod", "--json")
+        self.assertEqual((code, json.loads(out)["state"]), (1, "rollback_failed"), err)
+        self.assertIn("không ghi được served_percent", err)  # lỗi bị nuốt vẫn hiện một dòng cảnh báo
         modes = self.modes()[before:]
         self.assertIn("smoke - -", modes)
         self.assertIn("rollback canary 100", modes)

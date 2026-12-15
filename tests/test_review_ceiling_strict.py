@@ -101,6 +101,10 @@ class AtCeilingStrictTest(unittest.TestCase):
             "global.anthropic.claude-opus-5-5",
             "openrouter/anthropic/claude-opus-5-5",
             "claude-opus-5.5",
+            "us-gov.anthropic.claude-opus-5-5-v1:0",
+            "apac.anthropic.claude-opus-5-5",
+            "global.openai.gpt-6.2-sol",  # vùng đóng + nhà cung cấp của họ gpt
+            "openai.gpt-6.2-sol",  # không vùng: `openai.` đọc là nhà cung cấp, đúng nhà cung cấp của họ
         ):
             with self.subTest(model=model):
                 self.assertTrue(self.ok(model), model)
@@ -110,6 +114,20 @@ class AtCeilingStrictTest(unittest.TestCase):
             "x/us.anthropic.claude-opus-5-5",
             "openrouter/openai/claude-opus-5-5",
             "anthropic.magnum-opus-72b",
+            # Review lát F: vùng Bedrock chỉ theo danh sách đóng — từ 2–6 chữ bất kỳ (tên họ) không phải vùng.
+            "haiku.anthropic.claude-opus-5-5",
+            "sonnet.anthropic.claude-opus-5-5",
+            "mythos.anthropic.opus",
+            "a.anthropic.claude-opus-5-5",
+            "us_gov.anthropic.claude-opus-5-5",
+            # Đoạn nhà cung cấp rỗng (`//`) không phải "không có nhà cung cấp".
+            "openai//claude-opus-5-5",
+            "anthropic//claude-opus-5-5",
+            "anthropic//gpt-6.2-sol",
+            "evil//gpt-6.2-sol",
+            # `openai.` là nhà cung cấp, không phải vùng: nhà cung cấp sai vẫn từ chối.
+            "global.anthropic.gpt-6.2-sol",
+            "openai.claude-opus-5-5",
         ):
             with self.subTest(model=model):
                 self.assertFalse(self.ok(model), model)

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import contextlib
 import datetime
 import hashlib
 import json
@@ -800,8 +799,10 @@ def _promote(core: Core, driver: Any, receipt: Doc, config: Doc, served: Callabl
     if rc == 0:
         # AUD-HAR-879: lưu lượng đã ở 100 — ghi sổ trước smoke để `deploy rollback` sau nhận 100 dù bị ngắt;
         # AUD-HAR-893: ghi hỏng (OSError) thì đi tiếp — lần lùi ngay vẫn nhận 100 qua `canary_env`.
-        with contextlib.suppress(OSError):
+        try:
             served()
+        except OSError as exc:
+            print(f"⚠ không ghi được served_percent vào sổ ({exc}) — đi tiếp smoke/quay lui", file=sys.stderr)
         driver.canary_env = canary_mode(100)
         receipt["smoke"], receipt["served_digest"] = driver.confirm()
         if receipt["served_digest"] == driver.subject["digest"]:
