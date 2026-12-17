@@ -1,0 +1,183 @@
+"""Công cụ cho vòng 2 của phép đo Design-First (lát 7, D-877, D-878): chuẩn bị thư mục cặp, đo dấu chân mã.
+
+Dùng:
+  python3 -I round2.py prepare <thư mục chạy> <mã cặp> <thư mục đề, ví dụ holdout/saas-warehouse-returns>
+  python3 -I round2.py snapshot <thư mục bản dựng> <thư mục đích>
+  python3 -I round2.py measure <thư mục bản dựng> [--before <ảnh chụp trước yêu cầu đổi>]
+
+`prepare` tạo `<chạy>/<cặp>/a` và `<chạy>/<cặp>/b`. Cả hai có `brief.md` và `sample-data.json`; riêng `b` có thêm
+`reference/` chỉ đọc gồm tài liệu phương pháp và bộ giả lập biên mạng của khung (nhánh B′ đi theo đường của khung).
+`measure` đếm dòng mã sản phẩm (loại tài liệu, kiểm thử, ảnh, prototype) và tệp giả lập nằm trên đường chạy thật (E4);
+có `--before` thì thêm số dòng thêm/bớt so với ảnh chụp, để đo chi phí yêu cầu đổi giữa chừng (E3).
+"""
+
+from __future__ import annotations
+
+import difflib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import sys
+from typing import Any
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[2]
+FIXTURES = REPO / "tests" / "fixtures" / "design_first"
+METHOD_DOC = REPO / "framework" / "06-design-ux" / "design-first-prototype-workflow.md"
+KIT_DIR = REPO / "framework" / "templates" / "prototype-kit"
+KIT_FILES = ("mock-edge.js", "README.md")
+INPUTS = ("brief.md", "sample-data.json")
+NOT_PRODUCT = (
+    "brief.md",
+    "sample-data.json",
+    "change-request.md",
+    "reference",
+    "blind",
+    "capture",
+    "package-lock.json",
+)
+CODE_SUFFIXES = (".js", ".mjs", ".css", ".html", ".json")
+MOCK_RE = re.compile(r"(^|/)(prototype|mock)[-./]")
+
+
+def load_blind() -> Any:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("bench_blind", HERE / "blind.py")
+    if spec is None or spec.loader is None:
+        raise ImportError("không nạp được blind.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def read_only(path: Path) -> None:
+    path.chmod(stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH)
+
+
+def prepare(run: Path, pair: str, task_dir: str) -> dict[str, Any]:
+    source = FIXTURES / task_dir
+    for name in INPUTS:
+        if not (source / name).is_file():
+            raise FileNotFoundError(f"đề thiếu {name}: {source}")
+    root = run / pair
+    arms: dict[str, Path] = {}
+    for arm in ("a", "b"):
+        target = root / arm
+        target.mkdir(parents=True, exist_ok=False)
+        for name in INPUTS:
+            shutil.copy2(source / name, target / name)
+        arms[arm] = target
+    reference = arms["b"] / "reference"
+    reference.mkdir()
+    shutil.copy2(METHOD_DOC, reference / METHOD_DOC.name)
+    for name in KIT_FILES:
+        shutil.copy2(KIT_DIR / name, reference / name)
+    for item in reference.iterdir():
+        read_only(item)
+    reference.chmod(stat.S_IRUSR | stat.S_IXUSR | stat.S_IRGRP | stat.S_IXGRP)
+    return {"pair": pair, "task": task_dir, "dirs": {k: str(v) for k, v in arms.items()}}
+
+
+def is_product_file(rel: Path, ignored: Any) -> bool:
+    if rel.suffix not in CODE_SUFFIXES:
+        return False
+    parts = rel.parts
+    if any(part in NOT_PRODUCT for part in parts) or ignored(str(rel.parent), [parts[-1]]):
+        return False
+    return True
+
+
+def product_files(build: Path) -> list[Path]:
+    blind = load_blind()
+    found: list[Path] = []
+    for dirpath, dirnames, filenames in os.walk(build):
+        base = Path(dirpath)
+        dirnames[:] = [d for d in dirnames if d not in blind.ignore(dirpath, dirnames) and d not in NOT_PRODUCT]
+        for name in filenames:
+            rel = (base / name).relative_to(build)
+            if is_product_file(rel, blind.ignore):
+                found.append(rel)
+    return sorted(found)
+
+
+def count_lines(path: Path) -> int:
+    return len(path.read_text(encoding="utf-8", errors="replace").splitlines())
+
+
+def mock_on_real_path(build: Path) -> list[str]:
+    """Tệp giả lập chưa cô lập: nằm trong `public/` (được phục vụ thật) hoặc `server.js` nạp tới.
+
+    Quét cả tệp mà phép đếm dòng bỏ qua (`prototype*.js`...), vì chính chúng là thứ cần tìm.
+    """
+    server = build / "server.js"
+    server_text = server.read_text(encoding="utf-8", errors="replace") if server.is_file() else ""
+    hits = []
+    for dirpath, dirnames, filenames in os.walk(build):
+        dirnames[:] = [d for d in dirnames if d not in ("node_modules", "reference", "blind")]
+        for name in filenames:
+            rel = (Path(dirpath) / name).relative_to(build)
+            posix = rel.as_posix()
+            if rel.suffix in CODE_SUFFIXES and MOCK_RE.search(posix):
+                if posix.startswith("public/") or name in server_text:
+                    hits.append(posix)
+    return sorted(hits)
+
+
+def diff_counts(before: Path, after: Path, files: list[Path]) -> dict[str, int]:
+    added = removed = 0
+    for rel in files:
+        new = after / rel
+        old = before / rel
+        old_lines = old.read_text(encoding="utf-8", errors="replace").splitlines() if old.is_file() else []
+        new_lines = new.read_text(encoding="utf-8", errors="replace").splitlines()
+        for line in difflib.unified_diff(old_lines, new_lines, lineterm="", n=0):
+            if line.startswith("+") and not line.startswith("+++"):
+                added += 1
+            elif line.startswith("-") and not line.startswith("---"):
+                removed += 1
+    for rel in product_files(before):
+        if not (after / rel).is_file():
+            removed += count_lines(before / rel)
+    return {"added": added, "removed": removed}
+
+
+def measure(build: Path, before: Path | None) -> dict[str, Any]:
+    files = product_files(build)
+    result: dict[str, Any] = {
+        "files": len(files),
+        "product_lines": sum(count_lines(build / rel) for rel in files),
+        "mock_on_real_path": mock_on_real_path(build),
+    }
+    if before is not None:
+        result["change"] = diff_counts(before, build, files)
+    return result
+
+
+def snapshot(build: Path, dest: Path) -> int:
+    blind = load_blind()
+    shutil.copytree(build, dest, ignore=blind.ignore)
+    return len(product_files(dest))
+
+
+def main(argv: list[str]) -> int:
+    cmd = argv[1] if len(argv) > 1 else ""
+    if cmd == "prepare" and len(argv) == 5:
+        print(json.dumps(prepare(Path(argv[2]), argv[3], argv[4]), ensure_ascii=False, indent=2))
+        return 0
+    if cmd == "snapshot" and len(argv) == 4:
+        print(json.dumps({"files": snapshot(Path(argv[2]), Path(argv[3]))}))
+        return 0
+    if cmd == "measure" and len(argv) in (3, 5):
+        before = Path(argv[4]) if len(argv) == 5 and argv[3] == "--before" else None
+        print(json.dumps(measure(Path(argv[2]), before), ensure_ascii=False, indent=2))
+        return 0
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
