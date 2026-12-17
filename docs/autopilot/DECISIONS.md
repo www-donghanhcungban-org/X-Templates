@@ -2802,6 +2802,13 @@
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: bản sửa đổi hành vi cổng merge và static-check ở dự án đích (liên kết tượng trưng nay exit 2), nên dự án đích cần bản mới có ghi chú; hạn chấp nhận 12-31 đã xử lý; delta được rà độc lập trước khi cắt. Không chờ lô guard.py vì cần ADR nâng trần và rà riêng, đã gia hạn có chủ đến 2027-01-21.
 - Đường lùi: Không đánh thẻ: xoá PR ký chưa merge; đã gắn thẻ thì phát hành bản vá 3.43.1, không xoá thẻ.
 
+### D-864 · 2026-12-17T06:56:28+00:00 · Sau #1272 (ghim vite 8.3.8, vá GHSA-p4f5-76q4-ffq7) làm hết hiệu lực chữ ký GO-NO-GO 3.43.0: xử lý review_debt và ký lại thế nào?
+
+- Phương án: (1) Dời mốc quét audit lên 9f67ad17 sau rà độc lập delta (reviewer-alt, 0 🔴 0 🟠 2 🟢 ghi sổ), rồi verify, release-check, ký lại · (2) Tự xác nhận diff hai tệp rồi dời mốc, không rà độc lập · (3) Hoãn cắt bản 3.43.0 cho tới lần cắt kế
+- Chọn: Dời mốc quét audit lên 9f67ad17 sau rà độc lập delta (reviewer-alt, 0 🔴 0 🟠 2 🟢 ghi sổ), rồi verify, release-check, ký lại
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng, an toàn): diff chạm lockfile thuộc merge_risk_paths nên cần mắt thứ hai; rà độc lập đã tái sinh lockfile giống từng byte, audit sạch, integrity khớp registry. Hoãn bỏ một bản vá bảo mật critical đã sẵn sàng. Hai 🟢 ghi sổ có chủ và hạn 2027-01-21 (AUD-DEP-042, AUD-DEP-043).
+- Đường lùi: Gỡ override và về lockfile cũ bằng PR đảo #1272; huỷ thẻ v3.43.0 chưa gắn nếu PR ký chưa merge
+
 ### D-865 · 2026-12-17T05:53:47+00:00 · Design-First: task dựng prototype bị chính cổng duyệt thiết kế giữ (ADR-0106 giữ mọi task `ui: yes`) thì lấy gì để trình?
 
 > Đính chính số: bốn mục D-865…D-868 lúc ghi mang số D-864…D-867 (ba commit đầu của phần hoàn thiện PR #1270 còn dùng số cũ trong thông điệp). Dời lên một số ngày 2026-12-17 vì PR #1273 đã dùng D-864 cho việc dời mốc quét audit 3.43.0.
