@@ -77,7 +77,10 @@ class PackUiTest(unittest.TestCase):
     def test_frontend_only_prototype_is_explicit_and_has_no_database_dependency(self):
         package = json.loads((STARTER / "package.json").read_text(encoding="utf-8"))
         self.assertEqual(package["scripts"]["prototype"], "node src/prototype-server.ts")
-        self.assertEqual(package["scripts"]["test:prototype"], "vitest run tests/prototype.test.ts tests/prototype-server.test.ts")
+        self.assertEqual(
+            package["scripts"]["test:prototype"],
+            "vitest run tests/prototype.test.ts tests/prototype-server.test.ts",
+        )
         server = (STARTER / "src/prototype-server.ts").read_text(encoding="utf-8")
         adapter = (STARTER / "src/notes-ui/prototype.js").read_text(encoding="utf-8")
         app = (STARTER / "src/notes-ui/app.js").read_text(encoding="utf-8")
