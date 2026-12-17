@@ -121,7 +121,7 @@ async function perform(message, task) {
 
 login.addEventListener("submit", (event) => {
   event.preventDefault();
-  perform(prototypeMode ? "Đang mở bản demo…" : "Đang đăng nhập…", async () => {
+  perform(prototypeMode ? "Đang mở bản demo…" : "Đang tải ghi chú…", async () => {
     const { token } = await request("/v1/login", {
       email: element("email").value.trim(),
       password: element("password").value,
