@@ -1341,6 +1341,24 @@ class Round2HarnessTest(unittest.TestCase):
         self._write(build, "prototype/mock-api.js", "isolated\n")
         self.assertEqual(self.r2.measure(build, None)["mock_on_real_path"], ["lib/mock-data.js", "public/prototype.js"])
 
+    def test_the_detector_also_catches_camel_case_names_handlers_and_folders_the_server_names(self) -> None:
+        """Bản rà T-5726: `public/mockApi.js`, `public/mocks/handlers.js`, `public/handlers.js` và cả thư mục lọt."""
+        build = self.tmp / "build"
+        self._write(build, "server.js", "app.use(serve('./sandbox/'));\n")
+        self._write(build, "public/mockApi.js", "x\n")
+        self._write(build, "public/mocks/handlers.js", "x\n")
+        self._write(build, "public/handlers.js", "x\n")
+        self._write(build, "public/app.js", "real\n")
+        self.assertEqual(
+            self.r2.measure(build, None)["mock_on_real_path"],
+            ["public/handlers.js", "public/mockApi.js", "public/mocks/handlers.js"],
+        )
+        other = self.tmp / "other"
+        self._write(other, "server.js", "require('./_prototype/boot.js');\n")
+        self._write(other, "_prototype/boot.js", "x\n")
+        self._write(other, "prototype/handlers.js", "isolated, không ai nhắc\n")
+        self.assertEqual(self.r2.measure(other, None)["mock_on_real_path"], ["_prototype/boot.js"])
+
     def test_change_cost_counts_added_and_removed_lines_against_the_snapshot(self) -> None:
         build = self.tmp / "build"
         self._write(build, "server.js", "a\nb\nc\n")

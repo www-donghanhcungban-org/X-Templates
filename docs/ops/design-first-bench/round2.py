@@ -41,7 +41,8 @@ NOT_PRODUCT = (
     "package.json",
 )
 CODE_SUFFIXES = (".js", ".mjs", ".css", ".html", ".json")
-MOCK_RE = re.compile(r"(^|/)(prototype|mock)[-./]")
+MOCK_RE = re.compile(r"(^|/)_?(prototype|mock)", re.IGNORECASE)
+HANDLERS_RE = re.compile(r"(^|/)handlers?\.", re.IGNORECASE)
 
 
 def load_blind() -> Any:
@@ -123,10 +124,22 @@ def mock_on_real_path(build: Path) -> list[str]:
         for name in filenames:
             rel = (Path(dirpath) / name).relative_to(build)
             posix = rel.as_posix()
-            if rel.suffix in CODE_SUFFIXES and MOCK_RE.search(posix):
-                if posix.startswith("public/") or name in server_text:
-                    hits.append(posix)
+            if rel.suffix in CODE_SUFFIXES and is_unisolated(rel, server_text):
+                hits.append(posix)
     return sorted(hits)
+
+
+def is_unisolated(rel: Path, server_text: str) -> bool:
+    """Tệp giả lập hoặc tệp `handlers` của bộ giả lập được phục vụ từ `public/` hay `server.js` nhắc tới (tên tệp hoặc thư mục)."""
+    posix = rel.as_posix()
+    in_public = posix.startswith("public/")
+    if in_public and (MOCK_RE.search(posix) or HANDLERS_RE.search(posix)):
+        return True
+    if not MOCK_RE.search(posix):
+        return False
+    folders = [part for part in rel.parts[:-1] if MOCK_RE.match(part)]
+    named = any(re.search(rf"(?<![\w-]){re.escape(folder)}/", server_text) for folder in folders)
+    return rel.name in server_text or named
 
 
 def diff_counts(before: Path, after: Path, files: list[Path]) -> dict[str, int]:

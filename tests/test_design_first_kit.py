@@ -16,7 +16,7 @@ KIT = ROOT / "framework/templates/prototype-kit"
 MODULE = "mock-edge.js"
 SUITE = "mock-edge.test.mjs"
 WORKFLOW = ROOT / "framework/06-design-ux/design-first-prototype-workflow.md"
-EXPECTED_NODE_TESTS = 12
+EXPECTED_NODE_TESTS = 18
 NODE_TIMEOUT_S = 120
 # Đột biến: (mô tả, đoạn gốc, đoạn thay). Mỗi đột biến phải làm bộ test Node đỏ.
 MUTATIONS = (
@@ -25,7 +25,14 @@ MUTATIONS = (
     ("flaky đổi chu kỳ", "FLAKY_EVERY = 3", "FLAKY_EVERY = 4"),
     ("error lỗi mãi mãi", "!edge.failedOnce", "true"),
     ("slow không chờ", 'if (active === "slow") await wait(slowMs);', ""),
-    ("uninstall không trả fetch", "target.fetch = original;", ""),
+    ("uninstall không trả fetch", "target.fetch = restore;", ""),
+    ("mã không thân vẫn có thân", "NO_BODY_STATUS.has(result.status)", "false"),
+    ("phong bì nhận theo trường status", "out?.[ENVELOPE] === true", 'typeof out?.status === "number"'),
+    ("Request mất thân", "await input.clone().text()", "null"),
+    ("URL không được nhận", "(input.href ?? input.url)", "input.url"),
+    ("mã phần trăm hỏng ném ra ngoài", "return { malformed: true };", 'throw new URIError("hỏng");'),
+    ("gỡ đạp lên bản cài sau", "if (target.fetch !== mocked) return;", ""),
+    ("gỡ không bỏ qua lớp đã gỡ", "lower?.removed", "false"),
 )
 
 
@@ -88,7 +95,7 @@ class KitContractTest(unittest.TestCase):
         self.assertIsNone(re.search(r"\brequire\(", self.source))
 
     def test_module_exports_the_documented_api_and_five_scenarios(self) -> None:
-        for name in ("installMockEdge", "scenarioFrom", "describeRoutes", "contractTable", "SCENARIOS"):
+        for name in ("installMockEdge", "scenarioFrom", "describeRoutes", "contractTable", "SCENARIOS", "json"):
             with self.subTest(name=name):
                 self.assertRegex(self.source, rf"export (?:async )?(?:function|const) {name}\b")
         scenarios = re.search(r"SCENARIOS = \[([^\]]*)\]", self.source)
