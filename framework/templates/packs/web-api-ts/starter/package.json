@@ -12,6 +12,7 @@
     "lint": "biome ci --error-on-warnings .",
     "format": "biome format --write .",
     "dev": "node --watch scripts/dev.ts",
+    "prototype": "node src/prototype-server.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "bash scripts/test-with-postgres.sh",
     "test:watch": "vitest watch",
