@@ -24,8 +24,9 @@ Nghiên cứu: ../research/2026-12-17-design-first-product-factory.md
 5. Reuse cổng thiết kế có sẵn: `Duyệt thiết kế: khách` → `stage design-submit` → người chạy `stage approve --design` → `stage design-check`; sổ `docs/autopilot/DESIGN.json` và hash nội dung bằng chứng do `xt_design` quản lý. Không tạo approval state machine thứ hai. Route Design-First mặc định yêu cầu người duyệt; chỉ opt out trước khi có DESIGN ledger và có quyết định ghi nhận.
 6. Dùng `DESIGN-BASELINE.md` đã commit làm evidence file; `DESIGN.json` gắn SHA commit và SHA-256 nội dung. Artifact/ảnh ngoài Git phải có URI, digest và retention. Không sửa baseline sau trình/duyệt; dùng design-reopen và revision mới.
 7. Phát triển Design Intelligence theo sáu lớp: product understanding, creative/art direction, design system, frontend craft, quality verification, learning/evaluation.
-8. Chống AI slop bằng static heuristics, contextual critique và human/user evaluation. Không dùng blacklist phong cách, self-score hoặc screenshot diff làm bằng chứng duy nhất.
-9. Nguồn ngoài phải qua kiểm source/version, license, telemetry, permission và dependency. stored tiếp tục là kho nghiên cứu; không vendor hàng loạt.
+8. Dùng tag `(design: yes)` cho backend/API/database/infra phải chờ duyệt; `xt_design` giữ task trực tiếp, còn `after:` giữ thứ tự prototype → backend. `(ui: yes)` vẫn dành cho task giao diện và specialist routing.
+9. Chống AI slop bằng static heuristics, contextual critique và human/user evaluation. Không dùng blacklist phong cách, self-score hoặc screenshot diff làm bằng chứng duy nhất.
+10. Nguồn ngoài phải qua kiểm source/version, license, telemetry, permission và dependency. stored tiếp tục là kho nghiên cứu; không vendor hàng loạt.
 11. Không hạ cổng security, privacy, accessibility, testing, release, approval hoặc guardrails.
 
 ## Mô hình vòng đời
