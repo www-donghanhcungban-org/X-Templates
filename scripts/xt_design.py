@@ -1,6 +1,6 @@
 """Khách duyệt thiết kế (ADR-0106, D-619): sổ `docs/autopilot/DESIGN.json` và khoá task giao diện của vòng.
 
-Dự án khai `Duyệt thiết kế: khách` ở `PROJECT.md` → task PLAN có thẻ `ui: yes` không được giao (`loop next`, `plan
+Dự án khai `Duyệt thiết kế: khách` ở `PROJECT.md` → task PLAN có thẻ `ui: yes` hoặc `design: yes` không được giao (`loop next`, `plan
 waves` có hay không `--handoff`) hay nhận bằng chứng (`loop record`) tới khi người duyệt đúng bản thiết kế đã trình (`stage approve --design`). Agent trình bản
 (`stage design-submit`), không bao giờ tự duyệt — kể cả khi `stage_approval: agent`. Sổ chỉ `xt.py stage …` ghi (guard:
 evidence); sổ hỏng → mọi lệnh đọc nó chặn. `core` là module `xt` (helper khoá, git, giờ), truyền vào để không import vòng.
@@ -46,6 +46,7 @@ DEFER = " · việc khác trong lúc chờ: `xt.py loop defer --task <ID> --reas
 INIT = " · chưa có vòng để hoãn task: `xt.py loop init --plan <PLAN>` trước, rồi làm việc khác trong lúc chờ"
 # Thẻ `ui:` trong nhóm ngoặc của dòng task: mọi giá trị khác `no` (kể cả rỗng, `true`, `có`) là giao diện (chặt hơn)
 UI_TAG_RE = re.compile(r"\bui\s*:([^,;]*)", re.I)
+DESIGN_TAG_RE = re.compile(r"\bdesign\s*:([^,;]*)", re.I)
 HASH_RE = re.compile(r"[0-9a-f]{64}")  # `evidence_sha256`: sha256 nội dung tệp bằng chứng lúc trình (ADR-0107)
 CLIENT = "khách"
 HUMAN_ONLY = "chỉ người — chủ dự án chạy ở terminal riêng, ngoài phiên agent; agent không tự duyệt thiết kế (ADR-0106)"
@@ -368,7 +369,7 @@ def lock_reason(core: ModuleType, base: Path) -> str:
         led = read(core, base)
     except DesignError as exc:
         return f"{exc}{tail}"
-    head = f"task giao diện (`ui: yes`) chờ khách duyệt thiết kế{tail} — "
+    head = f"task giao diện hoặc phụ thuộc thiết kế (`ui: yes`/`design: yes`) chờ khách duyệt thiết kế{tail} — "
     if led["status"] == "approved":
         drift = _drift(base, led["history"][-2])
         return head + drift if drift else ""
@@ -383,26 +384,35 @@ def lock_reason(core: ModuleType, base: Path) -> str:
     )
 
 
-def is_ui(core: ModuleType, task: Doc) -> bool:
-    """Thẻ `ui:` khác `no` trong nhóm ngoặc của dòng task (trước `Gate:`, bỏ span backtick) như `topo:`/`files:`."""
+def _has_tag(core: ModuleType, task: Doc, pattern: re.Pattern[str]) -> bool:
     rest = str(task.get("rest") or "")
     gate = core.GATE_RE.search(rest)
     head = core.PLAN_CODE_SPAN_RE.sub(" ", rest[: gate.start()] if gate else rest)
     groups, unclosed = core._paren_groups(head)
-    return any(m[1].strip().casefold() != "no" for g in [*groups, unclosed or ""] for m in UI_TAG_RE.finditer(g))
+    return any(m[1].strip().casefold() != "no" for group in [*groups, unclosed or ""] for m in pattern.finditer(group))
+
+
+def is_ui(core: ModuleType, task: Doc) -> bool:
+    """Thẻ `ui:` khác `no` trong nhóm ngoặc của dòng task; dành cho specialist routing."""
+    return _has_tag(core, task, UI_TAG_RE)
+
+
+def is_design_gated(core: ModuleType, task: Doc) -> bool:
+    """Task bị giữ tới khi duyệt thiết kế: `ui: yes` hoặc `design: yes` trong nhóm ngoặc."""
+    return is_ui(core, task) or _has_tag(core, task, DESIGN_TAG_RE)
 
 
 def hold(core: ModuleType, base: Path, ready: list[Doc]) -> tuple[list[Doc], dict[str, str]]:
-    """(task còn giao được, {task giao diện bị giữ: lý do}) cho `loop next` và `plan waves` (chặn như defer)."""
-    ui = [t for t in ready if is_ui(core, t)]
-    why = lock_reason(core, base) if ui else ""
+    """(task còn giao được, {task cần duyệt thiết kế bị giữ: lý do}) cho `loop next` và `plan waves`."""
+    gated = [t for t in ready if is_design_gated(core, t)]
+    why = lock_reason(core, base) if gated else ""
     if not why:
         return ready, {}
-    return [t for t in ready if t not in ui], {str(t["id"]): why for t in ui}
+    return [t for t in ready if t not in gated], {str(t["id"]): why for t in gated}
 
 
 def waves(core: ModuleType, base: Path, tasks: list[Doc], deferred: Doc, limit: int) -> Doc:
-    """`plan waves` không `--handoff`: task giao diện bị giữ vào `blocked` kèm lý do khoá (lan sang task `sau:` nó)
+    """`plan waves` không `--handoff`: task cần duyệt thiết kế bị giữ vào `blocked` kèm lý do khoá (lan sang task `sau:` nó)
     bằng cùng `hold` và cùng cách ghi lý do như `--handoff`."""
     held = hold(core, base, tasks)[1]
     out: Doc = core.plan_waves(tasks, {**deferred, **held}, limit)
@@ -412,7 +422,7 @@ def waves(core: ModuleType, base: Path, tasks: list[Doc], deferred: Doc, limit: 
 
 
 def defer_held(core: ModuleType, base: Path, st: Doc) -> Doc:
-    """Bản sao `st` cho verdict (không ghi đĩa): task giao diện mở đang bị giữ tính như `loop defer` — verdict không dẫn
+    """Bản sao `st` cho verdict (không ghi đĩa): task cần duyệt thiết kế mở đang bị giữ tính như `loop defer` — verdict không dẫn
     agent vào task khoá rồi `loop record` exit 2; chỉ còn chúng → `done-pending-human` kèm lý do khoá."""
     deferred = core._deferred(st)
     tasks = [t for t in core._plan_tasks(base, st) if t["state"] == " "]
@@ -435,7 +445,7 @@ def defer_held(core: ModuleType, base: Path, st: Doc) -> Doc:
 
 def record_problem(core: ModuleType, base: Path, st: Doc, task: str) -> str:
     """Lý do `loop record` từ chối `task`; '' = nhận. Đang khoá mà PLAN của vòng không đọc được → từ chối (không biết
-    `task` có thẻ `ui: yes` hay không — fail-closed)."""
+    `task` có thẻ `ui: yes` hoặc `design: yes` hay không — fail-closed)."""
     why = lock_reason(core, base)
     if not why:
         return ""
@@ -445,8 +455,8 @@ def record_problem(core: ModuleType, base: Path, st: Doc, task: str) -> str:
     except UnicodeDecodeError:
         tasks = None
     if tasks is None:
-        return f"PLAN của vòng không đọc được — không biết {task} có thẻ `ui: yes` hay không; {why}"
-    return why if any(t["id"] == task and is_ui(core, t) for t in tasks) else ""
+        return f"PLAN của vòng không đọc được — không biết {task} có thẻ `ui: yes` hoặc `design: yes` hay không; {why}"
+    return why if any(t["id"] == task and is_design_gated(core, t) for t in tasks) else ""
 
 
 def _check(core: ModuleType, base: Path, as_json: bool) -> int:
@@ -462,7 +472,7 @@ def _check(core: ModuleType, base: Path, as_json: bool) -> int:
         print(json.dumps(out, ensure_ascii=False))
     else:
         print(f"Duyệt thiết kế: {CLIENT if client else 'không'} · {LEDGER}: {led['status']}")
-        print(f"  ✗ {reason}" if reason else "  ✓ task giao diện không bị khoá")
+        print(f"  ✗ {reason}" if reason else "  ✓ task cần duyệt thiết kế không bị khoá")
     return 1 if reason else 0
 
 
