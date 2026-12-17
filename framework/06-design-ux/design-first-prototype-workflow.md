@@ -14,7 +14,8 @@ updated: 2026-12-17
 **Mục lục:** [Chọn đường](#1-chọn-đường) · [Trình tự](#2-trình-tự) · [PLAN](#3-khai-trong-plan) ·
 [Prototype](#4-hợp-đồng-của-prototype) · [Trình và duyệt](#5-baseline-trình-và-duyệt) ·
 [Sau duyệt](#6-sau-khi-duyệt) · [Bằng chứng](#7-bốn-loại-bằng-chứng) · [Giới hạn](#8-giới-hạn-đã-biết) ·
-[Ghi nhớ](#9-ghi-nhớ-thiết-kế-theo-dự-án) · [Nguồn](#nguồn).
+[Ghi nhớ](#9-ghi-nhớ-thiết-kế-theo-dự-án) · [Chế độ gọn](#10-chế-độ-gọn-và-chặn-mở-rộng-phạm-vi) ·
+[Nguồn](#nguồn).
 
 ## 1. Chọn đường
 
@@ -170,6 +171,38 @@ duyệt: sổ `DESIGN.json` vẫn là nơi duy nhất nói bản nào đã đư�
 - **Không ghi:** dữ liệu người dùng thật, tên, email, số điện thoại, mã khách hàng, khoá, token, ảnh chụp màn hình có
   dữ liệu thật, hay nội dung nhận xét nguyên văn có thông tin cá nhân. Dữ liệu mẫu tổng hợp của prototype được phép.
 - **Bỏ hàng:** hàng đã lỗi thời thì gạch bằng "Ngừng dùng" kèm ngày và lý do, không xoá, để lịch sử còn trong git.
+
+## 10. Chế độ gọn và chặn mở rộng phạm vi
+
+Phép đo vòng 1 cho thấy đường đầy đủ tốn thêm 43–71 % chi phí và để dấu chân lớn hơn (xboss 8 tệp +1416 dòng so với 7 tệp
++912; dhcb 14 tệp +1312 so với 8 tệp +886), một phần vì agent sửa lại trang cũ và dựng API không ai yêu cầu. Chế độ
+gọn cắt đúng các khoản đó mà **không bỏ** prototype chạy được, các trạng thái, kiểm bằng trình duyệt và cổng duyệt.
+
+**Dùng chế độ gọn khi** tính năng thêm vào sản phẩm đã có, cần **không quá hai API mới** và **một luồng** (một màn
+chính cùng các màn con của nó). Ngoài ngưỡng đó, hoặc sản phẩm mới, đi đường đầy đủ ở §2. Ghi `lite` vào PLAN hoặc D-NNN.
+
+| Khoản | Đường đầy đủ | Chế độ gọn |
+|---|---|---|
+| Hợp đồng API | Tài liệu riêng (ví dụ OpenAPI) | Một bảng ở đầu brief; sinh khung từ tuyến giả lập bằng [bộ giả lập](../templates/prototype-kit/README.md) (`contractTable`) |
+| Phương án thiết kế | 2–3 phương án khi hướng còn bất định | Một hướng, dùng token và component sản phẩm đã có |
+| Brief | [DESIGN-BRIEF](../templates/DESIGN-BRIEF.md) đủ mục | Người dùng, tác vụ chính, dữ liệu dài/rỗng, tiêu chí thành công; tối đa một trang |
+| Kiểm | Mọi trạng thái, hai bề rộng, bàn phím | Như cũ: **không cắt khoản này** |
+
+**Chặn mở rộng phạm vi (áp cho cả hai đường):**
+
+1. **Đọc trước khi dựng.** Mở hai trang anh em gần nhất của sản phẩm, ghi lại bố cục, component và cách gọi API đang
+   dùng. Cái gì sản phẩm đã có thì dùng lại, không dựng bản mới song song.
+2. **Không refactor trang cũ trong lát prototype.** Chỉ được sửa tệp cũ ở đúng chỗ gắn lối vào (đường dẫn, mục menu,
+   một dòng đăng ký). Muốn dọn trang cũ thì làm task khác, sau khi duyệt, có Gate riêng.
+3. **Ngân sách dấu chân khai trước.** Brief ghi số tệp và số dòng thêm dự kiến; giá trị khởi điểm đề xuất là mức của lát
+   dọc đo ở vòng 1, khoảng 7–8 tệp và dưới 900 dòng cho một tính năng hai API (con số khởi điểm, chưa được kiểm ở dự án
+   của bạn). Vượt 15 % thì dừng, nêu lý do trong D-NNN rồi mới đi tiếp.
+4. **Không dựng thứ chưa được giao.** API, màn hoặc trường không có trong brief thì không làm, kể cả khi "tiện tay".
+5. **Một kịch bản kiểm duy nhất** cho giả lập và bản thật (xem README của bộ giả lập), đừng viết hai.
+6. **Dừng sớm khi gần trần lượt.** Đến khoảng 80 % trần lượt của agent mà luồng chính chưa chạy, ghi phần còn thiếu vào
+   PROGRESS và chuyển task, không nén bước kiểm để kịp.
+
+Chế độ gọn là đề xuất của khung chưa được đo riêng: hiệu quả của nó thuộc vòng đo kế tiếp, không được khai trước.
 
 ## Nguồn
 
