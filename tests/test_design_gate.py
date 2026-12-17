@@ -469,6 +469,15 @@ class DesignGateTagTest(unittest.TestCase):
     def gated(self, line):
         return d.is_design_gated(xt, xt._parse_plan_lines([line])[0])
 
+    def test_baseline_template_uses_existing_design_ledger(self):
+        template = Path(__file__).resolve().parents[1] / "framework" / "templates" / "DESIGN-BASELINE.md"
+        content = template.read_text(encoding="utf-8")
+        self.assertIn("stage design-submit --evidence", content)
+        self.assertIn("stage approve --design", content)
+        self.assertIn("stage design-check --json", content)
+        self.assertIn("docs/autopilot/DESIGN.json", content)
+        self.assertIn("SHA-256", content)
+
     def test_design_tag(self):
         yes = [
             "- [ ] `T-001` Backend schema (design: yes) — Gate: `true`",
