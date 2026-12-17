@@ -19,6 +19,7 @@ updated: 2026-12-17
 | [`PROJECT.md`](PROJECT.md) | `PROJECT.md` — vấn đề, người dùng (JTBD), chỉ số thành công có baseline, MVP MoSCoW, "không làm", dữ liệu & pháp lý, giả định, các bên | G0–G2 · cổng G0/G1; `PM-REQ-*`, `PM-PRIO-*` |
 | [`PROPOSAL.md`](PROPOSAL.md) | Chào giá cho khách: đối chiếu yêu cầu, phạm vi, công nghệ ghép thử, tiến độ theo cổng, ước lượng, bàn giao | Trước G0 · `PM-PLAN-019` |
 | [`DESIGN-REVIEW.md`](DESIGN-REVIEW.md) | Bản thiết kế trình khách: link, phiên bản, màn hình × Desktop/Mobile | Cuối G4 · `UX-DS-023`, `stage design-submit` |
+| [`DESIGN-MEMORY.md`](DESIGN-MEMORY.md) | Ghi nhớ thiết kế theo dự án: pattern đã duyệt, đã bác, lỗi tái diễn, mỗi hàng có nguồn; không dữ liệu nhạy cảm | G4–G6 · Design-First §9 |
 | [`DESIGN-BASELINE.md`](DESIGN-BASELINE.md) | Prototype chạy được trình người duyệt: cách mở, manifest ảnh, luồng và trạng thái, điều chưa chứng minh | G4–G6 · Design-First (ADR-0168), `stage design-submit` |
 | [`DESIGN-BRIEF.md`](DESIGN-BRIEF.md) | Người dùng, tác vụ, thiết bị, dữ liệu dài/rỗng và tiêu chí thành công | G4 · trước khi dựng phương án |
 | [`DESIGN-OPTIONS.md`](DESIGN-OPTIONS.md) | So sánh 2–3 phương án cho cùng tác vụ và ghi lý do chọn | G4 · trước khi dựng prototype |

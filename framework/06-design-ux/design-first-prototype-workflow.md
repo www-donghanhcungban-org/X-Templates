@@ -14,7 +14,7 @@ updated: 2026-12-17
 **Mục lục:** [Chọn đường](#1-chọn-đường) · [Trình tự](#2-trình-tự) · [PLAN](#3-khai-trong-plan) ·
 [Prototype](#4-hợp-đồng-của-prototype) · [Trình và duyệt](#5-baseline-trình-và-duyệt) ·
 [Sau duyệt](#6-sau-khi-duyệt) · [Bằng chứng](#7-bốn-loại-bằng-chứng) · [Giới hạn](#8-giới-hạn-đã-biết) ·
-[Nguồn](#nguồn).
+[Ghi nhớ](#9-ghi-nhớ-thiết-kế-theo-dự-án) · [Nguồn](#nguồn).
 
 ## 1. Chọn đường
 
@@ -121,6 +121,9 @@ hay im lặng đều không phải là duyệt. Tệp bằng chứng đổi dù 
 - Backend làm theo hợp đồng API. Kiến trúc, mô hình đe doạ, migration có đường lùi và các cổng G5–G7 giữ nguyên:
   duyệt thiết kế không thay cổng kỹ thuật nào.
 - Thay giả lập nghĩa là chạy server thật; mã giao diện không cần đổi. Kiểm lại luồng trên bản dev thật trước khi trình MVP.
+- Lớp giả lập của prototype không đi vào bản thật. Trước khi hợp nhất vào sản phẩm đang chạy: xoá nó, hoặc chỉ bật bằng
+  cờ tường minh và tắt ở production, và ghi D-NNN nêu lựa chọn. Phép thử trên hai sản phẩm thật cho thấy lớp giả lập
+  bị để lại trong mã sản phẩm (255 và 188 dòng) khi không có quy tắc này.
 - Thay đổi không chạm thiết kế đã duyệt (sửa lỗi, nối API) không cần trình lại. Thay đổi bố cục, luồng hay nội dung
   chính thì cập nhật baseline và trình lại. Ca nằm giữa hai loại: ghi D-NNN nêu vì sao không trình lại.
 
@@ -140,9 +143,30 @@ tự chấm của agent và ảnh chụp không phải là bằng chứng ngư�
 
 - Máy khoá theo một tệp bằng chứng. Mã giao diện lệch khỏi bản đã duyệt mà baseline không đổi thì máy không tự thấy;
   so `sources` trong manifest với cây hiện tại là việc phải chủ động làm.
-- Chưa có số đo so sánh có đối chứng giữa đường này và lát dọc UI/API cũ. Không nói đường này nhanh hơn hay cho thiết
-  kế tốt hơn khi chưa có số.
+- Số đo so sánh có đối chứng với lát dọc UI/API cũ có rồi nhưng **chưa đủ để kết luận** (báo cáo `docs/ops/DESIGN-FIRST-BENCH.md` của repo khung):
+  sáu cặp chấm mù trên bộ đề tổng hợp cho Design-First hơn trung bình 3,5/50 điểm sử dụng (p = 0,28), hai cặp trên
+  hai sản phẩm thật cùng chiều (+8, +4), chi phí bản dựng cao hơn 43–71 %. Không nói đường này cho thiết kế tốt hơn.
+  Phép đo không có người duyệt thiết kế nên không đo được lợi ích chính của cổng duyệt.
 - Phản biện tính đại trà là heuristic và có thể báo nhầm; nó đặt câu hỏi, không tự đánh trượt.
+
+## 9. Ghi nhớ thiết kế theo dự án
+
+Để lần thiết kế sau không làm lại điều đã được duyệt, bị bác hay hỏng lặp lại, mỗi dự án có **một tệp đã commit**
+`docs/design-memory.md`, tạo từ [DESIGN-MEMORY](../templates/DESIGN-MEMORY.md). Đây là trí nhớ của dự án, không phải sổ
+duyệt: sổ `DESIGN.json` vẫn là nơi duy nhất nói bản nào đã được duyệt.
+
+| Loại | Ghi gì | Nguồn bắt buộc |
+|---|---|---|
+| Pattern đã duyệt | Tên, nơi dùng, vì sao hợp | SHA bản baseline đã duyệt hoặc D-NNN |
+| Pattern đã bác | Tên, vì sao bị bác, thay bằng gì | Mã nhận xét T-NNN/D-NNN của người duyệt |
+| Lỗi tái diễn | Mô tả ngắn, số lần gặp, cách tránh | Mã hàng audit hoặc task đã sửa |
+
+- **Đọc:** đầu mỗi task giao diện, chỉ nạp các hàng liên quan tới màn đang làm, không nạp cả tệp.
+- **Ghi:** khi baseline được duyệt (pattern đã duyệt), khi một nhận xét của người duyệt thành T/D (pattern đã bác), và khi
+  cùng một lỗi xuất hiện từ lần thứ hai (lỗi tái diễn). Hàng không có nguồn thì không ghi.
+- **Không ghi:** dữ liệu người dùng thật, tên, email, số điện thoại, mã khách hàng, khoá, token, ảnh chụp màn hình có
+  dữ liệu thật, hay nội dung nhận xét nguyên văn có thông tin cá nhân. Dữ liệu mẫu tổng hợp của prototype được phép.
+- **Bỏ hàng:** hàng đã lỗi thời thì gạch bằng "Ngừng dùng" kèm ngày và lý do, không xoá, để lịch sử còn trong git.
 
 ## Nguồn
 
