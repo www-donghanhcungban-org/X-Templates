@@ -567,5 +567,209 @@ class NegativeCaseTest(unittest.TestCase):
             self.assertTrue(any("thiếu mục" in e for e in errors))
 
 
+# ------------------------------------------------------------------ kết quả đo lát 5 (T-5720, D-874)
+
+RESULTS_PATH = ROOT / "docs" / "ops" / "design-first-bench-results.json"
+REPORT_PATH = ROOT / "docs" / "ops" / "DESIGN-FIRST-BENCH.md"
+PAIR_IDS = ("fleet-1", "fleet-2", "fleet-3", "edu-1", "edu-2", "edu-3")
+ARM_KEYS = {"ux", "ux_total", "tasks_pass", "cost_usd", "probe_clean", "lint_findings"}
+RESULT_KEYS = {"schema", "recorded", "decision", "fixture_commit", "arms", "scale", "pairs"}
+SPEND_CAP_USD = 100  # D-869: trần của lát 5
+TASKS_PASS_RE = re.compile(r"^[0-5]/5$")
+
+
+def vn(value: float, digits: int) -> str:
+    """Số theo cách viết của báo cáo: dấu phẩy thập phân."""
+    return f"{value:.{digits}f}".replace(".", ",")
+
+
+def _check_arm(pair_id: str, arm: str, doc: Any, widths: list[int], total_max: int) -> list[str]:
+    where = f"{pair_id}/{arm}"
+    if not isinstance(doc, dict) or set(doc) != ARM_KEYS:
+        return [f"{where}: khoá của nhánh sai"]
+    errors: list[str] = []
+    ux = doc["ux"]
+    if not isinstance(ux, dict) or set(ux) != {str(w) for w in widths}:
+        return [f"{where}: ux phải có đúng các bề rộng {widths}"]
+    for width, items in ux.items():
+        if not (isinstance(items, list) and len(items) == 5 and all(type(i) is int and 1 <= i <= 5 for i in items)):
+            errors.append(f"{where}: ux[{width}] phải là 5 số nguyên 1–5")
+    if not errors and doc["ux_total"] != sum(sum(items) for items in ux.values()):
+        errors.append(f"{where}: ux_total không bằng tổng các mục")
+    if not errors and not 0 < doc["ux_total"] <= total_max:
+        errors.append(f"{where}: ux_total ngoài thang")
+    if not (
+        isinstance(doc["tasks_pass"], dict) and all(TASKS_PASS_RE.match(str(v)) for v in doc["tasks_pass"].values())
+    ):
+        errors.append(f"{where}: tasks_pass phải có dạng n/5 cho mỗi bề rộng")
+    if not (isinstance(doc["cost_usd"], float) and doc["cost_usd"] > 0):
+        errors.append(f"{where}: cost_usd phải là số dương")
+    if type(doc["probe_clean"]) is not bool or type(doc["lint_findings"]) is not int or doc["lint_findings"] < 0:
+        errors.append(f"{where}: probe_clean/lint_findings sai kiểu")
+    return errors
+
+
+def check_results(doc: Any, holdout_briefs: set[str]) -> list[str]:
+    """Lược đồ đóng của tệp kết quả; rỗng là đạt. `holdout_briefs` là các thư mục đề holdout của manifest."""
+    if not isinstance(doc, dict) or set(doc) != RESULT_KEYS:
+        return ["khoá của tệp kết quả sai"]
+    errors: list[str] = []
+    if doc["schema"] != 1 or doc["decision"] != "D-874":
+        errors.append("schema phải là 1 và decision là D-874")
+    scale = doc["scale"]
+    if not (isinstance(scale, dict) and set(scale) == {"ux_items", "item_max", "widths", "total_max"}):
+        return errors + ["scale sai khoá"]
+    if scale["total_max"] != scale["ux_items"] * scale["item_max"] * len(scale["widths"]):
+        errors.append("scale.total_max không khớp các thành phần")
+    pairs = doc["pairs"]
+    if not isinstance(pairs, list) or [p.get("id") if isinstance(p, dict) else None for p in pairs] != list(PAIR_IDS):
+        return errors + [f"pairs phải đúng các cặp {PAIR_IDS} theo thứ tự"]
+    for pair in pairs:
+        if set(pair) != {"id", "brief", "arms"} or set(pair["arms"]) != {"a", "b"}:
+            errors.append(f"{pair['id']}: khoá của cặp sai")
+            continue
+        if pair["brief"] not in holdout_briefs:
+            errors.append(f"{pair['id']}: đề {pair['brief']!r} không phải đề holdout của manifest")
+        for arm, arm_doc in pair["arms"].items():
+            errors.extend(_check_arm(pair["id"], arm, arm_doc, scale["widths"], scale["total_max"]))
+    return errors
+
+
+def summarize_results(doc: dict[str, Any]) -> dict[str, Any]:
+    """Thống kê cặp từ dữ liệu; hoán vị dấu chính xác hai phía, kiểm định dấu hai phía."""
+    from itertools import product
+    from math import comb
+    from statistics import mean
+
+    a = [p["arms"]["a"]["ux_total"] for p in doc["pairs"]]
+    b = [p["arms"]["b"]["ux_total"] for p in doc["pairs"]]
+    diffs = [y - x for x, y in zip(a, b)]
+    n = len(diffs)
+    observed = abs(sum(diffs))
+    extreme = sum(
+        1 for signs in product((1, -1), repeat=n) if abs(sum(s * d for s, d in zip(signs, diffs))) >= observed
+    )
+    wins = sum(1 for d in diffs if d > 0)
+    one_sided = sum(comb(n, k) for k in range(wins, n + 1)) / 2**n
+    cost_a = round(sum(p["arms"]["a"]["cost_usd"] for p in doc["pairs"]), 2)
+    cost_b = round(sum(p["arms"]["b"]["cost_usd"] for p in doc["pairs"]), 2)
+    return {
+        "diffs": diffs,
+        "mean_a": mean(a),
+        "mean_b": mean(b),
+        "mean_diff": mean(diffs),
+        "wins": wins,
+        "n": n,
+        "perm_p": extreme / 2**n,
+        "sign_p": min(1.0, 2 * one_sided),
+        "cost_a": cost_a,
+        "cost_b": cost_b,
+        "loo": [mean(diffs[:i] + diffs[i + 1 :]) for i in range(n)],
+    }
+
+
+def _holdout_briefs() -> set[str]:
+    manifest = json.loads((BENCH / "manifest.json").read_text(encoding="utf-8"))
+    return {str(Path(t["brief"]).parent) for t in manifest["tasks"] if t["split"] == "holdout"}
+
+
+class BenchResultsTest(unittest.TestCase):
+    """T-5720: kết quả đo gắn với bộ đề holdout, thống kê tính lại được, báo cáo khớp dữ liệu."""
+
+    def setUp(self) -> None:
+        self.doc = json.loads(RESULTS_PATH.read_text(encoding="utf-8"))
+        self.report = REPORT_PATH.read_text(encoding="utf-8")
+        self.stats = summarize_results(self.doc)
+
+    def test_results_file_is_clean_and_uses_holdout_briefs_only(self) -> None:
+        self.assertEqual(check_results(self.doc, _holdout_briefs()), [])
+        self.assertEqual({p["brief"] for p in self.doc["pairs"]}, _holdout_briefs())
+
+    def test_results_schema_rejects_mutations(self) -> None:
+        holdout = _holdout_briefs()
+        cases: list[Callable[[dict[str, Any]], None]] = [
+            lambda d: d.pop("scale"),
+            lambda d: d.update(decision="D-1"),
+            lambda d: d["scale"].update(total_max=99),
+            lambda d: d["pairs"].pop(),
+            lambda d: d["pairs"][0].update(brief="tuning/saas-support-tickets"),
+            lambda d: d["pairs"][0]["arms"].pop("b"),
+            lambda d: d["pairs"][0]["arms"]["a"].update(ux_total=1),
+            lambda d: d["pairs"][0]["arms"]["a"]["ux"]["390"].append(3),
+            lambda d: d["pairs"][0]["arms"]["a"]["ux"]["390"].__setitem__(0, 6),
+            lambda d: d["pairs"][0]["arms"]["a"]["ux"].pop("1280"),
+            lambda d: d["pairs"][0]["arms"]["a"].update(tasks_pass={"390": "7/5"}),
+            lambda d: d["pairs"][0]["arms"]["a"].update(cost_usd=-1.0),
+            lambda d: d["pairs"][0]["arms"]["a"].update(probe_clean="yes"),
+            lambda d: d["pairs"][0]["arms"]["a"].update(extra=1),
+        ]
+        for index, mutate in enumerate(cases):
+            with self.subTest(case=index):
+                copy_doc = copy.deepcopy(self.doc)
+                mutate(copy_doc)
+                self.assertNotEqual(check_results(copy_doc, holdout), [])
+
+    def test_ux_totals_are_recomputed_not_trusted(self) -> None:
+        for pair in self.doc["pairs"]:
+            for arm in pair["arms"].values():
+                self.assertEqual(arm["ux_total"], sum(sum(items) for items in arm["ux"].values()))
+
+    def test_report_states_the_recomputed_summary(self) -> None:
+        s = self.stats
+        self.assertEqual(s["diffs"], [-7, 1, 13, 2, 3, 9])
+        for needle in (
+            f"{vn(s['mean_b'], 1)} (Design-First) so với {vn(s['mean_a'], 1)} (lát dọc)",
+            f"**+{vn(s['mean_diff'], 1)} trên thang 50**",
+            f"Design-First hơn ở {s['wins']} trong {s['n']} cặp",
+            f"p = {vn(s['perm_p'], 2)}",
+            f"p = {vn(s['sign_p'], 2)}",
+            f"+{vn(min(s['loo']), 1)} đến +{vn(max(s['loo']), 1)}",
+        ):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, self.report)
+        self.assertGreater(min(s["loo"]), 0)
+        self.assertGreater(s["perm_p"], 0.05)  # kết luận "chưa đủ bằng chứng" chỉ đúng khi p lớn
+
+    def test_report_table_matches_every_pair(self) -> None:
+        for pair in self.doc["pairs"]:
+            a, b = pair["arms"]["a"], pair["arms"]["b"]
+            diff = b["ux_total"] - a["ux_total"]
+            sign = f"+{diff}" if diff > 0 else f"−{-diff}"
+            row = f"| `{pair['id']}` |"
+            line = next((ln for ln in self.report.splitlines() if ln.startswith(row)), "")
+            with self.subTest(pair=pair["id"]):
+                self.assertNotEqual(line, "", "thiếu hàng của cặp trong báo cáo")
+                cells = [c.strip() for c in line.strip("|").split("|")]
+                self.assertEqual(cells[2:5], [str(a["ux_total"]), str(b["ux_total"]), sign])
+                self.assertEqual(cells[5:7], [vn(a["cost_usd"], 2), vn(b["cost_usd"], 2)])
+
+    def test_spend_rows_add_up_and_stay_under_the_cap(self) -> None:
+        s = self.stats
+        self.assertIn(f"6 lát dọc {vn(s['cost_a'], 2)}; 6 Design-First {vn(s['cost_b'], 2)}", self.report)
+        section = self.report.split("## 4. Chi tiêu", 1)[1].split("## 5.", 1)[0]
+        amounts: dict[str, float] = {}
+        for line in section.splitlines():
+            cells = [c.strip().strip("*") for c in line.strip().strip("|").split("|")]
+            if line.startswith("|") and len(cells) == 2 and re.fullmatch(r"\d+,\d\d", cells[1]):
+                amounts[cells[0]] = float(cells[1].replace(",", "."))
+        total = amounts.pop("Tổng")
+        self.assertAlmostEqual(sum(amounts.values()), total, places=2)
+        self.assertEqual(
+            round(s["cost_a"] + s["cost_b"], 2), next(v for k, v in amounts.items() if k.startswith("12 bản"))
+        )
+        self.assertLess(total, SPEND_CAP_USD)
+
+    def test_report_names_its_limits(self) -> None:
+        for needle in (
+            "Chưa có bằng chứng đủ",
+            "không đo được lợi ích chính của Design-First",
+            "Không phải đường chạy của khung",
+            "Mù không hoàn hảo",
+            "T-5721 (thử trên ≥ 2 sản phẩm thật) chưa làm",
+        ):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, self.report)
+
+
 if __name__ == "__main__":
     unittest.main()
