@@ -1,7 +1,9 @@
-"""Khách duyệt thiết kế (ADR-0106, D-619): sổ `docs/autopilot/DESIGN.json` và khoá task giao diện/phụ thuộc thiết kế của vòng.
+"""Khách duyệt thiết kế (ADR-0106, D-619): sổ `docs/autopilot/DESIGN.json` và khoá task chờ duyệt thiết kế của vòng.
 
-Dự án khai `Duyệt thiết kế: khách` ở `PROJECT.md` → task PLAN có thẻ `ui: yes` hoặc `design: yes` không được giao (`loop next`, `plan
-waves` có hay không `--handoff`) hay nhận bằng chứng (`loop record`) tới khi người duyệt đúng bản thiết kế đã trình (`stage approve --design`). Agent trình bản
+Dự án khai `Duyệt thiết kế: khách` ở `PROJECT.md` → task PLAN có thẻ `ui: yes` (giao diện) hoặc `design: yes` (việc
+phụ thuộc bản thiết kế: backend, API, dữ liệu — ADR-0168) không được giao (`loop next`, `plan waves` có hay không
+`--handoff`) hay nhận bằng chứng (`loop record`) tới khi người duyệt đúng bản thiết kế đã trình (`stage approve
+--design`). Task `design: prototype` dựng chính bản trình nên không bị giữ (ADR-0168). Agent trình bản
 (`stage design-submit`), không bao giờ tự duyệt — kể cả khi `stage_approval: agent`. Sổ chỉ `xt.py stage …` ghi (guard:
 evidence); sổ hỏng → mọi lệnh đọc nó chặn. `core` là module `xt` (helper khoá, git, giờ), truyền vào để không import vòng.
 ADR-0107: lời duyệt gắn với hash nội dung tệp bằng chứng (`evidence_sha256`). ADR-0108: sổ đã có (kể cả hỏng) thì dự
@@ -44,9 +46,11 @@ FENCE_CLOSE_RE = re.compile(r" {0,3}(`{3,}|~{3,})[ \t]*")
 HUMAN = "không"
 DEFER = " · việc khác trong lúc chờ: `xt.py loop defer --task <ID> --reason …` rồi làm tiếp"
 INIT = " · chưa có vòng để hoãn task: `xt.py loop init --plan <PLAN>` trước, rồi làm việc khác trong lúc chờ"
-# Thẻ `ui:` định tuyến specialist; `design:` đánh dấu task backend/phụ thuộc phải chờ duyệt. Mọi giá trị khác `no` là bật (chặt hơn).
+# Thẻ `ui:` trong nhóm ngoặc của dòng task: mọi giá trị khác `no` (kể cả rỗng, `true`, `có`) là giao diện (chặt hơn).
+# Thẻ `design:` (ADR-0168): `no` = không giữ; đúng chữ `prototype` = task dựng bản trình; mọi giá trị khác là giữ.
 UI_TAG_RE = re.compile(r"\bui\s*:([^,;]*)", re.I)
 DESIGN_TAG_RE = re.compile(r"\bdesign\s*:([^,;]*)", re.I)
+PROTOTYPE = "prototype"
 HASH_RE = re.compile(r"[0-9a-f]{64}")  # `evidence_sha256`: sha256 nội dung tệp bằng chứng lúc trình (ADR-0107)
 CLIENT = "khách"
 HUMAN_ONLY = "chỉ người — chủ dự án chạy ở terminal riêng, ngoài phiên agent; agent không tự duyệt thiết kế (ADR-0106)"
@@ -380,26 +384,38 @@ def lock_reason(core: ModuleType, base: Path) -> str:
         return head + (_drift(base, led["submitted"]) or wait)
     return (
         head
-        + f"trình mockup: `xt.py stage design-submit --evidence <tệp>` rồi chờ người `stage approve --design`{exit_hint}"
+        + f"trình bản thiết kế: `xt.py stage design-submit --evidence <tệp>` rồi chờ người `stage approve --design`{exit_hint}"
     )
 
 
-def _has_tag(core: ModuleType, task: Doc, pattern: re.Pattern[str]) -> bool:
+def _tag_values(core: ModuleType, task: Doc, pattern: re.Pattern[str]) -> list[str]:
+    """Giá trị (chữ thường, bỏ khoảng trắng hai đầu) của mọi thẻ khớp `pattern` trong nhóm ngoặc của dòng task (trước
+    `Gate:`, bỏ span backtick) như `topo:`/`files:`; ngoặc chưa đóng vẫn tính (chặt hơn)."""
     rest = str(task.get("rest") or "")
     gate = core.GATE_RE.search(rest)
     head = core.PLAN_CODE_SPAN_RE.sub(" ", rest[: gate.start()] if gate else rest)
     groups, unclosed = core._paren_groups(head)
-    return any(m[1].strip().casefold() != "no" for group in [*groups, unclosed or ""] for m in pattern.finditer(group))
+    return [m[1].strip().casefold() for group in [*groups, unclosed or ""] for m in pattern.finditer(group)]
 
 
 def is_ui(core: ModuleType, task: Doc) -> bool:
-    """Thẻ `ui:` khác `no` trong nhóm ngoặc của dòng task; dành cho specialist routing."""
-    return _has_tag(core, task, UI_TAG_RE)
+    """Thẻ `ui:` khác `no` trong nhóm ngoặc của dòng task."""
+    return any(value != "no" for value in _tag_values(core, task, UI_TAG_RE))
+
+
+def is_prototype(core: ModuleType, task: Doc) -> bool:
+    """Task dựng bản trình (ADR-0168): có thẻ `design:` và mọi thẻ `design:` đều đúng chữ `prototype`. Khai lẫn giá trị
+    khác (`design: prototype; design: yes`) không phải prototype — cách hiểu chặt hơn."""
+    values = _tag_values(core, task, DESIGN_TAG_RE)
+    return bool(values) and all(value == PROTOTYPE for value in values)
 
 
 def is_design_gated(core: ModuleType, task: Doc) -> bool:
-    """Task bị giữ tới khi duyệt thiết kế: `ui: yes` hoặc `design: yes` trong nhóm ngoặc."""
-    return is_ui(core, task) or _has_tag(core, task, DESIGN_TAG_RE)
+    """Task bị giữ tới khi duyệt thiết kế: `ui: yes` hoặc `design:` khác `no`/`prototype`. Task `design: prototype` dựng
+    chính bản được đem trình nên không bị giữ, kể cả khi kèm `ui: yes` (ADR-0168 bổ sung ADR-0106 §5)."""
+    if is_prototype(core, task):
+        return False
+    return is_ui(core, task) or any(v not in ("no", PROTOTYPE) for v in _tag_values(core, task, DESIGN_TAG_RE))
 
 
 def hold(core: ModuleType, base: Path, ready: list[Doc]) -> tuple[list[Doc], dict[str, str]]:

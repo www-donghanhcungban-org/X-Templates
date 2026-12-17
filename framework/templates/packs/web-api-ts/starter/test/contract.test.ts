@@ -8,34 +8,14 @@
 //   client cũ vẫn đọc, thu hẹp/đổi `enum`, đổi `format`/`pattern`/`nullable`, thêm giá trị client cũ không biết;
 // - request: thắt chặt ràng buộc (`enum`, `maxLength`, `minimum`, `pattern`, `additionalProperties: false`);
 // - `oneOf`/`anyOf`/`allOf`, `headers`, tham số path/query, content type khác `application/json`, mã phản hồi mới;
-// - `conforms` (khi chạy) chỉ kiểm trường bắt buộc + `type`, chỉ trên các phản hồi test gọi tới.
+// - `conforms` (khi chạy, ở contract-schema.ts) chỉ kiểm trường bắt buộc + `type`, chỉ trên các phản hồi test gọi tới.
 // Cần đủ hơn → dùng bộ so OpenAPI chuyên dụng (vd oasdiff) ở CI của dự án; review diff `contract/` vẫn bắt buộc.
-import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "../src/db.ts";
+import { conforms, current, type Doc, load, resolve, type Schema, schemaFor } from "./contract-schema.ts";
 import { call, dropDatabase, freshDatabase, loginAs, loginBurst, seedTenant, serve } from "./helpers.ts";
 
-type Schema = {
-  $ref?: string;
-  type?: string;
-  required?: string[];
-  properties?: Record<string, Schema>;
-  items?: Schema;
-};
-type Op = {
-  requestBody?: { content: Record<string, { schema: Schema }> };
-  responses: Record<string, { content?: Record<string, { schema: Schema }> }>;
-};
-type Doc = { paths: Record<string, Record<string, Op>>; components: { schemas: Record<string, Schema> } };
-
-const load = (f: string): Doc =>
-  JSON.parse(readFileSync(new URL(`../contract/${f}`, import.meta.url), "utf8")) as Doc;
-const current = load("openapi.json");
 const baseline = load("baseline.json");
-
-function resolve(doc: Doc, s: Schema): Schema {
-  return s.$ref ? resolve(doc, doc.components.schemas[s.$ref.split("/").pop() ?? ""] ?? {}) : s;
-}
 
 function bodySchema(
   doc: Doc,
@@ -107,28 +87,6 @@ function breakingChanges(): string[] {
     }
   }
   return out;
-}
-
-function conforms(schema: Schema, value: unknown, at: string): string[] {
-  const s = resolve(current, schema);
-  const kind = Array.isArray(value) ? "array" : value === null ? "null" : typeof value;
-  if (s.type && s.type !== kind) return [`${at}: cần ${s.type}, nhận ${kind}`];
-  const out: string[] = [];
-  const obj = (value ?? {}) as Record<string, unknown>;
-  for (const key of s.required ?? []) {
-    if (!(key in obj)) out.push(`${at}.${key}: thiếu`);
-    else if (s.properties?.[key]) out.push(...conforms(s.properties[key], obj[key], `${at}.${key}`));
-  }
-  if (s.items && Array.isArray(value)) {
-    for (const [i, v] of value.entries()) out.push(...conforms(s.items, v, `${at}[${i}]`));
-  }
-  return out;
-}
-
-function schemaFor(path: string, method: string, status: number): Schema {
-  const s = current.paths[path]?.[method]?.responses[String(status)]?.content?.["application/json"]?.schema;
-  if (!s) throw new Error(`${method} ${path} ${status}: không có trong contract`);
-  return s;
 }
 
 describe("contract tĩnh", () => {

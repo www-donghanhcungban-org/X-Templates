@@ -1,12 +1,11 @@
 import { readFileSync } from "node:fs";
 import type { ServerResponse } from "node:http";
 
-// Chỉ phục vụ các tài sản có trong bản dựng. Đường dẫn từ trình duyệt không được dùng làm đường dẫn tệp.
+// Chỉ phục vụ ba tài sản có trong bản dựng. Đường dẫn từ trình duyệt không được dùng làm đường dẫn tệp.
 const entries = [
   ["/", "index.html", "text/html"],
   ["/notes.css", "app.css", "text/css"],
   ["/notes.js", "app.js", "text/javascript"],
-  ["/prototype.js", "prototype.js", "text/javascript"],
 ] as const;
 const assets = new Map<string, { source: URL; content: Buffer; mime: string }>(
   entries.map(([path, file, mime]) => {

@@ -51,20 +51,6 @@ main {
   justify-content: space-between;
   border-bottom: 1px solid var(--border-decorative);
 }
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-}
-.prototype-notice {
-  margin-bottom: 1.5rem;
-  padding: 0.9rem 1rem;
-  border: 1px solid var(--border-control);
-  border-left: 4px solid var(--primary);
-  border-radius: 0.45rem;
-  background: var(--surface-notice);
-  color: var(--text-main);
-}
 .brand {
   display: flex;
   gap: 0.8rem;

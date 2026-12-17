@@ -1,5 +1,3 @@
-import { createPrototypeApi } from "./prototype.js";
-
 const element = (id) => document.getElementById(id);
 const login = element("login-form");
 const editor = element("note-form");
@@ -7,28 +5,11 @@ const input = element("note-body");
 const list = element("notes-list");
 const refresh = element("refresh");
 const logout = element("logout");
-const resetPrototype = element("reset-prototype");
 const status = element("status");
-const prototypeMode = new URL(location.href).searchParams.get("prototype") === "1";
-const prototypeApi = prototypeMode ? createPrototypeApi(window.localStorage) : null;
 const dates = new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeStyle: "short" });
 const themeColor = getComputedStyle(document.documentElement).getPropertyValue("--surface-page").trim();
 document.querySelector("meta[name=theme-color]")?.setAttribute("content", themeColor);
 let session = "";
-
-if (prototypeMode) {
-  element("prototype-notice").hidden = false;
-  resetPrototype.hidden = false;
-  element("email").value = "demo@example.test";
-  element("email").readOnly = true;
-  element("password").value = "prototype-only";
-  element("password").required = false;
-  element("password").hidden = true;
-  document.querySelector('label[for="password"]').hidden = true;
-  element("login-title").textContent = "Trải nghiệm bản demo";
-  document.querySelector("#login-panel .subtitle").textContent = "Không cần tài khoản thật. Dữ liệu được giả lập ngay trong trình duyệt.";
-  login.querySelector('button[type="submit"]').textContent = "Vào bản demo";
-}
 
 function report(message, error = false) {
   status.textContent = message;
@@ -45,10 +26,6 @@ function signOut() {
   session = "";
   editor.reset();
   login.reset();
-  if (prototypeMode) {
-    element("email").value = "demo@example.test";
-    element("password").value = "prototype-only";
-  }
   list.replaceChildren();
   element("empty").hidden = true;
   setSignedIn(false);
@@ -56,7 +33,6 @@ function signOut() {
 }
 
 async function request(path, body, token = "") {
-  if (prototypeApi) return prototypeApi.request(path, body, token);
   const headers = {};
   if (body) headers["Content-Type"] = "application/json";
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -121,7 +97,7 @@ async function perform(message, task) {
 
 login.addEventListener("submit", (event) => {
   event.preventDefault();
-  perform(prototypeMode ? "Đang mở bản demo…" : "Đang tải ghi chú…", async () => {
+  perform("Đang đăng nhập…", async () => {
     const { token } = await request("/v1/login", {
       email: element("email").value.trim(),
       password: element("password").value,
@@ -132,7 +108,7 @@ login.addEventListener("submit", (event) => {
     input.focus();
     report("Đang tải ghi chú…");
     await loadNotes();
-    report(prototypeMode ? "Đang dùng dữ liệu mẫu trong trình duyệt." : "");
+    report("");
   });
 });
 
@@ -151,7 +127,7 @@ editor.addEventListener("submit", (event) => {
     element("empty").hidden = true;
     if (input.value.trim() === body) input.value = "";
     input.focus();
-    report(prototypeMode ? "Đã lưu vào dữ liệu demo của trình duyệt." : "Đã lưu ghi chú.");
+    report("Đã lưu ghi chú.");
   });
 });
 
@@ -164,10 +140,4 @@ refresh.addEventListener("click", () =>
 logout.addEventListener("click", () => {
   signOut();
   report("Đã đăng xuất.");
-});
-resetPrototype.addEventListener("click", () => {
-  if (!prototypeApi) return;
-  prototypeApi.reset();
-  signOut();
-  report("Đã đặt lại dữ liệu mẫu.");
 });

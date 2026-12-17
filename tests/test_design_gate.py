@@ -1,10 +1,13 @@
-"""ADR-0106: human design approval, DESIGN.json, ui/design task tags and dependency holds."""
+"""ADR-0106 (D-619): khách duyệt thiết kế — sổ `docs/autopilot/DESIGN.json`, lệnh `stage design-*`/`approve --design`,
+khoá task `ui: yes`/`design: yes` ở `loop next`/`loop record`, guard chặn ghi tay sổ và duyệt bởi agent. ADR-0168: task
+`design: prototype` dựng bản trình nên chạy trước khi duyệt."""
 
 import contextlib
 import hashlib
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import unittest
@@ -465,31 +468,77 @@ class DesignUiTagTest(unittest.TestCase):
 
 
 class DesignGateTagTest(unittest.TestCase):
+    """ADR-0168: `design: yes` giữ task phụ thuộc thiết kế; `design: prototype` là task dựng bản trình, không bị giữ."""
+
+    def task(self, line):
+        return xt._parse_plan_lines([line])[0]
+
     def gated(self, line):
-        return d.is_design_gated(xt, xt._parse_plan_lines([line])[0])
+        return d.is_design_gated(xt, self.task(line))
 
     def test_baseline_template_uses_existing_design_ledger(self):
         template = Path(__file__).resolve().parents[1] / "framework" / "templates" / "DESIGN-BASELINE.md"
         content = template.read_text(encoding="utf-8")
-        self.assertIn("stage design-submit --evidence", content)
-        self.assertIn("stage approve --design", content)
-        self.assertIn("stage design-check --json", content)
-        self.assertIn("docs/autopilot/DESIGN.json", content)
-        self.assertIn("SHA-256", content)
+        for needle in (
+            "stage design-submit --evidence",
+            "stage approve --design",
+            "stage design-check --json",
+            "docs/autopilot/DESIGN.json",
+            "SHA-256",
+            "(design: prototype)",
+            "sau: <ID-task-prototype>",
+        ):
+            with self.subTest(needle=needle):
+                self.assertTrue(needle in content, f"mẫu thiếu {needle!r}")
+        self.assertFalse("after:" in content, "khoá phụ thuộc máy đọc là `sau:` (T-1511), không phải `after:`")
+
+    def test_design_first_task_lines_never_use_after_key(self):
+        """ADR-0168 §Bối cảnh 3: bộ đọc PLAN bỏ qua `(after: T-NNN)` mà không báo (D-865 chưa thực thi, T-5729), nên
+        mọi dòng task trong mẫu, phương pháp và PLAN Design-First của khung phải viết phụ thuộc bằng `sau:`."""
+        root = Path(__file__).resolve().parents[1]
+        sources = [
+            *sorted((root / "framework" / "templates").glob("*.md")),
+            root / "framework" / "06-design-ux" / "design-first-prototype-workflow.md",
+            root / "docs" / "autopilot" / "PLAN-design-first-product-factory.md",
+        ]
+        self.assertGreater(len(sources), 10)
+        task_lines = 0
+        for source in sources:
+            for number, line in enumerate(source.read_text(encoding="utf-8").splitlines(), 1):
+                if not line.lstrip().startswith("- ["):
+                    continue
+                task_lines += 1
+                gate = xt.GATE_RE.search(line)
+                head = xt.PLAN_CODE_SPAN_RE.sub(" ", line[: gate.start()] if gate else line)
+                with self.subTest(source=source.name, line=number):
+                    self.assertIsNone(re.search(r"\bafter\s*:", head, re.I), line.strip()[:120])
+        self.assertGreater(task_lines, 30)
 
     def test_design_tag(self):
         yes = [
             "- [ ] `T-001` Backend schema (design: yes) — Gate: `true`",
-            "- [ ] `T-001` Backend schema (DESIGN: Yes; after: T-000)",
+            "- [ ] `T-001` Backend schema (DESIGN: Yes; sau: T-000)",
             "- [ ] `T-001` Backend schema (ui: no; design: true)",
-            "- [ ] `T-001` UI prototype (ui: yes; design: no)",
+            "- [ ] `T-001` UI thật (ui: yes; design: no)",
+            "- [ ] `T-001` UI thật (ui: yes) — Gate: `true`",
+            "- [ ] `T-001` Backend schema (design:) — Gate: `true`",  # giá trị rỗng: chặt hơn
+            "- [ ] `T-001` Backend schema (topo: self, design: yes",  # ngoặc chưa đóng vẫn tính
+            "- [ ] `T-001` Backend schema (design: prototypes) — Gate: `true`",  # không đúng chữ `prototype`
+            "- [ ] `T-001` Backend schema (design: prototype v2) — Gate: `true`",
+            "- [ ] `T-001` Mâu thuẫn (design: prototype; design: yes) — Gate: `true`",  # khai cả hai: giữ
+            "- [ ] `T-001` Mâu thuẫn (design: prototype) (design: yes) — Gate: `true`",
         ]
         no = [
+            "- [ ] `T-001` Backend schema — Gate: `true`",
             "- [ ] `T-001` Backend schema (design: no) — Gate: `true`",
-            "- [ ] `T-001` Backend schema design: yes — Gate: `true`",
-            "- [ ] `T-001` Backend schema `(design: yes)` — Gate: `true`",
-            "- [ ] `T-001` Backend schema — Gate: `echo '(design: yes)'`",
+            "- [ ] `T-001` Backend schema design: yes — Gate: `true`",  # ngoài nhóm ngoặc
+            "- [ ] `T-001` Backend schema `(design: yes)` — Gate: `true`",  # chữ trích
+            "- [ ] `T-001` Backend schema — Gate: `echo '(design: yes)'`",  # trong lệnh Gate
             "- [ ] `T-001` Backend schema (design_system: yes)",
+            "- [ ] `T-001` Backend schema (redesign: yes)",
+            "- [ ] `T-001` Prototype (design: prototype; files: ui/) — Gate: `true`",
+            "- [ ] `T-001` Prototype (ui: yes; design: prototype) — Gate: `true`",  # bản trình: chạy trước khi duyệt
+            "- [ ] `T-001` Prototype (Design : Prototype; ui: true)",
         ]
         for line in yes:
             with self.subTest(line=line):
@@ -498,6 +547,22 @@ class DesignGateTagTest(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertFalse(self.gated(line))
         self.assertFalse(d.is_design_gated(xt, {"id": "T-1"}))
+
+    def test_prototype_tag_is_exact_and_single(self):
+        proto = "- [ ] `T-001` Prototype (ui: yes; design: prototype) — Gate: `true`"
+        self.assertTrue(d.is_prototype(xt, self.task(proto)))
+        self.assertTrue(d.is_ui(xt, self.task(proto)))  # thẻ `ui:` vẫn đọc như cũ; chỉ khoá là khác
+        for line in (
+            "- [ ] `T-001` UI (ui: yes) — Gate: `true`",
+            "- [ ] `T-001` Backend (design: yes) — Gate: `true`",
+            "- [ ] `T-001` Lẫn (design: prototype; design: yes) — Gate: `true`",
+            "- [ ] `T-001` Chữ trích `(design: prototype)` (ui: yes) — Gate: `true`",
+            "- [ ] `T-001` Ngoài ngoặc design: prototype (ui: yes) — Gate: `true`",
+        ):
+            with self.subTest(line=line):
+                self.assertFalse(d.is_prototype(xt, self.task(line)))
+                self.assertTrue(self.gated(line))
+        self.assertFalse(d.is_prototype(xt, {"id": "T-1"}))
 
 
 class DesignRepoCase(TmpRepoCase):
@@ -756,37 +821,87 @@ class DesignLoopTest(DesignRepoCase):
         self.assertEqual(self.next_ids(), (["T-001", "T-002"], {}))
         self.assertEqual(self.record("T-001")[0], 0)
 
-    def test_design_tag_holds_backend_tasks_until_human_approval(self):
+    DESIGN_FIRST_PLAN = (
+        "# PLAN\n\n"
+        "- [ ] `T-001` Prototype frontend (ui: yes; design: prototype; files: ui/) — Gate: `true`\n"
+        "- [ ] `T-002` Schema (design: yes; sau: T-001; files: db.py) — Gate: `true`\n"
+        "- [ ] `T-003` API (design: yes; sau: T-002; files: api.py) — Gate: `true`\n"
+        "- [ ] `T-004` Nối UI với API thật (ui: yes; sau: T-003; files: ui/app.js) — Gate: `true`\n"
+        "- [ ] `T-005` Tài liệu (files: docs.md) — Gate: `true`\n"
+    )
+    BASELINE = "docs/design/DESIGN-BASELINE.md"
+
+    def tick(self, task):
+        return run_main("loop", "record", "--task", task, "--", "true")
+
+    def test_design_first_prototype_runs_before_approval_and_backend_waits(self):
+        """ADR-0168: task `design: prototype` dựng bản trình nên không bị giữ; `design: yes`/`ui: yes` chờ người duyệt
+        đúng bản đã trình, kể cả khi task prototype mà chúng `sau:` đã xong."""
+        self.write(self.PLAN, self.DESIGN_FIRST_PLAN)
+        self.write("PROJECT.md", "Duyệt thiết kế: khách\n")
+        self.assertEqual(self.next_ids(), (["T-001", "T-005"], {}))  # T-002… còn chờ `sau:`, chưa tới lượt bị giữ
+        tasks, blocked = self.handoff()
+        self.assertEqual((tasks, list(blocked)), (["T-001", "T-005"], ["T-002", "T-003", "T-004"]))
+        self.assertIn("stage design-submit", blocked["T-002"])  # `plan waves` báo trước việc sẽ bị giữ
+        self.assertEqual(self.record("T-002")[0], 2)  # chưa có prototype, chưa duyệt
+        self.assertEqual(self.tick("T-001")[0], 0)  # prototype chạy và nhận bằng chứng trước khi duyệt
+        ready, held = self.next_ids()
+        self.assertEqual((ready, list(held)), (["T-005"], ["T-002"]))
+        self.assertIn("`ui: yes`/`design: yes`", held["T-002"])
+        self.assertIn("stage design-submit", held["T-002"])
+        tasks, blocked = self.handoff()
+        self.assertEqual((tasks, list(blocked)), (["T-005"], ["T-002", "T-003", "T-004"]))
+        self.assertIn("stage design-submit", blocked["T-003"])  # tự mang thẻ: bị giữ trực tiếp, không chỉ do `sau:`
+        rc, _, err = self.record("T-002")
+        self.assertEqual(rc, 2)
+        self.assertIn("stage design-submit", err)
+        self.write(self.BASELINE, "prototype v1")
+        sha = self.commit("baseline v1")
+        self.assertEqual(self.stage("design-submit", "--evidence", self.BASELINE, agent=True)[0], 0)
+        rc, _, err = self.record("T-002")
+        self.assertEqual(rc, 2)
+        self.assertIn(f"stage approve --design --sha {sha[:12]}", err)
+        self.assertEqual(self.stage("approve", "--design", "--sha", sha, "--note", "duyệt v1")[0], 0)
+        self.assertEqual(self.next_ids(), (["T-002", "T-005"], {}))
+        self.assertEqual(self.tick("T-002")[0], 0)
+
+    def test_design_first_resubmit_and_drift_lock_backend_again(self):
+        """ADR-0107 áp cho thẻ mới: sửa tệp bằng chứng sau khi duyệt hoặc trình bản mới thì `design: yes` khoá lại."""
+        self.write(self.PLAN, self.DESIGN_FIRST_PLAN)
+        self.write("PROJECT.md", "Duyệt thiết kế: khách\n")
+        self.assertEqual(self.tick("T-001")[0], 0)
+        self.write(self.BASELINE, "prototype v1")
+        sha = self.commit("baseline v1")
+        self.assertEqual(self.stage("design-submit", "--evidence", self.BASELINE, agent=True)[0], 0)
+        self.assertEqual(self.stage("approve", "--design", "--sha", sha, "--note", "duyệt v1")[0], 0)
+        self.assertEqual(self.tick("T-002")[0], 0)
+        self.write(self.BASELINE, "prototype v2")  # đổi thiết kế sau khi duyệt
+        rc, _, err = self.record("T-003")
+        self.assertEqual(rc, 2)
+        self.assertIn("đã đổi sau khi trình/duyệt", err)
+        sha2 = self.commit("baseline v2")
+        self.assertEqual(self.stage("design-submit", "--evidence", self.BASELINE, agent=True)[0], 0)
+        ready, held = self.next_ids()
+        self.assertEqual((ready, list(held)), (["T-005"], ["T-003"]))
+        self.assertIn(f"--sha {sha2[:12]}", held["T-003"])
+        self.assertEqual(self.stage("approve", "--design", "--sha", sha2, "--note", "duyệt v2")[0], 0)
+        self.assertEqual(self.tick("T-003")[0], 0)
+        self.assertEqual(self.next_ids(), (["T-004", "T-005"], {}))
+
+    def test_design_tag_holds_without_dependency_and_stays_inert_without_declaration(self):
+        """`design: yes` giữ trực tiếp, không cần `sau:`; dự án không khai `khách` thì thẻ không đổi gì."""
         self.write(
             self.PLAN,
-            "# PLAN\n\n"
-            "- [ ] `T-001` Prototype UI (ui: yes; files: ui.html) — Gate: `true`\n"
-            "- [ ] `T-002` Backend schema (design: yes; after: T-001; files: db.py) — Gate: `true`\n"
-            "- [ ] `T-003` API integration (design: yes; after: T-002; files: api.py) — Gate: `true`\n"
-            "- [ ] `T-004` Documentation (files: docs.md) — Gate: `true`\n",
+            "# PLAN\n\n- [ ] `T-001` Prototype (design: prototype; files: ui/) — Gate: `true`\n"
+            "- [ ] `T-002` Schema (design: yes; files: db.py) — Gate: `true`\n",
         )
-        self.assertEqual(run_main("loop", "init", "--plan", self.PLAN)[0], 0)
+        self.assertEqual(self.next_ids(), (["T-001", "T-002"], {}))
+        self.assertEqual(self.record("T-002")[0], 0)
         self.write("PROJECT.md", "Duyệt thiết kế: khách\n")
         ready, held = self.next_ids()
-        self.assertEqual(ready, ["T-004"])
-        self.assertEqual(set(held), {"T-001"})
+        self.assertEqual((ready, list(held)), (["T-001"], ["T-002"]))
+        self.assertEqual(self.record("T-001")[0], 0)
         self.assertEqual(self.record("T-002")[0], 2)
-        self.assertEqual(self.record("T-003")[0], 2)
-        self.assertEqual(self.record("T-004")[0], 0)
-        waves, blocked = self.handoff()
-        self.assertEqual(waves, ["T-004"])
-        self.assertEqual(set(blocked), {"T-001", "T-002", "T-003"})
-        self.write("docs/design/DESIGN-BASELINE.md", "prototype SHA and visual evidence")
-        sha = self.commit()
-        self.assertEqual(
-            self.stage("design-submit", "--evidence", "docs/design/DESIGN-BASELINE.md", agent=True)[0],
-            0,
-        )
-        self.assertEqual(self.record("T-002")[0], 2)
-        self.assertEqual(self.stage("approve", "--design", "--sha", sha, "--note", "approved")[0], 0)
-        ready, held = self.next_ids()
-        self.assertEqual(set(ready), {"T-001", "T-004"})
-        self.assertEqual(held, {})
 
     def test_unicode_line_break_declaration_locks_loop(self):
         """Review vòng 2 PR #845 qua CLI: dòng khai sau ngắt dòng Unicode vẫn khoá `design-check`, `loop next`, `record`."""
