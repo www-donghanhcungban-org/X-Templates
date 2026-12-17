@@ -1,5 +1,4 @@
-"""ADR-0106 (D-619): khách duyệt thiết kế — sổ `docs/autopilot/DESIGN.json`, lệnh `stage design-*`/`approve --design`,
-khoá task `ui: yes` ở `loop next`/`loop record`, guard chặn ghi tay sổ và duyệt bởi agent."""
+"""ADR-0106: human design approval, DESIGN.json, ui/design task tags and dependency holds."""
 
 import contextlib
 import hashlib
