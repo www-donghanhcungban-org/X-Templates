@@ -38,7 +38,7 @@ Với dự án mới có giao diện, mặc định chọn `design_first` trừ 
 
 Trong PLAN của route `design_first`:
 - Có một task prototype frontend được gắn `(ui: yes)`.
-- Mọi task backend/API/database/infra phải đợi duyệt thiết kế khai `after: <ID-task-prototype>` (trực tiếp hoặc qua chuỗi phụ thuộc). `xt_design` giữ cả task UI và phụ thuộc bắc cầu trong `loop next`, `plan waves` và `loop record` khi khách chưa duyệt.
+- Mọi task backend/API/database/infra phải gắn `(design: yes)` và khai `after: <ID-task-prototype>` (trực tiếp hoặc qua chuỗi phụ thuộc). `design: yes` giữ chính task đó trong `loop next`, `plan waves` và `loop record`; `after:` giữ thứ tự và phụ thuộc bắc cầu. `(ui: yes)` vẫn dành cho task giao diện và specialist routing.
 - Không giao/nhận task backend độc lập trước khi duyệt nếu nó ảnh hưởng thiết kế, contract hoặc trải nghiệm đang trình.
 - Sau browser QA, tạo bản `DESIGN-BASELINE.md` từ `framework/templates/DESIGN-BASELINE.md`, commit cả tệp bằng chứng và artifact/ảnh được tham chiếu, rồi chạy `<XT> stage design-submit --evidence <đường-dẫn>`. Commit/push `docs/autopilot/DESIGN.json`.
 - Người duyệt chạy ngoài phiên agent: `<XT> stage approve --design --sha <SHA-đã-trình> --note "<nhận xét>"`. Chạy `<XT> stage design-check --json`; chỉ khi trạng thái approved và baseline không drift mới tiếp tục các task phụ thuộc.
