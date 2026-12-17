@@ -15,8 +15,8 @@ updated: 2026-12-07
 
 | ID | Phương án và luồng thao tác | Khác biệt thực chất về cấu trúc/interaction/art direction | Đánh đổi theo tiêu chí thành công |
 |---|---|---|
-| A | <mô tả hoặc gắn bản phác thảo có các bước> | <điểm mạnh, điểm yếu và điều chưa rõ> |
-| B | <mô tả hoặc gắn bản phác thảo có các bước> | <điểm mạnh, điểm yếu và điều chưa rõ> |
+| A | <mô tả hoặc gắn bản phác thảo có các bước> | <khác gì ngoài màu/bo góc> | <điểm mạnh, điểm yếu và điều chưa rõ> |
+| B | <mô tả hoặc gắn bản phác thảo có các bước> | <khác gì ngoài màu/bo góc> | <điểm mạnh, điểm yếu và điều chưa rõ> |
 
 - **Phương án chọn** — <ID trong bảng>
 - **Lý do chọn** — <tiêu chí quyết định, quan sát hỗ trợ và đánh đổi chấp nhận>
