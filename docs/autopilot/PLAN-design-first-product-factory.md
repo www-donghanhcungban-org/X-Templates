@@ -20,7 +20,7 @@
 
 ## Lát 0 — Đối chiếu với phần đã có
 
-- [ ] `T-5701` Bảng chồng lấn và xung đột với ADR-0075, ADR-0083, ADR-0144…0146, sổ giai đoạn, receipt triển khai, khoá nghiệm thu và Factory Pilot 2 (files: research/, tests/test_design_first_docs.py) — Gate: `python3 -m unittest tests.test_design_first_docs`
+- [x] `T-5701` Bảng chồng lấn và xung đột với ADR-0075, ADR-0083, ADR-0144…0146, sổ giai đoạn, receipt triển khai, khoá nghiệm thu và Factory Pilot 2 (files: research/, tests/test_design_first_docs.py) — Gate: `python3 -m unittest tests.test_design_first_docs`
 - [ ] `T-5702` Rà trường của receipt triển khai và bằng chứng nghiệm thu: đủ để tách prototype khỏi bản thật chưa; quyết dùng lại hay mở rộng bằng D-NNN (sau: T-5701; files: docs/specs/SPEC-design-first-product-factory.md, tests/test_design_first_docs.py) — Gate: `python3 -m unittest tests.test_design_first_docs`
 - [ ] `T-5703` Xác minh giấy phép, commit và telemetry của các skill thiết kế bên ngoài đã dẫn trong nghiên cứu, từ một phiên đọc được các repo đó (files: research/2026-12-17-design-first-product-factory.md, tests/test_design_first_docs.py) — Gate: `python3 -m unittest tests.test_design_first_docs`
 
@@ -29,7 +29,7 @@
 - [x] `T-5704` Năm đường (`design_first`, `existing_design_system`, `fast_ui_change`, `non_ui`, `uncertain`) trong skill `/factory`, câu lệnh mẫu cho bộ kiểm định tuyến (files: .claude/skills/factory/SKILL.md, .agents/skills/factory/SKILL.md, tests/test_skill_routing.py) — Gate: `python3 -m unittest tests.test_skill_routing tests.test_skills_spec`
 - [x] `T-5705` Mẫu DESIGN-BRIEF thêm bản sắc sản phẩm, lựa chọn nhận diện và điều không làm (files: framework/templates/DESIGN-BRIEF.md) — Gate: `python3 -m unittest tests.test_design_quality_docs`
 - [x] `T-5706` Mẫu DESIGN-OPTIONS so khác biệt thực chất về cấu trúc, tương tác và hướng thị giác; chỉ so 2–3 phương án khi hướng mới hoặc còn bất định (files: framework/templates/DESIGN-OPTIONS.md) — Gate: `python3 -m unittest tests.test_design_quality_docs`
-- [ ] `T-5707` Đo định tuyến giữa `/factory`, `/ui-design`, `/ux-flow`, `/ux-research` trên bộ câu lệnh giữ riêng; chỉ thêm skill khi số đo cho thấy khoảng trống (sau: T-5704; files: tests/test_skill_routing.py) — Gate: `python3 -m unittest tests.test_skill_routing`
+- [x] `T-5707` Đo định tuyến giữa `/factory`, `/ui-design`, `/ux-flow`, `/ux-research` trên bộ câu lệnh giữ riêng; chỉ thêm skill khi số đo cho thấy khoảng trống (sau: T-5704; files: tests/test_skill_routing.py) — Gate: `python3 -m unittest tests.test_skill_routing`
 - [x] `T-5730` Một nhà cho phương pháp: `design-first-prototype-workflow.md`, skill `/factory` rút gọn và trỏ tới, ADR-0168 và SPEC khớp hành vi máy (sau: T-5704; files: framework/06-design-ux/design-first-prototype-workflow.md, docs/adr/0168-design-first-product-factory.md, docs/specs/SPEC-design-first-product-factory.md) — Gate: `python3 -m unittest tests.test_app_loop tests.test_skills_spec`
 
 ## Lát 2 — Prototype chạy được khi chưa có backend
@@ -38,7 +38,7 @@
 - [x] `T-5709` `pnpm prototype` chạy không cần `DATABASE_URL`, chỉ loopback, kiểm `Host`; cài gói vẫn nguyên vẹn (sau: T-5708; files: framework/templates/packs/web-api-ts/starter/package.json, framework/templates/packs/web-api-ts/README.md) — Gate: `python3 -m unittest tests.test_pack_ui tests.test_packs`
 - [x] `T-5711` Bài nghiệm thu trình duyệt của prototype: luồng demo, rỗng, lỗi rồi thử lại, đang tải, hai bề rộng, chặn request ra ngoài, ảnh và manifest; chạy thật ở job `pack-acceptance` (sau: T-5709; files: framework/templates/packs/web-api-ts/starter/tests_e2e/pack_prototype.py, .github/workflows/pack-web-api.yml) — Gate: `python3 -m unittest tests.test_pack_ui tests.test_pack_ci_setup`
 - [ ] `T-5710` Receipt của prototype: commit nguồn, digest manifest, phiên bản dữ liệu mẫu, môi trường, trình duyệt và bề rộng; không dùng chung dạng với receipt triển khai (sau: T-5702, T-5711; files: scripts/xt_design_receipt.py, tests/test_design_receipt.py) — Gate: `python3 -m unittest tests.test_design_receipt`
-- [ ] `T-5732` Bàn phím, focus và quét tiếp cận cho thanh báo prototype trong bài trình duyệt của gói (sau: T-5711; files: framework/templates/packs/web-api-ts/starter/tests_e2e/pack_prototype.py, tests/test_pack_prototype_a11y.py) — Gate: `python3 -m unittest tests.test_pack_prototype_a11y`
+- [x] `T-5732` Bàn phím, focus và quét tiếp cận cho thanh báo prototype trong bài trình duyệt của gói (sau: T-5711; files: framework/templates/packs/web-api-ts/starter/tests_e2e/pack_prototype.py, tests/test_pack_prototype_a11y.py) — Gate: `python3 -m unittest tests.test_pack_prototype_a11y`
 
 ## Lát 3 — Chống giao diện đại trà
 

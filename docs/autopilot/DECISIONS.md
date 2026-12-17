@@ -2838,3 +2838,17 @@
 - Chọn: Tách phần mã của D-866 thành việc nối tiếp T-5729, làm trên máy chạy hết cổng trong hạn; PR này sửa tài liệu cho đúng hành vi hiện tại và thêm test cấm `after:` trên dòng task của mẫu
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: phương án 3 là bỏ qua hook, trái ADR-0018; phương án 2 tạo cơ chế thứ hai cho cùng một lỗi, chỉ đỡ khi đang khoá và sẽ thừa khi T-5729 xong. Phương án 1 không nới cổng nào, giữ D-866 nguyên vẹn, và bảo đảm duyệt thiết kế không phụ thuộc `after:` vì thẻ `design: yes` tự giữ task backend. Số đo: lần chạy hook dừng ở 735/1.281 lớp sau 1.200 giây; bộ không chạm xt.py ước 780 giây.
 - Đường lùi: Áp bản vá T-5729 (một biểu thức PLAN_LINK_LOOSE_RE và bốn khẳng định ở tests/test_xt_core.py) rồi sửa lại ba câu tài liệu về `after:`.
+
+### D-869 · 2026-12-17T09:22:00+00:00 · Ngân sách lát 5 PLAN Design-First (đo có đối chứng lát dọc cũ và Design-First; T-5720, T-5723): chủ repo uỷ quyền phiên chính tự chọn mức
+
+- Phương án: (1) Trần 100 USD, tuyệt đối không quá 100, dừng khi chạm trần, báo số thật; tối thiểu 2 loại sản phẩm x 2 nhánh x lặp 2 lần · (2) Trần 50 USD, một loại sản phẩm x 2 nhánh x lặp 2 lần (pilot, không đủ để kết luận về hiệu quả) · (3) Không cấp ngân sách, lát 5 giữ defer
+- Chọn: Trần 100 USD, tuyệt đối không quá 100, dừng khi chạm trần, báo số thật; tối thiểu 2 loại sản phẩm x 2 nhánh x lặp 2 lần
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng, an toàn): PLAN cấm khẳng định hiệu quả khi chưa có số đối chứng; dưới hai loại sản phẩm hoặc không lặp thì số đo không đủ để kết luận nên mức 50 USD chỉ cho pilot. Cơ sở ước lượng: baseline chi phí khoảng 9,18 USD cho một task hoàn thành (docs/ops/COST-BASELINE.md), 8 lần chạy cộng chấm điểm khoảng 75 USD, có biên cho lần chạy lại. Tiêu chí 2 (đường lùi): trần cứng, dừng khi chạm trần. Chỉ áp cho lát 5; T-5721 vẫn cần người chọn sản phẩm thật.
+- Đường lùi: Dừng chạy, phần ngân sách chưa dùng hết hiệu lực, PLAN trở lại ghi chưa có ngân sách; số đã đo giữ nguyên trong DESIGN-FIRST-BENCH.md kèm giới hạn
+
+### D-870 · 2026-12-17T09:26:19+00:00 · ADR-0075 đặt 'không câu hỏi nào cho người' trên đường ý tưởng tới bản dev, còn cổng duyệt thiết kế (ADR-0106…0108) chỉ chấp nhận người duyệt: mặc định của dòng khai Duyệt thiết kế khi /factory chọn đường design_first là gì?
+
+- Phương án: (1) Mặc định không cho dự án tự dùng, khách khi có khách hoặc hợp đồng đòi duyệt (dòng khai nhập ở PLAN/PROJECT, sticky theo ADR-0108) · (2) Mặc định khách cho mọi sản phẩm có giao diện, coi lần duyệt là một việc người ở đầu · (3) Trình prototype cùng bản dev rồi người duyệt sau, backend không bị giữ
+- Chọn: Mặc định không cho dự án tự dùng, khách khi có khách hoặc hợp đồng đòi duyệt (dòng khai nhập ở PLAN/PROJECT, sticky theo ADR-0108)
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng, an toàn): cổng duyệt khoá backend bằng máy, nên chỉ nên bật khi có người thật có quyền duyệt; mặc định khách làm xưởng tự dùng kẹt chờ người, trái ADR-0075; phương án 3 bỏ ý nghĩa của việc duyệt trước backend. Tiêu chí 2 (đường lùi): không đổi hành vi mặc định hiện hành của ADR-0075; dòng khai đã sticky nên không tự nới sau khi sổ có. Chưa có số đối chứng (lát 5) nên không đặt design_first làm mặc định của /factory (T-5727).
+- Đường lùi: Đổi mặc định sang khách bằng PR sửa phương pháp và skill factory; dự án đã khai khách không bị ảnh hưởng
