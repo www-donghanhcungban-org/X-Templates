@@ -279,13 +279,13 @@ class Waivers(unittest.TestCase):
         self.assertEqual(dl.scan_text("x.html", text), ([], 1))
 
     def test_comment_closers_are_not_a_reason(self) -> None:
-        for closer in ("*/", "-->", "}}", "*}"):
+        for closer in ("*/", "-->", "--!>", "}}", "*}"):
             with self.subTest(closer=closer):
                 text = f"/* design-lint-ignore: DL-001 — {closer}\n{self.SAMPLE}"
                 self.assertEqual(sorted(ids(text)), ["DL-000", "DL-001"])
 
     def test_reason_before_closers_counts(self) -> None:
-        for closer in ("*/", "-->", "}}", "*}"):
+        for closer in ("*/", "-->", "--!>", "}}", "*}"):
             with self.subTest(closer=closer):
                 text = f"/* design-lint-ignore: DL-001 - có lý do {closer}\n{self.SAMPLE}"
                 self.assertEqual(ids(text), [])

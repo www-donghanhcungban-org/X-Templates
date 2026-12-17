@@ -318,7 +318,9 @@ RULE_BY_ID = {rule.id: rule for rule in RULES}
 
 WAIVER_MARK = "design-lint-ignore:"
 WAIVER_RE = re.compile(r"design-lint-ignore:\s*(?P<id>DL-\d{3})\s*[—–:-]+\s*(?P<why>.*)")
-WAIVER_TAIL_RE = re.compile(r"(?:\*/|-->|\*\}|\}\})\s*$")
+WAIVER_TAIL_RE = re.compile(
+    r"(?:\*/|--!?>|\*\}|\}\})\s*$"
+)  # `--!>` cũng kết thúc comment HTML (CodeQL py/bad-tag-filter)
 WAIVER_MSG = "design-lint-ignore cần `<id luật> — <lý do không rỗng>`; chưa có hiệu lực"
 
 
