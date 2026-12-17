@@ -1,7 +1,7 @@
 ---
 title: Mẫu so sánh phương án thiết kế
 kind: template
-updated: 2026-12-07
+updated: 2026-12-17
 ---
 
 # Mẫu DESIGN-OPTIONS.md
