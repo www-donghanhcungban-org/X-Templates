@@ -50,6 +50,7 @@ class PackUiTest(unittest.TestCase):
                 "src/notes-ui/prototype.d.ts",
                 "tests/prototype.test.ts",
                 "tests/prototype-server.test.ts",
+                "tests_e2e/pack_prototype.py",
             ):
                 self.assertIn(rel, copied)
                 self.assertEqual((root / rel).read_bytes(), (STARTER / rel).read_bytes())
