@@ -4,7 +4,7 @@
 
 ## Đang làm
 
-- **Design-First Factory:** kế hoạch nghiên cứu/prototype-first/anti-slop đang ở [PLAN](docs/autopilot/PLAN-design-first-product-factory.md), PR #1270; chưa đổi runtime.
+- **Design-First Factory:** nghiên cứu/ADR/SPEC/PLAN + Factory route và prototype frontend-only đang ở PR #1270; chưa merge/release.
 
 - **3.42.0 đã phát hành 2026-12-15** (D-861; tag `v3.42.0` ở `8969c2e9`, `release-verify` attestation hợp lệ; [GO-NO-GO](docs/ops/GO-NO-GO-2026-12-15-v3.42.0.md) do agent ký, ADR-0074). Gồm #1249…#1259: `static-check invisible-chars` (`QA-STATIC-022`), luật SHOULD `SEC-WEB-029`, `WF-GIT-021`, `LOOP-HARNESS-034`, `BASE-GATE-021`, `SEC-INFRA-028`, sửa gốc cổng commit hết `/tmp`, trần `pr rethink` nêu nguồn, 20 hàng chấp nhận hết hạn 12-15 xử lý (D-860). Hai lượt rà độc lập `reviewer-alt`: 0 🔴, mọi 🟠 đã sửa; bản vá #1256 chưa có lượt rà riêng. `loop verify --all` xanh 10 Gate trên `0c17563d`. Trước đó: 3.41.0 (D-858, cổng ký harden, tag `2fce47dd`; guard là lớp heuristic, ADR-0166, AUD-SEC-1020 hạn 2027-01-21), 3.40.0 (2026-12-11, D-805). LOOP-STOP-032: sau mỗi 5 PR quét PR mở.
 - **Chia tải CPU** (T-5335, T-5338, T-5339; ADR-0163, ADR-0164): `loop verify` chạy Gate song song, mỗi nhân một ô dùng chung giữa mọi tiến trình/phiên (`scripts/xt_slots.py`, `XT_SLOTS`), cổng commit và lệnh test nặng cũng giữ ô; Gate nhiễu chạy lại độc quyền. Nhóm Gate guard tuần tự ~1.105 giây khi máy rảnh: đề xuất chia nhỏ ghi ở AUD-HAR-929 (D-794).
