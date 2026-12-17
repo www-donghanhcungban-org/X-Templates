@@ -412,5 +412,67 @@ class LiteModeTest(unittest.TestCase):
         self.assertIn("(#10-chế-độ-gọn-và-chặn-mở-rộng-phạm-vi)", read(WORKFLOW))
 
 
+SKILL_COPIES = (".claude/skills/factory/SKILL.md", ".agents/skills/factory/SKILL.md")
+ADR_DEFAULT = "docs/adr/0169-design-first-default-route.md"
+
+
+def route_row(text: str, route: str) -> str:
+    """Dòng bảng chọn đường của một tệp, theo tên đường; rỗng khi không có."""
+    return next((line for line in text.splitlines() if line.startswith(f"| `{route}` |")), "")
+
+
+class DefaultRouteTest(unittest.TestCase):
+    """T-5736: `design_first` là mặc định cho việc giao diện không tầm thường; bốn nơi nói cùng một điều."""
+
+    def test_both_skill_copies_are_identical_and_name_the_default(self) -> None:
+        first, second = (read(path) for path in SKILL_COPIES)
+        self.assertEqual(first, second)
+        row = route_row(first, "design_first")
+        for needle in ("Mặc định cho mọi việc có giao diện không tầm thường", "ADR-0169", "D-876"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, row)
+
+    def test_existing_design_system_is_the_lite_variant_everywhere(self) -> None:
+        for path in (*SKILL_COPIES, WORKFLOW, SPEC):
+            row = route_row(read(path), "existing_design_system")
+            with self.subTest(path=path):
+                self.assertIn("Biến thể gọn của `design_first`", row)
+                self.assertIn("không quá hai API mới", row)
+
+    def test_every_file_lists_all_five_routes_and_keeps_the_non_default_ones(self) -> None:
+        for path in (*SKILL_COPIES, WORKFLOW, SPEC):
+            text = read(path)
+            for route in ("design_first", "existing_design_system", "fast_ui_change", "non_ui", "uncertain"):
+                with self.subTest(path=path, route=route):
+                    self.assertTrue(route_row(text, route), "thiếu dòng đường")
+
+    def test_default_does_not_lower_the_approval_gate(self) -> None:
+        adr = read(ADR_DEFAULT)
+        flat = " ".join(adr.split())
+        for needle in ("Không đổi cổng duyệt", "D-870", "không hạ cổng nào", "Đường lùi và điều kiện lùi"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, flat)
+
+    def test_adr_separates_the_default_from_the_effectiveness_claim(self) -> None:
+        flat = " ".join(read(ADR_DEFAULT).split())
+        self.assertIn("không phải kết luận rằng đường này hiệu quả hơn", flat)
+        self.assertIn("chưa đủ để kết luận", flat)
+        self.assertIn("p = 0,28", flat)
+
+    def test_adr_0168_points_to_the_extension_and_the_adr_links_resolve(self) -> None:
+        self.assertIn("0169-design-first-default-route.md", read("docs/adr/0168-design-first-product-factory.md"))
+        adr = read(ADR_DEFAULT)
+        for target in RELATIVE_LINK_RE.findall(adr):
+            with self.subTest(target=target):
+                self.assertTrue((ROOT / "docs/adr" / target).resolve().exists(), target)
+
+    def test_decisions_back_the_adr(self) -> None:
+        decisions = read("docs/autopilot/DECISIONS.md")
+        for decision in ("D-876", "D-877", "D-878"):
+            with self.subTest(decision=decision):
+                self.assertIn(f"### {decision}", decisions)
+                self.assertIn(decision, read(ADR_DEFAULT))
+
+
 if __name__ == "__main__":
     unittest.main()
