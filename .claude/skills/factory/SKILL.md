@@ -30,9 +30,19 @@ Phân loại theo mục tiêu của task; ghi lý do vào PLAN hoặc decision r
 | `non_ui` | API, CLI, backend, library hoặc data pipeline không có UI trong scope | SPEC/contract → implementation → test; không dựng prototype |
 | `uncertain` | Chưa đủ dữ kiện để xác định có UI hoặc tác vụ chính | Ghi giả định; discovery ngắn hoặc hỏi một câu thiết yếu |
 
-Với dự án mới có giao diện, mặc định chọn `design_first` trừ khi chủ dự án yêu cầu đường khác hoặc có lý do kỹ thuật được ghi rõ. Không tự nâng bugfix/API-only thành Design-First. Người dùng thật, dữ liệu nhạy cảm, thanh toán và side effect vẫn theo quy mô, grant và stop point hiện hành.
+Với dự án mới có giao diện, mặc định chọn `design_first` trừ khi chủ dự án yêu cầu đường khác hoặc có lý do kỹ thuật được ghi rõ. Với route này, mặc định khai `Duyệt thiết kế: khách` trong `PROJECT.md` để người yêu cầu/chủ dự án duyệt prototype; chỉ dùng `không` khi họ chủ động bỏ cổng và lý do được ghi D-NNN. Nếu `docs/autopilot/DESIGN.json` đã tồn tại, khai báo là sticky theo ADR-0108 — không tự đổi để mở khoá. Không tự nâng bugfix/API-only thành Design-First. Người dùng thật, dữ liệu nhạy cảm, thanh toán và side effect vẫn theo quy mô, grant và stop point hiện hành.
 
 ### Prototype trước backend sâu
+
+**Dùng cổng duyệt thiết kế có sẵn; không tạo state machine thứ hai.** Với `Duyệt thiết kế: khách`, `xt_design` quản lý `docs/autopilot/DESIGN.json`; `stage design-submit` ghi SHA commit + SHA-256 nội dung tệp bằng chứng, `stage approve --design` chỉ người chạy ngoài phiên agent, và `stage design-check` xác minh sổ. Cổng này vẫn chặn khi `stage_approval: agent`; không có đường tự duyệt.
+
+Trong PLAN của route `design_first`:
+- Có một task prototype frontend được gắn `(ui: yes)`.
+- Mọi task backend/API/database/infra phải đợi duyệt thiết kế khai `after: <ID-task-prototype>` (trực tiếp hoặc qua chuỗi phụ thuộc). `xt_design` giữ cả task UI và phụ thuộc bắc cầu trong `loop next`, `plan waves` và `loop record` khi khách chưa duyệt.
+- Không giao/nhận task backend độc lập trước khi duyệt nếu nó ảnh hưởng thiết kế, contract hoặc trải nghiệm đang trình.
+- Sau browser QA, tạo bản `DESIGN-BASELINE.md` từ `framework/templates/DESIGN-BASELINE.md`, commit cả tệp bằng chứng và artifact/ảnh được tham chiếu, rồi chạy `<XT> stage design-submit --evidence <đường-dẫn>`. Commit/push `docs/autopilot/DESIGN.json`.
+- Người duyệt chạy ngoài phiên agent: `<XT> stage approve --design --sha <SHA-đã-trình> --note "<nhận xét>"`. Chạy `<XT> stage design-check --json`; chỉ khi trạng thái approved và baseline không drift mới tiếp tục các task phụ thuộc.
+- Khi cần sửa: `<XT> stage design-reopen --reason <lý-do>`, sửa prototype/baseline, commit và trình lại. Không sửa tệp bằng chứng sau khi trình/duyệt.
 
 1. Chốt audience, core jobs, MVP scope, acceptance scenarios, vai trò/quyền dự kiến, nguồn dữ liệu, ràng buộc và success metric. Nghiên cứu chỉ cho câu hỏi ảnh hưởng quyết định.
 2. Dùng `/ui-design` và `/ux-flow` theo tín hiệu. Với hướng mới hoặc bất định đáng kể, so 2–3 phương án nhẹ bằng cùng tác vụ/nội dung; ghi rationale về typography, palette, layout, density, imagery, motion và anti-goals. Không dùng preset hoặc blacklist làm đáp án.
