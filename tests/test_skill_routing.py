@@ -253,6 +253,56 @@ PROMPTS = {
     ],
 }
 
+# Bộ GIỮ RIÊNG (held-out, T-5707): đo định tuyến giữa bốn skill dễ lẫn nhau của Design-First. Viết một lần, không dùng để
+# tinh chỉnh `description`; câu nào định tuyến sai là số đo khoảng trống — không sửa câu/`description` cho xanh. Chấm cùng
+# phương pháp với PROMPTS (TF-IDF trên toàn bộ skill, xét hạng 1). Hai điều được ghim: không câu nào lẫn giữa bốn skill
+# (căn cứ "chỉ thêm skill khi có khoảng trống"), và danh sách câu sai đúng bằng số đo (KNOWN_HELD_OUT_MISSES).
+HELD_OUT = {
+    "factory": [
+        "dựng prototype trước khi làm backend",  # đường design_first
+        "có ý tưởng app đặt lịch cắt tóc, dựng giúp bản chạy thử có dữ liệu mẫu để tôi xem",
+        "tiếp tục sản phẩm này qua hết các giai đoạn từ MVP tới phát hành",
+        "tạo sản phẩm mới chỉ có API và CLI, không có giao diện, từ một câu ý tưởng",  # đường non_ui
+        "chọn đường design_first hay non_ui cho sản phẩm mới này",
+        "tôi muốn duyệt demo trên trình duyệt trước, đừng viết cơ sở dữ liệu vội",
+    ],
+    "ui-design": [
+        "chỉnh màu nút",  # đường fast_ui_change
+        "làm lại bố cục trang chủ cho có cá tính hơn, đổi cả phông chữ",
+        "xây màn hình quản lý đơn hàng mới, giữ nguyên design system hiện có",
+        "redesign trang hồ sơ cá nhân cho dễ nhìn",
+        "giao diện dashboard này xấu quá, thiết kế lại giúp tôi",
+        "sửa khoảng cách giữa các thẻ và cỡ chữ tiêu đề ở màn cài đặt",
+    ],
+    "ux-flow": [
+        "soi luồng đăng ký",
+        "khách khó tìm chức năng đổi mật khẩu, xem cấu trúc điều hướng giúp",
+        "so sánh hai cách thanh toán một bước và ba bước xem cái nào ít ma sát hơn",
+        "người dùng mới bỏ ngang giữa chừng ở các bước tạo tài khoản, tìm chỗ vướng",
+        "rà các bước từ chọn hàng tới thanh toán xem chỗ nào thừa thao tác",
+        "đi thử từng bước của luồng quên mật khẩu như một người chưa quen",
+    ],
+    "ux-research": [
+        "phỏng vấn khách hàng",
+        "cần tuyển mười người để thử nghiệm với người thật cho bản demo này",
+        "tôi có ghi chép buổi phỏng vấn hôm qua, rút ra các phát hiện chính",
+        "soạn câu hỏi để tìm hiểu nhu cầu thật của chủ cửa hàng nhỏ",
+        "viết kịch bản cho người điều phối buổi usability test",
+        "chúng ta đang giả định người dùng muốn nhắc lịch, làm sao kiểm chứng bằng nghiên cứu",
+    ],
+}
+
+# Sáu câu định tuyến sai khi đo 2026-12-17 (18/24 đúng); cả sáu rơi vào skill NGOÀI bộ bốn, không câu nào lẫn giữa bốn skill.
+# Là số đo ghi ở AUD-TEST-172, không phải kỳ vọng: khi `description` được sửa, cập nhật danh sách này cùng bộ giữ riêng mới.
+KNOWN_HELD_OUT_MISSES = {
+    ("ui-design", "chỉnh màu nút"),
+    ("ui-design", "redesign trang hồ sơ cá nhân cho dễ nhìn"),
+    ("ui-design", "sửa khoảng cách giữa các thẻ và cỡ chữ tiêu đề ở màn cài đặt"),
+    ("ux-flow", "người dùng mới bỏ ngang giữa chừng ở các bước tạo tài khoản, tìm chỗ vướng"),
+    ("ux-flow", "rà các bước từ chọn hàng tới thanh toán xem chỗ nào thừa thao tác"),
+    ("ux-research", "cần tuyển mười người để thử nghiệm với người thật cho bản demo này"),
+}
+
 
 def tokens(text: str) -> list[str]:
     text = unicodedata.normalize("NFC", text).lower()  # chữ Việt dạng NFD (dấu tách rời) không bị cắt vụn
@@ -318,6 +368,57 @@ class SkillRoutingTest(unittest.TestCase):
             if (cos := sum(x * self.vecs[b].get(w, 0.0) for w, x in self.vecs[a].items())) >= MAX_PAIR_COSINE
         ]
         self.assertEqual(close, [], "hai description quá giống nhau — skill sẽ giành nhau")
+
+    def test_held_out_disjoint_from_tuning_prompts(self) -> None:
+        def norm(q: str) -> str:  # so khớp sau chuẩn hóa token
+            return " ".join(tokens(q))
+
+        tuned = {norm(q) for qs in PROMPTS.values() for q in qs}
+        seen: set[str] = set()
+        dup = []
+        for skill, qs in HELD_OUT.items():
+            for q in qs:
+                if norm(q) in tuned or norm(q) in seen:
+                    dup.append(f"{skill}: {q!r}")
+                seen.add(norm(q))
+        self.assertEqual(dup, [], "câu giữ riêng trùng câu tinh chỉnh (hoặc trùng nhau)")
+        self.assertEqual(sorted(HELD_OUT), ["factory", "ui-design", "ux-flow", "ux-research"])
+        self.assertEqual([k for k, v in HELD_OUT.items() if len(v) < 5], [], "mỗi skill cần ≥ 5 câu giữ riêng")
+        self.assertEqual([k for k in HELD_OUT if k not in self.docs], [], "skill thiếu trong .claude/skills")
+
+    def held_out_report(self) -> tuple[list[tuple[str, str, str]], str]:
+        """(skill mong đợi, câu, hạng 1) của mọi câu sai và bản báo cáo ma trận nhầm lẫn."""
+        confusion: collections.Counter[tuple[str, str]] = collections.Counter()
+        wrong: list[tuple[str, str, str]] = []
+        total = 0
+        for skill, prompts in HELD_OUT.items():
+            for q in prompts:
+                total += 1
+                top = ranked(q, self.idf, self.vecs)[0]
+                confusion[(skill, top)] += 1
+                if top != skill:
+                    wrong.append((skill, q, top))
+        rows = [f"  mong đợi {s:<12} → {got:<12}: {n}" for (s, got), n in sorted(confusion.items())]
+        lines = [f"đúng {total - len(wrong)}/{total}", "ma trận nhầm lẫn (mong đợi → hạng 1):", *rows, "câu sai:"]
+        lines += [f"  {s}: {q!r} → {top}" for s, q, top in wrong]
+        return wrong, "\n".join(lines)
+
+    def test_held_out_never_confuses_the_four_skills(self) -> None:
+        """T-5707: chỉ thêm skill khi bốn skill giành nhau; không câu nào được rơi sang skill khác trong bộ bốn."""
+        wrong, report = self.held_out_report()
+        four = set(HELD_OUT)
+        crossed = [(s, q, top) for s, q, top in wrong if top in four]
+        self.assertEqual(crossed, [], report)
+        factory_wrong = [w for w in wrong if w[0] == "factory"]
+        self.assertEqual(factory_wrong, [], report)
+
+    def test_held_out_known_misses_are_exactly_the_measured_ones(self) -> None:
+        """Ghim số đo 18/24 của 2026-12-17: câu sai nay chỉ rơi vào skill ngoài bộ bốn (khoảng trống ở `description`
+        của ui-design, ux-flow, ux-research, ghi ở AUD-TEST-152). Sửa `description` làm danh sách đổi thì test đỏ:
+        cập nhật danh sách VÀ dựng bộ giữ riêng mới (bộ này đã dùng để đo, không dùng để tinh chỉnh)."""
+        wrong, report = self.held_out_report()
+        self.assertEqual({(s, q) for s, q, _ in wrong}, KNOWN_HELD_OUT_MISSES, report)
+        self.assertEqual(sum(len(v) for v in HELD_OUT.values()) - len(wrong), 18, report)
 
 
 if __name__ == "__main__":
