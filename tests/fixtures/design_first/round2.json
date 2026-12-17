@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "frozen_on": "2026-12-17",
+  "note": "Hai đề vòng 2 và yêu cầu đổi giữa chừng đi kèm. Đề không dùng để tinh chỉnh phương pháp (tập giữ riêng).",
+  "tasks": [
+    {
+      "id": "saas-holdout-warehouse-returns",
+      "change_request": "holdout/saas-warehouse-returns/change-request.md",
+      "sha256": {
+        "change_request": "f07e9dafe305592bb328a33eed4c2492047de1560d3d945b359c25148cbdfd2d"
+      }
+    },
+    {
+      "id": "edu-holdout-class-attendance",
+      "change_request": "holdout/edu-class-attendance/change-request.md",
+      "sha256": {
+        "change_request": "6db855495250ca4afe364ced1dfb590e11f8ac8b010a037cd85266f414b778c9"
+      }
+    }
+  ]
+}

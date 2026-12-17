@@ -5,7 +5,9 @@ Bộ đề không chạy model, không gọi mạng; mọi dữ liệu mẫu là
 """
 
 import copy
+from datetime import date, timedelta
 import hashlib
+import importlib.util
 import json
 from pathlib import Path
 import re
@@ -669,8 +671,12 @@ def summarize_results(doc: dict[str, Any]) -> dict[str, Any]:
 
 
 def _holdout_briefs() -> set[str]:
+    """Đề holdout của vòng 1; đề vòng 2 (khai ở round2.json) không có trong kết quả vòng 1."""
     manifest = json.loads((BENCH / "manifest.json").read_text(encoding="utf-8"))
-    return {str(Path(t["brief"]).parent) for t in manifest["tasks"] if t["split"] == "holdout"}
+    round2 = {t["id"] for t in json.loads((BENCH / "round2.json").read_text(encoding="utf-8"))["tasks"]}
+    return {
+        str(Path(t["brief"]).parent) for t in manifest["tasks"] if t["split"] == "holdout" and t["id"] not in round2
+    }
 
 
 class BenchResultsTest(unittest.TestCase):
@@ -931,6 +937,7 @@ PREREG_THRESHOLDS = {
     "E3": ("0,75",),
     "E4": ("1,15",),
     "E5": ("5/5",),
+    "E6": ("+1", "2/3", "thang 25"),
 }
 
 
@@ -959,7 +966,7 @@ class PreregTest(unittest.TestCase):
 
     def test_claim_rule_and_rollback_rule_are_explicit(self) -> None:
         for needle in (
-            "E1 **và** (E2 **hoặc** E3) **và** E4 **và** E5",
+            "E1 **và** E6 **và** (E2 **hoặc** E3) **và** E4 **và** E5",
             "không hạ ngưỡng, không bỏ cặp, không đổi cách chấm sau khi thấy số",
             "**3 điểm**",
             "> **1,5**",
@@ -1003,6 +1010,269 @@ class PreregTest(unittest.TestCase):
             with self.subTest(decision=decision):
                 self.assertIn(f"### {decision}", DECISIONS_PATH.read_text(encoding="utf-8"))
                 self.assertIn(decision, self.text)
+
+
+# ------------------------------------------------------------------ đề vòng 2 và yêu cầu đổi giữa chừng (T-5737, D-876)
+
+ROUND2_PATH = BENCH / "round2.json"
+ROUND2_RETURNS = "holdout/saas-warehouse-returns"
+ROUND2_ATTENDANCE = "holdout/edu-class-attendance"
+OVERDUE_DAYS = 3
+ATTENTION_ABSENCES = 2
+ATTENTION_WEEKS = 4
+
+
+def check_round2(round2: Any, manifest: dict[str, Any], read: Reader) -> list[str]:
+    """Mỗi đề vòng 2 có trong manifest ở tập holdout, có yêu cầu đổi nằm cạnh đề và băm khớp."""
+    errors: list[str] = []
+    if not isinstance(round2, dict) or not isinstance(round2.get("tasks"), list) or not round2["tasks"]:
+        return ["round2.json phải có danh sách tasks không rỗng"]
+    by_id = {t["id"]: t for t in manifest["tasks"]}
+    for entry in round2["tasks"]:
+        tid = entry.get("id")
+        task = by_id.get(tid)
+        if task is None:
+            errors.append(f"{tid}: không có trong manifest")
+            continue
+        if task["split"] != "holdout":
+            errors.append(f"{tid}: đề vòng 2 phải ở tập holdout")
+        path = str(entry.get("change_request", ""))
+        if str(Path(path).parent) != str(Path(task["brief"]).parent):
+            errors.append(f"{tid}: yêu cầu đổi phải nằm cạnh đề")
+        data = read(path)
+        if data is None:
+            errors.append(f"{tid}: thiếu tệp {path}")
+        elif sha256_bytes(data) != entry.get("sha256", {}).get("change_request"):
+            errors.append(f"{tid}: sha256 lệch ở {path}")
+        else:
+            text = data.decode("utf-8")
+            if len(re.findall(r"^\d+\. ", text, re.M)) != 3:
+                errors.append(f"{tid}: yêu cầu đổi phải có đúng 3 ý đánh số (cùng cỡ giữa hai đề)")
+            errors.extend(check_secrets_in_brief(text))
+    return errors
+
+
+def warehouse_answers(data: dict[str, Any]) -> dict[str, int]:
+    """Đáp án tác vụ 1 của đề kho, tính độc lập từ dữ liệu mẫu."""
+    ref = date.fromisoformat(data["reference_time"])
+    waiting = [r for r in data["returns"] if r["status"] == "chờ kiểm"]
+    overdue = [r for r in waiting if (ref - date.fromisoformat(r["received_on"])).days > OVERDUE_DAYS]
+    return {"returns": len(data["returns"]), "waiting": len(waiting), "overdue": len(overdue)}
+
+
+def attendance_answers(data: dict[str, Any]) -> dict[str, int]:
+    """Đáp án tác vụ 1 của đề điểm danh: số học sinh vắng từ 2 buổi trong 4 tuần gần nhất."""
+    since = date.fromisoformat(data["reference_time"]) - timedelta(weeks=ATTENTION_WEEKS)
+    absences: dict[str, int] = {}
+    for session in data["sessions"]:
+        if date.fromisoformat(session["date"]) >= since:
+            for rec in session["records"]:
+                if rec["mark"] == "vắng":
+                    absences[rec["student"]] = absences.get(rec["student"], 0) + 1
+    attention = sum(1 for n in absences.values() if n >= ATTENTION_ABSENCES)
+    return {"students": len(data["students"]), "sessions": len(data["sessions"]), "attention": attention}
+
+
+class Round2FixturesTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.manifest = load_manifest()
+        self.round2 = json.loads(ROUND2_PATH.read_text(encoding="utf-8"))
+        self.read = file_reader()
+
+    def data(self, folder: str) -> dict[str, Any]:
+        loaded: dict[str, Any] = json.loads((BENCH / folder / "sample-data.json").read_text(encoding="utf-8"))
+        return loaded
+
+    def brief(self, folder: str) -> str:
+        return (BENCH / folder / "brief.md").read_text(encoding="utf-8")
+
+    def test_whole_bench_and_round2_pass_every_check(self) -> None:
+        self.assertEqual(check_all(), [])
+        self.assertEqual(check_round2(self.round2, self.manifest, self.read), [])
+
+    def test_round2_tasks_are_two_kinds_in_the_holdout_and_new_to_round_1(self) -> None:
+        ids = {t["id"] for t in self.round2["tasks"]}
+        self.assertEqual(ids, {"saas-holdout-warehouse-returns", "edu-holdout-class-attendance"})
+        kinds = {t["kind"] for t in self.manifest["tasks"] if t["id"] in ids}
+        self.assertEqual(kinds, {"saas-dashboard", "education"})
+        round1 = json.loads((ROOT / "docs/ops/design-first-bench-results.json").read_text(encoding="utf-8"))
+        used = {p["brief"] for p in round1["pairs"]}
+        self.assertTrue(used.isdisjoint({ROUND2_RETURNS, ROUND2_ATTENDANCE}))
+
+    def test_brief_counts_match_the_data_so_graders_are_not_misled(self) -> None:
+        returns = warehouse_answers(self.data(ROUND2_RETURNS))
+        self.assertIn(f"({returns['returns']} đơn)", self.brief(ROUND2_RETURNS))
+        attendance = attendance_answers(self.data(ROUND2_ATTENDANCE))
+        brief = self.brief(ROUND2_ATTENDANCE)
+        self.assertIn(f"{attendance['students']} học sinh", brief)
+        self.assertIn(f"{attendance['sessions']} buổi đã điểm danh", brief)
+        self.assertIn(f"từ {ATTENTION_ABSENCES} buổi trở lên trong {ATTENTION_WEEKS} tuần", brief)
+        self.assertIn(f"quá {OVERDUE_DAYS} ngày", self.brief(ROUND2_RETURNS))
+
+    def test_answers_are_not_degenerate(self) -> None:
+        returns = warehouse_answers(self.data(ROUND2_RETURNS))
+        self.assertTrue(0 < returns["overdue"] < returns["waiting"] < returns["returns"])
+        attendance = attendance_answers(self.data(ROUND2_ATTENDANCE))
+        self.assertTrue(0 < attendance["attention"] < attendance["students"])
+
+    def test_data_is_synthetic_and_deterministic_shapes_hold(self) -> None:
+        for folder in (ROUND2_RETURNS, ROUND2_ATTENDANCE):
+            text = (BENCH / folder / "sample-data.json").read_text(encoding="utf-8")
+            with self.subTest(folder=folder):
+                self.assertEqual(check_sample_data(text), [])
+        returns = self.data(ROUND2_RETURNS)["returns"]
+        self.assertEqual(len({r["id"] for r in returns}), len(returns))
+        for entry in returns:
+            self.assertEqual(entry["history"][-1]["status"], entry["status"])
+        attendance = self.data(ROUND2_ATTENDANCE)
+        roster = {s["id"] for s in attendance["students"]}
+        for session in attendance["sessions"]:
+            self.assertEqual({r["student"] for r in session["records"]}, roster)
+
+    def test_change_request_is_new_scope_and_not_in_the_original_brief(self) -> None:
+        returns_cr = (BENCH / ROUND2_RETURNS / "change-request.md").read_text(encoding="utf-8")
+        self.assertIn("kệ", returns_cr)
+        self.assertNotIn("kệ", self.brief(ROUND2_RETURNS))
+        attendance_cr = (BENCH / ROUND2_ATTENDANCE / "change-request.md").read_text(encoding="utf-8")
+        self.assertIn("vắng có phép", attendance_cr)
+        self.assertNotIn("vắng có phép", self.brief(ROUND2_ATTENDANCE))
+        for text in (returns_cr, attendance_cr):
+            self.assertNotIn("hạn chót", text)
+            self.assertIsNone(re.search(r"bố cục|layout|màu|biểu đồ", text.casefold()))
+
+    def test_checker_catches_mutations(self) -> None:
+        def mutated(change: Callable[[dict[str, Any]], object]) -> list[str]:
+            doc = json.loads(json.dumps(self.round2))
+            change(doc)
+            return check_round2(doc, self.manifest, self.read)
+
+        cases = {
+            "id lạ": lambda d: d["tasks"][0].update(id="khong-co"),
+            "sai thư mục": lambda d: d["tasks"][0].update(change_request="holdout/x/change-request.md"),
+            "băm lệch": lambda d: d["tasks"][0]["sha256"].update(change_request="0" * 64),
+            "tệp mất": lambda d: d["tasks"][0].update(change_request=ROUND2_RETURNS + "/khong-co.md"),
+        }
+        for name, change in cases.items():
+            with self.subTest(case=name):
+                self.assertNotEqual(mutated(change), [])
+        self.assertNotEqual(check_round2({}, self.manifest, self.read), [])
+        in_tuning = json.loads(json.dumps(self.manifest))
+        in_tuning["tasks"][-1]["split"] = "tuning"
+        self.assertTrue(any("holdout" in e for e in check_round2(self.round2, in_tuning, self.read)))
+
+    def test_holdout_is_still_not_referenced_in_tuning_docs(self) -> None:
+        self.assertEqual(check_holdout_unreferenced(ROOT), [])
+
+
+# ------------------------------------------------------------------ chấm thị giác và chuyển động (D-878)
+
+CAPTURE_PATH = ROOT / "docs" / "ops" / "design-first-bench" / "capture.py"
+VISUAL_ITEMS = ("a Thứ bậc và đọc nhanh", "b Nhất quán", "c Trạng thái", "d Chuyển động", "e Lỗi hiển thị")
+
+
+def load_capture() -> Any:
+    spec = importlib.util.spec_from_file_location("xt_bench_capture", CAPTURE_PATH)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class CaptureToolTest(unittest.TestCase):
+    """Phần thuần của bộ chụp; phần chạy trình duyệt được thử tay và ghi ở PR (cần Chromium)."""
+
+    def setUp(self) -> None:
+        self.cap = load_capture()
+
+    def test_import_needs_no_browser_and_no_user_path(self) -> None:
+        text = CAPTURE_PATH.read_text(encoding="utf-8")
+        self.assertNotRegex(text, r"/home/|/Users/|C:\\")
+        self.assertNotIn("import playwright", text.split("def capture", 1)[0])
+        self.assertNotIn("from playwright", text.split("def capture", 1)[0])
+
+    def test_parse_state_accepts_a_name_and_a_path_and_rejects_the_rest(self) -> None:
+        self.assertEqual(self.cap.parse_state("empty=/?scenario=empty"), ("empty", "/?scenario=empty"))
+        self.assertEqual(self.cap.parse_state("danh-sach-2=/a"), ("danh-sach-2", "/a"))
+        for bad in ("empty", "=/x", "Empty=/x", "a_b=/x", "a=relative", "a b=/x", "-a=/x"):
+            with self.subTest(arg=bad), self.assertRaises(ValueError):
+                self.cap.parse_state(bad)
+
+    def test_burst_summary_counts_distinct_frames(self) -> None:
+        self.assertEqual(self.cap.burst_summary(["a", "a", "a"]), {"frames": 3, "distinct": 1, "moving": False})
+        self.assertEqual(self.cap.burst_summary(["a", "b", "b", "c"]), {"frames": 4, "distinct": 3, "moving": True})
+        self.assertEqual(self.cap.burst_summary([]), {"frames": 0, "distinct": 0, "moving": False})
+
+    def test_motion_verdict_has_three_outcomes(self) -> None:
+        still = {"moving": False}
+        moving = {"moving": True}
+        self.assertEqual(self.cap.motion_verdict(still, moving), "không có chuyển động để xem")
+        self.assertEqual(self.cap.motion_verdict(moving, still), "tôn trọng giảm chuyển động")
+        self.assertEqual(self.cap.motion_verdict(moving, moving), "vẫn chuyển động khi đã yêu cầu giảm")
+
+    def test_plan_is_ordered_defaults_to_the_root_page_and_adds_click_bursts(self) -> None:
+        steps = self.cap.plan([], [], (390, 1280))
+        self.assertEqual(
+            [(s["kind"], s["width"], s["state"]) for s in steps],
+            [
+                ("page", 390, "default"),
+                ("load-burst", 390, "default"),
+                ("page", 1280, "default"),
+                ("load-burst", 1280, "default"),
+            ],
+        )
+        states = [("data", "/"), ("empty", "/?scenario=empty")]
+        full = self.cap.plan(states, ["#go"], (390,))
+        self.assertEqual([s["kind"] for s in full], ["page", "load-burst", "page", "load-burst", "click-burst"])
+        self.assertEqual(full[-1]["click"], "#go")
+        self.assertEqual(full[-1]["state"], "data")
+        self.assertEqual(self.cap.plan(states, ["#go"], (390,)), full)
+
+    def test_main_rejects_bad_arguments_without_a_browser(self) -> None:
+        self.assertEqual(self.cap.main(["capture.py"]), 2)
+        self.assertEqual(self.cap.main(["capture.py", "http://x", "out", "--bogus", "1"]), 2)
+        self.assertEqual(self.cap.main(["capture.py", "http://x", "out", "--width", "abc"]), 2)
+        with self.assertRaises(ValueError):
+            self.cap.main(["capture.py", "http://x", "out", "--state", "bad"])
+
+    def test_sha256_file_matches_hashlib(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="xt-cap-") as tmp:
+            target = Path(tmp) / "f.bin"
+            target.write_bytes(b"abc")
+            self.assertEqual(self.cap.sha256_file(target), hashlib.sha256(b"abc").hexdigest())
+
+
+class VisualCriteriaTest(unittest.TestCase):
+    """D-878: tiêu chí thị giác nằm trong tiêu chí chốt trước và bắt người chấm xem ảnh."""
+
+    def setUp(self) -> None:
+        self.flat = " ".join(PREREG_PATH.read_text(encoding="utf-8").split())
+
+    def test_five_visual_items_scale_and_threshold_are_fixed_in_advance(self) -> None:
+        for item in VISUAL_ITEMS:
+            with self.subTest(item=item):
+                self.assertIn(f"| {item} |", self.flat)
+        for needle in ("tối đa 25", "bổ sung 2026-12-17, D-878, trước lượt đo đầu tiên của vòng 2", "**+1**"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, self.flat)
+
+    def test_grader_must_open_images_and_does_not_know_the_arm(self) -> None:
+        for needle in (
+            "phải mở và xem ảnh, khung hình",
+            "không chỉ đọc tóm tắt",
+            "không biết nhánh",
+            "độc lập với người chấm E1",
+            "prefers-reduced-motion: reduce",
+        ):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, self.flat)
+
+    def test_limits_of_frame_capture_are_stated(self) -> None:
+        self.assertIn("xấp xỉ của chuyển động thật", self.flat)
+        self.assertIn("không khai chất lượng chuyển động hơn điều ảnh cho thấy", self.flat)
+
+    def test_the_tool_named_in_the_prereg_exists(self) -> None:
+        self.assertIn("docs/ops/design-first-bench/capture.py", self.flat)
+        self.assertTrue(CAPTURE_PATH.is_file())
 
 
 if __name__ == "__main__":

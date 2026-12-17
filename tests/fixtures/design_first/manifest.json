@@ -72,6 +72,36 @@
         "brief": "04a3a5c412b25a2f9020f9d13b61d78c5914472a6eb5e0b9dfa7ac6a35c636bb",
         "sample_data": "a9fc5f3a4a5da65cf1e2424d156563b21a8a82c2338531fa97180a2aa58e9ec0"
       }
+    },
+    {
+      "id": "saas-holdout-warehouse-returns",
+      "kind": "saas-dashboard",
+      "split": "holdout",
+      "brief": "holdout/saas-warehouse-returns/brief.md",
+      "sample_data": "holdout/saas-warehouse-returns/sample-data.json",
+      "widths": [
+        390,
+        1280
+      ],
+      "sha256": {
+        "brief": "841f76a46167a3a00b0f0e849bdeae086e3a9512d8fc4dc2c74eb6de313df5cd",
+        "sample_data": "63496ee276869a9ca43b0503c6c3dacd8fa00f3b6880d8a49150787834d19fb3"
+      }
+    },
+    {
+      "id": "edu-holdout-class-attendance",
+      "kind": "education",
+      "split": "holdout",
+      "brief": "holdout/edu-class-attendance/brief.md",
+      "sample_data": "holdout/edu-class-attendance/sample-data.json",
+      "widths": [
+        390,
+        1280
+      ],
+      "sha256": {
+        "brief": "210f1ce01eb246fbd7115712d4fdf84c3ae79eb853b2a35cd4255d64d04ff115",
+        "sample_data": "d91686ffe50c78b536be21734c47515ab8eb6774b717af9d6623118369a12819"
+      }
     }
   ]
 }
