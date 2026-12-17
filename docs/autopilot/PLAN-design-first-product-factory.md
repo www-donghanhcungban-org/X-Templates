@@ -29,15 +29,15 @@
 
 ## Lát 1 — Factory routing và design contract
 
-- [ ] `T-5704` SPEC route design_first, existing_design_system, fast_ui_change, non_ui, uncertain — Gate: `python3 scripts/xt.py validate` (implementation task must add and run its dedicated positive/negative tests before merge).
+- [ ] `T-5704` SPEC route design_first, existing_design_system, fast_ui_change, non_ui, uncertain; cập nhật Factory routing và prompt eval — Gate: `python3 -m unittest tests.test_skill_routing tests.test_skills_spec`.
 - [ ] `T-5705` Nâng Product/Design Brief với audience, jobs, domain, content/data, brand, viewport, success metric, assumptions, anti-goals — Gate: `python3 scripts/xt.py validate` (implementation task must add and run its dedicated positive/negative tests before merge).
 - [ ] `T-5706` Mở rộng art-direction rationale/Design Options; 2–3 hướng nhẹ chỉ khi hướng mới/bất định cao — Gate: `python3 scripts/xt.py validate` (implementation task must add and run its dedicated positive/negative tests before merge).
 - [ ] `T-5707` Nối Factory với /ui-design, /ux-flow, /ux-research theo tín hiệu; không thêm skill nếu chưa có khoảng trống — Gate: `python3 scripts/xt.py validate` (implementation task must add and run its dedicated positive/negative tests before merge).
 
 ## Lát 2 — Frontend-only Prototype Engine
 
-- [ ] `T-5708` Định nghĩa prototype contract, mock adapter, deterministic fixtures, route/state/interaction coverage, reset/persistence, API-shape mapping và production boundary — Gate: `python3 scripts/xt.py validate` (implementation task must add and run its dedicated positive/negative tests before merge).
-- [ ] `T-5709` Nâng preview path để chạy prototype độc lập backend trên stack hỗ trợ; không ép framework mới — Gate: `python3 scripts/xt.py validate` (implementation task must add and run its dedicated positive/negative tests before merge).
+- [ ] `T-5708` Định nghĩa prototype contract, mock adapter, deterministic fixtures, route/state/interaction coverage, reset/persistence, API-shape mapping và production boundary — Gate: `cd framework/templates/packs/web-api-ts/starter && pnpm test:prototype`.
+- [ ] `T-5709` Nâng preview path để chạy prototype độc lập backend trên stack hỗ trợ; không ép framework mới — Gate: `cd framework/templates/packs/web-api-ts/starter && pnpm typecheck && pnpm test:prototype`.
 - [ ] `T-5710` Tạo prototype receipt có source SHA, artifact digest, fixture revision, environment, browser/viewport và smoke — Gate: `python3 scripts/xt.py validate` (implementation task must add and run its dedicated positive/negative tests before merge).
 - [ ] `T-5711` Browser acceptance cho core journeys, viewport, keyboard, responsive, loading/empty/error/success/recovery — Gate: `python3 scripts/xt.py validate` (implementation task must add and run its dedicated positive/negative tests before merge).
 
