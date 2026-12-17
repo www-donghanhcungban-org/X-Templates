@@ -1,7 +1,7 @@
 ---
 title: Tinh chỉnh thị giác theo nội dung và bằng chứng
 kind: method
-updated: 2026-12-08
+updated: 2026-12-17
 ---
 
 # Tinh chỉnh thị giác theo nội dung và bằng chứng
