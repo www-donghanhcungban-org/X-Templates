@@ -30,9 +30,9 @@ mọi thay đổi.
 | `non_ui` | API, CLI, thư viện, đường ống dữ liệu | SPEC và hợp đồng; không dựng prototype |
 | `uncertain` | Chưa đủ dữ kiện để biết có giao diện hay không | Ghi giả định; tìm hiểu ngắn hoặc hỏi một câu thiết yếu |
 
-Với `design_first`, khai `Duyệt thiết kế: khách` trong `PROJECT.md`. Người duyệt là chủ dự án hoặc khách hàng. Chỉ để
-`không` khi chính họ chọn bỏ cổng **trước khi** có `docs/autopilot/DESIGN.json`, và ghi D-NNN. Khi sổ đã có, dòng khai
-không nới được nữa (ADR-0108).
+Với `design_first`, dòng `Duyệt thiết kế` trong `PROJECT.md` mặc định là `không` cho dự án tự dùng và là `khách` khi
+có khách hoặc hợp đồng đòi duyệt (D-870, ADR-0169). Người duyệt, khi có, là chủ dự án hoặc khách hàng. Khi sổ
+`docs/autopilot/DESIGN.json` đã có, dòng khai không nới được nữa (ADR-0108).
 
 ## 2. Trình tự
 

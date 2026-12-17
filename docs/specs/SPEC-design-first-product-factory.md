@@ -55,7 +55,7 @@ Tám bước ở phương pháp §2. Điểm bắt buộc về thứ tự: hợp
 
 ## 6. Trình, duyệt và khoá
 
-- `PROJECT.md` khai `Duyệt thiết kế: khách`. Chỉ bỏ khi chủ dự án chọn trước khi có sổ, kèm D-NNN. Sổ đã có thì không nới được (ADR-0108).
+- `PROJECT.md` khai `Duyệt thiết kế` theo D-870: `không` cho dự án tự dùng (mặc định), `khách` khi có khách hoặc hợp đồng đòi duyệt. Sổ đã có thì không nới được (ADR-0108).
 - PLAN: task dựng prototype và baseline gắn `(design: prototype)`; task backend gắn `(design: yes; sau: <ID-task-prototype>)`; task giao diện làm sau duyệt gắn `(ui: yes)`. Phụ thuộc viết `sau:`; `after: T-NNN` bị bộ đọc báo là liên kết hỏng và chặn task (D-866, thực thi ở T-5729), nên không dùng.
 - Tệp bằng chứng là một tệp đã commit theo mẫu `DESIGN-BASELINE.md`, đường dẫn cố định từ lần trình đầu. `stage design-submit` ghi SHA commit và SHA-256 nội dung tệp vào `docs/autopilot/DESIGN.json`.
 - Sổ có ba trạng thái: `none`, `awaiting_approval`, `approved`. Yêu cầu sửa khi đang chờ: `stage design-reopen --reason`, sửa, trình lại. Đổi thiết kế sau khi duyệt: sửa baseline, commit, `stage design-submit` lại; máy khoá tới khi người duyệt bản mới.

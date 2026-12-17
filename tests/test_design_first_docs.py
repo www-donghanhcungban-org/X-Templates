@@ -453,6 +453,17 @@ class DefaultRouteTest(unittest.TestCase):
             with self.subTest(needle=needle):
                 self.assertIn(needle, flat)
 
+    def test_every_place_that_names_the_approval_line_follows_d870(self) -> None:
+        """Bản rà T-5726: skill, phương pháp và SPEC từng bảo khai `khách` ở mọi dự án, trái D-870 và ADR-0169."""
+        for path in (*SKILL_COPIES, WORKFLOW, SPEC):
+            flat = " ".join(read(path).split())
+            with self.subTest(path=path):
+                self.assertNotIn("Chỉ để `không` khi", flat)
+                self.assertNotIn("Chỉ bỏ khi chủ dự án chọn", flat)
+                self.assertRegex(flat, r"`Duyệt thiết kế`.{0,120}`không`.{0,40}tự dùng")
+                self.assertIn("`khách`", flat)
+                self.assertIn("ADR-0108", flat)
+
     def test_adr_separates_the_default_from_the_effectiveness_claim(self) -> None:
         flat = " ".join(read(ADR_DEFAULT).split())
         self.assertIn("không phải kết luận rằng đường này hiệu quả hơn", flat)
@@ -510,7 +521,7 @@ class RequirementIdsTest(unittest.TestCase):
             with self.subTest(needle=needle):
                 self.assertIn(needle, first)
         second = checklist_row(self.text, "UX-DS-026")
-        for needle in ("cờ tường minh", "D-NNN", "prototype-kit/README.md", "git ls-files src"):
+        for needle in ("cờ tường minh", "D-NNN", "prototype-kit/README.md", "git ls-files | grep"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, second)
 
@@ -522,14 +533,45 @@ class RequirementIdsTest(unittest.TestCase):
                     self.assertTrue((base / target).resolve().exists())
         self.assertIn("updated: 2026-12-17", self.text.split("---", 2)[1])
 
+    def check_patterns(self) -> tuple[re.Pattern[str], re.Pattern[str]]:
+        """Hai biểu thức lấy thẳng từ lệnh Kiểm của UX-DS-026 trong tài liệu, không khai lại ở test."""
+        line = next(row for row in self.text.splitlines() if "`UX-DS-026`" in row)
+        command = re.search(r"Kiểm: `(git ls-files[^`]*)`", line)
+        assert command is not None
+        found = re.findall(r"grep -E\w* '([^']+)'", command.group(1))
+        assert len(found) == 2
+        return re.compile(found[0], re.IGNORECASE), re.compile(found[1])
+
+    def flagged(self, path: str) -> bool:
+        match, exempt = self.check_patterns()
+        return bool(match.search(path)) and not exempt.search(path)
+
     def test_the_grep_in_ux_ds_026_counts_real_mock_paths_only(self) -> None:
-        pattern = re.compile(r"(^|/)(prototype|mock)[-./]")
-        for hit in ("src/mock-api.js", "src/prototype/boot.js", "src/ui/mock.ts"):
+        hits = (
+            "src/mock-api.js",
+            "src/prototype/boot.js",
+            "src/ui/mock.ts",
+            "apps/dhcb/src/_prototype/mockApi.ts",
+            "src/mocks/handlers.ts",
+            "app/_prototype/mock-api.ts",
+            "public/mock-api.js",
+        )
+        for hit in hits:
             with self.subTest(path=hit):
-                self.assertIsNotNone(pattern.search(hit))
-        for miss in ("src/prototypes-list.ts", "src/mockingbird.ts", "src/notes-ui/app.js"):
+                self.assertTrue(self.flagged(hit))
+        misses = (
+            "src/prototypes-list.ts",
+            "src/mockingbird.ts",
+            "src/notes-ui/app.js",
+            "prototype/boot.js",
+            "tests/mock-edge.test.mjs",
+            "apps/web/e2e/mocks/server.ts",
+            "docs/mock-notes.md",
+            "app/api/items/route.ts",
+        )
+        for miss in misses:
             with self.subTest(path=miss):
-                self.assertIsNone(pattern.search(miss))
+                self.assertFalse(self.flagged(miss))
 
 
 if __name__ == "__main__":
