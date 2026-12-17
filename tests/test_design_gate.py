@@ -465,6 +465,33 @@ class DesignUiTagTest(unittest.TestCase):
         self.assertFalse(d.is_ui(xt, {"id": "T-1"}))
 
 
+class DesignGateTagTest(unittest.TestCase):
+    def gated(self, line):
+        return d.is_design_gated(xt, xt._parse_plan_lines([line])[0])
+
+    def test_design_tag(self):
+        yes = [
+            "- [ ] `T-001` Backend schema (design: yes) — Gate: `true`",
+            "- [ ] `T-001` Backend schema (DESIGN: Yes; after: T-000)",
+            "- [ ] `T-001` Backend schema (ui: no; design: true)",
+            "- [ ] `T-001` UI prototype (ui: yes; design: no)",
+        ]
+        no = [
+            "- [ ] `T-001` Backend schema (design: no) — Gate: `true`",
+            "- [ ] `T-001` Backend schema design: yes — Gate: `true`",
+            "- [ ] `T-001` Backend schema `(design: yes)` — Gate: `true`",
+            "- [ ] `T-001` Backend schema — Gate: `echo '(design: yes)'`",
+            "- [ ] `T-001` Backend schema (design_system: yes)",
+        ]
+        for line in yes:
+            with self.subTest(line=line):
+                self.assertTrue(self.gated(line))
+        for line in no:
+            with self.subTest(line=line):
+                self.assertFalse(self.gated(line))
+        self.assertFalse(d.is_design_gated(xt, {"id": "T-1"}))
+
+
 class DesignRepoCase(TmpRepoCase):
     """Repo tạm có user git, ngoài phiên agent; `loop_root` = repo."""
 
@@ -720,6 +747,35 @@ class DesignLoopTest(DesignRepoCase):
         self.assertEqual(self.stage("approve", "--design", "--sha", sha, "--note", "ok")[0], 0)
         self.assertEqual(self.next_ids(), (["T-001", "T-002"], {}))
         self.assertEqual(self.record("T-001")[0], 0)
+
+    def test_design_tag_holds_backend_tasks_until_human_approval(self):
+        self.write(
+            self.PLAN,
+            "# PLAN\n\n"
+            "- [ ] `T-001` Prototype UI (ui: yes; files: ui.html) — Gate: `true`\n"
+            "- [ ] `T-002` Backend schema (design: yes; after: T-001; files: db.py) — Gate: `true`\n"
+            "- [ ] `T-003` API integration (design: yes; after: T-002; files: api.py) — Gate: `true`\n"
+            "- [ ] `T-004` Documentation (files: docs.md) — Gate: `true`\n",
+        )
+        self.assertEqual(run_main("loop", "init", "--plan", self.PLAN)[0], 0)
+        self.write("PROJECT.md", "Duyệt thiết kế: khách\n")
+        ready, held = self.next_ids()
+        self.assertEqual(ready, ["T-004"])
+        self.assertEqual(set(held), {"T-001", "T-002", "T-003"})
+        self.assertEqual(self.record("T-002")[0], 2)
+        self.assertEqual(self.record("T-003")[0], 2)
+        self.assertEqual(self.record("T-004")[0], 0)
+        self.write("docs/design/DESIGN-BASELINE.md", "prototype SHA and visual evidence")
+        sha = self.commit()
+        self.assertEqual(
+            self.stage("design-submit", "--evidence", "docs/design/DESIGN-BASELINE.md", agent=True)[0],
+            0,
+        )
+        self.assertEqual(self.record("T-002")[0], 2)
+        self.assertEqual(self.stage("approve", "--design", "--sha", sha, "--note", "approved")[0], 0)
+        ready, held = self.next_ids()
+        self.assertEqual(set(ready), {"T-001", "T-002", "T-003", "T-004"})
+        self.assertEqual(held, {})
 
     def test_unicode_line_break_declaration_locks_loop(self):
         """Review vòng 2 PR #845 qua CLI: dòng khai sau ngắt dòng Unicode vẫn khoá `design-check`, `loop next`, `record`."""
