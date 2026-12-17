@@ -1,6 +1,6 @@
 ---
 name: factory
-description: Điều phối toàn vòng đời sản phẩm, từ một câu ý tưởng webapp mới hoặc repo đang chạy tới MVP dùng thử trên trình duyệt, hoàn thiện, phát hành và cải tiến có số đo. Dùng khi muốn chạy xuyên ba giai đoạn, tiếp tục dự án đang dở hoặc dừng ở MVP để nhận phản hồi.
+description: Điều phối toàn vòng đời sản phẩm từ ý tưởng hoặc repo đang chạy tới MVP, frontend prototype tương tác và phát hành. Dùng cho Design-First: dựng UI/UX demo bằng dữ liệu mẫu trước backend sâu, trình duyệt thiết kế, hoặc tiếp tục ba giai đoạn sản phẩm.
 argument-hint: "[ý tưởng hoặc mục tiêu] [thư mục sản phẩm]"
 ---
 
@@ -17,6 +17,33 @@ Yêu cầu thử MVP trước thì dừng ở bản dev. Nhận `--hours` (mặc
 - **Xem trước khi ghép lại.** Repo cũ thiếu khối vẫn dùng blueprint hiện có. Đề xuất khối dựa trên frontmatter và hồ sơ nghiệp vụ, chờ chủ dự án xác nhận lựa chọn ảnh hưởng phạm vi. So profile, ngành, feature và mức với cấu hình đang dùng. Chép blueprint và backlog sang thư mục tạm, giữ nguyên tên. Chạy `compose --out <bản-tạm>` với đủ `--profile`, `--scale`, `--industry` và `--feature`, rồi so diff theo ID. Nếu mất feature/ngành hoặc hạ mức, ghi ID thay đổi và lý do đã duyệt trước khi ghi. Sau đó chạy cùng bộ cờ với đường dẫn cũ để giữ tick/ghi chú. Chỉ sửa khối liên quan trong `PROJECT.md`. Việc phân loại đi qua các cổng ký và triển khai hiện có.
 - Từ gốc sản phẩm, dùng `<XT>` cho `python3 .xtemplates/scripts/xt.py`. Khi bắt đầu hoặc nối phiên, đọc `python3 .xtemplates/scripts/xt_flow.py --compact` một lần. Trường `stage_cycle_request` chỉ ghi dấu lần mở **chu kỳ hiện tại** để so lại retry (có thể `null`); không dùng ID cũ để mở chu kỳ của mục tiêu mới, không tự suy ra consent hay quyền từ trường này. Với `stage submit`/`stage reopen`/`stage new-cycle`, truyền `--expect-revision <stage_revision>` từ ảnh gọn khi revision khác null. Người duyệt MVP ngoài phiên agent dùng `stage approve --sha <SHA> --note <ý-kiến> --expect-revision <stage_revision>` trên bản trình đang chờ; cờ này chưa được guard cấp cho phiên agent, nên không tự đổi đường gọi hoặc coi duyệt thiếu cờ là đã ghim revision. Đọc lại ảnh sau chuyển trạng thái, merge, ngắt phiên hoặc bị từ chối revision rồi quyết định lại. Riêng `new-cycle` đã gửi kèm `--request-id`, nếu chưa nhận phản hồi thì ưu tiên thử lại đúng ID/lý do/revision đã lưu thay vì tạo yêu cầu mới. Revision không phải quyền duyệt hay bằng chứng tái sử dụng. Chỉ dùng `xt_flow.py --json` hoặc `<XT> stage status --json` khi cần phân tích lịch sử. Gắn JSON từ `pr next --pr <N> --json` và `release-check --json` qua `--prs` và `--release` khi cần. Sửa sổ hỏng trước.
 - Khi PLAN có việc độc lập, dùng `<XT> plan waves --plan <PLAN> --max 4 --handoff` để lấy việc đợt đầu cùng spec, Gate và phạm vi file. Đọc `topology` trước khi giao. Khi hoàn tất việc, ghi Gate rồi đọc lại PLAN. Giao một agent phụ trách mỗi file chung. Khi PR chờ CI, làm task độc lập đã mở. Một luồng dùng thử là một lát và một PR. Gom UI, API, dữ liệu và test phục vụ cùng kết quả. Chạy Gate cho từng task. Review PR theo `pr next`.
+
+## Chọn đường giao hàng trước khi build
+
+Phân loại theo mục tiêu của task; ghi lý do vào PLAN hoặc decision record. Không chạy Design-First đầy đủ cho mọi thay đổi:
+
+| Route | Khi dùng | Đường đi |
+|---|---|---|
+| `design_first` | Sản phẩm mới có UI, MVP có trải nghiệm chính, redesign lớn hoặc hợp đồng yêu cầu duyệt | Discovery → brief/SPEC → art direction → frontend-only prototype → browser critique → approval nếu yêu cầu → baseline → backend/integration |
+| `existing_design_system` | Thêm màn/luồng vào sản phẩm có hệ thiết kế và component đang hoạt động | Inventory/reuse token → brief gọn → một lát UI → verify |
+| `fast_ui_change` | Bug, nhãn, spacing hoặc điều chỉnh cục bộ đã rõ phạm vi | Sửa trực tiếp → regression theo vùng ảnh hưởng |
+| `non_ui` | API, CLI, backend, library hoặc data pipeline không có UI trong scope | SPEC/contract → implementation → test; không dựng prototype |
+| `uncertain` | Chưa đủ dữ kiện để xác định có UI hoặc tác vụ chính | Ghi giả định; discovery ngắn hoặc hỏi một câu thiết yếu |
+
+Với dự án mới có giao diện, mặc định chọn `design_first` trừ khi chủ dự án yêu cầu đường khác hoặc có lý do kỹ thuật được ghi rõ. Không tự nâng bugfix/API-only thành Design-First. Người dùng thật, dữ liệu nhạy cảm, thanh toán và side effect vẫn theo quy mô, grant và stop point hiện hành.
+
+### Prototype trước backend sâu
+
+1. Chốt audience, core jobs, MVP scope, acceptance scenarios, vai trò/quyền dự kiến, nguồn dữ liệu, ràng buộc và success metric. Nghiên cứu chỉ cho câu hỏi ảnh hưởng quyết định.
+2. Dùng `/ui-design` và `/ux-flow` theo tín hiệu. Với hướng mới hoặc bất định đáng kể, so 2–3 phương án nhẹ bằng cùng tác vụ/nội dung; ghi rationale về typography, palette, layout, density, imagery, motion và anti-goals. Không dùng preset hoặc blacklist làm đáp án.
+3. Dựng frontend tương tác bằng mock adapter và synthetic fixtures. Prototype phải ghi rõ điều gì giả lập, persistence ở đâu và reset thế nào. Không dùng production credentials, production DB, dữ liệu người dùng thật, payment, email/SMS hoặc side effect.
+4. Với starter `web-api-ts`, có thể chạy `pnpm prototype` và mở `http://127.0.0.1:4173/?prototype=1` để xem mẫu frontend-only. Đây là demo sổ ghi chú dùng localStorage và dữ liệu giả, không phải backend/API thật; thay nội dung/luồng theo SPEC sản phẩm, không trình mẫu starter như thiết kế hoàn chỉnh của sản phẩm.
+5. Chạy browser interaction, viewport/responsive, keyboard/focus, loading/empty/error/recovery và `/ui-verify`. Screenshot không thay tương tác; pixel diff không chứng minh usability. Thiếu browser thì ghi Not tested.
+6. Trình URL/lệnh local, SHA, các luồng thử, mock-data notice, screenshots, giới hạn và báo cáo critique. Nếu policy/hợp đồng/chủ dự án yêu cầu duyệt, giữ trạng thái chờ và dừng backend sâu cho tới khi người có thẩm quyền duyệt đúng revision. Im lặng hoặc mở URL không phải approval.
+7. Sau duyệt, giữ artifact/revision được duyệt và rationale; mọi thay đổi thiết kế có ý nghĩa phải được ghi nhận và trình lại theo policy. Khi tích hợp, thay mock adapter bằng API thật theo contract và kiểm design drift.
+8. Chỉ sau prototype/approval gate áp dụng mới triển khai backend sâu. Vẫn phải hoàn tất architecture, data/API contract, threat model, privacy, migration/rollback và hard gates G4–G7; design approval không thay thế bất kỳ gate kỹ thuật nào.
+
+Cho tới khi các task baseline/approval/backend-unlock của PLAN Design-First được triển khai, không tuyên bố có backend-unlock gate tự động: điều phối viên phải tuân thủ stage approval hiện có và ghi rõ quyết định/giới hạn trong PLAN.
 
 ## Giai đoạn 1 — làm và thử MVP
 
