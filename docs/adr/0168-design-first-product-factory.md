@@ -26,7 +26,7 @@ Nghiên cứu: ../research/2026-12-17-design-first-product-factory.md
 7. Phát triển Design Intelligence theo sáu lớp: product understanding, creative/art direction, design system, frontend craft, quality verification, learning/evaluation.
 8. Chống AI slop bằng static heuristics, contextual critique và human/user evaluation. Không dùng blacklist phong cách, self-score hoặc screenshot diff làm bằng chứng duy nhất.
 9. Nguồn ngoài phải qua kiểm source/version, license, telemetry, permission và dependency. stored tiếp tục là kho nghiên cứu; không vendor hàng loạt.
-10. Không hạ cổng security, privacy, accessibility, testing, release, approval hoặc guardrails.
+11. Không hạ cổng security, privacy, accessibility, testing, release, approval hoặc guardrails.
 
 ## Mô hình vòng đời
 
