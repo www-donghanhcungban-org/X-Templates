@@ -765,10 +765,158 @@ class BenchResultsTest(unittest.TestCase):
             "không đo được lợi ích chính của Design-First",
             "Không phải đường chạy của khung",
             "Mù không hoàn hảo",
-            "T-5721 (thử trên ≥ 2 sản phẩm thật) chưa làm",
+            "T-5721 (thử trên ≥ 2 sản phẩm thật):",
         ):
             with self.subTest(needle=needle):
                 self.assertIn(needle, self.report)
+
+
+# ------------------------------------------------------------------ sản phẩm thật (T-5721, D-875)
+
+REAL_PATH = ROOT / "docs" / "ops" / "design-first-bench-real.json"
+REAL_IDS = ("xboss", "dhcb")
+REAL_KEYS = {"schema", "recorded", "decision", "arms", "scale", "products", "spend_usd"}
+REAL_ARM_KEYS = ARM_KEYS - {"probe_clean", "lint_findings"} | {
+    "consistency",
+    "files_changed",
+    "lines_added",
+    "lines_deleted",
+    "new_api",
+}
+
+
+def _check_real_arm(where: str, doc: Any, widths: list[int], total_max: int) -> list[str]:
+    if not isinstance(doc, dict) or set(doc) != REAL_ARM_KEYS:
+        return [f"{where}: khoá của nhánh sai"]
+    errors: list[str] = []
+    ux = doc["ux"]
+    if not isinstance(ux, dict) or set(ux) != {str(w) for w in widths}:
+        return [f"{where}: ux phải có đúng các bề rộng {widths}"]
+    for width, items in ux.items():
+        if not (isinstance(items, list) and len(items) == 5 and all(type(i) is int and 1 <= i <= 5 for i in items)):
+            errors.append(f"{where}: ux[{width}] phải là 5 số nguyên 1–5")
+    if not errors and not 0 < doc["ux_total"] <= total_max:
+        errors.append(f"{where}: ux_total ngoài thang")
+    if not errors and doc["ux_total"] != sum(sum(items) for items in ux.values()):
+        errors.append(f"{where}: ux_total không bằng tổng các mục")
+    consistency = doc["consistency"]
+    if not (
+        isinstance(consistency, dict)
+        and set(consistency) == set(ux)
+        and all(type(v) is int and 1 <= v <= 5 for v in consistency.values())
+    ):
+        errors.append(f"{where}: consistency phải là điểm 1–5 cho mỗi bề rộng")
+    if not (
+        isinstance(doc["tasks_pass"], dict) and all(TASKS_PASS_RE.match(str(v)) for v in doc["tasks_pass"].values())
+    ):
+        errors.append(f"{where}: tasks_pass phải có dạng n/5 cho mỗi bề rộng")
+    if not (isinstance(doc["cost_usd"], float) and doc["cost_usd"] > 0):
+        errors.append(f"{where}: cost_usd phải là số dương")
+    return errors + _check_real_footprint(where, doc)
+
+
+def _check_real_footprint(where: str, doc: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    counts = (doc["files_changed"], doc["lines_added"], doc["lines_deleted"])
+    if not all(type(n) is int and n >= 0 for n in counts) or doc["files_changed"] == 0:
+        errors.append(f"{where}: số tệp/dòng phải là số nguyên không âm")
+    if type(doc["new_api"]) is not bool:
+        errors.append(f"{where}: new_api phải là bool")
+    return errors
+
+
+def check_real_results(doc: Any) -> list[str]:
+    """Lược đồ đóng của tệp thử trên sản phẩm thật; rỗng là đạt."""
+    if not isinstance(doc, dict) or set(doc) != REAL_KEYS:
+        return ["khoá của tệp sản phẩm thật sai"]
+    errors: list[str] = []
+    if doc["schema"] != 1 or doc["decision"] != "D-875":
+        errors.append("schema phải là 1 và decision là D-875")
+    scale = doc["scale"]
+    if not (isinstance(scale, dict) and set(scale) == {"ux_items", "item_max", "widths", "total_max"}):
+        return errors + ["scale sai khoá"]
+    products = doc["products"]
+    if not isinstance(products, list) or [p.get("id") if isinstance(p, dict) else None for p in products] != list(
+        REAL_IDS
+    ):
+        return errors + [f"products phải đúng {REAL_IDS} theo thứ tự"]
+    for product in products:
+        if set(product) != {"id", "feature", "arms"} or set(product["arms"]) != {"a", "b"} or not product["feature"]:
+            errors.append(f"{product['id']}: khoá của sản phẩm sai")
+            continue
+        for arm, arm_doc in product["arms"].items():
+            errors.extend(_check_real_arm(f"{product['id']}/{arm}", arm_doc, scale["widths"], scale["total_max"]))
+    return errors
+
+
+class RealProductsTest(unittest.TestCase):
+    """T-5721: dữ liệu thử trên hai sản phẩm thật khớp báo cáo và đúng lược đồ."""
+
+    def setUp(self) -> None:
+        self.doc = json.loads(REAL_PATH.read_text(encoding="utf-8"))
+        self.report = REPORT_PATH.read_text(encoding="utf-8")
+        self.section = self.report.split("## 8. Thử trên hai sản phẩm thật", 1)[1].split("## 9.", 1)[0]
+
+    def test_file_is_clean(self) -> None:
+        self.assertEqual(check_real_results(self.doc), [])
+
+    def test_schema_rejects_mutations(self) -> None:
+        cases: list[Callable[[dict[str, Any]], None]] = [
+            lambda d: d.pop("spend_usd"),
+            lambda d: d.update(decision="D-1"),
+            lambda d: d["products"].pop(),
+            lambda d: d["products"][0].update(feature=""),
+            lambda d: d["products"][0]["arms"].pop("b"),
+            lambda d: d["products"][0]["arms"]["a"].update(ux_total=1),
+            lambda d: d["products"][0]["arms"]["a"]["ux"]["390"].append(3),
+            lambda d: d["products"][0]["arms"]["a"].update(consistency={"390": 9, "1280": 4}),
+            lambda d: d["products"][0]["arms"]["a"].update(tasks_pass={"390": "9/5"}),
+            lambda d: d["products"][0]["arms"]["a"].update(cost_usd=0.0),
+            lambda d: d["products"][0]["arms"]["a"].update(files_changed=0),
+            lambda d: d["products"][0]["arms"]["a"].update(new_api="no"),
+            lambda d: d["products"][0]["arms"]["a"].update(extra=1),
+        ]
+        for index, mutate in enumerate(cases):
+            with self.subTest(case=index):
+                copy_doc = copy.deepcopy(self.doc)
+                mutate(copy_doc)
+                self.assertNotEqual(check_real_results(copy_doc), [])
+
+    def test_report_table_matches_every_product(self) -> None:
+        for product in self.doc["products"]:
+            a, b = product["arms"]["a"], product["arms"]["b"]
+            diff = b["ux_total"] - a["ux_total"]
+            line = next((ln for ln in self.section.splitlines() if ln.startswith(f"| `{product['id']}` |")), "")
+            with self.subTest(product=product["id"]):
+                self.assertNotEqual(line, "", "thiếu hàng của sản phẩm trong báo cáo")
+                cells = [c.strip() for c in line.strip("|").split("|")]
+                self.assertEqual(
+                    cells[2:5], [str(a["ux_total"]), str(b["ux_total"]), f"+{diff}" if diff > 0 else f"−{-diff}"]
+                )
+                self.assertEqual(cells[5], f"{a['consistency']['390']} / {b['consistency']['390']}")
+                self.assertEqual(cells[6:8], [vn(a["cost_usd"], 2), vn(b["cost_usd"], 2)])
+
+    def test_spend_adds_up_and_stays_under_the_cap(self) -> None:
+        spend = self.doc["spend_usd"]
+        builds = round(sum(arm["cost_usd"] for p in self.doc["products"] for arm in p["arms"].values()), 2)
+        self.assertEqual(builds, spend["builds"])
+        self.assertAlmostEqual(spend["builds"] + spend["graders"] + spend["lookup"], spend["total"], places=2)
+        synthetic = summarize_results(json.loads(RESULTS_PATH.read_text(encoding="utf-8")))
+        self.assertLess(spend["total"] + 20.22, SPEND_CAP_USD)  # 20,22 = tổng chi của phép đo tổng hợp (mục 4)
+        for needle in (vn(spend["builds"], 2), vn(spend["graders"], 2), vn(spend["total"], 2), "32,46"):
+            self.assertIn(needle, self.section)
+        self.assertGreater(synthetic["n"], 0)
+
+    def test_section_states_the_decision_and_limits(self) -> None:
+        for needle in (
+            "giữ `design_first` là tuỳ chọn, không đổi mặc định",
+            "Kho gốc không bị sửa",
+            "mỗi sản phẩm một cặp",
+            "Không kiểm được",
+            "Giới hạn của chính phép thử",
+        ):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, self.section)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-# Đo đối chiếu lát dọc và Design-First (T-5720, T-5723; D-869, D-874)
+# Đo đối chiếu lát dọc và Design-First (T-5720, T-5721, T-5723; D-869, D-874, D-875)
 
 Ngày đo: **2026-12-17**. Dữ liệu thô: [`design-first-bench-results.json`](design-first-bench-results.json). Công cụ và lời giao nguyên văn: [`design-first-bench/`](design-first-bench/PROMPTS.md). Bộ đề: `tests/fixtures/design_first/` (hai đề holdout, commit `337e35d7`).
 
@@ -8,7 +8,8 @@ Ngày đo: **2026-12-17**. Dữ liệu thô: [`design-first-bench-results.json`]
 2. **Chức năng không phân biệt hai phương pháp.** Cả 12 bản dựng đạt 5/5 tác vụ ở cả hai bề rộng, theo người chấm độc lập; chênh lệch nằm ở chi tiết trình bày (có ô tìm hay không, thứ tự danh sách, một lỗi CSS thật làm danh sách hiện hai lần ở 1280 px, thông báo lỗi). Người chấm ghi các chi tiết đó là do từng bản dựng tự quyết, không gắn với phương pháp.
 3. **Design-First tốn thêm khoảng 43 % chi phí** theo ước tính (6,95 so với 4,87 USD cho sáu bản mỗi nhánh; 18,3 triệu so với 12,9 triệu token, phần lớn là đọc cache). Đây là ước tính theo bảng giá niêm yết, không phải tiền đã trả.
 4. **Phép đo này không đo được lợi ích chính của Design-First**: cổng người duyệt trước khi làm backend (đổi hướng sớm, tránh làm lại backend). Không có người duyệt nào trong phép đo, nên một kết luận "không thấy lợi" ở đây không bác bỏ lợi ích đó.
-5. **Quyết cho T-5727 (đề xuất):** giữ `design_first` là tuỳ chọn, không đặt mặc định, và không đưa vào tài liệu câu khẳng định về hiệu quả. Lý do: số đối chiếu không đủ, chi phí cao hơn có số, lợi ích chính chưa đo.
+5. **Thử trên hai sản phẩm thật (mục 8) cho cùng chiều, ở mức giai thoại:** Design-First cao hơn +8 (`xboss`) và +4 (`dhcb`), đắt hơn 49–71 %, thay đổi nhiều tệp hơn và để lại lớp giả lập prototype trong sản phẩm. Mỗi sản phẩm một cặp nên không dùng để kiểm định.
+6. **Quyết cho T-5727 (đề xuất):** giữ `design_first` là tuỳ chọn, không đặt mặc định, và không đưa vào tài liệu câu khẳng định về hiệu quả. Lý do: số đối chiếu không đủ, chi phí cao hơn có số, lợi ích chính chưa đo.
 
 ## 2. Cách đo (tóm tắt; chi tiết ở PROMPTS.md)
 
@@ -72,10 +73,33 @@ Trần D-869 là 100 USD cho lát 5; mức dùng là khoảng 20 %. Không có c
 
 ## 7. Việc còn lại sau phép đo
 
-- **T-5721 (thử trên ≥ 2 sản phẩm thật) chưa làm.** Cần chủ chọn sản phẩm và cho phép chạy agent lên mã thật; không thay bằng bộ đề tổng hợp.
+- **T-5721 (thử trên ≥ 2 sản phẩm thật):** đã làm ở mục 8 trên hai sản phẩm do chủ chọn (`dhcb`, `xboss`), mỗi sản phẩm một cặp, ở bản sao cách ly; chỉ là thử ở mức giai thoại.
 - Sửa dữ liệu mẫu của đề `edu` holdout (đúng 30 học sinh hoặc sửa đề; ngày nộp không sau thời điểm tham chiếu) và cập nhật băm trong `manifest.json`. Các lượt đo ở đây gắn với phiên bản đề ở commit `337e35d7`.
 - Muốn một kết luận về hiệu quả: tăng số đề (có đủ sáu loại sản phẩm), số lần lặp, dùng người chấm thật cho một phần mẫu, và chạy nhánh Design-First bằng đúng đường của khung trên starter.
 
-## 8. Tái hiện
+## 8. Thử trên hai sản phẩm thật (T-5721, D-875)
+
+Chủ chọn `dhcb` (ứng dụng học tập React/Vite/Express/Postgres) và `xboss` (quản lý thi công, Next.js/Postgres). Mỗi sản phẩm một cặp: cùng một tính năng giao diện nhỏ, một bản theo lát dọc, một bản theo Design-First, cùng agent dựng, cùng đề, chấm mù bằng agent độc lập chỉ thấy hai địa chỉ đang chạy (không có mã nguồn). Dữ liệu thô: [`design-first-bench-real.json`](design-first-bench-real.json).
+
+**An toàn:** chạy trên bản sao cách ly của commit đã theo dõi (không `.env`, không dữ liệu thật, thư mục làm việc riêng ở ổ `/home`), mỗi nhánh một cơ sở dữ liệu Postgres tổng hợp dùng một lần, chỉ nghe ở `127.0.0.1`; tài khoản demo do README công bố hoặc tự đăng ký `@example.com`. Kho gốc không bị sửa, không có commit, PR hay đẩy nào lên kho của họ. Tính năng chọn không liên quan tiền, xác thực, quyền hay dữ liệu cá nhân.
+
+| Sản phẩm | Tính năng | Lát dọc | Design-First | B − A | Nhất quán A / B (phụ, tối đa 5) | Chi phí A | Chi phí B |
+|---|---|---:|---:|---:|---|---:|---:|
+| `xboss` | Việc khắc phục HSE (gom theo hạn, người phụ trách, đóng việc) | 40 | 48 | +8 | 4 / 5 | 1,60 | 2,73 |
+| `dhcb` | Tổng kết sổ lỗi theo tuần (nguồn, tuần, lỗi lặp nhiều nhất) | 40 | 44 | +4 | 3 / 5 | 2,27 | 3,39 |
+
+- **Chức năng:** cả bốn bản đạt 5/5 tác vụ ở 390 và 1280 px; số liệu và logic giống hệt nhau trong từng cặp. Tôi chạy lại `tsc` (xboss) và `npm run typecheck` (dhcb) trên cả bốn bản, exit 0.
+- **Điểm:** Design-First hơn ở cả hai sản phẩm (+8 và +4, trung bình +6). Hai điểm dữ liệu không đủ để kiểm định gì; chỉ nhất quán về chiều với mục 3.
+- **Chi phí:** Design-First đắt hơn 71 % (xboss) và 49 % (dhcb) ở bản dựng, cùng chiều với phép đo tổng hợp (+43 %). Tổng chi cho phần sản phẩm thật ước tính 12,24 USD (9,99 bản dựng, 2,24 chấm, 0,01 tra cứu); cả lát 5 khoảng 32,46 USD trên trần 100.
+- **Dấu chân trên sản phẩm:** nhánh Design-First thay đổi nhiều hơn: `xboss` 8 tệp +1.416 dòng so với 7 tệp +912 (thêm một API mới và để lại lớp giả lập `_prototype/mock-api.ts` 255 dòng trong sản phẩm, chỉ bật khi có `?scenario=` và không ở production); `dhcb` 14 tệp +1.312/−36 so với 8 tệp +886/−4 (đụng sâu hơn vào trang Sổ lỗi, thêm một dòng cho allowlist test giao diện, sinh lại `FEATURE-MAP`, và để lại `_prototype/mockApi.ts`). Khi dùng trên sản phẩm thật cần quy tắc rõ về dọn hoặc cô lập lớp giả lập trước khi hợp nhất.
+- **Giới hạn của nhánh dựng:** ở `dhcb`, nhánh Design-First chạm trần 120 lượt theo thông báo của hệ thống trước khi báo cáo; tôi cho chạy tiếp một lần chỉ để chốt và báo cáo (agent nói nó đã xong và chỉ xác nhận). Nhánh lát dọc xong trong giới hạn. Chi phí ở bảng đã gồm lượt chốt.
+- **Điểm chấm nêu ra:** ở `xboss`, bản Design-First nổi bật hơn ở nhìn một lần, việc quá hạn và giữ khung trang khi API lỗi lúc tải (bản lát dọc mất cả thanh trên và menu); ở `dhcb`, bản Design-First đặt màn trong đúng nhánh điều hướng của Sổ lỗi và có hai cột ở 1280, bản lát dọc dùng đúng đường đề ghi nhưng nút quay lại và thanh bên không khớp nhánh Sổ lỗi. Người chấm ghi các khác biệt này là chi tiết trình bày, không phải khác biệt về chức năng.
+- **Phát hiện về sản phẩm:** `dhcb` thiếu tuyến dev `/api/mistakes` ở `apps/dhcb/vite.config.ts`, nên ở môi trường dev Sổ lỗi hiện lặng lẽ chỉ dùng localStorage (cả hai bản dựng đều phải thêm một dòng để màn mới đọc được dữ liệu). Chưa báo cho chủ sản phẩm; kho gốc không đổi.
+- **Không kiểm được:** vai trò chỉ xem ở `xboss` (các tài khoản demo đều đóng được việc), tiếng Anh ở `dhcb`, điều hướng bàn phím và trình đọc màn hình, `npm run build`, bộ test và e2e đầy đủ của hai sản phẩm, tương phản bằng công cụ, và khả năng hợp nhất thật vào kho của họ (không tạo PR).
+- **Giới hạn của chính phép thử:** mỗi sản phẩm một cặp, một tính năng, một người chấm là mô hình; mù chỉ ở mức giao diện (tên đường dẫn và bố cục có thể lộ nhánh); đề do tôi viết nên có thể thiên về điều tôi hình dung; lượt đo cho thấy đường Design-First dùng phiên bản mô tả bằng lời giao, không phải đường của khung.
+
+**Quyết định cho T-5721 (giữ, sửa hay lùi): giữ `design_first` là tuỳ chọn, không đổi mặc định.** Số đối chiếu trên sản phẩm thật cùng chiều với phép đo tổng hợp (điểm cao hơn, chi phí cao hơn, dấu chân lớn hơn) nhưng quá ít để nâng lên mặc định. Việc cần làm tiếp (không làm trong lát này): quy tắc dọn hoặc cô lập lớp giả lập prototype khi hợp nhất vào sản phẩm thật (đưa vào T-5722/T-5725), và báo lỗi tuyến dev của `dhcb` cho chủ sản phẩm.
+
+## 9. Tái hiện
 
 `design-first-bench/`: `probe.py` (máy đo), `blind.py` (bản sao mù), `cost.py` (chi phí từ transcript), `aggregate.py` (gộp ra JSON), `PROMPTS.md` (lời giao). Cần Node 24, Playwright cho Python và một Chromium tương thích; `probe.py` đọc đường tới tệp thực thi từ biến môi trường `XT_E2E_CHROMIUM`.

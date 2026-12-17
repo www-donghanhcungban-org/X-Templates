@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "recorded": "2026-12-17",
+  "decision": "D-875",
+  "arms": {"a": "lát dọc", "b": "Design-First"},
+  "scale": {"ux_items": 5, "item_max": 5, "widths": [390, 1280], "total_max": 50},
+  "products": [
+    {
+      "id": "xboss",
+      "feature": "Màn Việc khắc phục HSE: gom việc theo hạn và người phụ trách, đóng việc",
+      "arms": {
+        "a": {
+          "ux": {"390": [4, 4, 4, 4, 4], "1280": [4, 4, 4, 4, 4]},
+          "ux_total": 40,
+          "consistency": {"390": 4, "1280": 4},
+          "tasks_pass": {"390": "5/5", "1280": "5/5"},
+          "cost_usd": 1.6,
+          "files_changed": 7,
+          "lines_added": 912,
+          "lines_deleted": 1,
+          "new_api": false
+        },
+        "b": {
+          "ux": {"390": [5, 4, 5, 5, 5], "1280": [5, 4, 5, 5, 5]},
+          "ux_total": 48,
+          "consistency": {"390": 5, "1280": 5},
+          "tasks_pass": {"390": "5/5", "1280": "5/5"},
+          "cost_usd": 2.73,
+          "files_changed": 8,
+          "lines_added": 1416,
+          "lines_deleted": 1,
+          "new_api": true
+        }
+      }
+    },
+    {
+      "id": "dhcb",
+      "feature": "Màn Tổng kết sổ lỗi theo tuần: số liệu theo nguồn và tuần, lỗi lặp nhiều nhất",
+      "arms": {
+        "a": {
+          "ux": {"390": [4, 4, 4, 4, 4], "1280": [4, 4, 4, 4, 4]},
+          "ux_total": 40,
+          "consistency": {"390": 3, "1280": 3},
+          "tasks_pass": {"390": "5/5", "1280": "5/5"},
+          "cost_usd": 2.27,
+          "files_changed": 8,
+          "lines_added": 886,
+          "lines_deleted": 4,
+          "new_api": false
+        },
+        "b": {
+          "ux": {"390": [4, 3, 4, 5, 4], "1280": [5, 4, 5, 5, 5]},
+          "ux_total": 44,
+          "consistency": {"390": 5, "1280": 5},
+          "tasks_pass": {"390": "5/5", "1280": "5/5"},
+          "cost_usd": 3.39,
+          "files_changed": 14,
+          "lines_added": 1312,
+          "lines_deleted": 36,
+          "new_api": false
+        }
+      }
+    }
+  ],
+  "spend_usd": {"builds": 9.99, "graders": 2.24, "lookup": 0.01, "total": 12.24}
+}
