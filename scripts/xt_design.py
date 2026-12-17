@@ -1,4 +1,4 @@
-"""Khách duyệt thiết kế (ADR-0106, D-619): sổ `docs/autopilot/DESIGN.json` và khoá task giao diện của vòng.
+"""Khách duyệt thiết kế (ADR-0106, D-619): sổ `docs/autopilot/DESIGN.json` và khoá task giao diện/phụ thuộc thiết kế của vòng.
 
 Dự án khai `Duyệt thiết kế: khách` ở `PROJECT.md` → task PLAN có thẻ `ui: yes` hoặc `design: yes` không được giao (`loop next`, `plan
 waves` có hay không `--handoff`) hay nhận bằng chứng (`loop record`) tới khi người duyệt đúng bản thiết kế đã trình (`stage approve --design`). Agent trình bản
@@ -44,7 +44,7 @@ FENCE_CLOSE_RE = re.compile(r" {0,3}(`{3,}|~{3,})[ \t]*")
 HUMAN = "không"
 DEFER = " · việc khác trong lúc chờ: `xt.py loop defer --task <ID> --reason …` rồi làm tiếp"
 INIT = " · chưa có vòng để hoãn task: `xt.py loop init --plan <PLAN>` trước, rồi làm việc khác trong lúc chờ"
-# Thẻ `ui:` trong nhóm ngoặc của dòng task: mọi giá trị khác `no` (kể cả rỗng, `true`, `có`) là giao diện (chặt hơn)
+# Thẻ `ui:` định tuyến specialist; `design:` đánh dấu task backend/phụ thuộc phải chờ duyệt. Mọi giá trị khác `no` là bật (chặt hơn).
 UI_TAG_RE = re.compile(r"\bui\s*:([^,;]*)", re.I)
 DESIGN_TAG_RE = re.compile(r"\bdesign\s*:([^,;]*)", re.I)
 HASH_RE = re.compile(r"[0-9a-f]{64}")  # `evidence_sha256`: sha256 nội dung tệp bằng chứng lúc trình (ADR-0107)
@@ -358,7 +358,7 @@ def _drift(base: Path, sub: Doc) -> str:
 
 
 def lock_reason(core: ModuleType, base: Path) -> str:
-    """Lý do task giao diện bị khoá; '' = không khoá (không khai khách, hoặc bản đã duyệt còn đúng hash nội dung). Sổ có
+    """Lý do task cần duyệt thiết kế bị khoá; '' = không khoá (không khai khách, hoặc bản đã duyệt còn đúng hash nội dung). Sổ có
     (kể cả hỏng) → khách theo `declared` (ADR-0108), sổ hỏng → khoá. Sổ `approved` hợp lệ: `history[-2]` là `submit`
     của bản đã duyệt, khoá mở chỉ khi tệp bằng chứng còn đúng hash của lần trình đó (ADR-0107)."""
     client, note = declared(core, base)
