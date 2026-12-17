@@ -6,6 +6,7 @@ const entries = [
   ["/", "index.html", "text/html"],
   ["/notes.css", "app.css", "text/css"],
   ["/notes.js", "app.js", "text/javascript"],
+  ["/prototype.js", "prototype.js", "text/javascript"],
 ] as const;
 const assets = new Map<string, { source: URL; content: Buffer; mime: string }>(
   entries.map(([path, file, mime]) => {
