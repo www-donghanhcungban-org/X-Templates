@@ -62,7 +62,7 @@ Approval dùng cơ chế đã có của X-Templates, không tạo state machine 
 
 Agent commit `DESIGN-BASELINE.md` theo `framework/templates/DESIGN-BASELINE.md`, rồi chạy `stage design-submit --evidence <tệp>`. `xt_design` ghi `docs/autopilot/DESIGN.json`, gắn SHA commit và SHA-256 nội dung tệp bằng chứng. Người duyệt chạy ngoài phiên agent `stage approve --design --sha <SHA> --note <note>`; `stage design-check --json` xác minh. `xt_design` chỉ cho người duyệt thiết kế, kể cả khi `stage_approval: agent`. Sổ DESIGN đã có là sticky theo ADR-0108.
 
-Mọi task backend/API/database/infra trong PLAN phải khai `after: <ID-task-prototype>` trực tiếp hoặc qua phụ thuộc bắc cầu. `xt_design` giữ task `(ui: yes)` và phụ thuộc bắc cầu trong `loop next`, `plan waves`, `loop record` khi chưa duyệt. Task backend độc lập không được giao trước khi duyệt nếu ảnh hưởng prototype/contract.
+Mọi task backend/API/database/infra trong PLAN phải gắn `(design: yes)` và khai `after: <ID-task-prototype>` trực tiếp hoặc qua phụ thuộc bắc cầu. `xt_design` giữ task `(ui: yes)` và `(design: yes)` trực tiếp trong `loop next`, `plan waves`, `loop record`; `after:` bảo đảm thứ tự và chặn phụ thuộc. Task backend độc lập không được giao trước khi duyệt nếu ảnh hưởng prototype/contract.
 
 Không suy consent từ việc xem URL, reaction hoặc im lặng. Artifact đổi sau approval làm `stage design-check` fail do hash drift; dùng `stage design-reopen --reason`, tạo revision mới và trình lại. Baseline cũ và lịch sử trong DESIGN.json được giữ.
 
