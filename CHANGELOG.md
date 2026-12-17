@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Đề xuất Design-First Product Factory: thêm nghiên cứu, SPEC, ADR-0168 và PLAN cho prototype-first, design approval/baseline, anti-slop và paired evaluation. Chỉ là tài liệu kế hoạch trên nhánh `feat/design-first-product-factory`; chưa thay đổi runtime, skill, schema hoặc hành vi sản phẩm.
+
 ## [3.43.0] - 2026-12-15
 
 Gồm các commit kể từ v3.42.0 (#1261…#1266): đóng 13 và gia hạn 11 hàng chấp nhận hết hạn 2026-12-31 của sổ audit (D-862; sửa ở nhóm công cụ kiểm `static-check`/`verify-render`/nghiệm thu JUnit, hàng merge, `deploy canary`, trần reviewer, `changelog compile`, kèm ADR-0167 thay một câu của ADR-0105), rồi sửa các phát hiện của ba lượt rà độc lập `reviewer-alt` xhigh trước cắt bản (D-863). **Dự án đích:** nhận qua `xt.py` và các mô-đun cài cùng khung khi cập nhật khung; hành vi đổi cần biết: `static-check` quét thư mục nay dừng exit 2 khi gặp liên kết tượng trưng (tệp khớp đuôi/tên của loại kiểm, hoặc thư mục ngoài danh sách bỏ qua) hay thư mục không đọc được (nêu đích danh đường dẫn thật để lách); `motion` MOT003 chặt hơn (danh sách hoạt ảnh, quy tắc lồng) nên có thể đỏ ở chỗ trước đây lọt; PR BEHIND chờ review bắt buộc hết giữ đầu hàng merge sau `merge_queue_stall_minutes`.
