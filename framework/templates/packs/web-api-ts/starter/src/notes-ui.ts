@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import type { ServerResponse } from "node:http";
 
-// Chỉ phục vụ ba tài sản có trong bản dựng. Đường dẫn từ trình duyệt không được dùng làm đường dẫn tệp.
+// Chỉ phục vụ các tài sản có trong bản dựng. Đường dẫn từ trình duyệt không được dùng làm đường dẫn tệp.
 const entries = [
   ["/", "index.html", "text/html"],
   ["/notes.css", "app.css", "text/css"],
