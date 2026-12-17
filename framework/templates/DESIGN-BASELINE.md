@@ -1,117 +1,73 @@
 ---
-title: Mẫu DESIGN-BASELINE
+title: Mẫu DESIGN-BASELINE (prototype chạy được trình người duyệt)
 kind: template
 updated: 2026-12-17
 ---
 
-# DESIGN-BASELINE.md — <tên sản phẩm> / <revision>
+# Mẫu DESIGN-BASELINE.md
 
-> Tệp bằng chứng đã commit dùng với `xt.py stage design-submit --evidence <đường-dẫn>`.
-> `docs/autopilot/DESIGN.json` lưu SHA commit, đường dẫn và SHA-256 nội dung tệp này.
-> Sau khi trình, không sửa/xoá/thay symlink tệp hoặc artifact được tham chiếu. Muốn đổi thiết kế:
-> `xt.py stage design-reopen --reason <lý-do>`, tạo revision mới và trình lại.
-> Chỉ người duyệt chạy `xt.py stage approve --design` ngoài phiên agent. Im lặng/xem URL không phải duyệt.
+> **Ai viết:** agent cùng người thiết kế, sau khi prototype qua bài kiểm trình duyệt, khi `PROJECT.md` khai `Duyệt thiết kế: khách`. Quy trình: [Design-First](../06-design-ux/design-first-prototype-workflow.md) (ADR-0168).
+> **Dùng khi nào:** thứ đem trình là prototype chạy được. Thứ đem trình là bản vẽ trong công cụ thiết kế thì dùng [`DESIGN-REVIEW.md`](DESIGN-REVIEW.md). Mỗi dự án chỉ có **một** tệp bằng chứng và đường dẫn của nó cố định từ lần trình đầu.
+> **Đường dẫn:** `docs/design/DESIGN-BASELINE.md`. Bản sau sửa nội dung tại chỗ rồi trình lại; lịch sử nằm ở git và ở `history` của `docs/autopilot/DESIGN.json`.
+> **Cổng dùng:** commit tệp này cùng ảnh và manifest, rồi `xt.py stage design-submit --evidence docs/design/DESIGN-BASELINE.md`, commit và đẩy sổ. Người duyệt chạy ở terminal ngoài phiên agent: `xt.py stage approve --design --sha <bản trình> --note "<kênh + ngày + nhận xét>"`. Kiểm bằng `xt.py stage design-check --json`.
+> **Máy khoá gì:** sổ ghi SHA commit và SHA-256 nội dung của **riêng tệp này**. Ảnh và mã nguồn không được băm, nên bảng dưới phải ghi SHA-256 của manifest. Sửa tệp này sau khi trình hoặc duyệt là khoá lại (ADR-0107).
+> **Trong PLAN:** task dựng prototype và baseline gắn `(design: prototype)` để chạy được trước khi duyệt; task backend gắn `(design: yes; sau: <ID-task-prototype>)`; task giao diện làm sau duyệt gắn `(ui: yes)`.
 
-## 1. Nhận diện bản trình
+```markdown
+# DESIGN-BASELINE — <Tên dự án> · phiên bản <n>
+
+## 1. Bản được trình
 
 | Trường | Giá trị |
 |---|---|
-| Project / unit | <tên + unit> |
-| Baseline revision | <DESIGN-vNN> |
-| Stage cycle | <cycle hiện tại> |
-| Prototype source SHA | <40/64 hex> |
-| Prototype artifact | <đường dẫn repo hoặc URI artifact> |
-| Prototype artifact SHA-256 | <64 hex> |
-| Fixture revision | <đường dẫn + SHA/phiên bản> |
-| Preview URL | <URL hoặc lệnh chạy local> |
-| Phạm vi truy cập | <loopback / preview auth / public; ai có thể truy cập> |
-| Data class | synthetic only |
-| Created at | <ISO-8601> |
+| Cách mở | <lệnh chạy và địa chỉ, ví dụ `pnpm prototype` → http://127.0.0.1:4173/> |
+| Ai xem được | <chỉ máy này / bản xem có xác thực; không để công khai> |
+| Commit của prototype | <SHA đầy đủ> |
+| Manifest ảnh và tệp nguồn | <đường dẫn `manifest.json`> · SHA-256 <64 hex> |
+| Dữ liệu | Tổng hợp. Lưu ở <đâu>, đặt lại bằng <cách> |
+| Đề bài và hợp đồng | <DESIGN-BRIEF, SPEC, hợp đồng API: đường dẫn + commit> |
 
-## 2. Nguồn yêu cầu và thiết kế
+## 2. Hướng thiết kế đã chọn
 
-| Artifact | Đường dẫn/URI | Revision hoặc SHA-256 |
-|---|---|---|
-| Product Brief | <...> | <...> |
-| SPEC / acceptance | <...> | <...> |
-| DESIGN-BRIEF | <...> | <...> |
-| DESIGN-OPTIONS | <...> | <...> |
-| Art direction rationale | <...> | <...> |
-| Design tokens | <...> | <...> |
-| Component inventory | <...> | <...> |
+- Phù hợp với ai và việc gì: <...>
+- Một đến ba lựa chọn tạo bản sắc: <...>
+- Phương án đã cân nhắc và lý do bỏ: <DESIGN-OPTIONS hoặc tóm tắt>
 
-## 3. Hướng thiết kế được chọn
+## 3. Luồng và trạng thái mời duyệt
 
-- Product/audience fit: <...>
-- Art direction: <...>
-- Typography/palette/layout/density: <...>
-- Signature choices (1–3): <...>
-- Anti-goals và lý do: <...>
-- Các phương án đã cân nhắc và đánh đổi: <...>
-
-## 4. Luồng prototype được trình
-
-| Journey | Các bước thử | Kết quả quan sát | Trạng thái |
+| Luồng hoặc trạng thái | Địa chỉ hoặc các bước | Ảnh (hẹp · rộng) | Kết quả kiểm |
 |---|---|---|---|
-| <J-01> | <...> | <...> | <Pass/Fail/Not tested> |
+| <đăng nhập → tạo → xem lại> | <...> | <tệp ảnh> | <Đạt / Không đạt / Not tested> |
+| <rỗng> | <?scenario=empty> | <tệp ảnh> | <...> |
+| <lỗi rồi thử lại> | <?scenario=error> | <tệp ảnh> | <...> |
+| <đang tải> | <?scenario=slow> | <tệp ảnh> | <...> |
 
-## 5. Browser, viewport và trạng thái
+## 4. Đã kiểm gì
 
-| Browser/OS | Viewport | State/journey | Screenshot/trace | SHA-256 | Kết quả |
-|---|---:|---|---|---|---|
-| <...> | <...> | <login/loading/empty/error/success> | <đường dẫn> | <64 hex> | <...> |
-
-Mọi ảnh/trace phải dùng dữ liệu tổng hợp, không chứa PII, bí mật, thông tin trẻ em hoặc session token.
-Nếu artifact nằm ngoài Git, ghi URI có quyền truy cập và digest; không ghi credential vào đây.
-
-## 6. Chất lượng và phản biện
-
-| Nhóm | Kết quả | Bằng chứng / giới hạn |
+| Phép kiểm | Kết quả | Lệnh hoặc bằng chứng |
 |---|---|---|
-| Functional interaction | <...> | <...> |
-| Responsive/reflow | <...> | <...> |
-| Keyboard/focus | <...> | <...> |
-| Accessibility | <...> | <...> |
-| Loading/empty/error/recovery | <...> | <...> |
-| Visual critique / anti-slop | <...> | <...> |
-| Performance lab | <...> | <...> |
+| Luồng chính trên trình duyệt | <...> | <lệnh + exit code> |
+| Bề rộng hẹp và rộng, không tràn ngang | <...> | <...> |
+| Bàn phím và focus | <...> | <...> |
+| Tiếp cận (quét tự động và kiểm tay ghi riêng) | <...> | <...> |
+| Phản biện tính đại trà | <...> | <DESIGN-QUALITY-REVIEW> |
+| Giả lập khớp hợp đồng API | <...> | <lệnh test> |
 
-- Genericity test: <nếu đổi tên/logo, UI còn dùng nguyên xi cho sản phẩm bất kỳ không?>
-- Pattern nghi vấn được giữ và rationale: <...>
-- Findings chưa xử lý: <ID + mức + owner>
-- Not tested / N/A và lý do: <...>
+Phép chưa chạy ghi `Not tested` kèm lý do.
 
-## 7. Mock/production boundary
+## 5. Prototype chưa chứng minh điều gì
 
-- Mock endpoints và request/response shapes: <...>
-- Dữ liệu tổng hợp và reset semantics: <...>
-- Không có production credentials/DB, payment, email/SMS hoặc side effects: <xác nhận>
-- Chưa chứng minh backend, authorization, persistence production, tải hoặc security production: <xác nhận>
+- Giả lập: <đường API nào, ở tầng nào>.
+- Chưa có: <backend, xác thực, phân quyền, lưu trữ bền, tải, bảo mật của bản thật>.
+- Không dùng khoá, cơ sở dữ liệu, thanh toán, email hay dữ liệu người dùng thật: <xác nhận>.
 
-## 8. Giới hạn và việc chờ
+## 6. Thay đổi so với bản trước
 
-- Chức năng chưa có: <...>
-- Giả định chưa xác minh: <...>
-- Việc chờ người: <...>
-- Backend tasks bị giữ phải khai `after: <prototype-task-ID>` trong PLAN để gate thiết kế giữ cả phụ thuộc.
+- <mục — lý do — theo nhận xét nào>
 
-## 9. Quyết định duyệt
+## 7. Điểm cần người duyệt quyết
 
-| Trường | Giá trị |
-|---|---|
-| Approval required | <yes/no + căn cứ> |
-| Approver role | <chủ dự án/khách hàng> |
-| Submitted SHA | <SHA từ stage design-submit> |
-| Decision | awaiting_approval |
-| Approval note | <để người duyệt điền trong sổ DESIGN.json> |
+- <...>
+```
 
-Lệnh trình (agent được phép):
-`python3 .xtemplates/scripts/xt.py stage design-submit --evidence <đường-dẫn-tệp-này>`
-
-Sau khi lệnh thành công, commit và push `docs/autopilot/DESIGN.json`. Người duyệt chạy ngoài phiên agent:
-`python3 .xtemplates/scripts/xt.py stage approve --design --sha <SHA-đã-trình> --note "<nhận xét>"`
-
-Kiểm lại:
-`python3 .xtemplates/scripts/xt.py stage design-check --json`
-
-Không sửa tệp này sau khi trình/duyệt. Mọi thay đổi tạo revision mới.
+Ảnh và bản ghi thao tác chỉ chứa dữ liệu tổng hợp: không thông tin cá nhân, bí mật hay mã phiên. Tệp nằm ngoài Git thì ghi nơi lưu, SHA-256 và hạn giữ; không ghi thông tin đăng nhập vào đây.

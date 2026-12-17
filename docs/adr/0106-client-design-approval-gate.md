@@ -1,6 +1,6 @@
 # ADR-0106: Chào giá trước G0 và cổng khách duyệt thiết kế do máy khoá
 
-- **Trạng thái:** Đã chấp nhận; thay một phần bởi [ADR-0108](0108-design-gate-guard-and-sticky-declaration.md). Chấp nhận ngày 2026-11-26 (D-619; chủ dự án duyệt quy trình "chào giá → G0–G3 → G4 thiết kế → khách duyệt (bắt buộc dừng) → G5–G8 → bàn giao").
+- **Trạng thái:** Đã chấp nhận; thay một phần bởi [ADR-0108](0108-design-gate-guard-and-sticky-declaration.md); quyết định 5 (Khoá) được [ADR-0168](0168-design-first-product-factory.md) bổ sung ngày 2026-12-17 (thẻ `design: yes` cũng bị giữ, task `design: prototype` thì không). Chấp nhận ngày 2026-11-26 (D-619; chủ dự án duyệt quy trình "chào giá → G0–G3 → G4 thiết kế → khách duyệt (bắt buộc dừng) → G5–G8 → bàn giao").
 - **Trạng thái triển khai:** đã triển khai cùng PR với ADR này — tài liệu (`PM-PLAN-019`, `UX-DS-023/024`, mẫu `PROPOSAL.md`/`DESIGN-REVIEW.md`) và máy khoá (`scripts/xt_design.py`, `xt.py stage design-*`, khoá `loop next/record` và `plan waves`, test `tests/test_design_gate.py`).
 - **Liên quan:** [ADR-0058](0058-product-stages-machine-lock.md) (sổ giai đoạn, hai lớp chặn nhầm), [ADR-0069](0069-agent-stage-approval.md), [ADR-0092](0092-raise-caps-10x.md) (nới trần chỉ bằng ADR); [PLAN-site-cms](../autopilot/PLAN-site-cms-2026-11-26.md) lát 2; [nghiên cứu](../../research/2026-11-26-design-handoff.md).
 

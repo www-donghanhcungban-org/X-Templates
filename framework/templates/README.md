@@ -1,7 +1,7 @@
 ---
 title: Mẫu tài liệu
 kind: index
-updated: 2026-12-07
+updated: 2026-12-17
 ---
 
 # Mẫu tài liệu
@@ -19,6 +19,7 @@ updated: 2026-12-07
 | [`PROJECT.md`](PROJECT.md) | `PROJECT.md` — vấn đề, người dùng (JTBD), chỉ số thành công có baseline, MVP MoSCoW, "không làm", dữ liệu & pháp lý, giả định, các bên | G0–G2 · cổng G0/G1; `PM-REQ-*`, `PM-PRIO-*` |
 | [`PROPOSAL.md`](PROPOSAL.md) | Chào giá cho khách: đối chiếu yêu cầu, phạm vi, công nghệ ghép thử, tiến độ theo cổng, ước lượng, bàn giao | Trước G0 · `PM-PLAN-019` |
 | [`DESIGN-REVIEW.md`](DESIGN-REVIEW.md) | Bản thiết kế trình khách: link, phiên bản, màn hình × Desktop/Mobile | Cuối G4 · `UX-DS-023`, `stage design-submit` |
+| [`DESIGN-BASELINE.md`](DESIGN-BASELINE.md) | Prototype chạy được trình người duyệt: cách mở, manifest ảnh, luồng và trạng thái, điều chưa chứng minh | G4–G6 · Design-First (ADR-0168), `stage design-submit` |
 | [`DESIGN-BRIEF.md`](DESIGN-BRIEF.md) | Người dùng, tác vụ, thiết bị, dữ liệu dài/rỗng và tiêu chí thành công | G4 · trước khi dựng phương án |
 | [`DESIGN-OPTIONS.md`](DESIGN-OPTIONS.md) | So sánh 2–3 phương án cho cùng tác vụ và ghi lý do chọn | G4 · trước khi dựng prototype |
 | [`DESIGN-QUALITY-REVIEW.md`](DESIGN-QUALITY-REVIEW.md) | Rubric theo brief, ảnh/luồng/a11y và phạm vi đã kiểm; ghi trong task hoặc tệp riêng khi cần | G4–G7 · hỗ trợ `ui-design`/`ui-verify`, không tạo cổng mới |
