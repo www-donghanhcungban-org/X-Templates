@@ -2887,3 +2887,17 @@
 - Chọn: Chạy trên bản sao cách ly của commit đã theo dõi (không .env, không dữ liệu thật), mỗi nhánh một bản sao, chỉ dữ liệu tổng hợp, không đẩy gì lên kho của họ; kết quả ghi ở repo khung
 - Lý do (tiêu chí chất lượng cuối): Chủ chọn hai sản phẩm (tin nhắn 2026-12-17 'áp lên dhcb và xboss'). Tiêu chí 1: sản phẩm thật có nhánh đang sửa dở và dữ liệu người dùng thật nên không được chạm; bản sao từ git chỉ có tệp đã theo dõi. Tính năng thử chọn nhỏ, không liên quan tiền, xác thực, quyền hay dữ liệu cá nhân. Ngân sách vẫn dưới trần D-869 (100 USD cho cả lát 5; đã dùng khoảng 20), dừng khi ước tính chạm 85 USD. Mẫu hai sản phẩm là giai thoại, kết luận về hiệu quả không đổi.
 - Đường lùi: Xoá các bản sao; kho dhcb và xboss không bị sửa; bỏ mục sản phẩm thật khỏi báo cáo
+
+### D-876 · 2026-12-17T15:23:00+00:00 · Chủ dự án yêu cầu Design-First là mặc định và chứng minh hiệu quả bằng cách nâng năng lực cho nó (2026-12-17); số đo hiện có chưa đủ kết luận (p = 0,28, đắt hơn 43–71 %). Đặt mặc định thế nào?
+
+- Phương án: (1) Giữ tuỳ chọn cho tới khi đo lại đủ · (2) Đặt mặc định ngay cho đường chọn của /factory (mọi việc có giao diện không tầm thường), giữ cổng duyệt thiết kế theo D-870, mở lát 7 nâng năng lực rồi đo lại bằng tiêu chí chốt trước kèm điều kiện lùi · (3) Đặt mặc định cả cổng duyệt thiết kế là khách
+- Chọn: Đặt mặc định ngay cho đường chọn của /factory (mọi việc có giao diện không tầm thường), giữ cổng duyệt thiết kế theo D-870, mở lát 7 nâng năng lực rồi đo lại bằng tiêu chí chốt trước kèm điều kiện lùi
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án có quyền cuối (AGENTS.md mục 1) và đã chọn hướng mặc định. Tiêu chí 1: cổng duyệt khoá backend bằng máy nên bật mặc định khi không có người duyệt sẽ kẹt xưởng tự dùng, trái ADR-0075; nên phương án 3 bị loại, cổng vẫn theo D-870 và chủ có thể đổi bằng một quyết định. Tiêu chí 2: giữ đường lùi bằng điều kiện lùi chốt trước (DESIGN-FIRST-PREREG). Tiêu chí 3-4: năng lực của chính đường Design-First (bộ giả lập dùng lại, chế độ gọn, chặn mở rộng phạm vi) là chỗ phép đo cho thấy kém: chi phí cao hơn, dấu chân lớn hơn, lớp giả lập bị để lại; phép đo cũ chạy một đoạn lời giao chứ không phải đường của khung nên cần đo lại bằng chính đường đó. Trung thực: không khai hiệu quả đã được chứng minh; chỉ khai số đo được.
+- Đường lùi: PR đổi dòng mặc định ở skill factory và phương pháp về tuỳ chọn; dự án đã khai đường không bị ảnh hưởng
+
+### D-877 · 2026-12-17T15:23:02+00:00 · Ngân sách đo lại Design-First sau khi nâng năng lực (lát 7) lấy từ đâu và trần bao nhiêu?
+
+- Phương án: (1) Xin chủ cấp thêm ngân sách riêng · (2) Dùng phần còn lại của trần D-869 (100 USD cho cả lát 5 và lát 7; đã dùng khoảng 33 USD), dừng khi tổng ước tính chạm 85 USD
+- Chọn: Dùng phần còn lại của trần D-869 (100 USD cho cả lát 5 và lát 7; đã dùng khoảng 33 USD), dừng khi tổng ước tính chạm 85 USD
+- Lý do (tiêu chí chất lượng cuối): Chủ đã uỷ quyền tự chọn ngân sách và chọn hướng chứng minh bằng đo lại; phép đo trước tốn khoảng 33 USD ước tính nên còn dư để đo lại hai vòng nhỏ trong trần cũ. Tiêu chí 1: không tiêu ngoài trần đã duyệt; số chi là ước tính giá niêm yết chứ không phải tiền đã trả.
+- Đường lùi: Dừng đo lại; báo số đã có; không chạy thêm

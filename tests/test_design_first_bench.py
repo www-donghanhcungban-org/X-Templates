@@ -919,5 +919,91 @@ class RealProductsTest(unittest.TestCase):
                 self.assertIn(needle, self.section)
 
 
+# ------------------------------------------------------------------ tiêu chí chốt trước của vòng 2 (T-5733, D-876)
+
+PREREG_PATH = ROOT / "docs" / "ops" / "DESIGN-FIRST-PREREG.md"
+PLAN_PATH = ROOT / "docs" / "autopilot" / "PLAN-design-first-product-factory.md"
+DECISIONS_PATH = ROOT / "docs" / "autopilot" / "DECISIONS.md"
+# Ngưỡng chốt trước: mã tiêu chí -> chuỗi số phải có trong ô điều kiện của bảng.
+PREREG_THRESHOLDS = {
+    "E1": ("+2", "2/3"),
+    "E2": ("1,25",),
+    "E3": ("0,75",),
+    "E4": ("1,15",),
+    "E5": ("5/5",),
+}
+
+
+class PreregTest(unittest.TestCase):
+    """T-5733: tiêu chí khai "hiệu quả" được chốt trước vòng 2, đủ cụ thể để không chỉnh theo kết quả."""
+
+    def setUp(self) -> None:
+        self.text = PREREG_PATH.read_text(encoding="utf-8")
+        self.flat = " ".join(self.text.split())
+        self.rows = {
+            cells[0].split()[0]: cells
+            for cells in (
+                [c.strip() for c in line.strip().strip("|").split("|")]
+                for line in self.text.splitlines()
+                if line.startswith("| E")
+            )
+        }
+
+    def test_table_has_exactly_the_five_criteria_with_numeric_thresholds(self) -> None:
+        self.assertEqual(sorted(self.rows), sorted(PREREG_THRESHOLDS))
+        for code, needles in PREREG_THRESHOLDS.items():
+            with self.subTest(code=code):
+                self.assertEqual(len(self.rows[code]), 2, "mỗi tiêu chí có đúng hai ô: tên và điều kiện")
+                for needle in needles:
+                    self.assertIn(needle, self.rows[code][1])
+
+    def test_claim_rule_and_rollback_rule_are_explicit(self) -> None:
+        for needle in (
+            "E1 **và** (E2 **hoặc** E3) **và** E4 **và** E5",
+            "không hạ ngưỡng, không bỏ cặp, không đổi cách chấm sau khi thấy số",
+            "**3 điểm**",
+            "> **1,5**",
+            "E5 hỏng ở ít nhất một cặp",
+            "chủ quyết",
+        ):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, self.flat)
+
+    def test_it_is_frozen_before_any_round_2_run_and_names_what_it_cannot_measure(self) -> None:
+        for needle in (
+            "Chốt ngày **2026-12-17, trước khi chạy bất kỳ lượt đo nào của vòng 2**",
+            "không sửa tệp này",
+            "Cổng người duyệt thiết kế",
+            "mẫu nhỏ",
+        ):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, self.flat)
+
+    def test_budget_matches_the_decision_log_and_stays_under_the_ceiling(self) -> None:
+        self.assertIn("**85 USD** (D-877)", self.flat)
+        decisions = DECISIONS_PATH.read_text(encoding="utf-8")
+        d877 = decisions.split("### D-877", 1)[1].split("\n### ", 1)[0]
+        self.assertIn("85 USD", d877)
+        self.assertLess(85, SPEND_CAP_USD)
+
+    def test_plan_has_the_slice_with_gates_and_the_release_waits_for_the_report(self) -> None:
+        plan = PLAN_PATH.read_text(encoding="utf-8")
+        for task in ("T-5733", "T-5734", "T-5735", "T-5736", "T-5737", "T-5738", "T-5739"):
+            line = next((ln for ln in plan.splitlines() if f"`{task}`" in ln), "")
+            with self.subTest(task=task):
+                self.assertTrue(line.startswith("- ["), "thiếu task trong PLAN")
+                self.assertIn("— Gate: `", line)
+        t5727 = next(ln for ln in plan.splitlines() if "`T-5727`" in ln)
+        self.assertIn("sau: T-5726, T-5739", t5727)
+        self.assertIn("DESIGN-FIRST-PREREG.md", plan)
+
+    def test_links_to_round_1_and_the_decisions_resolve(self) -> None:
+        self.assertTrue((ROOT / "docs" / "ops" / "DESIGN-FIRST-BENCH.md").exists())
+        for decision in ("D-876", "D-877"):
+            with self.subTest(decision=decision):
+                self.assertIn(f"### {decision}", DECISIONS_PATH.read_text(encoding="utf-8"))
+                self.assertIn(decision, self.text)
+
+
 if __name__ == "__main__":
     unittest.main()

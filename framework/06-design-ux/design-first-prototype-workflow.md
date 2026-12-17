@@ -91,7 +91,10 @@ khác ở §1 không bị ảnh hưởng.
    nội dung qua DNS rebinding. Muốn cho người ngoài máy xem thì đặt sau một lớp xác thực.
 8. **Chạy được khi chưa có backend,** kèm một bài nghiệm thu trình duyệt chặn mọi request ra ngoài origin.
 
-Ví dụ chạy được: [gói `web-api-ts`](../templates/packs/web-api-ts/README.md) (`pnpm prototype`).
+Ví dụ chạy được: [gói `web-api-ts`](../templates/packs/web-api-ts/README.md) (`pnpm prototype`). Dự án không có gói dùng
+[bộ giả lập biên mạng dùng lại](../templates/prototype-kit/README.md) thay vì tự viết lớp giả lập: năm kịch bản
+(`default`, `empty`, `error`, `slow`, `flaky`) bằng `?scenario=`, giả lập ở `fetch` ngoài `src/`, khung bảng hợp đồng
+sinh từ chính các tuyến giả lập, và bộ test chạy bằng `node --test`.
 
 Prototype **không** chứng minh xác thực, phân quyền, cô lập tenant, độ bền dữ liệu, hiệu năng hay bảo mật của bản thật.
 
