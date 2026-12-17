@@ -30,8 +30,8 @@
 ## Lát 1 — Factory routing và design contract
 
 - [ ] `T-5704` SPEC route design_first, existing_design_system, fast_ui_change, non_ui, uncertain; cập nhật Factory routing và prompt eval — Gate: `python3 -m unittest tests.test_skill_routing tests.test_skills_spec`.
-- [ ] `T-5705` Nâng Product/Design Brief với audience, jobs, domain, content/data, brand, viewport, success metric, assumptions, anti-goals — Gate: `python3 scripts/xt.py validate` (implementation task must add and run its dedicated positive/negative tests before merge).
-- [ ] `T-5706` Mở rộng art-direction rationale/Design Options; 2–3 hướng nhẹ chỉ khi hướng mới/bất định cao — Gate: `python3 scripts/xt.py validate` (implementation task must add and run its dedicated positive/negative tests before merge).
+- [ ] `T-5705` Nâng Product/Design Brief với audience, jobs, domain, content/data, brand, viewport, success metric, assumptions, anti-goals — Gate: `python3 -m unittest tests.test_design_quality_docs`.
+- [ ] `T-5706` Mở rộng art-direction rationale/Design Options; 2–3 hướng nhẹ chỉ khi hướng mới/bất định cao — Gate: `python3 -m unittest tests.test_design_quality_docs`.
 - [ ] `T-5707` Nối Factory với /ui-design, /ux-flow, /ux-research theo tín hiệu; không thêm skill nếu chưa có khoảng trống — Gate: `python3 scripts/xt.py validate` (implementation task must add and run its dedicated positive/negative tests before merge).
 
 ## Lát 2 — Frontend-only Prototype Engine
@@ -43,8 +43,8 @@
 
 ## Lát 3 — Anti-Slop và Visual Quality
 
-- [ ] `T-5712` Taxonomy anti-pattern theo ngữ cảnh; rule có rationale, severity, waiver và fixtures dương/âm — Gate: `python3 scripts/xt.py validate` (implementation task must add and run its dedicated positive/negative tests before merge).
-- [ ] `T-5713` Visual critique report gồm vùng/viewport/state, evidence, brief criterion, impact, recommendation, confidence và Pass/Fail/Not tested/N/A — Gate: `python3 scripts/xt.py validate` (implementation task must add and run its dedicated positive/negative tests before merge).
+- [ ] `T-5712` Taxonomy anti-pattern theo ngữ cảnh; rule có rationale, severity, waiver và fixtures dương/âm — Gate: `python3 -m unittest tests.test_design_quality_docs` (tài liệu/heuristic; static checker riêng vẫn chưa bật).
+- [ ] `T-5713` Visual critique report gồm vùng/viewport/state, evidence, brief criterion, impact, recommendation, confidence và Pass/Fail/Not tested/N/A — Gate: `python3 -m unittest tests.test_design_quality_docs` (template rubric; machine report schema còn mở).
 - [ ] `T-5714` Kết hợp browser interaction, screenshot regression, accessibility và human critique — Gate: `python3 scripts/xt.py validate` (implementation task must add and run its dedicated positive/negative tests before merge).
 
 ## Lát 4 — Approval, baseline và backend unlock
