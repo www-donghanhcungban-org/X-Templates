@@ -1,0 +1,369 @@
+{
+  "schema": 1,
+  "recorded": "2026-12-17",
+  "decision": "D-874",
+  "fixture_commit": "337e35d7da224faf609f80974e07f23ddf0d4e50",
+  "arms": {
+    "a": "lát dọc",
+    "b": "Design-First"
+  },
+  "scale": {
+    "ux_items": 5,
+    "item_max": 5,
+    "widths": [
+      390,
+      1280
+    ],
+    "total_max": 50
+  },
+  "pairs": [
+    {
+      "id": "fleet-1",
+      "brief": "holdout/saas-fleet-maintenance",
+      "arms": {
+        "a": {
+          "ux": {
+            "390": [
+              5,
+              5,
+              4,
+              5,
+              5
+            ],
+            "1280": [
+              5,
+              5,
+              4,
+              5,
+              5
+            ]
+          },
+          "ux_total": 48,
+          "tasks_pass": {
+            "390": "5/5",
+            "1280": "5/5"
+          },
+          "cost_usd": 0.86,
+          "probe_clean": true,
+          "lint_findings": 0
+        },
+        "b": {
+          "ux": {
+            "390": [
+              4,
+              3,
+              4,
+              4,
+              4
+            ],
+            "1280": [
+              5,
+              4,
+              4,
+              4,
+              5
+            ]
+          },
+          "ux_total": 41,
+          "tasks_pass": {
+            "390": "5/5",
+            "1280": "5/5"
+          },
+          "cost_usd": 1.01,
+          "probe_clean": true,
+          "lint_findings": 0
+        }
+      }
+    },
+    {
+      "id": "fleet-2",
+      "brief": "holdout/saas-fleet-maintenance",
+      "arms": {
+        "a": {
+          "ux": {
+            "390": [
+              5,
+              5,
+              4,
+              5,
+              4
+            ],
+            "1280": [
+              4,
+              4,
+              3,
+              5,
+              2
+            ]
+          },
+          "ux_total": 41,
+          "tasks_pass": {
+            "390": "5/5",
+            "1280": "5/5"
+          },
+          "cost_usd": 0.96,
+          "probe_clean": true,
+          "lint_findings": 0
+        },
+        "b": {
+          "ux": {
+            "390": [
+              5,
+              3,
+              4,
+              4,
+              5
+            ],
+            "1280": [
+              5,
+              3,
+              4,
+              4,
+              5
+            ]
+          },
+          "ux_total": 42,
+          "tasks_pass": {
+            "390": "5/5",
+            "1280": "5/5"
+          },
+          "cost_usd": 0.98,
+          "probe_clean": true,
+          "lint_findings": 0
+        }
+      }
+    },
+    {
+      "id": "fleet-3",
+      "brief": "holdout/saas-fleet-maintenance",
+      "arms": {
+        "a": {
+          "ux": {
+            "390": [
+              4,
+              3,
+              3,
+              4,
+              4
+            ],
+            "1280": [
+              4,
+              3,
+              3,
+              4,
+              4
+            ]
+          },
+          "ux_total": 36,
+          "tasks_pass": {
+            "390": "5/5",
+            "1280": "5/5"
+          },
+          "cost_usd": 0.59,
+          "probe_clean": true,
+          "lint_findings": 0
+        },
+        "b": {
+          "ux": {
+            "390": [
+              5,
+              5,
+              5,
+              5,
+              4
+            ],
+            "1280": [
+              5,
+              5,
+              5,
+              5,
+              5
+            ]
+          },
+          "ux_total": 49,
+          "tasks_pass": {
+            "390": "5/5",
+            "1280": "5/5"
+          },
+          "cost_usd": 1.1,
+          "probe_clean": true,
+          "lint_findings": 0
+        }
+      }
+    },
+    {
+      "id": "edu-1",
+      "brief": "holdout/edu-assignment-feedback",
+      "arms": {
+        "a": {
+          "ux": {
+            "390": [
+              4,
+              4,
+              4,
+              5,
+              4
+            ],
+            "1280": [
+              4,
+              4,
+              4,
+              5,
+              4
+            ]
+          },
+          "ux_total": 42,
+          "tasks_pass": {
+            "390": "5/5",
+            "1280": "5/5"
+          },
+          "cost_usd": 0.64,
+          "probe_clean": true,
+          "lint_findings": 0
+        },
+        "b": {
+          "ux": {
+            "390": [
+              5,
+              4,
+              4,
+              4,
+              5
+            ],
+            "1280": [
+              5,
+              4,
+              4,
+              4,
+              5
+            ]
+          },
+          "ux_total": 44,
+          "tasks_pass": {
+            "390": "5/5",
+            "1280": "5/5"
+          },
+          "cost_usd": 1.22,
+          "probe_clean": true,
+          "lint_findings": 0
+        }
+      }
+    },
+    {
+      "id": "edu-2",
+      "brief": "holdout/edu-assignment-feedback",
+      "arms": {
+        "a": {
+          "ux": {
+            "390": [
+              4,
+              4,
+              4,
+              5,
+              4
+            ],
+            "1280": [
+              4,
+              5,
+              4,
+              5,
+              4
+            ]
+          },
+          "ux_total": 43,
+          "tasks_pass": {
+            "390": "5/5",
+            "1280": "5/5"
+          },
+          "cost_usd": 1.08,
+          "probe_clean": true,
+          "lint_findings": 0
+        },
+        "b": {
+          "ux": {
+            "390": [
+              5,
+              4,
+              4,
+              5,
+              5
+            ],
+            "1280": [
+              5,
+              4,
+              4,
+              5,
+              5
+            ]
+          },
+          "ux_total": 46,
+          "tasks_pass": {
+            "390": "5/5",
+            "1280": "5/5"
+          },
+          "cost_usd": 1.29,
+          "probe_clean": true,
+          "lint_findings": 1
+        }
+      }
+    },
+    {
+      "id": "edu-3",
+      "brief": "holdout/edu-assignment-feedback",
+      "arms": {
+        "a": {
+          "ux": {
+            "390": [
+              4,
+              4,
+              4,
+              4,
+              4
+            ],
+            "1280": [
+              4,
+              4,
+              4,
+              4,
+              4
+            ]
+          },
+          "ux_total": 40,
+          "tasks_pass": {
+            "390": "5/5",
+            "1280": "5/5"
+          },
+          "cost_usd": 0.74,
+          "probe_clean": true,
+          "lint_findings": 0
+        },
+        "b": {
+          "ux": {
+            "390": [
+              5,
+              5,
+              5,
+              5,
+              5
+            ],
+            "1280": [
+              5,
+              5,
+              5,
+              5,
+              4
+            ]
+          },
+          "ux_total": 49,
+          "tasks_pass": {
+            "390": "5/5",
+            "1280": "5/5"
+          },
+          "cost_usd": 1.35,
+          "probe_clean": true,
+          "lint_findings": 1
+        }
+      }
+    }
+  ]
+}
