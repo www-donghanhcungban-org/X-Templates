@@ -1,6 +1,6 @@
 # PLAN — Design-First: prototype giao diện và duyệt thiết kế trước backend
 
-> Khởi tạo 2026-12-17. Quyết định: [ADR-0168](../adr/0168-design-first-product-factory.md) (D-864…D-867; phiên chính tự duyệt, ADR-0008). Yêu cầu: [SPEC](../specs/SPEC-design-first-product-factory.md). Phương pháp: [design-first-prototype-workflow.md](../../framework/06-design-ux/design-first-prototype-workflow.md). Nguồn và ngày đọc: [nghiên cứu](../../research/2026-12-17-design-first-product-factory.md).
+> Khởi tạo 2026-12-17. Quyết định: [ADR-0168](../adr/0168-design-first-product-factory.md) (D-865…D-868; phiên chính tự duyệt, ADR-0008). Yêu cầu: [SPEC](../specs/SPEC-design-first-product-factory.md). Phương pháp: [design-first-prototype-workflow.md](../../framework/06-design-ux/design-first-prototype-workflow.md). Nguồn và ngày đọc: [nghiên cứu](../../research/2026-12-17-design-first-product-factory.md).
 > Task đã tick là phần PR #1270 giao, có bằng chứng `loop record`. Task còn mở là đề xuất: Gate của chúng trỏ tới test mà chính task phải viết, nên đỏ cho tới khi làm.
 
 ## Mục tiêu
@@ -51,8 +51,8 @@
 - [x] `T-5715` Đường `design_first` dùng lại cổng ADR-0106…0108: khai `Duyệt thiết kế: khách`, ba trạng thái của sổ, lệnh `stage design-*` (files: framework/06-design-ux/design-first-prototype-workflow.md, tests/test_design_gate.py) — Gate: `python3 -m unittest tests.test_design_gate`
 - [x] `T-5716` Mẫu `DESIGN-BASELINE.md` cho prototype chạy được: một tệp bằng chứng, digest manifest, luồng và trạng thái mời duyệt, điều chưa chứng minh (sau: T-5715; files: framework/templates/DESIGN-BASELINE.md, framework/templates/README.md) — Gate: `python3 -m unittest tests.test_design_gate`
 - [x] `T-5718` Thẻ `(design: yes)` giữ task backend, API, dữ liệu tới khi người duyệt (sau: T-5715; files: scripts/xt_design.py) — Gate: `python3 -m unittest tests.test_design_gate`
-- [x] `T-5728` Thẻ `(design: prototype)`: task dựng bản đem trình không bị giữ, kể cả khi kèm `ui: yes`; test luồng đầu-cuối (D-864; sau: T-5718; files: scripts/xt_design.py, tests/test_design_gate.py) — Gate: `python3 -m unittest tests.test_design_gate`
-- [ ] `T-5729` Bộ đọc PLAN coi `after: T-NNN` là liên kết hỏng; làm trên máy mà cổng commit chạy hết mọi lớp test trong hạn hook (D-865, D-867; files: scripts/xt.py, tests/test_xt_core.py) — Gate: `python3 -m unittest tests.test_xt_core.TaskDagTest.test_after_key_is_a_bad_link`
+- [x] `T-5728` Thẻ `(design: prototype)`: task dựng bản đem trình không bị giữ, kể cả khi kèm `ui: yes`; test luồng đầu-cuối (D-865; sau: T-5718; files: scripts/xt_design.py, tests/test_design_gate.py) — Gate: `python3 -m unittest tests.test_design_gate`
+- [ ] `T-5729` Bộ đọc PLAN coi `after: T-NNN` là liên kết hỏng; làm trên máy mà cổng commit chạy hết mọi lớp test trong hạn hook (D-866, D-868; files: scripts/xt.py, tests/test_xt_core.py) — Gate: `python3 -m unittest tests.test_xt_core.TaskDagTest.test_after_key_is_a_bad_link`
 - [ ] `T-5717` Nhận xét của người duyệt thành task hoặc quyết định có mã; mẫu ghi "yêu cầu sửa" khi sổ không có trạng thái từ chối (sau: T-5716; files: framework/templates/DESIGN-BASELINE.md, tests/test_design_first_docs.py) — Gate: `python3 -m unittest tests.test_design_first_docs`
 - [ ] `T-5731` Kiểm lệch bằng máy giữa mã giao diện hiện tại và `sources` của manifest đã duyệt (F-157; cần D-NNN chọn băm nguồn, so ảnh hay cả hai; sau: T-5710; files: scripts/xt_design_receipt.py, tests/test_design_receipt.py) — Gate: `python3 -m unittest tests.test_design_receipt`
 

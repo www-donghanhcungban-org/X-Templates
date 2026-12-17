@@ -56,7 +56,7 @@ Tám bước ở phương pháp §2. Điểm bắt buộc về thứ tự: hợp
 ## 6. Trình, duyệt và khoá
 
 - `PROJECT.md` khai `Duyệt thiết kế: khách`. Chỉ bỏ khi chủ dự án chọn trước khi có sổ, kèm D-NNN. Sổ đã có thì không nới được (ADR-0108).
-- PLAN: task dựng prototype và baseline gắn `(design: prototype)`; task backend gắn `(design: yes; sau: <ID-task-prototype>)`; task giao diện làm sau duyệt gắn `(ui: yes)`. Phụ thuộc viết `sau:`; `after: T-NNN` hiện bị bộ đọc coi là ghi chú và bỏ qua, nên không dùng. Việc chặn hẳn đã quyết ở D-865, chưa thực thi (T-5729).
+- PLAN: task dựng prototype và baseline gắn `(design: prototype)`; task backend gắn `(design: yes; sau: <ID-task-prototype>)`; task giao diện làm sau duyệt gắn `(ui: yes)`. Phụ thuộc viết `sau:`; `after: T-NNN` hiện bị bộ đọc coi là ghi chú và bỏ qua, nên không dùng. Việc chặn hẳn đã quyết ở D-866, chưa thực thi (T-5729).
 - Tệp bằng chứng là một tệp đã commit theo mẫu `DESIGN-BASELINE.md`, đường dẫn cố định từ lần trình đầu. `stage design-submit` ghi SHA commit và SHA-256 nội dung tệp vào `docs/autopilot/DESIGN.json`.
 - Sổ có ba trạng thái: `none`, `awaiting_approval`, `approved`. Yêu cầu sửa khi đang chờ: `stage design-reopen --reason`, sửa, trình lại. Đổi thiết kế sau khi duyệt: sửa baseline, commit, `stage design-submit` lại; máy khoá tới khi người duyệt bản mới.
 - Chỉ người chạy `stage approve --design`, ngoài phiên agent, kể cả khi `stage_approval: agent`. Mở URL, biểu tượng cảm xúc hay im lặng không phải là duyệt.
@@ -85,7 +85,7 @@ Tám bước ở phương pháp §2. Điểm bắt buộc về thứ tự: hợp
 | S-017 | Task `(design: yes)` khi khai `khách` → bị giữ ở `loop next`, `plan waves`, `loop record` | `tests.test_design_gate` |
 | S-018 | Task `design: no` hoặc không thẻ, hoặc dự án không khai `khách` → không bị giữ | `tests.test_design_gate` |
 | S-019 | Task `(design: prototype)`, kể cả kèm `ui: yes` → chạy và nhận bằng chứng trước khi duyệt | `tests.test_design_gate` |
-| S-020 | PLAN ghi `(after: T-001)` → task bị chặn như liên kết hỏng | Chưa: D-865 đã quyết, T-5729 còn mở. Hiện mẫu và PLAN của khung được `tests.test_design_gate` cấm dùng `after:` |
+| S-020 | PLAN ghi `(after: T-001)` → task bị chặn như liên kết hỏng | Chưa: D-866 đã quyết, T-5729 còn mở. Hiện mẫu và PLAN của khung được `tests.test_design_gate` cấm dùng `after:` |
 | S-021 | Bản dựng và `src/` của starter không chứa mã prototype | `tests.test_pack_ui` |
 | S-022 | Hợp đồng thêm đường mà giả lập chưa biết, hoặc giả lập trả dạng sai → đỏ | `pnpm test:prototype` trong starter |
 | S-023 | Request tới server prototype với `Host` không phải loopback → 421 | `pnpm test:prototype` trong starter |
@@ -105,8 +105,8 @@ Dữ liệu tổng hợp; ảnh và bản ghi thao tác không chứa thông tin
 ## 11. Câu hỏi còn mở
 
 1. **Đã quyết (ADR-0168):** dùng lại `DESIGN.json` và `stage design-*`; không thêm bộ trạng thái.
-2. **Đã quyết (D-864):** task dựng prototype mang `design: prototype` và không bị giữ.
-3. **Đã quyết (D-866):** giả lập ở biên mạng, ngoài `src/`.
+2. **Đã quyết (D-865):** task dựng prototype mang `design: prototype` và không bị giữ.
+3. **Đã quyết (D-867):** giả lập ở biên mạng, ngoài `src/`.
 4. Receipt triển khai hiện tại có đủ trường để tách prototype khỏi bản thật không, hay cần receipt riêng?
 5. Kiểm lệch mã giao diện (F-157) băm tệp nguồn, so ảnh, hay cả hai?
 6. Bộ đề, người chấm độc lập và ngân sách tối thiểu cho F-158?

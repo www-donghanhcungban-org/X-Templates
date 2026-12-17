@@ -1,6 +1,6 @@
 # Design-First: prototype giao diện và duyệt thiết kế trước backend
 
-Ngày đối chiếu: **2026-12-17**. Quyết định **D-864, D-865, D-866, D-867**;
+Ngày đối chiếu: **2026-12-17**. Quyết định **D-865, D-866, D-867, D-868**;
 [ADR-0168](../docs/adr/0168-design-first-product-factory.md);
 [phương pháp](../framework/06-design-ux/design-first-prototype-workflow.md);
 [SPEC](../docs/specs/SPEC-design-first-product-factory.md).
@@ -27,15 +27,15 @@ Mức bằng chứng dùng trong ghi chú: **đã chạy** (có lệnh và exit 
 
 | Phát hiện | Cách thấy | Xử lý |
 |---|---|---|
-| Kẹt vòng: task prototype gắn `(ui: yes)` bị chính cổng duyệt giữ | Dựng PLAN mẫu, `loop record` task prototype trả exit 2 khi sổ chưa có bản trình | Thẻ `design: prototype` (D-864) |
-| `after: T-NNN` không phải khoá máy đọc (`PLAN_LINK_KEY_RE` chỉ nhận `sau`, `files`) nên bị bỏ qua lặng lẽ; có ở bảy tệp | `git grep` trên bản đầu; phân tích một dòng PLAN mẫu cho `after` rỗng | Sửa tài liệu thành `sau:`, test cấm `after:` trên dòng task của mẫu; chặn bằng máy đã quyết (D-865) nhưng chưa thực thi (T-5729, D-867) |
+| Kẹt vòng: task prototype gắn `(ui: yes)` bị chính cổng duyệt giữ | Dựng PLAN mẫu, `loop record` task prototype trả exit 2 khi sổ chưa có bản trình | Thẻ `design: prototype` (D-865) |
+| `after: T-NNN` không phải khoá máy đọc (`PLAN_LINK_KEY_RE` chỉ nhận `sau`, `files`) nên bị bỏ qua lặng lẽ; có ở bảy tệp | `git grep` trên bản đầu; phân tích một dòng PLAN mẫu cho `after` rỗng | Sửa tài liệu thành `sau:`, test cấm `after:` trên dòng task của mẫu; chặn bằng máy đã quyết (D-866) nhưng chưa thực thi (T-5729, D-868) |
 | Test mới gọi `loop init` hai lần và kỳ vọng sai | `python3 -m unittest tests.test_design_gate` đỏ | Viết lại thành ba test luồng |
 | ADR-0168 thiếu dòng `- **Trạng thái:**` | `tests.test_app_loop.AdrsTest.test_real_repo_adrs` đỏ | Viết lại theo mẫu ADR của repo |
 | Tài liệu kể các trạng thái `rejected`, `superseded`, `changes_requested`; sổ chỉ có ba | Đọc `STATUSES` | Sửa tài liệu theo máy |
 | Tài liệu nói dùng `design-reopen` sau khi duyệt; lệnh chỉ chạy khi đang chờ | Đọc `reopen()` | Sau duyệt: sửa, commit, `design-submit` lại |
 | Tài liệu nói "artifact đổi là khoá"; máy chỉ băm một tệp bằng chứng | Đọc `_drift()` | Nói rõ giới hạn; baseline ghi digest của manifest |
 | Starter: test đặt ở `tests/` trong khi vitest quét `test/**`; `pnpm test` không chạy chúng | Đọc `vitest.config.ts` | Chuyển vào `test/` |
-| Starter: mã giả lập trong `src/`, vào `dist/app.tgz`, bật bằng `?prototype=1` trên production | Đọc `scripts/build.ts`, `src/notes-ui.ts` | Chuyển ra `prototype/` (D-866) |
+| Starter: mã giả lập trong `src/`, vào `dist/app.tgz`, bật bằng `?prototype=1` trên production | Đọc `scripts/build.ts`, `src/notes-ui.ts` | Chuyển ra `prototype/` (D-867) |
 | Starter: thông báo "Đang đăng nhập…" bị đổi thành "Đang tải ghi chú…" | So `app.js` với `main` | Trả mã sản phẩm về `main` |
 | Mẫu DESIGN-OPTIONS: hàng tiêu đề bốn cột, hàng phân cách ba cột | Đọc tệp | Sửa |
 | `PROGRESS.md` 8.922 ký tự, trần 8.800 | `xt.py checks` | Rút gọn |
@@ -45,7 +45,7 @@ Mức bằng chứng dùng trong ghi chú: **đã chạy** (có lệnh và exit 
 | Chủ đề | Dữ kiện | Nguồn | Dùng ở |
 |---|---|---|---|
 | Bảo vệ prototype | Trang đăng 2016-10-18: "You must protect access to your prototype with a password."; "Do not just copy prototype code into production."; "The code in a prototype does not need to meet the same standards as production code." Trang không nói gì về dữ liệu thật | [GOV.UK Service Manual](https://www.gov.uk/service-manual/design/making-prototypes) | Hợp đồng prototype điều 6, 7 |
-| Giả lập ở tầng mạng | "Mock Service Worker (MSW) is an API mocking library for browser and Node.js."; "MSW uses the Service Worker API to intercept actual production requests on the network level."; "a single source of truth for your API mocks across your entire stack". Trang không nói về OpenAPI hay lệch hợp đồng | [mswjs.io/docs](https://mswjs.io/docs/) | D-866. Starter tự thay `fetch`, không thêm phụ thuộc |
+| Giả lập ở tầng mạng | "Mock Service Worker (MSW) is an API mocking library for browser and Node.js."; "MSW uses the Service Worker API to intercept actual production requests on the network level."; "a single source of truth for your API mocks across your entire stack". Trang không nói về OpenAPI hay lệch hợp đồng | [mswjs.io/docs](https://mswjs.io/docs/) | D-867. Starter tự thay `fetch`, không thêm phụ thuộc |
 | DNS rebinding | CVE-2025-24010: server phát triển của Vite thiếu kiểm `Host`, trang lạ đọc được nội dung | [GHSA-vg6x-rcgg-rjx6](https://osv.dev/vulnerability/GHSA-vg6x-rcgg-rjx6) | Server prototype kiểm `Host`, sai trả 421 |
 | Tên miền dành riêng | RFC 6761 (02/2013) §6.2 `test.`, §6.5 `example.` cùng `example.com`, `.net`, `.org` | [RFC 6761](https://www.rfc-editor.org/rfc/rfc6761.html) | Tài khoản demo `demo@example.test` |
 | Lưu ở trình duyệt | Không lưu mã phiên hay dữ liệu nhạy cảm trong localStorage | [OWASP HTML5 Security](https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html) | Giả lập chỉ lưu ghi chú tổng hợp; mã phiên demo là hằng số, không lưu |
