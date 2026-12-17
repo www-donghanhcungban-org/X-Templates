@@ -1,7 +1,7 @@
 ---
 title: Thiết kế & UI/UX
 kind: index
-updated: 2026-12-08
+updated: 2026-12-17
 ---
 
 # 06 — Thiết kế & UI/UX
