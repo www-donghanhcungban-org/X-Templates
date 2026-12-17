@@ -26,6 +26,8 @@ PROMPTS = {
     "factory": [
         "tạo webapp mới từ một câu ý tưởng",
         "muốn có MVP chạy thử với dữ liệu mẫu trên trình duyệt",
+        "tạo webapp mới, dựng frontend prototype tương tác bằng mock data trước backend sâu",
+        "làm UI UX demo chạy trên trình duyệt để tôi duyệt rồi mới phát triển API database",
         "tiếp tục toàn vòng đời sản phẩm từ repo đang chạy qua ba giai đoạn",
     ],
     "adr": ["ghi lại quyết định kiến trúc chọn PostgreSQL", "tạo ADR cho việc đổi framework"],
