@@ -11,6 +11,7 @@ import runpy
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -68,7 +69,8 @@ class ValidateTests(unittest.TestCase):
         self.assertEqual(receipt.validate(doc), [])
 
     def test_not_object(self) -> None:
-        for value in (None, [], "x", 1):
+        values: tuple[object, ...] = (None, [], "x", 1)
+        for value in values:
             self.assertEqual(receipt.validate(value), ["receipt: phải là đối tượng JSON"])
 
     def test_missing_each_top_key(self) -> None:
@@ -237,7 +239,7 @@ class DeployFormTests(unittest.TestCase):
         self.assertIn("dạng receipt triển khai", receipt.validate(doc)[0])
 
     def test_full_deploy_shape_rejected(self) -> None:
-        doc = {
+        doc: dict[str, Any] = {
             "env": "dev",
             "subject": {"head": HEAD, "content": SHA, "digest": SHA},
             "artifacts": [],
@@ -341,6 +343,194 @@ class CheckFilesTests(unittest.TestCase):
     def test_invalid_receipt_returns_validate_errors(self) -> None:
         self.assertEqual(receipt.check_files(self.root, {"kind": "prototype"})[0], "receipt: thiếu khoá `browser`")
         self.assertEqual(receipt.check_files(self.root, []), ["receipt: phải là đối tượng JSON"])
+
+
+class DriftTests(unittest.TestCase):
+    """Kiểm lệch nguồn theo `sources` của manifest (T-5731, D-872): băm nguồn, ảnh không làm cổng."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / "src" / "notes-ui").mkdir(parents=True)
+        (self.root / "prototype").mkdir()
+        self.files = {"src/notes-ui/app.js": b"render();\n", "prototype/index.html": "<h1>Ghi chú</h1>".encode()}
+        for rel, data in self.files.items():
+            (self.root / rel).write_bytes(data)
+        (self.root / "ev").mkdir()
+        (self.root / "ev" / "390.png").write_bytes(b"png-390")
+
+    def manifest(self) -> dict[str, Any]:
+        """Cùng dạng `write_manifest` của `pack_prototype.py`: `sources` là {đường dẫn: SHA-256}."""
+        return {
+            "schema": 1,
+            "kind": "frontend-prototype",
+            "sources": {rel: digest(data) for rel, data in self.files.items()},
+            "screenshots": ["ev/390.png"],
+        }
+
+    def test_no_drift(self) -> None:
+        self.assertEqual(receipt.check_drift(self.root, self.manifest()), [])
+
+    def test_one_byte_mutation_is_drift(self) -> None:
+        doc = self.manifest()
+        (self.root / "src" / "notes-ui" / "app.js").write_bytes(b"render();\r")
+        errors = receipt.check_drift(self.root, doc)
+        self.assertEqual(len(errors), 1)
+        line = errors[0]
+        self.assertIn("`src/notes-ui/app.js` lệch", line)
+        self.assertIn(f"SHA đã duyệt {digest(b'render();' + bytes([10]))}", line)
+        self.assertIn(f"SHA hiện tại {digest(b'render();' + bytes([13]))}", line)
+        self.assertIn("phải trình lại để duyệt (stage design-submit) nếu thay đổi có chủ ý", line)
+
+    def test_screenshot_change_without_source_change_is_not_drift(self) -> None:
+        doc = self.manifest()
+        (self.root / "ev" / "390.png").write_bytes(b"png-390-render-khac-tren-may-khac")
+        (self.root / "ev" / "1280.png").write_bytes(b"anh-moi")
+        self.assertEqual(receipt.check_drift(self.root, doc), [])
+
+    def test_missing_file(self) -> None:
+        (self.root / "prototype" / "index.html").unlink()
+        errors = receipt.check_drift(self.root, self.manifest())
+        self.assertEqual(len(errors), 1)
+        self.assertIn("`prototype/index.html` không đọc được", errors[0])
+        self.assertIn("stage design-submit", errors[0])
+
+    def test_sources_missing_or_empty_is_error(self) -> None:
+        doc = self.manifest()
+        del doc["sources"]
+        self.assertIn("thiếu khoá `sources`", receipt.check_drift(self.root, doc)[0])
+        bads: tuple[object, ...] = ({}, [], None, "x")
+        for bad in bads:
+            with self.subTest(sources=bad):
+                errors = receipt.check_drift(self.root, {"sources": bad})
+                self.assertEqual(len(errors), 1)
+                self.assertIn("không rỗng", errors[0])
+        self.assertEqual(receipt.check_drift(self.root, []), ["manifest: phải là đối tượng JSON"])
+
+    def test_bad_sha_in_sources(self) -> None:
+        doc = self.manifest()
+        doc["sources"]["prototype/index.html"] = "ABC"
+        errors = receipt.check_drift(self.root, doc)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("manifest.sources[`prototype/index.html`]: phải là SHA-256", errors[0])
+
+    def test_path_escape_rejected_before_reading(self) -> None:
+        outside = Path(tempfile.mkdtemp())
+        self.addCleanup(outside.rmdir)
+        target = outside / "x.js"
+        target.write_bytes(b"x")
+        self.addCleanup(target.unlink)
+        for bad in ("../x.js", str(target), "src/../../x.js", "C:/x.js", "src\\x.js"):
+            with self.subTest(path=bad):
+                errors = receipt.check_drift(self.root, {"sources": {bad: digest(b"x")}})
+                self.assertEqual(len(errors), 1)
+                self.assertIn("phải là đường dẫn tương đối trong root", errors[0])
+
+    def test_symlink_escape(self) -> None:
+        outside = Path(tempfile.mkdtemp())
+        self.addCleanup(outside.rmdir)
+        target = outside / "app.js"
+        target.write_bytes(b"render();\n")
+        self.addCleanup(target.unlink)
+        (self.root / "src" / "notes-ui" / "link.js").symlink_to(target)
+        errors = receipt.check_drift(self.root, {"sources": {"src/notes-ui/link.js": digest(b"render();\n")}})
+        self.assertEqual(len(errors), 1)
+        self.assertIn("`src/notes-ui/link.js` thoát khỏi root", errors[0])
+
+    def test_symlink_inside_root_is_followed(self) -> None:
+        (self.root / "src" / "alias.js").symlink_to(self.root / "src" / "notes-ui" / "app.js")
+        doc = {"sources": {"src/alias.js": digest(self.files["src/notes-ui/app.js"])}}
+        self.assertEqual(receipt.check_drift(self.root, doc), [])
+
+    def test_concurrent_checks_agree(self) -> None:
+        doc = self.manifest()
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results = list(pool.map(lambda _: receipt.check_drift(self.root, doc), range(32)))
+        self.assertEqual(results, [[]] * 32)
+
+    def test_cli_drift_exit_codes(self) -> None:
+        path = self.root / "ev" / "manifest.json"
+        path.write_text(json.dumps(self.manifest()), encoding="utf-8")
+        code, out, err = run_main(["drift", str(path), "--root", str(self.root)])
+        self.assertEqual((code, out), (0, ""))
+        self.assertIn("hạn chế: chỉ phủ các tệp `sources` khai", err)
+        self.assertNotIn("lỗi:", err)
+        (self.root / "prototype" / "index.html").write_bytes(b"<h1>khac</h1>")
+        code, out, err = run_main(["drift", str(path), "--root", str(self.root)])
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("lỗi: sources: `prototype/index.html` lệch", err)
+        self.assertIn("không bắt lệch do phụ thuộc hay CSS sinh lúc dựng", err)
+
+    def test_cli_drift_default_root_is_cwd(self) -> None:
+        path = self.root / "m.json"
+        path.write_text(json.dumps(self.manifest()), encoding="utf-8")
+        cwd = os.getcwd()
+        self.addCleanup(os.chdir, cwd)
+        os.chdir(self.root)
+        self.assertEqual(run_main(["drift", "m.json"])[0], 0)
+
+    def test_cli_drift_usage_errors_exit_2(self) -> None:
+        bad_json = self.root / "bad.json"
+        bad_json.write_text("{hỏng", encoding="utf-8")
+        cases = {
+            "tệp thiếu": ["drift", str(self.root / "none.json"), "--root", str(self.root)],
+            "JSON hỏng": ["drift", str(bad_json), "--root", str(self.root)],
+            "root không phải thư mục": ["drift", str(bad_json), "--root", str(self.root / "none")],
+            "thiếu đối số": ["drift"],
+        }
+        for name, argv in cases.items():
+            with self.subTest(name):
+                code, out, err = run_main(argv)
+                self.assertEqual((code, out), (2, ""))
+                self.assertNotEqual(err, "")
+
+    def receipt_for(self, manifest_doc: object) -> Path:
+        data = json.dumps(manifest_doc).encode()
+        (self.root / "ev" / "manifest.json").write_bytes(data)
+        doc = good(evidence=[{"path": "ev/390.png", "sha256": digest(b"png-390")}])
+        doc["manifest"] = {"path": "ev/manifest.json", "sha256": digest(data)}
+        path = self.root / "r.json"
+        path.write_text(json.dumps(doc), encoding="utf-8")
+        return path
+
+    def test_check_with_drift_flag(self) -> None:
+        path = self.receipt_for(self.manifest())
+        argv = ["check", str(path), "--root", str(self.root)]
+        self.assertEqual(run_main(argv), (0, "", ""))
+        code, _, err = run_main([*argv, "--drift"])
+        self.assertEqual(code, 0)
+        self.assertIn("hạn chế:", err)
+        (self.root / "src" / "notes-ui" / "app.js").write_bytes(b"doi")
+        self.assertEqual(run_main(argv), (0, "", ""), "check không --drift giữ hành vi cũ")
+        code, _, err = run_main([*argv, "--drift"])
+        self.assertEqual(code, 1)
+        self.assertIn("`src/notes-ui/app.js` lệch", err)
+
+    def test_check_drift_flag_reports_receipt_errors_first(self) -> None:
+        path = self.receipt_for(self.manifest())
+        (self.root / "ev" / "390.png").write_bytes(b"doi")
+        code, _, err = run_main(["check", str(path), "--root", str(self.root), "--drift"])
+        self.assertEqual(code, 1)
+        self.assertIn("evidence[0]", err)
+        self.assertNotIn("hạn chế:", err)
+
+    def test_check_drift_flag_manifest_without_sources(self) -> None:
+        path = self.receipt_for({"schema": 1})
+        code, _, err = run_main(["check", str(path), "--root", str(self.root), "--drift"])
+        self.assertEqual(code, 1)
+        self.assertIn("thiếu khoá `sources`", err)
+
+    def test_check_drift_flag_manifest_not_json_exit_2(self) -> None:
+        path = self.receipt_for({})
+        data = b"{hong"
+        (self.root / "ev" / "manifest.json").write_bytes(data)
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        doc["manifest"]["sha256"] = digest(data)
+        path.write_text(json.dumps(doc), encoding="utf-8")
+        code, _, err = run_main(["check", str(path), "--root", str(self.root), "--drift"])
+        self.assertEqual(code, 2)
+        self.assertIn("không đọc được manifest", err)
 
 
 class CliTests(unittest.TestCase):

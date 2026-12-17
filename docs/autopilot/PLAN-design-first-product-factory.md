@@ -53,8 +53,8 @@
 - [x] `T-5718` Thẻ `(design: yes)` giữ task backend, API, dữ liệu tới khi người duyệt (sau: T-5715; files: scripts/xt_design.py) — Gate: `python3 -m unittest tests.test_design_gate`
 - [x] `T-5728` Thẻ `(design: prototype)`: task dựng bản đem trình không bị giữ, kể cả khi kèm `ui: yes`; test luồng đầu-cuối (D-865; sau: T-5718; files: scripts/xt_design.py, tests/test_design_gate.py) — Gate: `python3 -m unittest tests.test_design_gate`
 - [x] `T-5729` Bộ đọc PLAN coi `after: T-NNN` là liên kết hỏng; làm trên máy mà cổng commit chạy hết mọi lớp test trong hạn hook (D-866, D-868; files: scripts/xt.py, tests/test_xt_core.py) — Gate: `python3 -m unittest tests.test_xt_core.TaskDagTest.test_after_key_is_a_bad_link`
-- [ ] `T-5717` Nhận xét của người duyệt thành task hoặc quyết định có mã; mẫu ghi "yêu cầu sửa" khi sổ không có trạng thái từ chối (sau: T-5716; files: framework/templates/DESIGN-BASELINE.md, tests/test_design_first_docs.py) — Gate: `python3 -m unittest tests.test_design_first_docs`
-- [ ] `T-5731` Kiểm lệch bằng máy giữa mã giao diện hiện tại và `sources` của manifest đã duyệt (F-157; cần D-NNN chọn băm nguồn, so ảnh hay cả hai; sau: T-5710; files: scripts/xt_design_receipt.py, tests/test_design_receipt.py) — Gate: `python3 -m unittest tests.test_design_receipt`
+- [x] `T-5717` Nhận xét của người duyệt thành task hoặc quyết định có mã; mẫu ghi "yêu cầu sửa" khi sổ không có trạng thái từ chối (sau: T-5716; files: framework/templates/DESIGN-BASELINE.md, tests/test_design_first_docs.py) — Gate: `python3 -m unittest tests.test_design_first_docs`
+- [x] `T-5731` Kiểm lệch bằng máy giữa mã giao diện hiện tại và `sources` của manifest đã duyệt (F-157; cần D-NNN chọn băm nguồn, so ảnh hay cả hai; sau: T-5710; files: scripts/xt_design_receipt.py, tests/test_design_receipt.py) — Gate: `python3 -m unittest tests.test_design_receipt`
 
 ## Lát 5 — Đo có đối chứng (cần ngân sách)
 
@@ -66,7 +66,7 @@
 
 ## Lát 6 — Tích hợp và phát hành
 
-- [ ] `T-5724` Installer, mục lục và ví dụ của các gói khác ngoài `web-api-ts` theo hợp đồng prototype (sau: T-5708; files: scripts/install.py, framework/templates/packs/, tests/test_install_pack.py) — Gate: `python3 -m unittest tests.test_install_pack tests.test_packs`
+- [x] `T-5724` Installer, mục lục và ví dụ của các gói khác ngoài `web-api-ts` theo hợp đồng prototype (sau: T-5708; files: scripts/install.py, framework/templates/packs/, tests/test_install_pack.py) — Gate: `python3 -m unittest tests.test_install_pack tests.test_packs`
 - [ ] `T-5725` Yêu cầu có ID trong module `06-design-ux` cho đường Design-First và ghi chú di trú cho dự án đích (sau: T-5721; files: framework/06-design-ux/design-system-and-tokens.md, CHANGELOG.md) — Gate: `python3 scripts/xt.py validate`
 - [ ] `T-5726` Rà độc lập cuối chương trình: tài liệu, skill, máy khoá, starter; sổ audit sạch (sau: T-5724, T-5725; files: docs/ops/AUDIT-STATUS.md) — Gate: `python3 scripts/xt.py audit check`
 - [ ] `T-5727` Quyết có đặt `design_first` làm mặc định của `/factory` hay giữ tuỳ chọn, dựa trên số của lát 5; cắt bản (sau: T-5726; files: VERSION, CHANGELOG.md) — Gate: `python3 scripts/xt.py release-check`

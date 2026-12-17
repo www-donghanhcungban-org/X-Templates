@@ -417,6 +417,37 @@ class PackSymlinkTest(PackBase):
         self.assertEqual((self.target / "xt.yaml").read_bytes(), b"lint: \xff\n")
 
 
+class PackPrototypeTest(PackBase):
+    """T-5724 (D-873): khoá tùy chọn `prototype` của `pack.json` hiện ở `--plan` và một dòng lúc cài."""
+
+    def proto_src(self, name: str, proto: dict[str, Any]) -> Path:
+        starter = {**STARTER_V1, "prototype/server.ts": "// giả lập\n"}
+        return make_src(self.tmp, name, starter=starter, doc=pack_doc(prototype=proto))
+
+    def test_supported_shows_in_plan_and_fresh_install_only(self) -> None:
+        proto = {"supported": True, "command": "pnpm prototype", "path": "starter/prototype"}
+        src = self.proto_src("khung-proto", proto)
+        self.assertEqual(self.pack_plan(src)["prototype"], proto)
+        err = self.install(src)
+        self.assertIn(f"gói {PACK}/prototype: chạy `pnpm prototype` (mã ở prototype/)", err)
+        self.assertEqual(self.read("prototype/server.ts"), "// giả lập\n")
+        # nâng bản: starter là của dự án, không chép lại → không báo lệnh (dự án có thể đã đổi/xoá prototype)
+        self.assertEqual(self.pack_plan(src)["prototype"], proto)
+        self.assertNotIn("/prototype:", self.install(src, "p2"))
+
+    def test_unsupported_shows_reason_in_any_mode(self) -> None:
+        proto = {"supported": False, "reason": "site tĩnh"}
+        src = self.proto_src("khung-khong-proto", proto)
+        write_tree(self.target, {"package.json": "{}\n"})  # brownfield vẫn báo lý do
+        self.assertEqual(self.pack_plan(src)["prototype"], proto)
+        self.assertIn(f"gói {PACK}/prototype: không hỗ trợ — site tĩnh", self.install(src))
+
+    def test_absent_key_keeps_old_plan_shape(self) -> None:
+        self.assertNotIn("prototype", self.pack_plan(self.v1))
+        self.assertNotIn("/prototype:", self.install(self.v1))
+        self.assertIsNone(install.prototype_dir_problem(self.v1, pack_doc()))
+
+
 class PackYamlTest(unittest.TestCase):
     def test_set_keys_keeps_crlf_and_replaces_whole_line(self) -> None:
         text = 'a: 1\r\nlint: "cũ" # chú thích\r\nlintx: y\r\n'
@@ -499,6 +530,44 @@ class PackArgsTest(PackBase):
         broken = make_src(self.tmp, "khung-json-hong")
         (broken / install.PACKS_DIR / PACK / "pack.json").write_text("{", encoding="utf-8")
         self.assert_rejected(broken, PACK, "pack.json không đọc được")
+
+    def test_invalid_prototype(self) -> None:
+        """T-5724 (D-873): lược đồ đóng của `prototype` — sai dạng thì từ chối cả gói, trước khi ghi gì."""
+        ok = {"supported": True, "command": "pnpm prototype", "path": "starter/prototype"}
+        shape = "prototype phải là object có `supported` là true/false"
+        cases: list[tuple[Any, str]] = [
+            ([], shape),
+            ({"supported": 1, "command": "x", "path": "starter/prototype"}, shape),
+            ({"supported": "true", "reason": "x"}, shape),
+            ({"reason": "x"}, shape),
+            (
+                {"supported": True, "command": "x"},
+                "prototype (supported: true) cần đúng các khoá command, path, supported",
+            ),
+            ({**ok, "reason": "x"}, "cần đúng các khoá command, path, supported"),
+            (
+                {"supported": False, "reason": "x", "command": "y"},
+                "(supported: false) cần đúng các khoá reason, supported",
+            ),
+            ({"supported": False}, "cần đúng các khoá reason, supported"),
+            *(({"supported": False, "reason": r}, "prototype.reason phải là chuỗi không rỗng") for r in ("", "  ", 1)),
+            *(({**ok, "command": c}, "prototype.command phải là lệnh một dòng") for c in ("", " ", 1, "a\nb", 'a"b')),
+            *(
+                ({**ok, "path": p}, "prototype.path")
+                for p in ("", 1, "/abs", "../x", "starter/../x", "starter", "starter/", "starter/./x", "managed/x")
+            ),
+            ({**ok, "path": "starter/a b"}, "phải là đường tương đối dưới starter/"),
+            ({**ok, "path": "starter/khong-co"}, "prototype.path 'starter/khong-co' không phải thư mục trong gói"),
+            ({**ok, "path": "starter/src/app.ts"}, "không phải thư mục trong gói"),  # tệp, không phải thư mục
+            ({**ok, "path": "starter/lien-ket"}, "không phải thư mục trong gói"),  # symlink thoát khỏi gói
+        ]
+        outside = self.tmp / "ngoai"
+        outside.mkdir()
+        for i, (proto, reason) in enumerate(cases):
+            with self.subTest(proto=proto):
+                src = make_src(self.tmp, f"khung-proto-{i}", doc=pack_doc(prototype=proto))
+                (src / install.PACKS_DIR / PACK / "starter" / "lien-ket").symlink_to(outside, target_is_directory=True)
+                self.assert_rejected(src, PACK, reason)
 
     def test_plan_without_pack_has_no_pack_key(self) -> None:
         plan = self.plan(self.v1)

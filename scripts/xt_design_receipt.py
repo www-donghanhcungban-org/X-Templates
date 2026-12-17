@@ -8,8 +8,17 @@ Khoá: `schema`, `kind` (cố định `prototype`), `source` {`head`, `dirty`}, 
 `sample_data` {`version`, `sha256`}, `environment` {`os`, `runner`}, `browser` {`name`, `version`}, `widths`,
 `started`, `evidence` [{`path`, `sha256`}].
 
-Lệnh: `build` (ghi JSON ra stdout hoặc `--out`), `check <receipt.json> --root <dir>`.
-Exit code: 0 = hợp lệ, 1 = receipt sai hoặc lệch tệp thật, 2 = lỗi dùng (tham số, tệp không đọc được).
+Kiểm lệch (T-5731, F-157, D-872): `check_drift` băm SHA-256 từng tệp khai ở `sources` của manifest prototype đã duyệt
+(dạng `{"đường/dẫn": "<sha256>"}`, do `pack_prototype.py --evidence` ghi) và so với mã giao diện hiện tại. Ảnh chụp
+KHÔNG làm cổng (kết quả so ảnh khác nhau theo hệ điều hành và trình duyệt); ảnh chỉ nằm trong receipt làm bằng chứng
+cho người xem. Hạn chế: chỉ phủ các tệp `sources` khai; không bắt lệch do phụ thuộc hay CSS sinh lúc dựng.
+`sources` thiếu hoặc rỗng là lỗi, không phải "không lệch". Lệch có chủ ý thì phải trình lại để duyệt
+(stage design-submit); mô-đun này không ghi lời duyệt.
+
+Lệnh: `build` (ghi JSON ra stdout hoặc `--out`), `check <receipt.json> --root <dir> [--drift]`
+(`--drift`: kiểm thêm lệch nguồn theo manifest mà receipt trỏ tới), `drift <manifest.json> --root <dir>`.
+Exit code: 0 = hợp lệ/không lệch, 1 = receipt sai, lệch tệp thật hoặc lệch nguồn, 2 = lỗi dùng (tham số, tệp không
+đọc được).
 """
 
 from __future__ import annotations
@@ -273,6 +282,49 @@ def check_files(root: Path, doc: object) -> list[str]:
     return errors
 
 
+DRIFT_RESUBMIT = "phải trình lại để duyệt (stage design-submit) nếu thay đổi có chủ ý"
+DRIFT_LIMIT = (
+    "hạn chế: chỉ phủ các tệp `sources` khai trong manifest; không bắt lệch do phụ thuộc hay CSS sinh lúc dựng; "
+    "ảnh chụp không làm cổng (D-872)"
+)
+
+
+def _manifest_sources(manifest_doc: object) -> tuple[dict[str, str], list[str]]:
+    """(`sources`, lỗi dạng): `sources` phải là đối tượng {đường dẫn tương đối: SHA-256} không rỗng."""
+    if not isinstance(manifest_doc, dict):
+        return {}, ["manifest: phải là đối tượng JSON"]
+    if "sources" not in manifest_doc:
+        return {}, ["manifest: thiếu khoá `sources`, không có gì để đối chiếu (không coi là không lệch)"]
+    sources = manifest_doc["sources"]
+    if not isinstance(sources, dict) or not sources:
+        return {}, [
+            "manifest.sources: phải là đối tượng {đường dẫn: SHA-256} không rỗng (rỗng không coi là không lệch)"
+        ]
+    errors: list[str] = []
+    for rel, approved in sources.items():
+        where = f"manifest.sources[`{rel}`]"
+        errors += _path(rel, where) + _sha(approved, where)
+    return sources, errors
+
+
+def check_drift(root: Path, manifest_doc: object) -> list[str]:
+    """Lệch giữa tệp hiện tại dưới `root` và SHA-256 ở `sources` của manifest đã duyệt (D-872); rỗng = không lệch.
+
+    Chỉ băm nguồn, không so ảnh. Hạn chế: chỉ phủ các tệp `sources` khai; không bắt lệch do phụ thuộc hay CSS sinh
+    lúc dựng. Tệp thiếu, symlink hay đường dẫn thoát root đều là lỗi. Không ghi lời duyệt.
+    """
+    sources, errors = _manifest_sources(manifest_doc)
+    if errors:
+        return errors
+    for rel, approved in sorted(sources.items()):
+        current, problem = _digest_of(root, rel)
+        if problem:
+            errors.append(f"sources: `{rel}` {problem} (SHA đã duyệt {approved}); {DRIFT_RESUBMIT}")
+        elif current != approved:
+            errors.append(f"sources: `{rel}` lệch (SHA đã duyệt {approved}, SHA hiện tại {current}); {DRIFT_RESUBMIT}")
+    return errors
+
+
 def _now() -> str:
     return datetime.now(UTC).strftime(STARTED_FORMAT)
 
@@ -305,6 +357,10 @@ def _parser() -> argparse.ArgumentParser:
     check_cmd = sub.add_parser("check", help="kiểm receipt và đối chiếu tệp thật")
     check_cmd.add_argument("receipt", type=Path)
     check_cmd.add_argument("--root", type=Path, default=Path("."), help="gốc dự án (mặc định: .)")
+    check_cmd.add_argument("--drift", action="store_true", help="kiểm thêm lệch nguồn theo manifest receipt trỏ tới")
+    drift_cmd = sub.add_parser("drift", help="kiểm lệch mã giao diện so với `sources` của manifest đã duyệt (D-872)")
+    drift_cmd.add_argument("manifest", type=Path)
+    drift_cmd.add_argument("--root", type=Path, default=Path("."), help="gốc dự án (mặc định: .)")
     return parser
 
 
@@ -357,19 +413,54 @@ def _run_build(args: argparse.Namespace) -> int:
     return 0
 
 
-def _run_check(args: argparse.Namespace) -> int:
-    if not args.root.is_dir():
-        print(f"lỗi: root không phải thư mục: {args.root}", file=sys.stderr)
-        return 2
+class _UsageError(Exception):
+    """Lỗi dùng (exit 2): root không phải thư mục, tệp JSON không đọc được."""
+
+
+def _load_json(path: Path, label: str) -> object:
     try:
-        doc = json.loads(args.receipt.read_text(encoding="utf-8"))
+        return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        print(f"lỗi: không đọc được receipt {args.receipt}: {exc}", file=sys.stderr)
-        return 2
-    errors = check_files(args.root, doc)
+        raise _UsageError(f"không đọc được {label} {path}: {exc}") from None
+
+
+def _require_root(root: Path) -> None:
+    if not root.is_dir():
+        raise _UsageError(f"root không phải thư mục: {root}")
+
+
+def _report(errors: list[str]) -> int:
     for line in errors:
         print(f"lỗi: {line}", file=sys.stderr)
     return 1 if errors else 0
+
+
+def _drift_report(root: Path, manifest: Path) -> int:
+    errors = check_drift(root, _load_json(manifest, "manifest"))
+    print(DRIFT_LIMIT, file=sys.stderr)
+    return _report(errors)
+
+
+def _run_check(args: argparse.Namespace) -> int:
+    _require_root(args.root)
+    doc = _load_json(args.receipt, "receipt")
+    errors = check_files(args.root, doc)
+    if errors or not args.drift:
+        return _report(errors)
+    assert isinstance(doc, dict)
+    return _drift_report(args.root, args.root / doc["manifest"]["path"])
+
+
+def _run_drift(args: argparse.Namespace) -> int:
+    _require_root(args.root)
+    return _drift_report(args.root, args.manifest)
+
+
+COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
+    "build": _run_build,
+    "check": _run_check,
+    "drift": _run_drift,
+}
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -377,7 +468,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         args = _parser().parse_args(argv)
     except SystemExit as exc:
         return exc.code if isinstance(exc.code, int) else 2
-    return _run_build(args) if args.command == "build" else _run_check(args)
+    try:
+        return COMMANDS[args.command](args)
+    except _UsageError as exc:
+        print(f"lỗi: {exc}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

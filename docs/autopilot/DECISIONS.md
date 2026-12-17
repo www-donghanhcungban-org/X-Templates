@@ -2859,3 +2859,17 @@
 - Chọn: Receipt riêng cho prototype (T-5710), dạng khác receipt triển khai, không đi qua sổ DEPLOYS
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng, an toàn): receipt triển khai là sự kiện đẩy artifact lên một môi trường kèm smoke, rollback và served_digest, còn prototype không triển khai; validator đóng chặt (_deploy_subject_ok đòi đúng head/content/digest, artifact đúng path/sha256) và nằm trong vùng cổng cứng của deploy, mở rộng là nới cổng và để một prototype trông như một lần triển khai, trái nguyên tắc bốn loại bằng chứng không thay nhau (ADR-0168). Thiếu hẳn trường cần cho prototype: loại bản, phiên bản dữ liệu mẫu, trình duyệt, bề rộng, digest manifest. Tiêu chí 2 (đường lùi): thêm một sổ/dạng mới không đụng receipt cũ nên bỏ đi không ảnh hưởng triển khai.
 - Đường lùi: Bỏ receipt riêng, dùng bằng chứng nghiệm thu và DESIGN-BASELINE.md; receipt triển khai không đổi
+
+### D-872 · 2026-12-17T11:12:13+00:00 · Kiểm lệch mã giao diện hiện tại so với manifest prototype đã duyệt (F-157, T-5731): băm tệp nguồn, so ảnh, hay cả hai?
+
+- Phương án: (1) Băm tệp nguồn liệt kê ở sources của manifest (SHA-256), ảnh chỉ để người xem · (2) So ảnh chụp với ảnh đã duyệt · (3) Cả hai, lệch ở một trong hai là đỏ
+- Chọn: Băm tệp nguồn liệt kê ở sources của manifest (SHA-256), ảnh chỉ để người xem
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng, an toàn): băm nguồn là tất định và cùng kết quả ở mọi máy; nghiên cứu mục 3 (Playwright test-snapshots) ghi kết quả so ảnh khác nhau theo hệ điều hành và trình duyệt nên so ảnh sinh báo lệch giả và làm cổng ồn, người ta sẽ quen bỏ qua. Ảnh vẫn nằm trong receipt (digest) làm bằng chứng cho người duyệt xem, không làm cổng. Tiêu chí 3: đơn giản, test được bằng mutation một byte. Hạn chế nêu rõ: băm nguồn không bắt lệch do phụ thuộc hay CSS sinh ra lúc dựng; chỉ phủ các tệp sources khai.
+- Đường lùi: Thêm so ảnh làm chế độ cảnh báo (không đỏ) ở PR riêng nếu có số đo báo lệch giả thấp; bỏ kiểm lệch thì receipt vẫn giữ digest manifest
+
+### D-873 · 2026-12-17T11:16:33+00:00 · Gói ngoài web-api-ts theo hợp đồng prototype thế nào (T-5724): chỉ ghi tài liệu, hay thêm khai báo máy đọc được ở pack.json?
+
+- Phương án: (1) Chỉ ghi ma trận áp dụng vào packs/README.md · (2) Khoá tùy chọn prototype ở pack.json, installer kiểm lược đồ và hiện ở --plan, test đối chiếu với starter/package.json, mục lục có cột Prototype
+- Chọn: Khoá tùy chọn prototype ở pack.json, installer kiểm lược đồ và hiện ở --plan, test đối chiếu với starter/package.json, mục lục có cột Prototype
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 và 3: tài liệu chép tay sẽ lệch khỏi mã; khai báo máy đọc được cho test đối chiếu lệnh prototype với scripts thật của starter và với thư mục prototype. Gói site-cms-ts khai không hỗ trợ kèm lý do (site tĩnh, nội dung nằm trong git, phần đăng nhập CMS cần proxy OAuth và khoá thật nên không giả lập): không dựng prototype giả cho gói không có backend để mô phỏng, và không chạy pnpm install trong framework/templates (đã làm hỏng cổng validate). Khoá là tùy chọn nên gói cũ vẫn cài được.
+- Đường lùi: Gỡ khoá prototype khỏi hai pack.json và khỏi bộ kiểm lược đồ của install.py; khoá tùy chọn nên không ảnh hưởng gói đã cài; mục lục trở lại bảng cũ

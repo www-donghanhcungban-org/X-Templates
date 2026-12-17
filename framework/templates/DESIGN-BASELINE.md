@@ -68,6 +68,20 @@ Phép chưa chạy ghi `Not tested` kèm lý do.
 ## 7. Điểm cần người duyệt quyết
 
 - <...>
+
+## 8. Nhận xét của người duyệt và cách xử lý
+
+Sổ không có trạng thái "từ chối" (chỉ `none`, `awaiting_approval`, `approved`). Người duyệt yêu cầu sửa bằng cách **không** chạy lệnh duyệt và gửi nhận xét qua kênh đã ghi ở `--note`. Mỗi nhận xét thành một hàng dưới đây, nguyên văn, và có đúng một đầu ra có mã. Nhận xét chưa có hàng hoặc hàng còn `Mở` thì không trình lại.
+
+| # | Nhận xét (nguyên văn) | Kênh · ngày · người | Trạng thái | Đầu ra có mã | Ghi chú |
+|---|---|---|---|---|---|
+| 1 | <...> | <kênh · YYYY-MM-DD · tên> | <Yêu cầu sửa / Đã sửa / Quyết không làm / Hỏi lại> | <T-NNN hoặc D-NNN> | <bản trình sau đã sửa ở đâu> |
+
+- **Yêu cầu sửa:** mở task giao diện `(design: prototype; sau: <ID-task-prototype>)` trong PLAN, ghi mã `T-NNN` vào cột đầu ra. Chạy `stage design-reopen --reason "<tóm tắt>"` nếu sổ còn `awaiting_approval`, sửa, kiểm lại bằng trình duyệt, cập nhật mục 6 rồi trình lại.
+- **Quyết không làm hoặc đổi phạm vi:** ghi `xt.py loop decide …` để có `D-NNN` (kèm dữ kiện và phương án đường lùi), ghi mã vào cột đầu ra. Không bỏ nhận xét chỉ vì khó làm.
+- **Hỏi lại:** nhận xét mơ hồ thì ghi câu hỏi vào cột ghi chú và gửi lại người duyệt; không đoán ý rồi trình lại.
+- **Im lặng, mở địa chỉ, biểu tượng cảm xúc:** không phải duyệt và không phải nhận xét; không tạo hàng.
+- Sửa mục này sau khi trình hoặc duyệt cũng là đổi tệp bằng chứng: máy khoá lại và phải trình lại (ADR-0107).
 ```
 
 Ảnh và bản ghi thao tác chỉ chứa dữ liệu tổng hợp: không thông tin cá nhân, bí mật hay mã phiên. Tệp nằm ngoài Git thì ghi nơi lưu, SHA-256 và hạn giữ; không ghi thông tin đăng nhập vào đây.

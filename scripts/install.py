@@ -2038,10 +2038,11 @@ def report_codex_extras(extras: list[str]) -> bool:
 
 
 # Gói sản phẩm (`--pack <id>`, ADR-0068 lát B/C): `framework/templates/packs/<id>/` gồm `pack.json` (schema 1, `id` = tên
-# thư mục, owner, hạn hỗ trợ, compat, profile, control ID, khoá `xt_yaml`), `starter/` (mã khởi đầu — chỉ chép vào repo
-# SẠCH: chưa có `package.json` và manifest chưa ghi gói; copy-if-absent; sau lần đầu là của dự án: không cập nhật, không
-# băm) và `managed/` (file gói sở hữu — như harness: hash trong `files` của manifest; chưa sửa → cập nhật, đã sửa →
-# `.xtemplates-new`). Lùi bản = cài lại từ bản khung cũ: file managed còn đúng hash bản mới được đưa về bản cũ.
+# thư mục, owner, hạn hỗ trợ, compat, profile, control ID, khoá `xt_yaml`, tùy chọn `prototype`), `starter/` (mã khởi
+# đầu — chỉ chép vào repo SẠCH: chưa có `package.json` và manifest chưa ghi gói; copy-if-absent; sau lần đầu là của dự
+# án: không cập nhật, không băm) và `managed/` (file gói sở hữu — như harness: hash trong `files` của manifest; chưa
+# sửa → cập nhật, đã sửa → `.xtemplates-new`). Lùi bản = cài lại từ bản khung cũ: file managed còn đúng hash bản mới
+# được đưa về bản cũ.
 PACKS_DIR = Path("framework") / "templates" / "packs"
 PACK_ID_RE = re.compile(r"[a-z0-9][a-z0-9-]*")  # tên thư mục gói — không `/`, `..`: không đọc ra ngoài packs/
 PACK_YAML_KEY_RE = re.compile(r"[A-Za-z_][\w-]*")  # khoá cấp 1 của xt.yaml (cùng dạng `YAML_KEY_RE`)
@@ -2082,7 +2083,52 @@ def pack_problem(pack_id: str, doc: object) -> str | None:
     keys = doc.get("xt_yaml")
     if not isinstance(keys, dict) or not all(_pack_yaml_pair(k, v) for k, v in keys.items()):
         return "xt_yaml phải là object {khoá cấp 1: lệnh một dòng}"
+    return prototype_problem(doc["prototype"]) if "prototype" in doc else None
+
+
+# Khoá tùy chọn `prototype` (T-5724, D-873): gói khai có prototype giả lập ở tầng mạng (ADR-0168) hay không. Lược đồ
+# đóng theo `supported`; vắng khoá = gói cũ, vẫn hợp lệ. Mã prototype là của starter (chép vào dự án, sau đó là của dự án).
+PROTOTYPE_KEYS: dict[bool, frozenset[str]] = {
+    True: frozenset({"supported", "command", "path"}),
+    False: frozenset({"supported", "reason"}),
+}
+PROTOTYPE_PATH_RE = re.compile(r"starter(?:/[\w.-]+)+", re.ASCII)
+
+
+def _prototype_path_ok(value: object) -> bool:
+    """Đường POSIX tương đối dưới `starter/` của gói: không tuyệt đối, không `.`/`..`, chỉ ký tự tên tệp an toàn."""
+    if not isinstance(value, str) or PROTOTYPE_PATH_RE.fullmatch(value) is None:
+        return False
+    return not {".", ".."} & set(value.split("/"))
+
+
+def prototype_problem(value: object) -> str | None:
+    """Lý do khoá `prototype` của `pack.json` sai (None nếu đúng): {supported: true, command, path} hoặc {supported:
+    false, reason} — không thừa, không thiếu khoá; `supported` là bool thật (`1`, `"true"` bị từ chối)."""
+    if not isinstance(value, dict) or not isinstance(value.get("supported"), bool):
+        return "prototype phải là object có `supported` là true/false"
+    keys = PROTOTYPE_KEYS[value["supported"]]
+    if set(value) != keys:
+        return f"prototype (supported: {str(value['supported']).lower()}) cần đúng các khoá {', '.join(sorted(keys))}"
+    if not value["supported"]:
+        reason = value["reason"]
+        return None if isinstance(reason, str) and reason.strip() else "prototype.reason phải là chuỗi không rỗng"
+    if not _pack_yaml_pair("command", value["command"]) or not value["command"].strip():
+        return "prototype.command phải là lệnh một dòng không rỗng"
+    if not _prototype_path_ok(value["path"]):
+        return f"prototype.path {value['path']!r} phải là đường tương đối dưới starter/ (không tuyệt đối, không ..)"
     return None
+
+
+def prototype_dir_problem(root: Path, doc: dict[str, Any]) -> str | None:
+    """`prototype.path` (đã qua `prototype_problem`) phải là thư mục có thật, không thoát khỏi gói qua symlink."""
+    proto = doc.get("prototype")
+    if not isinstance(proto, dict) or not proto["supported"]:
+        return None
+    path = root / proto["path"]
+    if path.is_dir() and path.resolve().is_relative_to(root.resolve()):
+        return None
+    return f"prototype.path {proto['path']!r} không phải thư mục trong gói"
 
 
 def load_pack(pack_id: str) -> dict[str, Any]:
@@ -2094,7 +2140,7 @@ def load_pack(pack_id: str) -> dict[str, Any]:
         doc = json.loads((root / "pack.json").read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise ValueError(f"{pack_id}/pack.json không đọc được ({exc})") from exc
-    problem = pack_problem(pack_id, doc)
+    problem = pack_problem(pack_id, doc) or prototype_dir_problem(root, doc)
     if problem:
         raise ValueError(f"{pack_id}/pack.json: {problem}")
     pack: dict[str, Any] = doc
@@ -2202,7 +2248,19 @@ def pack_plan(target: Path, pack: dict[str, Any]) -> dict[str, Any]:
         "starter": starter,
         "managed": managed,
         "xt_yaml": pack_yaml_plan(target, mode, dict(pack["xt_yaml"])),
+        # gói không khai `prototype` → không có khoá (kế hoạch của gói cũ giữ nguyên dạng)
+        **({"prototype": dict(pack["prototype"])} if "prototype" in pack else {}),
     }
+
+
+def log_pack_prototype(pid: str, mode: str, proto: object) -> None:
+    """Một dòng về prototype của gói: không hỗ trợ → lý do; có → lệnh chạy, chỉ khi starter vừa được chép (repo sạch)."""
+    if not isinstance(proto, dict):
+        return
+    if not proto["supported"]:
+        log(f"  gói {pid}/prototype: không hỗ trợ — {proto['reason']}")
+    elif mode == "fresh":
+        log(f"  gói {pid}/prototype: chạy `{proto['command']}` (mã ở {proto['path'].removeprefix('starter/')}/)")
 
 
 def _action_counts(actions: Counter[str]) -> str:
@@ -2344,6 +2402,7 @@ def install_pack(target: Path, pack: dict[str, Any], version: str) -> None:
     managed = install_pack_managed(target, pid, mode)
     record_pack(target, pid, {"version": version, "starter": starter, "managed": managed})
     install_pack_yaml(target, pid, mode, pack["xt_yaml"])
+    log_pack_prototype(pid, mode, pack.get("prototype"))
 
 
 def install_root_templates(
