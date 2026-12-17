@@ -4,7 +4,6 @@ import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, describe, expect, it } from "vitest";
 
-const starter = new URL("../", import.meta.url);
 const children: ReturnType<typeof spawn>[] = [];
 
 afterEach(async () => {
@@ -53,7 +52,8 @@ describe("frontend-only prototype server", () => {
       }
     }
     expect(health?.status).toBe(200);
-    await expect(health?.json()).resolves.toMatchObject({ status: "ok", mode: "prototype", data: "synthetic-local" });
+    if (!health) throw new Error("Prototype health endpoint chưa sẵn sàng");
+    await expect(health.json()).resolves.toMatchObject({ status: "ok", mode: "prototype", data: "synthetic-local" });
 
     const page = await fetch(`${origin}/?prototype=1`);
     expect(page.status).toBe(200);
