@@ -24,8 +24,8 @@ Ghi đường đã chọn và lý do vào PLAN hoặc D-NNN. Phương pháp đ�
 
 | Đường | Khi dùng |
 |---|---|
-| `design_first` | Sản phẩm mới có giao diện, MVP có trải nghiệm chính, làm lại lớn, hoặc hợp đồng đòi duyệt thiết kế |
-| `existing_design_system` | Thêm màn hoặc luồng vào sản phẩm đã có hệ thiết kế: dùng lại token và component |
+| `design_first` | **Mặc định cho mọi việc có giao diện không tầm thường** (ADR-0169, D-876): sản phẩm mới, tính năng thêm màn hoặc luồng, MVP, làm lại lớn, hoặc hợp đồng đòi duyệt thiết kế |
+| `existing_design_system` | Biến thể gọn của `design_first` (chế độ `lite`, phương pháp §10): thêm màn hoặc luồng vào sản phẩm đã có hệ thiết kế, không quá hai API mới, dùng lại token và component |
 | `fast_ui_change` | Sửa lỗi, nhãn, khoảng cách đã rõ phạm vi: sửa trực tiếp, kiểm hồi quy |
 | `non_ui` | API, CLI, thư viện, dữ liệu: không dựng prototype |
 | `uncertain` | Chưa rõ có giao diện hay không: ghi giả định hoặc hỏi một câu thiết yếu |

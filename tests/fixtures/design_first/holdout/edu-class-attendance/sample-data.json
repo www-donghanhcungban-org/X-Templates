@@ -1,0 +1,1129 @@
+{
+  "reference_time": "2026-12-10",
+  "class": "Lớp mẫu 7A",
+  "marks": [
+    "có mặt",
+    "vắng",
+    "trễ"
+  ],
+  "students": [
+    {
+      "id": "HS-01",
+      "name": "Học sinh Mẫu 01"
+    },
+    {
+      "id": "HS-02",
+      "name": "Học sinh Mẫu 02"
+    },
+    {
+      "id": "HS-03",
+      "name": "Học sinh Mẫu 03"
+    },
+    {
+      "id": "HS-04",
+      "name": "Học sinh Mẫu 04"
+    },
+    {
+      "id": "HS-05",
+      "name": "Học sinh Mẫu 05"
+    },
+    {
+      "id": "HS-06",
+      "name": "Học sinh Mẫu 06"
+    },
+    {
+      "id": "HS-07",
+      "name": "Học sinh Mẫu 07"
+    },
+    {
+      "id": "HS-08",
+      "name": "Học sinh Mẫu 08"
+    },
+    {
+      "id": "HS-09",
+      "name": "Học sinh Mẫu 09"
+    },
+    {
+      "id": "HS-10",
+      "name": "Học sinh Mẫu 10"
+    },
+    {
+      "id": "HS-11",
+      "name": "Học sinh Mẫu 11"
+    },
+    {
+      "id": "HS-12",
+      "name": "Học sinh Mẫu 12"
+    },
+    {
+      "id": "HS-13",
+      "name": "Học sinh Mẫu 13"
+    },
+    {
+      "id": "HS-14",
+      "name": "Học sinh Mẫu 14"
+    },
+    {
+      "id": "HS-15",
+      "name": "Học sinh Mẫu 15"
+    },
+    {
+      "id": "HS-16",
+      "name": "Học sinh Mẫu 16"
+    },
+    {
+      "id": "HS-17",
+      "name": "Học sinh Mẫu 17"
+    },
+    {
+      "id": "HS-18",
+      "name": "Học sinh Mẫu 18"
+    },
+    {
+      "id": "HS-19",
+      "name": "Học sinh Mẫu 19"
+    },
+    {
+      "id": "HS-20",
+      "name": "Học sinh Mẫu 20"
+    },
+    {
+      "id": "HS-21",
+      "name": "Học sinh Mẫu 21"
+    },
+    {
+      "id": "HS-22",
+      "name": "Học sinh Mẫu 22"
+    },
+    {
+      "id": "HS-23",
+      "name": "Học sinh Mẫu 23"
+    },
+    {
+      "id": "HS-24",
+      "name": "Học sinh Mẫu 24"
+    }
+  ],
+  "sessions": [
+    {
+      "id": "BH-01",
+      "date": "2026-12-08",
+      "records": [
+        {
+          "student": "HS-01",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-02",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-03",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-04",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-05",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-06",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-07",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-08",
+          "mark": "trễ"
+        },
+        {
+          "student": "HS-09",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-10",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-11",
+          "mark": "vắng"
+        },
+        {
+          "student": "HS-12",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-13",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-14",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-15",
+          "mark": "vắng"
+        },
+        {
+          "student": "HS-16",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-17",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-18",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-19",
+          "mark": "trễ"
+        },
+        {
+          "student": "HS-20",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-21",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-22",
+          "mark": "vắng"
+        },
+        {
+          "student": "HS-23",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-24",
+          "mark": "có mặt"
+        }
+      ]
+    },
+    {
+      "id": "BH-02",
+      "date": "2026-12-05",
+      "records": [
+        {
+          "student": "HS-01",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-02",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-03",
+          "mark": "trễ"
+        },
+        {
+          "student": "HS-04",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-05",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-06",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-07",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-08",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-09",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-10",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-11",
+          "mark": "vắng"
+        },
+        {
+          "student": "HS-12",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-13",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-14",
+          "mark": "trễ"
+        },
+        {
+          "student": "HS-15",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-16",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-17",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-18",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-19",
+          "mark": "vắng"
+        },
+        {
+          "student": "HS-20",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-21",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-22",
+          "mark": "vắng"
+        },
+        {
+          "student": "HS-23",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-24",
+          "mark": "có mặt"
+        }
+      ]
+    },
+    {
+      "id": "BH-03",
+      "date": "2026-12-02",
+      "records": [
+        {
+          "student": "HS-01",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-02",
+          "mark": "vắng"
+        },
+        {
+          "student": "HS-03",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-04",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-05",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-06",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-07",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-08",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-09",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-10",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-11",
+          "mark": "trễ"
+        },
+        {
+          "student": "HS-12",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-13",
+          "mark": "vắng"
+        },
+        {
+          "student": "HS-14",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-15",
+          "mark": "vắng"
+        },
+        {
+          "student": "HS-16",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-17",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-18",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-19",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-20",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-21",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-22",
+          "mark": "trễ"
+        },
+        {
+          "student": "HS-23",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-24",
+          "mark": "có mặt"
+        }
+      ]
+    },
+    {
+      "id": "BH-04",
+      "date": "2026-11-29",
+      "records": [
+        {
+          "student": "HS-01",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-02",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-03",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-04",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-05",
+          "mark": "vắng"
+        },
+        {
+          "student": "HS-06",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-07",
+          "mark": "vắng"
+        },
+        {
+          "student": "HS-08",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-09",
+          "mark": "trễ"
+        },
+        {
+          "student": "HS-10",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-11",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-12",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-13",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-14",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-15",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-16",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-17",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-18",
+          "mark": "vắng"
+        },
+        {
+          "student": "HS-19",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-20",
+          "mark": "trễ"
+        },
+        {
+          "student": "HS-21",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-22",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-23",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-24",
+          "mark": "có mặt"
+        }
+      ]
+    },
+    {
+      "id": "BH-05",
+      "date": "2026-11-26",
+      "records": [
+        {
+          "student": "HS-01",
+          "mark": "vắng"
+        },
+        {
+          "student": "HS-02",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-03",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-04",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-05",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-06",
+          "mark": "trễ"
+        },
+        {
+          "student": "HS-07",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-08",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-09",
+          "mark": "vắng"
+        },
+        {
+          "student": "HS-10",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-11",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-12",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-13",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-14",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-15",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-16",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-17",
+          "mark": "trễ"
+        },
+        {
+          "student": "HS-18",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-19",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-20",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-21",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-22",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-23",
+          "mark": "vắng"
+        },
+        {
+          "student": "HS-24",
+          "mark": "có mặt"
+        }
+      ]
+    },
+    {
+      "id": "BH-06",
+      "date": "2026-11-23",
+      "records": [
+        {
+          "student": "HS-01",
+          "mark": "trễ"
+        },
+        {
+          "student": "HS-02",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-03",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-04",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-05",
+          "mark": "vắng"
+        },
+        {
+          "student": "HS-06",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-07",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-08",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-09",
+          "mark": "vắng"
+        },
+        {
+          "student": "HS-10",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-11",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-12",
+          "mark": "trễ"
+        },
+        {
+          "student": "HS-13",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-14",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-15",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-16",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-17",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-18",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-19",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-20",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-21",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-22",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-23",
+          "mark": "trễ"
+        },
+        {
+          "student": "HS-24",
+          "mark": "có mặt"
+        }
+      ]
+    },
+    {
+      "id": "BH-07",
+      "date": "2026-11-20",
+      "records": [
+        {
+          "student": "HS-01",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-02",
+          "mark": "trễ"
+        },
+        {
+          "student": "HS-03",
+          "mark": "vắng"
+        },
+        {
+          "student": "HS-04",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-05",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-06",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-07",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-08",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-09",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-10",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-11",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-12",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-13",
+          "mark": "trễ"
+        },
+        {
+          "student": "HS-14",
+          "mark": "vắng"
+        },
+        {
+          "student": "HS-15",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-16",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-17",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-18",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-19",
+          "mark": "vắng"
+        },
+        {
+          "student": "HS-20",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-21",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-22",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-23",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-24",
+          "mark": "trễ"
+        }
+      ]
+    },
+    {
+      "id": "BH-08",
+      "date": "2026-11-17",
+      "records": [
+        {
+          "student": "HS-01",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-02",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-03",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-04",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-05",
+          "mark": "trễ"
+        },
+        {
+          "student": "HS-06",
+          "mark": "vắng"
+        },
+        {
+          "student": "HS-07",
+          "mark": "vắng"
+        },
+        {
+          "student": "HS-08",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-09",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-10",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-11",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-12",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-13",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-14",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-15",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-16",
+          "mark": "trễ"
+        },
+        {
+          "student": "HS-17",
+          "mark": "vắng"
+        },
+        {
+          "student": "HS-18",
+          "mark": "vắng"
+        },
+        {
+          "student": "HS-19",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-20",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-21",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-22",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-23",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-24",
+          "mark": "có mặt"
+        }
+      ]
+    },
+    {
+      "id": "BH-09",
+      "date": "2026-11-14",
+      "records": [
+        {
+          "student": "HS-01",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-02",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-03",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-04",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-05",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-06",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-07",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-08",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-09",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-10",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-11",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-12",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-13",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-14",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-15",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-16",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-17",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-18",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-19",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-20",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-21",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-22",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-23",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-24",
+          "mark": "có mặt"
+        }
+      ]
+    },
+    {
+      "id": "BH-10",
+      "date": "2026-11-11",
+      "records": [
+        {
+          "student": "HS-01",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-02",
+          "mark": "vắng"
+        },
+        {
+          "student": "HS-03",
+          "mark": "vắng"
+        },
+        {
+          "student": "HS-04",
+          "mark": "trễ"
+        },
+        {
+          "student": "HS-05",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-06",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-07",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-08",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-09",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-10",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-11",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-12",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-13",
+          "mark": "vắng"
+        },
+        {
+          "student": "HS-14",
+          "mark": "vắng"
+        },
+        {
+          "student": "HS-15",
+          "mark": "trễ"
+        },
+        {
+          "student": "HS-16",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-17",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-18",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-19",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-20",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-21",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-22",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-23",
+          "mark": "có mặt"
+        },
+        {
+          "student": "HS-24",
+          "mark": "có mặt"
+        }
+      ]
+    }
+  ]
+}

@@ -18,8 +18,8 @@ Ngoài phạm vi: thay G0–G8; duyệt thay người; coi prototype là bằng 
 
 | Đường | Khi dùng |
 |---|---|
-| `design_first` | Sản phẩm mới có giao diện, MVP có trải nghiệm chính, làm lại lớn, hợp đồng đòi duyệt |
-| `existing_design_system` | Thêm màn hoặc luồng vào sản phẩm đã có hệ thiết kế |
+| `design_first` | **Mặc định** cho mọi việc có giao diện không tầm thường: sản phẩm mới, thêm màn hoặc luồng, MVP, làm lại lớn, hợp đồng đòi duyệt (ADR-0169) |
+| `existing_design_system` | Biến thể gọn của `design_first` (chế độ `lite`): thêm màn hoặc luồng vào sản phẩm đã có hệ thiết kế, không quá hai API mới |
 | `fast_ui_change` | Sửa lỗi hoặc điều chỉnh cục bộ |
 | `non_ui` | API, CLI, thư viện, dữ liệu |
 | `uncertain` | Chưa đủ dữ kiện |

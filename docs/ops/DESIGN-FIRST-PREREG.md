@@ -23,10 +23,34 @@ Mỗi cặp có thêm một **yêu cầu đổi giữa chừng**: sau khi bản 
 | E3 Chi phí đổi giữa chừng | Chi phí đổi của B′ / A ≤ **0,75** |
 | E4 Dấu chân | Dòng thêm vào mã sản phẩm của B′ / A ≤ **1,15**, và **0** tệp giả lập prototype nằm trên đường chạy thật chưa cô lập |
 | E5 Không hồi quy chức năng | Mọi bản dựng đạt **5/5** tác vụ ở cả hai bề rộng |
+| E6 Thị giác và chuyển động | Điểm thị giác (thang 25, mục 3a) B′ − A ≥ **+1**, và B′ ≥ A ở ít nhất **2/3** số cặp |
 
-**Được khai "Design-First hiệu quả" khi:** E1 **và** (E2 **hoặc** E3) **và** E4 **và** E5. Nếu không đạt, báo cáo ghi "chưa chứng minh" kèm tiêu chí nào trượt; không hạ ngưỡng, không bỏ cặp, không đổi cách chấm sau khi thấy số.
+**Được khai "Design-First hiệu quả" khi:** E1 **và** E6 **và** (E2 **hoặc** E3) **và** E4 **và** E5. Nếu không đạt, báo cáo ghi "chưa chứng minh" kèm tiêu chí nào trượt; không hạ ngưỡng, không bỏ cặp, không đổi cách chấm sau khi thấy số.
 
 **Điều kiện lùi mặc định (đề xuất lùi, chủ quyết):** B′ kém A từ **3 điểm** trở lên ở trung bình, hoặc chi phí B′ / A > **1,5**, hoặc E5 hỏng ở ít nhất một cặp. Khi chạm một điều kiện, ghi D-NNN đề xuất đưa `design_first` về tuỳ chọn (đường lùi của D-876).
+
+### 3a. Chấm thị giác và chuyển động (bổ sung 2026-12-17, D-878, trước lượt đo đầu tiên của vòng 2)
+
+Vòng 1 chỉ chụp một ảnh tĩnh mỗi bề rộng và không bắt người chấm xem ảnh hay chấm chuyển động, nên điểm UX của vòng 1
+nghiêng về chức năng và cấu trúc. Vòng 2 chấm thêm phần nhìn, tách khỏi điểm E1, bằng bộ chụp
+`docs/ops/design-first-bench/capture.py`: ảnh cả trang từng trạng thái ở 390 và 1280 px, chùm khung hình lúc mở trang
+và sau thao tác chính, video cả phiên, và một lượt chạy lại với `prefers-reduced-motion: reduce`.
+
+Người chấm thị giác là một agent độc lập với người chấm E1, **phải mở và xem ảnh, khung hình** (không chỉ đọc tóm tắt
+`capture.json`), không biết nhánh. Mỗi mục một điểm nguyên 1–5 cho mỗi bản, kèm một câu lý do nêu tên tệp ảnh:
+
+| Mục | Hỏi |
+|---|---|
+| a Thứ bậc và đọc nhanh | Mắt tới ngay điều quan trọng nhất; chữ, khoảng cách và nhóm thông tin rõ |
+| b Nhất quán | Cùng một ngôn ngữ thị giác giữa các màn và với phần sản phẩm đã có (nếu có) |
+| c Trạng thái | Rỗng, lỗi, đang tải và chọn/nhập nhìn ra ngay, không phải đoán |
+| d Chuyển động | Có mục đích, không giật, không che nội dung; `tôn trọng giảm chuyển động` trong `capture.json` |
+| e Lỗi hiển thị | Không cắt chữ, chồng lấp, tràn ngang hay nhảy bố cục ở cả hai bề rộng |
+
+Điểm thị giác = tổng năm mục, tối đa 25. Bản không có chuyển động nào để xem được chấm mục d theo việc nó không cần
+chuyển động ở chỗ người dùng cần phản hồi (trạng thái đang tải, thao tác ghi); không phạt một bản chỉ vì ít hoạt ảnh.
+Hạn chế đã biết: khung hình chụp ở các mốc 0–1000 ms và video là xấp xỉ của chuyển động thật; người chấm không thấy
+độ mượt ở tần số quét thật. Báo cáo ghi điều này và không khai chất lượng chuyển động hơn điều ảnh cho thấy.
 
 ## 4. Quy tắc giữ phép đo sạch
 

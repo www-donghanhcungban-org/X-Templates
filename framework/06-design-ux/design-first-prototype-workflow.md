@@ -24,8 +24,8 @@ mọi thay đổi.
 
 | Đường | Khi dùng | Cách đi |
 |---|---|---|
-| `design_first` | Sản phẩm mới có giao diện, MVP có trải nghiệm chính, làm lại lớn, hoặc hợp đồng đòi duyệt thiết kế | Trọn tài liệu này |
-| `existing_design_system` | Thêm màn hoặc luồng vào sản phẩm đã có hệ thiết kế | Kiểm kê và dùng lại token, component; brief gọn; một lát UI; kiểm |
+| `design_first` | **Mặc định cho mọi việc có giao diện không tầm thường:** sản phẩm mới, tính năng thêm màn hoặc luồng, MVP, làm lại lớn, hoặc hợp đồng đòi duyệt thiết kế | Trọn tài liệu này |
+| `existing_design_system` | Biến thể gọn của `design_first`: thêm màn hoặc luồng vào sản phẩm đã có hệ thiết kế, không quá hai API mới | Chế độ gọn ([§10](#10-chế-độ-gọn-và-chặn-mở-rộng-phạm-vi)): kiểm kê và dùng lại token, component; brief gọn; prototype chạy được; kiểm |
 | `fast_ui_change` | Sửa lỗi, nhãn, khoảng cách đã rõ phạm vi | Sửa trực tiếp; kiểm hồi quy vùng ảnh hưởng |
 | `non_ui` | API, CLI, thư viện, đường ống dữ liệu | SPEC và hợp đồng; không dựng prototype |
 | `uncertain` | Chưa đủ dữ kiện để biết có giao diện hay không | Ghi giả định; tìm hiểu ngắn hoặc hỏi một câu thiết yếu |

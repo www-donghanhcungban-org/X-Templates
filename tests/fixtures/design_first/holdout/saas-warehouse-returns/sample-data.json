@@ -1,0 +1,334 @@
+{
+  "reference_time": "2026-12-10",
+  "reasons": [
+    "lỗi sản phẩm",
+    "giao sai hàng",
+    "khách đổi ý",
+    "hư hỏng khi vận chuyển"
+  ],
+  "statuses": [
+    "chờ kiểm",
+    "hoàn kho",
+    "huỷ"
+  ],
+  "returns": [
+    {
+      "id": "RET-001",
+      "sku": "SKU-08",
+      "product": "Sản phẩm mẫu 8",
+      "qty": 2,
+      "reason": "hư hỏng khi vận chuyển",
+      "received_on": "2026-12-05",
+      "status": "chờ kiểm",
+      "history": [
+        {
+          "on": "2026-12-05",
+          "status": "chờ kiểm",
+          "note": "Nhận hàng trả về"
+        }
+      ]
+    },
+    {
+      "id": "RET-002",
+      "sku": "SKU-06",
+      "product": "Sản phẩm mẫu 6",
+      "qty": 3,
+      "reason": "khách đổi ý",
+      "received_on": "2026-11-30",
+      "status": "chờ kiểm",
+      "history": [
+        {
+          "on": "2026-11-30",
+          "status": "chờ kiểm",
+          "note": "Nhận hàng trả về"
+        }
+      ]
+    },
+    {
+      "id": "RET-003",
+      "sku": "SKU-04",
+      "product": "Sản phẩm mẫu 4",
+      "qty": 4,
+      "reason": "giao sai hàng",
+      "received_on": "2026-12-05",
+      "status": "huỷ",
+      "history": [
+        {
+          "on": "2026-12-05",
+          "status": "chờ kiểm",
+          "note": "Nhận hàng trả về"
+        },
+        {
+          "on": "2026-12-06",
+          "status": "huỷ",
+          "note": "Đã kiểm, không dùng được"
+        }
+      ]
+    },
+    {
+      "id": "RET-004",
+      "sku": "SKU-02",
+      "product": "Sản phẩm mẫu 2",
+      "qty": 1,
+      "reason": "lỗi sản phẩm",
+      "received_on": "2026-12-01",
+      "status": "chờ kiểm",
+      "history": [
+        {
+          "on": "2026-12-01",
+          "status": "chờ kiểm",
+          "note": "Nhận hàng trả về"
+        }
+      ]
+    },
+    {
+      "id": "RET-005",
+      "sku": "SKU-09",
+      "product": "Sản phẩm mẫu 9",
+      "qty": 2,
+      "reason": "hư hỏng khi vận chuyển",
+      "received_on": "2026-12-07",
+      "status": "chờ kiểm",
+      "history": [
+        {
+          "on": "2026-12-07",
+          "status": "chờ kiểm",
+          "note": "Nhận hàng trả về"
+        }
+      ]
+    },
+    {
+      "id": "RET-006",
+      "sku": "SKU-07",
+      "product": "Sản phẩm mẫu 7",
+      "qty": 3,
+      "reason": "khách đổi ý",
+      "received_on": "2026-12-01",
+      "status": "hoàn kho",
+      "history": [
+        {
+          "on": "2026-12-01",
+          "status": "chờ kiểm",
+          "note": "Nhận hàng trả về"
+        },
+        {
+          "on": "2026-12-02",
+          "status": "hoàn kho",
+          "note": "Đã kiểm, hàng dùng được"
+        }
+      ]
+    },
+    {
+      "id": "RET-007",
+      "sku": "SKU-05",
+      "product": "Sản phẩm mẫu 5",
+      "qty": 4,
+      "reason": "giao sai hàng",
+      "received_on": "2026-12-08",
+      "status": "chờ kiểm",
+      "history": [
+        {
+          "on": "2026-12-08",
+          "status": "chờ kiểm",
+          "note": "Nhận hàng trả về"
+        }
+      ]
+    },
+    {
+      "id": "RET-008",
+      "sku": "SKU-03",
+      "product": "Sản phẩm mẫu 3",
+      "qty": 1,
+      "reason": "lỗi sản phẩm",
+      "received_on": "2026-12-03",
+      "status": "chờ kiểm",
+      "history": [
+        {
+          "on": "2026-12-03",
+          "status": "chờ kiểm",
+          "note": "Nhận hàng trả về"
+        }
+      ]
+    },
+    {
+      "id": "RET-009",
+      "sku": "SKU-01",
+      "product": "Sản phẩm mẫu 1",
+      "qty": 2,
+      "reason": "hư hỏng khi vận chuyển",
+      "received_on": "2026-12-08",
+      "status": "huỷ",
+      "history": [
+        {
+          "on": "2026-12-08",
+          "status": "chờ kiểm",
+          "note": "Nhận hàng trả về"
+        },
+        {
+          "on": "2026-12-09",
+          "status": "huỷ",
+          "note": "Đã kiểm, không dùng được"
+        }
+      ]
+    },
+    {
+      "id": "RET-010",
+      "sku": "SKU-08",
+      "product": "Sản phẩm mẫu 8",
+      "qty": 3,
+      "reason": "khách đổi ý",
+      "received_on": "2026-12-04",
+      "status": "chờ kiểm",
+      "history": [
+        {
+          "on": "2026-12-04",
+          "status": "chờ kiểm",
+          "note": "Nhận hàng trả về"
+        }
+      ]
+    },
+    {
+      "id": "RET-011",
+      "sku": "SKU-06",
+      "product": "Sản phẩm mẫu 6",
+      "qty": 4,
+      "reason": "giao sai hàng",
+      "received_on": "2026-12-10",
+      "status": "chờ kiểm",
+      "history": [
+        {
+          "on": "2026-12-10",
+          "status": "chờ kiểm",
+          "note": "Nhận hàng trả về"
+        }
+      ]
+    },
+    {
+      "id": "RET-012",
+      "sku": "SKU-04",
+      "product": "Sản phẩm mẫu 4",
+      "qty": 1,
+      "reason": "lỗi sản phẩm",
+      "received_on": "2026-12-04",
+      "status": "hoàn kho",
+      "history": [
+        {
+          "on": "2026-12-04",
+          "status": "chờ kiểm",
+          "note": "Nhận hàng trả về"
+        },
+        {
+          "on": "2026-12-05",
+          "status": "hoàn kho",
+          "note": "Đã kiểm, hàng dùng được"
+        }
+      ]
+    },
+    {
+      "id": "RET-013",
+      "sku": "SKU-02",
+      "product": "Sản phẩm mẫu 2",
+      "qty": 2,
+      "reason": "hư hỏng khi vận chuyển",
+      "received_on": "2026-11-30",
+      "status": "chờ kiểm",
+      "history": [
+        {
+          "on": "2026-11-30",
+          "status": "chờ kiểm",
+          "note": "Nhận hàng trả về"
+        }
+      ]
+    },
+    {
+      "id": "RET-014",
+      "sku": "SKU-09",
+      "product": "Sản phẩm mẫu 9",
+      "qty": 3,
+      "reason": "khách đổi ý",
+      "received_on": "2026-12-06",
+      "status": "chờ kiểm",
+      "history": [
+        {
+          "on": "2026-12-06",
+          "status": "chờ kiểm",
+          "note": "Nhận hàng trả về"
+        }
+      ]
+    },
+    {
+      "id": "RET-015",
+      "sku": "SKU-07",
+      "product": "Sản phẩm mẫu 7",
+      "qty": 4,
+      "reason": "giao sai hàng",
+      "received_on": "2026-11-30",
+      "status": "huỷ",
+      "history": [
+        {
+          "on": "2026-11-30",
+          "status": "chờ kiểm",
+          "note": "Nhận hàng trả về"
+        },
+        {
+          "on": "2026-12-01",
+          "status": "huỷ",
+          "note": "Đã kiểm, không dùng được"
+        }
+      ]
+    },
+    {
+      "id": "RET-016",
+      "sku": "SKU-05",
+      "product": "Sản phẩm mẫu 5",
+      "qty": 1,
+      "reason": "lỗi sản phẩm",
+      "received_on": "2026-12-07",
+      "status": "chờ kiểm",
+      "history": [
+        {
+          "on": "2026-12-07",
+          "status": "chờ kiểm",
+          "note": "Nhận hàng trả về"
+        }
+      ]
+    },
+    {
+      "id": "RET-017",
+      "sku": "SKU-03",
+      "product": "Sản phẩm mẫu 3",
+      "qty": 2,
+      "reason": "hư hỏng khi vận chuyển",
+      "received_on": "2026-12-02",
+      "status": "chờ kiểm",
+      "history": [
+        {
+          "on": "2026-12-02",
+          "status": "chờ kiểm",
+          "note": "Nhận hàng trả về"
+        }
+      ]
+    },
+    {
+      "id": "RET-018",
+      "sku": "SKU-01",
+      "product": "Sản phẩm mẫu 1",
+      "qty": 3,
+      "reason": "khách đổi ý",
+      "received_on": "2026-12-07",
+      "status": "hoàn kho",
+      "history": [
+        {
+          "on": "2026-12-07",
+          "status": "chờ kiểm",
+          "note": "Nhận hàng trả về"
+        },
+        {
+          "on": "2026-12-08",
+          "status": "hoàn kho",
+          "note": "Đã kiểm, hàng dùng được"
+        }
+      ]
+    }
+  ]
+}

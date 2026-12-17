@@ -18,7 +18,7 @@ Bản prototype đầu tiên của gói `web-api-ts` còn hai vấn đề: mã g
 
 ## Quyết định
 
-1. **Một đường có tên, không ép cho mọi việc.** `/factory` chọn một trong năm đường (`design_first`, `existing_design_system`, `fast_ui_change`, `non_ui`, `uncertain`) và ghi lý do. `design_first` là mặc định cho sản phẩm mới có giao diện. Phương pháp có một nhà: [`design-first-prototype-workflow.md`](../../framework/06-design-ux/design-first-prototype-workflow.md); skill và mẫu chỉ trỏ tới.
+1. **Một đường có tên, không ép cho mọi việc.** `/factory` chọn một trong năm đường (`design_first`, `existing_design_system`, `fast_ui_change`, `non_ui`, `uncertain`) và ghi lý do. `design_first` là mặc định cho sản phẩm mới có giao diện (mở rộng cho mọi việc giao diện không tầm thường bởi [ADR-0169](0169-design-first-default-route.md)). Phương pháp có một nhà: [`design-first-prototype-workflow.md`](../../framework/06-design-ux/design-first-prototype-workflow.md); skill và mẫu chỉ trỏ tới.
 2. **Dùng lại cổng ADR-0106…0108.** Không thêm sổ, trạng thái hay lệnh. Sổ `docs/autopilot/DESIGN.json` vẫn có ba trạng thái `none`, `awaiting_approval`, `approved`; chỉ người chạy được `stage approve --design`.
 3. **Thẻ `design: yes`** giữ task không phải giao diện nhưng phụ thuộc thiết kế (API, dữ liệu, hạ tầng) cùng cách với `ui: yes`: không vào `loop next`, vào `blocked` của `plan waves`, `loop record` exit 2. Mọi giá trị khác `no` tính là giữ.
 4. **Thẻ `design: prototype`** đánh dấu task dựng thứ đem trình. Task này không bị giữ, kể cả khi kèm `ui: yes`. Đây là ngoại lệ duy nhất của ADR-0106 quyết định 5. Hiểu chặt: phải đúng chữ `prototype`; khai lẫn `design: prototype` với `design: yes` thì vẫn giữ (D-865).
