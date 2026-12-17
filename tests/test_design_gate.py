@@ -761,10 +761,13 @@ class DesignLoopTest(DesignRepoCase):
         self.write("PROJECT.md", "Duyệt thiết kế: khách\n")
         ready, held = self.next_ids()
         self.assertEqual(ready, ["T-004"])
-        self.assertEqual(set(held), {"T-001", "T-002", "T-003"})
+        self.assertEqual(set(held), {"T-001"})
         self.assertEqual(self.record("T-002")[0], 2)
         self.assertEqual(self.record("T-003")[0], 2)
         self.assertEqual(self.record("T-004")[0], 0)
+        waves, blocked = self.handoff()
+        self.assertEqual(waves, ["T-004"])
+        self.assertEqual(set(blocked), {"T-001", "T-002", "T-003"})
         self.write("docs/design/DESIGN-BASELINE.md", "prototype SHA and visual evidence")
         sha = self.commit()
         self.assertEqual(
@@ -774,7 +777,7 @@ class DesignLoopTest(DesignRepoCase):
         self.assertEqual(self.record("T-002")[0], 2)
         self.assertEqual(self.stage("approve", "--design", "--sha", sha, "--note", "approved")[0], 0)
         ready, held = self.next_ids()
-        self.assertEqual(set(ready), {"T-001", "T-002", "T-003", "T-004"})
+        self.assertEqual(set(ready), {"T-001", "T-004"})
         self.assertEqual(held, {})
 
     def test_unicode_line_break_declaration_locks_loop(self):
