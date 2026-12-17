@@ -1,7 +1,7 @@
 ---
 title: Thiết kế và thực thi giao diện theo mục tiêu sử dụng
 kind: method
-updated: 2026-12-08
+updated: 2026-12-17
 ---
 
 # Thiết kế và thực thi giao diện theo mục tiêu sử dụng
@@ -58,7 +58,10 @@ Với UI mới hoặc đổi định hướng, tạo 2–3 phương án nhẹ tr
 có ý nghĩa; dùng cùng tác vụ và dữ liệu để so sánh. Một phác thảo/mô tả đủ đi hết luồng có thể đủ;
 chỉ dựng prototype khi nó giải quyết điều chưa chắc. Sửa nhỏ không cần ba bản thiết kế toàn màn.
 
-Chọn một hướng và ghi đánh đổi theo brief. Dùng các quyết định sau để biến hướng đó thành giao diện:
+Chọn một hướng và ghi đánh đổi theo brief. Khi sản phẩm mới cần người duyệt
+prototype trước khi làm backend, đi theo [Design-First](design-first-prototype-workflow.md). Phản biện tính đại trà theo
+[tinh chỉnh thị giác](visual-refinement.md#6-phản-biện-giao-diện-generic): pattern quen thuộc là tín hiệu để đặt câu
+hỏi, không phải danh sách cấm; giữ nó khi có lý do theo tác vụ. Dùng các quyết định sau để biến hướng đó thành giao diện:
 
 - **Nội dung làm cấu trúc:** bố trí theo thông tin người dùng phải hiểu và thứ tự ra quyết định.
   Không tự tạo số liệu, lời chứng thực hoặc tuyên bố sản phẩm để lấp bố cục; dữ liệu giả phải được nhận diện.

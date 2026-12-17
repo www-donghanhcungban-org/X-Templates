@@ -28,6 +28,17 @@ BROWSER = "tests_e2e/prepare-chromium.sh"
 LOCK = "tests_e2e/requirements.txt"
 TOOLS = ".github/actions/xt-ci-tools/action.yml"
 TEST_DB = "scripts/test-with-postgres.sh"
+PROTOTYPE = (
+    "prototype/server.ts",
+    "prototype/boot.js",
+    "prototype/mock-api.js",
+    "prototype/mock-api.d.ts",
+    "prototype/prototype.css",
+    "test/contract-schema.ts",
+    "test/prototype.test.ts",
+    "test/prototype-server.test.ts",
+    "tests_e2e/pack_prototype.py",
+)
 
 
 class PackUiTest(unittest.TestCase):
@@ -35,7 +46,18 @@ class PackUiTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, redirect_stderr(StringIO()):
             root = Path(tmp)
             copied = install.install_pack_starter(root, "web-api-ts", "fresh")
-            for rel in (JOURNEY, MATRIX, COMMAND, BROWSER, LOCK, WORKFLOW, TOOLS, TEST_DB, pack_ui.PAIRS):
+            for rel in (
+                JOURNEY,
+                MATRIX,
+                COMMAND,
+                BROWSER,
+                LOCK,
+                WORKFLOW,
+                TOOLS,
+                TEST_DB,
+                pack_ui.PAIRS,
+                *PROTOTYPE,
+            ):
                 self.assertIn(rel, copied)
                 self.assertEqual((root / rel).read_bytes(), (STARTER / rel).read_bytes())
             (root / JOURNEY).write_text("# Luồng riêng của dự án\n", encoding="utf-8")
@@ -58,6 +80,49 @@ class PackUiTest(unittest.TestCase):
             self.assertFalse((brown / TEST_DB).exists())
             self.assertFalse((brown / WORKFLOW).exists())
             self.assertFalse((brown / JOURNEY).exists())
+
+    def test_prototype_mocks_at_the_network_boundary_and_stays_out_of_the_product(self):
+        """ADR-0168: giả lập đặt ở tầng fetch trong `prototype/`; mã sản phẩm và bản dựng không có nhánh prototype, nên
+        thứ khách duyệt là đúng giao diện sẽ chạy với backend thật."""
+
+        def text(rel):
+            return (STARTER / rel).read_text(encoding="utf-8")
+
+        package = json.loads(text("package.json"))
+        self.assertEqual(package["scripts"]["prototype"], "node prototype/server.ts")
+        tests = package["scripts"]["test:prototype"].removeprefix("vitest run ").split()
+        self.assertEqual(tests, ["test/prototype.test.ts", "test/prototype-server.test.ts"])
+        # Test của prototype nằm trong thư mục `pnpm test` và `pnpm typecheck` thật sự quét, không ở chỗ bị bỏ sót.
+        self.assertIn('include: ["test/**/*.test.ts"]', text("vitest.config.ts"))
+        self.assertLessEqual({"prototype", "test"}, set(json.loads(text("tsconfig.json"))["include"]))
+        self.assertFalse((STARTER / "tests").exists())
+        # Mã sản phẩm không biết tới prototype; bản dựng không đóng gói thư mục giả lập.
+        product = [p for p in sorted((STARTER / "src").rglob("*")) if p.suffix in (".ts", ".js", ".html", ".css")]
+        self.assertIn(STARTER / "src/notes-ui/app.js", product)
+        for path in product:
+            self.assertNotIn("prototype", path.read_text(encoding="utf-8").lower(), path.name)
+        build = text("scripts/build.ts")
+        packaged = build[build.index("const FILES = [") : build.index("];")]
+        self.assertIn('"src"', packaged)
+        self.assertNotIn("prototype", packaged)
+        # Server prototype: chỉ loopback, không DB, không mã server thật.
+        server = text("prototype/server.ts")
+        self.assertIn('const LOOPBACK = "127.0.0.1";', server)
+        self.assertIn("server.listen(portFromEnv(), LOOPBACK", server)
+        for forbidden in ("DATABASE_URL", "createDb", "../src/db", "../src/server", "0.0.0.0"):
+            self.assertNotIn(forbidden, server)
+        # Giả lập thay fetch rồi nạp nguyên app.js; bản thân bộ giả lập không gọi mạng.
+        boot = text("prototype/boot.js")
+        self.assertIn("globalThis.fetch = ", boot)
+        self.assertIn('await import("/app.js")', boot)
+        self.assertNotIn("fetch(", text("prototype/mock-api.js"))
+        self.assertIn('from "./contract-schema.ts"', text("test/prototype.test.ts"))
+        self.assertIn('from "./contract-schema.ts"', text("test/contract.test.ts"))
+        # Bài nghiệm thu trình duyệt gọi node trực tiếp (dừng đúng tiến trình) và chặn mọi request ra ngoài.
+        e2e = text("tests_e2e/pack_prototype.py")
+        self.assertIn('"prototype/server.ts"', e2e)
+        self.assertNotIn('"pnpm"', e2e)
+        self.assertIn("route.abort()", e2e)
 
     def test_browser_preview_restricts_fixture_login_and_redirects(self):
         # Mô phỏng Playwright: bộ unittest không cần tải Chromium hoặc mở kết nối mạng.
@@ -150,7 +215,7 @@ class PackUiTest(unittest.TestCase):
             original = css.read_text(encoding="utf-8")
             self.assertNotRegex(original.split("}", 1)[1], r"#[0-9a-fA-F]{3,8}\b")
             rows = pack_ui.measure_contrast(app)
-            self.assertEqual(len(rows), 25)
+            self.assertEqual(len(rows), 28)  # 25 cặp của app.css + 3 cặp của thanh báo prototype trên nền notice
             for damaged in (
                 original.replace("--primary-foreground: #fff;", "--primary-foreground: #175b42;"),
                 original.replace("--surface-field:", "--undeclared-field:"),
@@ -208,6 +273,12 @@ class PackUiTest(unittest.TestCase):
         )
         self.assertIn("path: ${{ runner.temp }}/starter-ui/", workflow)
         self.assertIn("name: pack-starter-ui", workflow)
+        # Prototype chạy thật ở CI và để lại đúng gói bằng chứng mà quy trình Design-First đem trình duyệt.
+        prototype_command = 'run: python tests_e2e/pack_prototype.py --evidence "$RUNNER_TEMP/prototype-evidence"\n'
+        self.assertIn(prototype_command, workflow)
+        self.assertLess(workflow.index("bash tests_e2e/prepare-chromium.sh python"), workflow.index(prototype_command))
+        self.assertIn("name: pack-starter-prototype", workflow)
+        self.assertIn("path: ${{ runner.temp }}/prototype-evidence/", workflow)
         self.assertIn('python tests_e2e/pack_preview.py --output "$RUNNER_TEMP/preview-browser.json"', workflow)
 
     def test_missing_browser_report_cannot_pass(self):

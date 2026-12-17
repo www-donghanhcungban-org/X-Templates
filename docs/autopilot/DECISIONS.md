@@ -2808,3 +2808,33 @@
 - Chọn: Dời mốc quét audit lên 9f67ad17 sau rà độc lập delta (reviewer-alt, 0 🔴 0 🟠 2 🟢 ghi sổ), rồi verify, release-check, ký lại
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng, an toàn): diff chạm lockfile thuộc merge_risk_paths nên cần mắt thứ hai; rà độc lập đã tái sinh lockfile giống từng byte, audit sạch, integrity khớp registry. Hoãn bỏ một bản vá bảo mật critical đã sẵn sàng. Hai 🟢 ghi sổ có chủ và hạn 2027-01-21 (AUD-DEP-042, AUD-DEP-043).
 - Đường lùi: Gỡ override và về lockfile cũ bằng PR đảo #1272; huỷ thẻ v3.43.0 chưa gắn nếu PR ký chưa merge
+
+### D-865 · 2026-12-17T05:53:47+00:00 · Design-First: task dựng prototype bị chính cổng duyệt thiết kế giữ (ADR-0106 giữ mọi task `ui: yes`) thì lấy gì để trình?
+
+> Đính chính số: bốn mục D-865…D-868 lúc ghi mang số D-864…D-867 (ba commit đầu của phần hoàn thiện PR #1270 còn dùng số cũ trong thông điệp). Dời lên một số ngày 2026-12-17 vì PR #1273 đã dùng D-864 cho việc dời mốc quét audit 3.43.0.
+
+- Phương án: (1) Thêm thẻ `(design: prototype)`: task dựng bản đem trình không bị giữ kể cả khi kèm `ui: yes`; mọi giá trị `design:` khác `no` vẫn giữ · (2) Bỏ thẻ `ui: yes` khỏi task prototype và dựa vào quy ước viết PLAN · (3) Cho mọi task `ui: yes` chạy khi sổ chưa có bản trình nào
+- Chọn: Thêm thẻ `(design: prototype)`: task dựng bản đem trình không bị giữ kể cả khi kèm `ui: yes`; mọi giá trị `design:` khác `no` vẫn giữ
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: phương án 3 mở mọi task giao diện trước lần trình đầu, trái ADR-0106; phương án 2 không có máy kiểm, PLAN ghi `ui: yes` theo thói quen là kẹt vòng (không trình được vì prototype bị giữ, không duyệt được vì chưa trình). Phương án 1 là ngoại lệ hẹp, khai tường minh, hiểu chặt (khai lẫn giá trị vẫn giữ) và có test luồng đầu-cuối trong tests/test_design_gate.py. ADR-0168.
+- Đường lùi: Gỡ nhánh is_prototype trong scripts/xt_design.py; PLAN đang dùng thẻ sẽ bị giữ như `design: yes` (chặt hơn), sổ thiết kế không đổi.
+
+### D-866 · 2026-12-17T05:53:58+00:00 · PLAN ghi phụ thuộc bằng `after: T-NNN` trong khi máy chỉ đọc `sau:`, nên phụ thuộc bị bỏ qua lặng lẽ: xử lý thế nào?
+
+- Phương án: (1) Coi `after: T-NNN` là liên kết hỏng (fail-closed) như các lỗi gõ `sau:` khác · (2) Nhận `after:` làm bí danh của `sau:` · (3) Chỉ sửa tài liệu, không đổi máy
+- Chọn: Coi `after: T-NNN` là liên kết hỏng (fail-closed) như các lỗi gõ `sau:` khác
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: phương án 3 để nguyên lỗ, PR #1270 đã ghi `after:` ở sáu tệp mà không ai thấy thứ tự không có hiệu lực; phương án 2 tạo hai cách viết cho một khoá và làm PLAN cũ đổi nghĩa. Phương án 1 không đổi nghĩa PLAN hợp lệ, chỉ biến lỗi lặng thành lỗi thấy được; `after:` theo sau là chữ thường vẫn qua. Test: tests/test_xt_core.py test_review173b_bad_links_fail_closed.
+- Đường lùi: Trả PLAN_LINK_LOOSE_RE trong scripts/xt.py về biểu thức cũ.
+
+### D-867 · 2026-12-17T05:53:59+00:00 · Prototype frontend của gói web-api-ts: đặt phần giả lập ở đâu?
+
+- Phương án: (1) Ở biên mạng: thư mục `prototype/` ngoài `src/`, thay `fetch` rồi chạy nguyên `app.js`, có test đối chiếu `contract/openapi.json` · (2) Nhánh `?prototype=1` trong `app.js` với adapter riêng trong `src/` (cách ban đầu của PR #1270) · (3) Server giả riêng trả `/v1` qua mạng
+- Chọn: Ở biên mạng: thư mục `prototype/` ngoài `src/`, thay `fetch` rồi chạy nguyên `app.js`, có test đối chiếu `contract/openapi.json`
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: phương án 2 đóng gói mã giả lập vào bản phát hành và bật được bằng tham số URL trên production, bản được duyệt cũng không phải mã sẽ chạy; phương án 3 thêm một tiến trình mà vẫn phải giữ đồng bộ hợp đồng. Phương án 1 cho bản duyệt đúng là mã giao diện phát hành, bản dựng không chứa giả lập, và hợp đồng lệch thì test đỏ. Nguồn và ngày đọc: research/2026-12-17-design-first-product-factory.md.
+- Đường lùi: Xoá thư mục prototype/, hai test prototype và script `prototype` của starter; giao diện sản phẩm không đổi nên không cần hoàn tác gì khác.
+
+### D-868 · 2026-12-17T06:52:48+00:00 · Thay đổi một dòng ở scripts/xt.py để chặn `after: T-NNN` (D-866) không commit được trên máy 4 nhân: cổng commit buộc chạy 1.281 lớp test và vượt hạn 1.200 giây của hook. Xử lý thế nào trong PR #1270?
+
+- Phương án: (1) Tách phần mã của D-866 thành việc nối tiếp T-5729, làm trên máy chạy hết cổng trong hạn; PR này sửa tài liệu cho đúng hành vi hiện tại và thêm test cấm `after:` trên dòng task của mẫu · (2) Dựng một lớp chặn riêng trong scripts/xt_design.py chỉ có hiệu lực khi cổng thiết kế đang khoá · (3) Tạo commit qua API GitHub để khỏi qua cổng commit cục bộ
+- Chọn: Tách phần mã của D-866 thành việc nối tiếp T-5729, làm trên máy chạy hết cổng trong hạn; PR này sửa tài liệu cho đúng hành vi hiện tại và thêm test cấm `after:` trên dòng task của mẫu
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: phương án 3 là bỏ qua hook, trái ADR-0018; phương án 2 tạo cơ chế thứ hai cho cùng một lỗi, chỉ đỡ khi đang khoá và sẽ thừa khi T-5729 xong. Phương án 1 không nới cổng nào, giữ D-866 nguyên vẹn, và bảo đảm duyệt thiết kế không phụ thuộc `after:` vì thẻ `design: yes` tự giữ task backend. Số đo: lần chạy hook dừng ở 735/1.281 lớp sau 1.200 giây; bộ không chạm xt.py ước 780 giây.
+- Đường lùi: Áp bản vá T-5729 (một biểu thức PLAN_LINK_LOOSE_RE và bốn khẳng định ở tests/test_xt_core.py) rồi sửa lại ba câu tài liệu về `after:`.

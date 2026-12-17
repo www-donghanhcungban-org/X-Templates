@@ -1,0 +1,114 @@
+# SPEC-design-first-product-factory — prototype giao diện, duyệt thiết kế và bằng chứng trước backend
+
+| Trường | Giá trị |
+|---|---|
+| ID | F-150…F-158 |
+| Trạng thái | F-150…F-156 đã thực thi trong PR #1270; F-157, F-158 là đề xuất chưa có mã |
+| ADR | [ADR-0168](../adr/0168-design-first-product-factory.md) |
+| Phương pháp | [design-first-prototype-workflow.md](../../framework/06-design-ux/design-first-prototype-workflow.md) |
+| Nghiên cứu | [2026-12-17](../../research/2026-12-17-design-first-product-factory.md) |
+
+## 1. Mục tiêu và ngoài phạm vi
+
+Sản phẩm mới có giao diện được dựng thành prototype chạy được bằng dữ liệu tổng hợp trước khi làm backend. Người có thẩm quyền duyệt đúng bản đã trình. Backend và tích hợp sau đó truy được về bản đã duyệt.
+
+Ngoài phạm vi: thay G0–G8; duyệt thay người; coi prototype là bằng chứng production; ép quy trình vào việc chỉ có API hoặc sửa lỗi; chọn một stack, hệ thiết kế hay dịch vụ cho mọi dự án.
+
+## 2. Chọn đường
+
+| Đường | Khi dùng |
+|---|---|
+| `design_first` | Sản phẩm mới có giao diện, MVP có trải nghiệm chính, làm lại lớn, hợp đồng đòi duyệt |
+| `existing_design_system` | Thêm màn hoặc luồng vào sản phẩm đã có hệ thiết kế |
+| `fast_ui_change` | Sửa lỗi hoặc điều chỉnh cục bộ |
+| `non_ui` | API, CLI, thư viện, dữ liệu |
+| `uncertain` | Chưa đủ dữ kiện |
+
+Đường đã chọn và lý do được ghi lại. Chọn đường không hạ yêu cầu của hợp đồng hay blueprint.
+
+## 3. User story và mức thực thi
+
+| ID | Người dùng cần | Mức thực thi |
+|---|---|---|
+| F-150 | Đề bài, giả định, việc không làm và phạm vi MVP | Có: mẫu DESIGN-BRIEF (ba trường mới), phương pháp §2 |
+| F-151 | So các hướng khác nhau thật trước khi chọn | Có: mẫu DESIGN-OPTIONS (cột khác biệt thực chất) |
+| F-152 | Prototype dùng dữ liệu giả lập và nói rõ điều đó | Có: hợp đồng prototype (phương pháp §4), bản mẫu ở gói `web-api-ts` |
+| F-153 | Đi các luồng chính trên trình duyệt, xem bằng chứng | Có ở gói `web-api-ts`: `tests_e2e/pack_prototype.py`, hai bề rộng, bốn kịch bản |
+| F-154 | Yêu cầu sửa hoặc duyệt một bản | Có: cổng ADR-0106…0108, không đổi |
+| F-155 | Baseline có digest, lần ngược được | Một phần: máy băm một tệp; chuỗi tới ảnh và nguồn do baseline ghi tay |
+| F-156 | Backend chỉ mở sau khi duyệt | Có: thẻ `design: yes`, `design: prototype` |
+| F-157 | Tích hợp phát hiện giao diện lệch bản đã duyệt | Chưa: chỉ có `sources` trong manifest để so tay |
+| F-158 | So có đối chứng với cách làm cũ | Chưa: chưa có ngân sách và bộ đề |
+
+## 4. Luồng
+
+Tám bước ở phương pháp §2. Điểm bắt buộc về thứ tự: hợp đồng API nháp có trước prototype; bài kiểm trình duyệt chạy trước khi lập baseline; backend chỉ bắt đầu sau khi `stage design-check` trả exit 0.
+
+## 5. Ranh giới của giả lập
+
+- Giả lập đặt ở biên mạng, ngoài cây nguồn phát hành và ngoài bản dựng. Mã sản phẩm không có nhánh riêng cho prototype.
+- Giả lập trả đúng đường, mã phản hồi và dạng dữ liệu của hợp đồng API, có test đối chiếu. Mã ngoài hợp đồng chỉ được dùng có chủ đích để xem trạng thái lỗi (ví dụ 500) và phải ghi rõ trong test.
+- Chỉ dữ liệu tổng hợp. Không khoá, cơ sở dữ liệu, thanh toán, email, SMS, công cụ phân tích hay dữ liệu người dùng thật.
+- Dữ liệu demo lưu ở đâu và đặt lại thế nào phải hiển thị cho người xem.
+- Server xem thử chỉ nghe loopback và từ chối header `Host` lạ.
+- Giả lập không chứng minh xác thực, phân quyền, cô lập tenant, độ bền dữ liệu, độ trễ hay độ tin cậy của bản thật.
+
+## 6. Trình, duyệt và khoá
+
+- `PROJECT.md` khai `Duyệt thiết kế: khách`. Chỉ bỏ khi chủ dự án chọn trước khi có sổ, kèm D-NNN. Sổ đã có thì không nới được (ADR-0108).
+- PLAN: task dựng prototype và baseline gắn `(design: prototype)`; task backend gắn `(design: yes; sau: <ID-task-prototype>)`; task giao diện làm sau duyệt gắn `(ui: yes)`. Phụ thuộc viết `sau:`; `after: T-NNN` hiện bị bộ đọc coi là ghi chú và bỏ qua, nên không dùng. Việc chặn hẳn đã quyết ở D-866, chưa thực thi (T-5729).
+- Tệp bằng chứng là một tệp đã commit theo mẫu `DESIGN-BASELINE.md`, đường dẫn cố định từ lần trình đầu. `stage design-submit` ghi SHA commit và SHA-256 nội dung tệp vào `docs/autopilot/DESIGN.json`.
+- Sổ có ba trạng thái: `none`, `awaiting_approval`, `approved`. Yêu cầu sửa khi đang chờ: `stage design-reopen --reason`, sửa, trình lại. Đổi thiết kế sau khi duyệt: sửa baseline, commit, `stage design-submit` lại; máy khoá tới khi người duyệt bản mới.
+- Chỉ người chạy `stage approve --design`, ngoài phiên agent, kể cả khi `stage_approval: agent`. Mở URL, biểu tượng cảm xúc hay im lặng không phải là duyệt.
+- Tệp bằng chứng đổi sau khi trình hoặc duyệt thì khoá lại. Mã giao diện đổi mà baseline không đổi thì máy không thấy (F-157).
+
+## 7. Kịch bản nghiệm thu
+
+| ID | Kịch bản | Kiểm bằng |
+|---|---|---|
+| S-001 | Webapp mới có giao diện → `design_first` | Hướng dẫn trong skill; `tests.test_skill_routing` chỉ kiểm câu lệnh dẫn tới `/factory` |
+| S-002 | Việc chỉ có API → không dựng prototype | Hướng dẫn |
+| S-003 | Sửa nhãn nhỏ → không so 2–3 phương án | Hướng dẫn |
+| S-004 | Đã có hệ thiết kế → kiểm kê, dùng lại trước | Hướng dẫn |
+| S-005 | Người xem nhận ra dữ liệu là giả | `tests_e2e/pack_prototype.py`: thanh báo, tài khoản demo, ô mật khẩu chỉ đọc |
+| S-006 | Prototype không chạm khoá, DB hay dịch vụ thật | `tests.test_pack_ui`; bài trình duyệt bỏ biến DB và chặn request ngoài origin |
+| S-007 | Thiếu trình duyệt → ghi `Not tested`, không ghi đạt | Hướng dẫn |
+| S-008 | Thiếu bề rộng bắt buộc → không nói đạt responsive | Bài trình duyệt chạy 1280 và 390 px, đỏ khi tràn ngang; bề rộng khác: hướng dẫn |
+| S-009 | Người duyệt yêu cầu sửa → mở lại, bản cũ còn trong lịch sử | `tests.test_design_gate` |
+| S-010 | Duyệt bản A, tệp bằng chứng thành B → B không thừa hưởng lời duyệt | `tests.test_design_gate` (tệp bằng chứng); mã giao diện: chưa (F-157) |
+| S-011 | Agent tự ghi lời duyệt → máy từ chối | `tests.test_design_gate` |
+| S-012 | Mở backend khi thiếu mô hình đe doạ hoặc hợp đồng dữ liệu → cổng kỹ thuật đỏ | Các cổng G5–G7 sẵn có; SPEC này không thêm máy |
+| S-013 | Tích hợp đổi bố cục → ghi sai khác, lý do, trình lại khi cần | Hướng dẫn (F-157) |
+| S-014 | Ảnh khớp nhưng bàn phím hỏng → không đạt | Hướng dẫn; mẫu DESIGN-QUALITY-REVIEW tách từng phép |
+| S-015 | Điểm tự chấm cao nhưng người dùng không làm được việc → không đạt | Hướng dẫn; mẫu TASK-TRIAL |
+| S-016 | So sánh lệch đề bài, bề rộng hoặc ngân sách → không kết luận | Đề xuất (F-158) |
+| S-017 | Task `(design: yes)` khi khai `khách` → bị giữ ở `loop next`, `plan waves`, `loop record` | `tests.test_design_gate` |
+| S-018 | Task `design: no` hoặc không thẻ, hoặc dự án không khai `khách` → không bị giữ | `tests.test_design_gate` |
+| S-019 | Task `(design: prototype)`, kể cả kèm `ui: yes` → chạy và nhận bằng chứng trước khi duyệt | `tests.test_design_gate` |
+| S-020 | PLAN ghi `(after: T-001)` → task bị chặn như liên kết hỏng | Chưa: D-866 đã quyết, T-5729 còn mở. Hiện mẫu và PLAN của khung được `tests.test_design_gate` cấm dùng `after:` |
+| S-021 | Bản dựng và `src/` của starter không chứa mã prototype | `tests.test_pack_ui` |
+| S-022 | Hợp đồng thêm đường mà giả lập chưa biết, hoặc giả lập trả dạng sai → đỏ | `pnpm test:prototype` trong starter |
+| S-023 | Request tới server prototype với `Host` không phải loopback → 421 | `pnpm test:prototype` trong starter |
+
+## 8. Mô hình bằng chứng
+
+Bốn loại ở phương pháp §7: prototype, duyệt thiết kế, bản thật, thử với người dùng. Không loại nào thay loại khác.
+
+## 9. Số đo cho lần thử có đối chứng (đề xuất)
+
+Thời gian tới prototype chạy được, thời gian tới lúc duyệt, thời gian chờ người, số vòng sửa, tỷ lệ hoàn thành tác vụ và lỗi, lỗi giao diện lọt, chi phí. Mỗi số ghi cỡ mẫu, môi trường và phép chưa chạy. Không đặt mục tiêu cải thiện khi chưa có số gốc.
+
+## 10. Bảo vệ
+
+Dữ liệu tổng hợp; ảnh và bản ghi thao tác không chứa thông tin cá nhân, bí mật hay mã phiên; tệp ngoài Git ghi nơi lưu, digest và hạn giữ; kiểm giấy phép trước khi dùng tài sản ngoài; giữ nguyên mọi cổng cứng.
+
+## 11. Câu hỏi còn mở
+
+1. **Đã quyết (ADR-0168):** dùng lại `DESIGN.json` và `stage design-*`; không thêm bộ trạng thái.
+2. **Đã quyết (D-865):** task dựng prototype mang `design: prototype` và không bị giữ.
+3. **Đã quyết (D-867):** giả lập ở biên mạng, ngoài `src/`.
+4. Receipt triển khai hiện tại có đủ trường để tách prototype khỏi bản thật không, hay cần receipt riêng?
+5. Kiểm lệch mã giao diện (F-157) băm tệp nguồn, so ảnh, hay cả hai?
+6. Bộ đề, người chấm độc lập và ngân sách tối thiểu cho F-158?
+
+Câu 4–6 cần D-NNN trước khi task tương ứng trong PLAN bắt đầu.

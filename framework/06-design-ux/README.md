@@ -1,7 +1,7 @@
 ---
 title: Thiết kế & UI/UX
 kind: index
-updated: 2026-12-08
+updated: 2026-12-17
 ---
 
 # 06 — Thiết kế & UI/UX
@@ -19,7 +19,8 @@ updated: 2026-12-08
 | [`design-system-evolution.md`](design-system-evolution.md) | `/ui-system`: provenance, map token theo role/mode, contract từ callsite, migration parity và drift ba chiều | Trích xuất/chuẩn hóa/migrate hệ thống; không cần cho mọi màn hình mới |
 | [`interaction-motion-workflow.md`](interaction-motion-workflow.md) | `/ui-motion`: interruption, re-entry, gesture, cleanup, tiến độ chung và bằng chứng theo thời gian | Motion có vòng đời, chuỗi, thao tác nhanh hoặc lỗi giật |
 | [`task-flow-evaluation.md`](task-flow-evaluation.md) | `/ux-flow`: bảng control–route–nhánh, cognitive walkthrough, ma sát và hồi phục theo bằng chứng | Người dùng khó đi hết tác vụ, tìm chức năng hoặc cần chuẩn bị thử usability |
-| [`visual-refinement.md`](visual-refinement.md) | Tài liệu sâu của `/ui-design`: chẩn đoán hierarchy, spacing, typography, mật độ và chi tiết | Tinh chỉnh vùng đã có định hướng; chọn phần liên quan |
+| [`design-first-prototype-workflow.md`](design-first-prototype-workflow.md) | Design-First của `/factory`: chọn đường, thẻ PLAN `design: prototype`/`design: yes`, hợp đồng prototype, [baseline](../templates/DESIGN-BASELINE.md), trình và duyệt | Sản phẩm mới có giao diện cần người duyệt prototype trước khi làm backend |
+| [`visual-refinement.md`](visual-refinement.md) | Tài liệu sâu của `/ui-design`: hierarchy, spacing, typography, mật độ, critique chống giao diện generic theo ngữ cảnh | Tinh chỉnh vùng đã có định hướng; chọn phần liên quan |
 | [`figma-design-code-workflow.md`](figma-design-code-workflow.md) | `/ui-figma`: node/context, property/variable mapping, Code Connect, canvas repair | Handoff hoặc triển khai có Figma source |
 | [`swiftui-interface-workflow.md`](swiftui-interface-workflow.md) | `/ui-swiftui`: state ownership, identity, lifecycle, navigation và Dynamic Type | Dự án SwiftUI theo SDK/deployment target thực |
 | [`material3-interface-workflow.md`](material3-interface-workflow.md) | `/ui-material3`: semantics, roles, adaptive navigation và canonical layout | Sản phẩm dùng Material 3/Compose |

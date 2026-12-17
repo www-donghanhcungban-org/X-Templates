@@ -1,7 +1,7 @@
 ---
 title: Gói web-api-ts — API nhiều tenant trên Node 24 + Postgres
 kind: index
-updated: 2026-11-20
+updated: 2026-12-17
 ---
 
 # Gói `web-api-ts`
@@ -40,6 +40,31 @@ Từ repo sản phẩm, đặt `DATABASE_URL` tới PostgreSQL dành cho phát t
 - `pnpm test:watch` chạy bộ test lần đầu rồi chạy lại các test chịu ảnh hưởng theo đồ thị import. Dùng `pnpm test:watch test/slice.test.ts` để tập trung vào một file. Khi đổi migration hoặc tài sản đọc từ đĩa, chạy `pnpm test` trước khi trình.
 
 Dùng tài khoản ứng dụng đã tạo trong DB phát triển để thử đăng nhập. Nếu DB mới, tạo riêng database `xt_preview` trên localhost, đặt `DATABASE_URL` tới đó và chạy migration. Đặt hai mật khẩu demo khác nhau (tối thiểu 20 ký tự) qua `XT_DEMO_OWNER_PASSWORD` và `XT_DEMO_GUEST_PASSWORD`, rồi chạy `XT_PREVIEW_BUILD=1 node ops/dev/seed.mjs`. Đăng nhập bằng `owner@example.test`. Khi trình MVP, dùng bản dev đã đóng gói và nghiệm thu dưới đây.
+
+## Prototype giao diện trước khi có backend
+
+Để duyệt bố cục và luồng trước khi dựng PostgreSQL và API:
+
+```bash
+pnpm prototype
+```
+
+Mở <http://127.0.0.1:4173/> (đổi cổng bằng `PORT`). Lệnh không cần `DATABASE_URL` và chỉ nghe trên loopback. Trang dùng đúng `index.html`, `app.css`, `app.js` của sản phẩm. Riêng các lời gọi `/v1` được bộ giả lập `prototype/mock-api.js` trả lời ngay trong trình duyệt theo `contract/openapi.json`, nên không có request API nào đi ra mạng. Tài khoản demo điền sẵn ở màn hình đăng nhập. Ghi chú demo lưu trong localStorage của trình duyệt đang mở; nút **Đặt lại demo** trả về dữ liệu mẫu. Không nhập dữ liệu cá nhân hay mật khẩu thật.
+
+Thêm `?scenario=` để xem từng trạng thái:
+
+| Địa chỉ | Trạng thái |
+|---|---|
+| `/` | hai ghi chú mẫu |
+| `/?scenario=empty` | danh sách rỗng |
+| `/?scenario=error` | lần tải đầu lỗi, bấm **Tải lại** thì được |
+| `/?scenario=slow` | mỗi yêu cầu chậm 1,2 giây để xem trạng thái đang tải |
+
+`pnpm test:prototype` đối chiếu bộ giả lập với hợp đồng và kiểm server prototype mà không cần PostgreSQL; `pnpm test` cũng chạy hai tệp này. `python tests_e2e/pack_prototype.py --evidence THU_MUC_MOI` đi hết luồng bằng Chromium ở 1280 và 390 px, lưu ảnh từng trạng thái cùng `manifest.json` để đính vào bản trình duyệt thiết kế.
+
+Mã giả lập nằm ở `prototype/`, ngoài `src/` và ngoài bản dựng của `scripts/build.ts`, nên bản phát hành không có đường nào bật chế độ này. Khi đổi API, sửa `contract/openapi.json`, bộ giả lập và test trong cùng một thay đổi: `test/prototype.test.ts` đỏ khi hợp đồng có đường mà bộ giả lập chưa biết. Sổ ghi chú là màn hình mẫu; thay màn hình và dữ liệu mẫu theo SPEC của sản phẩm trước khi trình duyệt.
+
+Prototype chỉ chứng minh giao diện và luồng. Xác thực, phân quyền, cô lập tenant, migration và độ bền dữ liệu vẫn nghiệm thu trên bản dev ở mục dưới. Quy trình đầy đủ: [Design-First](../../../06-design-ux/design-first-prototype-workflow.md).
 
 ## Chạy thử bản dev
 

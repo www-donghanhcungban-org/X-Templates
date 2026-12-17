@@ -165,6 +165,17 @@ jobs:
         run: |
           python -m pip install --quiet --require-hashes -r tests_e2e/requirements.txt
           bash tests_e2e/prepare-chromium.sh python
+      - name: Nghiệm thu tương tác prototype frontend-only
+        if: matrix.case == 'clean'
+        working-directory: ${{ runner.temp }}/app
+        run: python tests_e2e/pack_prototype.py --evidence "$RUNNER_TEMP/prototype-evidence"
+      - name: Lưu ảnh và manifest của prototype
+        if: matrix.case == 'clean'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pack-starter-prototype
+          if-no-files-found: error
+          path: ${{ runner.temp }}/prototype-evidence/
       - name: Kiểm ma trận giao diện của starter đã scaffold
         if: matrix.case == 'clean'
         env:

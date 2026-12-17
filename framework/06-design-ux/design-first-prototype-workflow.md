@@ -1,0 +1,161 @@
+---
+title: Design-First — prototype giao diện và duyệt thiết kế trước backend
+kind: method
+updated: 2026-12-17
+---
+
+# Design-First: prototype giao diện và duyệt thiết kế trước backend
+
+> Phương pháp cho `/factory` và `/ui-design` khi sản phẩm mới có giao diện: dựng prototype chạy được bằng dữ liệu mẫu,
+> để người có thẩm quyền duyệt đúng bản đó, rồi mới làm backend. Dùng cổng duyệt thiết kế có sẵn (ADR-0106…0108) và
+> hai thẻ PLAN của ADR-0168; không thêm sổ hay trạng thái mới. G0–G8 vẫn là vòng đời của dự án
+> ([lifecycle](../00-method/lifecycle.md)); đây là cách đi qua G4–G6 cho phần có giao diện.
+
+**Mục lục:** [Chọn đường](#1-chọn-đường) · [Trình tự](#2-trình-tự) · [PLAN](#3-khai-trong-plan) ·
+[Prototype](#4-hợp-đồng-của-prototype) · [Trình và duyệt](#5-baseline-trình-và-duyệt) ·
+[Sau duyệt](#6-sau-khi-duyệt) · [Bằng chứng](#7-bốn-loại-bằng-chứng) · [Giới hạn](#8-giới-hạn-đã-biết) ·
+[Nguồn](#nguồn).
+
+## 1. Chọn đường
+
+Chọn một đường cho mục tiêu đang làm và ghi lý do vào PLAN hoặc một quyết định D-NNN. Không chạy trọn quy trình cho
+mọi thay đổi.
+
+| Đường | Khi dùng | Cách đi |
+|---|---|---|
+| `design_first` | Sản phẩm mới có giao diện, MVP có trải nghiệm chính, làm lại lớn, hoặc hợp đồng đòi duyệt thiết kế | Trọn tài liệu này |
+| `existing_design_system` | Thêm màn hoặc luồng vào sản phẩm đã có hệ thiết kế | Kiểm kê và dùng lại token, component; brief gọn; một lát UI; kiểm |
+| `fast_ui_change` | Sửa lỗi, nhãn, khoảng cách đã rõ phạm vi | Sửa trực tiếp; kiểm hồi quy vùng ảnh hưởng |
+| `non_ui` | API, CLI, thư viện, đường ống dữ liệu | SPEC và hợp đồng; không dựng prototype |
+| `uncertain` | Chưa đủ dữ kiện để biết có giao diện hay không | Ghi giả định; tìm hiểu ngắn hoặc hỏi một câu thiết yếu |
+
+Với `design_first`, khai `Duyệt thiết kế: khách` trong `PROJECT.md`. Người duyệt là chủ dự án hoặc khách hàng. Chỉ để
+`không` khi chính họ chọn bỏ cổng **trước khi** có `docs/autopilot/DESIGN.json`, và ghi D-NNN. Khi sổ đã có, dòng khai
+không nới được nữa (ADR-0108).
+
+## 2. Trình tự
+
+1. **Chốt đề bài.** Người dùng, tác vụ chính, phạm vi MVP, kịch bản nghiệm thu, dữ liệu mẫu, các trạng thái rỗng, lỗi
+   và đang tải. Ghi vào [DESIGN-BRIEF](../templates/DESIGN-BRIEF.md) và SPEC.
+2. **Chọn hướng.** Theo [quy trình thiết kế giao diện](interface-design-workflow.md). Hướng mới hoặc còn bất định thì
+   so 2–3 phương án nhẹ bằng [DESIGN-OPTIONS](../templates/DESIGN-OPTIONS.md) trên cùng tác vụ và dữ liệu.
+3. **Viết hợp đồng API nháp** cho đúng những gì màn hình cần (ví dụ OpenAPI). Prototype và backend cùng bám hợp đồng này.
+4. **Dựng prototype** theo [§4](#4-hợp-đồng-của-prototype).
+5. **Kiểm bằng trình duyệt.** Luồng chính, từng trạng thái, bề rộng hẹp và rộng, bàn phím; dùng `/ui-verify`. Phản
+   biện tính đại trà theo [tinh chỉnh thị giác §6](visual-refinement.md#6-phản-biện-giao-diện-generic). Phép nào chưa
+   chạy thì ghi `Not tested`, không ghi đạt.
+6. **Lập baseline và trình** theo [§5](#5-baseline-trình-và-duyệt).
+7. **Người duyệt quyết định.** Trong lúc chờ, agent làm việc không phụ thuộc thiết kế.
+8. **Làm backend và nối thật** theo [§6](#6-sau-khi-duyệt).
+
+## 3. Khai trong PLAN
+
+Máy chỉ giữ task khi `PROJECT.md` khai `khách`. Khi không khai, các thẻ dưới đây không có tác dụng, nên các đường
+khác ở §1 không bị ảnh hưởng.
+
+| Thẻ trong ngoặc của dòng task | Dùng cho | Máy làm gì |
+|---|---|---|
+| `design: prototype` | Task dựng thứ đem trình: prototype, ảnh, baseline | Cho chạy trước khi duyệt, kể cả khi kèm `ui: yes` |
+| `ui: yes` | Task giao diện làm sau khi duyệt | Giữ tới khi người duyệt |
+| `design: yes` | Task backend, API, dữ liệu, hạ tầng phụ thuộc thiết kế | Giữ tới khi người duyệt |
+| `design: no` hoặc không thẻ | Việc không phụ thuộc thiết kế | Không giữ |
+
+```markdown
+- [ ] `T-001` Prototype luồng ghi chú bằng dữ liệu mẫu (ui: yes; design: prototype; files: prototype/, src/notes-ui/) — Gate: `pnpm test:prototype`
+- [ ] `T-002` Nghiệm thu trình duyệt và baseline (design: prototype; sau: T-001; files: docs/design/) — Gate: `python tests_e2e/pack_prototype.py`
+- [ ] `T-003` API ghi chú theo hợp đồng (design: yes; sau: T-002; files: src/server.ts, test/) — Gate: `pnpm test`
+- [ ] `T-004` Nối giao diện với API thật (ui: yes; sau: T-003; files: tests_e2e/) — Gate: `bash tests_e2e/preview.sh`
+```
+
+- Phụ thuộc viết bằng khoá `sau:`. Không viết `after: T-NNN`: bộ đọc PLAN coi đó là ghi chú và bỏ qua thứ tự mà
+  không báo. Vì vậy task backend phải mang `design: yes`; thẻ này giữ task mà không cần phụ thuộc nào đọc được.
+- `design: prototype` phải đúng chữ. Giá trị khác `no` đều tính là giữ; khai lẫn `design: prototype` với
+  `design: yes` cũng là giữ.
+- Task bị giữ không vào `loop next` và `plan waves`; `loop record` cho nó trả exit 2. Task `sau:` một task đang bị
+  giữ cũng chờ theo.
+- Việc khác trong lúc chờ: `xt.py loop defer --task <ID> --reason …`. Khi chỉ còn task chờ duyệt, vòng lặp kết thúc
+  ở `done-pending-human`.
+
+## 4. Hợp đồng của prototype
+
+1. **Chạy đúng mã giao diện của sản phẩm.** Giả lập đặt ở biên mạng (thay `fetch`, service worker hoặc server giả),
+   không rẽ nhánh kiểu `if (prototype)` trong mã sản phẩm. Nhờ vậy bản được duyệt cũng là bản sẽ chạy với backend thật.
+2. **Giả lập bám hợp đồng API và có test đối chiếu:** cùng đường, cùng mã phản hồi, cùng dạng dữ liệu. Thêm đường
+   vào hợp đồng mà quên giả lập thì test đỏ.
+3. **Chỉ dữ liệu tổng hợp.** Tài khoản demo dùng tên dành riêng như `example.test` (RFC 6761); ô mật khẩu không nhận
+   mật khẩu thật. Không khoá thật, cơ sở dữ liệu thật, thanh toán, email, SMS hay công cụ phân tích.
+4. **Tự nói mình là prototype.** Thanh báo luôn hiển thị, nêu dữ liệu lưu ở đâu và cách đặt lại.
+5. **Mỗi trạng thái cần duyệt mở được bằng một địa chỉ:** có dữ liệu, rỗng, lỗi rồi thử lại, đang tải.
+6. **Mã giả lập nằm ngoài cây nguồn phát hành và ngoài bản dựng.** Bản phát hành không có công tắc nào bật giả lập.
+7. **Server xem thử chỉ nghe trên loopback và kiểm header `Host`.** Thiếu bước kiểm này, một trang web lạ có thể đọc
+   nội dung qua DNS rebinding. Muốn cho người ngoài máy xem thì đặt sau một lớp xác thực.
+8. **Chạy được khi chưa có backend,** kèm một bài nghiệm thu trình duyệt chặn mọi request ra ngoài origin.
+
+Ví dụ chạy được: [gói `web-api-ts`](../templates/packs/web-api-ts/README.md) (`pnpm prototype`).
+
+Prototype **không** chứng minh xác thực, phân quyền, cô lập tenant, độ bền dữ liệu, hiệu năng hay bảo mật của bản thật.
+
+## 5. Baseline, trình và duyệt
+
+Tệp bằng chứng là **một tệp đã commit**, lập theo [DESIGN-BASELINE](../templates/DESIGN-BASELINE.md). Máy ghi SHA
+commit và SHA-256 nội dung của đúng tệp này vào `docs/autopilot/DESIGN.json`. Hai hệ quả:
+
+- **Đường dẫn cố định từ lần trình đầu.** Các bản sau sửa nội dung tại chỗ; lịch sử nằm ở git và ở `history` của sổ.
+- **Máy không băm ảnh hay mã nguồn.** Baseline phải ghi SHA-256 của manifest ảnh và của các tệp giao diện, để người
+  duyệt lần ngược được: sổ → baseline → manifest → ảnh và tệp nguồn.
+
+| Bước | Ai | Lệnh | Ghi chú |
+|---|---|---|---|
+| Trình | Agent | `xt.py stage design-submit --evidence <tệp>` | Cây sạch, tệp đã commit, không symlink. Sau đó commit và đẩy sổ |
+| Sửa khi đang chờ | Agent | `xt.py stage design-reopen --reason …`, sửa, commit, trình lại | Chỉ dùng được khi đang chờ duyệt |
+| Duyệt | Người, ngoài phiên agent | `xt.py stage approve --design --sha <SHA> --note …` | Máy từ chối trong phiên agent, kể cả khi `stage_approval: agent` |
+| Kiểm | Ai cũng được | `xt.py stage design-check [--json]` | Exit 0 đã mở, 1 đang khoá, 2 sổ hỏng |
+| Đổi thiết kế sau khi duyệt | Agent | Sửa tệp bằng chứng, commit, `stage design-submit` lại | Khoá lại ngay tới khi người duyệt bản mới |
+
+Sổ chỉ có ba trạng thái: `none`, `awaiting_approval`, `approved`. Không có trạng thái "từ chối": khi người duyệt yêu
+cầu sửa, họ không chạy lệnh duyệt và ghi nhận xét; agent mở lại, sửa rồi trình lại. Mở URL, bấm biểu tượng cảm xúc
+hay im lặng đều không phải là duyệt. Tệp bằng chứng đổi dù một ký tự sau khi trình hoặc duyệt thì máy khoá lại.
+
+## 6. Sau khi duyệt
+
+- Backend làm theo hợp đồng API. Kiến trúc, mô hình đe doạ, migration có đường lùi và các cổng G5–G7 giữ nguyên:
+  duyệt thiết kế không thay cổng kỹ thuật nào.
+- Thay giả lập nghĩa là chạy server thật; mã giao diện không cần đổi. Kiểm lại luồng trên bản dev thật trước khi trình MVP.
+- Thay đổi không chạm thiết kế đã duyệt (sửa lỗi, nối API) không cần trình lại. Thay đổi bố cục, luồng hay nội dung
+  chính thì cập nhật baseline và trình lại. Ca nằm giữa hai loại: ghi D-NNN nêu vì sao không trình lại.
+
+## 7. Bốn loại bằng chứng
+
+| Loại | Chứng minh | Không chứng minh |
+|---|---|---|
+| Prototype: bài trình duyệt, ảnh, manifest | Luồng và trạng thái chạy được ở các bề rộng đã thử | Backend, bảo mật, dữ liệu thật |
+| Duyệt thiết kế: sổ `DESIGN.json` | Một người có tên đã chấp nhận đúng bản đã trình | Người dùng cuối dùng được |
+| Bản thật: CI, nghiệm thu, receipt triển khai | Hệ thống chạy đúng với dữ liệu và quyền thật | Thiết kế đúng nhu cầu |
+| Thử với người dùng: kịch bản, kết quả từng người | Người thật làm được việc, mắc ở đâu | Chất lượng mã |
+
+Không loại nào thay loại khác. Bộ quét tiếp cận tự động chỉ bắt được một phần lỗi; phần còn lại cần kiểm tay. Điểm
+tự chấm của agent và ảnh chụp không phải là bằng chứng người dùng dùng được.
+
+## 8. Giới hạn đã biết
+
+- Máy khoá theo một tệp bằng chứng. Mã giao diện lệch khỏi bản đã duyệt mà baseline không đổi thì máy không tự thấy;
+  so `sources` trong manifest với cây hiện tại là việc phải chủ động làm.
+- Chưa có số đo so sánh có đối chứng giữa đường này và lát dọc UI/API cũ. Không nói đường này nhanh hơn hay cho thiết
+  kế tốt hơn khi chưa có số.
+- Phản biện tính đại trà là heuristic và có thể báo nhầm; nó đặt câu hỏi, không tự đánh trượt.
+
+## Nguồn
+
+Mọi nguồn dưới đây đọc ngày 2026-12-17.
+
+- GOV.UK Service Manual, [Making prototypes](https://www.gov.uk/service-manual/design/making-prototypes) (cập nhật
+  2016-10-18): bảo vệ prototype bằng mật khẩu; không chép mã prototype thành dịch vụ thật.
+- Mock Service Worker, [tài liệu](https://mswjs.io/docs/): thư viện giả lập API chặn request "on the network level".
+  Đây là tiền lệ cho việc đặt giả lập ở biên mạng; kết luận "mã sản phẩm không cần nhánh riêng" là của khung.
+- Vite, [GHSA-vg6x-rcgg-rjx6](https://osv.dev/vulnerability/GHSA-vg6x-rcgg-rjx6) (CVE-2025-24010): server phát triển
+  thiếu kiểm `Host` bị đọc trộm qua DNS rebinding.
+- IETF, [RFC 6761](https://www.rfc-editor.org/rfc/rfc6761.html) (02/2013) §6.2 và §6.5: `test.` và `example.` là tên
+  dành riêng.
+- Playwright, [Accessibility testing](https://playwright.dev/docs/accessibility-testing): kiểm tự động chỉ phát hiện
+  một phần vấn đề tiếp cận.
+- W3C, [WCAG 2.2](https://www.w3.org/TR/2024/REC-WCAG22-20241212/) (Recommendation, bản 2024-12-12).
