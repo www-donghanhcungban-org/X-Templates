@@ -272,12 +272,13 @@ class DesignMemoryTest(unittest.TestCase):
 
     def setUp(self) -> None:
         self.workflow = read(WORKFLOW)
-        self.body = self.workflow.split("## 9. Ghi nhớ thiết kế theo dự án", 1)[1].split("## Nguồn", 1)[0]
+        self.body = self.workflow.split("## 9. Ghi nhớ thiết kế theo dự án", 1)[1].split("## 10.", 1)[0]
         self.template = read(MEMORY_TEMPLATE)
 
     def test_section_9_sits_between_limits_and_sources_and_is_in_the_toc(self) -> None:
         self.assertLess(self.workflow.index("## 8. Giới hạn đã biết"), self.workflow.index("## 9. Ghi nhớ"))
-        self.assertLess(self.workflow.index("## 9. Ghi nhớ"), self.workflow.index("## Nguồn"))
+        self.assertLess(self.workflow.index("## 9. Ghi nhớ"), self.workflow.index("## 10. Chế độ gọn"))
+        self.assertLess(self.workflow.index("## 10. Chế độ gọn"), self.workflow.index("## Nguồn"))
         self.assertIn("[Ghi nhớ](#9-ghi-nhớ-thiết-kế-theo-dự-án)", self.workflow)
 
     def test_table_has_the_three_kinds_each_with_a_required_source(self) -> None:
@@ -363,6 +364,52 @@ class MeasuredLimitsTest(unittest.TestCase):
         self.assertIn("Lớp giả lập của prototype không đi vào bản thật", after)
         self.assertIn("cờ tường minh", after)
         self.assertIn("ghi D-NNN", after)
+
+
+class LiteModeTest(unittest.TestCase):
+    """T-5735: chế độ gọn cắt khoản tốn kém đã đo, không cắt kiểm trình duyệt hay cổng duyệt."""
+
+    def setUp(self) -> None:
+        text = read(WORKFLOW)
+        self.section = text.split("## 10. Chế độ gọn và chặn mở rộng phạm vi", 1)[1].split("## Nguồn", 1)[0]
+        self.flat = " ".join(self.section.split())
+
+    def test_entry_condition_is_numeric(self) -> None:
+        for needle in ("không quá hai API mới", "một luồng", "Ghi `lite` vào PLAN hoặc D-NNN"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, self.flat)
+
+    def test_lite_does_not_cut_browser_check_or_the_approval_gate(self) -> None:
+        self.assertIn("không bỏ** prototype chạy được, các trạng thái, kiểm bằng trình duyệt và cổng duyệt", self.flat)
+        row = next(r for r in table_rows(self.section) if r.startswith("| Kiểm "))
+        self.assertIn("không cắt khoản này", row)
+
+    def test_six_scope_guards_are_numbered_and_name_their_limits(self) -> None:
+        numbered = re.findall(r"^\d\. \*\*", self.section, re.M)
+        self.assertEqual(len(numbered), 6)
+        for needle in (
+            "hai trang anh em",
+            "Không refactor trang cũ",
+            "Vượt 15 %",
+            "Không dựng thứ chưa được giao",
+            "Một kịch bản kiểm duy nhất",
+            "80 % trần lượt",
+        ):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, self.flat)
+
+    def test_numbers_come_from_the_measured_footprints_and_are_not_claimed_as_proven(self) -> None:
+        bench = read("docs/ops/DESIGN-FIRST-BENCH.md")
+        for measured in ("+1416", "+912", "+1312", "+886"):
+            with self.subTest(measured=measured):
+                self.assertIn(measured, self.flat)
+                self.assertIn(measured.lstrip("+"), bench.replace(",", "").replace(".", ""))
+        self.assertIn("chưa được đo riêng", self.flat)
+        self.assertIn("không được khai trước", self.flat)
+
+    def test_it_links_to_the_kit_and_the_toc_lists_the_section(self) -> None:
+        self.assertIn("../templates/prototype-kit/README.md", self.section)
+        self.assertIn("(#10-chế-độ-gọn-và-chặn-mở-rộng-phạm-vi)", read(WORKFLOW))
 
 
 if __name__ == "__main__":
