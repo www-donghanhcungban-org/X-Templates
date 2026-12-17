@@ -16,6 +16,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "bash scripts/test-with-postgres.sh",
     "test:watch": "vitest watch",
+    "test:prototype": "vitest run tests/prototype.test.ts tests/prototype-server.test.ts",
     "build": "node scripts/build.ts",
     "audit:exceptions": "node scripts/check-audit-exceptions.ts",
     "migrate": "node src/migrate.ts",
