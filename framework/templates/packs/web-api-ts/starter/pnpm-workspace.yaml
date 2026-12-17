@@ -3,3 +3,7 @@
 # `--audit-level`. Danh sách rỗng là trạng thái bình thường; gỡ ngoại lệ ngay khi có bản vá hoặc advisory bị rút.
 auditConfig:
   ignoreGhsas: []
+# vite là phụ thuộc gián tiếp của vitest: ghim bản vá GHSA-p4f5-76q4-ffq7 (>=8.3.7). 8.3.8 là bản vá cuối của dải 8.3
+# và đã đủ tuổi theo minimumReleaseAge (8.4.x còn quá mới). Gỡ override khi vitest kéo vite đã vá theo mặc định.
+overrides:
+  vite: 8.3.8
