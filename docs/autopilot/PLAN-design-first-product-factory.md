@@ -60,7 +60,7 @@
 
 - [x] `T-5719` Bộ đề tối thiểu hai loại sản phẩm, hướng tới sáu: đề bài, dữ liệu mẫu, bề rộng, giấy phép ghim; tách tập giữ riêng (sau: T-5701; files: tests/fixtures/design_first/, tests/test_design_first_bench.py) — Gate: `python3 -m unittest tests.test_design_first_bench`
 - [x] `T-5720` Chạy cặp đối chứng lát dọc cũ và Design-First: cùng đề bài, stack, ngân sách model, môi trường, bề rộng; chấm mù khi làm được (cần người: ngân sách; sau: T-5719; files: docs/ops/DESIGN-FIRST-BENCH.md, tests/test_design_first_bench.py) — Gate: `python3 -m unittest tests.test_design_first_bench`
-- [ ] `T-5721` Thử trên ít nhất hai sản phẩm thật: ghi kết quả, giới hạn, chỗ hỏng, quyết giữ, sửa hay lùi (cần người: chọn sản phẩm; sau: T-5720; files: docs/ops/DESIGN-FIRST-BENCH.md) — Gate: `python3 -m unittest tests.test_design_first_bench`
+- [x] `T-5721` Thử trên ít nhất hai sản phẩm thật: ghi kết quả, giới hạn, chỗ hỏng, quyết giữ, sửa hay lùi (cần người: chọn sản phẩm; sau: T-5720; files: docs/ops/DESIGN-FIRST-BENCH.md) — Gate: `python3 -m unittest tests.test_design_first_bench`
 - [ ] `T-5722` Ghi nhớ thiết kế theo dự án: pattern đã duyệt, đã bác và lỗi tái diễn; không lưu dữ liệu nhạy cảm (sau: T-5721; files: framework/06-design-ux/design-first-prototype-workflow.md, tests/test_design_first_docs.py) — Gate: `python3 -m unittest tests.test_design_first_docs`
 - [x] `T-5723` Chi phí và token của đường Design-First so với lát dọc; chỉ bật mặc định phần có số đối chứng (sau: T-5720; files: docs/ops/DESIGN-FIRST-BENCH.md) — Gate: `python3 -m unittest tests.test_design_first_bench`
 
