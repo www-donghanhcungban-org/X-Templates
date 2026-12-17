@@ -474,5 +474,63 @@ class DefaultRouteTest(unittest.TestCase):
                 self.assertIn(decision, read(ADR_DEFAULT))
 
 
+DS_MODULE = "framework/06-design-ux/design-system-and-tokens.md"
+
+
+def checklist_row(text: str, item_id: str) -> str:
+    return next((line for line in text.splitlines() if line.startswith(f"- [ ] `{item_id}`")), "")
+
+
+class RequirementIdsTest(unittest.TestCase):
+    """T-5725: đường Design-First có ID yêu cầu trong module 06-design-ux, mỗi ID có cách kiểm và nguồn."""
+
+    def setUp(self) -> None:
+        self.text = read(DS_MODULE)
+
+    def test_two_new_should_ids_follow_the_last_existing_one(self) -> None:
+        ids = re.findall(r"^- \[ \] `(UX-DS-\d{3})`", self.text, re.M)
+        self.assertEqual(ids, sorted(ids), "ID phải xếp theo thứ tự")
+        self.assertEqual(len(ids), len(set(ids)), "ID không được trùng")
+        self.assertEqual(ids[-3:], ["UX-DS-024", "UX-DS-025", "UX-DS-026"])
+        for item_id in ("UX-DS-025", "UX-DS-026"):
+            with self.subTest(item_id=item_id):
+                row = checklist_row(self.text, item_id)
+                self.assertIn(f"`{item_id}` **SHOULD**", row)
+                self.assertIn("→ Kiểm:", row)
+                self.assertIn("· Nguồn:", row)
+
+    def test_requirements_state_the_default_the_lite_mode_and_the_cleanup_rule(self) -> None:
+        first = checklist_row(self.text, "UX-DS-025")
+        for needle in (
+            "design-first-prototype-workflow.md",
+            "chế độ gọn",
+            "không quá hai API mới",
+            "(design: prototype)",
+        ):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, first)
+        second = checklist_row(self.text, "UX-DS-026")
+        for needle in ("cờ tường minh", "D-NNN", "prototype-kit/README.md", "git ls-files src"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, second)
+
+    def test_links_in_the_new_rows_resolve_and_the_module_date_moved(self) -> None:
+        base = ROOT / "framework/06-design-ux"
+        for item_id in ("UX-DS-025", "UX-DS-026"):
+            for target in re.findall(r"\]\(([^)\s#]+)", checklist_row(self.text, item_id)):
+                with self.subTest(item_id=item_id, target=target):
+                    self.assertTrue((base / target).resolve().exists())
+        self.assertIn("updated: 2026-12-17", self.text.split("---", 2)[1])
+
+    def test_the_grep_in_ux_ds_026_counts_real_mock_paths_only(self) -> None:
+        pattern = re.compile(r"(^|/)(prototype|mock)[-./]")
+        for hit in ("src/mock-api.js", "src/prototype/boot.js", "src/ui/mock.ts"):
+            with self.subTest(path=hit):
+                self.assertIsNotNone(pattern.search(hit))
+        for miss in ("src/prototypes-list.ts", "src/mockingbird.ts", "src/notes-ui/app.js"):
+            with self.subTest(path=miss):
+                self.assertIsNone(pattern.search(miss))
+
+
 if __name__ == "__main__":
     unittest.main()
