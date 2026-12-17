@@ -53,7 +53,7 @@ Trong PLAN của route `design_first`:
 7. Sau duyệt, giữ artifact/revision được duyệt và rationale; mọi thay đổi thiết kế có ý nghĩa phải được ghi nhận và trình lại theo policy. Khi tích hợp, thay mock adapter bằng API thật theo contract và kiểm design drift.
 8. Chỉ sau prototype/approval gate áp dụng mới triển khai backend sâu. Vẫn phải hoàn tất architecture, data/API contract, threat model, privacy, migration/rollback và hard gates G4–G7; design approval không thay thế bất kỳ gate kỹ thuật nào.
 
-Không tạo state machine hay approval schema thứ hai. `xt_design` hiện có giữ task `(ui: yes)` và các phụ thuộc bắc cầu trong `loop next`, `plan waves`, `loop record` cho tới khi người duyệt chấp thuận; vì vậy mọi task backend phải khai `after: <ID-task-prototype>`. Đây là dependency gate hiện có, không phải một khóa tự động áp lên mọi task backend độc lập. Nếu backend task không phụ thuộc prototype, sửa PLAN trước khi handoff.
+Không tạo state machine hay approval schema thứ hai. `xt_design` giữ task `(ui: yes)` và `(design: yes)` trực tiếp; `after:` bảo đảm backend chỉ được giao sau prototype/approval. Mọi task backend phải có cả `(design: yes)` và `after: <ID-task-prototype>`. Các task không có tag không được coi là đã qua approval nếu chúng thuộc phạm vi backend của Design-First; sửa PLAN trước khi handoff.
 
 ## Giai đoạn 1 — làm và thử MVP
 
