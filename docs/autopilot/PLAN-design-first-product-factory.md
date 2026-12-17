@@ -21,7 +21,7 @@
 ## Lát 0 — Đối chiếu với phần đã có
 
 - [x] `T-5701` Bảng chồng lấn và xung đột với ADR-0075, ADR-0083, ADR-0144…0146, sổ giai đoạn, receipt triển khai, khoá nghiệm thu và Factory Pilot 2 (files: research/, tests/test_design_first_docs.py) — Gate: `python3 -m unittest tests.test_design_first_docs`
-- [ ] `T-5702` Rà trường của receipt triển khai và bằng chứng nghiệm thu: đủ để tách prototype khỏi bản thật chưa; quyết dùng lại hay mở rộng bằng D-NNN (sau: T-5701; files: docs/specs/SPEC-design-first-product-factory.md, tests/test_design_first_docs.py) — Gate: `python3 -m unittest tests.test_design_first_docs`
+- [x] `T-5702` Rà trường của receipt triển khai và bằng chứng nghiệm thu: đủ để tách prototype khỏi bản thật chưa; quyết dùng lại hay mở rộng bằng D-NNN (sau: T-5701; files: docs/specs/SPEC-design-first-product-factory.md, tests/test_design_first_docs.py) — Gate: `python3 -m unittest tests.test_design_first_docs`
 - [ ] `T-5703` Xác minh giấy phép, commit và telemetry của các skill thiết kế bên ngoài đã dẫn trong nghiên cứu, từ một phiên đọc được các repo đó (files: research/2026-12-17-design-first-product-factory.md, tests/test_design_first_docs.py) — Gate: `python3 -m unittest tests.test_design_first_docs`
 
 ## Lát 1 — Chọn đường và đề bài thiết kế
@@ -44,7 +44,7 @@
 
 - [x] `T-5712` Tín hiệu giao diện đại trà theo ngữ cảnh trong phương pháp tinh chỉnh thị giác: câu hỏi cần đặt, lý do giữ, không tự đánh trượt (files: framework/06-design-ux/visual-refinement.md) — Gate: `python3 -m unittest tests.test_design_quality_docs`
 - [x] `T-5713` Mẫu DESIGN-QUALITY-REVIEW thêm phần phản biện: tín hiệu, ngữ cảnh, giữ hay sửa, kiểm báo nhầm (files: framework/templates/DESIGN-QUALITY-REVIEW.md) — Gate: `python3 -m unittest tests.test_design_quality_docs`
-- [ ] `T-5714` Bộ kiểm tĩnh cho tín hiệu đại trà: mỗi luật có ca dương, ca âm và đường miễn có lý do; mặc định chỉ cảnh báo (sau: T-5712; files: scripts/xt_design_lint.py, tests/test_design_lint.py) — Gate: `python3 -m unittest tests.test_design_lint`
+- [x] `T-5714` Bộ kiểm tĩnh cho tín hiệu đại trà: mỗi luật có ca dương, ca âm và đường miễn có lý do; mặc định chỉ cảnh báo (sau: T-5712; files: scripts/xt_design_lint.py, tests/test_design_lint.py) — Gate: `python3 -m unittest tests.test_design_lint`
 
 ## Lát 4 — Duyệt, baseline và mở khoá backend
 
@@ -52,7 +52,7 @@
 - [x] `T-5716` Mẫu `DESIGN-BASELINE.md` cho prototype chạy được: một tệp bằng chứng, digest manifest, luồng và trạng thái mời duyệt, điều chưa chứng minh (sau: T-5715; files: framework/templates/DESIGN-BASELINE.md, framework/templates/README.md) — Gate: `python3 -m unittest tests.test_design_gate`
 - [x] `T-5718` Thẻ `(design: yes)` giữ task backend, API, dữ liệu tới khi người duyệt (sau: T-5715; files: scripts/xt_design.py) — Gate: `python3 -m unittest tests.test_design_gate`
 - [x] `T-5728` Thẻ `(design: prototype)`: task dựng bản đem trình không bị giữ, kể cả khi kèm `ui: yes`; test luồng đầu-cuối (D-865; sau: T-5718; files: scripts/xt_design.py, tests/test_design_gate.py) — Gate: `python3 -m unittest tests.test_design_gate`
-- [ ] `T-5729` Bộ đọc PLAN coi `after: T-NNN` là liên kết hỏng; làm trên máy mà cổng commit chạy hết mọi lớp test trong hạn hook (D-866, D-868; files: scripts/xt.py, tests/test_xt_core.py) — Gate: `python3 -m unittest tests.test_xt_core.TaskDagTest.test_after_key_is_a_bad_link`
+- [x] `T-5729` Bộ đọc PLAN coi `after: T-NNN` là liên kết hỏng; làm trên máy mà cổng commit chạy hết mọi lớp test trong hạn hook (D-866, D-868; files: scripts/xt.py, tests/test_xt_core.py) — Gate: `python3 -m unittest tests.test_xt_core.TaskDagTest.test_after_key_is_a_bad_link`
 - [ ] `T-5717` Nhận xét của người duyệt thành task hoặc quyết định có mã; mẫu ghi "yêu cầu sửa" khi sổ không có trạng thái từ chối (sau: T-5716; files: framework/templates/DESIGN-BASELINE.md, tests/test_design_first_docs.py) — Gate: `python3 -m unittest tests.test_design_first_docs`
 - [ ] `T-5731` Kiểm lệch bằng máy giữa mã giao diện hiện tại và `sources` của manifest đã duyệt (F-157; cần D-NNN chọn băm nguồn, so ảnh hay cả hai; sau: T-5710; files: scripts/xt_design_receipt.py, tests/test_design_receipt.py) — Gate: `python3 -m unittest tests.test_design_receipt`
 

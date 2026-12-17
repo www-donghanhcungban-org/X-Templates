@@ -493,7 +493,7 @@ class DesignGateTagTest(unittest.TestCase):
         self.assertFalse("after:" in content, "khoá phụ thuộc máy đọc là `sau:` (T-1511), không phải `after:`")
 
     def test_design_first_task_lines_never_use_after_key(self):
-        """ADR-0168 §Bối cảnh 3: bộ đọc PLAN bỏ qua `(after: T-NNN)` mà không báo (D-866 chưa thực thi, T-5729), nên
+        """ADR-0168 §Bối cảnh 3: bộ đọc PLAN báo `(after: T-NNN)` là liên kết hỏng (D-866, T-5729), nên
         mọi dòng task trong mẫu, phương pháp và PLAN Design-First của khung phải viết phụ thuộc bằng `sau:`."""
         root = Path(__file__).resolve().parents[1]
         sources = [

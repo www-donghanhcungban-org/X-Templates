@@ -1,7 +1,7 @@
 # ADR-0168: Design-First — prototype giao diện và duyệt thiết kế trước backend; thẻ PLAN `design: yes` và `design: prototype`
 
 - **Trạng thái:** Đã chấp nhận ngày 2026-12-17 (quyết định 1–8; D-865, D-866, D-867, D-868; phiên chính tự duyệt theo ADR-0008, chủ dự án có quyền cuối khi merge PR #1270). Mục [Chưa quyết](#chưa-quyết) còn là đề xuất chờ số đo. Bổ sung quyết định 5 (Khoá) của [ADR-0106](0106-client-design-approval-gate.md).
-- **Trạng thái triển khai:** máy khoá (`scripts/xt_design.py`), prototype mẫu của gói `web-api-ts`, phương pháp và mẫu đã có trong PR này; kiểm bằng `tests/test_design_gate.py`, `tests/test_pack_ui.py` và job `pack-acceptance`. **Quyết định 5 chưa thực thi** (T-5729, D-868): bộ đọc PLAN vẫn bỏ qua `after:`. Chưa có số đo so sánh với cách làm cũ.
+- **Trạng thái triển khai:** máy khoá (`scripts/xt_design.py`), prototype mẫu của gói `web-api-ts`, phương pháp và mẫu đã có trong PR này; kiểm bằng `tests/test_design_gate.py`, `tests/test_pack_ui.py` và job `pack-acceptance`. **Quyết định 5 đã thực thi** (T-5729, D-868): bộ đọc PLAN báo `after: T-NNN` là liên kết hỏng. Chưa có số đo so sánh với cách làm cũ.
 - **Liên quan:** [ADR-0106](0106-client-design-approval-gate.md), [ADR-0107](0107-design-approval-bound-to-evidence-hash.md), [ADR-0108](0108-design-gate-guard-and-sticky-declaration.md) (cổng duyệt thiết kế), [ADR-0075](0075-end-to-end-factory.md) (`/factory`), [ADR-0146](0146-project-specific-ui-ux-catalog.md) (catalog UI/UX); [phương pháp](../../framework/06-design-ux/design-first-prototype-workflow.md); [SPEC](../specs/SPEC-design-first-product-factory.md); [PLAN](../autopilot/PLAN-design-first-product-factory.md); [nghiên cứu](../../research/2026-12-17-design-first-product-factory.md).
 
 ## Bối cảnh
