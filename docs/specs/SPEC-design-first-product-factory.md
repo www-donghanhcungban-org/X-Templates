@@ -83,7 +83,7 @@ Không suy consent từ việc xem URL, reaction hoặc im lặng. Artifact đ�
 - S-013: integration thay layout → deviation có rationale/evidence/approval phù hợp.
 - S-014: pixel diff pass nhưng keyboard interaction fail → overall fail.
 - S-015: critique score cao nhưng task trial fail → không accepted.
-- S-016: paired benchmark lệch brief/viewport/budget → inconclusive.
+- S-016: paired benchmark lệch brief/viewport/budget → inconclusive.\n- S-017: task backend có `(design: yes)` khi `Duyệt thiết kế: khách` → bị giữ ở `loop next`, `plan waves` và `loop record` cho tới khi human approval hợp lệ.\n- S-018: task `design: no` hoặc không có tag không bị giữ bởi design gate; task API-only/fast path không bị route nhầm.
 
 ## 8. Evidence model
 
