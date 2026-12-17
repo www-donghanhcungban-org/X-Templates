@@ -27,7 +27,7 @@ chỉ ánh xạ sáu trường brief được [hợp đồng](../00-method/desig
 | Hướng thị giác | <bố cục, typography, mật độ, điểm nhấn phù hợp sản phẩm; vì sao phù hợp tác vụ> |
 | Bản sắc sản phẩm | <đặc điểm domain/brand/content cần thể hiện; điều gì khiến UI không thể tráo tên mà vẫn y nguyên> |
 | Signature element | <1–3 lựa chọn nhận diện có chủ đích; có thể là typography, dữ liệu, illustration hoặc interaction> |
-| Anti-goals | <pattern không phù hợp với người dùng/brand/task; ghi lý do, không dùng blacklist chung> |\n| Bản sắc sản phẩm | <đặc điểm domain/brand/content cần thể hiện; điều gì khiến UI không thể tráo tên mà vẫn y nguyên> |\n| Signature element | <1–3 lựa chọn nhận diện có chủ đích; có thể là typography, dữ liệu, illustration hoặc interaction> |\n| Anti-goals | <những pattern không phù hợp với người dùng/brand/task; ghi lý do, không dùng blacklist chung> |
+| Anti-goals | <pattern không phù hợp với người dùng/brand/task; ghi lý do, không dùng blacklist chung> |
 | Tham chiếu | <nguồn + ngày; học chi tiết gì và chủ động bỏ gì; không sao chép nhận diện> |
 | Dữ liệu dài | <ví dụ tên/văn bản dài hoặc danh sách nhiều hàng và cách dùng> |
 | Dữ liệu rỗng | <tình huống chưa có kết quả và hành động tiếp theo> |
