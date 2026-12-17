@@ -21,8 +21,8 @@ Nghiên cứu: ../research/2026-12-17-design-first-product-factory.md
 2. Trước backend sâu, tạo prototype frontend tương tác bằng mock adapter và synthetic fixtures. Prototype không giả vờ là production.
 3. Tách prototype evidence khỏi production evidence. Prototype không chứng minh backend, bảo mật production, persistence hoặc khả năng chịu tải.
 4. Giữ /ui-design làm entrypoint thiết kế và prototype chức năng. Chỉ thêm skill mới nếu routing eval chứng minh khoảng trống.
-5. Design Approval Gate chỉ bắt buộc khi policy, hợp đồng hoặc chủ dự án yêu cầu.
-6. Sau duyệt, đóng băng baseline có revision/digest và liên kết brief, SPEC, tokens, prototype artifact, viewport, quyết định và feedback. Không ghi đè lịch sử.
+5. Reuse cổng thiết kế có sẵn: `Duyệt thiết kế: khách` → `stage design-submit` → người chạy `stage approve --design` → `stage design-check`; sổ `docs/autopilot/DESIGN.json` và hash nội dung bằng chứng do `xt_design` quản lý. Không tạo approval state machine thứ hai. Route Design-First mặc định yêu cầu người duyệt; chỉ opt out trước khi có DESIGN ledger và có quyết định ghi nhận.
+6. Dùng `DESIGN-BASELINE.md` đã commit làm evidence file; `DESIGN.json` gắn SHA commit và SHA-256 nội dung. Artifact/ảnh ngoài Git phải có URI, digest và retention. Không sửa baseline sau trình/duyệt; dùng design-reopen và revision mới.
 7. Phát triển Design Intelligence theo sáu lớp: product understanding, creative/art direction, design system, frontend craft, quality verification, learning/evaluation.
 8. Chống AI slop bằng static heuristics, contextual critique và human/user evaluation. Không dùng blacklist phong cách, self-score hoặc screenshot diff làm bằng chứng duy nhất.
 9. Nguồn ngoài phải qua kiểm source/version, license, telemetry, permission và dependency. stored tiếp tục là kho nghiên cứu; không vendor hàng loạt.
@@ -39,9 +39,9 @@ G0–G8 vẫn là lifecycle cấp dự án. Đây là workflow con, không phả
 - Prototype: draft → previewed → changes_requested | submitted.
 - Design approval: not_required | awaiting_approval | approved | rejected | superseded.
 - Baseline chỉ đóng băng từ đúng artifact đã trình; ghi source SHA, digest, SPEC revision, token/component revision, viewport matrix và receipt.
-- Approval của agent chỉ dùng khi policy hiện có cho phép và không trái yêu cầu duyệt của chủ dự án/khách hàng.
+- Duyệt thiết kế luôn là human-only qua `stage approve --design`, kể cả khi `stage_approval: agent`; không suy duyệt từ im lặng.
 - Feedback tạo task/decision có provenance. Thay đổi sau duyệt tạo revision mới.
-- Backend unlock chỉ là cổng phạm vi; không thay thế architecture, threat model, API/data contracts hoặc hard gates G5–G7.
+- Mọi task backend phụ thuộc prototype task bằng `after:` để `xt_design` giữ phụ thuộc bắc cầu cho tới khi duyệt. Không tạo khóa backend thứ hai; vẫn cần architecture, threat model, API/data contracts và hard gates G5–G7.
 
 ## Chống AI Slop
 
