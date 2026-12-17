@@ -165,6 +165,10 @@ jobs:
         run: |
           python -m pip install --quiet --require-hashes -r tests_e2e/requirements.txt
           bash tests_e2e/prepare-chromium.sh python
+      - name: Nghiệm thu tương tác prototype frontend-only
+        if: matrix.case == 'clean'
+        working-directory: ${{ runner.temp }}/app
+        run: python tests_e2e/pack_prototype.py
       - name: Kiểm ma trận giao diện của starter đã scaffold
         if: matrix.case == 'clean'
         env:
