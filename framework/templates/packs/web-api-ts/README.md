@@ -41,6 +41,18 @@ Từ repo sản phẩm, đặt `DATABASE_URL` tới PostgreSQL dành cho phát t
 
 Dùng tài khoản ứng dụng đã tạo trong DB phát triển để thử đăng nhập. Nếu DB mới, tạo riêng database `xt_preview` trên localhost, đặt `DATABASE_URL` tới đó và chạy migration. Đặt hai mật khẩu demo khác nhau (tối thiểu 20 ký tự) qua `XT_DEMO_OWNER_PASSWORD` và `XT_DEMO_GUEST_PASSWORD`, rồi chạy `XT_PREVIEW_BUILD=1 node ops/dev/seed.mjs`. Đăng nhập bằng `owner@example.test`. Khi trình MVP, dùng bản dev đã đóng gói và nghiệm thu dưới đây.
 
+## Prototype frontend-only trước backend
+
+Starter có một đường preview độc lập để duyệt bố cục và luồng trước khi dựng PostgreSQL/API:
+
+```bash
+pnpm prototype
+```
+
+Mở <http://127.0.0.1:4173/?prototype=1>. Chế độ này chỉ bind loopback, không cần `DATABASE_URL`, không gọi backend và không tạo side effect bên ngoài. Nó dùng fixture tổng hợp, lưu thay đổi demo trong localStorage của trình duyệt hiện tại; nút **Đặt lại demo** khôi phục dữ liệu mẫu. Không nhập dữ liệu cá nhân hoặc thông tin thật. Đây là scaffold minh họa cho prototype-first; thay màn hình và fixture theo SPEC của sản phẩm trước khi trình duyệt, không coi giao diện sổ ghi chú mẫu là thiết kế cuối.
+
+`pnpm test` bao gồm các test của mock adapter. Bản prototype không thay thế nghiệm thu production: sau duyệt thiết kế vẫn phải xây API/DB, security, migration, E2E và release evidence riêng.
+
 ## Chạy thử bản dev
 
 Trong repo sản phẩm mới, dùng Node 24, CPython 3.13 trở lên và Docker Engine cục bộ với Compose v2. Lần đầu dựng ảnh cần mạng. Mỗi dự án có hai tài khoản demo và một volume PostgreSQL riêng. Cổng 4317 trên loopback cần trống.
