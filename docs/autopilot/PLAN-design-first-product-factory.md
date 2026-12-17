@@ -49,8 +49,8 @@
 
 ## Lát 4 — Approval, baseline và backend unlock
 
-- [ ] `T-5715` Tái sử dụng `xt_design`/`docs/autopilot/DESIGN.json` và `stage design-submit`, human-only `stage approve --design`, `stage design-check`; route Design-First mặc định khai `Duyệt thiết kế: khách` — Gate: `python3 -m unittest tests.test_design_gate`.
-- [ ] `T-5716` Thêm `framework/templates/DESIGN-BASELINE.md` làm evidence file đã commit, liên kết brief/SPEC, source SHA, artifact digest, tokens/components, viewport/browser và evidence; `DESIGN.json` khóa SHA-256 — Gate: `python3 -m unittest tests.test_design_gate`.
+- [x] `T-5715` Tái sử dụng `xt_design`/`docs/autopilot/DESIGN.json` và `stage design-submit`, human-only `stage approve --design`, `stage design-check`; route Design-First mặc định khai `Duyệt thiết kế: khách` — Gate: `python3 -m unittest tests.test_design_gate` (đã có cơ chế và test hiện hành; PR bổ sung route/template).
+- [x] `T-5716` Thêm `framework/templates/DESIGN-BASELINE.md` làm evidence file đã commit, liên kết brief/SPEC, source SHA, artifact digest, tokens/components, viewport/browser và evidence; `DESIGN.json` khóa SHA-256 — Gate: `python3 -m unittest tests.test_design_gate` (bổ sung fixture kiểm template trong PR).
 - [ ] `T-5717` Feedback thành task/decision có ID; quản lý changes_requested/superseded/re-approval — Gate: `python3 scripts/xt.py validate` (implementation task must add and run its dedicated positive/negative tests before merge).
 - [ ] `T-5718` Mở rộng `xt_design` với `(design: yes)` để giữ backend/API/database/infra trực tiếp; `(ui: yes)` tiếp tục định tuyến specialist; task backend phải khai `after: <prototype-task>` — Gate: `python3 -m unittest tests.test_design_gate`.
 
