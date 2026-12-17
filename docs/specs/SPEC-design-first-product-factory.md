@@ -56,7 +56,7 @@ Tám bước ở phương pháp §2. Điểm bắt buộc về thứ tự: hợp
 ## 6. Trình, duyệt và khoá
 
 - `PROJECT.md` khai `Duyệt thiết kế: khách`. Chỉ bỏ khi chủ dự án chọn trước khi có sổ, kèm D-NNN. Sổ đã có thì không nới được (ADR-0108).
-- PLAN: task dựng prototype và baseline gắn `(design: prototype)`; task backend gắn `(design: yes; sau: <ID-task-prototype>)`; task giao diện làm sau duyệt gắn `(ui: yes)`. Phụ thuộc viết `sau:`; `after: T-NNN` hiện bị bộ đọc coi là ghi chú và bỏ qua, nên không dùng. Việc chặn hẳn đã quyết ở D-866, chưa thực thi (T-5729).
+- PLAN: task dựng prototype và baseline gắn `(design: prototype)`; task backend gắn `(design: yes; sau: <ID-task-prototype>)`; task giao diện làm sau duyệt gắn `(ui: yes)`. Phụ thuộc viết `sau:`; `after: T-NNN` bị bộ đọc báo là liên kết hỏng và chặn task (D-866, thực thi ở T-5729), nên không dùng.
 - Tệp bằng chứng là một tệp đã commit theo mẫu `DESIGN-BASELINE.md`, đường dẫn cố định từ lần trình đầu. `stage design-submit` ghi SHA commit và SHA-256 nội dung tệp vào `docs/autopilot/DESIGN.json`.
 - Sổ có ba trạng thái: `none`, `awaiting_approval`, `approved`. Yêu cầu sửa khi đang chờ: `stage design-reopen --reason`, sửa, trình lại. Đổi thiết kế sau khi duyệt: sửa baseline, commit, `stage design-submit` lại; máy khoá tới khi người duyệt bản mới.
 - Chỉ người chạy `stage approve --design`, ngoài phiên agent, kể cả khi `stage_approval: agent`. Mở URL, biểu tượng cảm xúc hay im lặng không phải là duyệt.
@@ -85,7 +85,7 @@ Tám bước ở phương pháp §2. Điểm bắt buộc về thứ tự: hợp
 | S-017 | Task `(design: yes)` khi khai `khách` → bị giữ ở `loop next`, `plan waves`, `loop record` | `tests.test_design_gate` |
 | S-018 | Task `design: no` hoặc không thẻ, hoặc dự án không khai `khách` → không bị giữ | `tests.test_design_gate` |
 | S-019 | Task `(design: prototype)`, kể cả kèm `ui: yes` → chạy và nhận bằng chứng trước khi duyệt | `tests.test_design_gate` |
-| S-020 | PLAN ghi `(after: T-001)` → task bị chặn như liên kết hỏng | Chưa: D-866 đã quyết, T-5729 còn mở. Hiện mẫu và PLAN của khung được `tests.test_design_gate` cấm dùng `after:` |
+| S-020 | PLAN ghi `(after: T-001)` → task bị chặn như liên kết hỏng | Có (T-5729): `PLAN_LINK_LOOSE_RE` nhận `after: T-NNN`, kiểm bằng `tests.test_xt_core.TaskDagTest.test_after_key_is_a_bad_link`; mẫu và PLAN của khung vẫn được `tests.test_design_gate` cấm dùng `after:` |
 | S-021 | Bản dựng và `src/` của starter không chứa mã prototype | `tests.test_pack_ui` |
 | S-022 | Hợp đồng thêm đường mà giả lập chưa biết, hoặc giả lập trả dạng sai → đỏ | `pnpm test:prototype` trong starter |
 | S-023 | Request tới server prototype với `Host` không phải loopback → 421 | `pnpm test:prototype` trong starter |
@@ -107,8 +107,29 @@ Dữ liệu tổng hợp; ảnh và bản ghi thao tác không chứa thông tin
 1. **Đã quyết (ADR-0168):** dùng lại `DESIGN.json` và `stage design-*`; không thêm bộ trạng thái.
 2. **Đã quyết (D-865):** task dựng prototype mang `design: prototype` và không bị giữ.
 3. **Đã quyết (D-867):** giả lập ở biên mạng, ngoài `src/`.
-4. Receipt triển khai hiện tại có đủ trường để tách prototype khỏi bản thật không, hay cần receipt riêng?
+4. **Đã quyết (D-871):** receipt riêng cho prototype (T-5710), không dùng lại và không mở rộng receipt triển khai. Lý do: schema receipt triển khai đóng chặt (`subject` đúng ba khoá `head`, `content`, `digest`; `artifacts` đúng `path`, `sha256`) và là bằng chứng của một lần đẩy lên môi trường kèm smoke, rollback, `served_digest`; prototype không triển khai. Bảng dưới là phép đối chiếu T-5702.
 5. Kiểm lệch mã giao diện (F-157) băm tệp nguồn, so ảnh, hay cả hai?
 6. Bộ đề, người chấm độc lập và ngân sách tối thiểu cho F-158?
 
-Câu 4–6 cần D-NNN trước khi task tương ứng trong PLAN bắt đầu.
+Câu 5–6 cần D-NNN trước khi task tương ứng trong PLAN bắt đầu.
+
+### Đối chiếu trường receipt (T-5702, D-871)
+
+Nguồn: `dev_receipt` ở `scripts/xt_deploy.py`, kiểm `_deploy_subject_ok` ở `scripts/xt.py`. Cột cuối: prototype có cần trường này không.
+
+| Trường của receipt triển khai | Nghĩa | Prototype |
+|---|---|---|
+| `env` | Môi trường đích | Không: prototype không có môi trường đích |
+| `subject` | Danh tính bản đẩy, đúng ba khoá `head`, `content`, `digest` | Chỉ phần `head` (commit nguồn); phần còn lại không áp dụng |
+| `artifacts` | Danh sách `path` + `sha256` của bộ artifact | Thay bằng digest của manifest |
+| `started` | Thời điểm bắt đầu | Có |
+| `previous_digest` | Digest bản trước để quay lui | Không |
+| `url` | Địa chỉ phục vụ | Không: chỉ loopback |
+| `deploy` | Kết quả bước triển khai | Không |
+| `rollback` | Kết quả quay lui | Không |
+| `smoke` | Kết quả kiểm sau triển khai | Không: thay bằng bài trình duyệt của gói |
+| `served_digest` | Digest bản đang phục vụ | Không |
+| `runner` | Chạy ở CI hay máy cục bộ | Có |
+| `session` | Phiên điều phối | Có thể |
+
+Prototype cần mà receipt triển khai không có: loại bản (`prototype`), phiên bản dữ liệu mẫu, trình duyệt và phiên bản, các bề rộng đã chạy, digest manifest. Thiếu năm trường này nên không thể tách prototype khỏi bản thật bằng receipt hiện có; mở rộng `subject` hay `artifacts` buộc nới validator đóng của vùng cổng cứng deploy. Vì vậy D-871 chọn receipt riêng.

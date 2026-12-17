@@ -2852,3 +2852,10 @@
 - Chọn: Mặc định không cho dự án tự dùng, khách khi có khách hoặc hợp đồng đòi duyệt (dòng khai nhập ở PLAN/PROJECT, sticky theo ADR-0108)
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng, an toàn): cổng duyệt khoá backend bằng máy, nên chỉ nên bật khi có người thật có quyền duyệt; mặc định khách làm xưởng tự dùng kẹt chờ người, trái ADR-0075; phương án 3 bỏ ý nghĩa của việc duyệt trước backend. Tiêu chí 2 (đường lùi): không đổi hành vi mặc định hiện hành của ADR-0075; dòng khai đã sticky nên không tự nới sau khi sổ có. Chưa có số đối chứng (lát 5) nên không đặt design_first làm mặc định của /factory (T-5727).
 - Đường lùi: Đổi mặc định sang khách bằng PR sửa phương pháp và skill factory; dự án đã khai khách không bị ảnh hưởng
+
+### D-871 · 2026-12-17T10:18:56+00:00 · Receipt triển khai hiện tại có đủ trường để tách prototype khỏi bản thật không, hay mở rộng, hay cần receipt riêng (SPEC Design-First §11 câu 4, T-5702)?
+
+- Phương án: (1) Dùng lại receipt triển khai (không thêm trường) · (2) Mở rộng receipt triển khai: thêm khoá vào subject hoặc trường loại bản · (3) Receipt riêng cho prototype (T-5710), dạng khác receipt triển khai, không đi qua sổ DEPLOYS
+- Chọn: Receipt riêng cho prototype (T-5710), dạng khác receipt triển khai, không đi qua sổ DEPLOYS
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng, an toàn): receipt triển khai là sự kiện đẩy artifact lên một môi trường kèm smoke, rollback và served_digest, còn prototype không triển khai; validator đóng chặt (_deploy_subject_ok đòi đúng head/content/digest, artifact đúng path/sha256) và nằm trong vùng cổng cứng của deploy, mở rộng là nới cổng và để một prototype trông như một lần triển khai, trái nguyên tắc bốn loại bằng chứng không thay nhau (ADR-0168). Thiếu hẳn trường cần cho prototype: loại bản, phiên bản dữ liệu mẫu, trình duyệt, bề rộng, digest manifest. Tiêu chí 2 (đường lùi): thêm một sổ/dạng mới không đụng receipt cũ nên bỏ đi không ảnh hưởng triển khai.
+- Đường lùi: Bỏ receipt riêng, dùng bằng chứng nghiệm thu và DESIGN-BASELINE.md; receipt triển khai không đổi

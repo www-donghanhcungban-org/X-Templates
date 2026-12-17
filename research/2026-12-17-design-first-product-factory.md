@@ -28,7 +28,7 @@ Mức bằng chứng dùng trong ghi chú: **đã chạy** (có lệnh và exit 
 | Phát hiện | Cách thấy | Xử lý |
 |---|---|---|
 | Kẹt vòng: task prototype gắn `(ui: yes)` bị chính cổng duyệt giữ | Dựng PLAN mẫu, `loop record` task prototype trả exit 2 khi sổ chưa có bản trình | Thẻ `design: prototype` (D-865) |
-| `after: T-NNN` không phải khoá máy đọc (`PLAN_LINK_KEY_RE` chỉ nhận `sau`, `files`) nên bị bỏ qua lặng lẽ; có ở bảy tệp | `git grep` trên bản đầu; phân tích một dòng PLAN mẫu cho `after` rỗng | Sửa tài liệu thành `sau:`, test cấm `after:` trên dòng task của mẫu; chặn bằng máy đã quyết (D-866) nhưng chưa thực thi (T-5729, D-868) |
+| `after: T-NNN` không phải khoá máy đọc (`PLAN_LINK_KEY_RE` chỉ nhận `sau`, `files`) nên bị bỏ qua lặng lẽ; có ở bảy tệp | `git grep` trên bản đầu; phân tích một dòng PLAN mẫu cho `after` rỗng | Sửa tài liệu thành `sau:`, test cấm `after:` trên dòng task của mẫu; chặn bằng máy đã quyết (D-866) và thực thi ở T-5729 (D-868): `after: T-NNN` thành liên kết hỏng |
 | Test mới gọi `loop init` hai lần và kỳ vọng sai | `python3 -m unittest tests.test_design_gate` đỏ | Viết lại thành ba test luồng |
 | ADR-0168 thiếu dòng `- **Trạng thái:**` | `tests.test_app_loop.AdrsTest.test_real_repo_adrs` đỏ | Viết lại theo mẫu ADR của repo |
 | Tài liệu kể các trạng thái `rejected`, `superseded`, `changes_requested`; sổ chỉ có ba | Đọc `STATUSES` | Sửa tài liệu theo máy |

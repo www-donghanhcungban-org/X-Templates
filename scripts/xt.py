@@ -1625,7 +1625,7 @@ def _link_value(group: str, pos: int) -> str:
     return (value[: nxt.start()] if nxt else value).strip(" ,`")
 
 
-PLAN_LINK_LOOSE_RE = re.compile(r"\b(?:sau|files)(?::|\s+T-\d)", re.I)  # `SAU:`, `Files:`, `sau T-1` — gần đúng khoá
+PLAN_LINK_LOOSE_RE = re.compile(r"\b(?:sau|files)(?::|\s+T-\d)|\bafter\s*:\s*T-\d", re.I)  # `SAU:`, `after: T-1`
 PLAN_TAG_LOOSE_RE = re.compile(r"\b(topo|exec)\s*:\s*[\w-]*", re.I)  # `Topo: Parallel`, `topo : x`, `exec: Deep`…
 PLAN_CODE_SPAN_RE = re.compile(r"`[^`]*`")  # span backtick trong tiêu đề/ghi chú — chữ trích, không phải thẻ
 

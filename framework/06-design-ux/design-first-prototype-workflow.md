@@ -67,8 +67,8 @@ khác ở §1 không bị ảnh hưởng.
 - [ ] `T-004` Nối giao diện với API thật (ui: yes; sau: T-003; files: tests_e2e/) — Gate: `bash tests_e2e/preview.sh`
 ```
 
-- Phụ thuộc viết bằng khoá `sau:`. Không viết `after: T-NNN`: bộ đọc PLAN coi đó là ghi chú và bỏ qua thứ tự mà
-  không báo. Vì vậy task backend phải mang `design: yes`; thẻ này giữ task mà không cần phụ thuộc nào đọc được.
+- Phụ thuộc viết bằng khoá `sau:`. Không viết `after: T-NNN`: bộ đọc PLAN báo đó là liên kết hỏng và chặn task
+  (D-866, T-5729). Task backend vẫn phải mang `design: yes`; thẻ này giữ task mà không cần phụ thuộc nào đọc được.
 - `design: prototype` phải đúng chữ. Giá trị khác `no` đều tính là giữ; khai lẫn `design: prototype` với
   `design: yes` cũng là giữ.
 - Task bị giữ không vào `loop next` và `plan waves`; `loop record` cho nó trả exit 2. Task `sau:` một task đang bị

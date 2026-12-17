@@ -77,7 +77,7 @@ ARTIFACT_SCRIPTS = (
 )
 PACKAGES = ("xt_app", "xt_checks")
 # Chỉ ở repo khung, không vào artefact hay bộ cài: `unclassified` đối chiếu cây `scripts/` với hai danh sách này.
-REPO_ONLY_SCRIPTS = ("xt_derived.py", "xt_history.py", "xt_pack.py", "xt_resource_baseline.py")
+REPO_ONLY_SCRIPTS = ("xt_derived.py", "xt_design_lint.py", "xt_history.py", "xt_pack.py", "xt_resource_baseline.py")
 REPO_ONLY_PACKAGES = ("xt_context", "xt_eng")
 # Bảng bậc model (ADR-0134): `xt_tiers.load` đọc mục này khi chạy từ `.pyz`, thiếu thì trần reviewer rỗng (AUD-HAR-734).
 TABLE_MEMBER = "framework/templates/harness/model-tiers.json"

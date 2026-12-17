@@ -1,7 +1,10 @@
 """Giữ các mục của ghi chú nghiên cứu Design-First (T-5701); các task sau thêm test vào cùng tệp."""
 
+import importlib
 from pathlib import Path
 import re
+import sys
+from typing import Any
 import unittest
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -84,6 +87,59 @@ class ViteAdvisoryStatusTest(unittest.TestCase):
 
     def test_section_6_keeps_advisory_id(self) -> None:
         self.assertIn("GHSA-p4f5-76q4-ffq7", section(self.text, 6))
+
+
+SPEC = "docs/specs/SPEC-design-first-product-factory.md"
+RECEIPT_TABLE_TITLE = "### Đối chiếu trường receipt (T-5702, D-871)"
+
+
+class _Clock:
+    def now_iso(self) -> str:
+        return "2026-12-17T00:00:00Z"
+
+
+def deploy_receipt_fields() -> set[str]:
+    """Các khoá THẬT của `dev_receipt`, lấy từ mã chứ không chép tay."""
+    scripts = str(ROOT / "scripts")
+    sys.path.insert(0, scripts)
+    try:
+        xt_deploy: Any = importlib.import_module("xt_deploy")
+        clock: Any = _Clock()
+        return set(xt_deploy.dev_receipt(clock, {}, [], "").keys())
+    finally:
+        sys.path.remove(scripts)
+
+
+class ReceiptDecisionTest(unittest.TestCase):
+    """T-5702: SPEC §11 câu 4 đã quyết bằng D-871 và bảng đối chiếu phủ mọi trường receipt triển khai."""
+
+    def setUp(self) -> None:
+        self.spec = read(SPEC)
+        start = self.spec.index(RECEIPT_TABLE_TITLE)
+        self.table = self.spec[start:]
+
+    def test_question_4_is_decided_with_decision_id(self) -> None:
+        line = next(x for x in self.spec.splitlines() if x.startswith("4. "))
+        self.assertIn("**Đã quyết (D-871)", line)
+        self.assertIn("receipt riêng", line)
+
+    def test_decision_d871_is_recorded(self) -> None:
+        self.assertRegex(read("docs/autopilot/DECISIONS.md"), r"D-871")
+
+    def test_table_names_every_field_of_the_deploy_receipt(self) -> None:
+        fields = deploy_receipt_fields()
+        self.assertTrue(fields, "dev_receipt không trả trường nào")
+        missing = sorted(f for f in fields if f"| `{f}` |" not in self.table)
+        self.assertEqual(missing, [], "bảng đối chiếu thiếu trường của receipt triển khai")
+
+    def test_table_lists_what_the_prototype_needs_and_deploy_lacks(self) -> None:
+        for need in ("loại bản", "phiên bản dữ liệu mẫu", "trình duyệt", "bề rộng", "digest manifest"):
+            self.assertIn(need, self.table)
+
+    def test_premise_deploy_subject_schema_is_still_closed(self) -> None:
+        # Nếu validator mở ra (không còn đúng ba khoá) thì lý do của D-871 đổi: phải quyết lại, không tự xanh.
+        source = read("scripts/xt.py")
+        self.assertIn('subject.keys() == {"head", "content", "digest"}', source)
 
 
 if __name__ == "__main__":

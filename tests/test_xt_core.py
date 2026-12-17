@@ -2495,6 +2495,33 @@ class TaskDagTest(TmpMixin, unittest.TestCase):
         write(plan, "- [x] `T-001` a — Gate: `true`\n- [ ] `T-002` b (sau: T-001) — Gate: `true`\n")
         self.assertEqual(self.run_main("loop", "record", "--task", "T-002", "--", "true")[0], 0)  # PLAN sửa → nhận
 
+    def test_after_key_is_a_bad_link(self):
+        """T-5729 (D-866, D-868): `after: T-NNN` trong ngoặc dòng task không lặng lẽ mất phụ thuộc — thành liên kết hỏng
+        (không ready, `loop record` từ chối, gợi ý cú pháp `sau:`); `sau:` đúng và chữ `after` ngoài khoá vẫn qua."""
+        parse = xt._plan_link_parse
+        for head, bad in (
+            ("a (after: T-001)", ["after: T-001"]),
+            ("a (After: T-001)", ["After: T-001"]),
+            ("a (AFTER :T-001)", ["AFTER :T-001"]),
+            ("a ( after:  T-001 , T-002 )", ["after:  T-001 , T-002"]),
+            ("a (after: T-001; files: a.py)", ["after: T-001; files: a.py"]),
+            ("a (files: a.py; after: T-001; topo: self)", ["files: a.py; after: T-001; topo: self"]),
+        ):
+            with self.subTest(head=head):
+                self.assertEqual(parse(head)[1], bad)
+        self.assertEqual(parse("a (after: T-001; files: a.py)")[0], {"sau": [], "files": ["a.py"]})
+        for head in ("a (sau: T-001)", "chạy after: T-001 ngoài ngoặc (sau: T-001)", "a (after: xong; files: b)"):
+            with self.subTest(head=head):
+                self.assertEqual(parse(head)[1], [])
+        plan = self.base / "docs" / "autopilot" / "PLAN.md"
+        write(plan, "- [x] `T-001` a — Gate: `true`\n- [ ] `T-002` b (after: T-001) — Gate: `true`\n")
+        nxt = json.loads(self.run_main("loop", "next", "--json")[1])
+        self.assertEqual((nxt["ready"], nxt["bad_links"]), ([], {"T-002": ["after: T-001"]}))
+        self.assertIn("sửa cú pháp `(sau: T-NNN", self.run_main("loop", "next")[1])
+        self.assertEqual(self.run_main("loop", "record", "--task", "T-002", "--", "true")[0], 2)
+        write(plan, "- [x] `T-001` a — Gate: `true`\n- [ ] `T-002` b (sau: T-001) — Gate: `true`\n")
+        self.assertEqual(self.run_main("loop", "record", "--task", "T-002", "--", "true")[0], 0)
+
     def test_review173_path_overlap_normalised_and_glob(self):
         self.assertTrue(xt._path_overlap("./src/a.py", "src/"))
         self.assertTrue(xt._path_overlap("src//a.py", "./src/a.py"))
