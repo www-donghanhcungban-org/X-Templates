@@ -70,10 +70,11 @@ class PackUiTest(unittest.TestCase):
         self.assertNotIn("DATABASE_URL", server)
         self.assertNotIn("createDb", server)
         self.assertIn('"/prototype.js"', ui)
-        self.assertIn('"?prototype=1"', app)
-        self.assertIn("localStorage", app)
-        self.assertIn("synthetic", (STARTER / "src/notes-ui/index.html").read_text(encoding="utf-8"))
-        self.assertIn("localStorage", adapter)
+        self.assertIn('searchParams.get("prototype") === "1"', app)
+        self.assertIn("window.localStorage", app)
+        self.assertIn("Chế độ prototype", (STARTER / "src/notes-ui/index.html").read_text(encoding="utf-8"))
+        self.assertIn("getItem(STORAGE_KEY)", adapter)
+        self.assertIn("setItem(STORAGE_KEY", adapter)
         self.assertNotIn("fetch(", adapter)
 
     def test_browser_preview_restricts_fixture_login_and_redirects(self):
