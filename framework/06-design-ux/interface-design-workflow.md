@@ -1,7 +1,7 @@
 ---
 title: Thiết kế và thực thi giao diện theo mục tiêu sử dụng
 kind: method
-updated: 2026-12-08
+updated: 2026-12-17
 ---
 
 # Thiết kế và thực thi giao diện theo mục tiêu sử dụng
