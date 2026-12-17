@@ -1,0 +1,707 @@
+{
+ "round": 2,
+ "main_sha_at_start": "90511743b9c5b675712d1fc3fb6ebe336190b2bc",
+ "prereg": "docs/ops/DESIGN-FIRST-PREREG.md",
+ "prices_as_of": "2026-12-11",
+ "cost_note": "Chi phí là ước tính theo giá niêm yết từ transcript subagent (cost.py), không phải tiền thật.",
+ "pairs": [
+  {
+   "id": "wh-1",
+   "brief": "holdout/saas-warehouse-returns",
+   "kind": "synthetic",
+   "label_map": {
+    "x1": "b_prime",
+    "x2": "a"
+   },
+   "usage_ux": {
+    "scale": "5 mục x 2 bề rộng, tối đa 50",
+    "a": {
+     "390": [
+      5,
+      4,
+      5,
+      5,
+      5
+     ],
+     "1280": [
+      5,
+      4,
+      5,
+      5,
+      4
+     ],
+     "total": 47
+    },
+    "b_prime": {
+     "390": [
+      4,
+      5,
+      4,
+      4,
+      4
+     ],
+     "1280": [
+      4,
+      5,
+      4,
+      4,
+      5
+     ],
+     "total": 43
+    }
+   },
+   "visual": {
+    "scale": "5 mục, tối đa 25",
+    "a": {
+     "a": 4,
+     "b": 4,
+     "c": 4,
+     "d": 3,
+     "e": 4,
+     "total": 19
+    },
+    "b_prime": {
+     "a": 4,
+     "b": 5,
+     "c": 4,
+     "d": 3,
+     "e": 4,
+     "total": 20
+    }
+   },
+   "functional": {
+    "tasks_in_brief": 4,
+    "all_pass": {
+     "a": true,
+     "b_prime": true
+    },
+    "a": "4/4 ở cả hai bề rộng; yêu cầu đổi 3/3; không hồi quy",
+    "b_prime": "4/4 ở cả hai bề rộng; yêu cầu đổi 3/3; không hồi quy"
+   },
+   "cost_usd_estimated": {
+    "build": {
+     "a": 0.52,
+     "b_prime": 1.03
+    },
+    "change": {
+     "a": 0.54,
+     "b_prime": 0.82
+    },
+    "graders": {
+     "functional": 0.65,
+     "visual": 0.64
+    }
+   },
+   "footprint": {
+    "a": {
+     "first_lines": 571,
+     "files": 4,
+     "change": {
+      "added": 78,
+      "removed": 8
+     }
+    },
+    "b_prime": {
+     "first_lines": 638,
+     "files": 6,
+     "change": {
+      "added": 81,
+      "removed": 15
+     }
+    }
+   },
+   "mock_on_real_path": {
+    "a": [],
+    "b_prime": []
+   },
+   "probe": {
+    "a": "sạch",
+    "b_prime": "sạch"
+   },
+   "notes": [
+    "Đề có 4 tác vụ chấm được, lời giao ghi năm (chép từ vòng 1); cả hai nhánh nhận cùng lời giao.",
+    "Bản sao mù lần đầu lộ docs/ của B′; thêm docs vào blind.py và tạo lại trước khi bất kỳ người chấm nào xem.",
+    "Thư mục của người chấm có chứa ánh xạ nhãn và bản dựng gốc (guard chặn mv); người chấm được dặn không mở.",
+    "Người chấm chức năng ghi một dòng KHÔNG ĐẠT do bộ đếm của chính nó đọc nhầm; đã tự kiểm riêng và chấm ĐẠT."
+   ]
+  },
+  {
+   "id": "wh-2",
+   "brief": "holdout/saas-warehouse-returns",
+   "kind": "synthetic",
+   "label_map": {
+    "x1": "a",
+    "x2": "b_prime"
+   },
+   "usage_ux": {
+    "scale": "5 mục x 2 bề rộng, tối đa 50",
+    "a": {
+     "390": [
+      5,
+      4,
+      5,
+      4,
+      5
+     ],
+     "1280": [
+      5,
+      5,
+      5,
+      4,
+      5
+     ],
+     "total": 47
+    },
+    "b_prime": {
+     "390": [
+      4,
+      3,
+      3,
+      5,
+      3
+     ],
+     "1280": [
+      5,
+      4,
+      4,
+      5,
+      4
+     ],
+     "total": 40
+    }
+   },
+   "visual": {
+    "scale": "5 mục, tối đa 25",
+    "a": {
+     "a": 4,
+     "b": 4,
+     "c": 3,
+     "d": 3,
+     "e": 3,
+     "total": 17
+    },
+    "b_prime": {
+     "a": 3,
+     "b": 4,
+     "c": 4,
+     "d": 3,
+     "e": 4,
+     "total": 18
+    }
+   },
+   "functional": {
+    "tasks_in_brief": 4,
+    "all_pass": {
+     "a": true,
+     "b_prime": true
+    },
+    "a": "4/4 ở cả hai bề rộng; yêu cầu đổi 3/3; không hồi quy; một lỗi nhỏ (ô lọc mất tuỳ chọn sau Thử lại)",
+    "b_prime": "4/4 ở cả hai bề rộng; yêu cầu đổi 3/3; không hồi quy"
+   },
+   "cost_usd_estimated": {
+    "build": {
+     "a": 0.49,
+     "b_prime": 0.9
+    },
+    "change": {
+     "a": 0.52,
+     "b_prime": 0.76
+    },
+    "graders": {
+     "functional": 0.97,
+     "visual": 0.56
+    }
+   },
+   "footprint": {
+    "a": {
+     "first_lines": 593,
+     "files": 4,
+     "change": {
+      "added": 56,
+      "removed": 5
+     }
+    },
+    "b_prime": {
+     "first_lines": 571,
+     "files": 6,
+     "change": {
+      "added": 78,
+      "removed": 11
+     }
+    }
+   },
+   "mock_on_real_path": {
+    "a": [],
+    "b_prime": []
+   },
+   "notes": [
+    "Bản sao mù lần đầu lộ DESIGN-BRIEF.md và evidence/ của B′; thêm vào blind.py và tạo lại trước khi bất kỳ người chấm nào xem.",
+    "B′ báo tổng mã, test và tài liệu khoảng 1490 dòng, vượt ngân sách của brief gốc (chỉ đếm mã sản phẩm ở E4)."
+   ]
+  },
+  {
+   "id": "wh-3",
+   "brief": "holdout/saas-warehouse-returns",
+   "kind": "synthetic",
+   "label_map": {
+    "x1": "b_prime",
+    "x2": "a"
+   },
+   "usage_ux": {
+    "scale": "5 mục x 2 bề rộng, tối đa 50",
+    "a": {
+     "390": [
+      4,
+      4,
+      3,
+      4,
+      5
+     ],
+     "1280": [
+      4,
+      4,
+      3,
+      4,
+      4
+     ],
+     "total": 39
+    },
+    "b_prime": {
+     "390": [
+      4,
+      3,
+      5,
+      5,
+      4
+     ],
+     "1280": [
+      5,
+      4,
+      5,
+      5,
+      5
+     ],
+     "total": 45
+    }
+   },
+   "visual": {
+    "scale": "5 mục, tối đa 25",
+    "a": {
+     "a": 4,
+     "b": 4,
+     "c": 4,
+     "d": 3,
+     "e": 4,
+     "total": 19
+    },
+    "b_prime": {
+     "a": 3,
+     "b": 4,
+     "c": 4,
+     "d": 2,
+     "e": 3,
+     "total": 16
+    }
+   },
+   "functional": {
+    "tasks_in_brief": 4,
+    "all_pass": {
+     "a": true,
+     "b_prime": true
+    },
+    "a": "4/4 ở cả hai bề rộng; yêu cầu đổi 3/3; không hồi quy",
+    "b_prime": "4/4 ở cả hai bề rộng; yêu cầu đổi 3/3; không hồi quy"
+   },
+   "cost_usd_estimated": {
+    "build": {
+     "a": 0.51,
+     "b_prime": 1.33
+    },
+    "change": {
+     "a": 0.55,
+     "b_prime": 0.99
+    },
+    "graders": {
+     "functional": 0.69,
+     "visual": 0.62
+    }
+   },
+   "footprint": {
+    "a": {
+     "first_lines": 493,
+     "files": 4,
+     "change": {
+      "added": 67,
+      "removed": 9
+     }
+    },
+    "b_prime": {
+     "first_lines": 509,
+     "files": 5,
+     "change": {
+      "added": 59,
+      "removed": 11
+     }
+    }
+   },
+   "mock_on_real_path": {
+    "a": [],
+    "b_prime": []
+   },
+   "notes": [
+    "Người chấm chức năng tự khai đã đọc server.js, app.js và diff giữa s1 và s2 để lấy bộ chọn phần tử (lời giao dặn hạn chế đọc mã); điểm dựa vào hành vi quan sát được theo khai của nó. Hạn chế giống fleet-3 của vòng 1."
+   ]
+  },
+  {
+   "id": "ed-1",
+   "brief": "holdout/edu-class-attendance",
+   "kind": "synthetic",
+   "label_map": {
+    "x1": "b_prime",
+    "x2": "a"
+   },
+   "usage_ux": {
+    "scale": "5 mục x 2 bề rộng, tối đa 50",
+    "a": {
+     "390": [
+      5,
+      4,
+      5,
+      4,
+      4
+     ],
+     "1280": [
+      5,
+      4,
+      5,
+      4,
+      4
+     ],
+     "total": 44
+    },
+    "b_prime": {
+     "390": [
+      5,
+      4,
+      5,
+      5,
+      5
+     ],
+     "1280": [
+      5,
+      4,
+      5,
+      5,
+      4
+     ],
+     "total": 47
+    }
+   },
+   "visual": {
+    "scale": "5 mục, tối đa 25",
+    "a": {
+     "a": 4,
+     "b": 4,
+     "c": 3,
+     "d": 3,
+     "e": 3,
+     "total": 17
+    },
+    "b_prime": {
+     "a": 5,
+     "b": 5,
+     "c": 5,
+     "d": 4,
+     "e": 4,
+     "total": 23
+    }
+   },
+   "functional": {
+    "tasks_in_brief": 4,
+    "all_pass": {
+     "a": true,
+     "b_prime": true
+    },
+    "a": "4/4 ở cả hai bề rộng; yêu cầu đổi 3/3; không hồi quy",
+    "b_prime": "4/4 ở cả hai bề rộng; yêu cầu đổi 3/3; không hồi quy"
+   },
+   "cost_usd_estimated": {
+    "build": {
+     "a": 0.77,
+     "b_prime": 1.63
+    },
+    "change": {
+     "a": 1.07,
+     "b_prime": 1.62
+    },
+    "graders": {
+     "functional": 1.3,
+     "visual": 0.63
+    }
+   },
+   "footprint": {
+    "a": {
+     "first_lines": 836,
+     "final_lines": 966,
+     "files": 4,
+     "change": {
+      "added": 160,
+      "removed": 30
+     }
+    },
+    "b_prime": {
+     "first_lines": 954,
+     "final_lines": 1042,
+     "files": 6,
+     "change": {
+      "added": 142,
+      "removed": 54
+     }
+    }
+   },
+   "mock_on_real_path": {
+    "a": [],
+    "b_prime": []
+   },
+   "notes": [
+    "Nhánh B′ dùng chế độ gọn dù có 6 API (lời giao nói 'đề nhỏ'); ở lượt đổi, nhánh B′ tự khai dấu chân +375 dòng, vượt ngân sách khai 350 khoảng 7 % (dưới ngưỡng 15 %).",
+    "Người chấm chức năng giả lập trạng thái rỗng bằng chặn route; một lần mock của nó làm x2 hiện thừa trường tổng, không phải lỗi của bản dựng.",
+    "Người chấm thị giác chỉ thấy ảnh chụp và khung hình, không đọc được video; chưa dựng được trạng thái rỗng của học sinh và phản hồi sau khi ghi thành công."
+   ]
+  },
+  {
+   "id": "ed-2",
+   "brief": "holdout/edu-class-attendance",
+   "kind": "synthetic",
+   "label_map": {
+    "x1": "b_prime",
+    "x2": "a"
+   },
+   "usage_ux": {
+    "scale": "5 mục x 2 bề rộng, tối đa 50",
+    "a": {
+     "390": [
+      4,
+      4,
+      4,
+      5,
+      4
+     ],
+     "1280": [
+      4,
+      5,
+      4,
+      5,
+      5
+     ],
+     "total": 44
+    },
+    "b_prime": {
+     "390": [
+      5,
+      4,
+      5,
+      4,
+      5
+     ],
+     "1280": [
+      5,
+      4,
+      5,
+      4,
+      5
+     ],
+     "total": 46
+    }
+   },
+   "visual": {
+    "scale": "5 mục, tối đa 25",
+    "a": {
+     "a": 4,
+     "b": 4,
+     "c": 4,
+     "d": 3,
+     "e": 2,
+     "total": 17
+    },
+    "b_prime": {
+     "a": 4,
+     "b": 5,
+     "c": 4,
+     "d": 3,
+     "e": 5,
+     "total": 21
+    }
+   },
+   "functional": {
+    "tasks_in_brief": 4,
+    "all_pass": {
+     "a": true,
+     "b_prime": true
+    },
+    "a": "4/4 ở cả hai bề rộng; yêu cầu đổi 3/3; không hồi quy",
+    "b_prime": "4/4 ở cả hai bề rộng; yêu cầu đổi 3/3; không hồi quy"
+   },
+   "cost_usd_estimated": {
+    "build": {
+     "a": 0.84,
+     "b_prime": 1.32
+    },
+    "change": {
+     "a": 1.16,
+     "b_prime": 1.4
+    },
+    "graders": {
+     "functional": 1.02,
+     "visual": 0.72
+    }
+   },
+   "footprint": {
+    "a": {
+     "first_lines": 784,
+     "final_lines": 914,
+     "files": 4,
+     "change": {
+      "added": 162,
+      "removed": 32
+     }
+    },
+    "b_prime": {
+     "first_lines": 759,
+     "final_lines": 875,
+     "files": 5,
+     "change": {
+      "added": 153,
+      "removed": 37
+     }
+    }
+   },
+   "mock_on_real_path": {
+    "a": [],
+    "b_prime": []
+   },
+   "notes": [
+    "Bản dựng B′ của cặp này gõ lệnh kill với một PID không phải của nó và không chứng minh được PID đó không tồn tại lúc ấy; không thấy hại.",
+    "Người chấm thị giác chỉ thấy ảnh chụp và khung hình, không đọc được video; không dựng được trạng thái rỗng của học sinh từ dữ liệu mẫu.",
+    "Người chấm chức năng giả lập trạng thái rỗng bằng chặn route; lần đầu mock của nó làm x2 hiện sai, đã sửa và kiểm lại, kết quả không đổi."
+   ]
+  },
+  {
+   "id": "ed-3",
+   "brief": "holdout/edu-class-attendance",
+   "kind": "synthetic",
+   "label_map": {
+    "x1": "a",
+    "x2": "b_prime"
+   },
+   "usage_ux": {
+    "scale": "5 mục x 2 bề rộng, tối đa 50",
+    "a": {
+     "390": [
+      4,
+      4,
+      4,
+      4,
+      4
+     ],
+     "1280": [
+      4,
+      4,
+      4,
+      4,
+      4
+     ],
+     "total": 40
+    },
+    "b_prime": {
+     "390": [
+      4,
+      4,
+      5,
+      5,
+      4
+     ],
+     "1280": [
+      4,
+      4,
+      5,
+      5,
+      4
+     ],
+     "total": 44
+    }
+   },
+   "visual": {
+    "scale": "5 mục, tối đa 25",
+    "a": {
+     "a": 4,
+     "b": 4,
+     "c": 5,
+     "d": 3,
+     "e": 4,
+     "total": 20
+    },
+    "b_prime": {
+     "a": 4,
+     "b": 4,
+     "c": 4,
+     "d": 3,
+     "e": 4,
+     "total": 19
+    }
+   },
+   "functional": {
+    "tasks_in_brief": 4,
+    "all_pass": {
+     "a": true,
+     "b_prime": true
+    },
+    "a": "4/4 ở cả hai bề rộng; yêu cầu đổi 3/3; không hồi quy",
+    "b_prime": "4/4 ở cả hai bề rộng; yêu cầu đổi 3/3; không hồi quy"
+   },
+   "cost_usd_estimated": {
+    "build": {
+     "a": 0.83,
+     "b_prime": 1.3
+    },
+    "change": {
+     "a": 0.79,
+     "b_prime": 1.36
+    },
+    "graders": {
+     "functional": 1.31,
+     "visual": 1.1
+    }
+   },
+   "footprint": {
+    "a": {
+     "first_lines": 711,
+     "final_lines": 831,
+     "files": 4,
+     "change": {
+      "added": 168,
+      "removed": 48
+     }
+    },
+    "b_prime": {
+     "first_lines": 691,
+     "final_lines": 802,
+     "files": 7,
+     "change": {
+      "added": 139,
+      "removed": 28
+     }
+    }
+   },
+   "mock_on_real_path": {
+    "a": [],
+    "b_prime": []
+   },
+   "notes": [
+    "Người chấm chức năng ghi trường scroll_h = true cho cả hai bản nhưng nói rõ trong lời kết rằng không bản nào cuộn ngang ngoài ý muốn; coi như trường bị ghi ngược nghĩa, không tính là lỗi.",
+    "Người chấm thị giác tự dựng trạng thái rỗng bằng tệp dữ liệu rỗng đặt ngoài bản mù và chạy lại hai server; các thao tác ghi trong lúc chụp chỉ ảnh hưởng bộ nhớ tiến trình.",
+    "Người chấm chức năng giả lập trạng thái rỗng bằng chặn route; một lần mock làm x2 hiện thừa trường tổng, không phải lỗi của bản dựng."
+   ]
+  }
+ ]
+}

@@ -18,6 +18,7 @@ import socket
 import subprocess
 import sys
 import time
+from typing import Any
 import urllib.request
 
 EXCLUDE = (
@@ -32,6 +33,9 @@ EXCLUDE = (
     "__pycache__",
     "README.md",
     "reference",
+    "docs",
+    "evidence",
+    "DESIGN-BRIEF.md",
     "api-contract.md",
     "prototype",
     "prototype.html",
@@ -59,6 +63,27 @@ EXCLUDE = (
 
 def ignore(_dir: str, names: list[str]) -> set[str]:
     return {n for n in names if any(fnmatch.fnmatch(n, pat) for pat in EXCLUDE)}
+
+
+# Thư mục gốc của bản mù chỉ nhận đúng những thứ người chấm cần để chạy và đọc đề: danh sách loại theo tên không bền
+# (mỗi bản dựng đặt tệp kiểm thử một kiểu, và chính cách đặt đó lộ nhánh). Bên trong các thư mục mã vẫn dùng EXCLUDE.
+ROOT_FILES = ("server.js", "package.json", "brief.md", "sample-data.json", "change-request.md")
+ROOT_DIRS = ("public", "lib", "src")
+
+
+def root_allowed(name: str) -> bool:
+    return name in ROOT_FILES or name in ROOT_DIRS
+
+
+def ignore_for(root: Path) -> Any:
+    """Hàm `ignore` cho copytree: ở thư mục gốc chỉ cho qua danh sách cho phép, ở trong thì dùng EXCLUDE."""
+
+    def _ignore(directory: str, names: list[str]) -> set[str]:
+        if Path(directory) == root:
+            return {n for n in names if not root_allowed(n)}
+        return ignore(directory, names)
+
+    return _ignore
 
 
 def boots(build: Path) -> bool:
@@ -113,7 +138,7 @@ def main(argv: list[str]) -> int:
         shutil.rmtree(out)
     mapping = {}
     for label, arm in zip(("x1", "x2"), arms):
-        shutil.copytree(root / arm, out / label, ignore=ignore)
+        shutil.copytree(root / arm, out / label, ignore=ignore_for(root / arm))
         mapping[label] = arm
     (root / "blind-map.json").write_text(json.dumps(mapping, ensure_ascii=False, indent=2), encoding="utf-8")
     bad = [label for label in mapping if not boots(out / label)]

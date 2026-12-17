@@ -38,6 +38,7 @@ NOT_PRODUCT = (
     "blind",
     "capture",
     "package-lock.json",
+    "package.json",
 )
 CODE_SUFFIXES = (".js", ".mjs", ".css", ".html", ".json")
 MOCK_RE = re.compile(r"(^|/)(prototype|mock)[-./]")
@@ -82,13 +83,14 @@ def prepare(run: Path, pair: str, task_dir: str) -> dict[str, Any]:
     return {"pair": pair, "task": task_dir, "dirs": {k: str(v) for k, v in arms.items()}}
 
 
-def is_product_file(rel: Path, ignored: Any) -> bool:
+def is_product_file(rel: Path, blind: Any) -> bool:
+    """Mã sản phẩm là mã trong đúng phần bản mù cho qua (`server.js`, `public/`, `lib/`, `src/`), không tính tệp kiểm thử."""
     if rel.suffix not in CODE_SUFFIXES:
         return False
     parts = rel.parts
-    if any(part in NOT_PRODUCT for part in parts) or ignored(str(rel.parent), [parts[-1]]):
+    if not blind.root_allowed(parts[0]) or any(part in NOT_PRODUCT for part in parts):
         return False
-    return True
+    return not blind.ignore(str(rel.parent), [parts[-1]])
 
 
 def product_files(build: Path) -> list[Path]:
@@ -99,7 +101,7 @@ def product_files(build: Path) -> list[Path]:
         dirnames[:] = [d for d in dirnames if d not in blind.ignore(dirpath, dirnames) and d not in NOT_PRODUCT]
         for name in filenames:
             rel = (base / name).relative_to(build)
-            if is_product_file(rel, blind.ignore):
+            if is_product_file(rel, blind):
                 found.append(rel)
     return sorted(found)
 

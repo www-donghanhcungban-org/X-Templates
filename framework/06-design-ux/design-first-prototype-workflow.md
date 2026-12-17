@@ -147,10 +147,13 @@ tự chấm của agent và ảnh chụp không phải là bằng chứng ngư�
 
 - Máy khoá theo một tệp bằng chứng. Mã giao diện lệch khỏi bản đã duyệt mà baseline không đổi thì máy không tự thấy;
   so `sources` trong manifest với cây hiện tại là việc phải chủ động làm.
-- Số đo so sánh có đối chứng với lát dọc UI/API cũ có rồi nhưng **chưa đủ để kết luận** (báo cáo `docs/ops/DESIGN-FIRST-BENCH.md` của repo khung):
-  sáu cặp chấm mù trên bộ đề tổng hợp cho Design-First hơn trung bình 3,5/50 điểm sử dụng (p = 0,28), hai cặp trên
-  hai sản phẩm thật cùng chiều (+8, +4), chi phí bản dựng cao hơn 43–71 %. Không nói đường này cho thiết kế tốt hơn.
-  Phép đo không có người duyệt thiết kế nên không đo được lợi ích chính của cổng duyệt.
+- Số đo so sánh có đối chứng với lát dọc UI/API cũ **chưa chứng minh hiệu quả** (báo cáo `docs/ops/DESIGN-FIRST-BENCH.md` của repo khung).
+  Vòng 1 (phiên bản mô tả bằng lời giao): sáu cặp chấm mù cho Design-First hơn 3,5/50 điểm sử dụng (p = 0,28), hai cặp trên
+  hai sản phẩm thật cùng chiều (+8, +4), chi phí bản dựng cao hơn 43–71 %. Vòng 2 (đường của khung sau khi nâng năng lực,
+  sáu cặp, tiêu chí chốt trước): hơn 0,67/50 điểm sử dụng và 1,33/25 điểm thị giác, không có ý nghĩa thống kê
+  (p = 0,81 và 0,41); chi phí bản dựng gấp **1,95 lần**, lượt đổi gấp 1,54 lần; chức năng và dấu chân không khác. Không
+  nói đường này cho thiết kế tốt hơn hay rẻ hơn. Phép đo không có người duyệt thiết kế nên không đo được lợi ích
+  chính của cổng duyệt. Việc đặt làm mặc định là quyết định của chủ khung, không dựa trên số đo hiệu quả.
 - Phản biện tính đại trà là heuristic và có thể báo nhầm; nó đặt câu hỏi, không tự đánh trượt.
 
 ## 9. Ghi nhớ thiết kế theo dự án
@@ -174,8 +177,9 @@ duyệt: sổ `DESIGN.json` vẫn là nơi duy nhất nói bản nào đã đư�
 
 ## 10. Chế độ gọn và chặn mở rộng phạm vi
 
-Phép đo vòng 1 cho thấy đường đầy đủ tốn thêm 43–71 % chi phí và để dấu chân lớn hơn (xboss 8 tệp +1416 dòng so với 7 tệp
-+912; dhcb 14 tệp +1312 so với 8 tệp +886), một phần vì agent sửa lại trang cũ và dựng API không ai yêu cầu. Chế độ
+Phép đo vòng 1 (phiên bản mô tả bằng lời giao, chưa phải đường của khung) thấy Design-First tốn thêm 43–71 % chi phí và
+để dấu chân lớn hơn trên sản phẩm thật (xboss 8 tệp +1416 dòng so với 7 tệp +912; dhcb 14 tệp +1312 so với 8 tệp +886);
+quan sát cho thấy agent sửa lại trang cũ và dựng API không ai yêu cầu, nhưng phần nào của chi phí do đó thì chưa đo. Chế độ
 gọn cắt đúng các khoản đó mà **không bỏ** prototype chạy được, các trạng thái, kiểm bằng trình duyệt và cổng duyệt.
 
 **Dùng chế độ gọn khi** tính năng thêm vào sản phẩm đã có, cần **không quá hai API mới** và **một luồng** (một màn
@@ -202,7 +206,8 @@ chính cùng các màn con của nó). Ngoài ngưỡng đó, hoặc sản phẩ
 6. **Dừng sớm khi gần trần lượt.** Đến khoảng 80 % trần lượt của agent mà luồng chính chưa chạy, ghi phần còn thiếu vào
    PROGRESS và chuyển task, không nén bước kiểm để kịp.
 
-Chế độ gọn là đề xuất của khung chưa được đo riêng: hiệu quả của nó thuộc vòng đo kế tiếp, không được khai trước.
+Chế độ gọn chưa được đo riêng. Vòng 2 đo cả đường của khung (có chế độ gọn) và thấy chi phí vẫn cao hơn lát dọc (bản dựng
+1,95 lần, lượt đổi 1,54 lần), nên không khai chế độ gọn là đủ để hạ chi phí về mức lát dọc.
 
 ## Nguồn
 
