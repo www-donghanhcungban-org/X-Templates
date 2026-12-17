@@ -58,9 +58,13 @@ Mock endpoint ghi request/response shape và error cases tương ứng SPEC/API 
 
 ## 6. Approval và baseline
 
-Approval tham chiếu project/repo, stage cycle, prototype source SHA/digest, SPEC/brief revision, token/component revision, viewport/browser matrix, approver identity, timestamp, decision, note và feedback/task IDs.
+Approval dùng cơ chế đã có của X-Templates, không tạo state machine thứ hai. Với route `design_first`, mặc định khai `Duyệt thiết kế: khách` trong `PROJECT.md` (người duyệt là chủ dự án/người yêu cầu); chỉ đổi thành `không` khi họ chủ động opt out trước khi có `docs/autopilot/DESIGN.json`, có D-NNN và không trái hợp đồng/policy.
 
-Không suy consent từ việc xem URL, reaction hoặc im lặng. Agent không ghi human approval. Artifact đổi sau approval phải tạo revision mới; baseline cũ immutable.
+Agent commit `DESIGN-BASELINE.md` theo `framework/templates/DESIGN-BASELINE.md`, rồi chạy `stage design-submit --evidence <tệp>`. `xt_design` ghi `docs/autopilot/DESIGN.json`, gắn SHA commit và SHA-256 nội dung tệp bằng chứng. Người duyệt chạy ngoài phiên agent `stage approve --design --sha <SHA> --note <note>`; `stage design-check --json` xác minh. `xt_design` chỉ cho người duyệt thiết kế, kể cả khi `stage_approval: agent`. Sổ DESIGN đã có là sticky theo ADR-0108.
+
+Mọi task backend/API/database/infra trong PLAN phải khai `after: <ID-task-prototype>` trực tiếp hoặc qua phụ thuộc bắc cầu. `xt_design` giữ task `(ui: yes)` và phụ thuộc bắc cầu trong `loop next`, `plan waves`, `loop record` khi chưa duyệt. Task backend độc lập không được giao trước khi duyệt nếu ảnh hưởng prototype/contract.
+
+Không suy consent từ việc xem URL, reaction hoặc im lặng. Artifact đổi sau approval làm `stage design-check` fail do hash drift; dùng `stage design-reopen --reason`, tạo revision mới và trình lại. Baseline cũ và lịch sử trong DESIGN.json được giữ.
 
 ## 7. Acceptance scenarios
 
@@ -97,11 +101,10 @@ Synthetic data; artifact access/retention/cleanup; license kiểm trước khi d
 
 ## 11. Open questions
 
-1. Reuse stage ledger hay state machine con? Ưu tiên reuse.
-2. Receipt hiện tại có đủ environment/artifact digest/fixture metadata?
-3. Baseline lưu trong repo, artifact store hay cả hai?
-4. Approval dùng stage approval hiện có hay subtype?
-5. Benchmark tối thiểu, reviewer độc lập và ngân sách?
-6. Browser/visual tools nào có thật trên từng harness?
+1. **Đã quyết:** reuse `docs/autopilot/DESIGN.json`/`xt_design` và `stage design-submit|approve --design|design-check`; không tạo approval state machine thứ hai.
+2. Receipt hiện tại có đủ environment/artifact digest/fixture metadata để phân biệt prototype với production không?
+3. **Đã quyết:** baseline chính là `DESIGN-BASELINE.md` đã commit và được `DESIGN.json` hash; ảnh/binary lớn có thể ở artifact store nếu ghi URI, SHA-256, access và retention.
+4. Benchmark tối thiểu, reviewer độc lập và ngân sách?
+5. Browser/visual tools nào có thật trên từng harness?
 
 Mỗi câu hỏi chặn phải có D-NNN trước implementation task tương ứng. SPEC cần review đối kháng và acceptance lock độc lập.
