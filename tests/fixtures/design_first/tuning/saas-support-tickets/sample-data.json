@@ -1,0 +1,327 @@
+{
+  "reference_time": "2026-12-10T12:00:00+07:00",
+  "statuses": [
+    "mới",
+    "đang xử lý",
+    "chờ khách",
+    "đã giải quyết"
+  ],
+  "priorities": [
+    "thấp",
+    "trung bình",
+    "cao",
+    "khẩn"
+  ],
+  "agents": [
+    {
+      "id": "A1",
+      "name": "Mẫu An",
+      "email": "an.mau@example.test"
+    },
+    {
+      "id": "A2",
+      "name": "Mẫu Bình",
+      "email": "binh.mau@example.test"
+    },
+    {
+      "id": "A3",
+      "name": "Mẫu Châu",
+      "email": "chau.mau@example.test"
+    },
+    {
+      "id": "A4",
+      "name": "Mẫu Dũng",
+      "email": "dung.mau@example.test"
+    }
+  ],
+  "tickets": [
+    {
+      "id": "T100",
+      "title": "Không đăng nhập được",
+      "customer": "Công ty Giả Một",
+      "contact": "khach1@example.test",
+      "status": "mới",
+      "priority": "thấp",
+      "assignee": "A1",
+      "opened_at": "2026-12-01T08:00:00+07:00",
+      "respond_by": "2026-12-02T09:00:00+07:00",
+      "body": "Nội dung mẫu số 1: khách mô tả sự cố ở mức tổng quát để thử nghiệm."
+    },
+    {
+      "id": "T101",
+      "title": "Hoá đơn sai số tiền",
+      "customer": "Cửa hàng Thử Hai",
+      "contact": "khach2@example.test",
+      "status": "đang xử lý",
+      "priority": "trung bình",
+      "assignee": "A4",
+      "opened_at": "2026-12-02T09:07:00+07:00",
+      "respond_by": "2026-12-03T10:00:00+07:00",
+      "body": "Nội dung mẫu số 2: khách mô tả sự cố ở mức tổng quát để thử nghiệm."
+    },
+    {
+      "id": "T102",
+      "title": "Hỏi cách xuất danh sách",
+      "customer": "Xưởng Mẫu Ba",
+      "contact": "khach3@example.test",
+      "status": "đang xử lý",
+      "priority": "cao",
+      "assignee": "A3",
+      "opened_at": "2026-12-03T10:14:00+07:00",
+      "respond_by": "2026-12-04T11:00:00+07:00",
+      "body": "Nội dung mẫu số 3: khách mô tả sự cố ở mức tổng quát để thử nghiệm."
+    },
+    {
+      "id": "T103",
+      "title": "Trang tải rất chậm",
+      "customer": "Quán Ví Dụ Bốn",
+      "contact": "khach4@example.test",
+      "status": "chờ khách",
+      "priority": "khẩn",
+      "assignee": "A2",
+      "opened_at": "2026-12-04T11:21:00+07:00",
+      "respond_by": "2026-12-05T12:00:00+07:00",
+      "body": "Nội dung mẫu số 4: khách mô tả sự cố ở mức tổng quát để thử nghiệm."
+    },
+    {
+      "id": "T104",
+      "title": "Đổi email tài khoản",
+      "customer": "Hãng Mô Phỏng Năm",
+      "contact": "khach5@example.test",
+      "status": "đã giải quyết",
+      "priority": "thấp",
+      "assignee": "A1",
+      "opened_at": "2026-12-05T12:28:00+07:00",
+      "respond_by": "2026-12-06T13:00:00+07:00",
+      "body": "Nội dung mẫu số 5: khách mô tả sự cố ở mức tổng quát để thử nghiệm."
+    },
+    {
+      "id": "T105",
+      "title": "Lỗi hiển thị tiếng Việt",
+      "customer": "Công ty Giả Một",
+      "contact": "khach6@example.test",
+      "status": "mới",
+      "priority": "trung bình",
+      "assignee": null,
+      "opened_at": "2026-12-06T13:35:00+07:00",
+      "respond_by": "2026-12-07T14:00:00+07:00",
+      "body": "Nội dung mẫu số 6: khách mô tả sự cố ở mức tổng quát để thử nghiệm."
+    },
+    {
+      "id": "T106",
+      "title": "Yêu cầu thêm người dùng",
+      "customer": "Cửa hàng Thử Hai",
+      "contact": "khach7@example.test",
+      "status": "mới",
+      "priority": "cao",
+      "assignee": null,
+      "opened_at": "2026-12-07T14:42:00+07:00",
+      "respond_by": "2026-12-08T15:00:00+07:00",
+      "body": "Nội dung mẫu số 7: khách mô tả sự cố ở mức tổng quát để thử nghiệm."
+    },
+    {
+      "id": "T107",
+      "title": "Không nhận được thư xác nhận",
+      "customer": "Xưởng Mẫu Ba",
+      "contact": "khach8@example.test",
+      "status": "đang xử lý",
+      "priority": "khẩn",
+      "assignee": "A2",
+      "opened_at": "2026-12-08T15:49:00+07:00",
+      "respond_by": "2026-12-09T16:00:00+07:00",
+      "body": "Nội dung mẫu số 8: khách mô tả sự cố ở mức tổng quát để thử nghiệm."
+    },
+    {
+      "id": "T108",
+      "title": "Báo cáo tuần thiếu dữ liệu",
+      "customer": "Quán Ví Dụ Bốn",
+      "contact": "khach9@example.test",
+      "status": "đang xử lý",
+      "priority": "thấp",
+      "assignee": "A1",
+      "opened_at": "2026-12-09T16:56:00+07:00",
+      "respond_by": "2026-12-10T09:00:00+07:00",
+      "body": "Nội dung mẫu số 9: khách mô tả sự cố ở mức tổng quát để thử nghiệm."
+    },
+    {
+      "id": "T109",
+      "title": "Hỏi về gói dịch vụ",
+      "customer": "Hãng Mô Phỏng Năm",
+      "contact": "khach10@example.test",
+      "status": "chờ khách",
+      "priority": "trung bình",
+      "assignee": "A4",
+      "opened_at": "2026-12-10T08:03:00+07:00",
+      "respond_by": "2026-12-11T10:00:00+07:00",
+      "body": "Nội dung mẫu số 10: khách mô tả sự cố ở mức tổng quát để thử nghiệm."
+    },
+    {
+      "id": "T110",
+      "title": "Lỗi khi nhập tệp mẫu",
+      "customer": "Công ty Giả Một",
+      "contact": "khach11@example.test",
+      "status": "đã giải quyết",
+      "priority": "cao",
+      "assignee": "A3",
+      "opened_at": "2026-12-11T09:10:00+07:00",
+      "respond_by": "2026-12-12T11:00:00+07:00",
+      "body": "Nội dung mẫu số 11: khách mô tả sự cố ở mức tổng quát để thử nghiệm."
+    },
+    {
+      "id": "T111",
+      "title": "Muốn huỷ gia hạn",
+      "customer": "Cửa hàng Thử Hai",
+      "contact": "khach12@example.test",
+      "status": "mới",
+      "priority": "khẩn",
+      "assignee": null,
+      "opened_at": "2026-12-12T10:17:00+07:00",
+      "respond_by": "2026-12-13T12:00:00+07:00",
+      "body": "Nội dung mẫu số 12: khách mô tả sự cố ở mức tổng quát để thử nghiệm."
+    },
+    {
+      "id": "T112",
+      "title": "Không đăng nhập được (lần 2)",
+      "customer": "Xưởng Mẫu Ba",
+      "contact": "khach13@example.test",
+      "status": "mới",
+      "priority": "thấp",
+      "assignee": "A1",
+      "opened_at": "2026-12-13T11:24:00+07:00",
+      "respond_by": "2026-12-14T13:00:00+07:00",
+      "body": "Nội dung mẫu số 13: khách mô tả sự cố ở mức tổng quát để thử nghiệm."
+    },
+    {
+      "id": "T113",
+      "title": "Hoá đơn sai số tiền (lần 2)",
+      "customer": "Quán Ví Dụ Bốn",
+      "contact": "khach14@example.test",
+      "status": "đang xử lý",
+      "priority": "trung bình",
+      "assignee": "A4",
+      "opened_at": "2026-12-14T12:31:00+07:00",
+      "respond_by": "2026-12-15T14:00:00+07:00",
+      "body": "Nội dung mẫu số 14: khách mô tả sự cố ở mức tổng quát để thử nghiệm."
+    },
+    {
+      "id": "T114",
+      "title": "Hỏi cách xuất danh sách (lần 2)",
+      "customer": "Hãng Mô Phỏng Năm",
+      "contact": "khach15@example.test",
+      "status": "đang xử lý",
+      "priority": "cao",
+      "assignee": "A3",
+      "opened_at": "2026-12-01T13:38:00+07:00",
+      "respond_by": "2026-12-02T15:00:00+07:00",
+      "body": "Nội dung mẫu số 15: khách mô tả sự cố ở mức tổng quát để thử nghiệm."
+    },
+    {
+      "id": "T115",
+      "title": "Trang tải rất chậm (lần 2)",
+      "customer": "Công ty Giả Một",
+      "contact": "khach16@example.test",
+      "status": "chờ khách",
+      "priority": "khẩn",
+      "assignee": "A2",
+      "opened_at": "2026-12-02T14:45:00+07:00",
+      "respond_by": "2026-12-03T16:00:00+07:00",
+      "body": "Nội dung mẫu số 16: khách mô tả sự cố ở mức tổng quát để thử nghiệm."
+    },
+    {
+      "id": "T116",
+      "title": "Đổi email tài khoản (lần 2)",
+      "customer": "Cửa hàng Thử Hai",
+      "contact": "khach17@example.test",
+      "status": "đã giải quyết",
+      "priority": "thấp",
+      "assignee": "A1",
+      "opened_at": "2026-12-03T15:52:00+07:00",
+      "respond_by": "2026-12-04T09:00:00+07:00",
+      "body": "Nội dung mẫu số 17: khách mô tả sự cố ở mức tổng quát để thử nghiệm."
+    },
+    {
+      "id": "T117",
+      "title": "Lỗi hiển thị tiếng Việt (lần 2)",
+      "customer": "Xưởng Mẫu Ba",
+      "contact": "khach18@example.test",
+      "status": "mới",
+      "priority": "trung bình",
+      "assignee": null,
+      "opened_at": "2026-12-04T16:59:00+07:00",
+      "respond_by": "2026-12-05T10:00:00+07:00",
+      "body": "Nội dung mẫu số 18: khách mô tả sự cố ở mức tổng quát để thử nghiệm."
+    },
+    {
+      "id": "T118",
+      "title": "Yêu cầu thêm người dùng (lần 2)",
+      "customer": "Quán Ví Dụ Bốn",
+      "contact": "khach19@example.test",
+      "status": "mới",
+      "priority": "cao",
+      "assignee": null,
+      "opened_at": "2026-12-05T08:06:00+07:00",
+      "respond_by": "2026-12-06T11:00:00+07:00",
+      "body": "Nội dung mẫu số 19: khách mô tả sự cố ở mức tổng quát để thử nghiệm."
+    },
+    {
+      "id": "T119",
+      "title": "Không nhận được thư xác nhận (lần 2)",
+      "customer": "Hãng Mô Phỏng Năm",
+      "contact": "khach20@example.test",
+      "status": "đang xử lý",
+      "priority": "khẩn",
+      "assignee": "A2",
+      "opened_at": "2026-12-06T09:13:00+07:00",
+      "respond_by": "2026-12-07T12:00:00+07:00",
+      "body": "Nội dung mẫu số 20: khách mô tả sự cố ở mức tổng quát để thử nghiệm."
+    },
+    {
+      "id": "T120",
+      "title": "Báo cáo tuần thiếu dữ liệu (lần 2)",
+      "customer": "Công ty Giả Một",
+      "contact": "khach21@example.test",
+      "status": "đang xử lý",
+      "priority": "thấp",
+      "assignee": "A1",
+      "opened_at": "2026-12-07T10:20:00+07:00",
+      "respond_by": "2026-12-08T13:00:00+07:00",
+      "body": "Nội dung mẫu số 21: khách mô tả sự cố ở mức tổng quát để thử nghiệm."
+    },
+    {
+      "id": "T121",
+      "title": "Hỏi về gói dịch vụ (lần 2)",
+      "customer": "Cửa hàng Thử Hai",
+      "contact": "khach22@example.test",
+      "status": "chờ khách",
+      "priority": "trung bình",
+      "assignee": "A4",
+      "opened_at": "2026-12-08T11:27:00+07:00",
+      "respond_by": "2026-12-09T14:00:00+07:00",
+      "body": "Nội dung mẫu số 22: khách mô tả sự cố ở mức tổng quát để thử nghiệm."
+    },
+    {
+      "id": "T122",
+      "title": "Lỗi khi nhập tệp mẫu (lần 2)",
+      "customer": "Xưởng Mẫu Ba",
+      "contact": "khach23@example.test",
+      "status": "đã giải quyết",
+      "priority": "cao",
+      "assignee": "A3",
+      "opened_at": "2026-12-09T12:34:00+07:00",
+      "respond_by": "2026-12-10T15:00:00+07:00",
+      "body": "Nội dung mẫu số 23: khách mô tả sự cố ở mức tổng quát để thử nghiệm."
+    },
+    {
+      "id": "T123",
+      "title": "Muốn huỷ gia hạn (lần 2)",
+      "customer": "Quán Ví Dụ Bốn",
+      "contact": "khach24@example.test",
+      "status": "mới",
+      "priority": "khẩn",
+      "assignee": null,
+      "opened_at": "2026-12-10T13:41:00+07:00",
+      "respond_by": "2026-12-11T16:00:00+07:00",
+      "body": "Nội dung mẫu số 24: khách mô tả sự cố ở mức tổng quát để thử nghiệm."
+    }
+  ]
+}

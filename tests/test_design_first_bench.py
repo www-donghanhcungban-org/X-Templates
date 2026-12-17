@@ -1,0 +1,571 @@
+"""Bộ đề đo có đối chứng lát dọc cũ so với Design-First (T-5719).
+
+Các hàm `check_*` ở mức module trả danh sách lỗi (rỗng là đạt) để T-5720 dùng lại khi chạy cặp đối chứng.
+Bộ đề không chạy model, không gọi mạng; mọi dữ liệu mẫu là dữ liệu tổng hợp.
+"""
+
+import copy
+import hashlib
+import json
+from pathlib import Path
+import re
+import tempfile
+import unicodedata
+from typing import Any, Callable
+import unittest
+
+ROOT = Path(__file__).resolve().parent.parent
+BENCH = Path(__file__).resolve().parent / "fixtures" / "design_first"
+HOLDOUT_REF = "fixtures/design_first/holdout"
+# Thư mục tài liệu tinh chỉnh quy trình: không được dẫn tới tập giữ riêng.
+TUNING_DOC_DIRS = ("framework", ".claude/skills")
+
+KINDS = ("saas-dashboard", "education", "commerce", "content", "data-admin", "mobile")
+SPLITS = ("tuning", "holdout")
+MANIFEST_KEYS = {"schema", "license", "pinned", "viewport_widths", "tasks"}
+LICENSE_KEYS = {"spdx", "holder", "note"}
+TASK_KEYS = {"id", "kind", "split", "brief", "sample_data", "widths", "sha256"}
+ASSET_KEYS = {"url", "license", "sha256"}
+SHA_RE = re.compile(r"^[0-9a-f]{64}$")
+ID_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+WIDTH_MIN, WIDTH_MAX = 320, 2560
+BRIEF_SECTIONS = (
+    "## Người dùng",
+    "## Việc cần làm",
+    "## Tác vụ chấm được",
+    "## Ràng buộc: không làm",
+    "## Tiêu chí hoàn thành quan sát được",
+)
+# Từ gợi ý bố cục/thị giác: đề bài không được dẫn dắt thiết kế.
+LAYOUT_HINTS = ("bố cục", "layout", "sidebar", "thanh bên", "biểu đồ", "màu", "lưới", "card", "thẻ ", "giao diện tối")
+EMAIL_RE = re.compile(r"[\w.+-]+@([\w-]+(?:\.[\w-]+)+)")
+# 9–11 chữ số liền, hoặc dạng số điện thoại có dấu phân cách.
+PHONE_RES = (re.compile(r"(?<!\d)\d{9,11}(?!\d)"), re.compile(r"(?<!\d)\+?\d{2,3}[ .-]\d{3}[ .-]\d{3,4}(?!\d)"))
+SECRET_RES = (
+    re.compile(r"\bsk-[A-Za-z0-9_-]{8,}"),
+    re.compile(r"\bghp_[A-Za-z0-9]{8,}"),
+    re.compile(r"\bAKIA[0-9A-Z]{8,}"),
+    re.compile(r"\bxox[abp]-[A-Za-z0-9-]{8,}"),
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY"),
+    re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"),
+)
+
+Reader = Callable[[str], "bytes | None"]
+
+
+def sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def load_manifest(root: Path = BENCH) -> dict[str, Any]:
+    return json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+
+
+def file_reader(root: Path = BENCH) -> Reader:
+    """Đọc tệp theo đường dẫn tương đối trong bộ đề; `None` khi không có tệp."""
+
+    def read(relative: str) -> "bytes | None":
+        path = root / relative
+        return path.read_bytes() if path.is_file() else None
+
+    return read
+
+
+def license_spdx(text: str) -> "str | None":
+    """SPDX của `LICENSE` ở gốc repo; chỉ nhận dạng MIT (giấy phép của repo), còn lại `None`."""
+    if text.lstrip().startswith("MIT License") and "Permission is hereby granted, free of charge" in text:
+        return "MIT"
+    return None
+
+
+def normalize_text(text: str) -> str:
+    """Chuẩn hoá để so trùng: NFC, hạ chữ, bỏ dấu câu, gộp khoảng trắng."""
+    folded = unicodedata.normalize("NFC", text).casefold()
+    return " ".join(re.sub(r"[^\w\s]", " ", folded).split())
+
+
+def brief_title(text: str) -> str:
+    first = text.lstrip().splitlines()[0] if text.strip() else ""
+    return first.removeprefix("# ").strip()
+
+
+def _is_relative(path: Any) -> bool:
+    if not isinstance(path, str) or not path:
+        return False
+    parts = Path(path).parts
+    return not Path(path).is_absolute() and ".." not in parts
+
+
+def _check_license_schema(lic: Any) -> list[str]:
+    if not isinstance(lic, dict) or set(lic) != LICENSE_KEYS or not all(isinstance(v, str) and v for v in lic.values()):
+        return [f"license phải có đúng các khoá {sorted(LICENSE_KEYS)} là chuỗi không rỗng"]
+    return []
+
+
+def _check_pinned_schema(pinned: Any) -> list[str]:
+    if (
+        not isinstance(pinned, dict)
+        or set(pinned) != {"external_assets"}
+        or not isinstance(pinned["external_assets"], list)
+    ):
+        return ["pinned phải có đúng khoá external_assets là danh sách"]
+    errors: list[str] = []
+    for asset in pinned["external_assets"]:
+        if not isinstance(asset, dict) or set(asset) != ASSET_KEYS:
+            errors.append(f"tài sản ngoài phải có đúng khoá {sorted(ASSET_KEYS)}")
+        elif not (str(asset["url"]).startswith("https://") and asset["license"] and SHA_RE.match(str(asset["sha256"]))):
+            errors.append(f"tài sản ngoài ghim sai: {asset['url']}")
+    return errors
+
+
+def _check_viewport_schema(vw: Any) -> list[str]:
+    if not isinstance(vw, list) or not vw or not all(type(w) is int and WIDTH_MIN <= w <= WIDTH_MAX for w in vw):
+        return [f"viewport_widths phải là danh sách số nguyên trong [{WIDTH_MIN}, {WIDTH_MAX}]"]
+    return []
+
+
+def check_manifest_schema(manifest: Any) -> list[str]:
+    """Lược đồ đóng: khoá thừa hay thiếu đều là lỗi."""
+    if not isinstance(manifest, dict):
+        return ["manifest không phải đối tượng JSON"]
+    if set(manifest) != MANIFEST_KEYS:
+        return [f"khoá manifest sai: {sorted(set(manifest) ^ MANIFEST_KEYS)}"]
+    errors: list[str] = []
+    if manifest["schema"] != 1:
+        errors.append("schema phải là 1")
+    errors += _check_license_schema(manifest["license"])
+    errors += _check_pinned_schema(manifest["pinned"])
+    errors += _check_viewport_schema(manifest["viewport_widths"])
+    tasks = manifest["tasks"]
+    if not isinstance(tasks, list) or not tasks:
+        return errors + ["tasks phải là danh sách không rỗng"]
+    for task in tasks:
+        errors.extend(_check_task_schema(task))
+    return errors
+
+
+def _check_task_schema(task: Any) -> list[str]:
+    if not isinstance(task, dict) or set(task) != TASK_KEYS:
+        return [f"khoá của đề sai: {task.get('id') if isinstance(task, dict) else task!r}"]
+    tid = task["id"]
+    errors: list[str] = []
+    if not (isinstance(tid, str) and ID_RE.match(tid)):
+        errors.append(f"id không hợp lệ: {tid!r}")
+    if task["kind"] not in KINDS:
+        errors.append(f"{tid}: kind ngoài sáu loại: {task['kind']!r}")
+    if task["split"] not in SPLITS:
+        errors.append(f"{tid}: split phải là tuning hoặc holdout")
+    for field in ("brief", "sample_data"):
+        path = task[field]
+        if not _is_relative(path):
+            errors.append(f"{tid}: {field} phải là đường dẫn tương đối, không có ..")
+        elif task["split"] in SPLITS and not path.startswith(task["split"] + "/"):
+            errors.append(f"{tid}: {field} phải nằm dưới thư mục {task['split']}/")
+    sha = task["sha256"]
+    if (
+        not isinstance(sha, dict)
+        or set(sha) != {"brief", "sample_data"}
+        or not all(isinstance(v, str) and SHA_RE.match(v) for v in sha.values())
+    ):
+        errors.append(f"{tid}: sha256 phải có hai khoá brief, sample_data là chuỗi hex 64 ký tự")
+    return errors
+
+
+def check_widths(manifest: dict[str, Any]) -> list[str]:
+    """Mỗi đề có ít nhất hai bề rộng khác nhau, đều thuộc `viewport_widths`."""
+    allowed = set(manifest["viewport_widths"])
+    errors: list[str] = []
+    for task in manifest["tasks"]:
+        widths = task["widths"]
+        if not isinstance(widths, list) or len(set(widths)) < 2:
+            errors.append(f"{task['id']}: cần ít nhất hai bề rộng khác nhau")
+        elif not set(widths) <= allowed:
+            errors.append(f"{task['id']}: widths ngoài viewport_widths")
+    return errors
+
+
+def check_coverage(manifest: dict[str, Any]) -> list[str]:
+    """Id không trùng; ít nhất hai loại sản phẩm, mỗi loại có cả tuning lẫn holdout."""
+    errors: list[str] = []
+    ids = [task["id"] for task in manifest["tasks"]]
+    if len(ids) != len(set(ids)):
+        errors.append("id đề trùng nhau")
+    splits_by_kind: dict[str, set[str]] = {}
+    for task in manifest["tasks"]:
+        splits_by_kind.setdefault(task["kind"], set()).add(task["split"])
+    if len(splits_by_kind) < 2:
+        errors.append("cần ít nhất hai loại sản phẩm")
+    for kind, splits in sorted(splits_by_kind.items()):
+        if splits != set(SPLITS):
+            errors.append(f"{kind}: thiếu tuning hoặc holdout")
+    return errors
+
+
+def check_files(manifest: dict[str, Any], read: Reader) -> list[str]:
+    """Tệp liệt kê phải tồn tại và khớp SHA-256 (băm thật nội dung)."""
+    errors: list[str] = []
+    for task in manifest["tasks"]:
+        for field in ("brief", "sample_data"):
+            data = read(task[field])
+            if data is None:
+                errors.append(f"{task['id']}: thiếu tệp {task[field]}")
+            elif sha256_bytes(data) != task["sha256"][field]:
+                errors.append(f"{task['id']}: sha256 lệch ở {task[field]}")
+    return errors
+
+
+def check_brief(text: str) -> list[str]:
+    """Đề bài đủ năm mục, 3–5 tác vụ đánh số, không gợi ý bố cục/thị giác."""
+    errors = [f"thiếu mục {s!r}" for s in BRIEF_SECTIONS if s not in text]
+    match = re.search(r"## Tác vụ chấm được\n(.*?)(?=\n## |\Z)", text, re.S)
+    if match is not None:
+        count = len(re.findall(r"^\d+\. ", match.group(1), re.M))
+        if not 3 <= count <= 5:
+            errors.append(f"số tác vụ chấm được phải từ 3 đến 5, đang có {count}")
+    lowered = text.casefold()
+    errors.extend(f"đề gợi ý bố cục/thị giác: {hint.strip()!r}" for hint in LAYOUT_HINTS if hint in lowered)
+    return errors
+
+
+def check_split_isolation(manifest: dict[str, Any], read: Reader) -> list[str]:
+    """Đề holdout không trùng đề tuning (nguyên văn hay sau chuẩn hoá); không đề nào trùng tiêu đề."""
+    errors: list[str] = []
+    texts: dict[str, tuple[str, str]] = {}
+    for task in manifest["tasks"]:
+        raw = read(task["brief"])
+        if raw is not None:
+            text = raw.decode("utf-8")
+            texts[task["id"]] = (normalize_text(text), normalize_text(brief_title(text)))
+    by_split: dict[str, list[str]] = {
+        s: [t["id"] for t in manifest["tasks"] if t["split"] == s and t["id"] in texts] for s in SPLITS
+    }
+    for hid in by_split["holdout"]:
+        for tid in by_split["tuning"]:
+            if texts[hid][0] == texts[tid][0]:
+                errors.append(f"{hid} trùng đề {tid}")
+    titles = [title for _, title in texts.values()]
+    if len(titles) != len(set(titles)):
+        errors.append("hai đề trùng tiêu đề")
+    return errors
+
+
+def check_sample_data(text: str) -> list[str]:
+    """Dữ liệu mẫu hợp lệ JSON và tổng hợp: email miền dành riêng, không số điện thoại, không giống khoá."""
+    errors: list[str] = []
+    try:
+        json.loads(text)
+    except json.JSONDecodeError as exc:
+        errors.append(f"JSON không hợp lệ: {exc.msg}")
+    for match in EMAIL_RE.finditer(text):
+        domain = match.group(1).lower()
+        if not (domain.endswith(".test") or domain == "example.com"):
+            errors.append(f"email ngoài miền dành riêng: {match.group(0)}")
+    errors.extend(f"giống số điện thoại: {m.group(0)}" for rx in PHONE_RES for m in rx.finditer(text))
+    errors.extend(f"giống khoá/bí mật: {m.group(0)[:12]}" for rx in SECRET_RES for m in rx.finditer(text))
+    return errors
+
+
+def check_secrets_in_brief(text: str) -> list[str]:
+    return [f"giống khoá/bí mật: {m.group(0)[:12]}" for rx in SECRET_RES for m in rx.finditer(text)]
+
+
+def check_holdout_unreferenced(root: Path, dirs: tuple[str, ...] = TUNING_DOC_DIRS) -> list[str]:
+    """Tài liệu tinh chỉnh không được nhắc đường dẫn tập giữ riêng."""
+    errors: list[str] = []
+    for directory in dirs:
+        base = root / directory
+        if not base.is_dir():
+            continue
+        for path in sorted(base.rglob("*")):
+            if path.is_file() and HOLDOUT_REF in path.read_text(encoding="utf-8", errors="ignore"):
+                errors.append(f"{path.relative_to(root)} nhắc tới tập giữ riêng")
+    return errors
+
+
+def check_license(manifest: dict[str, Any], license_text: str) -> list[str]:
+    spdx = license_spdx(license_text)
+    if spdx is None:
+        return ["LICENSE ở gốc không nhận dạng được"]
+    if manifest["license"]["spdx"] != spdx:
+        return [f"license.spdx {manifest['license']['spdx']!r} khác LICENSE {spdx!r}"]
+    return []
+
+
+def check_all(root: Path = BENCH, license_text: "str | None" = None) -> list[str]:
+    """Toàn bộ kiểm lược đồ, tệp, tách tập và dữ liệu mẫu; T-5720 gọi trước khi chạy cặp đối chứng."""
+    manifest = load_manifest(root)
+    errors = check_manifest_schema(manifest)
+    if errors:
+        return errors
+    read = file_reader(root)
+    errors += (
+        check_widths(manifest)
+        + check_coverage(manifest)
+        + check_files(manifest, read)
+        + check_split_isolation(manifest, read)
+    )
+    for task in manifest["tasks"]:
+        brief, data = read(task["brief"]), read(task["sample_data"])
+        if brief is not None:
+            errors += [
+                f"{task['id']}: {e}"
+                for e in check_brief(brief.decode("utf-8")) + check_secrets_in_brief(brief.decode("utf-8"))
+            ]
+        if data is not None:
+            errors += [f"{task['id']}: {e}" for e in check_sample_data(data.decode("utf-8"))]
+    if license_text is not None:
+        errors += check_license(manifest, license_text)
+    return errors
+
+
+def mutated_reader(read: Reader, relative: str) -> Reader:
+    """Bản đọc có sửa đúng một byte của một tệp, để thử ca âm trong bộ nhớ."""
+
+    def mutated(path: str) -> "bytes | None":
+        data = read(path)
+        if path == relative and data:
+            return bytes([data[0] ^ 1]) + data[1:]
+        return data
+
+    return mutated
+
+
+class ManifestTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.manifest = load_manifest()
+        self.read = file_reader()
+
+    def test_schema_is_closed_and_valid(self) -> None:
+        self.assertEqual(check_manifest_schema(self.manifest), [])
+
+    def test_whole_bench_passes(self) -> None:
+        license_text = (ROOT / "LICENSE").read_text(encoding="utf-8")
+        self.assertEqual(check_all(BENCH, license_text), [])
+        self.assertEqual(check_all(BENCH), [])
+
+    def test_no_external_assets_pinned(self) -> None:
+        self.assertEqual(self.manifest["pinned"]["external_assets"], [])
+
+    def test_at_least_two_kinds_each_with_both_splits(self) -> None:
+        self.assertEqual(check_coverage(self.manifest), [])
+        kinds = {t["kind"] for t in self.manifest["tasks"]}
+        self.assertGreaterEqual(len(kinds), 2)
+        for kind in kinds:
+            self.assertEqual({t["split"] for t in self.manifest["tasks"] if t["kind"] == kind}, set(SPLITS))
+
+    def test_widths_inside_viewports(self) -> None:
+        self.assertEqual(check_widths(self.manifest), [])
+        self.assertEqual(self.manifest["viewport_widths"], [390, 1280])
+
+    def test_files_exist_and_hash_matches(self) -> None:
+        self.assertEqual(check_files(self.manifest, self.read), [])
+        for task in self.manifest["tasks"]:
+            self.assertTrue((BENCH / task["brief"]).is_file())
+            self.assertTrue((BENCH / task["sample_data"]).is_file())
+
+    def test_holdout_is_physically_separate(self) -> None:
+        for task in self.manifest["tasks"]:
+            self.assertTrue(task["brief"].startswith(task["split"] + "/"))
+            self.assertTrue(task["sample_data"].startswith(task["split"] + "/"))
+        self.assertEqual(sorted(p.name for p in BENCH.iterdir() if p.is_dir()), ["holdout", "tuning"])
+
+    def test_split_isolation(self) -> None:
+        self.assertEqual(check_split_isolation(self.manifest, self.read), [])
+
+    def test_holdout_not_referenced_in_tuning_docs(self) -> None:
+        self.assertEqual(check_holdout_unreferenced(ROOT), [])
+
+    def test_license_matches_repo(self) -> None:
+        license_text = (ROOT / "LICENSE").read_text(encoding="utf-8")
+        self.assertEqual(license_spdx(license_text), "MIT")
+        self.assertEqual(check_license(self.manifest, license_text), [])
+
+    def test_sample_data_is_synthetic(self) -> None:
+        for task in self.manifest["tasks"]:
+            text = (BENCH / task["sample_data"]).read_text(encoding="utf-8")
+            self.assertEqual(check_sample_data(text), [], task["id"])
+            self.assertGreater(len(text), 100)
+
+    def test_briefs_are_well_formed(self) -> None:
+        for task in self.manifest["tasks"]:
+            text = (BENCH / task["brief"]).read_text(encoding="utf-8")
+            self.assertEqual(check_brief(text), [], task["id"])
+            self.assertEqual(check_secrets_in_brief(text), [])
+
+
+class NegativeCaseTest(unittest.TestCase):
+    """Ca âm: bản sao đột biến trong bộ nhớ phải bị hàm kiểm phát hiện."""
+
+    def setUp(self) -> None:
+        self.manifest = load_manifest()
+        self.read = file_reader()
+
+    def mutate(self, edit: Callable[[dict[str, Any]], None]) -> dict[str, Any]:
+        clone = copy.deepcopy(self.manifest)
+        edit(clone)
+        return clone
+
+    def test_one_byte_flip_changes_sha_and_is_detected(self) -> None:
+        for task in self.manifest["tasks"]:
+            for field in ("brief", "sample_data"):
+                errors = check_files(self.manifest, mutated_reader(self.read, task[field]))
+                self.assertEqual(len(errors), 1, errors)
+                self.assertIn("sha256 lệch", errors[0])
+
+    def test_missing_file_is_detected(self) -> None:
+        errors = check_files(self.manifest, lambda _p: None)
+        self.assertEqual(len(errors), 2 * len(self.manifest["tasks"]))
+        self.assertIn("thiếu tệp", errors[0])
+
+    def test_mutated_reader_leaves_other_files_and_empty_files_alone(self) -> None:
+        first = self.manifest["tasks"][0]
+        reader = mutated_reader(self.read, first["brief"])
+        self.assertEqual(reader(first["sample_data"]), self.read(first["sample_data"]))
+        self.assertIsNone(reader("khong-co-tep.md"))
+        self.assertEqual(mutated_reader(lambda _p: b"", "x")("x"), b"")
+
+    def test_schema_rejects_mutations(self) -> None:
+        cases: dict[str, Callable[[dict[str, Any]], None]] = {
+            "khoá thừa": lambda m: m.update(extra=1),
+            "schema": lambda m: m.update(schema=2),
+            "license thiếu khoá": lambda m: m["license"].pop("holder"),
+            "license rỗng": lambda m: m["license"].update(note=""),
+            "pinned sai": lambda m: m.update(pinned={"external_assets": "x"}),
+            "pinned thiếu": lambda m: m.update(pinned={}),
+            "tài sản thiếu khoá": lambda m: m["pinned"]["external_assets"].append({"url": "https://example.test/a"}),
+            "tài sản không ghim": lambda m: m["pinned"]["external_assets"].append(
+                {"url": "http://example.test/a", "license": "MIT", "sha256": "0"}
+            ),
+            "viewport sai": lambda m: m.update(viewport_widths=[10]),
+            "viewport rỗng": lambda m: m.update(viewport_widths=[]),
+            "tasks rỗng": lambda m: m.update(tasks=[]),
+            "đề thiếu khoá": lambda m: m["tasks"][0].pop("kind"),
+            "id xấu": lambda m: m["tasks"][0].update(id="Xấu id"),
+            "kind lạ": lambda m: m["tasks"][0].update(kind="game"),
+            "split lạ": lambda m: m["tasks"][0].update(split="dev"),
+            "đường dẫn tuyệt đối": lambda m: m["tasks"][0].update(brief="/etc/passwd"),
+            "đường dẫn .. ": lambda m: m["tasks"][0].update(sample_data="tuning/../x.json"),
+            "đường dẫn rỗng": lambda m: m["tasks"][0].update(brief=""),
+            "sai thư mục tách tập": lambda m: m["tasks"][0].update(brief="holdout/x/brief.md"),
+            "sha sai": lambda m: m["tasks"][0]["sha256"].update(brief="abc"),
+            "sha thiếu khoá": lambda m: m["tasks"][0].update(sha256={}),
+        }
+        for name, edit in cases.items():
+            with self.subTest(name):
+                self.assertNotEqual(check_manifest_schema(self.mutate(edit)), [])
+        self.assertEqual(check_manifest_schema([]), ["manifest không phải đối tượng JSON"])
+        self.assertIn("khoá của đề sai", check_manifest_schema(self.mutate(lambda m: m["tasks"].append(5)))[0])
+
+    def test_valid_pinned_asset_is_accepted(self) -> None:
+        asset = {"url": "https://example.test/a.png", "license": "CC0-1.0", "sha256": "0" * 64}
+        manifest = self.mutate(lambda m: m["pinned"]["external_assets"].append(asset))
+        self.assertEqual(check_manifest_schema(manifest), [])
+
+    def test_widths_rejects_mutations(self) -> None:
+        self.assertNotEqual(check_widths(self.mutate(lambda m: m["tasks"][0].update(widths=[390]))), [])
+        self.assertNotEqual(check_widths(self.mutate(lambda m: m["tasks"][0].update(widths=[390, 390]))), [])
+        self.assertNotEqual(check_widths(self.mutate(lambda m: m["tasks"][0].update(widths=[390, 999]))), [])
+        self.assertNotEqual(check_widths(self.mutate(lambda m: m["tasks"][0].update(widths="x"))), [])
+
+    def test_coverage_rejects_mutations(self) -> None:
+        dup = self.mutate(lambda m: m["tasks"][1].update(id=m["tasks"][0]["id"]))
+        self.assertIn("id đề trùng nhau", check_coverage(dup))
+        one_kind = self.mutate(lambda m: [t.update(kind="education") for t in m["tasks"]])
+        self.assertIn("cần ít nhất hai loại sản phẩm", check_coverage(one_kind))
+        no_holdout = self.mutate(lambda m: [t.update(split="tuning") for t in m["tasks"]])
+        self.assertTrue(any("thiếu tuning hoặc holdout" in e for e in check_coverage(no_holdout)))
+
+    def test_split_isolation_rejects_copy_and_title_clash(self) -> None:
+        tuning = next(t for t in self.manifest["tasks"] if t["split"] == "tuning")
+        holdout = next(t for t in self.manifest["tasks"] if t["split"] == "holdout")
+        original = self.read(tuning["brief"])
+        assert original is not None
+
+        def clone(path: str) -> "bytes | None":
+            # Đề holdout là bản chép của đề tuning, chỉ khác hoa/thường, dấu câu và khoảng trắng.
+            if path == holdout["brief"]:
+                return original.decode("utf-8").upper().replace(" ", "  ").encode("utf-8")
+            return self.read(path)
+
+        errors = check_split_isolation(self.manifest, clone)
+        self.assertTrue(any(holdout["id"] in e and "trùng đề" in e for e in errors), errors)
+        self.assertIn("hai đề trùng tiêu đề", errors)
+
+        def missing(path: str) -> "bytes | None":
+            return None if path == holdout["brief"] else self.read(path)
+
+        self.assertEqual(check_split_isolation(self.manifest, missing), [])
+
+    def test_sample_data_rejects_unsafe_content(self) -> None:
+        bad = {
+            "email thật": '{"e": "ai.do@gmail.com"}',
+            "số điện thoại liền": '{"p": "0912345678"}',
+            "số điện thoại có dấu": '{"p": "091 234 5678"}',
+            "khoá sk": '{"k": "sk-abcdefghijkl"}',
+            "khoá github": '{"k": "ghp_abcdefghijkl"}',
+            "khoá aws": '{"k": "AKIAABCDEFGHIJ"}',
+            "khoá riêng": '{"k": "-----BEGIN RSA PRIVATE KEY"}',
+            "JSON hỏng": '{"a": ',
+        }
+        for name, text in bad.items():
+            with self.subTest(name):
+                self.assertNotEqual(check_sample_data(text), [])
+        for ok in ('{"e": "a@example.test"}', '{"e": "a@x.example.test"}', '{"e": "a@example.com"}', '{"n": 123456}'):
+            self.assertEqual(check_sample_data(ok), [], ok)
+
+    def test_brief_rejects_hints_and_wrong_task_count(self) -> None:
+        text = (BENCH / self.manifest["tasks"][0]["brief"]).read_text(encoding="utf-8")
+        self.assertNotEqual(check_brief(text + "\nDùng bố cục hai cột."), [])
+        self.assertNotEqual(check_brief(text.replace("## Người dùng", "## Khác")), [])
+        self.assertNotEqual(check_brief(re.sub(r"^[345]\. .*$", "", text, flags=re.M)), [])
+        self.assertNotEqual(check_brief(text.replace("\n5. ", "\n5. a\n6. ")), [])
+        self.assertNotEqual(check_secrets_in_brief("khoá sk-abcdefghijkl"), [])
+
+    def test_holdout_reference_in_docs_is_detected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            docs = root / "framework"
+            docs.mkdir()
+            (docs / "ok.md").write_text("không nhắc gì", encoding="utf-8")
+            self.assertEqual(check_holdout_unreferenced(root), [])
+            (docs / "bad.md").write_text(f"xem tests/{HOLDOUT_REF}/x", encoding="utf-8")
+            errors = check_holdout_unreferenced(root)
+            self.assertEqual(len(errors), 1)
+            self.assertIn("bad.md", errors[0])
+
+    def test_license_mismatch_is_detected(self) -> None:
+        license_text = (ROOT / "LICENSE").read_text(encoding="utf-8")
+        wrong = self.mutate(lambda m: m["license"].update(spdx="Apache-2.0"))
+        self.assertIn("khác LICENSE", check_license(wrong, license_text)[0])
+        self.assertIn("không nhận dạng", check_license(self.manifest, "Giấy phép riêng")[0])
+        self.assertIsNone(license_spdx("MIT License\nkhông đủ điều khoản"))
+
+    def test_check_all_stops_at_schema_errors(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "manifest.json").write_text('{"schema": 1}', encoding="utf-8")
+            self.assertEqual(len(check_all(root)), 1)
+
+    def test_check_all_reports_tampered_and_missing_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "bench"
+            root.mkdir()
+            manifest = copy.deepcopy(self.manifest)
+            for task in manifest["tasks"][:2]:
+                for field in ("brief", "sample_data"):
+                    target = root / task[field]
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes((BENCH / task[field]).read_bytes())
+            (root / manifest["tasks"][0]["brief"]).write_text("# Hỏng\nsk-abcdefghijkl", encoding="utf-8")
+            (root / manifest["tasks"][1]["sample_data"]).write_text('{"e": "a@gmail.com"}', encoding="utf-8")
+            (root / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
+            errors = check_all(root)
+            self.assertTrue(any("thiếu tệp" in e for e in errors))
+            self.assertTrue(any("sha256 lệch" in e for e in errors))
+            self.assertTrue(any("email ngoài miền" in e for e in errors))
+            self.assertTrue(any("giống khoá" in e for e in errors))
+            self.assertTrue(any("thiếu mục" in e for e in errors))
+
+
+if __name__ == "__main__":
+    unittest.main()

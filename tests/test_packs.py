@@ -20,8 +20,10 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import install
 import pack_baseline
 import pack_mutants
+import test_pack_ui
 import xt
 
 PACKS = ROOT / "framework" / "templates" / "packs"
@@ -79,6 +81,27 @@ class PackContractTest(unittest.TestCase):
                 if m and m[1] not in ("install", "exec"):
                     with self.subTest(pack=pack.name, key=key):
                         self.assertIn(m[1], pkg["scripts"])
+
+    def test_every_pack_declares_prototype_matching_starter(self):
+        """T-5724 (D-873): khoá `prototype` là tùy chọn với installer nhưng bắt buộc với gói của khung; khai có thì lệnh
+        gọi đúng script có thật và script chạy mã trong thư mục đã khai; khai không thì starter không có script đó."""
+        for pack in packs():
+            with self.subTest(pack.name):
+                meta = json.loads((pack / "pack.json").read_text(encoding="utf-8"))
+                self.assertIn("prototype", meta)
+                with patch.object(install, "SRC", ROOT):
+                    self.assertEqual(install.load_pack(pack.name)["prototype"], meta["prototype"])  # lược đồ + thư mục
+                proto = meta["prototype"]
+                scripts = json.loads((pack / "starter" / "package.json").read_text(encoding="utf-8"))["scripts"]
+                if not proto["supported"]:
+                    self.assertNotIn("prototype", scripts)
+                    continue
+                name = re.fullmatch(r"pnpm (\S+)", proto["command"])
+                self.assertIsNotNone(name, proto["command"])
+                self.assertIn(f"{proto['path'].removeprefix('starter/')}/", scripts[name[1]])
+                # Bản dựng không đóng gói thư mục prototype: luật ở test_pack_ui (ADR-0168), ghim cho đúng gói đó —
+                # gói mới khai prototype phải thêm kiểm bản dựng tương ứng rồi mới qua được dòng này.
+                self.assertEqual(pack, test_pack_ui.PACK)
 
     def test_tests_do_not_skip(self):
         for pack in packs():
@@ -142,6 +165,20 @@ class SiteCmsPackTest(unittest.TestCase):
             set(meta["controls"]),
         )
         self.assertIn("0109-site-cms-ts-pack.md", (SITE / "README.md").read_text(encoding="utf-8"))
+
+    def test_no_prototype_reason_matches_starter(self):
+        """T-5724: mỗi vế của lý do không có prototype kiểm được bằng cách đọc starter."""
+        reason = json.loads((SITE / "pack.json").read_text(encoding="utf-8"))["prototype"]["reason"]
+        starter = SITE / "starter"
+        scripts = json.loads((starter / "package.json").read_text(encoding="utf-8"))["scripts"]
+        self.assertIn('output: "static"', reason)
+        self.assertIn('  output: "static",\n', (starter / "astro.config.ts").read_text(encoding="utf-8"))
+        self.assertEqual((scripts["dev"], scripts["auth"]), ("astro dev", "node src/auth/server.ts"))
+        self.assertIn("`pnpm auth`", reason)
+        self.assertIn("backend:\n  name: github\n", (starter / "public/admin/config.yml").read_text(encoding="utf-8"))
+        self.assertIn("OAUTH_CLIENT_SECRET", reason)
+        self.assertIn('required(env, "OAUTH_CLIENT_SECRET")', (starter / "src/auth/proxy.ts").read_text("utf-8"))
+        self.assertFalse((starter / "src" / "migrations").exists())  # không CSDL
 
     def test_starter_has_every_layer_and_its_test(self):
         starter = SITE / "starter"

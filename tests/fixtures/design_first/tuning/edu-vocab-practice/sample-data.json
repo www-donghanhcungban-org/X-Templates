@@ -1,0 +1,488 @@
+{
+  "reference_time": "2026-12-10T12:00:00+07:00",
+  "teacher": {
+    "display_name": "Cô Giáo Mẫu",
+    "email": "giaovien.mau@example.test"
+  },
+  "word_sets": [
+    {
+      "id": "S1",
+      "title": "Đồ vật và nơi chốn",
+      "words": [
+        {
+          "id": "W1",
+          "term": "apple",
+          "meaning": "quả táo"
+        },
+        {
+          "id": "W2",
+          "term": "river",
+          "meaning": "dòng sông"
+        },
+        {
+          "id": "W3",
+          "term": "window",
+          "meaning": "cửa sổ"
+        },
+        {
+          "id": "W4",
+          "term": "friend",
+          "meaning": "bạn bè"
+        },
+        {
+          "id": "W5",
+          "term": "garden",
+          "meaning": "khu vườn"
+        },
+        {
+          "id": "W6",
+          "term": "bridge",
+          "meaning": "cây cầu"
+        },
+        {
+          "id": "W7",
+          "term": "market",
+          "meaning": "chợ"
+        },
+        {
+          "id": "W8",
+          "term": "season",
+          "meaning": "mùa"
+        }
+      ]
+    },
+    {
+      "id": "S2",
+      "title": "Tính từ và động từ thường gặp",
+      "words": [
+        {
+          "id": "W9",
+          "term": "shadow",
+          "meaning": "cái bóng"
+        },
+        {
+          "id": "W10",
+          "term": "journey",
+          "meaning": "chuyến đi"
+        },
+        {
+          "id": "W11",
+          "term": "quiet",
+          "meaning": "yên tĩnh"
+        },
+        {
+          "id": "W12",
+          "term": "borrow",
+          "meaning": "mượn"
+        },
+        {
+          "id": "W13",
+          "term": "enough",
+          "meaning": "đủ"
+        },
+        {
+          "id": "W14",
+          "term": "promise",
+          "meaning": "lời hứa"
+        },
+        {
+          "id": "W15",
+          "term": "weather",
+          "meaning": "thời tiết"
+        }
+      ]
+    },
+    {
+      "id": "S3",
+      "title": "Bộ từ đang soạn",
+      "words": []
+    }
+  ],
+  "students": [
+    {
+      "id": "H1",
+      "display_name": "Em Mẫu Một",
+      "class": "6A"
+    },
+    {
+      "id": "H2",
+      "display_name": "Em Mẫu Hai",
+      "class": "6A"
+    },
+    {
+      "id": "H3",
+      "display_name": "Em Mẫu Ba",
+      "class": "6A"
+    },
+    {
+      "id": "H4",
+      "display_name": "Em Mẫu Bốn",
+      "class": "6A"
+    },
+    {
+      "id": "H5",
+      "display_name": "Em Mẫu Năm",
+      "class": "6A"
+    },
+    {
+      "id": "H6",
+      "display_name": "Em Mẫu Sáu",
+      "class": "6A"
+    }
+  ],
+  "sessions": [
+    {
+      "id": "R1",
+      "student_id": "H1",
+      "set_id": "S1",
+      "started_at": "2026-12-01T19:00:00+07:00",
+      "duration_seconds": 120,
+      "answers": [
+        {
+          "word_id": "W1",
+          "correct": false
+        },
+        {
+          "word_id": "W2",
+          "correct": true
+        },
+        {
+          "word_id": "W3",
+          "correct": true
+        },
+        {
+          "word_id": "W4",
+          "correct": false
+        },
+        {
+          "word_id": "W5",
+          "correct": true
+        },
+        {
+          "word_id": "W6",
+          "correct": true
+        },
+        {
+          "word_id": "W7",
+          "correct": false
+        },
+        {
+          "word_id": "W8",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "student_id": "H2",
+      "set_id": "S2",
+      "started_at": "2026-12-02T19:00:00+07:00",
+      "duration_seconds": 137,
+      "answers": [
+        {
+          "word_id": "W9",
+          "correct": true
+        },
+        {
+          "word_id": "W10",
+          "correct": true
+        },
+        {
+          "word_id": "W11",
+          "correct": false
+        },
+        {
+          "word_id": "W12",
+          "correct": true
+        },
+        {
+          "word_id": "W13",
+          "correct": true
+        },
+        {
+          "word_id": "W14",
+          "correct": false
+        },
+        {
+          "word_id": "W15",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "id": "R3",
+      "student_id": "H3",
+      "set_id": "S1",
+      "started_at": "2026-12-03T19:00:00+07:00",
+      "duration_seconds": 154,
+      "answers": [
+        {
+          "word_id": "W1",
+          "correct": true
+        },
+        {
+          "word_id": "W2",
+          "correct": false
+        },
+        {
+          "word_id": "W3",
+          "correct": true
+        },
+        {
+          "word_id": "W4",
+          "correct": true
+        },
+        {
+          "word_id": "W5",
+          "correct": false
+        },
+        {
+          "word_id": "W6",
+          "correct": true
+        },
+        {
+          "word_id": "W7",
+          "correct": true
+        },
+        {
+          "word_id": "W8",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "id": "R4",
+      "student_id": "H4",
+      "set_id": "S2",
+      "started_at": "2026-12-04T19:00:00+07:00",
+      "duration_seconds": 171,
+      "answers": [
+        {
+          "word_id": "W9",
+          "correct": false
+        },
+        {
+          "word_id": "W10",
+          "correct": true
+        },
+        {
+          "word_id": "W11",
+          "correct": true
+        },
+        {
+          "word_id": "W12",
+          "correct": false
+        },
+        {
+          "word_id": "W13",
+          "correct": true
+        },
+        {
+          "word_id": "W14",
+          "correct": true
+        },
+        {
+          "word_id": "W15",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "id": "R5",
+      "student_id": "H5",
+      "set_id": "S1",
+      "started_at": "2026-12-05T19:00:00+07:00",
+      "duration_seconds": 188,
+      "answers": [
+        {
+          "word_id": "W1",
+          "correct": true
+        },
+        {
+          "word_id": "W2",
+          "correct": true
+        },
+        {
+          "word_id": "W3",
+          "correct": false
+        },
+        {
+          "word_id": "W4",
+          "correct": true
+        },
+        {
+          "word_id": "W5",
+          "correct": true
+        },
+        {
+          "word_id": "W6",
+          "correct": false
+        },
+        {
+          "word_id": "W7",
+          "correct": true
+        },
+        {
+          "word_id": "W8",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "id": "R6",
+      "student_id": "H1",
+      "set_id": "S2",
+      "started_at": "2026-12-06T19:00:00+07:00",
+      "duration_seconds": 205,
+      "answers": [
+        {
+          "word_id": "W9",
+          "correct": true
+        },
+        {
+          "word_id": "W10",
+          "correct": false
+        },
+        {
+          "word_id": "W11",
+          "correct": true
+        },
+        {
+          "word_id": "W12",
+          "correct": true
+        },
+        {
+          "word_id": "W13",
+          "correct": false
+        },
+        {
+          "word_id": "W14",
+          "correct": true
+        },
+        {
+          "word_id": "W15",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "id": "R7",
+      "student_id": "H2",
+      "set_id": "S1",
+      "started_at": "2026-12-07T19:00:00+07:00",
+      "duration_seconds": 222,
+      "answers": [
+        {
+          "word_id": "W1",
+          "correct": false
+        },
+        {
+          "word_id": "W2",
+          "correct": true
+        },
+        {
+          "word_id": "W3",
+          "correct": true
+        },
+        {
+          "word_id": "W4",
+          "correct": false
+        },
+        {
+          "word_id": "W5",
+          "correct": true
+        },
+        {
+          "word_id": "W6",
+          "correct": true
+        },
+        {
+          "word_id": "W7",
+          "correct": false
+        },
+        {
+          "word_id": "W8",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "id": "R8",
+      "student_id": "H3",
+      "set_id": "S2",
+      "started_at": "2026-12-08T19:00:00+07:00",
+      "duration_seconds": 239,
+      "answers": [
+        {
+          "word_id": "W9",
+          "correct": true
+        },
+        {
+          "word_id": "W10",
+          "correct": true
+        },
+        {
+          "word_id": "W11",
+          "correct": false
+        },
+        {
+          "word_id": "W12",
+          "correct": true
+        },
+        {
+          "word_id": "W13",
+          "correct": true
+        },
+        {
+          "word_id": "W14",
+          "correct": false
+        },
+        {
+          "word_id": "W15",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "id": "R9",
+      "student_id": "H4",
+      "set_id": "S1",
+      "started_at": "2026-12-09T19:00:00+07:00",
+      "duration_seconds": 256,
+      "answers": [
+        {
+          "word_id": "W1",
+          "correct": true
+        },
+        {
+          "word_id": "W2",
+          "correct": false
+        },
+        {
+          "word_id": "W3",
+          "correct": true
+        },
+        {
+          "word_id": "W4",
+          "correct": true
+        },
+        {
+          "word_id": "W5",
+          "correct": false
+        },
+        {
+          "word_id": "W6",
+          "correct": true
+        },
+        {
+          "word_id": "W7",
+          "correct": true
+        },
+        {
+          "word_id": "W8",
+          "correct": false
+        }
+      ]
+    }
+  ]
+}

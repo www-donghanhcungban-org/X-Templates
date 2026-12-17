@@ -3,7 +3,7 @@
 | Trường | Giá trị |
 |---|---|
 | ID | F-150…F-158 |
-| Trạng thái | F-150…F-156 đã thực thi trong PR #1270; F-157, F-158 là đề xuất chưa có mã |
+| Trạng thái | F-150…F-156 đã thực thi trong PR #1270; F-157 có công cụ kiểm lệch (T-5731, D-872) chưa nối vào cổng; F-158 là đề xuất chưa có mã |
 | ADR | [ADR-0168](../adr/0168-design-first-product-factory.md) |
 | Phương pháp | [design-first-prototype-workflow.md](../../framework/06-design-ux/design-first-prototype-workflow.md) |
 | Nghiên cứu | [2026-12-17](../../research/2026-12-17-design-first-product-factory.md) |
@@ -37,8 +37,8 @@ Ngoài phạm vi: thay G0–G8; duyệt thay người; coi prototype là bằng 
 | F-154 | Yêu cầu sửa hoặc duyệt một bản | Có: cổng ADR-0106…0108, không đổi |
 | F-155 | Baseline có digest, lần ngược được | Một phần: máy băm một tệp; chuỗi tới ảnh và nguồn do baseline ghi tay |
 | F-156 | Backend chỉ mở sau khi duyệt | Có: thẻ `design: yes`, `design: prototype` |
-| F-157 | Tích hợp phát hiện giao diện lệch bản đã duyệt | Chưa: chỉ có `sources` trong manifest để so tay |
-| F-158 | So có đối chứng với cách làm cũ | Chưa: chưa có ngân sách và bộ đề |
+| F-157 | Tích hợp phát hiện giao diện lệch bản đã duyệt | Một phần (T-5731, D-872): `python3 scripts/xt_design_receipt.py drift <manifest> --root <gốc>` (hoặc `check --drift`) băm SHA-256 từng tệp ở `sources` và báo tệp lệch, thiếu hay thoát khỏi gốc; ảnh không làm cổng. **Chưa:** nối vào cổng hay CI, chạy trên manifest thật do bài e2e sinh, phân phối cho dự án đích (script mới ở `REPO_ONLY_SCRIPTS`); chỉ phủ các tệp `sources` khai, không bắt lệch do phụ thuộc hay CSS sinh lúc dựng |
+| F-158 | So có đối chứng với cách làm cũ | Chưa: đã có ngân sách (D-869) và bộ đề (T-5719, `tests/fixtures/design_first/`); chưa có bộ chạy cặp đối chứng, người chấm độc lập và số đo |
 
 ## 4. Luồng
 
@@ -60,7 +60,7 @@ Tám bước ở phương pháp §2. Điểm bắt buộc về thứ tự: hợp
 - Tệp bằng chứng là một tệp đã commit theo mẫu `DESIGN-BASELINE.md`, đường dẫn cố định từ lần trình đầu. `stage design-submit` ghi SHA commit và SHA-256 nội dung tệp vào `docs/autopilot/DESIGN.json`.
 - Sổ có ba trạng thái: `none`, `awaiting_approval`, `approved`. Yêu cầu sửa khi đang chờ: `stage design-reopen --reason`, sửa, trình lại. Đổi thiết kế sau khi duyệt: sửa baseline, commit, `stage design-submit` lại; máy khoá tới khi người duyệt bản mới.
 - Chỉ người chạy `stage approve --design`, ngoài phiên agent, kể cả khi `stage_approval: agent`. Mở URL, biểu tượng cảm xúc hay im lặng không phải là duyệt.
-- Tệp bằng chứng đổi sau khi trình hoặc duyệt thì khoá lại. Mã giao diện đổi mà baseline không đổi thì máy không thấy (F-157).
+- Tệp bằng chứng đổi sau khi trình hoặc duyệt thì khoá lại. Mã giao diện đổi mà baseline không đổi thì cổng duyệt không thấy; phát hiện nằm ở công cụ riêng `drift` (F-157), chưa nối vào cổng.
 
 ## 7. Kịch bản nghiệm thu
 
@@ -75,10 +75,10 @@ Tám bước ở phương pháp §2. Điểm bắt buộc về thứ tự: hợp
 | S-007 | Thiếu trình duyệt → ghi `Not tested`, không ghi đạt | Hướng dẫn |
 | S-008 | Thiếu bề rộng bắt buộc → không nói đạt responsive | Bài trình duyệt chạy 1280 và 390 px, đỏ khi tràn ngang; bề rộng khác: hướng dẫn |
 | S-009 | Người duyệt yêu cầu sửa → mở lại, bản cũ còn trong lịch sử | `tests.test_design_gate` |
-| S-010 | Duyệt bản A, tệp bằng chứng thành B → B không thừa hưởng lời duyệt | `tests.test_design_gate` (tệp bằng chứng); mã giao diện: chưa (F-157) |
+| S-010 | Duyệt bản A, tệp bằng chứng thành B → B không thừa hưởng lời duyệt | `tests.test_design_gate` (tệp bằng chứng); mã giao diện: `tests.test_design_receipt` (`DriftTests`), chạy tay, chưa ở cổng (F-157) |
 | S-011 | Agent tự ghi lời duyệt → máy từ chối | `tests.test_design_gate` |
 | S-012 | Mở backend khi thiếu mô hình đe doạ hoặc hợp đồng dữ liệu → cổng kỹ thuật đỏ | Các cổng G5–G7 sẵn có; SPEC này không thêm máy |
-| S-013 | Tích hợp đổi bố cục → ghi sai khác, lý do, trình lại khi cần | Hướng dẫn (F-157) |
+| S-013 | Tích hợp đổi bố cục → ghi sai khác, lý do, trình lại khi cần | Hướng dẫn; lệch nguồn so manifest: `drift` (F-157, một phần) |
 | S-014 | Ảnh khớp nhưng bàn phím hỏng → không đạt | Hướng dẫn; mẫu DESIGN-QUALITY-REVIEW tách từng phép |
 | S-015 | Điểm tự chấm cao nhưng người dùng không làm được việc → không đạt | Hướng dẫn; mẫu TASK-TRIAL |
 | S-016 | So sánh lệch đề bài, bề rộng hoặc ngân sách → không kết luận | Đề xuất (F-158) |
@@ -108,10 +108,10 @@ Dữ liệu tổng hợp; ảnh và bản ghi thao tác không chứa thông tin
 2. **Đã quyết (D-865):** task dựng prototype mang `design: prototype` và không bị giữ.
 3. **Đã quyết (D-867):** giả lập ở biên mạng, ngoài `src/`.
 4. **Đã quyết (D-871):** receipt riêng cho prototype (T-5710), không dùng lại và không mở rộng receipt triển khai. Lý do: schema receipt triển khai đóng chặt (`subject` đúng ba khoá `head`, `content`, `digest`; `artifacts` đúng `path`, `sha256`) và là bằng chứng của một lần đẩy lên môi trường kèm smoke, rollback, `served_digest`; prototype không triển khai. Bảng dưới là phép đối chiếu T-5702.
-5. Kiểm lệch mã giao diện (F-157) băm tệp nguồn, so ảnh, hay cả hai?
-6. Bộ đề, người chấm độc lập và ngân sách tối thiểu cho F-158?
+5. **Đã quyết (D-872):** kiểm lệch mã giao diện (F-157) bằng cách băm tệp nguồn ở `sources`; ảnh chỉ làm bằng chứng cho người xem, không làm cổng, vì kết quả so ảnh khác nhau theo hệ điều hành và trình duyệt.
+6. Bộ đề, người chấm độc lập và ngân sách tối thiểu cho F-158: ngân sách đã quyết (D-869, trần 100 USD); bộ đề đã có (T-5719); người chấm độc lập còn mở.
 
-Câu 5–6 cần D-NNN trước khi task tương ứng trong PLAN bắt đầu.
+Câu 6 cần D-NNN về người chấm trước khi T-5720 bắt đầu.
 
 ### Đối chiếu trường receipt (T-5702, D-871)
 

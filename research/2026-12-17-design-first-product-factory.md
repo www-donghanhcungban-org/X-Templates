@@ -63,9 +63,9 @@ duyệt thiết kế; hướng dẫn của MSW về đối chiếu OpenAPI. Ba �
 ## 4. Chưa xác minh
 
 - Giấy phép, commit và trạng thái bảo trì của các skill thiết kế bên ngoài (Anthropic `frontend-design`, Vercel
-  `web-design-guidelines`, Taste, Impeccable, Google Design.md): phiên này chỉ đọc được repo của khung, không đọc được
-  các repo đó. Ba ghi chú tháng 12 dẫn ở đầu tệp là nguồn đã có trong repo. PR này không đưa mã hay tài sản nào từ
-  các nguồn đó vào.
+  `web-design-guidelines`, Taste, Impeccable, Google Design.md): đã tra ngày 2026-12-17 ở [mục 9](#9-skill-thiết-kế-bên-ngoài-giấy-phép-commit-telemetry-t-5703),
+  còn các điểm chưa chắc nêu ở đó (đặc biệt "Taste" và việc tên nào là nguồn đã dẫn). Khung không đưa mã hay tài sản
+  nào từ các nguồn đó vào.
 - [OpenAI Frontend prompt](https://developers.openai.com/api/docs/guides/frontend-prompt) và
   [Vercel Web Interface Guidelines](https://vercel.com/design/guidelines): chỉ xác nhận trang tồn tại, chưa đối
   chiếu nội dung với phương pháp.
@@ -120,3 +120,44 @@ tỷ lệ hoàn thành tác vụ, lỗi giao diện lọt, chi phí. Cổng cứ
 - **Va số ADR-0144.** Có từ trước, ngoài phạm vi. Không sửa; bản Design-First dẫn là `0144-ui-design-capability.md`.
 - **Pilot 2 chưa có.** Không xung đột; chỉ cần ghi điều kiện cổng thiết kế khi lập PLAN cho T-3863.
 - **Khoá nghiệm thu và test prototype:** không phát hiện xung đột ở mã; phần phạm vi `acceptance_paths` của dự án đích là chưa xác minh (không có dự án đích nào được đọc ở phiên này).
+
+## 9. Skill thiết kế bên ngoài: giấy phép, commit, telemetry (T-5703)
+
+Tra ngày **2026-12-17** bằng `researcher` (chỉ đọc; không clone, không chạy mã, không sửa tệp). Mức bằng chứng: **API** =
+JSON của GitHub hoặc npm tải trực tiếp; **WF** = WebFetch, tức một mô hình nhỏ tóm tắt tệp raw, nên "không thấy mạng" là
+lời tóm tắt chứ chưa phải đọc từng dòng. Khung **không đưa mã hay tài sản nào** của các nguồn này vào.
+
+| Nguồn | Giấy phép | Commit mới nhất tra được | Mạng, hook, telemetry thấy trong mã | Mức |
+|---|---|---|---|---|
+| Anthropic `frontend-design`: [anthropics/skills](https://github.com/anthropics/skills/tree/main/skills/frontend-design) và [plugin](https://github.com/anthropics/claude-plugins-official/tree/main/plugins/frontend-design) | Apache-2.0 theo `LICENSE.txt` trong skill; repo skills không có LICENSE gốc (API trả 404) | Skill `41bbe19d` (2026-09-03); plugin `30202c76` (2026-10-26) | Không thấy mạng, hook hay khoá | API, WF |
+| Vercel `web-design-guidelines`: [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills/tree/main/skills/web-design-guidelines) | MIT chỉ theo một chữ "MIT" ở README; **không có tệp LICENSE** (API 404), `package.json` và SKILL.md không khai trường `license` | `53b6e3dd` (2026-11-09) | SKILL.md ghi "Do not fetch rules from the network"; không script cài đặt | API, WF |
+| Vercel [web-interface-guidelines](https://github.com/vercel-labs/web-interface-guidelines) (nội dung) và trang [vercel.com/design/guidelines](https://vercel.com/design/guidelines) | Repo MIT (API); trang không nêu giấy phép nội dung | `434b7f91` (2026-10-05), đúng SHA mà SKILL.md ghim | Chưa đọc mã (repo nội dung) | API, WF |
+| "Taste": ứng viên [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill) | MIT (API, tệp LICENSE) | `952435f6` (2026-11-26); `pushed_at` muộn hơn nên có nhánh khác mới hơn, chưa xem | `SKILL.md` khai hook `Stop` chạy lệnh shell (timeout 600 s); `photos.mjs` gọi Wikimedia Commons và picsum.photos; README có liên kết affiliate; không thấy analytics trong 5 script đã đọc | API, WF |
+| Impeccable: [pbakaus/impeccable](https://github.com/pbakaus/impeccable) | Apache-2.0 (API); riêng `consent-rules.js` là **MPL-2.0**, phông SIL OFL 1.1 (`NOTICE.md`) | `476a2f7f` (2026-12-17); bản ổn định 4.13.16, có bản beta 4.13.19 | Có telemetry và kiểm tra cập nhật hằng ngày; ba hook (SessionStart, PostToolUse, Stop) chạy nhị phân tải từ GitHub Releases (kiểm SHA-256); extension Chrome gửi dữ liệu trang tới máy chủ của họ và nhà cung cấp AI; có hệ tài khoản | API, WF |
+| Google DESIGN.md: [google-labs-code/design.md](https://github.com/google-labs-code/design.md) | Apache-2.0 theo tệp LICENSE; gói npm 0.5.0 và `package.json` CLI **không khai** `license` | `326ec860` (2026-12-09); đang "alpha" | Không thấy telemetry hay mạng; không có preinstall/postinstall | API, npm, WF |
+| [OpenAI Frontend prompt](https://developers.openai.com/api/docs/guides/frontend-prompt) | Trang không nêu giấy phép nội dung | Trang không nêu ngày cập nhật | Không áp dụng | WF |
+
+**Điều cần lưu ý, rút từ bảng:**
+
+- Hai nguồn có hook chạy lệnh trên máy người dùng hoặc gọi mạng ra ngoài: Taste (hook `Stop`, script gọi mạng) và
+  Impeccable (telemetry, cập nhật, nhị phân tải về, extension). Hook là hành động chạy mã nên dự án nào dùng chúng phải
+  tự kiểm riêng trước; khung không dẫn người dùng vào cài chúng và không đưa chúng vào skill hay catalog của khung.
+- Impeccable: README ghi telemetry "bật mặc định", còn mã `telemetry.rs` (WF) chỉ gửi sau khi người dùng đồng ý. Hai
+  điều này lệch nhau và chưa phân xử; trang privacy ghi ngày hiệu lực 2026-12-24, sau ngày đọc.
+- Impeccable còn nhiều thành phần giấy phép khác nhau trong một repo Apache-2.0 (MPL-2.0, SIL OFL). Nếu sau này có
+  chép một phần thì phải giữ thông báo của từng thành phần.
+- Giấy phép của Vercel `web-design-guidelines` dựa vào một chữ "MIT" ở README, không có tệp LICENSE: mức bằng chứng
+  yếu hơn các nguồn kia.
+
+**Chưa xác minh:**
+
+- "Taste" chọn theo mức nổi tiếng, chưa biết ghi chú nào của khung dẫn "Taste" nào; phần lớn skill đã chuyển sang repo
+  `taste-skill-classics` và `imagegen-skills` mà chưa tra. Có nhiều fork cùng tên.
+- Hai bản `frontend-design` của Anthropic chưa đối chiếu từng byte; bản trong `anthropics/claude-code` không còn trong
+  cây git hiện tại.
+- Phạm vi lệnh `hook` trong engine của Impeccable (nhị phân tải về, nguồn Rust trong `crates/`) chưa đọc; trang
+  privacy nêu việc gửi mà chưa tìm thấy trong mã cụ thể.
+- Trang đặc tả DESIGN.md trên stitch.google.com chỉ trả tiêu đề (trang dựng bằng JS), nội dung chưa đọc được; Release
+  0.5.0 chưa có trên GitHub (chỉ 0.4.0).
+- Báo cáo của researcher bị harness gắn cảnh báo "giống chỉ thị (settings-json)" vì mô tả cấu hình hook của các repo
+  ngoài. Đó là dữ kiện được ghi lại, không có chỉ thị nào được thi hành.

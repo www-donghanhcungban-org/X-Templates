@@ -1,0 +1,325 @@
+{
+  "reference_time": "2026-12-10",
+  "teacher": {
+    "display_name": "Thầy Giáo Mẫu",
+    "email": "thay.mau@example.test"
+  },
+  "labs": [
+    {
+      "id": "L1",
+      "title": "Đo mật độ của vật rắn",
+      "due": "2026-11-20"
+    },
+    {
+      "id": "L2",
+      "title": "Quan sát tế bào hành tây",
+      "due": "2026-11-27"
+    },
+    {
+      "id": "L3",
+      "title": "Mạch điện nối tiếp",
+      "due": "2026-12-04"
+    },
+    {
+      "id": "L4",
+      "title": "Phản ứng của giấm với muối nở",
+      "due": "2026-12-18"
+    }
+  ],
+  "students": [
+    {
+      "id": "H01",
+      "display_name": "Em Thử 01"
+    },
+    {
+      "id": "H02",
+      "display_name": "Em Thử 02"
+    },
+    {
+      "id": "H03",
+      "display_name": "Em Thử 03"
+    },
+    {
+      "id": "H04",
+      "display_name": "Em Thử 04"
+    },
+    {
+      "id": "H05",
+      "display_name": "Em Thử 05"
+    },
+    {
+      "id": "H06",
+      "display_name": "Em Thử 06"
+    },
+    {
+      "id": "H07",
+      "display_name": "Em Thử 07"
+    },
+    {
+      "id": "H08",
+      "display_name": "Em Thử 08"
+    },
+    {
+      "id": "H09",
+      "display_name": "Em Thử 09"
+    },
+    {
+      "id": "H10",
+      "display_name": "Em Thử 10"
+    }
+  ],
+  "submissions": [
+    {
+      "id": "B012",
+      "lab_id": "L2",
+      "student_id": "H01",
+      "text": "Bài mẫu của Em Thử 01 cho bài Quan sát tế bào hành tây: ghi lại các bước và số liệu đo giả lập.",
+      "submitted_at": "2026-11-26T20:00:00+07:00",
+      "score": 5.9,
+      "feedback": "Nhận xét mẫu: trình bày rõ, cần ghi thêm đơn vị."
+    },
+    {
+      "id": "B013",
+      "lab_id": "L3",
+      "student_id": "H01",
+      "text": "Bài mẫu của Em Thử 01 cho bài Mạch điện nối tiếp: ghi lại các bước và số liệu đo giả lập.",
+      "submitted_at": "2026-12-03T20:00:00+07:00",
+      "score": null,
+      "feedback": null
+    },
+    {
+      "id": "B014",
+      "lab_id": "L4",
+      "student_id": "H01",
+      "text": "Bài mẫu của Em Thử 01 cho bài Phản ứng của giấm với muối nở: ghi lại các bước và số liệu đo giả lập.",
+      "submitted_at": "2026-12-17T20:00:00+07:00",
+      "score": null,
+      "feedback": null
+    },
+    {
+      "id": "B021",
+      "lab_id": "L1",
+      "student_id": "H02",
+      "text": "Bài mẫu của Em Thử 02 cho bài Đo mật độ của vật rắn: ghi lại các bước và số liệu đo giả lập.",
+      "submitted_at": "2026-11-18T20:00:00+07:00",
+      "score": 5.9,
+      "feedback": "Nhận xét mẫu: trình bày rõ, cần ghi thêm đơn vị."
+    },
+    {
+      "id": "B022",
+      "lab_id": "L2",
+      "student_id": "H02",
+      "text": "Bài mẫu của Em Thử 02 cho bài Quan sát tế bào hành tây: ghi lại các bước và số liệu đo giả lập.",
+      "submitted_at": "2026-11-25T20:00:00+07:00",
+      "score": 6.8,
+      "feedback": "Nhận xét mẫu: trình bày rõ, cần ghi thêm đơn vị."
+    },
+    {
+      "id": "B023",
+      "lab_id": "L3",
+      "student_id": "H02",
+      "text": "Bài mẫu của Em Thử 02 cho bài Mạch điện nối tiếp: ghi lại các bước và số liệu đo giả lập.",
+      "submitted_at": "2026-12-02T20:00:00+07:00",
+      "score": 7.7,
+      "feedback": "Nhận xét mẫu: trình bày rõ, cần ghi thêm đơn vị."
+    },
+    {
+      "id": "B031",
+      "lab_id": "L1",
+      "student_id": "H03",
+      "text": "Bài mẫu của Em Thử 03 cho bài Đo mật độ của vật rắn: ghi lại các bước và số liệu đo giả lập.",
+      "submitted_at": "2026-11-17T20:00:00+07:00",
+      "score": 6.8,
+      "feedback": "Nhận xét mẫu: trình bày rõ, cần ghi thêm đơn vị."
+    },
+    {
+      "id": "B032",
+      "lab_id": "L2",
+      "student_id": "H03",
+      "text": "Bài mẫu của Em Thử 03 cho bài Quan sát tế bào hành tây: ghi lại các bước và số liệu đo giả lập.",
+      "submitted_at": "2026-11-24T20:00:00+07:00",
+      "score": 7.7,
+      "feedback": "Nhận xét mẫu: trình bày rõ, cần ghi thêm đơn vị."
+    },
+    {
+      "id": "B033",
+      "lab_id": "L3",
+      "student_id": "H03",
+      "text": "Bài mẫu của Em Thử 03 cho bài Mạch điện nối tiếp: ghi lại các bước và số liệu đo giả lập.",
+      "submitted_at": "2026-12-01T20:00:00+07:00",
+      "score": null,
+      "feedback": null
+    },
+    {
+      "id": "B041",
+      "lab_id": "L1",
+      "student_id": "H04",
+      "text": "Bài mẫu của Em Thử 04 cho bài Đo mật độ của vật rắn: ghi lại các bước và số liệu đo giả lập.",
+      "submitted_at": "2026-11-19T20:00:00+07:00",
+      "score": 7.7,
+      "feedback": "Nhận xét mẫu: trình bày rõ, cần ghi thêm đơn vị."
+    },
+    {
+      "id": "B042",
+      "lab_id": "L2",
+      "student_id": "H04",
+      "text": "Bài mẫu của Em Thử 04 cho bài Quan sát tế bào hành tây: ghi lại các bước và số liệu đo giả lập.",
+      "submitted_at": "2026-11-26T20:00:00+07:00",
+      "score": 8.6,
+      "feedback": "Nhận xét mẫu: trình bày rõ, cần ghi thêm đơn vị."
+    },
+    {
+      "id": "B044",
+      "lab_id": "L4",
+      "student_id": "H04",
+      "text": "Bài mẫu của Em Thử 04 cho bài Phản ứng của giấm với muối nở: ghi lại các bước và số liệu đo giả lập.",
+      "submitted_at": "2026-12-17T20:00:00+07:00",
+      "score": null,
+      "feedback": null
+    },
+    {
+      "id": "B051",
+      "lab_id": "L1",
+      "student_id": "H05",
+      "text": "Bài mẫu của Em Thử 05 cho bài Đo mật độ của vật rắn: ghi lại các bước và số liệu đo giả lập.",
+      "submitted_at": "2026-11-18T20:00:00+07:00",
+      "score": 8.6,
+      "feedback": "Nhận xét mẫu: trình bày rõ, cần ghi thêm đơn vị."
+    },
+    {
+      "id": "B053",
+      "lab_id": "L3",
+      "student_id": "H05",
+      "text": "Bài mẫu của Em Thử 05 cho bài Mạch điện nối tiếp: ghi lại các bước và số liệu đo giả lập.",
+      "submitted_at": "2026-12-02T20:00:00+07:00",
+      "score": null,
+      "feedback": null
+    },
+    {
+      "id": "B062",
+      "lab_id": "L2",
+      "student_id": "H06",
+      "text": "Bài mẫu của Em Thử 06 cho bài Quan sát tế bào hành tây: ghi lại các bước và số liệu đo giả lập.",
+      "submitted_at": "2026-11-24T20:00:00+07:00",
+      "score": 5.0,
+      "feedback": "Nhận xét mẫu: trình bày rõ, cần ghi thêm đơn vị."
+    },
+    {
+      "id": "B063",
+      "lab_id": "L3",
+      "student_id": "H06",
+      "text": "Bài mẫu của Em Thử 06 cho bài Mạch điện nối tiếp: ghi lại các bước và số liệu đo giả lập.",
+      "submitted_at": "2026-12-01T20:00:00+07:00",
+      "score": 5.9,
+      "feedback": "Nhận xét mẫu: trình bày rõ, cần ghi thêm đơn vị."
+    },
+    {
+      "id": "B071",
+      "lab_id": "L1",
+      "student_id": "H07",
+      "text": "Bài mẫu của Em Thử 07 cho bài Đo mật độ của vật rắn: ghi lại các bước và số liệu đo giả lập.",
+      "submitted_at": "2026-11-19T20:00:00+07:00",
+      "score": 5.0,
+      "feedback": "Nhận xét mẫu: trình bày rõ, cần ghi thêm đơn vị."
+    },
+    {
+      "id": "B072",
+      "lab_id": "L2",
+      "student_id": "H07",
+      "text": "Bài mẫu của Em Thử 07 cho bài Quan sát tế bào hành tây: ghi lại các bước và số liệu đo giả lập.",
+      "submitted_at": "2026-11-26T20:00:00+07:00",
+      "score": 5.9,
+      "feedback": "Nhận xét mẫu: trình bày rõ, cần ghi thêm đơn vị."
+    },
+    {
+      "id": "B073",
+      "lab_id": "L3",
+      "student_id": "H07",
+      "text": "Bài mẫu của Em Thử 07 cho bài Mạch điện nối tiếp: ghi lại các bước và số liệu đo giả lập.",
+      "submitted_at": "2026-12-03T20:00:00+07:00",
+      "score": null,
+      "feedback": null
+    },
+    {
+      "id": "B074",
+      "lab_id": "L4",
+      "student_id": "H07",
+      "text": "Bài mẫu của Em Thử 07 cho bài Phản ứng của giấm với muối nở: ghi lại các bước và số liệu đo giả lập.",
+      "submitted_at": "2026-12-17T20:00:00+07:00",
+      "score": null,
+      "feedback": null
+    },
+    {
+      "id": "B081",
+      "lab_id": "L1",
+      "student_id": "H08",
+      "text": "Bài mẫu của Em Thử 08 cho bài Đo mật độ của vật rắn: ghi lại các bước và số liệu đo giả lập.",
+      "submitted_at": "2026-11-18T20:00:00+07:00",
+      "score": 5.9,
+      "feedback": "Nhận xét mẫu: trình bày rõ, cần ghi thêm đơn vị."
+    },
+    {
+      "id": "B082",
+      "lab_id": "L2",
+      "student_id": "H08",
+      "text": "Bài mẫu của Em Thử 08 cho bài Quan sát tế bào hành tây: ghi lại các bước và số liệu đo giả lập.",
+      "submitted_at": "2026-11-25T20:00:00+07:00",
+      "score": 6.8,
+      "feedback": "Nhận xét mẫu: trình bày rõ, cần ghi thêm đơn vị."
+    },
+    {
+      "id": "B083",
+      "lab_id": "L3",
+      "student_id": "H08",
+      "text": "Bài mẫu của Em Thử 08 cho bài Mạch điện nối tiếp: ghi lại các bước và số liệu đo giả lập.",
+      "submitted_at": "2026-12-02T20:00:00+07:00",
+      "score": 7.7,
+      "feedback": "Nhận xét mẫu: trình bày rõ, cần ghi thêm đơn vị."
+    },
+    {
+      "id": "B091",
+      "lab_id": "L1",
+      "student_id": "H09",
+      "text": "Bài mẫu của Em Thử 09 cho bài Đo mật độ của vật rắn: ghi lại các bước và số liệu đo giả lập.",
+      "submitted_at": "2026-11-17T20:00:00+07:00",
+      "score": 6.8,
+      "feedback": "Nhận xét mẫu: trình bày rõ, cần ghi thêm đơn vị."
+    },
+    {
+      "id": "B092",
+      "lab_id": "L2",
+      "student_id": "H09",
+      "text": "Bài mẫu của Em Thử 09 cho bài Quan sát tế bào hành tây: ghi lại các bước và số liệu đo giả lập.",
+      "submitted_at": "2026-11-24T20:00:00+07:00",
+      "score": 7.7,
+      "feedback": "Nhận xét mẫu: trình bày rõ, cần ghi thêm đơn vị."
+    },
+    {
+      "id": "B101",
+      "lab_id": "L1",
+      "student_id": "H10",
+      "text": "Bài mẫu của Em Thử 10 cho bài Đo mật độ của vật rắn: ghi lại các bước và số liệu đo giả lập.",
+      "submitted_at": "2026-11-19T20:00:00+07:00",
+      "score": 7.7,
+      "feedback": "Nhận xét mẫu: trình bày rõ, cần ghi thêm đơn vị."
+    },
+    {
+      "id": "B103",
+      "lab_id": "L3",
+      "student_id": "H10",
+      "text": "Bài mẫu của Em Thử 10 cho bài Mạch điện nối tiếp: ghi lại các bước và số liệu đo giả lập.",
+      "submitted_at": "2026-12-03T20:00:00+07:00",
+      "score": 9.5,
+      "feedback": "Nhận xét mẫu: trình bày rõ, cần ghi thêm đơn vị."
+    },
+    {
+      "id": "B104",
+      "lab_id": "L4",
+      "student_id": "H10",
+      "text": "Bài mẫu của Em Thử 10 cho bài Phản ứng của giấm với muối nở: ghi lại các bước và số liệu đo giả lập.",
+      "submitted_at": "2026-12-17T20:00:00+07:00",
+      "score": null,
+      "feedback": null
+    }
+  ]
+}

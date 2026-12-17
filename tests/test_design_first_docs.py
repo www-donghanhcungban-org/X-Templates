@@ -142,5 +142,119 @@ class ReceiptDecisionTest(unittest.TestCase):
         self.assertIn('subject.keys() == {"head", "content", "digest"}', source)
 
 
+BASELINE = "framework/templates/DESIGN-BASELINE.md"
+FEEDBACK_STATUSES = ("Yêu cầu sửa", "Đã sửa", "Quyết không làm", "Hỏi lại")
+
+
+def ledger_statuses() -> tuple[str, ...]:
+    """Ba trạng thái THẬT của sổ thiết kế, lấy từ `scripts/xt_design.py` chứ không chép tay."""
+    scripts = str(ROOT / "scripts")
+    sys.path.insert(0, scripts)
+    try:
+        design: Any = importlib.import_module("xt_design")
+        return tuple(design.STATUSES)
+    finally:
+        sys.path.remove(scripts)
+
+
+class ReviewerFeedbackTemplateTest(unittest.TestCase):
+    """T-5717: nhận xét của người duyệt thành task hoặc quyết định có mã; sổ không có trạng thái từ chối."""
+
+    def setUp(self) -> None:
+        self.text = read(BASELINE)
+        self.body = section(self.text, 8)
+
+    def test_section_8_follows_section_7_inside_the_template_fence(self) -> None:
+        self.assertTrue(self.body.startswith("## 8. Nhận xét của người duyệt và cách xử lý"))
+        self.assertLess(self.text.index("## 7. "), self.text.index("## 8. "))
+        self.assertLess(self.text.index("## 8. "), self.text.rindex("```"))
+
+    def test_table_has_six_columns_with_a_coded_output(self) -> None:
+        rows = [line for line in self.body.splitlines() if line.startswith("|")]
+        header = [c.strip() for c in rows[0].strip("|").split("|")]
+        self.assertEqual(len(header), 6)
+        self.assertIn("Đầu ra có mã", header)
+        for row in table_rows(self.body):
+            self.assertEqual(len(row.strip("|").split("|")), 6, row[:60])
+
+    def test_every_feedback_status_is_named(self) -> None:
+        for status in FEEDBACK_STATUSES:
+            with self.subTest(status=status):
+                self.assertIn(status, self.body)
+
+    def test_each_outcome_points_to_a_real_command_or_plan_tag(self) -> None:
+        needles = ("stage design-reopen --reason", "xt.py loop decide", "(design: prototype; sau: <ID-task-prototype>)")
+        for needle in needles:
+            with self.subTest(needle=needle):
+                self.assertIn(needle, self.body)
+        self.assertNotIn("after:", self.body)
+
+    def test_template_says_there_is_no_reject_state_and_matches_the_ledger(self) -> None:
+        states = ledger_statuses()
+        self.assertEqual(states, ("none", "awaiting_approval", "approved"))
+        self.assertIn('Sổ không có trạng thái "từ chối"', self.body)
+        for state in states:
+            self.assertIn(f"`{state}`", self.body)
+
+    def test_silence_and_reactions_are_not_feedback_rows(self) -> None:
+        self.assertIn("Im lặng, mở địa chỉ, biểu tượng cảm xúc", self.body)
+        self.assertIn("không tạo hàng", self.body)
+
+    def test_unanswered_feedback_blocks_resubmission(self) -> None:
+        self.assertIn("còn `Mở` thì không trình lại", self.body)
+
+
+SECTION_9_TITLE = "## 9. Skill thiết kế bên ngoài: giấy phép, commit, telemetry (T-5703)"
+# Khoá văn bản của sáu nguồn trong bảng mục 9, theo thứ tự ghi chú nghiên cứu dẫn.
+EXTERNAL_KEYS = ("frontend-design", "web-design-guidelines", "Taste", "Impeccable", "DESIGN.md", "OpenAI")
+SHA_PREFIX_RE = re.compile(r"`[0-9a-f]{8}`")
+
+
+class ExternalSkillsSectionTest(unittest.TestCase):
+    """T-5703: giấy phép, commit và telemetry của các skill thiết kế ngoài, tra ngày 2026-12-17."""
+
+    def setUp(self) -> None:
+        self.text = read(RESEARCH)
+        self.body = section(self.text, 9)
+        self.rows = table_rows(self.body)
+
+    def test_section_9_follows_section_8_with_exact_title(self) -> None:
+        self.assertIn(SECTION_9_TITLE, self.text)
+        self.assertLess(self.text.index(SECTION_8_TITLE), self.text.index(SECTION_9_TITLE))
+
+    def test_every_source_has_a_row_with_five_cells(self) -> None:
+        for key in EXTERNAL_KEYS:
+            with self.subTest(source=key):
+                self.assertTrue(any(key in row for row in self.rows), f"thiếu hàng cho {key}")
+        for row in self.rows:
+            self.assertEqual(len(row.strip().strip("|").split("|")), 5, row[:80])
+
+    def test_every_row_states_license_and_commit_or_says_it_is_missing(self) -> None:
+        for row in self.rows:
+            cells = [c.strip() for c in row.strip().strip("|").split("|")]
+            license_cell, commit_cell = cells[1], cells[2]
+            with self.subTest(source=cells[0][:40]):
+                self.assertTrue(license_cell, "ô giấy phép rỗng")
+                self.assertTrue(SHA_PREFIX_RE.search(commit_cell) or "không nêu" in commit_cell, commit_cell)
+
+    def test_sources_with_hooks_or_network_are_flagged(self) -> None:
+        by_key = {key: next(r for r in self.rows if key in r) for key in ("Taste", "Impeccable")}
+        for key, row in by_key.items():
+            with self.subTest(source=key):
+                self.assertIn("hook", row)
+        self.assertIn("telemetry", by_key["Impeccable"])
+
+    def test_gaps_are_named_not_hidden(self) -> None:
+        self.assertIn("**Chưa xác minh:**", self.body)
+        for gap in ("Taste", "bản `frontend-design` của Anthropic", "stitch.google.com"):
+            self.assertIn(gap, self.body)
+
+    def test_section_4_points_to_section_9_and_drops_the_old_claim(self) -> None:
+        four = section(self.text, 4)
+        self.assertIn("#9-skill-thiết-kế-bên-ngoài", four)
+        self.assertNotIn("không đọc được\n  các repo đó", four)
+        self.assertIn("2026-12-17", self.body)
+
+
 if __name__ == "__main__":
     unittest.main()
