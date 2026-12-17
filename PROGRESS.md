@@ -4,7 +4,7 @@
 
 ## Đang làm
 
-- **Design-First** (ADR-0168, D-865…D-875; xong 29/32; còn T-5725…27; thử dhcb + xboss (D-875) +8, +4; [đo lát 5](docs/ops/DESIGN-FIRST-BENCH.md): +3,5/50, p = 0,28, **chưa đủ bằng chứng**, ~20/100 USD; `drift` chưa ở cổng): [PLAN](docs/autopilot/PLAN-design-first-product-factory.md).
+- **Design-First** (ADR-0168, D-865…D-877; xong 30/39; chủ quyết **mặc định** (D-876), lát 7 nâng năng lực rồi đo lại theo [tiêu chí chốt trước](docs/ops/DESIGN-FIRST-PREREG.md), trần 85 USD (D-877); [vòng 1](docs/ops/DESIGN-FIRST-BENCH.md): +3,5/50, p = 0,28, **chưa đủ bằng chứng**, ~33/85 USD): [PLAN](docs/autopilot/PLAN-design-first-product-factory.md).
 - **3.43.0 đã phát hành 2026-12-17** (D-863, D-864; tag `v3.43.0` ở `2505dce9`; [GO-NO-GO](docs/ops/GO-NO-GO-2026-12-15-v3.43.0.md) do agent ký, ADR-0074). Gồm #1261…#1268 (D-862) và #1272: ghim `vite` 8.3.8 ở starter `web-api-ts` vá GHSA-p4f5-76q4-ffq7 (critical); rà delta độc lập 0 🔴 0 🟠, hai 🟢 mở AUD-DEP-042/043 hạn 2027-01-21. `loop verify --all` xanh 10 Gate và `release-check` GO trên `2505dce9`; dòng ký §5 còn ghi SHA `5aae9aa7` (ký trước #1272). Guard là lớp heuristic (ADR-0166; AUD-SEC-1020 hạn 2027-01-21).
 - **Chia tải CPU** (T-5335, T-5338, T-5339; ADR-0163, ADR-0164): `loop verify` chạy Gate song song, mỗi nhân một ô dùng chung giữa mọi tiến trình/phiên (`scripts/xt_slots.py`, `XT_SLOTS`), cổng commit và lệnh test nặng cũng giữ ô; Gate nhiễu chạy lại độc quyền. Nhóm Gate guard tuần tự ~1.105 giây khi máy rảnh: đề xuất chia nhỏ ghi ở AUD-HAR-929 (D-794).
 - **Chương trình chi phí agent** ([PLAN-cost](docs/autopilot/PLAN-cost-efficiency-2026-12-11.md), D-789…D-804): T-5501…T-5511 xong phần dựng (nhập usage từ transcript, baseline và KPI theo cửa sổ `docs/ops/COST-BASELINE.md` ~9,18 USD/task hoàn thành, bộ phân loại tầng chỉ báo cáo, đo đọc lặp, tín hiệu tiến triển `XT_PROGRESS_SIGNALS=observe`, công cụ tất định `scripts/xt_toil.py`, bộ chạy paired benchmark `paired_bench.py`). `maxTurns` giữ nguyên (D-790). **Chưa biến nào được nâng mặc định** (D-804); benchmark thật (CE-07) **chưa chạy**: bộ chạy từ chối chạy thật (exit 3, D-802) nhưng **chủ đã duyệt 2026-12-13 "tới lượt thì cứ chạy, 150–200 USD"** (D-849: trần 150, tuyệt đối không quá 200, chạy sau T-5428, dừng khi chạm trần, báo số thật).
@@ -29,6 +29,5 @@
 
 ## Bàn giao phiên
 - 2026-12-17 · SHA cuối trên `main`: `2505dce9` (#1273, bản 3.43.0). Còn 9 worktree phụ có thay đổi chưa commit ở `.claude/worktrees` (việc dở phiên cũ: `t5325`, `t5330`, `wf_*`…): xem rồi dọn khi được phép. `loop wait` chỉ 60 lần mỗi vòng.
-- `loop status`: chương trình tất định đang chạy một phiên (đã hết task của chương trình, kế là `/complete`).
 - Cần người quyết: T-5287…T-5290 (perm-check) có giao `executor-deep` không; CE-07 đã duyệt (D-849).
 - Cắt bản bốn PR: cắt bản kèm GO-NO-GO nháp → dời mốc quét và điền `subject` → agent ký (`release-sign`, ADR-0074) → ghi PROGRESS. Workflow `release-tag.yml` gắn thẻ và tạo release khi PR ký merge. Container mới: `scripts/dev-task.sh setup`; `release-check` chạy ở worktree chính (nơi có sổ máy), G7 cần `fetch --unshallow --tags`.

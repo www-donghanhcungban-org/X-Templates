@@ -7,7 +7,7 @@
 
 - Sản phẩm mới có giao diện: prototype chạy được bằng dữ liệu tổng hợp có trước backend; người duyệt đúng bản đã trình; backend chỉ mở sau đó.
 - Không thay G0–G8, không ép đường này cho việc chỉ có API hay sửa lỗi, không chọn một stack cho mọi dự án, không hạ cổng nào.
-- Chưa có số đo so với lát dọc cũ. Không nói đường này nhanh hơn hay cho thiết kế tốt hơn trước khi lát 5 có số.
+- Vòng đo 1 (lát 5) chưa đủ để kết luận ([báo cáo](../ops/DESIGN-FIRST-BENCH.md)). Mặc định do chủ quyết (D-876); lời khai "hiệu quả" chỉ theo kết quả vòng 2 và [tiêu chí chốt trước](../ops/DESIGN-FIRST-PREREG.md) (lát 7).
 
 ## Ngân sách và điểm dừng
 
@@ -69,8 +69,20 @@
 - [x] `T-5724` Installer, mục lục và ví dụ của các gói khác ngoài `web-api-ts` theo hợp đồng prototype (sau: T-5708; files: scripts/install.py, framework/templates/packs/, tests/test_install_pack.py) — Gate: `python3 -m unittest tests.test_install_pack tests.test_packs`
 - [ ] `T-5725` Yêu cầu có ID trong module `06-design-ux` cho đường Design-First và ghi chú di trú cho dự án đích (sau: T-5721; files: framework/06-design-ux/design-system-and-tokens.md, CHANGELOG.md) — Gate: `python3 scripts/xt.py validate`
 - [ ] `T-5726` Rà độc lập cuối chương trình: tài liệu, skill, máy khoá, starter; sổ audit sạch (sau: T-5724, T-5725; files: docs/ops/AUDIT-STATUS.md) — Gate: `python3 scripts/xt.py audit check`
-- [ ] `T-5727` Quyết có đặt `design_first` làm mặc định của `/factory` hay giữ tuỳ chọn, dựa trên số của lát 5; cắt bản (sau: T-5726; files: VERSION, CHANGELOG.md) — Gate: `python3 scripts/xt.py release-check`
+- [ ] `T-5727` Cắt bản sau lát 7: mặc định của `/factory` do chủ quyết (D-876, thay cho quyết định dựa trên số lát 5); lời khai về hiệu quả chỉ theo kết quả vòng 2 và tiêu chí chốt trước (sau: T-5726, T-5739; files: VERSION, CHANGELOG.md) — Gate: `python3 scripts/xt.py release-check`
+
+## Lát 7 — Nâng năng lực Design-First và đo lại (D-876, D-877)
+
+Chủ dự án quyết đặt Design-First làm mặc định và chứng minh hiệu quả bằng cách nâng năng lực cho nó. Vòng 1 cho thấy chỗ kém của chính đường này: chi phí cao hơn 43–71 %, dấu chân lớn hơn, lớp giả lập bị để lại trong sản phẩm, và phép đo chạy một đoạn lời giao chứ không phải đường của khung. Lát này sửa các điểm đó, đo lại bằng đường của khung với tiêu chí chốt trước ([DESIGN-FIRST-PREREG](../ops/DESIGN-FIRST-PREREG.md)), và chỉ khai điều đo được. Trần chi: 85 USD cho cả lát 5 và lát 7 (D-877).
+
+- [x] `T-5733` Tiêu chí chốt trước cho vòng đo lại: mẫu, ngưỡng E1–E5, điều kiện lùi, quy tắc giữ phép đo sạch (files: docs/ops/DESIGN-FIRST-PREREG.md, tests/test_design_first_bench.py) — Gate: `python3 -m unittest tests.test_design_first_bench`
+- [ ] `T-5734` Bộ giả lập biên mạng dùng lại của khung: một tệp nhỏ có công tắc `?scenario=` (có dữ liệu, rỗng, lỗi, chậm, chập chờn), chỉ bật khi cờ tường minh và tắt ở production, để agent không viết lại 190–255 dòng mỗi lần (sau: T-5733; files: framework/templates/prototype-kit/, framework/06-design-ux/design-first-prototype-workflow.md, tests/test_design_first_kit.py) — Gate: `python3 -m unittest tests.test_design_first_kit`
+- [ ] `T-5735` Chế độ gọn và chặn mở rộng phạm vi: tính năng nhỏ (≤ 2 API) gộp hợp đồng vào một tệp ngắn, đọc trang anh em trước khi dựng, không refactor trang cũ trong lát prototype, ngân sách dấu chân, dừng khi gần trần lượt (sau: T-5734; files: framework/06-design-ux/design-first-prototype-workflow.md, tests/test_design_first_docs.py) — Gate: `python3 -m unittest tests.test_design_first_docs`
+- [ ] `T-5736` Mặc định ở `/factory`: `design_first` là đường chọn cho mọi việc có giao diện không tầm thường, `existing_design_system` thành biến thể gọn của nó, cổng duyệt giữ theo D-870; ADR-0169 và SPEC khớp (sau: T-5735; files: .claude/skills/factory/SKILL.md, .agents/skills/factory/SKILL.md, docs/adr/, docs/specs/SPEC-design-first-product-factory.md, tests/test_skill_routing.py) — Gate: `python3 -m unittest tests.test_skill_routing tests.test_skills_spec tests.test_design_first_docs`
+- [ ] `T-5737` Hai đề tổng hợp mới chưa từng dùng và các yêu cầu đổi giữa chừng đã soạn sẵn cho mọi cặp của vòng 2 (sau: T-5736; files: tests/fixtures/design_first/, tests/test_design_first_bench.py) — Gate: `python3 -m unittest tests.test_design_first_bench`
+- [ ] `T-5738` Chạy vòng 2: chín cặp (ba trên sản phẩm thật theo D-875, sáu trên đề mới), nhánh B′ theo đường của khung, chấm mù, đo cả yêu cầu đổi giữa chừng; dừng khi tổng ước tính chạm 85 USD (cần người: ngân sách đã cấp ở D-877; sau: T-5737; files: docs/ops/design-first-bench-round2.json) — Gate: `python3 -m unittest tests.test_design_first_bench`
+- [ ] `T-5739` Báo cáo vòng 2 theo đúng tiêu chí chốt trước: mọi cặp, tiêu chí nào qua hoặc trượt, khai "hiệu quả" hoặc "chưa chứng minh", cập nhật các câu về hiệu quả ở phương pháp, ADR và SPEC cho khớp (sau: T-5738; files: docs/ops/DESIGN-FIRST-BENCH.md, framework/06-design-ux/design-first-prototype-workflow.md) — Gate: `python3 -m unittest tests.test_design_first_bench tests.test_design_first_docs`
 
 ## Điều kiện chuyển lát
 
-Lát 0 trước mọi thay đổi dạng receipt (T-5710, T-5731). Lát 5 trước T-5727 và trước mọi câu khẳng định về hiệu quả. Lát 6 sau khi có kết quả thử trên sản phẩm thật.
+Lát 0 trước mọi thay đổi dạng receipt (T-5710, T-5731). Lát 5 trước mọi câu khẳng định về hiệu quả của vòng 1. Lát 6 sau khi có kết quả thử trên sản phẩm thật. Lát 7: T-5733 trước mọi lượt đo của vòng 2 và không sửa sau đó; T-5738 sau T-5737; T-5727 sau T-5739.
