@@ -16,7 +16,7 @@ KIT = ROOT / "framework/templates/prototype-kit"
 MODULE = "mock-edge.js"
 SUITE = "mock-edge.test.mjs"
 WORKFLOW = ROOT / "framework/06-design-ux/design-first-prototype-workflow.md"
-EXPECTED_NODE_TESTS = 18
+EXPECTED_NODE_TESTS = 22
 NODE_TIMEOUT_S = 120
 # Đột biến: (mô tả, đoạn gốc, đoạn thay). Mỗi đột biến phải làm bộ test Node đỏ.
 MUTATIONS = (
@@ -33,6 +33,12 @@ MUTATIONS = (
     ("mã phần trăm hỏng ném ra ngoài", "return { malformed: true };", 'throw new URIError("hỏng");'),
     ("gỡ đạp lên bản cài sau", "if (target.fetch !== mocked) return;", ""),
     ("gỡ không bỏ qua lớp đã gỡ", "lower?.removed", "false"),
+    ("lớp đã gỡ vẫn trả dữ liệu giả", "if (layer.removed) return layer.below(input, init);", ""),
+    ("mã không hợp lệ lọt qua", "!Number.isInteger(status) || status < 200 || status > 599", "false"),
+    ("mã không ép số", "const status = Number(result.status);", "const status = result.status;"),
+    ("thân undefined không thành null", "result.body === undefined ? null : result.body", "result.body"),
+    ("handler async không được chờ", "await found.route.run(", "found.route.run("),
+    ("thân không phải chuỗi bị bỏ", "await new Response(init.body).text()", "null"),
 )
 
 

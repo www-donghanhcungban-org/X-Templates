@@ -1359,6 +1359,25 @@ class Round2HarnessTest(unittest.TestCase):
         self._write(other, "prototype/handlers.js", "isolated, không ai nhắc\n")
         self.assertEqual(self.r2.measure(other, None)["mock_on_real_path"], ["_prototype/boot.js"])
 
+    def test_the_detector_catches_a_mock_required_without_extension_or_by_folder_only(self) -> None:
+        """Bản rà delta: `require('./lib/mock')`, thư mục `mocks` có index, và tệp chỉ lộ qua tên thư mục."""
+        by_stem = self.tmp / "stem"
+        self._write(by_stem, "server.js", "const m = require('./lib/mock');\n")
+        self._write(by_stem, "lib/mock.js", "x\n")
+        self.assertEqual(self.r2.measure(by_stem, None)["mock_on_real_path"], ["lib/mock.js"])
+        by_index = self.tmp / "index"
+        self._write(by_index, "server.js", "const m = require('./lib/mocks');\n")
+        self._write(by_index, "lib/mocks/index.js", "x\n")
+        self.assertEqual(self.r2.measure(by_index, None)["mock_on_real_path"], ["lib/mocks/index.js"])
+        by_folder = self.tmp / "folder"
+        self._write(by_folder, "server.js", "app.use(serve('./_prototype/'));\n")
+        self._write(by_folder, "_prototype/boot.js", "x\n")
+        self.assertEqual(self.r2.measure(by_folder, None)["mock_on_real_path"], ["_prototype/boot.js"])
+        isolated = self.tmp / "isolated"
+        self._write(isolated, "server.js", "const real = require('./lib/routes');\n")
+        self._write(isolated, "prototype/boot.js", "x\n")
+        self.assertEqual(self.r2.measure(isolated, None)["mock_on_real_path"], [])
+
     def test_change_cost_counts_added_and_removed_lines_against_the_snapshot(self) -> None:
         build = self.tmp / "build"
         self._write(build, "server.js", "a\nb\nc\n")

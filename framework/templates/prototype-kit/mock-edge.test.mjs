@@ -258,3 +258,112 @@ test("gỡ cài không theo thứ tự ngược vẫn trả đúng fetch, không
   x.uninstall();
   assert.equal(target.fetch, base);
 });
+
+test("gỡ cài khi có lớp bọc ngoài (spy): lớp đã gỡ chuyển tiếp xuống dưới, gỡ lần hai khi spy rời thì về fetch gốc", async () => {
+  const base = async () => new Response("thật");
+  const target = { fetch: base };
+  const a = installMockEdge({ handlers, seed, origin: ORIGIN, target, wait: async () => {} });
+  const fetchA = target.fetch;
+  const seen = [];
+  const spy = (...args) => {
+    seen.push(args[0]);
+    return fetchA(...args);
+  };
+  target.fetch = spy;
+  assert.equal((await body(await target.fetch(`${ORIGIN}/api/items`))).items.length, 1);
+  a.uninstall();
+  // Spy vẫn đứng trên cùng, không bị đạp; lớp đã gỡ không còn trả dữ liệu giả.
+  assert.equal(target.fetch, spy);
+  assert.equal(await (await target.fetch(`${ORIGIN}/api/items`)).text(), "thật");
+  assert.equal(seen.length, 2);
+  assert.equal(a.calls.length, 1);
+  // Spy rời đi, lớp đã gỡ lại đứng trên cùng: gỡ lần hai trả đúng fetch gốc.
+  target.fetch = fetchA;
+  a.uninstall();
+  assert.equal(target.fetch, base);
+  a.uninstall();
+  assert.equal(target.fetch, base);
+});
+
+test("json(): mã không hợp lệ thành 500 JSON có lời báo, mã dạng chuỗi được ép số, thân undefined là null", async () => {
+  const { get } = setup({
+    handlers: {
+      "GET /api/null": () => json(null, {}),
+      "GET /api/nan": () => json(Number.NaN, {}),
+      "GET /api/low": () => json(99, {}),
+      "GET /api/high": () => json(600, {}),
+      "GET /api/frac": () => json(200.5, {}),
+      "GET /api/text": () => json("abc", {}),
+      "GET /api/str204": () => json("204", null),
+      "GET /api/str201": () => json("201", { ok: true }),
+      "GET /api/nobody": () => json(201),
+    },
+  });
+  for (const path of ["null", "nan", "low", "high", "frac", "text"]) {
+    const response = await get(`/api/${path}`);
+    assert.equal(response.status, 500, path);
+    assert.match((await body(response)).error, /mã phản hồi giả lập không hợp lệ/);
+  }
+  const noBody = await get("/api/str204");
+  assert.equal(noBody.status, 204);
+  assert.equal(await noBody.text(), "");
+  const text201 = await get("/api/str201");
+  assert.equal(text201.status, 201);
+  assert.deepEqual(await body(text201), { ok: true });
+  const empty = await get("/api/nobody");
+  assert.equal(empty.status, 201);
+  assert.equal(await empty.json(), null);
+});
+
+test("handler async: kết quả được chờ; phong bì, đối tượng và ngoại lệ bất đồng bộ xử lý như đồng bộ", async () => {
+  const { get } = setup({
+    handlers: {
+      "GET /api/made": async () => json(201, { ok: true }),
+      "GET /api/plain": async () => ({ v: 1 }),
+      "GET /api/none": async () => json(204),
+      "GET /api/late": async () => {
+        await Promise.resolve();
+        return json(202, { late: true });
+      },
+      "GET /api/reject": async () => {
+        throw new Error("nổ bất đồng bộ");
+      },
+      "GET /api/bad": async () => json(42, {}),
+    },
+  });
+  const made = await get("/api/made");
+  assert.equal(made.status, 201);
+  assert.deepEqual(await body(made), { ok: true });
+  assert.deepEqual(await body(await get("/api/plain")), { v: 1 });
+  assert.equal((await get("/api/none")).status, 204);
+  const late = await get("/api/late");
+  assert.equal(late.status, 202);
+  assert.deepEqual(await body(late), { late: true });
+  const reject = await get("/api/reject");
+  assert.equal(reject.status, 500);
+  assert.match((await body(reject)).error, /nổ bất đồng bộ/);
+  assert.equal((await get("/api/bad")).status, 500);
+});
+
+test("init.body không phải chuỗi (Blob, URLSearchParams, Uint8Array) được đọc như thân trong Request", async () => {
+  const { get, target } = setup({ handlers: { "POST /api/echo": ({ body: sent }) => ({ sent }) } });
+  const json1 = JSON.stringify({ name: "Một" });
+  const bodies = {
+    blob: new Blob([json1]),
+    bytes: new TextEncoder().encode(json1),
+    stream: new Response(json1).body,
+  };
+  for (const [name, init] of Object.entries(bodies)) {
+    const response = await get("/api/echo", { method: "POST", body: init, duplex: "half" });
+    assert.deepEqual(await body(response), { sent: { name: "Một" } }, name);
+  }
+  const viaRequest = await target.fetch(new Request(`${ORIGIN}/api/echo`, { method: "POST", body: new Blob([json1]) }));
+  assert.deepEqual(await body(viaRequest), { sent: { name: "Một" } });
+  // URLSearchParams không phải JSON: giống Request, bị từ chối 400 thay vì bị bỏ im lặng.
+  const form = await get("/api/echo", { method: "POST", body: new URLSearchParams({ a: "1" }) });
+  assert.equal(form.status, 400);
+  const broken = await get("/api/echo", { method: "POST", body: new Blob(["{hỏng"]) });
+  assert.equal(broken.status, 400);
+  const nothing = await get("/api/echo", { method: "POST", body: null });
+  assert.deepEqual(await body(nothing), { sent: null });
+});
