@@ -32,7 +32,7 @@ Ghi đường đã chọn và lý do vào PLAN hoặc D-NNN. Phương pháp đ�
 
 Với `design_first`:
 
-- Khai `Duyệt thiết kế: khách` trong `PROJECT.md`. Chỉ để `không` khi chủ dự án chọn bỏ cổng trước khi có `docs/autopilot/DESIGN.json`, kèm D-NNN; sổ đã có thì dòng khai không nới được (ADR-0108).
+- Dòng `Duyệt thiết kế` trong `PROJECT.md` theo D-870: `không` cho dự án tự dùng (mặc định), `khách` khi có khách hoặc hợp đồng đòi duyệt. Sổ `docs/autopilot/DESIGN.json` đã có thì dòng khai không nới được (ADR-0108).
 - Trong PLAN: task dựng prototype và baseline gắn `(design: prototype)` để chạy được trước khi duyệt; task backend, API, dữ liệu gắn `(design: yes; sau: <ID-task-prototype>)`; task giao diện làm sau duyệt gắn `(ui: yes)`. Phụ thuộc viết `sau:`; `after:` máy không đọc nên không dùng.
 - Prototype chạy đúng mã giao diện của sản phẩm, giả lập ở biên mạng theo hợp đồng API, chỉ dùng dữ liệu tổng hợp và tự báo mình là prototype. Gói `web-api-ts`: `pnpm prototype` mở `http://127.0.0.1:4173/`, không cần DB; thêm `?scenario=empty|error|slow` để xem từng trạng thái. Sổ ghi chú là màn hình mẫu: thay theo SPEC của sản phẩm trước khi trình.
 - Kiểm bằng `/ui-verify` và bài trình duyệt của dự án (`python tests_e2e/pack_prototype.py --evidence <thư-mục-mới>` ở gói `web-api-ts`). Phép chưa chạy ghi `Not tested`.
