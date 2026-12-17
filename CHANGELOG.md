@@ -6,7 +6,7 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
-- Đề xuất Design-First Product Factory: thêm nghiên cứu, SPEC, ADR-0168 và PLAN cho prototype-first, design approval/baseline, anti-slop và paired evaluation. Chỉ là tài liệu kế hoạch trên nhánh `feat/design-first-product-factory`; chưa thay đổi runtime, skill, schema hoặc hành vi sản phẩm.
+- Đề xuất Design-First Product Factory: thêm nghiên cứu, SPEC, ADR-0168 và PLAN cho prototype-first, design approval/baseline, anti-slop và paired evaluation. Trên nhánh đề xuất đã bổ sung Factory Design-First routing và prototype frontend-only cho starter `web-api-ts` (mock adapter/localStorage, synthetic fixtures, loopback server, test riêng); chưa merge hoặc phát hành.
 
 ## [3.43.0] - 2026-12-15
 
