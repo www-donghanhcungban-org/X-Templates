@@ -30,6 +30,7 @@ class NotesFixture:
             "/": (ASSETS / "index.html", "text/html"),
             "/notes.css": (ASSETS / "app.css", "text/css"),
             "/notes.js": (ASSETS / "app.js", "text/javascript"),
+            "/prototype.js": (ASSETS / "prototype.js", "text/javascript"),
             AXE_PATH: (axe, "text/javascript"),
         }
         self.notes: list[dict[str, str]] = []
