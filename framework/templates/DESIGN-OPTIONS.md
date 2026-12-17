@@ -13,7 +13,7 @@ updated: 2026-12-07
 
 **Brief** — <đường dẫn DESIGN-BRIEF.md>
 
-| ID | Phương án và luồng thao tác | Đánh đổi theo tiêu chí thành công |
+| ID | Phương án và luồng thao tác | Khác biệt thực chất về cấu trúc/interaction/art direction | Đánh đổi theo tiêu chí thành công |
 |---|---|---|
 | A | <mô tả hoặc gắn bản phác thảo có các bước> | <điểm mạnh, điểm yếu và điều chưa rõ> |
 | B | <mô tả hoặc gắn bản phác thảo có các bước> | <điểm mạnh, điểm yếu và điều chưa rõ> |
