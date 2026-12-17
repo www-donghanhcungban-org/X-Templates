@@ -256,5 +256,114 @@ class ExternalSkillsSectionTest(unittest.TestCase):
         self.assertIn("2026-12-17", self.body)
 
 
+WORKFLOW = "framework/06-design-ux/design-first-prototype-workflow.md"
+MEMORY_TEMPLATE = "framework/templates/DESIGN-MEMORY.md"
+MEMORY_KINDS = ("Pattern đã duyệt", "Pattern đã bác", "Lỗi tái diễn")
+# Dạng dữ liệu nhạy cảm không được lọt vào mẫu: email, số điện thoại, khoá/token.
+SENSITIVE_RES = (
+    re.compile(r"[\w.+-]+@(?!example\.)[\w-]+\.[\w.]+"),
+    re.compile(r"\b0\d{9,10}\b"),
+    re.compile(r"\b(?:sk-|ghp_|xox[bap]-)[A-Za-z0-9_-]{8,}"),
+)
+
+
+class DesignMemoryTest(unittest.TestCase):
+    """T-5722: ghi nhớ thiết kế theo dự án — chỗ lưu, ba loại hàng, nguồn bắt buộc, không dữ liệu nhạy cảm."""
+
+    def setUp(self) -> None:
+        self.workflow = read(WORKFLOW)
+        self.body = self.workflow.split("## 9. Ghi nhớ thiết kế theo dự án", 1)[1].split("## Nguồn", 1)[0]
+        self.template = read(MEMORY_TEMPLATE)
+
+    def test_section_9_sits_between_limits_and_sources_and_is_in_the_toc(self) -> None:
+        self.assertLess(self.workflow.index("## 8. Giới hạn đã biết"), self.workflow.index("## 9. Ghi nhớ"))
+        self.assertLess(self.workflow.index("## 9. Ghi nhớ"), self.workflow.index("## Nguồn"))
+        self.assertIn("[Ghi nhớ](#9-ghi-nhớ-thiết-kế-theo-dự-án)", self.workflow)
+
+    def test_table_has_the_three_kinds_each_with_a_required_source(self) -> None:
+        rows = table_rows(self.body)
+        self.assertEqual([r.strip("|").split("|")[0].strip() for r in rows], list(MEMORY_KINDS))
+        for row in rows:
+            cells = [c.strip() for c in row.strip("|").split("|")]
+            self.assertEqual(len(cells), 3, row[:60])
+            self.assertTrue(cells[2], "thiếu nguồn bắt buộc")
+
+    def test_memory_is_not_the_approval_ledger_and_has_one_committed_home(self) -> None:
+        self.assertIn("`docs/design-memory.md`", self.body)
+        flat = " ".join(self.body.split())
+        self.assertIn("không phải sổ duyệt", flat)
+        self.assertIn("`DESIGN.json` vẫn là nơi duy nhất", flat)
+
+    def test_rules_say_when_to_read_write_and_what_never_to_store(self) -> None:
+        for needle in (
+            "**Đọc:**",
+            "**Ghi:**",
+            "Hàng không có nguồn thì không ghi",
+            "**Không ghi:**",
+            "dữ liệu người dùng thật",
+            "token",
+            "Dữ liệu mẫu tổng hợp của prototype được phép",
+            "**Bỏ hàng:**",
+        ):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, self.body)
+
+    def test_template_has_the_three_tables_and_the_same_rules(self) -> None:
+        for kind in MEMORY_KINDS:
+            with self.subTest(kind=kind):
+                self.assertIn(f"## {kind}", self.template)
+        self.assertIn("docs/design-memory.md", self.template)
+        self.assertIn("Hàng không có nguồn thì không ghi", self.template)
+        self.assertIn("**Không ghi**", self.template)
+        self.assertIn("từ lần xuất hiện thứ hai", self.template)
+
+    def test_template_carries_no_sensitive_looking_data(self) -> None:
+        for pattern in SENSITIVE_RES:
+            with self.subTest(pattern=pattern.pattern[:24]):
+                self.assertIsNone(pattern.search(self.template))
+
+    def test_sensitive_patterns_do_catch_what_they_claim_to(self) -> None:
+        for sample in ("a.b@gmail.com", "0912345678", "ghp_abcdefghij12", "sk-abcdefghijkl"):
+            with self.subTest(sample=sample):
+                self.assertTrue(any(p.search(sample) for p in SENSITIVE_RES))
+        self.assertIsNone(SENSITIVE_RES[0].search("ten@example.com"))
+
+    def test_template_is_indexed_and_its_link_resolves(self) -> None:
+        index = read("framework/templates/README.md")
+        self.assertIn("[`DESIGN-MEMORY.md`](DESIGN-MEMORY.md)", index)
+        link = re.search(r"\]\((\.\./06-design-ux/design-first-prototype-workflow\.md)#([^)]+)\)", self.template)
+        self.assertIsNotNone(link)
+        assert link is not None
+        self.assertTrue((ROOT / "framework/templates" / link.group(1)).resolve().exists())
+        self.assertIn(f"](#{link.group(2)})", self.workflow.split("**Mục lục:**", 1)[1].split("## 1.", 1)[0])
+
+
+class MeasuredLimitsTest(unittest.TestCase):
+    """T-5721/T-5722: phần giới hạn và sau duyệt nói đúng điều phép đo đã cho thấy, không hơn."""
+
+    def setUp(self) -> None:
+        self.workflow = read(WORKFLOW)
+
+    def test_section_8_no_longer_claims_there_is_no_measurement(self) -> None:
+        limits = self.workflow.split("## 8. Giới hạn đã biết", 1)[1].split("## 9.", 1)[0]
+        self.assertNotIn("Chưa có số đo", limits)
+        for needle in ("chưa đủ để kết luận", "p = 0,28", "+8, +4", "43–71 %", "không đo được lợi ích chính"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, limits)
+        self.assertIn("DESIGN-FIRST-BENCH.md", limits)
+        self.assertTrue((ROOT / "docs/ops/DESIGN-FIRST-BENCH.md").exists())
+
+    def test_framework_doc_does_not_link_into_repo_only_docs(self) -> None:
+        # `docs/` của repo khung không được cài sang dự án đích: liên kết vào đó hỏng ở bản cài (doctor ✗).
+        self.assertNotRegex(self.workflow, r"\]\((?:\.\./)+docs/")
+        self.assertNotRegex(read(MEMORY_TEMPLATE), r"\]\((?:\.\./)+docs/")
+
+    def test_section_6_requires_cleaning_or_isolating_the_prototype_layer(self) -> None:
+        after = self.workflow.split("## 6. Sau khi duyệt", 1)[1].split("## 7.", 1)[0]
+        self.assertIn("Lớp giả lập của prototype không đi vào bản thật", after)
+        self.assertIn("cờ tường minh", after)
+        self.assertIn("ghi D-NNN", after)
+
+
 if __name__ == "__main__":
     unittest.main()
