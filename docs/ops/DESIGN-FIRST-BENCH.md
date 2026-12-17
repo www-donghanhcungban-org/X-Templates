@@ -9,7 +9,7 @@ Ngày đo: **2026-12-17**. Dữ liệu thô: [`design-first-bench-results.json`]
 3. **Design-First tốn thêm khoảng 43 % chi phí** theo ước tính (6,95 so với 4,87 USD cho sáu bản mỗi nhánh; 18,3 triệu so với 12,9 triệu token, phần lớn là đọc cache). Đây là ước tính theo bảng giá niêm yết, không phải tiền đã trả.
 4. **Phép đo này không đo được lợi ích chính của Design-First**: cổng người duyệt trước khi làm backend (đổi hướng sớm, tránh làm lại backend). Không có người duyệt nào trong phép đo, nên một kết luận "không thấy lợi" ở đây không bác bỏ lợi ích đó.
 5. **Thử trên hai sản phẩm thật (mục 8) cho cùng chiều, ở mức giai thoại:** Design-First cao hơn +8 (`xboss`) và +4 (`dhcb`), đắt hơn 49–71 %, thay đổi nhiều tệp hơn và để lại lớp giả lập prototype trong sản phẩm. Mỗi sản phẩm một cặp nên không dùng để kiểm định.
-6. **Quyết cho T-5727 (đề xuất):** giữ `design_first` là tuỳ chọn, không đặt mặc định, và không đưa vào tài liệu câu khẳng định về hiệu quả. Lý do: số đối chiếu không đủ, chi phí cao hơn có số, lợi ích chính chưa đo.
+6. **Quyết cho T-5727 (đề xuất của vòng 1, đã bị D-876 thay):** giữ `design_first` là tuỳ chọn, không đặt mặc định, và không đưa vào tài liệu câu khẳng định về hiệu quả. Lý do: số đối chiếu không đủ, chi phí cao hơn có số, lợi ích chính chưa đo. Chủ khung đã quyết đặt làm mặc định (D-876); kết quả vòng 2 ở mục 10 và đề xuất lùi ở D-880 đến sau đó.
 
 ## 2. Cách đo (tóm tắt; chi tiết ở PROMPTS.md)
 
@@ -103,3 +103,49 @@ Chủ chọn `dhcb` (ứng dụng học tập React/Vite/Express/Postgres) và `
 ## 9. Tái hiện
 
 `design-first-bench/`: `probe.py` (máy đo), `blind.py` (bản sao mù), `cost.py` (chi phí từ transcript), `aggregate.py` (gộp ra JSON), `PROMPTS.md` (lời giao). Cần Node 24, Playwright cho Python và một Chromium tương thích; `probe.py` đọc đường tới tệp thực thi từ biến môi trường `XT_E2E_CHROMIUM`.
+
+## 10. Vòng 2 — đường của khung sau khi nâng năng lực (T-5738, T-5739; D-876…D-880)
+
+Ngày đo: **2026-12-17…18**, trên `main` ở `90511743`. Tiêu chí, ngưỡng và điều kiện lùi đã chốt trước ở [`DESIGN-FIRST-PREREG.md`](DESIGN-FIRST-PREREG.md); lời giao nguyên văn ở [`PROMPTS-ROUND2.md`](design-first-bench/PROMPTS-ROUND2.md); dữ liệu thô từng cặp ở [`design-first-bench-round2.json`](design-first-bench-round2.json); số tính bằng `python3 -I docs/ops/design-first-bench/round2_report.py docs/ops/design-first-bench-round2.json`.
+
+**Kết luận: chưa chứng minh. Claim "hiệu quả" cần E1 và E6 và (E2 hoặc E3) và E4 và E5; vòng 2 đạt E4, E5, E6 và trượt E1, E2, E3.** Điều kiện lùi "chi phí xây > 1,5 lần" bị chạm.
+
+Nhánh A là lát dọc; nhánh B′ là đường của khung (phương pháp, bộ prototype-kit, chế độ gọn §10, cổng duyệt `không` theo D-870). Sáu cặp tổng hợp: hai đề holdout mới (`saas-warehouse-returns` ký hiệu `wh`, `edu-class-attendance` ký hiệu `ed`) × ba lần, mỗi cặp có một yêu cầu đổi giữa chừng. Chấm mù độc lập, chức năng/sử dụng và thị giác (ảnh chụp, khung hình) do hai agent khác nhau, nhãn chỉ mở sau khi cả hai điểm đã lưu.
+
+| Cặp | Sử dụng A / B′ (50) | Thị giác A / B′ (25) | Chi phí xây A / B′ (USD) | Chi phí đổi A / B′ | Dòng mã đầu A / B′ |
+|---|---:|---:|---:|---:|---:|
+| wh-1 | 47 / 43 | 19 / 20 | 0,52 / 1,03 | 0,54 / 0,82 | 571 / 638 |
+| wh-2 | 47 / 40 | 17 / 18 | 0,49 / 0,90 | 0,52 / 0,76 | 593 / 571 |
+| wh-3 | 39 / 45 | 19 / 16 | 0,51 / 1,33 | 0,55 / 0,99 | 493 / 509 |
+| ed-1 | 44 / 47 | 17 / 23 | 0,77 / 1,63 | 1,07 / 1,62 | 836 / 954 |
+| ed-2 | 44 / 46 | 17 / 21 | 0,84 / 1,32 | 1,16 / 1,40 | 784 / 759 |
+| ed-3 | 40 / 44 | 20 / 19 | 0,83 / 1,30 | 0,79 / 1,36 | 711 / 691 |
+
+| Tiêu chí | Ngưỡng | Số đo | Kết quả |
+|---|---|---|---|
+| E1 sử dụng | B′−A ≥ +2/50 và B′ ≥ A ở ≥ 2/3 số cặp | trung bình **+0,67**, B′ ≥ A ở 4/6; p = 0,81 (hoán vị hai phía) | **không đạt** |
+| E2 chi phí xây | B′/A ≤ 1,25 | **1,95** (trung bình tỷ lệ) và 1,90 (tỷ lệ tổng), xấu nhất 2,61 | **không đạt** |
+| E3 chi phí đổi | B′/A ≤ 0,75 | **1,54** và 1,50, xấu nhất 1,80 | **không đạt** |
+| E4 dấu chân | dòng sản phẩm ≤ 1,15 lần, 0 tệp giả lập chưa cách ly | 1,03 (bản đầu), 1,02 (bản cuối); 0 tệp | đạt |
+| E5 chức năng | mọi bản dựng đạt mọi tác vụ ở hai bề rộng | 12/12 bản đạt, 3/3 điểm đổi, không hồi quy | đạt (đề chỉ có 4 tác vụ, xem dưới) |
+| E6 thị giác | B′−A ≥ +1 và B′ ≥ A ở ≥ 2/3 số cặp | trung bình **+1,33**, B′ ≥ A ở 4/6; p = 0,41 | đạt, nhưng không có ý nghĩa thống kê |
+
+**Đọc kết quả.** Về chất lượng, B′ không kém lát dọc (sử dụng +0,67, thị giác +1,33), nhưng mức chênh nhỏ so với dao động giữa các cặp (hiệu từng cặp từ −7 đến +6 ở sử dụng) nên không loại trừ được nhiễu; E6 qua ngưỡng điểm trung bình mà p = 0,41. Về chi phí, đường của khung đắt gần gấp đôi ở bản dựng và ~1,5 lần ở lượt đổi: mọi cặp đều đắt hơn, không có cặp nào ngoại lệ. Lập luận "đắt hơn lúc dựng nhưng rẻ hơn lúc đổi" (E3) **bị bác** trên mẫu này: lượt đổi cũng đắt hơn ở cả sáu cặp. Đây là kết quả đo, không phải kết luận rằng đường này không bao giờ có lợi: lợi ích chính (cổng người duyệt trước backend) vẫn chưa đo (mục 1.4).
+
+**Số liệu không đo được hoặc chưa tin được:**
+- Điểm thị giác chấm từ ảnh chụp và khung hình, không phải video; chưa dựng được trạng thái rỗng và phản hồi sau khi ghi ở vài cặp; độ mượt và đường cong chuyển động không đánh giá được. Chấm bằng agent, chưa có người thật.
+- E5 trong tiêu chí ghi "5/5 tác vụ", lời giao đã chốt ghi "năm tác vụ", mà cả hai đề vòng 2 chỉ có **4 tác vụ chấm được**. Cả hai nhánh nhận cùng lời giao; tôi đọc E5 là "mọi tác vụ của đề (4/4)" (D-879).
+- Chi phí là ước tính theo giá niêm yết từ transcript, không phải tiền đã trả.
+
+**Việc không làm đúng như đã chốt hoặc có lỗi công cụ (ghi nguyên văn, không xoá):**
+1. Ba cặp trên sản phẩm thật **không chạy** (D-880): đề của chúng chưa chốt trước lúc thấy số tổng hợp nên chỉ có giá trị thăm dò (D-879), và ba cặp thêm không thể đưa tỷ lệ xây từ 1,95 xuống ≤ 1,25. Mẫu thực tế là 6 cặp, không phải 9.
+2. Bản mù từng **lộ** thông tin nhánh trước khi người chấm nào thấy: thư mục `docs/`, tệp `DESIGN-BRIEF.md` và `evidence/` (wh-2), các tệp kiểm tra ở gốc của nhánh A và thư mục `e2e/` của B′ (ed-2, ed-3). Đã sửa công cụ (`blind.py` chỉ giữ danh sách gốc được phép) và dựng lại bản mù trước lúc chấm. Dấu vết còn lại ở B′: `package.json` có script `prototype`, `lib/` và `src/` cần để chạy.
+3. **Quy tắc đếm dòng E4 đổi giữa vòng** (tệp kiểm tra ở gốc từng bị đếm vào mã sản phẩm của nhánh A); số của wh-1…wh-3 đã đo lại bằng công cụ cuối cùng và chênh nhau không đổi chiều kết luận. Số cũ bị thay thế (D-879).
+4. Thư mục của người chấm wh-1 từng chứa ánh xạ nhãn và ảnh chụp bản dựng; người chấm chỉ được dặn đọc `capture-x*/` và `blind/`. Từ wh-2 các tệp đó đặt trong thư mục `private/`.
+5. Người chấm chức năng wh-3 tự khai đã đọc `server.js`, `app.js` và chênh lệch s1→s2 để lấy bộ chọn phần tử.
+6. Nhánh B′ của ed-1 dùng chế độ gọn dù có 6 API, vượt ngân sách khai ~7 % ở lượt đổi; nhánh B′ của wh-2 vượt ngân sách của đề (~1490 dòng gồm cả kiểm thử và tài liệu); nhánh B′ của ed-2 gõ lệnh `kill` với một PID không phải của nó (không thấy hại). Lời giao B′ bảo dùng chế độ gọn "vì đề này nhỏ" trong khi đề là sản phẩm mới mà §10 của phương pháp dành cho việc nhỏ trên sản phẩm đã có: nhánh B′ vì vậy chưa phải đường của khung theo chữ.
+7. Bản rà độc lập T-5726 (`reviewer-alt`, opus xhigh) tìm thấy 1 🔴 và 10 🟠; 🔴 (dòng `Duyệt thiết kế: khách` ở skill, phương pháp, SPEC) và lệnh Kiểm của `UX-DS-026` đã sửa ở #1288; các lỗi của `prototype-kit/mock-edge.js` (mã 204, đầu vào `Request`/`URL`) bị **khoá đến hết vòng 2** vì bộ giả lập là một phần của phương pháp được đo, sửa ở PR riêng ngay sau.
+
+**Chi:** vòng 2 khoảng **38,9 USD** ước tính (11,47 bản dựng, 11,58 lượt đổi, 10,21 chấm, 5,64 rà độc lập), cộng ~33 ở lát 5 là ~72 USD trên trần 85 (D-877).
+
+**Quyết định (D-880):** đề xuất đưa `design_first` về tuỳ chọn vì điều kiện lùi chi phí bị chạm; **chủ quyết định**, và mặc định hiện hành (D-876, ADR-0169) giữ nguyên đến khi chủ quyết. Câu 6 của mục 1 ("giữ tuỳ chọn") là đề xuất của vòng 1, đã bị D-876 thay; vòng 2 không đảo ngược hướng của đề xuất đó.

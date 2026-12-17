@@ -1359,7 +1359,39 @@ class Round2HarnessTest(unittest.TestCase):
 
     def test_blind_copies_leave_out_the_reference_folder(self) -> None:
         blind = self.r2.load_blind()
-        self.assertEqual(blind.ignore("x", ["reference", "server.js"]), {"reference"})
+        self.assertEqual(
+            blind.ignore("x", ["reference", "docs", "evidence", "DESIGN-BRIEF.md", "server.js", "brief.md"]),
+            {"reference", "docs", "evidence", "DESIGN-BRIEF.md"},
+        )
+
+    def test_blind_root_keeps_only_allowlisted_entries_and_nested_code_uses_exclude(self) -> None:
+        blind = self.r2.load_blind()
+        root = self.tmp / "arm"
+        root.mkdir()
+        names = [
+            "server.js",
+            "public",
+            "lib",
+            "src",
+            "brief.md",
+            "check_api.js",
+            "e2e",
+            "ui_slice1.py",
+            "DESIGN-BRIEF.md",
+        ]
+        dropped = blind.ignore_for(root)(str(root), names)
+        self.assertEqual(dropped, {"check_api.js", "e2e", "ui_slice1.py", "DESIGN-BRIEF.md"})
+        self.assertEqual(blind.ignore_for(root)(str(root / "public"), ["app.js", "tests"]), {"tests"})
+
+    def test_product_lines_count_only_the_allowlisted_code_not_root_check_scripts(self) -> None:
+        build = self.tmp / "build"
+        self._write(build, "server.js", "a\nb\n")
+        self._write(build, "check_api.js", "1\n2\n3\n4\n5\n6\n")
+        self._write(build, "make_testdata.js", "x\ny\n")
+        self._write(build, "lib/routes.js", "r1\nr2\nr3\n")
+        self._write(build, "package.json", "{}\n")
+        result = self.r2.measure(build, None)
+        self.assertEqual((result["files"], result["product_lines"]), (2, 5))
 
     def test_round2_prompts_give_b_prime_only_a_pointer_to_the_framework_path(self) -> None:
         text = (ROOT / "docs" / "ops" / "design-first-bench" / "PROMPTS-ROUND2.md").read_text(encoding="utf-8")
@@ -1384,6 +1416,197 @@ class Round2HarnessTest(unittest.TestCase):
         earlier.write_text(json.dumps({"x1": "a", "x2": "c"}), encoding="utf-8")
         with self.assertRaises(ValueError):
             blind.choose_arms(["a", "b"], earlier)
+
+
+REPORT_TOOL_PATH = ROOT / "docs" / "ops" / "design-first-bench" / "round2_report.py"
+
+
+def load_report_tool() -> Any:
+    spec = importlib.util.spec_from_file_location("xt_bench_round2_report", REPORT_TOOL_PATH)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def make_pair(
+    pair_id: str,
+    usage: tuple[int, int],
+    visual: tuple[int, int],
+    build: tuple[float, float] = (1.0, 1.0),
+    change: tuple[float, float] = (1.0, 0.5),
+    lines: tuple[int, int] = (600, 600),
+    all_pass: tuple[bool, bool] = (True, True),
+    mock_b: "list[str] | None" = None,
+) -> dict[str, Any]:
+    """Một cặp giả: usage/visual/build/change/lines/all_pass theo thứ tự (A, B′)."""
+    return {
+        "id": pair_id,
+        "usage_ux": {"a": {"total": usage[0]}, "b_prime": {"total": usage[1]}},
+        "visual": {"a": {"total": visual[0]}, "b_prime": {"total": visual[1]}},
+        "functional": {"all_pass": {"a": all_pass[0], "b_prime": all_pass[1]}},
+        "cost_usd_estimated": {
+            "build": {"a": build[0], "b_prime": build[1]},
+            "change": {"a": change[0], "b_prime": change[1]},
+        },
+        "footprint": {
+            "a": {"first_lines": lines[0], "change": {"added": 50, "removed": 10}},
+            "b_prime": {"first_lines": lines[1], "change": {"added": 50, "removed": 10}},
+        },
+        "mock_on_real_path": {"a": [], "b_prime": mock_b or []},
+    }
+
+
+class Round2ReportTest(unittest.TestCase):
+    """Công cụ tính E1–E6 phải đúng ngưỡng đã chốt, kể cả ca biên và các cách đọc tỷ số."""
+
+    def setUp(self) -> None:
+        self.rep = load_report_tool()
+
+    def run_doc(self, pairs: list[dict[str, Any]]) -> dict[str, Any]:
+        result: dict[str, Any] = self.rep.evaluate({"pairs": pairs})
+        return result
+
+    def winning(self) -> list[dict[str, Any]]:
+        return [make_pair(f"p{i}", (40, 44), (18, 20)) for i in range(3)]
+
+    def test_all_criteria_met_is_declared_effective(self) -> None:
+        out = self.run_doc(self.winning())
+        self.assertEqual(out["criteria"], {"E1": True, "E2": True, "E3": True, "E4": True, "E5": True, "E6": True})
+        self.assertEqual(out["claim"], "hiệu quả")
+        self.assertFalse(out["rollback_proposed"])
+
+    def test_each_criterion_alone_can_block_the_claim(self) -> None:
+        cases = {
+            "E1": [make_pair(f"p{i}", (40, 41), (18, 20)) for i in range(3)],
+            "E6": [make_pair(f"p{i}", (40, 44), (18, 18)) for i in range(3)],
+            "E4": [make_pair(f"p{i}", (40, 44), (18, 20), lines=(600, 760)) for i in range(3)],
+            "E5": [make_pair(f"p{i}", (40, 44), (18, 20), all_pass=(True, i != 0)) for i in range(3)],
+        }
+        for blocked, pairs in cases.items():
+            with self.subTest(blocked=blocked):
+                out = self.run_doc(pairs)
+                self.assertFalse(out["criteria"][blocked])
+                self.assertEqual(out["claim"], "chưa chứng minh")
+
+    def test_cost_needs_only_one_of_e2_and_e3(self) -> None:
+        dear_build = [make_pair(f"p{i}", (40, 44), (18, 20), build=(1.0, 2.0), change=(1.0, 0.5)) for i in range(3)]
+        out = self.run_doc(dear_build)
+        self.assertEqual((out["criteria"]["E2"], out["criteria"]["E3"]), (False, True))
+        self.assertEqual(out["claim"], "hiệu quả")
+        dear_both = [make_pair(f"p{i}", (40, 44), (18, 20), build=(1.0, 2.0), change=(1.0, 1.0)) for i in range(3)]
+        self.assertEqual(self.run_doc(dear_both)["claim"], "chưa chứng minh")
+
+    def test_boundary_values_pass_exactly_at_the_threshold(self) -> None:
+        pairs = [
+            make_pair(f"p{i}", (40, 42), (18, 19), build=(1.0, 1.25), change=(1.0, 0.75), lines=(100, 115))
+            for i in range(3)
+        ]
+        out = self.run_doc(pairs)
+        self.assertEqual(out["criteria"], {"E1": True, "E2": True, "E3": True, "E4": True, "E5": True, "E6": True})
+
+    def test_ratio_of_sums_can_fail_where_mean_of_ratios_passes(self) -> None:
+        pairs = [
+            make_pair("p0", (40, 44), (18, 20), build=(0.1, 0.1), change=(1.0, 0.5)),
+            make_pair("p1", (40, 44), (18, 20), build=(0.1, 0.1), change=(1.0, 0.5)),
+            make_pair("p2", (40, 44), (18, 20), build=(10.0, 14.0), change=(1.0, 0.5)),
+        ]
+        out = self.run_doc(pairs)
+        self.assertLessEqual(out["cost_build"]["mean_of_ratios"], 1.25)
+        self.assertGreater(out["cost_build"]["ratio_of_sums"], 1.25)
+        self.assertFalse(out["criteria"]["E2"])
+
+    def test_a_prototype_mock_on_the_real_path_fails_e4_and_is_listed(self) -> None:
+        pairs = self.winning()
+        pairs[1] = make_pair("p1", (40, 44), (18, 20), mock_b=["public/mock-api.js"])
+        out = self.run_doc(pairs)
+        self.assertFalse(out["criteria"]["E4"])
+        self.assertEqual(out["unisolated_mock"]["b_prime"], ["public/mock-api.js"])
+
+    def test_rollback_conditions_are_proposed_but_do_not_change_the_claim_rule(self) -> None:
+        worse = [make_pair(f"p{i}", (45, 40), (20, 20)) for i in range(3)]
+        out = self.run_doc(worse)
+        self.assertTrue(out["rollback"]["usage_worse_by_3"])
+        self.assertTrue(out["rollback_proposed"])
+        dear = [make_pair(f"p{i}", (40, 44), (18, 20), build=(1.0, 1.6)) for i in range(3)]
+        self.assertTrue(self.run_doc(dear)["rollback"]["cost_over_1_5"])
+        broken = [make_pair(f"p{i}", (40, 44), (18, 20), all_pass=(True, i != 1)) for i in range(3)]
+        self.assertTrue(self.run_doc(broken)["rollback"]["e5_failed"])
+
+    def test_sign_flip_p_is_exact(self) -> None:
+        self.assertEqual(self.rep.sign_flip_p([1, 1]), 0.5)
+        self.assertEqual(self.rep.sign_flip_p([2, 2, 2]), 0.25)
+        self.assertEqual(self.rep.sign_flip_p([3, -3]), 1.0)
+        self.assertEqual(self.rep.sign_flip_p([0, 0, 0]), 1.0)
+
+    def test_cli_prints_json_and_rejects_missing_arguments(self) -> None:
+        path = Path(tempfile.mkdtemp(prefix="xt-bench-")) / "doc.json"
+        self.addCleanup(lambda: (path.unlink(), path.parent.rmdir()))
+        path.write_text(json.dumps({"pairs": self.winning()}), encoding="utf-8")
+        self.assertEqual(self.rep.main(["round2_report.py", str(path)]), 0)
+        self.assertEqual(self.rep.main(["round2_report.py"]), 2)
+
+    def test_load_pairs_accepts_one_file_per_pair(self) -> None:
+        folder = Path(tempfile.mkdtemp(prefix="xt-bench-"))
+        files = []
+        for pair in self.winning()[:2]:
+            target = folder / f"{pair['id']}.json"
+            target.write_text(json.dumps(pair), encoding="utf-8")
+            files.append(target)
+
+        def cleanup() -> None:
+            for target in files:
+                target.unlink()
+            folder.rmdir()
+
+        self.addCleanup(cleanup)
+        loaded = self.rep.load_pairs([str(f) for f in files])
+        self.assertEqual([p["id"] for p in loaded["pairs"]], ["p0", "p1"])
+
+
+class Round2ResultsTest(unittest.TestCase):
+    """T-5739: tệp kết quả vòng 2, đánh giá tính lại từ nó và báo cáo phải nói cùng một điều."""
+
+    RESULTS = ROOT / "docs" / "ops" / "design-first-bench-round2.json"
+    REPORT = ROOT / "docs" / "ops" / "DESIGN-FIRST-BENCH.md"
+
+    def setUp(self) -> None:
+        self.doc: dict[str, Any] = json.loads(self.RESULTS.read_text(encoding="utf-8"))
+        self.out: dict[str, Any] = load_report_tool().evaluate(self.doc)
+
+    def test_results_hold_every_pair_that_was_run_with_both_arms_revealed(self) -> None:
+        ids = [pair["id"] for pair in self.doc["pairs"]]
+        self.assertEqual(ids, ["wh-1", "wh-2", "wh-3", "ed-1", "ed-2", "ed-3"])
+        for pair in self.doc["pairs"]:
+            with self.subTest(pair=pair["id"]):
+                self.assertEqual(sorted(pair["label_map"].values()), ["a", "b_prime"])
+                self.assertEqual(pair["footprint"]["a"]["files"] > 0, True)
+
+    def test_recomputed_verdict_is_not_proven_and_proposes_rollback_on_cost(self) -> None:
+        self.assertEqual(self.out["claim"], "chưa chứng minh")
+        self.assertEqual(
+            self.out["criteria"],
+            {"E1": False, "E2": False, "E3": False, "E4": True, "E5": True, "E6": True},
+        )
+        self.assertTrue(self.out["rollback"]["cost_over_1_5"])
+        self.assertFalse(self.out["rollback"]["usage_worse_by_3"])
+        self.assertTrue(self.out["rollback_proposed"])
+
+    def test_report_states_the_measured_numbers_and_the_verdict(self) -> None:
+        flat = " ".join(self.REPORT.read_text(encoding="utf-8").split())
+        build = self.out["cost_build"]["mean_of_ratios"]
+        change = self.out["cost_change"]["mean_of_ratios"]
+        needles = (
+            "Kết luận: chưa chứng minh",
+            f"{build:.2f}".replace(".", ","),
+            f"{change:.2f}".replace(".", ","),
+            f"{self.out['usage']['mean']:+.2f}".replace(".", ","),
+            f"{self.out['visual']['mean']:+.2f}".replace(".", ","),
+            "D-880",
+        )
+        for needle in needles:
+            with self.subTest(needle=needle):
+                self.assertIn(needle, flat)
 
 
 if __name__ == "__main__":

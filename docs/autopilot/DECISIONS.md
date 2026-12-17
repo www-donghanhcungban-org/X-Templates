@@ -2908,3 +2908,17 @@
 - Chọn: Thêm chấm thị giác: người chấm xem ảnh từng trạng thái và khung hình/video chuyển động, thang riêng, chốt trước khi chạy
 - Lý do (tiêu chí chất lượng cuối): Chủ dự án yêu cầu giao diện phải chấm bằng hình ảnh và hoạt ảnh; vòng 1 chỉ chụp ảnh tĩnh và không chấm chuyển động nên bỏ sót đúng phần Design-First hứa cải thiện. Chromium máy này chụp khung hình và quay video được (đã thử). Chưa chạy lượt nào của vòng 2 nên bổ sung vào tiêu chí chốt trước vẫn hợp lệ.
 - Đường lùi: Bỏ tiêu chí thị giác khỏi PREREG bằng D-NNN mới nếu bộ chụp không chạy ổn; vòng 1 không bị ảnh hưởng
+
+### D-879 · 2026-12-17T20:35:23+00:00 · Bản rà độc lập T-5726 nêu các điểm lệch của vòng 2 đang chạy (E5 ghi 5/5 mà đề chỉ có 4 tác vụ, cách đọc ngưỡng chi phí, quy tắc đếm dòng E4 đổi giữa vòng, lời giao B′ nói chế độ gọn, ba cặp sản phẩm thật chưa chốt trước, lỗi bộ giả lập dùng lại). Xử lý thế nào mà không phá quy tắc giữ phép đo sạch?
+
+- Phương án: (1) Giữ tiêu chí và lời giao đã chạy; ghi mọi lệch thành hạn chế trong báo cáo; đo lại dòng mã mọi cặp bằng công cụ cuối cùng; báo cáo cả hai cách đọc và chỉ khai hiệu quả khi cả hai cùng đạt; ghi ba cặp sản phẩm thật là thăm dò vì đề viết sau khi thấy số tổng hợp; sửa lỗi bộ giả lập sau khi vòng 2 kết thúc · (2) Dừng vòng 2, sửa hết rồi chạy lại từ đầu · (3) Sửa bộ giả lập ngay và áp cho các cặp còn lại (trộn hai phiên bản)
+- Chọn: Giữ tiêu chí và lời giao đã chạy; ghi mọi lệch thành hạn chế trong báo cáo; đo lại dòng mã mọi cặp bằng công cụ cuối cùng; báo cáo cả hai cách đọc và chỉ khai hiệu quả khi cả hai cùng đạt; ghi ba cặp sản phẩm thật là thăm dò vì đề viết sau khi thấy số tổng hợp; sửa lỗi bộ giả lập sau khi vòng 2 kết thúc
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng, an toàn): quy tắc 4.1 của tiêu chí chốt trước cấm sửa phương pháp, bộ giả lập hay lời giao sau lượt đầu và cấm đổi cách chấm sau khi thấy số; cách đọc chặt hơn thắng. Mọi lệch đều có thể ghi và đo lại mà không đổi dữ liệu thô. Phương án 2 tốn thêm khoảng 25 USD mà không đổi được các lệch về lời giao đã chạy; phương án 3 trộn hai phiên bản trong cùng một phép đo. Tiêu chí 2 (đường lùi): chủ muốn chặt hơn thì chạy lại, ngân sách còn đủ.
+- Đường lùi: Chạy lại toàn bộ vòng 2 với tiêu chí và lời giao đã sửa, bản dựng cũ giữ làm dữ liệu so sánh
+
+### D-880 · 2026-12-17T21:00:37+00:00 · Vòng 2 (6 cặp tổng hợp) cho kết quả chưa chứng minh và chạm điều kiện lùi chi phí (xây ×1,95 > 1,5); xử lý đề xuất lùi design_first về tuỳ chọn ra sao, và có chạy ba cặp sản phẩm thật không?
+
+- Phương án: (1) Ghi đề xuất đưa design_first về tuỳ chọn cho chủ quyết định, giữ mặc định hiện tại (D-876) đến khi chủ quyết; không chạy ba cặp sản phẩm thật; báo cáo kết quả đúng số đo · (2) Tự đưa design_first về tuỳ chọn ngay · (3) Chạy thêm ba cặp sản phẩm thật rồi mới kết luận
+- Chọn: Ghi đề xuất đưa design_first về tuỳ chọn cho chủ quyết định, giữ mặc định hiện tại (D-876) đến khi chủ quyết; không chạy ba cặp sản phẩm thật; báo cáo kết quả đúng số đo
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng, an toàn): tiêu chí chốt trước chỉ cho đề xuất khi chạm điều kiện lùi, còn chủ đã quyết mặc định (D-876) nên chủ quyết lùi, không tự lùi và không tự giữ lặng lẽ. Ba cặp thật không thể đổi kết luận: E2 cần tỷ lệ xây ≤ 1,25 từ 1,95 qua sáu cặp, thêm ba cặp không đủ; đề ba cặp thật viết sau khi thấy số tổng hợp nên chỉ là thăm dò (D-879). Tiêu chí 5 (chi phí): tiết kiệm khoảng 15 USD ước tính.
+- Đường lùi: Chạy ba cặp sản phẩm thật theo bản lời giao chốt trước ở tệp riêng, ghi là thăm dò

@@ -346,9 +346,18 @@ class MeasuredLimitsTest(unittest.TestCase):
         self.workflow = read(WORKFLOW)
 
     def test_section_8_no_longer_claims_there_is_no_measurement(self) -> None:
-        limits = self.workflow.split("## 8. Giới hạn đã biết", 1)[1].split("## 9.", 1)[0]
+        limits = " ".join(self.workflow.split("## 8. Giới hạn đã biết", 1)[1].split("## 9.", 1)[0].split())
         self.assertNotIn("Chưa có số đo", limits)
-        for needle in ("chưa đủ để kết luận", "p = 0,28", "+8, +4", "43–71 %", "không đo được lợi ích chính"):
+        needles = (
+            "chưa chứng minh hiệu quả",
+            "p = 0,28",
+            "+8, +4",
+            "43–71 %",
+            "p = 0,81",
+            "1,95 lần",
+            "không đo được lợi ích chính",
+        )
+        for needle in needles:
             with self.subTest(needle=needle):
                 self.assertIn(needle, limits)
         self.assertIn("DESIGN-FIRST-BENCH.md", limits)
@@ -405,7 +414,8 @@ class LiteModeTest(unittest.TestCase):
                 self.assertIn(measured, self.flat)
                 self.assertIn(measured.lstrip("+"), bench.replace(",", "").replace(".", ""))
         self.assertIn("chưa được đo riêng", self.flat)
-        self.assertIn("không được khai trước", self.flat)
+        self.assertIn("không khai chế độ gọn là đủ để hạ chi phí", self.flat)
+        self.assertNotIn("không được khai trước", self.flat)
 
     def test_it_links_to_the_kit_and_the_toc_lists_the_section(self) -> None:
         self.assertIn("../templates/prototype-kit/README.md", self.section)
