@@ -6,6 +6,7 @@ import {
   describeRoutes,
   FLAKY_EVERY,
   installMockEdge,
+  json,
   scenarioFrom,
   SCENARIOS,
   SLOW_MS,
@@ -19,12 +20,12 @@ const handlers = {
   }),
   "GET /api/items/:id": ({ state, params }) => {
     const item = state.items.find((i) => i.id === params.id);
-    return item ? { status: 200, body: item } : { status: 404, body: { error: "không có" } };
+    return item ? json(200, item) : json(404, { error: "không có" });
   },
   "POST /api/items": ({ state, body }) => {
     const item = { id: String(state.items.length + 1), name: body.name };
     state.items.push(item);
-    return { status: 201, body: item };
+    return json(201, item);
   },
   "GET /api/boom": () => {
     throw new Error("nổ");
@@ -145,4 +146,115 @@ test("describeRoutes và contractTable liệt kê tuyến để sinh khung hợp
   assert.match(table, /^\| Phương thức \| Đường \| Yêu cầu \| Phản hồi \|/);
   assert.match(table, /\| GET \| `\/api\/items` \| q \(tuỳ chọn\) \| \{ items: Item\[\] \} \|/);
   assert.equal(table.split("\n").length, 2 + routes.length);
+});
+
+test("mã không thân (204, 205, 304) trả Response không thân, fetch không bị từ chối", async () => {
+  const { get } = setup({
+    handlers: {
+      "DELETE /api/items/:id": () => json(204, null),
+      "GET /api/reset": () => json(205),
+      "GET /api/cached": () => json(304, null),
+    },
+  });
+  for (const [path, init, status] of [
+    ["/api/items/1", { method: "DELETE" }, 204],
+    ["/api/reset", undefined, 205],
+    ["/api/cached", undefined, 304],
+  ]) {
+    const response = await get(path, init);
+    assert.equal(response.status, status);
+    assert.equal(response.body, null);
+    assert.equal(await response.text(), "");
+  }
+});
+
+test("đầu vào là Request: lấy thân từ Request, init.body (nếu có) thắng", async () => {
+  const { target } = setup();
+  const request = new Request(`${ORIGIN}/api/items`, { method: "POST", body: JSON.stringify({ name: "Từ Request" }) });
+  const created = await target.fetch(request);
+  assert.equal(created.status, 201);
+  assert.equal((await body(created)).name, "Từ Request");
+  const override = new Request(`${ORIGIN}/api/items`, { method: "POST", body: JSON.stringify({ name: "Bị thay" }) });
+  const replaced = await target.fetch(override, { body: JSON.stringify({ name: "Từ init" }) });
+  assert.equal((await body(replaced)).name, "Từ init");
+  const read = await target.fetch(new Request(`${ORIGIN}/api/items`));
+  assert.equal(read.status, 200);
+  assert.equal((await body(read)).items.length, 3);
+});
+
+test("đầu vào là URL được chấp nhận; URL ngoài tiền tố vẫn bị từ chối", async () => {
+  const { target } = setup();
+  const response = await target.fetch(new URL("/api/items", ORIGIN));
+  assert.equal(response.status, 200);
+  assert.equal((await body(response)).items.length, 1);
+  await assert.rejects(() => target.fetch(new URL("/khac", ORIGIN)), TypeError);
+});
+
+test("mã phần trăm hỏng trong đường trả 400 JSON, mã hợp lệ được giải Unicode", async () => {
+  const { get } = setup({ handlers: { "GET /api/echo/:v": ({ params }) => ({ v: params.v }) } });
+  const bad = await get("/api/echo/%E0%A4%A");
+  assert.equal(bad.status, 400);
+  assert.match((await body(bad)).error, /%/);
+  assert.deepEqual(await body(await get("/api/echo/M%E1%BB%99t")), { v: "Một" });
+});
+
+test("đối tượng nghiệp vụ có trường số status vẫn là thân 200; chỉ phong bì của json() mới đặt mã", async () => {
+  const { get } = setup({
+    handlers: {
+      "GET /api/order": () => ({ id: 1, status: 3 }),
+      "GET /api/raw": () => ({ status: 201, body: "thô" }),
+      "GET /api/made": () => json(202, { ok: true }),
+    },
+  });
+  const order = await get("/api/order");
+  assert.equal(order.status, 200);
+  assert.deepEqual(await body(order), { id: 1, status: 3 });
+  const raw = await get("/api/raw");
+  assert.equal(raw.status, 200);
+  assert.deepEqual(await body(raw), { status: 201, body: "thô" });
+  const made = await get("/api/made");
+  assert.equal(made.status, 202);
+  assert.deepEqual(await body(made), { ok: true });
+});
+
+test("gỡ cài không theo thứ tự ngược vẫn trả đúng fetch, không đạp lên bản cài sau", () => {
+  const install = (target) => installMockEdge({ handlers, seed, origin: ORIGIN, target, wait: async () => {} });
+  const make = () => {
+    const base = async () => new Response("thật");
+    const target = { fetch: base };
+    const a = install(target);
+    const fetchA = target.fetch;
+    const b = install(target);
+    return { base, target, a, b, fetchA, fetchB: target.fetch };
+  };
+  // Gỡ theo thứ tự cài: a trước, b sau.
+  const forward = make();
+  forward.a.uninstall();
+  assert.equal(forward.target.fetch, forward.fetchB);
+  forward.b.uninstall();
+  assert.equal(forward.target.fetch, forward.base);
+  // Gỡ theo thứ tự ngược: b trước (về bản của a), a sau (về bản gốc).
+  const reverse = make();
+  reverse.b.uninstall();
+  assert.equal(reverse.target.fetch, reverse.fetchA);
+  reverse.a.uninstall();
+  assert.equal(reverse.target.fetch, reverse.base);
+  // Gỡ hai lần không đổi gì.
+  const twice = make();
+  twice.a.uninstall();
+  twice.a.uninstall();
+  assert.equal(twice.target.fetch, twice.fetchB);
+  // Ba lớp: gỡ giữa, rồi trên cùng (về bản của a), rồi dưới cùng (về bản gốc).
+  const base = async () => new Response("thật");
+  const target = { fetch: base };
+  const x = install(target);
+  const fetchX = target.fetch;
+  const y = install(target);
+  const z = install(target);
+  y.uninstall();
+  assert.notEqual(target.fetch, fetchX);
+  z.uninstall();
+  assert.equal(target.fetch, fetchX);
+  x.uninstall();
+  assert.equal(target.fetch, base);
 });

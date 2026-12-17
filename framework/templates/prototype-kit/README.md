@@ -1,7 +1,7 @@
 ---
 title: Bộ giả lập biên mạng cho prototype Design-First
 kind: template
-updated: 2026-12-17
+updated: 2026-12-18
 ---
 
 # Bộ giả lập biên mạng (prototype-kit)
@@ -16,7 +16,7 @@ updated: 2026-12-17
 
 | Tệp | Việc |
 |---|---|
-| `mock-edge.js` | `installMockEdge`, `scenarioFrom`, `describeRoutes`, `contractTable`; năm kịch bản `default`, `empty`, `error`, `slow`, `flaky` |
+| `mock-edge.js` | `installMockEdge`, `json`, `scenarioFrom`, `describeRoutes`, `contractTable`; năm kịch bản `default`, `empty`, `error`, `slow`, `flaky` |
 | `mock-edge.test.mjs` | Test hành vi, chạy bằng `node --test` (Node ≥ 20, không cần cài gói) |
 
 ## Dùng
@@ -26,6 +26,7 @@ màn đang làm: `handlers.js` (tuyến giả lập) và điểm vào prototype.
 
 ```js
 // prototype/handlers.js — dữ liệu tổng hợp và tuyến, bám hợp đồng API đang soạn
+import { json } from "./mock-edge.js";
 export const seed = () => ({ items: [{ id: "1", name: "Mục mẫu" }] });
 export const emptySeed = () => ({ items: [] });
 export const handlers = {
@@ -33,7 +34,7 @@ export const handlers = {
   "POST /api/items": ({ state, body }) => {
     const item = { id: String(state.items.length + 1), name: body.name };
     state.items.push(item);
-    return { status: 201, body: item };
+    return json(201, item); // đặt mã bằng json(); trả đối tượng thường thì là thân của phản hồi 200
   },
 };
 handlers["GET /api/items"].contract = { request: "—", response: "{ items: Item[] }" };
@@ -45,6 +46,10 @@ installMockEdge({ handlers, seed, emptySeed, scenario: scenarioFrom(location.hre
 await import("/src/main.js"); // điểm vào thật, không sửa
 ```
 
+- **Mã phản hồi:** handler đặt mã bằng `json(status, body)`; trả đối tượng thường (kể cả có trường `status`) thì nó là thân
+  của phản hồi 200. Mã 204, 205, 304 trả phản hồi không thân. Thay đổi hành vi nhỏ so với bản đầu: trước đây `{status, body}`
+  thô được nhận làm phong bì, nay phải bọc bằng `json(...)`. Đầu vào `fetch` là chuỗi, `URL` hoặc `Request` đều được nhận;
+  đường có mã `%` hỏng trả 400. `uninstall()` về đúng `fetch` nó đã bọc, gỡ theo thứ tự nào cũng được.
 - **Mỗi trạng thái cần duyệt có một địa chỉ:** `?scenario=empty`, `?scenario=error`, `?scenario=slow`, `?scenario=flaky`;
   không có tham số là `default`. Kịch bản `error` làm yêu cầu đọc đầu tiên lỗi rồi thử lại chạy được.
 - **Khung hợp đồng:** `contractTable(handlers)` in bảng Markdown các tuyến để dán vào `api-contract.md`; mô tả yêu cầu và

@@ -8,7 +8,15 @@ export const SLOW_MS = 1200;
 export const FLAKY_EVERY = 3;
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
-const json = (status, body) => ({ status, body });
+// Mã không có thân: `new Response(body, {status})` ném lỗi nếu truyền thân (kể cả chuỗi "null").
+const NO_BODY_STATUS = new Set([204, 205, 304]);
+// Dấu của phong bì phản hồi: chỉ `json(...)` mới tạo được, nên đối tượng nghiệp vụ có trường `status` không bị nhận nhầm.
+const ENVELOPE = Symbol("mock-edge.envelope");
+// Bản giả đang cài: bản giả → { below: fetch nó đã bọc, removed }; để gỡ không theo thứ tự ngược vẫn về đúng fetch.
+const layers = new WeakMap();
+
+/** Phong bì phản hồi `{status, body}` cho handler; trả đối tượng thường thì luôn là thân của phản hồi 200. */
+export const json = (status, body) => ({ [ENVELOPE]: true, status, body });
 
 /** Chọn kịch bản từ `?scenario=`; giá trị lạ về `default` để địa chỉ gõ nhầm vẫn mở được màn. */
 export function scenarioFrom(href, fallback = "default") {
@@ -34,8 +42,12 @@ function match(routes, method, path) {
     if (route.method !== method) continue;
     const found = route.regex.exec(path);
     if (found) {
-      const params = Object.fromEntries(route.names.map((name, i) => [name, decodeURIComponent(found[i + 1])]));
-      return { route, params };
+      try {
+        const params = Object.fromEntries(route.names.map((name, i) => [name, decodeURIComponent(found[i + 1])]));
+        return { route, params };
+      } catch {
+        return { malformed: true };
+      }
     }
   }
   return null;
@@ -62,11 +74,14 @@ export function contractTable(handlers) {
 
 /**
  * Cài giả lập lên `target.fetch` (mặc định `globalThis`).
- * - `handlers`: `{"GET /api/items/:id": (ctx) => ({status, body})}`; `ctx` có `params`, `query`, `body`, `state`, `scenario`.
+ * - `handlers`: `{"GET /api/items/:id": (ctx) => json(200, body)}`; `ctx` có `params`, `query`, `body`, `state`, `scenario`.
+ *   Đặt mã bằng `json(status, body)`; trả đối tượng thường thì nó là thân của phản hồi 200.
+ *   Mã 204/205/304 trả phản hồi không thân.
  * - `seed()`: dữ liệu ban đầu (trả mới mỗi lần gọi). `emptySeed()` (tuỳ chọn): dữ liệu của kịch bản `empty`.
  * - Kịch bản: `default`; `empty`; `error` (yêu cầu đọc đầu tiên lỗi 500, lần thử lại chạy được); `slow` (trễ `slowMs`);
  *   `flaky` (cứ `FLAKY_EVERY` yêu cầu lỗi một lần 503).
  * Yêu cầu ngoài `prefix` hoặc khác origin bị từ chối bằng TypeError: prototype không gọi mạng.
+ * Đầu vào của `fetch` là chuỗi, `URL` hoặc `Request`. `uninstall()` về đúng `fetch` nó đã bọc, kể cả khi gỡ không theo thứ tự ngược.
  */
 export function installMockEdge({
   handlers,
@@ -87,21 +102,32 @@ export function installMockEdge({
   const makeState = () => clone(active === "empty" && typeof emptySeed === "function" ? emptySeed() : seed());
   const edge = { state: makeState(), scenario: active, calls: [], failedOnce: false, count: 0 };
 
-  target.fetch = async (input, init = {}) => {
-    const url = new URL(typeof input === "string" ? input : input.url, `${origin}/`);
+  const mocked = async (input, init = {}) => {
+    // Đầu vào: chuỗi, `URL` (có `href`) hoặc `Request` (có `url`, `method`, thân).
+    const url = new URL(typeof input === "string" ? input : (input.href ?? input.url), `${origin}/`);
     if (url.origin !== new URL(origin).origin || !url.pathname.startsWith(prefix)) {
       throw new TypeError("Prototype chỉ giả lập đường dưới tiền tố đã khai trên chính origin này và không gọi mạng.");
     }
     const method = (init.method ?? input.method ?? "GET").toUpperCase();
+    // Thân: `init.body` thắng; không có thì đọc từ bản sao của `Request` (ky, openapi-fetch truyền `Request`).
+    const rawBody =
+      typeof init.body === "string"
+        ? init.body
+        : init.body === undefined && typeof Request !== "undefined" && input instanceof Request
+          ? await input.clone().text()
+          : null;
     edge.count += 1;
     edge.calls.push(`${method} ${url.pathname}`);
     if (active === "slow") await wait(slowMs);
-    const result = respond({ method, url, init, routes, edge });
+    const result = respond({ method, url, rawBody, routes, edge });
+    if (NO_BODY_STATUS.has(result.status)) return new Response(null, { status: result.status });
     return new Response(JSON.stringify(result.body), {
       status: result.status,
       headers: { "content-type": "application/json; charset=utf-8" },
     });
   };
+  layers.set(mocked, { below: original, removed: false });
+  target.fetch = mocked;
 
   edge.reset = () => {
     edge.state = makeState();
@@ -110,12 +136,19 @@ export function installMockEdge({
     edge.calls.length = 0;
   };
   edge.uninstall = () => {
-    target.fetch = original;
+    const layer = layers.get(mocked);
+    if (layer.removed) return;
+    layer.removed = true;
+    // Bản cài sau đang đứng trên cùng: chỉ đánh dấu đã gỡ, bản đó sẽ tự bỏ qua lớp này khi nó gỡ.
+    if (target.fetch !== mocked) return;
+    let restore = layer.below;
+    for (let lower = layers.get(restore); lower?.removed; lower = layers.get(restore)) restore = lower.below;
+    target.fetch = restore;
   };
   return edge;
 }
 
-function respond({ method, url, init, routes, edge }) {
+function respond({ method, url, rawBody, routes, edge }) {
   if (edge.scenario === "error" && method === "GET" && !edge.failedOnce) {
     edge.failedOnce = true;
     return json(500, { error: "Lỗi giả lập (kịch bản error): thử lại sẽ chạy được." });
@@ -125,10 +158,11 @@ function respond({ method, url, init, routes, edge }) {
   }
   const found = match(routes, method, url.pathname);
   if (!found) return json(404, { error: `Prototype chưa giả lập ${method} ${url.pathname}.` });
+  if (found.malformed) return json(400, { error: "Đường có mã phần trăm (%) không hợp lệ." });
   let body = null;
-  if (typeof init.body === "string" && init.body !== "") {
+  if (typeof rawBody === "string" && rawBody !== "") {
     try {
-      body = JSON.parse(init.body);
+      body = JSON.parse(rawBody);
     } catch {
       return json(400, { error: "Nội dung yêu cầu không phải JSON." });
     }
@@ -141,7 +175,7 @@ function respond({ method, url, init, routes, edge }) {
       state: edge.state,
       scenario: edge.scenario,
     });
-    return out && typeof out.status === "number" ? out : json(200, out ?? null);
+    return out?.[ENVELOPE] === true ? out : json(200, out ?? null);
   } catch (error) {
     return json(500, { error: `Giả lập lỗi: ${error instanceof Error ? error.message : String(error)}` });
   }

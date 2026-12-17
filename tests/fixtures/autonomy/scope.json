@@ -1416,6 +1416,15 @@
     "AUD-CODE-085",
     "AUD-HAR-1052"
    ]
+  },
+  {
+   "reason": "T-5726: rà độc lập chương trình Design-First (câu chữ skill/phương pháp/SPEC về dòng `Duyệt thiết kế`, lệnh Kiểm của `UX-DS-026`, bộ giả lập `prototype-kit/mock-edge.js`, máy dò giả lập của bộ đo `design-first-bench/round2.py`) không phải quyết định cho/chặn của guard, PR, rollup hay review. Gate: `python3 -m unittest tests.test_design_first_docs tests.test_design_first_kit tests.test_design_first_bench`.",
+   "ids": [
+    "AUD-CODE-086",
+    "AUD-DOC-343",
+    "AUD-DOC-344",
+    "AUD-TEST-1047"
+   ]
   }
  ]
 }
