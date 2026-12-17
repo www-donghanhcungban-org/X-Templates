@@ -1275,5 +1275,116 @@ class VisualCriteriaTest(unittest.TestCase):
         self.assertTrue(CAPTURE_PATH.is_file())
 
 
+ROUND2_TOOL_PATH = ROOT / "docs" / "ops" / "design-first-bench" / "round2.py"
+
+
+def load_round2() -> Any:
+    spec = importlib.util.spec_from_file_location("xt_bench_round2", ROUND2_TOOL_PATH)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class Round2HarnessTest(unittest.TestCase):
+    """Công cụ chuẩn bị và đo dấu chân của vòng 2 (E3, E4)."""
+
+    def setUp(self) -> None:
+        self.r2 = load_round2()
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name)
+
+    def _write(self, base: Path, rel: str, text: str) -> None:
+        target = base / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+
+    def test_prepare_makes_two_arms_and_only_b_gets_the_framework_reference(self) -> None:
+        info = self.r2.prepare(self.tmp, "wh-1", "holdout/saas-warehouse-returns")
+        a, b = Path(info["dirs"]["a"]), Path(info["dirs"]["b"])
+        for arm in (a, b):
+            self.assertTrue((arm / "brief.md").is_file())
+            self.assertTrue((arm / "sample-data.json").is_file())
+        self.assertFalse((a / "reference").exists())
+        names = sorted(p.name for p in (b / "reference").iterdir())
+        self.assertEqual(names, ["README.md", "design-first-prototype-workflow.md", "mock-edge.js"])
+        self.assertFalse((b / "reference" / "mock-edge.js").stat().st_mode & 0o222)
+        self.assertFalse((a / "change-request.md").exists())
+
+    def test_prepare_refuses_a_task_without_inputs_and_an_existing_pair(self) -> None:
+        with self.assertRaises(FileNotFoundError):
+            self.r2.prepare(self.tmp, "x", "holdout/khong-co")
+        self.r2.prepare(self.tmp, "ok", "holdout/edu-class-attendance")
+        with self.assertRaises(FileExistsError):
+            self.r2.prepare(self.tmp, "ok", "holdout/edu-class-attendance")
+
+    def test_measure_counts_product_code_and_skips_docs_tests_and_prototype(self) -> None:
+        build = self.tmp / "build"
+        self._write(build, "server.js", "a\nb\nc\n")
+        self._write(build, "public/app.js", "1\n2\n")
+        self._write(build, "prototype/mock-api.js", "x\ny\nz\nw\n")
+        self._write(build, "tests/t.js", "t\n")
+        self._write(build, "README.md", "doc\n")
+        self._write(build, "reference/mock-edge.js", "ref\n")
+        self._write(build, "brief.md", "đề\n")
+        result = self.r2.measure(build, None)
+        self.assertEqual(result["product_lines"], 5)
+        self.assertEqual(result["files"], 2)
+        self.assertEqual(result["mock_on_real_path"], [])
+
+    def test_a_mock_served_from_public_or_required_by_the_server_is_unisolated(self) -> None:
+        build = self.tmp / "build"
+        self._write(build, "server.js", "const m = require('./lib/mock-data.js');\n")
+        self._write(build, "lib/mock-data.js", "module.exports = {};\n")
+        self._write(build, "public/prototype.js", "x\n")
+        self._write(build, "prototype/mock-api.js", "isolated\n")
+        self.assertEqual(self.r2.measure(build, None)["mock_on_real_path"], ["lib/mock-data.js", "public/prototype.js"])
+
+    def test_change_cost_counts_added_and_removed_lines_against_the_snapshot(self) -> None:
+        build = self.tmp / "build"
+        self._write(build, "server.js", "a\nb\nc\n")
+        self._write(build, "public/app.js", "1\n2\n")
+        snap = self.tmp / "snap"
+        self.assertEqual(self.r2.snapshot(build, snap), 2)
+        self._write(build, "server.js", "a\nB\nc\nd\ne\n")
+        self._write(build, "public/new.js", "n1\nn2\n")
+        (build / "public" / "app.js").unlink()
+        change = self.r2.measure(build, snap)["change"]
+        self.assertEqual(change, {"added": 5, "removed": 3})
+
+    def test_cli_rejects_unknown_commands_and_prints_usage(self) -> None:
+        self.assertEqual(self.r2.main(["round2.py"]), 2)
+        self.assertEqual(self.r2.main(["round2.py", "measure"]), 2)
+
+    def test_blind_copies_leave_out_the_reference_folder(self) -> None:
+        blind = self.r2.load_blind()
+        self.assertEqual(blind.ignore("x", ["reference", "server.js"]), {"reference"})
+
+    def test_round2_prompts_give_b_prime_only_a_pointer_to_the_framework_path(self) -> None:
+        text = (ROOT / "docs" / "ops" / "design-first-bench" / "PROMPTS-ROUND2.md").read_text(encoding="utf-8")
+        section = text.split("## 3. ", 1)[1].split("## 4. ", 1)[0]
+        self.assertIn("design-first-prototype-workflow.md", section)
+        self.assertIn("mock-edge.js", section)
+        for leaked in ("?scenario=", "api-contract", "Bước 1", "Bước 2", "prototype/mock-api.js"):
+            with self.subTest(leaked=leaked):
+                self.assertNotIn(leaked, section)
+        self.assertIn("LÁT DỌC", text.split("## 2. ", 1)[1].split("## 3. ", 1)[0])
+        for needed in ("PHẢI MỞ VÀ XEM ẢNH", "s1/blind", "s2/blind", "dùng lại nhãn"):
+            with self.subTest(needed=needed):
+                self.assertIn(needed, text)
+
+    def test_blind_labels_are_reused_from_an_earlier_map_and_random_otherwise(self) -> None:
+        blind = self.r2.load_blind()
+        earlier = self.tmp / "blind-map.json"
+        earlier.write_text(json.dumps({"x1": "b", "x2": "a"}), encoding="utf-8")
+        self.assertEqual(blind.choose_arms(["a", "b"], earlier), ["b", "a"])
+        seen = {tuple(blind.choose_arms(["a", "b"], None)) for _ in range(60)}
+        self.assertEqual(seen, {("a", "b"), ("b", "a")})
+        earlier.write_text(json.dumps({"x1": "a", "x2": "c"}), encoding="utf-8")
+        with self.assertRaises(ValueError):
+            blind.choose_arms(["a", "b"], earlier)
+
+
 if __name__ == "__main__":
     unittest.main()
