@@ -35,7 +35,22 @@ class PackUiTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, redirect_stderr(StringIO()):
             root = Path(tmp)
             copied = install.install_pack_starter(root, "web-api-ts", "fresh")
-            for rel in (JOURNEY, MATRIX, COMMAND, BROWSER, LOCK, WORKFLOW, TOOLS, TEST_DB, pack_ui.PAIRS, "src/prototype-server.ts", "src/notes-ui/prototype.js", "src/notes-ui/prototype.d.ts", "tests/prototype.test.ts", "tests/prototype-server.test.ts"):
+            for rel in (
+                JOURNEY,
+                MATRIX,
+                COMMAND,
+                BROWSER,
+                LOCK,
+                WORKFLOW,
+                TOOLS,
+                TEST_DB,
+                pack_ui.PAIRS,
+                "src/prototype-server.ts",
+                "src/notes-ui/prototype.js",
+                "src/notes-ui/prototype.d.ts",
+                "tests/prototype.test.ts",
+                "tests/prototype-server.test.ts",
+            ):
                 self.assertIn(rel, copied)
                 self.assertEqual((root / rel).read_bytes(), (STARTER / rel).read_bytes())
             (root / JOURNEY).write_text("# Luồng riêng của dự án\n", encoding="utf-8")
