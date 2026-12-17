@@ -1,0 +1,486 @@
+"""Test receipt của prototype (T-5710, D-871): dạng receipt, đối chiếu tệp, CLI ba exit code."""
+
+from __future__ import annotations
+
+import contextlib
+import hashlib
+import io
+import json
+import os
+import runpy
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPT = ROOT / "scripts" / "xt_design_receipt.py"
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import xt_design_receipt as receipt
+
+HEAD = "a" * 40
+SHA = "b" * 64
+STARTED = "2026-12-17T08:30:00Z"
+
+
+def digest(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def good(**over: Any) -> dict[str, Any]:
+    doc = receipt.build(
+        head=HEAD,
+        dirty=False,
+        manifest_path="docs/design/evidence/manifest.json",
+        manifest_sha256=SHA,
+        sample_version="v1",
+        sample_sha256=SHA,
+        os_name="linux",
+        runner="ci",
+        browser_name="chromium",
+        browser_version="140.0",
+        widths=[390, 1280],
+        started=STARTED,
+        evidence=[("docs/design/evidence/a.png", SHA)],
+    )
+    doc.update(over)
+    return doc
+
+
+def run_main(argv: list[str]) -> tuple[int, str, str]:
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        code = receipt.main(argv)
+    return code, out.getvalue(), err.getvalue()
+
+
+class ValidateTests(unittest.TestCase):
+    def test_valid(self) -> None:
+        self.assertEqual(receipt.validate(good()), [])
+
+    def test_valid_with_empty_evidence_and_dirty(self) -> None:
+        doc = good(evidence=[])
+        doc["source"]["dirty"] = True
+        doc["environment"]["runner"] = "local"
+        self.assertEqual(receipt.validate(doc), [])
+
+    def test_not_object(self) -> None:
+        for value in (None, [], "x", 1):
+            self.assertEqual(receipt.validate(value), ["receipt: phải là đối tượng JSON"])
+
+    def test_missing_each_top_key(self) -> None:
+        for key in sorted(receipt.TOP_KEYS):
+            doc = good()
+            del doc[key]
+            with self.subTest(key=key):
+                self.assertEqual(receipt.validate(doc), [f"receipt: thiếu khoá `{key}`"])
+
+    def test_extra_top_key(self) -> None:
+        self.assertEqual(receipt.validate(good(extra=1)), ["receipt: thừa khoá `extra`"])
+
+    def test_schema(self) -> None:
+        for value in (2, "1", True, None):
+            with self.subTest(value=value):
+                self.assertEqual(receipt.validate(good(schema=value)), ["schema: phải là số nguyên 1"])
+
+    def test_kind_must_be_prototype(self) -> None:
+        for value in ("deploy", "Prototype", "", None):
+            with self.subTest(value=value):
+                self.assertEqual(receipt.validate(good(kind=value)), ["kind: phải là `prototype`"])
+
+    def test_section_not_object(self) -> None:
+        for key in ("source", "manifest", "sample_data", "environment", "browser"):
+            with self.subTest(key=key):
+                self.assertEqual(receipt.validate(good(**{key: []})), [f"{key}: phải là đối tượng JSON"])
+
+    def test_section_missing_and_extra_keys(self) -> None:
+        for key, sub in (
+            ("source", "dirty"),
+            ("manifest", "sha256"),
+            ("sample_data", "version"),
+            ("environment", "os"),
+            ("browser", "name"),
+        ):
+            doc = good()
+            del doc[key][sub]
+            with self.subTest(key=key, sub=sub):
+                self.assertEqual(receipt.validate(doc), [f"{key}: thiếu khoá `{sub}`"])
+            doc = good()
+            doc[key]["more"] = 1
+            with self.subTest(key=key, extra=True):
+                self.assertEqual(receipt.validate(doc), [f"{key}: thừa khoá `more`"])
+
+    def test_head(self) -> None:
+        for value in ("a" * 39, "a" * 41, "A" * 40, "g" * 40, 5, None):
+            doc = good()
+            doc["source"]["head"] = value
+            with self.subTest(value=value):
+                self.assertEqual(receipt.validate(doc), ["source.head: phải là SHA commit gồm 40 ký tự hex thường"])
+
+    def test_dirty_must_be_bool(self) -> None:
+        for value in (0, 1, "false", None):
+            doc = good()
+            doc["source"]["dirty"] = value
+            with self.subTest(value=value):
+                self.assertEqual(receipt.validate(doc), ["source.dirty: phải là true hoặc false"])
+
+    def test_sha_wrong_everywhere(self) -> None:
+        for value in ("b" * 63, "b" * 65, "B" * 64, "z" * 64, 7, None):
+            doc = good()
+            doc["manifest"]["sha256"] = value
+            doc["sample_data"]["sha256"] = value
+            doc["evidence"][0]["sha256"] = value
+            with self.subTest(value=value):
+                errors = receipt.validate(doc)
+                self.assertEqual(len(errors), 3)
+                self.assertIn("manifest.sha256", errors[0])
+                self.assertIn("sample_data.sha256", errors[1])
+                self.assertIn("evidence[0].sha256", errors[2])
+
+    def test_paths(self) -> None:
+        bad = ("/etc/passwd", "../x", "a/../../x", "a\\b", "C:/x", "c:x", "", "  ", ".", "a\0b", 3, None)
+        for value in bad:
+            doc = good()
+            doc["manifest"]["path"] = value
+            doc["evidence"][0]["path"] = value
+            with self.subTest(value=value):
+                errors = receipt.validate(doc)
+                self.assertEqual(len(errors), 2)
+                self.assertIn("manifest.path", errors[0])
+                self.assertIn("evidence[0].path", errors[1])
+        doc = good()
+        doc["manifest"]["path"] = "docs/thiết-kế/ảnh đầu.json"
+        self.assertEqual(receipt.validate(doc), [])
+
+    def test_sample_version(self) -> None:
+        for value in ("", "   ", 1, None):
+            doc = good()
+            doc["sample_data"]["version"] = value
+            with self.subTest(value=value):
+                self.assertEqual(receipt.validate(doc), ["sample_data.version: phải là chuỗi không rỗng"])
+
+    def test_environment(self) -> None:
+        doc = good()
+        doc["environment"] = {"os": "", "runner": "cloud"}
+        self.assertEqual(
+            receipt.validate(doc),
+            ["environment.os: phải là chuỗi không rỗng", "environment.runner: phải là một trong ci, local"],
+        )
+
+    def test_browser(self) -> None:
+        doc = good()
+        doc["browser"] = {"name": "", "version": 140}
+        self.assertEqual(
+            receipt.validate(doc),
+            ["browser.name: phải là chuỗi không rỗng", "browser.version: phải là chuỗi không rỗng"],
+        )
+
+    def test_widths_not_list_or_bad_items(self) -> None:
+        self.assertEqual(receipt.validate(good(widths="390,1280")), ["widths: phải là danh sách số nguyên"])
+        for items in ([390, 0], [390, -1], [390, 1280.0], [390, "1280"], [390, True], [390, None]):
+            with self.subTest(items=items):
+                self.assertEqual(receipt.validate(good(widths=items)), ["widths: mỗi phần tử phải là số nguyên dương"])
+
+    def test_widths_count(self) -> None:
+        for items in ([], [390]):
+            with self.subTest(items=items):
+                self.assertEqual(receipt.validate(good(widths=items)), ["widths: cần ít nhất 2 bề rộng"])
+
+    def test_widths_order(self) -> None:
+        for items in ([390, 390], [1280, 390], [390, 768, 768], [390, 1280, 768]):
+            with self.subTest(items=items):
+                self.assertEqual(receipt.validate(good(widths=items)), ["widths: phải tăng dần và không trùng"])
+        self.assertEqual(receipt.validate(good(widths=[360, 768, 1280])), [])
+
+    def test_started(self) -> None:
+        bad = (
+            "2026-12-17",
+            "2026-12-17T08:30:00",
+            "2026-12-17T08:30:00+00:00",
+            "2026-12-17 08:30:00Z",
+            "2026-13-17T08:30:00Z",
+            "2026-02-30T08:30:00Z",
+            "2026-12-17T25:30:00Z",
+            "",
+            5,
+            None,
+        )
+        for value in bad:
+            with self.subTest(value=value):
+                self.assertEqual(
+                    receipt.validate(good(started=value)),
+                    ["started: phải là ISO 8601 UTC dạng YYYY-MM-DDTHH:MM:SSZ"],
+                )
+
+    def test_evidence_shape(self) -> None:
+        self.assertEqual(receipt.validate(good(evidence={})), ["evidence: phải là danh sách (có thể rỗng)"])
+        self.assertEqual(receipt.validate(good(evidence=["a.png"])), ["evidence[0]: phải là đối tượng JSON"])
+        self.assertEqual(receipt.validate(good(evidence=[{"path": "a.png"}])), ["evidence[0]: thiếu khoá `sha256`"])
+
+
+class DeployFormTests(unittest.TestCase):
+    def test_deploy_markers_rejected(self) -> None:
+        for extra in ({"served_digest": SHA}, {"smoke": None}, {"rollback": None}):
+            with self.subTest(extra=extra):
+                doc = good(**extra)
+                self.assertTrue(receipt.looks_like_deploy_receipt(doc))
+                errors = receipt.validate(doc)
+                self.assertEqual(len(errors), 1)
+                self.assertIn("dạng receipt triển khai", errors[0])
+
+    def test_env_plus_subject_rejected(self) -> None:
+        doc = {"env": "dev", "subject": {"head": HEAD, "content": SHA, "digest": SHA}}
+        self.assertTrue(receipt.looks_like_deploy_receipt(doc))
+        self.assertIn("dạng receipt triển khai", receipt.validate(doc)[0])
+
+    def test_full_deploy_shape_rejected(self) -> None:
+        doc = {
+            "env": "dev",
+            "subject": {"head": HEAD, "content": SHA, "digest": SHA},
+            "artifacts": [],
+            "started": STARTED,
+            "previous_digest": None,
+            "url": "http://127.0.0.1:4317",
+            "deploy": None,
+            "rollback": None,
+            "smoke": None,
+            "served_digest": None,
+            "runner": {"kind": "local", "run_id": None, "run_url": None},
+            "session": None,
+        }
+        self.assertIn("dạng receipt triển khai", receipt.validate(doc)[0])
+
+    def test_single_deploy_key_is_not_enough_alone(self) -> None:
+        self.assertFalse(receipt.looks_like_deploy_receipt({"env": "dev"}))
+        self.assertFalse(receipt.looks_like_deploy_receipt({"subject": {}}))
+        self.assertFalse(receipt.looks_like_deploy_receipt(good()))
+        self.assertFalse(receipt.looks_like_deploy_receipt([]))
+
+
+class CheckFilesTests(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / "ev").mkdir()
+        self.manifest = "{}\n".encode()
+        self.shot = "ảnh".encode()
+        (self.root / "ev" / "manifest.json").write_bytes(self.manifest)
+        (self.root / "ev" / "ảnh.png").write_bytes(self.shot)
+
+    def doc(self) -> dict[str, Any]:
+        doc = good()
+        doc["manifest"] = {"path": "ev/manifest.json", "sha256": digest(self.manifest)}
+        doc["evidence"] = [{"path": "ev/ảnh.png", "sha256": digest(self.shot)}]
+        return doc
+
+    def test_match(self) -> None:
+        self.assertEqual(receipt.check_files(self.root, self.doc()), [])
+
+    def test_manifest_mismatch(self) -> None:
+        doc = self.doc()
+        (self.root / "ev" / "manifest.json").write_bytes(b"{ }\n")
+        errors = receipt.check_files(self.root, doc)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("manifest: `ev/manifest.json` lệch SHA-256", errors[0])
+
+    def test_evidence_mismatch(self) -> None:
+        (self.root / "ev" / "ảnh.png").write_bytes(b"khac")
+        errors = receipt.check_files(self.root, self.doc())
+        self.assertEqual(len(errors), 1)
+        self.assertIn("evidence[0]: `ev/ảnh.png` lệch SHA-256", errors[0])
+
+    def test_missing_files(self) -> None:
+        (self.root / "ev" / "manifest.json").unlink()
+        (self.root / "ev" / "ảnh.png").unlink()
+        errors = receipt.check_files(self.root, self.doc())
+        self.assertEqual(len(errors), 2)
+        self.assertTrue(all("không đọc được" in line for line in errors))
+
+    def test_directory_is_not_a_file(self) -> None:
+        doc = self.doc()
+        doc["evidence"] = [{"path": "ev", "sha256": SHA}]
+        errors = receipt.check_files(self.root, doc)
+        self.assertEqual(errors, ["evidence[0]: `ev` không phải tệp thường"])
+
+    def test_unreadable_file(self) -> None:
+        with mock.patch.object(Path, "open", side_effect=PermissionError()):
+            errors = receipt.check_files(self.root, self.doc())
+        self.assertEqual(len(errors), 2)
+        self.assertTrue(all("không đọc được (PermissionError)" in line for line in errors))
+
+    def test_path_escape_rejected_before_reading(self) -> None:
+        outside = Path(tempfile.mkdtemp())
+        self.addCleanup(outside.rmdir)
+        secret_file = outside / "x.txt"
+        secret_file.write_bytes(b"x")
+        self.addCleanup(secret_file.unlink)
+        for bad in ("../x.txt", str(secret_file), "ev/../../x.txt"):
+            doc = self.doc()
+            doc["manifest"]["path"] = bad
+            with self.subTest(path=bad):
+                errors = receipt.check_files(self.root, doc)
+                self.assertEqual(len(errors), 1)
+                self.assertIn("manifest.path", errors[0])
+
+    def test_symlink_escape(self) -> None:
+        outside = Path(tempfile.mkdtemp())
+        self.addCleanup(outside.rmdir)
+        target = outside / "t.json"
+        target.write_bytes(self.manifest)
+        self.addCleanup(target.unlink)
+        link = self.root / "ev" / "link.json"
+        link.symlink_to(target)
+        doc = self.doc()
+        doc["manifest"] = {"path": "ev/link.json", "sha256": digest(self.manifest)}
+        self.assertEqual(receipt.check_files(self.root, doc), ["manifest: `ev/link.json` thoát khỏi root"])
+
+    def test_invalid_receipt_returns_validate_errors(self) -> None:
+        self.assertEqual(receipt.check_files(self.root, {"kind": "prototype"})[0], "receipt: thiếu khoá `browser`")
+        self.assertEqual(receipt.check_files(self.root, []), ["receipt: phải là đối tượng JSON"])
+
+
+class CliTests(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / "ev").mkdir()
+        for name, data in (("manifest.json", b"{}\n"), ("data.json", b"[1]\n"), ("a.png", b"png")):
+            (self.root / "ev" / name).write_bytes(data)
+
+    def build_args(self, *extra: str) -> list[str]:
+        return [
+            "build",
+            "--root",
+            str(self.root),
+            "--head",
+            HEAD,
+            "--manifest",
+            "ev/manifest.json",
+            "--sample-version",
+            "v2",
+            "--sample-data",
+            "ev/data.json",
+            "--runner",
+            "local",
+            "--browser",
+            "chromium",
+            "--browser-version",
+            "140.0",
+            "--widths",
+            "390,1280",
+            "--started",
+            STARTED,
+            "--os",
+            "linux",
+            *extra,
+        ]
+
+    def test_build_stdout_then_check_ok(self) -> None:
+        code, out, err = run_main(self.build_args("--evidence", "ev/a.png", "--dirty"))
+        self.assertEqual((code, err), (0, ""))
+        doc = json.loads(out)
+        self.assertEqual(receipt.validate(doc), [])
+        self.assertTrue(doc["source"]["dirty"])
+        self.assertEqual(doc["manifest"]["sha256"], digest(b"{}\n"))
+        self.assertEqual(doc["sample_data"]["sha256"], digest(b"[1]\n"))
+        self.assertEqual(doc["evidence"], [{"path": "ev/a.png", "sha256": digest(b"png")}])
+        path = self.root / "r.json"
+        path.write_text(out, encoding="utf-8")
+        self.assertEqual(run_main(["check", str(path), "--root", str(self.root)]), (0, "", ""))
+
+    def test_build_out_file_and_defaults(self) -> None:
+        argv = [a for a in self.build_args() if a not in ("--started", STARTED, "--os", "linux")]
+        out_path = self.root / "out.json"
+        code, out, _ = run_main([*argv, "--out", str(out_path)])
+        self.assertEqual((code, out), (0, ""))
+        doc = json.loads(out_path.read_text(encoding="utf-8"))
+        self.assertEqual(receipt.validate(doc), [])
+        self.assertEqual(doc["environment"]["os"], sys.platform)
+        self.assertEqual(doc["evidence"], [])
+
+    def test_build_usage_errors_exit_2(self) -> None:
+        cases = {
+            "thiếu tham số": ["build"],
+            "không lệnh": [],
+            "runner lạ": self.build_args("--runner", "cloud"),
+            "widths không phải số": [*self.build_args(), "--widths", "a,b"],
+            "manifest thiếu": [*self.build_args(), "--manifest", "ev/none.json"],
+            "đường dẫn thoát": [*self.build_args(), "--evidence", "../x"],
+            "widths trùng": [*self.build_args(), "--widths", "390,390"],
+            "head sai": [*self.build_args(), "--head", "abc"],
+        }
+        for name, argv in cases.items():
+            with self.subTest(name):
+                code, out, err = run_main(argv)
+                self.assertEqual((code, out), (2, ""))
+                self.assertNotEqual(err, "")
+
+    def test_build_out_unwritable_exit_2(self) -> None:
+        code, _, err = run_main(self.build_args("--out", str(self.root / "no" / "dir" / "r.json")))
+        self.assertEqual(code, 2)
+        self.assertIn("không ghi được", err)
+
+    def test_help_exit_0(self) -> None:
+        self.assertEqual(run_main(["--help"])[0], 0)
+
+    def test_check_failures_exit_1(self) -> None:
+        _, out, _ = run_main(self.build_args())
+        path = self.root / "r.json"
+        path.write_text(out, encoding="utf-8")
+        (self.root / "ev" / "manifest.json").write_bytes(b"doi\n")
+        code, _, err = run_main(["check", str(path), "--root", str(self.root)])
+        self.assertEqual(code, 1)
+        self.assertIn("lệch SHA-256", err)
+
+    def test_check_deploy_form_exit_1(self) -> None:
+        path = self.root / "d.json"
+        path.write_text(json.dumps({"env": "dev", "subject": {}, "smoke": None}), encoding="utf-8")
+        code, _, err = run_main(["check", str(path), "--root", str(self.root)])
+        self.assertEqual(code, 1)
+        self.assertIn("dạng receipt triển khai", err)
+
+    def test_check_usage_errors_exit_2(self) -> None:
+        bad_json = self.root / "bad.json"
+        bad_json.write_text("{không phải json", encoding="utf-8")
+        cases = {
+            "tệp thiếu": ["check", str(self.root / "none.json"), "--root", str(self.root)],
+            "JSON hỏng": ["check", str(bad_json), "--root", str(self.root)],
+            "root không phải thư mục": ["check", str(bad_json), "--root", str(self.root / "none")],
+            "thiếu đối số": ["check"],
+        }
+        for name, argv in cases.items():
+            with self.subTest(name):
+                code, out, err = run_main(argv)
+                self.assertEqual((code, out), (2, ""))
+                self.assertNotEqual(err, "")
+
+    def test_check_default_root_is_cwd(self) -> None:
+        _, out, _ = run_main(self.build_args())
+        path = self.root / "r.json"
+        path.write_text(out, encoding="utf-8")
+        cwd = os.getcwd()
+        self.addCleanup(os.chdir, cwd)
+        os.chdir(self.root)
+        self.assertEqual(run_main(["check", "r.json"])[0], 0)
+
+    def test_run_as_script(self) -> None:
+        argv = ["xt_design_receipt", "check", str(self.root / "none.json"), "--root", str(self.root)]
+        with mock.patch.object(sys, "argv", argv), contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit) as caught:
+                runpy.run_path(str(SCRIPT), run_name="__main__")
+        self.assertEqual(caught.exception.code, 2)
+
+    def test_receipt_shape_differs_from_deploy_receipt(self) -> None:
+        doc = good()
+        for key in ("env", "subject", "artifacts", "smoke", "rollback", "served_digest", "url", "deploy"):
+            self.assertNotIn(key, doc)
+        self.assertEqual(doc["kind"], "prototype")
+
+
+if __name__ == "__main__":
+    unittest.main()

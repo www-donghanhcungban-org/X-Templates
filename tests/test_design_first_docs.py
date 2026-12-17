@@ -142,5 +142,57 @@ class ReceiptDecisionTest(unittest.TestCase):
         self.assertIn('subject.keys() == {"head", "content", "digest"}', source)
 
 
+SECTION_9_TITLE = "## 9. Skill thiết kế bên ngoài: giấy phép, commit, telemetry (T-5703)"
+# Khoá văn bản của sáu nguồn trong bảng mục 9, theo thứ tự ghi chú nghiên cứu dẫn.
+EXTERNAL_KEYS = ("frontend-design", "web-design-guidelines", "Taste", "Impeccable", "DESIGN.md", "OpenAI")
+SHA_PREFIX_RE = re.compile(r"`[0-9a-f]{8}`")
+
+
+class ExternalSkillsSectionTest(unittest.TestCase):
+    """T-5703: giấy phép, commit và telemetry của các skill thiết kế ngoài, tra ngày 2026-12-17."""
+
+    def setUp(self) -> None:
+        self.text = read(RESEARCH)
+        self.body = section(self.text, 9)
+        self.rows = table_rows(self.body)
+
+    def test_section_9_follows_section_8_with_exact_title(self) -> None:
+        self.assertIn(SECTION_9_TITLE, self.text)
+        self.assertLess(self.text.index(SECTION_8_TITLE), self.text.index(SECTION_9_TITLE))
+
+    def test_every_source_has_a_row_with_five_cells(self) -> None:
+        for key in EXTERNAL_KEYS:
+            with self.subTest(source=key):
+                self.assertTrue(any(key in row for row in self.rows), f"thiếu hàng cho {key}")
+        for row in self.rows:
+            self.assertEqual(len(row.strip().strip("|").split("|")), 5, row[:80])
+
+    def test_every_row_states_license_and_commit_or_says_it_is_missing(self) -> None:
+        for row in self.rows:
+            cells = [c.strip() for c in row.strip().strip("|").split("|")]
+            license_cell, commit_cell = cells[1], cells[2]
+            with self.subTest(source=cells[0][:40]):
+                self.assertTrue(license_cell, "ô giấy phép rỗng")
+                self.assertTrue(SHA_PREFIX_RE.search(commit_cell) or "không nêu" in commit_cell, commit_cell)
+
+    def test_sources_with_hooks_or_network_are_flagged(self) -> None:
+        by_key = {key: next(r for r in self.rows if key in r) for key in ("Taste", "Impeccable")}
+        for key, row in by_key.items():
+            with self.subTest(source=key):
+                self.assertIn("hook", row)
+        self.assertIn("telemetry", by_key["Impeccable"])
+
+    def test_gaps_are_named_not_hidden(self) -> None:
+        self.assertIn("**Chưa xác minh:**", self.body)
+        for gap in ("Taste", "bản `frontend-design` của Anthropic", "stitch.google.com"):
+            self.assertIn(gap, self.body)
+
+    def test_section_4_points_to_section_9_and_drops_the_old_claim(self) -> None:
+        four = section(self.text, 4)
+        self.assertIn("#9-skill-thiết-kế-bên-ngoài", four)
+        self.assertNotIn("không đọc được\n  các repo đó", four)
+        self.assertIn("2026-12-17", self.body)
+
+
 if __name__ == "__main__":
     unittest.main()

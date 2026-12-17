@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "license": {
+    "spdx": "MIT",
+    "holder": "www-donghanhcungban-org",
+    "note": "Nội dung do khung X-Templates viết; dùng giấy phép của repo."
+  },
+  "pinned": {
+    "external_assets": []
+  },
+  "viewport_widths": [
+    390,
+    1280
+  ],
+  "tasks": [
+    {
+      "id": "saas-tuning-support-tickets",
+      "kind": "saas-dashboard",
+      "split": "tuning",
+      "brief": "tuning/saas-support-tickets/brief.md",
+      "sample_data": "tuning/saas-support-tickets/sample-data.json",
+      "widths": [
+        390,
+        1280
+      ],
+      "sha256": {
+        "brief": "3992cd3e5fcb30aacc3fb2fed663c9de5b7bcaadeb75eba1699f4c8f639fa458",
+        "sample_data": "7a09e154923a012d2d47e32fae406f0d338b3823ab1115ddbf160336a9934d01"
+      }
+    },
+    {
+      "id": "saas-holdout-fleet-maintenance",
+      "kind": "saas-dashboard",
+      "split": "holdout",
+      "brief": "holdout/saas-fleet-maintenance/brief.md",
+      "sample_data": "holdout/saas-fleet-maintenance/sample-data.json",
+      "widths": [
+        390,
+        1280
+      ],
+      "sha256": {
+        "brief": "5d84171f46fff93e78736a3f6a9962efde292ca5b881751d2721bbc0d18581d2",
+        "sample_data": "68d231670acb515b4248633bab6ca1c70d7b65ee2b413b4e6c1f632cb5f54200"
+      }
+    },
+    {
+      "id": "edu-tuning-vocab-practice",
+      "kind": "education",
+      "split": "tuning",
+      "brief": "tuning/edu-vocab-practice/brief.md",
+      "sample_data": "tuning/edu-vocab-practice/sample-data.json",
+      "widths": [
+        390,
+        1280
+      ],
+      "sha256": {
+        "brief": "7d76a75a07ec7223f17c11f3fbdb721add65c5bb38aa4349bb2d1c6f7e2fec2c",
+        "sample_data": "f53d0955ed2adffc4de5dae12c83c6b9cf88543e5fb41a2f01a4f69009a0da16"
+      }
+    },
+    {
+      "id": "edu-holdout-assignment-feedback",
+      "kind": "education",
+      "split": "holdout",
+      "brief": "holdout/edu-assignment-feedback/brief.md",
+      "sample_data": "holdout/edu-assignment-feedback/sample-data.json",
+      "widths": [
+        390,
+        1280
+      ],
+      "sha256": {
+        "brief": "04a3a5c412b25a2f9020f9d13b61d78c5914472a6eb5e0b9dfa7ac6a35c636bb",
+        "sample_data": "a9fc5f3a4a5da65cf1e2424d156563b21a8a82c2338531fa97180a2aa58e9ec0"
+      }
+    }
+  ]
+}

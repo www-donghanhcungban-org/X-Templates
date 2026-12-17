@@ -1,0 +1,278 @@
+{
+  "reference_time": "2026-12-10",
+  "maintenance_kinds": [
+    "thay dầu",
+    "kiểm phanh",
+    "đảo lốp",
+    "thay lọc gió",
+    "kiểm tra tổng quát"
+  ],
+  "vehicles": [
+    {
+      "plate": "TEST-01",
+      "model": "Xe tải nhỏ Mẫu A",
+      "odometer_km": 20000,
+      "next_due": "2026-11-01"
+    },
+    {
+      "plate": "TEST-02",
+      "model": "Xe van Mẫu B",
+      "odometer_km": 23700,
+      "next_due": "2026-12-03"
+    },
+    {
+      "plate": "TEST-03",
+      "model": "Xe máy giao hàng Mẫu C",
+      "odometer_km": 27400,
+      "next_due": "2026-12-05"
+    },
+    {
+      "plate": "TEST-04",
+      "model": "Xe tải nhỏ Mẫu A",
+      "odometer_km": 31100,
+      "next_due": "2027-02-15"
+    },
+    {
+      "plate": "TEST-05",
+      "model": "Xe van Mẫu B",
+      "odometer_km": 34800,
+      "next_due": "2026-12-09"
+    },
+    {
+      "plate": "TEST-06",
+      "model": "Xe máy giao hàng Mẫu C",
+      "odometer_km": 38500,
+      "next_due": "2026-12-11"
+    },
+    {
+      "plate": "TEST-07",
+      "model": "Xe tải nhỏ Mẫu A",
+      "odometer_km": 42200,
+      "next_due": "2026-11-13"
+    },
+    {
+      "plate": "TEST-08",
+      "model": "Xe van Mẫu B",
+      "odometer_km": 45900,
+      "next_due": "2027-02-15"
+    },
+    {
+      "plate": "TEST-09",
+      "model": "Xe máy giao hàng Mẫu C",
+      "odometer_km": 49600,
+      "next_due": "2026-12-17"
+    },
+    {
+      "plate": "TEST-10",
+      "model": "Xe tải nhỏ Mẫu A",
+      "odometer_km": 53300,
+      "next_due": "2026-11-19"
+    },
+    {
+      "plate": "TEST-11",
+      "model": "Xe van Mẫu B",
+      "odometer_km": 57000,
+      "next_due": "2026-12-21"
+    },
+    {
+      "plate": "TEST-12",
+      "model": "Xe máy giao hàng Mẫu C",
+      "odometer_km": 60700,
+      "next_due": "2027-02-15"
+    }
+  ],
+  "maintenance": [
+    {
+      "id": "M019",
+      "plate": "TEST-01",
+      "kind": "thay dầu",
+      "date": "2026-11-01",
+      "odometer_km": null,
+      "status": "đã lên lịch"
+    },
+    {
+      "id": "M021",
+      "plate": "TEST-02",
+      "kind": "kiểm phanh",
+      "date": "2026-06-04",
+      "odometer_km": 18500,
+      "status": "đã xong"
+    },
+    {
+      "id": "M031",
+      "plate": "TEST-03",
+      "kind": "đảo lốp",
+      "date": "2026-06-07",
+      "odometer_km": 22000,
+      "status": "đã xong"
+    },
+    {
+      "id": "M032",
+      "plate": "TEST-03",
+      "kind": "thay lọc gió",
+      "date": "2026-07-07",
+      "odometer_km": 23500,
+      "status": "đã xong"
+    },
+    {
+      "id": "M039",
+      "plate": "TEST-03",
+      "kind": "đảo lốp",
+      "date": "2026-12-05",
+      "odometer_km": null,
+      "status": "đã lên lịch"
+    },
+    {
+      "id": "M041",
+      "plate": "TEST-04",
+      "kind": "thay lọc gió",
+      "date": "2026-06-10",
+      "odometer_km": 25500,
+      "status": "đã xong"
+    },
+    {
+      "id": "M042",
+      "plate": "TEST-04",
+      "kind": "kiểm tra tổng quát",
+      "date": "2026-07-10",
+      "odometer_km": 27000,
+      "status": "đã xong"
+    },
+    {
+      "id": "M043",
+      "plate": "TEST-04",
+      "kind": "thay dầu",
+      "date": "2026-08-10",
+      "odometer_km": 28500,
+      "status": "đã xong"
+    },
+    {
+      "id": "M059",
+      "plate": "TEST-05",
+      "kind": "kiểm tra tổng quát",
+      "date": "2026-12-09",
+      "odometer_km": null,
+      "status": "đã lên lịch"
+    },
+    {
+      "id": "M061",
+      "plate": "TEST-06",
+      "kind": "thay dầu",
+      "date": "2026-06-16",
+      "odometer_km": 32500,
+      "status": "đã xong"
+    },
+    {
+      "id": "M071",
+      "plate": "TEST-07",
+      "kind": "kiểm phanh",
+      "date": "2026-06-19",
+      "odometer_km": 36000,
+      "status": "đã xong"
+    },
+    {
+      "id": "M072",
+      "plate": "TEST-07",
+      "kind": "đảo lốp",
+      "date": "2026-07-19",
+      "odometer_km": 37500,
+      "status": "đã xong"
+    },
+    {
+      "id": "M079",
+      "plate": "TEST-07",
+      "kind": "kiểm phanh",
+      "date": "2026-11-13",
+      "odometer_km": null,
+      "status": "đã lên lịch"
+    },
+    {
+      "id": "M081",
+      "plate": "TEST-08",
+      "kind": "đảo lốp",
+      "date": "2026-06-22",
+      "odometer_km": 39500,
+      "status": "đã xong"
+    },
+    {
+      "id": "M082",
+      "plate": "TEST-08",
+      "kind": "thay lọc gió",
+      "date": "2026-07-22",
+      "odometer_km": 41000,
+      "status": "đã xong"
+    },
+    {
+      "id": "M083",
+      "plate": "TEST-08",
+      "kind": "kiểm tra tổng quát",
+      "date": "2026-08-22",
+      "odometer_km": 42500,
+      "status": "đã xong"
+    },
+    {
+      "id": "M099",
+      "plate": "TEST-09",
+      "kind": "thay lọc gió",
+      "date": "2026-12-17",
+      "odometer_km": null,
+      "status": "đã lên lịch"
+    },
+    {
+      "id": "M101",
+      "plate": "TEST-10",
+      "kind": "kiểm tra tổng quát",
+      "date": "2026-06-01",
+      "odometer_km": 46500,
+      "status": "đã xong"
+    },
+    {
+      "id": "M111",
+      "plate": "TEST-11",
+      "kind": "thay dầu",
+      "date": "2026-06-04",
+      "odometer_km": 50000,
+      "status": "đã xong"
+    },
+    {
+      "id": "M112",
+      "plate": "TEST-11",
+      "kind": "kiểm phanh",
+      "date": "2026-07-04",
+      "odometer_km": 51500,
+      "status": "đã xong"
+    },
+    {
+      "id": "M119",
+      "plate": "TEST-11",
+      "kind": "thay dầu",
+      "date": "2026-12-21",
+      "odometer_km": null,
+      "status": "đã lên lịch"
+    },
+    {
+      "id": "M121",
+      "plate": "TEST-12",
+      "kind": "kiểm phanh",
+      "date": "2026-06-07",
+      "odometer_km": 53500,
+      "status": "đã xong"
+    },
+    {
+      "id": "M122",
+      "plate": "TEST-12",
+      "kind": "đảo lốp",
+      "date": "2026-07-07",
+      "odometer_km": 55000,
+      "status": "đã xong"
+    },
+    {
+      "id": "M123",
+      "plate": "TEST-12",
+      "kind": "thay lọc gió",
+      "date": "2026-08-07",
+      "odometer_km": 56500,
+      "status": "đã xong"
+    }
+  ]
+}

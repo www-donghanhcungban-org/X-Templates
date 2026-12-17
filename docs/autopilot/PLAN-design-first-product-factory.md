@@ -22,7 +22,7 @@
 
 - [x] `T-5701` Bảng chồng lấn và xung đột với ADR-0075, ADR-0083, ADR-0144…0146, sổ giai đoạn, receipt triển khai, khoá nghiệm thu và Factory Pilot 2 (files: research/, tests/test_design_first_docs.py) — Gate: `python3 -m unittest tests.test_design_first_docs`
 - [x] `T-5702` Rà trường của receipt triển khai và bằng chứng nghiệm thu: đủ để tách prototype khỏi bản thật chưa; quyết dùng lại hay mở rộng bằng D-NNN (sau: T-5701; files: docs/specs/SPEC-design-first-product-factory.md, tests/test_design_first_docs.py) — Gate: `python3 -m unittest tests.test_design_first_docs`
-- [ ] `T-5703` Xác minh giấy phép, commit và telemetry của các skill thiết kế bên ngoài đã dẫn trong nghiên cứu, từ một phiên đọc được các repo đó (files: research/2026-12-17-design-first-product-factory.md, tests/test_design_first_docs.py) — Gate: `python3 -m unittest tests.test_design_first_docs`
+- [x] `T-5703` Xác minh giấy phép, commit và telemetry của các skill thiết kế bên ngoài đã dẫn trong nghiên cứu, từ một phiên đọc được các repo đó (files: research/2026-12-17-design-first-product-factory.md, tests/test_design_first_docs.py) — Gate: `python3 -m unittest tests.test_design_first_docs`
 
 ## Lát 1 — Chọn đường và đề bài thiết kế
 
@@ -37,7 +37,7 @@
 - [x] `T-5708` Hợp đồng prototype và bản mẫu ở gói `web-api-ts`: giả lập ở biên mạng ngoài `src/`, dữ liệu tổng hợp, kịch bản trạng thái, đối chiếu `contract/openapi.json`, không vào bản dựng (files: framework/templates/packs/web-api-ts/starter/prototype/, framework/templates/packs/web-api-ts/starter/test/, tests/test_pack_ui.py) — Gate: `python3 -m unittest tests.test_pack_ui`
 - [x] `T-5709` `pnpm prototype` chạy không cần `DATABASE_URL`, chỉ loopback, kiểm `Host`; cài gói vẫn nguyên vẹn (sau: T-5708; files: framework/templates/packs/web-api-ts/starter/package.json, framework/templates/packs/web-api-ts/README.md) — Gate: `python3 -m unittest tests.test_pack_ui tests.test_packs`
 - [x] `T-5711` Bài nghiệm thu trình duyệt của prototype: luồng demo, rỗng, lỗi rồi thử lại, đang tải, hai bề rộng, chặn request ra ngoài, ảnh và manifest; chạy thật ở job `pack-acceptance` (sau: T-5709; files: framework/templates/packs/web-api-ts/starter/tests_e2e/pack_prototype.py, .github/workflows/pack-web-api.yml) — Gate: `python3 -m unittest tests.test_pack_ui tests.test_pack_ci_setup`
-- [ ] `T-5710` Receipt của prototype: commit nguồn, digest manifest, phiên bản dữ liệu mẫu, môi trường, trình duyệt và bề rộng; không dùng chung dạng với receipt triển khai (sau: T-5702, T-5711; files: scripts/xt_design_receipt.py, tests/test_design_receipt.py) — Gate: `python3 -m unittest tests.test_design_receipt`
+- [x] `T-5710` Receipt của prototype: commit nguồn, digest manifest, phiên bản dữ liệu mẫu, môi trường, trình duyệt và bề rộng; không dùng chung dạng với receipt triển khai (sau: T-5702, T-5711; files: scripts/xt_design_receipt.py, tests/test_design_receipt.py) — Gate: `python3 -m unittest tests.test_design_receipt`
 - [x] `T-5732` Bàn phím, focus và quét tiếp cận cho thanh báo prototype trong bài trình duyệt của gói (sau: T-5711; files: framework/templates/packs/web-api-ts/starter/tests_e2e/pack_prototype.py, tests/test_pack_prototype_a11y.py) — Gate: `python3 -m unittest tests.test_pack_prototype_a11y`
 
 ## Lát 3 — Chống giao diện đại trà
@@ -58,7 +58,7 @@
 
 ## Lát 5 — Đo có đối chứng (cần ngân sách)
 
-- [ ] `T-5719` Bộ đề tối thiểu hai loại sản phẩm, hướng tới sáu: đề bài, dữ liệu mẫu, bề rộng, giấy phép ghim; tách tập giữ riêng (sau: T-5701; files: tests/fixtures/design_first/, tests/test_design_first_bench.py) — Gate: `python3 -m unittest tests.test_design_first_bench`
+- [x] `T-5719` Bộ đề tối thiểu hai loại sản phẩm, hướng tới sáu: đề bài, dữ liệu mẫu, bề rộng, giấy phép ghim; tách tập giữ riêng (sau: T-5701; files: tests/fixtures/design_first/, tests/test_design_first_bench.py) — Gate: `python3 -m unittest tests.test_design_first_bench`
 - [ ] `T-5720` Chạy cặp đối chứng lát dọc cũ và Design-First: cùng đề bài, stack, ngân sách model, môi trường, bề rộng; chấm mù khi làm được (cần người: ngân sách; sau: T-5719; files: docs/ops/DESIGN-FIRST-BENCH.md, tests/test_design_first_bench.py) — Gate: `python3 -m unittest tests.test_design_first_bench`
 - [ ] `T-5721` Thử trên ít nhất hai sản phẩm thật: ghi kết quả, giới hạn, chỗ hỏng, quyết giữ, sửa hay lùi (cần người: chọn sản phẩm; sau: T-5720; files: docs/ops/DESIGN-FIRST-BENCH.md) — Gate: `python3 -m unittest tests.test_design_first_bench`
 - [ ] `T-5722` Ghi nhớ thiết kế theo dự án: pattern đã duyệt, đã bác và lỗi tái diễn; không lưu dữ liệu nhạy cảm (sau: T-5721; files: framework/06-design-ux/design-first-prototype-workflow.md, tests/test_design_first_docs.py) — Gate: `python3 -m unittest tests.test_design_first_docs`
