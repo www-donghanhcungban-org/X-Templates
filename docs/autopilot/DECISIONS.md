@@ -2901,3 +2901,10 @@
 - Chọn: Dùng phần còn lại của trần D-869 (100 USD cho cả lát 5 và lát 7; đã dùng khoảng 33 USD), dừng khi tổng ước tính chạm 85 USD
 - Lý do (tiêu chí chất lượng cuối): Chủ đã uỷ quyền tự chọn ngân sách và chọn hướng chứng minh bằng đo lại; phép đo trước tốn khoảng 33 USD ước tính nên còn dư để đo lại hai vòng nhỏ trong trần cũ. Tiêu chí 1: không tiêu ngoài trần đã duyệt; số chi là ước tính giá niêm yết chứ không phải tiền đã trả.
 - Đường lùi: Dừng đo lại; báo số đã có; không chạy thêm
+
+### D-878 · 2026-12-17T15:52:21+00:00 · Vòng 2 chấm giao diện thế nào, khi vòng 1 chủ yếu chấm bằng bộ đo DOM và thao tác tác vụ?
+
+- Phương án: (1) Giữ cách chấm vòng 1 (tác vụ, cuộn ngang, thang 1–5 không xem ảnh) · (2) Thêm chấm thị giác: người chấm xem ảnh từng trạng thái và khung hình/video chuyển động, thang riêng, chốt trước khi chạy
+- Chọn: Thêm chấm thị giác: người chấm xem ảnh từng trạng thái và khung hình/video chuyển động, thang riêng, chốt trước khi chạy
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án yêu cầu giao diện phải chấm bằng hình ảnh và hoạt ảnh; vòng 1 chỉ chụp ảnh tĩnh và không chấm chuyển động nên bỏ sót đúng phần Design-First hứa cải thiện. Chromium máy này chụp khung hình và quay video được (đã thử). Chưa chạy lượt nào của vòng 2 nên bổ sung vào tiêu chí chốt trước vẫn hợp lệ.
+- Đường lùi: Bỏ tiêu chí thị giác khỏi PREREG bằng D-NNN mới nếu bộ chụp không chạy ổn; vòng 1 không bị ảnh hưởng
