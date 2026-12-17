@@ -102,7 +102,10 @@ export function installMockEdge({
   const makeState = () => clone(active === "empty" && typeof emptySeed === "function" ? emptySeed() : seed());
   const edge = { state: makeState(), scenario: active, calls: [], failedOnce: false, count: 0 };
 
+  const layer = { below: original, removed: false };
   const mocked = async (input, init = {}) => {
+    // Đã gỡ nhưng còn bị lớp bọc ngoài (spy, Sentry) gọi tới: chuyển tiếp xuống lớp bên dưới, không trả dữ liệu giả nữa.
+    if (layer.removed) return layer.below(input, init);
     // Đầu vào: chuỗi, `URL` (có `href`) hoặc `Request` (có `url`, `method`, thân).
     const url = new URL(typeof input === "string" ? input : (input.href ?? input.url), `${origin}/`);
     if (url.origin !== new URL(origin).origin || !url.pathname.startsWith(prefix)) {
@@ -110,23 +113,24 @@ export function installMockEdge({
     }
     const method = (init.method ?? input.method ?? "GET").toUpperCase();
     // Thân: `init.body` thắng; không có thì đọc từ bản sao của `Request` (ky, openapi-fetch truyền `Request`).
-    const rawBody =
-      typeof init.body === "string"
-        ? init.body
-        : init.body === undefined && typeof Request !== "undefined" && input instanceof Request
-          ? await input.clone().text()
-          : null;
+    // Thân không phải chuỗi (Blob, URLSearchParams, Uint8Array, luồng) đọc qua `Response`, cùng đường với thân trong `Request`.
+    let rawBody = null;
+    if (typeof init.body === "string") rawBody = init.body;
+    else if (init.body !== undefined && init.body !== null) rawBody = await new Response(init.body).text();
+    else if (init.body === undefined && typeof Request !== "undefined" && input instanceof Request) {
+      rawBody = await input.clone().text();
+    }
     edge.count += 1;
     edge.calls.push(`${method} ${url.pathname}`);
     if (active === "slow") await wait(slowMs);
-    const result = respond({ method, url, rawBody, routes, edge });
+    const result = normalize(await respond({ method, url, rawBody, routes, edge }));
     if (NO_BODY_STATUS.has(result.status)) return new Response(null, { status: result.status });
     return new Response(JSON.stringify(result.body), {
       status: result.status,
       headers: { "content-type": "application/json; charset=utf-8" },
     });
   };
-  layers.set(mocked, { below: original, removed: false });
+  layers.set(mocked, layer);
   target.fetch = mocked;
 
   edge.reset = () => {
@@ -136,10 +140,9 @@ export function installMockEdge({
     edge.calls.length = 0;
   };
   edge.uninstall = () => {
-    const layer = layers.get(mocked);
-    if (layer.removed) return;
     layer.removed = true;
-    // Bản cài sau đang đứng trên cùng: chỉ đánh dấu đã gỡ, bản đó sẽ tự bỏ qua lớp này khi nó gỡ.
+    // Có lớp khác đứng trên cùng (bản cài sau, spy): chỉ đánh dấu đã gỡ; lớp này chuyển tiếp xuống dưới khi bị gọi,
+    // bản cài sau tự bỏ qua nó khi gỡ. Gọi lại sau khi lớp ngoài rời đi thì trả `fetch` về.
     if (target.fetch !== mocked) return;
     let restore = layer.below;
     for (let lower = layers.get(restore); lower?.removed; lower = layers.get(restore)) restore = lower.below;
@@ -148,7 +151,16 @@ export function installMockEdge({
   return edge;
 }
 
-function respond({ method, url, rawBody, routes, edge }) {
+/** Chuẩn hoá phong bì: mã ép số, không phải số nguyên 200–599 thì 500 có lời báo; thân `undefined` là `null`. */
+function normalize(result) {
+  const status = Number(result.status);
+  if (!Number.isInteger(status) || status < 200 || status > 599) {
+    return json(500, { error: `Giả lập lỗi: mã phản hồi giả lập không hợp lệ (${String(result.status)}); cần số nguyên 200–599.` });
+  }
+  return json(status, result.body === undefined ? null : result.body);
+}
+
+async function respond({ method, url, rawBody, routes, edge }) {
   if (edge.scenario === "error" && method === "GET" && !edge.failedOnce) {
     edge.failedOnce = true;
     return json(500, { error: "Lỗi giả lập (kịch bản error): thử lại sẽ chạy được." });
@@ -168,7 +180,7 @@ function respond({ method, url, rawBody, routes, edge }) {
     }
   }
   try {
-    const out = found.route.run({
+    const out = await found.route.run({
       params: found.params,
       query: Object.fromEntries(url.searchParams),
       body,

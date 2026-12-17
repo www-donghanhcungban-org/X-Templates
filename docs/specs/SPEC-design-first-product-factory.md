@@ -19,7 +19,7 @@ Ngoài phạm vi: thay G0–G8; duyệt thay người; coi prototype là bằng 
 | Đường | Khi dùng |
 |---|---|
 | `design_first` | **Mặc định** cho mọi việc có giao diện không tầm thường: sản phẩm mới, thêm màn hoặc luồng, MVP, làm lại lớn, hợp đồng đòi duyệt (ADR-0169) |
-| `existing_design_system` | Biến thể gọn của `design_first` (chế độ `lite`): thêm màn hoặc luồng vào sản phẩm đã có hệ thiết kế, không quá hai API mới |
+| `existing_design_system` | Biến thể gọn của `design_first` (chế độ `lite`): thêm màn hoặc luồng vào sản phẩm đã có hệ thiết kế, không quá hai API mới và một luồng |
 | `fast_ui_change` | Sửa lỗi hoặc điều chỉnh cục bộ |
 | `non_ui` | API, CLI, thư viện, dữ liệu |
 | `uncertain` | Chưa đủ dữ kiện |
@@ -57,8 +57,8 @@ Tám bước ở phương pháp §2. Điểm bắt buộc về thứ tự: hợp
 
 - `PROJECT.md` khai `Duyệt thiết kế` theo D-870: `không` cho dự án tự dùng (mặc định), `khách` khi có khách hoặc hợp đồng đòi duyệt. Sổ đã có thì không nới được (ADR-0108).
 - PLAN: task dựng prototype và baseline gắn `(design: prototype)`; task backend gắn `(design: yes; sau: <ID-task-prototype>)`; task giao diện làm sau duyệt gắn `(ui: yes)`. Phụ thuộc viết `sau:`; `after: T-NNN` bị bộ đọc báo là liên kết hỏng và chặn task (D-866, thực thi ở T-5729), nên không dùng.
-- Tệp bằng chứng là một tệp đã commit theo mẫu `DESIGN-BASELINE.md`, đường dẫn cố định từ lần trình đầu. `stage design-submit` ghi SHA commit và SHA-256 nội dung tệp vào `docs/autopilot/DESIGN.json`.
-- Sổ có ba trạng thái: `none`, `awaiting_approval`, `approved`. Yêu cầu sửa khi đang chờ: `stage design-reopen --reason`, sửa, trình lại. Đổi thiết kế sau khi duyệt: sửa baseline, commit, `stage design-submit` lại; máy khoá tới khi người duyệt bản mới.
+- Tệp bằng chứng là một tệp đã commit theo mẫu `DESIGN-BASELINE.md`, đường dẫn cố định từ lần trình đầu. Chỉ dự án khai `khách` mới trình: `stage design-submit` tạo sổ (từ đó dòng khai dính thành `khách`, ADR-0108), ghi SHA commit và SHA-256 nội dung tệp vào `docs/autopilot/DESIGN.json`.
+- Sổ có ba trạng thái: `none`, `awaiting_approval`, `approved`. Yêu cầu sửa khi đang chờ: `stage design-reopen --reason`, sửa, trình lại. Đổi thiết kế sau khi duyệt (dự án `khách`): sửa baseline, commit, `stage design-submit` lại; máy khoá tới khi người duyệt bản mới.
 - Chỉ người chạy `stage approve --design`, ngoài phiên agent, kể cả khi `stage_approval: agent`. Mở URL, biểu tượng cảm xúc hay im lặng không phải là duyệt.
 - Tệp bằng chứng đổi sau khi trình hoặc duyệt thì khoá lại. Mã giao diện đổi mà baseline không đổi thì cổng duyệt không thấy; phát hiện nằm ở công cụ riêng `drift` (F-157), chưa nối vào cổng.
 
@@ -81,7 +81,7 @@ Tám bước ở phương pháp §2. Điểm bắt buộc về thứ tự: hợp
 | S-013 | Tích hợp đổi bố cục → ghi sai khác, lý do, trình lại khi cần | Hướng dẫn; lệch nguồn so manifest: `drift` (F-157, một phần) |
 | S-014 | Ảnh khớp nhưng bàn phím hỏng → không đạt | Hướng dẫn; mẫu DESIGN-QUALITY-REVIEW tách từng phép |
 | S-015 | Điểm tự chấm cao nhưng người dùng không làm được việc → không đạt | Hướng dẫn; mẫu TASK-TRIAL |
-| S-016 | So sánh lệch đề bài, bề rộng hoặc ngân sách → không kết luận | Đã thực thi (F-158): tiêu chí chốt trước và bộ báo cáo `round2_report.py` |
+| S-016 | So sánh lệch đề bài, bề rộng hoặc ngân sách → không kết luận | Hướng dẫn (F-158): `round2.py prepare` chép cùng đề cho hai nhánh và tiêu chí chốt trước nêu điều kiện so sánh; `round2_report.py` không tự kiểm đề, bề rộng hay ngân sách |
 | S-017 | Task `(design: yes)` khi khai `khách` → bị giữ ở `loop next`, `plan waves`, `loop record` | `tests.test_design_gate` |
 | S-018 | Task `design: no` hoặc không thẻ, hoặc dự án không khai `khách` → không bị giữ | `tests.test_design_gate` |
 | S-019 | Task `(design: prototype)`, kể cả kèm `ui: yes` → chạy và nhận bằng chứng trước khi duyệt | `tests.test_design_gate` |
@@ -109,7 +109,7 @@ Dữ liệu tổng hợp; ảnh và bản ghi thao tác không chứa thông tin
 3. **Đã quyết (D-867):** giả lập ở biên mạng, ngoài `src/`.
 4. **Đã quyết (D-871):** receipt riêng cho prototype (T-5710), không dùng lại và không mở rộng receipt triển khai. Lý do: schema receipt triển khai đóng chặt (`subject` đúng ba khoá `head`, `content`, `digest`; `artifacts` đúng `path`, `sha256`) và là bằng chứng của một lần đẩy lên môi trường kèm smoke, rollback, `served_digest`; prototype không triển khai. Bảng dưới là phép đối chiếu T-5702.
 5. **Đã quyết (D-872):** kiểm lệch mã giao diện (F-157) bằng cách băm tệp nguồn ở `sources`; ảnh chỉ làm bằng chứng cho người xem, không làm cổng, vì kết quả so ảnh khác nhau theo hệ điều hành và trình duyệt.
-6. **Đã quyết:** bộ đề (T-5719), ngân sách (D-869 trần 100 USD, sau đó D-877 trần 85 USD cho vòng 2) và người chấm độc lập (D-874) cho F-158.
+6. **Đã quyết:** bộ đề (T-5719), ngân sách (D-869 trần 100 USD; D-877 ngưỡng dừng cộng dồn 85 USD cho lát 5 và lát 7) và người chấm độc lập (D-874) cho F-158.
 
 ### Đối chiếu trường receipt (T-5702, D-871)
 

@@ -9,7 +9,7 @@ updated: 2026-12-18
 > Một tệp JavaScript không phụ thuộc gói để dựng prototype Design-First nhanh mà vẫn đúng hợp đồng của phương pháp
 > ([§4](../../06-design-ux/design-first-prototype-workflow.md#4-hợp-đồng-của-prototype)): giả lập ở tầng `fetch`,
 > **ngoài cây nguồn phát hành**, mã giao diện chạy nguyên văn. Lý do tồn tại: phép đo vòng 1 cho thấy mỗi lần agent tự viết
-> lại lớp giả lập (190–255 dòng) và để nó lại trong mã sản phẩm. Gói `web-api-ts` có bản riêng của mẫu này
+> lại lớp giả lập (xboss 255 dòng) và để nó lại trong mã sản phẩm, ở cả hai sản phẩm thật được thử. Gói `web-api-ts` có bản riêng của mẫu này
 > (`starter/prototype/`); bộ này dành cho dự án không có gói.
 
 ## Gồm gì
@@ -49,7 +49,10 @@ await import("/src/main.js"); // điểm vào thật, không sửa
 - **Mã phản hồi:** handler đặt mã bằng `json(status, body)`; trả đối tượng thường (kể cả có trường `status`) thì nó là thân
   của phản hồi 200. Mã 204, 205, 304 trả phản hồi không thân. Thay đổi hành vi nhỏ so với bản đầu: trước đây `{status, body}`
   thô được nhận làm phong bì, nay phải bọc bằng `json(...)`. Đầu vào `fetch` là chuỗi, `URL` hoặc `Request` đều được nhận;
-  đường có mã `%` hỏng trả 400. `uninstall()` về đúng `fetch` nó đã bọc, gỡ theo thứ tự nào cũng được.
+  đường có mã `%` hỏng trả 400. `uninstall()` về đúng `fetch` nó đã bọc, gỡ theo thứ tự nào cũng được; nếu có lớp bọc ngoài
+  không thuộc bộ (spy, Sentry) thì lớp đã gỡ chuyển tiếp xuống dưới, không trả dữ liệu giả nữa. Handler có thể `async`.
+  Mã không phải số nguyên 200–599 (sau khi ép số) trả 500 JSON "mã phản hồi giả lập không hợp lệ"; thân `undefined` là `null`.
+  Thân yêu cầu không phải chuỗi (Blob, `Uint8Array`, luồng) được đọc như thân trong `Request`; JSON hỏng vẫn trả 400.
 - **Mỗi trạng thái cần duyệt có một địa chỉ:** `?scenario=empty`, `?scenario=error`, `?scenario=slow`, `?scenario=flaky`;
   không có tham số là `default`. Kịch bản `error` làm yêu cầu đọc đầu tiên lỗi rồi thử lại chạy được.
 - **Khung hợp đồng:** `contractTable(handlers)` in bảng Markdown các tuyến để dán vào `api-contract.md`; mô tả yêu cầu và

@@ -45,14 +45,16 @@ có khách hoặc hợp đồng đòi duyệt (D-870, ADR-0169). Người duyệ
 5. **Kiểm bằng trình duyệt.** Luồng chính, từng trạng thái, bề rộng hẹp và rộng, bàn phím; dùng `/ui-verify`. Phản
    biện tính đại trà theo [tinh chỉnh thị giác §6](visual-refinement.md#6-phản-biện-giao-diện-generic). Phép nào chưa
    chạy thì ghi `Not tested`, không ghi đạt.
-6. **Lập baseline và trình** theo [§5](#5-baseline-trình-và-duyệt).
-7. **Người duyệt quyết định.** Trong lúc chờ, agent làm việc không phụ thuộc thiết kế.
+6. **Lập baseline** theo [§5](#5-baseline-trình-và-duyệt); **trình chỉ khi khai `khách`**. Khai `không` thì commit
+   baseline làm bằng chứng, không chạy `stage design-submit` (lệnh đó tạo sổ và khoá dòng khai thành `khách`, ADR-0108).
+7. **Người duyệt quyết định** (chỉ khi khai `khách`). Trong lúc chờ, agent làm việc không phụ thuộc thiết kế. Khai
+   `không`: tự xem prototype ở hai bề rộng, ghi điều đã xem vào baseline rồi làm tiếp.
 8. **Làm backend và nối thật** theo [§6](#6-sau-khi-duyệt).
 
 ## 3. Khai trong PLAN
 
-Máy chỉ giữ task khi `PROJECT.md` khai `khách`. Khi không khai, các thẻ dưới đây không có tác dụng, nên các đường
-khác ở §1 không bị ảnh hưởng.
+Máy chỉ giữ task khi `PROJECT.md` khai `khách` hoặc sổ `DESIGN.json` đã có. Khi không khai và chưa có sổ, các thẻ dưới
+đây không có tác dụng, nên các đường khác ở §1 không bị ảnh hưởng.
 
 | Thẻ trong ngoặc của dòng task | Dùng cho | Máy làm gì |
 |---|---|---|
@@ -110,11 +112,11 @@ commit và SHA-256 nội dung của đúng tệp này vào `docs/autopilot/DESIG
 
 | Bước | Ai | Lệnh | Ghi chú |
 |---|---|---|---|
-| Trình | Agent | `xt.py stage design-submit --evidence <tệp>` | Cây sạch, tệp đã commit, không symlink. Sau đó commit và đẩy sổ |
+| Trình (chỉ khi khai `khách`) | Agent | `xt.py stage design-submit --evidence <tệp>` | Cây sạch, tệp đã commit, không symlink. Sau đó commit và đẩy sổ. Khai `không` thì không chạy: lệnh tạo sổ và khoá dòng khai thành `khách` |
 | Sửa khi đang chờ | Agent | `xt.py stage design-reopen --reason …`, sửa, commit, trình lại | Chỉ dùng được khi đang chờ duyệt |
 | Duyệt | Người, ngoài phiên agent | `xt.py stage approve --design --sha <SHA> --note …` | Máy từ chối trong phiên agent, kể cả khi `stage_approval: agent` |
 | Kiểm | Ai cũng được | `xt.py stage design-check [--json]` | Exit 0 đã mở, 1 đang khoá, 2 sổ hỏng |
-| Đổi thiết kế sau khi duyệt | Agent | Sửa tệp bằng chứng, commit, `stage design-submit` lại | Khoá lại ngay tới khi người duyệt bản mới |
+| Đổi thiết kế sau khi duyệt (dự án `khách`) | Agent | Sửa tệp bằng chứng, commit, `stage design-submit` lại | Khoá lại ngay tới khi người duyệt bản mới |
 
 Sổ chỉ có ba trạng thái: `none`, `awaiting_approval`, `approved`. Không có trạng thái "từ chối": khi người duyệt yêu
 cầu sửa, họ không chạy lệnh duyệt và ghi nhận xét; agent mở lại, sửa rồi trình lại. Mở URL, bấm biểu tượng cảm xúc
@@ -126,8 +128,9 @@ hay im lặng đều không phải là duyệt. Tệp bằng chứng đổi dù 
   duyệt thiết kế không thay cổng kỹ thuật nào.
 - Thay giả lập nghĩa là chạy server thật; mã giao diện không cần đổi. Kiểm lại luồng trên bản dev thật trước khi trình MVP.
 - Lớp giả lập của prototype không đi vào bản thật. Trước khi hợp nhất vào sản phẩm đang chạy: xoá nó, hoặc chỉ bật bằng
-  cờ tường minh và tắt ở production, và ghi D-NNN nêu lựa chọn. Phép thử trên hai sản phẩm thật cho thấy lớp giả lập
-  bị để lại trong mã sản phẩm (255 và 188 dòng) khi không có quy tắc này.
+  cờ tường minh và tắt ở production, và ghi D-NNN nêu lựa chọn. Phép thử trên hai sản phẩm thật (mỗi sản phẩm một cặp)
+  cho thấy cả hai để lại lớp giả lập trong mã sản phẩm (xboss 255 dòng; dhcb một tệp `_prototype/mockApi.ts`) khi không
+  có quy tắc này.
 - Thay đổi không chạm thiết kế đã duyệt (sửa lỗi, nối API) không cần trình lại. Thay đổi bố cục, luồng hay nội dung
   chính thì cập nhật baseline và trình lại. Ca nằm giữa hai loại: ghi D-NNN nêu vì sao không trình lại.
 
@@ -149,9 +152,10 @@ tự chấm của agent và ảnh chụp không phải là bằng chứng ngư�
   so `sources` trong manifest với cây hiện tại là việc phải chủ động làm.
 - Số đo so sánh có đối chứng với lát dọc UI/API cũ **chưa chứng minh hiệu quả** (báo cáo `docs/ops/DESIGN-FIRST-BENCH.md` của repo khung).
   Vòng 1 (phiên bản mô tả bằng lời giao): sáu cặp chấm mù cho Design-First hơn 3,5/50 điểm sử dụng (p = 0,28), hai cặp trên
-  hai sản phẩm thật cùng chiều (+8, +4), chi phí bản dựng cao hơn 43–71 %. Vòng 2 (đường của khung sau khi nâng năng lực,
-  sáu cặp, tiêu chí chốt trước): hơn 0,67/50 điểm sử dụng và 1,33/25 điểm thị giác, không có ý nghĩa thống kê
-  (p = 0,81 và 0,41); chi phí bản dựng gấp **1,95 lần**, lượt đổi gấp 1,54 lần; chức năng và dấu chân không khác. Không
+  hai sản phẩm thật cùng chiều (+8, +4), chi phí bản dựng cao hơn 43–71 %. Vòng 2 (nhánh B′ dùng phương pháp, bộ giả lập và chế độ gọn của khung nhưng lời giao có hai chỉ dẫn lệch so với
+  đường của khung, xem báo cáo mục 10 hạn chế 6; sáu cặp, tiêu chí chốt trước): hơn 0,67/50 điểm sử dụng và 1,33/25
+  điểm thị giác, không có ý nghĩa thống kê (p = 0,81 và 0,41); chi phí bản dựng gấp **1,95 lần**, lượt đổi gấp 1,54
+  lần; chức năng như nhau, số dòng mã như nhau (×1,03) nhưng B′ dùng 5–7 tệp so với 4 tệp của lát dọc. Không
   nói đường này cho thiết kế tốt hơn hay rẻ hơn. Phép đo không có người duyệt thiết kế nên không đo được lợi ích
   chính của cổng duyệt. Việc đặt làm mặc định là quyết định của chủ khung, không dựa trên số đo hiệu quả.
 - Phản biện tính đại trà là heuristic và có thể báo nhầm; nó đặt câu hỏi, không tự đánh trượt.
@@ -206,8 +210,9 @@ chính cùng các màn con của nó). Ngoài ngưỡng đó, hoặc sản phẩ
 6. **Dừng sớm khi gần trần lượt.** Đến khoảng 80 % trần lượt của agent mà luồng chính chưa chạy, ghi phần còn thiếu vào
    PROGRESS và chuyển task, không nén bước kiểm để kịp.
 
-Chế độ gọn chưa được đo riêng. Vòng 2 đo cả đường của khung (có chế độ gọn) và thấy chi phí vẫn cao hơn lát dọc (bản dựng
-1,95 lần, lượt đổi 1,54 lần), nên không khai chế độ gọn là đủ để hạ chi phí về mức lát dọc.
+Chế độ gọn chưa được đo riêng. Vòng 2 đo nhánh B′ có dùng chế độ gọn (lời giao có lệch, một cặp dùng nó ở đề có 6 API) và thấy
+chi phí vẫn cao hơn lát dọc (bản dựng 1,95 lần, lượt đổi 1,54 lần), nên không khai chế độ gọn là đủ để hạ chi phí về
+mức lát dọc.
 
 ## Nguồn
 

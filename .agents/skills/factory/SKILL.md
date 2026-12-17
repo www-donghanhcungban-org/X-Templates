@@ -25,7 +25,7 @@ Ghi đường đã chọn và lý do vào PLAN hoặc D-NNN. Phương pháp đ�
 | Đường | Khi dùng |
 |---|---|
 | `design_first` | **Mặc định cho mọi việc có giao diện không tầm thường** (ADR-0169, D-876): sản phẩm mới, tính năng thêm màn hoặc luồng, MVP, làm lại lớn, hoặc hợp đồng đòi duyệt thiết kế |
-| `existing_design_system` | Biến thể gọn của `design_first` (chế độ `lite`, phương pháp §10): thêm màn hoặc luồng vào sản phẩm đã có hệ thiết kế, không quá hai API mới, dùng lại token và component |
+| `existing_design_system` | Biến thể gọn của `design_first` (chế độ `lite`, phương pháp §10): thêm màn hoặc luồng vào sản phẩm đã có hệ thiết kế, không quá hai API mới và một luồng, dùng lại token và component |
 | `fast_ui_change` | Sửa lỗi, nhãn, khoảng cách đã rõ phạm vi: sửa trực tiếp, kiểm hồi quy |
 | `non_ui` | API, CLI, thư viện, dữ liệu: không dựng prototype |
 | `uncertain` | Chưa rõ có giao diện hay không: ghi giả định hoặc hỏi một câu thiết yếu |
@@ -36,7 +36,7 @@ Với `design_first`:
 - Trong PLAN: task dựng prototype và baseline gắn `(design: prototype)` để chạy được trước khi duyệt; task backend, API, dữ liệu gắn `(design: yes; sau: <ID-task-prototype>)`; task giao diện làm sau duyệt gắn `(ui: yes)`. Phụ thuộc viết `sau:`; `after:` máy không đọc nên không dùng.
 - Prototype chạy đúng mã giao diện của sản phẩm, giả lập ở biên mạng theo hợp đồng API, chỉ dùng dữ liệu tổng hợp và tự báo mình là prototype. Gói `web-api-ts`: `pnpm prototype` mở `http://127.0.0.1:4173/`, không cần DB; thêm `?scenario=empty|error|slow` để xem từng trạng thái. Sổ ghi chú là màn hình mẫu: thay theo SPEC của sản phẩm trước khi trình.
 - Kiểm bằng `/ui-verify` và bài trình duyệt của dự án (`python tests_e2e/pack_prototype.py --evidence <thư-mục-mới>` ở gói `web-api-ts`). Phép chưa chạy ghi `Not tested`.
-- Lập `docs/design/DESIGN-BASELINE.md` theo `framework/templates/DESIGN-BASELINE.md`, commit cùng ảnh và manifest, chạy `<XT> stage design-submit --evidence docs/design/DESIGN-BASELINE.md`, rồi commit và đẩy sổ. Người duyệt chạy `<XT> stage approve --design --sha <SHA> --note <nhận-xét>` ngoài phiên agent; agent không tự duyệt, kể cả khi `stage_approval: agent`. Kiểm bằng `<XT> stage design-check --json`.
+- Lập `docs/design/DESIGN-BASELINE.md` theo `framework/templates/DESIGN-BASELINE.md`, commit cùng ảnh và manifest làm bằng chứng. **Chỉ khi `PROJECT.md` khai `khách`** mới chạy `<XT> stage design-submit --evidence docs/design/DESIGN-BASELINE.md`, rồi commit và đẩy sổ: lệnh này tạo sổ và từ đó dòng khai dính thành `khách` (ADR-0108), nên dự án khai `không` **không** chạy nó, tự kiểm hai bề rộng rồi làm tiếp. Người duyệt chạy `<XT> stage approve --design --sha <SHA> --note <nhận-xét>` ngoài phiên agent; agent không tự duyệt, kể cả khi `stage_approval: agent`. Kiểm bằng `<XT> stage design-check --json`.
 - Trong lúc chờ, làm việc không phụ thuộc thiết kế hoặc `<XT> loop defer`. Cần sửa khi đang chờ: `<XT> stage design-reopen --reason <lý-do>`, sửa, commit, trình lại. Đổi thiết kế sau khi duyệt: sửa baseline, commit, `design-submit` lại; máy khoá tới khi người duyệt bản mới.
 - Sau duyệt mới làm backend theo hợp đồng. Duyệt thiết kế không thay kiến trúc, mô hình đe doạ, migration hay cổng G5–G7.
 

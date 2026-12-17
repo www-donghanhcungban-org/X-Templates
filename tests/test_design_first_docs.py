@@ -474,6 +474,20 @@ class DefaultRouteTest(unittest.TestCase):
                 self.assertIn("`khách`", flat)
                 self.assertIn("ADR-0108", flat)
 
+    def test_design_submit_is_only_ever_told_for_a_client_declared_project(self) -> None:
+        """Bản rà delta T-5726 (🔴): `stage design-submit` tạo sổ và khoá dòng khai thành `khách` (ADR-0108)."""
+        for path in (*SKILL_COPIES, WORKFLOW, SPEC):
+            flat = " ".join(read(path).split())
+            starts = [m.start() for m in re.finditer(r"stage design-submit", flat)]
+            self.assertTrue(starts, path)
+            for start in starts:
+                with self.subTest(path=path, at=start):
+                    self.assertIn("khách", flat[max(0, start - 260) : start])
+        for path in (*SKILL_COPIES, WORKFLOW):
+            flat = " ".join(read(path).split())
+            with self.subTest(path=path, need="khai không không trình"):
+                self.assertRegex(flat, r"(?i)khai `không`[^.]{0,80}(không chạy|\*\*không\*\* chạy)")
+
     def test_adr_separates_the_default_from_the_effectiveness_claim(self) -> None:
         flat = " ".join(read(ADR_DEFAULT).split())
         self.assertIn("không phải kết luận rằng đường này hiệu quả hơn", flat)
@@ -550,7 +564,7 @@ class RequirementIdsTest(unittest.TestCase):
         assert command is not None
         found = re.findall(r"grep -E\w* '([^']+)'", command.group(1))
         assert len(found) == 2
-        return re.compile(found[0], re.IGNORECASE), re.compile(found[1])
+        return re.compile(found[0]), re.compile(found[1], re.IGNORECASE)
 
     def flagged(self, path: str) -> bool:
         match, exempt = self.check_patterns()
@@ -565,6 +579,12 @@ class RequirementIdsTest(unittest.TestCase):
             "src/mocks/handlers.ts",
             "app/_prototype/mock-api.ts",
             "public/mock-api.js",
+            "src/mockApi.ts",
+            "public/mockApi.js",
+            "src/data/mockData.ts",
+            "src/api/mockServer.ts",
+            "src/api/items.mock.ts",
+            "src/Prototype/Boot.tsx",
         )
         for hit in hits:
             with self.subTest(path=hit):
@@ -578,6 +598,15 @@ class RequirementIdsTest(unittest.TestCase):
             "apps/web/e2e/mocks/server.ts",
             "docs/mock-notes.md",
             "app/api/items/route.ts",
+            "apps/web/prototype/boot.ts",
+            ".github/workflows/prototype.yml",
+            "prototype.config.ts",
+            "test-utils/mocks.ts",
+            "cypress/support/mocks.ts",
+            ".storybook/mocks/handlers.ts",
+            "fixtures/mock-users.json",
+            "Tests/MockHelper.ts",
+            "src/__mocks__/api.ts",
         )
         for miss in misses:
             with self.subTest(path=miss):

@@ -138,8 +138,9 @@ def is_unisolated(rel: Path, server_text: str) -> bool:
     if not MOCK_RE.search(posix):
         return False
     folders = [part for part in rel.parts[:-1] if MOCK_RE.match(part)]
-    named = any(re.search(rf"(?<![\w-]){re.escape(folder)}/", server_text) for folder in folders)
-    return rel.name in server_text or named
+    named = any(re.search(rf"(?<![\w-]){re.escape(folder)}(?:/|['\"`)])", server_text) for folder in folders)
+    stem_named = bool(MOCK_RE.match(rel.stem)) and re.search(rf"(?<![\w-]){re.escape(rel.stem)}(?![\w-])", server_text)
+    return rel.name in server_text or bool(stem_named) or named
 
 
 def diff_counts(before: Path, after: Path, files: list[Path]) -> dict[str, int]:
