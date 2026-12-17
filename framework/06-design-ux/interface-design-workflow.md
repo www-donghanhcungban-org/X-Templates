@@ -58,7 +58,7 @@ Với UI mới hoặc đổi định hướng, tạo 2–3 phương án nhẹ tr
 có ý nghĩa; dùng cùng tác vụ và dữ liệu để so sánh. Một phác thảo/mô tả đủ đi hết luồng có thể đủ;
 chỉ dựng prototype khi nó giải quyết điều chưa chắc. Sửa nhỏ không cần ba bản thiết kế toàn màn.
 
-Chọn một hướng và ghi đánh đổi theo brief. Phản biện thêm tính generic theo [phương pháp tinh chỉnh thị giác](visual-refinement.md#6-phản-biện-giao-diện-generic): nhận diện pattern là tín hiệu để đặt câu hỏi, không phải blacklist; giữ pattern phổ biến khi có lý do theo tác vụ. Dùng các quyết định sau để biến hướng đó thành giao diện:
+Chọn một hướng và ghi đánh đổi theo brief. Với route Design-First có yêu cầu duyệt, dùng `Duyệt thiết kế: khách`, task prototype `(ui: yes)`, task backend `(design: yes; after: <prototype-task>)`; trình `DESIGN-BASELINE.md` qua `stage design-submit`, người duyệt `stage approve --design`, xác minh `stage design-check`. Xem [mẫu baseline](../templates/DESIGN-BASELINE.md). Phản biện thêm tính generic theo [phương pháp tinh chỉnh thị giác](visual-refinement.md#6-phản-biện-giao-diện-generic): nhận diện pattern là tín hiệu để đặt câu hỏi, không phải blacklist; giữ pattern phổ biến khi có lý do theo tác vụ. Dùng các quyết định sau để biến hướng đó thành giao diện:
 
 - **Nội dung làm cấu trúc:** bố trí theo thông tin người dùng phải hiểu và thứ tự ra quyết định.
   Không tự tạo số liệu, lời chứng thực hoặc tuyên bố sản phẩm để lấp bố cục; dữ liệu giả phải được nhận diện.
