@@ -49,11 +49,11 @@ Trong PLAN của route `design_first`:
 3. Dựng frontend tương tác bằng mock adapter và synthetic fixtures. Prototype phải ghi rõ điều gì giả lập, persistence ở đâu và reset thế nào. Không dùng production credentials, production DB, dữ liệu người dùng thật, payment, email/SMS hoặc side effect.
 4. Với starter `web-api-ts`, có thể chạy `pnpm prototype` và mở `http://127.0.0.1:4173/?prototype=1` để xem mẫu frontend-only. Đây là demo sổ ghi chú dùng localStorage và dữ liệu giả, không phải backend/API thật; thay nội dung/luồng theo SPEC sản phẩm, không trình mẫu starter như thiết kế hoàn chỉnh của sản phẩm.
 5. Chạy browser interaction, viewport/responsive, keyboard/focus, loading/empty/error/recovery và `/ui-verify`. Screenshot không thay tương tác; pixel diff không chứng minh usability. Thiếu browser thì ghi Not tested.
-6. Trình URL/lệnh local, SHA, các luồng thử, mock-data notice, screenshots, giới hạn và báo cáo critique. Nếu policy/hợp đồng/chủ dự án yêu cầu duyệt, giữ trạng thái chờ và dừng backend sâu cho tới khi người có thẩm quyền duyệt đúng revision. Im lặng hoặc mở URL không phải approval.
+6. Trình URL/lệnh local, SHA, các luồng thử, mock-data notice, screenshots, giới hạn và báo cáo critique. Với `design_first`, mặc định yêu cầu người duyệt: trình `DESIGN-BASELINE.md` bằng `stage design-submit`, chờ `stage approve --design` và xác minh `stage design-check`. Im lặng hoặc mở URL không phải approval. Chỉ bỏ cổng khi chủ dự án chủ động chọn `Duyệt thiết kế: không` trước khi tạo `DESIGN.json`, ghi D-NNN và không có hợp đồng/policy yêu cầu duyệt.
 7. Sau duyệt, giữ artifact/revision được duyệt và rationale; mọi thay đổi thiết kế có ý nghĩa phải được ghi nhận và trình lại theo policy. Khi tích hợp, thay mock adapter bằng API thật theo contract và kiểm design drift.
 8. Chỉ sau prototype/approval gate áp dụng mới triển khai backend sâu. Vẫn phải hoàn tất architecture, data/API contract, threat model, privacy, migration/rollback và hard gates G4–G7; design approval không thay thế bất kỳ gate kỹ thuật nào.
 
-Cho tới khi các task baseline/approval/backend-unlock của PLAN Design-First được triển khai, không tuyên bố có backend-unlock gate tự động: điều phối viên phải tuân thủ stage approval hiện có và ghi rõ quyết định/giới hạn trong PLAN.
+Không tạo state machine hay approval schema thứ hai. `xt_design` hiện có giữ task `(ui: yes)` và các phụ thuộc bắc cầu trong `loop next`, `plan waves`, `loop record` cho tới khi người duyệt chấp thuận; vì vậy mọi task backend phải khai `after: <ID-task-prototype>`. Đây là dependency gate hiện có, không phải một khóa tự động áp lên mọi task backend độc lập. Nếu backend task không phụ thuộc prototype, sửa PLAN trước khi handoff.
 
 ## Giai đoạn 1 — làm và thử MVP
 
