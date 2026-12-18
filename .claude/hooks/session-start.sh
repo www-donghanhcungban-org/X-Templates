@@ -4,7 +4,8 @@
 # đĩa), git branch/dirty/3 commit, và nhắc đọc AGENTS.md.
 # Tổng additionalContext ≤ 9 800 ký tự: vượt 10 000 thì Claude Code thay cả chuỗi bằng đường dẫn tệp + 2 000 ký tự đầu
 # (AUD-HAR-461), nên khối Autopilot (≤ 2 400)/Git (tên nhánh, repo ≤ 200; log ≤ 1 200)/luật dựng trước, PROGRESS lấy
-# phần ngân sách còn lại theo thứ tự ưu tiên mục (ADR-0125); khối Quyền (perm-check, ≤ 900) chỉ lấy chỗ còn sau cùng.
+# phần ngân sách còn lại theo thứ tự ưu tiên mục (ADR-0125); khối Phiên (session-check, ≤ 1 800) rồi khối Quyền
+# (perm-check, ≤ 900) chỉ lấy chỗ còn sau cùng.
 # Cần python3 (như `utf8_head`, `context_output`); thiếu thì hook không in gì. Chỉ đọc, không đổi gì. Fail-open.
 set -uo pipefail
 . "$(dirname "$0")/_lib.sh"
@@ -102,6 +103,12 @@ perm=""
 if [ -n "${XT:-}" ]; then
   perm="$(printf '%s' "$payload" | py_run "$XT" perm-check --hook 2>/dev/null | utf8_head 2700)" || perm=""
 fi
+# Phiên (SPEC-session-check §2.1, T-5757): chỉ dòng lệch, ≤ 1 800 ký tự (xt_session cắt; 5 400 byte là lưới đỡ). Lệch SPEC
+# có chủ ý: SPEC đặt khối lên đầu, ở đây xếp sau PROGRESS như khối Quyền để giữ ngân sách mục ưu tiên của ADR-0125.
+sess=""
+if [ -n "${XT:-}" ]; then
+  sess="$(printf '%s' "$payload" | py_run "$XT" session-check --hook 2>/dev/null | utf8_head 5400)" || sess=""
+fi
 
 fw="framework"; [ -d "$XT_ROOT/.xtemplates/framework" ] && fw=".xtemplates/framework"
 rest+="Luật vận hành: AGENTS.md ở gốc dự án (Claude Code đã nạp qua CLAUDE.md; agent khác tự đọc); chạy autopilot thì đọc thêm $fw/11-autonomous-loop/README.md. Khi người dùng nhắn \"tiếp tục\": nối tiếp mục Đang làm/Bàn giao ở trên, không hỏi lại điều đã có trong file."
@@ -143,8 +150,10 @@ sys.stdout.buffer.write((head + prog + "\n\n" + rest).encode("utf-8", "replace")
 ' "$rest" 2>/dev/null)" || ctx="$rest"
 fi
 
-if [ -n "$perm" ]; then
-  # Nối khối quyền theo dòng nguyên vẹn vào chỗ còn lại của 9 800 ký tự; không vừa cả tiêu đề và một dòng thì bỏ cả khối.
+for blk in "$sess" "$perm"; do
+  [ -n "$blk" ] || continue
+  # Nối khối phiên rồi khối quyền theo dòng nguyên vẹn vào chỗ còn lại của 9 800 ký tự; không vừa cả tiêu đề và một dòng
+  # thì bỏ cả khối.
   joined="$(python3 -I -S -c '
 import sys
 ctx, perm = sys.argv[1], sys.argv[2]
@@ -154,8 +163,8 @@ for line in perm.split("\n"):
         break
     keep.append(line)
 sys.stdout.buffer.write((ctx + ("\n\n" + "\n".join(keep) if len(keep) > 1 else "")).encode("utf-8", "replace"))
-' "$ctx" "$perm" 2>/dev/null)" && ctx="$joined"
-fi
+' "$ctx" "$blk" 2>/dev/null)" && ctx="$joined"
+done
 
 context_output SessionStart "$ctx"
 exit 0

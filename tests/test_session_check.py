@@ -1,23 +1,31 @@
-"""T-5756 (SPEC-session-check, ADR-0172): `xt_session` — SC-01…SC-04, SC-06 chỉ đọc; payload và môi trường luôn giả.
+"""T-5756, T-5757 (SPEC-session-check, ADR-0172): `xt_session` — SC-01…SC-07, SC-09 chỉ đọc và phần nối vào `xt.py`;
+payload, môi trường, HOME và cảnh báo sandbox luôn giả.
 
-Ca chấp nhận SC-S01 (phiên đúng cấu hình), SC-S02 (model do người dùng chọn), SC-S03 (payload thiếu trường) và SC-S07
-(hồ sơ sai) dùng hồ sơ mẫu và bảng bậc thật của khung.
+Ca chấp nhận SC-S01 (phiên đúng cấu hình), SC-S02 (model do người dùng chọn), SC-S03 (payload thiếu trường), SC-S04
+(settings lệch), SC-S05 (việc chờ lỗi thời) và SC-S07 (hồ sơ sai) dùng hồ sơ mẫu và bảng bậc thật của khung.
 """
 
 from __future__ import annotations
 
+import contextlib
 import copy
+import io
 import json
+import os
+import subprocess
 import sys
 import tempfile
 import threading
+import types
 import unittest
+import unittest.mock
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
+import xt
 import xt_session
 from xt_session import FAIL, OK, UNK, WARN, Ctx, ProfileError, Result
 
@@ -34,6 +42,8 @@ GOOD = {
     "session_title": "X — feat/a",
 }
 YAML = {"merge_autonomy": "L4", "commit_gate": "fast"}
+HOOKS = {h: [] for h in PROFILE_DOC["settings"]["required_hooks"]}
+SETTINGS = {".claude/settings.json": {"env": {"CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "1"}, "hooks": HOOKS}}
 
 
 def ctx(**kw: Any) -> Ctx:
@@ -44,6 +54,12 @@ def ctx(**kw: Any) -> Ctx:
         "repo": "X",
         "branch": "feat/a",
         "xt_yaml": YAML,
+        "settings": SETTINGS,
+        "waiting": [],
+        "sandbox": [],
+        "today": "2026-12-19",
+        "free_tmp": lambda: 0.5,
+        "which": lambda name: None,
     }
     base.update(kw)
     return Ctx(**base)
@@ -58,8 +74,9 @@ def profile(**changes: Any) -> dict[str, Any]:
 class Acceptance(unittest.TestCase):
     def test_s01_all_ok_within_budget(self) -> None:
         results = xt_session.run_all(ctx())
-        self.assertEqual([r.level for r in results], [OK] * 5)
-        self.assertEqual([r.id for r in results], ["SC-01", "SC-02", "SC-03", "SC-04", "SC-06"])
+        self.assertEqual([r.level for r in results], [OK] * 8)
+        ids = ["SC-01", "SC-02", "SC-03", "SC-04", "SC-05", "SC-06", "SC-07", "SC-09"]
+        self.assertEqual([r.id for r in results], ids)
         self.assertLessEqual(len(xt_session.render(results)), xt_session.BUDGET)
         self.assertEqual(xt_session.exit_code(results, strict=True), 0)
 
@@ -80,6 +97,19 @@ class Acceptance(unittest.TestCase):
         self.assertEqual({r.id: r.level for r in results}["SC-03"], UNK)
         self.assertTrue(all(r.fix for r in results if r.level == UNK))
         self.assertEqual(xt_session.exit_code(results, strict=True), 0)
+
+    def test_s04_settings_default_mode(self) -> None:
+        bad = {".claude/settings.json": {**SETTINGS[".claude/settings.json"], "permissions": {"defaultMode": "auto"}}}
+        res = xt_session.sc05(ctx(settings=bad))
+        self.assertEqual((res.level, res.who), (WARN, "A"))
+        self.assertIn(".claude/settings.json: có defaultMode", res.reason)
+        self.assertIn("SESSION-SETUP.md §3", res.fix)
+
+    def test_s05_stale_tmp_full(self) -> None:
+        res = xt_session.sc07(ctx(waiting=[("T-9", "/tmp đầy (ENOSPC) khi chạy cổng")], free_tmp=lambda: 0.4))
+        self.assertEqual((res.level, res.who), (WARN, "H"))  # D-896: gỡ chặn của chính agent là việc của người
+        self.assertIn("T-9: thư mục tạm nay còn 40%", res.reason)
+        self.assertIn('loop resolve --task T-9 --reason "thư mục tạm nay còn 40%"', res.fix)
 
     def test_s07_unknown_key_or_tier(self) -> None:
         with self.assertRaisesRegex(ProfileError, "khoá lạ extra"):
@@ -323,6 +353,274 @@ class Output(unittest.TestCase):
             t.join()
         for i, levels in out.items():
             self.assertEqual(levels[1], WARN if i % 2 else OK)
+
+
+class Sc05(unittest.TestCase):
+    def test_unknown(self) -> None:
+        self.assertEqual(xt_session.sc05(ctx(settings=None)).reason, "chưa đọc settings")
+        res = xt_session.sc05(ctx(settings=None, settings_error="x.json: hỏng"))
+        self.assertEqual((res.level, res.reason), (UNK, "x.json: hỏng"))
+        self.assertEqual(xt_session.sc05(ctx(settings={})).level, UNK)
+
+    def test_gaps(self) -> None:
+        local = {"env": {"CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": 2, "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"}}
+        res = xt_session.sc05(ctx(settings={**SETTINGS, ".claude/settings.local.json": local}))
+        self.assertEqual(res.level, WARN)
+        self.assertIn("settings.local.json: env có CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS", res.reason)
+        self.assertIn("env CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH = 2 ≠ 1", res.reason)  # tệp sau đè tệp trước
+        odd = {"a.json": {"env": "x", "hooks": [], "permissions": [], "defaultMode": "auto"}}
+        res = xt_session.sc05(ctx(settings=odd))
+        self.assertEqual((res.level, res.who), (FAIL, "A"))  # thiếu hook bắt buộc → FAIL (SPEC §2.4)
+        self.assertIn("thiếu hook SessionStart", res.reason)
+        self.assertIn("a.json: có defaultMode", res.reason)
+        self.assertIn("(vắng) ≠ 1", res.reason)
+        self.assertLessEqual(len(res.reason), 300)
+        spec = dict(PROFILE.settings)
+        del spec["forbid_env"]
+        self.assertEqual(xt_session.settings_gaps(SETTINGS, spec), ([], []))
+
+
+class Sc07(unittest.TestCase):
+    def test_levels(self) -> None:
+        self.assertEqual(xt_session.sc07(ctx(waiting=None)).level, UNK)
+        self.assertEqual(xt_session.sc07(ctx()).reason, "0 việc chờ, không việc nào lỗi thời")
+        still = ctx(waiting=[("T-1", "No space left on device"), ("T-2", "chờ chủ cấp khoá")], free_tmp=lambda: 0.05)
+        self.assertEqual(xt_session.sc07(still).level, OK)
+        self.assertEqual(xt_session.sc07(ctx(waiting=[("T-1", "disk full")], free_tmp=lambda: None)).level, OK)
+
+    def test_tool_and_whole_loop(self) -> None:
+        found = {"bwrap": "/usr/bin/bwrap"}
+        rows = [("", "thiếu `bubblewrap` nên sandbox không chạy"), ("T-3", "missing socat"), ("T-4", "thiếu gh")]
+        res = xt_session.sc07(ctx(waiting=rows, which=found.get))
+        self.assertEqual(res.level, WARN)
+        self.assertIn("cả vòng: bubblewrap nay đã có", res.reason)
+        self.assertNotIn("T-3", res.reason)  # socat vẫn thiếu: điều kiện còn đúng
+        self.assertIn('`python3 scripts/xt.py loop unblock --reason "bubblewrap nay đã có"`', res.fix)
+
+    def test_condition_over(self) -> None:
+        c = ctx(free_tmp=lambda: 0.1, which=lambda n: "/bin/" + n)
+        self.assertEqual(xt_session.condition_over("ENOSPC", c), "thư mục tạm nay còn 10%")
+        self.assertEqual(xt_session.condition_over("Đĩa tạm đầy", c), "thư mục tạm nay còn 10%")
+        self.assertEqual(xt_session.condition_over("chưa cài shellcheck", c), "shellcheck nay đã có")
+        self.assertEqual(xt_session.condition_over("thiếu ghost", c), "")
+        self.assertEqual(xt_session.condition_over("", c), "")
+        self.assertEqual(xt_session.reopen_cmd("x", "T" * 90, "w"), f'`x loop resolve --task {"T" * 40} --reason "w"`')
+
+
+class Sc09(unittest.TestCase):
+    MSG = "không thấy sandbox (Claude `sandbox.enabled`) — guard không chặn tiến trình con"
+
+    def accepted(self, *until: str) -> xt_session.Profile:
+        rows = [{"id": "SC-09", "until": u} for u in until] + [{"id": "SC-05", "until": "2099-01-01"}]
+        return xt_session.parse_profile(profile(accepted=rows), TABLE)
+
+    def test_levels(self) -> None:
+        self.assertEqual(xt_session.sc09(ctx(sandbox=None)).level, UNK)
+        self.assertEqual(xt_session.sc09(ctx()).level, OK)
+        bare = xt_session.sc09(ctx(sandbox=[self.MSG]))
+        self.assertEqual((bare.level, bare.who), (WARN, "H"))
+        self.assertEqual(bare.reason, "không thấy sandbox (Claude `sandbox.enabled`)")
+        ok = xt_session.sc09(ctx(sandbox=[self.MSG], profile=self.accepted("2026-12-01", "2026-12-19")))
+        self.assertEqual(
+            (ok.level, ok.reason), (OK, "cảnh báo sandbox đã chấp nhận đến 2026-12-19")
+        )  # hạn tính cả ngày
+        old = xt_session.sc09(ctx(sandbox=[self.MSG], profile=self.accepted("2026-12-18")))
+        self.assertEqual(old.level, WARN)
+        self.assertTrue(old.reason.startswith("chấp nhận hết hạn 2026-12-18: không thấy sandbox"))
+        self.assertIn("accepted[]", old.fix)
+
+    def test_defaults(self) -> None:
+        self.assertRegex(xt_session.today_utc(), r"\A\d{4}-\d{2}-\d{2}\Z")
+        free = xt_session.tmp_free()
+        self.assertTrue(free is None or 0 <= free <= 1)
+        with unittest.mock.patch.object(xt_session.shutil, "disk_usage", side_effect=OSError("x")):
+            self.assertIsNone(xt_session.tmp_free())
+        zero = types.SimpleNamespace(total=0, used=0, free=0)
+        with unittest.mock.patch.object(xt_session.shutil, "disk_usage", return_value=zero):
+            self.assertIsNone(xt_session.tmp_free())
+
+
+class Wiring(unittest.TestCase):
+    """T-5757: `xt.py session-check`, `doctor`, `--hook`; repo tạm, HOME tạm, sandbox của doctor giả (không phụ thuộc máy)."""
+
+    def setUp(self) -> None:
+        self.base = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="xt-sc-")))
+        env = {"HOME": str(self.base), "CLAUDE_PROJECT_DIR": str(self.base), "CLAUDE_EFFORT": "high"}
+        self.enterContext(unittest.mock.patch.dict(os.environ, env))
+        self.enterContext(unittest.mock.patch.object(xt, "_doctor_sandbox", lambda base: []))
+        (self.base / ".claude").mkdir()
+        self.write(".claude/settings.json", SETTINGS[".claude/settings.json"])
+        (self.base / "xt.yaml").write_text("merge_autonomy: L4\n", encoding="utf-8")
+
+    def write(self, rel: str, obj: Any) -> None:
+        (self.base / rel).parent.mkdir(parents=True, exist_ok=True)
+        (self.base / rel).write_text(obj if isinstance(obj, str) else json.dumps(obj), encoding="utf-8")
+
+    def cli(self, *argv: str, stdin: str = "") -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+            unittest.mock.patch.object(sys, "stdin", io.StringIO(stdin)),
+        ):
+            code = xt.main(["session-check", *argv])
+        return code, out.getvalue(), err.getvalue()
+
+    def test_make_ctx_reads_through_core(self) -> None:
+        c = xt_session.make_ctx(xt, self.base)
+        self.assertEqual((c.repo, c.branch, c.xt_yaml), (self.base.name, "", {"merge_autonomy": "L4"}))
+        self.assertEqual(
+            (c.waiting, c.sandbox, c.xt, c.env["CLAUDE_EFFORT"]), ([], [], "python3 scripts/xt.py", "high")
+        )
+        self.assertEqual(list(c.settings or {}), [".claude/settings.json"])
+        self.assertIsNotNone(c.tiers)
+        (self.base / "xt.yaml").unlink()
+        self.assertIsNone(xt_session.make_ctx(xt, self.base, env={}).xt_yaml)
+
+    def test_git_names(self) -> None:
+        git = ["git", "-C", str(self.base), "-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false"]
+        for args in (["init", "-q", "-b", "feat/x"], ["remote", "add", "origin", "git@github.com:o/My-Repo.git/"]):
+            subprocess.run([*git, *args], check=True, capture_output=True)
+        self.assertEqual(xt_session.git_names(xt, self.base), ("My-Repo", "feat/x"))
+
+    def test_read_settings(self) -> None:
+        objs, err = xt_session.read_settings(self.base)
+        self.assertEqual((list(objs or {}), err), ([".claude/settings.json"], ""))
+        self.write(".claude/settings.local.json", "[]")
+        self.assertEqual(
+            xt_session.read_settings(self.base), (None, ".claude/settings.local.json: không phải object JSON")
+        )
+        self.write(".claude/settings.local.json", "{")
+        self.assertEqual(
+            xt_session.read_settings(self.base)[1], ".claude/settings.local.json: không đọc được (JSONDecodeError)"
+        )
+
+    def test_read_waiting(self) -> None:
+        self.assertEqual(xt_session.read_waiting(xt, self.base), [])
+        self.write(".autopilot/state.json", "{")
+        self.assertIsNone(xt_session.read_waiting(xt, self.base))
+        state = {"deferred": {"T-1": {"reason": "/tmp đầy"}, "T-2": "lạ"}, "blocked": True, "blocked_reason": None}
+        self.write(".autopilot/state.json", state)
+        self.assertEqual(xt_session.read_waiting(xt, self.base), [("T-1", "/tmp đầy"), ("T-2", ""), ("", "")])
+        self.assertEqual(xt_session.waiting_of({"deferred": []}), [])
+
+    def test_profile_override_and_broken_tiers(self) -> None:
+        self.assertEqual(xt_session.profile_path(xt, self.base), HARNESS / "session-profile.json")
+        self.write(".claude/session-profile.json", profile(accepted=[{"id": "SC-09", "until": "2099-01-01"}]))
+        self.assertEqual(xt_session.load_profile(xt, self.base)[0].accepted[0]["until"], "2099-01-01")
+        with unittest.mock.patch.object(xt_session.xt_tiers, "table_path", lambda _: self.base / "vắng.json"):
+            prof, tiers = xt_session.load_profile(xt, self.base)
+        self.assertIsNone(tiers)
+        self.assertEqual(prof.recommended, ("top-2",))
+
+    def test_template_follows_running_xt_and_partial_install(self) -> None:
+        # Mẫu tìm cạnh `SCRIPT_DIR` của xt.py đang chạy, không theo `__file__` của mô-đun đã nạp (bộ cài khác cùng tiến
+        # trình); bộ cài thiếu mẫu → doctor im, lệnh exit 2 nêu tệp.
+        other = self.base / "khác" / "scripts"
+        with unittest.mock.patch.object(xt, "SCRIPT_DIR", other):
+            self.assertEqual(
+                xt_session.profile_path(xt, self.base), other.parent.joinpath(*xt_session.PROFILE_TEMPLATE)
+            )
+            self.assertEqual(xt_session.doctor(xt, self.base), [])
+            args = types.SimpleNamespace(explain=None, hook=False, payload=None, json=False, strict=False)
+            err_buf = io.StringIO()
+            with contextlib.redirect_stderr(err_buf):
+                code = xt_session.command(xt, args)
+            err = err_buf.getvalue()
+        self.assertEqual(code, 2)
+        self.assertIn("session-profile.json: không đọc được (FileNotFoundError)", err)
+
+    def test_cli_table_json_strict(self) -> None:
+        code, out, err = self.cli()
+        self.assertEqual((code, err), (0, ""))
+        self.assertTrue(out.startswith("===== Session check =====\nSC-01 UNK [H]"))
+        self.assertIn("SC-05 OK [A]", out)
+        code, out, _ = self.cli("--json", "--strict")
+        doc = json.loads(out)
+        self.assertEqual((code, doc["unk"]), (0, 3))
+        self.assertEqual([r["id"] for r in doc["results"]], list(xt_session.CHECKS))
+        self.write(".claude/settings.json", {})
+        self.assertEqual(self.cli("--strict")[0], 1)  # SC-05 FAIL: thiếu hook bắt buộc
+        self.assertEqual(self.cli()[0], 0)
+
+    def test_cli_payload_file(self) -> None:
+        self.write("p.json", {"permission_mode": "default"})
+        code, out, _ = self.cli("--payload", str(self.base / "p.json"))
+        self.assertEqual(code, 0)
+        self.assertIn("SC-03 WARN [H] chế độ default", out)
+        code, out, err = self.cli("--payload", str(self.base / "vắng.json"))
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("--payload: không mở được (FileNotFoundError)", err)
+
+    def test_cli_bad_profile(self) -> None:
+        self.write(".claude/session-profile.json", profile(extra=1))
+        code, out, err = self.cli()
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("khoá lạ extra", err)
+        self.assertEqual(self.cli("--hook", stdin="{}")[:2], (0, ""))  # hook fail-open, không in khối đoán mò
+        found = xt_session.doctor(xt, self.base)
+        self.assertEqual([(f.code, f.level) for f in found], [("session", "warn")])
+        self.assertIn("session-profile.json sai: hồ sơ: khoá lạ extra", found[0].msg)
+
+    def test_hook(self) -> None:
+        code, out, err = self.cli("--hook", stdin='{"permission_mode": "default", "model": "sonnet"}')
+        self.assertEqual((code, err), (0, ""))
+        lines = out.splitlines()
+        self.assertEqual(lines[0], "===== Session check (`python3 scripts/xt.py session-check`) =====")
+        self.assertTrue(lines[1].startswith("SC-03 WARN"))  # WARN trước UNK
+        self.assertTrue(lines[-1].startswith("SC-04 UNK"))
+        self.assertNotIn(" OK ", out)
+        payload = {"permission_mode": "auto", "model": "sonnet", "session_title": f"{self.base.name} — x"}
+        with unittest.mock.patch.object(xt_session, "git_names", lambda core, base: (self.base.name, "x")):
+            self.assertEqual(self.cli("--hook", stdin=json.dumps(payload))[:2], (0, ""))  # không lệch → không in
+
+    def test_hook_text_budget(self) -> None:
+        self.assertEqual(xt_session.hook_text([Result("SC-01", OK, "H", "x")], "x"), "")
+        many = [Result("SC-01", UNK, "H", "u" * 300)] * 3 + [Result("SC-05", FAIL, "A", "f" * 300)] * 6
+        text = xt_session.hook_text(many, "python3 x.py")
+        self.assertLessEqual(len(text), xt_session.BUDGET)
+        self.assertEqual(text.count("SC-05 FAIL"), 5)
+        self.assertNotIn("SC-01", text)
+
+    def test_payload_and_explain(self) -> None:
+        broken = unittest.mock.Mock()
+        broken.read.side_effect = OSError("đóng")
+        self.assertEqual(xt_session.read_payload(broken), {})
+        for raw in ("", "{", "[1]"):
+            self.assertEqual(xt_session.read_payload(io.StringIO(raw)), {}, raw)
+        code, out, _ = self.cli("--explain", "SC-07")
+        self.assertEqual(code, 0)
+        self.assertTrue(out.startswith("SC-07: Việc chờ"))
+        code, out, err = self.cli("--explain", "SC-08")
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("ID lạ: SC-08", err)
+
+    def test_doctor_warn_only(self) -> None:
+        self.assertEqual(xt_session.doctor(xt, self.base), [])
+        self.write(".claude/settings.json", {"permissions": {"defaultMode": "auto"}})
+        found = xt_session.doctor(xt, self.base)
+        self.assertEqual([(f.code, f.level) for f in found], [("session", "warn")])
+        self.assertTrue(found[0].msg.startswith("SC-05 FAIL [A] thiếu hook"))
+        self.assertIn("session", [f.code for f in xt.doctor_findings(self.base, ROOT / "framework", deep=False)])
+        with unittest.mock.patch.object(xt, "_sibling_imports", side_effect=[None]):
+            self.assertEqual(xt._doctor_perm(self.base, "xt_session"), [])
+
+    def test_parser_needs_module(self) -> None:
+        def names() -> set[str]:
+            sub = next(a for a in xt.build_parser()._actions if isinstance(a, xt.argparse._SubParsersAction))
+            return set(sub.choices)
+
+        self.assertIn("session-check", names())
+        real = xt.sibling_exists
+        with unittest.mock.patch.object(xt, "sibling_exists", lambda n: n != "xt_session.py" and real(n)):
+            self.assertNotIn("session-check", names())
+
+    def test_read_only(self) -> None:
+        before = sorted(p.relative_to(self.base) for p in self.base.rglob("*"))
+        self.cli()
+        self.cli("--hook", stdin="{}")
+        xt_session.doctor(xt, self.base)
+        self.assertEqual(sorted(p.relative_to(self.base) for p in self.base.rglob("*")), before)
 
 
 if __name__ == "__main__":

@@ -41,9 +41,17 @@ Phiên mới không tự biết nó có đúng cấu hình đã chốt không: c
 
 ## Hệ quả và đường lùi
 
-- Chưa có lệnh hay hook nào gọi mô-đun. `xt.py session-check`, `--explain`, ghép SessionStart và `doctor` là T-5757.
-- Lời văn `LOOP-ORCH-019` (Opus → Sonnet) và hàng chọn model ở SPEC còn lệch nhau; ADR này không sửa luật đó.
+- Chưa có lệnh hay hook nào gọi mô-đun. `xt.py session-check`, `--explain`, ghép SessionStart và `doctor` là T-5757 (đã làm, xem cập nhật bên dưới).
+- Lời văn `LOOP-ORCH-019` (Opus → Sonnet) và hàng chọn model ở SPEC còn lệch nhau; ADR này không sửa luật đó (T-5757 đã sửa, xem bên dưới).
 - Lùi: xoá `scripts/xt_session.py` và test, bỏ một dòng ở `install.py`, `xt_pack.py` và lệnh `typecheck`. Không có cấu hình phải khôi phục.
+- **Cập nhật 2026-12-19 (T-5757), ghi điều đã làm, không đổi quyết định trên:**
+  - Đã nối: `xt.py session-check [--json] [--strict] [--payload FILE] [--explain SC-ID] [--hook]`; `doctor` chạy SC-05, SC-06, SC-07 (mức `warn`, không đổi exit — như D-895); SessionStart in dòng lệch (`FAIL`, `WARN` rồi `UNK`) ≤ 1 800 ký tự. Phần nối (`make_ctx`) đọc mọi dữ kiện bằng hàm của `xt.py` (`_xt_keys`, `read_state`, `_git`, `_doctor_sandbox`, `xt_cmd`); các hàm kiểm vẫn không đọc gì.
+  - Khối phiên của SessionStart xếp **sau** PROGRESS, trước khối quyền, chỉ lấy chỗ còn trong 9 800 ký tự theo dòng nguyên. Lệch SPEC §2.1 ("lên đầu") để giữ ngân sách mục ưu tiên của ADR-0125, cùng cách D-895 làm với khối quyền.
+  - SC-05 đọc `.claude/settings.json` rồi `.claude/settings.local.json` (tệp sau đè `env`); thiếu hook bắt buộc là `FAIL`, `env` lệch, khoá cấm (ở gốc hoặc `permissions`) và biến cấm là `WARN`. Hồ sơ schema 1 không có khoá cho "`ask` không rỗng" của SPEC; PC-02 (ADR-0171) đã kiểm điều đó.
+  - SC-07 đọc state như `loop status` (`read_state`): việc `deferred` và cờ `blocked` cả vòng. Lý do kiểm máy được: `/tmp` hoặc đĩa đầy (nay còn ≥ 10 %, ngưỡng PC-08) và thiếu `socat`/`bwrap`/`shellcheck`/`gh` (nay có trên PATH). Lệnh gợi ý là `loop resolve --task <ID> --reason …` cho việc chờ, `loop unblock --reason …` cho cả vòng; người sửa là `H` (D-896): gỡ việc chờ hay cờ chặn của chính agent là tự nới giám sát. Hai điểm lệch SPEC: SPEC ghi người sửa `A`, và lệnh `loop unblock --task` mà SPEC nêu không tồn tại.
+  - SC-09 dùng `accepted[]` như đã chốt ở quyết định 3 (`{id: "SC-09", until, reason?}`), không đổi định dạng. Hạn tính cả ngày `until` theo ngày UTC. Hết hạn hoặc chưa chấp nhận là `WARN`, người sửa `H`.
+  - Hồ sơ đọc ở `.claude/session-profile.json` của dự án nếu có, vắng thì dùng mẫu của khung. SPEC §2.6 chỉ nói "copy rồi chỉnh" mà không nêu chỗ đặt.
+  - `LOOP-ORCH-019` đã sửa theo hàng "Chọn model" của SPEC: phiên chính là model người dùng chọn, khung khuyến nghị `top-2`, không ép.
 
 ## Xác nhận
 

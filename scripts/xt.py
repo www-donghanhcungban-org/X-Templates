@@ -6286,10 +6286,10 @@ def _doctor_claude_version(base: Path) -> List[Finding]:
     return [Finding("runtime", "warn", msg)]
 
 
-def _doctor_perm(base: Path) -> List[Finding]:
-    """Nhóm `perm` (SPEC-perm-check §3.1, T-5755): mã ở `xt_perm`; bộ cài thiếu nó hay mô-đun `xt_*` nó cần → bỏ qua."""
+def _doctor_perm(base: Path, name: str = "xt_perm") -> List[Finding]:
+    """Nhóm `perm` (SPEC-perm-check §3.1, T-5755) và `session` (`xt_session`, T-5757): bộ cài thiếu mô-đun → bỏ qua."""
     try:
-        mod = _sibling_imports("xt_perm")
+        mod = _sibling_imports(name)
     except ModuleNotFoundError as exc:  # AUD-HAR-736: cài dở không làm `doctor`/`loop init` văng lỗi
         if not (exc.name or "").startswith("xt_"):
             raise
@@ -6306,7 +6306,7 @@ def doctor_findings(base: Path, fw: Path, deep: bool = True, offline: bool = Fal
     out += _doctor_docs(base, fw) + _doctor_xt_yaml(base, fw) + _doctor_gate_floor(base) + _doctor_gitignore(base)
     out += _doctor_state(base) + _doctor_legacy(base) + _doctor_git(base) + _doctor_merge(base) + _doctor_memory(base)
     out += _doctor_orchestration(base) + _doctor_sandbox(base)
-    out += _doctor_perm(base)
+    out += _doctor_perm(base) + _doctor_perm(base, "xt_session")
     for mod in ("xt_merge_actor", "xt_automode"):  # ADR-0130, D-723; thiếu → bỏ qua như `_denials()` (AUD-HAR-736)
         out += getattr(_sibling_imports(mod), "doctor", lambda *_: [])(sys.modules[__name__], base)
     if deep:
@@ -22670,6 +22670,13 @@ def _add_perm_check(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") 
         pqc.add_argument("--level", choices=[f"L{n}" for n in range(5)])
         pqc.add_argument("--explain", metavar="PC-ID")
         pqc.set_defaults(fn=lambda args: _sibling_imports("xt_perm").command(sys.modules[__name__], args))
+    if sibling_exists("xt_session.py"):  # SPEC-session-check §2.1, ADR-0172, T-5757: mã ở `xt_session`, đây chỉ là móc
+        psc = sub.add_parser("session-check", help="đối chiếu cấu hình phiên với session-profile.json (chỉ đọc)")
+        for flag in ("--json", "--strict", "--hook"):
+            psc.add_argument(flag, action="store_true")
+        psc.add_argument("--payload", metavar="FILE")
+        psc.add_argument("--explain", metavar="SC-ID")
+        psc.set_defaults(fn=lambda args: _sibling_imports("xt_session").command(sys.modules[__name__], args))
 
 
 def _add_perf_trial(ppsub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
