@@ -2989,3 +2989,10 @@
 - Chọn: Không chạy, đóng CE-07 bằng defer và sửa PROGRESS cho đúng sự thật
 - Lý do (tiêu chí chất lượng cuối): Chủ dự án chọn không chạy (2026-12-18). Đúng và an toàn: D-849 chỉ cấp ngân sách, không có bộ chạy thật; PROGRESS nói quá khi viết cứ chạy. Không tiêu USD; pilot D-811 luôn kết luận chưa đủ dữ kiện nên giá trị thấp so với công dựng.
 - Đường lùi: Mở lại bằng quyết định mới: dựng đường chạy thật ở paired_bench (thay REAL_RUN), manifest chủ duyệt, trần D-849 (150, tuyệt đối 200 USD); T-5511 và T-5425 chờ số thật
+
+### D-890 · 2026-12-18T08:12:01+00:00 · Cắt bản 3.45.0 (toàn bộ [Unreleased]: #1292, #1297, #1298) ngay hay chờ đo mười cặp sản phẩm thật và starter native?
+
+- Phương án: (1) Cắt 3.45.0 ngay, GO-NO-GO khai rõ chưa chứng minh hiệu quả đa nền tảng, native chỉ có hướng dẫn · (2) Chờ starter native và đo mười cặp thật rồi mới cắt
+- Chọn: Cắt 3.45.0 ngay, GO-NO-GO khai rõ chưa chứng minh hiệu quả đa nền tảng, native chỉ có hướng dẫn
+- Lý do (tiêu chí chất lượng cuối): Chủ yêu cầu làm hết phần Unreleased (2026-12-18). Đúng và an toàn: rà độc lập delta #1292 không có đỏ, một cam đã sửa ở #1298, hai xanh mở có chủ và hạn; lời khai không nói quá. Đổi hành vi dự án đích (starter, check --digest) nên cắt bản sớm theo AGENTS §7. Chờ native/đo thật cần ngân sách và thiết kế chưa duyệt.
+- Đường lùi: Gỡ thẻ v3.45.0 và release; hoàn nguyên VERSION/CHANGELOG bằng PR; dự án đích giữ 3.44.0 (3.43.0 phát hành trước vẫn dùng được)
