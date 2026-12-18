@@ -75,7 +75,18 @@ Cấu hình mẫu (thêm vào `.claude/settings.json`; chỉ bật sau khi cài 
 Điều kiện bật (T-5286): (1) người chạy `sudo apt-get install socat` (agent không có `sudo`); (2) thử trong một phiên: `git`, `gh`, `python3` trong venv, `dev-task.sh gate-fast`, `merge-watch` đều chạy trong sandbox, nếu lệnh nào hỏng thì ghi vào `excludedCommands` với mẫu hẹp kèm lý do; (3) sau đó đặt `failIfUnavailable: true`.
 Chưa xác minh: Python venv, `gh` đọc `~/.config/gh`, thứ tự PreToolUse hook với bộ phân loại Auto. `github.com` trong allowlist là mở rộng cần thiết cho `git push`/`gh` và có rủi ro domain fronting; guard vẫn chặn push nguy hiểm.
 
-## 6. Tự chủ ở L4
+## 6. Quyền L4 (`perm-check`)
+Hợp đồng máy: [SPEC-perm-check](../specs/SPEC-perm-check.md) (D-754, [ADR-0171](../adr/0171-perm-check-read-only.md)). Lệnh chỉ đọc, không cấp quyền.
+- **Đầu phiên** (cùng lúc với §1): chạy `python3 scripts/xt.py perm-check --fix-plan`; ở dự án đích dùng `python3 .xtemplates/scripts/xt.py`.
+  SessionStart và `doctor` đã in sẵn dòng lệch của các kiểm cục bộ (không gọi mạng); `gh`, secret và ruleset (PC-03…PC-05) chỉ chạy ở lệnh này.
+- **Khối "Agent tự sửa"**: sửa bằng Edit/Write, nêu lý do trong commit.
+- **Khối "Chủ chạy"**: gộp thành **một** đoạn báo người (như §4), rồi làm tiếp việc không phụ thuộc. Script cài do chủ gõ
+  (`! scripts/xt-perm-setup.sh`, dự án đích `.xtemplates/scripts/xt-perm-setup.sh`), mặc định chỉ in kế hoạch; agent không chạy `--apply`.
+- Việc phụ thuộc quyền còn thiếu: `loop defer --task <ID> --reason "perm: <PC-ID>"`, không `loop block` cả vòng.
+- Một kiểm cụ thể: `perm-check --explain PC-NN`. `--strict` cho exit 1 khi có `FAIL` (mặc định luôn 0).
+- Bị bộ phân loại chặn (PC-07) là kết luận: không thử lệnh khác cho cùng hiệu ứng.
+
+## 7. Tự chủ ở L4
 Còn việc tự làm được thì làm tiếp, không dừng sau một việc. Điểm quyết định tự duyệt ghi `loop decide` (ADR-0008). Điểm dừng bắt buộc
 (tiền thật, dữ liệu người dùng thật, khoá thật) vẫn `loop defer`; nhà của chúng là
 [`stop-points-and-escalation.md`](../../framework/11-autonomous-loop/stop-points-and-escalation.md).

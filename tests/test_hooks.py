@@ -1127,6 +1127,24 @@ class SessionStartUtf8Test(unittest.TestCase):
         self.assertIn("# P\n## Đang làm\n- dở\n", ctx)
         self.assertNotIn("\r", ctx)
 
+    def test_session_start_perm_block_only_takes_room_left(self):
+        # T-5755: khối Quyền xếp sau PROGRESS, chỉ lấy chỗ còn trong 9 800 theo dòng nguyên vẹn (không lấn ngân sách
+        # ADR-0125); ca xấu nhất (`test_session_start_worst_case_keeps_priority_sections`) thì bỏ cả khối.
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        rows = ["===== Quyền (perm-check) ====="] + [f"L{i:03d}" + "x" * 95 for i in range(40)]
+        (tmp / "scripts").mkdir()
+        printed = "\n".join(rows)
+        (tmp / "scripts" / "xt.py").write_text(f"def main():\n    print({printed!r})\n    return 0\n", encoding="utf-8")
+        (tmp / "PROGRESS.md").write_text("# PROGRESS\n## Đang làm\n" + "a" * 7500 + "\n", encoding="utf-8")
+        ctx = self._session_ctx(tmp)
+        self.assertLessEqual(len(ctx), 9800)
+        self.assertIn("a" * 7500, ctx)  # PROGRESS còn nguyên
+        block = ctx.split("\n\n===== Quyền (perm-check) =====\n", 1)[1].split("\n")
+        self.assertTrue(0 < len(block) < 27, len(block))  # utf8_head giữ ≤ 27 dòng; chỗ trống chỉ đủ một phần
+        self.assertEqual(block, rows[1 : len(block) + 1])  # dòng nguyên vẹn, đúng thứ tự, khối ở cuối
+        (tmp / "PROGRESS.md").write_text("# PROGRESS\n## Đang làm\n" + "a" * 9600 + "\n", encoding="utf-8")
+        self.assertNotIn("Quyền", self._session_ctx(tmp))  # PROGRESS cắt đúng trần: không còn chỗ → bỏ cả khối
+
     def _session_ctx(self, tmp: Path) -> str:
         # AUD-TEST-147: GIT_CEILING_DIRECTORIES chặn git tìm repo ở thư mục cha của TMPDIR (khối Git dài làm ctx chạm trần).
         r = subprocess.run(
@@ -3972,6 +3990,37 @@ class StopAndSessionTest(unittest.TestCase):
         self.assertIn('Tên phiên: "My-Repo — feat/dat-ten-phien" — đặt ngay', ctx())
         subprocess.run([*git, "remote", "set-url", "origin", "git@github.com:o/other"], check=True)
         self.assertIn('Tên phiên: "other — feat/dat-ten-phien"', ctx())
+
+    def test_session_start_perm_block(self):
+        # T-5755 (SPEC-perm-check §3.1): SessionStart in dòng lệch của kiểm quyền cục bộ (payload ở stdin), ≤ 900 ký tự;
+        # không lệch → không có khối; dự án đích trỏ `.xtemplates/scripts/xt.py`. HOME tạm: không đọc ~/.claude thật.
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (tmp / ".claude").mkdir()
+        shutil.copy(ROOT / ".claude" / "settings.json", tmp / ".claude" / "settings.json")
+        (tmp / "scripts").symlink_to(ROOT / "scripts", target_is_directory=True)
+        home = {"HOME": str(tmp)}
+
+        def ctx(mode: str) -> str:
+            code, out, _ = run_hook(
+                "session-start.sh", {"hook_event_name": "SessionStart", "permission_mode": mode}, tmp, home
+            )
+            self.assertEqual(code, 0)
+            return json.loads(out)["hookSpecificOutput"]["additionalContext"]
+
+        self.assertNotIn("===== Quyền (perm-check) =====", ctx("auto"))
+        (tmp / ".claude" / "settings.json").write_text('{"permissions": {"defaultMode": "auto"}}', encoding="utf-8")
+        text = ctx("default")
+        block = text.split("===== Quyền (perm-check) =====\n", 1)[1].split("\n\n", 1)[0]
+        self.assertIn("PC-01 WARN [H]: chế độ default", block)
+        self.assertIn("PC-02 FAIL [A]:", block)
+        self.assertIn("`python3 scripts/xt.py perm-check --fix-plan`", block)
+        self.assertNotIn("PC-03", block)  # kiểm gọi mạng không chạy ở SessionStart
+        self.assertLessEqual(len(block) + len("===== Quyền (perm-check) =====\n"), 900)
+        self.assertIn("Luật vận hành", text)
+        (tmp / "scripts").unlink()
+        (tmp / ".xtemplates").mkdir()
+        (tmp / ".xtemplates" / "scripts").symlink_to(ROOT / "scripts", target_is_directory=True)
+        self.assertIn("`python3 .xtemplates/scripts/xt.py perm-check --fix-plan`", ctx("default"))
 
     def test_auto_format_noop(self):
         code, out, _ = run_hook("auto-format.sh", {"tool_input": {"file_path": str(ROOT / "README.md")}})

@@ -3024,3 +3024,10 @@
 - Chọn: A: sửa thêm tests/fixtures/simulation/canary_schedules.json và tests/test_deploy_simulation.py để đóng G2 cùng commit, giữ tick T-5258
 - Lý do (tiêu chí chất lượng cuối): Tripwire đúng ý: tick T-5258 thì gap G2 phải đóng. B để sổ và bằng chứng lệch nhau một PR và thêm một vòng CI; A cùng khuôn với D-892, nhỏ và có test. Ghi nợ cho audit cuối đợt: change_failure đang coi biên nhận rollback_failed của halt_failed là phát hành đạt (nên tính là hỏng), và deploy rollback khi lùi canary không ghi by.
 - Đường lùi: Revert commit T-5751 và trả hai tệp tripwire về trạng thái cũ
+
+### D-895 · 2026-12-18T16:16:22+00:00 · T-5755: hai chỗ lệch SPEC: (1) khối perm ở SessionStart bị bỏ khi ca xấu nhất của ADR-0125; (2) doctor/SessionStart chỉ chạy kiểm cục bộ và doctor báo FAIL ở mức warn
+
+- Phương án: (1) Giữ cách executor chọn: perm sau PROGRESS, chỉ lấy chỗ còn lại; doctor warn, không đổi exit code; PC-03…PC-05 chỉ ở perm-check · (2) Hạ trần Autopilot 2400 xuống ~1500 để dành chỗ cho perm (đổi ADR-0125 và test ACC-120); doctor FAIL thành error
+- Chọn: Giữ cách executor chọn: perm sau PROGRESS, chỉ lấy chỗ còn lại; doctor warn, không đổi exit code; PC-03…PC-05 chỉ ở perm-check
+- Lý do (tiêu chí chất lượng cuối): (1) Bảo đảm của ADR-0125 (PROGRESS ưu tiên) thắng một dòng cảnh báo; perm-check và doctor vẫn báo đủ khi gõ tay, và hạ trần Autopilot đổi hợp đồng đã chốt cho mọi dự án. (2) PC-03…PC-05 gọi gh tới 30 giây trong hook chỉ có 20 giây nên không thể ở SessionStart; doctor chuyển FAIL thành error sẽ làm doctor thoát 1 ở mọi dự án đang lệch, đổi hành vi hiện có ngoài phạm vi. Cả hai giữ đường lùi: gỡ nhánh gọi doctor/session-start.sh.
+- Đường lùi: Gỡ nhánh gọi perm-check ở doctor và session-start.sh; giữ lệnh xt.py perm-check
