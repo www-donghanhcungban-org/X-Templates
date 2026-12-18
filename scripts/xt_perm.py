@@ -48,6 +48,7 @@ TMP_MIN_FREE = 0.10
 PY_MIN = (3, 13)
 SANDBOX_TOOLS = ("socat", "bwrap")
 FIX_REFRESH = "gh auth refresh -s repo,workflow"
+SETUP = "scripts/xt-perm-setup.sh"  # script chủ chạy (SPEC §3.3); dự án đích: `.xtemplates/scripts/…`
 PLAN = "docs/autopilot/PLAN.md"
 DENIAL_WINDOW = datetime.timedelta(hours=24)
 DENIAL_FIX = (
@@ -439,7 +440,10 @@ def pc05(ctx: Ctx) -> Result:
     if ctx.level >= 3 and not strict:
         gaps.append(f"L{ctx.level} cần strict up-to-date")
     if gaps:
-        fix = f"chủ (admin) áp {RULESET}: `gh api --method PUT repos/{slug}/rulesets/<id> --input {RULESET}`"
+        fix = (
+            f"chủ (admin) áp {RULESET} bằng `{SETUP} --apply` (cập nhật ruleset cùng tên hoặc tạo mới); "
+            f"repo chưa có ruleset nào: `gh api --method POST repos/{slug}/rulesets --input {RULESET}`"
+        )
         return Result("PC-05", FAIL, "H", "; ".join(gaps), fix)
     return Result("PC-05", OK, "H", f"nhánh {branch}: {len(names)} check bắt buộc" + (", strict" if strict else ""))
 
@@ -611,3 +615,52 @@ CHECKS: dict[str, Callable[[Ctx], Result]] = {
 def run_all(ctx: Ctx) -> list[Result]:
     """Chạy mọi kiểm theo thứ tự ID; kiểm này đọc lỗi không chặn kiểm khác (S-902, S-907)."""
     return [check(ctx) for check in CHECKS.values()]
+
+
+# --fix-plan — kế hoạch sửa gom theo người làm (SPEC §3.1, S-911). Chỉ in; không bao giờ có dòng `autoMode.allow` (D-754).
+
+FORBIDDEN = "autoMode.allow"
+PROGRAMS = ("gh", "claude", "sudo", "df", "python3", SETUP)  # đầu lời sửa là một trong số này → dòng lệnh chạy được
+AGENT_ONLY = ("python3",)  # lệnh agent tự chạy: không đưa vào khối Chủ chạy của kiểm `A+H`
+AGENT_HEAD = "## Agent tự sửa (Edit/Write, nêu lý do trong commit)"
+OWNER_HEAD = "## Chủ chạy (mỗi dòng một lệnh; dòng `#` là ghi chú hoặc việc làm tay)"
+
+
+def one_line(text: str) -> str:
+    return " ".join(text.split())
+
+
+def commands(fix: str) -> tuple[list[str], list[str]]:
+    """(lệnh, việc tay) từ lời sửa: mỗi phần (tách `; ` như `merge`) và mỗi đoạn trong `…` bắt đầu bằng chương trình
+    ở `PROGRAMS` là một lệnh; phần không có lệnh nào là việc làm tay."""
+    cmds: list[str] = []
+    notes: list[str] = []
+    for part in fix.split("; "):
+        whole = [part.strip()] if is_command(part) else []
+        found = whole or [c.strip() for c in part.split("`")[1::2] if is_command(c)]
+        cmds.extend(found)
+        if not found and part.strip():
+            notes.append(one_line(part))
+    return cmds, notes
+
+
+def is_command(text: str) -> bool:
+    return text.strip().split(" ", 1)[0] in PROGRAMS
+
+
+def owner_lines(r: Result) -> list[str]:
+    cmds, notes = commands(r.fix)
+    if r.who != "H":
+        cmds = [c for c in cmds if c.split(" ", 1)[0] not in AGENT_ONLY]
+    return [f"# {r.id} {r.level}: {one_line(r.reason)}", *(f"# việc tay: {n}" for n in notes), *cmds]
+
+
+def fix_plan(results: Sequence[Result]) -> str:
+    """Kế hoạch sửa từ kết quả PC-xx (mọi mức khác OK): khối Agent (`A`, `A+H`) và khối Chủ (`H`, `A+H`)."""
+    todo = [r for r in results if r.level != OK]
+    agent = [f"- {r.id} {r.level}: {one_line(r.reason)} → {one_line(r.fix)}" for r in todo if "A" in r.who]
+    owner = [ln for r in todo if "H" in r.who for ln in owner_lines(r)]
+    agent = [ln for ln in agent if FORBIDDEN not in ln] or ["(không có)"]
+    owner = [ln for ln in owner if FORBIDDEN not in ln] or ["(không có)"]
+    head = "Kế hoạch sửa quyền (perm-check --fix-plan): chỉ in, không đổi gì."
+    return "\n".join([head, "", AGENT_HEAD, *agent, "", OWNER_HEAD, *owner]) + "\n"
