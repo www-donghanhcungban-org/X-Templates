@@ -8,10 +8,12 @@
 //   client cũ vẫn đọc, thu hẹp/đổi `enum`, đổi `format`/`pattern`/`nullable`, thêm giá trị client cũ không biết;
 // - request: thắt chặt ràng buộc (`enum`, `maxLength`, `minimum`, `pattern`, `additionalProperties: false`);
 // - `oneOf`/`anyOf`/`allOf`, `headers`, tham số path/query, content type khác `application/json`, mã phản hồi mới;
-// - `conforms` (khi chạy, ở contract-schema.ts) chỉ kiểm trường bắt buộc + `type`, chỉ trên các phản hồi test gọi tới.
+// - `conforms` (khi chạy, ở contract-schema.ts) kiểm trường bắt buộc và `type` của các trường khai báo có mặt, chỉ trên các phản hồi test gọi tới.
 // Cần đủ hơn → dùng bộ so OpenAPI chuyên dụng (vd oasdiff) ở CI của dự án; review diff `contract/` vẫn bắt buộc.
+import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { Db } from "../src/db.ts";
+import { type Db, withTenant } from "../src/db.ts";
+import { noteLockId } from "../src/server.ts";
 import { conforms, current, type Doc, load, resolve, type Schema, schemaFor } from "./contract-schema.ts";
 import { call, dropDatabase, freshDatabase, loginAs, loginBurst, seedTenant, serve } from "./helpers.ts";
 
@@ -147,6 +149,67 @@ describe("contract khi chạy", () => {
     expect([created.status, bad.status, list.status, one.status, missing.status]).toEqual([
       201, 422, 200, 200, 404,
     ]);
+  });
+
+  it("gửi lại ghi chú: 400, 409 và 422 khớp schema đã khai", async () => {
+    const t = await seedTenant(db, "k");
+    const token = await loginAs(base, t);
+    const key = "00000000-0000-4000-8000-00000000c0de";
+    const post = async (body: string, id: string) => {
+      const res = await fetch(`${base}/v1/notes`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+          "idempotency-key": id,
+        },
+        body: JSON.stringify({ body }),
+      });
+      const json: unknown = await res.json();
+      return { status: res.status, problems: conforms(schemaFor("/v1/notes", "post", res.status), json, id) };
+    };
+    const busy = await withTenant(db, t.id, async (tx) => {
+      await sql`SELECT pg_advisory_xact_lock(${noteLockId(t.id, t.userId, key)}::bigint)`.execute(tx);
+      return post("k", key);
+    });
+    const seen = [await post("k", "not-a-uuid"), busy, await post("k", key), await post("khác", key)];
+    expect(seen.map((r) => r.status)).toEqual([400, 409, 201, 422]);
+    expect(seen.flatMap((r) => r.problems)).toEqual([]);
+  });
+
+  // Hợp đồng rộng hơn server thì client sinh từ hợp đồng gửi dạng bị 400; hẹp hơn thì server nhận thứ chưa khai.
+  it("pattern của Idempotency-Key trong hợp đồng nhận đúng những dạng server nhận", async () => {
+    const t = await seedTenant(db, "p");
+    const token = await loginAs(base, t);
+    const header = current.paths["/v1/notes"]?.post?.parameters?.find((p) => p.name === "Idempotency-Key");
+    const declared = new RegExp(header?.schema.pattern ?? "(?!)");
+    const uuid = "00000000-0000-4000-8000-00000000beef";
+    const forms = [
+      uuid,
+      uuid.toUpperCase(),
+      `"${uuid}"`,
+      `"${uuid}`,
+      `${uuid}"`,
+      `'${uuid}'`,
+      `{${uuid}}`,
+      `${uuid}0`,
+      "not-a-uuid",
+    ];
+    const served: [string, boolean][] = [];
+    for (const form of forms) {
+      const res = await fetch(`${base}/v1/notes`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+          "idempotency-key": form,
+        },
+        body: JSON.stringify({ body: "p" }),
+      });
+      served.push([form, res.status !== 400]);
+    }
+    expect(served).toEqual(forms.map((form) => [form, declared.test(form)]));
+    expect(served.filter(([, ok]) => ok).map(([form]) => form)).toEqual(forms.slice(0, 3));
   });
 
   it("đăng nhập quá tải (503 busy) khớp schema đã khai", async () => {

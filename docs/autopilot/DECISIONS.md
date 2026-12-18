@@ -2936,3 +2936,49 @@
 - Chọn: Cắt 3.44.0 ngay, mặc định theo chủ (D-881), lời khai hiệu quả giữ 'chưa chứng minh', ba lượt rà delta đã sửa hết 🔴/🟠
 - Lý do (tiêu chí chất lượng cuối): Chủ đã duyệt mặc định (D-881) nên lý do hoãn không còn; (1) an toàn: CHANGELOG và GO-NO-GO nói rõ chưa chứng minh, ba lượt rà độc lập đã đóng 🔴/🟠, đường lùi còn nguyên; hoãn chỉ giữ sửa lỗi kit và câu chữ ở nhánh
 - Đường lùi: Nếu chủ đổi ý: đặt lại design_first thành tuỳ chọn ở skill factory và phương pháp §1 (D-880), phát hành bản vá
+
+### D-883 · 2026-12-18T00:23:07+00:00 · Mở rộng luồng thiết kế và kiểm theo nền tảng thế nào?
+
+> Đính chính số: hai mục D-883 và D-884 lúc ghi trên nhánh `feat/platform-first-delivery` mang số D-881 và D-882 (hai commit của PR #1292 còn dùng số cũ trong thông điệp). Dời lên hai số ngày 2026-12-18 khi gộp `main` vì #1291 và #1293 đã dùng D-881 cho quyết định giữ mặc định Design-First và D-882 cho việc cắt bản 3.44.0.
+
+- Phương án: (1) Thêm gói và cổng riêng từng nền tảng · (2) Dùng hồ sơ hiện có, một lát đại diện và phép thử theo nền tảng
+- Chọn: Dùng hồ sơ hiện có, một lát đại diện và phép thử theo nền tảng
+- Lý do (tiêu chí chất lượng cuối): Hai gói web đã cài được với cả cấu hình mặc định và adapter codex. Dùng chung hợp đồng và dữ liệu mẫu, giữ hành vi nhập liệu và vòng đời riêng, tránh nhân đôi mã và cổng.
+- Đường lùi: Hoàn nguyên thay đổi hướng dẫn, mẫu và kiểm thử trong PR này.
+
+### D-884 · 2026-12-18T00:54:15+00:00 · Cách thực hiện kiểm phục hồi và bằng chứng đa nền tảng?
+
+- Phương án: (1) Thêm dịch vụ lưu khóa, cổng và reviewer cho mọi thay đổi · (2) Dùng PostgreSQL hiện có, bằng chứng native riêng và đo theo tác vụ
+- Chọn: Dùng PostgreSQL hiện có, bằng chứng native riêng và đo theo tác vụ
+- Lý do (tiêu chí chất lượng cuối): Đã tái hiện mất phản hồi sau 201. Cùng một giao dịch bảo vệ ghi chú và khóa, client cũ tiếp tục dùng được. Giữ nguyên receipt web và số cổng. Chủ yêu cầu tiếp tục trên PR nháp.
+- Đường lùi: Lùi client và server trước khi lùi migration 0006. Bảo lưu bảng khoá nếu còn lượt gửi lại. Bỏ các công cụ tự chọn.
+
+> Đính chính 2026-12-18 (D-886): thứ tự lùi trên không làm được ở bản dev của gói. Ảnh có trước `0006` không khởi động khi DB còn `0006`, nên phải lùi migration bằng mã mới trước rồi mới lùi ứng dụng; bảng khoá mất ở bước đó. Thiết kế xử lý tranh chấp đã đổi theo D-885.
+
+### D-885 · 2026-12-18T04:37:34+00:00 · Lần gửi lại ghi chú của gói web-api-ts xử lý tranh chấp cùng khoá thế nào?
+
+- Phương án: (1) Giữ cách ban đầu của PR 1292: lấy advisory lock bằng hashtextextended rồi mới tra, không bắt lỗi khoá chính · (2) Chèn thẳng với ON CONFLICT và chờ ở khoá chính · (3) Tra trước, thử advisory lock tính số ở ứng dụng, tra lại, chèn; khoá chính là rào cuối trả 409
+- Chọn: Tra trước, thử advisory lock tính số ở ứng dụng, tra lại, chèn; khoá chính là rào cuối trả 409
+- Lý do (tiêu chí chất lượng cuối): (1) Đúng và an toàn: lần gửi lại của yêu cầu đã xong luôn nhận lại kết quả thay vì 409 oan khi một yêu cầu khác còn giữ khoá; lỗi 23505 ở mức cô lập cao hơn thành 409 thay vì 500; không dựa vào hàm băm không có trong tài liệu PostgreSQL. Chờ ở khoá chính thì không trả được 409 mà BE-API-008 đòi và giữ kết nối trong pool. (3) Test được: 13 test trên PostgreSQL thật, 26 đột biến tay và 2 ca sai cố ý đều bị bắt. Kèm theo: khoá nhận UUID trần hoặc trong ngoặc kép, không phân biệt hoa thường; nội dung không lưu nguyên vẹn được thì 422.
+- Đường lùi: Hoàn nguyên commit sửa server, migration và test của lát này; hợp đồng với client không đổi nên client mới vẫn chạy với mã cũ của PR
+
+### D-886 · 2026-12-18T04:37:42+00:00 · Ảnh cũ không khởi động khi cơ sở dữ liệu đã áp migration 0006: sửa lời khai đường lùi hay đổi bộ chạy migration?
+
+- Phương án: (1) Sửa lời khai ở README, ADR-0170 và ghim hành vi bằng test; bước lùi là migrate down bằng mã mới trước deploy rollback · (2) Cho migrate up của ảnh cũ bỏ qua migration nó không biết để rollback ứng dụng chạy được trên lược đồ mới
+- Chọn: Sửa lời khai ở README, ADR-0170 và ghim hành vi bằng test; bước lùi là migrate down bằng mã mới trước deploy rollback
+- Lý do (tiêu chí chất lượng cuối): Dữ kiện: tái hiện trên PostgreSQL 16, ảnh thiếu 0006 chạy migrate up thoát mã 1 với corrupted migrations; sau migrate down bằng mã mới thì thoát mã 0. Câu 'lùi client và server trước, giữ bảng' ở D-884 vì vậy không làm được trên bản dev. (1) An toàn: bộ chạy từ chối lược đồ lạ là hành vi chặt hơn; nới nó là đổi luật khởi động của mọi dự án đích và cần bài e2e Docker lùi qua ranh migration mà phiên này không chạy được. (2) Đường lùi vẫn có, chỉ thêm một bước tay và mất lịch sử khoá. Phương án 2 ghi thành việc riêng.
+- Đường lùi: Không đổi hành vi nên không cần lùi mã; nếu sau này làm phương án 2 thì sửa lại mục Lùi của README gói và bỏ test ghim
+
+### D-887 · 2026-12-18T04:37:51+00:00 · Ba công cụ nền tảng của PR 1292 gặp đầu vào thiếu hoặc mơ hồ thì nhận lỏng hay từ chối?
+
+- Phương án: (1) Giữ như PR: thiếu ID và đầu vào sai chung một lỗi, số chưa đo không có cách ghi, check không cần digest · (2) Từ chối và nói rõ: mã thoát 0/1/2 tách 'thiếu mục' khỏi 'đầu vào sai', null là chưa đo, check buộc digest, manifest có runner và started_at
+- Chọn: Từ chối và nói rõ: mã thoát 0/1/2 tách 'thiếu mục' khỏi 'đầu vào sai', null là chưa đo, check buộc digest, manifest có runner và started_at
+- Lý do (tiêu chí chất lượng cuối): (1) Đúng: check không so digest của manifest với số ghi ở baseline thì manifest và tệp bằng chứng cùng bị thay vẫn ra 'đạt'; benchmark từ chối null nên số chưa đo chỉ còn cách ghi 0 hoặc bỏ đo, trái chính lời dặn của tài liệu; task-context không nhận mục đánh dấu [X] và tính nhầm mục nằm trong khối mã. (3) Test được: 23 test, coverage dòng và nhánh 100/100/99 phần trăm, mypy strict và ruff sạch. Số benchmark tính lại chỉ đổi hàng desktop (761 lên 1421 byte) vì bộ tín hiệu desktop đổi từ PRF-DESK-012, PRF-DESK-013 sang PRF-DESK-004, PRF-DESK-010, PRF-DESK-013; mốc A của phép so ghi theo thẻ v3.44.0 thay cho commit riêng của nhánh.
+- Đường lùi: Hoàn nguyên commit sửa ba công cụ; định dạng run.json cũ thiếu runner và started_at sẽ lại được nhận
+
+### D-888 · 2026-12-18T04:43:01+00:00 · Client của gói web-api-ts gửi Idempotency-Key ở dạng nào?
+
+- Phương án: (1) UUID trần như các API phổ biến · (2) String có ngoặc kép của Structured Fields theo bản nháp IETF; server nhận cả hai dạng
+- Chọn: String có ngoặc kép của Structured Fields theo bản nháp IETF; server nhận cả hai dạng
+- Lý do (tiêu chí chất lượng cuối): Dữ kiện tra 2026-12-18 tại datatracker.ietf.org: draft-ietf-httpapi-idempotency-key-header-09 (2026-11-21, còn hiệu lực tới 2027-05-25, chưa thành RFC) ghi giá trị là Item của Structured Fields (RFC 9651) và phải là String. (3) Theo chuẩn: gói là mẫu tham chiếu của BE-API-008 nên bên gửi theo đúng dạng bản nháp, bên nhận rộng hơn để client gửi dạng trần không vỡ. Hợp đồng OpenAPI khai đúng hai dạng server nhận và có test đối chiếu từng dạng với server thật.
+- Đường lùi: Đổi một dòng ở app.js về dạng trần và sửa biểu thức kiểm header ở ma trận e2e; server không cần đổi vì đã nhận cả hai

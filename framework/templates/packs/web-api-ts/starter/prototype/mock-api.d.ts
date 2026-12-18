@@ -8,6 +8,7 @@ export interface MockRequest {
   method: string;
   path: string;
   authorization?: string;
+  key?: string;
   body?: string | null;
 }
 

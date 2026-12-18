@@ -9,6 +9,8 @@ export const SLOW_MS = 1200;
 
 const STORAGE_PREFIX = "xt.prototype.notes.v1.";
 const LIST_LIMIT = 100;
+// Cùng luật với src/server.ts: UUID dạng trần hoặc có ngoặc kép, không phân biệt hoa thường, so theo chữ thường.
+const KEY_RE = /^("?)([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\1$/i;
 const SEED_NOTES = [
   {
     id: "00000000-0000-4000-8000-000000000001",
@@ -43,8 +45,15 @@ function parseObject(raw) {
   }
 }
 
+// Như server: chuỗi có nửa cặp thay thế hoặc U+0000 không lưu nguyên vẹn được nên bị từ chối.
 function text(value, max) {
-  return typeof value === "string" && value.length >= 1 && value.length <= max;
+  return (
+    typeof value === "string" &&
+    value.length >= 1 &&
+    value.length <= max &&
+    value.isWellFormed() &&
+    !value.includes("\u0000")
+  );
 }
 
 export function createMockApi(storage, options = {}) {
@@ -81,7 +90,11 @@ export function createMockApi(storage, options = {}) {
     if (!text(input.email, 320)) return fail(422, "invalid_email");
     if (!text(input.password, 1000)) return fail(422, "invalid_password");
     if (input.email !== DEMO_EMAIL || input.password !== DEMO_ACCESS) return fail(401, "invalid_credentials");
-    return { status: 200, body: { token: DEMO_SESSION } };
+    return { status: 200, body: { token: DEMO_SESSION, draftScope: "demo" } };
+  }
+
+  function publicNote({ id, body, created_at }) {
+    return { id, body, created_at };
   }
 
   function listNotes() {
@@ -89,36 +102,48 @@ export function createMockApi(storage, options = {}) {
       failNextRead = false;
       return fail(500, "internal");
     }
-    const notes = readNotes().sort((a, b) => b.created_at.localeCompare(a.created_at));
-    return { status: 200, body: { notes: notes.slice(0, LIST_LIMIT) } };
+    const notes = readNotes().sort(
+      (a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id),
+    );
+    return { status: 200, body: { notes: notes.slice(0, LIST_LIMIT).map(publicNote) } };
   }
 
-  function createNote(body) {
+  function createNote(body, requestId) {
     const input = parseObject(body);
     if (!input) return fail(400, "invalid_json");
     if (!text(input.body, 10000)) return fail(422, "invalid_body");
+    const notes = readNotes();
+    let requestKey;
+    if (requestId !== undefined) {
+      const match = typeof requestId === "string" ? KEY_RE.exec(requestId) : null;
+      if (!match) return fail(400, "invalid_key");
+      requestKey = match[2].toLowerCase();
+      const old = notes.find((n) => n.requestId === requestKey);
+      if (old)
+        return old.body === input.body ? { status: 201, body: publicNote(old) } : fail(422, "key_reused");
+    }
     const note = { id: nextId(), body: input.body, created_at: now().toISOString() };
-    storage.setItem(key, JSON.stringify([...readNotes(), note]));
+    storage.setItem(key, JSON.stringify([...notes, { ...note, requestId: requestKey }]));
     return { status: 201, body: note };
   }
 
   function getNote(id) {
     const note = readNotes().find((item) => item.id === id);
-    return note ? { status: 200, body: note } : fail(404, "not_found");
+    return note ? { status: 200, body: publicNote(note) } : fail(404, "not_found");
   }
 
   return {
     scenario,
     delayMs: scenario === "slow" ? SLOW_MS : 0,
 
-    handle({ method, path, authorization = "", body = null }) {
+    handle({ method, path, key: requestId, authorization = "", body = null }) {
       if (method === "POST" && path === "/v1/login") return login(body);
       const single = /^\/v1\/notes\/([^/]+)$/.exec(path);
       const known = path === "/v1/notes" ? method === "GET" || method === "POST" : method === "GET" && single;
       if (!known) return fail(404, "not_found");
       if (authorization !== `Bearer ${DEMO_SESSION}`) return fail(401, "unauthorized");
       if (single) return getNote(single[1]);
-      return method === "GET" ? listNotes() : createNote(body);
+      return method === "GET" ? listNotes() : createNote(body, requestId);
     },
 
     reset() {

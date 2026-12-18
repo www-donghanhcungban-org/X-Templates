@@ -1,7 +1,7 @@
 ---
 title: Mẫu cổng render UI (Playwright + axe)
 kind: template
-updated: 2026-12-15
+updated: 2026-12-18
 ---
 
 # Mẫu cổng render UI
@@ -107,3 +107,38 @@ chỉ áp dụng cho `UNMEASURED`. Mọi vi phạm axe, reflow hoặc tương ph
   `closed` không đo được nên báo `UNMEASURED … not_measured` (phần tử `shadow[closed]`, khai ngoại lệ được), không coi là
   đạt. Ảnh/video/canvas/svg thò ra khỏi khung cắt báo `UNMEASURED` (cắt ảnh thường có chủ ý).
 - Ý tưởng cổng đo trên bản render tham khảo `plugin87/ux-ui-agent-skills` (MIT) qua stored 06 §7d. Mã viết cho khung.
+
+## Bằng chứng native
+
+Chạy [native-evidence.py](native-evidence.py) bằng Python 3.13 từ thư mục chứa báo cáo runner và ảnh
+đã lọc dữ liệu riêng. Dùng một thư mục cho mỗi đích. Ví dụ cấu trúc `run.json` dưới đây dùng dữ liệu minh hoạ.
+Thay mọi giá trị bằng kết quả thật, gồm SHA của bản được thử.
+
+```json
+{
+  "target": "android", "os": "Android 16", "build": "42",
+  "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "fixture": "notes-v1", "task": "Khôi phục sau khi ra nền", "result": "pass",
+  "report": "runner.xml", "image": "after.png",
+  "runner": "Gradle connectedAndroidTest 1.2.3", "started_at": "2026-12-18T03:04:05Z",
+  "device": "AVD", "runtime": "emulator", "text_size": "200%"
+}
+```
+
+- Mọi trường là chuỗi có nội dung, thiếu hoặc thừa trường đều bị từ chối. `commit` là SHA đầy đủ chữ thường. `runner` ghi công cụ chạy và phiên bản, `started_at` ghi giờ bắt đầu theo UTC. `report` và `image` là hai tệp khác nội dung, không rỗng, nằm trong thư mục của `run.json`.
+- `ios` và `android` dùng ba trường cuối, runtime là `physical`, `simulator` hoặc `emulator`. Thử gián đoạn khi nhập, chữ lớn và điều hướng quay lại. Ghi riêng chạy trên máy thật.
+- `windows`, `macos`, `linux` thay ba trường cuối bằng `"window":"900x600", "scale":"150%", "input":"keyboard"`. Thử Tab, Esc, trả focus, đổi DPI và huỷ đóng cửa sổ khi còn nháp.
+- Gán TOOL tới tệp trên (ở dự án đích: `.xtemplates/framework/templates/ui-gates/native-evidence.py`), SHA lấy độc lập từ bản dựng. Giữ hai tệp bằng chứng cùng thư mục khi kiểm.
+
+```sh
+python3 "$TOOL" build run.json --target android --commit "$SHA" > receipt.json
+python3 "$TOOL" check receipt.json --target android --commit "$SHA" --digest "$DIGEST"
+```
+
+Mã 0 khi `result` khai pass và cấu trúc hợp lệ, 1 khi `result` khai fail, 2 khi dữ liệu sai, tệp lệch băm hoặc receipt khác `--digest`.
+DIGEST là SHA-256 của `receipt.json`, lấy bằng công cụ của hệ điều hành (ví dụ `sha256sum receipt.json`). Ghi nó vào
+[baseline](../DESIGN-BASELINE.md) trước khi trình và truyền lại digest đã duyệt mỗi lần dùng lại.
+`result` và các trường của `run` là lời khai của người chạy. Công cụ không đọc báo cáo runner, nên thiếu `--digest` thì
+`check` chỉ xác nhận receipt tự nhất quán và hai tệp khớp băm, không phát hiện việc sửa `result` trong receipt.
+Công cụ không xác thực runner, không đọc hiểu ảnh và không tự duyệt.
+Chưa chạy thì ghi Not tested. Biên nhận này tách riêng khỏi receipt web và triển khai.

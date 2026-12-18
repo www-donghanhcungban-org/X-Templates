@@ -3,8 +3,9 @@
 import { connect } from "node:net";
 import type { Kysely } from "kysely";
 import { sql } from "kysely";
+import { Migrator } from "kysely/migration";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { purgeExpiredSessions } from "../src/auth.ts";
+import { createUser, purgeExpiredSessions } from "../src/auth.ts";
 import type { Db } from "../src/db.ts";
 import { withTenant } from "../src/db.ts";
 import { MIGRATIONS, migrate } from "../src/migrate.ts";
@@ -45,6 +46,28 @@ describe("đăng nhập", () => {
     const ghost = await call(base, "POST", "/v1/login", { email: "khong-co@example.test", password: "sai" });
     expect(wrong).toEqual({ status: 401, json: { error: "invalid_credentials" } });
     expect(ghost).toEqual(wrong);
+  });
+
+  it("draftScope: cùng tài khoản thì giống nhau ở mọi phiên, khác tài khoản hay khác tenant thì khác", async () => {
+    const login = async (who: Tenant) => {
+      const r = await call(base, "POST", "/v1/login", { email: who.email, password: who.password });
+      expect(r.status).toBe(200);
+      return r.json as { token: string; draftScope: string };
+    };
+    const first = await login(a);
+    const again = await login(a);
+    expect(first.draftScope).toMatch(/^[0-9a-f]{64}$/);
+    expect(again.draftScope).toBe(first.draftScope);
+    expect(again.token).not.toBe(first.token);
+    const email = `mate-${a.id.slice(0, 8)}@example.test`;
+    const mate = { ...a, email, userId: await createUser(db, a.id, email, a.password) };
+    const scopes = [first.draftScope, (await login(mate)).draftScope, (await login(b)).draftScope];
+    expect(new Set(scopes).size).toBe(3);
+    // Nhãn đối chiếu nháp không phải thông tin xác thực và không để lộ định danh.
+    for (const part of [first.token, a.id, a.userId, a.email]) {
+      expect(first.draftScope).not.toContain(part);
+    }
+    expect((await call(base, "GET", "/v1/notes", undefined, first.draftScope)).status).toBe(401);
   });
 
   it("không token / token giả → 401", async () => {
@@ -191,6 +214,23 @@ describe("cô lập tenant", () => {
   });
 });
 
+it("danh sách xếp ổn định khi nhiều ghi chú trùng thời điểm tạo", async () => {
+  const t = await seedTenant(db, "order");
+  // Cùng transaction thì `now()` như nhau: thứ tự phải do khoá phụ `id` quyết định, không do kế hoạch truy vấn.
+  const ids = await withTenant(db, t.id, async (tx) => {
+    const rows = await tx
+      .insertInto("notes")
+      .values(Array.from({ length: 6 }, (_, i) => ({ body: `n${i}`, created_by: t.userId })))
+      .returning(["id", "created_at"])
+      .execute();
+    expect(new Set(rows.map((r) => r.created_at.getTime())).size).toBe(1);
+    return rows.map((r) => r.id);
+  });
+  const list = await call(base, "GET", "/v1/notes", undefined, await loginAs(base, t));
+  const listed = (list.json.notes as { id: string }[]).map((n) => n.id);
+  expect(listed).toEqual([...ids].sort().reverse());
+});
+
 describe("migration", () => {
   it("lùi hết rồi tiến lại: không còn bảng ứng dụng sau khi lùi, schema dựng lại đủ", async () => {
     const scratch = await freshDatabase();
@@ -208,7 +248,7 @@ describe("migration", () => {
         SELECT relname FROM pg_class WHERE relrowsecurity AND relforcerowsecurity ORDER BY relname`.execute(
         raw,
       );
-      expect(rls.rows.map((r) => r.relname)).toEqual(["job_effects", "jobs", "notes"]);
+      expect(rls.rows.map((r) => r.relname)).toEqual(["job_effects", "jobs", "note_requests", "notes"]);
     } finally {
       await dropDatabase(scratch.db, scratch.name);
     }
@@ -222,6 +262,25 @@ describe("migration", () => {
         await migrate(raw, "down");
       }
       expect(await migrate(raw, "up")).toHaveLength(Object.keys(MIGRATIONS).length);
+    } finally {
+      await dropDatabase(scratch.db, scratch.name);
+    }
+  });
+
+  // Đường lùi ghi ở README dựa vào đúng hành vi này: bản dev chạy `migrate up` trước khi mở server, nên ảnh cũ hơn
+  // cơ sở dữ liệu không khởi động được cho tới khi migration mới được lùi bằng mã mới. Đổi hành vi thì sửa cả README.
+  it("ảnh cũ hơn cơ sở dữ liệu bị từ chối cho tới khi migration mới được lùi bằng mã mới", async () => {
+    const scratch = await freshDatabase();
+    try {
+      const raw = scratch.db as unknown as Kysely<unknown>;
+      const newest = Object.keys(MIGRATIONS).at(-1);
+      const older = Object.fromEntries(Object.entries(MIGRATIONS).slice(0, -1));
+      const oldImage = new Migrator({ db: raw, provider: { getMigrations: async () => older } });
+      const refused = await oldImage.migrateToLatest();
+      expect(String(refused.error)).toContain(`previously executed migration ${newest} is missing`);
+      expect(await migrate(raw, "down")).toEqual([`Down ${newest} Success`]);
+      const accepted = await oldImage.migrateToLatest();
+      expect([accepted.error, accepted.results]).toEqual([undefined, []]);
     } finally {
       await dropDatabase(scratch.db, scratch.name);
     }

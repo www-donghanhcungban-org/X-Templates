@@ -88,7 +88,7 @@ def require_matrix(output: Path) -> None:
     expected = {
         f"{width}-{state}.png"
         for width in (1280, 390, 320)
-        for state in ("login", "loading", "empty", "error", "success")
+        for state in ("login", "loading", "empty", "error", "success", "expired", "restored")
     }
     report = json.loads((output / "matrix.json").read_text(encoding="utf-8"))
     if report.get("schema") != 1 or report.get("result") != "passed":

@@ -14,7 +14,67 @@ import {
 } from "../prototype/mock-api.js";
 import { conforms, current, schemaFor } from "./contract-schema.ts";
 
+it("kiểm cả trường tuỳ chọn khi có mặt trong phản hồi lồng nhau", () => {
+  const schema = { type: "array", items: { $ref: "#/components/schemas/Health" } };
+  expect(conforms(schema, [{ status: "ok" }, { status: "ok", digest: "abc" }], "rows")).toEqual([]);
+  expect(conforms(schema, [{ status: "ok", digest: 1 }, {}], "rows")).toEqual([
+    "rows[0].digest: cần string, nhận number",
+    "rows[1].status: thiếu",
+  ]);
+});
+
 const AUTH = `Bearer ${DEMO_SESSION}`;
+it("prototype phát lại đúng khoá qua lần mở lại và không trả khoá cho giao diện", () => {
+  const store = memory();
+  const req = {
+    method: "POST",
+    path: "/v1/notes",
+    authorization: AUTH,
+    body: JSON.stringify({ body: "x" }),
+    key: "11111111-1111-4111-8111-111111111111",
+  };
+  const first = createMockApi(store).handle(req);
+  const api = createMockApi(store);
+  expect(first.status).toBe(201);
+  expect(api.handle(req)).toEqual(first);
+  expect(api.handle({ ...req, body: JSON.stringify({ body: "y" }) }).status).toBe(422);
+  const rows = notesOf(api.handle({ method: "GET", path: req.path, authorization: AUTH }));
+  expect(rows).toHaveLength(3);
+  expect(JSON.stringify(rows)).not.toContain(req.key);
+  const id = (first.body as { id: string }).id;
+  const one = api.handle({ method: "GET", path: `${req.path}/${id}`, authorization: AUTH });
+  expect(Object.keys(one.body as object).sort()).toEqual(["body", "created_at", "id"]);
+  api.reset();
+  expect(api.handle({ ...req, body: JSON.stringify({ body: "y" }) }).status).toBe(201);
+});
+
+it("prototype đọc khoá như server: sai dạng 400, chữ hoa và ngoặc kép là cùng một khoá", () => {
+  const api = createMockApi(memory());
+  const key = "abcdef00-1111-4111-8111-111111111111";
+  const post = (id: string | undefined, body = "x") =>
+    api.handle({
+      method: "POST",
+      path: "/v1/notes",
+      authorization: AUTH,
+      body: JSON.stringify({ body }),
+      ...(id === undefined ? {} : { key: id }),
+    });
+  for (const bad of ["bad", "", `{${key}}`, `"${key}`, `${key}"`, `'${key}'`, `${key}0`, `${key}, ${key}`]) {
+    expect(post(bad), bad).toEqual({ status: 400, body: { error: "invalid_key" } });
+  }
+  // Thân sai được báo trước khoá sai, đúng thứ tự của server.
+  expect(post("bad", "")).toEqual({ status: 422, body: { error: "invalid_body" } });
+  const first = post(key);
+  expect(first.status).toBe(201);
+  for (const same of [key.toUpperCase(), `"${key}"`, `"${key.toUpperCase()}"`]) {
+    expect(post(same), same).toEqual(first);
+  }
+  expect(post(undefined).body).not.toEqual(first.body);
+  expect(post(undefined).status).toBe(201);
+  const list = notesOf(api.handle({ method: "GET", path: "/v1/notes", authorization: AUTH }));
+  expect(list).toHaveLength(5);
+});
+
 const SEED_KEY = "xt.prototype.notes.v1.default";
 
 function memory(initial: Record<string, string> = {}): MockStorage & { data: Map<string, string> } {
@@ -137,7 +197,10 @@ describe("đăng nhập demo", () => {
     const api = createMockApi(memory());
     const post = (body: string | null) => api.handle({ method: "POST", path: "/v1/login", body });
     expect(DEMO_EMAIL.endsWith("@example.test")).toBe(true);
-    expect(post(login(DEMO_EMAIL, DEMO_ACCESS))).toEqual({ status: 200, body: { token: DEMO_SESSION } });
+    expect(post(login(DEMO_EMAIL, DEMO_ACCESS))).toEqual({
+      status: 200,
+      body: { token: DEMO_SESSION, draftScope: "demo" },
+    });
     expect(post(login("ai-do@example.test", DEMO_ACCESS)).body).toEqual({ error: "invalid_credentials" });
     expect(post(login(DEMO_EMAIL, "mật khẩu thật")).body).toEqual({ error: "invalid_credentials" });
     expect(post(JSON.stringify({ email: "", password: DEMO_ACCESS })).body).toEqual({
@@ -184,6 +247,29 @@ describe("ghi chú demo", () => {
     expect(storage.data.size).toBe(0); // chỉ đọc thì chưa ghi gì vào trình duyệt
   });
 
+  it("ghi chú trùng thời điểm tạo xếp theo id giảm dần như server", () => {
+    const ids = [
+      "22222222-2222-4222-8222-222222222222",
+      "99999999-9999-4999-8999-999999999999",
+      "55555555-5555-4555-8555-555555555555",
+    ];
+    const queue = [...ids];
+    const api = createMockApi(memory(), {
+      now: () => new Date("2026-03-01T00:00:00.000Z"),
+      nextId: () => queue.shift() ?? "",
+    });
+    for (const _ of ids) {
+      api.handle({
+        method: "POST",
+        path: "/v1/notes",
+        authorization: AUTH,
+        body: JSON.stringify({ body: "x" }),
+      });
+    }
+    const listed = notesOf(api.handle({ method: "GET", path: "/v1/notes", authorization: AUTH }));
+    expect(listed.slice(0, 3).map((note) => note.id)).toEqual([...ids].sort().reverse());
+  });
+
   it("tạo ghi chú, đọc lại theo id và còn nguyên sau khi tải lại trang", () => {
     const storage = memory();
     const api = createMockApi(storage, {
@@ -223,9 +309,16 @@ describe("ghi chú demo", () => {
     expect(post(JSON.stringify({})).status).toBe(422);
     expect(post("[]")).toEqual({ status: 400, body: { error: "invalid_json" } });
     expect(post(null).status).toBe(400);
+    for (const lossy of ["a\ud800b", "\udc00", "a\u0000b"]) {
+      expect(post(JSON.stringify({ body: lossy })), JSON.stringify(lossy)).toEqual({
+        status: 422,
+        body: { error: "invalid_body" },
+      });
+    }
     expect(post(JSON.stringify({ body: "x".repeat(10000) })).status).toBe(201);
+    expect(post(JSON.stringify({ body: "ghi chú 📝" })).status).toBe(201);
     const list = notesOf(api.handle({ method: "GET", path: "/v1/notes", authorization: AUTH }));
-    expect(list).toHaveLength(3); // chỉ ghi chú hợp lệ được lưu
+    expect(list).toHaveLength(4); // chỉ ghi chú hợp lệ được lưu
   });
 
   it("danh sách dừng ở 100 ghi chú mới nhất như server", () => {
