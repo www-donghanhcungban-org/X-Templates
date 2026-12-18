@@ -9,7 +9,7 @@
  "name_pattern": "{repo} — {branch}",
  "settings": {
   "env": {"CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "1"},
-  "forbid_keys": ["defaultMode"],
+  "forbid_keys": ["defaultMode", "disableAllHooks"],
   "forbid_env": ["CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS"],
   "required_hooks": ["SessionStart", "PreToolUse", "Stop", "PreCompact"]
  },

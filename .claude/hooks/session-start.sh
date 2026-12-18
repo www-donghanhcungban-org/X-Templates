@@ -103,14 +103,16 @@ perm=""
 if [ -n "${XT:-}" ]; then
   perm="$(printf '%s' "$payload" | py_run "$XT" perm-check --hook 2>/dev/null | utf8_head 2700)" || perm=""
 fi
-# Phiên (SPEC-session-check §2.1, T-5757): chỉ dòng lệch, ≤ 1 800 ký tự (xt_session cắt; 5 400 byte là lưới đỡ). Lệch SPEC
+# Phiên (SPEC-session-check §2.1, T-5757): chỉ dòng lệch, ≤ 1 800 ký tự (xt_session cắt). Lưới đỡ byte tính cho CẢ hai
+# khối đi chung lệnh (1 200 + 1 800 ký tự, ≤ 4 byte UTF-8 mỗi ký tự, + dòng trống ≈ 12 002 byte): lưới cũ 5 400 cắt giữa
+# dòng khi khối nhiều chữ có dấu (D-898). Lưới chỉ đỡ xt.py lạ; chỗ thật vẫn do vòng nối theo dòng nguyên bên dưới. Lệch SPEC
 # có chủ ý: SPEC đặt khối lên đầu, ở đây xếp sau PROGRESS như khối Quyền để giữ ngân sách mục ưu tiên của ADR-0125.
 # Khối Luật lõi (SPEC §2.3, T-5758) đi cùng lệnh, trước dòng trống đầu tiên: mọi nguồn (kể cả `compact`), dòng lấy từ
 # `core_rules` của hồ sơ, ≤ 1 200 ký tự (xt_session cắt). Tách ra để khối Luật lõi lấy chỗ trước, mỗi khối cắt riêng.
 sess=""
 core=""
 if [ -n "${XT:-}" ]; then
-  sess="$(printf '%s' "$payload" | py_run "$XT" session-check --hook 2>/dev/null | utf8_head 5400)" || sess=""
+  sess="$(printf '%s' "$payload" | py_run "$XT" session-check --hook 2>/dev/null | utf8_head 12100)" || sess=""
 fi
 case "$sess" in
   *$'\n\n'*) core="${sess%%$'\n\n'*}"; sess="${sess#*$'\n\n'}" ;;

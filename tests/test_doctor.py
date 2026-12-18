@@ -369,7 +369,7 @@ class DoctorFixTest(DoctorCase):
         # session-check (T-5757) — xt.yaml mẫu L3 khác hồ sơ mẫu L4, chỉ cảnh báo, không thêm lỗi
         self.assertIn("✗ Chưa sẵn sàng cho autopilot: 2 lỗi · 5 cảnh báo · 3 đã sửa", out)
         self.assertIn("[merge] merge_actor: steward nhưng không có workflow", out)
-        self.assertIn("⚠ [session] SC-06 WARN [A] merge_autonomy: L3 ≠ L4", out)
+        self.assertIn("⚠ [session] SC-06 WARN [H] merge_autonomy: L3 ≠ L4", out)
         self.assertIn("_lib.sh nhưng file không có", out)
         self.assertIn("guard.py lỗi cú pháp", out)
         self.assertIn(".autopilot/\n", (self.base / ".gitignore").read_text(encoding="utf-8"))
