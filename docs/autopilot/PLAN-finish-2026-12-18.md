@@ -27,7 +27,7 @@
 - [ ] `T-5755` nối SESSION-SETUP, `doctor`, SessionStart (gỡ nhánh gọi là đường lùi) (sau: T-5754; files: docs/ops/SESSION-SETUP.md, scripts/xt.py, .claude/hooks/session-start.sh, tests/test_perm_check.py, CHANGELOG.md; topo: review) — Gate: `python3 -m unittest tests.test_perm_check tests.test_hooks && python3 scripts/xt.py doctor`
 
 ### Đợt 3 — session-check (SPEC-session-check, D-752)
-- [ ] `T-5756` hồ sơ mẫu + `session-check` lõi (SC-01…04, SC-06) + ADR (sau: T-5755; files: docs/adr/, scripts/xt_session.py, tests/test_session_check.py, CHANGELOG.md; exec: deep; topo: review) — Gate: `python3 -m unittest tests.test_session_check`
+- [x] `T-5756` hồ sơ mẫu + `session-check` lõi (SC-01…04, SC-06) + ADR (files: docs/adr/, scripts/xt_session.py, tests/test_session_check.py, CHANGELOG.md; exec: deep; topo: review) — Gate: `python3 -m unittest tests.test_session_check`
 - [ ] `T-5757` SC-05/07/09, ghép SessionStart và `doctor` (sau: T-5756; files: scripts/xt_session.py, scripts/xt.py, .claude/hooks/session-start.sh, tests/test_session_check.py, CHANGELOG.md; exec: deep) — Gate: `python3 -m unittest tests.test_session_check tests.test_hooks`
 - [ ] `T-5758` khối luật lõi §2.3 và SC-08 (sau: T-5757; files: scripts/xt_session.py, tests/test_session_check.py, CHANGELOG.md) — Gate: `python3 -m unittest tests.test_session_check`
 - [ ] `T-5759` Stop hook §2.5 (sau: T-5758; files: .claude/hooks/stop-guard.sh, tests/test_hooks.py, CHANGELOG.md; topo: review) — Gate: `python3 -m unittest tests.test_session_check tests.test_hooks`
