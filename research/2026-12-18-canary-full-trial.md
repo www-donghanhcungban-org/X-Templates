@@ -20,7 +20,10 @@ hợp đồng [SPEC-l4-canary](../docs/specs/SPEC-l4-canary.md), [ADR-0136](../d
 Khối `autonomy` của `scripts/xt_flow.py --json` đọc lại đúng sổ đó: 2 can thiệp (`halted` 1, `halt_failed` 1, đều
 `by: human`), 2 lần cổng tự lùi, 1 lần thăng cấp. Khối chỉ tư vấn: số này không đổi `eligible`.
 
-Không thấy lỗi của mã canary/halt. Có hai chỗ cần phiên chính xem (mục 5).
+Lần thử không bắt được lỗi nào của mã canary/halt, nhưng điều đó **không** có nghĩa là không có lỗi: rà độc lập sau đó
+(D-898, 2026-12-19) tìm thêm hai lỗi 🟠 ngoài các kịch bản trên — `deploy run` theo đường thường sau `halt_failed` không bị
+chặn (bản lỗi có thể lên 100 % qua `deploy rollback` kế), và `deploy halt` thoát 2 ngay khi lệnh deploy khác đang giữ khoá
+điều phối — cùng đã sửa và có test. Có hai chỗ cần phiên chính xem (mục 5).
 
 ## 2. Cách chạy
 
@@ -32,7 +35,9 @@ Không thấy lỗi của mã canary/halt. Có hai chỗ cần phiên chính xem
 - Mỗi bước gọi CLI thật trong tiến trình (`xt.main` qua `run_main`): `xt.py deploy run|canary|halt --env prod`. Cửa sổ
   được "đủ" bằng cách lùi `started` 31 phút rồi công bố sổ lên nhánh chính giả (như `CanaryGateTest.age`).
 - Bảng ở mục 3 lấy từ `self.trial` của test, in bằng một script tạm ngoài repo chạy đúng test đó (exit 0,
-  `wasSuccessful: true`). Digest rút 12 ký tự đầu.
+  `wasSuccessful: true`). Digest rút 12 ký tự đầu. Đính chính (D-898): bản đầu của ghi chú này nói bảng được test kiểm,
+  nhưng khi đó test chỉ assert cột `live`; từ 2026-12-19 test assert thêm `Exit`, `canary.state`, `reason`, `by` của từng
+  dòng. Cột `current` vẫn chỉ là số in ra, không assert theo từng dòng.
 
 ## 3. Các bước đã chạy
 
@@ -97,8 +102,10 @@ với `window_short` (mọi lần phát hành nằm trong 28 ngày gần nhất,
    `deployed, deployed, rolled_back ×3, rollback_failed` và lần halt hỏng vào mẫu số như một lần đạt. Tái hiện: chạy test
    trên, gọi `xt_flow._releases` trên `events` của `prod`. Có tính `rollback_failed` là hỏng hay không là quyết định ngữ
    nghĩa; task này không đổi.
-2. **`deploy rollback` lùi canary không ghi người bấm.** `rollback_events` chép `by` của canary (luôn `null`), nên quay
-   lui tay vào `deploy_interventions.by.unrecorded`. SPEC §2.5 chỉ đòi `by` cho `halt`.
+2. **`deploy rollback` lùi canary không ghi người bấm.** Đính chính (D-898): bản đầu ghi `rollback_events` chép `by` của
+   canary "luôn `null`" — sai: sau `halt_failed` object canary đã có `by` của lần halt, nên lần lùi tay chép lại `human`/
+   `agent` của người khác. Đã sửa: lần lùi tay luôn ghi `by: null`, vào `deploy_interventions.by.unrecorded`. SPEC §2.5
+   chỉ đòi `by` cho `halt`.
 3. Bảng exit của SPEC §2.2 ghi `deploy run` "0 `promoted`", còn §2.3 bước 4 (và mã) là 0 khi đã vào `canary`, chưa thăng
    cấp. Lần thử đo được exit 0 ở trạng thái `canary`. Đây là lệch giữa hai đoạn của SPEC, không phải lỗi mã.
 

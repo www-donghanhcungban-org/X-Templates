@@ -380,7 +380,9 @@ class Oracle:
     # `deploy run` (§2.3)
     def o_run(self) -> str:
         m = self.m
-        if self.st["revoked"] or self.running() or self.st["autonomy"] != "L4" or m["current"] is None:
+        # S-810 cả sau `halt_failed` (D-898)
+        halt_failed = m["canary"] is not None and m["canary"]["state"] == "halt_failed"
+        if self.st["revoked"] or self.running() or halt_failed or self.st["autonomy"] != "L4" or m["current"] is None:
             return "refused"
         target, before, percent = m["current"], m["previous"], CFG["canary_percent"]
         self.mark(target)

@@ -100,13 +100,18 @@ class ModelTiersTest(unittest.TestCase):
         self.assertEqual(
             TIERS["main_session"],
             {
-                "plan_spec_decision": "top-1",  # D-605: lập PLAN/SPEC ở Opus; Fable chỉ khi chủ dự án bật
-                "write_code": "top-1",
+                "model": "user-choice",  # LOOP-ORCH-019 (D-752, ADR-0172): model người dùng chọn, không ép
+                "recommended": "top-2",
                 "write_code_max_effort": "xhigh",
-                "top_opt_in": TIERS["main_session"]["top_opt_in"],
+                "note": TIERS["main_session"]["note"],
             },
         )
-        self.assertIn("D-605", TIERS["main_session"]["top_opt_in"])
+        self.assertIn("LOOP-ORCH-019", TIERS["main_session"]["note"])
+        profile = json.loads(
+            (ROOT / "framework" / "templates" / "harness" / "session-profile.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(profile["main"]["recommended"], [TIERS["main_session"]["recommended"]])  # một nhà: hồ sơ
+        self.assertEqual(profile["main"]["effort_max"], TIERS["main_session"]["write_code_max_effort"])
         self.assertLess(
             xt.EFFORTS.index("xhigh"), xt.EFFORTS.index("max")
         )  # thang effort: `max` vẫn trên `xhigh` (reviewer không dùng, ADR-0110)

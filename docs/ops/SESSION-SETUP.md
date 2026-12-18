@@ -84,14 +84,15 @@ Hợp đồng máy: [SPEC-perm-check](../specs/SPEC-perm-check.md) (D-754, [ADR-
 - **Đầu phiên** (cùng lúc với §1): chạy `python3 scripts/xt.py perm-check --fix-plan`; ở dự án đích dùng `python3 .xtemplates/scripts/xt.py`.
   SessionStart và `doctor` đã in sẵn dòng lệch của các kiểm cục bộ (không gọi mạng); `gh`, secret và ruleset (PC-03…PC-05) chỉ chạy ở lệnh này.
 - **Khối "Agent tự sửa"**: sửa bằng Edit/Write, nêu lý do trong commit.
-- **Khối "Chủ chạy"**: gộp thành **một** đoạn báo người (như §4), rồi làm tiếp việc không phụ thuộc. Script cài do chủ gõ
-  (`! scripts/xt-perm-setup.sh`, dự án đích `.xtemplates/scripts/xt-perm-setup.sh`), mặc định chỉ in kế hoạch; agent không chạy `--apply`.
+- **Khối "Chủ chạy"**: gộp thành **một** đoạn báo người (như §4), rồi làm tiếp việc không phụ thuộc. Script cài do chủ chạy
+  ở **terminal riêng** (`scripts/xt-perm-setup.sh`, dự án đích `.xtemplates/scripts/xt-perm-setup.sh`), mặc định chỉ in kế hoạch.
+  Agent không chạy `--apply`: guard chặn (DESTROY, ADR-0173); chưa xác minh lệnh `!` có qua PreToolUse không, nên không dùng `!`.
 - Việc phụ thuộc quyền còn thiếu: `loop defer --task <ID> --reason "perm: <PC-ID>"`, không `loop block` cả vòng.
 - Một kiểm cụ thể: `perm-check --explain PC-NN`. `--strict` cho exit 1 khi có `FAIL` (mặc định luôn 0).
 - Bị bộ phân loại chặn (PC-07) là kết luận: không thử lệnh khác cho cùng hiệu ứng.
 
 ## 7. Tự chủ ở L4
 Còn việc tự làm được thì làm tiếp, không dừng sau một việc. Vòng đã kết thúc mà PLAN còn task tự làm được thì Stop hook chặn
-dừng tối đa 3 lần liên tiếp, lần sau defer task đó "không tiến triển" (SPEC §2.5). Điểm quyết định tự duyệt ghi `loop decide` (ADR-0008). Điểm dừng bắt buộc
+dừng một lần mỗi lượt, tối đa 3 lượt liên tiếp không có `loop record`; lượt 4 báo một lần rồi ngừng nhắc, không defer (SPEC §2.5, D-898). Điểm quyết định tự duyệt ghi `loop decide` (ADR-0008). Điểm dừng bắt buộc
 (tiền thật, dữ liệu người dùng thật, khoá thật) vẫn `loop defer`; nhà của chúng là
 [`stop-points-and-escalation.md`](../../framework/11-autonomous-loop/stop-points-and-escalation.md).

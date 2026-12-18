@@ -40,7 +40,7 @@ Cột "Ai sửa": **A** = agent tự sửa theo §2.4; **H** = chỉ người (l
 | SC-03 | Chế độ quyền | `payload.permission_mode` | không thuộc `main.permission_modes` (mặc định `auto`; `plan` hợp lệ cho việc lớn tương tác) | H (chọn chế độ; phiên cloud: bộ chọn) |
 | SC-04 | Tên phiên | `payload.session_title` so `<repo> — <nhánh>` (`LOOP-HARNESS-028`) | khác hoặc trống | A phiên cloud (`set_session_title`) · H CLI (`/rename`) |
 | SC-05 | Settings dự án | đọc `.claude/settings*.json` (Read, không script) | `env` thiếu độ sâu subagent 1, có `AGENT_TEAMS` (`LOOP-ORCH-021`), có `defaultMode`, thiếu hook bắt buộc, `ask` không rỗng khi hồ sơ đòi | A (§2.4, qua Edit, kèm lý do commit) |
-| SC-06 | `xt.yaml` | đọc khoá `merge_autonomy`, `commit_gate`, `ai_attribution`… | khác `xt_yaml` của hồ sơ | A (Edit + D-NNN nếu đổi mức tự chủ) |
+| SC-06 | `xt.yaml` | đọc khoá `merge_autonomy`, `commit_gate`, `ai_attribution`… | khác `xt_yaml` của hồ sơ | A (Edit) · H riêng `merge_autonomy` (lựa chọn của chủ, D-898) |
 | SC-07 | Trạng thái autopilot lỗi thời | `loop status`: việc `blocked` có lý do khớp điều kiện đã hết (vd `/tmp` đầy mà nay còn trống) | còn việc chờ người với lý do kiểm máy được và nay sai | A (`loop unblock --task`) |
 | SC-08 | Luật lõi còn nhớ | khối tóm tắt luật lõi (§2.3) có mặt trong ngữ cảnh | `source` = `compact`/`resume` mà khối không được nạp lại | A (hook tự nạp lại) |
 | SC-09 | Sandbox/doctor | `xt.py doctor` | cảnh báo đã chấp nhận (ghi hạn) thì `OK` kèm hạn; hết hạn → `WARN` | H |
@@ -68,10 +68,14 @@ số nhỏ nhất `ready`; chờ CI thì làm lát kế; điểm quyết định
 `stop-guard.sh` thêm một nhánh: khi `loop status` còn task **tự làm được** (`ready`, không `blocked`/`defer` hợp lệ, không thuộc điểm
 dừng "vẫn cần người" của `stop-points-and-escalation.md`) và `stop_hook_active` = false, hook trả `decision: block` kèm `reason`
 nêu task kế và lệnh `loop status`. Ràng buộc:
-- Theo tài liệu hook, sau **8** lần chặn liên tiếp Claude Code tự ghi đè; hook tự giới hạn ≤ 3 lần chặn liên tiếp không có
-  `loop record` mới xen giữa, sau đó cho dừng và ghi một dòng `defer` lý do "không tiến triển" (không bao giờ vòng vô hạn).
+- `stop_hook_active` = true (lượt Stop do chính lần chặn kích) → cho dừng, không đếm: mỗi chuỗi Stop chặn tối đa một lần,
+  nên không có vòng vô hạn (Claude Code còn tự ghi đè sau 8 lần chặn liên tiếp).
+- Hook nhắc ≤ 3 lượt liên tiếp không có `loop record` mới xen giữa; lượt thứ 4 báo một lần (`systemMessage`) rồi ngừng nhắc
+  tới khi có `loop record` mới. Hook **không bao giờ** ghi `defer` (D-898): ba lượt không record thường chỉ là người dùng
+  nhắn việc khác, và việc đã defer thì agent không được tự gỡ (D-896).
 - Bộ đếm lưu qua lệnh `xt.py loop` (không ghi tay `.autopilot/`).
-- Có `loop defer`/`loop block`/`done-pending-human` hợp lệ → cho dừng, không chặn.
+- Có `loop defer`/`loop block`/`done-pending-human` hợp lệ → cho dừng, không chặn. `loop stop` chỉ có tác dụng khi vòng còn
+  bật (vòng đã kết thúc `done` giữ `done`); ở chỗ hook nhắc, lối thoát là `defer`/`block` hoặc hết việc, hay hết 3 lượt.
 - Fail-open: không đọc được trạng thái → cho dừng (như hiện nay).
 
 ### 2.6 Hồ sơ mẫu `framework/templates/harness/session-profile.json` (schema 1)
@@ -116,8 +120,9 @@ vùng tự do đã chốt ở §2.3. Mọi điểm dừng bắt buộc vẫn do 
 - When `session-check` · Then exit 2 nêu khoá, không in khối đoán mò
 
 ### SC-S08 Stop hook không vòng vô hạn
-- Given còn task `ready` tự làm được, `stop_hook_active` false, 3 lần chặn liên tiếp không có `loop record` xen giữa
-- When Stop · Then lần thứ 4 cho dừng và ghi `defer` "không tiến triển"; `stop_hook_active` true → cho dừng ngay
+- Given còn task `ready` tự làm được, chuỗi thật mỗi lượt Stop `false` rồi Stop `true`, 3 lượt nhắc không có `loop record` xen giữa
+- When Stop · Then `stop_hook_active` true → cho dừng ngay, không đếm; lượt thứ 4 báo ngừng nhắc rồi cho dừng; không bao
+  giờ ghi `defer` (D-898)
 
 ### SC-S09 Stop hook tôn trọng điểm dừng
 - Given mọi task còn lại `blocked`/`defer`/chờ người

@@ -4,7 +4,7 @@
 |---|---|
 | ID tính năng | PERM-CHECK (T-5287…T-5290) — D-754 |
 | Trạng thái | Approved for implementation (phiên chính tự duyệt, ADR-0008 — D-754); chưa có mã |
-| Phiên bản | 1.1 (2026-12-07, T-5332: PC-08 bỏ điều kiện tệp khoá hàng đợi, [ADR-0143](../adr/0143-remove-devqueue-wrapper.md); duyệt: D-771) — hợp đồng chốt trước task mã; quyết định kiến trúc ở ADR ghi cùng T-5287 |
+| Phiên bản | 1.2 (2026-12-19, D-898: §3.3 chủ chạy ở terminal riêng, guard chặn `--apply` — [ADR-0173](../adr/0173-guard-perm-setup-apply.md)) · 1.1 (2026-12-07, T-5332: PC-08 bỏ điều kiện tệp khoá hàng đợi, [ADR-0143](../adr/0143-remove-devqueue-wrapper.md); duyệt: D-771) — hợp đồng chốt trước task mã; quyết định kiến trúc ở ADR ghi cùng T-5287 |
 | Nền | [ADR-0127](../adr/0127-auto-mode-three-layers.md) (ba lớp quyền) · [ADR-0130](../adr/0130-merge-actor.md) · [ADR-0136](../adr/0136-l4-canary-in-fence.md) · [`RUNBOOK-AUTO-MODE`](../../framework/templates/RUNBOOK-AUTO-MODE.md) · `LOOP-STOP-023`, `LOOP-STOP-025` · [SPEC-session-check](SPEC-session-check.md) (SC-03, SC-05 giữ nguyên, spec này mở rộng) |
 | Mã | Mô-đun mới `scripts/xt_perm.py` (`scripts/xt.py` đã đúng trần dòng, chỉ thêm dòng đăng ký lệnh); script chủ chạy `scripts/xt-perm-setup.sh` |
 
@@ -51,7 +51,8 @@ Mức: `OK` · `WARN` (phiên chạy được, dễ vấp) · `FAIL` (chắc ch�
 Mọi `FAIL` có sẵn **lệnh sửa** trong `--fix-plan`; mọi `UNK` có cách làm cho biết.
 
 ### 3.3 Script cài do chủ chạy (`scripts/xt-perm-setup.sh`)
-- **Chủ gõ**, không phải agent: hướng dẫn ghi `! scripts/xt-perm-setup.sh` hoặc chạy ở terminal riêng. Guard vẫn áp dụng nếu agent thử chạy nó.
+- **Chủ chạy ở terminal riêng**, không phải agent. Guard chặn `xt-perm-setup.sh --apply` ở mọi đường dẫn và dạng gọi (DESTROY,
+  [ADR-0173](../adr/0173-guard-perm-setup-apply.md)); không cờ/`--dry-run` vẫn qua. Lệnh `!` trong phiên: chưa xác minh có qua PreToolUse.
 - **Mặc định `--dry-run`**: in từng bước sẽ làm và giá trị hiện tại; chỉ `--apply` mới đổi. Idempotent. Mỗi bước ghi **giá trị cũ** vào
   `docs/ops/perm-setup-<ngày>.json` trước khi đổi (đường lùi), không ghi secret.
 - **Phạm vi cho phép**: cấu hình GitHub của **repo thuộc tổ chức của chủ** qua `gh api` (ruleset, secret tên `XT_STEWARD_TOKEN`

@@ -42,7 +42,7 @@ GOOD = {
     "session_title": "X — feat/a",
 }
 YAML = {"merge_autonomy": "L4", "commit_gate": "fast"}
-HOOKS: dict[str, Any] = {h: [] for h in PROFILE_DOC["settings"]["required_hooks"]}
+HOOKS: dict[str, Any] = {h: [{"hooks": []}] for h in PROFILE_DOC["settings"]["required_hooks"]}
 LOADER_CMD = {"type": "command", "command": 'bash "${CLAUDE_PROJECT_DIR}/.claude/hooks/session-start.sh"'}
 HOOKS["SessionStart"] = [{"hooks": [LOADER_CMD]}]
 SETTINGS = {".claude/settings.json": {"env": {"CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "1"}, "hooks": HOOKS}}
@@ -174,7 +174,8 @@ class ProfileParsing(unittest.TestCase):
         self.bad("accepted: phải là danh sách", profile(accepted={}))
         self.bad(r"accepted\[0\]: phải là object", profile(accepted=["SC-09"]))
         self.bad(r"accepted\[0\]: thiếu khoá until", profile(accepted=[{"id": "SC-09"}]))
-        self.bad(r"accepted\[0\].until", profile(accepted=[{"id": "SC-09", "until": "mai"}]))
+        for bad_day in ("mai", "2026-99-99", "2026-02-30", "20261219", "2026-W51-1"):  # D-898 (d): ngày lịch thật
+            self.bad(r"accepted\[0\].until: phải là ngày thật", profile(accepted=[{"id": "SC-09", "until": bad_day}]))
         self.bad(r"accepted\[0\]: phải là object chuỗi", profile(accepted=[{"id": 9, "until": "2027-01-01"}]))
         ok = xt_session.parse_profile(profile(accepted=[{"id": "SC-09", "until": "2027-01-01"}]), TABLE)
         self.assertEqual(ok.accepted[0]["until"], "2027-01-01")
@@ -306,10 +307,19 @@ class Sc06(unittest.TestCase):
     def test_levels(self) -> None:
         self.assertEqual(xt_session.sc06(ctx(xt_yaml=None)).level, UNK)
         self.assertEqual(xt_session.sc06(ctx()).level, OK)
-        lower = xt_session.sc06(ctx(xt_yaml={"merge_autonomy": "L2"}))
-        self.assertEqual((lower.level, lower.who), (WARN, "A"))
-        self.assertIn("merge_autonomy: L2 ≠ L4", lower.reason)
-        self.assertIn("loop decide", lower.fix)
+        lower = xt_session.sc06(ctx(xt_yaml={"merge_autonomy": "L3"}))
+        self.assertEqual((lower.level, lower.who), (WARN, "H"))  # D-898 (g): mức tự chủ là lựa chọn của chủ
+        self.assertIn("merge_autonomy: L3 ≠ L4", lower.reason)
+        self.assertEqual(lower.fix, "chủ dự án chọn merge_autonomy ở xt.yaml (L4 cần phê duyệt quản trị)")
+        self.assertNotIn("Edit", lower.fix)
+        both = xt_session.parse_profile(profile(xt_yaml={"merge_autonomy": "L4", "commit_gate": "fast"}), TABLE)
+        mixed = xt_session.sc06(ctx(profile=both, xt_yaml={"commit_gate": "full"}))
+        self.assertEqual(mixed.who, "H")
+        self.assertTrue(mixed.fix.endswith("; khoá khác: Edit xt.yaml theo hồ sơ"))
+        gate = xt_session.sc06(ctx(profile=both, xt_yaml={"merge_autonomy": "L4", "commit_gate": "full"}))
+        self.assertEqual((gate.who, gate.fix), ("A", "Edit xt.yaml theo hồ sơ"))  # khoá khác: agent sửa
+        only_gate = xt_session.parse_profile(profile(xt_yaml={"commit_gate": "fast"}), TABLE)
+        self.assertEqual(xt_session.sc06(ctx(profile=only_gate, xt_yaml={})).who, "A")
         self.assertIn("(vắng)", xt_session.sc06(ctx(xt_yaml={})).reason)
 
 
@@ -381,6 +391,20 @@ class Sc05(unittest.TestCase):
         del spec["forbid_env"]
         self.assertEqual(xt_session.settings_gaps(SETTINGS, spec), ([], []))
 
+    def test_empty_or_disabled_hooks(self) -> None:
+        # D-898 (c): sự kiện có danh sách rỗng không tính là có hook; `disableAllHooks` (khoá cấm của hồ sơ mẫu) → FAIL.
+        main = SETTINGS[".claude/settings.json"]
+        empty = {".claude/settings.json": {**main, "hooks": {**HOOKS, "PreToolUse": []}}}
+        res = xt_session.sc05(ctx(settings=empty))
+        self.assertEqual((res.level, res.reason), (FAIL, "thiếu hook PreToolUse"))
+        off = {**SETTINGS, ".claude/settings.local.json": {"disableAllHooks": True}}
+        res = xt_session.sc05(ctx(settings=off))
+        self.assertEqual(res.level, FAIL)
+        self.assertIn("thiếu hook SessionStart", res.reason)
+        self.assertIn(".claude/settings.local.json: có disableAllHooks", res.reason)
+        res = xt_session.sc05(ctx(settings={**SETTINGS, ".claude/settings.local.json": {"disableAllHooks": False}}))
+        self.assertEqual((res.level, res.reason), (WARN, ".claude/settings.local.json: có disableAllHooks"))
+
 
 class Sc07(unittest.TestCase):
     def test_levels(self) -> None:
@@ -392,7 +416,7 @@ class Sc07(unittest.TestCase):
 
     def test_tool_and_whole_loop(self) -> None:
         found = {"bwrap": "/usr/bin/bwrap"}
-        rows = [("", "thiếu `bubblewrap` nên sandbox không chạy"), ("T-3", "missing socat"), ("T-4", "thiếu gh")]
+        rows = [("", "thiếu `bubblewrap`, sandbox không chạy"), ("T-3", "missing socat"), ("T-4", "thiếu gh")]
         res = xt_session.sc07(ctx(waiting=rows, which=found.get))
         self.assertEqual(res.level, WARN)
         self.assertIn("cả vòng: bubblewrap nay đã có", res.reason)
@@ -401,12 +425,41 @@ class Sc07(unittest.TestCase):
 
     def test_condition_over(self) -> None:
         c = ctx(free_tmp=lambda: 0.1, which=lambda n: "/bin/" + n)
-        self.assertEqual(xt_session.condition_over("ENOSPC", c), "thư mục tạm nay còn 10%")
+        self.assertEqual(xt_session.condition_over("ENOSPC khi ghi /tmp/xt-a", c), "thư mục tạm nay còn 10%")
         self.assertEqual(xt_session.condition_over("Đĩa tạm đầy", c), "thư mục tạm nay còn 10%")
+        self.assertEqual(xt_session.condition_over("tmpfs full", c), "thư mục tạm nay còn 10%")
         self.assertEqual(xt_session.condition_over("chưa cài shellcheck", c), "shellcheck nay đã có")
+        self.assertEqual(xt_session.condition_over("thiếu gh.", c), "gh nay đã có")
+        self.assertEqual(xt_session.condition_over("thiếu gh\nthử lại", c), "gh nay đã có")
         self.assertEqual(xt_session.condition_over("thiếu ghost", c), "")
         self.assertEqual(xt_session.condition_over("", c), "")
         self.assertEqual(xt_session.reopen_cmd("x", "T" * 90, "w"), f'`x loop resolve --task {"T" * 40} --reason "w"`')
+
+    def test_needs_human_never_stale(self) -> None:
+        # D-898 (b): thiếu quyền/đăng nhập không phải thiếu công cụ; đĩa khác /tmp không kiểm bằng thư mục tạm.
+        c = ctx(free_tmp=lambda: 0.9, which=lambda n: "/bin/" + n)
+        for reason in (
+            "thiếu gh token có quyền admin — chủ cấp",
+            "missing gh auth",
+            "thiếu gh: cần đăng nhập",
+            "thiếu gh nên chưa mở PR",
+            "đĩa /home đầy",
+            "disk full",
+            "ENOSPC",
+            "No space left on device",
+        ):
+            self.assertEqual(xt_session.condition_over(reason, c), "", reason)
+
+    def test_line_length_capped(self) -> None:
+        rows = [(f"T-{i:03d}" + "x" * 60, "ENOSPC ở /tmp") for i in range(40)]
+        res = xt_session.sc07(ctx(waiting=rows, xt="p" * 300))
+        self.assertIn("; +37 việc", res.reason)
+        self.assertEqual(res.fix.count("loop resolve"), 3)
+        self.assertTrue(res.fix.endswith(f"`{'p' * 80} loop status`"))
+        self.assertLess(len(res.line()), 1000)
+        two = xt_session.sc07(ctx(waiting=rows[:2]))
+        self.assertNotIn("+", two.reason)
+        self.assertNotIn("loop status", two.fix)
 
 
 class Sc08(unittest.TestCase):
@@ -494,6 +547,16 @@ class Sc09(unittest.TestCase):
         self.assertEqual(old.level, WARN)
         self.assertTrue(old.reason.startswith("chấp nhận hết hạn 2026-12-18: không thấy sandbox"))
         self.assertIn("accepted[]", old.fix)
+
+    def test_until_ceiling(self) -> None:
+        # D-898 (d): hạn quá ACCEPT_MAX_DAYS kể từ hôm nay không tính (vd 9999-12-31 là ngày thật nhưng vô hạn).
+        edge = xt_session.sc09(ctx(sandbox=[self.MSG], profile=self.accepted("2027-03-19")))  # đúng 90 ngày
+        self.assertEqual(edge.level, OK)
+        for far in ("2027-03-20", "9999-12-31"):
+            res = xt_session.sc09(ctx(sandbox=[self.MSG], profile=self.accepted(far)))
+            self.assertEqual(res.level, WARN, far)
+            self.assertTrue(res.reason.startswith(f"hạn chấp nhận {far} quá 90 ngày, không tính: "), res.reason)
+        self.assertEqual(xt_session._days("hỏng", "2027-01-01"), 0)
 
     def test_defaults(self) -> None:
         self.assertRegex(xt_session.today_utc(), r"\A\d{4}-\d{2}-\d{2}\Z")
@@ -623,7 +686,11 @@ class Wiring(unittest.TestCase):
         code, out, err = self.cli()
         self.assertEqual((code, out), (2, ""))
         self.assertIn("khoá lạ extra", err)
-        self.assertEqual(self.cli("--hook", stdin="{}")[:2], (0, ""))  # hook fail-open, không in khối đoán mò
+        # hook fail-open, không in khối đoán mò; chỉ một dòng báo hồ sơ sai (D-898 e) để phiên biết vì sao mất khối
+        self.assertEqual(
+            self.cli("--hook", stdin="{}")[:2],
+            (0, "===== Session check =====\nsession-profile.json sai → chạy `python3 scripts/xt.py session-check`"),
+        )
         found = xt_session.doctor(xt, self.base)
         self.assertEqual([(f.code, f.level) for f in found], [("session", "warn")])
         self.assertIn("session-profile.json sai: hồ sơ: khoá lạ extra", found[0].msg)
@@ -666,6 +733,9 @@ class Wiring(unittest.TestCase):
         self.assertLessEqual(len(text), xt_session.BUDGET)
         self.assertEqual(text.count("SC-05 FAIL"), 5)
         self.assertNotIn("SC-01", text)
+        # D-898 (b): một dòng quá dài (SC-07 cũ > 1 800) chỉ bỏ riêng nó, các dòng sau vẫn in
+        rows = [Result("SC-07", WARN, "H", "w" * 2000), Result("SC-02", WARN, "H", "effort")]
+        self.assertEqual(xt_session.hook_text(rows, "x").splitlines()[1:], ["SC-02 WARN [H] effort"])
 
     def test_payload_and_explain(self) -> None:
         broken = unittest.mock.Mock()
@@ -735,21 +805,35 @@ class StopNudge(unittest.TestCase):
         text = json.dumps({"stop_hook_active": False} if payload is None else payload)
         return xt.hook_stop(text if isinstance(payload, (dict, type(None))) else str(payload), self.base)
 
-    def test_s08_blocks_three_times_then_defers(self) -> None:
+    def turn(self) -> tuple[str, int]:
+        """Một lượt người dùng thật: Stop `false` (hook quyết), rồi nếu bị chặn thì Stop `true` (do chính lần chặn kích)."""
+        first = self.stop()
+        if first[0] and "decision" in json.loads(first[0]):
+            self.assertEqual(self.stop({"stop_hook_active": True}), ("", 0))  # cùng chuỗi: cho dừng, không đếm
+        return first
+
+    def test_s08_one_block_per_chain_then_quiet_never_defers(self) -> None:
+        # D-898: chuỗi thật (Stop false → Stop true mỗi lượt); không bao giờ ghi `deferred`.
         for n in (1, 2, 3):
-            out, code = self.stop()
+            out, code = self.turn()
             doc = json.loads(out)
             self.assertEqual((code, doc["decision"]), (0, "block"))
             self.assertIn("Còn việc tự làm được: T-001 việc một", doc["reason"])
             self.assertIn("`python3 scripts/xt.py loop status`", doc["reason"])
-            self.assertIn(f"Chặn lần {n}/3", doc["reason"])
+            self.assertIn(f"Nhắc lượt {n}/3", doc["reason"])
+            self.assertIn("không defer", doc["reason"])
             self.assertEqual(self.read()["stop_nudge"]["count"], n)
-        out, code = self.stop()  # lần 4: cho dừng, defer "không tiến triển"
-        self.assertEqual((code, sorted(json.loads(out))), (0, ["systemMessage"]))
-        st = self.read()
-        self.assertEqual(st["deferred"]["T-001"]["reason"], xt_session.NO_PROGRESS)
-        self.assertNotIn("stop_nudge", st)
-        self.assertIn("Còn việc tự làm được: T-002", json.loads(self.stop()[0])["reason"])  # việc kế, đếm lại từ 1
+        out, code = self.turn()  # lượt 4: báo ngừng nhắc một lần, cho dừng
+        self.assertEqual(
+            (code, json.loads(out)),
+            (0, {"systemMessage": f"[session] {xt_session.QUIET}; xem `python3 scripts/xt.py loop status`"}),
+        )
+        before = self.read()
+        for _ in range(5):  # các lượt sau: im, không ghi
+            self.assertEqual(self.turn(), ("", 0))
+        self.assertEqual(self.read(), before)
+        self.assertNotIn("deferred", before)
+        self.assertEqual(before["stop_nudge"]["count"], xt_session.STOP_CAP + 1)
 
     def test_s08_stop_hook_active_or_unknown_allows(self) -> None:
         before = self.read()
@@ -758,15 +842,16 @@ class StopNudge(unittest.TestCase):
         self.assertEqual(self.read(), before)  # không ghi gì
 
     def test_loop_record_resets_count(self) -> None:
-        self.stop()
-        self.stop()
+        for _ in range(4):  # tới lúc ngừng nhắc
+            self.turn()
+        self.assertEqual(self.turn(), ("", 0))
         runs = self.base / ".autopilot" / "runs.jsonl"
         runs.write_text(json.dumps({"task": "T-001", "exit_code": 1}) + "\n", encoding="utf-8")
-        self.assertIn("Chặn lần 1/3", json.loads(self.stop()[0])["reason"])
+        self.assertIn("Nhắc lượt 1/3", json.loads(self.turn()[0])["reason"])  # có loop record mới: nhắc lại từ đầu
         self.assertEqual(self.read()["stop_nudge"], {"count": 1, "runs": 1})
-        for bad in ({"count": "3", "runs": 1}, "x", {"count": 3, "runs": 0}):
+        for bad in ({"count": "3", "runs": 1}, "x", {"count": 9, "runs": 0}):
             self.state({"verdict": "done"}, stop_nudge=bad)
-            self.assertIn("Chặn lần 1/3", json.loads(self.stop()[0])["reason"], bad)
+            self.assertIn("Nhắc lượt 1/3", json.loads(self.stop()[0])["reason"], bad)
 
     def test_s09_stop_points_allow(self) -> None:
         for verdict in xt_session.STOP_OK:
@@ -795,16 +880,17 @@ class StopNudge(unittest.TestCase):
         ):
             self.assertEqual(self.stop(), ("", 0))
         self.assertNotIn("stop_nudge", self.read())
-        self.assertIsNone(xt_session._nudge(xt, self.base, {}, "T-001", 0, []))
+        self.assertIsNone(xt_session._nudge({}, 0, []))
 
-    def test_defer_refused_still_allows(self) -> None:
+    def test_quiet_after_cap_even_with_failing_task(self) -> None:
+        # Trước D-898 lượt thứ tư defer; nay chỉ báo ngừng nhắc, kể cả khi task đang lỗi lặp, không đụng `deferred`.
         self.state(
             {"verdict": "done"}, stop_nudge={"count": 3, "runs": 0}, same_failure_count=1, last_failure_task="T-001"
         )
-        self.assertEqual(self.stop(), ("", 0))
+        self.assertEqual(sorted(json.loads(self.stop()[0])), ["systemMessage"])
         st = self.read()
         self.assertNotIn("deferred", st)
-        self.assertNotIn("stop_nudge", st)
+        self.assertEqual(st["stop_nudge"], {"count": 4, "runs": 0})
 
     def test_design_hold_and_missing_addon(self) -> None:
         held = {"deferred": {"T-001": {"reason": "giữ"}}}
@@ -835,6 +921,14 @@ class StopNudge(unittest.TestCase):
         for t in threads:
             t.join()
         self.assertEqual(self.read()["stop_nudge"]["count"], 2)  # khoá state: không mất lần đếm
+        threads = [threading.Thread(target=self.stop) for _ in range(4)]  # đồng thời quanh trần: vẫn không defer
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        st = self.read()
+        self.assertEqual(st["stop_nudge"]["count"], xt_session.STOP_CAP + 1)
+        self.assertNotIn("deferred", st)
 
 
 if __name__ == "__main__":

@@ -1439,6 +1439,17 @@
    "ids": [
     "AUD-CODE-092"
    ]
+  },
+  {
+   "reason": "Rà độc lập delta 3.45.0..HEAD (D-898): luật guard cho `xt-perm-setup.sh --apply` đã có ca ở `guard.json` và `PermSetupApplyGuardTest` (AUD-HAR-1053); các hàng còn lại là hành vi `deploy halt`, perm-check và Stop hook phiên, không phải quyết định guard/PR/CI của corpus bench; Gate là test của từng mô-đun trong hàng sổ.",
+   "ids": [
+    "AUD-HAR-1053",
+    "AUD-HAR-1054",
+    "AUD-HAR-1055",
+    "AUD-HAR-1056",
+    "AUD-HAR-1057",
+    "AUD-HAR-1058"
+   ]
   }
  ]
 }

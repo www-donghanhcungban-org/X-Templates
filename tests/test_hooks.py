@@ -4079,9 +4079,10 @@ class StopAndSessionTest(unittest.TestCase):
         self.assertIn("`python3 .xtemplates/scripts/xt.py session-check`", ctx({}))
 
     def test_stop_guard_nudges_when_loop_ended_with_work_left(self):
-        # SC-S08/SC-S09/SC-S10 (SPEC-session-check §2.5, T-5759): vòng đã kết thúc `done` mà PLAN có thêm task `[ ]` →
-        # chặn dừng ≤ 3 lần liên tiếp không có `loop record`, lần 4 cho dừng và defer; `stop_hook_active` true → cho dừng
-        # ngay; `loop stop` → cho dừng; xt.py hỏng → cho dừng (fail-open). Vòng đang bật giữ hành vi cũ (test khác).
+        # SC-S08/SC-S09/SC-S10 (SPEC-session-check §2.5, T-5759, D-898): vòng đã kết thúc `done` mà PLAN có thêm task
+        # `[ ]`. Chuỗi thật của Claude Code: mỗi lượt người dùng là Stop `false` (hook chặn) rồi Stop `true` (cho dừng,
+        # không đếm). Chặn ≤ 3 lượt không có `loop record`, lượt 4 báo một lần, sau đó im; không bao giờ ghi `deferred`.
+        # Vòng kết thúc `stopped` → cho dừng; xt.py hỏng → cho dừng (fail-open). Vòng đang bật giữ hành vi cũ (test khác).
         tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (tmp / "scripts").symlink_to(ROOT / "scripts", target_is_directory=True)
         (tmp / "docs" / "autopilot").mkdir(parents=True)
@@ -4094,10 +4095,13 @@ class StopAndSessionTest(unittest.TestCase):
         for n in (1, 2, 3):
             code, out, _ = run_hook("stop-guard.sh", {"stop_hook_active": False}, tmp)
             self.assertEqual((code, json.loads(out)["decision"]), (0, "block"))
-            self.assertIn(f"Chặn lần {n}/3", json.loads(out)["reason"])
+            self.assertIn(f"Nhắc lượt {n}/3", json.loads(out)["reason"])
+            self.assertEqual(run_hook("stop-guard.sh", {"stop_hook_active": True}, tmp)[:2], (0, ""))  # cùng chuỗi
         code, out, _ = run_hook("stop-guard.sh", {"stop_hook_active": False}, tmp)
-        self.assertEqual((code, sorted(json.loads(out))), (0, ["systemMessage"]))
-        self.assertIn("không tiến triển", json.loads(sf.read_text(encoding="utf-8"))["deferred"]["T-001"]["reason"])
+        self.assertEqual((code, sorted(json.loads(out))), (0, ["systemMessage"]))  # báo ngừng nhắc, cho dừng
+        for _ in range(2):  # các lượt sau: im, cho dừng
+            self.assertEqual(run_hook("stop-guard.sh", {"stop_hook_active": False}, tmp)[:2], (0, ""))
+        self.assertNotIn("deferred", json.loads(sf.read_text(encoding="utf-8")))
         sf.write_text(json.dumps({**ended, "final_verdict": {"verdict": "stopped", "reason": "người dừng"}}), "utf-8")
         self.assertEqual(run_hook("stop-guard.sh", {"stop_hook_active": False}, tmp)[:2], (0, ""))
         sf.write_text(json.dumps(ended), encoding="utf-8")
@@ -4135,6 +4139,46 @@ class StopAndSessionTest(unittest.TestCase):
         code, out, _ = run_hook("session-start.sh", payload, tmp, {"HOME": str(tmp)})
         self.assertEqual(code, 0)
         self.assertNotIn("Luật lõi", json.loads(out)["hookSpecificOutput"]["additionalContext"])
+
+    def test_session_start_multibyte_blocks_keep_whole_lines(self):
+        # D-898 (h): khối Luật lõi (≤ 1 200 ký tự) và khối Phiên (≤ 1 800) nhiều chữ 3 byte vượt lưới byte cũ 5 400 → dòng
+        # cuối khối Phiên bị cắt giữa chừng. Mỗi dòng trong ngữ cảnh phải là dòng nguyên của `session-check --hook`.
+        # (e): hồ sơ riêng sai → một dòng báo, không im lặng.
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (tmp / ".claude").mkdir()
+        shutil.copy(ROOT / ".claude" / "settings.json", tmp / ".claude" / "settings.json")
+        (tmp / "scripts").symlink_to(ROOT / "scripts", target_is_directory=True)
+        git = ["git", "-C", str(tmp), "-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false"]
+        subprocess.run([*git, "init", "-q", "-b", "x"], check=True, capture_output=True)
+        doc = json.loads((ROOT / "framework/templates/harness/session-profile.json").read_text("utf-8"))
+        doc.update(core_rules=["ễ" * 140] * 8, name_pattern="ễ" * 300 + " {repo} {branch}")
+        (tmp / ".claude" / "session-profile.json").write_text(json.dumps(doc), encoding="utf-8")
+        payload = {"hook_event_name": "SessionStart", "permission_mode": "default", "session_title": "y"}
+        env = {"HOME": str(tmp), "CLAUDE_PROJECT_DIR": str(tmp)}
+        full = subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "xt.py"), "session-check", "--hook"],
+            input=json.dumps(payload),
+            capture_output=True,
+            text=True,
+            cwd=tmp,
+            env={**os.environ, **env},
+            check=True,
+        ).stdout
+        self.assertGreater(len(full.encode("utf-8")), 5400)  # ca tái hiện: vượt lưới byte cũ
+        code, out, _ = run_hook("session-start.sh", payload, tmp, {"HOME": str(tmp)})
+        self.assertEqual(code, 0)
+        text = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        sess = text.split("===== Session check", 1)[1].split("\n\n", 1)[0]
+        whole = set(full.splitlines())
+        for line in sess.splitlines()[1:]:
+            self.assertIn(line, whole)
+        self.assertIn("SC-01 UNK", sess)  # dòng cuối (UNK) còn nguyên
+        doc["extra"] = 1
+        (tmp / ".claude" / "session-profile.json").write_text(json.dumps(doc), encoding="utf-8")
+        code, out, _ = run_hook("session-start.sh", payload, tmp, {"HOME": str(tmp)})
+        text = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("session-profile.json sai → chạy `python3 scripts/xt.py session-check`", text)
+        self.assertNotIn("Luật lõi", text)
 
     def test_auto_format_noop(self):
         code, out, _ = run_hook("auto-format.sh", {"tool_input": {"file_path": str(ROOT / "README.md")}})
@@ -16216,6 +16260,83 @@ class StewardApplyGuardTest(unittest.TestCase):
                         check=False,
                     )
                     self.assertEqual(r.returncode, want, r.stderr)
+
+
+class PermSetupApplyGuardTest(unittest.TestCase):
+    """D-898 (rà lô B): `xt-perm-setup.sh --apply` đặt secret/ruleset như `gh secret set`/`gh api PUT` gọi thẳng — guard
+    xếp DESTROY (mặc định chặn, strict hỏi) ở mọi đường dẫn và dạng gọi; không cờ/`--dry-run`/đọc chữ vẫn qua."""
+
+    BLOCKED = (
+        "scripts/xt-perm-setup.sh --apply",
+        "bash scripts/xt-perm-setup.sh --apply",
+        "sh ./scripts/xt-perm-setup.sh --apply",
+        "bash -e scripts/xt-perm-setup.sh --apply",
+        ".xtemplates/scripts/xt-perm-setup.sh --apply",
+        f"{ROOT}/scripts/xt-perm-setup.sh --apply",
+        "env A=1 scripts/xt-perm-setup.sh --apply",
+        "exec scripts/xt-perm-setup.sh --apply",
+        "nohup scripts/xt-perm-setup.sh --apply > /dev/null",
+        "bash -c 'scripts/xt-perm-setup.sh --apply'",
+        "source scripts/xt-perm-setup.sh --apply",
+        ". scripts/xt-perm-setup.sh --apply",
+        "echo --apply | xargs scripts/xt-perm-setup.sh",
+        'scripts/xt-perm-setup.sh "$M"',
+        "S=scripts/xt-perm-setup.sh; $S --apply",
+        "cd scripts && ./xt-perm-setup.sh --apply",
+        "true && scripts/xt-perm-setup.sh --apply 2>&1 | tee x.log",
+        "scripts/xt-perm-setup.sh --apply --dry-run",
+    )
+    PASSING = (
+        "scripts/xt-perm-setup.sh",
+        "scripts/xt-perm-setup.sh --dry-run",
+        "bash scripts/xt-perm-setup.sh --dry-run",
+        ".xtemplates/scripts/xt-perm-setup.sh --help",
+        "grep -n -- --apply scripts/xt-perm-setup.sh",
+        "shellcheck scripts/xt-perm-setup.sh",
+        "bash -n scripts/xt-perm-setup.sh",
+        "bash scripts/other.sh --apply",
+    )
+
+    def test_apply_blocked_in_both_policies(self):
+        g = _guard()
+        for cmd in self.BLOCKED:
+            for policy, want in (("", "deny"), ("strict", "ask")):
+                with (
+                    self.subTest(cmd=cmd, policy=policy),
+                    mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(ROOT), "XT_GUARD_POLICY": policy}),
+                ):
+                    raw = g.bash_decision(cmd, str(ROOT))
+                    out = g.apply_policy(raw) if policy == "" else raw
+                    self.assertEqual(out["decision"], want, raw["reason"])
+                    self.assertIn("xt-perm-setup.sh --apply", raw["reason"])
+
+    def test_plan_mode_and_reading_pass(self):
+        for cmd in self.PASSING:
+            for policy in ("", "strict"):
+                with self.subTest(cmd=cmd, policy=policy):
+                    self.assertIsNone(guard_decision("bash", cmd, policy=policy))
+
+    def test_concurrent_decisions_match_serial(self):
+        g = _guard()
+        cmds = [*self.BLOCKED, *self.PASSING] * 2
+
+        def one(cmd: str) -> object:
+            return g.apply_policy(g.bash_decision(cmd, str(ROOT)))["decision"] or None
+
+        self.enterContext(mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(ROOT), "XT_GUARD_POLICY": ""}))
+        serial = [one(c) for c in cmds]
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+            parallel = list(pool.map(one, cmds))
+        self.assertEqual(parallel, serial)
+        self.assertEqual(serial.count("deny"), 2 * len(self.BLOCKED))
+
+    def test_hook_blocks_apply_and_passes_plan(self):
+        for cmd, want in (("bash scripts/xt-perm-setup.sh --apply", "deny"), ("scripts/xt-perm-setup.sh", None)):
+            with self.subTest(cmd=cmd):
+                code, out, _ = run_hook(
+                    "pre-bash-guard.sh", {"tool_input": {"command": cmd}}, extra_env={"XT_GUARD_POLICY": ""}
+                )
+                self.assertEqual((code, decision(out)), (0, want))
 
 
 class XtFileFormsGuardTest(unittest.TestCase):

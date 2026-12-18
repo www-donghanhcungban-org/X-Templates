@@ -1,5 +1,5 @@
 """SESSION-CHECK: SC-01…SC-09, khối luật lõi, chống dừng sớm (SPEC-session-check, D-752, ADR-0172, T-5756…T-5759).
-Chỉ `stop_nudge` (Stop hook, §2.5) ghi: bộ đếm và dòng defer, qua `update_state` của `xt.py`.
+Chỉ `stop_nudge` (Stop hook, §2.5) ghi: bộ đếm lượt nhắc, qua `update_state` của `xt.py`; không ghi defer (D-898).
 
 Mỗi kiểm là một hàm `scNN(ctx) -> Result` đăng ký ở `CHECKS`. Các kiểm không ghi gì, không gọi lệnh ngoài, không gọi
 mạng. Payload hook, biến môi trường, tên repo/nhánh, khoá `xt.yaml`, settings, việc chờ của vòng và cảnh báo sandbox do
@@ -39,14 +39,24 @@ ACCEPTED_KEYS = {"id", "reason", "until"}
 MAX_CORE_RULES = 8
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 SUFFIX_RE = re.compile(r"\[[^\]]*\]\Z")  # `claude-opus-5-5[1m]` → bỏ đuôi ngữ cảnh
+OWNER_KEY = "merge_autonomy"  # SC-06: khoá chỉ chủ dự án đổi (người sửa `H`, D-898)
 SETTINGS_FILES = (".claude/settings.json", ".claude/settings.local.json")  # SC-05, chỉ đọc
 TMP_MIN_FREE = 0.10  # cùng ngưỡng PC-08 (ADR-0171): /tmp còn ≥ 10 % là hết "đầy"
-TMP_RE = re.compile(r"ENOSPC|no space left|(?:/tmp|tmpfs|đĩa|disk)[^.;\n]{0,20}(?:đầy|full)", re.IGNORECASE)
+_TMP_AT = r"(?:/tmp\b|tmpfs|(?:thư mục|đĩa) tạm)"  # chỉ thư mục tạm: "đĩa /home đầy" không kiểm được bằng /tmp
+_FULL = r"(?:đầy|full|ENOSPC|no space left)"
+TMP_RE = re.compile(rf"{_TMP_AT}[^.;\n]{{0,20}}{_FULL}|{_FULL}[^.;\n]{{0,40}}{_TMP_AT}", re.IGNORECASE)
 TOOL_BIN = {"socat": "socat", "bwrap": "bwrap", "bubblewrap": "bwrap", "shellcheck": "shellcheck", "gh": "gh"}
 CORE_BUDGET = 1200  # ký tự tối đa của khối luật lõi ở SessionStart (≤ 8 dòng luật, SPEC §2.3)
 RELOAD_SOURCES = ("resume", "compact")  # SC-08: SessionStart phải nạp lại khối sau hai nguồn này
 LOADER = "session-start.sh"  # hook SessionStart in khối luật lõi
-TOOL_RE = re.compile(r"(?:thiếu|missing|chưa cài|not installed)\W{0,3}(socat|bwrap|bubblewrap|shellcheck|gh)\b", re.I)
+# Tên công cụ phải đứng cuối câu hay trước dấu câu ("thiếu gh token…", "missing gh auth" là thiếu quyền, không thiếu
+# công cụ); lý do nhắc quyền/đăng nhập thì không bao giờ coi là "thiếu công cụ" (việc cần người).
+TOOL_RE = re.compile(
+    r"(?:thiếu|missing|chưa cài|not installed)\W{0,3}(socat|bwrap|bubblewrap|shellcheck|gh)`?\s*(?:[.,;:!?)]|\Z|\n)",
+    re.I,
+)
+AUTH_RE = re.compile(r"auth|token|quyền|permission|scope|login|đăng nhập|admin", re.I)
+SC07_SHOW = 3  # SC-07 nêu tối đa 3 việc; còn lại ghi số (mỗi dòng ngắn, không đẩy khối khác ra khỏi ngân sách)
 
 
 def tmp_free() -> float | None:
@@ -180,14 +190,23 @@ def _object(obj: Any, key: str, keys: set[str], optional: frozenset[str] = froze
     return obj
 
 
+def _is_date(text: str) -> bool:
+    """Ngày lịch thật dạng `YYYY-MM-DD` (regex chặn dạng rút gọn `YYYYMMDD` mà `fromisoformat` vẫn nhận)."""
+    try:
+        datetime.date.fromisoformat(text)
+    except ValueError:
+        return False
+    return DATE_RE.fullmatch(text) is not None
+
+
 def _accepted(obj: Any) -> tuple[Mapping[str, str], ...]:
     if not isinstance(obj, list):
         raise ProfileError("accepted: phải là danh sách")
     out = []
     for i, item in enumerate(obj):
         entry = _str_map(_object(item, f"accepted[{i}]", ACCEPTED_KEYS, frozenset({"reason"})), f"accepted[{i}]")
-        if not DATE_RE.fullmatch(entry["until"]):
-            raise ProfileError(f"accepted[{i}].until: phải dạng YYYY-MM-DD")
+        if not _is_date(entry["until"]):
+            raise ProfileError(f"accepted[{i}].until: phải là ngày thật dạng YYYY-MM-DD")
         out.append(entry)
     return tuple(out)
 
@@ -370,8 +389,12 @@ def sc06(ctx: Ctx) -> Result:
     ]
     if not diffs:
         return Result("SC-06", OK, "A", f"xt.yaml khớp hồ sơ ({len(ctx.profile.xt_yaml)} khoá)")
-    fix = "Edit xt.yaml theo hồ sơ; đổi merge_autonomy thì kèm `loop decide` (D-NNN)"
-    return Result("SC-06", WARN, "A", "; ".join(diffs), fix)
+    if OWNER_KEY in ctx.profile.xt_yaml and ctx.xt_yaml.get(OWNER_KEY) != ctx.profile.xt_yaml[OWNER_KEY]:
+        # mức tự chủ là lựa chọn của chủ (stop-points-and-escalation.md, bảng mức): người sửa `H`, agent không tự đổi
+        fix = f"chủ dự án chọn {OWNER_KEY} ở xt.yaml (L4 cần phê duyệt quản trị)"
+        other = "; khoá khác: Edit xt.yaml theo hồ sơ" if len(diffs) > 1 else ""
+        return Result("SC-06", WARN, "H", "; ".join(diffs), fix + other)
+    return Result("SC-06", WARN, "A", "; ".join(diffs), "Edit xt.yaml theo hồ sơ")
 
 
 # SC-05 — settings dự án
@@ -388,15 +411,19 @@ def _file_gaps(rel: str, obj: Mapping[str, Any], spec: Mapping[str, Any]) -> lis
 
 
 def settings_gaps(objs: Mapping[str, Mapping[str, Any]], spec: Mapping[str, Any]) -> tuple[list[str], list[str]]:
-    """(lệch `FAIL`, lệch `WARN`): thiếu hook bắt buộc là `FAIL` (SPEC §2.4); `env` mong đợi (tệp sau đè tệp trước), khoá
-    và biến cấm là `WARN`."""
+    """(lệch `FAIL`, lệch `WARN`): thiếu hook bắt buộc là `FAIL` (SPEC §2.4) — sự kiện có danh sách mục khác rỗng mới tính
+    là có, `disableAllHooks: true` ở tệp nào cũng coi như không hook nào; `env` mong đợi (tệp sau đè tệp trước), khoá và
+    biến cấm là `WARN`."""
     env: dict[str, Any] = {}
     hooks: set[str] = set()
     warn: list[str] = []
     for rel, obj in objs.items():
         env.update(e if isinstance(e := obj.get("env"), dict) else {})
-        hooks |= set(h) if isinstance(h := obj.get("hooks"), dict) else set()
+        h = obj.get("hooks")
+        hooks |= {k for k, v in h.items() if isinstance(v, list) and v} if isinstance(h, dict) else set()
         warn += _file_gaps(rel, obj, spec)
+    if any(obj.get("disableAllHooks") is True for obj in objs.values()):
+        hooks = set()
     for key, want in spec["env"].items():
         if str(env.get(key)) != want:
             warn.append(f"env {key} = {str(env.get(key, '(vắng)'))[:20]} ≠ {want}")
@@ -425,7 +452,7 @@ def condition_over(reason: str, ctx: Ctx) -> str:
     if TMP_RE.search(reason):
         free = ctx.free_tmp()
         return f"thư mục tạm nay còn {free:.0%}" if free is not None and free >= TMP_MIN_FREE else ""
-    tool = TOOL_RE.search(reason)
+    tool = None if AUTH_RE.search(reason) else TOOL_RE.search(reason)
     if tool and ctx.which(TOOL_BIN[tool.group(1).lower()]):
         return f"{tool.group(1)} nay đã có"
     return ""
@@ -444,13 +471,27 @@ def sc07(ctx: Ctx) -> Result:
     stale = [(task, why) for task, reason in ctx.waiting if (why := condition_over(reason, ctx))]
     if not stale:
         return Result("SC-07", OK, "H", f"{len(ctx.waiting)} việc chờ, không việc nào lỗi thời")
-    shown = "; ".join(f"{task[:40] or 'cả vòng'}: {why}" for task, why in stale)
-    return Result(
-        "SC-07", WARN, "H", f"chờ vì điều kiện đã hết — {shown}", " · ".join(reopen_cmd(ctx.xt, *s) for s in stale)
+    head, more = stale[:SC07_SHOW], len(stale) - SC07_SHOW
+    shown = "; ".join(f"{task[:40] or 'cả vòng'}: {why}" for task, why in head) + (
+        f"; +{more} việc" if more > 0 else ""
     )
+    fix = " · ".join(reopen_cmd(ctx.xt[:80], *s) for s in head) + (
+        f" · `{ctx.xt[:80]} loop status`" if more > 0 else ""
+    )
+    return Result("SC-07", WARN, "H", f"chờ vì điều kiện đã hết — {shown}", fix)
 
 
 # SC-09 — sandbox (cảnh báo của `doctor`; chấp nhận có hạn qua `accepted[]` của hồ sơ)
+
+ACCEPT_MAX_DAYS = 90  # hạn chấp nhận xa hơn 90 ngày kể từ hôm nay không tính (cùng nhịp xét lại LOOP-DESIGN-014, D-898)
+
+
+def _days(today: str, until: str) -> int:
+    """Số ngày từ `today` tới `until` (hai ngày đã kiểm dạng; `today` hỏng → 0, không chặn kiểm)."""
+    try:
+        return (datetime.date.fromisoformat(until) - datetime.date.fromisoformat(today)).days
+    except ValueError:
+        return 0
 
 
 def sc09(ctx: Ctx) -> Result:
@@ -459,10 +500,12 @@ def sc09(ctx: Ctx) -> Result:
     if not ctx.sandbox:
         return Result("SC-09", OK, "H", "doctor không cảnh báo sandbox")
     until = max((a["until"] for a in ctx.profile.accepted if a["id"] == "SC-09"), default="")
-    if until >= ctx.today:
+    far = _days(ctx.today, until) > ACCEPT_MAX_DAYS if until else False
+    if until >= ctx.today and not far:
         return Result("SC-09", OK, "H", f"cảnh báo sandbox đã chấp nhận đến {until}")
     fix = "chủ bật sandbox (docs/ops/SESSION-SETUP.md §5) hoặc gia hạn accepted[] của hồ sơ kèm D-NNN"
     head = f"chấp nhận hết hạn {until}: " if until else ""
+    head = f"hạn chấp nhận {until} quá {ACCEPT_MAX_DAYS} ngày, không tính: " if far else head
     return Result("SC-09", WARN, "H", (head + ctx.sandbox[0].split(" — ")[0])[:200], fix)
 
 
@@ -531,7 +574,7 @@ EXPLAIN: dict[str, str] = {
     "SC-03": "Đọc payload.permission_mode; ngoài main.permission_modes → WARN. Ai sửa: người (Shift+Tab, bộ chọn).",
     "SC-04": "So payload.session_title với name_pattern (LOOP-HARNESS-028). Ai sửa: agent ở cloud, người ở CLI (`/rename`).",
     "SC-05": "Đọc .claude/settings*.json: env, khoá/biến cấm → WARN; thiếu hook bắt buộc → FAIL. Ai sửa: agent (Edit).",
-    "SC-06": "So khoá xt.yaml với xt_yaml của hồ sơ. Ai sửa: agent (Edit; đổi merge_autonomy kèm D-NNN).",
+    "SC-06": "So khoá xt.yaml với xt_yaml của hồ sơ. Ai sửa: agent (Edit); riêng merge_autonomy là người (lựa chọn của chủ).",
     "SC-07": "Việc chờ (deferred, cờ chặn) vì /tmp đầy hay thiếu công cụ mà nay hết → WARN. Ai sửa: người (loop resolve/unblock).",
     "SC-08": "Hồ sơ có core_rules và SessionStart gọi session-start.sh khi resume, compact; thiếu → WARN. Ai sửa: agent (Edit).",
     "SC-09": "Cảnh báo sandbox của doctor: accepted[] còn hạn → OK kèm hạn; hết hạn hay chưa chấp nhận → WARN. Ai sửa: người.",
@@ -682,11 +725,12 @@ def hook_text(results: Sequence[Result], xt: str) -> str:
 
 
 def _fit(head: str, rows: Sequence[str], budget: int) -> str:
-    """Tiêu đề và các dòng nguyên vẹn theo thứ tự, ≤ `budget` ký tự; không vừa dòng nào → ""."""
+    """Tiêu đề và các dòng nguyên vẹn theo thứ tự, ≤ `budget` ký tự; dòng không vừa thì bỏ riêng nó, xét tiếp dòng sau
+    (một dòng quá dài không làm mất cả khối); không vừa dòng nào → ""."""
     keep = [head]
     for row in rows:
         if len("\n".join([*keep, row])) > budget:
-            break
+            continue
         keep.append(row)
     return "\n".join(keep) if len(keep) > 1 else ""
 
@@ -699,13 +743,17 @@ def core_block(ctx: Ctx) -> str:
     return _fit(head, [f"- {rule}" for rule in ctx.profile.core_rules], CORE_BUDGET)
 
 
-# Chống dừng sớm (SPEC §2.5, T-5759): nhánh thêm của Stop hook, gọi từ `xt.py loop hook-stop` khi nhánh autopilot không
-# quyết (vòng không bật). Vòng đang bật giữ nguyên luật cũ (`loop wait`, trần vòng; không xét `stop_hook_active`, D-677).
+# Chống dừng sớm (SPEC §2.5, T-5759, D-898): nhánh thêm của Stop hook, gọi từ `xt.py loop hook-stop` khi nhánh autopilot
+# không quyết (vòng không bật). Vòng đang bật giữ nguyên luật cũ (`loop wait`, trần vòng; không xét `stop_hook_active`,
+# D-677). Hook không bao giờ ghi `deferred` (D-898): hết trần thì chỉ ngừng nhắc.
 
-STOP_CAP = 3  # số lần chặn liên tiếp tối đa không có `loop record` mới xen giữa (Claude Code tự ngắt ở 8)
+STOP_CAP = 3  # số lượt nhắc liên tiếp tối đa không có `loop record` mới xen giữa (mỗi chuỗi Stop chặn một lần)
 NUDGE_KEY = "stop_nudge"  # bộ đếm trong state, ghi qua `update_state` của `xt.py loop`, không ghi tay
 STOP_OK = ("blocked", "budget", "done-pending-human", "stopped")  # vòng kết thúc thế này → cho dừng
-NO_PROGRESS = f"không tiến triển: {STOP_CAP} lần Stop bị chặn liên tiếp không có loop record (SPEC-session-check §2.5)"
+QUIET = (
+    f"đã nhắc {STOP_CAP} lượt liên tiếp không có loop record; ngừng nhắc tới khi có loop record mới, không defer"
+    " (SPEC-session-check §2.5, D-898)"
+)
 
 
 def ready_tasks(core: Any, base: Path, st: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -715,22 +763,18 @@ def ready_tasks(core: Any, base: Path, st: Mapping[str, Any]) -> list[dict[str, 
     return list(core.plan_ready(core._plan_tasks(base, st), core._deferred(held)))
 
 
-def _nudge(core: Any, base: Path, cur: dict[str, Any], task: str, runs: int, out: list[int]) -> dict[str, Any] | None:
-    """`fn` của `update_state`: đếm lần chặn (về 0 khi có `loop record` mới); tới trần thì defer `task` "không tiến
-    triển" và xoá bộ đếm (`out` = [0]; defer bị từ chối → [-1]); còn lại tăng đếm (`out` = [lần]). Vòng vừa bật lại →
-    None, không ghi."""
+def _nudge(cur: dict[str, Any], runs: int, out: list[int]) -> dict[str, Any] | None:
+    """`fn` của `update_state`: đếm lượt nhắc (về 0 khi có `loop record` mới) và ghi lượt mới (`out` = [lần]); lượt
+    `STOP_CAP + 1` vẫn ghi để báo ngừng nhắc đúng một lần. Đã quá trần hay vòng vừa bật lại → None, không ghi, `out`
+    rỗng. Không bao giờ chạm `deferred` (D-898)."""
     if not cur or cur.get("active"):
         return None
     prev = cur.get(NUDGE_KEY)
     count = (
         prev["count"] if isinstance(prev, dict) and prev.get("runs") == runs and type(prev.get("count")) is int else 0
     )
-    if count >= STOP_CAP:
-        cur.pop(NUDGE_KEY, None)
-        item, problem = {"reason": NO_PROGRESS, "at": core.now_iso()}, list[str]()
-        new = core._defer_apply(cur, task, item, base, problem)
-        out.append(-1 if problem else 0)  # defer bị từ chối (task đang lỗi lặp: luật lỗi lặp lo) → vẫn cho dừng
-        return new or cur
+    if count > STOP_CAP:
+        return None
     cur[NUDGE_KEY] = {"count": count + 1, "runs": runs}
     out.append(count + 1)
     return cur
@@ -738,8 +782,10 @@ def _nudge(core: Any, base: Path, cur: dict[str, Any], task: str, runs: int, out
 
 def stop_nudge(core: Any, base: Path, stdin_text: str) -> tuple[str, int]:
     """Vòng không bật (kết thúc không phải chặn/ngân sách/chờ người/`loop stop`) mà PLAN còn task tự làm được và
-    `stop_hook_active` false → chặn dừng, nêu task kế và `loop status`. Lần thứ `STOP_CAP + 1` không có `loop record` mới →
-    cho dừng và defer task đó. Không có state, payload hỏng hay không ghi được bộ đếm → cho dừng (fail-open)."""
+    `stop_hook_active` false → chặn dừng, nêu task kế và `loop status`. `stop_hook_active` true (lượt Stop do chính lần
+    chặn kích) → cho dừng, không đếm: mỗi chuỗi Stop chặn tối đa một lần. Sau `STOP_CAP` lượt nhắc liên tiếp không có
+    `loop record` mới → báo một lần rồi ngừng nhắc; không defer (D-898). Không có state, payload hỏng hay không ghi được
+    bộ đếm → cho dừng (fail-open)."""
     if read_payload(io.StringIO(stdin_text)).get("stop_hook_active") is not False:
         return "", 0
     st = core.read_state(base)
@@ -750,18 +796,17 @@ def stop_nudge(core: Any, base: Path, stdin_text: str) -> tuple[str, int]:
     if not ready:
         return "", 0
     task, runs, out = ready[0], len(core.read_runs(base)), list[int]()
-    core.update_state(base, lambda cur: _nudge(core, base, cur, task["id"], runs, out))
-    xt = core.xt_cmd(base)
-    if out == [0]:
-        msg = f"[session] {task['id']} đã defer ({NO_PROGRESS}); xem `{xt} loop status`"
-        return json.dumps({"systemMessage": msg}, ensure_ascii=False), 0
-    if not out or out[0] < 0:
+    core.update_state(base, lambda cur: _nudge(cur, runs, out))
+    if not out:
         return "", 0
+    xt = core.xt_cmd(base)
+    if out[0] > STOP_CAP:
+        return json.dumps({"systemMessage": f"[session] {QUIET}; xem `{xt} loop status`"}, ensure_ascii=False), 0
     why = (
         f"Còn việc tự làm được: {task['id']} {str(task.get('title', ''))[:80]} (luật lõi: chỉ dừng khi defer, block hoặc"
         f" hết việc — SPEC-session-check §2.5). Xem `{xt} loop status`; việc cần người thì `{xt} loop defer --task"
-        f" {task['id']} --reason …`. Chặn lần {out[0]}/{STOP_CAP}; tiếp tục dừng mà không có `loop record` thì máy defer"
-        f" {task['id']}."
+        f" {task['id']} --reason …`. Nhắc lượt {out[0]}/{STOP_CAP}; hết {STOP_CAP} lượt không có `loop record` thì máy"
+        " ngừng nhắc (không defer)."
     )
     return json.dumps({"decision": "block", "reason": why}, ensure_ascii=False), 0
 
@@ -800,7 +845,12 @@ def command(core: Any, args: Any) -> int:
         ctx = make_ctx(core, core.project_dir(), payload)
     except ProfileError as exc:
         print(f"✗ {exc}", file=sys.stderr)
-        return 0 if args.hook else 2
+        if not args.hook:
+            return 2
+        # hook: một dòng báo để phiên biết hồ sơ hỏng (mất cả khối luật lõi lẫn khối phiên), vẫn exit 0 (fail-open)
+        xt = core.xt_cmd(core.project_dir())
+        print(f"===== Session check =====\nsession-profile.json sai → chạy `{xt} session-check`", end="")
+        return 0
     core = core_block(ctx) if args.hook else ""
     ctx.core_loaded = bool(core)
     results = run_all(ctx)
