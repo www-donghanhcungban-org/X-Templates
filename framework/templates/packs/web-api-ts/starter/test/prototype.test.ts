@@ -14,6 +14,15 @@ import {
 } from "../prototype/mock-api.js";
 import { conforms, current, schemaFor } from "./contract-schema.ts";
 
+it("kiểm cả trường tuỳ chọn khi có mặt trong phản hồi lồng nhau", () => {
+  const schema = { type: "array", items: { $ref: "#/components/schemas/Health" } };
+  expect(conforms(schema, [{ status: "ok" }, { status: "ok", digest: "abc" }], "rows")).toEqual([]);
+  expect(conforms(schema, [{ status: "ok", digest: 1 }, {}], "rows")).toEqual([
+    "rows[0].digest: cần string, nhận number",
+    "rows[1].status: thiếu",
+  ]);
+});
+
 const AUTH = `Bearer ${DEMO_SESSION}`;
 const SEED_KEY = "xt.prototype.notes.v1.default";
 

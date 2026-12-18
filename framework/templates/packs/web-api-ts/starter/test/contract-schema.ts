@@ -32,10 +32,14 @@ export function conforms(schema: Schema, value: unknown, at: string): string[] {
   const kind = Array.isArray(value) ? "array" : value === null ? "null" : typeof value;
   if (s.type && s.type !== kind) return [`${at}: cần ${s.type}, nhận ${kind}`];
   const out: string[] = [];
-  const obj = (value ?? {}) as Record<string, unknown>;
-  for (const key of s.required ?? []) {
-    if (!(key in obj)) out.push(`${at}.${key}: thiếu`);
-    else if (s.properties?.[key]) out.push(...conforms(s.properties[key], obj[key], `${at}.${key}`));
+  if (kind === "object") {
+    const obj = value as Record<string, unknown>;
+    for (const key of s.required ?? []) {
+      if (!Object.hasOwn(obj, key)) out.push(`${at}.${key}: thiếu`);
+    }
+    for (const [key, field] of Object.entries(s.properties ?? {})) {
+      if (Object.hasOwn(obj, key)) out.push(...conforms(field, obj[key], `${at}.${key}`));
+    }
   }
   if (s.items && Array.isArray(value)) {
     for (const [i, v] of value.entries()) out.push(...conforms(s.items, v, `${at}[${i}]`));

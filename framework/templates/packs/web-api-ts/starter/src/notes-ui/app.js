@@ -20,6 +20,8 @@ function setSignedIn(signedIn) {
   element("login-panel").hidden = signedIn;
   element("workspace").hidden = !signedIn;
   logout.hidden = !signedIn;
+  // Phản hồi đi cùng biểu mẫu đang dùng, kể cả khi danh sách dài.
+  (signedIn ? editor : login).after(status);
 }
 
 function signOut() {

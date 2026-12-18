@@ -87,6 +87,13 @@ function page(path: string): string {
 const publicPages = () => [...pages.entries()].filter(([p]) => !p.startsWith("/admin/"));
 
 describe("build tĩnh", () => {
+  it("trang chủ dẫn tới phần dịch vụ ngay trong HTML và có tin đã xuất bản", () => {
+    const html = page("/index.html");
+    expect(html).toContain('href="#services"');
+    expect(html).toContain('id="services"');
+    expect(html).toContain('id="latest"');
+  });
+
   it("dựng đủ trang chủ, danh sách tin và mỗi bài", () => {
     expect([...pages.keys()].sort()).toEqual([
       "/admin/index.html",

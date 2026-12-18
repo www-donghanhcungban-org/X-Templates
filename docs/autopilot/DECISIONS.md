@@ -2922,3 +2922,10 @@
 - Chọn: Ghi đề xuất đưa design_first về tuỳ chọn cho chủ quyết định, giữ mặc định hiện tại (D-876) đến khi chủ quyết; không chạy ba cặp sản phẩm thật; báo cáo kết quả đúng số đo
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng, an toàn): tiêu chí chốt trước chỉ cho đề xuất khi chạm điều kiện lùi, còn chủ đã quyết mặc định (D-876) nên chủ quyết lùi, không tự lùi và không tự giữ lặng lẽ. Ba cặp thật không thể đổi kết luận: E2 cần tỷ lệ xây ≤ 1,25 từ 1,95 qua sáu cặp, thêm ba cặp không đủ; đề ba cặp thật viết sau khi thấy số tổng hợp nên chỉ là thăm dò (D-879). Tiêu chí 5 (chi phí): tiết kiệm khoảng 15 USD ước tính.
 - Đường lùi: Chạy ba cặp sản phẩm thật theo bản lời giao chốt trước ở tệp riêng, ghi là thăm dò
+
+### D-881 · 2026-12-18T00:23:07+00:00 · Mở rộng luồng thiết kế và kiểm theo nền tảng thế nào?
+
+- Phương án: (1) Thêm gói và cổng riêng từng nền tảng · (2) Dùng hồ sơ hiện có, một lát đại diện và phép thử theo nền tảng
+- Chọn: Dùng hồ sơ hiện có, một lát đại diện và phép thử theo nền tảng
+- Lý do (tiêu chí chất lượng cuối): Hai gói web đã cài được với cả cấu hình mặc định và adapter codex. Dùng chung hợp đồng và dữ liệu mẫu, giữ hành vi nhập liệu và vòng đời riêng, tránh nhân đôi mã và cổng.
+- Đường lùi: Hoàn nguyên thay đổi hướng dẫn, mẫu và kiểm thử trong PR này.

@@ -1,7 +1,7 @@
 ---
 title: Design-First — prototype giao diện và duyệt thiết kế trước backend
 kind: method
-updated: 2026-12-17
+updated: 2026-12-18
 ---
 
 # Design-First: prototype giao diện và duyệt thiết kế trước backend
@@ -35,6 +35,12 @@ có khách hoặc hợp đồng đòi duyệt (D-870, ADR-0169). Người duyệ
 `docs/autopilot/DESIGN.json` đã có, dòng khai không nới được nữa (ADR-0108).
 
 ## 2. Trình tự
+
+Chọn [lát đại diện theo hồ sơ](../02-profiles/README.md) trước khi mở rộng. Các chỉ dẫn về trình duyệt,
+origin và viewport áp dụng cho giao diện web. Với mobile native và desktop native, chạy UI sản phẩm trên đích
+đã chọn, cách ly mạng qua transport kiểm thử ngoài bản phát hành, chặn kết nối ngoài dự kiến và dùng bài kiểm UI
+của nền tảng. Ghi OS, thiết bị và cấu hình cửa sổ vào baseline. Giữ cổng duyệt, kiểm riêng phần web nếu có.
+Site tĩnh dùng chính trang dựng từ nội dung mẫu. Chỉ lập hợp đồng và giả lập cho API thực sự cần.
 
 1. **Chốt đề bài.** Người dùng, tác vụ chính, phạm vi MVP, kịch bản nghiệm thu, dữ liệu mẫu, các trạng thái rỗng, lỗi
    và đang tải. Ghi vào [DESIGN-BRIEF](../templates/DESIGN-BRIEF.md) và SPEC.

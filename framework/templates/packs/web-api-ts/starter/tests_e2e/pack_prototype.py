@@ -331,6 +331,7 @@ def journey(view: Session) -> None:
     view.page.locator("#note-body").fill(SAMPLE)
     view.page.get_by_role("button", name="Lưu ghi chú").click()
     view.status("Đã lưu ghi chú.")
+    expect(view.page.get_by_role("status")).to_be_in_viewport(ratio=1)
     view.notes(3)
     expect(view.page.locator("#notes-list li").first).to_contain_text(SAMPLE)
     view.shot("saved")

@@ -8,7 +8,7 @@
 //   client cũ vẫn đọc, thu hẹp/đổi `enum`, đổi `format`/`pattern`/`nullable`, thêm giá trị client cũ không biết;
 // - request: thắt chặt ràng buộc (`enum`, `maxLength`, `minimum`, `pattern`, `additionalProperties: false`);
 // - `oneOf`/`anyOf`/`allOf`, `headers`, tham số path/query, content type khác `application/json`, mã phản hồi mới;
-// - `conforms` (khi chạy, ở contract-schema.ts) chỉ kiểm trường bắt buộc + `type`, chỉ trên các phản hồi test gọi tới.
+// - `conforms` (khi chạy, ở contract-schema.ts) kiểm trường bắt buộc và `type` của các trường khai báo có mặt, chỉ trên các phản hồi test gọi tới.
 // Cần đủ hơn → dùng bộ so OpenAPI chuyên dụng (vd oasdiff) ở CI của dự án; review diff `contract/` vẫn bắt buộc.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "../src/db.ts";

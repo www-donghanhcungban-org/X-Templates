@@ -1,7 +1,7 @@
 ---
 title: Mẫu brief thiết kế
 kind: template
-updated: 2026-12-17
+updated: 2026-12-18
 ---
 
 # Mẫu DESIGN-BRIEF.md
@@ -22,6 +22,7 @@ chỉ ánh xạ sáu trường brief được [hợp đồng](../00-method/desig
 | Phạm vi sửa | <tạo UI mới / extend: mở rộng / refresh: tinh chỉnh / redesign: thiết kế lại; route, hành vi và nội dung phải giữ> |
 | Mục đích màn hình | <thao tác nghiệp vụ / đọc hiểu / thuyết phục / trải nghiệm; ưu tiên khi xung đột> |
 | Thiết bị | <thiết bị, cách nhập liệu và kích thước màn hình cần ưu tiên> |
+| Lát đại diện | <màn, nội dung mẫu, hành động chính, kết quả và ca phục hồi theo từng nền tảng liên quan> |
 | Hệ đang có | <đường dẫn token, component và pattern thật; thêm vào nguồn nào khi thiếu> |
 | Nội dung và tài sản | <copy, dữ liệu, ảnh có quyền; thiếu gì; fixture mẫu phải ghi rõ> |
 | Hướng thị giác | <bố cục, typography, mật độ, điểm nhấn phù hợp sản phẩm; vì sao phù hợp tác vụ> |
