@@ -56,8 +56,9 @@ await import("/src/main.js"); // điểm vào thật, không sửa
 - **Thân yêu cầu:** thân JSON (chuỗi, Blob, `Uint8Array`, luồng) được parse vào `body`; JSON hỏng trả 400. Thân `FormData`
   hoặc `URLSearchParams` không phải JSON nên không được parse: handler chạy với `body: null`, kèm `rawBody` (chuỗi đã đọc;
   với `FormData` là văn bản multipart) và `form` (`Object.fromEntries` của các trường; mục `File` thay bằng tên tệp, khoá
-  trùng lấy giá trị cuối). Nhờ đó luồng tải tệp lên và form-urlencoded giả lập được mà không sửa mã giao diện. Đổi hành vi so
-  với bản trước 3.44.0: thân không phải JSON không còn làm hỏng yêu cầu. `Request` truyền thẳng vào `fetch` (ky,
+  trùng lấy giá trị cuối). Nhờ đó luồng tải tệp lên và form-urlencoded giả lập được mà không sửa mã giao diện. Thân có kiểu nội
+  dung khác JSON (ảnh, PDF… qua `init.headers`, header của `Request` hoặc `type` của Blob) cũng không bị parse: handler nhận
+  `body: null` và `rawBody`; kiểu JSON, `text/plain` hoặc không khai thì vẫn parse. `Request` truyền thẳng vào `fetch` (ky,
   openapi-fetch) cũng theo `content-type`: `multipart/form-data` hoặc `application/x-www-form-urlencoded` thì đi đường form,
   còn lại phải là JSON.
 - **Mỗi trạng thái cần duyệt có một địa chỉ:** `?scenario=empty`, `?scenario=error`, `?scenario=slow`, `?scenario=flaky`;

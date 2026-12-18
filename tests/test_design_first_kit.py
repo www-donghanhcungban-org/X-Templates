@@ -16,7 +16,7 @@ KIT = ROOT / "framework/templates/prototype-kit"
 MODULE = "mock-edge.js"
 SUITE = "mock-edge.test.mjs"
 WORKFLOW = ROOT / "framework/06-design-ux/design-first-prototype-workflow.md"
-EXPECTED_NODE_TESTS = 24
+EXPECTED_NODE_TESTS = 25
 NODE_TIMEOUT_S = 120
 # Đột biến: (mô tả, đoạn gốc, đoạn thay). Mỗi đột biến phải làm bộ test Node đỏ.
 MUTATIONS = (
@@ -43,7 +43,7 @@ MUTATIONS = (
         "else if (init.body !== undefined && init.body !== null) rawBody = await new Response(init.body).text();",
         "else if (init.body !== undefined && init.body !== null) rawBody = null;",
     ),
-    ("thân form bị parse JSON", "form === null && typeof rawBody", "typeof rawBody"),
+    ("thân form bị parse JSON", "form === null && asJson && typeof rawBody", "asJson && typeof rawBody"),
     ("thân form không nhận ra", '(typeof FormData !== "undefined" && value instanceof FormData) ||', ""),
     (
         "URLSearchParams không nhận ra",
@@ -57,6 +57,10 @@ MUTATIONS = (
         "form = formFields(init.body);",
     ),
     ("form không tới handler", "      form,\n      state: edge.state,", "      form: null,\n      state: edge.state,"),
+    ("thân khác JSON vẫn bị parse", "form === null && asJson && typeof", "form === null && typeof"),
+    ("kiểu nội dung bỏ qua init.headers", "new Headers(init.headers ?? fromRequest)", "new Headers(fromRequest)"),
+    ("urlencoded qua init không cho form", "/^application\\/x-www-form-urlencoded/i.test(contentType)", "false"),
+    ("formData hỏng làm ném lỗi", "formData().then(formFields, () => null)", "formData().then(formFields)"),
     ("Request mang form bị parse JSON", "if (FORM_TYPE.test(", "if (false && FORM_TYPE.test("),
     ("rawBody không tới handler", "      rawBody,\n      form,", "      rawBody: null,\n      form,"),
 )

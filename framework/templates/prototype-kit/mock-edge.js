@@ -117,6 +117,9 @@ export function installMockEdge({
     // Thân: `init.body` thắng; không có thì đọc từ bản sao của `Request` (ky, openapi-fetch truyền `Request`).
     // Thân không phải chuỗi (Blob, URLSearchParams, Uint8Array, luồng) đọc qua `Response`, cùng đường với thân trong `Request`.
     // FormData và URLSearchParams không tuần tự hoá thành JSON: không parse, handler nhận `body: null`, `rawBody` và `form`.
+    // Kiểu nội dung: `init.headers` thắng, rồi header của `Request`, rồi `type` của Blob; chỉ JSON hoặc không khai mới parse JSON.
+    const fromRequest = typeof Request !== "undefined" && input instanceof Request ? input.headers : undefined;
+    const contentType = new Headers(init.headers ?? fromRequest).get("content-type") ?? init.body?.type ?? "";
     let rawBody = null;
     let form = null;
     if (typeof init.body === "string") rawBody = init.body;
@@ -126,13 +129,19 @@ export function installMockEdge({
     } else if (init.body !== undefined && init.body !== null) rawBody = await new Response(init.body).text();
     else if (init.body === undefined && typeof Request !== "undefined" && input instanceof Request) {
       // `Request` mang thân form (tải tệp qua ky, openapi-fetch): cùng cách với `init.body` là form.
-      if (FORM_TYPE.test(input.headers.get("content-type") ?? "")) form = formFields(await input.clone().formData());
+      if (FORM_TYPE.test(contentType)) form = await input.clone().formData().then(formFields, () => null);
       rawBody = await input.clone().text();
+    }
+    // Chuỗi urlencoded qua `init` (kèm header) cũng cho `form`, giống thân `URLSearchParams`.
+    if (form === null && typeof rawBody === "string" && /^application\/x-www-form-urlencoded/i.test(contentType)) {
+      form = formFields(new URLSearchParams(rawBody));
     }
     edge.count += 1;
     edge.calls.push(`${method} ${url.pathname}`);
     if (active === "slow") await wait(slowMs);
-    const result = normalize(await respond({ method, url, rawBody, form, routes, edge }));
+    // `text/plain` là kiểu mặc định của `Request` có thân chuỗi: vẫn coi là JSON; kiểu khác (ảnh, PDF…) giữ `body: null`.
+    const asJson = contentType === "" || /json|^text\/plain/i.test(contentType);
+    const result = normalize(await respond({ method, url, rawBody, form, asJson, routes, edge }));
     if (NO_BODY_STATUS.has(result.status)) return new Response(null, { status: result.status });
     return new Response(JSON.stringify(result.body), {
       status: result.status,
@@ -184,7 +193,7 @@ function formFields(value) {
   );
 }
 
-async function respond({ method, url, rawBody, form, routes, edge }) {
+async function respond({ method, url, rawBody, form, asJson, routes, edge }) {
   if (edge.scenario === "error" && method === "GET" && !edge.failedOnce) {
     edge.failedOnce = true;
     return json(500, { error: "Lỗi giả lập (kịch bản error): thử lại sẽ chạy được." });
@@ -196,7 +205,7 @@ async function respond({ method, url, rawBody, form, routes, edge }) {
   if (!found) return json(404, { error: `Prototype chưa giả lập ${method} ${url.pathname}.` });
   if (found.malformed) return json(400, { error: "Đường có mã phần trăm (%) không hợp lệ." });
   let body = null;
-  if (form === null && typeof rawBody === "string" && rawBody !== "") {
+  if (form === null && asJson && typeof rawBody === "string" && rawBody !== "") {
     try {
       body = JSON.parse(rawBody);
     } catch {

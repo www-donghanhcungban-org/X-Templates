@@ -77,7 +77,7 @@ Sổ không có trạng thái "từ chối" (chỉ `none`, `awaiting_approval`, 
 |---|---|---|---|---|---|
 | 1 | <...> | <kênh · YYYY-MM-DD · tên> | <Yêu cầu sửa / Đã sửa / Quyết không làm / Hỏi lại> | <T-NNN hoặc D-NNN> | <bản trình sau đã sửa ở đâu> |
 
-- **Yêu cầu sửa:** mở task giao diện `(design: prototype; sau: <ID-task-prototype>)` trong PLAN, ghi mã `T-NNN` vào cột đầu ra. Chạy `stage design-reopen --reason "<tóm tắt>"` nếu sổ còn `awaiting_approval`, sửa, kiểm lại bằng trình duyệt, cập nhật mục 6 rồi trình lại.
+- **Yêu cầu sửa:** mở task giao diện `(design: prototype; sau: <ID-task-prototype>)` trong PLAN, ghi mã `T-NNN` vào cột đầu ra. Chạy `stage design-reopen --reason "<tóm tắt>"` nếu sổ còn `awaiting_approval`, sửa, kiểm lại bằng trình duyệt, cập nhật mục 6 rồi trình lại (khai `khách`; khai `không` thì chỉ commit).
 - **Quyết không làm hoặc đổi phạm vi:** ghi `xt.py loop decide …` để có `D-NNN` (kèm dữ kiện và phương án đường lùi), ghi mã vào cột đầu ra. Không bỏ nhận xét chỉ vì khó làm.
 - **Hỏi lại:** nhận xét mơ hồ thì ghi câu hỏi vào cột ghi chú và gửi lại người duyệt; không đoán ý rồi trình lại.
 - **Im lặng, mở địa chỉ, biểu tượng cảm xúc:** không phải duyệt và không phải nhận xét; không tạo hàng.

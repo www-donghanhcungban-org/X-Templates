@@ -406,6 +406,42 @@ test("thân FormData (có File) và URLSearchParams: handler chạy với body n
   assert.equal(seen.length, 4);
 });
 
+test("thân thô theo content-type: tải ảnh không bị 400, urlencoded qua init có form, multipart hỏng không ném lỗi", async () => {
+  const seen = [];
+  const { get, target } = setup({
+    handlers: {
+      "PUT /api/avatar": (ctx) => {
+        seen.push(ctx);
+        return json(201, { ok: true });
+      },
+    },
+  });
+  const png = await get("/api/avatar", { method: "PUT", headers: { "content-type": "image/png" }, body: new Blob(["\x89PNG"]) });
+  assert.equal(png.status, 201);
+  assert.equal(seen[0].body, null);
+  assert.equal(seen[0].form, null);
+  const blobTyped = await get("/api/avatar", { method: "PUT", body: new Blob(["xyz"], { type: "image/webp" }) });
+  assert.equal(blobTyped.status, 201);
+  assert.equal(seen[1].body, null);
+  const urlencoded = await get("/api/avatar", {
+    method: "PUT",
+    headers: { "content-type": "application/x-www-form-urlencoded; charset=UTF-8" },
+    body: "a=1&b=2",
+  });
+  assert.equal(urlencoded.status, 201);
+  assert.deepEqual(seen[2].form, { a: "1", b: "2" });
+  const brokenMultipart = await target.fetch(
+    new Request(`${ORIGIN}/api/avatar`, { method: "PUT", headers: { "content-type": "multipart/form-data; boundary=x" }, body: "rác" }),
+  );
+  assert.equal(brokenMultipart.status, 201);
+  assert.equal(seen[3].form, null);
+  const jsonHeader = await get("/api/avatar", { method: "PUT", headers: { "content-type": "application/json" }, body: "{hỏng" });
+  assert.equal(jsonHeader.status, 400);
+  const plain = await target.fetch(new Request(`${ORIGIN}/api/avatar`, { method: "PUT", body: JSON.stringify({ a: 1 }) }));
+  assert.equal(plain.status, 201);
+  assert.deepEqual(seen[4].body, { a: 1 });
+});
+
 test("Request mang thân form (ky, openapi-fetch tải tệp): handler chạy với body null và form, không bị 400", async () => {
   const seen = [];
   const { target } = setup({

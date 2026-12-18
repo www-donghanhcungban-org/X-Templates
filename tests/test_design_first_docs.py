@@ -501,7 +501,10 @@ class DefaultRouteTest(unittest.TestCase):
             for phrase in unconditional:
                 with self.subTest(path=path, phrase=phrase):
                     self.assertNotIn(phrase, flat)
-        self.assertIn("khách", read("framework/templates/packs/web-api-ts/starter/tests_e2e/pack_prototype.py"))
+        self.assertIn(
+            "khai `không` thì chỉ commit",
+            " ".join(read("framework/templates/packs/web-api-ts/starter/tests_e2e/pack_prototype.py").split()),
+        )
         for path in (*SKILL_COPIES, WORKFLOW):
             flat = " ".join(read(path).split())
             with self.subTest(path=path, need="khai không không trình"):
