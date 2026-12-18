@@ -34,7 +34,7 @@
 - [ ] `T-5760` đo `UNK` thật trên một phiên thật, cập nhật SPEC §5 (sau: T-5759; files: docs/specs/SPEC-session-check.md, research/, CHANGELOG.md) — Gate: `python3 scripts/xt.py validate`
 
 ### Đợt 4 — audit delta, cắt bản, áp dụng và đo
-- [ ] `T-5761` `/audit delta` cho toàn đợt: 🔴/🟠 sửa ngay, 🟢 ghi sổ có chủ và hạn (sau: T-5760; files: docs/ops/AUDIT-STATUS.md) — Gate: `python3 scripts/xt.py audit check docs/ops/AUDIT-STATUS.md`
+- [ ] `T-5761` `/audit delta` cho toàn đợt: 🔴/🟠 sửa ngay, 🟢 ghi sổ có chủ và hạn (sau: T-5759; files: docs/ops/AUDIT-STATUS.md, tests/fixtures/autonomy/scope.json; T-5760 chờ người nên không chặn audit) — Gate: `python3 scripts/xt.py audit check docs/ops/AUDIT-STATUS.md`
 - [ ] `T-5762` cắt bản theo bốn PR (cắt kèm GO-NO-GO nháp → dời mốc quét + `subject:` → agent ký + PROGRESS → thẻ khi PR ký merge) (sau: T-5761; files: VERSION, CHANGELOG.md, docs/ops/) — Gate: `python3 scripts/xt.py release-check`
 - [ ] `T-5770` áp dụng bản mới vào dự án đích trong `docs/ops/registry.json` và đo (sau: T-5762; files: docs/ops/registry.json, research/, docs/ops/) — Gate: `python3 scripts/xt.py validate`
 
