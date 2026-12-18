@@ -6,7 +6,7 @@ Dùng:
   python3 -I round2.py measure <thư mục bản dựng> [--before <ảnh chụp trước yêu cầu đổi>]
 
 `prepare` tạo `<chạy>/<cặp>/a` và `<chạy>/<cặp>/b`. Cả hai có `brief.md` và `sample-data.json`; riêng `b` có thêm
-`reference/` chỉ đọc gồm tài liệu phương pháp và bộ giả lập biên mạng của khung (nhánh B′ đi theo đường của khung).
+`reference/` chỉ đọc gồm tài liệu phương pháp và bộ giả lập biên mạng của khung (nhánh B′ đi theo phương pháp của khung; lời giao có hai chỉ dẫn lệch, xem DESIGN-FIRST-BENCH.md mục 10).
 `measure` đếm dòng mã sản phẩm (loại tài liệu, kiểm thử, ảnh, prototype) và tệp giả lập nằm trên đường chạy thật (E4);
 có `--before` thì thêm số dòng thêm/bớt so với ảnh chụp, để đo chi phí yêu cầu đổi giữa chừng (E3).
 """
