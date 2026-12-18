@@ -6,6 +6,10 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- D-884 · [ADR-0170](docs/adr/0170-platform-evidence-and-retry.md). Starter web hỗ trợ gửi lại có khoá và giữ nháp trong bộ nhớ đúng tài khoản sau 401. Dự án đã cài cần tự đối chiếu migration 0006, server và client theo README gói. Site bỏ hiệu ứng cuộn không ổn định. Thêm bộ trích ngữ cảnh, bằng chứng native và [phép đo đa nền tảng](docs/ops/PLATFORM-BENCH.md). Không thêm phụ thuộc, đổi ID, cổng hay CLI `xt.py`.
+
+- D-883 · Factory chọn gói theo hồ sơ chính. Brief và luồng Design-First dùng một lát đại diện cho web, mobile native và desktop. API độc lập kiểm qua client. Không đổi ID, mức hay cổng duyệt. Dự án đích cập nhật khung để nhận hướng dẫn. Starter mới giữ phản hồi lưu cạnh biểu mẫu, kiểm trường tuỳ chọn trong phản hồi API và ẩn vùng tin trống trên site. Dự án đã cài tự đối chiếu thay đổi trong starter.
+
 ## [3.44.0] - 2026-12-18
 
 Gồm các commit kể từ v3.43.0 (#1270…#1291): chương trình Design-First (ADR-0168, ADR-0169; D-865…D-881): prototype giao diện chạy được trước backend, cổng duyệt thiết kế tuỳ chọn theo dự án, bộ giả lập `prototype-kit`, hai yêu cầu có ID `UX-DS-025` và `UX-DS-026` (SHOULD), và `/factory` chọn `design_first` làm đường mặc định cho việc giao diện không tầm thường theo quyết định của chủ khung (D-876, chủ duyệt lại sau số đo ở D-881). **Lời khai về hiệu quả: chưa chứng minh.** Hai vòng đo có đối chứng với lát dọc: vòng 1 +3,5/50 điểm sử dụng (p = 0,28, chi phí xây +43–71 %); vòng 2 (tiêu chí chốt trước, sáu cặp) +0,67/50 sử dụng và +1,33/25 thị giác (không có ý nghĩa thống kê), chi phí xây gấp 1,95 lần, lượt đổi gấp 1,54 lần; lợi ích chính của cổng duyệt chưa đo. **Dự án đích:** dự án tự dùng mặc định `Duyệt thiết kế: không` (D-870), `khách` khi hợp đồng đòi duyệt; chỉ dự án khai `khách` mới chạy `stage design-submit`; đã chép `prototype-kit` thì chép lại `mock-edge.js` (đổi hành vi nhỏ: mã phản hồi qua helper `json(status, body)`); mục `UX-DS-025`/`UX-DS-026` mới vào blueprint khi ghép lại (không bắt buộc).

@@ -2936,3 +2936,19 @@
 - Chọn: Cắt 3.44.0 ngay, mặc định theo chủ (D-881), lời khai hiệu quả giữ 'chưa chứng minh', ba lượt rà delta đã sửa hết 🔴/🟠
 - Lý do (tiêu chí chất lượng cuối): Chủ đã duyệt mặc định (D-881) nên lý do hoãn không còn; (1) an toàn: CHANGELOG và GO-NO-GO nói rõ chưa chứng minh, ba lượt rà độc lập đã đóng 🔴/🟠, đường lùi còn nguyên; hoãn chỉ giữ sửa lỗi kit và câu chữ ở nhánh
 - Đường lùi: Nếu chủ đổi ý: đặt lại design_first thành tuỳ chọn ở skill factory và phương pháp §1 (D-880), phát hành bản vá
+
+### D-883 · 2026-12-18T00:23:07+00:00 · Mở rộng luồng thiết kế và kiểm theo nền tảng thế nào?
+
+> Đính chính số: hai mục D-883 và D-884 lúc ghi trên nhánh `feat/platform-first-delivery` mang số D-881 và D-882 (hai commit của PR #1292 còn dùng số cũ trong thông điệp). Dời lên hai số ngày 2026-12-18 khi gộp `main` vì #1291 và #1293 đã dùng D-881 cho quyết định giữ mặc định Design-First và D-882 cho việc cắt bản 3.44.0.
+
+- Phương án: (1) Thêm gói và cổng riêng từng nền tảng · (2) Dùng hồ sơ hiện có, một lát đại diện và phép thử theo nền tảng
+- Chọn: Dùng hồ sơ hiện có, một lát đại diện và phép thử theo nền tảng
+- Lý do (tiêu chí chất lượng cuối): Hai gói web đã cài được với cả cấu hình mặc định và adapter codex. Dùng chung hợp đồng và dữ liệu mẫu, giữ hành vi nhập liệu và vòng đời riêng, tránh nhân đôi mã và cổng.
+- Đường lùi: Hoàn nguyên thay đổi hướng dẫn, mẫu và kiểm thử trong PR này.
+
+### D-884 · 2026-12-18T00:54:15+00:00 · Cách thực hiện kiểm phục hồi và bằng chứng đa nền tảng?
+
+- Phương án: (1) Thêm dịch vụ lưu khóa, cổng và reviewer cho mọi thay đổi · (2) Dùng PostgreSQL hiện có, bằng chứng native riêng và đo theo tác vụ
+- Chọn: Dùng PostgreSQL hiện có, bằng chứng native riêng và đo theo tác vụ
+- Lý do (tiêu chí chất lượng cuối): Đã tái hiện mất phản hồi sau 201. Cùng một giao dịch bảo vệ ghi chú và khóa, client cũ tiếp tục dùng được. Giữ nguyên receipt web và số cổng. Chủ yêu cầu tiếp tục trên PR nháp.
+- Đường lùi: Lùi client và server trước khi lùi migration 0006. Bảo lưu bảng khoá nếu còn lượt gửi lại. Bỏ các công cụ tự chọn.

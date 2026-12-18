@@ -1,7 +1,7 @@
 ---
 title: Mẫu tài liệu
 kind: index
-updated: 2026-12-17
+updated: 2026-12-18
 ---
 
 # Mẫu tài liệu
@@ -47,7 +47,8 @@ updated: 2026-12-17
 | [`PRIVACY-DATA-MAP.md`](PRIVACY-DATA-MAP.md) | `docs/privacy/data-map.yaml` (máy đọc) + `docs/privacy/processors.md` — trường PII, phân loại, mục đích, thời hạn, nơi lưu; bên xử lý + DPA | G3 · `CMP-PRIV-001`, `CMP-VN-015` |
 | [`VULN-SLA.md`](VULN-SLA.md) | `docs/ops/VULN-SLA.md` — nguồn quét, hạn vá theo mức (KEV ngắn nhất), ngoại lệ có chủ + hạn | G5 · `OPS-MAINT-004`, `SEC-SUPPLY-030` |
 | [`API-CONTRACT.md`](API-CONTRACT.md) | `docs/api/API-CONTRACT-<slug>.md` — endpoint, schema, lỗi RFC 9457, versioning (`Deprecation`/`Sunset`), phân trang, idempotency, ví dụ chạy được | G3–G4 · trước khi chia việc; `PM-SPEC-005`, `BE-API-*` |
-| [`ui-gates/`](ui-gates/README.md) | `scripts/verify-render.mjs` của dự án web — cổng đo bản render (axe, tràn ngang 320/280 px, tương phản theo trạng thái) | G6–G7 · `UX-A11Y-028/029` |
+| [`task-context.py`](task-context.py) | Trích mục theo ID hoặc tác vụ từ cả blueprint và backlog, giữ nguyên mức | G4–G7 · trước khi sửa |
+| [`ui-gates/`](ui-gates/README.md) | Bằng chứng native và `scripts/verify-render.mjs` của dự án web — cổng đo bản render (axe, tràn ngang 320/280 px, tương phản theo trạng thái) | G6–G7 · `UX-A11Y-028/029` |
 | [`AGENTS.md`](AGENTS.md) | `AGENTS.md` của dự án đích — luật vận hành cho mọi AI agent (Claude Code, Codex, Gemini CLI, Cursor…); `install.py` copy-if-absent | G5 · dựng nền harness |
 | [`CLAUDE.md`](CLAUDE.md) | `CLAUDE.md` của dự án đích — chỉ import `AGENTS.md` + phần riêng cho Claude Code (hook, skill) | G5 · dựng nền harness |
 | [`PULL-REQUEST.md`](PULL-REQUEST.md) | `.github/pull_request_template.md` của dự án đích — mục tiêu + link, bằng chứng exit code, rủi ro/đường lùi, nhãn `risk:`, migration, phụ thuộc mới, hỗ trợ AI; `install.py --with-github` copy-if-absent | Mọi PR · `WF-GIT-014`, `WF-REVIEW-002` |

@@ -8,12 +8,15 @@ import * as m0003 from "./migrations/0003_jobs.ts";
 import * as m0004 from "./migrations/0004_job_lease_token.ts";
 import * as m0005 from "./migrations/0005_sessions_expiry.ts";
 
+import * as m0006 from "./migrations/0006_note_requests.ts";
+
 export const MIGRATIONS: Record<string, Migration> = {
   "0001_tenancy": m0001,
   "0002_notes": m0002,
   "0003_jobs": m0003,
   "0004_job_lease_token": m0004,
   "0005_sessions_expiry": m0005,
+  "0006_note_requests": m0006,
 };
 
 function migrator(db: Kysely<unknown>): Migrator {

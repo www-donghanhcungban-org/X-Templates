@@ -1,7 +1,7 @@
 ---
 title: Gói web-api-ts — API nhiều tenant trên Node 24 + Postgres
 kind: index
-updated: 2026-12-17
+updated: 2026-12-18
 ---
 
 # Gói `web-api-ts`
@@ -121,3 +121,21 @@ phải làm đỏ đúng test ghi ở `expect_fail`.
   `enum`, ràng buộc — cần bộ so chuyên dụng ở CI của dự án.
 - Phiên đăng nhập không có thu hồi/giới hạn tần suất theo người dùng/IP (chỉ giới hạn số scrypt đồng thời của tiến trình);
   `purgeExpiredSessions` chưa được lên lịch sẵn; không có MFA. Bản Compose chỉ dành cho dev trên loopback. Staging và production cần đích triển khai riêng.
+
+## Gửi lại ghi chú và hết phiên (D-884)
+
+Áp migration `0006_note_requests` trước server rồi mới cập nhật client. Trên repo đã cài, đối chiếu cả
+`src/migrations`, registry, DB, auth, server, UI, hợp đồng, mock và test. Không thay migration đã áp.
+`POST /v1/notes` nhận `Idempotency-Key` là UUID chữ thường. Client cũ thiếu header vẫn tạo mỗi lần.
+Client mới giữ cùng khoá cho lần thử lại cùng nội dung trong tab. Sửa nội dung rồi gửi là ý định khác.
+Khoá theo tenant, user và lần tạo trong cùng transaction. Trả 400 nếu sai khoá, 409 khi bận, 422 nếu khác body,
+201 cùng ghi chú nếu phát lại. Xem `contract/openapi.json` ở gốc dự án web-api-ts.
+
+Ghi chú mẫu bất biến. Liên kết khoá giữ suốt đời ghi chú, không nhân đôi nội dung. Nếu mở thêm sửa/xoá, thiết kế
+lại thời gian lưu và snapshot phản hồi trước khi bật. Mock chỉ mô phỏng gửi tuần tự, đo cạnh tranh trên PostgreSQL.
+Khi lùi, hạ client, server trước, giữ bảng tới khi hết khả năng gửi lại. Lùi migration làm mất lịch sử khoá.
+Không hứa chống lặp xuyên lần đóng tab, client cũ, hoặc lúc còn server cũ trong cụm.
+
+Phản hồi đăng nhập thêm `draftScope` theo tenant và user, chỉ để đối chiếu trong RAM, không dùng cấp quyền.
+401 xoá nội dung khỏi biểu mẫu, khôi phục sau khi cùng tài khoản đăng nhập lại trong tab. Đăng xuất chủ động,
+đổi tài khoản hoặc tải lại trang bỏ nháp. Không ghi nháp vào storage. Dữ liệu demo của mock vẫn là tổng hợp.

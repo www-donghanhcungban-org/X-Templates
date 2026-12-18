@@ -20,6 +20,7 @@ export interface Database {
     expires_at: Date;
     created_at: Generated<Date>;
   };
+  note_requests: { tenant_id: Generated<string>; user_id: string; request_id: string; note_id: string };
   notes: {
     id: Generated<string>;
     tenant_id: Generated<string>;

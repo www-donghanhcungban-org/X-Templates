@@ -44,11 +44,30 @@
         }
       },
       "post": {
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "UUID chữ thường theo lần tạo, tài khoản và tenant. Gửi lại cùng body trả 201 cũ, khác body trả 422, đang xử lý trả 409. Thiếu khoá tạo mới mỗi lần.",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NoteInput" } } }
         },
         "responses": {
+          "400": {
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "409": {
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
           "201": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Note" } } } },
           "401": {
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
@@ -81,7 +100,11 @@
         "required": ["email", "password"],
         "properties": { "email": { "type": "string" }, "password": { "type": "string" } }
       },
-      "Session": { "type": "object", "required": ["token"], "properties": { "token": { "type": "string" } } },
+      "Session": {
+        "type": "object",
+        "required": ["token"],
+        "properties": { "token": { "type": "string" }, "draftScope": { "type": "string" } }
+      },
       "NoteInput": { "type": "object", "required": ["body"], "properties": { "body": { "type": "string" } } },
       "Note": {
         "type": "object",

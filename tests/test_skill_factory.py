@@ -14,6 +14,33 @@ CODEX = Path(".agents/skills/factory/SKILL.md")
 
 
 class FactoryEntryTest(unittest.TestCase):
+    def test_site_pack_installs_static_profile_and_platform_guidance(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "tin"
+            subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "scripts/install.py"),
+                    str(target),
+                    "--new",
+                    "--pack",
+                    "site-cms-ts",
+                    "--idea",
+                    "Trang tin",
+                    "--harness",
+                    "codex",
+                ],
+                check=True,
+                capture_output=True,
+            )
+            self.assertIn("\nprofile: static-site\n", (target / "BLUEPRINT.md").read_text(encoding="utf-8"))
+            self.assertTrue((target / "src/pages/index.astro").is_file())
+            self.assertFalse((target / "prototype/server.ts").exists())
+            for skill in ("factory", "ui-design", "ui-verify", "api-contract"):
+                path = Path("skills") / skill / "SKILL.md"
+                self.assertEqual((target / ".agents" / path).read_bytes(), (target / ".claude" / path).read_bytes())
+            self.assertIn("site-cms-ts", (target / CODEX).read_text(encoding="utf-8"))
+
     def test_one_install_creates_clean_codex_project_and_resumes_in_place(self):
         """Cài ngay harness trong commit đầu, rồi thử nâng repo hiện hữu."""
         with tempfile.TemporaryDirectory() as directory:

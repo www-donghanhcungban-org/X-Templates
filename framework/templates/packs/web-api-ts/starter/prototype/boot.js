@@ -17,6 +17,7 @@ globalThis.fetch = async (input, init = {}) => {
   const result = api.handle({
     method: (init.method ?? "GET").toUpperCase(),
     path: url.pathname,
+    key: new Headers(init.headers).get("idempotency-key") ?? undefined,
     authorization: new Headers(init.headers).get("authorization") ?? "",
     body: typeof init.body === "string" ? init.body : null,
   });
