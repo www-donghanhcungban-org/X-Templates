@@ -2996,3 +2996,10 @@
 - Chọn: Cắt 3.45.0 ngay, GO-NO-GO khai rõ chưa chứng minh hiệu quả đa nền tảng, native chỉ có hướng dẫn
 - Lý do (tiêu chí chất lượng cuối): Chủ yêu cầu làm hết phần Unreleased (2026-12-18). Đúng và an toàn: rà độc lập delta #1292 không có đỏ, một cam đã sửa ở #1298, hai xanh mở có chủ và hạn; lời khai không nói quá. Đổi hành vi dự án đích (starter, check --digest) nên cắt bản sớm theo AGENTS §7. Chờ native/đo thật cần ngân sách và thiết kế chưa duyệt.
 - Đường lùi: Gỡ thẻ v3.45.0 và release; hoàn nguyên VERSION/CHANGELOG bằng PR; dự án đích giữ 3.44.0 (3.43.0 phát hành trước vẫn dùng được)
+
+### D-891 · 2026-12-18T12:11:56+00:00 · Duyệt PLAN-finish-2026-12-18: phạm vi và thứ tự
+
+- Phương án: (1) Gồm T-5257/58, perm-check, session-check; T-5286 và T-5275 defer; rồi audit, cắt bản, áp dụng và đo ở dự án đích · (2) Chỉ T-5257/58 rồi cắt bản, để perm-check và session-check cho đợt sau
+- Chọn: Gồm T-5257/58, perm-check, session-check; T-5286 và T-5275 defer; rồi audit, cắt bản, áp dụng và đo ở dự án đích
+- Lý do (tiêu chí chất lượng cuối): Chủ yêu cầu xử lý hết rồi cắt bản. SPEC cả hai đã duyệt (D-752, D-754), mã chia mô-đun riêng nên không chạm trần xt.py và guard.py. Việc cần sudo hoặc đổi settings người dùng (T-5286, T-5275) là điểm dừng bắt buộc nên defer, không tự làm.
+- Đường lùi: Bỏ các PR perm-check và session-check chưa merge; chỉ cắt bản với phần đã merge
