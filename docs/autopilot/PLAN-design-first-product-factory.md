@@ -69,7 +69,7 @@
 - [x] `T-5724` Installer, mục lục và ví dụ của các gói khác ngoài `web-api-ts` theo hợp đồng prototype (sau: T-5708; files: scripts/install.py, framework/templates/packs/, tests/test_install_pack.py) — Gate: `python3 -m unittest tests.test_install_pack tests.test_packs`
 - [x] `T-5725` Yêu cầu có ID trong module `06-design-ux` cho đường Design-First và ghi chú di trú cho dự án đích (sau: T-5721; files: framework/06-design-ux/design-system-and-tokens.md, CHANGELOG.md) — Gate: `python3 scripts/xt.py validate`
 - [x] `T-5726` Rà độc lập cuối chương trình: tài liệu, skill, máy khoá, starter; sổ audit sạch (sau: T-5724, T-5725; files: docs/ops/AUDIT-STATUS.md) — Gate: `python3 scripts/xt.py audit check docs/ops/AUDIT-STATUS.md`
-- [ ] `T-5727` Cắt bản sau lát 7: mặc định của `/factory` do chủ quyết (D-876, thay cho quyết định dựa trên số lát 5); lời khai về hiệu quả chỉ theo kết quả vòng 2 và tiêu chí chốt trước (sau: T-5726, T-5739; files: VERSION, CHANGELOG.md) — Gate: `python3 scripts/xt.py release-check`
+- [x] `T-5727` Cắt bản sau lát 7: mặc định của `/factory` do chủ quyết (D-876, thay cho quyết định dựa trên số lát 5); lời khai về hiệu quả chỉ theo kết quả vòng 2 và tiêu chí chốt trước (sau: T-5726, T-5739; files: VERSION, CHANGELOG.md) — Gate: `python3 scripts/xt.py release-check`
 
 ## Lát 7 — Nâng năng lực Design-First và đo lại (D-876, D-877)
 
