@@ -22,7 +22,7 @@
 
 ### Đợt 2 — perm-check (SPEC-perm-check, D-754; chỉ đọc, không ghi `~/.claude`/`autoMode`)
 - [x] `T-5752` ADR mới và `scripts/xt_perm.py`: PC-01…PC-05, PC-08; hàm lấy dữ liệu qua `gh` có thể giả; `UNK` khi không đọc được, không đoán (files: docs/adr/, scripts/xt_perm.py, tests/test_perm_check.py, CHANGELOG.md; exec: deep; topo: review) — Gate: `python3 -m unittest tests.test_perm_check`
-- [ ] `T-5753` PC-06, PC-07, PC-09 (đọc `.autopilot/denials.jsonl` qua `xt_denials.py`, tên khoá settings người dùng nếu đọc được, nếu không `UNK`) (sau: T-5752; files: scripts/xt_perm.py, tests/test_perm_check.py, CHANGELOG.md; exec: deep) — Gate: `python3 -m unittest tests.test_perm_check`
+- [x] `T-5753` PC-06, PC-07, PC-09 (đọc `.autopilot/denials.jsonl` qua `xt_denials.py`, tên khoá settings người dùng nếu đọc được, nếu không `UNK`) (sau: T-5752; files: scripts/xt_perm.py, tests/test_perm_check.py, CHANGELOG.md; exec: deep) — Gate: `python3 -m unittest tests.test_perm_check`
 - [ ] `T-5754` `xt-perm-setup.sh` (không cờ: in kế hoạch, exit 0; `--apply` ghi tệp giá trị cũ trước khi đổi; không bao giờ mở `~/.claude/` để ghi) và `--fix-plan` (không có dòng `autoMode.allow`, lệnh `gh` đúng cú pháp), S-910, S-911 (sau: T-5753; files: scripts/xt-perm-setup.sh, scripts/xt_perm.py, tests/test_perm_check.py, CHANGELOG.md; exec: deep) — Gate: `python3 -m unittest tests.test_perm_check && shellcheck scripts/xt-perm-setup.sh`
 - [ ] `T-5755` nối SESSION-SETUP, `doctor`, SessionStart (gỡ nhánh gọi là đường lùi) (sau: T-5754; files: docs/ops/SESSION-SETUP.md, scripts/xt.py, .claude/hooks/session-start.sh, tests/test_perm_check.py, CHANGELOG.md; topo: review) — Gate: `python3 -m unittest tests.test_perm_check tests.test_hooks && python3 scripts/xt.py doctor`
 
