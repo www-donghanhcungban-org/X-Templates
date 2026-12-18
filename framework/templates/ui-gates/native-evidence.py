@@ -117,6 +117,18 @@ def run(args: argparse.Namespace) -> int:
     return 0 if spec["result"] == "pass" else 1
 
 
+SHA256 = re.compile(r"[0-9a-f]{64}")
+
+
+def normalize_digest(raw: str) -> str:
+    """Nhận đúng thứ công cụ hệ điều hành in ra: `sha256sum` (`<hex>  tên-tệp`) và `Get-FileHash` (hex chữ HOA)."""
+    parts = raw.split()
+    token = parts[0].lower() if parts else ""
+    if not SHA256.fullmatch(token):
+        raise ValueError("--digest phải là SHA-256: 64 ký tự thập lục phân")
+    return token
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("mode", choices=["build", "check"])
@@ -132,6 +144,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.digest and args.mode != "check":
         parser.error("--digest chỉ dùng với check")
     try:
+        if args.mode == "check":
+            args.digest = normalize_digest(args.digest)
         return run(args)
     except (ValueError, OSError, RuntimeError) as error:
         return parser.error(str(error))

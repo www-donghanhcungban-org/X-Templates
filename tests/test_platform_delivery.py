@@ -282,6 +282,30 @@ class NativeEvidenceTest(unittest.TestCase):
         )
         self.assertIn("--digest chỉ dùng với check", self.invoke("build", 2, extra=("--digest", pinned)).stderr)
 
+    def test_digest_accepts_what_the_os_tools_print_and_rejects_anything_else(self):
+        # AUD-CODE-096: `sha256sum` in `<hex>  tên-tệp`, `Get-FileHash` in hex chữ HOA; hai dạng đó là cùng một digest.
+        self.build()
+        hexdigest = hashlib.sha256(self.receipt.read_bytes()).hexdigest()
+        for name, shown in (
+            ("sha256sum", f"{hexdigest}  receipt.json"),
+            ("Get-FileHash", hexdigest.upper()),
+            ("khoảng trắng hai đầu", f"  {hexdigest}\n"),
+        ):
+            with self.subTest(name):
+                self.invoke("check", 0, extra=("--digest", shown))
+        for name, bad in (
+            ("quá ngắn", hexdigest[:63]),
+            ("quá dài", hexdigest + "0"),
+            ("không phải hex", "g" * 64),
+            ("chỉ có khoảng trắng", "   "),
+            ("tên tệp đứng trước", f"receipt.json  {hexdigest}"),
+        ):
+            with self.subTest(name):
+                self.assertIn("64 ký tự thập lục phân", self.invoke("check", 2, extra=("--digest", bad)).stderr)
+        # Dạng đúng nhưng khác receipt vẫn là lệch digest, không phải sai dạng.
+        other = "0" * 64
+        self.assertIn("Receipt khác digest", self.invoke("check", 2, extra=("--digest", other)).stderr)
+
 
 class PlatformBenchTest(unittest.TestCase):
     @staticmethod

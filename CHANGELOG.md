@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Đóng bốn 🟢 của đợt rà 3.45.0 (AUD-CODE-094, AUD-CODE-095, AUD-CODE-096, AUD-DOC-357): starter `web-api-ts` nhận lại đăng nhập với mật khẩu chứa NUL hay nửa cặp thay thế (mật khẩu chỉ được băm; email vẫn bị từ chối) và trả 409 `in_progress` thay vì 500 khi hai yêu cầu cùng `Idempotency-Key` đua nhau ở mức cô lập `serializable`; `native-evidence.py check` nhận digest dạng `sha256sum` và `Get-FileHash`, sai dạng thoát 2. Dự án đã cài starter cập nhật `src/server.ts`.
+
 ## [3.45.0] - 2026-12-18
 
 Gồm các commit kể từ v3.44.0 (#1292, #1297, #1298): Factory chọn gói và luồng theo nền tảng, starter `web-api-ts` gửi lại ghi chú có khoá (ADR-0170) và các sửa sau rà độc lập. **Dự án đích cập nhật khung để nhận**; không thêm/đổi ID checklist, không đổi mức, không đổi cổng duyệt. Lời khai về hiệu quả đa nền tảng vẫn là chưa chứng minh: mobile native và desktop chỉ có hướng dẫn và mẫu bằng chứng (chưa có starter), và chưa đo mười cặp sản phẩm thật (`docs/ops/PLATFORM-BENCH.md`).

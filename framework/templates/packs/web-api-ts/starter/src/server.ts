@@ -102,14 +102,15 @@ async function principal(db: Db, req: IncomingMessage): Promise<Principal> {
   return who;
 }
 
-function text(body: Record<string, unknown>, key: string, max: number): string {
+function text(body: Record<string, unknown>, key: string, max: number, stored = true): string {
   const v = body[key];
   if (typeof v !== "string" || v.length < 1 || v.length > max) {
     throw new HttpError(422, `invalid_${key}`);
   }
   // PostgreSQL không lưu được U+0000, và nửa cặp thay thế bị đổi thành U+FFFD khi mã hoá UTF-8: từ chối thay vì lưu
-  // một chuỗi khác chuỗi client gửi (lần gửi lại cùng khoá sẽ bị coi là khác nội dung).
-  if (!v.isWellFormed() || v.includes("\u0000")) {
+  // một chuỗi khác chuỗi client gửi (lần gửi lại cùng khoá sẽ bị coi là khác nội dung). Trường không vào PostgreSQL
+  // (mật khẩu chỉ được băm) khai `stored = false`: createUser nhận mọi chuỗi, nên đăng nhập cũng phải nhận (AUD-CODE-094).
+  if (stored && (!v.isWellFormed() || v.includes("\u0000"))) {
     throw new HttpError(422, `invalid_${key}`);
   }
   return v;
@@ -151,6 +152,12 @@ function isDuplicateRequest(err: unknown): boolean {
   return e?.code === "23505" && e.constraint === "note_requests_pkey";
 }
 
+// Ở mức cô lập SERIALIZABLE, hai yêu cầu cùng khoá chạy đua có thể nhận 40001 thay vì 23505 (AUD-CODE-095). Transaction
+// đã lùi hết, nên với yêu cầu có khoá thì trả cùng 409 để client gửi lại nhận bản đã lưu.
+function isSerializationFailure(err: unknown): boolean {
+  return (err as { code?: unknown } | null)?.code === "40001";
+}
+
 interface Ctx {
   db: Db;
   loginSlots: Slots;
@@ -162,7 +169,7 @@ const postLogin: Handler = async ({ db, loginSlots }, req) => {
   // Đọc + kiểm body trước khi giữ chỗ: client gửi chậm không chiếm chỗ của scrypt.
   const body = await readJson(req);
   const email = text(body, "email", 320);
-  const password = text(body, "password", 1000);
+  const password = text(body, "password", 1000, false);
   if (!loginSlots.tryAcquire()) {
     throw new HttpError(503, "busy", { "retry-after": RETRY_AFTER_S });
   }
@@ -230,6 +237,9 @@ const createNote: Handler = async ({ db }, req) => {
       }
     }
     return created;
+  }).catch((err: unknown) => {
+    if (key && isSerializationFailure(err)) throw inProgress();
+    throw err;
   });
   return [201, note];
 };
