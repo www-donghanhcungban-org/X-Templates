@@ -135,10 +135,10 @@ python3 "$TOOL" build run.json --target android --commit "$SHA" > receipt.json
 python3 "$TOOL" check receipt.json --target android --commit "$SHA" --digest "$DIGEST"
 ```
 
-Mã 0 khi `result` khai pass và cấu trúc hợp lệ, 1 khi `result` khai fail, 2 khi dữ liệu sai, tệp lệch băm hoặc receipt khác `--digest`.
+Mã 0 khi `result` khai pass và cấu trúc hợp lệ, 1 khi `result` khai fail, 2 khi dữ liệu sai, tệp lệch băm, `check` thiếu `--digest` hoặc receipt khác `--digest`.
 DIGEST là SHA-256 của `receipt.json`, lấy bằng công cụ của hệ điều hành (ví dụ `sha256sum receipt.json`). Ghi nó vào
 [baseline](../DESIGN-BASELINE.md) trước khi trình và truyền lại digest đã duyệt mỗi lần dùng lại.
-`result` và các trường của `run` là lời khai của người chạy. Công cụ không đọc báo cáo runner, nên thiếu `--digest` thì
-`check` chỉ xác nhận receipt tự nhất quán và hai tệp khớp băm, không phát hiện việc sửa `result` trong receipt.
+`result` và các trường của `run` là lời khai của người chạy. Công cụ không đọc báo cáo runner, nên `check` bắt buộc
+`--digest`: chỉ digest ghi ở baseline mới phát hiện việc sửa `result` trong receipt.
 Công cụ không xác thực runner, không đọc hiểu ảnh và không tự duyệt.
 Chưa chạy thì ghi Not tested. Biên nhận này tách riêng khỏi receipt web và triển khai.

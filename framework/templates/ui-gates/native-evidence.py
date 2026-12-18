@@ -1,10 +1,11 @@
 """Gắn báo cáo runner và ảnh native vào baseline. Không chạy hoặc tự duyệt bài kiểm.
 
   build <run.json>      in receipt ra stdout: các trường của `run` kèm SHA-256 của báo cáo và ảnh đặt cạnh run.json
-  check <receipt.json>  dựng lại receipt từ mục `run` và hai tệp cạnh receipt, rồi so với receipt đã ghi
+  check <receipt.json>  dựng lại receipt từ mục `run` và hai tệp cạnh receipt, rồi so với receipt đã ghi; bắt buộc
+                        `--digest`
 
 Mã thoát: 0 = cấu trúc hợp lệ, tệp khớp băm và `result` khai pass; 1 = như trên nhưng `result` khai fail;
-2 = dữ liệu sai, tệp lệch băm hoặc `--digest` không khớp.
+2 = dữ liệu sai, tệp lệch băm, thiếu `--digest` khi check hoặc `--digest` không khớp.
 
 `result` và mọi trường của `run` là lời khai của người chạy: công cụ không đọc báo cáo runner và không phát hiện
 được việc sửa các trường đó trong receipt. Chỗ neo toàn vẹn là SHA-256 của chính tệp receipt ghi ở baseline; truyền
@@ -101,7 +102,7 @@ def manifest(source: Path, spec: dict[str, Any]) -> dict[str, Any]:
 def run(args: argparse.Namespace) -> int:
     source = args.file.resolve(strict=True)
     doc = load(source)
-    if args.mode == "check" and args.digest and digest(source) != args.digest:
+    if args.mode == "check" and digest(source) != args.digest:
         raise ValueError("Receipt khác digest đã ghi ở baseline")
     spec = doc if args.mode == "build" else doc.get("run")
     if not isinstance(spec, dict):
@@ -122,8 +123,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("file", type=Path)
     parser.add_argument("--target", required=True, choices=TARGETS)
     parser.add_argument("--commit", required=True)
-    parser.add_argument("--digest", help="SHA-256 của receipt đã ghi ở baseline (chỉ với check)")
+    parser.add_argument(
+        "--digest", help="SHA-256 của receipt đã ghi ở baseline (bắt buộc với check, không dùng với build)"
+    )
     args = parser.parse_args(argv)
+    if args.mode == "check" and not args.digest:
+        parser.error("check cần --digest: SHA-256 của receipt đã ghi ở baseline")
     if args.digest and args.mode != "check":
         parser.error("--digest chỉ dùng với check")
     try:

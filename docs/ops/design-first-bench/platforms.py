@@ -118,13 +118,20 @@ def compare(rows: Any) -> dict[str, Any]:
     }
 
 
+def unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    keys = [key for key, _ in pairs]
+    if repeated := sorted({key for key in keys if keys.count(key) > 1}):
+        raise ValueError(f"Khoá JSON lặp: {repeated}")
+    return dict(pairs)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--pairs", type=Path)
     args = parser.parse_args(argv)
     try:
         if args.pairs:
-            report = compare(json.loads(args.pairs.read_text(encoding="utf-8")))
+            report = compare(json.loads(args.pairs.read_text(encoding="utf-8"), object_pairs_hook=unique))
             print(json.dumps(report, indent=2, allow_nan=False))
             return 1 if report["missing"] or report["failed"] or report["unmeasured"] else 0
         print(json.dumps(list(measure()), indent=2))

@@ -1,7 +1,7 @@
 """Trích đúng mục liên quan từ cặp blueprint (tệp chính và `-BACKLOG`). Không sửa tệp, không đổi mức yêu cầu.
 
 Mã thoát: 0 = tìm đủ mọi ID; 1 = thiếu ID (stdout vẫn in phần tìm được, stderr nêu ID thiếu); 2 = đầu vào sai
-(không đọc được tệp, trùng ID giữa hai tệp).
+(không đọc được tệp, trùng ID giữa hai tệp, tín hiệu không phải tên nhóm cũng không có dạng ID).
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ SIGNALS: dict[str, tuple[str, ...]] = {
 }
 # Cùng ô tick với `ITEM_RE` của scripts/xt.py: `[ ]`, `[x]`, `[X]`, `[~]`.
 ITEM = re.compile(r"^- \[[ xX~]\] `([A-Z0-9]+(?:-[A-Z0-9]+)*-\d{3})`")
+ID = re.compile(r"[A-Z0-9]+(?:-[A-Z0-9]+)*-\d{3}")
 FENCE = re.compile(r"^(```|~~~)")
 
 
@@ -32,6 +33,8 @@ class Selection(NamedTuple):
 def select(path: Path, signals: Sequence[str], base: Path | None = None) -> Selection:
     """Mục của các `signals` (tên nhóm trong SIGNALS hoặc ID chính xác) theo thứ tự xuất hiện, mỗi mục mở bằng dòng
     `<đường dẫn>:<số dòng>`. Đường dẫn in như người gọi truyền, hoặc tính từ `base`. Trùng ID ném ValueError."""
+    if strange := [signal for signal in signals if signal not in SIGNALS and not ID.fullmatch(signal)]:
+        raise ValueError(f"Tín hiệu không phải tên nhóm {list(SIGNALS)} và không có dạng ID: {strange}")
     needed = {name for signal in signals for name in SIGNALS.get(signal, (signal,))}
     found: dict[str, list[str]] = {}
     for file in (path, path.with_name(path.stem + "-BACKLOG.md")):

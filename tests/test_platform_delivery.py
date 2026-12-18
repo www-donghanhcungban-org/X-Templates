@@ -130,6 +130,17 @@ class TaskContextTest(unittest.TestCase):
         self.assertEqual(cli(CONTEXT_TOOL, self.path, "ARC-INT-002").returncode, 2)
         self.assertEqual(cli(CONTEXT_TOOL, self.tmp / "none.md", "ARC-INT-002").returncode, 2)
 
+    def test_a_signal_that_is_neither_a_group_nor_an_id_is_bad_input(self):
+        self.write("- [ ] `ARC-INT-002` a\n")
+        for typo in ("Retry", "retri", "arc-int-002", "ARC-INT-2", ""):
+            with self.subTest(typo):
+                done = cli(CONTEXT_TOOL, self.path, typo)
+                self.assertEqual((done.returncode, done.stdout), (2, ""))
+                self.assertIn("không có dạng ID", done.stderr)
+        mixed = cli(CONTEXT_TOOL, self.path, "ARC-INT-002", "retri")
+        self.assertEqual((mixed.returncode, mixed.stdout), (2, ""))
+        self.assertEqual(cli(CONTEXT_TOOL, self.path, "ARC-INT-002").returncode, 0)
+
 
 class NativeEvidenceTest(unittest.TestCase):
     def setUp(self):
@@ -140,8 +151,11 @@ class NativeEvidenceTest(unittest.TestCase):
         self.run_file = self.root / "run.json"
         self.receipt = self.root / "receipt.json"
 
-    def invoke(self, mode, code, *, target="linux", commit=SHA, extra=()):
+    def invoke(self, mode, code, *, target="linux", commit=SHA, extra=(), pin=True):
         file = self.run_file if mode == "build" else self.receipt
+        if mode == "check" and pin and "--digest" not in extra:
+            # `check` bắt buộc digest: mặc định ghim đúng receipt đang có để các ca khác không phải lặp lại.
+            extra = (*extra, "--digest", hashlib.sha256(file.read_bytes()).hexdigest())
         done = cli(NATIVE, mode, file, "--target", target, "--commit", commit, *extra)
         self.assertEqual(done.returncode, code, done.stderr)
         return done
@@ -261,7 +275,8 @@ class NativeEvidenceTest(unittest.TestCase):
         self.invoke("check", 1, extra=("--digest", pinned))
         # `result` là lời khai: sửa nó trong receipt vẫn tự nhất quán. Chỉ digest ghi ở baseline bắt được.
         self.edit_receipt(lambda doc: doc["run"].update(result="pass"))
-        self.invoke("check", 0)
+        self.assertIn("check cần --digest", self.invoke("check", 2, pin=False).stderr)
+        self.invoke("check", 0)  # digest tính lại từ receipt đã sửa thì khớp: lý do phải ghim digest ở baseline
         self.assertIn(
             "Receipt khác digest đã ghi ở baseline", self.invoke("check", 2, extra=("--digest", pinned)).stderr
         )
@@ -354,6 +369,14 @@ class PlatformBenchTest(unittest.TestCase):
                 except SystemExit as stop:
                     code = stop.code
             return code, out.getvalue(), err.getvalue()
+
+    def test_a_repeated_json_key_is_rejected_not_silently_overwritten(self):
+        row = json.dumps(self.rows(["news"])[0])
+        repeated = "[" + row.replace('{"case": "news"', '{"case": "news", "case": "job"', 1) + "]"
+        self.assertIn('"case": "job"', repeated)
+        code, out, err = self.run_main(repeated)
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("Khoá JSON lặp: ['case']", err)
 
     def test_exit_code_is_zero_only_for_a_complete_measured_passing_set(self):
         code, out, _ = self.run_main(self.rows())
