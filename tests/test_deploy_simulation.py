@@ -6,7 +6,8 @@ sleep), quyền production giả (bật/thu). Mỗi bước chạy transition TH
 `xt_deploy.canary_gate` cho `deploy canary`, `xt_deploy.canary_halt` cho `deploy halt`) trên sổ thật trong thư mục tạm, rồi so với oracle độc lập ở test này (đáp án
 viết từ SPEC-l4-canary §2.3–§2.6 trên mô hình riêng, không đọc sổ thật) và kiểm bất biến giữa sổ và đích giả.
 Điểm xuất phát là hai ca của receipt T-5292 (R1b, R2 — `origin_receipt` của fixture), dựng bằng đường deploy thường thật.
-Phần tích hợp chưa có (T-5258 trọn vòng) dừng ở mức mô phỏng, ghi ở `gaps`; kill switch (T-5257, làm ở T-5750) đã nối.
+Kill switch (T-5257, làm ở T-5750) đã nối; trọn vòng tích hợp (T-5258, làm ở T-5751) nằm ở `CanaryFullTrialTest` của
+`test_deploy_canary` và `research/2026-12-18-canary-full-trial.md`. Khoảng trống còn lại ghi ở `gaps`.
 Sinh lại phần sinh của fixture: `python3 tests/test_deploy_simulation.py --write-fixture`."""
 
 from __future__ import annotations
@@ -1025,16 +1026,16 @@ class GapTest(unittest.TestCase):
 
     def test_gaps_have_owners(self) -> None:
         gaps = FIX["gaps"]
-        self.assertEqual([g["id"] for g in gaps], ["G2", "G3", "G4", "G5"])  # G1 (halt) đóng ở T-5750
-        self.assertEqual({g["owner"] for g in gaps}, {"T-5258", "PLAN-l4-canary"})
+        # G1 (halt) đóng ở T-5750, G2 (trọn vòng + `autonomy`) đóng ở T-5751
+        self.assertEqual([g["id"] for g in gaps], ["G3", "G4", "G5"])
+        self.assertEqual({g["owner"] for g in gaps}, {"PLAN-l4-canary"})
 
-    def test_integration_tasks_are_still_open(self) -> None:
+    def test_integration_tasks_are_closed(self) -> None:
+        """T-5257 và T-5258 đã xong ở PLAN nên `integration` rỗng; G3–G5 vẫn có chủ (`test_gaps_have_owners`)."""
         plan = (ROOT / "docs/autopilot/PLAN-l4-canary-2026-12-03.md").read_text(encoding="utf-8")
         self.assertIn("- [x] `T-5257`", plan)  # halt đã nối vào mô phỏng (G1 đóng)
-        self.assertEqual(list(FIX["integration"]), ["T-5258"])
-        for task in FIX["integration"]:
-            with self.subTest(task=task):
-                self.assertIn(f"- [ ] `{task}`", plan)
+        self.assertIn("- [x] `T-5258`", plan)  # trọn vòng adapter giả (G2 đóng)
+        self.assertEqual(FIX["integration"], {})
 
     def test_halt_is_wired_into_the_simulation(self) -> None:
         """G1 đóng: `deploy halt` là transition thật của mô phỏng; thu quyền production không chặn được kill switch."""

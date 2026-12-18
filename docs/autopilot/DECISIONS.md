@@ -3017,3 +3017,10 @@
 - Chọn: Nhận (1): rollback sau halt_failed lùi theo đường canary (CANARY_OPEN), đã có test và SPEC 1.8; (2) gộp sửa LOOP-ORCH-019 vào T-5757
 - Lý do (tiêu chí chất lượng cuối): (1) Mô phỏng chứng minh bản mới vẫn nhận lưu lượng sau halt_failed (traffic_leak); tiêu chí (1) đúng và an toàn thắng: sửa là siết chứ không nới quyền, có test và ghi SPEC. (2) Lát docs riêng thêm một vòng PR và CI chỉ cho một luật; T-5757 cùng ngữ cảnh session-check, gộp giữ ít PR hơn (tiêu chí 5 chỉ phá hoà). Còn lại ghi nợ 🟢 cho audit cuối đợt: HEAD của halt không kiểm nằm trong nhánh chính nên script adapter có thể khác bản ở main dù dòng lệnh trùng; sau halt_failed rollback gửi XT_CANARY_PERCENT bằng percent chứ không phải 100.
 - Đường lùi: Revert phần CANARY_OPEN trong PR của T-5750 và mục 1.8 của SPEC; bỏ phần sửa LOOP-ORCH-019 khỏi T-5757
+
+### D-894 · 2026-12-18T15:37:22+00:00 · T-5751: tripwire test_integration_tasks_are_still_open đỏ khi tick T-5258; đóng gap G2 ở cùng commit hay dời
+
+- Phương án: (1) A: sửa thêm tests/fixtures/simulation/canary_schedules.json và tests/test_deploy_simulation.py để đóng G2 cùng commit, giữ tick T-5258 · (2) B: bỏ tick khỏi commit này, đóng G2 ở lát sau
+- Chọn: A: sửa thêm tests/fixtures/simulation/canary_schedules.json và tests/test_deploy_simulation.py để đóng G2 cùng commit, giữ tick T-5258
+- Lý do (tiêu chí chất lượng cuối): Tripwire đúng ý: tick T-5258 thì gap G2 phải đóng. B để sổ và bằng chứng lệch nhau một PR và thêm một vòng CI; A cùng khuôn với D-892, nhỏ và có test. Ghi nợ cho audit cuối đợt: change_failure đang coi biên nhận rollback_failed của halt_failed là phát hành đạt (nên tính là hỏng), và deploy rollback khi lùi canary không ghi by.
+- Đường lùi: Revert commit T-5751 và trả hai tệp tripwire về trạng thái cũ

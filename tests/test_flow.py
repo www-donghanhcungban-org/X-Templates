@@ -2027,6 +2027,47 @@ class AutonomyTest(TmpRepoCase):
                 "change_failure_vs_baseline, governance_approval",
             )
 
+    def test_deploy_interventions_count_canary_outcomes_in_the_window(self) -> None:
+        """T-5258/T-5751 (SPEC-l4-canary §2.5, §9): kill switch và quay lui tay là can thiệp, đếm theo `by`; cổng SLO tự
+        lùi và thăng cấp chỉ vào `states`. Chỉ sự kiện `kind: canary` đã quyết, `decided` trong (now−28 ngày, now]."""
+        now = datetime.datetime(2026, 12, 18, tzinfo=datetime.timezone.utc)
+
+        def event(state: str, days: float, reason: str | None = None, by: str | None = None, **extra: Any) -> Any:
+            at = (now - datetime.timedelta(days=days)).isoformat()
+            return {"kind": "canary", "env": "prod", "state": state, "decided": at, "reason": reason, "by": by, **extra}
+
+        receipts = [
+            {
+                "env": "prod",
+                "result": "rolled_back",
+                "finished": now.isoformat(),
+            },  # biên nhận: không phải sự kiện canary
+            {**event("canary", 1), "decided": None},  # đang chạy
+            event("promoted", 1),
+            event("rolled_back", 2, "slo_p95"),
+            event("rolled_back", 2, "unknown_metrics"),
+            event("rolled_back", 3, "manual"),  # `deploy rollback`: không ghi người bấm
+            event("halted", 4, by="human"),
+            event("halted", 5, by="agent"),
+            event("halt_failed", 6, by="agent"),
+            event("halted", 28, by="human"),  # đúng mép dưới: ngoài cửa sổ
+            event("halted", -1, by="human"),  # sau `now`: ngoài cửa sổ
+            {**event("halted", 1, by="human"), "decided": "hỏng"},  # thời điểm không đọc được: bỏ
+        ]
+        self.assertEqual(
+            xt_flow.deploy_interventions(receipts, now),
+            {
+                "window_days": 28,
+                "interventions": 4,
+                "by": {"human": 1, "agent": 2, "unrecorded": 1},
+                "states": {"promoted": 1, "gate_rollback": 2, "manual_rollback": 1, "halted": 2, "halt_failed": 1},
+            },
+        )
+        empty = xt_flow.deploy_interventions([], now)
+        self.assertEqual((empty["interventions"], set(empty["states"].values())), (0, {0}))
+        doc = self.autonomy()  # khối `autonomy` luôn có số này; chỉ đọc, không đổi `eligible`
+        self.assertEqual((doc["deploy_interventions"], doc["eligible"]), (empty, "L0"))
+
 
 class FlowRegistryTest(unittest.TestCase):
     def test_strict_ids_exist(self) -> None:

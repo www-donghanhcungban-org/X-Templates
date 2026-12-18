@@ -1525,3 +1525,87 @@ class CanaryGateUnitTest(TestCase):
         receipts = [at(40), install, opened, at(1, "rolled_back", RUNNING["subject"]), at(2), other]
         self.assertEqual(xt_flow.change_failure(receipts, now), (0.5, 0.0, ""))
         self.assertEqual(xt_flow._releases([install, {**opened, "state": "promoted"}]), [install])
+
+
+class CanaryFullTrialTest(CanaryFixture):
+    """Thử trọn vòng canary bằng adapter giả qua CLI `xt.py deploy` (T-5258 của PLAN-l4-canary, làm ở T-5751): đạt →
+    `promoted`; SLO vượt → tự quay lui; số đo không đọc được → không thăng cấp, quay lui; kill switch giữa chừng →
+    `halted`, rồi `halt_failed`. Cuối cùng khối `autonomy` của `xt_flow` đọc lại can thiệp từ chính sổ đó. Mỗi bước ghi
+    vào `self.trial` (lệnh, exit code, trạng thái canary) làm nguồn số cho `research/2026-12-18-canary-full-trial.md`."""
+
+    def setUp(self):
+        super().setUp()
+        self.trial = []
+        self.enterContext(mock.patch.dict(os.environ))
+        os.environ.pop("XT_ACTOR", None)
+        self.enterContext(mock.patch.object(xt, "agent_session", return_value=False))
+
+    def step(self, scenario, rc, *argv):
+        code, out, err = run_main("deploy", *argv, "--env", "prod")
+        self.assertEqual(code, rc, f"{out}\n{err}")
+        slot = self.ledger_doc()["envs"]["prod"]
+        canary = slot["canary"] or {}
+        current = slot["current"]
+        self.trial.append(
+            {
+                "scenario": scenario,
+                "cmd": " ".join(["xt.py", "deploy", *argv, "--env", "prod"]),
+                "exit": code,
+                "canary": {k: canary.get(k) for k in ("state", "reason", "by", "percent")},
+                "current": current and current["served_digest"][:12],
+                "unknown": slot["unknown"],
+                "live": (self.state / "live.bin").read_bytes().decode(),
+                "out": (out or err).strip().splitlines()[-1][:160],
+            }
+        )
+        return canary
+
+    def open(self, scenario, data):
+        self.candidate(data)
+        self.assertEqual(self.step(scenario, 0, "run")["state"], "canary")
+        return self.ledger_doc()["envs"]["prod"]["canary"]["subject"]["digest"]
+
+    def test_full_canary_loop_with_a_fake_adapter(self):
+        a = self.serving()
+        self.configure()
+        # 1. Đạt cổng SLO (đúng bằng ngưỡng) sau cửa sổ → `promoted`; trước cửa sổ cổng chỉ chờ.
+        digest = self.open("1-promote", b"B")
+        self.assertEqual(self.step("1-promote", 0, "canary", "--json")["state"], "canary")
+        CanaryGateTest.metrics(self, digest, CanaryGateTest.age(self, 31))
+        self.assertEqual(self.step("1-promote", 0, "canary", "--json")["state"], "promoted")
+        b = self.ledger_doc()["envs"]["prod"]["current"]["served_digest"]
+        self.assertEqual(((self.state / "live.bin").read_bytes(), b == a["served_digest"]), (b"B", False))
+        # 2. p95 vượt ngưỡng → tự quay lui `slo_p95`, B vẫn phục vụ.
+        digest = self.open("2-slo", b"C")
+        CanaryGateTest.metrics(self, digest, CanaryGateTest.age(self, 31), p95_ms=900)
+        self.assertEqual(self.step("2-slo", 1, "canary", "--json")["reason"], "slo_p95")
+        # 3. Số đo không đọc được → không thăng cấp, quay lui `unknown_metrics`.
+        self.open("3-unknown", b"D")
+        CanaryGateTest.age(self, 31)
+        (self.state / "metrics.out").write_text("không phải JSON")
+        canary = self.step("3-unknown", 1, "canary", "--json")
+        self.assertEqual((canary["state"], canary["reason"]), ("rolled_back", "unknown_metrics"))
+        # 4. Kill switch giữa chừng → `halted` (người); rồi rollback hỏng → `halt_failed`, `unknown`, blocked.
+        self.open("4-halt", b"E")
+        self.assertEqual(self.step("4-halt", 0, "halt")["state"], "halted")
+        self.open("4-halt-failed", b"F")
+        CanaryHaltTest.with_rollback(self, "python3 adapter.py rollback; exit 1")
+        self.assertEqual(self.step("4-halt-failed", 1, "halt")["state"], "halt_failed")
+        slot = self.ledger_doc()["envs"]["prod"]
+        self.assertEqual((slot["current"], slot["unknown"], slot["previous"]["served_digest"]), (None, True, b))
+        self.assertTrue(xt.read_state(self.repo)["blocked"])
+        self.assertEqual([s["live"] for s in self.trial], ["A", "A", "B", "B", "B", "B", "B", "B", "B", "B", "B"])
+        # Khối `autonomy` (chỉ tư vấn) đọc can thiệp từ chính sổ này.
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(xt_flow.main(["--project", str(self.repo), "--json"]), 0)
+        self.autonomy = json.loads(out.getvalue())["autonomy"]
+        self.assertEqual(
+            self.autonomy["deploy_interventions"],
+            {
+                "window_days": 28,
+                "interventions": 2,
+                "by": {"human": 2, "agent": 0, "unrecorded": 0},
+                "states": {"promoted": 1, "gate_rollback": 2, "manual_rollback": 0, "halted": 1, "halt_failed": 1},
+            },
+        )
