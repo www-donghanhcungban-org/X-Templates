@@ -294,27 +294,32 @@ describe("gửi lại ghi chú", () => {
     }
   });
 
-  it("mức cô lập repeatable read: vẫn một ghi chú, không có 500", async () => {
-    await sql
-      .raw(`ALTER DATABASE ${name} SET default_transaction_isolation TO 'repeatable read'`)
-      .execute(db);
-    const strict = createDb(dbUrl(name));
-    const served = await serve(strict);
-    try {
-      const { t, token } = await account("isolation");
-      for (let round = 0; round < 4; round += 1) {
-        const key = freshKey();
-        const burst = await Promise.all(Array.from({ length: 12 }, () => save(token, "x", key, served.base)));
-        expect(burst.filter((r) => r.status !== 201 && r.status !== 409)).toEqual([]);
-        expect((await save(token, "x", key, served.base)).status).toBe(201);
+  // SERIALIZABLE có thể trả 40001 thay vì 23505 cho yêu cầu cùng khoá chạy đua: vẫn phải là 409, không phải 500 (AUD-CODE-095).
+  for (const level of ["repeatable read", "serializable"]) {
+    it(`mức cô lập ${level}: vẫn một ghi chú, không có 500`, async () => {
+      await sql.raw(`ALTER DATABASE ${name} SET default_transaction_isolation TO '${level}'`).execute(db);
+      const strict = createDb(dbUrl(name));
+      const served = await serve(strict);
+      try {
+        const { t, token } = await account("isolation");
+        // Lỗi 40001 chỉ xảy ra khi đua đủ sát: nhiều vòng và burst rộng để bài này đỏ gần như chắc chắn khi thiếu bản sửa.
+        const rounds = 10;
+        for (let round = 0; round < rounds; round += 1) {
+          const key = freshKey();
+          const burst = await Promise.all(
+            Array.from({ length: 16 }, () => save(token, "x", key, served.base)),
+          );
+          expect(burst.filter((r) => r.status !== 201 && r.status !== 409)).toEqual([]);
+          expect((await save(token, "x", key, served.base)).status).toBe(201);
+        }
+        expect(await noteIds(t)).toHaveLength(rounds);
+      } finally {
+        await served.close();
+        await strict.destroy();
+        await sql.raw(`ALTER DATABASE ${name} RESET default_transaction_isolation`).execute(db);
       }
-      expect(await noteIds(t)).toHaveLength(4);
-    } finally {
-      await served.close();
-      await strict.destroy();
-      await sql.raw(`ALTER DATABASE ${name} RESET default_transaction_isolation`).execute(db);
-    }
-  });
+    });
+  }
 
   it("không giữ khoá advisory sau khi trả lời, dù 201, 409 hay 422", async () => {
     const { t, token } = await account("locks");

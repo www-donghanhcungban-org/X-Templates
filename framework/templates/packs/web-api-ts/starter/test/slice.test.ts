@@ -48,6 +48,20 @@ describe("đăng nhập", () => {
     expect(ghost).toEqual(wrong);
   });
 
+  it("mật khẩu chỉ được băm: tài khoản tạo với NUL hay nửa cặp thay thế vẫn đăng nhập được; email thì không (AUD-CODE-094)", async () => {
+    for (const [label, password] of [
+      ["nul", "a\u0000b"],
+      ["lone", "ab\ud800cd"],
+    ] as const) {
+      const email = `${label}-${a.id.slice(0, 8)}@example.test`;
+      await createUser(db, a.id, email, password);
+      expect((await call(base, "POST", "/v1/login", { email, password })).status).toBe(200);
+      expect((await call(base, "POST", "/v1/login", { email, password: "sai" })).status).toBe(401);
+    }
+    const badEmail = await call(base, "POST", "/v1/login", { email: "a\u0000@example.test", password: "x" });
+    expect(badEmail).toEqual({ status: 422, json: { error: "invalid_email" } });
+  });
+
   it("draftScope: cùng tài khoản thì giống nhau ở mọi phiên, khác tài khoản hay khác tenant thì khác", async () => {
     const login = async (who: Tenant) => {
       const r = await call(base, "POST", "/v1/login", { email: who.email, password: who.password });
