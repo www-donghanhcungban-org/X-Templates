@@ -14,6 +14,7 @@ import datetime
 import hashlib
 import io
 import json
+import pty
 import os
 import shutil
 import subprocess
@@ -52,7 +53,7 @@ VIEW = ("repo", "view", "--json", "nameWithOwner,defaultBranchRef")
 AUTH = ("auth", "status", "--active", "--json", "hosts")
 PERMS = ("api", f"repos/{SLUG}", "--jq", ".permissions")
 SECRETS = ("secret", "list", "--repo", SLUG, "--json", "name")
-ORG = ("api", f"repos/{SLUG}/actions/organization-secrets")
+ORG = ("api", "--paginate", "--slurp", f"repos/{SLUG}/actions/organization-secrets")  # list các trang
 RULES = ("api", f"repos/{SLUG}/rules/branches/main?per_page=100")
 CLASSIC = ("api", f"repos/{SLUG}/branches/main/protection/required_status_checks")
 CI_CHECKS = ("quality", "protection-guard", "gitleaks", "dep-audit", "pack-npm-audit")
@@ -368,8 +369,18 @@ class Pc04Test(Base):
             ({"secrets": ok({"name": "x"})}, UNK),
             ({"view": err(1, "")}, UNK),
             ({"secrets": ok([]), "org": err(1, "403")}, UNK),
-            ({"secrets": ok([]), "org": ok({"secrets": [{"name": "XT_STEWARD_TOKEN"}]})}, OK),
-            ({"secrets": ok([]), "org": ok({"secrets": []})}, FAIL),
+            ({"secrets": ok([]), "org": ok([{"secrets": [{"name": "XT_STEWARD_TOKEN"}]}])}, OK),
+            ({"secrets": ok([]), "org": ok([{"secrets": []}])}, FAIL),
+            (
+                {
+                    "secrets": ok([]),
+                    "org": ok([{"secrets": [{"name": "A"}]}, {"secrets": [{"name": "XT_STEWARD_TOKEN"}]}]),
+                },
+                OK,
+            ),
+            ({"secrets": ok([]), "org": ok([])}, FAIL),  # không trang nào: không có secret tổ chức
+            ({"secrets": ok([]), "org": ok({"secrets": []})}, UNK),  # thiếu --slurp: không phải list trang
+            ({"secrets": ok([]), "org": ok([{"secrets": []}, {"x": 1}])}, UNK),  # một trang lạ
         ):
             with self.subTest(over=over):
                 r = xt_perm.pc04(self.ctx(fake(**over)))
@@ -396,8 +407,26 @@ class Pc05Test(Base):
                 self.assertEqual(r.level, FAIL)
                 self.assertIn(want, r.reason)
                 self.assertIn("`scripts/xt-perm-setup.sh --apply`", r.fix)
-                self.assertIn(f"`gh api --method POST repos/{SLUG}/rulesets --input .github/rulesets/main.json`", r.fix)
+                self.assertNotIn("--method POST", r.fix)  # script tự tạo khi chưa có; dòng POST riêng → tạo trùng
+                self.assertNotIn("strict_required_status_checks_policy", r.fix)  # tệp khai đã strict: áp là đủ
                 self.assertNotIn("<", r.fix)  # không còn chỗ trống `<id>` mà shell đọc thành chuyển hướng
+
+    def test_template_ruleset_l2_ok_l3_fix_edits_file_first(self) -> None:
+        """D-898: tệp mẫu (strict=false, BASE-GATE-007) ở L3 vẫn FAIL; lời sửa bảo sửa tệp trước, không áp lại nguyên."""
+        tpl = ROOT / "framework/templates/ruleset-main.json"
+        shutil.copy(tpl, self.base / ".github/rulesets/main.json")
+        live = ok(json.loads(tpl.read_text(encoding="utf-8"))["rules"])  # ruleset sống = đúng tệp vừa áp
+        r = xt_perm.pc05(self.ctx(fake(rules=live), level=2))
+        self.assertEqual((r.level, r.reason, r.fix), (OK, "nhánh main: 2 check bắt buộc", ""))
+        r = xt_perm.pc05(self.ctx(fake(rules=live), level=3))
+        self.assertEqual((r.level, r.reason), (FAIL, "L3 cần strict up-to-date"))
+        edit = "đặt strict_required_status_checks_policy=true trong .github/rulesets/main.json rồi mới áp"
+        self.assertTrue(r.fix.startswith(edit), r.fix)
+        self.assertNotIn("--method POST", r.fix)
+        owner = owner_block(xt_perm.fix_plan([r]))
+        self.assertEqual(owner[0], "# PC-05 FAIL: L3 cần strict up-to-date")
+        self.assertTrue(owner[1].startswith(f"# việc tay: {edit}"), owner)  # ghi chú đứng TRƯỚC lệnh áp
+        self.assertEqual(owner[2:], ["scripts/xt-perm-setup.sh --apply"])
 
     def test_non_strict_ok_below_l3_and_classic(self) -> None:
         r = xt_perm.pc05(self.ctx(fake(rules=ok([rule(CI_CHECKS, strict=False)])), level=2))
@@ -508,6 +537,9 @@ class Pc06Test(Base):
         self.grant("prod")
         r = self.pc06(dict(CANARY))
         self.assertEqual((r.level, r.who), (OK, "A+H"), r.as_dict())
+        self.assertIn("của cây làm việc, không đối chiếu nhánh chính", r.reason)  # nguồn grant ghi rõ
+        (self.base / xt_perm.PLAN).unlink()
+        self.assertIn("không đối chiếu nhánh chính", self.pc06(dict(CANARY)).reason)
 
     def test_s906_canary_below_l4_fails_like_s817(self) -> None:
         self.grant("prod")
@@ -548,8 +580,8 @@ class Pc07Test(Base):
         at = (self.NOW - datetime.timedelta(hours=hours)).isoformat()
         return {"schema": 1, "at": at, "session": session, "agent": "main", "kind": "verdict", "label": label}
 
-    def pc07(self) -> xt_perm.Result:
-        return xt_perm.pc07(self.ctx(clock=lambda: self.NOW))
+    def pc07(self, session: Any = "s1") -> xt_perm.Result:
+        return xt_perm.pc07(self.ctx(clock=lambda: self.NOW, payload={"session_id": session}))
 
     def test_no_ledger_is_ok(self) -> None:
         self.assertEqual((self.pc07().level, self.pc07().who), (OK, "H"))
@@ -574,6 +606,20 @@ class Pc07Test(Base):
         self.assertIn("?", r.reason)
         self.assertIn("/permissions", r.fix)
         self.assertNotIn("retry", (r.reason + r.fix).lower())
+
+    def test_three_in_a_row_of_other_session_only_warns(self) -> None:
+        """Chuỗi 3 lần của phiên CŨ không làm phiên hiện tại FAIL; không biết phiên hiện tại → WARN."""
+        self.rows(self.row(20, "cũ"), self.row(19, "cũ"), self.row(18, "cũ"))
+        for session in ("mới", "", None, 7):
+            with self.subTest(session=session):
+                r = self.pc07(session)
+                self.assertEqual(r.level, WARN)
+                self.assertIn("3 lần liên tiếp của phiên khác phiên hiện tại", r.reason)
+                self.assertNotIn("sắp tạm dừng", r.reason)
+        self.assertEqual(self.pc07("cũ").level, FAIL)
+        self.rows(*(self.row(h, "x" * 80) for h in (3, 2, 1)))  # sổ cắt session ở 80 ký tự
+        self.assertEqual(self.pc07("x" * 120).level, FAIL)
+        self.assertEqual(xt_perm.pc07(self.ctx(clock=lambda: self.NOW)).level, WARN)  # không có payload
 
     def test_unreadable_is_unk(self) -> None:
         (self.base / ".autopilot/denials.jsonl").mkdir(parents=True)
@@ -729,7 +775,7 @@ class FixPlanTest(Base):
         gh_lines = [ln for ln in owner if ln.startswith("gh ")]
         self.assertIn("gh auth refresh -s repo,workflow", gh_lines)
         self.assertIn(f"gh secret set XT_STEWARD_TOKEN --repo {SLUG}", gh_lines)
-        self.assertIn(f"gh api --method POST repos/{SLUG}/rulesets --input .github/rulesets/main.json", gh_lines)
+        self.assertFalse([ln for ln in owner if "--method POST" in ln])  # chạy từ trên xuống không POST lần hai
         self.assertIn("scripts/xt-perm-setup.sh --apply", owner)
         self.assertIn("sudo apt-get install socat bubblewrap", owner)
         self.assertNotIn("python3 scripts/xt.py tmp-clean", owner)  # lệnh của agent không sang khối Chủ
@@ -780,7 +826,7 @@ table = json.load(open(os.path.join(state, "table.json"), encoding="utf-8"))
 write = "--method" in sys.argv or args.startswith(("secret set", "auth refresh"))
 row = {"args": args, "write": write, "backup": sorted(os.listdir("docs/ops")) if os.path.isdir("docs/ops") else []}
 if args.startswith("secret set"):
-    row["stdin"] = sys.stdin.read()
+    row["stdin"] = "<tty>" if sys.stdin.isatty() else sys.stdin.read()
 with open(os.path.join(state, "calls.jsonl"), "a", encoding="utf-8") as f:
     f.write(json.dumps(row) + "\\n")
 code, out = table.get(args, [0, ""] if write else [1, ""])
@@ -788,12 +834,16 @@ sys.stdout.write(out)
 sys.exit(code)
 """
 RULESET_ID = "42"
+# Chỉ ruleset của chính repo (ruleset tổ chức trùng tên không PUT được ở repo), đủ mọi trang.
+RULESETS_LIST = (
+    f'api --paginate repos/{SLUG}/rulesets --jq .[] | select(.source_type == "Repository") | [.id, .name] | @tsv'
+)
 SETUP_GH: dict[str, list[Any]] = {
     "auth status --active --json hosts --jq .hosts[][] | select(.active) | .scopes": [0, "gist, repo\n"],
     "repo view --json nameWithOwner --jq .nameWithOwner": [0, f"{SLUG}\n"],
     "repo view --json isInOrganization --jq .isInOrganization": [0, "true\n"],
     "repo view --json viewerPermission --jq .viewerPermission": [0, "ADMIN\n"],
-    f"api repos/{SLUG}/rulesets --jq .[] | [.id, .name] | @tsv": [
+    RULESETS_LIST: [
         0,
         f"7\tkhác\n{RULESET_ID}\tmain — bảo vệ nhánh chính\n",
     ],
@@ -841,7 +891,7 @@ class SetupScriptTest(unittest.TestCase):
             for p in sorted(self.home.rglob("*"))
         ]
 
-    def run_setup(self, *args: str, **env: str) -> subprocess.CompletedProcess[str]:
+    def run_setup(self, *args: str, stdin: Any = subprocess.DEVNULL, **env: str) -> subprocess.CompletedProcess[str]:
         full = {k: v for k, v in os.environ.items() if k != "XT_STEWARD_TOKEN"}
         full.update(PATH=str(self.bin), HOME=str(self.home), FAKE_GH_STATE=str(self.state), **env)
         before = self.home_digest()
@@ -849,6 +899,7 @@ class SetupScriptTest(unittest.TestCase):
             ["bash", str(SETUP), *args],
             cwd=self.repo,
             env=full,
+            stdin=stdin,
             capture_output=True,
             text=True,
             timeout=60,
@@ -918,7 +969,7 @@ class SetupScriptTest(unittest.TestCase):
         rows = dict(SETUP_GH)
         rows["auth status --active --json hosts --jq .hosts[][] | select(.active) | .scopes"] = [0, "workflow, repo\n"]
         rows[f"secret list --repo {SLUG} --json name --jq .[].name"] = [0, "XT_STEWARD_TOKEN\n"]
-        rows[f"api repos/{SLUG}/rulesets --jq .[] | [.id, .name] | @tsv"] = [0, ""]
+        rows[RULESETS_LIST] = [0, ""]
         self.table(rows)
         (self.repo / "xt.yaml").write_text("merge_actor: 'steward'\n", encoding="utf-8")
         p = self.run_setup("--apply")
@@ -969,6 +1020,58 @@ class SetupScriptTest(unittest.TestCase):
         self.assertEqual((p.returncode, p.stderr.startswith("cờ lạ")), (2, True))
         shutil.rmtree(self.repo / ".git")
         self.assertEqual(self.run_setup().returncode, 2)
+
+    def test_extra_args_exit_2_before_any_call(self) -> None:
+        """`--apply --dry-run` từng chạy thật (đối số thứ hai bị bỏ im lặng)."""
+        self.install_gh()
+        for args in (("--apply", "--dry-run"), ("--dry-run", "--apply"), ("--help", "x"), ("--apply", "")):
+            with self.subTest(args=args):
+                p = self.run_setup(*args)
+                self.assertEqual(p.returncode, 2, p.stdout)
+                self.assertTrue(p.stderr.startswith("thừa đối số"), p.stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_secret_without_token_needs_tty(self) -> None:
+        """Không có XT_STEWARD_TOKEN và không TTY → dừng bước secret (không đặt secret rỗng); có TTY → gh hỏi nhập tay."""
+        self.install_gh()
+        p = self.run_setup("--apply")
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("dừng: cần biến môi trường XT_STEWARD_TOKEN hoặc chạy ở terminal (TTY)", p.stdout)
+        self.assertFalse([c for c in self.calls() if c["args"].startswith("secret set")])
+        data = json.loads(self.backups()[0].read_text(encoding="utf-8"))
+        self.assertEqual([d["step"] for d in data], ["gh-scopes", "ruleset"])  # không ghi đường lùi cho bước bỏ
+        master, slave = pty.openpty()
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+        p = self.run_setup("--apply", stdin=slave)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        (secret,) = [c for c in self.calls() if c["args"].startswith("secret set")]
+        self.assertEqual(secret["stdin"], "<tty>")
+
+    def test_backup_never_written_through_symlink(self) -> None:
+        """Symlink treo ở tên tệp đường lùi (trỏ vào ~/.claude giả) bị bỏ qua khi đặt tên; docs/ops là symlink → dừng."""
+        self.install_gh()
+        ops = self.repo / "docs/ops"
+        ops.mkdir(parents=True)
+        target = self.home / ".claude/ghi-xuyên.json"
+        today = datetime.datetime.now(datetime.UTC).date()
+        for day in (today, today + datetime.timedelta(days=1)):  # qua nửa đêm UTC giữa lúc tạo và lúc chạy
+            (ops / f"perm-setup-{day}.json").symlink_to(target)
+        p = self.run_setup("--apply", XT_STEWARD_TOKEN="v")  # run_setup kiểm HOME không đổi
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertFalse(target.exists())
+        self.assertIn(f"Đường lùi: docs/ops/perm-setup-{today}-2.json", p.stdout)
+        shutil.rmtree(self.repo / "docs")
+        outside = self.tmp / "ngoài"
+        outside.mkdir()
+        (self.repo / "docs").mkdir()
+        ops.symlink_to(outside)
+        (self.state / "calls.jsonl").unlink()
+        p = self.run_setup("--apply", XT_STEWARD_TOKEN="v")
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("dừng: docs hoặc docs/ops là symlink", p.stdout)
+        self.assertEqual(list(outside.iterdir()), [])
+        self.assertFalse([c for c in self.calls() if c["write"]])  # không có đường lùi → không đổi gì
 
     def test_installer_ships_script_executable_outside_pyz(self) -> None:
         xt_dir = self.tmp / ".xtemplates"
@@ -1044,6 +1147,9 @@ class WiringTest(Base):
         self.yaml("merge_autonomy: L4\nmerge_actor: session\ncanary_envs: prod\n")
         ctx = xt_perm.make_ctx(xt, self.base)
         self.assertEqual(ctx.level, 1)  # không có nhánh đích để đọc → mức chặt hơn L1 (ADR-0171 quyết định 3)
+        self.assertIn("origin/main (không có refs/remotes/origin/HEAD)", ctx.level_note)
+        self.assertIn("< cây làm việc L4 — dùng L1", ctx.level_note)
+        self.assertEqual(xt_perm.make_ctx(xt, self.base, level=4).level_note, "")
         self.assertEqual((ctx.merge_actor, ctx.config, ctx.core), ("session", xt._xt_keys(self.base), xt))
         self.assertEqual(xt_perm.make_ctx(xt, self.base, level=4, payload={"a": 1}).level, 4)
         self.assertEqual(xt_perm.make_ctx(xt, self.base, level=4, payload={"a": 1}).payload, {"a": 1})
@@ -1051,6 +1157,57 @@ class WiringTest(Base):
         self.assertEqual(xt_perm.pc04(xt_perm.make_ctx(xt, self.base)).level, UNK)  # giá trị thô → PC-04 báo
         self.yaml("")
         self.assertEqual(xt_perm.make_ctx(xt, self.base).merge_actor, "steward")
+
+    def git(self, cwd: Path, *args: str) -> None:
+        ident = ("-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "init.defaultBranch=main")
+        subprocess.run(["git", *ident, "-C", str(cwd), *args], check=True, capture_output=True, timeout=60)
+
+    def origin(self, committed: str, branch: str = "master") -> Path:
+        """Repo nguồn nhánh mặc định `branch` có xt.yaml `committed`, clone sang `work` (origin/HEAD → nhánh đó)."""
+        src, work = self.base / "src", self.base / "work"
+        src.mkdir()
+        self.git(src, "init", "-q", "-b", branch)
+        (src / "xt.yaml").write_text(committed, encoding="utf-8")
+        self.git(src, "add", "xt.yaml")
+        self.git(src, "commit", "-q", "-m", "x")
+        self.git(self.base, "clone", "-q", str(src), str(work))
+        (work / "xt.yaml").write_text("merge_autonomy: L4\n", encoding="utf-8")
+        return work
+
+    def test_make_ctx_target_branch_from_origin_head(self) -> None:
+        """D-898: nhánh mặc định `master` đọc đúng nhánh đích (trước đây luôn `origin/main` → L1 sai)."""
+        work = self.origin("merge_autonomy: L4\n")
+        self.assertEqual(xt_perm.target_branch(xt, work), "master")
+        ctx = xt_perm.make_ctx(xt, work)
+        self.assertEqual((ctx.level, ctx.level_note), (4, ""))
+        self.git(work, "remote", "set-head", "origin", "-d")  # không còn origin/HEAD → thử origin/main (vắng) → L1
+        self.assertIsNone(xt_perm.target_branch(xt, work))
+        ctx = xt_perm.make_ctx(xt, work)
+        self.assertEqual(ctx.level, 1)
+        self.assertTrue(ctx.level_note.startswith("nhánh đích origin/main (không có refs/remotes/origin/HEAD): "))
+
+    def test_make_ctx_committed_level_is_ceiling_and_no_remote(self) -> None:
+        work = self.origin("merge_autonomy: L2\n", branch="trunk")
+        ctx = xt_perm.make_ctx(xt, work)
+        self.assertEqual(ctx.level, 2)  # cây làm việc L4 chỉ hạ được, không nâng được
+        self.assertTrue(ctx.level_note.startswith("nhánh đích origin/trunk: merge_autonomy ở "), ctx.level_note)
+        lone = self.base / "lone"
+        lone.mkdir()
+        self.git(lone, "init", "-q")
+        (lone / "xt.yaml").write_text("merge_autonomy: L4\n", encoding="utf-8")
+        ctx = xt_perm.make_ctx(xt, lone)  # repo không có remote → L1 kèm lý do
+        self.assertEqual(ctx.level, 1)
+        self.assertIn("không đọc được xt.yaml ở nhánh đích < cây làm việc L4 — dùng L1", ctx.level_note)
+
+    def test_target_branch_odd_refs(self) -> None:
+        def core(code: int, out: str) -> Any:
+            done = subprocess.CompletedProcess([], code, out, "")
+            return types.SimpleNamespace(_git=lambda *a, **k: done, _go_git_env=dict)
+
+        self.assertEqual(xt_perm.target_branch(core(0, "refs/remotes/origin/a/b\n"), self.base), "a/b")
+        self.assertIsNone(xt_perm.target_branch(core(0, "refs/remotes/origin/\n"), self.base))
+        self.assertIsNone(xt_perm.target_branch(core(0, "refs/heads/main\n"), self.base))
+        self.assertIsNone(xt_perm.target_branch(core(1, "refs/remotes/origin/main\n"), self.base))
 
     def test_doctor_reports_local_gaps_as_warn_only(self) -> None:
         self.assertEqual(xt_perm.doctor(xt, self.base), [])
@@ -1137,8 +1294,13 @@ class WiringTest(Base):
         self.assertEqual(self.cli("--strict")[0], 0)  # không FAIL
         code, out, _ = self.cli("--json")
         doc = json.loads(out)
-        self.assertEqual((code, doc["level"]), (0, "L1"))
+        self.assertEqual((code, doc["level"], doc["level_note"]), (0, "L1", ""))
         self.assertEqual([r["id"] for r in doc["results"]], list(xt_perm.CHECKS))
+        self.yaml("merge_autonomy: L4\n")  # không có nhánh đích: L1 kèm lý do ở đầu bảng và trong JSON
+        out = self.cli()[1]
+        self.assertTrue(out.startswith(f"perm-check — L1 ({self.base}) — nhánh đích origin/main"), out)
+        self.assertIn("dùng L1", json.loads(self.cli("--json")[1])["level_note"])
+        self.yaml("")
         xt_perm.CHECKS["PC-03"] = stub("PC-03", FAIL)
         self.assertEqual(self.cli()[0], 0)  # mặc định luôn 0
         self.assertEqual(self.cli("--strict")[0], 1)

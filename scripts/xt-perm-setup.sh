@@ -34,13 +34,22 @@ record() {
   local name="$1" old="$2" day n
   if [ -z "$backup" ]; then
     day="$(date -u +%Y-%m-%d)"
+    if [ -L docs ] || [ -L docs/ops ]; then
+      say "  dừng: docs hoặc docs/ops là symlink — không ghi tệp đường lùi xuyên symlink"
+      return 1
+    fi
     mkdir -p docs/ops || return 1
     backup="docs/ops/perm-setup-$day.json"
     n=2
-    while [ -e "$backup" ]; do
+    while [ -e "$backup" ] || [ -L "$backup" ]; do
       backup="docs/ops/perm-setup-$day-$n.json"
       n=$((n + 1))
     done
+  fi
+  # Mỗi lần ghi lại cả tệp: kiểm lại symlink ngay trước khi ghi (`>` đi xuyên symlink, kể cả symlink treo).
+  if [ -L "$backup" ]; then
+    say "  dừng: $backup là symlink — không ghi xuyên symlink"
+    return 1
   fi
   entries+=("{\"step\": \"$name\", \"at\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\", \"old\": $old}")
   local IFS=","
@@ -104,7 +113,9 @@ step_ruleset() {
     say "  $RULESET_FILE không có khoá name: bỏ bước này"
     return 1
   fi
-  if ! gh api "repos/$slug/rulesets" --jq '.[] | [.id, .name] | @tsv' >"$work/rulesets.tsv" 2>/dev/null; then
+  # Chỉ ruleset của chính repo (ruleset tổ chức trùng tên không được PUT ở đây); đủ mọi trang.
+  local jq='.[] | select(.source_type == "Repository") | [.id, .name] | @tsv'
+  if ! gh api --paginate "repos/$slug/rulesets" --jq "$jq" >"$work/rulesets.tsv" 2>/dev/null; then
     say "  không đọc được danh sách ruleset của $slug: bỏ bước này"
     return 1
   fi
@@ -175,6 +186,11 @@ step_secret() {
     say "  dừng: cần quyền admin trên $slug"
     return 1
   fi
+  if [ -z "${XT_STEWARD_TOKEN:-}" ] && ! [ -t 0 ]; then
+    # Không TTY thì `gh secret set` đọc stdin (có thể rỗng) và đặt secret rỗng.
+    say "  dừng: cần biến môi trường $SECRET_NAME hoặc chạy ở terminal (TTY) để nhập tay"
+    return 1
+  fi
   record "secret" "{\"name\": \"$SECRET_NAME\", \"present\": false}" || return 1
   if [ -n "${XT_STEWARD_TOKEN:-}" ]; then
     printf '%s' "$XT_STEWARD_TOKEN" | gh secret set "$SECRET_NAME" --repo "$slug"
@@ -199,6 +215,10 @@ print_automode_sample() {
 EOF
 }
 
+if [ "$#" -gt 1 ]; then
+  say "thừa đối số: ${*:2} (chỉ một cờ: --dry-run hoặc --apply)" >&2
+  exit 2
+fi
 case "${1:-}" in
   "" | --dry-run) mode="plan" ;;
   --apply) mode="apply" ;;

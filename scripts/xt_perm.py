@@ -51,6 +51,7 @@ FIX_REFRESH = "gh auth refresh -s repo,workflow"
 SETUP = "scripts/xt-perm-setup.sh"  # script chủ chạy (SPEC §3.3); dự án đích: `.xtemplates/scripts/…` (`scripts_dir`)
 INSTALLED = ".xtemplates/"  # tiền tố bản cài ở dự án đích
 PLAN = "docs/autopilot/PLAN.md"
+GRANT_SOURCE = f"grant đọc từ {PLAN} của cây làm việc, không đối chiếu nhánh chính"
 DENIAL_WINDOW = datetime.timedelta(hours=24)
 DENIAL_FIX = (
     "chủ xem `/permissions` → Recently blocked, `claude auto-mode config`, RUNBOOK-AUTO-MODE §3; "
@@ -129,6 +130,7 @@ class Ctx:
     core: xt_deploy.Core | None = None  # mô-đun `xt` (luật canary/grant một nhà); None → PC-06 `UNK`
     clock: Callable[[], datetime.datetime] = utc_now
     user_settings: Path | None = field(default_factory=lambda: home_settings())  # PC-09, chỉ đọc; None → `UNK`
+    level_note: str = ""  # vì sao mức hiệu lực thấp hơn cây làm việc (make_ctx); in ở đầu báo cáo
 
 
 def scripts_dir(base: Path) -> str:
@@ -350,10 +352,16 @@ def secret_names(data: Any, key: str) -> set[str] | None:
     return {n for d in items if isinstance(d, dict) and isinstance(n := d.get("name"), str)}
 
 
+def page_names(data: Any) -> set[str] | None:
+    """Tên secret qua mọi trang: `gh api --paginate --slurp` trả list các trang `{secrets: [...]}`; trang lạ → None."""
+    pages = [secret_names(p, "secrets") for p in data] if isinstance(data, list) else [None]
+    return None if any(p is None for p in pages) else {n for p in pages if p is not None for n in p}
+
+
 def org_shared(ctx: Ctx, slug: str) -> Part | None:
     """Secret tổ chức chia cho repo: có tên → OK; chủ không phải tổ chức (404/422) → None; lỗi khác → UNK."""
-    data, why = gh_json(ctx, ["api", f"repos/{slug}/actions/organization-secrets"])
-    names = secret_names(data, "secrets")
+    data, why = gh_json(ctx, ["api", "--paginate", "--slurp", f"repos/{slug}/actions/organization-secrets"])
+    names = page_names(data)
     if names is None:
         if "HTTP 404" in why or "HTTP 422" in why:
             return None
@@ -430,35 +438,50 @@ def live_checks(ctx: Ctx, slug: str, branch: str) -> tuple[set[str], bool] | str
     return parsed if parsed[0] else classic_checks(ctx, slug, ref)
 
 
-def declared_checks(base: Path) -> set[str] | str:
-    """Check khai ở `.github/rulesets/main.json` của repo; vắng tệp → rỗng (chỉ đòi có ít nhất một check)."""
+def declared_checks(base: Path) -> tuple[set[str], bool] | str:
+    """(check, strict) khai ở `.github/rulesets/main.json` của repo; vắng tệp → rỗng (chỉ đòi có ít nhất một check)."""
     obj, why = read_settings(base, RULESET)
     if why:
         return why
     parsed = parse_rules(obj.get("rules")) if obj is not None else (set(), False)
-    return parsed[0] if parsed is not None else f"{RULESET}: `rules` dạng lạ"
+    return parsed if parsed is not None else f"{RULESET}: `rules` dạng lạ"
+
+
+def pc05_fix(ctx: Ctx, edit_strict: bool) -> str:
+    """Lời sửa PC-05. Tệp khai chưa strict mà mức cần strict: phải sửa tệp trước — áp lại tệp chưa đổi không hết lỗi
+    (tệp mẫu để `false` có chủ ý, BASE-GATE-007; D-898). Script áp tự tạo ruleset khi repo chưa có, nên không in lệnh
+    POST riêng (chủ chạy từ trên xuống sẽ tạo trùng)."""
+    apply = (
+        f"chủ (admin) áp {RULESET} bằng `{scripts_dir(ctx.base)}xt-perm-setup.sh --apply` "
+        "(cập nhật ruleset cùng tên hoặc tạo mới)"
+    )
+    if not edit_strict:
+        return apply
+    edit = (
+        f"đặt strict_required_status_checks_policy=true trong {RULESET} rồi mới áp "
+        f"(tệp mẫu để false có chủ ý theo BASE-GATE-007, L{ctx.level} cần true)"  # không `; `: `commands` tách ở đó
+    )
+    return f"{edit}; {apply}"
 
 
 def pc05(ctx: Ctx) -> Result:
     slug, branch, why = repo(ctx)
     live = live_checks(ctx, slug, branch) if not why else f"không xác định được repo ({why})"
-    want = declared_checks(ctx.base)
-    if isinstance(live, str) or isinstance(want, str):
-        reason = live if isinstance(live, str) else str(want)
+    declared = declared_checks(ctx.base)
+    if isinstance(live, str) or isinstance(declared, str):
+        reason = live if isinstance(live, str) else str(declared)
         return Result("PC-05", UNK, "H", reason, f"chủ (admin) chạy `gh api repos/{slug or '{owner}/{repo}'}/rulesets`")
     names, strict = live
+    want, want_strict = declared
     gaps = [] if names else [f"nhánh {branch} không có check bắt buộc"]
     missing = sorted(want - names)
     if missing:
         gaps.append("thiếu check bắt buộc " + ", ".join(missing))
-    if ctx.level >= 3 and not strict:
+    strict_gap = ctx.level >= 3 and not strict
+    if strict_gap:
         gaps.append(f"L{ctx.level} cần strict up-to-date")
     if gaps:
-        fix = (
-            f"chủ (admin) áp {RULESET} bằng `{scripts_dir(ctx.base)}xt-perm-setup.sh --apply` (cập nhật ruleset cùng tên hoặc tạo mới); "
-            f"repo chưa có ruleset nào: `gh api --method POST repos/{slug}/rulesets --input {RULESET}`"
-        )
-        return Result("PC-05", FAIL, "H", "; ".join(gaps), fix)
+        return Result("PC-05", FAIL, "H", "; ".join(gaps), pc05_fix(ctx, strict_gap and not want_strict))
     return Result("PC-05", OK, "H", f"nhánh {branch}: {len(names)} check bắt buộc" + (", strict" if strict else ""))
 
 
@@ -522,8 +545,9 @@ def grant_part(ctx: Ctx, core: xt_deploy.Core, names: Sequence[str]) -> Part:
     missing = [env for env in names if core.grant_violations(grants, "deploy", {"env": env})]
     if missing:
         lines = "; ".join(f"`- grant: deploy | env={env}`" for env in missing)
-        return (FAIL, "thiếu grant deploy cho " + ", ".join(missing), f"chủ thêm vào {PLAN} (LOOP-STOP-026): {lines}")
-    return (OK, "có grant deploy cho " + ", ".join(names), "")
+        why = f"thiếu grant deploy cho {', '.join(missing)} ({GRANT_SOURCE})"
+        return (FAIL, why, f"chủ thêm vào {PLAN} (LOOP-STOP-026): {lines}")
+    return (OK, f"có grant deploy cho {', '.join(names)} ({GRANT_SOURCE})", "")
 
 
 def pc06(ctx: Ctx) -> Result:
@@ -571,6 +595,12 @@ def trailing_run(rows: Sequence[Mapping[str, Any]]) -> int:
     return n
 
 
+def current_session(ctx: Ctx) -> str | None:
+    """`session_id` của payload, cắt như sổ (`xt_denials.record`, 80 ký tự); vắng/rỗng → None (không trùng dòng nào)."""
+    sid = ctx.payload.get("session_id")
+    return sid[:80] if isinstance(sid, str) and sid else None
+
+
 def pc07(ctx: Ctx) -> Result:
     path = ctx.base / ".autopilot" / xt_denials.FILE
     if path.exists() and (path.is_dir() or not os.access(path, os.R_OK)):  # `xt_denials.read` nuốt lỗi → kiểm trước
@@ -587,9 +617,12 @@ def pc07(ctx: Ctx) -> Result:
     top = ", ".join(f"{k} ×{v}" for k, v in sorted(groups.items(), key=lambda kv: (-kv[1], kv[0]))[:3])
     run = trailing_run(recent)
     reason = f"bộ phân loại Auto đã chặn {len(recent)} lần trong 24 giờ ({top}) — bị chặn là kết luận (LOOP-STOP-025)"
-    if run >= xt_denials.REMIND_SESSION:
+    if run < xt_denials.REMIND_SESSION:
+        return Result("PC-07", WARN, "H", reason, DENIAL_FIX)
+    if current_session(ctx) == recent[-1].get("session"):
         return Result("PC-07", FAIL, "H", f"{reason}; {run} lần liên tiếp cùng phiên, Auto sắp tạm dừng", DENIAL_FIX)
-    return Result("PC-07", WARN, "H", reason, DENIAL_FIX)
+    note = f"{run} lần liên tiếp của phiên khác phiên hiện tại (hoặc không biết phiên hiện tại) — chỉ cảnh báo"
+    return Result("PC-07", WARN, "H", f"{reason}; {note}", DENIAL_FIX)
 
 
 # PC-09 — settings người dùng: chỉ tên khoá, không đọc ra hay in giá trị
@@ -717,14 +750,32 @@ WHO = {"PC-01": "H", "PC-02": "A", "PC-03": "H", "PC-04": "H", "PC-05": "H", "PC
 WHO |= {"PC-07": "H", "PC-08": "A+H", "PC-09": "H"}
 
 
+ORIGIN = "refs/remotes/origin/"
+
+
+def target_branch(core: Any, base: Path) -> str | None:
+    """Nhánh đích từ `refs/remotes/origin/HEAD` (git cục bộ, không mạng; D-898); vắng → None (`_pr_policy_ref` thử
+    `origin/main`). Chỉ để chẩn đoán: mức vẫn là min với cây làm việc; cổng merge tự đọc nhánh đích của PR."""
+    r = core._git(base, "symbolic-ref", "-q", f"{ORIGIN}HEAD", env=core._go_git_env())
+    ref = str(r.stdout).strip() if r.returncode == 0 else ""
+    return ref.removeprefix(ORIGIN) or None if ref.startswith(ORIGIN) else None
+
+
+def autonomy(core: Any, base: Path) -> tuple[int, str]:
+    """(mức hiệu lực, lý do khi thấp hơn cây làm việc) — chặt hơn giữa cây làm việc và xt.yaml ở nhánh đích."""
+    branch = target_branch(core, base)
+    level, notes = core.merge_autonomy_level(base, core._pr_policy_ref(base, branch))
+    where = f"origin/{branch}" if branch else "origin/main (không có refs/remotes/origin/HEAD)"
+    return int(level), (f"nhánh đích {where}: " + "; ".join(map(str, notes)) if notes else "")
+
+
 def make_ctx(core: Any, base: Path, level: int | None = None, payload: Mapping[str, Any] | None = None) -> Ctx:
     """Ctx do `xt.py` đọc (ADR-0171 quyết định 3): khoá xt.yaml, mức tự chủ chặt hơn giữa cây làm việc và nhánh đích
     (`level` từ `--level` thì dùng nguyên), `merge_actor` thô (giá trị lạ → PC-04 `UNK`)."""
     keys = core._xt_keys(base)
-    if level is None:
-        level = int(core.merge_autonomy_level(base, core._pr_policy_ref(base, None))[0])
+    level, note = autonomy(core, base) if level is None else (level, "")
     actor = keys.get(xt_merge_actor.KEY) or xt_merge_actor.DEFAULT
-    return Ctx(base=base, level=level, merge_actor=actor, payload=payload or {}, config=keys, core=core)
+    return Ctx(base, level, actor, payload or {}, config=keys, core=core, level_note=note)
 
 
 def run_some(ctx: Ctx, ids: Sequence[str]) -> list[Result]:
@@ -784,7 +835,8 @@ def config_errors(core: Any, keys: dict[str, str]) -> list[str]:
 
 
 def report(ctx: Ctx, results: Sequence[Result]) -> None:
-    print(f"perm-check — L{ctx.level} ({ctx.base})")
+    note = f" — {one_line(ctx.level_note)}" if ctx.level_note else ""
+    print(f"perm-check — L{ctx.level} ({ctx.base}){note}")
     for r in results:
         print(f"{'✓' if r.level == OK else '✗'} {line(r)}")
     counts = ", ".join(f"{sum(r.level == lv for r in results)} {lv}" for lv in (FAIL, UNK, WARN))
@@ -808,7 +860,8 @@ def command(core: Any, args: Any) -> int:
     if args.fix_plan:
         print(fix_plan(results), end="")
     elif args.json:
-        print(json.dumps({"level": f"L{ctx.level}", "results": [r.as_dict() for r in results]}, ensure_ascii=False))
+        doc = {"level": f"L{ctx.level}", "level_note": ctx.level_note, "results": [r.as_dict() for r in results]}
+        print(json.dumps(doc, ensure_ascii=False))
     else:
         report(ctx, results)
     return 1 if args.strict and not args.fix_plan and any(r.level == FAIL for r in results) else 0
