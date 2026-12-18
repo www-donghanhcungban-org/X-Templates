@@ -136,6 +136,9 @@ phải làm đỏ đúng test ghi ở `expect_fail`.
 
 Áp migration `0006_note_requests` trước server rồi mới cập nhật client. Trên repo đã cài, đối chiếu cả
 `src/migrations`, registry, DB, auth, server, UI, hợp đồng, mock và test. Không thay migration đã áp.
+Dự án đã có migration riêng từ `0006` trở lên thì không chép nguyên tên: lấy số kế tiếp còn trống, đổi tên tệp và
+khoá đăng ký tương ứng. Kysely từ chối chạy migration mới có tên đứng trước migration đã áp
+(`corrupted migrations`); lỗi này dừng an toàn, không mất dữ liệu.
 
 ### Hợp đồng của khoá
 
@@ -184,8 +187,10 @@ migration 0006_note_requests is missing`). Vì vậy `deploy rollback` về ản
 chừng nào `0006` còn trong DB (`slice.test.ts` ghim hành vi này). Thứ tự lùi qua ranh migration:
 
 1. Hạ client về bản không gửi khoá, hoặc dừng nhận lần lưu mới.
-2. Bằng mã mới, chạy `node src/migrate.ts down` trên cùng `DATABASE_URL`. Bước này xoá `note_requests`: mất lịch sử
-   khoá, ghi chú giữ nguyên, và lần gửi lại của yêu cầu cũ sẽ tạo ghi chú thứ hai.
+2. Bằng mã mới, chạy `node src/migrate.ts down` trên cùng `DATABASE_URL`. Lệnh chỉ lùi migration mới nhất: nếu dự án
+   đã thêm migration sau migration này (hoặc đã đổi số), lùi lần lượt từ migration mới nhất tới đúng migration
+   `note_requests`, không dừng sớm. Bước này xoá `note_requests`: mất lịch sử khoá, ghi chú giữ nguyên, và lần gửi
+   lại của yêu cầu cũ sẽ tạo ghi chú thứ hai.
 3. Sau đó mới `deploy rollback`.
 
 Bản dev chưa có lệnh gói bước 2 và bài `tests_e2e` chưa lùi qua ranh migration (xem Giới hạn đã biết).

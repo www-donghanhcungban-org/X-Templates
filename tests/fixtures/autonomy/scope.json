@@ -1433,6 +1433,12 @@
     "AUD-CODE-091",
     "AUD-TEST-1047"
    ]
+  },
+  {
+   "reason": "Rà độc lập #1292: `native-evidence.py check` của mẫu `framework/templates/ui-gates` (bằng chứng nền tảng native) bắt buộc `--digest`; công cụ kiểm bằng chứng của gói mẫu, không phải quyết định cho/chặn của PR, rollup, review hay guard; đỡ bằng `tests.test_platform_delivery`",
+   "ids": [
+    "AUD-CODE-092"
+   ]
   }
  ]
 }
