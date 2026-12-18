@@ -10,6 +10,7 @@ export const FLAKY_EVERY = 3;
 const clone = (value) => JSON.parse(JSON.stringify(value));
 // Mã không có thân: `new Response(body, {status})` ném lỗi nếu truyền thân (kể cả chuỗi "null").
 const NO_BODY_STATUS = new Set([204, 205, 304]);
+const FORM_TYPE = /^(?:multipart\/form-data|application\/x-www-form-urlencoded)/i;
 // Dấu của phong bì phản hồi: chỉ `json(...)` mới tạo được, nên đối tượng nghiệp vụ có trường `status` không bị nhận nhầm.
 const ENVELOPE = Symbol("mock-edge.envelope");
 // Bản giả đang cài: bản giả → { below: fetch nó đã bọc, removed }; để gỡ không theo thứ tự ngược vẫn về đúng fetch.
@@ -74,7 +75,8 @@ export function contractTable(handlers) {
 
 /**
  * Cài giả lập lên `target.fetch` (mặc định `globalThis`).
- * - `handlers`: `{"GET /api/items/:id": (ctx) => json(200, body)}`; `ctx` có `params`, `query`, `body`, `state`, `scenario`.
+ * - `handlers`: `{"GET /api/items/:id": (ctx) => json(200, body)}`; `ctx` có `params`, `query`, `body`, `rawBody`, `form`, `state`, `scenario`.
+ *   Thân `FormData`/`URLSearchParams`: `body` là null, `rawBody` là chuỗi đã đọc, `form` là đối tượng trường (File → tên tệp).
  *   Đặt mã bằng `json(status, body)`; trả đối tượng thường thì nó là thân của phản hồi 200.
  *   Mã 204/205/304 trả phản hồi không thân.
  * - `seed()`: dữ liệu ban đầu (trả mới mỗi lần gọi). `emptySeed()` (tuỳ chọn): dữ liệu của kịch bản `empty`.
@@ -114,16 +116,32 @@ export function installMockEdge({
     const method = (init.method ?? input.method ?? "GET").toUpperCase();
     // Thân: `init.body` thắng; không có thì đọc từ bản sao của `Request` (ky, openapi-fetch truyền `Request`).
     // Thân không phải chuỗi (Blob, URLSearchParams, Uint8Array, luồng) đọc qua `Response`, cùng đường với thân trong `Request`.
+    // FormData và URLSearchParams không tuần tự hoá thành JSON: không parse, handler nhận `body: null`, `rawBody` và `form`.
+    // Kiểu nội dung: `init.headers` thắng, rồi header của `Request`, rồi `type` của Blob; chỉ JSON hoặc không khai mới parse JSON.
+    const fromRequest = typeof Request !== "undefined" && input instanceof Request ? input.headers : undefined;
+    const contentType = new Headers(init.headers ?? fromRequest).get("content-type") ?? init.body?.type ?? "";
     let rawBody = null;
+    let form = null;
     if (typeof init.body === "string") rawBody = init.body;
-    else if (init.body !== undefined && init.body !== null) rawBody = await new Response(init.body).text();
+    else if (isFormBody(init.body)) {
+      form = formFields(init.body);
+      rawBody = await new Response(init.body).text();
+    } else if (init.body !== undefined && init.body !== null) rawBody = await new Response(init.body).text();
     else if (init.body === undefined && typeof Request !== "undefined" && input instanceof Request) {
+      // `Request` mang thân form (tải tệp qua ky, openapi-fetch): cùng cách với `init.body` là form.
+      if (FORM_TYPE.test(contentType)) form = await input.clone().formData().then(formFields, () => null);
       rawBody = await input.clone().text();
+    }
+    // Chuỗi urlencoded qua `init` (kèm header) cũng cho `form`, giống thân `URLSearchParams`.
+    if (form === null && typeof rawBody === "string" && /^application\/x-www-form-urlencoded/i.test(contentType)) {
+      form = formFields(new URLSearchParams(rawBody));
     }
     edge.count += 1;
     edge.calls.push(`${method} ${url.pathname}`);
     if (active === "slow") await wait(slowMs);
-    const result = normalize(await respond({ method, url, rawBody, routes, edge }));
+    // `text/plain` là kiểu mặc định của `Request` có thân chuỗi: vẫn coi là JSON; kiểu khác (ảnh, PDF…) giữ `body: null`.
+    const asJson = contentType === "" || /json|^text\/plain/i.test(contentType);
+    const result = normalize(await respond({ method, url, rawBody, form, asJson, routes, edge }));
     if (NO_BODY_STATUS.has(result.status)) return new Response(null, { status: result.status });
     return new Response(JSON.stringify(result.body), {
       status: result.status,
@@ -160,7 +178,22 @@ function normalize(result) {
   return json(status, result.body === undefined ? null : result.body);
 }
 
-async function respond({ method, url, rawBody, routes, edge }) {
+/** Thân dạng form (không phải JSON): `FormData` hoặc `URLSearchParams`. */
+function isFormBody(value) {
+  return (
+    (typeof FormData !== "undefined" && value instanceof FormData) ||
+    (typeof URLSearchParams !== "undefined" && value instanceof URLSearchParams)
+  );
+}
+
+/** Đối tượng trường của form; mục `File` thay bằng tên tệp, khoá trùng lấy giá trị cuối. */
+function formFields(value) {
+  return Object.fromEntries(
+    [...value.entries()].map(([key, field]) => [key, typeof field === "string" ? field : field.name]),
+  );
+}
+
+async function respond({ method, url, rawBody, form, asJson, routes, edge }) {
   if (edge.scenario === "error" && method === "GET" && !edge.failedOnce) {
     edge.failedOnce = true;
     return json(500, { error: "Lỗi giả lập (kịch bản error): thử lại sẽ chạy được." });
@@ -172,7 +205,7 @@ async function respond({ method, url, rawBody, routes, edge }) {
   if (!found) return json(404, { error: `Prototype chưa giả lập ${method} ${url.pathname}.` });
   if (found.malformed) return json(400, { error: "Đường có mã phần trăm (%) không hợp lệ." });
   let body = null;
-  if (typeof rawBody === "string" && rawBody !== "") {
+  if (form === null && asJson && typeof rawBody === "string" && rawBody !== "") {
     try {
       body = JSON.parse(rawBody);
     } catch {
@@ -184,6 +217,8 @@ async function respond({ method, url, rawBody, routes, edge }) {
       params: found.params,
       query: Object.fromEntries(url.searchParams),
       body,
+      rawBody,
+      form,
       state: edge.state,
       scenario: edge.scenario,
     });

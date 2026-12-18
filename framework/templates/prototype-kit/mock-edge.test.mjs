@@ -359,11 +359,109 @@ test("init.body không phải chuỗi (Blob, URLSearchParams, Uint8Array) đư�
   }
   const viaRequest = await target.fetch(new Request(`${ORIGIN}/api/echo`, { method: "POST", body: new Blob([json1]) }));
   assert.deepEqual(await body(viaRequest), { sent: { name: "Một" } });
-  // URLSearchParams không phải JSON: giống Request, bị từ chối 400 thay vì bị bỏ im lặng.
-  const form = await get("/api/echo", { method: "POST", body: new URLSearchParams({ a: "1" }) });
-  assert.equal(form.status, 400);
   const broken = await get("/api/echo", { method: "POST", body: new Blob(["{hỏng"]) });
   assert.equal(broken.status, 400);
   const nothing = await get("/api/echo", { method: "POST", body: null });
   assert.deepEqual(await body(nothing), { sent: null });
+});
+
+test("thân FormData (có File) và URLSearchParams: handler chạy với body null, rawBody và form; Blob JSON hỏng vẫn 400", async () => {
+  const seen = [];
+  const { get } = setup({
+    handlers: {
+      "POST /api/upload": (ctx) => {
+        seen.push(ctx);
+        return json(201, { ok: true });
+      },
+    },
+  });
+  const data = new FormData();
+  data.append("title", "Báo cáo tháng 12");
+  data.append("file", new File(["nội dung"], "bao-cao.txt", { type: "text/plain" }));
+  const upload = await get("/api/upload", { method: "POST", body: data });
+  assert.equal(upload.status, 201);
+  assert.equal(seen[0].body, null);
+  assert.deepEqual(seen[0].form, { title: "Báo cáo tháng 12", file: "bao-cao.txt" });
+  assert.match(seen[0].rawBody, /name="title"/);
+  assert.match(seen[0].rawBody, /filename="bao-cao\.txt"/);
+
+  const urlencoded = await get("/api/upload", { method: "POST", body: new URLSearchParams({ a: "1", ten: "Một" }) });
+  assert.equal(urlencoded.status, 201);
+  assert.equal(seen[1].body, null);
+  assert.deepEqual(seen[1].form, { a: "1", ten: "Một" });
+  assert.equal(seen[1].rawBody, "a=1&ten=M%E1%BB%99t");
+
+  const empty = await get("/api/upload", { method: "POST", body: new URLSearchParams() });
+  assert.equal(empty.status, 201);
+  assert.deepEqual(seen[2].form, {});
+  assert.equal(seen[2].rawBody, "");
+
+  const json1 = await get("/api/upload", { method: "POST", body: JSON.stringify({ a: 1 }) });
+  assert.equal(json1.status, 201);
+  assert.deepEqual(seen[3].body, { a: 1 });
+  assert.equal(seen[3].form, null);
+
+  const broken = await get("/api/upload", { method: "POST", body: new Blob(["{hỏng"]) });
+  assert.equal(broken.status, 400);
+  assert.equal(seen.length, 4);
+});
+
+test("thân thô theo content-type: tải ảnh không bị 400, urlencoded qua init có form, multipart hỏng không ném lỗi", async () => {
+  const seen = [];
+  const { get, target } = setup({
+    handlers: {
+      "PUT /api/avatar": (ctx) => {
+        seen.push(ctx);
+        return json(201, { ok: true });
+      },
+    },
+  });
+  const png = await get("/api/avatar", { method: "PUT", headers: { "content-type": "image/png" }, body: new Blob(["\x89PNG"]) });
+  assert.equal(png.status, 201);
+  assert.equal(seen[0].body, null);
+  assert.equal(seen[0].form, null);
+  const blobTyped = await get("/api/avatar", { method: "PUT", body: new Blob(["xyz"], { type: "image/webp" }) });
+  assert.equal(blobTyped.status, 201);
+  assert.equal(seen[1].body, null);
+  const urlencoded = await get("/api/avatar", {
+    method: "PUT",
+    headers: { "content-type": "application/x-www-form-urlencoded; charset=UTF-8" },
+    body: "a=1&b=2",
+  });
+  assert.equal(urlencoded.status, 201);
+  assert.deepEqual(seen[2].form, { a: "1", b: "2" });
+  const brokenMultipart = await target.fetch(
+    new Request(`${ORIGIN}/api/avatar`, { method: "PUT", headers: { "content-type": "multipart/form-data; boundary=x" }, body: "rác" }),
+  );
+  assert.equal(brokenMultipart.status, 201);
+  assert.equal(seen[3].form, null);
+  const jsonHeader = await get("/api/avatar", { method: "PUT", headers: { "content-type": "application/json" }, body: "{hỏng" });
+  assert.equal(jsonHeader.status, 400);
+  const plain = await target.fetch(new Request(`${ORIGIN}/api/avatar`, { method: "PUT", body: JSON.stringify({ a: 1 }) }));
+  assert.equal(plain.status, 201);
+  assert.deepEqual(seen[4].body, { a: 1 });
+});
+
+test("Request mang thân form (ky, openapi-fetch tải tệp): handler chạy với body null và form, không bị 400", async () => {
+  const seen = [];
+  const { target } = setup({
+    handlers: {
+      "POST /api/upload": (ctx) => {
+        seen.push(ctx);
+        return json(201, { ok: true });
+      },
+    },
+  });
+  const data = new FormData();
+  data.append("title", "Từ Request");
+  data.append("file", new File(["x"], "a.txt"));
+  const viaForm = await target.fetch(new Request(`${ORIGIN}/api/upload`, { method: "POST", body: data }));
+  assert.equal(viaForm.status, 201);
+  assert.equal(seen[0].body, null);
+  assert.deepEqual(seen[0].form, { title: "Từ Request", file: "a.txt" });
+  const viaParams = await target.fetch(
+    new Request(`${ORIGIN}/api/upload`, { method: "POST", body: new URLSearchParams({ a: "1" }) }),
+  );
+  assert.equal(viaParams.status, 201);
+  assert.deepEqual(seen[1].form, { a: "1" });
 });

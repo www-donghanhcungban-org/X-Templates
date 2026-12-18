@@ -53,6 +53,14 @@ await import("/src/main.js"); // điểm vào thật, không sửa
   không thuộc bộ (spy, Sentry) thì lớp đã gỡ chuyển tiếp xuống dưới, không trả dữ liệu giả nữa. Handler có thể `async`.
   Mã không phải số nguyên 200–599 (sau khi ép số) trả 500 JSON "mã phản hồi giả lập không hợp lệ"; thân `undefined` là `null`.
   Thân yêu cầu không phải chuỗi (Blob, `Uint8Array`, luồng) được đọc như thân trong `Request`; JSON hỏng vẫn trả 400.
+- **Thân yêu cầu:** thân JSON (chuỗi, Blob, `Uint8Array`, luồng) được parse vào `body`; JSON hỏng trả 400. Thân `FormData`
+  hoặc `URLSearchParams` không phải JSON nên không được parse: handler chạy với `body: null`, kèm `rawBody` (chuỗi đã đọc;
+  với `FormData` là văn bản multipart) và `form` (`Object.fromEntries` của các trường; mục `File` thay bằng tên tệp, khoá
+  trùng lấy giá trị cuối). Nhờ đó luồng tải tệp lên và form-urlencoded giả lập được mà không sửa mã giao diện. Thân có kiểu nội
+  dung khác JSON (ảnh, PDF… qua `init.headers`, header của `Request` hoặc `type` của Blob) cũng không bị parse: handler nhận
+  `body: null` và `rawBody`; kiểu JSON, `text/plain` hoặc không khai thì vẫn parse. `Request` truyền thẳng vào `fetch` (ky,
+  openapi-fetch) cũng theo `content-type`: `multipart/form-data` hoặc `application/x-www-form-urlencoded` thì đi đường form,
+  còn lại phải là JSON.
 - **Mỗi trạng thái cần duyệt có một địa chỉ:** `?scenario=empty`, `?scenario=error`, `?scenario=slow`, `?scenario=flaky`;
   không có tham số là `default`. Kịch bản `error` làm yêu cầu đọc đầu tiên lỗi rồi thử lại chạy được.
 - **Khung hợp đồng:** `contractTable(handlers)` in bảng Markdown các tuyến để dán vào `api-contract.md`; mô tả yêu cầu và

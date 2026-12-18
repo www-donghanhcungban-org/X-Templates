@@ -2922,3 +2922,17 @@
 - Chọn: Ghi đề xuất đưa design_first về tuỳ chọn cho chủ quyết định, giữ mặc định hiện tại (D-876) đến khi chủ quyết; không chạy ba cặp sản phẩm thật; báo cáo kết quả đúng số đo
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng, an toàn): tiêu chí chốt trước chỉ cho đề xuất khi chạm điều kiện lùi, còn chủ đã quyết mặc định (D-876) nên chủ quyết lùi, không tự lùi và không tự giữ lặng lẽ. Ba cặp thật không thể đổi kết luận: E2 cần tỷ lệ xây ≤ 1,25 từ 1,95 qua sáu cặp, thêm ba cặp không đủ; đề ba cặp thật viết sau khi thấy số tổng hợp nên chỉ là thăm dò (D-879). Tiêu chí 5 (chi phí): tiết kiệm khoảng 15 USD ước tính.
 - Đường lùi: Chạy ba cặp sản phẩm thật theo bản lời giao chốt trước ở tệp riêng, ghi là thăm dò
+
+### D-881 · 2026-12-17T23:34:39+00:00 · Chủ khung (tin nhắn 'duyệt design first mặc định', 2026-12-18) quyết định về đề xuất lùi ở D-880: giữ hay đưa design_first về tuỳ chọn?
+
+- Phương án: (1) Giữ design_first là mặc định của /factory (chủ duyệt), lời khai hiệu quả vẫn là chưa chứng minh; mặc định lùi chỉ khi chủ đổi ý · (2) Đưa design_first về tuỳ chọn theo điều kiện lùi
+- Chọn: Giữ design_first là mặc định của /factory (chủ duyệt), lời khai hiệu quả vẫn là chưa chứng minh; mặc định lùi chỉ khi chủ đổi ý
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1: đây là quyết định của chủ, được tiêu chí chốt trước dành cho chủ (D-880); chủ đã nhắn duyệt mặc định sau khi được báo số đo (chất lượng +0,67/50 không có ý nghĩa thống kê, chi phí xây gấp 1,95 lần). Quyết định này không đổi kết luận đo: tài liệu giữ 'chưa chứng minh hiệu quả' (ADR-0169 mục 6) và nêu chi phí cao hơn. Tiêu chí 2: đường lùi giữ nguyên, đổi mặc định về tuỳ chọn bằng PR sửa phương pháp và skill factory (D-870).
+- Đường lùi: Đổi mặc định về tuỳ chọn bằng PR sửa phương pháp, skill factory và SPEC
+
+### D-882 · 2026-12-18T00:52:28+00:00 · Cắt bản 3.44.0 (Design-First mặc định) khi hiệu quả chưa chứng minh?
+
+- Phương án: (1) Cắt 3.44.0 ngay, mặc định theo chủ (D-881), lời khai hiệu quả giữ 'chưa chứng minh', ba lượt rà delta đã sửa hết 🔴/🟠 · (2) Hoãn cắt bản tới khi có vòng đo thứ ba trên sản phẩm thật
+- Chọn: Cắt 3.44.0 ngay, mặc định theo chủ (D-881), lời khai hiệu quả giữ 'chưa chứng minh', ba lượt rà delta đã sửa hết 🔴/🟠
+- Lý do (tiêu chí chất lượng cuối): Chủ đã duyệt mặc định (D-881) nên lý do hoãn không còn; (1) an toàn: CHANGELOG và GO-NO-GO nói rõ chưa chứng minh, ba lượt rà độc lập đã đóng 🔴/🟠, đường lùi còn nguyên; hoãn chỉ giữ sửa lỗi kit và câu chữ ở nhánh
+- Đường lùi: Nếu chủ đổi ý: đặt lại design_first thành tuỳ chọn ở skill factory và phương pháp §1 (D-880), phát hành bản vá

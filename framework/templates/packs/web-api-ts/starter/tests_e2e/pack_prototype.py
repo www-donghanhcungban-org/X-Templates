@@ -5,7 +5,8 @@ Chạy từ gốc dự án: `python tests_e2e/pack_prototype.py [--evidence THU_
 demo, xem dữ liệu mẫu, tạo ghi chú, tải lại, đặt lại, và mở từng kịch bản trạng thái (`?scenario=empty|error|slow`).
 Với `--evidence`, mỗi trạng thái có ảnh ở hai bề rộng và `manifest.json` ghi SHA-256 từng ảnh và từng tệp nguồn.
 Commit thư mục đó rồi ghi SHA-256 của `manifest.json` vào `docs/design/DESIGN-BASELINE.md`: baseline mới là tệp trình
-duyệt (`xt.py stage design-submit --evidence docs/design/DESIGN-BASELINE.md`), vì máy chỉ băm đúng một tệp.
+duyệt khi khai `khách` (`xt.py stage design-submit --evidence docs/design/DESIGN-BASELINE.md`; khai `không` thì chỉ commit,
+không trình), vì máy chỉ băm đúng một tệp.
 
 Thanh báo prototype được kiểm riêng về bàn phím và tiếp cận trước luồng demo, ở cả hai bề rộng:
 - Tab đầu tiên từ đầu trang vào nút trong thanh (thanh nằm đầu DOM), có tên truy cập, vòng focus hiển thị

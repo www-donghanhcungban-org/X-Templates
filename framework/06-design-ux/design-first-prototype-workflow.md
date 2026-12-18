@@ -25,7 +25,7 @@ mọi thay đổi.
 | Đường | Khi dùng | Cách đi |
 |---|---|---|
 | `design_first` | **Mặc định cho mọi việc có giao diện không tầm thường:** sản phẩm mới, tính năng thêm màn hoặc luồng, MVP, làm lại lớn, hoặc hợp đồng đòi duyệt thiết kế | Trọn tài liệu này |
-| `existing_design_system` | Biến thể gọn của `design_first`: thêm màn hoặc luồng vào sản phẩm đã có hệ thiết kế, không quá hai API mới | Chế độ gọn ([§10](#10-chế-độ-gọn-và-chặn-mở-rộng-phạm-vi)): kiểm kê và dùng lại token, component; brief gọn; prototype chạy được; kiểm |
+| `existing_design_system` | Biến thể gọn của `design_first`: thêm màn hoặc luồng vào sản phẩm đã có hệ thiết kế, không quá hai API mới và một luồng | Chế độ gọn ([§10](#10-chế-độ-gọn-và-chặn-mở-rộng-phạm-vi)): kiểm kê và dùng lại token, component; brief gọn; prototype chạy được; kiểm |
 | `fast_ui_change` | Sửa lỗi, nhãn, khoảng cách đã rõ phạm vi | Sửa trực tiếp; kiểm hồi quy vùng ảnh hưởng |
 | `non_ui` | API, CLI, thư viện, đường ống dữ liệu | SPEC và hợp đồng; không dựng prototype |
 | `uncertain` | Chưa đủ dữ kiện để biết có giao diện hay không | Ghi giả định; tìm hiểu ngắn hoặc hỏi một câu thiết yếu |
@@ -132,7 +132,9 @@ hay im lặng đều không phải là duyệt. Tệp bằng chứng đổi dù 
   cho thấy cả hai để lại lớp giả lập trong mã sản phẩm (xboss 255 dòng; dhcb một tệp `_prototype/mockApi.ts`) khi không
   có quy tắc này.
 - Thay đổi không chạm thiết kế đã duyệt (sửa lỗi, nối API) không cần trình lại. Thay đổi bố cục, luồng hay nội dung
-  chính thì cập nhật baseline và trình lại. Ca nằm giữa hai loại: ghi D-NNN nêu vì sao không trình lại.
+  chính thì cập nhật baseline và, **chỉ ở dự án khai `khách`**, trình lại (dự án khai `không` chỉ cập nhật baseline và
+  commit, không chạy `stage design-submit`, vì lệnh tạo sổ và khoá dòng khai thành `khách`, ADR-0108). Ca nằm giữa hai
+  loại: ghi D-NNN nêu vì sao không trình lại.
 
 ## 7. Bốn loại bằng chứng
 

@@ -483,6 +483,28 @@ class DefaultRouteTest(unittest.TestCase):
             for start in starts:
                 with self.subTest(path=path, at=start):
                     self.assertIn("khách", flat[max(0, start - 260) : start])
+        baseline = "framework/templates/DESIGN-BASELINE.md"
+        for path in (*SKILL_COPIES, WORKFLOW, SPEC, baseline):
+            flat = " ".join(read(path).split())
+            for found in re.finditer(r"`(?:stage )?design-submit` lại", flat):
+                with self.subTest(path=path, resubmit=found.start()):
+                    self.assertIn("khách", flat[max(0, found.start() - 320) : found.start()])
+        # Các câu vô điều kiện bản rà delta đã bắt: dự án `không` đi tới đó sẽ tạo sổ và tự khoá mình.
+        unconditional = (
+            "Đổi thiết kế sau khi duyệt: sửa baseline",
+            "cập nhật baseline và trình lại. Ca nằm giữa",
+            "Bản sau sửa nội dung tại chỗ rồi trình lại",
+            "- Sau duyệt mới làm backend theo hợp đồng.",
+        )
+        for path in (*SKILL_COPIES, WORKFLOW, baseline):
+            flat = " ".join(read(path).split())
+            for phrase in unconditional:
+                with self.subTest(path=path, phrase=phrase):
+                    self.assertNotIn(phrase, flat)
+        self.assertIn(
+            "khai `không` thì chỉ commit",
+            " ".join(read("framework/templates/packs/web-api-ts/starter/tests_e2e/pack_prototype.py").split()),
+        )
         for path in (*SKILL_COPIES, WORKFLOW):
             flat = " ".join(read(path).split())
             with self.subTest(path=path, need="khai không không trình"):
