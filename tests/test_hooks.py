@@ -16218,6 +16218,83 @@ class StewardApplyGuardTest(unittest.TestCase):
                     self.assertEqual(r.returncode, want, r.stderr)
 
 
+class PermSetupApplyGuardTest(unittest.TestCase):
+    """D-898 (rà lô B): `xt-perm-setup.sh --apply` đặt secret/ruleset như `gh secret set`/`gh api PUT` gọi thẳng — guard
+    xếp DESTROY (mặc định chặn, strict hỏi) ở mọi đường dẫn và dạng gọi; không cờ/`--dry-run`/đọc chữ vẫn qua."""
+
+    BLOCKED = (
+        "scripts/xt-perm-setup.sh --apply",
+        "bash scripts/xt-perm-setup.sh --apply",
+        "sh ./scripts/xt-perm-setup.sh --apply",
+        "bash -e scripts/xt-perm-setup.sh --apply",
+        ".xtemplates/scripts/xt-perm-setup.sh --apply",
+        f"{ROOT}/scripts/xt-perm-setup.sh --apply",
+        "env A=1 scripts/xt-perm-setup.sh --apply",
+        "exec scripts/xt-perm-setup.sh --apply",
+        "nohup scripts/xt-perm-setup.sh --apply > /dev/null",
+        "bash -c 'scripts/xt-perm-setup.sh --apply'",
+        "source scripts/xt-perm-setup.sh --apply",
+        ". scripts/xt-perm-setup.sh --apply",
+        "echo --apply | xargs scripts/xt-perm-setup.sh",
+        'scripts/xt-perm-setup.sh "$M"',
+        "S=scripts/xt-perm-setup.sh; $S --apply",
+        "cd scripts && ./xt-perm-setup.sh --apply",
+        "true && scripts/xt-perm-setup.sh --apply 2>&1 | tee x.log",
+        "scripts/xt-perm-setup.sh --apply --dry-run",
+    )
+    PASSING = (
+        "scripts/xt-perm-setup.sh",
+        "scripts/xt-perm-setup.sh --dry-run",
+        "bash scripts/xt-perm-setup.sh --dry-run",
+        ".xtemplates/scripts/xt-perm-setup.sh --help",
+        "grep -n -- --apply scripts/xt-perm-setup.sh",
+        "shellcheck scripts/xt-perm-setup.sh",
+        "bash -n scripts/xt-perm-setup.sh",
+        "bash scripts/other.sh --apply",
+    )
+
+    def test_apply_blocked_in_both_policies(self):
+        g = _guard()
+        for cmd in self.BLOCKED:
+            for policy, want in (("", "deny"), ("strict", "ask")):
+                with (
+                    self.subTest(cmd=cmd, policy=policy),
+                    mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(ROOT), "XT_GUARD_POLICY": policy}),
+                ):
+                    raw = g.bash_decision(cmd, str(ROOT))
+                    out = g.apply_policy(raw) if policy == "" else raw
+                    self.assertEqual(out["decision"], want, raw["reason"])
+                    self.assertIn("xt-perm-setup.sh --apply", raw["reason"])
+
+    def test_plan_mode_and_reading_pass(self):
+        for cmd in self.PASSING:
+            for policy in ("", "strict"):
+                with self.subTest(cmd=cmd, policy=policy):
+                    self.assertIsNone(guard_decision("bash", cmd, policy=policy))
+
+    def test_concurrent_decisions_match_serial(self):
+        g = _guard()
+        cmds = [*self.BLOCKED, *self.PASSING] * 2
+
+        def one(cmd: str) -> object:
+            return g.apply_policy(g.bash_decision(cmd, str(ROOT)))["decision"] or None
+
+        self.enterContext(mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(ROOT), "XT_GUARD_POLICY": ""}))
+        serial = [one(c) for c in cmds]
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+            parallel = list(pool.map(one, cmds))
+        self.assertEqual(parallel, serial)
+        self.assertEqual(serial.count("deny"), 2 * len(self.BLOCKED))
+
+    def test_hook_blocks_apply_and_passes_plan(self):
+        for cmd, want in (("bash scripts/xt-perm-setup.sh --apply", "deny"), ("scripts/xt-perm-setup.sh", None)):
+            with self.subTest(cmd=cmd):
+                code, out, _ = run_hook(
+                    "pre-bash-guard.sh", {"tool_input": {"command": cmd}}, extra_env={"XT_GUARD_POLICY": ""}
+                )
+                self.assertEqual((code, decision(out)), (0, want))
+
+
 class XtFileFormsGuardTest(unittest.TestCase):
     """AUD-HAR-709 (rà #1053): bộ nhận dạng xt của guard (`_xt_named`, luật chữ `stage approve`/`release-sign`, nạp trong
     tiến trình) nhận cả bản đóng gói/biên dịch — `xt.pyz` (zipapp), `xt.pyc`/`xt.pyo`, `__pycache__/xt.cpython-*.pyc`,
