@@ -42,9 +42,9 @@ nhận ra trước khi có hiệu lực). Mọi khoá có tiền tố `canary_` 
 |---|---|---|
 | `xt.py deploy run --env E` | Môi trường E thuộc `canary_envs`: chạy trình tự §2.3 thay cho bước 4–5 của SPEC-factory-deploy §2.3 | 0 `promoted` · 1 `rolled_back`/`halted`/hỏng · 2 từ chối trước khi chạy · 126 guard cấm |
 | `xt.py deploy canary --env E [--json]` | Đọc số đo, quyết bước kế của canary đang chạy (`promote` hoặc `rollback` hoặc `wait`); chỉ ghi sổ khi quyết `promote`/`rollback` | 0 · 1 · 2 |
-| `xt.py deploy halt --env E` | Kill switch (§2.5) | 0 đã dừng · 2 không có canary đang chạy |
+| `xt.py deploy halt --env E` | Kill switch (§2.5) | 0 `halted` · 1 `halt_failed` · 2 không có canary đang chạy (kể cả sau `halt_failed`) hoặc từ chối trước khi chạy · 126 lệnh adapter bị guard cấm |
 | `xt.py deploy status [--env E] [--json]` | Thêm trạng thái canary vào sổ; chỉ đọc | 0 · 2 sổ hỏng |
-| `xt.py deploy rollback --env E` | Đang `canary`: lùi về bản cũ đang phục vụ (§2.6), không về `previous` | 0 · 1 · 2 |
+| `xt.py deploy rollback --env E` | Đang `canary` hoặc `halt_failed`: lùi theo đường canary về bản cũ (§2.6), không về `previous` | 0 · 1 · 2 |
 
 `deploy canary --json` in một object (D-750): `env`; `decision` ∈ {`wait`, `hold`, `promote`, `rollback`}; `state` ∈
 {`canary`, `promoted`, `rolled_back`, `rollback_failed`}; `reason` (một giá trị của §2.4 hoặc `null`); `metrics` (`{"requests",
@@ -269,3 +269,4 @@ bất cứ lúc nào thấy canary đỏ mà cổng chưa quyết. `halt_failed`
 | 1.5 | 2026-12-07 | §2.7 nói rõ dưới L4 mà khai `canary_envs` (exit 2 ở env khai, đường cũ ở env không khai) và PR đổi khoá `canary_*` luôn `human` dù `merge_hard_exceptions: auto` (T-5301; AUD-HAR-762, AUD-HAR-765) | D-741, ADR-0138 |
 | 1.6 | 2026-12-07 | `served_percent` tùy chọn ở sổ canary: `rollback_E` sau thăng cấp 100% nhận 100 (§2.6; AUD-HAR-811, T-5325) | D-741 (chỉ duyệt khung rollback; `served_percent` được duyệt từ 1.7) |
 | 1.7 | 2026-12-07 | `served_percent` là số nguyên 100, chỉ khi đang `canary`, ghi ngay sau shift 100% đạt (trước smoke) và bỏ ở `promoted`/`rolled_back`; `deploy.exit_code` null chỉ khi `result` là `rolled_back`/`rollback_failed`; câu "đúng chín trường" sửa theo trường tuỳ chọn (§2.6; rà #1110, AUD-HAR-875…879, T-5329) | D-773 |
+| 1.8 | 2026-12-18 | bảng §2.2: `deploy halt` thoát 1 khi `halt_failed`, 126 khi lệnh adapter bị guard cấm; `deploy rollback` sau `halt_failed` lùi theo đường canary như khi đang `canary` để bản mới không còn nhận lưu lượng (T-5750) | D-892 |
