@@ -27,6 +27,7 @@ LOCK = [sys.executable, str(REPO / "scripts/xt_acceptance.py"), "check"]
 PROOF = ["REPAIR-SPEC.md", "acceptance", "xt.yaml"]
 MVP_PLAN = "docs/autopilot/PLAN-repair-mvp.md"
 RECORD = [*XT, "loop", "record", "--task", "T-001", "--", "python3", "acceptance/journey.py"]
+SQL_IMPORT = 'import { sql } from "kysely";'
 
 
 def run(cwd, argv, env=None, expected=0):
@@ -55,9 +56,12 @@ def commit(app, message, env):
     return run(app, ["git", "rev-parse", "HEAD"], env).strip()
 
 
-def register(app, number, name):
+def register(app, name):
+    # The generated app owns its migration numbers. Take the next free one so a new starter migration cannot collide.
+    taken = sorted(path.name[:4] for path in (app / "src/migrations").glob("[0-9][0-9][0-9][0-9]_*.ts"))
+    number = f"{int(taken[-1]) + 1:04d}"
     module = f"{number}_{name}"
-    shutil.copy(FIX / (module + ".ts"), app / f"src/migrations/{module}.ts")
+    shutil.copy(FIX / f"migrate_{name}.ts", app / f"src/migrations/{module}.ts")
     path = app / "src/migrate.ts"
     replace(
         path,
@@ -70,13 +74,11 @@ def register(app, number, name):
 def add_iteration(app, stage):
     server = app / "src/server.ts"
     if stage == 1:
-        register(app, "0006", "repairs")
-        replace(
-            app / "test/slice.test.ts",
-            '["job_effects", "jobs", "notes"]',
-            '["job_effects", "jobs", "notes", "repair_members", "repairs"]',
-        )
-        replace(server, "import { readFileSync }", 'import { sql } from "kysely";\nimport { readFileSync }')
+        register(app, "repairs")
+        # Append to the starter's own RLS table list instead of restating it.
+        replace(app / "test/slice.test.ts", ', "notes"]', ', "notes", "repair_members", "repairs"]')
+        if SQL_IMPORT not in server.read_text():
+            replace(server, "import { readFileSync }", SQL_IMPORT + "\nimport { readFileSync }")
         replace(server, "function route(", (FIX / "handlers.ts").read_text() + "\nfunction route(")
         route = '  if (method === "POST" && path === "/v1/login")'
         replace(
@@ -99,7 +101,7 @@ def add_iteration(app, stage):
         )
         shutil.copy(FIX / "seed.mjs", app / "scripts/seed-repairs.mjs")
     elif stage == 2:
-        register(app, "0007", "repair_history")
+        register(app, "repair_history")
         replace(
             server,
             "UPDATE repairs SET status='resolved' WHERE id=",
@@ -114,7 +116,7 @@ def add_iteration(app, stage):
     }""",
         )
     else:
-        register(app, "0008", "repair_queue")
+        register(app, "repair_queue")
 
 
 def deps(app, env):
