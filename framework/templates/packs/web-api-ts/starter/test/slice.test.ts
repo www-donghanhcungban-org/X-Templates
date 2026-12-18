@@ -5,7 +5,7 @@ import type { Kysely } from "kysely";
 import { sql } from "kysely";
 import { Migrator } from "kysely/migration";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createUser, purgeExpiredSessions } from "../src/auth.ts";
+import { createUser, login, purgeExpiredSessions } from "../src/auth.ts";
 import type { Db } from "../src/db.ts";
 import { withTenant } from "../src/db.ts";
 import { MIGRATIONS, migrate } from "../src/migrate.ts";
@@ -48,10 +48,10 @@ describe("đăng nhập", () => {
     expect(ghost).toEqual(wrong);
   });
 
-  it("mật khẩu chỉ được băm: tài khoản tạo với NUL hay nửa cặp thay thế vẫn đăng nhập được; email thì không (AUD-CODE-094)", async () => {
+  it("mật khẩu chỉ được băm: NUL và U+FFFD đăng nhập được; email có NUL thì không (AUD-CODE-094)", async () => {
     for (const [label, password] of [
       ["nul", "a\u0000b"],
-      ["lone", "ab\ud800cd"],
+      ["fffd", "ab\ufffdcd"],
     ] as const) {
       const email = `${label}-${a.id.slice(0, 8)}@example.test`;
       await createUser(db, a.id, email, password);
@@ -60,6 +60,20 @@ describe("đăng nhập", () => {
     }
     const badEmail = await call(base, "POST", "/v1/login", { email: "a\u0000@example.test", password: "x" });
     expect(badEmail).toEqual({ status: 422, json: { error: "invalid_email" } });
+  });
+
+  it("nửa cặp thay thế trong mật khẩu bị từ chối ở cả tạo tài khoản lẫn đăng nhập, không trùng hash với U+FFFD (D-898)", async () => {
+    const email = `replacement-${a.id.slice(0, 8)}@example.test`;
+    await createUser(db, a.id, email, "ab\ufffdcd");
+    for (const lone of ["ab\ud800cd", "ab\udfffcd"]) {
+      await expect(createUser(db, a.id, `lone-${a.id.slice(0, 8)}@example.test`, lone)).rejects.toThrow(
+        RangeError,
+      );
+      const refused = await call(base, "POST", "/v1/login", { email, password: lone });
+      expect(refused).toEqual({ status: 422, json: { error: "invalid_password" } });
+      expect(await login(db, email, lone)).toBeNull(); // gọi thẳng, không qua kiểm đầu vào của server
+    }
+    expect(await login(db, email, "ab\ufffdcd")).not.toBeNull();
   });
 
   it("draftScope: cùng tài khoản thì giống nhau ở mọi phiên, khác tài khoản hay khác tenant thì khác", async () => {

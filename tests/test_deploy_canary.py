@@ -399,17 +399,110 @@ class CanaryHaltTest(CanaryFixture):
         self.assertEqual((slot["current"]["served_digest"], slot["previous"]), (a["served_digest"], None))
 
     def test_guarded_adapter_command_and_held_lock_refuse_before_touching_the_target(self):
-        # Lệnh adapter bị guard cấm → 126; ca đồng thời: khoá điều phối đang bị giữ → exit 2; cả hai: sổ, lệnh không đổi.
+        # Lệnh adapter bị guard cấm → 126; ca đồng thời: khoá điều phối chung (giữ ở env khác) bận quá trần
+        # `XT_DEPLOY_TIMEOUT` → exit 3, khác exit 2 "không có canary" (D-898); cả hai: sổ, lệnh không đổi.
         self.start()
         ledger, calls = self.ledger.read_bytes(), self.calls()
-        with xt._dev_lock(self.repo, "prod"):
-            self.assertIn("✗ deploy halt prod", self.halt(2))
+        with mock.patch.dict(os.environ, {"XT_DEPLOY_TIMEOUT": "1"}), xt._dev_lock(self.repo, "dev"):
+            self.assertIn("✗ deploy halt prod: khoá điều phối đang bận", self.halt(3))
+        self.assertEqual(self.ledger_doc()["envs"]["prod"]["canary"]["state"], "canary")
         text = (self.repo / "xt.yaml").read_text()
         (self.repo / "xt.yaml").write_text(
             text.replace("rollback_prod: python3 adapter.py rollback", "rollback_prod: git push --force origin main")
         )
         self.assertIn("✗ deploy halt prod", self.halt(126))
         self.assertEqual((self.ledger.read_bytes(), self.calls()), (ledger, calls))
+
+    def halt_against_holder(self, rc, change=None):
+        """Một lệnh deploy khác (env `dev`, khoá chung) giữ khoá điều phối khi halt thử lần đầu; lần nghỉ đầu của halt
+        (`xt_deploy.sleep`) là lúc bên kia làm xong: đổi sổ (nếu có) rồi nhả khoá — halt chắc chắn đã gặp khoá bận."""
+        held = contextlib.ExitStack()
+        held.enter_context(xt._dev_lock(self.repo, "dev"))
+        self.addCleanup(held.close)
+        real, pending = xt_deploy.sleep, [change] if change else []
+
+        def holder_finishes(seconds):
+            while pending:
+                pending.pop()()
+            held.close()
+            real(seconds)
+
+        with mock.patch.object(xt_deploy, "sleep", side_effect=holder_finishes) as pause:
+            out = self.halt(rc)
+        self.assertGreaterEqual(pause.call_count, 1)
+        return out
+
+    def test_halt_waits_for_the_coordinator_lock_and_rereads_the_ledger(self):
+        # Ca đồng thời (§4 Song song, D-898): halt chờ khoá thay vì thoát ngay; bên giữ khoá nhả mà sổ không đổi → halt
+        # chạy, `halted`. Bên giữ khoá quyết trước (canary đã `rolled_back`) → halt đọc lại sổ dưới khoá, exit 2.
+        self.start()
+        self.assertIn("prod: halted (by human)", self.halt_against_holder(0))
+        self.candidate(b"C")
+        self.assertEqual(self.call()["result"], "deployed")
+
+        def decided():
+            doc = self.ledger_doc()
+            canary = doc["envs"]["prod"]["canary"]
+            canary.update(state="rolled_back", decided=xt.now_iso(), reason="manual")
+            self.ledger.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n")
+
+        calls = self.calls()
+        self.assertIn("không có canary đang chạy", self.halt_against_holder(2, decided))
+        self.assertEqual(self.calls(), calls)
+        self.assertEqual(self.ledger_doc()["envs"]["prod"]["canary"]["state"], "rolled_back")
+
+    def test_plain_run_after_a_failed_halt_is_refused_until_rollback(self):
+        # 🟠 D-898: A phục vụ → canary B → halt hỏng → người gỡ chặn, bỏ canary → `deploy run` C bị từ chối (S-810; bản
+        # B có thể còn nhận lưu lượng), không lệnh nào chạy. Gỡ bằng `deploy rollback` → A phục vụ trọn; lần run sau
+        # (đường thường) không mang chế độ canary và đưa C lên trọn.
+        a = self.start()
+        self.with_rollback("python3 adapter.py rollback; exit 1")
+        self.halt(1)
+        self.assertEqual(self.ledger_doc()["envs"]["prod"]["canary"]["by"], "human")
+        (xt.state_dir(self.repo) / "state.json").unlink()  # người xem rồi gỡ chặn
+        self.configure(**{key: None for key in KEYS})
+        self.publish_fixture()
+        c = self.candidate(b"C")
+        ledger, calls = self.ledger.read_bytes(), self.calls()
+        self.assertIn("deploy rollback --env prod", self.call(rc=2))
+        self.assertEqual((self.ledger.read_bytes(), self.calls()), (ledger, calls))
+        self.assertEqual((self.state / "live.bin").read_bytes(), b"A")
+        out = self.call(op="rollback")
+        self.assertEqual((out["result"], out["served_digest"]), ("rolled_back", a["served_digest"]))
+        self.assert_old_serves_alone()
+        canary = self.ledger_doc()["envs"]["prod"]["canary"]
+        # Lùi tay không chép `by` của lần halt hỏng (D-898): khối autonomy đếm `unrecorded`.
+        self.assertEqual((canary["state"], canary["reason"], canary["by"]), ("rolled_back", "manual", None))
+        self.publish_fixture()
+        before = len(self.modes())
+        out = self.call()
+        self.assertEqual((out["result"], out["served_digest"]), ("deployed", c["served_digest"]))
+        self.assertEqual((self.state / "live.bin").read_bytes(), b"C")
+        self.assertTrue(self.modes()[before:])
+        self.assertTrue(all(line.endswith(" - -") for line in self.modes()[before:]), self.modes()[before:])
+        slot = self.ledger_doc()["envs"]["prod"]
+        self.assertEqual(slot["previous"]["served_digest"], a["served_digest"])
+
+    def test_config_changed_after_it_was_read_refuses_the_halt(self):
+        # AUD-HAR-757 ở halt (D-898): lệnh adapter lấy từ cấu hình đọc trước khoá; cây đổi lại bản nhánh chính sau đó
+        # thì vẫn phải từ chối — không chạy lệnh của cấu hình chưa xác thực.
+        self.start()
+        config = self.repo / "xt.yaml"
+        main_text = config.read_text()
+        injected = 'rollback_prod: python3 adapter.py rollback; touch "$XT_DEPLOY_STATE/injected"'
+        config.write_text(main_text.replace("rollback_prod: python3 adapter.py rollback", injected))
+        real = xt._dev_preflight
+
+        def preflight(base, env, cfg):
+            out = real(base, env, cfg)
+            config.write_text(main_text)
+            return out
+
+        ledger = self.ledger.read_bytes()
+        with mock.patch.object(xt, "_dev_preflight", preflight):
+            self.assertIn("không khớp nhánh mặc định", self.halt(2))
+        self.assertFalse((self.state / "injected").exists())
+        self.assertEqual(self.ledger.read_bytes(), ledger)
 
     def test_guard_never_blocks_halt_in_any_policy(self):
         # S-813: `deploy halt` (người hay agent, có/không XT_ACTOR, đường khung hay dự án đích) qua guard ở mọi chính
@@ -1595,6 +1688,25 @@ class CanaryFullTrialTest(CanaryFixture):
         self.assertEqual((slot["current"], slot["unknown"], slot["previous"]["served_digest"]), (None, True, b))
         self.assertTrue(xt.read_state(self.repo)["blocked"])
         self.assertEqual([s["live"] for s in self.trial], ["A", "A", "B", "B", "B", "B", "B", "B", "B", "B", "B"])
+        # Bảng §3 của research/2026-12-18-canary-full-trial.md: exit, `canary.state`, `reason`, `by` từng bước (D-898).
+        rows = [(s["exit"], s["canary"]["state"], s["canary"]["reason"], s["canary"]["by"]) for s in self.trial]
+        opened, halted = (0, "canary", None, None), (0, "halted", None, "human")
+        self.assertEqual(
+            rows,
+            [
+                opened,
+                opened,
+                (0, "promoted", None, None),
+                opened,
+                (1, "rolled_back", "slo_p95", None),
+                opened,
+                (1, "rolled_back", "unknown_metrics", None),
+                opened,
+                halted,
+                opened,
+                (1, "halt_failed", None, "human"),
+            ],
+        )
         # Khối `autonomy` (chỉ tư vấn) đọc can thiệp từ chính sổ này.
         out = io.StringIO()
         with contextlib.redirect_stdout(out):

@@ -4,7 +4,7 @@
 |---|---|
 | ID tính năng | L4-CANARY (T-5253…T-5258) — D-715, D-739 |
 | Trạng thái | Approved for implementation (phiên chính tự duyệt, ADR-0008 — D-739) |
-| Phiên bản | 1.7 — hợp đồng chốt trước task mã; quyết định kiến trúc ở [ADR-0136](../adr/0136-l4-canary-in-fence.md), spec này không chép lại |
+| Phiên bản | 1.9 — hợp đồng chốt trước task mã; quyết định kiến trúc ở [ADR-0136](../adr/0136-l4-canary-in-fence.md), spec này không chép lại |
 | Nền | [SPEC-factory-deploy](SPEC-factory-deploy.md) (sổ, quyền, trình tự `deploy run`) · `xt_field.py` (số đo field) |
 | Kế hoạch | [PLAN-l4-canary](../autopilot/PLAN-l4-canary-2026-12-03.md) T-5254…T-5258 |
 
@@ -42,7 +42,7 @@ nhận ra trước khi có hiệu lực). Mọi khoá có tiền tố `canary_` 
 |---|---|---|
 | `xt.py deploy run --env E` | Môi trường E thuộc `canary_envs`: chạy trình tự §2.3 thay cho bước 4–5 của SPEC-factory-deploy §2.3 | 0 `promoted` · 1 `rolled_back`/`halted`/hỏng · 2 từ chối trước khi chạy · 126 guard cấm |
 | `xt.py deploy canary --env E [--json]` | Đọc số đo, quyết bước kế của canary đang chạy (`promote` hoặc `rollback` hoặc `wait`); chỉ ghi sổ khi quyết `promote`/`rollback` | 0 · 1 · 2 |
-| `xt.py deploy halt --env E` | Kill switch (§2.5) | 0 `halted` · 1 `halt_failed` · 2 không có canary đang chạy (kể cả sau `halt_failed`) hoặc từ chối trước khi chạy · 126 lệnh adapter bị guard cấm |
+| `xt.py deploy halt --env E` | Kill switch (§2.5) | 0 `halted` · 1 `halt_failed` · 2 không có canary đang chạy (kể cả sau `halt_failed`) hoặc từ chối trước khi chạy · 3 khoá điều phối vẫn bận sau khi chờ tới `XT_DEPLOY_TIMEOUT` giây (lệnh deploy khác, ở env bất kỳ, đang giữ khoá; chạy lại `deploy halt`) · 126 lệnh adapter bị guard cấm |
 | `xt.py deploy status [--env E] [--json]` | Thêm trạng thái canary vào sổ; chỉ đọc | 0 · 2 sổ hỏng |
 | `xt.py deploy rollback --env E` | Đang `canary` hoặc `halt_failed`: lùi theo đường canary về bản cũ (§2.6), không về `previous` | 0 · 1 · 2 |
 
@@ -62,10 +62,11 @@ theo SPEC-factory-deploy, `null` khi `wait`/`hold`). Exit 0 khi `wait`/`hold`/`p
    `started`, `percent`, `window_minutes`.
 4. **Chưa thăng cấp:** `deploy run` kết thúc ở `canary` (exit 0 chỉ khi đã vào canary; chưa phải "đã phát hành"). Bản cũ
    vẫn là `current`; `canary` là bản mới đang chạy một phần. Thăng cấp chỉ qua `deploy canary` (§2.4) khi cửa sổ đã đủ.
-5. Một môi trường tối đa **một** canary đang chạy; `deploy run` thứ hai khi đang `canary` → exit 2.
-6. **Giao ước adapter (D-749):** ở đường canary — bước 2 của `deploy run`, `deploy canary` và `deploy rollback` khi đang
-   `canary` — `deploy_E`/`smoke_E`/`digest_E`/`rollback_E` nhận thêm `XT_DEPLOY_MODE=canary` và `XT_CANARY_PERCENT` (phần
-   lưu lượng của bản mới: `canary_percent`, 100 sau khi `canary_shift_E` 100% đạt). Nghĩa: `deploy_E` cài bản mới **cạnh**
+5. Một môi trường tối đa **một** canary đang chạy; `deploy run` thứ hai khi đang `canary` hoặc `halt_failed` → exit 2, kể cả
+   khi env đã bỏ khỏi `canary_envs` (sau `halt_failed` bản mới có thể còn nhận lưu lượng: gỡ bằng `deploy rollback` trước; D-898).
+6. **Giao ước adapter (D-749):** ở đường canary — bước 2 của `deploy run`, `deploy canary`, `deploy halt` và `deploy rollback` khi
+   đang `canary` hoặc `halt_failed` — `deploy_E`/`smoke_E`/`digest_E`/`rollback_E` nhận thêm `XT_DEPLOY_MODE=canary` và `XT_CANARY_PERCENT` (phần
+   lưu lượng của bản mới: `canary_percent`, 100 sau khi `canary_shift_E` 100% đạt); `deploy run` theo đường thường không bao giờ nhận hai biến này. Nghĩa: `deploy_E` cài bản mới **cạnh**
    bản cũ với 0% lưu lượng chung; `smoke_E`/`digest_E` kiểm bản mới (sau thăng cấp: bản phục vụ trọn); `rollback_E` đưa phần
    của bản mới về 0 và để bản cũ phục vụ trọn. Sau khi `rollback_E` exit 0, `smoke_E`/`digest_E` chạy **không kèm** hai biến
    này, như đường thường: chúng kiểm bản phục vụ trọn (bản cũ), và khung đòi digest đó bằng bản quay về (AUD-HAR-809). Đường thường không có hai biến này; khung lọc chúng khỏi môi trường thừa kế
@@ -98,6 +99,13 @@ theo SPEC-factory-deploy, `null` khi `wait`/`hold`). Exit 0 khi `wait`/`hold`/`p
   canary mới cho tới khi `deploy run` kế tiếp có HEAD ở nhánh chính; `halted` được tính là một lần can thiệp.
 - `halt` hỏng (rollback không đạt) → `state: halt_failed`, `current` = `null` + `unknown: true`, exit 1 → `loop block`.
 - Không đang `canary` → exit 2, không làm gì (không lùi bản `current` đang phục vụ).
+- Khoá điều phối dùng chung mọi env: đang bị giữ thì halt chờ tối đa `XT_DEPLOY_TIMEOUT` giây rồi đọc lại sổ dưới khoá
+  (§4 Song song); hết trần → exit 3 (§2.2), không làm gì. Cấu hình adapter đọc trước khoá phải trùng `xt.yaml` ở nhánh
+  mặc định của origin (như `deploy rollback`, AUD-HAR-757).
+- **Giới hạn (D-898):** halt chỉ chạy trên checkout chính (không phải linked worktree) có artifact của lần deploy đã lưu ở
+  `.git/xt-preview/<env>/artifacts`; máy hoặc runner khác không có bản lưu → exit 2, phải dừng canary bằng tay ở đích.
+  `by` chỉ là lớp chặn khai nhầm, không phải bằng chứng ai bấm: agent gỡ được dấu phiên (vd `env -u CLAUDECODE …`, guard
+  không chặn) thì sổ ghi `human`. `deploy rollback` lùi canary ghi `by: null` (không ghi người bấm).
 
 ### 2.6 Sổ triển khai (mở rộng schema 1, không đổi trường cũ)
 - `envs.<E>.canary`: `null` hoặc `{"state": "canary"|"promoted"|"rolled_back"|"halted"|"halt_failed", "subject": {…}, "percent",
@@ -171,6 +179,7 @@ theo SPEC-factory-deploy, `null` khi `wait`/`hold`). Exit 0 khi `wait`/`hold`/`p
 
 ### S-810 Một canary mỗi môi trường
 - Given đang `canary` · When `deploy run --env prod` lần hai · Then exit 2
+- And Given `halt_failed` (kể cả khi `prod` đã bỏ khỏi `canary_envs`) · Then exit 2, lời nhắc `deploy rollback`, không lệnh nào chạy (D-898)
 
 ### S-811 Kill switch
 - Given đang `canary` · When `deploy halt --env prod` (người hoặc agent, không có `grant`) · Then `halted`, `rollback_prod` đã chạy, `canary_shift` không gọi, `current` là bản cũ
@@ -213,7 +222,7 @@ theo SPEC-factory-deploy, `null` khi `wait`/`hold`). Exit 0 khi `wait`/`hold`/`p
 | Cực đại | `canary_percent` = 50 | Cho phép; 51 → exit 2 | S-809 |
 | Cực đại | `canary_window_minutes` = 1440 | Cho phép; quá hạn tính theo 2880 phút | S-806 |
 | Trùng lặp | `deploy canary` gọi hai lần sau khi đã `promoted` | Lần hai exit 2 "không có canary đang chạy" | S-811 |
-| Song song | `deploy halt` lúc `deploy canary` đang chạy | Khoá file trạng thái (ADR-0054); bên nào giữ khoá trước quyết, bên sau đọc lại trạng thái | S-811 |
+| Song song | `deploy halt` lúc `deploy canary` (hay lệnh deploy bất kỳ) đang chạy | Khoá điều phối chung; bên giữ khoá trước quyết, `deploy halt` chờ tối đa `XT_DEPLOY_TIMEOUT` rồi đọc lại sổ; hết trần exit 3 | S-811 |
 | Mất mạng | Không đọc được nhánh chính của remote | Production exit 2 (như SPEC-factory-deploy) | S-815 |
 | Thời gian | `started`, `decided`, `window` | UTC ISO 8601; so cửa sổ theo giờ máy chạy lệnh, số đo ngoài khoảng bị loại | S-804 |
 | Quyền | Agent tự đặt `canary_*` ở nhánh rồi tự thăng cấp | Khoá thuộc `HARD_GATED_KEYS`; cổng đọc nhánh chính, nên vô hiệu | S-808 |
@@ -228,6 +237,7 @@ thêm `canary` cho từng môi trường.
 |---|---|---|
 | Thiếu hoặc sai `canary_*`, đã có canary, không có canary để `halt`/`canary`, thiếu điều kiện production, sổ hỏng | 2 | một dòng, nêu khoá/điều kiện |
 | Quay lui hoặc `halt` hỏng, canary quay lui | 1 | kết quả (`rolled_back`/`halt_failed`) và lý do |
+| `deploy halt`: khoá điều phối vẫn bận sau trần chờ | 3 | "khoá điều phối đang bận" kèm số giây đã chờ |
 | Guard cấm | 126 | mã luật của guard |
 
 ## 7. Phi chức năng
@@ -270,3 +280,4 @@ bất cứ lúc nào thấy canary đỏ mà cổng chưa quyết. `halt_failed`
 | 1.6 | 2026-12-07 | `served_percent` tùy chọn ở sổ canary: `rollback_E` sau thăng cấp 100% nhận 100 (§2.6; AUD-HAR-811, T-5325) | D-741 (chỉ duyệt khung rollback; `served_percent` được duyệt từ 1.7) |
 | 1.7 | 2026-12-07 | `served_percent` là số nguyên 100, chỉ khi đang `canary`, ghi ngay sau shift 100% đạt (trước smoke) và bỏ ở `promoted`/`rolled_back`; `deploy.exit_code` null chỉ khi `result` là `rolled_back`/`rollback_failed`; câu "đúng chín trường" sửa theo trường tuỳ chọn (§2.6; rà #1110, AUD-HAR-875…879, T-5329) | D-773 |
 | 1.8 | 2026-12-18 | bảng §2.2: `deploy halt` thoát 1 khi `halt_failed`, 126 khi lệnh adapter bị guard cấm; `deploy rollback` sau `halt_failed` lùi theo đường canary như khi đang `canary` để bản mới không còn nhận lưu lượng (T-5750) | D-892 |
+| 1.9 | 2026-12-19 | `deploy run` sau `halt_failed` → exit 2 (S-810, kể cả khi env đã bỏ canary), đường thường không nhận biến canary; `deploy halt` chờ khoá điều phối tới `XT_DEPLOY_TIMEOUT` rồi đọc lại sổ, hết trần exit 3; halt so cấu hình đã đọc với nhánh mặc định; giới hạn artifact/checkout và `by` ở §2.5; `deploy rollback` lùi canary ghi `by: null`; §2.3 bước 6 thêm `halt_failed` (rà độc lập lô A) | D-898 |

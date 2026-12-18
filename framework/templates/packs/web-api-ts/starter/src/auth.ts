@@ -57,6 +57,10 @@ export async function login(
   email: string,
   password: string,
 ): Promise<{ token: string; draftScope: string } | null> {
+  // Chuỗi có nửa cặp thay thế không băm được đúng chuỗi đã gửi (Node đổi thành U+FFFD): không bao giờ khớp (D-898).
+  if (!password.isWellFormed()) {
+    return null;
+  }
   const user = await db
     .selectFrom("users")
     .select(["id", "tenant_id", "password_hash"])
@@ -104,6 +108,10 @@ export async function authenticate(db: Db, token: string): Promise<Principal | n
 }
 
 export async function createUser(db: Db, tenantId: string, email: string, password: string): Promise<string> {
+  // Nửa cặp thay thế bị đổi thành U+FFFD trước khi băm: nhiều mật khẩu khác nhau cho cùng một hash (D-898).
+  if (!password.isWellFormed()) {
+    throw new RangeError("password must be well-formed UTF-16 (no lone surrogates)");
+  }
   const id = randomUUID();
   await db
     .insertInto("users")

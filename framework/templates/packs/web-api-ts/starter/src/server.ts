@@ -107,10 +107,10 @@ function text(body: Record<string, unknown>, key: string, max: number, stored = 
   if (typeof v !== "string" || v.length < 1 || v.length > max) {
     throw new HttpError(422, `invalid_${key}`);
   }
-  // PostgreSQL không lưu được U+0000, và nửa cặp thay thế bị đổi thành U+FFFD khi mã hoá UTF-8: từ chối thay vì lưu
-  // một chuỗi khác chuỗi client gửi (lần gửi lại cùng khoá sẽ bị coi là khác nội dung). Trường không vào PostgreSQL
-  // (mật khẩu chỉ được băm) khai `stored = false`: createUser nhận mọi chuỗi, nên đăng nhập cũng phải nhận (AUD-CODE-094).
-  if (stored && (!v.isWellFormed() || v.includes("\u0000"))) {
+  // Nửa cặp thay thế bị đổi thành U+FFFD khi mã hoá UTF-8: từ chối ở mọi trường, kể cả mật khẩu — nếu không
+  // "ab\ud800cd", "ab\udfffcd" và "ab\ufffdcd" cho cùng một hash (createUser cũng từ chối, D-898). PostgreSQL không lưu
+  // được U+0000: chỉ từ chối ở trường lưu vào DB; mật khẩu chỉ được băm nên khai `stored = false` và nhận NUL (AUD-CODE-094).
+  if (!v.isWellFormed() || (stored && v.includes("\u0000"))) {
     throw new HttpError(422, `invalid_${key}`);
   }
   return v;

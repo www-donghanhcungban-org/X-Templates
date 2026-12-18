@@ -16331,7 +16331,7 @@ def _dev_execute(
     receipt = _xd("dev_receipt", subject, artifacts, prior_digest)
     deploy_command_env(os.environ, env_pass)  # thiếu biến đã khai → dừng TRƯỚC khi đụng môi trường
     driver = DevPreview(base, state, timeout, subject, prior_digest, approved_head=approved, env_pass=env_pass)
-    driver.canary_env = _xd("rollback_env", slot)  # chỉ rollback gặp canary đang chạy; run thì canary_config đã chặn
+    driver.canary_env = _xd("rollback_env", slot) if explicit else {}  # run: không bao giờ chế độ canary (D-898)
     if not packed:
         url = _prepare_configured(
             driver, ledger, target, artifacts, env, commands, explicit, config.get(f"url_{env}", "")

@@ -13,8 +13,9 @@ import shutil
 import sys
 import tempfile
 from collections.abc import Mapping, Sequence
-from contextlib import AbstractContextManager, suppress
+from contextlib import AbstractContextManager, ExitStack, suppress
 from pathlib import Path
+from time import monotonic, sleep
 from typing import Any, Callable, Protocol
 from urllib.parse import urlsplit
 
@@ -482,10 +483,17 @@ def canary_config(core: Core, env: str, config: Mapping[str, str], slot: Doc) ->
     """Cấu hình canary đã kiểm khi `env` thuộc `canary_envs`; None = đường deploy cũ (canary_envs trống hoặc không có
     `env`, S-816). Gọi sau `_deploy_authorized_head`: mọi env khác `dev` đã qua `remote_authority` và `config` (đọc trước
     khoá) phải trùng xt.yaml ở nhánh chính vừa xác thực — khoá ở đây là khoá nhánh chính (§2.1, S-808). Đang có canary →
-    từ chối (S-810). `canary_envs` có giá trị thì khoá phải đúng ở mọi mức và mọi env (§6: exit 2 trước khi đụng đích).
+    từ chối (S-810), kể cả sau `halt_failed` (bản mới có thể còn nhận lưu lượng; D-898) — kiểm cả khi env đã bỏ canary.
+    `canary_envs` có giá trị thì khoá phải đúng ở mọi mức và mọi env (§6: exit 2 trước khi đụng đích).
     `env` thuộc `canary_envs` mà mức dưới L4 → từ chối, không lặng lẽ lên thẳng 100% (D-741, S-817)."""
-    if (slot.get("canary") or {}).get("state") == "canary":
+    state = (slot.get("canary") or {}).get("state")
+    if state == "canary":
         raise core.DeployError(f"{env} đang có canary chạy — quyết bằng `deploy canary` hoặc dừng bằng `deploy halt`")
+    if state == "halt_failed":
+        raise core.DeployError(
+            f"{env}: `deploy halt` trước đã hỏng (halt_failed), bản canary có thể còn nhận lưu lượng — gỡ bằng "
+            f"`deploy rollback --env {env}` trước rồi mới `deploy run`"
+        )
     raw = config.get("canary_envs", "").strip()
     names = [] if raw in (*_NULL_MARKERS, "[]") else raw.split()
     if not names:
@@ -675,11 +683,12 @@ def rollback_plan(core: Core, env: str, ledger: Doc, slot: Doc) -> tuple[Doc, li
 def rollback_events(core: Core, env: str, slot: Doc, receipt: Doc) -> list[Doc]:
     """Sự kiện nối vào `events` sau lần chạy đường thường: quay lui đạt khi đang canary ghi `canary.state = rolled_back`,
     `reason = manual` trong cùng lần ghi sổ (S-818, D-743) để S-810 không chặn lần `deploy run` sau. Lùi hỏng giữ canary
-    mở: `deploy rollback` gọi lại được."""
+    mở: `deploy rollback` gọi lại được. `by` null: lần lùi tay không ghi người bấm — không chép `by` của lần `halt` hỏng
+    trước đó (D-898)."""
     canary = slot.get("canary") or {}
     if receipt["result"] != "rolled_back" or canary.get("state") not in CANARY_OPEN:
         return [receipt]
-    record = {**canary, "state": "rolled_back", "decided": receipt["finished"], "reason": "manual"}
+    record = {**canary, "state": "rolled_back", "decided": receipt["finished"], "reason": "manual", "by": None}
     record.pop("served_percent", None)  # AUD-HAR-876: chỉ có khi đang canary
     slot["canary"] = record
     return [receipt, {"kind": CANARY_KIND, "env": env, **record}]
@@ -945,20 +954,22 @@ def cmd_canary(core: Core, args: argparse.Namespace) -> int:
 
 
 def halt_actor(core: Core) -> str:
-    """`by` của `deploy halt` (§2.5): phiên agent luôn là `agent` — `XT_ACTOR` không khai được thành `human`, để số lần
-    can thiệp của người trong sổ không bị khai khống; ngoài phiên, `XT_ACTOR=agent` (pipeline, steward) → `agent`,
-    còn lại `human`."""
+    """`by` của `deploy halt` (§2.5): phiên agent nhận ra được (`agent_session`) là `agent` — `XT_ACTOR=human` không đổi
+    được; ngoài phiên, `XT_ACTOR=agent` (pipeline, steward) → `agent`, còn lại `human`. Chỉ là lớp chặn khai nhầm, không
+    phải bằng chứng người bấm: agent gỡ được dấu phiên (vd `env -u CLAUDECODE …`, guard cho qua) thì ghi `human`."""
     if core.agent_session() or os.environ.get("XT_ACTOR", "").strip() == "agent":
         return "agent"
     return "human"
 
 
-def _halt_source(core: Core, base: Path) -> str:
-    """Nguồn lệnh adapter của kill switch, cùng nguồn với `deploy rollback`: `xt.yaml` ở cây phải trùng bản trên nhánh
-    mặc định của origin (như `remote_authority`), lệnh chạy trong checkout sạch của HEAD. Không kiểm grant, HEAD trong
+def _halt_source(core: Core, base: Path, config: Doc) -> str:
+    """Nguồn lệnh adapter của kill switch, cùng nguồn với `deploy rollback`: `xt.yaml` ở cây — và cả `config` đã đọc
+    trước khoá, là nguồn lệnh thật — phải trùng bản trên nhánh mặc định của origin (như `remote_authority` và
+    `_deploy_authorized_head`, AUD-HAR-757), lệnh chạy trong checkout sạch của HEAD. Không kiểm grant, HEAD trong
     nhánh chính hay sổ trên remote (§2.5). Trả HEAD."""
     text = (base / "xt.yaml").read_text(encoding="utf-8")
-    if xt_ops_setup.Origin(core, base, load_config=False).file("xt.yaml") != text:
+    remote = xt_ops_setup.Origin(core, base, load_config=False).file("xt.yaml")
+    if remote != text or core._yaml_keys(text) != config:
         raise core.DeployError("cấu hình adapter không khớp nhánh mặc định hiện hành (hoặc không đọc được origin)")
     return core._go_git(base, "không đọc được HEAD", "rev-parse", "--verify", "HEAD").strip()
 
@@ -968,7 +979,7 @@ def _halt_driver(core: Core, run: Doc, config: Doc, ledger: Doc, slot: Doc) -> t
     biến của adapter như đường thường; không kiểm quyền production trước tác động (`before_effect` trống)."""
     env = run["env"]
     subject, artifacts, target, after = rollback_plan(core, env, ledger, slot)
-    head = _halt_source(core, run["base"])
+    head = _halt_source(core, run["base"], config)
     prior = target["subject"]["digest"]
     env_pass = core.deploy_env_pass(config)
     core.deploy_command_env(os.environ, env_pass)  # thiếu biến đã khai → dừng TRƯỚC khi đụng đích
@@ -1013,19 +1024,47 @@ def canary_halt(core: Core, run: Doc, config: Doc) -> tuple[Doc, Doc]:
     return receipt, record
 
 
+class LockBusy(Exception):
+    """Khoá điều phối vẫn bị giữ sau trần chờ của `deploy halt` (§2.2: exit 3, khác "không có canary" exit 2)."""
+
+
+LOCK_POLL = 0.05  # giây nghỉ giữa hai lần thử khoá điều phối của `deploy halt`
+
+
+def _wait_lock(core: Core, base: Path, env: str, wait: int) -> tuple[ExitStack, Path]:
+    """Giữ khoá điều phối chung mọi env (`_dev_lock`), thử lại tới `wait` giây (trần `XT_DEPLOY_TIMEOUT`): kill switch
+    không thua một lệnh deploy đang chạy ở env bất kỳ (D-898). Trả `ExitStack` đang giữ khoá; hết trần → `LockBusy`."""
+    deadline = monotonic() + wait
+    while True:
+        stack = ExitStack()
+        try:
+            return stack, stack.enter_context(core._dev_lock(base, env))
+        except BlockingIOError:
+            if monotonic() >= deadline:
+                raise LockBusy(
+                    f"khoá điều phối đang bận (một lệnh deploy khác giữ khoá) quá {wait} giây — chạy lại `deploy halt`"
+                ) from None
+            sleep(LOCK_POLL)
+
+
 def cmd_halt(core: Core, args: argparse.Namespace) -> int:
     """`deploy halt --env E` (§2.5): 0 `halted` · 1 `halt_failed` · 2 từ chối (không có canary đang chạy, adapter thiếu,
-    sổ hỏng, khoá điều phối đang bị giữ, `xt.yaml` khác nhánh mặc định) · 126 lệnh adapter bị guard cấm. Không cần
+    sổ hỏng, `xt.yaml` khác nhánh mặc định) · 3 khoá điều phối bận quá trần · 126 lệnh adapter bị guard cấm. Không cần
     grant hay HEAD ở nhánh chính. Sau `halt_failed` không còn canary đang chạy nên halt lần nữa thoát 2: gỡ bằng
-    `deploy rollback` (cần quyền production; lùi theo đường canary về bản cũ mà dấu `unknown` đã ghi — `CANARY_OPEN`)."""
+    `deploy rollback` (cần quyền production; lùi theo đường canary về bản cũ mà dấu `unknown` đã ghi — `CANARY_OPEN`).
+    Khoá điều phối đang bị giữ → chờ tới `XT_DEPLOY_TIMEOUT` rồi đọc lại sổ dưới khoá (§4); hết trần → exit 3."""
     base = core.loop_root(core.project_dir())
     try:
         config = core._xt_keys(base)
         timeout = core._dev_preflight(base, args.env, config)
-        with core._dev_lock(base, args.env) as state:
+        lock, state = _wait_lock(core, base, args.env, timeout)
+        with lock:
             run = {"base": base, "state": state, "timeout": timeout, "env": args.env}
             receipt, record = canary_halt(core, run, config)
         core._slices().on_deploy(core, base, receipt)
+    except LockBusy as exc:
+        print(f"✗ deploy halt {args.env}: {exc}", file=sys.stderr)
+        return 3
     except (core.DeployError, OSError, ValueError, core._ReleaseTreeError) as exc:
         print(f"✗ deploy halt {args.env}: {exc}", file=sys.stderr)
         return 126 if isinstance(exc, core.DevGuardDenied) else 2
