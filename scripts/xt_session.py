@@ -1,4 +1,4 @@
-"""SESSION-CHECK chỉ đọc: SC-01…SC-07, SC-09 (SPEC-session-check, D-752, ADR-0172, T-5756, T-5757).
+"""SESSION-CHECK chỉ đọc: SC-01…SC-09 và khối luật lõi (SPEC-session-check, D-752, ADR-0172, T-5756…T-5758).
 
 Mỗi kiểm là một hàm `scNN(ctx) -> Result` đăng ký ở `CHECKS`. Các kiểm không ghi gì, không gọi lệnh ngoài, không gọi
 mạng. Payload hook, biến môi trường, tên repo/nhánh, khoá `xt.yaml`, settings, việc chờ của vòng và cảnh báo sandbox do
@@ -41,6 +41,9 @@ SETTINGS_FILES = (".claude/settings.json", ".claude/settings.local.json")  # SC-
 TMP_MIN_FREE = 0.10  # cùng ngưỡng PC-08 (ADR-0171): /tmp còn ≥ 10 % là hết "đầy"
 TMP_RE = re.compile(r"ENOSPC|no space left|(?:/tmp|tmpfs|đĩa|disk)[^.;\n]{0,20}(?:đầy|full)", re.IGNORECASE)
 TOOL_BIN = {"socat": "socat", "bwrap": "bwrap", "bubblewrap": "bwrap", "shellcheck": "shellcheck", "gh": "gh"}
+CORE_BUDGET = 1200  # ký tự tối đa của khối luật lõi ở SessionStart (≤ 8 dòng luật, SPEC §2.3)
+RELOAD_SOURCES = ("resume", "compact")  # SC-08: SessionStart phải nạp lại khối sau hai nguồn này
+LOADER = "session-start.sh"  # hook SessionStart in khối luật lõi
 TOOL_RE = re.compile(r"(?:thiếu|missing|chưa cài|not installed)\W{0,3}(socat|bwrap|bubblewrap|shellcheck|gh)\b", re.I)
 
 
@@ -118,6 +121,7 @@ class Ctx:
     )
     sandbox: Sequence[str] | None = None  # SC-09: cảnh báo sandbox của `doctor`; None = chưa đọc
     today: str = field(default_factory=today_utc)
+    core_loaded: bool = False  # SC-08: lượt SessionStart này đã in khối luật lõi (chỉ `--hook` biết)
     xt: str = "python3 scripts/xt.py"
     free_tmp: Callable[[], float | None] = tmp_free
     which: Callable[[str], str | None] = shutil.which
@@ -460,6 +464,53 @@ def sc09(ctx: Ctx) -> Result:
     return Result("SC-09", WARN, "H", (head + ctx.sandbox[0].split(" — ")[0])[:200], fix)
 
 
+# SC-08 — luật lõi còn nhớ: SessionStart nạp lại khối luật lõi (§2.3) sau `resume`/`compact`
+
+
+def _covers(matcher: Any, source: str) -> bool:
+    """Matcher của SessionStart phủ `source`: vắng, rỗng hay `*` phủ mọi nguồn; còn lại khớp trọn như regex."""
+    if matcher in (None, "", "*"):
+        return True
+    try:
+        return isinstance(matcher, str) and re.fullmatch(matcher, source) is not None
+    except re.error:
+        return False
+
+
+def _calls_loader(entry: Any) -> bool:
+    cmds = entry.get("hooks") if isinstance(entry, dict) else None
+    return isinstance(cmds, list) and any(isinstance(h, dict) and LOADER in str(h.get("command")) for h in cmds)
+
+
+def loader_matchers(objs: Mapping[str, Mapping[str, Any]]) -> list[Any]:
+    """Matcher của mọi mục SessionStart có lệnh gọi `session-start.sh` (mục khác không in khối luật lõi)."""
+    out = []
+    for obj in objs.values():
+        hooks = obj.get("hooks")
+        entries = hooks.get("SessionStart") if isinstance(hooks, dict) else None
+        out += [e.get("matcher") for e in (entries if isinstance(entries, list) else ()) if _calls_loader(e)]
+    return out
+
+
+def sc08(ctx: Ctx) -> Result:
+    if not ctx.profile.core_rules:
+        fix = "thêm core_rules vào .claude/session-profile.json theo mẫu của khung (SPEC §2.3)"
+        return Result("SC-08", WARN, "A", "hồ sơ không có core_rules: không có khối luật lõi để nạp", fix)
+    if not ctx.settings:
+        why = ctx.settings_error or "không thấy .claude/settings*.json"
+        return Result("SC-08", UNK, "A", why, "đọc .claude/settings.json bằng Read")
+    matchers = loader_matchers(ctx.settings)
+    gaps = [s for s in RELOAD_SOURCES if not any(_covers(m, s) for m in matchers)]
+    if gaps:
+        why = f"SessionStart không gọi {LOADER} khi {', '.join(gaps)}: khối luật lõi không được nạp lại"
+        fix = f"Edit .claude/settings.json: SessionStart gọi {LOADER} không matcher (mọi nguồn), nêu lý do trong commit"
+        return Result("SC-08", WARN, "A", why, fix)
+    source = ctx.payload.get("source")
+    if ctx.core_loaded and source in RELOAD_SOURCES:
+        return Result("SC-08", OK, "A", f"khối luật lõi đã nạp lại sau {source}")
+    return Result("SC-08", OK, "A", f"SessionStart nạp lại khối luật lõi sau {', '.join(RELOAD_SOURCES)}")
+
+
 CHECKS: dict[str, Callable[[Ctx], Result]] = {
     "SC-01": sc01,
     "SC-02": sc02,
@@ -468,6 +519,7 @@ CHECKS: dict[str, Callable[[Ctx], Result]] = {
     "SC-05": sc05,
     "SC-06": sc06,
     "SC-07": sc07,
+    "SC-08": sc08,
     "SC-09": sc09,
 }
 
@@ -479,6 +531,7 @@ EXPLAIN: dict[str, str] = {
     "SC-05": "Đọc .claude/settings*.json: env, khoá/biến cấm → WARN; thiếu hook bắt buộc → FAIL. Ai sửa: agent (Edit).",
     "SC-06": "So khoá xt.yaml với xt_yaml của hồ sơ. Ai sửa: agent (Edit; đổi merge_autonomy kèm D-NNN).",
     "SC-07": "Việc chờ (deferred, cờ chặn) vì /tmp đầy hay thiếu công cụ mà nay hết → WARN. Ai sửa: người (loop resolve/unblock).",
+    "SC-08": "Hồ sơ có core_rules và SessionStart gọi session-start.sh khi resume, compact; thiếu → WARN. Ai sửa: agent (Edit).",
     "SC-09": "Cảnh báo sandbox của doctor: accepted[] còn hạn → OK kèm hạn; hết hạn hay chưa chấp nhận → WARN. Ai sửa: người.",
 }
 
@@ -623,12 +676,25 @@ def read_payload(stream: Any) -> dict[str, Any]:
 def hook_text(results: Sequence[Result], xt: str) -> str:
     """Khối SessionStart: chỉ dòng lệch (`FAIL`, `WARN` rồi `UNK`), ≤ `BUDGET` ký tự theo dòng nguyên; không lệch → ""."""
     rows = [r.line() for r in sorted((r for r in results if r.level != OK), key=lambda r: SEVERITY[r.level])]
-    keep = [f"===== Session check (`{xt} session-check`) ====="]
+    return _fit(f"===== Session check (`{xt} session-check`) =====", rows, BUDGET)
+
+
+def _fit(head: str, rows: Sequence[str], budget: int) -> str:
+    """Tiêu đề và các dòng nguyên vẹn theo thứ tự, ≤ `budget` ký tự; không vừa dòng nào → ""."""
+    keep = [head]
     for row in rows:
-        if len("\n".join([*keep, row])) > BUDGET:
+        if len("\n".join([*keep, row])) > budget:
             break
         keep.append(row)
     return "\n".join(keep) if len(keep) > 1 else ""
+
+
+def core_block(ctx: Ctx) -> str:
+    """Khối luật lõi (SPEC §2.3): dòng khẳng định `core_rules` của hồ sơ (nhà duy nhất, không chép luật) và mức tự chủ
+    đọc ở `xt.yaml`; ≤ `CORE_BUDGET` ký tự theo dòng nguyên. Hồ sơ không có dòng nào → ""."""
+    level = (ctx.xt_yaml or {}).get("merge_autonomy") or "chưa đọc được"
+    head = f"===== Luật lõi (merge_autonomy {level[:20]} ở xt.yaml; nguồn session-profile.json) ====="
+    return _fit(head, [f"- {rule}" for rule in ctx.profile.core_rules], CORE_BUDGET)
 
 
 def explain(sc: str) -> int:
@@ -666,9 +732,11 @@ def command(core: Any, args: Any) -> int:
     except ProfileError as exc:
         print(f"✗ {exc}", file=sys.stderr)
         return 0 if args.hook else 2
+    core = core_block(ctx) if args.hook else ""
+    ctx.core_loaded = bool(core)
     results = run_all(ctx)
-    if args.hook:
-        print(hook_text(results, ctx.xt), end="")
+    if args.hook:  # khối luật lõi, dòng trống, khối lệch: hook tách ở dòng trống đầu để mỗi khối cắt riêng
+        print("\n\n".join(b for b in (core, hook_text(results, ctx.xt)) if b), end="")
         return 0
     if args.json:
         unk = sum(r.level == UNK for r in results)  # đo tần suất `UNK` (SPEC §5, LOOP-ORCH-020)

@@ -4,8 +4,8 @@
 # đĩa), git branch/dirty/3 commit, và nhắc đọc AGENTS.md.
 # Tổng additionalContext ≤ 9 800 ký tự: vượt 10 000 thì Claude Code thay cả chuỗi bằng đường dẫn tệp + 2 000 ký tự đầu
 # (AUD-HAR-461), nên khối Autopilot (≤ 2 400)/Git (tên nhánh, repo ≤ 200; log ≤ 1 200)/luật dựng trước, PROGRESS lấy
-# phần ngân sách còn lại theo thứ tự ưu tiên mục (ADR-0125); khối Phiên (session-check, ≤ 1 800) rồi khối Quyền
-# (perm-check, ≤ 900) chỉ lấy chỗ còn sau cùng.
+# phần ngân sách còn lại theo thứ tự ưu tiên mục (ADR-0125); khối Luật lõi (≤ 1 200), khối Phiên (session-check,
+# ≤ 1 800) rồi khối Quyền (perm-check, ≤ 900) chỉ lấy chỗ còn sau cùng.
 # Cần python3 (như `utf8_head`, `context_output`); thiếu thì hook không in gì. Chỉ đọc, không đổi gì. Fail-open.
 set -uo pipefail
 . "$(dirname "$0")/_lib.sh"
@@ -105,10 +105,16 @@ if [ -n "${XT:-}" ]; then
 fi
 # Phiên (SPEC-session-check §2.1, T-5757): chỉ dòng lệch, ≤ 1 800 ký tự (xt_session cắt; 5 400 byte là lưới đỡ). Lệch SPEC
 # có chủ ý: SPEC đặt khối lên đầu, ở đây xếp sau PROGRESS như khối Quyền để giữ ngân sách mục ưu tiên của ADR-0125.
+# Khối Luật lõi (SPEC §2.3, T-5758) đi cùng lệnh, trước dòng trống đầu tiên: mọi nguồn (kể cả `compact`), dòng lấy từ
+# `core_rules` của hồ sơ, ≤ 1 200 ký tự (xt_session cắt). Tách ra để khối Luật lõi lấy chỗ trước, mỗi khối cắt riêng.
 sess=""
+core=""
 if [ -n "${XT:-}" ]; then
   sess="$(printf '%s' "$payload" | py_run "$XT" session-check --hook 2>/dev/null | utf8_head 5400)" || sess=""
 fi
+case "$sess" in
+  *$'\n\n'*) core="${sess%%$'\n\n'*}"; sess="${sess#*$'\n\n'}" ;;
+esac
 
 fw="framework"; [ -d "$XT_ROOT/.xtemplates/framework" ] && fw=".xtemplates/framework"
 rest+="Luật vận hành: AGENTS.md ở gốc dự án (Claude Code đã nạp qua CLAUDE.md; agent khác tự đọc); chạy autopilot thì đọc thêm $fw/11-autonomous-loop/README.md. Khi người dùng nhắn \"tiếp tục\": nối tiếp mục Đang làm/Bàn giao ở trên, không hỏi lại điều đã có trong file."
@@ -150,9 +156,9 @@ sys.stdout.buffer.write((head + prog + "\n\n" + rest).encode("utf-8", "replace")
 ' "$rest" 2>/dev/null)" || ctx="$rest"
 fi
 
-for blk in "$sess" "$perm"; do
+for blk in "$core" "$sess" "$perm"; do
   [ -n "$blk" ] || continue
-  # Nối khối phiên rồi khối quyền theo dòng nguyên vẹn vào chỗ còn lại của 9 800 ký tự; không vừa cả tiêu đề và một dòng
+  # Nối khối luật lõi, khối phiên rồi khối quyền theo dòng nguyên vẹn vào chỗ còn lại của 9 800 ký tự; không vừa cả tiêu đề và một dòng
   # thì bỏ cả khối.
   joined="$(python3 -I -S -c '
 import sys

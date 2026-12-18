@@ -4078,6 +4078,36 @@ class StopAndSessionTest(unittest.TestCase):
         (tmp / ".xtemplates" / "scripts").symlink_to(ROOT / "scripts", target_is_directory=True)
         self.assertIn("`python3 .xtemplates/scripts/xt.py session-check`", ctx({}))
 
+    def test_session_start_core_rules_after_compact(self):
+        # SC-S06 (SPEC-session-check §2.3, T-5758): `source: compact` → khối Luật lõi có trong additionalContext, đứng trước
+        # khối Phiên, dòng lấy từ `core_rules` của hồ sơ; python3 hỏng → hook vẫn exit 0, không khối (fail-open).
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (tmp / ".claude").mkdir()
+        shutil.copy(ROOT / ".claude" / "settings.json", tmp / ".claude" / "settings.json")
+        (tmp / "scripts").symlink_to(ROOT / "scripts", target_is_directory=True)
+        rules = json.loads((ROOT / "framework/templates/harness/session-profile.json").read_text("utf-8"))["core_rules"]
+        payload = {"hook_event_name": "SessionStart", "source": "compact", "permission_mode": "default"}
+        code, out, _ = run_hook("session-start.sh", payload, tmp, {"HOME": str(tmp)})
+        self.assertEqual(code, 0)
+        text = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        self.assertLessEqual(len(text), 9800)
+        core = text.split("===== Luật lõi (merge_autonomy ", 1)[1].split("\n\n", 1)[0]
+        self.assertEqual(core.split("\n")[1:], [f"- {r}" for r in rules])
+        self.assertLess(text.index("===== Luật lõi"), text.index("===== Session check"))
+        self.assertNotIn("SC-08", text)  # settings của khung gọi session-start.sh mọi nguồn: SC-08 OK, không in
+        (tmp / "PROGRESS.md").write_text("# PROGRESS\n## Đang làm\n" + "a" * 9600 + "\n", encoding="utf-8")
+        code, out, _ = run_hook("session-start.sh", payload, tmp, {"HOME": str(tmp)})
+        text = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        self.assertLessEqual(len(text), 9800)
+        self.assertNotIn("Luật lõi", text)  # PROGRESS chạm trần: không còn chỗ → bỏ cả khối (ADR-0125, D-896)
+        (tmp / "PROGRESS.md").unlink()
+        (tmp / "scripts").unlink()
+        (tmp / "scripts").mkdir()
+        (tmp / "scripts" / "xt.py").write_text("raise SystemExit(3)\n", encoding="utf-8")
+        code, out, _ = run_hook("session-start.sh", payload, tmp, {"HOME": str(tmp)})
+        self.assertEqual(code, 0)
+        self.assertNotIn("Luật lõi", json.loads(out)["hookSpecificOutput"]["additionalContext"])
+
     def test_auto_format_noop(self):
         code, out, _ = run_hook("auto-format.sh", {"tool_input": {"file_path": str(ROOT / "README.md")}})
         self.assertEqual((code, out.strip()), (0, ""))

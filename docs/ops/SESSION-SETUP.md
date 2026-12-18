@@ -3,7 +3,7 @@
 Hướng dẫn cho agent ở đầu phiên. Luật gốc không chép ở đây, chỉ dẫn nguồn. Hợp đồng máy: [SPEC-session-check](../specs/SPEC-session-check.md).
 Giá trị mong đợi nằm ở [`session-profile.json`](../../framework/templates/harness/session-profile.json) (nhà duy nhất); dự án muốn chỉnh thì
 copy thành `.claude/session-profile.json`. Đầu phiên chạy `python3 scripts/xt.py session-check` (dự án đích: `python3 .xtemplates/scripts/xt.py`);
-SessionStart đã in sẵn dòng lệch, `doctor` in SC-05…SC-07. Một kiểm: `session-check --explain SC-NN`; `--strict` cho exit 1 khi có `FAIL`.
+SessionStart đã in sẵn khối Luật lõi (dòng `core_rules` của hồ sơ, cả sau nén) và dòng lệch, `doctor` in SC-05…SC-07. Một kiểm: `session-check --explain SC-NN`; `--strict` cho exit 1 khi có `FAIL`.
 Bảng dưới là cách làm tay khi lệnh vắng (bộ cài cũ).
 
 ## 1. Đối chiếu (3 phút, làm trước việc đầu tiên)

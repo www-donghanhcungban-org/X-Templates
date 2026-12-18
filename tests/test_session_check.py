@@ -1,4 +1,4 @@
-"""T-5756, T-5757 (SPEC-session-check, ADR-0172): `xt_session` — SC-01…SC-07, SC-09 chỉ đọc và phần nối vào `xt.py`;
+"""T-5756…T-5758 (SPEC-session-check, ADR-0172): `xt_session` — SC-01…SC-09, khối luật lõi và phần nối vào `xt.py`;
 payload, môi trường, HOME và cảnh báo sandbox luôn giả.
 
 Ca chấp nhận SC-S01 (phiên đúng cấu hình), SC-S02 (model do người dùng chọn), SC-S03 (payload thiếu trường), SC-S04
@@ -42,7 +42,9 @@ GOOD = {
     "session_title": "X — feat/a",
 }
 YAML = {"merge_autonomy": "L4", "commit_gate": "fast"}
-HOOKS = {h: [] for h in PROFILE_DOC["settings"]["required_hooks"]}
+HOOKS: dict[str, Any] = {h: [] for h in PROFILE_DOC["settings"]["required_hooks"]}
+LOADER_CMD = {"type": "command", "command": 'bash "${CLAUDE_PROJECT_DIR}/.claude/hooks/session-start.sh"'}
+HOOKS["SessionStart"] = [{"hooks": [LOADER_CMD]}]
 SETTINGS = {".claude/settings.json": {"env": {"CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "1"}, "hooks": HOOKS}}
 
 
@@ -74,8 +76,8 @@ def profile(**changes: Any) -> dict[str, Any]:
 class Acceptance(unittest.TestCase):
     def test_s01_all_ok_within_budget(self) -> None:
         results = xt_session.run_all(ctx())
-        self.assertEqual([r.level for r in results], [OK] * 8)
-        ids = ["SC-01", "SC-02", "SC-03", "SC-04", "SC-05", "SC-06", "SC-07", "SC-09"]
+        self.assertEqual([r.level for r in results], [OK] * 9)
+        ids = ["SC-01", "SC-02", "SC-03", "SC-04", "SC-05", "SC-06", "SC-07", "SC-08", "SC-09"]
         self.assertEqual([r.id for r in results], ids)
         self.assertLessEqual(len(xt_session.render(results)), xt_session.BUDGET)
         self.assertEqual(xt_session.exit_code(results, strict=True), 0)
@@ -407,6 +409,70 @@ class Sc07(unittest.TestCase):
         self.assertEqual(xt_session.reopen_cmd("x", "T" * 90, "w"), f'`x loop resolve --task {"T" * 40} --reason "w"`')
 
 
+class Sc08(unittest.TestCase):
+    """T-5758 (SPEC §2.2 SC-08, §2.3): khối luật lõi và việc SessionStart nạp lại nó sau `resume`/`compact`."""
+
+    @staticmethod
+    def settings(*entries: Any) -> dict[str, Any]:
+        return {".claude/settings.json": {"hooks": {"SessionStart": list(entries)}}}
+
+    def test_levels(self) -> None:
+        res = xt_session.sc08(ctx())
+        self.assertEqual(
+            (res.level, res.who, res.reason), (OK, "A", "SessionStart nạp lại khối luật lõi sau resume, compact")
+        )
+        loaded = ctx(payload={"source": "resume"}, core_loaded=True)
+        self.assertEqual(xt_session.sc08(loaded).reason, "khối luật lõi đã nạp lại sau resume")
+        self.assertEqual(xt_session.sc08(ctx(payload={"source": "startup"}, core_loaded=True)).level, OK)
+        empty = xt_session.parse_profile(profile(core_rules=[]), TABLE)
+        self.assertEqual(
+            (xt_session.sc08(ctx(profile=empty)).level, xt_session.sc08(ctx(profile=empty)).who), (WARN, "A")
+        )
+        self.assertEqual(xt_session.sc08(ctx(settings=None)).level, UNK)
+        self.assertEqual(xt_session.sc08(ctx(settings={})).reason, "không thấy .claude/settings*.json")
+        self.assertEqual(xt_session.sc08(ctx(settings=None, settings_error="hỏng")).reason, "hỏng")
+
+    def test_matchers(self) -> None:
+        def level(*entries: Any) -> str:
+            return xt_session.sc08(ctx(settings=self.settings(*entries))).level
+
+        for matcher in (None, "", "*", "startup|resume|clear|compact", "resume|compact", ".*"):
+            entry = {"hooks": [LOADER_CMD]} if matcher is None else {"matcher": matcher, "hooks": [LOADER_CMD]}
+            self.assertEqual(level(entry), OK, matcher)
+        res = xt_session.sc08(ctx(settings=self.settings({"matcher": "startup", "hooks": [LOADER_CMD]})))
+        self.assertEqual((res.level, res.who), (WARN, "A"))
+        self.assertIn("khi resume, compact", res.reason)
+        self.assertIn("không matcher", res.fix)
+        split = ({"matcher": "resume", "hooks": [LOADER_CMD]}, {"matcher": "compact", "hooks": [LOADER_CMD]})
+        self.assertEqual(level(*split), OK)  # hai mục cộng lại phủ đủ
+        other = {"type": "command", "command": "bash khác.sh"}
+        bad = ({"matcher": "(", "hooks": [LOADER_CMD]}, {"hooks": [other]}, {"hooks": "x"}, "x", {"hooks": ["x"]})
+        for entry in bad:  # regex hỏng, lệnh khác, kiểu sai → không tính là nạp
+            self.assertEqual(level(entry), WARN, entry)
+        self.assertEqual(level({"matcher": 3, "hooks": [LOADER_CMD]}), WARN)
+        for objs in ({".claude/settings.json": {}}, {".claude/settings.json": {"hooks": {"SessionStart": {}}}}):
+            self.assertEqual(xt_session.loader_matchers(objs), [])
+
+    def test_core_block(self) -> None:
+        block = xt_session.core_block(ctx())
+        lines = block.splitlines()
+        self.assertEqual(lines[0], "===== Luật lõi (merge_autonomy L4 ở xt.yaml; nguồn session-profile.json) =====")
+        self.assertEqual(lines[1:], [f"- {r}" for r in PROFILE.core_rules])
+        self.assertLessEqual(len(lines) - 1, xt_session.MAX_CORE_RULES)
+        self.assertLessEqual(len(block), xt_session.CORE_BUDGET)
+        self.assertIn("merge_autonomy chưa đọc được", xt_session.core_block(ctx(xt_yaml=None)))
+        self.assertIn("merge_autonomy chưa đọc được", xt_session.core_block(ctx(xt_yaml={})))
+        long = xt_session.parse_profile(profile(core_rules=["ễ" * 500] * 8), TABLE)
+        cut = xt_session.core_block(ctx(profile=long))
+        self.assertEqual(cut.count("\n- "), 2)  # dòng nguyên vẹn, trong ngân sách
+        self.assertLessEqual(len(cut), xt_session.CORE_BUDGET)
+        huge = xt_session.parse_profile(profile(core_rules=["x" * 2000]), TABLE)
+        self.assertEqual(xt_session.core_block(ctx(profile=huge)), "")
+        self.assertEqual(
+            xt_session.core_block(ctx(profile=xt_session.parse_profile(profile(core_rules=[]), TABLE))), ""
+        )
+
+
 class Sc09(unittest.TestCase):
     MSG = "không thấy sandbox (Claude `sandbox.enabled`) — guard không chặn tiến trình con"
 
@@ -565,14 +631,33 @@ class Wiring(unittest.TestCase):
     def test_hook(self) -> None:
         code, out, err = self.cli("--hook", stdin='{"permission_mode": "default", "model": "sonnet"}')
         self.assertEqual((code, err), (0, ""))
-        lines = out.splitlines()
+        core, sess = out.split("\n\n")  # khối luật lõi, dòng trống, khối lệch (hook tách ở dòng trống đầu)
+        self.assertEqual(core, xt_session.core_block(xt_session.make_ctx(xt, self.base)))
+        lines = sess.splitlines()
         self.assertEqual(lines[0], "===== Session check (`python3 scripts/xt.py session-check`) =====")
         self.assertTrue(lines[1].startswith("SC-03 WARN"))  # WARN trước UNK
         self.assertTrue(lines[-1].startswith("SC-04 UNK"))
         self.assertNotIn(" OK ", out)
         payload = {"permission_mode": "auto", "model": "sonnet", "session_title": f"{self.base.name} — x"}
         with unittest.mock.patch.object(xt_session, "git_names", lambda core, base: (self.base.name, "x")):
-            self.assertEqual(self.cli("--hook", stdin=json.dumps(payload))[:2], (0, ""))  # không lệch → không in
+            self.assertEqual(self.cli("--hook", stdin=json.dumps(payload))[:2], (0, core))  # không lệch → chỉ luật lõi
+        self.write(".claude/session-profile.json", profile(core_rules=[]))
+        with unittest.mock.patch.object(xt_session, "git_names", lambda core, base: (self.base.name, "x")):
+            code, out, _ = self.cli("--hook", stdin=json.dumps(payload))
+        self.assertTrue(out.startswith("===== Session check"), out)  # hồ sơ không có luật → không khối lõi, SC-08 báo
+        self.assertIn("SC-08 WARN [A] hồ sơ không có core_rules", out)
+
+    def test_hook_reload_after_compact(self) -> None:
+        # SC-S06: `source: compact`/`resume` → khối luật lõi có mặt và SC-08 ghi đã nạp lại; mức tự chủ đọc từ xt.yaml.
+        for source in ("compact", "resume", "startup", "clear"):
+            with self.subTest(source=source):
+                _, out, _ = self.cli("--hook", stdin=json.dumps({"source": source}))
+                self.assertTrue(out.startswith("===== Luật lõi (merge_autonomy L4 ở xt.yaml"), out)
+                for rule in PROFILE.core_rules:
+                    self.assertIn(f"- {rule}\n", out)
+        c = xt_session.make_ctx(xt, self.base, {"source": "compact"})
+        c.core_loaded = True
+        self.assertEqual(xt_session.sc08(c).reason, "khối luật lõi đã nạp lại sau compact")
 
     def test_hook_text_budget(self) -> None:
         self.assertEqual(xt_session.hook_text([Result("SC-01", OK, "H", "x")], "x"), "")
@@ -591,9 +676,9 @@ class Wiring(unittest.TestCase):
         code, out, _ = self.cli("--explain", "SC-07")
         self.assertEqual(code, 0)
         self.assertTrue(out.startswith("SC-07: Việc chờ"))
-        code, out, err = self.cli("--explain", "SC-08")
+        code, out, err = self.cli("--explain", "SC-99")
         self.assertEqual((code, out), (2, ""))
-        self.assertIn("ID lạ: SC-08", err)
+        self.assertIn("ID lạ: SC-99", err)
 
     def test_doctor_warn_only(self) -> None:
         self.assertEqual(xt_session.doctor(xt, self.base), [])
