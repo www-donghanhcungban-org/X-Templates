@@ -3003,3 +3003,17 @@
 - Chọn: Gồm T-5257/58, perm-check, session-check; T-5286 và T-5275 defer; rồi audit, cắt bản, áp dụng và đo ở dự án đích
 - Lý do (tiêu chí chất lượng cuối): Chủ yêu cầu xử lý hết rồi cắt bản. SPEC cả hai đã duyệt (D-752, D-754), mã chia mô-đun riêng nên không chạm trần xt.py và guard.py. Việc cần sudo hoặc đổi settings người dùng (T-5286, T-5275) là điểm dừng bắt buộc nên defer, không tự làm.
 - Đường lùi: Bỏ các PR perm-check và session-check chưa merge; chỉ cắt bản với phần đã merge
+
+### D-892 · 2026-12-18T12:51:56+00:00 · T-5750: tripwire test_halt_is_still_a_stub đỏ khi halt làm thật; cách đóng và quy tắc ghi by
+
+- Phương án: (1) A: mở phạm vi sang tests/test_deploy_simulation.py và fixture canary_schedules.json, đưa halted/halt_failed vào mô phỏng, đóng gap G1, tick T-5257 ở PLAN-l4-canary kèm sửa test_integration_tasks_are_still_open · (2) B: sửa tối thiểu test chốt thành 'halt đã thật', dời việc mô phỏng sang T-5258
+- Chọn: A: mở phạm vi sang tests/test_deploy_simulation.py và fixture canary_schedules.json, đưa halted/halt_failed vào mô phỏng, đóng gap G1, tick T-5257 ở PLAN-l4-canary kèm sửa test_integration_tasks_are_still_open
+- Lý do (tiêu chí chất lượng cuối): Tripwire được viết đúng cho lúc này: yêu cầu nối halt thật vào mô phỏng. B để mô phỏng thiếu kill switch, tức bằng chứng T-5258 thiếu đúng chuyển trạng thái quan trọng nhất; tiêu chí (1) đúng và an toàn thắng tốc độ. Ghi by: trong phiên agent luôn là agent (XT_ACTOR=human không đổi được) — cách chặt hơn, không cho agent tự khai là người; SPEC chỉ ghi 'theo XT_ACTOR hoặc phiên' nên không mâu thuẫn. Lệnh adapter của halt đọc cùng nguồn cấu hình với deploy rollback (đã qua guard); nếu khác thì executor phải báo, không tự chọn nguồn mới.
+- Đường lùi: Revert PR của T-5750; trả test chốt về trạng thái cũ và cmd_halt về stub
+
+### D-893 · 2026-12-18T13:42:45+00:00 · Hai điểm executor nêu: (1) T-5750 đổi hành vi deploy rollback sau halt_failed; (2) T-5756 chưa sửa luật LOOP-ORCH-019 mà SPEC session-check bắt sửa
+
+- Phương án: (1) Nhận (1): rollback sau halt_failed lùi theo đường canary (CANARY_OPEN), đã có test và SPEC 1.8; (2) gộp sửa LOOP-ORCH-019 vào T-5757 · (2) Không nhận (1), để rò lưu lượng sau halt_failed như cũ; (2) mở lát docs riêng ngay
+- Chọn: Nhận (1): rollback sau halt_failed lùi theo đường canary (CANARY_OPEN), đã có test và SPEC 1.8; (2) gộp sửa LOOP-ORCH-019 vào T-5757
+- Lý do (tiêu chí chất lượng cuối): (1) Mô phỏng chứng minh bản mới vẫn nhận lưu lượng sau halt_failed (traffic_leak); tiêu chí (1) đúng và an toàn thắng: sửa là siết chứ không nới quyền, có test và ghi SPEC. (2) Lát docs riêng thêm một vòng PR và CI chỉ cho một luật; T-5757 cùng ngữ cảnh session-check, gộp giữ ít PR hơn (tiêu chí 5 chỉ phá hoà). Còn lại ghi nợ 🟢 cho audit cuối đợt: HEAD của halt không kiểm nằm trong nhánh chính nên script adapter có thể khác bản ở main dù dòng lệnh trùng; sau halt_failed rollback gửi XT_CANARY_PERCENT bằng percent chứ không phải 100.
+- Đường lùi: Revert phần CANARY_OPEN trong PR của T-5750 và mục 1.8 của SPEC; bỏ phần sửa LOOP-ORCH-019 khỏi T-5757
