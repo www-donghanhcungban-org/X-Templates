@@ -2982,3 +2982,10 @@
 - Chọn: String có ngoặc kép của Structured Fields theo bản nháp IETF; server nhận cả hai dạng
 - Lý do (tiêu chí chất lượng cuối): Dữ kiện tra 2026-12-18 tại datatracker.ietf.org: draft-ietf-httpapi-idempotency-key-header-09 (2026-11-21, còn hiệu lực tới 2027-05-25, chưa thành RFC) ghi giá trị là Item của Structured Fields (RFC 9651) và phải là String. (3) Theo chuẩn: gói là mẫu tham chiếu của BE-API-008 nên bên gửi theo đúng dạng bản nháp, bên nhận rộng hơn để client gửi dạng trần không vỡ. Hợp đồng OpenAPI khai đúng hai dạng server nhận và có test đối chiếu từng dạng với server thật.
 - Đường lùi: Đổi một dòng ở app.js về dạng trần và sửa biểu thức kiểm header ở ma trận e2e; server không cần đổi vì đã nhận cả hai
+
+### D-889 · 2026-12-18T07:10:59+00:00 · CE-07 (benchmark trả phí paired): bộ chạy paired_bench chưa có đường chạy thật (exit 3, D-802) — dựng bộ chạy rồi chạy pilot/cohort 8 task, hay đóng defer?
+
+- Phương án: (1) Dựng bộ chạy thật rồi chạy pilot D-811 (2 task, 1 biến, ~38 USD) · (2) Dựng bộ chạy thật rồi chạy cohort 8 task (~150 USD) · (3) Không chạy, đóng CE-07 bằng defer và sửa PROGRESS cho đúng sự thật
+- Chọn: Không chạy, đóng CE-07 bằng defer và sửa PROGRESS cho đúng sự thật
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án chọn không chạy (2026-12-18). Đúng và an toàn: D-849 chỉ cấp ngân sách, không có bộ chạy thật; PROGRESS nói quá khi viết cứ chạy. Không tiêu USD; pilot D-811 luôn kết luận chưa đủ dữ kiện nên giá trị thấp so với công dựng.
+- Đường lùi: Mở lại bằng quyết định mới: dựng đường chạy thật ở paired_bench (thay REAL_RUN), manifest chủ duyệt, trần D-849 (150, tuyệt đối 200 USD); T-5511 và T-5425 chờ số thật
