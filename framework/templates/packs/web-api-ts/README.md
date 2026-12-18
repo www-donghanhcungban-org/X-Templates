@@ -18,11 +18,12 @@ Phiên bản pnpm và các gói npm nằm trong `starter/package.json` ở cây 
 
 | Phần | File | Bảo đảm (test) |
 |---|---|---|
-| Cô lập tenant | `src/db.ts` `withTenant`, migration `0001`–`0003` | vai trò `app_rw` + `SET LOCAL app.tenant_id`; RLS `ENABLE` + `FORCE`; thiếu ngữ cảnh → lỗi (`slice.test.ts`) |
+| Cô lập tenant | `src/db.ts` `withTenant`, migration `0001`–`0003`, `0006` | vai trò `app_rw` + `SET LOCAL app.tenant_id`; RLS `ENABLE` + `FORCE`; thiếu ngữ cảnh → lỗi (`slice.test.ts`) |
 | Đăng nhập | `src/auth.ts` | scrypt N=2^17 r=8 p=1 (tham số ghi trong hash — tăng cost không phá hash cũ), token 32 byte chỉ lưu sha256, sai mật khẩu và email không tồn tại trả giống nhau; tối đa `LOGIN_CONCURRENCY` (mặc định 2) lần chạy scrypt cùng lúc, đầy → 503 `busy` + `retry-after`; phiên hết hạn của user dọn khi đăng nhập, `purgeExpiredSessions` dọn theo lịch (`slice.test.ts`) |
 | API | `src/server.ts`, `contract/openapi.json` | phản hồi khớp contract; không đổi không tương thích so với `contract/baseline.json` (`contract.test.ts`); mọi phản hồi có `x-content-type-options: nosniff` |
 | Kết nối DB | `src/db.ts` `createDb` | chờ kết nối (mở mới hoặc pool cạn) tối đa `PG_CONNECT_TIMEOUT_MS` (5 s), `statement_timeout` của phiên `PG_STATEMENT_TIMEOUT_MS` (15 s) — DB treo thì request lỗi nhanh (`db.test.ts`) |
-| Migration | `src/migrate.ts` (`up`/`down`/`reset`) | lùi hết rồi tiến lại; lùi từng bước (`slice.test.ts`) |
+| Migration | `src/migrate.ts` (`up`/`down`/`reset`) | lùi hết rồi tiến lại; lùi từng bước; ảnh cũ hơn DB bị từ chối tới khi migration mới được lùi (`slice.test.ts`) |
+| Gửi lại ghi chú | `src/server.ts` `createNote`, migration `0006` | một khoá một ghi chú khi gửi lại, gửi đồng thời và ở mức cô lập cao hơn; khoá không dùng chéo người gửi hay tenant (`note-requests.test.ts`) |
 | Sao lưu/khôi phục | `pg_dump`/`pg_restore` (hoặc `PG_TOOLS_CONTAINER`) | dữ liệu, đăng nhập, RLS còn đúng sau khôi phục (`restore.test.ts`) |
 | Worker | `src/worker.ts` | khoá ý định chống trùng, lease hết hạn → lấy lại, mỗi lần claim một `lease_token` (lần chạy cũ — kể cả cùng workerId — không hoàn tất/reset được lần chạy mới), crash giữa chừng → bản ghi `job_effects` đúng một lần (tác dụng phụ ra ngoài DB là at-least-once — handler phải lũy đẳng phía nhận), chết ở lần thử cuối → `failed` (không kẹt `running`), `reconcile` (`worker.test.ts`) |
 | Artifact | `scripts/build.ts` → `dist/app.tgz` + `.sha256` | cùng commit → cùng digest; `release_artifacts` của `xt.yaml` → hàng `artifacts` của `release-check` |
@@ -78,7 +79,7 @@ node scripts/dev-preview.mjs credentials
 
 Mở <http://127.0.0.1:4317/> trên máy chạy Docker. Lấy tài khoản `owner` từ đầu ra lệnh cuối để đăng nhập, tạo ghi chú rồi tải lại trang. Chỉ xem mật khẩu demo ở terminal riêng. Lệnh triển khai thử đăng nhập, ghi/đọc lại ghi chú, kiểm tenant thứ hai nhận 404 và so digest phục vụ với artifact. Bằng chứng được ghi vào `docs/ops/DEPLOYS.json`. Sau khi đổi mã, chạy lại hai lệnh đầu để cập nhật bản dùng thử.
 
-`node scripts/dev-preview.mjs verify` dựng lại artifact trong thư mục tạm, so với receipt và `/healthz`, rồi kiểm trang HTML. `python3 .xtemplates/scripts/xt.py deploy rollback --env dev --json` nạp ảnh ứng dụng đã lưu của lần triển khai trước. Giữ migration tương thích ngược với ảnh cũ vì rollback ứng dụng dùng lại volume dữ liệu. `node scripts/dev-preview.mjs stop` dừng dịch vụ và giữ volume. Các bản ảnh dùng để quay lui được lưu cục bộ trong thư mục Git, cùng thông tin truy cập dev.
+`node scripts/dev-preview.mjs verify` dựng lại artifact trong thư mục tạm, so với receipt và `/healthz`, rồi kiểm trang HTML. `python3 .xtemplates/scripts/xt.py deploy rollback --env dev --json` nạp ảnh ứng dụng đã lưu của lần triển khai trước. Giữ migration tương thích ngược với ảnh cũ vì rollback ứng dụng dùng lại volume dữ liệu; ảnh cũ còn chạy `migrate up` lúc khởi động nên lùi qua một migration mới cần thêm bước ở [mục Lùi](#lùi). `node scripts/dev-preview.mjs stop` dừng dịch vụ và giữ volume. Các bản ảnh dùng để quay lui được lưu cục bộ trong thư mục Git, cùng thông tin truy cập dev.
 
 Để dựng và nghiệm thu bằng Chromium từ gốc repo sản phẩm, chạy `bash tests_e2e/preview.sh`. Kết quả ở `dist/preview-browser.json` sau khi một phiên mới đọc lại ghi chú đã tạo. Workflow `dev-preview` của starter chạy cùng lệnh trên PR và khi chọn **Run workflow**. Mã bài kiểm thuộc dự án. Xem hướng dẫn đổi đường dẫn bằng chứng trong `tests_e2e/README.md` của repo sản phẩm.
 
@@ -101,7 +102,8 @@ Ngoại lệ hẹp theo từng GHSA nằm ở `starter/pnpm-workspace.yaml` (`au
 ## Ca sai cố ý (`mutants.json`)
 
 `tenant-leak` (policy RLS `true`) · `broken-down` (`down` không xoá bảng) · `contract-runtime` (phản hồi thiếu trường bắt buộc) ·
-`contract-static` (contract bỏ trường bắt buộc) · `contract-request-type` (contract đổi kiểu trường request) — mỗi ca
+`contract-static` (contract bỏ trường bắt buộc) · `contract-request-type` (contract đổi kiểu trường request) ·
+`retry-lookup` (tra khoá gửi lại sai cột) · `retry-cross-user` (tra khoá gửi lại không lọc người gửi) — mỗi ca
 phải làm đỏ đúng test ghi ở `expect_fail`.
 
 ## Giới hạn đã biết
@@ -116,26 +118,74 @@ phải làm đỏ đúng test ghi ở `expect_fail`.
   `app_rw` + vai trò migration riêng (sở hữu bảng) — chưa có trong gói.
 - Contract tĩnh: ở repo khung, CI `pack-web-api.yml` (job `contract-baseline`, `tests/pack_baseline.py`) chỉ cho
   `baseline.json` khác nhánh gốc khi PR tăng `VERSION` (AUD-SEC-502); ở dự án đích (starter đã là của dự án) baseline vẫn
-  sửa được cùng PR — review xem diff `contract/`. `job_effects.job_id` có FK không kèm tenant (RLS vẫn lọc theo tenant).
+  sửa được cùng PR — review xem diff `contract/`. `job_effects.job_id`, `note_requests.user_id` và
+  `note_requests.note_id` có FK không kèm tenant (RLS vẫn lọc theo tenant; mã ứng dụng luôn ghi trong `withTenant`).
+- Danh sách ghi chú xếp theo `created_at` rồi `id` để thứ tự ổn định, còn index `notes_tenant_created` không chứa `id`.
+  Ghi chú tạo từng cái một thì truy vấn vẫn đọc 5 buffer. Một lô 100 000 ghi chú cùng thời điểm tạo trong một tenant thì
+  mỗi lần liệt kê đọc cả lô (đo 2026-12-18, PostgreSQL 16: 22,6 ms và 1 317 buffer, so với 0,05 ms khi chỉ xếp theo
+  `created_at`). Dự án thêm nhập theo lô cần index `(tenant_id, created_at DESC, id DESC)` dựng ngoài giao dịch.
+- Lùi ứng dụng qua ranh một migration mới: ảnh cũ không khởi động khi DB đã áp migration nó không biết. Bản dev chưa có
+  lệnh lùi migration trước `deploy rollback`, và `tests_e2e` mới thử rollback giữa hai ảnh cùng bộ migration. Các bước
+  tay ở [mục Lùi](#lùi).
 - Contract so bằng tập con của OpenAPI (giới hạn ghi ở đầu `contract.test.ts`): không bắt đổi thuộc tính tuỳ chọn,
   `enum`, ràng buộc — cần bộ so chuyên dụng ở CI của dự án.
 - Phiên đăng nhập không có thu hồi/giới hạn tần suất theo người dùng/IP (chỉ giới hạn số scrypt đồng thời của tiến trình);
   `purgeExpiredSessions` chưa được lên lịch sẵn; không có MFA. Bản Compose chỉ dành cho dev trên loopback. Staging và production cần đích triển khai riêng.
 
-## Gửi lại ghi chú và hết phiên (D-884)
+## Gửi lại ghi chú và hết phiên (D-884…D-888)
 
 Áp migration `0006_note_requests` trước server rồi mới cập nhật client. Trên repo đã cài, đối chiếu cả
 `src/migrations`, registry, DB, auth, server, UI, hợp đồng, mock và test. Không thay migration đã áp.
-`POST /v1/notes` nhận `Idempotency-Key` là UUID chữ thường. Client cũ thiếu header vẫn tạo mỗi lần.
-Client mới giữ cùng khoá cho lần thử lại cùng nội dung trong tab. Sửa nội dung rồi gửi là ý định khác.
-Khoá theo tenant, user và lần tạo trong cùng transaction. Trả 400 nếu sai khoá, 409 khi bận, 422 nếu khác body,
-201 cùng ghi chú nếu phát lại. Xem `contract/openapi.json` ở gốc dự án web-api-ts.
 
-Ghi chú mẫu bất biến. Liên kết khoá giữ suốt đời ghi chú, không nhân đôi nội dung. Nếu mở thêm sửa/xoá, thiết kế
-lại thời gian lưu và snapshot phản hồi trước khi bật. Mock chỉ mô phỏng gửi tuần tự, đo cạnh tranh trên PostgreSQL.
-Khi lùi, hạ client, server trước, giữ bảng tới khi hết khả năng gửi lại. Lùi migration làm mất lịch sử khoá.
-Không hứa chống lặp xuyên lần đóng tab, client cũ, hoặc lúc còn server cũ trong cụm.
+### Hợp đồng của khoá
 
-Phản hồi đăng nhập thêm `draftScope` theo tenant và user, chỉ để đối chiếu trong RAM, không dùng cấp quyền.
-401 xoá nội dung khỏi biểu mẫu, khôi phục sau khi cùng tài khoản đăng nhập lại trong tab. Đăng xuất chủ động,
-đổi tài khoản hoặc tải lại trang bỏ nháp. Không ghi nháp vào storage. Dữ liệu demo của mock vẫn là tổng hợp.
+`POST /v1/notes` nhận header `Idempotency-Key` là một UUID. Dạng chuẩn là String có ngoặc kép của Structured Fields
+(RFC 9651) theo `draft-ietf-httpapi-idempotency-key-header-09` (tra 2026-12-18, chưa thành RFC), và client của gói gửi
+dạng đó; server nhận thêm dạng trần, không phân biệt hoa thường, rồi đưa về chữ thường trước khi tra và lưu (D-888).
+Client cũ thiếu header vẫn tạo mỗi lần gửi.
+
+| Lần gửi | Phản hồi |
+|---|---|
+| Khoá sai dạng, hoặc header lặp | 400 `invalid_key` |
+| Khoá đã lưu, cùng nội dung | 201 kèm đúng ghi chú đã lưu, không tạo thêm |
+| Khoá đã lưu, khác nội dung | 422 `key_reused` |
+| Lần gửi khác cùng khoá chưa xong | 409 `in_progress` kèm `retry-after` |
+| Nội dung có U+0000 hoặc nửa cặp thay thế | 422 `invalid_body` (PostgreSQL không lưu nguyên vẹn được) |
+
+Khoá gắn với tenant và người gửi, ghi cùng transaction với ghi chú. Server tra khoá trước, nên lần gửi lại của yêu cầu
+đã xong luôn nhận lại kết quả. Chưa có thì lấy advisory lock của transaction theo tenant, người gửi và khoá, tra lại rồi
+mới chèn. Khoá chính của `note_requests` là rào cuối khi hai lần gửi vẫn lọt qua; bên thua nhận 409 và ghi chú của nó
+được lùi cùng transaction. Chi tiết ở `contract/openapi.json`, test ở `test/note-requests.test.ts`.
+
+Ghi chú mẫu bất biến. Liên kết khoá sống suốt đời ghi chú và không nhân đôi nội dung, nên gói **không có thời hạn lưu
+khoá** (lệch có chủ ý so với `ARC-INT-001` và mức 24 giờ của `BE-API-008`), và header không bắt buộc để client cũ còn
+chạy. Nếu mở thêm sửa/xoá ghi chú, thiết kế lại thời hạn lưu và snapshot phản hồi trước khi bật. Mock đọc khoá như
+server nhưng chỉ mô phỏng gửi tuần tự; cạnh tranh đo trên PostgreSQL.
+
+### Client
+
+Client giữ cùng khoá cho lần thử lại cùng nội dung trong tab và chỉ nhớ một lần lưu chưa xác nhận. Sửa nội dung rồi
+gửi, hoặc xoá trống ô nhập, là ý định mới với khoá mới. Mỗi yêu cầu chờ tối đa 30 giây; hết hạn chờ hay mất mạng lúc
+lưu thì báo chưa xác nhận được và giữ khoá cho lần bấm lại. Nơi không có `crypto.randomUUID()` (trang mở qua HTTP
+thường) khoá sinh từ `crypto.getRandomValues()`. Không hứa chống lặp xuyên lần đóng tab, client cũ, hoặc lúc còn
+server cũ trong cụm.
+
+Phản hồi đăng nhập thêm `draftScope`: nhãn ổn định theo tenant và user, giống nhau ở mọi phiên của cùng tài khoản. Nó
+không phải bí mật và không dùng cấp quyền, chỉ để client đối chiếu trong RAM. 401 xoá nội dung khỏi biểu mẫu, khôi
+phục sau khi cùng tài khoản đăng nhập lại trong tab. Đăng xuất chủ động, đổi tài khoản, tải lại trang hoặc phản hồi
+đăng nhập thiếu `draftScope` thì bỏ nháp. Không ghi nháp vào storage. Thông báo nằm cạnh biểu mẫu đang hiện (một vùng
+`role="status"` cho khung đăng nhập, một cho khung ghi chú). Dữ liệu demo của mock vẫn là tổng hợp.
+
+### Lùi
+
+`0006` chỉ thêm bảng, nên mã cũ đọc ghi được trên lược đồ mới. Nhưng bản dev chạy `migrate up` trước khi mở server,
+và bộ chạy migration từ chối cơ sở dữ liệu có migration mà ảnh không biết (`corrupted migrations: previously executed
+migration 0006_note_requests is missing`). Vì vậy `deploy rollback` về ảnh có trước `0006` **không khởi động được**
+chừng nào `0006` còn trong DB (`slice.test.ts` ghim hành vi này). Thứ tự lùi qua ranh migration:
+
+1. Hạ client về bản không gửi khoá, hoặc dừng nhận lần lưu mới.
+2. Bằng mã mới, chạy `node src/migrate.ts down` trên cùng `DATABASE_URL`. Bước này xoá `note_requests`: mất lịch sử
+   khoá, ghi chú giữ nguyên, và lần gửi lại của yêu cầu cũ sẽ tạo ghi chú thứ hai.
+3. Sau đó mới `deploy rollback`.
+
+Bản dev chưa có lệnh gói bước 2 và bài `tests_e2e` chưa lùi qua ranh migration (xem Giới hạn đã biết).
