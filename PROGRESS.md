@@ -17,7 +17,7 @@
 1. Cổng ký harden đã xong (3.41.0). Cắt bản: vân tay cây gắn SHA `HEAD` nên squash-merge làm `loop verify --all` hết hiệu lực — chạy lại trên `main` mới trước `release-sign`; `/tmp` là tmpfs 7,9 GB, thư mục `.claude/worktrees` phình (test chép cả cây) làm cổng commit hết chỗ — dọn bằng `xt.py tmp-clean`, gỡ worktree sạch.
 2. CE-07 defer (D-889): T-5511 và T-5425 (D-845) chờ số paired thật, chỉ mở lại khi có quyết định dựng bộ chạy thật.
 3. **Hạn**: `chấp nhận` hết hạn 12-15 và 12-31 đã xử lý (D-860, D-862; AUD-HAR-840/844 gia hạn); 2027-01-20 (7 hàng 🟢); **2027-01-21** (AUD-HAR-927/929, xét lại guard, sandbox Bash opt-in D-331/D-332, AUD-SEC-406/931/943/955/965). Chờ người: T-5275, T-5269/5270 (≥ 2026-12-18), T-5218, T-4007, `XT_STEWARD_TOKEN`, Dependabot security updates (RUNBOOK-PR-STEWARD §1).
-4. Dọn worktree phụ đã merge (chỉ của mình) và `/tmp/xt-*` bằng `xt.py tmp-clean` khi được phép.
+4. Worktree phụ đã dọn hết (2026-12-18); `/tmp/xt-*` dọn bằng `xt.py tmp-clean`.
 5. Treo: thêm `scripts/xt_context` vào `typecheck` (xt.yaml) — cổng đầy đủ >1200 giây (hạn hook) trên 4 CPU, làm ở máy nhiều nhân. Giữ cổng: C901 ≤ 10, `mypy --strict`, coverage dòng + nhánh 100 %, `changelog-check`, trần byte (ADR-0043); `scripts/xt.py` 23.620 dòng, trần 23.626 (mã mới ở mô-đun riêng); không `noqa`/`type: ignore`/pragma; nới trần chỉ bằng ADR.
 
 ## Quyết định
@@ -28,6 +28,6 @@
 - **Vận hành đã học**: trước khi mở PR chạy ba phép blueprint hay làm CI đỏ — `git grep` `BASE-DATA-006` (`fromtimestamp(int(x))` khớp regex, gán biến trước), `BASE-GATE-003` (không `type: ignore`/`noqa` kể cả ở test), `BASE-CFG-003` (biến `XT_*` mới phải có trong README); mô-đun `framework/` không liên kết tới `docs/ops/`. Gộp main bằng `xt_toil.py merge-main` (tự gỡ CHANGELOG hai phía dòng đơn, từ chối DECISIONS) và đóng dấu nhóm bằng `xt_toil.py audit-restamp`. GO-NO-GO sửa bằng Write nguyên tệp (guard chặn Edit), ký bằng một lệnh `release-sign` đơn. Phụ thuộc gián tiếp dính CVE làm `pack-npm-audit` đỏ: ghim bản vá đủ tuổi bằng `overrides`; không `pnpm install` trong cây template. Sổ quyết định chỉ sửa bằng Edit/`loop decide`; lệnh Bash chia nhỏ, `git commit` ở lệnh riêng; chờ việc nền bằng vòng có giới hạn, không `sleep` dài hay `pgrep -f`.
 
 ## Bàn giao phiên
-- 2026-12-18 · SHA cuối trên `main`: `5ddc7f5d` (#1304). Nhánh remote `seeker/jolly-albattani-9157sj` thừa (đã nằm trong #1292), guard chặn xoá: chủ tự `git push origin --delete`. 9 worktree phụ chưa commit ở `.claude/worktrees` (`t5325`, `t5330`, `wf_*`…): xem rồi dọn khi được phép. `loop wait` chỉ 60 lần mỗi vòng.
+- 2026-12-18 · SHA cuối trên `main`: `4d063753` (#1305). Đã gỡ hết worktree phụ và nhánh remote `seeker/*` (chủ duyệt "xoá hết"); bản nháp T-5257 (`deploy halt`) mất, làm lại từ SPEC. `loop wait` chỉ 60 lần mỗi vòng.
 - Cần người quyết: T-5287…T-5290 (perm-check) có giao `executor-deep` không.
 - Cắt bản: cắt bản kèm GO-NO-GO nháp → (tệp ngoài tài liệu như PLAN phải vào trước mốc) → dời mốc quét, điền `subject` → agent ký (`release-sign` đứng một mình) → ghi PROGRESS. Mỗi đợt một PLAN riêng: Gate `release-check` của task cắt bản đã tick làm `verify --all` đợt sau tự khoá. `release-tag.yml` gắn thẻ khi PR ký merge. Container mới: `scripts/dev-task.sh setup`; `release-check` chạy ở worktree chính (nơi có sổ máy), G7 cần `fetch --unshallow --tags`.
