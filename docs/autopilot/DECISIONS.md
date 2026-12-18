@@ -3031,3 +3031,10 @@
 - Chọn: Giữ cách executor chọn: perm sau PROGRESS, chỉ lấy chỗ còn lại; doctor warn, không đổi exit code; PC-03…PC-05 chỉ ở perm-check
 - Lý do (tiêu chí chất lượng cuối): (1) Bảo đảm của ADR-0125 (PROGRESS ưu tiên) thắng một dòng cảnh báo; perm-check và doctor vẫn báo đủ khi gõ tay, và hạ trần Autopilot đổi hợp đồng đã chốt cho mọi dự án. (2) PC-03…PC-05 gọi gh tới 30 giây trong hook chỉ có 20 giây nên không thể ở SessionStart; doctor chuyển FAIL thành error sẽ làm doctor thoát 1 ở mọi dự án đang lệch, đổi hành vi hiện có ngoài phạm vi. Cả hai giữ đường lùi: gỡ nhánh gọi doctor/session-start.sh.
 - Đường lùi: Gỡ nhánh gọi perm-check ở doctor và session-start.sh; giữ lệnh xt.py perm-check
+
+### D-896 · 2026-12-18T17:45:10+00:00 · T-5757: vị trí khối phiên ở SessionStart; lệnh sửa và người sửa của SC-07; nơi đặt hồ sơ riêng; AGENTS.md §8 và mẫu CLAUDE.md còn chữ cũ của LOOP-ORCH-019
+
+- Phương án: (1) Khối phiên sau PROGRESS như perm (D-895); SC-07 gợi loop resolve/unblock nhưng ghi người sửa là H; hồ sơ riêng ở .claude/session-profile.json, vắng thì dùng mẫu; sửa mẫu framework/templates/CLAUDE.md, không tự sửa AGENTS.md · (2) Theo đúng SPEC: khối phiên lên đầu, SC-07 người sửa A, sửa luôn AGENTS.md §8
+- Chọn: Khối phiên sau PROGRESS như perm (D-895); SC-07 gợi loop resolve/unblock nhưng ghi người sửa là H; hồ sơ riêng ở .claude/session-profile.json, vắng thì dùng mẫu; sửa mẫu framework/templates/CLAUDE.md, không tự sửa AGENTS.md
+- Lý do (tiêu chí chất lượng cuối): ADR-0125 giữ PROGRESS ưu tiên nên cả hai khối chỉ lấy chỗ còn lại. loop resolve và unblock theo EXIT_UNBLOCK là việc người đã xem, nên để agent tự gỡ chặn của chính mình là tự nới giám sát: giữ H (tiêu chí 1). Hồ sơ riêng ở .claude/session-profile.json có mẫu dự phòng vì dùng __file__ của mô-đun từng lộ lỗi bộ cài lẫn. AGENTS.md là luật vận hành của chính agent, agent không tự sửa; ghi cho chủ quyết, còn mẫu CLAUDE.md của khung thì đồng bộ vì dự án đích chép nó. Nhiễu cảnh báo L3 khác L4 ở dự án đích là hành vi đúng SPEC, giữ.
+- Đường lùi: Gỡ nhánh gọi session-check ở doctor và session-start.sh; trả LOOP-ORCH-019 về chữ cũ
