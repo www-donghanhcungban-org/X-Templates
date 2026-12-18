@@ -26,9 +26,7 @@
       "r2": "Z → A → canary B: rollback phục vụ A, previous vẫn là Z"
     }
   },
-  "integration": {
-    "T-5258": "trọn vòng adapter giả + khối autonomy của xt_flow"
-  },
+  "integration": {},
   "seed": 5415,
   "tick_minutes": 35,
   "config": {
@@ -901,11 +899,6 @@
     }
   ],
   "gaps": [
-    {
-      "id": "G2",
-      "owner": "T-5258",
-      "summary": "Chưa có trọn vòng tích hợp trên adapter giả ở `research/` và khối `autonomy` của `xt_flow` chưa đọc số can thiệp/lỗi lọt từ sổ. Mô phỏng dừng ở mức mô phỏng: nghiệm thu tích hợp dùng receipt của T-5292 (`origin_receipt`) hoặc chạy lại đúng ca ở SHA đã tích hợp."
-    },
     {
       "id": "G3",
       "owner": "PLAN-l4-canary",
