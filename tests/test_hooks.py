@@ -1134,7 +1134,10 @@ class SessionStartUtf8Test(unittest.TestCase):
         rows = ["===== Quyền (perm-check) ====="] + [f"L{i:03d}" + "x" * 95 for i in range(40)]
         (tmp / "scripts").mkdir()
         printed = "\n".join(rows)
-        (tmp / "scripts" / "xt.py").write_text(f"def main():\n    print({printed!r})\n    return 0\n", encoding="utf-8")
+        (tmp / "scripts" / "xt.py").write_text(  # chỉ `perm-check` in; `session-check` im (khối phiên có test riêng)
+            f"import sys\ndef main():\n    print({printed!r} if 'perm-check' in sys.argv else '')\n    return 0\n",
+            encoding="utf-8",
+        )
         (tmp / "PROGRESS.md").write_text("# PROGRESS\n## Đang làm\n" + "a" * 7500 + "\n", encoding="utf-8")
         ctx = self._session_ctx(tmp)
         self.assertLessEqual(len(ctx), 9800)
@@ -1144,6 +1147,29 @@ class SessionStartUtf8Test(unittest.TestCase):
         self.assertEqual(block, rows[1 : len(block) + 1])  # dòng nguyên vẹn, đúng thứ tự, khối ở cuối
         (tmp / "PROGRESS.md").write_text("# PROGRESS\n## Đang làm\n" + "a" * 9600 + "\n", encoding="utf-8")
         self.assertNotIn("Quyền", self._session_ctx(tmp))  # PROGRESS cắt đúng trần: không còn chỗ → bỏ cả khối
+
+    def test_session_start_session_block_before_perm_in_room_left(self):
+        # T-5757 (SPEC-session-check §2.1): khối Phiên rồi khối Quyền, cả hai sau PROGRESS, chỉ lấy chỗ còn trong 9 800 theo
+        # dòng nguyên vẹn; khối Phiên lấy trước nên khối Quyền chỉ còn phần dư (lệch SPEC "lên đầu" có chủ ý — ADR-0125).
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        sess = ["===== Session check (`x session-check`) ====="] + [f"S{i:03d}" + "s" * 95 for i in range(17)]
+        perm = ["===== Quyền (perm-check) ====="] + [f"P{i:03d}" + "p" * 95 for i in range(8)]
+        (tmp / "scripts").mkdir()
+        (tmp / "scripts" / "xt.py").write_text(
+            "import sys\ndef main():\n"
+            f"    print({chr(10).join(sess)!r} if 'session-check' in sys.argv else {chr(10).join(perm)!r})\n"
+            "    return 0\n",
+            encoding="utf-8",
+        )
+        (tmp / "PROGRESS.md").write_text("# PROGRESS\n## Đang làm\n" + "a" * 7000 + "\n", encoding="utf-8")
+        ctx = self._session_ctx(tmp)
+        self.assertLessEqual(len(ctx), 9800)
+        self.assertIn("a" * 7000, ctx)
+        tail = ctx.split("\n\n" + sess[0] + "\n", 1)[1]
+        self.assertTrue(tail.startswith("\n".join(sess[1:]) + "\n\n" + perm[0] + "\n"))  # khối Phiên đủ, đứng trước
+        kept = tail.split(perm[0] + "\n", 1)[1].split("\n")
+        self.assertTrue(0 < len(kept) < 8, len(kept))  # khối Quyền chỉ còn phần dư
+        self.assertEqual(kept, perm[1 : len(kept) + 1])
 
     def _session_ctx(self, tmp: Path) -> str:
         # AUD-TEST-147: GIT_CEILING_DIRECTORIES chặn git tìm repo ở thư mục cha của TMPDIR (khối Git dài làm ctx chạm trần).
@@ -1172,8 +1198,12 @@ class SessionStartUtf8Test(unittest.TestCase):
         (tmp / ".autopilot" / "state.json").write_text("{}", encoding="utf-8")
         (tmp / "scripts").mkdir()
         lines = ["verdict: continue"] + [f"chờ người: việc {i}" for i in range(12)] + ["checkpoint: ĐẦU " + "x" * 3000]
-        (tmp / "scripts" / "xt.py").write_text(
-            "def main():\n    print(" + repr("\n".join(lines)) + ")\n    return 0\n", encoding="utf-8"
+        (
+            tmp / "scripts" / "xt.py"
+        ).write_text(  # chỉ `loop status` in: khối session-check/perm-check (T-5757) không chép lại
+            "import sys\ndef main():\n    print(" + repr("\n".join(lines)) + " if 'loop' in sys.argv else '')\n"
+            "    return 0\n",
+            encoding="utf-8",
         )
         ctx = self._session_ctx(tmp)
         self.assertIn("verdict: continue", ctx)
@@ -4021,6 +4051,32 @@ class StopAndSessionTest(unittest.TestCase):
         (tmp / ".xtemplates").mkdir()
         (tmp / ".xtemplates" / "scripts").symlink_to(ROOT / "scripts", target_is_directory=True)
         self.assertIn("`python3 .xtemplates/scripts/xt.py perm-check --fix-plan`", ctx("default"))
+
+    def test_session_start_session_check_block(self):
+        # T-5757 (SPEC-session-check §2.1): SessionStart in dòng lệch của session-check (payload ở stdin): WARN trước UNK,
+        # không dòng OK, ≤ 1 800 ký tự; dự án đích trỏ `.xtemplates/scripts/xt.py`. HOME tạm: không đọc ~/.claude thật.
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (tmp / ".claude").mkdir()
+        shutil.copy(ROOT / ".claude" / "settings.json", tmp / ".claude" / "settings.json")
+        (tmp / "scripts").symlink_to(ROOT / "scripts", target_is_directory=True)
+        head = "===== Session check (`python3 scripts/xt.py session-check`) =====\n"
+
+        def ctx(payload: dict) -> str:
+            code, out, _ = run_hook(
+                "session-start.sh", {"hook_event_name": "SessionStart", **payload}, tmp, {"HOME": str(tmp)}
+            )
+            self.assertEqual(code, 0)
+            return json.loads(out)["hookSpecificOutput"]["additionalContext"]
+
+        block = ctx({"permission_mode": "default"}).split(head, 1)[1].split("\n\n", 1)[0]
+        self.assertTrue(block.startswith("SC-03 WARN [H] chế độ default"), block)
+        self.assertIn("SC-01 UNK [H] payload không có model", block)
+        self.assertNotIn(" OK ", block)
+        self.assertLessEqual(len(head) + len(block), 1800)
+        (tmp / "scripts").unlink()
+        (tmp / ".xtemplates").mkdir()
+        (tmp / ".xtemplates" / "scripts").symlink_to(ROOT / "scripts", target_is_directory=True)
+        self.assertIn("`python3 .xtemplates/scripts/xt.py session-check`", ctx({}))
 
     def test_auto_format_noop(self):
         code, out, _ = run_hook("auto-format.sh", {"tool_input": {"file_path": str(ROOT / "README.md")}})

@@ -1,8 +1,10 @@
 # SESSION-SETUP — Agent tự đối chiếu và cấu hình lại phiên
 
 Hướng dẫn cho agent ở đầu phiên. Luật gốc không chép ở đây, chỉ dẫn nguồn. Hợp đồng máy: [SPEC-session-check](../specs/SPEC-session-check.md).
-Giá trị mong đợi nằm ở [`session-profile.json`](../../framework/templates/harness/session-profile.json) (nhà duy nhất). Khi `xt.py session-check`
-chưa có mã (T-5281), làm tay theo §1–§3.
+Giá trị mong đợi nằm ở [`session-profile.json`](../../framework/templates/harness/session-profile.json) (nhà duy nhất); dự án muốn chỉnh thì
+copy thành `.claude/session-profile.json`. Đầu phiên chạy `python3 scripts/xt.py session-check` (dự án đích: `python3 .xtemplates/scripts/xt.py`);
+SessionStart đã in sẵn dòng lệch, `doctor` in SC-05…SC-07. Một kiểm: `session-check --explain SC-NN`; `--strict` cho exit 1 khi có `FAIL`.
+Bảng dưới là cách làm tay khi lệnh vắng (bộ cài cũ).
 
 ## 1. Đối chiếu (3 phút, làm trước việc đầu tiên)
 | Kiểm | Cách xem | Luật |
@@ -12,14 +14,16 @@ chưa có mã (T-5281), làm tay theo §1–§3.
 | Tên phiên | Dòng "Tên phiên" của SessionStart | `LOOP-HARNESS-028`: `<repo> — <nhánh>` |
 | Settings | Đọc `.claude/settings.json` bằng Read | Độ sâu subagent 1, không `defaultMode`, không Agent Teams |
 | `xt.yaml` | Đọc khoá `merge_autonomy` | Khớp hồ sơ |
-| Autopilot lỗi thời | `python3 scripts/xt.py loop status` | Việc chờ vì điều kiện đã hết (vd `/tmp` đầy) → `loop unblock` |
+| Autopilot lỗi thời | `python3 scripts/xt.py loop status` | Việc chờ vì điều kiện đã hết (vd `/tmp` đầy) → người chạy `loop resolve --task <ID>`; cả vòng bị chặn → `loop unblock` |
+| Sandbox | `python3 scripts/xt.py doctor` | Cảnh báo đã chấp nhận ghi ở `accepted[]` của hồ sơ (`{"id": "SC-09", "until": "YYYY-MM-DD"}`); hết hạn thì báo lại |
 
 Không biết thì ghi **chưa biết**, không đoán và không khai "đúng".
 
 ## 2. Ai sửa gì
 | Việc | Agent | Chỉ người |
 |---|---|---|
-| Settings, `xt.yaml`, việc `blocked` lỗi thời | Sửa (§3) | |
+| Settings, `xt.yaml` | Sửa (§3) | |
+| Việc chờ hay cờ chặn lỗi thời (SC-07) | Chỉ báo kèm lệnh; không tự gỡ chặn của mình (D-896) | `loop resolve --task <ID> --reason …`, `loop unblock --reason …` |
 | Tên phiên | Phiên cloud: tool `set_session_title` | CLI: `/rename <tên>` |
 | Model, effort | Không đổi; chỉ báo nếu lệch khuyến nghị | `/model`, `/effort` (tuỳ ý) |
 | Chế độ quyền | | Bộ chọn chế độ, hoặc `claude --permission-mode auto` |

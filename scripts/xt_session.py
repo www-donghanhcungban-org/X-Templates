@@ -1,15 +1,20 @@
-"""SESSION-CHECK lõi chỉ đọc: SC-01…SC-04, SC-06 (SPEC-session-check, D-752, ADR-0172, T-5756).
+"""SESSION-CHECK chỉ đọc: SC-01…SC-07, SC-09 (SPEC-session-check, D-752, ADR-0172, T-5756, T-5757).
 
-Mỗi kiểm là một hàm `scNN(ctx) -> Result` đăng ký ở `CHECKS`; kiểm sau (SC-05, SC-07…SC-09) thêm hàm và một dòng đăng
-ký. Không ghi gì, không gọi lệnh ngoài, không gọi mạng. Payload hook, biến môi trường, tên repo/nhánh và khoá `xt.yaml`
-do bên gọi đưa vào (một nhà đọc `xt.yaml`: `xt.py`). Payload không cho biết → `UNK` kèm cách làm cho biết, không đoán.
-Hồ sơ mong đợi (`session-profile.json`) sai khoá hay sai kiểu → `ProfileError` (lệnh trả exit 2, không in khối đoán mò).
+Mỗi kiểm là một hàm `scNN(ctx) -> Result` đăng ký ở `CHECKS`. Các kiểm không ghi gì, không gọi lệnh ngoài, không gọi
+mạng. Payload hook, biến môi trường, tên repo/nhánh, khoá `xt.yaml`, settings, việc chờ của vòng và cảnh báo sandbox do
+phần nối (`make_ctx`, dùng hàm của `xt.py` — một nhà) đọc rồi đưa vào. Payload không cho biết → `UNK` kèm cách làm cho
+biết, không đoán. Hồ sơ mong đợi (`session-profile.json`) sai khoá hay sai kiểu → `ProfileError` (exit 2, không in khối).
 """
 
 from __future__ import annotations
 
+import datetime
 import json
+import os
 import re
+import shutil
+import sys
+import tempfile
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -32,6 +37,24 @@ ACCEPTED_KEYS = {"id", "reason", "until"}
 MAX_CORE_RULES = 8
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 SUFFIX_RE = re.compile(r"\[[^\]]*\]\Z")  # `claude-opus-5-5[1m]` → bỏ đuôi ngữ cảnh
+SETTINGS_FILES = (".claude/settings.json", ".claude/settings.local.json")  # SC-05, chỉ đọc
+TMP_MIN_FREE = 0.10  # cùng ngưỡng PC-08 (ADR-0171): /tmp còn ≥ 10 % là hết "đầy"
+TMP_RE = re.compile(r"ENOSPC|no space left|(?:/tmp|tmpfs|đĩa|disk)[^.;\n]{0,20}(?:đầy|full)", re.IGNORECASE)
+TOOL_BIN = {"socat": "socat", "bwrap": "bwrap", "bubblewrap": "bwrap", "shellcheck": "shellcheck", "gh": "gh"}
+TOOL_RE = re.compile(r"(?:thiếu|missing|chưa cài|not installed)\W{0,3}(socat|bwrap|bubblewrap|shellcheck|gh)\b", re.I)
+
+
+def tmp_free() -> float | None:
+    """Tỉ lệ còn trống của thư mục tạm; không đọc được → None (SC-07 coi như điều kiện chưa kiểm được)."""
+    try:
+        usage = shutil.disk_usage(tempfile.gettempdir())
+    except OSError:
+        return None
+    return usage.free / usage.total if usage.total else None
+
+
+def today_utc() -> str:
+    return datetime.datetime.now(datetime.UTC).date().isoformat()
 
 
 class ProfileError(ValueError):
@@ -88,6 +111,16 @@ class Ctx:
     repo: str = ""
     branch: str = ""
     xt_yaml: Mapping[str, str] | None = None
+    settings: Mapping[str, Mapping[str, Any]] | None = None  # SC-05: tệp → object; None = chưa đọc/không đọc được
+    settings_error: str = ""
+    waiting: Sequence[tuple[str, str]] | None = (
+        None  # SC-07: (task, lý do); task "" = cờ chặn cả vòng; None = không đọc được
+    )
+    sandbox: Sequence[str] | None = None  # SC-09: cảnh báo sandbox của `doctor`; None = chưa đọc
+    today: str = field(default_factory=today_utc)
+    xt: str = "python3 scripts/xt.py"
+    free_tmp: Callable[[], float | None] = tmp_free
+    which: Callable[[str], str | None] = shutil.which
 
 
 # Hồ sơ và bảng bậc
@@ -335,12 +368,107 @@ def sc06(ctx: Ctx) -> Result:
     return Result("SC-06", WARN, "A", "; ".join(diffs), fix)
 
 
+# SC-05 — settings dự án
+
+
+def _file_gaps(rel: str, obj: Mapping[str, Any], spec: Mapping[str, Any]) -> list[str]:
+    """Khoá cấm (ở gốc hay `permissions`) và biến `env` cấm của một tệp settings."""
+    perms = obj.get("permissions")
+    perms = perms if isinstance(perms, dict) else {}
+    env = obj.get("env")
+    env = env if isinstance(env, dict) else {}
+    gaps = [f"{rel}: có {k}" for k in spec.get("forbid_keys", ()) if k in obj or k in perms]
+    return gaps + [f"{rel}: env có {k}" for k in spec.get("forbid_env", ()) if k in env]
+
+
+def settings_gaps(objs: Mapping[str, Mapping[str, Any]], spec: Mapping[str, Any]) -> tuple[list[str], list[str]]:
+    """(lệch `FAIL`, lệch `WARN`): thiếu hook bắt buộc là `FAIL` (SPEC §2.4); `env` mong đợi (tệp sau đè tệp trước), khoá
+    và biến cấm là `WARN`."""
+    env: dict[str, Any] = {}
+    hooks: set[str] = set()
+    warn: list[str] = []
+    for rel, obj in objs.items():
+        env.update(e if isinstance(e := obj.get("env"), dict) else {})
+        hooks |= set(h) if isinstance(h := obj.get("hooks"), dict) else set()
+        warn += _file_gaps(rel, obj, spec)
+    for key, want in spec["env"].items():
+        if str(env.get(key)) != want:
+            warn.append(f"env {key} = {str(env.get(key, '(vắng)'))[:20]} ≠ {want}")
+    return [f"thiếu hook {h}" for h in spec["required_hooks"] if h not in hooks], warn
+
+
+def sc05(ctx: Ctx) -> Result:
+    if ctx.settings is None:
+        return Result(
+            "SC-05", UNK, "A", ctx.settings_error or "chưa đọc settings", "đọc .claude/settings.json bằng Read"
+        )
+    if not ctx.settings:
+        return Result("SC-05", UNK, "A", "không thấy .claude/settings*.json", "cài harness của khung (install.py)")
+    fail, warn = settings_gaps(ctx.settings, ctx.profile.settings)
+    fix = "Edit .claude/settings.json theo mẫu docs/ops/SESSION-SETUP.md §3, nêu lý do trong commit"
+    if fail or warn:
+        return Result("SC-05", FAIL if fail else WARN, "A", "; ".join(fail + warn)[:300], fix)
+    return Result("SC-05", OK, "A", f"settings khớp hồ sơ ({', '.join(ctx.settings)})")
+
+
+# SC-07 — trạng thái autopilot lỗi thời (việc chờ vì điều kiện máy kiểm được, nay đã hết)
+
+
+def condition_over(reason: str, ctx: Ctx) -> str:
+    """Mô tả điều kiện đã hết khi lý do chờ kiểm máy được và nay sai; còn lại "" (không đoán)."""
+    if TMP_RE.search(reason):
+        free = ctx.free_tmp()
+        return f"thư mục tạm nay còn {free:.0%}" if free is not None and free >= TMP_MIN_FREE else ""
+    tool = TOOL_RE.search(reason)
+    if tool and ctx.which(TOOL_BIN[tool.group(1).lower()]):
+        return f"{tool.group(1)} nay đã có"
+    return ""
+
+
+def reopen_cmd(xt: str, task: str, why: str) -> str:
+    if task:
+        return f'`{xt} loop resolve --task {task[:40]} --reason "{why}"`'
+    return f'`{xt} loop unblock --reason "{why}"`'
+
+
+def sc07(ctx: Ctx) -> Result:
+    """Người sửa `H` (D-896): gỡ việc chờ hay cờ chặn của chính agent là tự nới giám sát; agent chỉ báo kèm lệnh."""
+    if ctx.waiting is None:
+        return Result("SC-07", UNK, "H", "không đọc được .autopilot/state.json", f"`{ctx.xt} loop status`")
+    stale = [(task, why) for task, reason in ctx.waiting if (why := condition_over(reason, ctx))]
+    if not stale:
+        return Result("SC-07", OK, "H", f"{len(ctx.waiting)} việc chờ, không việc nào lỗi thời")
+    shown = "; ".join(f"{task[:40] or 'cả vòng'}: {why}" for task, why in stale)
+    return Result(
+        "SC-07", WARN, "H", f"chờ vì điều kiện đã hết — {shown}", " · ".join(reopen_cmd(ctx.xt, *s) for s in stale)
+    )
+
+
+# SC-09 — sandbox (cảnh báo của `doctor`; chấp nhận có hạn qua `accepted[]` của hồ sơ)
+
+
+def sc09(ctx: Ctx) -> Result:
+    if ctx.sandbox is None:
+        return Result("SC-09", UNK, "H", "chưa đọc cảnh báo sandbox của doctor", f"`{ctx.xt} doctor`")
+    if not ctx.sandbox:
+        return Result("SC-09", OK, "H", "doctor không cảnh báo sandbox")
+    until = max((a["until"] for a in ctx.profile.accepted if a["id"] == "SC-09"), default="")
+    if until >= ctx.today:
+        return Result("SC-09", OK, "H", f"cảnh báo sandbox đã chấp nhận đến {until}")
+    fix = "chủ bật sandbox (docs/ops/SESSION-SETUP.md §5) hoặc gia hạn accepted[] của hồ sơ kèm D-NNN"
+    head = f"chấp nhận hết hạn {until}: " if until else ""
+    return Result("SC-09", WARN, "H", (head + ctx.sandbox[0].split(" — ")[0])[:200], fix)
+
+
 CHECKS: dict[str, Callable[[Ctx], Result]] = {
     "SC-01": sc01,
     "SC-02": sc02,
     "SC-03": sc03,
     "SC-04": sc04,
+    "SC-05": sc05,
     "SC-06": sc06,
+    "SC-07": sc07,
+    "SC-09": sc09,
 }
 
 EXPLAIN: dict[str, str] = {
@@ -348,7 +476,10 @@ EXPLAIN: dict[str, str] = {
     "SC-02": "Đọc payload.effort.level hoặc $CLAUDE_EFFORT; vượt main.effort_max → WARN. Ai sửa: người (`/effort`).",
     "SC-03": "Đọc payload.permission_mode; ngoài main.permission_modes → WARN. Ai sửa: người (Shift+Tab, bộ chọn).",
     "SC-04": "So payload.session_title với name_pattern (LOOP-HARNESS-028). Ai sửa: agent ở cloud, người ở CLI (`/rename`).",
+    "SC-05": "Đọc .claude/settings*.json: env, khoá/biến cấm → WARN; thiếu hook bắt buộc → FAIL. Ai sửa: agent (Edit).",
     "SC-06": "So khoá xt.yaml với xt_yaml của hồ sơ. Ai sửa: agent (Edit; đổi merge_autonomy kèm D-NNN).",
+    "SC-07": "Việc chờ (deferred, cờ chặn) vì /tmp đầy hay thiếu công cụ mà nay hết → WARN. Ai sửa: người (loop resolve/unblock).",
+    "SC-09": "Cảnh báo sandbox của doctor: accepted[] còn hạn → OK kèm hạn; hết hạn hay chưa chấp nhận → WARN. Ai sửa: người.",
 }
 
 
@@ -372,3 +503,176 @@ def render(results: Sequence[Result], budget: int = BUDGET) -> str:
 def exit_code(results: Sequence[Result], strict: bool) -> int:
     """0 kể cả khi lệch; 1 khi `strict` và có `FAIL` (SPEC §2.1). Hồ sơ sai (exit 2) do bên gọi bắt `ProfileError`."""
     return 1 if strict and any(r.level == FAIL for r in results) else 0
+
+
+# Nối vào `xt.py session-check`, `doctor` và SessionStart (T-5757, SPEC §2.1). Một nhà: mọi đường gọi qua `make_ctx`;
+# mọi dữ kiện đọc bằng hàm của `xt.py` (`core`). Đường lùi: gỡ "xt_session" khỏi `doctor` và khối session của hook.
+
+PROFILE_OWN = ".claude/session-profile.json"  # hồ sơ riêng của dự án (copy từ mẫu rồi chỉnh); vắng → mẫu của khung
+PROFILE_TEMPLATE = ("framework", "templates", "harness", "session-profile.json")
+DOCTOR_IDS = ("SC-05", "SC-06", "SC-07")  # không cần payload; SC-09 là chính cảnh báo sandbox doctor đã in
+PAYLOAD_MAX = 1 << 16
+SEVERITY = {FAIL: 0, WARN: 1, UNK: 2}
+
+
+def profile_path(core: Any, base: Path) -> Path:
+    """Hồ sơ riêng của dự án, vắng thì mẫu cạnh thư mục script của `xt.py` đang chạy (`core.SCRIPT_DIR`, không dùng
+    `__file__` của mô-đun: bản đã nạp có thể là của bộ cài khác trong cùng tiến trình)."""
+    own = base / PROFILE_OWN
+    return own if own.is_file() else Path(core.SCRIPT_DIR).parent.joinpath(*PROFILE_TEMPLATE)
+
+
+def load_profile(core: Any, base: Path) -> tuple[Profile, TierTable | None]:
+    """Hồ sơ đã kiểm và bảng bậc của khung (bảng không đọc được → None, SC-01 `UNK`)."""
+    try:
+        doc = json.loads(xt_tiers.table_path(Path(core.SCRIPT_DIR)).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError):
+        doc = None
+    tiers = tier_table(doc)
+    return parse_profile(read_json(profile_path(core, base)), tiers), tiers
+
+
+def read_settings(base: Path) -> tuple[dict[str, dict[str, Any]] | None, str]:
+    """Các tệp settings dự án có mặt; một tệp không đọc/không phân tích được → (None, lý do)."""
+    objs: dict[str, dict[str, Any]] = {}
+    for rel in SETTINGS_FILES:
+        path = base / rel
+        if not path.is_file():
+            continue
+        try:
+            obj = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, ValueError) as exc:
+            return None, f"{rel}: không đọc được ({type(exc).__name__})"
+        if not isinstance(obj, dict):
+            return None, f"{rel}: không phải object JSON"
+        objs[rel] = obj
+    return objs, ""
+
+
+def waiting_of(st: Mapping[str, Any]) -> list[tuple[str, str]]:
+    """Việc chờ người của state (`loop defer`) và cờ chặn cả vòng (`loop block`), kèm lý do."""
+    deferred = st.get("deferred")
+    rows = [
+        (str(task), str(item.get("reason") or "") if isinstance(item, dict) else "")
+        for task, item in (deferred.items() if isinstance(deferred, dict) else ())
+    ]
+    return rows + ([("", str(st.get("blocked_reason") or ""))] if st.get("blocked") else [])
+
+
+def read_waiting(core: Any, base: Path) -> list[tuple[str, str]] | None:
+    """Như `loop status` (cùng `read_state`): chưa có vòng → []; tệp có mà không đọc được → None (SC-07 `UNK`)."""
+    st = core.read_state(base)
+    if st is None:
+        return None if (core.state_dir(base) / "state.json").exists() else []
+    return waiting_of(st)
+
+
+def git_names(core: Any, base: Path) -> tuple[str, str]:
+    """(repo, nhánh) như dòng tên phiên của `session-start.sh`: đuôi URL `origin` bỏ `.git`, vắng thì tên thư mục."""
+    branch = core._git(base, "branch", "--show-current").stdout.strip()
+    url = core._git(base, "remote", "get-url", "origin").stdout.strip()
+    repo = re.split(r"[/:]", re.sub(r"\.git$", "", url.rstrip("/")))[-1] if url else base.name
+    return repo, branch
+
+
+def make_ctx(
+    core: Any, base: Path, payload: Mapping[str, Any] | None = None, env: Mapping[str, str] | None = None
+) -> Ctx:
+    """Ctx đủ dữ kiện cho mọi kiểm; hồ sơ sai → `ProfileError`."""
+    profile, tiers = load_profile(core, base)
+    settings, settings_error = read_settings(base)
+    repo, branch = git_names(core, base)
+    return Ctx(
+        profile=profile,
+        tiers=tiers,
+        payload=payload or {},
+        env=dict(os.environ) if env is None else env,
+        repo=repo,
+        branch=branch,
+        xt_yaml=core._xt_keys(base) if (base / "xt.yaml").is_file() else None,
+        settings=settings,
+        settings_error=settings_error,
+        waiting=read_waiting(core, base),
+        sandbox=[str(f.msg) for f in core._doctor_sandbox(base)],
+        xt=core.xt_cmd(base),
+    )
+
+
+def doctor(runtime: Any, base: Path) -> list[Any]:
+    """`doctor`: SC-05, SC-06, SC-07 (không cần payload); chỉ dòng lệch, mức `warn` — không đổi exit của doctor (D-895).
+    Bộ cài thiếu cả hồ sơ riêng lẫn mẫu → bỏ qua (cài dở không làm doctor báo sai, như AUD-HAR-736)."""
+    if not profile_path(runtime, base).is_file():
+        return []
+    try:
+        ctx = make_ctx(runtime, base, env={})
+    except ProfileError as exc:
+        return [runtime.Finding("session", "warn", f"session-profile.json sai: {exc}")]
+    results = [CHECKS[i](ctx) for i in DOCTOR_IDS]
+    return [runtime.Finding("session", "warn", r.line()) for r in results if r.level != OK]
+
+
+def read_payload(stream: Any) -> dict[str, Any]:
+    """Payload JSON của hook; rỗng, hỏng hay không phải object → {} (các kiểm theo payload thành `UNK`)."""
+    try:
+        obj = json.loads(stream.read(PAYLOAD_MAX) or "{}")
+    except (OSError, UnicodeDecodeError, ValueError):
+        return {}
+    return obj if isinstance(obj, dict) else {}
+
+
+def hook_text(results: Sequence[Result], xt: str) -> str:
+    """Khối SessionStart: chỉ dòng lệch (`FAIL`, `WARN` rồi `UNK`), ≤ `BUDGET` ký tự theo dòng nguyên; không lệch → ""."""
+    rows = [r.line() for r in sorted((r for r in results if r.level != OK), key=lambda r: SEVERITY[r.level])]
+    keep = [f"===== Session check (`{xt} session-check`) ====="]
+    for row in rows:
+        if len("\n".join([*keep, row])) > BUDGET:
+            break
+        keep.append(row)
+    return "\n".join(keep) if len(keep) > 1 else ""
+
+
+def explain(sc: str) -> int:
+    if sc not in EXPLAIN:
+        print(f"✗ ID lạ: {sc[:40]} (có {', '.join(EXPLAIN)})", file=sys.stderr)
+        return 2
+    print(f"{sc}: {EXPLAIN[sc]}")
+    return 0
+
+
+def payload_of(args: Any) -> dict[str, Any] | None:
+    """Payload: stdin khi `--hook`, tệp `--payload`, còn lại {} (biến môi trường bù effort); tệp không mở được → None."""
+    if args.hook:
+        return read_payload(sys.stdin)
+    if not args.payload:
+        return {}
+    try:
+        with open(args.payload, encoding="utf-8") as stream:
+            return read_payload(stream)
+    except OSError as exc:
+        print(f"✗ --payload: không mở được ({type(exc).__name__})", file=sys.stderr)
+        return None
+
+
+def command(core: Any, args: Any) -> int:
+    """`xt.py session-check`: 0 (mặc định luôn) · 1 có `FAIL` khi `--strict` · 2 hồ sơ sai, payload không mở được hay
+    `--explain` ID lạ. `--hook`: luôn 0, lỗi thì không in gì (fail-open)."""
+    if args.explain is not None:
+        return explain(args.explain)
+    payload = payload_of(args)
+    if payload is None:
+        return 2
+    try:
+        ctx = make_ctx(core, core.project_dir(), payload)
+    except ProfileError as exc:
+        print(f"✗ {exc}", file=sys.stderr)
+        return 0 if args.hook else 2
+    results = run_all(ctx)
+    if args.hook:
+        print(hook_text(results, ctx.xt), end="")
+        return 0
+    if args.json:
+        unk = sum(r.level == UNK for r in results)  # đo tần suất `UNK` (SPEC §5, LOOP-ORCH-020)
+        print(json.dumps({"results": [r.as_dict() for r in results], "unk": unk}, ensure_ascii=False))
+    else:
+        print(render(results))
+    return exit_code(results, args.strict)

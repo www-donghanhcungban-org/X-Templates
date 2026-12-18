@@ -365,9 +365,11 @@ class DoctorFixTest(DoctorCase):
         self.assertNotIn("sửa được", out)
         self.assertIn("🔧 đã sửa: tạo CLAUDE.md từ mẫu khung", out)
         self.assertIn("🔧 đã sửa: thêm `.autopilot/` vào .gitignore", out)
-        # cảnh báo thứ 4: `merge_actor: steward` mà bản cài không có workflow pr-steward (ADR-0130)
-        self.assertIn("✗ Chưa sẵn sàng cho autopilot: 2 lỗi · 4 cảnh báo · 3 đã sửa", out)
+        # cảnh báo thứ 4: `merge_actor: steward` mà bản cài không có workflow pr-steward (ADR-0130); thứ 5: SC-06 của
+        # session-check (T-5757) — xt.yaml mẫu L3 khác hồ sơ mẫu L4, chỉ cảnh báo, không thêm lỗi
+        self.assertIn("✗ Chưa sẵn sàng cho autopilot: 2 lỗi · 5 cảnh báo · 3 đã sửa", out)
         self.assertIn("[merge] merge_actor: steward nhưng không có workflow", out)
+        self.assertIn("⚠ [session] SC-06 WARN [A] merge_autonomy: L3 ≠ L4", out)
         self.assertIn("_lib.sh nhưng file không có", out)
         self.assertIn("guard.py lỗi cú pháp", out)
         self.assertIn(".autopilot/\n", (self.base / ".gitignore").read_text(encoding="utf-8"))
