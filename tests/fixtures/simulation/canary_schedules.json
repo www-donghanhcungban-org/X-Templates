@@ -4,7 +4,7 @@
     "DE-I07",
     "DE-I10"
   ],
-  "owner": "PLAN-l4-canary (T-5257, T-5258)",
+  "owner": "PLAN-l4-canary (T-5258)",
   "origin_receipt": {
     "task": "T-5292",
     "cmd": "python3 -m unittest tests.test_deploy_canary tests.test_deploy_prod tests.test_deploy_run tests.test_deploy_receipt tests.test_flow tests.test_docs_budget",
@@ -27,7 +27,6 @@
     }
   },
   "integration": {
-    "T-5257": "deploy halt (kill switch, halted/halt_failed)",
     "T-5258": "trọn vòng adapter giả + khối autonomy của xt_flow"
   },
   "seed": 5415,
@@ -362,7 +361,8 @@
       "metrics:bad": 1,
       "revoke": 1,
       "autonomy": 1,
-      "retune": 1
+      "retune": 1,
+      "halt": 2
     }
   },
   "scenarios": [
@@ -786,14 +786,121 @@
         "shift:100": 1,
         "rollback": 1
       }
+    },
+    {
+      "name": "halt_stops_canary",
+      "origin": "r1b",
+      "events": [
+        "run",
+        "halt",
+        "halt",
+        "run"
+      ],
+      "trace": [
+        "canary",
+        "halted",
+        "refused",
+        "canary"
+      ],
+      "effects": {
+        "install": 2,
+        "shift:10": 2,
+        "rollback": 1
+      }
+    },
+    {
+      "name": "halt_after_revoke",
+      "origin": "r2",
+      "events": [
+        "run",
+        "revoke",
+        "rollback",
+        "halt"
+      ],
+      "trace": [
+        "canary",
+        "revoked",
+        "refused",
+        "halted"
+      ],
+      "effects": {
+        "install": 1,
+        "shift:10": 1,
+        "rollback": 1
+      }
+    },
+    {
+      "name": "halt_failed_visible",
+      "origin": "r1b",
+      "events": [
+        "run",
+        "fail:rollback",
+        "halt",
+        "halt",
+        "rollback"
+      ],
+      "trace": [
+        "canary",
+        "armed",
+        "halt_failed",
+        "refused",
+        "rolled_back"
+      ],
+      "effects": {
+        "install": 1,
+        "shift:10": 1,
+        "rollback": 1
+      }
+    },
+    {
+      "name": "halt_without_canary",
+      "origin": "r2",
+      "events": [
+        "halt",
+        "run",
+        "tick",
+        "gate",
+        "halt"
+      ],
+      "trace": [
+        "refused",
+        "canary",
+        "35",
+        "promoted",
+        "refused"
+      ],
+      "effects": {
+        "install": 1,
+        "shift:10": 1,
+        "shift:100": 1
+      }
+    },
+    {
+      "name": "halt_after_full_shift",
+      "origin": "r1b",
+      "events": [
+        "run",
+        "tick",
+        "crash:smoke",
+        "gate",
+        "halt"
+      ],
+      "trace": [
+        "canary",
+        "35",
+        "armed",
+        "crash",
+        "halted"
+      ],
+      "effects": {
+        "install": 1,
+        "shift:10": 1,
+        "shift:100": 1,
+        "rollback": 1
+      }
     }
   ],
   "gaps": [
-    {
-      "id": "G1",
-      "owner": "T-5257",
-      "summary": "`deploy halt` còn stub (`xt_deploy.cmd_halt` exit 2): trạng thái `halted`/`halt_failed` không tới được, nên mô phỏng không có sự kiện halt. Khi quyền production bị thu giữa canary, đường lùi duy nhất (`deploy rollback`) cũng bị từ chối — chưa có kill switch không cần quyền (SPEC-l4-canary §2.5)."
-    },
     {
       "id": "G2",
       "owner": "T-5258",
@@ -853,43 +960,47 @@
     "random": {
       "steps": 3840,
       "labels": {
-        "autonomy": 95,
-        "crash": 308,
-        "fail": 345,
-        "gate=crash": 8,
-        "gate=hold": 2,
-        "gate=promoted": 5,
-        "gate=refused": 474,
+        "autonomy": 99,
+        "crash": 282,
+        "fail": 324,
+        "gate=crash": 6,
+        "gate=hold": 3,
+        "gate=promoted": 4,
+        "gate=refused": 454,
         "gate=rollback_failed": 7,
-        "gate=rolled_back:expired": 5,
-        "gate=rolled_back:shift_failed": 1,
-        "gate=rolled_back:slo_error": 1,
-        "gate=rolled_back:slo_p95": 2,
+        "gate=rolled_back:expired": 4,
+        "gate=rolled_back:slo_error": 2,
         "gate=rolled_back:smoke_failed": 1,
-        "gate=rolled_back:unknown_metrics": 5,
-        "gate=wait": 102,
-        "lost": 100,
-        "metrics": 927,
-        "retune": 98,
-        "revoke": 88,
-        "rollback=crash": 29,
-        "rollback=refused": 74,
-        "rollback=rollback_failed": 17,
-        "rollback=rolled_back": 76,
-        "run=canary": 122,
-        "run=crash": 51,
-        "run=refused": 321,
-        "run=rollback_failed": 14,
-        "run=rolled_back": 48,
-        "tick": 514
+        "gate=rolled_back:unknown_metrics": 2,
+        "gate=wait": 93,
+        "halt=crash": 8,
+        "halt=halt_failed": 9,
+        "halt=halted": 34,
+        "halt=refused": 134,
+        "lost": 87,
+        "metrics": 883,
+        "retune": 81,
+        "revoke": 100,
+        "rollback=crash": 18,
+        "rollback=refused": 82,
+        "rollback=rollback_failed": 23,
+        "rollback=rolled_back": 66,
+        "run=canary": 142,
+        "run=crash": 42,
+        "run=refused": 303,
+        "run=rollback_failed": 5,
+        "run=rolled_back": 47,
+        "tick": 495
       },
       "effects": {
-        "install": 209,
-        "rollback": 191,
-        "shift:10": 145,
-        "shift:100": 9
+        "install": 223,
+        "rollback": 204,
+        "shift:10": 169,
+        "shift:100": 7
       },
-      "violations": {}
+      "violations": {
+        "traffic_leak": 1
+      }
     }
   }
 }

@@ -3,10 +3,10 @@
 Một môi trường `prod`, bốn bản (Z, A, B, C), adapter giả trong tiến trình (không subprocess, không mạng: `DevPreview.run`
 được thay bằng đích giả giữ `live`/`side`/`weight` và đếm tác động), đồng hồ giả theo phút (không đọc đồng hồ thật, không
 sleep), quyền production giả (bật/thu). Mỗi bước chạy transition THẬT (`xt._dev_execute` cho `deploy run`/`deploy rollback`,
-`xt_deploy.canary_gate` cho `deploy canary`) trên sổ thật trong thư mục tạm, rồi so với oracle độc lập ở test này (đáp án
+`xt_deploy.canary_gate` cho `deploy canary`, `xt_deploy.canary_halt` cho `deploy halt`) trên sổ thật trong thư mục tạm, rồi so với oracle độc lập ở test này (đáp án
 viết từ SPEC-l4-canary §2.3–§2.6 trên mô hình riêng, không đọc sổ thật) và kiểm bất biến giữa sổ và đích giả.
 Điểm xuất phát là hai ca của receipt T-5292 (R1b, R2 — `origin_receipt` của fixture), dựng bằng đường deploy thường thật.
-Phần tích hợp chưa có (T-5257 halt, T-5258 trọn vòng) dừng ở mức mô phỏng, ghi ở `gaps`.
+Phần tích hợp chưa có (T-5258 trọn vòng) dừng ở mức mô phỏng, ghi ở `gaps`; kill switch (T-5257, làm ở T-5750) đã nối.
 Sinh lại phần sinh của fixture: `python3 tests/test_deploy_simulation.py --write-fixture`."""
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ HEAD: Final = "5415" * 10
 ENV: Final = "prod"
 ART: Final = "dist/app.tgz"
 LETTERS: Final = ("Z", "A", "B", "C")
-COMMANDS: Final = ("run", "gate", "rollback")
+COMMANDS: Final = ("run", "gate", "rollback", "halt")
 TIMEOUT: Final = 60
 WALK_TRIES: Final = 8
 State = dict[str, Any]
@@ -261,6 +261,12 @@ class Harness:
             (xt, "guard_blocks", lambda cmds, *_a, **_k: [""] * len(cmds)),
             (xd, "approve_candidate", lambda *_a: None),
             (xd, "clean_adapter_checkout", lambda *_a: self.checkout),
+            (
+                xd,
+                "_halt_source",
+                lambda *_a: HEAD,
+            ),  # kill switch: không grant, không remote (§2.5) — thu quyền không chặn
+            (xt, "agent_session", lambda: False),
             (xd, "datetime", clock_module(st["clock"])),
         ]
 
@@ -288,6 +294,9 @@ class Harness:
     def _execute(self, kind: str, config: dict[str, str]) -> str:
         if kind == "gate":
             return gate_label(xd.canary_gate(xt, self.base, self.state, TIMEOUT, ENV, config))
+        if kind == "halt":
+            run = {"base": self.base, "state": self.state, "timeout": TIMEOUT, "env": ENV}
+            return str(xd.canary_halt(xt, run, config)[1]["state"])
         receipt, _ = xt._dev_execute(self.base, self.state, TIMEOUT, kind == "rollback", ENV, config)
         return {"deployed": "canary"}.get(receipt["result"], receipt["result"])
 
@@ -460,7 +469,7 @@ class Oracle:
         m = self.m
         if self.st["revoked"]:
             return "refused"
-        canary = self.running()
+        canary = m["canary"] is not None and m["canary"]["state"] in ("canary", "halt_failed")  # `CANARY_OPEN`
         if canary:
             c = m["canary"]
             target, after = m["current"] or m["previous"], m["previous"] if m["current"] else None
@@ -482,6 +491,25 @@ class Oracle:
                 "served": False,
             }
         return "rolled_back"
+
+    # `deploy halt` (§2.5, S-811/S-812): không cần quyền; chỉ khi đang canary; lùi như rollback khi đang canary
+    def o_halt(self) -> str:
+        m = self.m
+        if not self.running():
+            return "refused"
+        c = m["canary"]
+        target, after = m["current"] or m["previous"], m["previous"] if m["current"] else None
+        if target is None:
+            return "refused"
+        self.mark(target)
+        ok = self.restore("canary", 100 if c["served"] else c["percent"])
+        if ok:
+            m.update(current=target, previous=after, unknown=False)
+        else:
+            m["blocked"] = True  # `halt_failed`: bế tắc thật như lùi hỏng
+        state = "halted" if ok else "halt_failed"
+        m["canary"] = {**c, "state": state, "reason": None, "decided": self.st["clock"], "served": False}
+        return state
 
 
 # --------------------------------------------------------------------------------------------- mô phỏng
@@ -536,7 +564,7 @@ def violations(st: State, label: str) -> list[str]:
     """Bất biến DE-I07/DE-I10 sau mỗi bước."""
     view = project(st)
     out = traffic(view, st["world"])
-    if label == "rollback_failed" and not (st["blocked"] and view["unknown"]):
+    if label in ("rollback_failed", "halt_failed") and not (st["blocked"] and view["unknown"]):
         out.append("silent_rollback_failure")  # lùi hỏng phải hiện: sổ chưa rõ + blocked
     evidence = "metrics - -" in st["calls"] and st["metrics"] == "good" and st["autonomy"] == "L4"
     if label == "promoted" and not evidence:
@@ -921,6 +949,14 @@ class DisplayTest(SimTestBase):
         self.assertIn(f"{ENV}: rollback_failed — ", text)
         self.assertNotIn("chưa thăng cấp", text)
 
+    def test_halt_failure_exits_1_and_prints_it(self) -> None:
+        # S-812 qua CLI: `rollback_prod` exit 1 → `halt_failed`, exit 1, blocked; quyền đã thu không đổi kết quả.
+        st = self.armed(["run", "revoke"])
+        code, text = self.cli(st, lambda a: xd.cmd_halt(xt, a), types.SimpleNamespace(env=ENV))
+        self.assertEqual(code, 1, text)
+        self.assertIn(f"{ENV}: halt_failed (by human) — chưa xác nhận được bản đang phục vụ", text)
+        self.assertTrue(st["blocked"])
+
 
 class ExplorationTest(SimTestBase):
     def assert_known(self, tally: Tally) -> None:
@@ -955,6 +991,9 @@ class ExplorationTest(SimTestBase):
             "rollback=rolled_back",
             "rollback=rollback_failed",
             "rollback=refused",
+            "halt=halted",
+            "halt=halt_failed",
+            "halt=refused",
         }
         scenarios = {label(f"{e}={t}") for sc in FIX["scenarios"] for e, t in zip(sc["events"], sc["trace"])}
         reached = set(tally.labels) | set(FIX["counts"]["exhaustive"]["labels"]) | scenarios
@@ -986,21 +1025,23 @@ class GapTest(unittest.TestCase):
 
     def test_gaps_have_owners(self) -> None:
         gaps = FIX["gaps"]
-        self.assertEqual([g["id"] for g in gaps], ["G1", "G2", "G3", "G4", "G5"])
-        self.assertEqual({g["owner"] for g in gaps}, {"T-5257", "T-5258", "PLAN-l4-canary"})
+        self.assertEqual([g["id"] for g in gaps], ["G2", "G3", "G4", "G5"])  # G1 (halt) đóng ở T-5750
+        self.assertEqual({g["owner"] for g in gaps}, {"T-5258", "PLAN-l4-canary"})
 
     def test_integration_tasks_are_still_open(self) -> None:
         plan = (ROOT / "docs/autopilot/PLAN-l4-canary-2026-12-03.md").read_text(encoding="utf-8")
+        self.assertIn("- [x] `T-5257`", plan)  # halt đã nối vào mô phỏng (G1 đóng)
+        self.assertEqual(list(FIX["integration"]), ["T-5258"])
         for task in FIX["integration"]:
             with self.subTest(task=task):
                 self.assertIn(f"- [ ] `{task}`", plan)
 
-    def test_halt_is_still_a_stub(self) -> None:
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err):
-            code = xd.cmd_halt(xt, types.SimpleNamespace(env=ENV))
-        self.assertEqual(code, 2)
-        self.assertIn("T-5257", err.getvalue())
+    def test_halt_is_wired_into_the_simulation(self) -> None:
+        """G1 đóng: `deploy halt` là transition thật của mô phỏng; thu quyền production không chặn được kill switch."""
+        self.assertIn("halt", COMMANDS)
+        self.assertIn("halt", FIX["random"]["weights"])
+        sc = next(s for s in FIX["scenarios"] if s["name"] == "halt_after_revoke")
+        self.assertEqual(sc["trace"][-2:], ["refused", "halted"])  # rollback cần quyền, halt thì không
 
     def test_metrics_contract_has_no_control(self) -> None:
         self.assertNotIn("control", xd._METRICS_SHAPE)
