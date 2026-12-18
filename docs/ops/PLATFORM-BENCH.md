@@ -18,7 +18,7 @@ Số byte UTF-8 đầu vào của hai tệp / đầu ra trích cho một tác v�
 | web-app · save retry | 922549 / 2532 | 941451 / 2502 | 940084 / 2482 |
 | mobile-app · mobile | 796373 / 1641 | 812238 / 1641 | 811152 / 1643 |
 | desktop-app · desktop | 795418 / 1421 | 811283 / 1421 | 810197 / 1422 |
-| api-service · retry | 771414 / 1335 | 787035 / 1325 | 785911 / 1315 |
+| api-service · retry | 771421 / 1335 | 787042 / 1325 | 785918 / 1315 |
 
 Tên tệp và số dòng ảnh hưởng kích thước đầu ra. Không suy ra số token đã đọc hoặc mức tiết kiệm tiền.
 
