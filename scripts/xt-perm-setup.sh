@@ -238,7 +238,7 @@ if command -v gh >/dev/null 2>&1; then
   fi
 else
   step "GitHub"
-  say "  thiếu gh (https://cli.github.com): bỏ các bước scope, ruleset, secret"
+  say "  thiếu gh (cài GitHub CLI rồi chạy lại): bỏ các bước scope, ruleset, secret"
   failed=1
 fi
 print_automode_sample
