@@ -1,13 +1,14 @@
-"""PERM-CHECK lõi chỉ đọc: PC-01…PC-05, PC-08 (SPEC-perm-check, D-754, ADR-0171, T-5752).
+"""PERM-CHECK lõi chỉ đọc: PC-01…PC-09 (SPEC-perm-check, D-754, ADR-0171, T-5752, T-5753).
 
-Mỗi kiểm là một hàm `pcNN(ctx) -> Result` đăng ký ở `CHECKS`; kiểm sau (PC-06, PC-07, PC-09) thêm hàm và một dòng đăng
-ký. Không ghi gì, không đổi quyền: mọi lệnh ngoài đi qua MỘT hàm `Ctx.run` (mặc định `run_cmd`, test thay bằng giả).
-Không đọc được nguồn → `UNK` kèm cách làm cho biết, không đoán và không tìm đường khác (`LOOP-STOP-025`). Mức tự chủ và
-`merge_actor` do bên gọi đọc từ `xt.yaml` (một nhà: `xt.py`) rồi truyền vào.
+Mỗi kiểm là một hàm `pcNN(ctx) -> Result` đăng ký ở `CHECKS`. Không ghi gì, không đổi quyền: mọi lệnh ngoài đi qua MỘT
+hàm `Ctx.run` (mặc định `run_cmd`, test thay bằng giả). Không đọc được nguồn → `UNK` kèm cách làm cho biết, không đoán
+và không tìm đường khác (`LOOP-STOP-025`). Mức tự chủ, `merge_actor`, khoá `xt.yaml` và mô-đun lõi (`xt`) do bên gọi đọc
+rồi truyền vào (một nhà: `xt.py`).
 """
 
 from __future__ import annotations
 
+import datetime
 import json
 import os
 import shutil
@@ -21,6 +22,8 @@ from pathlib import Path
 from typing import Any
 
 import xt_automode
+import xt_denials
+import xt_deploy
 import xt_merge_actor
 
 OK, WARN, UNK, FAIL = "OK", "WARN", "UNK", "FAIL"
@@ -45,6 +48,12 @@ TMP_MIN_FREE = 0.10
 PY_MIN = (3, 13)
 SANDBOX_TOOLS = ("socat", "bwrap")
 FIX_REFRESH = "gh auth refresh -s repo,workflow"
+PLAN = "docs/autopilot/PLAN.md"
+DENIAL_WINDOW = datetime.timedelta(hours=24)
+DENIAL_FIX = (
+    "chủ xem `/permissions` → Recently blocked, `claude auto-mode config`, RUNBOOK-AUTO-MODE §3; "
+    "agent `loop defer`/`loop block`, không đổi cách gọi cho cùng hiệu ứng"
+)
 
 
 @dataclass(frozen=True)
@@ -88,6 +97,10 @@ def run_cmd(argv: Sequence[str]) -> Run:
     return Run(p.returncode, p.stdout, p.stderr)
 
 
+def utc_now() -> datetime.datetime:
+    return datetime.datetime.now(datetime.UTC)
+
+
 @dataclass
 class Ctx:
     """Dữ kiện đầu vào: gốc repo, payload hook, mức tự chủ (0–4) và `merge_actor` đã đọc từ xt.yaml."""
@@ -102,6 +115,10 @@ class Ctx:
     platform: str = sys.platform
     which: Callable[[str], str | None] = shutil.which
     repo_info: tuple[str, str, str] | None = None  # (slug, nhánh mặc định, lý do lỗi) — đọc một lần
+    config: Mapping[str, str] | None = None  # khoá xt.yaml (PC-06); None → PC-06 `UNK`
+    core: xt_deploy.Core | None = None  # mô-đun `xt` (luật canary/grant một nhà); None → PC-06 `UNK`
+    clock: Callable[[], datetime.datetime] = utc_now
+    user_settings: Path = field(default_factory=lambda: Path.home() / ".claude" / "settings.json")  # PC-09, chỉ đọc
 
 
 def first_line(text: str) -> str:
@@ -464,13 +481,130 @@ def pc08(ctx: Ctx) -> Result:
     return merge("PC-08", "A+H", [tmp_part(ctx), python_part(ctx), sandbox_part(ctx)])
 
 
+# PC-06 — canary L4 (cùng luật với `deploy run`: một nhà là `xt_deploy.canary_config`)
+
+
+def canary_names(config: Mapping[str, str]) -> list[str]:
+    raw = config.get("canary_envs", "").strip()
+    return [] if raw in (*xt_deploy._NULL_MARKERS, "[]") else raw.split()
+
+
+def grant_part(ctx: Ctx, core: xt_deploy.Core, names: Sequence[str]) -> Part:
+    """Mỗi env của `canary_envs` cần `- grant: deploy | env=<E>` ở Ủy quyền production của PLAN.md (LOOP-STOP-026)."""
+    path = ctx.base / PLAN
+    try:
+        text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    except (OSError, UnicodeDecodeError) as exc:
+        return (UNK, f"{PLAN}: không đọc được ({type(exc).__name__})", f"mở {PLAN} xem mục Ủy quyền production")
+    grants = core.parse_grants(text)
+    missing = [env for env in names if core.grant_violations(grants, "deploy", {"env": env})]
+    if missing:
+        lines = "; ".join(f"`- grant: deploy | env={env}`" for env in missing)
+        return (FAIL, "thiếu grant deploy cho " + ", ".join(missing), f"chủ thêm vào {PLAN} (LOOP-STOP-026): {lines}")
+    return (OK, "có grant deploy cho " + ", ".join(names), "")
+
+
+def pc06(ctx: Ctx) -> Result:
+    if ctx.config is None or ctx.core is None:
+        how = "bên gọi (xt.py) truyền khoá xt.yaml; hoặc chạy `python3 scripts/xt.py deploy status`"
+        return Result("PC-06", UNK, "A", "chưa có cấu hình xt.yaml để kiểm canary", how)
+    core = ctx.core
+    config = {**ctx.config, "merge_autonomy": f"L{ctx.level}"}  # mức hiệu lực do bên gọi tính (chặt hơn với nhánh đích)
+    names = canary_names(config)
+    problems: dict[str, None] = {}
+    for env in names or ["dev"]:
+        try:
+            xt_deploy.canary_config(core, env, config, {})
+        except core.DeployError as exc:
+            problems[str(exc)] = None
+    fix = "sửa canary_* ở xt.yaml hoặc nâng merge_autonomy lên L4 (người merge), nêu lý do trong commit"
+    parts: list[Part] = [(FAIL, msg, fix) for msg in problems]
+    if not names:
+        return merge("PC-06", "A", parts or [(OK, "không khai canary", "")])
+    grant = grant_part(ctx, core, names)
+    who = {(True, False): "A", (False, True): "H"}.get((bool(parts), grant[0] != OK), "A+H")
+    return merge("PC-06", who, [*parts, grant])
+
+
+# PC-07 — bộ phân loại Auto đã chặn (sổ `.autopilot/denials.jsonl` của hook PermissionDenied, chỉ siêu dữ liệu)
+
+
+def stamp(row: Mapping[str, Any]) -> datetime.datetime | None:
+    raw = row.get("at")
+    try:
+        at = datetime.datetime.fromisoformat(raw) if isinstance(raw, str) else None
+    except ValueError:
+        return None
+    return at if at is not None and at.tzinfo is not None else None
+
+
+def trailing_run(rows: Sequence[Mapping[str, Any]]) -> int:
+    """Số dòng cuối liên tiếp cùng phiên với dòng cuối (chặn trên của chuỗi liên tiếp thật, xem `xt_denials`)."""
+    session = rows[-1].get("session")
+    n = 0
+    for row in reversed(rows):
+        if row.get("session") != session:
+            break
+        n += 1
+    return n
+
+
+def pc07(ctx: Ctx) -> Result:
+    path = ctx.base / ".autopilot" / xt_denials.FILE
+    if path.exists() and (path.is_dir() or not os.access(path, os.R_OK)):  # `xt_denials.read` nuốt lỗi → kiểm trước
+        how = f"chủ xem `/permissions` → Recently blocked; kiểm quyền đọc .autopilot/{xt_denials.FILE}"
+        return Result("PC-07", UNK, "H", f".autopilot/{xt_denials.FILE}: không đọc được", how)
+    since = ctx.clock() - DENIAL_WINDOW
+    recent = [r for r in xt_denials.read(ctx.base) if (at := stamp(r)) is not None and at >= since]
+    if not recent:
+        return Result("PC-07", OK, "H", "không có lần bị chặn trong 24 giờ")
+    groups: dict[str, int] = {}
+    for row in recent:
+        key = str(row.get("label") or row.get("kind") or "?")[:80]
+        groups[key] = groups.get(key, 0) + 1
+    top = ", ".join(f"{k} ×{v}" for k, v in sorted(groups.items(), key=lambda kv: (-kv[1], kv[0]))[:3])
+    run = trailing_run(recent)
+    reason = f"bộ phân loại Auto đã chặn {len(recent)} lần trong 24 giờ ({top}) — bị chặn là kết luận (LOOP-STOP-025)"
+    if run >= xt_denials.REMIND_SESSION:
+        return Result("PC-07", FAIL, "H", f"{reason}; {run} lần liên tiếp cùng phiên, Auto sắp tạm dừng", DENIAL_FIX)
+    return Result("PC-07", WARN, "H", reason, DENIAL_FIX)
+
+
+# PC-09 — settings người dùng: chỉ tên khoá, không đọc ra hay in giá trị
+
+
+def pc09(ctx: Ctx) -> Result:
+    shown = "~/.claude/settings.json"
+    try:
+        obj = json.loads(ctx.user_settings.read_text(encoding="utf-8")) if ctx.user_settings.is_file() else {}
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        how = f"chủ mở {shown} xem khoá disableAutoMode, autoMode.environment"
+        return Result("PC-09", UNK, "H", f"{shown}: không đọc được ({type(exc).__name__})", how)
+    if not isinstance(obj, dict):
+        return Result("PC-09", UNK, "H", f"{shown}: không phải object JSON", f"chủ mở {shown} kiểm cú pháp")
+    perms = obj.get("permissions")
+    perms = perms if isinstance(perms, dict) else {}
+    auto = obj.get("autoMode")
+    has_env = isinstance(auto, dict) and "environment" in auto
+    deny = "có" if "denyInsteadOfPrompting" in perms else "không có"
+    info = f"permissions.denyInsteadOfPrompting: {deny}; autoMode.environment: {'có' if has_env else 'không có'}"
+    if "disableAutoMode" in obj or "disableAutoMode" in perms:
+        fix = f"chủ mở {shown} xem khoá disableAutoMode (RUNBOOK-AUTO-MODE); agent không sửa tệp này"
+        return Result("PC-09", WARN, "H", f"{shown} có khoá disableAutoMode; {info}", fix)
+    hint = "" if has_env else "thông tin: thêm autoMode.environment theo RUNBOOK-AUTO-MODE §3 (chủ tự dán)"
+    return Result("PC-09", OK, "H", f"{shown} không có disableAutoMode; {info}", hint)
+
+
 CHECKS: dict[str, Callable[[Ctx], Result]] = {
     "PC-01": pc01,
     "PC-02": pc02,
     "PC-03": pc03,
     "PC-04": pc04,
     "PC-05": pc05,
+    "PC-06": pc06,
+    "PC-07": pc07,
     "PC-08": pc08,
+    "PC-09": pc09,
 }
 
 
