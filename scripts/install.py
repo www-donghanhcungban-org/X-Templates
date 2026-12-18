@@ -972,6 +972,13 @@ def adopted_note(label: str, repo: object = None) -> str:
     return note
 
 
+def make_shell_executable(paths: list[Path]) -> None:
+    """Script shell đã chép (`dev-task.sh`, script chủ chạy) luôn có quyền chạy, kể cả khi nguồn mất bit chạy."""
+    for path in paths:
+        if path.suffix == ".sh":
+            path.chmod(0o755)
+
+
 def install_framework(xt_dir: Path, label: str | None, repo: object = None) -> str:
     """Bước 1: framework + research + scripts + VERSION + README vào .xtemplates/ — thay thế toàn bộ (bản chỉ đọc).
     README là ghi chú nguồn duy nhất của khung ở dự án đích (WF-DOC-021; `repo` = `source.repo` của lần cài). Trả nhãn
@@ -1026,19 +1033,21 @@ def install_framework(xt_dir: Path, label: str | None, repo: object = None) -> s
         "xt_mutate.py",
         "xt_diagnostics.py",
     )
+    # Script shell CHỦ chạy (không phải mô-đun Python nên không vào `.pyz`; SPEC-perm-check §3.3).
+    owner_scripts = ("xt-perm-setup.sh",)
     scripts = xt_dir / "scripts"
     # Chuẩn bị cả các gói CLI trước khi thay tệp của bản đang cài.
     with tempfile.TemporaryDirectory(dir=scripts) as staging:
         staged, absent = [], []
-        for name in ("dev-task.sh", "check-links.py", *optional_scripts, "xt.py"):
+        for name in ("dev-task.sh", "check-links.py", *owner_scripts, *optional_scripts, "xt.py"):
             source = SRC / "scripts" / name
-            if name in optional_scripts and not source.is_file():  # khung tối giản/bản cũ
+            if (name in optional_scripts or name in owner_scripts) and not source.is_file():  # khung tối giản/bản cũ
                 absent.append(name)
                 continue
             path = Path(staging) / name
             shutil.copy2(source, path)
             staged.append(path)
-        (Path(staging) / "dev-task.sh").chmod(0o755)
+        make_shell_executable(staged)
         packages = []
         # Bản cũ hoặc tối giản có thể thiếu gói. Doctor báo khi thiếu phần ứng dụng cục bộ.
         for name in ("xt_app", "app", "xt_checks"):

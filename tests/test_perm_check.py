@@ -8,8 +8,11 @@ nhân → `HTTP 422`.
 
 from __future__ import annotations
 
+import contextlib
+import dataclasses
 import datetime
 import hashlib
+import io
 import json
 import os
 import shutil
@@ -26,7 +29,9 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
+import install
 import xt
+import xt_pack
 import xt_perm
 from xt_perm import FAIL, OK, UNK, WARN, Ctx, Run
 
@@ -390,7 +395,9 @@ class Pc05Test(Base):
                 r = xt_perm.pc05(self.ctx(fake(**over), level=level))
                 self.assertEqual(r.level, FAIL)
                 self.assertIn(want, r.reason)
-                self.assertIn("gh api --method PUT", r.fix)
+                self.assertIn("`scripts/xt-perm-setup.sh --apply`", r.fix)
+                self.assertIn(f"`gh api --method POST repos/{SLUG}/rulesets --input .github/rulesets/main.json`", r.fix)
+                self.assertNotIn("<", r.fix)  # không còn chỗ trống `<id>` mà shell đọc thành chuyển hướng
 
     def test_non_strict_ok_below_l3_and_classic(self) -> None:
         r = xt_perm.pc05(self.ctx(fake(rules=ok([rule(CI_CHECKS, strict=False)])), level=2))
@@ -653,6 +660,334 @@ class AcceptanceTest(Base):
         self.assertIs(Ctx(base=self.base, level=1).run, xt_perm.run_cmd)
         self.assertEqual(Ctx(base=self.base, level=1).merge_actor, "steward")
         self.assertTrue(os.path.isabs(Ctx(base=self.base, level=1).tmp))
+
+
+# Cú pháp `gh` 2.95.0 (đọc `gh <lệnh> --help` ngày 2026-12-18; `secret` theo lệnh thật ở ADR-0171): lệnh con → (cờ có giá
+# trị, cờ không giá trị, số đối số vị trí tối đa).
+GH_SYNTAX: dict[tuple[str, ...], tuple[frozenset[str], frozenset[str], int]] = {
+    ("auth", "login"): (
+        frozenset({"-h", "--hostname", "-s", "--scopes", "-p", "--git-protocol"}),
+        frozenset({"-c"}),
+        0,
+    ),
+    ("auth", "refresh"): (frozenset({"-h", "--hostname", "-s", "--scopes", "-r"}), frozenset({"--reset-scopes"}), 0),
+    ("api",): (frozenset({"-X", "--method", "--input", "-q", "--jq"}), frozenset(), 1),
+    ("secret", "list"): (frozenset({"--repo", "-R", "--json", "-q", "--jq"}), frozenset(), 0),
+    ("secret", "set"): (frozenset({"--repo", "-R", "-b", "--body"}), frozenset(), 1),
+}
+
+
+def gh_syntax_errors(line: str) -> list[str]:
+    """Lỗi cú pháp của một dòng lệnh `gh` so với `GH_SYNTAX`; rỗng là đúng. Không chấp nhận mở rộng biến hay chuyển hướng."""
+    if any(ch in line for ch in "$<>`|;&"):
+        return [f"ký tự shell lạ: {line}"]
+    words = line.split()
+    key = next((k for k in GH_SYNTAX if tuple(words[1 : 1 + len(k)]) == k), None)
+    if words[0] != "gh" or key is None:
+        return [f"lệnh con lạ: {line}"]
+    valued, bare, max_pos = GH_SYNTAX[key]
+    rest, pos, errors = words[1 + len(key) :], 0, []
+    while rest:
+        word = rest.pop(0)
+        if word in valued and rest:
+            rest.pop(0)
+        elif word.startswith("-") and word not in bare:
+            errors.append(f"cờ lạ {word}: {line}")
+        elif not word.startswith("-"):
+            pos += 1
+    return errors + ([f"thừa đối số: {line}"] if pos > max_pos else [])
+
+
+def owner_block(plan: str) -> list[str]:
+    return plan.split(xt_perm.OWNER_HEAD + "\n", 1)[1].splitlines()
+
+
+class FixPlanTest(Base):
+    """S-911: `--fix-plan` gom theo người làm, chỉ in; không có dòng `autoMode.allow`; lệnh `gh` đúng cú pháp."""
+
+    def failing(self) -> list[xt_perm.Result]:
+        self.settings({"permissions": {"defaultMode": "auto"}, "sandbox": {"enabled": True}})
+        gh = fake(
+            auth=ok({"hosts": {"github.com": [account(scopes="repo")]}}),
+            perms=ok({"push": False}),
+            secrets=ok([]),
+            org=err(1, "404"),
+            rules=ok([rule(CI_CHECKS[:2], strict=False)]),
+        )
+        ctx = self.ctx(
+            gh, payload={"permission_mode": "default"}, python=(3, 12), platform="linux", which=lambda _: None
+        )
+        return xt_perm.run_all(ctx)
+
+    def test_s911_blocks_and_gh_syntax(self) -> None:
+        results = self.failing()
+        plan = xt_perm.fix_plan(results)
+        self.assertNotIn("autoMode.allow", plan)
+        self.assertIn(xt_perm.AGENT_HEAD, plan)
+        self.assertIn("- PC-02 FAIL:", plan)
+        owner = owner_block(plan)
+        gh_lines = [ln for ln in owner if ln.startswith("gh ")]
+        self.assertIn("gh auth refresh -s repo,workflow", gh_lines)
+        self.assertIn(f"gh secret set XT_STEWARD_TOKEN --repo {SLUG}", gh_lines)
+        self.assertIn(f"gh api --method POST repos/{SLUG}/rulesets --input .github/rulesets/main.json", gh_lines)
+        self.assertIn("scripts/xt-perm-setup.sh --apply", owner)
+        self.assertIn("sudo apt-get install socat bubblewrap", owner)
+        self.assertNotIn("python3 scripts/xt.py tmp-clean", owner)  # lệnh của agent không sang khối Chủ
+        self.assertEqual([e for ln in gh_lines for e in gh_syntax_errors(ln)], [])
+        commands = [ln for ln in owner if ln and not ln.startswith("#")]
+        self.assertTrue(all(ln.split()[0] in xt_perm.PROGRAMS for ln in commands), commands)
+        self.assertTrue(any(ln.startswith("# việc tay: chủ repo cấp quyền Write") for ln in owner))
+
+    def test_unk_hints_are_valid_gh(self) -> None:
+        plan = xt_perm.fix_plan(xt_perm.run_all(self.ctx(FakeGh({}))))
+        lines = [ln for ln in owner_block(plan) if ln.startswith("gh ")]
+        self.assertIn("gh api repos/{owner}/{repo}/rulesets", lines)  # gh tự thay {owner}/{repo} của repo hiện tại
+        self.assertEqual([e for ln in lines for e in gh_syntax_errors(ln)], [])
+
+    def test_forbidden_line_never_printed(self) -> None:
+        bad = xt_perm.Result("PC-09", WARN, "H", "x", 'thêm autoMode.allow: ["Bash(*)"]; gh auth login')
+        agent = xt_perm.Result("PC-02", FAIL, "A", "autoMode.allow ở settings dự án", "xoá khoá")
+        plan = xt_perm.fix_plan([bad, agent])
+        self.assertNotIn("autoMode.allow", plan)
+        self.assertIn("gh auth login", owner_block(plan))
+        self.assertIn("(không có)", plan)  # dòng của agent bị bỏ → khối Agent vẫn còn tiêu đề
+
+    def test_all_ok_prints_empty_blocks(self) -> None:
+        plan = xt_perm.fix_plan([xt_perm.Result("PC-01", OK, "H", "chế độ auto")])
+        self.assertEqual(plan.count("(không có)"), 2)
+        self.assertNotIn("PC-01", plan)
+
+    def test_commands_split_quote_and_dedupe(self) -> None:
+        self.assertEqual(xt_perm.commands(""), ([], []))
+        self.assertEqual(xt_perm.commands("gh auth login; gh auth login"), (["gh auth login", "gh auth login"], []))
+        self.assertEqual(
+            xt_perm.commands("chọn `claude --permission-mode auto` hoặc `gh auth login`; làm tay `loop defer`"),
+            (["claude --permission-mode auto", "gh auth login"], ["làm tay `loop defer`"]),
+        )
+        self.assertEqual(xt_perm.commands("gh auth login --help `gh x`"), (["gh auth login --help `gh x`"], []))
+        r = xt_perm.Result("PC-08", FAIL, "A+H", "a\nb", "python3 scripts/xt.py tmp-clean; df -h /tmp")
+        self.assertEqual(xt_perm.owner_lines(r), ["# PC-08 FAIL: a b", "df -h /tmp"])
+        owner = dataclasses.replace(r, who="H")  # kiểm chỉ của chủ: giữ cả lệnh python3
+        self.assertEqual(xt_perm.owner_lines(owner)[1:], ["python3 scripts/xt.py tmp-clean", "df -h /tmp"])
+
+
+SETUP = ROOT / "scripts/xt-perm-setup.sh"
+TOOLS = ("bash", "git", "date", "mktemp", "sed", "grep", "tail", "rm", "mkdir", "cat", "env", "dirname")
+FAKE_GH = """import json, os, sys
+args = " ".join(sys.argv[1:])
+state = os.environ["FAKE_GH_STATE"]
+table = json.load(open(os.path.join(state, "table.json"), encoding="utf-8"))
+write = "--method" in sys.argv or args.startswith(("secret set", "auth refresh"))
+row = {"args": args, "write": write, "backup": sorted(os.listdir("docs/ops")) if os.path.isdir("docs/ops") else []}
+if args.startswith("secret set"):
+    row["stdin"] = sys.stdin.read()
+with open(os.path.join(state, "calls.jsonl"), "a", encoding="utf-8") as f:
+    f.write(json.dumps(row) + "\\n")
+code, out = table.get(args, [0, ""] if write else [1, ""])
+sys.stdout.write(out)
+sys.exit(code)
+"""
+RULESET_ID = "42"
+SETUP_GH: dict[str, list[Any]] = {
+    "auth status --active --json hosts --jq .hosts[][] | select(.active) | .scopes": [0, "gist, repo\n"],
+    "repo view --json nameWithOwner --jq .nameWithOwner": [0, f"{SLUG}\n"],
+    "repo view --json isInOrganization --jq .isInOrganization": [0, "true\n"],
+    "repo view --json viewerPermission --jq .viewerPermission": [0, "ADMIN\n"],
+    f"api repos/{SLUG}/rulesets --jq .[] | [.id, .name] | @tsv": [
+        0,
+        f"7\tkhác\n{RULESET_ID}\tmain — bảo vệ nhánh chính\n",
+    ],
+    f"api repos/{SLUG}/rulesets/{RULESET_ID}": [0, '{"id": 42, "name": "cũ", "rules": []}'],
+    f"secret list --repo {SLUG} --json name --jq .[].name": [0, "KHÁC\n"],
+}
+
+
+class SetupScriptTest(unittest.TestCase):
+    """S-910: `xt-perm-setup.sh` chạy thật với `gh` giả trên PATH riêng và HOME giả; không chạm HOME thật."""
+
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp(prefix="xt-perm-setup-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.repo = self.tmp / "repo"
+        (self.repo / ".github/rulesets").mkdir(parents=True)
+        shutil.copy(ROOT / ".github/rulesets/main.json", self.repo / ".github/rulesets/main.json")
+        (self.repo / "xt.yaml").write_text("merge_actor: steward  # chú thích\n", encoding="utf-8")
+        subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
+        self.home = self.tmp / "home"
+        (self.home / ".claude").mkdir(parents=True)
+        (self.home / ".claude/settings.json").write_text('{"autoMode": {"environment": ["$defaults"]}}\n', "utf-8")
+        self.bin = self.tmp / "bin"
+        self.bin.mkdir()
+        for tool in TOOLS:
+            found = shutil.which(tool)
+            assert found, tool
+            (self.bin / tool).symlink_to(found)
+        (self.bin / "python3").symlink_to(sys.executable)
+        self.state = self.tmp / "state"
+        self.state.mkdir()
+        self.table(SETUP_GH)
+
+    def table(self, rows: dict[str, list[Any]]) -> None:
+        (self.state / "table.json").write_text(json.dumps(rows), encoding="utf-8")
+
+    def install_gh(self) -> None:
+        gh = self.bin / "gh"
+        gh.write_text(f"#!{sys.executable}\n{FAKE_GH}", encoding="utf-8")
+        gh.chmod(0o755)
+
+    def home_digest(self) -> list[tuple[str, bytes]]:
+        return [
+            (str(p.relative_to(self.home)), p.read_bytes() if p.is_file() else b"")
+            for p in sorted(self.home.rglob("*"))
+        ]
+
+    def run_setup(self, *args: str, **env: str) -> subprocess.CompletedProcess[str]:
+        full = {k: v for k, v in os.environ.items() if k != "XT_STEWARD_TOKEN"}
+        full.update(PATH=str(self.bin), HOME=str(self.home), FAKE_GH_STATE=str(self.state), **env)
+        before = self.home_digest()
+        p = subprocess.run(
+            ["bash", str(SETUP), *args],
+            cwd=self.repo,
+            env=full,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        self.assertEqual(self.home_digest(), before, "script không được ghi gì vào HOME (~/.claude)")
+        return p
+
+    def calls(self) -> list[dict[str, Any]]:
+        path = self.state / "calls.jsonl"
+        if not path.exists():
+            return []
+        return [json.loads(ln) for ln in path.read_text(encoding="utf-8").splitlines()]
+
+    def backups(self) -> list[Path]:
+        return sorted((self.repo / "docs/ops").glob("perm-setup-*.json"))
+
+    def test_s910_plan_changes_nothing(self) -> None:
+        self.install_gh()
+        for args in ((), ("--dry-run",)):
+            with self.subTest(args=args):
+                p = self.run_setup(*args)
+                self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+                self.assertIn("không đổi gì", p.stdout)
+                self.assertIn("sẽ chạy: gh auth refresh -s repo,workflow", p.stdout)
+                self.assertIn(f"ruleset hiện tại: id {RULESET_ID}", p.stdout)
+                self.assertIn(f"sẽ chạy: gh secret set XT_STEWARD_TOKEN --repo {SLUG}", p.stdout)
+                self.assertNotIn("autoMode.allow", p.stdout)
+                self.assertIn('"$defaults"', p.stdout)
+                self.assertFalse((self.repo / "docs").exists())
+                self.assertFalse(any(c["write"] for c in self.calls()))
+                planned = [
+                    ln.split("sẽ chạy: ", 1)[1].split(" (", 1)[0] for ln in p.stdout.splitlines() if "sẽ chạy: " in ln
+                ]
+                self.assertEqual([e for ln in planned for e in gh_syntax_errors(ln)], [])
+        status = subprocess.run(["git", "status", "--porcelain"], cwd=self.repo, capture_output=True, text=True)
+        self.assertNotIn("docs/", status.stdout)
+
+    def test_s910_apply_records_old_values_before_each_change(self) -> None:
+        self.install_gh()
+        p = self.run_setup("--apply", XT_STEWARD_TOKEN="giá-trị-bí-mật")
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        writes = [c for c in self.calls() if c["write"]]
+        self.assertEqual(
+            [c["args"] for c in writes],
+            [
+                "auth refresh -s repo,workflow",
+                f"api --method PUT repos/{SLUG}/rulesets/{RULESET_ID} --input .github/rulesets/main.json",
+                f"secret set XT_STEWARD_TOKEN --repo {SLUG}",
+            ],
+        )
+        self.assertTrue(all(c["backup"] for c in writes), writes)  # tệp giá trị cũ có TRƯỚC mỗi lệnh ghi
+        self.assertEqual(writes[-1]["stdin"], "giá-trị-bí-mật")
+        (backup,) = self.backups()
+        data = json.loads(backup.read_text(encoding="utf-8"))
+        self.assertEqual([d["step"] for d in data], ["gh-scopes", "ruleset", "secret"])
+        self.assertEqual(data[0]["old"], "gist, repo")
+        self.assertEqual(data[1]["old"]["name"], "cũ")
+        self.assertEqual(data[2]["old"], {"name": "XT_STEWARD_TOKEN", "present": False})
+        self.assertNotIn("giá-trị-bí-mật", backup.read_text(encoding="utf-8"))
+        self.assertIn(f"Đường lùi: docs/ops/{backup.name}", p.stdout)
+        p = self.run_setup("--apply")  # chạy lại cùng ngày: tệp đường lùi mới, không ghi đè tệp cũ
+        self.assertEqual({p.name for p in self.backups()}, {backup.name, backup.name.replace(".json", "-2.json")})
+
+    def test_apply_is_idempotent_when_everything_is_set(self) -> None:
+        self.install_gh()
+        rows = dict(SETUP_GH)
+        rows["auth status --active --json hosts --jq .hosts[][] | select(.active) | .scopes"] = [0, "workflow, repo\n"]
+        rows[f"secret list --repo {SLUG} --json name --jq .[].name"] = [0, "XT_STEWARD_TOKEN\n"]
+        rows[f"api repos/{SLUG}/rulesets --jq .[] | [.id, .name] | @tsv"] = [0, ""]
+        self.table(rows)
+        (self.repo / "xt.yaml").write_text("merge_actor: 'steward'\n", encoding="utf-8")
+        p = self.run_setup("--apply")
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        writes = [c["args"] for c in self.calls() if c["write"]]
+        self.assertEqual(writes, [f"api --method POST repos/{SLUG}/rulesets --input .github/rulesets/main.json"])
+        data = json.loads(self.backups()[0].read_text(encoding="utf-8"))
+        self.assertEqual(data, [{"step": "ruleset", "at": data[0]["at"], "old": None}])
+
+    def test_apply_without_admin_stops_that_step_only(self) -> None:
+        self.install_gh()
+        rows = dict(SETUP_GH)
+        rows["repo view --json viewerPermission --jq .viewerPermission"] = [0, "WRITE\n"]
+        self.table(rows)
+        (self.repo / "xt.yaml").write_text("merge_actor: session\n", encoding="utf-8")
+        p = self.run_setup("--apply")
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("dừng: cần quyền admin", p.stdout)
+        self.assertIn("merge_actor: session — không cần XT_STEWARD_TOKEN", p.stdout)
+        self.assertEqual([c["args"] for c in self.calls() if c["write"]], ["auth refresh -s repo,workflow"])
+
+    def test_outside_org_and_unreadable_sources_skip_steps(self) -> None:
+        self.install_gh()
+        rows = dict(SETUP_GH)
+        rows["repo view --json isInOrganization --jq .isInOrganization"] = [0, "false\n"]
+        self.table(rows)
+        p = self.run_setup("--apply")
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("không thuộc tổ chức", p.stdout)
+        self.assertFalse(any("rulesets" in c["args"] or "secret" in c["args"] for c in self.calls()))
+        self.table({})
+        p = self.run_setup()
+        self.assertEqual(p.returncode, 0)
+        self.assertIn("scope hiện tại: không đọc được", p.stdout)
+        self.assertIn("không xác định được repo", p.stdout)
+
+    def test_missing_gh_still_prints_sample(self) -> None:
+        for args, code in (((), 0), (("--apply",), 1)):
+            p = self.run_setup(*args)
+            self.assertEqual(p.returncode, code)
+            self.assertIn("thiếu gh", p.stdout)
+            self.assertIn("không ghi ~/.claude/", p.stdout)
+            self.assertNotIn("autoMode.allow", p.stdout)
+
+    def test_flags_and_outside_git(self) -> None:
+        self.assertEqual(self.run_setup("--help").returncode, 0)
+        p = self.run_setup("--xoa")
+        self.assertEqual((p.returncode, p.stderr.startswith("cờ lạ")), (2, True))
+        shutil.rmtree(self.repo / ".git")
+        self.assertEqual(self.run_setup().returncode, 2)
+
+    def test_installer_ships_script_executable_outside_pyz(self) -> None:
+        xt_dir = self.tmp / ".xtemplates"
+        xt_dir.mkdir()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            install.install_framework(xt_dir, "perm-setup")
+        shipped = xt_dir / "scripts/xt-perm-setup.sh"
+        self.assertEqual(shipped.read_bytes(), SETUP.read_bytes())
+        self.assertTrue(os.access(shipped, os.X_OK))
+        self.assertNotIn("xt-perm-setup.sh", xt_pack.ARTIFACT_SCRIPTS)  # `.pyz` chỉ chứa mô-đun Python
+
+    def test_source_rules(self) -> None:
+        text = SETUP.read_text(encoding="utf-8")
+        self.assertIn("\nset -u\n", text)
+        self.assertNotIn("eval", text)
+        self.assertNotIn("autoMode.allow", text)
+        writes = [ln for ln in text.splitlines() if ">" in ln and ("HOME" in ln or ".claude" in ln or "~" in ln)]
+        self.assertEqual(writes, [])
+        self.assertTrue(os.access(SETUP, os.X_OK))
 
 
 if __name__ == "__main__":
