@@ -117,7 +117,7 @@ class Ctx:
     repo_info: tuple[str, str, str] | None = None  # (slug, nhánh mặc định, lý do lỗi) — đọc một lần
     config: Mapping[str, str] | None = None  # khoá xt.yaml (PC-06); None → PC-06 `UNK`
     core: xt_deploy.Core | None = None  # mô-đun `xt` (luật canary/grant một nhà); None → PC-06 `UNK`
-    now: Callable[[], datetime.datetime] = utc_now
+    clock: Callable[[], datetime.datetime] = utc_now
     user_settings: Path = field(default_factory=lambda: Path.home() / ".claude" / "settings.json")  # PC-09, chỉ đọc
 
 
@@ -554,7 +554,7 @@ def pc07(ctx: Ctx) -> Result:
     if path.exists() and (path.is_dir() or not os.access(path, os.R_OK)):  # `xt_denials.read` nuốt lỗi → kiểm trước
         how = f"chủ xem `/permissions` → Recently blocked; kiểm quyền đọc .autopilot/{xt_denials.FILE}"
         return Result("PC-07", UNK, "H", f".autopilot/{xt_denials.FILE}: không đọc được", how)
-    since = ctx.now() - DENIAL_WINDOW
+    since = ctx.clock() - DENIAL_WINDOW
     recent = [r for r in xt_denials.read(ctx.base) if (at := stamp(r)) is not None and at >= since]
     if not recent:
         return Result("PC-07", OK, "H", "không có lần bị chặn trong 24 giờ")

@@ -542,7 +542,7 @@ class Pc07Test(Base):
         return {"schema": 1, "at": at, "session": session, "agent": "main", "kind": "verdict", "label": label}
 
     def pc07(self) -> xt_perm.Result:
-        return xt_perm.pc07(self.ctx(now=lambda: self.NOW))
+        return xt_perm.pc07(self.ctx(clock=lambda: self.NOW))
 
     def test_no_ledger_is_ok(self) -> None:
         self.assertEqual((self.pc07().level, self.pc07().who), (OK, "H"))
@@ -579,7 +579,7 @@ class Pc07Test(Base):
         self.assertTrue(r.fix)
 
     def test_default_clock_is_utc(self) -> None:
-        self.assertIsNotNone(Ctx(base=self.base, level=1).now().tzinfo)
+        self.assertIsNotNone(Ctx(base=self.base, level=1).clock().tzinfo)
 
 
 class Pc09Test(Base):
