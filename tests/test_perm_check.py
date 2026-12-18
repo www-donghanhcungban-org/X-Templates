@@ -990,5 +990,204 @@ class SetupScriptTest(unittest.TestCase):
         self.assertTrue(os.access(SETUP, os.X_OK))
 
 
+def stub(pc: str, level: str = OK) -> Any:
+    return lambda _ctx: xt_perm.Result(pc, level, "H", f"{pc} giả", "gh auth login" if level != OK else "")
+
+
+NET_OK = {pc: stub(pc) for pc in ("PC-03", "PC-04", "PC-05")}  # kiểm gọi mạng: luôn giả trong test nối
+
+
+class WiringTest(Base):
+    """T-5755: `xt.py perm-check`, `doctor`, `--hook` (SessionStart) và đường dẫn script ở dự án đích; không gọi `gh` thật,
+    HOME là thư mục tạm (không đọc ~/.claude thật)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        env = {"HOME": str(self.base), "CLAUDE_PROJECT_DIR": str(self.base)}
+        self.enterContext(unittest.mock.patch.dict(os.environ, env))
+        self.enterContext(unittest.mock.patch.dict(xt_perm.CHECKS, NET_OK))
+
+    def yaml(self, text: str) -> None:
+        (self.base / "xt.yaml").write_text(text, encoding="utf-8")
+
+    def installed(self) -> None:
+        (self.base / ".xtemplates/scripts").mkdir(parents=True)
+        (self.base / ".xtemplates/scripts/xt.py").write_text("", encoding="utf-8")
+
+    def cli(self, *argv: str, stdin: str = "") -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+            unittest.mock.patch.object(sys, "stdin", io.StringIO(stdin)),
+        ):
+            code = xt.main(["perm-check", *argv])
+        return code, out.getvalue(), err.getvalue()
+
+    def test_scripts_dir_framework_and_installed(self) -> None:
+        self.assertEqual(xt_perm.scripts_dir(self.base), "scripts/")
+        gh = fake(rules=ok([rule(CI_CHECKS[:1], strict=False)]))
+        ctx = self.ctx(gh, tmp=self.base / "không-có")
+        self.assertIn("`scripts/xt-perm-setup.sh --apply`", xt_perm.pc05(ctx).fix)
+        self.assertIn("python3 scripts/xt.py deploy status", xt_perm.pc06(ctx).fix)
+        self.installed()
+        self.assertEqual(xt_perm.scripts_dir(self.base), ".xtemplates/scripts/")
+        r = xt_perm.pc05(self.ctx(fake(rules=ok([rule(CI_CHECKS[:1], strict=False)]))))
+        self.assertIn("`.xtemplates/scripts/xt-perm-setup.sh --apply`", r.fix)
+        self.assertIn(".xtemplates/scripts/xt-perm-setup.sh --apply", owner_block(xt_perm.fix_plan([r])))
+        self.assertIn("python3 .xtemplates/scripts/xt.py deploy status", xt_perm.pc06(self.ctx()).fix)
+        full = types.SimpleNamespace(total=100, used=99, free=1)
+        with unittest.mock.patch.object(xt_perm.shutil, "disk_usage", return_value=full):
+            self.assertEqual(xt_perm.tmp_part(self.ctx())[2], "python3 .xtemplates/scripts/xt.py tmp-clean")
+
+    def test_make_ctx_reads_config_through_core(self) -> None:
+        self.yaml("merge_autonomy: L4\nmerge_actor: session\ncanary_envs: prod\n")
+        ctx = xt_perm.make_ctx(xt, self.base)
+        self.assertEqual(ctx.level, 1)  # không có nhánh đích để đọc → mức chặt hơn L1 (ADR-0171 quyết định 3)
+        self.assertEqual((ctx.merge_actor, ctx.config, ctx.core), ("session", xt._xt_keys(self.base), xt))
+        self.assertEqual(xt_perm.make_ctx(xt, self.base, level=4, payload={"a": 1}).level, 4)
+        self.assertEqual(xt_perm.make_ctx(xt, self.base, level=4, payload={"a": 1}).payload, {"a": 1})
+        self.yaml("merge_actor: robot\n")
+        self.assertEqual(xt_perm.pc04(xt_perm.make_ctx(xt, self.base)).level, UNK)  # giá trị thô → PC-04 báo
+        self.yaml("")
+        self.assertEqual(xt_perm.make_ctx(xt, self.base).merge_actor, "steward")
+
+    def test_doctor_reports_local_gaps_as_warn_only(self) -> None:
+        self.assertEqual(xt_perm.doctor(xt, self.base), [])
+        self.settings({"permissions": {"defaultMode": "auto"}})
+        found = xt_perm.doctor(xt, self.base)
+        self.assertEqual([(f.code, f.level) for f in found], [("perm", "warn")])
+        self.assertTrue(found[0].msg.startswith("PC-02 FAIL [A]: "))
+        self.assertIn(" → sửa .claude/settings", found[0].msg)
+        with unittest.mock.patch.dict(xt_perm.CHECKS, {"PC-01": stub("PC-01", FAIL)}):
+            self.assertEqual(len(xt_perm.doctor(xt, self.base)), 1)  # PC-01 không chạy ở doctor (không có payload)
+        codes = [f.code for f in xt.doctor_findings(self.base, ROOT / "framework", deep=False)]
+        self.assertIn("perm", codes)
+
+    def test_read_payload(self) -> None:
+        self.assertEqual(xt_perm.read_payload(io.StringIO('{"permission_mode": "auto"}')), {"permission_mode": "auto"})
+        for raw in ("", "{", "[1]", '"x"'):
+            self.assertEqual(xt_perm.read_payload(io.StringIO(raw)), {}, raw)
+        broken = unittest.mock.Mock()
+        broken.read.side_effect = OSError("đóng")
+        self.assertEqual(xt_perm.read_payload(broken), {})
+
+    def test_hook_text_filters_and_caps(self) -> None:
+        good = xt_perm.Result("PC-02", OK, "A", "ổn")
+        self.assertEqual(xt_perm.hook_text([good], "python3 scripts/xt.py"), "")
+        bad = xt_perm.Result("PC-07", WARN, "H", "chặn\n2 lần", "xem /permissions")
+        text = xt_perm.hook_text([good, bad], "python3 x.py")
+        self.assertEqual(
+            text.splitlines(),
+            [
+                "===== Quyền (perm-check) =====",
+                "PC-07 WARN [H]: chặn 2 lần → xem /permissions",
+                "Kế hoạch sửa đủ: `python3 x.py perm-check --fix-plan`",
+            ],
+        )
+        many = [dataclasses.replace(bad, reason="đ" * 300) for _ in range(5)]
+        long = xt_perm.hook_text(many, "python3 x.py")
+        self.assertEqual((len(long), long[-1]), (xt_perm.HOOK_MAX, "…"))
+
+    def test_hook_mode_local_only_always_zero(self) -> None:
+        for pc in ("PC-03", "PC-04", "PC-05"):
+            xt_perm.CHECKS[pc] = stub(pc, FAIL)  # không được chạy ở hook
+        code, out, err = self.cli("--hook", stdin='{"permission_mode": "default"}')
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("PC-01 WARN [H]: chế độ default", out)
+        self.assertNotIn("PC-03", out)
+        self.assertIn("`python3 scripts/xt.py perm-check --fix-plan`", out)
+        self.assertEqual(self.cli("--hook", stdin='{"permission_mode": "auto"}')[:2], (0, ""))
+        self.installed()
+        self.yaml("merge_autonomy: L9\n")  # cấu hình sai: hook vẫn fail-open, không exit 2
+        code, out, _ = self.cli("--hook", stdin="không phải JSON")
+        self.assertEqual(code, 0)
+        self.assertIn("PC-01 UNK", out)
+        self.assertIn("`python3 .xtemplates/scripts/xt.py perm-check --fix-plan`", out)
+
+    def test_explain(self) -> None:
+        self.assertEqual(set(xt_perm.EXPLAIN), set(xt_perm.CHECKS))
+        self.assertEqual(set(xt_perm.WHO), set(xt_perm.CHECKS))
+        code, out, _ = self.cli("--explain", "PC-04")
+        self.assertEqual(code, 0)
+        self.assertIn("PC-04: merge_actor: steward cần secret XT_STEWARD_TOKEN", out)
+        self.assertIn("ai sửa: H", out)
+        code, out, err = self.cli("--explain", "PC-99")
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("ID lạ: PC-99", err)
+
+    def test_config_errors_exit_2(self) -> None:
+        self.yaml("merge_autonomy: L9\n")
+        code, out, err = self.cli()
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("merge_autonomy 'L9'", err)
+        self.yaml("merge_actor: robot\n")
+        code, _, err = self.cli("--json")
+        self.assertEqual(code, 2)
+        self.assertIn("merge_actor 'robot'", err)
+        self.assertEqual(xt_perm.config_errors(xt, {}), [])
+
+    def test_table_json_fix_plan_and_strict(self) -> None:
+        code, out, _ = self.cli("--level", "L4")
+        self.assertEqual(code, 0)
+        self.assertTrue(out.startswith(f"perm-check — L4 ({self.base})\n"))
+        self.assertIn("✗ PC-01 UNK [H]: payload không có permission_mode", out)
+        self.assertIn("✓ PC-02 OK [A]:", out)
+        self.assertIn("0 FAIL, 1 UNK, 0 WARN — kế hoạch sửa: perm-check --fix-plan", out)
+        self.assertEqual(self.cli("--strict")[0], 0)  # không FAIL
+        code, out, _ = self.cli("--json")
+        doc = json.loads(out)
+        self.assertEqual((code, doc["level"]), (0, "L1"))
+        self.assertEqual([r["id"] for r in doc["results"]], list(xt_perm.CHECKS))
+        xt_perm.CHECKS["PC-03"] = stub("PC-03", FAIL)
+        self.assertEqual(self.cli()[0], 0)  # mặc định luôn 0
+        self.assertEqual(self.cli("--strict")[0], 1)
+        code, out, _ = self.cli("--fix-plan", "--strict")
+        self.assertEqual(code, 0)
+        self.assertTrue(out.startswith("Kế hoạch sửa quyền"))
+        self.assertIn("gh auth login", owner_block(out))
+
+    def test_unknown_home_is_unk_not_crash(self) -> None:
+        with unittest.mock.patch("pathlib.Path.home", side_effect=RuntimeError("Could not determine home directory")):
+            self.assertIsNone(xt_perm.home_settings())
+            r = xt_perm.pc09(xt_perm.make_ctx(xt, self.base))
+            self.assertEqual(xt_perm.doctor(xt, self.base), [xt.Finding("perm", "warn", xt_perm.line(r))])
+        self.assertEqual((r.level, r.reason), (UNK, "không xác định được thư mục HOME"))
+        self.assertEqual(xt_perm.home_settings(), self.base / ".claude/settings.json")
+
+    def test_doctor_perm_skips_partial_install(self) -> None:
+        self.settings({"permissions": {"defaultMode": "auto"}})
+        self.assertEqual([f.code for f in xt._doctor_perm(self.base)], ["perm"])
+        for missing in (None, ModuleNotFoundError("x", name="xt_automode")):
+            effect = [missing] if missing is None else missing
+            with unittest.mock.patch.object(xt, "_sibling_imports", side_effect=effect):
+                self.assertEqual(xt._doctor_perm(self.base), [])
+        for name in ("yaml", None):  # lỗi không phải mô-đun xt_* → không nuốt
+            with unittest.mock.patch.object(xt, "_sibling_imports", side_effect=ModuleNotFoundError("x", name=name)):
+                self.assertRaises(ModuleNotFoundError, xt._doctor_perm, self.base)
+
+    def test_parser_hook_needs_module(self) -> None:
+        def names() -> set[str]:
+            sub = next(a for a in xt.build_parser()._actions if isinstance(a, xt.argparse._SubParsersAction))
+            return set(sub.choices)
+
+        self.assertIn("perm-check", names())
+        real = xt.sibling_exists
+        with unittest.mock.patch.object(xt, "sibling_exists", lambda n: n != "xt_perm.py" and real(n)):
+            self.assertNotIn("perm-check", names())  # bộ cài thiếu xt_perm → không có lệnh
+
+    def test_read_only_and_no_network(self) -> None:
+        gh = FakeGh({})
+        before = sorted(p.relative_to(self.base) for p in self.base.rglob("*"))
+        for pc in ("PC-03", "PC-04", "PC-05"):
+            xt_perm.CHECKS[pc] = getattr(xt_perm, pc.replace("-", "").lower())
+        with unittest.mock.patch.object(xt_perm, "make_ctx", lambda *a, **k: Ctx(base=self.base, level=1, run=gh)):
+            self.assertEqual(self.cli("--hook", stdin="{}")[0], 0)
+            self.assertEqual(gh.calls, [])  # hook không gọi gh
+            self.assertEqual(self.cli()[0], 0)
+        self.assertLessEqual(set(gh.calls), READ_ONLY)
+        self.assertEqual(sorted(p.relative_to(self.base) for p in self.base.rglob("*")), before)
+
+
 if __name__ == "__main__":
     unittest.main()

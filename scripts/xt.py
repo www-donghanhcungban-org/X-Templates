@@ -6286,6 +6286,17 @@ def _doctor_claude_version(base: Path) -> List[Finding]:
     return [Finding("runtime", "warn", msg)]
 
 
+def _doctor_perm(base: Path) -> List[Finding]:
+    """Nhóm `perm` (SPEC-perm-check §3.1, T-5755): mã ở `xt_perm`; bộ cài thiếu nó hay mô-đun `xt_*` nó cần → bỏ qua."""
+    try:
+        mod = _sibling_imports("xt_perm")
+    except ModuleNotFoundError as exc:  # AUD-HAR-736: cài dở không làm `doctor`/`loop init` văng lỗi
+        if not (exc.name or "").startswith("xt_"):
+            raise
+        return []
+    return list(mod.doctor(sys.modules[__name__], base)) if mod else []
+
+
 def doctor_findings(base: Path, fw: Path, deep: bool = True, offline: bool = False) -> List[Finding]:
     """Audit khung đã cài trong dự án (hoặc repo khung) trước khi chạy autopilot. `deep=False` bỏ phần chậm
     (validate khung, cú pháp hook, progress-check, đọc tag phát hành qua mạng) — dùng ở `loop init`.
@@ -6295,6 +6306,7 @@ def doctor_findings(base: Path, fw: Path, deep: bool = True, offline: bool = Fal
     out += _doctor_docs(base, fw) + _doctor_xt_yaml(base, fw) + _doctor_gate_floor(base) + _doctor_gitignore(base)
     out += _doctor_state(base) + _doctor_legacy(base) + _doctor_git(base) + _doctor_merge(base) + _doctor_memory(base)
     out += _doctor_orchestration(base) + _doctor_sandbox(base)
+    out += _doctor_perm(base)
     for mod in ("xt_merge_actor", "xt_automode"):  # ADR-0130, D-723; thiếu → bỏ qua như `_denials()` (AUD-HAR-736)
         out += getattr(_sibling_imports(mod), "doctor", lambda *_: [])(sys.modules[__name__], base)
     if deep:
@@ -22649,6 +22661,17 @@ def _trial_parser(
     return tsub.add_parser(name, help=what, epilog=epilog, formatter_class=argparse.RawDescriptionHelpFormatter)
 
 
+def _add_perm_check(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
+    """`perm-check` (SPEC-perm-check, ADR-0171, T-5755): mã ở `xt_perm`, đây chỉ là móc; bộ cài thiếu mô-đun → không có lệnh."""
+    if sibling_exists("xt_perm.py"):
+        pqc = sub.add_parser("perm-check", help="thiếu quyền nào để chạy tới merge/canary, ai sửa, lệnh sửa (chỉ đọc)")
+        for flag in ("--json", "--strict", "--fix-plan", "--hook"):
+            pqc.add_argument(flag, action="store_true")
+        pqc.add_argument("--level", choices=[f"L{n}" for n in range(5)])
+        pqc.add_argument("--explain", metavar="PC-ID")
+        pqc.set_defaults(fn=lambda args: _sibling_imports("xt_perm").command(sys.modules[__name__], args))
+
+
 def _add_perf_trial(ppsub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
     """`perf trial start|prepare|finish|status|abort|log` (ADR-0071); gốc, cấu hình, công cụ do máy lấy — không `--base`."""
     ptr = ppsub.add_parser(
@@ -23398,6 +23421,7 @@ def build_parser() -> argparse.ArgumentParser:
     pdr.add_argument("--drift", action="store_true", help="so manifest.json với bản cài và tag mới nhất (AUTO-06)")
     pdr.add_argument("--latest", help="tag mới nhất (vX.Y.Z) cho --drift; bỏ qua = hỏi gh api (fail-open)")
     pdr.set_defaults(fn=cmd_doctor)
+    _add_perm_check(sub)
     pp = sub.add_parser("perf", help="đo và so hiệu năng có thống kê, chặn gian lận số đo (LOOP-OPT-*)")
     ppsub = pp.add_subparsers(dest="perf_cmd", required=True)
     if sibling_exists("xt_field.py"):
