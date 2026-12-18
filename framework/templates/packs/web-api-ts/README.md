@@ -189,8 +189,9 @@ chừng nào `0006` còn trong DB (`slice.test.ts` ghim hành vi này). Thứ t�
 1. Hạ client về bản không gửi khoá, hoặc dừng nhận lần lưu mới.
 2. Bằng mã mới, chạy `node src/migrate.ts down` trên cùng `DATABASE_URL`. Lệnh chỉ lùi migration mới nhất: nếu dự án
    đã thêm migration sau migration này (hoặc đã đổi số), lùi lần lượt từ migration mới nhất tới đúng migration
-   `note_requests`, không dừng sớm. Bước này xoá `note_requests`: mất lịch sử khoá, ghi chú giữ nguyên, và lần gửi
-   lại của yêu cầu cũ sẽ tạo ghi chú thứ hai.
+   `note_requests`, không dừng sớm. Mỗi migration lùi thêm làm mất đúng những gì `down` của nó xoá (bảng, cột và dữ
+   liệu trong đó): sao lưu và đọc `down` của từng migration trước khi chạy. Riêng `note_requests` bị xoá: mất lịch sử
+   khoá, ghi chú giữ nguyên, và lần gửi lại của yêu cầu cũ sẽ tạo ghi chú thứ hai.
 3. Sau đó mới `deploy rollback`.
 
 Bản dev chưa có lệnh gói bước 2 và bài `tests_e2e` chưa lùi qua ranh migration (xem Giới hạn đã biết).
