@@ -1,14 +1,18 @@
 // API HTTP tối giản (node:http, không framework). Hợp đồng: contract/openapi.json — test/contract.test.ts kiểm cả hai
 // chiều (không đổi không tương thích so với contract/baseline.json; phản hồi thật có đủ trường bắt buộc).
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { sql } from "kysely";
 import { authenticate, login, type Principal } from "./auth.ts";
-import { createDb, type Db, withTenant } from "./db.ts";
+import { createDb, type Db, type Tx, withTenant } from "./db.ts";
 import { serveNotesUi } from "./notes-ui.ts";
 
 const MAX_BODY = 64 * 1024;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+// `Idempotency-Key` là một UUID. Nhận dạng trần lẫn dạng chuỗi có ngoặc kép của Structured Fields (bản nháp IETF
+// idempotency-key-header), không phân biệt hoa thường (RFC 9562 §4). Lưu và khoá theo dạng chữ thường.
+const KEY_RE = /^("?)([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\1$/i;
 
 // Số `POST /v1/login` chạy scrypt cùng lúc (mỗi lần ~128 MiB + ~0,3 s trên threadpool libuv dùng chung với DNS/fs):
 // đầy → 503 `busy` + `retry-after`, không xếp hàng vô hạn (AUD-SEC-532). Ghi đè: env LOGIN_CONCURRENCY.
@@ -103,7 +107,48 @@ function text(body: Record<string, unknown>, key: string, max: number): string {
   if (typeof v !== "string" || v.length < 1 || v.length > max) {
     throw new HttpError(422, `invalid_${key}`);
   }
+  // PostgreSQL không lưu được U+0000, và nửa cặp thay thế bị đổi thành U+FFFD khi mã hoá UTF-8: từ chối thay vì lưu
+  // một chuỗi khác chuỗi client gửi (lần gửi lại cùng khoá sẽ bị coi là khác nội dung).
+  if (!v.isWellFormed() || v.includes("\u0000")) {
+    throw new HttpError(422, `invalid_${key}`);
+  }
   return v;
+}
+
+function requestKey(header: string | string[] | undefined): string | undefined {
+  if (header === undefined) return undefined;
+  const match = typeof header === "string" ? KEY_RE.exec(header) : null;
+  if (!match?.[2]) throw new HttpError(400, "invalid_key");
+  return match[2].toLowerCase();
+}
+
+// Số 64 bit của khoá advisory cho một lần tạo, tính ở ứng dụng để không dựa vào hàm băm nội bộ của PostgreSQL.
+// Hai phạm vi trùng số chỉ làm một bên nhận 409 oan; tra cứu luôn dùng đủ tenant, người dùng và khoá.
+export function noteLockId(tenantId: string, userId: string, key: string): string {
+  const scope = `notes:${tenantId}:${userId}:${key}`;
+  return createHash("sha256").update(scope).digest().readBigInt64BE(0).toString();
+}
+
+// Ghi chú đã tạo bằng khoá này của chính người gọi (RLS giới hạn theo tenant). Cùng khoá mà khác nội dung là lỗi client.
+async function replayed(tx: Tx, who: Principal, key: string, body: string) {
+  const old = await tx
+    .selectFrom("note_requests")
+    .innerJoin("notes", "notes.id", "note_requests.note_id")
+    .select(["notes.id", "notes.body", "notes.created_at"])
+    .where("note_requests.user_id", "=", who.userId)
+    .where("note_requests.request_id", "=", key)
+    .executeTakeFirst();
+  if (old && old.body !== body) throw new HttpError(422, "key_reused");
+  return old;
+}
+
+function inProgress(): HttpError {
+  return new HttpError(409, "in_progress", { "retry-after": RETRY_AFTER_S });
+}
+
+function isDuplicateRequest(err: unknown): boolean {
+  const e = err as { code?: unknown; constraint?: unknown } | null;
+  return e?.code === "23505" && e.constraint === "note_requests_pkey";
 }
 
 interface Ctx {
@@ -150,39 +195,40 @@ const listNotes: Handler = async ({ db }, req) => {
 const createNote: Handler = async ({ db }, req) => {
   const who = await principal(db, req);
   const body = text(await readJson(req), "body", 10000);
-  const key = req.headers["idempotency-key"];
-  if (key !== undefined && (typeof key !== "string" || !UUID_RE.test(key)))
-    throw new HttpError(400, "invalid_key");
+  const key = requestKey(req.headers["idempotency-key"]);
   const note = await withTenant(db, who.tenantId, async (tx) => {
     if (key) {
-      // Khoá chỉ để báo bận ngay. Tra cứu luôn dùng đủ phạm vi, kể cả khi hàm băm trùng.
-      const scope = `notes:${who.tenantId}:${who.userId}:${key}`;
+      // Tra trước khi khoá: lần gửi lại của yêu cầu đã xong luôn nhận lại kết quả, không bao giờ gặp 409.
+      const done = await replayed(tx, who, key, body);
+      if (done) return done;
+      // Khoá giữ tới hết transaction và chỉ để báo bận ngay thay vì chờ ở khoá chính. Yêu cầu cùng khoá có thể vừa
+      // commit giữa lần tra trên và lúc lấy được khoá, nên tra lại.
+      const lockId = noteLockId(who.tenantId, who.userId, key);
       const lock = await sql<{
         ok: boolean;
-      }>`SELECT pg_try_advisory_xact_lock(hashtextextended(${scope}, 0)) AS ok`.execute(tx);
-      if (!lock.rows[0]?.ok) throw new HttpError(409, "in_progress");
-      const old = await tx
-        .selectFrom("note_requests")
-        .innerJoin("notes", "notes.id", "note_requests.note_id")
-        .select(["notes.id", "notes.body", "notes.created_at"])
-        .where("note_requests.user_id", "=", who.userId)
-        .where("note_requests.request_id", "=", key)
-        .executeTakeFirst();
-      if (old) {
-        if (old.body !== body) throw new HttpError(422, "key_reused");
-        return old;
-      }
+      }>`SELECT pg_try_advisory_xact_lock(${lockId}::bigint) AS ok`.execute(tx);
+      if (!lock.rows[0]?.ok) throw inProgress();
+      const raced = await replayed(tx, who, key, body);
+      if (raced) return raced;
     }
     const created = await tx
       .insertInto("notes")
       .values({ body, created_by: who.userId })
       .returning(["id", "body", "created_at"])
       .executeTakeFirstOrThrow();
-    if (key)
-      await tx
-        .insertInto("note_requests")
-        .values({ user_id: who.userId, request_id: key, note_id: created.id })
-        .execute();
+    if (key) {
+      try {
+        await tx
+          .insertInto("note_requests")
+          .values({ user_id: who.userId, request_id: key, note_id: created.id })
+          .execute();
+      } catch (err) {
+        // Khoá chính là hàng rào cuối: mức cô lập cao hơn READ COMMITTED không thấy hàng vừa commit ở lần tra lại,
+        // hoặc có mã ghi bảng mà không lấy khoá. Transaction lùi cả ghi chú vừa chèn; client gửi lại sẽ nhận bản đã lưu.
+        if (isDuplicateRequest(err)) throw inProgress();
+        throw err;
+      }
+    }
     return created;
   });
   return [201, note];

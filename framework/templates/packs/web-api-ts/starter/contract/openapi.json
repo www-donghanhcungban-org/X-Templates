@@ -49,11 +49,10 @@
             "in": "header",
             "name": "Idempotency-Key",
             "required": false,
-            "description": "UUID chữ thường theo lần tạo, tài khoản và tenant. Gửi lại cùng body trả 201 cũ, khác body trả 422, đang xử lý trả 409. Thiếu khoá tạo mới mỗi lần.",
+            "description": "UUID của một lần tạo, phạm vi theo tài khoản và tenant. Dạng chuẩn là String có ngoặc kép của Structured Fields (RFC 9651, draft-ietf-httpapi-idempotency-key-header-09); dạng trần cũng được nhận. Không phân biệt hoa thường. Gửi lại cùng body trả 201 với ghi chú đã lưu, khác body trả 422, bản cùng khoá đang xử lý trả 409. Khoá không hết hạn: nó sống cùng ghi chú. Thiếu khoá thì mỗi lần gửi tạo một ghi chú.",
             "schema": {
               "type": "string",
-              "format": "uuid",
-              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              "pattern": "^(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|\"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\")$"
             }
           }
         ],
@@ -62,17 +61,22 @@
           "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NoteInput" } } }
         },
         "responses": {
-          "400": {
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
-          },
-          "409": {
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
-          },
           "201": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Note" } } } },
+          "400": {
+            "description": "error: invalid_json (body không phải object JSON) hoặc invalid_key (khoá sai dạng).",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
           "401": {
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
           },
-          "422": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+          "409": {
+            "description": "error: in_progress. Bản cùng khoá đang xử lý; gửi lại sau số giây ở header Retry-After.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "422": {
+            "description": "error: invalid_body (rỗng, quá 10000 ký tự hoặc chứa ký tự không lưu được) hoặc key_reused (khoá đã dùng cho nội dung khác).",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
         }
       }
     },

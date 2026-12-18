@@ -11,6 +11,7 @@ export type Schema = {
   items?: Schema;
 };
 export type Op = {
+  parameters?: { name: string; in: string; schema: { pattern?: string } }[];
   requestBody?: { content: Record<string, { schema: Schema }> };
   responses: Record<string, { content?: Record<string, { schema: Schema }> }>;
 };

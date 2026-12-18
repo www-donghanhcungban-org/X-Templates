@@ -9,6 +9,8 @@ export const SLOW_MS = 1200;
 
 const STORAGE_PREFIX = "xt.prototype.notes.v1.";
 const LIST_LIMIT = 100;
+// Cùng luật với src/server.ts: UUID dạng trần hoặc có ngoặc kép, không phân biệt hoa thường, so theo chữ thường.
+const KEY_RE = /^("?)([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\1$/i;
 const SEED_NOTES = [
   {
     id: "00000000-0000-4000-8000-000000000001",
@@ -43,8 +45,15 @@ function parseObject(raw) {
   }
 }
 
+// Như server: chuỗi có nửa cặp thay thế hoặc U+0000 không lưu nguyên vẹn được nên bị từ chối.
 function text(value, max) {
-  return typeof value === "string" && value.length >= 1 && value.length <= max;
+  return (
+    typeof value === "string" &&
+    value.length >= 1 &&
+    value.length <= max &&
+    value.isWellFormed() &&
+    !value.includes("\u0000")
+  );
 }
 
 export function createMockApi(storage, options = {}) {
@@ -104,15 +113,17 @@ export function createMockApi(storage, options = {}) {
     if (!input) return fail(400, "invalid_json");
     if (!text(input.body, 10000)) return fail(422, "invalid_body");
     const notes = readNotes();
+    let requestKey;
     if (requestId !== undefined) {
-      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(requestId))
-        return fail(400, "invalid_key");
-      const old = notes.find((n) => n.requestId === requestId);
+      const match = typeof requestId === "string" ? KEY_RE.exec(requestId) : null;
+      if (!match) return fail(400, "invalid_key");
+      requestKey = match[2].toLowerCase();
+      const old = notes.find((n) => n.requestId === requestKey);
       if (old)
         return old.body === input.body ? { status: 201, body: publicNote(old) } : fail(422, "key_reused");
     }
     const note = { id: nextId(), body: input.body, created_at: now().toISOString() };
-    storage.setItem(key, JSON.stringify([...notes, { ...note, requestId }]));
+    storage.setItem(key, JSON.stringify([...notes, { ...note, requestId: requestKey }]));
     return { status: 201, body: note };
   }
 

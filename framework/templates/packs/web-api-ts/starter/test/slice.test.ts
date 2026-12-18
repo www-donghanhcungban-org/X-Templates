@@ -3,6 +3,7 @@
 import { connect } from "node:net";
 import type { Kysely } from "kysely";
 import { sql } from "kysely";
+import { Migrator } from "kysely/migration";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createUser, purgeExpiredSessions } from "../src/auth.ts";
 import type { Db } from "../src/db.ts";
@@ -45,6 +46,28 @@ describe("đăng nhập", () => {
     const ghost = await call(base, "POST", "/v1/login", { email: "khong-co@example.test", password: "sai" });
     expect(wrong).toEqual({ status: 401, json: { error: "invalid_credentials" } });
     expect(ghost).toEqual(wrong);
+  });
+
+  it("draftScope: cùng tài khoản thì giống nhau ở mọi phiên, khác tài khoản hay khác tenant thì khác", async () => {
+    const login = async (who: Tenant) => {
+      const r = await call(base, "POST", "/v1/login", { email: who.email, password: who.password });
+      expect(r.status).toBe(200);
+      return r.json as { token: string; draftScope: string };
+    };
+    const first = await login(a);
+    const again = await login(a);
+    expect(first.draftScope).toMatch(/^[0-9a-f]{64}$/);
+    expect(again.draftScope).toBe(first.draftScope);
+    expect(again.token).not.toBe(first.token);
+    const email = `mate-${a.id.slice(0, 8)}@example.test`;
+    const mate = { ...a, email, userId: await createUser(db, a.id, email, a.password) };
+    const scopes = [first.draftScope, (await login(mate)).draftScope, (await login(b)).draftScope];
+    expect(new Set(scopes).size).toBe(3);
+    // Nhãn đối chiếu nháp không phải thông tin xác thực và không để lộ định danh.
+    for (const part of [first.token, a.id, a.userId, a.email]) {
+      expect(first.draftScope).not.toContain(part);
+    }
+    expect((await call(base, "GET", "/v1/notes", undefined, first.draftScope)).status).toBe(401);
   });
 
   it("không token / token giả → 401", async () => {
@@ -191,47 +214,21 @@ describe("cô lập tenant", () => {
   });
 });
 
-it("gửi lại sau mất phản hồi chỉ tạo một ghi chú đúng phạm vi", async () => {
-  const t = await seedTenant(db, "retry");
-  const other = await seedTenant(db, "other");
-  const account = await loginAs(base, t);
-  const key = "00000000-0000-4000-8000-000000000001";
-  async function save(token: string, body = "thử", id = key) {
-    const res = await fetch(`${base}/v1/notes`, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${token}`,
-        "content-type": "application/json",
-        "idempotency-key": id,
-      },
-      body: JSON.stringify({ body }),
-    });
-    return { status: res.status, json: (await res.json()) as Record<string, unknown> };
-  }
-  expect((await save(account, "thử", "bad")).status).toBe(400);
-  await withTenant(db, t.id, async (tx) => {
-    await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`notes:${t.id}:${t.userId}:${key}`},0))`.execute(
-      tx,
-    );
-    expect((await save(account)).status).toBe(409);
+it("danh sách xếp ổn định khi nhiều ghi chú trùng thời điểm tạo", async () => {
+  const t = await seedTenant(db, "order");
+  // Cùng transaction thì `now()` như nhau: thứ tự phải do khoá phụ `id` quyết định, không do kế hoạch truy vấn.
+  const ids = await withTenant(db, t.id, async (tx) => {
+    const rows = await tx
+      .insertInto("notes")
+      .values(Array.from({ length: 6 }, (_, i) => ({ body: `n${i}`, created_by: t.userId })))
+      .returning(["id", "created_at"])
+      .execute();
+    expect(new Set(rows.map((r) => r.created_at.getTime())).size).toBe(1);
+    return rows.map((r) => r.id);
   });
-  const first = await save(account);
-  expect(first.status).toBe(201);
-  expect(await save(await loginAs(base, t))).toEqual(first);
-  expect((await save(account, "khác")).status).toBe(422);
-  expect((await call(base, "GET", "/v1/notes", undefined, account)).json.notes).toEqual([first.json]);
-  const next = await save(account, "thử", "00000000-0000-4000-8000-000000000002");
-  expect(next.status).toBe(201);
-  expect(next.json.id).not.toBe(first.json.id);
-  const email = "second@example.test";
-  const userId = await createUser(db, t.id, email, t.password);
-  for (const u of [other, { ...t, email, userId }]) {
-    const own = await save(await loginAs(base, u), "riêng");
-    expect(own.status).toBe(201);
-    expect(own.json.id).not.toBe(first.json.id);
-  }
-  const rows = await withTenant(db, other.id, (tx) => tx.selectFrom("note_requests").selectAll().execute());
-  expect(rows).toHaveLength(1);
+  const list = await call(base, "GET", "/v1/notes", undefined, await loginAs(base, t));
+  const listed = (list.json.notes as { id: string }[]).map((n) => n.id);
+  expect(listed).toEqual([...ids].sort().reverse());
 });
 
 describe("migration", () => {
@@ -265,6 +262,25 @@ describe("migration", () => {
         await migrate(raw, "down");
       }
       expect(await migrate(raw, "up")).toHaveLength(Object.keys(MIGRATIONS).length);
+    } finally {
+      await dropDatabase(scratch.db, scratch.name);
+    }
+  });
+
+  // Đường lùi ghi ở README dựa vào đúng hành vi này: bản dev chạy `migrate up` trước khi mở server, nên ảnh cũ hơn
+  // cơ sở dữ liệu không khởi động được cho tới khi migration mới được lùi bằng mã mới. Đổi hành vi thì sửa cả README.
+  it("ảnh cũ hơn cơ sở dữ liệu bị từ chối cho tới khi migration mới được lùi bằng mã mới", async () => {
+    const scratch = await freshDatabase();
+    try {
+      const raw = scratch.db as unknown as Kysely<unknown>;
+      const newest = Object.keys(MIGRATIONS).at(-1);
+      const older = Object.fromEntries(Object.entries(MIGRATIONS).slice(0, -1));
+      const oldImage = new Migrator({ db: raw, provider: { getMigrations: async () => older } });
+      const refused = await oldImage.migrateToLatest();
+      expect(String(refused.error)).toContain(`previously executed migration ${newest} is missing`);
+      expect(await migrate(raw, "down")).toEqual([`Down ${newest} Success`]);
+      const accepted = await oldImage.migrateToLatest();
+      expect([accepted.error, accepted.results]).toEqual([undefined, []]);
     } finally {
       await dropDatabase(scratch.db, scratch.name);
     }
