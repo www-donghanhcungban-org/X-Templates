@@ -3,7 +3,7 @@
 Hướng dẫn cho agent ở đầu phiên. Luật gốc không chép ở đây, chỉ dẫn nguồn. Hợp đồng máy: [SPEC-session-check](../specs/SPEC-session-check.md).
 Giá trị mong đợi nằm ở [`session-profile.json`](../../framework/templates/harness/session-profile.json) (nhà duy nhất); dự án muốn chỉnh thì
 copy thành `.claude/session-profile.json`. Đầu phiên chạy `python3 scripts/xt.py session-check` (dự án đích: `python3 .xtemplates/scripts/xt.py`);
-SessionStart đã in sẵn dòng lệch, `doctor` in SC-05…SC-07. Một kiểm: `session-check --explain SC-NN`; `--strict` cho exit 1 khi có `FAIL`.
+SessionStart đã in sẵn khối Luật lõi (dòng `core_rules` của hồ sơ, cả sau nén) và dòng lệch, `doctor` in SC-05…SC-07. Một kiểm: `session-check --explain SC-NN`; `--strict` cho exit 1 khi có `FAIL`.
 Bảng dưới là cách làm tay khi lệnh vắng (bộ cài cũ).
 
 ## 1. Đối chiếu (3 phút, làm trước việc đầu tiên)
@@ -91,6 +91,7 @@ Hợp đồng máy: [SPEC-perm-check](../specs/SPEC-perm-check.md) (D-754, [ADR-
 - Bị bộ phân loại chặn (PC-07) là kết luận: không thử lệnh khác cho cùng hiệu ứng.
 
 ## 7. Tự chủ ở L4
-Còn việc tự làm được thì làm tiếp, không dừng sau một việc. Điểm quyết định tự duyệt ghi `loop decide` (ADR-0008). Điểm dừng bắt buộc
+Còn việc tự làm được thì làm tiếp, không dừng sau một việc. Vòng đã kết thúc mà PLAN còn task tự làm được thì Stop hook chặn
+dừng tối đa 3 lần liên tiếp, lần sau defer task đó "không tiến triển" (SPEC §2.5). Điểm quyết định tự duyệt ghi `loop decide` (ADR-0008). Điểm dừng bắt buộc
 (tiền thật, dữ liệu người dùng thật, khoá thật) vẫn `loop defer`; nhà của chúng là
 [`stop-points-and-escalation.md`](../../framework/11-autonomous-loop/stop-points-and-escalation.md).

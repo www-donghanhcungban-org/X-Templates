@@ -3844,7 +3844,14 @@ def hook_stop(stdin_text: str, base: Optional[Path] = None) -> Tuple[str, int]:
         if new and new.get("final_verdict") == v:  # chính lượt này đóng vòng (không phải `loop stop` chen vào)
             hint = stop_hint(base)
             return (json.dumps({"systemMessage": hint}, ensure_ascii=False), 0) if hint else ("", 0)
-    return "", 0
+    return _session_stop(stdin_text, base)
+
+
+def _session_stop(stdin_text: str, base: Path) -> Tuple[str, int]:
+    """Vòng không bật mà PLAN còn task tự làm được: `xt_session.stop_nudge` (SPEC-session-check §2.5, T-5759)."""
+    mod = _sibling_imports("xt_session")
+    out: Tuple[str, int] = mod.stop_nudge(sys.modules[__name__], base, stdin_text) if mod else ("", 0)
+    return out
 
 
 def _stop_symlink(

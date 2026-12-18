@@ -1,4 +1,4 @@
-"""T-5756, T-5757 (SPEC-session-check, ADR-0172): `xt_session` — SC-01…SC-07, SC-09 chỉ đọc và phần nối vào `xt.py`;
+"""T-5756…T-5759 (SPEC-session-check, ADR-0172): `xt_session` — SC-01…SC-09, khối luật lõi, chống dừng sớm, nối `xt.py`;
 payload, môi trường, HOME và cảnh báo sandbox luôn giả.
 
 Ca chấp nhận SC-S01 (phiên đúng cấu hình), SC-S02 (model do người dùng chọn), SC-S03 (payload thiếu trường), SC-S04
@@ -42,7 +42,9 @@ GOOD = {
     "session_title": "X — feat/a",
 }
 YAML = {"merge_autonomy": "L4", "commit_gate": "fast"}
-HOOKS = {h: [] for h in PROFILE_DOC["settings"]["required_hooks"]}
+HOOKS: dict[str, Any] = {h: [] for h in PROFILE_DOC["settings"]["required_hooks"]}
+LOADER_CMD = {"type": "command", "command": 'bash "${CLAUDE_PROJECT_DIR}/.claude/hooks/session-start.sh"'}
+HOOKS["SessionStart"] = [{"hooks": [LOADER_CMD]}]
 SETTINGS = {".claude/settings.json": {"env": {"CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "1"}, "hooks": HOOKS}}
 
 
@@ -74,8 +76,8 @@ def profile(**changes: Any) -> dict[str, Any]:
 class Acceptance(unittest.TestCase):
     def test_s01_all_ok_within_budget(self) -> None:
         results = xt_session.run_all(ctx())
-        self.assertEqual([r.level for r in results], [OK] * 8)
-        ids = ["SC-01", "SC-02", "SC-03", "SC-04", "SC-05", "SC-06", "SC-07", "SC-09"]
+        self.assertEqual([r.level for r in results], [OK] * 9)
+        ids = ["SC-01", "SC-02", "SC-03", "SC-04", "SC-05", "SC-06", "SC-07", "SC-08", "SC-09"]
         self.assertEqual([r.id for r in results], ids)
         self.assertLessEqual(len(xt_session.render(results)), xt_session.BUDGET)
         self.assertEqual(xt_session.exit_code(results, strict=True), 0)
@@ -407,6 +409,70 @@ class Sc07(unittest.TestCase):
         self.assertEqual(xt_session.reopen_cmd("x", "T" * 90, "w"), f'`x loop resolve --task {"T" * 40} --reason "w"`')
 
 
+class Sc08(unittest.TestCase):
+    """T-5758 (SPEC §2.2 SC-08, §2.3): khối luật lõi và việc SessionStart nạp lại nó sau `resume`/`compact`."""
+
+    @staticmethod
+    def settings(*entries: Any) -> dict[str, Any]:
+        return {".claude/settings.json": {"hooks": {"SessionStart": list(entries)}}}
+
+    def test_levels(self) -> None:
+        res = xt_session.sc08(ctx())
+        self.assertEqual(
+            (res.level, res.who, res.reason), (OK, "A", "SessionStart nạp lại khối luật lõi sau resume, compact")
+        )
+        loaded = ctx(payload={"source": "resume"}, core_loaded=True)
+        self.assertEqual(xt_session.sc08(loaded).reason, "khối luật lõi đã nạp lại sau resume")
+        self.assertEqual(xt_session.sc08(ctx(payload={"source": "startup"}, core_loaded=True)).level, OK)
+        empty = xt_session.parse_profile(profile(core_rules=[]), TABLE)
+        self.assertEqual(
+            (xt_session.sc08(ctx(profile=empty)).level, xt_session.sc08(ctx(profile=empty)).who), (WARN, "A")
+        )
+        self.assertEqual(xt_session.sc08(ctx(settings=None)).level, UNK)
+        self.assertEqual(xt_session.sc08(ctx(settings={})).reason, "không thấy .claude/settings*.json")
+        self.assertEqual(xt_session.sc08(ctx(settings=None, settings_error="hỏng")).reason, "hỏng")
+
+    def test_matchers(self) -> None:
+        def level(*entries: Any) -> str:
+            return xt_session.sc08(ctx(settings=self.settings(*entries))).level
+
+        for matcher in (None, "", "*", "startup|resume|clear|compact", "resume|compact", ".*"):
+            entry = {"hooks": [LOADER_CMD]} if matcher is None else {"matcher": matcher, "hooks": [LOADER_CMD]}
+            self.assertEqual(level(entry), OK, matcher)
+        res = xt_session.sc08(ctx(settings=self.settings({"matcher": "startup", "hooks": [LOADER_CMD]})))
+        self.assertEqual((res.level, res.who), (WARN, "A"))
+        self.assertIn("khi resume, compact", res.reason)
+        self.assertIn("không matcher", res.fix)
+        split = ({"matcher": "resume", "hooks": [LOADER_CMD]}, {"matcher": "compact", "hooks": [LOADER_CMD]})
+        self.assertEqual(level(*split), OK)  # hai mục cộng lại phủ đủ
+        other = {"type": "command", "command": "bash khác.sh"}
+        bad = ({"matcher": "(", "hooks": [LOADER_CMD]}, {"hooks": [other]}, {"hooks": "x"}, "x", {"hooks": ["x"]})
+        for entry in bad:  # regex hỏng, lệnh khác, kiểu sai → không tính là nạp
+            self.assertEqual(level(entry), WARN, entry)
+        self.assertEqual(level({"matcher": 3, "hooks": [LOADER_CMD]}), WARN)
+        for objs in ({".claude/settings.json": {}}, {".claude/settings.json": {"hooks": {"SessionStart": {}}}}):
+            self.assertEqual(xt_session.loader_matchers(objs), [])
+
+    def test_core_block(self) -> None:
+        block = xt_session.core_block(ctx())
+        lines = block.splitlines()
+        self.assertEqual(lines[0], "===== Luật lõi (merge_autonomy L4 ở xt.yaml; nguồn session-profile.json) =====")
+        self.assertEqual(lines[1:], [f"- {r}" for r in PROFILE.core_rules])
+        self.assertLessEqual(len(lines) - 1, xt_session.MAX_CORE_RULES)
+        self.assertLessEqual(len(block), xt_session.CORE_BUDGET)
+        self.assertIn("merge_autonomy chưa đọc được", xt_session.core_block(ctx(xt_yaml=None)))
+        self.assertIn("merge_autonomy chưa đọc được", xt_session.core_block(ctx(xt_yaml={})))
+        long = xt_session.parse_profile(profile(core_rules=["ễ" * 500] * 8), TABLE)
+        cut = xt_session.core_block(ctx(profile=long))
+        self.assertEqual(cut.count("\n- "), 2)  # dòng nguyên vẹn, trong ngân sách
+        self.assertLessEqual(len(cut), xt_session.CORE_BUDGET)
+        huge = xt_session.parse_profile(profile(core_rules=["x" * 2000]), TABLE)
+        self.assertEqual(xt_session.core_block(ctx(profile=huge)), "")
+        self.assertEqual(
+            xt_session.core_block(ctx(profile=xt_session.parse_profile(profile(core_rules=[]), TABLE))), ""
+        )
+
+
 class Sc09(unittest.TestCase):
     MSG = "không thấy sandbox (Claude `sandbox.enabled`) — guard không chặn tiến trình con"
 
@@ -565,14 +631,33 @@ class Wiring(unittest.TestCase):
     def test_hook(self) -> None:
         code, out, err = self.cli("--hook", stdin='{"permission_mode": "default", "model": "sonnet"}')
         self.assertEqual((code, err), (0, ""))
-        lines = out.splitlines()
+        core, sess = out.split("\n\n")  # khối luật lõi, dòng trống, khối lệch (hook tách ở dòng trống đầu)
+        self.assertEqual(core, xt_session.core_block(xt_session.make_ctx(xt, self.base)))
+        lines = sess.splitlines()
         self.assertEqual(lines[0], "===== Session check (`python3 scripts/xt.py session-check`) =====")
         self.assertTrue(lines[1].startswith("SC-03 WARN"))  # WARN trước UNK
         self.assertTrue(lines[-1].startswith("SC-04 UNK"))
         self.assertNotIn(" OK ", out)
         payload = {"permission_mode": "auto", "model": "sonnet", "session_title": f"{self.base.name} — x"}
         with unittest.mock.patch.object(xt_session, "git_names", lambda core, base: (self.base.name, "x")):
-            self.assertEqual(self.cli("--hook", stdin=json.dumps(payload))[:2], (0, ""))  # không lệch → không in
+            self.assertEqual(self.cli("--hook", stdin=json.dumps(payload))[:2], (0, core))  # không lệch → chỉ luật lõi
+        self.write(".claude/session-profile.json", profile(core_rules=[]))
+        with unittest.mock.patch.object(xt_session, "git_names", lambda core, base: (self.base.name, "x")):
+            code, out, _ = self.cli("--hook", stdin=json.dumps(payload))
+        self.assertTrue(out.startswith("===== Session check"), out)  # hồ sơ không có luật → không khối lõi, SC-08 báo
+        self.assertIn("SC-08 WARN [A] hồ sơ không có core_rules", out)
+
+    def test_hook_reload_after_compact(self) -> None:
+        # SC-S06: `source: compact`/`resume` → khối luật lõi có mặt và SC-08 ghi đã nạp lại; mức tự chủ đọc từ xt.yaml.
+        for source in ("compact", "resume", "startup", "clear"):
+            with self.subTest(source=source):
+                _, out, _ = self.cli("--hook", stdin=json.dumps({"source": source}))
+                self.assertTrue(out.startswith("===== Luật lõi (merge_autonomy L4 ở xt.yaml"), out)
+                for rule in PROFILE.core_rules:
+                    self.assertIn(f"- {rule}\n", out)
+        c = xt_session.make_ctx(xt, self.base, {"source": "compact"})
+        c.core_loaded = True
+        self.assertEqual(xt_session.sc08(c).reason, "khối luật lõi đã nạp lại sau compact")
 
     def test_hook_text_budget(self) -> None:
         self.assertEqual(xt_session.hook_text([Result("SC-01", OK, "H", "x")], "x"), "")
@@ -591,9 +676,9 @@ class Wiring(unittest.TestCase):
         code, out, _ = self.cli("--explain", "SC-07")
         self.assertEqual(code, 0)
         self.assertTrue(out.startswith("SC-07: Việc chờ"))
-        code, out, err = self.cli("--explain", "SC-08")
+        code, out, err = self.cli("--explain", "SC-99")
         self.assertEqual((code, out), (2, ""))
-        self.assertIn("ID lạ: SC-08", err)
+        self.assertIn("ID lạ: SC-99", err)
 
     def test_doctor_warn_only(self) -> None:
         self.assertEqual(xt_session.doctor(xt, self.base), [])
@@ -621,6 +706,135 @@ class Wiring(unittest.TestCase):
         self.cli("--hook", stdin="{}")
         xt_session.doctor(xt, self.base)
         self.assertEqual(sorted(p.relative_to(self.base) for p in self.base.rglob("*")), before)
+
+
+class StopNudge(unittest.TestCase):
+    """T-5759 (SPEC §2.5, SC-S08, SC-S09): nhánh thêm của `loop hook-stop` khi vòng không bật mà PLAN còn việc tự làm được.
+    Repo tạm; state và runs của vòng giả nằm trong thư mục tạm, không chạm `.autopilot/` của repo."""
+
+    PLAN = "- [ ] `T-001` việc một — Gate: `true`\n- [ ] `T-002` việc hai — Gate: `true`\n"
+
+    def setUp(self) -> None:
+        self.base = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="xt-sn-")))
+        self.enterContext(unittest.mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(self.base)}))
+        (self.base / "docs" / "autopilot").mkdir(parents=True)
+        (self.base / "docs" / "autopilot" / "PLAN.md").write_text(self.PLAN, encoding="utf-8")
+        self.state({"verdict": "done", "reason": "đợt trước xong"})
+
+    def state(self, final: Any = None, **extra: Any) -> None:
+        st: dict[str, Any] = {"active": False, "plan": "docs/autopilot/PLAN.md", **extra}
+        if final is not None:
+            st["final_verdict"] = final
+        (self.base / ".autopilot").mkdir(exist_ok=True)
+        (self.base / ".autopilot" / "state.json").write_text(json.dumps(st), encoding="utf-8")
+
+    def read(self) -> dict[str, Any]:
+        return dict(json.loads((self.base / ".autopilot" / "state.json").read_text(encoding="utf-8")))
+
+    def stop(self, payload: Any = None) -> tuple[str, int]:
+        text = json.dumps({"stop_hook_active": False} if payload is None else payload)
+        return xt.hook_stop(text if isinstance(payload, (dict, type(None))) else str(payload), self.base)
+
+    def test_s08_blocks_three_times_then_defers(self) -> None:
+        for n in (1, 2, 3):
+            out, code = self.stop()
+            doc = json.loads(out)
+            self.assertEqual((code, doc["decision"]), (0, "block"))
+            self.assertIn("Còn việc tự làm được: T-001 việc một", doc["reason"])
+            self.assertIn("`python3 scripts/xt.py loop status`", doc["reason"])
+            self.assertIn(f"Chặn lần {n}/3", doc["reason"])
+            self.assertEqual(self.read()["stop_nudge"]["count"], n)
+        out, code = self.stop()  # lần 4: cho dừng, defer "không tiến triển"
+        self.assertEqual((code, sorted(json.loads(out))), (0, ["systemMessage"]))
+        st = self.read()
+        self.assertEqual(st["deferred"]["T-001"]["reason"], xt_session.NO_PROGRESS)
+        self.assertNotIn("stop_nudge", st)
+        self.assertIn("Còn việc tự làm được: T-002", json.loads(self.stop()[0])["reason"])  # việc kế, đếm lại từ 1
+
+    def test_s08_stop_hook_active_or_unknown_allows(self) -> None:
+        before = self.read()
+        for payload in ({"stop_hook_active": True}, {}, "{", "[1]"):
+            self.assertEqual(self.stop(payload), ("", 0), payload)
+        self.assertEqual(self.read(), before)  # không ghi gì
+
+    def test_loop_record_resets_count(self) -> None:
+        self.stop()
+        self.stop()
+        runs = self.base / ".autopilot" / "runs.jsonl"
+        runs.write_text(json.dumps({"task": "T-001", "exit_code": 1}) + "\n", encoding="utf-8")
+        self.assertIn("Chặn lần 1/3", json.loads(self.stop()[0])["reason"])
+        self.assertEqual(self.read()["stop_nudge"], {"count": 1, "runs": 1})
+        for bad in ({"count": "3", "runs": 1}, "x", {"count": 3, "runs": 0}):
+            self.state({"verdict": "done"}, stop_nudge=bad)
+            self.assertIn("Chặn lần 1/3", json.loads(self.stop()[0])["reason"], bad)
+
+    def test_s09_stop_points_allow(self) -> None:
+        for verdict in xt_session.STOP_OK:
+            self.state({"verdict": verdict, "reason": "x"})
+            self.assertEqual(self.stop(), ("", 0), verdict)
+        self.state(None, blocked=True)
+        self.assertEqual(self.stop(), ("", 0))
+        self.state(None, deferred={"T-001": {"reason": "cần người"}, "T-002": {"reason": "cần người"}})
+        self.assertEqual(self.stop(), ("", 0))  # mọi việc còn lại chờ người
+        (self.base / "docs" / "autopilot" / "PLAN.md").write_text("- [x] `T-001` xong — Gate: `true`\n", "utf-8")
+        self.state(None)
+        self.assertEqual(self.stop(), ("", 0))  # hết việc
+        (self.base / ".autopilot" / "state.json").unlink()
+        self.assertEqual(self.stop(), ("", 0))  # chưa có vòng
+        self.assertEqual(xt_session.stop_nudge(xt, self.base, '{"stop_hook_active": false}'), ("", 0))
+
+    def test_active_loop_untouched(self) -> None:
+        self.state(None, active_marker=1)
+        st = {**self.read(), "active": True}
+        with unittest.mock.patch.object(xt, "read_state", return_value=st):
+            self.assertEqual(xt_session.stop_nudge(xt, self.base, '{"stop_hook_active": false}'), ("", 0))
+        # vòng bật lại giữa lúc tính (trong khoá): không ghi, cho dừng
+        real = xt.update_state
+        with unittest.mock.patch.object(
+            xt, "update_state", lambda base, fn: real(base, lambda cur: fn({**cur, "active": True}))
+        ):
+            self.assertEqual(self.stop(), ("", 0))
+        self.assertNotIn("stop_nudge", self.read())
+        self.assertIsNone(xt_session._nudge(xt, self.base, {}, "T-001", 0, []))
+
+    def test_defer_refused_still_allows(self) -> None:
+        self.state(
+            {"verdict": "done"}, stop_nudge={"count": 3, "runs": 0}, same_failure_count=1, last_failure_task="T-001"
+        )
+        self.assertEqual(self.stop(), ("", 0))
+        st = self.read()
+        self.assertNotIn("deferred", st)
+        self.assertNotIn("stop_nudge", st)
+
+    def test_design_hold_and_missing_addon(self) -> None:
+        held = {"deferred": {"T-001": {"reason": "giữ"}}}
+        design = types.SimpleNamespace(defer_held=lambda core, base, st: {**st, **held})
+        real = xt.addon
+        for mod, ids in ((design, ["T-002"]), (None, ["T-001", "T-002"])):
+            with unittest.mock.patch.object(xt, "addon", lambda name, mod=mod: mod if name == "design" else real(name)):
+                self.assertEqual([t["id"] for t in xt_session.ready_tasks(xt, self.base, self.read())], ids)
+
+    def test_hook_stop_without_module_and_fail_open(self) -> None:
+        with unittest.mock.patch.object(xt, "_sibling_imports", return_value=None):
+            self.assertEqual(self.stop(), ("", 0))
+        err = io.StringIO()
+        with (
+            unittest.mock.patch.object(xt, "update_state", side_effect=OSError("khoá hỏng")),
+            unittest.mock.patch.object(sys, "stdin", io.StringIO('{"stop_hook_active": false}')),
+            contextlib.redirect_stderr(err),
+            contextlib.redirect_stdout(io.StringIO()) as out,
+        ):
+            self.assertEqual(xt.main(["loop", "hook-stop"]), 0)
+        self.assertEqual(out.getvalue(), "")
+        self.assertIn("lỗi, cho dừng: OSError: khoá hỏng", err.getvalue())
+
+    def test_concurrent_stops_count_once_each(self) -> None:
+        threads = [threading.Thread(target=self.stop) for _ in range(2)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(self.read()["stop_nudge"]["count"], 2)  # khoá state: không mất lần đếm
 
 
 if __name__ == "__main__":

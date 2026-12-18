@@ -53,6 +53,14 @@ Phiên mới không tự biết nó có đúng cấu hình đã chốt không: c
   - Hồ sơ đọc ở `.claude/session-profile.json` của dự án nếu có, vắng thì dùng mẫu của khung. SPEC §2.6 chỉ nói "copy rồi chỉnh" mà không nêu chỗ đặt.
   - `LOOP-ORCH-019` đã sửa theo hàng "Chọn model" của SPEC: phiên chính là model người dùng chọn, khung khuyến nghị `top-2`, không ép.
 
+- **Cập nhật 2026-12-19 (T-5758), ghi điều đã làm, không đổi quyết định trên:**
+  - Khối luật lõi (SPEC §2.3) dựng từ `core_rules` của hồ sơ và `merge_autonomy` của `xt.yaml`, ≤ 1 200 ký tự theo dòng nguyên; in ở mọi nguồn SessionStart (SPEC: "mỗi SessionStart"). Khối đứng trước khối Phiên, cùng luật chỗ còn lại sau PROGRESS (D-896), nên ca xấu nhất của ADR-0125 vẫn bỏ cả khối.
+  - SC-08 không thấy được ngữ cảnh của mô hình. Nó kiểm điều kiện để khối được nạp lại: hồ sơ có `core_rules` và settings có mục SessionStart gọi `session-start.sh` với matcher phủ `resume` và `compact` (vắng, rỗng, `*` hoặc regex khớp trọn). Thiếu là `WARN`, người sửa `A` theo SPEC. Ở `--hook`, lượt đã in khối thì SC-08 ghi "đã nạp lại sau compact/resume".
+- **Cập nhật 2026-12-19 (T-5759), ghi điều đã làm, không đổi quyết định trên:**
+  - Nhánh chống dừng sớm (SPEC §2.5) chỉ chạy khi vòng **không bật**. Vòng đang bật đã bị chặn dừng mỗi lượt còn việc và cố ý không xét `stop_hook_active` (D-677: trong vòng một phiên gần như mọi lượt Stop do hook kích). Áp "`stop_hook_active` true → cho dừng" và trần 3 lần vào vòng đang bật sẽ phá chế độ một phiên, nên không áp.
+  - Vòng kết thúc `stopped` (`loop stop`) được tính như `defer`/`block`: dừng có chủ đích và có lý do ghi lại. Lượt Stop của phiên khác phiên đã gắn vẫn bỏ qua (`_stop_skip`, T-2522).
+  - "Có `loop record` mới xen giữa" đo bằng số dòng `runs.jsonl`. Bộ đếm `stop_nudge` ở state, ghi bằng `update_state` trong tiến trình `xt.py loop hook-stop`. Defer dùng `_defer_apply` như `loop defer`; bị từ chối (task đang lỗi lặp) thì vẫn cho dừng.
+
 ## Xác nhận
 
 Test `tests/test_session_check.py` dùng hồ sơ mẫu và bảng bậc thật của khung, payload giả: phủ dòng và nhánh 100 % mô-đun, gồm SC-S01, SC-S02, SC-S03 và SC-S07. Chưa xác minh bằng phiên thật: SessionStart có `effort`, `permission_mode`, `model`, `session_title` hay không, tên biến môi trường effort và `CLAUDE_CODE_REMOTE` (SPEC §5; đo ở T-5285).

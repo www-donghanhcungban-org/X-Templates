@@ -4078,6 +4078,64 @@ class StopAndSessionTest(unittest.TestCase):
         (tmp / ".xtemplates" / "scripts").symlink_to(ROOT / "scripts", target_is_directory=True)
         self.assertIn("`python3 .xtemplates/scripts/xt.py session-check`", ctx({}))
 
+    def test_stop_guard_nudges_when_loop_ended_with_work_left(self):
+        # SC-S08/SC-S09/SC-S10 (SPEC-session-check §2.5, T-5759): vòng đã kết thúc `done` mà PLAN có thêm task `[ ]` →
+        # chặn dừng ≤ 3 lần liên tiếp không có `loop record`, lần 4 cho dừng và defer; `stop_hook_active` true → cho dừng
+        # ngay; `loop stop` → cho dừng; xt.py hỏng → cho dừng (fail-open). Vòng đang bật giữ hành vi cũ (test khác).
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (tmp / "scripts").symlink_to(ROOT / "scripts", target_is_directory=True)
+        (tmp / "docs" / "autopilot").mkdir(parents=True)
+        (tmp / "docs" / "autopilot" / "PLAN.md").write_text("- [ ] `T-001` việc — Gate: `true`\n", encoding="utf-8")
+        (tmp / ".autopilot").mkdir()
+        sf = tmp / ".autopilot" / "state.json"
+        ended = {"active": False, "plan": "docs/autopilot/PLAN.md", "final_verdict": {"verdict": "done", "reason": "x"}}
+        sf.write_text(json.dumps(ended), encoding="utf-8")
+        self.assertEqual(run_hook("stop-guard.sh", {"stop_hook_active": True}, tmp)[:2], (0, ""))
+        for n in (1, 2, 3):
+            code, out, _ = run_hook("stop-guard.sh", {"stop_hook_active": False}, tmp)
+            self.assertEqual((code, json.loads(out)["decision"]), (0, "block"))
+            self.assertIn(f"Chặn lần {n}/3", json.loads(out)["reason"])
+        code, out, _ = run_hook("stop-guard.sh", {"stop_hook_active": False}, tmp)
+        self.assertEqual((code, sorted(json.loads(out))), (0, ["systemMessage"]))
+        self.assertIn("không tiến triển", json.loads(sf.read_text(encoding="utf-8"))["deferred"]["T-001"]["reason"])
+        sf.write_text(json.dumps({**ended, "final_verdict": {"verdict": "stopped", "reason": "người dừng"}}), "utf-8")
+        self.assertEqual(run_hook("stop-guard.sh", {"stop_hook_active": False}, tmp)[:2], (0, ""))
+        sf.write_text(json.dumps(ended), encoding="utf-8")
+        (tmp / "scripts").unlink()
+        (tmp / "scripts").mkdir()
+        (tmp / "scripts" / "xt.py").write_text("raise SystemExit(3)\n", encoding="utf-8")
+        self.assertEqual(run_hook("stop-guard.sh", {"stop_hook_active": False}, tmp)[:2], (0, ""))
+
+    def test_session_start_core_rules_after_compact(self):
+        # SC-S06 (SPEC-session-check §2.3, T-5758): `source: compact` → khối Luật lõi có trong additionalContext, đứng trước
+        # khối Phiên, dòng lấy từ `core_rules` của hồ sơ; python3 hỏng → hook vẫn exit 0, không khối (fail-open).
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (tmp / ".claude").mkdir()
+        shutil.copy(ROOT / ".claude" / "settings.json", tmp / ".claude" / "settings.json")
+        (tmp / "scripts").symlink_to(ROOT / "scripts", target_is_directory=True)
+        rules = json.loads((ROOT / "framework/templates/harness/session-profile.json").read_text("utf-8"))["core_rules"]
+        payload = {"hook_event_name": "SessionStart", "source": "compact", "permission_mode": "default"}
+        code, out, _ = run_hook("session-start.sh", payload, tmp, {"HOME": str(tmp)})
+        self.assertEqual(code, 0)
+        text = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        self.assertLessEqual(len(text), 9800)
+        core = text.split("===== Luật lõi (merge_autonomy ", 1)[1].split("\n\n", 1)[0]
+        self.assertEqual(core.split("\n")[1:], [f"- {r}" for r in rules])
+        self.assertLess(text.index("===== Luật lõi"), text.index("===== Session check"))
+        self.assertNotIn("SC-08", text)  # settings của khung gọi session-start.sh mọi nguồn: SC-08 OK, không in
+        (tmp / "PROGRESS.md").write_text("# PROGRESS\n## Đang làm\n" + "a" * 9600 + "\n", encoding="utf-8")
+        code, out, _ = run_hook("session-start.sh", payload, tmp, {"HOME": str(tmp)})
+        text = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        self.assertLessEqual(len(text), 9800)
+        self.assertNotIn("Luật lõi", text)  # PROGRESS chạm trần: không còn chỗ → bỏ cả khối (ADR-0125, D-896)
+        (tmp / "PROGRESS.md").unlink()
+        (tmp / "scripts").unlink()
+        (tmp / "scripts").mkdir()
+        (tmp / "scripts" / "xt.py").write_text("raise SystemExit(3)\n", encoding="utf-8")
+        code, out, _ = run_hook("session-start.sh", payload, tmp, {"HOME": str(tmp)})
+        self.assertEqual(code, 0)
+        self.assertNotIn("Luật lõi", json.loads(out)["hookSpecificOutput"]["additionalContext"])
+
     def test_auto_format_noop(self):
         code, out, _ = run_hook("auto-format.sh", {"tool_input": {"file_path": str(ROOT / "README.md")}})
         self.assertEqual((code, out.strip()), (0, ""))

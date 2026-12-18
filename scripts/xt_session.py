@@ -1,4 +1,5 @@
-"""SESSION-CHECK chỉ đọc: SC-01…SC-07, SC-09 (SPEC-session-check, D-752, ADR-0172, T-5756, T-5757).
+"""SESSION-CHECK: SC-01…SC-09, khối luật lõi, chống dừng sớm (SPEC-session-check, D-752, ADR-0172, T-5756…T-5759).
+Chỉ `stop_nudge` (Stop hook, §2.5) ghi: bộ đếm và dòng defer, qua `update_state` của `xt.py`.
 
 Mỗi kiểm là một hàm `scNN(ctx) -> Result` đăng ký ở `CHECKS`. Các kiểm không ghi gì, không gọi lệnh ngoài, không gọi
 mạng. Payload hook, biến môi trường, tên repo/nhánh, khoá `xt.yaml`, settings, việc chờ của vòng và cảnh báo sandbox do
@@ -9,6 +10,7 @@ biết, không đoán. Hồ sơ mong đợi (`session-profile.json`) sai khoá h
 from __future__ import annotations
 
 import datetime
+import io
 import json
 import os
 import re
@@ -41,6 +43,9 @@ SETTINGS_FILES = (".claude/settings.json", ".claude/settings.local.json")  # SC-
 TMP_MIN_FREE = 0.10  # cùng ngưỡng PC-08 (ADR-0171): /tmp còn ≥ 10 % là hết "đầy"
 TMP_RE = re.compile(r"ENOSPC|no space left|(?:/tmp|tmpfs|đĩa|disk)[^.;\n]{0,20}(?:đầy|full)", re.IGNORECASE)
 TOOL_BIN = {"socat": "socat", "bwrap": "bwrap", "bubblewrap": "bwrap", "shellcheck": "shellcheck", "gh": "gh"}
+CORE_BUDGET = 1200  # ký tự tối đa của khối luật lõi ở SessionStart (≤ 8 dòng luật, SPEC §2.3)
+RELOAD_SOURCES = ("resume", "compact")  # SC-08: SessionStart phải nạp lại khối sau hai nguồn này
+LOADER = "session-start.sh"  # hook SessionStart in khối luật lõi
 TOOL_RE = re.compile(r"(?:thiếu|missing|chưa cài|not installed)\W{0,3}(socat|bwrap|bubblewrap|shellcheck|gh)\b", re.I)
 
 
@@ -118,6 +123,7 @@ class Ctx:
     )
     sandbox: Sequence[str] | None = None  # SC-09: cảnh báo sandbox của `doctor`; None = chưa đọc
     today: str = field(default_factory=today_utc)
+    core_loaded: bool = False  # SC-08: lượt SessionStart này đã in khối luật lõi (chỉ `--hook` biết)
     xt: str = "python3 scripts/xt.py"
     free_tmp: Callable[[], float | None] = tmp_free
     which: Callable[[str], str | None] = shutil.which
@@ -460,6 +466,53 @@ def sc09(ctx: Ctx) -> Result:
     return Result("SC-09", WARN, "H", (head + ctx.sandbox[0].split(" — ")[0])[:200], fix)
 
 
+# SC-08 — luật lõi còn nhớ: SessionStart nạp lại khối luật lõi (§2.3) sau `resume`/`compact`
+
+
+def _covers(matcher: Any, source: str) -> bool:
+    """Matcher của SessionStart phủ `source`: vắng, rỗng hay `*` phủ mọi nguồn; còn lại khớp trọn như regex."""
+    if matcher in (None, "", "*"):
+        return True
+    try:
+        return isinstance(matcher, str) and re.fullmatch(matcher, source) is not None
+    except re.error:
+        return False
+
+
+def _calls_loader(entry: Any) -> bool:
+    cmds = entry.get("hooks") if isinstance(entry, dict) else None
+    return isinstance(cmds, list) and any(isinstance(h, dict) and LOADER in str(h.get("command")) for h in cmds)
+
+
+def loader_matchers(objs: Mapping[str, Mapping[str, Any]]) -> list[Any]:
+    """Matcher của mọi mục SessionStart có lệnh gọi `session-start.sh` (mục khác không in khối luật lõi)."""
+    out = []
+    for obj in objs.values():
+        hooks = obj.get("hooks")
+        entries = hooks.get("SessionStart") if isinstance(hooks, dict) else None
+        out += [e.get("matcher") for e in (entries if isinstance(entries, list) else ()) if _calls_loader(e)]
+    return out
+
+
+def sc08(ctx: Ctx) -> Result:
+    if not ctx.profile.core_rules:
+        fix = "thêm core_rules vào .claude/session-profile.json theo mẫu của khung (SPEC §2.3)"
+        return Result("SC-08", WARN, "A", "hồ sơ không có core_rules: không có khối luật lõi để nạp", fix)
+    if not ctx.settings:
+        why = ctx.settings_error or "không thấy .claude/settings*.json"
+        return Result("SC-08", UNK, "A", why, "đọc .claude/settings.json bằng Read")
+    matchers = loader_matchers(ctx.settings)
+    gaps = [s for s in RELOAD_SOURCES if not any(_covers(m, s) for m in matchers)]
+    if gaps:
+        why = f"SessionStart không gọi {LOADER} khi {', '.join(gaps)}: khối luật lõi không được nạp lại"
+        fix = f"Edit .claude/settings.json: SessionStart gọi {LOADER} không matcher (mọi nguồn), nêu lý do trong commit"
+        return Result("SC-08", WARN, "A", why, fix)
+    source = ctx.payload.get("source")
+    if ctx.core_loaded and source in RELOAD_SOURCES:
+        return Result("SC-08", OK, "A", f"khối luật lõi đã nạp lại sau {source}")
+    return Result("SC-08", OK, "A", f"SessionStart nạp lại khối luật lõi sau {', '.join(RELOAD_SOURCES)}")
+
+
 CHECKS: dict[str, Callable[[Ctx], Result]] = {
     "SC-01": sc01,
     "SC-02": sc02,
@@ -468,6 +521,7 @@ CHECKS: dict[str, Callable[[Ctx], Result]] = {
     "SC-05": sc05,
     "SC-06": sc06,
     "SC-07": sc07,
+    "SC-08": sc08,
     "SC-09": sc09,
 }
 
@@ -479,6 +533,7 @@ EXPLAIN: dict[str, str] = {
     "SC-05": "Đọc .claude/settings*.json: env, khoá/biến cấm → WARN; thiếu hook bắt buộc → FAIL. Ai sửa: agent (Edit).",
     "SC-06": "So khoá xt.yaml với xt_yaml của hồ sơ. Ai sửa: agent (Edit; đổi merge_autonomy kèm D-NNN).",
     "SC-07": "Việc chờ (deferred, cờ chặn) vì /tmp đầy hay thiếu công cụ mà nay hết → WARN. Ai sửa: người (loop resolve/unblock).",
+    "SC-08": "Hồ sơ có core_rules và SessionStart gọi session-start.sh khi resume, compact; thiếu → WARN. Ai sửa: agent (Edit).",
     "SC-09": "Cảnh báo sandbox của doctor: accepted[] còn hạn → OK kèm hạn; hết hạn hay chưa chấp nhận → WARN. Ai sửa: người.",
 }
 
@@ -623,12 +678,92 @@ def read_payload(stream: Any) -> dict[str, Any]:
 def hook_text(results: Sequence[Result], xt: str) -> str:
     """Khối SessionStart: chỉ dòng lệch (`FAIL`, `WARN` rồi `UNK`), ≤ `BUDGET` ký tự theo dòng nguyên; không lệch → ""."""
     rows = [r.line() for r in sorted((r for r in results if r.level != OK), key=lambda r: SEVERITY[r.level])]
-    keep = [f"===== Session check (`{xt} session-check`) ====="]
+    return _fit(f"===== Session check (`{xt} session-check`) =====", rows, BUDGET)
+
+
+def _fit(head: str, rows: Sequence[str], budget: int) -> str:
+    """Tiêu đề và các dòng nguyên vẹn theo thứ tự, ≤ `budget` ký tự; không vừa dòng nào → ""."""
+    keep = [head]
     for row in rows:
-        if len("\n".join([*keep, row])) > BUDGET:
+        if len("\n".join([*keep, row])) > budget:
             break
         keep.append(row)
     return "\n".join(keep) if len(keep) > 1 else ""
+
+
+def core_block(ctx: Ctx) -> str:
+    """Khối luật lõi (SPEC §2.3): dòng khẳng định `core_rules` của hồ sơ (nhà duy nhất, không chép luật) và mức tự chủ
+    đọc ở `xt.yaml`; ≤ `CORE_BUDGET` ký tự theo dòng nguyên. Hồ sơ không có dòng nào → ""."""
+    level = (ctx.xt_yaml or {}).get("merge_autonomy") or "chưa đọc được"
+    head = f"===== Luật lõi (merge_autonomy {level[:20]} ở xt.yaml; nguồn session-profile.json) ====="
+    return _fit(head, [f"- {rule}" for rule in ctx.profile.core_rules], CORE_BUDGET)
+
+
+# Chống dừng sớm (SPEC §2.5, T-5759): nhánh thêm của Stop hook, gọi từ `xt.py loop hook-stop` khi nhánh autopilot không
+# quyết (vòng không bật). Vòng đang bật giữ nguyên luật cũ (`loop wait`, trần vòng; không xét `stop_hook_active`, D-677).
+
+STOP_CAP = 3  # số lần chặn liên tiếp tối đa không có `loop record` mới xen giữa (Claude Code tự ngắt ở 8)
+NUDGE_KEY = "stop_nudge"  # bộ đếm trong state, ghi qua `update_state` của `xt.py loop`, không ghi tay
+STOP_OK = ("blocked", "budget", "done-pending-human", "stopped")  # vòng kết thúc thế này → cho dừng
+NO_PROGRESS = f"không tiến triển: {STOP_CAP} lần Stop bị chặn liên tiếp không có loop record (SPEC-session-check §2.5)"
+
+
+def ready_tasks(core: Any, base: Path, st: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Task tự làm được như verdict của vòng: `[ ]`, sau đã đóng, không `loop defer`, không bị giữ chờ duyệt thiết kế."""
+    design = core.addon("design")
+    held = design.defer_held(core, base, dict(st)) if design else st
+    return list(core.plan_ready(core._plan_tasks(base, st), core._deferred(held)))
+
+
+def _nudge(core: Any, base: Path, cur: dict[str, Any], task: str, runs: int, out: list[int]) -> dict[str, Any] | None:
+    """`fn` của `update_state`: đếm lần chặn (về 0 khi có `loop record` mới); tới trần thì defer `task` "không tiến
+    triển" và xoá bộ đếm (`out` = [0]; defer bị từ chối → [-1]); còn lại tăng đếm (`out` = [lần]). Vòng vừa bật lại →
+    None, không ghi."""
+    if not cur or cur.get("active"):
+        return None
+    prev = cur.get(NUDGE_KEY)
+    count = (
+        prev["count"] if isinstance(prev, dict) and prev.get("runs") == runs and type(prev.get("count")) is int else 0
+    )
+    if count >= STOP_CAP:
+        cur.pop(NUDGE_KEY, None)
+        item, problem = {"reason": NO_PROGRESS, "at": core.now_iso()}, list[str]()
+        new = core._defer_apply(cur, task, item, base, problem)
+        out.append(-1 if problem else 0)  # defer bị từ chối (task đang lỗi lặp: luật lỗi lặp lo) → vẫn cho dừng
+        return new or cur
+    cur[NUDGE_KEY] = {"count": count + 1, "runs": runs}
+    out.append(count + 1)
+    return cur
+
+
+def stop_nudge(core: Any, base: Path, stdin_text: str) -> tuple[str, int]:
+    """Vòng không bật (kết thúc không phải chặn/ngân sách/chờ người/`loop stop`) mà PLAN còn task tự làm được và
+    `stop_hook_active` false → chặn dừng, nêu task kế và `loop status`. Lần thứ `STOP_CAP + 1` không có `loop record` mới →
+    cho dừng và defer task đó. Không có state, payload hỏng hay không ghi được bộ đếm → cho dừng (fail-open)."""
+    if read_payload(io.StringIO(stdin_text)).get("stop_hook_active") is not False:
+        return "", 0
+    st = core.read_state(base)
+    final = st.get("final_verdict") if st else None
+    if not st or st.get("active") or st.get("blocked") or (isinstance(final, dict) and final.get("verdict") in STOP_OK):
+        return "", 0
+    ready = ready_tasks(core, base, st)
+    if not ready:
+        return "", 0
+    task, runs, out = ready[0], len(core.read_runs(base)), list[int]()
+    core.update_state(base, lambda cur: _nudge(core, base, cur, task["id"], runs, out))
+    xt = core.xt_cmd(base)
+    if out == [0]:
+        msg = f"[session] {task['id']} đã defer ({NO_PROGRESS}); xem `{xt} loop status`"
+        return json.dumps({"systemMessage": msg}, ensure_ascii=False), 0
+    if not out or out[0] < 0:
+        return "", 0
+    why = (
+        f"Còn việc tự làm được: {task['id']} {str(task.get('title', ''))[:80]} (luật lõi: chỉ dừng khi defer, block hoặc"
+        f" hết việc — SPEC-session-check §2.5). Xem `{xt} loop status`; việc cần người thì `{xt} loop defer --task"
+        f" {task['id']} --reason …`. Chặn lần {out[0]}/{STOP_CAP}; tiếp tục dừng mà không có `loop record` thì máy defer"
+        f" {task['id']}."
+    )
+    return json.dumps({"decision": "block", "reason": why}, ensure_ascii=False), 0
 
 
 def explain(sc: str) -> int:
@@ -666,9 +801,11 @@ def command(core: Any, args: Any) -> int:
     except ProfileError as exc:
         print(f"✗ {exc}", file=sys.stderr)
         return 0 if args.hook else 2
+    core = core_block(ctx) if args.hook else ""
+    ctx.core_loaded = bool(core)
     results = run_all(ctx)
-    if args.hook:
-        print(hook_text(results, ctx.xt), end="")
+    if args.hook:  # khối luật lõi, dòng trống, khối lệch: hook tách ở dòng trống đầu để mỗi khối cắt riêng
+        print("\n\n".join(b for b in (core, hook_text(results, ctx.xt)) if b), end="")
         return 0
     if args.json:
         unk = sum(r.level == UNK for r in results)  # đo tần suất `UNK` (SPEC §5, LOOP-ORCH-020)
