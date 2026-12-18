@@ -4,7 +4,7 @@ import { connect } from "node:net";
 import type { Kysely } from "kysely";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { purgeExpiredSessions } from "../src/auth.ts";
+import { createUser, purgeExpiredSessions } from "../src/auth.ts";
 import type { Db } from "../src/db.ts";
 import { withTenant } from "../src/db.ts";
 import { MIGRATIONS, migrate } from "../src/migrate.ts";
@@ -191,6 +191,49 @@ describe("cô lập tenant", () => {
   });
 });
 
+it("gửi lại sau mất phản hồi chỉ tạo một ghi chú đúng phạm vi", async () => {
+  const t = await seedTenant(db, "retry");
+  const other = await seedTenant(db, "other");
+  const account = await loginAs(base, t);
+  const key = "00000000-0000-4000-8000-000000000001";
+  async function save(token: string, body = "thử", id = key) {
+    const res = await fetch(`${base}/v1/notes`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+        "idempotency-key": id,
+      },
+      body: JSON.stringify({ body }),
+    });
+    return { status: res.status, json: (await res.json()) as Record<string, unknown> };
+  }
+  expect((await save(account, "thử", "bad")).status).toBe(400);
+  await withTenant(db, t.id, async (tx) => {
+    await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`notes:${t.id}:${t.userId}:${key}`},0))`.execute(
+      tx,
+    );
+    expect((await save(account)).status).toBe(409);
+  });
+  const first = await save(account);
+  expect(first.status).toBe(201);
+  expect(await save(await loginAs(base, t))).toEqual(first);
+  expect((await save(account, "khác")).status).toBe(422);
+  expect((await call(base, "GET", "/v1/notes", undefined, account)).json.notes).toEqual([first.json]);
+  const next = await save(account, "thử", "00000000-0000-4000-8000-000000000002");
+  expect(next.status).toBe(201);
+  expect(next.json.id).not.toBe(first.json.id);
+  const email = "second@example.test";
+  const userId = await createUser(db, t.id, email, t.password);
+  for (const u of [other, { ...t, email, userId }]) {
+    const own = await save(await loginAs(base, u), "riêng");
+    expect(own.status).toBe(201);
+    expect(own.json.id).not.toBe(first.json.id);
+  }
+  const rows = await withTenant(db, other.id, (tx) => tx.selectFrom("note_requests").selectAll().execute());
+  expect(rows).toHaveLength(1);
+});
+
 describe("migration", () => {
   it("lùi hết rồi tiến lại: không còn bảng ứng dụng sau khi lùi, schema dựng lại đủ", async () => {
     const scratch = await freshDatabase();
@@ -208,7 +251,7 @@ describe("migration", () => {
         SELECT relname FROM pg_class WHERE relrowsecurity AND relforcerowsecurity ORDER BY relname`.execute(
         raw,
       );
-      expect(rls.rows.map((r) => r.relname)).toEqual(["job_effects", "jobs", "notes"]);
+      expect(rls.rows.map((r) => r.relname)).toEqual(["job_effects", "jobs", "note_requests", "notes"]);
     } finally {
       await dropDatabase(scratch.db, scratch.name);
     }

@@ -2,6 +2,7 @@
 // chiều (không đổi không tương thích so với contract/baseline.json; phản hồi thật có đủ trường bắt buộc).
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { sql } from "kysely";
 import { authenticate, login, type Principal } from "./auth.ts";
 import { createDb, type Db, withTenant } from "./db.ts";
 import { serveNotesUi } from "./notes-ui.ts";
@@ -120,16 +121,16 @@ const postLogin: Handler = async ({ db, loginSlots }, req) => {
   if (!loginSlots.tryAcquire()) {
     throw new HttpError(503, "busy", { "retry-after": RETRY_AFTER_S });
   }
-  let token: string | null;
+  let session: Awaited<ReturnType<typeof login>>;
   try {
-    token = await login(db, email, password);
+    session = await login(db, email, password);
   } finally {
     loginSlots.release();
   }
-  if (!token) {
+  if (!session) {
     throw new HttpError(401, "invalid_credentials");
   }
-  return [200, { token }];
+  return [200, session];
 };
 
 const listNotes: Handler = async ({ db }, req) => {
@@ -139,6 +140,7 @@ const listNotes: Handler = async ({ db }, req) => {
       .selectFrom("notes")
       .select(["id", "body", "created_at"])
       .orderBy("created_at", "desc")
+      .orderBy("id", "desc")
       .limit(100)
       .execute(),
   );
@@ -148,13 +150,41 @@ const listNotes: Handler = async ({ db }, req) => {
 const createNote: Handler = async ({ db }, req) => {
   const who = await principal(db, req);
   const body = text(await readJson(req), "body", 10000);
-  const note = await withTenant(db, who.tenantId, (tx) =>
-    tx
+  const key = req.headers["idempotency-key"];
+  if (key !== undefined && (typeof key !== "string" || !UUID_RE.test(key)))
+    throw new HttpError(400, "invalid_key");
+  const note = await withTenant(db, who.tenantId, async (tx) => {
+    if (key) {
+      // Khoá chỉ để báo bận ngay. Tra cứu luôn dùng đủ phạm vi, kể cả khi hàm băm trùng.
+      const scope = `notes:${who.tenantId}:${who.userId}:${key}`;
+      const lock = await sql<{
+        ok: boolean;
+      }>`SELECT pg_try_advisory_xact_lock(hashtextextended(${scope}, 0)) AS ok`.execute(tx);
+      if (!lock.rows[0]?.ok) throw new HttpError(409, "in_progress");
+      const old = await tx
+        .selectFrom("note_requests")
+        .innerJoin("notes", "notes.id", "note_requests.note_id")
+        .select(["notes.id", "notes.body", "notes.created_at"])
+        .where("note_requests.user_id", "=", who.userId)
+        .where("note_requests.request_id", "=", key)
+        .executeTakeFirst();
+      if (old) {
+        if (old.body !== body) throw new HttpError(422, "key_reused");
+        return old;
+      }
+    }
+    const created = await tx
       .insertInto("notes")
       .values({ body, created_by: who.userId })
       .returning(["id", "body", "created_at"])
-      .executeTakeFirstOrThrow(),
-  );
+      .executeTakeFirstOrThrow();
+    if (key)
+      await tx
+        .insertInto("note_requests")
+        .values({ user_id: who.userId, request_id: key, note_id: created.id })
+        .execute();
+    return created;
+  });
   return [201, note];
 };
 

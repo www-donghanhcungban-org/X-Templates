@@ -2929,3 +2929,10 @@
 - Chọn: Dùng hồ sơ hiện có, một lát đại diện và phép thử theo nền tảng
 - Lý do (tiêu chí chất lượng cuối): Hai gói web đã cài được với cả cấu hình mặc định và adapter codex. Dùng chung hợp đồng và dữ liệu mẫu, giữ hành vi nhập liệu và vòng đời riêng, tránh nhân đôi mã và cổng.
 - Đường lùi: Hoàn nguyên thay đổi hướng dẫn, mẫu và kiểm thử trong PR này.
+
+### D-882 · 2026-12-18T00:54:15+00:00 · Cách thực hiện kiểm phục hồi và bằng chứng đa nền tảng?
+
+- Phương án: (1) Thêm dịch vụ lưu khóa, cổng và reviewer cho mọi thay đổi · (2) Dùng PostgreSQL hiện có, bằng chứng native riêng và đo theo tác vụ
+- Chọn: Dùng PostgreSQL hiện có, bằng chứng native riêng và đo theo tác vụ
+- Lý do (tiêu chí chất lượng cuối): Đã tái hiện mất phản hồi sau 201. Cùng một giao dịch bảo vệ ghi chú và khóa, client cũ tiếp tục dùng được. Giữ nguyên receipt web và số cổng. Chủ yêu cầu tiếp tục trên PR nháp.
+- Đường lùi: Lùi client và server trước khi lùi migration 0006. Bảo lưu bảng khoá nếu còn lượt gửi lại. Bỏ các công cụ tự chọn.

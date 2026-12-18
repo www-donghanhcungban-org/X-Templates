@@ -24,6 +24,11 @@ Yêu cầu thử MVP trước thì dừng ở bản dev. Nhận `--hours` (mặc
 
 ## Chọn đường trước khi build
 
+Khi có blueprint, đọc đúng mục liên quan trước khi viết mã. Ví dụ tại dự án đích:
+`python3 .xtemplates/framework/templates/task-context.py BLUEPRINT.md save retry` cho tạo dữ liệu trong web app.
+Chọn `site`, `mobile`, `desktop`, `retry` cho API, hoặc ID cụ thể. Thiếu ID thì đối chiếu hồ sơ và tệp gốc.
+Bổ sung yêu cầu của SPEC và ngành. Lệnh chỉ lọc văn bản, giữ nguyên mức và toàn bộ cổng bắt buộc.
+
 Chọn lát đại diện theo bảng ở `framework/02-profiles/README.md`. Với `mobile-app` và `desktop-app`, dùng bản chạy và công cụ kiểm của nền tảng. Các bước trình duyệt dưới đây áp dụng cho phần web. Với `api-service` độc lập, chọn `non_ui`, dùng `/api-contract` và kiểm qua client. Khi UI và API cùng luồng, chốt ví dụ yêu cầu, phản hồi và lỗi trong hợp đồng nháp trước prototype. Giữ đúng phụ thuộc và cổng duyệt trước khi làm backend.
 
 Ghi đường đã chọn và lý do vào PLAN hoặc D-NNN. Phương pháp đầy đủ: `framework/06-design-ux/design-first-prototype-workflow.md`.

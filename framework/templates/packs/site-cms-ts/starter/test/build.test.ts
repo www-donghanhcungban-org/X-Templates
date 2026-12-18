@@ -91,6 +91,8 @@ describe("build tĩnh", () => {
     const html = page("/index.html");
     expect(html).toContain('href="#services"');
     expect(html).toContain('id="services"');
+    expect(html).not.toContain('class="reveal"');
+    expect(html).not.toMatch(/animation-timeline\s*:\s*view\(/);
     expect(html).toContain('id="latest"');
   });
 

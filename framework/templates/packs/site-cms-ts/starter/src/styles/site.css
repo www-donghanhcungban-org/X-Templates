@@ -75,15 +75,6 @@ a {
   }
 }
 
-/* Hiện khi cuộn tới (CSS scroll-driven): chỉ khi trình duyệt hỗ trợ; không hỗ trợ thì khối hiện sẵn. */
-@supports (animation-timeline: view()) {
-  .reveal {
-    animation: enter linear both;
-    animation-timeline: view();
-    animation-range: entry 0% cover 30%;
-  }
-}
-
 .cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));

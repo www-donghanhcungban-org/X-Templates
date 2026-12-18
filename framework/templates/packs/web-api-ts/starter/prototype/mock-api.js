@@ -81,7 +81,11 @@ export function createMockApi(storage, options = {}) {
     if (!text(input.email, 320)) return fail(422, "invalid_email");
     if (!text(input.password, 1000)) return fail(422, "invalid_password");
     if (input.email !== DEMO_EMAIL || input.password !== DEMO_ACCESS) return fail(401, "invalid_credentials");
-    return { status: 200, body: { token: DEMO_SESSION } };
+    return { status: 200, body: { token: DEMO_SESSION, draftScope: "demo" } };
+  }
+
+  function publicNote({ id, body, created_at }) {
+    return { id, body, created_at };
   }
 
   function listNotes() {
@@ -89,36 +93,46 @@ export function createMockApi(storage, options = {}) {
       failNextRead = false;
       return fail(500, "internal");
     }
-    const notes = readNotes().sort((a, b) => b.created_at.localeCompare(a.created_at));
-    return { status: 200, body: { notes: notes.slice(0, LIST_LIMIT) } };
+    const notes = readNotes().sort(
+      (a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id),
+    );
+    return { status: 200, body: { notes: notes.slice(0, LIST_LIMIT).map(publicNote) } };
   }
 
-  function createNote(body) {
+  function createNote(body, requestId) {
     const input = parseObject(body);
     if (!input) return fail(400, "invalid_json");
     if (!text(input.body, 10000)) return fail(422, "invalid_body");
+    const notes = readNotes();
+    if (requestId !== undefined) {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(requestId))
+        return fail(400, "invalid_key");
+      const old = notes.find((n) => n.requestId === requestId);
+      if (old)
+        return old.body === input.body ? { status: 201, body: publicNote(old) } : fail(422, "key_reused");
+    }
     const note = { id: nextId(), body: input.body, created_at: now().toISOString() };
-    storage.setItem(key, JSON.stringify([...readNotes(), note]));
+    storage.setItem(key, JSON.stringify([...notes, { ...note, requestId }]));
     return { status: 201, body: note };
   }
 
   function getNote(id) {
     const note = readNotes().find((item) => item.id === id);
-    return note ? { status: 200, body: note } : fail(404, "not_found");
+    return note ? { status: 200, body: publicNote(note) } : fail(404, "not_found");
   }
 
   return {
     scenario,
     delayMs: scenario === "slow" ? SLOW_MS : 0,
 
-    handle({ method, path, authorization = "", body = null }) {
+    handle({ method, path, key: requestId, authorization = "", body = null }) {
       if (method === "POST" && path === "/v1/login") return login(body);
       const single = /^\/v1\/notes\/([^/]+)$/.exec(path);
       const known = path === "/v1/notes" ? method === "GET" || method === "POST" : method === "GET" && single;
       if (!known) return fail(404, "not_found");
       if (authorization !== `Bearer ${DEMO_SESSION}`) return fail(401, "unauthorized");
       if (single) return getNote(single[1]);
-      return method === "GET" ? listNotes() : createNote(body);
+      return method === "GET" ? listNotes() : createNote(body, requestId);
     },
 
     reset() {

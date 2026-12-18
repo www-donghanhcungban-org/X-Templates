@@ -1,7 +1,7 @@
 ---
 title: Mẫu cổng render UI (Playwright + axe)
 kind: template
-updated: 2026-12-15
+updated: 2026-12-18
 ---
 
 # Mẫu cổng render UI
@@ -107,3 +107,33 @@ chỉ áp dụng cho `UNMEASURED`. Mọi vi phạm axe, reflow hoặc tương ph
   `closed` không đo được nên báo `UNMEASURED … not_measured` (phần tử `shadow[closed]`, khai ngoại lệ được), không coi là
   đạt. Ảnh/video/canvas/svg thò ra khỏi khung cắt báo `UNMEASURED` (cắt ảnh thường có chủ ý).
 - Ý tưởng cổng đo trên bản render tham khảo `plugin87/ux-ui-agent-skills` (MIT) qua stored 06 §7d. Mã viết cho khung.
+
+## Bằng chứng native
+
+Chạy [native-evidence.py](native-evidence.py) bằng Python 3.13 từ thư mục chứa báo cáo runner và ảnh
+đã lọc dữ liệu riêng. Dùng một thư mục cho mỗi đích. Ví dụ cấu trúc `run.json` dưới đây dùng dữ liệu minh hoạ.
+Thay mọi giá trị bằng kết quả thật, gồm SHA của bản được thử.
+
+```json
+{
+  "target": "android", "os": "Android 16", "build": "42",
+  "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "fixture": "notes-v1", "task": "Khôi phục sau khi ra nền", "result": "pass",
+  "report": "runner.xml", "image": "after.png",
+  "device": "AVD", "runtime": "emulator", "text_size": "200%"
+}
+```
+
+- `ios` và `android` dùng ba trường cuối, runtime là `physical`, `simulator` hoặc `emulator`. Thử gián đoạn khi nhập, chữ lớn và điều hướng quay lại. Ghi riêng chạy trên máy thật.
+- `windows`, `macos`, `linux` thay ba trường cuối bằng `"window":"900x600", "scale":"150%", "input":"keyboard"`. Thử Tab, Esc, trả focus, đổi DPI và huỷ đóng cửa sổ khi còn nháp.
+- Gán TOOL tới tệp trên, SHA lấy độc lập từ bản dựng. Giữ hai tệp bằng chứng cùng thư mục khi kiểm.
+
+```sh
+python3 "$TOOL" build run.json --target android --commit "$SHA" > receipt.json
+python3 "$TOOL" check receipt.json --target android --commit "$SHA"
+```
+
+Mã 0 khi kết quả khai pass và cấu trúc hợp lệ, 1 khi runner báo fail, 2 khi dữ liệu sai hoặc lệch.
+Ghi digest của receipt vào [baseline](../DESIGN-BASELINE.md) trước khi trình. So với digest đã duyệt khi dùng lại.
+Kiểm băm chỉ xác nhận nội dung tệp khớp, không xác thực runner, không đọc hiểu ảnh hay tự duyệt.
+Chưa chạy thì ghi Not tested. Biên nhận này tách riêng khỏi receipt web và triển khai.

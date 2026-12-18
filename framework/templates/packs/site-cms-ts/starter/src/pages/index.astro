@@ -18,7 +18,7 @@ const latest = (await publishedNews()).slice(0, 3);
     <a href="#services">Khám phá dịch vụ ↓</a>
   </section>
 
-  <section class="reveal" aria-labelledby="services">
+  <section aria-labelledby="services">
     <h2 id="services">Dịch vụ</h2>
     <ul class="cards">
       <li class="card"><h3>Tư vấn</h3><p>Đánh giá nhu cầu và đề xuất giải pháp.</p></li>
@@ -28,7 +28,7 @@ const latest = (await publishedNews()).slice(0, 3);
   </section>
 
   {latest.length > 0 && (
-    <section class="reveal" aria-labelledby="latest">
+    <section aria-labelledby="latest">
       <h2 id="latest">Tin mới</h2>
       <ul class="cards">
         {

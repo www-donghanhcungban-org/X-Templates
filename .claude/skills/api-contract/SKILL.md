@@ -15,7 +15,8 @@ Dùng cho nhiệm vụ khớp mô tả. Đọc AGENTS.md và yêu cầu blueprin
 3. So diff với hợp đồng đã phát hành; xét đổi tên/xóa field, enum mới, nullability, semantics và behavior mà schema diff không thấy; lập chuyển tiếp nếu cần.
 4. Chạy kiểm schema, provider và consumer/integration trên fixtures thực tế, cả sai kiểu, thiếu quyền và lỗi biên; kiểm generated client nếu repo có. Báo phạm vi/chưa kiểm và đường lùi.
 
-Với nhiều client, dùng cùng fixture tổng hợp từ hợp đồng cho mock, provider và phiên bản client còn hỗ trợ.
+Khi thao tác tạo có thể gửi lại, trích `retry` bằng `templates/task-context.py` dưới thư mục framework.
+Đối chiếu BE-API-008 và ARC-INT-002, kể cả khi ở backlog. Với nhiều client, dùng cùng fixture tổng hợp từ hợp đồng cho mock, provider và phiên bản client còn hỗ trợ.
 Thử cả trường tuỳ chọn vắng mặt, có giá trị hợp lệ và sai kiểu trong object lồng nhau. Với lệnh ghi, mô phỏng
 mất phản hồi sau commit. Nếu hỗ trợ idempotency, gửi lại cùng khoá và kiểm chỉ một hiệu ứng. Nếu không,
 đọc lại kết quả trước khi cho thử lại. Kiểm trạng thái bền qua phiên mới và quyền truy cập của người khác.

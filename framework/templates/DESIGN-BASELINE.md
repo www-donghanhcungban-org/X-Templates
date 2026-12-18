@@ -46,6 +46,7 @@ updated: 2026-12-18
 
 | Phép kiểm | Kết quả | Lệnh hoặc bằng chứng |
 |---|---|---|
+| Biên nhận native nếu đã chạy | <đường dẫn và SHA-256 của manifest native riêng từng OS> | <lệnh check, SHA bản dựng, mã thoát> |
 | Luồng chính trên bản native nếu có | <OS, bản dựng, thiết bị thật hoặc giả lập, kích thước> | <lệnh, exit code và ảnh> |
 | Thử lại sau gián đoạn | <bước gián đoạn, trạng thái trước và sau> | <bằng chứng theo từng đích> |
 | Luồng chính trên trình duyệt | <...> | <lệnh + exit code> |

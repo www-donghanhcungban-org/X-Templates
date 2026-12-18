@@ -52,7 +52,11 @@ export interface Principal {
 // Mật khẩu giả để so khi email không tồn tại — thời gian trả lời không lộ email nào có thật.
 const DUMMY = `scrypt$N=${COST.N},r=${COST.r},p=${COST.p}$${randomBytes(16).toString("base64url")}$${randomBytes(KEY_LEN).toString("base64url")}`;
 
-export async function login(db: Db, email: string, password: string): Promise<string | null> {
+export async function login(
+  db: Db,
+  email: string,
+  password: string,
+): Promise<{ token: string; draftScope: string } | null> {
   const user = await db
     .selectFrom("users")
     .select(["id", "tenant_id", "password_hash"])
@@ -80,7 +84,7 @@ export async function login(db: Db, email: string, password: string): Promise<st
       expires_at: sql<Date>`now() + make_interval(hours => ${SESSION_HOURS})`,
     })
     .execute();
-  return token;
+  return { token, draftScope: createHash("sha256").update(`${user.tenant_id}:${user.id}`).digest("hex") };
 }
 
 // Dọn mọi phiên hết hạn (chạy định kỳ, vd cron/worker); trả số phiên đã xoá. Hạn so bằng đồng hồ của DB.

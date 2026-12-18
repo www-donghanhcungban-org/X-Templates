@@ -34,6 +34,8 @@ class NotesFixture:
         }
         self.notes: list[dict[str, str]] = []
         self.pending: Route | None = None
+        self.keys: list[str | None] = []
+        self.scope = "first"
         self.hold_first_read = True
         self.fail_next_read = False
         self.unexpected: list[str] = []
@@ -61,7 +63,7 @@ class NotesFixture:
 
     def login(self, route: Route) -> None:
         if route.request.post_data_json == {"email": EMAIL, "password": ACCESS}:
-            route.fulfill(json={"token": ACCESS})
+            route.fulfill(json={"token": ACCESS, "draftScope": self.scope})
         else:
             route.fulfill(status=401, json={})
 
@@ -72,8 +74,14 @@ class NotesFixture:
             self.read_notes(route)
         elif route.request.post_data_json == {"body": BODY}:
             note = {"id": "fixture-note", "body": BODY, "created_at": "2026-11-24T00:00:00Z"}
-            self.notes.append(note)
+            self.keys.append(route.request.header_value("idempotency-key"))
+            if len(self.keys) == 1:
+                self.notes.append(note)
+                route.abort()
+                return
             route.fulfill(status=201, json=note)
+        elif route.request.post_data_json == {"body": "Nội dung chưa lưu"}:
+            route.fulfill(status=401, json={})
         else:
             route.fulfill(status=400, json={})
 
@@ -180,8 +188,14 @@ def journey(page: Page, fixture: NotesFixture, width: int, output: Path) -> list
     key(page, editor, "Shift+Tab")
     page.keyboard.insert_text(BODY)
     key(page, save)
+    # Phản hồi mất trên đường về. Lần bấm lại phải mang đúng khoá của lần trước.
+    page.keyboard.press("Enter")
+    expect(status).to_contain_text("Chưa xác nhận")
+    expect(editor).to_have_value(BODY)
     page.keyboard.press("Enter")
     expect(status).to_have_text("Đã lưu ghi chú.")
+    if len(fixture.keys) != 2 or not fixture.keys[0] or fixture.keys[0] != fixture.keys[1]:
+        raise MatrixFailure("Khoá lần lưu lại đã đổi hoặc bị thiếu")
     expect(list_view.get_by_role("listitem")).to_have_count(1)
     expect(list_view).to_contain_text(BODY)
     focused(editor)
@@ -199,6 +213,22 @@ def journey(page: Page, fixture: NotesFixture, width: int, output: Path) -> list
     key(page, leave, "Shift+Tab")
     page.keyboard.press("Enter")
     focused(email)
+
+    def enter() -> None:
+        email.fill(EMAIL)
+        access.fill(ACCESS)
+        sign_in.click()
+        expect(save).to_be_enabled()
+
+    enter()
+    for same_user in (True, False):
+        editor.fill("Nội dung chưa lưu")
+        save.click()
+        expect(email).to_be_visible()
+        if not same_user:
+            fixture.scope = "second"
+        enter()
+        expect(editor).to_have_value("Nội dung chưa lưu" if same_user else "")
     return evidence
 
 
