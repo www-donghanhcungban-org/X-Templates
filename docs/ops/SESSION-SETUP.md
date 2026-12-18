@@ -91,6 +91,7 @@ Hợp đồng máy: [SPEC-perm-check](../specs/SPEC-perm-check.md) (D-754, [ADR-
 - Bị bộ phân loại chặn (PC-07) là kết luận: không thử lệnh khác cho cùng hiệu ứng.
 
 ## 7. Tự chủ ở L4
-Còn việc tự làm được thì làm tiếp, không dừng sau một việc. Điểm quyết định tự duyệt ghi `loop decide` (ADR-0008). Điểm dừng bắt buộc
+Còn việc tự làm được thì làm tiếp, không dừng sau một việc. Vòng đã kết thúc mà PLAN còn task tự làm được thì Stop hook chặn
+dừng tối đa 3 lần liên tiếp, lần sau defer task đó "không tiến triển" (SPEC §2.5). Điểm quyết định tự duyệt ghi `loop decide` (ADR-0008). Điểm dừng bắt buộc
 (tiền thật, dữ liệu người dùng thật, khoá thật) vẫn `loop defer`; nhà của chúng là
 [`stop-points-and-escalation.md`](../../framework/11-autonomous-loop/stop-points-and-escalation.md).

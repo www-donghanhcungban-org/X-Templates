@@ -1,4 +1,4 @@
-"""T-5756…T-5758 (SPEC-session-check, ADR-0172): `xt_session` — SC-01…SC-09, khối luật lõi và phần nối vào `xt.py`;
+"""T-5756…T-5759 (SPEC-session-check, ADR-0172): `xt_session` — SC-01…SC-09, khối luật lõi, chống dừng sớm, nối `xt.py`;
 payload, môi trường, HOME và cảnh báo sandbox luôn giả.
 
 Ca chấp nhận SC-S01 (phiên đúng cấu hình), SC-S02 (model do người dùng chọn), SC-S03 (payload thiếu trường), SC-S04
@@ -706,6 +706,135 @@ class Wiring(unittest.TestCase):
         self.cli("--hook", stdin="{}")
         xt_session.doctor(xt, self.base)
         self.assertEqual(sorted(p.relative_to(self.base) for p in self.base.rglob("*")), before)
+
+
+class StopNudge(unittest.TestCase):
+    """T-5759 (SPEC §2.5, SC-S08, SC-S09): nhánh thêm của `loop hook-stop` khi vòng không bật mà PLAN còn việc tự làm được.
+    Repo tạm; state và runs của vòng giả nằm trong thư mục tạm, không chạm `.autopilot/` của repo."""
+
+    PLAN = "- [ ] `T-001` việc một — Gate: `true`\n- [ ] `T-002` việc hai — Gate: `true`\n"
+
+    def setUp(self) -> None:
+        self.base = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="xt-sn-")))
+        self.enterContext(unittest.mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(self.base)}))
+        (self.base / "docs" / "autopilot").mkdir(parents=True)
+        (self.base / "docs" / "autopilot" / "PLAN.md").write_text(self.PLAN, encoding="utf-8")
+        self.state({"verdict": "done", "reason": "đợt trước xong"})
+
+    def state(self, final: Any = None, **extra: Any) -> None:
+        st: dict[str, Any] = {"active": False, "plan": "docs/autopilot/PLAN.md", **extra}
+        if final is not None:
+            st["final_verdict"] = final
+        (self.base / ".autopilot").mkdir(exist_ok=True)
+        (self.base / ".autopilot" / "state.json").write_text(json.dumps(st), encoding="utf-8")
+
+    def read(self) -> dict[str, Any]:
+        return dict(json.loads((self.base / ".autopilot" / "state.json").read_text(encoding="utf-8")))
+
+    def stop(self, payload: Any = None) -> tuple[str, int]:
+        text = json.dumps({"stop_hook_active": False} if payload is None else payload)
+        return xt.hook_stop(text if isinstance(payload, (dict, type(None))) else str(payload), self.base)
+
+    def test_s08_blocks_three_times_then_defers(self) -> None:
+        for n in (1, 2, 3):
+            out, code = self.stop()
+            doc = json.loads(out)
+            self.assertEqual((code, doc["decision"]), (0, "block"))
+            self.assertIn("Còn việc tự làm được: T-001 việc một", doc["reason"])
+            self.assertIn("`python3 scripts/xt.py loop status`", doc["reason"])
+            self.assertIn(f"Chặn lần {n}/3", doc["reason"])
+            self.assertEqual(self.read()["stop_nudge"]["count"], n)
+        out, code = self.stop()  # lần 4: cho dừng, defer "không tiến triển"
+        self.assertEqual((code, sorted(json.loads(out))), (0, ["systemMessage"]))
+        st = self.read()
+        self.assertEqual(st["deferred"]["T-001"]["reason"], xt_session.NO_PROGRESS)
+        self.assertNotIn("stop_nudge", st)
+        self.assertIn("Còn việc tự làm được: T-002", json.loads(self.stop()[0])["reason"])  # việc kế, đếm lại từ 1
+
+    def test_s08_stop_hook_active_or_unknown_allows(self) -> None:
+        before = self.read()
+        for payload in ({"stop_hook_active": True}, {}, "{", "[1]"):
+            self.assertEqual(self.stop(payload), ("", 0), payload)
+        self.assertEqual(self.read(), before)  # không ghi gì
+
+    def test_loop_record_resets_count(self) -> None:
+        self.stop()
+        self.stop()
+        runs = self.base / ".autopilot" / "runs.jsonl"
+        runs.write_text(json.dumps({"task": "T-001", "exit_code": 1}) + "\n", encoding="utf-8")
+        self.assertIn("Chặn lần 1/3", json.loads(self.stop()[0])["reason"])
+        self.assertEqual(self.read()["stop_nudge"], {"count": 1, "runs": 1})
+        for bad in ({"count": "3", "runs": 1}, "x", {"count": 3, "runs": 0}):
+            self.state({"verdict": "done"}, stop_nudge=bad)
+            self.assertIn("Chặn lần 1/3", json.loads(self.stop()[0])["reason"], bad)
+
+    def test_s09_stop_points_allow(self) -> None:
+        for verdict in xt_session.STOP_OK:
+            self.state({"verdict": verdict, "reason": "x"})
+            self.assertEqual(self.stop(), ("", 0), verdict)
+        self.state(None, blocked=True)
+        self.assertEqual(self.stop(), ("", 0))
+        self.state(None, deferred={"T-001": {"reason": "cần người"}, "T-002": {"reason": "cần người"}})
+        self.assertEqual(self.stop(), ("", 0))  # mọi việc còn lại chờ người
+        (self.base / "docs" / "autopilot" / "PLAN.md").write_text("- [x] `T-001` xong — Gate: `true`\n", "utf-8")
+        self.state(None)
+        self.assertEqual(self.stop(), ("", 0))  # hết việc
+        (self.base / ".autopilot" / "state.json").unlink()
+        self.assertEqual(self.stop(), ("", 0))  # chưa có vòng
+        self.assertEqual(xt_session.stop_nudge(xt, self.base, '{"stop_hook_active": false}'), ("", 0))
+
+    def test_active_loop_untouched(self) -> None:
+        self.state(None, active_marker=1)
+        st = {**self.read(), "active": True}
+        with unittest.mock.patch.object(xt, "read_state", return_value=st):
+            self.assertEqual(xt_session.stop_nudge(xt, self.base, '{"stop_hook_active": false}'), ("", 0))
+        # vòng bật lại giữa lúc tính (trong khoá): không ghi, cho dừng
+        real = xt.update_state
+        with unittest.mock.patch.object(
+            xt, "update_state", lambda base, fn: real(base, lambda cur: fn({**cur, "active": True}))
+        ):
+            self.assertEqual(self.stop(), ("", 0))
+        self.assertNotIn("stop_nudge", self.read())
+        self.assertIsNone(xt_session._nudge(xt, self.base, {}, "T-001", 0, []))
+
+    def test_defer_refused_still_allows(self) -> None:
+        self.state(
+            {"verdict": "done"}, stop_nudge={"count": 3, "runs": 0}, same_failure_count=1, last_failure_task="T-001"
+        )
+        self.assertEqual(self.stop(), ("", 0))
+        st = self.read()
+        self.assertNotIn("deferred", st)
+        self.assertNotIn("stop_nudge", st)
+
+    def test_design_hold_and_missing_addon(self) -> None:
+        held = {"deferred": {"T-001": {"reason": "giữ"}}}
+        design = types.SimpleNamespace(defer_held=lambda core, base, st: {**st, **held})
+        real = xt.addon
+        for mod, ids in ((design, ["T-002"]), (None, ["T-001", "T-002"])):
+            with unittest.mock.patch.object(xt, "addon", lambda name, mod=mod: mod if name == "design" else real(name)):
+                self.assertEqual([t["id"] for t in xt_session.ready_tasks(xt, self.base, self.read())], ids)
+
+    def test_hook_stop_without_module_and_fail_open(self) -> None:
+        with unittest.mock.patch.object(xt, "_sibling_imports", return_value=None):
+            self.assertEqual(self.stop(), ("", 0))
+        err = io.StringIO()
+        with (
+            unittest.mock.patch.object(xt, "update_state", side_effect=OSError("khoá hỏng")),
+            unittest.mock.patch.object(sys, "stdin", io.StringIO('{"stop_hook_active": false}')),
+            contextlib.redirect_stderr(err),
+            contextlib.redirect_stdout(io.StringIO()) as out,
+        ):
+            self.assertEqual(xt.main(["loop", "hook-stop"]), 0)
+        self.assertEqual(out.getvalue(), "")
+        self.assertIn("lỗi, cho dừng: OSError: khoá hỏng", err.getvalue())
+
+    def test_concurrent_stops_count_once_each(self) -> None:
+        threads = [threading.Thread(target=self.stop) for _ in range(2)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(self.read()["stop_nudge"]["count"], 2)  # khoá state: không mất lần đếm
 
 
 if __name__ == "__main__":

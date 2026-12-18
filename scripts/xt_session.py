@@ -1,4 +1,5 @@
-"""SESSION-CHECK chỉ đọc: SC-01…SC-09 và khối luật lõi (SPEC-session-check, D-752, ADR-0172, T-5756…T-5758).
+"""SESSION-CHECK: SC-01…SC-09, khối luật lõi, chống dừng sớm (SPEC-session-check, D-752, ADR-0172, T-5756…T-5759).
+Chỉ `stop_nudge` (Stop hook, §2.5) ghi: bộ đếm và dòng defer, qua `update_state` của `xt.py`.
 
 Mỗi kiểm là một hàm `scNN(ctx) -> Result` đăng ký ở `CHECKS`. Các kiểm không ghi gì, không gọi lệnh ngoài, không gọi
 mạng. Payload hook, biến môi trường, tên repo/nhánh, khoá `xt.yaml`, settings, việc chờ của vòng và cảnh báo sandbox do
@@ -9,6 +10,7 @@ biết, không đoán. Hồ sơ mong đợi (`session-profile.json`) sai khoá h
 from __future__ import annotations
 
 import datetime
+import io
 import json
 import os
 import re
@@ -695,6 +697,73 @@ def core_block(ctx: Ctx) -> str:
     level = (ctx.xt_yaml or {}).get("merge_autonomy") or "chưa đọc được"
     head = f"===== Luật lõi (merge_autonomy {level[:20]} ở xt.yaml; nguồn session-profile.json) ====="
     return _fit(head, [f"- {rule}" for rule in ctx.profile.core_rules], CORE_BUDGET)
+
+
+# Chống dừng sớm (SPEC §2.5, T-5759): nhánh thêm của Stop hook, gọi từ `xt.py loop hook-stop` khi nhánh autopilot không
+# quyết (vòng không bật). Vòng đang bật giữ nguyên luật cũ (`loop wait`, trần vòng; không xét `stop_hook_active`, D-677).
+
+STOP_CAP = 3  # số lần chặn liên tiếp tối đa không có `loop record` mới xen giữa (Claude Code tự ngắt ở 8)
+NUDGE_KEY = "stop_nudge"  # bộ đếm trong state, ghi qua `update_state` của `xt.py loop`, không ghi tay
+STOP_OK = ("blocked", "budget", "done-pending-human", "stopped")  # vòng kết thúc thế này → cho dừng
+NO_PROGRESS = f"không tiến triển: {STOP_CAP} lần Stop bị chặn liên tiếp không có loop record (SPEC-session-check §2.5)"
+
+
+def ready_tasks(core: Any, base: Path, st: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Task tự làm được như verdict của vòng: `[ ]`, sau đã đóng, không `loop defer`, không bị giữ chờ duyệt thiết kế."""
+    design = core.addon("design")
+    held = design.defer_held(core, base, dict(st)) if design else st
+    return list(core.plan_ready(core._plan_tasks(base, st), core._deferred(held)))
+
+
+def _nudge(core: Any, base: Path, cur: dict[str, Any], task: str, runs: int, out: list[int]) -> dict[str, Any] | None:
+    """`fn` của `update_state`: đếm lần chặn (về 0 khi có `loop record` mới); tới trần thì defer `task` "không tiến
+    triển" và xoá bộ đếm (`out` = [0]; defer bị từ chối → [-1]); còn lại tăng đếm (`out` = [lần]). Vòng vừa bật lại →
+    None, không ghi."""
+    if not cur or cur.get("active"):
+        return None
+    prev = cur.get(NUDGE_KEY)
+    count = (
+        prev["count"] if isinstance(prev, dict) and prev.get("runs") == runs and type(prev.get("count")) is int else 0
+    )
+    if count >= STOP_CAP:
+        cur.pop(NUDGE_KEY, None)
+        item, problem = {"reason": NO_PROGRESS, "at": core.now_iso()}, list[str]()
+        new = core._defer_apply(cur, task, item, base, problem)
+        out.append(-1 if problem else 0)  # defer bị từ chối (task đang lỗi lặp: luật lỗi lặp lo) → vẫn cho dừng
+        return new or cur
+    cur[NUDGE_KEY] = {"count": count + 1, "runs": runs}
+    out.append(count + 1)
+    return cur
+
+
+def stop_nudge(core: Any, base: Path, stdin_text: str) -> tuple[str, int]:
+    """Vòng không bật (kết thúc không phải chặn/ngân sách/chờ người/`loop stop`) mà PLAN còn task tự làm được và
+    `stop_hook_active` false → chặn dừng, nêu task kế và `loop status`. Lần thứ `STOP_CAP + 1` không có `loop record` mới →
+    cho dừng và defer task đó. Không có state, payload hỏng hay không ghi được bộ đếm → cho dừng (fail-open)."""
+    if read_payload(io.StringIO(stdin_text)).get("stop_hook_active") is not False:
+        return "", 0
+    st = core.read_state(base)
+    final = st.get("final_verdict") if st else None
+    if not st or st.get("active") or st.get("blocked") or (isinstance(final, dict) and final.get("verdict") in STOP_OK):
+        return "", 0
+    ready = ready_tasks(core, base, st)
+    if not ready:
+        return "", 0
+    task, runs, out = ready[0], len(core.read_runs(base)), list[int]()
+    core.update_state(base, lambda cur: _nudge(core, base, cur, task["id"], runs, out))
+    xt = core.xt_cmd(base)
+    if out == [0]:
+        msg = f"[session] {task['id']} đã defer ({NO_PROGRESS}); xem `{xt} loop status`"
+        return json.dumps({"systemMessage": msg}, ensure_ascii=False), 0
+    if not out or out[0] < 0:
+        return "", 0
+    why = (
+        f"Còn việc tự làm được: {task['id']} {str(task.get('title', ''))[:80]} (luật lõi: chỉ dừng khi defer, block hoặc"
+        f" hết việc — SPEC-session-check §2.5). Xem `{xt} loop status`; việc cần người thì `{xt} loop defer --task"
+        f" {task['id']} --reason …`. Chặn lần {out[0]}/{STOP_CAP}; tiếp tục dừng mà không có `loop record` thì máy defer"
+        f" {task['id']}."
+    )
+    return json.dumps({"decision": "block", "reason": why}, ensure_ascii=False), 0
 
 
 def explain(sc: str) -> int:
