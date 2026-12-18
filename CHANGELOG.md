@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- T-5752 (T-5287 cũ; D-754 · [ADR-0171](docs/adr/0171-perm-check-read-only.md); không thêm/đổi ID checklist, chưa thêm lệnh `xt.py`; **dự án đích:** không phải làm gì): mô-đun mới `scripts/xt_perm.py` (cài cùng các mô-đun khác, có trong `.pyz`, chưa có gì gọi) là lõi chỉ đọc của PERM-CHECK ([SPEC-perm-check](docs/specs/SPEC-perm-check.md)), gồm PC-01 (chế độ quyền phiên), PC-02 (settings dự án), PC-03 (`gh`: đăng nhập, scope, quyền push), PC-04 (secret `XT_STEWARD_TOKEN` khi `merge_actor: steward`, chỉ đọc tên), PC-05 (check bắt buộc và strict của nhánh chính qua `rules/branches`) và PC-08 (`/tmp`, CPython, socat/bubblewrap). Mỗi kiểm trả `OK`/`WARN`/`UNK`/`FAIL` kèm người sửa và lệnh sửa; không đọc được nguồn thì báo `UNK`, không đoán. Mọi lệnh `gh` đi qua một hàm giả được. Dạng JSON và mã lỗi thật của `gh` (SPEC §5) ghi ở ADR. PC-06, PC-07, PC-09, script cài và phần nối vào `doctor`/SessionStart là task sau.
+
 - Đóng bốn 🟢 của đợt rà 3.45.0 (AUD-CODE-094, AUD-CODE-095, AUD-CODE-096, AUD-DOC-357): starter `web-api-ts` nhận lại đăng nhập với mật khẩu chứa NUL hay nửa cặp thay thế (mật khẩu chỉ được băm; email vẫn bị từ chối) và trả 409 `in_progress` thay vì 500 khi hai yêu cầu cùng `Idempotency-Key` đua nhau ở mức cô lập `serializable`; `native-evidence.py check` nhận digest dạng `sha256sum` và `Get-FileHash`, sai dạng thoát 2. Dự án đã cài starter cập nhật `src/server.ts`.
 
 ## [3.45.0] - 2026-12-18
