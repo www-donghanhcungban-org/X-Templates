@@ -54,5 +54,7 @@ Lệnh chỉ đọc chạy ngày 2026-12-18 với gh 2.95.0, trên repo khung v�
 - `branches/main/protection/required_status_checks` khi không bảo vệ kiểu cũ: `HTTP 404 Branch not protected`.
 - `actions/organization-secrets` ở repo của tài khoản không phải tổ chức: `HTTP 422 Validation Failed`.
 - `gh auth status --active --json hosts` khi chưa đăng nhập thoát **0** với `{"hosts":{}}` (thông báo ra stderr). Vì vậy PC-03 xét `hosts`, không xét mã thoát.
+- (T-5753) Lược đồ dòng của `.autopilot/denials.jsonl` đọc từ `scripts/xt_denials.py` (`build`, `read`): `schema` = 1, `at` là ISO 8601 UTC có múi giờ (`now_iso`), `session`, `agent`, `agent_type`, `mode`, `tool`, `kind` (`verdict`/`no_verdict`/`unavailable`), `label` đã che, `program`, `digest`; không có nội dung lệnh. `read` nuốt lỗi I/O và trả rỗng, nên PC-07 tự kiểm tệp có mà không đọc được (`UNK`).
+- (T-5753) Đọc tên khoá `~/.claude/settings.json` từ phiên (Bash, `python3` gọi `pc09`) ngày 2026-12-18: đọc được, không bị chặn. Đầu ra chỉ có mức và việc có hay không ba khoá `disableAutoMode`, `autoMode.environment`, `permissions.denyInsteadOfPrompting`, không có giá trị.
 
 Chưa xác minh bằng lệnh thật: `state` khác `success` khi token hết hạn; vị trí chính thức của `disableAutoMode` (nên kiểm cả hai chỗ). Test: `tests/test_perm_check.py` phủ dòng và nhánh 100 % mô-đun, gồm các ca S-901…S-904, S-907 và S-909.
