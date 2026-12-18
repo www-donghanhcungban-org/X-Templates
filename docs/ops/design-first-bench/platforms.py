@@ -130,7 +130,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(list(measure()), indent=2))
         return 0
     except (ValueError, OSError, OverflowError, subprocess.CalledProcessError) as exc:
-        parser.error(str(exc))
+        return parser.error(str(exc))
 
 
 if __name__ == "__main__":

@@ -66,7 +66,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         chosen = select(args.blueprint, args.signals)
     except (ValueError, OSError) as error:
-        parser.error(str(error))
+        return parser.error(str(error))
     if chosen.text:
         print(chosen.text)
     if chosen.missing:

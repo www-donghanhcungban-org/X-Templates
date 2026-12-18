@@ -129,7 +129,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         return run(args)
     except (ValueError, OSError, RuntimeError) as error:
-        parser.error(str(error))
+        return parser.error(str(error))
 
 
 if __name__ == "__main__":
