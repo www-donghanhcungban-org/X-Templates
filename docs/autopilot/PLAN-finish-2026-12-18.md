@@ -35,8 +35,8 @@
 
 ### Đợt 4 — audit delta, cắt bản, áp dụng và đo
 - [x] `T-5761` `/audit delta` cho toàn đợt: 🔴/🟠 sửa ngay, 🟢 ghi sổ có chủ và hạn (sau: T-5759; files: docs/ops/AUDIT-STATUS.md, tests/fixtures/autonomy/scope.json; T-5760 chờ người nên không chặn audit) — Gate: `python3 scripts/xt.py audit check docs/ops/AUDIT-STATUS.md`
-- [ ] `T-5762` cắt bản theo bốn PR (cắt kèm GO-NO-GO nháp → dời mốc quét + `subject:` → agent ký + PROGRESS → thẻ khi PR ký merge) (sau: T-5761; files: VERSION, CHANGELOG.md, docs/ops/) — Gate: `python3 scripts/xt.py release-verify --tag v3.46.0` (D-899: đổi từ `release-check`, vì Gate đó của task đã tick làm `loop verify --all` tự khoá; `release-verify` chạy sau khi gắn thẻ nên không vòng; bằng chứng `release-check` GO nằm ở GO-NO-GO)
-- [ ] `T-5770` áp dụng bản mới vào dự án đích trong `docs/ops/registry.json` và đo (sau: T-5762; files: docs/ops/registry.json, research/, docs/ops/) — Gate: `python3 scripts/xt.py validate`
+- [x] `T-5762` cắt bản theo bốn PR (cắt kèm GO-NO-GO nháp → dời mốc quét + `subject:` → agent ký + PROGRESS → thẻ khi PR ký merge) (sau: T-5761; files: VERSION, CHANGELOG.md, docs/ops/) — Gate: `python3 scripts/xt.py release-verify --tag v3.46.0` (D-899: đổi từ `release-check`, vì Gate đó của task đã tick làm `loop verify --all` tự khoá; `release-verify` chạy sau khi gắn thẻ nên không vòng; bằng chứng `release-check` GO nằm ở GO-NO-GO)
+- [x] `T-5770` áp dụng bản mới vào dự án đích trong `docs/ops/registry.json` và đo (sau: T-5762; files: docs/ops/registry.json, research/, docs/ops/) — Gate: `python3 scripts/xt.py validate`
 
 ## Việc cần người (`loop defer`, không tự làm)
 
