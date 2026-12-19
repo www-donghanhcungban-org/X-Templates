@@ -94,7 +94,29 @@ def tracked_bytes(specs: "tuple[str, ...]") -> int:
     return sum((ROOT / rel.decode()).stat().st_size for rel in out.stdout.split(b"\0") if rel)
 
 
+SKILL_DESC_TOTAL_CAP = 22528  # byte; đo 2026-12-19: 20 659 B trên 58 skill (mỗi mô tả ≤ 1 024 ký tự đã có test riêng)
+
+
+def skill_description_bytes() -> "dict[str, int]":
+    """Byte mô tả (dòng `description:` ở frontmatter) của từng `.claude/skills/*/SKILL.md` — bảng này nạp đầu mọi phiên."""
+    sizes: "dict[str, int]" = {}
+    for path in sorted((ROOT / ".claude/skills").glob("*/SKILL.md")):
+        head = path.read_text(encoding="utf-8").split("\n---", 1)[0]
+        lines = [ln for ln in head.splitlines() if ln.startswith("description:")]
+        sizes[path.parent.name] = len(lines[0][len("description:") :].strip().encode("utf-8")) if lines else 0
+    return sizes
+
+
 class DocsBudgetTest(unittest.TestCase):
+    def test_skill_description_table_stays_under_total_cap(self):
+        """Bảng mô tả skill (nạp đầu phiên) có trần TỔNG: 17 → 58 skill đã làm nó tăng ~2,7× mà chỉ có trần từng mô tả.
+        Thêm skill khi chạm trần → gộp hoặc rút mô tả, hoặc đặt `disable-model-invocation: true`; nới trần cần ADR."""
+        sizes = skill_description_bytes()
+        self.assertGreater(len(sizes), 0, "không thấy skill nào — đường dẫn sai")
+        total = sum(sizes.values())
+        biggest = ", ".join(f"{k}={v}" for k, v in sorted(sizes.items(), key=lambda kv: -kv[1])[:3])
+        self.assertLessEqual(total, SKILL_DESC_TOTAL_CAP, f"{total} B > {SKILL_DESC_TOTAL_CAP} B; lớn nhất: {biggest}")
+
     def test_dir_totals_stay_under_caps(self):
         for group, (specs, cap) in DIR_CAPS.items():
             with self.subTest(group):
