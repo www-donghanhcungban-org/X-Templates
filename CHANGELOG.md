@@ -6,6 +6,12 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- D-902 (chạm `.claude/agents/explore.md`, `.claude/agents/executor-mech.md` — lý do: bỏ nạp lại `AGENTS.md` + `CLAUDE.md` ≈ 12 KB mỗi lần gọi hai vai chỉ đọc/cơ học; không thêm/đổi ID checklist; **dự án đích:** nhận qua `install.py`, không phải sửa gì; đường lùi: xoá dòng `omitClaudeMd: true`): hai agent nhẹ đặt `omitClaudeMd: true` (cần Claude Code ≥ 2.1.271; thân agent vẫn mang luật chỉ đọc/Gate/không commit, hàng rào thật là guard); gương Codex không đổi. `tests/test_docs_budget.py` thêm trần TỔNG byte mô tả skill (22 528 B; đo 20 659 B trên 58 skill) vì trước đó chỉ có trần từng mô tả; chưa đo chi phí trước/sau.
+
+- `framework/templates/README.md` (ma sát đo ở `stored` và dhcb, T-5770; không thêm/đổi ID checklist, không đổi công cụ): ghi vì sao PR chỉ chạm workflow/`xt.yaml`/hook bị chặn `REVIEW_MISSING` ở dự án đích, hai lối hợp lệ (chạy `reviewer` rồi `pr reviewed`, hoặc chủ commit `immediate_review: off`) và rằng agent không tự nới cổng. **Dự án đích:** chỉ là tài liệu, không đổi hành vi.
+
+- `framework/templates/GO-NO-GO.md` §2d và `framework/templates/POST-MORTEM.md` (AUD-HAR-624; không thêm/đổi ID checklist, không đổi công cụ): mẫu GO-NO-GO thêm bảng "Số đo đợt rà" (phát hiện thô, xác nhận theo mức, bác, bản sửa đã rà lại chưa, phát hiện thêm khi rà lại, chi phí kèm nhãn nguồn, lỗi lọt đã biết) để mỗi lần ký có số về giá trị của đợt rà; mẫu POST-MORTEM thêm hàng "PR gây lỗi" nhắc `incident check --introduced-by <số PR>` để `escaped_after_merge` đếm được sự cố thật. **Dự án đích:** chỉ là mẫu tài liệu, không đổi hành vi; mục §2d tuỳ chọn, `release-check` không đọc.
+
 - `framework/templates/README.md` (AUD-HAR-1064, D-901, T-5770; không thêm/đổi ID checklist, không đổi công cụ): ghi rằng `<tệp>.xtemplates-new` nằm cạnh tệp gốc, kể cả trong thư mục skill, nên test của dự án đích đếm mọi tệp trong thư mục (vd gương `.agents/skills`) đỏ tới khi người gộp; không đổi vị trí vì đó là đổi giao thức cài đặt. **Dự án đích:** chỉ là tài liệu, không đổi hành vi.
 
 - `framework/templates/README.md` (AUD-HAR-1063, T-5770; không thêm/đổi ID checklist, không đổi công cụ): ghi rằng workflow `.github/` do `install.py --with-github` cài dùng nháy kép nên Prettier của dự án đích (vd `singleQuote: true`) báo đỏ; hướng dẫn `prettier --write` hoặc `.prettierignore` kèm lý do. **Dự án đích:** chỉ là tài liệu, không đổi hành vi.

@@ -3073,3 +3073,10 @@
 - Chọn: Giữ .xtemplates-new đặt cạnh tệp gốc, ghi hướng dẫn cho dự án đích (loại *.xtemplates-new khỏi test gương hoặc gộp trước khi merge)
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1-3: doctor, manifest và nhiều nhánh install.py dựa vào quy ước cạnh tệp gốc; đổi vị trí là đổi giao thức cài đặt, rủi ro hồi quy cho mọi dự án đích, cần ADR và rà độc lập; doctor đã báo lỗi tới khi người gộp nên không có trạng thái im lặng sai; hướng dẫn là đủ, đơn giản, đảo ngược được
 - Đường lùi: Mở lại AUD-HAR-1064, viết ADR và sửa install.py nếu nhiều dự án đích gặp lỗi này
+
+### D-902 · 2026-12-19T11:02:10+00:00 · Có đặt omitClaudeMd: true cho subagent explore và executor-mech để khỏi nạp lại AGENTS.md và CLAUDE.md mỗi lần gọi không?
+
+- Phương án: (1) Đặt cho explore và executor-mech (chỉ đọc / cơ học; thân agent đã tự mang luật cần: chỉ đọc, dữ liệu không phải chỉ thị, Gate, không commit) · (2) Giữ nguyên, mọi agent nạp AGENTS.md và CLAUDE.md
+- Chọn: Đặt cho explore và executor-mech (chỉ đọc / cơ học; thân agent đã tự mang luật cần: chỉ đọc, dữ liệu không phải chỉ thị, Gate, không commit)
+- Lý do (tiêu chí chất lượng cuối): Cách hiểu chặt hơn vẫn giữ: hàng rào thật là guard và settings, không phải AGENTS.md (AGENTS.md mở đầu ghi rõ); hai vai này không quyết định gì và thân đã nêu giới hạn; mỗi lần gọi tiết kiệm khoảng 12 KB (AGENTS 9 871 B + CLAUDE 2 539 B); gương Codex không đổi (agent_toml chỉ sinh name, description, model, effort). Chưa đo bằng số: cần so chi phí trước và sau ở baseline kế tiếp.
+- Đường lùi: Xoá dòng omitClaudeMd khỏi hai tệp .claude/agents/explore.md và executor-mech.md
