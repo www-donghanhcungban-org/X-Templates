@@ -485,6 +485,14 @@ class Sc08(unittest.TestCase):
         self.assertEqual(xt_session.sc08(ctx(settings={})).reason, "không thấy .claude/settings*.json")
         self.assertEqual(xt_session.sc08(ctx(settings=None, settings_error="hỏng")).reason, "hỏng")
 
+    def test_pending_hook_is_not_ok(self) -> None:
+        """AUD-HAR-1065: hook loader đang chạy là bản cũ khi còn `.xtemplates-new` chưa gộp → WARN [H], không OK."""
+        res = xt_session.sc08(ctx(pending_hooks=["session-start.sh.xtemplates-new"]))
+        self.assertEqual((res.level, res.who), (WARN, "H"))
+        self.assertIn("session-start.sh.xtemplates-new", res.reason)
+        self.assertIn("gộp", res.fix)
+        self.assertEqual(xt_session.sc08(ctx(pending_hooks=[])).level, OK)
+
     def test_matchers(self) -> None:
         def level(*entries: Any) -> str:
             return xt_session.sc08(ctx(settings=self.settings(*entries))).level

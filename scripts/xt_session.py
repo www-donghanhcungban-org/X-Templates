@@ -134,6 +134,7 @@ class Ctx:
     sandbox: Sequence[str] | None = None  # SC-09: cảnh báo sandbox của `doctor`; None = chưa đọc
     today: str = field(default_factory=today_utc)
     core_loaded: bool = False  # SC-08: lượt SessionStart này đã in khối luật lõi (chỉ `--hook` biết)
+    pending_hooks: Sequence[str] = ()  # SC-08: bản mới của hook loader chưa gộp (`*.xtemplates-new`)
     xt: str = "python3 scripts/xt.py"
     free_tmp: Callable[[], float | None] = tmp_free
     which: Callable[[str], str | None] = shutil.which
@@ -550,6 +551,10 @@ def sc08(ctx: Ctx) -> Result:
         why = f"SessionStart không gọi {LOADER} khi {', '.join(gaps)}: khối luật lõi không được nạp lại"
         fix = f"Edit .claude/settings.json: SessionStart gọi {LOADER} không matcher (mọi nguồn), nêu lý do trong commit"
         return Result("SC-08", WARN, "A", why, fix)
+    if ctx.pending_hooks:
+        why = f"hook {LOADER} đang chạy là bản cũ: còn {', '.join(ctx.pending_hooks)} chưa gộp, khối luật lõi có thể chưa nạp"
+        fix = f"người gộp .claude/hooks/{LOADER}.xtemplates-new vào {LOADER} (giữ bản vá riêng) rồi xoá tệp .xtemplates-new"
+        return Result("SC-08", WARN, "H", why, fix)
     source = ctx.payload.get("source")
     if ctx.core_loaded and source in RELOAD_SOURCES:
         return Result("SC-08", OK, "A", f"khối luật lõi đã nạp lại sau {source}")
@@ -692,6 +697,7 @@ def make_ctx(
         settings_error=settings_error,
         waiting=read_waiting(core, base),
         sandbox=[str(f.msg) for f in core._doctor_sandbox(base)],
+        pending_hooks=[p.name for p in (base / ".claude" / "hooks").glob(f"{LOADER}.xtemplates-new")],
         xt=core.xt_cmd(base),
     )
 
