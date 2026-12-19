@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- `session-check` SC-08 (AUD-HAR-1065, T-5770; [SPEC-session-check](docs/specs/SPEC-session-check.md) §2.2; không thêm/đổi ID checklist): báo `WARN` [H] khi còn `.claude/hooks/session-start.sh.xtemplates-new` chưa gộp (hook đang chạy là bản cũ, khối luật lõi có thể chưa nạp) thay vì `OK` như trước; **dự án đích:** nhận qua `install.py`, không đổi hành vi nào khác.
+
 ## [3.46.0] - 2026-12-19
 
 Gồm các commit kể từ v3.45.0 (#1304…#1317): `deploy halt` (kill switch canary) làm thật và thử trọn vòng bằng adapter giả; lệnh mới `xt.py perm-check` (kiểm quyền và Auto, chỉ đọc, ADR-0171) kèm `xt-perm-setup.sh` cho chủ; lệnh mới `xt.py session-check` (kiểm cấu hình phiên SC-01…SC-09, ADR-0172), khối luật lõi ở SessionStart và Stop hook chống dừng sớm; luật guard chặn `xt-perm-setup.sh --apply` (ADR-0173); đổi chữ `LOOP-ORCH-019`; các sửa sau ba lượt rà độc lập. **Dự án đích cập nhật khung (`install.py`) để nhận**; không thêm/đổi ID checklist. Hiệu quả đa nền tảng vẫn **chưa chứng minh**; phép đo `UNK` thật của session-check (T-5760) chờ người.
