@@ -614,6 +614,16 @@ class Wiring(unittest.TestCase):
         (self.base / "xt.yaml").unlink()
         self.assertIsNone(xt_session.make_ctx(xt, self.base, env={}).xt_yaml)
 
+    def test_make_ctx_finds_unmerged_hook_loader(self) -> None:
+        """AUD-HAR-1065: glob thật phải thấy bản `.xtemplates-new` của hook loader (không chỉ `sc08` nhận danh sách)."""
+        hooks = self.base / ".claude" / "hooks"
+        hooks.mkdir(parents=True, exist_ok=True)
+        self.assertEqual(list(xt_session.make_ctx(xt, self.base).pending_hooks), [])
+        (hooks / f"{xt_session.LOADER}.xtemplates-new").write_text("", encoding="utf-8")
+        self.assertEqual(
+            list(xt_session.make_ctx(xt, self.base).pending_hooks), [f"{xt_session.LOADER}.xtemplates-new"]
+        )
+
     def test_git_names(self) -> None:
         git = ["git", "-C", str(self.base), "-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false"]
         for args in (["init", "-q", "-b", "feat/x"], ["remote", "add", "origin", "git@github.com:o/My-Repo.git/"]):

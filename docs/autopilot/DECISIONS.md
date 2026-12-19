@@ -3115,3 +3115,10 @@
 - Chọn: Ghi T-5760 thành nợ AUD-HAR-1067 (hạn 2027-01-21), cắt bản 3.47.0 và ký theo duyệt của chủ repo
 - Lý do (tiêu chí chất lượng cuối): Chủ repo duyệt trực tiếp 2026-12-19 (ghi nợ rồi ký) và xác nhận cho dự án đích nhận luật LOOP-STOP-032 mới; T-5760 không chặn phát hành (GO-NO-GO 3.46.0), chỉ cần đo thật sau; giữ nợ có chủ và hạn, không đóng giả task
 - Đường lùi: Gỡ hàng AUD-HAR-1067 chỉ khi T-5760 đã đo xong; thu hồi bản bằng GO-NO-GO NO-GO nếu release-check đỏ
+
+### D-908 · 2026-12-19T17:13:41+00:00 · Xử lý phát hiện rà độc lập delta 3.47.0 trước khi ký: sửa hay chấp nhận?
+
+- Phương án: (1) Sửa 🟠 và các 🟢 an toàn trong PR riêng trước dời mốc, ghi sổ phần còn lại · (2) Ký luôn, ghi hết vào sổ
+- Chọn: Sửa 🟠 và các 🟢 an toàn trong PR riêng trước dời mốc, ghi sổ phần còn lại
+- Lý do (tiêu chí chất lượng cuối): 🟠 là mâu thuẫn luật giữa LOOP-STOP-032 và LOOP-DESIGN-029 sẽ sang dự án đích qua mẫu AGENTS.md; sửa rẻ, có test; tiêu chí đúng trước tốc độ
+- Đường lùi: Hoàn tác PR sửa; luật về bản tóm tắt cũ

@@ -42,7 +42,7 @@ Cột "Ai sửa": **A** = agent tự sửa theo §2.4; **H** = chỉ người (l
 | SC-05 | Settings dự án | đọc `.claude/settings*.json` (Read, không script) | `env` thiếu độ sâu subagent 1, có `AGENT_TEAMS` (`LOOP-ORCH-021`), có `defaultMode`, thiếu hook bắt buộc, `ask` không rỗng khi hồ sơ đòi | A (§2.4, qua Edit, kèm lý do commit) |
 | SC-06 | `xt.yaml` | đọc khoá `merge_autonomy`, `commit_gate`, `ai_attribution`… | khác `xt_yaml` của hồ sơ | A (Edit) · H riêng `merge_autonomy` (lựa chọn của chủ, D-898) |
 | SC-07 | Trạng thái autopilot lỗi thời | `loop status`: việc `blocked` có lý do khớp điều kiện đã hết (vd `/tmp` đầy mà nay còn trống) | còn việc chờ người với lý do kiểm máy được và nay sai | A (`loop unblock --task`) |
-| SC-08 | Luật lõi còn nhớ | khối tóm tắt luật lõi (§2.3) có mặt trong ngữ cảnh | `source` = `compact`/`resume` mà khối không được nạp lại | A (hook tự nạp lại) |
+| SC-08 | Luật lõi còn nhớ | khối tóm tắt luật lõi (§2.3) có mặt trong ngữ cảnh | `source` = `compact`/`resume` mà khối không được nạp lại (A: hook tự nạp lại); còn `session-start.sh.xtemplates-new` cạnh hook loader nghĩa là hook đang chạy là bản cũ → `WARN` (H: gộp bản mới, AUD-HAR-1065) | A / H |
 | SC-09 | Sandbox/doctor | `xt.py doctor` | cảnh báo đã chấp nhận (ghi hạn) thì `OK` kèm hạn; hết hạn → `WARN` | H |
 
 `UNK` luôn kèm cách làm cho biết (vd "model không có trong payload; chạy `/status`"). Một kiểm không đọc được nguồn → `UNK`,

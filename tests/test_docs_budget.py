@@ -110,7 +110,7 @@ def skill_description_bytes() -> "dict[str, int]":
 class DocsBudgetTest(unittest.TestCase):
     def test_skill_description_table_stays_under_total_cap(self):
         """Bảng mô tả skill (nạp đầu phiên) có trần TỔNG: 17 → 58 skill đã làm nó tăng ~2,7× mà chỉ có trần từng mô tả.
-        Thêm skill khi chạm trần → gộp hoặc rút mô tả, hoặc đặt `disable-model-invocation: true`; nới trần cần ADR."""
+        Thêm skill khi chạm trần → gộp hoặc rút mô tả; nới trần cần ADR (đo cộng mọi SKILL.md, kể cả skill có cờ `disable-model-invocation`)."""
         sizes = skill_description_bytes()
         self.assertGreater(len(sizes), 0, "không thấy skill nào — đường dẫn sai")
         total = sum(sizes.values())
