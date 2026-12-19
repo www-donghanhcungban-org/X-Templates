@@ -1065,9 +1065,10 @@
    ]
   },
   {
-   "reason": "Phân phối khung: tải archive và biên nhận của release, kiểm digest và attestation (xt_distribution) là I/O mạng và gh attestation, không phải quyết định cho hoặc chặn mô phỏng bằng corpus. tests.test_distribution_bytes kiểm sửa một byte, thay biên nhận, thiếu tệp, thiếu release, tiền tố theo tên repo.",
+   "reason": "Phân phối khung: tải archive và biên nhận của release, kiểm digest và attestation (xt_distribution) là I/O mạng và gh attestation, không phải quyết định cho hoặc chặn mô phỏng bằng corpus. tests.test_distribution_bytes kiểm sửa một byte, thay biên nhận, thiếu tệp, thiếu release, tiền tố theo tên repo; tests.test_upgrade_bot chạy `upgrade open-pr` với release có tiền tố đó (AUD-CI-041).",
    "ids": [
-    "AUD-CI-036"
+    "AUD-CI-036",
+    "AUD-CI-041"
    ]
   },
   {
