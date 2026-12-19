@@ -13,6 +13,7 @@ updated: 2026-12-18
 > `dependabot.yml`, `ci.yml`, `secret-scan.yml`, `pr-title.yml`, `ruleset-main.json`, `xt-upgrade.yml`, `xt-field.yml` là mẫu `.github/` do `install.py --with-github` copy.
 > `--with-github` cài 13 tệp, gồm 5 tệp không có hàng riêng ở bảng dưới ngoài mục này: `.github/rulesets/tags.json` (chặn sửa/xoá tag, không bypass), `.github/rulesets/tags-create.json` (tạo tag, cần App ID phát hành riêng) và `.github/workflows/release-tag.yml` (lấy từ `.github/` của khung), `xt-field.yml`, `xt-upgrade.yml`.
 > PR do workflow mở theo quy ước riêng của workflow (chưa nháp), chưa theo `LOOP-STOP-031`. Điều kiện chạy: `xt-upgrade.yml` cần secret `XT_STEWARD_TOKEN` (thiếu thì job đỏ để CI chạy cho PR nâng bản); `xt-field.yml` cần environment `xt-field-read`, secret `XT_FIELD_READ_TOKEN` và — khi mở PR báo cáo — secret `XT_STEWARD_TOKEN` ([`optimization-loop.md`](../11-autonomous-loop/optimization-loop.md)). Khoá `upgrade_wave`, `upgrade_soak_days` của `xt.yaml` chọn đợt và số ngày chờ khi nâng khung (mặc định ghi chú trong [`xt.yaml`](xt.yaml)); token steward: `RUNBOOK-PR-STEWARD.md` (`docs/ops/` của repo khung).
+> Workflow `.github/` của khung dùng nháy kép (YAML mặc định) và không theo cấu hình Prettier của dự án đích: dự án có `singleQuote: true` hay `prettier --check .` quét `.github/workflows` sẽ đỏ ở các tệp khung cài (đo ở dhcb, 4 tệp, chỉ khác `"…"` ↔ `'…'`, AUD-HAR-1063). Sau `--with-github` chạy `prettier --write` trên các tệp đó, hoặc thêm chúng vào `.prettierignore` kèm lý do.
 
 | File | Dùng cho | Giai đoạn · cổng |
 |---|---|---|

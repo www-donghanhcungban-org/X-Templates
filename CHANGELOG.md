@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- `framework/templates/README.md` (AUD-HAR-1063, T-5770; không thêm/đổi ID checklist, không đổi công cụ): ghi rằng workflow `.github/` do `install.py --with-github` cài dùng nháy kép nên Prettier của dự án đích (vd `singleQuote: true`) báo đỏ; hướng dẫn `prettier --write` hoặc `.prettierignore` kèm lý do. **Dự án đích:** chỉ là tài liệu, không đổi hành vi.
+
 - `session-check` SC-08 (AUD-HAR-1065, T-5770; [SPEC-session-check](docs/specs/SPEC-session-check.md) §2.2; không thêm/đổi ID checklist): báo `WARN` [H] khi còn `.claude/hooks/session-start.sh.xtemplates-new` chưa gộp (hook đang chạy là bản cũ, khối luật lõi có thể chưa nạp) thay vì `OK` như trước; **dự án đích:** nhận qua `install.py`, không đổi hành vi nào khác.
 
 ## [3.46.0] - 2026-12-19
