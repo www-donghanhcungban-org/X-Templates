@@ -1,7 +1,7 @@
 ---
 title: Vòng lặp tự động (autopilot)
 kind: index
-updated: 2026-12-15
+updated: 2026-12-19
 ---
 
 # 11 — Vòng lặp tự động (autopilot)
