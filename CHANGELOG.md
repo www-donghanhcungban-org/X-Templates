@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- `LOOP-STOP-032` đổi điều kiện kích hoạt (D-905, chỉ đạo của chủ dự án 2026-12-19; giữ ID, mức SHOULD; không đổi công cụ): từ "mỗi 5 PR của đợt, đếm cộng dồn" sang **số hiệu PR chia hết cho 5** (PR vừa mở là #5, #10, #15…, hoặc số hiệu vượt một bội của 5 chưa quét) — quét PR mở **một lần** cho mỗi bội và xử lý **tuần tự**, số nhỏ nhất trước (`pr next` → `do`) tới khi merge, đóng hoặc `defer`; phần Kiểm thêm: sau mỗi lần quét không còn PR mở cũ hơn lần quét trước mà chưa xử lý. Cập nhật cùng nội dung ở `AGENTS.md`, `framework/templates/AGENTS.md`, `framework/11-autonomous-loop/README.md`. **Dự án đích:** `AGENTS.md` của dự án (từ mẫu) đổi điều kiện quét; chạy `xt.py upgrade`/cài lại để nhận, hành vi tới khi cài là luật cũ "mỗi 5 PR".
+
 - `docs/ops/AUDIT-STATUS.md` (AUD-CODE-082, AUD-TEST-163 đã sửa; không đổi ID checklist, công cụ hay mã; **dự án đích:** không đổi gì): hai hàng 🟢 về khay CPU và `xt_cpu_share` đã hết đối tượng từ khi #1035 gỡ điều phối CPU (D-717, ADR-0126); đóng kèm bằng chứng `git grep`.
 
 - `tests/test_acceptance_lock.py` (AUD-TEST-165 đã sửa; không đổi ID checklist, công cụ hay mã; **dự án đích:** không đổi hành vi): ba ca ghim ba nhánh từ chối của `xt_acceptance` (JUnit `status`/`result` lệch kết quả, manifest trùng danh tính testcase, khoá legacy thiếu `testcases` khoá lại không `amend`). Cả ba đột biến tương ứng trước đó sống qua 23 test; sau khi thêm ca, mỗi đột biến làm đúng ca của nó đỏ. Hai ca cũ ở dòng 420–421 và 461–463 đỏ vì lý do sai (thiếu `file=`).

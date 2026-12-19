@@ -3094,3 +3094,10 @@
 - Chọn: Duyệt PLAN, quy ước làm SHOULD ghi ở PLAN (chưa thành luật)
 - Lý do (tiêu chí chất lượng cuối): L4: phiên chính tự duyệt (ADR-0008); đã có số đo ở GO-NO-GO §2d nhưng chưa đủ vòng phát hành để chứng minh quy ước, nên chưa đặt MUST (tiêu chí 1: đúng, không áp luật chưa đo)
 - Đường lùi: Bỏ dòng quy ước ở PLAN; không đổi framework
+
+### D-905 · 2026-12-19T14:35:33+00:00 · Luật quét PR mở: kích hoạt theo đếm cộng dồn 5 PR của đợt hay theo số hiệu PR chia hết cho 5?
+
+- Phương án: (1) Giữ đếm cộng dồn 5 PR của đợt (chưa máy nào đếm được) · (2) Số hiệu PR chia hết cho 5 (hoặc vượt bội chưa quét), quét một lần, xử lý tuần tự số nhỏ nhất trước
+- Chọn: Số hiệu PR chia hết cho 5 (hoặc vượt bội chưa quét), quét một lần, xử lý tuần tự số nhỏ nhất trước
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án chỉ đạo 2026-12-19; số hiệu đọc được từ URL gh pr create nên kiểm được; PR bị bỏ sót được đưa vào main hoặc đóng; sửa LOOP-STOP-032 tại chỗ (một chủ đề một nhà, giữ ID), mức SHOULD giữ nguyên
+- Đường lùi: Khôi phục điều kiện đếm cộng dồn 5 PR ở LOOP-STOP-032, AGENTS.md, mẫu AGENTS.md và README 11
