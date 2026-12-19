@@ -3108,3 +3108,10 @@
 - Chọn: Tăng test từ 8 lên 10 shard, giữ timeout 10 phút
 - Lý do (tiêu chí chất lượng cuối): Bằng chứng: test 2/8 bị huỷ ở 10m03-10m15 ba lần (run 50498584194, 50506727047) khi runner chậm 25-45 phần trăm; ca xanh 435 giây, biên chỉ 1,5 lần; tiền lệ 6 lên 8 shard cùng lý do. Giữ timeout để không che test treo thật; không hạ ngưỡng coverage; test_ci suy số shard từ ma trận
 - Đường lùi: Đưa matrix, name và test-shard của job test về 8 ở ci.yml
+
+### D-907 · 2026-12-19T16:33:57+00:00 · Cắt bản 3.47.0 và ký khi T-5760 còn chờ người, hay chờ người đo UNK thật?
+
+- Phương án: (1) Chờ người chạy session-check ở phiên thật rồi mới cắt bản · (2) Ghi T-5760 thành nợ AUD-HAR-1067 (hạn 2027-01-21), cắt bản 3.47.0 và ký theo duyệt của chủ repo
+- Chọn: Ghi T-5760 thành nợ AUD-HAR-1067 (hạn 2027-01-21), cắt bản 3.47.0 và ký theo duyệt của chủ repo
+- Lý do (tiêu chí chất lượng cuối): Chủ repo duyệt trực tiếp 2026-12-19 (ghi nợ rồi ký) và xác nhận cho dự án đích nhận luật LOOP-STOP-032 mới; T-5760 không chặn phát hành (GO-NO-GO 3.46.0), chỉ cần đo thật sau; giữ nợ có chủ và hạn, không đóng giả task
+- Đường lùi: Gỡ hàng AUD-HAR-1067 chỉ khi T-5760 đã đo xong; thu hồi bản bằng GO-NO-GO NO-GO nếu release-check đỏ
