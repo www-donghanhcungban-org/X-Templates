@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- `docs/ops/AUDIT-STATUS.md` (AUD-CODE-082, AUD-TEST-163 đã sửa; không đổi ID checklist, công cụ hay mã; **dự án đích:** không đổi gì): hai hàng 🟢 về khay CPU và `xt_cpu_share` đã hết đối tượng từ khi #1035 gỡ điều phối CPU (D-717, ADR-0126); đóng kèm bằng chứng `git grep`.
+
 - `tests/test_acceptance_lock.py` (AUD-TEST-165 đã sửa; không đổi ID checklist, công cụ hay mã; **dự án đích:** không đổi hành vi): ba ca ghim ba nhánh từ chối của `xt_acceptance` (JUnit `status`/`result` lệch kết quả, manifest trùng danh tính testcase, khoá legacy thiếu `testcases` khoá lại không `amend`). Cả ba đột biến tương ứng trước đó sống qua 23 test; sau khi thêm ca, mỗi đột biến làm đúng ca của nó đỏ. Hai ca cũ ở dòng 420–421 và 461–463 đỏ vì lý do sai (thiếu `file=`).
 
 - `framework/templates/ui-gates/README.md` (AUD-DOC-340; không thêm/đổi ID checklist, không đổi công cụ): lệnh cài đổi từ Playwright 1.64.0 / axe 4.13.0 sang 1.65.2 / 4.14.1, đúng bản CI khoá ở `tests_e2e/verify-render-deps/package.json` (đọc 2026-12-19; npm `latest` là 1.66.1, chưa chạy với cổng). **Dự án đích:** lệnh cài ở lần dựng mới dùng bản này; dự án đã commit lockfile không bị đổi.
