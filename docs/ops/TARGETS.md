@@ -11,9 +11,9 @@
 Đồng bộ `3a1cd54` ngày 2026-11-20. Trong ngoặc là phiên bản lõi đã cài.
 
 - www-donghanhcungban-org/hotel-manager — có `.xtemplates/` (3.34.0), PR #160. 188 tệp phản hồi ngày 2026-10-23.
-- www-donghanhcungban-org/X-Company — có `.xtemplates/` (3.34.0), PR #115. 91 tệp phản hồi ngày 2026-10-23.
+- www-donghanhcungban-org/X-Company — có `.xtemplates/` (3.37.0), PR #115. 91 tệp phản hồi ngày 2026-10-23.
 - www-donghanhcungban-org/xboss — có `.xtemplates/` (3.34.0), PR #752. 4 tệp phản hồi ngày 2026-10-23.
-- www-donghanhcungban-org/dhcb — có `.xtemplates/` (3.34.0), PR #1508. Chưa có phản hồi ở lần gộp 2026-10-23.
+- www-donghanhcungban-org/dhcb — có `.xtemplates/` (3.40.0), PR #1508. Chưa có phản hồi ở lần gộp 2026-10-23.
 - www-donghanhcungban-org/x-shop — có `.xtemplates/` (3.34.0), PR #53. Nhánh chính là `master`.
 - www-donghanhcungban-org/X-Scanner — có `.xtemplates/` (3.29.0), PR #85. Giữ lõi đã cài (ngoại lệ đến 2027-01-21, D-609): cổng đích cấm tệp trên 1 MiB, xt.py và guard.py ở 3.36.0 vượt trần. Backport nhóm Gate, xếp test và vòng lặp Flutter. Điều kiện mở: đích tự miễn hai đường dẫn công cụ; khung đưa hai tệp dưới 1 MiB qua tách module; artefact .pyz nén.
 

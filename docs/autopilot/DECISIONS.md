@@ -3059,3 +3059,10 @@
 - Chọn: 3.46.0 (minor): lệnh mới perm-check/session-check, kill switch deploy halt làm thật, luật guard mới, đổi chữ LOOP-ORCH-019; Gate T-5762 đổi từ release-check sang release-verify --tag v3.46.0
 - Lý do (tiêu chí chất lượng cuối): SemVer: có lệnh và tính năng mới nên minor (tiêu chí 3, theo chuẩn). release-check của task đã tick làm verify --all tự khoá (PROGRESS, D-794); release-verify --tag chạy sau khi gắn thẻ nên không vòng; vẫn là bằng chứng máy thật cho chính việc cắt bản, nên không nới cổng (chỉ đổi Gate sang kiểm mạnh hơn, không bỏ kiểm); tránh thêm một PLAN thứ hai và một vòng loop init.
 - Đường lùi: Revert PR cắt bản; VERSION về 3.45.0; Gate T-5762 trả về release-check
+
+### D-900 · 2026-12-18T23:35:26+00:00 · T-5770: áp 3.46.0 vào dự án đích nào, theo cách nào, đo gì
+
+- Phương án: (1) Chỉ dhcb (canary): clone vào thư mục tạm, install.py ở tag v3.46.0 trên nhánh mới, chạy gate/doctor/perm-check/session-check trước và sau, mở PR NHÁP ở dhcb, không merge, không đụng repo khác; ghi kết quả ở research/ và sửa registry cho khớp thực tế · (2) Cả sáu repo cùng lúc · (3) Không áp, chỉ mô phỏng trên bản chép của khung
+- Chọn: Chỉ dhcb (canary): clone vào thư mục tạm, install.py ở tag v3.46.0 trên nhánh mới, chạy gate/doctor/perm-check/session-check trước và sau, mở PR NHÁP ở dhcb, không merge, không đụng repo khác; ghi kết quả ở research/ và sửa registry cho khớp thực tế
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1-2: một dự án canary giữ đường lùi (PR nháp, đóng là xong) và giới hạn bán kính tác động; dhcb có bản gần nhất (3.40.0), ít PR mở (1) nên ít xung đột, đang hoạt động nên đo có ý nghĩa; ba dự án ghim 3.34.0 và X-Scanner (D-609 giữ 3.29.0) nhảy quá xa, đo lẫn nhiều biến. Không tiền thật: chỉ chạy lệnh cục bộ, không paired benchmark (D-889); không merge vì merge ở dhcb là quyết định của chủ dhcb (L3); chạm repo ngoài khung đã được chủ yêu cầu ('áp dụng vào dự án đích cụ thể rồi đo luôn'), chọn một dự án vì đo đa nền tảng chưa chứng minh.
+- Đường lùi: Đóng PR nháp ở dhcb và xoá nhánh nâng cấp; registry/research trả về trước đó
