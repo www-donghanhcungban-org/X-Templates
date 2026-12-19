@@ -3101,3 +3101,10 @@
 - Chọn: Số hiệu PR chia hết cho 5 (hoặc vượt bội chưa quét), quét một lần, xử lý tuần tự số nhỏ nhất trước
 - Lý do (tiêu chí chất lượng cuối): Chủ dự án chỉ đạo 2026-12-19; số hiệu đọc được từ URL gh pr create nên kiểm được; PR bị bỏ sót được đưa vào main hoặc đóng; sửa LOOP-STOP-032 tại chỗ (một chủ đề một nhà, giữ ID), mức SHOULD giữ nguyên
 - Đường lùi: Khôi phục điều kiện đếm cộng dồn 5 PR ở LOOP-STOP-032, AGENTS.md, mẫu AGENTS.md và README 11
+
+### D-906 · 2026-12-19T16:00:12+00:00 · CI test (coverage) 8 shard bị huỷ ở 10 phút nhiều lần: tăng shard, tăng timeout hay chạy lại?
+
+- Phương án: (1) Chạy lại job đỏ mỗi lần (không đổi cấu hình) · (2) Tăng timeout-minutes của job test lên 15 · (3) Tăng test từ 8 lên 10 shard, giữ timeout 10 phút
+- Chọn: Tăng test từ 8 lên 10 shard, giữ timeout 10 phút
+- Lý do (tiêu chí chất lượng cuối): Bằng chứng: test 2/8 bị huỷ ở 10m03-10m15 ba lần (run 50498584194, 50506727047) khi runner chậm 25-45 phần trăm; ca xanh 435 giây, biên chỉ 1,5 lần; tiền lệ 6 lên 8 shard cùng lý do. Giữ timeout để không che test treo thật; không hạ ngưỡng coverage; test_ci suy số shard từ ma trận
+- Đường lùi: Đưa matrix, name và test-shard của job test về 8 ở ci.yml
