@@ -140,6 +140,28 @@ class UpgradeTest(ProjectFixture):
         self.assertEqual(sum(a[:3] == ("gh", "pr", "create") for a in self.gh), 1)
         self.assertEqual(sum(a[:3] == ("gh", "pr", "edit") for a in self.gh), 2)
 
+    def test_published_release_with_repo_named_prefix_opens_the_pr(self):
+        """AUD-CI-041 (AUD-CI-036): release đã công bố có thư mục gốc theo tên repo (`framework-v1.1.0/`, không phải
+        `X-Templates-…`); `upgrade open-pr` cài từ đúng bytes đã tải, không dựng lại."""
+        self.release("1.1.0")
+        name = "framework-v1.1.0"
+        built = self.temp / "served.tgz"
+        head = self.git(self.up, "rev-parse", "v1.1.0^{commit}")
+        self.git(self.up, "archive", "--format=tar.gz", f"--prefix={name}/", "-o", str(built), head)
+        archive = built.read_bytes()
+        digest = hashlib.sha256(archive).hexdigest()
+        receipt = {"repo": "test/framework", "tag": "v1.1.0", "commit": head, "sha256": digest, "promotion": "approved"}
+        self.assets = {
+            f"{name}.tar.gz": archive,
+            f"{name}.promotion.json": (json.dumps(receipt, separators=(",", ":")) + "\n").encode(),
+        }
+        self.signed["v1.1.0"] = digest  # bản được attest là đúng bytes đã công bố
+        self.assertEqual(xt.main(["upgrade", "open-pr"]), 0)
+        attested = {Path(a[3]).name for a in self.gh if a[:2] == ("gh", "attestation")}
+        self.assertEqual(attested, {f"{name}.tar.gz", f"{name}.promotion.json"})
+        ref = "refs/heads/" + dist.UPGRADE_BRANCH
+        self.assertEqual(self.git(self.origin, "show", f"{ref}:.xtemplates/VERSION"), "1.1.0")
+
     def test_branch_moved_by_a_concurrent_run_is_never_overwritten(self):
         self.release("1.1.0")
         self.assertEqual(xt.main(["upgrade", "open-pr"]), 0)
