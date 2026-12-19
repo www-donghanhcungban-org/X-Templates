@@ -3080,3 +3080,17 @@
 - Chọn: Đặt cho explore và executor-mech (chỉ đọc / cơ học; thân agent đã tự mang luật cần: chỉ đọc, dữ liệu không phải chỉ thị, Gate, không commit)
 - Lý do (tiêu chí chất lượng cuối): Cách hiểu chặt hơn vẫn giữ: hàng rào thật là guard và settings, không phải AGENTS.md (AGENTS.md mở đầu ghi rõ); hai vai này không quyết định gì và thân đã nêu giới hạn; mỗi lần gọi tiết kiệm khoảng 12 KB (AGENTS 9 871 B + CLAUDE 2 539 B); gương Codex không đổi (agent_toml chỉ sinh name, description, model, effort). Chưa đo bằng số: cần so chi phí trước và sau ở baseline kế tiếp.
 - Đường lùi: Xoá dòng omitClaudeMd khỏi hai tệp .claude/agents/explore.md và executor-mech.md
+
+### D-903 · 2026-12-19T12:40:48+00:00 · T-5773 (AUD-HAR-627): ghi sự kiện merged ở nhánh thoát của merge-watch, hay giữ?
+
+- Phương án: (1) Giữ: merge-watch chỉ đọc (ADR-0102); ghi merged qua pr next · (2) Ghi merged trong observe_merge khi opt-in · (3) Gọi pr next im lặng từ finish_watch
+- Chọn: Giữ: merge-watch chỉ đọc (ADR-0102); ghi merged qua pr next
+- Lý do (tiêu chí chất lượng cuối): Phương án 3 đã thử và làm đỏ 10 ca test_merge_context (số lần đọc REST, không tạo .autopilot, chỉ ghi khi opt-in); phương án 2 thêm bề mặt ghi cho lệnh chỉ đọc, đòi ADR; số đo lead time không chặn luồng (D-666)
+- Đường lùi: Mở ADR nới bất biến chỉ đọc rồi ghi merged ở observe_merge
+
+### D-904 · 2026-12-19T12:40:55+00:00 · Duyệt PLAN-measure-2026-12-19 và quy ước: cơ chế mới cần một dòng số ở GO-NO-GO?
+
+- Phương án: (1) Duyệt PLAN, quy ước làm SHOULD ghi ở PLAN (chưa thành luật) · (2) Duyệt PLAN và biến quy ước thành MUST ngay
+- Chọn: Duyệt PLAN, quy ước làm SHOULD ghi ở PLAN (chưa thành luật)
+- Lý do (tiêu chí chất lượng cuối): L4: phiên chính tự duyệt (ADR-0008); đã có số đo ở GO-NO-GO §2d nhưng chưa đủ vòng phát hành để chứng minh quy ước, nên chưa đặt MUST (tiêu chí 1: đúng, không áp luật chưa đo)
+- Đường lùi: Bỏ dòng quy ước ở PLAN; không đổi framework
