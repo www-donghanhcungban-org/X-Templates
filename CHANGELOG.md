@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- `LOOP-STOP-032` đổi điều kiện kích hoạt (D-905, chỉ đạo của chủ dự án 2026-12-19; giữ ID, mức SHOULD; không đổi công cụ): từ "mỗi 5 PR của đợt, đếm cộng dồn" sang **số hiệu PR chia hết cho 5** (PR vừa mở là #5, #10, #15…, hoặc số hiệu vượt một bội của 5 chưa quét) — quét PR mở **một lần** cho mỗi bội và xử lý **tuần tự**, số nhỏ nhất trước (`pr next` → `do`) tới khi merge, đóng hoặc `defer`; phần Kiểm thêm: sau mỗi lần quét không còn PR mở cũ hơn lần quét trước mà chưa xử lý. Cập nhật cùng nội dung ở `AGENTS.md`, `framework/templates/AGENTS.md`, `framework/11-autonomous-loop/README.md`. **Dự án đích:** `AGENTS.md` của dự án (từ mẫu) đổi điều kiện quét; chạy `xt.py upgrade`/cài lại để nhận, hành vi tới khi cài là luật cũ "mỗi 5 PR".
+
 - `framework/templates/ui-gates/README.md` (AUD-DOC-340; không thêm/đổi ID checklist, không đổi công cụ): lệnh cài đổi từ Playwright 1.64.0 / axe 4.13.0 sang 1.65.2 / 4.14.1, đúng bản CI khoá ở `tests_e2e/verify-render-deps/package.json` (đọc 2026-12-19; npm `latest` là 1.66.1, chưa chạy với cổng). **Dự án đích:** lệnh cài ở lần dựng mới dùng bản này; dự án đã commit lockfile không bị đổi.
 
 - `tests/test_upgrade_bot.py` (AUD-CI-041 đã sửa; không đổi ID checklist, công cụ hay mã; **dự án đích:** không đổi hành vi): thêm ca `upgrade open-pr` với release đã công bố có thư mục gốc theo tên repo (`framework-vX.Y.Z/`); đột biến trả tiền tố về `X-Templates-{tag}` làm ca này đỏ. Khai AUD-CI-041 ở `tests/fixtures/autonomy/scope.json` (cùng khối AUD-CI-036, bench tự hành đòi mọi 🟠 "đã sửa" có ca hoặc khai ngoài phạm vi).
