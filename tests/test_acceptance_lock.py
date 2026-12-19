@@ -414,6 +414,46 @@ class AcceptanceLockTest(unittest.TestCase):
         self.assertEqual(row["result"], "FAIL")
         self.assertIn("5 MiB", row["evidence"])
 
+    def test_junit_status_or_result_must_match_the_outcome(self):
+        """AUD-TEST-165: nhánh `status`/`result` lệch kết quả. Gọi thẳng `_case_outcome` để đúng thông điệp này mới đỏ
+        (qua `report_identities` ca thiếu `file=` đã bị loại ở bước khác nên đột biến sống)."""
+        for body in (
+            '<testcase status="unknown"/>',
+            '<testcase status="passed"><failure/></testcase>',
+            '<testcase result="failed"/>',
+            '<testcase status="skipped"/>',
+        ):
+            with self.subTest(body=body), self.assertRaisesRegex(ValueError, "không khớp"):
+                lock._case_outcome(ET.fromstring(body))
+        for body, outcome in (
+            ('<testcase status="PASS"/>', "passed"),
+            ('<testcase status="Failed"><failure/></testcase>', "failure"),
+            ('<testcase result="skipped"><skipped/></testcase>', "skipped"),
+        ):
+            with self.subTest(body=body):
+                self.assertEqual(lock._case_outcome(ET.fromstring(body)), outcome)
+
+    def test_manifest_rejects_duplicate_testcase_identities(self):
+        """AUD-TEST-165: hai ca cùng (classname, tên) trong một file khoá là manifest sai dù số ca khớp `counts`."""
+        self.create()
+        row = self.ledger()["locks"][0]
+        counts = {**row["counts"], self.case: 2}
+        ok = {self.case: [["", "a"], ["", "b"]], self.other: row["testcases"][self.other]}
+        lock._validate_manifest({**row, "counts": counts, "testcases": ok})
+        duplicate = {self.case: [["", "a"], ["", "a"]], self.other: row["testcases"][self.other]}
+        with self.assertRaisesRegex(ValueError, "danh tính"):
+            lock._validate_manifest({**row, "counts": counts, "testcases": duplicate})
+
+    def test_legacy_lock_is_not_silently_relocked(self):
+        """AUD-TEST-165: khoá cũ thiếu `testcases` khoá lại không `amend` phải bị từ chối, không trả về id cũ như khoá
+        đã đủ danh tính."""
+        self.create()
+        self.assertIn("A-001", self.create())  # đủ danh tính, cùng đầu vào: lặp lại là idempotent
+        doc = self.ledger()
+        del doc["locks"][0]["testcases"]
+        self.write(lock.LEDGER, json.dumps(doc))
+        self.assertIn("dùng amend", self.create(code=1))
+
     def test_junit_rejects_invalid_reports(self):
         for body in (
             '<testcase name=""/>',
