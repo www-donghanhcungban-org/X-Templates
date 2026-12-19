@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- `tests/test_upgrade_bot.py` (AUD-CI-041 đã sửa; không đổi ID checklist, công cụ hay mã; **dự án đích:** không đổi hành vi): thêm ca `upgrade open-pr` với release đã công bố có thư mục gốc theo tên repo (`framework-vX.Y.Z/`); đột biến trả tiền tố về `X-Templates-{tag}` làm ca này đỏ.
+
 - D-903, D-904 (không đổi ID checklist, không đổi công cụ; **dự án đích:** không đổi hành vi): D-903 giữ `merge-watch` chỉ đọc (AUD-HAR-627 vẫn mở, ghi thử nghiệm và lý do ở `docs/ops/AUDIT-STATUS.md`); D-904 duyệt `docs/autopilot/PLAN-measure-2026-12-19.md` (T-5773 đóng).
 
 - `research/2026-12-19-stored-delta-xt-h-168-171.md` (T-5782; không thêm/đổi ID checklist, không đổi công cụ): ghi nhận stored XT-H-168…171 (đã đọc, không thêm control) và bốn bài học stored chưa thành XT-H kèm hành động đề xuất mức SHOULD có fixture; không sửa `framework/`. **Dự án đích:** không đổi hành vi.
