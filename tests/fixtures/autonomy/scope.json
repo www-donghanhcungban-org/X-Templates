@@ -1452,9 +1452,10 @@
    ]
   },
   {
-   "reason": "Áp 3.46.0 vào dhcb (D-900): xung đột kiểu quote giữa workflow mẫu của khung và Prettier của dự án đích; sửa bằng hướng dẫn ở framework/templates/README.md, không phải quyết định guard/PR/CI của corpus bench; Gate là test ngân sách tài liệu.",
+   "reason": "Áp 3.46.0 vào dhcb (D-900, D-901): xung đột kiểu quote Prettier (1063) và `.xtemplates-new` cạnh tệp gốc làm test gương của dự án đích đỏ (1064); sửa bằng hướng dẫn ở framework/templates/README.md, không phải quyết định guard/PR/CI của corpus bench; Gate là test ngân sách tài liệu.",
    "ids": [
-    "AUD-HAR-1063"
+    "AUD-HAR-1063",
+    "AUD-HAR-1064"
    ]
   }
  ]

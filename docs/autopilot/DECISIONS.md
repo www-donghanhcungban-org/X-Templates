@@ -3066,3 +3066,10 @@
 - Chọn: Chỉ dhcb (canary): clone vào thư mục tạm, install.py ở tag v3.46.0 trên nhánh mới, chạy gate/doctor/perm-check/session-check trước và sau, mở PR NHÁP ở dhcb, không merge, không đụng repo khác; ghi kết quả ở research/ và sửa registry cho khớp thực tế
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1-2: một dự án canary giữ đường lùi (PR nháp, đóng là xong) và giới hạn bán kính tác động; dhcb có bản gần nhất (3.40.0), ít PR mở (1) nên ít xung đột, đang hoạt động nên đo có ý nghĩa; ba dự án ghim 3.34.0 và X-Scanner (D-609 giữ 3.29.0) nhảy quá xa, đo lẫn nhiều biến. Không tiền thật: chỉ chạy lệnh cục bộ, không paired benchmark (D-889); không merge vì merge ở dhcb là quyết định của chủ dhcb (L3); chạm repo ngoài khung đã được chủ yêu cầu ('áp dụng vào dự án đích cụ thể rồi đo luôn'), chọn một dự án vì đo đa nền tảng chưa chứng minh.
 - Đường lùi: Đóng PR nháp ở dhcb và xoá nhánh nâng cấp; registry/research trả về trước đó
+
+### D-901 · 2026-12-19T05:11:13+00:00 · AUD-HAR-1064: tệp .xtemplates-new của skill nằm trong thư mục skill làm test gương của dự án đích đỏ; xử lý thế nào?
+
+- Phương án: (1) Giữ .xtemplates-new đặt cạnh tệp gốc, ghi hướng dẫn cho dự án đích (loại *.xtemplates-new khỏi test gương hoặc gộp trước khi merge) · (2) Đổi installer ghi bản mới của skill ra thư mục khác (vd .xtemplates/new/)
+- Chọn: Giữ .xtemplates-new đặt cạnh tệp gốc, ghi hướng dẫn cho dự án đích (loại *.xtemplates-new khỏi test gương hoặc gộp trước khi merge)
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1-3: doctor, manifest và nhiều nhánh install.py dựa vào quy ước cạnh tệp gốc; đổi vị trí là đổi giao thức cài đặt, rủi ro hồi quy cho mọi dự án đích, cần ADR và rà độc lập; doctor đã báo lỗi tới khi người gộp nên không có trạng thái im lặng sai; hướng dẫn là đủ, đơn giản, đảo ngược được
+- Đường lùi: Mở lại AUD-HAR-1064, viết ADR và sửa install.py nếu nhiều dự án đích gặp lỗi này
