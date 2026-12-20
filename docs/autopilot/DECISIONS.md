@@ -3122,3 +3122,10 @@
 - Chọn: Sửa 🟠 và các 🟢 an toàn trong PR riêng trước dời mốc, ghi sổ phần còn lại
 - Lý do (tiêu chí chất lượng cuối): 🟠 là mâu thuẫn luật giữa LOOP-STOP-032 và LOOP-DESIGN-029 sẽ sang dự án đích qua mẫu AGENTS.md; sửa rẻ, có test; tiêu chí đúng trước tốc độ
 - Đường lùi: Hoàn tác PR sửa; luật về bản tóm tắt cũ
+
+### D-909 · 2026-12-20T07:27:33+00:00 · Ký 3.47.0 khi loop verify --all cục bộ không hoàn tất T-1417 (hết 3600 s)?
+
+- Phương án: (1) Dừng ký, chờ cổng cục bộ xanh · (2) Dựa CI main xanh (ADR-0056) làm cổng đầy đủ, ghi rõ ở ghi chú ký
+- Chọn: Dựa CI main xanh (ADR-0056) làm cổng đầy đủ, ghi rõ ở ghi chú ký
+- Lý do (tiêu chí chất lượng cuối): Cổng cục bộ chậm do máy (hai lần exit 124, một lần SQLITE_FULL vì /tmp đầy); CI chạy đúng cổng đầy đủ và xanh ở 05508701; release-check GO chờ chữ ký; không nới trần hay bỏ Gate
+- Đường lùi: Thu hồi bản bằng GO-NO-GO NO-GO nếu cổng đầy đủ đỏ thật
