@@ -3,6 +3,7 @@ mẫu cho dự án đích phải khớp bảng."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sys
@@ -34,6 +35,37 @@ class ModelTiersTest(unittest.TestCase):
                     self.assertTrue(TIERS["vendors"][vendor][tier]["id"])
         self.assertTrue(TIERS["vendors"]["anthropic"]["verified"])
         self.assertFalse(TIERS["vendors"]["openai"]["verified"])  # thứ bậc suy từ docs, chưa chính thức
+
+    def test_tiers_change_requires_the_reviewer_eval_to_be_rerun(self):
+        # T-5779: đổi bậc/vai/ID model thì vân tay đổi; sửa `tiers_sha256` chỉ sau khi chạy bộ eval (REVIEWER-EVAL).
+        gate = TIERS["eval_gate"]
+        view = {
+            "tiers": TIERS["tiers"],
+            "roles": TIERS["roles"],
+            "ids": {v: {t: TIERS["vendors"][v][t]["id"] for t in TIERS["tiers"]} for v in ("anthropic", "openai")},
+        }
+        digest = hashlib.sha256(
+            json.dumps(view, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
+        ).hexdigest()
+        self.assertEqual(
+            gate["tiers_sha256"],
+            digest,
+            "bảng bậc đã đổi: chạy bộ eval reviewer (docs/ops/REVIEWER-EVAL.md) rồi cập nhật eval_gate.tiers_sha256",
+        )
+        self.assertTrue((ROOT / gate["suite"]).is_file())
+        self.assertTrue((ROOT / gate["procedure"]).is_file())
+
+    def test_model_assumptions_ledger_is_complete(self):
+        ledger = TIERS["model_assumptions"]
+        ids = [a["id"] for a in ledger]
+        self.assertEqual(len(ids), len(set(ids)))
+        for name in ("MA-CORE-RULES", "MA-EARLY-STOP", "MA-EFFORT-CEILING", "MA-AUTO-COMPACT"):
+            self.assertIn(name, ids)
+        for a in ledger:
+            with self.subTest(assumption=a["id"]):
+                for key in ("guard", "assumes", "evidence", "on_model_change"):
+                    self.assertTrue(a[key].strip())
+                self.assertTrue((ROOT / a["evidence"]).is_file())
 
     def test_anthropic_order_matches_the_machine_ranking(self):
         ranks = [xt.MODEL_TIER[TIERS["vendors"]["anthropic"][t]["alias"]] for t in TIERS["tiers"]]
