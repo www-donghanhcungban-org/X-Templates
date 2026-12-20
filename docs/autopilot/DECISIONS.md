@@ -3143,3 +3143,10 @@
 - Chọn: Cắt đúng giờ D-780 theo UTC, phân bổ khoản vắt mốc theo share
 - Lý do (tiêu chí chất lượng cuối): Dữ liệu tới 20/12 có 355 khoản sổ khớp transcript. Cắt theo giờ tránh trộn chính sách. Công bố số tổng và mã ẩn danh theo thứ tự tên để giữ quy ước kho.
 - Đường lùi: Khôi phục báo cáo ở cf20a8cb và tính lại theo tuần
+
+### D-912 · 2026-12-20T15:48:07+00:00 · T-5782 phát hành chỉ mục control ở đâu?
+
+- Phương án: (1) Giữ nguyên, mỗi bên tự phân tích Markdown · (2) Sinh framework/control-index.json theo từng commit, kiểm byte với xt.load_docs
+- Chọn: Sinh framework/control-index.json theo từng commit, kiểm byte với xt.load_docs
+- Lý do (tiêu chí chất lượng cuối): Có 2905 ID duy nhất trong 141 tài liệu. Đọc JSON ở cùng SHA tránh lẫn bản đã cài và main, không cần dịch vụ.
+- Đường lùi: Gỡ chỉ mục và test cùng lúc sau khi bên đọc chuyển về xt.load_docs
