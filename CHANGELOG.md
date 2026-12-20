@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- T-5771 cập nhật [chi phí trước và sau D-780](docs/ops/COST-BASELINE.md) đến 20/12 trên 645 task hoàn tất. Độ phủ gán từng task còn dưới 70 %.
+
 ## [3.47.0] - 2026-12-19
 
 Gồm các commit kể từ v3.46.0 (#1321…#1340): `LOOP-STOP-032` quét PR mở khi số hiệu PR chia hết cho 5 và xử lý tuần tự (D-905; `AGENTS.md` của khung và mẫu `framework/templates/AGENTS.md` đổi theo — dự án đích nhận khi cài lại hoặc nâng khung); job `test` của CI chia 10 shard (D-906); mẫu GO-NO-GO §2d và POST-MORTEM (hàng PR gây lỗi); `omitClaudeMd` cho `explore`/`executor-mech` (D-902); trần tổng byte mô tả skill; PLAN đo trước khi thêm cơ chế (D-903, D-904); `session-check` SC-08; ghi chú README mẫu; lệnh cài `ui-gates` theo bản CI khoá; ba test ghim mới; đóng nợ audit AUD-CI-041, AUD-TEST-165, AUD-CODE-082, AUD-TEST-163, AUD-DOC-340 và ghi nợ AUD-HAR-1067 (T-5760).
