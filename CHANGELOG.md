@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- T-5777 sửa giao thức [eval reviewer](docs/ops/REVIEWER-EVAL.md) sau lượt thử 4 ca: diff dán vào prompt, cấm đọc sổ audit và `git log`, ghi lượt thử và giới hạn bản đảo. Ghi sổ hai 🟠 `paired_bench` do lượt thử tìm ra (AUD-CODE-097, AUD-CODE-098).
+
 - T-5779 thêm vào [bảng bậc model](framework/templates/harness/model-tiers.json) sổ giả định theo model (`model_assumptions`) và vân tay `eval_gate.tiers_sha256`: đổi bậc, vai hay ID model thì test đỏ cho tới khi chạy bộ eval reviewer ([MODEL-CHANGE](docs/ops/MODEL-CHANGE.md), D-915). Dự án đích chép bảng này khi cập nhật khung.
 
 - T-5777 dựng [bộ eval reviewer](docs/ops/REVIEWER-EVAL.md): 28 ca lỗi từ hàng 🔴 đã sửa và 28 ca lành, 16 ca giữ lại (D-913, D-914). Chưa chạy reviewer nên chưa có số Recall/Noise.
