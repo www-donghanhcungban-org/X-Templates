@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- T-5782 thêm [chỉ mục ID theo tệp](framework/README.md#chỉ-mục-id) để đối chiếu yêu cầu ở cùng commit (ADR-0174).
+
 - T-5771 cập nhật [chi phí trước và sau D-780](docs/ops/COST-BASELINE.md) đến 20/12 trên 645 task hoàn tất. Độ phủ gán từng task còn dưới 70 %.
 
 ## [3.47.0] - 2026-12-19
