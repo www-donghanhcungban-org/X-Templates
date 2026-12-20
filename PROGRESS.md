@@ -1,6 +1,6 @@
 # PROGRESS.md — Khung X-Templates
 
-> Giai đoạn hiện tại: G8 Vận hành & tiến hoá (khung 3.46.0, pha `harden`, 3.47.0 chờ ký — D-136) · Cập nhật: 2026-12-20
+> Giai đoạn hiện tại: G8 Vận hành & tiến hoá (khung 3.47.0, pha `harden` — D-136) · Cập nhật: 2026-12-20
 
 ## Đang làm
 
@@ -28,5 +28,5 @@
 
 ## Bàn giao phiên
 - 2026-12-19 · SHA cuối trên `main`: `5c58dc96` (#1327); `verify --all` exit 0 ở đó; thẻ `v3.46.0` đã gắn. Nợ mở (🟢, hạn 2027-01-21): AUD-HAR-1059…1062/1067, AUD-DOC-358/359, AUD-TEST-1052/1067.
-- 2026-12-19 · `LOOP-STOP-032` theo số hiệu PR chia hết cho 5 (D-905, #1338): dự án đích nhận khi bản 3.47.0 ra: đã cắt (#1341…#1344, D-907/908; T-5760 ghi nợ AUD-HAR-1067) nhưng **chưa ký**: `release-check` GO chờ chữ ký, CI `main` xanh; `release-sign` bị bộ phân loại chặn (chủ ký §5 hoặc cho phép); `loop verify --all` cục bộ hết 3600 s ở T-1417 (cổng đầy đủ) nên dựa CI; `/tmp` 7,9G đầy gây `SQLITE_FULL` làm cổng đỏ giả: `xt.py tmp-clean` rồi xoá `/tmp/tmp.*` mồ côi. [PLAN-measure](docs/autopilot/PLAN-measure-2026-12-19.md) (D-904): còn T-5771/5775/5776/5781 (chờ dữ liệu/Playwright) và T-5777…5780 (chờ ngân sách); D-903 giữ `merge-watch` chỉ đọc. Cần người quyết: dhcb#1599 (nháp) merge hay đóng.
+- 2026-12-20 · **3.47.0 phát hành** (thẻ `v3.47.0` ở `fbaefc1d`, #1341…#1346, D-907…909): `LOOP-STOP-032` theo số hiệu PR chia hết cho 5 (D-905) tới dự án đích; T-5760 là nợ AUD-HAR-1067; chủ ký tay §5 vì `release-sign` bị chặn và sổ `.autopilot` mất khi tôi gỡ worktree cũ (sao lưu `.autopilot/` trước khi gỡ); cổng đầy đủ dựa CI vì `loop verify --all` cục bộ hết 3600 s ở T-1417; `/tmp` đầy gây `SQLITE_FULL`: `xt.py tmp-clean` rồi xoá `/tmp/tmp.*` mồ côi. [PLAN-measure](docs/autopilot/PLAN-measure-2026-12-19.md) (D-904): còn T-5771/5775/5776/5781 (chờ dữ liệu/Playwright) và T-5777…5780 (chờ ngân sách); D-903 giữ `merge-watch` chỉ đọc. Cần người quyết: dhcb#1599 (nháp) merge hay đóng.
 - Cắt bản: cắt bản kèm GO-NO-GO nháp → (tệp ngoài tài liệu như PLAN phải vào trước mốc) → dời mốc quét, điền `subject` → agent ký (`release-sign` đứng một mình, không `cd &&`; còn `loop defer` chờ người thì agent không ký) → ghi PROGRESS. Gate task cắt bản dùng `release-verify --tag` (D-899), không `release-check` (tự khoá `verify --all`). `release-tag.yml` gắn thẻ khi PR ký merge. Container mới: `scripts/dev-task.sh setup`; `release-check` chạy ở worktree chính (nơi có sổ máy), G7 cần `fetch --unshallow --tags`.
