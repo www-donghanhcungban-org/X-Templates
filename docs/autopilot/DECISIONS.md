@@ -3164,3 +3164,10 @@
 - Chọn: Dựng bộ 28 ca lỗi + 28 ca lành từ hàng 🔴 đã sửa, tập giữ lại 16 ca, báo Recall/Noise kèm khoảng tin cậy, không xếp hạng cấu hình
 - Lý do (tiêu chí chất lượng cuối): Đã có trần chi phí 50 USD (D-913); reviewer là cổng cuối pha nên đo được Recall/Noise có giá trị hơn cảm tính. Ca lỗi dùng diff đảo bản sửa, ca lành là PR không bị hàng audit nào nhắc; cỡ 28+28 chỉ đủ báo khoảng tin cậy rộng nên không so hai cấu hình.
 - Đường lùi: Xoá tests/fixtures/evaluation/reviewer-cases.json và docs/ops/REVIEWER-EVAL.md; không phụ thuộc nào khác
+
+### D-915 · 2026-12-20T17:24:51+00:00 · T-5223: ép effort thực khớp effort khai bằng hook Agent, hay ghi nhận khai là mức yêu cầu?
+
+- Phương án: (1) Ghi nhận effort khai là mức yêu cầu, giữ trần ADR-0110 ở pr reviewed/doctor, không dựng hook · (2) Dựng hook Agent chặn khi effort thực lệch effort khai
+- Chọn: Ghi nhận effort khai là mức yêu cầu, giữ trần ADR-0110 ở pr reviewed/doctor, không dựng hook
+- Lý do (tiêu chí chất lượng cuối): Hook Agent dựa trường effort phỏng đoán (D-657 tách T-5223); trần an toàn đã cưỡng chế ở nơi khác nên hook chỉ thêm heuristic mỏng. Cách hiểu chặt: không dùng effort khai làm số đo.
+- Đường lùi: Mở lại T-5223 và dựng hook khi có trường effort thực xác minh được
