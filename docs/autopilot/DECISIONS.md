@@ -3150,3 +3150,17 @@
 - Chọn: Sinh framework/control-index.json theo từng commit, kiểm byte với xt.load_docs
 - Lý do (tiêu chí chất lượng cuối): Có 2905 ID duy nhất trong 141 tài liệu. Đọc JSON ở cùng SHA tránh lẫn bản đã cài và main, không cần dịch vụ.
 - Đường lùi: Gỡ chỉ mục và test cùng lúc sau khi bên đọc chuyển về xt.load_docs
+
+### D-913 · 2026-12-20T17:15:26+00:00 · Trần chi phí dịch vụ ngoài cho đợt 2 PLAN-measure (T-5777…T-5780)
+
+- Phương án: (1) Chủ cấp 50 USD tổng cho đợt 2 · (2) Đóng hẳn đợt 2, không chi
+- Chọn: Chủ cấp 50 USD tổng cho đợt 2
+- Lý do (tiêu chí chất lượng cuối): Chủ repo chỉ định 50 USD (2026-12-21). Phân bổ: T-5777 ≤ 25, T-5778 ≤ 15 (chạy tập con skill nếu 41 skill×3 lượt vượt trần), T-5780 ≤ 10, T-5779 không gọi model; vượt trần thì dừng và loop defer phần còn lại, không xin thêm tự động.
+- Đường lùi: Đặt lại --max-cost-usd 0 và loop defer T-5777…T-5780; không có chi phí nào đã tiêu bị ảnh hưởng
+
+### D-914 · 2026-12-20T17:17:45+00:00 · T-5777: có dựng bộ eval thường trực cho reviewer, đảo quyết định không thêm eval ngày 2026-11-21?
+
+- Phương án: (1) Dựng bộ 28 ca lỗi + 28 ca lành từ hàng 🔴 đã sửa, tập giữ lại 16 ca, báo Recall/Noise kèm khoảng tin cậy, không xếp hạng cấu hình · (2) Giữ nguyên không thêm eval
+- Chọn: Dựng bộ 28 ca lỗi + 28 ca lành từ hàng 🔴 đã sửa, tập giữ lại 16 ca, báo Recall/Noise kèm khoảng tin cậy, không xếp hạng cấu hình
+- Lý do (tiêu chí chất lượng cuối): Đã có trần chi phí 50 USD (D-913); reviewer là cổng cuối pha nên đo được Recall/Noise có giá trị hơn cảm tính. Ca lỗi dùng diff đảo bản sửa, ca lành là PR không bị hàng audit nào nhắc; cỡ 28+28 chỉ đủ báo khoảng tin cậy rộng nên không so hai cấu hình.
+- Đường lùi: Xoá tests/fixtures/evaluation/reviewer-cases.json và docs/ops/REVIEWER-EVAL.md; không phụ thuộc nào khác

