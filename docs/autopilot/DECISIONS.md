@@ -3129,3 +3129,17 @@
 - Chọn: Dựa CI main xanh (ADR-0056) làm cổng đầy đủ, ghi rõ ở ghi chú ký
 - Lý do (tiêu chí chất lượng cuối): Cổng cục bộ chậm do máy (hai lần exit 124, một lần SQLITE_FULL vì /tmp đầy); CI chạy đúng cổng đầy đủ và xanh ở 05508701; release-check GO chờ chữ ký; không nới trần hay bỏ Gate
 - Đường lùi: Thu hồi bản bằng GO-NO-GO NO-GO nếu cổng đầy đủ đỏ thật
+
+### D-910 · 2026-12-20T15:35:54+00:00 · T-5781 đo ảnh và cảnh động thế nào?
+
+- Phương án: (1) Bật tuỳ chọn, ảnh PNG do người duyệt và hàm dựng tại mốc cố định trong hai context · (2) Chụp tự động theo đồng hồ thật trên mọi trang
+- Chọn: Bật tuỳ chọn, ảnh PNG do người duyệt và hàm dựng tại mốc cố định trong hai context
+- Lý do (tiêu chí chất lượng cuối): Chromium 1255 chạy được. Cùng đầu vào cho phép phân biệt cảnh đứng và dựng không lặp lại, không làm sai trang tĩnh.
+- Đường lùi: Bỏ cờ đo ảnh và cảnh
+
+### D-911 · 2026-12-20T15:37:36+00:00 · T-5771 chọn mốc so chi phí nào?
+
+- Phương án: (1) Cắt đúng giờ D-780 theo UTC, phân bổ khoản vắt mốc theo share · (2) So hai tuần lịch kề ngày quyết định
+- Chọn: Cắt đúng giờ D-780 theo UTC, phân bổ khoản vắt mốc theo share
+- Lý do (tiêu chí chất lượng cuối): Dữ liệu tới 20/12 có 355 khoản sổ khớp transcript. Cắt theo giờ tránh trộn chính sách. Công bố số tổng và mã ẩn danh theo thứ tự tên để giữ quy ước kho.
+- Đường lùi: Khôi phục báo cáo ở cf20a8cb và tính lại theo tuần
