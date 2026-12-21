@@ -3185,3 +3185,10 @@
 - Chọn: Đổi: refspec có glob mà _tag_glob khớp thì deny, đích lấy theo dấu hai chấm cuối như git; literal không glob vẫn chính sách chung
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng và an toàn): tên tệp chứa dấu hai chấm làm glob sinh ra hậu tố :refs/tags/v…; git tách ở dấu hai chấm cuối nên tag phát hành bị đẩy. Tên ref hợp lệ của git không chứa ký tự glob nên không chặn oan lệnh đẩy hợp lệ (reviewer đã thử 40 ca). Sửa một dòng, guard.py giữ 25.855 dòng.
 - Đường lùi: Đặt lại ref.split(':', 1) và bỏ _tag_glob(ref) khỏi điều kiện ở _push_ref_rule, khôi phục các assert T-5096; lỗ hổng AUD-SEC-1028 mở lại
+
+### D-918 · 2026-12-21T08:54:42+00:00 · T-5777: sau D-916, đo Recall của reviewer thế nào và khi nào đóng task?
+
+- Phương án: (1) Dừng đo, giữ lượt 13 ca (Recall 5/7, Noise 2/6, Wilson) kèm giới hạn, đóng T-5777 · (2) Thử thiết kế rà vùng mã trước bản sửa không kèm diff (4 ca), rồi đóng T-5777 với kết quả thử · (3) Chạy đủ 40 ca dev bằng thiết kế diff đảo
+- Chọn: Thử thiết kế rà vùng mã trước bản sửa không kèm diff (4 ca), rồi đóng T-5777 với kết quả thử
+- Lý do (tiêu chí chất lượng cuối): Thiết kế diff đảo lộ ý đồ (D-916) nên không chạy thêm; rà vùng mã là phương án D-916 đề xuất, thử 4 ca (165k token, cận trên 4,1 USD) để biết có khả thi không. Kết quả: vùng phải chứa hunk (3/4 ca bị dựng sai vùng), audit tĩnh một vùng cho nhiều phát hiện không tái hiện được ở guard hiện tại (các lớp ngoài vùng chặn), nên không đo Recall công bằng được với chi phí hợp lý. Số đo công bố giữ nguyên là lượt 13 ca kèm giới hạn; task đáp ứng yêu cầu (bộ ca 28+28, tập giữ lại 16, Recall/Noise kèm khoảng tin cậy, không xếp hạng, đảo D-NNN)
+- Đường lùi: Mở lại task nếu chủ muốn Recall ca-thật: cần thiết kế lỗi chèn có kiểm soát hoặc đồng hồ USD thật cho lượt subagent

@@ -2,7 +2,7 @@
 
 > Quyết định: D-914 (đảo "không thêm eval" ngày 2026-11-21), trần chi phí đợt 2: D-913 (50 USD).
 > Bộ ca: [`tests/fixtures/evaluation/reviewer-cases.json`](../../tests/fixtures/evaluation/reviewer-cases.json).
-> Trạng thái: **đã dựng bộ ca; chưa chạy reviewer nên chưa có số Recall/Noise** (không công bố số nào ở đây).
+> Trạng thái (2026-12-21, D-918): **bộ ca đã dựng; số công bố duy nhất là lượt 13 ca bên dưới (Recall 5/7, Noise 2/6, kèm khoảng Wilson), mang các giới hạn ghi ở đó**. Đo Recall ca-thật chưa làm công bằng được (D-916, D-918); không dùng các số này làm mục tiêu hay để xếp hạng.
 
 ## Bộ ca
 
@@ -59,6 +59,23 @@ Không chạy thêm lượt đo trên thiết kế diff đảo. Hai lý do:
 2. **Diff tiến không tồn tại cho lỗi thiếu sót.** Thử dựng diff tiến của commit gây lỗi bằng `git blame` trên các dòng mà bản sửa xoá: phần lớn mô tả lỗi ghi "Có từ trước" (guard bỏ sót một dạng lệnh), không có dòng nào ai đó đã thêm vào. Blame chỉ ra các bản sửa trước đó, thường rất lớn (tới 330 tệp), và một ca không có commit nào.
 
 Vì vậy Recall lỗi thật không đo công bằng được từ sổ audit bằng đơn vị "một diff". Bộ ca vẫn dùng được cho hai việc: **Noise trên ca lành** (diff tiến của PR thật) và **ca kiểm khói** (reviewer có bắt được một fix bị gỡ ngược không, mà không coi là Recall). Muốn đo Recall thật cần thiết kế khác, chẳng hạn rà một vùng mã ở trạng thái trước bản sửa không kèm diff (nhiệm vụ audit, không phải review), hoặc lỗi chèn có kiểm soát vào mã sạch; cả hai tốn nhiều công hơn và cần quyết định mới.
+
+## Lượt thử thiết kế "rà vùng mã trước bản sửa" (D-918, 2026-12-21)
+
+Thử phương án D-916 đề xuất: reviewer nhận một vùng mã ≤ 300 dòng (số dòng gốc) ở trạng thái **cha của commit sửa**, không kèm diff, không đọc repo, và được hỏi lỗi thật trong vùng. Đáp án là các hunk của bản sửa.
+
+| Ca | Vùng có chứa hunk của bản sửa? | Kết quả |
+|---|---|---|
+| D-820 (`verify-render.mjs`) | có (81–381; hunk 79–381) | **một phần**: nêu `opacity`/`filter` của nội dung giả `::before` ở mức 🟡, không nêu `-webkit-text-fill-color` hay màu chữ phần tử con |
+| D-593, D-491, D-523 (`guard.py`) | **không** (hunk rải 2,8k–14,7k dòng, vùng 300 dòng không chứa hunk) | không chấm được; lỗi của script dựng vùng, ghi để không lặp lại |
+
+Rút ra:
+
+1. **Vùng phải chứa hunk.** Chỉ 2 trong 19 ca lỗi `dev` có mọi hunk của tệp chính trong một cửa sổ 240 dòng (D-595, D-809); D-820 trải 304 dòng (vùng 81–381 phủ gần hết, trừ hunk ở dòng 79); phần lớn là sửa nhiều chỗ của `guard.py`. Thiết kế này vì vậy chỉ áp được lên một nhóm ca nhỏ, lệch về sửa cục bộ.
+2. **Audit tĩnh một vùng cho nhiều phát hiện không tái hiện được.** Bốn lượt báo tổng cộng 8 phát hiện 🔴/🟠. Sáu cái về guard (ví dụ `parallel --arg-s=@@ …`, `xargs --rep=@ …`, `D=' -d'; gh pr close 5$D`, `git commit --no-veri`, `7z '-o.claude/*'`) chạy qua guard hiện tại thì **không cái nào lọt** (đều bị lớp khác chặn: `UNRESOLVED_TARGET`, `BUDGET`, `RULE_DENY`, `HOOK_BYPASS`, `OTHER_ASK` giống `--no-verify`). Một khoảng trống mức hàm có thật (`WRITE_ANY_RE` không khớp mode `rb+`) nhưng không tạo được đường lọt. Hai cái về `verify-render.mjs` (ngoại lệ khoá `frame[1] null` quá rộng; nền iframe trong suốt đo trên nền trắng): cái đầu đã không còn ở mã hiện tại (`path === null` giữ nguyên `null` ở mọi khung); cái sau chạy cổng thật trên trang cha nền đen với iframe nền trong suốt chứa liên kết `#333`: cổng báo `UNMEASURED` ("khung …") cho cả ba trạng thái, không báo đạt giả. Vậy cả tám phát hiện đều không phải lỗi ở mã hiện tại. Reviewer đã tự ghi "không kiểm chứng được" cho các điểm phụ thuộc mã ngoài vùng; hạn chế là vùng không thấy các lớp phòng thủ khác.
+3. **Không có số Recall mới.** Một ca hợp lệ và chỉ một phần; không đủ để công bố.
+
+**Chi phí và sổ (cận trên).** Chưa có đồng hồ USD cho lượt subagent. Lấy số token mà mỗi subagent báo về, nhân với giá output đắt nhất của bảng giá opus (25 USD/triệu token) làm cận trên, bỏ qua việc phần lớn là input rẻ hơn. Lượt thử này: 165.164 token (35.627 + 39.688 + 42.831 + 47.018), cận trên 4,1 USD. Cộng dồn trong đợt 2: khoảng 1,17 triệu token (861k ở lượt eval và lượt thử, 146,7k ở hai lượt rà PR chạm guard, 165,2k ở lượt này), cận trên **29,3 USD** trên trần 50 USD (D-913); không dịch vụ ngoài nào khác.
 
 ## Giới hạn
 

@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- T-5777 đóng (D-918): `docs/ops/REVIEWER-EVAL.md` ghi trạng thái đúng (số công bố là lượt 13 ca, Recall 5/7 và Noise 2/6 kèm khoảng Wilson, không dùng làm mục tiêu hay xếp hạng), thêm lượt thử thiết kế rà vùng mã trước bản sửa (không khả thi: vùng phải chứa hunk; audit tĩnh một vùng cho phát hiện không tái hiện được ở mã hiện tại) và sổ chi phí cận trên cho lượt subagent (cộng dồn đợt 2 khoảng 29,3 USD trên trần 50 USD). Chỉ tài liệu của repo khung. **Dự án đích:** không phải làm gì.
+
 - Nâng nhóm công cụ dev (thay PR Dependabot #1363 đã đóng): `ruff` 0.17.6 lên 0.17.7 ở `requirements-dev.txt`; `filelock` 4.5.3, `idna` 3.22, `pip` 26.3.1, `platformdirs` 4.14.10 ở `requirements-audit.txt`. Sinh bằng `uv pip compile --exclude-newer 2026-12-14` (đều qua cooldown 7 ngày `BASE-DEP-019`), kiểm kê `docs/ops/DEPENDENCIES.md` đồng bộ; `ruff check` và `ruff format --check` ở phạm vi cổng xanh với 0.17.7. Chỉ công cụ CI/dev của repo khung, không phân phối. **Dự án đích:** không phải làm gì.
 
 - T-5781 (xong phần máy kiểm) cổng `verify-render.mjs` có `--reference <thư mục>`, `--update-reference`, `--max-diff` (mặc định tắt): so ảnh cả trang từng viewport và theme với ảnh tham chiếu đã duyệt, bằng `frame-metrics.mjs`. Thiếu ảnh tham chiếu là `UNMEASURED` (không tự tạo rồi báo đạt), khác kích thước là `SIZE`, lệch quá ngưỡng là `DIFF`; ngoại lệ nhận thêm `check: "reference"`. 3 ca e2e mới. **Dự án đích đã chép `verify-render.mjs`:** muốn dùng thì chép lại bản mới cùng `frame-metrics.mjs`; không dùng cờ thì không phải làm gì.
