@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- T-5778 (một phần) `docs/ops/SKILL-ABLATION-PILOT.md` thêm số đo thật của đợt 2 (8 ca có/không skill, 6,02 USD, Δ trung bình +0,31): hai ca không phân biệt được vì quá dễ (`incident`, `migrate-db`), hai grader hỏng (`review/severity`, `tdd/red-first`), ba skill không tự kích hoạt (`debug`, `review`, `tdd`); chi phí thật khoảng 0,75 USD mỗi skill, sửa ước tính cũ. Chỉ tài liệu của repo khung. **Dự án đích:** không phải làm gì.
+
 - T-5778 (một phần) thêm đợt 2 của bộ ca ablation có/không skill ở `tests/fixtures/evaluation/skill-ablation/`: 5 ca cho `review`, `incident`, `migrate-db`, `threat-model`, `test-design` (mỗi ca một grader khớp chữ, một giám khảo, một chỉ báo `skill-fired`); `build_plugin.py` suy skill từ bảng `CASE_SKILL`, test kiểm cấu trúc theo bảng đó. Chưa chạy (ước khoảng 2,8 USD theo số thật của đợt 1, lệnh và trần ở README của bộ ca). Chỉ repo khung. **Dự án đích:** không phải làm gì.
 
 - T-5778 (một phần) thêm `docs/ops/SKILL-ABLATION-PILOT.md`: số đo thật của lượt thử có/không skill (3 skill × 3 lượt × 2 nhánh, chi phí 1,67 USD): Δ +0,67 (`adr`, chủ yếu tuân thủ định dạng), +0,33 (`debug`, skill không được gọi ở cả 3 lượt có skill), +0,17 (`tdd`); kèm giới hạn đọc (n=3, giám khảo chưa hiệu chuẩn). Chỉ tài liệu của repo khung. **Dự án đích:** không phải làm gì.

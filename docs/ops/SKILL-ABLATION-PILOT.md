@@ -24,8 +24,36 @@
 - Grader `tool_used: Skill` là chỉ báo, không tính điểm khi so có/không (do công cụ quy định).
 - Giám khảo là model nhẹ mặc định của công cụ; chưa hiệu chuẩn giám khảo với chấm tay.
 
+## Đợt 2 (cùng ngày): chạy cả 8 ca, 6,02 USD
+
+Chủ dự án chạy cả 8 ca (3 ca đợt 1 và 5 ca mới) một lần: **6,02 USD**, 2.011 giây, không bị cắt (`partial: false`, trần 8 USD).
+Ước tính trước đó của tôi (khoảng 4,5 USD) thấp hơn thực tế khoảng 1/3: chi phí thật khoảng **0,75 USD mỗi skill**, không phải 0,56.
+Tổng chi thật đã ghi nhận: 1,67 (đợt 1) + 0,24 (lượt dò) + 6,02 = **7,93 USD**; còn một lượt hai ca chạy dở do lỗi YAML mà số tiền chưa được ghi.
+
+| Ca (skill) | Có skill | Không skill | Δ | Skill được gọi (nhánh có) |
+|---|---|---|---|---|
+| `adr-postgres` (`adr`) | 1,00 | 0,33 | +0,67 | 3/3 |
+| `test-design-split-bill` (`test-design`) | 1,00 | 0,33 | +0,67 | 3/3 |
+| `threat-avatar-upload` (`threat-model`) | 1,00 | 0,50 | +0,50 | 3/3 |
+| `debug-total-even` (`debug`) | 1,00 | 0,50 | +0,50 | 0/3 |
+| `review-discount` (`review`) | 0,33 | 0,17 | +0,17 | 0/3 |
+| `tdd-slugify` (`tdd`) | 0,50 | 0,50 | 0 | 0/3 |
+| `incident-bad-deploy` (`incident`) | 1,00 | 1,00 | 0 | 3/3 |
+| `migrate-rename-column` (`migrate-db`) | 1,00 | 1,00 | 0 | 3/3 |
+
+Δ trung bình +0,31; 6/8 ca đạt ngưỡng 1,0 ở nhánh có skill.
+
+Đọc đúng:
+
+- **`incident` và `migrate-db` (Δ 0): hiệu ứng trần.** Nhánh không skill đã đạt 6/6 grader; ca quá dễ để phân biệt. Không đọc là "skill vô dụng", cũng không là "skill tốt": ca chưa đủ khó để đo. Cần ca khó hơn (ví dụ đòi đúng luật hoặc ràng buộc riêng của khung mà model không tự biết).
+- **`review` (0,33 / 0,17): grader `severity` hỏng.** Khớp 🔴/🟠 đạt 0/6 ở **cả hai** nhánh, kể cả khi `finding` đạt: model báo lỗi nhưng không dùng thang emoji. Một grader không bao giờ đạt không phân biệt được gì; cần sửa (ví dụ khớp `file:dòng` hoặc "chặn merge") trước khi tin ca này. `finding` (giám khảo): 2/3 so với 1/3, n quá nhỏ.
+- **`tdd` (0 / 0,5): `red-first` đạt 0/6.** Giám khảo chưa bao giờ chấm đạt "đỏ trước, xanh sau" ở cả hai nhánh, và skill không được gọi lượt này (đợt 1 là 2/3). Hoặc rubric quá khắt khe với câu trả lời không chạy lệnh, hoặc prompt không buộc model làm theo vòng. Chưa kết luận về skill.
+- **`debug`, `review`, `tdd`: skill không được gọi ở cả 3 lượt có skill** (đợt 1 `tdd` còn được gọi 2/3). Ba skill này không tự kích hoạt với prompt tự nhiên mô tả bằng câu trả lời trực tiếp. `debug` vẫn có Δ +0,50 dù không được gọi (đợt 1: +0,33), nhất quán nhưng **không thể quy cho việc chạy skill**.
+- **Dao động giữa hai lượt chạy cùng ca:** `adr` giống hệt (1,00 / 0,33), nhưng `debug` nhánh không đổi 0,67 thành 0,50 và `tdd` nhánh có đổi 0,67 thành 0,50. Cỡ dao động ±0,17 ở n=3, bằng nhiều Δ ở bảng trên.
+- **Δ lớn ổn định (`adr`, `test-design`, `threat-model`, `debug`)** chủ yếu đến từ grader khớp chữ hoặc giám khảo kiểm cấu trúc mà khung đặt ra (mục, bất biến, ranh giới tin cậy); nhánh không skill hiếm khi tự dùng đúng thuật ngữ của khung. Đây là đo mức tuân thủ cấu trúc của khung, chưa đo chất lượng kết luận.
+
 ## Việc còn lại của T-5778
 
-- Ba skill này chỉ là mẫu; 38 skill còn lại chưa có ca. Chi phí theo số thật: khoảng 0,56 USD mỗi skill (3 lượt × 2 nhánh); 41 skill khoảng 23 USD nếu ca nhẹ như ba ca này, dưới trần 50 USD (D-913), **với điều kiện** có ca đủ tốt cho từng skill (việc chính là soạn ca và grader, không phải tiền).
-- Ca `debug` nên đổi để skill thật sự được gọi (hoặc ghi rõ đó là kết quả: không tự kích hoạt) trước khi mở rộng.
+- Mới có 8/41 skill có ca. Chi phí thật khoảng 0,75 USD mỗi skill: 41 skill khoảng **31 USD** ở ba lượt, trong khi trần 50 USD (D-913) đã chi ít nhất 7,93. Còn dư địa khoảng 42 USD nhưng phải chừa cho việc chạy lại ca hỏng hoặc quá dễ; mở rộng nên chọn tập con hoặc giảm lượt.
+- Sửa trước khi mở rộng: grader `severity` của `review`; rubric `red-first` của `tdd`; làm `incident` và `migrate-db` khó hơn; quyết định cách xử lý ba skill không tự kích hoạt (đo riêng "có được gọi không" với prompt tự nhiên).
 - Mở rộng chỉ làm khi chủ dự án chạy lệnh (phiên agent không đăng nhập `claude`).
