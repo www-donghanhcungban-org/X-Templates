@@ -879,6 +879,52 @@ test('--frames is opt-in: without it a blank canvas does not change the result',
   assert.doesNotMatch(result.stdout, /^FRAMES /m);
 });
 
+async function referenceDir(t) {
+  const dir = await mkdtemp(join(tmpdir(), 'xt-verify-reference-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+const BLOCK = (color) => `<div style="width:200px;max-width:100%;height:120px;background:${color}" aria-hidden="true"></div>`;
+
+test('--reference: update writes images, then the same page matches and a changed page is a violation', async (t) => {
+  const dir = await referenceDir(t);
+  const same = await fixture(t, page({ markup: BLOCK('#27a') }));
+  const update = await same.run(['--reference', dir, '--update-reference', '--widths', '320']);
+  status(update, 0);
+  assert.match(update.stdout, /^REFERENCE .*viewport=1280x800 .* updated$/m);
+  assert.match(update.stdout, /^REFERENCE .*viewport=320x800 .* updated$/m);
+  const match = await same.run(['--reference', dir, '--widths', '320']);
+  status(match, 0);
+  assert.match(match.stdout, /^REFERENCE .*viewport=1280x800 .*measured=1 unmeasured=0 exempted=0$/m);
+  const changed = await fixture(t, page({ markup: BLOCK('#a72') }));
+  const red = await changed.run(['--reference', dir, '--widths', '320']);
+  status(red, 1);
+  assert.match(red.stdout, /^✗ .*check=reference element="page" — DIFF: [\d.]+ % điểm ảnh lệch/m);
+  const loose = await changed.run(['--reference', dir, '--max-diff', '1', '--widths', '320']);
+  status(loose, 0);
+});
+
+test('--reference: a page of another size is SIZE, a missing reference is UNMEASURED and never auto-created', async (t) => {
+  const dir = await referenceDir(t);
+  const missing = await fixture(t, page({ markup: BLOCK('#27a') }));
+  const none = await missing.run(['--reference', dir, '--strict', '--widths', '320']);
+  status(none, 1);
+  assert.match(none.stdout, /^UNMEASURED .*check=reference element="page" — chưa có ảnh tham chiếu/m);
+  status(await missing.run(['--reference', dir, '--update-reference', '--widths', '320']), 0);
+  const taller = await fixture(t, page({ markup: `${BLOCK('#27a')}<div style="height:1200px" aria-hidden="true"></div>` }));
+  const size = await taller.run(['--reference', dir, '--widths', '320']);
+  status(size, 1);
+  assert.match(size.stdout, /^✗ .*check=reference element="page" — SIZE: ảnh \d+x\d+ khác ảnh tham chiếu \d+x\d+/m);
+});
+
+test('--reference: bad options fail before the browser launches', async (t) => {
+  const sample = await fixture(t, page());
+  status(await sample.run(['--update-reference']), 2);
+  status(await sample.run(['--reference', 'x', '--max-diff', '2']), 2);
+  status(await sample.run(['--reference', 'x', '--max-diff', 'abc']), 2);
+});
+
 test('--frames: a video without frames is UNMEASURED, strict fails until exempted', async (t) => {
   const video = await fixture(t, page({ markup: '<video id="v" width="240" height="120" aria-label="clip"></video>' }));
   const result = await video.run(['--frames', '--strict', '--widths', '320']);

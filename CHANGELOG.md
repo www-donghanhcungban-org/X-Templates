@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- T-5781 (xong phần máy kiểm) cổng `verify-render.mjs` có `--reference <thư mục>`, `--update-reference`, `--max-diff` (mặc định tắt): so ảnh cả trang từng viewport và theme với ảnh tham chiếu đã duyệt, bằng `frame-metrics.mjs`. Thiếu ảnh tham chiếu là `UNMEASURED` (không tự tạo rồi báo đạt), khác kích thước là `SIZE`, lệch quá ngưỡng là `DIFF`; ngoại lệ nhận thêm `check: "reference"`. 3 ca e2e mới. **Dự án đích đã chép `verify-render.mjs`:** muốn dùng thì chép lại bản mới cùng `frame-metrics.mjs`; không dùng cờ thì không phải làm gì.
+
 - T-5781 (tiếp) cổng `framework/templates/ui-gates/verify-render.mjs` có cờ `--frames` (mặc định tắt, không đổi hành vi cũ): chụp 4 khung của từng `canvas`/`video` nhìn thấy bằng Chromium thật rồi đo bằng `frame-metrics.mjs` (`BLANK` luôn kiểm; `FROZEN` khi phần tử có `data-xt-motion`; `video` chưa có khung hình hoặc vượt `--limit` là `UNMEASURED`); ngoại lệ nhận thêm `check: "frames"`; bước đo khung chạy trước bước tương phản vì hover/focus của bước tương phản lấn vào vùng chụp. 4 ca e2e mới ở `tests_e2e/verify_render.test.mjs`. Còn lại của T-5781: diff ảnh tham chiếu cho web, ID yêu cầu 3D. **Dự án đích đã chép `verify-render.mjs`:** chép thêm `frame-metrics.mjs` cạnh nó nếu muốn dùng `--frames`; không dùng cờ thì không phải làm gì.
 
 - AUD-CODE-097/098 sửa `scripts/xt_eng/paired_bench.py` (chỉ repo khung, đường chạy thật còn khoá D-802): thiếu `wall_s` ở một lượt thì kết luận là "chưa đủ dữ kiện" thay vì "đạt"; mục usage có prompt vượt `long_over` chỉ tính dải giá long khi khai `single_message: true`, không thì `unknown`. **Dự án đích:** không phải làm gì.
