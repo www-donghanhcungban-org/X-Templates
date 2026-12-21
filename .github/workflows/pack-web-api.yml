@@ -19,6 +19,7 @@ on:
       - tests_e2e/pack_ui.py
       - tests_e2e/vendor/axe/**
       - tests_e2e/verify_render.test.mjs
+      - tests_e2e/frame_metrics.test.mjs
       - tests_e2e/verify-render-deps/**
       - tests_e2e/factory_lifecycle.py
       - tests_e2e/report_factory_pilot.py
@@ -42,6 +43,7 @@ on:
       - tests_e2e/pack_ui.py
       - tests_e2e/vendor/axe/**
       - tests_e2e/verify_render.test.mjs
+      - tests_e2e/frame_metrics.test.mjs
       - tests_e2e/verify-render-deps/**
       - tests_e2e/factory_lifecycle.py
       - tests_e2e/report_factory_pilot.py
@@ -82,7 +84,7 @@ jobs:
           npm ci --prefix tests_e2e/verify-render-deps --ignore-scripts --no-audit --no-fund
           node tests_e2e/verify-render-deps/node_modules/playwright/cli.js install --with-deps --only-shell chromium
       - name: Nghiệm thu verify-render trên Chromium và xác thực khung
-        run: node --test tests_e2e/verify_render.test.mjs && python3 scripts/xt.py validate
+        run: node --test tests_e2e/verify_render.test.mjs tests_e2e/frame_metrics.test.mjs && python3 scripts/xt.py validate
 
   # AUD-SEC-502 (D-377): contract so với baseline.json của NHÁNH GỐC — baseline chỉ được đổi khi PR tăng phiên bản gói
   # (`VERSION`, ADR-0068); chép đè baseline cùng đổi không tương thích trong một PR thì đỏ.
