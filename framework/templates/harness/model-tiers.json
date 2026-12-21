@@ -55,10 +55,10 @@
   }
  },
  "eval_gate": {
-  "rule": "Đổi `tiers`, `roles` hoặc ID model ở `vendors` thì phải chạy bộ eval reviewer (suite) rồi cập nhật `tiers_sha256` ở commit đó, kèm số Recall/Noise mới hoặc lý do chưa chạy được (D-913, T-5779). Giá và ngày đọc (`prices`, `as_of`) không đổi vân tay.",
+  "rule": "Đổi cấu hình định tuyến mà runtime dùng (bậc, nhà cung cấp, bí danh, ID) hoặc `roles` thì chạy bộ eval reviewer (suite), cập nhật `tiers_sha256` ở cùng commit, kèm số Recall/Noise mới hoặc lý do chưa chạy được (D-913, T-5779, T-5786). Giá và ngày đọc (`prices`, `as_of`) không đổi vân tay.",
   "suite": "tests/fixtures/evaluation/reviewer-cases.json",
   "procedure": "docs/ops/REVIEWER-EVAL.md",
-  "tiers_sha256": "99191f972c78b46bfe2069abbfc4313f1aa2aabebab2a6ac19cd2282db432160"
+  "tiers_sha256": "b899ad85fdb4c204a964ad544c992b364243c8eb532024aebbe0468f1cd100e2"
  },
  "model_assumptions": [
   {

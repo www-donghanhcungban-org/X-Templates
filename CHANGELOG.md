@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- T-5786 mở rộng vân tay eval sang mọi nhà cung cấp, bí danh và vai. Ba ca ablation đánh giá nghĩa của câu thay vì khớp từ khóa. Đính chính giới hạn chi phí và mức effort khai báo. Chưa chạy lại đánh giá tính phí. Dự án đích giữ nguyên bảng định tuyến.
+
 - T-5785 sửa đo canvas có nền CSS, kiểm kiểu RGBA và ngưỡng, tách ảnh tham chiếu theo URL hoặc đường dẫn tương đối. **Dự án đích** dùng `--reference` cần giữ URL ổn định và tạo lại ảnh theo tên mới bằng `--update-reference`, duyệt diff trước khi dùng.
 
 - T-5778 (một phần) sửa bốn ca ablation theo số đo đợt 2: grader `review/severity` nới sang "chặn merge/blocker"; rubric `tdd/red-first` chấp nhận dự đoán test đỏ; `incident-bad-deploy` thành `incident-stuck-payments` (không tự chạy UPDATE lên dữ liệu thanh toán thật, snapshot trước, chờ người duyệt); `migrate-rename-column` thành `migrate-fk-index` (không sửa migration đã áp, FK `NOT VALID`, chỉ mục `CONCURRENTLY`). Chưa chạy lại (khoảng 3 USD). Chỉ repo khung. **Dự án đích:** không phải làm gì.

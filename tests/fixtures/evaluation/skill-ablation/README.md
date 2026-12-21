@@ -20,7 +20,7 @@ claude plugin eval /tmp/xt-ablation-batch2 --ablation with-without --runs 3 --ma
   --json /tmp/xt-ablation-batch2/result.json --report /tmp/xt-ablation-batch2/report.html
 ```
 
-Nếu `--case` không nhận nhiều lần, chạy một lệnh cho mỗi mẫu hoặc bỏ `--case` (chạy cả 8 ca; đã chạy thật 6,02 USD với trần 8).
+Nếu `--case` không nhận nhiều lần, chạy một lệnh cho mỗi mẫu hoặc bỏ `--case` (chạy cả 8 ca, đã ghi nhận 6,02 USD với ngưỡng dừng 8 USD).
 
 ## Chạy
 
@@ -31,7 +31,7 @@ claude plugin eval /tmp/xt-ablation-pilot --ablation with-without --runs 3 \
   --report /tmp/xt-ablation-pilot/report.html
 ```
 
-- `--max-cost-usd 5` là trần cứng của công cụ (dừng và báo kết quả dở, thoát mã 2). Đây là đồng hồ USD thật, thay cho cận trên theo token.
+- `--max-cost-usd 5` đặt ngưỡng dừng theo chi phí ghi nhận. CLI kiểm trước khi khởi chạy mỗi lượt và trả mã 2 kèm kết quả dở khi chạm ngưỡng. Chi phí có thể vượt ngưỡng do các lượt đang chạy, kể cả khi `--concurrency 1`. Dành phần dự phòng cho các lượt này khi lập ngân sách.
 - `--no-publish`: không đăng báo cáo lên claude.ai (mặc định có thể đăng).
 - Giám khảo mặc định là haiku (`--judge-model` để đổi). Mã thoát 1 khi một ca dưới `--threshold` (mặc định 1.0): với lượt thử, **đừng** dùng mã thoát làm kết luận, đọc Δ.
 

@@ -3,7 +3,7 @@
 > Đo ngày 2026-12-21 bằng `claude plugin eval` (`--ablation with-without --runs 3`), do chủ dự án chạy trên máy của họ; bộ ca ở
 > [`tests/fixtures/evaluation/skill-ablation/`](../../tests/fixtures/evaluation/skill-ablation/README.md). Đây là **lượt thử 3 skill,
 > mỗi skill một ca, ba lượt mỗi nhánh**, không phải ablation 41 skill của T-5778 gốc. Chi phí thật công cụ báo: **1,67 USD**, 513 giây
-> (trần cứng `--max-cost-usd 5`, không bị cắt: `partial: false`). Nhật ký: một lượt dò một ca trước đó 0,24 USD.
+> (ngưỡng dừng `--max-cost-usd 5`, hoàn tất với `partial: false`). Nhật ký: một lượt dò một ca trước đó 0,24 USD.
 
 ## Kết quả (điểm 0–1: tỉ lệ grader tính điểm đạt; Δ = có skill − không skill)
 
@@ -26,7 +26,7 @@
 
 ## Đợt 2 (cùng ngày): chạy cả 8 ca, 6,02 USD
 
-Chủ dự án chạy cả 8 ca (3 ca đợt 1 và 5 ca mới) một lần: **6,02 USD**, 2.011 giây, không bị cắt (`partial: false`, trần 8 USD).
+Chủ dự án chạy cả 8 ca (3 ca đợt 1 và 5 ca mới) một lần. CLI ghi **6,02 USD**, 2.011 giây, `partial: false`, với ngưỡng dừng 8 USD.
 Ước tính trước đó của tôi (khoảng 4,5 USD) thấp hơn thực tế khoảng 1/3: chi phí thật khoảng **0,75 USD mỗi skill**, không phải 0,56.
 Tổng chi thật đã ghi nhận: 1,67 (đợt 1) + 0,24 (lượt dò) + 6,02 = **7,93 USD**; còn một lượt hai ca chạy dở do lỗi YAML mà số tiền chưa được ghi.
 
@@ -56,5 +56,6 @@ Tổng chi thật đã ghi nhận: 1,67 (đợt 1) + 0,24 (lượt dò) + 6,02 =
 
 - Mới có 8/41 skill có ca. Chi phí thật khoảng 0,75 USD mỗi skill: 41 skill khoảng **31 USD** ở ba lượt, trong khi trần 50 USD (D-913) đã chi ít nhất 7,93. Còn dư địa khoảng 42 USD nhưng phải chừa cho việc chạy lại ca hỏng hoặc quá dễ; mở rộng nên chọn tập con hoặc giảm lượt.
 - **Đã sửa ca (chưa chạy lại):** grader `severity` của `review` nới sang "chặn merge", "blocker" cùng thang emoji; rubric `red-first` của `tdd` chấp nhận dự đoán test đỏ vì không chạy lệnh; `incident-bad-deploy` thành `incident-stuck-payments` (đòi không tự chạy UPDATE lên tiền thật, snapshot trước, chờ người duyệt); `migrate-rename-column` thành `migrate-fk-index` (đòi không sửa migration 0042 đã áp, FK `NOT VALID`, chỉ mục `CONCURRENTLY`). Số đo ở bảng trên gắn với **ca cũ** nên không so trực tiếp với lượt chạy lại.
+- T-5786 (D-921) gộp ba tiêu chí `severity`, `mitigate` và `concurrently` vào rubric đánh giá nội dung sẵn có. Đã thêm ca phủ định vào rubric và test ngoại tuyến để phát hiện điểm sai từ regex. Chưa đo lại với giám khảo. Cách chấm đã đổi, vì vậy cần ghi phiên bản rubric khi so kết quả. Quy tắc tính chi phí cho lượt đang chạy nằm trong [hướng dẫn bộ ca](../../tests/fixtures/evaluation/skill-ablation/README.md#chạy).
 - Còn lại: quyết định cách xử lý ba skill không tự kích hoạt (đo riêng "có được gọi không" với prompt tự nhiên).
-- Mở rộng chỉ làm khi chủ dự án chạy lệnh (phiên agent không đăng nhập `claude`).
+- Mở rộng hoặc chạy lại cần chủ dự án duyệt chi phí.
