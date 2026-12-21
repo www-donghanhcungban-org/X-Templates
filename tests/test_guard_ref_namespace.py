@@ -65,6 +65,23 @@ class RefNamespaceTest(unittest.TestCase):
                     decision = guard.apply_policy(guard.bash_decision(f"git push origin '{ref}'", str(ROOT)))
                 self.assertEqual(decision.get("decision"), "deny")
 
+    def test_colon_x_colon_is_a_push_not_a_delete(self):
+        # AUD-SEC-1029: vế trái `:x` khác rỗng (blob/tree tại đường dẫn x), nên `:x:refs/tags/…` tạo tag, không xoá gì.
+        env = {"CLAUDE_PROJECT_DIR": str(ROOT), "XT_GUARD_POLICY": ""}
+        for ref in (":x:refs/tags/v1.2.3", ":x:tags/v1.2.3"):
+            with self.subTest(ref=ref):
+                self.assertEqual(guard._push_ref_rule(ref, False)[0], "deny")
+                self.assertEqual(guard._push_deleted([ref], False), [])
+                with mock.patch.dict(os.environ, env), mock.patch.object(guard, "_current_branch", return_value="feat"):
+                    decision = guard.apply_policy(guard.bash_decision(f"git push . {ref}", str(ROOT)))
+                self.assertEqual(decision.get("decision"), "deny")
+        # `:x:main` đẩy blob vào main: hỏi như mọi lần đẩy thẳng nhánh chính, không phải "xoá nhánh chính".
+        self.assertEqual(guard._push_ref_rule(":x:main", False)[0], "ask")
+        # Xoá thật (một dấu `:` ở đầu) giữ nguyên.
+        self.assertEqual(guard._push_ref_rule(":main", False)[0], "deny")
+        self.assertEqual(guard._push_deleted([":feat-z"], False), ["feat-z"])
+        self.assertEqual(guard._push_ref_rule(":refs/tags/v1.2.3", False)[0], "")
+
     def test_primary_branch_policy_still_applies(self):
         refspec = "HEAD:refs/heads/main"
         self.assertEqual(guard._push_ref_rule(refspec, False)[0], "ask")

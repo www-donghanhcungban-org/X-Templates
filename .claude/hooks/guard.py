@@ -10051,7 +10051,7 @@ def _release_tag_unsafe(name: str) -> bool:
 def _push_ref_rule(ref: str, deleting: bool, cwd: Optional[str] = None) -> Tuple[str, str]:
     """Chặn tag phát hành (F-144) và xoá nhánh chính. Đẩy thẳng nhánh chính → hỏi."""
     dst = ref.rsplit(":", 1)[1] if ":" in ref else ref  # git tách ở dấu `:` cuối (AUD-SEC-1028)
-    if not deleting and not ref.startswith(":") and (_could_be_tag_ref(dst) or _tag_glob(ref)):
+    if not deleting and (ref[:1] != ":" or ref.count(":") > 1) and (_could_be_tag_ref(dst) or _tag_glob(ref)):
         tag = RELEASE_VERSION_TAG.fullmatch(dst.removeprefix("refs/tags/").removeprefix("tags/"))
         if tag or _ref_tag_expansion(dst) or _tag_glob(ref):
             return "deny", RELEASE_TAG_WHY
@@ -10060,7 +10060,7 @@ def _push_ref_rule(ref: str, deleting: bool, cwd: Optional[str] = None) -> Tuple
         dst = _current_branch(cwd)
     if dst not in MAIN_BRANCHES:
         return "", ""
-    if deleting or ref.startswith(":"):
+    if deleting or ref.startswith(":") and ref.count(":") == 1:  # `:x:main` là đẩy blob, không phải xoá (AUD-SEC-1029)
         return "deny", "xoá nhánh chính trên remote"
     return "ask", "push thẳng nhánh chính — khung yêu cầu đi qua PR"
 
@@ -10103,7 +10103,7 @@ def _push_deleted(refs: List[str], deleting: bool) -> List[str]:
             continue
         if _is_redirect(prev) and r.startswith(REDIRECT_TARGET_SAFE) or _push_expands(r):
             continue  # biến/thay lệnh: `_push_var_rule`/`_push_subst_rule` xét bản đã thay giá trị (không giải → hỏi)
-        if deleting or r.startswith(":") and r != ":":
+        if deleting or r.startswith(":") and r != ":" and r.count(":") == 1:
             out.append(r.split(":", 1)[-1])
     return out
 
