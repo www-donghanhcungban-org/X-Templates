@@ -10,7 +10,7 @@
 4. `python3 scripts/xt_eng/paired_bench.py run --manifest <tệp> --approval <tệp>` (chạy thật): từ chối khi thiếu manifest hợp lệ, thiếu phê duyệt, vượt trần hay hết hạn; **đường chạy thật chưa nối** (D-802: cần quyết định mới và manifest chủ duyệt).
 5. `python3 scripts/xt_eng/paired_bench.py report --manifest <tệp> --results <kết quả.jsonl>`: report tái lập (Markdown + khối JSON).
 
-Kết quả một lượt (JSONL, một dòng một lượt): `run`, `started` (UTC), `cache_start` (`cold`/`warm`), `usage` (danh sách `{model, kind: task|rework|ci_triage|audit, tokens: {in, cr, cw5, cw1h, out}}`), `completed`, `gate_first_green`, `critical`, `wall_s`. Trường khác bị bỏ qua; không ghi nội dung hội thoại, prompt, tool output, đường dẫn ngoài repo hay ID phiên.
+Kết quả một lượt (JSONL, một dòng một lượt): `run`, `started` (UTC), `cache_start` (`cold`/`warm`), `usage` (danh sách `{model, kind: task|rework|ci_triage|audit, tokens: {in, cr, cw5, cw1h, out}, single_message?}`; mục có prompt vượt `long_over` của model chỉ tính dải long khi khai `single_message: true` (một mục = một tin nhắn), nếu không là `unknown`), `completed`, `gate_first_green`, `critical`, `wall_s`. Trường khác bị bỏ qua; không ghi nội dung hội thoại, prompt, tool output, đường dẫn ngoài repo hay ID phiên.
 
 ## 2. Trần và dừng
 

@@ -275,7 +275,7 @@ class TestCost(Fixture):
         usage = [
             {"model": "m-std", "kind": "task", "tokens": {"in": 1_000_000, "out": 1_000_000}},
             {"model": "m-std", "kind": "rework", "tokens": {"in": 0, "out": 0, "cr": 1_000_000}},
-            {"model": "m-long", "kind": "audit", "tokens": {"in": 101, "out": 0}},
+            {"model": "m-long", "kind": "audit", "single_message": True, "tokens": {"in": 101, "out": 0}},
             {"model": "m-long", "kind": "ci_triage", "tokens": {"in": 100, "out": 0}},
             {"model": "m-std", "kind": "khác", "tokens": {"in": 0, "out": 1_000_000}},
         ]
@@ -285,6 +285,19 @@ class TestCost(Fixture):
         self.assertAlmostEqual(by["audit"] or 0, 101 * 2 / 1e6)
         self.assertAlmostEqual(by["ci_triage"] or 0, 100 / 1e6)
         self.assertAlmostEqual(total or 0, 44.2 + 302 / 1e6)
+
+    def test_long_band_needs_a_declared_single_message(self) -> None:
+        # AUD-CODE-098: mục gộp nhiều tin nhắn không được tính dải long (đắt gấp nhiều lần) khi không chứng minh được.
+        merged = {"model": "m-long", "kind": "task", "tokens": {"in": 101, "out": 0}}
+        self.assertIsNone(self.cost([merged])[0])
+        self.assertIsNone(self.cost([merged | {"single_message": "true"}])[0])
+        self.assertIsNone(self.cost([merged | {"single_message": 1}])[0])
+        single = self.cost([merged | {"single_message": True}])[0]
+        self.assertAlmostEqual(single or 0, 101 * 2 / 1e6)
+        # Dưới ngưỡng thì không cần khai; khai thừa không đổi giá dải std.
+        under = {"model": "m-long", "kind": "task", "tokens": {"in": 100, "out": 0}}
+        self.assertAlmostEqual(self.cost([under])[0] or 0, 100 / 1e6)
+        self.assertAlmostEqual(self.cost([under | {"single_message": True}])[0] or 0, 100 / 1e6)
 
     def test_missing_usage_is_unknown_not_zero(self) -> None:
         cases: list[object] = [
@@ -401,8 +414,8 @@ class TestVerdict(Fixture):
             (stats(), stats(usd_per_completed=5.0, critical=1), 8, (0.4, 0.6), pb.FAIL, "critical"),
             (stats(), stats(usd_per_completed=5.0, p90_wall_s=111.0), 8, (0.4, 0.6), pb.FAIL, "wall"),
             (stats(), stats(usd_per_completed=5.0, p90_wall_s=110.0), 8, (0.4, 0.6), pb.PASS, ""),
-            (stats(p90_wall_s=None), cheap, 8, (0.4, 0.6), pb.PASS, ""),
-            (stats(), stats(p90_wall_s=None, usd_per_completed=5.0), 8, (0.4, 0.6), pb.PASS, ""),
+            (stats(p90_wall_s=None), cheap, 8, (0.4, 0.6), pb.NO_DATA, "wall_s"),
+            (stats(), stats(p90_wall_s=None, usd_per_completed=5.0), 8, (0.4, 0.6), pb.NO_DATA, "wall_s"),
             (stats(), stats(usd_per_completed=10.0), 8, (0.9, 1.1), pb.FAIL, "không giảm"),
             (stats(), cheap, 8, (0.4, 1.0), pb.NO_DATA, "nhiễu"),
             (stats(), cheap, 8, None, pb.NO_DATA, "nhiễu"),
