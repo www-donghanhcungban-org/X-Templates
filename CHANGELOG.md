@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Nâng Playwright lên 1.66.0 đồng bộ ở mọi chỗ ghim (thay hai PR Dependabot #1362 và #1363 vốn thiếu các chỗ ghim đã kiểm toán): `tests_e2e/verify-render-deps` (npm, `playwright` + `playwright-core`), `requirements-e2e.txt` và `requirements.txt` của gói `web-api-ts` (9 hash sha256 từ PyPI, đối chiếu 2026-12-21), kiểm kê `docs/ops/DEPENDENCIES.md`, README `ui-gates`. Bản 1.66.1 chưa đủ cooldown 7 ngày (`BASE-DEP-019`). **Dự án đích đã cài gói `web-api-ts`:** cập nhật `tests_e2e/requirements.txt` theo bản mới rồi chạy lại `pip install --require-hashes`.
+
 - AUD-SEC-1028 sửa guard (D-917): refspec có hai dấu `:` (`HEAD@{12:00}:refs/tags/v1.2.3`, `HEAD:x:refs/tags/v1.2.3`) hoặc glob dạng tag sau dấu `:` không còn lọt luật chặn đẩy tag phát hành (F-144); guard tách ở dấu `:` cuối như git. Đổi hai dòng ở `.claude/hooks/guard.py`; đích chữ không glob vẫn đi chính sách chung. **Dự án đích:** chép lại `.claude/hooks/guard.py` khi cập nhật khung, không phải làm gì khác.
 
 - AUD-SEC-1027 sửa guard: `git push origin refs/heads/main?refs/tags/v1.2.3` (glob `?`/`*` sinh `:`) không còn lọt luật chặn đẩy tag phát hành (F-144). Đổi một dòng ở `.claude/hooks/guard.py`; **dự án đích:** chép lại `.claude/hooks/guard.py` khi cập nhật khung, không phải làm gì khác.

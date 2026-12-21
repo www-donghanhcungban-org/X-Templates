@@ -38,7 +38,7 @@
 - **E2E app cục bộ (T-1992, D-133):** `requirements-e2e.txt` (Playwright for Python và bắc cầu) chỉ cài ở job CI
   `app-e2e` và máy dev chạy `tests_e2e/`; không nằm trong `xt.yaml` (`test`/`gate`), không phải phụ thuộc runtime của
   `xt.py app` (vẫn chỉ stdlib), không phân phối kèm khung hay dự án đích. Hash từ PyPI JSON từng phiên bản, đối chiếu
-  2026-11-14. Khoá giữ 8 wheel Playwright 1.65.3 (#1229) và chọn wheel Greenlet 3.5.6 cho CPython 3.15/3.15t Linux x86_64
+  2026-11-14. Khoá giữ 8 wheel Playwright 1.66.0 (#1229) và chọn wheel Greenlet 3.5.6 cho CPython 3.15/3.15t Linux x86_64
   (manylinux và musllinux). Bản `pyee` 14.0.0 dùng trên 3.15 nằm trong dải `>=13,<15` của Playwright.
   Trình duyệt (Chrome Headless Shell bản Playwright ghim, `playwright install --with-deps --only-shell chromium`)
   chỉ tải trên runner, không vào repo. Telemetry Playwright: chưa có tuyên bố chính thức (research
@@ -113,14 +113,14 @@
 | zizmor | 1.33.1 | MIT |
 
 Ba bảng Python đồng bộ với tệp ghim ngày 2026-12-15 (T-5620). License của cyclonedx-python-lib 11.14.0, filelock 4.3.3,
-idna 3.21 và playwright 1.65.3 đã đối chiếu PyPI JSON ngày 2026-12-14. License của các bản nâng khác vẫn lấy theo bản
+idna 3.21 và playwright 1.66.0 đã đối chiếu PyPI JSON ngày 2026-12-21. License của các bản nâng khác vẫn lấy theo bản
 trước (chưa xác minh lại).
 
 ## `requirements-e2e.txt` và mã vendored của E2E
 
 | Gói | Bản | License | Dùng ở |
 |---|---|---|---|
-| playwright | 1.65.3 | Apache-2.0 | job CI `app-e2e`, máy dev (`tests_e2e/`) |
+| playwright | 1.66.0 | Apache-2.0 | job CI `app-e2e`, máy dev (`tests_e2e/`) |
 | greenlet | 3.5.6 | MIT AND PSF-2.0 | như trên (bắc cầu của playwright) |
 | pyee | 14.0.0 | MIT | như trên (bắc cầu) |
 | typing-extensions | 4.16.0 | PSF-2.0 | như trên (bắc cầu của pyee) |
@@ -130,15 +130,16 @@ trước (chưa xác minh lại).
 
 Job `verify-render` của `pack-web-api.yml` cài bộ test từ [package-lock.json](../../tests_e2e/verify-render-deps/package-lock.json).
 Các gói này chạy khi kiểm giao diện và không được phân phối trong bản phát hành khung. Ngày 2026-11-28, metadata phiên bản,
-license và `dist.integrity` SHA-512 ở bốn nguồn dưới đây khớp lockfile. Ngày 2026-12-14, `playwright` và `playwright-core`
-1.65.2 (đăng 2026-12-01, không deprecated, bản vá chỉ sửa lỗi) khớp lockfile ở cả ba trường đó.
+license và `dist.integrity` SHA-512 ở bốn nguồn dưới đây khớp lockfile. Ngày 2026-12-21, `playwright` và `playwright-core`
+1.66.0 (đăng 2026-12-10, đã qua cooldown 7 ngày `BASE-DEP-019`, không deprecated) khớp lockfile ở cả ba trường đó
+(`playwright-core` 1.66.0 là phụ thuộc của `playwright` 1.66.0). Bản 1.66.1 (đăng 2026-12-17) chưa đủ 7 ngày nên chưa nhận.
 
 | Gói | Bản | License | Quan hệ | Nguồn registry |
 |---|---|---|---|---|
 | `@axe-core/playwright` | 4.14.1 | MPL-2.0 | Trực tiếp | <https://registry.npmjs.org/@axe-core%2fplaywright/4.14.1> |
 | `axe-core` | 4.14.1 | MPL-2.0 | Bắc cầu qua `@axe-core/playwright` | <https://registry.npmjs.org/axe-core/4.14.1> |
-| `playwright` | 1.65.2 | Apache-2.0 | Trực tiếp | <https://registry.npmjs.org/playwright/1.65.2> |
-| `playwright-core` | 1.65.2 | Apache-2.0 | Ghim trực tiếp, cũng do `playwright` yêu cầu | <https://registry.npmjs.org/playwright-core/1.65.2> |
+| `playwright` | 1.66.0 | Apache-2.0 | Trực tiếp | <https://registry.npmjs.org/playwright/1.66.0> |
+| `playwright-core` | 1.66.0 | Apache-2.0 | Ghim trực tiếp, cũng do `playwright` yêu cầu | <https://registry.npmjs.org/playwright-core/1.66.0> |
 
 ## Binary CI: bun (test plugin OpenCode), Gitleaks CLI (quét bí mật)
 
