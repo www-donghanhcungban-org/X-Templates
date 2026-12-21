@@ -6,6 +6,9 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const HEIGHT = 800;
+const FRAME_COUNT = 4;
+const FRAME_GAP_MS = 150;
+const FRAME_MAX_SIDE = 128;
 const DESKTOP = 1280;
 const REFLOW_WIDTH = 400;
 const REFLOW_REPORT_LIMIT = 20;
@@ -29,6 +32,7 @@ function options(args) {
       tags: { type: 'string', default: 'wcag2a,wcag2aa,wcag21a,wcag21aa,wcag22aa' },
       exceptions: { type: 'string' },
       strict: { type: 'boolean' },
+      frames: { type: 'boolean' },
     },
   });
   if (!positionals.length || positionals.some((target) => !target.trim())) {
@@ -49,6 +53,7 @@ function options(args) {
     limit, tags,
     exceptionsFile: values.exceptions,
     strict: values.strict,
+    frames: values.frames,
   };
 }
 
@@ -77,7 +82,7 @@ function validateException(item, index) {
   const axe = /^axe:[a-z0-9-]+$/.test(item.check) && item.state === 'default';
   // Dấu `*` đã escape (CSS.escape của id có sao) là ký tự thật, chỉ dấu trần mới là ký tự đại diện.
   const unescaped = item.element.replace(/\\[\s\S]/g, '');
-  if ((!axe && !['contrast', 'reflow'].includes(item.check)) || item.target.includes('*') || unescaped.includes('*')) {
+  if ((!axe && !['contrast', 'reflow', 'frames'].includes(item.check)) || item.target.includes('*') || unescaped.includes('*')) {
     throw new Error(`${field} sai check hoặc có ký tự đại diện`);
   }
   if (!dateStamp(item.expires)) throw new Error(`${field}.expires cần ngày UTC YYYY-MM-DD hợp lệ`);
@@ -599,6 +604,74 @@ async function auditContrast(page, scope, results, limit) {
   for (const [state, row] of counts) printTally('CONTRAST', { ...scope, state }, row);
 }
 
+// Chạy trong trang trống riêng (không CSP của trang đích): giải mã PNG thành RGBA đã thu nhỏ, trả về base64.
+async function decodePng({ png, maxSide }) {
+  const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+  // Phần tử ở toạ độ lẻ pixel: ảnh chụp lẹm 1 hàng của phần tử kế bên. Cắt viền 2 px (khi đủ lớn) để chỉ đo chính nó.
+  const inset = Math.min(2, Math.floor(Math.min(bitmap.width, bitmap.height) / 4));
+  const sw = bitmap.width - 2 * inset;
+  const sh = bitmap.height - 2 * inset;
+  const scale = Math.min(1, maxSide / Math.max(sw, sh));
+  const width = Math.max(1, Math.round(sw * scale));
+  const height = Math.max(1, Math.round(sh * scale));
+  const canvas = Object.assign(document.createElement('canvas'), { width, height });
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(bitmap, inset, inset, sw, sh, 0, 0, width, height);
+  const { data } = ctx.getImageData(0, 0, width, height);
+  let binary = '';
+  for (let i = 0; i < data.length; i += 0x8000) binary += String.fromCharCode(...data.subarray(i, i + 0x8000));
+  return { width, height, rgba: btoa(binary) };
+}
+
+// UX-VISUAL-008: đo tất định canvas/video nhìn thấy (frame-metrics.mjs). Chụp vài khung của từng phần tử, không dùng điểm
+// do agent chấm. `data-xt-motion` trên phần tử: cảnh phải chuyển động (khung đứng yên là FROZEN). Chỉ chạy khi có `--frames`.
+async function auditFrames(page, scope, results, limit) {
+  let metrics;
+  try {
+    metrics = await import('./frame-metrics.mjs');
+  } catch {
+    throw new Error('--frames cần frame-metrics.mjs cạnh verify-render.mjs');
+  }
+  const counts = tally();
+  const check = { ...scope, state: 'default', check: 'frames' };
+  const decoder = await page.context().newPage();
+  try {
+    await decoder.goto('about:blank');
+    let seen = 0;
+    for (const frame of page.frames()) {
+      for (const media of await frame.locator('canvas, video').elementHandles()) {
+        if (!await media.isVisible()) continue;
+        const element = await media.evaluate(elementPath);
+        const where = { ...check, element: element ?? 'shadow' };
+        seen++;
+        if (seen > limit) {
+          recordUnknown(results, counts, where, 'vượt --limit');
+          continue;
+        }
+        if (await media.evaluate((el) => el.tagName === 'VIDEO' && el.readyState < 2)) {
+          recordUnknown(results, counts, where, 'video chưa có khung hình để chụp');
+          continue;
+        }
+        const expectMotion = await media.evaluate((el) => el.hasAttribute('data-xt-motion'));
+        const frames = [];
+        for (let i = 0; i < FRAME_COUNT; i++) {
+          if (i) await page.waitForTimeout(FRAME_GAP_MS);
+          const png = (await media.screenshot({ type: 'png' })).toString('base64');
+          const { width, height, rgba } = await decoder.evaluate(decodePng, { png, maxSide: FRAME_MAX_SIDE });
+          frames.push({ width, height, data: new Uint8Array(Buffer.from(rgba, 'base64')) });
+        }
+        const verdict = metrics.evaluateFrames({ frames, expectMotion });
+        counts.measured++;
+        for (const item of verdict.findings) recordViolation(results, where, `${item.code}: ${item.detail}`);
+        for (const item of verdict.unmeasured) recordUnknown(results, counts, where, `${item.code}: ${item.detail}`);
+      }
+    }
+  } finally {
+    await decoder.close();
+  }
+  printTally('FRAMES', { ...scope, state: 'default' }, counts);
+}
+
 async function auditPage(browser, AxeBuilder, settings, scope, results) {
   const context = await browser.newContext({
     viewport: { width: scope.width, height: HEIGHT },
@@ -639,6 +712,8 @@ async function auditPage(browser, AxeBuilder, settings, scope, results) {
         recordUnknown(results, tally(), { ...scope, state: 'default', check: 'reflow', element: 'shadow[closed]' }, detail);
       }
     }
+    // Đo khung trước tương phản: bước tương phản để lại hover/focus (viền outline) lấn vào vùng chụp của canvas kế bên.
+    if (settings.frames) await auditFrames(page, scope, results, settings.limit);
     await auditContrast(page, scope, results, settings.limit);
   } finally {
     await context.close();

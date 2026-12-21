@@ -34,6 +34,7 @@ node scripts/verify-render.mjs http://localhost:3000/ http://localhost:3000/logi
 | `--tags …` | `wcag2a,wcag2aa,wcag21a,wcag21aa,wcag22aa`. Truyền cờ này thay toàn bộ bộ tag mặc định, không cộng thêm. |
 | `--strict` | Bật ở cổng phát hành để `UNMEASURED` chưa có ngoại lệ làm đỏ. |
 | `--exceptions <file.json>` | Đọc ngoại lệ hữu hạn cho các phép đo chưa thực hiện được. |
+| `--frames` | Mặc định tắt. Chụp 4 khung của từng `canvas`/`video` nhìn thấy và đo tất định bằng [frame-metrics.mjs](frame-metrics.mjs) (chép tệp này cạnh `verify-render.mjs`). Xem mục "Đo canvas, video, 3D". |
 
 Mỗi tổ hợp viewport và theme tải trang mới trước khi chạy axe, kiểm tràn ngang và đo tương phản theo từng trạng thái.
 Dòng `CONTRAST` đếm phần tử đã đo và chưa đo cho từng trạng thái. Dòng `AXE` đếm cặp phần tử và rule trong trạng thái
@@ -117,8 +118,16 @@ trả `PASS`/`FAIL`/`UNMEASURED` cùng số đo. Phép đo: `BLANK` (một màu 
 thời gian dưới ngưỡng khi cảnh phải chuyển động), `NONDETERMINISTIC` (hai lần dựng cùng đầu vào lệch quá ngưỡng; kèm băm
 sha256 của cảnh), `TEXT_OVERLAP` (hộp chữ chồng nhau). Thiếu đầu vào cho phép đo được yêu cầu, hoặc không đo gì, là
 `UNMEASURED`, không bao giờ `PASS`. Không có điểm thị giác do người hay agent chấm. Bài đỏ/xanh:
-`node --test tests_e2e/frame_metrics.test.mjs`. Chưa nối vào `verify-render.mjs` (chụp khung từ trang thật là bước sau);
-diff ảnh tham chiếu cho web và ID yêu cầu 3D chưa làm, và chưa viết ID 3D trước khi fixture 3D thật chạy được.
+`node --test tests_e2e/frame_metrics.test.mjs`.
+
+Cổng render nối vào mô-đun này qua cờ `--frames` (mặc định tắt, nên không đổi hành vi cũ): với mỗi `canvas`/`video` nhìn
+thấy, cổng chụp 4 khung cách nhau 150 ms bằng Chromium thật, thu nhỏ còn tối đa 128 px, cắt viền 2 px (phần tử ở toạ độ lẻ
+pixel lẹm sang phần tử kế bên), rồi chạy `evaluateFrames`. Dòng `FRAMES` đếm số phần tử đã đo. `BLANK` luôn được kiểm;
+`FROZEN` chỉ kiểm khi phần tử có thuộc tính `data-xt-motion` (cảnh phải chuyển động). `video` chưa có khung hình (`readyState
+< 2`) và phần tử vượt `--limit` báo `UNMEASURED`. Cổng chạy bước này trước bước tương phản vì bước tương phản để lại
+hover/focus (viền outline) có thể lấn vào vùng chụp. Ngoại lệ có `check: "frames"`. Chưa làm: diff ảnh tham chiếu cho web
+và ID yêu cầu 3D; chưa viết ID 3D trước khi fixture 3D thật chạy được. Giới hạn: ảnh chụp phần tử là ảnh đã dựng, nên
+cảnh WebGL tối quá thấp, hay video có nội dung tĩnh có chủ ý, cần khai ngoại lệ thay vì hạ ngưỡng.
 
 ## Bằng chứng native
 
