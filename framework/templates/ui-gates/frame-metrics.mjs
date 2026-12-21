@@ -18,7 +18,8 @@ export function assertFrame(frame, name = 'frame') {
   if (!frame || !Number.isInteger(frame.width) || !Number.isInteger(frame.height) || frame.width < 1 || frame.height < 1) {
     throw new TypeError(`${name}: thiếu width/height nguyên dương`);
   }
-  if (!frame.data || frame.data.length !== frame.width * frame.height * 4) {
+  if (!(frame.data instanceof Uint8Array || frame.data instanceof Uint8ClampedArray)
+      || frame.data.length !== frame.width * frame.height * 4) {
     throw new TypeError(`${name}: data phải dài width*height*4 (RGBA)`);
   }
 }
@@ -31,9 +32,9 @@ function assertSameSize(a, b) {
   }
 }
 
-/** Độ sáng tương đối (0–255) của điểm ảnh thứ i; alpha không tính (canvas trong suốt đo ở bước ghép nền của người gọi). */
+/** Độ sáng của màu đã nhân alpha. Độ đục được đo riêng để nhận ra nét đen trên nền trong suốt. */
 function luma(data, i) {
-  return 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+  return (0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]) * (data[i + 3] / 255);
 }
 
 /** Tỉ lệ điểm ảnh thuộc màu chiếm nhiều nhất (lượng tử 5 bit mỗi kênh). 1 = một màu duy nhất (canvas đen/trắng/trống). */
@@ -45,7 +46,9 @@ export function uniformRatio(frame) {
   const count = frame.width * frame.height;
   for (let p = 0; p < count; p += 1) {
     const i = p * 4;
-    const key = ((data[i] >> 3) << 10) | ((data[i + 1] >> 3) << 5) | (data[i + 2] >> 3);
+    const alpha = data[i + 3] / 255;
+    const key = ((data[i + 3] >> 3) << 15) | (((data[i] * alpha) >> 3) << 10)
+      | (((data[i + 1] * alpha) >> 3) << 5) | ((data[i + 2] * alpha) >> 3);
     const n = (buckets.get(key) || 0) + 1;
     buckets.set(key, n);
     if (n > best) best = n;
@@ -65,8 +68,13 @@ export function meanAbsDelta(a, b) {
   return sum / (count * 3);
 }
 
+function checkRange(value, upper, name) {
+  if (!Number.isFinite(value) || value < 0 || value > upper) throw new RangeError(name);
+}
+
 /** Tỉ lệ điểm ảnh có ít nhất một kênh lệch quá `tolerance`. */
 export function diffRatio(a, b, tolerance = DEFAULTS.pixelTolerance) {
+  checkRange(tolerance, 255, 'pixelTolerance');
   assertSameSize(a, b);
   let differing = 0;
   const count = a.width * a.height;
@@ -83,7 +91,7 @@ export function diffRatio(a, b, tolerance = DEFAULTS.pixelTolerance) {
   return differing / count;
 }
 
-/** Phương sai độ sáng theo thời gian, trung bình trên mọi điểm ảnh. 0 = các khung giống hệt nhau (cảnh đứng yên). */
+/** Lấy phương sai lớn hơn giữa độ sáng và alpha tại từng điểm rồi lấy trung bình toàn khung. */
 export function temporalVariance(frames) {
   if (!Array.isArray(frames) || frames.length < 2) throw new TypeError('cần ít nhất 2 khung');
   frames.forEach((f, k) => assertFrame(f, `frames[${k}]`));
@@ -93,11 +101,20 @@ export function temporalVariance(frames) {
   for (let p = 0; p < count; p += 1) {
     const i = p * 4;
     let mean = 0;
-    for (const f of frames) mean += luma(f.data, i);
+    let meanAlpha = 0;
+    for (const f of frames) {
+      mean += luma(f.data, i);
+      meanAlpha += f.data[i + 3];
+    }
     mean /= frames.length;
+    meanAlpha /= frames.length;
     let variance = 0;
-    for (const f of frames) variance += (luma(f.data, i) - mean) ** 2;
-    total += variance / frames.length;
+    let alphaVariance = 0;
+    for (const f of frames) {
+      variance += (luma(f.data, i) - mean) ** 2;
+      alphaVariance += (f.data[i + 3] - meanAlpha) ** 2;
+    }
+    total += Math.max(variance, alphaVariance) / frames.length;
   }
   return total / count;
 }
@@ -113,6 +130,7 @@ export function sceneHash(frame) {
 
 /** Các cặp hộp chữ chồng nhau. Hộp: { id, x, y, width, height }. Chồng = phần giao / diện tích hộp nhỏ hơn ≥ ngưỡng. */
 export function textBoxOverlaps(boxes, minOverlapRatio = DEFAULTS.minOverlapRatio) {
+  checkRange(minOverlapRatio, 1, 'minOverlapRatio');
   const pairs = [];
   for (let a = 0; a < boxes.length; a += 1) {
     for (let b = a + 1; b < boxes.length; b += 1) {
@@ -137,6 +155,11 @@ export function textBoxOverlaps(boxes, minOverlapRatio = DEFAULTS.minOverlapRati
  */
 export function evaluateFrames(input) {
   const t = { ...DEFAULTS, ...(input.thresholds || {}) };
+  checkRange(t.blankMaxRatio, 1, 'blankMaxRatio');
+  checkRange(t.minTemporalVariance, Infinity, 'minTemporalVariance');
+  checkRange(t.maxRenderDiffRatio, 1, 'maxRenderDiffRatio');
+  checkRange(t.pixelTolerance, 255, 'pixelTolerance');
+  checkRange(t.minOverlapRatio, 1, 'minOverlapRatio');
   const findings = [];
   const unmeasured = [];
   const metrics = {};

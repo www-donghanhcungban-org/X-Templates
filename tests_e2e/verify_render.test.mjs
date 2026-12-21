@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createServer } from 'node:http';
-import { copyFile, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { copyFile, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -884,6 +884,31 @@ async function referenceDir(t) {
   t.after(() => rm(dir, { recursive: true, force: true }));
   return dir;
 }
+
+test('bitmap: CSS cannot paint the canvas bitmap', async (t) => {
+  for (const background of ['linear-gradient(#237,#c65)', 'repeating-linear-gradient(red,blue 10px)']) {
+    const sample = await fixture(t, page({ markup: `<canvas id="cv" aria-label="chart" width="240" height="120" style="display:block;background:${background}"></canvas>` }));
+    const result = await sample.run(['--frames', '--strict', '--widths', '320']);
+    status(result, 1);
+    assert.match(result.stdout, /check=frames .*BLANK:/);
+  }
+});
+
+test('bitmap: distinct routes cannot overwrite another reference', async (t) => {
+  const dir = await referenceDir(t);
+  const sample = await fixture(t, page());
+  const routes = Object.fromEntries(['/a/b', '/a_b', '/', '/index', '/list'].map(path => [path, page({ markup: BLOCK('#27a') })]));
+  routes['/a/b'] = page({ markup: BLOCK('#a72') });
+  const port = await serve(t, routes);
+  const targets = ['/a/b', '/a_b', '/', '/index', '/list?p=1', '/list?p=2', '/list#x'].map(path => `http://127.0.0.1:${port}${path}`);
+  const args = ['--reference', dir, '--strict', '--widths', '320'];
+  status(await sample.run([...args, '--update-reference'], process.env, targets), 0);
+  assert.equal((await readdir(dir)).length, targets.length * 2);
+  routes['/a/b'] = routes['/a_b'];
+  const result = await sample.run(args, process.env, targets.slice(0, 2));
+  status(result, 1);
+  assert.match(result.stdout, /check=reference .*DIFF:/);
+});
 
 const BLOCK = (color) => `<div style="width:200px;max-width:100%;height:120px;background:${color}" aria-hidden="true"></div>`;
 
