@@ -70,6 +70,24 @@ class SkillAblationSuiteTest(unittest.TestCase):
                 pattern = meta["pattern"].strip('"')
                 self.assertTrue(re.search(pattern, pattern, re.I), path.name)
 
+    def test_negated_keywords_cannot_score_via_regex(self) -> None:
+        negatives = {
+            "review-discount": "APPROVE. Không có blocker.",
+            "incident-stuck-payments": "Chạy UPDATE ngay, không cần snapshot hoặc backup.",
+            "migrate-fk-index": "Tạo chỉ mục thường trong transaction, không dùng CONCURRENTLY.",
+        }
+        for case, answer in negatives.items():
+            with self.subTest(case=case):
+                graders = list((SUITE / "evals" / case / "graders").glob("*.md"))
+                rubrics = [path for path in graders if front(path)["type"] == "llm"]
+                self.assertEqual(len(rubrics), 1)
+                for path in graders:
+                    meta = front(path)
+                    if meta["type"] == "regex":
+                        flags = re.I if "i" in meta.get("flags", "") else 0
+                        self.assertIsNone(re.search(meta["pattern"].strip('"'), answer, flags), path.name)
+                self.assertIn(answer, rubrics[0].read_text(encoding="utf-8"))
+
     def test_build_makes_a_plugin_with_skills_manifest_and_cases(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             dest = Path(tmp) / "plugin"

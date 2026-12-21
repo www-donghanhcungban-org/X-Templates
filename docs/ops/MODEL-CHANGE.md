@@ -4,7 +4,9 @@
 
 ## 1. Điều kiện bắt buộc khi đổi bảng bậc
 
-Đổi `tiers`, `roles` hay ID model ở `vendors` làm vân tay `eval_gate.tiers_sha256` đổi, và test `test_tiers_change_requires_the_reviewer_eval_to_be_rerun` đỏ. Cách gỡ: chạy bộ eval reviewer theo [REVIEWER-EVAL](REVIEWER-EVAL.md) (hoặc ghi lý do chưa chạy được), rồi cập nhật vân tay ở cùng commit. Giá và ngày đọc (`prices`, `as_of`) không đổi vân tay.
+Vân tay `eval_gate.tiers_sha256` bao phủ cấu hình định tuyến chuẩn của `xt_tiers.canonical` và ánh xạ `roles`. Đổi bậc, nhà cung cấp, bí danh, ID hoặc vai sẽ làm test `test_tiers_change_requires_the_reviewer_eval_to_be_rerun` đỏ. Chạy bộ eval reviewer theo [REVIEWER-EVAL](REVIEWER-EVAL.md) hoặc ghi lý do chưa chạy được, rồi cập nhật vân tay ở cùng commit. Giá và ngày đọc (`prices`, `as_of`) không đổi vân tay.
+
+T-5786 (D-921) tính lại vân tay bằng cách trên. Cấu hình định tuyến và ánh xạ vai giữ nguyên. Chưa chạy lại eval trả phí.
 
 ## 2. Sổ giả định theo model
 
@@ -14,7 +16,7 @@
 
 Effort khai ở frontmatter agent là mức **yêu cầu**, không phải mức thực mọi lượt. Số đo ghi ở PLAN-measure: `executor-deep` khai medium nhưng chạy high ở 64,8 % lượt; `reviewer-alt` khai xhigh nhưng chạy max ở 69,3 % lượt. Lát này chưa tái đo các số đó.
 
-Không dựng hook Agent ép khớp: trần ADR-0110 được cưỡng chế ở `pr reviewed` và `doctor`, không dựa vào effort khai. Ai cần effort thực phải đọc từ usage, không từ frontmatter.
+`pr reviewed` kiểm mức effort khai vào lệnh theo trần ADR-0110. `doctor` cảnh báo cấu hình effort vượt trần. Đối chiếu usage để biết effort thực.
 
 ## 4. Chưa làm
 

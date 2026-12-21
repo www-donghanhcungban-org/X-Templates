@@ -9,11 +9,13 @@ import re
 import sys
 import tomllib
 import unittest
+from copy import deepcopy
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import xt
+from xt_tiers import canonical
 
 TIERS = json.loads((ROOT / "framework" / "templates" / "harness" / "model-tiers.json").read_text(encoding="utf-8"))
 AGENTS = {p.stem: p.read_text(encoding="utf-8") for p in sorted((ROOT / ".claude" / "agents").glob("*.md"))}
@@ -22,6 +24,13 @@ AGENTS = {p.stem: p.read_text(encoding="utf-8") for p in sorted((ROOT / ".claude
 def frontmatter(text: str) -> dict[str, str]:
     block = text.split("---", 2)[1]
     return dict(line.split(": ", 1) for line in block.strip().splitlines() if ": " in line)
+
+
+def eval_fingerprint(doc):
+    view = {"routing": json.loads(canonical(doc)), "roles": doc["roles"]}
+    return hashlib.sha256(
+        json.dumps(view, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
+    ).hexdigest()
 
 
 class ModelTiersTest(unittest.TestCase):
@@ -37,23 +46,30 @@ class ModelTiersTest(unittest.TestCase):
         self.assertFalse(TIERS["vendors"]["openai"]["verified"])  # thứ bậc suy từ docs, chưa chính thức
 
     def test_tiers_change_requires_the_reviewer_eval_to_be_rerun(self):
-        # T-5779: đổi bậc/vai/ID model thì vân tay đổi; sửa `tiers_sha256` chỉ sau khi chạy bộ eval (REVIEWER-EVAL).
+        # T-5779, T-5786: bao phủ bảng định tuyến mà runtime dùng, cùng ánh xạ vai.
         gate = TIERS["eval_gate"]
-        view = {
-            "tiers": TIERS["tiers"],
-            "roles": TIERS["roles"],
-            "ids": {v: {t: TIERS["vendors"][v][t]["id"] for t in TIERS["tiers"]} for v in ("anthropic", "openai")},
-        }
-        digest = hashlib.sha256(
-            json.dumps(view, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
-        ).hexdigest()
         self.assertEqual(
             gate["tiers_sha256"],
-            digest,
+            eval_fingerprint(TIERS),
             "bảng bậc đã đổi: chạy bộ eval reviewer (docs/ops/REVIEWER-EVAL.md) rồi cập nhật eval_gate.tiers_sha256",
         )
         self.assertTrue((ROOT / gate["suite"]).is_file())
         self.assertTrue((ROOT / gate["procedure"]).is_file())
+
+    def test_eval_fingerprint_covers_runtime_aliases_and_new_vendors(self):
+        alias = deepcopy(TIERS)
+        alias["vendors"]["anthropic"]["top-1"]["alias"] = "fixture-family"
+        vendor = deepcopy(TIERS)
+        vendor["vendors"]["example"] = {tier: {"id": f"fixture-{tier}"} for tier in TIERS["tiers"]}
+        role = deepcopy(TIERS)
+        role["roles"]["reviewer"] = "top-2"
+        for name, doc in (("alias", alias), ("vendor", vendor), ("role", role)):
+            with self.subTest(change=name):
+                self.assertNotEqual(eval_fingerprint(doc), eval_fingerprint(TIERS))
+        metadata = deepcopy(TIERS)
+        metadata["as_of"] = "2000-01-01"
+        metadata["prices"] = {}
+        self.assertEqual(eval_fingerprint(metadata), eval_fingerprint(TIERS))
 
     def test_model_assumptions_ledger_is_complete(self):
         ledger = TIERS["model_assumptions"]
