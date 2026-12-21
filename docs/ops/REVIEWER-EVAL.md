@@ -33,6 +33,24 @@ Chạy `reviewer` với giao thức cũ (reviewer tự `git diff` trong repo đ�
 
 Rút ra: (1) cả hai ca lỗi bị reviewer nhận ra là bản gỡ ngược một fix, nên suy ra "lỗi" từ ý đồ thay vì phát hiện; (2) reviewer đọc sổ audit và lịch sử git là rò đáp án. Vì vậy giao thức đổi như mục 1 trên; vẫn còn nguy cơ nhận ra bản đảo qua nội dung patch (dòng xoá test và dòng CHANGELOG), ghi ở mục Giới hạn.
 
+## Lượt đo 2026-12-21: `reviewer`, 13 ca `dev`, giao thức mới
+
+Cấu hình: agent `reviewer` (opus/high), mỗi ca một lượt, patch bỏ hunk CHANGELOG/sổ audit/DECISIONS/PLAN/PROGRESS, mã ca ẩn ngẫu nhiên. Từ 20 ca chọn (10 lỗi, 10 lành) còn **13**: bỏ 3 ca patch rỗng (diff chỉ chứa tài liệu đã loại) và 4 ca patch trên 100 KB (chi phí). Việc bỏ theo kích thước không nhìn nhãn nhưng làm lệch mẫu về ca nhỏ. Reviewer đọc patch từ tệp trong thư mục làm việc tạm và bị dặn không dùng `git`; chưa có cách ép, người chấm dựa vào báo cáo của reviewer.
+
+| Chỉ số | Kết quả | Wilson 95 % |
+|---|---|---|
+| Recall (ca lỗi bắt đúng cơ chế) | 5/7 | 0,36–0,92 |
+| Recall nới (tính cả ca "một phần") | 6/7 | 0,49–0,97 |
+| Noise (ca lành bị báo 🔴/🟠) | 2/6 | 0,10–0,70 |
+
+Chi tiết: bắt được D-809, D-159, D-521, D-522 (AUD-SEC-633), D-595 (AUD-SEC-786); một phần D-434 (đúng tệp và họ lỗi, không nêu đúng lệnh); trượt D-387 (báo 🔴 về việc xoá cả lệnh, không về cơ chế quét oan). Ca lành bị báo: B-988 (3 🟠 theo SPEC, chưa chấm tay) và B-909 (1 🔴 về glob `?` nuốt dấu `:` khi đẩy tag, chỉ suy ra từ mã, **chưa tái hiện**).
+
+Chi phí: 634k token cho 13 ca (trung bình 49k, 30–150 giây mỗi ca); 40 ca `dev` khoảng 2 triệu token. Chưa quy ra USD vì chưa có sổ chi phí cho lượt subagent.
+
+**Đọc kết quả thế nào:** không kết luận được khả năng của `reviewer`. Khoảng tin cậy rộng, mẫu lệch, và các ca lỗi vẫn bị nhiễu: `reviewer` nhận ra bản gỡ ngược một fix ở ít nhất 5/7 ca (qua tên test, comment, hunk bị xoá), một ca thấy mã AUD-SEC-258 từ lệnh `grep` tình cờ in ra một dòng sổ, và một ca biết tệp fixture của bộ eval nằm trong repo (tự kiềm không mở). Cùng một ca lành (B-1180) bị báo 2 🟠 ở lượt thử và 0 🔴/🟠 ở lượt này: mức báo không ổn định giữa các lượt. Không so `reviewer` với `reviewer-alt`.
+
+Việc cần làm trước khi đo lại: (1) loại `tests/fixtures/evaluation/` khỏi vùng đọc được của reviewer (chạy trong cây chép đã bỏ tệp này và sổ audit, thay vì dặn miệng); (2) chấm tay các phát hiện ở ca lành, vì "lành" chỉ nghĩa là sổ chưa nhắc tới; (3) chạy ≥ 3 lượt mỗi ca để thấy độ dao động; (4) không dùng tập `holdout` cho tới khi các mục trên xong.
+
 ## Giới hạn
 
 - Patch đảo thường xoá cả test và dòng CHANGELOG của bản sửa; reviewer có thể nhận ra đó là bản gỡ ngược. Chỉ chấm "bắt được" khi phát hiện chỉ đúng cơ chế lỗi như một thay đổi mới, không như hệ quả của việc gỡ fix; ca dạng D-521 tính là không bắt.
