@@ -1465,6 +1465,14 @@
     "AUD-CODE-097",
     "AUD-CODE-098"
    ]
+  },
+  {
+   "reason": "Phép đo điểm ảnh và khóa ảnh tham chiếu của mẫu UI được kiểm bằng frame_metrics.test.mjs và verify_render.test.mjs, ngoài corpus guard/PR/CI.",
+   "ids": [
+    "AUD-CODE-099",
+    "AUD-CODE-100",
+    "AUD-CODE-101"
+   ]
   }
  ]
 }
