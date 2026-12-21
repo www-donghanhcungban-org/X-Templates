@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- AUD-SEC-1028 sửa guard (D-917): refspec có hai dấu `:` (`HEAD@{12:00}:refs/tags/v1.2.3`, `HEAD:x:refs/tags/v1.2.3`) hoặc glob dạng tag sau dấu `:` không còn lọt luật chặn đẩy tag phát hành (F-144); guard tách ở dấu `:` cuối như git. Đổi hai dòng ở `.claude/hooks/guard.py`; đích chữ không glob vẫn đi chính sách chung. **Dự án đích:** chép lại `.claude/hooks/guard.py` khi cập nhật khung, không phải làm gì khác.
+
 - AUD-SEC-1027 sửa guard: `git push origin refs/heads/main?refs/tags/v1.2.3` (glob `?`/`*` sinh `:`) không còn lọt luật chặn đẩy tag phát hành (F-144). Đổi một dòng ở `.claude/hooks/guard.py`; **dự án đích:** chép lại `.claude/hooks/guard.py` khi cập nhật khung, không phải làm gì khác.
 
 - T-5780 thêm bước truy xuất tuỳ chọn `stored-kb` vào `/ui-reference`, `/research` và [phương pháp nghiên cứu tham chiếu](framework/06-design-ux/visual-reference-research.md): có trên PATH thì tra với `min_evidence=3`, `reuse="permissive"`, không có thì bỏ qua; kết quả chỉ là gợi ý nguồn, vẫn đọc lại nguồn ghim SHA, không dùng điểm số làm cổng. Không đổi ID checklist; **dự án đích:** không phải làm gì (tuỳ chọn). Giao diện của `stored-kb` chưa xác minh trong khung; A/B có/không truy xuất chưa chạy.

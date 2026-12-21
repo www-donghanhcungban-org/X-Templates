@@ -10050,8 +10050,8 @@ def _release_tag_unsafe(name: str) -> bool:
 
 def _push_ref_rule(ref: str, deleting: bool, cwd: Optional[str] = None) -> Tuple[str, str]:
     """Chặn tag phát hành (F-144) và xoá nhánh chính. Đẩy thẳng nhánh chính → hỏi."""
-    dst = ref.split(":", 1)[1] if ":" in ref else ref
-    if not deleting and not ref.startswith(":") and (_could_be_tag_ref(dst) or (":" not in ref and _tag_glob(ref))):
+    dst = ref.rsplit(":", 1)[1] if ":" in ref else ref  # git tách ở dấu `:` cuối (AUD-SEC-1028)
+    if not deleting and not ref.startswith(":") and (_could_be_tag_ref(dst) or _tag_glob(ref)):
         tag = RELEASE_VERSION_TAG.fullmatch(dst.removeprefix("refs/tags/").removeprefix("tags/"))
         if tag or _ref_tag_expansion(dst) or _tag_glob(ref):
             return "deny", RELEASE_TAG_WHY

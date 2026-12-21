@@ -3178,3 +3178,10 @@
 - Chọn: Dừng chi thêm; ghi rằng Recall lỗi thật không đo công bằng được từ sổ audit bằng đơn vị diff, giữ bộ ca cho Noise trên ca lành và cho ca kiểm khói, đề xuất thiết kế khác
 - Lý do (tiêu chí chất lượng cuối): Lượt 13 ca cho thấy reviewer nhận ra bản gỡ ngược ở ít nhất 5/7 ca; thử tìm commit gây lỗi bằng git blame không dùng được vì phần lớn lỗi là thiếu sót (mô tả ghi Có từ trước), blame chỉ ra các bản sửa trước đó rất lớn. Đo lại cùng thiết kế chỉ lặp cùng sai lệch tốn tiền, trần 50 USD chưa có đồng hồ ép.
 - Đường lùi: Chạy lại 13 ca x 3 lượt theo REVIEWER-EVAL; không có gì bị xoá
+
+### D-917 · 2026-12-21T02:25:50+00:00 · T-5096 giả định đích có namespace chữ (heads/notes/archive) thì glob ở tên không thể thành tag; AUD-SEC-1028 cho thấy giả định sai. Giữ giả định, hay chặn refspec có glob dạng tag?
+
+- Phương án: (1) Giữ T-5096: đích có namespace chữ đi chính sách chung dù có glob · (2) Đổi: refspec có glob mà _tag_glob khớp thì deny, đích lấy theo dấu hai chấm cuối như git; literal không glob vẫn chính sách chung
+- Chọn: Đổi: refspec có glob mà _tag_glob khớp thì deny, đích lấy theo dấu hai chấm cuối như git; literal không glob vẫn chính sách chung
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng và an toàn): tên tệp chứa dấu hai chấm làm glob sinh ra hậu tố :refs/tags/v…; git tách ở dấu hai chấm cuối nên tag phát hành bị đẩy. Tên ref hợp lệ của git không chứa ký tự glob nên không chặn oan lệnh đẩy hợp lệ (reviewer đã thử 40 ca). Sửa một dòng, guard.py giữ 25.855 dòng.
+- Đường lùi: Đặt lại ref.split(':', 1) và bỏ _tag_glob(ref) khỏi điều kiện ở _push_ref_rule, khôi phục các assert T-5096; lỗ hổng AUD-SEC-1028 mở lại
