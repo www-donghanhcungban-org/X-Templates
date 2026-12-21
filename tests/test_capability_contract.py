@@ -22,6 +22,7 @@ from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 PILOT_DIR = ROOT / "tests" / "verification" / "sandbox"
@@ -69,6 +70,17 @@ def by_id(report: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 
 class CatalogContractTest(unittest.TestCase):
+    def test_fixture_commit_cannot_start_background_maintenance(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, patch.object(sp, "_sandbox_git", return_value="git"):
+            with patch.object(sp.subprocess, "run") as run:
+                lay = sp.make_layout(Path(tmp), 0)
+            commands = [call.args[0] for call in run.call_args_list]
+            commit = next(cmd for cmd in commands if "commit" in cmd)
+            self.assertIn("maintenance.auto=false", commit[: commit.index("commit")])
+            leak = lay.ws / "untracked"
+            leak.write_bytes(lay.token.encode())
+            self.assertIn(str(leak), sp._leaks(lay))
+
     def test_ids_unique_and_kinds_known(self) -> None:
         ids = [op.id for op in sp.OPS]
         self.assertEqual(len(ids), len(set(ids)))

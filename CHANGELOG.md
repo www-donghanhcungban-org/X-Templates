@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- T-5787 giới hạn ba bản tiền phát hành mà Astro và binding WASM ghim trong `site-cms-ts` đến 2027-01-21 (ADR-0175). Kiểm cả gói và cạnh phụ thuộc trong lockfile. Dự án đích giữ nguyên lockfile.
+
 - T-5786 mở rộng vân tay eval sang mọi nhà cung cấp, bí danh và vai. Ba ca ablation đánh giá nghĩa của câu thay vì khớp từ khóa. Đính chính giới hạn chi phí và mức effort khai báo. Chưa chạy lại đánh giá tính phí. Dự án đích giữ nguyên bảng định tuyến.
 
 - T-5785 sửa đo canvas có nền CSS, kiểm kiểu RGBA và ngưỡng, tách ảnh tham chiếu theo URL hoặc đường dẫn tương đối. **Dự án đích** dùng `--reference` cần giữ URL ổn định và tạo lại ảnh theo tên mới bằng `--update-reference`, duyệt diff trước khi dùng.

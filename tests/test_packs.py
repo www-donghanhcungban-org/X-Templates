@@ -199,6 +199,52 @@ class SiteCmsPackTest(unittest.TestCase):
             self.assertTrue((starter / rel).is_file(), rel)
         self.assertIn("prefers-reduced-motion: reduce", (starter / "src/styles/tokens.css").read_text("utf-8"))
 
+    def test_cms_lockfile_prereleases_match_adr_0175(self):
+        lock = (SITE / "starter" / "pnpm-lock.yaml").read_text(encoding="utf-8")
+        self.assert_cms_prereleases(lock)
+
+    def test_cms_prerelease_cannot_become_a_direct_dependency(self):
+        lock = (SITE / "starter" / "pnpm-lock.yaml").read_text(encoding="utf-8")
+        for group in ("packageManagerDependencies", "dependencies"):
+            anchor = f"    {group}:\n"
+            self.assertIn(anchor, lock)
+            for version in ("5.0.0-beta.7", "'5.0.0-beta.7'", "get-tsconfig@5.0.0-beta.7"):
+                with self.subTest(group=group, version=version):
+                    entry = f"      get-tsconfig:\n        specifier: ^5.0.0-beta.7\n        version: {version}\n"
+                    with self.assertRaises(AssertionError):
+                        self.assert_cms_prereleases(lock.replace(anchor, anchor + entry, 1))
+
+    def assert_cms_prereleases(self, lock: str) -> None:
+        # So các bản đã phân giải, không đếm range chấp nhận beta trong peerDependencies.
+        # pnpm 12 tách tài liệu YAML của toolchain và starter.
+        documents = lock.removeprefix("---\n").split("\n---\n")
+        prerelease = r"\d+\.\d+\.\d+-[\w.-]+"
+        emnapi = ["@emnapi/core@2.0.0-beta.3", "@emnapi/runtime@2.0.0-beta.3"]
+        tsconfig = ["get-tsconfig@5.0.0-beta.7"]
+        pins = []
+        consumers = {}
+        for document in documents:
+            importers, graph = document.split("\npackages:\n")
+            self.assertIn("\nimporters:\n", importers)
+            self.assertNotRegex(importers, rf"(?m)^ +version: +['\"]?(?:[^\s(]+@)?{prerelease}")
+            packages, snapshots = graph.split("\nsnapshots:\n")
+            pins.extend(re.findall(rf"^  '?([^\s']+@{prerelease})'?:$", packages, re.MULTILINE))
+            blocks = re.split(r"^  (\S.*):$\n", snapshots, flags=re.MULTILINE)
+            for parent, body in zip(blocks[1::2], blocks[2::2], strict=True):
+                edges = re.findall(rf"^      '?([^\s']+)'?: ({prerelease})(?:\(.*\))?$", body, re.MULTILINE)
+                if edges:
+                    consumers[parent.strip("'")] = [f"{name}@{version}" for name, version in edges]
+
+        self.assertEqual(sorted(pins), sorted(emnapi + tsconfig))
+        self.assertEqual(
+            consumers,
+            {
+                "@astrojs/compiler-binding-wasm32-wasi@0.6.0": emnapi,
+                "@napi-rs/wasm-runtime@1.3.0(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)": emnapi,
+                "astro@7.5.1(@types/node@26.6.12)(yaml@2.9.1)": tsconfig,
+            },
+        )
+
     def test_admin_allows_create_edit_delete_without_preview(self):
         config = (SITE / "starter" / "public" / "admin" / "config.yml").read_text(encoding="utf-8")
         for line in ("    create: true\n", "    delete: true\n", "    folder: src/content/news\n"):
