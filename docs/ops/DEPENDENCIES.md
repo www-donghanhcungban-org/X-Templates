@@ -74,7 +74,7 @@
 | mypy | 2.4.1 | MIT |
 | mypy-extensions | 1.2.0 | MIT |
 | pathspec | 1.1.1 | MPL-2.0 (classifier PyPI; chấp nhận — xem trên) |
-| ruff | 0.17.6 | MIT |
+| ruff | 0.17.7 | MIT |
 | shellcheck-py | 0.11.0.1 | MIT (binary `shellcheck` kèm theo: GPL-3.0, chỉ chạy dev/CI — xem trên) |
 | typing-extensions | 4.16.0 | PSF-2.0 |
 
@@ -88,19 +88,19 @@
 | charset-normalizer | 3.5.3 | MIT |
 | cyclonedx-python-lib | 11.14.0 | Apache-2.0 |
 | defusedxml | 0.7.1 | PSFL |
-| filelock | 4.3.3 | MIT |
-| idna | 3.21 | BSD-3-Clause |
+| filelock | 4.5.3 | MIT |
+| idna | 3.22 | BSD-3-Clause |
 | license-expression | 30.4.4 | Apache-2.0 |
 | markdown-it-py | 4.3.0 | MIT |
 | mdurl | 0.1.2 | MIT |
 | msgpack | 1.2.4 | Apache-2.0 |
 | packageurl-python | 0.17.6 | MIT |
 | packaging | 26.4 | Apache-2.0 OR BSD-2-Clause |
-| pip | 26.3 | MIT |
+| pip | 26.3.1 | MIT |
 | pip-api | 0.0.35 | Apache-2.0 |
 | pip-audit | 2.10.1 | Apache-2.0 |
 | pip-requirements-parser | 32.0.1 | MIT |
-| platformdirs | 4.14.9 | MIT |
+| platformdirs | 4.14.10 | MIT |
 | py-serializable | 2.2.0 | Apache-2.0 |
 | pygments | 2.21.0 | BSD-2-Clause |
 | pyparsing | 3.3.3 | MIT |
@@ -112,8 +112,9 @@
 | urllib3 | 2.8.0 | MIT |
 | zizmor | 1.33.1 | MIT |
 
-Ba bảng Python đồng bộ với tệp ghim ngày 2026-12-15 (T-5620). License của cyclonedx-python-lib 11.14.0, filelock 4.3.3,
-idna 3.21 và playwright 1.66.0 đã đối chiếu PyPI JSON ngày 2026-12-21. License của các bản nâng khác vẫn lấy theo bản
+Ba bảng Python đồng bộ với tệp ghim ngày 2026-12-21. License của cyclonedx-python-lib 11.14.0, ruff 0.17.7,
+filelock 4.5.3, idna 3.22, pip 26.3.1, platformdirs 4.14.10 và playwright 1.66.0 đã đối chiếu PyPI JSON ngày 2026-12-21
+(đều đăng ≤ 2026-12-13, qua cooldown 7 ngày `BASE-DEP-019`). License của các bản nâng khác vẫn lấy theo bản
 trước (chưa xác minh lại).
 
 ## `requirements-e2e.txt` và mã vendored của E2E
