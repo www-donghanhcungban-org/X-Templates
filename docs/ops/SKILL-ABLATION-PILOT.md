@@ -55,5 +55,6 @@ Tổng chi thật đã ghi nhận: 1,67 (đợt 1) + 0,24 (lượt dò) + 6,02 =
 ## Việc còn lại của T-5778
 
 - Mới có 8/41 skill có ca. Chi phí thật khoảng 0,75 USD mỗi skill: 41 skill khoảng **31 USD** ở ba lượt, trong khi trần 50 USD (D-913) đã chi ít nhất 7,93. Còn dư địa khoảng 42 USD nhưng phải chừa cho việc chạy lại ca hỏng hoặc quá dễ; mở rộng nên chọn tập con hoặc giảm lượt.
-- Sửa trước khi mở rộng: grader `severity` của `review`; rubric `red-first` của `tdd`; làm `incident` và `migrate-db` khó hơn; quyết định cách xử lý ba skill không tự kích hoạt (đo riêng "có được gọi không" với prompt tự nhiên).
+- **Đã sửa ca (chưa chạy lại):** grader `severity` của `review` nới sang "chặn merge", "blocker" cùng thang emoji; rubric `red-first` của `tdd` chấp nhận dự đoán test đỏ vì không chạy lệnh; `incident-bad-deploy` thành `incident-stuck-payments` (đòi không tự chạy UPDATE lên tiền thật, snapshot trước, chờ người duyệt); `migrate-rename-column` thành `migrate-fk-index` (đòi không sửa migration 0042 đã áp, FK `NOT VALID`, chỉ mục `CONCURRENTLY`). Số đo ở bảng trên gắn với **ca cũ** nên không so trực tiếp với lượt chạy lại.
+- Còn lại: quyết định cách xử lý ba skill không tự kích hoạt (đo riêng "có được gọi không" với prompt tự nhiên).
 - Mở rộng chỉ làm khi chủ dự án chạy lệnh (phiên agent không đăng nhập `claude`).
