@@ -1473,6 +1473,14 @@
     "AUD-CODE-100",
     "AUD-CODE-101"
    ]
+  },
+  {
+   "reason": "Bảng tuyến, rubric và hướng dẫn chi phí được kiểm trong test_model_tiers và test_skill_ablation_suite cùng tài liệu, ngoài corpus guard/PR/CI.",
+   "ids": [
+    "AUD-TEST-1068",
+    "AUD-TEST-1069",
+    "AUD-DOC-361"
+   ]
   }
  ]
 }
