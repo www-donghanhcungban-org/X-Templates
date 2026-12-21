@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- T-5777 ghi kết luận thiết kế của [eval reviewer](docs/ops/REVIEWER-EVAL.md) (D-916): diff đảo lộ ý đồ, diff tiến không có cho lỗi thiếu sót, nên Recall lỗi thật không đo công bằng từ sổ audit; bộ ca dùng cho Noise ca lành và ca kiểm khói. Không chạy thêm lượt đo.
+
 - T-5777 ghi [lượt đo `reviewer` trên 13 ca `dev`](docs/ops/REVIEWER-EVAL.md): Recall 5/7, Noise 2/6, khoảng tin cậy rộng và ca lỗi còn bị nhiễu nên chưa kết luận được; kèm việc cần làm trước khi đo lại.
 
 - T-5777 ghi sổ AUD-SEC-1027 (🟠, đã tái hiện): `git push origin refs/heads/main?refs/tags/v1.2.3` lọt guard khi glob `?` khớp dấu `:`; do lượt đo eval reviewer tìm ra, sửa chờ lô guard.

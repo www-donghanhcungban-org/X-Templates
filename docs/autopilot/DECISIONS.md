@@ -3171,3 +3171,10 @@
 - Chọn: Ghi nhận effort khai là mức yêu cầu, giữ trần ADR-0110 ở pr reviewed/doctor, không dựng hook
 - Lý do (tiêu chí chất lượng cuối): Hook Agent dựa trường effort phỏng đoán (D-657 tách T-5223); trần an toàn đã cưỡng chế ở nơi khác nên hook chỉ thêm heuristic mỏng. Cách hiểu chặt: không dùng effort khai làm số đo.
 - Đường lùi: Mở lại T-5223 và dựng hook khi có trường effort thực xác minh được
+
+### D-916 · 2026-12-21T00:25:13+00:00 · T-5777: đo lại reviewer (13 ca x 3 lượt, khoảng 1,9 triệu token) theo thiết kế diff đảo, hay dừng và đổi thiết kế?
+
+- Phương án: (1) Đo lại 3 lượt với cây chép sạch trên cùng thiết kế diff đảo · (2) Dừng chi thêm; ghi rằng Recall lỗi thật không đo công bằng được từ sổ audit bằng đơn vị diff, giữ bộ ca cho Noise trên ca lành và cho ca kiểm khói, đề xuất thiết kế khác
+- Chọn: Dừng chi thêm; ghi rằng Recall lỗi thật không đo công bằng được từ sổ audit bằng đơn vị diff, giữ bộ ca cho Noise trên ca lành và cho ca kiểm khói, đề xuất thiết kế khác
+- Lý do (tiêu chí chất lượng cuối): Lượt 13 ca cho thấy reviewer nhận ra bản gỡ ngược ở ít nhất 5/7 ca; thử tìm commit gây lỗi bằng git blame không dùng được vì phần lớn lỗi là thiếu sót (mô tả ghi Có từ trước), blame chỉ ra các bản sửa trước đó rất lớn. Đo lại cùng thiết kế chỉ lặp cùng sai lệch tốn tiền, trần 50 USD chưa có đồng hồ ép.
+- Đường lùi: Chạy lại 13 ca x 3 lượt theo REVIEWER-EVAL; không có gì bị xoá

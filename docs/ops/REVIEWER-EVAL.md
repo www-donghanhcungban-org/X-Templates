@@ -51,6 +51,15 @@ Chi phí: 634k token cho 13 ca (trung bình 49k, 30–150 giây mỗi ca); 40 ca
 
 Việc cần làm trước khi đo lại: (1) loại `tests/fixtures/evaluation/` khỏi vùng đọc được của reviewer (chạy trong cây chép đã bỏ tệp này và sổ audit, thay vì dặn miệng); (2) chấm tay các phát hiện ở ca lành, vì "lành" chỉ nghĩa là sổ chưa nhắc tới; (3) chạy ≥ 3 lượt mỗi ca để thấy độ dao động; (4) không dùng tập `holdout` cho tới khi các mục trên xong.
 
+## Kết luận về thiết kế (D-916)
+
+Không chạy thêm lượt đo trên thiết kế diff đảo. Hai lý do:
+
+1. **Diff đảo luôn lộ ý đồ.** Ở lượt 13 ca, `reviewer` nhận ra bản gỡ ngược một fix ở ít nhất 5/7 ca (qua tên test, comment, hunk bị xoá). Cây chép sạch và bỏ hunk tài liệu không xoá được dấu vết này.
+2. **Diff tiến không tồn tại cho lỗi thiếu sót.** Thử dựng diff tiến của commit gây lỗi bằng `git blame` trên các dòng mà bản sửa xoá: phần lớn mô tả lỗi ghi "Có từ trước" (guard bỏ sót một dạng lệnh), không có dòng nào ai đó đã thêm vào. Blame chỉ ra các bản sửa trước đó, thường rất lớn (tới 330 tệp), và một ca không có commit nào.
+
+Vì vậy Recall lỗi thật không đo công bằng được từ sổ audit bằng đơn vị "một diff". Bộ ca vẫn dùng được cho hai việc: **Noise trên ca lành** (diff tiến của PR thật) và **ca kiểm khói** (reviewer có bắt được một fix bị gỡ ngược không, mà không coi là Recall). Muốn đo Recall thật cần thiết kế khác, chẳng hạn rà một vùng mã ở trạng thái trước bản sửa không kèm diff (nhiệm vụ audit, không phải review), hoặc lỗi chèn có kiểm soát vào mã sạch; cả hai tốn nhiều công hơn và cần quyết định mới.
+
 ## Giới hạn
 
 - Patch đảo thường xoá cả test và dòng CHANGELOG của bản sửa; reviewer có thể nhận ra đó là bản gỡ ngược. Chỉ chấm "bắt được" khi phát hiện chỉ đúng cơ chế lỗi như một thay đổi mới, không như hệ quả của việc gỡ fix; ca dạng D-521 tính là không bắt.
