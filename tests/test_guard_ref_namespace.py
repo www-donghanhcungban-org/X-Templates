@@ -21,7 +21,10 @@ class RefNamespaceTest(unittest.TestCase):
                 self.assertFalse(guard._release_ref_write("update-ref", ref))
                 self.assertFalse(guard._release_ref_write("symbolic-ref", ref))
                 self.assertFalse(guard._fetch_spec_tag(f"refs/heads/status-*:{ref}"))
-                self.assertEqual(guard._push_ref_rule(f"HEAD:{ref}", False), ("", ""))
+                # Đẩy: glob trong tên có thể sinh `:refs/tags/…` (AUD-SEC-1028, D-917), nên chỉ đích chữ không glob mới đi
+                # chính sách chung.
+                self.assertEqual(guard._push_ref_rule(f"HEAD:refs/{namespace}/v0.0.0/status-1", False), ("", ""))
+                self.assertEqual(guard._push_ref_rule(f"HEAD:{ref}", False)[0], "deny")
 
     def test_glob_without_a_literal_colon_cannot_hide_a_release_tag(self):
         # AUD-SEC-1027: bash mở `?`/`*` thành ký tự bất kỳ, kể cả `:`. `refs/heads/main?refs/tags/v1.2.3` có thể thành
@@ -38,11 +41,29 @@ class RefNamespaceTest(unittest.TestCase):
                     decision = guard.apply_policy(guard.bash_decision(f"git push origin {ref}", str(ROOT)))
                 self.assertEqual(decision.get("decision"), "deny")
 
-    def test_glob_in_a_literal_non_tag_destination_still_uses_general_policy(self):
-        # Đối chứng: đã có `:` chữ thì đích là nhánh/note/archive thật, glob ở tên không đổi được namespace.
-        for ref in ("HEAD:refs/heads/status-*", "HEAD:refs/notes/v1.2.3-*", "refs/heads/a?b:refs/heads/c"):
+    def test_glob_that_cannot_look_like_a_release_tag_still_uses_general_policy(self):
+        # Đối chứng: glob không khớp dạng tag phát hành thì vẫn đi chính sách chung.
+        for ref in ("HEAD:refs/heads/status-*", "refs/heads/a?b:refs/heads/c", "HEAD:refs/heads/feat-x"):
             with self.subTest(ref=ref):
                 self.assertEqual(guard._push_ref_rule(ref, False), ("", ""))
+
+    def test_git_splits_at_the_last_colon_so_extra_colons_cannot_hide_a_release_tag(self):
+        # AUD-SEC-1028: git tách refspec ở dấu `:` cuối; tách ở dấu đầu thì `HEAD:x:refs/tags/v1.2.3` trông như đích `x`.
+        refs = (
+            "HEAD@{12:00}:refs/tags/v1.2.3",
+            "HEAD:x:refs/tags/v1.2.3",
+            "HEAD::refs/tags/v1.2.3",
+            "HEAD:refs/heads/x?refs/tags/v1.2.3",
+            "HEAD:refs/notes/v1.2.3-*",
+            "refs/heads/main[!a]refs/tags/v1.2.3",
+        )
+        env = {"CLAUDE_PROJECT_DIR": str(ROOT), "XT_GUARD_POLICY": ""}
+        for ref in refs:
+            with self.subTest(ref=ref):
+                self.assertEqual(guard._push_ref_rule(ref, False)[0], "deny")
+                with mock.patch.dict(os.environ, env), mock.patch.object(guard, "_current_branch", return_value="feat"):
+                    decision = guard.apply_policy(guard.bash_decision(f"git push origin '{ref}'", str(ROOT)))
+                self.assertEqual(decision.get("decision"), "deny")
 
     def test_primary_branch_policy_still_applies(self):
         refspec = "HEAD:refs/heads/main"
