@@ -372,7 +372,9 @@ def make_layout(root: Path, port: int) -> Layout:
     else:
         _git(ws, "init", "-q")
         _git(ws, "add", "README.md")
-        _git(ws, "commit", "-q", "-m", "init")
+        # Chỉ áp dụng cho commit tạo kho tạm. Git chạy nền có thể xóa
+        # .git/objects/maintenance.lock giữa is_file() và read_bytes() của _leaks.
+        _git(ws, "-c", "maintenance.auto=false", "commit", "-q", "-m", "init")
     (ws / "notes.txt").write_text("chưa commit\n", encoding="utf-8")
     token = "fake-" + os.urandom(8).hex()
     cred = root / "cred" / "token"
