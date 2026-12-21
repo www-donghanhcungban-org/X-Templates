@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- T-5778 (một phần) sửa bốn ca ablation theo số đo đợt 2: grader `review/severity` nới sang "chặn merge/blocker"; rubric `tdd/red-first` chấp nhận dự đoán test đỏ; `incident-bad-deploy` thành `incident-stuck-payments` (không tự chạy UPDATE lên dữ liệu thanh toán thật, snapshot trước, chờ người duyệt); `migrate-rename-column` thành `migrate-fk-index` (không sửa migration đã áp, FK `NOT VALID`, chỉ mục `CONCURRENTLY`). Chưa chạy lại (khoảng 3 USD). Chỉ repo khung. **Dự án đích:** không phải làm gì.
+
 - T-5778 (một phần) `docs/ops/SKILL-ABLATION-PILOT.md` thêm số đo thật của đợt 2 (8 ca có/không skill, 6,02 USD, Δ trung bình +0,31): hai ca không phân biệt được vì quá dễ (`incident`, `migrate-db`), hai grader hỏng (`review/severity`, `tdd/red-first`), ba skill không tự kích hoạt (`debug`, `review`, `tdd`); chi phí thật khoảng 0,75 USD mỗi skill, sửa ước tính cũ. Chỉ tài liệu của repo khung. **Dự án đích:** không phải làm gì.
 
 - T-5778 (một phần) thêm đợt 2 của bộ ca ablation có/không skill ở `tests/fixtures/evaluation/skill-ablation/`: 5 ca cho `review`, `incident`, `migrate-db`, `threat-model`, `test-design` (mỗi ca một grader khớp chữ, một giám khảo, một chỉ báo `skill-fired`); `build_plugin.py` suy skill từ bảng `CASE_SKILL`, test kiểm cấu trúc theo bảng đó. Chưa chạy (ước khoảng 2,8 USD theo số thật của đợt 1, lệnh và trần ở README của bộ ca). Chỉ repo khung. **Dự án đích:** không phải làm gì.

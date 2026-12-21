@@ -5,7 +5,8 @@
 > **Đợt 1** (`adr`, `debug`, `tdd`) đã chạy 2026-12-21: số ở [SKILL-ABLATION-PILOT](../../../../docs/ops/SKILL-ABLATION-PILOT.md)
 > (1,67 USD). **Đợt 2** (`review`, `incident`, `migrate-db`, `threat-model`, `test-design`) đã chạy cùng ngày cùng 3 ca đợt 1:
 > cả 8 ca tốn 6,02 USD, xem phần "Đợt 2" của tài liệu đó. Hai grader còn hỏng hoặc quá dễ (`review/severity`, `tdd/red-first`,
-> `incident`, `migrate-db`): sửa trước khi mở rộng.
+> `incident`, `migrate-db`): đã sửa (ca `incident-stuck-payments`, `migrate-fk-index`, grader `review/severity`, `tdd/red-first`),
+> **chưa chạy lại**; chạy lại 4 ca đó bằng `--case 'review-*' --case 'tdd-*' --case 'incident-*' --case 'migrate-*'` (khoảng 3 USD).
 
 Phạm vi: mỗi skill một ca × 3 lượt × 2 nhánh (có/không skill) = 6 lượt mỗi skill. Chi phí thật khoảng 0,75 USD mỗi skill
 (6,02 USD cho 8 ca). T-5778 gốc đòi 41 skill: mới có ca cho 8.

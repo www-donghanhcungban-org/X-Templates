@@ -18,8 +18,8 @@ CASE_SKILL = {
     "debug-total-even": "debug",
     "tdd-slugify": "tdd",
     "review-discount": "review",
-    "incident-bad-deploy": "incident",
-    "migrate-rename-column": "migrate-db",
+    "incident-stuck-payments": "incident",
+    "migrate-fk-index": "migrate-db",
     "threat-avatar-upload": "threat-model",
     "test-design-split-bill": "test-design",
 }
