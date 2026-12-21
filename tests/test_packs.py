@@ -199,6 +199,35 @@ class SiteCmsPackTest(unittest.TestCase):
             self.assertTrue((starter / rel).is_file(), rel)
         self.assertIn("prefers-reduced-motion: reduce", (starter / "src/styles/tokens.css").read_text("utf-8"))
 
+    def test_cms_lockfile_prereleases_match_adr_0175(self):
+        # So các bản đã phân giải, không đếm range chấp nhận beta trong peerDependencies.
+        lock = (SITE / "starter" / "pnpm-lock.yaml").read_text(encoding="utf-8")
+        # pnpm 12 tách tài liệu YAML của toolchain và starter.
+        documents = lock.removeprefix("---\n").split("\n---\n")
+        prerelease = r"\d+\.\d+\.\d+-[\w.-]+"
+        emnapi = ["@emnapi/core@2.0.0-beta.3", "@emnapi/runtime@2.0.0-beta.3"]
+        tsconfig = ["get-tsconfig@5.0.0-beta.7"]
+        pins = []
+        consumers = {}
+        for document in documents:
+            packages, snapshots = document.split("\nsnapshots:\n")
+            pins.extend(re.findall(rf"^  '?([^\s']+@{prerelease})'?:$", packages, re.MULTILINE))
+            blocks = re.split(r"^  (\S.*):$\n", snapshots, flags=re.MULTILINE)
+            for parent, body in zip(blocks[1::2], blocks[2::2], strict=True):
+                edges = re.findall(rf"^      '?([^\s']+)'?: ({prerelease})(?:\(.*\))?$", body, re.MULTILINE)
+                if edges:
+                    consumers[parent.strip("'")] = [f"{name}@{version}" for name, version in edges]
+
+        self.assertEqual(sorted(pins), sorted(emnapi + tsconfig))
+        self.assertEqual(
+            consumers,
+            {
+                "@astrojs/compiler-binding-wasm32-wasi@0.6.0": emnapi,
+                "@napi-rs/wasm-runtime@1.3.0(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)": emnapi,
+                "astro@7.5.1(@types/node@26.6.12)(yaml@2.9.1)": tsconfig,
+            },
+        )
+
     def test_admin_allows_create_edit_delete_without_preview(self):
         config = (SITE / "starter" / "public" / "admin" / "config.yml").read_text(encoding="utf-8")
         for line in ("    create: true\n", "    delete: true\n", "    folder: src/content/news\n"):
