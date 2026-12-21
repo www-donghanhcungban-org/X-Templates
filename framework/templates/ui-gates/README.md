@@ -110,6 +110,16 @@ chỉ áp dụng cho `UNMEASURED`. Mọi vi phạm axe, reflow hoặc tương ph
   đạt. Ảnh/video/canvas/svg thò ra khỏi khung cắt báo `UNMEASURED` (cắt ảnh thường có chủ ý).
 - Ý tưởng cổng đo trên bản render tham khảo `plugin87/ux-ui-agent-skills` (MIT) qua stored 06 §7d. Mã viết cho khung.
 
+## Đo canvas, video, 3D (`frame-metrics.mjs`, UX-VISUAL-008)
+
+[frame-metrics.mjs](frame-metrics.mjs) là mô-đun thuần, tất định, không cần trình duyệt: nhận khung RGBA đã chụp và
+trả `PASS`/`FAIL`/`UNMEASURED` cùng số đo. Phép đo: `BLANK` (một màu chiếm gần hết khung), `FROZEN` (phương sai độ sáng theo
+thời gian dưới ngưỡng khi cảnh phải chuyển động), `NONDETERMINISTIC` (hai lần dựng cùng đầu vào lệch quá ngưỡng; kèm băm
+sha256 của cảnh), `TEXT_OVERLAP` (hộp chữ chồng nhau). Thiếu đầu vào cho phép đo được yêu cầu, hoặc không đo gì, là
+`UNMEASURED`, không bao giờ `PASS`. Không có điểm thị giác do người hay agent chấm. Bài đỏ/xanh:
+`node --test tests_e2e/frame_metrics.test.mjs`. Chưa nối vào `verify-render.mjs` (chụp khung từ trang thật là bước sau);
+diff ảnh tham chiếu cho web và ID yêu cầu 3D chưa làm, và chưa viết ID 3D trước khi fixture 3D thật chạy được.
+
 ## Bằng chứng native
 
 Chạy [native-evidence.py](native-evidence.py) bằng Python 3.13 từ thư mục chứa báo cáo runner và ảnh
