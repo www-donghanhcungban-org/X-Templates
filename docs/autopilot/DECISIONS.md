@@ -3199,3 +3199,10 @@
 - Chọn: Thu nhỏ: 3 skill x 1 ca x 3 lượt x 2 nhánh (18 lượt), người dùng chạy với --max-cost-usd 5
 - Lý do (tiêu chí chất lượng cuối): Phiên agent trong sandbox không đăng nhập nên không tự chạy được claude plugin eval, và chạy đủ 246 lượt vượt trần 50 USD khi chưa có số liệu chi phí. Công cụ có --max-cost-usd (trần USD thật) nên một lượt thu nhỏ có trần cứng là an toàn; bộ ca soạn sẵn và kiểm cấu trúc bằng test, người dùng chạy một lệnh. Định dạng ca chưa kiểm bằng lần chạy thật nên ghi rõ trong README
 - Đường lùi: Xoá tests/fixtures/evaluation/skill-ablation và test_skill_ablation_suite.py; T-5778 quay về chờ người
+
+### D-920 · 2026-12-21T09:57:47+00:00 · T-5779: còn phần biến model/effort ở manifest paired_bench, làm hay tách?
+
+- Phương án: (1) Thêm khung biến model/effort rỗng vào manifest ngay · (2) Tách thành T-5784 chờ D-802, đóng T-5779 với phần đã làm (sổ giả định, vân tay eval_gate, điều kiện chạy eval, chốt T-5223) · (3) Mở khoá D-802 để làm cả đường chạy thật
+- Chọn: Tách thành T-5784 chờ D-802, đóng T-5779 với phần đã làm (sổ giả định, vân tay eval_gate, điều kiện chạy eval, chốt T-5223)
+- Lý do (tiêu chí chất lượng cuối): Biến hiện có của paired_bench là commit đã đổi (replay), còn model/effort là cấu hình lúc chạy nên chỉ biểu diễn được cùng đường chạy thật đang khoá bởi D-802; khung rỗng là bề mặt mã không chức năng và không kiểm thử được đầu-cuối. Mở D-802 cần chạy model có phí mà phiên agent không đăng nhập được. Tách ra giữ nguyên yêu cầu, không khai khống
+- Đường lùi: Gộp T-5784 trở lại T-5779 và bỏ tick nếu chủ muốn
