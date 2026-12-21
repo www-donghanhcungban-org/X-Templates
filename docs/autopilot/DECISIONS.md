@@ -3192,3 +3192,10 @@
 - Chọn: Thử thiết kế rà vùng mã trước bản sửa không kèm diff (4 ca), rồi đóng T-5777 với kết quả thử
 - Lý do (tiêu chí chất lượng cuối): Thiết kế diff đảo lộ ý đồ (D-916) nên không chạy thêm; rà vùng mã là phương án D-916 đề xuất, thử 4 ca (165k token, cận trên 4,1 USD) để biết có khả thi không. Kết quả: vùng phải chứa hunk (3/4 ca bị dựng sai vùng), audit tĩnh một vùng cho nhiều phát hiện không tái hiện được ở guard hiện tại (các lớp ngoài vùng chặn), nên không đo Recall công bằng được với chi phí hợp lý. Số đo công bố giữ nguyên là lượt 13 ca kèm giới hạn; task đáp ứng yêu cầu (bộ ca 28+28, tập giữ lại 16, Recall/Noise kèm khoảng tin cậy, không xếp hạng, đảo D-NNN)
 - Đường lùi: Mở lại task nếu chủ muốn Recall ca-thật: cần thiết kế lỗi chèn có kiểm soát hoặc đồng hồ USD thật cho lượt subagent
+
+### D-919 · 2026-12-21T09:22:58+00:00 · T-5778: chạy ablation 41 skill bằng claude plugin eval thế nào trong trần 50 USD?
+
+- Phương án: (1) Chạy đủ 41 skill x 3 lượt x 2 nhánh (246 lượt) · (2) Thu nhỏ: 3 skill x 1 ca x 3 lượt x 2 nhánh (18 lượt), người dùng chạy với --max-cost-usd 5 · (3) Không làm, giữ chờ người
+- Chọn: Thu nhỏ: 3 skill x 1 ca x 3 lượt x 2 nhánh (18 lượt), người dùng chạy với --max-cost-usd 5
+- Lý do (tiêu chí chất lượng cuối): Phiên agent trong sandbox không đăng nhập nên không tự chạy được claude plugin eval, và chạy đủ 246 lượt vượt trần 50 USD khi chưa có số liệu chi phí. Công cụ có --max-cost-usd (trần USD thật) nên một lượt thu nhỏ có trần cứng là an toàn; bộ ca soạn sẵn và kiểm cấu trúc bằng test, người dùng chạy một lệnh. Định dạng ca chưa kiểm bằng lần chạy thật nên ghi rõ trong README
+- Đường lùi: Xoá tests/fixtures/evaluation/skill-ablation và test_skill_ablation_suite.py; T-5778 quay về chờ người
