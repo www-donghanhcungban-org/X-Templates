@@ -3220,3 +3220,10 @@
 - Chọn: ADR-0175 giới hạn đúng ba bản ghim và các cạnh tiêu thụ đến 2027-01-21
 - Lý do (tiêu chí chất lượng cuối): Registry và lockfile xác nhận binding WASM 0.6.0 ghim hai gói emnapi 2.0.0-beta.3, Astro 7.5.1 ghim get-tsconfig 5.0.0-beta.7. Ép khác major trái hợp đồng. Kiểm khóa và cha qua test riêng.
 - Đường lùi: Bỏ ngoại lệ khi nâng được upstream dùng bản ổn định, chạy lại frozen install và build.
+
+### D-923 · 2026-12-21T22:51:18+00:00 · Kết luận một lượt audit sâu trên a807642d và thứ tự khắc phục
+
+- Phương án: (1) Chỉ dựa vào test hiện có và giữ kết luận GO · (2) Mở phát hiện, dừng phát hành và ưu tiên bảo toàn lịch sử cùng hai lỗi cổng UI
+- Chọn: Mở phát hiện, dừng phát hành và ưu tiên bảo toàn lịch sử cùng hai lỗi cổng UI
+- Lý do (tiêu chí chất lượng cuối): Đã kiểm độc lập trường hợp JSONL mất hai bản ghi khi đọc và hai trường hợp Chromium trả đạt sai. Bộ test chuẩn qua nhưng thiếu các điều kiện biên này. Phạm vi yêu cầu là một lượt audit, ghi sổ và kế hoạch, chưa thay đổi mã.
+- Đường lùi: Đối chứng lại bằng fixture tương ứng, ghi bằng chứng và đóng từng dòng sau khi sửa hoặc bác bỏ có lý do.
