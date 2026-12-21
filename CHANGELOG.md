@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- AUD-SEC-1027 sửa guard: `git push origin refs/heads/main?refs/tags/v1.2.3` (glob `?`/`*` sinh `:`) không còn lọt luật chặn đẩy tag phát hành (F-144). Đổi một dòng ở `.claude/hooks/guard.py`; **dự án đích:** chép lại `.claude/hooks/guard.py` khi cập nhật khung, không phải làm gì khác.
+
 - T-5780 thêm bước truy xuất tuỳ chọn `stored-kb` vào `/ui-reference`, `/research` và [phương pháp nghiên cứu tham chiếu](framework/06-design-ux/visual-reference-research.md): có trên PATH thì tra với `min_evidence=3`, `reuse="permissive"`, không có thì bỏ qua; kết quả chỉ là gợi ý nguồn, vẫn đọc lại nguồn ghim SHA, không dùng điểm số làm cổng. Không đổi ID checklist; **dự án đích:** không phải làm gì (tuỳ chọn). Giao diện của `stored-kb` chưa xác minh trong khung; A/B có/không truy xuất chưa chạy.
 
 - T-5777 ghi kết luận thiết kế của [eval reviewer](docs/ops/REVIEWER-EVAL.md) (D-916): diff đảo lộ ý đồ, diff tiến không có cho lỗi thiếu sót, nên Recall lỗi thật không đo công bằng từ sổ audit; bộ ca dùng cho Noise ca lành và ca kiểm khói. Không chạy thêm lượt đo.

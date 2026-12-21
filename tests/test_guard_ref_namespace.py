@@ -1,11 +1,13 @@
 """T-5096: phân loại đích ref bằng chuỗi, không gọi Git."""
 
+import os
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from nonet import HOOKS
+from nonet import HOOKS, ROOT
 
 sys.path.insert(0, str(HOOKS))
 import guard
@@ -20,6 +22,27 @@ class RefNamespaceTest(unittest.TestCase):
                 self.assertFalse(guard._release_ref_write("symbolic-ref", ref))
                 self.assertFalse(guard._fetch_spec_tag(f"refs/heads/status-*:{ref}"))
                 self.assertEqual(guard._push_ref_rule(f"HEAD:{ref}", False), ("", ""))
+
+    def test_glob_without_a_literal_colon_cannot_hide_a_release_tag(self):
+        # AUD-SEC-1027: bash mở `?`/`*` thành ký tự bất kỳ, kể cả `:`. `refs/heads/main?refs/tags/v1.2.3` có thể thành
+        # `refs/heads/main:refs/tags/v1.2.3`, nên namespace chữ ở đầu không đủ để bỏ qua luật chặn tag phát hành.
+        for ref in ("refs/heads/main?refs/tags/v1.2.3", "refs/heads/main*refs/tags/v1.2.3", "HEAD?refs/tags/v1.2.3"):
+            with self.subTest(ref=ref):
+                self.assertEqual(guard._push_ref_rule(ref, False)[0], "deny")
+
+    def test_full_decision_denies_the_glob_forms(self):
+        env = {"CLAUDE_PROJECT_DIR": str(ROOT), "XT_GUARD_POLICY": ""}
+        for ref in ("refs/heads/main?refs/tags/v1.2.3", "refs/heads/main*refs/tags/v1.2.3"):
+            with self.subTest(ref=ref):
+                with mock.patch.dict(os.environ, env), mock.patch.object(guard, "_current_branch", return_value="feat"):
+                    decision = guard.apply_policy(guard.bash_decision(f"git push origin {ref}", str(ROOT)))
+                self.assertEqual(decision.get("decision"), "deny")
+
+    def test_glob_in_a_literal_non_tag_destination_still_uses_general_policy(self):
+        # Đối chứng: đã có `:` chữ thì đích là nhánh/note/archive thật, glob ở tên không đổi được namespace.
+        for ref in ("HEAD:refs/heads/status-*", "HEAD:refs/notes/v1.2.3-*", "refs/heads/a?b:refs/heads/c"):
+            with self.subTest(ref=ref):
+                self.assertEqual(guard._push_ref_rule(ref, False), ("", ""))
 
     def test_primary_branch_policy_still_applies(self):
         refspec = "HEAD:refs/heads/main"
