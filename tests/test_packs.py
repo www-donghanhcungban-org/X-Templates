@@ -200,8 +200,22 @@ class SiteCmsPackTest(unittest.TestCase):
         self.assertIn("prefers-reduced-motion: reduce", (starter / "src/styles/tokens.css").read_text("utf-8"))
 
     def test_cms_lockfile_prereleases_match_adr_0175(self):
-        # So các bản đã phân giải, không đếm range chấp nhận beta trong peerDependencies.
         lock = (SITE / "starter" / "pnpm-lock.yaml").read_text(encoding="utf-8")
+        self.assert_cms_prereleases(lock)
+
+    def test_cms_prerelease_cannot_become_a_direct_dependency(self):
+        lock = (SITE / "starter" / "pnpm-lock.yaml").read_text(encoding="utf-8")
+        for group in ("packageManagerDependencies", "dependencies"):
+            anchor = f"    {group}:\n"
+            self.assertIn(anchor, lock)
+            for version in ("5.0.0-beta.7", "'5.0.0-beta.7'", "get-tsconfig@5.0.0-beta.7"):
+                with self.subTest(group=group, version=version):
+                    entry = f"      get-tsconfig:\n        specifier: ^5.0.0-beta.7\n        version: {version}\n"
+                    with self.assertRaises(AssertionError):
+                        self.assert_cms_prereleases(lock.replace(anchor, anchor + entry, 1))
+
+    def assert_cms_prereleases(self, lock: str) -> None:
+        # So các bản đã phân giải, không đếm range chấp nhận beta trong peerDependencies.
         # pnpm 12 tách tài liệu YAML của toolchain và starter.
         documents = lock.removeprefix("---\n").split("\n---\n")
         prerelease = r"\d+\.\d+\.\d+-[\w.-]+"
@@ -210,7 +224,10 @@ class SiteCmsPackTest(unittest.TestCase):
         pins = []
         consumers = {}
         for document in documents:
-            packages, snapshots = document.split("\nsnapshots:\n")
+            importers, graph = document.split("\npackages:\n")
+            self.assertIn("\nimporters:\n", importers)
+            self.assertNotRegex(importers, rf"(?m)^ +version: +['\"]?(?:[^\s(]+@)?{prerelease}")
+            packages, snapshots = graph.split("\nsnapshots:\n")
             pins.extend(re.findall(rf"^  '?([^\s']+@{prerelease})'?:$", packages, re.MULTILINE))
             blocks = re.split(r"^  (\S.*):$\n", snapshots, flags=re.MULTILINE)
             for parent, body in zip(blocks[1::2], blocks[2::2], strict=True):
