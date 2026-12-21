@@ -3,11 +3,12 @@
 > Quyết định: D-913 (trần 50 USD), D-919. Phiên agent chạy trong sandbox không đăng nhập (`claude auth status` trả
 > `loggedIn: false`) nên `claude plugin eval` do chủ dự án chạy trên máy của họ (tiền dùng tài khoản của họ).
 > **Đợt 1** (`adr`, `debug`, `tdd`) đã chạy 2026-12-21: số ở [SKILL-ABLATION-PILOT](../../../../docs/ops/SKILL-ABLATION-PILOT.md)
-> (1,67 USD). **Đợt 2** (`review`, `incident`, `migrate-db`, `threat-model`, `test-design`) mới soạn, **chưa chạy**; định dạng ca
-> đã được kiểm bằng lần chạy thật ở đợt 1, nhưng nội dung grader của đợt 2 chưa được kiểm.
+> (1,67 USD). **Đợt 2** (`review`, `incident`, `migrate-db`, `threat-model`, `test-design`) đã chạy cùng ngày cùng 3 ca đợt 1:
+> cả 8 ca tốn 6,02 USD, xem phần "Đợt 2" của tài liệu đó. Hai grader còn hỏng hoặc quá dễ (`review/severity`, `tdd/red-first`,
+> `incident`, `migrate-db`): sửa trước khi mở rộng.
 
-Phạm vi: mỗi skill một ca × 3 lượt × 2 nhánh (có/không skill) = 6 lượt mỗi skill. Theo số thật của đợt 1 (khoảng 0,56 USD mỗi
-skill), đợt 2 khoảng 2,8 USD. T-5778 gốc đòi 41 skill: chưa đủ ca.
+Phạm vi: mỗi skill một ca × 3 lượt × 2 nhánh (có/không skill) = 6 lượt mỗi skill. Chi phí thật khoảng 0,75 USD mỗi skill
+(6,02 USD cho 8 ca). T-5778 gốc đòi 41 skill: mới có ca cho 8.
 
 Đợt 2 chạy riêng bằng `--case` (khớp theo tên ca):
 
@@ -18,7 +19,7 @@ claude plugin eval /tmp/xt-ablation-batch2 --ablation with-without --runs 3 --ma
   --json /tmp/xt-ablation-batch2/result.json --report /tmp/xt-ablation-batch2/report.html
 ```
 
-Nếu `--case` không nhận nhiều lần, chạy một lệnh cho mỗi mẫu hoặc bỏ `--case` (chạy cả 8 ca, khoảng 4,5 USD, đặt trần 8).
+Nếu `--case` không nhận nhiều lần, chạy một lệnh cho mỗi mẫu hoặc bỏ `--case` (chạy cả 8 ca; đã chạy thật 6,02 USD với trần 8).
 
 ## Chạy
 
