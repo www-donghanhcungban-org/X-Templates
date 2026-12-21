@@ -290,13 +290,18 @@ def approval_errors(m: Doc, approval: Doc | None) -> list[str]:
     return [why for bad, why in checks if bad]
 
 
-def band_row(model: object, tokens: dict[str, int], prices: ci.Prices) -> dict[str, float] | None:
+def band_row(model: object, tokens: dict[str, int], prices: ci.Prices, single: bool = False) -> dict[str, float] | None:
+    """Dải giá theo prompt của MỘT tin nhắn (như `xt_cost_ingest`). Mục usage có thể gộp nhiều tin nhắn nên prompt vượt
+    `long_over` chỉ tính dải long khi mục tự khai `single_message: true`; không khai → None (`unknown`), không đoán (AUD-CODE-098)."""
     item = prices.models.get(model) if isinstance(model, str) else None
     if item is None:
         return None
     over = item.get("long_over")
     prompt = sum(tokens.get(k, 0) for k in ("in", "cr", "cw5", "cw1h"))
-    row = item.get("long" if isinstance(over, int) and prompt > over else "std")
+    long = isinstance(over, int) and prompt > over
+    if long and not single:
+        return None
+    row = item.get("long" if long else "std")
     return row if isinstance(row, dict) else None
 
 
@@ -305,7 +310,7 @@ def entry_cost(u: object, prices: ci.Prices) -> float | None:
     if not isinstance(u, dict) or u.get("standard") is False or not isinstance(u.get("tokens"), dict):
         return None
     tokens = cb._tokens(u["tokens"])
-    row = band_row(u.get("model"), tokens, prices)
+    row = band_row(u.get("model"), tokens, prices, u.get("single_message") is True)
     if row is None or len(tokens) != len(u["tokens"]):
         return None
     price = {ci.PRICE_KEYS[k]: v for k, v in row.items()} | {"source": prices.source, "as_of": prices.as_of}
@@ -496,6 +501,8 @@ def gaps(a: Doc, b: Doc, n_pairs: int, cohort: int) -> str | None:
         return "chưa có kết quả Gate xanh lần đầu"
     if a["critical"] is None or b["critical"] is None:
         return "thiếu số lỗi critical"
+    if a["p90_wall_s"] is None or b["p90_wall_s"] is None:
+        return "thiếu `wall_s` ở ít nhất một lượt: không kiểm được p90 wall time (AUD-CODE-097)"
     return None
 
 
@@ -504,8 +511,7 @@ def quality_fail(a: Doc, b: Doc) -> str | None:
         return "có lỗi critical mới ở nhánh B"
     if round(a["first_green_rate"] - b["first_green_rate"], 9) > tr.TOLERANCE:
         return "Gate xanh lần đầu giảm quá 5 điểm"
-    wa, wb = a["p90_wall_s"], b["p90_wall_s"]
-    if wa is not None and wb is not None and wb > wa * (1 + WALL_TOLERANCE):
+    if b["p90_wall_s"] > a["p90_wall_s"] * (1 + WALL_TOLERANCE):
         return "p90 wall time/task tăng quá 10 %"
     return None
 
@@ -644,7 +650,9 @@ def doc_head() -> list[str]:
         f"5. `{DOC_CMD} report --manifest <tệp> --results <kết quả.jsonl>`: report tái lập (Markdown + khối JSON).",
         "",
         "Kết quả một lượt (JSONL, một dòng một lượt): `run`, `started` (UTC), `cache_start` (`cold`/`warm`), `usage` (danh"
-        " sách `{model, kind: task|rework|ci_triage|audit, tokens: {in, cr, cw5, cw1h, out}}`), `completed`,"
+        " sách `{model, kind: task|rework|ci_triage|audit, tokens: {in, cr, cw5, cw1h, out}, single_message?}`; mục có prompt"
+        " vượt `long_over` của model chỉ tính dải long khi khai `single_message: true` (một mục = một tin nhắn), nếu không"
+        " là `unknown`), `completed`,"
         " `gate_first_green`, `critical`, `wall_s`. Trường khác bị bỏ qua; không ghi nội dung hội thoại, prompt, tool output,"
         " đường dẫn ngoài repo hay ID phiên.",
         "",

@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- AUD-CODE-097/098 sửa `scripts/xt_eng/paired_bench.py` (chỉ repo khung, đường chạy thật còn khoá D-802): thiếu `wall_s` ở một lượt thì kết luận là "chưa đủ dữ kiện" thay vì "đạt"; mục usage có prompt vượt `long_over` chỉ tính dải giá long khi khai `single_message: true`, không thì `unknown`. **Dự án đích:** không phải làm gì.
+
 - T-5781 (một phần) thêm `framework/templates/ui-gates/frame-metrics.mjs`: phép đo tất định cho canvas/video/3D trên khung RGBA (canvas một màu, cảnh đứng yên, hai lần dựng lệch, hộp chữ chồng nhau; thiếu đầu vào thì `UNMEASURED`, không xanh giả) kèm bài đỏ/xanh `tests_e2e/frame_metrics.test.mjs` chạy ở workflow `pack-web-api`. Chưa nối vào `verify-render.mjs`, chưa có diff ảnh tham chiếu cho web. **Dự án đích:** không phải làm gì.
 
 - Nâng Playwright lên 1.66.0 đồng bộ ở mọi chỗ ghim (thay hai PR Dependabot #1362 và #1363 vốn thiếu các chỗ ghim đã kiểm toán): `tests_e2e/verify-render-deps` (npm, `playwright` + `playwright-core`), `requirements-e2e.txt` và `requirements.txt` của gói `web-api-ts` (9 hash sha256 từ PyPI, đối chiếu 2026-12-21), kiểm kê `docs/ops/DEPENDENCIES.md`, README `ui-gates`. Bản 1.66.1 chưa đủ cooldown 7 ngày (`BASE-DEP-019`). **Dự án đích đã cài gói `web-api-ts`:** cập nhật `tests_e2e/requirements.txt` theo bản mới rồi chạy lại `pip install --require-hashes`.

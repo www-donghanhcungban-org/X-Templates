@@ -1458,6 +1458,13 @@
     "AUD-HAR-1063",
     "AUD-HAR-1064"
    ]
+  },
+  {
+   "reason": "Lỗi tính toán của `scripts/xt_eng/paired_bench.py` (kết luận thiếu wall time, dải giá long), không phải hành vi guard/PR/CI; Gate là `python3 -m unittest tests.test_paired_bench`.",
+   "ids": [
+    "AUD-CODE-097",
+    "AUD-CODE-098"
+   ]
   }
  ]
 }
