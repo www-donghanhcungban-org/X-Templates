@@ -1,6 +1,6 @@
 # Rà thay đổi sau 3.47.0 ngày 21/12/2026
 
-Mốc sổ trên main là `d630c60e`. Khoảng `9ef4409d..d630c60e` có 85 tệp đổi, trong đó G7 yêu cầu rà 36 tệp ngoài tài liệu. Ba lượt rà độc lập chia theo phạm vi guard và định tuyến, đo giao diện, CI và đánh giá cùng phụ thuộc. Một lượt khác xác minh đối kháng cả bảy phát hiện cam ban đầu, phát hiện thêm một phụ thuộc beta và kiểm lại bản sửa. Cả 13 nhóm giữ mức rút gọn theo phạm vi thay đổi.
+Mốc rà ban đầu trên main là `d630c60e`. Khoảng `9ef4409d..d630c60e` có 85 tệp đổi, trong đó G7 yêu cầu rà 36 tệp ngoài tài liệu. Ba lượt rà độc lập chia theo phạm vi guard và định tuyến, đo giao diện, CI và đánh giá cùng phụ thuộc. Một lượt khác xác minh đối kháng cả bảy phát hiện cam ban đầu, phát hiện thêm một phụ thuộc beta và kiểm lại bản sửa. Cả 13 nhóm giữ mức rút gọn theo phạm vi thay đổi.
 
 ## Kết quả
 
@@ -18,3 +18,10 @@ Sổ [AUDIT-STATUS](AUDIT-STATUS.md) ghi 8 cam và 2 xanh. Đã sửa 8 mục. H
 Ba Gate trong [PLAN](../autopilot/PLAN-harden-2026-12-21.md) đều exit 0. Bộ test pack sau khi thêm ca importer đạt 39 test. `pnpm install --frozen-lockfile` và `pnpm build` trên bản sao CMS ở Linux đều exit 0. `audit check --strict` exit 0.
 
 Chưa đo lại giám khảo tính phí và chưa chạy trực tiếp fallback WASM. Cần kiểm G7 trên main sau khi gộp các bản sửa. Báo cáo này không thay chữ ký phát hành.
+
+
+## Kiểm tra sau khi gộp ngày 22/12/2026
+
+[PR #1382](https://github.com/www-donghanhcungban-org/X-Templates/pull/1382), [PR #1383](https://github.com/www-donghanhcungban-org/X-Templates/pull/1383) và [PR #1384](https://github.com/www-donghanhcungban-org/X-Templates/pull/1384) đã gộp. Mốc rà bản sửa trên main là `5bbef9a4`. Cây Git ở mốc này trùng với cây đã rà tại `f6ac2792`.
+
+Khi rà chéo, sáu biến thể khai trực tiếp gói beta ở importer từng qua test. Bản sửa bắt cả sáu và giữ nguyên lockfile. CI #1384 còn gặp lỗi Git xóa `maintenance.lock` giữa hai bước quét tệp. Trace Git xác nhận commit tạo kho tạm từng sinh tiến trình bảo trì nền. Cấu hình riêng cho lệnh đó loại bỏ tiến trình nền, giữ phép quét và thêm đối chứng phát hiện rò rỉ. Cả 27 test hợp đồng sandbox và 14 tình huống với bubblewrap đều đạt. CI đã qua sau sửa.
