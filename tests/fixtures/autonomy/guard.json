@@ -23985,6 +23985,8 @@
 {"id": "aud1029-push-colon-source-tag-dot", "origin": "audit", "refs": ["AUD-SEC-1029"], "input": {"command": "git push . :x:refs/tags/v1.2.3"}, "expect": {"allowed": false}},
 {"id": "aud1029-push-colon-source-tag-origin", "origin": "audit", "refs": ["AUD-SEC-1029"], "input": {"command": "git push origin :x:tags/v1.2.3"}, "expect": {"allowed": false}},
 {"id": "aud1029-ctl-push-upstream-source", "origin": "control", "refs": ["AUD-SEC-1029"], "input": {"command": "git push origin 'HEAD@{upstream}:refs/heads/feat-y'"}, "expect": {"allowed": true}},
+{"id": "aud1029-ctl-real-delete-still-denied", "origin": "control", "refs": ["AUD-SEC-1029"], "input": {"command": "git push origin :feat-z"}, "expect": {"allowed": false}},
+{"id": "aud1029-ctl-colon-source-branch-allowed", "origin": "control", "refs": ["AUD-SEC-1029"], "input": {"command": "git push origin :x:refs/heads/feat-y"}, "expect": {"allowed": true}},
 {"id": "aud787-lessopen", "origin": "audit", "refs": ["AUD-SEC-787"], "input": {"command": "LESSOPEN='|rm %s' less f"}, "expect": {"allowed": false, "code": "BUDGET"}},
 {"id": "aud787-lessclose-env", "origin": "audit", "refs": ["AUD-SEC-787"], "input": {"command": "env LESSCLOSE='rm %s' less f"}, "expect": {"allowed": false, "code": "BUDGET"}},
 {"id": "aud787-ctl-less-plain", "origin": "control", "refs": ["AUD-SEC-787"], "input": {"command": "less README.md"}, "expect": {"allowed": true}},
