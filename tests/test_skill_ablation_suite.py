@@ -56,6 +56,13 @@ class SkillAblationSuiteTest(unittest.TestCase):
             self.assertEqual(meta["tool"], "Skill")
             self.assertTrue(meta["input_match"].strip("'").endswith(f'{wanted[case.name]}"'), meta["input_match"])
 
+    def test_frontmatter_values_with_colon_are_quoted(self) -> None:
+        # `claude plugin eval` đọc frontmatter bằng YAML: `key: a: b` không bọc nháy là lỗi cú pháp (đã gặp ở red-first.md).
+        for path in (SUITE / "evals").rglob("*.md"):
+            for key, value in front(path).items():
+                if ": " in value or " #" in value:
+                    self.assertIn(value[0], "'\"", f"{path.name}: `{key}` cần bọc nháy")
+
     def test_regex_graders_compile_and_match_their_own_target_text(self) -> None:
         for path in (SUITE / "evals").rglob("graders/*.md"):
             meta = front(path)
