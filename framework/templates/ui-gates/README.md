@@ -34,6 +34,9 @@ node scripts/verify-render.mjs http://localhost:3000/ http://localhost:3000/logi
 | `--tags …` | `wcag2a,wcag2aa,wcag21a,wcag21aa,wcag22aa`. Truyền cờ này thay toàn bộ bộ tag mặc định, không cộng thêm. |
 | `--strict` | Bật ở cổng phát hành để `UNMEASURED` chưa có ngoại lệ làm đỏ. |
 | `--exceptions <file.json>` | Đọc ngoại lệ hữu hạn cho các phép đo chưa thực hiện được. |
+| `--reference <thư mục>` | So ảnh cả trang (từng viewport và theme) với ảnh tham chiếu đã duyệt ở thư mục này, tên `<tệp>__<rộng>__<theme>.png` (`file:` lấy tên tệp, http(s) lấy đường dẫn URL). Thiếu ảnh là `UNMEASURED`; khác kích thước là `SIZE`; tỉ lệ điểm ảnh lệch quá ngưỡng là `DIFF`. Cần `frame-metrics.mjs` cạnh script. |
+| `--update-reference` | Cùng `--reference`: ghi ảnh hiện tại làm ảnh tham chiếu (không so). Chỉ chạy khi chủ ý đổi giao diện; ảnh mới đi vào PR để người duyệt diff của ảnh. |
+| `--max-diff 0.001` | Tỉ lệ điểm ảnh lệch tối đa (0–1) cho `--reference`; một điểm ảnh lệch khi có kênh RGB chênh quá 8/255. |
 | `--frames` | Mặc định tắt. Chụp 4 khung của từng `canvas`/`video` nhìn thấy và đo tất định bằng [frame-metrics.mjs](frame-metrics.mjs) (chép tệp này cạnh `verify-render.mjs`). Xem mục "Đo canvas, video, 3D". |
 
 Mỗi tổ hợp viewport và theme tải trang mới trước khi chạy axe, kiểm tràn ngang và đo tương phản theo từng trạng thái.

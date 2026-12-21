@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Cổng render thật (UX-A11Y-001, 013, 028, 029). Cách dùng và mã thoát: README cùng thư mục.
-import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
@@ -33,6 +33,9 @@ function options(args) {
       exceptions: { type: 'string' },
       strict: { type: 'boolean' },
       frames: { type: 'boolean' },
+      reference: { type: 'string' },
+      'update-reference': { type: 'boolean' },
+      'max-diff': { type: 'string', default: '0.001' },
     },
   });
   if (!positionals.length || positionals.some((target) => !target.trim())) {
@@ -46,6 +49,9 @@ function options(args) {
   if (themes.some((theme) => !THEMES.includes(theme))) throw new Error('--themes chỉ nhận light,dark');
   if (!isPositiveInteger(limit)) throw new Error('--limit cần số nguyên dương');
   if (tags.some((tag) => !tag)) throw new Error('--tags cần tag axe không rỗng');
+  const maxDiff = Number(values['max-diff']);
+  if (!(maxDiff >= 0 && maxDiff <= 1)) throw new Error('--max-diff cần số từ 0 đến 1');
+  if (values['update-reference'] && !values.reference) throw new Error('--update-reference cần --reference <thư mục>');
   return {
     targets: [...new Set(positionals.map(toUrl))],
     widths: [...new Set([DESKTOP, ...widths])],
@@ -54,6 +60,9 @@ function options(args) {
     exceptionsFile: values.exceptions,
     strict: values.strict,
     frames: values.frames,
+    reference: values.reference && resolve(values.reference),
+    updateReference: values['update-reference'],
+    maxDiff,
   };
 }
 
@@ -82,7 +91,7 @@ function validateException(item, index) {
   const axe = /^axe:[a-z0-9-]+$/.test(item.check) && item.state === 'default';
   // Dấu `*` đã escape (CSS.escape của id có sao) là ký tự thật, chỉ dấu trần mới là ký tự đại diện.
   const unescaped = item.element.replace(/\\[\s\S]/g, '');
-  if ((!axe && !['contrast', 'reflow', 'frames'].includes(item.check)) || item.target.includes('*') || unescaped.includes('*')) {
+  if ((!axe && !['contrast', 'reflow', 'frames', 'reference'].includes(item.check)) || item.target.includes('*') || unescaped.includes('*')) {
     throw new Error(`${field} sai check hoặc có ký tự đại diện`);
   }
   if (!dateStamp(item.expires)) throw new Error(`${field}.expires cần ngày UTC YYYY-MM-DD hợp lệ`);
@@ -605,10 +614,10 @@ async function auditContrast(page, scope, results, limit) {
 }
 
 // Chạy trong trang trống riêng (không CSP của trang đích): giải mã PNG thành RGBA đã thu nhỏ, trả về base64.
-async function decodePng({ png, maxSide }) {
+async function decodePng({ png, maxSide, edge }) {
   const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
-  // Phần tử ở toạ độ lẻ pixel: ảnh chụp lẹm 1 hàng của phần tử kế bên. Cắt viền 2 px (khi đủ lớn) để chỉ đo chính nó.
-  const inset = Math.min(2, Math.floor(Math.min(bitmap.width, bitmap.height) / 4));
+  // Phần tử ở toạ độ lẻ pixel: ảnh chụp lẹm 1 hàng của phần tử kế bên. Cắt viền `edge` px (khi đủ lớn) để chỉ đo chính nó.
+  const inset = Math.min(edge, Math.floor(Math.min(bitmap.width, bitmap.height) / 4));
   const sw = bitmap.width - 2 * inset;
   const sh = bitmap.height - 2 * inset;
   const scale = Math.min(1, maxSide / Math.max(sw, sh));
@@ -623,15 +632,72 @@ async function decodePng({ png, maxSide }) {
   return { width, height, rgba: btoa(binary) };
 }
 
+async function decodeFrame(decoder, png, maxSide, edge) {
+  const { width, height, rgba } = await decoder.evaluate(decodePng, { png, maxSide, edge });
+  return { width, height, data: new Uint8Array(Buffer.from(rgba, 'base64')) };
+}
+
+async function loadMetrics(flag) {
+  try {
+    return await import('./frame-metrics.mjs');
+  } catch {
+    throw new Error(`${flag} cần frame-metrics.mjs cạnh verify-render.mjs`);
+  }
+}
+
+// Tên tệp ảnh tham chiếu ổn định giữa các máy: `file:` chỉ lấy tên tệp (thư mục gốc đổi theo máy); http(s) lấy đường dẫn
+// của URL (không origin, không query, vì cổng và máy chủ đổi giữa các lần chạy).
+function referenceFile(settings, scope) {
+  const url = new URL(scope.target);
+  const parts = url.pathname.split('/').filter(Boolean);
+  const path = (url.protocol === 'file:' ? parts.slice(-1) : parts).join('_');
+  const slug = (path || 'index').replace(/[^A-Za-z0-9._-]+/g, '-');
+  return join(settings.reference, `${slug}__${scope.width}__${scope.theme}.png`);
+}
+
+// UX-VISUAL-008: so ảnh trang với ảnh tham chiếu đã duyệt (`--reference`). Chưa có ảnh tham chiếu là UNMEASURED, không tự
+// tạo rồi báo đạt; ảnh mới chỉ được ghi khi có `--update-reference` và người duyệt diff của ảnh trong PR.
+async function auditReference(page, settings, scope, results) {
+  const metrics = await loadMetrics('--reference');
+  const counts = tally();
+  const where = { ...scope, state: 'default', check: 'reference', element: 'page' };
+  const file = referenceFile(settings, scope);
+  const png = await page.screenshot({ type: 'png', fullPage: true, animations: 'disabled', caret: 'hide' });
+  if (settings.updateReference) {
+    await mkdir(settings.reference, { recursive: true });
+    await writeFile(file, png);
+    console.log(`REFERENCE ${scopeText({ ...scope, state: 'default' })} updated`);
+    return;
+  }
+  const stored = await readFile(file).catch(() => null);
+  if (stored === null) {
+    recordUnknown(results, counts, where, 'chưa có ảnh tham chiếu (chạy --update-reference rồi duyệt ảnh trong PR)');
+  } else {
+    const decoder = await page.context().newPage();
+    try {
+      await decoder.goto('about:blank');
+      const [now, before] = [await decodeFrame(decoder, png.toString('base64'), 100000, 0),
+        await decodeFrame(decoder, stored.toString('base64'), 100000, 0)];
+      counts.measured++;
+      if (now.width !== before.width || now.height !== before.height) {
+        recordViolation(results, where, `SIZE: ảnh ${now.width}x${now.height} khác ảnh tham chiếu ${before.width}x${before.height}`);
+      } else {
+        const ratio = metrics.diffRatio(now, before);
+        if (ratio > settings.maxDiff) {
+          recordViolation(results, where, `DIFF: ${(ratio * 100).toFixed(3)} % điểm ảnh lệch ảnh tham chiếu (ngưỡng ${settings.maxDiff * 100} %)`);
+        }
+      }
+    } finally {
+      await decoder.close();
+    }
+  }
+  printTally('REFERENCE', { ...scope, state: 'default' }, counts);
+}
+
 // UX-VISUAL-008: đo tất định canvas/video nhìn thấy (frame-metrics.mjs). Chụp vài khung của từng phần tử, không dùng điểm
 // do agent chấm. `data-xt-motion` trên phần tử: cảnh phải chuyển động (khung đứng yên là FROZEN). Chỉ chạy khi có `--frames`.
 async function auditFrames(page, scope, results, limit) {
-  let metrics;
-  try {
-    metrics = await import('./frame-metrics.mjs');
-  } catch {
-    throw new Error('--frames cần frame-metrics.mjs cạnh verify-render.mjs');
-  }
+  const metrics = await loadMetrics('--frames');
   const counts = tally();
   const check = { ...scope, state: 'default', check: 'frames' };
   const decoder = await page.context().newPage();
@@ -657,8 +723,7 @@ async function auditFrames(page, scope, results, limit) {
         for (let i = 0; i < FRAME_COUNT; i++) {
           if (i) await page.waitForTimeout(FRAME_GAP_MS);
           const png = (await media.screenshot({ type: 'png' })).toString('base64');
-          const { width, height, rgba } = await decoder.evaluate(decodePng, { png, maxSide: FRAME_MAX_SIDE });
-          frames.push({ width, height, data: new Uint8Array(Buffer.from(rgba, 'base64')) });
+          frames.push(await decodeFrame(decoder, png, FRAME_MAX_SIDE, 2));
         }
         const verdict = metrics.evaluateFrames({ frames, expectMotion });
         counts.measured++;
@@ -713,6 +778,7 @@ async function auditPage(browser, AxeBuilder, settings, scope, results) {
       }
     }
     // Đo khung trước tương phản: bước tương phản để lại hover/focus (viền outline) lấn vào vùng chụp của canvas kế bên.
+    if (settings.reference) await auditReference(page, settings, scope, results);
     if (settings.frames) await auditFrames(page, scope, results, settings.limit);
     await auditContrast(page, scope, results, settings.limit);
   } finally {
