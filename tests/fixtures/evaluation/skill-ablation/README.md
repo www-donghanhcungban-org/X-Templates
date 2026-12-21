@@ -1,12 +1,24 @@
 # Ablation có/không skill — lượt thử thu nhỏ (T-5778)
 
-> Quyết định: D-913 (trần 50 USD), D-918. **Chưa chạy.** Phiên agent chạy trong sandbox không đăng nhập (`claude auth status`
-> trả `loggedIn: false`) nên `claude plugin eval` không chạy được ở đó; người dùng chạy bằng lệnh dưới (tiền dùng tài khoản của họ).
-> Định dạng ca (`prompt.md`, `graders/*.md`) lấy từ `claude plugin eval --help` và tham chiếu của Claude Code, **chưa được kiểm
-> bằng một lần chạy thật**: chạy thử một ca trước (`--case adr-postgres --runs 1`) và sửa nếu công cụ báo lỗi cú pháp.
+> Quyết định: D-913 (trần 50 USD), D-919. Phiên agent chạy trong sandbox không đăng nhập (`claude auth status` trả
+> `loggedIn: false`) nên `claude plugin eval` do chủ dự án chạy trên máy của họ (tiền dùng tài khoản của họ).
+> **Đợt 1** (`adr`, `debug`, `tdd`) đã chạy 2026-12-21: số ở [SKILL-ABLATION-PILOT](../../../../docs/ops/SKILL-ABLATION-PILOT.md)
+> (1,67 USD). **Đợt 2** (`review`, `incident`, `migrate-db`, `threat-model`, `test-design`) mới soạn, **chưa chạy**; định dạng ca
+> đã được kiểm bằng lần chạy thật ở đợt 1, nhưng nội dung grader của đợt 2 chưa được kiểm.
 
-Phạm vi thu nhỏ: 3 skill (`adr`, `debug`, `tdd`) × 1 ca mỗi skill × 3 lượt × 2 nhánh (có/không skill) = 18 lượt. T-5778 gốc đòi
-41 skill (246 lượt): không nằm trong lượt này.
+Phạm vi: mỗi skill một ca × 3 lượt × 2 nhánh (có/không skill) = 6 lượt mỗi skill. Theo số thật của đợt 1 (khoảng 0,56 USD mỗi
+skill), đợt 2 khoảng 2,8 USD. T-5778 gốc đòi 41 skill: chưa đủ ca.
+
+Đợt 2 chạy riêng bằng `--case` (khớp theo tên ca):
+
+```
+python3 tests/fixtures/evaluation/skill-ablation/build_plugin.py /tmp/xt-ablation-batch2
+claude plugin eval /tmp/xt-ablation-batch2 --ablation with-without --runs 3 --max-cost-usd 6 --no-publish --trust-plugin \
+  --case 'review-*' --case 'incident-*' --case 'migrate-*' --case 'threat-*' --case 'test-design-*' \
+  --json /tmp/xt-ablation-batch2/result.json --report /tmp/xt-ablation-batch2/report.html
+```
+
+Nếu `--case` không nhận nhiều lần, chạy một lệnh cho mỗi mẫu hoặc bỏ `--case` (chạy cả 8 ca, khoảng 4,5 USD, đặt trần 8).
 
 ## Chạy
 

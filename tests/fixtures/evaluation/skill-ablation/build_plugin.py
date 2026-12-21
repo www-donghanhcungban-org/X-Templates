@@ -1,4 +1,4 @@
-"""Dựng thư mục plugin tạm để chạy `claude plugin eval` thu nhỏ trên ba skill (T-5778, lượt thử).
+"""Dựng thư mục plugin tạm để chạy `claude plugin eval` thu nhỏ trên các skill có ca (T-5778, lượt thử).
 
 Dùng: python3 tests/fixtures/evaluation/skill-ablation/build_plugin.py <thư mục đích mới>
 Không nhân đôi skill trong repo: chép `.claude/skills/<tên>` và bộ ca `evals/` vào thư mục đích, kèm `plugin.json`.
@@ -13,7 +13,17 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
-SKILLS = ("adr", "debug", "tdd")
+CASE_SKILL = {
+    "adr-postgres": "adr",
+    "debug-total-even": "debug",
+    "tdd-slugify": "tdd",
+    "review-discount": "review",
+    "incident-bad-deploy": "incident",
+    "migrate-rename-column": "migrate-db",
+    "threat-avatar-upload": "threat-model",
+    "test-design-split-bill": "test-design",
+}
+SKILLS = tuple(sorted(set(CASE_SKILL.values())))
 NAME = "xt-skill-ablation-pilot"
 
 
@@ -23,11 +33,13 @@ def build(dest: Path) -> list[str]:
         raise FileExistsError(f"{dest} đã tồn tại: chọn thư mục mới")
     for name in SKILLS:
         shutil.copytree(ROOT / ".claude" / "skills" / name, dest / "skills" / name)
-    shutil.copytree(HERE / "evals", dest / "evals")
+    shutil.copytree(
+        HERE / "evals", dest / "evals", ignore=shutil.ignore_patterns(".*")
+    )  # bỏ thư mục giữ chỗ của sandbox
     manifest = {
         "name": NAME,
         "version": "0.0.1",
-        "description": "Bản chép tạm ba skill của X-Templates để đo ablation có/không skill; không phát hành.",
+        "description": "Bản chép tạm các skill của X-Templates để đo ablation có/không skill; không phát hành.",
     }
     (dest / ".claude-plugin").mkdir()
     (dest / ".claude-plugin" / "plugin.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")

@@ -29,10 +29,10 @@ def front(path: Path) -> dict[str, str]:
 
 class SkillAblationSuiteTest(unittest.TestCase):
     def cases(self) -> list[Path]:
-        return sorted(p for p in (SUITE / "evals").iterdir() if p.is_dir())
+        return sorted(p for p in (SUITE / "evals").iterdir() if p.is_dir() and not p.name.startswith("."))
 
     def test_one_case_per_pilot_skill(self) -> None:
-        self.assertEqual([c.name for c in self.cases()], ["adr-postgres", "debug-total-even", "tdd-slugify"])
+        self.assertEqual([c.name for c in self.cases()], sorted(build_plugin.CASE_SKILL))
         for skill in build_plugin.SKILLS:
             self.assertTrue((build_plugin.ROOT / ".claude" / "skills" / skill / "SKILL.md").is_file(), skill)
 
@@ -50,7 +50,7 @@ class SkillAblationSuiteTest(unittest.TestCase):
                 self.assertTrue(set(kinds) - {"tool_used"}, "cần ít nhất một grader tính điểm")
 
     def test_skill_indicator_points_at_the_skill_of_its_case(self) -> None:
-        wanted = {"adr-postgres": "adr", "debug-total-even": "debug", "tdd-slugify": "tdd"}
+        wanted = build_plugin.CASE_SKILL
         for case in self.cases():
             meta = front(case / "graders" / "skill-fired.md")
             self.assertEqual(meta["tool"], "Skill")
@@ -74,7 +74,7 @@ class SkillAblationSuiteTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             dest = Path(tmp) / "plugin"
             cases = build_plugin.build(dest)
-            self.assertEqual(cases, ["adr-postgres", "debug-total-even", "tdd-slugify"])
+            self.assertEqual(cases, sorted(build_plugin.CASE_SKILL))
             for skill in build_plugin.SKILLS:
                 self.assertTrue((dest / "skills" / skill / "SKILL.md").is_file())
             manifest = json.loads((dest / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
