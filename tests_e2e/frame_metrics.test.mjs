@@ -16,6 +16,33 @@ import {
 const W = 64;
 const H = 64;
 
+test('alpha alone can distinguish a moving stroke from a transparent canvas', () => {
+  for (const color of [0, 128, 255]) {
+    const frames = [0, 1].map(offset => {
+      const data = new Uint8Array(8).fill(color);
+      data[3] = offset * 255;
+      data[7] = 255 - data[3];
+      return { width: 2, height: 1, data };
+    });
+    assert.equal(evaluateFrames({ frames, expectMotion: true }).status, 'PASS');
+  }
+});
+
+test('bitmap: invalid RGBA and numeric options never yield a verdict', () => {
+  const a = { width: 1, height: 1, data: Uint8Array.of(255, 0, 0, 255) };
+  for (const data of ['oops', [1, 2, 3, 4], new Float32Array(4), new Int8Array(4)]) {
+    assert.throws(() => diffRatio(a, { ...a, data }), TypeError);
+  }
+  assert.equal(diffRatio(a, { ...a, data: new Uint8ClampedArray(a.data) }), 0);
+  for (const key of Object.keys(DEFAULTS)) {
+    for (const value of [NaN, Infinity, -1, null, '0', ...(key === 'minTemporalVariance' ? [] : [256])]) {
+      assert.throws(() => evaluateFrames({ renderA: a, renderB: a, thresholds: { [key]: value } }), RangeError);
+    }
+  }
+  assert.throws(() => diffRatio(a, a, NaN), RangeError);
+  assert.throws(() => textBoxOverlaps([], Infinity), RangeError);
+});
+
 function frame(fill) {
   const data = new Uint8Array(W * H * 4);
   for (let y = 0; y < H; y += 1) {

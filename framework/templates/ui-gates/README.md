@@ -1,7 +1,7 @@
 ---
 title: Mẫu cổng render UI (Playwright + axe)
 kind: template
-updated: 2026-12-19
+updated: 2026-12-21
 ---
 
 # Mẫu cổng render UI
@@ -34,7 +34,7 @@ node scripts/verify-render.mjs http://localhost:3000/ http://localhost:3000/logi
 | `--tags …` | `wcag2a,wcag2aa,wcag21a,wcag21aa,wcag22aa`. Truyền cờ này thay toàn bộ bộ tag mặc định, không cộng thêm. |
 | `--strict` | Bật ở cổng phát hành để `UNMEASURED` chưa có ngoại lệ làm đỏ. |
 | `--exceptions <file.json>` | Đọc ngoại lệ hữu hạn cho các phép đo chưa thực hiện được. |
-| `--reference <thư mục>` | So ảnh cả trang (từng viewport và theme) với ảnh tham chiếu đã duyệt ở thư mục này, tên `<tệp>__<rộng>__<theme>.png` (`file:` lấy tên tệp, http(s) lấy đường dẫn URL). Thiếu ảnh là `UNMEASURED`; khác kích thước là `SIZE`; tỉ lệ điểm ảnh lệch quá ngưỡng là `DIFF`. Cần `frame-metrics.mjs` cạnh script. |
+| `--reference <thư mục>` | So ảnh cả trang (từng viewport và theme) với ảnh tham chiếu đã duyệt ở thư mục này, tên `<sha256>__<rộng>__<theme>.png`. Khóa băm dùng URL đầy đủ (kể cả cổng, query và fragment) hoặc đường dẫn tệp tương đối từ thư mục chạy kèm query và fragment. Giữ URL và thư mục chạy ổn định. Với ảnh theo tên cũ, tạo lại bằng `--update-reference` và duyệt ảnh trước khi dùng. Thiếu ảnh là `UNMEASURED`; khác kích thước là `SIZE`; tỉ lệ điểm ảnh lệch quá ngưỡng là `DIFF`. Cần `frame-metrics.mjs` cạnh script. |
 | `--update-reference` | Cùng `--reference`: ghi ảnh hiện tại làm ảnh tham chiếu (không so). Chỉ chạy khi chủ ý đổi giao diện; ảnh mới đi vào PR để người duyệt diff của ảnh. |
 | `--max-diff 0.001` | Tỉ lệ điểm ảnh lệch tối đa (0–1) cho `--reference`; một điểm ảnh lệch khi có kênh RGB chênh quá 8/255. |
 | `--frames` | Mặc định tắt. Chụp 4 khung của từng `canvas`/`video` nhìn thấy và đo tất định bằng [frame-metrics.mjs](frame-metrics.mjs) (chép tệp này cạnh `verify-render.mjs`). Xem mục "Đo canvas, video, 3D". |
@@ -117,20 +117,20 @@ chỉ áp dụng cho `UNMEASURED`. Mọi vi phạm axe, reflow hoặc tương ph
 ## Đo canvas, video, 3D (`frame-metrics.mjs`, UX-VISUAL-008)
 
 [frame-metrics.mjs](frame-metrics.mjs) là mô-đun thuần, tất định, không cần trình duyệt: nhận khung RGBA đã chụp và
-trả `PASS`/`FAIL`/`UNMEASURED` cùng số đo. Phép đo: `BLANK` (một màu chiếm gần hết khung), `FROZEN` (phương sai độ sáng theo
+trả `PASS`/`FAIL`/`UNMEASURED` cùng số đo. Phép đo: `BLANK` (một màu chiếm gần hết khung), `FROZEN` (phương sai của cả độ sáng và độ đục theo
 thời gian dưới ngưỡng khi cảnh phải chuyển động), `NONDETERMINISTIC` (hai lần dựng cùng đầu vào lệch quá ngưỡng; kèm băm
 sha256 của cảnh), `TEXT_OVERLAP` (hộp chữ chồng nhau). Thiếu đầu vào cho phép đo được yêu cầu, hoặc không đo gì, là
 `UNMEASURED`, không bao giờ `PASS`. Không có điểm thị giác do người hay agent chấm. Bài đỏ/xanh:
 `node --test tests_e2e/frame_metrics.test.mjs`.
 
 Cổng render nối vào mô-đun này qua cờ `--frames` (mặc định tắt, nên không đổi hành vi cũ): với mỗi `canvas`/`video` nhìn
-thấy, cổng chụp 4 khung cách nhau 150 ms bằng Chromium thật, thu nhỏ còn tối đa 128 px, cắt viền 2 px (phần tử ở toạ độ lẻ
-pixel lẹm sang phần tử kế bên), rồi chạy `evaluateFrames`. Dòng `FRAMES` đếm số phần tử đã đo. `BLANK` luôn được kiểm;
+thấy, cổng chụp 4 khung cách nhau 150 ms bằng Chromium thật, thu nhỏ còn tối đa 128 px, rồi chạy `evaluateFrames`. Dòng `FRAMES` đếm số phần tử đã đo. `BLANK` luôn được kiểm;
 `FROZEN` chỉ kiểm khi phần tử có thuộc tính `data-xt-motion` (cảnh phải chuyển động). `video` chưa có khung hình (`readyState
 < 2`) và phần tử vượt `--limit` báo `UNMEASURED`. Cổng chạy bước này trước bước tương phản vì bước tương phản để lại
-hover/focus (viền outline) có thể lấn vào vùng chụp. Ngoại lệ có `check: "frames"`. Chưa làm: diff ảnh tham chiếu cho web
-và ID yêu cầu 3D; chưa viết ID 3D trước khi fixture 3D thật chạy được. Giới hạn: ảnh chụp phần tử là ảnh đã dựng, nên
-cảnh WebGL tối quá thấp, hay video có nội dung tĩnh có chủ ý, cần khai ngoại lệ thay vì hạ ngưỡng.
+hover/focus (viền outline) có thể lấn vào vùng chụp. Ngoại lệ có `check: "frames"`. Canvas được đọc trực tiếp từ bitmap để loại nền CSS.
+Khi bitmap có kích thước bằng 0 hoặc bị trình duyệt chặn đọc, cổng báo `UNMEASURED`. Với WebGL, bộ đệm có thể bị xoá
+sau khi hiển thị. Dùng cảnh kiểm thử giữ bộ đệm để đo. Video dùng ảnh chụp phần tử, cắt viền 2 px khi đủ lớn.
+So ảnh cả trang dùng `--reference`. ID yêu cầu riêng cho 3D còn chờ ca kiểm thử thực tế.
 
 ## Bằng chứng native
 

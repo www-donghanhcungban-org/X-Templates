@@ -3206,3 +3206,17 @@
 - Chọn: Tách thành T-5784 chờ D-802, đóng T-5779 với phần đã làm (sổ giả định, vân tay eval_gate, điều kiện chạy eval, chốt T-5223)
 - Lý do (tiêu chí chất lượng cuối): Biến hiện có của paired_bench là commit đã đổi (replay), còn model/effort là cấu hình lúc chạy nên chỉ biểu diễn được cùng đường chạy thật đang khoá bởi D-802; khung rỗng là bề mặt mã không chức năng và không kiểm thử được đầu-cuối. Mở D-802 cần chạy model có phí mà phiên agent không đăng nhập được. Tách ra giữ nguyên yêu cầu, không khai khống
 - Đường lùi: Gộp T-5784 trở lại T-5779 và bỏ tick nếu chủ muốn
+
+### D-921 · 2026-12-21T15:00:07+00:00 · Duyệt PLAN-harden-2026-12-21 và đính chính D-919
+
+- Phương án: (1) Chạy lại phép đo ngay · (2) Sửa lỗi đo và gói CMS trước, kiểm ngoại tuyến
+- Chọn: Sửa lỗi đo và gói CMS trước, kiểm ngoại tuyến
+- Lý do (tiêu chí chất lượng cuối): Rà độc lập tái hiện điểm đạt sai. CLI chỉ kiểm chi phí trước mỗi lượt, lượt đang chạy có thể vượt mức. Không dùng ngưỡng này để cam kết trần tiền thật.
+- Đường lùi: Hoàn nguyên từng PR và giữ NO-GO nếu kiểm tra thất bại
+
+### D-922 · 2026-12-21T15:05:25+00:00 · T-5787 xử lý ba phụ thuộc beta do Astro ghim trong CMS
+
+- Phương án: (1) Ép về emnapi 1.x và get-tsconfig 4.x · (2) ADR-0175 giới hạn đúng ba bản ghim và các cạnh tiêu thụ đến 2027-01-21
+- Chọn: ADR-0175 giới hạn đúng ba bản ghim và các cạnh tiêu thụ đến 2027-01-21
+- Lý do (tiêu chí chất lượng cuối): Registry và lockfile xác nhận binding WASM 0.6.0 ghim hai gói emnapi 2.0.0-beta.3, Astro 7.5.1 ghim get-tsconfig 5.0.0-beta.7. Ép khác major trái hợp đồng. Kiểm khóa và cha qua test riêng.
+- Đường lùi: Bỏ ngoại lệ khi nâng được upstream dùng bản ổn định, chạy lại frozen install và build.

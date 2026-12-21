@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Cổng render thật (UX-A11Y-001, 013, 028, 029). Cách dùng và mã thoát: README cùng thư mục.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { createHash } from 'node:crypto';
+import { join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const HEIGHT = 800;
@@ -645,14 +646,17 @@ async function loadMetrics(flag) {
   }
 }
 
-// Tên tệp ảnh tham chiếu ổn định giữa các máy: `file:` chỉ lấy tên tệp (thư mục gốc đổi theo máy); http(s) lấy đường dẫn
-// của URL (không origin, không query, vì cổng và máy chủ đổi giữa các lần chạy).
+// Giữ query và fragment trong khóa, không đưa giá trị thô lên tên tệp.
+function referenceKey(target) {
+  const url = new URL(target);
+  const identity = url.protocol === 'file:'
+    ? ['file', relative(process.cwd(), fileURLToPath(url)).split(sep), url.search, url.hash]
+    : ['web', url.href];
+  return createHash('sha256').update(JSON.stringify(identity)).digest('hex');
+}
+
 function referenceFile(settings, scope) {
-  const url = new URL(scope.target);
-  const parts = url.pathname.split('/').filter(Boolean);
-  const path = (url.protocol === 'file:' ? parts.slice(-1) : parts).join('_');
-  const slug = (path || 'index').replace(/[^A-Za-z0-9._-]+/g, '-');
-  return join(settings.reference, `${slug}__${scope.width}__${scope.theme}.png`);
+  return join(settings.reference, `${referenceKey(scope.target)}__${scope.width}__${scope.theme}.png`);
 }
 
 // UX-VISUAL-008: so ảnh trang với ảnh tham chiếu đã duyệt (`--reference`). Chưa có ảnh tham chiếu là UNMEASURED, không tự
@@ -696,6 +700,22 @@ async function auditReference(page, settings, scope, results) {
 
 // UX-VISUAL-008: đo tất định canvas/video nhìn thấy (frame-metrics.mjs). Chụp vài khung của từng phần tử, không dùng điểm
 // do agent chấm. `data-xt-motion` trên phần tử: cảnh phải chuyển động (khung đứng yên là FROZEN). Chỉ chạy khi có `--frames`.
+function sampleCanvas(source, maxSide) {
+  if (!source.width || !source.height) return null;
+  const scale = Math.min(1, maxSide / Math.max(source.width, source.height));
+  const width = Math.max(1, Math.round(source.width * scale));
+  const height = Math.max(1, Math.round(source.height * scale));
+  const copy = Object.assign(document.createElement('canvas'), { width, height });
+  const ctx = copy.getContext('2d');
+  try {
+    ctx.drawImage(source, 0, 0, width, height);
+    return { width, height, data: Array.from(ctx.getImageData(0, 0, width, height).data) };
+  } catch (error) {
+    if (error.name === 'SecurityError') return null;
+    throw error;
+  }
+}
+
 async function auditFrames(page, scope, results, limit) {
   const metrics = await loadMetrics('--frames');
   const counts = tally();
@@ -719,11 +739,22 @@ async function auditFrames(page, scope, results, limit) {
           continue;
         }
         const expectMotion = await media.evaluate((el) => el.hasAttribute('data-xt-motion'));
+        const canvas = await media.evaluate((el) => el.tagName === 'CANVAS');
         const frames = [];
         for (let i = 0; i < FRAME_COUNT; i++) {
           if (i) await page.waitForTimeout(FRAME_GAP_MS);
+          if (canvas) {
+            const sample = await media.evaluate(sampleCanvas, FRAME_MAX_SIDE);
+            if (!sample) break;
+            frames.push({ ...sample, data: Uint8Array.from(sample.data) });
+            continue;
+          }
           const png = (await media.screenshot({ type: 'png' })).toString('base64');
           frames.push(await decodeFrame(decoder, png, FRAME_MAX_SIDE, 2));
+        }
+        if (frames.length !== FRAME_COUNT) {
+          recordUnknown(results, counts, where, 'không đọc được điểm ảnh canvas');
+          continue;
         }
         const verdict = metrics.evaluateFrames({ frames, expectMotion });
         counts.measured++;
@@ -787,6 +818,9 @@ async function auditPage(browser, AxeBuilder, settings, scope, results) {
 }
 
 async function run(settings, results) {
+  if (settings.reference && new Set(settings.targets.map(referenceKey)).size !== settings.targets.length) {
+    throw new Error('Hai trang trùng khóa ảnh tham chiếu');
+  }
   // Nạp sau khi kiểm cấu hình để lỗi thiếu phụ thuộc luôn báo UNMEASURED.
   const [{ chromium }, { default: AxeBuilder }] = await Promise.all([
     import('playwright'), import('@axe-core/playwright'),
