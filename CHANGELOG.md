@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- T-5778 (một phần) thêm `docs/ops/SKILL-ABLATION-PILOT.md`: số đo thật của lượt thử có/không skill (3 skill × 3 lượt × 2 nhánh, chi phí 1,67 USD): Δ +0,67 (`adr`, chủ yếu tuân thủ định dạng), +0,33 (`debug`, skill không được gọi ở cả 3 lượt có skill), +0,17 (`tdd`); kèm giới hạn đọc (n=3, giám khảo chưa hiệu chuẩn). Chỉ tài liệu của repo khung. **Dự án đích:** không phải làm gì.
+
 - T-5778 (một phần, D-919) thêm bộ ca ablation có/không skill thu nhỏ ở `tests/fixtures/evaluation/skill-ablation/` (3 skill `adr`, `debug`, `tdd`; mỗi ca có `prompt.md` và `graders/*.md`; `build_plugin.py` dựng plugin tạm) cùng `tests/test_skill_ablation_suite.py` kiểm cấu trúc (không gọi model). Chưa chạy: lệnh có trần `--max-cost-usd 5` ghi ở README của bộ ca, định dạng ca chưa kiểm bằng lần chạy thật. Chỉ repo khung. **Dự án đích:** không phải làm gì.
 
 - T-5777 đóng (D-918): `docs/ops/REVIEWER-EVAL.md` ghi trạng thái đúng (số công bố là lượt 13 ca, Recall 5/7 và Noise 2/6 kèm khoảng Wilson, không dùng làm mục tiêu hay xếp hạng), thêm lượt thử thiết kế rà vùng mã trước bản sửa (không khả thi: vùng phải chứa hunk; audit tĩnh một vùng cho phát hiện không tái hiện được ở mã hiện tại) và sổ chi phí cận trên cho lượt subagent (cộng dồn đợt 2 khoảng 29,3 USD trên trần 50 USD). Chỉ tài liệu của repo khung. **Dự án đích:** không phải làm gì.
