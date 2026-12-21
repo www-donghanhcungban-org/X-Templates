@@ -10,6 +10,7 @@ import { promisify } from 'node:util';
 
 const execute = promisify(execFile);
 const template = fileURLToPath(new URL('../framework/templates/ui-gates/verify-render.mjs', import.meta.url));
+const frameMetrics = fileURLToPath(new URL('../framework/templates/ui-gates/frame-metrics.mjs', import.meta.url));
 const nodeModules = fileURLToPath(new URL('./verify-render-deps/node_modules', import.meta.url));
 const SAMPLE_IMAGE = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 const STATES = ['default', 'hover', 'focus'];
@@ -45,6 +46,7 @@ async function fixture(t, html) {
   const script = join(root, 'verify-render.mjs');
   const sample = 'sample #1.html';
   await copyFile(template, script);
+  await copyFile(frameMetrics, join(root, 'frame-metrics.mjs'));
   await symlink(nodeModules, join(root, 'node_modules'), 'junction');
   await writeFile(join(root, sample), html);
   const target = pathToFileURL(join(root, sample)).href;
@@ -840,4 +842,46 @@ test('a closed shadow root cannot be measured: reported not_measured, never a pa
   assert.match(result.stdout, /^REFLOW .*viewport=320x800 .*shadow_closed_not_measured=1$/m);
   assert.match(result.stdout, /^UNMEASURED .*check=reflow element="shadow\[closed\]" — not_measured/m);
   assert.doesNotMatch(result.stdout, /^✓/m);
+});
+
+const CANVAS_STYLE = '<style>#cv { display:block; width:240px; height:120px; }</style>';
+
+test('--frames: a blank canvas is a violation, a painted canvas passes (UX-VISUAL-008)', async (t) => {
+  const blank = await fixture(t, page({ markup: `${CANVAS_STYLE}<canvas id="cv" width="240" height="120" aria-label="chart"></canvas>` }));
+  const red = await blank.run(['--frames', '--widths', '320']);
+  status(red, 1);
+  assert.match(red.stdout, /^✗ .*check=frames element="#cv" — BLANK:/m);
+  const paint = '<script>const c=document.getElementById("cv").getContext("2d");for(let x=0;x<240;x+=8){c.fillStyle=`hsl(${x*1.5},80%,50%)`;c.fillRect(x,0,8,120);}</script>';
+  const painted = await fixture(t, page({ markup: `${CANVAS_STYLE}<canvas id="cv" width="240" height="120" aria-label="chart"></canvas>${paint}` }));
+  const green = await painted.run(['--frames', '--widths', '320']);
+  status(green, 0);
+  assert.match(green.stdout, /^FRAMES .*viewport=1280x800 .*measured=1 unmeasured=0 exempted=0$/m);
+  assert.match(green.stdout, /^FRAMES .*viewport=320x800 .*measured=1 unmeasured=0 exempted=0$/m);
+});
+
+test('--frames: data-xt-motion needs real motion, a frozen painted canvas is FROZEN', async (t) => {
+  const canvas = '<canvas id="cv" width="240" height="120" data-xt-motion aria-label="scene"></canvas>';
+  const base = 'const c=document.getElementById("cv").getContext("2d");';
+  const frozen = `<script>${base}c.fillStyle="#18a";c.fillRect(0,0,240,120);c.fillStyle="#fc3";c.fillRect(20,20,60,60);</script>`;
+  const stuck = await fixture(t, page({ markup: `${CANVAS_STYLE}${canvas}${frozen}` }));
+  const red = await stuck.run(['--frames', '--widths', '320']);
+  status(red, 1);
+  assert.match(red.stdout, /^✗ .*check=frames element="#cv" — FROZEN:/m);
+  const moving = `<script>${base}let n=0;(function tick(){n++;c.fillStyle="#18a";c.fillRect(0,0,240,120);c.fillStyle="#fc3";c.fillRect((n*9)%180,30,60,60);requestAnimationFrame(tick);})();</script>`;
+  const alive = await fixture(t, page({ markup: `${CANVAS_STYLE}${canvas}${moving}` }));
+  status(await alive.run(['--frames', '--widths', '320']), 0);
+});
+
+test('--frames is opt-in: without it a blank canvas does not change the result', async (t) => {
+  const blank = await fixture(t, page({ markup: `${CANVAS_STYLE}<canvas id="cv" width="240" height="120" aria-label="chart"></canvas>` }));
+  const result = await blank.run(['--widths', '320']);
+  status(result, 0);
+  assert.doesNotMatch(result.stdout, /^FRAMES /m);
+});
+
+test('--frames: a video without frames is UNMEASURED, strict fails until exempted', async (t) => {
+  const video = await fixture(t, page({ markup: '<video id="v" width="240" height="120" aria-label="clip"></video>' }));
+  const result = await video.run(['--frames', '--strict', '--widths', '320']);
+  status(result, 1);
+  assert.match(result.stdout, /^UNMEASURED .*check=frames element="#v" — video chưa có khung hình/m);
 });

@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- T-5781 (tiếp) cổng `framework/templates/ui-gates/verify-render.mjs` có cờ `--frames` (mặc định tắt, không đổi hành vi cũ): chụp 4 khung của từng `canvas`/`video` nhìn thấy bằng Chromium thật rồi đo bằng `frame-metrics.mjs` (`BLANK` luôn kiểm; `FROZEN` khi phần tử có `data-xt-motion`; `video` chưa có khung hình hoặc vượt `--limit` là `UNMEASURED`); ngoại lệ nhận thêm `check: "frames"`; bước đo khung chạy trước bước tương phản vì hover/focus của bước tương phản lấn vào vùng chụp. 4 ca e2e mới ở `tests_e2e/verify_render.test.mjs`. Còn lại của T-5781: diff ảnh tham chiếu cho web, ID yêu cầu 3D. **Dự án đích đã chép `verify-render.mjs`:** chép thêm `frame-metrics.mjs` cạnh nó nếu muốn dùng `--frames`; không dùng cờ thì không phải làm gì.
+
 - AUD-CODE-097/098 sửa `scripts/xt_eng/paired_bench.py` (chỉ repo khung, đường chạy thật còn khoá D-802): thiếu `wall_s` ở một lượt thì kết luận là "chưa đủ dữ kiện" thay vì "đạt"; mục usage có prompt vượt `long_over` chỉ tính dải giá long khi khai `single_message: true`, không thì `unknown`. **Dự án đích:** không phải làm gì.
 
 - T-5781 (một phần) thêm `framework/templates/ui-gates/frame-metrics.mjs`: phép đo tất định cho canvas/video/3D trên khung RGBA (canvas một màu, cảnh đứng yên, hai lần dựng lệch, hộp chữ chồng nhau; thiếu đầu vào thì `UNMEASURED`, không xanh giả) kèm bài đỏ/xanh `tests_e2e/frame_metrics.test.mjs` chạy ở workflow `pack-web-api`. Chưa nối vào `verify-render.mjs`, chưa có diff ảnh tham chiếu cho web. **Dự án đích:** không phải làm gì.
