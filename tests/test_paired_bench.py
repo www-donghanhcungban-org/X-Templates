@@ -15,6 +15,7 @@ import tempfile
 import threading
 import unittest
 from collections.abc import Callable, Sequence
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -268,7 +269,7 @@ class TestManifest(Fixture):
 
 
 class TestCost(Fixture):
-    def cost(self, usage: object) -> tuple[float | None, dict[str, float | None]]:
+    def cost(self, usage: object) -> tuple[Fraction | None, dict[str, Fraction | None]]:
         return pb.run_cost({"usage": usage}, self.prices)
 
     def test_priced_by_kind_and_band(self) -> None:
@@ -324,10 +325,19 @@ class TestCost(Fixture):
         odd = ci.Prices("s", "2026-12-11", {"m": {"std": "x"}})
         self.assertIsNone(pb.band_row("m", {}, odd))
 
+    def test_exact_cost_survives_a_product_outside_float_range(self) -> None:
+        data = {
+            "tokens": {"in": 10**300, "out": 0},
+            "price": {"usd_per_mtok_in": 1e20, "usd_per_mtok_out": 0, "source": "s", "as_of": "2026-12-11"},
+        }
+        exact = pb.xt_flow._cost_usd_exact(data)
+        self.assertEqual(exact, 10**314)
+        self.assertEqual(pb.xt_flow._cost_usd(data), float("inf"))
+
 
 class TestBudget(Fixture):
     def test_warn_70_90_and_stop_at_cap(self) -> None:
-        led = pb.account(self.m, self.rows(lambda s: result(s, 10.0)), self.prices, T0)
+        led = pb.account(self.m, self.rows(lambda s: result(s, 10.0))[:15], self.prices, T0)
         self.assertEqual([(w["level"], w["run"]) for w in led.warnings], [(0.7, "R-011"), (0.9, "R-014")])
         self.assertEqual(led.stop, {"code": "cap", "run": "R-016", "reason": "chạm trần 150 USD"})
         self.assertAlmostEqual(led.spent, 150.0)
@@ -343,15 +353,14 @@ class TestBudget(Fixture):
             late = T0 + datetime.timedelta(days=7 if s["run"] == "R-003" else 0)
             return result(s, 0.1, started=late.isoformat())
 
-        led = pb.account(self.m, self.rows(f), self.prices, T0)
+        led = pb.account(self.m, self.rows(f)[:3], self.prices, T0)
         self.assertEqual(led.stop, {"code": "expired", "run": "R-003", "reason": "hết hạn 7 ngày"})
-        self.assertEqual(led.rows[2]["status"], "not_run")
+        self.assertEqual(led.rows[2]["status"], "done")
+        self.assertEqual(led.after_stop, ["R-003"])
 
     def test_unknown_usage_stops_new_runs(self) -> None:
-        led = pb.account(
-            self.m, self.rows(lambda s: result(s, 1.0, usage=None if s["run"] == "R-002" else [])), self.prices, T0
-        )
-        self.assertEqual(led.unknown, ["R-001", "R-002"][:1])
+        led = pb.account(self.m, [result(self.m["schedule"][0], 1.0, usage=[])], self.prices, T0)
+        self.assertEqual(led.unknown, ["R-001"])
         self.assertEqual(led.stop and led.stop["code"], "unknown_usage")
         rep = pb.build_report(self.m, led)
         self.assertFalse(rep["budget"]["spent_complete"])
@@ -392,6 +401,7 @@ def stats(**over: Any) -> Doc:
         "completed": 8,
         "usd": 80.0,
         "usd_per_completed": 10.0,
+        "gate_n": 8,
         "first_green_rate": 1.0,
         "critical": 0,
         "p90_wall_s": 100.0,
@@ -426,8 +436,8 @@ class TestVerdict(Fixture):
             (stats(), stats(usd=None), 8, (0.4, 0.6), pb.NO_DATA, "unknown"),
             (stats(usd_per_completed=None), cheap, 8, (0.4, 0.6), pb.NO_DATA, "mẫu số 0"),
             (stats(), stats(usd_per_completed=None), 8, (0.4, 0.6), pb.NO_DATA, "mẫu số 0"),
-            (stats(first_green_rate=None), cheap, 8, (0.4, 0.6), pb.NO_DATA, "Gate"),
-            (stats(), stats(first_green_rate=None), 8, (0.4, 0.6), pb.NO_DATA, "Gate"),
+            (stats(gate_n=1), cheap, 8, (0.4, 0.6), pb.NO_DATA, "Gate"),
+            (stats(), cheap | {"gate_n": 1}, 8, (0.4, 0.6), pb.NO_DATA, "Gate"),
             (stats(critical=None), cheap, 8, (0.4, 0.6), pb.NO_DATA, "critical"),
             (stats(), stats(critical=None), 8, (0.4, 0.6), pb.NO_DATA, "critical"),
         ]
@@ -509,6 +519,22 @@ class TestCli(Fixture):
         self.assertEqual(code, 2)
         self.assertIn("bảng giá", err)
 
+    def test_report_doc_and_check_refuse_repricing(self) -> None:
+        manifest = self.write_manifest()
+        results = self.all_results()
+        saved = self.tmp / "report.md"
+        tail = ["--manifest", str(manifest), "--results", str(results)]
+        prefix = ["--prices", str(self.prices_path)]
+        self.assertEqual(call([*prefix, "doc", *tail, "--out", str(saved)])[0], 0)
+        before = saved.read_text(encoding="utf-8")
+        prices = json.loads(self.prices_path.read_text(encoding="utf-8"))
+        prices["prices"]["models"]["m-std"]["std"][0] = 8
+        self.prices_path.write_text(json.dumps(prices), encoding="utf-8")
+        self.assertEqual(call([*prefix, "report", *tail])[0], 2)
+        self.assertEqual(call([*prefix, "doc", *tail, "--out", str(saved)])[0], 2)
+        self.assertEqual(saved.read_text(encoding="utf-8"), before)
+        self.assertEqual(call([*prefix, "check", str(saved), *tail])[0], 1)
+
     def test_dry_run_simulates_without_approval(self) -> None:
         code, out, _ = self.run_cli(
             "--manifest", str(self.write_manifest()), "--results", str(self.all_results()), "--dry-run"
@@ -517,6 +543,57 @@ class TestCli(Fixture):
         self.assertIn("MÔ PHỎNG", out)
         self.assertIn("dòng kết quả hỏng: 2", out)
         self.assertNotIn(CANARY, out)
+
+    def test_damaged_results_block_complete_cost_and_quality(self) -> None:
+        manifest = self.write_manifest()
+        full = self.rows(lambda s: result(s, 1 if s["arm"] == "A" else 0.4))
+        results = write_results(self.tmp, full)
+        tail = ["--manifest", str(manifest), "--results", str(results)]
+        prefix = ["--prices", str(self.prices_path)]
+        control = call([*prefix, "report", *tail])
+        self.assertEqual(control[0], 0)
+        baseline = json.loads(control[1].split("```json\n")[1].split("```")[0])
+        self.assertIn(pb.PASS, [v["verdict"] for v in baseline["variants"]])
+        for rows in (full[:1], full):
+            write_results(self.tmp, rows, '{"run":"R-')
+            code, out, _ = call([*prefix, "report", *tail])
+            self.assertEqual(code, 0)
+            rep = json.loads(out.split("```json\n")[1].split("```")[0])
+            self.assertEqual(rep["bad_lines"], 1)
+            self.assertFalse(rep["budget"]["spent_complete"])
+            known = sum(1 if s["arm"] == "A" else 0.4 for s in self.m["schedule"][: len(rows)])
+            self.assertAlmostEqual(rep["budget"]["spent_usd"], known)
+            self.assertTrue(all(v["verdict"] == pb.NO_DATA for v in rep["variants"]))
+            self.assertIn("cận dưới", out)
+        code, _, err = self.run_cli(*tail, "--approval", str(self.write_approval()))
+        self.assertEqual(code, 2)
+        self.assertIn("dòng kết quả hỏng", err)
+
+    def test_unreadable_supplied_results_fail_closed(self) -> None:
+        manifest = self.write_manifest()
+        invalid = self.tmp / "invalid.jsonl"
+        invalid.write_bytes(b"\xff")
+        saved = self.tmp / "report.md"
+        prefix = ["--prices", str(self.prices_path)]
+        self.assertEqual(call([*prefix, "doc", "--manifest", str(manifest), "--out", str(saved)])[0], 0)
+        before = saved.read_bytes()
+        for path in (self.tmp / "missing.jsonl", self.tmp, invalid):
+            tail = ["--manifest", str(manifest), "--results", str(path)]
+            cases = (
+                ("run", [*tail, "--dry-run"], 2),
+                ("report", tail, 2),
+                ("doc", [*tail, "--out", str(saved)], 2),
+                ("check", [str(saved), *tail], 1),
+            )
+            for command, args, expected in cases:
+                with self.subTest(command=command, path=path.name):
+                    code, out, err = call([*prefix, command, *args], now=T0)
+                    self.assertEqual(code, expected)
+                    self.assertEqual(out, "")
+                    self.assertIn("không đọc được tệp kết quả", err)
+                    self.assertNotIn(str(path), err)
+        self.assertEqual(saved.read_bytes(), before)
+        self.assertEqual(call([*prefix, "doc", "--results", str(invalid)])[0], 2)
 
     def test_real_run_refused_until_d802(self) -> None:
         man = str(self.write_manifest())
@@ -590,7 +667,8 @@ class TestCli(Fixture):
 
     def test_loaders(self) -> None:
         self.assertEqual(pb.load_results(None), ([], 0))
-        self.assertEqual(pb.load_results(self.tmp / "khong.jsonl"), ([], 0))
+        with self.assertRaises(FileNotFoundError):
+            pb.load_results(self.tmp / "khong.jsonl")
         self.assertIsNone(pb.load_json(None))
         lst = self.tmp / "list.json"
         lst.write_text("[1]", encoding="utf-8")
@@ -627,6 +705,22 @@ class TestPilotD811(Fixture):
         over = dict(self.m, budget={"cap_usd": 150.0, "days": 7})
         self.assertTrue(any("vượt 50 USD" in e for e in pb.manifest_errors(over)))
         self.assertEqual(pb.manifest_errors(self.m), [])
+
+    def test_decimal_costs_stop_exactly_at_cap(self) -> None:
+        rows = [result(s, usd) for s, usd in zip(self.m["schedule"], [14.11, 17.99, 17.90])]
+        led = pb.account(self.m, rows, self.prices, T0)
+        self.assertEqual(led.stop and led.stop["code"], "cap")
+        self.assertEqual(led.rows[-1]["status"], "not_run")
+
+    def test_already_completed_run_is_counted_after_stop(self) -> None:
+        rows = [result(s, usd) for s, usd in zip(self.m["schedule"], [20, 20, 10, 1], strict=True)]
+        rep = pb.build_report(self.m, pb.account(self.m, rows, self.prices, T0))
+        self.assertEqual(rep["budget"]["stop"]["code"], "cap")
+        self.assertEqual(rep["budget"]["spent_usd"], 51)
+        self.assertFalse(rep["budget"]["spent_complete"])
+        self.assertEqual(rep["budget"]["after_stop_runs"], [rows[-1]["run"]])
+        self.assertEqual(rep["runs"]["done"], 4)
+        self.assertIn("1 kết quả sau điểm dừng", pb.render_report(rep))
 
     def test_never_concludes_below_min_pairs(self) -> None:
         v = {"key": "context", "available": True, "reason": ""}

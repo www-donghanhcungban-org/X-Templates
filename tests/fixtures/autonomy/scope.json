@@ -1481,6 +1481,26 @@
     "AUD-TEST-1069",
     "AUD-DOC-361"
    ]
+  },
+  {
+   "reason": "Đo bitmap và nhận dạng DOM cần Chromium. Kiểm trực tiếp bằng tests_e2e/verify_render.test.mjs.",
+   "ids": ["AUD-A11Y-016", "AUD-A11Y-017", "AUD-A11Y-018", "AUD-A11Y-019"]
+  },
+  {
+   "reason": "Đồng thời, lỗi ghi tệp và số liệu triển khai do tests.test_flow.SliceHistoryTest kiểm trên kho tạm.",
+   "ids": ["AUD-DATA-019", "AUD-DATA-020", "AUD-DATA-024"]
+  },
+  {
+   "reason": "Hạch toán, bảng giá và chất lượng cặp do tests.test_paired_bench kiểm. Nhãn reviewer và lý do miễn được đối chiếu tại docs/ops/REVIEWER-EVAL.md và BLUEPRINT.md.",
+   "ids": ["AUD-DATA-021", "AUD-DATA-022", "AUD-DATA-023", "AUD-DATA-025", "AUD-TEST-1070", "AUD-TEST-1071", "AUD-DOC-363"]
+  },
+  {
+   "reason": "Trạng thái cài gói và API lịch thiết kế cần hệ thống tệp dự án, kiểm bằng tests.test_install_pack và tests.test_app_plan.",
+   "ids": ["AUD-HAR-1068", "AUD-HAR-1069", "AUD-HAR-1070", "AUD-XFEAT-063"]
+  },
+  {
+   "reason": "Truyền argv qua Bash và xargs cần chạy test-shard thật. tests.test_ci_shard kiểm có và không trọng số. Corpus ci_log chỉ phân loại nhật ký CI.",
+   "ids": ["AUD-CI-053", "AUD-CI-055"]
   }
  ]
 }

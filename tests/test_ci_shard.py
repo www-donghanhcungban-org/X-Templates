@@ -168,15 +168,15 @@ class ShardCliTest(unittest.TestCase):
         return rc, out.getvalue(), err.getvalue()
 
     def test_plan_prints_shard(self):
-        self.f.write_text('{"a": 5, "b": 1, "c": 1, "old": 7}', encoding="utf-8")
+        self.f.write_text('{" a": 5, "b": 1, "c": 1, "old": 7}', encoding="utf-8")
         got = []
         for i in (1, 2):
             rc, out, err = self.run_xt("c\nb\n\n a\nnew\n", "test-shard-plan", str(i), "2", "--weights", str(self.f))
             self.assertEqual(rc, 0, err)
             self.assertIn(f"[test-shard] {i}/2:", err)
             self.assertIn("1 id không có trong", err)
-            got.append(out.split())
-        self.assertEqual(got, [["a"], ["new", "b", "c"]])  # new lấy trung vị 3.0, chạy trước b/c (1.0)
+            got.append(out.splitlines())
+        self.assertEqual(got, [[" a"], ["new", "b", "c"]])  # new lấy trung vị 3.0, chạy trước b/c (1.0)
 
     def test_plan_empty_shard_prints_nothing(self):
         rc, out, _ = self.run_xt("a\n", "test-shard-plan", "2", "2", "--weights", str(self.f))
@@ -321,7 +321,7 @@ class DevTaskProject(unittest.TestCase):
         )
 
     def ran(self) -> List[str]:
-        got = [p.read_text(encoding="utf-8").strip() for p in self.out.glob("ran.*")]
+        got = [p.read_text(encoding="utf-8").removesuffix("\n") for p in self.out.glob("ran.*")]
         for p in self.out.glob("ran.*"):
             p.unlink()
         return sorted(got)
@@ -383,6 +383,18 @@ class DevTaskWeightedPartitionPart2Test(WeightedPartitionPart, DevTaskProject):
 
 class DevTaskWeightedShardTest(DevTaskProject):
     """`dev-task.sh test-shard`/`test-weights` với khoá `test_weights` (lệnh giả, id a..e)."""
+
+    def test_literal_ids(self) -> None:
+        ids = [" alpha room", "alpha room ", "beta 'room", 'gamma "room', "x\u2028y"]
+        (self.tmp / "ids.txt").write_text("\n".join(ids) + "\n")
+        self.yaml(test_weights=None)
+        self.assertEqual(self.run_dt("test-shard", "1", "1").returncode, 0)
+        self.assertEqual(self.ran(), ids)
+        self.w.write_text("{}")
+        self.yaml()
+        self.assertEqual(self.run_dt("test-shard", "1", "1").returncode, 0)
+        self.assertEqual(self.ran(), ids)
+        self.assertTrue(all(xt_shard.shard_plan(["a", "b"], {"a": 0, "b": 0}, 2)))
 
     def test_partition_case_parts_cover_table(self):
         parts = sorted(c.PART for c in WeightedPartitionPart.__subclasses__())

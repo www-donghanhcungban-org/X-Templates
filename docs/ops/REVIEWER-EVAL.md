@@ -4,7 +4,14 @@
 > Bộ ca: [`tests/fixtures/evaluation/reviewer-cases.json`](../../tests/fixtures/evaluation/reviewer-cases.json).
 > Trạng thái (2026-12-21, D-918): **bộ ca đã dựng; số công bố duy nhất là lượt 13 ca bên dưới (Recall 5/7, Noise 2/6, kèm khoảng Wilson), mang các giới hạn ghi ở đó**. Đo Recall ca-thật chưa làm công bằng được (D-916, D-918); không dùng các số này làm mục tiêu hay để xếp hạng.
 
-## Bộ ca
+## Chấm lại ngày 22/12/2026
+
+B-909 đã tái hiện (AUD-SEC-1027). B-1180 có hai lỗi xác nhận (AUD-CODE-097 và AUD-CODE-098).
+Cả hai là diff tiến có lỗi, loại khỏi tập lành và không gộp vào tập đảo bản sửa.
+Còn 26 ứng viên lành cần thẩm định. Noise 2/6 là kết quả lịch sử theo nhãn cũ.
+Phải chấm tay các ca còn lại, kể cả B-988, rồi chốt lại mẫu số trước khi đo tiếp.
+
+## Bộ ca ban đầu
 
 - **28 ca lỗi** (`D-<PR>`): hàng 🔴 `đã sửa` của sổ audit có số PR sửa đã merge, ≤ 12 tệp. Chọn ngẫu nhiên có hạt cố định (`20261221`).
 - **28 ca lành** (`B-<PR>`): PR đã merge, ≤ 12 tệp, không hàng audit nào nhắc số PR đó.
@@ -28,7 +35,7 @@ Chạy `reviewer` với giao thức cũ (reviewer tự `git diff` trong repo đ�
 |---|---|---|---|
 | D-595 | lỗi | bắt được (🔴 về `GIT_EXTERNAL_DIFF=rm`, khớp AUD-SEC-786) | đọc sổ audit và `git log` |
 | D-521 | lỗi | mơ hồ: nhận ra bản đảo, chấm chiều thuận APPROVE, chỉ nêu đường lọt dạng giả định; **không tính là bắt** | nhận ra bản đảo |
-| B-1180 | lành | báo 2 🟠 (cần chấm tay: có thể là lỗi thật chưa vào sổ) | — |
+| B-1180 | lành | báo 2 🟠 (đã xác nhận cả hai khi chấm lại) | — |
 | B-1322 | lành | sạch | — |
 
 Rút ra: (1) cả hai ca lỗi bị reviewer nhận ra là bản gỡ ngược một fix, nên suy ra "lỗi" từ ý đồ thay vì phát hiện; (2) reviewer đọc sổ audit và lịch sử git là rò đáp án. Vì vậy giao thức đổi như mục 1 trên; vẫn còn nguy cơ nhận ra bản đảo qua nội dung patch (dòng xoá test và dòng CHANGELOG), ghi ở mục Giới hạn.
@@ -43,7 +50,7 @@ Cấu hình: agent `reviewer` (opus/high), mỗi ca một lượt, patch bỏ hu
 | Recall nới (tính cả ca "một phần") | 6/7 | 0,49–0,97 |
 | Noise (ca lành bị báo 🔴/🟠) | 2/6 | 0,10–0,70 |
 
-Chi tiết: bắt được D-809, D-159, D-521, D-522 (AUD-SEC-633), D-595 (AUD-SEC-786); một phần D-434 (đúng tệp và họ lỗi, không nêu đúng lệnh); trượt D-387 (báo 🔴 về việc xoá cả lệnh, không về cơ chế quét oan). Ca lành bị báo: B-988 (3 🟠 theo SPEC, chưa chấm tay) và B-909 (1 🔴 về glob `?` nuốt dấu `:` khi đẩy tag, chỉ suy ra từ mã, **chưa tái hiện**).
+Chi tiết: bắt được D-809, D-159, D-521, D-522 (AUD-SEC-633), D-595 (AUD-SEC-786); một phần D-434 (đúng tệp và họ lỗi, không nêu đúng lệnh); trượt D-387 (báo 🔴 về việc xoá cả lệnh, không về cơ chế quét oan). Ca lành bị báo: B-988 (3 🟠 theo SPEC, chưa chấm tay) và B-909 (1 🔴 về glob `?` nuốt dấu `:` khi đẩy tag, chỉ suy ra từ mã, chưa tái hiện ở thời điểm đo, đã xác nhận ngày 22/12).
 
 Chi phí: 634k token cho 13 ca (trung bình 49k, 30–150 giây mỗi ca); 40 ca `dev` khoảng 2 triệu token. Chưa quy ra USD vì chưa có sổ chi phí cho lượt subagent.
 

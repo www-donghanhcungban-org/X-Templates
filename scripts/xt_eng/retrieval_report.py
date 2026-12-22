@@ -5,7 +5,7 @@ Chạy bộ truy xuất thật (`xt_context`: index theo băm, exact + BM25, đ�
 24 task (đọc blob qua git, không checkout) ở ba budget, hai nhánh:
 - `B1` = exact cho định danh có dạng mã + lexical BM25 trên spec/Gate/đường dẫn, đóng gói theo budget.
 - `B2` = B1 + `files:`/đường dẫn đổi/tệp test của task xếp trước.
-Chấm bằng đúng bộ chấm của baseline (`retrieval_eval.score_task`, `cell`): recall-any/full, precision byte, đủ block; thêm độ
+Chấm bằng đúng bộ chấm của baseline (`retrieval_core.score_task`, `cell`): recall-any/full, precision byte, đủ block; thêm độ
 chính xác nguồn (block `full` trả về có sha256 khớp nhãn), trạng thái pack, thời gian nguội/ấm, chi phí cập nhật, kích thước
 index. Tệp `offline.json` (số tất định, kèm khối `timing` phụ thuộc máy) và `docs/ops/XCE-OFFLINE.md` do máy sinh từ nó.
 
@@ -34,7 +34,7 @@ from xt_context import index as ix
 from xt_context import pack
 from xt_eng import import_graph as ig
 from xt_eng import paired_bench as pb
-from xt_eng import retrieval_eval as ev
+from xt_eng import retrieval_core as ev
 
 Doc = dict[str, Any]
 SCHEMA: Final = 1

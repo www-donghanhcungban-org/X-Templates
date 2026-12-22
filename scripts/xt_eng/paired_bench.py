@@ -8,7 +8,7 @@ Lát này chỉ DỰNG bộ chạy: không gọi host, API hay mạng. Chạy th
    chọn tất định bằng sha256(seed, mã task). Một biến pilot (T-5505 context; T-5504, T-5506, T-5507 cần quyết định mới)
    một cặp A/B mỗi task, một lượt, thứ tự đối cân (AB rồi BA xen kẽ). Dưới 6 cặp thì kết luận luôn là chưa đủ dữ kiện. Giữ: commit phát lại (cha của commit đánh `[x]`), sha256 Gate, harness (SHA checkout), quyền, phiên bản host,
    bảng giá (nguồn, ngày, sha256), chế độ cache.
-2. Bộ đếm ngân sách: USD theo bảng giá của repo (`xt_cost_ingest.load_prices` + `xt_flow._cost_usd`, không bộ đo thứ hai),
+2. Bộ đếm ngân sách: USD theo bảng giá của repo (`xt_cost_ingest.load_prices` + `xt_flow._cost_usd_exact`),
    cảnh báo 70 % và 90 %, dừng nhận lượt mới tại trần 50 USD, 7 ngày, hay khi một lượt thiếu usage (`unknown`, không ước
    lượng).
 3. Report tái lập: số từng lượt, USD/task hoàn thành và Gate xanh lần đầu theo nhánh (khoảng Wilson 95 %), rework, CI
@@ -27,6 +27,7 @@ import re
 import sys
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
+from fractions import Fraction
 from pathlib import Path
 from typing import Any, Final
 
@@ -305,7 +306,7 @@ def band_row(model: object, tokens: dict[str, int], prices: ci.Prices, single: b
     return row if isinstance(row, dict) else None
 
 
-def entry_cost(u: object, prices: ci.Prices) -> float | None:
+def entry_cost(u: object, prices: ci.Prices) -> Fraction | None:
     """USD của một mục usage; model ngoài bảng, fast mode, khoá token lạ hay thiếu `in`/`out` → None (`unknown`)."""
     if not isinstance(u, dict) or u.get("standard") is False or not isinstance(u.get("tokens"), dict):
         return None
@@ -314,20 +315,20 @@ def entry_cost(u: object, prices: ci.Prices) -> float | None:
     if row is None or len(tokens) != len(u["tokens"]):
         return None
     price = {ci.PRICE_KEYS[k]: v for k, v in row.items()} | {"source": prices.source, "as_of": prices.as_of}
-    return xt_flow._cost_usd({"tokens": tokens, "price": price})
+    return xt_flow._cost_usd_exact({"tokens": tokens, "price": price})
 
 
-def run_cost(result: Doc, prices: ci.Prices) -> tuple[float | None, dict[str, float | None]]:
+def run_cost(result: Doc, prices: ci.Prices) -> tuple[Fraction | None, dict[str, Fraction | None]]:
     """(tổng, theo loại task/rework/ci_triage/audit); thiếu usage hay một mục không định giá được → tổng None."""
     usage = result.get("usage")
     if not isinstance(usage, list) or not usage:
         return None, {}
-    by: dict[str, float | None] = {}
+    by: dict[str, Fraction | None] = {}
     for u in usage:
         kind = str(u["kind"]) if isinstance(u, dict) and u.get("kind") in KINDS else "task"
-        usd, prev = entry_cost(u, prices), by.get(kind, 0.0)
+        usd, prev = entry_cost(u, prices), by.get(kind, Fraction())
         by[kind] = None if usd is None or prev is None else prev + usd
-    total = None if any(v is None for v in by.values()) else sum(v for v in by.values() if v is not None)
+    total = None if any(v is None for v in by.values()) else sum((v for v in by.values() if v is not None), Fraction())
     return total, by
 
 
@@ -347,14 +348,20 @@ def _round(v: float | None) -> float | None:
     return None if v is None else round(v, 4)
 
 
+def _report_usd(usd: Fraction | None) -> float | None:
+    """Làm tròn nửa về số chẵn ở 4 chữ số thập phân, chỉ để hiển thị."""
+    return None if usd is None else xt_flow._usd_float(round(usd, 4))
+
+
 @dataclass
 class Ledger:
     """Bộ đếm ngân sách khi chạy: tổng USD đã tính, lượt thiếu usage, mốc cảnh báo, lý do dừng."""
 
-    cap: float
+    cap: Fraction
     limit: datetime.timedelta
-    spent: float = 0.0
+    spent: Fraction = field(default_factory=Fraction)
     unknown: list[str] = field(default_factory=list)
+    after_stop: list[str] = field(default_factory=list)
     warnings: list[Doc] = field(default_factory=list)
     stop: Doc | None = None
     rows: list[Doc] = field(default_factory=list)
@@ -365,7 +372,7 @@ class Ledger:
             why = f"lượt {self.unknown[0]} thiếu usage hay không định giá được: không đếm được chi phí"
             return {"code": "unknown_usage", "run": run, "reason": why}
         if self.spent >= self.cap:
-            return {"code": "cap", "run": run, "reason": f"chạm trần {self.cap:g} USD"}
+            return {"code": "cap", "run": run, "reason": f"chạm trần {float(self.cap):g} USD"}
         if when - start >= self.limit:
             return {"code": "expired", "run": run, "reason": f"hết hạn {self.limit.days} ngày"}
         return None
@@ -377,15 +384,15 @@ class Ledger:
         else:
             before, self.spent = self.spent, self.spent + usd
             for w in WARN:
-                if before < w * self.cap <= self.spent:
-                    self.warnings.append({"level": w, "run": s["run"], "spent_usd": round(self.spent, 4)})
+                if before < Fraction(str(w)) * self.cap <= self.spent:
+                    self.warnings.append({"level": w, "run": s["run"], "spent_usd": _report_usd(self.spent)})
         cache = r.get("cache_start") if r.get("cache_start") in ("cold", "warm") else "unknown"
         self.rows.append(
             s
             | {
                 "status": "done",
-                "usd": _round(usd),
-                "by_kind": {k: _round(v) for k, v in sorted(by.items())},
+                "usd": _report_usd(usd),
+                "by_kind": {k: _report_usd(v) for k, v in sorted(by.items())},
                 "completed": r.get("completed") is True,
                 "first_green": _bool(r.get("gate_first_green")),
                 "critical": _count(r.get("critical")),
@@ -404,9 +411,8 @@ def results_by_run(results: Sequence[Doc]) -> dict[str, Doc]:
 
 
 def account(m: Doc, results: Sequence[Doc], prices: ci.Prices, now: datetime.datetime) -> Ledger:
-    """Đi theo lịch: lượt có kết quả được cộng; lượt chưa có kết quả là `pending`; từ lúc không nhận lượt mới, mọi lượt còn
-    lại là `not_run`. Mốc 7 ngày tính từ lượt bắt đầu sớm nhất (chưa có lượt: `now`)."""
-    led = Ledger(float(m["budget"]["cap_usd"]), datetime.timedelta(days=m["budget"]["days"]))
+    """Đi theo lịch, ghi mọi kết quả đã có. Sau điểm dừng, lượt chưa có kết quả là `not_run`."""
+    led = Ledger(Fraction(str(m["budget"]["cap_usd"])), datetime.timedelta(days=m["budget"]["days"]))
     by = results_by_run(results)
     starts = [t for r in by.values() if (t := ci.utc(r.get("started"))) is not None]
     start = min(starts, default=now)
@@ -414,9 +420,11 @@ def account(m: Doc, results: Sequence[Doc], prices: ci.Prices, now: datetime.dat
         r = by.get(s["run"])
         when = (ci.utc(r.get("started")) if r else None) or now
         led.stop = led.stop or led.refuse(s["run"], when, start)
-        if led.stop or r is None:
+        if r is None:
             led.rows.append(s | {"status": "not_run" if led.stop else "pending"})
         else:
+            if led.stop:
+                led.after_stop.append(s["run"])
             led.add(s, r, prices)
     return led
 
@@ -497,8 +505,8 @@ def gaps(a: Doc, b: Doc, n_pairs: int, cohort: int) -> str | None:
         return "thiếu usage (`unknown`)"
     if a["usd_per_completed"] is None or b["usd_per_completed"] is None:
         return "mẫu số 0: không task nào hoàn thành ở một nhánh"
-    if a["first_green_rate"] is None or b["first_green_rate"] is None:
-        return "chưa có kết quả Gate xanh lần đầu"
+    if a["gate_n"] != a["runs"] or b["gate_n"] != b["runs"]:
+        return "thiếu kết quả Gate xanh lần đầu"
     if a["critical"] is None or b["critical"] is None:
         return "thiếu số lỗi critical"
     if a["p90_wall_s"] is None or b["p90_wall_s"] is None:
@@ -545,19 +553,25 @@ def variant_report(v: Doc, rows: list[Doc], cohort: int) -> Doc:
 
 
 def build_report(m: Doc, led: Ledger, bad_lines: int = 0) -> Doc:
-    done = [r for r in led.rows if r["status"] == "done"]
+    after_stop = set(led.after_stop)
+    done = [r for r in led.rows if r["status"] == "done" and r["run"] not in after_stop]
     used = [r for r in done if r["cache_start"] == m["cache_start"]]
     cohort = len(m["cohort"])
     statuses = {s: sum(r["status"] == s for r in led.rows) for s in ("done", "pending", "not_run")}
     budget = {
-        "cap_usd": led.cap,
+        "cap_usd": float(led.cap),
         "days": led.limit.days,
-        "spent_usd": round(led.spent, 4),
-        "spent_complete": not led.unknown,
+        "spent_usd": _report_usd(led.spent),
+        "spent_complete": not (led.unknown or led.after_stop or bad_lines),
         "unknown_runs": list(led.unknown),
+        "after_stop_runs": list(led.after_stop),
         "warnings": list(led.warnings),
         "stop": led.stop,
     }
+    variants = [variant_report(v, used, cohort) for v in m["variants"]]
+    if bad_lines:
+        for variant in variants:
+            variant.update(verdict=NO_DATA, why="có dòng kết quả hỏng")
     return {
         "schema": SCHEMA,
         "task": TASK,
@@ -566,7 +580,7 @@ def build_report(m: Doc, led: Ledger, bad_lines: int = 0) -> Doc:
         "runs": statuses,
         "excluded_cache": len(done) - len(used),
         "bad_lines": bad_lines,
-        "variants": [variant_report(v, used, cohort) for v in m["variants"]],
+        "variants": variants,
         "rows": led.rows,
     }
 
@@ -599,7 +613,13 @@ def budget_lines(rep: Doc) -> list[str]:
     b, runs = rep["budget"], rep["runs"]
     stop = b["stop"]["reason"] + f" (trước lượt {b['stop']['run']})" if b["stop"] else "chưa dừng"
     warn = ", ".join(f"{w['level']:.0%} ở {w['run']}" for w in b["warnings"]) or "chưa có"
-    spent = f"{b['spent_usd']:.2f}" + ("" if b["spent_complete"] else " (cận dưới: có lượt `unknown`)")
+    spent = f"{b['spent_usd']:.2f}"
+    if b["unknown_runs"]:
+        spent += " (cận dưới vì có lượt `unknown`)"
+    if b["after_stop_runs"]:
+        spent += f" (có {len(b['after_stop_runs'])} kết quả sau điểm dừng)"
+    if rep["bad_lines"]:
+        spent += " (cận dưới vì có dòng kết quả hỏng)"
     return [
         f"- Ngân sách: đã tính {spent} / {b['cap_usd']:g} USD, thời hạn {b['days']} ngày · cảnh báo: {warn} · dừng: {stop}",
         f"- Lượt: {runs['done']} xong, {runs['pending']} chờ, {runs['not_run']} không chạy · loại vì cache khác manifest:"
@@ -712,13 +732,10 @@ def load_json(path: Path | None) -> Doc | None:
 
 
 def load_results(path: Path | None) -> tuple[list[Doc], int]:
-    """(dòng kết quả là object JSON, số dòng hỏng); không có tệp → rỗng."""
+    """Trả các object và số dòng hỏng. Chỉ bỏ tham số mới mặc định rỗng."""
     if path is None:
         return [], 0
-    try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return [], 0
+    lines = path.read_text(encoding="utf-8").splitlines()
     out, bad = [], 0
     for line in filter(str.strip, lines):
         try:
@@ -762,53 +779,66 @@ def refuse(errs: list[str], code: int = 2) -> int:
     return code
 
 
-def cmd_run(args: argparse.Namespace, now: datetime.datetime) -> int:
+def pinned_inputs(args: argparse.Namespace) -> tuple[tuple[Doc, ci.Prices, list[Doc], int] | None, list[str]]:
     m = load_json(args.manifest)
     errs = manifest_errors(m)
     if m is None or errs:
-        return refuse(errs)
+        return None, errs
     prices = ci.load_prices(args.prices) if args.prices else ci.load_prices()
-    if prices_doc(prices) != m["fixed"]["prices"]:
-        return refuse(["bảng giá khác bảng đã ghi trong manifest"])
-    results, bad = load_results(args.results)
+    fixed = m.get("fixed")
+    if not isinstance(fixed, dict) or prices_doc(prices) != fixed.get("prices"):
+        return None, ["bảng giá khác bảng đã ghi trong manifest"]
+    try:
+        results, bad = load_results(args.results)
+    except (OSError, UnicodeError):
+        return None, ["không đọc được tệp kết quả"]
+    return (m, prices, results, bad), []
+
+
+def cmd_run(args: argparse.Namespace, now: datetime.datetime) -> int:
+    inputs, errs = pinned_inputs(args)
+    if inputs is None:
+        return refuse(errs)
+    m, prices, results, bad = inputs
     led = account(m, results, prices, now)
     if args.dry_run:
         print("MÔ PHỎNG (không gọi host hay API):")
         print("\n".join(budget_lines(build_report(m, led, bad))))
         return 0
     errs = approval_errors(m, load_json(args.approval))
+    if bad:
+        errs.append(f"có {bad} dòng kết quả hỏng")
     errs += [led.stop["reason"]] if led.stop else []
     return refuse(errs or [REAL_RUN], 2 if errs else 3)
 
 
 def cmd_report(args: argparse.Namespace) -> int:
-    m = load_json(args.manifest)
-    errs = manifest_errors(m)
-    if m is None or errs:
+    inputs, errs = pinned_inputs(args)
+    if inputs is None:
         return refuse(errs)
-    prices = ci.load_prices(args.prices) if args.prices else ci.load_prices()
-    results, bad = load_results(args.results)
+    m, prices, results, bad = inputs
     rep = build_report(m, account(m, results, prices, report_now(results)), bad)
     sys.stdout.write(render_report(rep))
     return 0
 
 
-def doc_text(args: argparse.Namespace) -> str | None:
-    """Tài liệu: không có manifest → "chưa chạy"; có manifest → kèm report trên kết quả đã có. None = manifest hỏng."""
+def doc_text(args: argparse.Namespace) -> tuple[str | None, list[str]]:
+    """Tài liệu mặc định hoặc báo cáo dùng đúng bảng giá đã ghi trong manifest."""
     if args.manifest is None:
-        return render_doc(None)
-    m = load_json(args.manifest)
-    if m is None or manifest_errors(m):
-        return None
-    prices = ci.load_prices(args.prices) if args.prices else ci.load_prices()
-    results, bad = load_results(args.results)
-    return render_doc(build_report(m, account(m, results, prices, report_now(results)), bad))
+        if args.results is not None:
+            return None, ["cần manifest để đọc kết quả"]
+        return render_doc(None), []
+    inputs, errs = pinned_inputs(args)
+    if inputs is None:
+        return None, errs
+    m, prices, results, bad = inputs
+    return render_doc(build_report(m, account(m, results, prices, report_now(results)), bad)), []
 
 
 def cmd_doc(args: argparse.Namespace) -> int:
-    text = doc_text(args)
+    text, errs = doc_text(args)
     if text is None:
-        return refuse(["manifest không đọc được hay chưa hợp lệ"])
+        return refuse(errs)
     if args.out:
         args.out.write_text(text, encoding="utf-8")
     else:
@@ -817,12 +847,14 @@ def cmd_doc(args: argparse.Namespace) -> int:
 
 
 def cmd_check(args: argparse.Namespace) -> int:
-    text = doc_text(args)
+    text, errs = doc_text(args)
+    if text is None:
+        return refuse(errs, code=1)
     try:
         saved = args.doc.read_text(encoding="utf-8")
     except OSError:
         saved = None
-    if text is None or saved != text:
+    if saved != text:
         print("LỖI: tài liệu lệch bản máy sinh — chạy lại lệnh `doc`", file=sys.stderr)
         return 1
     print("OK")

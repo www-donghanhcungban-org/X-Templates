@@ -3227,3 +3227,10 @@
 - Chọn: Mở phát hiện, dừng phát hành và ưu tiên bảo toàn lịch sử cùng hai lỗi cổng UI
 - Lý do (tiêu chí chất lượng cuối): Đã kiểm độc lập trường hợp JSONL mất hai bản ghi khi đọc và hai trường hợp Chromium trả đạt sai. Bộ test chuẩn qua nhưng thiếu các điều kiện biên này. Phạm vi yêu cầu là một lượt audit, ghi sổ và kế hoạch, chưa thay đổi mã.
 - Đường lùi: Đối chứng lại bằng fixture tương ứng, ghi bằng chứng và đóng từng dòng sau khi sửa hoặc bác bỏ có lý do.
+
+### D-924 · 2026-12-21T23:52:10+00:00 · Kế hoạch sửa 15 phát hiện D-923
+
+- Phương án: (1) Khóa ghi lịch sử, đo nguồn video, kiểm đủ bằng chứng và sửa các hợp đồng còn lại theo báo cáo · (2) Chỉ xử lý ba mục đỏ
+- Chọn: Khóa ghi lịch sử, đo nguồn video, kiểm đủ bằng chứng và sửa các hợp đồng còn lại theo báo cáo
+- Lý do (tiêu chí chất lượng cuối): Khôi phục tính toàn vẹn và cổng strict, kiểm lại bằng fixture và Gate
+- Đường lùi: Hoàn tác bản sửa và mở lại sổ, giữ dừng phát hành

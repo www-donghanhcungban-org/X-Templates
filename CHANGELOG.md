@@ -6,6 +6,9 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- D-924 khắc phục 15 phát hiện ngày 22/12. Xuất lịch sử khóa tệp và giữ dòng cuối, tính thời gian cho cả prod và production. Cài lại gói đang dở tiếp tục bổ sung tệp thiếu. API giữ việc chờ duyệt thiết kế. CI giữ nguyên ID test và chia đều khi tải bằng nhau.
+- Kiểm đúng nguồn video và phạm vi ngoại lệ canvas. **Dự án đích** rà lại ngoại lệ qua iframe và shadow DOM theo hướng dẫn ui-gates. Benchmark kiểm bảng giá, trần USD và dữ liệu thiếu. Loại hai ca có lỗi khỏi tập lành. Tách bộ chấm truy xuất dùng chung và cập nhật lý do miễn trong blueprint.
+
 - T-5787 giới hạn ba bản tiền phát hành mà Astro và binding WASM ghim trong `site-cms-ts` đến 2027-01-21 (ADR-0175). Kiểm cả gói và cạnh phụ thuộc trong lockfile. Dự án đích giữ nguyên lockfile.
 
 - T-5786 mở rộng vân tay eval sang mọi nhà cung cấp, bí danh và vai. Ba ca ablation đánh giá nghĩa của câu thay vì khớp từ khóa. Đính chính giới hạn chi phí và mức effort khai báo. Chưa chạy lại đánh giá tính phí. Dự án đích giữ nguyên bảng định tuyến.

@@ -8,6 +8,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import unittest.mock
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -60,6 +61,21 @@ class PlanApiTest(unittest.TestCase):
 
     def plan(self, **q: str) -> Any:
         return api_plan.ROUTES[("GET", "/api/plan")](ctx_for(self.base, {k: [v] for k, v in q.items()}))
+
+    def test_design_lock(self) -> None:
+        self.put("PROJECT.md", "- Duyệt thiết kế: khách\n")
+        self.put(
+            "docs/autopilot/PLAN.md",
+            "# PLAN\n- [ ] `T-001` UI (ui: yes; files: a.html)\n"
+            "- [ ] `T-002` Next (sau: T-001; files: b.html)\n- [ ] `T-003` UI (ui: yes; files: a.html)\n",
+        )
+        code, body = self.plan()
+        self.assertEqual(code, 200)
+        self.assertEqual(body["waves"], [])
+        self.assertEqual(len(body["blocked"]), 3)
+        self.assertFalse(body["overlaps"])
+        with unittest.mock.patch.object(xt, "addon", return_value=None):
+            self.assertTrue(self.plan()[1]["waves"])
 
     def test_plans_counts_sorted_active(self) -> None:
         self.put("docs/autopilot/PLAN-b.md", PLAN)

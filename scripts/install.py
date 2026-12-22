@@ -2184,9 +2184,34 @@ def pack_managed_paths(target: Path) -> set[str]:
     }
 
 
+def pack_fingerprint(pack: dict[str, Any]) -> str:
+    files = [
+        (part, rel, sha256(src.read_bytes()))
+        for part in ("starter", "managed")
+        for rel, src in pack_tree(pack["id"], part)
+    ]
+    return sha256(json.dumps([source_version(), pack, files], sort_keys=True).encode())
+
+
+def pack_resume_error(target: Path, pack: dict[str, Any] | None) -> str | None:
+    if pack:
+        prior = recorded_packs(target).get(pack["id"])
+        if (
+            isinstance(prior, dict)
+            and prior.get("pending_fresh") is True
+            and prior.get("bundle") != pack_fingerprint(pack)
+        ):
+            return "✗ gói đang cài dở đã đổi nguồn hoặc phiên bản, hãy chạy lại bằng bộ cài ban đầu"
+    return None
+
+
 def pack_mode(target: Path, pack_id: str) -> str:
     """`upgrade` (manifest đã ghi gói) | `brownfield` (có `package.json`, kể cả symlink) | `fresh`."""
-    if pack_id in recorded_packs(target):
+    packs = recorded_packs(target)
+    entry = packs.get(pack_id)
+    if isinstance(entry, dict) and entry.get("pending_fresh") is True:
+        return "fresh"
+    if pack_id in packs:
         return "upgrade"
     marker = target / PACK_BROWNFIELD
     return "brownfield" if marker.exists() or marker.is_symlink() else "fresh"
@@ -2402,17 +2427,26 @@ def record_pack(target: Path, pid: str, entry: dict[str, Any]) -> None:
 
 
 def install_pack(target: Path, pack: dict[str, Any], version: str) -> None:
-    """Bước 3c (`--pack`): starter (repo sạch) → managed (theo hash) → manifest `packs` → khoá xt.yaml."""
+    """Ghi ý định cài mới trước khi package.json có thể đổi mode. Chốt sau xt.yaml."""
     pid = pack["id"]
     mode = pack_mode(target, pid)
     log(f"  gói {pid}: {mode} — {PACK_MODES[mode]}")
     prior = recorded_packs(target).get(pid)
+    if mode == "fresh" and prior is None:
+        plan = pack_plan(target, pack)
+        prior = {
+            "pending_fresh": True,
+            "bundle": pack_fingerprint(pack),
+            "starter": [s["path"] for s in plan["starter"] if s["action"] == "copied"],
+            "managed": [m["path"] for m in plan["managed"]],
+        }
+        record_pack(target, pid, prior)
     starter = install_pack_starter(target, pid, mode)
-    if mode == "upgrade":
-        starter = _str_list(prior.get("starter")) if isinstance(prior, dict) else []
+    if isinstance(prior, dict):
+        starter = list(dict.fromkeys(_str_list(prior.get("starter")) + starter))
     managed = install_pack_managed(target, pid, mode)
-    record_pack(target, pid, {"version": version, "starter": starter, "managed": managed})
     install_pack_yaml(target, pid, mode, pack["xt_yaml"])
+    record_pack(target, pid, {"version": version, "starter": starter, "managed": managed})
     log_pack_prototype(pid, mode, pack.get("prototype"))
 
 
@@ -3064,6 +3098,7 @@ def install_plan(
     error = (
         target_error(target, with_github)
         or pack_root_error(target, pack)
+        or pack_resume_error(target, pack)
         or git_hooks_path_error(target, no_harness, no_git_hooks)
     )
     if error:
@@ -3127,6 +3162,7 @@ def install(
     error = (
         target_error(target, with_github)
         or pack_root_error(target, pack)
+        or pack_resume_error(target, pack)
         or git_hooks_path_error(target, no_harness, no_git_hooks)
     )
     if error:
