@@ -5503,7 +5503,7 @@ def _xargs_live_dirs(root: str) -> List[str]:
 def _xargs_fence_word(word: str, root: str, here: Optional[str] = None) -> bool:
     if here is not None:
         target = posixpath.join(here, word)
-        if _cli_cache_fence(target, _rel_dir(target, root), root):
+        if _cli_cache_fence(target, _rel_dir(target, root), root, gone=True):  # ghi `.pyc` qua xargs: `_xargs_dest`
             return True
         word = _xargs_from_root(word, root, here)
     if XARGS_DOT_RE.search(word):
@@ -5538,6 +5538,8 @@ def _xargs_source_safe(src: str, words: List[str], root: str, here: str) -> bool
     rel = [posixpath.relpath(p, base) for p in [*_xargs_fence_paths(root), *caches]]
     unknown = {posixpath.relpath(p, base) for p in uncertain}
     if src == "find":
+        if "-type f" not in " ".join(words) or "-o" in words:  # `find . -name .claude | xargs rm -r`: chính thư mục
+            rel += [posixpath.relpath(d, base) for d in [*XARGS_FENCE_SCAN_DIRS, *_xargs_live_dirs(root)]]
         return _xargs_find_safe(words, rel, uncertain=unknown, here=here)
     return _xargs_lsfiles_safe(words, rel, unknown)
 
@@ -7807,7 +7809,7 @@ def _new_fence_ask(ask: str) -> bool:
     """Nhận câu hỏi của AUD-SEC-988/989/990 và AUD-HAR-573 để giữ mã BUDGET cũ."""
     fence = FENCE_WHY.split("(", 1)[0]
     tags = (FENCE_NEW_TAG, FENCE_EXTRACT_TAG, FD_TAG, ONESHOT_TAG)  # FD_TAG: bản viết lại fd/bfs/gfind (T-2812)
-    new = any(t in ask for t in tags) or ask.startswith(CLI_CACHE_WHY.split("(", 1)[0])
+    new = any(t in ask for t in (*tags, CLI_CACHE_WHY.split("(", 1)[0]))  # cả câu hỏi của lệnh lồng (tiền tố khác)
     return new or fence in ask and any(d in ask for d in ADAPTER_FENCE_DIRS)
 
 
@@ -10853,7 +10855,8 @@ def _release_ref_write(sub: str, name: str) -> bool:  # D-612: tag phiên bản 
     if sub != "tag" and (sub not in ("update-ref", "symbolic-ref") or not _could_be_tag_ref(name)):
         return False
     base = name.removeprefix("refs/tags/")
-    if sub == "tag" and re.match(r"v?[0-9.]*[$`]", base):  # AUD-HAR-601: `$V`, `v1.2.$N`; `nightly-$D` thì không
+    # AUD-HAR-601: `$V`, `v1.2.$N`, `v1.2.3-rc.$N`; `nightly-$D` thì không
+    if sub == "tag" and re.match(r"(?:v?[0-9.]*|v?[0-9]+\.[0-9]+\.[0-9]+[-+][\w.+-]*)[$`]", base):
         return True
     may = _tag_glob(name) or GLOB_LOOSE_RE.search(base) and base[:1] in "vV*?[$" and ("*" in base or len(base) > 5)
     return bool(RELEASE_VERSION_TAG.fullmatch(base) or may or sub != "tag" and _ref_tag_expansion(name))
@@ -13917,10 +13920,28 @@ def _gh_readings(args: List[str]) -> List[List[str]]:
     out = [] if any(map(_is_redirect, args)) else [args]
     for form in (fd,) if named else (fd, kept):
         canon = _gh_canonical(form)
-        for r in (form, canon, _gh_api_unbundled(canon)):
+        plain = _gh_api_unbundled(canon)
+        for r in (form, canon, plain, *_gh_api_guesses(plain)):
             if r not in out:
                 out.append(r)
     return out
+
+
+GH_DYN_PART_RE = re.compile(r"\$\{[^}]*\}|\$\([^)]*\)|`[^`]*`|\$\w+|\$.")
+
+
+def _gh_api_guesses(args: List[str]) -> List[List[str]]:
+    """AUD-SEC-1032: endpoint có biến (`repos/$R/pulls/5/merge`, `$BASE/git/refs/heads/main`) đọc thêm với `$R` là cả
+    `<chủ>/<tên>`, đầu đường dẫn là một repo, và số PR là biến — luật khớp theo số đoạn của đường dẫn nguyên văn."""
+    pos = _positionals(args[1:], GH_API_VALUE_FLAGS) if args[:1] == ["api"] else []
+    segs = _api_path(GH_DYN_PART_RE.sub("$", pos[0])).strip("/").split("/") if len(pos) == 1 else [""]
+    forms = [segs] if "$" in "".join(segs) else []
+    if forms and "$" in segs[0]:
+        forms = [["repos", "$", "$", *segs[1:]], segs[1:]]
+    elif forms and segs[0] == "repos" and "$" in "".join(segs[1:2]):
+        forms.append(["repos", "$", "$", *segs[2:]])
+    paths = ["/".join("0" if f[k + 1 :] == ["merge"] and "$" in s else s for k, s in enumerate(f)) for f in forms]
+    return [[p if a == pos[0] else a for a in args] for p in paths if p not in ("", pos[0])]
 
 
 def _gh_api_unbundled(args: List[str]) -> List[str]:
@@ -13967,10 +13988,14 @@ def _gh_rule(args: List[str], root: str, cwd: str) -> Tuple[str, str]:
     cách đọc nào → `GH_DYN_NAME` (AUD-SEC-587/590) — trừ khi một luật đã deny: deny phẳng giữ ở strict (`--auto $X` vẫn
     AUTO_MERGE_ENABLE, ADR-0036 §3; `--admin`, force-push, xoá ref)."""
     readings = _gh_readings(args)
-    verdict = max((_gh_reading(r, root, cwd) for r in readings), key=_gh_rank)
+    guesses = [g for r in readings for g in _gh_api_guesses(r)]
+    verdict = max((_gh_reading(r, root, cwd) for r in readings if r not in guesses), key=_gh_rank)
     if verdict[0] != "deny" and any(map(_gh_dyn_name, readings)):
         return "ask", GH_DYN_NAME_WHY
-    return verdict
+    guess = max((_gh_reading(r, root, cwd) for r in guesses), key=_gh_rank, default=("", ""))
+    if _gh_rank(guess) <= _gh_rank(verdict) or guess[0] == "deny":
+        return max(verdict, guess, key=_gh_rank)
+    return guess[0], _copy_reason_code(f"{guess[1]} {ONESHOT_TAG}", guess[1])  # câu hỏi mới: không che BUDGET ở strict
 
 
 # ADR-0065 lớp (A) cho `gh` (AUD-SEC-587): mọi luật gh so token chính xác (`pr merge`, `--input`, `auth token`…) — tên
@@ -14248,16 +14273,21 @@ def _gh_release_split(cmd: str) -> str:
     return ""
 
 
-GH_ALL_ARGS_RE = re.compile(r"\$(?:@|\{(?:@|\w+\[@\]))")  # tách nhiều từ kể cả trong nháy kép (AUD-HAR-453)
+# Tách nhiều từ kể cả trong nháy kép: `$@`, `${a[@]}`, và `${!r}`/`${!x@}` (`r=@` — AUD-HAR-453)
+GH_ALL_ARGS_RE = re.compile(r"\$(?:@|\{(?:[@!]|\w+\[@\]))")
+GH_PER_CMD_MAX = 32
 
 
 def _gh_split_hits(line: List[str]) -> List[str]:
-    """Từ phải không tách được của mọi `gh` trong lệnh đơn, kể cả sau trình bọc lạ (`linux64 gh …` — AUD-HAR-452)."""
-    names = [posixpath.basename(_dequote(w)) for w in line]
-    out: List[str] = []
-    for i in (i for i, name in enumerate(names) if name == "gh" and names[0] not in NO_FILE_READ):
-        words = line[i:]
-        p = [_dequote(w) for w in words]
+    """Từ phải không tách được của mọi `gh` trong lệnh đơn, kể cả sau trình bọc lạ (`linux64 gh …` — AUD-HAR-452). Quá
+    `GH_PER_CMD_MAX` chữ `gh`: coi như có từ tách được (mỗi `gh` đọc lại cả phần sau — bậc hai)."""
+    plain = [_dequote(w) for w in line]
+    names = [posixpath.basename(w) for w in plain]
+    starts = [i for i, name in enumerate(names) if name == "gh" and names[0] not in NO_FILE_READ]
+    out = ["$@"] if len(starts) > GH_PER_CMD_MAX else []
+    for i in starts[:GH_PER_CMD_MAX]:
+        _tick()
+        words, p = line[i:], plain[i:]
         path = [j + 1 for j in _gh_path(p[1:])]
         rel = [p[j] for j in path[:1]] == ["release"]
         path, sub = (path, [p[j] for j in path][1:2]) if rel else (path[:1], [])
@@ -14320,8 +14350,12 @@ def _gh_api_not_draft(args: List[str]) -> bool:
     if path.rsplit("/", 1)[-1] == "graphql":
         text = " ".join(GRAPHQL_TEXT_RE.sub(" ", v) for k, _, v in fields if k == "query")
         return len(GRAPHQL_PR_CREATE_RE.findall(text)) > len(GRAPHQL_DRAFT_RE.findall(text))
-    posts = (_gh_api_methods(args) or ["POST"])[-1] == "POST"
-    return posts and bool(GH_API_PULLS_RE.fullmatch(path)) and {v for k, _, v in fields if k == "draft"} != {"true"}
+    if (_gh_api_methods(args) or ["POST"])[-1] != "POST" or not GH_API_PULLS_RE.fullmatch(path):
+        return False
+    if any(a.split("=", 1)[0] == "--input" for a in args):  # thân không đọc được; trường khác thành query
+        return True
+    lists = {k for k, _, _ in fields} <= {"state", "sort", "direction", "per_page", "page"}  # `curl -sG` lọc danh sách
+    return not lists and {v for k, _, v in fields if k == "draft"} != {"true"}
 
 
 # Repo trong đường dẫn REST: `repos/<chủ>/<tên>` và tên gọi theo id `repositories/<id>` (GitHub chuyển hướng repo đổi
@@ -15854,7 +15888,8 @@ def _oneshot_env_pairs(
     s = _strip_prefixes(argv)
     env = {**(exported or {}), **_assign_values(argv[: len(argv) - len(s)])}
     keys = sorted((k for k in env if re.fullmatch(r"GIT_CONFIG_KEY_\d+", k)), key=lambda k: int(k[15:]))
-    pairs = [(env[k], env.get("GIT_CONFIG_VALUE_" + k[15:], "")) for k in keys]
+    # Thiếu giá trị: có thể đặt ở nơi guard không thấy (`export` lần trước) — không coi là rỗng (AUD-SEC-1035)
+    pairs = [(env[k], env.get("GIT_CONFIG_VALUE_" + k[15:], "${GIT_CONFIG_VALUE_" + k[15:] + "}")) for k in keys]
     pairs += [(k, v) for w in _split_words(env.get("GIT_CONFIG_PARAMETERS", "")) for k, _, v in [w.partition("=")]]
     return env, pairs
 
@@ -16667,11 +16702,11 @@ def _cli_cache_fence(target: str, rel: str, root: str, parents: bool = False, go
     if not root or not target or not (parents or mentions_cache or sourceless):
         return False
     literal = posixpath.relpath(os.path.join(root, target), root)
-    homes = [posixpath.dirname(d) for d in _cli_cache_dirs(root)] if sourceless else []
-    if any(fnmatch.fnmatchcase(d, posixpath.dirname(p)) for d in homes for p in (literal, rel)):
-        return True
     paths = [p.split("/") for p in (literal, rel)]
     caches = [d.split("/") for d in _cli_cache_dirs(root)]
+    homes = [d[:-1] for d in caches] if sourceless else []  # mọi cấp dưới: `scripts/json/__init__.pyc` cũng được nạp
+    if any(len(p) > len(d) and all(map(fnmatch.fnmatchcase, d, p)) for d in homes for p in paths):
+        return True
     return any((parents or len(p) >= len(d)) and all(map(fnmatch.fnmatchcase, d, p)) for d in caches for p in paths)
 
 
@@ -16901,7 +16936,8 @@ def _write_asks(
     keyed = (
         set(_where(cfg, root, cwd)) if cfg and cfg not in write_targets(n, argv) and not _git_config_edit(n) else set()
     )
-    asks += _target_asks(targets, root, cwd, keyed, n[:1] != [] and n[0] in REUSE_DELETERS)
+    gone = n[:1] != [] and n[0] in REUSE_DELETERS or n[:2] == ["git", "rm"]
+    asks += _target_asks(targets, root, cwd, keyed, gone)
     asks += _cli_cache_tree_asks(n, argv, root, cwd)
     restored = [(t, _target_kind(x, root)) for t in _git_file_targets(n) for x in _where(t, root, cwd)]
     asks += [
@@ -19528,8 +19564,17 @@ def _stdin_shell(argv: List[str]) -> bool:
     rest = [a for a in _no_redirects(n) if a != "$"]  # cả số fd trước chuyển hướng (`bash 0<<E`, `2>/dev/null`)
     has_c, script = _shell_script_arg(rest)
     stdin = script is None or _norm_path(script) in STDIN_SCRIPTS  # `/dev/./stdin`, `//dev/stdin` (AUD-SEC-511)
-    # `bash -n`: chỉ kiểm cú pháp; sau toán hạng đầu thì `-n` là tham số vị trí (`bash -s x -n` vẫn chạy — AUD-HAR-453)
-    return not has_c and stdin and "-n" not in itertools.takewhile(lambda a: a[:1] == "-" and a != "--", rest[1:])
+    return not has_c and stdin and not _shell_noexec(rest)
+
+
+def _shell_noexec(n: List[str]) -> bool:
+    """`bash -n` chỉ kiểm cú pháp (AUD-HAR-453). `-n` sau toán hạng đầu, `--`, `-` là tham số vị trí; sau cờ ăn giá trị
+    (`--rcfile -n`) là giá trị đó; cờ `+…` mang `n`/`o` có thể tắt lại."""
+    off, i = False, 1
+    while i < len(n) and (width := _shell_opt_width(n[i])) and n[i] != "--":
+        off = n[i] == "-n" or off and not (n[i][0] == "+" and set(n[i]) & set("no"))
+        i += width
+    return off
 
 
 def _stdin_source(n: List[str], fed: FrozenSet[str] = STDIN_SCRIPTS) -> bool:
@@ -24736,8 +24781,8 @@ PWSH_NAMES = frozenset({"pwsh", "pwsh-preview", "powershell"})
 PWSH_INFO_FLAGS = frozenset({"-v", "-version", "--version", "-h", "-help", "--help", "-?", "/?", "-nologo"})
 PWSH_RM = frozenset({"remove-item", "rm", "rmdir", "rd", "del", "erase", "ri"})
 PWSH_READ_RE = re.compile(
-    r"(?:get|select|format|measure|test|resolve|split|join|convertto|convertfrom|compare|sort|where|out-string|write-output"
-    r"|write-host)(?:-[\w-]+)?|ls|dir|gci|gc|cat|pwd|echo|\$psversiontable(?:\.\w+)*",
+    r"(?:get|select|measure|test|resolve|split|join|convertto|convertfrom|compare|sort|where|out-string|write-output"
+    r"|write-host)(?:-[\w-]+)?|format-(?:table|list|wide|custom|hex)|ls|dir|gci|gc|cat|pwd|echo|\$psversiontable(?:\.\w+)*",
     re.I,
 )
 PWSH_OPAQUE_CHARS = frozenset("$(){}&>@`[")
@@ -24784,7 +24829,8 @@ def _pwsh_scripts(n: List[str]) -> List[str]:
     for words in _pwsh_statements(_pwsh_body(n) or ""):
         targets = _pwsh_rm_targets(words)
         out += [shlex.join(["rm", "-rf", "--", *targets])] if targets else []
-    return out
+    calls = filter(None, map(_pwsh_command, _pwsh_segments(_pwsh_body(n) or "")))
+    return out + [line for words in calls for line in _pwsh_reads(words)]
 
 
 def _pwsh_why(n: List[str]) -> str:
@@ -24800,24 +24846,154 @@ def _pwsh_why(n: List[str]) -> str:
     return ""
 
 
-# Câu PowerShell bash không đọc đúng nghĩa: `Động-Danh`, alias xoá/chạy chuỗi, khối, gọi `&`/`.`, `[Kiểu]::`, `$x…`.
+# Chữ PowerShell (AUD-HAR-596): chú thích, chuỗi `@'…'@`, chuỗi có nháy, thoát bằng backtick, dấu ngắt, khoảng trắng, từ.
+PWSH_TOKEN_RE = re.compile(
+    r"(?P<note><#.*?(?:#>|\Z)|(?<![^\s;|&(){}])#[^\n]*|`\n|[^\S\n]+|[<>])|(?P<end>&&|\|\||[;\n|&(){}])"
+    r"|(?P<here>@(?P<q>['\"])[^\S\n]*\n.*?(?:\n(?P=q)@|\Z))|(?P<str>'(?:[^']|'')*'?|\"(?:[^\"`]|`.)*\"?)"
+    r"|`.|[^\s;|&(){}<>'\"`]+|.",
+    re.S,
+)
+PWSH_TYPO = str.maketrans(dict.fromkeys("‘’‚‛", "'") | dict.fromkeys("“”„", '"') | dict.fromkeys("–—―", "-"))
+# Tên lệnh của PowerShell mà bash không biết: động từ chuẩn + danh từ, và alias ghi/xoá/chạy. `ts-node` thì không.
 PWSH_NATIVE_RE = re.compile(
-    r"(?:^|[|;&\n{(=])\s*(?:[a-z]+-[a-z]+(?![\w.-])|(?:rm|rmdir|rd|del|erase|ri|iex|icm|saps|start|sc|ac|clc|mi|cpi|ni)\b"
-    r"|[&.]\s|\[|[$])",
+    r"(?:add|backup|checkpoint|clear|close|complete|compress|connect|convert|copy|debug|disable|disconnect|dismount|enable"
+    r"|enter|exit|expand|export|format|import|initialize|install|invoke|limit|lock|merge|mount|move|new|open|optimize"
+    r"|out|pop|publish|push|receive|register|remove|rename|repair|reset|resize|restart|restore|resume|revoke|save|send"
+    r"|set|start|stop|submit|suspend|switch|sync|tee|trace|unblock|undo|uninstall|unlock|unprotect|unpublish|unregister"
+    r"|update|use|wait|write)-[a-z]\w*|&|iex|icm|saps|start|sc|ac|clc|cli|mi|cpi|ni|si|sp|rni|ren|copy|move|iwr|irm|spps",
     re.I,
+)
+PWSH_QUIET = frozenset(
+    "start-sleep write-error write-warning write-verbose write-information out-null out-host".split()
+)
+PWSH_LEADS = frozenset("& . return throw else do try finally ! -not".split())
+PWSH_CD = frozenset("cd pushd sl chdir set-location push-location".split())
+PWSH_NEST_MAX = 64
+PWSH_BASH_SUBS = (  # tên PowerShell có lệnh bash cùng nghĩa: thư mục đang đứng, in ra màn hình, biến môi trường
+    (re.compile(r"(?<![\w./-])(?:set-location|push-location|sl|chdir)(?![\w-])", re.I), "cd"),
+    (re.compile(r"(?<![\w./-])write-(?:output|host)(?![\w-])", re.I), "echo"),
+    (re.compile(r"\$(\{?)env:", re.I), r"$\1"),
+    (re.compile(r"\b(git|gh)\.exe\b", re.I), r"\1"),
+)
+# Phương thức chỉ đọc/đổi chuỗi; phương thức khác (`(Get-Item x).Delete()`, `….MoveTo(…)`) guard không biết làm gì.
+PWSH_PURE_RE = re.compile(
+    r".*\.(?:trim\w*|split|replace|to(?:string|lower|upper)|(?:starts|ends)with|contains(?:key)?|substring|equals|gettype"
+    r"|(?:last)?indexof|pad(?:left|right)|format)",
+    re.I | re.S,
 )
 
 
+def _pwsh_piece(m: "re.Match[str]") -> str:
+    """Chữ của một mẩu từ sau khi bỏ nháy và backtick."""
+    t = m[0]
+    if m["here"]:
+        return t[2:-2].strip("\n")
+    if m["str"]:
+        body = t[1:-1] if len(t) > 1 and t[-1] == t[0] else t[1:]
+        return body if t[0] == "'" else re.sub(r"`(.)", r"\1", body, flags=re.S)
+    return t[1:] if t[0] == "`" else t
+
+
+def _pwsh_segments(text: str) -> List[List[str]]:
+    """Từ của mỗi câu, khâu ống, khối và `$(…)` trong nháy kép. Từ đầu rỗng: câu là một chuỗi, không phải lệnh; `&(`:
+    lệnh/phương thức chỉ biết lúc chạy."""
+    segs, todo = list[List[str]](), [text.translate(PWSH_TYPO)]
+    for part in todo:  # `todo` dài thêm khi gặp `$(…)` trong nháy
+        segs.append([])
+        fresh = True
+        for m in PWSH_TOKEN_RE.finditer(part):
+            seg, quoted = segs[-1], m["here"] or m["str"]
+            if m["note"] or m["end"] == "&" and not seg:
+                segs[-1] = seg if m["note"] else ["&"]
+            elif m["end"]:
+                segs[-1] = ["&("] if m["end"] == "(" and _pwsh_late_call(seg, fresh) else seg
+                segs.append([])
+            else:
+                seg += [""] if quoted and not seg else []
+                if fresh or seg in (["."], [""]) and quoted:
+                    seg.append(_pwsh_piece(m))
+                else:
+                    seg[-1] += _pwsh_piece(m)
+                todo += _pwsh_piece(m).split("$(", 1)[1:] if quoted and "'" not in (m["q"], m[0][0]) else []
+            fresh = bool(m["note"] or m["end"])
+        if len(todo) > PWSH_NEST_MAX:
+            return [["&("]]
+    return segs
+
+
+def _pwsh_late_call(seg: List[str], fresh: bool) -> bool:
+    """Trước `(`: `& (…)`, `. (…)`, hay phương thức ngoài `PWSH_PURE_RE` của một biểu thức (`(Get-Item x).Delete(`)."""
+    value = not fresh and seg[0][:1] in ("", ".") and "." in seg[-1]
+    return seg in (["&"], ["."]) or value and not PWSH_PURE_RE.fullmatch(seg[-1])
+
+
+def _pwsh_command(seg: List[str]) -> List[str]:
+    """Lệnh mà câu gọi (bỏ `&`/`.` và từ khoá đứng trước); `["&"]`: chỉ biết lúc chạy; rỗng: chuỗi, không gọi gì."""
+    while seg[:1] and seg[0].lower() in PWSH_LEADS:
+        seg = seg[1:]
+    head = seg[0] if seg else ""
+    return ["&"] if head[:1] == "$" or head == "&(" or "::" in head else seg if head else []
+
+
+def _pwsh_paths(args: List[str]) -> List[str]:
+    """Đường dẫn trong đối số: từ không cờ, giá trị `-Path:x`, danh sách `a,b`."""
+    words = [a if a[:1] != "-" else a.partition(":")[2] for a in args]
+    return [PWSH_HOME_RE.sub("~", p.replace("\\", "/")) for w in words for p in w.split(",") if p]
+
+
+def _pwsh_reads(words: List[str]) -> List[str]:
+    """`Get-Content`/`Select-String` viết thành `cat` (`Env:X` thành `printenv X`) cho luật đọc bí mật xét."""
+    name, paths = words[0].rsplit("\\", 1)[-1].lower(), _pwsh_paths(words[1:])
+    if name in ("select-string", "sls"):
+        flags = [k for k, w in enumerate(words[:-1]) if re.match(r"-(?:pat?h?$|l)", w, re.I)]
+        paths = paths[1:] + _pwsh_paths([words[k + 1] for k in flags])
+    elif name not in ("get-content", "gc", "cat", "type", "format-hex"):
+        return []
+    names = [m[1] for p in paths if (m := re.fullmatch(r"env:/?(\w+)", p, re.I))]
+    return [shlex.join(["cat", "--", *paths])] * bool(paths) + [f"printenv {name}" for name in names]
+
+
+def _pwsh_line(words: List[str]) -> List[str]:
+    """Câu bash tương đương để guard xét; câu PowerShell có thể ghi/chạy mà không dịch được → `pwsh -Command` (BUDGET)."""
+    name, args = words[0].rsplit("\\", 1)[-1].lower(), words[1:]
+    opaque = [shlex.join(["pwsh", "-Command", "& " + " ".join(words)])]
+    if name in PWSH_RM:
+        paths = _pwsh_paths(args)
+        return opaque if not paths or "$" in "".join(paths) else [shlex.join(["rm", "-rf", "--", *paths])]
+    if name in PWSH_CD:
+        return [shlex.join(["cd", *_pwsh_paths(args)])]
+    if name in ("foreach-object", "%"):  # `% Delete` gọi phương thức theo tên
+        return opaque if any(a[:1] != "-" for a in args) else []
+    known = name in PWSH_QUIET or PWSH_READ_RE.fullmatch(name)
+    return _pwsh_reads(words) if known or not PWSH_NATIVE_RE.fullmatch(name) else opaque
+
+
+def _pwsh_as_bash(cmd: str) -> str:
+    """Chữ lệnh viết lại cho bash đọc: `\\` thành `/`, bỏ chú thích và `&` gọi lệnh, backtick thành `\\`, `$env:X`, `cd`."""
+    out: List[str] = []
+    for m in PWSH_TOKEN_RE.finditer(cmd.translate(PWSH_TYPO)):
+        t = m[0].replace("\\", "/")
+        if m["note"]:
+            t = t if t in ("<", ">") else " "
+        elif m["here"]:
+            t = shlex.quote(_pwsh_piece(m))
+        elif t[0] in '"`':
+            t = t.replace("`", "\\") if t[0] == '"' else t[1:]
+        out.append(t)
+    text = re.sub(r"(^|[;\n|({])[^\S\n]*&(?!&)", r"\1 ", "".join(out))
+    for pat, new in PWSH_BASH_SUBS:
+        text = pat.sub(new, text)
+    return text
+
+
 def powershell_decision(cmd: str, root: str, cwd: Optional[str]) -> Dict[str, object]:
-    """AUD-HAR-596: lệnh của tool PowerShell — cách đọc bash (git, gh…) cộng câu có cú pháp PowerShell xét như `pwsh -c`;
-    cách chặt hơn thắng, cờ commit/push giữ của cách đọc bash."""
+    """AUD-HAR-596: lệnh của tool PowerShell đọc ba cách — nguyên văn như bash, chữ viết lại cho bash (đường dẫn `\\`,
+    chuyển hướng), và các câu PowerShell dịch từng câu; cách chặt nhất thắng, cờ commit/push gộp."""
     out = bash_decision(cmd, root, cwd)
-    if PWSH_NATIVE_RE.search(cmd):
-        body = "\n".join(s for s in re.split(r"[;\n]", cmd) if PWSH_NATIVE_RE.search(s))
-        other = bash_decision(shlex.join(["pwsh", "-Command", body]), root, cwd)
-        rank = [_gh_rank((str(r.get("decision") or ""), str(r.get("reason") or ""))) for r in (out, other)]
-        if rank[1] > rank[0]:
-            out.update({k: other[k] for k in ("decision", "reason", "code") if k in other})
+    lines = [line for seg in _pwsh_segments(cmd) if (words := _pwsh_command(seg)) for line in _pwsh_line(words)]
+    for alt in (_pwsh_as_bash(cmd), "\n".join(dict.fromkeys(lines))):
+        if alt.strip() and alt != cmd:
+            out = _stricter_reading(out, bash_decision(alt, root, cwd))
     return out
 
 

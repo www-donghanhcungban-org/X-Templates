@@ -282,58 +282,67 @@ class AdapterHostTest(unittest.TestCase):
             with self.subTest(workdir=workdir):
                 self.assertEqual(call("echo x > a.txt", workdir, []), "")
 
+    def test_powershell_tool_keeps_powershell_rules(self):
+        """AUD-HAR-596: tool `powershell` của host (Copilot) tới guard vẫn đọc theo PowerShell, không như bash."""
+        for name, want in (("powershell", True), ("PowerShell", True), ("bash", False)):
+            for host in ("copilot", "codex"):
+                with self.subTest(host=host, name=name):
+                    raw = _event(host, name, {"command": "Remove-Item -Recurse -Force ~"}, str(ROOT))
+                    out, code = ad.run(host, raw, self.loader)
+                    self.assertEqual(verdict(host, out, code), want, out)
+        raw = _event("copilot", "powershell", {"command": "git log -1 | Select-Object -First 5"}, str(ROOT))
+        self.assertFalse(verdict("copilot", *ad.run("copilot", raw, self.loader)))
+
     def test_push_no_verify_denied(self):
         """AUD-SEC-352 (nợ review #411): `git push --no-verify` bỏ sàn git hook `pre-push` (nhánh chính, xoá nhánh từ xa)
         như `commit --no-verify` → deny NO_VERIFY ở mọi host; push thường và `push -n` (thử) vẫn chạy."""
         for host in ad.HOSTS:
-            for cmd, deny in (
+            for cmd, want in (
                 # `:feat` (xoá nhánh không phải của phiên) nay chặn sớm hơn bằng REMOTE_DELETE (D-407) — ca này giữ
                 # refspec `src:dst` để thấy NO_VERIFY
-                ("git push --no-verify origin HEAD:feat", True),
-                ("git push origin feat --no-verify", True),
-                ("git -c core.hooksPath=/dev/null push origin feat", True),
-                ("git push --no-veri origin feat", True),
-                ("cd /tmp && git push --no-verify origin feat", True),
-                ("bash -c 'git push --no-verify origin feat'", True),
+                ("git push --no-verify origin HEAD:feat", "NO_VERIFY"),
+                ("git push origin feat --no-verify", "NO_VERIFY"),
+                ("git -c core.hooksPath=/dev/null push origin feat", "NO_VERIFY"),
+                ("git push --no-veri origin feat", "NO_VERIFY"),
+                ("cd /tmp && git push --no-verify origin feat", "NO_VERIFY"),
+                ("bash -c 'git push --no-verify origin feat'", "NO_VERIFY"),
                 # AUD-SEC-352 (review lượt 2): git đọc `-c` từ biến này (`git config --get core.hooksPath` in /dev/null)
-                ("GIT_CONFIG_PARAMETERS=\"'core.hooksPath'='/dev/null'\" git push origin HEAD:feat", True),
-                ("GIT_CONFIG_PARAMETERS=\"'CORE.HOOKSPATH'='/x'\" git push origin feat", True),
-                ("GIT_CONFIG_PARAMETERS=\"'core.hooksPath'='/dev/null'\" git commit -m x", True),
-                ("GIT_CONFIG_PARAMETERS=\"'user.name'='x'\" git push origin feat", False),
-                ("git push origin feat", False),
-                ("git push -n origin feat", False),
+                ("GIT_CONFIG_PARAMETERS=\"'core.hooksPath'='/dev/null'\" git push origin HEAD:feat", "NO_VERIFY"),
+                ("GIT_CONFIG_PARAMETERS=\"'CORE.HOOKSPATH'='/x'\" git push origin feat", "HOOK_BYPASS"),
+                ("GIT_CONFIG_PARAMETERS=\"'core.hooksPath'='/dev/null'\" git commit -m x", "NO_VERIFY"),
+                ("GIT_CONFIG_PARAMETERS=\"'user.name'='x'\" git push origin feat", ""),
+                ("git push origin feat", ""),
+                ("git push -n origin feat", ""),
                 # sau `--` là refspec, không phải cờ; đích ghi rõ — không refspec thì guard lấy nhánh hiện tại (CI checkout
                 # khác máy dev, từng đỏ ở py311 #420)
-                ("git push origin feat -- --no-verify", False),
+                ("git push origin feat -- --no-verify", ""),
             ):
                 with self.subTest(host=host, cmd=cmd):
                     out, code = ad.run(host, _shell(host, cmd, str(ROOT)))
-                    self.assertEqual(verdict(host, out, code), deny, out)
-                    if deny:  # T-5793: `core.hooksPath=/x` nay bị guard chặn trước → HOOK_BYPASS
-                        self.assertRegex(out, "NO_VERIFY|HOOK_BYPASS")
+                    self.assertEqual(verdict(host, out, code), bool(want), out)
+                    self.assertIn(want, out)  # T-5793: thư mục hook lạ, khoá động → guard chặn trước: HOOK_BYPASS
 
     def test_config_env_hooks_path_denied(self):
         """AUD-SEC-383/389 (review #420): `git --config-env=core.hooksPath=HOME push|commit` — dạng `=` dính liền — git
         nhận như `-c core.hooksPath=$HOME` nên bỏ git hook như `--no-verify`; khoá khác qua `--config-env=` vẫn chạy."""
         for host in ad.HOSTS:
-            for cmd, deny in (
-                ("git --config-env=core.hooksPath=HOME push origin feat", True),
-                ("git --config-env=CORE.HOOKSPATH=HOME push origin feat", True),
-                ("git --config-env=core.hooksPath=HOME commit -m x", True),
-                ("git --config-env core.hooksPath=HOME commit -m x", True),
-                ("git --config-env=user.name=USER push origin feat", False),
-                ("git --config-env=user.name=USER commit -m x", False),
+            for cmd, want in (
+                ("git --config-env=core.hooksPath=HOME push origin feat", "HOOK_BYPASS"),
+                ("git --config-env=CORE.HOOKSPATH=HOME push origin feat", "HOOK_BYPASS"),
+                ("git --config-env=core.hooksPath=HOME commit -m x", "HOOK_BYPASS"),
+                ("git --config-env core.hooksPath=HOME commit -m x", "HOOK_BYPASS"),
+                ("git --config-env=user.name=USER push origin feat", ""),
+                ("git --config-env=user.name=USER commit -m x", ""),
                 # review blk-guard (có từ trước): khoá không nguyên văn có thể là core.hooksPath — git nhận khoá đã mở rộng
-                ('k=$(echo core.hooksPath); git -c "$k=/dev/null" commit -m x', True),
-                ('k=$(echo core.hooksPath); HP=/dev/null git --config-env="$k=HP" commit -m x', True),
-                ('git --config-env "$K=HP" push origin feat', True),
-                ('git -c "user.name=$U" commit -m x', False),
+                ('k=$(echo core.hooksPath); git -c "$k=/dev/null" commit -m x', "HOOK_BYPASS"),
+                ('k=$(echo core.hooksPath); HP=/dev/null git --config-env="$k=HP" commit -m x', "HOOK_BYPASS"),
+                ('git --config-env "$K=HP" push origin feat', "HOOK_BYPASS"),
+                ('git -c "user.name=$U" commit -m x', ""),
             ):
                 with self.subTest(host=host, cmd=cmd):
                     out, code = ad.run(host, _shell(host, cmd, str(ROOT)))
-                    self.assertEqual(verdict(host, out, code), deny, out)
-                    if deny:  # T-5793: guard chặn trước (khoá động, thư mục hook lạ) → HOOK_BYPASS, chặt hơn NO_VERIFY
-                        self.assertRegex(out, "NO_VERIFY|HOOK_BYPASS")
+                    self.assertEqual(verdict(host, out, code), bool(want), out)
+                    self.assertIn(want, out)  # T-5793: thư mục hook lạ, khoá động → guard chặn trước: HOOK_BYPASS
 
     def test_opencode_mcp_names(self):
         self.assertEqual(ad.mcp_name("opencode", "github_merge_pull_request"), "mcp__github__merge_pull_request")

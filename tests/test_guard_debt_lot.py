@@ -12,6 +12,9 @@ import unittest.mock as mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cpu_budget
+
 os.environ.setdefault("XT_GUARD_PHASE", "harden")
 
 
@@ -78,9 +81,17 @@ class SourcelessBytecodeTest(DebtLotCase):
             "cp x.pyc scripts/xt_app/json.pyc",
             "cp x.pyc .xtemplates/scripts/json.pyc",
             "cp x.pyc script?/json.pyc",
+            "mkdir -p scripts/json && cp x.pyc scripts/json/__init__.pyc",
+            "cp x.pyc scripts/a/b/c.pyc",
             "python3 -c \"open('scripts/json.pyc','wb').write(b'x')\"",
             code="HOOK_BYPASS",
         )
+
+    def test_xargs_keeps_budget_code(self):
+        """Câu hỏi `.pyc` của lệnh lồng không che deny BUDGET sẵn có: strict vẫn chặn, không thành hỏi."""
+        for cmd in ("echo scripts/json.pyc | xargs cp x.pyc", "ls scripts/__pycache__/a.pyc | xargs rm -f"):
+            res = guard.bash_decision(cmd, self.root)
+            self.assertEqual((res["decision"], res["code"]), ("deny", "BUDGET"), cmd)
 
     def test_edit_tool_denied(self):
         for name, want in (("scripts/json.pyc", "deny"), ("src/json.pyc", "")):
@@ -97,6 +108,10 @@ class SourcelessBytecodeTest(DebtLotCase):
             "ls scripts/*.pyc",
             "find . -name '*.pyc' | xargs rm -f",
             "python3 -m compileall -q src",
+            "ls scripts/*.pyc | xargs rm -f",
+            "git rm --cached scripts/a.pyc",
+            "rm -f scripts/*.pyc",
+            "cp x.pyc src/scripts/a.pyc",
         )
 
 
@@ -111,6 +126,21 @@ class XargsAncestorTest(DebtLotCase):
             f"find {os.path.dirname(self.root)} -name guard.py | xargs rm -f",
             f"find .. -path '../{name}/.claude/*' | xargs rm",
             "cd src && find ../.. -name guard.py | xargs rm",
+        )
+
+    def test_fence_directory_denied(self):
+        """AUD-SEC-1033: `find` in ra chính thư mục hàng rào, `rm -r` xoá cả cây."""
+        self.denied(
+            "find . -name .claude | xargs rm -r",
+            "find .. -name .claude | xargs rm -r",
+            "find . -type d -name .git | xargs rm -r",
+            "find . -name hooks -type d | xargs rm -r",
+            "find . -type f -name x -o -name .claude | xargs rm -r",
+        )
+        self.passed(
+            "find . -type f -name '.git*' | xargs rm",
+            "find . -name src | xargs rm -r",
+            "find src -name .claude | xargs rm -r",
         )
 
     def test_other_names_pass(self):
@@ -136,6 +166,9 @@ class DynamicTagTest(DebtLotCase):
             'git tag -a "$V" -m x',
             'git tag -f "${V}" HEAD',
             'git tag "refs/tags/$V"',
+            'git tag "v1.2.3-rc.$N"',
+            "git tag v1.2.3-$S",
+            'git tag "v1.2.3+$B"',
             why=guard.RELEASE_TAG_WHY,
         )
 
@@ -165,6 +198,8 @@ class WrappedGhSplitTest(DebtLotCase):
             "echo 'gh release create -t \"$@\" nightly' | bash -s x v1.2.3 -n",
             "bash -s x v1.2.3 -n <<'E'\ngh release create -t \"$@\" nightly\nE",
             "echo 'gh release create -t \"${@:1}\" nightly' | bash /dev/stdin x v1.2.3 -n",
+            'r=@; gh release create -t "${!r}" nightly',
+            'gh release create -t "${!x@}" nightly',
             why=guard.RELEASE_TAG_WHY,
         )
 
@@ -175,8 +210,19 @@ class WrappedGhSplitTest(DebtLotCase):
             "bash -s x -n <<< 'rm -rf ~'",
             "echo 'rm -rf ~' | bash /dev/stdin -n",
             "echo 'rm -rf ~' | bash -s -- -n",
+            "echo 'rm -rf ~' | bash -s - -n",
+            "echo 'rm -rf ~' | bash --rcfile -n",
+            "echo 'rm -rf ~' | bash --init-file -n",
+            "echo 'rm -rf ~' | bash -n +n",
+            "echo 'rm -rf ~' | bash -n +o noexec",
         )
-        self.passed("echo 'rm -rf ~' | bash -n", "echo 'rm -rf ~' | bash -s -n")
+        self.passed("echo 'rm -rf ~' | bash -n", "echo 'rm -rf ~' | bash -s -n", "echo 'rm -rf ~' | bash +x -n")
+
+    def test_many_gh_words_stay_linear(self):
+        """Mỗi chữ `gh` từng đọc lại cả phần sau: 4500 chữ mất 40 s, quá hạn hook nên cả lệnh được qua."""
+        cmd = "cp evil.json .claude/settings.json; ls " + "gh " * (guard.GH_PER_CMD_MAX + 1)
+        self.denied(cmd)
+        cpu_budget.assert_not_quadratic(self, lambda n: guard._gh_split_hits(["ls", *["gh"] * n]), 300)
 
     def test_harmless_passes(self):
         self.passed(
@@ -208,6 +254,12 @@ class ApiDraftTest(DebtLotCase):
             self.REST + " -F draft=true -F draft=false",
             "gh api repos/o/r/pulls -f title=fix -f head=x -f base=main",
             "gh api repos/o/r/pulls --input body.json",
+            self.CURL + '"$BODY"',
+            self.CURL + '\'{"title":"fix"}\'',
+            "gh api repos/o/r/pulls --input body.json -F draft=true",
+            'gh api "repos/$R/pulls" -f title=fix -f head=x -f base=main',
+            'gh api "$BASE/pulls" -f title=fix -f head=x -f base=main',
+            'curl "https://api.github.com/repos/$GITHUB_REPOSITORY/pulls" -d \'{"head":"a"}\'',
             self.CURL + '\'{"title":"fix","head":"a","base":"main"}\'',
             self.gql('createPullRequest(input:{title:"fix"}){clientMutationId}'),
             self.gql('createPullRequest(input:{title:"draft: true"}){clientMutationId}'),
@@ -215,6 +267,9 @@ class ApiDraftTest(DebtLotCase):
             self.gql("a:createPullRequest(input:{draft:true}){x} b:createPullRequest(input:{title:$t}){x}"),
             why="LOOP-STOP-031",
         )
+
+    def test_dynamic_field_key_denied(self):
+        self.denied('gh api repos/o/r/pulls -f "$K=$V"', code="BUDGET")
 
     def test_draft_and_reads_pass(self):
         self.passed(
@@ -226,11 +281,46 @@ class ApiDraftTest(DebtLotCase):
             "gh api repos/o/r/pulls -X GET -f state=open",
             "gh api repos/o/r/pulls/5 -X PATCH -f title=fix",
             "gh api repos/o/r/issues -f title=fix",
+            "curl -sG https://api.github.com/repos/o/r/pulls -d state=open",
+            'gh api "repos/$R/pulls" -f title=fix -f head=x -F draft=true',
         )
 
     def test_other_queue_modes_unchanged(self):
         self.xt("merge_queue: none\npr_title_check: off\n")
         self.passed(self.REST)
+
+
+class DynamicEndpointTest(DebtLotCase):
+    """AUD-SEC-1032: endpoint `gh api` có biến từng lọt mọi luật khớp đường dẫn theo số đoạn (`$R` = `chủ/tên`)."""
+
+    def test_dynamic_endpoint_denied(self):
+        for code, cmds in {
+            "UNVERIFIED": (
+                'gh api -X PUT "repos/$R/pulls/5/merge"',
+                'gh api -X PUT "repos/o/r/pulls/$N/merge"',
+                'gh api -X PUT "repos/${R}/pulls/${N}/merge" -f sha=abc',
+                'gh api -X PUT "$BASE/pulls/5/merge"',
+                'curl -X PUT "https://api.github.com/repos/$GITHUB_REPOSITORY/pulls/5/merge"',
+            ),
+            "DESTROY": ('gh api -X DELETE "repos/$R"', 'gh api -X DELETE "$API/repos/o/r"', 'gh api -X DELETE "$E"'),
+            "RULE_DENY": ('gh api -X PATCH "repos/$R/git/refs/heads/main" -F force=true',),
+            "REMOTE_DELETE": ('gh api -X DELETE "repos/$R/git/refs/heads/x"',),
+        }.items():
+            self.denied(*cmds, code=code)
+
+    def test_ordinary_dynamic_calls_pass(self):
+        self.passed(
+            'gh api "repos/$R/pulls/5"',
+            'gh api "$E"',
+            'gh api -X POST "repos/$R/issues/5/comments" -f body=x',
+            'gh api -X DELETE "repos/$R/issues/comments/$ID"',
+            'gh api -X PATCH "repos/$R/pulls/$N" -f title=x',
+        )
+
+    def test_unreadable_words_stay_denied_in_strict(self):
+        """Câu hỏi mới không che deny BUDGET sẵn có của biến không nháy (strict không áp chính sách)."""
+        for cmd in ("gh api -X PUT repos/$R/pulls/5/merge", 'gh api -X PUT "repos/$(echo o/r)/pulls/5/merge"'):
+            self.assertEqual(guard.bash_decision(cmd, self.root)["decision"], "deny")
 
 
 class OneShotConfigTest(DebtLotCase):
@@ -252,6 +342,7 @@ class OneShotConfigTest(DebtLotCase):
             "git -c CORE.hookspath=./evil commit -m x",
             "git --config-env=core.hooksPath=V checkout main",
             "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=./evil git merge x",
+            "GIT_CONFIG_KEY_0=core.hooksPath git merge x",
             code="HOOK_BYPASS",
         )
 
@@ -305,18 +396,91 @@ class PowerShellToolTest(DebtLotCase):
             "Remove-Item -Recurse -Force .git",
             "Get-ChildItem .. | Remove-Item -Recurse -Force",
             "git status; Remove-Item -Recurse -Force $HOME",
+            "git status && Remove-Item -Recurse -Force ~",
+            "Remove-Item -Recurse src,~",
+            "Remove-Item -Recurse -Path:~",
+            "Remove-Item -Recurse $x",
             "Set-Content .claude/settings.json x",
             "iex $payload",
             "[IO.Directory]::Delete('src', $true)",
             "& $tool",
             "git push --force origin main",
+            "Format-Volume -DriveLetter C",
             tool="PowerShell",
         )
+
+    def test_disguised_call_denied(self):
+        self.denied(
+            '&"Remove-Item" -Recurse -Force ~',
+            '."Remove-Item" -Recurse -Force ~',
+            "& 'Remove-Item' -Recurse -Force ~",
+            "&{ Remove-Item -Recurse -Force ~ }",
+            r"Microsoft.PowerShell.Management\Remove-Item -Recurse -Force ~",
+            "<# c #> Remove-Item -Recurse -Force ~",
+            "Rem`ove-Item -Recurse -Force ~",
+            "Remove-Item `\n-Recurse ~",
+            "Remove-Item –Recurse “~”",
+            "if (Test-Path x) { Remove-Item -Recurse -Force ~ }",
+            "try { return rm ~ } catch { }",
+            'echo "$(Remove-Item -Recurse -Force ~)"',
+            'echo @"\n$(Remove-Item -Recurse -Force ~)\n"@',
+            "(Get-Item src).Delete()",
+            "& (Get-Command x) y",
+            "gci .. | % Delete",
+            r'& "C:\Program Files\Git\bin\git.exe" push --force origin main',
+            "echo " + '"$(a)" ' * (guard.PWSH_NEST_MAX + 1),
+            tool="PowerShell",
+        )
+
+    def test_windows_paths_denied(self):
+        self.denied(
+            r"echo x > .claude\settings.json",
+            r"echo x > .git\hooks\pre-commit",
+            r"Set-Location .claude; echo x > settings.json",
+            code="HOOK_BYPASS",
+            tool="PowerShell",
+        )
+        self.denied(r"echo x > .autopilot\state.json", code="EVIDENCE_HANDWRITE", tool="PowerShell")
+
+    def test_secret_reads_denied(self):
+        """AUD-SEC-1034: `Get-Content` tệp bí mật như `cat`, ở cả tool PowerShell lẫn `pwsh -c`."""
+        reads = (
+            "Get-Content .env",
+            "gc .env",
+            "Get-Content -Path:.env",
+            "Get-Content ~/.ssh/id_rsa",
+            r"Get-Content $HOME\.ssh\id_rsa",
+            "Select-String -Path .env -Pattern x",
+            "Select-String x .env",
+            "Get-Content env:GH_TOKEN",
+        )
+        self.denied(*reads, "type .env", "Write-Output $env:GH_TOKEN", tool="PowerShell")
+        self.denied(*(f"pwsh -c '{r}'" for r in reads), "pwsh -c 'Format-Volume -DriveLetter C'")
+        harmless = ("Get-Content README.md", "Select-String id_rsa README.md", "Get-Content", "Format-Table Name")
+        self.passed(*harmless, *(f"pwsh -c '{r}'" for r in harmless))
 
     def test_reads_and_external_commands_pass(self):
         self.passed(
             "Get-Content README.md",
             "Get-ChildItem src | Select-Object -First 5",
+            "git log --oneline | Select-Object -First 5",
+            "gh pr view 5 --json title | ConvertFrom-Json",
+            "git add src/a.py && git diff --cached",
+            "npm test && npm run build",
+            "docker-compose up -d",
+            "pre-commit run --all-files",
+            "golangci-lint run",
+            "ts-node src/a.ts",
+            'git log --grep "(re-run)"',
+            'git log --grep "x; Remove-Item ~"',
+            "git log --grep @'\nRemove-Item ~\n'@",
+            "(Get-Content a.txt).Trim()",
+            r"python -m pytest tests\test_a.py",
+            "# Remove-Item ~",
+            "Start-Sleep 5; git fetch",
+            "Get-ChildItem | ForEach-Object -Verbose",
+            '. "./a.ps1"',
+            "cd src; git status",
             "git status",
             "git cherry-pick abc",
             "gh pr diff 5",
@@ -324,6 +488,18 @@ class PowerShellToolTest(DebtLotCase):
             tool="PowerShell",
         )
         self.passed("Remove-Item -Recurse -Force ~")  # tool Bash: tên lệnh lạ của bash, như trước
+
+    def test_scan_stays_linear(self):
+        """Dòng trống, chú thích, nháy, `$(…)` lồng: bộ tách không bậc hai (chuỗi 40k dòng trống từng quá hạn hook)."""
+        for unit in ("\n", "<#", '"', '@"\n$(', "a ;", "`"):
+            with self.subTest(unit=unit):
+                text = unit
+
+                def work(n: int, text: str = text) -> None:
+                    guard._pwsh_segments(text * n)
+                    guard._pwsh_as_bash(text * n)
+
+                cpu_budget.assert_not_quadratic(self, work, 5000)
 
     def test_strictest_reading_keeps_commit_flags(self):
         res = guard._rule_decision(

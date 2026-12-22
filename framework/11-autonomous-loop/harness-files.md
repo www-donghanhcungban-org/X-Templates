@@ -62,8 +62,9 @@ OS/devcontainer có egress allowlist (`LOOP-HARNESS-022`) và việc phiên chí
   lực). Cùng lệnh, `timeout` với guard của PreToolUse `Bash`, và `xt.yaml` `claude_min_version` ≥ 2.1.332
   (`LOOP-HARNESS-026`; test ghim cả hai). Payload thật của sự kiện chưa đối chiếu (test dùng `tool_input.command`).
   Docs hooks §PreSkillShellCommand, settings §Fix a broken settings file, đọc 2026-11-27. Lệnh của tool `PowerShell`
-  đọc hai cách (ADR-0178): như bash, và câu có cú pháp PowerShell (`Động-Danh`, alias xoá, `[Kiểu]::`, `&`, `$x`) như
-  `pwsh -Command` — câu xoá theo luật xoá, câu ngoài danh sách chỉ đọc → `BUDGET`. Hàm/alias tự đặt thì guard không biết.
+  đọc ba cách, cách chặt nhất thắng (ADR-0178): nguyên văn như bash; viết lại cho bash (`\` thành `/`); từng câu
+  PowerShell — xoá theo luật xoá, `Get-Content` theo luật đọc bí mật, cmdlet ghi/chạy khác và `[Kiểu]::` → `BUDGET`.
+  Hàm/alias tự đặt thì guard không biết.
 - **Hàng rào qua lịch sử git** (AUD-SEC-988): không bị chặn như ghi hàng rào — (a) lệnh dời HEAD cả cây (`checkout
   <rev>`, `switch`, `reset [--hard|--soft] <rev>`, `symbolic-ref HEAD`, `pull`, `merge`) rồi khôi phục từ HEAD mới,
   `git apply`/`am`/`cherry-pick`/`revert -n`, `stash apply` (cả `stash store <commit>`), `git archive <rev> | tar -x`

@@ -182,7 +182,9 @@ def to_core(host: str, tool: str, args: Any, cwd: str, root: str, visited: Optio
     if low in SHELL_TOOLS:
         cmds = _strings(args, SHELL_KEYS)
         dirs = shell_dirs(host, args, cwds, root)
-        shells = [{**base, "cwd": d, "tool": "bash", "command": cmd} for cmd in cmds[:1] for d in dirs]
+        # Guard đọc lệnh PowerShell bằng luật riêng, nhận ra theo `tool_name` (AUD-HAR-596)
+        named = {"tool_name": "PowerShell"} if low == "powershell" else {}
+        shells = [{**base, **named, "cwd": d, "tool": "bash", "command": cmd} for cmd in cmds[:1] for d in dirs]
         return shells or [_unparsed(tool, "lệnh (`command`)")]
     if low in PATCH_TOOLS | HOST_PATCH_TOOLS.get(host, frozenset()):
         paths = [p for text in _strings(args, PATCH_KEYS) for p in patch_paths(text)]
