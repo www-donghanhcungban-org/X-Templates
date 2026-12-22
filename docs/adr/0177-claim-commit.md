@@ -1,6 +1,8 @@
 # ADR-0177: Giờ nhận việc ghi bằng commit nhận việc trên ref lượt
 
 - **Trạng thái:** Đã chấp nhận ngày 22/12/2026 theo D-927. Thay phần Q-1 của [ADR-0124](0124-parallel-files-and-out-of-session-worker.md) (D-696).
+- **Đính chính:** 22/12/2026 (T-5795): mỗi lượt tốn thêm hai lời gọi REST (`GET` commit gốc, `POST git/commits`),
+  không phải một như ở §Hệ quả; không đổi quyết định.
 
 ## Bối cảnh và lựa chọn
 
