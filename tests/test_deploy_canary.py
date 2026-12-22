@@ -603,17 +603,97 @@ class CanaryDeployTest(CanaryFixture):
         self.assertEqual(self.call()["result"], "deployed")
         self.assertEqual(self.ledger_doc()["envs"]["prod"]["canary"]["state"], "canary")
 
-    def test_failed_restore_after_shift_blocks_without_a_canary_record(self):
-        self.serving()
+    def test_failed_restore_after_shift_blocks_and_keeps_the_canary_open(self):
+        # Bậc đã chạy (có thể đã đặt lưu lượng) mà lần lùi hỏng: canary giữ mở, `deploy rollback` sau đi đường canary
+        # (AUD-HAR-1019); sổ giữ biên nhận cài để lùi được.
+        a = self.serving()
         self.configure()
         self.candidate(b"B")
         (self.state / "shift-break").touch()  # bậc hỏng và làm smoke của lần lùi hỏng theo
         self.assertEqual(self.call(rc=1)["result"], "rollback_failed")
-        slot = self.ledger_doc()["envs"]["prod"]
-        self.assertEqual((slot["current"], slot["unknown"]), (None, True))
-        self.assertNotIn("canary", slot)
-        self.assertNotEqual(self.ledger_doc()["events"][-1].get("kind"), "canary")
+        doc = self.ledger_doc()
+        slot = doc["envs"]["prod"]
+        self.assertEqual((slot["current"], slot["unknown"], slot["canary"]["state"]), (None, True, "canary"))
+        self.assertEqual(
+            [event.get("kind") or event["result"] for event in doc["events"][-3:]],
+            ["deployed", "canary", "rollback_failed"],
+        )
         self.assertTrue(xt.read_state(self.repo)["blocked"])
+        (self.state / "smoke-fail").unlink()
+        self.publish_fixture()
+        before = len(self.modes())
+        self.assertEqual(self.call(op="rollback")["served_digest"], a["served_digest"])
+        self.assertEqual(self.modes()[before:], RESTORED)
+
+    def crash_after_shift(self):
+        """Tiến trình chết ngay sau khi `canary_shift` đã đẩy lưu lượng, trước khi `canary_run` ghi kết quả."""
+        a = self.serving()
+        self.configure()
+        self.candidate(b"B")
+        real = xt.DevPreview.run
+
+        def run_then_die(driver, argv, env, sink):
+            code = real(driver, argv, env, sink)
+            if argv[-1] == KEYS["canary_shift_prod"]:
+                raise KeyboardInterrupt
+            return code
+
+        with mock.patch.object(xt.DevPreview, "run", run_then_die), self.assertRaises(KeyboardInterrupt):
+            self.call()
+        self.assertTrue(self.calls()[-1].startswith("shift 10 "))
+        return a
+
+    def test_crash_after_the_shift_leaves_an_open_canary_that_rollback_closes(self):
+        # AUD-HAR-1019: ý định canary nằm trong sổ TRƯỚC khi shift; rollback sau crash nhận biến canary nên đưa phần
+        # của bản mới về 0. `deploy run`/`deploy canary` không quyết trên bản chưa rõ.
+        a = self.crash_after_shift()
+        doc = self.ledger_doc()
+        slot = doc["envs"]["prod"]
+        self.assertEqual(
+            (slot["current"], slot["unknown"], (slot.get("canary") or {}).get("state")), (None, True, "canary")
+        )
+        self.assertEqual(slot["previous"]["served_digest"], a["served_digest"])
+        self.assertEqual(doc["events"][-1], {"kind": "canary", "env": "prod", **slot["canary"]})
+        self.publish_fixture()
+        self.assertIn("đang có canary", self.call(rc=2))
+        self.assertIn("chưa rõ bản đang phục vụ", self.call(op="canary", rc=2))
+        before = len(self.modes())
+        out = self.call(op="rollback")
+        self.assertEqual((out["result"], out["served_digest"]), ("rolled_back", a["served_digest"]))
+        self.assertEqual(self.modes()[before:], RESTORED)
+        self.assert_old_serves_alone()
+        canary = self.ledger_doc()["envs"]["prod"]["canary"]
+        self.assertEqual((canary["state"], canary["reason"]), ("rolled_back", "manual"))
+
+    def test_halt_stops_the_canary_after_a_crash(self):
+        # Kill switch cũng dừng được sau crash (không cần grant hay sổ trên remote).
+        self.crash_after_shift()
+        before = len(self.modes())
+        code, out, err = run_main("deploy", "halt", "--env", "prod")
+        self.assertEqual((code, "prod: halted" in out), (0, True), err)
+        self.assertEqual(self.modes()[before:], RESTORED)
+        self.assert_old_serves_alone()
+
+    def test_unwritable_intent_never_shifts(self):
+        # Không ghi được ý định thì không đẩy lưu lượng: quay lui, `shift_failed`.
+        a = self.serving()
+        self.configure()
+        self.candidate(b"B")
+        real, failed = xt._dev_write, []
+
+        def write(base, ledger):
+            if (ledger["envs"]["prod"].get("canary") or {}).get("state") == "canary" and not failed:
+                failed.append(True)
+                raise OSError("đĩa đầy")
+            real(base, ledger)
+
+        with mock.patch.object(xt, "_dev_write", write):
+            out = self.call(rc=1)
+        self.assertEqual((failed, out["result"], out["served_digest"]), ([True], "rolled_back", a["served_digest"]))
+        self.assertFalse([line for line in self.calls() if line.startswith("shift")])
+        doc = self.ledger_doc()
+        self.assertEqual(doc["envs"]["prod"]["canary"]["reason"], "shift_failed")
+        self.assertEqual([e["state"] for e in doc["events"] if e.get("kind") == "canary"], ["rolled_back"])
 
     def test_failed_install_rolls_back_before_any_shift(self):
         # §2.3 bước 2: smoke/digest hỏng → quay lui của SPEC-factory-deploy; không chạy `canary_shift`, không có canary.

@@ -3241,3 +3241,10 @@
 - Chọn: 3.48.0 với tính năng và bản sửa tích lũy sau 3.47.0
 - Lý do (tiêu chí chất lượng cuối): Có chỉ mục yêu cầu và bộ đánh giá mới. PR #1387 qua CI và kiểm độc lập. Chỉ ký sau khi xác minh ứng viên.
 - Đường lùi: Dừng nâng cấp và dùng lại v3.47.0, không thay tag đã phát hành
+
+### D-928 · 2026-12-22T04:47:56+00:00 · T-5790 (AUD-HAR-480): lệnh triển khai nhận PATH, HOME, TMPDIR và biến proxy/CA từ đâu khi đã khai deploy_env_pass?
+
+- Phương án: (1) Giữ PATH, HOME, TMPDIR của phiên chạy; proxy và CA là biến hệ thống, có thì qua, vắng không lỗi · (2) Theo trial_env của phép đo: PATH cố định, HOME từ passwd, TMPDIR riêng; proxy và CA vẫn phải khai tên · (3) Giữ PATH, HOME, TMPDIR của phiên chạy nhưng thêm cú pháp tên tuỳ chọn cho proxy và CA
+- Chọn: Giữ PATH, HOME, TMPDIR của phiên chạy; proxy và CA là biến hệ thống, có thì qua, vắng không lỗi
+- Lý do (tiêu chí chất lượng cuối): Adapter cần công cụ và cấu hình của tài khoản chạy, PATH cố định làm hỏng dự án đích đang dùng; proxy và CA khác nhau giữa runner và container cloud nên bắt khai sẽ hỏng ở một trong hai nơi; không thêm cú pháp mới. Hệ quả chấp nhận: ai điều khiển PATH của phiên thì điều khiển được công cụ triển khai, và URL proxy có mật khẩu tới được adapter. Độ lệch với trial_env có test ghim ở tests/test_deploy_env_allowlist.py
+- Đường lùi: Bỏ _ENV_NETWORK ở scripts/xt_deploy.py và đặt PATH, HOME, TMPDIR trong command_env như trial_env, kèm CHANGELOG cho dự án đích

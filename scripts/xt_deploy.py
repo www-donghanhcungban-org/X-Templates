@@ -610,6 +610,34 @@ def _unknown_marker(core: Core, driver: Any, ledger: Doc, slot: Doc, target: Doc
     return mark_unknown
 
 
+def _intent_marker(core: Core, driver: Any, ledger: Doc, slot: Doc, receipt: Doc, config: Doc) -> Callable[[], None]:
+    """Ngay trước `canary_shift` của `deploy run` (AUD-HAR-1019): sổ ghi canary đang mở kèm biên nhận cài (bản đang phục vụ
+    vẫn chưa rõ), để crash sau khi đã đẩy lưu lượng thì `deploy rollback`/`halt` đi đường canary và đưa phần đó về 0."""
+
+    def mark_intent() -> None:
+        slot["canary"] = _canary_record(core, driver, config, "canary", None)
+        event = {"kind": CANARY_KIND, "env": driver.environment, **slot["canary"]}
+        ledger["events"] = keep_events(core, ledger, [{**receipt, "finished": core.now_iso()}, event])
+        core._dev_write(driver.base, ledger)
+
+    return mark_intent
+
+
+def _shift_with_intent(core: Core, driver: Any, config: Doc, mark_intent: Callable[[], None]) -> bool:
+    """Kiểm quyền → ghi ý định → `canary_shift`; quyền bị thu hay ghi sổ hỏng thì không đẩy lưu lượng."""
+    gate = driver.before_effect
+
+    def gate_then_mark(action: str) -> None:
+        gate(action)
+        mark_intent()
+
+    driver.before_effect = gate_then_mark
+    try:
+        return _canary_shift(core, driver, config) == 0
+    finally:
+        driver.before_effect = gate  # lần lùi sau chỉ kiểm quyền
+
+
 def _served_marker(core: Core, driver: Any, ledger: Doc, slot: Doc, canary: Doc) -> Callable[[], None]:
     """Sau `canary_shift` 100% đạt: ghi `served_percent` 100 vào canary đang chạy (một lần ghi sổ nguyên tử, AUD-HAR-879)."""
 
@@ -665,16 +693,18 @@ def _canary_preconditions(core: Core, driver: Any, slot: Doc, config: Doc) -> No
 def canary_run(core: Core, driver: Any, ledger: Doc, slot: Doc, target: Doc | None, receipt: Doc, config: Doc) -> Any:
     """Trình tự canary của `deploy run` (§2.3), thay bước áp dụng; trả (receipt, ok) như `_dev_execute`. Bản mới cài và
     xác nhận như đường cũ (deploy, smoke, digest; hỏng → quay lui), rồi `canary_shift_<E>` lên `canary_percent`; hỏng →
-    quay lui. Đạt → `canary.state = canary`, `current` vẫn là bản cũ: chưa thăng cấp (§2.3 bước 4, T-5256 quyết)."""
+    quay lui. Đạt → `canary.state = canary`, `current` vẫn là bản cũ: chưa thăng cấp (§2.3 bước 4, T-5256 quyết).
+    Ý định ghi trước bậc lưu lượng được thay bằng kết quả; lùi hỏng sau bậc đó thì giữ lại (canary còn mở)."""
     _canary_preconditions(core, driver, slot, config)
-    current, previous = slot["current"], slot["previous"]
+    current, previous, events_before = slot["current"], slot["previous"], ledger["events"]
     driver.canary_env = canary_mode(config["percent"])
     with driver.workspace():
         driver.before_effect = core._deploy_mutation_gate(
             driver, ledger, _unknown_marker(core, driver, ledger, slot, target)
         )
         installed = core._dev_install(driver, receipt)
-        shifted = installed and _canary_shift(core, driver, config) == 0
+        intent = _intent_marker(core, driver, ledger, slot, receipt, config)
+        shifted = installed and _shift_with_intent(core, driver, config, intent)
         if installed and not shifted:
             core._dev_restore(driver, receipt, False)
     receipt["finished"] = core.now_iso()
@@ -685,6 +715,7 @@ def canary_run(core: Core, driver: Any, ledger: Doc, slot: Doc, target: Doc | No
         record = _canary_record(core, driver, config, "rolled_back", "shift_failed")
     if receipt["result"] != "rollback_failed":  # bản cũ vẫn (hoặc lại) phục vụ trọn
         slot.update(current=current, previous=previous, unknown=False)
+        ledger["events"] = events_before
     if record is not None:
         slot["canary"] = record
     events = [receipt] if record is None else [receipt, {"kind": CANARY_KIND, "env": driver.environment, **record}]
