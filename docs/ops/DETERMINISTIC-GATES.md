@@ -52,7 +52,7 @@ giây lúc chạy (BASE-GATE-005); p50/p95 trên runner chưa đủ mẫu (§5 n
 | E2E CLI repo tạm (`tests.test_delivery_integration`) | PR | T-5411 | job test | trong job test | nối qua test (có sẵn) |
 | Model merge hữu hạn (`tests/verification/merge/check.py`) | PR | T-5412, D-819 | job test (`tests.test_merge_model_contract` gọi `check.py`) | 16,6 s CLI, 32 s cả lớp | nối qua test; TLC chưa chạy (D-819) nên phần TLC của DE-I02 chưa kiểm chứng |
 | Đối chiếu model với hàm thật (`conformance.py --check`) | PR | T-5413, D-825 | job test (`tests.test_merge_model_conformance`) | 3,3 s | nối qua test (có sẵn) |
-| Mô phỏng worker và canary | PR | T-5414, T-5415, D-824, D-833, D-834 | job test (`tests.test_worker_stateful`, `tests.test_deploy_simulation`) | khoảng 21 s (`test_deploy_simulation`) | nối qua test; khoảng trống G1–G5 thuộc T-3853, T-5257, T-5258 |
+| Mô phỏng worker và canary | PR | T-5414, T-5415, D-824, D-833, D-834 | job test (`tests.test_worker_stateful`, `tests.test_deploy_simulation`) | khoảng 21 s (`test_deploy_simulation`) | nối qua test; khoảng trống G1, G2, G5 thuộc T-3853, T-5257, T-5258 |
 | Evidence v2 và nguồn CI tin cậy | PR | T-5416, T-5417, D-835 | job test, autonomy-bench | trong job test | nối qua test (có sẵn) |
 | Cách ly sandbox (`tests/verification/sandbox/check.py`) | chưa nối | T-5418, D-838, D-839, AUD-HAR-1025 | — | 0,5 s | chưa nối: thiếu backend cho exit 0 `not-run`, nối vào CI sẽ thành xanh giả; `--require-backend` chờ xác minh runner (D-838, T-5427) |
 | Tái lập bản dựng (`tests.test_reproducibility`) | PR | T-5419, D-815 | job test | trong job test | nối qua test (có sẵn) |

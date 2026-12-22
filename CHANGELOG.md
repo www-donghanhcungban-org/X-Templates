@@ -8,6 +8,10 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [3.48.0] - 2026-12-22
 
+- T-5788 (AUD-HAR-1008, 1009; D-927; [SPEC-factory-parallel](docs/specs/SPEC-factory-parallel.md) §2.3 bản 9): `claim` trong `scripts/xt_worker.py` tạo commit rỗng mang `Xt-Claimed-At` rồi trỏ ref lượt vào đó. Worker chết trước commit đầu nay bị báo quá hạn; lượt giao lại có tuổi riêng. `worker status` tính tuổi từ mốc muộn hơn giữa giờ nhận và commit cuối, số commit gồm cả commit nhận việc. Ref cũ không có commit này vẫn đọc như trước. **Dự án đích:** nhận qua `install.py`, không phải sửa gì.
+
+- T-5788 (AUD-HAR-1006): `scripts/xt_parallel.py` từ chối worker lượt cũ sau khi lát bị giao lại. `loop record` ở worktree đã đăng ký đỏ, `note_pr` không ghi số PR, cây chính không tick PR của lượt cũ. Lượt so với bảng `worktrees` và ref `xt/<plan>/<lát>/r<N>` cao nhất trên remote; nhánh nhận việc mà không đọc được ref qua `gh` thì đỏ. **Dự án đích:** nhận qua `install.py`, không phải sửa gì.
+
 - D-925 tổng hợp các thay đổi từ v3.47.0. Xem [báo cáo rà sâu](docs/ops/AUDIT-REPORT-2026-12-22.md) và [sổ xác nhận bản sửa](docs/ops/AUDIT-STATUS.md).
 
 - T-5789 siết adapter hook cho công cụ khác Claude Code (AUD-HAR-1027, 1028). Khi `XT_GUARD_POLICY=strict`, quyết định `ask` thành chặn ở mọi host của `xt_adapter.py` (trước đây cho qua). OpenCode 2.x xét thêm đường `local:`, đường có `..` đi qua symlink, `workdir` của tool `shell` và mọi thư mục phiên đã `cd` tới. **Dự án đích:** cập nhật khung để nhận `xt_adapter.py` mới. Dự án đặt `strict` cho Codex, Gemini, Cursor, Copilot, Grok hoặc OpenCode: việc guard cần hỏi (sửa cổng/CI, cập nhật snapshot…) nay bị chặn, người tự làm hoặc bỏ `strict`. Dự án dùng OpenCode 2.x: chạy lại `install.py --harness opencode2`, rồi thay `.opencode/plugins/xt.ts` bằng bản `xt.ts.xtemplates-new` đặt cạnh (sửa bằng Edit/Write; bot nâng khung đề xuất bản dòng 1.x, không dùng) để plugin theo dõi `cd`. Các dự án khác không phải làm gì.
