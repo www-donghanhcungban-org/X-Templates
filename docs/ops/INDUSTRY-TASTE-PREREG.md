@@ -16,3 +16,13 @@ chạy lại và tính chi phí cả hai lần.
 
 Giới hạn biết trước: một màn mỗi ngành, một người đánh giá, agent dựng và agent chọn cùng hãng model, trình bày không có
 ảnh chụp thật.
+
+## Nhật ký
+
+- 23/12/2026: dựng xong 24 bản, không lượt nào phải chạy lại. Cả 24 qua cổng máy ở 1280 và 375. Đo thêm 320 thì một bản bị cắt chữ;
+  bề rộng này không có trong đề nên không tính là thua.
+- Agent đã so mù 12 cặp trên ảnh. Kết quả từng ngành giữ kín tới khi người đánh giá chấm xong.
+- Không dùng được ảnh tham chiếu ngoài: công cụ tìm ảnh chỉ trả tiêu đề cho agent, nên nhánh B dựa vào dòng ngành thay cho 4–7 mẫu.
+- Chi phí USD không đo được vì không có bản ghi lượt gọi; ước tính khoảng 30 USD theo giá niêm yết.
+- Sau khi dựng xong mới sửa `industry-taste.md`: thêm 320 px, nút chính ở màn đầu, vật chạy không che số.
+- **Chưa kết luận:** chờ người đánh giá.

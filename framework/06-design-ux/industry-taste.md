@@ -18,7 +18,8 @@ updated: 2026-12-23
    hoặc tài liệu chính chủ (`/ui-reference`); bảy mẫu cho kết quả tốt hơn một hoặc ba mẫu [2]. Chỉ học, không chép.
 2. Dựng **ba hướng của một màn đại diện**, cùng dữ liệu thật và dài. Mỗi hướng lệch hướng khác ít nhất hai trục gu.
    Chưa dựng app: một tệp HTML tĩnh cho mỗi hướng là đủ.
-3. Chạy `verify-render.mjs` cho cả ba ở 1280 và 375 px. Hướng còn lỗi máy đo được thì sửa trước khi trình.
+3. Chạy `verify-render.mjs` cho cả ba ở 1280, 375 và 320 px. Hướng còn lỗi máy đo được thì sửa trước khi trình. Ở 375 px,
+   nút của việc chính phải thấy ngay ở màn đầu hoặc dính đáy (lỗi này lặp ở 2/12 màn của vòng thử).
 4. Giao một phiên con ngữ cảnh mới theo [mẫu DESIGN-JUDGE](../templates/DESIGN-JUDGE.md) **một lượt**, chỉ đưa brief và
    ảnh. Agent chọn một hướng và nêu tối đa ba lỗi lớn nhất của hướng đó.
 5. **Ai chốt:** đường `design_first` đưa ba ảnh kèm đề nghị của agent cho người đánh giá chọn, lựa chọn của người thắng.
@@ -115,7 +116,7 @@ Mốc lấy từ thang của Carbon [7], cách chia nhóm là quyết định c�
 khối con trễ đều nhau; thẻ không bấm được vẫn nhấc lên khi rê; số đếm chạy từ 0; nút nhấp nháy mời bấm; nền trôi vô hạn;
 chiếm quyền cuộn. Trễ tuần tự không giúp mắt theo dõi tốt hơn, có khi còn kém đi [9].
 
-**Kiểm:** chụp trước, giữa và sau thao tác chính; bấm dồn và đảo chiều; chạy lại với `prefers-reduced-motion: reduce` thì
+**Kiểm:** chụp trước, giữa và sau thao tác chính, ở khung giữa vật đang chạy không được đè lên số hay nút; bấm dồn và đảo chiều; chạy lại với `prefers-reduced-motion: reduce` thì
 kết quả vẫn đủ mà không còn dời chỗ; `xt.py static-check motion`. Không gọi thêm lượt agent cho chuyển động.
 
 ## 4. Ngành chưa có trong bảng
