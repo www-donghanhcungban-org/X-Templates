@@ -293,6 +293,30 @@ class AdapterHostTest(unittest.TestCase):
         raw = _event("copilot", "powershell", {"command": "git log -1 | Select-Object -First 5"}, str(ROOT))
         self.assertFalse(verdict("copilot", *ad.run("copilot", raw, self.loader)))
 
+    def test_shell_directory_keys_of_every_host(self):
+        """AUD-HAR-1072: Gemini gửi `dir_path`, Cursor gửi `working_directory`… — adapter từng chỉ đọc `workdir` nên lệnh
+        ghi sổ bằng tên trần được xét ở sai thư mục."""
+        work = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="xt-t5795-"))).resolve()
+        subprocess.run(["git", "init", "-q", str(work)], check=True, timeout=30)
+        for name in (LEDGER.parent.name, "docs"):
+            (work / name).mkdir()
+        loader = guard_loader(lambda _root: ad.load_guard(str(ROOT)))
+        book = LEDGER.parent.name
+        for host, key in (
+            ("codex", "workdir"),
+            ("gemini", "dir_path"),
+            ("gemini", "directory"),
+            ("cursor", "working_directory"),
+            ("grok", "cwd"),
+        ):
+            for where, deny in ((book, True), (str(work / book), True), ("docs", False), (str(work), False)):
+                with self.subTest(host=host, key=key, where=where):
+                    args = {"command": f"echo x > {LEDGER.name}", key: where}
+                    raw = _event(host, SHELL_NAME.get(host, "Bash"), args, str(work))
+                    out, code = ad.run(host, raw, loader)
+                    self.assertEqual(verdict(host, out, code), deny, out)
+                    self.assertEqual("EVIDENCE_HANDWRITE" in out, deny)
+
     def test_push_no_verify_denied(self):
         """AUD-SEC-352 (nợ review #411): `git push --no-verify` bỏ sàn git hook `pre-push` (nhánh chính, xoá nhánh từ xa)
         như `commit --no-verify` → deny NO_VERIFY ở mọi host; push thường và `push -n` (thử) vẫn chạy."""

@@ -312,6 +312,9 @@ class TsCheckerTest(unittest.TestCase):
             with self.subTest(config=config):
                 out = self.run_checker(json.dumps(config), [row])
                 self.assertEqual((out.returncode, out.stderr), (0, ""))
+        # pnpm 10 in công tắc `audit=false` của npmrc ở cùng khoá: không phải danh sách
+        off = self.run_checker(json.dumps({"audit": False}), [])
+        self.assertEqual(off.returncode, 0, off.stderr)
         out = self.run_checker(json.dumps({"audit": {"level": "high"}, "overrides": {"a": "1"}}), [])
         self.assertEqual((out.returncode, out.stderr), (0, ""))
 

@@ -42,6 +42,10 @@ PATCH_HEADERS = ("*** Add File:", "*** Update File:", "*** Delete File:", "*** M
 # từng dùng mà khoá thật chưa xác minh — đọc được thì xét, không trích được lệnh/đường nào → deny UNPARSED, không cho
 # qua im lặng (AUD-SEC-351).
 SHELL_KEYS = ("command", "cmd")
+# Thư mục chạy lệnh nêu trong đối số: Codex, OpenCode 2.x `workdir`; Gemini `dir_path` (bản cũ `directory`); Cursor
+# `working_directory`; `cwd` có ở payload mẫu của Grok. Không tách theo host: thừa khoá chỉ thêm thư mục phải xét
+# (AUD-HAR-1072).
+SHELL_DIR_KEYS = ("workdir", "dir_path", "directory", "working_directory", "cwd")
 PATH_KEYS = ("file_path", "filePath", "path", "target_file", "file", "filename", "notebook_path")
 PATH_LIST_KEYS = ("paths", "files", "file_paths")
 PATCH_KEYS = ("command", "patchText", "input", "patch")
@@ -159,9 +163,9 @@ def visited_dirs(raw: Any) -> List[str]:
 
 
 def shell_dirs(host: str, args: Dict[str, Any], cwds: List[str], root: str) -> List[str]:
-    """Thư mục lệnh shell có thể chạy: `cwds`, thêm `workdir` của tool `shell` (OpenCode 2.x giải nó như đường của tool
-    ghi; AUD-HAR-1028) với `~` đã mở vì guard chỉ nhận cwd tuyệt đối."""
-    named = [t for w in _strings(args, ("workdir",)) for t in host_targets(host, w, cwds, root)]
+    """Thư mục lệnh shell có thể chạy: `cwds`, thêm thư mục mà lời gọi nêu ở `SHELL_DIR_KEYS` (OpenCode 2.x giải nó như
+    đường của tool ghi; AUD-HAR-1028, 1072) với `~` đã mở vì guard chỉ nhận cwd tuyệt đối."""
+    named = [t for w in _strings(args, SHELL_DIR_KEYS) for t in host_targets(host, w, cwds, root)]
     opened = [os.path.expanduser(HOME_REF.sub("~", t)) for t in named]
     return list(dict.fromkeys([*cwds, *(d for d in opened if os.path.isabs(d))]))
 

@@ -117,7 +117,9 @@ export function effectiveIds(json: string): string[] {
     ["audit-config", "ignoreCves"],
   ] as const;
   return lists.flatMap(([section, key]) => {
-    const block = config[section] ?? {};
+    const raw = config[section] ?? {};
+    // pnpm 10 in công tắc `audit: false` của npmrc ở cùng khoá: không phải danh sách.
+    const block = section === "audit" && typeof raw === "boolean" ? {} : raw;
     const list = isObject(block) ? (block[key] ?? []) : null;
     if (!Array.isArray(list) || !list.every((id) => typeof id === "string")) {
       throw new Error(`${section}.${key} không phải danh sách ID`);
