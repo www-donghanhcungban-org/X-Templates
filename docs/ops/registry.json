@@ -18,7 +18,7 @@
       "owner": "www-donghanhcungban-org",
       "type": null,
       "risk": null,
-      "core": "3.37.0",
+      "core": "3.48.0",
       "pack": null,
       "environments": [],
       "slo": "",
@@ -78,6 +78,141 @@
           "why": "Giữ lõi 3.29.0 (D-609): cổng scripts/_commit-guard.sh của đích đặt trần 1 048 576 B mỗi tệp, còn xt.py 1 259 177 B và guard.py 1 384 897 B ở 3.36.0. Xét lại khi đích tự miễn hai đường dẫn công cụ, khung đưa hai tệp dưới 1 MiB qua tách module, hoặc artefact .pyz nén."
         }
       ]
+    },
+    {
+      "repo": "www-donghanhcungban-org/english-center-manager",
+      "owner": "www-donghanhcungban-org",
+      "type": null,
+      "risk": null,
+      "core": "3.48.0",
+      "pack": {
+        "id": "web-api-ts",
+        "version": "3.48.0"
+      },
+      "environments": [],
+      "slo": "",
+      "release": null,
+      "exceptions": []
+    },
+    {
+      "repo": "www-donghanhcungban-org/stored",
+      "owner": "www-donghanhcungban-org",
+      "type": null,
+      "risk": null,
+      "core": "3.48.0",
+      "pack": null,
+      "environments": [],
+      "slo": "",
+      "release": null,
+      "exceptions": []
+    },
+    {
+      "repo": "www-donghanhcungban-org/X-Advisor",
+      "owner": "www-donghanhcungban-org",
+      "type": null,
+      "risk": null,
+      "core": "3.48.0",
+      "pack": null,
+      "environments": [],
+      "slo": "",
+      "release": null,
+      "exceptions": []
+    },
+    {
+      "repo": "www-donghanhcungban-org/X-Enterprise",
+      "owner": "www-donghanhcungban-org",
+      "type": null,
+      "risk": null,
+      "core": "3.48.0",
+      "pack": null,
+      "environments": [],
+      "slo": "",
+      "release": null,
+      "exceptions": []
+    },
+    {
+      "repo": "www-donghanhcungban-org/X-System-in4",
+      "owner": "www-donghanhcungban-org",
+      "type": null,
+      "risk": null,
+      "core": "3.48.0",
+      "pack": null,
+      "environments": [],
+      "slo": "",
+      "release": null,
+      "exceptions": []
+    },
+    {
+      "repo": "www-donghanhcungban-org/X-typing",
+      "owner": "www-donghanhcungban-org",
+      "type": null,
+      "risk": null,
+      "core": "3.48.0",
+      "pack": null,
+      "environments": [],
+      "slo": "",
+      "release": null,
+      "exceptions": []
+    },
+    {
+      "repo": "www-donghanhcungban-org/Xgold",
+      "owner": "www-donghanhcungban-org",
+      "type": null,
+      "risk": null,
+      "core": "3.48.0",
+      "pack": null,
+      "environments": [],
+      "slo": "",
+      "release": null,
+      "exceptions": []
+    },
+    {
+      "repo": "www-donghanhcungban-org/AI-Launch",
+      "owner": "www-donghanhcungban-org",
+      "type": null,
+      "risk": null,
+      "core": "3.48.0",
+      "pack": null,
+      "environments": [],
+      "slo": "",
+      "release": null,
+      "exceptions": []
+    },
+    {
+      "repo": "www-donghanhcungban-org/Dhcb-Tools",
+      "owner": "www-donghanhcungban-org",
+      "type": null,
+      "risk": null,
+      "core": "3.48.0",
+      "pack": null,
+      "environments": [],
+      "slo": "",
+      "release": null,
+      "exceptions": []
+    },
+    {
+      "repo": "www-donghanhcungban-org/Sales-Hunter",
+      "owner": "www-donghanhcungban-org",
+      "type": null,
+      "risk": null,
+      "core": "3.48.0",
+      "pack": null,
+      "environments": [],
+      "slo": "",
+      "release": null,
+      "exceptions": []
+    },
+    {
+      "repo": "www-donghanhcungban-org/X-Studio",
+      "owner": "www-donghanhcungban-org",
+      "type": null,
+      "risk": null,
+      "core": "3.48.0",
+      "pack": null,
+      "environments": [],
+      "slo": "",
+      "release": null,
+      "exceptions": []
     }
   ]
 }

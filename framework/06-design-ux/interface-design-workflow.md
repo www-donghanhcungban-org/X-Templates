@@ -1,7 +1,7 @@
 ---
 title: Thiết kế và thực thi giao diện theo mục tiêu sử dụng
 kind: method
-updated: 2026-12-23
+updated: 2026-12-17
 ---
 
 # Thiết kế và thực thi giao diện theo mục tiêu sử dụng
@@ -53,8 +53,8 @@ và giữ thao tác trên thiết bị đích. Các ngưỡng a11y/hiệu năng 
 
 ## 3. Chọn định hướng bằng nội dung thật
 
-Với UI mới hoặc đổi định hướng, bắt đầu từ [gu theo ngành](industry-taste.md): dựng ba hướng của một màn đại diện,
-chọn độc lập một lượt, ghi vào [DESIGN-OPTIONS](../templates/DESIGN-OPTIONS.md). Thay đổi cấu trúc thông tin, bố cục hoặc cách thao tác
+Với UI mới hoặc đổi định hướng, tạo 2–3 phương án nhẹ trong
+[DESIGN-OPTIONS](../templates/DESIGN-OPTIONS.md). Thay đổi cấu trúc thông tin, bố cục hoặc cách thao tác
 có ý nghĩa; dùng cùng tác vụ và dữ liệu để so sánh. Một phác thảo/mô tả đủ đi hết luồng có thể đủ;
 chỉ dựng prototype khi nó giải quyết điều chưa chắc. Sửa nhỏ không cần ba bản thiết kế toàn màn.
 
