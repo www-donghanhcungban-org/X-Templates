@@ -3290,3 +3290,10 @@
 - Chọn: Tách, phần gu giữ nguyên nội dung ở nhánh riêng
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí chốt trước nói giữ hay bỏ bước ba hướng theo số thắng, nên merge trước là quyết trước số đo. Đã đọc mã 24 bản: không bản nào ghi cách dựng, suy đoán không phải bằng chứng. Người đánh giá đã chấm đủ 12/12 ngày 2026-12-23. Hai phần không chung tệp mã nên tách không đổi hành vi phần còn lại
 - Đường lùi: Merge nhánh `feat/gu-nganh-cho-giai-mu` bằng PR riêng; bốn commit gốc còn nguyên ở đó
+
+### D-933 · 2026-12-22T23:10:00+00:00 · Vòng thử 12 ngành ra 6/12, xử lý bước ba hướng của D-930 thế nào?
+
+- Phương án: (1) Bỏ bước ba hướng và mẫu DESIGN-JUDGE, giữ bảng ngành làm tham khảo · (2) Thử thêm đề · (3) Giữ vì agent chọn cách mới 12/12
+- Chọn: Bỏ bước ba hướng và mẫu DESIGN-JUDGE, giữ bảng ngành làm tham khảo
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí chốt trước lượt dựng ghi dưới 8/12 thì bỏ. Agent chỉ trùng người đánh giá 6/12 nên không thay được người khi chọn gu
+- Đường lùi: Khôi phục từ commit gốc của D-930 ở nhánh này khi có số đo mới

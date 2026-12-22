@@ -38,6 +38,23 @@ class DesignQualityDocsTest(unittest.TestCase):
         workflow = read("framework/06-design-ux/interface-design-workflow.md")
         self.assertIn("visual-refinement.md#6-phản-biện-giao-diện-generic", workflow)
 
+    def test_industry_taste_rows_carry_evidence_and_stay_reference(self):
+        """ADR-0179: dòng ngành nào cũng ghi mức bằng chứng; skill dẫn tới bảng, không có bước giao agent chọn hướng."""
+        table = read("framework/06-design-ux/industry-taste.md").split("## 2. Bảng ngành")[1].split("## 3.")[0]
+        rows = [line.strip("|").split("|") for line in table.splitlines() if line.startswith("|")]
+        rows = [[cell.strip() for cell in row] for row in rows if row[0].strip() not in ("Ngành", "---")]
+        self.assertGreaterEqual(len(rows), 30)
+        self.assertEqual(len({row[0] for row in rows}), len(rows), "trùng ngành")
+        self.assertEqual(len({row[5] for row in rows}), len(rows), "hai ngành chung một chuyển động")
+        for row in rows:
+            with self.subTest(row[0]):
+                self.assertEqual(len(row), 7)
+                self.assertGreater(len(row[5]), 20, "thiếu chuyển động riêng")
+                self.assertRegex(row[6], r"^[ĐMS]( \(màu\))?(, [ĐMS]( \(màu\))?)?$")
+        skill = read(".claude/skills/ui-design/SKILL.md")
+        self.assertIn("06-design-ux/industry-taste.md", skill)
+        self.assertNotIn("DESIGN-JUDGE", skill)
+
 
 if __name__ == "__main__":
     unittest.main()
