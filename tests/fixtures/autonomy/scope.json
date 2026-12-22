@@ -1512,7 +1512,7 @@
   },
   {
    "reason": "Dịch sự kiện của host khác Claude Code trước khi tới guard; kiểm bằng tests.test_adapter_conformance và tests.test_adapters.",
-   "ids": ["AUD-HAR-1027", "AUD-HAR-1028"]
+   "ids": ["AUD-HAR-1027", "AUD-HAR-1028", "AUD-HAR-1072"]
   },
   {
    "reason": "Bộ kiểm ngoại lệ phụ thuộc của gói mẫu cần pnpm; kiểm bằng tests.test_pack_audit_exceptions.",

@@ -84,7 +84,7 @@ chặn `--tags`/`--all`, repo chưa có ruleset cho tag. Thuộc tính bền là
 - Từ khi triển khai cơ chế kéo, job đã duyệt ký thêm file `X-Templates-vX.Y.Z.promotion.json` chứa repo, tag, commit,
   SHA-256 của archive và `promotion: approved`. Lệnh nâng xác minh cả hai file với workflow phát hành trên `main`.
   `release-verify` vẫn xác minh archive đã ký theo giao thức cũ; bản lịch sử cần một bản phát hành mới có biên nhận để đi vào kênh tự nâng.
-- Khi áp ruleset tag, chủ repo điền đúng GitHub App ID cấp `XT_RELEASE_TOKEN` trong `bypass_actors` (Integration, always).
+- Khi áp ruleset tag, chủ repo điền đúng ID của GitHub App phát hành (RUNBOOK-PR-STEWARD) trong `bypass_actors` (Integration, always).
   Mẫu mặc định để trống. `admin-plan --script` kiểm trường này trước khi nhập rule hạn chế tạo tag.
 - **Cổng ở nơi ký:** `release-tag.yml` (khung và mẫu dự án đích) chạy `xt.py release-check --json` **trên đúng commit sẽ
   gắn tag**; `promotion.state` khác `approved` → job đỏ, không ký, không tag.

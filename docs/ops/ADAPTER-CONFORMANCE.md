@@ -38,11 +38,13 @@ Tổng: 7 parity, 4 unsupported, 1 not-run, 0 live. Ô `mcp.merge` × codex là 
    `input.file_path` ghi đè theo từng core. Bộ ca hợp lệ từ thư mục con của reviewer (12 ca: tài liệu, test mới, mẫu `framework/templates/`) vẫn cho qua. Đổi lại, đường tương đối từ thư mục con có thể bị chặn nhầm nếu dạng ghép gốc trúng tệp được bảo vệ (chiều an toàn).
    **Thư mục làm việc ở OpenCode 2.x (T-5789, AUD-HAR-1028; ngữ nghĩa đọc từ mã nguồn tag v2.4.3, chưa chạy trên host thật):**
    - Tool `cd` (cờ `machines`) đổi thư mục của phiên mà `execute.before` không mang cwd. Plugin nhớ mọi thư mục `cd` đã tới qua `execute.after` và gửi ở khoá `cwds`; adapter xét đường tương đối và lệnh shell ở từng thư mục.
-   - Tham số `workdir` của tool `shell` được giải như đường của tool ghi, rồi lệnh được xét thêm ở thư mục đó.
+   - Tham số `workdir` của tool `shell` được giải như đường của tool ghi, rồi lệnh được xét thêm ở thư mục đó. Từ T-5795 (AUD-HAR-1072) áp dụng cho mọi host, với cả `dir_path`/`directory` (Gemini), `working_directory` (Cursor) và `cwd`; tên khoá theo tài liệu và payload mẫu, chưa chụp từ phiên thật.
    - Tiền tố `local:` được bỏ khi phần sau bắt đầu bằng `/` hoặc `~`; dạng nguyên chữ vẫn xét.
    - Symlink nằm giữa đường của tool: dạng gộp `..` theo chữ được xét cho cả đường tuyệt đối, đường ghép gốc và `~/`.
 
    **Giới hạn:** host không cho plugin đọc thư mục đã lưu của phiên. Phiên khôi phục sau khi host khởi động lại thì adapter chỉ bỏ các `..` đầu rồi ghép gốc dự án; nếu trước đó phiên đã `cd` vào thư mục sổ, ghi bằng tên trần hoặc lệnh shell tương đối vẫn chưa bị bắt.
+
+   Danh sách `cd` dùng chung mọi phiên của host và không tự xoá: sau một lần `cd` vào thư mục sổ hay thư mục home, lệnh tương đối vô hại cũng có thể bị chặn. Thoát bằng cách khởi động lại host (AUD-HAR-1074).
 
 
 2. **Đã sửa — `ask` khi `strict` (T-5789, AUD-HAR-1027, D-840).** Khi `XT_GUARD_POLICY=strict`, Claude Code hỏi người; adapter từng dùng chính sách mặc định nên cho qua. Giờ `ask` thành chặn ở mọi host của adapter, giữ mã của guard, vì các host này không cưỡng chế được câu hỏi (Codex không hỗ trợ `ask`, plugin OpenCode 2.x chỉ có chặn/không). Ô `protocol.ask` vẫn là unsupported: chặn chặt hơn hỏi, không phải cùng quyết định. Chính sách mặc định không đổi.
