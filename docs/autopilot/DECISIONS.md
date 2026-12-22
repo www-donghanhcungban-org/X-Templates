@@ -3284,6 +3284,13 @@
 - Lý do (tiêu chí chất lượng cuối): Đo 39 lỗi gieo trên mã dự án thật: bắt 33, năm lỗi nữa chỉ nằm ở dòng nghi ngờ. Phương án 2 làm tăng báo nhầm (hiện 3/21). Chưa đo lại sau khi sửa
 - Đường lùi: Bỏ câu ngoại lệ ở mục Cách báo của /review
 
+### D-932 · 2026-12-22T22:40:00+00:00 · #1402 gồm phần đã đủ bằng chứng và phần gu theo ngành (D-930) chờ giải mù; merge thế nào khi chưa có khoá giải mù?
+
+- Phương án: (1) Tách: #1402 giữ phần siết /review và bằng chứng CI, phần gu chuyển sang nhánh `feat/gu-nganh-cho-giai-mu` tới khi giải mù · (2) Merge cả hai, ghi chưa kết luận · (3) Giữ cả PR ở nháp chờ khoá · (4) Suy khoá từ mã của 24 bản
+- Chọn: Tách, phần gu giữ nguyên nội dung ở nhánh riêng
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí chốt trước nói giữ hay bỏ bước ba hướng theo số thắng, nên merge trước là quyết trước số đo. Đã đọc mã 24 bản: không bản nào ghi cách dựng, suy đoán không phải bằng chứng. Người đánh giá đã chấm đủ 12/12 ngày 2026-12-23. Hai phần không chung tệp mã nên tách không đổi hành vi phần còn lại
+- Đường lùi: Merge nhánh `feat/gu-nganh-cho-giai-mu` bằng PR riêng; bốn commit gốc còn nguyên ở đó
+
 ### D-933 · 2026-12-22T23:10:00+00:00 · Vòng thử 12 ngành ra 6/12, xử lý bước ba hướng của D-930 thế nào?
 
 - Phương án: (1) Bỏ bước ba hướng và mẫu DESIGN-JUDGE, giữ bảng ngành làm tham khảo · (2) Thử thêm đề · (3) Giữ vì agent chọn cách mới 12/12

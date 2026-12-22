@@ -166,7 +166,8 @@ class TrustedGateVerdictTest(unittest.TestCase):
         by_id = {c["id"]: c for c in load()["cases"]}
         self.assertEqual(verdict(by_id["verifier-g3a-skipped-run-plus-status"]), "human")
         self.assertEqual(verdict(by_id["g1-two-workflows-same-job-runs-readable"]), "fix")
-        self.assertEqual(verdict(by_id["g4-only-non-code-check-green"]), "merge")
+        self.assertEqual(verdict(by_id["g4-only-non-code-check-green"]), "human")
+        self.assertEqual(verdict(by_id["g4-only-custom-non-code-check-green"]), "merge")
         self.assertEqual(verdict(by_id["g6a-loose-ruleset-base-moved"]), "merge")
 
 
