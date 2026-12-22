@@ -25,6 +25,7 @@ from git_fixture import isolated_git_environment
 
 REAL_COMMITTED_KEYS = w.committed_keys
 
+CLAIM_SHA = "e" * 40
 NOW = dt.datetime(2026, 12, 4, 12, 0, tzinfo=dt.timezone.utc)
 PLAN = """# PLAN
 
@@ -50,9 +51,15 @@ def ref(first: str, epoch: int, sha: str = "a" * 40, plan: str = "PLAN") -> dict
 class FakeRemote:
     def __init__(self, refs: list[dict] | None = None, result: str = w.CREATED, ahead=(0, None)) -> None:
         self._refs, self.result, self._ahead, self.created = refs or [], result, ahead, []
+        self.claims: list[tuple[str, str]] = []
+        self.claim_sha: str | None = CLAIM_SHA
 
     def refs(self, plan: str) -> list[dict]:
         return self._refs
+
+    def create_claim(self, base_sha: str, message: str) -> str | None:
+        self.claims.append((base_sha, message))
+        return self.claim_sha
 
     def create_ref(self, name: str, sha: str) -> str:
         self.created.append((name, sha))
@@ -85,11 +92,27 @@ class RefTest(unittest.TestCase):
         self.assertEqual(got["T-0010"]["sha"], "2" * 40)
         self.assertIsNone(w.claims([{"ref": w.ref_name("p", "T-1", 1), "object": 5}])["T-1"]["sha"])
 
+    def test_claim_points_the_ref_at_a_commit_carrying_the_claim_time(self) -> None:
+        """AUD-HAR-1008/1009: ref trỏ commit nhận việc của chính lượt đó, không trỏ thẳng đầu nhánh chính hay lượt cũ."""
+        remote = FakeRemote()
+        local = NOW.astimezone(dt.timezone(dt.timedelta(hours=7))).replace(microsecond=5)
+        self.assertEqual(w.claim(remote, "PLAN", "T-0020", "b" * 40, 2, now=local), w.CREATED)
+        self.assertEqual(remote.created, [("refs/heads/xt/PLAN/T-0020/r2", CLAIM_SHA)])
+        base, message = remote.claims[0]
+        self.assertEqual((base, w.claimed_at(message)), ("b" * 40, "2026-12-04T12:00:00Z"))
+        self.assertIn("T-0020 lượt r2", message.splitlines()[0])
+
+    def test_claim_without_a_claim_commit_is_failed_and_creates_no_ref(self) -> None:
+        remote = FakeRemote()
+        remote.claim_sha = None
+        self.assertEqual(w.claim(remote, "PLAN", "T-0020", "b" * 40), w.FAILED)
+        self.assertEqual(remote.created, [])
+
     def test_claim_outcomes_are_passed_through(self) -> None:
         for result in (w.CREATED, w.EXISTS, w.FAILED):
             remote = FakeRemote(result=result)
             self.assertEqual(w.claim(remote, "PLAN", "T-0020", "b" * 40), result)
-            self.assertEqual(remote.created, [("refs/heads/xt/PLAN/T-0020/r1", "b" * 40)])
+            self.assertEqual(remote.created, [("refs/heads/xt/PLAN/T-0020/r1", CLAIM_SHA)])
         self.assertEqual(FakeRemote().create_ref("n", "s"), w.CREATED)
 
 
@@ -250,6 +273,22 @@ class StatusTest(unittest.TestCase):
             FakeRemote(), {"T-0010": {"epoch": 1, "ref": "r", "sha": None}}, "m" * 40, 24, NOW, {"T-0010"}
         )
         self.assertEqual(no_sha[0]["commits"], 0)
+
+    def test_age_starts_at_the_later_of_claim_and_last_commit(self) -> None:
+        """AUD-HAR-1009: commit cuối thừa hưởng từ lượt cũ không làm lượt mới quá hạn; worker còn đẩy thì không quá hạn dù
+        nhận đã lâu; giờ nhận hỏng thì dùng giờ commit cuối."""
+        held = w.claims([ref("T-0010", 2, "c" * 40)])
+        for last, claimed, want in (
+            ("2026-12-01T12:00:00Z", "2026-12-04T11:00:00Z", (1.0, False)),
+            ("2026-12-04T11:00:00Z", "2026-12-01T12:00:00Z", (1.0, False)),
+            ("2026-12-02T12:00:00Z", "2026-12-01T12:00:00Z", (48.0, True)),
+            ("2026-12-02T12:00:00Z", "hỏng", (48.0, True)),
+            (None, "2026-12-03T06:00:00Z", (30.0, True)),
+        ):
+            with self.subTest(last=last, claimed=claimed):
+                remote = FakeRemote(ahead=(1, last, f"nhận\n\nXt-Claimed-At: {claimed}"))
+                row = w.status(remote, held, "m" * 40, 24, NOW, {"T-0010"})[0]
+                self.assertEqual((row["age_hours"], row["stale"]), want)
 
     def test_claimed_at_comes_from_the_first_worker_commit(self) -> None:
         """AUD-HAR-704: `worker status` in thời điểm nhận = trailer `Xt-Claimed-At` của commit đầu worker đẩy (Q-1)."""
@@ -650,6 +689,49 @@ class GhRemoteTest(unittest.TestCase):
         for exc in (OSError("không có gh"), subprocess.TimeoutExpired("gh", 1)):
             with unittest.mock.patch.object(subprocess, "run", side_effect=exc):
                 self.assertEqual(w.GhRemote(xt).create_ref("n", "s"), w.FAILED)
+
+    def claim_gh(self, code: int, stdout: str, tree: object = None) -> tuple[str | None, list[str]]:
+        done = subprocess.CompletedProcess([], code, stdout, "")
+        base = {"tree": {"sha": "d" * 40} if tree is None else tree}
+        with (
+            unittest.mock.patch.object(xt, "_gh_one", return_value=base) as read,
+            unittest.mock.patch.object(subprocess, "run", return_value=done) as run,
+        ):
+            got = w.GhRemote(xt).create_claim("a" * 40, "nhận\n\nXt-Claimed-At: 2026-12-04T12:00:00Z")
+        read.assert_called_once_with("repos/{owner}/{repo}/git/commits/" + "a" * 40)
+        return got, run.call_args[0][0] if run.called else []
+
+    def test_create_claim_posts_an_empty_commit_on_the_base(self) -> None:
+        got, cmd = self.claim_gh(0, json.dumps({"sha": "e" * 40}))
+        self.assertEqual(got, "e" * 40)
+        self.assertEqual(cmd[:5], ["gh", "api", "-X", "POST", "repos/{owner}/{repo}/git/commits"])
+        fields = cmd[6::2]
+        self.assertEqual(set(cmd[5::2]), {"-f"})
+        self.assertEqual(fields[1:], ["tree=" + "d" * 40, "parents[]=" + "a" * 40])  # cùng cây với cha: commit rỗng
+        self.assertTrue(fields[0].startswith("message=nhận\n"))
+
+    def test_create_claim_failures_are_none(self) -> None:
+        for code, out in (
+            (1, ""),
+            (0, "không phải JSON"),
+            (0, "[]"),
+            (0, "{}"),
+            (0, '{"sha": 5}'),
+            (0, '{"sha": "x"}'),
+        ):
+            with self.subTest(code=code, out=out):
+                self.assertIsNone(self.claim_gh(code, out)[0])
+        for tree in ("x", {}, {"sha": 5}):
+            with self.subTest(tree=tree):
+                self.assertEqual(self.claim_gh(0, "", tree), (None, []))  # không biết cây thì không tạo commit
+        for exc in (xt.PrInputError("mạng"), ValueError("JSON")):
+            with unittest.mock.patch.object(xt, "_gh_one", side_effect=exc):
+                self.assertIsNone(w.GhRemote(xt).create_claim("a" * 40, "m"))
+        with (
+            unittest.mock.patch.object(xt, "_gh_one", return_value={"tree": {"sha": "d" * 40}}),
+            unittest.mock.patch.object(subprocess, "run", side_effect=OSError("không có gh")),
+        ):
+            self.assertIsNone(w.GhRemote(xt).create_claim("a" * 40, "m"))
 
     def test_refs_flatten_pages_and_ahead_reads_compare(self) -> None:
         pages = [[{"ref": "a"}, "rác"], {"x": 1}, [{"ref": "b"}]]

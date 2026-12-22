@@ -3241,3 +3241,10 @@
 - Chọn: 3.48.0 với tính năng và bản sửa tích lũy sau 3.47.0
 - Lý do (tiêu chí chất lượng cuối): Có chỉ mục yêu cầu và bộ đánh giá mới. PR #1387 qua CI và kiểm độc lập. Chỉ ký sau khi xác minh ứng viên.
 - Đường lùi: Dừng nâng cấp và dùng lại v3.47.0, không thay tag đã phát hành
+
+### D-927 · 2026-12-22T03:58:23+00:00 · T-5788 (AUD-HAR-1008, 1009): giờ nhận việc của worker ghi ở đâu để lát có tuổi ngay lúc nhận và lượt giao lại không thừa hưởng tuổi lượt cũ?
+
+- Phương án: (1) A: claim và giao lại tạo commit rỗng mang trailer Xt-Claimed-At trên remote rồi trỏ ref lượt vào commit đó · (2) B: ghi giờ nhận vào state của cây chính
+- Chọn: A: claim và giao lại tạo commit rỗng mang trailer Xt-Claimed-At trên remote rồi trỏ ref lượt vào commit đó
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: giờ nhận nằm trên remote nên mọi máy và bản clone đọc được, một cách sửa cả hai mục; B chỉ đúng trên cùng máy. Đọc trailer có sẵn không đủ vì ngay sau khi giao lại trailer mới nhất vẫn của lượt cũ. Commit rỗng này là commit nhận việc trên ref xt/, không kích CI (workflow chỉ chạy khi push main). Thay phần Q-1 của D-696 nói trailer nằm trên commit đầu worker đẩy. Phiên chính quyết.
+- Đường lùi: claim trỏ ref thẳng vào sha gốc như trước; ref đã có commit nhận việc vẫn đọc được
