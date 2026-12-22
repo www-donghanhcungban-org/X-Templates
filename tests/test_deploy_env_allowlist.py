@@ -120,6 +120,33 @@ class FilterTest(unittest.TestCase):
         self.assertEqual(out["FLAG"], "")
 
 
+class NetworkTest(unittest.TestCase):
+    """AUD-HAR-480: proxy/CA là biến hệ thống — có thì qua, vắng không phải lỗi dù đã khai."""
+
+    NETWORK = {
+        **dict.fromkeys(("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"), "http://proxy:3128"),
+        **dict.fromkeys(("http_proxy", "https_proxy", "all_proxy", "no_proxy"), "http://proxy:3128"),
+        **dict.fromkeys(("SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS", "REQUESTS_CA_BUNDLE"), "/etc/ca"),
+        **dict.fromkeys(("CURL_CA_BUNDLE", "AWS_CA_BUNDLE", "PIP_CERT"), "/etc/ca"),
+    }
+
+    def test_proxy_and_ca_pass_without_being_declared(self):
+        noise = {"NODE_OPTIONS": "x", "GIT_SSL_CAINFO": "/etc/ca", "GITHUB_TOKEN": "x", "HTTPS_PROXY_EXTRA": "x"}
+        self.assertEqual(xt.deploy_command_env({**self.NETWORK, **noise}, ()), self.NETWORK)
+
+    def test_declared_network_name_is_optional_but_other_names_are_not(self):
+        self.assertEqual(xt.deploy_command_env({"PATH": "/bin"}, ("HTTPS_PROXY",)), {"PATH": "/bin"})
+        with self.assertRaises(xt.DeployError) as ctx:
+            xt.deploy_command_env({"PATH": "/bin"}, ("HTTPS_PROXY", "DEPLOY_TARGET"))
+        self.assertNotIn("HTTPS_PROXY", str(ctx.exception))
+
+    def test_session_path_home_and_tmpdir_pass_unchanged(self):
+        # Độ lệch có chủ đích so với `trial_env` của phép đo (PATH cố định, HOME từ passwd): lệnh triển khai cần công cụ
+        # và cấu hình của tài khoản chạy.
+        src = {"PATH": "/opt/deploy/bin:/bin", "HOME": "/srv/runner", "TMPDIR": "/srv/tmp"}
+        self.assertEqual(xt.deploy_command_env(src, ()), src)
+
+
 class InvokeTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
