@@ -348,7 +348,7 @@ class GuardWorktreeEvidenceTest(unittest.TestCase):
     )
     T5331_ALLOWED = (
         ("main", "git -c core.pager=cat log && git -c a.b=c status && echo x > ../plain/.autopilot/s"),
-        ("main", "git -c core.hooksPath=./h status && echo x > ../plain/notes.txt"),  # không ghi `.autopilot/`
+        ("main", "git -c core.hooksPath=.husky status && echo x > ../plain/notes.txt"),  # không ghi `.autopilot/`
         ("main", "git checkout main && echo x > notes.txt"),
         ("main", "cp -r d /tmp/xt-d && mv a b && echo x > ../plain/.autopilot/s"),  # ghi ngoài mọi đích
         ("main", "cp README.md ../plain/x && echo x > ../plain/.autopilot/s"),
@@ -606,9 +606,7 @@ class GuardWorktreeEvidenceTest(unittest.TestCase):
                 self.assertTrue(g._commit_hooks_path(["git", "-c", key + "=h", "commit"]))
                 self.assertTrue(g._commit_hooks_path(["git", "--config-env=" + key + "=V", "commit"]))
                 exec_key = g._git_exec_config(["git", "status"], ["git", "-c", key + "=./mk", "status"])
-                self.assertEqual(
-                    exec_key, key if g.GLOB_RE.search(key) else ""
-                )  # `$k`: giới hạn đã ghi (harness-files)
+                self.assertEqual(exec_key, key)  # cả `$k`, backtick (AUD-HAR-924)
         self.assertFalse(g._commit_hooks_path(["git", "-c", "user.name=a*b", "commit"]))
         self.assertTrue(g._under("/a/b", "/a") and g._under("/a", "/") and not g._under("/ab", "/a"))
         mine, argv = g._git_common(str(self.main)), ["git", "-c", "core.hooksPat?=h", "log"]
