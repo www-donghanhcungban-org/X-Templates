@@ -5538,10 +5538,17 @@ def _xargs_source_safe(src: str, words: List[str], root: str, here: str) -> bool
     rel = [posixpath.relpath(p, base) for p in [*_xargs_fence_paths(root), *caches]]
     unknown = {posixpath.relpath(p, base) for p in uncertain}
     if src == "find":
-        if "-type f" not in " ".join(words) or "-o" in words:  # `find . -name .claude | xargs rm -r`: chính thư mục
+        if not _find_only_files(words):  # `find . -name .claude | xargs rm -r`: in ra chính thư mục
             rel += [posixpath.relpath(d, base) for d in [*XARGS_FENCE_SCAN_DIRS, *_xargs_live_dirs(root)]]
         return _xargs_find_safe(words, rel, uncertain=unknown, here=here)
     return _xargs_lsfiles_safe(words, rel, unknown)
+
+
+def _find_only_files(words: List[str]) -> bool:
+    """`find` chắc chắn chỉ in tệp thường: `-type f` trong chuỗi AND đơn — không phủ định, or, ngoặc, dấu phẩy."""
+    pairs = zip(["", *words], words, words[1:])
+    plain = not {"!", "-not", "-o", "-or", ",", "(", ")", "\\!", "\\(", "\\)"} & set(words)
+    return plain and any(p not in XARGS_FIND_FILTERS and (a, b) == ("-type", "f") for p, a, b in pairs)
 
 
 def _xargs_find_safe(
@@ -13781,7 +13788,9 @@ def _gh_api_merge_rule(args: List[str], root: str) -> Tuple[str, str]:
 # nhóm 1 None, không ánh xạ được cho merge-check), mutation graphql. Bật auto-merge (`enablePullRequestAutoMerge`) →
 # deny phẳng (ADR-0036 §3); tắt (`disablePullRequestAutoMerge`) là ghi thường.
 ANY_REST_MERGE_RE = re.compile(r"/?(?:repos/([^/\s]+/[^/\s]+)|repositories/[^/\s]+)/pulls/(\d+)/merge/?")
-GRAPHQL_MERGE_RE = re.compile(r"\b(?:mergePullRequest|mergeBranch)\b")  # T-3952: cả merge nhánh không qua PR
+GRAPHQL_MERGE_RE = re.compile(
+    r"\b(?:mergePullRequest|mergeBranch|enqueuePullRequest)\b"
+)  # T-3952: cả merge nhánh không qua PR
 GH_API_MERGES_RE = re.compile(r"/?(?:repos/[^/\s]+/[^/\s]+|repositories/[^/\s]+)/merges/?")
 GRAPHQL_AUTO_MERGE_RE = re.compile(r"\benablePullRequestAutoMerge\b")
 
@@ -13825,6 +13834,11 @@ def _gh_api_merge_like(args: List[str], pos: List[str], ask: Tuple[str, str], ro
     if len(pos) == 1 and GH_API_MERGES_RE.fullmatch(_api_path(pos[0])):  # T-3952: merge nhánh qua REST `merges`
         return "ask", f"{EXTERNAL_ASK} — {UNVERIFIED_ASK}: merge nhánh qua REST `merges` (không qua PR)"
     m = ANY_REST_MERGE_RE.fullmatch(_api_path(pos[0])) if len(pos) == 1 else None
+    if not m and _gh_api_may_merge(args, pos):
+        return (
+            "ask",
+            f"{EXTERNAL_ASK} — {UNVERIFIED_ASK}: `PUT` có thể là merge PR (`merge`, `merge-async`) {ONESHOT_TAG}",
+        )
     if not m:
         return ask
     if m[1] is None:  # merge theo id repo: merge-check không ánh xạ được chủ/tên — như graphql merge (N1)
@@ -13927,12 +13941,30 @@ def _gh_readings(args: List[str]) -> List[List[str]]:
     return out
 
 
-GH_DYN_PART_RE = re.compile(r"\$\{[^}]*\}|\$\([^)]*\)|`[^`]*`|\$\w+|\$.")
+GH_DYN_PART_RE = re.compile(r"\$\{[^}]*\}|\$\([^)]*\)|`[^`]*`|\$\w+|\$[@*#?!$-]")
+GH_MERGE_HEAD_RE = re.compile(
+    r"(^|/)(?:agents/)?(?:repos/[^/*]+/(?:[^/*]+(?=/)|(?=\*))|repositories/(?:[^/*]+(?=/)|(?=\*)))"
+)
+
+
+def _gh_api_may_merge(args: List[str], pos: List[str]) -> bool:
+    """AUD-SEC-1036, 1037: `PUT` tới `…/pulls/N/merge`, `merge-async` (merge nền, có `bypass_rules`), `agent-merge` của
+    Copilot (OpenAPI của GitHub, đọc 2026-12-22), hay endpoint có biến bung ra được chúng: `$PR_URL/merge`, `…/pulls/$X`.
+    Method là biến tính là `PUT`. Mỗi đoạn có biến khớp mọi chữ, kể cả `/` (`fnmatch` tuyến tính)."""
+    method = (_gh_api_methods(args) or [""])[-1]
+    if len(pos) != 1 or method != "PUT" and not set("$`") & set(method):
+        return False
+    path = _api_path(re.sub(r"^https?://(?=\$)", "", GH_DYN_PART_RE.sub("$", pos[0]))).strip("/")
+    path = "/".join("*" if set("$`*?[") & set(s) else s for s in path.split("/"))
+    path = GH_MERGE_HEAD_RE.sub(r"\1repos/o/r", path, count=1).replace("repos/o/r*", "repos/o/*")
+    path = re.sub(r"/pulls/[^/*]+(?=/)", "/pulls/5", path)
+    ends = [f"{root}repos/o/r/pulls/5/{end}" for root in ("", "/") for end in ("merge", "merge-async", "agent-merge")]
+    return any(fnmatch.fnmatchcase(end, path) for end in ends)
 
 
 def _gh_api_guesses(args: List[str]) -> List[List[str]]:
-    """AUD-SEC-1032: endpoint có biến (`repos/$R/pulls/5/merge`, `$BASE/git/refs/heads/main`) đọc thêm với `$R` là cả
-    `<chủ>/<tên>`, đầu đường dẫn là một repo, và số PR là biến — luật khớp theo số đoạn của đường dẫn nguyên văn."""
+    """AUD-SEC-1032: endpoint có biến (`repos/$R/pulls`, `$BASE/git/refs/heads/main`) đọc thêm với `$R` là cả
+    `<chủ>/<tên>`, và đầu đường dẫn là một repo — luật khớp theo số đoạn của đường dẫn nguyên văn."""
     pos = _positionals(args[1:], GH_API_VALUE_FLAGS) if args[:1] == ["api"] else []
     segs = _api_path(GH_DYN_PART_RE.sub("$", pos[0])).strip("/").split("/") if len(pos) == 1 else [""]
     forms = [segs] if "$" in "".join(segs) else []
@@ -13940,8 +13972,7 @@ def _gh_api_guesses(args: List[str]) -> List[List[str]]:
         forms = [["repos", "$", "$", *segs[1:]], segs[1:]]
     elif forms and segs[0] == "repos" and "$" in "".join(segs[1:2]):
         forms.append(["repos", "$", "$", *segs[2:]])
-    paths = ["/".join("0" if f[k + 1 :] == ["merge"] and "$" in s else s for k, s in enumerate(f)) for f in forms]
-    return [[p if a == pos[0] else a for a in args] for p in paths if p not in ("", pos[0])]
+    return [[p if a == pos[0] else a for a in args] for p in map("/".join, forms) if p not in ("", pos[0])]
 
 
 def _gh_api_unbundled(args: List[str]) -> List[str]:
@@ -15668,7 +15699,12 @@ def hook_bypass(
     rewrite = _git_config_rewrite_why(n)
     if rewrite:
         return rewrite
-    key = _git_exec_config(n, argv, env) if n[:1] == ["git"] else ""
+    # Lệnh khác git: biến `GIT_CONFIG_*` truyền xuống git con (`… make`, `… sh -c 'git merge x'` — AUD-SEC-1035)
+    key = (
+        _git_exec_config(n, argv, env)
+        if n[:1] == ["git"]
+        else _oneshot_unsafe(_oneshot_env_pairs(argv, env)[1] if n else [])
+    )
     if set(key) & {"$", "`"} or key.lower() == "core.hookspath":
         return f"khoá cấu hình git một lần bị nối thêm, là biến hay đổi thư mục hook (`{key}`) {ONESHOT_TAG}"
     if key and GIT_APPENDED_KEY_RE.match(key):
@@ -15910,7 +15946,11 @@ def _git_exec_config(n: List[str], argv: Optional[List[str]] = None, exported: O
     scan += [f"{k}={v}" for k, v in one_shot]
     if any(GIT_EXT_URL_RE.search(a) for a in scan):  # `git fetch ext::…`, `remote add x ext::…`, `insteadOf`
         return "ext::"
-    for key, val in one_shot:
+    return _oneshot_unsafe(one_shot)
+
+
+def _oneshot_unsafe(pairs: List[Tuple[str, str]]) -> str:
+    for key, val in pairs:
         hooks = key.lower() == "core.hookspath" and val not in GIT_HOOKS_PATH_OK
         unsafe = hooks or GIT_EXEC_KEY_RE.fullmatch(key) and _git_exec_value_unsafe(key, val)
         if unsafe or GIT_APPENDED_KEY_RE.match(key):
@@ -24786,7 +24826,9 @@ PWSH_READ_RE = re.compile(
     re.I,
 )
 PWSH_OPAQUE_CHARS = frozenset("$(){}&>@`[")
-PWSH_HOME_RE = re.compile(r"^(?:\$HOME|\$env:(?:HOME|USERPROFILE)|\$\{env:(?:HOME|USERPROFILE)\})(?=[/\\]|$)", re.I)
+PWSH_HOME_RE = re.compile(
+    r"^(?:\$HOME|\$\{HOME\}|\$env:(?:HOME|USERPROFILE)|\$\{env:(?:HOME|USERPROFILE)\})(?=[/\\]|$)", re.I
+)
 
 
 def _pwsh_body(n: List[str]) -> Optional[str]:
@@ -24850,7 +24892,7 @@ def _pwsh_why(n: List[str]) -> str:
 PWSH_TOKEN_RE = re.compile(
     r"(?P<note><#.*?(?:#>|\Z)|(?<![^\s;|&(){}])#[^\n]*|`\n|[^\S\n]+|[<>])|(?P<end>&&|\|\||[;\n|&(){}])"
     r"|(?P<here>@(?P<q>['\"])[^\S\n]*\n.*?(?:\n(?P=q)@|\Z))|(?P<str>'(?:[^']|'')*'?|\"(?:[^\"`]|`.)*\"?)"
-    r"|`.|[^\s;|&(){}<>'\"`]+|.",
+    r"|\$\{[^{}\s]*\}|`.|(?:(?!\$\{)[^\s;|&(){}<>'\"`])+|.",
     re.S,
 )
 PWSH_TYPO = str.maketrans(dict.fromkeys("‘’‚‛", "'") | dict.fromkeys("“”„", '"') | dict.fromkeys("–—―", "-"))
@@ -24860,11 +24902,29 @@ PWSH_NATIVE_RE = re.compile(
     r"|enter|exit|expand|export|format|import|initialize|install|invoke|limit|lock|merge|mount|move|new|open|optimize"
     r"|out|pop|publish|push|receive|register|remove|rename|repair|reset|resize|restart|restore|resume|revoke|save|send"
     r"|set|start|stop|submit|suspend|switch|sync|tee|trace|unblock|undo|uninstall|unlock|unprotect|unpublish|unregister"
-    r"|update|use|wait|write)-[a-z]\w*|&|iex|icm|saps|start|sc|ac|clc|cli|mi|cpi|ni|si|sp|rni|ren|copy|move|iwr|irm|spps",
+    r"|update|use|wait|write)-[a-z]\w*|&|iex|icm|saps|start|sc|ac|clc|cli|mi|cpi|ni|si|sp|rni|ren|copy|move|iwr|irm|spps"
+    r"|sal|nal|ipmo|ipcsv",
     re.I,
 )
 PWSH_QUIET = frozenset(
-    "start-sleep write-error write-warning write-verbose write-information out-null out-host".split()
+    """start-sleep write-error write-warning write-verbose write-information out-null out-host clear-host invoke-pester
+    update-alternatives""".split()
+)
+PWSH_SUB = "\x01"  # đối số trong ngoặc `(…)`: chỉ biết lúc chạy
+PWSH_SEARCH = frozenset("select-string sls rg grep egrep fgrep ag findstr".split())
+# Lệnh có luật theo đối số (hay đọc tệp): đối số `(…)` → BUDGET như `$(…)` của Bash (AUD-SEC-1039)
+PWSH_SUB_DENY = GATE_NAMES - frozenset("for select sort time wait read set split".split()) | frozenset(
+    "get-content gc cat type format-hex fhx head tail get-item gi".split()
+)
+PWSH_PROP_RE = re.compile(  # `% Name` đọc thuộc tính; tên khác có thể là phương thức (`% Delete`)
+    r"(?:full|base|directory|file|process)?name|extension|length|count|parent|root|directory|exists|mode|id|key|value"
+    r"|path|line|linenumber|version|status|(?:creation|lastwrite|lastaccess)time|trim|tostring|toupper|tolower",
+    re.I,
+)
+PWSH_PURE_TYPE_RE = re.compile(
+    r"\[(?:system\.)?(?:math|datetime|datetimeoffset|timespan|guid|version|string|char|int|long|double|decimal|convert"
+    r"|bitconverter|regex)\]::\w+(?:\.\w+)*",
+    re.I,
 )
 PWSH_LEADS = frozenset("& . return throw else do try finally ! -not".split())
 PWSH_CD = frozenset("cd pushd sl chdir set-location push-location".split())
@@ -24878,7 +24938,7 @@ PWSH_BASH_SUBS = (  # tên PowerShell có lệnh bash cùng nghĩa: thư mục �
 # Phương thức chỉ đọc/đổi chuỗi; phương thức khác (`(Get-Item x).Delete()`, `….MoveTo(…)`) guard không biết làm gì.
 PWSH_PURE_RE = re.compile(
     r".*\.(?:trim\w*|split|replace|to(?:string|lower|upper)|(?:starts|ends)with|contains(?:key)?|substring|equals|gettype"
-    r"|(?:last)?indexof|pad(?:left|right)|format)",
+    r"|(?:last)?indexof|pad(?:left|right)|format|add(?:days|hours|minutes|seconds|months|years)|to(?:local|universal)time)",
     re.I | re.S,
 )
 
@@ -24900,20 +24960,17 @@ def _pwsh_segments(text: str) -> List[List[str]]:
     segs, todo = list[List[str]](), [text.translate(PWSH_TYPO)]
     for part in todo:  # `todo` dài thêm khi gặp `$(…)` trong nháy
         segs.append([])
-        fresh = True
+        fresh, outer = True, list[List[str]]()
         for m in PWSH_TOKEN_RE.finditer(part):
             seg, quoted = segs[-1], m["here"] or m["str"]
-            if m["note"] or m["end"] == "&" and not seg:
-                segs[-1] = seg if m["note"] else ["&"]
+            if m["end"] == "&" and not seg:
+                segs[-1] = ["&"]
             elif m["end"]:
-                segs[-1] = ["&("] if m["end"] == "(" and _pwsh_late_call(seg, fresh) else seg
-                segs.append([])
+                segs.append(_pwsh_next(segs, outer, m["end"], fresh))
+            elif m["note"]:
+                seg += [">"] if seg and m[0] == ">" else []
             else:
-                seg += [""] if quoted and not seg else []
-                if fresh or seg in (["."], [""]) and quoted:
-                    seg.append(_pwsh_piece(m))
-                else:
-                    seg[-1] += _pwsh_piece(m)
+                _pwsh_add(seg, _pwsh_piece(m), fresh, bool(quoted))
                 todo += _pwsh_piece(m).split("$(", 1)[1:] if quoted and "'" not in (m["q"], m[0][0]) else []
             fresh = bool(m["note"] or m["end"])
         if len(todo) > PWSH_NEST_MAX:
@@ -24921,10 +24978,32 @@ def _pwsh_segments(text: str) -> List[List[str]]:
     return segs
 
 
+def _pwsh_add(seg: List[str], piece: str, fresh: bool, quoted: bool) -> None:
+    seg += [""] if quoted and not seg else []
+    if fresh or seg in (["."], [""]) and quoted:
+        seg.append(piece)
+    else:
+        seg[-1] += piece
+
+
+def _pwsh_next(segs: List[List[str]], outer: List[List[str]], end: str, fresh: bool) -> List[str]:
+    """Câu sau dấu ngắt. `(` ở chỗ đối số: câu ngoài nhận `PWSH_SUB`, đọc tiếp sau `)` (`git commit -m (…) --no-verify`)."""
+    seg = segs[-1]
+    if end == "(":
+        late = _pwsh_late_call(seg, fresh)
+        segs[-1] = ["&("] if late else seg
+        arg = not late and bool(seg) and (seg[0] == "." or seg[0][:1] not in ("", "$", ".", "["))
+        seg += [PWSH_SUB] if arg else []
+        outer.append(seg if arg else [])
+        return []
+    return outer.pop() if end == ")" and outer else []
+
+
 def _pwsh_late_call(seg: List[str], fresh: bool) -> bool:
     """Trước `(`: `& (…)`, `. (…)`, hay phương thức ngoài `PWSH_PURE_RE` của một biểu thức (`(Get-Item x).Delete(`)."""
-    value = not fresh and seg[0][:1] in ("", ".") and "." in seg[-1]
-    return seg in (["&"], ["."]) or value and not PWSH_PURE_RE.fullmatch(seg[-1])
+    value = not fresh and seg[0][:1] in ("", ".", "[") and "." in seg[-1]
+    pure = value and (PWSH_PURE_RE.fullmatch(seg[-1]) or PWSH_PURE_TYPE_RE.fullmatch(seg[-1]))
+    return seg in (["&"], ["."]) or value and not pure
 
 
 def _pwsh_command(seg: List[str]) -> List[str]:
@@ -24932,50 +25011,111 @@ def _pwsh_command(seg: List[str]) -> List[str]:
     while seg[:1] and seg[0].lower() in PWSH_LEADS:
         seg = seg[1:]
     head = seg[0] if seg else ""
-    return ["&"] if head[:1] == "$" or head == "&(" or "::" in head else seg if head else []
+    if head[:1] == "$" or head == "&(" or "::" in head and not PWSH_PURE_TYPE_RE.fullmatch(head):
+        return ["&"]
+    return seg if head else []
+
+
+def _pwsh_name(word: str) -> str:
+    """Tên lệnh chữ thường, bỏ mô-đun/thư mục đứng trước và đuôi `.exe`."""
+    return re.split(r"[\\/]", word)[-1].lower().removesuffix(".exe")
 
 
 def _pwsh_paths(args: List[str]) -> List[str]:
-    """Đường dẫn trong đối số: từ không cờ, giá trị `-Path:x`, danh sách `a,b`."""
+    """Đường dẫn trong đối số: từ không cờ, giá trị `-Path:x`, danh sách `a,b`; bỏ tên provider `FileSystem::`."""
     words = [a if a[:1] != "-" else a.partition(":")[2] for a in args]
-    return [PWSH_HOME_RE.sub("~", p.replace("\\", "/")) for w in words for p in w.split(",") if p]
+    paths = [re.sub(r"^(?:[\w.]+[\\/])?FileSystem::", "", p, flags=re.I) for w in words for p in w.split(",")]
+    return [PWSH_HOME_RE.sub("~", p.replace("\\", "/")) for p in paths if p]
+
+
+def _pwsh_search_paths(name: str, args: List[str]) -> List[str]:
+    """Tệp mà lệnh tìm đọc, bỏ mẫu tìm: `Select-String [-Pattern] <mẫu> [-Path] <tệp>`, `rg <mẫu> <tệp>`."""
+    if name not in ("select-string", "sls"):
+        files = [v for k, v in zip(args, args[1:]) if k in ("-f", "--file")]
+        args = [a for a in args if name != "findstr" or not re.fullmatch(r"/\w+(?::.*)?", a)]  # cờ `/n`, `/c:chữ`
+        return [*_pwsh_paths(_grep_paths(args)), *_pwsh_paths(files)]
+    pos: List[str] = []
+    named: List[str] = []
+    key = ""
+    for a in args:
+        if key and a[:1] != "-":  # giá trị của cờ; `a, b` nối tiếp danh sách
+            named += [a] if key == "path" else []
+            key = key if a[-1:] == "," else ""
+        elif a[:1] == "-":
+            flag, _, val = a[1:].lower().partition(":")
+            kind = "path" if re.match(r"path|l|ps", flag) else "pattern" if flag[:3] == "pat" else ""
+            named += [a.partition(":")[2]] if kind == "path" and val else []
+            pos = ["", *pos] if kind == "pattern" else pos  # mẫu đã có tên: mọi từ vị trí là tệp
+            key = kind if not val else ""
+        else:
+            pos.append(a)
+    skip = 1 + next((k for k, p in enumerate(pos) if p[-1:] != ","), 0)
+    return _pwsh_paths(pos[skip:] + named)
 
 
 def _pwsh_reads(words: List[str]) -> List[str]:
-    """`Get-Content`/`Select-String` viết thành `cat` (`Env:X` thành `printenv X`) cho luật đọc bí mật xét."""
-    name, paths = words[0].rsplit("\\", 1)[-1].lower(), _pwsh_paths(words[1:])
-    if name in ("select-string", "sls"):
-        flags = [k for k, w in enumerate(words[:-1]) if re.match(r"-(?:pat?h?$|l)", w, re.I)]
-        paths = paths[1:] + _pwsh_paths([words[k + 1] for k in flags])
-    elif name not in ("get-content", "gc", "cat", "type", "format-hex"):
-        return []
+    """`Get-Content`/`Select-String`/`rg` viết thành `cat` (`Env:X` thành `printenv X`) cho luật đọc bí mật xét."""
+    name = _pwsh_name(words[0])
+    paths = _pwsh_search_paths(name, words[1:]) if name in PWSH_SEARCH else _pwsh_paths(words[1:])
     names = [m[1] for p in paths if (m := re.fullmatch(r"env:/?(\w+)", p, re.I))]
-    return [shlex.join(["cat", "--", *paths])] * bool(paths) + [f"printenv {name}" for name in names]
+    reads = name in PWSH_SEARCH or name in ("get-content", "gc", "cat", "type", "format-hex", "fhx")
+    env = reads or name in ("get-item", "gi", "get-childitem", "gci", "dir", "ls")
+    return [shlex.join(["cat", "--", *paths])] * (reads and bool(paths)) + [f"printenv {x}" for x in names if env]
 
 
 def _pwsh_line(words: List[str]) -> List[str]:
     """Câu bash tương đương để guard xét; câu PowerShell có thể ghi/chạy mà không dịch được → `pwsh -Command` (BUDGET)."""
-    name, args = words[0].rsplit("\\", 1)[-1].lower(), words[1:]
-    opaque = [shlex.join(["pwsh", "-Command", "& " + " ".join(words)])]
+    opaque = [shlex.join(["pwsh", "-Command", "& " + " ".join(words).replace(PWSH_SUB, "(…)")])]
+    if (">", PWSH_SUB) in zip(words, words[1:]):  # `> ('…')`: đích ghi chỉ biết lúc chạy
+        return opaque
+    words = [w for k, w in enumerate(words) if ">" not in (w, words[k - 1] if k else "")]
+    name, args = _pwsh_name(words[0]), words[1:]
     if name in PWSH_RM:
         paths = _pwsh_paths(args)
-        return opaque if not paths or "$" in "".join(paths) else [shlex.join(["rm", "-rf", "--", *paths])]
+        late = not paths or {"$", PWSH_SUB} & set("".join(paths))
+        return opaque if late else [shlex.join(["rm", "-rf", "--", *paths])]
     if name in PWSH_CD:
-        return [shlex.join(["cd", *_pwsh_paths(args)])]
-    if name in ("foreach-object", "%"):  # `% Delete` gọi phương thức theo tên
-        return opaque if any(a[:1] != "-" for a in args) else []
+        return [shlex.join(["cd", *_pwsh_paths(args)]).replace(PWSH_SUB, "$XT")]
+    if name in ("foreach-object", "foreach", "%"):  # `% Delete` gọi phương thức theo tên
+        member = (a if a[:1] != "-" else a.partition(":")[2] for a in args)
+        return [] if all(not a or PWSH_PROP_RE.fullmatch(a) for a in member) else opaque
+    # `git diff $(git merge-base …)`: `$(…)` của git/gh đã được cách đọc nguyên văn như bash xét
+    hidden = any(w == PWSH_SUB and (words[k][-1:] != "$" or name not in ("git", "gh")) for k, w in enumerate(args))
+    if hidden and (name in PWSH_SUB_DENY or name in PWSH_SEARCH):
+        return _pwsh_git_message(words) or opaque
     known = name in PWSH_QUIET or PWSH_READ_RE.fullmatch(name)
     return _pwsh_reads(words) if known or not PWSH_NATIVE_RE.fullmatch(name) else opaque
 
 
+def _pwsh_git_message(words: List[str]) -> List[str]:
+    """`git commit -m (…) …` khi mọi đối số trong ngoặc là lời nhắn: viết lại với lời nhắn chữ; còn lại rỗng."""
+    prev = [w.rstrip("=") for w in words]
+    said = all(prev[k - 1] in ("-m", "-am", "--message") for k, w in enumerate(words) if w == PWSH_SUB)
+    if not said or _pwsh_name(words[0]) != "git" or not {"commit", "tag", "merge"} & set(words[1:2]):
+        return []
+    return [shlex.join(["git", *("x" if w == PWSH_SUB else w for w in words[1:])])]
+
+
 def _pwsh_as_bash(cmd: str) -> str:
-    """Chữ lệnh viết lại cho bash đọc: `\\` thành `/`, bỏ chú thích và `&` gọi lệnh, backtick thành `\\`, `$env:X`, `cd`."""
+    """Chữ lệnh viết lại cho bash đọc: `\\` thành `/`, bỏ chú thích và `&` gọi lệnh, backtick thành `\\`, `$env:X`, `cd`.
+    Đối số của lệnh tìm giữ nguyên `\\` (mẫu `process\\.env`); tệp của nó do `_pwsh_search_paths` xét."""
     out: List[str] = []
+    head: List[str] = []  # hai từ đầu của câu đang đọc; `>` khi đã gặp chuyển hướng
+    fresh = True
     for m in PWSH_TOKEN_RE.finditer(cmd.translate(PWSH_TYPO)):
-        t = m[0].replace("\\", "/")
+        if m["end"]:
+            head = []
+        elif not m["note"] and (len(head) < 2 or not fresh):
+            _pwsh_add(head, _pwsh_piece(m), fresh or not head, False)
+        elif m[0] == ">":
+            head = [">"]
+        fresh = bool(m["end"] or m["note"])
+        words = [_pwsh_name(w) for w in head[:2]]
+        search = words[:1] != [] and (words[0] in PWSH_SEARCH or words == ["git", "grep"])
+        t = m[0] if search and not m["str"] else m[0].replace("\\", "/")
         if m["note"]:
             t = t if t in ("<", ">") else " "
-        elif m["here"]:
+        elif m["here"] or m["str"] and search:
             t = shlex.quote(_pwsh_piece(m))
         elif t[0] in '"`':
             t = t.replace("`", "\\") if t[0] == '"' else t[1:]
@@ -24989,12 +25129,16 @@ def _pwsh_as_bash(cmd: str) -> str:
 def powershell_decision(cmd: str, root: str, cwd: Optional[str]) -> Dict[str, object]:
     """AUD-HAR-596: lệnh của tool PowerShell đọc ba cách — nguyên văn như bash, chữ viết lại cho bash (đường dẫn `\\`,
     chuyển hướng), và các câu PowerShell dịch từng câu; cách chặt nhất thắng, cờ commit/push gộp."""
-    out = bash_decision(cmd, root, cwd)
-    lines = [line for seg in _pwsh_segments(cmd) if (words := _pwsh_command(seg)) for line in _pwsh_line(words)]
-    for alt in (_pwsh_as_bash(cmd), "\n".join(dict.fromkeys(lines))):
-        if alt.strip() and alt != cmd:
-            out = _stricter_reading(out, bash_decision(alt, root, cwd))
-    return out
+    due = DEADLINE.set(min(DEADLINE.get(), time.monotonic() + DECISION_SECONDS))  # một hạn giờ cho cả ba lần đọc
+    try:
+        out = bash_decision(cmd, root, cwd)
+        lines = [line for seg in _pwsh_segments(cmd) if (words := _pwsh_command(seg)) for line in _pwsh_line(words)]
+        for alt in (_pwsh_as_bash(cmd), "\n".join(dict.fromkeys(lines))):
+            if out["decision"] != "deny" and alt.strip() and alt != cmd:
+                out = _stricter_reading(out, bash_decision(alt, root, cwd))
+        return out
+    finally:
+        DEADLINE.reset(due)
 
 
 def _pwsh_read_stage(stage: str) -> bool:
@@ -25056,7 +25200,7 @@ def _curl_request(args: List[str]) -> Request:
     methods = _curl_methods(args)  # T-3954 R3: cụm cờ ngắn (`-sX PUT`, `-sSfXPUT`, `-sd x`, `-sT f`)
     bodies = _flag_values(args, tuple(f for f in CURL_BODY_FLAGS if f[1] == "-")) + _curl_short_values(args, "dF")
     uploads = _flag_values(args, ("--upload-file",)) + _curl_short_values(args, "T")
-    urls = [a for a in args if URL_RE.fullmatch(a)] + _flag_values(args, ("--url",))
+    urls = [a for a in args if URL_RE.fullmatch(a) or DYN_API_URL_RE.fullmatch(a)] + _flag_values(args, ("--url",))
     implicit = "GET" if "-G" in args or "--get" in args else "POST" if bodies else "PUT" if uploads else "GET"
     return (methods[-1] if methods else implicit), urls, bodies + ["@" + u for u in uploads]
 
@@ -25096,7 +25240,16 @@ REST_PARSERS: Dict[str, Callable[[List[str]], Request]] = {
 }
 
 
+# Địa chỉ mở đầu bằng biến mà vẫn nhận ra là API của GitHub: tên biến `GITHUB_…`/`GH_…`, hay đuôi merge PR (AUD-SEC-1037)
+DYN_API_URL_RE = re.compile(
+    r"(?:https?://)?\$(?:\{?(?:GITHUB|GH)_\w+\}?/.+|[^/]*(?:/.*)?/(?:merge|merge-async|agent-merge|pulls/[^/]+)/?)",
+    re.S,
+)
+
+
 def _github_api_path(url: str) -> Optional[str]:
+    if DYN_API_URL_RE.fullmatch(url):
+        return url.split("://", 1)[-1]
     hosts = _url_hosts(url)
     raw = url.split("://", 1)[-1].partition("/")[2]
     if hosts and (hosts[0].lower() in GH_API_HOSTS or GHES_API_RE.match(raw)):
@@ -25453,7 +25606,7 @@ def bash_decision(
     if READING.get():  # lệnh lồng: theo cách đọc của quyết định ngoài
         return _bash_reading(cmd, root, cwd, depth, budget, rewrites)
     mode, seen = READING.set(LITERAL), LIT_SEEN.set(False)
-    due, memo = DEADLINE.set(time.monotonic() + DECISION_SECONDS), CWDS_MEMO.set({})
+    due, memo = DEADLINE.set(min(DEADLINE.get(), time.monotonic() + DECISION_SECONDS)), CWDS_MEMO.set({})
     solo = RESTORE_SOLO.set(False)
     try:
         literal = _bash_reading(cmd, root, cwd, depth, budget, rewrites)

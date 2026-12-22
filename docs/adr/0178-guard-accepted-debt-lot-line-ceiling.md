@@ -1,6 +1,6 @@
 # ADR-0178: Đóng lô nợ cam của guard; nới trần dòng của guard
 
-- **Trạng thái:** Đã chấp nhận ngày 2026-12-22 theo D-926 (T-5793; AUD-HAR-452, 453, 595, 596, 600, 601, 615, 924; AUD-SEC-128, 518, 1032…1035).
+- **Trạng thái:** Đã chấp nhận ngày 2026-12-22 theo D-926 (T-5793; AUD-HAR-452, 453, 595, 596, 600, 601, 615, 924; AUD-SEC-128, 518, 1032…1041).
 - **Liên quan:** [ADR-0173](0173-guard-perm-setup-apply.md) (trần trước) · [ADR-0119](0119-guard-pr-draft-and-line-ceiling.md) (PR nháp) · [ADR-0043](0043-size-budget.md) · [ADR-0018](0018-deny-dangerous-allow-rest.md).
 
 ## Bối cảnh
@@ -20,12 +20,24 @@ Các phát hiện này được hoãn ở D-857, D-860, D-862 vì `guard.py` ở
 | AUD-HAR-924, AUD-SEC-128 | Khoá cấu hình một lần có biến, và `core.hooksPath` một lần trỏ thư mục lạ, là `HOOK_BYPASS` | +9 |
 | AUD-HAR-596 | Lệnh của tool `PowerShell` đọc ba cách, cách chặt nhất thắng: nguyên văn như bash; viết lại cho bash (`\` thành `/`, bỏ chú thích và `&`); từng câu PowerShell dịch sang `rm`/`cat`/`cd`, câu ghi/chạy khác là `BUDGET` | +150 |
 | AUD-SEC-518 | Các bản sau đã chặn, chỉ thêm test ghim | 0 |
-| AUD-SEC-1032 | Endpoint `gh api` có biến đọc thêm với `$R` là cả `chủ/tên`, đầu đường dẫn là một repo, số PR là biến | +22 |
+| AUD-SEC-1032 | Endpoint `gh api` có biến đọc thêm với `$R` là cả `chủ/tên`, đầu đường dẫn là một repo | +22 |
 | AUD-SEC-1033 | `find` in ra chính thư mục hàng rào rồi `xargs rm` là `BUDGET` | +2 |
 | AUD-SEC-1034 | `Get-Content`, `Select-String`, `Env:X` xét như `cat`, `printenv`; `Format-Volume` không còn là lệnh đọc | +3 |
-| AUD-SEC-1035 | `GIT_CONFIG_KEY_<i>` thiếu giá trị tính là không biết, không phải rỗng | +1 |
+| AUD-SEC-1035 | Biến `GIT_CONFIG_*` đặt cho lệnh khác git (`make`, `sh -c`) xét như đặt cho git; `GIT_CONFIG_KEY_<i>` thiếu giá trị tính là không biết | +10 |
+| AUD-SEC-1036, 1037 | `PUT` tới `…/pulls/N/merge`, `merge-async`, `agent-merge`, hay endpoint có biến bung ra được chúng, là merge chưa kiểm; cả qua `curl`. Mutation `enqueuePullRequest` cũng vậy | +40 |
+| AUD-SEC-1038 | `find -type f` chỉ được tin trong chuỗi AND đơn: không phủ định, danh sách, or, ngoặc, dấu phẩy | +7 |
+| AUD-SEC-1039 | Ở tool PowerShell, lệnh có luật hay lệnh đọc tệp nhận đối số `(…)` là `BUDGET`, trừ lời nhắn `-m (…)` của git | +43 |
+| AUD-SEC-1040 | `\| foreach X`, `-MemberName:X` là `BUDGET` khi `X` không phải thuộc tính đọc | +7 |
+| AUD-SEC-1041 | Tên khác của lệnh đã có luật: `fhx`, `ipcsv`, `sal`, `ipmo`, `${HOME}`, `FileSystem::`, `gi env:X` | +9 |
 
-**Trần dòng `.claude/hooks/guard.py` nâng 251 dòng, từ 25.855 lên 26.106** (`wc -l` sau sửa). Bản đầu của lô là +75 dòng; rà độc lập tìm thêm các dạng còn lọt và chặn oan, phần sửa thêm 176 dòng, trong đó bộ tách câu PowerShell chiếm khoảng 130.
+Hai sửa đi kèm ở tool PowerShell (+46 dòng), đều do bản trước của lô gây ra:
+
+- Mẫu tìm của `rg`, `grep`, `git grep`, `findstr`, `Select-String` giữ nguyên `\` (`rg "process\.env" src`). Tệp của các lệnh đó vẫn xét theo luật đọc bí mật.
+- Ba lần đọc dùng chung một hạn 15 giây, và dừng khi đã có `deny`.
+
+**Trần dòng `.claude/hooks/guard.py` nâng 404 dòng, từ 25.855 lên 26.259** (`wc -l` sau sửa). Bản đầu của lô là +75 dòng; hai lượt rà độc lập tìm thêm các dạng còn lọt và chặn oan, phần sửa thêm 176 rồi 153 dòng. Bộ đọc câu PowerShell chiếm hơn nửa.
+
+Endpoint `PUT /repos/{owner}/{repo}/pulls/{n}/merge-async` (có `bypass_rules`) và `PUT /agents/repos/…/agent-merge` đọc từ `github/rest-api-description`, `api.github.com.json`, ngày 2026-12-22.
 
 Phần sửa gốc của AUD-HAR-453 đóng luôn một lỗ rộng hơn: `echo 'rm -rf ~' | bash -s x -n` từng lọt ở cả hai chính sách.
 
@@ -45,8 +57,11 @@ Phần sửa gốc của AUD-HAR-453 đóng luôn một lỗ rộng hơn: `echo 
   - `git -c "$k=…"` bị chặn, trừ mục `http.`. Viết khoá nguyên văn.
   - `gh api …/pulls --input tệp` bị chặn khi `merge_queue: fifo`. Dùng `gh pr create --draft`.
   - `gh api -X DELETE "$E"` với endpoint chỉ là một biến bị chặn như xoá repo. Viết phần đầu đường dẫn nguyên văn.
+  - `gh api -X PUT "$E"` và `"repos/$R/pulls/$X"` bị chặn vì có thể là merge. Viết đuôi đường dẫn nguyên văn (`…/pulls/$N/update-branch`).
   - ở tool PowerShell, cmdlet ghi (`Set-Content`, `New-Item`, `Copy-Item`) là `BUDGET`. Dùng công cụ Write.
+  - ở tool PowerShell, `git show (git rev-parse HEAD)` và `rm build/$n.txt` là `BUDGET`. Viết giá trị nguyên văn, hoặc dùng `$(…)` với git/gh.
+  - ở tool PowerShell, `Test-Path .claude\settings.json` và `Get-ChildItem .claude\hooks` bị chặn như dạng `/`, vốn đã bị chặn từ trước. Dùng công cụ Read, Glob.
 - Giới hạn còn lại:
   - chép cả thư mục vào `scripts/` (`cp -r x/. scripts/`), và mô-đun mở rộng `.so` hay tệp `.py` lạ ở đó. Hai loại tệp sau hiện ở `git status`.
-  - câu PowerShell gọi hàm hay alias tự đặt, và `Get-Content $f` khi `$f` không đọc được;
-  - `gh api "repos/o/r/pulls/$X"` khi `$X` chứa thêm đoạn đường dẫn (`5/merge`).
+  - câu PowerShell gọi hàm hay alias tự đặt, và `Get-Content $f`, `Get-Content "$(…)"` khi giá trị không đọc được.
+  - `ls *.pyc | xargs cp -t scripts` chép `.pyc` tới cạnh CLI (AUD-SEC-1042, để mở).

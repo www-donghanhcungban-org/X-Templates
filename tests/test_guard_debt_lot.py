@@ -143,6 +143,17 @@ class XargsAncestorTest(DebtLotCase):
             "find src -name .claude | xargs rm -r",
         )
 
+    def test_type_filter_trusted_only_in_plain_and(self):
+        """AUD-SEC-1038: `-type f` có phủ định, danh sách hay or thì `find` vẫn in ra thư mục."""
+        exprs = ("! -type f", "-not -type f", "-type f,d", "-type d,f", "-type f -name z -or", "-type f -name z -o")
+        exprs += ("-name z ,", "\\! -type f", "-xtype f", "-name '-type f' -o")
+        for name in (".claude", ".git"):
+            self.denied(*(f"find . {e} -name {name} | xargs rm -r" for e in exprs))
+        self.denied("find . -name .claude -not \\( -type f \\) | xargs rm -r")
+        self.passed(
+            "find . -name '.git*' -type f -print0 | xargs -0 rm", "find . -type f -size 1 -name '.g*' | xargs rm"
+        )
+
     def test_other_names_pass(self):
         self.passed(
             "find .. -name '*.tmp' | xargs rm -f",
@@ -317,6 +328,52 @@ class DynamicEndpointTest(DebtLotCase):
             'gh api -X PATCH "repos/$R/pulls/$N" -f title=x',
         )
 
+    def test_put_that_may_merge_denied(self):
+        """AUD-SEC-1036, 1037: `merge-async`, `agent-merge`, và mọi `PUT` có biến bung ra được endpoint merge."""
+        ends = (
+            "5/merge-async",
+            "5/merge-async/",
+            "5/merge%2Dasync",
+            "$X",
+            "5/$OP",
+            "5/merge$S",
+            "$N/merge",
+            "${N}/merge",
+        )
+        heads = ("repos/o/r", "/repos/o/r", "repos/{owner}/{repo}", "repos/$R", "repositories/12", "repositories/$ID")
+        heads += ("https://api.github.com/repos/o/r", "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY", "$API")
+        self.denied(*(f'gh api -X PUT "{h}/pulls/{e}"' for h in heads for e in ends), code="UNVERIFIED")
+        self.denied(
+            "gh api -X PUT repos/o/r/pulls/5/merge-async -F bypass_rules=true",
+            "gh api -X PUT agents/repos/o/r/pulls/5/agent-merge -f 'allowed_actions[]=fix_ci'",
+            'gh api -X PUT "$PR_URL/merge"',
+            'gh api -X PUT "repos/o/$X"',
+            'gh api -X PUT "$E"',
+            'gh api --method="$M" "repos/o/r/pulls/$X"',
+            "curl -X PUT https://api.github.com/repos/o/r/pulls/5/merge-async",
+            "curl -T b.json https://api.github.com/repos/o/r/pulls/5/merge-async",
+            'curl -T b.json "https://api.github.com/repos/o/r/pulls/$N"',
+            'curl -X PUT "$GITHUB_API_URL/repos/o/r/pulls/5/merge"',
+            'curl -X PUT "$PR_URL/merge"',
+            'curl -X PUT "https://$HOST/pulls/$X"',
+            "gh api graphql -f query='mutation { enqueuePullRequest(input:{pullRequestId:\"x\"}) { clientMutationId } }'",
+            code="UNVERIFIED",
+        )
+
+    def test_put_that_cannot_merge_passes(self):
+        self.passed(
+            "gh api -X PUT repos/o/r/pulls/5/update-branch",
+            'gh api -X PUT "repos/$R/pulls/$N/update-branch"',
+            'gh api -X PUT "repos/$R/pulls/$N/reviews/$ID/dismissals" -f message=x',
+            'gh api -X PUT "repos/$R/issues/$N/lock"',
+            'gh api -X PUT "repos/$R/contents/merge/$F" -f branch=x -f message=m',
+            'gh api "repos/$R/pulls/$N/merge"',
+            'gh api "repos/o/r/pulls/5/merge-async/$UUID"',
+            "gh api -X DELETE agents/repos/o/r/pulls/5/agent-merge",
+            'curl -X PUT "$ES_URL/index/$ID" -d x',
+            'curl -X DELETE "$URL"',
+        )
+
     def test_unreadable_words_stay_denied_in_strict(self):
         """Câu hỏi mới không che deny BUDGET sẵn có của biến không nháy (strict không áp chính sách)."""
         for cmd in ("gh api -X PUT repos/$R/pulls/5/merge", 'gh api -X PUT "repos/$(echo o/r)/pulls/5/merge"'):
@@ -345,6 +402,19 @@ class OneShotConfigTest(DebtLotCase):
             "GIT_CONFIG_KEY_0=core.hooksPath git merge x",
             code="HOOK_BYPASS",
         )
+
+    def test_config_inherited_by_other_commands(self):
+        """AUD-SEC-1035: `GIT_CONFIG_*` đặt cho lệnh khác git vẫn tới git con."""
+        cfg = "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0={} GIT_CONFIG_VALUE_0={} "
+        bad = cfg.format("core.hooksPath", "./evil")
+        self.denied(
+            bad + "make",
+            bad + "sh -c 'git merge x'",
+            "env " + cfg.format("core.fsmonitor", "./evil") + "npm test",
+            f"export {bad}; make",
+            code="HOOK_BYPASS",
+        )
+        self.passed(cfg.format("user.name", "x") + "make", cfg.format("core.hooksPath", "/dev/null") + "make")
 
     def test_unreadable_key_stays_denied_in_strict(self):
         """Câu hỏi mới không che deny BUDGET sẵn có: ở strict (không áp chính sách) vẫn là chặn, không thành hỏi."""
@@ -489,9 +559,125 @@ class PowerShellToolTest(DebtLotCase):
         )
         self.passed("Remove-Item -Recurse -Force ~")  # tool Bash: tên lệnh lạ của bash, như trước
 
+    def test_search_pattern_keeps_backslash(self):
+        """`\` trong mẫu tìm là thoát regex, không phải dấu thư mục; tệp của lệnh tìm vẫn xét."""
+        self.passed(
+            r'rg "process\.env" src',
+            r"grep -rn 'process\.env' src",
+            r'rg -n -t js "\.env" src',
+            r'rg -e "\.env" src\a.py',
+            r'git grep -n "\.env" src',
+            r'git log --grep "\.env" -5',
+            r'findstr /n "\.env" src\a.py',
+            r"Select-String -Path src\*.ts -Pattern 'process\.env'",
+            r"Select-String -Pattern 'a', '\.env' -Path src\a.ts",
+            r"Select-String -SimpleMatch '.env' src\a.ts",
+            r"gci -r src | sls '\.env' -Context 2",
+            r"Select-String -Pattern:'\.env' src\a.ts",
+            tool="PowerShell",
+        )
+        self.denied(
+            r'rg "x" .\.env',
+            r"rg -e x src\..\.env",
+            r"rg -f .\.env src",
+            r"grep -rn x .\.env",
+            r"findstr x .\.env",
+            r"Select-String -Pattern x -Path .\.env",
+            r"Select-String -Path:.\.env -Pattern x",
+            r"Select-String -Pattern 'a', 'b' .env",
+            r"Select-String x src\a.ts,.\.env",
+            code="RULE_DENY",
+            tool="PowerShell",
+        )
+        self.denied(r"rg x src > .claude\settings.json", code="HOOK_BYPASS", tool="PowerShell")
+
+    def test_parenthesised_argument_denied(self):
+        """AUD-SEC-1039: đối số `(…)` chỉ biết lúc chạy, như `$(…)` của Bash."""
+        self.denied(
+            "git ('clean') -fdx",
+            "git('clean') -fdx",
+            "git @('clean','-fdx')",
+            "& git ('clean') -fdx",
+            "git reset ('--hard') HEAD~3",
+            "gh ('pr') ('merge') 5 --admin",
+            "git push origin feat ('--force')",
+            "git commit -m x ('--no-verify')",
+            "git commit -m (gc msg.txt) ('--no-verify')",
+            "git branch -m ('main')",
+            "cp x ('.claude/settings.json')",
+            "echo x > ('.claude/settings.json')",
+            "cat ('.env')",
+            "sls x ('.env')",
+            "gc $('.env')",
+            "git $('clean') -fdx",
+            "git commit -m x $('--no-verify')",
+            "gh $('pr') merge 5 --admin",
+            "Remove-Item ('~') -Recurse",
+            tool="PowerShell",
+        )
+        self.passed(
+            "git commit -m (gc msg.txt -Raw)",
+            "git commit --message=(gc msg.txt -Raw) -- src/a.py",
+            "git tag nightly -m (gc msg.txt)",
+            "cd (git rev-parse --show-toplevel)",
+            "git diff $(git merge-base main HEAD)",
+            "gh pr view $(gh pr list --json number)",
+            "Write-Host (Get-Date)",
+            tool="PowerShell",
+        )
+        res = self.decide("git commit -m (gc msg.txt) --no-verify", "PowerShell")
+        self.assertTrue(res["commit"] and res["no_verify"])
+
+    def test_member_call_by_name_denied(self):
+        """AUD-SEC-1040: `| foreach Delete` gọi phương thức theo tên."""
+        for name in ("foreach", "%", "ForEach-Object"):
+            for arg in ("Delete", "-MemberName Delete", "-MemberName:Delete", "('Delete')"):
+                self.denied(f"gci ~ -r | {name} {arg}", code="BUDGET", tool="PowerShell")
+            self.passed(f"gci src | {name} FullName", tool="PowerShell")
+
+    def test_harmless_expressions_pass(self):
+        self.passed(
+            "[math]::Round(3.14159, 2)",
+            "[System.Math]::Max(1, 2)",
+            "(Get-Date).AddDays(-1)",
+            "Invoke-Pester",
+            "Clear-Host",
+            "update-alternatives --list java",
+            tool="PowerShell",
+        )
+        self.denied("[scriptblock]::Create('rm ~').Invoke()", "[string]::Join('a').Invoke('x')", tool="PowerShell")
+
+    def test_other_names_of_known_commands_denied(self):
+        self.denied(
+            "gc ${HOME}/.ssh/id_rsa",
+            "fhx .env",
+            "ipcsv .env",
+            "gi env:GITHUB_TOKEN",
+            "Remove-Item FileSystem::.claude -Recurse",
+            "sal x rm",
+            "nal x rm",
+            "ipmo ./x.psm1",
+            tool="PowerShell",
+        )
+
+    def test_readings_share_one_deadline(self):
+        """Ba lần đọc dùng chung một hạn giờ (từng 3 × 15 s, quá hạn hook của host); đã chặn thì không đọc tiếp."""
+        for first, calls in (("", 3), ("deny", 1)):
+            seen: list[float] = []
+
+            def reading(*_args: object, first: str = first, seen: list = seen) -> dict:
+                seen.append(guard.DEADLINE.get())
+                return {"decision": first if len(seen) == 1 else "", "reason": "x"}
+
+            with self.subTest(first=first), mock.patch.object(guard, "_bash_reading", reading):
+                res = guard.powershell_decision(r"cd .\a; Remove-Item b", self.root, self.root)
+                self.assertEqual((res["decision"], len(seen), len(set(seen))), (first, calls, 1))
+        with mock.patch.object(guard, "DECISION_SECONDS", -1.0):
+            self.assertEqual(guard.powershell_decision("git status", self.root, self.root)["code"], "BUDGET")
+
     def test_scan_stays_linear(self):
         """Dòng trống, chú thích, nháy, `$(…)` lồng: bộ tách không bậc hai (chuỗi 40k dòng trống từng quá hạn hook)."""
-        for unit in ("\n", "<#", '"', '@"\n$(', "a ;", "`"):
+        for unit in ("\n", "<#", '"', '@"\n$(', "a ;", "`", "(a ", "${", "a,"):
             with self.subTest(unit=unit):
                 text = unit
 
