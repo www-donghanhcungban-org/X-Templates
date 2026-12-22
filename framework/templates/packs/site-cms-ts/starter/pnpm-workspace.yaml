@@ -3,8 +3,8 @@
 auditConfig:
   ignoreGhsas: []
 
-# Astro/SVGO và css-select vẫn yêu cầu v7; dùng bản vá 8.1.0 cho hai nhánh.
-# Bỏ override khi các gói cha hỗ trợ bản đã vá.
+# SVGO 4.1.0 (qua Astro) vẫn đòi css-what 7 và css-select 6; css-select 6 kéo domutils 3 có lỗ hổng (GHSA-42h4-gpjh-8xhf,
+# GHSA-67qx-9g9r-35qr…, vá từ 4.1.0). css-select 7 dùng sẵn css-what 8 và domutils 4. Bỏ override khi SVGO nhận bản đã vá.
 overrides:
   "svgo@4.1.0>css-what": 8.1.0
-  "css-select@6.0.0>css-what": 8.1.0
+  "svgo@4.1.0>css-select": 7.0.0

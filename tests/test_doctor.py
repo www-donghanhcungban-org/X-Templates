@@ -83,6 +83,9 @@ class DoctorCase(unittest.TestCase):
         self.real_in_container = xt._in_container
         self.enterContext(unittest.mock.patch.object(xt, "_in_container", return_value=True))
         self.enterContext(unittest.mock.patch.object(xt, "validate", _memo_validate))
+        # /tmp của máy chạy test sắp đầy thì PC-08 thêm một cảnh báo, làm sai phép đếm; PC-08 có test riêng ở test_perm_check
+        half = unittest.mock.Mock(total=100, used=50, free=50)
+        self.enterContext(unittest.mock.patch.object(shutil, "disk_usage", return_value=half))
 
     def run_doctor(self, *args: str) -> tuple[int, str, str]:
         out, err = io.StringIO(), io.StringIO()

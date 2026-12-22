@@ -8,14 +8,26 @@
 
 ## Danh sách
 
-Đồng bộ `3a1cd54` ngày 2026-11-20. Trong ngoặc là phiên bản lõi đã cài.
+Đồng bộ ngày 2026-12-23 (đợt 3.48.0). Trong ngoặc là phiên bản lõi đã vào nhánh nhận PR. PR nâng 3.48.0 còn mở:
+hotel-manager #190, xboss #778, dhcb #1609, x-shop #66 và Hermes-Agents #30 (cài mới, chưa vào danh sách).
 
 - www-donghanhcungban-org/hotel-manager — có `.xtemplates/` (3.34.0), PR #160. 188 tệp phản hồi ngày 2026-10-23.
-- www-donghanhcungban-org/X-Company — có `.xtemplates/` (3.37.0), PR #115. 91 tệp phản hồi ngày 2026-10-23.
+- www-donghanhcungban-org/X-Company — có `.xtemplates/` (3.48.0), PR #130. 91 tệp phản hồi ngày 2026-10-23.
 - www-donghanhcungban-org/xboss — có `.xtemplates/` (3.34.0), PR #752. 4 tệp phản hồi ngày 2026-10-23.
 - www-donghanhcungban-org/dhcb — có `.xtemplates/` (3.40.0), PR #1508. Chưa có phản hồi ở lần gộp 2026-10-23.
 - www-donghanhcungban-org/x-shop — có `.xtemplates/` (3.34.0), PR #53. Nhánh chính là `master`.
 - www-donghanhcungban-org/X-Scanner — có `.xtemplates/` (3.29.0), PR #85. Giữ lõi đã cài (ngoại lệ đến 2027-01-21, D-609): cổng đích cấm tệp trên 1 MiB, xt.py và guard.py ở 3.36.0 vượt trần. Backport nhóm Gate, xếp test và vòng lặp Flutter. Điều kiện mở: đích tự miễn hai đường dẫn công cụ; khung đưa hai tệp dưới 1 MiB qua tách module; artefact .pyz nén.
+- www-donghanhcungban-org/english-center-manager — có `.xtemplates/` (3.48.0), PR #27.
+- www-donghanhcungban-org/stored — có `.xtemplates/` (3.48.0), PR #238.
+- www-donghanhcungban-org/X-Advisor — có `.xtemplates/` (3.48.0), PR #83.
+- www-donghanhcungban-org/X-Enterprise — có `.xtemplates/` (3.48.0), PR #105.
+- www-donghanhcungban-org/X-System-in4 — có `.xtemplates/` (3.48.0), PR #6.
+- www-donghanhcungban-org/X-typing — có `.xtemplates/` (3.48.0), PR #15. Nhánh nhận PR là `claude/phone-shop-mvp`.
+- www-donghanhcungban-org/Xgold — có `.xtemplates/` (3.48.0), PR #53.
+- www-donghanhcungban-org/AI-Launch — có `.xtemplates/` (3.48.0), PR #1. Cài mới.
+- www-donghanhcungban-org/Dhcb-Tools — có `.xtemplates/` (3.48.0), PR #239. Cài mới.
+- www-donghanhcungban-org/Sales-Hunter — có `.xtemplates/` (3.48.0), PR #60. Cài mới, vào nhánh `bootstrap/base`.
+- www-donghanhcungban-org/X-Studio — có `.xtemplates/` (3.48.0), PR #36. Cài mới.
 
 Lần gộp 2026-10-23 (T-2410, `feedback aggregate --from` bản clone nông cả 4 repo public, exit 0): đủ ngưỡng 63 nhóm —
 `mien-tru` 47, `cong-cu` 10, `hook-chan-nham` 5, `hook-lot` 1; dưới ngưỡng 61. Mười nhóm `cong-cu` đã được [đối chiếu với phiên bản và commit](FEEDBACK-ROUTINE-CHECK.md): `merge-check` (phân trang `/repositories/{id}` bị proxy 403), `blueprint-status`, `doctor`,

@@ -3269,3 +3269,24 @@
 - Chọn: Giữ cả hai: AUD-HAR-488 giữ chấp nhận, workflow giữ dự phòng (runbook ghi không dùng)
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: không nới hàng rào ngay trước phát hành, lệnh dạng không -R vẫn dùng được; bỏ dự phòng làm dự án đích chưa có App mất đường phát hành
 - Đường lùi: Mở task riêng có ADR sau 3.48.0
+
+### D-930 · 2026-12-22T18:45:31+00:00 · Đưa gu theo ngành và người chọn hướng độc lập vào /ui-design theo cách nào để tăng chất lượng mà ít mã, ít review?
+
+- Phương án: (1) Mỗi ngành một tệp, agent phê bình nhiều vòng, trang chọn A/B · (2) Một bảng cho mọi ngành và một mẫu lời giao cho phiên con có sẵn, gọi đúng một lượt · (3) Thêm agent design-judge riêng
+- Chọn: Một bảng cho mọi ngành và một mẫu lời giao cho phiên con có sẵn, gọi đúng một lượt
+- Lý do (tiêu chí chất lượng cuối): Chủ khung yêu cầu ngày 2026-12-23: agent độc lập chọn gu, design_first để người đánh giá chọn, nhiều ngành hơn, ít mã, ít review. Phương án 3 đổi model-tiers.json nên phải chạy lại eval reviewer có tính phí. Hiệu quả chưa đo, thử 12 đề trần 100 USD (ADR-0179)
+- Đường lùi: Gỡ bước ba hướng ở /ui-design và mẫu DESIGN-JUDGE, giữ bảng ngành làm tham khảo
+
+### D-931 · 2026-12-22T19:37:08+00:00 · Reviewer nêu đúng lỗi nhưng xếp vào 'nghi ngờ' rồi APPROVE thì xử lý thế nào?
+
+- Phương án: (1) Bắt mở mã liên quan khi nghi ngờ chạm quyền, tiền, mất dữ liệu; không kết luận được thì INCONCLUSIVE · (2) Cho mọi nghi ngờ chặn merge · (3) Giữ nguyên
+- Chọn: Bắt mở mã liên quan khi nghi ngờ chạm quyền, tiền, mất dữ liệu; không kết luận được thì INCONCLUSIVE
+- Lý do (tiêu chí chất lượng cuối): Đo 39 lỗi gieo trên mã dự án thật: bắt 33, năm lỗi nữa chỉ nằm ở dòng nghi ngờ. Phương án 2 làm tăng báo nhầm (hiện 3/21). Chưa đo lại sau khi sửa
+- Đường lùi: Bỏ câu ngoại lệ ở mục Cách báo của /review
+
+### D-932 · 2026-12-22T22:40:00+00:00 · #1402 gồm phần đã đủ bằng chứng và phần gu theo ngành (D-930) chờ giải mù; merge thế nào khi chưa có khoá giải mù?
+
+- Phương án: (1) Tách: #1402 giữ phần siết /review và bằng chứng CI, phần gu chuyển sang nhánh `feat/gu-nganh-cho-giai-mu` tới khi giải mù · (2) Merge cả hai, ghi chưa kết luận · (3) Giữ cả PR ở nháp chờ khoá · (4) Suy khoá từ mã của 24 bản
+- Chọn: Tách, phần gu giữ nguyên nội dung ở nhánh riêng
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí chốt trước nói giữ hay bỏ bước ba hướng theo số thắng, nên merge trước là quyết trước số đo. Đã đọc mã 24 bản: không bản nào ghi cách dựng, suy đoán không phải bằng chứng. Người đánh giá đã chấm đủ 12/12 ngày 2026-12-23. Hai phần không chung tệp mã nên tách không đổi hành vi phần còn lại
+- Đường lùi: Merge nhánh `feat/gu-nganh-cho-giai-mu` bằng PR riêng; bốn commit gốc còn nguyên ở đó
