@@ -35,7 +35,8 @@ mỗi hành động, nên sự kiện lặp/sai thứ tự không lặp tác d�
 
 Điều kiện cần: **không** cần "Allow auto-merge" — nên **tắt** ở Settings → General để không ai bật nhầm. Nên đặt secret
 `XT_STEWARD_TOKEN` (fine-grained PAT hoặc GitHub App: contents + pull requests: write, actions: read — đọc
-`actions/runs` của head, thiếu thì ngay sau `gh pr ready` check đỏ của lần chạy nháp có thể ra `fix` giả, AUD-HAR-744):
+`actions/runs` của head, thiếu thì ngay sau `gh pr ready` check đỏ của lần chạy nháp có thể ra `fix` giả, AUD-HAR-744;
+và check cùng tên ở suite cũ còn đỏ, bị huỷ hay đang chạy vẫn chặn merge dù suite mới xanh, AUD-HAR-617):
 merge bằng `GITHUB_TOKEN` vẫn vào
 nhưng GitHub không chạy workflow `push` cho commit đó — steward bù bằng `workflow_dispatch` của `ci.yml` trên nhánh đích
 (GitHub cho `GITHUB_TOKEN` tạo sự kiện này; job cần `actions: write`, T-2402; PR đổi `VERSION` thì cả `release-tag.yml` — §4) — và
@@ -98,21 +99,29 @@ Workflow bị sửa hỏng: revert commit qua PR; dự án đích chạy lại `
 
 Workflow `release-tag.yml` tự chạy khi `VERSION` đổi trên `main` (ADR-0047). Khi steward merge bằng `GITHUB_TOKEN`, nó gọi `workflow_dispatch` với SHA merge (AUD-HAR-124).
 
-Repo chưa cấu hình GitHub App phát hành dùng `GITHUB_TOKEN` mặc định để đẩy tag. GitHub từ chối khi commit đích đổi file workflow so với tag trước
-("refusing to allow a GitHub App to create or update workflow … without workflows permission", AUD-CI-014). Sửa: đặt secret
-tuỳ chọn `XT_RELEASE_TOKEN` (fine-grained PAT, chỉ repo này: `contents: write` + `workflows: write`); workflow dùng nó ở bước
-checkout, thiếu thì rơi về `GITHUB_TOKEN`. Thiếu secret mà commit có đổi workflow (lần đầu sau 3.24.0 chính là trường hợp này — `release-tag.yml` đổi): run tự động đỏ, người đẩy tag tay
-(`git tag -a vX.Y.Z -m vX.Y.Z <sha> && git push origin vX.Y.Z`) — nhưng tag tay **phải kèm release đã công bố có archive `.tar.gz` và biên nhận `.promotion.json`**: bước `candidate` của `release-tag.yml` (từ T-5066) thấy tag đã có thì đòi release ở trạng thái `released`; thiếu release thì lần đẩy `main` kế chạm `docs/ops/GO-NO-GO*.md` hoặc `VERSION` cùng phiên bản ra `state=missing` (hoặc `draft`/`incomplete`) và đỏ. Cách đúng: chạy `workflow_dispatch` của `release-tag.yml` (đường lùi, input `sha`; khi chưa có tag, workflow tạo tag rồi dựng release có archive và biên nhận), hoặc cắt bản mới (tăng `VERSION`). Xoay/thu hồi như `XT_STEWARD_TOKEN` (§2).
+GitHub App phát hành là danh tính duy nhất được tạo tag `v*` (AUD-CI-044). Ruleset `tags-create.json` chặn mọi actor khác, và
+`admin-plan` chỉ nhận bypass gồm đúng một App. Token cá nhân, `GITHUB_TOKEN` và tài khoản của người đều không có bypass.
+
+- Không đặt `XT_RELEASE_TOKEN`. Job `tag` của workflow còn đọc secret này khi chưa khai Client ID, nhưng ruleset từ chối lần đẩy
+  tag của nó. Nếu secret đang có, gỡ secret và thu hồi token.
+- Không đẩy tag tay. Tag tay bị ruleset từ chối và cũng không có archive hay biên nhận `.promotion.json`.
+- Job `tag` chạy thay cho `tag-app` nghĩa là chưa khai `XT_RELEASE_APP_CLIENT_ID`: cấu hình App theo mục dưới rồi chạy lại.
+
+Khi run đỏ, sửa cấu hình App rồi chạy `workflow_dispatch` của `release-tag.yml` với input `sha` là commit cần phát hành. Khi chưa có
+tag, workflow tạo tag rồi dựng release có archive và biên nhận. Khi tag đã có mà release thiếu, còn nháp hoặc thiếu tệp
+(`state=missing`, `draft`, `incomplete`), kiểm hai tệp đã tải lên rồi công bố, hoặc cắt bản mới (tăng `VERSION`).
 
 Một push lên `main` chứa ≥ 2 commit đổi `VERSION` (merge không squash) chỉ tag commit ngọn của push (`GITHUB_SHA`); gắn tag cho
 commit còn lại bằng `workflow_dispatch` với input `sha` = commit đó (AUD-DOC-086).
 
-### GitHub App phát hành (chuẩn bị T-4007)
+### Cấu hình GitHub App phát hành
 
-Để dùng danh tính có thể được ruleset tag cho phép tạo tag, chủ repo tạo và cài GitHub App chỉ cho repo cần phát hành, cấp **Contents: write** và **Workflows: write**, rồi chấp nhận các quyền được yêu cầu. Khai repository variable `XT_RELEASE_APP_CLIENT_ID` bằng **Client ID** của App. Tạo Actions Environment `xt-release`, chọn **Selected branches and tags** và thêm rule loại **Branch** với tên chính xác `main`, không thêm rule cho tag. Trong environment đó đặt environment secret `XT_RELEASE_APP_PRIVATE_KEY` bằng nội dung khoá riêng PEM hợp lệ do GitHub tạo cho chính App đó (không dùng token, đường dẫn tệp hay App ID làm khoá). Chủ repo kiểm tra và gỡ secret cùng tên ở cấp repository nếu đã tồn tại, để không có đường lấy khoá ngoài environment. Job khai `deployment: false`: vẫn nhận environment secret và chịu quy tắc branch, không tạo deployment. Client ID dùng để action xác thực; ruleset bypass cần **numeric App ID** của cùng App, là một giá trị khác. Không điền ID mẫu vào ruleset.
+Chủ repo tạo và cài GitHub App chỉ cho repo cần phát hành, cấp **Contents: write** và **Workflows: write**, rồi chấp nhận các quyền được yêu cầu. Khai repository variable `XT_RELEASE_APP_CLIENT_ID` bằng **Client ID** của App. Tạo Actions Environment `xt-release`, chọn **Selected branches and tags** và thêm rule loại **Branch** với tên chính xác `main`, không thêm rule cho tag. Trong environment đó đặt environment secret `XT_RELEASE_APP_PRIVATE_KEY` bằng nội dung khoá riêng PEM hợp lệ do GitHub tạo cho chính App đó (không dùng token, đường dẫn tệp hay App ID làm khoá). Chủ repo kiểm tra và gỡ secret cùng tên ở cấp repository nếu đã tồn tại, để không có đường lấy khoá ngoài environment. Job khai `deployment: false`: vẫn nhận environment secret và chịu quy tắc branch, không tạo deployment. Client ID dùng để action xác thực; ruleset bypass cần **numeric App ID** của cùng App, là một giá trị khác. Mục `bypass_actors` của `tags-create.json` có đúng một phần tử `{"actor_id": <App ID>, "actor_type": "Integration", "bypass_mode": "always"}`; `tags.json` không có bypass. Không điền ID mẫu vào ruleset.
 
 Khi bật App trên repo dùng Actions allowlist, kiểm chính sách cho phép `actions/create-github-app-token` tại SHA ghim trong workflow.
 
-Sau khi `approve` duyệt ứng viên, workflow chọn một job theo Client ID. Job `tag-app` dùng environment `xt-release` và mint installation token cho đúng repo hiện tại với hai quyền trên. Checkout và push dùng installation token. Job thất bại nếu thiếu hoặc sai khoá, App chưa cài hoặc mint trả token rỗng. Khi chưa khai Client ID, job `tag` chạy với checkout dùng `XT_RELEASE_TOKEN` rồi `GITHUB_TOKEN` như cũ. Job này chạy ngoài environment `xt-release` và runner chỉ tải các action của đường cũ. Cả hai job dùng `GITHUB_TOKEN` cho thao tác release. Thu hồi khoá và xoá variable để quay lại đường cũ. Kiểm ruleset tương ứng trước khi đổi danh tính.
+Sau khi `approve` duyệt ứng viên, workflow chọn một job theo Client ID. Job `tag-app` dùng environment `xt-release` và mint installation token cho đúng repo hiện tại với hai quyền trên. Checkout và push dùng installation token. Job thất bại nếu thiếu hoặc sai khoá, App chưa cài hoặc mint trả token rỗng. Thao tác release dùng `GITHUB_TOKEN`.
 
-Trước khi bật trên repo thật, dùng App và khoá riêng cho repo thử với cùng workflow, phạm vi quyền và ruleset. Kiểm đường cũ khi chưa khai Client ID với allowlist chưa cho phép action App và quy tắc environment `xt-release` chặn `main`. Sau đó cấu hình đường App như trên và kiểm các ca khoá sai hoặc token rỗng cùng một lần phát hành thử đủ annotated tag, attestation, archive và biên nhận. Khoá App production chỉ lưu trong environment `xt-release` của repo phát hành thật. Sau diễn tập, chủ repo xác minh App ID và phạm vi cài production, áp ruleset tạo tag cho App production, giữ ruleset sửa và xoá không bypass, rồi kiểm lần phát hành live. T-4007 còn khâu cấu hình và xác minh live.
+Xoay khoá: tạo khoá mới ở App, thay `XT_RELEASE_APP_PRIVATE_KEY` trong environment, rồi xoá khoá cũ ở App. Lộ khoá: xoá khoá ở App trước (chưa phát hành được cho tới khi có khoá mới), giữ nguyên variable và ruleset. Đổi sang App khác: thay App ID trong `tags-create.json` và ruleset sống cùng lúc với Client ID và khoá.
+
+Trước khi bật trên repo thật, dùng App và khoá riêng cho repo thử với cùng workflow, phạm vi quyền và ruleset. Cấu hình App như trên và kiểm các ca khoá sai hoặc token rỗng cùng một lần phát hành thử đủ annotated tag, attestation, archive và biên nhận. Khoá App production chỉ lưu trong environment `xt-release` của repo phát hành thật. Sau diễn tập, chủ repo xác minh App ID và phạm vi cài production, áp ruleset tạo tag cho App production, giữ ruleset sửa và xoá không bypass, rồi kiểm lần phát hành live.

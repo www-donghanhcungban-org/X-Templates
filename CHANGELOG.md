@@ -8,6 +8,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [3.48.0] - 2026-12-22
 
+- T-5792 sửa AUD-HAR-617, AUD-HAR-487, AUD-DOC-228 và AUD-CI-044. Khi không đọc được `actions/runs`, check đỏ, bị huỷ hoặc đang chạy ở một suite không còn bị check xanh cùng tên ở suite khác che. Tệp thuộc lớp tác động tức thì luôn vào làn chuẩn, kể cả khi tên khác hoa/thường. `validate --stale` đọc thêm ngày "đọc" và "rà", bỏ dạng phủ định. Runbook phát hành chỉ còn đường GitHub App. **Dự án đích** dùng token riêng cho steward cần cấp `actions: read`; dự án phát hành bằng `XT_RELEASE_TOKEN` hoặc đẩy tag tay cần chuyển sang GitHub App trước khi áp `tags-create.json`.
+
 - D-925 tổng hợp các thay đổi từ v3.47.0. Xem [báo cáo rà sâu](docs/ops/AUDIT-REPORT-2026-12-22.md) và [sổ xác nhận bản sửa](docs/ops/AUDIT-STATUS.md).
 
 - D-924 khắc phục 15 phát hiện ngày 22/12. Xuất lịch sử khóa tệp và giữ dòng cuối, tính thời gian cho cả prod và production. Cài lại gói đang dở tiếp tục bổ sung tệp thiếu. API giữ việc chờ duyệt thiết kế. CI giữ nguyên ID test và chia đều khi tải bằng nhau.

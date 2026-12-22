@@ -39,6 +39,13 @@ IN_CLASS = [
     ".Claude/settings.json",  # khác hoa/thường: mọi luật rủi ro khác dùng re.I
     ".GITHUB/Workflows/ci.yml",
     "XT.YAML",
+    # AUD-HAR-487: cả bảy tệp khác hoa/thường này từng ra `merge` ở làn nhanh
+    ".Codex/hooks.json",
+    ".Cursor/hooks.json",
+    ".Grok/hooks/xt.json",
+    ".OpenCode/plugins/xt.ts",
+    ".Gemini/settings.json",
+    "xt.yaml.bak",
 ]
 OUT_OF_CLASS = ["scripts/xt.py", "README.md", "docs/adr/0001-x.md", ".github/CODEOWNERS", "src/auth/login.py"]
 
@@ -76,6 +83,38 @@ class ImmediateEffectReviewTest(unittest.TestCase):
                 self.assertEqual(d["verdict"], "review", d)
                 self.assertNotEqual(d["review"], "optional")
                 self.assertFalse(d["eligible"])
+
+    def small(self, *files: dict) -> dict:
+        """PR nhỏ, đủ làn nhanh nếu không có đường dẫn cổng: một test kèm theo, không có `STANDARD` 400 dòng."""
+        extra = {"path": "tests/test_x.py", "additions": 1, "deletions": 0}
+        return std() | {"files": [*files, extra], "baseRefName": "main"}
+
+    def test_each_class_path_is_standard_lane_without_standard_files(self):
+        # AUD-HAR-487: lớp khớp không phân biệt hoa/thường nhưng làn chuẩn phân biệt → làn nhanh, không review
+        commit_base_xt(self.base, OPTIONAL)
+        for path in IN_CLASS:
+            with self.subTest(path=path):
+                d = xt._merge_eval(self.small({"path": path, "additions": 1, "deletions": 0}))[0]
+                self.assertEqual((d["verdict"], d["lane"], d["eligible"]), ("review", "chuẩn", False), d)
+                self.assertEqual(d["hard"], [])
+        renamed = {"path": "docs/x.yml", "previous": ".Cursor/hooks.json", "additions": 1, "deletions": 0}
+        self.assertEqual(xt._merge_eval(self.small(renamed))[0]["verdict"], "review")
+        # đối chứng: PR nhỏ ngoài lớp vẫn ở làn nhanh; `off` ở nhánh đích vẫn tắt lớp
+        plain = {"path": "src/a.py", "additions": 1, "deletions": 0}
+        d = xt._merge_eval(self.small(plain))[0]
+        self.assertEqual((d["verdict"], d["lane"]), ("merge", "nhanh"), d)
+
+    def test_class_path_off_or_reviewed_in_small_pr(self):
+        commit_base_xt(self.base, OPTIONAL)
+        pr = self.small({"path": ".Codex/hooks.json", "additions": 1, "deletions": 0})
+        mark = {"head": "c" * 40, "clean": True, "at": "2026-11-23T10:00:00Z"}
+        d = xt._merge_eval({**pr, "xtReviews": [mark]})[0]
+        self.assertEqual((d["verdict"], d["eligible"]), ("merge", True), d)
+        # JSON của PR không tự khai được lớp: `_merge_eval` luôn ghi đè
+        d = xt._merge_eval({**pr, "immediatePaths": []})[0]
+        self.assertEqual(d["verdict"], "review", d)
+        commit_base_xt(self.base, OPTIONAL + "immediate_review: off\n")
+        self.assertEqual(xt._merge_eval(pr)[0]["verdict"], "merge")
 
     def test_out_of_class_keeps_optional_path(self):
         commit_base_xt(self.base, OPTIONAL)

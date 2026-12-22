@@ -344,10 +344,7 @@
         "required": []
       },
       "expect": "fix",
-      "current": "merge",
-      "status": "gap",
-      "owner": "AUD-HAR-617",
-      "note": "không đọc được actions/runs (token thiếu actions: read) thì suite mới thắng; cùng hình dạng dữ liệu với lần chạy lại hợp lệ #58/#208 (test_merge CiBlockerLatestRunTest) nên chọn chiều là quyết định; nơi biết 'không đọc được' là `_suite_flows` ở xt.py"
+      "status": "enforced"
     },
     {
       "id": "g4-only-non-code-check-green",
