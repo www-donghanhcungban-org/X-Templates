@@ -3269,3 +3269,10 @@
 - Chọn: Giữ cả hai: AUD-HAR-488 giữ chấp nhận, workflow giữ dự phòng (runbook ghi không dùng)
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: không nới hàng rào ngay trước phát hành, lệnh dạng không -R vẫn dùng được; bỏ dự phòng làm dự án đích chưa có App mất đường phát hành
 - Đường lùi: Mở task riêng có ADR sau 3.48.0
+
+### D-930 · 2026-12-22T18:45:31+00:00 · Đưa gu theo ngành và người chọn hướng độc lập vào /ui-design theo cách nào để tăng chất lượng mà ít mã, ít review?
+
+- Phương án: (1) Mỗi ngành một tệp, agent phê bình nhiều vòng, trang chọn A/B · (2) Một bảng cho mọi ngành và một mẫu lời giao cho phiên con có sẵn, gọi đúng một lượt · (3) Thêm agent design-judge riêng
+- Chọn: Một bảng cho mọi ngành và một mẫu lời giao cho phiên con có sẵn, gọi đúng một lượt
+- Lý do (tiêu chí chất lượng cuối): Chủ khung yêu cầu ngày 2026-12-23: agent độc lập chọn gu, design_first để người đánh giá chọn, nhiều ngành hơn, ít mã, ít review. Phương án 3 đổi model-tiers.json nên phải chạy lại eval reviewer có tính phí. Hiệu quả chưa đo, thử 12 đề trần 100 USD (ADR-0179)
+- Đường lùi: Gỡ bước ba hướng ở /ui-design và mẫu DESIGN-JUDGE, giữ bảng ngành làm tham khảo

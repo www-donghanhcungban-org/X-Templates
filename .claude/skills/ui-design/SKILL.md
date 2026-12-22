@@ -28,10 +28,11 @@ Prototype chức năng vẫn thuộc `/ui-design`; không nạp cả catalog met
 
 ## 2. Chọn hướng trước khi mở rộng mã
 
-4. Với UI mới hoặc thay định hướng: phác **2–3 phương án nhẹ** theo
-   `<FW>/templates/DESIGN-OPTIONS.md`, dùng cùng tác vụ, nội dung và trạng thái.
-   So sánh cấu trúc thông tin/bố cục/cách thao tác; không dựng nhiều app hoàn chỉnh chỉ để chọn màu.
-   Chọn một hướng bằng tiêu chí brief. Sửa nhỏ chỉ cần ghi lựa chọn tại vùng đổi.
+4. Với UI mới hoặc thay định hướng: làm theo `<FW>/06-design-ux/industry-taste.md` §1. Lấy dòng ngành, dựng
+   **ba hướng của một màn đại diện** bằng HTML tĩnh cùng dữ liệu, giao phiên con độc lập một lượt
+   theo `<FW>/templates/DESIGN-JUDGE.md` để chọn và nêu lỗi.
+   Đường `design_first` thì người đánh giá chọn từ ba ảnh đó. Ghi vào `<FW>/templates/DESIGN-OPTIONS.md`.
+   Chọn xong mới thêm chuyển động riêng của ngành theo §3 của tệp đó. Không dựng nhiều app hoàn chỉnh chỉ để so. Sửa nhỏ chỉ cần ghi lựa chọn tại vùng đổi.
 5. Làm rõ thứ bậc chữ, nhịp khoảng cách, mật độ, điểm nhấn và vai trò hình ảnh bằng nội dung thật.
    Màn vận hành ưu tiên thao tác và khả năng quét; trang đọc ưu tiên hiểu; marketing ưu tiên quyết định.
    Giữ hệ token và component của dự án; thay đổi hệ thống chỉ trong phạm vi được giao.
@@ -72,7 +73,7 @@ Chỉ dùng skill chuyên sâu khớp việc còn thiếu; không chạy cả da
    với brief bằng `<FW>/templates/DESIGN-QUALITY-REVIEW.md`; ghi vấn đề theo vùng và bằng chứng.
 9. Sửa các vấn đề cùng nguyên nhân theo lô, chạy lại kiểm liên quan, nhìn lại vùng và luồng chịu ảnh hưởng.
    Lặp tới tiêu chí đã chốt; nếu bị chặn, ghi rõ phần còn thiếu và xử lý theo giao thức dự án.
-   Không thêm `review`/`review-alt` mặc định, không thay hoặc hạ cổng bằng điểm tự chấm.
+   Không thêm `review`/`review-alt` mặc định hoặc lượt chọn hướng thứ hai, không thay hoặc hạ cổng bằng điểm tự chấm.
 10. Bàn giao hướng đã chọn, thay đổi, ảnh/luồng, lệnh và exit code, cùng phần chưa đạt/chưa kiểm.
     Dùng **Pass / Fail / Not tested / N/A** đúng bằng chứng; UI chưa render là **Not tested** về thị giác.
     Dùng lại bằng chứng hợp lệ của cùng phiên bản, không chạy thêm audit trùng chỉ để đủ bước.

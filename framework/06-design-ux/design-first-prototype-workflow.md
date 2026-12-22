@@ -1,7 +1,7 @@
 ---
 title: Design-First — prototype giao diện và duyệt thiết kế trước backend
 kind: method
-updated: 2026-12-18
+updated: 2026-12-23
 ---
 
 # Design-First: prototype giao diện và duyệt thiết kế trước backend
@@ -45,7 +45,8 @@ Site tĩnh dùng chính trang dựng từ nội dung mẫu. Chỉ lập hợp đ
 1. **Chốt đề bài.** Người dùng, tác vụ chính, phạm vi MVP, kịch bản nghiệm thu, dữ liệu mẫu, các trạng thái rỗng, lỗi
    và đang tải. Ghi vào [DESIGN-BRIEF](../templates/DESIGN-BRIEF.md) và SPEC.
 2. **Chọn hướng.** Theo [quy trình thiết kế giao diện](interface-design-workflow.md). Hướng mới hoặc còn bất định thì
-   so 2–3 phương án nhẹ bằng [DESIGN-OPTIONS](../templates/DESIGN-OPTIONS.md) trên cùng tác vụ và dữ liệu.
+   dựng ba hướng của một màn đại diện theo [gu theo ngành](industry-taste.md) §1. Agent độc lập đề nghị một hướng,
+   **người đánh giá chọn** từ ba ảnh. Trong lúc chờ, làm tiếp theo đề nghị đó trừ phần cổng duyệt đang giữ.
 3. **Viết hợp đồng API nháp** cho đúng những gì màn hình cần (ví dụ OpenAPI). Prototype và backend cùng bám hợp đồng này.
 4. **Dựng prototype** theo [§4](#4-hợp-đồng-của-prototype).
 5. **Kiểm bằng trình duyệt.** Luồng chính, từng trạng thái, bề rộng hẹp và rộng, bàn phím; dùng `/ui-verify`. Phản
