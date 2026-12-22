@@ -3248,3 +3248,17 @@
 - Chọn: Ba nhóm: (A) sửa trước các mục không chạm guard.py, mỗi nhóm tệp một PR; (B) lô guard.py một ADR nâng trần và rà độc lập; (C) mục giới hạn cố hữu, chờ upstream, cần Windows hay tính năng chưa xây giữ chấp nhận kèm lý do
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn, lát nhỏ đảo ngược được; không đóng giả mục không sửa được bằng mã; chủ repo chọn đỏ và cam trước, gộp 3.48.0 (trả lời ngày 2026-12-22)
 - Đường lùi: Mỗi lát một PR, revert độc lập; 3.48.0 chưa gắn thẻ nên còn dùng được v3.47.0
+
+### D-927 · 2026-12-22T03:58:23+00:00 · T-5788 (AUD-HAR-1008, 1009): giờ nhận việc của worker ghi ở đâu để lát có tuổi ngay lúc nhận và lượt giao lại không thừa hưởng tuổi lượt cũ?
+
+- Phương án: (1) A: claim và giao lại tạo commit rỗng mang trailer Xt-Claimed-At trên remote rồi trỏ ref lượt vào commit đó · (2) B: ghi giờ nhận vào state của cây chính
+- Chọn: A: claim và giao lại tạo commit rỗng mang trailer Xt-Claimed-At trên remote rồi trỏ ref lượt vào commit đó
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: giờ nhận nằm trên remote nên mọi máy và bản clone đọc được, một cách sửa cả hai mục; B chỉ đúng trên cùng máy. Đọc trailer có sẵn không đủ vì ngay sau khi giao lại trailer mới nhất vẫn của lượt cũ. Commit rỗng này là commit nhận việc trên ref xt/, không kích CI (workflow chỉ chạy khi push main). Thay phần Q-1 của D-696 nói trailer nằm trên commit đầu worker đẩy. Phiên chính quyết.
+- Đường lùi: claim trỏ ref thẳng vào sha gốc như trước; ref đã có commit nhận việc vẫn đọc được
+
+### D-928 · 2026-12-22T04:47:56+00:00 · T-5790 (AUD-HAR-480): lệnh triển khai nhận PATH, HOME, TMPDIR và biến proxy/CA từ đâu khi đã khai deploy_env_pass?
+
+- Phương án: (1) Giữ PATH, HOME, TMPDIR của phiên chạy; proxy và CA là biến hệ thống, có thì qua, vắng không lỗi · (2) Theo trial_env của phép đo: PATH cố định, HOME từ passwd, TMPDIR riêng; proxy và CA vẫn phải khai tên · (3) Giữ PATH, HOME, TMPDIR của phiên chạy nhưng thêm cú pháp tên tuỳ chọn cho proxy và CA
+- Chọn: Giữ PATH, HOME, TMPDIR của phiên chạy; proxy và CA là biến hệ thống, có thì qua, vắng không lỗi
+- Lý do (tiêu chí chất lượng cuối): Adapter cần công cụ và cấu hình của tài khoản chạy, PATH cố định làm hỏng dự án đích đang dùng; proxy và CA khác nhau giữa runner và container cloud nên bắt khai sẽ hỏng ở một trong hai nơi; không thêm cú pháp mới. Hệ quả chấp nhận: ai điều khiển PATH của phiên thì điều khiển được công cụ triển khai, và URL proxy có mật khẩu tới được adapter. Độ lệch với trial_env có test ghim ở tests/test_deploy_env_allowlist.py
+- Đường lùi: Bỏ _ENV_NETWORK ở scripts/xt_deploy.py và đặt PATH, HOME, TMPDIR trong command_env như trial_env, kèm CHANGELOG cho dự án đích

@@ -388,6 +388,7 @@ class Oracle:
         self.mark(target)
         if not self.install(percent):
             return self.settle(self.restore("canary", percent), target, before, None, "rolled_back")
+        m["canary"] = self.record("canary", self.st["candidate"], None)  # ý định ghi trước shift (AUD-HAR-1019)
         if self.take("shift", f"shift - {percent}") is None:
             return self.settle(True, target, before, self.record("canary", self.st["candidate"], None), "canary")
         ok = self.restore("canary", percent)
@@ -964,7 +965,7 @@ class DisplayTest(SimTestBase):
 class ExplorationTest(SimTestBase):
     def assert_known(self, tally: Tally) -> None:
         self.assertEqual(tally.divergences[:3], [])
-        self.assertLessEqual(set(tally.violations), {"traffic_leak"})  # G4, có chủ ở `gaps`
+        self.assertEqual(tally.violations, {})  # G4 (`traffic_leak`) đóng ở T-5790
 
     def test_exhaustive_schedules_match_oracle(self) -> None:
         tally = run_exhaustive(self.harness)
@@ -1011,7 +1012,7 @@ class MutantTest(SimTestBase):
     def caught(self) -> tuple[int, int]:
         bad = sum(len(s.divergences) for s in map(self.scenario, FIX["scenarios"]))
         tally = run_random(self.harness)
-        return bad, len(tally.divergences) + sum(v for k, v in tally.violations.items() if k != "traffic_leak")
+        return bad, len(tally.divergences) + sum(tally.violations.values())
 
     def test_every_mutant_is_caught(self) -> None:
         self.assertEqual(self.caught(), (0, 0))
@@ -1028,12 +1029,12 @@ class GapTest(unittest.TestCase):
 
     def test_gaps_have_owners(self) -> None:
         gaps = FIX["gaps"]
-        # G1 (halt) đóng ở T-5750, G2 (trọn vòng + `autonomy`) đóng ở T-5751
-        self.assertEqual([g["id"] for g in gaps], ["G3", "G4", "G5"])
+        # G1 (halt) đóng ở T-5750, G2 (trọn vòng + `autonomy`) ở T-5751, G4 (rò sau crash) ở T-5790
+        self.assertEqual([g["id"] for g in gaps], ["G3", "G5"])
         self.assertEqual({g["owner"] for g in gaps}, {"PLAN-l4-canary"})
 
     def test_integration_tasks_are_closed(self) -> None:
-        """T-5257 và T-5258 đã xong ở PLAN nên `integration` rỗng; G3–G5 vẫn có chủ (`test_gaps_have_owners`)."""
+        """T-5257 và T-5258 đã xong ở PLAN nên `integration` rỗng; G3 và G5 vẫn có chủ (`test_gaps_have_owners`)."""
         plan = (ROOT / "docs/autopilot/PLAN-l4-canary-2026-12-03.md").read_text(encoding="utf-8")
         self.assertIn("- [x] `T-5257`", plan)  # halt đã nối vào mô phỏng (G1 đóng)
         self.assertIn("- [x] `T-5258`", plan)  # trọn vòng adapter giả (G2 đóng)
