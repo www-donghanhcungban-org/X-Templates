@@ -315,9 +315,9 @@ class NegativeCaseTest(unittest.TestCase):
 
     def test_debt_with_wrong_deadline_or_level_is_caught(self) -> None:
         self.expect(
-            "AUD-HAR-1019: mức, trạng thái hoặc hạn lệch sổ",
+            "AUD-HAR-618: mức, trạng thái hoặc hạn lệch sổ",
             doc=self.doc.replace(
-                "| AUD-HAR-1019 | 🟠 | chấp nhận | 2027-01-21 |", "| AUD-HAR-1019 | 🟠 | chấp nhận | 2027-02-01 |", 1
+                "| AUD-HAR-618 | 🟠 | chấp nhận | 2027-01-21 |", "| AUD-HAR-618 | 🟠 | chấp nhận | 2027-02-01 |", 1
             ),
         )
 
