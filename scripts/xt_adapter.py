@@ -66,9 +66,10 @@ HOOK_SHARE = 0.6
 HOSTS = tuple(HOOK_SECONDS)
 
 
-def project_root(cwd: str) -> str:
+def project_roots(cwd: str) -> List[str]:
     """Gốc repo git chứa `cwd` (host chạy hook ở thư mục làm việc của phiên). Git không chạy được, báo lỗi (`dubious
-    ownership`) hay quá 3 giây (hạn hook ngắn nhất là 10) thì tự tìm như git, để không mất guard ở thư mục con."""
+    ownership`) hay quá 3 giây (hạn hook ngắn nhất là 10) thì tự tìm như git, để không mất guard ở thư mục con, và xét
+    thêm chính `cwd` (`.git` ở đó hỏng thì gốc tìm được là repo ngoài): một guard chặn là chặn."""
     try:
         r = subprocess.run(
             ["git", "-C", cwd, "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=3
@@ -76,15 +77,28 @@ def project_root(cwd: str) -> str:
         top = r.stdout.strip() if r.returncode == 0 else ""
     except (OSError, subprocess.SubprocessError):
         top = ""
-    return top or _root_without_git(cwd)
+    return [top] if top else list(dict.fromkeys((_root_without_git(cwd), cwd)))
 
 
 def _root_without_git(cwd: str) -> str:
-    """Trong các thư mục cha của `cwd` (đã theo symlink) có guard: gốc repo gần nhất, không thì thư mục gần nhất; không có
-    guard nào → `cwd`. Kho con không có guard thì dùng guard của kho ngoài: không hỏi được git nên theo hướng chặt."""
+    """Từ `cwd` (đã theo symlink) đi lên: gốc repo gần nhất có guard và tin được (`_is_ours`), bỏ qua kho con không có
+    guard; không có gốc nào như thế → `cwd`. Thư mục cha không phải gốc repo thì không bao giờ được chọn."""
     here = Path(os.path.realpath(cwd))
-    ups = [str(d) for d in (here, *here.parents) if os.path.isfile(d / ".claude/hooks/guard.py")]
-    return next((d for d in ups if _is_repo(os.path.join(d, ".git"))), ups[0] if ups else cwd)
+    ups = (str(d) for d in (here, *here.parents) if os.path.isfile(d / ".claude/hooks/guard.py"))
+    return next((d for d in ups if _is_ours(d, here) and _is_repo(os.path.join(d, ".git"))), cwd)
+
+
+def _is_ours(top: str, here: Path) -> bool:
+    """Guard của `top` do mình, root hay chủ của `here` (container chạy bằng uid khác) đặt: người dùng khác trên máy có thể
+    đặt sẵn `/tmp/.git` và `/tmp/.claude`. Xét chính symlink, không xét đích. Windows không có uid nên không so."""
+    euid = getattr(os, "geteuid", None)
+    if euid is None:
+        return True
+    parts = (".git", ".claude", ".claude/hooks", ".claude/hooks/guard.py")
+    try:
+        return {os.lstat(os.path.join(top, p)).st_uid for p in parts} <= {euid(), 0, os.lstat(here).st_uid}
+    except OSError:
+        return False
 
 
 def _is_repo(git: str) -> bool:
@@ -336,18 +350,21 @@ def render(host: str, deny: bool, reason: str) -> Tuple[str, int]:
 def run(host: str, raw: Any, loader: Callable[[str], Optional[types.ModuleType]] = load_guard) -> Tuple[str, int]:
     due = time.monotonic() + HOOK_SECONDS[host] * HOOK_SHARE  # gồm cả tìm gốc repo và nạp guard
     tool, args, cwd, _ = parse(host, raw)
-    root = project_root(cwd)
+    roots = project_roots(cwd)
     try:
-        guard = loader(root)
-        if guard is None:  # dự án chưa cài harness của khung: không có luật để áp
-            return render(host, False, "")
-        deny, code, reason = decide(guard, to_core(host, tool, args, cwd, root, visited_dirs(raw)), due)
+        for root in roots:  # gốc repo trước: nó đã chặn thì không chạy guard ở `cwd`
+            guard = loader(root)
+            if guard is None:  # dự án chưa cài harness của khung: không có luật để áp
+                continue
+            deny, code, reason = decide(guard, to_core(host, tool, args, cwd, root, visited_dirs(raw)), due)
+            if deny:
+                return render(host, True, f"{reason} [{code}]" if code else reason)
     except (
         Exception
     ) as exc:  # review #411 🔴: guard hỏng/không nạp được — 4/6 host coi lỗi hook là cho qua (research §9)
         why = f"guard của khung không nạp/chạy được ({type(exc).__name__}) — khôi phục .claude/hooks/guard.py [BROKEN_GUARD]"
         return render(host, True, why)
-    return render(host, deny, f"{reason} [{code}]" if deny and code else reason)
+    return render(host, False, "")
 
 
 def main(argv: Optional[List[str]] = None) -> int:

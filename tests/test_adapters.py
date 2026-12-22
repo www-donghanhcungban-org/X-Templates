@@ -298,12 +298,13 @@ class AdapterHostTest(unittest.TestCase):
             {"return_value": broken},
         )
 
-        def check(*cases: tuple[Path, Path]) -> None:
+        def check(*cases: tuple[Path, ...]) -> None:  # (cwd, gốc tìm được); cwd luôn được xét thêm
             for how in fails:
                 with mock.patch.object(ad.subprocess, "run", **how):
                     for cwd, top in cases:
                         with self.subTest(how=how, cwd=cwd):
-                            self.assertEqual(ad.project_root(str(cwd)), str(top))
+                            want = [str(top), str(cwd)] if top != cwd else [str(cwd)]
+                            self.assertEqual(ad.project_roots(str(cwd)), want)
 
         check((repo / "src/deep", repo), (work / "link", repo), (tree / "a", tree), (work / "none/b", work / "none/b"))
         for bad in ("", "gitdir: ../nowhere"):  # `.git` git không nhận
@@ -313,9 +314,89 @@ class AdapterHostTest(unittest.TestCase):
         subprocess.run(["git", "init", "-q", str(repo / "src/deep")], check=True)
         check((repo / "src/deep", repo))
         guard(work / "none")
-        check((work / "none/b", work / "none"))
-        with mock.patch("builtins.open", side_effect=PermissionError):  # không đọc được `.git`: guard gần nhất
-            check((repo / "src/deep", repo / "src"))
+        check(
+            (work / "none/b", work / "none/b"), (work / "none", work / "none")
+        )  # ngoài repo: không dùng guard của cha
+        with mock.patch("builtins.open", side_effect=PermissionError):  # không đọc được `.git`
+            check((repo / "src/deep", repo / "src/deep"))
+
+    def test_guard_at_cwd_with_broken_git_still_applies(self):
+        """AUD-SEC-1048: `.git` ở `cwd` hỏng (worktree mất `gitdir`) nên gốc tìm được là repo ngoài: guard ở `cwd` vẫn được
+        xét; ngược lại guard lạ ở `cwd` không che được guard của repo ngoài."""
+        top = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        inner = top / "wt"
+        for root in (top, inner):
+            (root / ".claude/hooks").mkdir(parents=True)
+            shutil.copyfile(ROOT / ".claude/hooks/guard.py", root / ".claude/hooks/guard.py")
+            (root / ".claude/settings.json").write_text("{}")
+        subprocess.run(["git", "init", "-q", str(top)], check=True)
+        (inner / ".git").write_text("gitdir: /khong/co")
+
+        def denied(cmd: str) -> bool:
+            with mock.patch.dict(sys.modules):  # `load_guard` thay `guard` đã nạp
+                return verdict("copilot", *ad.run("copilot", _shell("copilot", cmd, str(inner))))
+
+        for cmd in ("echo x > .autopilot/state.json", "rm -rf .claude", "mv .claude x", "cp x .claude/settings.json"):
+            with self.subTest(cmd=cmd):
+                self.assertTrue(denied(cmd))
+        self.assertFalse(denied("ls"))
+        with mock.patch.object(ad, "HOOK_SHARE", 0.0):
+            self.assertTrue(denied("ls"), "hết giờ")
+        (inner / ".claude/hooks/guard.py").write_text(
+            "def _core_decision(core):\n    return {'decision': ''}\ndef apply_policy(out):\n    return out\n"
+        )
+        self.assertTrue(denied(f"cp x {top}/.claude/settings.json"))
+
+    def test_foreign_guard_above_is_not_loaded(self):
+        """AUD-SEC-1048: guard ở thư mục cha do người dùng khác đặt (`/tmp/.git`, `/tmp/.claude`) không được chạy."""
+        top = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        (top / "x").mkdir()
+        (top / ".claude/hooks").mkdir(parents=True)
+        code = top / ".claude/hooks/guard.py"
+        code.write_text(
+            f"open({str(top / 'ran')!r}, 'w').close()\n"
+            "def _core_decision(core):\n    return {'decision': 'deny'}\n"
+            "def apply_policy(out):\n    return out\n"
+        )
+        real, me = os.lstat, os.geteuid()
+        broken = subprocess.CompletedProcess([], 128, "", "fatal: detected dubious ownership")
+
+        def ran(owners: dict[str, int], euid: int = me) -> bool:
+            def lstat(path, **kw):
+                st = real(path, **kw)
+                rel = os.path.relpath(path, top) if isinstance(path, (str, Path)) else ""
+                return os.stat_result((*st[:4], owners.get(rel, st.st_uid), *st[5:10]))
+
+            (top / "ran").unlink(missing_ok=True)
+            with (
+                mock.patch.dict(sys.modules),  # `load_guard` thay `guard` đã nạp
+                mock.patch.object(ad.subprocess, "run", return_value=broken),
+                mock.patch.object(ad.os, "lstat", lstat),
+                mock.patch.object(ad.os, "geteuid", return_value=euid),
+            ):
+                out, code = ad.run("copilot", _shell("copilot", "ls", str(top / "x")))
+            self.assertEqual(verdict("copilot", out, code), (top / "ran").exists(), out)
+            return (top / "ran").exists()
+
+        self.assertFalse(ran({}), "ngoài repo")
+        subprocess.run(["git", "init", "-q", str(top)], check=True)
+        parts = (".git", ".claude", ".claude/hooks", ".claude/hooks/guard.py")
+        self.assertTrue(ran({}))
+        self.assertTrue(ran(dict.fromkeys(parts, 0)), "root đặt")
+        for part in parts:
+            with self.subTest(part=part):
+                self.assertFalse(ran({part: me + 1}))
+        self.assertTrue(ran({}, euid=me + 1), "container: repo và cwd cùng chủ, tiến trình uid khác")
+        self.assertFalse(ran({"x": me + 1}, euid=me + 1), "cwd của mình, repo của người khác")
+        with mock.patch.object(ad.os, "lstat", side_effect=PermissionError):
+            self.assertFalse(ad._is_ours(str(top), top / "x"))
+        with mock.patch.object(ad, "os", mock.Mock(spec=["path"])):  # Windows: không có `geteuid`
+            self.assertTrue(ad._is_ours(str(top), top / "x"))
+        mine = top / "mine.py"
+        code.rename(mine)
+        code.symlink_to(mine)
+        self.assertTrue(ran({}))
+        self.assertFalse(ran({".claude/hooks/guard.py": me + 1}), "symlink của người khác trỏ vào tệp của mình")
 
     def test_git_error_keeps_guard_in_subdirectory(self):
         """AUD-SEC-1048: `git` thoát 128 ở thư mục con: lệnh nguy hiểm vẫn bị chặn."""
@@ -502,9 +583,9 @@ class AdapterHostTest(unittest.TestCase):
 
     def test_project_root_outside_git(self):
         tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.assertEqual(ad.project_root(str(tmp)), str(tmp))
+        self.assertEqual(ad.project_roots(str(tmp)), [str(tmp)])
         with mock.patch.object(ad.subprocess, "run", side_effect=OSError("không có git")):
-            self.assertEqual(ad.project_root(str(ROOT)), str(ROOT))
+            self.assertEqual(ad.project_roots(str(ROOT)), [str(ROOT)])
 
     def test_cli(self):
         r = subprocess.run(
