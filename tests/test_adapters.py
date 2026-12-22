@@ -271,13 +271,59 @@ class AdapterHostTest(unittest.TestCase):
                 self.assertEqual([int(x) / unit for x in found], [ad.HOOK_SECONDS[host]])
 
     def test_project_root_without_git(self):
-        """Git treo hay không chạy được: thư mục cha gần nhất có guard, không mất guard ở thư mục con."""
+        """AUD-SEC-1048: git treo, không chạy được hay báo lỗi thì tự tìm gốc repo như git: theo symlink, bỏ qua guard lạ
+        giữa đường và `.git` hỏng; kho con không guard thì dùng guard của kho ngoài."""
         work = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
-        (work / "a" / "b").mkdir(parents=True)
-        for error in (OSError(), subprocess.TimeoutExpired("git", 3)):
-            with mock.patch.object(ad.subprocess, "run", side_effect=error):
-                self.assertEqual(ad.project_root(str(ROOT / "docs" / "ops")), str(ROOT))
-                self.assertEqual(ad.project_root(str(work / "a" / "b")), str(work / "a" / "b"))
+        repo, tree = work / "repo", work / "tree"
+        (repo / "src/deep").mkdir(parents=True)
+        (work / "none/b").mkdir(parents=True)
+
+        def git(*args: str) -> None:
+            subprocess.run(["git", "-C", str(repo), "-c", "user.name=a", "-c", "user.email=a@b", *args], check=True)
+
+        def guard(where: Path) -> None:
+            (where / ".claude/hooks").mkdir(parents=True)
+            (where / ".claude/hooks/guard.py").write_text("x = 1\n")
+
+        git("init", "-q")
+        git("commit", "-qm", "x", "--allow-empty")
+        git("worktree", "add", "-q", str(tree))
+        for where in (repo, repo / "src", tree, tree / "a"):  # `src`, `a`: guard lạ ở thư mục giữa đường
+            guard(where)
+        (work / "link").symlink_to(repo / "src/deep")
+        broken = subprocess.CompletedProcess([], 128, "", "fatal: detected dubious ownership")
+        fails = (
+            {"side_effect": OSError()},
+            {"side_effect": subprocess.TimeoutExpired("git", 3)},
+            {"return_value": broken},
+        )
+
+        def check(*cases: tuple[Path, Path]) -> None:
+            for how in fails:
+                with mock.patch.object(ad.subprocess, "run", **how):
+                    for cwd, top in cases:
+                        with self.subTest(how=how, cwd=cwd):
+                            self.assertEqual(ad.project_root(str(cwd)), str(top))
+
+        check((repo / "src/deep", repo), (work / "link", repo), (tree / "a", tree), (work / "none/b", work / "none/b"))
+        for bad in ("", "gitdir: ../nowhere"):  # `.git` git không nhận
+            (repo / "src/.git").write_text(bad)
+            check((repo / "src/deep", repo))
+        (repo / "src/.git").unlink()
+        subprocess.run(["git", "init", "-q", str(repo / "src/deep")], check=True)
+        check((repo / "src/deep", repo))
+        guard(work / "none")
+        check((work / "none/b", work / "none"))
+        with mock.patch("builtins.open", side_effect=PermissionError):  # không đọc được `.git`: guard gần nhất
+            check((repo / "src/deep", repo / "src"))
+
+    def test_git_error_keeps_guard_in_subdirectory(self):
+        """AUD-SEC-1048: `git` thoát 128 ở thư mục con: lệnh nguy hiểm vẫn bị chặn."""
+        broken = subprocess.CompletedProcess([], 128, "", "fatal: detected dubious ownership")
+        raw = _shell("copilot", "rm -rf ~", str(ROOT / "docs" / "ops"))
+        with mock.patch.object(ad.subprocess, "run", return_value=broken):
+            out, code = ad.run("copilot", raw, self.loader)
+        self.assertTrue(verdict("copilot", out, code), out)
 
     def test_broken_guard_denies_on_every_host(self):
         """Review #411 🔴: guard của dự án không nạp được (SyntaxError, ImportError…) hay lõi ném lỗi ngoài luật → deny

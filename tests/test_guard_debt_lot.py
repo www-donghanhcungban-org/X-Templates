@@ -169,6 +169,23 @@ class XargsAncestorTest(DebtLotCase):
             "find src -type f | xargs cp -t .claude/skills/x",
         )
 
+    def test_find_scan_and_merge_check_follow_deadline(self):
+        """AUD-SEC-1047: vòng quét `find` dừng khi hết giờ; mỗi lần gọi `merge-check` chỉ được phần giờ còn lại."""
+        due = guard.DEADLINE.set(0.0)
+        try:
+            with self.assertRaises(guard.ScanTimeout):
+                guard.find_root_scan("find . -name a; " * 3, self.root, self.root)
+        finally:
+            guard.DEADLINE.reset(due)
+        due = guard.DEADLINE.set(guard.time.monotonic() + 40)
+        done = subprocess.CompletedProcess([], 0, "{}", "")
+        try:
+            with mock.patch.object(guard.subprocess, "run", return_value=done) as run:
+                guard.merge_check(["5"], self.root)
+        finally:
+            guard.DEADLINE.reset(due)
+        self.assertLessEqual(run.call_args.kwargs["timeout"], 40)
+
     def test_many_xargs_stay_linear(self):
         """AUD-SEC-1043, 1046: mỗi `xargs` từng đọc lại cả lệnh, nên quyết định bậc hai; vòng lặp theo hạn giờ chung."""
 
@@ -760,6 +777,29 @@ class PowerShellToolTest(DebtLotCase):
         )
         self.passed(r'ls | % { rg "process\.env" src }', r'return rg "process\.env" src', tool="PowerShell")
         self.passed("exit 1", "ls | % { exit 1 }", "@{ Name = 'x'; Path = 'y' }", "return npm test", tool="PowerShell")
+
+    def test_native_git_message_commands(self):
+        """AUD-SEC-1045: `git commit`, `tag`, `merge` không có đối số `(…)` cũng được đọc trong khối, đủ cờ commit."""
+        for shape in ("return {}", "ls | % {{ {} }}", "if (Test-Path a) {{ ls }} else {{ {} }}"):
+            self.denied(
+                *(
+                    shape.format(c)
+                    for c in ("git tag v1.2.3", "git tag -a v1.2.3 -m x", "git merge -m x --no-verify; rm -rf ~")
+                ),
+                tool="PowerShell",
+            )
+            self.passed(shape.format("git tag foo"), shape.format("git merge feat"), tool="PowerShell")
+        for cmd, skip in (
+            ("return git commit -m 'docs: x'", False),
+            ("return git commit --no-verify -m 'docs: x'", True),
+            ("return git commit -m ('docs: x')", False),
+            ("return git commit -m ('docs: x') --no-verify", True),
+        ):
+            with self.subTest(cmd=cmd):
+                raw = {"tool_name": "PowerShell", "tool_input": {"command": cmd}, "cwd": self.root}
+                res = guard._rule_decision("bash", raw, self.root)
+                self.assertEqual((res["commit"], res["no_verify"]), (True, skip))
+                self.assertNotEqual(guard.apply_policy(res)["decision"], "deny")
 
     def test_member_call_by_name_denied(self):
         """AUD-SEC-1040: `| foreach Delete` gọi phương thức theo tên."""

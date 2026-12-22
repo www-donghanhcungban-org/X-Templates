@@ -55,6 +55,8 @@ LATE_WHY = "adapter: hết hạn giờ của hook ở host này trước khi gua
 HOME_REF = re.compile(r"\$(?:HOME|\{HOME\})(?=/|$)")  # như `HOME_REF_RE` của guard
 # OpenCode 2.x (`environment/path.ts`, tag v2.4.3): `local:` chỉ là tiền tố môi trường khi phần sau có gốc (`/`, `~`).
 LOCAL_REF = re.compile(r"local:(?=[/~])")
+GIT_FILE = re.compile(r"gitdir: *(.+)")
+GIT_HEAD = re.compile(r"ref:\s*refs/|[0-9a-f]{40}")
 LEADING_UPS = re.compile(r"(?:\.\./)+")
 # Hạn hook (giây) khai ở `framework/templates/harness/`; plugin OpenCode không khai hạn nên dùng số chung. Quá hạn thì phần
 # lớn host cho lời gọi chạy, nên adapter tự chặn ở `HOOK_SHARE` của hạn, tính từ lúc nhận payload; phần còn lại dành cho
@@ -65,16 +67,45 @@ HOSTS = tuple(HOOK_SECONDS)
 
 
 def project_root(cwd: str) -> str:
-    """Gốc repo git chứa `cwd` (host chạy hook ở thư mục làm việc của phiên); không phải repo → `cwd`. Git không chạy được
-    hay quá 3 giây (hạn hook ngắn nhất là 10) → thư mục cha gần nhất có guard, không để mất guard ở thư mục con."""
+    """Gốc repo git chứa `cwd` (host chạy hook ở thư mục làm việc của phiên). Git không chạy được, báo lỗi (`dubious
+    ownership`) hay quá 3 giây (hạn hook ngắn nhất là 10) thì tự tìm như git, để không mất guard ở thư mục con."""
     try:
         r = subprocess.run(
             ["git", "-C", cwd, "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=3
         )
+        top = r.stdout.strip() if r.returncode == 0 else ""
     except (OSError, subprocess.SubprocessError):
-        near = (d for d in (Path(cwd), *Path(cwd).parents) if (d / ".claude/hooks/guard.py").is_file())
-        return str(next(near, cwd))
-    return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else cwd
+        top = ""
+    return top or _root_without_git(cwd)
+
+
+def _root_without_git(cwd: str) -> str:
+    """Trong các thư mục cha của `cwd` (đã theo symlink) có guard: gốc repo gần nhất, không thì thư mục gần nhất; không có
+    guard nào → `cwd`. Kho con không có guard thì dùng guard của kho ngoài: không hỏi được git nên theo hướng chặt."""
+    here = Path(os.path.realpath(cwd))
+    ups = [str(d) for d in (here, *here.parents) if os.path.isfile(d / ".claude/hooks/guard.py")]
+    return next((d for d in ups if _is_repo(os.path.join(d, ".git"))), ups[0] if ups else cwd)
+
+
+def _is_repo(git: str) -> bool:
+    """`.git` mà git nhận: có `HEAD` đúng dạng, `objects`, `refs`; tệp `gitdir:` (worktree, submodule) thì xét đích của nó.
+    `.git` rỗng hay hỏng bị bỏ qua để tìm tiếp lên trên, không cho nó chọn một guard khác."""
+    link = GIT_FILE.fullmatch(_head(git))
+    git = os.path.join(os.path.dirname(git), link[1]) if link else git
+    common = os.path.join(git, _head(os.path.join(git, "commondir")))
+    parts = all(os.path.isdir(os.path.join(common, d)) for d in ("objects", "refs"))
+    return parts and bool(GIT_HEAD.match(_head(os.path.join(git, "HEAD"))))
+
+
+def _head(path: str) -> str:
+    """Đầu tệp thường `path` (FIFO thì `open` treo); không đọc được → rỗng."""
+    if not os.path.isfile(path):
+        return ""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.read(4096).strip()
+    except OSError:
+        return ""
 
 
 def load_guard(root: str) -> Optional[types.ModuleType]:

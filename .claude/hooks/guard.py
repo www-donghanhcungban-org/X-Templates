@@ -11498,9 +11498,8 @@ def merge_check(selector: List[str], root: str) -> Dict[str, object]:
         env = dict(os.environ, CLAUDE_PROJECT_DIR=root)
         env.pop("GH_REPO", None)
         env.pop("GH_HOST", None)
-        r = subprocess.run(
-            cmd, capture_output=True, text=True, timeout=MERGE_CHECK_TIMEOUT, env=env, cwd=root, check=False
-        )
+        left = min(MERGE_CHECK_TIMEOUT, DEADLINE.get() - time.monotonic())  # quá hạn quyết định thì đằng nào cũng chặn
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=left, env=env, cwd=root, check=False)
         data: Dict[str, object] = json.loads(r.stdout)
     except (OSError, subprocess.SubprocessError, ValueError):
         return {"verdict": "lỗi", "reasons": ["merge-check không chạy được"]}
@@ -11948,6 +11947,7 @@ def find_root_scan(cmd: str, root: str, cwd: Optional[str]) -> str:
     inert = bool(kin) and _print_only(cmd, [a for a in _nested_argvs(cmd, 0) if a])
     last_act = max((a.start() for a in FINDER_ACT_RE.finditer(norm)), default=-1) if kin else -1  # một lượt quét
     for m in (m for m in FIND_WORD_RE.finditer(norm) if not inert or m[1] == "find"):
+        _tick()
         rest = _finder_rest(m[1], norm[m.end() :], last_act - m.end(), quoted)
         moved = bool(CD_ONLY_RE.search(norm, 0, m.start()))
         acting = FIND_ACT_RE.search(rest) and not _find_exec_readonly(rest)
@@ -25183,7 +25183,7 @@ def _pwsh_native(words: List[str]) -> List[str]:
     name = _pwsh_name(words[0])
     if name in PWSH_WORDS or not re.fullmatch(r"[a-z][\w.+-]*", name) or PWSH_NATIVE_RE.fullmatch(name):
         return []
-    if _pwsh_git_message(words):  # `_pwsh_line` đã dịch
+    if PWSH_SUB in words and _pwsh_git_message(words):  # `_pwsh_line` đã dịch
         return []
     out = [shlex.quote(words[0]) if "/" in words[0] else name]
     for k, w in enumerate(words[1:], 1):
@@ -25219,7 +25219,7 @@ def powershell_decision(cmd: str, root: str, cwd: Optional[str]) -> Dict[str, ob
                 out = _stricter_reading(out, bash_decision(alt, root, cwd))
         return out
     except ScanTimeout:
-        return _budget_result(cmd, f"vượt hạn giờ {DECISION_SECONDS:g} s của một quyết định")
+        return _budget_result(cmd, "vượt hạn giờ của một quyết định")
     finally:
         DEADLINE.reset(due)
 
@@ -25701,7 +25701,7 @@ def bash_decision(
     except RecursionError:
         return _budget_result(cmd, "vượt giới hạn đệ quy của bộ quét")
     except ScanTimeout:
-        return _budget_result(cmd, f"vượt hạn giờ {DECISION_SECONDS:g} s của một quyết định")
+        return _budget_result(cmd, "vượt hạn giờ của một quyết định")
     finally:
         RESTORE_SOLO.reset(solo)
         CWDS_MEMO.reset(memo)
