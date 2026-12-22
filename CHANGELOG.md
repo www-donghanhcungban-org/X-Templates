@@ -8,6 +8,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [3.48.0] - 2026-12-22
 
+- T-5790 (AUD-HAR-479, AUD-HAR-480) biến môi trường của lệnh triển khai. Chưa khai `deploy_env_pass`: bỏ thêm biến khiến công cụ chạy lệnh hay nạp mã (`SSH_ASKPASS*`, `SUDO_ASKPASS`, `RSYNC_RSH`, `LESSOPEN`/`LESSCLOSE`, `ZDOTDIR`, `GNUMAKEFLAGS`, `OPENSSL_CONF`/`OPENSSL_CONF_INCLUDE`/`OPENSSL_MODULES`/`OPENSSL_ENGINES`, `CLASSPATH`, `JAVA_OPTS`, `MAVEN_OPTS`, `MAVEN_ARGS`, `GRADLE_OPTS`, `SBT_OPTS`, `BUN_OPTIONS`, `PHPRC`, `PHP_INI_SCAN_DIR`, `DOTNET_STARTUP_HOOKS`, `DOTNET_ADDITIONAL_DEPS`, `CORECLR_*`, và `npm_config_`/`pnpm_config_` của `node_options`, `script_shell`, `shell`, `git`, `node_gyp`), in tên biến bị bỏ ra stderr một lần. Đã khai (kể cả rỗng): biến proxy và CA (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY` hoa/thường, `SSL_CERT_FILE`, `SSL_CERT_DIR`, `NODE_EXTRA_CA_CERTS`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `AWS_CA_BUNDLE`, `PIP_CERT`) là biến hệ thống, có thì qua và vắng không còn là lỗi. **Dự án đích:** lệnh dev cần một biến vừa bị bỏ thì khai `deploy_env_pass` (từ đó chỉ tên đã khai và biến hệ thống qua); URL proxy có mật khẩu nay tới được lệnh triển khai.
+
 - D-925 tổng hợp các thay đổi từ v3.47.0. Xem [báo cáo rà sâu](docs/ops/AUDIT-REPORT-2026-12-22.md) và [sổ xác nhận bản sửa](docs/ops/AUDIT-STATUS.md).
 
 - D-924 khắc phục 15 phát hiện ngày 22/12. Xuất lịch sử khóa tệp và giữ dòng cuối, tính thời gian cho cả prod và production. Cài lại gói đang dở tiếp tục bổ sung tệp thiếu. API giữ việc chờ duyệt thiết kế. CI giữ nguyên ID test và chia đều khi tải bằng nhau.

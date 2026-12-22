@@ -14,6 +14,7 @@ import sys
 import tempfile
 from collections.abc import Mapping, Sequence
 from contextlib import AbstractContextManager, ExitStack, suppress
+from functools import cache
 from pathlib import Path
 from time import monotonic, sleep
 from typing import Any, Callable, Protocol
@@ -62,6 +63,22 @@ _ENV_NEVER = frozenset({"BASH_ENV", "ENV", "SHELLOPTS", "BASHOPTS", "PS4"})
 _ENV_NEVER_PREFIX = ("LD_", "DYLD_", "BASH_FUNC_", "XT_DEPLOY_", "XT_CANARY_")  # biến khung đặt, không qua (D-749)
 _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _NULL_MARKERS = ("null", "Null", "NULL", "~")
+# Nối `DEPLOY_ENV_DROP` của xt.py (AUD-HAR-479; đặt ở đây vì trần dòng): biến khiến công cụ chạy lệnh hoặc nạp mã do phiên
+# chỉ định. Vẫn là danh sách chặn, không thể đầy đủ: hàng rào đủ là khai `deploy_env_pass` (chỉ tên đã khai mới qua).
+_ENV_HOOKS = frozenset(
+    {"SSH_ASKPASS", "SSH_ASKPASS_REQUIRE", "SUDO_ASKPASS", "RSYNC_RSH", "LESSOPEN", "LESSCLOSE", "ZDOTDIR"}
+    | {"OPENSSL_CONF", "OPENSSL_CONF_INCLUDE", "OPENSSL_MODULES", "OPENSSL_ENGINES", "GNUMAKEFLAGS"}
+    | {"CLASSPATH", "JAVA_OPTS", "MAVEN_OPTS", "MAVEN_ARGS", "GRADLE_OPTS", "SBT_OPTS", "BUN_OPTIONS"}
+    | {"PHPRC", "PHP_INI_SCAN_DIR", "DOTNET_STARTUP_HOOKS", "DOTNET_ADDITIONAL_DEPS"}
+)
+# npm đọc `npm_config_*` không phân biệt hoa thường, `_` như `-`; khoá khác của npm (registry, cafile…) vẫn qua.
+_ENV_NPM_HOOK = re.compile(r"p?npm_config_(?:node[_-]options|script[_-]shell|shell|git|node[_-]gyp)", re.IGNORECASE)
+# Biến hệ thống nối `DEPLOY_ENV_SYSTEM` (AUD-HAR-480): proxy và CA của máy chạy. Có thì qua; vắng không phải lỗi dù đã khai.
+_ENV_NETWORK = (
+    *("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "all_proxy", "no_proxy"),
+    *("SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE"),
+    *("AWS_CA_BUNDLE", "PIP_CERT"),
+)
 
 
 def _check_env_names(core: Core, names: Sequence[str]) -> None:
@@ -83,19 +100,40 @@ def env_pass_names(core: Core, value: str) -> tuple[str, ...]:
     return names
 
 
+def _inherit_blocked(core: Core, name: str) -> bool:
+    return (
+        name in core.DEPLOY_ENV_DROP
+        or name in _ENV_HOOKS
+        or name.startswith((*core.DEPLOY_ENV_DROP_PREFIX, "CORECLR_"))
+        or _ENV_NPM_HOOK.fullmatch(name) is not None
+    )
+
+
+@cache
+def note_dropped(names: tuple[str, ...]) -> None:
+    """Nêu TÊN biến bị bỏ (không giá trị), một lần mỗi tiến trình: biến có thể do nền tảng đặt (proxy, truststore trong
+    `JAVA_TOOL_OPTIONS`/`NODE_OPTIONS`) nên không bỏ im lặng (AUD-HAR-479). stderr hỏng không được dừng lần triển khai."""
+    if names:
+        with suppress(OSError, ValueError):
+            print(
+                f"⚠ lệnh triển khai không thừa kế các biến: {', '.join(names)} — cần biến nào thì khai `deploy_env_pass`",
+                file=sys.stderr,
+            )
+
+
 def command_env(core: Core, environ: Mapping[str, str], names: Sequence[str] | None) -> dict[str, str]:
-    """Môi trường dùng chung cho deploy, smoke, digest và rollback. Chỉ nêu tên khi thiếu biến."""
+    """Môi trường dùng chung cho deploy, smoke, digest và rollback. Chỉ nêu tên khi thiếu biến. PATH, HOME, TMPDIR là của
+    phiên chạy, khác `trial_env` của phép đo (PATH cố định, HOME từ passwd): lệnh cần công cụ và cấu hình của tài khoản."""
     if names is None:
-        return {
-            k: v
-            for k, v in environ.items()
-            if k not in core.DEPLOY_ENV_DROP and not k.startswith(core.DEPLOY_ENV_DROP_PREFIX)
-        }
+        blocked = {k for k in environ if _inherit_blocked(core, k)}
+        shown = (k for k in blocked if _ENV_NAME.fullmatch(k) and not k.startswith(("XT_DEPLOY_", "XT_CANARY_")))
+        note_dropped(tuple(sorted(shown)))
+        return {k: v for k, v in environ.items() if k not in blocked}
     _check_env_names(core, names)
-    missing = [name for name in names if name not in environ]
+    missing = [name for name in names if name not in environ and name not in _ENV_NETWORK]
     if missing:
         raise core.DeployError(f"deploy_env_pass khai {', '.join(missing)} nhưng môi trường chạy không có biến đó")
-    return {k: environ[k] for k in (*core.DEPLOY_ENV_SYSTEM, *names) if k in environ}
+    return {k: environ[k] for k in (*core.DEPLOY_ENV_SYSTEM, *_ENV_NETWORK, *names) if k in environ}
 
 
 def receipt_url(value: str) -> str | None:
