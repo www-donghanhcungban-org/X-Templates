@@ -8,6 +8,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [3.48.0] - 2026-12-22
 
+- T-5788 (AUD-HAR-1006): `scripts/xt_parallel.py` từ chối worker lượt cũ sau khi lát bị giao lại. `loop record` ở worktree đã đăng ký đỏ, `note_pr` không ghi số PR, cây chính không tick PR của lượt cũ. Lượt so với bảng `worktrees` và ref `xt/<plan>/<lát>/r<N>` cao nhất trên remote; nhánh nhận việc mà không đọc được ref qua `gh` thì đỏ. **Dự án đích:** nhận qua `install.py`, không phải sửa gì.
+
 - D-925 tổng hợp các thay đổi từ v3.47.0. Xem [báo cáo rà sâu](docs/ops/AUDIT-REPORT-2026-12-22.md) và [sổ xác nhận bản sửa](docs/ops/AUDIT-STATUS.md).
 
 - D-924 khắc phục 15 phát hiện ngày 22/12. Xuất lịch sử khóa tệp và giữ dòng cuối, tính thời gian cho cả prod và production. Cài lại gói đang dở tiếp tục bổ sung tệp thiếu. API giữ việc chờ duyệt thiết kế. CI giữ nguyên ID test và chia đều khi tải bằng nhau.

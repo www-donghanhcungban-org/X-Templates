@@ -2,9 +2,10 @@
 
 Hai worker, hai lát (một task mỗi lát), ba cấu hình PLAN (phạm vi chồng lấn, rời nhau, phụ thuộc), đồng hồ giả (giờ
 nguyên, không đọc đồng hồ thật, không sleep) và remote giả giữ ref `xt/<plan>/<lát>/r<N>`. Mỗi bước chạy transition
-THẬT của `xt_worker` (`next_slice`, `claim`, `claims`, `status`, `slices`) và so với oracle độc lập ở test này (đầu vào
+THẬT của `xt_worker` (`next_slice`, `claim`, `claims`, `status`, `slices`) và rào lượt thật
+`xt_parallel.epoch_problem` lúc hoàn tất, rồi so với oracle độc lập ở test này (đầu vào
 oracle là dữ kiện khai trong fixture — chồng lấn, phụ thuộc — không qua phép so phạm vi của mã thật). Transition chưa có
-ở worker thật (hoàn tất có xét thế hệ, giao lại, khôi phục sau crash) do mô phỏng giữ theo đáp án của DE-I04; khoảng
+ở worker thật (giao lại, khôi phục sau crash) do mô phỏng giữ theo đáp án của DE-I04; khoảng
 trống ghi ở `gaps` của fixture, chủ là T-3853. Lịch sự kiện: liệt kê hết tới độ sâu cố định + lịch ngẫu nhiên có seed;
 kịch bản viết tay kèm trace mong đợi ở `tests/fixtures/simulation/worker_schedules.json` để replay.
 Sinh lại phần đếm của fixture: `python3 tests/test_worker_stateful.py --write-fixture`."""
@@ -13,12 +14,12 @@ from __future__ import annotations
 
 import copy
 import datetime as dt
-import inspect
 import json
 import random
 import re
 import sys
 import tempfile
+import types
 import unittest
 from collections import Counter
 from collections.abc import Callable, Iterable
@@ -262,6 +263,15 @@ class Sim:
             self._take(wk, first, 1)
         return str(real)
 
+    def _fence(self, first: str, epoch: int) -> bool:
+        """Rào lượt thật của `loop record`/`note_pr` (AUD-HAR-1006) cho worker giữ `first` ở lượt `epoch`; bảng cục bộ
+        chỉ có mục của chính nó (lượt mới ở máy khác) nên quyết định dựa vào ref."""
+        worker = types.SimpleNamespace(parse_ref=w.parse_ref, claims=w.claims, GhRemote=lambda _core: self._remote())
+        core: Any = types.SimpleNamespace(addon=lambda _name: worker, PrInputError=xt.PrInputError)
+        entry = {"assigned": [first], "base": MAIN_SHA, "epoch": epoch}
+        branch = ref_of(first, epoch).removeprefix("refs/heads/")
+        return par.epoch_problem(core, {"g": entry}, entry, branch) == ""
+
     def _push(self, who: str) -> str:
         wk = self.st["workers"][who]
         if not (wk["alive"] and wk["hold"]):
@@ -281,6 +291,7 @@ class Sim:
         first, epoch = wk["hold"]
         wk["hold"] = None
         wk["journal"].append(["release"])
+        self._compare(f"finish:{who}", "epoch", self._fence(first, epoch), epoch == self.st["gen"][first])
         if not self.finish(self.st, first, epoch):
             return "refused_stale"
         self.st["done"].append(first)
@@ -598,6 +609,13 @@ class MutantTest(SimTestBase):
                 self.assertGreater(scenarios, 0)
                 self.assertGreater(random_, 0)
 
+    def test_removed_epoch_fence_is_caught(self) -> None:
+        """Bỏ rào lượt (hành vi trước AUD-HAR-1006) → mô phỏng lệch oracle ở bước hoàn tất của worker cũ."""
+        with mock.patch.object(par, "epoch_problem", return_value=""):
+            scenarios, random_ = self.caught()
+        self.assertGreater(scenarios, 0)
+        self.assertGreater(random_, 0)
+
     def test_scope_mutant_breaks_overlap_invariant(self) -> None:
         with mock.patch.object(w, "next_slice", _next_ignoring_scope):
             sim = Sim(self.cfg, self.real, "overlap").run(["pick:W1", "claim:W1", "pick:W2", "claim:W2"])
@@ -606,8 +624,8 @@ class MutantTest(SimTestBase):
 
 
 class GapTest(unittest.TestCase):
-    """Khoảng trống triển khai của chủ T-3853 (ghi ở `gaps` của fixture). Khi T-3853 thêm transition, test này đỏ để
-    nối transition thật vào mô phỏng thay cho phần mô phỏng đang giữ, rồi cập nhật fixture."""
+    """Khoảng trống triển khai của chủ T-3853 (ghi ở `gaps` của fixture; phần rào lượt của G1 đã nối vào
+    `Sim._fence`). Khi T-3853 thêm transition, test này đỏ để nối transition thật vào mô phỏng thay cho phần mô phỏng đang giữ, rồi cập nhật fixture."""
 
     def test_gaps_owned_by_t3853(self) -> None:
         gaps = load()["gaps"]
@@ -618,8 +636,6 @@ class GapTest(unittest.TestCase):
         for name in ("finish", "reassign", "stop", "takeover"):
             with self.subTest(transition=name):
                 self.assertFalse(hasattr(w, name))
-        code = inspect.getsource(par)
-        self.assertNotRegex(code, r"get\(\s*[\"']epoch[\"']|\[\s*[\"']epoch[\"']\s*\]")
 
     def test_claim_before_first_push_is_never_stale(self) -> None:
         """G3: ref lượt mới trỏ đầu nhánh chính, chưa commit → tuổi chưa rõ, không bao giờ quá hạn."""
