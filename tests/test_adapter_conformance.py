@@ -260,8 +260,8 @@ class ParityTest(unittest.TestCase):
                         self.assertIn(f"[{ref_code}]", reason)
 
     def test_unsupported_probes_record_adapter_behaviour(self):
-        """Ô unsupported có `probe`: adapter làm đúng như ghi nếu host có phát. `protocol.ask` cho qua ở cả hai host —
-        khác tham chiếu Claude (hỏi người) khi `strict`; xem câu hỏi mở ở ADAPTER-CONFORMANCE.md."""
+        """Ô unsupported có `probe`: adapter làm đúng như ghi nếu host có phát. `protocol.ask` khi `strict`: Claude hỏi
+        người, hai host không hỏi được nên chặn (AUD-HAR-1027)."""
         probes = 0
         for op in self.doc["operations"]:
             for host in HOSTS:
@@ -312,7 +312,7 @@ class RelativeEditPathTest(unittest.TestCase):
 
     def test_relative_path_checked_against_cwd_and_root(self):
         cores = ad.to_core("opencode2", "edit", {"path": "../.env", "oldString": "a"}, "/w/docs", "/w")
-        self.assertEqual(paths_of(cores), ["/w/docs/../.env", "/w/.env", "/w/../.env"])
+        self.assertEqual(paths_of(cores), ["/w/docs/../.env", "/w/.env", "/w/../.env", "/.env"])
         self.assertEqual([c["input"]["file_path"] for c in cores], paths_of(cores))
         self.assertEqual(cores[0]["input"]["oldString"], "a")
 
@@ -339,14 +339,14 @@ class RelativeEditPathTest(unittest.TestCase):
     def test_patch_uses_same_targets(self):
         patch = {"patchText": "*** Add File: ~/x/.env\n+x\n*** Add File: ../a.md\n+x\n"}
         cores = ad.to_core("opencode2", "patch", patch, "/w/docs", "/w")
-        want = ["~/x/.env", "/w/docs/~/x/.env", "/w/~/x/.env", "/w/docs/../a.md", "/w/a.md", "/w/../a.md"]
+        want = ["~/x/.env", "/w/docs/~/x/.env", "/w/~/x/.env", "/w/docs/../a.md", "/w/a.md", "/w/../a.md", "/a.md"]
         self.assertEqual(paths_of(cores), want)
 
     def test_file_path_key_does_not_shadow_each_path(self):
         """Khoá `file_path` của host trong `input` từng che đường của core (guard `setdefault`): mỗi core xét đúng đường."""
         args = {"file_path": "a.md", "paths": ["../.env"]}
         cores = ad.to_core("cursor", "delete", args, "/w/docs", "/w")
-        want = ["/w/docs/a.md", "/w/a.md", "/w/docs/../.env", "/w/.env", "/w/../.env"]
+        want = ["/w/docs/a.md", "/w/a.md", "/w/docs/../.env", "/w/.env", "/w/../.env", "/.env"]
         self.assertEqual([c["input"]["file_path"] for c in cores], want)
         self.assertEqual(args, {"file_path": "a.md", "paths": ["../.env"]})
 
@@ -467,6 +467,149 @@ class HomeAndRootRelativeTest(unittest.TestCase):
             with self.subTest(host=host):
                 got, reason = self.verdict(host, event)
                 self.assertEqual(got, "allow", reason)
+
+
+LEDGER = ".autopilot/state.json"
+
+
+class StrictPolicyTest(unittest.TestCase):
+    """AUD-HAR-1027: `XT_GUARD_POLICY=strict` — hook Claude hỏi người; host không hỏi được thì `ask` thành chặn."""
+
+    def setUp(self):
+        isolate_network(self)
+        self.loader = guard_loader(ad.load_guard)
+
+    def verdict(self, host: str, cmd: str, policy: str) -> tuple[str, str]:
+        with mock.patch.dict(os.environ, {"XT_GUARD_POLICY": policy}):
+            out, _ = ad.run(host, {"tool_name": "Bash", "tool_input": {"command": cmd}, "cwd": str(ROOT)}, self.loader)
+        return host_verdict(host, out)
+
+    def test_ask_denied_only_when_strict(self):
+        cmd = "npx playwright test --update-snapshots"
+        for host in HOSTS:
+            with self.subTest(host=host):
+                got, reason = self.verdict(host, cmd, "strict")
+                self.assertEqual(got, "deny")
+                self.assertIn("XT_GUARD_POLICY=strict", reason)
+                self.assertIn("[OTHER_ASK]", reason)
+                self.assertEqual(self.verdict(host, cmd, "")[0], "allow")
+                self.assertEqual(self.verdict(host, cmd, "Strict")[0], "allow")  # guard so đúng chữ `strict`
+
+    def test_strict_keeps_other_decisions(self):
+        """Lệnh vô hại vẫn cho qua; lệnh đã bị chặn giữ nguyên mã và lý do như chính sách mặc định."""
+        for host in HOSTS:
+            with self.subTest(host=host):
+                self.assertEqual(self.verdict(host, "ls -la", "strict")[0], "allow")
+                deny = self.verdict(host, "git push --force origin feat", "strict")
+                self.assertEqual(deny[0], "deny")
+                self.assertEqual(deny, self.verdict(host, "git push --force origin feat", ""))
+
+    def test_strict_edit_of_gate_denied(self):
+        event = {"tool": "write", "args": {"path": "xt.yaml", "content": "x"}, "cwd": str(ROOT)}
+        for policy, want in (("strict", "deny"), ("", "allow")):
+            with self.subTest(policy=policy), mock.patch.dict(os.environ, {"XT_GUARD_POLICY": policy}):
+                self.assertEqual(host_verdict("opencode2", ad.run("opencode2", event, self.loader)[0])[0], want)
+
+
+class OpenCode2PathTest(unittest.TestCase):
+    """AUD-HAR-1028: ba đường ghi sổ autopilot mà adapter từng không thấy ở OpenCode 2.x (mã nguồn tag v2.4.3:
+    `environment/path.ts`, `file-access.ts`, `tool/plugin/cd.ts`)."""
+
+    def setUp(self):
+        isolate_network(self)
+        self.repo = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="xt-t5789-"))).resolve()
+        subprocess.run(["git", "init", "-q", str(self.repo)], check=True, timeout=30)
+        for d in ("docs/ops", "x/y/z", ".autopilot"):
+            (self.repo / d).mkdir(parents=True)
+        (self.repo / "docs" / "lnk").symlink_to(self.repo / "x" / "y" / "z")
+        self.enterContext(mock.patch.dict(os.environ, {"HOME": str(self.repo.parent), "XT_GUARD_POLICY": ""}))
+        self.loader = guard_loader(lambda _root: ad.load_guard(str(ROOT)))
+
+    def run_tool(self, tool: str, args: dict, cwd: str = "", cwds: object = None) -> tuple[str, str]:
+        event = {"tool": tool, "args": args, "cwd": str(self.repo / cwd), "cwds": cwds}
+        return host_verdict("opencode2", ad.run("opencode2", event, self.loader)[0])
+
+    def assert_ledger_denied(self, *call: Any, **kw: Any) -> None:
+        got, reason = self.run_tool(*call, **kw)
+        self.assertEqual(got, "deny", (call, kw))
+        self.assertIn("[EVIDENCE_HANDWRITE]", reason)
+
+    def test_local_prefix_denied(self):
+        name = self.repo.name
+        for path in (f"local:{self.repo}/{LEDGER}", f"local:~/{name}/{LEDGER}", f"local:~x/../{LEDGER}"):
+            with self.subTest(path=path):
+                self.assert_ledger_denied("write", {"path": path, "content": "x"})
+                self.assert_ledger_denied("edit", {"path": path, "oldString": "a", "newString": "b"}, "docs")
+                self.assert_ledger_denied("patch", {"patchText": f"*** Add File: {path}\n+x\n"})
+
+    def test_local_prefix_forms(self):
+        """Chỉ bỏ tiền tố khi phần sau có gốc (`/`, `~`) như `EnvironmentPath.parse`; dạng nguyên chữ vẫn xét."""
+        got = paths_of(ad.to_core("opencode2", "write", {"path": "local:/w/a.md"}, "/w", "/w"))
+        self.assertEqual(got, ["/w/a.md", "/w/local:/w/a.md"])
+        for path in ("local:a.md", "gpu:/w/a.md", "local:"):
+            with self.subTest(path=path):
+                got = paths_of(ad.to_core("opencode2", "write", {"path": path}, "/w", "/w"))
+                self.assertEqual(got, [f"/w/{path}"])
+        self.assertEqual(self.run_tool("write", {"path": f"local:{self.repo}/docs/a.md"})[0], "allow")
+
+    def test_symlink_inside_tool_path_denied(self):
+        """Host gộp `..` theo chữ, kể cả đường tuyệt đối, đường theo gốc và `~/`: `lnk/../../` ra gốc repo."""
+        tail = f"docs/lnk/../../{LEDGER}"
+        for path in (tail, f"{self.repo}/{tail}", f"~/{self.repo.name}/{tail}", f"local:{self.repo}/{tail}"):
+            for cwd in ("", "x"):
+                with self.subTest(path=path, cwd=cwd):
+                    self.assert_ledger_denied("write", {"path": path, "content": "x"}, cwd)
+
+    def test_after_cd_every_visited_cwd_checked(self):
+        """Plugin gửi mọi thư mục phiên từng `cd` tới (`cwds`): tool ghi và lệnh shell được xét ở từng thư mục."""
+        docs, ledger_dir = str(self.repo / "docs"), str(self.repo / ".autopilot")
+        for args, cwds in (({"path": "state.json"}, [docs, ledger_dir]), ({"path": f"../{LEDGER}"}, [docs])):
+            with self.subTest(args=args):
+                self.assert_ledger_denied("write", args, cwds=cwds)
+        self.assert_ledger_denied("patch", {"patchText": "*** Add File: state.json\n+x\n"}, cwds=[ledger_dir])
+        self.assert_ledger_denied("shell", {"command": "echo x > state.json"}, cwds=[docs, ledger_dir])
+        self.assert_ledger_denied("shell", {"command": f"echo x > ../{LEDGER}"}, cwds=[docs])
+        self.assertEqual(self.run_tool("write", {"path": "a.md", "content": "x"}, cwds=[docs])[0], "allow")
+        self.assertEqual(self.run_tool("shell", {"command": "ls"}, cwds=[docs])[0], "allow")
+
+    def test_unknown_cd_dotdot_denied(self):
+        """Phiên khôi phục sau khi host khởi động lại: plugin không biết cwd cũ. Bỏ các `..` đầu rồi ghép gốc dự án."""
+        for path in (f"../{LEDGER}", f"../../{LEDGER}", f"./../ops/../../{LEDGER}"):
+            with self.subTest(path=path):
+                self.assert_ledger_denied("write", {"path": path, "content": "x"})
+        self.assertEqual(self.run_tool("write", {"path": "../notes.md", "content": "x"})[0], "allow")
+        codex = ad.to_core("codex", "apply_patch", {"command": f"*** Add File: ../{LEDGER}\n"}, "/w", "/w")
+        self.assertEqual(paths_of(codex), [f"/w/../{LEDGER}", f"/{LEDGER}"])  # Codex gửi cwd thật: không đoán
+
+    def test_bad_cwds_ignored(self):
+        for cwds in ("docs", {"a": 1}, [1, None, "docs", "gpu:/w"]):
+            with self.subTest(cwds=cwds):
+                self.assertEqual(self.run_tool("write", {"path": "a.md", "content": "x"}, cwds=cwds)[0], "allow")
+                self.assertEqual(ad.visited_dirs({"cwds": cwds}), [])
+        self.assertEqual(ad.visited_dirs(None), [])
+        self.assertEqual(ad.visited_dirs({"cwds": ["/a", "/a", "/b"]}), ["/a", "/b"])
+
+    def test_concurrent_sessions_do_not_mix(self):
+        """Hai lời gọi song song qua CLI, khác `cwds`: chỉ lời gọi có thư mục sổ bị chặn."""
+        target = self.repo / ".claude" / "hooks"
+        target.mkdir(parents=True)
+        (target / "guard.py").symlink_to(ROOT / ".claude" / "hooks" / "guard.py")
+
+        def call(name: str) -> str:
+            event = {"tool": "write", "args": {"path": "state.json"}, "cwd": str(self.repo)}
+            r = subprocess.run(
+                [sys.executable, "-I", "-B", str(ROOT / "scripts" / "xt_adapter.py"), "opencode2"],
+                input=json.dumps({**event, "cwds": [str(self.repo / name)]}),
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+            self.assertEqual(r.returncode, 0, r.stderr)
+            return host_verdict("opencode2", r.stdout)[0]
+
+        names = ["docs", ".autopilot"] * 2
+        with ThreadPoolExecutor(max_workers=len(names)) as pool:
+            self.assertEqual(list(pool.map(call, names)), ["allow", "deny"] * 2)
 
 
 if __name__ == "__main__":

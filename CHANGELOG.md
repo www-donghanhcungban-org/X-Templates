@@ -10,6 +10,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 - D-925 tổng hợp các thay đổi từ v3.47.0. Xem [báo cáo rà sâu](docs/ops/AUDIT-REPORT-2026-12-22.md) và [sổ xác nhận bản sửa](docs/ops/AUDIT-STATUS.md).
 
+- T-5789 siết adapter hook cho công cụ khác Claude Code (AUD-HAR-1027, 1028). Khi `XT_GUARD_POLICY=strict`, quyết định `ask` thành chặn ở mọi host của `xt_adapter.py` (trước đây cho qua). OpenCode 2.x xét thêm đường `local:`, đường có `..` đi qua symlink, `workdir` của tool `shell` và mọi thư mục phiên đã `cd` tới. **Dự án đích:** cập nhật khung để nhận `xt_adapter.py` mới. Dự án đặt `strict` cho Codex, Gemini, Cursor, Copilot, Grok hoặc OpenCode: việc guard cần hỏi (sửa cổng/CI, cập nhật snapshot…) nay bị chặn, người tự làm hoặc bỏ `strict`. Dự án dùng OpenCode 2.x: chạy lại `install.py --harness opencode2`, rồi thay `.opencode/plugins/xt.ts` bằng bản `xt.ts.xtemplates-new` đặt cạnh (sửa bằng Edit/Write; bot nâng khung đề xuất bản dòng 1.x, không dùng) để plugin theo dõi `cd`. Các dự án khác không phải làm gì.
+
 - D-924 khắc phục 15 phát hiện ngày 22/12. Xuất lịch sử khóa tệp và giữ dòng cuối, tính thời gian cho cả prod và production. Cài lại gói đang dở tiếp tục bổ sung tệp thiếu. API giữ việc chờ duyệt thiết kế. CI giữ nguyên ID test và chia đều khi tải bằng nhau.
 - Kiểm đúng nguồn video và phạm vi ngoại lệ canvas. **Dự án đích** rà lại ngoại lệ qua iframe và shadow DOM theo hướng dẫn ui-gates. Benchmark kiểm bảng giá, trần USD và dữ liệu thiếu. Loại hai ca có lỗi khỏi tập lành. Tách bộ chấm truy xuất dùng chung và cập nhật lý do miễn trong blueprint.
 
