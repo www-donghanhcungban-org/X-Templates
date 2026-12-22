@@ -358,7 +358,7 @@ class AdapterHostTest(unittest.TestCase):
             "def _core_decision(core):\n    return {'decision': 'deny'}\n"
             "def apply_policy(out):\n    return out\n"
         )
-        real, me = os.lstat, os.geteuid()
+        real, me = os.lstat, 54321  # uid giả cho cả tệp lẫn tiến trình: test chạy bằng root vẫn đúng
         refused = {"return_value": subprocess.CompletedProcess([], 128, "", "fatal: detected dubious ownership")}
         silent = ({"side_effect": subprocess.TimeoutExpired("git", 3)}, {"side_effect": OSError()})
 
@@ -366,7 +366,7 @@ class AdapterHostTest(unittest.TestCase):
             def lstat(path, **kw):
                 st = real(path, **kw)
                 rel = os.path.relpath(path, top) if isinstance(path, (str, Path)) else ""
-                return os.stat_result((*st[:4], owners.get(rel, st.st_uid), *st[5:10]))
+                return os.stat_result((*st[:4], owners.get(rel, me), *st[5:10]))
 
             (top / "ran").unlink(missing_ok=True)
             with (

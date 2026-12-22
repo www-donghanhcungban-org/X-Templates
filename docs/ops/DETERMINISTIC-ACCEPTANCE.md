@@ -24,7 +24,7 @@
 | DE-I04 | 4 | critical | T-5414 (#1207) | mô phỏng worker 2×2 theo lịch (`tests.test_worker_stateful`) | hoàn tất cũ sau giao lại bị từ chối, crash trước commit đầu bị báo quá hạn (#1392); khoảng trống còn lại ghi trong fixture | một phần | AUD-HAR-1007, AUD-HAR-1010 |
 | DE-I05 | 5 | critical | T-5411 (#1209), T-5416 (#1205), T-5417 (#1212) | E2E cài → record → đọc evidence trong repo git tạm (`tests.test_delivery_integration`) | Gate đỏ, bằng chứng lệch task, Gate rỗng không thành bằng chứng (`tests.test_evidence_provenance`) | một phần | AUD-HAR-1004, AUD-HAR-1005, AUD-HAR-1012, AUD-HAR-1013, AUD-HAR-1016, AUD-HAR-1017 |
 | DE-I06 | 3 | thường | T-5408 (#1200), T-5410 (#1208), T-5424 (#1215) | corpus guard 4657 ca đạt, 36/36 mutant hàm quyết định merge bị giết (`tests.test_policy_mutation`) | đường tương đối và `~`/`$HOME` lọt adapter đã sửa, test đỏ khi hoàn tác (`tests.test_adapter_conformance`) | một phần | AUD-HAR-1014, AUD-HAR-1029 |
-| DE-I07 | 4 | critical | T-5414 (#1207), T-5415 (#1211) | 22 kịch bản canary/rollback trên adapter giả, lịch ≤ 4 bước liệt kê hết (`tests.test_deploy_simulation`) | crash sau khi đẩy lưu lượng vẫn lùi được về 0 (G4 sửa ở #1394), ghim bằng ca `crash_after_shift_recovers`; 9 mutant đều đỏ | một phần | AUD-HAR-1020, AUD-HAR-1021, AUD-HAR-1022 |
+| DE-I07 | 4 | critical | T-5414 (#1207), T-5415 (#1211) | 27 kịch bản canary/rollback trên adapter giả, lịch ≤ 4 bước liệt kê hết (`tests.test_deploy_simulation`) | crash sau khi đẩy lưu lượng vẫn lùi được về 0 (G4 sửa ở #1394), ghim bằng ca `crash_after_shift_recovers`; 9 mutant đều đỏ | một phần | AUD-HAR-1020, AUD-HAR-1021 |
 | DE-I08 | 5 | critical | T-5419 (#1199) | bộ dựng cho cùng byte ở hai lần dựng (`tests.test_reproducibility`, `tests.test_pack`) | khác byte hoặc thiếu tệp trong gói bị bắt (`tests.test_distribution_bytes`) | đủ | - |
 | DE-I09 | 7 | thường | T-5424 (#1215), T-5426 (#1219) | ma trận 6 thao tác × 2 host: 7 parity, 4 unsupported, 1 not-run, 0 live (`docs/ops/ADAPTER-CONFORMANCE.md`) | ô lệch quyết định guard hoặc thiếu lý do not-run bị từ chối | một phần | AUD-HAR-1029 |
 | DE-I10 | 5 | critical | T-5415 (#1211), T-5428 | canary và rollback có receipt trên adapter giả (`tests.test_deploy_receipt`); `approved_for_tag` và bước `approval` của `release-tag.yml` trên repo fixture: đã ký thì cho tag, chưa ký thì chờ không lỗi (`tests.test_release_states`, `tests.test_release_contract`, `tests.test_release_signoff`) | rollback về bản trước khi đã canary bị bắt; ca âm phát hành: rejected, sai subject/SHA, VERSION hoặc GO-NO-GO đổi trên main đều dừng, 9/9 mutant tay của `approved_for_tag` bị giết | một phần | AUD-HAR-1020 |
@@ -106,7 +106,6 @@ Mỗi hàng chép từ `docs/ops/AUDIT-STATUS.md` (test đối chiếu mức, tr
 | AUD-HAR-1018 | 🟢 | mở | - | phiên chính |
 | AUD-HAR-1020 | 🟢 | mở | - | phiên chính |
 | AUD-HAR-1021 | 🟢 | mở | - | phiên chính |
-| AUD-HAR-1022 | 🟢 | mở | - | T-5257 |
 | AUD-HAR-1023 | 🟢 | mở | - | phiên chính |
 | AUD-HAR-1024 | 🟢 | mở | - | cổng ký harden |
 | AUD-HAR-1025 | 🟢 | mở | - | cổng ký harden |
@@ -122,7 +121,7 @@ Mỗi hàng chép từ `docs/ops/AUDIT-STATUS.md` (test đối chiếu mức, tr
 đua tệp tạm, #1219).
 
 Đã sửa sau chương trình (D-926): AUD-HAR-617 (#1396), AUD-HAR-1006, AUD-HAR-1008, AUD-HAR-1009 (#1392), AUD-HAR-1019 (#1394),
-AUD-HAR-1027 và AUD-HAR-1028 (#1393).
+AUD-HAR-1027 và AUD-HAR-1028 (#1393). AUD-HAR-1022 đóng ở lượt rà ngày 2026-12-22 vì T-5257 và T-5258 đã xong từ trước.
 
 ## 6. Quyết định và việc còn lại
 
