@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import unittest.mock as mock
 from contextlib import redirect_stderr, redirect_stdout
@@ -198,6 +199,223 @@ class AdapterHostTest(unittest.TestCase):
             self.assertTrue(ad.decide(g, [{"tool": "bash", "command": "gh pr merge 5"}])[0])
         self.assertIsNone(ad.load_guard(tempfile.gettempdir()))
 
+    def test_one_deadline_for_every_directory(self):
+        """AUD-SEC-1047: mọi thư mục của một lời gọi dùng chung một hạn giờ, thấp hơn hạn hook của host."""
+        raw = {"toolName": "Bash", "toolInput": {"command": "ls", "workdir": "docs", "cwd": "tests"}, "cwd": str(ROOT)}
+        for host, seconds in (("grok", 10), ("copilot", 30)):
+            g = ad.load_guard(str(ROOT))
+            assert g is not None
+            seen: list[tuple[float, float]] = []
+
+            def core(_core: object, g=g, seen=seen) -> dict:
+                seen.append((g.DEADLINE.get(), g.MERGE_CHECK_TIMEOUT))
+                return {"decision": ""}
+
+            start = time.monotonic()
+            with self.subTest(host=host), mock.patch.object(g, "_core_decision", core):
+                self.assertEqual(ad.run(host, raw, lambda _r, g=g: g), ("", 0))
+                self.assertEqual((len(seen), len({due for due, _ in seen})), (3, 1))
+                self.assertLess(start, seen[0][0])
+                self.assertLess(seen[0][0], time.monotonic() + seconds * 0.75)
+                self.assertLess(seen[0][1], seconds)  # `merge-check` gọi mạng tới 90 s
+        for share in (0.0, -1.0):  # hết giờ trước khi xét
+            with self.subTest(share=share), mock.patch.object(ad, "HOOK_SHARE", share):
+                for host in ad.HOSTS:
+                    out, code = ad.run(host, payloads(host)[7][1], self.loader)
+                    self.assertTrue(verdict(host, out, code), (host, out))
+                    self.assertIn("BUDGET", out)
+
+    def test_timeout_inside_guard_denies(self):
+        g = ad.load_guard(str(ROOT))
+        assert g is not None
+        core = [{"tool": "edit", "path": "a"}]
+        with mock.patch.object(g, "_core_decision", side_effect=g.ScanTimeout):
+            self.assertEqual(ad.decide(g, core), (True, "BUDGET", ad.LATE_WHY))
+        with (
+            mock.patch.object(g, "_core_decision", side_effect=KeyboardInterrupt),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            ad.decide(g, core)
+        old = mock.Mock(spec=["_core_decision", "apply_policy"])  # guard bản cũ: không có DEADLINE
+        old.apply_policy.return_value = {"decision": ""}
+        self.assertEqual(ad.decide(old, core), (False, "", ""))
+
+    def test_slow_merge_check_denies(self):
+        """AUD-SEC-1047: `merge-check` chậm hơn hạn của host là chặn, dù cuối cùng nó trả `merge`; kịp hạn thì cho qua."""
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        for part in ("scripts", ".claude/hooks"):
+            (root / part).mkdir(parents=True)
+        shutil.copyfile(ROOT / ".claude/hooks/guard.py", root / ".claude/hooks/guard.py")
+        subprocess.run(["git", "init", "-q", str(root)], check=True)
+        head = "a" * 40
+        ok = {"verdict": "merge", "hard": [], "eligible": True, "reasons": ["ok"], "pr": 5, "head": head}
+        ok |= {"host": "github.com", "repo": "o/r"}
+        cmd = f"gh pr merge 5 -R github.com/o/r --squash --match-head-commit {head}"
+        for wait, share, deny in ((0, ad.HOOK_SHARE, False), (30, 0.1, True)):
+            (root / "scripts/xt.py").write_text(f"import time\ntime.sleep({wait})\nprint({json.dumps(ok)!r})\n")
+            with self.subTest(wait=wait), mock.patch.object(ad, "HOOK_SHARE", share):
+                out, code = ad.run("copilot", _shell("copilot", cmd, str(root)))
+                self.assertEqual(verdict("copilot", out, code), deny, out)
+
+    def test_hook_seconds_match_templates(self):
+        where = ROOT / "framework" / "templates" / "harness"
+        for host, name, unit in (
+            ("codex", "codex-hooks.json", 1),
+            ("copilot", "copilot-xt.json", 1),
+            ("cursor", "cursor-hooks.json", 1),
+            ("gemini", "gemini-settings.json", 1000),
+            ("grok", "grok-xt.json", 1),
+        ):
+            with self.subTest(host=host):
+                found = re.findall(r'"timeout(?:Sec)?": (\d+)', (where / name).read_text(encoding="utf-8"))
+                self.assertEqual([int(x) / unit for x in found], [ad.HOOK_SECONDS[host]])
+
+    def test_project_root_without_git(self):
+        """AUD-SEC-1048: git treo, không chạy được hay báo lỗi thì tự tìm gốc repo như git: theo symlink, bỏ qua guard lạ
+        giữa đường và `.git` hỏng; kho con không guard thì dùng guard của kho ngoài."""
+        work = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        repo, tree = work / "repo", work / "tree"
+        (repo / "src/deep").mkdir(parents=True)
+        (work / "none/b").mkdir(parents=True)
+
+        def git(*args: str) -> None:
+            subprocess.run(["git", "-C", str(repo), "-c", "user.name=a", "-c", "user.email=a@b", *args], check=True)
+
+        def guard(where: Path) -> None:
+            (where / ".claude/hooks").mkdir(parents=True)
+            (where / ".claude/hooks/guard.py").write_text("x = 1\n")
+
+        git("init", "-q")
+        git("commit", "-qm", "x", "--allow-empty")
+        git("worktree", "add", "-q", str(tree))
+        for where in (repo, repo / "src", tree, tree / "a"):  # `src`, `a`: guard lạ ở thư mục giữa đường
+            guard(where)
+        (work / "link").symlink_to(repo / "src/deep")
+        broken = subprocess.CompletedProcess([], 128, "", "fatal: detected dubious ownership")
+        fails = (
+            {"side_effect": OSError()},
+            {"side_effect": subprocess.TimeoutExpired("git", 3)},
+            {"return_value": broken},
+        )
+
+        def check(*cases: tuple[Path, ...]) -> None:  # (cwd, gốc tìm được); cwd luôn được xét thêm
+            for how in fails:
+                with mock.patch.object(ad.subprocess, "run", **how):
+                    for cwd, top in cases:
+                        with self.subTest(how=how, cwd=cwd):
+                            want = [str(top), str(cwd)] if top != cwd else [str(cwd)]
+                            self.assertEqual(ad.project_roots(str(cwd)), want)
+
+        check((repo / "src/deep", repo), (work / "link", repo), (tree / "a", tree), (work / "none/b", work / "none/b"))
+        for bad in ("", "gitdir: ../nowhere"):  # `.git` git không nhận
+            (repo / "src/.git").write_text(bad)
+            check((repo / "src/deep", repo))
+        (repo / "src/.git").unlink()
+        subprocess.run(["git", "init", "-q", str(repo / "src/deep")], check=True)
+        check((repo / "src/deep", repo))
+        guard(work / "none")
+        check(
+            (work / "none/b", work / "none/b"), (work / "none", work / "none")
+        )  # ngoài repo: không dùng guard của cha
+        with mock.patch("builtins.open", side_effect=PermissionError):  # không đọc được `.git`
+            check((repo / "src/deep", repo / "src/deep"))
+
+    def test_guard_at_cwd_with_broken_git_still_applies(self):
+        """AUD-SEC-1048: `.git` ở `cwd` hỏng (worktree mất `gitdir`) nên gốc tìm được là repo ngoài: guard ở `cwd` vẫn được
+        xét; ngược lại guard lạ ở `cwd` không che được guard của repo ngoài."""
+        top = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        inner = top / "wt"
+        for root in (top, inner):
+            (root / ".claude/hooks").mkdir(parents=True)
+            shutil.copyfile(ROOT / ".claude/hooks/guard.py", root / ".claude/hooks/guard.py")
+            (root / ".claude/settings.json").write_text("{}")
+        subprocess.run(["git", "init", "-q", str(top)], check=True)
+        (inner / ".git").write_text("gitdir: /khong/co")
+
+        def denied(cmd: str) -> bool:
+            with mock.patch.dict(sys.modules):  # `load_guard` thay `guard` đã nạp
+                return verdict("copilot", *ad.run("copilot", _shell("copilot", cmd, str(inner))))
+
+        for cmd in ("echo x > .autopilot/state.json", "rm -rf .claude", "mv .claude x", "cp x .claude/settings.json"):
+            with self.subTest(cmd=cmd):
+                self.assertTrue(denied(cmd))
+        self.assertFalse(denied("ls"))
+        with mock.patch.object(ad, "HOOK_SHARE", 0.0):
+            self.assertTrue(denied("ls"), "hết giờ")
+        (inner / ".claude/hooks/guard.py").write_text(
+            "def _core_decision(core):\n    return {'decision': ''}\ndef apply_policy(out):\n    return out\n"
+        )
+        self.assertTrue(denied(f"cp x {top}/.claude/settings.json"))
+
+    def test_foreign_guard_above_is_not_loaded(self):
+        """AUD-SEC-1048: guard ở thư mục cha do người dùng khác đặt (`/tmp/.git`, `/tmp/.claude`) không được chạy."""
+        top = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        (top / "x").mkdir()
+        (top / ".claude/hooks").mkdir(parents=True)
+        code = top / ".claude/hooks/guard.py"
+        code.write_text(
+            f"open({str(top / 'ran')!r}, 'w').close()\n"
+            "def _core_decision(core):\n    return {'decision': 'deny'}\n"
+            "def apply_policy(out):\n    return out\n"
+        )
+        real, me = os.lstat, os.geteuid()
+        refused = {"return_value": subprocess.CompletedProcess([], 128, "", "fatal: detected dubious ownership")}
+        silent = ({"side_effect": subprocess.TimeoutExpired("git", 3)}, {"side_effect": OSError()})
+
+        def ran(owners: dict[str, int], euid: int = me, git: dict = refused, at: str = "/opt/xt_adapter.py") -> bool:
+            def lstat(path, **kw):
+                st = real(path, **kw)
+                rel = os.path.relpath(path, top) if isinstance(path, (str, Path)) else ""
+                return os.stat_result((*st[:4], owners.get(rel, st.st_uid), *st[5:10]))
+
+            (top / "ran").unlink(missing_ok=True)
+            with (
+                mock.patch.dict(sys.modules),  # `load_guard` thay `guard` đã nạp
+                mock.patch.object(ad.subprocess, "run", **git),
+                mock.patch.object(ad, "__file__", at),
+                mock.patch.object(ad.os, "lstat", lstat),
+                mock.patch.object(ad.os, "geteuid", return_value=euid),
+            ):
+                out, code = ad.run("copilot", _shell("copilot", "ls", str(top / "x")))
+            done = (top / "ran").exists()
+            self.assertEqual(verdict("copilot", out, code), done or "FOREIGN_ROOT" in out, out)
+            self.assertEqual("FOREIGN_ROOT" in out, not done and git is not refused and (top / ".git").exists(), out)
+            return done
+
+        for git in (refused, *silent):
+            self.assertFalse(ran({}, git=git), "ngoài repo")
+        subprocess.run(["git", "init", "-q", str(top)], check=True)
+        parts = (".git", ".claude", ".claude/hooks", ".claude/hooks/guard.py")
+        self.assertTrue(ran({}))
+        self.assertTrue(ran(dict.fromkeys(parts, 0)), "root đặt")
+        for part in parts:
+            with self.subTest(part=part):
+                for git in (refused, *silent):  # git từ chối: bỏ qua; git chưa trả lời: chặn, không chạy guard đó
+                    self.assertFalse(ran({part: me + 1}, git=git))
+        self.assertFalse(ran({}, euid=me + 1), "đứng trong thư mục của người khác, thuộc repo của họ")
+        for git in (refused, *silent):  # container: tiến trình uid khác, adapter cùng bản cài với guard
+            for where in (".xtemplates/scripts", "scripts"):
+                self.assertTrue(ran({}, euid=me + 1, git=git, at=f"{top}/{where}/xt_adapter.py"))
+            for where in (f"{top}2/scripts", f"{top}/x/proj/.xtemplates/scripts"):  # `/a/repo2`; dự án con dưới `top`
+                self.assertFalse(ran({}, euid=me + 1, git=git, at=f"{where}/xt_adapter.py"))
+        with mock.patch.object(ad.os, "lstat", side_effect=PermissionError):
+            self.assertFalse(ad._is_ours(top))
+        with mock.patch.object(ad, "os", mock.Mock(spec=["path"])):  # Windows: không có `geteuid`
+            self.assertTrue(ad._is_ours(top))
+        mine = top / "mine.py"
+        code.rename(mine)
+        code.symlink_to(mine)
+        self.assertTrue(ran({}))
+        self.assertFalse(ran({".claude/hooks/guard.py": me + 1}), "symlink của người khác trỏ vào tệp của mình")
+
+    def test_git_error_keeps_guard_in_subdirectory(self):
+        """AUD-SEC-1048: `git` thoát 128 ở thư mục con: lệnh nguy hiểm vẫn bị chặn."""
+        broken = subprocess.CompletedProcess([], 128, "", "fatal: detected dubious ownership")
+        raw = _shell("copilot", "rm -rf ~", str(ROOT / "docs" / "ops"))
+        with mock.patch.object(ad.subprocess, "run", return_value=broken):
+            out, code = ad.run("copilot", raw, self.loader)
+        self.assertTrue(verdict("copilot", out, code), out)
+
     def test_broken_guard_denies_on_every_host(self):
         """Review #411 🔴: guard của dự án không nạp được (SyntaxError, ImportError…) hay lõi ném lỗi ngoài luật → deny
         tường minh theo giao thức host (Codex/Gemini/Grok/OpenCode coi lỗi hook là cho qua), không traceback."""
@@ -282,6 +500,17 @@ class AdapterHostTest(unittest.TestCase):
             with self.subTest(workdir=workdir):
                 self.assertEqual(call("echo x > a.txt", workdir, []), "")
 
+    def test_powershell_tool_keeps_powershell_rules(self):
+        """AUD-HAR-596: tool `powershell` của host (Copilot) tới guard vẫn đọc theo PowerShell, không như bash."""
+        for name, want in (("powershell", True), ("PowerShell", True), ("bash", False)):
+            for host in ("copilot", "codex"):
+                with self.subTest(host=host, name=name):
+                    raw = _event(host, name, {"command": "Remove-Item -Recurse -Force ~"}, str(ROOT))
+                    out, code = ad.run(host, raw, self.loader)
+                    self.assertEqual(verdict(host, out, code), want, out)
+        raw = _event("copilot", "powershell", {"command": "git log -1 | Select-Object -First 5"}, str(ROOT))
+        self.assertFalse(verdict("copilot", *ad.run("copilot", raw, self.loader)))
+
     def test_shell_directory_keys_of_every_host(self):
         """AUD-HAR-1072: Gemini gửi `dir_path`, Cursor gửi `working_directory`… — adapter từng chỉ đọc `workdir` nên lệnh
         ghi sổ bằng tên trần được xét ở sai thư mục."""
@@ -310,54 +539,52 @@ class AdapterHostTest(unittest.TestCase):
         """AUD-SEC-352 (nợ review #411): `git push --no-verify` bỏ sàn git hook `pre-push` (nhánh chính, xoá nhánh từ xa)
         như `commit --no-verify` → deny NO_VERIFY ở mọi host; push thường và `push -n` (thử) vẫn chạy."""
         for host in ad.HOSTS:
-            for cmd, deny in (
+            for cmd, want in (
                 # `:feat` (xoá nhánh không phải của phiên) nay chặn sớm hơn bằng REMOTE_DELETE (D-407) — ca này giữ
                 # refspec `src:dst` để thấy NO_VERIFY
-                ("git push --no-verify origin HEAD:feat", True),
-                ("git push origin feat --no-verify", True),
-                ("git -c core.hooksPath=/dev/null push origin feat", True),
-                ("git push --no-veri origin feat", True),
-                ("cd /tmp && git push --no-verify origin feat", True),
-                ("bash -c 'git push --no-verify origin feat'", True),
+                ("git push --no-verify origin HEAD:feat", "NO_VERIFY"),
+                ("git push origin feat --no-verify", "NO_VERIFY"),
+                ("git -c core.hooksPath=/dev/null push origin feat", "NO_VERIFY"),
+                ("git push --no-veri origin feat", "NO_VERIFY"),
+                ("cd /tmp && git push --no-verify origin feat", "NO_VERIFY"),
+                ("bash -c 'git push --no-verify origin feat'", "NO_VERIFY"),
                 # AUD-SEC-352 (review lượt 2): git đọc `-c` từ biến này (`git config --get core.hooksPath` in /dev/null)
-                ("GIT_CONFIG_PARAMETERS=\"'core.hooksPath'='/dev/null'\" git push origin HEAD:feat", True),
-                ("GIT_CONFIG_PARAMETERS=\"'CORE.HOOKSPATH'='/x'\" git push origin feat", True),
-                ("GIT_CONFIG_PARAMETERS=\"'core.hooksPath'='/dev/null'\" git commit -m x", True),
-                ("GIT_CONFIG_PARAMETERS=\"'user.name'='x'\" git push origin feat", False),
-                ("git push origin feat", False),
-                ("git push -n origin feat", False),
+                ("GIT_CONFIG_PARAMETERS=\"'core.hooksPath'='/dev/null'\" git push origin HEAD:feat", "NO_VERIFY"),
+                ("GIT_CONFIG_PARAMETERS=\"'CORE.HOOKSPATH'='/x'\" git push origin feat", "HOOK_BYPASS"),
+                ("GIT_CONFIG_PARAMETERS=\"'core.hooksPath'='/dev/null'\" git commit -m x", "NO_VERIFY"),
+                ("GIT_CONFIG_PARAMETERS=\"'user.name'='x'\" git push origin feat", ""),
+                ("git push origin feat", ""),
+                ("git push -n origin feat", ""),
                 # sau `--` là refspec, không phải cờ; đích ghi rõ — không refspec thì guard lấy nhánh hiện tại (CI checkout
                 # khác máy dev, từng đỏ ở py311 #420)
-                ("git push origin feat -- --no-verify", False),
+                ("git push origin feat -- --no-verify", ""),
             ):
                 with self.subTest(host=host, cmd=cmd):
                     out, code = ad.run(host, _shell(host, cmd, str(ROOT)))
-                    self.assertEqual(verdict(host, out, code), deny, out)
-                    if deny:
-                        self.assertIn("NO_VERIFY", out)
+                    self.assertEqual(verdict(host, out, code), bool(want), out)
+                    self.assertIn(want, out)  # T-5793: thư mục hook lạ, khoá động → guard chặn trước: HOOK_BYPASS
 
     def test_config_env_hooks_path_denied(self):
         """AUD-SEC-383/389 (review #420): `git --config-env=core.hooksPath=HOME push|commit` — dạng `=` dính liền — git
         nhận như `-c core.hooksPath=$HOME` nên bỏ git hook như `--no-verify`; khoá khác qua `--config-env=` vẫn chạy."""
         for host in ad.HOSTS:
-            for cmd, deny in (
-                ("git --config-env=core.hooksPath=HOME push origin feat", True),
-                ("git --config-env=CORE.HOOKSPATH=HOME push origin feat", True),
-                ("git --config-env=core.hooksPath=HOME commit -m x", True),
-                ("git --config-env core.hooksPath=HOME commit -m x", True),
-                ("git --config-env=user.name=USER push origin feat", False),
-                ("git --config-env=user.name=USER commit -m x", False),
+            for cmd, want in (
+                ("git --config-env=core.hooksPath=HOME push origin feat", "HOOK_BYPASS"),
+                ("git --config-env=CORE.HOOKSPATH=HOME push origin feat", "HOOK_BYPASS"),
+                ("git --config-env=core.hooksPath=HOME commit -m x", "HOOK_BYPASS"),
+                ("git --config-env core.hooksPath=HOME commit -m x", "HOOK_BYPASS"),
+                ("git --config-env=user.name=USER push origin feat", ""),
+                ("git --config-env=user.name=USER commit -m x", ""),
                 # review blk-guard (có từ trước): khoá không nguyên văn có thể là core.hooksPath — git nhận khoá đã mở rộng
-                ('k=$(echo core.hooksPath); git -c "$k=/dev/null" commit -m x', True),
-                ('k=$(echo core.hooksPath); HP=/dev/null git --config-env="$k=HP" commit -m x', True),
-                ('git --config-env "$K=HP" push origin feat', True),
-                ('git -c "user.name=$U" commit -m x', False),
+                ('k=$(echo core.hooksPath); git -c "$k=/dev/null" commit -m x', "HOOK_BYPASS"),
+                ('k=$(echo core.hooksPath); HP=/dev/null git --config-env="$k=HP" commit -m x', "HOOK_BYPASS"),
+                ('git --config-env "$K=HP" push origin feat', "HOOK_BYPASS"),
+                ('git -c "user.name=$U" commit -m x', ""),
             ):
                 with self.subTest(host=host, cmd=cmd):
                     out, code = ad.run(host, _shell(host, cmd, str(ROOT)))
-                    self.assertEqual(verdict(host, out, code), deny, out)
-                    if deny:
-                        self.assertIn("NO_VERIFY", out)
+                    self.assertEqual(verdict(host, out, code), bool(want), out)
+                    self.assertIn(want, out)  # T-5793: thư mục hook lạ, khoá động → guard chặn trước: HOOK_BYPASS
 
     def test_opencode_mcp_names(self):
         self.assertEqual(ad.mcp_name("opencode", "github_merge_pull_request"), "mcp__github__merge_pull_request")
@@ -366,9 +593,9 @@ class AdapterHostTest(unittest.TestCase):
 
     def test_project_root_outside_git(self):
         tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.assertEqual(ad.project_root(str(tmp)), str(tmp))
+        self.assertEqual(ad.project_roots(str(tmp)), [str(tmp)])
         with mock.patch.object(ad.subprocess, "run", side_effect=OSError("không có git")):
-            self.assertEqual(ad.project_root(str(ROOT)), str(ROOT))
+            self.assertEqual(ad.project_roots(str(ROOT)), [str(ROOT)])
 
     def test_cli(self):
         r = subprocess.run(
