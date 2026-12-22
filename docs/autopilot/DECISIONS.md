@@ -3242,6 +3242,13 @@
 - Lý do (tiêu chí chất lượng cuối): Có chỉ mục yêu cầu và bộ đánh giá mới. PR #1387 qua CI và kiểm độc lập. Chỉ ký sau khi xác minh ứng viên.
 - Đường lùi: Dừng nâng cấp và dùng lại v3.47.0, không thay tag đã phát hành
 
+### D-926 · 2026-12-22T03:43:48+00:00 · Chủ repo yêu cầu sửa hết nợ đỏ và cam đang chấp nhận, gộp vào 3.48.0: làm theo lô nào, mục nào giữ chấp nhận?
+
+- Phương án: (1) Ba nhóm: (A) sửa trước các mục không chạm guard.py, mỗi nhóm tệp một PR; (B) lô guard.py một ADR nâng trần và rà độc lập; (C) mục giới hạn cố hữu, chờ upstream, cần Windows hay tính năng chưa xây giữ chấp nhận kèm lý do · (2) Sửa cả 51 mục kể cả dựng tính năng còn thiếu và viết lại bộ phân tích guard bằng bộ phân tích cú pháp bash
+- Chọn: Ba nhóm: (A) sửa trước các mục không chạm guard.py, mỗi nhóm tệp một PR; (B) lô guard.py một ADR nâng trần và rà độc lập; (C) mục giới hạn cố hữu, chờ upstream, cần Windows hay tính năng chưa xây giữ chấp nhận kèm lý do
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn, lát nhỏ đảo ngược được; không đóng giả mục không sửa được bằng mã; chủ repo chọn đỏ và cam trước, gộp 3.48.0 (trả lời ngày 2026-12-22)
+- Đường lùi: Mỗi lát một PR, revert độc lập; 3.48.0 chưa gắn thẻ nên còn dùng được v3.47.0
+
 ### D-927 · 2026-12-22T03:58:23+00:00 · T-5788 (AUD-HAR-1008, 1009): giờ nhận việc của worker ghi ở đâu để lát có tuổi ngay lúc nhận và lượt giao lại không thừa hưởng tuổi lượt cũ?
 
 - Phương án: (1) A: claim và giao lại tạo commit rỗng mang trailer Xt-Claimed-At trên remote rồi trỏ ref lượt vào commit đó · (2) B: ghi giờ nhận vào state của cây chính
