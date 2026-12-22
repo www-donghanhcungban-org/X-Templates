@@ -33,7 +33,7 @@ Các phát hiện này được hoãn ở D-857, D-860, D-862 vì `guard.py` ở
 | AUD-SEC-1045 | Ở tool PowerShell, lệnh gốc (`git`, `gh`, `cp`) trong khối một dòng, hay sau `return`, `exit`, `throw`, được xét như khi đứng một mình | +28 |
 | AUD-SEC-1046 | Luật `xargs` đọc cả lệnh một lần cho mọi `xargs`, và dừng ở hạn 15 giây | ở 1043 |
 | AUD-SEC-1047 | `xt_adapter.py` đặt một hạn chung cho mọi thư mục, bằng 60 % hạn hook của host (Grok 6 giây, các host khác 18 giây), tính từ lúc nhận payload. Quá hạn là `BUDGET`; `merge-check` chỉ được phần giờ còn lại | 0 |
-| AUD-SEC-1048 | Khi `git rev-parse` lỗi hay quá 3 giây, `xt_adapter.py` tự tìm gốc repo như git. Guard ở thư mục cha chỉ được nạp khi thư mục đó là gốc repo, và `.git`, `.claude`, guard thuộc mình, root hay chủ của thư mục đang đứng. Guard ở chính thư mục đang đứng cũng được xét, một bên chặn là chặn. Kho con không có guard thì dùng guard của kho ngoài | 0 |
+| AUD-SEC-1048 | Khi `git rev-parse` lỗi hay quá 3 giây, `xt_adapter.py` tự tìm gốc repo như git. Guard ở thư mục cha chỉ được nạp khi thư mục đó là gốc repo, và `.git`, `.claude`, guard thuộc mình hay root, hoặc adapter đang chạy cài trong chính repo đó (ca container uid khác). Repo cha không tin được thì bỏ qua khi git đã từ chối, chặn khi git chưa trả lời. Guard ở chính thư mục đang đứng cũng được xét, một bên chặn là chặn. Kho con không có guard thì dùng guard của kho ngoài | 0 |
 
 Ba sửa đi kèm ở tool PowerShell, đều do bản trước của lô gây ra:
 
@@ -56,7 +56,7 @@ Phần sửa gốc của AUD-HAR-453 đóng luôn một lỗ rộng hơn: `echo 
 
 ## Hệ quả
 
-- Luật mới là tập cha của luật cũ. So quyết định thô và quyết định mặc định của base với nhánh trên corpus và chữ lệnh trong test guard: không ca nào nới.
+- Luật mới là tập cha của luật cũ. So quyết định thô và quyết định mặc định của base với nhánh trên corpus và chữ lệnh trong test guard: không ca nào nới, trừ một chặn oan được gỡ có chủ đích. Ở `src/deep`, `find .. -name guard.py | xargs rm` nay cho qua vì `..` là `src`, không chứa hàng rào; luật cũ so `..` theo chữ. `find ../..` từ chỗ đó vẫn bị chặn.
 - **AUD-HAR-488 không sửa ở đây.** Mục đó là chặn oan (`gh pr merge N --disable-auto -R o/r`), sửa nghĩa là nới guard.
 - Chặn oan có chủ đích:
   - `git tag "$V"` bị chặn kể cả khi `$V` không phải phiên bản. Viết tên nguyên văn, hoặc có tiền tố chữ (`nightly-$D`).

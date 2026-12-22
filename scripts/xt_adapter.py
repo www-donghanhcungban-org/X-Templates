@@ -66,6 +66,10 @@ HOOK_SHARE = 0.6
 HOSTS = tuple(HOOK_SECONDS)
 
 
+class ForeignRoot(Exception):
+    """Git không trả lời, và repo chứa `cwd` có guard của người dùng khác: không chạy mã đó, cũng không cho qua."""
+
+
 def project_roots(cwd: str) -> List[str]:
     """Gốc repo git chứa `cwd` (host chạy hook ở thư mục làm việc của phiên). Git không chạy được, báo lỗi (`dubious
     ownership`) hay quá 3 giây (hạn hook ngắn nhất là 10) thì tự tìm như git, để không mất guard ở thư mục con, và xét
@@ -74,29 +78,37 @@ def project_roots(cwd: str) -> List[str]:
         r = subprocess.run(
             ["git", "-C", cwd, "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=3
         )
-        top = r.stdout.strip() if r.returncode == 0 else ""
     except (OSError, subprocess.SubprocessError):
-        top = ""
-    return [top] if top else list(dict.fromkeys((_root_without_git(cwd), cwd)))
+        return _roots_without_git(cwd, False)
+    top = r.stdout.strip() if r.returncode == 0 else ""
+    return [top] if top else _roots_without_git(cwd, True)
 
 
-def _root_without_git(cwd: str) -> str:
-    """Từ `cwd` (đã theo symlink) đi lên: gốc repo gần nhất có guard và tin được (`_is_ours`), bỏ qua kho con không có
-    guard; không có gốc nào như thế → `cwd`. Thư mục cha không phải gốc repo thì không bao giờ được chọn."""
+def _roots_without_git(cwd: str, refused: bool) -> List[str]:
+    """Từ `cwd` (đã theo symlink) đi lên: gốc repo gần nhất có guard và tin được (`_is_ours`), rồi `cwd`; không có gốc như
+    thế thì chỉ `cwd`. Kho con không có guard bị bỏ qua; thư mục cha không phải gốc repo không bao giờ được chọn. Repo cha
+    không tin được: git đã từ chối (`refused`) thì tìm tiếp lên trên, git chưa trả lời thì `ForeignRoot`."""
     here = Path(os.path.realpath(cwd))
-    ups = (str(d) for d in (here, *here.parents) if os.path.isfile(d / ".claude/hooks/guard.py"))
-    return next((d for d in ups if _is_ours(d, here) and _is_repo(os.path.join(d, ".git"))), cwd)
+    for top in (here, *here.parents):
+        if not os.path.isfile(top / ".claude/hooks/guard.py") or not _is_repo(str(top / ".git")):
+            continue
+        if _is_ours(top):
+            return list(dict.fromkeys((str(top), cwd)))
+        if top != here and not refused:  # `cwd` thì guard ở đó vẫn được xét
+            raise ForeignRoot(str(top))
+    return [cwd]
 
 
-def _is_ours(top: str, here: Path) -> bool:
-    """Guard của `top` do mình, root hay chủ của `here` (container chạy bằng uid khác) đặt: người dùng khác trên máy có thể
-    đặt sẵn `/tmp/.git` và `/tmp/.claude`. Xét chính symlink, không xét đích. Windows không có uid nên không so."""
+def _is_ours(top: Path) -> bool:
+    """Guard của `top` do mình hay root đặt, hoặc cùng bản cài với adapter đang chạy (container chạy bằng uid khác): người
+    dùng khác trên máy có thể đặt sẵn `/tmp/.git` và `/tmp/.claude`, nên adapter phải ở đúng chỗ cài của `top`, không chỉ
+    nằm đâu đó bên dưới. Xét chủ của chính symlink, không xét đích. Windows không có uid nên không so."""
     euid = getattr(os, "geteuid", None)
-    if euid is None:
+    if euid is None or Path(os.path.realpath(__file__)).parent in (top / ".xtemplates/scripts", top / "scripts"):
         return True
     parts = (".git", ".claude", ".claude/hooks", ".claude/hooks/guard.py")
     try:
-        return {os.lstat(os.path.join(top, p)).st_uid for p in parts} <= {euid(), 0, os.lstat(here).st_uid}
+        return {os.lstat(top / p).st_uid for p in parts} <= {euid(), 0}
     except OSError:
         return False
 
@@ -350,15 +362,18 @@ def render(host: str, deny: bool, reason: str) -> Tuple[str, int]:
 def run(host: str, raw: Any, loader: Callable[[str], Optional[types.ModuleType]] = load_guard) -> Tuple[str, int]:
     due = time.monotonic() + HOOK_SECONDS[host] * HOOK_SHARE  # gồm cả tìm gốc repo và nạp guard
     tool, args, cwd, _ = parse(host, raw)
-    roots = project_roots(cwd)
     try:
-        for root in roots:  # gốc repo trước: nó đã chặn thì không chạy guard ở `cwd`
+        for root in project_roots(cwd):  # gốc repo trước: nó đã chặn thì không chạy guard ở `cwd`
             guard = loader(root)
             if guard is None:  # dự án chưa cài harness của khung: không có luật để áp
                 continue
             deny, code, reason = decide(guard, to_core(host, tool, args, cwd, root, visited_dirs(raw)), due)
             if deny:
                 return render(host, True, f"{reason} [{code}]" if code else reason)
+    except ForeignRoot as exc:
+        why = f"adapter: git không trả lời và guard ở {exc} thuộc người dùng khác nên không được chạy — chạy lại khi "
+        why += "`git rev-parse --show-toplevel` phản hồi, hay sửa chủ của `.git` và `.claude` ở đó [FOREIGN_ROOT]"
+        return render(host, True, why)
     except (
         Exception
     ) as exc:  # review #411 🔴: guard hỏng/không nạp được — 4/6 host coi lỗi hook là cho qua (research §9)

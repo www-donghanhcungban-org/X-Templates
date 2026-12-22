@@ -128,6 +128,16 @@ class XargsAncestorTest(DebtLotCase):
             "cd src && find ../.. -name guard.py | xargs rm",
         )
 
+    def test_parent_of_subdirectory_is_not_an_ancestor(self):
+        """ADR-0178: ở `src/deep`, `..` là `src`, không chứa hàng rào nên cho qua; `../..` là gốc nên vẫn chặn."""
+        deep = Path(self.root, "src/deep")
+        deep.mkdir(parents=True, exist_ok=True)
+        for start, want in (("..", ""), ("../..", "deny")):
+            with self.subTest(start=start):
+                raw = {"tool_name": "Bash", "tool_input": {"command": f"find {start} -name guard.py | xargs rm"}}
+                res = guard._rule_decision("bash", {**raw, "cwd": str(deep)}, self.root)
+                self.assertEqual(guard.apply_policy(res)["decision"], want)
+
     def test_fence_directory_denied(self):
         """AUD-SEC-1033: `find` in ra chính thư mục hàng rào, `rm -r` xoá cả cây."""
         self.denied(

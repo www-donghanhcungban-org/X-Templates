@@ -359,9 +359,10 @@ class AdapterHostTest(unittest.TestCase):
             "def apply_policy(out):\n    return out\n"
         )
         real, me = os.lstat, os.geteuid()
-        broken = subprocess.CompletedProcess([], 128, "", "fatal: detected dubious ownership")
+        refused = {"return_value": subprocess.CompletedProcess([], 128, "", "fatal: detected dubious ownership")}
+        silent = ({"side_effect": subprocess.TimeoutExpired("git", 3)}, {"side_effect": OSError()})
 
-        def ran(owners: dict[str, int], euid: int = me) -> bool:
+        def ran(owners: dict[str, int], euid: int = me, git: dict = refused, at: str = "/opt/xt_adapter.py") -> bool:
             def lstat(path, **kw):
                 st = real(path, **kw)
                 rel = os.path.relpath(path, top) if isinstance(path, (str, Path)) else ""
@@ -370,28 +371,37 @@ class AdapterHostTest(unittest.TestCase):
             (top / "ran").unlink(missing_ok=True)
             with (
                 mock.patch.dict(sys.modules),  # `load_guard` thay `guard` đã nạp
-                mock.patch.object(ad.subprocess, "run", return_value=broken),
+                mock.patch.object(ad.subprocess, "run", **git),
+                mock.patch.object(ad, "__file__", at),
                 mock.patch.object(ad.os, "lstat", lstat),
                 mock.patch.object(ad.os, "geteuid", return_value=euid),
             ):
                 out, code = ad.run("copilot", _shell("copilot", "ls", str(top / "x")))
-            self.assertEqual(verdict("copilot", out, code), (top / "ran").exists(), out)
-            return (top / "ran").exists()
+            done = (top / "ran").exists()
+            self.assertEqual(verdict("copilot", out, code), done or "FOREIGN_ROOT" in out, out)
+            self.assertEqual("FOREIGN_ROOT" in out, not done and git is not refused and (top / ".git").exists(), out)
+            return done
 
-        self.assertFalse(ran({}), "ngoài repo")
+        for git in (refused, *silent):
+            self.assertFalse(ran({}, git=git), "ngoài repo")
         subprocess.run(["git", "init", "-q", str(top)], check=True)
         parts = (".git", ".claude", ".claude/hooks", ".claude/hooks/guard.py")
         self.assertTrue(ran({}))
         self.assertTrue(ran(dict.fromkeys(parts, 0)), "root đặt")
         for part in parts:
             with self.subTest(part=part):
-                self.assertFalse(ran({part: me + 1}))
-        self.assertTrue(ran({}, euid=me + 1), "container: repo và cwd cùng chủ, tiến trình uid khác")
-        self.assertFalse(ran({"x": me + 1}, euid=me + 1), "cwd của mình, repo của người khác")
+                for git in (refused, *silent):  # git từ chối: bỏ qua; git chưa trả lời: chặn, không chạy guard đó
+                    self.assertFalse(ran({part: me + 1}, git=git))
+        self.assertFalse(ran({}, euid=me + 1), "đứng trong thư mục của người khác, thuộc repo của họ")
+        for git in (refused, *silent):  # container: tiến trình uid khác, adapter cùng bản cài với guard
+            for where in (".xtemplates/scripts", "scripts"):
+                self.assertTrue(ran({}, euid=me + 1, git=git, at=f"{top}/{where}/xt_adapter.py"))
+            for where in (f"{top}2/scripts", f"{top}/x/proj/.xtemplates/scripts"):  # `/a/repo2`; dự án con dưới `top`
+                self.assertFalse(ran({}, euid=me + 1, git=git, at=f"{where}/xt_adapter.py"))
         with mock.patch.object(ad.os, "lstat", side_effect=PermissionError):
-            self.assertFalse(ad._is_ours(str(top), top / "x"))
+            self.assertFalse(ad._is_ours(top))
         with mock.patch.object(ad, "os", mock.Mock(spec=["path"])):  # Windows: không có `geteuid`
-            self.assertTrue(ad._is_ours(str(top), top / "x"))
+            self.assertTrue(ad._is_ours(top))
         mine = top / "mine.py"
         code.rename(mine)
         code.symlink_to(mine)
