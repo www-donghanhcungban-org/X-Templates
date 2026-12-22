@@ -5532,9 +5532,56 @@ class CiBlockerLatestRunTest(unittest.TestCase):
     ]
     REQUIRED = [{"context": c} for c in ("quality", "gitleaks", "dep-audit")]
 
+    @staticmethod
+    def flows(runs: list) -> dict[int, str]:
+        # Bản đồ `actions/runs` như đường đọc thật: mỗi tên check của fixture là một workflow (AUD-HAR-617)
+        return {c["check_suite"]["id"]: f"workflow:{c['name']}" for c in runs}
+
     def blocker(self, runs: list, statuses: list | None = None) -> Any:
-        rollup = xt.rest_rollup(runs, statuses or [])
+        rollup = xt.rest_rollup(runs, statuses or [], self.flows(runs))
         return xt._ci_blocker({"statusCheckRollup": rollup, "requiredChecks": self.REQUIRED})
+
+    def test_ci_blocker_unknown_workflow_bad_run_not_hidden(self):
+        # AUD-HAR-617: không đọc được `actions/runs` thì không biết hai suite cùng app/tên là một hay hai workflow — bản
+        # đỏ/huỷ/đang chạy của suite cũ không bị bản xanh muộn che, theo mọi thứ tự trang.
+        green = rest_run(2, "x", "completed", "success", "2026-11-30T10:05:00Z", 222)
+        for status, concl, want in (
+            ("completed", "failure", ("fix", ["CI đỏ: x"])),
+            ("completed", "timed_out", ("fix", ["CI đỏ: x"])),
+            ("completed", "cancelled", ("fix", ["CI đỏ: x"])),
+            ("in_progress", None, ("wait", ["CI đang chạy: x"])),
+            ("completed", "success", None),
+            ("completed", "skipped", None),
+            ("completed", "neutral", None),
+        ):
+            with self.subTest(status=status, concl=concl):
+                old = rest_run(1, "x", status, concl, "2026-11-30T10:00:00Z", 111)
+                for runs in ([old, green], [green, old]):
+                    once = xt.rest_rollup(runs, [])
+                    self.assertEqual(xt._ci_blocker({"statusCheckRollup": once}), want)
+                    self.assertEqual(xt._latest_checks(once), once)  # lọc lại không đổi
+                # cùng workflow (đọc được): lần mới thay lần cũ như trước (#58, #208)
+                same = xt.rest_rollup([old, green], [], {111: "workflow:1", 222: "workflow:1"})
+                self.assertIsNone(xt._ci_blocker({"statusCheckRollup": same}))
+        # chạy lại trong cùng suite: bản xanh muộn thay bản đỏ; app khác, tên khác không liên quan
+        red = rest_run(1, "x", "completed", "failure", "2026-11-30T10:00:00Z", 222)
+        self.assertIsNone(xt._ci_blocker({"statusCheckRollup": xt.rest_rollup([red, green], [])}))
+        # suite cũ: đỏ rồi chạy lại xanh trong chính nó → bản đỏ đã bị thay, không chặn
+        old_red = rest_run(1, "x", "completed", "failure", "2026-11-30T10:00:00Z", 111)
+        old_green = rest_run(3, "x", "completed", "success", "2026-11-30T10:02:00Z", 111)
+        self.assertIsNone(xt._ci_blocker({"statusCheckRollup": xt.rest_rollup([old_red, old_green, green], [])}))
+        # ba suite: mỗi bản đỏ của suite chưa rõ workflow đều còn
+        third = rest_run(4, "x", "completed", "success", "2026-11-30T10:09:00Z", 333)
+        rollup = xt.rest_rollup([old_red, green, third], [])
+        self.assertEqual([c["databaseId"] for c in rollup], [1, 4])
+
+    def test_ci_blocker_unknown_workflow_graphql_run_id(self):
+        # GraphQL không có `workflowName` nhưng có run id khác nhau: cũng không biết cùng workflow hay không
+        old = gq(1, "", "x", "COMPLETED", "FAILURE", "10:00")
+        new = gq(2, "", "x", "COMPLETED", "SUCCESS", "10:05")
+        self.assertEqual(xt._ci_blocker({"statusCheckRollup": [old, new]}), ("fix", ["CI đỏ: x"]))
+        same = {**new, "detailsUrl": old["detailsUrl"]}
+        self.assertIsNone(xt._ci_blocker({"statusCheckRollup": [old, same]}))
 
     def test_ci_blocker_completed_not_wait_pr208_rest(self):
         # Suite cũ (503 → 499) để lại check-run `queued` với id lớn hơn nhưng bắt đầu SỚM hơn bản đã xong: trước đây
@@ -5542,7 +5589,8 @@ class CiBlockerLatestRunTest(unittest.TestCase):
         stale = rest_run(9199, "gitleaks", "queued", None, "2026-10-21T15:57:50Z", 499)
         self.assertIsNone(self.blocker([*self.HEAD_208, stale]))
         self.assertIsNone(self.blocker([stale, *self.HEAD_208]))  # thứ tự trang không đổi kết quả
-        d = xt.merge_decision(pr(statusCheckRollup=xt.rest_rollup([*self.HEAD_208, stale], [])), 3)
+        runs = [*self.HEAD_208, stale]
+        d = xt.merge_decision(pr(statusCheckRollup=xt.rest_rollup(runs, [], self.flows(runs))), 3)
         self.assertNotEqual(d["verdict"], "wait")
 
     def test_ci_blocker_completed_not_wait_graphql_rollup(self):

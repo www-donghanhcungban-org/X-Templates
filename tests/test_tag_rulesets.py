@@ -7,6 +7,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -57,6 +58,30 @@ class TagRulesetContract(unittest.TestCase):
         ):
             with self.subTest(change=change):
                 self.assertFalse(setup.tag_rules_configured("tags-create.json", {**creation, **change}))
+
+    def test_runbook_teaches_only_the_release_app(self):
+        """AUD-CI-044: `release_actor` chỉ nhận một App; runbook không được dạy PAT hay đẩy tag tay (ruleset từ chối)."""
+        runbook = (ROOT / "docs" / "ops" / "RUNBOOK-PR-STEWARD.md").read_text(encoding="utf-8")
+        section = runbook.split("## 4. Đẩy tag phát hành (`release-tag.yml`)\n", 1)[1]
+        for gone in ("git push origin v", "git tag -a", "fine-grained", "đặt secret\n", "quay lại đường cũ"):
+            with self.subTest(gone=gone):
+                self.assertNotIn(gone, section)
+        for kept in (
+            "danh tính duy nhất",
+            "XT_RELEASE_APP_CLIENT_ID",
+            "XT_RELEASE_APP_PRIVATE_KEY",
+            "xt-release",
+            '"actor_type": "Integration"',
+            "Không đặt `XT_RELEASE_TOKEN`",
+            "Không đẩy tag tay",
+        ):
+            with self.subTest(kept=kept):
+                self.assertIn(kept, section)
+        # mẫu bypass trong runbook là đúng thứ `release_actor` nhận, khi thay App ID thật
+        sample = re.search(r"`(\{\"actor_id\": <App ID>[^`]*\})`", section)
+        assert sample is not None
+        self.assertTrue(setup.release_actor([json.loads(sample[1].replace("<App ID>", "123"))]))
+        self.assertFalse(setup.release_actor([{**APP, "actor_type": "User"}]))
 
     def test_installer_keeps_project_release_app(self):
         with tempfile.TemporaryDirectory() as tmp, redirect_stderr(io.StringIO()):
