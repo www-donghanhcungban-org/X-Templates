@@ -3234,3 +3234,10 @@
 - Chọn: Khóa ghi lịch sử, đo nguồn video, kiểm đủ bằng chứng và sửa các hợp đồng còn lại theo báo cáo
 - Lý do (tiêu chí chất lượng cuối): Khôi phục tính toàn vẹn và cổng strict, kiểm lại bằng fixture và Gate
 - Đường lùi: Hoàn tác bản sửa và mở lại sổ, giữ dừng phát hành
+
+### D-925 · 2026-12-22T00:52:34+00:00 · Phát hành sau đợt sửa D-924
+
+- Phương án: (1) 3.48.0 với tính năng và bản sửa tích lũy sau 3.47.0 · (2) 3.47.1 chỉ bản vá
+- Chọn: 3.48.0 với tính năng và bản sửa tích lũy sau 3.47.0
+- Lý do (tiêu chí chất lượng cuối): Có chỉ mục yêu cầu và bộ đánh giá mới. PR #1387 qua CI và kiểm độc lập. Chỉ ký sau khi xác minh ứng viên.
+- Đường lùi: Dừng nâng cấp và dùng lại v3.47.0, không thay tag đã phát hành

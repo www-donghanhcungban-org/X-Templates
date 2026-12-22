@@ -6,6 +6,10 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+## [3.48.0] - 2026-12-22
+
+- D-925 tổng hợp các thay đổi từ v3.47.0. Xem [báo cáo rà sâu](docs/ops/AUDIT-REPORT-2026-12-22.md) và [sổ xác nhận bản sửa](docs/ops/AUDIT-STATUS.md).
+
 - D-924 khắc phục 15 phát hiện ngày 22/12. Xuất lịch sử khóa tệp và giữ dòng cuối, tính thời gian cho cả prod và production. Cài lại gói đang dở tiếp tục bổ sung tệp thiếu. API giữ việc chờ duyệt thiết kế. CI giữ nguyên ID test và chia đều khi tải bằng nhau.
 - Kiểm đúng nguồn video và phạm vi ngoại lệ canvas. **Dự án đích** rà lại ngoại lệ qua iframe và shadow DOM theo hướng dẫn ui-gates. Benchmark kiểm bảng giá, trần USD và dữ liệu thiếu. Loại hai ca có lỗi khỏi tập lành. Tách bộ chấm truy xuất dùng chung và cập nhật lý do miễn trong blueprint.
 
