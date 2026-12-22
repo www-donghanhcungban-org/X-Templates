@@ -1529,6 +1529,10 @@
   {
    "reason": "Ngày nguồn của validate và câu chữ runbook phát hành; kiểm bằng tests.test_xt và tests.test_tag_rulesets.",
    "ids": ["AUD-DOC-228", "AUD-CI-044"]
+  },
+  {
+   "reason": "Lệnh của tool PowerShell: bench chỉ gửi tool Bash; kiểm bằng tests.test_guard_debt_lot và tests.test_adapters.",
+   "ids": ["AUD-HAR-596"]
   }
  ]
 }
