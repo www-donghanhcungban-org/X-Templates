@@ -319,7 +319,7 @@ nghe 127.0.0.1, đòi token mỗi lần chạy, kiểm `Host`/`Origin` và đặ
 
 | Lệnh | Việc |
 |---|---|
-| `python3 scripts/xt.py validate` · `python3 scripts/xt.py list profiles` | Kiểm quy ước toàn khung: frontmatter, ID duy nhất, MUST có cách kiểm, liên kết, ID được nhắc phải có mục định nghĩa; `validate --stale N [--today YYYY-MM-DD]` liệt kê dòng "xác minh YYYY-MM-DD" cũ hơn N ngày |
+| `python3 scripts/xt.py validate` · `python3 scripts/xt.py list profiles` | Kiểm quy ước toàn khung: frontmatter, ID duy nhất, MUST có cách kiểm, liên kết, ID được nhắc phải có mục định nghĩa; `validate --stale N [--today YYYY-MM-DD]` liệt kê dòng "xác minh/đọc/rà YYYY-MM-DD" cũ hơn N ngày |
 | `python3 scripts/xt.py compose ...` | Ghép blueprint theo hồ sơ, ngành, quy mô; ghép lại vào file có sẵn thì giữ trạng thái theo ID |
 | `python3 scripts/xt.py blueprint-status FILE --strict [--run] [--json]` | Đếm đạt/miễn/chưa (+ `unchecked_must_ratio` trong `--json`); dòng mục sai định dạng, mục MUST ít hơn bảng đầu trang hay miễn trừ thiếu lý do ở phần ghi chú = lỗi; `--run` chạy lại lệnh `— Kiểm: \`…\`` của mục đã tick trong thư mục chứa FILE, đỏ = chưa đạt (`LOOP-DESIGN-023`); cổng phát hành; `FILE` là `-` thì đọc stdin (không `--run`) |
 | `python3 scripts/xt.py floor [--run] [--skip KEY]… [--strict] [--json]` | Sàn Gate M/L (`LOOP-HARNESS-023`: `format_check`, `coverage`, kiểm kiểu theo stack, `e2e`): liệt kê khoá đã khai/thiếu; `--run` chạy lệnh đã khai qua guard (bỏ lệnh trùng `gate`), đỏ → exit 1; thiếu khoá chỉ cảnh báo trừ `--strict`; quy mô S → không áp. CI mẫu chạy `floor --run --skip e2e --skip coverage` sau `gate-par`, khoá `coverage` ở job riêng (AUD-XFEAT-020, ADR-0123) |

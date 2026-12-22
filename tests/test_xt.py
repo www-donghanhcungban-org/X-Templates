@@ -312,6 +312,40 @@ class ValidateTest(unittest.TestCase):
         upper = [d for _, d in xt.stale_verifications(self.fw, 180, today)]
         self.assertIn("2026-01-03", upper)
         self.assertIn("2026-01-04", upper)
+        # AUD-DOC-228: "đọc"/"rà YYYY-MM-DD" cũng là ngày xác minh nguồn (conventions §5)
+        dated = (
+            "(rà {})",
+            "— đọc {}.",
+            "Đọc ngày **{}**",
+            "đọc trọn trang {}",
+            "đọc lại {}",
+            "đọc mã {}, chưa chạy",
+            "không đọc `.x`; đọc {}",
+            "bản cũ trả 403); đọc {}",
+            "chưa phải chuẩn, rà {}",
+            "xác minh; đọc {}",
+        )
+        denied = (
+            "chưa đọc trọn trang {}",
+            "không đọc được ngày {}",
+            "chưa rà lại {}",
+            "chưa xác minh lại {}",
+            "**chưa** đọc {}",
+            "**chưa xác minh** ngày {}",
+            "trả 403 khi đọc lại ngày {}",
+            "trang trả 403 khi fetch lại ngày {}",
+            "đọc không được {}",
+            "ràng buộc {}",
+            "trà {}",
+        )
+        self._insert("\n".join(f"- {s.format('2026-01-05')}" for s in dated))
+        self._insert("\n".join(f"- {s.format('2026-01-06')}" for s in denied))
+        found = [d for _, d in xt.stale_verifications(self.fw, 180, today)]
+        self.assertEqual((found.count("2026-01-05"), found.count("2026-01-06")), (len(dated), 0))
+        for form in (*dated, *denied):
+            with self.subTest(form=form):
+                hits = xt.VERIFIED_AT_RE.findall(form.format("2026-01-05"))
+                self.assertEqual([day for no, day in hits if not no], ["2026-01-05"] if form in dated else [])
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
             rc = xt.main(["--framework", str(self.fw), "validate", "--stale", "180", "--today", "2026-11-02"])

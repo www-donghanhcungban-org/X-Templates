@@ -3262,3 +3262,10 @@
 - Chọn: Giữ PATH, HOME, TMPDIR của phiên chạy; proxy và CA là biến hệ thống, có thì qua, vắng không lỗi
 - Lý do (tiêu chí chất lượng cuối): Adapter cần công cụ và cấu hình của tài khoản chạy, PATH cố định làm hỏng dự án đích đang dùng; proxy và CA khác nhau giữa runner và container cloud nên bắt khai sẽ hỏng ở một trong hai nơi; không thêm cú pháp mới. Hệ quả chấp nhận: ai điều khiển PATH của phiên thì điều khiển được công cụ triển khai, và URL proxy có mật khẩu tới được adapter. Độ lệch với trial_env có test ghim ở tests/test_deploy_env_allowlist.py
 - Đường lùi: Bỏ _ENV_NETWORK ở scripts/xt_deploy.py và đặt PATH, HOME, TMPDIR trong command_env như trial_env, kèm CHANGELOG cho dự án đích
+
+### D-929 · 2026-12-22T06:54:33+00:00 · Sau T-5792 và T-5793: có nới guard cho AUD-HAR-488 và bỏ dự phòng XT_RELEASE_TOKEN trong release-tag.yml trước 3.48.0 không?
+
+- Phương án: (1) Giữ cả hai: AUD-HAR-488 giữ chấp nhận, workflow giữ dự phòng (runbook ghi không dùng) · (2) Nới guard cho --disable-auto kèm -R và bỏ dự phòng token, mỗi việc một ADR
+- Chọn: Giữ cả hai: AUD-HAR-488 giữ chấp nhận, workflow giữ dự phòng (runbook ghi không dùng)
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: không nới hàng rào ngay trước phát hành, lệnh dạng không -R vẫn dùng được; bỏ dự phòng làm dự án đích chưa có App mất đường phát hành
+- Đường lùi: Mở task riêng có ADR sau 3.48.0
