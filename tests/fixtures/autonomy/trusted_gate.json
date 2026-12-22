@@ -358,10 +358,24 @@
         "required": []
       },
       "expect": "human",
+      "status": "enforced"
+    },
+    {
+      "id": "g4-only-custom-non-code-check-green",
+      "finding": "G4",
+      "dimension": "verifier",
+      "kind": "ci",
+      "refs": ["AUD-HAR-618", "DE-I01"],
+      "input": {
+        "check_runs": [{"id": 1, "name": "spell-check", "status": "completed", "conclusion": "success", "started_at": "2026-11-30T10:00:00Z", "app": {"id": 15368}}],
+        "statuses": [],
+        "required": []
+      },
+      "expect": "human",
       "current": "merge",
       "status": "gap",
       "owner": "AUD-HAR-618",
-      "note": "biết check nào kiểm mã cần danh mục khai ở xt.yaml hoặc luật 'không required → human' (D-663: cần SPEC); `NON_CI_CHECKS` ở xt.py"
+      "note": "job không kiểm mã mà dự án tự đặt tên: `NON_CI_CHECKS` ở xt.py chỉ biết tên job khung cài kèm; cần danh mục khai ở xt.yaml hoặc luật 'không required → human' (D-663: cần SPEC)"
     },
     {
       "id": "g4-control-only-machinery-checks",
