@@ -956,3 +956,126 @@ test('--frames: a video without frames is UNMEASURED, strict fails until exempte
   status(result, 1);
   assert.match(result.stdout, /^UNMEASURED .*check=frames element="#v" — video chưa có khung hình/m);
 });
+
+test('--frames: shadow media exceptions identify the host and the element', async (t) => {
+  const sample = await fixture(t, page({
+    markup: `<x-chart id="left"></x-chart><x-chart id="right"></x-chart><script>
+      for (const host of document.querySelectorAll('x-chart')) {
+        host.attachShadow({ mode: 'open' }).innerHTML =
+          '<canvas id="cv" aria-label="Chart" width="0" style="width:240px;height:120px"></canvas>';
+      }
+    </script>`,
+  }));
+  const flags = ['--frames', '--strict', '--widths', '1280'];
+  const entries = (element) => [
+    exception(sample.target, { width: 1280, check: 'frames', element }),
+  ];
+  const legacy = await sample.run([...flags, '--exceptions', await sample.exceptions(entries('shadow'))]);
+  status(legacy, 1);
+  assert.match(legacy.stdout, /^FRAMES .*measured=0 unmeasured=2 exempted=0$/m);
+  const exact = await sample.run([...flags, '--exceptions', await sample.exceptions(entries('#left >>> #cv'))]);
+  status(exact, 1);
+  assert.match(exact.stdout, /^EXEMPTED .*check=frames element="#left >>> #cv"/m);
+  assert.match(exact.stdout, /^UNMEASURED .*check=frames element="#right >>> #cv"/m);
+  assert.match(exact.stdout, /^FRAMES .*measured=0 unmeasured=2 exempted=1$/m);
+});
+
+test('--frames: nested iframe exceptions follow the owner path even when attach order changes', async (t) => {
+  const canvas = '<canvas id=cv width=0 aria-label=Chart style=width:240px;height:120px></canvas>';
+  const embed = `<iframe id="inner" title="Inner frame" srcdoc="${canvas}"></iframe>`;
+  for (const order of [['left', 'right'], ['right', 'left']]) {
+    const sample = await fixture(t, page({
+      markup: `<div id="left"></div><div id="right"></div><script>
+        for (const id of ${JSON.stringify(order)}) {
+          const root = document.getElementById(id).attachShadow({ mode: 'open' });
+          const frame = document.createElement('iframe');
+          frame.id = 'outer';
+          frame.title = id + ' frame';
+          frame.srcdoc = ${JSON.stringify(embed)};
+          root.append(frame);
+        }
+      </script>`,
+    }));
+    const exceptions = await sample.exceptions([
+      exception(sample.target, { width: 1280, check: 'frames', element: 'frame[#left >>> #outer] frame[#inner] #cv' }),
+    ]);
+    const result = await sample.run(['--frames', '--strict', '--widths', '1280', '--exceptions', exceptions]);
+    status(result, 1);
+    assert.match(result.stdout, /^EXEMPTED .*check=frames element="frame\[#left >>> #outer\] frame\[#inner\] #cv"/m);
+    assert.match(result.stdout, /^UNMEASURED .*check=frames element="frame\[#right >>> #outer\] frame\[#inner\] #cv"/m);
+    assert.match(result.stdout, /^FRAMES .*measured=0 unmeasured=2 exempted=1$/m);
+  }
+});
+
+test('--frames: animated CSS cannot make a frozen video pass', async (t) => {
+  const css = `video {
+    display: block; width: 240px; height: 150px; object-fit: contain;
+    background-image: repeating-linear-gradient(black 0 60px, white 60px 120px);
+    background-size: 100% 240px; animation: move 1s linear infinite;
+  }
+  @keyframes move { from { background-position: 0 0; } to { background-position: 0 120px; } }`;
+  const video = (moving) => page({ css, markup: `
+    <video id="clip" autoplay muted playsinline data-xt-motion aria-label="Video">
+      <track kind="captions" srclang="en" label="English" src="data:text/vtt,WEBVTT%0A%0A">
+    </video>
+    <script>
+      const clip = document.querySelector('#clip');
+      const source = Object.assign(document.createElement('canvas'), { width: 160, height: 80 });
+      const ctx = source.getContext('2d');
+      let step = 0;
+      function paint() {
+        ctx.fillStyle = 'red';
+        ctx.fillRect(0, 0, 160, 80);
+        if (${moving}) {
+          ctx.fillStyle = 'blue';
+          ctx.fillRect((step++ * 17) % 120, 0, 40, 80);
+        }
+      }
+      paint();
+      clip.srcObject = source.captureStream(30);
+      setInterval(paint, 32);
+    </script>`,
+  });
+  const flags = ['--frames', '--strict', '--widths', '1280'];
+  const frozen = await fixture(t, video(false));
+  const red = await frozen.run(flags);
+  status(red, 1);
+  assert.match(red.stdout, /^✗ .*check=frames element="#clip" — FROZEN:/m);
+  const live = await fixture(t, video(true));
+  const green = await live.run(flags);
+  status(green, 0);
+  assert.match(green.stdout, /^FRAMES .*measured=1 unmeasured=0 exempted=0$/m);
+});
+
+test('--frames: a video below the viewport starts when scrolled into view', async (t) => {
+  const sample = await fixture(t, page({
+    markup: `
+      <div style="height:1400px" aria-hidden="true"></div>
+      <video id="clip" width="240" height="120" autoplay muted playsinline data-xt-motion aria-label="Video">
+        <track kind="captions" srclang="en" label="English" src="data:text/vtt,WEBVTT%0A%0A">
+      </video>
+      <script>
+        const clip = document.getElementById('clip');
+        const source = Object.assign(document.createElement('canvas'), { width: 160, height: 80 });
+        const ctx = source.getContext('2d');
+        let step = 0;
+        function paint() {
+          ctx.fillStyle = 'red';
+          ctx.fillRect(0, 0, 160, 80);
+          ctx.fillStyle = 'blue';
+          ctx.fillRect((step++ * 17) % 120, 0, 40, 80);
+        }
+        const observer = new IntersectionObserver(([entry]) => {
+          if (!entry.isIntersecting) return;
+          observer.disconnect();
+          paint();
+          clip.srcObject = source.captureStream(30);
+          setInterval(paint, 32);
+        });
+        observer.observe(clip);
+      </script>`,
+  }));
+  const result = await sample.run(['--frames', '--strict', '--widths', '1280']);
+  status(result, 0);
+  assert.match(result.stdout, /^FRAMES .*measured=1 unmeasured=0 exempted=0$/m);
+});

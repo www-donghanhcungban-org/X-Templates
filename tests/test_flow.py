@@ -1722,6 +1722,49 @@ class SliceHistoryTest(TmpRepoCase):
             rc = xt_flow.main(["--project", str(self.repo), *argv])
         return rc, out.getvalue(), err.getvalue()
 
+    def test_parallel_export_without_final_newline(self) -> None:
+        with unittest.mock.patch.object(xt, "_fcntl", return_value=None):
+            self.assertRaises(OSError, xt_flow.export_slices, self.repo, self.out)
+        row = dict(schema=1, event=_ledger_event("previous"), origin=dict(commit=self.head))
+        self.out.write_text(json.dumps(row))
+        cmd = [sys.executable, xt_flow.__file__, "--project", str(self.repo), "--export-slices", str(self.out)]
+        with subprocess.Popen(cmd, stdout=subprocess.PIPE) as a, subprocess.Popen(cmd, stdout=subprocess.PIPE) as b:
+            for proc in (a, b):
+                proc.communicate(timeout=60)
+                self.assertEqual(proc.returncode, 0)
+        rows, invalid = xt_flow.read_history([self.out])
+        self.assertEqual(invalid, 0)
+        self.assertEqual([r["event"]["ref"] for r in rows], ["previous", "c1", "c2"])
+        self.assertEqual(len(self.out.read_bytes().splitlines()), 3)
+
+    def test_short_write_keeps_previous_bytes(self) -> None:
+        row = dict(schema=1, event=_ledger_event("c1"), origin=dict(commit=self.head))
+        original = json.dumps(row).encode()
+        self.out.write_bytes(original)
+        write = xt_flow.os.write
+        with unittest.mock.patch.object(xt_flow.os, "write", side_effect=lambda fd, data: write(fd, data[:32])):
+            self.assertEqual(self.flow_main("--export-slices", str(self.out))[0], 2)
+        self.assertEqual(self.out.read_bytes(), original)
+
+    def test_disk_full_rolls_back_batch(self) -> None:
+        write = xt_flow.os.write
+
+        def fail_second(fd: int, line: bytes) -> int:
+            if self.out.stat().st_size:
+                raise OSError("disk full")
+            return write(fd, line)
+
+        with unittest.mock.patch.object(xt_flow.os, "write", fail_second):
+            self.assertEqual(self.flow_main("--export-slices", str(self.out))[0], 2)
+        self.assertEqual(self.out.read_bytes(), b"")
+
+    def test_production_alias(self) -> None:
+        req = _ledger_event("req") | dict(kind="requirement", data={})
+        prod = req | dict(kind="deployed", ref="prod", at="2026-12-01T04:00:00+00:00")
+        later = prod | dict(ref="production", at="2026-12-01T06:00:00+00:00")
+        self.assertEqual(xt_flow.lead_time_hours([req, prod | dict(ref="staging")]), (None, "no_events"))
+        self.assertEqual(xt_flow.lead_time_hours([req, later, prod]), ({req["slice"]: 4}, ""))
+
     def test_export_dedups_and_records_commit(self) -> None:
         rc, out, _ = self.flow_main("--export-slices", str(self.out))
         self.assertEqual(rc, 0)

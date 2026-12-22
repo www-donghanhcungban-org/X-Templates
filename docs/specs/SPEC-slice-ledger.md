@@ -150,8 +150,9 @@ Sổ ở §2.2 mất khi xoá worktree hay đổi máy; lịch sử xuất là b
 - **Đọc**: `--slice-history <tệp>` (lặp được) đọc cùng sổ cục bộ; dòng hỏng (JSON sai, sự kiện không hợp lệ, thiếu commit
   dạng SHA) đếm vào `coverage.invalid_lines`; tệp nêu mà không đọc được → mã thoát 2. `coverage.slices.history` =
   `{files, records, duplicates, commits}`.
-- **Đồng thời**: mỗi dòng ghi bằng một lệnh `write` trên tệp mở `O_APPEND`, nên hai checkout xuất cùng lúc không xen dòng;
-  xuất trùng do chạy đua vẫn tính một lần khi đọc.
+- **Đồng thời**. Các lần xuất giữ khóa độc quyền `flock` từ lúc đọc lịch sử tới khi đóng tệp.
+  Mỗi dòng dùng một `write` với `O_APPEND`. Nếu thiếu LF thì thêm LF trước bản ghi mới đầu tiên.
+  Khi ghi thiếu byte hoặc lỗi ghi, công cụ cắt lại về kích thước trước đợt xuất rồi báo lỗi.
 - **CI**: job `checks` xuất sổ của checkout CI thành artefact `slice-history` (tệp rỗng khi không có sự kiện).
 
 ### 2.8 Độ phủ quan sát usage (roadmap năm bước, PR-1)

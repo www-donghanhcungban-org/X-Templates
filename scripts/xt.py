@@ -2862,7 +2862,7 @@ def cmd_test_select(args: argparse.Namespace) -> int:
 
 
 def _stdin_ids() -> List[str]:
-    return sorted({ln.strip() for ln in sys.stdin.read().splitlines() if ln.strip()})
+    return sorted({ln.removesuffix("\r") for ln in sys.stdin.read().split("\n") if ln.strip()})
 
 
 def cmd_test_shard_plan(args: argparse.Namespace) -> int:

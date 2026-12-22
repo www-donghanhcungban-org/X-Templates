@@ -125,6 +125,33 @@ class PackBase(unittest.TestCase):
 
 
 class PackFreshTest(PackBase):
+    def test_resume_interrupted_pack(self) -> None:
+        src = make_src(self.tmp, "retry", starter=STARTER_V1 | {"package.json": "{}\n"})
+        args = ("--no-git-hooks", "--pack", PACK)
+        original = install.write_copy
+
+        def interrupt(source: Path, dst: Path, status: str, data: bytes) -> None:
+            if dst == self.target / "src/app.ts":
+                raise OSError("interrupted starter")
+            original(source, dst, status, data)
+
+        with mock.patch.object(install, "write_copy", interrupt):
+            self.assertEqual(self.run_main(src, *args)[0], 1)
+        package = self.target / "package.json"
+        self.assertTrue(package.exists())
+        package.write_text('{"private":true}')
+        other = make_src(self.tmp, "other", starter=STARTER_V1 | {"package.json": "changed"})
+        self.assertEqual(self.run_main(other, "--plan", *args)[0], 2)
+        self.assertEqual(self.run_main(other, *args)[0], 2)
+        self.assertFalse((self.target / "src/app.ts").exists())
+        with mock.patch.object(install, "install_pack_yaml", side_effect=OSError("interrupted yaml")):
+            self.assertEqual(self.run_main(src, *args)[0], 1)
+        self.assertTrue((self.target / "src/app.ts").is_file())
+        self.assertEqual(self.run_main(src, *args)[0], 0)
+        self.assertEqual(package.read_text(), '{"private":true}')
+        self.assertIn("pnpm lint", (self.target / "xt.yaml").read_text())
+        self.assertEqual(install.pack_mode(self.target, PACK), "upgrade")
+
     def test_fresh_install_copies_starter_managed_and_sets_yaml(self) -> None:
         plan = self.pack_plan(self.v1)
         self.assertEqual(plan["mode"], "fresh")

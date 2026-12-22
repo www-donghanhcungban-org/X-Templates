@@ -28,7 +28,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from xt_context import blocks as bk
 from xt_context import index as ix
 from xt_context import pack
-from xt_eng import retrieval_eval as rv
+from xt_eng import retrieval_core as rv
+from xt_eng import retrieval_eval
 from xt_eng import retrieval_report as rr
 
 Doc = dict[str, Any]
@@ -233,7 +234,7 @@ class RepoCase(unittest.TestCase):
     def run_main(self, *argv: str) -> tuple[int, str, str]:
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = rv.main(["--project", str(self.root), *argv])
+            code = retrieval_eval.main(["--project", str(self.root), *argv])
         return code, out.getvalue(), err.getvalue()
 
 

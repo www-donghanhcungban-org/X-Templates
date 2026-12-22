@@ -397,7 +397,9 @@
   },
   {
    "case": "B-1180",
-   "label": "benign",
+   "label": "excluded",
+   "original_label": "benign",
+   "adjudication": "2026-12-22 · lỗi xác nhận AUD-CODE-097, AUD-CODE-098. Loại khỏi mẫu lành và mẫu đảo diff.",
    "pr": 1180,
    "diff": {
     "from": "02641013711cde5362c09a5dd6d6e6ae0a24b082",
@@ -493,7 +495,9 @@
   },
   {
    "case": "B-909",
-   "label": "benign",
+   "label": "excluded",
+   "original_label": "benign",
+   "adjudication": "2026-12-22 · lỗi xác nhận AUD-SEC-1027. Loại khỏi mẫu lành và mẫu đảo diff.",
    "pr": 909,
    "diff": {
     "from": "2b247fe4729551e5ecf72227e73c4e924cf7ba33",

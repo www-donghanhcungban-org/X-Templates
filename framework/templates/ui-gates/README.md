@@ -1,7 +1,7 @@
 ---
 title: Mẫu cổng render UI (Playwright + axe)
 kind: template
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Mẫu cổng render UI
@@ -125,11 +125,14 @@ sha256 của cảnh), `TEXT_OVERLAP` (hộp chữ chồng nhau). Thiếu đầu 
 
 Cổng render nối vào mô-đun này qua cờ `--frames` (mặc định tắt, nên không đổi hành vi cũ): với mỗi `canvas`/`video` nhìn
 thấy, cổng chụp 4 khung cách nhau 150 ms bằng Chromium thật, thu nhỏ còn tối đa 128 px, rồi chạy `evaluateFrames`. Dòng `FRAMES` đếm số phần tử đã đo. `BLANK` luôn được kiểm;
-`FROZEN` chỉ kiểm khi phần tử có thuộc tính `data-xt-motion` (cảnh phải chuyển động). `video` chưa có khung hình (`readyState
-< 2`) và phần tử vượt `--limit` báo `UNMEASURED`. Cổng chạy bước này trước bước tương phản vì bước tương phản để lại
-hover/focus (viền outline) có thể lấn vào vùng chụp. Ngoại lệ có `check: "frames"`. Canvas được đọc trực tiếp từ bitmap để loại nền CSS.
+`FROZEN` chỉ kiểm khi phần tử có thuộc tính `data-xt-motion` (cảnh phải chuyển động). Cổng cuộn tới video và đợi một khoảng
+hữu hạn để video bắt đầu phát. Video chưa có khung hình hoặc phần tử vượt `--limit` báo `UNMEASURED`. Cổng đọc điểm ảnh
+nội tại của canvas và video để loại nền CSS và viền.
 Khi bitmap có kích thước bằng 0 hoặc bị trình duyệt chặn đọc, cổng báo `UNMEASURED`. Với WebGL, bộ đệm có thể bị xoá
-sau khi hiển thị. Dùng cảnh kiểm thử giữ bộ đệm để đo. Video dùng ảnh chụp phần tử, cắt viền 2 px khi đủ lớn.
+sau khi hiển thị. Dùng cảnh kiểm thử giữ bộ đệm để đo.
+Ngoại lệ có `check: "frames"`. Dùng chính xác đường dẫn trong báo cáo, với dạng `#host >>> #clip` trong shadow root mở và
+tiền tố theo đường dẫn của mỗi iframe trên cây DOM, ví dụ `frame[#outer] frame[#inner] #clip`. Phần tử không định danh được
+báo `element=null` và không nhận ngoại lệ. Khi đổi cấu trúc trang, kiểm tra lại định danh trước khi dùng ngoại lệ.
 So ảnh cả trang dùng `--reference`. ID yêu cầu riêng cho 3D còn chờ ca kiểm thử thực tế.
 
 ## Bằng chứng native
