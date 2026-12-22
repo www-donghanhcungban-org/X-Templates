@@ -279,8 +279,8 @@ class AdapterHostTest(unittest.TestCase):
                 with self.subTest(host=host, cmd=cmd):
                     out, code = ad.run(host, _shell(host, cmd, str(ROOT)))
                     self.assertEqual(verdict(host, out, code), deny, out)
-                    if deny:
-                        self.assertIn("NO_VERIFY", out)
+                    if deny:  # T-5793: `core.hooksPath=/x` nay bị guard chặn trước → HOOK_BYPASS
+                        self.assertRegex(out, "NO_VERIFY|HOOK_BYPASS")
 
     def test_config_env_hooks_path_denied(self):
         """AUD-SEC-383/389 (review #420): `git --config-env=core.hooksPath=HOME push|commit` — dạng `=` dính liền — git
@@ -302,8 +302,8 @@ class AdapterHostTest(unittest.TestCase):
                 with self.subTest(host=host, cmd=cmd):
                     out, code = ad.run(host, _shell(host, cmd, str(ROOT)))
                     self.assertEqual(verdict(host, out, code), deny, out)
-                    if deny:
-                        self.assertIn("NO_VERIFY", out)
+                    if deny:  # T-5793: guard chặn trước (khoá động, thư mục hook lạ) → HOOK_BYPASS, chặt hơn NO_VERIFY
+                        self.assertRegex(out, "NO_VERIFY|HOOK_BYPASS")
 
     def test_opencode_mcp_names(self):
         self.assertEqual(ad.mcp_name("opencode", "github_merge_pull_request"), "mcp__github__merge_pull_request")

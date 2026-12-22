@@ -3,7 +3,7 @@ title: File harness: PLAN · PROGRESS · BLUEPRINT · evidence · state
 kind: module
 prefix: LOOP-HARNESS
 applies_to: [all]
-updated: 2026-12-15
+updated: 2026-12-22
 ---
 
 # File harness: PLAN · PROGRESS · BLUEPRINT · evidence · state
@@ -61,7 +61,9 @@ OS/devcontainer có egress allowlist (`LOOP-HARNESS-022`) và việc phiên chí
   thoại lúc khởi động (changelog 2.1.332); docs ghi tên lạ chỉ bị bỏ qua kèm cảnh báo, phần còn lại của tệp vẫn hiệu
   lực). Cùng lệnh, `timeout` với guard của PreToolUse `Bash`, và `xt.yaml` `claude_min_version` ≥ 2.1.332
   (`LOOP-HARNESS-026`; test ghim cả hai). Payload thật của sự kiện chưa đối chiếu (test dùng `tool_input.command`).
-  Docs hooks §PreSkillShellCommand, settings §Fix a broken settings file, đọc 2026-11-27.
+  Docs hooks §PreSkillShellCommand, settings §Fix a broken settings file, đọc 2026-11-27. Lệnh của tool `PowerShell`
+  đọc hai cách (ADR-0178): như bash, và câu có cú pháp PowerShell (`Động-Danh`, alias xoá, `[Kiểu]::`, `&`, `$x`) như
+  `pwsh -Command` — câu xoá theo luật xoá, câu ngoài danh sách chỉ đọc → `BUDGET`. Hàm/alias tự đặt thì guard không biết.
 - **Hàng rào qua lịch sử git** (AUD-SEC-988): không bị chặn như ghi hàng rào — (a) lệnh dời HEAD cả cây (`checkout
   <rev>`, `switch`, `reset [--hard|--soft] <rev>`, `symbolic-ref HEAD`, `pull`, `merge`) rồi khôi phục từ HEAD mới,
   `git apply`/`am`/`cherry-pick`/`revert -n`, `stash apply` (cả `stash store <commit>`), `git archive <rev> | tar -x`
@@ -227,7 +229,8 @@ OS/devcontainer có egress allowlist (`LOOP-HARNESS-022`) và việc phiên chí
   nó. Khoá chạy lệnh (`core.fsmonitor`, `core.pager`, `include.path`…) đặt một lần qua `-c`, `--config-env`,
   `GIT_CONFIG_KEY_*`, `GIT_CONFIG_PARAMETERS` — gán ở đầu lệnh hay gán/`export` ở lệnh trước trong cùng chuỗi — là
   `HOOK_BYPASS`; `--config-env=<khoá chạy lệnh>=VAR` mà guard không thấy giá trị VAR cũng vậy; khoá là biến
-  (`git -c "$K=$V" status`) và biến `export` ở shell cha của lệnh lồng (`export …; bash -c 'git status'`) thì chưa.
+  (`git -c "$K=$V" status`, trừ mục `http.`) và `core.hooksPath` trỏ thư mục khác `/dev/null`, `.husky`, `.husky/_`
+  cũng vậy (ADR-0178). Biến `export` ở shell cha của lệnh lồng (`export …; bash -c 'git status'`) thì chưa.
   Tuỳ chọn toàn cục của git đối chiếu `handle_options` (git.c 2.43 và master): đủ tuỳ chọn ăn token kế (`-C`, `-c`,
   `--git-dir`, `--work-tree`, `--namespace`, `--config-env`, `--shallow-file`, `--attr-source`); tuỳ chọn `--…` guard
   không biết đứng trước lệnh con → `UNRESOLVED_TARGET` (D-216). Gate đọc

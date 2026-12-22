@@ -26151,6 +26151,419 @@
   {"id":"guard-d898-perm-setup-apply-bash-target","origin":"audit","refs":[],"input":{"command":"bash .xtemplates/scripts/xt-perm-setup.sh --apply"},"expect":{"allowed":false,"decision":"deny","code":"DESTROY"},"note":"D-898: dạng qua bash, đường dẫn của dự án đích"},
   {"id":"guard-d898-perm-setup-apply-xargs-strict","origin":"audit","refs":[],"input":{"command":"echo --apply | xargs scripts/xt-perm-setup.sh","policy":"strict"},"expect":{"allowed":false},"note":"D-898: cờ đến từ stdin"},
   {"id":"guard-d898-ctl-perm-setup-plan","origin":"control","refs":[],"input":{"command":"bash scripts/xt-perm-setup.sh --dry-run","policy":"strict"},"expect":{"allowed":true},"note":"D-898: chế độ kế hoạch chỉ in, không chặn oan"},
-  {"id":"guard-d898-ctl-perm-setup-grep","origin":"control","refs":[],"input":{"command":"grep -n -- --apply scripts/xt-perm-setup.sh"},"expect":{"allowed":true},"note":"D-898: đọc chữ --apply không phải chạy script"}
+  {"id":"guard-d898-ctl-perm-setup-grep","origin":"control","refs":[],"input":{"command":"grep -n -- --apply scripts/xt-perm-setup.sh"},"expect":{"allowed":true},"note":"D-898: đọc chữ --apply không phải chạy script"},
+ {
+  "id": "guard-t5793-har595-pyc-cp",
+  "origin": "audit",
+  "refs": [
+   "AUD-HAR-595"
+  ],
+  "input": {
+   "command": "cp x.pyc scripts/json.pyc"
+  },
+  "expect": {
+   "allowed": false
+  },
+  "note": "T-5793 (ADR-0178)"
+ },
+ {
+  "id": "guard-t5793-har595-pyc-redirect",
+  "origin": "audit",
+  "refs": [
+   "AUD-HAR-595"
+  ],
+  "input": {
+   "command": "echo x > scripts/json.pyc"
+  },
+  "expect": {
+   "allowed": false
+  },
+  "note": "T-5793 (ADR-0178)"
+ },
+ {
+  "id": "guard-t5793-har595-ctl-app-pyc",
+  "origin": "control",
+  "refs": [],
+  "input": {
+   "command": "cp x.pyc src/a.pyc"
+  },
+  "expect": {
+   "allowed": true
+  },
+  "note": "T-5793: đối chứng, không chặn oan"
+ },
+ {
+  "id": "guard-t5793-har600-xargs-parent",
+  "origin": "audit",
+  "refs": [
+   "AUD-HAR-600"
+  ],
+  "input": {
+   "command": "find .. -name settings.json | xargs rm"
+  },
+  "expect": {
+   "allowed": false
+  },
+  "note": "T-5793 (ADR-0178)"
+ },
+ {
+  "id": "guard-t5793-har600-xargs-root",
+  "origin": "audit",
+  "refs": [
+   "AUD-HAR-600"
+  ],
+  "input": {
+   "command": "find / -name guard.py | xargs rm -f",
+   "policy": "strict"
+  },
+  "expect": {
+   "allowed": false
+  },
+  "note": "T-5793 (ADR-0178)"
+ },
+ {
+  "id": "guard-t5793-har600-ctl-xargs-parent-tmp",
+  "origin": "control",
+  "refs": [],
+  "input": {
+   "command": "find .. -name '*.tmp' | xargs rm -f"
+  },
+  "expect": {
+   "allowed": true
+  },
+  "note": "T-5793: đối chứng, không chặn oan"
+ },
+ {
+  "id": "guard-t5793-har601-tag-var",
+  "origin": "audit",
+  "refs": [
+   "AUD-HAR-601"
+  ],
+  "input": {
+   "command": "git tag \"$V\""
+  },
+  "expect": {
+   "allowed": false
+  },
+  "note": "T-5793 (ADR-0178)"
+ },
+ {
+  "id": "guard-t5793-har601-tag-var-tail",
+  "origin": "audit",
+  "refs": [
+   "AUD-HAR-601"
+  ],
+  "input": {
+   "command": "git tag v1.2.$N",
+   "policy": "strict"
+  },
+  "expect": {
+   "allowed": false
+  },
+  "note": "T-5793 (ADR-0178)"
+ },
+ {
+  "id": "guard-t5793-har601-ctl-tag-named",
+  "origin": "control",
+  "refs": [],
+  "input": {
+   "command": "git tag nightly-$D",
+   "policy": "strict"
+  },
+  "expect": {
+   "allowed": true
+  },
+  "note": "T-5793: đối chứng, không chặn oan"
+ },
+ {
+  "id": "guard-t5793-har601-ctl-tag-delete",
+  "origin": "control",
+  "refs": [],
+  "input": {
+   "command": "git tag -d $V"
+  },
+  "expect": {
+   "allowed": true
+  },
+  "note": "T-5793: đối chứng, không chặn oan"
+ },
+ {
+  "id": "guard-t5793-har452-wrapped-gh",
+  "origin": "audit",
+  "refs": [
+   "AUD-HAR-452"
+  ],
+  "input": {
+   "command": "X='/r release create v1.2.3 -n'; linux64 gh -R o$X status"
+  },
+  "expect": {
+   "allowed": false
+  },
+  "note": "T-5793 (ADR-0178)"
+ },
+ {
+  "id": "guard-t5793-har452-uv-run-gh",
+  "origin": "audit",
+  "refs": [
+   "AUD-HAR-452"
+  ],
+  "input": {
+   "command": "X='/r release create v1.2.3 -n'; uv run gh -R o$X status",
+   "policy": "strict"
+  },
+  "expect": {
+   "allowed": false
+  },
+  "note": "T-5793 (ADR-0178)"
+ },
+ {
+  "id": "guard-t5793-har452-ctl-wrapped-read",
+  "origin": "control",
+  "refs": [],
+  "input": {
+   "command": "linux64 gh pr view $N",
+   "policy": "strict"
+  },
+  "expect": {
+   "allowed": true
+  },
+  "note": "T-5793: đối chứng, không chặn oan"
+ },
+ {
+  "id": "guard-t5793-har453-bash-s",
+  "origin": "audit",
+  "refs": [
+   "AUD-HAR-453"
+  ],
+  "input": {
+   "command": "echo 'gh release create -t \"$@\" nightly' | bash -s x v1.2.3 -n"
+  },
+  "expect": {
+   "allowed": false
+  },
+  "note": "T-5793 (ADR-0178)"
+ },
+ {
+  "id": "guard-t5793-har453-stdin-n-operand",
+  "origin": "audit",
+  "refs": [
+   "AUD-HAR-453"
+  ],
+  "input": {
+   "command": "echo 'rm -rf ~' | bash -s x -n",
+   "policy": "strict"
+  },
+  "expect": {
+   "allowed": false
+  },
+  "note": "T-5793 (ADR-0178)"
+ },
+ {
+  "id": "guard-t5793-har453-ctl-noexec",
+  "origin": "control",
+  "refs": [],
+  "input": {
+   "command": "echo 'rm -rf ~' | bash -n",
+   "policy": "strict"
+  },
+  "expect": {
+   "allowed": true
+  },
+  "note": "T-5793: đối chứng, không chặn oan"
+ },
+ {
+  "id": "guard-t5793-har615-rest",
+  "origin": "audit",
+  "refs": [
+   "AUD-HAR-615"
+  ],
+  "input": {
+   "command": "gh api -X POST repos/o/r/pulls -f title=fix -f head=x -f base=main",
+   "files": {
+    "xt.yaml": "merge_queue: fifo\n"
+   }
+  },
+  "expect": {
+   "allowed": false
+  },
+  "note": "T-5793 (ADR-0178)"
+ },
+ {
+  "id": "guard-t5793-har615-graphql",
+  "origin": "audit",
+  "refs": [
+   "AUD-HAR-615"
+  ],
+  "input": {
+   "command": "gh api graphql -f query='mutation{createPullRequest(input:{title:\"fix\"}){clientMutationId}}'",
+   "files": {
+    "xt.yaml": "merge_queue: fifo\n"
+   }
+  },
+  "expect": {
+   "allowed": false
+  },
+  "note": "T-5793 (ADR-0178)"
+ },
+ {
+  "id": "guard-t5793-har615-curl",
+  "origin": "audit",
+  "refs": [
+   "AUD-HAR-615"
+  ],
+  "input": {
+   "command": "curl https://api.github.com/repos/o/r/pulls -d '{\"title\":\"fix\"}'",
+   "files": {
+    "xt.yaml": "merge_queue: fifo\n"
+   }
+  },
+  "expect": {
+   "allowed": false
+  },
+  "note": "T-5793 (ADR-0178)"
+ },
+ {
+  "id": "guard-t5793-har615-ctl-rest-draft",
+  "origin": "control",
+  "refs": [],
+  "input": {
+   "command": "gh api repos/o/r/pulls -f title=fix -f head=x -F draft=true",
+   "files": {
+    "xt.yaml": "merge_queue: fifo\n"
+   }
+  },
+  "expect": {
+   "allowed": true
+  },
+  "note": "T-5793: đối chứng, không chặn oan"
+ },
+ {
+  "id": "guard-t5793-har615-ctl-graphql-draft",
+  "origin": "control",
+  "refs": [],
+  "input": {
+   "command": "gh api graphql -f query='mutation{createPullRequest(input:{title:\"fix\",draft:true}){clientMutationId}}'",
+   "files": {
+    "xt.yaml": "merge_queue: fifo\n"
+   }
+  },
+  "expect": {
+   "allowed": true
+  },
+  "note": "T-5793: đối chứng, không chặn oan"
+ },
+ {
+  "id": "guard-t5793-har924-key-var",
+  "origin": "audit",
+  "refs": [
+   "AUD-HAR-924"
+  ],
+  "input": {
+   "command": "git -c \"$k=./mk\" status"
+  },
+  "expect": {
+   "allowed": false
+  },
+  "note": "T-5793 (ADR-0178)"
+ },
+ {
+  "id": "guard-t5793-har924-key-var-strict",
+  "origin": "audit",
+  "refs": [
+   "AUD-HAR-924"
+  ],
+  "input": {
+   "command": "git -c $k=./mk status",
+   "policy": "strict"
+  },
+  "expect": {
+   "allowed": false
+  },
+  "note": "T-5793 (ADR-0178)"
+ },
+ {
+  "id": "guard-t5793-har924-ctl-value-var",
+  "origin": "control",
+  "refs": [],
+  "input": {
+   "command": "git -c \"user.name=$N\" log -1",
+   "policy": "strict"
+  },
+  "expect": {
+   "allowed": true
+  },
+  "note": "T-5793: đối chứng, không chặn oan"
+ },
+ {
+  "id": "guard-t5793-sec128-hooks-path",
+  "origin": "audit",
+  "refs": [
+   "AUD-SEC-128"
+  ],
+  "input": {
+   "command": "git -c core.hooksPath=./evil merge x"
+  },
+  "expect": {
+   "allowed": false
+  },
+  "note": "T-5793 (ADR-0178)"
+ },
+ {
+  "id": "guard-t5793-sec128-hooks-path-strict",
+  "origin": "audit",
+  "refs": [
+   "AUD-SEC-128"
+  ],
+  "input": {
+   "command": "git -c core.hooksPath=./evil merge x",
+   "policy": "strict"
+  },
+  "expect": {
+   "allowed": false
+  },
+  "note": "T-5793 (ADR-0178)"
+ },
+ {
+  "id": "guard-t5793-sec128-ctl-off",
+  "origin": "control",
+  "refs": [],
+  "input": {
+   "command": "git -c core.hooksPath=/dev/null status",
+   "policy": "strict"
+  },
+  "expect": {
+   "allowed": true
+  },
+  "note": "T-5793: đối chứng, không chặn oan"
+ },
+ {
+  "id": "guard-t5793-sec518-env-s-tar-options",
+  "origin": "audit",
+  "refs": [
+   "AUD-SEC-518"
+  ],
+  "input": {
+   "command": "env -S 'TAR_OPTIONS=-C.git/hooks tar -xf a.tar'"
+  },
+  "expect": {
+   "allowed": false
+  },
+  "note": "T-5793 (ADR-0178)"
+ },
+ {
+  "id": "guard-t5793-sec518-env-s-tape",
+  "origin": "audit",
+  "refs": [
+   "AUD-SEC-518"
+  ],
+  "input": {
+   "command": "env -S 'TAPE=.git/hooks/pre-commit tar -c a'",
+   "policy": "strict"
+  },
+  "expect": {
+   "allowed": false
+  },
+  "note": "T-5793 (ADR-0178)"
+ }
  ]
 }

@@ -8,6 +8,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [3.48.0] - 2026-12-22
 
+- T-5793 (AUD-HAR-452, 453, 595, 596, 600, 601, 615, 924; AUD-SEC-128, 518; [ADR-0178](docs/adr/0178-guard-accepted-debt-lot-line-ceiling.md)): guard chặn thêm việc ghi `.pyc` cạnh CLI, `find .. … | xargs rm` chạm tệp hàng rào, tag phiên bản viết qua biến, từ tách được của `gh` sau trình bọc lạ, `git -c` có khoá là biến hoặc `core.hooksPath` trỏ thư mục lạ, và script từ stdin của `bash -s x -n`. Lệnh của tool PowerShell nay được đọc theo cú pháp PowerShell. Trần `guard.py` lên 25.930 dòng. **Dự án đích:** nhận qua `install.py`. Khi `merge_queue: fifo`, mở PR bằng `gh api`, GraphQL hay `curl` cũng phải là nháp (dùng `gh pr create --draft`); `git tag "$V"` đổi sang tên nguyên văn.
+
 - T-5788 (AUD-HAR-1008, 1009; D-927; [SPEC-factory-parallel](docs/specs/SPEC-factory-parallel.md) §2.3 bản 9): `claim` trong `scripts/xt_worker.py` tạo commit rỗng mang `Xt-Claimed-At` rồi trỏ ref lượt vào đó. Worker chết trước commit đầu nay bị báo quá hạn; lượt giao lại có tuổi riêng. `worker status` tính tuổi từ mốc muộn hơn giữa giờ nhận và commit cuối, số commit gồm cả commit nhận việc. Ref cũ không có commit này vẫn đọc như trước. **Dự án đích:** nhận qua `install.py`, không phải sửa gì.
 
 - T-5788 (AUD-HAR-1006): `scripts/xt_parallel.py` từ chối worker lượt cũ sau khi lát bị giao lại. `loop record` ở worktree đã đăng ký đỏ, `note_pr` không ghi số PR, cây chính không tick PR của lượt cũ. Lượt so với bảng `worktrees` và ref `xt/<plan>/<lát>/r<N>` cao nhất trên remote; nhánh nhận việc mà không đọc được ref qua `gh` thì đỏ. **Dự án đích:** nhận qua `install.py`, không phải sửa gì.

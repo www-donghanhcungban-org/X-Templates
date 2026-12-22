@@ -1545,6 +1545,7 @@ class ReasonCodeLockTest(unittest.TestCase):
         ("WIPE_OUTSIDE", "find ~/x -delete"),  # find xoá file ngoài thư mục dự án
         ("WIPE_OUTSIDE", 'docker run -v "$PWD":/app img rm -rf /app'),  # xoá thư mục gắn từ máy
         ("HOOK_BYPASS", "git config core.hooksPath /dev/null"),  # bỏ qua hook của dự án
+        ("HOOK_BYPASS", 'git -c "$k=./mk" status'),  # khoá cấu hình một lần là biến (T-5793)
         ("UNRESOLVED_TARGET", "git update-ref --stdin < refs.txt"),
         ("UNRESOLVED_TARGET", "git -c alias.p=$X p"),
         ("UNRESOLVED_TARGET", "git --config-e=x push origin feat"),
