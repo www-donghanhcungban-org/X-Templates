@@ -438,7 +438,7 @@ theo lát của ADR-0064 — trạng thái ở dòng *Trạng thái triển khai
 | Gemini CLI | `BeforeTool` exit 2 / deny | không (`AfterAgent`) | vòng lặp ngoài thay Stop hook; sandbox tắt mặc định |
 | Cursor CLI | `beforeShellExecution` (`preToolUse` ở `-p`: chưa xác minh) | `-p` không phát `stop` (thứ cấp) | cần vòng lặp ngoài và sàn git hook |
 | Copilot CLI | `preToolUse` (exit khác 0 = deny, timeout fail-open) | `agentStop` | **tự đọc `.claude/settings.json`**: hook Claude đã chạy, adapter không nạp guard lần hai |
-| Grok Build | `PreToolUse` (fail-open, timeout 5 s) | `Stop` không chặn | đọc `.claude/settings.json`; vòng lặp ngoài |
+| Grok Build | `PreToolUse` (fail-open, timeout mặc định 5 s; mẫu của khung khai 10 s) | `Stop` không chặn | đọc `.claude/settings.json`; vòng lặp ngoài |
 | OpenCode | plugin `tool.execute.before` (`throw`) | không (`session.idle`) | không sandbox chính chủ: `doctor` nhóm `sandbox` cảnh báo |
 
 Mã thoát headless không phản ánh việc bị từ chối quyền ở mọi công cụ (`opencode run` giữ mã khi quyền bị từ chối; Cursor,
