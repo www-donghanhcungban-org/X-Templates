@@ -47,6 +47,9 @@ PATH_LIST_KEYS = ("paths", "files", "file_paths")
 PATCH_KEYS = ("command", "patchText", "input", "patch")
 UNPARSED = "UNPARSED"
 HOME_REF = re.compile(r"\$(?:HOME|\{HOME\})(?=/|$)")  # như `HOME_REF_RE` của guard
+# OpenCode 2.x (`environment/path.ts`, tag v2.4.3): `local:` chỉ là tiền tố môi trường khi phần sau có gốc (`/`, `~`).
+LOCAL_REF = re.compile(r"local:(?=[/~])")
+LEADING_UPS = re.compile(r"(?:\.\./)+")
 HOSTS = ("codex", "gemini", "cursor", "copilot", "grok", "opencode", "opencode2")
 
 
@@ -119,17 +122,48 @@ def patch_paths(text: str) -> List[str]:
 
 def targets(path: str, cwd: str, root: str) -> List[str]:
     """Các đường guard phải xét cho một đường ghi của host (T-5424); guard chặn khi một dạng bị deny (chiều chặt).
-    Tuyệt đối → giữ. Tương đối → (1) nguyên văn nếu bắt đầu bằng `~`, `~user`, `$HOME`, `${HOME}` (guard mở như shell;
-    OpenCode 2.x mở `~`/`~/`), (2) ghép `cwd` (Codex không mở home: `~`/`$HOME` là thư mục tương đối), (3) ghép `cwd` rồi
-    gộp `..` theo chữ như host (guard theo đường vật lý — cwd dưới symlink lệch), (4) ghép gốc dự án khi khác (host giải
-    theo gốc workspace mà gửi cwd con). Bỏ dạng trùng chữ."""
+    Bỏ tiền tố `local:` rồi xét như dưới, thêm dạng nguyên chữ (AUD-HAR-1028). Tuyệt đối → giữ, thêm dạng gộp `..` theo
+    chữ. Tương đối → (1) nguyên văn nếu bắt đầu bằng `~`, `~user`, `$HOME`, `${HOME}` (guard mở như shell; OpenCode 2.x
+    mở `~`/`~/`), (2) ghép `cwd` (Codex không mở home: `~`/`$HOME` là thư mục tương đối), (3) ghép `cwd` rồi gộp `..` theo
+    chữ như host (guard theo đường vật lý — symlink ở cwd hay giữa đường thì lệch), (4) ghép gốc dự án, cả hai dạng (host
+    giải theo gốc workspace mà gửi cwd con). Bỏ dạng trùng chữ."""
+    local = LOCAL_REF.match(path)
+    if local:
+        return [*targets(path[local.end() :], cwd, root), os.path.join(cwd, path)]
+    dotted = ".." in path.split("/")
     if os.path.isabs(path):
-        return [path]
+        return list(dict.fromkeys([path, os.path.normpath(path)])) if dotted else [path]
     raw = [path] if path.startswith("~") or HOME_REF.match(path) else []
+    if raw and dotted:
+        raw.append(os.path.normpath(os.path.expanduser(HOME_REF.sub("~", path))))
     at_cwd, at_root = os.path.join(cwd, path), os.path.join(root, path)
-    lexical = os.path.normpath(at_cwd)
-    rooted = [] if lexical == os.path.normpath(at_root) else [at_root]
-    return list(dict.fromkeys([*raw, at_cwd, lexical, *rooted]))
+    lexical, rooted = os.path.normpath(at_cwd), os.path.normpath(at_root)
+    return list(dict.fromkeys([*raw, at_cwd, lexical, *([] if lexical == rooted else [at_root, rooted])]))
+
+
+def host_targets(host: str, path: str, cwds: List[str], root: str) -> List[str]:
+    """`targets` ở từng thư mục phiên có thể đang đứng. OpenCode 2.x lưu cwd của `cd` theo phiên mà không cho plugin đọc,
+    nên phiên khôi phục có cwd không ai biết: thêm dạng bỏ các `..` đầu rồi ghép gốc dự án (AUD-HAR-1028)."""
+    found = [t for cwd in cwds for t in targets(path, cwd, root)]
+    if host == "opencode2" and not os.path.isabs(path):
+        found.append(os.path.join(root, LEADING_UPS.sub("", os.path.normpath(path), count=1)))
+    return list(dict.fromkeys(found))
+
+
+def visited_dirs(raw: Any) -> List[str]:
+    """Thư mục mà tool `cd` từng đổi tới (khoá `cwds` do plugin OpenCode 2.x gửi); bỏ thứ không phải đường tuyệt đối trên
+    máy này (`gpu:/work` là máy khác)."""
+    seen = raw.get("cwds") if isinstance(raw, dict) else None
+    dirs = [d for d in seen if isinstance(d, str) and os.path.isabs(d)] if isinstance(seen, list) else []
+    return list(dict.fromkeys(dirs))
+
+
+def shell_dirs(host: str, args: Dict[str, Any], cwds: List[str], root: str) -> List[str]:
+    """Thư mục lệnh shell có thể chạy: `cwds`, thêm `workdir` của tool `shell` (OpenCode 2.x giải nó như đường của tool
+    ghi; AUD-HAR-1028) với `~` đã mở vì guard chỉ nhận cwd tuyệt đối."""
+    named = [t for w in _strings(args, ("workdir",)) for t in host_targets(host, w, cwds, root)]
+    opened = [os.path.expanduser(HOME_REF.sub("~", t)) for t in named]
+    return list(dict.fromkeys([*cwds, *(d for d in opened if os.path.isabs(d))]))
 
 
 def _unparsed(tool: str, what: str) -> Core:
@@ -137,21 +171,26 @@ def _unparsed(tool: str, what: str) -> Core:
     return {"tool": UNPARSED, "reason": why}
 
 
-def to_core(host: str, tool: str, args: Any, cwd: str, root: str) -> List[Core]:
+def to_core(host: str, tool: str, args: Any, cwd: str, root: str, visited: Optional[List[str]] = None) -> List[Core]:
     """Một lời gọi tool của host → các payload trung lập cần xét (rỗng = không có gì để chặn). Tool shell/ghi/patch mà
-    không trích được lệnh/đường → một payload `UNPARSED` (`decide` chặn)."""
+    không trích được lệnh/đường → một payload `UNPARSED` (`decide` chặn). `visited`: thư mục khác phiên có thể đang đứng
+    (sau tool `cd`) — lệnh và đường tương đối được xét ở từng thư mục."""
+    cwds = list(dict.fromkeys([cwd, *(visited or [])]))
     args = args if isinstance(args, dict) else {}
     base: Core = {"cwd": cwd, "project_dir": root}
     low = tool.lower()
     if low in SHELL_TOOLS:
         cmds = _strings(args, SHELL_KEYS)
-        return [{**base, "tool": "bash", "command": cmds[0]}] if cmds else [_unparsed(tool, "lệnh (`command`)")]
+        dirs = shell_dirs(host, args, cwds, root)
+        shells = [{**base, "cwd": d, "tool": "bash", "command": cmd} for cmd in cmds[:1] for d in dirs]
+        return shells or [_unparsed(tool, "lệnh (`command`)")]
     if low in PATCH_TOOLS | HOST_PATCH_TOOLS.get(host, frozenset()):
-        found = [t for text in _strings(args, PATCH_KEYS) for p in patch_paths(text) for t in targets(p, cwd, root)]
+        paths = [p for text in _strings(args, PATCH_KEYS) for p in patch_paths(text)]
+        found = [t for p in paths for t in host_targets(host, p, cwds, root)]
         return [{**base, "tool": "edit", "path": p} for p in found] or [_unparsed(tool, "đường file")]
     if low in EDIT_TOOLS:
         # `input.file_path` ghi đè theo từng đường vì guard `setdefault` — khoá của host từng che đường của core (T-5424).
-        found = [t for p in _paths(args) for t in targets(p, cwd, root)]
+        found = [t for p in _paths(args) for t in host_targets(host, p, cwds, root)]
         cores = [{**base, "tool": "edit", "path": p, "input": {**args, "file_path": p}} for p in found]
         return cores or [_unparsed(tool, "đường file")]
     name = mcp_name(host, tool)
@@ -175,17 +214,28 @@ def parse(host: str, raw: Any) -> Tuple[str, Any, str, str]:
     return str(tool), args, str(cwd), str(session)
 
 
+def _policy(guard: types.ModuleType, raw: Dict[str, Any]) -> Dict[str, Any]:
+    """Chính sách mặc định của guard; khi `XT_GUARD_POLICY=strict` thì `ask` còn lại thành deny: hook Claude hỏi người, còn
+    các host này không cưỡng chế được câu hỏi nên chặn (AUD-HAR-1027, D-840)."""
+    out: Dict[str, Any] = guard.apply_policy(raw)
+    strict = os.environ.get("XT_GUARD_POLICY") == "strict"
+    if not strict or raw.get("decision") != "ask" or out.get("decision") == "deny":
+        return out
+    why = f"{raw.get('reason') or ''} — XT_GUARD_POLICY=strict: host này không hỏi người được nên chặn"
+    return {**out, "decision": "deny", "reason": why}
+
+
 def decide(guard: types.ModuleType, cores: List[Core]) -> Tuple[bool, str, str]:
     """(chặn?, mã, lý do) — chặn ngay ở payload đầu tiên bị deny."""
     for core in cores:
         if core["tool"] == UNPARSED:
             return True, UNPARSED, str(core["reason"])
         try:
-            out = guard.apply_policy(guard._core_decision(core))
+            out = _policy(guard, guard._core_decision(core))
         except Exception:  # bộ luật lỗi giữa chừng: như guard.main — fail-open trừ merge
             mode = "bash" if core["tool"] == "bash" else core["tool"]
             payload = {"tool_name": core.get("tool_name"), "tool_input": {"command": core.get("command")}}
-            out = guard.apply_policy(guard._failure_decision(mode, payload, str(core.get("command") or "")))
+            out = _policy(guard, guard._failure_decision(mode, payload, str(core.get("command") or "")))
         if out.get("decision") == "deny":
             return True, str(out.get("code") or ""), str(out.get("reason") or "")
         if out.get("commit") and out.get("no_verify"):  # Claude Code: hook Bash tự chạy cổng; host khác chỉ có git hook
@@ -226,7 +276,7 @@ def run(host: str, raw: Any, loader: Callable[[str], Optional[types.ModuleType]]
         guard = loader(root)
         if guard is None:  # dự án chưa cài harness của khung: không có luật để áp
             return render(host, False, "")
-        deny, code, reason = decide(guard, to_core(host, tool, args, cwd, root))
+        deny, code, reason = decide(guard, to_core(host, tool, args, cwd, root, visited_dirs(raw)))
     except (
         Exception
     ) as exc:  # review #411 🔴: guard hỏng/không nạp được — 4/6 host coi lỗi hook là cho qua (research §9)

@@ -15965,7 +15965,7 @@ def _validate_deploy_ledger(ledger: Any) -> Dict[str, Any]:
 DEV_DRIVER = "node scripts/dev-preview.mjs"
 DEV_ACTIONS = ("deploy", "smoke", "digest", "rollback")
 
-# Hằng chính sách công khai của adapter, dùng chung với xt_deploy.
+# Hằng chính sách công khai của adapter, dùng chung với xt_deploy (`_ENV_HOOKS`, `_ENV_NETWORK` ở đó nối thêm).
 DEPLOY_ENV_DROP = frozenset(
     {"BASH_ENV", "ENV", "SHELLOPTS", "BASHOPTS", "PS4", "NODE_OPTIONS", "NODE_PATH", "PERL5OPT", "PERL5LIB"}
     | {"RUBYOPT", "RUBYLIB", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS"}

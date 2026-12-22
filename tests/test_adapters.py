@@ -252,6 +252,36 @@ class AdapterHostTest(unittest.TestCase):
                 out, code = ad.run(host, {**raw, "cwd": cwd})
                 self.assertEqual(verdict(host, out, code), deny, out)
 
+    def test_shell_workdir_checked(self):
+        """AUD-HAR-1028: tool `shell` của OpenCode 2.x chạy lệnh ở `workdir` (`tool/plugin/shell.ts`, tag v2.4.3), giải theo
+        cwd của phiên như đường của tool ghi; adapter từng bỏ qua nên đích tương đối bị xét ở sai thư mục."""
+        work = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="xt-t5789-"))).resolve()
+        subprocess.run(["git", "init", "-q", str(work)], check=True, timeout=30)
+        for name in (LEDGER.parent.name, "docs"):
+            (work / name).mkdir()
+        loader = guard_loader(lambda _root: ad.load_guard(str(ROOT)))
+        self.enterContext(mock.patch.dict(os.environ, {"HOME": str(work.parent)}))
+
+        def call(command: str, workdir: object, cwds: list[str]) -> str:
+            args = {"command": command, "workdir": workdir}
+            return ad.run("opencode2", {"tool": "shell", "args": args, "cwd": str(work), "cwds": cwds}, loader)[0]
+
+        book, write = LEDGER.parent.name, f"echo x > {LEDGER.name}"
+        docs = [str(work / "docs")]
+        for workdir, cwds in (
+            (book, []),
+            (str(work / book), []),
+            (f"~/{work.name}/{book}", []),
+            (f"local:{work}/{book}", []),
+            (f"../{book}", docs),
+        ):
+            with self.subTest(workdir=workdir):
+                self.assertIn("EVIDENCE_HANDWRITE", call(write, workdir, cwds))
+        self.assertIn("EVIDENCE_HANDWRITE", call(f"echo x > ../{book}/{LEDGER.name}", "docs", []))
+        for workdir in ("docs", ".", "", None, 1):  # đối chứng: thư mục thường, thiếu hoặc sai kiểu → cho qua
+            with self.subTest(workdir=workdir):
+                self.assertEqual(call("echo x > a.txt", workdir, []), "")
+
     def test_push_no_verify_denied(self):
         """AUD-SEC-352 (nợ review #411): `git push --no-verify` bỏ sàn git hook `pre-push` (nhánh chính, xoá nhánh từ xa)
         như `commit --no-verify` → deny NO_VERIFY ở mọi host; push thường và `push -n` (thử) vẫn chạy."""
@@ -492,11 +522,11 @@ class AdapterHostTest(unittest.TestCase):
         (work / "run.ts").write_text(
             'import plugin from "./xt.ts"\n'
             "const hookOf = async (project: string) => {\n"
-            "  let hook: any\n"
+            "  let hook: any, after: any\n"
             f'  const ctx = {{ location: {{ directory: "{work}", project: {{ directory: project }} }},\n'
-            "    tool: { hook: async (name: string, cb: any) => { if (name === 'execute.before') hook = cb; return { dispose: async () => {} } } } }\n"
+            "    tool: { hook: async (name: string, cb: any) => { if (name === 'execute.before') hook = cb; else after = cb; return { dispose: async () => {} } } } }\n"
             "  await plugin.setup(ctx as any)\n"
-            "  return hook\n"
+            "  return Object.assign(hook, { after })\n"
             "}\n"
             "const call = async (hook: any, tool: string, input: unknown) => {\n"
             "  try { await hook({ tool, input, sessionID: 's' }); return 'ALLOWED' } catch (e) { return 'DENIED ' + (e as Error).message }\n"
@@ -506,7 +536,17 @@ class AdapterHostTest(unittest.TestCase):
             "console.log('1 ' + await call(ok, 'shell', { command: 'ls -la' }))\n"
             "console.log('2 ' + await call(ok, 'shell', { command: 'git push --force origin feat' }))\n"
             "console.log('3 ' + await call(broken, 'shell', { command: 'ls' }))\n"
-            "console.log('4 ' + await call(broken, 'read', { path: 'README.md' }))\n",
+            "console.log('4 ' + await call(broken, 'read', { path: 'README.md' }))\n"
+            "const cd = (tool: string, rest: any) => ok.after({ tool, sessionID: 's', ...rest })\n"
+            "const tryWrite = () => call(ok, 'write', { path: 'state.json', content: 'x' })\n"
+            f"const place = {{ output: {{ cwd: '{work}/.autopilot', environment: 'local' }} }}\n"
+            "cd('cd', { status: 'error', error: {} })\n"
+            "cd('cd', { status: 'completed', result: { output: { cwd: null, environment: null } } })\n"
+            "cd('cd', { status: 'completed', result: {} })\n"
+            "cd('read', { status: 'completed', result: place })\n"
+            "console.log('5 ' + await tryWrite())\n"
+            "cd('cd', { status: 'completed', result: place })\n"
+            "console.log('6 ' + await tryWrite())\n",
             encoding="utf-8",
         )
         runner = TS_RUNNER or "bun"
@@ -517,6 +557,8 @@ class AdapterHostTest(unittest.TestCase):
         self.assertTrue(lines["2"].startswith("DENIED") and "push --force" in lines["2"], lines["2"])
         self.assertIn("[ADAPTER_ERROR]", lines["3"])
         self.assertEqual(lines["4"], "ALLOWED")
+        self.assertEqual(lines["5"], "ALLOWED")  # AUD-HAR-1028: chưa `cd` thành công → không thêm thư mục
+        self.assertIn("[EVIDENCE_HANDWRITE]", lines["6"])
 
 
 class InstallAdaptersTest(unittest.TestCase):
