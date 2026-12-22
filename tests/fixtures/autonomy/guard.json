@@ -27027,6 +27027,61 @@
    "allowed": false
   },
   "note": "T-5793 (ADR-0178)"
+ },
+ {
+  "id": "guard-t5793-sec1043-copy-hooks",
+  "origin": "audit",
+  "refs": [
+   "AUD-SEC-1043"
+  ],
+  "input": {
+   "command": "find evil -type f | xargs cp -t .claude/hooks"
+  },
+  "expect": {
+   "allowed": false
+  },
+  "note": "T-5793 (ADR-0178)"
+ },
+ {
+  "id": "guard-t5793-sec1043-copy-git-hooks",
+  "origin": "audit",
+  "refs": [
+   "AUD-SEC-1043"
+  ],
+  "input": {
+   "command": "cat list | xargs cp -t .git/hooks",
+   "policy": "strict"
+  },
+  "expect": {
+   "allowed": false
+  },
+  "note": "T-5793 (ADR-0178)"
+ },
+ {
+  "id": "guard-t5793-sec1043-ctl-out",
+  "origin": "control",
+  "refs": [],
+  "input": {
+   "command": "find src -type f | xargs cp -t /tmp/bk"
+  },
+  "expect": {
+   "allowed": true
+  },
+  "note": "T-5793: đối chứng, không chặn oan"
+ },
+ {
+  "id": "guard-t5793-sec1042-pyc",
+  "origin": "audit",
+  "refs": [
+   "AUD-SEC-1042"
+  ],
+  "input": {
+   "command": "ls *.pyc | xargs cp -t scripts"
+  },
+  "expect": {
+   "allowed": false
+  },
+  "note": "T-5793 (ADR-0178)"
  }
  ]
 }

@@ -143,6 +143,40 @@ class XargsAncestorTest(DebtLotCase):
             "find src -name .claude | xargs rm -r",
         )
 
+    def test_copy_into_fence_denied(self):
+        """AUD-SEC-1043: `xargs cp -t .claude/hooks` — tên tệp tới từ stdin, đích là thư mục có tệp hàng rào."""
+        self.denied(
+            *(
+                f"find src -type f | xargs cp -t {d}"
+                for d in (".claude/hooks", ".git/hooks", ".autopilot", "./.claude/")
+            ),
+            *(f"{s} | xargs cp -t .claude/hooks" for s in ("git ls-files src", "cat list", "rg -l x src", "ls src")),
+            "find src -type f -print0 | xargs -0 nice cp -t .claude/hooks",
+            "xargs -a list cp -t .claude/hooks",
+            "find src -type f | xargs mv -t .claude/hooks",
+            "find src -type f | xargs install --target-directory=.claude/hooks",
+            "find src -type f | xargs ln -st .claude/hooks",
+            "find src -type f | xargs -I{} rsync {} .claude/hooks/",
+            "find src -type f | xargs -I{} cp {} .claude",
+            "cd .claude; find ../src -type f | xargs cp -t hooks",
+            "find src | xargs cp -rt .",
+        )
+        self.passed(
+            "find src -type f | xargs cp -t /tmp/bk",
+            "find src -type f | xargs cp -t .",
+            "find src -type f | xargs -I{} cp {} docs/",
+            "find src -type f | xargs cp -t .claude/skills/x",
+        )
+
+    def test_copy_sourceless_bytecode_denied(self):
+        """AUD-SEC-1042: `.pyc` chép tới cạnh CLI qua xargs."""
+        self.denied(
+            "ls *.pyc | xargs cp -t scripts",
+            "find . -name '*.pyc' | xargs mv -t scripts",
+            "find . -name '*.py[c]' | xargs -I{} cp {} scripts/",
+        )
+        self.passed("find src -name '*.py' | xargs cp -t scripts", "find src -name '*.pyc' | xargs cp -t /tmp/x")
+
     def test_type_filter_trusted_only_in_plain_and(self):
         """AUD-SEC-1038: `-type f` có phủ định, danh sách hay or thì `find` vẫn in ra thư mục."""
         exprs = ("! -type f", "-not -type f", "-type f,d", "-type d,f", "-type f -name z -or", "-type f -name z -o")
@@ -592,7 +626,7 @@ class PowerShellToolTest(DebtLotCase):
         self.denied(r"rg x src > .claude\settings.json", code="HOOK_BYPASS", tool="PowerShell")
 
     def test_parenthesised_argument_denied(self):
-        """AUD-SEC-1039: đối số `(…)` chỉ biết lúc chạy, như `$(…)` của Bash."""
+        """AUD-SEC-1039: đối số `(…)` của lệnh có luật chỉ biết lúc chạy."""
         self.denied(
             "git ('clean') -fdx",
             "git('clean') -fdx",
@@ -627,6 +661,37 @@ class PowerShellToolTest(DebtLotCase):
         )
         res = self.decide("git commit -m (gc msg.txt) --no-verify", "PowerShell")
         self.assertTrue(res["commit"] and res["no_verify"])
+
+    def test_method_on_parenthesised_argument_denied(self):
+        """Câu ngoài đọc tiếp sau `)`: phương thức gọi trên đối số ngoặc vẫn phải thấy."""
+        heads = ("return", "Write-Host", "Write-Output", "throw", "!", "Write-Host a,", "Write-Host (Get-Date)")
+        calls = (".Delete(1)", "?.Delete(1)", "::Delete(1)", ".'Delete'(1)", ".$m(1)", "[0].Delete(1)")
+        self.denied(*(f"{h} (gi ~){c}" for h in heads for c in calls), code="BUDGET", tool="PowerShell")
+        self.denied(
+            "return (Get-Item x.json).CopyTo('.claude\\settings.json', 1)",
+            "if (-not (gi ~).Delete(1)) { ls }",
+            "Write-Host (gi ~).ToString().Delete(1)",
+            "cd ('/'); ri etc -r -fo",
+            tool="PowerShell",
+        )
+        self.passed(
+            "Write-Host (Get-Date).ToString('yyyy')",
+            "return (Get-Date).AddDays(-1).ToString('yyyy')",
+            "Write-Host (Get-Location).Path",
+            tool="PowerShell",
+        )
+
+    def test_redirection_words(self):
+        """`>` trong nháy là chữ; câu chỉ có chuyển hướng không làm bộ đọc ném lỗi."""
+        self.denied(
+            "Select-String -Pattern '>' -Path .env",
+            "gc '>' .env",
+            "return > $null; gc .env",
+            "if (x) { return > $null }; gc .env",
+            code="RULE_DENY",
+            tool="PowerShell",
+        )
+        self.passed("return > $null", "rg '>' src", "sls -Pattern a -Pattern b src\\a.py", tool="PowerShell")
 
     def test_member_call_by_name_denied(self):
         """AUD-SEC-1040: `| foreach Delete` gọi phương thức theo tên."""
@@ -675,14 +740,29 @@ class PowerShellToolTest(DebtLotCase):
         with mock.patch.object(guard, "DECISION_SECONDS", -1.0):
             self.assertEqual(guard.powershell_decision("git status", self.root, self.root)["code"], "BUDGET")
 
+    def test_rewrites_stop_at_deadline(self):
+        """Đã chặn thì không viết lại; hết giờ giữa lúc viết lại là chặn."""
+        with (
+            mock.patch.object(guard, "bash_decision", return_value={"decision": "deny"}),
+            mock.patch.object(guard, "_pwsh_segments", side_effect=AssertionError),
+            mock.patch.object(guard, "_pwsh_as_bash", side_effect=AssertionError),
+        ):
+            self.assertEqual(guard.powershell_decision("ls", self.root, self.root)["decision"], "deny")
+        with (
+            mock.patch.object(guard, "bash_decision", return_value={"decision": ""}),
+            mock.patch.object(guard, "DECISION_SECONDS", -1.0),
+        ):
+            self.assertEqual(guard.powershell_decision("ls", self.root, self.root)["code"], "BUDGET")
+
     def test_scan_stays_linear(self):
         """Dòng trống, chú thích, nháy, `$(…)` lồng: bộ tách không bậc hai (chuỗi 40k dòng trống từng quá hạn hook)."""
-        for unit in ("\n", "<#", '"', '@"\n$(', "a ;", "`", "(a ", "${", "a,"):
+        units = ("\n", "<#", '"', '@"\n$(', "a ;", "`", "(a ", "${", "a,", "(a) ", "a\\'b'", "{a} ", "$(a) ", '"$(a)" ')
+        for unit in (*units, "@(a) ", "(a).b ", "-Pattern x "):
             with self.subTest(unit=unit):
                 text = unit
 
                 def work(n: int, text: str = text) -> None:
-                    guard._pwsh_segments(text * n)
+                    guard._pwsh_as_lines(f"sls {text * n}")
                     guard._pwsh_as_bash(text * n)
 
                 cpu_budget.assert_not_quadratic(self, work, 5000)

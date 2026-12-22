@@ -5312,9 +5312,31 @@ def _xargs_why(cmd: str, root: str = "", cwd: Optional[str] = None) -> str:
         rest = _xargs_rest(seg[: len(seg) - len(words)], seg)
         opts = [_dequote(t) for t in seg[: len(seg) - len(rest or [])]]
         replace = any(XARGS_REPLACE_RE.fullmatch(p) or p.startswith("--rep") for p in opts)
-        if rest is not None and _xargs_bad(rest, replace, _xargs_listed(cmd, root, cwd)):
+        listed = rest is not None and _xargs_listed(cmd, root, cwd)
+        if rest is not None and (_xargs_bad(rest, replace, listed) or _xargs_into_fence(rest, replace, cmd, root, cwd)):
             return XARGS_WHY.format(clean_text(" ".join(seg))[:80])
     return ""
+
+
+def _xargs_into_fence(rest: List[str], replace: bool, cmd: str, root: str, cwd: Optional[str]) -> bool:
+    """AUD-SEC-1043: `xargs cp -t .claude/hooks` — tên tệp tới từ stdin nên đích là thư mục có tệp hàng rào thì chặn, cả
+    thư mục chứa gốc khi chép cây (`cp -rt .`); `scripts/` khi lệnh nhắc `.pyc` (AUD-SEC-1042)."""
+    plain = [_dequote(t) for t in rest]
+    i = _xargs_wraps_end(plain)
+    name = posixpath.basename(plain[i]) if i < len(plain) else ""
+    if name not in COPY_OPT_TABLES or not root:
+        return False
+    dests, pos, keys = _copy_opts(name, plain[i + 1 :])
+    placed = _commands_with_cwds(tokenize(cmd), cwd or root)
+    dirs = {d for argv, cands in placed if "xargs" in map(posixpath.basename, argv) for d in cands}
+    homes = {posixpath.dirname(p) for p in _xargs_fence_paths(root)}
+    up = {".", "..", "/"} if keys & {"r", "R", "a", "recursive", "archive"} else set[str]()
+    for t in (x for d in dests + pos[-1:] * replace for base in dirs for x in _where(d, root, base)):
+        rel = _rel_dir(t, root)
+        inside = rel in homes | up or rel.split("/")[0] in (".git", ".autopilot") or _is_fence(t, root)
+        if inside or XARGS_PYC_RE.search(cmd) and _cli_cache_fence(f"{t}/x.pyc", f"{rel}/x.pyc", root):
+            return True
+    return False
 
 
 def _xargs_rest(prefix: List[str], seg: List[str]) -> Optional[List[str]]:
@@ -5358,6 +5380,7 @@ def _xargs_bad(rest: List[str], replace: bool = False, listed: bool = False) -> 
     return bool(re.search(r"[$`]", rest[i])) or not (rm_ok or writer_ok) and _dd_full(name)
 
 
+XARGS_PYC_RE = re.compile(r"\.(?:p?y?\*|py[c?\[])", re.I)
 XARGS_NAME_RE = re.compile(r"[\w.+-]+")
 XARGS_DEST_CMDS = frozenset({"mv", "cp", "ln", "install"})
 XARGS_LIT_DEST_RE = re.compile(r"[\w./:+,=-]+")
@@ -24895,7 +24918,9 @@ PWSH_TOKEN_RE = re.compile(
     r"|\$\{[^{}\s]*\}|`.|(?:(?!\$\{)[^\s;|&(){}<>'\"`])+|.",
     re.S,
 )
-PWSH_TYPO = str.maketrans(dict.fromkeys("‘’‚‛", "'") | dict.fromkeys("“”„", '"') | dict.fromkeys("–—―", "-"))
+PWSH_TYPO = str.maketrans(
+    dict.fromkeys("‘’‚‛", "'") | dict.fromkeys("“”„", '"') | dict.fromkeys("–—―", "-") | {"\x02": "\x01"}
+)
 # Tên lệnh của PowerShell mà bash không biết: động từ chuẩn + danh từ, và alias ghi/xoá/chạy. `ts-node` thì không.
 PWSH_NATIVE_RE = re.compile(
     r"(?:add|backup|checkpoint|clear|close|complete|compress|connect|convert|copy|debug|disable|disconnect|dismount|enable"
@@ -24910,9 +24935,9 @@ PWSH_QUIET = frozenset(
     """start-sleep write-error write-warning write-verbose write-information out-null out-host clear-host invoke-pester
     update-alternatives""".split()
 )
-PWSH_SUB = "\x01"  # đối số trong ngoặc `(…)`: chỉ biết lúc chạy
+PWSH_SUB, PWSH_OUT = "\x01", "\x02"  # đối số trong ngoặc `(…)` chỉ biết lúc chạy; dấu `>` không nằm trong nháy
 PWSH_SEARCH = frozenset("select-string sls rg grep egrep fgrep ag findstr".split())
-# Lệnh có luật theo đối số (hay đọc tệp): đối số `(…)` → BUDGET như `$(…)` của Bash (AUD-SEC-1039)
+# Lệnh có luật theo đối số (hay đọc tệp): đối số `(…)` → BUDGET, cả ở chỗ giá trị (AUD-SEC-1039)
 PWSH_SUB_DENY = GATE_NAMES - frozenset("for select sort time wait read set split".split()) | frozenset(
     "get-content gc cat type format-hex fhx head tail get-item gi".split()
 )
@@ -24962,20 +24987,21 @@ def _pwsh_segments(text: str) -> List[List[str]]:
         segs.append([])
         fresh, outer = True, list[List[str]]()
         for m in PWSH_TOKEN_RE.finditer(part):
+            _tick()
             seg, quoted = segs[-1], m["here"] or m["str"]
             if m["end"] == "&" and not seg:
                 segs[-1] = ["&"]
             elif m["end"]:
                 segs.append(_pwsh_next(segs, outer, m["end"], fresh))
             elif m["note"]:
-                seg += [">"] if seg and m[0] == ">" else []
+                seg += [PWSH_OUT] if seg and m[0] == ">" else []
             else:
                 _pwsh_add(seg, _pwsh_piece(m), fresh, bool(quoted))
                 todo += _pwsh_piece(m).split("$(", 1)[1:] if quoted and "'" not in (m["q"], m[0][0]) else []
             fresh = bool(m["note"] or m["end"])
         if len(todo) > PWSH_NEST_MAX:
             return [["&("]]
-    return segs
+    return list({id(seg): seg for seg in segs}.values())  # câu ngoài đọc tiếp sau mỗi `)` là cùng một danh sách
 
 
 def _pwsh_add(seg: List[str], piece: str, fresh: bool, quoted: bool) -> None:
@@ -25000,8 +25026,10 @@ def _pwsh_next(segs: List[List[str]], outer: List[List[str]], end: str, fresh: b
 
 
 def _pwsh_late_call(seg: List[str], fresh: bool) -> bool:
-    """Trước `(`: `& (…)`, `. (…)`, hay phương thức ngoài `PWSH_PURE_RE` của một biểu thức (`(Get-Item x).Delete(`)."""
-    value = not fresh and seg[0][:1] in ("", ".", "[") and "." in seg[-1]
+    """Trước `(`: `& (…)`, `. (…)`, hay phương thức ngoài `PWSH_PURE_RE` của một biểu thức (`(Get-Item x).Delete(`,
+    `return (gi x).Delete(`)."""
+    member = seg[-2:-1] == [PWSH_SUB] and bool(re.match(r"\??(?:\.|::|\[)", seg[-1]))
+    value = not fresh and (member or seg[0][:1] in ("", ".", "[") and "." in seg[-1])
     pure = value and (PWSH_PURE_RE.fullmatch(seg[-1]) or PWSH_PURE_TYPE_RE.fullmatch(seg[-1]))
     return seg in (["&"], ["."]) or value and not pure
 
@@ -25036,7 +25064,7 @@ def _pwsh_search_paths(name: str, args: List[str]) -> List[str]:
         return [*_pwsh_paths(_grep_paths(args)), *_pwsh_paths(files)]
     pos: List[str] = []
     named: List[str] = []
-    key = ""
+    key, given = "", False
     for a in args:
         if key and a[:1] != "-":  # giá trị của cờ; `a, b` nối tiếp danh sách
             named += [a] if key == "path" else []
@@ -25045,11 +25073,11 @@ def _pwsh_search_paths(name: str, args: List[str]) -> List[str]:
             flag, _, val = a[1:].lower().partition(":")
             kind = "path" if re.match(r"path|l|ps", flag) else "pattern" if flag[:3] == "pat" else ""
             named += [a.partition(":")[2]] if kind == "path" and val else []
-            pos = ["", *pos] if kind == "pattern" else pos  # mẫu đã có tên: mọi từ vị trí là tệp
+            given = given or kind == "pattern"  # mẫu đã có tên: mọi từ vị trí là tệp
             key = kind if not val else ""
         else:
             pos.append(a)
-    skip = 1 + next((k for k, p in enumerate(pos) if p[-1:] != ","), 0)
+    skip = 0 if given else 1 + next((k for k, p in enumerate(pos) if p[-1:] != ","), 0)
     return _pwsh_paths(pos[skip:] + named)
 
 
@@ -25065,10 +25093,13 @@ def _pwsh_reads(words: List[str]) -> List[str]:
 
 def _pwsh_line(words: List[str]) -> List[str]:
     """Câu bash tương đương để guard xét; câu PowerShell có thể ghi/chạy mà không dịch được → `pwsh -Command` (BUDGET)."""
-    opaque = [shlex.join(["pwsh", "-Command", "& " + " ".join(words).replace(PWSH_SUB, "(…)")])]
-    if (">", PWSH_SUB) in zip(words, words[1:]):  # `> ('…')`: đích ghi chỉ biết lúc chạy
+    shown = " ".join(words).replace(PWSH_SUB, "(…)").replace(PWSH_OUT, ">")
+    opaque = [shlex.join(["pwsh", "-Command", "& " + shown])]
+    if (PWSH_OUT, PWSH_SUB) in zip(words, words[1:]):  # `> ('…')`: đích ghi chỉ biết lúc chạy
         return opaque
-    words = [w for k, w in enumerate(words) if ">" not in (w, words[k - 1] if k else "")]
+    words = [w for k, w in enumerate(words) if PWSH_OUT not in (w, words[k - 1] if k else "")]
+    if not words:  # `return > $null`: chuyển hướng do `_pwsh_as_bash` xét
+        return []
     name, args = _pwsh_name(words[0]), words[1:]
     if name in PWSH_RM:
         paths = _pwsh_paths(args)
@@ -25103,10 +25134,12 @@ def _pwsh_as_bash(cmd: str) -> str:
     head: List[str] = []  # hai từ đầu của câu đang đọc; `>` khi đã gặp chuyển hướng
     fresh = True
     for m in PWSH_TOKEN_RE.finditer(cmd.translate(PWSH_TYPO)):
+        _tick()
         if m["end"]:
             head = []
         elif not m["note"] and (len(head) < 2 or not fresh):
             _pwsh_add(head, _pwsh_piece(m), fresh or not head, False)
+            head[-1] = re.split(r"[\\/]", head[-1])[-1][:64]  # đủ để biết tên lệnh; từ dài không bị tách lại mỗi mẩu
         elif m[0] == ">":
             head = [">"]
         fresh = bool(m["end"] or m["note"])
@@ -25126,17 +25159,27 @@ def _pwsh_as_bash(cmd: str) -> str:
     return text
 
 
+def _pwsh_as_lines(cmd: str) -> str:
+    lines = [line for seg in _pwsh_segments(cmd) if (words := _pwsh_command(seg)) for line in _pwsh_line(words)]
+    moved = next((k for k, x in enumerate(lines) if x.startswith("cd ") and "$XT" in x), len(lines))
+    if any(x.startswith("rm ") for x in lines[moved:]):  # `cd ('/'); ri etc -r`: không biết xoá ở đâu
+        lines.append(shlex.join(["pwsh", "-Command", "& cd (…); Remove-Item"]))
+    return "\n".join(dict.fromkeys(lines))
+
+
 def powershell_decision(cmd: str, root: str, cwd: Optional[str]) -> Dict[str, object]:
     """AUD-HAR-596: lệnh của tool PowerShell đọc ba cách — nguyên văn như bash, chữ viết lại cho bash (đường dẫn `\\`,
     chuyển hướng), và các câu PowerShell dịch từng câu; cách chặt nhất thắng, cờ commit/push gộp."""
     due = DEADLINE.set(min(DEADLINE.get(), time.monotonic() + DECISION_SECONDS))  # một hạn giờ cho cả ba lần đọc
     try:
         out = bash_decision(cmd, root, cwd)
-        lines = [line for seg in _pwsh_segments(cmd) if (words := _pwsh_command(seg)) for line in _pwsh_line(words)]
-        for alt in (_pwsh_as_bash(cmd), "\n".join(dict.fromkeys(lines))):
-            if out["decision"] != "deny" and alt.strip() and alt != cmd:
+        for rewrite in (_pwsh_as_bash, _pwsh_as_lines):
+            alt = rewrite(cmd) if out["decision"] != "deny" else ""
+            if alt.strip() and alt != cmd:
                 out = _stricter_reading(out, bash_decision(alt, root, cwd))
         return out
+    except ScanTimeout:
+        return _budget_result(cmd, f"vượt hạn giờ {DECISION_SECONDS:g} s của một quyết định")
     finally:
         DEADLINE.reset(due)
 
