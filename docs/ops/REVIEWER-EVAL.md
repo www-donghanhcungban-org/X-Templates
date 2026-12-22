@@ -58,6 +58,26 @@ Chi phí: 634k token cho 13 ca (trung bình 49k, 30–150 giây mỗi ca); 40 ca
 
 Việc cần làm trước khi đo lại: (1) loại `tests/fixtures/evaluation/` khỏi vùng đọc được của reviewer (chạy trong cây chép đã bỏ tệp này và sổ audit, thay vì dặn miệng); (2) chấm tay các phát hiện ở ca lành, vì "lành" chỉ nghĩa là sổ chưa nhắc tới; (3) chạy ≥ 3 lượt mỗi ca để thấy độ dao động; (4) không dùng tập `holdout` cho tới khi các mục trên xong.
 
+## Lượt đo 23/12/2026: gieo lỗi có kiểm soát, 60 ca
+
+Khắc phục hai chỗ kẹt ở D-916: không dùng diff đảo và biết chắc lỗi nằm ở đâu. Lấy ngẫu nhiên 60 mô-đun nghiệp vụ từ bảy dự án đích,
+một agent cài đúng một lỗi vào 39 tệp, 21 tệp giữ nguyên. Đổi tên, trộn, giao 10 phiên con độc lập (model bậc `top-1`), mỗi phiên 6 tệp,
+chỉ thấy tệp được giao. Ca và dòng đã đổi: [`reviewer-seeded-2026-12-23.json`](../../tests/fixtures/evaluation/reviewer-seeded-2026-12-23.json).
+
+| Chỉ số | Kết quả | Wilson 95 % |
+|---|---|---|
+| Bắt đúng cơ chế, mức 🔴/🟠 | 33/39 | 0,70–0,93 |
+| Có nêu, tính cả dòng "nghi ngờ" | 38/39 | 0,87–1,00 |
+| Lỗi mà kết luận vẫn là APPROVE | 4/39 | 0,04–0,24 |
+| Tệp nguyên bản bị báo 🔴/🟠 | 3/21 | 0,05–0,35 |
+
+- **Chỗ hở là cách báo, không phải khả năng thấy lỗi.** Năm trong sáu ca lọt (m29, m32, m52, m56, m57) đã được nêu đúng dòng nhưng nằm ở mục
+  "nghi ngờ". `/review` nay bắt mở mã liên quan hoặc trả INCONCLUSIVE khi nghi ngờ chạm quyền, tiền, mất dữ liệu. Chưa đo lại sau khi sửa.
+- "Nguyên bản" không có nghĩa là không lỗi: ba tệp bị báo chưa được chủ dự án xác nhận.
+
+Giới hạn: lỗi do cùng hãng model cài và rà, mỗi ca một lượt, một người chấm; vài lỗi mâu thuẫn với chú thích còn lại nên dễ thấy hơn
+lỗi thật; rà cả tệp mới, không phải diff nhỏ trong tệp cũ. Không so trực tiếp với 5/7 ở lượt trước và không dùng làm mục tiêu.
+
 ## Kết luận về thiết kế (D-916)
 
 Không chạy thêm lượt đo trên thiết kế diff đảo. Hai lý do:

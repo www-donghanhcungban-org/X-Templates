@@ -6882,7 +6882,10 @@ def cmd_pr_title_check(args: argparse.Namespace) -> int:
 # Check của chính bộ máy merge, không chạy test — một mình chúng xanh không phải bằng chứng CI (AUD-HAR-058: dự án đích
 # cài `--with-github` mà chưa có CI riêng): `pr-steward` (ADR-0027) và stub `merge-gate` luôn xanh, chỉ giữ context
 # required check còn trong ruleset sống tới khi gỡ (ADR-0036 §5) — xoá tên cùng stub.
-NON_CI_CHECKS = {"merge-gate", "pr-steward"}
+# Job tiêu đề, quét secret, phụ thuộc, liên kết khung cài kèm cũng không chạy mã của PR (AUD-HAR-618). Tên lạ của đích không lọc được.
+NON_CI_CHECKS = set(
+    "merge-gate pr-steward steward title pr-title gitleaks secret-scan dep-audit links external-links protection-guard".split()
+)
 
 
 def _ci_blocker(pr: Dict[str, Any]) -> Optional[Tuple[str, List[str]]]:

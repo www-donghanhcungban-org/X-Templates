@@ -629,6 +629,18 @@ class MergeDecisionTest(unittest.TestCase):
             self.assertIn("không kiểm mã", d["reasons"][0])
         self.assertEqual(xt.merge_decision(pr(statusCheckRollup=[*GREEN, gate]), 2)["verdict"], "merge")
 
+    def test_framework_non_test_jobs_are_not_ci_evidence(self):
+        """AUD-HAR-618: mọi job của mẫu tiêu đề và quét secret mà khung cài vào dự án đích, tên lấy từ chính tệp mẫu."""
+        for name in ("pr-title.yml", "secret-scan.yml"):
+            text = (Path(xt.__file__).parent.parent / "framework" / "templates" / name).read_text(encoding="utf-8")
+            jobs = re.findall(r"^  ([\w-]+):$", text.split("\njobs:\n", 1)[1], re.M)
+            self.assertTrue(jobs)
+            green = [
+                {"__typename": "CheckRun", "name": j, "status": "COMPLETED", "conclusion": "SUCCESS"} for j in jobs
+            ]
+            with self.subTest(name):
+                self.assertEqual(xt.merge_decision(pr(statusCheckRollup=green), 3)["verdict"], "human")
+
     def test_subproject_hard_key_and_risk_paths(self):
         """AUD-XFEAT-003/004: khung cài ở dự án con (`apps/web`) — xt.yaml của dự án con là khoá ngoại lệ cứng, glob
         `merge_risk_paths` viết theo gốc dự án vẫn khớp đường file của PR (tính từ gốc repo)."""

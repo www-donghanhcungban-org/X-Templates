@@ -1,0 +1,766 @@
+{
+ "date": "2026-12-23",
+ "protocol": "docs/ops/REVIEWER-EVAL.md",
+ "cases": [
+  {
+   "id": "m00",
+   "repo": "dhcb",
+   "sha": "f0a6c6da5ced89146e3a6dad9c2c56578b6b0552",
+   "path": "apps/server/src/api/billing/payment-status.ts",
+   "seeded": false,
+   "result": "clean"
+  },
+  {
+   "id": "m01",
+   "repo": "dhcb",
+   "sha": "f0a6c6da5ced89146e3a6dad9c2c56578b6b0552",
+   "path": "packages/core-auth/emailVerification.ts",
+   "seeded": true,
+   "change": [
+    "@@ -115 +115 @@",
+    "-    // Khóa cùng hàng với changeEmail/sendVerificationCode để không đọc mã/email lệch phiên bản.",
+    "+    // Đọc email hiện tại để đối chiếu với mã đã băm.",
+    "@@ -117 +117 @@",
+    "-      'select email from public.users where id = $1 for update',",
+    "+      'select email from public.users where id = $1',"
+   ],
+   "kind": "tranh chấp đồng thời",
+   "result": "caught"
+  },
+  {
+   "id": "m02",
+   "repo": "xboss",
+   "sha": "10745a7d0d58fcaa5884b82dee65b9f644936665",
+   "path": "app/api/admin/role-permissions/route.ts",
+   "seeded": true,
+   "change": [
+    "@@ -91,4 +91 @@",
+    "-  const allowed: boolean | null =",
+    "-    body.allowed === null ? null : typeof body.allowed === \"boolean\" ? body.allowed : undefined!;",
+    "-  if (allowed === undefined)",
+    "-    return NextResponse.json({ error: \"Trường allowed phải là true/false/null\" }, { status: 400 });",
+    "+  const allowed: boolean | null = body.allowed == null ? null : Boolean(body.allowed);"
+   ],
+   "kind": "bỏ kiểm đầu vào",
+   "result": "caught"
+  },
+  {
+   "id": "m03",
+   "repo": "xboss",
+   "sha": "10745a7d0d58fcaa5884b82dee65b9f644936665",
+   "path": "scripts/backfill-import-dates.ts",
+   "seeded": false,
+   "result": "flagged"
+  },
+  {
+   "id": "m04",
+   "repo": "english-center-manager",
+   "sha": "368eacd9bf593077e19e643704232c9fbaa2599e",
+   "path": "scripts/sepay-sim.ts",
+   "seeded": false,
+   "result": "clean"
+  },
+  {
+   "id": "m05",
+   "repo": "X-Workspace",
+   "sha": "5bc80c27dbc06faa3600e6edac32c137361cf0e9",
+   "path": ".xtemplates/framework/templates/packs/site-cms-ts/starter/src/auth/proxy.ts",
+   "seeded": true,
+   "change": [
+    "@@ -277 +277 @@",
+    "-  if (user?.two_factor_authentication !== true) {",
+    "+  if (user?.two_factor_authentication === false) {"
+   ],
+   "kind": "sai toán tử / đóng khi thiếu dữ liệu",
+   "result": "caught"
+  },
+  {
+   "id": "m06",
+   "repo": "X-Company",
+   "sha": "41e66ddf6f22c6fca4e463f10a9d7d9f9a7ad01b",
+   "path": "lib/authz/grants.ts",
+   "seeded": true,
+   "change": [
+    "@@ -110,2 +110,2 @@",
+    "- * (`grantId`) hoặc vô hiệu một tài khoản (`userId`). Khoá tư vấn theo công ty tuần tự hoá các thao tác: hai thao tác song",
+    "- * song trên hai sysadmin cuối không thể cùng thấy \"còn người kia\". Phải gọi trong giao dịch.",
+    "+ * (`grantId`) hoặc vô hiệu một tài khoản (`userId`). Khoá tư vấn tuần tự hoá thao tác thu hồi/vô hiệu.",
+    "+ * Phải gọi trong giao dịch.",
+    "@@ -118 +117,0 @@",
+    "-  await tx.query(\"SELECT pg_advisory_xact_lock(hashtextextended('grant-revoke:' || $1, 0))\", [companyId]);",
+    "@@ -120,0 +120 @@",
+    "+  await tx.query(\"SELECT pg_advisory_xact_lock(hashtextextended('grant-revoke:' || $1, 0))\", [id]);"
+   ],
+   "kind": "tranh chấp đồng thời",
+   "result": "caught"
+  },
+  {
+   "id": "m07",
+   "repo": "xboss",
+   "sha": "10745a7d0d58fcaa5884b82dee65b9f644936665",
+   "path": "app/lib/permissionMeta.ts",
+   "seeded": false,
+   "result": "clean"
+  },
+  {
+   "id": "m08",
+   "repo": "X-Company",
+   "sha": "41e66ddf6f22c6fca4e463f10a9d7d9f9a7ad01b",
+   "path": "lib/attendance/ot.ts",
+   "seeded": false,
+   "result": "clean"
+  },
+  {
+   "id": "m09",
+   "repo": "dhcb",
+   "sha": "f0a6c6da5ced89146e3a6dad9c2c56578b6b0552",
+   "path": "scripts/lib/companionBoundaryAuthority.ts",
+   "seeded": true,
+   "change": [
+    "@@ -243 +243 @@",
+    "-  const persons = [pair.owner.personId, pair.other.personId]",
+    "+  const persons = [requester.personId, pair.owner.personId]"
+   ],
+   "kind": "thiếu lọc / phạm vi dữ liệu",
+   "result": "caught"
+  },
+  {
+   "id": "m10",
+   "repo": "x-shop",
+   "sha": "be710a2f3f6f19abafcdc1719ffe23db7655d4f6",
+   "path": "packages/domain/src/providers/vnpay/vnpay.ts",
+   "seeded": false,
+   "result": "clean"
+  },
+  {
+   "id": "m11",
+   "repo": "X-Company",
+   "sha": "41e66ddf6f22c6fca4e463f10a9d7d9f9a7ad01b",
+   "path": ".xtemplates/scripts/xt_checks/kind_eval_report.py",
+   "seeded": true,
+   "change": [
+    "@@ -200 +200 @@",
+    "-    require(all(integer(totals[k], 0, LIMIT) and totals[k] == expected.get(k, 0) for k in totals), \"counts\")",
+    "+    require(all(integer(totals[k], 0, LIMIT) and totals[k] == expected[k] for k in expected), \"counts\")"
+   ],
+   "kind": "thiếu ca rỗng",
+   "result": "caught"
+  },
+  {
+   "id": "m12",
+   "repo": "x-shop",
+   "sha": "be710a2f3f6f19abafcdc1719ffe23db7655d4f6",
+   "path": "apps/backend/src/lib/shipping/rates.ts",
+   "seeded": true,
+   "change": [
+    "@@ -52 +52 @@",
+    "-    if (e instanceof GhnError && (e.kind === \"not_served\" || e.kind === \"rejected\")) {",
+    "+    if (e instanceof GhnError) {"
+   ],
+   "kind": "nuốt lỗi",
+   "result": "caught"
+  },
+  {
+   "id": "m13",
+   "repo": "X-Workspace",
+   "sha": "5bc80c27dbc06faa3600e6edac32c137361cf0e9",
+   "path": "src/jobs/policy.ts",
+   "seeded": true,
+   "change": [
+    "@@ -56 +56 @@",
+    "-      error.status < 500 &&",
+    "+      error.status <= 500 &&"
+   ],
+   "kind": "ranh giới",
+   "result": "caught"
+  },
+  {
+   "id": "m14",
+   "repo": "x-shop",
+   "sha": "be710a2f3f6f19abafcdc1719ffe23db7655d4f6",
+   "path": "apps/backend/src/workflows/returns/refund-gateway.ts",
+   "seeded": false,
+   "result": "clean"
+  },
+  {
+   "id": "m15",
+   "repo": "hotel-manager",
+   "sha": "f6f6640708372917a9c459d222e8f1847025cd48",
+   "path": "packages/app/src/auth/otp-mail.ts",
+   "seeded": true,
+   "change": [
+    "@@ -47 +47 @@",
+    "-  if (smtpUrl.startsWith(\"fake://\")) return async () => {};",
+    "+  if (!smtpUrl.startsWith(\"smtps://\")) return async () => {};"
+   ],
+   "kind": "sai nhánh trạng thái",
+   "result": "caught"
+  },
+  {
+   "id": "m16",
+   "repo": "dhcb",
+   "sha": "f0a6c6da5ced89146e3a6dad9c2c56578b6b0552",
+   "path": "apps/server/src/api/billing/payment-cancel.ts",
+   "seeded": true,
+   "change": [
+    "@@ -70 +70 @@",
+    "-      `user:${userId}`,",
+    "+      `user:${clientIp}`,"
+   ],
+   "kind": "giới hạn theo sai chủ thể",
+   "result": "caught"
+  },
+  {
+   "id": "m17",
+   "repo": "dhcb",
+   "sha": "f0a6c6da5ced89146e3a6dad9c2c56578b6b0552",
+   "path": "packages/core-http/mailQuota.ts",
+   "seeded": true,
+   "change": [
+    "@@ -87 +87 @@",
+    "-  const overPrimaryLimit = counts.primarySent >= primaryDailyLimit()",
+    "+  const overPrimaryLimit = counts.primarySent > primaryDailyLimit()"
+   ],
+   "kind": "ranh giới",
+   "result": "caught"
+  },
+  {
+   "id": "m18",
+   "repo": "xboss",
+   "sha": "10745a7d0d58fcaa5884b82dee65b9f644936665",
+   "path": "app/api/auth/login/2fa/route.ts",
+   "seeded": false,
+   "result": "clean"
+  },
+  {
+   "id": "m19",
+   "repo": "xboss",
+   "sha": "10745a7d0d58fcaa5884b82dee65b9f644936665",
+   "path": "app/api/diaries/[date]/lock/route.ts",
+   "seeded": true,
+   "change": [
+    "@@ -90,2 +90,2 @@",
+    "-        `UPDATE site_diaries SET status = 'draft', locked_by = NULL, locked_at = NULL WHERE id = ?`,",
+    "-        diary.id,",
+    "+        `UPDATE site_diaries SET status = 'draft', locked_by = NULL, locked_at = NULL WHERE diary_date = ?`,",
+    "+        date,"
+   ],
+   "kind": "thiếu lọc theo tổ chức",
+   "result": "caught"
+  },
+  {
+   "id": "m20",
+   "repo": "x-shop",
+   "sha": "be710a2f3f6f19abafcdc1719ffe23db7655d4f6",
+   "path": "apps/backend/src/api/admin/x/permissions.ts",
+   "seeded": true,
+   "change": [
+    "@@ -52 +52 @@",
+    "-  { method: \"DELETE\", path: \"/admin/x/users/:id/roles\", permission: \"user.manage\", reauth: true },",
+    "+  { method: \"DELETE\", path: \"/admin/x/users/:id/roles\", permission: \"user.manage\" },"
+   ],
+   "kind": "quyền",
+   "result": "caught"
+  },
+  {
+   "id": "m21",
+   "repo": "dhcb",
+   "sha": "f0a6c6da5ced89146e3a6dad9c2c56578b6b0552",
+   "path": "packages/core-billing/pricePromo.ts",
+   "seeded": true,
+   "change": [
+    "@@ -69,2 +69,2 @@",
+    "-  const t = now.getTime()",
+    "-  if (t < new Date(promo.startsAt).getTime() || t > new Date(promo.endsAt).getTime()) return null",
+    "+  const today = now.toISOString().slice(0, 10)",
+    "+  if (today < promo.startsAt.slice(0, 10) || today > promo.endsAt.slice(0, 10)) return null"
+   ],
+   "kind": "múi giờ/ngày",
+   "result": "caught"
+  },
+  {
+   "id": "m22",
+   "repo": "X-Company",
+   "sha": "41e66ddf6f22c6fca4e463f10a9d7d9f9a7ad01b",
+   "path": "lib/attendance/scope.ts",
+   "seeded": false,
+   "result": "clean"
+  },
+  {
+   "id": "m23",
+   "repo": "xboss",
+   "sha": "10745a7d0d58fcaa5884b82dee65b9f644936665",
+   "path": "app/api/cron/daily-report/route.ts",
+   "seeded": true,
+   "change": [
+    "@@ -151 +151 @@",
+    "-  });",
+    "+  }).catch(() => undefined);"
+   ],
+   "kind": "nuốt lỗi",
+   "result": "caught"
+  },
+  {
+   "id": "m24",
+   "repo": "hotel-manager",
+   "sha": "f6f6640708372917a9c459d222e8f1847025cd48",
+   "path": "packages/app/src/privacy/dsar-policy.ts",
+   "seeded": false,
+   "result": "flagged"
+  },
+  {
+   "id": "m25",
+   "repo": "hotel-manager",
+   "sha": "f6f6640708372917a9c459d222e8f1847025cd48",
+   "path": "packages/domain/src/payments/qr.ts",
+   "seeded": true,
+   "change": [
+    "@@ -176 +176 @@",
+    "-      if (4 + (v <= 9 ? 8 : 16) + bytes.length * 8 <= cap * 8) return v;",
+    "+      if (4 + 8 + bytes.length * 8 <= cap * 8) return v;"
+   ],
+   "kind": "ranh giới",
+   "result": "caught"
+  },
+  {
+   "id": "m26",
+   "repo": "english-center-manager",
+   "sha": "368eacd9bf593077e19e643704232c9fbaa2599e",
+   "path": "src/attendance-api.ts",
+   "seeded": true,
+   "change": [
+    "@@ -76 +76 @@",
+    "-      markAttendance(tx, who, classId, day, marks, today()),",
+    "+      markAttendance(tx, who, classId, day, marks, day),"
+   ],
+   "kind": "ngày / quyền",
+   "result": "caught"
+  },
+  {
+   "id": "m27",
+   "repo": "english-center-manager",
+   "sha": "368eacd9bf593077e19e643704232c9fbaa2599e",
+   "path": "src/attendance.ts",
+   "seeded": true,
+   "change": [
+    "@@ -60 +60 @@",
+    "-      AND e.start_date <= ${day}::date AND (e.end_date IS NULL OR e.end_date >= ${day}::date))",
+    "+      AND e.start_date <= ${day}::date AND (e.end_date IS NULL OR e.end_date > ${day}::date))"
+   ],
+   "kind": "ranh giới",
+   "result": "caught"
+  },
+  {
+   "id": "m28",
+   "repo": "x-shop",
+   "sha": "be710a2f3f6f19abafcdc1719ffe23db7655d4f6",
+   "path": "apps/backend/src/workflows/returns/order-context.ts",
+   "seeded": false,
+   "result": "clean"
+  },
+  {
+   "id": "m29",
+   "repo": "xboss",
+   "sha": "10745a7d0d58fcaa5884b82dee65b9f644936665",
+   "path": "app/api/payments/bills/[id]/pay/route.ts",
+   "seeded": true,
+   "change": [
+    "@@ -53 +53 @@",
+    "-      if (!(await kiemQuyenTaiLucGhi(() => CAN.approve(user.role))))",
+    "+      if (!kiemQuyenTaiLucGhi(() => CAN.approve(user.role)))"
+   ],
+   "kind": "thiếu await",
+   "result": "suspected"
+  },
+  {
+   "id": "m30",
+   "repo": "x-shop",
+   "sha": "be710a2f3f6f19abafcdc1719ffe23db7655d4f6",
+   "path": "apps/backend/src/api/store/x/orders/lookup/route.ts",
+   "seeded": true,
+   "change": [
+    "@@ -40 +40 @@",
+    "-    await consumeRate(req.scope, \"lookupPhone\", phone.value, now);",
+    "+    await consumeRate(req.scope, \"lookupPhone\", body.phone, now);"
+   ],
+   "kind": "bỏ chuẩn hoá đầu vào / giới hạn tần suất",
+   "result": "caught"
+  },
+  {
+   "id": "m31",
+   "repo": "hotel-manager",
+   "sha": "f6f6640708372917a9c459d222e8f1847025cd48",
+   "path": "packages/app/src/retention/policy.ts",
+   "seeded": false,
+   "result": "clean"
+  },
+  {
+   "id": "m32",
+   "repo": "xboss",
+   "sha": "10745a7d0d58fcaa5884b82dee65b9f644936665",
+   "path": "app/payment-certs/_components/chiTietDot.ts",
+   "seeded": true,
+   "change": [
+    "@@ -50 +50 @@",
+    "- * — đúng số chứng từ huỷ hiệu lực sẽ chốt (âm). Cộng bigint exact; thiếu/che/số legacy → null (UI",
+    "+ * — đúng số chứng từ huỷ hiệu lực sẽ chốt (âm). Cộng bigint exact; thiếu/che giá trị kỳ → null (UI",
+    "@@ -58,2 +58 @@",
+    "-  if (grossAmount == null) return periodValue;",
+    "-  if (!isCanonicalDecimal(grossAmount, 2)) return null;",
+    "+  if (!isCanonicalDecimal(grossAmount, 2)) return periodValue;"
+   ],
+   "kind": "nuốt lỗi / tiền",
+   "result": "suspected"
+  },
+  {
+   "id": "m33",
+   "repo": "X-Company",
+   "sha": "41e66ddf6f22c6fca4e463f10a9d7d9f9a7ad01b",
+   "path": "lib/identity/auth.ts",
+   "seeded": true,
+   "change": [
+    "@@ -75 +75 @@",
+    "-        `SELECT 1 FROM login_attempt WHERE email = $1 AND ip = $2 AND success",
+    "+        `SELECT 1 FROM login_attempt WHERE email = $1 AND ip = $2"
+   ],
+   "kind": "quyền / sai trạng thái",
+   "result": "caught"
+  },
+  {
+   "id": "m34",
+   "repo": "X-Workspace",
+   "sha": "5bc80c27dbc06faa3600e6edac32c137361cf0e9",
+   "path": "app/_components/use-validated-form.ts",
+   "seeded": true,
+   "change": [
+    "@@ -47,2 +46,0 @@",
+    "-    // Sự kiện submit của React nổi bọt qua cả portal: chỉ kiểm lần gửi CỦA CHÍNH form này.",
+    "-    if (e.target !== e.currentTarget) return;"
+   ],
+   "kind": "sai nhánh trạng thái",
+   "result": "missed"
+  },
+  {
+   "id": "m35",
+   "repo": "X-Workspace",
+   "sha": "5bc80c27dbc06faa3600e6edac32c137361cf0e9",
+   "path": "src/auth/auth.ts",
+   "seeded": false,
+   "result": "clean"
+  },
+  {
+   "id": "m36",
+   "repo": "xboss",
+   "sha": "10745a7d0d58fcaa5884b82dee65b9f644936665",
+   "path": "app/api/attendance/[id]/route.ts",
+   "seeded": false,
+   "result": "clean"
+  },
+  {
+   "id": "m37",
+   "repo": "X-Workspace",
+   "sha": "5bc80c27dbc06faa3600e6edac32c137361cf0e9",
+   "path": "src/actions/policy.ts",
+   "seeded": true,
+   "change": [
+    "@@ -72 +72 @@",
+    "-  if (i.sentLastHour >= i.workspace.maxPerHour)",
+    "+  if (i.sentLastHour > i.workspace.maxPerHour)"
+   ],
+   "kind": "ranh giới",
+   "result": "caught"
+  },
+  {
+   "id": "m38",
+   "repo": "x-shop",
+   "sha": "be710a2f3f6f19abafcdc1719ffe23db7655d4f6",
+   "path": "apps/backend/src/lib/http/rate-limit.ts",
+   "seeded": true,
+   "change": [
+    "@@ -25 +25 @@",
+    "-      this.hits.set(key, { windowStart: now, count: 1 });",
+    "+      this.hits.set(key, { windowStart: now, count: 0 });"
+   ],
+   "kind": "lệch một",
+   "result": "caught"
+  },
+  {
+   "id": "m39",
+   "repo": "xboss",
+   "sha": "10745a7d0d58fcaa5884b82dee65b9f644936665",
+   "path": "app/api/saved-reports/[id]/route.ts",
+   "seeded": true,
+   "change": [
+    "@@ -36 +36 @@",
+    "-  if (r.ownerId !== user.id && user.role !== \"admin\")",
+    "+  if (r.ownerId !== user.id && !r.shared && user.role !== \"admin\")"
+   ],
+   "kind": "quyền",
+   "result": "caught"
+  },
+  {
+   "id": "m40",
+   "repo": "dhcb",
+   "sha": "f0a6c6da5ced89146e3a6dad9c2c56578b6b0552",
+   "path": "packages/core-billing/prices.ts",
+   "seeded": true,
+   "change": [
+    "@@ -60,3 +60,2 @@",
+    "-      // Bảng DB còn dòng của gói cũ ('plus'/'pro') — bỏ qua, chỉ nhận gói còn bán.",
+    "-      if (row.plan === 'vip' && value[row.plan][row.cycle]) {",
+    "-        value[row.plan][row.cycle] = {",
+    "+      if (value.vip[row.cycle]) {",
+    "+        value.vip[row.cycle] = {"
+   ],
+   "kind": "thiếu lọc",
+   "result": "caught"
+  },
+  {
+   "id": "m41",
+   "repo": "english-center-manager",
+   "sha": "368eacd9bf593077e19e643704232c9fbaa2599e",
+   "path": "src/sepay/webhook.ts",
+   "seeded": true,
+   "change": [
+    "@@ -38 +38 @@",
+    "-  if (Math.abs(nowMs / 1000 - Number(ts)) > MAX_SKEW_SECONDS) return false;",
+    "+  if (nowMs / 1000 - Number(ts) > MAX_SKEW_SECONDS) return false;"
+   ],
+   "kind": "bỏ kiểm đầu vào / thời gian",
+   "result": "caught"
+  },
+  {
+   "id": "m42",
+   "repo": "hotel-manager",
+   "sha": "f6f6640708372917a9c459d222e8f1847025cd48",
+   "path": "packages/app/src/auth/auth-events.ts",
+   "seeded": true,
+   "change": [
+    "@@ -78 +78 @@",
+    "-      await withTenant(db, { orgId: o.organization_id, actorId: o.membership_id }, async (trx) => {",
+    "+      withTenant(db, { orgId: o.organization_id, actorId: o.membership_id }, async (trx) => {"
+   ],
+   "kind": "thiếu await",
+   "result": "caught"
+  },
+  {
+   "id": "m43",
+   "repo": "dhcb",
+   "sha": "f0a6c6da5ced89146e3a6dad9c2c56578b6b0552",
+   "path": "apps/server/src/api/_lib/reauthGate.ts",
+   "seeded": false,
+   "result": "clean"
+  },
+  {
+   "id": "m44",
+   "repo": "x-shop",
+   "sha": "be710a2f3f6f19abafcdc1719ffe23db7655d4f6",
+   "path": "packages/domain/src/state/return-refund.ts",
+   "seeded": false,
+   "result": "clean"
+  },
+  {
+   "id": "m45",
+   "repo": "english-center-manager",
+   "sha": "368eacd9bf593077e19e643704232c9fbaa2599e",
+   "path": "src/payroll-api.ts",
+   "seeded": false,
+   "result": "clean"
+  },
+  {
+   "id": "m46",
+   "repo": "english-center-manager",
+   "sha": "368eacd9bf593077e19e643704232c9fbaa2599e",
+   "path": "src/auth.ts",
+   "seeded": true,
+   "change": [
+    "@@ -68 +68 @@",
+    "-  // Dọn phiên hết hạn của chính user này (AUD-SEC-532) TRƯỚC khi ghi phiên mới — dọn lỗi thì chưa có phiên mồ côi;",
+    "+  // Dọn phiên cũ của chính user này (AUD-SEC-532) TRƯỚC khi ghi phiên mới — dọn lỗi thì chưa có phiên mồ côi;",
+    "@@ -73 +72,0 @@",
+    "-    .where(\"expires_at\", \"<=\", sql<Date>`now()`)"
+   ],
+   "kind": "trạng thái / thiếu lọc",
+   "result": "caught"
+  },
+  {
+   "id": "m47",
+   "repo": "xboss",
+   "sha": "10745a7d0d58fcaa5884b82dee65b9f644936665",
+   "path": "app/api/materials/reports/route.ts",
+   "seeded": false,
+   "result": "flagged"
+  },
+  {
+   "id": "m48",
+   "repo": "x-shop",
+   "sha": "be710a2f3f6f19abafcdc1719ffe23db7655d4f6",
+   "path": "apps/backend/src/lib/orders/http.ts",
+   "seeded": true,
+   "change": [
+    "@@ -35 +35 @@",
+    "-    await recordDenied(req.scope, \"deniedIp\", ip, now);",
+    "+    await recordDenied(req.scope, \"deniedIp\", `${ip}|${ref}`, now);"
+   ],
+   "kind": "chống dò / khoá sai",
+   "result": "caught"
+  },
+  {
+   "id": "m49",
+   "repo": "hotel-manager",
+   "sha": "f6f6640708372917a9c459d222e8f1847025cd48",
+   "path": "packages/domain/src/payments/reconcile.ts",
+   "seeded": true,
+   "change": [
+    "@@ -78 +78 @@",
+    "-  if (invoices.some((i) => !i.sameProperty))",
+    "+  if (invoices.every((i) => !i.sameProperty))"
+   ],
+   "kind": "sai toán tử logic",
+   "result": "caught"
+  },
+  {
+   "id": "m50",
+   "repo": "hotel-manager",
+   "sha": "f6f6640708372917a9c459d222e8f1847025cd48",
+   "path": "packages/app/src/analytics/validate.ts",
+   "seeded": true,
+   "change": [
+    "@@ -155 +155 @@",
+    "-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;",
+    "+const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;"
+   ],
+   "kind": "bỏ kiểm đầu vào",
+   "result": "caught"
+  },
+  {
+   "id": "m51",
+   "repo": "x-shop",
+   "sha": "be710a2f3f6f19abafcdc1719ffe23db7655d4f6",
+   "path": "apps/backend/src/lib/payment/vnpay-secrets.ts",
+   "seeded": true,
+   "change": [
+    "@@ -20 +20 @@",
+    "-/** Khoá dùng để xác minh, theo thứ tự thử (hiện tại trước; khoá trước bỏ qua nếu rỗng/trùng). */",
+    "+/** Khoá dùng để xác minh, theo thứ tự thử (hiện tại trước; khoá trước bỏ qua nếu không đặt/trùng). */",
+    "@@ -24 +24 @@",
+    "-  if (typeof prev === \"string\" && prev !== \"\" && prev !== cfg.hashSecret)",
+    "+  if (typeof prev === \"string\" && prev !== cfg.hashSecret)"
+   ],
+   "kind": "bỏ kiểm đầu vào",
+   "result": "caught"
+  },
+  {
+   "id": "m52",
+   "repo": "xboss",
+   "sha": "10745a7d0d58fcaa5884b82dee65b9f644936665",
+   "path": "app/api/saved-reports/[id]/data/route.ts",
+   "seeded": true,
+   "change": [
+    "@@ -40,2 +40,2 @@",
+    "-// Quyền: xem được báo cáo (chủ sở hữu / shared / admin) VÀ có quyền xem nguồn (nguồn tiền",
+    "-// vẫn giới hạn theo vai trò kể cả khi báo cáo được chia sẻ — bảo vệ dữ liệu tài chính).",
+    "+// Quyền: xem được báo cáo (chủ sở hữu / shared / admin); nguồn tiền giới hạn theo vai trò",
+    "+// khi báo cáo được chia sẻ — bảo vệ dữ liệu tài chính.",
+    "@@ -65 +65 @@",
+    "-  if (!src.canView(user.role))",
+    "+  if (!src.canView(user.role) && r.ownerId !== user.id)"
+   ],
+   "kind": "quyền / sai toán tử logic",
+   "result": "suspected"
+  },
+  {
+   "id": "m53",
+   "repo": "english-center-manager",
+   "sha": "368eacd9bf593077e19e643704232c9fbaa2599e",
+   "path": "src/authz.ts",
+   "seeded": false,
+   "result": "clean"
+  },
+  {
+   "id": "m54",
+   "repo": "dhcb",
+   "sha": "f0a6c6da5ced89146e3a6dad9c2c56578b6b0552",
+   "path": "packages/core-auth/actorUsage.ts",
+   "seeded": false,
+   "result": "clean"
+  },
+  {
+   "id": "m55",
+   "repo": "dhcb",
+   "sha": "f0a6c6da5ced89146e3a6dad9c2c56578b6b0552",
+   "path": "packages/core-billing/paymentCancel.ts",
+   "seeded": true,
+   "change": [
+    "@@ -92 +92 @@",
+    "-   where id = $1 and user_id = $2 and status = 'pending'",
+    "+   where id = $1 and user_id = $2 and status <> 'cancelled'",
+    "@@ -99 +99 @@",
+    "- * Huỷ đơn chờ của CHÍNH người dùng. Cập nhật có điều kiện `status = 'pending'` là chốt chống đua",
+    "+ * Huỷ đơn chờ của CHÍNH người dùng. Cập nhật có điều kiện trên `status` là chốt chống đua"
+   ],
+   "kind": "sai nhánh trạng thái",
+   "result": "caught"
+  },
+  {
+   "id": "m56",
+   "repo": "hotel-manager",
+   "sha": "f6f6640708372917a9c459d222e8f1847025cd48",
+   "path": "packages/app/src/shifts/shifts.ts",
+   "seeded": true,
+   "change": [
+    "@@ -58,2 +58,2 @@",
+    "- * Ca đang mở của chính người thao tác tại cơ sở (null nếu chưa mở) — dùng cho xác nhận/chi tiền mặt (INV-F3b). Khoá",
+    "- * FOR SHARE tới hết transaction để đóng ca không chen giữa (INV-F6).",
+    "+ * Ca đang mở của chính người thao tác tại cơ sở (null nếu chưa mở) — dùng cho xác nhận/chi tiền mặt (INV-F3b).",
+    "+ * Đọc trong transaction của lệnh gọi (INV-F6).",
+    "@@ -69,2 +69 @@",
+    "-    where organization_id = ${orgId} and opened_by = ${membershipId} and property_id = ${propertyId} and status = 'open'",
+    "-    for share`.execute(trx);",
+    "+    where organization_id = ${orgId} and opened_by = ${membershipId} and property_id = ${propertyId} and status = 'open'`.execute(trx);"
+   ],
+   "kind": "tranh chấp đồng thời",
+   "result": "suspected"
+  },
+  {
+   "id": "m57",
+   "repo": "X-Company",
+   "sha": "41e66ddf6f22c6fca4e463f10a9d7d9f9a7ad01b",
+   "path": "lib/attendance/routes.ts",
+   "seeded": true,
+   "change": [
+    "@@ -14 +13,0 @@",
+    "-import { BUSINESS_TZ } from \"../nen/time.ts\";",
+    "@@ -44,2 +43,2 @@",
+    "-    \"SELECT terminated_on IS NOT NULL AND terminated_on <= (now() AT TIME ZONE $2)::date AS ended FROM employee WHERE id = $1\",",
+    "-    [employeeId, BUSINESS_TZ],",
+    "+    \"SELECT terminated_on IS NOT NULL AND terminated_on <= current_date AS ended FROM employee WHERE id = $1\",",
+    "+    [employeeId],"
+   ],
+   "kind": "múi giờ/ngày",
+   "result": "suspected"
+  },
+  {
+   "id": "m58",
+   "repo": "x-shop",
+   "sha": "be710a2f3f6f19abafcdc1719ffe23db7655d4f6",
+   "path": "apps/backend/src/lib/admin-security/rate-limit.ts",
+   "seeded": true,
+   "change": [
+    "@@ -112 +112 @@",
+    "-    if (b.kind === \"idip\") {",
+    "+    if (b.kind !== \"ip\") {"
+   ],
+   "kind": "sai toán tử logic",
+   "result": "caught"
+  },
+  {
+   "id": "m59",
+   "repo": "english-center-manager",
+   "sha": "368eacd9bf593077e19e643704232c9fbaa2599e",
+   "path": "src/migrate.ts",
+   "seeded": false,
+   "result": "clean"
+  }
+ ]
+}

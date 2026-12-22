@@ -3276,3 +3276,10 @@
 - Chọn: Một bảng cho mọi ngành và một mẫu lời giao cho phiên con có sẵn, gọi đúng một lượt
 - Lý do (tiêu chí chất lượng cuối): Chủ khung yêu cầu ngày 2026-12-23: agent độc lập chọn gu, design_first để người đánh giá chọn, nhiều ngành hơn, ít mã, ít review. Phương án 3 đổi model-tiers.json nên phải chạy lại eval reviewer có tính phí. Hiệu quả chưa đo, thử 12 đề trần 100 USD (ADR-0179)
 - Đường lùi: Gỡ bước ba hướng ở /ui-design và mẫu DESIGN-JUDGE, giữ bảng ngành làm tham khảo
+
+### D-931 · 2026-12-22T19:37:08+00:00 · Reviewer nêu đúng lỗi nhưng xếp vào 'nghi ngờ' rồi APPROVE thì xử lý thế nào?
+
+- Phương án: (1) Bắt mở mã liên quan khi nghi ngờ chạm quyền, tiền, mất dữ liệu; không kết luận được thì INCONCLUSIVE · (2) Cho mọi nghi ngờ chặn merge · (3) Giữ nguyên
+- Chọn: Bắt mở mã liên quan khi nghi ngờ chạm quyền, tiền, mất dữ liệu; không kết luận được thì INCONCLUSIVE
+- Lý do (tiêu chí chất lượng cuối): Đo 39 lỗi gieo trên mã dự án thật: bắt 33, năm lỗi nữa chỉ nằm ở dòng nghi ngờ. Phương án 2 làm tăng báo nhầm (hiện 3/21). Chưa đo lại sau khi sửa
+- Đường lùi: Bỏ câu ngoại lệ ở mục Cách báo của /review
