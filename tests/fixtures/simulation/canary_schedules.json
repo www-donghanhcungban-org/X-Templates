@@ -673,7 +673,7 @@
       ]
     },
     {
-      "name": "crash_after_shift_leaks",
+      "name": "crash_after_shift_recovers",
       "origin": "r1b",
       "events": [
         "crash:shift",
@@ -688,9 +688,6 @@
         "refused",
         "refused",
         "rolled_back"
-      ],
-      "violations": [
-        "traffic_leak@rollback"
       ]
     },
     {
@@ -905,11 +902,6 @@
       "summary": "Giao ước số đo (SPEC-l4-canary §2.4) không có control cùng cửa sổ: `canary_metrics_E` chỉ in số của bản thử; JSON có thêm khoá `control` bị coi là sai hình → `unknown_metrics` → quay lui. Số mẫu tối thiểu chỉ áp cho bản thử, không có cho control."
     },
     {
-      "id": "G4",
-      "owner": "PLAN-l4-canary",
-      "summary": "Crash sau khi `canary_shift_E` đã chuyển lưu lượng nhưng trước khi `canary_run` ghi sổ: sổ chỉ có dấu `unknown`, không có ý định canary. `deploy rollback` sau đó đi đường thường (không `XT_DEPLOY_MODE=canary`), adapter theo đúng chữ giao ước không đưa phần bản mới về 0 → sổ ghi bản cũ phục vụ nhưng bản mới vẫn nhận lưu lượng (vi phạm `traffic_leak`, kịch bản `crash_after_shift_leaks`)."
-    },
-    {
       "id": "G5",
       "owner": "PLAN-l4-canary",
       "summary": "Giao ước adapter không có operation ID hay khoá idempotent: retry chỉ được hoà giải qua dấu `unknown` + `deploy rollback`. Gọi `deploy rollback` lần hai sau khi lùi canary đạt là một lần lùi mới về `previous` (R2: về Z), không phải no-op (kịch bản `t5292_r2_then_second_rollback`)."
@@ -946,9 +938,7 @@
         "shift:10": 438,
         "shift:100": 14
       },
-      "violations": {
-        "traffic_leak": 21
-      }
+      "violations": {}
     },
     "random": {
       "steps": 3840,
@@ -967,9 +957,9 @@
         "gate=rolled_back:unknown_metrics": 2,
         "gate=wait": 93,
         "halt=crash": 8,
-        "halt=halt_failed": 9,
+        "halt=halt_failed": 10,
         "halt=halted": 34,
-        "halt=refused": 134,
+        "halt=refused": 133,
         "lost": 87,
         "metrics": 883,
         "retune": 81,
@@ -991,9 +981,7 @@
         "shift:10": 169,
         "shift:100": 7
       },
-      "violations": {
-        "traffic_leak": 1
-      }
+      "violations": {}
     }
   }
 }

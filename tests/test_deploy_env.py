@@ -3,6 +3,8 @@ khởi động đặt ngoài checkout không chạy, biến thường (PATH, HOM
 
 from __future__ import annotations
 
+import contextlib
+import io
 import os
 import sys
 import tempfile
@@ -13,6 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import xt
+import xt_deploy
 
 DIGEST = "d" * 64
 STARTUP = (
@@ -46,6 +49,39 @@ STARTUP = (
     "GCONV_PATH",
     "HOSTALIASES",
     "RUBYGEMS_GEMDEPS",
+    # AUD-HAR-479: biến khiến công cụ chạy lệnh hoặc nạp mã/thư viện do phiên chỉ định
+    "SSH_ASKPASS",
+    "SSH_ASKPASS_REQUIRE",
+    "SUDO_ASKPASS",
+    "RSYNC_RSH",
+    "LESSOPEN",
+    "LESSCLOSE",
+    "ZDOTDIR",
+    "GNUMAKEFLAGS",
+    "OPENSSL_CONF",
+    "OPENSSL_CONF_INCLUDE",
+    "OPENSSL_MODULES",
+    "OPENSSL_ENGINES",
+    "CLASSPATH",
+    "JAVA_OPTS",
+    "MAVEN_OPTS",
+    "MAVEN_ARGS",
+    "GRADLE_OPTS",
+    "SBT_OPTS",
+    "BUN_OPTIONS",
+    "PHPRC",
+    "PHP_INI_SCAN_DIR",
+    "DOTNET_STARTUP_HOOKS",
+    "DOTNET_ADDITIONAL_DEPS",
+    "CORECLR_PROFILER_PATH",
+    "npm_config_node_options",
+    "NPM_CONFIG_NODE_OPTIONS",
+    "npm_config_node-options",
+    "npm_config_script_shell",
+    "npm_config_shell",
+    "npm_config_git",
+    "npm_config_node_gyp",
+    "pnpm_config_script_shell",
 )
 GIT_CONTROLS = (
     "GIT_CONFIG",
@@ -71,6 +107,7 @@ GIT_CONTROLS = (
     "GIT_FUTURE_OPTION",
 )
 KEEP = ("PATH", "HOME", "LANG", "AWS_REGION", "DEPLOY_TARGET", "MY_PYTHON_BIN", "NODEJS_VERSION", "LDAP_URL")
+KEEP += ("npm_config_registry", "NPM_CONFIG_USERCONFIG", "SSH_AUTH_SOCK", "HTTPS_PROXY", "NODE_EXTRA_CA_CERTS")
 
 
 class FilterTest(unittest.TestCase):
@@ -99,6 +136,39 @@ class FilterTest(unittest.TestCase):
         self.assertEqual(xt.deploy_command_env(src), {"PATH": "/bin"})
         self.assertEqual(src, {"BASH_ENV": "/x", "PATH": "/bin"})
         self.assertEqual(xt.deploy_command_env({}), {})
+
+
+class DroppedNoticeTest(unittest.TestCase):
+    """AUD-HAR-479: biến nền tảng đặt (proxy/truststore trong `JAVA_TOOL_OPTIONS`) bị bỏ thì nói ra — tên, không giá trị."""
+
+    def setUp(self):
+        xt_deploy.note_dropped.cache_clear()
+        self.addCleanup(xt_deploy.note_dropped.cache_clear)
+
+    def notice(self, src, names=None):
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            for _ in range(2):  # mỗi lần deploy lọc nhiều lần; nhắc một lần
+                xt.deploy_command_env(src, names)
+        return err.getvalue()
+
+    def test_names_dropped_variables_once_without_values(self):
+        src = {"JAVA_TOOL_OPTIONS": "-Dhttps.proxyHost=giatri", "NODE_OPTIONS": "giatri", "PATH": "/bin"}
+        out = self.notice({**src, "GIT_DIR": "giatri", "XT_DEPLOY_OLD": "giatri", "BASH_FUNC_x\x1b[31m%%": "giatri"})
+        self.assertEqual(out.count("\n"), 1)
+        self.assertIn(": GIT_DIR, JAVA_TOOL_OPTIONS, NODE_OPTIONS —", out)
+        self.assertIn("deploy_env_pass", out)
+        for hidden in ("giatri", "XT_DEPLOY_OLD", "\x1b"):
+            self.assertNotIn(hidden, out)
+
+    def test_silent_when_nothing_dropped_or_allowlist_declared(self):
+        self.assertEqual(self.notice({"PATH": "/bin"}), "")
+        self.assertEqual(self.notice({"PATH": "/bin", "NODE_OPTIONS": "x"}, ()), "")
+
+    def test_unwritable_stderr_does_not_stop_the_command(self):
+        closed = io.StringIO()
+        closed.close()
+        with contextlib.redirect_stderr(closed):
+            self.assertEqual(xt.deploy_command_env({"PATH": "/bin", "NODE_PATH": "x"}), {"PATH": "/bin"})
 
 
 class InvokeTest(unittest.TestCase):

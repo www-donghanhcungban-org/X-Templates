@@ -4,7 +4,7 @@
 |---|---|
 | ID tính năng | L4-CANARY (T-5253…T-5258) — D-715, D-739 |
 | Trạng thái | Approved for implementation (phiên chính tự duyệt, ADR-0008 — D-739) |
-| Phiên bản | 1.9 — hợp đồng chốt trước task mã; quyết định kiến trúc ở [ADR-0136](../adr/0136-l4-canary-in-fence.md), spec này không chép lại |
+| Phiên bản | 1.10 — hợp đồng chốt trước task mã; quyết định kiến trúc ở [ADR-0136](../adr/0136-l4-canary-in-fence.md), spec này không chép lại |
 | Nền | [SPEC-factory-deploy](SPEC-factory-deploy.md) (sổ, quyền, trình tự `deploy run`) · `xt_field.py` (số đo field) |
 | Kế hoạch | [PLAN-l4-canary](../autopilot/PLAN-l4-canary-2026-12-03.md) T-5254…T-5258 |
 
@@ -58,8 +58,11 @@ theo SPEC-factory-deploy, `null` khi `wait`/`hold`). Exit 0 khi `wait`/`hold`/`p
    của remote; thêm: `canary_*` đọc từ nhánh chính (§2.1). Lệnh `canary_shift_E` và `canary_metrics_E` qua `guard-check`.
 2. Chạy `deploy_E`, `smoke_E`, `digest_E` như SPEC-factory-deploy bước 4–5, nhưng ở trạng thái **một phần**: bản mới phục
    vụ 0% cho tới khi smoke và digest đạt. Hỏng → bước quay lui của SPEC-factory-deploy §2.3 bước 6.
-3. Chạy `canary_shift_E` với `XT_CANARY_PERCENT` = `canary_percent`. Exit ≠ 0 → quay lui. Ghi sổ `state: canary`,
-   `started`, `percent`, `window_minutes`.
+3. Kiểm lại quyền, rồi ghi **ý định** vào sổ trước khi đẩy lưu lượng (AUD-HAR-1019): biên nhận cài, `state: canary`,
+   `current` = `null` + `unknown: true`, `previous` = bản cũ; không ghi được thì không chạy `canary_shift_E`, quay lui.
+   Chạy `canary_shift_E` với `XT_CANARY_PERCENT` = `canary_percent`. Exit ≠ 0 → quay lui; lùi hỏng thì canary giữ mở. Đạt →
+   thay ý định bằng `state: canary`, `started`, `percent`, `window_minutes`, `current` = bản cũ. Tiến trình chết giữa chừng:
+   `deploy run`/`deploy canary` exit 2; gỡ bằng `deploy rollback` hoặc `deploy halt`, cả hai theo đường canary.
 4. **Chưa thăng cấp:** `deploy run` kết thúc ở `canary` (exit 0 chỉ khi đã vào canary; chưa phải "đã phát hành"). Bản cũ
    vẫn là `current`; `canary` là bản mới đang chạy một phần. Thăng cấp chỉ qua `deploy canary` (§2.4) khi cửa sổ đã đủ.
 5. Một môi trường tối đa **một** canary đang chạy; `deploy run` thứ hai khi đang `canary` hoặc `halt_failed` → exit 2, kể cả
