@@ -1501,6 +1501,34 @@
   {
    "reason": "Truyền argv qua Bash và xargs cần chạy test-shard thật. tests.test_ci_shard kiểm có và không trọng số. Corpus ci_log chỉ phân loại nhật ký CI.",
    "ids": ["AUD-CI-053", "AUD-CI-055"]
+  },
+  {
+   "reason": "Rào lượt và tuổi lát của worker song song chạy trên repo git tạm; kiểm bằng tests.test_parallel_scope, tests.test_worker_queue và tests.test_worker_stateful.",
+   "ids": ["AUD-HAR-1006", "AUD-HAR-1008", "AUD-HAR-1009"]
+  },
+  {
+   "reason": "Sổ canary và biến môi trường của lệnh triển khai, không phải quyết định guard/PR/CI; kiểm bằng tests.test_deploy_canary, tests.test_deploy_simulation và tests.test_deploy_env_allowlist.",
+   "ids": ["AUD-HAR-1019", "AUD-HAR-480"]
+  },
+  {
+   "reason": "Dịch sự kiện của host khác Claude Code trước khi tới guard; kiểm bằng tests.test_adapter_conformance và tests.test_adapters.",
+   "ids": ["AUD-HAR-1027", "AUD-HAR-1028"]
+  },
+  {
+   "reason": "Bộ kiểm ngoại lệ phụ thuộc của gói mẫu cần pnpm; kiểm bằng tests.test_pack_audit_exceptions.",
+   "ids": ["AUD-DEP-037"]
+  },
+  {
+   "reason": "Làn chuẩn của lớp tác động tức thì phụ thuộc tên tệp khác hoa/thường; kiểm bằng tests.test_immediate_effect_review.",
+   "ids": ["AUD-HAR-487"]
+  },
+  {
+   "reason": "Khoá check theo suite khi không đọc được actions/runs; ca nằm ở trusted_gate.json do tests.test_trusted_gate chạy, cùng tests.test_merge.",
+   "ids": ["AUD-HAR-617"]
+  },
+  {
+   "reason": "Ngày nguồn của validate và câu chữ runbook phát hành; kiểm bằng tests.test_xt và tests.test_tag_rulesets.",
+   "ids": ["AUD-DOC-228", "AUD-CI-044"]
   }
  ]
 }
