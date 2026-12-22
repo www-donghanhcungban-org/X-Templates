@@ -2,9 +2,10 @@
 
 Hai worker, hai lát (một task mỗi lát), ba cấu hình PLAN (phạm vi chồng lấn, rời nhau, phụ thuộc), đồng hồ giả (giờ
 nguyên, không đọc đồng hồ thật, không sleep) và remote giả giữ ref `xt/<plan>/<lát>/r<N>`. Mỗi bước chạy transition
-THẬT của `xt_worker` (`next_slice`, `claim`, `claims`, `status`, `slices`) và so với oracle độc lập ở test này (đầu vào
+THẬT của `xt_worker` (`next_slice`, `claim`, `claims`, `status`, `slices`) và rào lượt thật
+`xt_parallel.epoch_problem` lúc hoàn tất, rồi so với oracle độc lập ở test này (đầu vào
 oracle là dữ kiện khai trong fixture — chồng lấn, phụ thuộc — không qua phép so phạm vi của mã thật). Transition chưa có
-ở worker thật (hoàn tất có xét thế hệ, giao lại, khôi phục sau crash) do mô phỏng giữ theo đáp án của DE-I04; khoảng
+ở worker thật (giao lại, khôi phục sau crash) do mô phỏng giữ theo đáp án của DE-I04; khoảng
 trống ghi ở `gaps` của fixture, chủ là T-3853. Lịch sự kiện: liệt kê hết tới độ sâu cố định + lịch ngẫu nhiên có seed;
 kịch bản viết tay kèm trace mong đợi ở `tests/fixtures/simulation/worker_schedules.json` để replay.
 Sinh lại phần đếm của fixture: `python3 tests/test_worker_stateful.py --write-fixture`."""
@@ -13,12 +14,12 @@ from __future__ import annotations
 
 import copy
 import datetime as dt
-import inspect
 import json
 import random
 import re
 import sys
 import tempfile
+import types
 import unittest
 from collections import Counter
 from collections.abc import Callable, Iterable
@@ -99,7 +100,8 @@ def at(hour: int) -> dt.datetime:
 
 
 class SimRemote:
-    """Remote giả trên state mô phỏng: `refs` {tên: sha}, `commits` {sha: [giờ commit, số commit từ nhánh chính]}.
+    """Remote giả trên state mô phỏng: `refs` {tên: sha}, `commits` {sha: [giờ commit, số commit từ nhánh chính, giờ nhận
+    của commit nhận việc mới nhất trên nhánh hoặc None]}.
     Tạo ref là phép nguyên tử: tên đã có → `exists` (như 422 của REST)."""
 
     def __init__(self, st: State) -> None:
@@ -107,6 +109,17 @@ class SimRemote:
 
     def refs(self, plan: str) -> list[dict[str, Any]]:
         return [{"ref": n, "object": {"sha": s}} for n, s in sorted(self.st["refs"].items())]
+
+    def commit(self, parent_sha: str, claim: str | None) -> str:
+        """Commit mới trên `parent_sha` ở giờ hiện tại; không mang giờ nhận thì giữ giờ nhận của cha."""
+        parent = self.st["commits"].get(parent_sha, [0, 0, None])
+        self.st["shas"] += 1
+        sha = f"{self.st['shas']:040x}"
+        self.st["commits"][sha] = [self.st["clock"], parent[1] + 1, claim or parent[2]]
+        return sha
+
+    def create_claim(self, base_sha: str, message: str) -> str | None:
+        return self.commit(base_sha, message)
 
     def create_ref(self, name: str, sha: str) -> str:
         if name in self.st["refs"]:
@@ -116,7 +129,7 @@ class SimRemote:
 
     def ahead(self, base_sha: str, sha: str) -> tuple[int, str | None, str | None]:
         info = self.st["commits"].get(sha)
-        return (0, None, None) if info is None else (info[1], at(info[0]).isoformat(), None)
+        return (0, None, None) if info is None else (info[1], at(info[0]).isoformat(), info[2])
 
 
 # ------------------------------------------------------------------------------------------------- oracle
@@ -144,13 +157,13 @@ def oracle_pick(plan: dict[str, Any], st: State) -> str:
 
 
 def oracle_status(st: State, stale_hours: int) -> list[tuple[str, int, float | None, bool]]:
-    """(lát, lượt, tuổi giờ, quá hạn) của lát còn mở có chủ; tuổi = giờ từ commit cuối của ref lượt mới nhất."""
+    """(lát, lượt, tuổi giờ, quá hạn) của lát còn mở có chủ; tuổi = giờ từ lần nhận hay
+    lần đẩy gần nhất của CHÍNH lượt mới nhất (`seen`, mô phỏng tự ghi — không đọc commit mà mã thật tạo)."""
     rows = []
     for first in sorted(set(st["gen"]) - set(st["done"])):
         epoch = st["gen"][first]
-        info = st["commits"].get(st["refs"].get(ref_of(first, epoch)))
-        age = None if info is None else float(st["clock"] - info[0])
-        rows.append((first, epoch, age, age is not None and age > stale_hours))
+        age = float(st["clock"] - st["seen"][ref_of(first, epoch)])
+        rows.append((first, epoch, age, age > stale_hours))
     return rows
 
 
@@ -167,7 +180,8 @@ def initial(plan: str) -> State:
     return {
         "plan": plan,
         "clock": 0,
-        "pushes": 0,
+        "shas": 0,
+        "seen": {},
         "refs": {},
         "commits": {},
         "gen": {},
@@ -248,6 +262,7 @@ class Sim:
         wk["hold"] = [first, epoch]
         wk["journal"].append(["claim", first, epoch])
         self.st["gen"][first] = epoch
+        self.st["seen"][ref_of(first, epoch)] = self.st["clock"]
 
     def _claim(self, who: str) -> str:
         wk = self.st["workers"][who]
@@ -256,22 +271,28 @@ class Sim:
             return SKIP
         wk["pending"] = None
         oracle = w.EXISTS if first in self.st["gen"] else w.CREATED
-        real = w.claim(self._remote(), PLAN_STEM, first, MAIN_SHA)
+        real = w.claim(self._remote(), PLAN_STEM, first, MAIN_SHA, now=at(self.st["clock"]))
         self._compare(f"claim:{who}", "claim", real, oracle)
         if oracle == w.CREATED:
             self._take(wk, first, 1)
         return str(real)
+
+    def _fence(self, first: str, epoch: int) -> bool:
+        """Rào lượt thật của `loop record`/`note_pr` (AUD-HAR-1006) cho worker giữ `first` ở lượt `epoch`; bảng cục bộ
+        chỉ có mục của chính nó (lượt mới ở máy khác) nên quyết định dựa vào ref."""
+        worker = types.SimpleNamespace(parse_ref=w.parse_ref, claims=w.claims, GhRemote=lambda _core: self._remote())
+        core: Any = types.SimpleNamespace(addon=lambda _name: worker, PrInputError=xt.PrInputError)
+        entry = {"assigned": [first], "base": MAIN_SHA, "epoch": epoch}
+        branch = ref_of(first, epoch).removeprefix("refs/heads/")
+        return par.epoch_problem(core, {"g": entry}, entry, branch) == ""
 
     def _push(self, who: str) -> str:
         wk = self.st["workers"][who]
         if not (wk["alive"] and wk["hold"]):
             return SKIP
         name = ref_of(*wk["hold"])
-        parent = self.st["commits"].get(self.st["refs"].get(name, MAIN_SHA), [0, 0])
-        self.st["pushes"] += 1
-        sha = f"{self.st['pushes']:040x}"
-        self.st["commits"][sha] = [self.st["clock"], parent[1] + 1]
-        self.st["refs"][name] = sha
+        self.st["refs"][name] = self._remote().commit(self.st["refs"].get(name, MAIN_SHA), None)
+        self.st["seen"][name] = self.st["clock"]
         return f"{wk['hold'][0]}/r{wk['hold'][1]}"
 
     def _finish(self, who: str) -> str:
@@ -281,6 +302,7 @@ class Sim:
         first, epoch = wk["hold"]
         wk["hold"] = None
         wk["journal"].append(["release"])
+        self._compare(f"finish:{who}", "epoch", self._fence(first, epoch), epoch == self.st["gen"][first])
         if not self.finish(self.st, first, epoch):
             return "refused_stale"
         self.st["done"].append(first)
@@ -318,7 +340,7 @@ class Sim:
             return "none"
         first, epoch = stale[0], stale[1] + 1
         base = self.st["refs"].get(ref_of(first, stale[1]), MAIN_SHA)
-        real = w.claim(self._remote(), PLAN_STEM, first, base, epoch)
+        real = w.claim(self._remote(), PLAN_STEM, first, base, epoch, at(self.st["clock"]))
         self._compare(f"takeover:{who}", "claim", real, w.CREATED)
         self._take(wk, first, epoch)
         return f"{first}/r{epoch}"
@@ -454,8 +476,13 @@ def _claims_lowest(refs: list[dict[str, Any]]) -> dict[str, Any]:
     return out
 
 
-def _claim_first_epoch(remote: Any, plan: str, first: str, sha: str, epoch: int = 1) -> str:
-    return REAL_CLAIM(remote, plan, first, sha, 1)
+def _claim_first_epoch(remote: Any, plan: str, first: str, sha: str, epoch: int = 1, now: Any = None) -> str:
+    return REAL_CLAIM(remote, plan, first, sha, 1, now)
+
+
+def _claim_bare_ref(remote: Any, plan: str, first: str, sha: str, epoch: int = 1, now: Any = None) -> str:
+    """Hành vi trước AUD-HAR-1008/1009: ref trỏ thẳng đầu nhánh chính hoặc đầu lượt cũ."""
+    return str(remote.create_ref(ref_of(first, epoch), sha))
 
 
 def _status_lax(remote: Any, held: Any, main: str, stale: float, now: dt.datetime, open_: set[str]) -> Any:
@@ -471,6 +498,7 @@ MUTANTS: Final = {
     "next_ignores_dependencies": ("next_slice", _next_ignoring_deps),
     "claims_keeps_lowest_epoch": ("claims", _claims_lowest),
     "claim_ignores_epoch": ("claim", _claim_first_epoch),
+    "claim_without_claim_commit": ("claim", _claim_bare_ref),
     "status_stale_threshold_doubled": ("status", _status_lax),
     "status_reports_finished_slices": ("status", _status_all_open),
 }
@@ -598,6 +626,13 @@ class MutantTest(SimTestBase):
                 self.assertGreater(scenarios, 0)
                 self.assertGreater(random_, 0)
 
+    def test_removed_epoch_fence_is_caught(self) -> None:
+        """Bỏ rào lượt (hành vi trước AUD-HAR-1006) → mô phỏng lệch oracle ở bước hoàn tất của worker cũ."""
+        with mock.patch.object(par, "epoch_problem", return_value=""):
+            scenarios, random_ = self.caught()
+        self.assertGreater(scenarios, 0)
+        self.assertGreater(random_, 0)
+
     def test_scope_mutant_breaks_overlap_invariant(self) -> None:
         with mock.patch.object(w, "next_slice", _next_ignoring_scope):
             sim = Sim(self.cfg, self.real, "overlap").run(["pick:W1", "claim:W1", "pick:W2", "claim:W2"])
@@ -606,23 +641,22 @@ class MutantTest(SimTestBase):
 
 
 class GapTest(unittest.TestCase):
-    """Khoảng trống triển khai của chủ T-3853 (ghi ở `gaps` của fixture). Khi T-3853 thêm transition, test này đỏ để
-    nối transition thật vào mô phỏng thay cho phần mô phỏng đang giữ, rồi cập nhật fixture."""
+    """Khoảng trống triển khai của chủ T-3853 (ghi ở `gaps` của fixture; phần rào lượt của G1 đã nối vào
+    `Sim._fence`). Khi T-3853 thêm transition, test này đỏ để nối transition thật vào mô phỏng thay cho phần mô phỏng đang giữ, rồi cập nhật fixture."""
 
     def test_gaps_owned_by_t3853(self) -> None:
         gaps = load()["gaps"]
-        self.assertEqual([g["id"] for g in gaps], ["G1", "G2", "G3", "G4", "G5"])
+        self.assertEqual([g["id"] for g in gaps], ["G1", "G2", "G5"])
         self.assertEqual({g["owner"] for g in gaps}, {"T-3853"})
 
     def test_missing_transitions_are_still_missing(self) -> None:
         for name in ("finish", "reassign", "stop", "takeover"):
             with self.subTest(transition=name):
                 self.assertFalse(hasattr(w, name))
-        code = inspect.getsource(par)
-        self.assertNotRegex(code, r"get\(\s*[\"']epoch[\"']|\[\s*[\"']epoch[\"']\s*\]")
 
-    def test_claim_before_first_push_is_never_stale(self) -> None:
-        """G3: ref lượt mới trỏ đầu nhánh chính, chưa commit → tuổi chưa rõ, không bao giờ quá hạn."""
+    def test_ref_created_before_claim_commits_is_still_readable(self) -> None:
+        """Ref cũ trỏ thẳng đầu nhánh chính (tạo trước AUD-HAR-1008, không có commit nhận việc) → tuổi chưa rõ, không báo
+        quá hạn, không lỗi."""
         remote = SimRemote(initial("overlap"))
         remote.create_ref(ref_of("T-0001", 1), MAIN_SHA)
         rows = w.status(remote, w.claims(remote.refs(PLAN_STEM)), MAIN_SHA, 24, at(10_000), {"T-0001"})

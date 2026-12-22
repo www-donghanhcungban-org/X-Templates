@@ -110,13 +110,13 @@
           "status": "unsupported",
           "why": "Codex không hỗ trợ `ask` ở PreToolUse: hook tính là lỗi và tool vẫn chạy (research 2026-11-19 §4).",
           "probe": {"tool_name": "Bash", "tool_input": {"command": "npx playwright test --update-snapshots"}, "cwd": "{root}", "session_id": "s"},
-          "probe_expect": "allow"
+          "probe_expect": "deny"
         },
         "opencode2": {
           "status": "unsupported",
           "why": "Plugin 2.x chỉ có ném lỗi (chặn) hoặc không ở `execute.before`; `permission.evaluate` không có tên tool hay đối số (research 2026-12-02).",
           "probe": {"tool": "shell", "args": {"command": "npx playwright test --update-snapshots"}, "sessionID": "ses_1", "cwd": "{root}"},
-          "probe_expect": "allow"
+          "probe_expect": "deny"
         }
       }
     }

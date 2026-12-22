@@ -102,7 +102,7 @@
       ]
     },
     {
-      "name": "crash_before_push_never_stale",
+      "name": "crash_before_push_goes_stale",
       "plan": "overlap",
       "events": [
         "pick:W1",
@@ -121,12 +121,12 @@
         "13",
         "26",
         "39",
-        "none",
-        "none:files_overlap"
+        "T-0001/r2",
+        "skip"
       ]
     },
     {
-      "name": "takeover_inherits_age",
+      "name": "takeover_has_its_own_age",
       "plan": "overlap",
       "events": [
         "pick:W1",
@@ -138,6 +138,9 @@
         "takeover:W2",
         "restart:W1",
         "finish:W1",
+        "takeover:W1",
+        "tick",
+        "tick",
         "takeover:W1",
         "finish:W2",
         "finish:W1"
@@ -152,6 +155,9 @@
         "T-0001/r2",
         "T-0001/r1",
         "refused_stale",
+        "none",
+        "39",
+        "52",
         "T-0001/r3",
         "refused_stale",
         "accepted"
@@ -231,25 +237,13 @@
       "id": "G1",
       "owner": "T-3853",
       "transition": "finish",
-      "summary": "Không có transition hoàn tất xét thế hệ: `xt_parallel` ghi `epoch` trong bảng `worktrees` (chú thích STATE_KEY) nhưng `record_scope`/`note_pr` không đọc, không so với lượt ref cao nhất — worker cũ hoàn tất sau khi giao lại không bị từ chối (DE-I04). Mô phỏng giữ đáp án ở `spec_finish`."
+      "summary": "Rào lượt đã có: `xt_parallel.epoch_problem` từ chối worker lượt cũ ở `loop record`, `note_pr` và phép so PR đã merge (AUD-HAR-1006); mô phỏng chạy nó ở bước hoàn tất và so với `spec_finish`. Còn thiếu lệnh hoàn tất của worker: chưa lệnh nào gọi `note_pr` (lát `loop run --worktree`)."
     },
     {
       "id": "G2",
       "owner": "T-3853",
       "transition": "reassign/stop",
       "summary": "Chưa có lệnh giao lại/dừng (PLAN T-3853 phần CÒN). Mô phỏng tạo ref lượt kế bằng `claim(..., epoch=N+1)` thật từ đầu nhánh lượt cũ khi `status` báo quá hạn."
-    },
-    {
-      "id": "G3",
-      "owner": "T-3853",
-      "transition": "status",
-      "summary": "Lát nhận xong mà worker crash trước commit đầu: ref trỏ đầu nhánh chính, `ahead` = 0, tuổi chưa rõ nên không bao giờ quá hạn — lát bị giữ vô hạn, không có báo quá hạn để giao lại (kịch bản crash_before_push_never_stale)."
-    },
-    {
-      "id": "G4",
-      "owner": "T-3853",
-      "transition": "status/reassign",
-      "summary": "Ref lượt mới tạo từ đầu nhánh lượt cũ nên thừa hưởng giờ commit cuối của lượt cũ: ngay sau khi giao lại đã quá hạn, giao lại tiếp được mà người nhận chưa kịp đẩy (kịch bản takeover_inherits_age, r2 → r3)."
     },
     {
       "id": "G5",
@@ -335,22 +329,23 @@
     "random": {
       "steps": 6000,
       "labels": {
-        "claim=created": 479,
+        "claim=created": 482,
         "claim=exists": 94,
-        "crash=down": 621,
-        "finish=accepted": 316,
-        "finish=refused_stale": 5,
-        "pick=none:files_overlap": 132,
-        "pick=none:no_open_slice": 252,
-        "pick=none:waiting_dependencies": 126,
-        "pick=slice": 778,
-        "push=r1": 455,
-        "push=r2": 8,
-        "restart=idle": 369,
-        "restart=r1": 111,
-        "takeover=none": 956,
-        "takeover=r2": 15,
-        "tick": 1283
+        "crash=down": 624,
+        "finish=accepted": 323,
+        "finish=refused_stale": 13,
+        "pick=none:files_overlap": 118,
+        "pick=none:no_open_slice": 244,
+        "pick=none:waiting_dependencies": 113,
+        "pick=slice": 782,
+        "push=r1": 460,
+        "push=r2": 34,
+        "restart=idle": 367,
+        "restart=r1": 112,
+        "restart=r2": 5,
+        "takeover=none": 890,
+        "takeover=r2": 43,
+        "tick": 1296
       },
       "violations": {}
     }

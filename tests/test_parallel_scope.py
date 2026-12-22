@@ -273,6 +273,150 @@ class RegisteredWorktreeTest(Repo):
         self.assertEqual(ev["scope_outside"], ["src/a/y"])
 
 
+class EpochFenceTest(Repo):
+    """AUD-HAR-1006 (DE-I04, ADR-0124 P-4): worker lượt cũ hoàn tất sau khi lát bị giao lại phải bị từ chối. Lượt của mục
+    đăng ký so với lượt cao nhất trong bảng `worktrees` và, khi nhánh là ref nhận việc, với ref cao nhất trên remote."""
+
+    R1 = "xt/PLAN/T-001/r1"
+
+    def key(self, root: Path) -> str:
+        return str(Path(git(root, "rev-parse", "--absolute-git-dir")).resolve())
+
+    def entry(self, root: Path) -> dict[str, object]:
+        found: dict[str, object] = (xt.read_state(self.main) or {})[PAR.STATE_KEY][self.key(root)]
+        return found
+
+    def set_epoch(self, root: Path, epoch: object) -> None:
+        st = xt.read_state(self.main) or {}
+        st[PAR.STATE_KEY][self.key(root)]["epoch"] = epoch
+        xt.write_state(st, self.main)
+
+    def remote(self, *epochs: int) -> unittest.mock._patch[unittest.mock.MagicMock]:
+        """`gh api` giả: ref lượt `epochs` của lát T-001 (kèm ref lát khác ở lượt 9); PR nào cũng đã merge, sửa src/a/y."""
+        names = [f"xt/PLAN/T-001/r{n}" for n in epochs] + ["xt/PLAN/T-003/r9"]
+        refs = [{"ref": f"refs/heads/{n}", "object": {"sha": self.base_sha}} for n in names]
+
+        def fake(path: str, timeout: float = 0, host: str = "") -> list[object]:
+            if "/git/matching-refs/heads/xt/PLAN/" in path:
+                return [refs]
+            if "/files?" in path:
+                return [[{"filename": "src/a/y"}]]
+            return [{"merged": True, "changed_files": 1, "head": {"sha": self.base_sha}}]
+
+        return unittest.mock.patch.object(xt, "_gh_api_once", side_effect=fake)
+
+    def note(self, root: Path) -> tuple[bool, str]:
+        err = io.StringIO()
+        with redirect_stderr(err):
+            done = PAR.note_pr(xt, root, 7, self.base_sha)
+        return done, err.getvalue()
+
+    def test_old_epoch_refused_by_remote_ref(self) -> None:
+        """Ref r1 cao nhất → nhận; r2 xuất hiện (giao lại ở máy khác, state cục bộ không biết) → đỏ, không ghi PR."""
+        wt = self.worktree(self.R1, ["T-001"])
+        with self.remote(1):
+            self.assertEqual(self.record(wt)[0], 0)
+            self.assertEqual(self.note(wt), (True, ""))
+        before = xt.read_state(self.main)
+        with self.remote(1, 2, 10):
+            code, out, ev = self.record(wt)
+            self.assertEqual((code, ev["exit_code"]), (1, 1))
+            self.assertIn("lượt r1 của T-001 khác lượt ref cao nhất r10", out)
+            done, why = self.note(wt)
+        self.assertFalse(done)
+        self.assertIn("lượt ref cao nhất r10", why)
+        self.assertEqual(xt.read_state(self.main), before)
+
+    def test_old_epoch_refused_by_shared_table(self) -> None:
+        """Giao lại trên cùng máy: mục khác giao cùng task ở lượt cao hơn → lượt cũ đỏ; lượt mới và lát khác vẫn xanh."""
+        old, new = self.worktree("lat-a", ["T-001", "T-003"]), self.worktree("lat-a2", ["T-001"])
+        other = self.worktree("lat-b", ["T-002"])
+        self.set_epoch(new, 2)
+        code, out, _ev = self.record(old)
+        self.assertEqual(code, 1)
+        self.assertIn("lượt r1 đã bị thay bằng r2", out)
+        self.assertFalse(self.note(old)[0])
+        self.assertNotIn("pr", self.entry(old))
+        self.assertEqual(self.record(new)[0], 0)
+        self.assertEqual([self.note(new)[0], self.note(other)[0]], [True, True])
+
+    def test_bad_epoch_does_not_pass_the_fence(self) -> None:
+        """`epoch` thiếu hay sai kiểu: ở nhánh nhận việc thì đỏ; nhánh thường không có lượt nào cao hơn thì như cũ."""
+        wt, plain = self.worktree(self.R1, ["T-001"]), self.worktree("lat-c", ["T-003"])
+        for bad in (None, "1", True, 0, -1, 1.0):
+            self.set_epoch(wt, bad)
+            self.set_epoch(plain, bad)
+            for epochs in ((), (1,)):
+                with self.subTest(epoch=bad, refs=epochs), self.remote(*epochs):
+                    self.assertEqual(self.record(wt)[0], 1)
+            self.assertEqual(self.record(plain, "T-003")[0], 0)
+
+    def test_entry_epoch_must_match_its_branch_and_live_ref(self) -> None:
+        """Ref của lượt mình không còn → đỏ. Mục ghi lượt 2 mà cây còn ở nhánh r1: công bố vẫn là của lượt 1 → đỏ."""
+        wt = self.worktree(self.R1, ["T-001"])
+        with self.remote():
+            self.assertIn("lượt ref cao nhất r0", self.record(wt)[1])
+        self.set_epoch(wt, 2)
+        with self.remote(1, 2):
+            self.assertEqual(self.record(wt)[0], 1)
+
+    def test_detached_worker_uses_recorded_branch(self) -> None:
+        """HEAD tách khỏi nhánh: dùng `branch` đã ghi trong mục đăng ký."""
+        wt = self.worktree(self.R1, ["T-001"])
+        with self.remote(1):
+            self.assertTrue(self.note(wt)[0])
+        git(wt, "checkout", "-q", "--detach")
+        with self.remote(1, 2):
+            self.assertEqual(self.record(wt)[0], 1)
+
+    def test_unreadable_refs_are_red(self) -> None:
+        """Không có `gh`, mất mạng hay JSON hỏng → không biết lượt hiện hành → đỏ và không ghi PR (fail-closed)."""
+        wt = self.worktree(self.R1, ["T-001"])
+        for exc in (xt.PrInputError("không có gh"), ValueError("JSON hỏng")):
+            with self.subTest(exc=str(exc)), unittest.mock.patch.object(xt, "_gh_api_once", side_effect=exc):
+                code, out, _ev = self.record(wt)
+                self.assertEqual(code, 1)
+                self.assertIn(f"không đọc được ref lượt của T-001: {exc}", out)
+                self.assertFalse(self.note(wt)[0])
+
+    def test_ordinary_branch_needs_no_network(self) -> None:
+        """Nhánh không phải ref nhận việc (subagent trong phiên) hoặc bộ cài không có `xt_worker` → không gọi mạng."""
+        plain, wt = self.worktree("lat-c", ["T-003"]), self.worktree(self.R1, ["T-001"])
+        real = xt.addon
+        with unittest.mock.patch.object(xt, "_gh_api_once", side_effect=AssertionError("không được gọi")):
+            self.assertEqual(self.record(plain, "T-003")[0], 0)
+            with unittest.mock.patch.object(xt, "addon", side_effect=lambda n: None if n == "worker" else real(n)):
+                self.assertEqual(self.record(wt)[0], 0)
+
+    def test_reassigned_between_check_and_write_is_refused(self) -> None:
+        """Ca đồng thời: lát bị giao lại sau khi `note_pr` đã kiểm, trước khi ghi → kiểm lại trong khoá, không ghi."""
+        wt, new = self.worktree("lat-a", ["T-001"]), self.worktree("lat-a2", ["T-001"])
+        real = xt.update_state
+
+        def reassign(base: Path, fn: xt.StateFn, retries: int = 3) -> dict[str, object]:
+            self.set_epoch(new, 2)
+            return real(base, fn, retries)
+
+        with unittest.mock.patch.object(xt, "update_state", side_effect=reassign):
+            self.assertFalse(self.note(wt)[0])
+        self.assertNotIn("pr", self.entry(wt))
+
+    def test_merged_pr_of_old_epoch_does_not_tick(self) -> None:
+        """Cây chính: PR của lượt cũ merge sau khi giao lại → không tick; PR của lượt cao nhất → tick, kể cả khi ref của
+        lượt đó đã bị xoá sau merge."""
+        wt = self.worktree(self.R1, ["T-001"])
+        with self.remote(1):
+            self.assertTrue(self.note(wt)[0])
+        with self.remote(1, 2):
+            code, out, _ev = self.record(self.main)
+        self.assertEqual(code, 1)
+        self.assertIn("PR #7: lượt r1 của T-001 khác lượt ref cao nhất r2", out)
+        self.assertIn("- [ ] `T-001`", (self.main / PLAN_REL).read_text(encoding="utf-8"))
+        with self.remote():
+            self.assertEqual(self.record(self.main)[0], 0)
+        self.assertIn("- [x] `T-001`", (self.main / PLAN_REL).read_text(encoding="utf-8"))
+
+
 class SequentialTreeTest(Repo):
     def test_s419_main_tree_only_warns(self) -> None:
         """S-419: cây chính, task có `files:`, diff ra ngoài → exit theo Gate; bằng chứng có `scope_outside`."""
