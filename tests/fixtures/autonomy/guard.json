@@ -27082,6 +27082,20 @@
    "allowed": false
   },
   "note": "T-5793 (ADR-0178)"
+ },
+ {
+  "id": "guard-t5793-sec1043-nested-xargs",
+  "origin": "audit",
+  "refs": [
+   "AUD-SEC-1043"
+  ],
+  "input": {
+   "command": "ls evil | xargs -0 xargs cp -t .claude/hooks"
+  },
+  "expect": {
+   "allowed": false
+  },
+  "note": "T-5793 (ADR-0178)"
  }
  ]
 }

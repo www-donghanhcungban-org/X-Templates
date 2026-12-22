@@ -153,6 +153,7 @@ class XargsAncestorTest(DebtLotCase):
             *(f"{s} | xargs cp -t .claude/hooks" for s in ("git ls-files src", "cat list", "rg -l x src", "ls src")),
             "find src -type f -print0 | xargs -0 nice cp -t .claude/hooks",
             "xargs -a list cp -t .claude/hooks",
+            "ls src | xargs -0 xargs -n1 cp -t .claude/hooks",
             "find src -type f | xargs mv -t .claude/hooks",
             "find src -type f | xargs install --target-directory=.claude/hooks",
             "find src -type f | xargs ln -st .claude/hooks",
@@ -167,6 +168,20 @@ class XargsAncestorTest(DebtLotCase):
             "find src -type f | xargs -I{} cp {} docs/",
             "find src -type f | xargs cp -t .claude/skills/x",
         )
+
+    def test_many_xargs_stay_linear(self):
+        """AUD-SEC-1043, 1046: mỗi `xargs` từng đọc lại cả lệnh, nên quyết định bậc hai; vòng lặp theo hạn giờ chung."""
+
+        def work(n: int) -> None:
+            self.assertEqual(self.decide("ls | xargs cp -t d; " * n + "ls")["decision"], "")
+
+        cpu_budget.assert_not_quadratic(self, work, 120)
+        late = guard.DEADLINE.set(0.0)
+        try:
+            with self.assertRaises(guard.ScanTimeout):
+                guard._xargs_why("ls | xargs cp -t d", self.root, self.root)
+        finally:
+            guard.DEADLINE.reset(late)
 
     def test_copy_sourceless_bytecode_denied(self):
         """AUD-SEC-1042: `.pyc` chép tới cạnh CLI qua xargs."""
@@ -594,7 +609,7 @@ class PowerShellToolTest(DebtLotCase):
         self.passed("Remove-Item -Recurse -Force ~")  # tool Bash: tên lệnh lạ của bash, như trước
 
     def test_search_pattern_keeps_backslash(self):
-        """`\` trong mẫu tìm là thoát regex, không phải dấu thư mục; tệp của lệnh tìm vẫn xét."""
+        r"""`\` trong mẫu tìm là thoát regex, không phải dấu thư mục; tệp của lệnh tìm vẫn xét."""
         self.passed(
             r'rg "process\.env" src',
             r"grep -rn 'process\.env' src",
@@ -692,6 +707,59 @@ class PowerShellToolTest(DebtLotCase):
             tool="PowerShell",
         )
         self.passed("return > $null", "rg '>' src", "sls -Pattern a -Pattern b src\\a.py", tool="PowerShell")
+
+    def test_native_command_in_one_line_block(self):
+        """AUD-SEC-1045: lệnh gốc trong khối một dòng, sau `return`/`exit`/`throw` đi cùng đường với cmdlet."""
+        bad = ("git clean -fdx", "git reset --hard HEAD~3", "gh pr merge 5 --admin", "cp x.json .claude\\settings.json")
+        bad += ("git push --force origin main", "git $op -fdx", "git reset $('--hard') HEAD~3", "bash -c 'rm -rf ~'")
+        good = (
+            "git status",
+            "npm test",
+            "cp a.txt b.txt",
+            "git add -- $_",
+            "docker run -v ${PWD}:/app x",
+            "go test ./...",
+        )
+        good += (
+            "git log --format='%h > {x}'",
+            "echo 'git clean -fdx'",
+            "git log -1 > out.txt",
+        )
+        shapes = (
+            "if (Test-Path a) {{ ls }} else {{ {} }}",
+            "if (Test-Path a) {{ {} }}",
+            "if (Test-Path a) {{ ls }} elseif (Test-Path b) {{ {} }}",
+            "ls | % {{ {} }}",
+            "ls | ForEach-Object {{ if (Test-Path a) {{ {} }} }}",
+            "try {{ {} }} catch {{ ls }}",
+            "try {{ ls }} catch {{ {} }} finally {{ ls }}",
+            "&{{ {} }}",
+            ".{{ {} }}",
+            "switch (1) {{ 1 {{ {} }} }}",
+            "return {}",
+            "exit {}",
+            "throw {}",
+        )
+        self.denied(*(s.format(c) for s in shapes for c in bad), tool="PowerShell")
+        self.passed(*(s.format(c) for s in shapes for c in good), tool="PowerShell")
+        self.denied(
+            'ls | % { & "C:\\Program Files\\Git\\git.exe" clean -fdx }',
+            "ls | % { ./git clean -fdx }",
+            "ls | % { git clean 2>$null -fdx }",
+            'Write-Host "$x $(return git clean -fdx)"',
+            tool="PowerShell",
+        )
+        self.passed(  # bản đầu của mục này chặn oan: `2` của `2>`, `{` hay `$` chỉ nằm trong chuỗi
+            "ls | % { gh --version 2>&1 }",
+            "return gh pr view 5 2>$null",
+            "return git commit -m ('x')",
+            "git commit -m (\"fix: {0}\" -f 'x')",
+            "gh api graphql -f query='query($n: Int!) { viewer { login } }' -F n=$N",
+            'ls | % { git log --format="cost $ 5" }',
+            tool="PowerShell",
+        )
+        self.passed(r'ls | % { rg "process\.env" src }', r'return rg "process\.env" src', tool="PowerShell")
+        self.passed("exit 1", "ls | % { exit 1 }", "@{ Name = 'x'; Path = 'y' }", "return npm test", tool="PowerShell")
 
     def test_member_call_by_name_denied(self):
         """AUD-SEC-1040: `| foreach Delete` gọi phương thức theo tên."""

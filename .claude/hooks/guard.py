@@ -5308,17 +5308,31 @@ XARGS_WHY = (
 
 
 def _xargs_why(cmd: str, root: str = "", cwd: Optional[str] = None) -> str:
+    # Hai phép đọc cả lệnh, mỗi phép một lần cho mọi `xargs` (AUD-SEC-1046: `ls | xargs cp -t d; …` từng bậc hai)
+    listed = functools.cache(lambda: _xargs_listed(cmd, root, cwd))
+    places = functools.cache(lambda: _xargs_places(cmd, root, cwd))
     for seg, words in _simple_cmds(cmd) or []:
+        _tick()
         rest = _xargs_rest(seg[: len(seg) - len(words)], seg)
-        opts = [_dequote(t) for t in seg[: len(seg) - len(rest or [])]]
+        if rest is None:
+            continue
+        opts = [_dequote(t) for t in seg[: len(seg) - len(rest)]]
         replace = any(XARGS_REPLACE_RE.fullmatch(p) or p.startswith("--rep") for p in opts)
-        listed = rest is not None and _xargs_listed(cmd, root, cwd)
-        if rest is not None and (_xargs_bad(rest, replace, listed) or _xargs_into_fence(rest, replace, cmd, root, cwd)):
+        if _xargs_bad(rest, replace, listed()) or _xargs_into_fence(rest, replace, cmd, root, places):
             return XARGS_WHY.format(clean_text(" ".join(seg))[:80])
     return ""
 
 
-def _xargs_into_fence(rest: List[str], replace: bool, cmd: str, root: str, cwd: Optional[str]) -> bool:
+def _xargs_places(cmd: str, root: str, cwd: Optional[str]) -> Tuple[Set[Optional[str]], Set[str]]:
+    """(thư mục `xargs` có thể chạy, thư mục chứa tệp hàng rào)."""
+    placed = _commands_with_cwds(tokenize(cmd), cwd or root)
+    dirs = {d for argv, cands in placed if "xargs" in map(posixpath.basename, argv) for d in cands}
+    return dirs, {posixpath.dirname(p) for p in _xargs_fence_paths(root)}
+
+
+def _xargs_into_fence(
+    rest: List[str], replace: bool, cmd: str, root: str, places: Callable[[], Tuple[Set[Optional[str]], Set[str]]]
+) -> bool:
     """AUD-SEC-1043: `xargs cp -t .claude/hooks` — tên tệp tới từ stdin nên đích là thư mục có tệp hàng rào thì chặn, cả
     thư mục chứa gốc khi chép cây (`cp -rt .`); `scripts/` khi lệnh nhắc `.pyc` (AUD-SEC-1042)."""
     plain = [_dequote(t) for t in rest]
@@ -5327,9 +5341,7 @@ def _xargs_into_fence(rest: List[str], replace: bool, cmd: str, root: str, cwd: 
     if name not in COPY_OPT_TABLES or not root:
         return False
     dests, pos, keys = _copy_opts(name, plain[i + 1 :])
-    placed = _commands_with_cwds(tokenize(cmd), cwd or root)
-    dirs = {d for argv, cands in placed if "xargs" in map(posixpath.basename, argv) for d in cands}
-    homes = {posixpath.dirname(p) for p in _xargs_fence_paths(root)}
+    dirs, homes = places()
     up = {".", "..", "/"} if keys & {"r", "R", "a", "recursive", "archive"} else set[str]()
     for t in (x for d in dests + pos[-1:] * replace for base in dirs for x in _where(d, root, base)):
         rel = _rel_dir(t, root)
@@ -5342,7 +5354,7 @@ def _xargs_into_fence(rest: List[str], replace: bool, cmd: str, root: str, cwd: 
 def _xargs_rest(prefix: List[str], seg: List[str]) -> Optional[List[str]]:
     """Từ (còn nháy) sau `xargs` và tuỳ chọn của nó (cờ dài viết tắt qua `_wrapper_long`); None = lệnh không qua xargs."""
     plain = [_dequote(t) for t in seg]
-    k = next((i for i, p in enumerate(plain[: len(prefix)]) if posixpath.basename(p) == "xargs"), -1)
+    k = max((i for i, p in enumerate(plain[: len(prefix)]) if posixpath.basename(p) == "xargs"), default=-1)
     if k < 0:
         return None
     i = k + 1
@@ -24952,6 +24964,12 @@ PWSH_PURE_TYPE_RE = re.compile(
     re.I,
 )
 PWSH_LEADS = frozenset("& . return throw else do try finally ! -not".split())
+PWSH_INNER_RE = re.compile(r"\{|return|exit|throw|\".*\$\(.*", re.I | re.S)  # chỗ có lệnh mà bash không thấy
+PWSH_WORDS = frozenset(  # từ khoá đứng đầu câu của PowerShell hay của bash
+    """if elseif foreach for while until switch default catch function filter param begin process end class enum using
+    data trap in break continue then fi elif done esac case select time coproc exit""".split()
+)
+PWSH_VAR_RE = re.compile(r"\$(?:\{?(?:env:)?(\w+)\}?|\?)", re.I)
 PWSH_CD = frozenset("cd pushd sl chdir set-location push-location".split())
 PWSH_NEST_MAX = 64
 PWSH_BASH_SUBS = (  # tên PowerShell có lệnh bash cùng nghĩa: thư mục đang đứng, in ra màn hình, biến môi trường
@@ -25036,7 +25054,7 @@ def _pwsh_late_call(seg: List[str], fresh: bool) -> bool:
 
 def _pwsh_command(seg: List[str]) -> List[str]:
     """Lệnh mà câu gọi (bỏ `&`/`.` và từ khoá đứng trước); `["&"]`: chỉ biết lúc chạy; rỗng: chuỗi, không gọi gì."""
-    while seg[:1] and seg[0].lower() in PWSH_LEADS:
+    while seg[:1] and (seg[0].lower() in PWSH_LEADS or seg[0].lower() == "exit" and seg[1:] and seg[1][:1].isalpha()):
         seg = seg[1:]
     head = seg[0] if seg else ""
     if head[:1] == "$" or head == "&(" or "::" in head and not PWSH_PURE_TYPE_RE.fullmatch(head):
@@ -25159,8 +25177,30 @@ def _pwsh_as_bash(cmd: str) -> str:
     return text
 
 
+def _pwsh_native(words: List[str]) -> List[str]:
+    """AUD-SEC-1045: lệnh gốc (`git`, `cp`) trong khối một dòng hay sau `return`, chỗ mà bash không thấy là lệnh. Biến
+    giữ dạng `"$x"`, đối số `(…)` thành biến; chữ có `$(…)` là chữ thường vì thân của nó đã là câu riêng."""
+    name = _pwsh_name(words[0])
+    if name in PWSH_WORDS or not re.fullmatch(r"[a-z][\w.+-]*", name) or PWSH_NATIVE_RE.fullmatch(name):
+        return []
+    if _pwsh_git_message(words):  # `_pwsh_line` đã dịch
+        return []
+    out = [shlex.quote(words[0]) if "/" in words[0] else name]
+    for k, w in enumerate(words[1:], 1):
+        if PWSH_OUT in (w, words[k - 1]) or w in ("1", "2", "*") and words[k + 1 : k + 2] == [PWSH_OUT]:
+            continue  # chuyển hướng (`> x`, `2>$null`) do `_pwsh_as_bash` xét
+        w = PWSH_VAR_RE.sub(lambda m: "$XT" if m[1] in ("_", None) else "$" + m[1], w.replace(PWSH_SUB, "$XT"))
+        w = w if name in PWSH_SEARCH else w.replace("\\", "/")
+        quoted = '"' + re.sub(r'(["\\]|\$(?!\w))', r"\\\1", w) + '"'
+        out.append(shlex.quote(w) if "$" not in w or "$(" in w or "`" in w else quoted)
+    return [" ".join(out)]
+
+
 def _pwsh_as_lines(cmd: str) -> str:
-    lines = [line for seg in _pwsh_segments(cmd) if (words := _pwsh_command(seg)) for line in _pwsh_line(words)]
+    calls = [words for seg in _pwsh_segments(cmd) if (words := _pwsh_command(seg))]
+    marks = (m[0] for m in PWSH_TOKEN_RE.finditer(cmd.translate(PWSH_TYPO)))
+    inner = _pwsh_native if any(map(PWSH_INNER_RE.fullmatch, marks)) else lambda _words: list[str]()
+    lines = [line for words in calls for line in [*_pwsh_line(words), *inner(words)]]
     moved = next((k for k, x in enumerate(lines) if x.startswith("cd ") and "$XT" in x), len(lines))
     if any(x.startswith("rm ") for x in lines[moved:]):  # `cd ('/'); ri etc -r`: không biết xoá ở đâu
         lines.append(shlex.join(["pwsh", "-Command", "& cd (…); Remove-Item"]))

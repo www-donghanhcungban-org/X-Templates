@@ -16,6 +16,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import types
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -50,21 +51,29 @@ PATH_KEYS = ("file_path", "filePath", "path", "target_file", "file", "filename",
 PATH_LIST_KEYS = ("paths", "files", "file_paths")
 PATCH_KEYS = ("command", "patchText", "input", "patch")
 UNPARSED = "UNPARSED"
+LATE_WHY = "adapter: hết hạn giờ của hook ở host này trước khi guard xét xong — chia lệnh nhỏ hơn rồi chạy lại"
 HOME_REF = re.compile(r"\$(?:HOME|\{HOME\})(?=/|$)")  # như `HOME_REF_RE` của guard
 # OpenCode 2.x (`environment/path.ts`, tag v2.4.3): `local:` chỉ là tiền tố môi trường khi phần sau có gốc (`/`, `~`).
 LOCAL_REF = re.compile(r"local:(?=[/~])")
 LEADING_UPS = re.compile(r"(?:\.\./)+")
-HOSTS = ("codex", "gemini", "cursor", "copilot", "grok", "opencode", "opencode2")
+# Hạn hook (giây) khai ở `framework/templates/harness/`; plugin OpenCode không khai hạn nên dùng số chung. Quá hạn thì phần
+# lớn host cho lời gọi chạy, nên adapter tự chặn ở `HOOK_SHARE` của hạn, tính từ lúc nhận payload; phần còn lại dành cho
+# khởi động Python và bước đang chạy dở khi hết giờ (AUD-SEC-1047).
+HOOK_SECONDS = {"codex": 30, "gemini": 30, "cursor": 30, "copilot": 30, "grok": 10, "opencode": 30, "opencode2": 30}
+HOOK_SHARE = 0.6
+HOSTS = tuple(HOOK_SECONDS)
 
 
 def project_root(cwd: str) -> str:
-    """Gốc repo git chứa `cwd` (host chạy hook ở thư mục làm việc của phiên); không phải repo → `cwd`."""
+    """Gốc repo git chứa `cwd` (host chạy hook ở thư mục làm việc của phiên); không phải repo → `cwd`. Git không chạy được
+    hay quá 3 giây (hạn hook ngắn nhất là 10) → thư mục cha gần nhất có guard, không để mất guard ở thư mục con."""
     try:
         r = subprocess.run(
-            ["git", "-C", cwd, "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=10
+            ["git", "-C", cwd, "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=3
         )
     except (OSError, subprocess.SubprocessError):
-        return cwd
+        near = (d for d in (Path(cwd), *Path(cwd).parents) if (d / ".claude/hooks/guard.py").is_file())
+        return str(next(near, cwd))
     return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else cwd
 
 
@@ -231,11 +240,29 @@ def _policy(guard: types.ModuleType, raw: Dict[str, Any]) -> Dict[str, Any]:
     return {**out, "decision": "deny", "reason": why}
 
 
-def decide(guard: types.ModuleType, cores: List[Core]) -> Tuple[bool, str, str]:
+def decide(guard: types.ModuleType, cores: List[Core], due: float = float("inf")) -> Tuple[bool, str, str]:
+    """`_decide` với một hạn giờ `due` chung cho mọi payload: hết giờ là chặn (AUD-SEC-1047). Guard bản cũ không có
+    `DEADLINE` thì chỉ xét hạn giữa các payload."""
+    if hasattr(guard, "DEADLINE"):
+        guard.DEADLINE.set(due)
+    try:
+        return _decide(guard, cores, due)
+    except BaseException as exc:
+        if type(exc).__name__ != "ScanTimeout":  # guard ném khi quá `DEADLINE`, cố ý không là `Exception`
+            raise
+        return True, "BUDGET", LATE_WHY
+
+
+def _decide(guard: types.ModuleType, cores: List[Core], due: float) -> Tuple[bool, str, str]:
     """(chặn?, mã, lý do) — chặn ngay ở payload đầu tiên bị deny."""
     for core in cores:
         if core["tool"] == UNPARSED:
             return True, UNPARSED, str(core["reason"])
+        left = due - time.monotonic()
+        if left <= 0:
+            return True, "BUDGET", LATE_WHY
+        # Tiến trình `merge-check` gọi mạng tới 90 s: quá hạn thì guard coi là lỗi và chặn
+        vars(guard)["MERGE_CHECK_TIMEOUT"] = min(getattr(guard, "MERGE_CHECK_TIMEOUT", left), left)
         try:
             out = _policy(guard, guard._core_decision(core))
         except Exception:  # bộ luật lỗi giữa chừng: như guard.main — fail-open trừ merge
@@ -276,13 +303,14 @@ def render(host: str, deny: bool, reason: str) -> Tuple[str, int]:
 
 
 def run(host: str, raw: Any, loader: Callable[[str], Optional[types.ModuleType]] = load_guard) -> Tuple[str, int]:
+    due = time.monotonic() + HOOK_SECONDS[host] * HOOK_SHARE  # gồm cả tìm gốc repo và nạp guard
     tool, args, cwd, _ = parse(host, raw)
     root = project_root(cwd)
     try:
         guard = loader(root)
         if guard is None:  # dự án chưa cài harness của khung: không có luật để áp
             return render(host, False, "")
-        deny, code, reason = decide(guard, to_core(host, tool, args, cwd, root, visited_dirs(raw)))
+        deny, code, reason = decide(guard, to_core(host, tool, args, cwd, root, visited_dirs(raw)), due)
     except (
         Exception
     ) as exc:  # review #411 🔴: guard hỏng/không nạp được — 4/6 host coi lỗi hook là cho qua (research §9)

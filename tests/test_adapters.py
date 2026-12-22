@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import unittest.mock as mock
 from contextlib import redirect_stderr, redirect_stdout
@@ -197,6 +198,86 @@ class AdapterHostTest(unittest.TestCase):
             self.assertFalse(ad.decide(g, [{"tool": "bash", "command": "ls"}])[0])
             self.assertTrue(ad.decide(g, [{"tool": "bash", "command": "gh pr merge 5"}])[0])
         self.assertIsNone(ad.load_guard(tempfile.gettempdir()))
+
+    def test_one_deadline_for_every_directory(self):
+        """AUD-SEC-1047: mọi thư mục của một lời gọi dùng chung một hạn giờ, thấp hơn hạn hook của host."""
+        raw = {"toolName": "Bash", "toolInput": {"command": "ls", "workdir": "docs", "cwd": "tests"}, "cwd": str(ROOT)}
+        for host, seconds in (("grok", 10), ("copilot", 30)):
+            g = ad.load_guard(str(ROOT))
+            assert g is not None
+            seen: list[tuple[float, float]] = []
+
+            def core(_core: object, g=g, seen=seen) -> dict:
+                seen.append((g.DEADLINE.get(), g.MERGE_CHECK_TIMEOUT))
+                return {"decision": ""}
+
+            start = time.monotonic()
+            with self.subTest(host=host), mock.patch.object(g, "_core_decision", core):
+                self.assertEqual(ad.run(host, raw, lambda _r, g=g: g), ("", 0))
+                self.assertEqual((len(seen), len({due for due, _ in seen})), (3, 1))
+                self.assertLess(start, seen[0][0])
+                self.assertLess(seen[0][0], time.monotonic() + seconds * 0.75)
+                self.assertLess(seen[0][1], seconds)  # `merge-check` gọi mạng tới 90 s
+        for share in (0.0, -1.0):  # hết giờ trước khi xét
+            with self.subTest(share=share), mock.patch.object(ad, "HOOK_SHARE", share):
+                for host in ad.HOSTS:
+                    out, code = ad.run(host, payloads(host)[7][1], self.loader)
+                    self.assertTrue(verdict(host, out, code), (host, out))
+                    self.assertIn("BUDGET", out)
+
+    def test_timeout_inside_guard_denies(self):
+        g = ad.load_guard(str(ROOT))
+        assert g is not None
+        core = [{"tool": "edit", "path": "a"}]
+        with mock.patch.object(g, "_core_decision", side_effect=g.ScanTimeout):
+            self.assertEqual(ad.decide(g, core), (True, "BUDGET", ad.LATE_WHY))
+        with (
+            mock.patch.object(g, "_core_decision", side_effect=KeyboardInterrupt),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            ad.decide(g, core)
+        old = mock.Mock(spec=["_core_decision", "apply_policy"])  # guard bản cũ: không có DEADLINE
+        old.apply_policy.return_value = {"decision": ""}
+        self.assertEqual(ad.decide(old, core), (False, "", ""))
+
+    def test_slow_merge_check_denies(self):
+        """AUD-SEC-1047: `merge-check` chậm hơn hạn của host là chặn, dù cuối cùng nó trả `merge`; kịp hạn thì cho qua."""
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        for part in ("scripts", ".claude/hooks"):
+            (root / part).mkdir(parents=True)
+        shutil.copyfile(ROOT / ".claude/hooks/guard.py", root / ".claude/hooks/guard.py")
+        subprocess.run(["git", "init", "-q", str(root)], check=True)
+        head = "a" * 40
+        ok = {"verdict": "merge", "hard": [], "eligible": True, "reasons": ["ok"], "pr": 5, "head": head}
+        ok |= {"host": "github.com", "repo": "o/r"}
+        cmd = f"gh pr merge 5 -R github.com/o/r --squash --match-head-commit {head}"
+        for wait, share, deny in ((0, ad.HOOK_SHARE, False), (30, 0.1, True)):
+            (root / "scripts/xt.py").write_text(f"import time\ntime.sleep({wait})\nprint({json.dumps(ok)!r})\n")
+            with self.subTest(wait=wait), mock.patch.object(ad, "HOOK_SHARE", share):
+                out, code = ad.run("copilot", _shell("copilot", cmd, str(root)))
+                self.assertEqual(verdict("copilot", out, code), deny, out)
+
+    def test_hook_seconds_match_templates(self):
+        where = ROOT / "framework" / "templates" / "harness"
+        for host, name, unit in (
+            ("codex", "codex-hooks.json", 1),
+            ("copilot", "copilot-xt.json", 1),
+            ("cursor", "cursor-hooks.json", 1),
+            ("gemini", "gemini-settings.json", 1000),
+            ("grok", "grok-xt.json", 1),
+        ):
+            with self.subTest(host=host):
+                found = re.findall(r'"timeout(?:Sec)?": (\d+)', (where / name).read_text(encoding="utf-8"))
+                self.assertEqual([int(x) / unit for x in found], [ad.HOOK_SECONDS[host]])
+
+    def test_project_root_without_git(self):
+        """Git treo hay không chạy được: thư mục cha gần nhất có guard, không mất guard ở thư mục con."""
+        work = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        (work / "a" / "b").mkdir(parents=True)
+        for error in (OSError(), subprocess.TimeoutExpired("git", 3)):
+            with mock.patch.object(ad.subprocess, "run", side_effect=error):
+                self.assertEqual(ad.project_root(str(ROOT / "docs" / "ops")), str(ROOT))
+                self.assertEqual(ad.project_root(str(work / "a" / "b")), str(work / "a" / "b"))
 
     def test_broken_guard_denies_on_every_host(self):
         """Review #411 🔴: guard của dự án không nạp được (SyntaxError, ImportError…) hay lõi ném lỗi ngoài luật → deny

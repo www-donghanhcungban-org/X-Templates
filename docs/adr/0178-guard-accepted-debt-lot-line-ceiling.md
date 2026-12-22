@@ -1,6 +1,6 @@
 # ADR-0178: Đóng lô nợ cam của guard; nới trần dòng của guard
 
-- **Trạng thái:** Đã chấp nhận ngày 2026-12-22 theo D-926 (T-5793; AUD-HAR-452, 453, 595, 596, 600, 601, 615, 924; AUD-SEC-128, 518, 1032…1043).
+- **Trạng thái:** Đã chấp nhận ngày 2026-12-22 theo D-926 (T-5793; AUD-HAR-452, 453, 595, 596, 600, 601, 615, 924; AUD-SEC-128, 518, 1032…1043, 1045…1047).
 - **Liên quan:** [ADR-0173](0173-guard-perm-setup-apply.md) (trần trước) · [ADR-0119](0119-guard-pr-draft-and-line-ceiling.md) (PR nháp) · [ADR-0043](0043-size-budget.md) · [ADR-0018](0018-deny-dangerous-allow-rest.md).
 
 ## Bối cảnh
@@ -29,7 +29,10 @@ Các phát hiện này được hoãn ở D-857, D-860, D-862 vì `guard.py` ở
 | AUD-SEC-1039 | Ở tool PowerShell, lệnh có luật hay lệnh đọc tệp nhận đối số `(…)` là `BUDGET`, trừ lời nhắn `-m (…)` của git | ở 596 |
 | AUD-SEC-1040 | `\| foreach X`, `-MemberName:X` là `BUDGET` khi `X` không phải thuộc tính đọc | ở 596 |
 | AUD-SEC-1041 | Tên khác của lệnh đã có luật: `fhx`, `ipcsv`, `sal`, `ipmo`, `${HOME}`, `FileSystem::`, `gi env:X` | ở 596 |
-| AUD-SEC-1042, 1043 | `xargs cp`, `mv`, `install`, `ln` có đích là thư mục chứa tệp hàng rào là `BUDGET`, nguồn nào cũng vậy; đích `scripts/` thì chỉ khi lệnh nhắc `.pyc` | +23 |
+| AUD-SEC-1042, 1043 | `xargs cp`, `mv`, `install`, `ln` có đích là thư mục chứa tệp hàng rào là `BUDGET`, nguồn nào cũng vậy; đích `scripts/` thì chỉ khi lệnh nhắc `.pyc`, hay có mẫu tên khớp được nó (`*.*`, `*.py*`) | +35, gồm 1046 |
+| AUD-SEC-1045 | Ở tool PowerShell, lệnh gốc (`git`, `gh`, `cp`) trong khối một dòng, hay sau `return`, `exit`, `throw`, được xét như khi đứng một mình | +28 |
+| AUD-SEC-1046 | Luật `xargs` đọc cả lệnh một lần cho mọi `xargs`, và dừng ở hạn 15 giây | ở 1043 |
+| AUD-SEC-1047 | `xt_adapter.py` đặt một hạn chung cho mọi thư mục, bằng 60 % hạn hook của host (Grok 6 giây, các host khác 18 giây), tính từ lúc nhận payload. Quá hạn là `BUDGET` | 0 |
 
 Ba sửa đi kèm ở tool PowerShell, đều do bản trước của lô gây ra:
 
@@ -37,7 +40,7 @@ Ba sửa đi kèm ở tool PowerShell, đều do bản trước của lô gây r
 - Ba lần đọc và hai bước viết lại dùng chung một hạn 15 giây, và dừng khi đã có `deny`. Bộ đọc câu là tuyến tính (`echo (a) (a) …` 20 KB từng mất 42,7 giây, nay 3,2 giây).
 - Phương thức gọi trên đối số trong ngoặc (`return (gi x).Delete(1)`) là `BUDGET`, và `>` trong nháy là chữ thường.
 
-**Trần dòng `.claude/hooks/guard.py` nâng 447 dòng, từ 25.855 lên 26.302** (`wc -l` sau sửa; cột Dòng cộng đúng số này, đếm theo `git diff`). Bản đầu của lô là +75 dòng; ba lượt rà độc lập tìm thêm các dạng còn lọt và chặn oan, phần sửa thêm 176, 153 rồi 43 dòng. Bộ đọc câu PowerShell chiếm hơn nửa.
+**Trần dòng `.claude/hooks/guard.py` nâng 487 dòng, từ 25.855 lên 26.342** (`wc -l` sau sửa; cột Dòng cộng đúng số này, đếm theo `git diff`). Bản đầu của lô là +75 dòng; bốn lượt rà độc lập tìm thêm các dạng còn lọt và chặn oan, phần sửa thêm 176, 153, 43 rồi 40 dòng. Bộ đọc câu PowerShell chiếm hơn nửa.
 
 Endpoint `PUT /repos/{owner}/{repo}/pulls/{n}/merge-async` (có `bypass_rules`) và `PUT /agents/repos/…/agent-merge` đọc từ `github/rest-api-description`, `api.github.com.json`, ngày 2026-12-22.
 
@@ -64,6 +67,9 @@ Phần sửa gốc của AUD-HAR-453 đóng luôn một lỗ rộng hơn: `echo 
   - ở tool PowerShell, lệnh chỉ đọc có đối số `(…)` cũng là `BUDGET`: `gc (Join-Path src a.py)`, `git diff (git merge-base main HEAD)`, `git show (git rev-parse HEAD)`. Luật này rộng hơn Bash, vốn cho `$(…)` ở chỗ giá trị. Với git/gh thì dùng `$(…)`; với lệnh đọc tệp thì viết đường dẫn nguyên văn.
   - ở tool PowerShell, `rm build/$n.txt`, và lệnh xoá đứng sau `cd (…)`, là `BUDGET`. Viết đường dẫn nguyên văn.
   - ở tool PowerShell, `Test-Path .claude\settings.json` và `Get-ChildItem .claude\hooks` bị chặn như dạng `/`, vốn đã bị chặn từ trước. Dùng công cụ Read, Glob.
+  - ở tool PowerShell, lệnh trong khối có `'…$GH_TOKEN…'` nháy đơn bị xét như biến thật. Tách lệnh đó ra khỏi khối.
+  - `find . -name '*.*' | xargs cp -t scripts` và `ls packages | xargs -I{} cp -r templates/{} .` bị chặn: tên tệp tới từ stdin nên có thể là `.pyc` hay `.claude`. Chép bằng đường dẫn nguyên văn.
+  - lệnh mà guard xét lâu hơn 6 giây bị chặn ở Grok, dù trước đây có thể qua (lệnh 16 KB ở hai thư mục mất 9 giây). Chia nhỏ lệnh.
 - Giới hạn còn lại:
   - chép cả thư mục vào `scripts/` (`cp -r x/. scripts/`), và mô-đun mở rộng `.so` hay tệp `.py` lạ ở đó. Hai loại tệp sau hiện ở `git status`.
   - câu PowerShell gọi hàm hay alias tự đặt, và `Get-Content $f`, `Get-Content "$(…)"` khi giá trị không đọc được.
