@@ -1,34 +1,28 @@
 ---
-title: Gu theo ngành và cách chọn hướng thị giác
+title: Gu theo ngành
 kind: method
 updated: 2026-12-23
 ---
 
-# Gu theo ngành và cách chọn hướng thị giác
+# Gu theo ngành
 
 > Dùng trong `/ui-design` khi dựng **màn mới hoặc đổi hướng**. Sửa nhỏ và mở rộng màn theo hệ sẵn có thì bỏ qua.
 > Nguyên tắc: **quen ở cấu trúc, riêng ở biểu đạt**. Người dùng thấy trang lạ kiểu là xấu hơn dù trang đơn giản [1],
 > nên giữ quy ước màn của ngành và tạo nét riêng bằng chữ, hình, màu, chuyển động. Dự án đã có thương hiệu thì thương hiệu thắng.
 
-**Mục lục:** [Cách chạy](#1-cách-chạy) · [Bảng ngành](#2-bảng-ngành) · [Chuyển động](#3-chuyển-động-theo-ngành) · [Ngành chưa có](#4-ngành-chưa-có-trong-bảng) · [Nguồn](#nguồn).
+**Mục lục:** [Cách dùng](#1-cách-dùng) · [Bảng ngành](#2-bảng-ngành) · [Chuyển động](#3-chuyển-động-theo-ngành) · [Ngành chưa có](#4-ngành-chưa-có-trong-bảng) · [Nguồn](#nguồn).
 
-## 1. Cách chạy
+## 1. Cách dùng
 
-1. Lấy dòng ngành ở §2 vào [brief](../templates/DESIGN-BRIEF.md). Xem ít nhất 7 ảnh màn cùng loại việc trên bản chạy
-   hoặc tài liệu chính chủ (`/ui-reference`); bảy mẫu cho kết quả tốt hơn một hoặc ba mẫu [2]. Chỉ học, không chép.
-2. Dựng **ba hướng của một màn đại diện**, cùng dữ liệu thật và dài. Mỗi hướng lệch hướng khác ít nhất hai trục gu.
-   Chưa dựng app: một tệp HTML tĩnh cho mỗi hướng là đủ.
-3. Chạy `verify-render.mjs` cho cả ba ở 1280, 375 và 320 px. Hướng còn lỗi máy đo được thì sửa trước khi trình. Ở 375 px,
-   nút của việc chính phải thấy ngay ở màn đầu hoặc dính đáy (lỗi này lặp ở 2/12 màn của vòng thử).
-4. Giao một phiên con ngữ cảnh mới theo [mẫu DESIGN-JUDGE](../templates/DESIGN-JUDGE.md) **một lượt**, chỉ đưa brief và
-   ảnh. Agent chọn một hướng và nêu tối đa ba lỗi lớn nhất của hướng đó.
-5. **Ai chốt:** đường `design_first` đưa ba ảnh kèm đề nghị của agent cho người đánh giá chọn, lựa chọn của người thắng.
-   Trong lúc chờ, làm tiếp theo đề nghị của agent, trừ phần cổng duyệt đang giữ. Đường khác thì agent chốt.
-6. Sửa các lỗi đã nêu, **thêm chuyển động cho hướng đã chọn** theo §3, chạy lại bước 3 rồi dựng đủ luồng. **Không gọi lượt phê bình thứ hai:** phần lớn lợi ích đến từ
-   vòng đầu [2]. Ghi hướng chọn, lý do và chỗ người sửa tay vào brief.
+1. Lấy dòng ngành ở §2 vào [brief](../templates/DESIGN-BRIEF.md) làm gợi ý. Xem thêm ảnh màn cùng loại việc trên bản chạy hoặc
+   tài liệu chính chủ (`/ui-reference`); bảy mẫu cho kết quả tốt hơn một hoặc ba mẫu [2]. Chỉ học, không chép.
+2. Chọn hướng theo [quy trình thiết kế giao diện](interface-design-workflow.md) §3. Khi cần chọn gu, **hỏi người dùng hoặc
+   người đánh giá**, đừng thay bằng lựa chọn của agent.
+3. Chạy `verify-render.mjs` ở 1280, 375 và 320 px. Ở 375 px, nút của việc chính phải thấy ngay ở màn đầu hoặc dính đáy.
+4. Thêm chuyển động theo §3, nếu thao tác chính cần.
 
-Lựa chọn của agent là góp ý, không phải cổng merge và không chứng minh giao diện đẹp hơn: ngay các nhà thiết kế
-cũng chỉ chọn trùng nhau 62,4 % số cặp [3].
+**Không bắt buộc dựng ba hướng rồi giao agent chọn.** Cách đó đã thử trên 12 ngành và chỉ thắng cách cũ 6/12 theo người đánh giá, trong khi
+agent chọn nó 12/12 (ADR-0179, `docs/ops/INDUSTRY-TASTE-PREREG.md` của repo khung). Các nhà thiết kế cũng chỉ chọn trùng nhau 62,4 % số cặp [3].
 
 ## 2. Bảng ngành
 

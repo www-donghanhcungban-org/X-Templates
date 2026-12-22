@@ -27,7 +27,6 @@ updated: 2026-12-19
 | [`DESIGN-BASELINE.md`](DESIGN-BASELINE.md) | Prototype chạy được trình người duyệt: cách mở, manifest ảnh, luồng và trạng thái, điều chưa chứng minh | G4–G6 · Design-First (ADR-0168), `stage design-submit` |
 | [`DESIGN-BRIEF.md`](DESIGN-BRIEF.md) | Người dùng, tác vụ, thiết bị, dữ liệu dài/rỗng và tiêu chí thành công | G4 · trước khi dựng phương án |
 | [`DESIGN-OPTIONS.md`](DESIGN-OPTIONS.md) | So sánh 2–3 phương án cho cùng tác vụ và ghi lý do chọn | G4 · trước khi dựng prototype |
-| [`DESIGN-JUDGE.md`](DESIGN-JUDGE.md) | Lời giao cho phiên con chọn một trong ba hướng giao diện, một lượt, chỉ xem brief và ảnh | G4 · màn mới hoặc đổi hướng |
 | [`DESIGN-QUALITY-REVIEW.md`](DESIGN-QUALITY-REVIEW.md) | Rubric theo brief, ảnh/luồng/a11y và phạm vi đã kiểm; ghi trong task hoặc tệp riêng khi cần | G4–G7 · hỗ trợ `ui-design`/`ui-verify`, không tạo cổng mới |
 | [`TASK-TRIAL.md`](TASK-TRIAL.md) | Biên bản thử tác vụ với số người hoàn thành, thời gian, lỗi thao tác và trợ giúp | G4–G7 · khi thử với người dùng |
 | [`PLAN.md`](PLAN.md) | `docs/autopilot/PLAN.md` — task `T-NNN` ≤1 ngày có `Gate:` máy kiểm (đúng regex `xt.py`), điểm dừng bắt buộc, ngân sách 4 con số, hạn thật | G4–G6 · `xt.py loop init/status`; `PM-PLAN-*` |

@@ -3283,3 +3283,10 @@
 - Chọn: Bắt mở mã liên quan khi nghi ngờ chạm quyền, tiền, mất dữ liệu; không kết luận được thì INCONCLUSIVE
 - Lý do (tiêu chí chất lượng cuối): Đo 39 lỗi gieo trên mã dự án thật: bắt 33, năm lỗi nữa chỉ nằm ở dòng nghi ngờ. Phương án 2 làm tăng báo nhầm (hiện 3/21). Chưa đo lại sau khi sửa
 - Đường lùi: Bỏ câu ngoại lệ ở mục Cách báo của /review
+
+### D-933 · 2026-12-22T23:10:00+00:00 · Vòng thử 12 ngành ra 6/12, xử lý bước ba hướng của D-930 thế nào?
+
+- Phương án: (1) Bỏ bước ba hướng và mẫu DESIGN-JUDGE, giữ bảng ngành làm tham khảo · (2) Thử thêm đề · (3) Giữ vì agent chọn cách mới 12/12
+- Chọn: Bỏ bước ba hướng và mẫu DESIGN-JUDGE, giữ bảng ngành làm tham khảo
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí chốt trước lượt dựng ghi dưới 8/12 thì bỏ. Agent chỉ trùng người đánh giá 6/12 nên không thay được người khi chọn gu
+- Đường lùi: Khôi phục từ commit gốc của D-930 ở nhánh này khi có số đo mới

@@ -8,7 +8,7 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 - Máy merge không còn coi job tiêu đề PR, quét secret, phụ thuộc hay liên kết là bằng chứng CI khi repo chưa khai check bắt buộc (AUD-HAR-618, sửa một phần). **Dự án đích:** repo chỉ có các job đó nay nhận `human` thay vì `merge`, cần thêm job test.
 - `/review`: nghi ngờ chạm quyền, tiền hoặc mất dữ liệu phải được mở mã liên quan để kết luận, không thì INCONCLUSIVE. Lý do: đo 39 lỗi gieo trên mã dự án thật, reviewer bắt 33, năm lỗi nữa có nêu nhưng chỉ ở dòng "nghi ngờ" ([số đo](docs/ops/REVIEWER-EVAL.md)). Chưa đo lại sau khi sửa. **Dự án đích:** nhận khi cập nhật lõi.
-- Gu theo ngành ([ADR-0179](docs/adr/0179-industry-taste-one-pass-judge.md); không thêm ID checklist, không đổi lệnh `xt.py`, không thêm agent hay skill): [`industry-taste.md`](framework/06-design-ux/industry-taste.md) có quy ước màn, màu thị trường, trục gu và một chuyển động riêng cho từng ngành trong 40 ngành, mỗi dòng ghi mức bằng chứng. `/ui-design` với màn mới hoặc đổi hướng dựng ba hướng của một màn, rồi một phiên con độc lập chọn đúng một lượt theo mẫu `DESIGN-JUDGE.md`. Đường `design_first` thì người đánh giá chọn. Hiệu quả **chưa đo**. **Dự án đích:** nhận khi cập nhật khung, không phải sửa gì.
+- Gu theo ngành ([ADR-0179](docs/adr/0179-industry-taste-table.md); không thêm ID checklist, lệnh, agent hay skill): [`industry-taste.md`](framework/06-design-ux/industry-taste.md) là bảng tham khảo 40 ngành với quy ước màn, màu thị trường, trục gu, một chuyển động riêng và mức bằng chứng. Bước dựng ba hướng rồi giao agent chọn đã thử và **bị bỏ**: chỉ thắng 6/12 theo người đánh giá. **Dự án đích:** nhận khi cập nhật khung, không phải sửa gì.
 
 ## [3.48.0] - 2026-12-22
 

@@ -25,4 +25,24 @@ Giới hạn biết trước: một màn mỗi ngành, một người đánh gi�
 - Không dùng được ảnh tham chiếu ngoài: công cụ tìm ảnh chỉ trả tiêu đề cho agent, nên nhánh B dựa vào dòng ngành thay cho 4–7 mẫu.
 - Chi phí USD không đo được vì không có bản ghi lượt gọi; ước tính khoảng 30 USD theo giá niêm yết.
 - Sau khi dựng xong mới sửa `industry-taste.md`: thêm 320 px, nút chính ở màn đầu, vật chạy không che số.
-- **Chưa kết luận:** chờ người đánh giá.
+
+## Kết quả, giải mù 23/12/2026
+
+| Ngành | Bản 1 là | Người đánh giá chọn | Agent chọn |
+|---|---|---|---|
+| Bếp | A | A | B |
+| Thi công | A | A | B |
+| Trung tâm đào tạo | A | B | B |
+| Nhân sự | B | B | B |
+| Giá vàng | A | A | B |
+| Mạng xã hội | A | B | B |
+| Học tập | B | A | B |
+| Thời trang | A | B | B |
+| Đặt món | A | B | B |
+| Trẻ em | B | B | B |
+| SaaS | A | A | B |
+| Dịch vụ công | B | A | B |
+
+- **B thắng 6/12, dưới 8: bỏ bước ba hướng, giữ bảng ngành làm tham khảo** (ADR-0179).
+- Agent chọn B cả 12 lần nên chỉ trùng người 6/12. Agent chấm cùng tiêu chí và cùng hãng model với agent đã chọn hướng, nên thiên về B.
+- Người đánh giá không ghi lý do, nên không biết vì sao A thắng ở sáu ngành. Mẫu quá nhỏ để kết luận theo nhóm ngành.
