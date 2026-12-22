@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -36,24 +37,43 @@ def flow_ids(key: str, rest: str) -> list[str]:
     return [s.strip().strip("'\"") for s in flow.group(1).split(",") if s.strip()]
 
 
+QUOTED = re.compile(r""""(?:[^"\\]|\\.)*"|'[^']*'""")
+
+
+def reject_hidden_forms(text: str) -> None:
+    """AUD-DEP-037: bộ đọc dòng không giải được YAML, nên neo/alias/merge, ký tự thoát trong chuỗi nháy kép và khoá
+    `audit:` (pnpm 12) làm đỏ. Bản TS hỏi thẳng pnpm; test Python không đòi pnpm nên từ chối các dạng này."""
+    for line in code_lines(text):
+        bare = QUOTED.sub("s", line)
+        escaped = any(s.startswith('"') and "\\" in s for s in QUOTED.findall(line))
+        anchored = re.search(r"(?:^|[\s\[{,:])[&*][^\s,\]}]", bare) or "<<" in bare
+        native = re.search(r"""(?:^|[{,?])\s*(["']?)audit\1\s*(?::|$)""", line)
+        if escaped or anchored or native:
+            raise ValueError(f"dạng YAML không đọc chắc: {line.strip()}")
+
+
 def ignored_ids(text: str, key: str) -> list[str]:
     """Đọc khối `auditConfig.<key>` của pnpm-workspace.yaml (chỉ stdlib): danh sách `- ID` hay dạng flow `[A, B]`; dạng
     khác (giá trị vô hướng, flow nhiều dòng) không đọc chắc → ValueError (test đỏ, T-3940). Fail-closed như
     `check-audit-exceptions.ts` (T-3958): dòng nhắc `key` không đúng dạng `  key:` (khoá có nháy, `key :`, `? key`) hay mục
     danh sách lạ → ValueError."""
+    reject_hidden_forms(text)
     out: list[str] = []
     in_ignore = False
+    depth = 0
     for line in code_lines(text):
-        head = re.fullmatch(rf"\s+{key}:(?:\s+(.*))?", line)
+        head = re.fullmatch(rf"(\s+){key}:(?:\s+(.*))?", line)
         if head:
-            rest = (head.group(1) or "").strip()
+            depth = len(head.group(1))
+            rest = (head.group(2) or "").strip()
             in_ignore = rest == ""
             out += [] if in_ignore else flow_ids(key, rest)
             continue
         if key in line:
             raise ValueError(f"không đọc chắc dòng nhắc {key}: {line.strip()}")
         m = re.fullmatch(r"\s+-\s+(\S+)", line)
-        if in_ignore and m is None and line.lstrip().startswith("-"):
+        indent = len(line) - len(line.lstrip())
+        if in_ignore and m is None and (line.lstrip().startswith("-") or indent > depth):
             raise ValueError(f"không đọc được mục {key}: {line.strip()}")
         in_ignore = in_ignore and m is not None
         out += [m.group(1).strip("'\"")] if in_ignore and m else []
@@ -135,6 +155,14 @@ class PackAuditExceptionsTest(unittest.TestCase):
             ["GHSA-aaaa-bbbb-cccc"],
         )
 
+    def test_hidden_forms_are_red(self):
+        """AUD-DEP-037: dạng pnpm vẫn đọc ra GHSA mà bộ đọc dòng không thấy → đỏ, không thành danh sách rỗng."""
+        for bad in HIDDEN_FORMS:
+            with self.subTest(text=bad), self.assertRaises(ValueError):
+                ignored_ghsas(bad)
+        ws = 'packages:\n  - "apps/*"  # &x *y \\\noverrides:\n  "a@1>b": \'>=2 && <3\'\nauditConfig:\n  ignoreGhsas: []\n'
+        self.assertEqual(ignored_ghsas(ws), [])
+
     def test_expired_exception_is_red(self):
         ex = [{"ghsa": "GHSA-aaaa-bbbb-cccc", "expires": "2026-12-18"}]
         self.assertEqual(expired(ex, dt.date(2026, 12, 18)), [])  # đúng ngày hạn còn hiệu lực
@@ -211,6 +239,22 @@ UNREAD_FORMS = (
     "auditConfig: # chú thích\n  { ignoreGhsas: [GHSA-aaaa-bbbb-cccc] }\n",
     "auditConfig:\n  ignoreGhsas:\n    - GHSA-aaaa-bbbb-cccc GHSA-dddd-eeee-ffff\n",
 )
+# AUD-DEP-037: pnpm 10.28 và 12.16.1 đọc mỗi dạng này ra GHSA bị bỏ qua (xác minh bằng `pnpm config list --json`).
+HIDDEN = "GHSA-aaaa-bbbb-cccc"
+HIDDEN_FORMS = (
+    f"auditConfig:\n  ignoreGhsas:\n    [{HIDDEN}]\n",
+    f"auditConfig:\n  ignoreGhsas:\n\n    # x\n    [{HIDDEN}]\n",
+    f"x: &a [{HIDDEN}]\nauditConfig:\n  ignoreGhsas: *a\n",
+    f"x: &a {{ignoreGhsas: [{HIDDEN}]}}\nauditConfig: *a\n",
+    f"x: &a\n  [{HIDDEN}]\nauditConfig: *a\n",
+    "auditConfig:\n  <<: *a\n",
+    f'auditConfig:\n  "ignore\\x47hsas": [{HIDDEN}]\n',
+    f'"audit\\x43onfig":\n  ignoreGhsas: [{HIDDEN}]\n',
+    f"audit:\n  ignore:\n    - {HIDDEN}\n",
+    f"audit: {{ignore: [{HIDDEN}]}}\n",
+    f"{{audit: {{ignore: [{HIDDEN}]}}}}\n",
+    f"'audit' :\n  ignore: [{HIDDEN}]\n",
+)
 
 
 @unittest.skipUnless(NODE, "không có node — chỉ chạy được kiểm Python ở trên")
@@ -229,6 +273,63 @@ class TsCheckerTest(unittest.TestCase):
             )
             out = subprocess.run([str(NODE), str(probe)], capture_output=True, text=True, timeout=60, check=True)
         return json.loads(out.stdout.strip().splitlines()[-1])
+
+    def run_checker(self, config: str, rows: list, exit_code: int = 0) -> subprocess.CompletedProcess:
+        """Chạy cả script với `pnpm` giả in `config` (đầu ra của `pnpm config list --json`) và workspace dạng ẩn."""
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "pnpm-workspace.yaml").write_text(HIDDEN_FORMS[0], encoding="utf-8")
+            Path(tmp, "audit-exceptions.json").write_text(json.dumps({"exceptions": rows}), encoding="utf-8")
+            Path(tmp, "config.out").write_text(config, encoding="utf-8")
+            fake = Path(tmp, "pnpm")
+            fake.write_text(
+                f'#!/bin/sh\n[ "$*" = "config list --json" ] || exit 64\ncat config.out\nexit {exit_code}\n',
+                encoding="utf-8",
+            )
+            fake.chmod(0o755)
+            env = {**os.environ, "PATH": f"{tmp}{os.pathsep}{os.environ['PATH']}"}
+            return subprocess.run(
+                [str(NODE), str(CHECKER)], cwd=tmp, env=env, capture_output=True, text=True, timeout=60, check=False
+            )
+
+    def test_pnpm_effective_list_is_checked(self):
+        """AUD-DEP-037: danh sách lấy từ chính pnpm — mọi dạng khoá của pnpm 10/11+ đều bị đối chiếu."""
+        for config in (
+            {"audit": {"ignore": [HIDDEN]}},
+            {"audit-config": {"ignoreGhsas": [HIDDEN]}},
+            {"auditConfig": {"ignoreGhsas": [HIDDEN]}},
+            {"audit-config": {"ignoreCves": ["CVE-2026-1234"]}},
+        ):
+            with self.subTest(config=config):
+                out = self.run_checker(json.dumps(config), [])
+                self.assertEqual(out.returncode, 1, out.stderr)
+                self.assertIn("bỏ qua mà không có ngoại lệ", out.stderr)
+
+    def test_pnpm_effective_list_with_exception_passes(self):
+        for config, row in (
+            ({"audit": {"ignore": [HIDDEN]}}, GOOD),
+            ({"audit": {"ignore": ["CVE-2026-1234"]}}, {**GOOD, "cve": "CVE-2026-1234"}),
+        ):
+            with self.subTest(config=config):
+                out = self.run_checker(json.dumps(config), [row])
+                self.assertEqual((out.returncode, out.stderr), (0, ""))
+        out = self.run_checker(json.dumps({"audit": {"level": "high"}, "overrides": {"a": "1"}}), [])
+        self.assertEqual((out.returncode, out.stderr), (0, ""))
+
+    def test_unreadable_pnpm_config_is_red(self):
+        for config, exit_code in (
+            ("{}", 1),
+            ("", 0),
+            ("undefined", 0),
+            ("null", 0),
+            ("[]", 0),
+            (json.dumps({"audit": []}), 0),
+            (json.dumps({"audit": {"ignore": HIDDEN}}), 0),
+            (json.dumps({"audit-config": {"ignoreGhsas": [None]}}), 0),
+        ):
+            with self.subTest(config=config, exit_code=exit_code):
+                out = self.run_checker(config, [], exit_code)
+                self.assertEqual(out.returncode, 1, out.stderr)
+                self.assertIn("pnpm config", out.stderr)
 
     def test_good_row_passes(self):
         self.assertEqual(self.problems(BLOCK, GOOD), [])

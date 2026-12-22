@@ -8,6 +8,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [3.48.0] - 2026-12-22
 
+- T-5791 (AUD-DEP-037) bộ kiểm ngoại lệ quét phụ thuộc của gói `web-api-ts` lấy danh sách bỏ qua từ chính pnpm (`pnpm config list --json`), nên thấy cả dạng YAML trước đây đọc thành rỗng và khoá `audit.ignore` của pnpm 12. **Dự án đích** đã chép starter: chép lại `scripts/check-audit-exceptions.ts`, chạy `pnpm audit:exceptions` (cần `pnpm` trên PATH) và thêm ngoại lệ hoặc gỡ mỗi ID mới bị báo.
+
 - D-925 tổng hợp các thay đổi từ v3.47.0. Xem [báo cáo rà sâu](docs/ops/AUDIT-REPORT-2026-12-22.md) và [sổ xác nhận bản sửa](docs/ops/AUDIT-STATUS.md).
 
 - D-924 khắc phục 15 phát hiện ngày 22/12. Xuất lịch sử khóa tệp và giữ dòng cuối, tính thời gian cho cả prod và production. Cài lại gói đang dở tiếp tục bổ sung tệp thiếu. API giữ việc chờ duyệt thiết kế. CI giữ nguyên ID test và chia đều khi tải bằng nhau.
