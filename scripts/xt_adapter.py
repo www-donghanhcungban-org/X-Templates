@@ -297,20 +297,41 @@ def _policy(guard: types.ModuleType, raw: Dict[str, Any]) -> Dict[str, Any]:
     return {**out, "decision": "deny", "reason": why}
 
 
-def decide(guard: types.ModuleType, cores: List[Core], due: float = float("inf")) -> Tuple[bool, str, str]:
+def _log(guard: types.ModuleType, core: Core, out: Dict[str, Any], session: str) -> None:
+    """Ghi quyết định vào `.autopilot/guard-log.jsonl` như `guard.main` (AUD-HAR-208: `loop stats` đếm được ở host khác).
+    Chỉ quan sát: guard bản cũ không có `_log_decision` hay lỗi ghi đều không đổi quyết định."""
+    try:
+        mode = guard.CORE_MODES.get(core["tool"], "")
+        guard._log_decision(mode, {"session_id": session}, out, core["project_dir"])
+    except Exception:
+        return
+
+
+def decide(
+    guard: types.ModuleType, cores: List[Core], due: float = float("inf"), session: str = ""
+) -> Tuple[bool, str, str]:
     """`_decide` với một hạn giờ `due` chung cho mọi payload: hết giờ là chặn (AUD-SEC-1047). Guard bản cũ không có
     `DEADLINE` thì chỉ xét hạn giữa các payload."""
     if hasattr(guard, "DEADLINE"):
         guard.DEADLINE.set(due)
     try:
-        return _decide(guard, cores, due)
+        return _decide(guard, cores, due, session)
     except BaseException as exc:
         if type(exc).__name__ != "ScanTimeout":  # guard ném khi quá `DEADLINE`, cố ý không là `Exception`
             raise
         return True, "BUDGET", LATE_WHY
 
 
-def _decide(guard: types.ModuleType, cores: List[Core], due: float) -> Tuple[bool, str, str]:
+def _no_verify_why(out: Dict[str, Any]) -> str:
+    """Lý do chặn khi lệnh bỏ qua git hook — sàn của khung ở host không có hook Claude; không bỏ qua → rỗng."""
+    if out.get("commit") and out.get("no_verify"):  # Claude Code: hook Bash tự chạy cổng; host khác chỉ có git hook
+        return "`git commit --no-verify` bỏ qua sàn git hook — host này không có cổng commit của hook Claude (ADR-0064 lát C)"
+    if out.get("push_no_verify"):  # AUD-SEC-352: sàn `pre-push` (nhánh chính, force, xoá nhánh từ xa) là git hook
+        return "`git push --no-verify`/`core.hooksPath` bỏ qua git hook `pre-push` — sàn của khung ở host này (ADR-0064 lát C)"
+    return ""
+
+
+def _decide(guard: types.ModuleType, cores: List[Core], due: float, session: str) -> Tuple[bool, str, str]:
     """(chặn?, mã, lý do) — chặn ngay ở payload đầu tiên bị deny."""
     for core in cores:
         if core["tool"] == UNPARSED:
@@ -326,14 +347,12 @@ def _decide(guard: types.ModuleType, cores: List[Core], due: float) -> Tuple[boo
             mode = "bash" if core["tool"] == "bash" else core["tool"]
             payload = {"tool_name": core.get("tool_name"), "tool_input": {"command": core.get("command")}}
             out = _policy(guard, guard._failure_decision(mode, payload, str(core.get("command") or "")))
+        why = "" if out.get("decision") == "deny" else _no_verify_why(out)
+        if why:
+            out = {**out, "decision": "deny", "code": "NO_VERIFY", "reason": why}
+        _log(guard, core, out, session)
         if out.get("decision") == "deny":
             return True, str(out.get("code") or ""), str(out.get("reason") or "")
-        if out.get("commit") and out.get("no_verify"):  # Claude Code: hook Bash tự chạy cổng; host khác chỉ có git hook
-            why = "`git commit --no-verify` bỏ qua sàn git hook — host này không có cổng commit của hook Claude (ADR-0064 lát C)"
-            return True, "NO_VERIFY", why
-        if out.get("push_no_verify"):  # AUD-SEC-352: sàn `pre-push` (nhánh chính, force, xoá nhánh từ xa) là git hook
-            why = "`git push --no-verify`/`core.hooksPath` bỏ qua git hook `pre-push` — sàn của khung ở host này (ADR-0064 lát C)"
-            return True, "NO_VERIFY", why
     return False, "", ""
 
 
@@ -361,13 +380,13 @@ def render(host: str, deny: bool, reason: str) -> Tuple[str, int]:
 
 def run(host: str, raw: Any, loader: Callable[[str], Optional[types.ModuleType]] = load_guard) -> Tuple[str, int]:
     due = time.monotonic() + HOOK_SECONDS[host] * HOOK_SHARE  # gồm cả tìm gốc repo và nạp guard
-    tool, args, cwd, _ = parse(host, raw)
+    tool, args, cwd, session = parse(host, raw)
     try:
         for root in project_roots(cwd):  # gốc repo trước: nó đã chặn thì không chạy guard ở `cwd`
             guard = loader(root)
             if guard is None:  # dự án chưa cài harness của khung: không có luật để áp
                 continue
-            deny, code, reason = decide(guard, to_core(host, tool, args, cwd, root, visited_dirs(raw)), due)
+            deny, code, reason = decide(guard, to_core(host, tool, args, cwd, root, visited_dirs(raw)), due, session)
             if deny:
                 return render(host, True, f"{reason} [{code}]" if code else reason)
     except ForeignRoot as exc:

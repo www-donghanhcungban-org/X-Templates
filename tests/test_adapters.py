@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import types
 import unittest
 import unittest.mock as mock
 from contextlib import redirect_stderr, redirect_stdout
@@ -810,6 +811,53 @@ class AdapterHostTest(unittest.TestCase):
         self.assertEqual(lines["4"], "ALLOWED")
         self.assertEqual(lines["5"], "ALLOWED")  # AUD-HAR-1028: chưa `cd` thành công → không thêm thư mục
         self.assertIn("[EVIDENCE_HANDWRITE]", lines["6"])
+
+
+class AdapterGuardLogTest(unittest.TestCase):
+    """AUD-HAR-208: đường adapter (host khác Claude Code) cũng ghi `.autopilot/guard-log.jsonl` để `loop stats` đếm được."""
+
+    def setUp(self) -> None:
+        self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        subprocess.run(["git", "init", "-q", str(self.tmp)], check=True)
+        hooks = self.tmp / ".claude" / "hooks"
+        hooks.mkdir(parents=True)
+        shutil.copy(ROOT / ".claude" / "hooks" / "guard.py", hooks / "guard.py")
+        self.log = self.tmp / ".autopilot" / "guard-log.jsonl"
+
+    def run_shell(self, host: str, cmd: str) -> str:
+        return ad.run(host, _shell(host, cmd, str(self.tmp)))[0]
+
+    def rows(self) -> list[dict]:
+        return [json.loads(x) for x in self.log.read_text(encoding="utf-8").splitlines()]
+
+    def test_deny_allow_and_no_verify_are_logged(self) -> None:
+        self.enterContext(mock.patch.dict(os.environ, {"XT_GUARD_POLICY": ""}))  # test_hooks đặt strict lúc import
+        self.log.parent.mkdir()
+        self.assertIn("deny", self.run_shell("grok", "git push --force origin main"))
+        self.assertEqual(self.run_shell("grok", "git status"), "")
+        self.assertIn("deny", self.run_shell("grok", "git commit --no-verify -m 'chore: x'"))
+        rows = self.rows()
+        got = [(r["session"], r["mode"], r["decision"]) for r in rows]
+        self.assertEqual(got, [("s", "bash", "deny"), ("s", "bash", ""), ("s", "bash", "deny")])
+        self.assertTrue(rows[0]["code"])
+        self.assertEqual(rows[2]["code"], "NO_VERIFY")
+
+    def test_without_autopilot_dir_nothing_is_written(self) -> None:
+        self.assertIn("deny", self.run_shell("codex", "git push --force origin main"))
+        self.assertFalse(self.log.parent.exists())
+
+    def test_logging_failure_or_old_guard_does_not_change_the_decision(self) -> None:
+        def boom(*_args: object) -> None:
+            raise OSError("đĩa đầy")
+
+        core = {"tool": "bash", "command": "x", "project_dir": str(self.tmp), "cwd": str(self.tmp)}
+        stub = {"_core_decision": lambda _c: {"decision": "deny", "code": "C", "reason": "r"}}
+        stub["apply_policy"] = lambda raw: raw
+        for extra in ({}, {"_log_decision": boom}, {"_log_decision": boom, "CORE_MODES": {"bash": "bash"}}):
+            with self.subTest(extra=sorted(extra)):
+                guard = types.ModuleType("stub")
+                vars(guard).update(stub | extra)
+                self.assertEqual(ad.decide(guard, [core], session="s"), (True, "C", "r"))
 
 
 class InstallAdaptersTest(unittest.TestCase):
