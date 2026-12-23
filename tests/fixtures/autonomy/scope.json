@@ -506,7 +506,8 @@
    "reason": "Nợ review của file luật agent ở `release-check` hàng `review_debt` (`is_doc_path` ↔ `AGENT_RULE_GLOBS`) — không thuộc lớp quyết định cho/chặn mà autonomy-bench kiểm; đỡ bằng Gate unittest `-k test_delivery_phase_review_debt_agent_rule_files tests.test_delivery_phase` (AUD-XFEAT-030). So lệnh tài liệu giữa hai cây Git và backlog khai ở từng bản (AUD-HAR-478) cần repo với lịch sử thật, có Gate `tests.test_executable_docs`.",
    "ids": [
     "AUD-XFEAT-030",
-    "AUD-HAR-478"
+    "AUD-HAR-478",
+    "AUD-HAR-460"
    ]
   },
   {
@@ -1545,6 +1546,14 @@
   {
    "reason": "Thứ tự kết luận của /review là hướng dẫn cho người rà, không phải quyết định của máy; bench nhận kết luận đã có; kiểm bằng tests.test_skills_spec.",
    "ids": ["AUD-HAR-1076"]
+  },
+  {
+   "reason": "Trình cài ghi git hook vào đúng repo đích khi có `GIT_DIR`, không phải hành vi guard/PR/CI; kiểm bằng tests.test_install.",
+   "ids": ["AUD-HAR-161"]
+  },
+  {
+   "reason": "Cân thời gian shard CI của repo khung, không phải phán quyết CI; kiểm bằng tests.test_ci_shard.",
+   "ids": ["AUD-CI-047"]
   }
  ]
 }

@@ -3434,5 +3434,115 @@ class GitHooksTest(unittest.TestCase):
             self.assertEqual(install.template_body(raw), xt.template_body(raw), tmpl.name)
 
 
+class GitLocationEnvTest(unittest.TestCase):
+    """AUD-HAR-161/555: `GIT_DIR`… của môi trường (hook, tự động hoá) không được lái git sang repo khác."""
+
+    def setUp(self):
+        base = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+        self.enterContext(mock.patch.dict(os.environ, env, clear=True))
+        self.sha = {}
+        for name in ("other", "dst"):
+            repo = base / name
+            repo.mkdir()
+            self.git(repo, "init", "-q", "-b", "main")
+            self.git(repo, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", name)
+            self.sha[name] = self.git(repo, "rev-parse", "HEAD")
+        self.other, self.dst = base / "other", base / "dst"
+        self.hijack = {"GIT_DIR": str(self.other / ".git")}
+
+    def git(self, repo: Path, *args: str) -> str:
+        run = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=True, timeout=60)
+        return run.stdout.strip()
+
+    def test_install_writes_hooks_and_head_of_the_target_repo(self):
+        label = install.framework_label(None)
+        with mock.patch.dict(os.environ, self.hijack), redirect_stderr(io.StringIO()):
+            self.assertEqual(install.framework_label(None), label)
+            self.assertEqual(install.main([str(self.dst), "--label", "t"]), 0)
+        self.assertEqual([h for h in install.GIT_HOOKS if (self.other / ".git/hooks" / h).exists()], [])
+        self.assertEqual([h for h in install.GIT_HOOKS if not (self.dst / ".git/hooks" / h).is_file()], [])
+        self.assertIn(self.sha["dst"], (self.dst / "PROGRESS.md").read_text(encoding="utf-8"))
+
+    def test_distribution_git_command_ignores_location_variables_but_keeps_config(self):
+        import xt_distribution
+
+        with mock.patch.dict(os.environ, self.hijack):
+            head = xt_distribution.command(self.dst, "git", "rev-parse", "HEAD").stdout.strip()
+        self.assertEqual(head, self.sha["dst"])
+        extra = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "xt.probe", "GIT_CONFIG_VALUE_0": "kept"}
+        env = {**os.environ, **self.hijack, **extra}
+        for args, want in ((("rev-parse", "HEAD"), self.sha["dst"]), (("config", "--get", "xt.probe"), "kept")):
+            self.assertEqual(xt_distribution.command(self.dst, "git", *args, env=env).stdout.strip(), want)
+        probe = "import os; print(os.environ['GIT_DIR'])"  # lệnh không phải git: môi trường giữ nguyên
+        out = xt_distribution.command(self.dst, sys.executable, "-c", probe, env=env).stdout.strip()
+        self.assertEqual(out, self.hijack["GIT_DIR"])
+
+    def test_rev_parse_without_a_usable_git_is_none(self):
+        self.assertIsNone(install.git_rev_parse(self.dst.parent, "--git-common-dir"))
+        for failure in (OSError("no git"), subprocess.TimeoutExpired("git", 10)):
+            with mock.patch.object(subprocess, "run", side_effect=failure):
+                self.assertIsNone(install.git_rev_parse(self.dst, "HEAD"))
+
+
+class UpgradeLeftoverTest(unittest.TestCase):
+    def setUp(self):
+        self.target = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+
+    def test_own_permissions_reads_the_key_like_xt(self):
+        """AUD-XFEAT-023: dòng cuối thắng; `#` chỉ là chú thích khi đứng sau khoảng trắng."""
+        key = "harness_permissions"
+        cases = {
+            f'{key}: own\n{key}: ""\n': False,
+            f'{key}: ""\n{key}: own\n': True,
+            f"{key}: own#x\n": False,
+            f"{key}: own # chú thích\n": True,
+            f"{key}: 'own'\n": True,
+            f"{key}: \"own'\n": False,
+            f"{key}:\n": False,
+            "": False,
+        }
+        for text, want in cases.items():
+            (self.target / "xt.yaml").write_text(text, encoding="utf-8")
+            self.assertIs(install.own_permissions(self.target), want, repr(text))
+            self.assertEqual(xt._xt_keys(self.target).get(key) == "own", want, repr(text))
+
+    def test_skipped_proposal_symlink_is_named(self):
+        """AUD-SEC-620: liên kết là `<tệp>.xtemplates-new` thì log nêu đúng tên đó."""
+        dst = self.target / "a.txt"
+        proposal = self.target / "a.txt.xtemplates-new"
+        proposal.symlink_to(self.target / "ngoai")
+        err = io.StringIO()
+        with redirect_stderr(err):
+            install.write_copy(dst, dst, "skipped-symlink", b"x")
+        self.assertIn(f"bỏ qua symlink {proposal} (không ghi qua liên kết) → {dst}", err.getvalue())
+        self.assertFalse((self.target / "ngoai").exists())
+
+    def test_upgrade_removes_retired_modules_and_only_warns_about_unknown_ones(self):
+        root = self.target / ".xtemplates"
+        scripts = root / "scripts"
+        scripts.mkdir(parents=True)
+        outside = self.target / "ngoai.py"
+        outside.write_text("giữ\n", encoding="utf-8")
+        (scripts / "xt_cpu_share.py").write_text("cũ\n", encoding="utf-8")
+        (scripts / "xt_du_an.py").write_text("của dự án\n", encoding="utf-8")
+        (scripts / "xt_resource_policy.py").symlink_to(outside)
+        err = io.StringIO()
+        with redirect_stderr(err):
+            install.install_framework(root, "t")
+        self.assertFalse((scripts / "xt_cpu_share.py").exists())
+        self.assertEqual((scripts / "xt_du_an.py").read_text(encoding="utf-8"), "của dự án\n")
+        self.assertTrue((scripts / "xt_resource_policy.py").is_symlink())
+        self.assertEqual(outside.read_text(encoding="utf-8"), "giữ\n")
+        self.assertIn("không xoá: xt_du_an.py, xt_resource_policy.py", err.getvalue())
+        self.assertTrue((scripts / "xt_flow.py").is_file())
+        (scripts / "xt_du_an.py").unlink()
+        (scripts / "xt_resource_policy.py").unlink()
+        with redirect_stderr(io.StringIO()) as again:
+            install.install_framework(root, "t")
+        self.assertNotIn("không xoá", again.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()

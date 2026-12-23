@@ -65,7 +65,8 @@ export async function api(path, opts = {}) {
 }
 
 export function loading(el, msg = "Đang tải…") {
-  el.replaceChildren(h("p", { class: "state loading", role: "status" }, msg));
+  // Trong vùng `aria-live` (xem trước compose) thì không thêm `role=status`: live lồng nhau bị đọc hai lần.
+  el.replaceChildren(h("p", { class: "state loading", role: el.closest("[aria-live]") ? null : "status" }, msg));
 }
 
 export function empty(el, msg) {
@@ -89,11 +90,14 @@ function routeName() {
 
 // `moveFocus`: chuyển màn do người dùng (hashchange, nút Thử lại) → focus vào main; lần tải đầu thì không, để điểm Tab
 // đầu tiên vẫn là link "Bỏ qua tới nội dung" (WCAG 2.4.1/2.4.3, E2E tests_e2e).
+let turn = 0; // lượt chuyển màn mới nhất; lượt cũ về muộn thì thoát
 async function route(moveFocus = true) {
+  const mine = ++turn;
   const main = document.getElementById("main");
   const status = document.getElementById("status");
   const name = routeName();
   const entry = ROUTES[name];
+  status.textContent = ""; // xoá trước: trùng chữ vẫn là thay đổi mới cho trình đọc màn hình
   for (const a of document.querySelectorAll("nav a")) {
     const target = a.getAttribute("href").replace(/^#\//, "");
     if (entry && target === name) a.setAttribute("aria-current", "page");
@@ -112,10 +116,13 @@ async function route(moveFocus = true) {
   loading(main);
   try {
     const view = await import("./views/" + entry[0] + ".js");
+    if (mine !== turn) return;
     main.replaceChildren();
     await view.render(main, { api, h, loading, empty, error });
+    if (mine !== turn) return;
     status.textContent = "Đã mở màn " + entry[1];
   } catch (e) {
+    if (mine !== turn) return;
     error(main, e, route);
   }
   if (moveFocus) main.focus();

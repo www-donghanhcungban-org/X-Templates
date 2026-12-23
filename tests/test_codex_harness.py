@@ -74,7 +74,7 @@ def stored(data: bytes) -> str:
 
 def git_env() -> dict[str, str]:
     """Môi trường git không trỏ nhầm repo/index (test chạy trong git hook `pre-commit` có `GIT_INDEX_FILE`…)."""
-    env = {k: v for k, v in os.environ.items() if k not in install.GIT_LOCATION_ENV}
+    env = install.git_env()
     return env | {"GIT_CONFIG_NOSYSTEM": "1"}
 
 

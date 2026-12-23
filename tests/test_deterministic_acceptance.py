@@ -167,11 +167,12 @@ def check_pr_numbers(doc: str) -> list[str]:
 
 
 def program_debts(ledger: dict[str, dict[str, str]]) -> set[str]:
-    """Nợ chưa sửa của chương trình, lấy từ sổ: mã `AUD-HAR-n` có `n` trong biên chương trình và trạng thái khác `đã sửa`."""
+    """Nợ chưa sửa của chương trình, lấy từ sổ: mã `AUD-HAR-n` có `n` trong biên chương trình và chưa kết thúc."""
     return {
         code
         for code, row in ledger.items()
-        if any(int(code.rsplit("-", 1)[1]) in span for span in PROGRAM_DEBT_NUMBERS) and row["status"] != "đã sửa"
+        if any(int(code.rsplit("-", 1)[1]) in span for span in PROGRAM_DEBT_NUMBERS)
+        and row["status"] not in ("đã sửa", "bác bỏ")
     }
 
 

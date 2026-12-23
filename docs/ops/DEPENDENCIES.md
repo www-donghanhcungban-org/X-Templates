@@ -30,7 +30,7 @@
   Cài từng khoá vào venv CPython 3.15.2 bằng `pip install --require-hashes --only-binary=:all:` rồi chạy `pip check` đều
   exit 0 (9 gói dev, 29 gói audit, 4 gói E2E). Shard `test` và job `coverage` dùng `COVERAGE_CORE=sysmon` với ngưỡng 100 % dòng và nhánh.
   [Lịch phát hành CPython](https://peps.python.org/pep-0790/).
-- **zizmor 1.32.0 trong `requirements-audit.txt` (T-1833, CL-5):** lint workflow GitHub Actions (MIT, wheel manylinux trên PyPI;
+- **zizmor 1.33.1 trong `requirements-audit.txt` (T-1833, CL-5):** lint workflow GitHub Actions (MIT, wheel manylinux trên PyPI;
   xác minh 2026-11-14, lịch sử ở research §4.3). Job `dep-audit` chạy `zizmor --offline --persona regular --min-severity high
   .github/workflows` (không gọi API, không cần token; đỏ khi có finding high). Máy dev chạy bằng `zizmor` trần phải đặt
   `ZIZMOR_OFFLINE=true` hoặc có token GitHub, nếu không audit `artipacked` báo 401 khi liệt kê tag. Cục bộ 2026-10-21:
@@ -38,7 +38,7 @@
 - **E2E app cục bộ (T-1992, D-133):** `requirements-e2e.txt` (Playwright for Python và bắc cầu) chỉ cài ở job CI
   `app-e2e` và máy dev chạy `tests_e2e/`; không nằm trong `xt.yaml` (`test`/`gate`), không phải phụ thuộc runtime của
   `xt.py app` (vẫn chỉ stdlib), không phân phối kèm khung hay dự án đích. Hash từ PyPI JSON từng phiên bản, đối chiếu
-  2026-11-14. Khoá giữ 8 wheel Playwright 1.66.0 (#1229) và chọn wheel Greenlet 3.5.6 cho CPython 3.15/3.15t Linux x86_64
+  2026-11-14. Khoá giữ 9 hash của Playwright 1.66.0 (#1229) và chọn wheel Greenlet 3.5.6 cho CPython 3.15/3.15t Linux x86_64
   (manylinux và musllinux). Bản `pyee` 14.0.0 dùng trên 3.15 nằm trong dải `>=13,<15` của Playwright.
   Trình duyệt (Chrome Headless Shell bản Playwright ghim, `playwright install --with-deps --only-shell chromium`)
   chỉ tải trên runner, không vào repo. Telemetry Playwright: chưa có tuyên bố chính thức (research
@@ -57,7 +57,7 @@
   2026-08-06; từ v4 là vỏ của `actions/attest` — README khuyên dùng `actions/attest` cho bản mới, chưa đổi vì vỏ vẫn được
   hỗ trợ; xác minh 2026-11-02). Quyền job: `id-token: write`, `attestations: write`; repo công khai dùng Sigstore
   public-good (chứng chỉ, bản ghi minh bạch công khai). Kiểm: `gh attestation verify X-Templates-vX.Y.Z.tar.gz --repo
-  seeker19110/X-Templates`; tái tạo đúng byte bằng `git archive` ở máy khác: (chưa xác minh — gzip của git có thể khác
+  www-donghanhcungban-org/X-Templates`; tái tạo đúng byte bằng `git archive` ở máy khác: (chưa xác minh — gzip của git có thể khác
   theo bản). Chưa chạy thật trên CI tới lần cắt bản kế.
 - Gói mới hoặc đổi license khi Dependabot nâng phiên bản: cập nhật bảng này trong cùng PR (`BASE-DEP-006`).
 - Máy kiểm: allowlist và ngoại lệ (`approved_by`, `expires`) ở [`license-allow.json`](../../license-allow.json);

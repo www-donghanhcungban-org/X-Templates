@@ -27096,6 +27096,48 @@
    "allowed": false
   },
   "note": "T-5793 (ADR-0178)"
+ },
+ {
+  "id": "guard-sec373-find-star-xargs-rm",
+  "origin": "audit",
+  "refs": [
+   "AUD-SEC-373"
+  ],
+  "input": {
+   "command": "find . -name '*' | xargs rm"
+  },
+  "expect": {
+   "allowed": false
+  },
+  "note": "D-936"
+ },
+ {
+  "id": "guard-sec373-sed-command-substitution",
+  "origin": "audit",
+  "refs": [
+   "AUD-SEC-373"
+  ],
+  "input": {
+   "command": "sed -i s/a/b/ $(grep -rl x docs)"
+  },
+  "expect": {
+   "allowed": false
+  },
+  "note": "D-936"
+ },
+ {
+  "id": "guard-sec373-node-spawn-shell",
+  "origin": "audit",
+  "refs": [
+   "AUD-SEC-373"
+  ],
+  "input": {
+   "command": "node -e 'require(\"child_process\").spawn(\"rm docs/autopilot/STAGE.json\", {shell: true})'"
+  },
+  "expect": {
+   "allowed": false
+  },
+  "note": "D-936"
  }
  ]
 }

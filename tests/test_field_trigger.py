@@ -271,6 +271,16 @@ class FieldTriggerTest(TmpRepoCase):
         self.commit_files({"docs/ops/FIELD-2999-01-01.json": json.dumps(self.doc)}, 4)
         self.assertEqual(field.committed_field(xt, self.repo, ""), {})
 
+    def test_field_inventory_skips_an_older_broken_file_of_the_newest_day(self):
+        # AUD-HAR-554: tệp hỏng cùng ngày, cũ hơn (theo giờ trong tên) tệp đạt không che cảnh báo của tệp đạt.
+        day = self.now.date().isoformat()
+        good = f"docs/ops/FIELD-{day}-120000Z.json"
+        self.commit_files({f"docs/ops/FIELD-{day}.json": "{", good: json.dumps(self.doc)}, 1)
+        self.commit_files({f"docs/ops/FIELD-{day}-000001Z.json": "[]"}, 2)
+        got = field.committed_field(xt, self.repo, "")
+        self.assertEqual(got["field"]["source"], good)
+        self.assertTrue(got["field"]["breaches"])
+
     def test_incident_matches_python_and_go_declarations(self):
         py = self.repo / "test_cases.py"
         py.write_text("async def test_async(): pass\nclass Case:\n    def test_x(self): pass\n")

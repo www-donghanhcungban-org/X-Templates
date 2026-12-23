@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_merge
 import xt
 import xt_evidence as xe
+import xt_flow
 import xt_release_ops as release_ops
 from git_fixture import isolated_git_environment
 from test_xt_cli import TmpRepoCase, run_main
@@ -70,6 +71,17 @@ class ShapeTest(unittest.TestCase):
                     got = xe.shape_problem({**GOOD, key: value}, 2)
                     self.assertIn("schema lạ", got)
                     self.assertIn(key, got)
+
+
+class ReleaseRowsSchemaTest(unittest.TestCase):
+    def test_only_a_real_integer_schema_is_accepted(self) -> None:
+        rows = [{"id": key, "level": "BLOCKER", "result": "PASS"} for key in xt.RELEASE_ROWS]
+        doc = {"schema": xt.RELEASE_SCHEMA, "at": "2026-12-01T00:00:00+00:00", "rows": rows}
+        doc.update(fails=[], human=[], verdict="GO", go=True)
+        self.assertEqual(set(xt_flow.release_rows(doc)), set(xt.RELEASE_ROWS))
+        for value in (4.0, 3.0, True, "4", None):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "--release cần"):
+                xt_flow.release_rows({**doc, "schema": value})
 
 
 class SourceTest(unittest.TestCase):
@@ -216,12 +228,29 @@ class LoopConsumerTest(TmpRepoCase):
 
     def test_concurrent_readers_agree(self) -> None:
         self.rewrite(schema=9)
+        ev = json.loads(self.evidence.read_text(encoding="utf-8"))
         got: list[str] = []
-        threads = [threading.Thread(target=lambda: got.append(self.tick_reason())) for _ in range(8)]
-        for th in threads:
-            th.start()
-        for th in threads:
-            th.join()
+        written, stop = threading.Event(), threading.Event()
+
+        def write() -> None:  # thay nguyên tử giữa hai bản đều sai schema: người đọc nào cũng phải từ chối
+            turn = 0
+            while not stop.is_set():
+                turn += 1
+                xt.write_atomic(self.evidence, json.dumps({**ev, "schema": (9, "2")[turn % 2]}))
+                written.set()
+
+        writer = threading.Thread(target=write)
+        writer.start()
+        try:
+            self.assertTrue(written.wait(60))
+            threads = [threading.Thread(target=lambda: got.append(self.tick_reason())) for _ in range(8)]
+            for th in threads:
+                th.start()
+            for th in threads:
+                th.join()
+        finally:
+            stop.set()
+            writer.join()
         self.assertEqual(len(got), 8)
         self.assertTrue(all("schema lạ" in g for g in got), got)
 

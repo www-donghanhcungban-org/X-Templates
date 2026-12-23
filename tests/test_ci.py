@@ -446,7 +446,12 @@ class GateFanOutTest(unittest.TestCase):
         text = CI.read_text(encoding="utf-8")
         self.assertEqual(len(re.findall(r"XT_MIN_TESTS:", text)), 1)
         self.assertRegex(text, r'(?m)^env:\n  XT_MIN_TESTS: "(\d+)"\n')
-        self.assertGreaterEqual(int(re.search(r'XT_MIN_TESTS: "(\d+)"', text).group(1)), 100)
+        floor, classes = (
+            int(re.search(r'XT_MIN_TESTS: "(\d+)"', text).group(1)),
+            len(xt.unittest_class_ids(ROOT, "tests", None)),
+        )
+        self.assertGreaterEqual(floor, classes * 4 // 5)  # sàn thấp thì liệt kê hụt phần lớn bộ test vẫn xanh
+        self.assertLess(floor, classes)
 
     def test_checks_job_keeps_repo_checks(self):
         body = self.jobs["checks"]

@@ -3311,3 +3311,10 @@
 - Chọn: 3.49.0: đổi hành vi máy merge và /review, thêm bảng gu theo ngành
 - Lý do (tiêu chí chất lượng cuối): Repo đích chỉ có job tiêu đề hay quét secret nay nhận human thay vì merge, và /review đổi cách kết luận: đổi hành vi thì không phải bản vá. Chủ repo yêu cầu chuẩn bị bản phát hành ngày 2026-12-23
 - Đường lùi: Dự án đích ở lại v3.48.0; không thay tag đã phát hành
+
+### D-936 · 2026-12-23T02:31:38+00:00 · Trả nợ sổ audit sau 3.49.0 theo thứ tự nào
+
+- Phương án: (1) Kiểm lại từng hàng theo năm vùng, đóng hàng hết đúng kèm bằng chứng, sửa hàng rẻ theo lát không chung tệp (cam trước), việc lớn hoặc cần người giữ có hạn; tối ưu và bỏ mã làm sau · (2) Quét tối ưu và bỏ mã trước, trả nợ sau · (3) Chỉ sửa cam, để nguyên hàng lục
+- Chọn: Kiểm lại từng hàng theo năm vùng, đóng hàng hết đúng kèm bằng chứng, sửa hàng rẻ theo lát không chung tệp (cam trước), việc lớn hoặc cần người giữ có hạn; tối ưu và bỏ mã làm sau
+- Lý do (tiêu chí chất lượng cuối): Chủ repo yêu cầu 2026-12-23: trả nợ trước rồi quét tối ưu sau. Sổ còn 607 hàng nên phải bỏ hàng hết đúng trước khi sửa; lát nhỏ có test đỏ trước giữ đường lùi
+- Đường lùi: Mỗi lát một PR, revert riêng từng PR; hàng đóng nhầm thì mở lại bằng dòng mới dẫn ID cũ

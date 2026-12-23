@@ -93,6 +93,17 @@ class ShardPlanTest(unittest.TestCase):
         self.assertLessEqual(len(ids - w.keys()), cap, f"lớp thiếu trọng số: {sorted(ids - w.keys())}")
         self.assertLessEqual(len(w.keys() - ids), cap, f"trọng số của lớp không còn: {sorted(w.keys() - ids)}")
 
+    def test_every_class_beside_a_heavy_one_is_weighed(self):
+        """AUD-CI-047: lớp chưa đo bị coi là nhẹ nên chạy cuối shard; `CanaryHaltTest` (162 s) làm job chạm 569 s trên hạn
+        600 s. Lớp nặng mới thường sinh ở mô-đun đã có lớp nặng: ở đó mọi lớp phải có trọng số."""
+        w = xt_shard.load_shard_weights(WEIGHTS)
+        heavy = {t.rpartition(".")[0] for t, s in w.items() if s >= 60}
+        self.assertIn("tests.test_deploy_canary", heavy)
+        missing = [
+            t for t in xt.unittest_class_ids(ROOT, "tests", None) if t not in w and t.rpartition(".")[0] in heavy
+        ]
+        self.assertEqual(missing, [], "đo rồi ghi vào tests/shard-weights.json (`dev-task.sh test-weights`)")
+
     def test_committed_weights_balance_real_suite(self):
         w = xt_shard.load_shard_weights(WEIGHTS)
         self.assertTrue(w)
