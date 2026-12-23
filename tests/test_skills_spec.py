@@ -130,5 +130,17 @@ class CheckSkillTest(unittest.TestCase):
         self.assertEqual(unquote("a'"), "a'")
 
 
+class ReviewVerdictTest(unittest.TestCase):
+    def test_open_suspicion_outranks_orange(self) -> None:
+        """AUD-HAR-1076: 🔴 → nghi ngờ quyền/tiền/mất dữ liệu (INCONCLUSIVE) → 🟠 → APPROVE; 🟠 ghi `--blocking`."""
+        for root in SKILL_DIRS:
+            text = (root / "review" / "SKILL.md").read_text(encoding="utf-8")
+            rule = text.split("lấy dòng đúng đầu tiên:")[1]
+            marks = ["(1) còn 🔴", "(2) còn nghi ngờ chạm quyền", "INCONCLUSIVE", "(3) còn 🟠", "(4) còn lại → APPROVE"]
+            at = [rule.index(m) for m in marks]
+            self.assertEqual(at, sorted(at))
+            self.assertIn("`pr reviewed --blocking`, không `--clean`", rule)
+
+
 if __name__ == "__main__":
     unittest.main()

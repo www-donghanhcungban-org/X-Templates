@@ -2,7 +2,7 @@
 
 > Quyết định: D-914 (đảo "không thêm eval" ngày 2026-11-21), trần chi phí đợt 2: D-913 (50 USD).
 > Bộ ca: [`tests/fixtures/evaluation/reviewer-cases.json`](../../tests/fixtures/evaluation/reviewer-cases.json).
-> Trạng thái (2026-12-21, D-918): **bộ ca đã dựng; số công bố duy nhất là lượt 13 ca bên dưới (Recall 5/7, Noise 2/6, kèm khoảng Wilson), mang các giới hạn ghi ở đó**. Đo Recall ca-thật chưa làm công bằng được (D-916, D-918); không dùng các số này làm mục tiêu hay để xếp hạng.
+> Trạng thái (2026-12-23): **ba lượt có số: 13 ca `dev` (Recall 5/7, Noise 2/6) và hai lượt 60 ca gieo lỗi ngày 23/12, kèm khoảng Wilson và giới hạn ghi ở từng mục**. Lượt 13 ca khác thiết kế, không so trực tiếp với hai lượt kia. Đo Recall ca-thật chưa làm công bằng được (D-916, D-918); không dùng các số này làm mục tiêu hay để xếp hạng.
 
 ## Chấm lại ngày 22/12/2026
 
@@ -80,7 +80,7 @@ lỗi thật; rà cả tệp mới, không phải diff nhỏ trong tệp cũ. Kh
 
 ## Đo lại ngày 23/12/2026 sau khi siết "nghi ngờ" (D-931)
 
-Cùng 60 ca, xáo và đổi tên mới, `/review` ở `60506f7e`, 10 phiên `reviewer` (top-1/high), mỗi phiên 6 tệp. Tiêu chí chốt trước khi chạy. Bước 2:
+Cùng 60 ca, xáo và đổi tên mới, `/review` ở `60506f7e`, 10 phiên `reviewer` (top-1/high), mỗi phiên 6 tệp. Tiêu chí [chốt trước khi chạy](../../tests/fixtures/evaluation/reviewer-seeded-rerun-2026-12-23.criteria.md). Bước 2:
 năm tệp INCONCLUSIVE được đưa mã liên quan đúng SHA một lần rồi kết luận lại. Từng ca:
 [`reviewer-seeded-rerun-2026-12-23.json`](../../tests/fixtures/evaluation/reviewer-seeded-rerun-2026-12-23.json).
 
@@ -100,6 +100,7 @@ năm tệp INCONCLUSIVE được đưa mã liên quan đúng SHA một lần r�
 - Năm trong sáu nguyên bản bị báo vẫn được APPROVE (chỉ 🟠). Theo luật mới chúng thành REQUEST CHANGES rồi ghi nợ, không chặn merge. Chưa ai xác nhận
   các 🟠 này đúng hay sai.
 
+Số 4/39 của lần trước lấy từ bảng ở mục trên; tệp bằng chứng lần đó không ghi kết luận từng ca nên không kiểm lại được.
 Chênh lệch so với lần trước nằm trong khoảng nhiễu (một lượt mỗi ca, 39 lỗi). Lời giao lần trước không còn nên không chắc giống hệt.
 Bước 1 chỉ thấy một tệp, còn reviewer thật có cả repo. Token: 659.674; cận trên khoảng 16,5 USD theo cách tính ở D-918.
 

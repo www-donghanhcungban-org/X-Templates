@@ -1541,6 +1541,10 @@
   {
    "reason": "Adapter tìm gốc repo khi git lỗi; bench gọi thẳng guard; kiểm bằng tests.test_adapters.",
    "ids": ["AUD-SEC-1048"]
+  },
+  {
+   "reason": "Thứ tự kết luận của /review là hướng dẫn cho người rà, không phải quyết định của máy; bench nhận kết luận đã có; kiểm bằng tests.test_skills_spec.",
+   "ids": ["AUD-HAR-1076"]
   }
  ]
 }
