@@ -4,23 +4,30 @@ thành `skipped` mà GitHub tính là ĐẠT); mọi task của `dev-task.sh gat
 
 from __future__ import annotations
 
+import io
 import itertools
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
 import textwrap
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from fnmatch import fnmatchcase
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Dict, List
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "tests"))
+import install
+import pack_first_run
 import xt
 
 WORKFLOWS = ROOT / ".github" / "workflows"
@@ -883,6 +890,7 @@ class ConcurrencyGroupTest(unittest.TestCase):
     FILES = (
         ".github/workflows/ci.yml",
         ".github/workflows/pack-web-api.yml",
+        ".github/workflows/pack-first-run.yml",
         "framework/templates/ci.yml",
         "framework/templates/packs/web-api-ts/managed/.github/workflows/pack-acceptance.yml",
         "framework/templates/packs/web-api-ts/starter/.github/workflows/dev-preview.yml",
@@ -1409,6 +1417,139 @@ class TestShardTest(unittest.TestCase):
         r = self.run_dt("nope")
         self.assertEqual(r.returncode, 2)
         self.assertIn("test-shard|test-combine", r.stderr)
+
+
+class PackFirstRunTest(unittest.TestCase):
+    """T-5813: CI dựng dự án sạch cho cả hai gói và chạy đúng lệnh README in ra (`tests/pack_first_run.py`)."""
+
+    PATH = WORKFLOWS / "pack-first-run.yml"
+
+    def setUp(self):
+        self.text = self.PATH.read_text(encoding="utf-8")
+        self.job = ci_jobs(self.text)["first-run"]
+
+    def app(self, pack: str) -> Path:
+        app = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        steps = install.new_next_steps("app", install.load_pack(pack))
+        install.new_project_readme(app, "app", "ý", steps)
+        return app
+
+    def test_workflow_is_safe_and_covers_both_packs(self):
+        self.assertIn("\npermissions:\n  contents: read\n", self.text)
+        self.assertFalse(uses_pull_request_target(self.text))
+        self.assertEqual(pr_types(self.PATH), READY_TYPES)
+        self.assertEqual(job_key(self.job, "if"), DRAFT_SKIP)
+        self.assertLessEqual(int(job_key(self.job, "timeout-minutes")), 25)
+        self.assertIn("pack: [web-api-ts, site-cms-ts]", self.job)
+        self.assertNotIn("secrets.", self.text)
+        self.assertIn("persist-credentials: false", self.job)
+        for used in re.findall(r"uses: (\S+)", self.text):
+            self.assertRegex(used, r"@[0-9a-f]{40}\Z")
+        runs = re.findall(r"(?m)^\s+run: (.+)$", self.text)
+        self.assertEqual(len(runs), 2)
+        for command in runs:
+            self.assertNotIn("${{", command)
+        self.assertIn('--new --pack "$PACK"', runs[0])
+        self.assertIn('tests/pack_first_run.py "$PACK"', runs[1])
+
+    def test_commands_come_from_the_printed_readme(self):
+        web = pack_first_run.printed_steps((self.app("web-api-ts") / "README.md").read_text(encoding="utf-8"))
+        self.assertEqual([step.commands[-1] for step in web][:2], ["pnpm prototype", "pnpm dev"])
+        self.assertIn("python3 .xtemplates/scripts/xt.py deploy run --env dev --json", web[2].commands)
+        self.assertEqual([step.url[-5:] for step in web], ["4173/", "3000/", "4317/"])
+        site = pack_first_run.printed_steps((self.app("site-cms-ts") / "README.md").read_text(encoding="utf-8"))
+        self.assertEqual([step.commands for step in site], [["pnpm install --frozen-lockfile", "pnpm dev"]])
+
+    def test_dev_database_step_runs_every_failure_case_and_cleans_up(self):
+        app = self.app("web-api-ts")
+        (app / "src/notes-ui").mkdir(parents=True)
+        (app / "src/notes-ui/index.html").write_bytes(b"<notes>")
+        (app / "scripts").mkdir()
+        (app / "scripts/dev-preview.mjs").touch()
+        seen: list[str] = []
+
+        def run(_app, command, extra=None):
+            seen.append(command)
+            if command == "pnpm db:dev":
+                (app / ".env").write_text("XT_DEV_DB_CONTAINER=xt-dev-db-1\n", encoding="utf-8")
+
+        def fail(_app, command, needle, extra=None):
+            seen.append(f"! {command} {needle}" + (" (không Docker)" if extra else ""))
+
+        def serve(_app, command, url, needles, during):
+            seen.append(f"& {command}")
+            during()
+
+        def cleanup_run(command, **_):
+            seen.append(" ".join(command))
+
+        with (
+            mock.patch.object(pack_first_run, "run", run),
+            mock.patch.object(pack_first_run, "expect_failure", fail),
+            mock.patch.object(pack_first_run, "serve", serve),
+            mock.patch.object(pack_first_run, "check_page"),
+            mock.patch.object(pack_first_run.subprocess, "run", cleanup_run),
+            redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(pack_first_run.main(["web-api-ts", str(app)]), 0)
+        start = seen.index("! pnpm dev `pnpm db:dev`")
+        self.assertEqual(
+            seen[start : start + 12],
+            [
+                "! pnpm dev `pnpm db:dev`",
+                "! pnpm db:dev Docker (không Docker)",
+                "pnpm db:dev",
+                "docker stop xt-dev-db-1",
+                "! pnpm dev `pnpm db:dev`",
+                "pnpm db:dev",
+                "node --env-file=.env src/migrate.ts down",
+                "! pnpm dev `pnpm migrate up`",
+                "pnpm migrate up",
+                "& pnpm dev",
+                "! pnpm dev đang bận",
+                "node scripts/build.ts",
+            ],
+        )
+        self.assertEqual(
+            seen[-3:],
+            [
+                "node scripts/dev-preview.mjs stop",
+                "docker rm --force xt-dev-db-1",
+                "docker volume rm xt-dev-db-1",
+            ],
+        )
+
+    def test_failure_still_cleans_up_and_bad_input_is_rejected(self):
+        app = self.app("site-cms-ts")
+        (app / "src").mkdir()
+        (app / "src/site.ts").write_text('export const SITE = { name: "Mẫu" };\n', encoding="utf-8")
+        with (
+            mock.patch.object(pack_first_run, "run_step", side_effect=AssertionError("đỏ")),
+            mock.patch.object(pack_first_run, "cleanup") as cleanup,
+            self.assertRaisesRegex(AssertionError, "đỏ"),
+        ):
+            pack_first_run.main(["site-cms-ts", str(app)])
+        cleanup.assert_called_once_with(app.resolve())
+        (app / "README.md").write_text("## Bắt đầu\n\n1. x\n", encoding="utf-8")
+        with redirect_stderr(io.StringIO()):
+            self.assertEqual(pack_first_run.main(["site-cms-ts", str(app)]), 1)
+            self.assertEqual(pack_first_run.main(["khác", str(app)]), 2)
+
+    def test_checks_are_not_empty(self):
+        """Trang sai nội dung, server chết, lệnh "phải lỗi" mà thoát 0 hay in traceback đều đỏ."""
+        python = shlex.quote(sys.executable)
+        app = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        with redirect_stdout(io.StringIO()):
+            with mock.patch.object(pack_first_run, "fetch", return_value=b"trang khac"):
+                with self.assertRaisesRegex(AssertionError, "thiếu nội dung"):
+                    pack_first_run.check_page("http://x/", [b"ghi chu"], lambda: True)
+            with mock.patch.object(pack_first_run, "fetch", side_effect=ConnectionError):
+                with self.assertRaisesRegex(AssertionError, "không trả lời"):
+                    pack_first_run.check_page("http://x/", [b"a"], lambda: False)
+            pack_first_run.expect_failure(app, f"{python} -c 'raise SystemExit(\"hay chay pnpm db:dev\")'", "db:dev")
+            for script in ("print('db:dev')", "raise RuntimeError('db:dev')"):
+                with self.subTest(script=script), self.assertRaises(AssertionError):
+                    pack_first_run.expect_failure(app, f'{python} -c "{script}"', "db:dev")
 
 
 if __name__ == "__main__":

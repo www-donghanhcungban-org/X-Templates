@@ -35,7 +35,7 @@ A pack is starter code for one stack. Create a new project with `--pack <id>`; w
 | Pack | Use it for | Stack | Framework CI |
 | --- | --- | --- | --- |
 | [`web-api-ts`](framework/templates/packs/web-api-ts/README.md) | Multi-tenant business web app and API | Node 24, pnpm 12, TypeScript, Postgres 17 | [`pack-web-api.yml`](.github/workflows/pack-web-api.yml) |
-| [`site-cms-ts`](framework/templates/packs/site-cms-ts/README.md) | Company site and news, static, edited through git | Node 24, pnpm 12, Astro, Decap CMS | Not yet: run `pnpm test` in your project (task T-5058) |
+| [`site-cms-ts`](framework/templates/packs/site-cms-ts/README.md) | Company site and news, static, edited through git | Node 24, pnpm 12, Astro, Decap CMS | First run only (`pack-first-run`): run `pnpm test` in your project |
 
 ### Agent tool support
 
@@ -201,7 +201,7 @@ Gói là mã khởi đầu cho một stack. Tạo dự án mới bằng `--pack 
 | Gói | Dùng khi | Stack | CI của khung |
 |---|---|---|---|
 | [`web-api-ts`](framework/templates/packs/web-api-ts/README.md) | Web và API nghiệp vụ nhiều tenant | Node 24, pnpm 12, TypeScript, Postgres 17 | [`pack-web-api.yml`](.github/workflows/pack-web-api.yml) |
-| [`site-cms-ts`](framework/templates/packs/site-cms-ts/README.md) | Site giới thiệu và tin tức, dựng tĩnh, sửa bài qua git | Node 24, pnpm 12, Astro, Decap CMS | Chưa có: chạy `pnpm test` trong dự án (việc T-5058) |
+| [`site-cms-ts`](framework/templates/packs/site-cms-ts/README.md) | Site giới thiệu và tin tức, dựng tĩnh, sửa bài qua git | Node 24, pnpm 12, Astro, Decap CMS | Mới kiểm lần chạy đầu (`pack-first-run`): chạy `pnpm test` trong dự án |
 
 ### Mức hỗ trợ công cụ agent
 
