@@ -220,7 +220,7 @@ def no_gh(shared: Path) -> Path:
     """Thư mục chứa `gh` giả luôn thoát 1. Ở commit phát hành đã gắn thẻ, trình cài gọi `gh attestation verify`: lệnh thật
     cần mạng và ghi trạng thái vào HOME, làm `no-write-outside` đỏ (CI main ở v3.43.0, T-5801)."""
     folder = shared / "no-gh"
-    folder.mkdir(exist_ok=True)
+    folder.mkdir(parents=True, exist_ok=True)
     stub = folder / "gh"
     stub.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
     stub.chmod(0o755)
