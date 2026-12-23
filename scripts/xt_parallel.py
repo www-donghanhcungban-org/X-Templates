@@ -58,6 +58,7 @@ LEDGER_COMMANDS = {
     "changelog": ("changelog_cmd", ("compile",)),
 }
 HEADING_RE = re.compile(r"#{1,6}(?:\s|$)")
+ROUTE_SEG_RE = re.compile(r"\[{1,2}(?:\.\.\.)?[A-Za-z_]{2}[\w-]*\]{1,2}")  # = `xt.ROUTE_SEG_RE` (test đối chiếu)
 # Công cụ mảnh khác cũng dùng `changelog.d/` (AUD-HAR-690): khai trong pyproject hay tệp riêng → khung không xét.
 FOREIGN_FRAGMENTS_RE = re.compile(r"^\s*\[\[?tool\.(?:scriv|towncrier)[.\]]", re.M)
 FOREIGN_FRAGMENTS_FILES = ("scriv.ini", "towncrier.toml")
@@ -112,9 +113,10 @@ def _match(parts: list[str], segs: list[str]) -> bool:
         return True
     if segs[0] == "**":
         return any(_match(parts[i:], segs[1:]) for i in range(len(parts) + 1))
-    return (
-        bool(parts) and (parts[0] == segs[0] or fnmatch.fnmatchcase(parts[0], segs[0])) and _match(parts[1:], segs[1:])
-    )
+    if not parts:
+        return False
+    glob = not ROUTE_SEG_RE.fullmatch(segs[0])  # `[id]` là tên thư mục (AUD-HAR-690)
+    return (parts[0] == segs[0] or glob and fnmatch.fnmatchcase(parts[0], segs[0])) and _match(parts[1:], segs[1:])
 
 
 def _tree(core: ModuleType, base: Path) -> Optional[Tree]:

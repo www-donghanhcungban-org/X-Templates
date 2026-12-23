@@ -1383,6 +1383,7 @@ def plan_ready(tasks: List[Dict[str, Any]], deferred: Dict[str, Any]) -> List[Di
 
 
 GLOB_CHARS_RE = re.compile(r"[*?\[]")
+ROUTE_SEG_RE = re.compile(r"\[{1,2}(?:\.\.\.)?[A-Za-z_]{2}[\w-]*\]{1,2}")  # `[id]`: tên thư mục, không phải glob
 
 
 def _norm_scope(p: str) -> str:
@@ -1392,7 +1393,7 @@ def _norm_scope(p: str) -> str:
 
 def _seg_overlap(s: str, t: str) -> bool:
     """Hai đoạn đường dẫn có thể trỏ cùng tên: chữ = chữ, glob khớp chữ; hai glob → coi như giao (an toàn)."""
-    gs, gt = bool(GLOB_CHARS_RE.search(s)), bool(GLOB_CHARS_RE.search(t))
+    gs, gt = (bool(GLOB_CHARS_RE.search(x)) and not ROUTE_SEG_RE.fullmatch(x) for x in (s, t))
     if gs and gt:
         return True
     if gs or gt:
