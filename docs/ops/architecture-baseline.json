@@ -10,6 +10,7 @@
   ["scripts/xt.py", "scripts/xt_deploy.py", "scripts/xt_field.py", "scripts/xt_flow.py", "scripts/xt_release_ops.py"]
  ],
  "edges": [
+  ["scripts/install.py", "scripts/xt.py", "deferred"],
   ["scripts/install.py", "scripts/xt_distribution.py", "deferred"],
   ["scripts/xt.py", "scripts/xt_app/__init__.py", "deferred"],
   ["scripts/xt.py", "scripts/xt_app/server.py", "deferred"],
@@ -132,6 +133,7 @@
   {"id": "B-POLICY-IO", "from": "policy", "to": "io", "reason": "quyết định merge/review (policy) là hàm thuần, không phụ thuộc mô-đun triển khai/phát hành (I/O)"}
  ],
  "boundary_exceptions": [
+  {"rule": "B-ENTRY", "src": "scripts/install.py", "dst": "scripts/xt.py", "reason": "import trễ khi nâng, để báo blueprint lệch khung bằng đúng phép ghép của khung (xt_blueprint_drift cần lõi compose); chép phép so vào install thì hai nơi báo khác nhau", "owner": "PLAN-guard-split", "remove_when": "khi lõi compose được tách khỏi xt.py (T-5829, ADR-0090)"},
   {"rule": "B-ENTRY", "src": "scripts/xt_cost_ingest.py", "dst": "scripts/xt.py", "reason": "import xt.py (static) để dùng hàm lõi dùng chung chưa tách khỏi xt.py", "owner": "PLAN-guard-split", "remove_when": "khi phần xt.py mà mô-đun này dùng được tách sang mô-đun riêng (PLAN-guard-split, ADR-0090)"},
   {"rule": "B-ENTRY", "src": "scripts/xt_eng/retrieval_core.py", "dst": "scripts/xt.py", "reason": "import xt.py (static) để dùng _parse_plan_lines (đọc PLAN) chưa tách khỏi xt.py; chuyển nguyên cạnh của T-5512 sang bộ chấm chung theo ADR-0176", "owner": "PLAN-guard-split", "remove_when": "khi phần xt.py mà mô-đun này dùng được tách sang mô-đun riêng (PLAN-guard-split, ADR-0090)"},
   {"rule": "B-ENTRY", "src": "scripts/xt_eng/baseline.py", "dst": "scripts/xt.py", "reason": "import xt.py (static) để dùng hàm lõi dùng chung chưa tách khỏi xt.py", "owner": "PLAN-guard-split", "remove_when": "khi phần xt.py mà mô-đun này dùng được tách sang mô-đun riêng (PLAN-guard-split, ADR-0090)"},
