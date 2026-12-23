@@ -1095,6 +1095,12 @@ class ForeignStateTest(TransactionBase):
             {"path": str(self.outside / "x")},
             {"path": ".git/hooks/pre-commit"},
             {"path": "con/.xt-install/active/x"},
+            # Ổ Windows (`/mnt/c` trong WSL) mở cùng một thư mục dưới các tên này.
+            {"path": ".GIT/hooks/x"},
+            {"path": ".git./hooks/x"},
+            {"path": ".git /hooks/x"},
+            {"path": "GIT~1/hooks/x"},
+            {"path": ".XT-Install/x"},
             {"path": "."},
             {"id": "../../../ngoai/x"},
             {"id": 1},

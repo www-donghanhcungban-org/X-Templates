@@ -34,6 +34,7 @@ SKIPPED = frozenset(
     (".git", "node_modules", ".venv", "__pycache__")
 )  # không chép, không so; thao tác rơi vào đây thì từ chối
 HIDDEN = SKIPPED | {STATE}  # `.xt-install` của dự án con là bản sao lưu duy nhất của nó: bỏ qua ở mọi độ sâu
+SHORT_NAME = re.compile(r"(git|xt-ins|node_m)~\d+")  # tên 8.3 của `.git`, `.xt-install`, `node_modules`
 HOME_DIRS = ("", "receipts", "active", "active/stage", "active/backup")
 HOME_FILES = (".gitignore", "active/transaction.json", "active/journal.jsonl", "active/receipt.json")
 SOURCE_ROOTS = (
@@ -212,9 +213,16 @@ def _run_installer(installer: Any, shadow: Path, options: dict[str, Any], pack: 
     return said.getvalue()
 
 
+def _banned(rel: str) -> bool:
+    """Đường dẫn đi vào thư mục không theo dõi. Ổ Windows (`/mnt/c` trong WSL) coi `.GIT`, `.git.` và tên ngắn `GIT~1` là
+    `.git`, nên so không phân biệt hoa thường, bỏ dấu chấm và khoảng trắng cuối."""
+    parts = [part.casefold().rstrip(". ") for part in Path(rel).parts]
+    return any(part in HIDDEN or SHORT_NAME.fullmatch(part) for part in parts)
+
+
 def _kind(rel: str, before: Snapshot, after: Snapshot) -> str:
     types = (before["type"] if before else None, after["type"] if after else None)
-    if HIDDEN.intersection(Path(rel).parts):
+    if _banned(rel):
         raise Stop("UNSUPPORTED", f"{rel}: bộ cài muốn ghi vào thư mục mà kế hoạch không theo dõi", [rel])
     match types:
         case (None | "file" | "symlink", "file"):
@@ -469,7 +477,7 @@ def _inside(rel: object) -> bool:
     """Đường dẫn tương đối, viết gọn, trong dự án, ngoài `.git`, `.xt-install` và các thư mục bỏ qua."""
     if not isinstance(rel, str) or rel in ("", ".") or rel.startswith("/") or "\0" in rel:
         return False
-    return Path(rel).as_posix() == rel and not HIDDEN.union(("..",)).intersection(Path(rel).parts)
+    return Path(rel).as_posix() == rel and ".." not in Path(rel).parts and not _banned(rel)
 
 
 def _decode(path: Path) -> object:
