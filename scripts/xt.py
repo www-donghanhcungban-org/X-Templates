@@ -4937,13 +4937,26 @@ def _audit_na_errors(tables: Dict[str, List[Dict[str, str]]], strict: bool, root
     ]
 
 
+FINDING_ROW_RE = re.compile(r"\|\s*(AUD-[A-Z0-9-]+)\s*\|\s*(?:🔴|🟠|🟢)\s*\|")
+
+
+def _audit_unread_errors(text: str, tables: Dict[str, List[Dict[str, str]]]) -> List[str]:
+    """Hàng phát hiện nằm ngoài bảng `## Phát hiện` thì mọi máy đọc sổ đều bỏ qua im lặng (AUD-HAR-449)."""
+    read = {r.get("ID") for r in tables.get("Phát hiện", [])}
+    lost = [m[1] for ln in _md_unfenced(text) if (m := FINDING_ROW_RE.match(ln)) and m[1] not in read]
+    msg = f"{len(lost)} hàng phát hiện nằm ngoài bảng `## Phát hiện` nên không được kiểm: {', '.join(lost[:10])}"
+    return [msg] if lost else []
+
+
 def _audit_archive_rows(status: Path, errors: List[str], counts: Dict[str, int]) -> List[Dict[str, str]]:
     """Dòng sổ lưu trữ (T-3651) để kiểm chung với sổ (ID duy nhất XUYÊN hai file, đếm cả hai); lưu trữ phải có bảng
     `## Phát hiện` và chỉ nhận dòng `đã sửa` — lỗi ghi vào `errors`. Không có lưu trữ → [] và không đếm."""
     archive = audit_archive(status)
     if not archive.is_file():
         return []
-    tables = audit_tables(archive.read_text(encoding="utf-8"))
+    text = archive.read_text(encoding="utf-8")
+    tables = audit_tables(text)
+    errors += [f"{archive.name}: {e}" for e in _audit_unread_errors(text, tables)]
     if "Phát hiện" not in tables:
         errors.append(f"{archive.name}: thiếu bảng `## Phát hiện`")
     rows = tables.get("Phát hiện", [])
@@ -4963,7 +4976,8 @@ def audit_check(
     """Kiểm sổ AUDIT-STATUS.md theo templates/AUDIT-STATUS.md, kèm sổ lưu trữ cạnh nó (T-3651). Trả (lỗi, đếm). Ném
     OSError/ValueError khi không đọc được."""
     today = today or _dt.date.today()
-    tables = audit_tables(status.read_text(encoding="utf-8"))
+    text = status.read_text(encoding="utf-8")
+    tables = audit_tables(text)
     # Gốc = gốc repo chứa sổ (AUD-HAR-078: sổ ở docs/ops/ thì `git ls-files` trong docs/ops không thấy UI/CSDL).
     root = status.resolve().parent
     top = _git(root, "rev-parse", "--show-toplevel")
@@ -4972,6 +4986,7 @@ def audit_check(
         root = Path(top.stdout.strip())
     counts: Dict[str, int] = {}
     errors = [f"thiếu bảng `## {name}`" for name in ("Nhóm", "Phát hiện") if name not in tables]
+    errors += _audit_unread_errors(text, tables)
     errors += _audit_group_errors(tables, strict, root, in_git, counts, progress_base_ref(root) if in_git else None)
     errors += _audit_na_errors(tables, strict, root)
     archived = _audit_archive_rows(status, errors, counts)
@@ -13728,12 +13743,22 @@ def read_stage(base: Path) -> Optional[Dict[str, Any]]:
 
 
 def _stage_git_seen(base: Path) -> str:
-    """`<commit rút gọn> <ref>` gần nhất trên mọi ref có chạm sổ; '' khi chưa bao giờ có, không phải repo git hay không chạy được git."""
+    """`<commit rút gọn> <ref>` gần nhất trên mọi ref có chạm sổ; '' khi chưa bao giờ có, không phải repo git hay không có
+    git. Git lỗi hoặc hết giờ trong repo thật → StageError: "không biết" khác "chưa từng có" (AUD-CODE-028)."""
     try:
         r = _git(base, "log", "--all", "--source", "-1", "--format=%h %S", "--", STAGE_LEDGER)
     except OSError:
         return ""
-    return r.stdout.strip() if r.returncode == 0 else ""
+    if r.returncode == 0 or not any((d / ".git").exists() for d in (base, *base.parents)):
+        return r.stdout.strip()
+    raise StageError(f"không xác minh được lịch sử của {STAGE_LEDGER} (git exit {r.returncode}) — sửa git rồi chạy lại")
+
+
+def _stage_history_cut(base: Path) -> str:
+    """Clone nông mà sổ vắng: không biết sổ từng có hay không → lý do; '' khi thấy đủ lịch sử (AUD-CODE-028)."""
+    if _git(base, "rev-parse", "--is-shallow-repository").stdout.strip() != "true":
+        return ""
+    return f"clone nông không cho biết {STAGE_LEDGER} từng có hay không — chạy `git fetch --unshallow` rồi thử lại"
 
 
 def update_stage(base: Path, fn: Callable[[Optional[Dict[str, Any]]], Dict[str, Any]]) -> Dict[str, Any]:
@@ -13799,7 +13824,9 @@ def stage_plan_problem(base: Path, plan: str) -> str:
         led = read_stage(base)
     except StageError as exc:
         return str(exc)
-    if led is None:
+    if led is None:  # clone nông chỉ chặn PLAN có khai giai đoạn: dự án không dùng giai đoạn không bị khoá oan
+        with contextlib.suppress(OSError, UnicodeDecodeError):
+            return _stage_history_cut(base) if plan_stage((base / plan).read_text(encoding="utf-8")) else ""
         return ""
     try:
         got = plan_stage((base / plan).read_text(encoding="utf-8"))
@@ -14206,6 +14233,8 @@ def _release_stage(base: Path) -> Dict[str, str]:
         led = read_stage(base)
     except StageError as exc:
         return _release_row("stage", "FAIL", str(exc))
+    if led is None and (cut := _stage_history_cut(base)):
+        return _release_row("stage", "FAIL", cut)
     if led is None:
         return _release_row("stage", "N/A", f"không dùng giai đoạn sản phẩm ({STAGE_LEDGER} vắng)", "SHOULD")
     where = f"{led['cycle']} giai đoạn {led['stage']} ({STAGE_NAMES[led['stage']]}, {led['status']})"

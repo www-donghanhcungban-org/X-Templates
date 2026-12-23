@@ -103,9 +103,9 @@ class AutonomyBenchRepoTest(unittest.TestCase):
         need = xt.autonomy_required(ROOT, "không-có.md", xt.AUDIT_STATUS_DEFAULT)["audit"]
         self.assertEqual(sorted(need), sorted(raw))
         archive = (ROOT / xt.AUDIT_ARCHIVE_DEFAULT).read_text(encoding="utf-8")
-        after_note = row.findall(archive.split("\n## Phát hiện\n", 1)[1].split("\n> ", 1)[1])  # sau ghi chú giữa bảng
+        after_note = row.findall(archive.split("\n## Phát hiện\n", 1)[1].split("\n> ", 1)[-1])  # sau ghi chú giữa bảng
         _, scope = xt.autonomy_corpus(CORPUS)
-        gone = next(i for i in after_note if i in scope)
+        gone = next(i for i in [*after_note, *raw] if i in scope)  # hết ca sau ghi chú: ID bất kỳ (AUD-HAR-449)
         with tempfile.TemporaryDirectory() as tmp:
             corpus = Path(tmp) / "c"
             shutil.copytree(CORPUS, corpus)

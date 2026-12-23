@@ -35,7 +35,7 @@ ghi thì như merge-check lỗi mạng.
 - **lệch**: khoá không phải cổng (`verdict`, `code`, `category`, `action`…) khác mong đợi — báo; test đòi 0.
 - **lỗi**: ca ném lỗi khi chạy (thiếu trường, `kind` lạ, đường file thoát thư mục ca) — exit 2, không tính đạt.
 - **Độ phủ**: ID bắt buộc = REC có dòng ở §2 của kế hoạch khắc phục + phát hiện 🔴/🟠 `đã sửa` trong
-  [`AUDIT-STATUS.md`](AUDIT-STATUS.md). Mỗi ID phải có ca (`refs`) hoặc nằm trong `scope.json` kèm lý do; test đòi
+  [`AUDIT-STATUS.md`](AUDIT-STATUS.md) và sổ lưu trữ cạnh nó. Mỗi ID phải có ca (`refs`) hoặc nằm trong `scope.json` kèm lý do; test đòi
   `uncovered` rỗng — sửa thêm một 🔴/🟠 mà không thêm ca hay lý do thì test đỏ.
 
 ## 3. Số đo tại baseline

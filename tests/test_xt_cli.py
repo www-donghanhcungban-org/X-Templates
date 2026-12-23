@@ -700,6 +700,21 @@ class AuditCheckEdgeTest(TmpDirCase):
         errors = self.check("# không có bảng\n")
         self.assertEqual(errors, ["thiếu bảng `## Nhóm`", "thiếu bảng `## Phát hiện`"])
 
+    def test_finding_rows_outside_the_table_are_reported(self):
+        """AUD-HAR-449: hàng phát hiện nằm ở bảng khác từng bị bỏ qua im lặng, kể cả 🔴 `mở` với --strict."""
+        base = audit_status_text(findings=["AUD-SEC-001 | 🟢 | mở | a | đo được: x |  | "])
+        lost = "| AUD-SEC-002 | 🔴 | mở | b | đo được: y | `t` | |"
+        self.assertEqual(self.check(base), [])
+        errors = self.check(f"{base}\n| Mã | Mức | Khác |\n|---|---|---|\n{lost}\n", strict=True)
+        errors = [e for e in errors if "chưa quét" not in e]
+        self.assertEqual(len(errors), 1)
+        self.assertIn("1 hàng phát hiện nằm ngoài bảng `## Phát hiện`", errors[0])
+        self.assertIn("AUD-SEC-002", errors[0])
+        # trong khối mã · đã có trong bảng · không phải hàng phát hiện
+        for harmless in (f"```\n{lost}\n```", "| AUD-SEC-001 | 🟢 | tóm tắt lại |", "| AUD-SEC-002 | đã nhắc |"):
+            with self.subTest(harmless=harmless):
+                self.assertEqual(self.check(f"{base}\n## Khác\n\n{harmless}\n"), [])
+
     def test_invalid_group_state(self):
         errors = self.check(audit_status_text({1: ("bogus", "", "", "x")}))
         self.assertEqual(len(errors), 1)
