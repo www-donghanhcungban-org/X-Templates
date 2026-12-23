@@ -76,6 +76,7 @@ ARTIFACT_SCRIPTS = (
     "xt_loop_wait.py",
     "xt_parallel.py",
     "xt_checks_rank.py",
+    "xt_text_scan.py",
     "xt_verify_pool.py",
     "xt_evidence.py",
     "xt_cost_ingest.py",

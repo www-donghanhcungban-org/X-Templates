@@ -1889,6 +1889,39 @@ class MarkdownShownTest(unittest.TestCase):
     def assert_shown(self, text: str) -> None:
         self.assertIn(self.LINE, xt._markdown_shown(text), text)
 
+    def test_inline_html_spanning_lines_is_hidden(self):
+        """AUD-HAR-324: HTML giữa dòng mà GitHub không hiện (`<?…?>`, CDATA, `<!X…>`, thẻ xuống dòng) không được tính."""
+        s = self.LINE
+        for text in (
+            f"x <?a\n{s}\n?>",
+            f"x <![CDATA[\n{s}\n]]>",
+            f"x <!a\n{s}\n>",
+            f'x <span title="\n{s}\n">chữ</span>',
+            f"x <a\n  href='\n{s}\n' hidden>",
+            f"`a` x <?a\r\n{s}\r\n?>",
+            f"một ` lẻ x <?a\n{s}\n?>",  # backtick không đóng là chữ
+            f"x <![CDATA[ y <b z= <?a\n{s}\n?>",  # mở không đóng, thẻ hỏng: phần sau vẫn xét
+        ):
+            with self.subTest(text):
+                self.assert_hidden(text)
+
+    def test_literal_angle_brackets_stay_visible(self):
+        """AUD-HAR-324, đối chứng: code span, `\\<`, không đóng, dòng trống ngắt đoạn, so sánh `<` — trình xem vẫn hiện."""
+        s = self.LINE
+        for text in (
+            f"x `<?` y\n{s}\n?>",
+            f"x ``<![CDATA[\n{s}\n]]>``",
+            f"x \\<?a\n{s}\n?>",
+            f"x <?a\n\n{s}\n?>",
+            f"x <?a\n{s}",
+            f"x <?a <?b\n{s}\n<!c <!d\n` e",
+            f"a < b\n{s}\n> c",
+            f"<https://example.com>\n{s}\n<br>",
+            f'x <span title="t">\n{s}\n</span>',
+        ):
+            with self.subTest(text):
+                self.assert_shown(text)
+
     def test_list_item_fences(self):
         s = self.LINE
         for text in (
