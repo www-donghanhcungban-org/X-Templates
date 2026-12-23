@@ -39,5 +39,7 @@ nằm ngoài `starter/` → installer từ chối gói. Vắng khoá vẫn cài 
 - Manifest dự án (`.xtemplates/manifest.json`) ghi `packs.<id>`: phiên bản, danh sách starter đã chép, managed.
 - **Nâng N → N+1:** cài lại bằng khung mới. **Lùi:** `git revert` commit nâng, cả khung lẫn mã starter về đúng bản cũ. Cài
   lại bằng bản khung cũ chỉ trả tệp managed chưa sửa về bản cũ, không gỡ tệp và hook mà bản mới đã thêm.
+  `git revert` không gỡ git hook: máy mới cài hook khung cùng lần nâng thì xoá `pre-commit`, `commit-msg`, `pre-push` trong
+  `.git/hooks/`.
 - Gói mới: thư mục mới đúng bảng trên, bộ nghiệm thu chạy được từ repo sạch trong CI, mỗi lớp bảo vệ quan trọng có ≥ 1 ca
   trong `mutants.json`, thêm dòng vào bảng đầu file và `CHANGELOG.md`.

@@ -537,16 +537,17 @@ def publish_upgrade(base: Path, repo: str, tag: str, head: str, archive: Path, t
         command(project, sys.executable, ".xtemplates/scripts/xt.py", "blueprint-status", "BLUEPRINT.md", env=local_env)
     tree = command(project, "git", "write-tree", env=local_env).stdout.strip()
     title = TITLE.format(tag[1:])
+    import xt_upgrade_summary  # mô-đun đó dùng lại `command` ở đây
+
+    # Trước commit: phần tóm tắt đọc thay đổi đã stage so với nhánh mặc định, commit xong thì index không còn gì khác.
+    intro = f"Nâng khung lên {repo}@{head} ({tag})."
+    body = xt_upgrade_summary.body(project, release, previous, tag, intro, env=local_env, repo=repo)
     if (
         old.returncode
         or tree != command(project, "git", "rev-parse", f"{old.stdout.strip()}^{{tree}}", env=local_env).stdout.strip()
     ):
         command(project, *git, "commit", "--no-verify", "-m", title, env=local_env)
         push_branch(project, url, hooks, local_env)
-    import xt_upgrade_summary  # mô-đun đó dùng lại `command` ở đây
-
-    intro = f"Nâng khung lên {repo}@{head} ({tag})."
-    body = xt_upgrade_summary.body(project, release, previous, tag, intro, env=local_env)
     open_or_update_pr(origin, branch, title, body, temp)
 
 

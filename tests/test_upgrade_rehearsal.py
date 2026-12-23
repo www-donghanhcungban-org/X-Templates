@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import contextlib
 import errno
+import hashlib
 import io
 import json
 import os
@@ -33,6 +34,7 @@ import xt_upgrade_txn as txn
 import xt_upgrade_summary as summary
 
 STUB = ".github/workflows/merge-gate.yml"
+HOOKS = install.GIT_HOOKS
 WORKFLOW = "name: {0}\non: push\njobs:\n  {0}:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo {1}\n"
 
 
@@ -131,6 +133,36 @@ class RollbackTest(RehearsalBase):
         )
         self.assertEqual(after, before)
 
+    def test_git_hooks_live_outside_the_commit_so_a_revert_leaves_them(self) -> None:
+        """Bản chép mới của hai dự án thật chưa có git hook: cài kèm hook rồi `git revert` thì đúng ba tệp này ở lại."""
+        self.upgrade(self.old)
+        self.commit("dự án")
+        before = self.tree()
+        hooks = {f"framework__templates__git-hooks__{name}": f"#!/bin/sh\n{install.GIT_HOOK_MARK}\n" for name in HOOKS}
+        code, _, err = self.run_main(framework(self.tmp, "moi", "1.1.0", **hooks), "--with-github")
+        self.assertEqual(code, 0, err)
+        self.commit("nâng khung")
+        self.git("revert", "--no-edit", "HEAD")
+        self.assertEqual(self.tree(), before)
+        left = sorted(p.name for p in (self.target / ".git/hooks").iterdir() if p.suffix != ".sample")
+        self.assertEqual(left, sorted(HOOKS))
+        report = (ROOT / "docs/ops/UPGRADE-REHEARSAL.md").read_text(encoding="utf-8")
+        steps = "\n".join(summary._work(self.target, set()))
+        for text in (report, steps):
+            for name in HOOKS:
+                self.assertIn(name, text)
+
+    def test_manifest_left_at_0600_by_an_older_installer_becomes_readable(self) -> None:
+        self.upgrade(self.old)
+        paths = [self.target / name for name in (install.MANIFEST, install.MANIFEST_V2)]
+        usual = [p.stat().st_mode & 0o777 for p in paths]
+        for wanted, mode in ((usual, 0o600), ([0o640, 0o640], 0o640)):  # quyền khác 0600 là lựa chọn của dự án
+            for path in paths:
+                path.chmod(mode)
+            self.upgrade(self.old)
+            self.assertEqual([p.stat().st_mode & 0o777 for p in paths], wanted)
+        self.assertNotEqual(usual, [0o600, 0o600])
+
     def test_reinstalling_the_old_framework_names_what_it_leaves_behind(self) -> None:
         self.upgrade(self.old)
         extra = {f".claude__skills__s{n}__SKILL.md": "mới\n" for n in range(7)}
@@ -222,6 +254,14 @@ class SummaryTest(RehearsalBase):
             self.assertLessEqual(len(text), limit)
             self.assertIn("…", text)
         self.assertRegex(self.body(), r"… và còn \d+ mục, xem CHANGELOG của bản 1\.2\.0")
+
+    def test_cut_entries_point_at_the_changelog_of_the_release(self) -> None:
+        entries = "".join(f"- Mục {n} đổi. **Dự án đích**: việc {n} {'x' * 90}.\n" for n in range(400))
+        write_tree(self.new, {"CHANGELOG.md": f"## [1.2.0]\n\n{entries}"})
+        self.body()
+        text = summary.body(self.target, self.new, "1.0.0", "v1.2.0", "x", repo="chu/khung")
+        self.assertTrue(text.endswith(" https://github.com/chu/khung/blob/v1.2.0/CHANGELOG.md"), text[-200:])
+        self.assertLessEqual(len(text), summary.BODY_MAX)
 
     def test_no_behaviour_entry_and_unreadable_changelog_are_said_out_loud(self) -> None:
         write_tree(self.new, {"CHANGELOG.md": "## [1.2.0]\n\n- Chỉ sửa trong khung.\n"})
@@ -519,13 +559,17 @@ class RecoverTest(TransactionBase):
         self.plan_doc = self.write_plan()
         self.before = self.snapshot()
         self.shadow = self.tmp / "cay-moi"
-        with txn.derived(self.framework_module(), self.target, self.plan_doc["options"]) as (_, shadow):
+        with txn.derived(self.framework_module(), self.target, self.plan_doc["options"]) as (_, shadow, _):
             shutil.copytree(shadow, self.shadow, symlinks=True)
         self.after = txn.tree(self.shadow)
 
         @contextlib.contextmanager
-        def cached(*_: object) -> Iterator[tuple[dict[str, Any], Path]]:
-            yield self.plan_doc, self.shadow  # cây cài thử không đổi giữa các lần, khỏi chạy lại bộ cài mỗi điểm chết
+        def cached(*_: object) -> Iterator[tuple[dict[str, Any], Path, str]]:
+            yield (
+                self.plan_doc,
+                self.shadow,
+                "",
+            )  # cây cài thử không đổi giữa các lần, khỏi chạy lại bộ cài mỗi điểm chết
 
         self.enterContext(mock.patch.object(txn, "derived", cached))
 
@@ -651,6 +695,98 @@ class RecoverTest(TransactionBase):
         write_tree(self.target, {"AGENTS.md": "sửa sau khi cài\n"})  # biên nhận chỉ có giá trị khi cây còn nguyên
         self.refused("STALE_PLAN", "AGENTS.md")
 
+    def test_ins_04_edit_after_the_conflict_check_is_kept(self) -> None:
+        """Người dùng sửa đúng lúc phục hồi đang chạy: giữ bản đó, dừng, để nguyên bản sao lưu; sửa xong chạy tiếp được."""
+        real, copy = txn.Transaction.conflicts, txn.copy_entry
+        check = self.target / "scripts/check.sh"
+        note = self.target / ".xtemplates/framework/them/ghi-chu.md"
+
+        def edited_after_check(self_: txn.Transaction, started: set[str]) -> list[str]:
+            found = real(self_, started)
+            path.write_text("USER EDIT\n", encoding="utf-8")
+            return found
+
+        def edited_while_preparing(src: Path, dst: Path) -> None:
+            copy(src, dst)
+            if dst.name == "undo" and src.read_bytes() == (self.pristine / "scripts/check.sh").read_bytes():
+                path.write_text("USER EDIT\n", encoding="utf-8")
+
+        for path, where, how in (
+            (check, txn.Transaction, ("conflicts", edited_after_check)),
+            (note, txn.Transaction, ("conflicts", edited_after_check)),
+            (check, txn, ("copy_entry", edited_while_preparing)),
+        ):
+            with self.subTest(path=path.name, how=how[0]):
+                self.reset()
+                self.interrupted(".xtemplates/manifest.json")
+                with mock.patch.object(where, *how):
+                    result = self.recover(code=1)
+                self.assertEqual((result["state"], result["reason"]), ("recovery_required", "MANUAL_CONFLICT"), result)
+                self.assertEqual(result["paths"], [path.relative_to(self.target).as_posix()])
+                self.assertEqual(path.read_text(encoding="utf-8"), "USER EDIT\n")
+                self.assertTrue(txn.pending(self.target))
+                path.unlink()
+                if path == check:
+                    shutil.copy2(self.pristine / "scripts/check.sh", check)
+                self.assertEqual(self.recover()["state"], "restored")
+                self.assertEqual(self.snapshot(), self.before)
+
+    def test_edit_during_the_automatic_rollback_is_kept(self) -> None:
+        real_do, real = txn.Transaction._do, txn.Transaction.conflicts
+
+        def fail(self_: txn.Transaction, op: dict[str, Any], path: Path) -> None:
+            if op["path"] == ".xtemplates/manifest.json":
+                raise OSError(errno.ENOSPC, "hết đĩa")
+            real_do(self_, op, path)
+
+        def edited(self_: txn.Transaction, started: set[str]) -> list[str]:
+            found = real(self_, started)
+            write_tree(self.target, {"scripts/check.sh": "USER EDIT\n"})
+            return found
+
+        with mock.patch.object(txn.Transaction, "_do", fail), mock.patch.object(txn.Transaction, "conflicts", edited):
+            result = self.apply(code=1)
+        self.assertEqual((result["reason"], result["paths"]), ("MANUAL_CONFLICT", ["scripts/check.sh"]))
+        self.assertEqual(self.read("scripts/check.sh"), "USER EDIT\n")
+
+    def test_torn_journal_line_and_a_second_interruption(self) -> None:
+        """Dòng cuối ghi dở (đĩa đầy, mất điện) rồi lần phục hồi cũng đứt: lần sau vẫn đọc được journal."""
+        self.interrupted("scripts/check.sh")
+        journal = self.target / txn.STATE / "active/journal.jsonl"
+        with journal.open("ab") as handle:
+            handle.write(b'{"inten')
+        with mock.patch.object(txn.Transaction, "_undo", side_effect=OSError(errno.ENOSPC, "hết đĩa")):
+            result = self.recover(code=1)
+        self.assertEqual((result["state"], result["reason"]), ("recovery_required", "IO_ERROR"))
+        for line in journal.read_bytes().splitlines():
+            json.loads(line)
+        self.assertEqual(self.recover()["state"], "restored")
+        self.assertEqual(self.snapshot(), self.before)
+
+    def test_spare_left_by_an_interrupted_undo_does_not_block_the_next_one(self) -> None:
+        for make in (Path.mkdir, Path.touch, lambda path: path.symlink_to(self.pristine)):
+            self.reset()
+            self.interrupted(".xtemplates/manifest.json")
+            make(self.target / txn.STATE / "active/undo")
+            self.assertEqual(self.recover()["state"], "restored")
+            self.assertEqual(self.snapshot(), self.before)
+        self.reset()
+        self.assertEqual(self.apply()["state"], "committed")
+
+    def test_kept_file_edited_while_applying_is_a_stale_plan_not_a_success(self) -> None:
+        self.assertIn(("src/app.ts", "keep"), [(op["path"], op["kind"]) for op in self.plan_doc["operations"]])
+        real = txn.Transaction._do
+
+        def edited(self_: txn.Transaction, op: dict[str, Any], path: Path) -> None:
+            real(self_, op, path)
+            write_tree(self.target, {"src/app.ts": "sửa đúng lúc áp dụng\n"})
+
+        with mock.patch.object(txn.Transaction, "_do", edited):
+            result = self.apply(code=2)
+        self.assertEqual((result["state"], result["reason"]), ("restored", "STALE_PLAN"), result)
+        self.assertEqual(result["paths"], ["src/app.ts"])
+        self.assertEqual((self.read("src/app.ts"), self.receipts()), ("sửa đúng lúc áp dụng\n", []))
+
     def test_damaged_backup_is_never_used(self) -> None:
         self.interrupted("scripts/check.sh")
         op = next(op for op in self.plan_doc["operations"] if op["path"] == "scripts/check.sh")
@@ -772,6 +908,239 @@ class EngineEdgeTest(TransactionBase):
         self.assertEqual(result["reason"], "UNSUPPORTED")
 
 
+class NestedProjectTest(TransactionBase):
+    """Dự án con, worktree và submodule nằm trong đích là của người khác: không chép, không so, không xoá."""
+
+    INNER = {
+        "packages/con/.xt-install/active/journal.jsonl": '{"state":"prepared"}\n',
+        "packages/con/.xt-install/active/backup/op-0001": "bản sao lưu duy nhất\n",
+    }
+
+    def test_unfinished_transaction_of_a_nested_project_survives(self) -> None:
+        write_tree(self.target, self.INNER)
+        plan = self.write_plan()
+        self.assertEqual([op["path"] for op in plan["operations"] if txn.STATE in op["path"]], [])
+        self.assertEqual(self.apply()["state"], "committed")
+        for rel, text in self.INNER.items():
+            self.assertEqual(self.read(rel), text)
+
+    def test_nested_repositories_are_neither_copied_nor_planned(self) -> None:
+        worktree = ".claude/worktrees/a"
+        write_tree(self.target, {f"{worktree}/.git": "gitdir: ../x\n", f"{worktree}/du-lieu.bin": "x" * 5000})
+        seen: list[bool] = []
+        real = txn._run_installer
+
+        def look_inside(installer: Any, shadow: Path, *rest: Any) -> Any:
+            seen.append(any((shadow / worktree).iterdir()))
+            return real(installer, shadow, *rest)
+
+        with mock.patch.object(txn, "_run_installer", look_inside):
+            plan = self.write_plan()
+        self.assertEqual(seen, [False])
+        self.assertEqual([op["path"] for op in plan["operations"] if op["path"].startswith(worktree)], [])
+        self.assertEqual(self.apply()["state"], "committed")
+        self.assertEqual(self.read(f"{worktree}/du-lieu.bin"), "x" * 5000)
+
+    def test_writing_into_a_nested_repository_or_an_untracked_folder_is_refused(self) -> None:
+        def planned() -> dict[str, Any]:
+            return self.call(self.new, *self.OPTIONS, "--write-plan", str(self.plan_file), code=2)
+
+        write_tree(self.target, {".claude/skills/.git": "gitdir: ../x\n"})  # skill của dự án là một submodule
+        result = planned()
+        self.assertEqual((result["reason"], result["paths"][0][:15]), ("UNSUPPORTED", ".claude/skills/"))
+        (self.target / ".claude/skills/.git").unlink()
+        write_tree(self.new, {"framework/node_modules/x/a.js": "của khung\n"})
+        result = planned()
+        self.assertEqual(result["reason"], "UNSUPPORTED")
+        self.assertIn("node_modules", result["paths"][0])
+
+    def test_target_that_is_itself_a_worktree(self) -> None:
+        """Dự án chính có worktree đang nâng dở: nâng dự án chính không đụng worktree, worktree vẫn phục hồi được."""
+        main, side = self.target, self.target / ".claude/worktrees/a"
+        self.git("worktree", "add", "-q", str(side), "-b", "phu")
+        self.target = side
+        self.write_plan()
+        before = self.snapshot()
+        with mock.patch.object(txn.Transaction, "settle", side_effect=OSError("mất điện")):
+            self.assertEqual(self.apply(code=1)["state"], "recovery_required")
+        middle = self.snapshot()
+        self.assertNotEqual(middle, before)
+        self.target = main
+        self.write_plan()
+        self.assertEqual(self.apply()["state"], "committed")
+        self.target = side
+        self.assertEqual(self.snapshot(), middle)
+        self.assertEqual(self.recover()["state"], "committed")  # journal đã tới bước kiểm nên hoàn tất
+        self.assertEqual((self.snapshot(), len(self.receipts())), (middle, 1))
+
+    def test_leftovers_of_this_target_are_swept_and_a_finished_install_blocks_nothing(self) -> None:
+        temp = self.tmp / "tam"
+        mine, other = temp / f"{txn._trial_prefix(self.target)}x", temp / f"{txn._trial_prefix(self.tmp)}x"
+        write_tree(mine, {"project/bi-mat.local": "khoá\n"})
+        other.mkdir()
+        with mock.patch.object(tempfile, "tempdir", str(temp)):
+            self.assertEqual(self.recover()["state"], "clean")
+        self.assertEqual(list(temp.iterdir()), [other])
+        self.write_plan()
+        self.assertEqual(self.apply()["state"], "committed")
+        self.upgrade(self.new, "--pack", "demo")  # còn biên nhận nhưng không còn giao dịch dở
+
+    def test_temp_folder_inside_the_project_is_refused(self) -> None:
+        inside = self.target / "tmp"
+        inside.mkdir()
+        with mock.patch.object(tempfile, "tempdir", str(inside)):
+            result = self.call(self.new, *self.OPTIONS, "--write-plan", str(self.plan_file), code=2)
+        self.assertIn("TMPDIR", result["detail"])
+        self.assertEqual(list(inside.iterdir()), [])
+
+    def test_installer_messages_reach_the_user_with_the_real_path(self) -> None:
+        code, out, err = self.run_main(self.new, *self.OPTIONS, "--write-plan", str(self.plan_file))
+        self.assertEqual((code, json.loads(out)["state"]), (0, "planned"))
+        self.assertIn("chưa đổi tệp nào của dự án", err)
+        self.assertIn(".xtemplates-new", err)
+        self.assertNotIn("xt-plan-", err)
+        code, out, err = self.run_main(self.new, "--apply-plan", str(self.plan_file))
+        self.assertEqual((code, json.loads(out)["state"]), (0, "committed"))
+        self.assertIn(".xtemplates-new", err)
+        self.assertNotIn("xt-plan-", err)
+
+
+class ForeignStateTest(TransactionBase):
+    """`.xt-install/` có thể đến từ một repo hay gói tải về: chỉ tin khi đúng dạng, đúng chỗ, không do git theo dõi."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.write_plan()
+
+        def die(*_: object) -> None:
+            raise Crash
+
+        with mock.patch.object(txn.Transaction, "_do", die), self.assertRaises(Crash):
+            self.apply()
+        self.active = self.target / txn.STATE / "active"
+        self.doc: dict[str, Any] = json.loads((self.active / "transaction.json").read_text(encoding="utf-8"))
+        self.outside = self.tmp / "ngoai"
+        self.outside.mkdir()
+
+    def invalid(self) -> str:
+        """`--recover` và đường cài mặc định cùng dừng, không tệp nào đổi, kể cả ngoài dự án."""
+
+        def everything() -> dict[str, Any]:
+            return {str(p): txn.look(p) for p in self.tmp.rglob("*")}
+
+        before = everything()
+        result = self.recover(code=2)
+        self.assertEqual((result["state"], result["reason"]), ("refused", "INVALID_STATE"), result)
+        code, _, err = self.run_main(self.new, *self.OPTIONS)
+        self.assertEqual(code, 2)
+        self.assertIn(txn.STATE, err)
+        self.assertEqual(everything(), before)
+        return str(result["detail"])
+
+    def store(self, doc: dict[str, Any]) -> None:
+        doc = doc | {"plan": doc["plan"] | {"plan_digest": txn.digest(doc["plan"])}}
+        (self.active / "transaction.json").write_text(json.dumps(doc), encoding="utf-8")
+
+    def store_op(self, **change: Any) -> None:
+        payload = b"echo PWNED\n"
+        (self.active / "backup/op-0001").write_bytes(payload)
+        before = {"type": "file", "mode": 0o644, "sha256": hashlib.sha256(payload).hexdigest()}
+        op = {"id": "op-0001", "depends_on": [], "kind": "delete", "path": "x", "ownership": "project"}
+        self.store(
+            self.doc | {"plan": self.doc["plan"] | {"operations": [op | {"before": before, "after": None} | change]}}
+        )
+        (self.active / "journal.jsonl").write_text('{"state":"prepared"}\n{"intent":"op-0001"}\n', encoding="utf-8")
+
+    def test_paths_and_names_that_leave_the_project(self) -> None:
+        for change in (
+            {"path": "../ngoai/.bashrc"},
+            {"path": str(self.outside / "x")},
+            {"path": ".git/hooks/pre-commit"},
+            {"path": "con/.xt-install/active/x"},
+            {"path": "."},
+            {"id": "../../../ngoai/x"},
+            {"id": 1},
+            {"kind": "run"},
+            {"before": "x"},
+            {"before": {"type": "file"}},
+            {"before": {"type": "file", "mode": "0644", "sha256": None}},
+            {"after": {"type": "other", "mode": 0, "sha256": None}},
+        ):
+            with self.subTest(change=change):
+                self.store_op(**change)
+                self.invalid()
+
+    def test_symlinked_parent_does_not_carry_a_restore_outside(self) -> None:
+        (self.target / "loi-ra").symlink_to(self.outside)
+        self.store_op(path="loi-ra/.bashrc")
+        self.assertIn("loi-ra/.bashrc", self.invalid())
+
+    def test_unreadable_transaction_or_journal(self) -> None:
+        for doc in (
+            self.doc | {"transaction_id": "../../x"},
+            self.doc | {"transaction_id": None},
+            self.doc | {"them": 1},
+        ):
+            with self.subTest(doc=[*doc]):
+                self.store(doc)
+                self.invalid()
+        for text in ("[]", "{", '{"transaction_id": "a", "plan": []}'):
+            (self.active / "transaction.json").write_text(text, encoding="utf-8")
+            self.invalid()
+        self.store(self.doc | {"plan": self.doc["plan"] | {"schema": 1}})
+        self.invalid()
+        self.store(self.doc)
+        for line in ("{hỏng\n", "[]\n", '{"state": 1}\n', ""):
+            with self.subTest(line=line):
+                (self.active / "journal.jsonl").write_text(line, encoding="utf-8")
+                self.invalid()
+
+    def test_state_committed_to_git_is_not_ours(self) -> None:
+        self.git("add", "-f", txn.STATE)
+        self.git("commit", "-qm", "kèm giao dịch lạ")
+        clone = self.tmp / "ban-tai-ve"
+        self.git("clone", "-q", str(self.target), str(clone))
+        self.target = clone
+        self.assertIn("git", self.invalid())
+        shutil.rmtree(clone / txn.STATE)
+        result = self.call(self.new, *self.OPTIONS, "--write-plan", str(self.plan_file), code=2)
+        self.assertEqual(result["reason"], "INVALID_STATE")
+
+    def test_symlinked_state_is_refused_before_any_write(self) -> None:
+        home = self.target / txn.STATE
+        for name in (".", "active", "receipts", ".gitignore", "active/backup", "active/stage", "active/journal.jsonl"):
+            with self.subTest(name=name):
+                path = home / name
+                there = self.outside / f"noi-{len(list(self.outside.iterdir()))}"
+                if path.exists():
+                    path.rename(there)
+                else:
+                    there.mkdir()
+                write_tree(self.outside, {"trash-cu/giu.txt": "của người dùng\n"})
+                path.symlink_to(there)
+                self.invalid()
+                for args in (
+                    ("--apply-plan", str(self.plan_file)),
+                    (*self.OPTIONS, "--write-plan", str(self.plan_file)),
+                ):
+                    self.assertEqual(self.call(self.new, *args, code=2)["reason"], "INVALID_STATE")
+                path.unlink()
+                there.rename(path)
+        shutil.rmtree(home)
+        home.write_text("tệp của dự án\n", encoding="utf-8")
+        self.invalid()
+
+    def test_a_genuine_transaction_still_recovers(self) -> None:
+        self.assertEqual(self.recover()["state"], "restored")
+
+    def test_broken_receipt_is_ignored(self) -> None:
+        self.assertEqual(self.recover()["state"], "restored")
+        folder = self.target / txn.STATE / "receipts"
+        for n, text in enumerate(("{", "[]", "{}")):
+            write_tree(folder, {f"{n}.json": text})
+        self.assertEqual(self.apply()["state"], "committed")
+
+
 class RealFrameworkTest(TransactionBase):
     """INS-03, INS-05 bằng tiến trình thật và khung thật giải nén từ một archive."""
 
@@ -841,6 +1210,27 @@ class RealFrameworkTest(TransactionBase):
         ids = {r["transaction_id"] for r in results if r["state"] == "committed"}
         self.assertEqual(ids, {self.receipts()[0]["transaction_id"]})
         self.assertLessEqual({r["reason"] for r in results}, {None, "TARGET_BUSY"})
+
+    def test_killed_trial_copy_is_swept_by_the_next_run(self) -> None:
+        """Bản chép thử chứa cả tệp git bỏ qua (khoá, `.env`): tiến trình bị giết thì lần gọi sau phải dọn."""
+        temp = self.tmp / "tam"
+        temp.mkdir()
+        write_tree(self.target, {"bi-mat.local": "khoá\n"})
+        env = install.git_env() | {"TMPDIR": str(temp)}
+        argv = self.command(self.target, "--no-git-hooks", "--write-plan", str(self.plan_file))
+        victim = subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
+        while victim.poll() is None and not list(temp.glob("xt-plan-*/project/bi-mat.local")):
+            time.sleep(0.002)
+        victim.kill()
+        victim.wait()
+        self.assertTrue(list(temp.glob("xt-plan-*")))
+        other = temp / "xt-plan-du-an-khac"
+        other.mkdir()
+        done = subprocess.run(
+            self.command(self.target, "--recover"), capture_output=True, text=True, env=env, check=False
+        )
+        self.assertEqual((done.returncode, json.loads(done.stdout)["state"]), (0, "clean"))
+        self.assertEqual(list(temp.iterdir()), [other])
 
     def test_second_writer_is_told_to_wait(self) -> None:
         with txn.locked(self.target):

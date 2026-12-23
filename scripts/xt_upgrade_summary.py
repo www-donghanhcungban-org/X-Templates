@@ -240,7 +240,9 @@ def _work(project: Path, conflicts: set[str]) -> list[str]:
         )
     steps.append("Đọc mục Hành vi đổi bên dưới và làm bước nào áp dụng cho dự án.")
     steps.append(
-        "Muốn lùi: `git revert` commit đã merge. Cài lại bằng bản khung cũ không gỡ tệp và hook mà bản mới đã thêm."
+        "Muốn lùi: `git revert` commit đã merge. Cài lại bằng bản khung cũ không gỡ tệp và hook mà bản mới đã thêm. "
+        "Git hook không nằm trong commit: máy nào mới cài `pre-commit`, `commit-msg`, `pre-push` của khung cùng lần nâng "
+        "này thì xoá ba tệp đó trong `.git/hooks/`."
     )
     return [f"{n}. {step}" for n, step in enumerate(steps, 1)]
 
@@ -256,15 +258,15 @@ def _behaviour_section(release: Path, previous: str, tag: str) -> list[str]:
     return rows or ["Không có mục nào nhắc dự án đích phải làm gì trong khoảng này."]
 
 
-def fit(head: str, rows: list[str], version: str, limit: int) -> str:
-    """Ghép `head` với nhiều dòng nhất có thể mà không quá `limit`; phần bỏ được đếm và nói ra."""
+def fit(head: str, rows: list[str], where: str, limit: int) -> str:
+    """Ghép `head` với nhiều dòng nhất có thể mà không quá `limit`; phần bỏ được đếm và chỉ sang `where`."""
     text = "\n".join([head, *rows])
     if len(text) <= limit:
         return text
-    room = limit - len(f"\n- {CUT} và còn {len(rows)} mục, xem CHANGELOG của bản {version}")
+    room = limit - len(f"\n- {CUT} và còn {len(rows)} mục, xem {where}")
     sizes = accumulate((len(row) + 1 for row in rows), initial=len(head))
     kept = rows[: sum(size <= room for size in sizes) - 1] if room > len(head) else []
-    text = "\n".join([head, *kept, f"- {CUT} và còn {len(rows) - len(kept)} mục, xem CHANGELOG của bản {version}"])
+    text = "\n".join([head, *kept, f"- {CUT} và còn {len(rows) - len(kept)} mục, xem {where}"])
     return text if len(text) <= limit else text[: limit - 1] + CUT
 
 
@@ -276,8 +278,10 @@ def body(
     intro: str,
     limit: int = BODY_MAX,
     env: dict[str, str] | None = None,
+    repo: str = "",
 ) -> str:
-    """Thân PR nâng. `project`: bản chép đã nâng và đã stage; `release`: khung vừa cài; `previous`: nhãn VERSION cũ."""
+    """Thân PR nâng. `project`: bản chép đã nâng và đã stage; `release`: khung vừa cài; `previous`: nhãn VERSION cũ;
+    `repo`: repo của khung, để dẫn tới CHANGELOG đầy đủ."""
     version = tag.removeprefix("v")
     was = SHA_NOTE.sub("", previous.strip())
     changed = _changed(project, env)
@@ -300,4 +304,6 @@ def body(
         *(["", "## Tệp có hiệu lực ngay khi merge", "", *listed(active)] if active else []),
         *("", "## Hành vi đổi", ""),
     ]
-    return fit("\n".join(lines), _behaviour_section(release, previous, tag), version, limit)
+    link = f" https://github.com/{repo}/blob/{tag}/CHANGELOG.md" if repo else ""
+    where = f"CHANGELOG của bản {version}{':' if link else ''}{link}"
+    return fit("\n".join(lines), _behaviour_section(release, previous, tag), where, limit)

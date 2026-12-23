@@ -15,13 +15,14 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
 import sys
 import tempfile
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -32,6 +33,9 @@ STATE = ".xt-install"
 SKIPPED = frozenset(
     (".git", "node_modules", ".venv", "__pycache__")
 )  # không chép, không so; thao tác rơi vào đây thì từ chối
+HIDDEN = SKIPPED | {STATE}  # `.xt-install` của dự án con là bản sao lưu duy nhất của nó: bỏ qua ở mọi độ sâu
+HOME_DIRS = ("", "receipts", "active", "active/stage", "active/backup")
+HOME_FILES = (".gitignore", "active/transaction.json", "active/journal.jsonl", "active/receipt.json")
 SOURCE_ROOTS = (
     *("framework", "research", "scripts", ".claude/settings.json", ".claude/hooks", ".claude/skills", ".claude/agents"),
     *(".github", "xt.yaml", "VERSION", "CHANGELOG.md", "CHANGELOG-ARCHIVE.md"),
@@ -41,6 +45,8 @@ PROPOSAL = ".xtemplates-new"
 ENVELOPE = {"schema", "engine_version", "source", "target", "options", "operations", "plan_digest"}
 TARGET_KEYS = {"root", "git_state", "head", "manifest_before_sha256"}
 OPERATION_KEYS = {"id", "depends_on", "kind", "path", "ownership", "before", "after"}
+OPERATION_ID = re.compile(r"op-\d{4,}")  # thành tên tệp trong `stage/` và `backup/`
+TRANSACTION_ID = re.compile(r"[0-9a-f]{32}")
 OPTIONS: dict[str, type | tuple[type, ...]] = {
     "force_harness": bool,
     "no_harness": bool,
@@ -86,13 +92,18 @@ def look(path: Path) -> Snapshot:
     return {"type": "dir" if stat.S_ISDIR(info.st_mode) else "other", "mode": mode, "sha256": None}
 
 
-def tree(root: Path) -> dict[str, Snapshot]:
+def tree(root: Path, hidden: frozenset[str] = HIDDEN) -> dict[str, Snapshot]:
+    """Ảnh chụp mọi đường dẫn, trừ tên trong `hidden`, `.git` của gốc và ruột của repo lồng bên trong (worktree, submodule)."""
     out: dict[str, Snapshot] = {}
+    skip = hidden | {".git"}
     for folder, dirs, files in os.walk(root):
         here = Path(folder)
-        dirs[:] = [name for name in dirs if name not in SKIPPED and not (here == root and name == STATE)]
+        if here != root and ".git" in (*dirs, *files):
+            dirs[:] = []
+            continue
+        dirs[:] = [name for name in dirs if name not in skip]
         for name in (*dirs, *files):
-            if name not in SKIPPED:
+            if name not in skip:
                 out[(here / name).relative_to(root).as_posix()] = look(here / name)
     return out
 
@@ -132,11 +143,16 @@ def git_state(installer: ModuleType, target: Path) -> tuple[str, str | None]:
     return ("commit" if head else "unborn"), head
 
 
-def _unwanted(folder: str, names: list[str]) -> set[str]:
-    """Phần không chép: thư mục bỏ qua, journal, và tệp đặc biệt (thiết bị, FIFO, socket)."""
-    here = Path(folder)
-    special = {name for name in names if _special(here / name)}
-    return special | (SKIPPED | {STATE}).intersection(names)
+def _unwanted(root: Path) -> Callable[[str, list[str]], set[str]]:
+    """Phần không chép: thư mục bỏ qua, journal, tệp đặc biệt (thiết bị, FIFO, socket) và ruột của repo lồng bên trong."""
+
+    def ignore(folder: str, names: list[str]) -> set[str]:
+        here = Path(folder)
+        if here != root and ".git" in names:
+            return set(names)
+        return {name for name in names if name in HIDDEN or _special(here / name)}
+
+    return ignore
 
 
 def _special(path: Path) -> bool:
@@ -155,10 +171,11 @@ def _copy_project(installer: ModuleType, target: Path, shadow: Path, state: str)
         if exclude.is_file():
             (shadow / ".git" / "info").mkdir(exist_ok=True)
             shutil.copyfile(exclude, shadow / ".git" / "info" / "exclude")
-    shutil.copytree(target, shadow, symlinks=True, ignore=_unwanted, dirs_exist_ok=True)
+    shutil.copytree(target, shadow, symlinks=True, ignore=_unwanted(target), dirs_exist_ok=True)
 
 
-def _run_installer(installer: Any, shadow: Path, options: dict[str, Any], pack: dict[str, Any] | None) -> None:
+def _run_installer(installer: Any, shadow: Path, options: dict[str, Any], pack: dict[str, Any] | None) -> str:
+    """Chạy bộ cài trên bản chép và trả lại lời nó nói: tệp phải gộp, tệp giữ nguyên, bước làm tay."""
     said = io.StringIO()
     installer.CODEX_MODELS = options["codex_models"]
     ceiling = os.environ.get("GIT_CEILING_DIRECTORIES")
@@ -184,11 +201,12 @@ def _run_installer(installer: Any, shadow: Path, options: dict[str, Any], pack: 
             os.environ["GIT_CEILING_DIRECTORIES"] = ceiling
     if code:
         raise Stop("UNSUPPORTED", said.getvalue().strip())
+    return said.getvalue()
 
 
 def _kind(rel: str, before: Snapshot, after: Snapshot) -> str:
     types = (before["type"] if before else None, after["type"] if after else None)
-    if any(part in SKIPPED for part in Path(rel).parts):
+    if HIDDEN.intersection(Path(rel).parts):
         raise Stop("UNSUPPORTED", f"{rel}: bộ cài muốn ghi vào thư mục mà kế hoạch không theo dõi", [rel])
     match types:
         case (None | "file" | "symlink", "file"):
@@ -262,8 +280,16 @@ def _link(ops: list[Operation]) -> None:
             written.append(op["id"])
 
 
+def _nested_repo(target: Path, rel: str) -> bool:
+    """`rel` là, hoặc nằm trong, một repo git lồng bên trong dự án."""
+    return any(os.path.lexists(target / part / ".git") for part in (rel, *map(str, Path(rel).parents)) if part != ".")
+
+
 def operations(target: Path, shadow: Path, owners: Owners) -> list[Operation]:
-    old, new = tree(target), tree(shadow)
+    old, new = (
+        tree(target),
+        tree(shadow, frozenset(("__pycache__",))),
+    )  # bản chép: bộ cài ghi vào chỗ bỏ qua thì phải thấy
     ops: list[Operation] = []
     device = target.lstat().st_dev
     for rel in sorted(old.keys() | new.keys()):
@@ -271,6 +297,8 @@ def operations(target: Path, shadow: Path, owners: Owners) -> list[Operation]:
         if before is not None and before["type"] == "other" and after is None:
             continue  # tệp đặc biệt của dự án, không chép và không đụng
         if before != after:
+            if _nested_repo(target, rel):
+                raise Stop("UNSUPPORTED", f"{rel}: bộ cài muốn ghi vào một repo git lồng trong dự án", [rel])
             ops.append({"kind": _kind(rel, before, after), "path": rel, "before": before, "after": after})
             home = next(p for p in (target / rel).parents if p.exists())
             if home.lstat().st_dev != device:
@@ -284,9 +312,20 @@ def operations(target: Path, shadow: Path, owners: Owners) -> list[Operation]:
     return ops
 
 
+def _trial_prefix(target: Path) -> str:
+    return f"xt-plan-{hashlib.sha256(os.fsencode(target)).hexdigest()[:16]}-"
+
+
+def _sweep_trials(target: Path) -> None:
+    """Dọn bản chép thử mà tiến trình bị giết để lại; nó chứa cả tệp git bỏ qua. Gọi khi đang giữ khoá đích, nên bản chép mang
+    tên của đích này chắc chắn không còn ai dùng."""
+    for path in Path(tempfile.gettempdir()).glob(f"{_trial_prefix(target)}*"):
+        shutil.rmtree(path, ignore_errors=True)
+
+
 @contextlib.contextmanager
-def derived(installer: ModuleType, target: Path, options: dict[str, Any]) -> Iterator[tuple[dict[str, Any], Path]]:
-    """Kế hoạch tính từ nguồn và đích lúc này, cùng cây đã cài thử chứa mọi byte sẽ ghi."""
+def derived(installer: ModuleType, target: Path, options: dict[str, Any]) -> Iterator[tuple[dict[str, Any], Path, str]]:
+    """Kế hoạch tính từ nguồn và đích lúc này, cây đã cài thử chứa mọi byte sẽ ghi, và lời của bộ cài."""
     state, head = git_state(installer, target)
     try:
         pack = installer.load_pack(options["pack"]) if options["pack"] else None
@@ -300,10 +339,14 @@ def derived(installer: ModuleType, target: Path, options: dict[str, Any]) -> Ite
     )
     if problem:
         raise Stop("UNSUPPORTED", problem)
-    with tempfile.TemporaryDirectory(prefix="xt-plan-") as work:
+    if Path(tempfile.gettempdir()).resolve().is_relative_to(target):
+        raise Stop(
+            "UNSUPPORTED", "thư mục tạm nằm trong dự án nên bản chép thử sẽ chép cả chính nó; đặt TMPDIR ra chỗ khác"
+        )
+    with tempfile.TemporaryDirectory(prefix=_trial_prefix(target)) as work:
         shadow = Path(work).resolve() / "project"
         _copy_project(installer, target, shadow, state)
-        _run_installer(installer, shadow, options, pack)
+        said = _run_installer(installer, shadow, options, pack).replace(str(shadow), str(target))
         version = installer.source_version()
         manifest = look(target / installer.MANIFEST_V2)
         plan: dict[str, Any] = {
@@ -326,7 +369,7 @@ def derived(installer: ModuleType, target: Path, options: dict[str, Any]) -> Ite
             "operations": operations(target, shadow, Owners(installer, target, pack)),
         }
         plan["plan_digest"] = digest(plan)
-        yield plan, shadow
+        yield plan, shadow, said
 
 
 # --- Đọc kế hoạch ---
@@ -356,30 +399,55 @@ def _plan_problem(doc: object) -> str | None:
     if not isinstance(target, dict) or set(target) != TARGET_KEYS or not isinstance(doc["source"], dict):
         return "target hoặc source sai khoá"
     rows = ops if isinstance(ops, list) else [None]
-    if any(not isinstance(op, dict) or set(op) != OPERATION_KEYS or not _inside(op["path"]) for op in rows):
+    if not all(map(_sound, rows)):
         return "operations sai dạng hoặc có đường dẫn ra ngoài dự án"
     return None
 
 
+def _sound(op: object) -> bool:
+    return (
+        isinstance(op, dict)
+        and set(op) == OPERATION_KEYS
+        and op["kind"] in ORDER
+        and isinstance(op["id"], str)
+        and OPERATION_ID.fullmatch(op["id"]) is not None
+        and _inside(op["path"])
+        and all(op[side] is None or _snapshot(op[side]) for side in ("before", "after"))
+    )
+
+
+def _snapshot(doc: object) -> bool:
+    if not isinstance(doc, dict) or set(doc) != {"type", "mode", "sha256"} or type(doc["mode"]) is not int:
+        return False
+    return doc["type"] in ("file", "symlink", "dir") and isinstance(doc["sha256"], (str, type(None)))
+
+
 def _inside(rel: object) -> bool:
-    return isinstance(rel, str) and bool(rel) and not rel.startswith("/") and ".." not in Path(rel).parts
+    """Đường dẫn tương đối trong dự án, ngoài `.git`, `.xt-install` và các thư mục bỏ qua."""
+    if not isinstance(rel, str) or not rel or rel.startswith("/"):
+        return False
+    parts = Path(rel).parts
+    return bool(parts) and not HIDDEN.union(("..",)).intersection(parts)
+
+
+def _decode(path: Path) -> object:
+    return json.loads(
+        path.read_text(encoding="utf-8"),
+        object_pairs_hook=_no_duplicates,
+        parse_float=_no_float,
+        parse_constant=_no_float,
+    )
 
 
 def read_plan(path: Path) -> dict[str, Any]:
     try:
-        doc = json.loads(
-            path.read_text(encoding="utf-8"),
-            object_pairs_hook=_no_duplicates,
-            parse_float=_no_float,
-            parse_constant=_no_float,
-        )
+        doc = _decode(path)
     except (OSError, ValueError, RecursionError) as exc:
         raise Stop("INVALID_PLAN", f"không đọc được kế hoạch: {exc}") from exc
     problem = _plan_problem(doc)
-    if problem:
-        raise Stop("INVALID_PLAN", problem)
-    plan: dict[str, Any] = doc
-    return plan
+    if problem or not isinstance(doc, dict):
+        raise Stop("INVALID_PLAN", str(problem))
+    return doc
 
 
 # --- Ghi bền ---
@@ -413,6 +481,38 @@ def copy_entry(src: Path, dst: Path) -> None:
 # --- Giao dịch ---
 
 
+def _invalid(detail: str) -> Stop:
+    return Stop(
+        "INVALID_STATE",
+        f"{detail}. Chưa ghi gì. Thư mục {STATE} đến cùng repo hay gói tải về thì xoá nó; là lần cài dở của chính bạn thì giữ "
+        "lại và dùng git để đưa dự án về bản cũ",
+    )
+
+
+def check_home(installer: ModuleType, target: Path) -> None:
+    """`.xt-install/` phải do chính máy này tạo: là thư mục thật, không đi qua liên kết, không nằm trong git."""
+    home = target / STATE
+    for names, wanted in ((HOME_DIRS, "dir"), (HOME_FILES, "file")):
+        for name in names:
+            seen = look(home / name)
+            if seen is not None and seen["type"] != wanted:
+                raise _invalid(f"{(Path(STATE) / name).as_posix()} là liên kết hoặc sai loại")
+    if installer.git_output(target, "ls-files", "--", STATE):
+        raise _invalid(f"{STATE} đang được git theo dõi")
+
+
+def blocker(installer: ModuleType, target: Path) -> str | None:
+    """Lý do đường cài mặc định phải dừng: còn giao dịch dở, hoặc `.xt-install/` không đáng tin."""
+    try:
+        check_home(installer, target)
+        if not pending(target):
+            return None
+        Transaction(target)
+        return f"{target} còn một lần --apply-plan dở — chạy `install.py {target} --recover` trước (chưa ghi gì)"
+    except Stop as exc:
+        return exc.detail
+
+
 class Transaction:
     """Giao dịch đang mở ở `.xt-install/active`: kế hoạch, journal chỉ nối thêm, bản chờ ghi và bản sao lưu."""
 
@@ -420,29 +520,61 @@ class Transaction:
         self.target = target
         self.home = target / STATE
         self.active = self.home / "active"
-        doc = json.loads((self.active / "transaction.json").read_text(encoding="utf-8"))
+        try:
+            doc = _decode(self.active / "transaction.json")
+        except (OSError, ValueError, RecursionError) as exc:
+            raise _invalid(f"không đọc được transaction.json: {exc}") from exc
+        if not isinstance(doc, dict) or set(doc) != {"transaction_id", "plan"}:
+            raise _invalid("transaction.json sai khoá")
+        problem = _plan_problem(doc["plan"])
+        if problem or not TRANSACTION_ID.fullmatch(str(doc["transaction_id"])):
+            raise _invalid(f"transaction.json: {problem or 'transaction_id sai dạng'}")
         self.id: str = doc["transaction_id"]
         self.plan: dict[str, Any] = doc["plan"]
         self.ops: list[Operation] = [op for op in self.plan["operations"] if op["kind"] != "keep"]
+        linked = [op["path"] for op in self.ops if any(p.is_symlink() for p in (target / op["path"]).parents)]
+        if linked:
+            raise _invalid(f"{linked[0]} đi qua một liên kết nên có thể nằm ngoài dự án")
         self.receipt = self.home / "receipts" / f"{self.id}.json"
+        self.moved: list[str] = []  # tệp không còn đúng dấu vết ở bước kiểm cuối
+        self.entries, self.end = self._read_journal()
+
+    def _read_journal(self) -> tuple[list[dict[str, str]], int]:
+        """Các dòng đã ghi trọn và độ dài của chúng; dòng cuối chưa có xuống dòng là ghi dở nên bỏ."""
+        try:
+            data = (self.active / "journal.jsonl").read_bytes()
+            rows = [json.loads(line) for line in data.split(b"\n")[:-1]]
+        except (OSError, ValueError, RecursionError) as exc:
+            raise _invalid(f"không đọc được journal: {exc}") from exc
+        if not rows or not all(isinstance(row, dict) and all(isinstance(v, str) for v in row.values()) for row in rows):
+            raise _invalid("journal có dòng sai dạng")
+        return rows, data.rfind(b"\n") + 1
 
     def note(self, **entry: str) -> None:
-        with (self.active / "journal.jsonl").open("ab") as handle:
-            handle.write(canonical(entry) + b"\n")
+        """Nối một dòng và ghi bền. Phần ghi dở của lần trước bị cắt bỏ, nếu không dòng mới dính vào nó và hỏng cả journal."""
+        row = canonical(entry) + b"\n"
+        with (self.active / "journal.jsonl").open("r+b") as handle:
+            if handle.seek(0, os.SEEK_END) != self.end:
+                handle.truncate(self.end)
+                os.fsync(handle.fileno())
+            handle.seek(self.end)
+            handle.write(row)
             handle.flush()
             os.fsync(handle.fileno())
+        self.end += len(row)
+        self.entries.append(entry)
 
     def notes(self, key: str) -> set[str]:
-        """Giá trị `key` đã ghi bền; dòng cuối chưa có xuống dòng là ghi dở nên bỏ."""
-        lines = (self.active / "journal.jsonl").read_bytes().split(b"\n")[:-1]
-        return {entry[key] for entry in map(json.loads, lines) if key in entry}
+        """Giá trị `key` đã ghi bền."""
+        return {entry[key] for entry in self.entries if key in entry}
 
     def activate(self) -> None:
         for op in self.ops:
             path = self.target / op["path"]
-            if look(path) != op["before"]:
-                raise Stop("STALE_PLAN", "tệp đổi trong lúc áp dụng", [op["path"]])
             self.note(intent=op["id"])
+            if look(path) != op["before"]:  # so ngay trước khi đổi, sau lần ghi bền vốn chậm
+                self.note(dropped=op["id"])
+                raise Stop("STALE_PLAN", "tệp đổi trong lúc áp dụng", [op["path"]])
             self._do(op, path)
             sync_dir(path.parent)
         self.note(state="verifying")
@@ -507,20 +639,22 @@ class Transaction:
             if now not in (op["before"], op["after"]):
                 out.append(op["path"])
             elif op["kind"] == "mkdir" and now is not None:
-                names = (f"{op['path']}/{name}" for name in os.listdir(path) if name != "__pycache__")
-                out += [rel for rel in names if rel not in ours]
+                out += [rel for rel in _children(op, path) if rel not in ours]
         return sorted(out)
 
+    def _conflict(self, paths: list[str]) -> Stop:
+        return Stop(
+            "MANUAL_CONFLICT",
+            f"tệp bị sửa ngoài giao dịch nên không đè; bản cũ ở {self.active / 'backup'}. Đưa tệp về bản cũ hoặc bản "
+            "mới, chuyển tệp lạ ra chỗ khác, rồi chạy lại --recover",
+            paths,
+        )
+
     def roll_back(self) -> str:
-        started = self.notes("intent")
+        started = self.notes("intent") - self.notes("dropped")
         found = self.conflicts(started)
         if found:
-            raise Stop(
-                "MANUAL_CONFLICT",
-                f"tệp bị sửa ngoài giao dịch nên không đè; bản cũ ở {self.active / 'backup'}. Đưa tệp về bản cũ hoặc bản "
-                "mới, chuyển tệp lạ ra chỗ khác, rồi chạy lại --recover",
-                found,
-            )
+            raise self._conflict(found)
         self.note(state="restoring")
         self.receipt.unlink(missing_ok=True)
         for op in reversed(self.ops):
@@ -529,28 +663,41 @@ class Transaction:
         return self.close("restored")
 
     def _undo(self, op: Operation, path: Path) -> None:
+        """Trả một đường dẫn về bản cũ. So lại dấu vết ngay trước khi đổi: người dùng có thể vừa sửa nó sau lần kiểm chung."""
         before = op["before"]
         if look(path) == before:
             return
-        spare = self.active / "undo"
+        spare = self._prepare_undo(op)
+        if look(path) != op["after"]:
+            raise self._conflict([op["path"]])
         match op["kind"]:
             case "mkdir":
+                left = _children(op, path)
+                if left:
+                    raise self._conflict(left)
                 _remove_dir(path)
             case "chmod":
                 path.chmod(before["mode"])
-            case "rmdir":
-                spare.mkdir(exist_ok=True)
-                spare.chmod(before["mode"])
-                os.rename(spare, path)
             case _ if before is None:
                 path.unlink()
             case _:
-                spare.unlink(missing_ok=True)
-                copy_entry(self.active / "backup" / op["id"], spare)
-                if look(spare) != before:
-                    raise Stop("MANUAL_CONFLICT", "bản sao lưu không còn nguyên vẹn, không dùng để đè", [op["path"]])
                 os.replace(spare, path)
         sync_dir(path.parent)
+
+    def _prepare_undo(self, op: Operation) -> Path:
+        """Dựng sẵn bản cũ ở `undo` để bước đổi chỉ còn một lần đổi tên."""
+        spare = self.active / "undo"
+        if spare.is_dir() and not spare.is_symlink():
+            spare.rmdir()
+        spare.unlink(missing_ok=True)
+        if op["kind"] == "rmdir":
+            spare.mkdir()
+            spare.chmod(op["before"]["mode"])
+        elif op["kind"] in ("replace", "propose", "delete") and op["before"]:
+            copy_entry(self.active / "backup" / op["id"], spare)
+            if look(spare) != op["before"]:
+                raise Stop("MANUAL_CONFLICT", "bản sao lưu không còn nguyên vẹn, không dùng để đè", [op["path"]])
+        return spare
 
     def settle(self) -> str:
         """Đưa giao dịch dở về `committed` hoặc `restored`; gọi lại bao nhiêu lần cũng ra cùng kết quả."""
@@ -558,9 +705,16 @@ class Transaction:
         for final in ("restored", "committed"):
             if final in states:
                 return self.close(final)
-        if "verifying" in states and "restoring" not in states and not self.changed_after():
-            return self.commit()
+        if "verifying" in states and "restoring" not in states:
+            self.moved = self.changed_after()
+            if not self.moved:
+                return self.commit()
         return self.roll_back()
+
+
+def _children(op: Operation, path: Path) -> list[str]:
+    """Đường dẫn con trực tiếp, trừ bytecode."""
+    return sorted(f"{op['path']}/{name}" for name in os.listdir(path) if name != "__pycache__")
 
 
 def _remove_dir(path: Path) -> None:
@@ -626,10 +780,13 @@ def pending(target: Path) -> bool:
 def _committed(target: Path, plan: dict[str, Any]) -> str | None:
     """Mã giao dịch đã cài đúng kế hoạch này và đích còn nguyên dấu vết sau cài."""
     for path in sorted((target / STATE / "receipts").glob("*.json")):
-        receipt = json.loads(path.read_text(encoding="utf-8"))
-        same = receipt["plan_digest"] == plan["plan_digest"]
+        try:
+            receipt = _decode(path)
+        except (OSError, ValueError, RecursionError):
+            continue  # biên nhận hỏng không chứng minh được gì
+        same = isinstance(receipt, dict) and receipt.get("plan_digest") == plan["plan_digest"]
         if same and all(look(target / op["path"]) == op["after"] for op in plan["operations"]):
-            return str(receipt["transaction_id"])
+            return path.stem
     return None
 
 
@@ -661,7 +818,7 @@ def apply(installer: ModuleType, target: Path, plan: dict[str, Any]) -> dict[str
     if source_digest(installer.SRC) != plan["source"].get("tree_sha256"):
         raise Stop("SOURCE_MISMATCH", "tệp của khung khác lúc lập kế hoạch")
     _check_target(installer, target, plan)
-    with derived(installer, target, plan["options"]) as (fresh, shadow):
+    with derived(installer, target, plan["options"]) as (fresh, shadow, said):
         _check_derived(plan, fresh)
         transaction = open_transaction(target, plan, shadow)
     why: dict[str, Any] = {}
@@ -671,7 +828,11 @@ def apply(installer: ModuleType, target: Path, plan: dict[str, Any]) -> dict[str
         why = _reason(exc)
     try:
         state = transaction.settle()
-        return {"state": state, "transaction_id": transaction.id, **(why if state == "restored" else {})}
+        if state == "committed":
+            print(said, end="", file=sys.stderr)
+            return {"state": state, "transaction_id": transaction.id}
+        stale = Stop("STALE_PLAN", "tệp đổi trong lúc áp dụng nên đã trả về bản cũ", transaction.moved)
+        return {"state": state, "transaction_id": transaction.id, **(why or _reason(stale))}
     except (Stop, OSError) as exc:
         return {"state": "recovery_required", "transaction_id": transaction.id, **_reason(exc)}
 
@@ -684,7 +845,7 @@ def recover(target: Path) -> dict[str, Any]:
     digest_ = transaction.plan["plan_digest"]
     try:
         return {"state": transaction.settle(), "transaction_id": transaction.id, "plan_digest": digest_}
-    except Stop as exc:
+    except (Stop, OSError) as exc:
         found = {"state": "recovery_required", "transaction_id": transaction.id, "plan_digest": digest_}
         return found | _reason(exc)
 
@@ -730,9 +891,10 @@ def write_plan(installer: ModuleType, target: Path, args: argparse.Namespace, ho
         "pack": args.pack,
         "harness": hosts,
     }
-    with derived(installer, target, options) as (plan, _shadow):
+    with derived(installer, target, options) as (plan, _, said):
         data = json.dumps(plan, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
     installer.write_bytes_atomic(path, data.encode("utf-8"))
+    print(f"Chạy thử, chưa đổi tệp nào của dự án. Lúc áp dụng bộ cài sẽ báo:\n{said}", end="", file=sys.stderr)
     counts: dict[str, int] = {}
     for op in plan["operations"]:
         counts[op["kind"]] = counts.get(op["kind"], 0) + 1
@@ -745,6 +907,8 @@ def _execute(installer: ModuleType, target: Path, args: argparse.Namespace, host
     if not target.is_dir():
         raise Stop("UNSUPPORTED", f"không phải thư mục: {target}")
     with locked(target):
+        check_home(installer, target)
+        _sweep_trials(target)
         if args.recover:
             return recover(target)
         if args.write_plan is not None:

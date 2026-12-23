@@ -320,12 +320,13 @@ def write_bytes_atomic(path: Path, data: bytes, mode: int | None = None, add_mod
 
 def write_manifest(path: Path, doc: dict[str, Any]) -> None:
     """Manifest là tệp được commit: quyền như `open()`, có sẵn thì giữ. Trước đây ghi 0600 theo `mkstemp` nên tài khoản
-    khác (CI, container) không đọc được (T-5838)."""
+    khác (CI, container) không đọc được (T-5838); gặp đúng 0600 của bản cài cũ thì nới lại."""
     try:
         info = path.lstat().st_mode
     except FileNotFoundError:
         info = 0
-    mode = stat.S_IMODE(info) if stat.S_ISREG(info) else 0o666 & ~PROCESS_UMASK
+    kept = stat.S_ISREG(info) and stat.S_IMODE(info) != 0o600
+    mode = stat.S_IMODE(info) if kept else 0o666 & ~PROCESS_UMASK
     write_atomic(path, json.dumps(doc, indent=2, sort_keys=True) + "\n")
     path.chmod(mode)
 
@@ -1030,8 +1031,13 @@ def git_env() -> dict[str, str]:
 
 
 def git_rev_parse(root: Path, *args: str) -> str | None:
-    """Đầu ra `git -C root rev-parse …` (`git_env`); không phải repo, git lỗi/không chạy được hay đầu ra rỗng → None."""
-    cmd = ["git", "-C", str(root), "rev-parse", *args]
+    """Đầu ra `git -C root rev-parse …`, cùng quy ước với `git_output`."""
+    return git_output(root, "rev-parse", *args)
+
+
+def git_output(root: Path, *args: str) -> str | None:
+    """Đầu ra `git -C root …` (`git_env`); không phải repo, git lỗi/không chạy được hay đầu ra rỗng → None."""
+    cmd = ["git", "-C", str(root), *args]
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=10, env=git_env())
     except (OSError, subprocess.SubprocessError):
@@ -3924,11 +3930,11 @@ def install_guarded(a: argparse.Namespace, hosts: list[str], pack: dict[str, Any
                     "cài lại luôn hội tụ)"
                 )
                 return 2
-            if (target / ".xt-install" / "active").is_dir():
-                log(
-                    f"✗ {target} còn một lần --apply-plan dở — chạy `install.py {target} --recover` trước (chưa ghi gì)"
-                )
-                return 2
+            if os.path.lexists(target / ".xt-install"):
+                problem = sibling("xt_upgrade_txn").blocker(sys.modules[__name__], target)
+                if problem:
+                    log(f"✗ {problem}")
+                    return 2
             return install(
                 target,
                 a.force_harness,
