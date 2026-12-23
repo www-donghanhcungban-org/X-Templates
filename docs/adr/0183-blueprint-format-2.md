@@ -58,7 +58,8 @@ ADR này chỉ chốt chữ viết. Chưa máy nào kiểm `Hạn` (T-5820 làm)
 | Dòng có trạng thái mà sai dạng, hoặc cùng ID ghi hai nơi khác nhau | Như trên |
 | Đích là tệp có sẵn không phải blueprint | Thoát 2, không cờ nào vượt qua |
 
-`--accept-drop` cho ghi ở bốn dòng đầu. API trả 409 kèm danh sách ID và không có đường chấp nhận.
+`--accept-drop` cho ghi ở bốn dòng đầu. API trả 409 kèm danh sách ID; T-5809 thêm
+xác nhận theo đúng danh sách đó, còn khi không biết đã mất gì thì chỉ CLI ghi được.
 
 **6. `compose --refresh`** đọc cấu hình từ bản đang có; cờ truyền kèm thì thắng. ADR-0030 từng loại việc đọc `features` ngầm.
 Ở đây người dùng gõ cờ tường minh và lệnh in lại cấu hình đã đọc, nên lý do loại khi đó không còn.
