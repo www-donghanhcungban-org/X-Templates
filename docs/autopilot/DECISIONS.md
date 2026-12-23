@@ -3437,3 +3437,10 @@
 - Chọn: Thêm đường cài theo giao dịch có nhật ký và phục hồi, tuỳ chọn; lùi bản bằng git revert commit nâng
 - Lý do (tiêu chí chất lượng cuối): Diễn tập trên x-shop và hotel-manager: git revert trả cây về trùng từng byte, cài lại bản cũ để sót hơn 180 tệp. Đường mặc định giữ nguyên tới khi đường mới dùng thật đủ lâu
 - Đường lùi: Bỏ scripts/xt_upgrade_txn.py và ba cờ mới; đường mặc định không phụ thuộc vào chúng
+
+### D-954 · 2026-12-23T23:57:30+00:00 · requirement-map.json có phủ hết 65 MUST của BLUEPRINT không
+
+- Phương án: (1) Chỉ thêm 12 mục của T-5818 cạnh 12 mục cũ; các mục còn lại nối bằng lệnh kiểm trong BLUEPRINT và test phá mục · (2) Phủ cả 65 mục · (3) Phủ mọi mục có lệnh gọi unittest
+- Chọn: Chỉ thêm 12 mục của T-5818 cạnh 12 mục cũ; các mục còn lại nối bằng lệnh kiểm trong BLUEPRINT và test phá mục
+- Lý do (tiêu chí chất lượng cuối): BLUEPRINT đã nối từng mục với lệnh kiểm, chạy lại ở mỗi PR và có test phá để chứng minh; thêm hàng chỉ chép lại cùng danh sách và làm tầng critical chậm đi
+- Đường lùi: Thêm hàng vào docs/ops/requirement-map.json và nới tập so ở tests/test_requirement_map.py
