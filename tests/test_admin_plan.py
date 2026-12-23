@@ -109,7 +109,7 @@ class SetupTest(GithubFixture, TmpRepoCase):
             self.assertEqual(items[key]["status"], ops_setup.MISSING)
         self.assertEqual(items["gated-keys"]["status"], ops_setup.OPTIONAL)
         self.assertEqual(items["field-workflow"]["status"], ops_setup.SKIP)
-        self.assertEqual(len(items), 14)
+        self.assertEqual(len(items), 16)
         self.assertEqual(self.git("status", "--porcelain"), before)
         self.assertNotIn("private-value", out)
         self.assertEqual(run_main("admin-plan", "--out", "../outside.md")[0], 2)
