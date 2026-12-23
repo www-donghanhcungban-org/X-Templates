@@ -506,7 +506,8 @@ def publish_upgrade(base: Path, repo: str, tag: str, head: str, archive: Path, t
     packs = manifest.get("packs", {})
     if not isinstance(packs, dict):
         raise DistributionError("manifest.packs không hợp lệ", 2)
-    label = (project / ".xtemplates/VERSION").read_text(encoding="utf-8").split()[:1]
+    previous = (project / ".xtemplates/VERSION").read_text(encoding="utf-8").strip()
+    label = previous.split()[:1]
     if (
         framework_repo(manifest) != repo
         or label != (base / ".xtemplates/VERSION").read_text(encoding="utf-8").split()[:1]
@@ -536,20 +537,23 @@ def publish_upgrade(base: Path, repo: str, tag: str, head: str, archive: Path, t
         command(project, sys.executable, ".xtemplates/scripts/xt.py", "blueprint-status", "BLUEPRINT.md", env=local_env)
     tree = command(project, "git", "write-tree", env=local_env).stdout.strip()
     title = TITLE.format(tag[1:])
+    import xt_upgrade_summary  # mô-đun đó dùng lại `command` ở đây
+
+    # Trước commit: phần tóm tắt đọc thay đổi đã stage so với nhánh mặc định, commit xong thì index không còn gì khác.
+    intro = f"Nâng khung lên {repo}@{head} ({tag})."
+    body = xt_upgrade_summary.body(project, release, previous, tag, intro, env=local_env, repo=repo)
     if (
         old.returncode
         or tree != command(project, "git", "rev-parse", f"{old.stdout.strip()}^{{tree}}", env=local_env).stdout.strip()
     ):
         command(project, *git, "commit", "--no-verify", "-m", title, env=local_env)
         push_branch(project, url, hooks, local_env)
-    open_or_update_pr(origin, branch, title, f"Nâng khung lên {repo}@{head} ({tag}).", release, tag, temp)
+    open_or_update_pr(origin, branch, title, body, temp)
 
 
-def open_or_update_pr(origin: str, branch: str, title: str, intro: str, release: Path, tag: str, temp: Path) -> None:
+def open_or_update_pr(origin: str, branch: str, title: str, text: str, temp: Path) -> None:
     body = temp / "pr-body.md"
-    changes = (release / "CHANGELOG.md").read_text(encoding="utf-8")
-    match = re.search(rf"^## \[{re.escape(tag[1:])}\][^\n]*\n(.*?)(?=^## |\Z)", changes, re.M | re.S)
-    body.write_text(f"{intro}\n\n" + (match[1].strip() if match else tag), encoding="utf-8")
+    body.write_text(text, encoding="utf-8")
     query = f"repos/{origin}/pulls?state=open&base={branch}&head={origin.split('/')[0]}:{UPGRADE_BRANCH}"
     prs = json.loads(command(temp, "gh", "api", query).stdout)
     if prs:

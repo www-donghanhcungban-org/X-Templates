@@ -3430,3 +3430,10 @@
 - Chọn: Phiên và bộ đếm trong PostgreSQL, mã thiết bị ký kèm băm mật khẩu, tài khoản ứng dụng không vượt RLS, server từ chối tài khoản quản trị
 - Lý do (tiêu chí chất lượng cuối): Nhiều tiến trình phải dùng chung bộ đếm; gói đã có PostgreSQL nên không thêm dịch vụ; tài khoản quản trị làm RLS mất tác dụng. Mã thiết bị để người lạ không khoá được chủ tài khoản
 - Đường lùi: Revert PR của T-5815; hai migration chỉ thêm bảng và quyền nên bản cũ vẫn chạy
+
+### D-953 · 2026-12-23T22:53:27+00:00 · Cài và lùi bản khung ở dự án đích bằng cách nào để không để lại cây dở
+
+- Phương án: (1) Thêm đường cài theo giao dịch có nhật ký và phục hồi, tuỳ chọn; lùi bản bằng git revert commit nâng · (2) Đổi ngay đường cài mặc định sang giao dịch · (3) Giữ cách cũ: lùi bằng cài lại bản khung cũ
+- Chọn: Thêm đường cài theo giao dịch có nhật ký và phục hồi, tuỳ chọn; lùi bản bằng git revert commit nâng
+- Lý do (tiêu chí chất lượng cuối): Diễn tập trên x-shop và hotel-manager: git revert trả cây về trùng từng byte, cài lại bản cũ để sót hơn 180 tệp. Đường mặc định giữ nguyên tới khi đường mới dùng thật đủ lâu
+- Đường lùi: Bỏ scripts/xt_upgrade_txn.py và ba cờ mới; đường mặc định không phụ thuộc vào chúng

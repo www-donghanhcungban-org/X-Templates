@@ -276,6 +276,7 @@ class RealInstallerTest(ProjectFixture):
         self.seen = self.temp / "seen"
         self.seen.mkdir()
         self.calls = []
+        self.bodies = []
         self.plant = False
         forward = dist.command
 
@@ -283,6 +284,8 @@ class RealInstallerTest(ProjectFixture):
             self.calls.append((Path(cwd), argv, env))
             if self.plant and argv[-2:] == ("add", "--all"):
                 self.plant_hooks(Path(cwd))
+            if "--body-file" in argv:
+                self.bodies.append(Path(argv[argv.index("--body-file") + 1]).read_text(encoding="utf-8"))
             return forward(cwd, *argv, check=check, env=env)
 
         self.enterContext(mock.patch.object(dist, "command", record))
@@ -315,6 +318,10 @@ class RealInstallerTest(ProjectFixture):
         for path in (".claude/settings.json", ".github/workflows/xt-upgrade.yml", ".xtemplates/scripts/xt.py"):
             self.assertIn(path, files)
         self.assertNotIn("BLUEPRINT.md", files)
+        # Thân PR gửi lúc TẠO phải đếm đúng phần vừa commit và nêu hook có hiệu lực ngay khi merge.
+        self.assertIn(f"1.0.0 → 1.1.0: {len(files)} tệp đổi", self.bodies[0])
+        active = self.bodies[0].split("## Tệp có hiệu lực ngay khi merge")[1]
+        self.assertIn("- `.claude/hooks/guard.py`: thêm", active)
         self.assertEqual(self.git(self.origin, "show", f"{ref}:.xtemplates/VERSION").split()[0], "1.1.0")
         installs = [argv for _, argv, _ in self.calls if argv[1:2] and argv[1].endswith("scripts/install.py")]
         self.assertEqual([a[2:] for a in installs], [(".", "--with-github", "--no-git-hooks")])

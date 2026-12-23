@@ -20,6 +20,7 @@ import unittest.mock as mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import install
+import xt_upgrade_summary
 import xt
 
 
@@ -2556,7 +2557,7 @@ class InstallUpgradeTest(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            install.upgrade_steps(text, (3, 5, 0)),
+            xt_upgrade_summary.upgrade_steps(text, (3, 5, 0)),
             [
                 unreleased,
                 (
@@ -2571,9 +2572,9 @@ class InstallUpgradeTest(unittest.TestCase):
                 ("v3.5.1", ["Dự án đích: bản có tiền tố v."]),
             ],
         )
-        self.assertEqual(install.upgrade_steps(text, (9, 0, 0)), [unreleased])
+        self.assertEqual(xt_upgrade_summary.upgrade_steps(text, (9, 0, 0)), [unreleased])
         self.assertEqual(
-            install.text_blocks(["- a", "- b", "> q", "  q nối", "", "  c"]),
+            xt_upgrade_summary.text_blocks(["- a", "- b", "> q", "  q nối", "", "  c"]),
             [["- a"], ["- b"], ["> q", "  q nối"], ["  c"]],
         )
 
@@ -2597,7 +2598,7 @@ class InstallUpgradeTest(unittest.TestCase):
             ]
         )
         self.assertEqual(
-            install.upgrade_steps(text, (3, 5, 0)),
+            xt_upgrade_summary.upgrade_steps(text, (3, 5, 0)),
             [
                 ("3.9.0", ["Dự án đích: chạy lại `install.py` (guard).", "Dự án đích: ghép lại blueprint."]),
                 ("3.8.0", ["Dự án đích: chạy lại `install.py` (guard đổi thêm)."]),
@@ -2606,9 +2607,9 @@ class InstallUpgradeTest(unittest.TestCase):
 
     def test_upgrade_steps_real_changelog_has_no_repeated_clause(self):
         """CHANGELOG thật của khung: không mệnh đề nào xuất hiện hai lần, dù nâng từ bản rất cũ."""
-        text = install.read_changelog(install.SRC)  # cả CHANGELOG-ARCHIVE.md (T-3651)
+        text = xt_upgrade_summary.read_changelog(install.SRC)  # cả CHANGELOG-ARCHIVE.md (T-3651)
         self.assertIn("## [3.0.0]", text)
-        clauses = [c for _, cs in install.upgrade_steps(text, (0, 0, 0)) for c in cs]
+        clauses = [c for _, cs in xt_upgrade_summary.upgrade_steps(text, (0, 0, 0)) for c in cs]
         self.assertEqual(len(clauses), len(set(clauses)))
 
     def test_upgrade_steps_read_changelog_archive(self):

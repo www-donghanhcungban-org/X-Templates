@@ -125,6 +125,14 @@ EXAMPLES: dict[str, str] = {
     "app": "--port 8765 --no-open",
 }
 
+INSTALL_EXAMPLES = (  # `install.py --help`
+    "../so-ghi-chu --new --pack web-api-ts --idea 'Sổ ghi chú cho nhóm'",
+    "../shop --with-github --plan",
+    "../shop --with-github --no-git-hooks --write-plan ke-hoach.json",
+    "../shop --apply-plan ke-hoach.json",
+    "../shop --recover",
+)
+
 
 def leaves(parser: argparse.ArgumentParser, path: str = "") -> Iterator[tuple[str, argparse.ArgumentParser]]:
     """(đường lệnh, parser) của mọi lệnh lá; lệnh có lệnh con thì chỉ duyệt con."""
