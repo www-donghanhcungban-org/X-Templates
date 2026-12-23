@@ -6,6 +6,52 @@ X-Templates is an open-source software development framework combining a library
 
 The framework's detailed requirement library and most supporting documentation are currently in Vietnamese. See the [Vietnamese section](#tiếng-việt) for the complete command reference, operational details, and design decisions.
 
+## Use it for a project
+
+The installer and CLI require **CPython 3.13 or newer** and a POSIX environment. Linux is covered by CI; macOS is not currently covered. On Windows, use WSL2 or a DevContainer/Docker environment. See the [Vietnamese section](#tiếng-việt) for filesystem and runtime details.
+
+The clone command takes the newest release tag, not `main`, so the installer can record where the copy came from.
+
+Create a new project in a new or empty directory:
+
+```bash
+git clone --branch "$(git ls-remote --tags --refs --sort=-v:refname https://github.com/www-donghanhcungban-org/X-Templates 'v*' | sed 's#.*/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1)" https://github.com/www-donghanhcungban-org/X-Templates /tmp/x-templates
+python3 /tmp/x-templates/scripts/install.py /path/to/project --new --name team-notes --pack web-api-ts --idea "Team notes"
+cd /path/to/project
+python3 .xtemplates/scripts/xt.py stage status
+python3 .xtemplates/scripts/xt.py blueprint-status BLUEPRINT.md
+```
+
+The installer creates a Git repository, starter, S-scale blueprint and stage ledger. To run the development application, install the pack's dependencies and provide Docker Compose. Add `--harness codex` when creating a project for Codex. For an existing repository, see the [installation guidance](#dùng-cho-một-dự-án), including policy presets and stage adoption.
+
+In Claude Code, `/factory "Team notes: build an MVP"` starts the factory workflow; in Codex, use `$factory`. The [factory guide](.claude/skills/factory/SKILL.md) and [web-api-ts pack](framework/templates/packs/web-api-ts/README.md) explain the workflow and starter.
+
+Not every task needs `/autopilot`: see [Chọn đường theo cỡ việc](framework/00-method/lifecycle.md#chọn-đường-theo-cỡ-việc) (Vietnamese; four paths from a direct fix to the full `/factory` lifecycle).
+
+### Pick a pack
+
+A pack is starter code for one stack. Create a new project with `--pack <id>`; without a pack, install into an existing repository.
+
+| Pack | Use it for | Stack | Framework CI |
+| --- | --- | --- | --- |
+| [`web-api-ts`](framework/templates/packs/web-api-ts/README.md) | Multi-tenant business web app and API | Node 24, pnpm 12, TypeScript, Postgres 17 | [`pack-web-api.yml`](.github/workflows/pack-web-api.yml) |
+| [`site-cms-ts`](framework/templates/packs/site-cms-ts/README.md) | Company site and news, static, edited through git | Node 24, pnpm 12, Astro, Decap CMS | Not yet: run `pnpm test` in your project (task T-5058) |
+
+### Agent tool support
+
+"Supported" means the framework's own hooks run in that tool. "Experimental" means the adapter is tested with payloads built from the tool's documentation, not with real payloads. Sources and limits: [harness README](framework/templates/harness/README.md) (Vietnamese).
+
+| Tool | How to enable | Level |
+| --- | --- | --- |
+| Claude Code | default (`.claude/`) | Supported |
+| Codex CLI | `--harness codex` | Experimental |
+| Gemini CLI | `--harness gemini` | Experimental |
+| Cursor | `--harness cursor` | Experimental |
+| Copilot CLI | `--harness copilot` | Experimental |
+| Grok CLI | `--harness grok` | Experimental |
+| OpenCode 1.x | `--harness opencode` | Experimental |
+| OpenCode 2.x | `--harness opencode2` | Experimental |
+
 ## From an idea to a maintainable application
 
 An AI assistant can turn a prompt into code in minutes. A working screen, however, is only part of an application: someone still has to decide what the product should do, connect the pieces, check failure cases, protect data, review changes, and prepare for release and ongoing operation. Developers face the same work, whether they write the code themselves or ask an agent to help.
@@ -63,26 +109,6 @@ The framework is a guide and set of tools, not proof of security, legal complian
 
 Browse the full [framework index](framework/README.md). The [changelog](CHANGELOG.md), [progress log](PROGRESS.md), and [tags](https://github.com/www-donghanhcungban-org/X-Templates/tags) describe changes and releases.
 
-## Use it for a project
-
-The installer and CLI require **CPython 3.13 or newer** and a POSIX environment. Linux is covered by CI; macOS is not currently covered. On Windows, use WSL2 or a DevContainer/Docker environment. See the [Vietnamese section](#tiếng-việt) for filesystem and runtime details.
-
-Not every task needs `/autopilot`: see [Chọn đường theo cỡ việc](framework/00-method/lifecycle.md#chọn-đường-theo-cỡ-việc) (Vietnamese; four paths from a direct fix to the full `/factory` lifecycle).
-
-Create a new project in a new or empty directory:
-
-```bash
-git clone https://github.com/www-donghanhcungban-org/X-Templates /tmp/x-templates
-python3 /tmp/x-templates/scripts/install.py /path/to/project --new --name team-notes --pack web-api-ts --idea "Team notes"
-cd /path/to/project
-python3 .xtemplates/scripts/xt.py stage status
-python3 .xtemplates/scripts/xt.py blueprint-status BLUEPRINT.md
-```
-
-The installer creates a Git repository, starter, S-scale blueprint and stage ledger. To run the development application, install the pack's dependencies and provide Docker Compose. Add `--harness codex` when creating a project for Codex. For an existing repository, see the [installation guidance](#dùng-cho-một-dự-án), including policy presets and stage adoption.
-
-In Claude Code, `/factory "Team notes: build an MVP"` starts the factory workflow; in Codex, use `$factory`. The [factory guide](.claude/skills/factory/SKILL.md) and [web-api-ts pack](framework/templates/packs/web-api-ts/README.md) explain the workflow and starter.
-
 ## Run automatically until completion
 
 In Claude Code, use `/autopilot <request>` after installation. The workflow plans tasks, records evidence, implements and checks each slice, then reviews and proposes completion. It stops at configured limits and mandatory human decision points; final release readiness is assessed by `release-check`. See the [autonomous loop](framework/11-autonomous-loop/README.md) for the full protocol, safeguards and exceptions. The outer loop also supports multiple agent adapters; their capabilities and integrations differ.
@@ -118,7 +144,7 @@ The table below introduces the main commands; the [full Vietnamese command refer
 
 [Upgrade proposal by project size and admin workflow](docs/autopilot/PLAN-integrated-upgrade-2026-11-27.md) (Vietnamese).
 
-The framework records architectural choices and their history in [design decisions (ADRs)](docs/adr/). The [Vietnamese decision index](#quyết-định-thiết-kế) provides summaries and links; individual ADRs explain their scope and any later superseding decisions.
+The framework records architectural choices and their history in [design decisions (ADRs)](docs/adr/). The [Vietnamese decision index](docs/design-decisions.md) provides summaries and links; individual ADRs explain their scope and any later superseding decisions.
 
 ## Practical boundaries
 
@@ -153,6 +179,86 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and the [framework conventions](framework
 > Mã mở [MIT](LICENSE), miễn phí. Thấy hữu ích? [Ủng hộ tác giả](#ủng-hộ-và-liên-hệ) ☕
 
 Bản đã gắn tag: xem [danh sách tag](https://github.com/www-donghanhcungban-org/X-Templates/tags) hoặc chạy `git describe --tags --abbrev=0` (số bản không ghi ở đây để khỏi lệch mỗi lần cắt bản; `xt.py validate` kiểm). [CHANGELOG](CHANGELOG.md) ghi thay đổi trên `main` theo từng bản. [PROGRESS](PROGRESS.md) ghi việc đang làm và mốc bàn giao.
+
+## Dùng cho một dự án
+
+Để tự tạo repo khởi đầu với cùng gói, dùng CPython 3.13 trở lên và thay `/đường/dẫn/dự-án` bằng thư mục mới hoặc rỗng.
+
+Lệnh clone lấy thẻ phát hành mới nhất, không lấy `main`, để bộ cài ghi được nguồn của bản cài.
+
+```bash
+git clone --branch "$(git ls-remote --tags --refs --sort=-v:refname https://github.com/www-donghanhcungban-org/X-Templates 'v*' | sed 's#.*/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1)" https://github.com/www-donghanhcungban-org/X-Templates /tmp/x-templates
+python3 /tmp/x-templates/scripts/install.py /đường/dẫn/dự-án --new --name so-ghi-chu --pack web-api-ts --idea "Sổ ghi chú cho nhóm"
+cd /đường/dẫn/dự-án
+python3 .xtemplates/scripts/xt.py stage status
+python3 .xtemplates/scripts/xt.py blueprint-status BLUEPRINT.md
+```
+
+### Chọn gói
+
+Gói là mã khởi đầu cho một stack. Tạo dự án mới bằng `--pack <id>`; repo đã có mã thì cài không cần gói.
+
+| Gói | Dùng khi | Stack | CI của khung |
+|---|---|---|---|
+| [`web-api-ts`](framework/templates/packs/web-api-ts/README.md) | Web và API nghiệp vụ nhiều tenant | Node 24, pnpm 12, TypeScript, Postgres 17 | [`pack-web-api.yml`](.github/workflows/pack-web-api.yml) |
+| [`site-cms-ts`](framework/templates/packs/site-cms-ts/README.md) | Site giới thiệu và tin tức, dựng tĩnh, sửa bài qua git | Node 24, pnpm 12, Astro, Decap CMS | Chưa có: chạy `pnpm test` trong dự án (việc T-5058) |
+
+### Mức hỗ trợ công cụ agent
+
+"Hỗ trợ": hook gốc của khung chạy trong công cụ đó. "Thử nghiệm": adapter mới chạy với payload dựng theo tài liệu của
+công cụ, chưa có payload thật. Nguồn và giới hạn: [README harness](framework/templates/harness/README.md).
+
+| Công cụ | Cách bật | Mức |
+|---|---|---|
+| Claude Code | mặc định (`.claude/`) | Hỗ trợ |
+| Codex CLI | `--harness codex` | Thử nghiệm |
+| Gemini CLI | `--harness gemini` | Thử nghiệm |
+| Cursor | `--harness cursor` | Thử nghiệm |
+| Copilot CLI | `--harness copilot` | Thử nghiệm |
+| Grok CLI | `--harness grok` | Thử nghiệm |
+| OpenCode 1.x | `--harness opencode` | Thử nghiệm |
+| OpenCode 2.x | `--harness opencode2` | Thử nghiệm |
+
+### Sau khi cài
+
+Trong Claude Code, dùng `/factory "Sổ ghi chú cho nhóm, cho tôi thử MVP trước"` để nhận bản dev chạy được
+và một lượt duyệt với cách thử. Để giao cả vòng đời, dùng
+`/factory "Làm sổ ghi chú cho nhóm, tối ưu thời gian tạo ghi chú trước khi phát hành và đo mức sử dụng"`. Trong Codex, gọi cùng quy trình bằng `$factory`.
+Agent có thể bắt đầu từ ý tưởng hoặc tiếp tục repo hiện có theo sổ giai đoạn, PLAN và bằng chứng phát hành.
+Mặc định audit và diễn tập ở giai đoạn 2, tối ưu và thử lại ở giai đoạn 3 trước lần phát hành production đầu tiên, rồi vận hành và thử nghiệm tăng trưởng. Sản phẩm đang chạy có thể dùng số liệu vận hành làm mốc.
+Xem [quy trình factory](.claude/skills/factory/SKILL.md) và [gói web-api-ts](framework/templates/packs/web-api-ts/README.md).
+
+Không phải việc nào cũng cần `/autopilot`: xem [Chọn đường theo cỡ việc](framework/00-method/lifecycle.md#chọn-đường-theo-cỡ-việc).
+
+`--new` tạo repo git, starter, blueprint quy mô S và sổ giai đoạn 1 (MVP). `PROJECT.md` lưu ý tưởng và
+dành bốn dòng Khung cho bước xác định MVP. Lệnh hoàn tất sau `doctor --offline`. Để chạy bản dev cần cài phụ
+thuộc của gói và có Docker Compose. Khi phát hành, kiểm các mục MUST bằng `blueprint-status BLUEPRINT.md --strict --run`.
+Với Codex, thêm `--harness codex` vào lệnh `--new`; skill và hook nằm ngay trong commit đầu. Repo đã có mã dùng `install.py <đích> --harness codex` để bổ sung chúng. Tại gốc sản phẩm, `python3 .xtemplates/scripts/xt_flow.py --json` đọc bằng chứng hiện có
+và cho biết bước tiếp theo thuộc về agent hay người duyệt.
+
+**Repo đã có mã.** Chạy `python3 /tmp/x-templates/scripts/install.py /đường/dẫn/dự-án --with-github`. Với bản ≤ 2.x,
+installer chuyển sang `.xtemplates/`, `xt.py`, `xt.yaml` và liệt kê tên cũ cần sửa
+([ADR-0007](docs/adr/0007-rename-technical-identifiers-to-xtemplates.md)). Ở lần cài thông thường, thêm `--stage-init`
+để khởi tạo giai đoạn 1 nếu chưa có sổ. Với sản phẩm đang ở giai đoạn 2 hoặc 3, chủ dự án dùng
+`xt.py stage init --adopt 2|3 --evidence …` ([ADR-0058](docs/adr/0058-product-stages-machine-lock.md)).
+
+Khi cài vào repo có sẵn và tạo `xt.yaml` lần đầu, `--preset safe` chọn `L1` / `human` / `harden`,
+`--preset autonomous` chọn `L3` / `auto` / `build`. Cài lại giữ chính sách đã chọn. Xem trước bằng
+`install.py <dự-án> --preset safe --plan`. Sau cài đặt, khai lệnh thật ở `xt.yaml`, chạy `doctor` rồi kiểm Gate
+([ADR-0055](docs/adr/0055-optional-install-policy-presets.md)).
+
+Quy mô quyết định khối lượng: `web-app` có 70 MUST ở **S** (prototype), 473 ở **M** (production), 1.154 ở **L** (đo 2026-11-20).
+`--out BLUEPRINT.md` ghi file chính chỉ chứa MUST theo quy mô (web-app + ecommerce: 41 KB ở S thay vì ~690 KB) và
+`BLUEPRINT-BACKLOG.md` chứa SHOULD/MAY ([ADR-0012](docs/adr/0012-blueprint-by-scale-and-task-iteration-cap.md)).
+Ghép thêm module ngoài hồ sơ bằng `--add`, ví dụ web app có tính năng AI: `--add "13-ai-engineering/*"`.
+
+Để giảm ngữ cảnh mỗi task, dùng `xt.py context --task T-NNN --plan <PLAN>` thay vì nạp toàn bộ blueprint; chọn
+quy mô theo rủi ro thật và giải trình mục không áp dụng. Thư viện dùng được qua nhiều công cụ; harness tự động
+hiện tập trung vào Claude Code + Bash + GitHub. Bộ cài và CLI dùng CPython 3.13 trở lên (CI chính ghim 3.15.2, thêm job kiểm trên 3.13) trên môi trường POSIX (Linux; macOS chưa được CI kiểm — mọi workflow chạy `ubuntu-latest`;
+trên Windows cần chạy qua WSL2 hoặc DevContainer/Docker vì hook Bash và bộ cập nhật state cần đường dẫn POSIX, `fcntl` và
+filesystem hỗ trợ `flock` — thiếu `fcntl` lệnh ghi state thoát 2). CI trên Linux dùng bản ghim ở `.python-version`. Môi trường local
+và runner cần chọn `python3` là CPython 3.13 trở lên. Sàn runtime: [ADR-0094](docs/adr/0094-python-313-floor.md); cách chuyển workflow đã cài: [ADR-0078](docs/adr/0078-python-315-runtime.md).
+Tài liệu ngành là đầu vào rà soát; yêu cầu pháp lý chưa xác minh cần người có chuyên môn xác nhận.
 
 ## Từ ý tưởng đến ứng dụng có thể tiếp tục phát triển
 
@@ -225,57 +331,6 @@ Mỗi yêu cầu là một dòng có **ID ổn định**, mức **MUST/SHOULD/MA
 ```
 
 Chỉ mục đầy đủ theo vai đọc: [`framework/README.md`](framework/README.md).
-
-## Dùng cho một dự án
-
-Trong Claude Code, dùng `/factory "Sổ ghi chú cho nhóm, cho tôi thử MVP trước"` để nhận bản dev chạy được
-và một lượt duyệt với cách thử. Để giao cả vòng đời, dùng
-`/factory "Làm sổ ghi chú cho nhóm, tối ưu thời gian tạo ghi chú trước khi phát hành và đo mức sử dụng"`. Trong Codex, gọi cùng quy trình bằng `$factory`.
-Agent có thể bắt đầu từ ý tưởng hoặc tiếp tục repo hiện có theo sổ giai đoạn, PLAN và bằng chứng phát hành.
-Mặc định audit và diễn tập ở giai đoạn 2, tối ưu và thử lại ở giai đoạn 3 trước lần phát hành production đầu tiên, rồi vận hành và thử nghiệm tăng trưởng. Sản phẩm đang chạy có thể dùng số liệu vận hành làm mốc.
-Xem [quy trình factory](.claude/skills/factory/SKILL.md) và [gói web-api-ts](framework/templates/packs/web-api-ts/README.md).
-
-Không phải việc nào cũng cần `/autopilot`: xem [Chọn đường theo cỡ việc](framework/00-method/lifecycle.md#chọn-đường-theo-cỡ-việc).
-
-Để tự tạo repo khởi đầu với cùng gói, dùng CPython 3.13 trở lên và thay `/đường/dẫn/dự-án` bằng thư mục mới hoặc rỗng.
-
-```bash
-git clone https://github.com/www-donghanhcungban-org/X-Templates /tmp/x-templates
-python3 /tmp/x-templates/scripts/install.py /đường/dẫn/dự-án --new --name so-ghi-chu --pack web-api-ts --idea "Sổ ghi chú cho nhóm"
-cd /đường/dẫn/dự-án
-python3 .xtemplates/scripts/xt.py stage status
-python3 .xtemplates/scripts/xt.py blueprint-status BLUEPRINT.md
-```
-
-`--new` tạo repo git, starter, blueprint quy mô S và sổ giai đoạn 1 (MVP). `PROJECT.md` lưu ý tưởng và
-dành bốn dòng Khung cho bước xác định MVP. Lệnh hoàn tất sau `doctor --offline`. Để chạy bản dev cần cài phụ
-thuộc của gói và có Docker Compose. Khi phát hành, kiểm các mục MUST bằng `blueprint-status BLUEPRINT.md --strict --run`.
-Với Codex, thêm `--harness codex` vào lệnh `--new`; skill và hook nằm ngay trong commit đầu. Repo đã có mã dùng `install.py <đích> --harness codex` để bổ sung chúng. Tại gốc sản phẩm, `python3 .xtemplates/scripts/xt_flow.py --json` đọc bằng chứng hiện có
-và cho biết bước tiếp theo thuộc về agent hay người duyệt.
-
-**Repo đã có mã.** Chạy `python3 /tmp/x-templates/scripts/install.py /đường/dẫn/dự-án --with-github`. Với bản ≤ 2.x,
-installer chuyển sang `.xtemplates/`, `xt.py`, `xt.yaml` và liệt kê tên cũ cần sửa
-([ADR-0007](docs/adr/0007-rename-technical-identifiers-to-xtemplates.md)). Ở lần cài thông thường, thêm `--stage-init`
-để khởi tạo giai đoạn 1 nếu chưa có sổ. Với sản phẩm đang ở giai đoạn 2 hoặc 3, chủ dự án dùng
-`xt.py stage init --adopt 2|3 --evidence …` ([ADR-0058](docs/adr/0058-product-stages-machine-lock.md)).
-
-Khi cài vào repo có sẵn và tạo `xt.yaml` lần đầu, `--preset safe` chọn `L1` / `human` / `harden`,
-`--preset autonomous` chọn `L3` / `auto` / `build`. Cài lại giữ chính sách đã chọn. Xem trước bằng
-`install.py <dự-án> --preset safe --plan`. Sau cài đặt, khai lệnh thật ở `xt.yaml`, chạy `doctor` rồi kiểm Gate
-([ADR-0055](docs/adr/0055-optional-install-policy-presets.md)).
-
-Quy mô quyết định khối lượng: `web-app` có 70 MUST ở **S** (prototype), 473 ở **M** (production), 1.154 ở **L** (đo 2026-11-20).
-`--out BLUEPRINT.md` ghi file chính chỉ chứa MUST theo quy mô (web-app + ecommerce: 41 KB ở S thay vì ~690 KB) và
-`BLUEPRINT-BACKLOG.md` chứa SHOULD/MAY ([ADR-0012](docs/adr/0012-blueprint-by-scale-and-task-iteration-cap.md)).
-Ghép thêm module ngoài hồ sơ bằng `--add`, ví dụ web app có tính năng AI: `--add "13-ai-engineering/*"`.
-
-Để giảm ngữ cảnh mỗi task, dùng `xt.py context --task T-NNN --plan <PLAN>` thay vì nạp toàn bộ blueprint; chọn
-quy mô theo rủi ro thật và giải trình mục không áp dụng. Thư viện dùng được qua nhiều công cụ; harness tự động
-hiện tập trung vào Claude Code + Bash + GitHub. Bộ cài và CLI dùng CPython 3.13 trở lên (CI chính ghim 3.15.2, thêm job kiểm trên 3.13) trên môi trường POSIX (Linux; macOS chưa được CI kiểm — mọi workflow chạy `ubuntu-latest`;
-trên Windows cần chạy qua WSL2 hoặc DevContainer/Docker vì hook Bash và bộ cập nhật state cần đường dẫn POSIX, `fcntl` và
-filesystem hỗ trợ `flock` — thiếu `fcntl` lệnh ghi state thoát 2). CI trên Linux dùng bản ghim ở `.python-version`. Môi trường local
-và runner cần chọn `python3` là CPython 3.13 trở lên. Sàn runtime: [ADR-0094](docs/adr/0094-python-313-floor.md); cách chuyển workflow đã cài: [ADR-0078](docs/adr/0078-python-315-runtime.md).
-Tài liệu ngành là đầu vào rà soát; yêu cầu pháp lý chưa xác minh cần người có chuyên môn xác nhận.
 
 ## Chạy tự động đến khi xong
 
@@ -421,123 +476,7 @@ python3 -m unittest discover -s tests    # chỉ test (cổng test còn đòi co
 
 ## Quyết định thiết kế
 
-[Đề xuất nâng cấp theo quy mô dự án và tác vụ quản trị](docs/autopilot/PLAN-integrated-upgrade-2026-11-27.md).
-
-- [ADR-0001](docs/adr/0001-framework-as-id-library-with-machine-composition.md): khung là thư viện ID, máy ghép và máy kiểm "xong".
-- [ADR-0002](docs/adr/0002-harness-stop-points-and-evidence-hooks.md): hook chặn hành động nguy hiểm, Stop hook đọc bằng chứng.
-- [ADR-0003](docs/adr/0003-scale-s-floor-only.md): ở quy mô S chỉ sàn (baseline, hồ sơ, ngành) là MUST.
-- [ADR-0004](docs/adr/0004-scale-m-module-must-cap.md): ở quy mô M mỗi module tối đa 4 MUST, phần vượt là `MUST@L`.
-- [ADR-0005](docs/adr/0005-audit-with-machine-support.md): audit có máy đỡ — sổ máy đọc, `xt.py audit plan/check`.
-- [ADR-0007](docs/adr/0007-rename-technical-identifiers-to-xtemplates.md): định danh kỹ thuật theo tên X-Templates
-  (`.xtemplates/`, `xt.py`, `xt.yaml`, `XT_*`); `install.py` tự chuyển dự án đã cài bản ≤ 2.x. Thay ADR-0006.
-- [ADR-0008](docs/adr/0008-main-session-self-approves-decisions.md): phiên chính tự duyệt điểm quyết định chuyên môn
-  theo tiêu chí chất lượng cuối, ghi `D-NNN`; điểm dừng về hành động không tự duyệt (cơ chế sau: ADR-0018).
-- [ADR-0009](docs/adr/0009-single-session-autopilot.md): autopilot chạy một phiên đến khi xong (compaction có checkpoint),
-  việc cần người `loop defer` gom cuối phiên.
-- [ADR-0010](docs/adr/0010-feedback-from-target-projects.md): phản hồi từ dự án đích về khung qua `FB-NNN` + Routine gộp
-  → PR nháp, người duyệt trước khi công khai.
-- [ADR-0011](docs/adr/0011-gate-fail-closed-in-autopilot.md): trong vòng autopilot, `lint`/`test` rỗng hoặc no-op làm cổng đỏ.
-- [ADR-0012](docs/adr/0012-blueprint-by-scale-and-task-iteration-cap.md): `BLUEPRINT.md` chỉ chứa MUST theo quy mô,
-  SHOULD/MAY ở `BLUEPRINT-BACKLOG.md`; trần vòng một phiên chỉ đếm task.
-- [ADR-0013](docs/adr/0013-machine-decides-when-to-merge.md): `xt.py merge-check` quyết khi nào merge PR; tự merge chỉ
-  bằng lệnh ghim head (mức tự chủ: ADR-0015/0024).
-- [ADR-0015](docs/adr/0015-auto-merge-on-open-l3.md): mức `merge_autonomy: L3` (mặc định, chủ repo yêu cầu) — máy merge
-  mọi làn trừ ngoại lệ cứng (chính sách review hiện hành xem ADR-0079); cơ chế auto-merge thay bởi ADR-0036 (merge ghim head).
-- [ADR-0014](docs/adr/0014-pr-per-slice-and-machine-merge.md): mỗi lát code một PR; máy tự merge khi `merge-check` cho
-  phép bằng lệnh ghim head (`gh pr merge`, REST `PUT …/merge` có `sha`, MCP `merge_pull_request` có `expectedHeadSha`).
-- [ADR-0016](docs/adr/0016-l3-keeps-hard-exceptions.md): ở L3 PR chạm tiền/dữ liệu người dùng thật/auth/mật mã/bí mật
-  vẫn người merge (`merge-check` trả `hard`, guard chặn merge) — tắt được bằng ADR-0020.
-- [ADR-0017](docs/adr/0017-allow-all-bash-behind-fences.md): `permissions.allow` gồm `Bash` — mọi lệnh Bash không hỏi;
-  hàng rào là `deny`/`ask` của settings và hook guard.
-- [ADR-0018](docs/adr/0018-deny-dangerous-allow-rest.md): guard không hỏi người — lệnh nguy hiểm/không đảo ngược bị
-  chặn, còn lại cho chạy; `XT_GUARD_POLICY=strict` giữ hành vi hỏi cũ.
-- [ADR-0019](docs/adr/0019-hard-exceptions-denied-under-no-ask.md): dưới chính sách không hỏi, merge PR ngoại lệ cứng
-  (`hard`) bị chặn — người merge (bật auto-merge bị chặn phẳng ở mọi PR — ADR-0036).
-- [ADR-0020](docs/adr/0020-hard-exceptions-owner-opt-out.md): chủ dự án tắt được chốt người của ngoại lệ cứng
-  (`xt.yaml` `merge_hard_exceptions: auto` đã commit ở nhánh đích; thiếu khoá = `human`; PR đổi khoá luôn người merge);
-  repo khung `auto`; mẫu dự án đích `auto` từ 3.24.0 (chủ repo 2026-10-25, D-176; trước đó `human`).
-- [ADR-0021](docs/adr/0021-merge-watch-after-opening-pr.md): mở PR xong chạy nền `xt.py merge-watch` (30 giây/lần, gọi lại
-  `merge-check`) tới khi PR đã merge hoặc cần hành động.
-- [ADR-0022](docs/adr/0022-production-grants-in-plan.md): duyệt kế hoạch = một lần người duyệt mục Ủy quyền production
-  (`- grant:` trong PLAN.md, máy kiểm `xt.py grant-check`); PR đổi grant/khoá luôn người merge; hạn mức autopilot mặc định x2.
-- [ADR-0023](docs/adr/0023-merge-gate-required-check.md): required check `merge-gate` (`pull_request_target`) đỏ khi
-  `merge-check` báo `hard` mà PR đang bật auto-merge — bỏ bởi ADR-0036 (stub xanh tới khi chủ repo gỡ khỏi ruleset).
-- [ADR-0024](docs/adr/0024-auto-merge-after-clean-review.md): merge theo làn — PR quan trọng (làn chuẩn) `reviewer` rà sạch
-  mới merge, PR làn nhanh merge khi CI xanh — luôn bằng lệnh ghim head (cơ chế: ADR-0036).
-- [ADR-0025](docs/adr/0025-merge-by-lane-state-machine-in-code.md): luật merge theo làn nằm trong code — `xt.py pr next`
-  trả một hành động kế tiếp, `pr reviewed` ghi kết quả review ở đúng head.
-- [ADR-0026](docs/adr/0026-autopilot-evidence-write-denied.md): ghi/xoá tay `.autopilot/` (bằng chứng, trạng thái vòng,
-  sổ review) bị chặn, không chỉ hỏi.
-- [ADR-0027](docs/adr/0027-pr-steward-on-github.md): workflow `pr-steward` trên GitHub merge ghim head PR đủ
-  tiêu chuẩn khi CI xanh và không còn phiên agent (tắt auto-merge do người bật — ADR-0036); `pr reviewed` đăng kết quả review lên PR.
-- [ADR-0028](docs/adr/0028-single-merge-eligibility.md): một điều kiện "được merge" (`merge_eligibility`) cho
-  `merge-check`, `pr next`, guard và steward khi `merge_review: required` (ADR-0079).
-- [ADR-0029](docs/adr/0029-two-executor-tiers-milestone-audit-release-check.md): hai tầng executor (`executor-deep`) có
-  chuyển cấp sau 2 lần đỏ, mốc PLAN → audit delta, `pr reviewed --inconclusive`, `release-check` (G7 máy đọc).
-- [ADR-0030](docs/adr/0030-essential-items-not-capped-at-m.md): mục `essential` không bị trần MUST ở M khi fact bật
-  (`compose --feature`), thí điểm `08-backend/authn-authz.md`.
-- [ADR-0031](docs/adr/0031-delivery-phase-build-harden.md): `delivery_phase: build|harden` — pha build merge PR làn chuẩn
-  ngoài ngoại lệ cứng khi CI xanh, review ghi nợ; `release-check` đòi `harden` và hết nợ review trước G7.
-- [ADR-0032](docs/adr/0032-merge-check-review-verdict.md): `merge-check` trả verdict `review` (exit 1, không gợi lệnh
-  merge) khi CI/làn cho merge mà review ở head chưa hợp lệ — thay ADR-0028 §2.
-- [ADR-0033](docs/adr/0033-build-phase-lean-autopilot.md): pha build tối giản autopilot — audit delta theo mốc gom về
-  trước G7, reviewer chỉ khi `pr next` trả `review`, `PROGRESS.md` cập nhật theo lát.
-- [ADR-0034](docs/adr/0034-target-ci-ruleset-minimal-max-parallel.md): CI, E2E và ruleset dự án đích tối thiểu khi triển
-  khai ban đầu, song song tối đa — matrix tĩnh không job lập kế hoạch, job `e2e`, ruleset không strict (nay 2 check `quality`, `gitleaks` — ADR-0036); không CD.
-- [ADR-0035](docs/adr/0035-merge-gate-workflow-run-check-run.md): `merge-gate` qua `workflow_run` + check-run REST — bỏ
-  bởi ADR-0036, không triển khai.
-- [ADR-0036](docs/adr/0036-pinned-merge-no-auto-merge-drop-merge-gate.md): máy không bao giờ bật auto-merge của GitHub
-  (guard `deny`, mã `AUTO_MERGE_ENABLE`); mọi đường merge của máy (phiên qua `pr next`, steward `--apply`) ghim head sau
-  `merge-check` = `merge` ở đúng head, CI chưa xong → `wait`; bỏ required check `merge-gate` (thay ADR-0023, ADR-0035).
-- [ADR-0037](docs/adr/0037-reviewers-only-in-harden.md): reviewer chỉ ở pha `harden`; chuyển `harden` chỉ khi lên production (một chiều).
-- [ADR-0038](docs/adr/0038-local-app-on-xt.md): app web cục bộ `xt.py app` chỉ đọc, không chạy lệnh.
-- [ADR-0039](docs/adr/0039-minimal-target-ci-jobs.md): CI mẫu dự án đích 3 job: `gate` ∥ `e2e` → `quality`.
-- [ADR-0040](docs/adr/0040-build-phase-local-actions-allowed.md): pha `build` guard cho chạy mọi hành động chỉ tác động trong dự án/thư mục tạm.
-- [ADR-0041](docs/adr/0041-build-phase-minimal-gates.md): pha `build` không áp sàn Gate M/L, không `dev-task.sh gate` trước push (cổng commit vẫn chạy), không trần 150 dòng.
-- [ADR-0042](docs/adr/0042-release-check-attack-and-perf.md): `release-check` chạy `attack`/`perf` của `xt.yaml` trước phát hành.
-- [ADR-0043](docs/adr/0043-size-budget.md): trần byte đóng băng bề mặt 3.x (file hướng dẫn, thư mục mã/hook/mảng 11).
-- [ADR-0044](docs/adr/0044-reviewer-higher-capability.md): reviewer năng lực cao hơn người viết (bậc model, hoặc cùng họ effort cao hơn) thay "khác họ".
-- [ADR-0045](docs/adr/0045-split-by-context-measure-before-fold.md): tách agent con chỉ vì context; đổi kiến trúc agent qua eval so sánh; đo trước khi đổi mặc định giao việc.
-- [ADR-0046](docs/adr/0046-autopilot-build-complete-harden.md): `/autopilot` = pha build, `done` không đòi hết MUST blueprint; `/complete` = pha harden (audit, nợ review, hoàn thiện, `release-check`, GO-NO-GO); sàn an toàn không đổi.
-- [ADR-0047](docs/adr/0047-build-loop-until-audit-clean.md): pha build không chờ người — mẫu dự án đích `merge_hard_exceptions: auto`; `/autopilot` lặp đợt build → `/audit delta` → đợt kế tới khi hết việc và audit toàn diện sạch, rồi **đề xuất** `/complete` (không tự chạy); `loop init` đợt kế (sau `loop verify --all` trên cây có PLAN mới) không bị vòng `done` chặn và mang việc chờ người cùng ID; workflow gắn tag sau khi ứng viên trên `main` có kết quả GO và phê duyệt khớp nội dung.
-- [ADR-0048](docs/adr/0048-optimize-skill-and-field-loop.md): `/optimize` chỉ cho ngân sách đang đỏ có số (`release-check` hàng `perf`, `docs/ops/FIELD-<ngày>.json` do người xuất — agent không cầm khoá production; giai đoạn sản phẩm 3 thêm mục tiêu chưa đỏ, `LOOP-OPT-017`); người xác nhận spec/UX/bảo mật **một lần** ở `GO-NO-GO.md`; bản chỉ tối ưu nghiệm thu delta; `LOOP-OPT-005` MUST@M.
-- [ADR-0049](docs/adr/0049-workflow-in-fanout-skills.md): `/audit` và `/research` nhiều mục dùng tool Workflow khi người gõ trực tiếp và có tool (cùng luật nhánh subagent: agent chỉ đọc, lô ≤ 5, phiên chính gộp và quyết; gọi từ `/autopilot`/`/complete` → subagent); không bật `ultracode` mặc định.
-- [ADR-0050](docs/adr/0050-raise-dir-size-caps.md): trần tổng byte thư mục (`scripts/`, `.claude/hooks/`, `framework/11-autonomous-loop/`) nâng thêm 1 MiB mỗi nhóm theo chủ repo; trần từng file nạp đầu phiên giữ nguyên.
-- [ADR-0051](docs/adr/0051-split-session-attach-from-resume.md): tách "gắn phiên mới" khỏi "giải quyết việc chờ / mở block" — `loop attach`, `loop resolve`, `loop unblock`; `loop resume` giữ nghĩa cũ và in cảnh báo (D-201; lát 1 của nghiên cứu ba vòng, chưa triển khai).
-- [ADR-0052](docs/adr/0052-loop-state-rev-progress-perf-v2-next-step.md): state có `rev`, chặn không-tiến-triển theo task, mẫu perf v2, `loop next-step` chỉ đọc — lát 0–2 của nghiên cứu ba vòng; `perf trial` hoãn sang ADR riêng (D-202, D-203; lát 0–1 ở 3.28.0, lát 2 đang làm).
-- [ADR-0053](docs/adr/0053-review-round-budget-per-pr.md): ngân sách review mỗi PR — hai lượt chưa sạch rồi `pr next` trả `rethink`, thêm lượt qua `pr rethink --decision D-NNN`; review trước PR dùng cho đúng head (D-209; phần duyệt của PLAN-phase-gated-review). Quyết định 2 thay bởi ADR-0059.
-- [ADR-0054](docs/adr/0054-fail-closed-unavailable-state-lock-and-guard-loader.md): không ghi state khi thiếu khoá, không thực thi khi guard lỗi nạp (fail-closed).
-- [ADR-0055](docs/adr/0055-optional-install-policy-presets.md): preset chính sách cài đặt tuỳ chọn (`install.py --preset`).
-- [ADR-0056](docs/adr/0056-delivery-speed-review-scope-ci-gate-ids.md): tốc độ giao hàng — lỗi có từ trước không chặn PR (sổ audit chặn phát hành), CI là cổng đầy đủ mọi pha, `loop decide` đánh số qua nhánh remote (D-221).
-- [ADR-0057](docs/adr/0057-merged-review-covers-release-debt.md): `release-check` coi nợ review là đã phủ khi mọi commit chạm file là squash của PR có review sạch ở head (dấu `xt-review` trên GitHub) — bớt PR sổ chỉ để dời SHA sau squash-merge (D-222).
-- [ADR-0058](docs/adr/0058-product-stages-machine-lock.md): ba giai đoạn sản phẩm MVP → hoàn thiện → tối ưu khoá bằng máy (`xt.py stage`, sổ `docs/autopilot/STAGE.json`); người duyệt mặc định (`stage approve`), ngoại lệ MVP theo ADR-0069; PLAN khai giai đoạn, `release-check` hàng `stage` (D-239).
-- [ADR-0059](docs/adr/0059-review-twice-fix-once-debt.md) (§1–2 thay bởi ADR-0062): review 2 lần, sửa 1 lần — hết lượt thì `pr next` trả `debt`, phát hiện 🟠/🟢 còn lại ghi nợ ở sổ audit (`nợ-review: #N`, `pr debt`) rồi tiếp tục, 🔴 vẫn `pr rethink`; nợ trả cuối pha (`audit check --strict`) (luật chủ dự án 2026-10-30, D-257).
-- [ADR-0060](docs/adr/0060-task-skills.md): sáu skill theo tác vụ phát triển (`/debug`, `/tdd`, `/ui-verify`, `/upgrade`, `/migrate-db`, `/incident`), tuỳ chọn cho dự án đích.
-- [ADR-0144](docs/adr/0144-ui-design-capability.md): `/ui-design` dẫn từ brief tới UI chạy được, nạp kiến thức theo tác vụ và dùng `/ui-verify`; [nghiên cứu frontend/UI/UX](research/2026-12-07-frontend-design-capability.md), không thêm lượt reviewer mặc định.
-- [ADR-0145](docs/adr/0145-focused-ui-ux-skills.md): chọn lọc mục 06 của stored để thêm `/ui-system`, `/ui-motion`, `/ux-flow` và reference tinh chỉnh thị giác; [phạm vi nguồn, lựa chọn và kiểm chứng](research/2026-12-08-stored-ui-ux-skills.md).
-- [ADR-0146](docs/adr/0146-project-specific-ui-ux-catalog.md): thêm 19 specialist để agent chọn theo dự án; [catalog 24 skill UI/UX](framework/06-design-ux/skill-catalog.md), [nguồn và bằng chứng](research/2026-12-08-ui-ux-specialist-catalog.md). Tổng repo 40 skill khi ban hành ADR-0146 (nay 58, xem [catalog toàn khung](framework/skill-catalog.md)); method đọc theo nhiệm vụ, phân phối qua installer hiện có.
-- [ADR-0061](docs/adr/0061-adaptive-agent-topology.md): cấu hình agent theo loại việc — mặc định một agent chính tự làm (`topo: self`), `review`/`parallel`/`audit` theo độ độc lập; đợt song song ≤ 4; `rethink` ≤ 1/PR; KPI thời gian trong `loop stats` (nhận định chủ dự án 2026-11-01).
-- [ADR-0062](docs/adr/0062-review-once-risk-tiers.md): review 1 lần theo ba mức rủi ro — thấp = làn nhanh (CI + tự rà diff, máy merge ghim head), trung bình = một review logic/phạm vi/test, cao (ngoại lệ cứng kể cả đã miễn, schema/migration) = một review độc lập bắt buộc cả ở pha build; 🔴 sửa rồi `pr debt --fixed`, 🟠/🟢 ghi nợ rồi merge; `release-check` thêm migration/rollback/nghiệm thu (cấu hình chủ dự án 2026-11-01, D-295).
-- [ADR-0063](docs/adr/0063-guard-canonical-subset.md): guard chỉ cho chạy tập con bash nó đọc chắc (backtick, nháy/ngoặc không đóng, `$IFS`, `~N`, brace bung `#`, mã động, đăng dấu review…) — ngoài tập con thì chặn (`BUDGET`) thay vì vá từng ca lách (D-299).
-- [ADR-0064](docs/adr/0064-multi-provider-harness.md) (D-303): harness đa nhà cung cấp — một lõi chính sách trung lập, adapter mỏng theo công cụ (Codex, Gemini CLI, Cursor, Copilot CLI, Grok Build, OpenCode), sàn chung bằng git hook, vòng lặp ngoài `loop run --agent`, sandbox kiểm bằng `doctor`; nghiên cứu `research/2026-11-02-multi-provider-harness.md`.
-- [ADR-0065](docs/adr/0065-guard-allowlist-dynamic-expansion.md) (D-322): guard xét mở rộng động theo danh sách trắng — từ lệnh dựng lúc chạy, tách/gán theo tên động (`IFS`), heredoc đọc lại, dữ liệu thành mã (`mapfile -C`, `${x@P}`) → `BUDGET`; không suy cấu trúc lệnh để miễn.
-- [ADR-0066](docs/adr/0066-guard-written-file-reuse.md) (D-327): tệp do chính lệnh ghi mà tên được nhắc lại ở chỗ khác của lệnh (trừ lệnh chỉ đọc trong danh sách trắng) → `BUDGET` — không liệt kê trình chạy (AUD-SEC-406).
-- [ADR-0067](docs/adr/0067-guard-static-limit-layered-defense.md) (D-331/D-332): tên tệp/mô-đun dựng lúc chạy trong lệnh tự ghi tệp — giới hạn phân tích tĩnh, chấp nhận có hạn 2027-01-21 (thay một phần ADR-0065); dạng nguyên văn vẫn phải chặn.
-- [ADR-0068](docs/adr/0068-software-factory-direction.md) (D-353): định hướng xưởng phần mềm — lõi hiện có + gói sản phẩm có phiên bản (`framework/templates/packs/<stack>/`, stack hotel-manager) + hợp đồng bằng chứng/phát hành có kiểu (evidence v3 thêm trường, `release-check` thêm `promotion`) + registry file; năm lát A–E, mỗi lát một PLAN/PR riêng.
-- [ADR-0069](docs/adr/0069-agent-stage-approval.md) (D-352): agent tự nghiệm thu giai đoạn sản phẩm khi `xt.yaml` (cây và bản đã commit ở nhánh chính) khai `stage_approval: agent` — duyệt bản trình còn nguyên, `next-step` trả `stage-approve`; `init --adopt`, dạng mờ vẫn chỉ người (thay một phần ADR-0058).
-- [ADR-0070](docs/adr/0070-archive-repo-history.md) (D-354): lịch sử của chính repo khung (PLAN đã đóng, báo cáo audit, GO-NO-GO và ghi chép đo cũ) vào [`docs/archive/`](docs/archive/README.md) — `framework/` giữ nguyên (ID "Ngừng dùng", Nguồn + ngày); số task không tái sử dụng (`xt.py` quét cả kho); `.ignore` để tìm kiếm mặc định bỏ qua kho.
-- [ADR-0071](docs/adr/0071-perf-trial.md) (D-356, D-360, D-366, D-368, D-370, D-371, D-372): `perf trial` — máy quản lý trọn một lần thử tối ưu: baseline = đầu nhánh mặc định do máy chủ báo, đo xen kẽ base/`start_head`/candidate ở cây dựng lại từ tree object, cấu hình và công cụ chấm từ commit gốc, held-out lúc finish, falsifier ghi trước, giữ/thu hồi tự động, sổ bền `.autopilot/` dựng PERF-LOG; lát 3 của ADR-0052, triển khai T-3700…T-3707.
-- [ADR-0072](docs/adr/0072-review-dir-caps-after-2x.md) (D-373): `.claude/hooks/` vượt 2× mốc 2026-10-26 do bản vá guard #433–#442 — giữ trần `DIR_CAPS`, mốc mới 2026-11-05 cho hooks, cổng máy `SIZE_MARKS` (mỗi nhóm ≤ 2× mốc gần nhất); T-3709 đo chi phí compile `guard.py`.
-- [ADR-0073](docs/adr/0073-own-permissions-hook-form.md) (D-383): `harness_permissions: own` giữ dạng lệnh hook sẵn có của dự án — có lệnh khung dạng `${CLAUDE_PROJECT_DIR}` thì giữ tuyệt đối, không có thì tương đối (AUD-HAR-301).
-- [ADR-0074](docs/adr/0074-agent-release-signoff.md) (D-401): chủ repo cho agent ký §5 GO-NO-GO — khoá `release_signoff: agent` (cây + nhánh chính, chỉ người đổi), `xt.py release-sign` chỉ ký khi `release-check` không FAIL và chỉ còn chữ ký, ô tên ghi `agent`; mẫu dự án đích để trống.
-- [ADR-0075](docs/adr/0075-end-to-end-factory.md) (D-419): xưởng đầu-cuối theo chủ dự án 2026-11-11 — ý tưởng tới bản dev có receipt không hỏi người; song song khi `files:` không giao và diff nằm trong `files:`; agent ký/duyệt ở mọi quy mô qua khoá chỉ người bật; việc người gom một checklist sau bản dev; cơ chế chất lượng bù merge trước phần nới. Việc: [PLAN-factory-e2e](docs/autopilot/PLAN-factory-e2e.md); đặc tả: `docs/specs/SPEC-factory-*.md` (D-422…D-424).
-
-Nghiên cứu nền ngày 2026-10-13 ở [`research/`](research/): phân tích khung cũ, trích xuất catalog `www-donghanhcungban-org/stored`,
-AI agent và giao thức, cơ chế Claude Code. Khung cũ khôi phục được bằng `git archive 1b80fe4`.
-
-Định hướng [xưởng phần mềm từ 34 mục stored](research/2026-11-04-software-factory-direction.md) (4/11/2026, chấp nhận qua
-[ADR-0068](docs/adr/0068-software-factory-direction.md), D-353): gói sản phẩm có phiên bản, bằng chứng phát hành có kiểu, lộ trình
-nghiệm thu A–E; lát A–E đã làm, gộp một PR (#451) theo quyết định chủ dự án (D-358/D-359) thay vì mỗi lát một PR.
+Tóm tắt và liên kết từng quyết định: [chỉ mục quyết định](docs/design-decisions.md). Bản đầy đủ ở [`docs/adr/`](docs/adr/).
 
 ## Ủng hộ và liên hệ
 
