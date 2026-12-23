@@ -748,6 +748,176 @@ class WindowUnitTest(unittest.TestCase):
         self.assertEqual(ticks.touched, {"PLAN-a": datetime.datetime(2026, 12, 1, tzinfo=self.utc)})
 
 
+class ObserveTest(unittest.TestCase):
+    """T-5842: quan sát theo dải ngữ cảnh mỗi tin nhắn và chi phí mỗi task ở dự án sản phẩm, chỉ từ số trong transcript."""
+
+    UNTIL = datetime.datetime(2026, 12, 12, tzinfo=datetime.timezone.utc)
+
+    def setUp(self) -> None:
+        self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        prices = self.tmp / "tiers.json"
+        prices.write_text(json.dumps(TABLE), encoding="utf-8")
+        self.price_file = prices
+        self.prices = ci.load_prices(prices)
+
+    def msg(self, mid: str, when: str | None, cr: int, usd_out: float, model: str = "claude-opus-5-5") -> object:
+        row = assistant(mid, usd_out, model)
+        message = row["message"]
+        assert isinstance(message, dict)
+        message["usage"] = usage(int(usd_out * 50_000)) | {"cache_read_input_tokens": cr}
+        return at(row, when)
+
+    def root(self) -> Path:
+        """Phiên chính: 10K, 600K và một tin ngoài bảng giá; subagent: 60K; tin trễ, không thời điểm, 0 token bị loại."""
+        root = self.tmp / f"host-{CANARY}"
+        write_lines(
+            root / f"{SESSION}.jsonl",
+            [
+                self.msg("a", "2026-12-01T00:00:00", 10_000, 1),
+                self.msg("b", "2026-12-02T00:00:00", 600_000, 2),
+                self.msg("c", "2026-12-08T00:00:00", 600_000, 1, "claude-x-9"),
+                self.msg("late", "2026-12-12T00:00:00", 600_000, 9),
+                self.msg("untimed", None, 600_000, 9),
+                self.msg("zero", "2026-12-03T00:00:00", 0, 0),
+            ],
+        )
+        write_lines(root / SESSION / "subagents" / "agent-s.jsonl", [self.msg("s", "2026-12-08T00:00:00", 60_000, 0.5)])
+        return root
+
+    def report(self, *sources: cb.Source, runner: bl.Runner | None = None) -> dict[str, Any]:
+        return cb.observe(sources, self.prices, self.UNTIL, runner or git_runner(GIT_LOG))
+
+    def test_bands_split_messages_by_prompt(self) -> None:
+        m = {x["name"]: x for x in self.report(cb.Source("p", self.tmp, (self.root(),)))["metrics"]}
+        self.assertEqual([m[f"observe.p.band.{i}.messages"]["value"] for i in range(6)], [1, 1, 0, 0, 0, 2])
+        low, high = m["observe.p.band.0.usd_per_message"], m["observe.p.band.5.usd_per_message"]
+        self.assertEqual((low["value"], low["denominator"]), (1.002, 1))  # 1 USD ra + 10K đọc cache × 0,2/MTok
+        self.assertEqual((high["value"], high["denominator"], high["unpriced"]), (2.12, 1, 1))
+        self.assertEqual(m["observe.p.band.5.cache_read_usd_per_message"]["value"], 0.12)
+        self.assertEqual(m["observe.p.band.1.subagent_usd_per_message"]["value"], 0.512)
+        self.assertEqual(m["observe.p.band.1.main_usd_per_message"]["reason"], cb.NO_BAND)
+        self.assertEqual(m["observe.p.band.2.usd_per_message"]["reason"], cb.NO_BAND)
+        self.assertEqual(m["observe.p.band.5.usd_share"]["value"], round(2.12 / 3.634, 4))
+
+    def test_band_edges(self) -> None:
+        self.assertEqual([cb.band_index(n) for n in (0, 49_999, 50_000, 199_999, 200_000, 500_000)], [0, 0, 1, 2, 3, 5])
+
+    def test_cost_per_task_and_dropped_messages(self) -> None:
+        rep = self.report(cb.Source("p", self.tmp, (self.root(), self.root())))  # hai thư mục trùng: đếm một lần
+        m = {x["name"]: x for x in rep["metrics"]}["observe.p.usd_per_completed_task"]
+        # cửa sổ 1/12 → 8/12: T-0010, T-0011, T-0020 hoàn thành
+        self.assertEqual((m["numerator_usd"], m["denominator"], m["value"]), (3.634, 3, 1.2113))
+        self.assertEqual(m["unpriced"], 1)
+        self.assertEqual(rep["projects"][0]["dropped"], {"empty": 1, "untimed": 1})
+        self.assertEqual(rep["projects"][0]["messages"], 4)
+        self.assertEqual(rep["projects"][0]["folders"], 2)
+
+    def test_no_transcript_is_said_not_invented(self) -> None:
+        rep = self.report(cb.Source("vắng", self.tmp, (self.tmp / "không-có",)), cb.Source("rỗng", self.tmp, ()))
+        self.assertEqual({x["status"] for x in rep["metrics"]}, {bl.NOT_MEASURED})
+        self.assertEqual({x["reason"] for x in rep["metrics"]}, {cb.NO_TOTAL})
+        text = cb.render_observed(rep)
+        self.assertIn("không có dữ liệu", text)
+        self.assertEqual(cb.section_errors(text), [])
+
+    def test_project_without_ticks_or_prices(self) -> None:
+        src = cb.Source("p", self.tmp, (self.root(),))
+        for runner, why in ((git_runner(""), cb.NO_DONE), (git_runner("", code=128), cb.NO_GIT)):
+            m = {x["name"]: x for x in self.report(src, runner=runner)["metrics"]}
+            self.assertEqual(m["observe.p.usd_per_completed_task"]["reason"], why)
+        self.prices = ci.Prices()
+        rep = self.report(src)
+        m = {x["name"]: x for x in rep["metrics"]}
+        self.assertEqual(m["observe.p.usd_per_completed_task"]["reason"], cb.NO_PRICE)
+        self.assertEqual(m["observe.p.band.0.usd_per_message"]["reason"], cb.NO_PRICE)
+        self.assertEqual(m["observe.p.band.0.usd_share"]["reason"], cb.NO_PRICE)
+        self.assertIn("không đủ hai dải định giá được", cb.render_observed(rep))
+
+    def test_ref_is_used_for_sha_and_history(self) -> None:
+        seen: list[tuple[str, ...]] = []
+
+        def runner(argv: Sequence[str], cwd: Path) -> bl.Run:
+            seen.append(tuple(argv))
+            return bl.Run("git", 0, 0.0, 0.0, SHA + "\n")
+
+        cb.observe([cb.Source("p", self.tmp, ())], self.prices, self.UNTIL, runner, ref="origin/main")
+        self.assertIn(("git", "rev-parse", "origin/main"), seen)
+        self.assertIn(tuple("origin/main" if a == "main" else a for a in cb.GIT_LOG), seen)
+
+    def test_render_is_observation_and_private(self) -> None:
+        text = cb.render_observed(self.report(cb.Source("p", self.tmp, (self.root(),))))
+        self.assertIn("quan sát, không phải nhân quả", text)
+        self.assertIn("| < 50K | 1 | 0 | 1,00 | 27,6 % | 1,002 | 0,002 | 1,002 | — |", text)
+        self.assertIn("gấp 2,1 lần", text)
+        for leak in (CANARY, str(self.tmp), "claude-", "sess-"):
+            self.assertNotIn(leak, text)
+
+    def test_section_errors(self) -> None:
+        text = cb.render_observed(self.report(cb.Source("p", self.tmp, (self.root(),))))
+        self.assertEqual(cb.section_errors("# Báo cáo không có mục này\n"), [])
+        self.assertEqual(cb.section_errors("x\n\n" + text), [])
+        drift = cb.section_errors(text.replace("| < 50K | 1 | 0 | 1,00 |", "| < 50K | 1 | 0 | 0,01 |"))
+        self.assertEqual(drift, [cb.DRIFT])
+        broken = text.replace('"status": "đã đo"', '"status": "lạ"', 1)
+        self.assertIn("trạng thái lạ", cb.section_errors(broken)[0])
+        self.assertIn("không đọc được", cb.section_errors(cb.OBS_HEAD + "\n")[0])
+        self.assertEqual(cb.section_errors(cb.OBS_HEAD + '\n```json\n{"metrics": []}\n```\n')[-1], "không có số đo nào")
+        no_dims = json.dumps(
+            {"schema": 1, "host": {"nproc": 0}, "metrics": self.report(cb.Source("p", self.tmp, ()))["metrics"]}
+        )
+        self.assertEqual(cb.section_errors(f"{cb.OBS_HEAD}\n```json\n{no_dims}\n```\n"), [cb.DRIFT])
+
+    def cli(self, *argv: str, runner: bl.Runner | None = None) -> tuple[int, str]:
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()) as out:
+            code = cb.main(["observe", "--prices", str(self.price_file), *argv], runner or git_runner(GIT_LOG))
+        return code, out.getvalue() + err.getvalue()
+
+    def test_cli_splices_and_replaces(self) -> None:
+        doc = self.tmp / "doc.md"
+        doc.write_text("# Đầu\n\nNội dung cũ\n", encoding="utf-8")
+        args = ["--project", f"p={self.tmp}", "--transcripts", f"p={self.root()}", "--until", "2026-12-12T00:00:00Z"]
+        self.assertEqual(self.cli(*args, "--into", str(doc))[0], 0)
+        first = doc.read_text(encoding="utf-8")
+        self.assertTrue(first.startswith("# Đầu\n\nNội dung cũ\n\n" + cb.OBS_HEAD))
+        self.assertEqual(self.cli(*args, "--into", str(doc))[0], 0)
+        self.assertEqual(doc.read_text(encoding="utf-8"), first)  # chạy lại: thay mục cũ, không chèn thêm
+        code, text = self.cli(*args)
+        self.assertEqual((code, first.endswith(text)), (0, True))
+
+    def test_cli_refuses_bad_input(self) -> None:
+        good = ["--project", f"p={self.tmp}", "--until", "2026-12-12T00:00:00Z"]
+        for argv, why in (
+            ([*good, "--transcripts", "q=/x"], "không có --project"),
+            ([*good[:2], "--until", "hôm qua"], "--until"),
+        ):
+            code, text = self.cli(*argv)
+            self.assertEqual(code, 2)
+            self.assertIn(why, text)
+        code, text = self.cli(*good, runner=git_runner_no_sha)
+        self.assertEqual(code, 2)
+        self.assertIn("thiếu SHA", text)
+        for bad in ("p", "=x", "p q=x", "p="):
+            with self.assertRaises(SystemExit):
+                self.cli("--project", bad, "--until", "2026-12-12T00:00:00Z")
+
+    def test_check_command_covers_section(self) -> None:
+        saved = ROOT / "docs" / "ops" / "COST-BASELINE.md"
+        text = saved.read_text(encoding="utf-8")
+        self.assertIn(cb.OBS_HEAD, text)
+        copy = self.tmp / "copy.md"
+        copy.write_text(text + "thêm tay\n", encoding="utf-8")
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(cb.main(["check", str(copy)]), 1)
+        self.assertIn(cb.DRIFT, err.getvalue())
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(cb.main(["check", str(saved)]), 0)
+
+
+def git_runner_no_sha(argv: Sequence[str], cwd: Path) -> bl.Run:
+    return bl.Run(" ".join(argv), 128, 0.0, 0.0, "")
+
+
 class SavedReportTest(unittest.TestCase):
     def test_saved_report_passes_check(self) -> None:
         path = ROOT / "docs" / "ops" / "COST-BASELINE.md"

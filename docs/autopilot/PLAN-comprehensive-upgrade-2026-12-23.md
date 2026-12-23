@@ -111,9 +111,9 @@
 
 ### Đợt 9 — Đo hiệu quả, phần miễn phí (P2 viết lại)
 
-- [ ] `T-5842` Dùng dữ liệu đã có: USD theo dải ngữ cảnh mỗi tin nhắn, và chi phí mỗi task ở ba dự án sản phẩm nếu có transcript. Ghi rõ đây là quan sát, không phải nhân quả (cỡ M; sau: T-5797, T-5799; files: scripts/xt_eng/cost_baseline.py, docs/ops/COST-BASELINE.md, tests/test_cost_baseline.py) — Gate: `python3 -m unittest tests.test_cost_baseline`
-- [ ] `T-5843` Đăng ký trước luật quyết kèm mô phỏng: đạt nhầm ≤ 5 %, lực ≥ 80 % ở mức hiệu quả đã khai. Đưa luật cũ của P2 vào thì test phải đỏ. Thay 7 ngày chờ lỗi bằng bộ nghiệm thu ẩn có đột biến (R-75, R-76) (cỡ M; sau: T-5842; files: docs/ops/PRODUCT-BENCH-PREREG.md, scripts/xt_eng/bench_power.py, tests/test_bench_power.py) — Gate: `python3 -m unittest tests.test_bench_power`
-- [ ] `T-5844` Bộ chạy đo sản phẩm dựng từ chuỗi Design-First đã có, thử bằng agent giả. Thiếu usage, vượt trần hoặc sai băm thì từ chối (R-74) (cỡ L; sau: T-5843; files: scripts/xt_eng/product_bench.py, tests/test_product_bench.py) — Gate: `python3 -m unittest tests.test_product_bench`
+- [x] `T-5842` Dùng dữ liệu đã có: USD theo dải ngữ cảnh mỗi tin nhắn, và chi phí mỗi task ở ba dự án sản phẩm nếu có transcript. Ghi rõ đây là quan sát, không phải nhân quả (cỡ M; sau: T-5797, T-5799; files: scripts/xt_eng/cost_baseline.py, docs/ops/COST-BASELINE.md, tests/test_cost_baseline.py) — Gate: `python3 -m unittest tests.test_cost_baseline`
+- [x] `T-5843` Đăng ký trước luật quyết kèm mô phỏng: đạt nhầm ≤ 5 %, lực ≥ 80 % ở mức hiệu quả đã khai. Đưa luật cũ của P2 vào thì test phải đỏ. Thay 7 ngày chờ lỗi bằng bộ nghiệm thu ẩn có đột biến (R-75, R-76) (cỡ M; sau: T-5842; files: docs/ops/PRODUCT-BENCH-PREREG.md, scripts/xt_eng/bench_power.py, tests/test_bench_power.py) — Gate: `python3 -m unittest tests.test_bench_power`
+- [x] `T-5844` Bộ chạy đo sản phẩm dựng từ chuỗi Design-First đã có, thử bằng agent giả. Thiếu usage, vượt trần hoặc sai băm thì từ chối (R-74) (cỡ L; sau: T-5843; files: scripts/xt_eng/product_bench.py, tests/test_product_bench.py) — Gate: `python3 -m unittest tests.test_product_bench`
 - [ ] `T-5845` Nghiệm thu PLAN: đo lại các mốc ở mục "Khi nào coi là đạt", ghi vào GO-NO-GO kế tiếp (cỡ S; sau: T-5819, T-5822, T-5826, T-5828, T-5831, T-5832, T-5833, T-5834, T-5835, T-5836, T-5838, T-5840, T-5841, T-5844; files: docs/ops/, PROGRESS.md, CHANGELOG.md) — Gate: `python3 scripts/xt.py progress-check`
 
 ## Khi nào coi là đạt
