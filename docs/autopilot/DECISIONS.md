@@ -3367,3 +3367,10 @@
 - Chọn: Tái hiện lại từng hàng: đóng hàng hết đúng có phản biện, gộp hàng cùng nguyên nhân vào hàng mẹ có điều kiện mở lại, sửa hàng rẻ, giãn hạn không quá 15 hàng một ngày
 - Lý do (tiêu chí chất lượng cuối): Đợt trước dời cả lô mà không kiểm hàng nào. Phần lớn hàng của guard là nhiều biểu hiện của năm nguyên nhân (ADR-0182). Phản biện bác 3 trên 12 đề nghị đóng nên ba hàng đó giữ lại
 - Đường lùi: Đổi trạng thái hàng con về chấp nhận; nội dung cũ còn nguyên trong sổ
+
+### D-944 · 2026-12-23T06:34:40+00:00 · Định dạng blueprint đổi thế nào để không đường ghép nào làm mất trạng thái im lặng
+
+- Phương án: (1) Đổi một lần sang định dạng 2: ghi phiên bản khung, include_may, kiểu tệp, compose_id; backlog chia theo mức gốc; dòng mục giữ nguyên; ghép làm mất trạng thái thì dừng tới khi có --accept-drop · (2) Chỉ in cảnh báo, vẫn ghi · (3) Lưu trạng thái ở tệp JSON riêng, blueprint chỉ để xem
+- Chọn: Đổi một lần sang định dạng 2: ghi phiên bản khung, include_may, kiểu tệp, compose_id; backlog chia theo mức gốc; dòng mục giữ nguyên; ghép làm mất trạng thái thì dừng tới khi có --accept-drop
+- Lý do (tiêu chí chất lượng cuối): Ít nhất sáu đường mất trạng thái mà vẫn thoát 0. Giữ nguyên dòng mục để công cụ bản cũ còn đọc được khi lùi phiên bản. JSON riêng tạo nguồn sự thật thứ hai
+- Đường lùi: Tệp định dạng 2 vẫn đọc được bằng công cụ cũ; revert T-5806, T-5807
