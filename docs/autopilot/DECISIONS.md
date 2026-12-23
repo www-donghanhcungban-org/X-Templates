@@ -3409,3 +3409,10 @@
 - Chọn: Khớp rộng mcp__.* và Bash|PowerShell, đọc tham số thành payload tương đương rồi đưa qua đúng hook Bash và Edit
 - Lý do (tiêu chí chất lượng cuối): Server đặt tên tool tuỳ ý nên liệt kê sẽ sót; luật thứ hai sẽ lệch dần với luật Bash và guard.py đã ở trần dòng; đi qua hook Bash còn được luôn cổng commit
 - Đường lùi: Bỏ mục mcp__.* khỏi settings và trả matcher về Bash; các tệp hook mới không còn ai gọi (ADR-0184)
+
+### D-950 · 2026-12-23T19:26:04+00:00 · Thiếu python3 hoặc guard hỏng thì hook làm gì, và giá trị lạ của biến chính sách coi là gì
+
+- Phương án: (1) Chặn ở mọi chính sách, chỉ cho vài lệnh đọc và khôi phục khớp trọn dạng; giá trị lạ theo mức chặt nhất · (2) Ở strict thì hỏi người, mặc định chỉ chặn merge như cũ · (3) Bản đầu chỉ cảnh báo, bản sau mới chặn
+- Chọn: Chặn ở mọi chính sách, chỉ cho vài lệnh đọc và khôi phục khớp trọn dạng; giá trị lạ theo mức chặt nhất
+- Lý do (tiêu chí chất lượng cuối): Bash thuần không biết lệnh nào guard lành sẽ chặn, nên hỏi hay cảnh báo đều có thể thoáng hơn lúc lành. Nguyên tắc hai bước của kế hoạch dành cho cổng siết thêm; ở đây chỉ trạng thái hỏng mới bị chặn, máy lành không đổi
+- Đường lùi: Revert PR của T-5824; ADR-0185 nêu từng điểm đổi

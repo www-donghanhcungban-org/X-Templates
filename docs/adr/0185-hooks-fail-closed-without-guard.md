@@ -1,7 +1,7 @@
 # ADR-0185: Hook guard không xét được thì chặn, không im lặng cho qua
 
-- **Trạng thái:** Đề xuất ngày 2026-12-23 (T-5824; R-43, R-44 của
-  [hồ sơ quét](../../research/2026-12-23-deep-scan-v3.49.0.md)); phiên chính duyệt khi merge.
+- **Trạng thái:** Đã chấp nhận ngày 2026-12-24 theo D-950 của phiên chính (T-5824; R-43, R-44 của
+  [hồ sơ quét](../../research/2026-12-23-deep-scan-v3.49.0.md)).
 - **Thay một phần:** [ADR-0002](0002-harness-stop-points-and-evidence-hooks.md) (cho qua khi guard lỗi giữa chừng),
   [ADR-0019](0019-hard-exceptions-denied-under-no-ask.md) (mức `strict` thì hỏi khi guard vắng),
   D-057 (tool MCP ghi PR được qua khi guard không chạy).
