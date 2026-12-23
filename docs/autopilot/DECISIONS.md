@@ -3395,3 +3395,10 @@
 - Chọn: Không đòi, như cũ
 - Lý do (tiêu chí chất lượng cuối): PLAN đã đóng thường được dời vào docs/archive; FAIL sẽ chặn oan mọi dự án làm vậy. SPEC Approved của PLAN đang có vẫn bị đòi khoá
 - Đường lùi: Đổi nhánh thiếu PLAN trong required_specs của scripts/xt_acceptance.py thành FAIL
+
+### D-948 · 2026-12-23T08:56:17+00:00 · Phát hiện mới của T-5826 và T-5822 chặn hay chỉ báo; ruleset lệch thì sửa tệp hay chỉ nêu
+
+- Phương án: (1) Chỉ báo cáo, giữ tệp ruleset như cũ · (2) Chặn khi thiếu; đưa App ID của repo này vào tệp ruleset
+- Chọn: Chỉ báo cáo, giữ tệp ruleset như cũ
+- Lý do (tiêu chí chất lượng cuối): Tệp ruleset được chép nguyên văn sang dự án đích nên App ID của repo này sẽ lọt sang đó; dự án đích dùng khoá mức repo sẽ đỏ ngay khi nâng; đột biến trên guard còn quá chậm để làm cổng
+- Đường lùi: Thêm --strict vào bước tương ứng trong workflow; tách mẫu ruleset của dự án đích sang framework/templates

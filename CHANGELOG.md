@@ -6,6 +6,10 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- **Sao lưu và dựng lại sổ `.autopilot/`** (T-5841): `scripts/xt_ledger_backup.py`. Sổ riêng từng worktree nên `git worktree remove` xoá luôn bằng chứng; chạy `check --root <worktree>` trước khi gỡ, `backup --all` để sao, `restore` để dựng lại. Bản sao nằm trong thư mục git dùng chung, không lên GitHub, mất khi xoá cả bản clone.
+- `admin-plan` thêm hai mục chỉ đọc, không chặn: job workflow dùng khoá mà không có environment giới hạn nhánh, và ruleset trên GitHub lệch tệp trong repo (T-5826).
+- **Dự án đích nhận:** `release-tag.yml` sinh SBOM CycloneDX của gói mẫu, attest và đính vào bản phát hành; repo không có gói mẫu thì bỏ qua (T-5826).
+- Repo khung: PR chạm tệp trọng yếu được kiểm đột biến trên đúng dòng đổi, và mỗi tuần lấy mẫu 60 đột biến; chỉ báo cáo, không chặn (T-5822, D-948).
 - **`compose` ghi `BLUEPRINT.md` và backlog như một khối** (T-5808, ADR-0183). Có khoá giữa các tiến trình, và tự khôi phục khi chết giữa hai tệp; trước đây chết giữa chừng rồi chạy lại có thể mất hàng trăm mục. **Dự án đích**: tệp bị sửa đúng lúc đang ghép thì lệnh thoát 2, chạy lại; `blueprint-status --strict` đỏ khi hai tệp thuộc hai lần ghép khác nhau; hệ tệp không hỗ trợ `flock` thì `compose --out` không ghi. Nhóm `blueprint-status` chuyển sang `scripts/xt_blueprint_status.py`, đầu ra không đổi; trần dòng `xt.py` hạ xuống 22.853.
 - Dashboard: form ghép blueprint mở bằng cấu hình thật của dự án. Sắp mất trạng thái thì liệt kê đủ ID và chỉ ghi khi người dùng xác nhận đúng danh sách đó; lệnh tương đương chạy được ở dự án đích (T-5809).
 - **Cổng merge và phát hành chặt hơn** (nợ audit). `release-check` vẫn đòi khoá nghiệm thu cho SPEC Approved sau khi vòng loop đã dừng; trước đây khoá tắt đúng lúc phát hành (AUD-HAR-391). `pr debt` từ chối khi PR còn lỗi 🔴 mở trong sổ mà không khai (AUD-HAR-186). Dòng ký GO-NO-GO nằm trong HTML mà trình xem ẩn không còn được tính (AUD-HAR-324). `pr next --pr-json` chỉ xem trước, không ghi sổ lát (AUD-HAR-626). **Dự án đích**: `release-check` có thể đỏ `acceptance_lock` nếu còn SPEC Approved chưa khoá.
