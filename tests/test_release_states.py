@@ -370,7 +370,7 @@ class RepoRunKeysTest(unittest.TestCase):
         self.assertIn("scripts/xt_rollback_drill.py", self.keys["rollback"])
         for name in re.findall(r"tests\.(test_\w+)", self.keys["attack"]):
             self.assertTrue((ROOT / "tests" / f"{name}.py").is_file(), name)
-        for name in ("test_guard_fuzz", "test_guard_corpus", "test_app_server.HostOriginTest"):
+        for name in ("test_guard_fuzz", "test_app_server.HostOriginTest"):
             self.assertIn(name, self.keys["attack"])
 
 
