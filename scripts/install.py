@@ -491,7 +491,8 @@ def write_copy(src: Path, dst: Path, status: str, data: bytes) -> None:
     """Thực hiện quyết định của `classify_copy`: `copied`/`updated` ghi bản khung (giữ bit chạy cho `.sh`), `updated-new`
     ghi `<file>.xtemplates-new`, `kept`/`kept-own` không ghi gì; symlink → bỏ qua, không đi theo (AUD-HAR-010)."""
     if status == "skipped-symlink":
-        link = next((p for p in (dst, *dst.parents) if p.is_symlink()), dst)  # nêu liên kết, không chỉ file đích
+        proposal = dst.with_name(dst.name + ".xtemplates-new")
+        link = next((p for p in (dst, proposal, *dst.parents) if p.is_symlink()), dst)  # nêu đúng liên kết
         log(f"  ⚠ bỏ qua symlink {link} (không ghi qua liên kết){'' if link == dst else f' → {dst}'}")
     elif status == "updated-new":
         write_bytes_atomic(dst.with_name(dst.name + ".xtemplates-new"), data)
@@ -657,18 +658,21 @@ HOOK_FORM_LABEL = {  # log của `install_settings` (AUD-HAR-306: trước luôn
     "relative": "dạng tương đối",
     "absolute": "giữ dạng ${CLAUDE_PROJECT_DIR} của dự án",
 }
-OWN_PERMISSIONS_RE = re.compile(r"""^harness_permissions:[ \t]*["']?own["']?[ \t]*(?:#.*)?$""", re.M)
+PERMISSIONS_KEY_RE = re.compile(r"^harness_permissions:[ \t]*(.*?)[ \t]*$", re.M)
+OWN_VALUE_RE = re.compile(r"""(["']?)own\1(?:[ \t]+#.*)?""")
 NO_PERMISSION_CHANGES = ("allow_add", "deny_add", "ask_remove", "deny_remove", "ask_unproven")
 
 
 def own_permissions(target: Path) -> bool:
     """`harness_permissions: own` trong xt.yaml của dự án: dự án giữ mô hình quyền riêng (dhcb cấm `allow: Bash` trùm —
     chủ repo 2026-10-22); lệnh hook khung theo dạng dự án đang dùng — tuyệt đối nếu đã có lệnh khung dạng `${CLAUDE_PROJECT_DIR}`, không thì
-    tương đối `bash .claude/hooks/x.sh` (`_absolute_form`, `_relative_hooks`; ADR-0073). Thiếu/không đọc được → False."""
+    tương đối `bash .claude/hooks/x.sh` (`_absolute_form`, `_relative_hooks`; ADR-0073). Đọc như `xt.py`: khoá lặp thì dòng
+    cuối thắng, `#` là chú thích chỉ sau khoảng trắng (AUD-XFEAT-023). Thiếu/không đọc được → False."""
     try:
-        return bool(OWN_PERMISSIONS_RE.search((target / "xt.yaml").read_text(encoding="utf-8-sig")))
+        values = PERMISSIONS_KEY_RE.findall((target / "xt.yaml").read_text(encoding="utf-8-sig"))
     except (OSError, UnicodeDecodeError):
         return False
+    return bool(values) and OWN_VALUE_RE.fullmatch(values[-1]) is not None
 
 
 def _absolute_form(ours: dict[str, Any], theirs: dict[str, Any]) -> bool:
@@ -882,15 +886,8 @@ def framework_label(explicit: str | None) -> str:
     if explicit:
         return explicit
     version = source_version()
-    try:
-        r = subprocess.run(
-            ["git", "-C", str(SRC), "rev-parse", "--short", "HEAD"], capture_output=True, text=True, timeout=10
-        )
-        if r.returncode == 0 and r.stdout.strip():
-            return f"{version} ({r.stdout.strip()})"
-    except (OSError, subprocess.TimeoutExpired):
-        pass
-    return version
+    sha = git_rev_parse(SRC, "--short", "HEAD")
+    return f"{version} ({sha})" if sha else version
 
 
 def target_error(target: Path, with_github: bool = False) -> str | None:
@@ -907,24 +904,27 @@ def target_error(target: Path, with_github: bool = False) -> str | None:
     return github_root_error(target) if with_github else None
 
 
-GIT_LOCATION_ENV = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY")
+def git_env() -> dict[str, str]:
+    """Môi trường cho mọi lệnh git trỏ vào một thư mục cụ thể: bỏ `GIT_DIR`… của tiến trình gọi (AUD-HAR-161)."""
+    env: dict[str, str] = distribution().repo_env(os.environ)
+    return env
+
+
+def git_rev_parse(root: Path, *args: str) -> str | None:
+    """Đầu ra `git -C root rev-parse …` (`git_env`); không phải repo, git lỗi/không chạy được hay đầu ra rỗng → None."""
+    cmd = ["git", "-C", str(root), "rev-parse", *args]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=10, env=git_env())
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return (r.stdout.strip() or None) if r.returncode == 0 else None
 
 
 def git_subdir_of(target: Path) -> Path | None:
     """Gốc repo git khi `target` là thư mục CON của nó (monorepo `apps/web`); gốc repo, không phải repo git hay git lỗi → None
-    (chưa có gốc để so). Bỏ `GIT_DIR`… của môi trường (hook, tự động hoá): gốc là của `target`, như `xt.py` thấy."""
-    env = {k: v for k, v in os.environ.items() if k not in GIT_LOCATION_ENV}
-    try:
-        r = subprocess.run(
-            ["git", "-C", str(target), "rev-parse", "--show-toplevel"],
-            capture_output=True,
-            text=True,
-            timeout=10,
-            env=env,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    top = Path(r.stdout.strip()).resolve() if r.returncode == 0 and r.stdout.strip() else None
+    (chưa có gốc để so). Gốc là của `target`, như `xt.py` thấy (`git_env`)."""
+    out = git_rev_parse(target, "--show-toplevel")
+    top = Path(out).resolve() if out else None
     return None if top is None or top == target.resolve() else top
 
 
@@ -977,6 +977,25 @@ def make_shell_executable(paths: list[Path]) -> None:
     for path in paths:
         if path.suffix == ".sh":
             path.chmod(0o755)
+
+
+# Mô-đun khung TỪNG phát rồi bỏ (D-717). Gỡ một mô-đun khỏi `optional_scripts` thì thêm tên vào đây.
+RETIRED_SCRIPTS = ("xt_cpu_share.py", "xt_resource_policy.py", "xt_resource_registry.py")
+
+
+def drop_retired_scripts(scripts: Path, shipped: set[str]) -> None:
+    """Nâng bản: xoá mô-đun khung đã bỏ còn sót ở `.xtemplates/scripts/`. Chỉ tệp thường có tên khung từng phát; `xt_*.py`
+    khác ngoài bộ vừa chép (tên lạ, symlink) không biết của ai nên giữ và báo."""
+    unknown = []
+    for path in sorted(scripts.glob("xt_*.py")):
+        if path.name in shipped:
+            continue
+        if path.name in RETIRED_SCRIPTS and path.is_file() and not path.is_symlink():
+            path.unlink()
+        else:
+            unknown.append(path.name)
+    if unknown:
+        log(f"  ⚠ .xtemplates/scripts/ có tệp ngoài bộ khung, không xoá: {', '.join(unknown)} — thừa thì xoá tay")
 
 
 def install_framework(xt_dir: Path, label: str | None, repo: object = None) -> str:
@@ -1062,6 +1081,7 @@ def install_framework(xt_dir: Path, label: str | None, repo: object = None) -> s
             path.replace(scripts / path.name)
         for name in absent:
             (scripts / name).unlink(missing_ok=True)
+        drop_retired_scripts(scripts, {path.name for path in staged})
     version = framework_label(label)
     for f in ("VERSION", "README.md"):
         drop_symlink(xt_dir / f)
@@ -1386,14 +1406,8 @@ GIT_HOOK_MARK = "# xtemplates-git-hook"  # dòng 2 của hook khung — hook kh�
 def git_hooks_dir(target: Path) -> Path | None:
     """Thư mục hook git của repo chứa `target` (`git rev-parse --git-path hooks` — theo `core.hooksPath`); không phải
     repo git hay không chạy được git → None."""
-    try:
-        r = subprocess.run(
-            ["git", "-C", str(target), "rev-parse", "--git-path", "hooks"], capture_output=True, text=True, timeout=10
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    out = r.stdout.strip()
-    if r.returncode != 0 or not out:
+    out = git_rev_parse(target, "--git-path", "hooks")
+    if out is None:
         return None
     return Path(out) if Path(out).is_absolute() else target / out
 
@@ -1452,16 +1466,8 @@ def git_hook_action(dst: Path) -> str:
 def git_common_dir(target: Path) -> Path | None:
     """Thư mục git chung (`git rev-parse --git-common-dir`, resolve): của bản sao chính kể cả khi `target` là worktree;
     không chạy được git → None."""
-    try:
-        r = subprocess.run(
-            ["git", "-C", str(target), "rev-parse", "--git-common-dir"], capture_output=True, text=True, timeout=10
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    out = r.stdout.strip()
-    if r.returncode != 0 or not out:
-        return None
-    return (target / out).resolve()
+    out = git_rev_parse(target, "--git-common-dir")
+    return (target / out).resolve() if out else None
 
 
 def shown_path(target: Path, path: Path, hooks: Path) -> str:
@@ -2022,7 +2028,7 @@ def git_tracked(root: Path, paths: tuple[str, ...]) -> set[str] | None:
     `pre-commit` đặt `GIT_INDEX_FILE`…); không phải repo git / không chạy được git → None. Chỉ tin `ls-files` khi gốc git
     (đường vật lý) đúng là `root`: thư mục con của repo khác (không `.git` riêng) thì `ls-files` đọc index của repo cha —
     exit 0, rỗng — và bỏ sót tệp thừa (review lượt 3) → None."""
-    env = {k: v for k, v in os.environ.items() if k not in GIT_LOCATION_ENV}
+    env = git_env()
     git = ["git", "-C", str(root)]
     try:
         top = subprocess.run([*git, "rev-parse", "--show-toplevel"], capture_output=True, timeout=30, env=env)
@@ -2579,7 +2585,7 @@ def progress_with_head(text: str, target: Path) -> str:
     cha — review #97); không thì giữ chỗ trống của mẫu."""
     cmd = ["git", "-C", str(target), "rev-parse", "--show-toplevel", "HEAD", "--abbrev-ref", "HEAD"]
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=10, check=False)
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=10, check=False, env=git_env())
     except (OSError, subprocess.SubprocessError):
         return text
     out = r.stdout.split("\n")
@@ -2692,7 +2698,8 @@ def gitignore_hits(target: Path, rels: list[str], no_index: bool = True) -> list
         return []
     cmd = ["git", "-C", str(target), "check-ignore", "-v", "-z", "--stdin", *(["--no-index"] if no_index else [])]
     try:
-        r = subprocess.run(cmd, input="\0".join(rels) + "\0", capture_output=True, text=True, timeout=30, check=False)
+        data = "\0".join(rels) + "\0"
+        r = subprocess.run(cmd, input=data, capture_output=True, text=True, timeout=30, check=False, env=git_env())
     except (OSError, subprocess.SubprocessError):
         return None
     if r.returncode not in (0, 1):
@@ -2988,7 +2995,7 @@ STAGE_LEDGER = "docs/autopilot/STAGE.json"  # sổ giai đoạn sản phẩm (AD
 def run_stage(target: Path, *args: str) -> subprocess.CompletedProcess[str]:
     """`xt.py stage …` của bản VỪA CÀI, gốc = dự án đích (bỏ CLAUDE_PROJECT_DIR của phiên đang chạy installer và GIT_DIR…
     của môi trường — lịch sử sổ phải là của dự án đích, review #339)."""
-    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR" and k not in GIT_LOCATION_ENV}
+    env = {k: v for k, v in git_env().items() if k != "CLAUDE_PROJECT_DIR"}
     cmd = [sys.executable, str(target / ".xtemplates" / "scripts" / "xt.py"), "stage", *args]
     return subprocess.run(cmd, cwd=target, env=env, capture_output=True, text=True, timeout=120)
 

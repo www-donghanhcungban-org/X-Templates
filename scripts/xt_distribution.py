@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Mapping
 import datetime as dt
 import hashlib
 import http.client
@@ -76,6 +77,15 @@ def stray_mentions(text: str) -> list[int]:
     return hits
 
 
+# Biến trỏ git sang repo khác (hook, tự động hoá đặt sẵn). `GIT_CONFIG_*` không thuộc nhóm này: giữ nguyên.
+GIT_LOCATION_ENV = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY")
+
+
+def repo_env(env: Mapping[str, str]) -> dict[str, str]:
+    """Bản sao `env` để git chỉ làm việc với repo ở thư mục được chỉ định."""
+    return {k: v for k, v in env.items() if k not in GIT_LOCATION_ENV}
+
+
 class DistributionError(ValueError):
     def __init__(self, message: str, code: int = 3):
         super().__init__(message)
@@ -85,6 +95,8 @@ class DistributionError(ValueError):
 def command(
     cwd: Path, *argv: str, check: bool = True, env: dict[str, str] | None = None
 ) -> subprocess.CompletedProcess[str]:
+    if argv[0] == "git":
+        env = repo_env(os.environ if env is None else env)
     result = subprocess.run(argv, cwd=cwd, capture_output=True, text=True, timeout=300, env=env)
     if check and result.returncode:
         raise DistributionError(f"{argv[0]} {argv[1]}: {result.stderr.strip() or 'lệnh thất bại'}")
