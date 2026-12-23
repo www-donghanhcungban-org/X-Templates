@@ -6320,7 +6320,7 @@ def doctor_findings(base: Path, fw: Path, deep: bool = True, offline: bool = Fal
     out += _doctor_state(base) + _doctor_legacy(base) + _doctor_git(base) + _doctor_merge(base) + _doctor_memory(base)
     out += _doctor_orchestration(base) + _doctor_sandbox(base)
     out += _doctor_perm(base) + _doctor_perm(base, "xt_session")
-    for mod in ("xt_merge_actor", "xt_automode"):  # ADR-0130, D-723; thiếu → bỏ qua như `_denials()` (AUD-HAR-736)
+    for mod in ("xt_merge_actor", "xt_automode", "xt_pack_support"):  # ADR-0130, D-723; thiếu → bỏ qua (AUD-HAR-736)
         out += getattr(_sibling_imports(mod), "doctor", lambda *_: [])(sys.modules[__name__], base)
     if deep:
         out += _doctor_framework(fw) + _doctor_progress(base) + _doctor_github_text(base)

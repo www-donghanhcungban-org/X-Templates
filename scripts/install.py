@@ -1036,6 +1036,7 @@ def install_framework(xt_dir: Path, label: str | None, repo: object = None) -> s
         "xt_compact.py",
         "xt_denials.py",
         "xt_automode.py",
+        "xt_pack_support.py",
         "xt_perm.py",
         "xt_session.py",
         "xt_tmpclean.py",
