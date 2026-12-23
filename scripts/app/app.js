@@ -59,7 +59,7 @@ export async function api(path, opts = {}) {
   }
   if (!res.ok) {
     const msg = (data && data.error) || "lỗi " + res.status;
-    throw Object.assign(new Error(msg), { status: res.status, error: msg });
+    throw Object.assign(new Error(msg), { status: res.status, error: msg, data });
   }
   return data;
 }

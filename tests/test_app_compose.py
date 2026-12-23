@@ -5,6 +5,7 @@ from __future__ import annotations
 import http.client
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -149,7 +150,8 @@ class BlueprintPostTest(unittest.TestCase):
         status, res = self.post(profile="cli-tool", scale="S", industry=[], add=[], feature=[], out="BLUEPRINT.md")
         self.assertEqual(status, 200, res)
         self.assertEqual(
-            res, {"written": ["BLUEPRINT.md", "BLUEPRINT-BACKLOG.md"], "kept": 0, "dropped": 0, "stale": 0}
+            res,
+            {"written": ["BLUEPRINT.md", "BLUEPRINT-BACKLOG.md"], "kept": 0, "dropped": 0, "stale": 0, "removed": []},
         )
         cli_dir = self.root / "cli"
         cli_dir.mkdir()
@@ -277,6 +279,286 @@ class BlueprintPostTest(unittest.TestCase):
         self.assertEqual({r["kept"] for _, r in results}, {1})
         self.assertIn(f"- [x] `{first}`", bp.read_text(encoding="utf-8"))
         self.assertEqual([p.name for p in self.base.iterdir() if p.name.endswith(".tmp")], [])
+
+
+class ProjectCase(unittest.TestCase):
+    """Một thư mục dự án tạm; `post`/`options` gọi thẳng handler."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+        self.base = self.root / "proj"
+        self.base.mkdir()
+        self.bp = self.base / "BLUEPRINT.md"
+        self.backlog = self.base / "BLUEPRINT-BACKLOG.md"
+
+    def compose_cli(self, *args: str) -> None:
+        res = cli("compose", *args, "--out", "BLUEPRINT.md", cwd=self.base)
+        self.assertEqual(res.returncode, 0, res.stderr)
+
+    def post(self, **body: Any) -> Tuple[int, Dict[str, Any]]:
+        return api_compose._blueprint(ctx(self.base, body=body))
+
+    def options(self) -> Dict[str, Any]:
+        status, body = api_compose._options(ctx(self.base))
+        self.assertEqual(status, 200)
+        return body
+
+    def files(self) -> Dict[str, bytes]:
+        return {p.name: p.read_bytes() for p in self.base.iterdir() if p.is_file()}
+
+    def tick(self, item: str) -> None:
+        text = self.bp.read_text(encoding="utf-8")
+        self.assertIn(f"- [ ] `{item}`", text)
+        self.bp.write_text(text.replace(f"- [ ] `{item}`", f"- [x] `{item}`", 1), encoding="utf-8")
+
+
+class CurrentConfigTest(ProjectCase):
+    """R-10: form mở bằng cấu hình của blueprint đang có, không âm thầm dùng mặc định."""
+
+    def test_no_blueprint_no_error(self) -> None:
+        for content in (None, "", " \n"):
+            with self.subTest(content=content):
+                if content is not None:
+                    self.bp.write_text(content, encoding="utf-8")
+                got = self.options()
+                self.assertEqual((got["current"], got["current_error"]), (None, None))
+
+    def test_reads_every_input_of_compose(self) -> None:
+        self.compose_cli(
+            *["--profile", "web-app", "--scale", "M", "--industry", "fintech", "--add", "13-ai-engineering/*"],
+            *["--feature", "pii", "--feature", "oauth", "--include-may", "--full"],
+        )
+        got = self.options()
+        self.assertIsNone(got["current_error"])
+        self.assertEqual(
+            got["current"],
+            {
+                "profile": "web-app",
+                "scale": "M",
+                "industry": ["fintech"],
+                "add": ["13-ai-engineering/*"],
+                "feature": [f for f in xt.FEATURE_FACTS if f in ("pii", "oauth")],
+                "include_may": True,
+                "layout": "single",
+            },
+        )
+
+    def test_reads_default_split(self) -> None:
+        self.compose_cli("--profile", "cli-tool", "--scale", "S")
+        current = self.options()["current"]
+        self.assertEqual((current["layout"], current["include_may"], current["industry"]), ("split", False, []))
+
+    def assert_unreadable(self, fragment: str) -> None:
+        got = self.options()
+        self.assertIsNone(got["current"])
+        self.assertIn(fragment, got["current_error"])
+
+    def test_foreign_file(self) -> None:
+        self.bp.write_text("# Ghi chú của tôi — tiếng Việt\n", encoding="utf-8")
+        self.assert_unreadable("blueprint")
+
+    def test_binary_file(self) -> None:
+        self.bp.write_bytes(b"\xff\xfe\x00")
+        self.assert_unreadable("blueprint")
+
+    def test_missing_scale(self) -> None:
+        self.bp.write_text("---\nkind: blueprint\nprofile: cli-tool\n---\n", encoding="utf-8")
+        self.assert_unreadable("quy mô")
+
+    def test_backlog_without_main(self) -> None:
+        self.compose_cli("--profile", "cli-tool", "--scale", "S")
+        self.bp.unlink()
+        self.assert_unreadable("BLUEPRINT-BACKLOG.md")
+
+    def test_symlink(self) -> None:
+        (self.root / "t.md").write_text("x", encoding="utf-8")
+        self.bp.symlink_to(self.root / "t.md")
+        self.assert_unreadable("symlink")
+
+    def test_io_error(self) -> None:
+        self.bp.write_text("x", encoding="utf-8")
+        with mock.patch.object(Path, "read_bytes", side_effect=PermissionError("cấm đọc")):
+            self.assert_unreadable("cấm đọc")
+
+
+class PreviewConfigTest(unittest.TestCase):
+    def preview(self, **extra: List[str]) -> Tuple[int, Dict[str, Any]]:
+        return api_compose._compose(ctx(ROOT, {"profile": ["cli-tool"], "scale": ["S"], **extra}))
+
+    def test_include_may_and_single_match_cli(self) -> None:
+        res = cli("compose", "--profile", "cli-tool", "--scale", "S", "--include-may", "--full")
+        with mock.patch.object(api_compose, "MAX_MARKDOWN", 8 * 1024 * 1024):  # bản đủ mọi mức vượt trần xem trước
+            status, body = self.preview(include_may=["true"], layout=["single"])
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["markdown"], res.stdout)
+        self.assertGreater(body["counts"]["MAY"], 0)
+
+    def test_bad_values(self) -> None:
+        cases: List[Dict[str, List[str]]] = [
+            {"include_may": ["1"]},
+            {"include_may": ["true", "false"]},
+            {"layout": ["both"]},
+            {"layout": [""]},
+        ]
+        for q in cases:
+            with self.subTest(q=q):
+                self.assertEqual(self.preview(**q)[0], 400)
+
+
+class DropConfirmTest(ProjectCase):
+    """409 kèm danh sách ID; chỉ xác nhận đúng danh sách đó mới ghi."""
+
+    base_body = {"profile": "web-app", "scale": "S"}
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.compose_cli("--profile", "web-app", "--scale", "S")
+        plain = set(ITEM_LINE.findall(self.bp.read_text(encoding="utf-8")))
+        self.compose_cli("--profile", "web-app", "--scale", "S", "--industry", "fintech")
+        only = [i for i in ITEM_LINE.findall(self.bp.read_text(encoding="utf-8")) if i not in plain]
+        self.first, self.second = only[0], only[1]
+        self.tick(self.first)
+
+    def test_conflict_writes_nothing(self) -> None:
+        before = self.files()
+        status, res = self.post(**self.base_body)
+        self.assertEqual(status, 409, res)
+        self.assertEqual(res["removed"], [self.first])
+        self.assertEqual([i for loss in res["losses"] for i in loss["ids"]], [self.first])
+        self.assertIn("--industry fintech", res["losses"][0]["why"])
+        self.assertRegex(res["confirm"], r"^[0-9a-f]{64}$")
+        self.assertEqual(self.files(), before)
+
+    def test_confirm_writes_and_reports_removed(self) -> None:
+        token = self.post(**self.base_body)[1]["confirm"]
+        status, res = self.post(**self.base_body, confirm=token)
+        self.assertEqual(status, 200, res)
+        self.assertEqual(res["removed"], [self.first])
+        self.assertNotIn(self.first, self.bp.read_text(encoding="utf-8"))
+
+    def test_wrong_or_boolean_confirm(self) -> None:
+        before = self.files()
+        for confirm, expected in (
+            ("0" * 64, 409),
+            ("", 409),
+            ("ă", 409),
+            (True, 400),
+            (None, 400),
+            ([self.first], 400),
+        ):
+            with self.subTest(confirm=confirm):
+                self.assertEqual(self.post(**self.base_body, confirm=confirm)[0], expected)
+        for flag in ("accept_drop", "force"):
+            self.assertEqual(self.post(**self.base_body, **{flag: True})[0], 400)
+        self.assertEqual(self.files(), before)
+
+    def test_list_changed_after_confirm(self) -> None:
+        token = self.post(**self.base_body)[1]["confirm"]
+        self.tick(self.second)
+        before = self.files()
+        status, res = self.post(**self.base_body, confirm=token)
+        self.assertEqual(status, 409, res)
+        self.assertEqual(sorted(res["removed"]), sorted([self.first, self.second]))
+        self.assertNotEqual(res["confirm"], token)
+        self.assertEqual(self.files(), before)
+
+    def test_missing_backlog_cannot_be_confirmed(self) -> None:
+        self.backlog.unlink()
+        before = self.files()
+        status, res = self.post(**self.base_body)
+        self.assertEqual((status, res["confirm"]), (409, None))
+        self.assertEqual(self.post(**self.base_body, confirm="None")[0], 409)
+        self.assertEqual(self.files(), before)
+
+    def test_foreign_target_has_no_confirm(self) -> None:
+        token = self.post(**self.base_body)[1]["confirm"]
+        self.backlog.write_text("việc riêng\n", encoding="utf-8")
+        before = self.files()
+        status, res = self.post(**self.base_body, confirm=token)
+        self.assertEqual(status, 400, res)
+        self.assertNotIn("confirm", res)
+        self.assertEqual(self.files(), before)
+
+    def test_body_include_may_and_layout(self) -> None:
+        for body in ({"include_may": "true"}, {"include_may": 1}, {"layout": "both"}, {"layout": None}):
+            with self.subTest(body=body):
+                self.assertEqual(self.post(**self.base_body, **body)[0], 400)
+        status, res = self.post(**self.base_body, industry=["fintech"], include_may=True, layout="single")
+        self.assertEqual(status, 200, res)
+        self.assertEqual(res["written"], ["BLUEPRINT.md"])
+        current = self.options()["current"]
+        self.assertEqual((current["include_may"], current["layout"]), (True, "single"))
+
+
+class CommandTest(unittest.TestCase):
+    """Lệnh tương đương chạy thật bằng shell ở dự án đích và repo khung, ra cùng byte với đường API."""
+
+    CONFIG: Dict[str, Any] = {
+        "profile": "web-app",
+        "scale": "M",
+        "industry": ["fintech"],
+        "add": ["13-ai-engineering/*"],
+        "feature": ["oauth", "pii"],
+    }
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+
+    def install(self, name: str, sub: str) -> Path:
+        """Dự án tạm có `scripts/` + `framework/` dưới `sub` (`.xtemplates`: dự án đích; "": repo khung)."""
+        base = self.root / name
+        skip = shutil.ignore_patterns("__pycache__")
+        for part in ("scripts", "framework"):
+            shutil.copytree(ROOT / part, base / sub / part, ignore=skip)
+        shutil.copy(ROOT / "VERSION", base / sub / "VERSION")
+        # Cờ để glob trong `--add` nở ra nếu lệnh không trích dẫn.
+        (base / "13-ai-engineering").mkdir()
+        (base / "13-ai-engineering" / "x.md").write_text("", encoding="utf-8")
+        return base
+
+    def check(self, sub: str, script: str, framework: Optional[str] = None, **extra: Any) -> str:
+        bases = [self.install(n, sub) for n in ("api", "cmd")]
+        config = {**self.CONFIG, **extra}
+        fws = [b / sub / "framework" for b in bases]
+        if framework:
+            fws = [Path(shutil.copytree(f, b / framework)) for f, b in zip(fws, bases)]
+        q = {k: v if isinstance(v, list) else [str(v).lower() if isinstance(v, bool) else v] for k, v in config.items()}
+        status, prev = api_compose._compose(server.Ctx(xt, base=bases[0], framework=fws[0], query=q, body=None))
+        self.assertEqual(status, 200, prev)
+        command = prev["command"]
+        self.assertTrue(command.startswith(f"python3 {script} "), command)
+        status, res = api_compose._blueprint(server.Ctx(xt, base=bases[0], framework=fws[0], query={}, body=config))
+        self.assertEqual(status, 200, res)
+        # `--framework` tuyệt đối trỏ vào dự án "api": đổi sang bản sao của dự án "cmd".
+        run = subprocess.run(
+            ["bash", "-c", command.replace(str(bases[0]), str(bases[1]))],
+            capture_output=True,
+            text=True,
+            cwd=bases[1],
+            check=False,
+        )
+        self.assertEqual(run.returncode, 0, run.stderr)
+        for name in res["written"]:
+            self.assertEqual((bases[1] / name).read_bytes(), (bases[0] / name).read_bytes())
+        return command
+
+    def test_target_project(self) -> None:
+        command = self.check(".xtemplates", ".xtemplates/scripts/xt.py")
+        self.assertNotIn("--framework", command)
+        self.assertIn("'13-ai-engineering/*'", command)
+
+    def test_framework_repo_single_include_may(self) -> None:
+        command = self.check("", "scripts/xt.py", include_may=True, layout="single")
+        self.assertNotIn("--framework", command)
+        self.assertIn("--include-may --full", command)
+
+    def test_custom_framework_path_is_quoted(self) -> None:
+        command = self.check(".xtemplates", ".xtemplates/scripts/xt.py", framework="khung có 'nháy' $HOME")
+        self.assertIn("--framework", command)
 
 
 class ComposeWriteTest(unittest.TestCase):

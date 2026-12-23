@@ -787,13 +787,15 @@ def compose_write(
     full: bool = False,
     quiet: bool = False,
     accept_drop: bool = False,
+    confirmed: Optional[Callable[[StateLoss], bool]] = None,
 ) -> Dict[str, Any]:
     """Đường ghi của `compose --out` (CLI và `POST /api/blueprint` dùng chung): ghép trong bộ nhớ, giữ tick/miễn trừ theo ID từ
     cặp tệp cũ, so rồi mới ghi nguyên tử từng tệp. Lỗi như `compose` (SystemExit); đích không phải blueprint →
     `ForeignTarget`; có trạng thái/ghi chú sắp mất hoặc cặp cũ thiếu một tệp mà không `accept_drop` → `StateLoss`, chưa ghi gì.
+    `confirmed`: dashboard xét đúng danh sách của lần ghi này; trả True thì ghi như `accept_drop`.
     Trả `{"written": [Path], "kept", "dropped", "stale" (int), "promoted": [id], "removed": [id]}`: `kept` = số mục mang được
     trạng thái/ghi chú từ bản cũ trừ mục đổi chữ (số của dòng `↺ Giữ trạng thái`), `dropped` = số mục `[x]`/`[~]` không mang
-    được ghi chú, `stale` = số mục đổi chữ yêu cầu bị đặt lại `[ ]`, `removed` = ID mất trạng thái theo `accept_drop`;
+    được ghi chú, `stale` = số mục đổi chữ yêu cầu bị đặt lại `[ ]`, `removed` = ID mất trạng thái theo `accept_drop`/`confirmed`;
     không có bản cũ → 0. `quiet`: không in stderr."""
     check_target(core, out_path)
     feats = norm_features(core, features)
@@ -816,7 +818,7 @@ def compose_write(
         if broken:
             info["losses"].insert(0, (f"{broken}; không biết đã mất trạng thái nào, khôi phục từ git trước", []))
     loss = StateLoss(info["losses"])
-    if loss.losses and not accept_drop:
+    if loss.losses and not (accept_drop or (confirmed is not None and confirmed(loss))):
         raise loss
     if not quiet:
         _report_essential(feats, scale, promoted)
