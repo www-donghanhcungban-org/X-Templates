@@ -84,6 +84,7 @@ ARTIFACT_SCRIPTS = (
     "xt_checks_rank.py",
     "xt_text_scan.py",
     "xt_ledger_backup.py",
+    "xt_hook_cover.py",
     "xt_verify_pool.py",
     "xt_evidence.py",
     "xt_cost_ingest.py",

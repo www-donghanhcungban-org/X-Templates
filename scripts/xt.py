@@ -4806,15 +4806,14 @@ def _doctor_matchers(hooks: Dict[str, Any]) -> List[Finding]:
     """Matcher PreToolUse (regex của Claude Code) có phủ các tool phải qua guard không — bản cài cũ thiếu thì cảnh báo.
     Matcher vắng, `""` hay `"*"` là mọi tool (Claude Code) → phủ hết (AUD-CODE-039)."""
     entries = hooks.get("PreToolUse")
-    pats = [e.get("matcher") for e in entries if isinstance(e, dict)] if isinstance(entries, list) else []
+    own = [e for e in entries if isinstance(e, dict)] if isinstance(entries, list) else []
+    pats = [e.get("matcher") for e in own if "pre-mcp-local-guard" not in str(e)]  # hook này không xét tool GitHub
     if any(p in (None, "", "*") for p in pats):
         return []
     regs = [r for r in map(_regex_or_none, pats) if r is not None]
     miss = [t for t in DOCTOR_PRETOOL_TOOLS if not any(r.fullmatch(t) for r in regs)]
-    if not miss:
-        return []
     msg = f"matcher PreToolUse không phủ {', '.join(miss)} — tool đó chạy không qua guard; {INSTALL_HINT}"
-    return [Finding("hooks", "warn", msg)]
+    return [Finding("hooks", "warn", msg)] if miss else []
 
 
 def _regex_or_none(p: object) -> "Optional[re.Pattern[str]]":
@@ -5847,7 +5846,7 @@ def doctor_findings(base: Path, fw: Path, deep: bool = True, offline: bool = Fal
     out += _doctor_state(base) + _doctor_legacy(base) + _doctor_git(base) + _doctor_merge(base) + _doctor_memory(base)
     out += _doctor_orchestration(base) + _doctor_sandbox(base)
     out += _doctor_perm(base) + _doctor_perm(base, "xt_session")
-    for mod in ("xt_merge_actor", "xt_automode", "xt_pack_support"):  # ADR-0130, D-723; thiếu → bỏ qua (AUD-HAR-736)
+    for mod in ("xt_merge_actor", "xt_automode", "xt_pack_support", "xt_hook_cover"):  # thiếu → bỏ qua (AUD-HAR-736)
         out += getattr(_sibling_imports(mod), "doctor", lambda *_: [])(sys.modules[__name__], base)
     if deep:
         out += _doctor_framework(fw) + _doctor_progress(base) + _doctor_github_text(base)
@@ -6687,7 +6686,7 @@ def _yaml_keys(raw: str) -> Dict[str, str]:
 
 def _xt_keys(base: Path) -> Dict[str, str]:
     p = base / "xt.yaml"
-    return _yaml_keys(p.read_text(encoding="utf-8") if p.is_file() else "")
+    return _yaml_keys(p.read_text(encoding="utf-8-sig") if p.is_file() else "")
 
 
 def _pr_policy_ref(base: Path, branch: object) -> Optional[str]:
@@ -9520,7 +9519,7 @@ def _hook_strings(value: Any) -> List[str]:
 def triage_local(stdin_text: str) -> Optional[str]:
     """JSON `additionalContext`, hoặc None khi không phải Gate đỏ có output. JSON hỏng ném lỗi (người gọi nuốt)."""
     d = json.loads(stdin_text or "{}")
-    if not isinstance(d, dict) or d.get("tool_name") != "Bash" or d.get("is_interrupt"):
+    if not isinstance(d, dict) or d.get("tool_name") not in ("Bash", "PowerShell") or d.get("is_interrupt"):
         return None
     tool_input = d.get("tool_input")
     cmd = tool_input.get("command") if isinstance(tool_input, dict) else None

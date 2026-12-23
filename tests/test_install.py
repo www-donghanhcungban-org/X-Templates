@@ -892,10 +892,13 @@ class LegacyMigrationTest(unittest.TestCase):
         self.assertFalse((self.target / ".xstored").exists())
         self.assertTrue((self.target / ".xtemplates" / "scripts" / "xt.py").is_file())
         self.assertFalse((self.target / "xs.yaml").exists())
-        # dòng của dự án giữ nguyên; khoá mới của mẫu nối dạng chú thích (T-1732) nên khoá có hiệu lực không đổi
+        # dòng của dự án giữ nguyên; khoá mới của mẫu nối dạng chú thích (T-1732) nên khoá có hiệu lực không đổi, trừ
+        # `claude_min_version` được điền (T-5823)
+        need = install.hooks_min_version()
         yaml = (self.target / "xt.yaml").read_text(encoding="utf-8")
-        self.assertTrue(yaml.startswith('test: "true"\n\n# Khoá mới của khung (bản t)'), yaml[:80])
-        self.assertEqual(xt._yaml_keys(yaml), {"test": "true"})
+        head = f'test: "true"\nclaude_min_version: {need}\n\n# Khoá mới của khung (bản t)'
+        self.assertTrue(yaml.startswith(head), yaml[:120])
+        self.assertEqual(xt._yaml_keys(yaml), {"test": "true", "claude_min_version": need})
         self.assertEqual(hook.read_text(encoding="utf-8"), (ROOT / ".claude/hooks/stop-guard.sh").read_text("utf-8"))
         self.assertIn(".xstored/ → .xtemplates/", err)
         self.assertIn("xs.yaml → xt.yaml", err)
@@ -1447,6 +1450,12 @@ class InstallPresetTest(unittest.TestCase):
                 self.assertEqual(self.policy()["install_preset"], "safe")
                 self.assertFalse((self.target / "xt.yaml.xtemplates-new").exists())
 
+    def min_version_filled(self, own: str) -> str:
+        """File dự án sau khi cài: chỉ `claude_min_version` đang rỗng được điền (T-5823), mọi dòng khác giữ nguyên."""
+        empty = 'claude_min_version: ""'
+        self.assertEqual(own.count(empty), 1)
+        return own.replace(empty, f"claude_min_version: {install.hooks_min_version()}")
+
     def test_existing_project_is_not_changed_or_marked_as_safe(self):
         own = install.template_body((ROOT / "framework/templates/xt.yaml").read_text(encoding="utf-8"))
         own = own.replace("merge_autonomy: L3", "merge_autonomy: L2") + "\n# lựa chọn riêng\n"
@@ -1456,6 +1465,7 @@ class InstallPresetTest(unittest.TestCase):
         self.assertFalse(plan["preset"]["applied"])
         self.assertNotIn("install_preset", plan["manifest"]["policy"])
         self.assertIn("giữ chính sách", self.install("--preset", "safe"))
+        own = self.min_version_filled(own)
         self.assertEqual(self.yaml(), own)
         self.assertNotIn("install_preset", self.policy())
         self.install()
@@ -1492,7 +1502,7 @@ class InstallPresetTest(unittest.TestCase):
         (self.target / "xs.yaml").write_text(own, encoding="utf-8")
         self.assertFalse(self.plan("--preset", "safe")["preset"]["applied"])
         self.install("--preset", "safe")
-        self.assertEqual(self.yaml(), own)
+        self.assertEqual(self.yaml(), self.min_version_filled(own))
         self.assertFalse((self.target / "xs.yaml").exists())
         self.assertNotIn("install_preset", self.policy())
 
@@ -2156,7 +2166,9 @@ class InstallUpgradeTest(unittest.TestCase):
 
     @staticmethod
     def template(name: str) -> bytes:
-        return install.source_bytes(ROOT / "framework" / "templates" / name, install.template_body)
+        data = install.source_bytes(ROOT / "framework" / "templates" / name, install.template_body)
+        # xt.yaml được điền `claude_min_version` trước khi ghi và băm (T-5823)
+        return data.replace(b'claude_min_version: ""', f"claude_min_version: {install.hooks_min_version()}".encode())
 
     def test_kept_own_when_template_unchanged(self):
         """Dự án sửa AGENTS.md + một hook, cài lại với mẫu không đổi → `kept-own`: không `.xtemplates-new`, không cảnh
@@ -2440,7 +2452,10 @@ class InstallUpgradeTest(unittest.TestCase):
         self.assertEqual(claude.read_text(encoding="utf-8"), "# luật riêng\n")
         self.assertEqual(sorted(p.name for p in self.target.glob("*.xtemplates-new")), ["xt.yaml.xtemplates-new"])
         self.assertTrue(
-            y.read_text(encoding="utf-8").startswith(f"lint: ruff check .\ntest: pytest -q\n\n{self.MARKER}")
+            y.read_text(encoding="utf-8").startswith(
+                "lint: ruff check .\ntest: pytest -q\n"
+                f"claude_min_version: {install.hooks_min_version()}\n\n{self.MARKER}"
+            )
         )
         files = self.files()
         for name in install.ROOT_TEMPLATES:
@@ -2684,7 +2699,8 @@ class InstallUpgradeTest(unittest.TestCase):
         y.write_text(own, encoding="utf-8")
         template = self.template("xt.yaml").decode("utf-8")
         tmpl = {m[1]: ln for ln in template.splitlines() if (m := re.match(r"([a-z0-9_]+):", ln))}
-        expected = [k for k in tmpl if k not in ("lint", "test", "delivery_phase")]
+        expected = [k for k in tmpl if k not in ("lint", "test", "delivery_phase", "claude_min_version")]
+        minimum = f"claude_min_version: {install.hooks_min_version()}"  # điền thẳng, không nối dạng chú thích (T-5823)
         self.assertIn("e2e_affected", expected)  # khoá có chữ số cũng là khoá của mẫu
         entry = self.plan()["xt.yaml"]
         self.assertEqual((entry["action"], entry["keys_add"]), ("kept-own", expected))
@@ -2692,9 +2708,10 @@ class InstallUpgradeTest(unittest.TestCase):
         _, err = self.install_quiet()
         text = y.read_text(encoding="utf-8")
         self.assertTrue(text.startswith(own), text[:120])
-        self.assertEqual(text[len(own) :].splitlines(), ["", self.MARKER, *(f"# {tmpl[k]}" for k in expected)])
+        added = [minimum, "", self.MARKER, *(f"# {tmpl[k]}" for k in expected)]
+        self.assertEqual(text[len(own) :].splitlines(), added)
         self.assertIn(f"xt.yaml: nối {len(expected)} khoá mới của khung dạng chú thích ({', '.join(expected)})", err)
-        self.assertEqual(set(xt._yaml_keys(text)), {"lint", "test"})  # vắng khoá = hành vi cũ
+        self.assertEqual(set(xt._yaml_keys(text)), {"lint", "test", "claude_min_version"})  # vắng khoá = hành vi cũ
         self.assertFalse(y.with_name("xt.yaml.xtemplates-new").exists())
         _, err = self.install_quiet()
         self.assertEqual(y.read_text(encoding="utf-8"), text)
@@ -2731,7 +2748,8 @@ class InstallUpgradeTest(unittest.TestCase):
         _, err = self.install_quiet()
         self.assertTrue(y.with_name("xt.yaml.xtemplates-new").exists())
         data = y.read_bytes()
-        self.assertTrue(data.startswith(b"lint: x\r\ntest: y\r\n\r\n" + self.MARKER.encode() + b"\r\n# "), data[:80])
+        head = f"lint: x\r\ntest: y\r\nclaude_min_version: {install.hooks_min_version()}\r\n\r\n{self.MARKER}\r\n# "
+        self.assertTrue(data.startswith(head.encode()), data[:120])
         self.assertTrue(data.endswith(b"\r\n"))
         self.assertNotIn(b"\n", data.replace(b"\r\n", b""))
         self.assertEqual(self.files()["xt.yaml"], stored(self.template("xt.yaml")))  # hash mẫu MỚI

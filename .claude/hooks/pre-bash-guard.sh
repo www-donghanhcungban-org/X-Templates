@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# pre-bash-guard.sh — PreToolUse hook (matcher: Bash). Ba việc, theo thứ tự:
+# pre-bash-guard.sh — PreToolUse hook (matcher: Bash|PowerShell). Ba việc, theo thứ tự:
 #  1) DENY lệnh phá huỷ / không đảo ngược và bật auto-merge của GitHub (`gh pr merge --auto`, ADR-0036) — deny chặn cả ở
 #     bypassPermissions.
 #  2) ASK (chỉ khi XT_GUARD_POLICY=strict; mặc định guard.py đổi ask nguy hiểm → deny, còn lại cho qua — ADR-0018) lệnh "hành động đối ngoại" (riêng `gh pr merge` qua `xt.py merge-check` → có thể ALLOW, ADR-0013), nới hàng rào, ghi file cổng/bí mật qua Bash (điểm dừng bắt buộc — 11-autonomous-loop).
 #  3) Khi là `git commit`: chạy cổng chất lượng qua dev-task.sh gate (gate-fast khi xt.yaml `commit_gate: fast`); đỏ → chặn (exit 2).
-# Phân tích lệnh ở guard.py; payload qua stdin. Guard hỏng: xem `broken` bên dưới.
+# Phân tích lệnh ở guard.py (nạp thêm "$(dirname "$0")/pwsh_plain.py"); payload qua stdin. Guard hỏng: xem `broken` bên dưới.
 set -uo pipefail
 . "$(dirname "$0")/_lib.sh"
 
@@ -54,7 +54,7 @@ gate_config_changed() { # $1=gốc repo → 0 nếu file đổi so với HEAD (�
   # `.claude/hooks/guard.py` = hàng rào: nhiều test mở nó qua đường dẫn ghép mà test-select theo lớp không thấy (#678)
   while IFS= read -r f; do
     case "$f" in
-    xt.yaml | .claude/settings.json | .claude/hooks/pre-bash-guard.sh | .claude/hooks/guard.py | scripts/dev-task.sh | \
+    xt.yaml | .claude/settings.json | .claude/hooks/pre-bash-guard.sh | .claude/hooks/guard.py | .claude/hooks/pwsh_plain.py | scripts/dev-task.sh | \
       .xtemplates/scripts/dev-task.sh | scripts/xt.py | .xtemplates/scripts/xt.py | ruff.toml | */ruff.toml | .ruff.toml | */.ruff.toml | pyproject.toml | \
       */pyproject.toml | .coveragerc | */.coveragerc | requirements*.txt | */requirements*.txt | \
       pytest.py | conftest.py | */conftest.py | pytest.ini | .pytest.ini | pytest.toml | .pytest.toml | tox.ini | \

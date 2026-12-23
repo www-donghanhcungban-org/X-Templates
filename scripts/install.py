@@ -52,8 +52,10 @@ Thoát 0 = ổn; 1 = bootstrap/doctor hỏng hoặc lỗi ghi giữa chừng (in
 from __future__ import annotations
 
 import argparse
+import codecs
 import errno
 import hashlib
+import importlib
 import json
 import os
 import re
@@ -87,6 +89,9 @@ INSTALL_PRESETS = {
     "safe": {"merge_autonomy": "L1", "merge_hard_exceptions": "human", "delivery_phase": "harden"},
     "autonomous": {"merge_autonomy": "L3", "merge_hard_exceptions": "auto", "delivery_phase": "build"},
 }
+MIN_VERSION_KEY = "claude_min_version"
+MIN_VERSION_RE = re.compile(r"\d+\.\d+\.\d+")
+MIN_VERSION_EMPTY_RE = re.compile(rf"""^{MIN_VERSION_KEY}:[ \t]*(?:""|'')?(?=[ \t]+#|[ \t]*\r?$)""", re.M)
 YAML_POLICY_KEYS = frozenset(key.encode("ascii") for key in INSTALL_PRESETS["safe"])
 # Tên trước 3.0.0 (ADR-0007): dự án đã cài bản ≤ 2.x được chuyển tự động khi chạy lại install.
 LEGACY_DIR = ".xstored"
@@ -389,6 +394,53 @@ def yaml_with_preset(text: str, preset: str | None) -> str:
     return text
 
 
+def hooks_min_version() -> str:
+    """Bản Claude Code tối thiểu mà hook của khung cần. Con số và lý do chỉ ghi ở xt.yaml của khung (ADR-0184); khung không
+    có xt.yaml hay giá trị không phải X.Y.Z → rỗng, không điền."""
+    path = SRC / "xt.yaml"
+    value = yaml_own_value(path.read_text(encoding="utf-8"), MIN_VERSION_KEY) if path.is_file() else None
+    return value if value and MIN_VERSION_RE.fullmatch(value) else ""
+
+
+def yaml_with_min_version(text: str) -> str:
+    """Điền `claude_min_version` đang rỗng của một xt.yaml; dòng đã có giá trị, chú thích cuối dòng giữ nguyên."""
+    need = hooks_min_version()
+    return MIN_VERSION_EMPTY_RE.sub(f"{MIN_VERSION_KEY}: {need}", text) if need else text
+
+
+def min_version_filled(own: str) -> str:
+    """xt.yaml của dự án sau khi điền: có giá trị → giữ; rỗng → điền tại dòng; vắng → nối cuối (dòng chú thích không
+    tính là đã đặt — bản cài cũ nối khoá này dạng chú thích)."""
+    if any(YAML_EMPTY_RE.match(raw) is None for raw in re.findall(rf"^{MIN_VERSION_KEY}:[ \t]*([^\r\n]*)", own, re.M)):
+        return own
+    filled = yaml_with_min_version(own)
+    if filled != own or not (need := hooks_min_version()):
+        return filled
+    nl = "\r\n" if "\r\n" in own else "\n"
+    return own + ("" if not own or own.endswith("\n") else nl) + f"{MIN_VERSION_KEY}: {need}{nl}"
+
+
+def fill_min_version(path: Path) -> None:
+    """Điền `claude_min_version` cho xt.yaml của dự án; giá trị dự án đã đặt giữ nguyên, thấp hơn mức hook cần thì báo.
+    Không đọc hay không ghi được → log, bỏ qua (fail-open như `append_yaml_keys`)."""
+    own = read_own_yaml(path)
+    if own is None:
+        return
+    need, mine = hooks_min_version(), (yaml_own_value(own, MIN_VERSION_KEY) or "").strip("\"'")
+    if MIN_VERSION_RE.fullmatch(mine) and need and (parse_version(mine) or ()) < (parse_version(need) or ()):
+        log(f"  ⚠ xt.yaml: giữ {MIN_VERSION_KEY} {mine} của dự án — hook của khung cần từ {need}")
+    filled = min_version_filled(own)
+    if filled == own:
+        return
+    try:
+        bom = codecs.BOM_UTF8 if path.read_bytes().startswith(codecs.BOM_UTF8) else b""  # `read_own_yaml` đã bỏ BOM
+        write_bytes_atomic(path, bom + filled.encode("utf-8"))
+    except OSError as exc:
+        log(f"  ⚠ xt.yaml: không điền được {MIN_VERSION_KEY} ({exc})")
+        return
+    log(f"  xt.yaml: điền {MIN_VERSION_KEY} {need} — bản Claude Code tối thiểu mà hook của khung cần")
+
+
 def manifest_policy(target: Path, preset: str | None = None) -> dict[str, str]:
     """Chính sách manifest: chỉ ghi preset đã áp dụng thật, hoặc giữ lựa chọn hợp lệ của lần cài trước."""
     policy = {"ask_removal": "manifest-only"}
@@ -553,10 +605,35 @@ def merge_permissions(
     return report
 
 
+def _holders(theirs: list[dict[str, Any]], cmds: set[object]) -> list[dict[str, Any]]:
+    """Các mục hook của dự án có ít nhất một lệnh của khung."""
+    return [e for e in theirs if cmds & {h.get("command") for h in e.get("hooks", [])}]
+
+
+def _cover_beside_mixed(theirs: list[dict[str, Any]], entry: dict[str, Any], cmds: set[object]) -> list[dict[str, Any]]:
+    """Dự án gộp lệnh riêng vào mục của khung (`Bash`): không sửa matcher của mục đó, mà thêm một mục chỉ có lệnh khung cho
+    các tool còn thiếu (`PowerShell`), kẻo guard bỏ sót tool mới (T-5823). Matcher là regex thì vẫn phải gộp tay."""
+    matcher = entry.get("matcher")
+    if not isinstance(matcher, str) or not HOOK_NAMES_RE.fullmatch(matcher):
+        return []
+    seen = [e.get("matcher") for e in _holders(theirs, cmds)]
+    covers = sibling("xt_hook_cover").covers
+    missing = [t for t in matcher.split("|") if not any(covers(m, t) for m in seen)]
+    if not missing:
+        return []
+    theirs.append({**entry, "matcher": "|".join(missing)})
+    return [{"matcher_from": None, "matcher_to": "|".join(missing)}]
+
+
+HOOK_NAMES_RE = re.compile(r"\w+(?:\|\w+)*", re.ASCII)  # matcher là danh sách tên tool đúng nguyên
+
+
 def _sync_matcher(theirs: list[dict[str, Any]], entry: dict[str, Any], cmds: set[object]) -> list[dict[str, Any]]:
     """Hook của khung đã đăng ký mà matcher cũ (vd pre-mcp-guard thêm tool ghi PR — D-057): cập nhật matcher của mục
     CHỈ gồm lệnh của khung; mục dự án gộp thêm lệnh riêng thì giữ nguyên (gộp tay). Trả danh sách mục đã đổi."""
     changed = []
+    if any({h.get("command") for h in e.get("hooks", [])} - cmds for e in _holders(theirs, cmds)):
+        return _cover_beside_mixed(theirs, entry, cmds)
     for e in theirs:
         mine = {h.get("command") for h in e.get("hooks", [])}
         if mine and mine <= cmds and "matcher" in entry and e.get("matcher") != entry["matcher"]:
@@ -605,12 +682,22 @@ def _hook_key(cmd: object) -> object:
     return PROJECT_DIR_PREFIX.sub("", cmd).replace('"', "") if isinstance(cmd, str) else cmd
 
 
+def _disjoint(one: object, two: object) -> bool:
+    """Hai matcher không chung tool nào: cùng lệnh ở hai mục đó không chạy hai lần. Một bên phải là danh sách tên; bên kia
+    là regex (`^Bash$`) cũng được, vì thử được từng tên."""
+    covers = sibling("xt_hook_cover").covers
+    for names, other in ((one, two), (two, one)):
+        if isinstance(names, str) and HOOK_NAMES_RE.fullmatch(names):
+            return not any(covers(other, tool) for tool in names.split("|"))
+    return False
+
+
 def _upgrade_legacy_commands(theirs: list[dict[str, Any]], entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Handler dự án cùng khoá với lệnh khung nhưng khác chữ (dạng tương đối của khung 2.x — sai đường khi cwd không phải
     gốc dự án) → đổi sang lệnh khung; lệnh khung lặp lại sau khi đổi thì gỡ bản sau (mục chỉ còn rỗng vì vậy bỏ luôn) —
     không đăng ký hook hai lần. Trả danh sách thay đổi."""
     want = {_hook_key(h.get("command")): h.get("command") for e in entries for h in e.get("hooks", [])}
-    framework, seen = set(want.values()), set[object]()
+    framework, seen = set(want.values()), list[tuple[object, object]]()
     changed: list[dict[str, Any]] = []
     for e in theirs:
         kept = []
@@ -619,10 +706,10 @@ def _upgrade_legacy_commands(theirs: list[dict[str, Any]], entries: list[dict[st
             if cmd != h.get("command"):
                 changed.append({"command_from": h.get("command"), "command_to": cmd})
                 h["command"] = cmd
-            if cmd in framework and cmd in seen:
+            if cmd in framework and any(c == cmd and not _disjoint(m, e.get("matcher")) for c, m in seen):
                 changed.append({"duplicate_removed": cmd})
                 continue
-            seen.add(cmd)
+            seen.append((cmd, e.get("matcher")))
             kept.append(h)
         if len(kept) < len(e.get("hooks", [])):
             e["hooks"] = kept
@@ -967,14 +1054,16 @@ def pack_root_error(target: Path, pack: dict[str, Any] | None) -> str | None:
     )
 
 
-def distribution() -> ModuleType:
-    """`xt_distribution` cạnh bộ cài đang chạy (python -I không đặt thư mục script vào sys.path)."""
+def sibling(name: str) -> ModuleType:
+    """Mô-đun `name` cạnh bộ cài đang chạy (python -I không đặt thư mục script vào sys.path)."""
     scripts = str(Path(__file__).resolve().parent)
     if scripts not in sys.path:
         sys.path.insert(0, scripts)
-    import xt_distribution
+    return importlib.import_module(name)
 
-    return xt_distribution
+
+def distribution() -> ModuleType:
+    return sibling("xt_distribution")
 
 
 def adopted_note(label: str, repo: object = None) -> str:
@@ -1080,6 +1169,7 @@ def install_framework(xt_dir: Path, label: str | None, repo: object = None) -> s
         "xt_audit_due.py",
         "xt_text_scan.py",
         "xt_ledger_backup.py",
+        "xt_hook_cover.py",
     )
     # Script shell CHỦ chạy (không phải mô-đun Python nên không vào `.pyz`; SPEC-perm-check §3.3).
     owner_scripts = ("xt-perm-setup.sh",)
@@ -1321,6 +1411,7 @@ def write_manifests(
     labelled = {rel: hash_label(digest) for rel, digest in files.items()}
     write_atomic(target / MANIFEST, json.dumps(labelled, indent=2, sort_keys=True) + "\n")
     doc = {"schema": 1, "files": labelled, "rules": rules, "policy": manifest_policy(target, preset)}
+    doc.update({MIN_VERSION_KEY: need} if (need := hooks_min_version()) else {})  # `doctor` so với xt.yaml của dự án
     preserve = MANIFEST_PATH_LISTS if settings_complete else (*MANIFEST_PATH_LISTS, PENDING_SETTINGS)
     doc.update({k: v for k, v in load_manifest_doc(target).items() if k in preserve})
     write_atomic(target / MANIFEST_V2, json.dumps(doc, indent=2, sort_keys=True) + "\n")
@@ -1389,16 +1480,20 @@ def root_template_jobs(target: Path, preset: str | None = None) -> list[tuple[st
         if tsrc.exists():
             body = template_body if name != "PROGRESS.md" else lambda t: progress_with_head(template_body(t), target)
             if name == "xt.yaml":
-                body = lambda t: yaml_with_preset(template_body(t), preset)
+                body = lambda t: yaml_with_min_version(yaml_with_preset(template_body(t), preset))
             jobs.append((name, tsrc, body))
     return jobs
 
 
-def root_template_hash(tmpl: Path, preset: str | None = None) -> str:
+def root_template_hash(tmpl: Path, preset: str | None = None, fill: bool = True) -> str:
     """Hash nhận diện mẫu file gốc (ghi vào manifest): mẫu đã bỏ frontmatter, TRƯỚC khi thay SHA HEAD — PROGRESS.md mang
-    SHA đổi theo HEAD của dự án, không được làm mẫu "đổi" (D-114)."""
+    SHA đổi theo HEAD của dự án, không được làm mẫu "đổi" (D-114). `fill=False`: mẫu của bản cài trước, chưa điền
+    `claude_min_version`."""
     body = source_bytes(tmpl, template_body).decode("utf-8")
-    return sha256((yaml_with_preset(body, preset) if tmpl.name == "xt.yaml" else body).encode("utf-8"))
+    if tmpl.name == "xt.yaml":
+        body = yaml_with_preset(body, preset)
+        body = yaml_with_min_version(body) if fill else body
+    return sha256(body.encode("utf-8"))
 
 
 def infer_root_hashes(target: Path) -> dict[str, str]:
@@ -1411,7 +1506,7 @@ def infer_root_hashes(target: Path) -> dict[str, str]:
         p = old / tmpl
         if p.is_file() and not p.is_symlink():
             try:
-                out[name] = root_template_hash(p)
+                out[name] = root_template_hash(p, fill=False)
             except (OSError, UnicodeDecodeError):
                 pass  # không suy được → phân loại như chưa biết hash (`.xtemplates-new` khi khác mẫu)
     return out
@@ -2538,6 +2633,7 @@ def install_root_templates(
         if r != "skipped-symlink":  # `HASHED` ghi hash mẫu mới; `kept-own`: hash mẫu = hash đã cài, ghi lại như giữ
             manifest[name] = th
         if name == "xt.yaml" and r in YAML_MERGE:
+            fill_min_version(target / name)
             append_yaml_keys(target / name, data.decode("utf-8"), label)
         if name == "xt.yaml" and r == "copied":
             applied = preset
@@ -3124,7 +3220,11 @@ def plan_entry(target: Path, job: PlanJob, installed_hash: str | None) -> dict[s
     entry: dict[str, Any] = {"path": rel, "action": action}
     if rel == "xt.yaml" and action in YAML_MERGE:
         own = read_own_yaml(target / rel)
-        entry["keys_add"] = [k for k, _ in missing_yaml_keys(data.decode("utf-8"), own)] if own is not None else []
+        filled = own if own is None else min_version_filled(own)
+        entry["keys_add"] = (
+            [k for k, _ in missing_yaml_keys(data.decode("utf-8"), filled)] if filled is not None else []
+        )
+        entry.update({"keys_set": [MIN_VERSION_KEY]} if filled != own else {})
     return entry
 
 

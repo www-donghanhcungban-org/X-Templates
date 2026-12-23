@@ -320,7 +320,8 @@ Dự án đích đặt tên workflow CI khác thì sửa `workflows:` (tên khô
 
 | Công cụ | Lệnh | Đặt ở | Ngưỡng |
 |---|---|---|---|
-| `pre-bash-guard.sh` | PreToolUse(Bash) | `.claude/settings.json` | deny phá huỷ, push main, huỷ hạ tầng, merge PR `hard`; còn lại cho chạy (strict: ask đối ngoại) |
+| `pre-bash-guard.sh` | PreToolUse(Bash\|PowerShell) | `.claude/settings.json` | deny phá huỷ, push main, huỷ hạ tầng, merge PR `hard`; còn lại cho chạy (strict: ask đối ngoại) |
+| `pre-mcp-local-guard.sh` | PreToolUse(mcp\_\_.\*) | `.claude/settings.json` | tool MCP chạy lệnh hoặc ghi tệp cục bộ chịu luật của hai hook Bash và Edit (ADR-0184) |
 | `pre-edit-guard.sh` | PreToolUse(Edit\|Write) | `.claude/settings.json` | deny file bí mật; cấu hình cổng, migration cũ cho chạy (strict: ask) |
 | `permissions.deny` | `claude -p --permission-mode dontAsk` trong CI | settings (`ask` rỗng — ADR-0018) | deny thắng allow |
 | `xt.py loop block` | `xt.py loop block --reason "..."` | Agent khi gặp điểm dừng an toàn | verdict `blocked` |

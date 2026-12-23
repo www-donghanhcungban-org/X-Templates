@@ -52,9 +52,11 @@ SOURCE_ITEMS = (
     ".claude",
     ".github",
     "VERSION",
+    "xt.yaml",
     "CHANGELOG.md",
     "CHANGELOG-ARCHIVE.md",
 )
+MIN_VERSION_LINE_RE = re.compile(r"^claude_min_version: \d+\.\d+\.\d+$", re.M)
 STATUSES = ("pass", "fail", "not-run", "unsupported", "fixture-only")
 PACK = "web-api-ts"
 FRAME_RE = re.compile(r'\s*File ".+", line \d+')  # khung của traceback Python
@@ -289,7 +291,8 @@ class Sandbox:
 
 def violations(repo: Path, owner: dict[str, bytes], append_only: tuple[str, ...]) -> list[str]:
     """Tệp chủ đã đổi byte (DE-I14). Riêng `append_only`: byte cũ phải còn nguyên ở đầu tệp, phần nối thêm chỉ là dòng trống
-    hoặc dòng chú thích `# …` (xt.yaml nhận khoá mới của khung dạng chú thích)."""
+    hoặc dòng chú thích `# …` (xt.yaml nhận khoá mới của khung dạng chú thích), và đúng một khoá có hiệu lực mà installer được
+    điền: `claude_min_version: X.Y.Z` (ADR-0184)."""
     found: list[str] = []
     for rel, before in sorted(owner.items()):
         path = repo / rel
@@ -303,7 +306,8 @@ def violations(repo: Path, owner: dict[str, bytes], append_only: tuple[str, ...]
                 f"{rel}: đổi byte (sha256 {hashlib.sha256(before).hexdigest()[:12]} → {hashlib.sha256(now).hexdigest()[:12]})"
             )
         elif any(
-            line.strip() and not line.lstrip().startswith("#") for line in now[len(before) :].decode().splitlines()
+            line.strip() and not line.lstrip().startswith("#")
+            for line in MIN_VERSION_LINE_RE.sub("", now[len(before) :].decode(), count=1).splitlines()
         ):
             found.append(f"{rel}: phần nối thêm có dòng không phải chú thích")
     return found
@@ -902,6 +906,20 @@ class PilotMatrixTest(PilotCase):
         self.assertEqual((bf_m["owner_files"], bf_m["starter_files"], bf_m["pack"]), (8, 0, PACK))
         self.assertEqual((bf_l["owner_files"], bf_l["starter_files"], bf_l["pack"]), (8, 0, None))
         self.assertGreater(self.cells["GF-S"]["layout"]["starter_files"], 40)
+
+
+class AppendedKeysTest(PilotCase):
+    def test_only_the_min_version_key_may_be_appended_live(self) -> None:
+        repo, before = self.workspace(), b"test: make test\n"
+        for added, clean in (
+            ("# lint: x\nclaude_min_version: 2.1.200\n", True),
+            ("claude_min_version: 2.1.200\nclaude_min_version: 2.1.201\n", False),
+            ("claude_min_version: moi\n", False),
+            ("lint: true\n", False),
+        ):
+            with self.subTest(added=added):
+                (repo / "xt.yaml").write_bytes(before + added.encode())
+                self.assertEqual(violations(repo, {"xt.yaml": before}, ("xt.yaml",)) == [], clean)
 
 
 class FaithfulSourceTest(PilotCase):

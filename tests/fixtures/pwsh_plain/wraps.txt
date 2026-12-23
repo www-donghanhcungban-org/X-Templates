@@ -1,0 +1,50 @@
+$x = 1; DD
+$x=1;DD
+$x = 1\nDD
+$x = 'a' ; ; DD
+$x; DD
+$x && DD
+$x || DD
+DD; $x
+$x = DD
+$x = DD; $x
+$null = DD
+$x = DD | select -First 1; $x
+$x = (DD)
+($x); (DD)
+DD | % { $_ }
+DD | ? { $_ -ne '' }
+if ($x) { DD }
+if($x){DD}
+if ($x -eq 1) { 'a' } else { DD }
+if (-not $x) { 1 } elseif ($y) { DD }
+if (DD) { $x }
+if ($x) { 1 }; DD
+$x = if ($y) { DD } else { 1 }
+while ($x) { DD }
+do { DD } until ($x)
+do { $x } while (DD)
+foreach ($i in $x) { DD }
+foreach ($i in 1) { $i; DD }
+foreach ($i in DD) { $i }
+foreach ($i in 'a', 'b') { echo $i\nDD }
+$x = foreach ($i in 1) { DD }
+1 | % { $_; DD }
+1 | ? { DD; $_ }
+1 | % -Begin { $x } -End { DD }
+gci | ? { $_.Name -eq 'a' } | % { DD }
+gci | ? { $_.Name -eq 'a' } | % { $_.Name\nDD }
+gci | sort { $_.Name; DD }
+try { DD } catch { $_ }
+try { $x } catch { DD }
+try { $x = 1 } finally { DD }
+Write-Host $x; DD
+Write-Host "a $x" ; DD
+& { $x; DD }
+. { $x; DD }
+switch ($x) { 1 { DD } }
+function f { DD }; $x = f
+$env:HOST = 'a'; DD
+$env:HOST; DD
+$x = 1; if ($x) { if ($x) { DD } }
+$x = 'a'; $y = "$x b"; echo $y; DD
