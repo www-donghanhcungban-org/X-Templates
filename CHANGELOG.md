@@ -6,6 +6,7 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- **Bản cài mới chỉ giữ mô tả cho skill lõi và skill của hồ sơ**, còn lại để tên (`skillOverrides` trong `.claude/settings.json`), vì 58 mô tả vượt ngân sách bảng skill nên Claude Code tự cắt bớt. **Dự án đích** đã cài không đổi; trình cài in lệnh để bật. Chưa đo skill có tự kích hoạt tốt hơn không (T-5840).
 - **Kênh tự nâng không còn đỏ vì thiếu secret** (T-5837). **Dự án đích**: chưa đặt `XT_STEWARD_TOKEN` thì lượt chạy `xt-upgrade` xanh, job summary nêu bản mới kèm lệnh nâng tay; `doctor` nói kênh đang tắt khi đọc được danh sách secret. Tệp workflow đã cài từ trước giữ nguyên, chép bản mẫu mới nếu muốn.
 - README có bảng hồ sơ, ngành và công cụ ở mức nào: có mã đã kiểm, thử nghiệm hay chỉ có yêu cầu. Bảng do `scripts/xt_support_matrix.py` sinh từ `pack.json` và workflow thật; `install.py --harness` in mức của công cụ (T-5839).
 - **Miễn trừ MUST có hạn** (T-5820): ghi `Hạn: YYYY-MM-DD` trong ghi chú `— Miễn:`. **Dự án đích**: quá hạn thì `blueprint-status --strict` và `release-check` đỏ; chưa ghi hạn, hoặc lệnh kiểm không thể đỏ (`true`, `echo`), thì bản này chỉ cảnh báo. `LOOP-STOP-024` nêu luật này nên blueprint ghép lại sẽ thấy mục đổi chữ.
