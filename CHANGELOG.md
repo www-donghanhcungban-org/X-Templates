@@ -6,6 +6,7 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Dashboard: form ghép blueprint mở bằng cấu hình thật của dự án. Sắp mất trạng thái thì liệt kê đủ ID và chỉ ghi khi người dùng xác nhận đúng danh sách đó; lệnh tương đương chạy được ở dự án đích (T-5809).
 - **Cổng merge và phát hành chặt hơn** (nợ audit). `release-check` vẫn đòi khoá nghiệm thu cho SPEC Approved sau khi vòng loop đã dừng; trước đây khoá tắt đúng lúc phát hành (AUD-HAR-391). `pr debt` từ chối khi PR còn lỗi 🔴 mở trong sổ mà không khai (AUD-HAR-186). Dòng ký GO-NO-GO nằm trong HTML mà trình xem ẩn không còn được tính (AUD-HAR-324). `pr next --pr-json` chỉ xem trước, không ghi sổ lát (AUD-HAR-626). **Dự án đích**: `release-check` có thể đỏ `acceptance_lock` nếu còn SPEC Approved chưa khoá.
 - `prompt-assets-scan` bắt thêm câu bỏ hàng rào ngắt qua hai dòng, ký tự U+061C, `rm -rf ./rm /`, `| sudo -i 2>&1`, `| su -c bash`; không còn báo oan dấu biến thể sau chữ Hán (AUD-SEC-269, AUD-SEC-358, AUD-SEC-381). Dự án đích có thể thấy phát hiện mới.
 - Dữ kiện Lighthouse CI cập nhật: `@lhci/cli` 0.18.0 kèm Lighthouse 13.9.0, repo phát hành lại từ 11/2026 nên bỏ cảnh báo "đứng yên". `UX-RESP-018`, `FE-PERF-007` kiểm bằng `image-delivery-insight` thay các audit đã gỡ ở Lighthouse 13; TBT trong mẫu assert đổi từ `warn` sang `error` 200 ms cho khớp `PRF-WEB-005`.
