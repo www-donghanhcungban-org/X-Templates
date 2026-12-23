@@ -3,17 +3,36 @@ name: Mutation guard
 # Đột biến CHÍNH SÁCH của guard (`decide`/`policy_action`/`apply_policy`/`_strict_why`) bằng `xt.py mutate-guard` (stdlib,
 # T-3655, AUD-TEST-051): mỗi mutant chạy bộ test guard; đỏ khi còn mutant sống — test chưa khoá hành vi đó. Coverage
 # 100 % không chứng minh điều này. Hằng tuần + chạy tay; ~4 phút với 4 tiến trình (đo cục bộ 2026-11-02, 37 mutant).
+# T-5822, chỉ báo cáo (không là required check; job xanh cả khi còn mutant sống): `changed` đột biến dòng đổi của PR ở các
+# tệp trọng yếu (`CRITICAL` trong scripts/xt_mutate.py — đổi danh sách thì đổi cả `paths`), `sample` lấy mẫu hằng tuần trên
+# cả guard, hạt giống là số lượt chạy (chạy lại cùng mẫu: `--seed <số in trong log>`).
+# Một mutant guard sống phải chạy hết ba bộ test (~160 s một tiến trình, đo cục bộ 2026-12-23): trần giờ thường cắt
+# trước khi xét hết, báo cáo ghi số còn lại.
 on:
   schedule:
     - cron: "17 4 * * 0"
   workflow_dispatch: {}
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - .claude/hooks/guard.py
+      - scripts/xt_merge_actor.py
+      - scripts/xt_policy_types.py
+      - scripts/xt_review_claim.py
+      - scripts/xt_review_ceiling.py
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   mutate-guard:
     name: mutate-guard
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -25,3 +44,42 @@ jobs:
           python-version: "3.15.2"
       - name: Đột biến chính sách guard (đỏ khi còn mutant sống)
         run: python3 scripts/xt.py mutate-guard --jobs 4 --timeout 300
+
+  changed:
+    name: mutate-changed
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # cần gốc chung với nhánh đích
+          persist-credentials: false # job không push (AUD-CI-028)
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15.2"
+      - name: Đột biến trên dòng đổi (chỉ báo cáo)
+        env:
+          BASE: origin/${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          python3 scripts/xt.py mutate-guard --changed-since "$BASE" --budget 1200 --jobs 4 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  sample:
+    name: mutate-sample
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # job không push (AUD-CI-028)
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15.2"
+      - name: Lấy mẫu đột biến trên cả guard (chỉ báo cáo)
+        env:
+          SEED: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          python3 scripts/xt.py mutate-guard --sample 60 --seed "$SEED" --budget 1200 --jobs 4 | tee -a "$GITHUB_STEP_SUMMARY"
