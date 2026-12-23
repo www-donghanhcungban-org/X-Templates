@@ -405,6 +405,60 @@ class StaleRouteTest(AppCase):
         self.assertEqual(roles, [None, "status"])
 
 
+class BlueprintFilterTest(AppCase):
+    """R-61: lọc ở máy chủ trên toàn bộ mục mở, ghi rõ đang hiện bao nhiêu; dùng bằng bàn phím ở màn hẹp."""
+
+    with_blueprint = False
+
+    def setUp(self) -> None:
+        rows = [f"- [ ] `T-ABC-{i:03d}` **MUST** Việc {i}" for i in range(1, 211)]
+        rows += ["- [ ] `IND-FIN-001` **MUST** Sổ cái kép", "- [ ] `T-ABC-900` **SHOULD** Nên làm"]
+        (self.base / "BLUEPRINT.md").write_text("## Mảng\n" + "\n".join(rows) + "\n", encoding="utf-8")
+
+    def counted(self, page: Page, text: str) -> None:
+        page.locator("#bp-count").filter(has_text=text).wait_for()
+
+    def test_filter_by_keyboard_on_narrow_screen(self) -> None:
+        ctx = self.new_context("mobile")
+        serve_axe(ctx, self.origin)
+        page, watch = self.open_app(ctx)
+        go(page, "blueprint", "Tiến độ blueprint")
+        self.counted(page, "Đang hiện 200/211 mục MUST chưa đạt.")
+        items = page.locator("#bp-results li")
+        self.assertTrue(items.first.inner_text().startswith("IND-FIN-001"))
+        assert_clean(self, page, watch, self.origin)
+        level = page.get_by_role("combobox", name="Mức", exact=True)
+        level.focus()
+        page.keyboard.press("Tab")
+        self.assertEqual(page.evaluate("() => document.activeElement.id"), "bp-filter")
+        page.keyboard.type("t-abc-210")  # nằm ngoài 200 mục đầu
+        self.counted(page, "Đang hiện 1/1 mục MUST chưa đạt (lọc từ 211 mục mở).")
+        self.assertEqual(items.count(), 1)
+        page.keyboard.type("x")
+        page.keyboard.press("Enter")
+        page.get_by_text("Không có mục khớp bộ lọc.").wait_for()
+        self.assertEqual(page.evaluate("() => document.activeElement.id"), "bp-filter")
+        page.keyboard.press("Control+a")
+        page.keyboard.press("Delete")
+        level.focus()
+        page.keyboard.press("ArrowDown")
+        self.counted(page, "Đang hiện 1/1 mục SHOULD chưa đạt.")
+        assert_clean(self, page, watch, self.origin)
+
+    def test_loading_then_error_then_retry(self) -> None:
+        page, _watch = self.open_app(self.new_context("mobile"))
+        go(page, "blueprint", "Tiến độ blueprint")
+        held: List[Any] = []
+        page.route(re.compile(r"/api/blueprint\?"), lambda r: held.append(r))
+        page.get_by_role("combobox", name="Mức", exact=True).select_option("SHOULD")
+        page.locator("#bp-results .state.loading").wait_for()
+        held[0].fulfill(status=400, json={"error": "bộ lọc hỏng"})
+        page.locator("#bp-results").get_by_role("alert").filter(has_text="bộ lọc hỏng").wait_for()
+        page.unroute(re.compile(r"/api/blueprint\?"))
+        page.get_by_role("button", name="Thử lại").click()
+        self.counted(page, "Đang hiện 1/1 mục SHOULD chưa đạt.")
+
+
 class ComposeWriteTest(AppCase):
     """Luồng ghi: Ghép blueprint `cli-tool` quy mô S → Xem trước (số MUST) → Ghi BLUEPRINT.md (xác nhận) → file có thật."""
 

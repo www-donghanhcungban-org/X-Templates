@@ -16,7 +16,7 @@
 1. Cắt bản: vân tay cây gắn SHA `HEAD` nên squash-merge làm `loop verify --all` hết hiệu lực — chạy lại trên `main` mới trước `release-sign`; `/tmp` là tmpfs 7,9 GB, thư mục `.claude/worktrees` phình (test chép cả cây) làm cổng commit hết chỗ — dọn bằng `xt.py tmp-clean`, gỡ worktree sạch.
 2. CE-07 defer (D-889): T-5511 và T-5425 (D-845) chờ số paired thật, chỉ mở lại khi có quyết định dựng bộ chạy thật.
 3. **Hạn**: `chấp nhận` hết hạn 12-15/12-31 đã xử lý (D-860, D-862); 2027-01-20 (7 hàng 🟢); **2027-01-21** (AUD-HAR-927/929, xét lại guard, sandbox Bash opt-in D-331/D-332, AUD-SEC-406/931/943/955/965). Chờ người: T-5275, T-5269/5270 (≥ 2026-12-18), T-5218, T-4007, `XT_STEWARD_TOKEN`, Dependabot security updates (RUNBOOK-PR-STEWARD §1).
-4. Giữ cổng: C901 ≤ 10, `mypy --strict`, coverage dòng + nhánh 100 %, `changelog-check`, trần byte (ADR-0043); `scripts/xt.py` 22.852 dòng, trần 22.853 (mã mới ở mô-đun riêng); không `noqa`/`type: ignore`/pragma; nới trần chỉ bằng ADR.
+4. Giữ cổng: C901 ≤ 10, `mypy --strict`, coverage dòng + nhánh 100 %, `changelog-check`, trần byte (ADR-0043); `scripts/xt.py` 22.535 dòng, trần 22.548 (mã mới ở mô-đun riêng); không `noqa`/`type: ignore`/pragma; nới trần chỉ bằng ADR.
 
 ## Quyết định
 > Chi tiết ở `docs/adr/` và `docs/autopilot/DECISIONS.md` (D-NNN); ở đây chỉ giữ điều chưa có nhà khác.

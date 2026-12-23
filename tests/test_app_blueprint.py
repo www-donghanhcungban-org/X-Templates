@@ -7,9 +7,10 @@ import json
 import sys
 import tempfile
 import threading
+import unicodedata
 import unittest
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -36,8 +37,12 @@ class BlueprintApiTest(unittest.TestCase):
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(front + "\n".join(lines) + "\n", encoding="utf-8")
 
-    def call(self, path: Optional[str] = None) -> Any:
+    def call(self, path: Optional[str] = None, **params: str) -> Any:
         query: Dict[str, List[str]] = {} if path is None else {"path": [path]}
+        query.update({k: [v] for k, v in params.items()})
+        return self.call_query(query)
+
+    def call_query(self, query: Dict[str, List[str]]) -> Any:
         ctx = server.Ctx(xt, base=self.base, framework=ROOT / "framework", query=query, body=None)
         return api_blueprint.ROUTES[("GET", "/api/blueprint")](ctx)
 
@@ -75,9 +80,12 @@ class BlueprintApiTest(unittest.TestCase):
             {"module": "Mod Một", "must_done": 2, "must_total": 3, "should_done": 1, "should_total": 2},
         )
         self.assertEqual(mods["Mod Hai"]["must_total"], 1)
-        self.assertEqual([m["id"] for m in body["open_must"]], ["T-ABC-003", "T-ABC-008"])
-        self.assertEqual(body["open_must"][0], {"id": "T-ABC-003", "module": "Mod Một", "text": "Chưa làm Việt Nam"})
-        self.assertEqual(len(body["open_must"][1]["text"]), api_blueprint.MAX_TEXT)
+        self.assertEqual([m["id"] for m in body["items"]], ["T-ABC-003", "T-ABC-008"])
+        self.assertEqual(body["items"][0], {"id": "T-ABC-003", "module": "Mod Một", "text": "Chưa làm Việt Nam"})
+        self.assertEqual(len(body["items"][1]["text"]), api_blueprint.MAX_TEXT)
+        self.assertTrue(body["items"][1]["text"].endswith("…"))
+        self.assertEqual(api_blueprint._short("từ " * 200), "từ " * 98 + "từ…")
+        self.assertEqual(api_blueprint._short("a" * 300), "a" * 300)
         self.assertFalse(body["truncated"])
         self.assertEqual(body["bad_lines"], [])
 
@@ -85,21 +93,81 @@ class BlueprintApiTest(unittest.TestCase):
         self.put("BLUEPRINT.md", ["## M"] + [item(i, "MUST", " ") for i in range(1, 206)])
         code, body = self.call()
         self.assertEqual(code, 200)
-        self.assertEqual(len(body["open_must"]), 200)
+        self.assertEqual(len(body["items"]), 200)
         self.assertTrue(body["truncated"])
         self.assertEqual(body["levels"]["MUST"]["open"], 205)
+
+    def test_filter_runs_over_all_items_not_the_first_200(self) -> None:
+        lines = ["## M"] + [item(i, "MUST", " ") for i in range(1, 487)]
+        self.put("BLUEPRINT.md", [*lines, "## Cuối", "- [ ] `IND-FIN-001` **MUST** Sổ cái kép"])
+        _, body = self.call()
+        self.assertEqual((len(body["items"]), body["matched"], body["open_total"]), (200, 487, 487))
+        self.assertTrue(body["truncated"])
+        _, body = self.call(q="ind-fin-001")
+        self.assertEqual([m["id"] for m in body["items"]], ["IND-FIN-001"])
+        self.assertEqual((body["matched"], body["open_total"], body["truncated"]), (1, 487, False))
+        _, body = self.call(q="T-ABC")
+        self.assertEqual((len(body["items"]), body["matched"], body["truncated"]), (200, 486, True))
+
+    def test_industry_then_profile_first(self) -> None:
+        ids = ("BASE-A-001", "PRF-WEB-001", "BE-A-001", "IND-FIN-001", "IND-ECO-002", "PRF-CLI-002")
+        self.put("BLUEPRINT.md", [f"- [ ] `{i}` **MUST** Việc" for i in ids])
+        _, body = self.call()
+        self.assertEqual(
+            [m["id"] for m in body["items"]],
+            ["IND-FIN-001", "IND-ECO-002", "PRF-WEB-001", "PRF-CLI-002", "BASE-A-001", "BE-A-001"],
+        )
+
+    def test_level_should(self) -> None:
+        self.put("BLUEPRINT.md", ["## M", item(1, "MUST", " "), item(2, "SHOULD", " "), item(3, "SHOULD", "x")])
+        _, body = self.call()
+        self.assertEqual((body["level"], [m["id"] for m in body["items"]]), ("MUST", ["T-ABC-001"]))
+        _, body = self.call(level="SHOULD")
+        self.assertEqual((body["level"], [m["id"] for m in body["items"]]), ("SHOULD", ["T-ABC-002"]))
+        self.assertEqual((body["matched"], body["open_total"]), (1, 1))
+
+    def test_query_matches_module_and_full_text_unicode(self) -> None:
+        long_text = "y" * 400 + " ĐỐI SOÁT"
+        self.put("BLUEPRINT.md", ["## Hoá đơn", item(1, "MUST", " "), "## Khác", item(2, "MUST", " ", long_text)])
+        for q, want in (("HOÁ ĐƠN", "T-ABC-001"), (unicodedata.normalize("NFD", "  đối soát "), "T-ABC-002")):
+            with self.subTest(q=q):
+                _, body = self.call(q=q)
+                self.assertEqual([m["id"] for m in body["items"]], [want])
+        _, body = self.call(q="không-có")
+        self.assertEqual((body["items"], body["matched"], body["open_total"]), ([], 0, 2))
+        _, body = self.call(q="   ")
+        self.assertEqual((body["q"], body["matched"]), ("", 2))
+        self.assertEqual(self.call(q="x" * 200)[0], 200)
+
+    def test_bad_filters_explained(self) -> None:
+        self.put("BLUEPRINT.md", [item(1, "MUST", " ")])
+        cases: Tuple[Tuple[Dict[str, List[str]], str], ...] = (
+            ({"level": ["MAY"]}, "MUST hoặc SHOULD"),
+            ({"level": [""]}, "MUST hoặc SHOULD"),
+            ({"level": ["should"]}, "MUST hoặc SHOULD"),
+            ({"level": ["MUST", "SHOULD"]}, "một lần"),
+            ({"q": ["a", "b"]}, "một lần"),
+            ({"q": ["x" * 201]}, "200 ký tự"),
+            ({"q": ["a\x00b"]}, "ký tự điều khiển"),
+            ({"levl": ["SHOULD"]}, "tham số lạ: levl"),
+        )
+        for query, message in cases:
+            with self.subTest(query=query):
+                code, body = self.call_query(query)
+                self.assertEqual(code, 400)
+                self.assertIn(message, body["error"])
 
     def test_exactly_200_not_truncated(self) -> None:
         self.put("BLUEPRINT.md", [item(i, "MUST", " ") for i in range(1, 201)])
         _, body = self.call()
-        self.assertEqual(len(body["open_must"]), 200)
+        self.assertEqual(len(body["items"]), 200)
         self.assertFalse(body["truncated"])
 
     def test_empty_file(self) -> None:
         self.put("BLUEPRINT.md", [])
         code, body = self.call()
         self.assertEqual(code, 200)
-        self.assertEqual((body["modules"], body["open_must"], body["truncated"]), ([], [], False))
+        self.assertEqual((body["modules"], body["items"], body["matched"], body["truncated"]), ([], [], 0, False))
 
     def test_backlog_merged_and_missing(self) -> None:
         self.put("BLUEPRINT.md", ["## A", item(1, "MUST", "x")], front="---\nbacklog: BACKLOG.md\n---\n")
@@ -111,7 +179,7 @@ class BlueprintApiTest(unittest.TestCase):
         self.assertEqual(body["bad_lines"], [])
         mods = {m["module"]: m for m in body["modules"]}
         self.assertEqual(mods["B"]["should_total"], 1)
-        self.assertEqual([m["id"] for m in body["open_must"]], ["T-ABC-003"])
+        self.assertEqual([m["id"] for m in body["items"]], ["T-ABC-003"])
         self.assertEqual(body["levels"]["SHOULD"]["open"], 1)
 
     def test_bad_line_reported(self) -> None:
@@ -154,6 +222,8 @@ class BlueprintApiTest(unittest.TestCase):
     def test_not_found(self) -> None:
         code, body = self.call()  # vắng path, chưa có BLUEPRINT.md: 200 rỗng (smoke ở dự án mới cài)
         self.assertEqual((code, body["path"], body["modules"], body["check_cmd"]), (200, None, [], None))
+        empty = (body["level"], body["q"], body["items"], body["matched"], body["open_total"])
+        self.assertEqual(empty, ("MUST", "", [], 0, 0))
         self.assertEqual(self.call("BLUEPRINT.md")[0], 404)
         (self.base / "dir.md").mkdir()
         self.assertEqual(self.call("dir.md")[0], 404)
@@ -187,7 +257,7 @@ class BlueprintApiTest(unittest.TestCase):
             srv.server_close()
             thread.join(5)
         self.assertEqual(resp.status, 200)
-        self.assertEqual(data["open_must"][0]["id"], "T-ABC-001")
+        self.assertEqual(data["items"][0]["id"], "T-ABC-001")
 
 
 if __name__ == "__main__":
