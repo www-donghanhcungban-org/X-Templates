@@ -9,6 +9,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -166,6 +168,75 @@ class DevTaskGreenTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual((ops / "draft.md").read_text(encoding="utf-8"), ROW)
         self.assertTrue((ops / "GO-NO-GO-v9.md").is_symlink())
+
+    def race(self, argv: list[str], stdin: str | None = None, **env: str) -> subprocess.CompletedProcess[str]:
+        """AUD-HAR-399(b): người ghi `NO-GO` vào GO-NO-GO đúng lúc formatter đang chạy."""
+        self.config(
+            "format: touch started; while [ ! -f written ]; do sleep 0.05; done\n"
+            "format_file: touch started; while [ ! -f written ]; do sleep 0.05; done; : {}\n"
+        )
+        full = dict(os.environ, CLAUDE_PROJECT_DIR=str(self.tmp), **env)
+        proc = subprocess.Popen(
+            argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=full
+        )
+        self.addCleanup(proc.kill)
+
+        def human() -> None:
+            deadline = time.monotonic() + 30
+            while not (self.tmp / "started").exists() and time.monotonic() < deadline:
+                time.sleep(0.02)
+            self.go.write_text("NO-GO, người ký\n", encoding="utf-8")
+            (self.tmp / "written").write_text("", encoding="utf-8")
+
+        writer = threading.Thread(target=human)
+        writer.start()
+        out, err = proc.communicate(stdin or "", timeout=60)
+        writer.join()
+        return subprocess.CompletedProcess(argv, proc.returncode, out, err)
+
+    def saved_copies(self, folder: Path) -> list[Path]:
+        return sorted(folder.glob("xt-go-overwritten.GO-NO-GO-fixture.md.*"))
+
+    def test_overwritten_go_no_go_is_saved_in_git_dir(self):
+        subprocess.run(["git", "init", "-q", str(self.tmp)], check=True)
+        r = self.race(["bash", str(self.tmp / "scripts" / "dev-task.sh"), "format"])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.go.read_text(encoding="utf-8"), ROW)
+        (copy,) = self.saved_copies(self.tmp / ".git")
+        self.assertEqual(copy.read_text(encoding="utf-8"), "NO-GO, người ký\n")
+        self.assertIn(str(copy), r.stderr)
+
+    def test_overwritten_go_no_go_without_git_is_saved_in_tmpdir(self):
+        spare = self.tmp / "spare"
+        spare.mkdir()
+        r = self.race(["bash", str(self.tmp / "scripts" / "dev-task.sh"), "format"], TMPDIR=str(spare))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        (copy,) = self.saved_copies(spare)
+        self.assertEqual(copy.read_text(encoding="utf-8"), "NO-GO, người ký\n")
+
+    def test_auto_format_hook_reports_the_overwritten_go_no_go(self):
+        subprocess.run(["git", "init", "-q", str(self.tmp)], check=True)
+        payload = json.dumps({"tool_input": {"file_path": str(self.tmp / "a.md")}})
+        r = self.race(["bash", str(ROOT / ".claude" / "hooks" / "auto-format.sh")], payload)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        (copy,) = self.saved_copies(self.tmp / ".git")
+        doc = json.loads(r.stdout)["hookSpecificOutput"]
+        self.assertEqual(doc["hookEventName"], "PostToolUse")
+        self.assertIn("khôi phục bản trước", doc["additionalContext"])
+        self.assertIn(str(copy), doc["additionalContext"])
+
+    def test_auto_format_hook_is_silent_when_nothing_is_restored(self):
+        self.config("format_file: touch format-ran; : {}\n")
+        r = subprocess.run(
+            ["bash", str(ROOT / ".claude" / "hooks" / "auto-format.sh")],
+            input=json.dumps({"tool_input": {"file_path": str(self.tmp / "a.md")}}),
+            capture_output=True,
+            text=True,
+            env=dict(os.environ, CLAUDE_PROJECT_DIR=str(self.tmp)),
+            timeout=60,
+        )
+        self.assertEqual((r.returncode, r.stdout), (0, ""), r.stderr)
+        self.assertTrue((self.tmp / "format-ran").exists())
 
     def test_dangling_go_no_go_symlink_does_not_block_formatter(self):
         """AUD-HAR-399(a): symlink treo mang tên GO-NO-GO không có gì để chụp — không chặn formatter."""
