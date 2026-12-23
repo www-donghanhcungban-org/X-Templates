@@ -53,7 +53,6 @@ from __future__ import annotations
 
 import argparse
 import errno
-import fcntl
 import hashlib
 import json
 import os
@@ -71,6 +70,9 @@ from functools import partial
 from types import ModuleType
 from typing import Any, TypeGuard
 from pathlib import Path, PureWindowsPath
+
+if sys.platform != "win32":  # Windows gốc không có fcntl; `main` báo một câu rồi thoát
+    import fcntl
 
 SRC = Path(__file__).resolve().parent.parent
 HARNESS_FILES = ["settings.json"]
@@ -1688,7 +1690,7 @@ def install_adapters(target: Path, hosts: list[str]) -> None:
         if mine:
             ours.append(rel)
         log(
-            f"  adapter {host}: {rel} ({status}) — công cụ cần tin cậy hook dự án một lần (xem templates/harness/README.md)"
+            f"  adapter {host}: {rel} ({status}) — công cụ cần tin cậy hook dự án một lần (xem .xtemplates/framework/templates/harness/README.md)"
         )
     record_manifest_paths(target, "adapters", ours)
 
@@ -2690,17 +2692,21 @@ def install_github(target: Path) -> None:
     `merge-gate` tạm (D-122) (copy-if-absent; file chưa sửa so với lần cài trước thì cập nhật tại chỗ), ghi hash vào
     manifest, cảnh báo required check chưa có job."""
     manifest = load_manifest(target)
+    stats: Counter[str] = Counter()
     for gh, src in GITHUB_FILES.items():
         tf = github_template(src)
         dst, data = target / gh, source_bytes(SRC / src, tf)
         r = copy_if_absent(SRC / src, dst, False, transform=tf, installed_hash=manifest.get(gh))
-        log(f"  {gh}: {r}")
+        stats[r] += 1
+        if r not in ("copied", "identical"):
+            log(f"  {gh}: {r}")
         # Hash ghi luôn là hash MẪU (không bao giờ hash file của người dùng — nếu không lần cài sau coi file đó là "chưa
         # sửa" và đè nó): bản khung thật sự nằm ở đích (`copied`/`updated`/`kept`), hoặc mẫu vừa ra `.xtemplates-new` —
         # lần sau mẫu không đổi thì `kept-own`, không gộp tay lại (D-114).
         if r == "updated-new" or (r in HASHED and dst.read_bytes() == data):
             manifest[gh] = sha256(data)
     write_manifests(target, manifest, load_rules(target))
+    log("✓ .github/: " + _action_counts(stats))
     # AUD-CI-003: import ruleset khi còn required check chưa có job → mọi PR treo chờ check (và `protection-guard` đỏ)
     checks = [c for c in ruleset_required_checks() if c not in provided_checks()]
     if checks:
@@ -3419,19 +3425,40 @@ def safe_step_value(value: object) -> str | None:
     return None
 
 
-def new_next_steps(name: str, pack: dict[str, Any]) -> list[str]:
-    """T-5111: bước kế sau `--new` (`name` = tên thư mục), mỗi bước một dòng Markdown; README và stdout dùng chung."""
-    raw = pack.get("xt_yaml")
-    config: dict[str, Any] = raw if isinstance(raw, dict) else {}
-    setup, dev, preview = (safe_step_value(config.get(key)) for key in ("setup", "dev", "preview"))
+def first_run_step(item: object) -> str | None:
+    """Một mục `first_run` của `pack.json` → một dòng bước kế; thiếu hay không an toàn thì bỏ cả mục."""
+    if not isinstance(item, dict) or not isinstance(item.get("run"), list) or not item["run"]:
+        return None
+    title, needs = safe_step_value(item.get("title")), safe_step_value(item.get("needs"))
+    commands = [safe_step_value(command) for command in item["run"]]
+    if title is None or needs is None or None in commands:
+        return None
+    url = safe_step_value(item.get("url"))
+    run = ", rồi ".join(f"`{command}`" for command in commands) + (f", rồi mở {url}" if url else "")
+    return f"{title}: {run}. Cần {needs}."
+
+
+def agent_steps(hosts: list[str]) -> list[str]:
+    """Bước giao việc cho agent; chọn Codex thì thêm bước tin cậy hook (Codex bỏ qua hook dự án tới khi được tin cậy)."""
+    if "codex" not in hosts:
+        return ["Mở agent trong thư mục dự án và gọi `/factory` (Claude Code); host khác đọc `AGENTS.md`"]
+    return [
+        "Tin cậy hook cho Codex (một lần): mở `codex` trong thư mục dự án, gõ `/hooks` và tin cậy "
+        "`.codex/hooks.json`; chưa tin cậy thì hàng rào của khung không chạy",
+        "Giao việc cho agent: trong Codex, bảo nó dùng skill `factory`; trong Claude Code, gọi `/factory`",
+    ]
+
+
+def new_next_steps(name: str, pack: dict[str, Any], hosts: list[str] | None = None) -> list[str]:
+    """T-5111: bước kế sau `--new` (`name` = tên thư mục), mỗi bước một dòng Markdown; README và stdout dùng chung.
+    Thứ tự chạy thử là thứ tự của `first_run` trong `pack.json`: bước cần ít thứ nhất đứng trước."""
+    raw = pack.get("first_run")
+    first = [first_run_step(item) for item in raw] if isinstance(raw, list) else []
     folder = safe_step_value(name)
     steps = [f"Vào thư mục dự án: `cd {folder}`"] if folder else []
-    if setup:
-        steps.append(f"Cài phụ thuộc: `{setup}`")
-    if dev:
-        steps.append(f"Chạy bản dev: `{dev}`" + (f", rồi mở {preview}" if preview else ""))
+    steps += [step for step in first if step]
     steps += [
-        "Mở agent trong thư mục dự án và gọi `/factory` (Claude Code); host khác đọc `AGENTS.md`",
+        *agent_steps(hosts or []),
         "Xem tiến độ trên trình duyệt: `python3 .xtemplates/scripts/xt.py app`",
         "Luật và quyết định: `AGENTS.md`, `PROJECT.md`, `BLUEPRINT.md`",
     ]
@@ -3472,7 +3499,7 @@ def new_bootstrap(
     """D-452: một commit trước hook; manifest dự kiến giống hệt manifest sau khi hook thực sự có mặt."""
     check = root_check or (lambda: None)
     check()
-    new_git(target, "init", "--initial-branch=main", "--template=")
+    new_git(target, "init", "--quiet", "--initial-branch=main", "--template=")
     check()
     new_git(target, "config", "--local", "core.hooksPath", ".git/hooks")
     check()
@@ -3499,7 +3526,7 @@ def new_bootstrap(
         return 1
     check()
     new_project_document(target, name, idea)
-    new_project_readme(target, name, idea, new_next_steps(directory or target.resolve().name, pack))
+    new_project_readme(target, name, idea, new_next_steps(directory or target.resolve().name, pack, adapters))
     xt = [sys.executable, str(target / ".xtemplates/scripts/xt.py")]
     check()
     new_command(target, [*xt, "compose", "--profile", pack["profiles"][0], "--scale", scale, "--out", "BLUEPRINT.md"])
@@ -3508,7 +3535,7 @@ def new_bootstrap(
     check()
     new_git(target, "add", "--all")
     check()
-    new_git(target, "commit", "-m", "chore: initialize project")
+    new_git(target, "commit", "--quiet", "-m", "chore: initialize project")
     check()
     install_git_hooks(target)
     check()
@@ -3619,7 +3646,7 @@ def install_new(
         return 1 if isinstance(exc, subprocess.SubprocessError) else 2
     log(f"✓ dự án mới: {destination} — main, một commit; chạy doctor thành công")
     log(f"Xong. Dự án {slug} đã sẵn sàng. Bước kế:")
-    for line in numbered(new_next_steps(destination.name, pack)):
+    for line in numbered(new_next_steps(destination.name, pack, adapters)):
         log(f"  {line}")
     return 0
 
@@ -3716,6 +3743,12 @@ def main(argv: list[str] | None = None) -> int:
         help="chỉ ở repo khung: sinh lại .agents/skills, .codex/agents, .codex/hooks.json từ .claude/ (ADR-0082)",
     )
     a = p.parse_args(argv)
+    if sys.platform == "win32":
+        log(
+            "✗ install.py chưa chạy được trên Windows gốc: mở WSL2 (PowerShell: `wsl --install`) rồi chạy lại đúng "
+            "lệnh này trong Ubuntu."
+        )
+        return 2
     global CODEX_MODELS
     CODEX_MODELS = a.codex_models is True
     if sys.implementation.name != "cpython" or sys.version_info[:2] < (3, 13):

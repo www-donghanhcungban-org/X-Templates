@@ -63,12 +63,13 @@ ca nghiệm thu có ID và điều không làm. Ca nghiệm thu là test phải 
 
 ### 1.4 Ca nghiệm thu
 - **ACC-111-1** Given thư mục rỗng và gói `web-api-ts`, When `--new --pack web-api-ts --idea …`, Then README có `## Bắt đầu`
-  với 6 bước, bước 2 chứa `pnpm install --frozen-lockfile`, bước 3 chứa `pnpm dev` và `http://127.0.0.1:4317`.
+  với 7 bước: `cd`, `pnpm prototype`, bản dev có DB (`pnpm dev`), preview Docker (`http://127.0.0.1:4317`), rồi ba bước cố
+  định; mỗi bước chạy thử ghi điều kiện cần (T-5811; thay thứ tự `setup`/`dev`/`preview` của §1.2).
 - **ACC-111-2** Cùng lệnh, Then stdout kết thúc bằng khối "Bước kế" khớp từng bước của README (cùng nguồn `new_next_steps`).
 - **ACC-111-3** Cùng lệnh, Then stdout **không** chứa `list profiles` (câu "Xong" của `install()` đã tắt ở `--new`).
 - **ACC-111-4** Given cài thường (không `--new`), Then câu "Xong. Bước tiếp … list profiles" vẫn in như cũ.
-- **ACC-111-5** Given gói giả không có `setup`/`dev`/`preview`, Then README có 4 bước (1, 4, 5, 6), không dòng rỗng.
-- **ACC-111-6** Given `dev` = `` "a`b" `` hoặc chứa `\n`, Then bước 3 vắng mặt; README không có backtick lẻ.
+- **ACC-111-5** Given gói giả không có `first_run`, Then README có 4 bước (`cd` và ba bước cố định), không dòng rỗng.
+- **ACC-111-6** Given một lệnh của `first_run` = `` "a`b" `` hoặc chứa `\n`, Then mục đó vắng mặt; README không có backtick lẻ.
 - **ACC-111-7** Given README đã có trong thư mục đích trước bootstrap (ca hiện có), Then README giữ nguyên byte.
 
 ### 1.5 Không làm

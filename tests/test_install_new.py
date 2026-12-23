@@ -130,31 +130,107 @@ class InstallNewTest(unittest.TestCase):
         self.assert_created(code, output)
         readme = (self.target / "README.md").read_text(encoding="utf-8")
         section = readme.split("## Bắt đầu\n\n", 1)[1].split("\n\n", 1)[0].splitlines()
-        self.assertEqual([line.split(". ", 1)[0] for line in section], [str(n) for n in range(1, 7)])
+        self.assertEqual([line.split(". ", 1)[0] for line in section], [str(n) for n in range(1, 8)])
         self.assertIn("`cd notes`", section[0])
-        self.assertIn("pnpm install --frozen-lockfile", section[1])
+        self.assertIn("`pnpm prototype`", section[1])
         self.assertIn("`pnpm dev`", section[2])
-        self.assertIn("http://127.0.0.1:4317", section[2])
-        tail = output.rstrip("\n").splitlines()[-7:]
+        self.assertIn("deploy run --env dev", section[3])
+        self.assertIn("http://127.0.0.1:4317", section[3])
+        tail = output.rstrip("\n").splitlines()[-8:]
         self.assertEqual(tail[0], "[install] Xong. Dự án notes đã sẵn sàng. Bước kế:")
         self.assertEqual(tail[1:], [f"[install]   {line}" for line in section])
         self.assertNotIn("list profiles", output)
 
     def test_acc_111_unsafe_or_missing_pack_values_drop_steps(self) -> None:
-        """ACC-111-5/6: thiếu khoá → 4 bước; giá trị có backtick, xuống dòng, quá dài hay không phải chuỗi → bỏ bước."""
+        """ACC-111-5/6: thiếu `first_run` → 4 bước; mục sai dạng hay giá trị có backtick, xuống dòng, quá dài → bỏ bước."""
         self.assertEqual(len(install.new_next_steps("notes", {})), 4)
-        self.assertEqual(len(install.new_next_steps("notes", {"xt_yaml": "không phải dict"})), 4)
-        for dev in ("a`b", "pnpm\ndev", "pnpm\rdev", "x" * 201, "", 7):
-            with self.subTest(dev=dev):
-                steps = install.new_next_steps("notes", {"xt_yaml": {"dev": dev, "preview": "http://h"}})
-                self.assertFalse(any("Chạy bản dev" in step for step in steps))
-                self.assertEqual(sum(step.count("`") % 2 for step in steps), 0)
-        steps = install.new_next_steps("notes", {"xt_yaml": {"dev": "pnpm dev", "preview": "a`b"}})
-        self.assertIn("Chạy bản dev: `pnpm dev`", steps)
+        self.assertEqual(len(install.new_next_steps("notes", {"first_run": "không phải list"})), 4)
+        good = {"title": "Chạy", "run": ["pnpm dev"], "needs": "Node 24", "url": "http://h"}
+        self.assertIn(
+            "Chạy: `pnpm dev`, rồi mở http://h. Cần Node 24.",
+            install.new_next_steps("notes", {"first_run": [good]}),
+        )
+        broken: list[object] = ["chuỗi", {**good, "run": []}, {**good, "run": "pnpm dev"}]
+        for bad in ("a`b", "pnpm\ndev", "pnpm\rdev", "x" * 201, "", 7):
+            broken += [{**good, "run": [bad]}, {**good, "title": bad}, {**good, "needs": bad}]
+        for item in broken:
+            with self.subTest(item=item):
+                self.assertEqual(len(install.new_next_steps("notes", {"first_run": [item]})), 4)
+        steps = install.new_next_steps("notes", {"first_run": [{**good, "url": "a`b"}]})
+        self.assertIn("Chạy: `pnpm dev`. Cần Node 24.", steps)
         self.assertTrue(install.new_next_steps("a`b", {})[0].startswith("Mở agent"))
         self.target.mkdir()
         install.new_project_readme(self.target, "notes", "ý", install.new_next_steps("notes", {}))
         self.assertNotIn("\n\n\n", (self.target / "README.md").read_text(encoding="utf-8"))
+
+    def test_next_steps_follow_runnable_order_with_prerequisites(self) -> None:
+        """R-21: prototype trước, rồi bản dev có DB, rồi preview Docker; mỗi bước chạy được ghi điều kiện cần."""
+        steps = install.new_next_steps("notes", install.load_pack("web-api-ts"))
+        self.assertIn("`pnpm prototype`", steps[1])
+        self.assertIn("PostgreSQL", steps[2])
+        self.assertIn("Docker", steps[3])
+        for step in steps[1:4]:
+            self.assertIn(". Cần ", step)
+        site = install.new_next_steps("web", install.load_pack("site-cms-ts"))
+        self.assertIn("`pnpm dev`", site[1])
+        self.assertFalse(any("Docker" in step or "prototype" in step for step in site))
+
+    def test_codex_next_steps_include_hook_trust_and_existing_doc(self) -> None:
+        """R-21: chọn Codex thì có bước tin cậy hook và cách gọi factory; lời nhắc trỏ tệp có thật."""
+        code, output = self.run_new("--harness", "codex")
+        self.assert_created(code, output)
+        readme = (self.target / "README.md").read_text(encoding="utf-8")
+        trust = next(line for line in readme.splitlines() if "`/hooks`" in line)
+        self.assertIn("`.codex/hooks.json`", trust)
+        self.assertIn("Codex", next(line for line in readme.splitlines() if "`factory`" in line))
+        self.assertIn(trust.split(". ", 1)[1], output)
+        hint = next(line for line in output.splitlines() if "adapter codex" in line)
+        self.assertTrue((self.target / hint.rsplit("(xem ", 1)[1].rstrip(")")).is_file(), hint)
+        plain = install.new_next_steps("notes", install.load_pack("web-api-ts"))
+        self.assertFalse(any("/hooks" in step for step in plain))
+
+    def test_log_is_short_and_template_warnings_are_gone(self) -> None:
+        """R-26: log không liệt kê từng tệp; dự án mới không nhận cảnh báo do chính mẫu sinh ra."""
+        code, output = self.run_new()
+        self.assert_created(code, output)
+        self.assertNotIn("create mode", output)
+        self.assertLess(len(output.splitlines()), 50, output)
+        self.assertNotIn("[xt-yaml]", output)
+        self.assertNotIn("[progress]", output)
+        self.assertEqual(xt._doctor_progress(self.target), [])
+        self.assertTrue(xt.progress_check(self.target / "PROGRESS.md"))  # cổng progress-check giữ nguyên
+        self.git("commit", "--allow-empty", "--no-verify", "-m", "chore: second")
+        self.assertEqual([f.code for f in xt._doctor_progress(self.target)], ["progress"])
+
+    def test_first_commit_with_edited_handover_still_warns(self) -> None:
+        self.assert_created(*self.run_new())
+        progress = self.target / "PROGRESS.md"
+        text = progress.read_text(encoding="utf-8").replace("`<SHA đầy đủ>`", "chưa ghi")
+        progress.write_text(text, encoding="utf-8")
+        self.assertEqual(len(xt._doctor_progress(self.target)), 1)
+
+    def test_native_windows_gets_one_sentence_and_nothing_written(self) -> None:
+        """R-22: Windows gốc không có `fcntl` — nhận một câu kèm cách làm, không traceback, không ghi gì."""
+        code = (
+            "import sys, argparse, json, shutil, subprocess, tempfile, unicodedata; sys.modules['fcntl'] = None; "
+            "sys.platform = 'win32'; sys.path.insert(0, sys.argv[1]); import install; "
+            "sys.exit(install.main([sys.argv[2]]))"
+        )
+        self.target.mkdir()
+        result = subprocess.run(
+            [sys.executable, "-c", code, str(ROOT / "scripts"), str(self.target)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertIn("WSL2", result.stderr)
+        self.assertEqual(list(self.target.iterdir()), [])
+        err = io.StringIO()
+        with mock.patch.object(install.sys, "platform", "win32"), redirect_stderr(err):
+            self.assertEqual(install.main([str(self.target)]), 2)
+        self.assertIn("wsl --install", err.getvalue())
 
     def test_readme_is_copy_if_absent(self) -> None:
         self.target.mkdir()

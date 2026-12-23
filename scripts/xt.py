@@ -5284,6 +5284,13 @@ def _doctor_git(base: Path) -> List[Finding]:
     return []
 
 
+def _progress_unstarted(base: Path, progress: Path, errors: List[str]) -> bool:
+    """Repo mới có đúng commit đầu và PROGRESS còn chỗ trống của mẫu: chưa thể ghi SHA, doctor không cảnh báo."""
+    if len(errors) != 1 or "`<SHA đầy đủ>`" not in progress.read_text(encoding="utf-8", errors="replace"):
+        return False
+    return "SHA commit" in errors[0] and _git(base, "rev-list", "--count", "HEAD").stdout.strip() == "1"
+
+
 def _doctor_progress(base: Path) -> List[Finding]:
     p = base / "PROGRESS.md"
     if not p.is_file():
@@ -5292,7 +5299,7 @@ def _doctor_progress(base: Path) -> List[Finding]:
         errors = progress_check(p)
     except OSError as exc:
         errors = [str(exc)]
-    if not errors:
+    if not errors or _progress_unstarted(base, p, errors):
         return []
     more = f" (+{len(errors) - 1} lỗi khác)" if len(errors) > 1 else ""
     return [Finding("progress", "warn", f"PROGRESS.md: {_one_line(errors[0])}{more} — xem `xt.py progress-check`")]
