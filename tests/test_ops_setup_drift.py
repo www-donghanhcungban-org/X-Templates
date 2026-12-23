@@ -170,6 +170,9 @@ class SecretJobs(Base):
             ],
         )
 
+    def test_job_without_a_body_declares_no_environment(self) -> None:
+        self.assertIsNone(xt_ops_setup._job_environment(["  build:"]))
+
     def test_no_secret_job_is_not_applicable(self) -> None:
         for text in ("jobs:\n  a:\n    steps: []\n", "", "name: x\njobs:\n\non: push\n"):
             with self.subTest(text=text):
