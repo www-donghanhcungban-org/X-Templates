@@ -2780,6 +2780,8 @@ class InstallUpgradeTest(unittest.TestCase):
             "test: &t |\n  pytest # x\n",  # AUD-HAR-313: anchor/tag trước chỉ báo
             "test: !!str >\n  pytest # x\n",
             "test: &t !!str |\n  pytest # x\n",
+            "k: > # c\n",  # AUD-HAR-314: block scalar rỗng ở chính dòng cuối
+            "- - > # c\n    text # y\n",  # sequence lồng viết gọn
         ):
             with self.subTest(own=own):
                 self.assertEqual(install.yaml_gap(own), 1)
@@ -2797,7 +2799,7 @@ class InstallUpgradeTest(unittest.TestCase):
 
     def test_yaml_gap_keep_block_adds_no_blank_line(self):
         # AUD-HAR-313: dòng trống nối sau block scalar `+` (keep) thành nội dung của scalar — đổi giá trị cấu hình.
-        for own in ("l:\n  - |+\n    x # y\n", "k: >+\n  a\n"):
+        for own in ("l:\n  - |+\n    x # y\n", "k: >+\n  a\n", "k: |+ # c\n"):
             with self.subTest(own=own):
                 self.assertEqual(install.yaml_gap(own), 0)
                 self.assertEqual(install.yaml_block(own, ["a: 1"], "t"), f"{self.MARKER}\n# a: 1\n")
@@ -3293,6 +3295,41 @@ class GitHooksTest(unittest.TestCase):
         with redirect_stdout(out), redirect_stderr(io.StringIO()), mock.patch.dict(os.environ, self.env, clear=True):
             self.assertEqual(install.main([str(self.target), "--label", "t", *args]), 0)
         return out.getvalue()
+
+    def test_no_git_hooks_drops_absolute_paths_from_old_manifest(self):
+        """AUD-HAR-326: bản cài cũ ghi đường máy vào `git_hooks`; `--no-git-hooks` bỏ đường tuyệt đối, giữ đường tương đối."""
+        self.init_repo()
+        self.run_install("--no-git-hooks")
+        manifest = self.target / install.MANIFEST_V2
+        self.assertNotIn("git_hooks", json.loads(manifest.read_text(encoding="utf-8")))
+        old = ["/home/x/abs/.git/hooks/pre-commit", "C:\\Users\\x\\hooks\\pre-push", ".git/hooks/commit-msg"]
+        install.record_manifest_paths(self.target, "git_hooks", old)
+        self.run_install("--no-git-hooks")
+        self.assertEqual(json.loads(manifest.read_text(encoding="utf-8"))["git_hooks"], [".git/hooks/commit-msg"])
+        self.run_install("--no-harness")  # không harness: cũng không cài git hook
+        self.assertFalse((self.target / ".git" / "hooks" / "pre-commit").exists())
+
+    def test_gemini_context_file_name_is_added_only_when_undeclared(self):
+        """AUD-DOC-230: Gemini CLI chỉ nạp `AGENTS.md` khi khai `context.fileName`; dự án đã khai thì giữ nguyên."""
+        src = install.adapter_src("gemini")
+        want = ["AGENTS.md", "GEMINI.md"]
+        self.assertEqual(json.loads(src.read_text(encoding="utf-8"))["context"], {"fileName": want})
+        gem = self.target / ".gemini" / "settings.json"
+        gem.parent.mkdir()
+        for own, context in (
+            ({}, {"fileName": want}),
+            ({"context": None}, {"fileName": want}),
+            ({"context": {"importFormat": "tree"}}, {"importFormat": "tree", "fileName": want}),
+            ({"context": {"fileName": "OWN.md"}}, {"fileName": "OWN.md"}),
+            ({"context": "lạ"}, "lạ"),
+        ):
+            with self.subTest(own=own):
+                gem.write_text(json.dumps(own), encoding="utf-8")
+                self.assertEqual(install.merge_gemini_settings(gem, src), "merged")
+                self.assertEqual(json.loads(gem.read_text(encoding="utf-8"))["context"], context)
+        gem.write_text(json.dumps({"contextFileName": "OWN.md"}), encoding="utf-8")  # khoá dạng cũ: đã khai
+        self.assertEqual(install.merge_gemini_settings(gem, src), "merged")
+        self.assertNotIn("context", json.loads(gem.read_text(encoding="utf-8")))
 
     def test_plan_lists_git_hooks_and_adapters_manifest_records_them(self):
         """AUD-HAR-204: `--plan` liệt kê git hook (thư mục thật theo `core.hooksPath`, `in_tree` khi là thư mục được track
