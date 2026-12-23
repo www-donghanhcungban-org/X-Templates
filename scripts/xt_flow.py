@@ -1160,7 +1160,10 @@ def report(base: Path, args: argparse.Namespace) -> Doc:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        description=f"ví dụ:\n  python3 scripts/xt_flow.py --project ../shop --json\n\n{__doc__}",
+    )
     parser.add_argument("--project", type=Path, default=Path.cwd())
     parser.add_argument("--prs", help="JSON pr next --json của các PR trong đợt")
     parser.add_argument("--release", help="Báo cáo release-check --json đã chạy")

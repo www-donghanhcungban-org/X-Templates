@@ -89,6 +89,11 @@ python_pin() { # phiên bản ghim trong .python-version: dòng đầu không r�
   printf '3.13'
 }
 
+case "$TASK" in -h|--help)
+  printf 'ví dụ:\n  scripts/dev-task.sh gate-fast\n  scripts/dev-task.sh require lint test\n\n'
+  sed -n '/^# Task hỗ trợ/,/^# Dùng:/p' "$0" | sed 's/^# \{0,1\}//'
+  exit 0 ;;
+esac
 if [ -z "$TASK" ]; then
   log "thiếu tên task. Dùng: dev-task.sh format|lint|typecheck|test|build|critical|gate|gate-fast|gate-par|test-shard|test-combine|test-weights|test-mode|e2e-mode|e2e|require|setup|bootstrap"
   exit 2
@@ -889,7 +894,7 @@ case "$TASK" in
       if command -v uv >/dev/null 2>&1; then
         WANT="$(python_pin)"
         log "run [bootstrap]: uv python install $WANT"
-        uv python install "$WANT" || exit $?
+        UV_HTTP_TIMEOUT="${UV_HTTP_TIMEOUT:-60}" uv python install "$WANT" || exit $?
         PY="$(uv python find "$WANT")" || exit $?
         py_floor_ok "$PY" || { log "bootstrap: uv trả '$PY' nhưng không đạt CPython ≥ 3.13"; exit 3; }
         py_final_ok "$PY" || log "bootstrap: '$PY' vẫn là bản tiền phát hành — ghim $WANT trong .python-version là bản chính thức?"

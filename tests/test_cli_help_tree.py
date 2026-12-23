@@ -21,8 +21,8 @@ PLACEHOLDER = re.compile(r"<[^>]*>|…|\.\.\.|\[[^\]]*\]")
 
 
 def examples(leaf: argparse.ArgumentParser) -> list[str]:
-    """Các dòng lệnh trong khối `ví dụ:` của epilog (tới dòng trống đầu tiên)."""
-    block = (leaf.epilog or "").partition("ví dụ:\n")[2].split("\n\n")[0]
+    """Các dòng lệnh trong khối `ví dụ:` ở đầu phần mô tả (tới dòng trống đầu tiên)."""
+    block = (leaf.description or "").partition("ví dụ:\n")[2].split("\n\n")[0]
     return [line.strip() for line in block.splitlines() if line.strip()]
 
 
@@ -90,12 +90,12 @@ class HelpTreeTest(unittest.TestCase):
                 self.assertEqual(list(found), ["pr next"])
                 self.assertIn(why, found["pr next"])
         parser = xt.build_parser()
-        dict(xt_help_examples.leaves(parser))["stats"].epilog = "ví dụ:\n  xt.py checks"
+        dict(xt_help_examples.leaves(parser))["stats"].description = "ví dụ:\n  xt.py checks"
         self.assertIn("không phải của lệnh này", problems(parser)["stats"])
 
     def test_exit_codes_stay_below_the_example(self):
         leaf = dict(xt_help_examples.leaves(xt.build_parser()))["perf trial log"]
-        self.assertRegex(leaf.format_help(), r"(?s)ví dụ:\n  xt\.py perf trial log --check\n\nmã thoát: 0")
+        self.assertRegex(leaf.format_help(), r"(?s)ví dụ:\n  xt\.py perf trial log --check\n.*--check.*\n\nmã thoát: 0")
 
     def test_parser_still_builds_without_the_table_module(self):
         """`xt.py` chép lẻ: thiếu bảng thì chỉ mất ví dụ."""

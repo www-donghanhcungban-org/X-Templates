@@ -1,7 +1,7 @@
 # ADR-0186: Gói `web-api-ts` tách tài khoản DB, huỷ phiên ở máy chủ và giới hạn đăng nhập theo tài khoản
 
-- **Trạng thái:** Đề xuất ngày 2026-12-23 (T-5815; R-25 của [hồ sơ quét](../../research/2026-12-23-deep-scan-v3.49.0.md)),
-  chờ phiên chính ghi quyết định.
+- **Trạng thái:** Đã chấp nhận ngày 2026-12-24 theo D-952 của phiên chính (T-5815; R-25 của
+  [hồ sơ quét](../../research/2026-12-23-deep-scan-v3.49.0.md)).
 - **Bổ sung:** [ADR-0068](0068-software-factory-direction.md) (gói sản phẩm có starter và phần managed).
 
 ## Bối cảnh
