@@ -4,14 +4,19 @@ chỉ tin `promotion.state == approved`, không tin riêng `go`/exit code."""
 
 from __future__ import annotations
 
+import argparse
 import contextlib
 import io
 import os
+import re
+import runpy
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 import unittest.mock
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -21,6 +26,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 import xt
 import xt_flow
 import xt_release_ops
+import xt_rollback_drill
 from test_xt import audit_status_text
 
 
@@ -235,6 +241,155 @@ class ReleaseCheckOutputTest(unittest.TestCase):
         self.assertEqual(out["states"]["signed"]["state"], "not_ready")
         for key in ("go", "verdict", "human", "fails", "promotion"):  # trường cũ giữ nguyên
             self.assertIn(key, out)
+
+
+# Bản cài giả đủ cho diễn tập: chép mã, guard, nhãn; không đè file của dự án.
+INSTALLER = """import pathlib, shutil, sys
+src = pathlib.Path(__file__).resolve().parent.parent
+target = pathlib.Path(sys.argv[1])
+(target / ".xtemplates/scripts").mkdir(parents=True, exist_ok=True)
+(target / ".claude/hooks").mkdir(parents=True, exist_ok=True)
+shutil.copy(src / "scripts/xt.py", target / ".xtemplates/scripts/xt.py")
+shutil.copy(src / ".claude/hooks/guard.py", target / ".claude/hooks/guard.py")
+shutil.copy(src / "VERSION", target / ".xtemplates/VERSION")
+if not (target / "PROGRESS.md").exists():
+    (target / "PROGRESS.md").write_text("tiến độ", encoding="utf-8")
+"""
+CLI = """import pathlib
+print("xt.py", (pathlib.Path(__file__).resolve().parent.parent / "VERSION").read_text().strip())
+"""
+
+
+class RollbackDrillTest(unittest.TestCase):
+    """Khoá `rollback` của repo khung: lùi về được thì xanh, mỗi cách không về được đều đỏ đúng bước."""
+
+    def setUp(self):
+        self.base = Path(self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=True)))
+        self.repo = self.base / "khung"
+        self.repo.mkdir()
+        self.git("init", "-q", "-b", "main")
+
+    def git(self, *args: str) -> None:
+        identity = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+        subprocess.run(["git", "-C", str(self.repo), *identity, *args], check=True, capture_output=True, timeout=60)
+
+    def release(self, version: str, installer: str = INSTALLER, cli: str = CLI, tag: bool = True) -> None:
+        files = {
+            "scripts/install.py": installer,
+            "scripts/xt.py": f"# {version}\n{cli}",
+            ".claude/hooks/guard.py": f"# guard {version}\n",
+            "VERSION": version + "\n",
+        }
+        for name, text in files.items():
+            path = self.repo / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        self.git("add", "-A")
+        self.git("commit", "-qm", version)
+        if tag:
+            self.git("tag", "-a", f"v{version}", "-m", version)
+
+    def run_drill(self) -> tuple[int, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = xt_rollback_drill.main(self.repo)
+        return code, out.getvalue() + err.getvalue()
+
+    def test_rolls_back_to_the_previous_release(self):
+        self.release("1.0.0")
+        self.release("1.1.0")  # đã gắn thẻ ở HEAD: bản liền trước vẫn là 1.0.0
+        self.git("tag", "goi-khac")
+        code, text = self.run_drill()
+        self.assertEqual((code, "lùi về v1.0.0" in text), (0, True), text)
+
+    def test_no_release_to_return_to_is_red(self):
+        self.release("1.0.0")
+        code, text = self.run_drill()
+        self.assertEqual(code, 1)
+        self.assertIn("không có thẻ phát hành nào để lùi về", text)
+
+    def test_each_way_of_not_getting_back_is_red(self):
+        cases = {
+            "cài lại bằng v1.0.0: exit": {"installer": INSTALLER + "if 'old' in str(src): sys.exit('hỏng')\n"},
+            "guard.py không về đúng bản cũ": {
+                "installer": INSTALLER.replace('shutil.copy(src / ".claude', 'None and shutil.copy(src / ".claude')
+            },
+            "xt.py không về đúng bản cũ": {
+                "installer": INSTALLER.replace('shutil.copy(src / "scripts', 'None and shutil.copy(src / "scripts')
+            },
+            ".xtemplates/VERSION ghi": {
+                "installer": INSTALLER.replace('shutil.copy(src / "VERSION"', 'None and shutil.copy(src / "VERSION"')
+            },
+            "PROGRESS.md của dự án bị ghi đè": {
+                "installer": INSTALLER.replace('if not (target / "PROGRESS.md").exists():', "if True:")
+            },
+            "chạy CLI bản cũ: exit": {"cli": "raise SystemExit(3)\n"},
+            "CLI sau khi lùi báo": {"cli": "print('xt.py 9.9.9')\n"},
+        }
+        for want, old in cases.items():
+            with self.subTest(want=want):
+                shutil.rmtree(self.repo)
+                self.repo.mkdir()
+                self.git("init", "-q", "-b", "main")
+                # bản cũ mang lỗi; bản mới lành nên chỉ bước lùi đỏ
+                self.release("1.0.0", **old)
+                self.release("1.1.0", tag=False)
+                code, text = self.run_drill()
+                self.assertEqual(code, 1, text)
+                self.assertIn(want, text)
+
+    def test_a_step_that_cannot_start_is_red(self):
+        for effect in (OSError("không có git"), subprocess.TimeoutExpired("git", 600)):
+            with self.subTest(effect=effect), unittest.mock.patch.object(subprocess, "run", side_effect=effect):
+                code, text = self.run_drill()
+                self.assertEqual(code, 1)
+                self.assertIn("không chạy xong", text)
+
+    def test_script_entry_exits_with_the_drill_result(self):
+        with unittest.mock.patch.object(subprocess, "run", side_effect=OSError("không có git")):
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as stop:
+                runpy.run_path(str(ROOT / "scripts/xt_rollback_drill.py"), run_name="__main__")
+        self.assertEqual(stop.exception.code, 1)
+
+    def test_default_root_is_the_framework_repo(self):
+        with unittest.mock.patch.object(xt_rollback_drill, "drill", return_value="v0.0.1") as drill:
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(xt_rollback_drill.main(), 0)
+        self.assertEqual(drill.call_args.args[0], ROOT)
+
+
+class RepoRunKeysTest(unittest.TestCase):
+    def setUp(self):
+        self.keys = xt._xt_keys(ROOT)
+
+    def test_repo_declares_commands_only_for_rows_it_can_check(self):
+        for key in ("attack", "rollback"):
+            with self.subTest(key=key):
+                self.assertFalse(xt.gate_noop(self.keys.get(key, "")))
+        self.assertTrue(xt.gate_noop(self.keys.get("acceptance", "")))  # repo khung chưa có bộ nghiệm thu giai đoạn
+        self.assertIn("scripts/xt_rollback_drill.py", self.keys["rollback"])
+        for name in re.findall(r"tests\.(test_\w+)", self.keys["attack"]):
+            self.assertTrue((ROOT / "tests" / f"{name}.py").is_file(), name)
+        for name in ("test_guard_fuzz", "test_guard_corpus", "test_app_server.HostOriginTest"):
+            self.assertIn(name, self.keys["attack"])
+
+
+class UncheckedRowsHeaderTest(unittest.TestCase):
+    def header(self, *results: str) -> str:
+        rows = [{"id": f"h{i}", "level": "SHOULD", "result": r, "evidence": "-"} for i, r in enumerate(results)]
+        out = {"head": "a" * 40, "verdict": "GO", "go": True, "rows": rows, "human": [], "subject": {}}
+        out["promotion"] = {"state": "blocked", "reasons": ["x"]}
+        printed = io.StringIO()
+        args = argparse.Namespace(blueprint="b", status="s", unchecked_must="warn", json=False)
+        with unittest.mock.patch.object(xt, "release_check", return_value=out), redirect_stdout(printed):
+            xt.cmd_release_check(args)
+        return printed.getvalue().splitlines()[0]
+
+    def test_verdict_line_counts_rows_that_were_not_checked(self):
+        self.assertEqual(
+            self.header("PASS", "N/A", "N/A"), "release-check @ aaaaaaaaaaaa — GO · 2 hàng không kiểm: h1, h2"
+        )
+        self.assertEqual(self.header("PASS"), "release-check @ aaaaaaaaaaaa — GO · 0 hàng không kiểm")
 
 
 if __name__ == "__main__":
