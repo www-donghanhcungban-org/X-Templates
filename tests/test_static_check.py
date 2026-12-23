@@ -416,14 +416,19 @@ class AdrHeadingsKindTest(TmpTest):
         found = self.found("0200-x.md", "```markdown\n" + FULL_ADR + "```\n")
         self.assertEqual([f.code for f in found], ["ADR001"])
 
-    def test_old_adr_and_other_files_are_not_flagged(self):
-        for name in ("0182-x.md", "README.md", "0200.txt"):
+    def test_without_from_the_first_adr_is_checked(self):
+        """Mặc định là 1: dự án đích ít ADR không được xanh vì chẳng tệp nào bị xét."""
+        found = self.found("0001-x.md", "## Bối cảnh\n## Quyết định\n## Hệ quả\n")
+        self.assertEqual([(f.code, f.message) for f in found], [("ADR001", "thiếu đề mục: phương án đã xét")])
+
+    def test_other_files_are_not_flagged(self):
+        for name in ("README.md", "0200.txt", "200-x.md"):
             with self.subTest(name=name):
                 self.assertEqual(self.found(name, ""), [])
-        self.assertEqual([f.code for f in self.found("0183-x.md", "")], ["ADR001"])
 
     def test_from_and_ignore_options(self):
-        self.assertEqual([f.code for f in self.found("0001-x.md", "", **{"from": "1"})], ["ADR001"])
+        self.assertEqual(self.found("0182-x.md", "", **{"from": "183"}), [])
+        self.assertEqual([f.code for f in self.found("0183-x.md", "", **{"from": "183"})], ["ADR001"])
         self.assertEqual(self.found("0200-x.md", "", ignore="ADR001"), [])
         with self.assertRaisesRegex(xt_checks.CheckError, "from"):
             self.found("0200-x.md", "", **{"from": "x"})
@@ -434,7 +439,8 @@ class AdrHeadingsKindTest(TmpTest):
         self.assertEqual(xt_checks.run("adr-headings", [str(path)], {"ignore": "ADR000"}), [])
 
     def test_repo_adrs_pass(self):
-        self.assertEqual(xt_checks.run("adr-headings", [str(ROOT / "docs/adr")], {}), [])
+        # ADR trước 0183 không được sửa: repo khung khai mốc của mình khi gọi
+        self.assertEqual(xt_checks.run("adr-headings", [str(ROOT / "docs/adr")], {"from": "183"}), [])
 
 
 def expired(*args, **kwargs):

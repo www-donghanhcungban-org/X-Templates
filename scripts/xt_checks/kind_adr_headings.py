@@ -1,6 +1,6 @@
 """Loại `adr-headings` (BASE-DOC-003, MADR 4.0.0): ADR phải có đề mục bối cảnh, phương án đã xét, quyết định và hệ quả.
-Chỉ xét tệp `NNNN-*.md` từ số `--opt from=` trở đi: ADR cũ không được sửa (ADR-0001 trở đi giữ nguyên). Báo: `ADR000`
-không đọc được; `ADR001` thiếu đề mục. Đề mục cấp 2 hay 3, ngoài khối mã; một đề mục được gộp nhiều phần (`Bối cảnh và lựa
+Xét mọi tệp `NNNN-*.md`; repo có ADR cũ không được sửa thì khai mốc bằng `--opt from=N` (repo khung: 183). Báo:
+`ADR000` không đọc được; `ADR001` thiếu đề mục. Đề mục cấp 2 hay 3, ngoài khối mã; một đề mục được gộp nhiều phần (`Bối cảnh và lựa
 chọn`)."""
 
 from __future__ import annotations
@@ -14,7 +14,6 @@ from . import CheckError, Finding, read_text
 HELP = "ADR mới thiếu đề mục bối cảnh, phương án đã xét, quyết định hoặc hệ quả"
 SUFFIXES = (".md",)
 OPTS = ("ignore", "from")
-FIRST = 183  # số ADR mới nhất khi luật này ra đời; dự án khác đặt `--opt from=`
 NAME_RE = re.compile(r"([0-9]{4})-.*\.md")
 FENCE_RE = re.compile(r"^(```|~~~).*?^\1", re.MULTILINE | re.DOTALL)
 HEADING_RE = re.compile(r"^###? +(.+)$", re.MULTILINE)
@@ -34,7 +33,7 @@ def _missing(text: str) -> list[str]:
 
 def check(files: list[Path], opts: dict[str, str]) -> list[Finding]:
     ignore = {code for code in opts.get("ignore", "").split(",") if code}
-    first = opts.get("from", str(FIRST))
+    first = opts.get("from", "1")
     if not first.isdecimal():
         raise CheckError(f"--opt from nhận số ADR, không phải {first!r}")
     found: list[Finding] = []
