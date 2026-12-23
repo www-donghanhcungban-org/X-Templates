@@ -21,10 +21,11 @@ enable_re='"tool_name"[[:space:]]*:[[:space:]]*"[^"]*enable'
 tool_key_re='"tool_name"[[:space:]]*:'
 after_first="${payload#*\"tool_name\"}"
 [[ $payload =~ $disable_re ]] && ! [[ $payload =~ $enable_re ]] && ! [[ $after_first =~ $tool_key_re ]] && exit 0
-. "$(dirname "$0")/_lib.sh" || fence lib
+XG_LIB=""
+. "$(dirname "$0")/_lib.sh" && [ "$XG_LIB" = 2 ] || fence lib
 command -v python3 >/dev/null 2>&1 || fence python
 guard_fields mcp <<<"$payload" || fence guard
-[[ $XG_REASON == *"guard lỗi khi "* ]] && fence rules
+[ "$XG_FAILED" = true ] && fence rules
 # deny: luật chặn thẳng (bật auto-merge — ADR-0036) hoặc chính sách ADR-0018 đổi ask nguy hiểm (ngoại lệ cứng — ADR-0019)
 # thành chặn.
 [ "$XG_DECISION" = "deny" ] && pretool_decision deny "$XG_REASON"

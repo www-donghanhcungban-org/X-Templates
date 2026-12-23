@@ -19,9 +19,10 @@ xt_py() {
 # nguồn mỗi lần — thư mục agent ghi được không thể tin (header pyc checked-hash tính được từ nguồn công khai, phần
 # marshal không ai kiểm — AUD-SEC-074, review PR #182). Audit 2026-11-11 đo biên dịch 155–175 ms mỗi lệnh Bash
 # (AUD-PERF-031). Bộ nạp giống hệt
-# `PY_LOADER` của guard.py (test so).
+# `PY_LOADER` của guard.py (test so). `-X utf8` ở mọi python3 dưới đây: Python trước 3.15 trên Windows đọc stdin và in theo
+# bảng mã của máy, gặp chữ Việt thì ném lỗi trước khi luật nào chạy (ADR-0185).
 py_run() { # $1=đường dẫn .py (có main()) $2…=đối số
-  python3 -I -S -B -c 'import sys
+  python3 -X utf8 -I -S -B -c 'import sys
 p = sys.argv[1]
 d, _, f = p.rpartition("/")
 sys.path.insert(0, d or ".")
@@ -35,13 +36,13 @@ sys.exit(m.main())
 ' "$@"
 }
 
-# Chạy guard.py một lần, đặt XG_DECISION XG_REASON XG_COMMIT XG_NO_VERIFY XG_COMMIT_DIR XG_COMMIT_ALONE (định dạng `nul` của guard.py) — không
+# Chạy guard.py một lần, đặt XG_DECISION XG_REASON XG_COMMIT XG_NO_VERIFY XG_COMMIT_DIR XG_COMMIT_ALONE XG_FAILED (định dạng `nul` của guard.py) — không
 # sinh thêm tiến trình python để tách trường. Trả 1 khi guard.py không trả kết quả (lỗi cú pháp, bị kill, thiếu file).
 # Gọi bằng `guard_fields <mode> <<<"$payload"` (không qua ống: ống chạy hàm trong subshell, mất biến).
 # shellcheck disable=SC2034 # XG_* là kết quả cho hook đã source file này
 guard_fields() { # $1=bash|edit|mcp
   local ok=""
-  XG_DECISION="" XG_REASON="" XG_COMMIT="" XG_NO_VERIFY="" XG_COMMIT_DIR="" XG_COMMIT_ALONE=""
+  XG_DECISION="" XG_REASON="" XG_COMMIT="" XG_NO_VERIFY="" XG_COMMIT_DIR="" XG_COMMIT_ALONE="" XG_FAILED=""
   {
     IFS= read -r -d '' ok
     IFS= read -r -d '' XG_DECISION
@@ -50,13 +51,14 @@ guard_fields() { # $1=bash|edit|mcp
     IFS= read -r -d '' XG_NO_VERIFY
     IFS= read -r -d '' XG_COMMIT_DIR
     IFS= read -r -d '' XG_COMMIT_ALONE || true # guard cũ không có trường này: rỗng = không khẳng định (T-4013)
+    IFS= read -r -d '' XG_FAILED || true       # `true` = guard ném lỗi lúc xét (ADR-0185)
   } < <(CLAUDE_PROJECT_DIR="$XT_ROOT" py_run "$(dirname "$0")/guard.py" "$1" nul 2>/dev/null)
   [ "$ok" = ok ]
 }
 
 # Đọc một trường trong payload JSON (stdin của hook) bằng python3; rỗng nếu thiếu.
 json_field() { # $1=payload $2=đường dẫn dạng a.b.c
-  printf '%s' "$1" | python3 -I -S -c '
+  printf '%s' "$1" | python3 -X utf8 -I -S -c '
 import json, sys
 try:
     d = json.load(sys.stdin)
@@ -100,7 +102,7 @@ esac
 
 # In JSON quyết định PreToolUse (deny|ask|allow) kèm lý do, rồi exit 0.
 pretool_decision() { # $1=deny|ask $2=lý do
-  python3 -I -S -c '
+  python3 -X utf8 -I -S -c '
 import json, sys
 out = {"hookEventName": "PreToolUse", "permissionDecision": sys.argv[1], "permissionDecisionReason": sys.argv[2]}
 if sys.argv[3]:
@@ -133,14 +135,19 @@ fence_closed() { # $1=lý do
 
 # Cắt stdin tối đa $1 byte KHÔNG cắt giữa ký tự UTF-8 (head -c từng làm hỏng tiếng Việt — AUD-HAR-011).
 utf8_head() {
-  python3 -I -S -c 'import sys; sys.stdout.write(sys.stdin.buffer.read()[: int(sys.argv[1])].decode("utf-8", "ignore"))' "$1" 2>/dev/null
+  python3 -X utf8 -I -S -c 'import sys; sys.stdout.write(sys.stdin.buffer.read()[: int(sys.argv[1])].decode("utf-8", "ignore"))' "$1" 2>/dev/null
 }
 
 # In JSON additionalContext cho SessionStart/UserPromptSubmit.
 context_output() { # $1=hookEventName $2=nội dung
-  python3 -I -S -c '
+  python3 -X utf8 -I -S -c '
 import json, sys
 print(json.dumps({"hookSpecificOutput": {"hookEventName": sys.argv[1],
       "additionalContext": sys.argv[2]}}, ensure_ascii=False))
 ' "$1" "$2"
 }
+
+# Phải là dòng cuối: hook guard đòi đúng số này nên nhận ra tệp cụt và tệp cũ hơn hook (bản dự án tự sửa mà `install.py` giữ
+# lại). Thêm hay đổi hàm, biến mà hook guard dùng thì tăng số ở đây và ở các hook đó.
+# shellcheck disable=SC2034 # đọc ở hook đã source file này
+XG_LIB=2

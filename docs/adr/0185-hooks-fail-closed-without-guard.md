@@ -29,23 +29,33 @@ lời báo nào.
    `_lib.sh` hay `guard.py` không dùng được, hoặc khi guard ném lỗi lúc xét. Mức `strict` trước đây hỏi người; nay cũng chặn, vì có
    lệnh mà guard lành chặn thẳng ở `strict` và bash thuần không biết đó là lệnh nào.
 2. **Chỉ hai nhóm còn chạy**, và chỉ khi lệnh khớp trọn một dạng đã khai, không nháy, biến, ngoặc hay dấu nối lệnh:
-   - đọc: `git status|diff|log|show|rev-parse`, `git branch --show-current`, `ls`, `pwd`, `command -v`, `python3 --version`, `cat` tệp
-     hook của khung;
-   - khôi phục: `git checkout -- <tệp hook>`, `git restore <tệp hook>`, `python3 …/scripts/install.py`, sửa tệp hook của khung bằng Edit
+   - đọc: `git status|diff|log|show|rev-parse`, `git branch --show-current`, `ls`, `pwd`, `command -v`, `python3 --version`;
+   - khôi phục: `git checkout -- <các tệp hook>`, `git restore <các tệp hook>`, `python3 …/scripts/install.py`, sửa tệp hook của khung bằng Edit
      hoặc Write, tắt auto-merge. Hai việc cuối ở mức `strict` thì hỏi người, như guard lành.
 
-   Lệnh gửi qua tool MCP chỉ được xét như trên khi `command` là tham số duy nhất.
+   Lệnh gửi qua tool MCP chỉ được xét như trên khi `command` là tham số duy nhất và payload chỉ có một khoá `tool_input`: đối số lồng
+   giả được cả một lời gọi vô hại.
 
-   `cat` tệp thường không có trong danh sách: bash thuần không biết đường nào là bí mật sau symlink hay thư mục làm việc. Agent dùng tool
+   `cat` không có trong danh sách, kể cả với tệp hook: bash thuần không biết đường nào là bí mật sau symlink hay thư mục làm việc. Agent dùng tool
    Read hoặc Grep, hai tool này không đi qua hook.
-3. **Luôn có lời báo tới được agent**: lý do chặn, hoặc `additionalContext` khi cho qua. Lời báo nêu chỗ hỏng và cách sửa.
+3. **Luôn có lời báo tới được agent**: lý do chặn, hoặc `additionalContext` khi cho qua. Lời báo nêu chỗ hỏng và cách sửa;
+   không chắc tệp nào trong hai tệp hỏng thì nêu cả hai. `install.py` chỉ chép lại tệp vắng, nên tệp hỏng phải thêm `--force-harness`.
    `session-start.sh` báo ngay đầu phiên khi thiếu `python3`.
 4. **`python3` hỏng đúng lúc in quyết định** thì hook thoát 2 thay vì thoát 0 với stdout rỗng.
 5. **Giá trị lạ của biến chính sách** theo mức chặt nhất của chính biến đó: `XT_GUARD_POLICY` thành `strict`, `XT_GUARD_PHASE` thành `harden`.
-   Lời báo nêu tên biến và giá trị nhận. `default` là cách viết rõ của mức mặc định. `xt.py guard-check` và `xt_adapter.py` đọc như hook.
-6. **Tệp nạp cạnh guard** (`mcp_local.py`, `pwsh_plain.py`) hỏng thì vẫn chặt hơn như ADR-0184, nay lời báo nêu tên tệp.
+   Lời báo nêu tên biến và giá trị nhận. `default` là cách viết rõ của mức mặc định. `xt.py guard-check` và `xt_adapter.py` đọc như hook
+   (cùng hàm `settle_policy`). Guard ném lỗi lúc xét thì `guard-check` chặn mọi lệnh.
+6. **Tệp nạp cạnh guard** (`mcp_local.py`, `pwsh_plain.py`) hỏng thì vẫn chặt hơn như ADR-0184, nay lời báo nêu tên tệp. `pwsh_plain.py`
+   cụt mà vẫn nạp được thì trả `None`; guard dùng lệnh nguyên văn thay vì xét chữ `None`.
 7. **Host khác Claude Code:** `xt_adapter.py` chặn khi settings của dự án gọi hook guard mà `guard.py` không có, và khi guard ném lỗi, trừ
-   cùng các dạng ở điểm 2.
+   lệnh Bash chỉ đọc và khôi phục như điểm 2 (lần sửa tệp thì vẫn chặn). Guard tự thoát (`SystemExit`) cũng là lỗi.
+   Guard không nạp được thì chỉ còn lệnh khôi phục chạy.
+8. **Không đọc được payload cũng là không xét được.** Python trước 3.15 trên Windows đọc stdin theo bảng mã ANSI, nên một chữ như `ề`
+   trong lệnh từng làm guard bỏ qua cả lời gọi. Nay `_lib.sh` chạy Python với `-X utf8`, guard và adapter đọc UTF-8. Payload vẫn không đọc
+   được (JSON lồng quá sâu, bị cắt) mà có khoá `tool…` thì chuyển cho `fence.sh`; stdin rác vẫn bỏ qua (`LOOP-HARNESS-018`).
+9. **Hook nhận ra `_lib.sh` cụt hoặc cũ hơn mình** bằng một số ở dòng cuối (`XG_LIB`). Bộ cài giữ `_lib.sh` mà dự án đã sửa, nên hook mới
+   gặp thư viện cũ là chuyện sẽ xảy ra khi nâng bản. Đổi hàm mà hook guard dùng thì tăng số này.
+10. **Guard báo lỗi bằng cờ `failed`**, không dò chữ trong lý do: lý do trích lệnh của agent, mà lệnh có thể chứa đúng chữ đó.
 
 ## Phương án đã loại
 
@@ -63,11 +73,12 @@ lời báo nào.
   và 562 ms. Ngoại lệ: lệnh PowerShell bị chặn thì kiểm thêm `pwsh_plain.py`.
 - `gh pr view`, `echo` và lệnh test bị chặn khi hàng rào hỏng, kể cả khi vô hại.
 
-**Giới hạn:** cả `_lib.sh` lẫn `fence.sh` cùng mất thì mọi lời gọi bị chặn và người phải khôi phục. Host khác gọi thẳng
+**Giới hạn:** `guard.py` bị treo thì hook chờ tới hạn giờ của nó rồi mới chặn, kể cả lệnh khôi phục.
+Cả `_lib.sh` lẫn `fence.sh` cùng mất thì mọi lời gọi bị chặn và người phải khôi phục. Host khác gọi thẳng
 `python3 … xt_adapter.py`, nên máy không có `python3` thì kết quả theo cách host xử lý hook lỗi; phần lớn cho qua. Tool đọc tệp không đi qua hook.
 Tệp guard bị sửa thành bản chạy được mà không chặn gì thì hook không nhận ra; `doctor` thử guard bằng lệnh mẫu (`LOOP-HARNESS-025`).
 
-**Kiểm:** `python3 -m unittest tests.test_hook_failure_modes`: 12 cách hỏng × mọi lời gọi trong bảng × 2 chính sách, so với quyết định của
+**Kiểm:** `python3 -m unittest tests.test_hook_failure_modes`: 16 cách hỏng × mọi lời gọi trong bảng × 2 chính sách, so với quyết định của
 hook lành.
 
 **Đường lùi:** revert commit; `fence.sh` không còn ai nạp.

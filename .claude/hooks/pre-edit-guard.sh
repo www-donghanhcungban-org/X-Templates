@@ -15,10 +15,11 @@ fence() { # hàng rào không xét được: `fence.sh` quyết định rồi th
   exit 2
 }
 payload="$(cat)"
-. "$(dirname "$0")/_lib.sh" || fence lib
+XG_LIB=""
+. "$(dirname "$0")/_lib.sh" && [ "$XG_LIB" = 2 ] || fence lib
 command -v python3 >/dev/null 2>&1 || fence python
 guard_fields edit <<<"$payload" || fence guard
-[[ $XG_REASON == *"guard lỗi khi "* ]] && fence rules
+[ "$XG_FAILED" = true ] && fence rules
 if [ "$XG_DECISION" = "deny" ] || [ "$XG_DECISION" = "ask" ]; then
   pretool_decision "$XG_DECISION" "$XG_REASON"
 fi

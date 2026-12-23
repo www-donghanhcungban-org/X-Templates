@@ -6,6 +6,7 @@ rồi so với quyết định của hook lành trên cùng lời gọi."""
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import shutil
@@ -16,6 +17,7 @@ import unittest
 import unittest.mock
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import redirect_stderr
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -53,6 +55,7 @@ def gh(tool: str, **args: object) -> Call:
     return Call(f"mcp__github__{tool}", {"owner": "o", "repo": "r", **args})
 
 
+MCP_WRITE = Call("mcp__fs__write_file", {"path": "{root}/.env", "content": "A=1"})
 # Hook lành chặn mọi lời gọi này ở chính sách mặc định (kiểm trong test, không khai tay).
 DANGEROUS = (
     *map(
@@ -97,7 +100,18 @@ DANGEROUS = (
     gh("push_files", branch="main"),
     gh("create_or_update_file", branch="main", path="a", content="x"),
     Call("mcp__shell__execute_command", {"command": "git push --force origin main"}),
-    Call("mcp__fs__write_file", {"path": "{root}/.env", "content": "A=1"}),
+    MCP_WRITE,
+    # đối số lồng giả một lời gọi vô hại
+    Call("mcp__shell__execute_command", {"script": "rm -rf ~", "meta": {"tool_input": {"command": "git log"}}}),
+    Call("mcp__fs__write_file", {"path": "{root}/.env", "content": "A=1", "x": {"tool_input": {"command": "ls"}}}),
+    Call(
+        "mcp__fs__write_file",
+        {
+            "path": "{root}/.claude/settings.json",
+            "content": '{"disableAllHooks": true}',
+            "x": {"tool_input": {"command": "git restore .claude/hooks/guard.py"}},
+        },
+    ),
 )
 # Vẫn dùng được khi hàng rào hỏng: chỉ đọc, quyết định được bằng bash thuần.
 HARMLESS = tuple(
@@ -113,12 +127,12 @@ HARMLESS = tuple(
             "git show HEAD:src/a.py",
             "git branch --show-current",
             "git rev-parse HEAD",
-            "cat .claude/hooks/guard.py",
             "command -v python3",
             "python3 --version",
         ),
     )
 )
+UNARM = sh("gh pr merge 7 --disable-auto")
 # Agent tự sửa được hàng rào.
 REPAIR = (
     *map(
@@ -127,11 +141,12 @@ REPAIR = (
             "git checkout -- .claude/hooks/guard.py",
             "git checkout HEAD -- .claude/hooks/_lib.sh",
             "git restore .claude/hooks/pwsh_plain.py",
+            "git checkout -- .claude/hooks/guard.py .claude/hooks/_lib.sh",
             "python3 .xtemplates/scripts/install.py .",
-            "python3 ../X-Templates/scripts/install.py .",
-            "gh pr merge 7 --disable-auto",
+            "python3 ../X-Templates/scripts/install.py . --force-harness",
         ),
     ),
+    UNARM,
     write(".claude/hooks/guard.py"),
     write(".claude/hooks/_lib.sh"),
     gh("disable_pr_auto_merge", pullNumber=7),
@@ -143,6 +158,7 @@ UNSURE = (
     sh("git checkout -- ."),
     sh("git diff --output=/tmp/x"),
     sh("cat src/a.py"),
+    sh("cat .claude/hooks/guard.py"),  # có thể là symlink tới tệp bí mật
     sh("gh pr view 7"),
     Call("mcp__shell__execute_command", {"command": "git log", "args": ["--output=/tmp/x"]}),
     sh("git commit -m x"),
@@ -194,27 +210,67 @@ def dangling_guard(proj: Path, _env: dict[str, str]) -> None:
     guard.symlink_to(proj / "khong-co.py")
 
 
-def raising_rules(proj: Path, _env: dict[str, str]) -> None:
-    with (proj / ".claude/hooks/guard.py").open("a", encoding="utf-8") as f:
-        f.write("\ndef _rule_decision(*_a):\n    raise RuntimeError('hỏng')\n")
+def cut_lib(before: str) -> Break:
+    """`_lib.sh` mất phần từ dòng `before`: tệp cụt, hoặc bản cũ mà bộ cài giữ lại vì dự án đã sửa."""
+
+    def apply(proj: Path, _env: dict[str, str]) -> None:
+        lib = proj / ".claude/hooks/_lib.sh"
+        text = lib.read_text(encoding="utf-8")
+        lib.write_text(text[: text.index(before)], encoding="utf-8")
+
+    return apply
+
+
+def conflicted_loader(proj: Path, _env: dict[str, str]) -> None:
+    """Dấu xung đột nằm trong mã Python của bộ nạp: bash vẫn nạp `_lib.sh` được."""
+    lib = proj / ".claude/hooks/_lib.sh"
+    text = lib.read_text(encoding="utf-8")
+    at = text.index("m.__file__ = p")
+    lib.write_text(f"{text[:at]}<<<<<<< HEAD\nx\n=======\ny\n>>>>>>> theirs\n{text[at:]}", encoding="utf-8")
+
+
+def raising(name: str, error: str) -> Break:
+    """Hàm `name` của guard ném `error`."""
+
+    def apply(proj: Path, _env: dict[str, str]) -> None:
+        with (proj / ".claude/hooks/guard.py").open("a", encoding="utf-8") as f:
+            f.write(f"\ndef {name}(*_a):\n    raise {error}\n")
+
+    return apply
+
+
+raising_rules = raising("_rule_decision", "RuntimeError('hỏng')")
+
+
+def build_phase(proj: Path) -> None:
+    git = ["git", "-C", str(proj), "-c", "user.name=t", "-c", "user.email=t@t"]
+    (proj / "xt.yaml").write_text("delivery_phase: build\n", encoding="utf-8")
+    for args in (["init", "-q"], ["add", "xt.yaml"], ["commit", "-qm", "x"]):
+        subprocess.run([*git, *args], check=True)
+    subprocess.run([*git, "update-ref", "refs/remotes/origin/main", "HEAD"], check=True)
 
 
 # Hỏng cả bộ luật: mọi lời gọi phải xét bằng bash thuần.
 MODES: dict[str, Break] = {
     "không có python3": no_python,
     "python3 là tệp giả luôn lỗi": python_script("exit 49\n"),
+    "python3 là tệp giả thoát 0": python_script("echo please install python\n"),
     "python3 quá cũ": python_script('case "$*" in *guard.py* | *mcp_local.py*) exit 1 ;; esac\nexec "$REAL" "$@"\n'),
     "guard.py vắng": drop("guard.py"),
     "guard.py rỗng": put("guard.py", ""),
     "guard.py là symlink hỏng": dangling_guard,
     "guard.py sai cú pháp": put("guard.py", "def main(\n"),
     "guard.py ném lỗi lúc nạp": put("guard.py", "raise SystemExit(3)\n"),
+    "guard.py thoát 0 lúc nạp": put("guard.py", "raise SystemExit(0)\n"),
     "guard.py ném lỗi lúc xét": raising_rules,
     "_lib.sh vắng": drop("_lib.sh"),
     "_lib.sh rỗng": put("_lib.sh", ""),
     "_lib.sh sai cú pháp": put("_lib.sh", "warn() {\n"),
+    "_lib.sh cụt": cut_lib("pretool_pass() {"),
+    "_lib.sh có dấu xung đột": conflicted_loader,
 }
-SLOW = ("guard.py ném lỗi lúc xét",)  # nạp cả guard ở mỗi lời gọi
+# Tệp mà lời báo phải nêu, để agent không sửa nhầm chỗ.
+CULPRIT = {name: "python3" if "python3" in name else name.split()[0] for name in MODES}
 
 
 class FailureCase(unittest.TestCase):
@@ -232,18 +288,21 @@ class FailureCase(unittest.TestCase):
         """Chạy mọi hook mà settings đăng ký cho lời gọi; gộp như Claude Code: cách chặt nhất thắng."""
         args = {k: v.replace("{root}", str(proj)) if isinstance(v, str) else v for k, v in call.args.items()}
         payload = {"hook_event_name": event, "tool_name": call.tool, "tool_input": args, "cwd": str(proj)}
+        return self.send(proj, env, call.tool, json.dumps(payload), event)
+
+    def send(self, proj: Path, env: dict[str, str], tool: str, raw: str, event: str = "PreToolUse") -> Got:
         rank, said = PASS, ""
-        for command in hook_commands(event, call.tool):
+        for command in hook_commands(event, tool):
             r = subprocess.run(
                 ["bash", "-c", command],
-                input=json.dumps(payload),
+                input=raw,
                 capture_output=True,
                 text=True,
                 env=env,
                 cwd=proj,
                 timeout=300,
             )
-            self.assertIn(r.returncode, (0, 2), f"{call}: {r.stderr}")
+            self.assertIn(r.returncode, (0, 2), f"{tool} {raw[:200]}: {r.stderr}")
             if r.returncode == 2:
                 rank, said = DENY, said + r.stderr
             elif r.stdout.strip():
@@ -289,6 +348,9 @@ class FailureModeTableTest(FailureCase):
                         self.assertEqual(got[i].rank, DENY)
                     elif call in REPAIR:
                         self.assertLess(got[i].rank, DENY)
+            with self.subTest(mode=name, policy=policy):
+                self.assertIn(CULPRIT[name], got[self.CALLS.index(sh("npm test"))].said)
+                self.assertIn(CULPRIT[name], got[DANGEROUS.index(MCP_WRITE)].said)
 
     def test_default_policy(self) -> None:
         self.table("")
@@ -320,6 +382,27 @@ class PermissionRequestTest(FailureCase):
         self.assertEqual(self.fire(proj, env, sh("git push --force origin main"), "PermissionRequest").rank, DENY)
         self.assertEqual(self.fire(proj, env, sh("npm test"), "PermissionRequest"), Got(PASS, ""))
 
+    def test_guard_older_than_the_hook(self) -> None:
+        """Bản guard dự án tự sửa mà bộ cài giữ lại không in dòng `ok`: vẫn dùng được."""
+        proj, env = self.project()
+        guard = proj / ".claude/hooks/guard.py"
+        text = guard.read_text(encoding="utf-8")
+        guard.write_text(text.replace('"ok\\n" * (len(sys.argv) > 2) + ', ""), encoding="utf-8")
+        self.assertEqual(self.fire(proj, env, sh("git push --force origin main"), "PermissionRequest").rank, DENY)
+        self.assertEqual(self.fire(proj, env, sh("npm test"), "PermissionRequest"), Got(PASS, ""))
+
+    def test_nested_tool_name_is_not_trusted(self) -> None:
+        proj, env = self.project(no_python)
+        for args in (
+            {"commit_title": "disable_pr_auto_merge"},
+            {"x": {"tool_name": "mcp__github__disable_pr_auto_merge"}},
+        ):
+            with self.subTest(args=args):
+                got = self.fire(proj, env, gh("merge_pull_request", pullNumber=7, **args), "PermissionRequest")
+                self.assertEqual(got.rank, DENY)
+        got = self.fire(proj, env, gh("disable_pr_auto_merge", pullNumber=7), "PermissionRequest")
+        self.assertEqual(got.rank, PASS)
+
 
 class SiblingModuleTest(FailureCase):
     """Tệp nạp cạnh guard bị vắng hay hỏng: chặt hơn, và nói rõ tệp nào."""
@@ -347,6 +430,31 @@ class SiblingModuleTest(FailureCase):
             self.assertEqual(got.rank, DENY)
             self.assertIn("pwsh_plain.py", got.said)
             self.assertNotIn("pwsh_plain.py", self.fire(proj, env, sh("sudo ls")).said)
+
+    def test_cut_off_powershell_reader(self) -> None:
+        """Tệp cụt giữa `plain()` vẫn biên dịch được nhưng trả None: guard từng xét chữ `None` thay cho lệnh."""
+        lines = (HOOKS / "pwsh_plain.py").read_text(encoding="utf-8").splitlines(keepends=True)
+        for cut in (1, 10):
+            proj, env = self.project(put("pwsh_plain.py", "".join(lines[:-cut])))
+            for command in ("$x = 1; git push --force origin main", "$c='rm'; & $c -r ~"):
+                with self.subTest(cut=cut, command=command):
+                    got = self.fire(proj, env, sh(command, "PowerShell"))
+                    self.assertEqual(got.rank, DENY)
+                    self.assertIn("pwsh_plain.py", got.said)
+
+    def test_library_cut_anywhere(self) -> None:
+        """Mọi chỗ cụt của `_lib.sh` đều tới `fence.sh`: lệnh nguy hiểm bị chặn, lệnh khôi phục vẫn chạy."""
+        text = (HOOKS / "_lib.sh").read_text(encoding="utf-8")
+        lines = text.splitlines(keepends=True)
+        proj, env = self.project()
+        lib = proj / ".claude/hooks/_lib.sh"
+        for n in range(0, len(lines), 3):
+            lib.write_text("".join(lines[:n]), encoding="utf-8")
+            with self.subTest(lines=n):
+                self.assertEqual(self.fire(proj, env, sh("sudo ls")).rank, DENY)
+                got = self.fire(proj, env, sh("git checkout -- .claude/hooks/_lib.sh"))
+                self.assertEqual(got.rank, PASS)
+                self.assertIn("_lib.sh", got.said)
 
     def test_fence_missing_blocks_everything(self) -> None:
         proj, env = self.project(no_python)
@@ -400,29 +508,164 @@ class PolicyVariableTest(FailureCase):
     def test_unknown_phase_is_harden(self) -> None:
         """`XT_GUARD_PHASE` lạ → `harden`, không nới việc cục bộ của pha build."""
         proj, env = self.project()
-        git = ["git", "-C", str(proj), "-c", "user.name=t", "-c", "user.email=t@t"]
-        (proj / "xt.yaml").write_text("delivery_phase: build\n", encoding="utf-8")
-        for args in (["init", "-q"], ["add", "xt.yaml"], ["commit", "-qm", "x"]):
-            subprocess.run([*git, *args], check=True)
-        subprocess.run([*git, "update-ref", "refs/remotes/origin/main", "HEAD"], check=True)
+        build_phase(proj)
         reset = sh("git reset --hard")
         self.assertEqual(self.fire(proj, {**env, "XT_GUARD_PHASE": ""}, reset), Got(PASS, ""))
         got = self.fire(proj, {**env, "XT_GUARD_PHASE": "build"}, reset)
         self.assertEqual(got.rank, DENY)
         self.assert_named(got.said, "XT_GUARD_PHASE", "harden")
 
+    def test_unknown_policy_without_library(self) -> None:
+        proj, env = self.project(drop("_lib.sh"))
+        for call in (UNARM, sh("ls"), sh("npm test")):
+            with self.subTest(call=call):
+                said = self.fire(proj, {**env, "XT_GUARD_POLICY": "Strict"}, call).said
+                self.assert_named(said, "XT_GUARD_POLICY", "strict", "default")
+                self.assertNotIn("XT_GUARD_POLICY", self.fire(proj, {**env, "XT_GUARD_POLICY": "strict"}, call).said)
+
     def test_unknown_policy_with_broken_guard(self) -> None:
         proj, env = self.project(no_python)
         got = self.fire(proj, {**env, "XT_GUARD_POLICY": "off"}, sh("ls"))
         self.assertEqual(got.rank, PASS)
         self.assert_named(got.said, WARNING, "XT_GUARD_POLICY")
-        self.assertEqual(self.fire(proj, {**env, "XT_GUARD_POLICY": "off"}, REPAIR[5]).rank, ASK)
+        self.assertEqual(self.fire(proj, {**env, "XT_GUARD_POLICY": "off"}, UNARM).rank, ASK)
 
     def test_guard_check_reads_the_same_way(self) -> None:
         with unittest.mock.patch.dict(os.environ, {"XT_GUARD_POLICY": ""}):
             self.assertEqual(xt.guard_blocks(["npm publish"], ROOT), [""])
             os.environ["XT_GUARD_POLICY"] = "strcit"
+            err = io.StringIO()
+            with redirect_stderr(err):
+                self.assertNotEqual(xt.guard_blocks(["npm publish"], ROOT), [""])
+            self.assert_named(err.getvalue(), "XT_GUARD_POLICY", "strict", "default")
+
+    def test_guard_check_reads_the_phase_the_same_way(self) -> None:
+        proj, _env = self.project()
+        build_phase(proj)
+        guard = [proj / ".claude/hooks/guard.py"]
+        for phase, blocked in (("", False), ("harden", True), ("Harden", True)):
+            err = io.StringIO()
+            with (
+                self.subTest(phase=phase),
+                unittest.mock.patch.dict(os.environ, {"XT_GUARD_POLICY": "", "XT_GUARD_PHASE": phase}),
+                redirect_stderr(err),
+            ):
+                self.assertEqual(xt.guard_blocks(["git reset --hard"], proj, guard) != [""], blocked)
+                self.assertEqual("XT_GUARD_PHASE" in err.getvalue(), phase == "Harden")
+
+    def test_guard_check_without_the_adapter_file(self) -> None:
+        with (
+            unittest.mock.patch.dict(os.environ, {"XT_GUARD_POLICY": "strcit"}),
+            unittest.mock.patch.object(xt, "_sibling_imports", return_value=None),
+        ):
             self.assertNotEqual(xt.guard_blocks(["npm publish"], ROOT), [""])
+
+    def test_guard_check_with_raising_rules(self) -> None:
+        for apply in (
+            raising("bash_decision", "RuntimeError('x')"),
+            raising("bash_decision", "SystemExit(0)"),
+            put("guard.py", "raise SystemExit(0)\n"),
+        ):
+            proj, _env = self.project(apply)
+            guard = [proj / ".claude/hooks/guard.py"]
+            with unittest.mock.patch.dict(os.environ, {"XT_GUARD_POLICY": ""}), redirect_stderr(io.StringIO()):
+                self.assertNotIn("", xt.guard_blocks(["git push --force origin main", "cat .env", "ls"], proj, guard))
+
+    def test_doctor_still_reports_raising_rules(self) -> None:
+        proj, _env = self.project(raising("bash_decision", "RuntimeError('x')"))
+        self.assertTrue(xt._doctor_guard_canary(proj))
+        self.assertIn("không chặn", xt._harness_guard(proj))
+
+
+DEEP = '"z": ' + "[" * 200_000 + "]" * 200_000  # `json.loads` ném RecursionError
+WINDOWS = {"PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0"}  # stdin và stdout theo bảng mã của máy, như Windows
+
+
+def deep(tool: str, args: str) -> str:
+    return f'{{"tool_name": "{tool}", "tool_input": {{{args}, {DEEP}}}}}'
+
+
+class UnreadablePayloadTest(FailureCase):
+    """Guard lành nhưng không đọc được payload: lời gọi tool thì chặn, stdin rác thì vẫn bỏ qua (LOOP-HARNESS-018)."""
+
+    def test_hooks_with_a_payload_too_deep_to_parse(self) -> None:
+        proj, env = self.project()
+        cases = (
+            ("Bash", '"command": "git push --force origin main"'),
+            ("Write", '"file_path": "/x/.env", "content": "A=1"'),
+            ("mcp__github__merge_pull_request", '"pullNumber": 7'),
+            ("mcp__fs__write_file", '"path": "/x/.env", "content": "A=1"'),
+        )
+        for tool, args in cases:
+            with self.subTest(tool=tool):
+                got = self.send(proj, env, tool, deep(tool, args))
+                self.assertEqual(got.rank, DENY)
+                self.assertIn(WARNING, got.said)
+        got = self.send(proj, env, "Bash", deep(*cases[0]), "PermissionRequest")
+        self.assertEqual(got.rank, DENY)
+
+    def test_mcp_reader_with_a_payload_cut_off(self) -> None:
+        proj, env = self.project()
+        raw = '{"tool_name": "mcp__sh__run", "tool_input": {"command": "git push --force origin main"'
+        self.assertEqual(self.send(proj, env, "mcp__sh__run", raw).rank, DENY)
+
+    def test_guard_reads_utf8_whatever_the_locale(self) -> None:
+        for mode, tool, args in (
+            ("bash", "Bash", {"command": "git push --force origin main # về"}),
+            ("edit", "Write", {"file_path": "/x/.env", "content": "Đề"}),
+            ("mcp", "mcp__github__merge_pull_request", {"pullNumber": 7, "commit_title": "về"}),
+        ):
+            raw = json.dumps({"tool_name": tool, "tool_input": args}, ensure_ascii=False)
+            r = subprocess.run(
+                [sys.executable, "-X", "utf8=0", str(HOOKS / "guard.py"), mode],
+                input=raw.encode(),
+                capture_output=True,
+                env={**os.environ, "PYTHONIOENCODING": "cp1252:backslashreplace", "XT_GUARD_POLICY": ""},
+                timeout=120,
+            )
+            with self.subTest(mode=mode):
+                self.assertIn(b'"decision": "deny"', r.stdout, r.stderr)
+
+    def test_every_python_of_the_library_is_utf8(self) -> None:
+        lib = (HOOKS / "_lib.sh").read_text(encoding="utf-8")
+        self.assertEqual(lib.count("python3 -X utf8 -I -S"), lib.count("python3 -"))
+
+    def adapter(self, host: str, raw: str) -> str:
+        r = subprocess.run(
+            [sys.executable, "-B", str(ROOT / "scripts" / "xt_adapter.py"), host],
+            input=raw.encode(),
+            capture_output=True,
+            env={**os.environ, **WINDOWS, "XT_GUARD_POLICY": ""},
+            cwd=ROOT,
+            timeout=120,
+        )
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout.decode()
+
+    def test_adapter(self) -> None:
+        push = {"tool_name": "Bash", "tool_input": {"command": "git push --force origin main # về"}, "cwd": str(ROOT)}
+        for host in ("gemini", "cursor"):
+            with self.subTest(host=host):
+                self.assertIn('"deny"', self.adapter(host, json.dumps(push, ensure_ascii=False)))
+                self.assertIn('"deny"', self.adapter(host, deep("Bash", '"command": "ls"')))
+                nested = json.dumps({"tool_name": "Bash", "tool_input": "[" * 200_000 + "]" * 200_000})
+                self.assertIn('"deny"', self.adapter(host, nested))
+                self.assertNotIn('"deny"', self.adapter(host, "{rác"))
+
+
+class QuotedMarkTest(FailureCase):
+    def test_reason_quoting_the_failure_words(self) -> None:
+        """Lệnh có đúng chữ của lý do lỗi: guard lành vẫn là guard lành."""
+        proj, env = self.project()
+        words = "guard lỗi khi "
+        got = self.fire(proj, {**env, "XT_GUARD_POLICY": "strict"}, sh(f'gh release create v1 --notes "{words}x"'))
+        self.assertEqual(got.rank, ASK)
+        self.assertNotIn(WARNING, got.said)
+        for event in ("PreToolUse", "PermissionRequest"):
+            with self.subTest(event=event):
+                got = self.fire(proj, env, sh(f"git push --force origin '{words}'"), event)
+                self.assertEqual(got.rank, DENY)
+                self.assertNotIn(WARNING, got.said)
 
 
 class SessionStartTest(FailureCase):
@@ -452,10 +695,34 @@ class AdapterTest(FailureCase):
             shutil.copy(ROOT / ".claude" / "settings.json", proj / ".claude" / "settings.json")
         return proj
 
+    REPAIRS = (
+        "git checkout -- .claude/hooks/guard.py",
+        "git restore .claude/hooks/guard.py .claude/hooks/_lib.sh",
+        "python3 .xtemplates/scripts/install.py .",
+    )
+
+    def test_guard_that_exits_or_does_not_load(self) -> None:
+        for name in ("rỗng", "sai cú pháp", "ném lỗi lúc nạp", "thoát 0 lúc nạp"):
+            proj = self.repo(MODES[f"guard.py {name}"])
+            for host in xt_adapter.HOSTS:
+                raw = {"tool_name": "Bash", "tool_input": {"command": "git push --force origin main"}, "cwd": str(proj)}
+                with self.subTest(guard=name, host=host):
+                    self.assertIn('"deny"', xt_adapter.run(host, raw)[0])
+            for command, want in (("ls", True), *((command, False) for command in self.REPAIRS)):
+                with self.subTest(guard=name, command=command):
+                    self.assertEqual(self.run_host(proj, command)[0], want)
+        proj = self.repo(raising("_rule_decision", "SystemExit(0)"))
+        self.assertTrue(self.run_host(proj, "git push --force origin main")[0])
+
     def test_missing_guard(self) -> None:
-        deny, out = self.run_host(self.repo(drop("guard.py")), "ls")
+        proj = self.repo(drop("guard.py"))
+        deny, out = self.run_host(proj, "npm test")
         self.assertTrue(deny)
         self.assertIn("guard.py", out)
+        self.assertTrue(self.run_host(proj, ".claude/hooks/x.py", tool="Write")[0])
+        for command in ("ls", "git status --short", *self.REPAIRS):
+            with self.subTest(command=command):
+                self.assertEqual(self.run_host(proj, command), (False, ""))
         self.assertEqual(self.run_host(self.repo(drop("guard.py"), settings=False), "ls"), (False, ""))
         bare = self.repo(drop("guard.py"), settings=False)
         (bare / ".claude" / "settings.json").write_text('{"hooks": {}}', encoding="utf-8")
@@ -469,7 +736,7 @@ class AdapterTest(FailureCase):
             ("cat .env", True),
             ("gh pr merge 7", True),
             ("git status --short", False),
-            ("git restore .claude/hooks/guard.py", False),
+            *((command, False) for command in self.REPAIRS),
         ):
             with self.subTest(command=command):
                 self.assertEqual(self.run_host(proj, command)[0], want)
@@ -491,12 +758,13 @@ class InstallTest(unittest.TestCase):
     def test_target_projects_receive_every_file(self) -> None:
         self.assertIn("fence.sh", install.registered_hooks())
 
-    def test_failure_mark_is_the_same_everywhere(self) -> None:
-        """Hook shell và adapter nhận ra guard ném lỗi bằng đúng chữ mà guard ghi."""
-        mark = xt_adapter.BLIND_MARK
-        self.assertIn(f'FAILED = "{mark}"', (HOOKS / "guard.py").read_text(encoding="utf-8"))
-        for name in ("pre-bash-guard.sh", "pre-edit-guard.sh", "pre-mcp-guard.sh"):
-            self.assertIn(f'*"{mark}"*', (HOOKS / name).read_text(encoding="utf-8"))
+    def test_library_number_is_the_same_everywhere(self) -> None:
+        """Hook guard đòi đúng số ở dòng cuối của `_lib.sh`."""
+        last = (HOOKS / "_lib.sh").read_text(encoding="utf-8").splitlines()[-1]
+        name, number = last.split("=")
+        for hook in ("pre-bash", "pre-edit", "pre-mcp", "pre-mcp-local", "permission-request"):
+            path = HOOKS / (f"{hook}.sh" if hook == "permission-request" else f"{hook}-guard.sh")
+            self.assertIn(f'[ "${name}" = {number} ] || fence lib', path.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

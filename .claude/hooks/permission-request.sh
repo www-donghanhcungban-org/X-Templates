@@ -10,8 +10,16 @@ fence() { # hàng rào không xét được: `fence.sh` quyết định rồi th
   exit 2
 }
 payload="$(cat)"
-. "$(dirname "$0")/_lib.sh" || fence lib
+XG_LIB=""
+. "$(dirname "$0")/_lib.sh" && [ "$XG_LIB" = 2 ] || fence lib
 command -v python3 >/dev/null 2>&1 || fence python
-out="$(CLAUDE_PROJECT_DIR="$XT_ROOT" py_run "$(dirname "$0")/guard.py" permission <<<"$payload" 2>/dev/null)" || fence guard
+out="$(CLAUDE_PROJECT_DIR="$XT_ROOT" py_run "$(dirname "$0")/guard.py" permission ok <<<"$payload" 2>/dev/null)"
+case "$?" in 0) ;; 3) fence rules ;; *) fence guard ;; esac
+# Dòng đầu `ok` = guard đã xét. Không có: python3 giả, guard thoát sớm, hoặc guard cũ hơn hook này (hỏi lại bằng `nul`).
+case "$out" in
+ok) exit 0 ;;
+ok$'\n'*) out="${out#*$'\n'}" ;;
+*) guard_fields bash <<<'{}' || fence guard ;;
+esac
 [ -z "$out" ] || printf '%s\n' "$out"
 exit 0

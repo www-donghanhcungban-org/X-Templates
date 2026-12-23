@@ -12,23 +12,24 @@ fence() { # hàng rào không xét được: `fence.sh` quyết định rồi th
   exit 2
 }
 payload="$(cat)"
-. "$(dirname "$0")/_lib.sh" || fence lib
+XG_LIB=""
+. "$(dirname "$0")/_lib.sh" && [ "$XG_LIB" = 2 ] || fence lib
 command -v python3 >/dev/null 2>&1 || fence python
 # Không xét trạng thái git của guard.py: agent tự đổi được (D-199, D-200).
 g="$(dirname "$0")/guard.py"
 [ -f "$g" ] && [ -r "$g" ] && [ -s "$g" ] || fence guard
 guard_fields bash <<<"$payload" || fence guard
-# `main()` của guard bắt mọi lỗi lúc xét và trả lý do có chữ này: chưa đọc được lệnh thì không phải đã cho qua.
-[[ $XG_REASON == *"guard lỗi khi "* ]] && fence rules
+# `main()` của guard bắt mọi lỗi lúc xét và đặt cờ này: chưa đọc được lệnh thì không phải đã cho qua.
+[ "$XG_FAILED" = true ] && fence rules
 decision="$XG_DECISION"
 if [ "$decision" = "deny" ]; then
   # `pwsh_plain.py` vắng hay hỏng chỉ làm guard chặn nhiều hơn (ADR-0184): nói ra để không tưởng là luật.
   if [[ $payload =~ \"tool_name\"[[:space:]]*:[[:space:]]*\"[Pp]ower[Ss]hell\" ]]; then
-    python3 -I -S -B -c 'import sys
+    python3 -X utf8 -I -S -B -c 'import sys
 n = {"__name__": "pwsh_plain"}
 exec(compile(open(sys.argv[1], "rb").read(), "pwsh_plain", "exec"), n)
-n["plain"]' "${g%guard.py}pwsh_plain.py" 2>/dev/null ||
-      warn "⚠️ Hàng rào của khung thiếu .claude/hooks/pwsh_plain.py hoặc tệp đó hỏng nên lệnh PowerShell bị chặn nhiều hơn; khôi phục bằng git checkout -- .claude/hooks/pwsh_plain.py hoặc install.py."
+sys.exit(not isinstance(n["plain"]("$x = 1; $x"), str))' "${g%guard.py}pwsh_plain.py" 2>/dev/null ||
+      warn "⚠️ Hàng rào của khung thiếu .claude/hooks/pwsh_plain.py hoặc tệp đó hỏng nên lệnh PowerShell bị chặn nhiều hơn; khôi phục bằng git checkout -- .claude/hooks/pwsh_plain.py, hoặc install.py . --force-harness (ghi đè mọi tệp harness)."
   fi
   pretool_decision deny "$XG_REASON"
 fi

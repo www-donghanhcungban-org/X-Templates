@@ -23,7 +23,8 @@ fence() { # hàng rào không xét được: `fence.sh` quyết định rồi th
   echo "Hàng rào của khung hỏng và thiếu .claude/hooks/fence.sh nên lời gọi bị chặn — chạy lại install.py" >&2
   exit 2
 }
-. "$(dirname "$0")/_lib.sh" || fence lib
+XG_LIB=""
+. "$(dirname "$0")/_lib.sh" && [ "$XG_LIB" = 2 ] || fence lib
 command -v python3 >/dev/null 2>&1 || fence python
 
 done_reading="" note=""
@@ -47,8 +48,7 @@ while IFS= read -r -d '' kind && IFS= read -r -d '' item; do
   *) note="${out:-$note}" ;;
   esac
 done < <(py_run "$(dirname "$0")/mcp_local.py" <<<"$payload" 2>/dev/null)
-[ -n "$done_reading" ] ||
-  fence "không đọc được tham số của tool MCP vì .claude/hooks/mcp_local.py vắng hoặc hỏng; khôi phục bằng git checkout -- .claude/hooks/mcp_local.py hoặc install.py, hoặc dùng tool Bash, Edit" mcp
+[ -n "$done_reading" ] || fence reader mcp
 [ -n "$note" ] || pretool_pass
 printf '%s\n' "$note"
 exit 0

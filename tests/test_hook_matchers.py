@@ -816,6 +816,8 @@ class McpShapeTest(unittest.TestCase):
         for raw in (b"", b"[1]", b"kh\xc3\xb4ng", b"\xff", b'{"tool_name": 3}'):  # rác không phải lời gọi tool
             with self.subTest(raw=raw):
                 self.assertEqual(self.main(raw)[0], "end")
+        with self.assertRaises(ValueError):  # lời gọi tool bị cắt: không in `end` thì hook chặn (ADR-0185)
+            self.main(b'{"tool_name": "mcp__x__run", "tool_input": {"command": "ls"')
 
     def test_shell_filter_is_superset_of_reader(self) -> None:
         """Khoá nào bộ đọc hiểu thì bộ lọc của shell phải cho đi tiếp; lệch là lọt lặng lẽ."""

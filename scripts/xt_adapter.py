@@ -11,6 +11,7 @@ khôi phục hàng rào (`BLIND_OK`, ADR-0185). `XT_GUARD_POLICY` có giá trị
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import re
@@ -58,10 +59,10 @@ LOCAL_REF = re.compile(r"local:(?=[/~])")
 GIT_FILE = re.compile(r"gitdir: *(.+)")
 GIT_HEAD = re.compile(r"ref:\s*refs/|[0-9a-f]{40}")
 # Guard ném lỗi lúc xét: chỉ dạng này còn chạy, cùng ý với `FENCE_READ_RE`/`FENCE_REPAIR_RE` của `fence.sh`.
-BLIND_MARK = "guard lỗi khi "  # `FAILED` của guard
 BLIND_OK = re.compile(
     r"(?!.*--out)(?:git (?:status|diff|log|show)|ls)(?: [\w./=,@+^~%-]+)*"
-    r"|git (?:checkout(?: HEAD)? --|restore) (?:\./)?\.claude/hooks/[\w-]+\.(?:py|sh)",
+    r"|(?P<repair>git (?:checkout(?: HEAD)? --|restore)(?: (?:\./)?\.claude/hooks/[\w-]+\.(?:py|sh))+"
+    r"|python3 (?:[\w./~][\w./=,@+^~%-]*/)?scripts/install\.py(?: [\w./=,@+^~%-]+)*)",
     re.A,
 )
 # Biến chính sách → giá trị nhận, giá trị cuối là mức chặt nhất (dùng khi gõ sai, như `_lib.sh`).
@@ -362,6 +363,13 @@ def _no_verify_why(out: Dict[str, Any]) -> str:
     return ""
 
 
+def _blind_ok(core: Core, repair: bool = False) -> bool:
+    """Lời gọi vẫn chạy khi hàng rào hỏng: lệnh chỉ đọc hoặc lệnh khôi phục, khớp trọn `BLIND_OK` (ADR-0185); `repair`:
+    chỉ lệnh khôi phục."""
+    hit = BLIND_OK.fullmatch(str(core.get("command") or "")) if core["tool"] == "bash" else None
+    return hit is not None and (not repair or hit["repair"] is not None)
+
+
 def _decide(guard: types.ModuleType, cores: List[Core], due: float, session: str) -> Tuple[bool, str, str]:
     """(chặn?, mã, lý do) — chặn ngay ở payload đầu tiên bị deny."""
     for core in cores:
@@ -378,9 +386,8 @@ def _decide(guard: types.ModuleType, cores: List[Core], due: float, session: str
             mode = "bash" if core["tool"] == "bash" else core["tool"]
             payload = {"tool_name": core.get("tool_name"), "tool_input": {"command": core.get("command")}}
             out = _policy(guard, guard._failure_decision(mode, payload, str(core.get("command") or "")))
-        if BLIND_MARK in str(out.get("reason")):
-            blind = not BLIND_OK.fullmatch(str(core.get("command") or ""))
-            out = {**out, "decision": "deny" if blind else ""}
+        if out.get("failed"):
+            out = {**out, "decision": "" if _blind_ok(core) else "deny"}
         why = "" if out.get("decision") == "deny" else _no_verify_why(out)
         if why:
             out = {**out, "decision": "deny", "code": "NO_VERIFY", "reason": why}
@@ -414,29 +421,38 @@ def render(host: str, deny: bool, reason: str) -> Tuple[str, int]:
 
 def run(host: str, raw: Any, loader: Callable[[str], Optional[types.ModuleType]] = load_guard) -> Tuple[str, int]:
     due = time.monotonic() + HOOK_SECONDS[host] * HOOK_SHARE  # gồm cả tìm gốc repo và nạp guard
-    tool, args, cwd, session = parse(host, raw)
     note = settle_policy()
     if note:  # lời gọi được cho qua thì host không có chỗ nhận chữ; ít nhất nhật ký hook của nó có
         sys.stderr.write(f"xt_adapter:{note}\n")
+    cores: List[Core] = []
     try:
+        tool, args, cwd, session = parse(host, raw)
         for root in project_roots(cwd):  # gốc repo trước: nó đã chặn thì không chạy guard ở `cwd`
+            cores = to_core(host, tool, args, cwd, root, visited_dirs(raw))
             guard = loader(root)
             if guard is None and not _guard_removed(root):  # dự án chưa cài harness của khung: không có luật để áp
                 continue
             if guard is None:
-                why = "hàng rào bị gỡ: settings gọi hook guard mà thiếu .claude/hooks/guard.py — khôi phục bằng install.py"
-                return render(host, True, f"{why} [BROKEN_GUARD]")
-            deny, code, reason = decide(guard, to_core(host, tool, args, cwd, root, visited_dirs(raw)), due, session)
+                if all(map(_blind_ok, cores)):
+                    continue
+                why = "hàng rào bị gỡ: settings gọi hook guard mà thiếu .claude/hooks/guard.py — khôi phục bằng git checkout"
+                why += " -- .claude/hooks/guard.py hoặc python3 .xtemplates/scripts/install.py . [BROKEN_GUARD]"
+                return render(host, True, why + note)
+            deny, code, reason = decide(guard, cores, due, session)
             if deny:
                 return render(host, True, (f"{reason} [{code}]" if code else reason) + note)
     except ForeignRoot as exc:
         why = f"adapter: git không trả lời và guard ở {exc} thuộc người dùng khác nên không được chạy — chạy lại khi "
         why += "`git rev-parse --show-toplevel` phản hồi, hay sửa chủ của `.git` và `.claude` ở đó [FOREIGN_ROOT]"
         return render(host, True, why)
-    except (
-        Exception
-    ) as exc:  # review #411 🔴: guard hỏng/không nạp được — 4/6 host coi lỗi hook là cho qua (research §9)
-        why = f"guard của khung không nạp/chạy được ({type(exc).__name__}) — khôi phục .claude/hooks/guard.py [BROKEN_GUARD]"
+    # Guard hỏng hay không nạp được, kể cả tự thoát (`SystemExit`): 4/6 host coi lỗi hook là cho qua (review #411 🔴, research §9)
+    except (Exception, SystemExit) as exc:
+        if cores and all(_blind_ok(core, repair=True) for core in cores):
+            return render(host, False, "")
+        why = f"guard của khung không nạp/chạy được ({type(exc).__name__}) — khôi phục bằng git checkout -- "
+        why += (
+            ".claude/hooks/guard.py, không được thì python3 <khung>/scripts/install.py . --force-harness [BROKEN_GUARD]"
+        )
         return render(host, True, why)
     return render(host, False, "")
 
@@ -447,9 +463,18 @@ def main(argv: Optional[List[str]] = None) -> int:
     if host not in HOSTS:
         sys.stderr.write(f"xt_adapter: host phải là một trong {', '.join(HOSTS)}\n")
         return 2
+    for stream in (sys.stdin, sys.stdout, sys.stderr):  # bảng mã của máy có thể không đọc, không in được chữ Việt
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(
+                encoding="utf-8", errors="surrogateescape" if stream is sys.stdin else "backslashreplace"
+            )
+    text = sys.stdin.read()
     try:
-        raw = json.loads(sys.stdin.read() or "{}")
-    except ValueError:
+        raw = json.loads(text or "{}")
+    except (ValueError, RecursionError):
+        if '"tool' in text:  # lời gọi tool mà đọc không được thì không phải stdin rác (ADR-0185)
+            sys.stdout.write(render(host, True, "adapter không đọc được payload của lời gọi này [UNPARSED]")[0])
+            return 0
         raw = {}
     out, code = run(host, raw)
     sys.stdout.write(out)

@@ -9,11 +9,11 @@ payload="${payload-}" # stdin của hook, do hook đọc trước khi nạp tệ
 # Chữ của một từ thường: không nháy, glob, biến, ngoặc, dấu nối lệnh hay khoảng trắng nên shell không đổi nghĩa nó.
 FENCE_WORD='[A-Za-z0-9_./=,@+:^~%-]+'
 FENCE_FILE='\.claude/hooks/[A-Za-z0-9_-]+\.(py|sh)'
-FENCE_READ_RE="^(git +(status|diff|log|show|rev-parse)( +$FENCE_WORD)*|git +branch +--show-current|pwd|(command +-v|which) +[a-z0-9_.-]+|python3 +(--version|-V)|ls( +$FENCE_WORD)*|cat( +(\./)?$FENCE_FILE)+)\$"
-FENCE_REPAIR_RE="^(git +(checkout( +HEAD)? +--|restore) +(\./)?$FENCE_FILE|python3 +(([A-Za-z0-9_./~]$FENCE_WORD|[.~A-Za-z0-9_])/)?scripts/install\.py( +$FENCE_WORD)*)\$"
+FENCE_READ_RE="^(git +(status|diff|log|show|rev-parse)( +$FENCE_WORD)*|git +branch +--show-current|pwd|(command +-v|which) +[a-z0-9_.-]+|python3 +(--version|-V)|ls( +$FENCE_WORD)*)\$"
+FENCE_REPAIR_RE="^(git +(checkout( +HEAD)? +--|restore)( +(\./)?$FENCE_FILE)+|python3 +(([A-Za-z0-9_./~]$FENCE_WORD|[.~A-Za-z0-9_])/)?scripts/install\.py( +$FENCE_WORD)*)\$"
 FENCE_UNARM_RE='^gh +pr +merge +[0-9]+ +--disable-auto$' # máy luôn tắt được auto-merge (LOOP-STOP-005)
 # Tool MCP mà hộp thoại quyền không được mở khi guard hỏng; tool chỉ đọc vẫn để người trả lời.
-FENCE_MCP_RE='"tool_name"[[:space:]]*:[[:space:]]*"mcp__[^"]*(merge|create|update|push|write|edit|delete|move|comment|fork|trigger|enable|exec|run|shell)'
+FENCE_MCP_RE='(merge|create|update|push|write|edit|delete|move|comment|fork|trigger|enable|exec|run|shell)'
 
 fence_field() { # $1=khoá → FENCE_VALUE; 1 khi vắng, lặp, không phải chuỗi, hay giá trị có `\`
   local key="\"$1\"" re="\"$1\"[[:space:]]*:[[:space:]]*\"([^\"\\\\]*)\"" rest
@@ -46,9 +46,12 @@ fence_edit() { # 0 = sửa đúng một tệp hook của khung trong dự án n�
   FENCE_STRICT_ASKS=1
 }
 
-fence_permission() { # như trên, chế độ suy từ `tool_name`
-  [[ $payload =~ \"tool_name\"[[:space:]]*:[[:space:]]*\"mcp__ ]] && { ! [[ $payload =~ $FENCE_MCP_RE ]] || [[ $payload =~ disable_pr_auto ]]; } &&
-    return 0
+fence_permission() { # như trên, chế độ suy từ `tool_name`; khoá này lặp lại (đối số lồng) thì không tin tên nào
+  if fence_field tool_name && [[ $FENCE_VALUE == mcp__* ]]; then
+    [[ $FENCE_VALUE == *disable_pr_auto_merge ]] || ! [[ $FENCE_VALUE =~ $FENCE_MCP_RE ]]
+    return
+  fi
+  [[ $payload =~ \"tool_name\"[[:space:]]*:[[:space:]]*\"mcp__ ]] && return 1
   fence_command || fence_edit
 }
 
@@ -75,15 +78,28 @@ fence_print() { # $1=deny|ask|pass $2=lý do; in JSON của hook, luôn exit 0
 }
 
 # Hàng rào hỏng: quyết định rồi exit 0. `payload` là stdin của hook. Chính sách lạ cũng là `strict` (như `_lib.sh`).
-fence_down() { # $1=bash|edit|mcp|tool|permission $2=python|guard|rules|lib, hoặc câu nêu chỗ hỏng và cách sửa
+fence_down() { # $1=bash|edit|mcp|tool|permission $2=python|guard|rules|lib|reader
   local LC_ALL=C FENCE_MODE="$1" FENCE_STRICT_ASKS="" FENCE_VALUE="" why="$2"
+  # `install.py` giữ tệp dự án đã đổi, kể cả tệp hỏng: chỉ tệp vắng mới được chép lại khi không có cờ.
+  local force="python3 <khung>/scripts/install.py . --force-harness (ghi đè mọi tệp harness)"
   case "$2" in
   python) why="máy không có python3; người dùng cài CPython 3.13 trở lên vào PATH rồi mở lại phiên" ;;
-  guard) why=".claude/hooks/guard.py vắng, rỗng hoặc không nạp được (tệp hỏng, hoặc python3 không phải CPython 3.13 trở lên); khôi phục bằng git checkout -- .claude/hooks/guard.py, bằng install.py, hoặc sửa bằng Edit" ;;
+  guard)
+    if [ -s "${BASH_SOURCE[0]%/*}/guard.py" ]; then
+      why="không nạp được guard.py: .claude/hooks/guard.py hoặc bộ nạp trong .claude/hooks/_lib.sh hỏng, hay python3 không phải CPython 3.13 trở lên; khôi phục cả hai tệp bằng git checkout -- .claude/hooks/guard.py .claude/hooks/_lib.sh, bằng $force, hoặc sửa bằng Edit"
+    else
+      why=".claude/hooks/guard.py vắng hoặc rỗng; khôi phục bằng git checkout -- .claude/hooks/guard.py, bằng $force, hoặc sửa bằng Edit"
+    fi
+    ;;
   rules) why="guard.py ném lỗi lúc đọc; viết lại thành lệnh đơn giản hơn, còn lỗi thì khôi phục hoặc sửa .claude/hooks/guard.py" ;;
-  lib) why=".claude/hooks/_lib.sh vắng hoặc hỏng; khôi phục bằng git checkout -- .claude/hooks/_lib.sh hoặc install.py" ;;
+  lib) why=".claude/hooks/_lib.sh vắng, hỏng, cụt hoặc cũ hơn các hook; có _lib.sh.xtemplates-new bên cạnh thì gộp vào bằng Edit, không thì khôi phục bằng git checkout -- .claude/hooks/_lib.sh hoặc $force" ;;
+  reader) why="không đọc được tham số của tool MCP: .claude/hooks/mcp_local.py vắng hoặc hỏng, bộ nạp trong .claude/hooks/_lib.sh hỏng, hay python3 không phải CPython 3.13 trở lên; khôi phục bằng git checkout -- .claude/hooks/mcp_local.py .claude/hooks/_lib.sh, bằng $force, hoặc dùng tool Bash, Edit" ;;
   esac
   why="Hàng rào của khung không xét được lời gọi này: $why."
+  case "${XT_GUARD_POLICY:-}" in # `_lib.sh` chưa kịp báo giá trị lạ
+  "" | default | strict) ;;
+  *) XG_WARN="${XG_WARN:-⚠️ Biến môi trường XT_GUARD_POLICY có giá trị lạ nên khung dùng mức strict. Giá trị nhận: strict, default, hoặc bỏ trống.}" ;;
+  esac
   [ -n "${XG_WARN:-}" ] && why="$XG_WARN
 $why"
   if "fence_$1"; then
@@ -98,6 +114,7 @@ $why"
 fence_bash() { fence_command; }
 fence_mcp() { return 1; } # tool tắt auto-merge đã qua trước khi tới đây
 fence_tool() { # tool MCP chạy lệnh: chỉ khi `command` là tham số duy nhất (`args`, `script` đi kèm đổi nghĩa lệnh)
-  local re='"tool_input"[[:space:]]*:[[:space:]]*\{[[:space:]]*"command"[[:space:]]*:[[:space:]]*"[^"]*"[[:space:]]*\}'
-  [[ $payload =~ $re ]] && fence_command
+  local rest="${payload#*\"tool_input\"}"
+  local re='^[[:space:]]*:[[:space:]]*\{[[:space:]]*"command"[[:space:]]*:[[:space:]]*"[^"]*"[[:space:]]*\}'
+  [[ $rest != *'"tool_input"'* && $rest =~ $re ]] && fence_command # khoá thứ hai là đối số lồng giả lời gọi khác
 }

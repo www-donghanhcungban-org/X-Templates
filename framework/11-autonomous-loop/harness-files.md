@@ -67,7 +67,8 @@ OS/devcontainer có egress allowlist (`LOOP-HARNESS-022`) và việc phiên chí
   PowerShell — xoá theo luật xoá, `Get-Content` theo luật đọc bí mật, cmdlet ghi/chạy khác, `[Kiểu]::` không thuần và
   đối số `(…)` của lệnh có luật → `BUDGET`.
   Hàm/alias tự đặt thì guard không biết.
-- **Guard không xét được** (ADR-0185): thiếu `python3`, `python3` quá cũ, `guard.py` hoặc `_lib.sh` vắng hay hỏng, luật ném lỗi.
+- **Guard không xét được** (ADR-0185): thiếu `python3`, `python3` quá cũ, `guard.py` hoặc `_lib.sh` vắng hay hỏng, `_lib.sh`
+  cũ hơn hook (dự án đã sửa nên bộ cài giữ lại: gộp `_lib.sh.xtemplates-new`), luật ném lỗi, payload không đọc được.
   Hook guard khi đó chạy `fence.sh` (bash thuần): chặn mọi lời gọi ở mọi chính sách, trừ vài lệnh chỉ đọc và lệnh khôi phục tệp hook, và
   luôn báo cho agent chỗ hỏng cùng cách sửa. Máy không có `python3` thì agent gần như chỉ đọc được. Giá trị lạ của `XT_GUARD_POLICY` được
   coi là `strict`, của `XT_GUARD_PHASE` là `harden`. Host khác gọi thẳng `python3 … xt_adapter.py` nên thiếu `python3` thì tuỳ host.
@@ -100,7 +101,7 @@ OS/devcontainer có egress allowlist (`LOOP-HARNESS-022`) và việc phiên chí
   shell, `git archive -o /dev/stdout`.
 
 - **Cơ chế kiểm không dùng được** (ADR-0054): CLI/Gate chặn mã 126 khi guard lỗi nạp hoặc fallback hỏng;
-  không dùng module nạp dở; `apply_policy` hỏng không cho raw `ask` thành allow. Guard ném lỗi lúc xét lệnh Gate thì theo fallback của nó (ADR-0002). State thiếu `fcntl` hoặc FS không hỗ trợ
+  không dùng module nạp dở; `apply_policy` hỏng không cho raw `ask` thành allow. Guard ném lỗi lúc xét lệnh Gate thì chặn (ADR-0185). State thiếu `fcntl` hoặc FS không hỗ trợ
   `flock` → exit 2, không gọi mutator/ghi state; Stop/PreCompact vẫn cho dừng/compaction và ghi log lỗi khóa.
   Dự án chưa cài harness giữ tương thích. Cài mới có thể chọn chính sách merge/review `--preset safe`
   (ADR-0055); preset không tạo sandbox hoặc thay cấu hình dự án đã có.
