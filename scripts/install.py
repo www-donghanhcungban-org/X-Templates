@@ -1039,6 +1039,7 @@ def install_framework(xt_dir: Path, label: str | None, repo: object = None) -> s
         "xt_blueprint.py",
         "xt_blueprint_pair.py",
         "xt_blueprint_status.py",
+        "xt_blueprint_drift.py",
         "xt_contrast.py",
         "xt_slice.py",
         "xt_worker.py",
@@ -3191,6 +3192,22 @@ def install_plan(
     return 0
 
 
+def report_blueprint_drift(target: Path) -> None:
+    """Khi nâng: một dòng nói `BLUEPRINT.md` lệch khung vừa cài và lệnh sửa (R-11). Chỉ đọc, không chặn việc cài; không có
+    blueprint hoặc nguồn tối giản thiếu mô-đun → im lặng."""
+    distribution()  # đưa scripts/ của bộ cài vào sys.path (python -I)
+    try:
+        import xt
+        import xt_blueprint_drift
+    except ImportError:
+        return
+    installed = target / ".xtemplates"
+    core: Any = xt  # mypy không khớp mô-đun với Protocol (tuple hằng hẹp hơn); test AST giữ khớp thuộc tính
+    message = xt_blueprint_drift.warning(core, target, installed / "framework", script=installed / "scripts" / "xt.py")
+    if message:
+        log(f"  ⚠ {message}")
+
+
 def install(
     target: Path,
     force_harness: bool,
@@ -3252,6 +3269,8 @@ def install(
             + ", ".join(stale)
         )
     report_stage(target, stage_init)
+    if previous is not None:
+        report_blueprint_drift(target)
     report_upgrade_steps(previous, version)  # cuối: khối bước làm tay đứng ngay trước "Xong."
 
     if done_hint:  # `--new` tự compose và in khối bước kế riêng (T-5111)

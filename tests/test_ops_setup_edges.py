@@ -183,12 +183,21 @@ class SetupEvidenceEdges(GithubFixture, TmpRepoCase):
         mọi thuộc tính truy cập qua core trong AST đều khai trên Protocol và có thật trên module xt."""
         import ast
         import xt_blueprint
+        import xt_blueprint_drift
         import xt_blueprint_pair
         import xt_blueprint_status
         import xt_deploy
         import xt_release_ops
 
-        for mod in (setup, xt_release_ops, xt_deploy, xt_blueprint, xt_blueprint_pair, xt_blueprint_status):
+        for mod in (
+            setup,
+            xt_release_ops,
+            xt_deploy,
+            xt_blueprint,
+            xt_blueprint_pair,
+            xt_blueprint_status,
+            xt_blueprint_drift,
+        ):
             declared = {k for cls in mod.Core.__mro__ for k in getattr(cls, "__annotations__", {})}
             tree = ast.parse(Path(mod.__file__).read_text(encoding="utf-8"))
             used = {

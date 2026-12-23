@@ -5824,6 +5824,12 @@ def _doctor_perm(base: Path, name: str = "xt_perm") -> List[Finding]:
     return list(mod.doctor(sys.modules[__name__], base)) if mod else []
 
 
+def _blueprint_drift(base: Path, fw: Path, name: str = "") -> str:
+    """Một dòng khi blueprint của dự án lệch khung đang cài, hoặc "" (R-11); khung tối giản thiếu mô-đun → ""."""
+    mod = _sibling_imports("xt_blueprint_drift")
+    return str(mod.warning(sys.modules[__name__], base, fw, name)) if mod else ""
+
+
 def doctor_findings(base: Path, fw: Path, deep: bool = True, offline: bool = False) -> List[Finding]:
     """Audit khung đã cài trong dự án (hoặc repo khung) trước khi chạy autopilot. `deep=False` bỏ phần chậm
     (validate khung, cú pháp hook, progress-check, đọc tag phát hành qua mạng) — dùng ở `loop init`.
@@ -5838,6 +5844,7 @@ def doctor_findings(base: Path, fw: Path, deep: bool = True, offline: bool = Fal
         out += getattr(_sibling_imports(mod), "doctor", lambda *_: [])(sys.modules[__name__], base)
     if deep:
         out += _doctor_framework(fw) + _doctor_progress(base) + _doctor_github_text(base)
+        out += [Finding("blueprint-drift", "warn", m) for m in [_blueprint_drift(base, fw)] if m]
         if not offline:
             out += _doctor_version(base)
         out += _doctor_guard_canary(base) + _doctor_claude_version(base)
@@ -14652,6 +14659,11 @@ def release_check(base: Path, blueprint: str, status: str, unchecked_must: str =
         *([art_row] if art_row else []),
         *_release_deploy(base, subject),
         _release_unchecked_must(base, blueprint, unchecked_must),
+        *(
+            _release_row("blueprint_drift", "WARN", m, "SHOULD")
+            for m in [_blueprint_drift(base, DEFAULT_FRAMEWORK, blueprint)]
+            if m
+        ),
         *(p.release_rows(sys.modules[__name__], base) if (p := addon("parallel")) else []),
         _release_go_no_go(base),
     ]
