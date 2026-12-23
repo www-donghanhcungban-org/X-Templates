@@ -1772,6 +1772,9 @@ def install_adapters(target: Path, hosts: list[str]) -> None:
         return
     if not (target / ".claude" / "hooks" / "guard.py").is_file():
         log("  ⚠ adapter cần harness `.claude/hooks/guard.py` (cài không `--no-harness`) — chưa có thì hook cho qua")
+    distribution()  # đặt thư mục bộ cài vào sys.path
+    from xt_support_matrix import tool_level  # cùng nguồn với bảng công cụ ở README (T-5839)
+
     recorded = load_manifest_doc(target).get("adapters")
     ours = [p for p in recorded if isinstance(p, str)] if isinstance(recorded, list) else []
     for host in hosts:
@@ -1786,7 +1789,8 @@ def install_adapters(target: Path, hosts: list[str]) -> None:
         if mine:
             ours.append(rel)
         log(
-            f"  adapter {host}: {rel} ({status}) — công cụ cần tin cậy hook dự án một lần (xem .xtemplates/framework/templates/harness/README.md)"
+            f"  adapter {host}: {rel} ({status}) — mức hỗ trợ: {tool_level(host)}; "
+            "công cụ cần tin cậy hook dự án một lần (xem .xtemplates/framework/templates/harness/README.md)"
         )
     record_manifest_paths(target, "adapters", ours)
 
