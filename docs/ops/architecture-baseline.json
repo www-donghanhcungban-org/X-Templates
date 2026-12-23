@@ -96,6 +96,7 @@
   ["scripts/xt_merge_actor.py", "scripts/xt_merge_intent.py", "static"],
   ["scripts/xt_merge_queue.py", "scripts/xt_merge_intent.py", "static"],
   ["scripts/xt_ops_setup.py", "scripts/xt_distribution.py", "static"],
+  ["scripts/xt_plan_open.py", "scripts/xt.py", "static"],
   ["scripts/xt_progress.py", "scripts/xt.py", "static"],
   ["scripts/xt_progress.py", "scripts/xt_cost_ingest.py", "static"],
   ["scripts/xt_release_ops.py", "scripts/xt_flow.py", "deferred"],
@@ -139,6 +140,7 @@
   {"rule": "B-ENTRY", "src": "scripts/xt_eng/tier_report.py", "dst": "scripts/xt.py", "reason": "import xt.py (static) để dùng hàm lõi dùng chung chưa tách khỏi xt.py", "owner": "PLAN-guard-split", "remove_when": "khi phần xt.py mà mô-đun này dùng được tách sang mô-đun riêng (PLAN-guard-split, ADR-0090)"},
   {"rule": "B-ENTRY", "src": "scripts/xt_flow.py", "dst": "scripts/xt.py", "reason": "import xt.py (static) để dùng hàm lõi dùng chung chưa tách khỏi xt.py", "owner": "PLAN-guard-split", "remove_when": "khi phần xt.py mà mô-đun này dùng được tách sang mô-đun riêng (PLAN-guard-split, ADR-0090)"},
   {"rule": "B-ENTRY", "src": "scripts/xt_history.py", "dst": "scripts/xt.py", "reason": "import xt.py (static) để dùng hàm lõi dùng chung chưa tách khỏi xt.py", "owner": "PLAN-guard-split", "remove_when": "khi phần xt.py mà mô-đun này dùng được tách sang mô-đun riêng (PLAN-guard-split, ADR-0090)"},
+  {"rule": "B-ENTRY", "src": "scripts/xt_plan_open.py", "dst": "scripts/xt.py", "reason": "import xt.py (static) để dùng parse_plan (đọc PLAN) và hằng PLAN_ARCHIVE_DIR chưa tách khỏi xt.py", "owner": "PLAN-guard-split", "remove_when": "khi phần xt.py mà mô-đun này dùng được tách sang mô-đun riêng (PLAN-guard-split, ADR-0090)"},
   {"rule": "B-ENTRY", "src": "scripts/xt_progress.py", "dst": "scripts/xt.py", "reason": "import xt.py (static) để dùng hàm lõi dùng chung chưa tách khỏi xt.py", "owner": "PLAN-guard-split", "remove_when": "khi phần xt.py mà mô-đun này dùng được tách sang mô-đun riêng (PLAN-guard-split, ADR-0090)"},
   {"rule": "B-ENTRY", "src": "scripts/xt_resource_baseline.py", "dst": "scripts/xt.py", "reason": "import xt.py (static) để dùng hàm lõi dùng chung chưa tách khỏi xt.py", "owner": "PLAN-guard-split", "remove_when": "khi phần xt.py mà mô-đun này dùng được tách sang mô-đun riêng (PLAN-guard-split, ADR-0090)"},
   {"rule": "B-ENTRY", "src": "scripts/xt_toil.py", "dst": "scripts/xt.py", "reason": "import xt.py (static) để dùng hàm lõi dùng chung chưa tách khỏi xt.py", "owner": "PLAN-guard-split", "remove_when": "khi phần xt.py mà mô-đun này dùng được tách sang mô-đun riêng (PLAN-guard-split, ADR-0090)"}

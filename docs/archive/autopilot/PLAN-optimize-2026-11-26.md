@@ -1,6 +1,6 @@
 # PLAN X-Templates 2026-11-26 — tối ưu khung đợt 1 và nâng dự án đích
 
-> Duyệt: D-608 (phiên chính tự duyệt; chủ dự án yêu cầu "nghiên cứu thêm, tối ưu toàn bộ khung và áp dụng khung cho dự án đích") · Căn cứ: [nghiên cứu tối ưu](../../research/2026-11-26-framework-optimization.md) (10 hướng đo, mỗi hướng một lượt phản biện) · Dự án đích: D-609, D-610
+> Duyệt: D-608 (phiên chính tự duyệt; chủ dự án yêu cầu "nghiên cứu thêm, tối ưu toàn bộ khung và áp dụng khung cho dự án đích") · Căn cứ: [nghiên cứu tối ưu](../../../research/2026-11-26-framework-optimization.md) (10 hướng đo, mỗi hướng một lượt phản biện) · Dự án đích: D-609, D-610
 
 ## Tóm tắt
 - Nghiên cứu cho 31 lát; đợt này làm các lát không chạm tệp nóng (`guard.py`, `xt.py`, `settings.json`) cùng lát đầu chuỗi `CHANGELOG`. Lát còn lại xếp ở mục "Đợt sau" của nghiên cứu, mở PLAN riêng khi đợt này merge.

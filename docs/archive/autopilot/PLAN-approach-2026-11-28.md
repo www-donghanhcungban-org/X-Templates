@@ -1,6 +1,6 @@
 # PLAN X-Templates 2026-11-28 — dễ tiếp cận hơn, skill đi được nhiều host, mức tự chủ đọc từ bằng chứng
 
-> Duyệt: D-650 (phiên chính tự duyệt; chủ dự án yêu cầu "phân tích nhận định này và nghiên cứu thêm để nâng cấp dự án"), D-651 (việc không làm lúc này) · Căn cứ: [đối chiếu bản nhận định ngoài](../../research/2026-11-28-external-roadmap-assessment.md) · D-610 (hoãn nâng dự án đích) vẫn hiệu lực
+> Duyệt: D-650 (phiên chính tự duyệt; chủ dự án yêu cầu "phân tích nhận định này và nghiên cứu thêm để nâng cấp dự án"), D-651 (việc không làm lúc này) · Căn cứ: [đối chiếu bản nhận định ngoài](../../../research/2026-11-28-external-roadmap-assessment.md) · D-610 (hoãn nâng dự án đích) vẫn hiệu lực
 
 ## Tóm tắt
 - Bản nhận định ngoài đề xuất lộ trình ba pha. Đối chiếu ở `main` `44ee1f8` cho thấy sáu đề xuất đã có hoặc đã quyết; PLAN này chỉ nhận phần còn hở thật: bước kế sau lệnh cài, trang chọn đường theo cỡ việc, khung tự kiểm skill theo chuẩn, gương skill cho Gemini, thang L0–L4 có máy đọc, mẫu issue, ma trận host.
@@ -8,7 +8,7 @@
 - Mỗi task một nhánh từ `origin/main`, một PR. Dự án đích nhận thay đổi khi cắt bản kế.
 - Không nới cổng: coverage 100 %, `mypy --strict`, C901 ≤ 10, trần byte và trần dòng giữ nguyên.
 - Việc không làm lúc này và điều kiện mở lại: mục 7.2 của bản đối chiếu (D-651). Việc cần chủ dự án: mục cuối tệp này.
-- Đặc tả triển khai: [SPEC-accessible-multihost](../specs/SPEC-accessible-multihost.md), mỗi task một mục; ca `ACC-<task>-<n>` là test bắt buộc của task đó.
+- Đặc tả triển khai: [SPEC-accessible-multihost](../../specs/SPEC-accessible-multihost.md), mỗi task một mục; ca `ACC-<task>-<n>` là test bắt buộc của task đó.
 
 ## Ngân sách
 - Số vòng: mặc định `--single-session` · Chi phí dịch vụ ngoài: 0 · Timeout Gate: 1200 giây · Hạn: xét lại 2026-12-31.
@@ -38,10 +38,10 @@
 - [x] `T-5121` `incident check` ghi `introduced_by` (PR gây lỗi) để check L1 `escaped_vs_baseline` của khối `autonomy` đo được lỗi lọt thật thay vì luôn 0 (D-700; sau: T-5116; files: scripts/xt_slice.py, tests/test_slice_ledger.py; exec: deep) — Gate: `python3 -m unittest tests.test_slice_ledger tests.test_flow && python3 scripts/xt.py validate`
 
 ## Ánh xạ cờ rà-bằng-model (T-5271, 2026-12-05)
-[Bảng đầy đủ](../../research/2026-12-05-multihost-model-review-flags.md): Codex `--approve-for-me` = rà bằng model trong sandbox `workspace-write` (không duyệt hết, `--yolo` mới duyệt hết); Copilot `--assisted-approval` rà bằng model, `--allow-all-tools` duyệt hết; Gemini `--approval-mode=yolo` duyệt hết, `enableConseca` mặc định tắt. `LOOP-STOP-028` xếp `--approve-for-me` cùng nhóm duyệt hết — đề xuất ADR tách nhóm, khuyến nghị giữ chặn tới khi có payload hook thật.
+[Bảng đầy đủ](../../../research/2026-12-05-multihost-model-review-flags.md): Codex `--approve-for-me` = rà bằng model trong sandbox `workspace-write` (không duyệt hết, `--yolo` mới duyệt hết); Copilot `--assisted-approval` rà bằng model, `--allow-all-tools` duyệt hết; Gemini `--approval-mode=yolo` duyệt hết, `enableConseca` mặc định tắt. `LOOP-STOP-028` xếp `--approve-for-me` cùng nhóm duyệt hết — đề xuất ADR tách nhóm, khuyến nghị giữ chặn tới khi có payload hook thật.
 
 ## Việc cần chủ dự án
 - Hướng quốc tế: có dịch thư viện 2 890 mục và tệp sinh ra sang tiếng Anh không. Phiên chính khuyến nghị chưa dịch, làm `T-5111` và `T-5117` trước, xét lại khi có issue hoặc PR đầu tiên từ người ngoài nhóm dự án đích.
 - Chạy thật Codex, Gemini, Cursor, Copilot, Grok, OpenCode để lấy payload hook; đây là điều kiện đổi nhãn "thử nghiệm" thành "hỗ trợ" (ADR-0068 lát D).
-- Pilot S với một người chưa biết khung, đo thời gian từ clone tới bản dev chạy ([PLAN tích hợp §4](PLAN-integrated-upgrade-2026-11-27.md)); làm sau `T-5111` và `T-5112`.
+- Pilot S với một người chưa biết khung, đo thời gian từ clone tới bản dev chạy ([PLAN tích hợp §4](../../autopilot/PLAN-integrated-upgrade-2026-11-27.md)); làm sau `T-5111` và `T-5112`.
 - Video giới thiệu ngắn, sau pilot S.

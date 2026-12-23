@@ -1,6 +1,6 @@
 # PLAN X-Templates 2026-11-26 — tối ưu khung đợt 2 (hàng rào, mẫu cài cho đích, CI)
 
-> Duyệt: D-608 (đợt 1), D-610 (chỉ sửa trong repo khung, chưa nâng đích), D-611, D-612, D-613 · Căn cứ: [nghiên cứu tối ưu](../../research/2026-11-26-framework-optimization.md) §lát C02–C13 · Đợt trước: [PLAN-optimize-2026-11-26](PLAN-optimize-2026-11-26.md)
+> Duyệt: D-608 (đợt 1), D-610 (chỉ sửa trong repo khung, chưa nâng đích), D-611, D-612, D-613 · Căn cứ: [nghiên cứu tối ưu](../../../research/2026-11-26-framework-optimization.md) §lát C02–C13 · Đợt trước: [PLAN-optimize-2026-11-26](PLAN-optimize-2026-11-26.md)
 
 ## Tóm tắt
 - Đợt 2 làm các lát C02–C13 của nghiên cứu: hàng rào (trần thông báo cổng đỏ, rào lệnh chèn trong skill, độ sâu subagent, tag glob), mẫu cài cho đích (install ghi nguyên tử, AGENTS mẫu), CI (test-main thoát sớm khi push), hook nhẹ hơn, công cụ không tăng dòng.

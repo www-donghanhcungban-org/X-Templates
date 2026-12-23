@@ -2,7 +2,7 @@
 
 **Đề xuất ngày 27/11/2026.** Mục tiêu bàn giao cho một đội mới là khả năng chọn đúng phần của khung, tạo hoặc nâng một dự án, hoàn thành một tác vụ sản phẩm và khôi phục được phiên bản đã kiểm. Với sản phẩm có người vận hành, phạm vi bàn giao bao gồm cách họ quản lý nội dung, dữ liệu hoặc công việc hằng ngày.
 
-[Đặc tả kỹ thuật và ca nghiệm thu](../specs/SPEC-upgrade-by-scale.md) · [Kế hoạch cho các tác vụ quản trị](PLAN-admin-workflows-2026-11-27.md) · [PLAN nâng cấp đang điều phối các task](PLAN-upgrade-2026-11-27.md)
+[Đặc tả kỹ thuật và ca nghiệm thu](../specs/SPEC-upgrade-by-scale.md) · [Kế hoạch cho các tác vụ quản trị](../archive/autopilot/PLAN-admin-workflows-2026-11-27.md) · [PLAN nâng cấp đang điều phối các task](PLAN-upgrade-2026-11-27.md)
 
 ## 1. Mốc đối chiếu và phạm vi quyết định
 
@@ -26,7 +26,7 @@ Chủ sản phẩm và người tiếp nhận trả lời bốn câu trong hồ 
 | M | Sản phẩm phục vụ người dùng thực ngoài nhóm phát triển, kể cả công cụ cho nhân viên. Chọn một luồng trọn vẹn cho người dùng và một tác vụ vận hành nếu có nhu cầu. | Chủ vận hành chạy lại được luồng trên môi trường đại diện, thấy đúng phạm vi dữ liệu, theo dõi lỗi và phục hồi phiên bản hoặc dữ liệu. |
 | L | Nhiều đội cùng phát triển, SLA ký hoặc kiểm toán ngoài. Xác định phần có lịch phát hành riêng và luồng liên đội. Với tiền thật hoặc dữ liệu nhạy cảm bắt đầu đánh giá ở L, ghi lý do và kiểm soát bù khi chọn M kèm đúng gói ngành. | Có owner mỗi phần, kiểm tương thích lệch phiên bản và phục hồi liên đội trong mục tiêu đã chốt. Tác vụ đặc quyền có phạm vi, dấu vết và bằng chứng theo rủi ro. |
 
-Với từng tác vụ quản trị, ghi vai trò, đối tượng, phạm vi dữ liệu, người được duyệt và cách khôi phục. Đội có thể dùng công cụ hiện có, dùng CMS hoặc xây màn hình nghiệp vụ. Ví dụ landing page do kỹ sư sửa qua Git, site tin có biên tập và duyệt, còn shop nhỏ có hàng đợi xử lý đơn. Mobile và API có thể dùng cùng một web quản trị khi người vận hành và quy tắc quyền giống nhau. Chọn mô-đun theo nhu cầu và mức kiểm soát theo rủi ro. [Cách chọn và nghiệm thu mô-đun quản trị](PLAN-admin-workflows-2026-11-27.md)
+Với từng tác vụ quản trị, ghi vai trò, đối tượng, phạm vi dữ liệu, người được duyệt và cách khôi phục. Đội có thể dùng công cụ hiện có, dùng CMS hoặc xây màn hình nghiệp vụ. Ví dụ landing page do kỹ sư sửa qua Git, site tin có biên tập và duyệt, còn shop nhỏ có hàng đợi xử lý đơn. Mobile và API có thể dùng cùng một web quản trị khi người vận hành và quy tắc quyền giống nhau. Chọn mô-đun theo nhu cầu và mức kiểm soát theo rủi ro. [Cách chọn và nghiệm thu mô-đun quản trị](../archive/autopilot/PLAN-admin-workflows-2026-11-27.md)
 
 Khi lên S → M hoặc M → L, ghép lại cùng đường dẫn với đầy đủ profile, ngành và feature. Đối soát các ID mới thành MUST, giữ ghi chú cũ và chạy lại bằng chứng thay đổi môi trường. Khi bỏ feature hoặc hạ mức, chủ phạm vi ghi lý do, ảnh hưởng và quyết định với dữ liệu còn lưu. Nhiều đơn vị phát hành có thể dùng blueprint riêng cùng một hồ sơ kiểm luồng toàn hệ thống. [Vòng đời](../../framework/00-method/lifecycle.md) · [Quyền phê duyệt theo mức](../specs/SPEC-factory-scale.md)
 

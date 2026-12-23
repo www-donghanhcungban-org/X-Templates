@@ -3,7 +3,7 @@
 > Lập ngày 2026-11-02 theo yêu cầu chủ dự án "cập nhật tất cả đề xuất, nâng cấp trong hôm nay rồi tối ưu lại và triển khai".
 > Duyệt: D-304 (phiên chính tự duyệt). Pha `harden`; review 1 lần theo ADR-0062. Nguồn việc: `docs/ops/AUDIT-REPORT-2026-11-02-full.md`
 > §5 (D-302, đợt P0/P1/P2), [ADR-0064](../adr/0064-multi-provider-harness.md) §Quyết định (lát A–E, D-303), và 5 task còn mở của
-> [`PLAN-harden-2026-11-01.md`](PLAN-harden-2026-11-01.md) (chép dòng, cùng ID — file đó không còn là PLAN đang chạy; khác bản gốc: T-3637 bỏ `sau: T-3631`, T-3633 đổi `sau:` sang T-3637 — AUD-DOC-189).
+> [`PLAN-harden-2026-11-01.md`](../archive/autopilot/PLAN-harden-2026-11-01.md) (chép dòng, cùng ID — file đó không còn là PLAN đang chạy; khác bản gốc: T-3637 bỏ `sau: T-3631`, T-3633 đổi `sau:` sang T-3637 — AUD-DOC-189).
 >
 > **Cú pháp bắt buộc cho máy:** mỗi task một dòng `- [ ] \`T-NNNN\` <việc> — Gate: \`<lệnh>\``. `topo:` theo ADR-0061.
 

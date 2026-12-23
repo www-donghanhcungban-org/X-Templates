@@ -6,7 +6,7 @@ updated: 2026-11-26
 
 # Tối ưu khung: số đo 10 hướng và kế hoạch 31 lát (đo 2026-11-26)
 
-> Căn cứ của [PLAN-optimize-2026-11-26](../docs/autopilot/PLAN-optimize-2026-11-26.md) (D-608, D-609, D-610 ở [sổ quyết định](../docs/autopilot/DECISIONS.md)). Pha nghiên cứu chỉ đọc, không sửa tệp nào. Đo ở `main` `5b471ea7` (v3.36.0 cộng 55 commit); khi viết `origin/main` ở `5deb88e3` (#822–#824), nên số dòng và trọng số phải đo lại trước khi giao lát. Máy đo: WSL2, 10 nhân, CPython 3.15.2 (đối chứng 3.14.4), Claude Code 2.1.332. Dữ liệu thô và script đo nằm ở vùng tạm của phiên, không bền và không vào repo; tệp này là bản lưu duy nhất.
+> Căn cứ của [PLAN-optimize-2026-11-26](../docs/archive/autopilot/PLAN-optimize-2026-11-26.md) (D-608, D-609, D-610 ở [sổ quyết định](../docs/autopilot/DECISIONS.md)). Pha nghiên cứu chỉ đọc, không sửa tệp nào. Đo ở `main` `5b471ea7` (v3.36.0 cộng 55 commit); khi viết `origin/main` ở `5deb88e3` (#822–#824), nên số dòng và trọng số phải đo lại trước khi giao lát. Máy đo: WSL2, 10 nhân, CPython 3.15.2 (đối chứng 3.14.4), Claude Code 2.1.332. Dữ liệu thô và script đo nằm ở vùng tạm của phiên, không bền và không vào repo; tệp này là bản lưu duy nhất.
 
 ## 1. Kết luận
 

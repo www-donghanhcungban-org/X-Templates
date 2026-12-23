@@ -1,12 +1,12 @@
 # PLAN X-Templates 2026-11-24 — nâng trần sau báo cáo đánh giá ngoài (bằng chứng, số đo, UI/UX)
 
-> Duyệt: D-573 (kế thừa quyết định D-571 chưa merge của nhánh; giữ nguyên D-571/D-572 đã có trên `main`) · Chủ dự án yêu cầu "phân tích đánh giá lại nhận định này, lên kế hoạch nâng trần hoàn thiện dự án", sau đó tiếp quản nhánh và merge · Căn cứ: [đối chiếu báo cáo](../../research/2026-11-24-external-review-reassessment.md) — các phát hiện đã tái hiện ở `b82e369`, rà lại kế hoạch trên `7a1cf1d`
+> Duyệt: D-573 (kế thừa quyết định D-571 chưa merge của nhánh; giữ nguyên D-571/D-572 đã có trên `main`) · Chủ dự án yêu cầu "phân tích đánh giá lại nhận định này, lên kế hoạch nâng trần hoàn thiện dự án", sau đó tiếp quản nhánh và merge · Căn cứ: [đối chiếu báo cáo](../../../research/2026-11-24-external-review-reassessment.md) — các phát hiện đã tái hiện ở `b82e369`, rà lại kế hoạch trên `7a1cf1d`
 
 ## Tóm tắt
 - Thứ tự: bằng chứng đúng → ranh giới thực thi → số đo thật → UI/UX có pilot → lan truyền và nợ lõi. Pilot chạy trên bộ kiểm báo sạch sai hoặc sổ thiếu sự kiện thì số đo không dùng được, nên hai đợt đầu đi trước.
 - Mảng UI/UX không thêm luật MUST. Việc là nối cổng có sẵn vào starter và sản phẩm, thêm đường thiết kế (brief, phương án, lý do chọn) và thử tác vụ với người thật.
 - Mỗi task "nối luồng" có Gate đi qua lệnh thật trong repo tạm; không nhận Gate chỉ đưa dữ liệu giả vào bộ tính (bài học `T-4009`).
-- Trạng thái: PR #786 duyệt kế hoạch; triển khai và bằng chứng được theo dõi tại [PLAN-harden](PLAN-harden-2026-11-24.md), D-574/D-575. Tệp kiểm thử/bộ kiểm trong Gate là đầu ra phải tạo; không coi lệnh dự kiến là bằng chứng đã chạy.
+- Trạng thái: PR #786 duyệt kế hoạch; triển khai và bằng chứng được theo dõi tại [PLAN-harden](../../autopilot/PLAN-harden-2026-11-24.md), D-574/D-575. Tệp kiểm thử/bộ kiểm trong Gate là đầu ra phải tạo; không coi lệnh dự kiến là bằng chứng đã chạy.
 - Không làm: đổi cấu hình tự chủ (L3, review optional, agent ký) — báo cáo không yêu cầu; thêm người duyệt mọi PR; design system lớn trước khi có một luồng đạt.
 
 ## Ngân sách
@@ -32,4 +32,4 @@
 
 ## Thực thi
 
-Hai mươi task `T-5001`…`T-5020` giữ nguyên ID, nội dung và Gate ở [PLAN-harden-2026-11-24](PLAN-harden-2026-11-24.md). D-575 chuyển danh sách máy đọc sang một nhà duy nhất để không cấp trùng ID; lịch sử kế hoạch gốc được giữ trong PR #786. Trạng thái, phụ thuộc và tick sau `loop record` chỉ cập nhật ở kế hoạch thực thi đó.
+Hai mươi task `T-5001`…`T-5020` giữ nguyên ID, nội dung và Gate ở [PLAN-harden-2026-11-24](../../autopilot/PLAN-harden-2026-11-24.md). D-575 chuyển danh sách máy đọc sang một nhà duy nhất để không cấp trùng ID; lịch sử kế hoạch gốc được giữ trong PR #786. Trạng thái, phụ thuộc và tick sau `loop record` chỉ cập nhật ở kế hoạch thực thi đó.

@@ -2,7 +2,7 @@
 
 | Trường | Giá trị |
 |---|---|
-| Task | `T-5111`…`T-5120` của [PLAN-approach-2026-11-28](../autopilot/PLAN-approach-2026-11-28.md) |
+| Task | `T-5111`…`T-5120` của [PLAN-approach-2026-11-28](../archive/autopilot/PLAN-approach-2026-11-28.md) |
 | Trạng thái | Approved for implementation (phiên chính tự duyệt, ADR-0008; D-650, D-651, D-652) |
 | Phiên bản | 1.1 (T-5121: §5.3 cửa sổ lỗi lọt và baseline 14 ngày, ACC-116-3, D-702) · 1 · 2026-11-28 · đường cơ sở `main` `44ee1f8` |
 | Căn cứ | [Đối chiếu bản nhận định ngoài](../../research/2026-11-28-external-roadmap-assessment.md) (dữ kiện nguồn sống, mức bằng chứng a/b/c) |

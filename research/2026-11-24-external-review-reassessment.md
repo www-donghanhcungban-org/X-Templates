@@ -1,6 +1,6 @@
 # Đối chiếu báo cáo đánh giá ngoài ngày 24/11/2026 (UI/UX và bằng chứng)
 
-Báo cáo "Đánh giá sâu X-Templates và năng lực thiết kế UI/UX" chấm repo ở `f670c50` (#782). Bản này kiểm lại từng nhận định ở `b82e369` (hai commit sau, #783 và #784 không chạm các điểm bị nêu) ngày 2026-11-24, rồi nêu chỗ đồng ý, chỗ chỉnh mức ưu tiên và chỗ báo cáo chưa nói tới. Kế hoạch đi kèm: [PLAN-ceiling-2026-11-24](../docs/autopilot/PLAN-ceiling-2026-11-24.md) (D-573; cấp lại số khi tiếp quản PR #786 vì D-571 đã được dùng trên `main`). Các đối chiếu ban đầu giữ mốc `b82e369`; phần bổ sung cuối ghi rõ mốc rà sau.
+Báo cáo "Đánh giá sâu X-Templates và năng lực thiết kế UI/UX" chấm repo ở `f670c50` (#782). Bản này kiểm lại từng nhận định ở `b82e369` (hai commit sau, #783 và #784 không chạm các điểm bị nêu) ngày 2026-11-24, rồi nêu chỗ đồng ý, chỗ chỉnh mức ưu tiên và chỗ báo cáo chưa nói tới. Kế hoạch đi kèm: [PLAN-ceiling-2026-11-24](../docs/archive/autopilot/PLAN-ceiling-2026-11-24.md) (D-573; cấp lại số khi tiếp quản PR #786 vì D-571 đã được dùng trên `main`). Các đối chiếu ban đầu giữ mốc `b82e369`; phần bổ sung cuối ghi rõ mốc rà sau.
 
 ## Kết luận
 

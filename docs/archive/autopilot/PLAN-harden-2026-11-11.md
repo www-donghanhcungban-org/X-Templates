@@ -1,7 +1,7 @@
 # PLAN-harden-2026-11-11.md — harden sau audit delta `454d146..7ca87a6`
 
 > Lập 2026-11-11 theo `/complete` (chủ dự án: "audit và hoàn thiện, tối ưu dự án"). Duyệt: D-416 (phiên chính tự duyệt,
-> ADR-0008). Nguồn: [audit delta 2026-11-11](../ops/AUDIT-REPORT-2026-11-11-delta.md) + `release-check` lần 1 ở
+> ADR-0008). Nguồn: [audit delta 2026-11-11](../../ops/AUDIT-REPORT-2026-11-11-delta.md) + `release-check` lần 1 ở
 > `7ca87a6` (NO-GO: `audit`, `review_debt`; chờ người: `go_no_go`). Mỗi lát một PR ≤ 150 dòng, bug có test đỏ trước khi
 > sửa; diff chạm guard/bảo mật: reviewer đối kháng rà trước khi mở PR.
 >
@@ -53,11 +53,11 @@
 
 ### Lát 4 — tối ưu có số
 - [x] `T-3725` AUD-PERF-027 `check-links.py`: `mask_code_spans`/`table_cells` nhảy bằng regex, output y hệt — Gate: `python3 -m unittest tests.test_check_links`
-- [ ] `T-3726` AUD-PERF-028/029/030 xt.py: `doctor` nạp guard một lần, `audit plan` blame một lần, `same_command` theo khoá — Gate: `python3 -m unittest tests.test_doctor tests.test_xt`
+- [~] `T-3726` **KHÔNG LÀM** AUD-PERF-028/029/030 xt.py: `doctor` nạp guard một lần, `audit plan` blame một lần, `same_command` theo khoá — Bỏ: KHÔNG LÀM, đóng 2026-12-23 (T-5796): đã xong: doctor nạp guard một lần và lệnh kiểm Blueprint lưu theo khoá chuẩn (CHANGELOG, mục T-3726), AUD-PERF-028/029 đã sửa; phần còn lại của AUD-PERF-030 vẫn mở ở sổ audit — Gate: `python3 -m unittest tests.test_doctor tests.test_xt`
 
 ### Lát 5 — nợ còn lại của đợt và quét lại
 - [x] `T-3727` 🟠 AUD-DATA-011 gói: test quét `CREATE INDEX` trên bảng có sẵn phải CONCURRENTLY (0005 vào danh sách đã phát hành) + hướng dẫn migration không transaction (sau: T-3719) — Gate: `python3 -m unittest tests.test_packs`
-- [ ] `T-3728` 🟢 AUD-XFEAT-048 skill autopilot nhắc `stage-approve`; AUD-PERF-031 sửa số ở `_lib.sh` — Gate: `scripts/dev-task.sh gate-fast`
+- [~] `T-3728` **KHÔNG LÀM** 🟢 AUD-XFEAT-048 skill autopilot nhắc `stage-approve`; AUD-PERF-031 sửa số ở `_lib.sh` — Bỏ: KHÔNG LÀM, đóng 2026-12-23 (T-5796): đã xong: skill autopilot có stage-approve; AUD-XFEAT-048 và AUD-PERF-031 ghi đã sửa ở sổ audit — Gate: `scripts/dev-task.sh gate-fast`
 - [x] `T-3730` 🔴 AUD-SEC-619 install.py: thư mục cha là symlink trên đường ghi harness/`.github`/adapter không ghi ra ngoài dự án (D-NNN chọn từ chối hay `under_symlink`; topo: review) — Gate: `python3 -m unittest tests.test_install`
 - [x] `T-3736` 🟠 AUD-HAR-378 xt.py: lời báo vòng bị chặn chọn lối ra theo ca (`_loop_exit`/`_blocked_exit`) — Gate: `python3 -m unittest tests.test_release_contract`
 - [x] `T-3737` 🟠 AUD-HAR-379 xt.py: cờ `loop block` theo sang đợt `loop init` mới hoặc `loop init` từ chối (topo: review) — Gate: `python3 -m unittest tests.test_xt_cli tests.test_release_contract`
@@ -68,7 +68,7 @@
 - [x] `T-3735` 🟠 AUD-SEC-625 xt.py: khoá agent của `stage approve`/promotion đọc remote tươi, fail-closed (topo: review) — Gate: `python3 -m unittest tests.test_stage_agent_approval tests.test_release_signoff` (đã làm: sổ AUDIT-STATUS `đã sửa` (AUD-SEC-625); Gate thuộc bộ test CI của main)
 - [x] `T-3738` 🟠 AUD-SEC-626 guard: graphql gỡ bảo vệ nhánh/ruleset/environment → deny như REST (topo: review) — Gate: `python3 -m unittest tests.test_hooks` (đã làm: sổ AUDIT-STATUS `đã sửa` (AUD-SEC-626); Gate thuộc bộ test CI của main)
 - [x] `T-3739` 🔴 AUD-SEC-628 formatter không chạm `GO-NO-GO*.md` (hoặc guard xét output formatter) (topo: review) — Gate: `python3 -m unittest tests.test_hooks tests.test_guard_go_no_go`
-- [ ] `T-3740` 🟠 AUD-SEC-629/630/631 GO_SIGN: NUL ô Tên, khoảng trắng Unicode cuối `subject:`, BOM một chiều (topo: review) — Gate: `python3 -m unittest tests.test_guard_go_no_go`
+- [~] `T-3740` **KHÔNG LÀM** 🟠 AUD-SEC-629/630/631 GO_SIGN: NUL ô Tên, khoảng trắng Unicode cuối `subject:`, BOM một chiều (topo: review) — Bỏ: KHÔNG LÀM, đóng 2026-12-23 (T-5796): AUD-SEC-629/630 đã sửa; AUD-SEC-631 (chặn oan mức xanh) CHƯA sửa, vẫn mở và được theo dõi ở sổ audit, không qua task này — Gate: `python3 -m unittest tests.test_guard_go_no_go`
 - [~] `T-3741` 🔴 AUD-SEC-632…635 guard: đọc lệnh con git chắc (chuyển hướng giữa, `git-<tên>`, autocorrect, tên mờ → BUDGET) (topo: review) — Bỏ: đã sửa ở #522 (AUD-SEC-632…635 `đã sửa`; họ còn lại theo dõi ở AUD-SEC-680/681/701) — Gate: `python3 -m unittest tests.test_hooks tests.test_guard_fuzz`
 - [~] `T-3758` 🔴 AUD-SEC-700 guard: `{fd}>tệp` đứng đầu lệnh không vô hiệu luật (`_strip_prefixes` bỏ cả `{fd}` lẫn chuyển hướng như số fd) (topo: review) — Bỏ: gộp vào T-3764 (ADR-0076, D-430) — Gate: `python3 -m unittest tests.test_hooks tests.test_guard_fuzz`
 - [x] `T-3747` 🔴 AUD-SEC-650/651 install.py/xt.py: thư mục git hook (`core.hooksPath` → thư mục là symlink) và sổ giai đoạn (`--stage-init`: `docs`, `.autopilot` là symlink) không ghi ra ngoài dự án (topo: review) — Gate: `python3 -m unittest tests.test_install tests.test_stage`
@@ -85,7 +85,7 @@
 - [~] `T-3755` 🔴 AUD-SEC-665 guard: thay lệnh `${ …; }`/`${| …; }` của bash 5.3 được quét hoặc BUDGET (topo: review) — Bỏ: gộp vào T-3761 (ADR-0076, D-430) — Gate: `python3 -m unittest tests.test_hooks tests.test_guard_fuzz`
 - [~] `T-3756` 🔴 AUD-SEC-666 guard: extglob `!(…)`/`?(…)`/`*(…)`/`+(…)`/`@(…)` ở lệnh có luật → BUDGET (D-415) (topo: review) — Bỏ: gộp vào T-3761 (ADR-0076, D-430) — Gate: `python3 -m unittest tests.test_hooks tests.test_guard_fuzz`
 - [~] `T-3759` 🔴 AUD-SEC-690/710/711 guard: mở rộng dính vào cờ/lệnh con git ngoài phạm vi #523 — cụm cờ ngắn và tên lệnh con có mở rộng (`-d$X`, `push$X`), mở rộng dính TRƯỚC cờ (`$X--delete`), cờ dài ngoài `GIT_DANGER_LONG` (`--creat$X`, `--stdi$X`, `--no-verif$X`) → BUDGET (D-415) (sau: T-3743; topo: review) — Bỏ: gộp vào T-3762 (ADR-0076, D-430) — Gate: `python3 -m unittest tests.test_hooks tests.test_guard_fuzz`
-- [ ] `T-3729` Quét lại nhóm TEST, DOC, HAR (`chưa quét`) + sổ `đã sửa` cho các lát trên (D-480; sau: T-3724, T-3726) — Gate: `python3 scripts/xt.py audit check docs/ops/AUDIT-STATUS.md && test "$(git grep -c -E '^\| (4 \| TEST|9 \| DOC|13 \| HAR) \| [^|]+ \| đã quét \|' -- docs/ops/AUDIT-STATUS.md)" = docs/ops/AUDIT-STATUS.md:3`
+- [~] `T-3729` **KHÔNG LÀM** Quét lại nhóm TEST, DOC, HAR (`chưa quét`) + sổ `đã sửa` cho các lát trên (D-480; sau: T-3724, T-3726) — Bỏ: KHÔNG LÀM, đóng 2026-12-23 (T-5796): nhóm TEST, DOC, HAR đã được quét lại ở các đợt phát hành về sau (mốc a1d756dc, trạng thái rút gọn); Gate cũ đòi chữ đã quét nên không còn đạt được — Gate: `python3 scripts/xt.py audit check docs/ops/AUDIT-STATUS.md && test "$(git grep -c -E '^\| (4 \| TEST|9 \| DOC|13 \| HAR) \| [^|]+ \| đã quét \|' -- docs/ops/AUDIT-STATUS.md)" = docs/ops/AUDIT-STATUS.md:3`
 
 ### Lát 6 — ADR-0076 cổng tập con dương
 > Thay các task guard `[~]` "gộp vào T-376x" ở trên (D-430…D-432); mỗi lát một PR, test đỏ trước, review `reviewer-alt`,
