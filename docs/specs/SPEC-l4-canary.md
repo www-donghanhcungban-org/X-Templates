@@ -4,7 +4,7 @@
 |---|---|
 | ID tính năng | L4-CANARY (T-5253…T-5258) — D-715, D-739 |
 | Trạng thái | Approved for implementation (phiên chính tự duyệt, ADR-0008 — D-739) |
-| Phiên bản | 1.10 — hợp đồng chốt trước task mã; quyết định kiến trúc ở [ADR-0136](../adr/0136-l4-canary-in-fence.md), spec này không chép lại |
+| Phiên bản | 1.11 (2026-12-23: `halt_failed` giữ `served_percent`, AUD-HAR-1060) — hợp đồng chốt trước task mã; quyết định kiến trúc ở [ADR-0136](../adr/0136-l4-canary-in-fence.md), spec này không chép lại |
 | Nền | [SPEC-factory-deploy](SPEC-factory-deploy.md) (sổ, quyền, trình tự `deploy run`) · `xt_field.py` (số đo field) |
 | Kế hoạch | [PLAN-l4-canary](../autopilot/PLAN-l4-canary-2026-12-03.md) T-5254…T-5258 |
 
@@ -118,11 +118,12 @@ theo SPEC-factory-deploy, `null` khi `wait`/`hold`). Exit 0 khi `wait`/`hold`/`p
 - Không ghi đầu ra lệnh hay số đo thô, chỉ ghi `requests`, `errors`, `p95_ms` đã kiểm và quyết định.
 - Số đo chỉ nằm ở sự kiện `kind: "canary"` (nối thêm, không sửa); object `canary` giữ chín trường trên cộng đúng một trường tuỳ chọn `served_percent` (bên dưới), không thêm trường số đo (D-742).
   `percent` trong object là 1…50 khi `canary`, và 100 khi `promoted`.
-- Trường tùy chọn `served_percent` (số nguyên đúng 100; vắng = hành vi cũ; chỉ hợp lệ khi `state` = `canary`): ghi vào sổ ngay
+- Trường tùy chọn `served_percent` (số nguyên đúng 100; vắng = hành vi cũ; chỉ hợp lệ khi `state` là `canary` hoặc `halt_failed`): ghi vào sổ ngay
   sau khi `canary_shift_E` 100% trả 0 ở thăng cấp, trước smoke, bằng một lần ghi sổ nguyên tử, nên thăng cấp bị ngắt vẫn để lại
   dấu. `percent` vẫn là phần cấu hình; `rollback_E` nhận `XT_CANARY_PERCENT` = `served_percent` khi có, nếu không thì `percent`.
-  Shift 100% hỏng thì không ghi (giữ `canary_percent`). Khi canary sang `promoted`/`rolled_back` khoá bị bỏ, ở cả object lẫn
-  sự kiện `kind: canary`; sổ có khoá ở trạng thái khác `canary` bị từ chối. AUD-HAR-811, AUD-HAR-875, AUD-HAR-876, AUD-HAR-879.
+  Shift 100% hỏng thì không ghi (giữ `canary_percent`). Khi canary sang `promoted`/`rolled_back`/`halted` khoá bị bỏ, ở cả object lẫn
+  sự kiện `kind: canary`; halt hỏng thì giữ khoá vì đích vẫn phục vụ 100%, để `deploy rollback` sau đó gửi đúng phần. Sổ có
+  khoá ở trạng thái khác hai trạng thái trên bị từ chối. AUD-HAR-811, AUD-HAR-875, AUD-HAR-876, AUD-HAR-879.
 - `deploy rollback --env E` vẫn chạy khi `canary.state` là `canary`: ghi `canary.state` = `rolled_back` kèm `reason` trong cùng bản ghi sổ
   với lần quay lui, để S-810 không chặn nhầm các lần `deploy run` sau (D-743). `deploy halt` vẫn là kill switch riêng (S-811).
   Bản quay về là `current` (bản cũ vẫn phục vụ phần lớn lưu lượng), không phải `previous`; khi lần lùi trước hỏng để

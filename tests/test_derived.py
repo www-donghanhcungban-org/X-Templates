@@ -341,7 +341,11 @@ class Api:
             f"{API}/git/blobs/{BLOB}": {"encoding": "base64", "content": "\n".join([b64[:20], b64[20:]])},
         }
         self.core = types.SimpleNamespace(
-            _gh_one=self.one, PrInputError=xt.PrInputError, _git=self.git, project_dir=lambda: ROOT
+            _gh_one=self.one,
+            PrInputError=xt.PrInputError,
+            _git=self.git,
+            project_dir=lambda: ROOT,
+            _go_git_env=xt._go_git_env,
         )
 
     def one(self, path: str) -> dict:
@@ -351,7 +355,7 @@ class Api:
             raise got
         return got if isinstance(got, dict) else {}
 
-    def git(self, cwd: Path, *args: str) -> subprocess.CompletedProcess:
+    def git(self, cwd: Path, *args: str, env: dict | None = None) -> subprocess.CompletedProcess:
         return subprocess.CompletedProcess(["git", *args], self.git_rc, self.changelog, "")
 
     def entry(self, **over: Any) -> None:
@@ -484,7 +488,29 @@ class EvaluateTest(unittest.TestCase):
         self.assert_reason(api, "CHANGELOG.md")
         api = Api(enc(good(**up("3.35.0"))))
         self.assert_reason(api, "không phải bản khung đã phát hành")
-        self.assertEqual(dv.released_versions(Api(b"x").core, "origin/main"), VERSIONS)
+        self.assertEqual(dv.released_versions(Api(b"x").core, "refs/remotes/origin/main"), VERSIONS)
+
+    def test_released_versions_ignore_a_local_branch_named_like_the_remote_ref(self) -> None:
+        # AUD-HAR-553: `refs/heads/origin/main` không che được `refs/remotes/origin/main`; `GIT_DIR` tiêm bị bỏ.
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        env = {**xt._go_git_env(), "GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": "a@example.invalid"}
+        env.update(GIT_COMMITTER_NAME="a", GIT_COMMITTER_EMAIL="a@example.invalid")
+
+        def git(*args: str) -> None:
+            subprocess.run(["git", *args], cwd=tmp, env=env, check=True, capture_output=True)
+
+        git("init", "-q", "-b", "main")
+        for version, ref in (("3.33.0", "refs/remotes/origin/main"), ("9.9.9", "refs/heads/origin/main")):
+            (tmp / "CHANGELOG.md").write_text(f"## [{version}] - 2026-11-08\n")
+            git("add", "CHANGELOG.md")
+            git("commit", "-qm", version)
+            git("update-ref", ref, "HEAD")
+        api = Api(enc(good(**up("3.33.0"))))
+        api.core._git = xt._git
+        api.core.project_dir = lambda: tmp
+        with unittest.mock.patch.dict(os.environ, {"GIT_DIR": str(tmp / "khong-co")}):
+            got = self.run_eval(api)
+        self.assertEqual((got["ok"], got["reasons"]), (True, []))
 
     def test_content_problems(self) -> None:
         self.assert_reason(Api(enc(good(description="xem https://x.vn"))), "URL")

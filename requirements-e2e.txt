@@ -2,7 +2,7 @@
 # của khung vẫn chỉ stdlib. Cài: pip install --require-hashes -r requirements-e2e.txt ; trình duyệt cài riêng:
 # python -m playwright install --with-deps --only-shell chromium
 # Hash: sha256 từ PyPI JSON, xác minh 2026-11-14. Greenlet: wheel CPython 3.15/3.15t cho Linux x86_64
-# (manylinux và musllinux). Playwright: 8 wheel mọi nền tảng (#275). `pyee` 14.0.0 cần Python ≥ 3.12.
+# (manylinux và musllinux). Playwright: 9 hash, mọi nền tảng (#275); vì Greenlet, khoá này chỉ cài trên 3.15. `pyee` 14.0.0 cần Python ≥ 3.12.
 # License (PyPI 2026-10-21; playwright 1.66.0 PyPI JSON 2026-12-21): playwright Apache-2.0 · greenlet MIT AND PSF-2.0 · pyee MIT · typing-extensions PSF-2.0.
 greenlet==3.5.6 \
     --hash=sha256:311018b46472fb26ee85870847fb89eb64cc8aaddb617400789d87076f7cfeec \
