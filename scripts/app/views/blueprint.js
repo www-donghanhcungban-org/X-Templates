@@ -83,7 +83,7 @@ export async function render(main, { api, h, loading, empty, error }) {
         h("div", { class: "table-wrap" }, h("table", null,
           h("thead", null, h("tr", null, h("th", null, "Module"), h("th", null, "MUST"), h("th", null, "SHOULD"))),
           h("tbody", null, d.modules.map((x) => h("tr", null, h("td", null, x.module),
-            h("td", null, x.must_done + "/" + x.must_total), h("td", null, x.should_done + "/" + x.should_total)))))),
+            h("td", { class: "num" }, x.must_done + "/" + x.must_total), h("td", { class: "num" }, x.should_done + "/" + x.should_total)))))),
         h("h2", null, "Mục chưa đạt"),
         ...openList(d),
       );
