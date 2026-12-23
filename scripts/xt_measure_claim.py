@@ -1,6 +1,6 @@
 """Cách kiểm phải đo đúng điều mục đòi (T-5834, R-63): `xt.py validate` đỏ khi một mục MUST/SHOULD đòi INP mà phần
 "Kiểm" chỉ có Lighthouse. Lighthouse tải trang không có người thao tác nên không đo được INP
-(https://web.dev/articles/vitals, xác minh 2026-12-23): cần số thực địa (CrUX hoặc RUM `web-vitals`), còn ở lab thì
+(nguồn: framework/07-frontend/performance-web-vitals.md): cần số thực địa (CrUX hoặc RUM `web-vitals`), còn ở lab thì
 đòi TBT chứ không đòi INP.
 
 Giới hạn: chỉ nhận ra số đo thực địa qua tên CrUX, RUM, `web-vitals`; "proxy cho INP" không tính là đòi INP."""
