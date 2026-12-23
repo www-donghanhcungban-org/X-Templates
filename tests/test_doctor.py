@@ -56,7 +56,13 @@ def _memo_validate(root: Path) -> list[str]:
 class DoctorCase(unittest.TestCase):
     """Dự án đích vừa cài khung (git init), xt.py chạy như bản `.xtemplates/scripts/xt.py` của dự án đó."""
 
+    # Nguồn cài ghim cố định: bản thật tra thẻ ở HEAD và `gh attestation`, nên commit phát hành vừa gắn thẻ cho số cảnh báo
+    # khác mọi commit khác (CI main đỏ ở v3.49.0, T-5801).
+    SOURCE: dict[str, Any] = {"untagged": "0" * 40}
+
     def setUp(self):
+        source = unittest.mock.patch.object(install.distribution(), "install_source", return_value=dict(self.SOURCE))
+        self.enterContext(source)
         self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.base = self.tmp / "app"
         self.base.mkdir()
@@ -350,6 +356,21 @@ class DoctorAutoModeTest(DoctorCase):
             [sys.executable, "-c", code, str(self.base)], capture_output=True, text=True, cwd=scripts, env=os.environ
         )
         self.assertEqual(run.returncode, 0, run.stderr)
+
+
+class DoctorVerifiedSourceTest(DoctorCase):
+    """Commit phát hành đã gắn thẻ và xác minh được chữ ký: chỉ cảnh báo `provenance` mất, mọi mã khác giữ nguyên."""
+
+    SOURCE = {"repo": "chu/khung", "tag": "v1.2.3", "commit": "a" * 40, "verified": True}
+
+    def test_only_provenance_warning_depends_on_source(self):
+        verified = self.codes("warn")
+        manifest = self.base / ".xtemplates" / "manifest.json"
+        doc = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(doc["source"], self.SOURCE)
+        manifest.write_text(json.dumps({**doc, "source": DoctorCase.SOURCE}), encoding="utf-8")
+        self.assertNotIn("provenance", verified)
+        self.assertEqual(sorted(self.codes("warn")), sorted([*verified, "provenance"]))
 
 
 class DoctorFixTest(DoctorCase):
