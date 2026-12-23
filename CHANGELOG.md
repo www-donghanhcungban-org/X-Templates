@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Đo hiệu quả, phần không tốn tiền (T-5842, T-5843, T-5844, chỉ ở repo khung): `cost_baseline.py observe` cho USD theo dải ngữ cảnh mỗi tin nhắn và USD mỗi task ở ba dự án sản phẩm; luật quyết của phép đo sản phẩm được đăng ký trước kèm mô phỏng (đạt nhầm ≤ 5 %, lực ≥ 80 %); bộ chạy đo từ chối khi thiếu usage, vượt trần hay sai băm. Chưa chạy trả phí lượt nào.
+- `model-tiers.json`: thêm giá niêm yết của `claude-opus-5-6` và `claude-sonnet-5-6` (đọc 2026-12-23); trước đó lượt dùng hai model này bị đếm là chưa định giá.
 - Dashboard: màn blueprint lọc trên toàn bộ mục còn mở (trước chỉ lọc trong 200 mục đầu), ghi rõ đang hiện bao nhiêu trên tổng, xếp mục ngành và hồ sơ lên đầu, lọc được SHOULD. `GET /api/blueprint` đổi khoá `open_must` thành `items` (T-5832).
 - **Báo blueprint cũ hơn khung đang cài** (T-5810): `doctor`, `release-check` và `install.py` khi nâng nêu ID thêm, bớt, đổi chữ, đổi mức và in sẵn lệnh `compose --refresh`. Bản này chỉ cảnh báo.
 - README hai ngôn ngữ: cài từ thẻ phát hành mới nhất thay vì `main`, có bảng chọn gói và bảng mức hỗ trợ từng công cụ agent; danh sách ADR chuyển sang `docs/design-decisions.md` (T-5814).

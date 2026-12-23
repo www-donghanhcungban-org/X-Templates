@@ -404,7 +404,7 @@ class PriceTest(Fixture):
     def test_framework_table_prices_match_tier_prices(self):
         """Giá vào/ra của khối `prices` khớp giá bậc đã có trong cùng tệp (đối chiếu trước khi ghi, §2.9)."""
         table = ci.load_prices()
-        self.assertEqual(table.as_of, "2026-12-11")
+        self.assertEqual(table.as_of, "2026-12-23")
         doc = json.loads(ci.TABLE.read_text(encoding="utf-8"))
         for tier in ("bottom", "top-2", "top-1", "top"):
             item = doc["vendors"]["anthropic"][tier]
@@ -506,7 +506,7 @@ class IngestTest(Fixture):
         with contextlib.redirect_stdout(out):
             code = ci.main(["report", "--project", str(self.base), "--transcripts", str(self.root)])
         self.assertEqual(code, 0)
-        self.assertEqual(json.loads(out.getvalue())["prices"]["as_of"], "2026-12-11")
+        self.assertEqual(json.loads(out.getvalue())["prices"]["as_of"], "2026-12-23")
 
 
 def ts(hhmm: str, day: str = "2026-12-11", zone: str = "Z") -> str:
