@@ -1208,7 +1208,9 @@ class ForeignStateTest(TransactionBase):
         clone = self.tmp / "ban-tai-ve"
         self.git("clone", "-q", str(self.target), str(clone))
         self.target = clone
-        with mock.patch.dict(os.environ, {"GIT_TEST_ASSUME_DIFFERENT_OWNER": "1"}):
+        # Máy CI đặt `safe.directory = *`; bỏ cấu hình git của máy để git thật sự từ chối.
+        strict = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
+        with mock.patch.dict(os.environ, strict | {"GIT_TEST_ASSUME_DIFFERENT_OWNER": "1"}):
             self.assertIn("dubious ownership", self.invalid())
         real = subprocess.run
         for error in (FileNotFoundError("không có git"), subprocess.TimeoutExpired("git", 1)):
