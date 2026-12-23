@@ -216,6 +216,17 @@ class Isolation:
         return ["bwrap", "--unshare-user", "--unshare-pid", "--die-with-parent", *mounts, *argv]
 
 
+def no_gh(shared: Path) -> Path:
+    """Thư mục chứa `gh` giả luôn thoát 1. Ở commit phát hành đã gắn thẻ, trình cài gọi `gh attestation verify`: lệnh thật
+    cần mạng và ghi trạng thái vào HOME, làm `no-write-outside` đỏ (CI main ở v3.43.0, T-5801)."""
+    folder = shared / "no-gh"
+    folder.mkdir(parents=True, exist_ok=True)
+    stub = folder / "gh"
+    stub.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    stub.chmod(0o755)
+    return folder
+
+
 class Sandbox:
     """Thư mục ô `base` = repo/ + home/ + tmp/. Tiến trình con thấy HOME và TMPDIR trong đây, git không đọc cấu hình máy."""
 
@@ -228,6 +239,7 @@ class Sandbox:
         # bwrap thư mục đó chỉ đọc nên mỗi tiến trình con in OSError EROFS với tên tệp ngẫu nhiên (thấy ở CI của #1219).
         env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "CLAUDE", "XT_", "COVERAGE"))}
         env.update(
+            PATH=os.pathsep.join([str(no_gh(shared)), env.get("PATH", os.defpath)]),
             HOME=str(self.home),
             TMPDIR=str(self.tmp),
             GIT_CONFIG_GLOBAL=os.devnull,
