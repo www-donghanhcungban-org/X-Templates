@@ -64,6 +64,7 @@ ARTIFACT_SCRIPTS = (
     "xt_blueprint.py",
     "xt_blueprint_pair.py",
     "xt_blueprint_status.py",
+    "xt_contrast.py",
     "xt_slice.py",
     "xt_worker.py",
     "xt_compact.py",

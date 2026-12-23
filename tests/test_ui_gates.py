@@ -70,6 +70,14 @@ class CssParseTest(unittest.TestCase):
         tw = xt.css_themes("@theme inline { --color-primary: #1677ff; } @theme { --color-background: #fff; }")
         self.assertEqual(tw["light"], {"--color-primary": "#1677ff", "--color-background": "#fff"})
 
+    def test_constants_on_xt_match_contrast_module(self) -> None:
+        """Parser và test đọc hai hằng trên `xt`; bản dùng để tính ở `xt_contrast` phải cùng giá trị."""
+        import xt_contrast
+
+        self.assertEqual(
+            (xt.CONTRAST_REQUIRE_ON, xt.CSS_NEST_MAX), (xt_contrast.CONTRAST_REQUIRE_ON, xt_contrast.CSS_NEST_MAX)
+        )
+
     def test_nested_css(self) -> None:
         # CSS lồng (D-053): khai báo của `&.dark` không rò sang theme sáng; con cháu của `.dark` là component
         nested = xt.css_themes(
