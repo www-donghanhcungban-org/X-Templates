@@ -23,7 +23,8 @@ from typing import Any, NamedTuple
 
 ROOT = Path(__file__).resolve().parent.parent
 HOOKS = ROOT / ".claude" / "hooks"
-sys.path[:0] = [str(Path(__file__).resolve().parent), str(ROOT / "scripts")]
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(ROOT / "scripts"), str(HOOKS)]
+import guard
 import install
 import xt
 import xt_adapter
@@ -458,6 +459,18 @@ class SiblingModuleTest(FailureCase):
             self.assertEqual(got.rank, ASK)
             self.assertIn("pwsh_plain.py", got.said)
             self.assertEqual(self.fire(proj, env, sh("npm test")), Got(PASS, ""))
+
+    def test_guard_keeps_the_command_when_the_reader_returns_nothing(self) -> None:
+        """Gọi thẳng trong tiến trình: tệp cụt trong `plain` trả `None`, guard giữ lệnh nguyên văn và nhớ là đã mất tệp."""
+        base = Path(tempfile.mkdtemp(prefix="xt-pwsh-"))
+        self.addCleanup(shutil.rmtree, base, True)
+        (base / "pwsh_plain.py").write_text("def plain(cmd):\n    pass\n", encoding="utf-8")
+        with (
+            unittest.mock.patch.object(guard, "__file__", str(base / "guard.py")),
+            unittest.mock.patch.dict(guard.LOST, clear=True),
+        ):
+            self.assertEqual(guard._pwsh_plain("Remove-Item x"), "Remove-Item x")
+            self.assertEqual(guard.LOST, {"pwsh_lost": True})
 
     def test_cut_off_powershell_reader(self) -> None:
         """Tệp cụt giữa `plain()` vẫn biên dịch được nhưng trả None: guard từng xét chữ `None` thay cho lệnh."""
