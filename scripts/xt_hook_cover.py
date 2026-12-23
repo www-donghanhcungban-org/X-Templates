@@ -14,11 +14,13 @@ from typing import Any
 
 EXACT_RE = re.compile(r"[\w\-, |]*", re.ASCII)
 VERSION_RE = re.compile(r"\d+\.\d+\.\d+")
-TOOLS = {  # tool mẫu → tên gọi trong cảnh báo
-    "PowerShell": "tool PowerShell",
-    "mcp__shell__execute_command": "tool MCP chạy lệnh (`mcp__.*`)",
-    "mcp__filesystem__write_file": "tool MCP ghi tệp (`mcp__.*`)",
+TOOLS = {  # tool mẫu → (tên gọi trong cảnh báo, hook của khung xét tool đó)
+    "PowerShell": ("tool PowerShell", "pre-bash-guard.sh"),
+    "mcp__shell__execute_command": ("tool MCP chạy lệnh (`mcp__.*`)", "pre-mcp-local-guard.sh"),
+    "mcp__filesystem__write_file": ("tool MCP ghi tệp (`mcp__.*`)", "pre-mcp-local-guard.sh"),
 }
+FRAMEWORK_GUARD_RE = re.compile(r"pre-(?:bash|edit|mcp|mcp-local)-guard\.sh")
+MANIFEST = ".xtemplates/manifest.json"  # `install.py` ghi bản tối thiểu của khung vào đây
 
 
 def covers(matcher: object, tool: str) -> bool:
@@ -36,30 +38,67 @@ def covers(matcher: object, tool: str) -> bool:
         return False
 
 
-def guard_matchers(hooks: dict[str, Any]) -> Iterator[object]:
-    """Matcher của các mục `PreToolUse` có lệnh gọi guard; hook khác của dự án (ghi nhật ký…) không tính là phủ."""
+def guard_entries(hooks: dict[str, Any]) -> Iterator[tuple[object, list[str]]]:
+    """(matcher, các lệnh) của từng mục `PreToolUse`; dạng lạ thì bỏ qua."""
     entries = hooks.get("PreToolUse")
     for entry in entries if isinstance(entries, list) else []:
         handlers = entry.get("hooks") if isinstance(entry, dict) else None
         handlers = [h for h in handlers if isinstance(h, dict)] if isinstance(handlers, list) else []
-        if any("guard" in str(h.get("command")) for h in handlers):
-            yield entry.get("matcher")
+        yield (entry.get("matcher") if handlers else 0), [str(h.get("command")) for h in handlers]
 
 
-def problems(hooks: dict[str, Any], minimum: str) -> list[str]:
-    """Các dòng cảnh báo cho khối `hooks` của settings dự án và giá trị `claude_min_version` trong xt.yaml."""
-    seen = list(guard_matchers(hooks))
-    missing = [label for tool, label in TOOLS.items() if not any(covers(m, tool) for m in seen)]
-    found = (
-        [f"hook guard ở PreToolUse không phủ {', '.join(missing)} — chạy lại install.py (T-5823)"] if missing else []
-    )
-    if not VERSION_RE.fullmatch(minimum):
-        state = f"`{minimum}` không phải X.Y.Z" if minimum else "chưa khai"
-        found.append(
-            f"xt.yaml `claude_min_version` {state}: hook của khung cần bản Claude Code tối thiểu, bản cũ hơn bỏ qua hook "
+def guards(command: str, hook: str) -> bool:
+    """Lệnh hook có xét loại tool mà `hook` của khung lo không. Hook khác của khung thì không (`pre-mcp-guard.sh` chỉ đọc
+    PR và commit); guard riêng của dự án thì tin, hook ghi nhật ký thì không."""
+    own = FRAMEWORK_GUARD_RE.search(command)
+    return own[0] == hook if own else "guard" in command
+
+
+def advice(entries: list[tuple[object, list[str]]], hook: str) -> str:
+    """Cách sửa làm được thật: install thêm hoặc đổi matcher của mục chỉ có lệnh khung; không sửa mục dự án gộp thêm lệnh
+    riêng, trừ mục Bash (install thêm mục `PowerShell` bên cạnh)."""
+    mixed = any(hook in c for _, cmds in entries if len(cmds) > 1 for c in cmds)
+    if mixed and hook == "pre-mcp-local-guard.sh":
+        return f"mục của {hook} có thêm lệnh của dự án nên install.py không sửa: tự đổi matcher mục đó thành `mcp__.*`"
+    return "chạy lại install.py"
+
+
+def uncovered(hooks: dict[str, Any]) -> list[str]:
+    entries = list(guard_entries(hooks))
+    found: dict[str, list[str]] = {}
+    for tool, (label, hook) in TOOLS.items():
+        if not any(covers(m, tool) and any(guards(c, hook) for c in cmds) for m, cmds in entries):
+            found.setdefault(hook, []).append(label)
+    return [
+        f"hook guard ở PreToolUse không phủ {', '.join(labels)} — {advice(entries, hook)} (T-5823)"
+        for hook, labels in found.items()
+    ]
+
+
+def version(text: str) -> tuple[int, ...]:
+    return tuple(map(int, text.split("."))) if VERSION_RE.fullmatch(text) else ()
+
+
+def version_problem(minimum: str, need: str) -> str:
+    """`install.py` chỉ điền giá trị vắng hoặc rỗng, nên giá trị sai dạng hay thấp hơn mức cần thì phải sửa tay."""
+    if not minimum:
+        return (
+            "xt.yaml `claude_min_version` chưa khai: hook của khung cần bản Claude Code tối thiểu, bản cũ hơn bỏ qua hook "
             "mà không báo — chạy lại install.py để điền (T-5823)"
         )
-    return found
+    fix = (
+        f"sửa tay trong xt.yaml{f' thành {need} trở lên' if need else ''}: install.py giữ giá trị dự án đã đặt (T-5823)"
+    )
+    if not version(minimum):
+        return f"xt.yaml `claude_min_version` `{minimum}` không phải X.Y.Z — {fix}"
+    if version(minimum) < version(need):
+        return f"xt.yaml `claude_min_version` {minimum} thấp hơn mức hook của khung cần — {fix}"
+    return ""
+
+
+def problems(hooks: dict[str, Any], minimum: str, need: str = "") -> list[str]:
+    """Các dòng cảnh báo cho khối `hooks` của settings dự án và giá trị `claude_min_version` trong xt.yaml."""
+    return [*uncovered(hooks), *filter(None, [version_problem(minimum, need)])]
 
 
 def doctor(runtime: ModuleType, base: Path) -> list[Any]:
@@ -67,4 +106,5 @@ def doctor(runtime: ModuleType, base: Path) -> list[Any]:
     if not isinstance(hooks, dict):  # nhóm `hooks` của doctor đã báo lỗi
         return []
     minimum = str(runtime._xt_keys(base).get("claude_min_version", "")).strip()
-    return [runtime.Finding("hook-cover", "warn", msg) for msg in problems(hooks, minimum)]
+    need = str((runtime._read_json_obj(base / MANIFEST) or {}).get("claude_min_version", ""))
+    return [runtime.Finding("hook-cover", "warn", msg) for msg in problems(hooks, minimum, need)]

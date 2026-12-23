@@ -52,8 +52,10 @@ Thoát 0 = ổn; 1 = bootstrap/doctor hỏng hoặc lỗi ghi giữa chừng (in
 from __future__ import annotations
 
 import argparse
+import codecs
 import errno
 import hashlib
+import importlib
 import json
 import os
 import re
@@ -431,7 +433,8 @@ def fill_min_version(path: Path) -> None:
     if filled == own:
         return
     try:
-        write_bytes_atomic(path, filled.encode("utf-8"))
+        bom = codecs.BOM_UTF8 if path.read_bytes().startswith(codecs.BOM_UTF8) else b""  # `read_own_yaml` đã bỏ BOM
+        write_bytes_atomic(path, bom + filled.encode("utf-8"))
     except OSError as exc:
         log(f"  ⚠ xt.yaml: không điền được {MIN_VERSION_KEY} ({exc})")
         return
@@ -602,10 +605,35 @@ def merge_permissions(
     return report
 
 
+def _holders(theirs: list[dict[str, Any]], cmds: set[object]) -> list[dict[str, Any]]:
+    """Các mục hook của dự án có ít nhất một lệnh của khung."""
+    return [e for e in theirs if cmds & {h.get("command") for h in e.get("hooks", [])}]
+
+
+def _cover_beside_mixed(theirs: list[dict[str, Any]], entry: dict[str, Any], cmds: set[object]) -> list[dict[str, Any]]:
+    """Dự án gộp lệnh riêng vào mục của khung (`Bash`): không sửa matcher của mục đó, mà thêm một mục chỉ có lệnh khung cho
+    các tool còn thiếu (`PowerShell`), kẻo guard bỏ sót tool mới (T-5823). Matcher là regex thì vẫn phải gộp tay."""
+    matcher = entry.get("matcher")
+    if not isinstance(matcher, str) or not HOOK_NAMES_RE.fullmatch(matcher):
+        return []
+    seen = [e.get("matcher") for e in _holders(theirs, cmds)]
+    covers = sibling("xt_hook_cover").covers
+    missing = [t for t in matcher.split("|") if not any(covers(m, t) for m in seen)]
+    if not missing:
+        return []
+    theirs.append({**entry, "matcher": "|".join(missing)})
+    return [{"matcher_from": None, "matcher_to": "|".join(missing)}]
+
+
+HOOK_NAMES_RE = re.compile(r"\w+(?:\|\w+)*", re.ASCII)  # matcher là danh sách tên tool đúng nguyên
+
+
 def _sync_matcher(theirs: list[dict[str, Any]], entry: dict[str, Any], cmds: set[object]) -> list[dict[str, Any]]:
     """Hook của khung đã đăng ký mà matcher cũ (vd pre-mcp-guard thêm tool ghi PR — D-057): cập nhật matcher của mục
     CHỈ gồm lệnh của khung; mục dự án gộp thêm lệnh riêng thì giữ nguyên (gộp tay). Trả danh sách mục đã đổi."""
     changed = []
+    if any({h.get("command") for h in e.get("hooks", [])} - cmds for e in _holders(theirs, cmds)):
+        return _cover_beside_mixed(theirs, entry, cmds)
     for e in theirs:
         mine = {h.get("command") for h in e.get("hooks", [])}
         if mine and mine <= cmds and "matcher" in entry and e.get("matcher") != entry["matcher"]:
@@ -654,12 +682,19 @@ def _hook_key(cmd: object) -> object:
     return PROJECT_DIR_PREFIX.sub("", cmd).replace('"', "") if isinstance(cmd, str) else cmd
 
 
+def _disjoint(one: object, two: object) -> bool:
+    """Hai matcher đều là danh sách tên và không chung tool nào: cùng lệnh ở hai mục đó không chạy hai lần."""
+    if not all(isinstance(m, str) and HOOK_NAMES_RE.fullmatch(m) for m in (one, two)):
+        return False
+    return not {*str(one).split("|")} & {*str(two).split("|")}
+
+
 def _upgrade_legacy_commands(theirs: list[dict[str, Any]], entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Handler dự án cùng khoá với lệnh khung nhưng khác chữ (dạng tương đối của khung 2.x — sai đường khi cwd không phải
     gốc dự án) → đổi sang lệnh khung; lệnh khung lặp lại sau khi đổi thì gỡ bản sau (mục chỉ còn rỗng vì vậy bỏ luôn) —
     không đăng ký hook hai lần. Trả danh sách thay đổi."""
     want = {_hook_key(h.get("command")): h.get("command") for e in entries for h in e.get("hooks", [])}
-    framework, seen = set(want.values()), set[object]()
+    framework, seen = set(want.values()), list[tuple[object, object]]()
     changed: list[dict[str, Any]] = []
     for e in theirs:
         kept = []
@@ -668,10 +703,10 @@ def _upgrade_legacy_commands(theirs: list[dict[str, Any]], entries: list[dict[st
             if cmd != h.get("command"):
                 changed.append({"command_from": h.get("command"), "command_to": cmd})
                 h["command"] = cmd
-            if cmd in framework and cmd in seen:
+            if cmd in framework and any(c == cmd and not _disjoint(m, e.get("matcher")) for c, m in seen):
                 changed.append({"duplicate_removed": cmd})
                 continue
-            seen.add(cmd)
+            seen.append((cmd, e.get("matcher")))
             kept.append(h)
         if len(kept) < len(e.get("hooks", [])):
             e["hooks"] = kept
@@ -1016,14 +1051,16 @@ def pack_root_error(target: Path, pack: dict[str, Any] | None) -> str | None:
     )
 
 
-def distribution() -> ModuleType:
-    """`xt_distribution` cạnh bộ cài đang chạy (python -I không đặt thư mục script vào sys.path)."""
+def sibling(name: str) -> ModuleType:
+    """Mô-đun `name` cạnh bộ cài đang chạy (python -I không đặt thư mục script vào sys.path)."""
     scripts = str(Path(__file__).resolve().parent)
     if scripts not in sys.path:
         sys.path.insert(0, scripts)
-    import xt_distribution
+    return importlib.import_module(name)
 
-    return xt_distribution
+
+def distribution() -> ModuleType:
+    return sibling("xt_distribution")
 
 
 def adopted_note(label: str, repo: object = None) -> str:
@@ -1371,6 +1408,7 @@ def write_manifests(
     labelled = {rel: hash_label(digest) for rel, digest in files.items()}
     write_atomic(target / MANIFEST, json.dumps(labelled, indent=2, sort_keys=True) + "\n")
     doc = {"schema": 1, "files": labelled, "rules": rules, "policy": manifest_policy(target, preset)}
+    doc.update({MIN_VERSION_KEY: need} if (need := hooks_min_version()) else {})  # `doctor` so với xt.yaml của dự án
     preserve = MANIFEST_PATH_LISTS if settings_complete else (*MANIFEST_PATH_LISTS, PENDING_SETTINGS)
     doc.update({k: v for k, v in load_manifest_doc(target).items() if k in preserve})
     write_atomic(target / MANIFEST_V2, json.dumps(doc, indent=2, sort_keys=True) + "\n")
