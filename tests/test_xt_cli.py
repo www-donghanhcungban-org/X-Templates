@@ -887,22 +887,26 @@ class FrameworkCommandsTest(TmpDirCase):
         self.assertIn("ℹ quy mô M (giữ theo bản đã ghép) — ADR-0081", err)
         self.assertIn("scale: M\n", target.read_text(encoding="utf-8"))
         self.assertEqual(xt.compose_scale("L", str(target)), "L")  # truyền vào thì thắng, không in gì
-        for ok_front in ("---\nscale: m  # ghi chú\n---\n", '---\nscale: "M"\nreviewed-by: lead\n---\n'):
+        kind = "---\nkind: blueprint\n"
+        for ok_front in (f"{kind}scale: m  # ghi chú\n---\n", f'{kind}scale: "M"\nreviewed-by: lead\n---\n'):
             target.write_text(ok_front, encoding="utf-8")
             with self.subTest(ok_front=ok_front):
                 self.assertEqual(xt._old_scale(target), "M")
                 self.assertIn("ℹ quy mô M (giữ theo bản đã ghép)", run_main(*cmd)[2])
-        for broken in ("---\nscale: X\n---\n", "không frontmatter\n", b"\xff\xfe"):
-            if isinstance(broken, bytes):
-                target.write_bytes(broken)
-            else:
-                target.write_text(broken, encoding="utf-8")
+        # tệp không phải blueprint: dừng vì đích lạ trước khi hỏi quy mô (ADR-0183)
+        foreign = "không phải tệp `kind: blueprint`"
+        for broken, why in (
+            (f"{kind}scale: X\n---\n", "truyền `--scale S|M|L`"),
+            ("không frontmatter\n", foreign),
+            (b"\xff\xfe", foreign),
+        ):
+            target.write_bytes(broken if isinstance(broken, bytes) else broken.encode("utf-8"))
             with self.subTest(broken=broken):
                 self.assertEqual(xt._old_scale(target), "")
                 rc, _, err = run_main(*cmd)
                 self.assertEqual(rc, 2)
-                self.assertIn("truyền `--scale S|M|L`", err)
-        target.write_text("---\nscale: X\n---\n", encoding="utf-8")
+                self.assertIn(why, err)
+        target.write_text(f"{kind}scale: X\n---\n", encoding="utf-8")
         self.assertEqual(run_main(*cmd, "--scale", "S")[0], 0)  # có `--scale` thì ghi đè được bản quy mô lạ
         self.assertEqual(xt._old_scale(self.tmp / "khong-co.md"), "")
         gone = self.tmp / "chua-co" / "BLUEPRINT.md"  # chưa có bản nào → mặc định S, không lỗi

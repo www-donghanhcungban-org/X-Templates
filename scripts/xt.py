@@ -4,7 +4,7 @@
 Lệnh:
   validate                      Kiểm quy ước toàn khung (frontmatter, ID, liên kết, hồ sơ/gói ngành).
   list [profiles|industries|modules]
-  compose --profile P [--industry I ...] [--scale S|M|L] [--include-may] [--add MODULE ...] [--out FILE] [--full]
+  compose --profile P|--refresh [--industry I ...] [--scale S|M|L] [--include-may] [--add MODULE ...] [--out FILE] [--full]
                                 Ghép blueprint theo quy mô và tạo backlog riêng, hoặc dùng --full để ghép chung.
   blueprint-status FILE [--strict] [--run] [--json]
                                 Đếm mục đạt, mở và miễn. --run kiểm lại mục đạt. --strict kiểm MUST và Gate.
@@ -796,8 +796,8 @@ def _blueprint_part(name: str, with_core: bool = True) -> Callable[..., Any]:
 
 compose, compose_split, compose_write = map(_blueprint_part, ("compose", "compose_split", "compose_write"))
 compose_scale, cmd_compose, carry_states = map(_blueprint_part, ("compose_scale", "cmd_compose", "carry_states"))
-_compose_sections, _old_features, _old_scale = map(
-    _blueprint_part, ("_compose_sections", "_old_features", "_old_scale")
+_compose_sections, _old_features, _old_scale, blueprint_config = map(
+    _blueprint_part, ("_compose_sections", "_old_features", "_old_scale", "blueprint_config")
 )
 find_by_slug, _backlog_path, _norm_rev, _rebase_links = (
     _blueprint_part(name, with_core=False) for name in ("find_by_slug", "_backlog_path", "_norm_rev", "_rebase_links")
@@ -22409,14 +22409,14 @@ def build_parser() -> argparse.ArgumentParser:
     pl.add_argument("what", choices=["profiles", "industries", "modules"])
     pl.set_defaults(fn=cmd_list)
     pc = sub.add_parser("compose")
-    pc.add_argument("--profile", required=True)
+    pc.add_argument("--profile", help="hồ sơ chính; bắt buộc khi không có --refresh")
     pc.add_argument("--industry", action="append")
     pc.add_argument(
         "--scale",
         choices=SCALES,
         help=f"vắng: giữ quy mô của bản đã ghép ở --out, chưa có thì {DEFAULT_SCALE} (ADR-0081)",
     )
-    pc.add_argument("--include-may", action="store_true")
+    pc.add_argument("--include-may", action=argparse.BooleanOptionalAction)
     pc.add_argument(
         "--add",
         action="append",
@@ -22426,7 +22426,15 @@ def build_parser() -> argparse.ArgumentParser:
     pc.add_argument(
         "--out", help="ghi FILE (MUST theo quy mô) + <tên>-BACKLOG.md (SHOULD/MAY) cạnh nó; ghép lại giữ trạng thái"
     )
-    pc.add_argument("--full", action="store_true", help="một file chứa mọi mức như trước ADR-0012 (không tách backlog)")
+    pc.add_argument(
+        "--full", action=argparse.BooleanOptionalAction, help="một file chứa mọi mức, không tách backlog (ADR-0012)"
+    )
+    pc.add_argument(
+        "--refresh",
+        action="store_true",
+        help="ghép lại theo cấu hình ghi trong bản đang có (--out, mặc định BLUEPRINT.md); cờ truyền kèm thì thắng",
+    )
+    pc.add_argument("--accept-drop", action="store_true", help="vẫn ghi dù có mục mất trạng thái/ghi chú (ADR-0183)")
     pc.add_argument(
         "--feature",
         action="append",
