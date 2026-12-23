@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- **Miễn trừ MUST có hạn** (T-5820): ghi `Hạn: YYYY-MM-DD` trong ghi chú `— Miễn:`. **Dự án đích**: quá hạn thì `blueprint-status --strict` và `release-check` đỏ; chưa ghi hạn, hoặc lệnh kiểm không thể đỏ (`true`, `echo`), thì bản này chỉ cảnh báo. `LOOP-STOP-024` nêu luật này nên blueprint ghép lại sẽ thấy mục đổi chữ.
+- `release-check` nêu số hàng không kiểm ngay cạnh kết luận. Repo khung khai lệnh thật cho `attack` và `rollback`: lệnh sau cài bản đang có rồi lùi về thẻ liền trước trên dự án tạm (T-5821).
 - CI repo khung (T-5828, chạm cấu hình CI): bỏ job `test-main`, vốn chạy trọn bộ test lần thứ ba chỉ để đổi tên nhánh, khoảng 30 phút máy mỗi PR. `compat-py313` nay chạy trên nhánh tên `main` nên vẫn bắt test phụ thuộc tên nhánh trước khi merge (AUD-TEST-005).
 - **Dự án mới chạy được ngay theo đúng README** (T-5811): `install.py --new` in các bước theo thứ tự chạy được, kèm điều kiện cần của từng bước; chọn Codex thì có bước tin cậy hook. Chạy trên Windows gốc thì báo một câu chỉ sang WSL2 thay vì traceback.
 - Gói `web-api-ts` (T-5812): `pnpm db:dev` dựng PostgreSQL dev trong Docker hoặc dùng `DATABASE_URL` có sẵn; `pnpm dev` kiểm cổng, kết nối và migration rồi báo một câu kèm lệnh sửa; thêm `GET /readyz`. `xt.yaml` của dự án mới có `deploy_env_pass: ""`: ai dùng Docker rootless qua `DOCKER_HOST` thì khai tên biến đó ở khoá này.

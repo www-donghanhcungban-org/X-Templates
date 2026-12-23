@@ -14702,7 +14702,9 @@ def cmd_release_check(args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps(out, ensure_ascii=False))
     else:
-        print(f"release-check @ {(out['head'] or 'không có git')[:12]} — {out['verdict']}")
+        skipped = [r["id"] for r in out["rows"] if r["result"] == "N/A"]
+        skipped_note = f"{len(skipped)} hàng không kiểm" + (f": {', '.join(skipped)}" if skipped else "")
+        print(f"release-check @ {(out['head'] or 'không có git')[:12]} — {out['verdict']} · {skipped_note}")
         for r in out["rows"]:
             mark = {"PASS": "✓", "FAIL": "✗", "N/A": "–", "WARN": "⚠"}[r["result"]]
             print(f"{mark} {r['level']:<7} {r['id']:<12} {r['result']:<4} {r['evidence']}")
@@ -22141,7 +22143,8 @@ def build_parser() -> argparse.ArgumentParser:
     pg.set_defaults(fn=cmd_grant_check)
     pb = sub.add_parser("blueprint-status")
     pb.add_argument("file", help="BLUEPRINT.md, hoặc - để đọc stdin")
-    pb.add_argument("--strict", action="store_true", help="exit 1 khi còn MUST mở hoặc miễn trừ thiếu lý do")
+    pb.add_argument("--strict", action="store_true", help="exit 1 khi còn MUST mở hoặc miễn trừ không hợp lệ/quá hạn")
+    pb.add_argument("--today", type=_dt.date.fromisoformat, help="ngày YYYY-MM-DD thay hôm nay, để thử hạn miễn trừ")
     pb.add_argument(
         "--json",
         action="store_true",
