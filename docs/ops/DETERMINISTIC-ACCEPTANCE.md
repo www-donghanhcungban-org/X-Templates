@@ -12,7 +12,7 @@
   nợ 🟠/🔴 mở), `một phần` (có bằng chứng máy nhưng còn nợ có chủ ở cột cuối) và `chưa kiểm chứng` (chưa có bằng chứng máy).
 - Chứng cứ **review thủ công không đếm** là kiểm máy (DE-I12, D-837). Ca không chạy được vì thiếu môi trường ghi `not-run`,
   không bao giờ tính là xanh.
-- Nợ có chủ: mỗi mã `AUD-HAR-NNNN` ở §5 có chủ (PLAN hoặc "cổng ký harden"); nợ 🟠 chấp nhận có hạn 2027-01-21.
+- Nợ có chủ: mỗi mã `AUD-HAR-NNNN` ở §5 có chủ (PLAN hoặc "cổng ký harden"); nợ 🟠 chấp nhận có hạn 2027-02-26.
 
 ## 2. Bất biến DE-I01…14
 
@@ -89,7 +89,7 @@ Mỗi hàng chép từ `docs/ops/AUDIT-STATUS.md` (test đối chiếu mức, tr
 
 | Mã | Mức | Trạng thái | Hạn | Chủ |
 |---|---|---|---|---|
-| AUD-HAR-618 | 🟠 | chấp nhận | 2027-01-21 | phiên chính |
+| AUD-HAR-618 | 🟠 | chấp nhận | 2027-02-26 | phiên chính |
 | AUD-HAR-619 | 🟢 | mở | - | phiên chính |
 | AUD-HAR-620 | 🟢 | mở | - | phiên chính |
 | AUD-HAR-1004 | 🟢 | mở | - | phiên chính |
