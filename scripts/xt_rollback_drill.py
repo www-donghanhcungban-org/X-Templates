@@ -1,7 +1,7 @@
 """Diễn tập lùi bản của CHÍNH repo khung (khoá `rollback` trong xt.yaml, hàng `release-check`). Không đi theo bản cài.
 
-Đường lùi chính thức của dự án đích là cài lại bằng bản khung cũ. Lệnh này làm đúng việc đó trên một dự án tạm: cài cây
-đang có, sửa một file của dự án, cài lại bằng thẻ phát hành liền trước, rồi đòi mã và guard về đúng bản cũ, file dự án còn
+Dự án đích lùi bằng `git revert` commit nâng (ADR-0187). Lệnh này thử đường thứ hai, cài lại bằng bản khung cũ, trên một dự án
+tạm: cài cây đang có, sửa một file của dự án, cài lại bằng thẻ phát hành liền trước, rồi đòi mã và guard về đúng bản cũ, file dự án còn
 nguyên và CLI cũ chạy được. Không có thẻ để lùi về (clone nông) là đỏ, không phải bỏ qua."""
 
 from __future__ import annotations

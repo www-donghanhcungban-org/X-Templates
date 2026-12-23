@@ -14,7 +14,7 @@ Kết quả trong dự án đích:
   <starter/, managed/ của gói>  chỉ khi --pack <id> (framework/templates/packs/<id>/, ADR-0068): starter chỉ vào repo sạch
                                 (chưa có package.json, manifest chưa ghi gói; sau đó là của dự án); managed nâng theo hash
                                 manifest như harness; khoá xt.yaml của gói chỉ đặt khi chép starter (còn lại: gợi ý trong
-                                --plan); lùi bản = cài lại bằng bản khung cũ
+                                --plan); lùi bản = `git revert` commit nâng (cài lại bản cũ không gỡ tệp mới)
   .github/rulesets/main.json, pull_request_template.md, dependabot.yml,
   .github/workflows/{ci,secret-scan,pr-title,merge-gate,pr-steward}.yml   chỉ khi --with-github (copy-if-absent, hash vào manifest;
                                 merge-gate.yml là stub tạm D-122)
@@ -39,6 +39,9 @@ Dùng:
   --new: một repo main, khung + gói + PROJECT + README + blueprint + giai đoạn 1; commit đầu trước khi cài hook, doctor offline.
   --plan: in JSON kế hoạch (quyền thêm/bớt, hook thêm/đổi matcher, file đè/giữ, git hook, adapter; gói và drift file
           managed khi có --pack), không ghi gì (REC-09)
+  --write-plan FILE, --apply-plan FILE, --recover: cài theo giao dịch (ADR-0187, chỉ Linux). FILE ghi từng tệp sẽ đổi kèm mã
+          băm; apply làm đúng FILE hoặc dừng trước khi ghi; đứt giữa chừng thì --recover trả về cây cũ hoặc cây mới nguyên
+          vẹn. Kết quả là một JSON ở stdout. Sổ giao dịch ở `.xt-install/` của dự án, git tự bỏ qua.
   --no-git-hooks: không cài git hook sàn chung (`pre-commit`/`commit-msg`/`pre-push`); git hook + adapter khung đã ghi
                   được liệt kê trong manifest.json (`git_hooks`, `adapters`) — AUD-HAR-204
   --preset: chính sách merge/review cho xt.yaml mới; cài lại giữ lựa chọn dự án (không cấu hình sandbox).
@@ -315,6 +318,18 @@ def write_bytes_atomic(path: Path, data: bytes, mode: int | None = None, add_mod
         raise
 
 
+def write_manifest(path: Path, doc: dict[str, Any]) -> None:
+    """Manifest là tệp được commit: quyền như `open()`, có sẵn thì giữ. Trước đây ghi 0600 theo `mkstemp` nên tài khoản
+    khác (CI, container) không đọc được (T-5838)."""
+    try:
+        info = path.lstat().st_mode
+    except FileNotFoundError:
+        info = 0
+    mode = stat.S_IMODE(info) if stat.S_ISREG(info) else 0o666 & ~PROCESS_UMASK
+    write_atomic(path, json.dumps(doc, indent=2, sort_keys=True) + "\n")
+    path.chmod(mode)
+
+
 def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
@@ -427,7 +442,11 @@ def fill_min_version(path: Path) -> None:
     if own is None:
         return
     need, mine = hooks_min_version(), (yaml_own_value(own, MIN_VERSION_KEY) or "").strip("\"'")
-    if MIN_VERSION_RE.fullmatch(mine) and need and (parse_version(mine) or ()) < (parse_version(need) or ()):
+    if (
+        MIN_VERSION_RE.fullmatch(mine)
+        and need
+        and (changelog().parse_version(mine) or ()) < (changelog().parse_version(need) or ())
+    ):
         log(f"  ⚠ xt.yaml: giữ {MIN_VERSION_KEY} {mine} của dự án — hook của khung cần từ {need}")
     filled = min_version_filled(own)
     if filled == own:
@@ -1066,6 +1085,11 @@ def distribution() -> ModuleType:
     return sibling("xt_distribution")
 
 
+def changelog() -> ModuleType:
+    """Phần đọc CHANGELOG, dùng chung với thân PR nâng của `xt.py upgrade open-pr`."""
+    return sibling("xt_upgrade_summary")
+
+
 def adopted_note(label: str, repo: object = None) -> str:
     """WF-DOC-021: ghi chú nguồn duy nhất — phiên bản lấy từ nhãn (`3.34.0 (abc1234)`, `v1.0.0`); nhãn không có SemVer
     (`--label test`) → `VERSION` của bản khung đang cài."""
@@ -1170,6 +1194,7 @@ def install_framework(xt_dir: Path, label: str | None, repo: object = None) -> s
         "xt_text_scan.py",
         "xt_ledger_backup.py",
         "xt_hook_cover.py",
+        "xt_upgrade_summary.py",
     )
     # Script shell CHỦ chạy (không phải mô-đun Python nên không vào `.pyz`; SPEC-perm-check §3.3).
     owner_scripts = ("xt-perm-setup.sh",)
@@ -1409,12 +1434,12 @@ def write_manifests(
     """Ghi `harness.sha256.json` (hash file) và `manifest.json` (hash file + rule khung đặt + chính sách, REC-09); mọi
     hash ghi dạng `sha256:<hex>` (`hash_label`), kể cả hash hex trần giữ lại từ manifest cũ."""
     labelled = {rel: hash_label(digest) for rel, digest in files.items()}
-    write_atomic(target / MANIFEST, json.dumps(labelled, indent=2, sort_keys=True) + "\n")
+    write_manifest(target / MANIFEST, labelled)
     doc = {"schema": 1, "files": labelled, "rules": rules, "policy": manifest_policy(target, preset)}
     doc.update({MIN_VERSION_KEY: need} if (need := hooks_min_version()) else {})  # `doctor` so với xt.yaml của dự án
     preserve = MANIFEST_PATH_LISTS if settings_complete else (*MANIFEST_PATH_LISTS, PENDING_SETTINGS)
     doc.update({k: v for k, v in load_manifest_doc(target).items() if k in preserve})
-    write_atomic(target / MANIFEST_V2, json.dumps(doc, indent=2, sort_keys=True) + "\n")
+    write_manifest(target / MANIFEST_V2, doc)
 
 
 MANIFEST_PATH_LISTS = (
@@ -1442,7 +1467,7 @@ def update_manifest_doc(target: Path, **fields: object) -> None:
     doc = load_manifest_doc(target)
     doc.update(fields)
     (target / MANIFEST_V2).parent.mkdir(parents=True, exist_ok=True)
-    write_atomic(target / MANIFEST_V2, json.dumps(doc, indent=2, sort_keys=True) + "\n")
+    write_manifest(target / MANIFEST_V2, doc)
 
 
 def record_manifest_paths(target: Path, key: str, paths: list[str] | dict[str, Any]) -> None:
@@ -2584,7 +2609,7 @@ def record_pack(target: Path, pid: str, entry: dict[str, Any]) -> None:
     """Ghi `packs.<id>` vào manifest.json, giữ gói khác và mọi khoá khác."""
     doc = load_manifest_doc(target)
     doc["packs"] = {**recorded_packs(target), pid: entry}
-    write_atomic(target / MANIFEST_V2, json.dumps(doc, indent=2, sort_keys=True) + "\n")
+    write_manifest(target / MANIFEST_V2, doc)
 
 
 def install_pack(target: Path, pack: dict[str, Any], version: str) -> None:
@@ -2789,6 +2814,12 @@ def github_template(src: str) -> Callable[[str], str] | None:
     return template_body if src.endswith(".md") else None
 
 
+def github_deleted(target: Path, gh: str, manifest: dict[str, str]) -> bool:
+    """Lần cài trước đã đưa tệp này vào mà nay không còn: dự án cố ý xoá (T-5838: hotel-manager gỡ stub `merge-gate`,
+    lần nâng sau chép lại). Tệp chưa từng cài thì vẫn chép."""
+    return gh in manifest and not os.path.lexists(target / gh)
+
+
 def install_github(target: Path) -> None:
     """Bước 3b (--with-github): ruleset mẫu + PR template + Dependabot + workflow CI/quét bí mật/`pr-steward` + stub
     `merge-gate` tạm (D-122) (copy-if-absent; file chưa sửa so với lần cài trước thì cập nhật tại chỗ), ghi hash vào
@@ -2796,6 +2827,10 @@ def install_github(target: Path) -> None:
     manifest = load_manifest(target)
     stats: Counter[str] = Counter()
     for gh, src in GITHUB_FILES.items():
+        if github_deleted(target, gh, manifest):
+            stats["kept-deleted"] += 1
+            log(f"  {gh}: kept-deleted — dự án đã xoá nên không chép lại; muốn có lại thì khôi phục từ lịch sử git")
+            continue
         tf = github_template(src)
         dst, data = target / gh, source_bytes(SRC / src, tf)
         r = copy_if_absent(SRC / src, dst, False, transform=tf, installed_hash=manifest.get(gh))
@@ -2996,11 +3031,6 @@ def legacy_refs(target: Path) -> list[str]:
     return sorted(hits)
 
 
-VERSION_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)")  # nhãn VERSION dạng "3.7.1 (9433792)" → (3, 7, 1)
-CHANGELOG_HEAD_RE = re.compile(r"^## \[(Unreleased|v?\d+\.\d+\.\d+)\]")
-TARGET_STEP = unicodedata.normalize("NFC", "Dự án đích")  # so trên NFC: CHANGELOG gõ dạng tổ hợp (NFD) vẫn khớp
-
-
 def installed_label(xt_dir: Path) -> str | None:
     """Nhãn `.xtemplates/VERSION` có TRƯỚC lần cài này (None: cài mới hoặc không đọc được)."""
     try:
@@ -3009,138 +3039,23 @@ def installed_label(xt_dir: Path) -> str | None:
         return None
 
 
-def parse_version(label: str | None) -> tuple[int, int, int] | None:
-    m = VERSION_RE.match((label or "").strip())
-    return (int(m[1]), int(m[2]), int(m[3])) if m else None
-
-
-def changelog_sections(text: str) -> list[tuple[str, list[str]]]:
-    """(tên mục — `Unreleased` hoặc `X.Y.Z`, rỗng với tiêu đề `## ` khác — và các dòng của mục) theo thứ tự CHANGELOG."""
-    out: list[tuple[str, list[str]]] = []
-    for line in text.splitlines():
-        if line.startswith("## "):
-            m = CHANGELOG_HEAD_RE.match(line)
-            out.append((m[1] if m else "", []))
-        elif out:
-            out[-1][1].append(line)
-    return out
-
-
-def _block_kind(line: str) -> str:
-    """Loại dòng Markdown: `bullet` (`- `), `quote` (`>`), `cont` (thụt lề), `para`; rỗng = dòng trống/tiêu đề (hết khối)."""
-    if not line.strip() or line.startswith("#"):
-        return ""
-    if line.startswith("- "):
-        return "bullet"
-    if line.startswith(">"):
-        return "quote"
-    return "cont" if line[:1] in (" ", "\t") else "para"
-
-
-def text_blocks(lines: list[str]) -> list[list[str]]:
-    """Khối của một mục: gạch đầu dòng cùng dòng nối tiếp thụt lề của nó, khối trích dẫn `>` liền nhau, đoạn văn."""
-    blocks: list[list[str]] = []
-    cur = ""  # loại dòng mở khối đang đọc ("" = không có khối mở)
-    for line in lines:
-        kind = _block_kind(line)
-        if not kind:
-            cur = ""
-        elif cur and (kind == "cont" or (kind == cur and kind != "bullet")):
-            blocks[-1].append(line)
-        else:
-            blocks.append([line])
-            cur = kind
-    return blocks
-
-
-LINE_PREFIX_RE = re.compile(r"^\s*(?:>\s*)*")  # thụt lề + dấu trích dẫn `>` đầu dòng — bỏ khi gộp khối thành một dòng
-SENTENCE_END_RE = re.compile(r"\.(?=\s|$)")
-QUOTES = "\"'“”‘’«»"  # "Dự án đích" đứng sau dấu nháy là nhắc tên (vd mô tả tính năng này), không phải bước làm tay
-
-
-def _unbold(text: str) -> str:
-    """Bỏ `**` (đậm Markdown) ngoài mã `…`: mệnh đề cắt giữa cặp `**` nên dấu còn lại lẻ; trong mã (glob `**/`) giữ."""
-    parts = text.split("`")
-    return "`".join(p if i % 2 else p.replace("**", "") for i, p in enumerate(parts))
-
-
-def _sentence_end(text: str, start: int) -> int:
-    """Chỉ số ngay sau dấu chấm hết câu đầu tiên từ `start`: dấu chấm rồi khoảng trắng hoặc hết khối; số thứ tự danh sách
-    (`1.`) không phải hết câu; không có → hết khối."""
-    for m in SENTENCE_END_RE.finditer(text, start):
-        before = text[start : m.start()].split()
-        if not (before and before[-1].isdigit()):
-            return m.end()
-    return len(text)
-
-
-def step_clauses(block: list[str]) -> list[str]:
-    """Mệnh đề bước làm tay của một khối: gộp các dòng thành một (bỏ thụt lề và `>`), rồi lấy từ mỗi "Dự án đích" tới hết
-    câu (so trên NFC); lần nhắc tên trong ngoặc (`"Dự án đích"`) bỏ qua."""
-    text = unicodedata.normalize("NFC", " ".join(LINE_PREFIX_RE.sub("", ln).strip() for ln in block))
-    out: list[str] = []
-    i = text.find(TARGET_STEP)
-    while i >= 0:
-        if i and text[i - 1] in QUOTES:
-            i = text.find(TARGET_STEP, i + len(TARGET_STEP))
-            continue
-        j = _sentence_end(text, i)
-        out.append(_unbold(text[i:j]).strip())
-        i = text.find(TARGET_STEP, j)
-    return out
-
-
-def upgrade_steps(text: str, since: tuple[int, int, int]) -> list[tuple[str, list[str]]]:
-    """(tên mục, mệnh đề "Dự án đích …") của mục `[Unreleased]` và mọi mục `[X.Y.Z]` có bản > `since`, thứ tự CHANGELOG;
-    mệnh đề trùng hệt in một lần — giữ lần đầu theo thứ tự CHANGELOG (bản mới nhất), mục hết mệnh đề thì bỏ (D-159)."""
-    out: list[tuple[str, list[str]]] = []
-    seen: set[str] = set()
-    for name, lines in changelog_sections(text):
-        version = parse_version(name)
-        if name != "Unreleased" and (version is None or version <= since):
-            continue
-        clauses = [
-            c for c in dict.fromkeys(c for block in text_blocks(lines) for c in step_clauses(block)) if c not in seen
-        ]
-        seen.update(clauses)
-        if clauses:
-            out.append((name, clauses))
-    return out
-
-
-CHANGELOG_ARCHIVE = "CHANGELOG-ARCHIVE.md"  # T-3651: bản < 3.20.0 dời khỏi CHANGELOG.md, cùng định dạng
-
-
-def read_changelog(src: Path) -> str:
-    """CHANGELOG.md của khung nối tiếp các mục `## ` của CHANGELOG-ARCHIVE.md (bản cũ hơn, nếu có) — thứ tự mới → cũ như
-    một file; phần đầu file lưu trữ (trước mục đầu) bỏ, không dính vào mục cuối của CHANGELOG. Ném
-    OSError/UnicodeDecodeError khi không đọc được."""
-    text = (src / "CHANGELOG.md").read_text(encoding="utf-8")
-    archive = src / CHANGELOG_ARCHIVE
-    if not archive.is_file():
-        return text
-    old = archive.read_text(encoding="utf-8")
-    first = re.search(r"^## ", old, re.M)
-    return text + "\n" + (old[first.start() :] if first else "")
-
-
 def report_upgrade_steps(previous: str | None, label: str) -> None:
     """Nâng bản (`previous` = nhãn VERSION trước khi cài, đọc được X.Y.Z): in các bước "Dự án đích" của CHANGELOG khung
     từ bản đó. Cài mới/nhãn lạ → bỏ qua; hạ bản → một dòng; CHANGELOG không đọc được → một dòng, không lỗi (fail-open)."""
-    since = parse_version(previous)
+    since = changelog().parse_version(previous)
     if since is None:
         return
     title = f"Bước làm tay từ CHANGELOG ({previous} → {label}):"
-    now = parse_version(source_version())
+    now = changelog().parse_version(source_version())
     if now is not None and now < since:
         log(f"{title} bỏ qua — bản khung {'.'.join(map(str, now))} cũ hơn bản đã cài (hạ bản)")
         return
     try:
-        text = read_changelog(SRC)
+        text = changelog().read_changelog(SRC)
     except (OSError, UnicodeDecodeError) as exc:
         log(f"{title} không đọc được CHANGELOG.md của khung ({exc}) — xem mục 'Dự án đích' ở CHANGELOG bản mới")
         return
-    steps = upgrade_steps(text, since)
+    steps = changelog().upgrade_steps(text, since)
     if not steps and now == since:  # cài lại cùng bản: im lặng (review #191)
         return
     log(title if steps else f"{title} không có")
@@ -3237,7 +3152,7 @@ def plan_files(
     target: Path, force_harness: bool, no_harness: bool, with_github: bool, preset: str | None = None
 ) -> list[dict[str, Any]]:
     """Hành động dự kiến cho từng file harness/gốc/GitHub: copied | kept | updated | kept-own | updated-new |
-    skipped-symlink. Cùng hash như cài thật: manifest, file gốc chưa có hash thì suy từ mẫu cũ (`infer_root_hashes`)."""
+    skipped-symlink | kept-deleted (tệp `.github/` dự án đã xoá). Cùng hash như cài thật: manifest, file gốc chưa có hash thì suy từ mẫu cũ (`infer_root_hashes`)."""
     replacement = legacy_manifest_replacement(target)
     installed = load_manifest(target) if replacement is None else parse_manifest(replacement[0])
     hashes = {**infer_root_hashes(target), **installed}  # manifest thắng hash suy
@@ -3250,7 +3165,12 @@ def plan_files(
     ]
     if with_github:
         jobs += [(SRC / gsrc, gh, False, github_template(gsrc), None) for gh, gsrc in GITHUB_FILES.items()]
-    return [plan_entry(target, job, hashes.get(job[1])) for job in jobs]
+    return [
+        {"path": job[1], "action": "kept-deleted"}
+        if job[1] in GITHUB_FILES and github_deleted(target, job[1], hashes)
+        else plan_entry(target, job, hashes.get(job[1]))
+        for job in jobs
+    ]
 
 
 def install_plan(
@@ -3316,6 +3236,26 @@ def install_plan(
     return 0
 
 
+LEFTOVER_SHOWN = 5
+
+
+def report_leftovers(target: Path, before: dict[str, Any], previous: str | None) -> None:
+    """Tệp khung mà bản cài trước đưa vào nhưng bản này không có. Hay gặp nhất khi lùi bằng cách cài lại bản cũ: bản cũ
+    không biết tệp mới nên không gỡ, `settings.json` vẫn gọi hook mới (diễn tập T-5838)."""
+    now = load_manifest_doc(target)
+    known = {rel for key in ("files", CODEX_MANIFEST) for rel in now.get(key) or {}}
+    was = {rel for key in ("files", CODEX_MANIFEST) for rel in before.get(key) or {}}
+    left = sorted(rel for rel in was - known if (target / rel).is_file())
+    if not left:
+        return
+    more = f" và còn {len(left) - LEFTOVER_SHOWN} tệp" if len(left) > LEFTOVER_SHOWN else ""
+    log(
+        f"  ⚠ {len(left)} tệp của bản đã cài trước ({previous}) không có ở bản này, giữ nguyên trên đĩa: "
+        f"{', '.join(left[:LEFTOVER_SHOWN])}{more}. Đang lùi bản thì dùng `git revert` commit nâng: chỉ cách đó trả cả "
+        "settings, xt.yaml và tệp mới về đúng bản cũ"
+    )
+
+
 def report_blueprint_drift(target: Path) -> None:
     """Khi nâng: một dòng nói `BLUEPRINT.md` lệch khung vừa cài và lệnh sửa (R-11). Chỉ đọc, không chặn việc cài; không có
     blueprint hoặc nguồn tối giản thiếu mô-đun → im lặng."""
@@ -3369,16 +3309,17 @@ def install(
         codex_baseline(target, "codex" in (adapters or [])) if mirror_hosts(adapters or []) else {}
     )  # gương Codex có sẵn — trước bước harness
     source = distribution().install_source(SRC)
-    previous_source = load_manifest_doc(target).get("source")
+    before = load_manifest_doc(target)
+    previous_source = before.get("source")
     if isinstance(previous_source, dict) and previous_source.get("verified") is True and previous_source != source:
         record_manifest_paths(target, "source", {"verified": False})
     version = install_framework(xt_dir, label, source.get("repo"))
     if not no_harness:
         import xt_skill_listing  # bảng skill theo hồ sơ (T-5840); `distribution()` ở trên đã đặt sys.path
 
-        before = xt_skill_listing.snapshot(sys.modules[__name__], target)
+        listing = xt_skill_listing.snapshot(sys.modules[__name__], target)
         install_harness(target, force_harness)
-        xt_skill_listing.after_harness(sys.modules[__name__], target, before, pack)
+        xt_skill_listing.after_harness(sys.modules[__name__], target, listing, pack)
     git_hooks_step(target, no_harness, no_git_hooks)
     install_adapters(target, adapters or [])
     install_codex_harness(target, adapters or [], mirrors)
@@ -3397,6 +3338,7 @@ def install(
             + ", ".join(stale)
         )
     report_stage(target, stage_init)
+    report_leftovers(target, before, previous)
     if previous is not None:
         report_blueprint_drift(target)
     report_upgrade_steps(previous, version)  # cuối: khối bước làm tay đứng ngay trước "Xong."
@@ -3787,7 +3729,7 @@ def sync_flags_error(args: argparse.Namespace) -> bool:
     """`--sync-codex` chỉ đi một mình (cùng đích là gốc repo khung) — cờ cài khác không có nghĩa ở đó."""
     names = (
         *("new", "idea", "name", "scale", "force_harness", "no_harness", "label", "with_github", "plan"),
-        *("no_git_hooks", "preset", "stage_init", "harness", "pack"),
+        *("no_git_hooks", "preset", "stage_init", "harness", "pack", "write_plan", "apply_plan", "recover"),
     )
     used = [f"--{n.replace('_', '-')}" for n in names if getattr(args, n) not in (None, False, "")]
     if args.codex_models is not None:
@@ -3797,8 +3739,57 @@ def sync_flags_error(args: argparse.Namespace) -> bool:
     return bool(used)
 
 
+def dispatch(a: argparse.Namespace) -> int:
+    """Kiểm cờ rồi chọn chế độ chạy."""
+    global CODEX_MODELS
+    if a.sync_codex:
+        return 2 if sync_flags_error(a) else sync_codex(Path(a.target))
+    if a.apply_plan is not None or a.recover:
+        return transaction(a, [])
+    new_error = new_flags_error(a)
+    if new_error:
+        log(f"✗ {new_error}")
+        return 2
+    hosts = [h for h in a.harness.split(",") if h]
+    harness_error = harness_hosts_error(hosts)
+    if harness_error:
+        log(f"✗ --harness: {harness_error}")
+        return 2
+    if a.codex_models is None and "codex" in hosts and not a.new:
+        target = Path(a.target).resolve()
+        CODEX_MODELS = bool(distribution().codex_models_selected(load_manifest_doc(target), target))
+    try:
+        pack = load_pack(a.pack) if a.pack else None
+    except ValueError as exc:
+        log(f"✗ --pack: {exc}")
+        return 2
+    if a.write_plan is not None:
+        return transaction(a, hosts)
+    if a.new:
+        assert pack is not None  # new_flags_error đã đòi --pack; load_pack đã kiểm gói
+        return install_new(Path(a.target), pack, a.idea, a.name, a.scale or "S", hosts)
+    if a.plan:
+        return install_plan(
+            Path(a.target),
+            a.force_harness,
+            a.no_harness,
+            a.with_github,
+            a.preset,
+            a.stage_init,
+            hosts,
+            a.no_git_hooks,
+            pack,
+        )
+    return install_guarded(a, hosts, pack)
+
+
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(description="Cài khung X-Templates vào dự án đích (cần CPython 3.13 trở lên)")
+    examples = sibling("xt_help_examples").INSTALL_EXAMPLES
+    p = argparse.ArgumentParser(
+        description="Cài khung X-Templates vào dự án đích (cần CPython 3.13 trở lên)",
+        epilog="\n".join(["ví dụ:", *(f"  install.py {tail}" for tail in examples)]),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     p.add_argument("target", help="thư mục gốc dự án đích")
     p.add_argument("--new", action="store_true", help="tạo dự án git mới từ thư mục trống, không cần mạng")
     p.add_argument("--idea", help="ý tưởng gốc (dữ liệu, 1…4000 ký tự), bắt buộc cùng --new")
@@ -3852,6 +3843,17 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="chỉ ở repo khung: sinh lại .agents/skills, .codex/agents, .codex/hooks.json từ .claude/ (ADR-0082)",
     )
+    p.add_argument(
+        "--write-plan",
+        metavar="FILE",
+        help="ghi kế hoạch schema 2 (từng tệp, có mã băm) ra FILE ngoài dự án rồi thoát; cần --no-git-hooks (ADR-0187)",
+    )
+    p.add_argument(
+        "--apply-plan",
+        metavar="FILE",
+        help="cài đúng kế hoạch đã ghi; dự án hoặc nguồn đổi thì dừng, đứt giữa chừng thì phục hồi được",
+    )
+    p.add_argument("--recover", action="store_true", help="đưa lần --apply-plan bị đứt về đúng cây cũ hoặc cây mới")
     a = p.parse_args(argv)
     if sys.platform == "win32":
         log(
@@ -3864,41 +3866,18 @@ def main(argv: list[str] | None = None) -> int:
     if sys.implementation.name != "cpython" or sys.version_info[:2] < (3, 13):
         log(f"✗ cần CPython 3.13 trở lên — hiện là {sys.implementation.name} {sys.version.split()[0]}")
         return 2
-    if a.sync_codex:
-        return 2 if sync_flags_error(a) else sync_codex(Path(a.target))
-    new_error = new_flags_error(a)
-    if new_error:
-        log(f"✗ {new_error}")
+    return dispatch(a)
+
+
+def transaction(args: argparse.Namespace, hosts: list[str]) -> int:
+    """Cài theo giao dịch (ADR-0187): `--write-plan`, `--apply-plan`, `--recover`."""
+    engine = sibling("xt_upgrade_txn")
+    problem = engine.flags_error(args)
+    if problem:
+        log(f"✗ {problem}")
         return 2
-    hosts = [h for h in a.harness.split(",") if h]
-    harness_error = harness_hosts_error(hosts)
-    if harness_error:
-        log(f"✗ --harness: {harness_error}")
-        return 2
-    if a.codex_models is None and "codex" in hosts and not a.new:
-        target = Path(a.target).resolve()
-        CODEX_MODELS = bool(distribution().codex_models_selected(load_manifest_doc(target), target))
-    try:
-        pack = load_pack(a.pack) if a.pack else None
-    except ValueError as exc:
-        log(f"✗ --pack: {exc}")
-        return 2
-    if a.new:
-        assert pack is not None  # new_flags_error đã đòi --pack; load_pack đã kiểm gói
-        return install_new(Path(a.target), pack, a.idea, a.name, a.scale or "S", hosts)
-    if a.plan:
-        return install_plan(
-            Path(a.target),
-            a.force_harness,
-            a.no_harness,
-            a.with_github,
-            a.preset,
-            a.stage_init,
-            hosts,
-            a.no_git_hooks,
-            pack,
-        )
-    return install_guarded(a, hosts, pack)
+    code: int = engine.run(sys.modules[__name__], args, hosts)
+    return code
 
 
 def open_lock_dir(target: Path) -> int | None:
@@ -3943,6 +3922,11 @@ def install_guarded(a: argparse.Namespace, hosts: list[str], pack: dict[str, Any
                 log(
                     f"✗ một lần cài khác đang chạy vào {target} — chờ nó xong rồi chạy lại (lần này chưa ghi gì, "
                     "cài lại luôn hội tụ)"
+                )
+                return 2
+            if (target / ".xt-install" / "active").is_dir():
+                log(
+                    f"✗ {target} còn một lần --apply-plan dở — chạy `install.py {target} --recover` trước (chưa ghi gì)"
                 )
                 return 2
             return install(

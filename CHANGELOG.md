@@ -6,6 +6,11 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- **PR nâng khung tự tóm tắt** (T-5838): việc phải làm, tệp phải gộp, tệp dự án đã sửa hoặc xoá, tệp có hiệu lực ngay và hành vi đổi giữa hai bản, dưới 30.000 ký tự. Trước đây PR chỉ chép mục CHANGELOG của bản cuối. **Dự án đích**: có từ lần nâng kế tiếp, vì PR do công cụ đang cài viết.
+- **Nâng khung không chép lại tệp `.github/` mà dự án đã xoá** (T-5838), ví dụ stub `merge-gate.yml`. **Dự án đích** muốn có lại tệp đã xoá thì khôi phục từ lịch sử git.
+- **Lùi bản bằng `git revert` commit nâng** (T-5838, [ADR-0187](docs/adr/0187-transactional-install.md)). Diễn tập trên hai dự án thật cho thấy cài lại bản khung cũ để sót hơn 180 tệp và hook mới; trình cài nay nêu tên các tệp sót. Số đo ở [`UPGRADE-REHEARSAL.md`](docs/ops/UPGRADE-REHEARSAL.md). **Dự án đích**: đang lùi bằng cách cài lại bản cũ thì đổi sang `git revert`.
+- **Cài theo giao dịch, tuỳ chọn** (T-5838, ADR-0187, INS-01…INS-05): `install.py --write-plan`, `--apply-plan`, `--recover` làm đúng kế hoạch đã duyệt, dừng khi dự án hoặc nguồn đổi, đứt giữa chừng thì trả về cây cũ hoặc cây mới nguyên vẹn. Đường cài mặc định không đổi.
+- Manifest ở `.xtemplates/` không còn ghi ra với quyền 0600 nên tài khoản khác trong container đọc được (T-5838).
 - **Bản cài mới chỉ giữ mô tả cho skill lõi và skill của hồ sơ**, còn lại để tên (`skillOverrides` trong `.claude/settings.json`), vì 58 mô tả vượt ngân sách bảng skill nên Claude Code tự cắt bớt. **Dự án đích** đã cài không đổi; trình cài in lệnh để bật. Chưa đo skill có tự kích hoạt tốt hơn không (T-5840).
 - **Kênh tự nâng không còn đỏ vì thiếu secret** (T-5837). **Dự án đích**: chưa đặt `XT_STEWARD_TOKEN` thì lượt chạy `xt-upgrade` xanh, job summary nêu bản mới kèm lệnh nâng tay; `doctor` nói kênh đang tắt khi đọc được danh sách secret. Tệp workflow đã cài từ trước giữ nguyên, chép bản mẫu mới nếu muốn.
 - README có bảng hồ sơ, ngành và công cụ ở mức nào: có mã đã kiểm, thử nghiệm hay chỉ có yêu cầu. Bảng do `scripts/xt_support_matrix.py` sinh từ `pack.json` và workflow thật; `install.py --harness` in mức của công cụ (T-5839).
