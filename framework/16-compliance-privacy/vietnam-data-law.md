@@ -17,8 +17,8 @@ updated: 2026-12-23
 ## Nguyên tắc
 
 1. **Luật mới thắng luật cũ:** từ 01/01/2026 Luật 91/2025/QH15 + NĐ 356/2025/NĐ-CP thay NĐ 13/2023; từ 01/07/2026
-   Luật An ninh mạng 116/2025/QH15 thay cả Luật ANM 2018 và Luật ATTT mạng 2015; NĐ 333/2026 thay NĐ 53/2022.
-   Tài liệu/code còn trích NĐ 13 hay NĐ 53 là lỗi thời.
+   Luật An ninh mạng 116/2025/QH15 thay cả Luật ANM 2018 và Luật ATTT mạng 2015; áp dụng NĐ 333/2026. NĐ 53/2022
+   quy định chi tiết luật cũ, việc NĐ 333 thay hẳn nó là (chưa xác minh), xem mục Nguồn. Tài liệu/code trích NĐ 13 là lỗi thời.
 2. **Đồng ý phải chứng minh được:** rõ ràng, tự nguyện, theo từng mục đích, in/sao chép được, im lặng không phải
    đồng ý (Luật 91/2025 Đ.9; NĐ 330/2026 phạt 50–70 triệu khi coi im lặng là đồng ý).
 3. **Có hồ sơ trước khi xử lý rủi ro:** hồ sơ đánh giá tác động xử lý (ĐGTĐ) và hồ sơ chuyển dữ liệu ra nước ngoài
@@ -86,7 +86,7 @@ updated: 2026-12-23
 
 ## Bẫy thường gặp
 
-- **Trích NĐ 13/2023 hoặc NĐ 53/2022 trong chính sách mới:** cả hai đã bị thay (01/01/2026 và 19/08/2026). Cách tránh: bảng văn bản ở trên là nguồn duy nhất; grep repo tìm "13/2023".
+- **Trích NĐ 13/2023 hoặc NĐ 53/2022 trong chính sách mới:** NĐ 13 đã bị thay từ 01/01/2026; NĐ 53 hướng dẫn luật đã hết hiệu lực từ 01/07/2026, việc NĐ 333/2026 thay hẳn nó là (chưa xác minh). Cách tránh: bảng văn bản ở trên là nguồn duy nhất; grep repo tìm "13/2023".
 - **"Dùng AWS Singapore là bình thường"** mà không có hồ sơ chuyển dữ liệu: phạt tới 5% doanh thu. Cách tránh: data map có `region`; mọi region ngoài VN phải có trong hồ sơ.
 - **Gọi LLM API nước ngoài với dữ liệu khách hàng** = chuyển dữ liệu xuyên biên giới. Cách tránh: redact + đưa nhà cung cấp vào hồ sơ.
 - **Một ô "tôi đồng ý với điều khoản" cho mọi mục đích** (tiếp thị, chia sẻ đối tác, phân tích): không phải đồng ý theo mục đích. Cách tránh: từng mục đích một ô, mặc định chưa chọn.

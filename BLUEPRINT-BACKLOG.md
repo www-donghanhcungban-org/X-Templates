@@ -946,7 +946,7 @@ Nguồn khung: [`16-compliance-privacy/vietnam-data-law.md`](framework/16-compli
 - [ ] `CMP-VN-019` **SHOULD** Tuyển dụng/nhân sự: chỉ thu thông tin phục vụ tuyển dụng; xoá dữ liệu ứng viên không trúng tuyển trừ khi có thoả thuận khác. → Kiểm: retention ứng viên trong data map; job xoá chạy. · Nguồn: Luật 91/2025/QH15 Đ.25
 - [ ] `CMP-VN-020` **SHOULD** Dữ liệu vị trí/sinh trắc: có tuỳ chọn bật/tắt theo dõi vị trí trong app; không theo dõi qua RFID/beacon khi chưa đồng ý. → Kiểm: test quyền hệ điều hành + cờ trong app; không gửi toạ độ khi tắt. · Nguồn: Luật 91/2025/QH15 Đ.31
 - [ ] `CMP-VN-021` **SHOULD** Khi có bộ xử lý tự động/AI trên dữ liệu cá nhân: thông báo cho chủ thể, giải thích ảnh hưởng, cho phép từ chối; phân loại mức rủi ro. → Kiểm: UI có thông báo + tuỳ chọn; xem [`ai-regulation.md`](framework/16-compliance-privacy/ai-regulation.md). · Nguồn: Luật 91/2025/QH15 Đ.30
-- [ ] `CMP-VN-022` **SHOULD** Hồ sơ đã nộp theo NĐ 13/2023 được giữ nhưng lần cập nhật sau 01/01/2026 theo mẫu mới; đồng ý đã lấy hợp lệ không cần lấy lại. → Kiểm: `docs/privacy/DGTD/` ghi rõ hồ sơ gốc và lịch cập nhật theo mẫu NĐ 356. · Nguồn: Luật 91/2025/QH15 Đ.39
+- [ ] `CMP-VN-022` **SHOULD** Hồ sơ đã nộp theo NĐ 13/2023 được giữ nhưng lần cập nhật sau 01/01/2026 theo mẫu mới; đồng ý đã lấy hợp lệ không cần lấy lại. → Kiểm: `docs/privacy/DGTD/` ghi rõ hồ sơ gốc và lịch cập nhật theo mẫu NĐ 356/2025. · Nguồn: Luật 91/2025/QH15 Đ.39
 
 ### Khám phá & yêu cầu: vấn đề, người dùng, chỉ số thành công, phạm vi không làm
 

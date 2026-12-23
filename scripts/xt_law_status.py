@@ -17,12 +17,13 @@ from pathlib import Path
 FILE_NAME = "superseded-laws.json"
 NUMBER_RE = re.compile(r"(\d+/\d{4})/(NĐ|TT|QH|QĐ)[\w-]*")
 # Chữ đứng trước số khi dẫn tắt. Có chữ loại mới tính: `07/2025` trần là tháng/năm, không phải số văn bản.
-_CHAIN = r"(?:\s+số)?\s+(?:\d+/\d{4}(?:/[\w-]+)?\s*(?:\+|,|&|và)\s*(?:(?:NĐ|TT|QĐ)\s+)?)*"
+_CHAIN = r"(?:\s*số)?\s*:?\s*(?:\d+/\d{4}(?:/[\w-]+)?\s*(?:\+|,|&|và)\s*)*"
+_OTHER = r"\b(?:N[ĐD]|TT|Q[ĐD]|Nghị định|Thông tư|Quyết định|ngày|tháng)\b"
 _LEADS = {
-    "NĐ": r"(?:NĐ|Nghị định)" + _CHAIN,
+    "NĐ": r"(?:N[ĐD]|Nghị định)" + _CHAIN,
     "TT": r"(?:TT|Thông tư)" + _CHAIN,
-    "QĐ": r"(?:QĐ|Quyết định)" + _CHAIN,
-    "QH": r"Luật[^;.()|·+]{0,60}?",  # tên luật đứng giữa "Luật" và số
+    "QĐ": r"(?:Q[ĐD]|Quyết định)" + _CHAIN,
+    "QH": rf"Luật(?:(?!{_OTHER})[^;.()|·+]){{0,60}}?",  # tên luật đứng giữa "Luật" và số
 }
 
 
@@ -37,9 +38,11 @@ def _cites(text: str, number: str) -> bool:
     match = NUMBER_RE.fullmatch(number)
     assert match is not None  # số đã qua `_row`
     short, kind = match.groups()
-    full = rf"(?<![\w/]){re.escape(number)}(?![\w-])"
+    if short not in text:
+        return False
+    full = rf"(?<![\w/]){re.escape(number).replace('Đ', '[ĐD]')}(?![\w-])"
     brief = rf"(?<!\w){_LEADS[kind]}(?<![\d/]){short}(?![\d/])"
-    return re.search(f"{full}|{brief}", text) is not None
+    return re.search(f"{full}|{brief}", text, re.IGNORECASE) is not None
 
 
 def _row(raw: object) -> Law | None:

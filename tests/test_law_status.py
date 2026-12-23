@@ -3,6 +3,7 @@
 import datetime as dt
 import json
 import shutil
+import subprocess
 import sys
 import tempfile
 import unicodedata
@@ -69,6 +70,11 @@ class RealFrameworkTest(unittest.TestCase):
     def test_framework_has_no_stale_citation(self) -> None:
         self.assertEqual(xt.validate(ROOT / "framework"), [])
 
+    def test_validate_runs_in_isolated_python(self) -> None:
+        cmd = [sys.executable, "-I", str(ROOT / "scripts" / "xt.py"), "validate"]
+        done = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", check=False)
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+
     def test_table_covers_invoice_decrees(self) -> None:
         rows = json.loads((ROOT / "framework" / "superseded-laws.json").read_text(encoding="utf-8"))["laws"]
         by_law = {r["law"]: r for r in rows}
@@ -89,6 +95,11 @@ class CitationTest(Base):
             "· Nguồn: Luật An ninh mạng 24/2018",
             "· Nguồn: TT 27/2021/TT-BYT",
             "theo Thông tư 27/2021",
+            "theo nghị định 123/2020",
+            "· Nguồn: NĐ123/2020",
+            "· Nguồn: 123/2020/ND-CP",
+            "theo Nghị định số: 123/2020",
+            "· Nguồn: Luật ATTT và ANM 24/2018",
         ):
             with self.subTest(text=text):
                 found = self.check(text)
@@ -107,6 +118,9 @@ class CitationTest(Base):
             "NĐ 123/2020/NĐ-CP (nay: 254/2026/NĐ-CP)",
             "Luật 24/2018 đã được Luật An ninh mạng 116/2025 thay",
             "TT 27/2021 → TT 26/2025/TT-BYT",
+            "NĐ 98/2020 và TT 123/2020",
+            "· Nguồn: Luật 32/2024 và NĐ 24/2018",
+            "Luật Đấu thầu có hiệu lực, ngày 24/2018",
         ):
             with self.subTest(text=text):
                 self.assertEqual(self.check(text), [])

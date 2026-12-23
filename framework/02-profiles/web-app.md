@@ -41,7 +41,7 @@ Phiên bản lấy từ registry/endoflife.date ngày **2026-10-13** — **xác 
 
 | Thành phần | Mặc định | Phiên bản (xác minh 2026-10-13) | Thay thế + điều kiện |
 |---|---|---|---|
-| Runtime | Node.js Active LTS | Nhánh theo [`runtime-versions.json`](../runtime-versions.json); ghim bản vá mới nhất của nhánh | Bun/Deno khi đội đã dùng và framework hỗ trợ chính thức (chưa xác minh phiên bản) |
+| Runtime | Node.js LTS | Nhánh theo [`runtime-versions.json`](../runtime-versions.json); ghim bản vá mới nhất của nhánh | Bun/Deno khi đội đã dùng và framework hỗ trợ chính thức (chưa xác minh phiên bản) |
 | Ngôn ngữ | TypeScript `strict` | 7.0.2 (TS 7 GA 2026-07-08, bản native) | Giữ 6.x nếu tooling chưa hỗ trợ 7 — kiểm `tsc` chạy được trong CI trước khi nâng |
 | Framework full-stack | Next.js App Router | 16.4.6 (dòng 15 EOL 2026-10-21) | Nuxt 4.6.1 (Vue 3.5.43) khi đội Vue; SvelteKit 3.0.1 (Svelte 5.57.2) khi cần bundle nhỏ; React Router 8.4.0 + Vite 8.3.8 khi không cần SSR tích hợp |
 | UI lib | React | 19.3.1 | Vue/Svelte theo framework đã chọn |

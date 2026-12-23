@@ -3339,3 +3339,17 @@
 - Chọn: Job approve chỉ đọc hỏi API tối đa 40 phút, không xanh thì dừng, không có công tắc bỏ qua
 - Lý do (tiêu chí chất lượng cuối): 13 trong 14 bản gần nhất công bố trước khi CI của commit đó xong, 3.49.0 công bố rồi CI mới đỏ. Chờ ở job chỉ đọc không thêm quyền cho job gắn thẻ (ADR-0180)
 - Đường lùi: Revert commit của T-5802; các bản đã phát hành không bị ảnh hưởng
+
+### D-940 · 2026-12-23T06:10:31+00:00 · Máy bắt dẫn chiếu luật cũ thế nào, và văn bản nào coi là hết hiệu lực
+
+- Phương án: (1) Bảng superseded-laws.json có nguồn và ngày; validate đỏ từ ngày hết hiệu lực khi mục MUST/SHOULD không nói văn bản thay thế; điều khoản bãi bỏ trong văn bản mới thắng trạng thái CSDL · (2) Chỉ rà tay theo lịch · (3) Đỏ với mọi văn bản cũ, kể cả chưa tới ngày hết hiệu lực
+- Chọn: Bảng superseded-laws.json có nguồn và ngày; validate đỏ từ ngày hết hiệu lực khi mục MUST/SHOULD không nói văn bản thay thế; điều khoản bãi bỏ trong văn bản mới thắng trạng thái CSDL
+- Lý do (tiêu chí chất lượng cuối): Sáu gói ngành còn dẫn văn bản đã bị thay mà không cổng nào thấy. CSDL quốc gia ghi sai trạng thái ở hai văn bản đã đối chiếu. NĐ 53/2022 chưa thấy câu bãi bỏ nên ghi chưa xác minh, không đưa vào bảng
+- Đường lùi: Xoá dòng trong bảng, hoặc bỏ ba dòng nối ở xt.py
+
+### D-941 · 2026-12-23T06:10:32+00:00 · Số nhánh runtime để ở đâu khi Node 24 đã sang bảo trì
+
+- Phương án: (1) Một bảng runtime-versions.json; Node 24 vẫn khuyến nghị vì hai gói mẫu ghim nó và còn hỗ trợ tới 2028-04-30 · (2) Chỉ khuyến nghị Node 26, đổi luôn gói mẫu · (3) Giữ số rải rác trong từng hồ sơ
+- Chọn: Một bảng runtime-versions.json; Node 24 vẫn khuyến nghị vì hai gói mẫu ghim nó và còn hỗ trợ tới 2028-04-30
+- Lý do (tiêu chí chất lượng cuối): Số rải rác làm .NET 8 còn trong mục MUST sau ngày hết hỗ trợ. Đổi gói mẫu là việc riêng, cần chạy lại nghiệm thu gói
+- Đường lùi: Revert commit T-5804; ID BASE-DEP-003 không đổi

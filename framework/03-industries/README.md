@@ -10,7 +10,7 @@ updated: 2026-12-23
 > pháp lý** (Việt Nam + quốc tế, số hiệu + ngày hiệu lực + nguồn; ngày tra ghi ở từng gói, hiệu lực văn bản rà lại 2026-12-23) + **mô hình nghiệp vụ** + **ca biên**
 > + **checklist đặc thù** (prefix `IND-*`) + `modules` kéo thêm module khung cần cho ngành. Ngành bị quản lý (fintech,
 > healthcare, government) quy mô khi vận hành thật **L** (`compose` vắng `--scale` ra S, ADR-0081). Luật Việt Nam đổi nhanh trong 2025–2026 (Luật 91/2025 + NĐ 356/2025 thay
-> NĐ 13/2023; Luật ANM 2025 + NĐ 333/2026 thay Luật 2018 + NĐ 53/2022; Luật TMĐT 2025; Luật AI 2025) — **kiểm tra văn bản
+> NĐ 13/2023; Luật ANM 2025 thay Luật 2018, kèm NĐ 333/2026; Luật TMĐT 2025; Luật AI 2025) — **kiểm tra văn bản
 > sửa đổi/thay thế trước khi áp dụng**. Văn bản đã hết hiệu lực khai ở [`../superseded-laws.json`](../superseded-laws.json); `xt.py validate`
 > đỏ khi mục MUST/SHOULD còn dẫn mà không nói văn bản thay thế.
 

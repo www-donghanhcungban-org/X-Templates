@@ -48,7 +48,7 @@ Hạ tầng: trong nước; cấp độ ATTT 1–5 (Luật ANM 2025 Đ.8); giám
 | Văn bản | Ban hành · Hiệu lực | Nội dung với phần mềm | Nguồn |
 |---|---|---|---|
 | NĐ 42/2022/NĐ-CP cung cấp thông tin và DVC trực tuyến | 24/06/2022 · 15/08/2022 (thay NĐ 43/2011) | 2 mức DVC (toàn trình/một phần); cổng thông tin điện tử; chuyển đổi trong 2 năm | luatvietnam 223182 |
-| NĐ 118/2025/NĐ-CP một cửa, một cửa liên thông | 09/06/2025 · 2025 (thay NĐ 61/2018); TT 03/2025/TT-VPCP 15/09/2025 | Trung tâm phục vụ hành chính công cấp tỉnh/xã, Cổng DVC quốc gia, quy trình tiếp nhận – trả kết quả | vbpl.moj.gov.vn; qdnd.vn |
+| NĐ 118/2025/NĐ-CP một cửa, một cửa liên thông | 09/06/2025 · 01/07/2025 (thay NĐ 61/2018); TT 03/2025/TT-VPCP 15/09/2025 | Trung tâm phục vụ hành chính công cấp tỉnh/xã, Cổng DVC quốc gia, quy trình tiếp nhận – trả kết quả | vbpl.moj.gov.vn; qdnd.vn |
 | TT 60/2026/TT-BKHCN (thay TT 21/2023 và TT 11/2025) | 01/12/2026 (hệ thống đang chạy được áp dụng quy định cũ tới khi nâng cấp xong, không quá 06 tháng) | Yêu cầu, tính năng kỹ thuật HTTT giải quyết TTHC; đo lường, đánh giá chất lượng | vbpl.vn |
 | QĐ 292/QĐ-BKHCN Khung kiến trúc Chính phủ số 4.0 | 25/03/2025 | Khung kiến trúc bộ/tỉnh phải cập nhật theo 4.0 sau sắp xếp đơn vị hành chính | lsvn.vn; moc.gov.vn (dẫn chiếu) |
 | NĐ 278/2025/NĐ-CP (thay NĐ 47/2020) | 22/10/2025 | Kết nối, chia sẻ dữ liệu bắt buộc giữa các cơ quan thuộc hệ thống chính trị; khung kiến trúc và quản trị dữ liệu quốc gia | vbpl.vn |
@@ -142,7 +142,7 @@ GDPR (khu vực công: cơ sở Art. 6(1)(e)).
 ## Nguồn
 
 - NĐ 42/2022/NĐ-CP (24/06/2022, hiệu lực 15/08/2022): <https://luatvietnam.vn/thong-tin/nghi-dinh-42-2022-nd-cp-quy-dinh-ve-dvc-truc-tuyen-cua-co-quan-nn-tren-moi-truong-mang-223182-d1.html> — xác minh 2026-10-13; kiểm tra văn bản sửa đổi trước khi áp dụng.
-- NĐ 118/2025/NĐ-CP (09/06/2025, thay NĐ 61/2018) và TT 03/2025/TT-VPCP (15/09/2025): <https://vbpl.moj.gov.vn/TW/Pages/vanban.aspx?cqbh=166>; <https://en.qdnd.vn/politics/news/pm-orders-uninterrupted-public-services-amid-transition-to-two-tier-local-government-model-579506> — xác minh 2026-10-13 (ngày hiệu lực NĐ 118 chưa xác minh chính xác).
+- NĐ 118/2025/NĐ-CP (09/06/2025, thay NĐ 61/2018) và TT 03/2025/TT-VPCP (15/09/2025): <https://vbpl.moj.gov.vn/TW/Pages/vanban.aspx?cqbh=166>; <https://en.qdnd.vn/politics/news/pm-orders-uninterrupted-public-services-amid-transition-to-two-tier-local-government-model-579506> — xác minh 2026-10-13; hiệu lực 01/07/2025 theo NĐ 118 Đ.40 k.1 — đọc 2026-12-23.
 - TT 60/2026/TT-BKHCN (hiệu lực 01/12/2026; Đ.20 thay TT 21/2023/TT-BTTTT và TT 11/2025/TT-BKHCN, có chuyển tiếp): <https://vbpl.vn/van-ban/chi-tiet/e46a9120-d72f-11f1-a785-69b9beda7fea> — xác minh 2026-12-23.
 - QĐ 292/QĐ-BKHCN (25/03/2025) Khung kiến trúc Chính phủ số 4.0: dẫn chiếu tại <https://lsvn.vn/huong-dan-trien-khai-chuyen-doi-so-khi-sap-xep-don-vi-hanh-chinh-a156127.html> và <https://moc.gov.vn/Images/FileVanBan/BXD_305-QD-BXD_03032026.pdf> — xác minh gián tiếp 2026-10-13 (chưa có bản gốc quyết định); QĐ 2568/QĐ-BTTTT (3.0) — chưa xác minh.
 - NĐ 278/2025/NĐ-CP (hiệu lực 22/10/2025; Đ.23 thay NĐ 47/2020/NĐ-CP): <https://vbpl.vn/van-ban/chi-tiet/183655> — xác minh 2026-12-23.

@@ -13,10 +13,10 @@ ROOT = Path(__file__).resolve().parents[1]
 FRAMEWORK = ROOT / "framework"
 TABLE = FRAMEWORK / "runtime-versions.json"
 
-PINNED = re.compile(r"(?<![\w-])(?:Node(?:\.js)?|Python|Go|Rust|Java|JDK|\.NET)(?: CI)?\s*(?:≥\s*)?\d")
-RUNTIME_ROW = re.compile(r"^\|\s*(?:Runtime[^|]*|Node[^|]*|Ngôn ngữ(?: \([^|]*\)|/runtime)?|Đa ngôn ngữ)\|")
+PINNED = re.compile(r"(?<![\w-])(?:Node(?:\.js)?|Python|Go|Rust|Java|JDK|\.NET)(?: CI)?\s*(?:[≥|]\s*)?[`v]*\d")
+RUNTIME_ROW = re.compile(r"^\|\s*(?:Runtime|Node)[^|]*\|")  # hàng ngôn ngữ còn nêu bản TypeScript: chỉ bắt qua PINNED
 OTHER_TOOLS = re.compile(r"(?:TypeScript|Spring Boot|`uv`|uv)\s*\d+(?:\.\d+)*")
-BRANCH_NUMBER = re.compile(r"\d+\.\d+|\d+\s*LTS")
+BRANCH_NUMBER = re.compile(r"(?<![\w./-])v?\d+(?:\.\d+)*(?![\w/-])")  # mọi số trần trong hàng runtime là ghim
 POINTING = (
     "02-profiles/api-service.md",
     "02-profiles/cli-tool.md",
@@ -47,7 +47,8 @@ def rows() -> list[Row]:
 
 
 def expired(table: list[Row]) -> list[str]:
-    """Hàng khuyến nghị đã hết hỗ trợ tại ngày tra (`eol` null: hãng chưa công bố ngày)."""
+    """Hàng khuyến nghị đã hết hỗ trợ tại ngày tra (`eol` null: hãng chưa công bố ngày). Chỉ kiểm lúc tra để CI không
+    đỏ theo ngày; nhắc khi bảng cũ là việc của lịch rà nguồn (T-5835)."""
     return [
         f"{r['product']} {r['branch']}"
         for r in table
@@ -108,6 +109,16 @@ class NoScatteredRuntimeVersionTest(unittest.TestCase):
         self.assertTrue(any("BASE-DEP-003" in line for line in lines))
         self.assertEqual([line[:60] for line in lines if PINNED.search(line)], [])
 
+    def test_profile_checklists_pin_no_runtime_number(self) -> None:
+        found = [
+            f"{path.name}: {line[:60]}"
+            for folder in ("02-profiles", "07-frontend")
+            for path in sorted((FRAMEWORK / folder).glob("*.md"))
+            for line in path.read_text(encoding="utf-8").splitlines()
+            if line.startswith("- [ ]") and PINNED.search(line)
+        ]
+        self.assertEqual(found, [])
+
     def test_profile_tables_pin_no_runtime_number(self) -> None:
         paths = sorted((FRAMEWORK / "02-profiles").glob("*.md")) + sorted((FRAMEWORK / "07-frontend").glob("*.md"))
         found = [
@@ -124,7 +135,16 @@ class NoScatteredRuntimeVersionTest(unittest.TestCase):
                 self.assertIn("../runtime-versions.json", (FRAMEWORK / name).read_text(encoding="utf-8"))
 
     def test_patterns_have_control_cases(self) -> None:
-        for text in ("Node 22/24 LTS", "Python ≥ 3.11", ".NET 8/10 LTS", "| Node CI | 24 LTS | 24.22.3 | — |"):
+        for text in (
+            "Node 22/24 LTS",
+            "Python ≥ 3.11",
+            ".NET 8/10 LTS",
+            "- [ ] Chạy Node.js v18",
+            "| Node CI | 24 LTS | 24.22.3 | — |",
+            "| Node CI | 24 | — | — |",
+            "| Runtime CI | Node v24 | — | — |",
+            "| Ngôn ngữ | Python | `3.9` | — |",
+        ):
             with self.subTest(pinned=text):
                 self.assertTrue(runtime_row_pins(text))
         for text in (
