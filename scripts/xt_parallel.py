@@ -60,8 +60,10 @@ LEDGER_COMMANDS = {
 HEADING_RE = re.compile(r"#{1,6}(?:\s|$)")
 ROUTE_SEG_RE = re.compile(r"\[{1,2}(?:\.\.\.)?[A-Za-z_]{2}[\w-]*\]{1,2}")  # = `xt.ROUTE_SEG_RE` (test đối chiếu)
 # Công cụ mảnh khác cũng dùng `changelog.d/` (AUD-HAR-690): khai trong pyproject hay tệp riêng → khung không xét.
-FOREIGN_FRAGMENTS_RE = re.compile(r"^\s*\[\[?tool\.(?:scriv|towncrier)[.\]]", re.M)
-FOREIGN_FRAGMENTS_FILES = ("scriv.ini", "towncrier.toml")
+# scriv đọc cả mục `[scriv]`/`[tool.scriv]` của setup.cfg, tox.ini và `changelog.d/scriv.ini`.
+FOREIGN_FRAGMENTS_RE = re.compile(r"^\s*\[\[?(?:tool\.(?:scriv|towncrier)[.\]]|scriv\])", re.M)
+FOREIGN_FRAGMENTS_FILES = ("scriv.ini", "towncrier.toml", "changelog.d/scriv.ini")
+FOREIGN_FRAGMENTS_SECTIONS = ("pyproject.toml", "setup.cfg", "tox.ini")
 # Token Gate gọi đích danh một tệp/mô-đun test (AUD-DOC-150): đường có đuôi mã, hay mô-đun Python `a.test_x`.
 CODE_FILE_RE = re.compile(r"\.(?:py|js|jsx|ts|tsx|go|rs|sh|rb)$")
 TEST_MODULE_RE = re.compile(r"(?:\w+\.)*test_\w+(?:\.\w+)*")
@@ -477,11 +479,14 @@ def foreign_fragments(root: Path) -> bool:
     """`changelog.d/` ở `root` thuộc scriv/towncrier."""
     if any((root / name).is_file() for name in FOREIGN_FRAGMENTS_FILES):
         return True
-    try:
-        text = (root / "pyproject.toml").read_text(encoding="utf-8")
-    except (OSError, ValueError):
-        return False
-    return bool(FOREIGN_FRAGMENTS_RE.search(text))
+    for name in FOREIGN_FRAGMENTS_SECTIONS:
+        try:
+            text = (root / name).read_text(encoding="utf-8")
+        except (OSError, ValueError):
+            continue
+        if FOREIGN_FRAGMENTS_RE.search(text):
+            return True
+    return False
 
 
 def release_rows(core: ModuleType, base: Path) -> list[dict[str, str]]:

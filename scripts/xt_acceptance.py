@@ -341,6 +341,8 @@ def required_specs(core: ModuleType, base: Path, release: bool = False) -> set[s
             continue
         target = (plan.parent / link).resolve()
         target.relative_to(base)
+        if not target.is_file():
+            raise ValueError(f"{plan.relative_to(base).as_posix()} liên kết {link} không còn trên đĩa — sửa liên kết")
         if re.search(
             r"^\|\s*(?:Trạng thái|Status)\s*\|[^\n]*\bApproved\b",
             core._markdown_shown(target.read_text(encoding="utf-8")),

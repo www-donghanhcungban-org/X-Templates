@@ -25,6 +25,15 @@ def names_version(core: ModuleType, name: str, text: str, version: str, reading:
     return reading([bool(t and re.search(rf"(?<![\w.])v?{ver}(?![\w-]|\.\w)", t[0])) for t in titles])
 
 
+def seen(core: ModuleType, text: str) -> str:
+    """Phần của GO-NO-GO được tính là DUYỆT: `_markdown_shown` (đúng bản guard đọc lúc ghi) trừ dòng nằm trong HTML vắt
+    nhiều dòng mà trình xem ẩn (AUD-HAR-324). Chỉ dùng để đếm chữ ký; lời từ chối và dòng `subject:` lệch vẫn đọc bản đủ,
+    nên phần thêm này chỉ có thể làm chặt hơn."""
+    shown = str(core._markdown_shown(text))
+    ts = core.addon("text_scan")
+    return str(ts.shown_inline(shown)) if ts else shown
+
+
 def go_docs(core: ModuleType, base: Path, version: str, reading: Reading = all) -> Iterator[tuple[str, str]]:
     """(đường tương đối, nội dung) của mọi `GO-NO-GO*.md` của `v<version>` ở `GO_NO_GO_DIRS`; lỗi đọc hay tệp thật nằm
     ngoài dự án qua symlink (không được chụp/khôi phục — AUD-HAR-428) → OSError có tên file (bên gọi coi là FAIL)."""

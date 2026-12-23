@@ -1,6 +1,6 @@
 """Hai bước quét văn bản thuần của `xt.py`, tách ra để giữ trần dòng (ADR-0090); chỉ stdlib.
 
-- `shown_inline`: phần cuối của `_markdown_shown` — bỏ HTML giữa dòng mà trình xem không hiện (AUD-HAR-324).
+- `shown_inline`: xoá trắng dòng bị HTML giữa dòng vắt nhiều dòng chạm tới, để dòng ký ẩn không được đếm (AUD-HAR-324).
 - `add_wrapped`: phần thêm của `prompt-assets-scan` — câu injection/bypass bị ngắt dòng cứng (AUD-SEC-269).
 """
 
@@ -42,23 +42,37 @@ def _span_end(part: str, token: str, pos: int, dead: set[str]) -> int:
     return end
 
 
-def _shown_paragraph(part: str) -> str:
-    kept: list[str] = []
-    last = pos = 0
+def _hidden_spans(part: str) -> list[tuple[int, int]]:
+    """Khoảng (đầu, cuối) của HTML vắt nhiều dòng trong một đoạn; code span và HTML một dòng không tính."""
+    spans: list[tuple[int, int]] = []
+    pos = 0
     dead: set[str] = set()
     while opened := INLINE_OPEN_RE.search(part, pos):
         start, pos = opened.span()
         if not (end := _span_end(part, opened[0], pos, dead)):
             continue
-        if opened[0][0] == "<" and "\n" in part[start:end]:  # code span và HTML một dòng giữ nguyên
-            kept.append(part[last:start])
-            last = end
+        if opened[0][0] == "<" and "\n" in part[start:end]:
+            spans.append((start, end))
         pos = end
-    return "".join([*kept, part[last:]])
+    return spans
+
+
+def _shown_paragraph(part: str) -> str:
+    spans, out, start = _hidden_spans(part), [], 0
+    for line in part.split("\n"):
+        end = start + len(line)
+        while spans and spans[0][1] <= start:
+            spans.pop(0)
+        touched = bool(spans) and spans[0][0] < end
+        out.append("" if touched and not line.startswith("#") else line)
+        start = end + 1
+    return "\n".join(out)
 
 
 def shown_inline(text: str) -> str:
-    """`text` bỏ HTML giữa dòng vắt nhiều dòng, xét từng đoạn (dòng trống ngắt)."""
+    """`text` với mọi dòng bị HTML vắt nhiều dòng chạm tới thành dòng trống, xét từng đoạn (dòng trống ngắt). Mỗi dòng ra
+    là NGUYÊN dòng vào hoặc rỗng, không bao giờ ghép hai dòng: ghép tạo ra dòng ký mà guard không thấy lúc ghi. Dòng tiêu
+    đề giữ nguyên để ranh giới §5 không đổi. Nhờ vậy tập dòng ký chỉ có thể nhỏ đi."""
     return "".join(_shown_paragraph(part) for part in PARAGRAPH_BREAK_RE.split(text))
 
 

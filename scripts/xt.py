@@ -14507,9 +14507,8 @@ def _go_sign_rows(text: str, row_re: "re.Pattern[str]" = GO_SIGN_ROW_RE) -> List
     chép đúng cách đọc này và so thêm luật thô của nó (AUD-SEC-615). Lời từ chối đọc cả văn bản thô, regex rộng:
     `_go_no_go_refusals`."""
     part = re.split(r"^## 5\b.*$", _markdown_shown(text), maxsplit=1, flags=re.M)
-    if len(part) != 2:
-        return []
-    return _sign_rows_in(re.split(r"^## ", part[1], maxsplit=1, flags=re.M)[0], row_re)
+    section = re.split(r"^## ", part[1], maxsplit=1, flags=re.M)[0] if len(part) == 2 else ""
+    return _sign_rows_in(section, row_re)
 
 
 def _sign_rows_in(section: str, row_re: "re.Pattern[str]" = GO_SIGN_ROW_RE) -> List[Tuple[str, str]]:
@@ -14956,7 +14955,7 @@ def _markdown_shown(text: str) -> str:
     chú thích HTML `<!-- … -->` (cả nhiều dòng, chưa đóng → tới hết file); bỏ khối rào ``` / ~~~ (cả trong trích dẫn,
     mục danh sách, chưa đóng → hết file — `_shown_fence_step`); bỏ khối code thụt ≥ 4 cách (tab = 4) ở đầu văn bản hay
     sau dòng trống, khối rào/thụt/HTML/chú thích, dòng không phải đoạn văn (`SHOWN_BLOCK_LINE_RE`) — không sau dòng đoạn
-    văn/mục danh sách. Khối HTML ẩn đầu dòng (`HTML_HIDDEN_RE`) ẩn tới đuôi đóng; giữa dòng: `xt_text_scan` (AUD-HAR-324).
+    văn/mục danh sách. Khối HTML ẩn đầu dòng (`HTML_HIDDEN_RE`) ẩn tới đuôi đóng; giữa dòng: `xt_release_read.seen`.
     Giới hạn (phần lớn lệch về phía ẩn thêm): không theo dõi mục danh sách qua nhiều dòng — dòng thụt sau dòng trống
     trong mục bị coi là khối code, rào mở ở dòng tiếp của mục (không có dấu mục) chỉ đóng bằng rào đóng; khối thụt chỉ
     nhận ở cấp gốc. Markdown cố tình đánh lừa vẫn lệch được — dòng ký §5 còn guard `GO_SIGN`, và NO-GO đọc cả văn bản
@@ -14967,8 +14966,7 @@ def _markdown_shown(text: str) -> str:
         shown = view.shown(raw)
         if shown is not None:
             kept.append(shown)
-    text = "\n".join(kept)
-    return str(ts.shown_inline(text)) if (ts := addon("text_scan")) else text
+    return "\n".join(kept)
 
 
 def _short_repr(text: str, limit: int = 120) -> str:
@@ -14988,6 +14986,7 @@ def _subject_problem(rel: str, text: str, subject: Dict[str, Any]) -> str:
     found: Dict[str, List[Tuple[str, str]]] = {}
     for m in SUBJECT_LINE_RE.finditer(_markdown_shown(text)):
         found.setdefault(m[1].lower(), []).append((m[2].strip("`").lower(), m[0].strip()))
+    seen = _sibling_imports("xt_release_read").seen(sys.modules[__name__], text)  # chỉ dòng người xem thấy mới gắn
     for line in subject_lines(subject):
         kind, want = line.split()[1:]
         bad = [shown for got, shown in found.get(kind, []) if got != want]
@@ -14996,7 +14995,7 @@ def _subject_problem(rel: str, text: str, subject: Dict[str, Any]) -> str:
                 f"{rel}: dòng {_short_repr(bad[0])} — chữ ký gắn ứng viên khác; ứng viên này: `{line}` "
                 f"(người xem lại: {SIGN_WAYS_OUT})"
             )
-        if kind not in found:
+        if kind not in {m[1].lower() for m in SUBJECT_LINE_RE.finditer(seen)}:
             return f"{rel}: thiếu dòng `{line}` — chữ ký chưa gắn ứng viên (D-389)"
     return ""
 
@@ -15115,7 +15114,8 @@ def _pending_signoff(base: Path, reasons: List[str], signer: str = "") -> Dict[s
 
 
 def _go_sign_cells(text: str) -> Iterator[List[str]]:
-    part = re.split(r"^## 5\b.*$", _markdown_shown(text), maxsplit=1, flags=re.M)
+    text = _sibling_imports("xt_release_read").seen(sys.modules[__name__], text)
+    part = re.split(r"^## 5\b.*$", text, maxsplit=1, flags=re.M)
     section = re.split(r"^## ", part[1], maxsplit=1, flags=re.M)[0] if len(part) == 2 else ""
     return (_go_cells(m[0]) for m in GO_SIGN_ROW_RE.finditer(section))
 

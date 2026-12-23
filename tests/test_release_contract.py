@@ -1903,7 +1903,38 @@ class MarkdownShownTest(unittest.TestCase):
             f"x <![CDATA[ y <b z= <?a\n{s}\n?>",  # mở không đóng, thẻ hỏng: phần sau vẫn xét
         ):
             with self.subTest(text):
-                self.assert_hidden(text)
+                self.assertNotIn(s, self.seen(text))
+                self.assertIn(s, xt._markdown_shown(text))  # bản guard đọc: vẫn thấy, nên vẫn chặn ghi
+
+    def seen(self, text: str) -> str:
+        return str(xt._sibling_imports("xt_release_read").seen(xt, text))
+
+    def test_hidden_html_never_builds_a_signature(self):
+        """Rà #1417 🔴: bỏ HTML rồi nối hai dòng thô tạo ra dòng ký không có trong tệp, guard không thấy lúc ghi."""
+        row = "| Chủ repo | An | GO | 2026-12-23 |"
+        self.assertEqual(xt._go_signers(f"## 5. Ký\n{row}\n"), ["An"])
+        for forged in (
+            "| Chủ repo | An <?x\n?> | GO | 2026-12-23 |",
+            "| Chủ repo | An | GO | <a\n>2026-12-23 |",
+            f"{row} <a\n>",
+            f"<a\n>{row}",
+            f"## 6. Sau <a\n>\n{row}",
+        ):
+            with self.subTest(forged):
+                self.assertEqual(xt._go_signers(f"## 5. Ký\n{forged}\n"), [])
+
+    def test_hidden_html_never_rebinds_a_signature(self):
+        """Rà #1417 🔴: chữ ký của người cho mã X không được chuyển sang mã Y bằng dòng `subject:` cũ giấu trong thẻ."""
+        old, new = "a" * 64, "b" * 64
+        subject = {"content": new}
+        self.assertEqual(xt._subject_problem("GO", f"subject: content {new}\n", subject), "")
+        for text in (
+            f'x <a title="\nsubject: content {old}\n">\nsub<b\n>ject: content {new}',
+            f'x <a title="\nsubject: content {old}\n">\nsubject: content {new}',
+            f'x <a title="\nsubject: content {new}\n">',
+        ):
+            with self.subTest(text):
+                self.assertNotEqual(xt._subject_problem("GO", text, subject), "")
 
     def test_literal_angle_brackets_stay_visible(self):
         """AUD-HAR-324, đối chứng: code span, `\\<`, không đóng, dòng trống ngắt đoạn, so sánh `<` — trình xem vẫn hiện."""
@@ -1920,7 +1951,7 @@ class MarkdownShownTest(unittest.TestCase):
             f'x <span title="t">\n{s}\n</span>',
         ):
             with self.subTest(text):
-                self.assert_shown(text)
+                self.assertIn(s, self.seen(text))
 
     def test_list_item_fences(self):
         s = self.LINE

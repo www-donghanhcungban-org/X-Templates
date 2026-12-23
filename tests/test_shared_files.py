@@ -927,8 +927,12 @@ class ForeignFragmentsTest(FragmentTest):
             ("pyproject.toml", "[[tool.towncrier.type]]\n"),
             ("towncrier.toml", ""),
             ("scriv.ini", ""),
+            ("changelog.d/scriv.ini", ""),
+            ("setup.cfg", "[scriv]\nformat = md\n"),
+            ("tox.ini", "[tool.scriv]\nformat = md\n"),
         ):
             with self.subTest(name=name, body=body):
+                self.addCleanup((self.dir / name).unlink, missing_ok=True)
                 (self.dir / name).write_text(body, encoding="utf-8")
                 code, out = self.check()
                 self.assertEqual(code, 0, out)
