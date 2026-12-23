@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# pre-bash-guard.sh — PreToolUse hook (matcher: Bash). Ba việc, theo thứ tự:
+# pre-bash-guard.sh — PreToolUse hook (matcher: Bash|PowerShell). Ba việc, theo thứ tự:
 #  1) DENY lệnh phá huỷ / không đảo ngược và bật auto-merge của GitHub (`gh pr merge --auto`, ADR-0036) — deny chặn cả ở
 #     bypassPermissions.
 #  2) ASK (chỉ khi XT_GUARD_POLICY=strict; mặc định guard.py đổi ask nguy hiểm → deny, còn lại cho qua — ADR-0018) lệnh "hành động đối ngoại" (riêng `gh pr merge` qua `xt.py merge-check` → có thể ALLOW, ADR-0013), nới hàng rào, ghi file cổng/bí mật qua Bash (điểm dừng bắt buộc — 11-autonomous-loop).

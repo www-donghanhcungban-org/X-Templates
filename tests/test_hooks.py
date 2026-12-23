@@ -4704,6 +4704,7 @@ class HookFailOpenTest(unittest.TestCase):
         "stop-guard.sh",
         "pre-compact.sh",
         "pre-mcp-guard.sh",
+        "pre-mcp-local-guard.sh",  # T-5823
         "permission-request.sh",
         "task-completed.sh",
         "subagent-stop.sh",
@@ -4767,7 +4768,7 @@ class SettingsJsonTest(unittest.TestCase):
             self.assertNotIn(rule, perms["deny"])
         # ADR-0018: không hỏi — nguy hiểm thì deny (settings + guard), còn lại cho chạy.
         self.assertEqual(perms["ask"], [])
-        self.assertTrue(any(g["matcher"] == "Bash" for g in s["hooks"]["PreToolUse"]))
+        self.assertTrue(any("Bash" in g["matcher"].split("|") for g in s["hooks"]["PreToolUse"]))
 
     def test_webfetch_allowed_by_domain_only(self):
         """ADR-0129/D-725: không `WebFetch` tên trần (khớp mọi URL, đi thẳng ở Auto); chỉ `WebFetch(domain:host)` thật."""
@@ -9486,10 +9487,10 @@ class EvidenceHooksStopInstallTest(EvidenceHooksBase):
         self.assertEqual(s["hooks"]["TaskCompleted"], ours["hooks"]["TaskCompleted"])
         self.assertEqual(s["hooks"]["SubagentStop"], ours["hooks"]["SubagentStop"])
         got = [h.get("onFailure") for g in s["hooks"]["PreToolUse"] for h in g["hooks"]]
-        self.assertEqual(got, ["block", "continue", "block", None])
+        self.assertEqual(got, ["block", "continue", "block", "block", None])
         self.assertEqual({h["event"] for h in report["hooks_added"]}, {"TaskCompleted", "SubagentStop"})
         changed = [m for m in report["hooks_matcher_updated"] if "onFailure" in m]
-        self.assertEqual([m["onFailure"] for m in changed], ["block", "block"])
+        self.assertEqual([m["onFailure"] for m in changed], ["block", "block", "block"])
         self.assertTrue(all(m["event"] == "PreToolUse" for m in changed))
         report = {}  # chạy lại: không còn gì để gộp
         install.merge_hooks(ROOT / ".claude" / "settings.json", target / ".claude" / "settings.json", {}, report)

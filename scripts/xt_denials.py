@@ -43,7 +43,7 @@ def kind_of(reason: str) -> tuple[str, str]:
 def program_of(core: ModuleType, tool: str, tool_input: object) -> str:
     """Tên chương trình và lệnh con của lệnh Bash (bỏ gán biến đầu lệnh), đã che bí mật; tool khác → rỗng."""
     cmd = tool_input.get("command") if isinstance(tool_input, dict) else None
-    if tool != "Bash" or not isinstance(cmd, str):
+    if tool not in ("Bash", "PowerShell") or not isinstance(cmd, str):
         return ""
     try:
         words = shlex.split(cmd.split("\n", 1)[0], comments=True)

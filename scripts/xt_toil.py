@@ -507,7 +507,7 @@ def classify(name: object, inp: object) -> str:
     """Tên ứng viên của một lần gọi tool, rỗng khi không thuộc ứng viên nào. Chỉ so mẫu, không giữ nội dung."""
     if not isinstance(inp, dict):
         return ""
-    if name == "Bash" and isinstance(inp.get("command"), str):
+    if name in xt_cost_ingest.SHELL_TOOLS and isinstance(inp.get("command"), str):
         return next((k for k, rx in CANDIDATES.items() if rx.search(inp["command"])), "")
     if name not in EDIT_TOOLS:
         return ""

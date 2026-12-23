@@ -156,7 +156,7 @@ class RegistrationTest(unittest.TestCase):
             self.assertIn("**chưa đăng ký**", limit)
             self.assertIn("2.1.332", limit)
             return
-        bash = [h for e in hooks["PreToolUse"] if e.get("matcher") == "Bash" for h in e["hooks"]]
+        bash = [h for e in hooks["PreToolUse"] if e.get("matcher") == "Bash|PowerShell" for h in e["hooks"]]
         (entry,) = hooks["PreSkillShellCommand"]
         self.assertEqual(entry["matcher"], "Bash|PowerShell")
         self.assertEqual(entry["hooks"], bash)  # cùng lệnh, timeout, onFailure: block — không nhân bản luật

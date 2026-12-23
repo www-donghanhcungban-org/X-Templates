@@ -26135,13 +26135,13 @@ def apply_policy(out: Dict[str, object]) -> Dict[str, object]:
 
 
 PERMISSION_MODES = {"Bash": "bash", "Edit": "edit", "Write": "edit", "MultiEdit": "edit", "NotebookEdit": "edit"}
+PERMISSION_MODES["PowerShell"] = "bash"  # `_rule_decision` tự chọn `powershell_decision` theo `tool_name`
 
 
 def permission_mode(tool: object) -> str:
     """Chế độ guard cho tool của sự kiện PermissionRequest; tool khác → rỗng (không quyết)."""
-    if not isinstance(tool, str):
-        return ""
-    return PERMISSION_MODES.get(tool) or ("mcp" if tool.startswith("mcp__") else "")
+    name = tool if isinstance(tool, str) else ""
+    return PERMISSION_MODES.get(name) or ("mcp" if name.startswith("mcp__") else "")
 
 
 def permission_output(out: Dict[str, object]) -> str:
@@ -26238,7 +26238,7 @@ def _rule_decision(mode: str, payload: Any, root: str) -> Dict[str, object]:
         powershell = str(payload.get("tool_name")).lower() == "powershell"
         res = (powershell_decision if powershell else bash_decision)(cmd, root, cwd)
         if res.get("commit"):
-            res["commit_alone"] = commit_alone(cmd)
+            res["commit_alone"] = commit_alone(cmd.translate(PWSH_TYPO) if powershell else cmd)
         return res
     if mode == "edit":
         path = tool_input.get("file_path") or tool_input.get("notebook_path")  # NotebookEdit (AUD-HAR-036)
