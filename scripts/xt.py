@@ -796,8 +796,8 @@ def _blueprint_part(name: str, with_core: bool = True) -> Callable[..., Any]:
 
 compose, compose_split, compose_write = map(_blueprint_part, ("compose", "compose_split", "compose_write"))
 compose_scale, cmd_compose, carry_states = map(_blueprint_part, ("compose_scale", "cmd_compose", "carry_states"))
-_compose_sections, _old_features, _old_scale = map(
-    _blueprint_part, ("_compose_sections", "_old_features", "_old_scale")
+_compose_sections, _old_features, _old_scale, blueprint_config = map(
+    _blueprint_part, ("_compose_sections", "_old_features", "_old_scale", "blueprint_config")
 )
 find_by_slug, _backlog_path, _norm_rev, _rebase_links = (
     _blueprint_part(name, with_core=False) for name in ("find_by_slug", "_backlog_path", "_norm_rev", "_rebase_links")

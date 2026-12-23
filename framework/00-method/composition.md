@@ -1,7 +1,7 @@
 ---
 title: Ghép blueprint cho một dự án
 kind: method
-updated: 2026-11-19
+updated: 2026-12-23
 ---
 
 # Ghép blueprint cho một dự án
@@ -53,6 +53,8 @@ python3 .xtemplates/scripts/xt.py blueprint-status BLUEPRINT.md --strict --run
    này để reviewer soát. Mục còn thiếu có thể ghi `— Thiếu: <việc cần làm>`. Ghi bằng chứng ở PR tương ứng.
 3. **Miễn trừ có lý do**: mục không áp dụng → `[~]` kèm `— Không áp dụng: <điều kiện>` (vd "không có thanh toán"); mục có áp dụng mà bỏ/hoãn → `— Miễn: <lý do>`, ở mức MUST thêm `Duyệt: "<lời chủ dự án>" <ngày>` hoặc link (`LOOP-STOP-024`). Máy chặn miễn
    trừ thiếu lý do, và mục ghi **cả hai** nghĩa (`Không áp dụng` lẫn `Miễn`) ở mọi mức (T-2511).
+   Miễn trừ có ngày xét lại ghi đủ: `— Miễn: <lý do> · Duyệt: "<lời chủ dự án>" <ngày> · Hạn: YYYY-MM-DD` (ADR-0183). Hiện
+   chưa máy nào kiểm `Hạn`.
 4. **Không sửa chữ của mục** trong blueprint dự án; muốn đổi yêu cầu → sửa khung (PR vào X-Templates) rồi ghép lại.
 5. **Ghép lại khi khung cập nhật**: chạy lại đúng lệnh `compose ... --out BLUEPRINT.md`. Khi file đã có, máy giữ ô trạng thái
    và ghi chú cuối dòng (`— Kiểm:` / `— Bằng chứng:` / `— Miễn:` / `— Thiếu:`) theo **ID**; mục mới vào ở `[ ]`, mục đã bỏ khỏi khung biến mất.
@@ -62,6 +64,9 @@ python3 .xtemplates/scripts/xt.py blueprint-status BLUEPRINT.md --strict --run
    sách. `blueprint-status` đọc cả hai (frontmatter `backlog:`); đổi quy mô thì ghép lại, mục chuyển file theo ID và giữ
    trạng thái. Cần một file như trước: `--full`. Khi ghép lại, chỉ mang trạng thái từ backlog theo tên quy ước còn được
    khai ở frontmatter. Sau `--full`, trạng thái nằm ở file chính và backlog cũ có thể được giữ trên đĩa.
+7. **Định dạng 2** (ADR-0183 của repo khung): frontmatter ghi đủ đầu vào của lần ghép (`framework`, `include_may`, `layout`,
+   `compose_id`…). Backlog chia ba phần: `Bắt buộc khi lên M`, `Bắt buộc khi lên L`, `Tuỳ chọn`. Hai phần đầu là việc sẽ
+   chặn phát hành khi lên quy mô đó. Tệp ghép bằng bản khung cũ vẫn đọc được; lần ghép kế ghi ra định dạng 2.
 
 ## Chọn quy mô
 

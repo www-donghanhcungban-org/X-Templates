@@ -7,12 +7,13 @@ from __future__ import annotations
 import argparse
 import datetime as _dt
 import hashlib
+import json
 import posixpath
 import re
 import sys
 import unicodedata
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Optional, Protocol, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, List, NamedTuple, Optional, Protocol, Sequence, Set, Tuple
 
 
 class Item(Protocol):
@@ -41,6 +42,7 @@ class Core(Protocol):
     _as_list: Callable[[object], List[str]]
     _blueprint_front: Callable[[Path, str], Optional[Tuple[str, str, str]]]
     _note_segment: Callable[[str], str]
+    _reg_version: Callable[[Path], Optional[Tuple[str, Tuple[int, int, int], bool]]]
     _rel_link: Callable[[Path], str]
     blueprint_files: Callable[[Path], List[Path]]
     effective_level: Callable[..., str]
@@ -54,6 +56,61 @@ class Core(Protocol):
 # `·` cũng là dấu ghi chú: dự án hay nối `· Bằng chứng: …` sau `· Nguồn:` như chữ của khung (hotel-manager, 3.1.0).
 LOOSE_NOTE_RE = re.compile(r"\s(?:[—–-]{1,2}\s*|·\s*|\()(?:Bằng chứng|Miễn|Không áp dụng|Thiếu|Kiểm)\s*:.*$")
 LINK_SUB_RE = re.compile(r"(\[[^\]]*\])\(([^)\s]+)\)")
+FORMAT = 2  # định dạng blueprint (ADR-0183); tệp không có khoá `format` là định dạng 1
+OWN_HEADING = "## Mục riêng của dự án"
+ROW_START = "\n- [ ] `"
+PARTS = ("Bắt buộc khi lên M", "Bắt buộc khi lên L", "Tuỳ chọn")  # ba phần của backlog, theo mức gốc của mục
+
+
+class Config(NamedTuple):
+    """Cấu hình của một lần ghép, đọc lại được từ frontmatter (ADR-0183). `framework`/`compose_id` rỗng: tệp không ghi."""
+
+    profile: str
+    industries: List[str]
+    extra: List[str]
+    scale: str
+    features: List[str]
+    include_may: bool
+    layout: str  # split | single
+    framework: str = ""
+    compose_id: str = ""
+    fmt: int = FORMAT
+
+
+def _has_may(core: Core, path: Path) -> bool:
+    """Bản cũ (tệp chính hoặc backlog nó khai) có mục MAY của khung không; phần mục riêng của dự án không tính."""
+    for p in core.blueprint_files(path):
+        text = p.read_text(encoding="utf-8") if p.is_file() else ""
+        items = map(core.ITEM_RE.match, text.split(f"\n{OWN_HEADING}", 1)[0].splitlines())
+        if any(m and m["level"] == "MAY" for m in items):
+            return True
+    return False
+
+
+def blueprint_config(core: Core, path: Path) -> Optional[Config]:
+    """Cấu hình của blueprint đã ghép ở `path`: một nơi đọc cho ghép lại, dashboard và phép so với khung đang cài. Tệp định
+    dạng 1 vẫn đọc được: `include_may` suy từ có mục MAY hay không, `layout` suy từ khoá `backlog`. Hồ sơ/quy mô đọc bằng
+    `_blueprint_front` như cổng (thiếu/lạ → ""). Không đọc được tệp hay frontmatter → None."""
+    front = core._blueprint_front(path.parent, path.name)
+    if front is None:
+        return None
+    try:
+        meta = core.parse_frontmatter(path.read_text(encoding="utf-8"))[0]
+    except core.FrontmatterError:
+        return None
+    may, layout, fmt = (str(meta.get(k) or "") for k in ("include_may", "layout", "format"))
+    return Config(
+        profile=front[1],
+        industries=core._as_list(meta.get("industries")),
+        extra=core._as_list(meta.get("extra")),
+        scale=front[0],
+        features=[f for f in core._as_list(meta.get("features")) if f in core.FEATURE_FACTS],
+        include_may=may == "true" if may in ("true", "false") else _has_may(core, path),
+        layout=layout if layout in ("split", "single") else "split" if meta.get("backlog") else "single",
+        framework=str(meta.get("framework") or ""),
+        compose_id=str(meta.get("compose_id") or ""),
+        fmt=int(fmt) if fmt.isdecimal() else 1,
+    )
 
 
 def find_by_slug(docs: List[Doc], kind: str, slug: str) -> Optional[Doc]:
@@ -113,6 +170,12 @@ def _compose_order(
     return ordered
 
 
+def _part(core: Core, it: Item, kind: str, essential: bool) -> int:
+    """Phần của mục trong backlog: 0 thành MUST khi lên M, 1 khi lên L, 2 không bao giờ. Tính bằng chính
+    `effective_level` nên gồm cả sàn theo loại tài liệu và mục thiết yếu của `--feature`."""
+    return next((i for i, sc in enumerate(("M", "L")) if core.effective_level(it, sc, kind, essential) == "MUST"), 2)
+
+
 def _compose_sections(
     core: Core,
     root: Path,
@@ -121,9 +184,11 @@ def _compose_sections(
     include_may: bool,
     levels: Optional[Tuple[str, ...]] = None,
     features: Sequence[str] = (),
+    part: Optional[int] = None,
 ) -> Tuple[List[str], Dict[str, int]]:
     """Mỗi tài liệu có mục thành một phần `### tiêu đề` + danh sách mục ở mức hiệu lực theo quy mô; đếm theo mức.
-    `levels`: chỉ in mục ở các mức này (đếm vẫn đủ); phần không còn mục nào thì bỏ. `features`: fact bật (ADR-0030)."""
+    `levels`: chỉ in mục ở các mức này (đếm vẫn đủ); phần không còn mục nào thì bỏ. `features`: fact bật (ADR-0030).
+    `part`: chỉ in mục thuộc phần đó của backlog (chỉ số trong `PARTS`)."""
     shown = core.LEVELS if levels is None else levels
     counts = {lv: 0 for lv in core.LEVELS}
     sections: List[str] = []
@@ -135,7 +200,7 @@ def _compose_sections(
             if lv == "MAY" and not include_may:
                 continue
             counts[lv] += 1
-            if lv in shown:
+            if lv in shown and part in (None, _part(core, it, d.kind, it.id in ess)):
                 rows.append(f"- [ ] `{it.id}` **{lv}** {_rebase_links(it.text, f'{d.rel}.md', core._rel_link(root))}")
         if not rows:
             continue
@@ -144,20 +209,18 @@ def _compose_sections(
     return sections, counts
 
 
+def _format_keys(cfg: Config) -> List[str]:
+    """Khoá frontmatter chung của hai tệp cùng một lần ghép; `compose_id` trùng nhau là cùng cặp."""
+    framework = [f"framework: {cfg.framework}"] if cfg.framework else []
+    return [f"format: {cfg.fmt}", *framework, f"compose_id: {cfg.compose_id}"]
+
+
 def _compose_header(
-    profile: str,
-    ind_slugs: List[str],
-    extra: List[str],
-    scale: str,
-    today: str,
-    counts: Dict[str, int],
-    include_may: bool,
-    link_root: str,
-    backlog: Optional[str] = None,
-    features: Sequence[str] = (),
+    cfg: Config, today: str, counts: Dict[str, int], link_root: str, backlog: Optional[str] = None
 ) -> List[str]:
     """Frontmatter + đầu trang + bảng đếm mục của BLUEPRINT.md (các dòng, chưa nối). `backlog`: tên file SHOULD/MAY.
-    `features`: fact đã bật (ADR-0030) — chỉ in khi có, để blueprint ghép không `--feature` giữ nguyên từng byte."""
+    `features` (ADR-0030) chỉ in khi có fact bật."""
+    profile, ind_slugs, extra, scale, features = cfg[:5]
     ind_names = ", ".join(ind_slugs) or "(không)"
     # xt.py nằm cạnh framework/ theo cùng gốc liên kết: dự án đích `.xtemplates/scripts/xt.py`, repo khung `scripts/xt.py`.
     xt_cmd = posixpath.join(posixpath.dirname(link_root), "scripts", "xt.py")
@@ -169,6 +232,9 @@ def _compose_header(
         f"industries: [{', '.join(ind_slugs)}]",
         f"extra: [{', '.join(extra)}]",
         f"scale: {scale}",
+        f"include_may: {str(cfg.include_may).lower()}",
+        f"layout: {cfg.layout}",
+        *_format_keys(cfg),
         f"generated: {today}",
         *([f"backlog: {backlog}"] if backlog else []),
         *([f"features: [{', '.join(features)}]"] if features else []),
@@ -179,7 +245,8 @@ def _compose_header(
         f"> Sinh bởi `xt.py compose` ngày {today} — hồ sơ **{profile}**, ngành **{ind_names}**, quy mô **{scale}**.",
         "> Trạng thái: `[ ]` chưa · `[x]` đạt kèm `— Kiểm: `<lệnh chạy lại được>`` (không có lệnh thì `— Bằng chứng: <file|URL>`)",
         "> · `[~]` kèm `— Không áp dụng: <điều kiện>` hoặc",
-        '> `— Miễn: <lý do>` (MUST thêm `Duyệt: "<lời chủ dự án>" <ngày>` hoặc link — LOOP-STOP-024).',
+        '> `— Miễn: <lý do> · Duyệt: "<lời chủ dự án>" <ngày> · Hạn: YYYY-MM-DD` (`Duyệt` bắt buộc ở MUST, nhận cả link —',
+        "> LOOP-STOP-024; `Hạn` là ngày xét lại — ADR-0183).",
         f"> Kiểm tiến độ: `python3 {xt_cmd} blueprint-status BLUEPRINT.md --strict --run` (còn MUST chưa đạt hoặc lệnh kiểm",
         "> đỏ → exit 1; `loop verify` chạy lại cùng các lệnh trước khi autopilot dừng — LOOP-DESIGN-023).",
         *(
@@ -204,7 +271,7 @@ def _compose_header(
         f"| MUST | {counts['MUST']} |",
         f"| SHOULD | {counts['SHOULD']} |",
     ]
-    if include_may:
+    if cfg.include_may:
         header.append(f"| MAY | {counts['MAY']} |")
     header.append("")
     return header
@@ -223,17 +290,38 @@ def compose(
     promoted: Optional[List[str]] = None,
 ) -> str:
     """Blueprint một file mọi mức. `features`/`promoted`: như `compose_split`."""
-    extra = extra or []
-    feats = norm_features(core, features)
-    ordered, ind_slugs = _compose_sources(core, root, profile, industries, extra)
+    given = Config(profile, industries, extra or [], scale, norm_features(core, features), include_may, "single")
+    ordered, cfg = _prepare(core, root, given)
+    feats = cfg.features
     today = today or _dt.date.today().isoformat()
     sections, counts = _compose_sections(core, root, ordered, scale, include_may, features=feats)
-    header = _compose_header(
-        profile, ind_slugs, extra, scale, today, counts, include_may, core._rel_link(root), None, feats
-    )
+    header = _compose_header(cfg, today, counts, core._rel_link(root))
     if promoted is not None:
         promoted.extend(essential_promoted(core, ordered, scale, feats))
     return "\n".join(header) + "\n" + "\n\n".join(sections) + "\n"
+
+
+def _compose_id(core: Core, ordered: List[Doc], cfg: Config) -> str:
+    """12 hex tất định của lần ghép: cấu hình + phiên bản khung + (ID, mức, chữ quy phạm) của mọi mục được chọn. Không gồm
+    ngày, trạng thái hay gốc liên kết, nên ghép lại cùng đầu vào ra cùng giá trị."""
+    rows = []
+    for d in ordered:
+        ess = core.essential_ids(d, cfg.features)
+        for it in d.items:
+            lv = core.effective_level(it, cfg.scale, d.kind, it.id in ess)
+            if lv != "MAY" or cfg.include_may:
+                text = unicodedata.normalize("NFC", core.NORM_TAIL_RE.split(it.text, maxsplit=1)[0]).strip()
+                rows.append([it.id, lv, text])
+    blob = json.dumps([[*cfg], sorted(rows)], ensure_ascii=False)
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:12]
+
+
+def _prepare(core: Core, root: Path, given: Config) -> Tuple[List[Doc], Config]:
+    """Tài liệu theo thứ tự ghép + cấu hình đủ khoá để ghi frontmatter (phiên bản khung, `compose_id`)."""
+    ordered, slugs = _compose_sources(core, root, given.profile, given.industries, given.extra)
+    ver = core._reg_version(root)
+    cfg = given._replace(industries=slugs, framework=ver[0] if ver else "")
+    return ordered, cfg._replace(compose_id=_compose_id(core, ordered, cfg))
 
 
 def norm_features(core: Core, features: Optional[Iterable[str]]) -> List[str]:
@@ -285,16 +373,16 @@ def compose_split(
     """ADR-0012: (BLUEPRINT.md chỉ MUST hiệu lực ở quy mô, backlog SHOULD/MAY). Agent đọc file chính mỗi vòng; quy mô
     chỉ đổi nhãn nên bản một file nặng như nhau ở S/M/L (web-app + ecommerce ~690 KB), MUST ở S chỉ ~40 KB.
     `features`: fact của dự án (ADR-0030); có `promoted` thì thêm ID mục thiết yếu được đưa lên MUST."""
-    extra = extra or []
-    feats = norm_features(core, features)
-    ordered, ind_slugs = _compose_sources(core, root, profile, industries, extra)
+    given = Config(profile, industries, extra or [], scale, norm_features(core, features), include_may, "split")
+    ordered, cfg = _prepare(core, root, given)
+    feats = cfg.features
     today = today or _dt.date.today().isoformat()
-    link_root = core._rel_link(root)
     must, counts = _compose_sections(core, root, ordered, scale, include_may, ("MUST",), feats)
-    rest, _ = _compose_sections(core, root, ordered, scale, include_may, ("SHOULD", "MAY"), feats)
-    header = _compose_header(
-        profile, ind_slugs, extra, scale, today, counts, include_may, link_root, backlog_name, feats
-    )
+    parts = [
+        _compose_sections(core, root, ordered, scale, include_may, ("SHOULD", "MAY"), feats, i)[0]
+        for i in range(len(PARTS))
+    ]
+    header = _compose_header(cfg, today, counts, core._rel_link(root), backlog_name)
     if promoted is not None:
         promoted.extend(essential_promoted(core, ordered, scale, feats))
     bl_header = [
@@ -302,6 +390,7 @@ def compose_split(
         "title: Blueprint dự án — backlog SHOULD/MAY",
         "kind: blueprint-backlog",
         f"scale: {scale}",
+        *_format_keys(cfg),
         f"generated: {today}",
         "---",
         "",
@@ -310,15 +399,21 @@ def compose_split(
         f"> Sinh cùng blueprint chính bởi `xt.py compose` ngày {today}, quy mô **{scale}** (ADR-0012). Mục ở đây không",
         "> chặn verdict; làm khi còn ngân sách. Trạng thái như blueprint chính: `[x]` đạt kèm bằng chứng · `[~]` miễn",
         "> trừ ghi `— Miễn: <lý do>` / `— Không áp dụng: <điều kiện>`. Đổi quy mô thì ghép lại: mục chuyển file theo ID.",
+        "> Mục xếp theo lúc nó thành MUST: khi lên M, khi lên L, hoặc không bao giờ (ADR-0183).",
         "",
         "| Mức | Số mục |",
         "|---|---|",
         f"| SHOULD | {counts['SHOULD']} |",
         *([f"| MAY | {counts['MAY']} |"] if include_may else []),
         "",
+        "| Phần | Số mục |",
+        "|---|---|",
+        *(f"| {t} | {sum(sec.count(ROW_START) for sec in p)} |" for t, p in zip(PARTS, parts, strict=True) if p),
+        "",
     ]
     main = "\n".join(header) + "\n" + "\n\n".join(must) + "\n"
-    return main, "\n".join(bl_header) + "\n" + "\n\n".join(rest) + "\n"
+    rest = "\n\n".join("\n\n".join([f"## {t}", *p]) for t, p in zip(PARTS, parts, strict=True) if p)
+    return main, "\n".join(bl_header) + "\n" + rest + "\n"
 
 
 def _carried_note(core: Core, old_line: str, new_line: str) -> str:
@@ -397,7 +492,7 @@ def carry_states(
         lines.append(line)
     own = [ln for i, (_, ln, _n) in prev.items() if framework_ids is not None and i not in new_ids | framework_ids]
     if own:
-        lines += ["", "## Mục riêng của dự án (giữ từ bản trước khi ghép lại)", "", *own]
+        lines += ["", f"{OWN_HEADING} (giữ từ bản trước khi ghép lại)", "", *own]
     return "\n".join(lines) + "\n", kept
 
 
@@ -486,11 +581,8 @@ def _report_essential(features: List[str], scale: str, promoted: List[str]) -> N
 
 def _old_features(core: Core, path: Path) -> List[str]:
     """`features:` của blueprint đã ghép trước (chỉ fact hợp lệ); file không có/không đọc được → []."""
-    try:
-        meta = core.parse_frontmatter(path.read_text(encoding="utf-8"))[0]
-    except (OSError, UnicodeDecodeError, core.FrontmatterError):
-        return []
-    return [f for f in core._as_list(meta.get("features")) if f in core.FEATURE_FACTS]
+    cfg = blueprint_config(core, path)
+    return cfg.features if cfg else []
 
 
 def _warn_dropped_features(
