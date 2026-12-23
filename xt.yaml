@@ -17,9 +17,9 @@ typecheck: python3 -m mypy --strict --python-version 3.13 scripts/xt.py scripts/
 test: xt_full_jobs="${XT_JOBS:-$(nproc 2>/dev/null || echo 2)}" && d="$(mktemp -d)" && export COVERAGE_FILE="$d/.coverage" && python3 -m coverage erase && python3 -c 'import sys,unittest;S=set();f=lambda s:[f(t) if isinstance(t,unittest.TestSuite) else S.add("tests."+t.__class__.__module__+"."+t.__class__.__name__) for t in s if not isinstance(t,unittest.loader._FailedTest) or print(t._exception,file=sys.stderr) or sys.exit(1)];f(unittest.TestLoader().discover("tests"));print("\n".join(sorted(S)))' | xargs -r -P "$xt_full_jobs" -n 1 python3 -m coverage run -m unittest && python3 -m coverage combine -q && python3 -m coverage report --fail-under=100; rc=$?; rm -rf "$d"; exit $rc
 build: python3 scripts/xt.py stats
 # Kiểm trước phát hành (`release-check`, ADR-0042), chỉ khai hàng có thứ để kiểm thật.
-# attack: fuzz vào guard đang chạy, cùng Host/Origin/token giả vào máy chủ dashboard cục bộ. Không gồm `tests.test_guard_corpus`:
-# hơn 5.000 ca đó CI đã chạy trên đúng commit mà phát hành phải chờ (ADR-0180), chạy lại ở đây chỉ kéo dài bước gắn thẻ.
-attack: python3 -m unittest tests.test_guard_fuzz tests.test_app_server.BindAndTokenTest tests.test_app_server.HostOriginTest
+# attack: một phần tư lưới fuzz vào guard đang chạy, cùng Host/Origin/token giả vào máy chủ dashboard cục bộ (~2 phút). Cả lưới
+# và `tests.test_guard_corpus` thì CI đã chạy trên đúng commit mà phát hành phải chờ (ADR-0180); chạy lại đủ mất 14 phút.
+attack: python3 -m unittest tests.test_guard_fuzz.GuardFuzzTest tests.test_app_server.BindAndTokenTest tests.test_app_server.HostOriginTest
 # rollback: cài cây này vào dự án tạm rồi cài lại bằng thẻ phát hành liền trước; khung không có migration dữ liệu.
 rollback: python3 scripts/xt_rollback_drill.py
 # acceptance, perf, migration_check: chưa khai. Repo khung không có giai đoạn sản phẩm với tiêu chí nghiệm thu khoá,
