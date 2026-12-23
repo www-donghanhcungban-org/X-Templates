@@ -97,7 +97,9 @@ class SliceSourcesTestBase(TmpRepoCase):
         self.ok("loop", "record", "--task", task, "--cost", f"id=c-{task},usd=0.5", "--", "true")
 
     def pr_next(self, **over: object) -> str:
-        return self.ok("pr", "next", "--json", "--pr-json", "-", stdin=json.dumps(pr(**over)))
+        # Đường đọc sống (ảnh chụp `--pr-json` không ghi sổ, AUD-HAR-626); thay riêng chỗ gọi GitHub.
+        with unittest.mock.patch.object(xt, "load_pr", lambda _args: pr(**over)):
+            return self.ok("pr", "next", "--json")
 
     def deploy(self, op: str = "run", rc: int = 0) -> str:
         return self.ok("deploy", op, "--env", "dev", "--json", rc=rc)
@@ -148,6 +150,32 @@ class SliceSourcesE2ETest(SliceSourcesTestBase):
         (lone,) = self.rows("PLAN-e2e/T-0001")  # PLAN không chia lát ở đầu: task là một lát, text = tiêu đề task
         self.assertEqual(lone["data"], {"text": "Việc lẻ trước mọi lát"})
         self.assertEqual(self.rows("PLAN-e2e/T-0020"), [])  # lát đã xong không ghi yêu cầu mới
+
+    def test_preview_snapshot_writes_nothing(self):
+        """AUD-HAR-626: `pr next --pr-json` chỉ xem trước — không thêm `pr`/`merged` vào sổ chỉ nối thêm."""
+        self.init()
+        self.green()
+        before = self.rows()
+        snapshot = json.dumps(pr(state="MERGED", mergeCommit={"oid": self.head}))
+        self.ok("pr", "next", "--json", "--pr-json", "-", stdin=snapshot)
+        self.assertEqual(self.rows(), before)
+
+    def test_review_goes_to_the_tree_being_edited(self):
+        """AUD-HAR-643: `pr reviewed` ghi sổ lát theo `loop_root` như `pr next`, không theo thư mục dự án."""
+        other = self.tmp / "worktree"
+        other.mkdir()
+        with unittest.mock.patch.object(xt, "loop_root", lambda _base: other):
+            self.review("--slice", "PLAN-e2e/T-0010")
+        self.assertEqual(self.rows(), [])
+        self.assertEqual([e["kind"] for e in xt_slice.events(xt, other)], ["review"])
+
+    def test_deploy_stays_green_when_slice_ledger_cannot_be_written(self):
+        """AUD-HAR-643: lỗi sổ số đo sau khi đã triển khai không làm `deploy` báo đỏ."""
+        self.init()
+        self.green()
+        with unittest.mock.patch.object(xt_slice, "append", side_effect=OSError("đĩa đầy")):
+            err = self.deploy()
+        self.assertIn("không ghi sổ lát sau deploy (đĩa đầy)", err)
 
     def test_pr_event_only_when_verdict_or_mergeable_changes(self):
         self.init()

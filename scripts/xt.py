@@ -2155,6 +2155,9 @@ def _exec_source(path: Path, mod: Any) -> None:
     sys.dont_write_bytecode = True
     try:
         exec(code, mod.__dict__)
+    except BaseException:
+        sys.modules.pop(mod.__name__, None)  # không để module nạp dở cho lần sau (AUD-HAR-643)
+        raise
     finally:
         sys.dont_write_bytecode = keep
 
@@ -8052,7 +8055,7 @@ def _status_notes(st: Dict[str, Any], base: Path) -> List[str]:
     warn = _mode_warning(st.get("permission_mode")) if st.get("active") else ""
     notes += [warn.strip()] if warn else []
     notes += [SESSION_MISMATCH_NOTE] if session_mismatch(st) else []
-    notes += [f"chờ việc nền tới {w.get('until')}: {w.get('reason')}"] if isinstance(w := st.get("wait"), dict) else []
+    notes += lw.status_notes(st) if (lw := addon("loop_wait")) else []
     tasks = _plan_tasks(base, st)
     cycles = plan_cycle_nodes(tasks)
     notes += [f"✗ PLAN có chu trình dependency (sau:) — không bao giờ làm được: {', '.join(cycles)}"] if cycles else []
@@ -17972,12 +17975,13 @@ def _pr_reviewed(args: argparse.Namespace, base: Path) -> int:
         return {**rec, "reviews": [*reviews, entry]}
 
     update_reviews(base, key, add)
-    sid = args.slice or _slices().pr_slice(sys.modules[__name__], base, key)
+    root = loop_root(base)  # sổ lát của cây đang sửa, như `pr next` (AUD-HAR-643)
+    sid = args.slice or _slices().pr_slice(sys.modules[__name__], root, key)
     if not seen and sid:
         data = {"why": args.why, "confirmed": args.confirmed, "rejected": args.rejected, "clean": args.clean}
-        slice_append(base, sid, "review", "pr reviewed", key, data)
+        slice_append(root, sid, "review", "pr reviewed", key, data)
     if cost:  # chi phí lượt rà: ref là cost_id nên chạy lại không đếm trùng
-        _slices().write_cost(sys.modules[__name__], base, sid, "pr reviewed", cost)
+        _slices().write_cost(sys.modules[__name__], root, sid, "pr reviewed", cost)
     cur = seen[0] if seen else entry
     word = "chưa kết luận (cần review khác)" if args.inconclusive else "sạch" if args.clean else "còn lỗi chặn"
     print(f"✓ PR #{key}: review {word} ở {args.head[:7]}" + (" (đã ghi trước đó — không ghi thêm)" if seen else ""))
@@ -18552,7 +18556,7 @@ def cmd_pr(args: argparse.Namespace) -> int:
         return 2
     d, _, rec = _pr_next_state(pr, base)
     _, out = _eval_pr_next(pr, d, rec, base)
-    _slices().on_pr(sys.modules[__name__], loop_root(base), pr, d)  # sổ của cây đang sửa như `loop` (AUD-HAR-628)
+    _slices().on_pr(sys.modules[__name__], loop_root(base), pr, d, bool(args.pr_json))  # AUD-HAR-626/628
     out = importlib.import_module("xt_merge_actor").on_next(sys.modules[__name__], pr, d, out)  # ai merge (ADR-0130)
     if out["action"] == "merge" and d.get("lane") == "derived":  # chỉ steward merge làn derived (ADR-0087)
         out.pop("merge_intent", None)
