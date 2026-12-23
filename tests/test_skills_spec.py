@@ -141,6 +141,8 @@ class ReviewVerdictTest(unittest.TestCase):
             self.assertEqual(at, sorted(at))
             self.assertIn("(1) và (3) `--blocking`, (2) `--inconclusive`, (4) `--clean`", rule)
             self.assertIn("phiên chính giải nghi ngờ đó trước `pr debt`", rule[at[0] : at[1]])
+            self.assertIn("không giải được thì ghi sổ 🟠 `mở`", rule[at[0] : at[1]])
+            self.assertIn("🟠 không chặn merge nhưng ở bậc nào cũng phải vào sổ", rule)
 
 
 if __name__ == "__main__":
