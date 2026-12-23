@@ -1032,6 +1032,7 @@ def install_framework(xt_dir: Path, label: str | None, repo: object = None) -> s
         "xt_merge_intent.py",
         "xt_deploy.py",
         "xt_distribution.py",
+        "xt_help_examples.py",
         "xt_scale.py",
         "xt_field.py",
         "xt_law_status.py",

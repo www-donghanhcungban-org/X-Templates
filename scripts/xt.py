@@ -9618,8 +9618,7 @@ def _loop_checkpoint(args: argparse.Namespace, base: Path) -> int:
     try:
         loop_checkpoint(sys.stdin.read() if not sys.stdin.isatty() else "", base)
     except Exception as exc:  # luôn exit 0: PreCompact exit 2 sẽ CHẶN compaction (phiên kẹt vì context đầy)
-        print(f"[xt checkpoint] lỗi, bỏ qua: {type(exc).__name__}: {exc}", file=sys.stderr)
-        traceback.print_exception(exc)
+        print(f"[xt checkpoint] lỗi, bỏ qua: {type(exc).__name__}: {exc}\n{traceback.format_exc()}", file=sys.stderr)
     return 0
 
 
@@ -21655,10 +21654,9 @@ def cmd_app(args: argparse.Namespace) -> int:
 
 
 def _trial_parser(
-    tsub: "argparse._SubParsersAction[argparse.ArgumentParser]", name: str, what: str, example: str, codes: str
+    tsub: "argparse._SubParsersAction[argparse.ArgumentParser]", name: str, what: str, codes: str
 ) -> argparse.ArgumentParser:
-    epilog = f"ví dụ:\n  xt.py perf trial {name} {example}\n\nmã thoát: {codes}"
-    return tsub.add_parser(name, help=what, epilog=epilog, formatter_class=argparse.RawDescriptionHelpFormatter)
+    return tsub.add_parser(name, help=what, epilog=f"mã thoát: {codes}")
 
 
 def _add_perm_check(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
@@ -21690,19 +21688,17 @@ def _add_perf_trial(ppsub: "argparse._SubParsersAction[argparse.ArgumentParser]"
         tsub,
         "start",
         "mở lần thử trên cây sạch: ghi giả thuyết + falsifier trước khi sửa",
-        "--hotspot src/hot.py --hypothesis 'bỏ vòng thừa' --falsifier 'primary > -5%'",
         "0 mở · 2 từ chối, không ghi gì (cây bẩn, HEAD lệch cây giữ/gốc, file khoá đổi, lần thử đang mở) · 3 một đường"
         " điểm nóng đã 3 lần liên tiếp không giữ hoặc hết budget",
     )
     pts.add_argument("--hotspot", action="append", required=True, metavar="PATH", help="đường file (lặp được)")
     pts.add_argument("--hypothesis", required=True, metavar="TEXT")
     pts.add_argument("--falsifier", required=True, metavar="EXPR", help="'<chỉ số> <op> <phần trăm>' so start_head")
-    _trial_parser(tsub, "prepare", "dựng ba cây đo, chạy setup, kiểm trỏ đúng cây, dọn (T-3702)", "", "0" + no)
+    _trial_parser(tsub, "prepare", "dựng ba cây đo, chạy setup, kiểm trỏ đúng cây, dọn (T-3702)", "0" + no)
     pfi = _trial_parser(
         tsub,
         "finish",
         "đo, quyết, giữ hoặc thu hồi (§4)",
-        "--json",
         "0 giữ · 1 thu hồi (`--no-apply`: cần thu hồi, chưa làm)" + no + " · 4 thu hồi lệch",
     )
     pfi.add_argument("--resume", action="store_true", help="lượt trước dở: đo lại một lần hoặc làm nốt (§9)")
@@ -21712,7 +21708,6 @@ def _add_perf_trial(ppsub: "argparse._SubParsersAction[argparse.ArgumentParser]"
         tsub,
         "status",
         "pha, lần thử mở, đếm theo đường, lệnh kế",
-        "--json",
         "0"
         + no
         + " · 1 `--check` chưa đạt target, lần thử đang mở, cây bẩn hoặc commit lạ sau lần giữ · 3 `--check` chưa đạt,"
@@ -21726,7 +21721,6 @@ def _add_perf_trial(ppsub: "argparse._SubParsersAction[argparse.ArgumentParser]"
         tsub,
         "abort",
         "bỏ lần thử: thu hồi đúng file candidate vào stash, tính vào 3 lần",
-        "--reason 'hướng sai'",
         "0 thu hồi xong · 2 không có lần thử, HEAD ≠ start_head, finish/abort khác đang chạy · 4 cây chưa về vân tay"
         " lúc start (in SHA stash, không thử cách khác)",
     )
@@ -21735,7 +21729,6 @@ def _add_perf_trial(ppsub: "argparse._SubParsersAction[argparse.ArgumentParser]"
         tsub,
         "log",
         f"dựng khối PERF-LOG của vòng từ sổ ({PERF_TRIAL_LOG_MD})",
-        "--check",
         "0 · 1 `--check` lệch · 2 lần thử đang mở, cây bẩn ngoài PERF-LOG, HEAD lệch cây giữ",
     )
     plg.add_argument("--check", action="store_true", help="chỉ so file với bản dựng từ sổ")
@@ -22491,6 +22484,7 @@ def build_parser() -> argparse.ArgumentParser:
     pap.add_argument("--no-open", action="store_true", help="không tự mở trình duyệt")
     pap.add_argument("--smoke", action="store_true", help="tự gọi mọi route GET rồi thoát (0 = tất cả 200)")
     pap.set_defaults(fn=cmd_app)
+    getattr(_sibling_imports("xt_help_examples", None), "attach", lambda _: None)(p)
     return p
 
 

@@ -46,6 +46,7 @@ ARTIFACT_SCRIPTS = (
     "xt_merge_intent.py",
     "xt_deploy.py",
     "xt_distribution.py",
+    "xt_help_examples.py",
     "xt_scale.py",
     "xt_field.py",
     "xt_law_status.py",
