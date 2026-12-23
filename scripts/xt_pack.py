@@ -47,6 +47,7 @@ ARTIFACT_SCRIPTS = (
     "xt_distribution.py",
     "xt_scale.py",
     "xt_field.py",
+    "xt_law_status.py",
     "xt_design.py",
     "xt_toolcfg.py",
     "xt_shard.py",
