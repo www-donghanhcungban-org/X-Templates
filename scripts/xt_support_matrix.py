@@ -197,7 +197,10 @@ def render(readme: str, root: Path) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Sinh bảng hỗ trợ ở README")
+    parser = argparse.ArgumentParser(
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        description="ví dụ:\n  python3 scripts/xt_support_matrix.py --check\n\nSinh bảng hỗ trợ ở README",
+    )
     parser.add_argument("--check", action="store_true", help="không ghi; exit 1 khi README lệch nguồn")
     parser.add_argument("--root", type=Path, default=ROOT)
     args = parser.parse_args(argv)

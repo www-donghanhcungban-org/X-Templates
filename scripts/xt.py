@@ -21819,14 +21819,14 @@ def _add_release_ops(sub: "argparse._SubParsersAction[argparse.ArgumentParser]")
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="xt.py",
-        description="Công cụ khung X-Templates (cần CPython 3.13 trở lên)",
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="ví dụ:\n"
+        description="ví dụ:\n"
         "  xt.py list profiles\n"
         "  xt.py compose --profile web-app --industry fintech --scale M --out BLUEPRINT.md\n"
         "  xt.py blueprint-status BLUEPRINT.md --strict\n"
         "  xt.py loop record --task T-001 -- python3 -m unittest\n\n"
-        "mã thoát: 0 ổn · 1 vi phạm/chưa đạt · 2 sai cách dùng hoặc không đọc được file/thư mục · 3 lỗi GitHub/"
+        "Công cụ khung X-Templates (cần CPython 3.13 trở lên)",
+        epilog="mã thoát: 0 ổn · 1 vi phạm/chưa đạt · 2 sai cách dùng hoặc không đọc được file/thư mục · 3 lỗi GitHub/"
         "hết giờ (`merge-watch`, `pr reviewed`, `loop ci-triage`), hết lượt (`perf trial start`) · 4 thu hồi chưa về vân tay"
         " lúc start (`perf trial`) · 126 guard cấm lệnh (`guard-check`, Gate — LOOP-STOP-027)",
     )

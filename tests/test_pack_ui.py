@@ -190,7 +190,9 @@ class PackUiTest(unittest.TestCase):
         self.assertNotIn(COMMAND, shared_e2e)
 
         def pins(path):
-            return [line for line in path.read_text(encoding="utf-8").splitlines() if line and not line.startswith("#")]
+            # chú thích `# via …` thụt đầu dòng cũng không phải ghim
+            lines = path.read_text(encoding="utf-8").splitlines()
+            return [line for line in lines if line and not line.lstrip().startswith("#")]
 
         self.assertEqual(pins(STARTER / LOCK), pins(ROOT / "requirements-e2e.txt"))
         self.assertIn(f'bash {BROWSER} "$python"', (STARTER / COMMAND).read_text())

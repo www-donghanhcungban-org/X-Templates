@@ -421,7 +421,12 @@ def verify(artifact: Path, scripts: Path, sha256: Optional[str] = None) -> List[
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    ap = argparse.ArgumentParser(description="Dựng artefact .pyz tất định của khung (ADR-0097)")
+    ap = argparse.ArgumentParser(
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        description="ví dụ:\n  python3 scripts/xt_pack.py build --out dist/xt.pyz --strict\n"
+        "  python3 scripts/xt_pack.py verify dist/xt.pyz\n\n"
+        "Dựng artefact .pyz tất định của khung (ADR-0097)",
+    )
     ap.add_argument("--scripts", type=Path, default=Path(__file__).resolve().parent, help="thư mục chứa xt.py")
     sub = ap.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("build", help="dựng artefact")

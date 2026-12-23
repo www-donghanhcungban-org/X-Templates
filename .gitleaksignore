@@ -12,3 +12,5 @@ d0df2efc44878d095e153647ee1fde0c72d50205:tests/test_stage.py:private-key:377
 721cc7d0d99fb90c9419f14b790863dd82df70c9:tests/test_stage.py:private-key:377
 # Header PEM viết nguyên văn trong bằng chứng phát hiện AUD-SEC-184 (docs/ops/AUDIT-STATUS.md) ở commit 44409f4 (PR #360) — không phải khoá; đã thay bằng `‹PEM-BEGIN …›`; giữ để quét dải commit của PR không đỏ.
 44409f426320dc0f687870e840e4d8a8e93422a0:docs/ops/AUDIT-STATUS.md:private-key:622
+# Mẫu `curl -u admin:{body}` trong test che bí mật (tests/test_blueprint_evidence.py) ở commit cbeab29 (PR #1427) — `{body}` là chỗ ghép lúc chạy, không phải bí mật; dòng đã tách chuỗi; giữ để quét lịch sử PR không đỏ.
+cbeab2997911ba14690c206470d1bfd2eab0a031:tests/test_blueprint_evidence.py:curl-auth-user:735

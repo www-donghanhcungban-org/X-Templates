@@ -1204,12 +1204,12 @@ def install_framework(xt_dir: Path, label: str | None, repo: object = None) -> s
     version = framework_label(label)
     for f in ("VERSION", "README.md"):
         drop_symlink(xt_dir / f)
-    (xt_dir / "VERSION").write_text(version + "\n", encoding="utf-8")
-    (xt_dir / "README.md").write_text(
+    write_bytes_atomic(xt_dir / "VERSION", f"{version}\n".encode())
+    readme = (
         f"# .xtemplates/\n\n{adopted_note(version, repo)}\n\n"
-        "Công cụ quy trình của dự án, do `install.py` và `xt.py upgrade` quản lý — không sửa tay.\n",
-        encoding="utf-8",
+        "Công cụ quy trình của dự án, do `install.py` và `xt.py upgrade` quản lý — không sửa tay.\n"
     )
+    write_bytes_atomic(xt_dir / "README.md", readme.encode())
     log(f"✓ .xtemplates/framework + scripts (phiên bản {version})")
     return version
 
@@ -3798,7 +3798,13 @@ def sync_flags_error(args: argparse.Namespace) -> bool:
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(description="Cài khung X-Templates vào dự án đích (cần CPython 3.13 trở lên)")
+    p = argparse.ArgumentParser(
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        description="ví dụ:\n"
+        "  python3 scripts/install.py ../shop --new --idea 'Đặt lịch cắt tóc'\n"
+        "  python3 scripts/install.py ../shop --plan\n\n"
+        "Cài khung X-Templates vào dự án đích (cần CPython 3.13 trở lên)",
+    )
     p.add_argument("target", help="thư mục gốc dự án đích")
     p.add_argument("--new", action="store_true", help="tạo dự án git mới từ thư mục trống, không cần mạng")
     p.add_argument("--idea", help="ý tưởng gốc (dữ liệu, 1…4000 ký tự), bắt buộc cùng --new")

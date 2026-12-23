@@ -128,7 +128,8 @@ def fault(base: Path) -> str:
         try:
             out = json.loads(r.stdout)["hookSpecificOutput"]
             said = str(out.get("permissionDecisionReason") or out.get("additionalContext"))
-        except (ValueError, KeyError):  # không có JSON: lành, hoặc thoát 2 kèm lý do ở stderr
+        # Không có JSON, hoặc JSON dạng khác: lành, hoặc thoát 2 kèm lý do ở stderr
+        except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
             said = r.stderr.decode("utf-8", "replace")
     return " ".join(said.split()) if "Hàng rào của khung" in said else ""
 

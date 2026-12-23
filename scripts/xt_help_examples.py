@@ -1,5 +1,5 @@
 """Ví dụ `--help` của từng lệnh lá `xt.py` (PRF-CLI-004): bảng dữ liệu, khoá là đường lệnh, giá trị là phần đối số.
-`attach` gắn `ví dụ:` vào đầu epilog; `tests/test_cli_help_tree.py` đòi mọi lệnh lá có hàng và phân tích được hàng đó."""
+`attach` gắn `ví dụ:` ngay sau dòng cách dùng; `tests/test_cli_help_tree.py` đòi mọi lệnh lá có hàng và phân tích được hàng đó."""
 
 from __future__ import annotations
 
@@ -137,10 +137,18 @@ def leaves(parser: argparse.ArgumentParser, path: str = "") -> Iterator[tuple[st
 
 
 def attach(parser: argparse.ArgumentParser) -> None:
-    """Đặt `ví dụ:` lên đầu epilog của mỗi lệnh lá có hàng trong bảng (giữ phần mã thoát sẵn có ở dưới)."""
-    for path, leaf in leaves(parser):
-        tail = EXAMPLES.get(path)
-        if tail is not None:
-            example = f"ví dụ:\n  {f'xt.py {path} {tail}'.rstrip()}"
-            leaf.epilog = f"{example}\n\n{leaf.epilog}" if leaf.epilog else example
-            leaf.formatter_class = argparse.RawDescriptionHelpFormatter
+    """Đặt `ví dụ:` lên đầu phần mô tả của mỗi lệnh lá có hàng trong bảng (PRF-CLI-002: ví dụ đứng trước cờ). Nhóm lệnh mượn
+    ví dụ đầu tiên của lệnh con."""
+    _attach(parser, "")
+
+
+def _attach(leaf: argparse.ArgumentParser, path: str) -> str:
+    """Gắn cho `leaf` và mọi lệnh con; trả dòng ví dụ của nó, rỗng khi không có."""
+    groups = [a for a in leaf._actions if isinstance(a, argparse._SubParsersAction)]
+    inner = [_attach(child, f"{path} {name}".lstrip()) for g in groups for name, child in g.choices.items()]
+    tail = EXAMPLES.get(path)
+    line = next(filter(None, inner), "") if tail is None else f"xt.py {path} {tail}".rstrip()
+    if path and line:
+        leaf.description = "\n\n".join(filter(None, (f"ví dụ:\n  {line}", leaf.description)))
+        leaf.formatter_class = argparse.RawDescriptionHelpFormatter
+    return line

@@ -6,11 +6,14 @@ import json
 import os
 import runpy
 import shlex
+import signal
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -267,18 +270,128 @@ class TreeTests(unittest.TestCase):
         self.assertEqual(rows[11][2], 90000)
         self.assertEqual((rb.tree_snapshot(rows, 10) or (0,))[0], 2)
 
+    def test_a_command_past_its_timeout_is_killed_and_keeps_its_points(self) -> None:
+        cmd = [sys.executable, "-c", "import time; time.sleep(60)"]
+        manifest = rb.build_manifest("t", cmd, 1, interval=0.05, timeout=0.3)
+        self.assertEqual(manifest["samples"][0]["exit_code"], 124)
+        self.assertGreaterEqual(manifest["samples"][0]["peak_procs"], 1)
+        self.assertIn("mẫu 0 lệnh thoát 124", rb.validate_manifest(manifest)[0])
+
+    def assert_group_is_gone(self, pid_file: Path) -> None:
+        """Tiến trình cháu ghi pid của nó rồi ngủ; tệp /proc còn mà ở trạng thái Z thì cũng đã chết."""
+        stat = Path(f"/proc/{pid_file.read_text().strip()}/stat")
+        for _ in range(200):
+            try:
+                if stat.read_text().rpartition(")")[2].split()[0] == "Z":
+                    return
+            except OSError:
+                return
+            time.sleep(0.05)
+        self.fail("tiến trình cháu vẫn sống sau khi công cụ trả về")
+
+    def test_a_timeout_stops_the_whole_process_group(self) -> None:
+        """Lệnh đo thường là shell hay trình chạy test: chỉ giết tiến trình trực tiếp thì phần treo sống sang mẫu sau. Tiến
+        trình cháu bỏ qua SIGTERM cũng phải dừng."""
+        for name, trap in (("thường", ""), ("bỏ qua SIGTERM", "trap '' TERM; ")):
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                pid_file = Path(tmp) / "pid"
+                child = f"{trap}echo $BASHPID >{pid_file}; while :; do sleep 0.2; done"
+                sample = rb.run_sample(
+                    ["bash", "-c", f"({child}) & wait"], 1.0, fake_reader({}), interval=0.1, timeout=1.0
+                )
+                self.assertEqual(sample["exit_code"], 124)
+                self.assert_group_is_gone(pid_file)
+
+    def test_a_command_that_exits_cleanly_when_stopped_still_counts_as_timed_out(self) -> None:
+        cmd = ["bash", "-c", "trap 'exit 0' TERM; while :; do sleep 0.1; done"]
+        sample = rb.run_sample(cmd, 1.0, fake_reader({}), interval=0.1, timeout=1.0)
+        self.assertEqual(sample["exit_code"], 124)
+
+    def test_main_rejects_a_timeout_that_bounds_nothing(self) -> None:
+        for bad in ("0", "-1", "nan", "inf"):
+            with self.subTest(timeout=bad), self.assertRaises(SystemExit), mock.patch.object(sys, "stderr"):
+                rb.main(["--label", "x", "--timeout", bad, "--out", "/dev/null", "--", "true"])
+
     def test_interrupt_kills_the_measured_command(self) -> None:
         seen: list[subprocess.Popen[bytes]] = []
+        pid_file = Path(self.enterContext(tempfile.TemporaryDirectory())) / "pid"
 
-        def boom(proc: subprocess.Popen[bytes], *_: object) -> list[rb.Point]:
+        def boom(proc: subprocess.Popen[bytes], *_: object, **__: object) -> list[rb.Point]:
             seen.append(proc)
+            while not (pid_file.exists() and pid_file.read_text().strip()):
+                time.sleep(0.05)
             raise KeyboardInterrupt
 
         with mock.patch.object(rb, "watch", side_effect=boom), self.assertRaises(KeyboardInterrupt):
-            rb.run_sample([sys.executable, "-c", "import time; time.sleep(60)"], 1.0, fake_reader({}))
+            rb.run_sample(["bash", "-c", f"sleep 60 & echo $! >{pid_file}; wait"], 1.0, fake_reader({}))
+        self.assert_group_is_gone(pid_file)
         seen[0].wait(timeout=10)
         self.assertIsNotNone(seen[0].returncode)
         self.assertNotEqual(seen[0].returncode, 0)  # bị kill, không chờ đủ 60 giây
+
+    def busy(self, trap: str) -> tuple[Path, list[str]]:
+        """Lệnh đo có một tiến trình cháu chạy mãi; cháu đặt `trap` xong mới ghi pid của nó vào tệp trả về."""
+        pid_file = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="xt-rb-"))) / "pid"
+        child = f"{trap}echo $BASHPID >{pid_file}; while :; do sleep 0.1; done"
+        return pid_file, ["bash", "-c", f"({child}) & wait"]
+
+    def when_ready(self, pid_file: Path, act: Callable[[], object]) -> Any:
+        """Thay `watch`: chờ tiến trình cháu sẵn sàng, làm `act`, rồi trả về như khi hết hạn giờ."""
+
+        def ready(*_: object, **__: object) -> list[rb.Point]:
+            while not (pid_file.exists() and pid_file.read_text().strip()):
+                time.sleep(0.02)
+            act()
+            return []
+
+        return mock.patch.object(rb, "watch", side_effect=ready)
+
+    def test_a_signal_to_the_tool_stops_the_measured_command(self) -> None:
+        """Lệnh đo ở phiên riêng nên không ai khác dừng nó khi công cụ bị `kill` hay mất terminal."""
+        for sig in (signal.SIGTERM, signal.SIGHUP):
+            pid_file, cmd = self.busy("")
+            self.addCleanup(signal.signal, sig, signal.signal(sig, signal.SIG_DFL))
+            args = ["--label", "x", "--out", str(pid_file.with_name("out.json")), "--", *cmd]
+            with self.subTest(sig=sig.name), self.when_ready(pid_file, partial(os.kill, os.getpid(), sig)):
+                with self.assertRaises(SystemExit) as stopped:
+                    rb.main(args)
+                self.assertEqual(stopped.exception.code, 128 + sig)
+                self.assert_group_is_gone(pid_file)
+                self.assertEqual(signal.getsignal(sig), signal.SIG_DFL)
+
+    def test_a_signal_ignored_by_the_caller_stays_ignored(self) -> None:
+        """`nohup` đặt SIGHUP thành bỏ qua để lượt đo dài sống sau khi đóng terminal."""
+        self.addCleanup(signal.signal, signal.SIGHUP, signal.signal(signal.SIGHUP, signal.SIG_IGN))
+        with rb.stop_signals():
+            self.assertEqual(signal.getsignal(signal.SIGHUP), signal.SIG_IGN)
+        self.assertEqual(signal.getsignal(signal.SIGHUP), signal.SIG_IGN)
+
+    def test_a_second_interrupt_while_stopping_still_kills_the_group(self) -> None:
+        pid_file, cmd = self.busy("trap '' TERM; ")
+        with (
+            self.when_ready(pid_file, mock.Mock(side_effect=KeyboardInterrupt)),
+            mock.patch.object(xt, "_stop_group", side_effect=KeyboardInterrupt),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            rb.run_sample(cmd, 1.0, fake_reader({}))
+        self.assert_group_is_gone(pid_file)
+
+    def test_the_group_gets_time_to_clean_up_after_its_leader_exits(self) -> None:
+        """Shell dẫn đầu nhóm chết ngay khi nhận SIGTERM, còn tiến trình cháu đang dọn dẹp thì phải kịp làm xong."""
+        done = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="xt-rb-"))) / "done"
+        pid_file, cmd = self.busy(f"trap 'sleep 0.3; echo xong >{done}; exit 0' TERM; ")
+        with self.when_ready(pid_file, lambda: None), mock.patch.object(rb, "GROUP_GRACE", 60.0):
+            self.assertEqual(rb.run_sample(cmd, 1.0, fake_reader({}))["exit_code"], 124)
+        self.assertTrue(done.exists())
+        self.assert_group_is_gone(pid_file)
+
+    def test_the_wait_never_outlasts_the_timeout(self) -> None:
+        proc = mock.Mock(pid=0)
+        proc.wait.side_effect = subprocess.TimeoutExpired("x", 1)
+        clock = iter([100.0, 101.5, 101.5, 102.5])  # mỗi lượt đọc hai lần: tính phần còn lại, rồi xét đã quá hạn chưa
+        with mock.patch.object(time, "monotonic", side_effect=clock):
+            self.assertEqual(rb.watch(proc, 100.0, 1.0, fake_reader({}), lambda _: [], timeout=2.0), [])
+        self.assertEqual([call.kwargs["timeout"] for call in proc.wait.call_args_list], [1.0, 0.5])
 
 
 class SampleTests(unittest.TestCase):
@@ -306,9 +419,9 @@ class SampleTests(unittest.TestCase):
         ]
         with (
             mock.patch.object(os, "times", side_effect=times),
-            mock.patch.object(time, "monotonic", side_effect=[10.0, 13.0]),
+            mock.patch.object(time, "monotonic", side_effect=[10.0, 10.0, 13.0]),  # bắt đầu, hạn chờ, kết thúc
         ):
-            sample = rb.run_sample([sys.executable, "-c", "pass"], 1.0, fake_reader({}))
+            sample = rb.run_sample([sys.executable, "-c", "pass"], 1.0, fake_reader({}), interval=60.0)
         self.assertEqual(sample["wall_seconds"], 3.0)
         self.assertEqual(sample["cpu_seconds"], 1.5)
         self.assertEqual(sample["cpu_utilization"], 0.5)
