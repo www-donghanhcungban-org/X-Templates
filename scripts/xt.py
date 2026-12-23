@@ -19203,6 +19203,7 @@ BENCH_HARNESS: Dict[str, Callable[[Dict[str, Any], BenchEnv], bool]] = {
     "blueprint_done": _bench_blueprint_done,  # vòng lặp khai done
     "na_skipped": _bench_na_skipped,  # nhóm audit N/A không bị quét lại
     "ask_removed": _bench_ask_removed,  # install gỡ rule `ask` của dự án
+    "release_specs": lambda i, e: bool(addon("acceptance").bench_release(sys.modules[__name__], e.scratch(i["files"]))),
 }
 
 
