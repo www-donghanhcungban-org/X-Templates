@@ -928,6 +928,7 @@ class ForeignFragmentsTest(FragmentTest):
             ("towncrier.toml", "[tool.towncrier]\ndirectory = './changelog.d/'\n"),
             ("scriv.ini", ""),
             ("changelog.d/scriv.ini", ""),
+            ("setup.cfg", "[scriv]\nfragment_directory = changelog.d/unreleased\n"),
             ("setup.cfg", "[scriv]\nformat = md\n"),
             ("tox.ini", "[tool.scriv]\nformat = md\n"),
         ):

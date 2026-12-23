@@ -14565,7 +14565,7 @@ def _release_go_no_go(base: Path) -> Dict[str, str]:
         for rel, text in _go_no_go_docs(base, version):
             if _sibling_imports("xt_release_read").signed(sys.modules[__name__], text):
                 return _release_row("go_no_go", "PASS", f"{rel}: GO-NO-GO v{version} đã ký §5")
-            found.append(rel)
+            found.append(_sibling_imports("xt_release_read").hidden_row(sys.modules[__name__], rel, text) or rel)
     except OSError as exc:
         return _release_row("go_no_go", "FAIL", str(exc))
     if found:

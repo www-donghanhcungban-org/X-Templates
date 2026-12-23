@@ -504,7 +504,8 @@ def foreign_fragments(root: Path) -> bool:
     found += [("scriv", _ini_scriv(root / name)) for name in FOREIGN_INI]
     for tool, table in found:
         key, default = FOREIGN_FRAGMENTS[tool]
-        if isinstance(table, dict) and posixpath.normpath(str(table.get(key, default))) == FRAGMENT_DIR:
+        folder = posixpath.normpath(str(table.get(key, default))) if isinstance(table, dict) else ""
+        if folder.split("/")[0] == FRAGMENT_DIR:  # cả thư mục con: `fragments` quét đệ quy
             return True
     return False
 

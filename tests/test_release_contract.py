@@ -2220,6 +2220,18 @@ class ReleaseReadTest(ReleaseCase):
         docs.symlink_to("docs-real", target_is_directory=True)
         self.assertEqual(xt._release_go_no_go(self.repo)["result"], "PASS")
 
+    def test_hidden_signature_row_says_why(self):
+        """Rà #1417: dòng ký bị thẻ che thì hàng `go_no_go` nói đúng lý do, không mời ký thêm một dòng."""
+        self.setup_xt()
+        (self.repo / "docs" / "ops").mkdir(parents=True, exist_ok=True)
+        row = "| Chủ repo | An | GO | 2026-12-23 |"
+        (self.repo / "docs" / "ops" / "GO-NO-GO-v1.2.0.md").write_text(
+            f'# GO/NO-GO v1.2.0\n\n## 5. Ký\n\nx <a title="\n{row}\n">\n', encoding="utf-8"
+        )
+        got = xt._release_go_no_go(self.repo)
+        self.assertEqual((got["result"], got["level"]), ("N/A", "BLOCKER"), got)
+        self.assertIn("người mở tệp không thấy", got["evidence"])
+
     def test_uncompiled_fragments_fail_release_check(self):
         self.setup_xt()
         self.assertNotIn("changelog_fragments", self.by_id(self.release()[1]))
