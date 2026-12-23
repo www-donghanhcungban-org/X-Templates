@@ -169,8 +169,8 @@ def check(root: Path, today: dt.date) -> list[str]:
 def _first_commit_date(root: Path, plan: str, task: str) -> str:
     cmd = ["git", "-C", str(root), "log", "--reverse", "--format=%as", f"-S`{task}`", "--", f"{ACTIVE}/{plan}"]
     try:
-        done = subprocess.run(cmd, capture_output=True, text=True, check=False)
-    except OSError:
+        done = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
         return ""
     return done.stdout.partition("\n")[0] if done.returncode == 0 else ""
 

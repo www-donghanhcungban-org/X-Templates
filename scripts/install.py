@@ -887,7 +887,18 @@ def framework_label(explicit: str | None) -> str:
         return explicit
     version = source_version()
     sha = git_rev_parse(SRC, "--short", "HEAD")
-    return f"{version} ({sha})" if sha else version
+    return f"{version} ({sha}{commit_date(SRC)})" if sha else version
+
+
+def commit_date(root: Path) -> str:
+    """` YYYY-MM-DD` của `HEAD` để `--version` ở bản cài nêu được ngày (PRF-CLI-005); không lấy được → rỗng."""
+    cmd = ["git", "-C", str(root), "log", "-1", "--format=%cs"]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=10, check=False, env=git_env())
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    day = r.stdout.strip()
+    return f" {day}" if r.returncode == 0 and re.fullmatch(r"\d{4}-\d\d-\d\d", day) else ""
 
 
 def target_error(target: Path, with_github: bool = False) -> str | None:

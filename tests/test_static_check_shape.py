@@ -21,12 +21,14 @@ from test_check_vex import GOOD as VEX, STMT
 # Các loại này đọc văn bản hay tên media, kể cả khi phần mở rộng là .json.
 TEXT = {
     "ac-trace": ("spec.md", "# Tiêu chí\n"),
+    "adr-headings": ("notes.md", "# Ghi chú\n"),
     "credits": ("asset.png", ""),
     "invisible-chars": ("text.md", "Tiếng Việt\n"),
     "llms-txt": ("llms.txt", "# Tài liệu\n> Mô tả\n## Ví dụ\n- [Mẫu](/mau)\n"),
     "motion": ("motion.css", "p { opacity: 1; }"),
     "nfc": ("text.json", "null"),
     "pii-vn": ("sample.json", "null"),
+    "subprocess-timeout": ("m.py", "x = 1\n"),
     "tokens": ("main.css", "p { color: var(--color); }"),
 }
 SAMPLES = ("sai", 3, True, None, [], {})

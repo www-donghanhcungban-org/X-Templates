@@ -25,11 +25,24 @@ def git(root: Path, *args: str) -> bytes:
     env.update(
         GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_TERMINAL_PROMPT="0", GIT_GRAFT_FILE=os.devnull
     )
-    return subprocess.check_output(
-        ["git", "--no-replace-objects", "--literal-pathspecs", "-c", "core.fsmonitor=false", "-C", str(root), *args],
-        env=env,
-        stderr=subprocess.PIPE,
-    )
+    try:
+        return subprocess.check_output(
+            [
+                "git",
+                "--no-replace-objects",
+                "--literal-pathspecs",
+                "-c",
+                "core.fsmonitor=false",
+                "-C",
+                str(root),
+                *args,
+            ],
+            env=env,
+            stderr=subprocess.PIPE,
+            timeout=60,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(f"git {args[0]} quá {exc.timeout:g} s") from exc
 
 
 def tracked_files(root: Path, baseline: str, path: str) -> dict[str, tuple[str, str]]:

@@ -1210,6 +1210,17 @@ class InstallEdgeTest(unittest.TestCase):
         self.assertEqual(settings.read_text(encoding="utf-8"), "{hỏng")
         self.assertIn("invalid-json 1", err)
 
+    def test_framework_label_carries_commit_date(self):
+        """PRF-CLI-005: bản cài không còn git của khung, nên nhãn phải mang sẵn commit và ngày."""
+        done = subprocess.CompletedProcess([], 0, "2026-01-02\n", "")
+        with mock.patch.object(install, "source_version", return_value="1.2.3"):
+            with mock.patch.object(install, "git_rev_parse", return_value="abc1234"):
+                with mock.patch.object(install.subprocess, "run", return_value=done):
+                    self.assertEqual(install.framework_label(None), "1.2.3 (abc1234 2026-01-02)")
+                for effect in (OSError("x"), subprocess.TimeoutExpired("git", 10)):
+                    with mock.patch.object(install.subprocess, "run", side_effect=effect):
+                        self.assertEqual(install.framework_label(None), "1.2.3 (abc1234)")
+
     def test_framework_label_variants(self):
         self.assertEqual(install.framework_label("v9"), "v9")
         src = self.tmp / "khung"

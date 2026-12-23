@@ -23,6 +23,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/cpu_budget.py
 import cpu_budget
 import xt
+import xt_distribution
 
 
 def xt_cli(*args: str, cwd: Path | str | None = None, env: dict | None = None) -> subprocess.CompletedProcess:
@@ -1337,7 +1338,36 @@ class CliContractTest(unittest.TestCase):
     def test_version_from_version_file(self):
         r = self.run_xt("--version")
         self.assertEqual(r.returncode, 0)
-        self.assertEqual(r.stdout.strip(), "xt.py " + (ROOT / "VERSION").read_text(encoding="utf-8").strip())
+        version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+        head = subprocess.run(
+            ["git", "-C", str(ROOT), "log", "-1", "--format=%h %cs"], capture_output=True, text=True, check=True
+        ).stdout.split()
+        self.assertEqual(r.stdout.strip(), f"xt.py {version} (commit {head[0]}, ngày {head[1]})")
+
+    def test_version_without_the_helper_module_still_prints_version(self):
+        """`xt.py` chép lẻ (test CI dựng repo tạm như vậy): thiếu `xt_distribution` thì parser vẫn dựng được."""
+        out = io.StringIO()
+        with unittest.mock.patch.object(xt, "sibling_exists", return_value=False), redirect_stdout(out):
+            with self.assertRaises(SystemExit) as stop:
+                xt.build_parser().parse_args(["--version"])
+        self.assertEqual(stop.exception.code, 0)
+        self.assertTrue(out.getvalue().strip().endswith(" " + xt.framework_version()))
+
+    def test_version_text_reads_commit_and_date_from_the_right_source(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        unknown = "(commit không rõ, ngày không rõ)"
+        text = xt_distribution.version_text
+        self.assertEqual(text("3.1.0 (abc1234 2026-01-02)", root), "3.1.0 (commit abc1234, ngày 2026-01-02)")
+        self.assertEqual(text("3.1.0 (abc1234)", root), "3.1.0 (commit abc1234, ngày không rõ)")
+        # không có `.git` ngay tại gốc khung (bản cài trong dự án, artefact): không mượn commit của dự án
+        self.assertEqual(text("3.1.0", root), f"3.1.0 {unknown}")
+        self.assertEqual(text("nhãn thử", root), f"nhãn thử {unknown}")
+        self.assertEqual(text("3.1.0", None), f"3.1.0 {unknown}")
+        (root / ".git").mkdir()
+        for effect in (OSError("không có git"), subprocess.TimeoutExpired("git", 10)):
+            with unittest.mock.patch.object(subprocess, "run", side_effect=effect):
+                self.assertEqual(text("3.1.0", root), f"3.1.0 {unknown}")
+        self.assertEqual(text("3.1.0", root), f"3.1.0 {unknown}")  # `.git` rỗng: git trả mã khác 0
 
     def test_help_has_examples_and_exit_codes(self):
         out = self.run_xt("--help").stdout

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import argparse
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 import datetime as dt
 import hashlib
 import http.client
@@ -79,6 +79,36 @@ def stray_mentions(text: str) -> list[int]:
 
 # Biến trỏ git sang repo khác (hook, tự động hoá đặt sẵn). `GIT_CONFIG_*` không thuộc nhóm này: giữ nguyên.
 GIT_LOCATION_ENV = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY")
+
+
+def version_text(label: str, root: Path | None) -> str:
+    """PRF-CLI-005: phiên bản kèm commit và ngày. Bản cài mang sẵn trong nhãn (`3.1.0 (abc1234 2026-01-02)`); checkout
+    của khung hỏi git, chỉ khi `.git` nằm ngay ở `root` — không mượn commit của dự án đang chứa bản cài."""
+    found = re.fullmatch(r"(.*?)(?: \(([0-9a-f]+)(?: ([0-9-]+))?\))?", label)
+    assert found is not None  # hai nhóm sau đều tuỳ chọn nên mọi chuỗi một dòng đều khớp
+    version, commit, date = found.groups()
+    if commit is None and root is not None and (root / ".git").exists():
+        cmd = ["git", "-C", str(root), "log", "-1", "--format=%h %cs"]
+        try:
+            done = subprocess.run(
+                cmd, capture_output=True, text=True, timeout=10, check=False, env=repo_env(os.environ)
+            )
+            commit, date = done.stdout.split()
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            pass
+    return f"{version} (commit {commit or 'không rõ'}, ngày {date or 'không rõ'})"
+
+
+class VersionAction(argparse.Action):
+    """`--version` tính chuỗi lúc được gọi: dựng parser cho lệnh khác không phải chạy git."""
+
+    def __init__(self, option_strings: list[str], dest: str, label: Callable[[], str], root: Path | None) -> None:
+        super().__init__(option_strings, dest=argparse.SUPPRESS, nargs=0, help="in phiên bản, commit, ngày rồi thoát")
+        self.label, self.root = label, root
+
+    def __call__(self, parser: argparse.ArgumentParser, *_: object) -> None:
+        print(f"{parser.prog} {version_text(self.label(), self.root)}")
+        parser.exit()
 
 
 def repo_env(env: Mapping[str, str]) -> dict[str, str]:

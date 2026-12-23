@@ -145,8 +145,8 @@ def mem_total_mib(read: Reader = read_text) -> int | str:
 def git_sha(run: Callable[..., Any] = subprocess.run) -> str:
     """SHA `HEAD` của repo ở thư mục làm việc hiện tại (mã đang đo, không phải repo của công cụ); ngoài repo → `unknown`."""
     try:
-        done = run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True)
-    except (OSError, subprocess.CalledProcessError):
+        done = run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
         return UNKNOWN
     return str(done.stdout).strip() or UNKNOWN
 

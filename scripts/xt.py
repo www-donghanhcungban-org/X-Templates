@@ -43,7 +43,7 @@ Lệnh:
                                 License gói đã cài của file requirements ghim (mặc định requirements-dev.txt) đối chiếu
                                 allowlist license-allow.json; vi phạm/ngoại lệ quá hạn → exit 1 (BASE-DEP-005).
   static-check KIND [PATH…] [--opt K=V]… [--json]
-                                Kiểm tĩnh theo loại (gói xt_checks, ADR-0099): nfc credits tokens motion trace ac-trace sbom vex pii-vn i18n invisible-chars dedup-leak srm llms-txt design-evidence design-outcome eval-report eval-evidence; 0 sạch,
+                                Kiểm tĩnh theo loại (gói xt_checks, ADR-0099): nfc credits tokens motion trace ac-trace adr-headings sbom vex pii-vn i18n invisible-chars dedup-leak srm llms-txt design-evidence design-outcome eval-report eval-evidence subprocess-timeout; 0 sạch,
                                 1 có phát hiện, 2 dùng sai.
   progress-check [FILE]         PROGRESS.md: ≤ 8 800 ký tự (dòng 1 + mục ưu tiên > 5 000: cảnh báo), đúng 4 mục, SHA ở Bàn giao phiên là tổ tiên HEAD và có trên nhánh chính.
   prompt-assets-scan [PATH…] [--exempt F] [--patterns F] [--json]
@@ -984,11 +984,11 @@ def _state_lock(base: Path) -> Iterator[None]:
             try:
                 fc.flock(fd, fc.LOCK_EX | fc.LOCK_NB)
                 break
-            except BlockingIOError:
+            except BlockingIOError as busy:
                 if time.monotonic() >= deadline:
                     raise StateLockTimeout(
                         f".autopilot/{STATE_LOCK_FILE} bận quá {STATE_LOCK_TIMEOUT:g} s — state.json không ghi; chạy lại lệnh"
-                    ) from None
+                    ) from busy
                 time.sleep(STATE_LOCK_POLL)
             except OSError as exc:
                 if exc.errno not in _NO_LOCK_ERRNOS:
@@ -9595,9 +9595,10 @@ def loop_checkpoint(stdin_text: str, base: Path) -> None:
         saved = update_loop_state(base, lambda cur: _checkpoint_apply(cur, point, mode))
         _compact().record(sys.modules[__name__], base, stdin_text, (saved or {}).get("compactions"))
     except OSError as exc:
-        print(f"[xt checkpoint] không ghi được state, bỏ checkpoint: {type(exc).__name__}: {exc}", file=sys.stderr)
+        why = f"bỏ checkpoint: {type(exc).__name__}: {exc}\n{''.join(traceback.format_exception(exc))}"
+        print(f"[xt checkpoint] không ghi được state, {why}", end="", file=sys.stderr)
         with contextlib.suppress(OSError):
-            _append_line(base, CHECKPOINT_LOG_FILE, f"{now_iso()} bỏ checkpoint: {type(exc).__name__}: {exc}")
+            _append_line(base, CHECKPOINT_LOG_FILE, f"{now_iso()} {redact(why).rstrip()}")
 
 
 def _checkpoint_apply(cur: Dict[str, Any], point: Dict[str, Any], mode: Optional[str]) -> Dict[str, Any]:
@@ -9618,6 +9619,7 @@ def _loop_checkpoint(args: argparse.Namespace, base: Path) -> int:
         loop_checkpoint(sys.stdin.read() if not sys.stdin.isatty() else "", base)
     except Exception as exc:  # luôn exit 0: PreCompact exit 2 sẽ CHẶN compaction (phiên kẹt vì context đầy)
         print(f"[xt checkpoint] lỗi, bỏ qua: {type(exc).__name__}: {exc}", file=sys.stderr)
+        traceback.print_exception(exc)
     return 0
 
 
@@ -19816,7 +19818,8 @@ def _trial_exec(base: Path, data: bytes, argv: List[str]) -> NoReturn:
         sys.stdout.flush()
         sys.stderr.flush()
         env = {**os.environ, "CLAUDE_PROJECT_DIR": str(base)}
-        rc = subprocess.run([sys.executable, "-I", str(d / "xt.py"), *argv], env=env, check=False).returncode
+        cmd = [sys.executable, "-I", str(d / "xt.py"), *argv]  # trần một ngày: rộng hơn mọi lượt trial
+        rc = subprocess.run(cmd, env=env, check=False, timeout=86_400).returncode
     finally:
         shutil.rmtree(d, ignore_errors=True)
     raise SystemExit(rc)
@@ -21822,7 +21825,10 @@ def build_parser() -> argparse.ArgumentParser:
         "hết giờ (`merge-watch`, `pr reviewed`, `loop ci-triage`), hết lượt (`perf trial start`) · 4 thu hồi chưa về vân tay"
         " lúc start (`perf trial`) · 126 guard cấm lệnh (`guard-check`, Gate — LOOP-STOP-027)",
     )
-    p.add_argument("--version", action="version", version=f"%(prog)s {framework_version()}")
+    xd = _sibling_imports("xt_distribution", None)  # xt.py chép lẻ (thiếu module) thì chỉ còn phiên bản
+    root = None if in_artifact() else SCRIPT_DIR.parent
+    how = {"action": xd and xd.VersionAction, "label": framework_version, "root": root}
+    p.add_argument("--version", **(how if xd else {"action": "version", "version": f"%(prog)s {framework_version()}"}))
     p.add_argument(
         "--framework",
         type=Path,
@@ -22357,7 +22363,7 @@ def build_parser() -> argparse.ArgumentParser:
     psc = sub.add_parser("static-check", help="kiểm tĩnh theo loại trên tệp của dự án (ADR-0099): nfc, …")
     psc.add_argument(
         "kind",
-        help="loại kiểm (ADR-0099): nfc credits tokens motion trace ac-trace sbom vex pii-vn i18n invisible-chars dedup-leak srm llms-txt design-evidence design-outcome eval-report eval-evidence",
+        help="loại kiểm (ADR-0099): nfc credits tokens motion trace ac-trace adr-headings sbom vex pii-vn i18n invisible-chars dedup-leak srm llms-txt design-evidence design-outcome eval-report eval-evidence subprocess-timeout",
     )
     psc.add_argument("paths", nargs="*", help="tệp hoặc thư mục (mặc định thư mục hiện tại)")
     psc.add_argument("--opt", action="append", default=[], metavar="KHOÁ=GIÁ-TRỊ", help="tuỳ chọn của loại, lặp được")

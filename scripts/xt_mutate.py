@@ -365,7 +365,10 @@ def changed_lines(root: Path, ref: str, rel: str) -> set[int]:
     if ref.startswith("-"):
         raise MutationInputError(f"ref không hợp lệ: {ref}")
     cmd = ["git", "diff", "--merge-base", "--unified=0", "--no-color", "--no-ext-diff", "--no-textconv", ref, "--", rel]
-    done = subprocess.run(cmd, cwd=root, capture_output=True, text=True, errors="replace", check=False)
+    try:
+        done = subprocess.run(cmd, cwd=root, capture_output=True, text=True, errors="replace", check=False, timeout=60)
+    except subprocess.TimeoutExpired as exc:
+        raise MutationInputError(f"git diff với {ref} quá {exc.timeout:g} s") from exc
     if done.returncode != 0:
         raise MutationInputError(f"git diff với {ref} thất bại: {done.stderr.strip()}")
     lines: set[int] = set()

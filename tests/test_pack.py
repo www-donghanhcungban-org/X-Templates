@@ -292,7 +292,8 @@ class PackTest(unittest.TestCase):
         self.assertEqual(xt_pack.verify(out, SCRIPTS), [])
         version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
         r = run_pyz(out, "--version")
-        self.assertEqual((r.returncode, r.stdout.strip()), (0, f"xt.py {version}"))
+        want = f"xt.py {version} (commit không rõ, ngày không rõ)"
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, want))
         in_zip = choices(run_pyz(out, "--help").stdout)
         in_tree = choices(
             subprocess.run(

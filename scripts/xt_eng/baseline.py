@@ -68,16 +68,22 @@ Runner = Callable[[Sequence[str], Path], Run]
 Reader = Callable[[str], str]
 
 
+RUN_CEILING = 4 * 3600  # giây; trần rộng cho lệnh bất kỳ được đo
+
+
 def run_cmd(argv: Sequence[str], cwd: Path) -> Run:
     """Chạy một lệnh, đo thời gian tường và CPU con (user+sys). stdout vào tệp tạm; stderr để nguyên cho người xem."""
     t0, c0 = time.monotonic(), os.times()
     with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as out:
-        done = subprocess.run(list(argv), cwd=cwd, stdout=out, check=False)
+        try:
+            code = subprocess.run(list(argv), cwd=cwd, stdout=out, check=False, timeout=RUN_CEILING).returncode
+        except subprocess.TimeoutExpired:
+            code = 124  # như `timeout(1)`: lệnh đo treo không được giữ phiên đo mãi (BASE-ERR-004)
         seconds, c1 = time.monotonic() - t0, os.times()
         out.seek(0)
         text = out.read()
     cpu = (c1.children_user - c0.children_user) + (c1.children_system - c0.children_system)
-    return Run(shlex.join(argv), done.returncode, round(seconds, 3), round(cpu, 3), text)
+    return Run(shlex.join(argv), code, round(seconds, 3), round(cpu, 3), text)
 
 
 def read_text(path: str) -> str:
