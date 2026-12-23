@@ -18,13 +18,14 @@ async function ready(db: Db): Promise<[number, Record<string, unknown>]> {
 
 describe("/readyz", () => {
   it("200 khi đủ migration, 503 khi còn thiếu", async () => {
-    const { db, name } = await freshDatabase();
+    const fresh = await freshDatabase();
+    const { db, owner } = fresh;
     try {
       expect(await ready(db)).toEqual([200, { status: "ready" }]);
-      await migrate(db as unknown as Kysely<unknown>, "down");
+      await migrate(owner as unknown as Kysely<unknown>, "down");
       expect(await ready(db)).toEqual([503, { status: "not_ready", reason: "migrations" }]);
     } finally {
-      await dropDatabase(db, name);
+      await dropDatabase(fresh);
     }
   });
 

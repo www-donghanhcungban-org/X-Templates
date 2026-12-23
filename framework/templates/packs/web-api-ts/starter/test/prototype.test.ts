@@ -135,9 +135,11 @@ describe("giả lập đối chiếu hợp đồng", () => {
         api.handle({ method: "GET", path: "/v1/notes/khong-co", authorization: AUTH }),
       ],
       ["/v1/notes/{id}", "get", api.handle({ method: "GET", path: `/v1/notes/${id}` })],
+      ["/v1/logout", "post", api.handle({ method: "POST", path: "/v1/logout", authorization: AUTH })],
+      ["/v1/logout", "post", api.handle({ method: "POST", path: "/v1/logout" })],
     ];
     expect(checks.map(([, , response]) => response.status)).toEqual([
-      200, 401, 422, 401, 200, 201, 422, 401, 200, 404, 401,
+      200, 401, 422, 401, 200, 201, 422, 401, 200, 404, 401, 200, 401,
     ]);
     const problems = checks.flatMap(([spec, method, response]) =>
       conforms(
@@ -169,6 +171,7 @@ describe("giả lập đối chiếu hợp đồng", () => {
     }
     expect(answers).toEqual([
       "post /v1/login → 422",
+      "post /v1/logout → 401",
       "get /v1/notes → 401",
       "post /v1/notes → 401",
       "get /v1/notes/{id} → 401",
@@ -214,6 +217,21 @@ describe("đăng nhập demo", () => {
     for (const broken of ["{", "[]", "null", '"chuỗi"', "", null]) {
       expect(post(broken), String(broken)).toEqual({ status: 400, body: { error: "invalid_json" } });
     }
+  });
+
+  it("đăng xuất huỷ phiên demo; gọi lại vẫn 200, đăng nhập lại thì dùng tiếp được", () => {
+    const api = createMockApi(memory());
+    const read = () => api.handle({ method: "GET", path: "/v1/notes", authorization: AUTH }).status;
+    const leave = (authorization: string) =>
+      api.handle({ method: "POST", path: "/v1/logout", authorization });
+    expect(leave("Bearer khac").status).toBe(200);
+    expect(read()).toBe(200);
+    for (const _ of [1, 2]) {
+      expect(leave(AUTH)).toEqual({ status: 200, body: { status: "signed_out" } });
+      expect(read()).toBe(401);
+    }
+    api.handle({ method: "POST", path: "/v1/login", body: login(DEMO_EMAIL, DEMO_ACCESS) });
+    expect(read()).toBe(200);
   });
 
   it("ghi chú cần đúng phiên demo", () => {

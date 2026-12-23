@@ -27,6 +27,7 @@ REPLAYED = "Ghi chú này đã được lưu từ lần gửi trước."
 SAVED = "Đã lưu ghi chú."
 OFFLINE = "Mất kết nối. Hãy kiểm tra mạng và tải lại."
 INCOMPLETE = "Yêu cầu chưa hoàn tất. Vui lòng thử lại."
+NOT_REVOKED = "Đã đăng xuất trên máy này nhưng chưa huỷ được phiên ở máy chủ. Phiên sẽ tự hết hạn trong vòng 12 giờ."
 # Dài hơn hạn chờ của app.js (TIMEOUT_MS).
 PAST_TIMEOUT_MS = 31_000
 
@@ -58,6 +59,8 @@ class NotesFixture:
         self.next_read: str | None = "hold"
         self.next_save: str | None = None
         self.unexpected: list[str] = []
+        self.logouts = 0
+        self.next_logout: str | None = None
 
     def route(self, route: Route) -> None:
         url = route.request.url
@@ -74,6 +77,8 @@ class NotesFixture:
             route.fulfill(status=204)
         elif method == "POST" and path == "/v1/login":
             self.login(route)
+        elif method == "POST" and path == "/v1/logout":
+            self.logout(route)
         elif path == "/v1/notes" and method in ("GET", "POST"):
             self.note_request(route)
         else:
@@ -85,6 +90,17 @@ class NotesFixture:
             route.fulfill(json={"token": ACCESS} | ({"draftScope": self.scope} if self.scope else {}))
         else:
             route.fulfill(status=401, json={})
+
+    def logout(self, route: Route) -> None:
+        # Trang phải gửi token của phiên vừa rời đi, dù đã xoá nó khỏi bộ nhớ trước khi gọi.
+        if route.request.header_value("authorization") != f"Bearer {ACCESS}":
+            self.unexpected.append("đăng xuất thiếu token của phiên")
+        self.logouts += 1
+        mode, self.next_logout = self.next_logout, None
+        if mode == "offline":
+            route.abort()
+        else:
+            route.fulfill(json={"status": "signed_out"})
 
     def note_request(self, route: Route) -> None:
         if route.request.header_value("authorization") != f"Bearer {ACCESS}":
@@ -297,6 +313,8 @@ def journey(page: Page, fixture: NotesFixture, width: int, output: Path) -> list
     page.keyboard.press("Enter")
     focused(ui.email)
     ui.told("Đã đăng xuất.")
+    if fixture.logouts != 1:
+        raise MatrixFailure(f"Đăng xuất phải gọi máy chủ đúng một lần, đã gọi {fixture.logouts}")
     return evidence + recovery(ui, fixture, width, output)
 
 
@@ -343,6 +361,13 @@ def recovery(ui: Screen, fixture: NotesFixture, width: int, output: Path) -> lis
     ui.told("Đã đăng xuất.")
     ui.enter()
     expect(ui.editor).to_have_value("")
+
+    # Mất mạng lúc đăng xuất: máy này vẫn thoát ngay và người dùng biết phiên ở máy chủ chưa bị huỷ.
+    fixture.next_logout = "offline"
+    ui.leave.click()
+    ui.told(NOT_REVOKED)
+    expect(ui.email).to_be_visible()
+    ui.enter()
 
     # Server không trả draftScope thì không giữ nháp và không hứa khôi phục.
     fixture.scope = None

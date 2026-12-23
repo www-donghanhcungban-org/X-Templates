@@ -15,10 +15,13 @@ const OFFLINE = "Mất kết nối. Hãy kiểm tra mạng và tải lại.";
 const INCOMPLETE = "Yêu cầu chưa hoàn tất. Vui lòng thử lại.";
 const UNCONFIRMED =
   "Chưa xác nhận được lần lưu. Lưu lại đúng nội dung này trong tab này hoặc tải lại danh sách để kiểm tra.";
+const NOT_REVOKED =
+  "Đã đăng xuất trên máy này nhưng chưa huỷ được phiên ở máy chủ. Phiên sẽ tự hết hạn trong vòng 12 giờ.";
 const REJECTED = {
   401: "Email hoặc mật khẩu chưa đúng.",
   409: "Đang xử lý ghi chú trước. Hãy thử lại sau.",
   422: "Thông tin gửi đi chưa hợp lệ. Hãy sửa rồi thử lại.",
+  429: "Đã thử đăng nhập quá nhiều lần. Hãy đợi ít phút rồi thử lại.",
   503: "Dịch vụ đang bận. Vui lòng thử lại sau.",
 };
 let session = "";
@@ -237,7 +240,17 @@ refresh.addEventListener("click", () =>
     report("Đã tải lại danh sách.");
   }),
 );
-logout.addEventListener("click", () => {
-  signOut();
-  report("Đã đăng xuất.");
-});
+// Xoá phiên trên máy này trước, không chờ mạng: người dùng máy chung bấm xong là rời đi được.
+logout.addEventListener("click", () =>
+  perform("Đang đăng xuất…", async () => {
+    const token = session;
+    signOut();
+    try {
+      await request("/v1/logout", {}, token);
+    } catch (error) {
+      if (!(error instanceof RequestError)) throw error;
+      throw new RequestError(NOT_REVOKED, error.status);
+    }
+    report("Đã đăng xuất.");
+  }),
+);

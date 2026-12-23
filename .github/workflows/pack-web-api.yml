@@ -116,7 +116,7 @@ jobs:
       fail-fast: false
       matrix:
         # `clean` = repo sạch phải XANH; các ca còn lại phải ĐỎ ở đúng test (mutants.json).
-        case: [clean, tenant-leak, broken-down, contract-runtime, contract-static, contract-request-type, retry-lookup, retry-cross-user]
+        case: [clean, tenant-leak, broken-down, contract-runtime, contract-static, contract-request-type, retry-lookup, retry-cross-user, logout-keeps-session, logout-everywhere, audit-ref-unkeyed, audit-raw-header, login-limit-off, login-limit-race, login-lock-extends, login-limit-reveals-account, app-role-bypass-rls, app-role-inherits-data, start-as-owner]
     services:
       postgres:
         # Cùng tag + digest với dự án đích hotel-manager (BASE-DEP-008: ghim digest).

@@ -20,8 +20,12 @@ async function databaseProblem(url: string): Promise<string | null> {
   try {
     const { createDb } = await import("../src/db.ts");
     const { pendingMigrations } = await import("../src/migrate.ts");
+    const { overPrivileged } = await import("../src/roles.ts");
     const db = createDb(url, 1);
     try {
+      if (await overPrivileged(db)) {
+        return "DATABASE_URL đang dùng tài khoản quản trị nên RLS không có tác dụng: chuyển URL đó sang MIGRATION_DATABASE_URL, bỏ DATABASE_URL, rồi chạy `pnpm db:dev`.";
+      }
       const pending = await pendingMigrations(db);
       if (pending.length === 0) return null;
       return `Cơ sở dữ liệu còn ${pending.length} migration chưa chạy: chạy \`pnpm migrate up\` rồi \`pnpm dev\`.`;

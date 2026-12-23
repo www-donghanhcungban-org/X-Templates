@@ -976,6 +976,8 @@
  "tests.test_pack_audit_exceptions.PackAuditExceptionsTest": 0.2,
  "tests.test_pack_audit_exceptions.TsCheckerTest": 1.4,
  "tests.test_pack_ci_setup.PackCiSetupTest": 0.2,
+ "tests.test_pack_dev_preflight.DevDbTest": 1.2,
+ "tests.test_pack_dev_preflight.PreviewStartTest": 0.1,
  "tests.test_pack_prototype_a11y.BannerMarkupTest": 0.2,
  "tests.test_pack_prototype_a11y.ContrastHelperTest": 0.2,
  "tests.test_pack_prototype_a11y.PrototypeKeyboardAndScanTest": 0.2,

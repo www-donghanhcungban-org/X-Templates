@@ -3,6 +3,7 @@ import { createHash, randomBytes, randomUUID, scrypt as scryptCb, timingSafeEqua
 import { promisify } from "node:util";
 import { sql } from "kysely";
 import type { Db } from "./db.ts";
+import { accountRef, clearAttempts, countAttempt, type LoginPolicy } from "./login-limit.ts";
 
 type Cost = { N: number; r: number; p: number; maxmem: number };
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number, opts: Cost) => Promise<Buffer>;
@@ -52,24 +53,34 @@ export interface Principal {
 // Mật khẩu giả để so khi email không tồn tại — thời gian trả lời không lộ email nào có thật.
 const DUMMY = `scrypt$N=${COST.N},r=${COST.r},p=${COST.p}$${randomBytes(16).toString("base64url")}$${randomBytes(KEY_LEN).toString("base64url")}`;
 
+export type LoginResult =
+  | { outcome: "success"; accountRef: string; userId: string; token: string; draftScope: string }
+  | { outcome: "failure"; accountRef: string; lockSeconds: number } // > 0: chính lần thử này làm tài khoản bị khoá
+  | { outcome: "locked"; accountRef: string; retryAfterS: number };
+
 export async function login(
   db: Db,
   email: string,
   password: string,
-): Promise<{ token: string; draftScope: string } | null> {
-  // Chuỗi có nửa cặp thay thế không băm được đúng chuỗi đã gửi (Node đổi thành U+FFFD): không bao giờ khớp (D-898).
-  if (!password.isWellFormed()) {
-    return null;
+  policy: LoginPolicy,
+): Promise<LoginResult> {
+  const address = email.trim().toLowerCase();
+  const ref = await accountRef(db, address);
+  const attempt = await countAttempt(db, ref, policy);
+  if (!attempt.allowed) {
+    return { outcome: "locked", accountRef: ref, retryAfterS: attempt.waitSeconds };
   }
   const user = await db
     .selectFrom("users")
     .select(["id", "tenant_id", "password_hash"])
-    .where("email", "=", email.trim().toLowerCase())
+    .where("email", "=", address)
     .executeTakeFirst();
-  const ok = await verifyPassword(password, user?.password_hash ?? DUMMY);
+  // Chuỗi có nửa cặp thay thế không băm được đúng chuỗi đã gửi (Node đổi thành U+FFFD): không bao giờ khớp (D-898).
+  const ok = (await verifyPassword(password, user?.password_hash ?? DUMMY)) && password.isWellFormed();
   if (!user || !ok) {
-    return null;
+    return { outcome: "failure", accountRef: ref, lockSeconds: attempt.startsLock ? policy.lockSeconds : 0 };
   }
+  await clearAttempts(db, ref);
   // Dọn phiên hết hạn của chính user này (AUD-SEC-532) TRƯỚC khi ghi phiên mới — dọn lỗi thì chưa có phiên mồ côi;
   // bảng không phình theo số lần đăng nhập; user không đăng nhập lại thì dọn bằng `purgeExpiredSessions` theo lịch.
   await db
@@ -88,7 +99,19 @@ export async function login(
       expires_at: sql<Date>`now() + make_interval(hours => ${SESSION_HOURS})`,
     })
     .execute();
-  return { token, draftScope: createHash("sha256").update(`${user.tenant_id}:${user.id}`).digest("hex") };
+  const draftScope = createHash("sha256").update(`${user.tenant_id}:${user.id}`).digest("hex");
+  return { outcome: "success", accountRef: ref, userId: user.id, token, draftScope };
+}
+
+// Huỷ đúng phiên của token này; phiên khác của cùng tài khoản giữ nguyên (BE-AUTH-004). Trả id người dùng, hoặc null khi
+// phiên không còn (đã đăng xuất, đã dọn).
+export async function logout(db: Db, token: string): Promise<string | null> {
+  const row = await db
+    .deleteFrom("sessions")
+    .where("token_hash", "=", tokenHash(token))
+    .returning("user_id")
+    .executeTakeFirst();
+  return row?.user_id ?? null;
 }
 
 // Dọn mọi phiên hết hạn (chạy định kỳ, vd cron/worker); trả số phiên đã xoá. Hạn so bằng đồng hồ của DB.

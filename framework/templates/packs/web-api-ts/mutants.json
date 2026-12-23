@@ -57,6 +57,94 @@
       "find": "    .where(\"note_requests.user_id\", \"=\", who.userId)\n",
       "replace": "",
       "expect_fail": "gửi lại sau mất phản hồi chỉ tạo một ghi chú đúng phạm vi"
+    },
+    {
+      "id": "logout-keeps-session",
+      "why": "đăng xuất không khớp phiên nào — token cũ còn dùng được tới khi hết hạn",
+      "file": "src/auth.ts",
+      "find": "    .where(\"token_hash\", \"=\", tokenHash(token))\n    .returning(\"user_id\")",
+      "replace": "    .where(\"token_hash\", \"=\", token)\n    .returning(\"user_id\")",
+      "expect_fail": "huỷ phiên ở máy chủ: token cũ nhận 401 ngay"
+    },
+    {
+      "id": "logout-everywhere",
+      "why": "đăng xuất xoá mọi phiên của tài khoản thay vì đúng phiên của người gọi",
+      "file": "src/auth.ts",
+      "find": "    .where(\"token_hash\", \"=\", tokenHash(token))\n    .returning(\"user_id\")",
+      "replace": "    .where(\"user_id\", \"in\", (eb) =>\n      eb.selectFrom(\"sessions as s\").select(\"s.user_id\").where(\"s.token_hash\", \"=\", tokenHash(token)),\n    )\n    .returning(\"user_id\")",
+      "expect_fail": "chỉ huỷ phiên của người gọi"
+    },
+    {
+      "id": "audit-ref-unkeyed",
+      "why": "mã tham chiếu trong log không dùng khoá — dò ngược được từ một danh sách email",
+      "file": "src/login-limit.ts",
+      "find": "createHmac(\"sha256\", key).update(email)",
+      "replace": "createHmac(\"sha256\", \"\").update(email)",
+      "expect_fail": "mã tham chiếu cần khoá"
+    },
+    {
+      "id": "audit-raw-header",
+      "why": "log chép nguyên văn user-agent — người gửi đưa được email hay dữ liệu giả vào nhật ký",
+      "file": "src/audit.ts",
+      "find": "user_agent: clientName(req.headers[\"user-agent\"]),",
+      "replace": "user_agent: req.headers[\"user-agent\"],",
+      "expect_fail": "người gửi không chèn được dòng log hay dữ liệu lạ"
+    },
+    {
+      "id": "login-limit-off",
+      "why": "đếm nhưng không chặn — dò mật khẩu không giới hạn",
+      "file": "src/login-limit.ts",
+      "find": "allowed: row.attempts <= max,",
+      "replace": "allowed: true,",
+      "expect_fail": "quá số lần thì 429 kèm retry-after"
+    },
+    {
+      "id": "login-limit-race",
+      "why": "bộ đếm đọc từ snapshot thay vì hàng đang khoá — gửi song song lách được giới hạn",
+      "file": "src/login-limit.ts",
+      "find": "least(a.attempts, ${max}) + 1",
+      "replace": "coalesce((SELECT l.attempts FROM login_attempts l WHERE l.account_ref = ${ref}), 0) + 1",
+      "expect_fail": "gửi song song không lách được giới hạn"
+    },
+    {
+      "id": "login-lock-extends",
+      "why": "lần thử bị từ chối kéo dài khoá — kẻ tấn công khoá được tài khoản vĩnh viễn",
+      "file": "src/login-limit.ts",
+      "find": "a.attempts + 1 = ${max}",
+      "replace": "a.attempts + 1 >= ${max}",
+      "expect_fail": "khoá có hạn: bị từ chối thêm không kéo dài khoá"
+    },
+    {
+      "id": "login-limit-reveals-account",
+      "why": "email không có thật không bao giờ bị khoá — 429 cho biết tài khoản nào tồn tại",
+      "file": "src/auth.ts",
+      "find": "  if (!user || !ok) {\n",
+      "replace": "  if (!user) await clearAttempts(db, ref);\n  if (!user || !ok) {\n",
+      "expect_fail": "email không có tài khoản nhận đúng chuỗi phản hồi như email có thật"
+    },
+    {
+      "id": "app-role-bypass-rls",
+      "why": "tài khoản ứng dụng có BYPASSRLS — RLS không còn tác dụng",
+      "file": "src/roles.ts",
+      "find": "NOREPLICATION NOBYPASSRLS",
+      "replace": "NOREPLICATION BYPASSRLS",
+      "expect_fail": "không phải superuser, không vượt RLS, không sở hữu bảng nào"
+    },
+    {
+      "id": "app-role-inherits-data",
+      "why": "tài khoản ứng dụng kế thừa sẵn quyền trên dữ liệu theo tenant — quên withTenant không còn bị từ chối quyền",
+      "file": "src/migrations/0007_app_runtime.ts",
+      "find": "WITH INHERIT FALSE, SET TRUE",
+      "replace": "WITH INHERIT TRUE, SET TRUE",
+      "expect_fail": "chỉ có đúng các quyền luồng đăng nhập cần"
+    },
+    {
+      "id": "start-as-owner",
+      "why": "server chạy được bằng tài khoản quản trị — cấu hình sai không ai biết",
+      "file": "src/server.ts",
+      "find": "if (await overPrivileged(db).catch(() => false)) {",
+      "replace": "if (process.env.NEVER) {",
+      "expect_fail": "server từ chối khởi động bằng tài khoản quản trị"
     }
   ]
 }

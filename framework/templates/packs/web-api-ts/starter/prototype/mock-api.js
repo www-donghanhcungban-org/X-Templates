@@ -67,6 +67,8 @@ export function createMockApi(storage, options = {}) {
   const nextId = options.nextId ?? (() => globalThis.crypto.randomUUID());
   const key = STORAGE_PREFIX + scenario;
   let failNextRead = scenario === "error";
+  // Trang mới mở coi phiên demo là còn; đăng xuất thì huỷ, đăng nhập lại thì có lại.
+  let revoked = false;
 
   function seed() {
     return scenario === "empty" ? [] : SEED_NOTES.map((note) => ({ ...note }));
@@ -90,7 +92,14 @@ export function createMockApi(storage, options = {}) {
     if (!text(input.email, 320)) return fail(422, "invalid_email");
     if (!text(input.password, 1000)) return fail(422, "invalid_password");
     if (input.email !== DEMO_EMAIL || input.password !== DEMO_ACCESS) return fail(401, "invalid_credentials");
+    revoked = false;
     return { status: 200, body: { token: DEMO_SESSION, draftScope: "demo" } };
+  }
+
+  function logout(authorization) {
+    if (!/^Bearer ./.test(authorization)) return fail(401, "unauthorized");
+    if (authorization === `Bearer ${DEMO_SESSION}`) revoked = true;
+    return { status: 200, body: { status: "signed_out" } };
   }
 
   function publicNote({ id, body, created_at }) {
@@ -138,10 +147,11 @@ export function createMockApi(storage, options = {}) {
 
     handle({ method, path, key: requestId, authorization = "", body = null }) {
       if (method === "POST" && path === "/v1/login") return login(body);
+      if (method === "POST" && path === "/v1/logout") return logout(authorization);
       const single = /^\/v1\/notes\/([^/]+)$/.exec(path);
       const known = path === "/v1/notes" ? method === "GET" || method === "POST" : method === "GET" && single;
       if (!known) return fail(404, "not_found");
-      if (authorization !== `Bearer ${DEMO_SESSION}`) return fail(401, "unauthorized");
+      if (revoked || authorization !== `Bearer ${DEMO_SESSION}`) return fail(401, "unauthorized");
       if (single) return getNote(single[1]);
       return method === "GET" ? listNotes() : createNote(body, requestId);
     },
