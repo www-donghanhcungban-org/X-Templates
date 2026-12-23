@@ -6,6 +6,12 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Trình cài (AUD-HAR-161, AUD-HAR-555): khi môi trường có `GIT_DIR` hoặc biến cùng nhóm trỏ repo khác, bản cũ ghi ba git hook vào repo đó và dự án đích không có hook nào. Nay mọi lệnh git chỉ làm việc với dự án đích. Nâng bản cũng xoá ba mô-đun khung đã bỏ còn sót ở `.xtemplates/scripts/` (AUD-HAR-1078); tệp `xt_*.py` lạ chỉ bị cảnh báo. `harness_permissions` đọc như `xt.py` (AUD-XFEAT-023). **Dự án đích** từng cài qua git hook hay công cụ tự động: chạy `xt.py doctor`, thiếu hook thì cài lại.
+- Canary (AUD-HAR-1060, [SPEC-l4-canary](docs/specs/SPEC-l4-canary.md) 1.11): `deploy halt` hỏng thì sổ giữ `served_percent`, nên `deploy rollback` sau đó gửi đúng `XT_CANARY_PERCENT=100` thay vì phần cấu hình. Tỉ lệ đổi hỏng tính cả `rollback_failed`. **Dự án đích** dùng canary: công cụ đọc `DEPLOYS.json` có thể gặp `served_percent` ở trạng thái `halt_failed`; bản khung cũ hơn từ chối sổ đó.
+- Dữ liệu (AUD-HAR-553, 554, 1013; AUD-CODE-084; AUD-XFEAT-050): bản phát hành đọc từ ref remote thật dù có nhánh cục bộ trùng tên; một tệp FIELD hỏng cũ hơn không che cảnh báo của tệp đạt cùng ngày; sổ thiết kế là symlink bị từ chối; `Reverts <repo>#N` được nhận.
+- Giao diện: `verify-render.mjs` báo chữ bị cắt trong khung `visibility: hidden` có con nhìn thấy được (AUD-A11Y-014); `xt.py app` không đọc tên màn cũ khi phản hồi chậm về muộn (AUD-A11Y-002, một phần). **Dự án đích** dùng cổng render: có thể thấy lỗi reflow mới.
+- CI của khung: chia lại shard để không job nào sát hạn 600 giây (AUD-CI-047), sàn liệt kê 1.200 lớp test (AUD-CI-056), `pr-steward.yml` ưu tiên bản cài ở `.xtemplates/` (AUD-HAR-067).
+
 ## [3.49.0] - 2026-12-23
 
 - Gu theo ngành ([ADR-0179](docs/adr/0179-industry-taste-table.md); không thêm ID checklist, lệnh, agent hay skill): [`industry-taste.md`](framework/06-design-ux/industry-taste.md) là bảng tham khảo 40 ngành với quy ước màn, màu thị trường, trục gu, một chuyển động riêng và mức bằng chứng. Bước dựng ba hướng rồi giao agent chọn đã thử và **bị bỏ**: chỉ thắng 6/12 theo người đánh giá. **Dự án đích:** nhận khi cập nhật khung, không phải sửa gì.
