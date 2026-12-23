@@ -195,6 +195,14 @@
       "expect_fail": "đổi mật khẩu thì mọi mã thiết bị đã phát hết hiệu lực"
     },
     {
+      "id": "login-outlives-password",
+      "why": "không xem mật khẩu còn hiệu lực khi mở phiên — đăng nhập đang chạy dở lúc đổi mật khẩu vẫn nhận phiên 12 giờ",
+      "file": "src/auth.ts",
+      "find": "          .where(\"id\", \"=\", user.id)\n          .where(\"password_hash\", \"=\", user.password_hash),\n",
+      "replace": "          .where(\"id\", \"=\", user.id),\n",
+      "expect_fail": "mật khẩu đổi sau khi đã đọc chuỗi băm cũ thì không mở phiên"
+    },
+    {
       "id": "app-role-lost-grants",
       "why": "không kiểm quyền của vai trò nhóm — bản khôi phục mất quyền vẫn được báo là sẵn sàng",
       "file": "src/roles.ts",

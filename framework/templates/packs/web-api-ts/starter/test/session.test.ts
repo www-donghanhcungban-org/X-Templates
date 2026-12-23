@@ -2,6 +2,7 @@
 // trình": nối bằng pool riêng tới cùng database.
 import { createHash } from "node:crypto";
 import { request } from "node:http";
+import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { clientName } from "../src/audit.ts";
 import { hashPassword } from "../src/auth.ts";
@@ -24,13 +25,20 @@ import {
   type Tenant,
 } from "./helpers.ts";
 
-// Đếm số lần chạy scrypt và tham số của nó: đo việc làm thay vì đo giây.
-const { kdf } = vi.hoisted(() => ({ kdf: vi.fn() }));
+// Đếm số lần chạy scrypt và tham số của nó: đo việc làm thay vì đo giây. `gate.hold` chạy xong thì lần scrypt kế tiếp
+// mới bắt đầu, nên test chen được đúng vào giữa lúc đọc chuỗi băm và lúc mở phiên.
+const { kdf, gate } = vi.hoisted(() => ({
+  kdf: vi.fn(),
+  gate: { hold: undefined as (() => Promise<void>) | undefined },
+}));
 vi.mock("node:crypto", async (load) => {
   const real = await load<typeof import("node:crypto")>();
   const scrypt = (...args: Parameters<typeof real.scrypt>) => {
     kdf(args[2], args[3]);
-    real.scrypt(...args);
+    const { hold } = gate;
+    gate.hold = undefined;
+    if (hold) void hold().finally(() => real.scrypt(...args));
+    else real.scrypt(...args);
   };
   return { ...real, scrypt };
 });
@@ -100,6 +108,58 @@ describe("đăng xuất", () => {
     ];
     await leave(phone);
     expect([await read(phone), await read(laptop), await read(stranger)]).toEqual([401, 200, 200]);
+  });
+});
+
+describe("đổi mật khẩu trong lúc có người đang đăng nhập", () => {
+  const sessionsOf = (t: Tenant) =>
+    owner.selectFrom("sessions").select("token_hash").where("user_id", "=", t.userId).execute();
+
+  it("mật khẩu đổi sau khi đã đọc chuỗi băm cũ thì không mở phiên, trả lời như sai mật khẩu", async () => {
+    const t = await seedTenant(owner, "midway");
+    const wrong = await attempt(base, (await seedTenant(owner, "midway-other")).email);
+    const next = "mat-khau-moi-cua-chu";
+    raw.length = 0;
+    gate.hold = async () => {
+      const password_hash = await hashPassword(next);
+      await owner.updateTable("users").set({ password_hash }).where("id", "=", t.userId).execute();
+    };
+    expect(await attempt(base, t.email, t.password)).toEqual(wrong);
+    expect(await sessionsOf(t)).toEqual([]);
+    expect(lines().map((e) => [e.event, e.outcome, e.reason])).toEqual([
+      ["auth.login", "denied", "invalid_credentials"],
+    ]);
+    // Lần đó vẫn tính vào giới hạn: còn đúng hai lần nữa trước khi khoá.
+    expect((await attempt(base, t.email)).status).toBe(401);
+    expect((await attempt(base, t.email)).status).toBe(401);
+    expect((await attempt(base, t.email, next)).status).toBe(429);
+    await expire(t.email);
+    expect((await attempt(base, t.email, next)).status).toBe(200);
+    expect(await sessionsOf(t)).toHaveLength(1);
+  });
+
+  // Các bước ở mục “Đổi mật khẩu” trong README của gói. Không có LOCK thì phiên có thể mở sau DELETE mà trước COMMIT.
+  it("giao dịch đổi mật khẩu theo README không để sót phiên mở bằng mật khẩu cũ", async () => {
+    const t = await seedTenant(owner, "locked");
+    await loginAs(base, t);
+    const password_hash = await hashPassword("mat-khau-moi-cua-chu");
+    const late = await owner.transaction().execute(async (tx) => {
+      await sql`LOCK TABLE sessions IN SHARE ROW EXCLUSIVE MODE`.execute(tx);
+      await tx.updateTable("users").set({ password_hash }).where("id", "=", t.userId).execute();
+      await tx.deleteFrom("sessions").where("user_id", "=", t.userId).execute();
+      const pending = attempt(base, t.email, t.password);
+      await vi.waitFor(
+        async () => {
+          const waiting = await sql`
+            SELECT FROM pg_locks WHERE relation = 'public.sessions'::regclass AND NOT granted`.execute(owner);
+          expect(waiting.rows).toHaveLength(1);
+        },
+        { timeout: 20_000, interval: 20 },
+      );
+      return { pending };
+    });
+    expect((await late.pending).status).toBe(401);
+    expect(await sessionsOf(t)).toEqual([]);
   });
 });
 

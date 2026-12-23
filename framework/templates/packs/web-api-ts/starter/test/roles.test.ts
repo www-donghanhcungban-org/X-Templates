@@ -140,6 +140,7 @@ describe("tài khoản ứng dụng", () => {
 
   it("không đổi mật khẩu của tài khoản đang thuộc database khác trên cùng cụm", async () => {
     const [far, gone] = [await freshDatabase(), await freshDatabase()];
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const name = `w_${randomBytes(6).toString("hex")}`;
     const at = (database: string, password: string) => {
       const url = new URL(dbUrl(database));
@@ -172,11 +173,20 @@ describe("tài khoản ứng dụng", () => {
       await ensureAppLogin(far.owner, at(far.name, "b".repeat(20)));
       expect(await verifier()).not.toBe(before);
       await expect(ensureAppLogin(owner, at(fresh.name, "c".repeat(20)))).rejects.toThrow(RoleError);
-      // Quản trị gỡ ghi chú là chủ ý chuyển. Ghi chú do người khác viết thì giữ nguyên.
+      expect(warn).not.toHaveBeenCalled();
+      // Quản trị gỡ ghi chú là chủ ý chuyển. Ghi chú do người khác viết thì giữ nguyên, và phải nói ra vì khi đó không còn
+      // gì chặn database khác đổi mật khẩu của tài khoản này.
       await admin(`COMMENT ON ROLE ${name} IS 'nhóm thanh toán'`);
       await ensureAppLogin(owner, at(fresh.name, "c".repeat(20)));
       expect(await note()).toBe("nhóm thanh toán");
+      const said = warn.mock.calls.map((args) => args.join(" "));
+      expect(said).toEqual([expect.stringContaining(`Cảnh báo: tài khoản ${name} `)]);
+      expect(said[0]).not.toMatch(/\n|c{20}|thanh toán/);
+      await admin(`COMMENT ON ROLE ${name} IS NULL`);
+      await ensureAppLogin(owner, at(fresh.name, "c".repeat(20)));
+      expect([await note(), warn.mock.calls.length]).toEqual([`xt-app-db=${fresh.name}`, 1]);
     } finally {
+      warn.mockRestore();
       await dropDatabase(far);
       await admin(`DROP DATABASE IF EXISTS ${gone.name}`);
       await admin(`DROP ROLE IF EXISTS ${name}`);

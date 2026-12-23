@@ -5,6 +5,7 @@ import { sql } from "kysely";
 import type { Db } from "./db.ts";
 import {
   accountRef,
+  alone,
   clearAttempts,
   countAttempt,
   deviceCounter,
@@ -92,11 +93,14 @@ export async function login(
   }
   // Chuỗi có nửa cặp thay thế không băm được đúng chuỗi đã gửi (Node đổi thành U+FFFD): không bao giờ khớp (D-898).
   const ok = (await verifyPassword(password, account.passwordHash)) && password.isWellFormed();
+  const failure = {
+    ...who,
+    outcome: "failure",
+    lockSeconds: attempt.startsLock ? policy.lockSeconds : 0,
+  } as const;
   if (!user || !ok) {
-    return { ...who, outcome: "failure", lockSeconds: attempt.startsLock ? policy.lockSeconds : 0 };
+    return failure;
   }
-  // Chỉ xoá bộ đếm vừa dùng: chủ tài khoản vào từ máy quen không cho người lạ thêm lượt đoán.
-  await clearAttempts(db, counter);
   const deviceToken = own ? device : await issueDevice(db, account);
   // Dọn phiên hết hạn của chính user này (AUD-SEC-532) TRƯỚC khi ghi phiên mới — dọn lỗi thì chưa có phiên mồ côi;
   // bảng không phình theo số lần đăng nhập; user không đăng nhập lại thì dọn bằng `purgeExpiredSessions` theo lịch.
@@ -106,16 +110,35 @@ export async function login(
     .where("expires_at", "<=", sql<Date>`now()`)
     .execute();
   const token = randomBytes(32).toString("base64url");
-  await db
-    .insertInto("sessions")
-    .values({
-      token_hash: tokenHash(token),
-      user_id: user.id,
-      tenant_id: user.tenant_id,
-      // Một nguồn giờ (DB) cho cấp hạn, kiểm hạn và dọn: lệch giờ app/DB không làm phiên hết hạn sớm/muộn.
-      expires_at: sql<Date>`now() + make_interval(hours => ${SESSION_HOURS})`,
-    })
-    .execute();
+  // So mật khẩu mất vài trăm mili giây. Mật khẩu đổi trong lúc đó thì câu INSERT không chọn được hàng nào: trả lời như sai
+  // mật khẩu và giữ nguyên bộ đếm, không mở phiên bằng mật khẩu cũ. Chạy ở READ COMMITTED vì mức cao hơn có thể đọc hàng
+  // `users` từ trước khi mật khẩu đổi.
+  const opened = await alone(db, async (tx) => {
+    const res = await tx
+      .insertInto("sessions")
+      .columns(["token_hash", "user_id", "tenant_id", "expires_at"])
+      .expression((eb) =>
+        eb
+          .selectFrom("users")
+          .select([
+            sql<string>`${tokenHash(token)}::text`.as("token_hash"),
+            "id",
+            "tenant_id",
+            // Một nguồn giờ (DB) cho cấp hạn, kiểm hạn và dọn: lệch giờ app/DB không làm phiên hết hạn sớm/muộn.
+            sql<Date>`now() + make_interval(hours => ${SESSION_HOURS})`.as("expires_at"),
+          ])
+          .where("id", "=", user.id)
+          .where("password_hash", "=", user.password_hash),
+      )
+      .executeTakeFirst();
+    if (!res.numInsertedOrUpdatedRows) return false;
+    // Chỉ xoá bộ đếm vừa dùng: chủ tài khoản vào từ máy quen không cho người lạ thêm lượt đoán.
+    await clearAttempts(tx, counter);
+    return true;
+  });
+  if (!opened) {
+    return failure;
+  }
   const draftScope = createHash("sha256").update(`${user.tenant_id}:${user.id}`).digest("hex");
   return { ...who, outcome: "success", userId: user.id, token, draftScope, deviceToken };
 }

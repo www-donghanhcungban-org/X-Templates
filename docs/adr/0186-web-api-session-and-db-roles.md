@@ -68,10 +68,12 @@ Starter là mã mà dự án đích chép về làm nền, nên thiếu sót ở
   câu `GRANT` đã mất: lệnh dừng và yêu cầu khôi phục lại, không tự cấp lại quyền vì nó không biết dự án đã cấp những gì.
 - Mỗi database một tài khoản ứng dụng. `src/roles.ts` ghi tên database vào ghi chú của tài khoản để không đổi nhầm mật khẩu của môi
   trường khác trên cùng cụm.
+- Phiên chỉ mở khi mật khẩu vừa so vẫn là mật khẩu hiện tại. Giao dịch đổi mật khẩu do dự án viết cần khoá bảng `sessions` như README
+  hướng dẫn thì mới không sót phiên nào; `app_runtime` không có quyền khoá hàng `users` nên gói không tự đóng được khe này.
 - Nhật ký mới đủ một phần `SEC-LOG-001`, nên `pack.json` không khai ID đó.
 - Mỗi lần đăng nhập thêm vài câu lệnh ngắn, nhỏ so với scrypt.
 
-**Kiểm:** `test/session.test.ts`, `test/roles.test.ts` của starter và 19 ca sai cố ý trong `mutants.json`.
+**Kiểm:** `test/session.test.ts`, `test/roles.test.ts` của starter và 20 ca sai cố ý trong `mutants.json`.
 
 **Đường lùi:** `node src/migrate.ts down` hai lần rồi dùng lại ảnh cũ; hai migration chỉ thêm bảng và quyền. Chỉ muốn về một tài
 khoản thì phải lùi cả mã, vì server mới từ chối tài khoản sở hữu bảng.

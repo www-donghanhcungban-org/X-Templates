@@ -105,7 +105,8 @@ async function requireGrants<T>(tx: Kysely<T>): Promise<void> {
   }
 }
 
-async function createOrReset<T>(tx: Kysely<T>, name: string, password: string): Promise<void> {
+// Trả false khi tài khoản mang ghi chú không phải của gói, nên không đánh dấu được nó thuộc database nào.
+async function createOrReset<T>(tx: Kysely<T>, name: string, password: string): Promise<boolean> {
   await ensureGroups(tx);
   await requireGrants(tx);
   const secret = sql.lit(scramVerifier(password));
@@ -139,15 +140,21 @@ async function createOrReset<T>(tx: Kysely<T>, name: string, password: string): 
       PASSWORD ${secret}`.execute(tx);
     await sql`GRANT app_runtime TO ${sql.id(name)}`.execute(tx);
   }
-  if (old?.note && !old.note.startsWith(OWNED_BY)) return; // ghi chú của người khác thì giữ nguyên
+  if (old?.note && !old.note.startsWith(OWNED_BY)) return false; // ghi chú của người khác thì giữ nguyên
   const here = await sql<{ db: string }>`SELECT current_database() AS db`.execute(tx);
   await sql`COMMENT ON ROLE ${sql.id(name)} IS ${sql.lit(OWNED_BY + here.rows[0]?.db)}`.execute(tx);
+  return true;
 }
 
 export async function ensureAppLogin<T>(owner: Kysely<T>, appUrl: string): Promise<void> {
   const { name, password } = appAccount(appUrl);
   try {
-    await owner.transaction().execute((tx) => createOrReset(tx, name, password));
+    const marked = await owner.transaction().execute((tx) => createOrReset(tx, name, password));
+    if (!marked) {
+      console.warn(
+        `Cảnh báo: tài khoản ${name} đã có ghi chú khác nên gói không ghi được nó thuộc database nào; chạy lệnh này cho database khác trên cùng cụm vẫn đổi được mật khẩu của nó (xem “Giới hạn đã biết” trong README của gói)`,
+      );
+    }
   } catch (err) {
     if ((err as { code?: unknown }).code !== "42501") throw err;
     throw new RoleError(

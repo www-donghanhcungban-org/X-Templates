@@ -88,7 +88,7 @@ export async function deviceCounter(db: Db, account: Account, token: string): Pr
 
 // Mỗi câu lệnh chạy riêng ở READ COMMITTED, kể cả khi database đặt mức cao hơn: nhiều lần thử cùng lúc xếp hàng ở khoá
 // hàng thay vì nhận lỗi 40001. Dọn và đếm không chung transaction để hai lần thử không chờ chéo nhau.
-function alone<T>(db: Db, run: (tx: Tx) => Promise<T>): Promise<T> {
+export function alone<T>(db: Db, run: (tx: Tx) => Promise<T>): Promise<T> {
   return db.transaction().setIsolationLevel("read committed").execute(run);
 }
 
@@ -128,5 +128,5 @@ export async function countAttempt(db: Db, ref: string, policy: LoginPolicy): Pr
 }
 
 export async function clearAttempts(db: Db, ref: string): Promise<void> {
-  await alone(db, (tx) => tx.deleteFrom("login_attempts").where("account_ref", "=", ref).execute());
+  await db.deleteFrom("login_attempts").where("account_ref", "=", ref).execute();
 }

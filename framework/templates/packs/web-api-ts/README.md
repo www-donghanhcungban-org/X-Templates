@@ -127,7 +127,7 @@ nào pnpm áp dụng thì bộ kiểm cũng thấy; pnpm lỗi hay đầu ra kh�
 `login-lock-extends`, `login-limit-reveals-account`, `login-time-reveals-account` (giới hạn không chặn, bị lách, khoá vô
 hạn, lộ tài khoản qua phản hồi hoặc thời gian) · `login-device-ignored`, `login-device-forged`,
 `login-device-outlives-password` (người lạ khoá được máy quen, tự chế mã để đoán thêm, hoặc dùng mã phát từ trước khi đổi
-mật khẩu) · `app-role-bypass-rls`, `app-role-inherits-data`, `start-as-owner`,
+mật khẩu) · `login-outlives-password` (đăng nhập đang chạy dở mở được phiên bằng mật khẩu vừa bị đổi) · `app-role-bypass-rls`, `app-role-inherits-data`, `start-as-owner`,
 `serve-as-owner`, `app-role-takes-owner`, `app-role-of-other-database`, `app-role-lost-grants` (tài khoản ứng dụng thừa quyền;
 lệnh tạo tài khoản đổi mật khẩu của tài khoản migration hay của database khác, hoặc báo sẵn sàng khi bản khôi phục đã mất
 quyền) — mỗi ca phải làm đỏ đúng test ghi ở `expect_fail`.
@@ -144,7 +144,8 @@ quyền) — mỗi ca phải làm đỏ đúng test ghi ở `expect_fail`.
   của `PUBLIC` trên từng database rồi cấp cho đúng tài khoản. Mỗi database cần tên tài khoản ứng dụng riêng: `src/roles.ts` ghi
   tên database vào ghi chú của tài khoản và từ chối đổi mật khẩu khi tài khoản đang thuộc database khác còn tồn tại. Muốn chuyển
   hẳn tài khoản sang database mới thì chạy `COMMENT ON ROLE <tài khoản> IS NULL` trước. Tài khoản tạo tay không có ghi chú nên
-  không được bảo vệ. Bản dev Compose vẫn dùng `postgres` làm tài khoản migration.
+  không được bảo vệ. Tài khoản đã mang ghi chú do người khác viết cũng vậy: lệnh giữ nguyên ghi chú đó và in một dòng cảnh báo.
+  Muốn được bảo vệ thì chuyển nội dung ghi chú sang chỗ khác, xoá nó bằng câu trên rồi chạy lại `node src/roles.ts`. Bản dev Compose vẫn dùng `postgres` làm tài khoản migration.
 - Contract tĩnh: ở repo khung, CI `pack-web-api.yml` (job `contract-baseline`, `tests/pack_baseline.py`) chỉ cho
   `baseline.json` khác nhánh gốc khi PR tăng `VERSION` (AUD-SEC-502); ở dự án đích (starter đã là của dự án) baseline vẫn
   sửa được cùng PR — review xem diff `contract/`. `job_effects.job_id`, `note_requests.user_id` và
@@ -197,8 +198,24 @@ database, chủ bảng hay thành viên của các vai trò `pg_*` đọc ghi to
 
 Mã được ký kèm chuỗi băm mật khẩu hiện tại. Đổi mật khẩu thì mọi mã cũ của tài khoản đó mất hiệu lực và được tính như người lạ; lần
 đăng nhập đúng kế tiếp nhận mã mới. Nâng tham số băm rồi ghi lại chuỗi băm cũng có tác dụng này. Muốn huỷ mã của mọi tài khoản thì
-xoay khoá trong `login_ref_key`. Đổi mật khẩu không tự xoá phiên đang mở: màn hình đổi mật khẩu của dự án cần xoá các hàng `sessions`
-của người đó.
+xoay khoá trong `login_ref_key`. Đổi mật khẩu không tự xoá phiên đang mở, xem mục dưới.
+
+### Đổi mật khẩu
+
+Gói chưa có màn hình đổi mật khẩu. Dự án tự viết thì thêm migration cấp quyền cho `app_runtime` (`GRANT UPDATE (password_hash) ON
+users`), băm mật khẩu mới trước, rồi chạy giao dịch sau ở mức `READ COMMITTED` (mặc định của PostgreSQL):
+
+```sql
+BEGIN;
+LOCK TABLE sessions IN SHARE ROW EXCLUSIVE MODE;
+UPDATE users SET password_hash = <chuỗi băm mới> WHERE id = <người dùng>;
+DELETE FROM sessions WHERE user_id = <người dùng>;
+COMMIT;
+```
+
+`login` chỉ mở phiên khi mật khẩu vừa so vẫn là mật khẩu hiện tại, nên lần đăng nhập đang chạy dở bằng mật khẩu cũ nhận 401. Câu
+`LOCK` chặn nốt khe còn lại: thiếu nó, một phiên có thể mở sau `DELETE` mà trước `COMMIT` và sống tới 12 giờ. Trong lúc giao dịch
+chạy, đăng nhập và đăng xuất của mọi người phải chờ, nên không gọi mạng hay băm mật khẩu ở giữa.
 
 ### Quyền của tài khoản migration
 
