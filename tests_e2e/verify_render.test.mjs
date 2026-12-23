@@ -463,6 +463,20 @@ test('text cut mid-line by overflow:hidden at a narrow viewport fails reflow, el
   status(await ellipsis.run(['--widths', '320']), 0);
 });
 
+test('a visibility:hidden clipping box still fails reflow for a visible child, and passes without visible text', async (t) => {
+  const box = (id, inner) => `<div id="${id}" style="visibility:hidden;overflow:hidden;width:60px;white-space:nowrap">${inner}</div>`;
+  const long = 'a very long line of text that is cut by the box';
+  const cut = await fixture(t, page({ markup: box('shown-child', `<span style="visibility:visible">${long}</span>`) }));
+  const result = await cut.run(['--strict', '--widths', '320']);
+  status(result, 1);
+  assert.match(result.stdout, /^✗ .*check=reflow element="#shown-child" — chữ bị cắt/m);
+  const quiet = await fixture(t, page({ markup: box('all-hidden', long) + box('blank-child', '<span style="visibility:visible"> </span>' + long) +
+    `<div style="transform:rotate(5deg)">${box('rotated-hidden', long)}</div>` }));
+  const passing = await quiet.run(['--strict', '--widths', '320']);
+  status(passing, 0);
+  assert.doesNotMatch(passing.stdout, /check=reflow element=/);
+});
+
 test('visually hidden text, form fields and empty decorations are not reflow failures; a carousel is UNMEASURED', async (t) => {
   const css = '.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border-width: 0; }' +
     ' #rip { position: relative; overflow: hidden; } #rip::after { content: ""; position: absolute; top: 0; left: -50%; width: 200%; height: 100%; }';

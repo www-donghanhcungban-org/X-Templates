@@ -341,6 +341,70 @@ class ConcurrentTest(AppCase):
             self.assertEqual(w.take(), [])
 
 
+class StaleRouteTest(AppCase):
+    """Rời một màn đang tải rồi phản hồi chậm mới về: lượt cũ không được đọc tên màn, giành focus hay vẽ đè."""
+
+    def leave_then_answer(self, slow: str, hash_name: str, status: int) -> None:
+        """Giữ request `slow` của màn `hash_name`, về Tổng quan, đưa focus sang link nav, rồi mới cho phản hồi về."""
+        page, _watch = self.open_app(self.new_context())
+        held: List[Any] = []
+        page.route(self.origin + slow, lambda r: held.append(r))
+        page.evaluate("(r) => { location.hash = '#/' + r; }", hash_name)
+        for _ in range(TIMEOUT_MS // 20):
+            if held:
+                break
+            page.wait_for_timeout(20)
+        self.assertEqual(len(held), 1, "request chậm chưa tới")
+        go(page, "", "Tổng quan")
+        page.locator("#status").filter(has_text="Đã mở màn Tổng quan").wait_for(state="attached")
+        page.locator("nav a[href='#/pr']").focus()
+        done = "requestfinished" if status else "requestfailed"
+        with page.expect_event(done, lambda r: r.url == self.origin + slow):
+            if status == 200:
+                held[0].continue_()
+            elif status == 0:
+                held[0].abort()
+            else:
+                held[0].fulfill(status=status, json={"error": "chậm"})
+        page.evaluate("() => new Promise((done) => setTimeout(done, 200))")
+        self.assertEqual(page.locator("#status").text_content(), "Đã mở màn Tổng quan")
+        self.assertEqual(page.evaluate("() => document.activeElement.getAttribute('href')"), "#/pr")
+        self.assertEqual(page.locator("main h1").inner_text(), "Tổng quan")
+        self.assertEqual(page.locator("main .state.error").count(), 0)
+        self.assertEqual(page.title(), "Tổng quan — X-Templates")
+
+    def test_slow_api_of_left_screen(self) -> None:
+        self.leave_then_answer("/api/compose/options", "compose", 500)
+
+    def test_slow_view_module_of_left_screen(self) -> None:
+        self.leave_then_answer("/views/loop.js", "loop", 200)
+
+    def test_failed_view_module_of_left_screen(self) -> None:
+        self.leave_then_answer("/views/registry.js", "registry", 0)  # 0 = đứt mạng
+
+    def test_same_screen_again_is_announced_again(self) -> None:
+        page, _watch = self.open_app(self.new_context())
+        page.locator("#status").filter(has_text="Đã mở màn Tổng quan").wait_for(state="attached")
+        page.evaluate(
+            "() => { window.said = []; const s = document.getElementById('status');"
+            " new MutationObserver(() => window.said.push(s.textContent)).observe(s, {childList: true});"
+            " window.dispatchEvent(new HashChangeEvent('hashchange')); }"
+        )
+        page.wait_for_function("() => window.said.includes('Đã mở màn Tổng quan')")
+        self.assertEqual(page.evaluate("() => window.said"), ["", "Đã mở màn Tổng quan"])
+
+    def test_loading_inside_live_region_is_not_a_second_status(self) -> None:
+        page, _watch = self.open_app(self.new_context())
+        roles = page.evaluate(
+            "async () => { const { loading } = await import('/app.js');"
+            " const live = document.createElement('section'); live.setAttribute('aria-live', 'polite');"
+            " const inner = document.createElement('div'); live.append(inner); const plain = document.createElement('div');"
+            " loading(inner); loading(plain);"
+            " return [inner.firstChild.getAttribute('role'), plain.firstChild.getAttribute('role')]; }"
+        )
+        self.assertEqual(roles, [None, "status"])
+
+
 class ComposeWriteTest(AppCase):
     """Luồng ghi: Ghép blueprint `cli-tool` quy mô S → Xem trước (số MUST) → Ghi BLUEPRINT.md (xác nhận) → file có thật."""
 
