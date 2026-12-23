@@ -444,7 +444,8 @@ class PlanTest(TransactionBase):
         seen: list[Any] = []
         with mock.patch.object(install, "dispatch", side_effect=lambda args: seen.append(args) or 0):
             for tail in xt_help_examples.INSTALL_EXAMPLES:
-                self.assertIn(f"  install.py {tail}\n", out.getvalue())
+                shown = f"  python3 scripts/install.py {tail}\n"
+                self.assertIn(shown, out.getvalue().split("\npositional arguments:")[0])  # ví dụ đứng trước cờ
                 self.assertEqual(install.main(shlex.split(tail)), 0)
         for args in seen:
             self.assertIsNone(txn.flags_error(args) if args.write_plan or args.apply_plan or args.recover else None)
@@ -1349,6 +1350,14 @@ class RealFrameworkTest(TransactionBase):
                     done = self.cli(pair[1], *args)
                     self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
                 self.assertEqual(txn.tree(pair[0]), txn.tree(pair[1]))
+                # hook mới coi thiếu `fence.sh` là hàng rào hỏng rồi chặn gần hết lệnh (ADR-0185)
+                fence = ".claude/hooks/fence.sh"
+                shipped = txn.look(pair[1] / fence)
+                if "--no-harness" in options:
+                    self.assertIsNone(shipped)
+                else:
+                    self.assertEqual((pair[1] / fence).read_bytes(), (self.release / fence).read_bytes())
+                    self.assertTrue(os.access(pair[1] / fence, os.X_OK))
 
     def test_ins_03_two_processes_and_a_killed_one(self) -> None:
         self.assertEqual(self.cli(self.target, "--no-git-hooks", "--write-plan", str(self.plan_file)).returncode, 0)

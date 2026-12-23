@@ -290,7 +290,10 @@ def plain(cmd: str) -> str:
     banned: frozenset[str] = frozenset()
     for _ in range(MAX_ROUNDS):
         reader = Reader(banned)
-        reader.top(cmd, tree)
+        try:
+            reader.top(cmd, tree)
+        except RecursionError:  # ngoặc lồng quá sâu; ném ra ngoài thì guard báo nhầm là tệp này hỏng
+            return cmd
         leaked = {n for n in reader.assigned if reader.used[n] < total[n]}
         if not leaked:
             for start, end, text in sorted(reader.edits, reverse=True):

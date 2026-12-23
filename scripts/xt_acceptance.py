@@ -117,7 +117,12 @@ def check(project: Path, baseline: str, paths: list[str]) -> dict[str, object]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser = argparse.ArgumentParser(
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        description="ví dụ:\n  python3 scripts/xt_acceptance.py check --project ../shop "
+        f"--base 3f2a9c1d5b7e4a0c8d6f1b2e9a4c7d0f5e8b3a61\n\n{__doc__}",
+        allow_abbrev=False,
+    )
     parser.add_argument("command", choices=["check"])
     parser.add_argument("--base", required=True, help="SHA đầy đủ đã chốt trước công việc triển khai")
     parser.add_argument("--project", type=Path, default=Path.cwd())

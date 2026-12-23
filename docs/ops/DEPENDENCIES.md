@@ -64,6 +64,21 @@
   `python3 scripts/xt.py license-check` (trong `lint` của `xt.yaml`) đối chiếu gói đã cài của `requirements-dev.txt`,
   vi phạm hoặc ngoại lệ quá hạn → exit 1. `requirements-audit.txt` kiểm khi đã cài: `--requirements requirements-audit.txt`.
 
+## Gói chọn trực tiếp và lý do (`BASE-DEP-006`)
+
+Gói trong `requirements-*.txt` không phải do gói đã ghim khác kéo theo (dòng `# via`) thì cần một hàng ở đây. Thiếu hàng hoặc
+license ngoài allowlist: `tests/test_blueprint_evidence.py` đỏ.
+
+| Gói | Tệp ghim | Lý do dùng | Thư viện chuẩn có thay được không |
+|---|---|---|---|
+| ruff | `requirements-dev.txt` | Lint và kiểm định dạng Python, giữ độ phức tạp hàm không quá 10 | Không: `compileall` chỉ kiểm cú pháp |
+| mypy | `requirements-dev.txt` | Kiểm kiểu tĩnh ở chế độ `--strict` (`BASE-GATE-004`) | Không có trình kiểm kiểu |
+| coverage | `requirements-dev.txt` | Đo và gộp độ phủ dòng, nhánh của mọi shard, đòi 100 % | Không: `trace` chỉ đếm dòng, không đo nhánh |
+| shellcheck-py | `requirements-dev.txt` | Lint `scripts/*.sh` bằng cùng một bản shellcheck ở máy dev và CI | Không: `bash -n` chỉ kiểm cú pháp |
+| pip-audit | `requirements-audit.txt` | Quét lỗ hổng đã biết của mọi tệp ghim và sinh SBOM | Không có dữ liệu lỗ hổng |
+| zizmor | `requirements-audit.txt` | Tìm lỗi bảo mật trong workflow GitHub Actions | Không có bộ đọc YAML |
+| playwright | `requirements-e2e.txt` | Chạy app cục bộ trên trình duyệt thật ở job `app-e2e` | Không điều khiển được trình duyệt |
+
 ## `requirements-dev.txt`
 
 | Gói | Bản | License |
