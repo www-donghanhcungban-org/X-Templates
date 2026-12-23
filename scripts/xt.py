@@ -11344,7 +11344,7 @@ _css_blocks, _css_flat, _css_nest, _css_vars, _on_base, css_themes, parse_css_co
 )
 read_contrast_pairs, auto_contrast_pairs, missing_on_tokens, contrast_check, cmd_contrast = (
     _blueprint_part(name, with_core=False, module="xt_contrast")
-    for name in "read_contrast_pairs auto_contrast_pairs missing_on_tokens contrast_check cmd_contrast".split()
+    for name in ("read_contrast_pairs", "auto_contrast_pairs", "missing_on_tokens", "contrast_check", "cmd_contrast")
 )
 
 # --------------------------------------------------------------------------- vendor-check (CMP-LIC-022)
