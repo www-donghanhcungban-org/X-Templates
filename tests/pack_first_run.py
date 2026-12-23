@@ -55,8 +55,9 @@ def expected_page(pack: str, app: Path) -> list[bytes]:
 
 
 def environment(extra: dict[str, str] | None = None) -> dict[str, str]:
-    """Môi trường của người mới: không có DATABASE_URL hay PORT thừa kế."""
-    env = {key: value for key, value in os.environ.items() if key not in ("DATABASE_URL", "PORT")}
+    """Môi trường của người mới: không thừa kế biến cơ sở dữ liệu hay PORT."""
+    inherited = ("DATABASE_URL", "MIGRATION_DATABASE_URL", "PORT")
+    env = {key: value for key, value in os.environ.items() if key not in inherited}
     return {**env, "ASTRO_TELEMETRY_DISABLED": "1", **(extra or {})}
 
 

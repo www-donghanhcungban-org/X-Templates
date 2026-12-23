@@ -1,5 +1,6 @@
-// Mỗi file test: một cơ sở dữ liệu mới trên Postgres thật (DATABASE_URL trỏ tới cơ sở quản trị, vai trò có CREATEDB).
-// Không có DATABASE_URL → ném lỗi: test đỏ, không bỏ qua.
+// Mỗi file test: một cơ sở dữ liệu mới trên Postgres thật. Tài khoản quản trị (CREATEDB, CREATEROLE) lấy từ
+// MIGRATION_DATABASE_URL; chưa đặt biến đó thì lấy DATABASE_URL, như src/migrate.ts. Khi có cả hai, DATABASE_URL là tài
+// khoản của ứng dụng, có thể chưa được tạo, nên test không dùng tới. Thiếu cả hai → ném lỗi: test đỏ, không bỏ qua.
 // `owner` là tài khoản migration, chỉ dùng để dựng dữ liệu mẫu và soi lược đồ. `db` là tài khoản ứng dụng như khi chạy
 // thật; server và worker trong test luôn dùng `db`.
 import { randomBytes, randomUUID } from "node:crypto";
@@ -12,10 +13,10 @@ import { migrate } from "../src/migrate.ts";
 import { ensureAppLogin } from "../src/roles.ts";
 import { type AppOptions, createApp } from "../src/server.ts";
 
-export function adminUrl(): string {
-  const url = process.env.DATABASE_URL;
+export function adminUrl(env: NodeJS.ProcessEnv = process.env): string {
+  const url = env.MIGRATION_DATABASE_URL || env.DATABASE_URL;
   if (!url) {
-    throw new Error("cần DATABASE_URL tới Postgres thật cho test tích hợp");
+    throw new Error("cần MIGRATION_DATABASE_URL hoặc DATABASE_URL tới Postgres thật cho test tích hợp");
   }
   return url;
 }

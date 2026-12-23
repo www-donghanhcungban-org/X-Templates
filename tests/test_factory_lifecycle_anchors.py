@@ -85,6 +85,36 @@ class FactoryLifecycleAnchorsTest(unittest.TestCase):
         seed = (ROOT / "tests_e2e/repairs/seed.mjs").read_text(encoding="utf-8")
         self.assertIn("createDb(process.env.MIGRATION_DATABASE_URL)", seed)
 
+    def test_product_commits_run_the_commit_gate_inside_an_agent_session(self):
+        """Hook pre-commit của khung bỏ qua cổng khi có CLAUDECODE, nên bài chạy trong phiên agent từng xanh còn CI đỏ."""
+        hook = (ROOT / "framework/templates/git-hooks/pre-commit").read_text(encoding="utf-8")
+        self.assertIn("${CLAUDECODE:-}", hook)
+        output = Path(self.enterContext(tempfile.TemporaryDirectory())) / "report.json"
+        ambient = {
+            "PATH": "/bin",
+            "CLAUDECODE": "1",
+            "GIT_DIR": "/x",
+            "PGDATABASE": "x",
+            "PG_TOOLS_CONTAINER": "id",
+            "MIGRATION_DATABASE_URL": "postgres://other@db.example/x",
+            "DATABASE_URL": "postgres://postgres@127.0.0.1:5432/postgres",
+        }
+        with (
+            mock.patch.dict(factory_lifecycle.os.environ, ambient, clear=True),
+            mock.patch.object(sys, "argv", ["factory_lifecycle.py", "--output", str(output)]),
+            mock.patch.object(factory_lifecycle, "run"),
+            mock.patch.object(factory_lifecycle, "drop_database"),
+            mock.patch.object(factory_lifecycle, "pilot", return_value={}) as pilot,
+            mock.patch("builtins.print"),
+        ):
+            factory_lifecycle.main()
+        env = pilot.call_args.args[1]
+        self.assertNotIn("CLAUDECODE", env)
+        self.assertNotIn("GIT_DIR", env)
+        self.assertEqual((env["PATH"], env["PG_TOOLS_CONTAINER"]), ("/bin", "id"))
+        self.assertRegex(env["PGDATABASE"], "^xt_repair_")
+        self.assertEqual(urlsplit(env["MIGRATION_DATABASE_URL"]).hostname, "127.0.0.1")
+
     def test_sql_import_is_added_once_when_the_starter_lacks_it(self):
         app = self.scaffold()
         server = app / "src/server.ts"

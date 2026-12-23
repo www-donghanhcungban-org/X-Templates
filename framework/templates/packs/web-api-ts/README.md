@@ -32,9 +32,10 @@ Phiên bản pnpm và các gói npm nằm trong `starter/package.json` ở cây 
 | Worker | `src/worker.ts` | khoá ý định chống trùng, lease hết hạn → lấy lại, mỗi lần claim một `lease_token` (lần chạy cũ — kể cả cùng workerId — không hoàn tất/reset được lần chạy mới), crash giữa chừng → bản ghi `job_effects` đúng một lần (tác dụng phụ ra ngoài DB là at-least-once — handler phải lũy đẳng phía nhận), chết ở lần thử cuối → `failed` (không kẹt `running`), `reconcile` (`worker.test.ts`) |
 | Artifact | `scripts/build.ts` → `dist/app.tgz` + `.sha256` | cùng commit → cùng digest; `release_artifacts` của `xt.yaml` → hàng `artifacts` của `release-check` |
 
-Khi chạy cục bộ, đặt `DATABASE_URL=postgres://…/postgres` rồi chạy `pnpm test`. Tài khoản cần quyền
-`CREATE DATABASE` và `CREATE ROLE` vì mỗi file test dùng một cơ sở dữ liệu và một tài khoản ứng dụng riêng. Trên GitHub Actions, dự án mới tự cài Node và pnpm
-theo phiên bản đã ghim, cài phụ thuộc theo lockfile và dùng PostgreSQL 17. Nếu dự án chưa cấp `DATABASE_URL`,
+Khi chạy cục bộ, đặt `DATABASE_URL=postgres://…/postgres` rồi chạy `pnpm test`. Khi môi trường đã có
+`MIGRATION_DATABASE_URL`, bộ test dùng tài khoản đó và bỏ qua `DATABASE_URL`, vì lúc này `DATABASE_URL` là tài khoản của ứng dụng.
+Tài khoản mà bộ test dùng cần quyền `CREATE DATABASE` và `CREATE ROLE` vì mỗi file test dùng một cơ sở dữ liệu và một tài khoản ứng dụng riêng. Trên GitHub Actions, dự án mới tự cài Node và pnpm
+theo phiên bản đã ghim, cài phụ thuộc theo lockfile và dùng PostgreSQL 17. Nếu dự án chưa cấp biến nào trong hai biến đó,
 bộ test tạo container tạm trên loopback rồi xóa khi kết thúc, kể cả khi test đỏ.
 
 ## Sửa và thử trong lúc viết mã
@@ -263,7 +264,7 @@ nếu có proxy phía trước.
 1. Chép `src/audit.ts`, `src/login-limit.ts`, `src/roles.ts` và hai migration `0007_app_runtime`, `0008_login_attempts`. Dự án đã
    có migration riêng từ `0007` thì lấy hai số kế tiếp còn trống, đổi tên tệp và khoá đăng ký. Không sửa migration đã áp.
 2. Gộp `src/auth.ts`, `src/server.ts`, `src/db.ts`, `src/migrate.ts`, `src/notes-ui/app.js`, `contract/openapi.json`, `prototype/`,
-   `scripts/dev-check.ts`, `scripts/dev-db.ts`, `scripts/db-target.ts`, `tests_e2e/pack_preview.py`,
+   `scripts/dev-check.ts`, `scripts/dev-db.ts`, `scripts/db-target.ts`, `scripts/test-with-postgres.sh`, `tests_e2e/pack_preview.py`,
    `tests_e2e/pack_ui_matrix.py` và `test/`. `login` nay nhận thêm `LoginPolicy` cùng mã thiết bị và trả `outcome`
    thay cho `null`; `freshDatabase` trong test trả thêm `owner`.
 3. Tìm truy vấn chạy ngoài `withTenant` trong mã của dự án, ví dụ đăng ký tài khoản hay trang quản trị. Thêm migration cấp đúng

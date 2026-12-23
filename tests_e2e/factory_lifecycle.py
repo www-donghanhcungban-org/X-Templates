@@ -445,8 +445,14 @@ def main():
     ):
         raise ValueError("Set DATABASE_URL to a local, disposable PostgreSQL server")
     name = "xt_repair_" + secrets.token_hex(8)
+    # CLAUDECODE makes the generated pre-commit hook skip the commit gate, so a run inside an agent session would pass
+    # without the product tests that CI runs on every commit.
     env = dict(
-        {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "PG")) or k == "PG_TOOLS_CONTAINER"},
+        {
+            k: v
+            for k, v in os.environ.items()
+            if k == "PG_TOOLS_CONTAINER" or not (k == "CLAUDECODE" or k.startswith(("GIT_", "PG")))
+        },
         PYTHONDONTWRITEBYTECODE="1",
         REPAIR_STARTED=datetime.now(timezone.utc).isoformat(),
         GIT_AUTHOR_NAME="Repair pilot fixture",

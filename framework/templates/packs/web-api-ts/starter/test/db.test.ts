@@ -26,6 +26,24 @@ describe("timeoutsFromEnv", () => {
   });
 });
 
+describe("tài khoản quản trị của bộ test", () => {
+  const owner = "postgres://quan-tri@h/app";
+  const app = "postgres://ung-dung@h/app";
+
+  it("MIGRATION_DATABASE_URL thắng DATABASE_URL, thiếu hoặc rỗng thì dùng DATABASE_URL", () => {
+    expect(adminUrl({ MIGRATION_DATABASE_URL: owner, DATABASE_URL: app })).toBe(owner);
+    expect(adminUrl({ MIGRATION_DATABASE_URL: owner })).toBe(owner);
+    expect(adminUrl({ DATABASE_URL: app })).toBe(app);
+    expect(adminUrl({ MIGRATION_DATABASE_URL: "", DATABASE_URL: app })).toBe(app);
+  });
+
+  it("thiếu cả hai biến thì ném lỗi nêu tên biến", () => {
+    for (const env of [{}, { MIGRATION_DATABASE_URL: "", DATABASE_URL: "" }]) {
+      expect(() => adminUrl(env)).toThrow(/MIGRATION_DATABASE_URL hoặc DATABASE_URL/);
+    }
+  });
+});
+
 describe("kết nối ứng dụng có giới hạn thời gian", () => {
   // Máy chủ TCP nhận kết nối nhưng không bao giờ trả lời — giống DB treo.
   let silent: Server;
