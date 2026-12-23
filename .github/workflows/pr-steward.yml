@@ -42,7 +42,8 @@ on:
   check_suite:
     types: [completed]
   workflow_run: # zizmor: ignore[dangerous-triggers] — chỉ checkout nhánh mặc định, không chạy code PR, không tải artifact của run kích nó
-    workflows: [CI, Secret scan, Dependency audit, pack-web-api, CodeQL, pr-title, Mutation guard, pack-first-run]
+    workflows:
+      [CI, Secret scan, Dependency audit, pack-web-api, CodeQL, pr-title, Mutation guard, pack-first-run]
     types: [completed]
   workflow_dispatch:
     inputs:
