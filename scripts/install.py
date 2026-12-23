@@ -1424,6 +1424,7 @@ MANIFEST_PATH_LISTS = (
     "source",
     "codex_files",
     "codex_models",
+    "skill_listing",
 )  # Giữ thông tin cài ngoài `files` qua các bước ghi lại manifest.
 
 
@@ -3373,7 +3374,11 @@ def install(
         record_manifest_paths(target, "source", {"verified": False})
     version = install_framework(xt_dir, label, source.get("repo"))
     if not no_harness:
+        import xt_skill_listing  # bảng skill theo hồ sơ (T-5840); `distribution()` ở trên đã đặt sys.path
+
+        before = xt_skill_listing.snapshot(sys.modules[__name__], target)
         install_harness(target, force_harness)
+        xt_skill_listing.after_harness(sys.modules[__name__], target, before, pack)
     git_hooks_step(target, no_harness, no_git_hooks)
     install_adapters(target, adapters or [])
     install_codex_harness(target, adapters or [], mirrors)
