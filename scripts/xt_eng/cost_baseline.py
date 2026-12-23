@@ -1526,18 +1526,28 @@ def render_observed(rep: Doc) -> str:
     lines = [
         OBS_HEAD,
         "",
-        f"> Máy sinh bằng `{OBS_CMD} --project <tên>=<checkout> --transcripts <tên>=<thư mục> --until <UTC> --ref <nhánh>"
-        " --into docs/ops/COST-BASELINE.md`; không sửa tay (`check` đối chiếu bảng với khối số đo).",
+        (
+            f"> Máy sinh bằng `{OBS_CMD} --project <tên>=<checkout> --transcripts <tên>=<thư mục> --until <UTC> --ref <nhánh>"
+            " --into docs/ops/COST-BASELINE.md`; không sửa tay (`check` đối chiếu bảng với khối số đo)."
+        ),
         "",
-        "**Đây là quan sát, không phải nhân quả.** Ngữ cảnh dài đi kèm việc khó hơn, model khác và phiên dài hơn, nên không suy ra"
-        " được rằng cắt ngữ cảnh sẽ giảm bấy nhiêu tiền. Số giữa các dự án cũng không so được: cỡ task và cách ghi PLAN khác nhau.",
+        (
+            "**Đây là quan sát, không phải nhân quả.** Ngữ cảnh dài đi kèm việc khó hơn, model khác và phiên dài hơn, nên không suy ra"
+            " được rằng cắt ngữ cảnh sẽ giảm bấy nhiêu tiền. Số giữa các dự án cũng không so được: cỡ task và cách ghi PLAN khác nhau."
+        ),
         "",
-        f"- Mốc cắt: trước `{rep['until']}`. Lịch sử task đọc ở `{rep['ref']}`. Giá `estimated` theo bảng `as_of`"
-        f" `{rep['prices']['as_of']}`, không phải tiền đã trả.",
-        "- Dải tính theo prompt của **một** tin nhắn: input không cache, đọc cache và ghi cache. Token ra không tính vào dải nhưng"
-        " có trong USD.",
-        "- USD mỗi task = tổng USD của mọi tin nhắn trong cửa sổ có dữ liệu, chia cho số task lần đầu đánh `[x]` trong cửa sổ đó,"
-        " như §1. Tin nhắn của model ngoài bảng giá đếm là chưa định giá, không tính 0, nên USD là cận dưới.",
+        (
+            f"- Mốc cắt: trước `{rep['until']}`. Lịch sử task đọc ở `{rep['ref']}`. Giá `estimated` theo bảng `as_of`"
+            f" `{rep['prices']['as_of']}`, không phải tiền đã trả."
+        ),
+        (
+            "- Dải tính theo prompt của **một** tin nhắn: input không cache, đọc cache và ghi cache. Token ra không tính vào dải nhưng"
+            " có trong USD."
+        ),
+        (
+            "- USD mỗi task = tổng USD của mọi tin nhắn trong cửa sổ có dữ liệu, chia cho số task lần đầu đánh `[x]` trong cửa sổ đó,"
+            " như §1. Tin nhắn của model ngoài bảng giá đếm là chưa định giá, không tính 0, nên USD là cận dưới."
+        ),
         "- Mẫu số của mọi cột USD/tin là số tin nhắn định giá được trong dải. `—` là chưa đo, lý do ghi ở khối số đo.",
         "- Chỉ thấy transcript còn trên máy này; việc làm ở máy khác hay phiên cloud không có mặt.",
         "",
@@ -1587,6 +1597,7 @@ def key_path(raw: str) -> tuple[str, Path]:
 def cmd_observe(args: argparse.Namespace, prices: ci.Prices, runner: bl.Runner) -> int:
     until = ci.utc(args.until)
     known = {key for key, _ in args.project}
+    text = ""
     errs = [] if until else ["--until phải là thời điểm ISO 8601 có múi giờ UTC"]
     errs += [f"--transcripts {key}: không có --project cùng tên" for key, _ in args.transcripts if key not in known]
     if until and not errs:

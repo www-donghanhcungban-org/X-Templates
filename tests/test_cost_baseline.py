@@ -904,7 +904,7 @@ class ObserveTest(unittest.TestCase):
     def test_check_command_covers_section(self) -> None:
         saved = ROOT / "docs" / "ops" / "COST-BASELINE.md"
         text = saved.read_text(encoding="utf-8")
-        self.assertTrue(cb.OBS_HEAD in text)
+        self.assertIn(cb.OBS_HEAD, text)
         copy = self.tmp / "copy.md"
         copy.write_text(text + "thêm tay\n", encoding="utf-8")
         with contextlib.redirect_stderr(io.StringIO()) as err:

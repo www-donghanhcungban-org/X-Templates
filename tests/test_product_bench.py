@@ -201,9 +201,9 @@ class RunTest(Base):
         self.assertEqual(self.run_bench(runs=2)[0], 0)
         a, b = self.work / "P-01A-001" / "P-01" / "a", self.work / "P-01B-002" / "P-01" / "b"
         seen_a, seen_b = (json.loads((d / "seen.json").read_text(encoding="utf-8")) for d in (a, b))
-        self.assertTrue({"brief.md", "sample-data.json", "lib"} <= set(seen_a) & set(seen_b))
+        self.assertLessEqual({"brief.md", "sample-data.json", "lib"}, set(seen_a) & set(seen_b))
         self.assertEqual({"reference", "QUY-TRINH.md"} & set(seen_a), set())
-        self.assertTrue({"reference", "QUY-TRINH.md"} <= set(seen_b))
+        self.assertLessEqual({"reference", "QUY-TRINH.md"}, set(seen_b))
         env = json.loads((a / "env.json").read_text(encoding="utf-8"))
         self.assertEqual(env, {"XT_BENCH_RUN": "P-01A-001", "XT_BENCH_ARM": "A", "XT_BENCH_RUN_CAP_USD": "2.0"})
         self.assertIn("nhật ký riêng", (self.work / "P-01A-001" / "agent.log").read_text(encoding="utf-8"))
