@@ -269,6 +269,35 @@ class RunTurnTest(unittest.TestCase):
         rows = xt_denials.read(self.tmp)
         self.assertEqual([(r["tool"], r["session"]) for r in rows], [("Bash", xt_denials._run_tag())])
 
+    def turn(self, hooked: int, denials: int = 1) -> dict:
+        """Một lượt mà hook `PermissionDenied` ghi `hooked` lần rồi stream báo `denials` lần cùng một lời gọi."""
+        call = {"tool_name": "Bash", "tool_input": {"command": "rm -rf /x"}}
+        done = json.dumps({"type": "result", "result": "", "permission_denials": [call] * denials})
+
+        def agent(*_a: object, **_k: object) -> subprocess.CompletedProcess[str]:
+            for _ in range(hooked):
+                xt_denials.record(xt, self.tmp, json.dumps(payload("S1", **call)))
+            return subprocess.CompletedProcess([], 0, done, "")
+
+        with unittest.mock.patch.object(xt_denials.subprocess, "run", side_effect=agent):
+            xt_denials.run_turn(xt, ["claude"], self.tmp, None)
+        return xt_denials.summary(self.tmp)
+
+    def test_denial_written_by_the_hook_is_not_counted_twice(self) -> None:
+        got = self.turn(hooked=1)
+        self.assertEqual((got["total"], got["labels"], got["session"]), (1, {"Destructive Actions": 1}, "S1"))
+        self.assertIn("từ chối 1 lần", xt_denials.stall_note(self.tmp))  # dòng của lượt vẫn giải thích lý do dừng
+
+    def test_each_hook_row_covers_at_most_one_stream_denial(self) -> None:
+        self.assertEqual(self.turn(hooked=1, denials=2)["total"], 2)
+
+    def test_stream_only_denial_and_older_rows_still_count(self) -> None:
+        with unittest.mock.patch.object(xt, "now_iso", return_value="2000-01-01T00:00:00+00:00"):
+            call = {"tool_name": "Bash", "tool_input": {"command": "rm -rf /x"}}
+            xt_denials.record(xt, self.tmp, json.dumps(payload("S0", **call)))
+        self.assertEqual(self.turn(hooked=0)["total"], 2)
+        self.assertEqual(self.turn(hooked=0)["total"], 3)  # dòng stream của lượt trước không che lượt sau
+
     def test_timeout_keeps_partial_denials_then_reraises(self) -> None:
         for partial, want in ((self.stream.encode(), 1), (self.stream, 1), (None, 0), (b"\xff[", 0)):
             ledger = self.tmp / ".autopilot" / xt_denials.FILE
