@@ -3374,3 +3374,10 @@
 - Chọn: Đổi một lần sang định dạng 2: ghi phiên bản khung, include_may, kiểu tệp, compose_id; backlog chia theo mức gốc; dòng mục giữ nguyên; ghép làm mất trạng thái thì dừng tới khi có --accept-drop
 - Lý do (tiêu chí chất lượng cuối): Ít nhất sáu đường mất trạng thái mà vẫn thoát 0. Giữ nguyên dòng mục để công cụ bản cũ còn đọc được khi lùi phiên bản. JSON riêng tạo nguồn sự thật thứ hai
 - Đường lùi: Tệp định dạng 2 vẫn đọc được bằng công cụ cũ; revert T-5806, T-5807
+
+### D-945 · 2026-12-23T07:09:59+00:00 · Trong files: của task, đoạn [tên] của route là tên thư mục hay glob
+
+- Phương án: (1) Tên thư mục nguyên chữ: src/[id] chỉ nhận src/[id] · (2) Glob: src/[id] nhận cả src/i, src/d
+- Chọn: Tên thư mục nguyên chữ: src/[id] chỉ nhận src/[id]
+- Lý do (tiêu chí chất lượng cuối): Phạm vi ghi của task phải chặt; route động của Next/Astro dùng đúng cú pháp này, còn lớp ký tự glob trong files: chưa ai dùng
+- Đường lùi: revert commit phạm vi [tên] ở #1414; task cần glob lớp ký tự thì liệt kê từng đường
