@@ -607,6 +607,36 @@ def close_withdrawn(action: str, base: Path, git: Path, temp: Path) -> int | Non
     return 0
 
 
+CHANNEL_WORKFLOW = ".github/workflows/xt-upgrade.yml"
+CHANNEL_OFF = (
+    "kênh tự nâng bản đang tắt: repo chưa có secret XT_STEWARD_TOKEN, lượt chạy xt-upgrade chỉ báo ở job summary, "
+    "không mở PR. Bật: `gh secret set XT_STEWARD_TOKEN` (token có Contents, Pull requests và Workflows: write). Nâng tay: "
+    "`gh auth setup-git && python3 .xtemplates/scripts/xt.py upgrade open-pr`"
+)
+
+
+def channel_findings(core: Any, base: Path) -> list[Any]:
+    """`doctor` (R-72): dự án có workflow nâng bản mà chưa có secret → nói kênh đang tắt. Không đọc được danh sách (không
+    có `gh`, thiếu quyền, origin không ở GitHub) thì im lặng: chưa biết thì không kết luận."""
+    if not (base / CHANNEL_WORKFLOW).is_file():
+        return []
+    try:
+        origin = repo_slug(command(base, "git", "remote", "get-url", "origin").stdout.strip())
+        names = _secret_names(core, f"repos/{origin}/actions/secrets")
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, core.PrInputError):
+        return []
+    try:  # repo cá nhân không có secret cấp tổ chức: lỗi ở đây không xoá kết luận của danh sách repo
+        names |= _secret_names(core, f"repos/{origin}/actions/organization-secrets")
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, core.PrInputError):
+        pass
+    return [] if "XT_STEWARD_TOKEN" in names else [core.Finding("upgrade-channel", "warn", CHANNEL_OFF)]
+
+
+def _secret_names(core: Any, path: str) -> set[str]:
+    pages = core._gh_api(f"{path}?per_page=100", True, core.VERSION_CHECK_TIMEOUT, "github.com")
+    return {str(item["name"]) for page in pages for item in page["secrets"]}
+
+
 def upgrade(core: Any, action: str, base: Path, temp: Path) -> int:
     manifest = read_manifest(base)
     repo = framework_repo(manifest)
