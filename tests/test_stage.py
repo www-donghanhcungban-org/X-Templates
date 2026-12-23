@@ -7,6 +7,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import stat
 import unicodedata
 import subprocess
@@ -644,6 +645,32 @@ class StageCliTest(TmpRepoCase):
         self.assertIn("lịch sử git", err)
         self.assertEqual(xt._release_stage(self.repo)["result"], "FAIL")
 
+    def test_shallow_clone_does_not_hide_a_removed_ledger(self):
+        """AUD-CODE-028: sổ đã xoá trong lịch sử; clone `--depth 1` không thấy lịch sử đó. Phát hành phải dừng; PLAN có
+        khai giai đoạn bị chặn, PLAN không khai vẫn chạy; tải đủ lịch sử thì thấy sổ đã mất."""
+        self.stage("init")
+        self.commit("sổ")
+        self.git("rm", "-q", xt.STAGE_LEDGER)
+        self.git("commit", "-q", "-m", "xoá sổ")
+        near = self.repo.parent / f"{self.repo.name}-nong"
+        self.addCleanup(shutil.rmtree, near, True)
+        clone = ["git", "clone", "-q", "--depth", "1", self.repo.as_uri(), str(near)]
+        subprocess.run(clone, check=True, capture_output=True)
+        row = xt._release_stage(near)
+        self.assertEqual(row["result"], "FAIL")
+        self.assertIn("--unshallow", row["evidence"])
+        staged, plain = near / "PLAN-a.md", near / "PLAN-b.md"
+        staged.write_text("# PLAN\n\nGiai đoạn sản phẩm: 1 (C-001)\n", encoding="utf-8")
+        plain.write_text("# PLAN\n", encoding="utf-8")
+        self.assertIn("--unshallow", xt.stage_plan_problem(near, staged.name))
+        for name in (plain.name, "khong-co.md"):
+            self.assertEqual(xt.stage_plan_problem(near, name), "")
+        subprocess.run(["git", "-C", str(near), "fetch", "-q", "--unshallow"], check=True, capture_output=True)
+        self.assertIn("vắng nhưng có trong lịch sử git", xt.stage_plan_problem(near, plain.name))
+
+    def test_full_history_without_ledger_stays_not_applicable(self):
+        self.assertEqual(xt._release_stage(self.repo)["result"], "N/A")
+
     def test_no_commit_and_approver_fallback(self):
         self.stage("init")
         with unittest.mock.patch.object(xt, "_git_head", return_value=None):
@@ -1041,6 +1068,16 @@ class StageLockTest(TmpRepoCase):
     def test_git_unavailable_means_never_seen(self):
         with unittest.mock.patch.object(xt, "_git", side_effect=OSError("không có git")):
             self.assertEqual(xt._stage_git_seen(self.repo), "")
+
+    def test_git_failure_is_unknown_not_never_seen(self):
+        """AUD-CODE-028: git hết giờ hay lỗi trong repo thật → StageError; thư mục không phải repo → chưa từng có."""
+        for code in (124, 128):
+            broken = subprocess.CompletedProcess([], code, "", "hỏng")
+            with self.subTest(code=code), unittest.mock.patch.object(xt, "_git", return_value=broken):
+                with self.assertRaisesRegex(xt.StageError, "không xác minh được lịch sử"):
+                    xt.read_stage(self.repo)
+                with unittest.mock.patch.object(Path, "exists", return_value=False):
+                    self.assertEqual(xt._stage_git_seen(self.repo), "")
 
     def test_ledger_not_in_tree_fingerprint(self):
         self.plan()

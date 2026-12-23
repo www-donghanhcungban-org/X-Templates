@@ -55,13 +55,13 @@ Lệnh:
                                 mục nào ≠ 0 — `lint` của xt.yaml dùng (T-1714).
   audit plan [--blueprint F] [--status F] [--json]
                                 Dò stack → nhóm audit áp dụng/rút gọn/N/A, công cụ có/thiếu, bằng chứng blueprint cũ, nhóm cần quét lại.
-  audit check STATUS [--strict] Kiểm sổ docs/ops/AUDIT-STATUS.md; --strict = Definition of Complete (0 🔴/🟠 mở, mọi nhóm đã quét).
+  audit check STATUS [--strict] [--today D] Kiểm sổ docs/ops/AUDIT-STATUS.md; --strict = Definition of Complete (0 🔴/🟠 mở, mọi nhóm đã quét).
   feedback add --kind K --id ID --symptom S --fix F [--repro R] [--suggest X]  Ghi lỗi và cách sửa vào FB-NNN.md.
   feedback collect [--blueprint F]  Gom MUST bị miễn và lý do autopilot bị chặn thành FB-NNN (không trùng).
   feedback list [DIR] [--json]  Liệt kê phản hồi.
   feedback aggregate --from DỰ_ÁN=GỐC_REPO|THƯ_MỤC ... [--json]  Gộp phản hồi theo (loại, ID), đánh dấu đủ ngưỡng sửa.
   feedback enforce [check|run|revert] [--report F] [--only ENF-NNN] [--json]  Kiểm báo cáo lỗi lịch sử đã sửa; chạy regression/gỡ sửa.
-  registry [--file F] [--json] [--today D] [--strict]  Kiểm phiên bản và hạn ngoại lệ ở docs/ops/registry.json.
+  registry [--file F] [--json] [--today D] [--strict] [--usage]  Phiên bản, mức dùng, hạn ngoại lệ ở docs/ops/registry.json.
   release-sign --note TEXT [--file F]  Agent ký §5 GO-NO-GO khi được cấu hình và đã qua cổng (ADR-0074).
   deploy status [--env E] [--json]  Đọc sổ triển khai (ADR-0077).
   merge-check [--pr PR] [--pr-json F] [--json]
@@ -4937,13 +4937,26 @@ def _audit_na_errors(tables: Dict[str, List[Dict[str, str]]], strict: bool, root
     ]
 
 
+FINDING_ROW_RE = re.compile(r"\|\s*(AUD-[A-Z0-9-]+)\s*\|\s*(?:🔴|🟠|🟢)\s*\|")
+
+
+def _audit_unread_errors(text: str, tables: Dict[str, List[Dict[str, str]]]) -> List[str]:
+    """Hàng phát hiện nằm ngoài bảng `## Phát hiện` thì mọi máy đọc sổ đều bỏ qua im lặng (AUD-HAR-449)."""
+    read = {r.get("ID") for r in tables.get("Phát hiện", [])}
+    lost = [m[1] for ln in _md_unfenced(text) if (m := FINDING_ROW_RE.match(ln)) and m[1] not in read]
+    msg = f"{len(lost)} hàng phát hiện nằm ngoài bảng `## Phát hiện` nên không được kiểm: {', '.join(lost[:10])}"
+    return [msg] if lost else []
+
+
 def _audit_archive_rows(status: Path, errors: List[str], counts: Dict[str, int]) -> List[Dict[str, str]]:
     """Dòng sổ lưu trữ (T-3651) để kiểm chung với sổ (ID duy nhất XUYÊN hai file, đếm cả hai); lưu trữ phải có bảng
     `## Phát hiện` và chỉ nhận dòng `đã sửa` — lỗi ghi vào `errors`. Không có lưu trữ → [] và không đếm."""
     archive = audit_archive(status)
     if not archive.is_file():
         return []
-    tables = audit_tables(archive.read_text(encoding="utf-8"))
+    text = archive.read_text(encoding="utf-8")
+    tables = audit_tables(text)
+    errors += [f"{archive.name}: {e}" for e in _audit_unread_errors(text, tables)]
     if "Phát hiện" not in tables:
         errors.append(f"{archive.name}: thiếu bảng `## Phát hiện`")
     rows = tables.get("Phát hiện", [])
@@ -4963,7 +4976,8 @@ def audit_check(
     """Kiểm sổ AUDIT-STATUS.md theo templates/AUDIT-STATUS.md, kèm sổ lưu trữ cạnh nó (T-3651). Trả (lỗi, đếm). Ném
     OSError/ValueError khi không đọc được."""
     today = today or _dt.date.today()
-    tables = audit_tables(status.read_text(encoding="utf-8"))
+    text = status.read_text(encoding="utf-8")
+    tables = audit_tables(text)
     # Gốc = gốc repo chứa sổ (AUD-HAR-078: sổ ở docs/ops/ thì `git ls-files` trong docs/ops không thấy UI/CSDL).
     root = status.resolve().parent
     top = _git(root, "rev-parse", "--show-toplevel")
@@ -4972,6 +4986,7 @@ def audit_check(
         root = Path(top.stdout.strip())
     counts: Dict[str, int] = {}
     errors = [f"thiếu bảng `## {name}`" for name in ("Nhóm", "Phát hiện") if name not in tables]
+    errors += _audit_unread_errors(text, tables)
     errors += _audit_group_errors(tables, strict, root, in_git, counts, progress_base_ref(root) if in_git else None)
     errors += _audit_na_errors(tables, strict, root)
     archived = _audit_archive_rows(status, errors, counts)
@@ -6320,7 +6335,7 @@ def doctor_findings(base: Path, fw: Path, deep: bool = True, offline: bool = Fal
     out += _doctor_state(base) + _doctor_legacy(base) + _doctor_git(base) + _doctor_merge(base) + _doctor_memory(base)
     out += _doctor_orchestration(base) + _doctor_sandbox(base)
     out += _doctor_perm(base) + _doctor_perm(base, "xt_session")
-    for mod in ("xt_merge_actor", "xt_automode"):  # ADR-0130, D-723; thiếu → bỏ qua như `_denials()` (AUD-HAR-736)
+    for mod in ("xt_merge_actor", "xt_automode", "xt_pack_support"):  # ADR-0130, D-723; thiếu → bỏ qua (AUD-HAR-736)
         out += getattr(_sibling_imports(mod), "doctor", lambda *_: [])(sys.modules[__name__], base)
     if deep:
         out += _doctor_framework(fw) + _doctor_progress(base) + _doctor_github_text(base)
@@ -12624,13 +12639,20 @@ def cmd_audit(args: argparse.Namespace) -> int:
 
 def _audit_check_cmd(args: argparse.Namespace) -> int:
     """`audit check FILE [--strict]`: lỗi sổ → exit 1; thiếu file / không phải UTF-8 → exit 2, báo gọn, không traceback."""
+    _sibling_imports()
+    import xt_audit_due  # `--today` chỉ ở `audit check`, không ở `release-check`: cổng không lùi ngày được
+
+    if (today := xt_audit_due.parse_today(args.today)) is None:
+        return 2
     try:
-        errors, counts = audit_check(Path(args.file), strict=args.strict)
+        errors, counts = audit_check(Path(args.file), strict=args.strict, today=today)
     except (OSError, ValueError) as exc:
         print(f"✗ {args.file}: không đọc được sổ: {exc}", file=sys.stderr)
         return 2
     for e in errors:
         print(f"✗ {args.file}: {e}")
+    for w in xt_audit_due.warnings(audit_findings(Path(args.file)), today):
+        print(f"⚠ {args.file}: {w}")
     summary = " · ".join(f"{k} {v}" for k, v in sorted(counts.items())) or "trống"
     print(("✗" if errors else "✓") + f" {args.file}: {summary}" + (" (--strict)" if args.strict else ""))
     return 1 if errors else 0
@@ -13327,6 +13349,11 @@ def _reg_dups(values: Iterable[Any]) -> List[str]:
     return sorted(v for v, n in Counter(v for v in values if isinstance(v, str)).items() if n > 1)
 
 
+def _xru(name: str, *args: Any) -> Any:
+    """`xt_registry_usage.<name>(core, *args)`: mức dùng thật của sổ đăng ký (T-5797), xt.py chỉ giữ móc."""
+    return getattr(_sibling_imports("xt_registry_usage"), name)(sys.modules[__name__], *args)
+
+
 def registry_errors(data: Any) -> List[str]:
     """Lỗi schema 1 của registry (rỗng = hợp lệ): gốc `{schema: 1, products: [...]}`, mỗi sản phẩm đủ khoá, repo không trùng."""
     schema = data.get("schema") if isinstance(data, dict) else None
@@ -13335,7 +13362,8 @@ def registry_errors(data: Any) -> List[str]:
     products = data.get("products")
     if not isinstance(products, list):
         return ["products: phải là mảng"]
-    errs = [f"khoá lạ ở gốc {k!r}" for k in data if k not in ("schema", "products")]
+    extra, products = _xru("split_extensions", data, products)
+    errs = [f"khoá lạ ở gốc {k!r}" for k in data if k not in ("schema", "products", "max_behind")] + list(extra)
     errs += [m for i, p in enumerate(products) for m in _reg_product_errors(p, f"products[{i}]")]
     return errs + [f"repo trùng {r!r}" for r in _reg_dups(p.get("repo") for p in products if isinstance(p, dict))]
 
@@ -13432,8 +13460,7 @@ def cmd_registry(args: argparse.Namespace) -> int:
             print(f"✗ {e}", file=sys.stderr)
         return 2
     out = registry_report(data, args.framework, today)
-    print(json.dumps(out, ensure_ascii=False) if args.json else _registry_text(out, args.file))
-    return 1 if args.strict and (out["drift"] or out["expired"]) else 0
+    return int(_xru("finish", args, data, out, today))
 
 
 def github_origin_slug(origin: str) -> str:
@@ -13721,12 +13748,22 @@ def read_stage(base: Path) -> Optional[Dict[str, Any]]:
 
 
 def _stage_git_seen(base: Path) -> str:
-    """`<commit rút gọn> <ref>` gần nhất trên mọi ref có chạm sổ; '' khi chưa bao giờ có, không phải repo git hay không chạy được git."""
+    """`<commit rút gọn> <ref>` gần nhất trên mọi ref có chạm sổ; '' khi chưa bao giờ có, không phải repo git hay không có
+    git. Git lỗi hoặc hết giờ trong repo thật → StageError: "không biết" khác "chưa từng có" (AUD-CODE-028)."""
     try:
         r = _git(base, "log", "--all", "--source", "-1", "--format=%h %S", "--", STAGE_LEDGER)
     except OSError:
         return ""
-    return r.stdout.strip() if r.returncode == 0 else ""
+    if r.returncode == 0 or not any((d / ".git").exists() for d in (base, *base.parents)):
+        return r.stdout.strip()
+    raise StageError(f"không xác minh được lịch sử của {STAGE_LEDGER} (git exit {r.returncode}) — sửa git rồi chạy lại")
+
+
+def _stage_history_cut(base: Path) -> str:
+    """Clone nông mà sổ vắng: không biết sổ từng có hay không → lý do; '' khi thấy đủ lịch sử (AUD-CODE-028)."""
+    if _git(base, "rev-parse", "--is-shallow-repository").stdout.strip() != "true":
+        return ""
+    return f"clone nông (shallow) không cho biết {STAGE_LEDGER} từng có hay không — chạy `git fetch --unshallow` rồi thử lại"
 
 
 def update_stage(base: Path, fn: Callable[[Optional[Dict[str, Any]]], Dict[str, Any]]) -> Dict[str, Any]:
@@ -13792,7 +13829,9 @@ def stage_plan_problem(base: Path, plan: str) -> str:
         led = read_stage(base)
     except StageError as exc:
         return str(exc)
-    if led is None:
+    if led is None:  # clone nông chỉ chặn PLAN có khai giai đoạn: dự án không dùng giai đoạn không bị khoá oan
+        with contextlib.suppress(OSError, UnicodeDecodeError):
+            return _stage_history_cut(base) if plan_stage((base / plan).read_text(encoding="utf-8")) else ""
         return ""
     try:
         got = plan_stage((base / plan).read_text(encoding="utf-8"))
@@ -14199,6 +14238,8 @@ def _release_stage(base: Path) -> Dict[str, str]:
         led = read_stage(base)
     except StageError as exc:
         return _release_row("stage", "FAIL", str(exc))
+    if led is None and (cut := _stage_history_cut(base)):
+        return _release_row("stage", "FAIL", cut)
     if led is None:
         return _release_row("stage", "N/A", f"không dùng giai đoạn sản phẩm ({STAGE_LEDGER} vắng)", "SHOULD")
     where = f"{led['cycle']} giai đoạn {led['stage']} ({STAGE_NAMES[led['stage']]}, {led['status']})"
@@ -17067,7 +17108,8 @@ def release_sign(base: Path, file: str, note: str, rc: Dict[str, Any]) -> str:
             f"chỉ người ký: `{RELEASE_SIGNOFF_KEY}: agent` chưa có ở cả xt.yaml cây làm việc lẫn nhánh chính (ADR-0074)"
         )
     if rc["fails"]:
-        raise ReleaseSignError(f"release-check NO-GO (FAIL {', '.join(rc['fails'])}) — agent không ký")
+        why = "".join(f"; {r['id']}: {r['evidence']}" for r in rc.get("rows", []) if r["id"] in rc["fails"])
+        raise ReleaseSignError(f"release-check NO-GO (FAIL {', '.join(rc['fails'])}) — agent không ký{why}")
     if rc["promotion"]["state"] == "rejected":
         raise ReleaseSignError(
             "người đã từ chối (NO-GO): " + "; ".join(rc["promotion"]["reasons"]) + " — agent không ký đè lời từ chối"
@@ -23105,7 +23147,8 @@ def build_parser() -> argparse.ArgumentParser:
     prg.add_argument("--file", default=REGISTRY_FILE, help=f"registry JSON schema 1 (mặc định {REGISTRY_FILE})")
     prg.add_argument("--json", action="store_true", help="in JSON {schema, version, products, drift, expired}")
     prg.add_argument("--today", default="", help="ngày so hạn ngoại lệ (YYYY-MM-DD; mặc định hôm nay)")
-    prg.add_argument("--strict", action="store_true", help="exit 1 khi còn sản phẩm lệch hoặc ngoại lệ hết hạn")
+    prg.add_argument("--strict", action="store_true", help="exit 1: lệch quá `max_behind` hoặc ngoại lệ hết hạn")
+    prg.add_argument("--usage", action="store_true", help="bảng mức dùng: blueprint/harness, bản và ngày tụt, MUST")
     prg.set_defaults(fn=cmd_registry)
     pull = prg.add_subparsers(dest="registry_cmd").add_parser(
         "pull", help="đồng bộ registry từ sổ triển khai của các clone cục bộ"
@@ -23411,6 +23454,7 @@ def build_parser() -> argparse.ArgumentParser:
     achk = asub.add_parser("check")
     achk.add_argument("file", help="docs/ops/AUDIT-STATUS.md")
     achk.add_argument("--strict", action="store_true", help="Definition of Complete: 0 🔴/🟠 mở, mọi nhóm đã quét/N/A")
+    achk.add_argument("--today", help="YYYY-MM-DD: xét hạn `chấp nhận` và cảnh báo theo ngày này")
     pau.set_defaults(fn=cmd_audit)
     pfb = sub.add_parser("feedback", help="phản hồi lỗi/cách khắc phục từ dự án đích về khung (ADR-0010)")
     fsub = pfb.add_subparsers(dest="fb_cmd", required=True)

@@ -3,7 +3,7 @@
   "id": "web-api-ts",
   "title": "Web/API nghiệp vụ nhiều tenant — Node 24 + TypeScript + Postgres (RLS)",
   "owner": "chủ dự án",
-  "support_until": "2027-01-21",
+  "support_until": "2027-06-30",
   "compat": {
     "node": ">=24.11.0 <25",
     "pnpm": "12.16.1",

@@ -1031,11 +1031,13 @@ def install_framework(xt_dir: Path, label: str | None, repo: object = None) -> s
         "xt_review_claim.py",
         "xt_rethink.py",
         "xt_tiers.py",
+        "xt_registry_usage.py",
         "xt_slice.py",
         "xt_worker.py",
         "xt_compact.py",
         "xt_denials.py",
         "xt_automode.py",
+        "xt_pack_support.py",
         "xt_perm.py",
         "xt_session.py",
         "xt_tmpclean.py",
@@ -1051,6 +1053,7 @@ def install_framework(xt_dir: Path, label: str | None, repo: object = None) -> s
         "xt_progress.py",
         "xt_mutate.py",
         "xt_diagnostics.py",
+        "xt_audit_due.py",
     )
     # Script shell CHỦ chạy (không phải mô-đun Python nên không vào `.pyz`; SPEC-perm-check §3.3).
     owner_scripts = ("xt-perm-setup.sh",)

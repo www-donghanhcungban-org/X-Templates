@@ -160,6 +160,8 @@ class ReleaseSignTest(SignoffRepo):
         self.refused("chỉ người ký")
         self.set_key("agent")
         self.refused("release-check NO-GO (FAIL tree, audit)", result=rc(fails=("tree", "audit")))
+        rows = [{"id": "tree", "evidence": "cây bẩn"}, {"id": "phase", "evidence": "đạt"}]
+        self.refused("(FAIL tree) — agent không ký; tree: cây bẩn", result={**rc(fails=("tree",)), "rows": rows})
         self.refused("còn việc người ngoài chữ ký: prod_switch", result=rc(human=("go_no_go", "prod_switch")))
         self.refused("`--note` rỗng", note=" | \n ")
         self.refused("chữ ký gắn ứng viên khác", result=rc(subject={**SUBJECT, "content": "d" * 64}))

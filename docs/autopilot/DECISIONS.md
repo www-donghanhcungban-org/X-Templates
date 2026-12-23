@@ -3325,3 +3325,10 @@
 - Chọn: Hạn thật trước (nợ 2027-01, phát hành chờ CI, luật đã đổi), rồi blueprint và lần chạy đầu, bằng chứng, an toàn, tốc độ; mỗi lát một PR
 - Lý do (tiêu chí chất lượng cuối): Chủ repo yêu cầu 2026-12-23 sửa CI rồi thực thi hoàn thiện kế hoạch. Hạn 2027-01-21 làm sổ audit đỏ và chặn phát hành nên phải đi trước; phần tốn tiền, tài khoản và dữ liệu thật vẫn chờ chủ
 - Đường lùi: Mỗi task một PR, revert riêng; dừng ở ranh giới đợt mà không để lại việc dở
+
+### D-938 · 2026-12-23T05:25:34+00:00 · Ba hạn 2027-01-21 của gói web-api-ts, ngoại lệ X-Scanner và ba bản ghim beta của gói CMS
+
+- Phương án: (1) Tách thành ba hạn 2027-06-30, 2027-04-30, 2027-03-02, mỗi hạn kèm điều kiện mở lại; doctor nhắc trước 45 ngày · (2) Dời cả ba tới cùng một ngày mới · (3) Để hết hạn: ngừng hỗ trợ gói, bỏ ngoại lệ
+- Chọn: Tách thành ba hạn 2027-06-30, 2027-04-30, 2027-03-02, mỗi hạn kèm điều kiện mở lại; doctor nhắc trước 45 ngày
+- Lý do (tiêu chí chất lượng cuối): Upstream chưa đổi bản ghim (astro 7.5.3 tra 2026-12-23), xt.py và guard.py vẫn trên 1 MiB, gói web-api-ts vẫn được CI kiểm; tách ngày để không dồn hạn lần nữa
+- Đường lùi: Đổi lại ngày trong pack.json, registry.json và hàng nợ
