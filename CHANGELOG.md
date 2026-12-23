@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- **Lời gọi git có hạn giờ** (T-5816): git treo thì lệnh báo lỗi sau 60 giây thay vì treo cả phiên. `--version` và `.xtemplates/VERSION` nêu thêm commit và ngày; checkpoint hỏng ghi đủ chuỗi nguyên nhân. `static-check` có hai loại mới: `subprocess-timeout` (lời gọi tiến trình con thiếu `timeout`) và `adr-headings` (ADR thiếu đề mục; `--opt from=` bỏ qua ADR cũ).
+- Mọi lệnh lá của `xt.py` có ví dụ chạy được trong `--help` (T-5817).
 - Đo hiệu quả, phần không tốn tiền (T-5842, T-5843, T-5844, chỉ ở repo khung): `cost_baseline.py observe` cho USD theo dải ngữ cảnh mỗi tin nhắn và USD mỗi task ở ba dự án sản phẩm; luật quyết của phép đo sản phẩm được đăng ký trước kèm mô phỏng (đạt nhầm ≤ 5 %, lực ≥ 80 %); bộ chạy đo từ chối khi thiếu usage, vượt trần hay sai băm. Chưa chạy trả phí lượt nào.
 - `model-tiers.json`: thêm giá niêm yết của `claude-opus-5-6` và `claude-sonnet-5-6` (đọc 2026-12-23); trước đó lượt dùng hai model này bị đếm là chưa định giá.
 - Dashboard: màn blueprint lọc trên toàn bộ mục còn mở (trước chỉ lọc trong 200 mục đầu), ghi rõ đang hiện bao nhiêu trên tổng, xếp mục ngành và hồ sơ lên đầu, lọc được SHOULD. `GET /api/blueprint` đổi khoá `open_must` thành `items` (T-5832).
