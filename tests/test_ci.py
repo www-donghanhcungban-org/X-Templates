@@ -312,11 +312,11 @@ class GateFanOutTest(unittest.TestCase):
         env_line = r"(?m)^ +XT_SHARD_FIRST:"
         self.assertEqual(len(re.findall(env_line, CI.read_text(encoding="utf-8"))), 1)
         self.assertIn(
-            "      - name: Test shard trên CPython 3.13\n"
+            "      - name: Test shard trên CPython 3.13, nhánh tên `main`\n"
             "        env:\n"
             "          SHARD: ${{ matrix.shard }}\n"
             "          XT_SHARD_FIRST: tests.test_guard_d155.GlobCommandNameTest\n"
-            '        run: scripts/dev-task.sh test-shard "$SHARD" 8\n',
+            "        run: |\n",
             self.jobs["compat-py313"],
         )
 
@@ -327,11 +327,35 @@ class GateFanOutTest(unittest.TestCase):
         self.assertIn("merge-multiple: true", cov)
         self.assertRegex(cov, r'run: scripts/dev-task\.sh test-combine "\$RUNNER_TEMP/cov"\n')
 
-    def test_shards_on_main_without_coverage(self):
-        self.assert_sharded("test-main", cov=False)
-        body = self.jobs["test-main"]
-        self.assertLess(body.index("git checkout -q -B main"), body.index("scripts/dev-task.sh test-shard"))
-        self.assertNotIn("XT_PY", body)
+    def test_compat_shard_really_runs_on_a_branch_named_main(self):
+        """T-5828: chạy đúng kịch bản của bước shard trên checkout tách rời như PR. Trước đây job riêng giữ việc này; bỏ
+        chuyển nhánh ở `compat-py313` là mất chỗ duy nhất bắt test phụ thuộc tên nhánh trước khi merge (AUD-TEST-005)."""
+        step = ci_steps(self.jobs["compat-py313"])[-1]
+        script = textwrap.dedent(step.split("\n        run: |\n", 1)[1])
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            task = repo / "scripts/dev-task.sh"
+            task.parent.mkdir()
+            task.write_text('#!/bin/sh\necho "$(git symbolic-ref --short HEAD) $*"\n', encoding="utf-8")
+            task.chmod(0o755)
+            git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "commit.gpgsign=false"]
+            for args in (
+                ["init", "-q", "-b", "feat"],
+                ["add", "."],
+                ["commit", "-qm", "x"],
+                ["checkout", "-q", "--detach"],
+            ):
+                subprocess.run([*git, *args], cwd=repo, check=True, capture_output=True)
+            env = {**os.environ, "SHARD": "3"}
+            done = subprocess.run(
+                ["bash", "-c", script], cwd=repo, env=env, capture_output=True, text=True, check=False
+            )
+        self.assertEqual((done.returncode, done.stdout), (0, "main test-shard 3 8\n"), done.stderr)
+
+    def test_full_suite_runs_in_exactly_two_jobs(self):
+        """Mỗi lượt trọn bộ tốn khoảng 30 phút máy: thêm lượt thứ ba phải là quyết định có chủ ý (R-52)."""
+        jobs = sorted(name for name, body in self.jobs.items() if "dev-task.sh test-shard" in body)
+        self.assertEqual(jobs, ["compat-py313", "test"])
 
     def test_every_ci_job_starts_with_main_runner_cpu_snapshot(self):
         for job, body in self.jobs.items():
@@ -376,23 +400,6 @@ class GateFanOutTest(unittest.TestCase):
                 self.assertEqual(result.stderr, "")
                 self.assertRegex(result.stdout, rf"\A{expected}\Z")
 
-    def test_test_main_exits_early_per_step_when_not_pr(self):
-        # T-5047: trên push/dispatch `main`, `test` đã chạy trên nhánh `main` → test-main bỏ qua ở CẤP BƯỚC.
-        body = self.jobs["test-main"]
-        # Cấp job chỉ có điều kiện nháp (PR nháp không chạy CI; skipped ≠ success nên `quality` đỏ ở PR nháp). Không điều kiện
-        # theo sự kiện ở cấp job: bỏ theo sự kiện làm job `skipped` ở push/dispatch rồi `quality` đỏ oan.
-        self.assertEqual(job_key(body, "if"), DRAFT_SKIP)
-        steps = [step for step in ci_steps(body) if step.splitlines()[0] != CPU_SNAPSHOT_ALIAS]
-        self.assertGreaterEqual(len(steps), 4)
-        cond = "if: github.event_name == 'pull_request'"
-        for step in steps:
-            self.assertRegex(step, rf"(?m)^(?:        )?{re.escape(cond)}$")
-        self.assertTrue(steps[0].startswith(cond + "\n"))  # bước đầu: thoát khi không phải PR
-        self.assertIn("git checkout -q -B main", steps[-1])  # tổ hợp đặc thù của test-main còn nguyên ở PR
-
-    def test_quality_still_needs_test_main(self):
-        self.assertIn("test-main", flow_list(job_key(self.jobs["quality"], "needs")))
-
     def test_python_workflow_jobs_use_repo_pin(self):
         version = (ROOT / ".python-version").read_text(encoding="utf-8").strip()
         self.assertRegex(version, r"\A3\.15\.\d+\Z")
@@ -435,7 +442,7 @@ class GateFanOutTest(unittest.TestCase):
     def test_sysmon_only_on_coverage_measuring_jobs(self):
         self.assertIn("COVERAGE_CORE: sysmon", self.jobs["test"])
         self.assertIn("COVERAGE_CORE: sysmon", self.jobs["coverage"])
-        self.assertNotIn("COVERAGE_CORE", self.jobs["test-main"])  # cổng coverage đã đo đủ ở job test
+        self.assertNotIn("COVERAGE_CORE", self.jobs["compat-py313"])  # cổng coverage đã đo đủ ở job test
 
     def test_test_job_installs_pinned_bun_and_requires_it(self):
         """AUD-TEST-056: test plugin OpenCode chạy thật trên CI — job `test` cài bun ghim phiên bản + sha256 (kiểm trước
@@ -447,7 +454,7 @@ class GateFanOutTest(unittest.TestCase):
         self.assertLess(install, body.index("tar -xzf"))
         self.assertLess(body.index('>> "$GITHUB_PATH"'), body.index("scripts/dev-task.sh test-shard"))
         self.assertIn('XT_REQUIRE_BUN: "1"', body)
-        self.assertNotIn("XT_REQUIRE_BUN", self.jobs["test-main"])  # plugin được kiểm với bun ở job test
+        self.assertNotIn("XT_REQUIRE_BUN", self.jobs["compat-py313"])  # plugin được kiểm với bun ở job test
 
     def test_min_tests_declared_once(self):
         text = CI.read_text(encoding="utf-8")

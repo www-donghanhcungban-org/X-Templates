@@ -5596,8 +5596,8 @@ class StewardDispatchCiTest(unittest.TestCase):
                 self.assertNotIn("inputs:", on)
                 self.assertIn("format('run-{0}', github.run_id)", text)  # dispatch: nhóm run_id riêng, không bị huỷ
                 self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", text)
-                # Các bước kiểm chạy như nhau trên push/dispatch; `test-main` chỉ kiểm lại tên nhánh trên PR (T-5047).
-                rest = re.sub(r"(?ms)^  test-main:\n.*?(?=^  \S|\Z)", "", text)
+                # Các bước kiểm chạy như nhau trên push/dispatch.
+                rest = text
                 if path == ROOT / ".github/workflows/ci.yml":
                     # tests/test_ci.py kiểm điều kiện riêng của bước lấy thông tin CPU.
                     rest = re.sub(r"(?ms)^      - &runner-cpu-snapshot\n.*?(?=^      - |^  \S|\Z)", "", rest)
