@@ -7228,7 +7228,7 @@ def _gh_api_once(path: str, timeout: float = 0, host: str = "") -> List[Any]:
     host = host or PR_READ_HOST.get()
     cmd = ["gh", "api", *(["--hostname", host] if host else []), path]
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=timeout or GH_TIMEOUT)
+        r = subprocess.run(cmd, cwd=project_dir(), capture_output=True, text=True, timeout=timeout or GH_TIMEOUT)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise PrInputError(f"không chạy được gh ({exc}) — cài/đăng nhập gh hoặc dùng --pr-json") from exc
     if r.returncode != 0:
@@ -7505,7 +7505,7 @@ def _suite_flows(repo: str, sha: str, runs: List[Dict[str, Any]]) -> Tuple[Dict[
     if not wants_runs(runs):
         return {}, []
     try:
-        suites = suite_runs(_gh_api(f"{repo}/actions/runs?head_sha={sha}&per_page=100", True))
+        suites = suite_runs(_gh_api(f"{repo}/actions/runs?head_sha={sha}&per_page=100", True), sha)
     except (PrInputError, ValueError):
         return {}, []
     return {s.sid: s.flow for s in suites}, suites
@@ -17785,6 +17785,12 @@ def _debt_problem(
     rows = {r.get("ID", ""): r for r in ledger}
     probs = [_debt_row_problem(rows, key, head, i, False) for i in ids]
     probs += [_debt_row_problem(rows, key, head, i, True) for i in fixed]
+    live = (r for r in ledger if r.get("Mức") == "🔴" and r.get("Trạng thái") in ("mở", "chấp nhận"))  # AUD-HAR-186
+    probs += [
+        f"{r.get('ID')} là 🔴 còn mở của PR #{key} mà không khai — sửa rồi khai --fixed"
+        for r in live
+        if key in REVIEW_DEBT_RE.findall(r.get("Ghi chú", ""))
+    ]
     return next((p for p in probs if p), None) or (_debt_fixed_reused(base, last, fixed) if fixed else None)
 
 
@@ -17900,7 +17906,7 @@ def _bot_author_error(pr_arg: str, key: str, head: str, bot: str) -> str:
             pr = _gh_one(f"{target.path}/pulls/{key}")
             verified(pr, target.path, key, target.host, PrInputError)
             commits = _gh_items(f"{target.path}/pulls/{key}/commits?per_page=100")
-    except PrInputError as exc:
+    except (PrInputError, ValueError) as exc:
         return f"không kiểm được tác giả PR: {exc}"
     raw_head = pr.get("head")
     pr_head = str(raw_head.get("sha") or "") if isinstance(raw_head, dict) else ""

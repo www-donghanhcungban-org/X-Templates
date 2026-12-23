@@ -2671,12 +2671,26 @@ class PrNextCliTest(unittest.TestCase):
         def debt(ids: str, q: dict | None = None, *extra: str) -> tuple[int, str, str]:
             return run_main("pr", "debt", "--pr-json", "-", "--findings", ids, *extra, stdin=json.dumps(q or p))
 
+        missed = "AUD-SEC-002 là 🔴 còn mở của PR #7 mà không khai"
+        rc, _, err = debt("AUD-SEC-001", {**p, "xtReviews": [r2]})  # AUD-HAR-186: bỏ sót khỏi cờ vẫn chặn
+        self.assertEqual(rc, 2)
+        self.assertIn(missed, err)
+        self.published.assert_not_called()
         # review chỉ có `inconclusive` → `pr next` = `review` (không đốt lượt — ADR-0062), chưa ghi nợ được
         self.assertIn(
             "là `review`, không phải `debt`", debt("AUD-SEC-001", {**p, "xtReviews": [{**r2, "inconclusive": True}]})[2]
         )
+        self.assertIn("AUD-SEC-002 là 🔴 — không ghi nợ", debt("AUD-SEC-001,AUD-SEC-002")[2])
+        other = ledger.replace(
+            "| AUD-SEC-002 | 🔴 | mở | x | nợ-review: #7 |", "| AUD-SEC-002 | 🔴 | mở | x | nợ-review: #8 |"
+        )
+        self.assertNotEqual(other, ledger)
+        blocked, head = head, self.commit({xt.AUDIT_STATUS_DEFAULT: other})  # đối chứng: 🔴 của PR khác không chặn
+        p["headRefOid"] = head
         self.assertEqual(debt("AUD-SEC-001", {**p, "xtReviews": [r2]})[0], 0)  # MỘT review kết luận đã đủ lượt
         xt._write_reviews(self.base, {})
+        head = blocked
+        p["headRefOid"] = head
         self.published.reset_mock()
         self.assertIn("--findings/--fixed cần ≥ 1 ID", debt(" , ")[2])
         self.assertIn("--findings/--fixed cần ≥ 1 ID", debt("x")[2])
@@ -2698,6 +2712,8 @@ class PrNextCliTest(unittest.TestCase):
         self.assertIn(
             "AUD-SEC-002 là 🔴 — không ghi nợ: sửa trong một commit (kèm test), dòng sổ `đã sửa`, rồi khai", err
         )
+        head = self.commit({xt.AUDIT_STATUS_DEFAULT: other + "\n"})  # phần còn lại: 🔴 kia đã thuộc PR khác
+        p["headRefOid"] = head
         self.assertNotIn("pr rethink", err)
         if saved is None:
             led.unlink()
@@ -2778,8 +2794,18 @@ class PrNextCliTest(unittest.TestCase):
                 rc, _, err = debt(*args)
                 self.assertEqual(rc, 2)
                 self.assertIn(why, err)
+        rc, _, err = debt("--fixed", "AUD-SEC-002")  # AUD-HAR-186: 🔴 004 còn `mở` mà không khai
+        self.assertEqual(rc, 2)
+        self.assertIn("AUD-SEC-004 là 🔴 còn mở của PR #7 mà không khai", err)
         self.assertEqual(xt.read_reviews(self.base)["7"].get("reviews", []), [])  # bị từ chối: chưa ghi review nào
         self.published.assert_not_called()
+        other = ledger.replace(
+            "| AUD-SEC-004 | 🔴 | mở | x | nợ-review: #7 |", "| AUD-SEC-004 | 🔴 | mở | x | nợ-review: #8 |"
+        )
+        self.assertNotEqual(other, ledger)
+        ledger = other
+        head = self.commit({xt.AUDIT_STATUS_DEFAULT: ledger})
+        p["headRefOid"] = head
         # chỉ `--fixed`: nhận, sổ cục bộ ghi `fixed` (debt rỗng), dấu đăng `verdict=debt` mang ID 🔴 đã sửa
         rc, out, err = debt("--fixed", "AUD-SEC-002")
         self.assertEqual((rc, err), (0, ""))
@@ -2957,6 +2983,12 @@ class PrNextCliTest(unittest.TestCase):
                 xt.AUDIT_STATUS_DEFAULT: book(("AUD-SEC-001", "🟢", "mở"), ("AUD-SEC-004", "🔴", "mở")),
                 archive: book(("AUD-SEC-002", "🔴", "đã sửa"), ("AUD-SEC-003", "🟢", "đã sửa")),
             }
+        )
+        rc, _, err = debt(booked, "--findings", "AUD-SEC-001")  # AUD-HAR-186: 🔴 004 còn `mở` ở head này
+        self.assertEqual(rc, 2)
+        self.assertIn("AUD-SEC-004 là 🔴 còn mở của PR #7", err)
+        booked = self.commit(
+            {xt.AUDIT_STATUS_DEFAULT: book(("AUD-SEC-001", "🟢", "mở"), ("AUD-SEC-004", "🔴", "đã sửa"))}
         )
         self.assertEqual(debt(booked, "--findings", "AUD-SEC-001")[::2], (0, ""))  # chỉ sổ + lưu trữ đổi
 
@@ -3267,6 +3299,17 @@ class PrNextCliTest(unittest.TestCase):
         self.assertIn("không nhận diện được họ model", run(None, None, "--reviewer-model", "claude")[2])
         with unittest.mock.patch.object(xt, "_pr_checkout", side_effect=xt.PrInputError("không có repo")):
             self.assertIn("không kiểm được tác giả PR", run()[2])
+        html = lambda *_a, **_k: xt._json_values(
+            "<html>blocked</html>"
+        )  # AUD-CODE-045: gh exit 0, thân không phải JSON
+        with unittest.mock.patch.object(xt, "_gh_api_once", html):
+            rc, _, err = run_main(
+                "pr", "reviewed", "--pr", "7", "--head", self.head, "--clean", "--no-publish",
+                "--author-model", "dependabot[bot]", "--reviewer-model", "claude-opus-5-5",
+            )  # fmt: skip
+        self.assertEqual(rc, 2)
+        self.assertIn("không kiểm được tác giả PR", err)
+        self.assertEqual(err.count("\n"), 1, err)
         with unittest.mock.patch.object(xt, "_gh_one", side_effect=AssertionError("không gọi GitHub")):
             rc, _, _ = run_main(  # lỗi chặn với tác giả bot: không cần kiểm (REST lỗi không làm mất kết luận)
                 "pr", "reviewed", "--pr", "8", "--head", self.head, "--blocking", "--no-publish",
@@ -4638,15 +4681,45 @@ class StewardEventsTest(unittest.TestCase):
 def steward_workflow_facts(folder: Path) -> dict[str, tuple[str, bool, set[str]]]:
     """{tệp: (tên workflow, có trigger `pull_request`, tên job)} — đọc dòng, đủ cho các workflow của repo."""
     out: dict[str, tuple[str, bool, set[str]]] = {}
-    for path in sorted(folder.glob("*.yml")):
+    for path in sorted([*folder.glob("*.yml"), *folder.glob("*.yaml")]):
         text = path.read_text(encoding="utf-8")
         name = re.search(r"^name: (.+)$", text, re.M)
         assert name is not None, path
-        on = re.split(r"^[a-z_]+:", text.split("\non:", 1)[1], maxsplit=1, flags=re.M)[0]
+        key = re.search(r"""^["']?on["']?:[ \t]*(.*)$""", text, re.M)
+        assert key is not None, path
+        inline = key[1].split("#")[0].strip()  # `on: push` · `on: [push, pull_request]`
+        on = re.split(r"^[a-z_]+:", text[key.end() :], maxsplit=1, flags=re.M)[0]
         jobs = text.split("\njobs:\n", 1)[1]
         names = set(re.findall(r"^    name: (.+?)\s*$", jobs, re.M)) | set(re.findall(r"^  ([\w-]+):\s*$", jobs, re.M))
-        out[path.name] = (name[1].strip().strip('"'), re.search(r"^  pull_request:", on, re.M) is not None, names)
+        if inline:
+            triggered = "pull_request" in re.findall(r"[\w-]+", inline)
+        else:
+            triggered = re.search(r"^(?:  (?:- )?|- )pull_request[ \t]*(?::|$)", on, re.M) is not None
+        out[path.name] = (name[1].strip().strip('"'), triggered, names)
     return out
+
+
+class StewardWorkflowFactsTest(unittest.TestCase):
+    """AUD-HAR-840: kiểm danh sách kích steward phải thấy `pull_request` ở mọi dạng `on:` và cả đuôi `.yaml`."""
+
+    def test_every_trigger_form_is_read(self):
+        forms = {
+            "list.yml": ("on: [push, pull_request]\n", True),
+            "scalar.yml": ("on: pull_request  # ghi chú\n", True),
+            "block.yaml": ("on:\n  pull_request:\n    branches: [main]\n", True),
+            "bare.yml": ("on:\n  - push\n  - pull_request\n", True),
+            "flush.yml": ('"on":\n- pull_request\n', True),
+            "target.yml": ("on: pull_request_target\n", False),
+            "comment.yml": ("on: push  # pull_request\n", False),
+            "push.yml": ("on:\n  push:\n", False),
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            for name, (on, _) in forms.items():
+                text = f"name: {name}\n{on}jobs:\n  build:\n    runs-on: x\n"
+                (folder / name).write_text(text, encoding="utf-8")
+            got = {k: v[1] for k, v in steward_workflow_facts(folder).items()}
+        self.assertEqual(got, {k: want for k, (_, want) in forms.items()})
 
 
 class StewardFollowupTest(unittest.TestCase):
@@ -4922,6 +4995,22 @@ class GhApiPaginationTest(unittest.TestCase):
             return subprocess.CompletedProcess(cmd, 0, json.dumps(body), "")
 
         return calls, unittest.mock.patch("xt.subprocess.run", side_effect=run)
+
+    def test_gh_api_runs_in_project_dir(self):
+        """AUD-HAR-211: `{owner}`/`{repo}` do gh thay theo thư mục chạy — phải là dự án, không phải thư mục shell."""
+        seen: list[Any] = []
+
+        def run(cmd, **kw):
+            seen.append(kw.get("cwd"))
+            return subprocess.CompletedProcess(cmd, 0, "{}", "")
+
+        with tempfile.TemporaryDirectory() as tmp, contextlib.chdir(tempfile.gettempdir()):
+            with (
+                unittest.mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": tmp}),
+                unittest.mock.patch("xt.subprocess.run", side_effect=run),
+            ):
+                xt._gh_api_once("repos/{owner}/{repo}/pulls/1")
+                self.assertEqual(seen, [xt.project_dir()])
 
     def test_gh_api_pages_until_short_page(self):
         calls, patch = self.fake(12)
@@ -5866,7 +5955,10 @@ class CiLatestSuiteTest(unittest.TestCase):
                 ]
             }
         ]
-        self.assertEqual(xt_checks_rank.suite_workflows(events), {1: "workflow:7:push", 2: "workflow:7:pull_request"})
+        self.assertEqual(
+            {s.sid: s.flow for s in xt_checks_rank.suite_runs(events, "h")},
+            {1: "workflow:7:push", 2: "workflow:7:pull_request"},
+        )
         self.assertEqual(xt_checks_rank.run_order({"detailsUrl": "https://x/actions/runs/42"}), 42)
         self.assertEqual(xt_checks_rank.run_order({"checkSuiteId": 7, "detailsUrl": ".../actions/runs/42/job/1"}), 7)
         self.assertEqual(xt_checks_rank.run_order({"detailsUrl": "https://ci.example/build/9"}), -1)
@@ -5876,7 +5968,9 @@ class CiLatestSuiteTest(unittest.TestCase):
             [],
             {"workflow_runs": None},
         ]
-        self.assertEqual(xt_checks_rank.suite_workflows(pages), {5: "workflow:9", 8: "workflow:2"})
+        self.assertEqual(
+            {s.sid: s.flow for s in xt_checks_rank.suite_runs(pages, "h")}, {5: "workflow:9", 8: "workflow:2"}
+        )
         bare = {"name": "a", "status": "completed"}
         self.assertFalse(xt_checks_rank.shared_suites([bare, {**bare, "check_suite": "s"}]))
         self.assertFalse(xt_checks_rank.shared_suites(self.mask_rest("success", "success")[2:4]))
@@ -5920,9 +6014,8 @@ class CiRunStateTest(unittest.TestCase):
     OLD, NEW = 100, 200
 
     def flows(self, *runs: dict) -> tuple[dict, list]:
-        return xt_checks_rank.suite_workflows([{"workflow_runs": list(runs)}]), xt_checks_rank.suite_runs(
-            [{"workflow_runs": list(runs)}]
-        )
+        suites = xt_checks_rank.suite_runs([{"workflow_runs": list(runs)}], "h")
+        return {s.sid: s.flow for s in suites}, suites
 
     def blocker(self, checks: list, *runs: dict) -> Any:
         flows, suites = self.flows(*runs)
@@ -5975,13 +6068,18 @@ class CiRunStateTest(unittest.TestCase):
         placeholder = [c for c in once if c.get("checkSuiteId") == self.NEW]
         self.assertEqual([(c["name"], c["status"], c["appId"]) for c in placeholder], [("CI", "QUEUED", 15368)])
 
+    def test_run_of_another_head_is_dropped(self):
+        """AUD-HAR-840: không tin riêng bộ lọc `head_sha` của API — lần chạy khai head khác bị bỏ."""
+        runs = [{**suite(1), "head_sha": "a"}, {**suite(2), "head_sha": "b"}, suite(3)]
+        self.assertEqual([s.sid for s in xt_checks_rank.suite_runs([{"workflow_runs": runs}], "a")], [1, 3])
+
     def test_run_state_helpers(self):
         pages: list[Any] = [
             {"workflow_runs": [suite(5, "queued"), {"check_suite_id": 6, "workflow_id": 2}, "x"]},
             {"workflow_runs": [{"check_suite_id": 7, "workflow_id": 3, "name": 4, "status": "completed"}]},
             [],
         ]
-        got = [(s.sid, s.flow, s.done, s.name) for s in xt_checks_rank.suite_runs(pages)]
+        got = [(s.sid, s.flow, s.done, s.name) for s in xt_checks_rank.suite_runs(pages, "h")]
         self.assertEqual(
             got,
             [

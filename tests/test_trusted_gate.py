@@ -41,7 +41,11 @@ def ci_verdict(inp: dict[str, Any]) -> str:
     if "rollup" in inp:
         rollup = list(inp["rollup"])
     else:
-        suites = xt_checks_rank.suite_runs(inp["workflow_runs"]) if "workflow_runs" in inp else []
+        suites = (
+            xt_checks_rank.suite_runs(inp["workflow_runs"], str(inp.get("head_sha") or ""))
+            if "workflow_runs" in inp
+            else []
+        )
         flows = {s.sid: s.flow for s in suites}
         rollup = xt.rest_rollup(list(inp["check_runs"]), list(inp["statuses"]), flows, suites)
     pr: dict[str, Any] = {"statusCheckRollup": rollup, "requiredChecks": list(inp.get("required") or [])}
