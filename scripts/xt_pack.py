@@ -61,6 +61,7 @@ ARTIFACT_SCRIPTS = (
     "xt_worker.py",
     "xt_compact.py",
     "xt_denials.py",
+    "xt_audit_due.py",
     "xt_automode.py",
     "xt_pack_support.py",
     "xt_perm.py",
