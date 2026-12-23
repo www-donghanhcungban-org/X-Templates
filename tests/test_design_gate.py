@@ -756,6 +756,14 @@ class DesignUpdateTest(DesignRepoCase):
         with self.assertRaisesRegex(d.DesignError, "symlink"):
             d.update(xt, self.repo, lambda led: led)
 
+    def test_dangling_ledger_symlink_refused(self):
+        outside = self.tmp / "ngoai-DESIGN.json"
+        (self.repo / d.LEDGER).parent.mkdir(parents=True)
+        (self.repo / d.LEDGER).symlink_to(outside)
+        with self.assertRaisesRegex(d.DesignError, "symlink"):
+            d.update(xt, self.repo, lambda led: led)
+        self.assertFalse(outside.exists())
+
     def test_invalid_transition_not_written(self):
         with self.assertRaisesRegex(d.DesignError, "tạo sổ sai"):
             d.update(xt, self.repo, lambda led: {**led, "status": "approved"})

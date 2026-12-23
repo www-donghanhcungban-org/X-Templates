@@ -321,6 +321,13 @@ class ScaleEvidenceTest(unittest.TestCase):
                 found = xt_scale.audit_window(self.SCAN.replace("2026-11-19", day), self.START, self.END)
                 self.assertEqual(found, set() if day == "2026-11-19" else None)
 
+    def test_revert_button_body_with_the_same_repository_prefix(self):
+        # AUD-XFEAT-050: nút Revert của GitHub ghi `Reverts owner/repo#N`.
+        api = {"repos/o/r/pulls/12": self.pr(12, merged=self.END)}
+        for body in ("Reverts o/r#12", "Reverts O/R#12"):
+            with self.subTest(body=body):
+                self.assertEqual(xt_scale._originals("o/r", {"body": body}, api.get, xt.PR_REVERT_RE), {12})
+
     def test_unresolvable_revert_origin_refuses(self):
         revert = lambda body: self.pr(13, merged=self.END, title='Revert "x"', body=body)
         for body, extra, why in (
@@ -328,6 +335,8 @@ class ScaleEvidenceTest(unittest.TestCase):
             ("This reverts commit abcdef0.", {"repos/o/r/commits/abcdef0/pulls": [{}, {}]}, "commit revert"),
             ("hoàn tác thay đổi", {}, "chưa chỉ rõ"),
             ("Reverts #12", {"repos/o/r/pulls/12": self.pr(12)}, "PR gốc"),
+            ("Reverts other/r#12", {}, "chưa chỉ rõ"),
+            ("Reverts o/r-fork#12", {}, "chưa chỉ rõ"),
             ("Reverts #12", {"repos/o/r/pulls/12": {**self.pr(12, merged=self.END), "number": 99}}, "PR gốc"),
         ):
             with self.subTest(body=body, extra=extra), self.assertRaisesRegex(ValueError, why):
