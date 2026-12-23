@@ -77,6 +77,23 @@ class LoopWaitCommandTest(LoopWaitCase):
         rc, out, _ = run_main("loop", "status", "--json")
         self.assertEqual(json.loads(out)["wait"], w)
 
+    def test_status_hides_expired_wait(self) -> None:
+        """AUD-HAR-643: khoá hết hạn không còn hiệu lực thì `loop status` không in dòng chờ."""
+        self.wait("--reason", "CI #12", "--ttl", "60")
+        self.later(61)
+        rc, out, _ = run_main("loop", "status")
+        self.assertNotIn("chờ việc nền", out)
+
+    def test_addon_that_fails_to_load_is_not_left_half_loaded(self) -> None:
+        """AUD-HAR-643: module nạp lỗi không nằm lại trong `sys.modules` — lần sau lại lỗi, không trả module dở."""
+        (self.tmp / "xt_boom.py").write_text("x = 1\nraise RuntimeError('boom')\n", encoding="utf-8")
+        self.addCleanup(sys.modules.pop, "xt_boom", None)
+        with unittest.mock.patch.object(xt, "SCRIPT_DIR", self.tmp):
+            for _ in range(2):
+                with self.assertRaisesRegex(RuntimeError, "boom"):
+                    xt.addon("boom")
+                self.assertNotIn("xt_boom", sys.modules)
+
     def test_ttl_clamped_without_pid(self) -> None:
         rc, out, _ = self.wait("--reason", "CI", "--ttl", "5000")
         self.assertEqual(rc, 0)

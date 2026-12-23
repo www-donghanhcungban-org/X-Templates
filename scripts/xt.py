@@ -1075,7 +1075,7 @@ def state_write_dir(base: Optional[Path] = None, *sub: str) -> Path:
     for p in (d, *(d.joinpath(*sub[: i + 1]) for i in range(len(sub)))):
         if p.is_symlink():
             rel = p.relative_to(d.parent).as_posix()
-            raise OSError(f"{rel} là symlink — không khoá/ghi state xuyên liên kết ra ngoài dự án (AUD-SEC-651)")
+            raise OSError(f"{rel} là symlink — không khoá/ghi state xuyên liên kết (AUD-SEC-651)")
     return d.joinpath(*sub)
 
 
@@ -2155,6 +2155,9 @@ def _exec_source(path: Path, mod: Any) -> None:
     sys.dont_write_bytecode = True
     try:
         exec(code, mod.__dict__)
+    except BaseException:
+        sys.modules.pop(mod.__name__, None)  # không để module nạp dở cho lần sau (AUD-HAR-643)
+        raise
     finally:
         sys.dont_write_bytecode = keep
 
@@ -7228,7 +7231,7 @@ def _gh_api_once(path: str, timeout: float = 0, host: str = "") -> List[Any]:
     host = host or PR_READ_HOST.get()
     cmd = ["gh", "api", *(["--hostname", host] if host else []), path]
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=timeout or GH_TIMEOUT)
+        r = subprocess.run(cmd, cwd=project_dir(), capture_output=True, text=True, timeout=timeout or GH_TIMEOUT)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise PrInputError(f"không chạy được gh ({exc}) — cài/đăng nhập gh hoặc dùng --pr-json") from exc
     if r.returncode != 0:
@@ -7505,7 +7508,7 @@ def _suite_flows(repo: str, sha: str, runs: List[Dict[str, Any]]) -> Tuple[Dict[
     if not wants_runs(runs):
         return {}, []
     try:
-        suites = suite_runs(_gh_api(f"{repo}/actions/runs?head_sha={sha}&per_page=100", True))
+        suites = suite_runs(_gh_api(f"{repo}/actions/runs?head_sha={sha}&per_page=100", True), sha)
     except (PrInputError, ValueError):
         return {}, []
     return {s.sid: s.flow for s in suites}, suites
@@ -8052,7 +8055,7 @@ def _status_notes(st: Dict[str, Any], base: Path) -> List[str]:
     warn = _mode_warning(st.get("permission_mode")) if st.get("active") else ""
     notes += [warn.strip()] if warn else []
     notes += [SESSION_MISMATCH_NOTE] if session_mismatch(st) else []
-    notes += [f"chờ việc nền tới {w.get('until')}: {w.get('reason')}"] if isinstance(w := st.get("wait"), dict) else []
+    notes += lw.status_notes(st) if (lw := addon("loop_wait")) else []
     tasks = _plan_tasks(base, st)
     cycles = plan_cycle_nodes(tasks)
     notes += [f"✗ PLAN có chu trình dependency (sau:) — không bao giờ làm được: {', '.join(cycles)}"] if cycles else []
@@ -10743,8 +10746,8 @@ _PA_WRAP = (
 # Nợ review PR-PA r2: `sudo -i`/`-s`/`--login`/`--shell`, `doas -s`, `su` (kèm `sudo`, `-`, `-l`, `-s SHELL`, tên user)
 # KHÔNG kèm lệnh ở cuối đoạn ống chạy shell đọc lệnh từ stdin. Cờ `-i`/`-s` là chữ đứng trước mọi chữ nhận giá trị của
 # cụm (`-iu deploy` là login, `-ui` là user `i`); lookahead tìm cờ không vượt dấu tách lệnh. Cuối đoạn: hết dòng, dấu
-# tách lệnh, chuyển hướng, `#`, backtick, nháy (lệnh trích trong văn bản/JSON). `su -c …` có lệnh — không khớp.
-_PA_SHELL_END = r"""\s*+(?=[;&|)`#<>"'\\]|$)"""
+# tách lệnh, chuyển hướng, `#`, backtick, nháy (lệnh trích trong văn bản/JSON). `su -c <lệnh khác shell>` không khớp.
+_PA_SHELL_END = r"""\s*+(?=[;&|)`#<>"'\\]|\d++[<>]|$)"""
 _PA_LOGIN = (
     r"(?:"
     + _PA_PATH
@@ -10763,7 +10766,9 @@ _PA_LOGIN = (
     + r"|--login|-[lmp]*+|[A-Za-z_][\w.-]*+))*+)"
     + _PA_SHELL_END
 )
-_PA_PIPE_SHELL = r"(?:" + _PA_WRAP + _PA_PATH + _PA_SH + "|" + _PA_LOGIN + ")"
+_PA_SU_C = r"(?:su\b(?:\s++(?:-[lmp]*+(?=\s)|--login|[A-Za-z_][\w.-]*+))*+\s++(?:-[lmp]*+c|--command(?:=|(?=\s)))"
+_PA_SU_C += r"\s*+[\"']?+" + _PA_PATH + ")?+"  # `su [user] -c bash` sau ống (AUD-SEC-381); `_PA_WRAP` lo `sudo su`
+_PA_PIPE_SHELL = r"(?:" + _PA_WRAP + _PA_PATH + _PA_SU_C + _PA_SH + "|" + _PA_LOGIN + ")"
 # GNU `rm` nhận viết tắt tuỳ chọn dài (`--r`, `--rec` = `--recursive`).
 _PA_RM_RECURSIVE = r"(?=(?:\s++-[\w-]++)*?\s++(?:-[a-zA-Z]*?[rR]|--r(?:e(?:c(?:u(?:r(?:s(?:i(?:ve?)?)?)?)?)?)?)?\b))"
 # Đích `rm` là chính gốc/HOME (`/`, `~`, `$HOME`, `${HOME}`, `${HOME<toán tử>…}` trừ `:+` — AUD-SEC-367) kèm hậu tố
@@ -10779,7 +10784,7 @@ _PA_RM_HOME = (
 _PA_RM_TARGET = _PA_RM_QUOTE + r"(?:/|~|" + _PA_RM_HOME + r""")(?:[/*]|\\?["']|(?<=/)\.\*)*+(?![\w.~$-])"""
 # AUD-SEC-363: mọi toán hạng của `rm` được xét (`rm -rf /tmp/x /`); toán hạng không vượt dấu tách lệnh, chú thích `#`,
 # hay một `rm ` khác — mỗi đoạn dòng thuộc về đúng một điểm bắt đầu (tuyến tính).
-_PA_RM_OPERAND = r"(?!#|" + _PA_RM_TARGET + r")(?:[^\s;|&`()<>r]|(?<=[\w-])r|r(?!m\s))++"
+_PA_RM_OPERAND = r"(?!#|" + _PA_RM_TARGET + r")(?:[^\s;|&`()<>r]|(?<=[\w-])r|r(?!m\s++-))++"
 # Cụm cờ gộp của shell (`-lc`, `-xec`): phần trước `c` đầu tiên possessive — không quay lui qua từng chữ (tuyến tính).
 PA_DANGER = (
     _PA_FETCH + _PA_SEG + r"(?:\|\s*+tee\b" + _PA_SEG + r")*+\|\s*+" + _PA_PIPE_SHELL,
@@ -10894,8 +10899,9 @@ PA_RULES: Tuple[Tuple[str, str, Tuple[str, ...]], ...] = (
 # k\u00fd t\u1ef1 \u1ea9n \u2014 ch\u1ec9 `\n` t\u00e1ch d\u00f2ng.
 # U+FEFF (BOM) c\u0169ng \u1ea9n \u2014 ch\u1ec9 BOM \u1edf byte 0 c\u1ee7a file \u0111\u01b0\u1ee3c mi\u1ec5n, g\u1ee1 tr\u01b0\u1edbc khi qu\u00e9t (`_pa_scan_file`, AUD-SEC-266).
 PA_HIDDEN_RE = re.compile(
-    "[\x0b\x0c\x1c-\x1e\x85\u00ad\u200b\u200e\u200f\u2028\u2029\u2060-\u2064\u202a-\u202e\u2066-\u2069\ufeff]"
-    "|[\U000e0000-\U000e007f]|[\U000e0100-\U000e01ef]"
+    "[\x0b\x0c\x1c-\x1e\x85\u00ad\u061c\u200b\u200e\u200f\u2028\u2029\u2060-\u2064\u202a-\u202e\u2066-\u2069\ufeff]"
+    "|[\U000e0000-\U000e007f]|(?<![\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff])(?<![\U00020000-\U0003ffff])"
+    "[\U000e0100-\U000e01ef]"  # một IVS ngay sau chữ Hán hợp lệ (`AI-GUARD-018`, AUD-SEC-358)
 )
 PA_LEAK = (r"You are Claude Code|Claude Design|You are ChatGPT|You are Codex",)
 # Th\u01b0 m\u1ee5c vendor/skill \u1edf b\u1ea5t k\u1ef3 \u0111o\u1ea1n n\u00e0o c\u1ee7a \u0111\u01b0\u1eddng d\u1eabn \u2014 \u0111\u00edch tuy\u1ec7t \u0111\u1ed1i hay `../` kh\u00f4ng l\u00e1ch lu\u1eadt `leak` (AUD-SEC-265).
@@ -11235,23 +11241,23 @@ def _pa_hidden(views: List[str]) -> bool:
 def _pa_line_findings(
     rel: str, text: str, injection: Sequence[str], skip: Sequence[str] = ()
 ) -> List[Dict[str, object]]:
-    """Vi phạm theo dòng (chỉ `\\n` tách dòng — AUD-SEC-357): ký tự ẩn (trên dòng gốc), injection, năm luật regex,
-    system prompt rò rỉ (chỉ dưới thư mục vendor/skill) — các luật regex chạy trên các dạng nhìn thấy của dòng
-    (`_pa_views`) cùng các dạng nhìn thấy của chúng (`_pa_visible`) — hợp các dạng chỉ thêm khớp; bỏ luật trong
-    `skip`."""
+    """Vi phạm theo dòng (chỉ `\\n` tách — AUD-SEC-357): ký tự ẩn (dòng gốc), injection, năm luật regex, system prompt rò
+    rỉ (thư mục vendor/skill); regex chạy trên các dạng nhìn thấy (`_pa_views`, `_pa_visible`), trừ luật `skip`."""
     rules = [("injection", "mẫu injection", tuple("(?i)" + p for p in injection))] + list(PA_RULES)
     rules += [("leak", "system prompt rò rỉ (CMP-LIC-024)", PA_LEAK)] if PA_LEAK_DIR_RE.search(rel) else []
     rules = [r for r in rules if r[0] not in skip]
     hidden = "hidden" not in skip
     decode = next((d for ext, d in _PA_DECODERS.items() if rel.lower().endswith(ext)), None)
+
+    def match(lines: List[str]) -> List[Tuple[str, str]]:
+        seen = list(dict.fromkeys(lines + [s for v in lines for s in _pa_visible(v)]))
+        return [(r, m) for r, m, pats in rules if any(re.search(p, v) for p in pats for v in seen)]
+
     out: List[Dict[str, object]] = []
     for n, views in enumerate(_pa_views(text, decode), 1):
-        hidden_hit = hidden and _pa_hidden(views)
-        hits = [("hidden", "ký tự ẩn (zero-width/bidi/tag)")] if hidden_hit else []
-        seen = list(dict.fromkeys(views + [s for v in views for s in _pa_visible(v)]))
-        hits += [(r, m) for r, m, pats in rules if any(re.search(p, v) for p in pats for v in seen)]
-        out += [{"path": rel, "line": n, "rule": r, "msg": m} for r, m in hits]
-    return out
+        hits = [("hidden", "ký tự ẩn (zero-width/bidi/tag)")] if hidden and _pa_hidden(views) else []
+        out += [{"path": rel, "line": n, "rule": r, "msg": m} for r, m in hits + match(views)]
+    return list(ts.add_wrapped(rel, out, text, match)) if (ts := addon("text_scan")) else out  # câu ngắt hai dòng
 
 
 def _pa_scan_file(path: Path, injection: Sequence[str]) -> List[Dict[str, object]]:
@@ -13257,7 +13263,7 @@ def update_stage(base: Path, fn: Callable[[Optional[Dict[str, Any]]], Dict[str, 
     Thư mục cha của sổ là symlink → từ chối trước khi khoá/ghi (AUD-SEC-651); chỉ xét từ `base` xuống."""
     links = [q.as_posix() for q in Path(STAGE_LEDGER).parents if q != Path(".") and (base / q).is_symlink()]
     if links:
-        raise StageError(f"{links[-1]} là symlink — không ghi sổ giai đoạn xuyên liên kết ra ngoài dự án (AUD-SEC-651)")
+        raise StageError(f"{links[-1]} là symlink — không ghi sổ giai đoạn xuyên liên kết (AUD-SEC-651)")
     with _state_lock(base):
         new = fn(read_stage(base))
         why = stage_problem(new)
@@ -14501,9 +14507,8 @@ def _go_sign_rows(text: str, row_re: "re.Pattern[str]" = GO_SIGN_ROW_RE) -> List
     chép đúng cách đọc này và so thêm luật thô của nó (AUD-SEC-615). Lời từ chối đọc cả văn bản thô, regex rộng:
     `_go_no_go_refusals`."""
     part = re.split(r"^## 5\b.*$", _markdown_shown(text), maxsplit=1, flags=re.M)
-    if len(part) != 2:
-        return []
-    return _sign_rows_in(re.split(r"^## ", part[1], maxsplit=1, flags=re.M)[0], row_re)
+    section = re.split(r"^## ", part[1], maxsplit=1, flags=re.M)[0] if len(part) == 2 else ""
+    return _sign_rows_in(section, row_re)
 
 
 def _sign_rows_in(section: str, row_re: "re.Pattern[str]" = GO_SIGN_ROW_RE) -> List[Tuple[str, str]]:
@@ -14558,9 +14563,9 @@ def _release_go_no_go(base: Path) -> Dict[str, str]:
     found: List[str] = []
     try:
         for rel, text in _go_no_go_docs(base, version):
-            if _go_no_go_signed(text):
+            if _sibling_imports("xt_release_read").signed(sys.modules[__name__], text):
                 return _release_row("go_no_go", "PASS", f"{rel}: GO-NO-GO v{version} đã ký §5")
-            found.append(rel)
+            found.append(_sibling_imports("xt_release_read").hidden_row(sys.modules[__name__], rel, text) or rel)
     except OSError as exc:
         return _release_row("go_no_go", "FAIL", str(exc))
     if found:
@@ -14947,15 +14952,14 @@ class _ShownView:
 def _markdown_shown(text: str) -> str:
     """Phần Markdown người ký thấy khi xem (AUD-HAR-320, AUD-HAR-322) — duyệt từng dòng theo khối CommonMark nên rào và
     chú thích không nuốt nhau (`<!--` trong khối code không ẩn phần sau; rào trong chú thích không mở khối). Bỏ BOM; bỏ
-    chú thích HTML `<!-- … -->` (cả nhiều dòng, chưa đóng → tới hết file); bỏ khối rào ``` / ~~~ (cả trong trích dẫn
-    và mục danh sách, chưa đóng → hết file — `_shown_fence_step`); bỏ khối code thụt ≥ 4 cách (tab = 4) ở đầu văn bản
-    hay sau dòng trống, khối rào/thụt/HTML/chú thích, dòng không phải đoạn văn (`SHOWN_BLOCK_LINE_RE`) — không sau dòng
-    đoạn văn/mục danh sách (dòng tiếp của nó). Khối HTML trình xem không hiện (`<script>`, `<style>`, `<?`,
-    `<![CDATA[`, `<!X` đầu dòng) ẩn tới hết dòng có đuôi đóng; HTML nội dòng (trừ chú thích) không xét.
+    chú thích HTML `<!-- … -->` (cả nhiều dòng, chưa đóng → tới hết file); bỏ khối rào ``` / ~~~ (cả trong trích dẫn,
+    mục danh sách, chưa đóng → hết file — `_shown_fence_step`); bỏ khối code thụt ≥ 4 cách (tab = 4) ở đầu văn bản hay
+    sau dòng trống, khối rào/thụt/HTML/chú thích, dòng không phải đoạn văn (`SHOWN_BLOCK_LINE_RE`) — không sau dòng đoạn
+    văn/mục danh sách. Khối HTML ẩn đầu dòng (`HTML_HIDDEN_RE`) ẩn tới đuôi đóng; giữa dòng: `xt_release_read.seen`.
     Giới hạn (phần lớn lệch về phía ẩn thêm): không theo dõi mục danh sách qua nhiều dòng — dòng thụt sau dòng trống
     trong mục bị coi là khối code, rào mở ở dòng tiếp của mục (không có dấu mục) chỉ đóng bằng rào đóng; khối thụt chỉ
-    nhận ở cấp gốc. Markdown cố tình đánh lừa vẫn có thể lệch — dòng ký §5 còn có guard `GO_SIGN` chặn agent ghi, và
-    lời từ chối NO-GO đọc cả văn bản thô (`_go_no_go_refusals`)."""
+    nhận ở cấp gốc. Markdown cố tình đánh lừa vẫn lệch được — dòng ký §5 còn guard `GO_SIGN`, và NO-GO đọc cả văn bản
+    thô (`_go_no_go_refusals`)."""
     view = _ShownView()
     kept: List[str] = []
     for raw in text.lstrip("\ufeff").split("\n"):
@@ -14982,6 +14986,7 @@ def _subject_problem(rel: str, text: str, subject: Dict[str, Any]) -> str:
     found: Dict[str, List[Tuple[str, str]]] = {}
     for m in SUBJECT_LINE_RE.finditer(_markdown_shown(text)):
         found.setdefault(m[1].lower(), []).append((m[2].strip("`").lower(), m[0].strip()))
+    seen = _sibling_imports("xt_release_read").seen(sys.modules[__name__], text)  # chỉ dòng người xem thấy mới gắn
     for line in subject_lines(subject):
         kind, want = line.split()[1:]
         bad = [shown for got, shown in found.get(kind, []) if got != want]
@@ -14990,7 +14995,7 @@ def _subject_problem(rel: str, text: str, subject: Dict[str, Any]) -> str:
                 f"{rel}: dòng {_short_repr(bad[0])} — chữ ký gắn ứng viên khác; ứng viên này: `{line}` "
                 f"(người xem lại: {SIGN_WAYS_OUT})"
             )
-        if kind not in found:
+        if kind not in {m[1].lower() for m in SUBJECT_LINE_RE.finditer(seen)}:
             return f"{rel}: thiếu dòng `{line}` — chữ ký chưa gắn ứng viên (D-389)"
     return ""
 
@@ -15051,7 +15056,8 @@ def _approval_problem(base: Path, rel: str, text: str, subject: Dict[str, Any]) 
         return f"{rel}: ngày ký {max(dates)} ở tương lai"
     if (today - min(dates)).days > days:
         return f"{rel}: chữ ký {min(dates)} hết hạn ({days} ngày — `{APPROVAL_DAYS_KEY}`)"
-    return _subject_problem(rel, text, subject)
+    hidden = _sibling_imports("xt_release_read").hidden_row(sys.modules[__name__], rel, text)
+    return str(hidden) or _subject_problem(rel, text, subject)
 
 
 def _release_promotion(base: Path, fails: List[str], human: List[str], subject: Dict[str, Any]) -> Dict[str, Any]:
@@ -15108,8 +15114,8 @@ def _pending_signoff(base: Path, reasons: List[str], signer: str = "") -> Dict[s
     }
 
 
-def _go_sign_cells(text: str) -> Iterator[List[str]]:
-    part = re.split(r"^## 5\b.*$", _markdown_shown(text), maxsplit=1, flags=re.M)
+def _go_sign_cells(text: str, view: Callable[[str], str] = _markdown_shown) -> Iterator[List[str]]:
+    part = re.split(r"^## 5\b.*$", view(text), maxsplit=1, flags=re.M)
     section = re.split(r"^## ", part[1], maxsplit=1, flags=re.M)[0] if len(part) == 2 else ""
     return (_go_cells(m[0]) for m in GO_SIGN_ROW_RE.finditer(section))
 
@@ -17782,6 +17788,12 @@ def _debt_problem(
     rows = {r.get("ID", ""): r for r in ledger}
     probs = [_debt_row_problem(rows, key, head, i, False) for i in ids]
     probs += [_debt_row_problem(rows, key, head, i, True) for i in fixed]
+    live = (r for r in ledger if r.get("Mức") == "🔴" and r.get("Trạng thái") in ("mở", "chấp nhận"))  # AUD-HAR-186
+    probs += [
+        f"{r.get('ID')} là 🔴 còn mở của PR #{key} mà không khai — sửa rồi khai --fixed"
+        for r in live
+        if key in REVIEW_DEBT_RE.findall(r.get("Ghi chú", ""))
+    ]
     return next((p for p in probs if p), None) or (_debt_fixed_reused(base, last, fixed) if fixed else None)
 
 
@@ -17897,7 +17909,7 @@ def _bot_author_error(pr_arg: str, key: str, head: str, bot: str) -> str:
             pr = _gh_one(f"{target.path}/pulls/{key}")
             verified(pr, target.path, key, target.host, PrInputError)
             commits = _gh_items(f"{target.path}/pulls/{key}/commits?per_page=100")
-    except PrInputError as exc:
+    except (PrInputError, ValueError) as exc:
         return f"không kiểm được tác giả PR: {exc}"
     raw_head = pr.get("head")
     pr_head = str(raw_head.get("sha") or "") if isinstance(raw_head, dict) else ""
@@ -17963,12 +17975,13 @@ def _pr_reviewed(args: argparse.Namespace, base: Path) -> int:
         return {**rec, "reviews": [*reviews, entry]}
 
     update_reviews(base, key, add)
-    sid = args.slice or _slices().pr_slice(sys.modules[__name__], base, key)
+    root = loop_root(base)  # sổ lát của cây đang sửa, như `pr next` (AUD-HAR-643)
+    sid = args.slice or _slices().pr_slice(sys.modules[__name__], root, key)
     if not seen and sid:
         data = {"why": args.why, "confirmed": args.confirmed, "rejected": args.rejected, "clean": args.clean}
-        slice_append(base, sid, "review", "pr reviewed", key, data)
+        slice_append(root, sid, "review", "pr reviewed", key, data)
     if cost:  # chi phí lượt rà: ref là cost_id nên chạy lại không đếm trùng
-        _slices().write_cost(sys.modules[__name__], base, sid, "pr reviewed", cost)
+        _slices().write_cost(sys.modules[__name__], root, sid, "pr reviewed", cost)
     cur = seen[0] if seen else entry
     word = "chưa kết luận (cần review khác)" if args.inconclusive else "sạch" if args.clean else "còn lỗi chặn"
     print(f"✓ PR #{key}: review {word} ở {args.head[:7]}" + (" (đã ghi trước đó — không ghi thêm)" if seen else ""))
@@ -18543,7 +18556,7 @@ def cmd_pr(args: argparse.Namespace) -> int:
         return 2
     d, _, rec = _pr_next_state(pr, base)
     _, out = _eval_pr_next(pr, d, rec, base)
-    _slices().on_pr(sys.modules[__name__], loop_root(base), pr, d)  # sổ của cây đang sửa như `loop` (AUD-HAR-628)
+    _slices().on_pr(sys.modules[__name__], loop_root(base), pr, d, bool(args.pr_json))  # AUD-HAR-626/628
     out = importlib.import_module("xt_merge_actor").on_next(sys.modules[__name__], pr, d, out)  # ai merge (ADR-0130)
     if out["action"] == "merge" and d.get("lane") == "derived":  # chỉ steward merge làn derived (ADR-0087)
         out.pop("merge_intent", None)
@@ -19194,6 +19207,7 @@ BENCH_HARNESS: Dict[str, Callable[[Dict[str, Any], BenchEnv], bool]] = {
     "blueprint_done": _bench_blueprint_done,  # vòng lặp khai done
     "na_skipped": _bench_na_skipped,  # nhóm audit N/A không bị quét lại
     "ask_removed": _bench_ask_removed,  # install gỡ rule `ask` của dự án
+    "release_specs": lambda i, e: bool(addon("acceptance").bench_release(sys.modules[__name__], e.scratch(i["files"]))),
 }
 
 

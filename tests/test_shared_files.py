@@ -924,18 +924,42 @@ class ForeignFragmentsTest(FragmentTest):
         self.assertEqual(self.check()[0], 1)  # đối chứng: không khai công cụ khác → vẫn kiểm
         for name, body in (
             ("pyproject.toml", "[tool.scriv]\nformat = 'md'\n"),
-            ("pyproject.toml", "[[tool.towncrier.type]]\n"),
-            ("towncrier.toml", ""),
+            ("pyproject.toml", "[tool.towncrier]\ndirectory = 'changelog.d'\n[[tool.towncrier.type]]\n"),
+            ("towncrier.toml", "[tool.towncrier]\ndirectory = './changelog.d/'\n"),
             ("scriv.ini", ""),
+            ("changelog.d/scriv.ini", ""),
+            ("setup.cfg", "[scriv]\nfragment_directory = changelog.d/unreleased\n"),
+            ("setup.cfg", "[scriv]\nformat = md\n"),
+            ("tox.ini", "[tool.scriv]\nformat = md\n"),
         ):
             with self.subTest(name=name, body=body):
+                self.addCleanup((self.dir / name).unlink, missing_ok=True)
                 (self.dir / name).write_text(body, encoding="utf-8")
                 code, out = self.check()
                 self.assertEqual(code, 0, out)
                 self.assertIn("bỏ qua", out)
                 (self.dir / name).unlink()
-        (self.dir / "pyproject.toml").write_text("[tool.ruff]\n", encoding="utf-8")
-        self.assertEqual(self.check()[0], 1)
+
+    def test_config_that_does_not_own_the_folder_is_still_checked(self) -> None:
+        """Rà #1417: chữ `[scriv]` trong một chuỗi, hay công cụ khai thư mục khác, không được làm bỏ qua mảnh."""
+        self.frag("20260101_x.md", "không có mục\n")
+        for name, body in (
+            ("pyproject.toml", "[tool.ruff]\n"),
+            ("pyproject.toml", "tool = 1\n"),
+            ("pyproject.toml", "[tool.scriv\n"),
+            ("pyproject.toml", 'd = """\n[tool.scriv]\n"""\n'),
+            ("pyproject.toml", "[tool.scriv]\nfragment_directory = 'news'\n"),
+            ("pyproject.toml", "[tool]\nscriv = 1\n"),
+            ("pyproject.toml", "[[tool.towncrier.type]]\n"),
+            ("setup.cfg", "[metadata]\nlong_description =\n    [scriv]\n    abc\n"),
+            ("setup.cfg", "[scriv]\nfragment_directory = news\n"),
+            ("tox.ini", "[testenv:scriv]\ndeps = scriv\n"),
+            ("tox.ini", "không phải ini\n"),
+        ):
+            with self.subTest(name=name, body=body):
+                (self.dir / name).write_text(body, encoding="utf-8")
+                self.assertEqual(self.check()[0], 1)
+                (self.dir / name).unlink()
 
 
 class LiteralBracketScopeTest(unittest.TestCase):

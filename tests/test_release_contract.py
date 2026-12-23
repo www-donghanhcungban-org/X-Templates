@@ -1889,6 +1889,88 @@ class MarkdownShownTest(unittest.TestCase):
     def assert_shown(self, text: str) -> None:
         self.assertIn(self.LINE, xt._markdown_shown(text), text)
 
+    def test_inline_html_spanning_lines_is_hidden(self):
+        """AUD-HAR-324: HTML giữa dòng mà GitHub không hiện (`<?…?>`, CDATA, `<!X…>`, thẻ xuống dòng) không được tính."""
+        s = self.LINE
+        for text in (
+            f"x <?a\n{s}\n?>",
+            f"x <![CDATA[\n{s}\n]]>",
+            f"x <!a\n{s}\n>",
+            f'x <span title="\n{s}\n">chữ</span>',
+            f"x <a\n  href='\n{s}\n' hidden>",
+            f"`a` x <?a\r\n{s}\r\n?>",
+            f"một ` lẻ x <?a\n{s}\n?>",  # backtick không đóng là chữ
+            f"x <![CDATA[ y <b z= <?a\n{s}\n?>",  # mở không đóng, thẻ hỏng: phần sau vẫn xét
+        ):
+            with self.subTest(text):
+                self.assertNotIn(s, self.seen(text))
+                self.assertIn(s, xt._markdown_shown(text))  # bản guard đọc: vẫn thấy, nên vẫn chặn ghi
+
+    def seen(self, text: str) -> str:
+        return str(xt._sibling_imports("xt_release_read").seen(xt, text))
+
+    def test_hidden_html_never_builds_a_signature(self):
+        """Rà #1417 🔴: bỏ HTML rồi nối hai dòng thô tạo ra dòng ký không có trong tệp, guard không thấy lúc ghi."""
+        row = "| Chủ repo | An | GO | 2026-12-23 |"
+        self.assertEqual(xt._go_signers(f"## 5. Ký\n{row}\n"), ["An"])
+        for forged in (
+            "| Chủ repo | An <?x\n?> | GO | 2026-12-23 |",
+            "| Chủ repo | An | GO | <a\n>2026-12-23 |",
+            f"{row} <a\n>",
+            f"<a\n>{row}",
+            f"## 6. Sau <a\n>\n{row}",
+        ):
+            with self.subTest(forged):
+                self.assertEqual(xt._go_signers(f"## 5. Ký\n{forged}\n"), [])
+
+    def test_hiding_a_blocking_row_never_approves(self):
+        """Rà lại #1417 🟠: bọc dòng `Xem lại` hay dòng `agent` trong thẻ vắt dòng thì bản đó vẫn chờ người, không biến mất."""
+        read, digest = xt._sibling_imports("xt_release_read"), "b" * 64
+        today = dt.datetime.now(dt.timezone.utc).date().isoformat()
+        gone, subject = Path("/khong-co"), {"content": digest}
+        good = f"| Chủ repo | An | GO | {today} |"
+        doc = f"subject: content {digest}\n\n## 5. Ký\n\n{good}\n"
+        self.assertEqual(xt._approval_problem(gone, "G.md", doc, subject), "")
+        self.assertTrue(read.signed(xt, doc))
+        for row in (f"| QA | Bình | GO | {today} |", f"| Agent | agent | GO | {today} |"):
+            with self.subTest(row):
+                hidden = f'{doc}\nx <a title="\n{row}\n">\n'
+                self.assertEqual(len(xt._go_signers(hidden)), 2)
+                self.assertIn("người mở tệp không thấy", xt._approval_problem(gone, "G.md", hidden, subject))
+        only = doc.replace(good, f'x <a title="\n{good}\n">')
+        self.assertTrue(xt._go_no_go_signed(only))  # vẫn vào danh sách xét, để lý do chặn không mất
+        self.assertFalse(read.signed(xt, only))  # nhưng không được báo là đã ký
+
+    def test_hidden_html_never_rebinds_a_signature(self):
+        """Rà #1417 🔴: chữ ký của người cho mã X không được chuyển sang mã Y bằng dòng `subject:` cũ giấu trong thẻ."""
+        old, new = "a" * 64, "b" * 64
+        subject = {"content": new}
+        self.assertEqual(xt._subject_problem("GO", f"subject: content {new}\n", subject), "")
+        for text in (
+            f'x <a title="\nsubject: content {old}\n">\nsub<b\n>ject: content {new}',
+            f'x <a title="\nsubject: content {old}\n">\nsubject: content {new}',
+            f'x <a title="\nsubject: content {new}\n">',
+        ):
+            with self.subTest(text):
+                self.assertNotEqual(xt._subject_problem("GO", text, subject), "")
+
+    def test_literal_angle_brackets_stay_visible(self):
+        """AUD-HAR-324, đối chứng: code span, `\\<`, không đóng, dòng trống ngắt đoạn, so sánh `<` — trình xem vẫn hiện."""
+        s = self.LINE
+        for text in (
+            f"x `<?` y\n{s}\n?>",
+            f"x ``<![CDATA[\n{s}\n]]>``",
+            f"x \\<?a\n{s}\n?>",
+            f"x <?a\n\n{s}\n?>",
+            f"x <?a\n{s}",
+            f"x <?a <?b\n{s}\n<!c <!d\n` e",
+            f"a < b\n{s}\n> c",
+            f"<https://example.com>\n{s}\n<br>",
+            f'x <span title="t">\n{s}\n</span>',
+        ):
+            with self.subTest(text):
+                self.assertIn(s, self.seen(text))
+
     def test_list_item_fences(self):
         s = self.LINE
         for text in (
@@ -2138,6 +2220,18 @@ class ReleaseReadTest(ReleaseCase):
         docs.symlink_to("docs-real", target_is_directory=True)
         self.assertEqual(xt._release_go_no_go(self.repo)["result"], "PASS")
 
+    def test_hidden_signature_row_says_why(self):
+        """Rà #1417: dòng ký bị thẻ che thì hàng `go_no_go` nói đúng lý do, không mời ký thêm một dòng."""
+        self.setup_xt()
+        (self.repo / "docs" / "ops").mkdir(parents=True, exist_ok=True)
+        row = "| Chủ repo | An | GO | 2026-12-23 |"
+        (self.repo / "docs" / "ops" / "GO-NO-GO-v1.2.0.md").write_text(
+            f'# GO/NO-GO v1.2.0\n\n## 5. Ký\n\nx <a title="\n{row}\n">\n', encoding="utf-8"
+        )
+        got = xt._release_go_no_go(self.repo)
+        self.assertEqual((got["result"], got["level"]), ("N/A", "BLOCKER"), got)
+        self.assertIn("người mở tệp không thấy", got["evidence"])
+
     def test_uncompiled_fragments_fail_release_check(self):
         self.setup_xt()
         self.assertNotIn("changelog_fragments", self.by_id(self.release()[1]))
@@ -2148,7 +2242,8 @@ class ReleaseReadTest(ReleaseCase):
         row = self.by_id(d)["changelog_fragments"]
         self.assertEqual((rc, row["result"], row["level"]), (1, "FAIL", "BLOCKER"), row)
         self.assertIn("changelog compile", row["evidence"])
-        (self.repo / "towncrier.toml").write_text("[tool.towncrier]\n", encoding="utf-8")  # công cụ khác: không xét
+        # công cụ khác khai đúng thư mục này: không xét
+        (self.repo / "towncrier.toml").write_text("[tool.towncrier]\ndirectory = 'changelog.d'\n", encoding="utf-8")
         self.commit()
         self.assertNotIn("changelog_fragments", self.by_id(self.release()[1]))
 

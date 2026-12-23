@@ -326,12 +326,13 @@ def _validate_records(doc: dict[str, Any], core: ModuleType) -> None:
     _validate_events(doc, ids, core)
 
 
-def required_specs(core: ModuleType, base: Path) -> set[str]:
+def required_specs(core: ModuleType, base: Path, release: bool = False) -> set[str]:
+    """SPEC Approved mà PLAN liên kết. Vòng đã dừng: `check` không đòi; `release` vẫn đòi PLAN còn đó (AUD-HAR-391)."""
     state = core.read_state(base) or {}
-    if state and not state.get("active"):
+    if state and not state.get("active") and not release:
         return set()
     plan = project_file(base, state.get("plan") or "docs/autopilot/PLAN.md")
-    if not plan.exists() and not state:
+    if not plan.exists() and not state.get("active"):
         return set()
     required = set()
     visible = core._markdown_shown(plan.read_text(encoding="utf-8"))
@@ -340,6 +341,8 @@ def required_specs(core: ModuleType, base: Path) -> set[str]:
             continue
         target = (plan.parent / link).resolve()
         target.relative_to(base)
+        if not target.is_file():
+            raise ValueError(f"{plan.relative_to(base).as_posix()} liên kết {link} không còn trên đĩa — sửa liên kết")
         if re.search(
             r"^\|\s*(?:Trạng thái|Status)\s*\|[^\n]*\bApproved\b",
             core._markdown_shown(target.read_text(encoding="utf-8")),
@@ -388,7 +391,7 @@ def _verify_row(
         problems.append(f"{rid}: scenario thay đổi {', '.join(sorted(missing))}")
 
 
-def verify(core: ModuleType, base: Path) -> dict[str, Any]:
+def verify(core: ModuleType, base: Path, release: bool = False) -> dict[str, Any]:
     problems: list[str] = []
     out: dict[str, Any] = {
         "enabled": True,
@@ -415,7 +418,7 @@ def verify(core: ModuleType, base: Path) -> dict[str, Any]:
                 _verify_row(core, base, row, cmd, actual, out)
             for name in sorted(set(actual) - set(out["expected_cases"])):
                 problems.append(f"File chưa thuộc khoá: {name}")
-            for spec in sorted(required_specs(core, base) - {row["spec"] for row in locks}):
+            for spec in sorted(required_specs(core, base, release) - {row["spec"] for row in locks}):
                 problems.append(f"SPEC đã Approved trong PLAN chưa có khoá: {spec}")
             out["amendments"] = sum(e["event"] == "amend" for e in doc["events"])
     except (OSError, ValueError, RuntimeError) as exc:
@@ -567,10 +570,15 @@ def report_sha256(path: Path) -> str:
     return hashlib.sha256(read_report_bytes(path)).hexdigest()
 
 
+def bench_release(core: ModuleType, base: Path) -> bool:
+    """Ca `release_specs` của autonomy-bench: True = `release-check` không đòi khoá SPEC nào (AUD-HAR-391)."""
+    return not required_specs(core, base.resolve(), True)
+
+
 def release_rows(
     core: ModuleType, base: Path, run: tuple[dict[str, str], dict[str, Any] | None]
 ) -> list[dict[str, str]]:
-    out = verify(core, base)
+    out = verify(core, base, True)
     if not out["enabled"]:
         return []
     problems = out["problems"]

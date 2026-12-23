@@ -2982,6 +2982,7 @@ class HooksPathSymlinkTest(SymlinkEscapeCase):
                 self.assertEqual(rc, 0, err)
                 plan = json.loads(out)["git_hooks"]
                 self.assertEqual({h["action"] for h in plan["hooks"]}, {"skipped-symlink"})
+                self.assertEqual(plan["action"], "skipped-symlink")  # AUD-TEST-104: cấp trên cũng không báo `install`
                 rc, _, err = self.main(target)
                 self.assertEqual(rc, 0, err)
                 self.assertNothingOutside(outside)

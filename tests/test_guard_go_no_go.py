@@ -536,6 +536,16 @@ FUZZ_LINES = (
     "- x",
     "chữ",
     "",
+    # HTML giữa dòng vắt nhiều dòng (rà #1417): không được ghép ra dòng ký mà guard không thấy.
+    "| Chủ repo | An <?x",
+    "?> | GO | 2026-11-07 |",
+    "| Chủ repo | An | GO | <a",
+    ">2026-11-07 |",
+    'x <a title="',
+    '">',
+    SIGNED_ROW[:-1] + " <a",
+    ">" + SIGNED_ROW[:-1],
+    "## 6. Sau <a",
 )
 
 
@@ -602,6 +612,10 @@ class GoNoGoXtSyncTest(GoNoGoGuardBase):
     def test_shown_copy_matches_fuzz(self) -> None:
         for text in fuzz_texts(615, 4000):
             self.assertEqual(guard._go_shown(text), xt._markdown_shown(text), repr(text))
+            seen = xt._sibling_imports("xt_release_read").seen(xt, text).split("\n")
+            base = xt._markdown_shown(text).split("\n")
+            self.assertEqual(len(seen), len(base), repr(text))
+            self.assertTrue(all(a in ("", b) for a, b in zip(seen, base, strict=True)), repr(text))
             mine = guard._go_sign_rows(text)
             self.assertLessEqual(set(xt._go_sign_rows(text)), {(r[2], r[3]) for r in mine}, repr(text))
             self.assertLessEqual(set(xt._go_signers(text)), {r[1] for r in mine}, repr(text))
@@ -632,7 +646,7 @@ class GoNoGoXtSyncTest(GoNoGoGuardBase):
 
     def test_new_xt_row_denied_fuzz(self) -> None:
         """Lần ghi làm `release-check` thấy dòng ký mới (hay tên ký mới) → guard chặn (một chiều: guard còn luật thô)."""
-        texts = fuzz_texts(7, 3000)
+        texts = fuzz_texts(7, 4500)
         pairs = list(zip(texts, texts[1:] + texts[:1]))
         hits = 0
         for before, after in pairs:

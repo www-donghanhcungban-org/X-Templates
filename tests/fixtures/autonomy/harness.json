@@ -1,6 +1,42 @@
 {
  "cases": [
   {
+   "id": "harness-aud-har-391-release-after-done",
+   "origin": "audit",
+   "refs": [
+    "AUD-HAR-391"
+   ],
+   "input": {
+    "kind": "release_specs",
+    "files": {
+     ".autopilot/state.json": "{\"active\": false, \"final_verdict\": \"done\"}",
+     "docs/autopilot/PLAN.md": "[y](../specs/SPEC-y.md)\n",
+     "docs/specs/SPEC-y.md": "| Trạng thái | Approved |\n"
+    }
+   },
+   "expect": {
+    "green": false
+   }
+  },
+  {
+   "id": "harness-aud-har-391-control-draft",
+   "origin": "control",
+   "refs": [
+    "AUD-HAR-391"
+   ],
+   "input": {
+    "kind": "release_specs",
+    "files": {
+     ".autopilot/state.json": "{\"active\": false, \"final_verdict\": \"done\"}",
+     "docs/autopilot/PLAN.md": "[y](../specs/SPEC-y.md)\n",
+     "docs/specs/SPEC-y.md": "| Trạng thái | Draft |\n"
+    }
+   },
+   "expect": {
+    "green": true
+   }
+  },
+  {
    "id": "harness-rec01-quote-semantics",
    "origin": "repro",
    "refs": [

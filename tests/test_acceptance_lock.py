@@ -302,6 +302,27 @@ class AcceptanceLockTest(unittest.TestCase):
         with patch.object(xt, "read_state", return_value={"active": False}):
             self.cli("check")
 
+    def test_release_keeps_requiring_specs_after_the_loop_finished(self):
+        """AUD-HAR-391: `release-check` chạy sau khi vòng đã `done` (active=False) vẫn đòi khoá mọi SPEC Approved."""
+        self.create()
+        self.write("docs/autopilot/PLAN.md", "[x](../specs/SPEC-x.md) [y](../specs/SPEC-y.md)\n")
+        self.write("docs/specs/SPEC-y.md", "| Trạng thái | Approved |\n### S-201\n")
+        run = ({"result": "FAIL"}, None)
+        for state in ({"active": False}, {"active": False, "final_verdict": "done"}, {"active": True}, None):
+            with self.subTest(state=state), patch.object(xt, "read_state", return_value=state):
+                evidence = lock.release_rows(xt, self.base, run)[0]["evidence"]
+                self.assertIn("SPEC đã Approved trong PLAN chưa có khoá: docs/specs/SPEC-y.md", evidence)
+        with patch.object(xt, "read_state", return_value={"active": False}):
+            self.cli("check")  # `acceptance check` ngoài vòng giữ hành vi cũ
+            self.assertFalse(lock.bench_release(xt, self.base))  # ca `release_specs` của autonomy-bench
+        self.write("docs/autopilot/PLAN.md", "[x](../specs/SPEC-x.md) [z](../specs/SPEC-da-xoa.md)\n")
+        with patch.object(xt, "read_state", return_value={"active": False}):
+            with self.assertRaisesRegex(ValueError, r"PLAN\.md liên kết \.\./specs/SPEC-da-xoa\.md không còn trên đĩa"):
+                lock.required_specs(xt, self.base, release=True)
+        gone = {"active": False, "plan": "docs/autopilot/GONE.md"}
+        with patch.object(xt, "read_state", return_value=gone):  # không còn PLAN: không đòi thêm
+            self.assertNotIn("SPEC-y.md", lock.release_rows(xt, self.base, run)[0]["evidence"])
+
     def test_lock_rejects_invalid_inputs_without_writing(self):
         self.assertIn("độc lập", self.cli("lock", "--spec", self.spec, "--author", "self", code=1))
         self.configure("", "")

@@ -3388,3 +3388,10 @@
 - Chọn: Chỉ cập nhật thân, không mở lại
 - Lý do (tiêu chí chất lượng cuối): Hiện luôn có nguồn quá hạn nên mở lại sẽ lặp mỗi tuần, thành tiếng ồn. Chủ đóng là quyết định tường minh; tóm tắt lượt chạy vẫn có số
 - Đường lùi: thêm lại nhánh reopen trong .github/workflows/source-freshness.yml
+
+### D-947 · 2026-12-23T07:57:52+00:00 · Vòng loop đã dừng mà tệp PLAN ghi trong sổ không còn trên đĩa: release-check có đòi khoá SPEC không
+
+- Phương án: (1) Không đòi, như cũ · (2) FAIL cho tới khi có lại PLAN
+- Chọn: Không đòi, như cũ
+- Lý do (tiêu chí chất lượng cuối): PLAN đã đóng thường được dời vào docs/archive; FAIL sẽ chặn oan mọi dự án làm vậy. SPEC Approved của PLAN đang có vẫn bị đòi khoá
+- Đường lùi: Đổi nhánh thiếu PLAN trong required_specs của scripts/xt_acceptance.py thành FAIL

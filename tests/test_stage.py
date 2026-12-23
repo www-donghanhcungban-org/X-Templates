@@ -761,6 +761,17 @@ class StageSymlinkTest(TmpRepoCase):
         p.parent.mkdir(parents=True, exist_ok=True)
         p.symlink_to(dest or os.path.relpath(self.outside, p.parent))
 
+    def test_nested_symlinks_name_the_outermost_and_refuse_before_locking(self):
+        """AUD-TEST-104: hai cấp cùng là liên kết → nêu cấp ngoài cùng; từ chối trước khi tạo khoá `.autopilot`."""
+        (self.outside / "deeper").mkdir()
+        self.link("docs")
+        (self.outside / "autopilot").symlink_to("deeper")
+        rc, _, err = run_main("stage", "init")
+        self.assertEqual(rc, 2)
+        self.assertIn("docs là symlink", err)
+        self.assertNotIn("docs/autopilot là symlink", err)
+        self.assertFalse((self.repo / ".autopilot").exists())
+
     def test_init_refuses_symlinked_parent_and_writes_nothing_outside(self):
         for n, rel in enumerate((".autopilot", "docs", "docs/autopilot")):
             with self.subTest(rel=rel):
@@ -775,6 +786,7 @@ class StageSymlinkTest(TmpRepoCase):
                     self.assertEqual(rc, 2)
                     self.assertIn(f"{rel} là symlink", err)
                     self.assertIn("AUD-SEC-651", err)
+                    self.assertNotIn("ra ngoài dự án", err)  # đích có thể nằm trong dự án (AUD-TEST-104)
                     self.assertEqual(list(self.outside.rglob("*")), [])
                     (self.repo / rel).unlink()
                     self.assertEqual(run_main("stage", "init")[0], 0)  # gỡ liên kết: chạy bình thường
