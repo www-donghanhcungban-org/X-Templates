@@ -512,7 +512,8 @@ class Oracle:
         else:
             m["blocked"] = True  # `halt_failed`: bế tắc thật như lùi hỏng
         state = "halted" if ok else "halt_failed"
-        m["canary"] = {**c, "state": state, "reason": None, "decided": self.st["clock"], "served": False}
+        served = c["served"] and not ok  # halt hỏng: phần đang phục vụ giữ nguyên cho lần lùi sau
+        m["canary"] = {**c, "state": state, "reason": None, "decided": self.st["clock"], "served": served}
         return state
 
 

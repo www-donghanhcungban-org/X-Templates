@@ -355,6 +355,26 @@ class CanaryHaltTest(CanaryFixture):
         self.assertEqual((self.ledger.read_bytes(), self.calls()), (ledger, calls))
         self.assertEqual(self.ledger_doc()["envs"]["prod"]["canary"]["state"], "canary")
 
+    def test_failed_halt_keeps_served_percent_for_the_next_rollback(self):
+        # AUD-HAR-1060: bản mới đang nhận 100% mà halt hỏng → `deploy rollback` sau vẫn nhận 100, không phải `percent`.
+        self.start()
+        doc = self.ledger_doc()
+        doc["envs"]["prod"]["canary"]["served_percent"] = 100
+        self.ledger.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n")
+        self.with_rollback("python3 adapter.py rollback; exit 1")
+        self.no_remote()
+        self.halt(1)
+        doc = self.ledger_doc()
+        self.assertEqual(doc["envs"]["prod"]["canary"].get("served_percent"), 100)
+        self.assertEqual(doc["events"][-1].get("served_percent"), 100)
+        text = (self.repo / "xt.yaml").read_text()
+        (self.repo / "xt.yaml").write_text(text.replace("adapter.py rollback; exit 1", "adapter.py rollback"))
+        self.publish_fixture()
+        before = len(self.modes())
+        self.assertEqual(self.call(op="rollback")["result"], "rolled_back")
+        self.assertEqual(self.modes()[before], "rollback canary 100")
+        self.assertNotIn("served_percent", self.ledger_doc()["envs"]["prod"]["canary"])
+
     def test_failed_confirmation_after_rollback_is_a_failed_halt(self):
         # S-812 biến thể: `rollback_prod` đạt nhưng smoke hỏng → bản phục vụ chưa xác nhận → `halt_failed`.
         self.start()
@@ -1421,7 +1441,9 @@ class CanaryUnitTest(TestCase):
         for bad in (100.0, "100", True, None):  # AUD-HAR-875: chỉ số nguyên 100, như các trường số khác
             with self.subTest(served_percent=bad):
                 self.assertIn("served_percent", xt_deploy.canary_problem(xt, {**base, "served_percent": bad}))
-        for state in ("promoted", "rolled_back", "halted", "halt_failed"):  # AUD-HAR-876: khoá chỉ có khi đang canary
+        stuck = {**base, "state": "halt_failed", "decided": base["started"], "served_percent": 100}
+        self.assertEqual(xt_deploy.canary_problem(xt, stuck), "")  # AUD-HAR-1060: halt hỏng giữ phần đang phục vụ
+        for state in ("promoted", "rolled_back", "halted"):  # AUD-HAR-876: khoá bỏ khi bản mới không còn nhận một phần
             with self.subTest(state=state):
                 done = {**base, "state": state, "percent": 100 if state == "promoted" else 10, "served_percent": 100}
                 done["decided"] = base["started"]
@@ -1697,6 +1719,9 @@ class CanaryGateUnitTest(TestCase):
         other = {**opened, "subject": {"n": 0}}
         receipts = [at(40), install, opened, at(1, "rolled_back", RUNNING["subject"]), at(2), other]
         self.assertEqual(xt_flow.change_failure(receipts, now), (0.5, 0.0, ""))
+        # AUD-HAR-1060: biên nhận `rollback_failed` (vd. của `halt_failed`) cũng là một lần đổi hỏng.
+        failed = [at(40), at(2), at(1, "rollback_failed")]
+        self.assertEqual(xt_flow.change_failure(failed, now), (0.5, 0.0, ""))
         self.assertEqual(xt_flow._releases([install, {**opened, "state": "promoted"}]), [install])
 
 
