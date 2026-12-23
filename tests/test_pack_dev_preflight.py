@@ -35,6 +35,7 @@ export async function overPrivileged(db: { url: string }) {
   return new URL(db.url).username === "postgres";
 }
 export async function ensureAppLogin(owner: { url: string }, appUrl: string) {
+  if (appUrl.includes(":ngan@")) throw Object.assign(new Error("Mật khẩu quá ngắn"), { name: "RoleError" });
   appendFileSync("logins", `${owner.url} ${appUrl}\\n`);
 }
 """
@@ -83,7 +84,7 @@ class DevScriptTest(unittest.TestCase):
         self.app = self.tmp / "app"
         for sub in ("scripts", "src", "ops/dev"):
             (self.app / sub).mkdir(parents=True)
-        for name in ("dev-check.ts", "dev-db.ts"):
+        for name in ("dev-check.ts", "dev-db.ts", "db-target.ts"):
             shutil.copy(STARTER / "scripts" / name, self.app / "scripts" / name)
         (self.app / "package.json").write_text('{"type": "module"}', encoding="utf-8")
         (self.app / "src/db.ts").write_text(FAKE_DB, encoding="utf-8")
@@ -184,6 +185,20 @@ class DevCheckTest(DevScriptTest):
         result = self.run_script("dev-check.ts", DATABASE_URL="postgres://behind/x", PORT=self.free_port())
         self.assert_one_sentence(result, "2 migration", "`pnpm migrate up`")
 
+    def test_pending_migrations_ask_for_the_admin_account_when_it_is_not_the_one_of_this_database(self) -> None:
+        """Với PostgreSQL có sẵn, `.env` chỉ có tài khoản ứng dụng: `pnpm migrate up` trần sẽ bị từ chối quyền."""
+        app = "postgres://app:hunter2@behind/x"
+        for owner in (None, "", "postgres://postgres:hunter2@behind/khac"):
+            with self.subTest(owner=owner):
+                env = {} if owner is None else {"MIGRATION_DATABASE_URL": owner}
+                result = self.run_script("dev-check.ts", DATABASE_URL=app, PORT=self.free_port(), **env)
+                self.assert_one_sentence(result, "MIGRATION_DATABASE_URL", "behind:5432/x", "`pnpm migrate up`")
+                self.assertNotIn("hunter2", result.stderr)
+        same = "postgres://postgres:p@behind:5432/x"
+        result = self.run_script("dev-check.ts", DATABASE_URL=app, MIGRATION_DATABASE_URL=same, PORT=self.free_port())
+        self.assert_one_sentence(result, "`pnpm migrate up`")
+        self.assertNotIn("MIGRATION_DATABASE_URL", result.stderr)
+
     def test_owner_account_is_refused_before_serving(self) -> None:
         """R-25: `pnpm dev` bằng tài khoản quản trị thì RLS không có tác dụng, phải nói cách tách tài khoản."""
         url = "postgres://postgres:hunter2@ok/x"
@@ -282,6 +297,45 @@ class DevDbTest(DevScriptTest):
         self.assertEqual(self.logins(), [(env["MIGRATION_DATABASE_URL"], env["DATABASE_URL"])])
         self.assertFalse((self.app / ".env").exists())
 
+    def test_generated_app_url_follows_the_migration_database(self) -> None:
+        """Đổi MIGRATION_DATABASE_URL sang máy chủ khác thì `pnpm dev` phải mở đúng database vừa dựng."""
+        (self.tmp / "bin").mkdir()
+        (self.app / ".env").write_text("OTHER=1\n", encoding="utf-8")
+        for target in ("first:5432/a", "second:5433/b$&", "second:5433/b$&"):
+            result = self.run_script("dev-db.ts", MIGRATION_DATABASE_URL=f"postgres://u:p@{target}")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(self.env_file()["DATABASE_URL"].split("@", 1)[1], target)
+            self.assertEqual(self.logins()[-1][1], self.env_file()["DATABASE_URL"])
+        self.assertEqual((self.app / ".env").read_text(encoding="utf-8").count("DATABASE_URL="), 1)
+        self.assertEqual(self.env_file()["OTHER"], "1")
+        self.assertEqual(self.logins()[-1], self.logins()[-2])  # cùng database thì giữ nguyên tài khoản
+
+    def test_app_url_written_by_the_user_for_another_database_stops_before_migrating(self) -> None:
+        (self.tmp / "bin").mkdir()
+        app = "postgres://app:hunter2@old/mine"
+        owner = "postgres://u:hunter3@new/mine"
+        for from_env in (True, False):
+            with self.subTest(from_env=from_env):
+                (self.app / ".env").write_text("" if from_env else f"DATABASE_URL={app}\n", encoding="utf-8")
+                env = {"DATABASE_URL": app} if from_env else {}
+                result = self.run_script("dev-db.ts", MIGRATION_DATABASE_URL=owner, **env)
+                self.assert_one_sentence(result, "old:5432/mine", "new:5432/mine", "`pnpm db:dev`")
+                self.assertNotIn("hunter", result.stderr)
+                self.assertFalse((self.app / "migrated").exists())
+
+    def test_loopback_names_are_the_same_server(self) -> None:
+        (self.tmp / "bin").mkdir()
+        env = {"MIGRATION_DATABASE_URL": "postgres://u:p@localhost/m", "DATABASE_URL": "postgres://app:q@127.0.0.1:5432/m"}
+        result = self.run_script("dev-db.ts", **env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_reason_from_the_role_module_reaches_the_user(self) -> None:
+        (self.tmp / "bin").mkdir()
+        env = {"MIGRATION_DATABASE_URL": "postgres://u:p@h/mine", "DATABASE_URL": "postgres://app:ngan@h/mine"}
+        self.assert_one_sentence(self.run_script("dev-db.ts", **env), "Mật khẩu quá ngắn", "`pnpm db:dev`")
+        source = (STARTER / "src/roles.ts").read_text(encoding="utf-8")
+        self.assertIn('override name = "RoleError";', source)
+
     def test_only_the_app_url_asks_for_the_admin_one(self) -> None:
         (self.tmp / "bin").mkdir()
         result = self.run_script("dev-db.ts", DATABASE_URL="postgres://u:hunter2@h/mine")
@@ -326,12 +380,12 @@ echo "$1 ${2:-} app=${DATABASE_URL:-} owner=${MIGRATION_DATABASE_URL:-} demo=${X
 class PreviewStartTest(unittest.TestCase):
     """Lệnh khởi động bản dev trong compose: server không nhận tài khoản quản trị; starter đã chép trước đây vẫn chạy."""
 
-    def start(self, with_roles: bool) -> list[str]:
+    def start(self, roles: str | None) -> list[str]:
         app = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (app / "bin").mkdir()
         (app / "src").mkdir()
-        if with_roles:
-            (app / "src/roles.ts").touch()
+        if roles is not None:
+            (app / "src/roles.ts").write_text(roles, encoding="utf-8")
         node = app / "bin/node"
         node.write_text(FAKE_NODE, encoding="utf-8")
         node.chmod(0o755)
@@ -349,7 +403,7 @@ class PreviewStartTest(unittest.TestCase):
 
     def test_server_starts_without_the_owner_account(self) -> None:
         self.assertEqual(
-            self.start(with_roles=True),
+            self.start((STARTER / "src/roles.ts").read_text(encoding="utf-8")),
             [
                 "src/migrate.ts up app=app owner=own demo=demo",
                 "src/roles.ts  app=app owner=own demo=demo",
@@ -359,14 +413,17 @@ class PreviewStartTest(unittest.TestCase):
         )
 
     def test_starter_copied_before_the_split_still_starts(self) -> None:
-        self.assertEqual(
-            self.start(with_roles=False),
-            [
-                "src/migrate.ts up app=own owner=own demo=demo",
-                "ops/dev/seed.mjs  app=own owner=own demo=demo",
-                "src/server.ts  app=own owner= demo=",
-            ],
-        )
+        unrelated = 'export const ROLES = ["admin", "staff"] as const;\n'  # tên tệp hay gặp, không phải của gói
+        for roles in (None, unrelated):
+            with self.subTest(roles=roles):
+                self.assertEqual(
+                    self.start(roles),
+                    [
+                        "src/migrate.ts up app=own owner=own demo=demo",
+                        "ops/dev/seed.mjs  app=own owner=own demo=demo",
+                        "src/server.ts  app=own owner= demo=",
+                    ],
+                )
 
     def test_adapter_supplies_every_compose_variable(self) -> None:
         compose = (PACK / "managed/ops/dev/compose.yaml").read_text(encoding="utf-8")

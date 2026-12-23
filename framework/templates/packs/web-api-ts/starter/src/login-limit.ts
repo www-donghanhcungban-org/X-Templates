@@ -3,7 +3,9 @@
 // - Email không có thật cũng được đếm và bị khoá như email có thật: phản hồi không cho biết tài khoản nào tồn tại.
 // - Lần thử thứ `maxAttempts` đặt hạn khoá; lần bị từ chối sau đó không kéo dài hạn, nên khoá luôn tự hết.
 // - Đăng nhập đúng xoá bộ đếm.
-import { createHmac } from "node:crypto";
+// - Thiết bị đã từng đăng nhập đúng có bộ đếm riêng (OWASP “device cookies”): người lạ làm khoá tài khoản thì chủ tài
+//   khoản vẫn vào được từ máy quen.
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { sql } from "kysely";
 import type { Db, Tx } from "./db.ts";
 
@@ -26,19 +28,55 @@ function bounded(env: NodeJS.ProcessEnv, key: string, fallback: number, min: num
   return n;
 }
 
-// Trần 100 lần theo NIST SP 800-63B; trần khoá một giờ để không cấu hình nhầm thành khoá vĩnh viễn.
+// Trần khoá một giờ để không cấu hình nhầm thành khoá vĩnh viễn. Hai giá trị được kiểm cùng nhau: chúng quyết định số lần
+// đoán mỗi ngày trên một bộ đếm, mặc định 960. NIST SP 800-63B-4 đòi thêm trần 100 lần sai LIÊN TIẾP không theo thời gian;
+// gói cố ý không làm vì trần đó cho người lạ khoá hẳn tài khoản của người khác (ADR-0186).
+export const MAX_GUESSES_PER_DAY = 1000;
+
 export function loginPolicyFromEnv(env: NodeJS.ProcessEnv = process.env): LoginPolicy {
-  return {
-    maxAttempts: bounded(env, "LOGIN_MAX_ATTEMPTS", DEFAULT_LOGIN_POLICY.maxAttempts, 3, 100),
-    lockSeconds: bounded(env, "LOGIN_LOCK_SECONDS", DEFAULT_LOGIN_POLICY.lockSeconds, 1, 3600),
-  };
+  const maxAttempts = bounded(env, "LOGIN_MAX_ATTEMPTS", DEFAULT_LOGIN_POLICY.maxAttempts, 3, 40);
+  const lockSeconds = bounded(env, "LOGIN_LOCK_SECONDS", DEFAULT_LOGIN_POLICY.lockSeconds, 260, 3600);
+  const perDay = Math.floor((maxAttempts * 86_400) / lockSeconds);
+  if (perDay > MAX_GUESSES_PER_DAY) {
+    throw new Error(
+      `LOGIN_MAX_ATTEMPTS và LOGIN_LOCK_SECONDS cho phép ${perDay} lần đoán mỗi ngày, tối đa ${MAX_GUESSES_PER_DAY}: giảm số lần hoặc tăng thời gian khoá`,
+    );
+  }
+  return { maxAttempts, lockSeconds };
 }
 
 // Mã tham chiếu ổn định của một email, dùng làm khoá đếm và ghi log. Có khoá HMAC nên không dò được bằng cách băm một
 // danh sách email. Đọc khoá mỗi lần thay vì nhớ trong tiến trình: sau khi xoay khoá, mọi tiến trình dùng ngay khoá mới.
 export async function accountRef(db: Db, email: string): Promise<string> {
-  const { key } = await db.selectFrom("login_ref_key").select("key").executeTakeFirstOrThrow();
+  const key = await refKey(db);
   return createHmac("sha256", key).update(email).digest("hex");
+}
+
+async function refKey(db: Db): Promise<Buffer> {
+  return (await db.selectFrom("login_ref_key").select("key").executeTakeFirstOrThrow()).key;
+}
+
+const DEVICE_RE = /^([\w-]{22})\.([\w-]{43})$/;
+
+// Chuỗi băm mở đầu bằng NUL, ký tự mà server không nhận trong email: không ai gửi một "email" để nhật ký in ra chữ ký.
+function deviceMac(key: Buffer, use: "sign" | "count", ref: string, id: string): Buffer {
+  return createHmac("sha256", key).update(`\0${use}\0${ref}\0${id}`).digest();
+}
+
+// Mã thiết bị phát sau lần đăng nhập đúng. Nó gắn với một tài khoản, không thay cho mật khẩu và không mở được phiên: người
+// lấy được mã chỉ có thêm một bộ đếm. Xoay `login_ref_key` thì mọi mã mất hiệu lực.
+export async function issueDevice(db: Db, ref: string): Promise<string> {
+  const id = randomBytes(16).toString("base64url");
+  return `${id}.${deviceMac(await refKey(db), "sign", ref, id).toString("base64url")}`;
+}
+
+// Khoá đếm riêng của thiết bị; mã sai, hoặc của tài khoản khác, thì null và lần thử tính như của người lạ.
+export async function deviceCounter(db: Db, ref: string, token: string): Promise<string | null> {
+  const [, id, sent] = DEVICE_RE.exec(token) ?? [];
+  if (!id || !sent) return null;
+  const key = await refKey(db);
+  if (!timingSafeEqual(deviceMac(key, "sign", ref, id), Buffer.from(sent, "base64url"))) return null;
+  return deviceMac(key, "count", ref, id).toString("hex");
 }
 
 // Mỗi câu lệnh chạy riêng ở READ COMMITTED, kể cả khi database đặt mức cao hơn: nhiều lần thử cùng lúc xếp hàng ở khoá

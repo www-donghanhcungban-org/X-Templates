@@ -3,7 +3,14 @@ import { createHash, randomBytes, randomUUID, scrypt as scryptCb, timingSafeEqua
 import { promisify } from "node:util";
 import { sql } from "kysely";
 import type { Db } from "./db.ts";
-import { accountRef, clearAttempts, countAttempt, type LoginPolicy } from "./login-limit.ts";
+import {
+  accountRef,
+  clearAttempts,
+  countAttempt,
+  deviceCounter,
+  issueDevice,
+  type LoginPolicy,
+} from "./login-limit.ts";
 
 type Cost = { N: number; r: number; p: number; maxmem: number };
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number, opts: Cost) => Promise<Buffer>;
@@ -53,22 +60,28 @@ export interface Principal {
 // Mật khẩu giả để so khi email không tồn tại — thời gian trả lời không lộ email nào có thật.
 const DUMMY = `scrypt$N=${COST.N},r=${COST.r},p=${COST.p}$${randomBytes(16).toString("base64url")}$${randomBytes(KEY_LEN).toString("base64url")}`;
 
-export type LoginResult =
-  | { outcome: "success"; accountRef: string; userId: string; token: string; draftScope: string }
-  | { outcome: "failure"; accountRef: string; lockSeconds: number } // > 0: chính lần thử này làm tài khoản bị khoá
-  | { outcome: "locked"; accountRef: string; retryAfterS: number };
+// `knownDevice`: lần thử mang mã thiết bị đúng nên được đếm riêng.
+export type LoginResult = { accountRef: string; knownDevice: boolean } & (
+  | { outcome: "success"; userId: string; token: string; draftScope: string; deviceToken: string }
+  | { outcome: "failure"; lockSeconds: number } // > 0: chính lần thử này làm bộ đếm bị khoá
+  | { outcome: "locked"; retryAfterS: number }
+);
 
 export async function login(
   db: Db,
   email: string,
   password: string,
   policy: LoginPolicy,
+  device = "",
 ): Promise<LoginResult> {
   const address = email.trim().toLowerCase();
   const ref = await accountRef(db, address);
-  const attempt = await countAttempt(db, ref, policy);
+  const own = await deviceCounter(db, ref, device);
+  const counter = own ?? ref;
+  const who = { accountRef: ref, knownDevice: own !== null };
+  const attempt = await countAttempt(db, counter, policy);
   if (!attempt.allowed) {
-    return { outcome: "locked", accountRef: ref, retryAfterS: attempt.waitSeconds };
+    return { ...who, outcome: "locked", retryAfterS: attempt.waitSeconds };
   }
   const user = await db
     .selectFrom("users")
@@ -78,9 +91,11 @@ export async function login(
   // Chuỗi có nửa cặp thay thế không băm được đúng chuỗi đã gửi (Node đổi thành U+FFFD): không bao giờ khớp (D-898).
   const ok = (await verifyPassword(password, user?.password_hash ?? DUMMY)) && password.isWellFormed();
   if (!user || !ok) {
-    return { outcome: "failure", accountRef: ref, lockSeconds: attempt.startsLock ? policy.lockSeconds : 0 };
+    return { ...who, outcome: "failure", lockSeconds: attempt.startsLock ? policy.lockSeconds : 0 };
   }
-  await clearAttempts(db, ref);
+  // Chỉ xoá bộ đếm vừa dùng: chủ tài khoản vào từ máy quen không cho người lạ thêm lượt đoán.
+  await clearAttempts(db, counter);
+  const deviceToken = own ? device : await issueDevice(db, ref);
   // Dọn phiên hết hạn của chính user này (AUD-SEC-532) TRƯỚC khi ghi phiên mới — dọn lỗi thì chưa có phiên mồ côi;
   // bảng không phình theo số lần đăng nhập; user không đăng nhập lại thì dọn bằng `purgeExpiredSessions` theo lịch.
   await db
@@ -100,7 +115,7 @@ export async function login(
     })
     .execute();
   const draftScope = createHash("sha256").update(`${user.tenant_id}:${user.id}`).digest("hex");
-  return { outcome: "success", accountRef: ref, userId: user.id, token, draftScope };
+  return { ...who, outcome: "success", userId: user.id, token, draftScope, deviceToken };
 }
 
 // Huỷ đúng phiên của token này; phiên khác của cùng tài khoản giữ nguyên (BE-AUTH-004). Trả id người dùng, hoặc null khi

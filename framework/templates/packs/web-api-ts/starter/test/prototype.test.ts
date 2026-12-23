@@ -202,7 +202,7 @@ describe("đăng nhập demo", () => {
     expect(DEMO_EMAIL.endsWith("@example.test")).toBe(true);
     expect(post(login(DEMO_EMAIL, DEMO_ACCESS))).toEqual({
       status: 200,
-      body: { token: DEMO_SESSION, draftScope: "demo" },
+      body: { token: DEMO_SESSION, draftScope: "demo", deviceToken: "demo-device" },
     });
     expect(post(login("ai-do@example.test", DEMO_ACCESS)).body).toEqual({ error: "invalid_credentials" });
     expect(post(login(DEMO_EMAIL, "mật khẩu thật")).body).toEqual({ error: "invalid_credentials" });

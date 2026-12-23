@@ -138,12 +138,26 @@
       "LoginRequest": {
         "type": "object",
         "required": ["email", "password"],
-        "properties": { "email": { "type": "string" }, "password": { "type": "string" } }
+        "properties": {
+          "email": { "type": "string" },
+          "password": { "type": "string" },
+          "deviceToken": {
+            "type": "string",
+            "description": "Giá trị deviceToken của lần đăng nhập đúng trước đó trên thiết bị này, nếu có. Lần thử được đếm riêng cho thiết bị. Mã sai hoặc cũ bị bỏ qua, không gây lỗi."
+          }
+        }
       },
       "Session": {
         "type": "object",
         "required": ["token"],
-        "properties": { "token": { "type": "string" }, "draftScope": { "type": "string" } }
+        "properties": {
+          "token": { "type": "string" },
+          "draftScope": { "type": "string" },
+          "deviceToken": {
+            "type": "string",
+            "description": "Lưu lại trên thiết bị và gửi kèm lần đăng nhập sau, kể cả sau khi đăng xuất. Không dùng để xác thực."
+          }
+        }
       },
       "SignedOut": {
         "type": "object",

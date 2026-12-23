@@ -76,6 +76,13 @@ async function main(argv: string[]): Promise<number> {
       console.log(line);
     }
     return 0;
+  } catch (err) {
+    const { code, message } = err as { code?: unknown; message?: string };
+    if (code !== "42501") throw err;
+    console.error(
+      `PostgreSQL từ chối quyền (${message}): đặt MIGRATION_DATABASE_URL bằng tài khoản sở hữu bảng rồi chạy lại. Lỗi khi tạo hoặc cấp vai trò: xem mục “Quyền của tài khoản migration” trong README của gói.`,
+    );
+    return 1;
   } finally {
     await db.destroy();
   }

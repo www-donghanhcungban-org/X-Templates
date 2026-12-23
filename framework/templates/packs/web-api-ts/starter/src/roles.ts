@@ -9,7 +9,10 @@ const NAME_RE = /^[a-z][a-z0-9_]{2,62}$/;
 const GROUPS = ["app_rw", "app_runtime"];
 const SCRAM_ROUNDS = 4096;
 
-export class RoleError extends Error {}
+// Thông báo của lỗi này do mã ở đây viết, không chứa mật khẩu: người gọi in nguyên văn được.
+export class RoleError extends Error {
+  override name = "RoleError";
+}
 
 // Băm ở client theo đúng dạng PostgreSQL lưu (RFC 5802): câu lệnh gửi đi, và log của máy chủ nếu câu lệnh lỗi, không
 // chứa mật khẩu.
@@ -34,45 +37,107 @@ function appAccount(appUrl: string): { name: string; password: string } {
   return { name, password };
 }
 
-export async function ensureAppLogin<T>(owner: Kysely<T>, appUrl: string): Promise<void> {
-  const { name, password } = appAccount(appUrl);
-  const secret = sql.lit(scramVerifier(password));
-  await owner.transaction().execute(async (tx) => {
-    // Chỉ đụng tới tài khoản do chính lệnh này tạo. `pg_has_role` luôn đúng với superuser nên phải đọc bảng thành viên.
-    const found = await sql<{ ours: boolean }>`
-      SELECT NOT r.rolsuper AND EXISTS (
-        SELECT FROM pg_auth_members m WHERE m.member = r.oid AND m.roleid = 'app_runtime'::regrole
-      ) AS ours FROM pg_roles r WHERE r.rolname = ${name}`.execute(tx);
-    const old = found.rows[0];
-    if (old && !old.ours) {
-      throw new RoleError(
-        "Tài khoản trong DATABASE_URL đã có và không phải tài khoản ứng dụng: chọn tên khác",
-      );
-    }
-    if (old) {
-      await sql`ALTER ROLE ${sql.id(name)} PASSWORD ${secret}`.execute(tx);
-      return;
-    }
-    await sql`
-      CREATE ROLE ${sql.id(name)} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS
-      PASSWORD ${secret}`.execute(tx);
-    await sql`GRANT app_runtime TO ${sql.id(name)}`.execute(tx);
-  });
+// Vai trò `me` có vượt được hàng rào của ứng dụng không: tự nó, hoặc một vai trò nó là thành viên, là superuser, có
+// BYPASSRLS, tạo được vai trò, chép được cả cụm, đọc ghi mọi bảng, chạm tới máy chủ, hay sở hữu database, lược đồ, bảng
+// hoặc hàm mà RLS dựa vào. Chủ database cũng là chủ lược đồ `public` (qua pg_database_owner), nên xoá được bảng ở đó.
+const HAZARD = sql<boolean>`(
+  EXISTS (
+    SELECT FROM pg_roles r WHERE pg_has_role(me.oid, r.oid, 'MEMBER') AND (
+      r.rolsuper OR r.rolbypassrls OR r.rolcreaterole OR r.rolreplication OR r.rolname IN (
+        'pg_read_all_data', 'pg_write_all_data',
+        'pg_execute_server_program', 'pg_read_server_files', 'pg_write_server_files'
+      )
+    )
+  ) OR EXISTS (
+    SELECT FROM pg_database d WHERE d.datname = current_database() AND pg_has_role(me.oid, d.datdba, 'MEMBER')
+  ) OR EXISTS (
+    SELECT FROM pg_namespace n
+    WHERE n.nspname IN ('public', 'app') AND pg_has_role(me.oid, n.nspowner, 'MEMBER')
+  ) OR EXISTS (
+    SELECT FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'app' AND pg_has_role(me.oid, p.proowner, 'MEMBER')
+  ) OR EXISTS (
+    SELECT FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE c.relkind IN ('r', 'p') AND n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
+      AND pg_has_role(me.oid, c.relowner, 'MEMBER')
+  )
+)`;
+
+// Hai vai trò nhóm và quan hệ giữa chúng là của cả cụm nên bản sao lưu của database không mang theo. Tạo lại phần còn
+// thiếu ở đây: trên cụm mới, migration 0001 và 0007 đã ghi là đã áp nên không chạy lại (DB-SEC-002).
+export async function ensureGroups<T>(tx: Kysely<T>): Promise<void> {
+  await sql`
+    DO $$ BEGIN
+      IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'app_rw') THEN CREATE ROLE app_rw NOLOGIN; END IF;
+    EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
+    END $$;
+    DO $$ BEGIN
+      IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'app_runtime') THEN
+        CREATE ROLE app_runtime NOLOGIN;
+      END IF;
+    EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
+    END $$;
+    DO $$ BEGIN
+      IF NOT EXISTS (
+        SELECT FROM pg_auth_members
+        WHERE roleid = 'app_rw'::regrole AND member = 'app_runtime'::regrole AND set_option
+      ) THEN
+        GRANT app_rw TO app_runtime WITH INHERIT FALSE, SET TRUE;
+      END IF;
+    EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
+    END $$;
+  `.execute(tx);
 }
 
-// Tài khoản đang kết nối có vượt được RLS không: tự nó, hoặc một vai trò nó đổi sang được, là superuser, có BYPASSRLS,
-// tạo được vai trò, hay sở hữu bảng của ứng dụng. Dùng `session_user` vì `SET ROLE` không hạ quyền của kết nối.
+async function createOrReset<T>(tx: Kysely<T>, name: string, password: string): Promise<void> {
+  await ensureGroups(tx);
+  const secret = sql.lit(scramVerifier(password));
+  // Chỉ đụng tới tài khoản ứng dụng. Đọc bảng thành viên vì `pg_has_role` luôn đúng với superuser; bỏ tư cách chỉ có
+  // ADMIN vì PostgreSQL 16+ tự gán nó cho tài khoản migration có CREATEROLE khi tài khoản đó tạo `app_runtime`.
+  const found = await sql<{ ours: boolean }>`
+    SELECT me.rolname <> session_user AND NOT ${HAZARD} AND EXISTS (
+      SELECT FROM pg_auth_members m
+      WHERE m.member = me.oid AND m.roleid = 'app_runtime'::regrole AND (m.inherit_option OR m.set_option)
+    ) AS ours FROM pg_roles me WHERE me.rolname = ${name}`.execute(tx);
+  const old = found.rows[0];
+  if (old && !old.ours) {
+    throw new RoleError(
+      "Tài khoản trong DATABASE_URL đã có và không phải tài khoản riêng của ứng dụng: chọn tên khác",
+    );
+  }
+  if (old) {
+    await sql`ALTER ROLE ${sql.id(name)} PASSWORD ${secret}`.execute(tx);
+    return;
+  }
+  await sql`
+    CREATE ROLE ${sql.id(name)} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS
+    PASSWORD ${secret}`.execute(tx);
+  await sql`GRANT app_runtime TO ${sql.id(name)}`.execute(tx);
+}
+
+export async function ensureAppLogin<T>(owner: Kysely<T>, appUrl: string): Promise<void> {
+  const { name, password } = appAccount(appUrl);
+  try {
+    await owner.transaction().execute((tx) => createOrReset(tx, name, password));
+  } catch (err) {
+    if ((err as { code?: unknown }).code !== "42501") throw err;
+    throw new RoleError(
+      "Tài khoản ở MIGRATION_DATABASE_URL không đủ quyền tạo vai trò: nhờ quản trị chạy các lệnh ở mục “Quyền của tài khoản migration” trong README của gói",
+    );
+  }
+}
+
+// Tài khoản đang kết nối có vượt được hàng rào không. Dùng `session_user` vì `SET ROLE` không hạ quyền của kết nối.
 export async function overPrivileged<T>(db: Kysely<T>): Promise<boolean> {
   const res = await sql<{ bad: boolean }>`
-    SELECT EXISTS (
-      SELECT FROM pg_roles r
-      WHERE pg_has_role(session_user, r.oid, 'MEMBER') AND (r.rolsuper OR r.rolbypassrls OR r.rolcreaterole)
-    ) OR EXISTS (
-      SELECT FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-      WHERE c.relkind IN ('r', 'p') AND n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
-        AND pg_has_role(session_user, c.relowner, 'MEMBER')
-    ) AS bad`.execute(db);
+    SELECT ${HAZARD} AS bad FROM pg_roles me WHERE me.rolname = session_user`.execute(db);
   return res.rows[0]?.bad !== false;
+}
+
+// `withTenant` cần đổi sang được `app_rw`; vai trò chưa có thì câu lệnh ném lỗi.
+export async function canEnterTenant<T>(db: Kysely<T>): Promise<boolean> {
+  const res = await sql<{ ok: boolean }>`SELECT pg_has_role(session_user, 'app_rw', 'SET') AS ok`.execute(db);
+  return res.rows[0]?.ok === true;
 }
 
 async function main(env: NodeJS.ProcessEnv): Promise<number> {

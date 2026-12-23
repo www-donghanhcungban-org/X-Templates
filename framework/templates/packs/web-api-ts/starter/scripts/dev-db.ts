@@ -7,6 +7,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { appendFileSync, chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { parseEnv } from "node:util";
+import { dbTarget } from "./db-target.ts";
 
 // Cùng ảnh với bản preview (ops/dev/compose.yaml).
 const IMAGE = "postgres:17.11-trixie@sha256:2d2b8998d31037bf721cfdf764d76ba74171b4fab3431b7f72c27c56ddbdf9e3";
@@ -41,11 +42,34 @@ function splitOldEnv(saved: Values): Values {
   return readEnv();
 }
 
+const appName = () => `xt_app_${projectId()}`;
+
 function appUrl(ownerUrl: string): string {
   const url = new URL(ownerUrl);
-  url.username = `xt_app_${projectId()}`;
+  url.username = appName();
   url.password = randomBytes(24).toString("hex");
   return url.toString();
+}
+
+// Tài khoản ứng dụng phải ở đúng database vừa dựng, nếu không `pnpm dev` mở nhầm database cũ. Chỉ thay dòng do lệnh này
+// ghi (nhận ra qua tên tài khoản); chuỗi người dùng tự đặt thì dừng và nêu cả hai database.
+function runtimeUrl(ownerUrl: string, given: string | undefined, saved: string | undefined): string {
+  const runtime = given || saved;
+  if (!runtime) return appUrl(ownerUrl);
+  if (dbTarget(runtime) === dbTarget(ownerUrl)) return runtime;
+  if (!given && new URL(runtime).username === appName()) return appUrl(ownerUrl);
+  throw new Error(
+    `DATABASE_URL đang trỏ tới ${dbTarget(runtime)} còn MIGRATION_DATABASE_URL trỏ tới ${dbTarget(ownerUrl)}: sửa hoặc bỏ một biến ${AGAIN}`,
+  );
+}
+
+function saveAppUrl(url: string): void {
+  if (readEnv().DATABASE_URL !== undefined) {
+    const line = /^[ \t]*(?:export[ \t]+)?DATABASE_URL[ \t]*=.*$/gm;
+    const text = readFileSync(ENV_FILE, "utf8").replace(line, () => `DATABASE_URL=${url}`);
+    writeFileSync(ENV_FILE, text);
+  }
+  addEnv({ DATABASE_URL: url });
 }
 
 function docker(args: string[], env: Values = {}): void {
@@ -155,10 +179,10 @@ async function main(): Promise<void> {
   }
   const ours = !given || (saved.XT_DEV_DB_CONTAINER !== undefined && given === saved.MIGRATION_DATABASE_URL);
   const url = ours ? await startContainer(saved) : given;
+  const app = runtimeUrl(url, process.env.DATABASE_URL, saved.DATABASE_URL);
   await migrateUp(url);
-  const app = runtime || appUrl(url);
   await appLogin(url, app);
-  if (!runtime) addEnv({ DATABASE_URL: app });
+  if (app !== runtime) saveAppUrl(app);
   const login = seedDemo(url)
     ? " Đăng nhập: owner@example.test, mật khẩu ở dòng XT_DEMO_OWNER_PASSWORD trong tệp .env."
     : "";
@@ -171,7 +195,8 @@ async function main(): Promise<void> {
 
 // Một câu, không kèm URL hay stack. Lỗi của Docker chỉ lấy dòng đầu; mật khẩu đi qua env nên không nằm trong đó.
 function sentence(err: unknown): string {
-  const { code, stderr, message } = err as { code?: unknown; stderr?: unknown; message?: string };
+  const { code, stderr, message, name } = err as Error & { code?: unknown; stderr?: unknown };
+  if (name === "RoleError") return `${message}, ${AGAIN}`;
   if (stderr) {
     const first = String(stderr).trim().split("\n")[0];
     return `Lệnh dựng cơ sở dữ liệu lỗi (${first}): sửa theo thông báo ${AGAIN}`;

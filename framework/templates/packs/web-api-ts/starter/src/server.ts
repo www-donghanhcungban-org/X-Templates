@@ -10,7 +10,7 @@ import { createDb, type Db, type Tx, withTenant } from "./db.ts";
 import { type LoginPolicy, loginPolicyFromEnv } from "./login-limit.ts";
 import { pendingMigrations } from "./migrate.ts";
 import { serveNotesUi } from "./notes-ui.ts";
-import { overPrivileged } from "./roles.ts";
+import { canEnterTenant, overPrivileged } from "./roles.ts";
 
 const MAX_BODY = 64 * 1024;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -180,16 +180,22 @@ const postLogin: Handler = async ({ db, loginSlots, loginPolicy, audit }, req) =
   const body = await readJson(req);
   const email = text(body, "email", 320);
   const password = text(body, "password", 1000, false);
+  // Mã thiết bị cũ hoặc hỏng không phải lỗi của người dùng: bỏ qua và đếm như người lạ.
+  const device = typeof body.deviceToken === "string" ? body.deviceToken : "";
   if (!loginSlots.tryAcquire()) {
     throw new HttpError(503, "busy", { "retry-after": RETRY_AFTER_S });
   }
   let result: Awaited<ReturnType<typeof login>>;
   try {
-    result = await login(db, email, password, loginPolicy);
+    result = await login(db, email, password, loginPolicy, device);
   } finally {
     loginSlots.release();
   }
-  const who = { event: "auth.login", account_ref: result.accountRef } as const;
+  const who = {
+    event: "auth.login",
+    account_ref: result.accountRef,
+    known_device: result.knownDevice,
+  } as const;
   if (result.outcome === "locked") {
     audit(req, { ...who, outcome: "denied", reason: "locked" });
     throw new HttpError(429, "too_many_attempts", { "retry-after": String(result.retryAfterS) });
@@ -202,7 +208,8 @@ const postLogin: Handler = async ({ db, loginSlots, loginPolicy, audit }, req) =
     throw new HttpError(401, "invalid_credentials");
   }
   audit(req, { ...who, outcome: "success", actor: result.userId });
-  return [200, { token: result.token, draftScope: result.draftScope }];
+  const { token, draftScope, deviceToken } = result;
+  return [200, { token, draftScope, deviceToken }];
 };
 
 // Lũy đẳng: token đã huỷ hoặc không còn trong DB cũng nhận 200, nên client gửi lại được sau khi mất phản hồi.
@@ -319,11 +326,16 @@ const UNSAFE_ROLE =
   "DATABASE_URL đang dùng tài khoản quản trị hoặc tài khoản sở hữu bảng nên RLS không bảo vệ được dữ liệu. " +
   "Tạo tài khoản riêng cho ứng dụng bằng `node src/roles.ts` rồi chạy lại.";
 
+const NO_TENANT_ROLE =
+  "Tài khoản DB không đổi sang được vai trò app_rw nên mọi yêu cầu theo tenant sẽ hỏng (thường gặp sau khi khôi phục " +
+  "sang cụm mới). Chạy lại `node src/roles.ts`.";
+
 // `/healthz` chỉ nói tiến trình còn sống; `/readyz` nói đã phục vụ được: nối được database bằng tài khoản đúng quyền và
 // đủ migration. Lý do sai tài khoản chỉ ghi log, không trả ra ngoài.
 async function notReady(db: Db): Promise<"database" | "migrations" | null> {
   try {
     if (await overPrivileged(db)) throw new Error(UNSAFE_ROLE);
+    if (!(await canEnterTenant(db))) throw new Error(NO_TENANT_ROLE);
     return (await pendingMigrations(db)).length === 0 ? null : "migrations";
   } catch (err) {
     console.error(err);
@@ -347,6 +359,14 @@ export function createApp(db: Db, opts: AppOptions = {}): Server {
     loginPolicy: opts.loginPolicy ?? loginPolicyFromEnv(),
     audit: (req, event) => sink(auditLine(req, event)),
   };
+  // Không phục vụ /v1 cho tới khi biết chắc tài khoản DB chịu RLS: lúc khởi động database có thể chưa nối được nên lần
+  // kiểm ở đó không đủ. Kiểm đạt một lần thì thôi hỏi lại.
+  let vetted = false;
+  const vet = async () => {
+    if (vetted) return;
+    if (await overPrivileged(db)) throw new Error(UNSAFE_ROLE);
+    vetted = true;
+  };
   return createServer(async (req, res) => {
     // Mọi bước, kể cả parse URL, nằm trong try: llhttp nhận request-target mà WHATWG URL không parse được
     // (`GET http://[::1 HTTP/1.1`) — lỗi lọt ra ngoài handler async là unhandled rejection, Node thoát.
@@ -366,6 +386,7 @@ export function createApp(db: Db, opts: AppOptions = {}): Server {
       if (!found) {
         throw new HttpError(404, "not_found");
       }
+      await vet();
       const [status, body] = await found[0](ctx, req, found[1]);
       send(res, status, body);
     } catch (err) {
@@ -392,8 +413,12 @@ if (import.meta.main) {
     if (!/^[a-f0-9]{64}$/.test(opts.buildDigest)) throw new Error("Digest bản dev không hợp lệ");
   }
   const db = createDb(url);
-  // Database chưa nối được lúc khởi động thì vẫn mở cổng như trước: `/readyz` báo 503 và kiểm lại tài khoản ở mỗi lần gọi.
-  if (await overPrivileged(db).catch(() => false)) {
+  // Database chưa nối được thì vẫn mở cổng: `/readyz` báo 503, và /v1 chỉ phục vụ sau khi tài khoản được kiểm (createApp).
+  const unsafe = await overPrivileged(db).catch((err: unknown) => {
+    console.error("Chưa kiểm được tài khoản trong DATABASE_URL, sẽ kiểm lại trước yêu cầu đầu tiên.", err);
+    return false;
+  });
+  if (unsafe) {
     console.error(UNSAFE_ROLE);
     process.exit(2);
   }

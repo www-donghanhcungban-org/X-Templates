@@ -23,6 +23,17 @@ import {
   type Tenant,
 } from "./helpers.ts";
 
+// Đếm số lần chạy scrypt và tham số của nó: đo việc làm thay vì đo giây.
+const { kdf } = vi.hoisted(() => ({ kdf: vi.fn() }));
+vi.mock("node:crypto", async (load) => {
+  const real = await load<typeof import("node:crypto")>();
+  const scrypt = (...args: Parameters<typeof real.scrypt>) => {
+    kdf(args[2], args[3]);
+    real.scrypt(...args);
+  };
+  return { ...real, scrypt };
+});
+
 type Line = Record<string, unknown>;
 const POLICY: LoginPolicy = { maxAttempts: 3, lockSeconds: 600 };
 
@@ -44,11 +55,11 @@ afterAll(async () => {
   await dropDatabase(fresh);
 });
 
-async function attempt(at: string, email: string, password = "sai") {
+async function attempt(at: string, email: string, password = "sai", deviceToken?: unknown) {
   const res = await fetch(`${at}/v1/login`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email, password, deviceToken }),
   });
   return { status: res.status, body: await res.text(), wait: res.headers.get("retry-after") };
 }
@@ -129,6 +140,65 @@ describe("giới hạn đăng nhập", () => {
     expect((await attempt(base, ` ${t.email.toUpperCase()} `)).status).toBe(429);
   });
 
+  it("email không có tài khoản tốn đúng lượng băm mật khẩu như email có thật", async () => {
+    const t = await seedTenant(owner, "work");
+    const work = async (email: string) => {
+      kdf.mockClear();
+      expect((await attempt(base, email)).status).toBe(401);
+      return kdf.mock.calls;
+    };
+    const real = await work(t.email);
+    expect(real).toHaveLength(1);
+    expect(await work("khong-ton-cong@example.test")).toEqual(real);
+  });
+
+  const enter = async (t: Tenant, device?: unknown) => {
+    const r = await attempt(base, t.email, t.password, device);
+    const { deviceToken } = JSON.parse(r.body) as { deviceToken?: string };
+    return { status: r.status, device: deviceToken ?? "" };
+  };
+
+  it("người lạ giữ khoá tài khoản thì thiết bị đã từng đăng nhập vẫn vào được", async () => {
+    const t = await seedTenant(owner, "device");
+    const { device } = await enter(t);
+    expect(device).toMatch(/^[\w-]{22}\.[\w-]{43}$/);
+    for (let i = 0; i < 4; i++) await attempt(base, t.email);
+    expect((await enter(t)).status).toBe(429);
+    raw.length = 0;
+    // Mỗi lần vào đúng nhận lại chính mã đó, và không mở khoá cho người lạ.
+    for (const _ of [1, 2]) expect(await enter(t, device)).toEqual({ status: 200, device });
+    expect(lines().map((e) => [e.outcome, e.known_device])).toEqual([
+      ["success", true],
+      ["success", true],
+    ]);
+    expect(raw.join()).not.toContain(device.split(".")[0]);
+    expect((await attempt(base, t.email)).status).toBe(429);
+  });
+
+  it("thiết bị quen cũng có giới hạn riêng, dò từ đó không ảnh hưởng máy khác", async () => {
+    const t = await seedTenant(owner, "stolen");
+    const { device } = await enter(t);
+    const seen = [];
+    for (let i = 0; i < 4; i++) seen.push((await attempt(base, t.email, "sai", device)).status);
+    expect(seen).toEqual([401, 401, 401, 429]);
+    expect((await enter(t, device)).status).toBe(429);
+    expect((await enter(t)).status).toBe(200);
+  });
+
+  it("mã thiết bị giả, của tài khoản khác hoặc sai kiểu không cho thêm lượt đoán", async () => {
+    const t = await seedTenant(owner, "forge");
+    const mate = await seedTenant(owner, "forge-mate");
+    const mine = (await enter(mate)).device;
+    const [id, mac] = (await enter(t)).device.split(".") as [string, string];
+    const other = "A".repeat(22);
+    const fakes = [mine, `${other}.${mac}`, `${id}.${"A".repeat(43)}`, `${id}.${mac}x`, id, "", 7, null, {}];
+    const seen = [];
+    for (const fake of fakes) seen.push((await attempt(base, t.email, "sai", fake)).status);
+    expect(seen).toEqual([401, 401, 401, 429, 429, 429, 429, 429, 429]);
+    // Người đọc nhật ký không lấy được chữ ký bằng cách gửi chuỗi được ký làm email: server từ chối NUL.
+    expect((await attempt(base, `\0sign\0${"a".repeat(64)}\0${id}`)).status).toBe(422);
+  });
+
   it("khoá có hạn: bị từ chối thêm không kéo dài khoá, hết hạn thì vào được", async () => {
     const t = await seedTenant(owner, "expiry");
     for (let i = 0; i < 3; i++) await attempt(base, t.email);
@@ -197,16 +267,23 @@ describe("giới hạn đăng nhập", () => {
 
   it("cấu hình có trần: không đặt được khoá vĩnh viễn hay bỏ giới hạn", () => {
     expect(loginPolicyFromEnv({})).toEqual(DEFAULT_LOGIN_POLICY);
-    expect(loginPolicyFromEnv({ LOGIN_MAX_ATTEMPTS: "", LOGIN_LOCK_SECONDS: "60" })).toEqual({
+    expect(loginPolicyFromEnv({ LOGIN_MAX_ATTEMPTS: "", LOGIN_LOCK_SECONDS: "3600" })).toEqual({
       ...DEFAULT_LOGIN_POLICY,
-      lockSeconds: 60,
+      lockSeconds: 3600,
     });
-    for (const bad of ["0", "2", "101", "-1", "1.5", "abc", " 5"]) {
+    for (const bad of ["0", "2", "41", "-1", "1.5", "abc", " 5"]) {
       expect(() => loginPolicyFromEnv({ LOGIN_MAX_ATTEMPTS: bad })).toThrow(/LOGIN_MAX_ATTEMPTS/);
     }
-    for (const bad of ["0", "3601", "Infinity"]) {
+    for (const bad of ["0", "1", "259", "3601", "Infinity"]) {
       expect(() => loginPolicyFromEnv({ LOGIN_LOCK_SECONDS: bad })).toThrow(/LOGIN_LOCK_SECONDS/);
     }
+    // Từng số hợp lệ nhưng ghép lại thì gần như không còn giới hạn.
+    const pair = (max: number, lock: number) =>
+      loginPolicyFromEnv({ LOGIN_MAX_ATTEMPTS: String(max), LOGIN_LOCK_SECONDS: String(lock) });
+    expect(() => pair(40, 260)).toThrow(/13292 lần đoán mỗi ngày/);
+    expect(() => pair(10, 860)).toThrow(/lần đoán mỗi ngày/);
+    expect(pair(40, 3600)).toEqual({ maxAttempts: 40, lockSeconds: 3600 });
+    expect(pair(3, 260)).toEqual({ maxAttempts: 3, lockSeconds: 260 });
   });
 });
 

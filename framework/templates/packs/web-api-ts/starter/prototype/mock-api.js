@@ -93,7 +93,7 @@ export function createMockApi(storage, options = {}) {
     if (!text(input.password, 1000)) return fail(422, "invalid_password");
     if (input.email !== DEMO_EMAIL || input.password !== DEMO_ACCESS) return fail(401, "invalid_credentials");
     revoked = false;
-    return { status: 200, body: { token: DEMO_SESSION, draftScope: "demo" } };
+    return { status: 200, body: { token: DEMO_SESSION, draftScope: "demo", deviceToken: "demo-device" } };
   }
 
   function logout(authorization) {

@@ -142,9 +142,49 @@
       "id": "start-as-owner",
       "why": "server chạy được bằng tài khoản quản trị — cấu hình sai không ai biết",
       "file": "src/server.ts",
-      "find": "if (await overPrivileged(db).catch(() => false)) {",
-      "replace": "if (process.env.NEVER) {",
+      "find": "  if (unsafe) {\n",
+      "replace": "  if (unsafe && process.env.NEVER) {\n",
       "expect_fail": "server từ chối khởi động bằng tài khoản quản trị"
+    },
+    {
+      "id": "serve-as-owner",
+      "why": "không kiểm lại tài khoản trước /v1 — database chưa nối được lúc khởi động thì server chạy bằng tài khoản quản trị",
+      "file": "src/server.ts",
+      "find": "      await vet();\n",
+      "replace": "",
+      "expect_fail": "server mở cổng khi chưa nối được database vẫn không phục vụ /v1"
+    },
+    {
+      "id": "app-role-takes-owner",
+      "why": "tư cách chỉ có ADMIN cũng bị coi là tài khoản ứng dụng, bỏ kiểm quyền — lệnh đổi mật khẩu của tài khoản migration",
+      "file": "src/roles.ts",
+      "find": "me.rolname <> session_user AND NOT ${HAZARD} AND EXISTS (\n      SELECT FROM pg_auth_members m\n      WHERE m.member = me.oid AND m.roleid = 'app_runtime'::regrole AND (m.inherit_option OR m.set_option)",
+      "replace": "NOT me.rolsuper AND EXISTS (\n      SELECT FROM pg_auth_members m\n      WHERE m.member = me.oid AND m.roleid = 'app_runtime'::regrole",
+      "expect_fail": "không đặt lại mật khẩu của tài khoản migration"
+    },
+    {
+      "id": "login-time-reveals-account",
+      "why": "email không có thật bỏ qua bước băm — thời gian trả lời cho biết tài khoản nào tồn tại",
+      "file": "src/auth.ts",
+      "find": "user?.password_hash ?? DUMMY",
+      "replace": "user?.password_hash ?? \"\"",
+      "expect_fail": "email không có tài khoản tốn đúng lượng băm mật khẩu như email có thật"
+    },
+    {
+      "id": "login-device-ignored",
+      "why": "thiết bị quen dùng chung bộ đếm với người lạ — người lạ giữ được chủ tài khoản ở ngoài",
+      "file": "src/auth.ts",
+      "find": "const counter = own ?? ref;",
+      "replace": "const counter = ref;",
+      "expect_fail": "người lạ giữ khoá tài khoản thì thiết bị đã từng đăng nhập vẫn vào được"
+    },
+    {
+      "id": "login-device-forged",
+      "why": "không so chữ ký của mã thiết bị — mỗi mã tự chế cho thêm một bộ đếm, dò mật khẩu không giới hạn",
+      "file": "src/login-limit.ts",
+      "find": "if (!timingSafeEqual(",
+      "replace": "if (id === \"\" && !timingSafeEqual(",
+      "expect_fail": "mã thiết bị giả, của tài khoản khác hoặc sai kiểu không cho thêm lượt đoán"
     }
   ]
 }

@@ -21,12 +21,15 @@ Starter là mã mà dự án đích chép về làm nền, nên thiếu sót ở
    thừa quyền, nên quên `withTenant` thì bị từ chối quyền. `src/roles.ts` tạo tài khoản có mật khẩu; migration không chứa mật
    khẩu, và câu lệnh gửi đi chỉ mang bản băm SCRAM.
 2. **Chạy sai tài khoản thì dừng.** Server không khởi động khi tài khoản là superuser, có `BYPASSRLS`, tạo được vai trò hoặc sở
-   hữu bảng. `/readyz` kiểm lại, vì database có thể chưa nối được lúc khởi động.
+   hữu database, lược đồ, bảng. Database có thể chưa nối được lúc khởi động, nên `/v1` chỉ phục vụ sau khi tài khoản được kiểm
+   đạt một lần; `/readyz` kiểm lại mỗi lần gọi, kèm việc đổi sang được `app_rw`.
 3. **`POST /v1/logout` xoá đúng phiên của token gửi lên.** Gọi lại vẫn nhận 200. Giao diện xoá phiên trên máy trước rồi mới gọi
    máy chủ; gọi hỏng thì nói rõ phiên chưa bị huỷ.
 4. **Đếm lần thử trong PostgreSQL, trước khi so mật khẩu, bằng một câu lệnh.** Mười lần trong 15 phút thì khoá 15 phút. Email
-   không có tài khoản cũng bị đếm và khoá như email có thật. Lần thử lúc đang khoá không kéo dài khoá. Cấu hình có trần: 100
-   lần và một giờ.
+   không có tài khoản cũng bị đếm và khoá như email có thật. Lần thử lúc đang khoá không kéo dài khoá. Cấu hình có trần: khoá
+   tối đa một giờ, và không cặp giá trị nào cho quá 1000 lần đoán mỗi ngày (mặc định 960).
+   **Thiết bị đã từng đăng nhập đúng được đếm riêng** (OWASP gọi là device cookies): server phát mã có chữ ký gắn với tài khoản,
+   client gửi lại ở lần sau. Người lạ làm khoá tài khoản thì chủ tài khoản vẫn vào được từ máy quen.
 5. **Khoá HMAC của mã tham chiếu nằm trong DB** (`login_ref_key`, sinh ngẫu nhiên lúc migrate). Mã này dùng làm khoá đếm và ghi
    log thay cho email.
 6. **Nhật ký là dòng JSON ra stdout**, chỉ gồm giá trị do máy chủ sinh hoặc đã qua danh sách cho phép.
@@ -38,7 +41,12 @@ Starter là mã mà dự án đích chép về làm nền, nên thiếu sót ở
   thêm gì; người chỉ đọc log vẫn không dò được email.
 - **Khoá luỹ tiến** (1, 2, 4… phút): cho ít lần đoán hơn, nhưng sau vài lần thì kẻ tấn công chỉ cần một lần sai mỗi chu kỳ để giữ
   người dùng ở ngoài. Khoá cố định bắt họ gửi lại đủ mười lần.
-- **Khoá tới khi quản trị mở:** cho người lạ quyền khoá bất kỳ ai.
+- **Khoá tới khi quản trị mở:** cho người lạ quyền khoá bất kỳ ai. Trần 100 lần sai liên tiếp của NIST SP 800-63B-4 rơi vào
+  đúng chỗ này khi áp cho lần thử của người lạ, nên gói không làm và ghi là độ lệch.
+- **Chỉ trông vào giới hạn theo IP ở proxy để chống khoá oan:** đo với cấu hình mặc định, khoảng 12 yêu cầu mỗi 15 phút là đủ giữ
+  một tài khoản bị khoá gần như liên tục. Không giới hạn theo IP nào dùng được lại thấp hơn mức đó.
+- **Cookie HttpOnly cho mã thiết bị:** kín hơn trước XSS, nhưng API của gói dùng Bearer và giao diện gửi `credentials: "omit"`. Mã bị
+  lộ chỉ cho thêm một bộ đếm, không cho phiên.
 - **Kiểm vai trò bằng tài liệu, không chặn khởi động:** cấu hình sai không có triệu chứng nào cho tới khi lộ dữ liệu.
 - **Ghi nhật ký vào bảng:** cần thời hạn lưu và quyền chỉ thêm (`SEC-LOG-007`), thuộc về dự án. Stdout để kho log của dự án thu.
 
@@ -48,11 +56,13 @@ Starter là mã mà dự án đích chép về làm nền, nên thiếu sót ở
 - Cần PostgreSQL 16 trở lên vì `GRANT … WITH INHERIT FALSE`; gói hỗ trợ 17.
 - `app_runtime` là vai trò của cả cụm: hai dự án dùng chung cụm thì tài khoản của dự án này nối được database của dự án kia trừ khi
   thu hồi `CONNECT`.
-- Khoá theo tài khoản vẫn bị lợi dụng để làm phiền: kẻ gửi đều đặn mười lần sai mỗi 15 phút giữ được người dùng ở ngoài phần lớn
-  thời gian. Lớp đỡ là giới hạn theo IP ở proxy, gói chưa có.
+- **Còn hở:** kẻ gửi đều đặn mười lần sai mỗi 15 phút vẫn giữ được tài khoản bị khoá đối với thiết bị mới. Giới hạn theo IP không
+  chặn được. Muốn đóng nốt cần đường vào không dùng mật khẩu, thuộc về dự án.
+- Mỗi mã thiết bị bị lộ cho kẻ tấn công thêm một hạn mức đoán. Xoay `login_ref_key` huỷ mọi mã.
+- Vai trò nhóm không nằm trong bản sao lưu; `src/roles.ts` dựng lại chúng trên cụm mới.
 - Mỗi lần đăng nhập thêm vài câu lệnh ngắn, nhỏ so với scrypt.
 
-**Kiểm:** `test/session.test.ts`, `test/roles.test.ts` của starter và 11 ca sai cố ý trong `mutants.json`.
+**Kiểm:** `test/session.test.ts`, `test/roles.test.ts` của starter và 16 ca sai cố ý trong `mutants.json`.
 
 **Đường lùi:** `node src/migrate.ts down` hai lần rồi dùng lại ảnh cũ; hai migration chỉ thêm bảng và quyền. Chỉ muốn về một tài
 khoản thì phải lùi cả mã, vì server mới từ chối tài khoản sở hữu bảng.

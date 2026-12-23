@@ -18,6 +18,7 @@ AXE_PATH = "/__e2e__/axe.min.js"
 AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]
 EMAIL = "keyboard@example.invalid"
 ACCESS = "fixture"
+DEVICE = "fixture-device"
 BODY = "Ghi chú kiểm tra bàn phím\n" + "Mã" * 140
 DRAFT = "Nội dung chưa lưu"
 # Header client gửi: UUID v4 chữ thường trong ngoặc kép (String của Structured Fields).
@@ -59,6 +60,7 @@ class NotesFixture:
         self.next_read: str | None = "hold"
         self.next_save: str | None = None
         self.unexpected: list[str] = []
+        self.device: str | None = None
         self.logouts = 0
         self.next_logout: str | None = None
 
@@ -86,8 +88,14 @@ class NotesFixture:
             route.abort()
 
     def login(self, route: Route) -> None:
-        if route.request.post_data_json == {"email": EMAIL, "password": ACCESS}:
-            route.fulfill(json={"token": ACCESS} | ({"draftScope": self.scope} if self.scope else {}))
+        sent = route.request.post_data_json
+        # Sau lần đăng nhập đúng đầu tiên, trang phải gửi lại mã thiết bị, kể cả khi đã đăng xuất.
+        if sent.pop("deviceToken", None) != self.device:
+            self.unexpected.append("đăng nhập sai mã thiết bị")
+        if sent == {"email": EMAIL, "password": ACCESS}:
+            self.device = DEVICE
+            scope = {"draftScope": self.scope} if self.scope else {}
+            route.fulfill(json={"token": ACCESS, "deviceToken": DEVICE} | scope)
         else:
             route.fulfill(status=401, json={})
 

@@ -11,6 +11,7 @@ export interface AuditEvent {
   reason?: "invalid_credentials" | "locked";
   actor?: string; // id nội bộ của người dùng, chỉ có khi đã xác thực
   account_ref?: string; // HMAC của email đã gửi (login-limit.ts)
+  known_device?: boolean; // lần thử được đếm riêng theo thiết bị đã từng đăng nhập đúng
   lock_seconds?: number;
 }
 

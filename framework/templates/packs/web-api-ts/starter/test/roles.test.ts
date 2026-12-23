@@ -1,11 +1,19 @@
 // Tài khoản DB của ứng dụng: quyền tối thiểu, không vượt RLS, tách khỏi tài khoản migration (DB-SEC-002, DB-SEC-008).
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
-import { sql } from "kysely";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { type Kysely, sql } from "kysely";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createUser } from "../src/auth.ts";
-import { type Db, withTenant } from "../src/db.ts";
-import { ensureAppLogin, overPrivileged, RoleError, scramVerifier } from "../src/roles.ts";
+import { createDb, type Db, withTenant } from "../src/db.ts";
+import { migrate } from "../src/migrate.ts";
+import {
+  canEnterTenant,
+  ensureAppLogin,
+  ensureGroups,
+  overPrivileged,
+  RoleError,
+  scramVerifier,
+} from "../src/roles.ts";
 import { admin, call, dbUrl, dropDatabase, type Fresh, freshDatabase, seedTenant, serve } from "./helpers.ts";
 
 let fresh: Fresh;
@@ -27,11 +35,15 @@ const withUser = (user: string, password: string): string => {
   return url.toString();
 };
 
-function node(file: string, env: NodeJS.ProcessEnv): Promise<{ code: number; out: string }> {
+function node(
+  file: string,
+  env: NodeJS.ProcessEnv,
+  ...args: string[]
+): Promise<{ code: number; out: string }> {
   return new Promise((done) => {
     // Server khởi động được thì không tự thoát: hết giờ là mã -1.
     const opts = { env: { PATH: process.env.PATH, ...env }, timeout: 15_000 };
-    execFile(process.execPath, [file], opts, (err, stdout, stderr) =>
+    execFile(process.execPath, [file, ...args], opts, (err, stdout, stderr) =>
       done({ code: typeof err?.code === "number" ? err.code : err ? -1 : 0, out: stdout + stderr }),
     );
   });
@@ -126,6 +138,98 @@ describe("tài khoản ứng dụng", () => {
     }
   });
 
+  // PostgreSQL được quản lý không cấp superuser. Từ bản 16, tài khoản CREATEROLE tạo `app_runtime` thì tự thành thành
+  // viên ADMIN của nó.
+  it("không đặt lại mật khẩu của tài khoản migration, kể cả khi nó không phải superuser", async () => {
+    const id = randomBytes(6).toString("hex");
+    const [name, mig, password] = [`t_${id}`, `mig_${id}`, randomBytes(16).toString("hex")];
+    await admin(`CREATE ROLE ${mig} LOGIN CREATEROLE PASSWORD '${password}'`);
+    await admin(`GRANT app_runtime, app_rw TO ${mig} WITH ADMIN TRUE, INHERIT FALSE, SET FALSE`);
+    await admin(`CREATE DATABASE ${name} OWNER ${mig}`);
+    const url = (user: string, pass: string) => {
+      const u = new URL(dbUrl(name));
+      u.username = user;
+      u.password = pass;
+      return u.toString();
+    };
+    const own = createDb(url(mig, password), 1);
+    const app = createDb(url(`${mig}_app`, password), 1);
+    try {
+      await migrate(own as unknown as Kysely<unknown>, "up");
+      await expect(ensureAppLogin(own, url(mig, "m".repeat(20)))).rejects.toThrow(RoleError);
+      const stored = sql<{ v: string }>`SELECT rolpassword AS v FROM pg_authid WHERE rolname = ${mig}`;
+      const before = (await stored.execute(owner)).rows[0]?.v;
+      await expect(ensureAppLogin(owner, url(mig, "m".repeat(20)))).rejects.toThrow(RoleError);
+      expect((await stored.execute(owner)).rows[0]?.v).toBe(before);
+      await ensureAppLogin(own, url(`${mig}_app`, password));
+      await ensureAppLogin(own, url(`${mig}_app`, password));
+      expect([await overPrivileged(app), await canEnterTenant(app)]).toEqual([false, true]);
+      // Thiếu CREATEROLE: một câu chỉ cách sửa thay cho lỗi gốc của PostgreSQL.
+      await admin(`ALTER ROLE ${mig} NOCREATEROLE`);
+      await expect(ensureAppLogin(own, url(`${mig}_moi`, password))).rejects.toThrow(/không đủ quyền/);
+    } finally {
+      await Promise.all([own.destroy(), app.destroy()]);
+      await admin(`DROP DATABASE ${name}`);
+      await admin(`DROP ROLE IF EXISTS ${mig}_app`);
+      await admin(`DROP ROLE ${mig}`);
+    }
+  });
+
+  it("nhận ra mọi tài khoản tự tạo vượt được hàng rào", async () => {
+    const role = `y_${randomBytes(6).toString("hex")}`;
+    await admin(`CREATE ROLE ${role} LOGIN PASSWORD 'mat-khau-tam-thoi'`);
+    const conn = createDb(withUser(role, "mat-khau-tam-thoi"), 1);
+    const fn = "FUNCTION app.current_tenant()";
+    const [me, db0] = ["CURRENT_USER", `DATABASE ${fresh.name}`];
+    try {
+      await sql`GRANT app_runtime TO ${sql.id(role)}`.execute(owner);
+      expect(await overPrivileged(conn)).toBe(false);
+      const cases = [
+        [`ALTER ${db0} OWNER TO ${role}`, `ALTER ${db0} OWNER TO ${me}`],
+        [`ALTER SCHEMA public OWNER TO ${role}`, "ALTER SCHEMA public OWNER TO pg_database_owner"],
+        [`ALTER SCHEMA app OWNER TO ${role}`, `ALTER SCHEMA app OWNER TO ${me}`],
+        [`ALTER ${fn} OWNER TO ${role}`, `ALTER ${fn} OWNER TO ${me}`],
+        [`ALTER ROLE ${role} REPLICATION`, `ALTER ROLE ${role} NOREPLICATION`],
+        ...[
+          "execute_server_program",
+          "read_server_files",
+          "write_server_files",
+          "read_all_data",
+          "write_all_data",
+        ].map((r) => [`GRANT pg_${r} TO ${role}`, `REVOKE pg_${r} FROM ${role}`]),
+      ];
+      for (const [grant = "", undo = ""] of cases) {
+        await sql.raw(grant).execute(owner);
+        expect(await overPrivileged(conn), grant).toBe(true);
+        await expect(ensureAppLogin(owner, withUser(role, "p".repeat(20))), grant).rejects.toThrow(RoleError);
+        await sql.raw(undo).execute(owner);
+        expect(await overPrivileged(conn), undo).toBe(false);
+      }
+    } finally {
+      await conn.destroy();
+      await admin(`DROP ROLE ${role}`);
+    }
+  });
+
+  // Vai trò là của cả cụm mà các file test chạy song song, nên giả cụm mới bằng cách đổi tên rồi lùi transaction.
+  it("tạo lại vai trò nhóm và quan hệ giữa chúng khi cụm mới chưa có", async () => {
+    const settled = new Error("lùi");
+    const link = sql<{ i: boolean; s: boolean }>`
+      SELECT inherit_option AS i, set_option AS s FROM pg_auth_members
+      WHERE roleid = 'app_rw'::regrole AND member = 'app_runtime'::regrole`;
+    const run = owner.transaction().execute(async (tx) => {
+      await sql`ALTER ROLE app_rw RENAME TO x_rw_cu`.execute(tx);
+      await sql`ALTER ROLE app_runtime RENAME TO x_runtime_cu`.execute(tx);
+      await ensureGroups(tx);
+      expect((await link.execute(tx)).rows).toEqual([{ i: false, s: true }]);
+      await sql`REVOKE app_rw FROM app_runtime`.execute(tx);
+      await ensureGroups(tx);
+      expect((await link.execute(tx)).rows).toEqual([{ i: false, s: true }]);
+      throw settled;
+    });
+    await expect(run).rejects.toBe(settled);
+  });
+
   it("mật khẩu băm đúng chuẩn SCRAM-SHA-256 và có muối ngẫu nhiên", () => {
     // Véc-tơ của RFC 7677 §3: mật khẩu `pencil`, 4096 vòng. Kiểm chữ ký máy chủ của lượt trao đổi trong RFC.
     const salt = Buffer.from("W22ZaJ0SNY7soEsUEjb6gQ==", "base64");
@@ -157,6 +261,68 @@ describe("chạy sai tài khoản", () => {
     } finally {
       await close();
     }
+  });
+
+  it("server mở cổng khi chưa nối được database vẫn không phục vụ /v1 bằng tài khoản quản trị", async () => {
+    const t = await seedTenant(owner, "vet");
+    const { base, close } = await serve(owner);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const body = { email: t.email, password: t.password };
+      for (const _ of [1, 2]) expect((await call(base, "POST", "/v1/login", body)).status).toBe(500);
+      expect(String(log.mock.calls[0]?.[0])).toContain("node src/roles.ts");
+      expect((await call(base, "GET", "/healthz")).status).toBe(200);
+      const saved = await owner.selectFrom("sessions").where("user_id", "=", t.userId).selectAll().execute();
+      expect(saved).toEqual([]);
+    } finally {
+      log.mockRestore();
+      await close();
+    }
+  });
+
+  it("lần kiểm tài khoản lúc khởi động bị lỗi thì nói ra log", async () => {
+    const env = { PATH: process.env.PATH, PORT: "0", DATABASE_URL: "postgres://postgres:x@127.0.0.1:1/none" };
+    const child = spawn(process.execPath, ["src/server.ts"], { env });
+    let out = "";
+    await new Promise<void>((done) => {
+      const read = (chunk: Buffer) => {
+        out += chunk;
+        if (out.includes("nghe :")) done();
+      };
+      child.stdout.on("data", read);
+      child.stderr.on("data", read);
+      child.once("exit", () => done());
+    });
+    child.kill();
+    expect(out).toContain("nghe :");
+    expect(out).toContain("Chưa kiểm được tài khoản trong DATABASE_URL");
+  });
+
+  it("/readyz báo 503 khi tài khoản không đổi sang được app_rw", async () => {
+    const role = `z_${randomBytes(6).toString("hex")}`;
+    await admin(`CREATE ROLE ${role} LOGIN PASSWORD 'mat-khau-tam-thoi'`);
+    await sql`GRANT SELECT ON kysely_migration TO ${sql.id(role)}`.execute(owner);
+    const conn = createDb(withUser(role, "mat-khau-tam-thoi"), 1);
+    const { base, close } = await serve(conn);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect((await call(base, "GET", "/readyz")).status).toBe(503);
+      await sql`GRANT app_runtime TO ${sql.id(role)}`.execute(owner);
+      expect((await call(base, "GET", "/readyz")).status).toBe(200);
+    } finally {
+      log.mockRestore();
+      await close();
+      await conn.destroy();
+      await sql`REVOKE ALL ON kysely_migration FROM ${sql.id(role)}`.execute(owner);
+      await admin(`DROP ROLE ${role}`);
+    }
+  });
+
+  it("migration bằng tài khoản ứng dụng: một câu nêu MIGRATION_DATABASE_URL, không có stack", async () => {
+    const wrong = await node("src/migrate.ts", { DATABASE_URL: fresh.url }, "up");
+    expect(wrong.code).toBe(1);
+    expect(wrong.out.trim().split("\n")).toHaveLength(1);
+    expect(wrong.out).toContain("MIGRATION_DATABASE_URL");
   });
 
   it("lệnh tạo tài khoản: thiếu biến, sai tên và chạy đúng", async () => {
