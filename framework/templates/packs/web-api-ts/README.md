@@ -268,9 +268,11 @@ nếu có proxy phía trước.
    thay cho `null`; `freshDatabase` trong test trả thêm `owner`.
 3. Tìm truy vấn chạy ngoài `withTenant` trong mã của dự án, ví dụ đăng ký tài khoản hay trang quản trị. Thêm migration cấp đúng
    quyền chúng cần cho `app_runtime`; chưa cấp thì PostgreSQL trả lỗi 42501.
-4. Đặt `MIGRATION_DATABASE_URL` bằng giá trị `DATABASE_URL` hiện tại, chạy migration, chọn `DATABASE_URL` mới rồi chạy
+4. Dự án đã tự viết phần đổi mật khẩu thì đổi sang giao dịch ở mục “Đổi mật khẩu”. Thiếu khoá bảng ở đó, lần đăng nhập đang chạy
+   dở bằng mật khẩu cũ vẫn có thể mở phiên mới.
+5. Đặt `MIGRATION_DATABASE_URL` bằng giá trị `DATABASE_URL` hiện tại, chạy migration, chọn `DATABASE_URL` mới rồi chạy
    `node src/roles.ts`. Tài khoản đó không có `CREATEROLE` thì làm trước mục “Quyền của tài khoản migration”. Trên máy dev, `pnpm db:dev` làm cả các bước này và tách `.env` cũ.
-5. Triển khai mã mới. Server từ chối khởi động nếu `DATABASE_URL` còn là tài khoản sở hữu bảng. Hai migration chỉ thêm bảng và
+6. Triển khai mã mới. Server từ chối khởi động nếu `DATABASE_URL` còn là tài khoản sở hữu bảng. Hai migration chỉ thêm bảng và
    quyền, nên bản cũ chạy tiếp được trong lúc chuyển; phiên đang đăng nhập không bị ngắt.
 
 Phần managed (`ops/dev/compose.yaml`, `ops/dev/seed.mjs`, `scripts/dev-preview.mjs`) nâng theo khung và vẫn chạy với starter cũ: chưa
