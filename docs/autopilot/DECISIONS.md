@@ -3304,3 +3304,10 @@
 - Chọn: Viết lại theo phương án 1
 - Lý do (tiêu chí chất lượng cuối): Mở mã liên quan giải được 5/5 ca INCONCLUSIVE nên gỡ là mất phần có ích. Lỗi lọt còn lại do thiếu quy tắc cho 🟠 và do phạm vi "quyền" hẹp. Phương án 3 giữ lại PR vì nghi ngờ nhỏ
 - Đường lùi: Khôi phục mục Cách báo của /review ở `60506f7e`; đo bằng ca mới, không dùng lại 60 ca này
+
+### D-935 · 2026-12-23T01:12:57+00:00 · Phát hành #1402, #1403, #1404 sau 3.48.0 bằng số nào?
+
+- Phương án: (1) 3.49.0: đổi hành vi máy merge và /review, thêm bảng gu theo ngành · (2) 3.48.1: coi là bản vá
+- Chọn: 3.49.0: đổi hành vi máy merge và /review, thêm bảng gu theo ngành
+- Lý do (tiêu chí chất lượng cuối): Repo đích chỉ có job tiêu đề hay quét secret nay nhận human thay vì merge, và /review đổi cách kết luận: đổi hành vi thì không phải bản vá. Chủ repo yêu cầu chuẩn bị bản phát hành ngày 2026-12-23
+- Đường lùi: Dự án đích ở lại v3.48.0; không thay tag đã phát hành

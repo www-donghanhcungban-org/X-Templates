@@ -23,6 +23,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import install
 import xt
 import xt_rethink
 import xt_checks_rank
@@ -633,13 +634,22 @@ class MergeDecisionTest(unittest.TestCase):
         """AUD-HAR-618: mọi job của mẫu tiêu đề và quét secret mà khung cài vào dự án đích, tên lấy từ chính tệp mẫu."""
         for name in ("pr-title.yml", "secret-scan.yml"):
             text = (Path(xt.__file__).parent.parent / "framework" / "templates" / name).read_text(encoding="utf-8")
-            jobs = re.findall(r"^  ([\w-]+):$", text.split("\njobs:\n", 1)[1], re.M)
+            jobs = sorted(install.workflow_job_names(text))
             self.assertTrue(jobs)
             green = [
                 {"__typename": "CheckRun", "name": j, "status": "COMPLETED", "conclusion": "SUCCESS"} for j in jobs
             ]
             with self.subTest(name):
                 self.assertEqual(xt.merge_decision(pr(statusCheckRollup=green), 3)["verdict"], "human")
+
+    def test_each_non_code_check_name_alone_is_not_ci_evidence(self):
+        """AUD-HAR-1077: bỏ tên nào khỏi `NON_CI_CHECKS` cũng đỏ; job kiểm mã đứng cạnh thì vẫn merge."""
+        names = "merge-gate pr-steward steward title pr-title gitleaks secret-scan dep-audit pack-npm-audit links"
+        for name in [*names.split(), "external-links", "protection-guard", "codeql", "pr-review"]:
+            run = {"__typename": "CheckRun", "name": name, "status": "COMPLETED", "conclusion": "SUCCESS"}
+            with self.subTest(name):
+                self.assertEqual(xt.merge_decision(pr(statusCheckRollup=[run]), 3)["verdict"], "human")
+                self.assertEqual(xt.merge_decision(pr(statusCheckRollup=[*GREEN, run]), 2)["verdict"], "merge")
 
     def test_subproject_hard_key_and_risk_paths(self):
         """AUD-XFEAT-003/004: khung cài ở dự án con (`apps/web`) — xt.yaml của dự án con là khoá ngoại lệ cứng, glob
