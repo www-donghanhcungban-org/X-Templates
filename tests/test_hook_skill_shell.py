@@ -96,7 +96,10 @@ class SkillShellGuardTest(unittest.TestCase):
         (hooks / "guard.py").unlink()
         code, out = run_guard("rm -rf build", hooks=hooks)
         self.assertEqual((code, decision(out)), (0, "deny"))
-        self.assertEqual(run_guard("git status", hooks=hooks), (0, ""))
+        code, out = run_guard("git status", hooks=hooks)  # cho qua, kèm lời báo guard vắng (ADR-0185)
+        self.assertEqual(
+            (code, set(json.loads(out)["hookSpecificOutput"])), (0, {"hookEventName", "additionalContext"})
+        )
 
     def test_concurrent_injected_commands_each_decided(self):
         # Skill có nhiều lệnh chèn: Claude Code gọi hook cho từng lệnh, có thể song song — mỗi lệnh quyết riêng.

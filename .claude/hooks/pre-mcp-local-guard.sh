@@ -18,13 +18,14 @@ if ! [[ $payload =~ $EXEC_RE || $payload =~ $NAME_RE || $payload =~ $ACTION_RE ]
   [[ $payload =~ $CONTENT_RE && $payload =~ $PATH_RE ]] || exit 0
 fi
 shopt -u nocasematch
-. "$(dirname "$0")/_lib.sh" || {
-  echo "Khung cần xác nhận: thiếu .claude/hooks/_lib.sh nên không xét được tool MCP — chạy lại install.py" >&2
+fence() { # hàng rào không xét được: `fence.sh` quyết định rồi thoát (ADR-0185); tệp đó cũng thiếu thì chặn
+  . "$(dirname "$0")/fence.sh" && fence_down "${2:-tool}" "$1"
+  echo "Hàng rào của khung hỏng và thiếu .claude/hooks/fence.sh nên lời gọi bị chặn — chạy lại install.py" >&2
   exit 2
 }
-
-# Thiếu python3: không đọc được tham số, theo đúng cách hook Bash xử lý khi thiếu python3 (merge/`gh api` bị chặn).
-command -v python3 >/dev/null 2>&1 || exec bash "$(dirname "$0")/pre-bash-guard.sh" <<<"$payload"
+XG_LIB=""
+. "$(dirname "$0")/_lib.sh" && [ "$XG_LIB" = 2 ] || fence lib
+command -v python3 >/dev/null 2>&1 || fence python
 
 done_reading="" note=""
 while IFS= read -r -d '' kind && IFS= read -r -d '' item; do
@@ -37,7 +38,7 @@ while IFS= read -r -d '' kind && IFS= read -r -d '' item; do
   edit) guard="$(dirname "$0")/pre-edit-guard.sh" ;;
   *) fence_closed "Khung cần xác nhận: lời gọi MCP đụng quá nhiều tệp hoặc lệnh để xét từng cái — chia nhỏ rồi gọi lại" ;;
   esac
-  out="$(bash "$guard" <<<"$item")" || exit "$?" # exit 2 = cổng commit đỏ, lý do đã ở stderr
+  out="$(XT_GUARD_POLICY="$XT_POLICY_GIVEN" XT_GUARD_PHASE="$XT_PHASE_GIVEN" bash "$guard" <<<"$item")" || exit "$?" # exit 2 = cổng commit đỏ, lý do đã ở stderr
   case "$out" in
   *'"permissionDecision": "deny"'* | *'"permissionDecision": "ask"'*)
     printf '%s\n' "$out"
@@ -47,6 +48,7 @@ while IFS= read -r -d '' kind && IFS= read -r -d '' item; do
   *) note="${out:-$note}" ;;
   esac
 done < <(py_run "$(dirname "$0")/mcp_local.py" <<<"$payload" 2>/dev/null)
-[ -n "$done_reading" ] || fence_closed "Khung cần xác nhận: không đọc được tham số của tool MCP (mcp_local.py vắng hoặc lỗi) — chạy lại install.py, hoặc dùng tool Bash/Edit"
-[ -n "$note" ] && printf '%s\n' "$note"
+[ -n "$done_reading" ] || fence reader mcp
+[ -n "$note" ] || pretool_pass
+printf '%s\n' "$note"
 exit 0

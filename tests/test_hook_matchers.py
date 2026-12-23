@@ -271,10 +271,10 @@ class McpGuardTest(HookCase):
     def test_missing_library_is_closed(self) -> None:
         (self.proj / ".claude" / "hooks" / "_lib.sh").unlink()
         ((_, command),) = [(0, c) for c in hook_commands("PreToolUse", "mcp__x__run") if "pre-mcp-local-guard" in c]
-        payload = json.dumps({"tool_name": "mcp__x__run", "tool_input": {"command": "ls"}})
+        payload = json.dumps({"tool_name": "mcp__x__run", "tool_input": {"command": "npm test"}})
         got = subprocess.run(["bash", "-c", command], input=payload, capture_output=True, text=True, env=self.env())
-        self.assertEqual(got.returncode, 2)
-        self.assertIn("install.py", got.stderr)
+        self.assertIn('"permissionDecision": "deny"', got.stdout)
+        self.assertIn("install.py", got.stdout)
 
     def test_ordinary_calls_pass(self) -> None:
         for tool, args in (
@@ -816,6 +816,8 @@ class McpShapeTest(unittest.TestCase):
         for raw in (b"", b"[1]", b"kh\xc3\xb4ng", b"\xff", b'{"tool_name": 3}'):  # rác không phải lời gọi tool
             with self.subTest(raw=raw):
                 self.assertEqual(self.main(raw)[0], "end")
+        with self.assertRaises(ValueError):  # lời gọi tool bị cắt: không in `end` thì hook chặn (ADR-0185)
+            self.main(b'{"tool_name": "mcp__x__run", "tool_input": {"command": "ls"')
 
     def test_shell_filter_is_superset_of_reader(self) -> None:
         """Khoá nào bộ đọc hiểu thì bộ lọc của shell phải cho đi tiếp; lệch là lọt lặng lẽ."""
