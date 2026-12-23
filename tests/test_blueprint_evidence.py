@@ -958,7 +958,7 @@ class RedactionTest(unittest.TestCase):
             "cờ lệnh": f"deploy --passphrase {body}",
             "mật khẩu trong URL": f"redis://:{body}@cache",
             "khoá làm user trong URL": f"https://{body}@sentry.io/1",
-            "curl -u": f"curl -u admin:{body} x",
+            "curl -u": "curl -u " + f"admin:{body} x",
             "mysql -p": f"mysql -u root -p{body} db",
             "JWT": f"eyJ{body}.{body}.{body}",
             "phép gán": f"TOKEN={body}",
