@@ -916,7 +916,7 @@ case "$TASK" in
     }
     if [ -f "$ROOT/requirements-dev.txt" ]; then
       log "run [bootstrap]: pip install --require-hashes -r requirements-dev.txt"
-      "$VENV/bin/python3" -m pip install --timeout 60 --quiet --require-hashes -r "$ROOT/requirements-dev.txt" || exit $?
+      "$VENV/bin/python3" -m pip install --timeout 15 --retries 5 --quiet --require-hashes -r "$ROOT/requirements-dev.txt" || exit $?
     fi
     log "bootstrap xong — đặt .venv đầu PATH để hook (python3 -I) thấy công cụ cổng: export PATH=\"$VENV/bin:\$PATH\""
     exit 0 ;;

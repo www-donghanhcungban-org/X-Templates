@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -30,7 +31,18 @@ sys.path.insert(0, str(ROOT / "tests"))
 import xt
 import xt_help_examples
 from git_fixture import fixture_git, init_git_fixture
-from test_ci import CI, DRAFT_SKIP, RULESET, WORKFLOWS, ci_jobs, ci_steps, flow_list, job_key, required_checks
+from test_ci import (
+    CI,
+    DRAFT_SKIP,
+    RULESET,
+    WORKFLOWS,
+    ci_jobs,
+    ci_steps,
+    flow_list,
+    job_key,
+    required_checks,
+    strip_comment,
+)
 
 from xt_eng import typecheck_scope
 
@@ -125,14 +137,22 @@ OWN_TESTS = {
 }
 
 
-def own(item: str, path: str, change: Callable[[str], str], why: str, *also: Mutation) -> Variant:
-    return Variant(item, f"tests.test_blueprint_evidence.{OWN_TESTS[item]}", Mutation(path, change, why), also)
+def own(item: str, path: str, change: Callable[[str], str], why: str, *also: Mutation, method: str = "") -> Variant:
+    test = f"tests.test_blueprint_evidence.{OWN_TESTS[item]}" + (method and f".{method}")
+    return Variant(item, test, Mutation(path, change, why), also)
 
 
 CI_FILE, DEP_AUDIT = ".github/workflows/ci.yml", ".github/workflows/dep-audit.yml"
 DEPS, STEWARD = "docs/ops/DEPENDENCIES.md", "docs/ops/RUNBOOK-PR-STEWARD.md"
 SCAN = " -r requirements-e2e.txt\n"  # cuối dòng quét của pip-audit
 NEW_PIN = " \\\n    --hash=sha256:00\n"
+TYPECHECK_RUN = "        run: scripts/dev-task.sh typecheck\n"
+SHARD_RUN = '        run: scripts/dev-task.sh test-shard "$SHARD" 10 "$RUNNER_TEMP/cov"\n'
+COMBINE_RUN = '        run: scripts/dev-task.sh test-combine "$RUNNER_TEMP/cov"\n'
+FIRST_CLASS = "class LevelTest(Fixture):\n"  # một lớp của tests/test_support_matrix.py
+SAMPLE_TEST = (
+    "import unittest\n\n\nclass ATest(unittest.TestCase):\n    def test_a(self) -> None:\n        self.fail()\n"
+)
 NO_HELP = swap("argparse.ArgumentParser(", "argparse.ArgumentParser(add_help=False, ")
 
 
@@ -148,6 +168,18 @@ VARIANTS: dict[str, Variant] = {
         "tests.test_blueprint_pair.LockTest.test_busy_lock_times_out",
         Mutation(
             "scripts/xt_blueprint_pair.py", swap("fc.flock(fd, fc.LOCK_EX | fc.LOCK_NB)", "pass"), "test_busy_lock"
+        ),
+    ),
+    "README của bản cài bị ghi thẳng": Variant(
+        "BASE-DATA-009",
+        "tests.test_install_atomic.InstallInterruptedWriteTest.test_disk_full_while_writing_the_version_keeps_the_old_one",
+        Mutation(
+            "scripts/install.py",
+            swap(
+                'write_bytes_atomic(xt_dir / "README.md", readme.encode())',
+                '(xt_dir / "README.md").write_text(readme, encoding="utf-8")',
+            ),
+            "README.md",
         ),
     ),
     "trình cài đè tệp của người dùng": Variant(
@@ -169,6 +201,12 @@ VARIANTS: dict[str, Variant] = {
     ),
     "pnpm chỉ chặn mức critical": own(
         "BASE-DEP-004", DEP_AUDIT, swap("--audit-level moderate", "--audit-level critical"), "không có bước quét"
+    ),
+    "lỗ hổng bị nuốt ở dòng nối": own(
+        "BASE-DEP-004", DEP_AUDIT, swap(SCAN, f"{SCAN}          || true\n"), "requirements-dev.txt"
+    ),
+    "shell mặc định của workflow quét nuốt mã thoát": own(
+        "BASE-DEP-004", DEP_AUDIT, swap("\njobs:\n", "\ndefaults:\n  run:\n    shell: bash {0}\n\njobs:\n"), "defaults"
     ),
     "shell của bước nuốt mã thoát": own(
         "BASE-DEP-004",
@@ -231,9 +269,29 @@ VARIANTS: dict[str, Variant] = {
     "tải Python không hạn": own(
         "BASE-ERR-004", "scripts/dev-task.sh", swap('UV_HTTP_TIMEOUT="${UV_HTTP_TIMEOUT:-60}" ', ""), "uv python"
     ),
-    "cài gói không hạn": own("BASE-ERR-004", "scripts/dev-task.sh", swap(" --timeout 60 ", " "), "pip install"),
+    "cài gói không hạn": own(
+        "BASE-ERR-004", "scripts/dev-task.sh", swap(" --timeout 15 --retries 5 ", " "), "pip install"
+    ),
     "gh trong script quyền không hạn": own(
         "BASE-ERR-004", "scripts/xt-perm-setup.sh", swap("timeout=float(sys.argv[1])", "timeout=None"), "quá hạn"
+    ),
+    "curl sau if không hạn": own(
+        "BASE-ERR-004", "scripts/dev-task.sh", lambda text: text + "if curl -fsS https://x; then :; fi\n", "curl"
+    ),
+    "gh ngoài script quyền không hạn": own(
+        "BASE-ERR-004", "scripts/dev-task.sh", lambda text: text + "gh api repos/x/y\n", "'gh'"
+    ),
+    "chờ không hạn đứng cạnh chờ có hạn": own(
+        "BASE-ERR-004",
+        "scripts/xt.py",
+        swap(
+            "            out, err = proc.communicate(",
+            "            proc.wait()\n            out, err = proc.communicate(",
+        ),
+        "trial_run",
+    ),
+    "hạn chờ người trả lời thành vô tận": own(
+        "BASE-ERR-004", "scripts/xt-perm-setup.sh", swap("limit=900", "limit=9999999"), "9999999"
     ),
     "bỏ mẫu che giá trị trong nháy đơn": own("BASE-ERR-007", "scripts/xt.py", swap(r"\1'***'", r"\g<0>"), "nháy đơn"),
     "bỏ một tiền tố khoá": own("BASE-ERR-007", "scripts/xt.py", swap("|sk_live_|", "|"), "sk_live_"),
@@ -249,6 +307,97 @@ VARIANTS: dict[str, Variant] = {
     },
     "chú thích tắt mypy cả tệp": own(
         "BASE-GATE-004", ".claude/hooks/guard.py", lambda text: "# mypy: ignore-errors\n" + text, "guard.py"
+    ),
+    "chú thích bỏ kiểm kiểu cả tệp": own(
+        "BASE-GATE-004", ".claude/hooks/guard.py", lambda text: f"# type: {'ignore'}\n{text}", "guard.py"
+    ),
+    "hàm được miễn kiểm kiểu": own(
+        "BASE-GATE-004",
+        "scripts/check-links.py",
+        lambda text: text + "\n\n@typing.no_type_check\ndef x() -> int:\n    return ''\n",
+        "check-links.py",
+    ),
+    "bước typecheck có if": own(
+        "BASE-GATE-004", CI_FILE, swap(TYPECHECK_RUN, f"        if: false\n{TYPECHECK_RUN}"), "'if'"
+    ),
+    "bước typecheck chỉ còn trong chú thích": own(
+        "BASE-GATE-004",
+        CI_FILE,
+        swap(TYPECHECK_RUN, "        # run: scripts/dev-task.sh typecheck\n        run: 'true'\n"),
+        "không có bước nào chạy đúng",
+    ),
+    "bước typecheck nuốt lỗi ở dòng nối": own(
+        "BASE-GATE-004",
+        CI_FILE,
+        swap(TYPECHECK_RUN, f"{TYPECHECK_RUN}          || true\n"),
+        "không có bước nào chạy đúng",
+    ),
+    "shell mặc định của cả workflow nuốt mã thoát": own(
+        "BASE-GATE-004", CI_FILE, swap("\njobs:\n", "\ndefaults:\n  run:\n    shell: bash {0}\n\njobs:\n"), "defaults"
+    ),
+    "quality không luôn chạy": own("BASE-GATE-004", CI_FILE, swap("if: ${{ always() }}", "if: success()"), "always"),
+    "quality không đỏ khi job con đỏ": own(
+        "BASE-GATE-004", CI_FILE, swap("              sys.exit(1)\n", "              pass  # sys.exit(1)\n"), "failure"
+    ),
+    "quality bỏ bước xét kết quả": own(
+        "BASE-GATE-005",
+        CI_FILE,
+        swap("name: Mọi job con phải `success`\n", "name: Mọi job con phải `success`\n        if: false\n"),
+        "'if'",
+        method="test_ci_runs_the_suite_on_every_pr_to_main",
+    ),
+    "bước test có if": own(
+        "BASE-GATE-005",
+        CI_FILE,
+        swap(SHARD_RUN, f"        if: github.event_name == 'push'\n{SHARD_RUN}"),
+        "'if'",
+        method="test_ci_runs_the_suite_on_every_pr_to_main",
+    ),
+    "bước gộp coverage có if": own(
+        "BASE-GATE-005",
+        CI_FILE,
+        swap(COMBINE_RUN, f"        if: false\n{COMBINE_RUN}"),
+        "'if'",
+        method="test_ci_runs_the_suite_on_every_pr_to_main",
+    ),
+    "ma trận bỏ một shard": own(
+        "BASE-GATE-005",
+        CI_FILE,
+        swap("8, 9, 10]\n", "8, 9, 10]\n        exclude: [{shard: 3}]\n"),
+        "exclude",
+        method="test_ci_runs_the_suite_on_every_pr_to_main",
+    ),
+    "lớp test tự bỏ qua trong setUp": own(
+        "BASE-GATE-005",
+        "tests/test_support_matrix.py",
+        swap(FIRST_CLASS, FIRST_CLASS + "    def setUp(self) -> None:\n        self.skipTest('tam')\n\n"),
+        "test_support_matrix.py: setUp",
+        method="test_no_test_is_skipped_unconditionally",
+    ),
+    "lớp test tự bỏ qua trong setUpClass": own(
+        "BASE-GATE-005",
+        "tests/test_support_matrix.py",
+        swap(
+            FIRST_CLASS,
+            FIRST_CLASS
+            + "    @classmethod\n    def setUpClass(cls) -> None:\n        raise unittest.SkipTest('tam')\n\n",
+        ),
+        "test_support_matrix.py: setUpClass",
+        method="test_no_test_is_skipped_unconditionally",
+    ),
+    "tệp test nằm ở thư mục con không được nạp": own(
+        "BASE-GATE-005",
+        "tests/sub/test_a.py",
+        lambda _: SAMPLE_TEST,
+        r"tests\.sub\.test_a\.ATest",
+        method="test_the_listing_names_every_test_class",
+    ),
+    "tệp test đặt tên không được nạp": own(
+        "BASE-GATE-005",
+        "tests/check_a.py",
+        lambda _: SAMPLE_TEST,
+        r"tests\.check_a\.ATest",
+        method="test_the_listing_names_every_test_class",
     ),
     "CI không chạy ở PR vào main": own(
         "BASE-GATE-005",
@@ -325,6 +474,7 @@ def mutate(base: Path, dst: Path, mutations: Iterable[Mutation]) -> None:
         after = mutation.change(before)
         if after == before:
             raise AssertionError(f"đột biến không đổi gì ở {mutation.path}: mã đã khác, viết lại đột biến")
+        path.parent.mkdir(exist_ok=True)
         path.unlink(missing_ok=True)
         path.write_text(after, encoding="utf-8")
 
@@ -390,9 +540,41 @@ class VariantTest(unittest.TestCase):
             with self.subTest(variant=name, item=variant.item):
                 clean = intact[command(variant)]
                 self.assertEqual(clean[0], 0, f"bản chưa sửa phải xanh: {clean[1][-3000:]}")
-                self.assertIn(variant.test, checks[variant.item].split() + [""], "test không nằm trong lệnh của mục")
+                named = [word for word in checks[variant.item].split() if f"{variant.test}.".startswith(f"{word}.")]
+                self.assertTrue(named or not variant.test, "test không nằm trong lệnh của mục")
                 self.assertNotEqual(code, 0, "đột biến làm sai mệnh đề mà lệnh kiểm vẫn xanh")
                 self.assertRegex(out, variant.mutation.why)
+
+
+def bare(text: str) -> str:
+    """YAML bỏ dòng trống và dòng chỉ có chú thích."""
+    return re.sub(r"(?m)^\s*(?:#.*)?\n", "", text)
+
+
+def yaml_keys(text: str, indent: int) -> set[str]:
+    """Mọi khoá ở đúng mức thụt, kể cả khoá đặt trong nháy và khoá gộp `<<`."""
+    return set(re.findall(rf"""(?m)^ {{{indent}}}["']?([^\s"'#-][^"':\n]*)["']?\s*:""", text))
+
+
+def run_line(step: str) -> str:
+    """Lệnh của `run:` một dòng; rỗng khi không có, hay khi dòng sau thụt sâu hơn (YAML nối nó vào cùng lệnh)."""
+    found = re.search(r"(?m)^ {8}run: (\S.*)$(?!\n {9})", bare(f"        {step}"))
+    return strip_comment(found[1]) if found else ""
+
+
+def assert_no_default_shell(case: unittest.TestCase, workflow: str) -> None:
+    case.assertNotRegex(
+        workflow, r"""(?m)^["']?defaults\b""", "shell mặc định của workflow đổi được cách tính mã thoát"
+    )
+
+
+def assert_ruleset_blocks(case: unittest.TestCase, *checks: str) -> None:
+    ruleset = json.loads(RULESET.read_text(encoding="utf-8"))
+    case.assertEqual(
+        (ruleset["enforcement"], ruleset["bypass_actors"], ruleset["conditions"]["ref_name"]["include"]),
+        ("active", [], ["~DEFAULT_BRANCH"]),
+    )
+    case.assertLessEqual(set(checks), set(required_checks(RULESET)))
 
 
 class DependencyAuditTest(unittest.TestCase):
@@ -408,21 +590,16 @@ class DependencyAuditTest(unittest.TestCase):
         self.assertTrue([c for c in crons if c[2:4] == ("*", "*")], "không có lịch chạy ít nhất mỗi tuần một lần")
 
     def test_a_finding_blocks_merge(self) -> None:
-        required = required_checks(RULESET)
+        assert_ruleset_blocks(self, *(job_key(body, "name") for body in self.jobs.values()))
+        assert_no_default_shell(self, self.text)
         for name, body in self.jobs.items():
             with self.subTest(job=name):
-                self.assertIn(job_key(body, "name"), required)
-                self.assertNotRegex(body, r"(?m)^\s*(?:- )?(?:if|continue-on-error|shell|defaults):")
-        ruleset = json.loads(RULESET.read_text(encoding="utf-8"))
-        self.assertEqual(
-            (ruleset["enforcement"], ruleset["bypass_actors"], ruleset["conditions"]["ref_name"]["include"]),
-            ("active", [], ["~DEFAULT_BRANCH"]),
-        )
+                self.assertNotRegex(body, r"""(?m)^\s*(?:- )?["']?(?:if|continue-on-error|shell|defaults)["']?:""")
 
     def test_every_lockfile_is_scanned(self) -> None:
         """So trọn dòng `run:`: thêm bất cứ gì sau lệnh quét (`|| …`, `; …`, cờ bỏ qua) thì không còn tính là đã quét."""
         steps = [step for job in self.jobs.values() for step in ci_steps(job)]
-        runs = {step: found[1] for step in steps if (found := re.search(r"(?m)^\s+run: (\S.*)$", step))}
+        runs = {step: run_line(step) for step in steps}
         pip = [
             r for r in runs.values() if re.fullmatch(r"pip-audit --require-hashes --strict --disable-pip( -r \S+)+", r)
         ]
@@ -590,9 +767,12 @@ NETWORK_CALLS = frozenset({"urlopen", "urlretrieve", "HTTPConnection", "HTTPSCon
 OPENER = re.compile(r"\b(?:build_opener|OpenerDirector)\b")
 # Hàm chờ có hạn → vị trí của tham số hạn khi truyền không tên; `watch` (xt_resource_baseline) chỉ nhận theo tên.
 BOUNDED_WAITS = {"wait": 0, "communicate": 1, "result": 0, "watch": None}
+KILLS = frozenset({"kill", "killpg", "_stop_group"})
+# Vị trí đứng đầu một lệnh shell: đầu dòng, sau dấu ngăn, sau từ khoá hay lệnh bọc; rồi mới tới lệnh ra mạng.
 SHELL_NETWORK = re.compile(
-    r"(?:^|&& |\|\| |; |\$\()(?:\w+=\S+ )*(?:\S+ -m )?"
-    r"(curl|wget|pip install|uv python install|git (?:-C \S+ )?(?:fetch|pull|push|clone))\b"
+    r"(?:^|[;&|({`!]|\b(?:if|then|elif|else|while|until|do|time|exec|command|env|xargs|sudo)\s)\s*"
+    r"(?:\w+=\S+ )*(?:\S+ -m )?(?:/\S*/)?"
+    r"(curl|wget|gh|(?:uv )?pip3? install|uv (?:python install|sync)|git (?:-C \S+ )?(?:fetch|pull|push|clone))(?=\s|$)"
 )
 
 
@@ -613,6 +793,21 @@ def functions(tree: ast.Module) -> Iterator[ast.FunctionDef]:
 
 def calls(node: ast.AST) -> list[ast.Call]:
     return [n for n in ast.walk(node) if isinstance(n, ast.Call)]
+
+
+def endless_waits(node: ast.AST, killed: bool = False) -> list[int]:
+    """Dòng của lời chờ không hạn mà trước nó, trong cùng khối hay khối bao ngoài, chưa có lệnh giết tiến trình."""
+    found: list[int] = []
+    for _, value in ast.iter_fields(node):
+        dead = killed  # mỗi nhánh (`body`, `handlers`, `orelse`, `finalbody`) tính lại từ đầu
+        for child in value if isinstance(value, list) else [value]:
+            if not isinstance(child, ast.AST):
+                continue
+            if isinstance(child, ast.Call) and (name := called(child)) in ("wait", "communicate"):
+                found += [child.lineno] if not dead and not has_timeout(child, BOUNDED_WAITS[name]) else []
+            found += endless_waits(child, dead)
+            dead = dead or (isinstance(child, ast.Expr | ast.With) and any(called(c) in KILLS for c in calls(child)))
+    return found
 
 
 def opener_calls(tree: ast.Module) -> list[ast.Call]:
@@ -668,6 +863,25 @@ class OutboundTimeoutTest(unittest.TestCase):
             if not any(called(c) in BOUNDED_WAITS and has_timeout(c, BOUNDED_WAITS[called(c)]) for c in inside)
         ]
         self.assertEqual(endless, [])
+        unkilled = [
+            f"{rel}:{line}: {f.name}"
+            for rel, tree in self.trees.items()
+            for f in functions(tree)
+            if any(called(c) == "Popen" for c in calls(f))
+            for line in endless_waits(f)
+        ]
+        self.assertEqual(unkilled, [], "chờ không hạn mà chưa giết tiến trình")
+
+    def test_an_endless_wait_is_allowed_only_after_a_kill(self) -> None:
+        for source, lines in (
+            ("p.wait()\np.wait(timeout=5)", [1]),
+            ("p.kill()\np.wait()", []),
+            ("with quiet():\n    os.killpg(p.pid, 9)\nif x:\n    p.wait()", []),
+            ("if x:\n    p.kill()\np.wait()", [3]),
+            ("try:\n    p.wait(5)\nexcept E:\n    p.kill()\nelse:\n    p.communicate()", [6]),
+        ):
+            with self.subTest(source=source):
+                self.assertEqual(endless_waits(ast.parse(source)), lines)
 
     def test_only_a_real_timeout_argument_counts(self) -> None:
         for source, bounded in (
@@ -687,7 +901,8 @@ class OutboundTimeoutTest(unittest.TestCase):
             for rel in tracked(ROOT)
             if re.fullmatch(r"(?:scripts|\.claude/hooks)/[\w-]+\.sh", rel)
             for n, line in enumerate((ROOT / rel).read_text(encoding="utf-8").splitlines(), 1)
-            if (hit := SHELL_NETWORK.search(line.strip()))
+            if (hit := SHELL_NETWORK.search(strip_comment(line).strip()))
+            and (rel, hit[1]) != ("scripts/xt-perm-setup.sh", "gh")  # có hàm bọc riêng, test dưới đo
         ]
         self.assertEqual([where.rpartition(": ")[2] for where, _ in found], ["uv python install", "pip install"])
         bounded = re.compile(r"UV_HTTP_TIMEOUT=\S+ uv |pip install --timeout \d")
@@ -698,6 +913,7 @@ class OutboundTimeoutTest(unittest.TestCase):
         wrapper = re.search(r"(?ms)^gh\(\) \{.*?^\}$", text)
         self.assertIsNotNone(wrapper)
         assert wrapper is not None
+        self.assertEqual(re.findall(r"limit=(\S+)", wrapper[0]), ["60", "900"])
         self.assertNotRegex(text, r"\b(?:command|exec|env|xargs) gh\b")  # đường vòng qua hàm bọc
         tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
         fake = tmp / "gh"
@@ -758,12 +974,41 @@ class RedactionTest(unittest.TestCase):
             self.assertNotEqual(self.leaks(), [])
 
 
-def assert_blocks_merge(case: unittest.TestCase, jobs: dict[str, str], name: str) -> None:
-    """Job đỏ thì `quality`, required check của main, đỏ theo."""
-    case.assertNotRegex(jobs[name], r"(?m)^\s*(?:- )?(?:continue-on-error|shell|defaults):")
-    case.assertIn(job_key(jobs[name], "if"), ("", DRAFT_SKIP))
-    case.assertIn(name, job_key(jobs["quality"], "needs"))
-    case.assertIn("quality", required_checks(RULESET))
+JOB_KEYS = {"name", "if", "needs", "runs-on", "timeout-minutes", "strategy", "steps"}
+STEP_KEYS = {"name", "run", "env"}
+
+
+def assert_blocks_merge(case: unittest.TestCase, workflow: str, name: str, command: str) -> None:
+    """Job có đúng một bước chạy `command`, bước đó luôn chạy và đỏ thì job đỏ; job đỏ thì `quality`, required check của
+    main, đỏ theo. Khoá YAML nào ngoài danh sách (`if`, `shell`, `continue-on-error`…) đều bị từ chối."""
+    jobs = ci_jobs(workflow)
+    body = bare(jobs[name])
+    assert_no_default_shell(case, workflow)
+    case.assertEqual(yaml_keys(body, 4) - JOB_KEYS, set(), name)
+    case.assertIn(job_key(body, "if"), ("", DRAFT_SKIP))
+    steps = [step for step in ci_steps(body) if run_line(step) == command]
+    case.assertEqual(len(steps), 1, f"{name}: không có bước nào chạy đúng `{command}`, hoặc có hơn một")
+    case.assertEqual(yaml_keys(f"        {steps[0]}", 8) - STEP_KEYS, set(), f"{name}: bước chạy `{command}`")
+    assert_quality_follows(case, bare(jobs["quality"]), name)
+    assert_ruleset_blocks(case, "quality")
+
+
+def assert_quality_follows(case: unittest.TestCase, quality: str, child: str) -> None:
+    """Chạy đúng kịch bản của `quality` với kết quả giả của job con, thay vì tìm chữ trong kịch bản."""
+    needs = flow_list(job_key(quality, "needs"))
+    case.assertIn(child, needs)
+    case.assertEqual(job_key(quality, "name"), "quality")
+    case.assertEqual(job_key(quality, "if"), "${{ always() }}")  # bị bỏ qua thì GitHub tính required check là đạt
+    case.assertEqual(yaml_keys(quality, 4) - JOB_KEYS, {"env"})
+    case.assertIn("    env:\n      RESULTS: ${{ toJSON(needs) }}\n    steps:\n", quality)
+    step = f"        {ci_steps(quality)[-1]}"
+    case.assertEqual(yaml_keys(step, 8), {"name", "run"}, "quality: bước xét kết quả")
+    script = textwrap.dedent(step.partition("        run: |\n")[2])
+    for result, code in (("success", 0), ("failure", 1), ("cancelled", 1), ("skipped", 1)):
+        results = json.dumps({job: {"result": result if job == child else "success"} for job in needs})
+        cmd, env = ["bash", "-e", "-c", script], {**os.environ, "RESULTS": results}
+        done = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=120, check=False)
+        case.assertEqual(done.returncode, code, f"{child}={result}: {done.stdout}{done.stderr}")
 
 
 class StrictTypecheckTest(unittest.TestCase):
@@ -783,11 +1028,31 @@ class StrictTypecheckTest(unittest.TestCase):
             re.fullmatch(shape, command), f"chỉ nhận đúng một dạng lệnh, không thêm cờ hay toán tử: {command}"
         )
         files = [*(ROOT / "scripts").rglob("*.py"), *(ROOT / ".claude/hooks").glob("*.py")]
-        inline = re.compile(r"^\s*#\s*mypy:", re.M)  # chú thích `# mypy: …` đổi cấu hình cho cả tệp
+        # `# mypy: …` đổi cấu hình cho cả tệp; chú thích bỏ kiểm kiểu đứng riêng ở đầu tệp thì mypy bỏ qua cả tệp
+        inline = re.compile(r"^\s*(?:#\s*(?:mypy:|type:\s*ignore)|@(?:\w+\.)*no_type_check)", re.M)
         self.assertEqual([p.name for p in files if inline.search(p.read_text(encoding="utf-8"))], [])
 
     def test_ci_requires_the_typecheck_job(self) -> None:
-        assert_blocks_merge(self, ci_jobs(CI.read_text(encoding="utf-8")), "typecheck")
+        assert_blocks_merge(self, CI.read_text(encoding="utf-8"), "typecheck", "scripts/dev-task.sh typecheck")
+
+
+def turned_off(tree: ast.Module) -> list[str]:
+    """Hàm chuẩn bị hoặc hàm test luôn tự bỏ qua: `skipTest`/`SkipTest` nằm thẳng trong thân, không dưới điều kiện nào.
+    Thân của cả tệp cũng tính: `raise SkipTest` ở đó làm mất mọi lớp."""
+    found = []
+    for node in ast.walk(tree):
+        name = getattr(node, "name", "cả tệp")
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            if not re.match(r"test|setUp|asyncSetUp", name):
+                continue
+        elif not isinstance(node, ast.Module):
+            continue
+        for stmt in node.body:
+            if isinstance(stmt, ast.Raise | ast.Expr) and re.match(
+                r"(?:raise )?(?:\w+\.)*(?:skipTest|SkipTest)\b", ast.unparse(stmt)
+            ):
+                found.append(name)
+    return found
 
 
 class FullSuiteTest(unittest.TestCase):
@@ -797,12 +1062,16 @@ class FullSuiteTest(unittest.TestCase):
         listed = run_check(ROOT, xt._xt_keys(ROOT)["test_list"])
         self.assertEqual(listed[0], 0, listed[1][-2000:])
         written = {
-            f"tests.{path.stem}.{node.name}"
-            for path in (ROOT / "tests").glob("test_*.py")
-            for node in ast.parse(path.read_text(encoding="utf-8")).body
+            f"{'.'.join(Path(rel).with_suffix('').parts)}.{node.name}"
+            for rel in tracked(ROOT)
+            if re.fullmatch(r"tests/(?!fixtures/).+\.py", rel)  # fixtures: dự án mẫu làm dữ liệu cho test khác
+            and "class " in (text := (ROOT / rel).read_text(encoding="utf-8"))
+            for node in ast.parse(text).body
             if isinstance(node, ast.ClassDef)
             and node.bases  # lớp không kế thừa gì là khuôn, chạy qua lớp con
-            and any(isinstance(f, ast.FunctionDef) and f.name.startswith("test_") for f in node.body)
+            and any(
+                isinstance(f, ast.FunctionDef | ast.AsyncFunctionDef) and f.name.startswith("test") for f in node.body
+            )
         }
         self.assertGreater(len(written), 1000)
         self.assertEqual(sorted(written - set(listed[1].split())), [])
@@ -822,7 +1091,21 @@ class FullSuiteTest(unittest.TestCase):
             if isinstance(node, ast.ClassDef | ast.FunctionDef)
             and any(off.match(ast.unparse(d)) for d in node.decorator_list)
         ]
+        found += [
+            f"{n}: {name}" for n, text in texts.items() if "kipTest" in text for name in turned_off(ast.parse(text))
+        ]
         self.assertEqual(found, [])
+
+    def test_only_an_unconditional_skip_counts_as_turned_off(self) -> None:
+        for source, names in (
+            ("raise unittest.SkipTest('x')", ["cả tệp"]),
+            ("def setUpModule():\n    raise SkipTest", ["setUpModule"]),
+            ("async def test_a(self):\n    self.skipTest('x')", ["test_a"]),
+            ("def test_a(self):\n    if root:\n        self.skipTest('x')", []),
+            ("def helper():\n    raise SkipTest", []),
+        ):
+            with self.subTest(source=source):
+                self.assertEqual(turned_off(ast.parse(source)), names)
 
     def test_a_failing_class_fails_every_command(self) -> None:
         """So trọn lệnh trong xt.yaml: thêm `|| true`, `| head` hay bớt một đoạn đều đỏ."""
@@ -849,11 +1132,14 @@ class FullSuiteTest(unittest.TestCase):
         self.assertIn("    branches: [main]\n", trigger)
         types = flow_list(trigger.partition("types:")[2])
         self.assertLessEqual({"opened", "synchronize", "reopened", "ready_for_review"}, set(types), types)
-        jobs = ci_jobs(text)
-        for name in ("test", "coverage"):
+        for name, command in (
+            ("test", 'scripts/dev-task.sh test-shard "$SHARD" 10 "$RUNNER_TEMP/cov"'),
+            ("coverage", 'scripts/dev-task.sh test-combine "$RUNNER_TEMP/cov"'),
+        ):
             with self.subTest(job=name):
-                assert_blocks_merge(self, jobs, name)
-        self.assertRegex(jobs["coverage"], r'\n        run: scripts/dev-task\.sh test-combine "\$RUNNER_TEMP/cov"\n')
+                assert_blocks_merge(self, text, name, command)
+        strategy = ci_jobs(text)["test"].partition("    strategy:\n")[2].partition("    steps:\n")[0]
+        self.assertEqual(yaml_keys(strategy, 8), {"shard"}, "ma trận chỉ có shard, không exclude hay include")
 
 
 def parsers(parser: argparse.ArgumentParser, path: tuple[str, ...] = ()) -> Iterator[tuple[tuple[str, ...], bool]]:

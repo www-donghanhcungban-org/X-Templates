@@ -7,6 +7,7 @@ quan sát được ghi `unknown`, không bao giờ `0`/`null`. Công cụ chỉ 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import math
 import os
@@ -298,7 +299,7 @@ def watch(
     timeout: float = math.inf,
 ) -> list[Point]:
     """Chờ `proc` xong, cứ `interval` giây chụp cây tiến trình một lần; lệnh ngắn hơn khoảng đó thì không có điểm nào.
-    Quá `timeout` giây kể từ `start` thì giết `proc` và trả các điểm đã có.
+    Quá `timeout` giây kể từ `start` thì trả các điểm đã có; `proc` còn chạy, nơi gọi phải dừng nó.
     Nhãn pha là tên pha lệnh đo tự khai nếu có, không thì tên tiến trình con trực tiếp."""
     points: list[Point] = []
     while True:
@@ -310,7 +311,6 @@ def watch(
             if snap is not None:
                 points.append((time.monotonic() - start, snap[0], snap[1], phase_name(read, phase_file) or snap[2]))
             if time.monotonic() - start >= timeout:
-                proc.kill()
                 return points
 
 
@@ -335,6 +335,13 @@ def tree_metrics(points: Sequence[Point]) -> dict[str, Any]:
     }
 
 
+def stop_tree(proc: subprocess.Popen[bytes]) -> None:
+    """Dừng cả nhóm tiến trình của lệnh đo; tiến trình cháu bỏ qua SIGTERM thì nhận SIGKILL, không sống sang mẫu sau."""
+    xt._stop_group(proc)
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(proc.pid, signal.SIGKILL)
+
+
 def run_sample(
     argv: Sequence[str],
     applied: float,
@@ -343,20 +350,23 @@ def run_sample(
     ls: Listing = os.listdir,
     timeout: float = TIMEOUT,
 ) -> dict[str, Any]:
-    """Chạy `argv` một lần, trả một mẫu đủ `SAMPLE_KEYS`; đầu ra của lệnh bị bỏ (chỉ đo). Quá `timeout` giây thì lệnh bị giết
-    và `exit_code` là 124, nên manifest không hợp lệ."""
+    """Chạy `argv` một lần, trả một mẫu đủ `SAMPLE_KEYS`; đầu ra của lệnh bị bỏ (chỉ đo). Quá `timeout` giây thì cả nhóm
+    tiến trình bị dừng và `exit_code` là 124, nên manifest không hợp lệ."""
     before_psi, before_t, start = psi_snapshot(read), os.times(), time.monotonic()
     with tempfile.TemporaryDirectory(prefix="xt-baseline-") as tmp:
         phase_file = str(Path(tmp) / "phase")
         env = {**os.environ, "XT_PHASE_FILE": phase_file}
-        with subprocess.Popen(list(argv), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env) as proc:
+        quiet = subprocess.DEVNULL
+        with subprocess.Popen(list(argv), stdout=quiet, stderr=quiet, env=env, start_new_session=True) as proc:
             try:
                 points = watch(proc, start, interval, read, ls, phase_file, timeout=timeout)
-            except BaseException:  # Ctrl-C/ngoại lệ: không để lệnh đo mồ côi (`Popen.__exit__` không kill, khác `run`)
-                proc.kill()
+                if timed_out := proc.poll() is None:
+                    stop_tree(proc)
+            except BaseException:
+                stop_tree(proc)  # Ctrl-C: nhóm riêng không nhận SIGINT của terminal, `Popen.__exit__` không kill
                 raise
     wall, after_t = time.monotonic() - start, os.times()
-    code = 124 if wall >= timeout and proc.returncode == -signal.SIGKILL else proc.returncode
+    code = 124 if timed_out else proc.returncode
     cpu = (after_t.children_user - before_t.children_user) + (after_t.children_system - before_t.children_system)
     own = (after_t.user - before_t.user) + (after_t.system - before_t.system)
     rss = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss / 1024
@@ -425,7 +435,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--label", required=True)
     ap.add_argument("--repeat", type=int, default=3)
     ap.add_argument("--interval", type=float, default=INTERVAL, help="giây giữa hai lần chụp cây tiến trình")
-    ap.add_argument("--timeout", type=float, default=TIMEOUT, help="giây tối đa mỗi lần chạy; quá thì giết, mã 124")
+    ap.add_argument(
+        "--timeout",
+        type=float,
+        default=TIMEOUT,
+        help="giây tối đa mỗi lần chạy; quá thì dừng cả nhóm tiến trình, mã 124",
+    )
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("command", nargs=argparse.REMAINDER, help="sau `--`")
     args = ap.parse_args(argv)

@@ -274,6 +274,36 @@ class TreeTests(unittest.TestCase):
         self.assertGreaterEqual(manifest["samples"][0]["peak_procs"], 1)
         self.assertIn("mẫu 0 lệnh thoát 124", rb.validate_manifest(manifest)[0])
 
+    def assert_group_is_gone(self, pid_file: Path) -> None:
+        """Tiến trình cháu ghi pid của nó rồi ngủ; tệp /proc còn mà ở trạng thái Z thì cũng đã chết."""
+        stat = Path(f"/proc/{pid_file.read_text().strip()}/stat")
+        for _ in range(200):
+            try:
+                if stat.read_text().rpartition(")")[2].split()[0] == "Z":
+                    return
+            except OSError:
+                return
+            time.sleep(0.05)
+        self.fail("tiến trình cháu vẫn sống sau khi công cụ trả về")
+
+    def test_a_timeout_stops_the_whole_process_group(self) -> None:
+        """Lệnh đo thường là shell hay trình chạy test: chỉ giết tiến trình trực tiếp thì phần treo sống sang mẫu sau. Tiến
+        trình cháu bỏ qua SIGTERM cũng phải dừng."""
+        for name, trap in (("thường", ""), ("bỏ qua SIGTERM", "trap '' TERM; ")):
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                pid_file = Path(tmp) / "pid"
+                child = f"{trap}echo $BASHPID >{pid_file}; while :; do sleep 0.2; done"
+                sample = rb.run_sample(
+                    ["bash", "-c", f"({child}) & wait"], 1.0, fake_reader({}), interval=0.1, timeout=1.0
+                )
+                self.assertEqual(sample["exit_code"], 124)
+                self.assert_group_is_gone(pid_file)
+
+    def test_a_command_that_exits_cleanly_when_stopped_still_counts_as_timed_out(self) -> None:
+        cmd = ["bash", "-c", "trap 'exit 0' TERM; while :; do sleep 0.1; done"]
+        sample = rb.run_sample(cmd, 1.0, fake_reader({}), interval=0.1, timeout=1.0)
+        self.assertEqual(sample["exit_code"], 124)
+
     def test_main_rejects_a_timeout_that_bounds_nothing(self) -> None:
         for bad in ("0", "-1", "nan", "inf"):
             with self.subTest(timeout=bad), self.assertRaises(SystemExit), mock.patch.object(sys, "stderr"):
@@ -281,13 +311,17 @@ class TreeTests(unittest.TestCase):
 
     def test_interrupt_kills_the_measured_command(self) -> None:
         seen: list[subprocess.Popen[bytes]] = []
+        pid_file = Path(self.enterContext(tempfile.TemporaryDirectory())) / "pid"
 
         def boom(proc: subprocess.Popen[bytes], *_: object, **__: object) -> list[rb.Point]:
             seen.append(proc)
+            while not (pid_file.exists() and pid_file.read_text().strip()):
+                time.sleep(0.05)
             raise KeyboardInterrupt
 
         with mock.patch.object(rb, "watch", side_effect=boom), self.assertRaises(KeyboardInterrupt):
-            rb.run_sample([sys.executable, "-c", "import time; time.sleep(60)"], 1.0, fake_reader({}))
+            rb.run_sample(["bash", "-c", f"sleep 60 & echo $! >{pid_file}; wait"], 1.0, fake_reader({}))
+        self.assert_group_is_gone(pid_file)
         seen[0].wait(timeout=10)
         self.assertIsNotNone(seen[0].returncode)
         self.assertNotEqual(seen[0].returncode, 0)  # bị kill, không chờ đủ 60 giây

@@ -524,9 +524,15 @@ class InstallInterruptedWriteTest(TestCase):
         self.harness_matches_source()
 
     def test_disk_full_while_writing_the_version_keeps_the_old_one(self) -> None:
-        """T-5818: nhãn phiên bản và README của `.xtemplates/` cũng qua tệp tạm; ghi thẳng thì hết đĩa để lại tệp rỗng."""
-        folder = self.target / ".xtemplates"
-        folder.mkdir()
+        """T-5818: nhãn phiên bản và README của `.xtemplates/` cũng qua tệp tạm; ghi thẳng thì hết đĩa để lại tệp rỗng. Mỗi
+        tệp một lượt, vì lỗi ở VERSION dừng trình cài trước khi tới README."""
+        for broken in ("VERSION", "README.md"):
+            with self.subTest(file=broken):
+                self.assert_old_file_survives(broken)
+
+    def assert_old_file_survives(self, broken: str) -> None:
+        folder = self.target / broken / ".xtemplates"
+        folder.mkdir(parents=True)
         with redirect_stderr(io.StringIO()), redirect_stdout(io.StringIO()):
             install.install_framework(folder, "v1.0.0")
         before = {name: (folder / name).read_bytes() for name in ("VERSION", "README.md")}
@@ -539,7 +545,7 @@ class InstallInterruptedWriteTest(TestCase):
             return real(path, *args, **kw)
 
         def replace(src: Any, dst: Any, **kw: Any) -> None:
-            if Path(dst).name == "VERSION":
+            if Path(dst) == folder / broken:
                 raise OSError(errno.ENOSPC, "No space left on device")
             REAL_REPLACE(src, dst, **kw)
 
@@ -551,8 +557,9 @@ class InstallInterruptedWriteTest(TestCase):
             self.assertRaises(OSError),
         ):
             install.install_framework(folder, "v2.0.0")
-        self.assertEqual({name: (folder / name).read_bytes() for name in before}, before)
+        self.assertEqual((folder / broken).read_bytes(), before[broken])
         self.assertEqual(before["VERSION"], b"v1.0.0\n")
+        self.assertIn(b"v1.0.0", before["README.md"])
 
     def test_file_size_limit_during_harness_leaves_no_empty_hook(self) -> None:
         """EFBIG thật giữa bước harness (cài mới): installer cũ để `.sh` rỗng/cụt (fail-open); nay hook hoặc chưa có hoặc
