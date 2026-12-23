@@ -6,6 +6,7 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Dữ kiện Lighthouse CI cập nhật: `@lhci/cli` 0.18.0 kèm Lighthouse 13.9.0, repo phát hành lại từ 11/2026 nên bỏ cảnh báo "đứng yên". `UX-RESP-018`, `FE-PERF-007` kiểm bằng `image-delivery-insight` thay các audit đã gỡ ở Lighthouse 13; TBT trong mẫu assert đổi từ `warn` sang `error` 200 ms cho khớp `PRF-WEB-005`.
 - **Cách kiểm đo đúng điều mục đòi** (T-5834). `PRF-WEB-005` và `PRF-STATIC-003` giữ `MUST`: mọi quy mô đo số lab, thêm TBT ≤ 200 ms; từ M thêm số thực địa p75 (CrUX hoặc RUM) vì Lighthouse không đo được INP. `validate` đỏ khi một mục đòi INP mà chỉ kiểm bằng Lighthouse. Sửa lệnh kiểm của `PRF-API-001`, `PRF-API-009`, `PRF-IOT-009`, `PRF-MONO-007`, `PRF-STATIC-002`, `PRF-STATIC-007`, `PRF-WEB-002` vì lệnh cũ xanh cả khi vi phạm. **Dự án đích**: thêm assert TBT, từ M thêm số thực địa, chạy lại lệnh kiểm của các mục trên.
 - Repo khung: workflow `source-freshness` hằng tuần đếm nguồn quá hạn theo rủi ro (luật và hạn hỗ trợ 30 ngày, chuẩn 90, còn lại 180) và cập nhật một issue; không phải cổng PR (T-5835, D-946).
 - **Blueprint định dạng 2** ([ADR-0183](docs/adr/0183-blueprint-format-2.md), D-944, T-5806). Frontmatter ghi phiên bản khung, `include_may`, `layout`, `compose_id`. Backlog chia ba phần: bắt buộc khi lên M, bắt buộc khi lên L, tuỳ chọn. **Dự án đích**: tệp cũ vẫn đọc được; lần ghép lại đầu tiên có diff backlog lớn vì đổi thứ tự, trạng thái giữ nguyên.

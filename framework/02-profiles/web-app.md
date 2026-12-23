@@ -51,7 +51,7 @@ Phiên bản lấy từ registry/endoflife.date ngày **2026-10-13** — **xác 
 | CSDL | PostgreSQL (xem [`../09-database/README.md`](../09-database/README.md)) | — | SQLite (Turso/litestream) cho quy mô S |
 | Unit test | Vitest | 5.0.4 | `node:test` khi muốn 0 dependency |
 | E2E + a11y | Playwright + `@axe-core/playwright` | 1.64.0 + 4.13.0 | Cypress khi đội đã có (chưa xác minh phiên bản) |
-| Hiệu năng CI | Lighthouse CI (`@lhci/cli`) | 0.15.1 — **cảnh báo:** repo không có commit mới từ 2025-06-26 (theo `research/2026-10-13-stored-catalog-extraction.md` §3); vẫn chạy được, theo dõi phương án thay | `lighthouse` 13.5.0 chạy trực tiếp + script assert; RUM (web-vitals) |
+| Hiệu năng CI | Lighthouse CI (`@lhci/cli`) | 0.18.0, kèm `lighthouse` 13.9.0 (xác minh 2026-12-23); repo từng nghỉ 06/2025–11/2026 nên ghim phiên bản | `lighthouse` 13.5.0 chạy trực tiếp + script assert; RUM (web-vitals) |
 | Lint/format | Biome | 2.5.15 | oxlint 1.87.0 + Prettier 3.9.10; ESLint 10.12.0 khi cần plugin đặc thù (`jsx-a11y`) |
 | Dead code/dup | knip | 6.41.0 | jscpd (chưa xác minh phiên bản) |
 | Package manager | pnpm | 12.11.2 (npm `latest`; endoflife.date ghi 12.12.1 — lệch, dùng tag `latest`) | npm 12.2.0 |

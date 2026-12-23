@@ -46,7 +46,7 @@ Xác minh ngày **2026-10-13** — **xác minh lại trước khi dùng**.
 | CSS | Tailwind 4.3.5 hoặc CSS thuần với tokens | — | — |
 | Search | Pagefind (index tĩnh lúc build) | v1.5.2 (GitHub release 12/04, năm không hiển thị) | Dịch vụ search ngoài khi > hàng chục nghìn trang (chưa xác minh) |
 | Link check | lychee | v0.24.2 (GitHub release 01/05, năm không hiển thị) | `linkinator` (chưa xác minh phiên bản) |
-| Hiệu năng/SEO/a11y CI | `@lhci/cli` 0.15.1 (cảnh báo repo ít hoạt động — xem [`web-app.md`](web-app.md)) + `@axe-core/playwright` 4.13.0 | — | `lighthouse` 13.5.0 trực tiếp |
+| Hiệu năng/SEO/a11y CI | `@lhci/cli` 0.18.0 (xem [`web-app.md`](web-app.md)) + `@axe-core/playwright` 4.13.0 | — | `lighthouse` 13.5.0 trực tiếp |
 | E2E | Playwright 1.64.0 | — | — |
 | Lint/format | Biome 2.5.15; markdownlint (chưa xác minh phiên bản) | — | — |
 | Hosting | Cloudflare Pages / Netlify / Vercel / GitHub Pages | `wrangler` 4.149.0 | Object storage + CDN tự quản khi ràng buộc dữ liệu |
@@ -96,7 +96,7 @@ Xác minh ngày **2026-10-13** — **xác minh lại trước khi dùng**.
 - **Nhúng khóa "bí mật" vào JS client** vì không có server. Hàng rào: gitleaks trên `dist/`; chỉ khóa public-safe.
 - **Island/JS tích tụ** vì "thêm chút tương tác" → site tĩnh thành SPA chậm. Hàng rào: ngân sách JS + mỗi island có lý do trong PR.
 - **GitHub Pages không đặt được header** → CSP/HSTS thiếu mà không ai biết. Hàng rào: ghi giới hạn trong ADR; cân nhắc hosting có header.
-- **Lighthouse CI đứng yên** (không commit từ 2025-06-26 theo catalog): vẫn dùng được nhưng theo dõi; có đường thay bằng `lighthouse` + script assert.
+- **Lighthouse CI từng nghỉ dài** (06/2025–11/2026): ghim phiên bản; có đường thay bằng `lighthouse` + script assert.
 
 ## Nguồn
 
