@@ -1511,7 +1511,8 @@ def git_hooks_plan(target: Path, no_harness: bool, no_git_hooks: bool) -> dict[s
     ]
     full = hooks.resolve()
     in_tree = full.is_relative_to(target) and ".git" not in full.relative_to(target).parts
-    return {"action": "install", "dir": where, "in_tree": in_tree, "hooks": rows}
+    action = "skipped-symlink" if linked else "install"  # cấp trên không báo cài khi mọi hook bị bỏ (AUD-TEST-104)
+    return {"action": action, "dir": where, "in_tree": in_tree, "hooks": rows}
 
 
 def drop_absolute_git_hooks(target: Path) -> None:

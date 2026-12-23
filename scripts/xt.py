@@ -1075,7 +1075,7 @@ def state_write_dir(base: Optional[Path] = None, *sub: str) -> Path:
     for p in (d, *(d.joinpath(*sub[: i + 1]) for i in range(len(sub)))):
         if p.is_symlink():
             rel = p.relative_to(d.parent).as_posix()
-            raise OSError(f"{rel} là symlink — không khoá/ghi state xuyên liên kết ra ngoài dự án (AUD-SEC-651)")
+            raise OSError(f"{rel} là symlink — không khoá/ghi state xuyên liên kết (AUD-SEC-651)")
     return d.joinpath(*sub)
 
 
@@ -13263,7 +13263,7 @@ def update_stage(base: Path, fn: Callable[[Optional[Dict[str, Any]]], Dict[str, 
     Thư mục cha của sổ là symlink → từ chối trước khi khoá/ghi (AUD-SEC-651); chỉ xét từ `base` xuống."""
     links = [q.as_posix() for q in Path(STAGE_LEDGER).parents if q != Path(".") and (base / q).is_symlink()]
     if links:
-        raise StageError(f"{links[-1]} là symlink — không ghi sổ giai đoạn xuyên liên kết ra ngoài dự án (AUD-SEC-651)")
+        raise StageError(f"{links[-1]} là symlink — không ghi sổ giai đoạn xuyên liên kết (AUD-SEC-651)")
     with _state_lock(base):
         new = fn(read_stage(base))
         why = stage_problem(new)
