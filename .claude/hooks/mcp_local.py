@@ -125,9 +125,9 @@ def commands(pairs: Pairs, keys: frozenset[str]) -> Iterator[str]:
 
 def local(path: str) -> list[str]:
     """Các đường cục bộ mà `path`/`uri` có thể chỉ tới; URL tới máy khác → rỗng. `file:` giải mã `%2E` và bỏ `/` trước ổ
-    đĩa. Lược đồ lạ (`x://../.env`): server có thể bỏ lược đồ hoặc coi cả chuỗi là đường dẫn, nên xét cả hai."""
+    đĩa. Lược đồ lạ đứng trước đường dẫn: server có thể bỏ lược đồ hoặc coi cả chuỗi là đường dẫn, nên xét cả hai."""
     scheme, sep, rest = path.partition("://")
-    if path[:5].lower() == "file:":  # `file:/p`, `file://localhost/p`, `file:///C:/p`
+    if path[:5].lower() == "file:":  # bỏ cả phần máy chủ `localhost`
         rest = urllib.parse.unquote(path[5:]).removeprefix("//").removeprefix("localhost")
         return [re.sub(r"^/(?=[a-z]:)", "", rest, flags=re.I)]
     if not sep or not re.fullmatch(r"[a-z][a-z0-9+.-]*", scheme, re.I):
