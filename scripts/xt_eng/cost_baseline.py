@@ -156,6 +156,7 @@ class Out:
     ctx: bl.Context
     has_items: bool
     has_total: bool
+    command: str = COMMAND
     metrics: list[Doc] = field(default_factory=list)
 
     def add(
@@ -172,7 +173,7 @@ class Out:
     ) -> None:
         """Lý do `chưa đo` theo thứ tự: thiếu nguồn → mẫu số 0 (`zero`) → `reason` của số đo → không có dữ liệu."""
         ok = self.has_items and (self.has_total or not total)
-        run = bl.Run(COMMAND, 0 if ok else 1, 0.0, 0.0, "")
+        run = bl.Run(self.command, 0 if ok else 1, 0.0, 0.0, "")
         m = bl.metric(self.ctx, name, value, den, unit, run, ok)
         m["samples"] = den
         if m["status"] == bl.NOT_MEASURED:
@@ -790,8 +791,8 @@ def parse_ticks(text: str) -> Ticks:
     return out
 
 
-def read_ticks(base: Path, runner: bl.Runner) -> Ticks:
-    res = runner(GIT_LOG, base)
+def read_ticks(base: Path, runner: bl.Runner, ref: str = MAIN_REF) -> Ticks:
+    res = runner(tuple(ref if a == MAIN_REF else a for a in GIT_LOG), base)
     return parse_ticks(res.stdout) if res.exit == 0 else Ticks()
 
 
@@ -1314,6 +1315,296 @@ def render(rep: Doc) -> str:
     return "\n".join(parts) + "\n" + json_block(rep)
 
 
+# --- Quan sát theo dải ngữ cảnh và dự án sản phẩm (T-5842) -----------------------------------------------------------
+
+OBS_TASK: Final = "T-5842"
+OBS_CMD: Final = "python3 scripts/xt_eng/cost_baseline.py observe"
+OBS_HEAD: Final = "## 10. Quan sát: USD theo dải ngữ cảnh mỗi tin nhắn, và USD mỗi task ở dự án sản phẩm (T-5842)"
+BAND_FLOORS: Final = (0, 50_000, 100_000, 200_000, 300_000, 500_000)  # token prompt của một tin nhắn
+BAND_LABELS: Final = ("< 50K", "50K–100K", "100K–200K", "200K–300K", "300K–500K", "≥ 500K")
+BAND_COLS: Final = (
+    "messages",
+    "usd",
+    "usd_share",
+    "usd_per_message",
+    "cache_read_usd_per_message",
+    "main_usd_per_message",
+    "subagent_usd_per_message",
+)
+OBS_COLS: Final = (
+    "Dải prompt (token)",
+    "tin nhắn",
+    "chưa định giá",
+    "USD",
+    "phần USD",
+    "USD/tin",
+    "đọc cache/tin",
+    "USD/tin phiên chính",
+    "USD/tin subagent",
+)
+NO_BAND: Final = "không có tin nhắn nào trong dải"
+DRIFT: Final = "mục quan sát lệch khối số đo của nó — chạy lại lệnh `observe`"
+KEY_RE: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+
+
+@dataclass(frozen=True)
+class Source:
+    """Một dự án: tên công khai, checkout (đọc lịch sử PLAN) và các thư mục transcript của nó."""
+
+    key: str
+    checkout: Path
+    roots: tuple[Path, ...]
+
+
+@dataclass(frozen=True)
+class Obs:
+    """Một tin nhắn: chỉ số, không nội dung. `prompt` = input + đọc cache + ghi cache; `usd` None = chưa định giá."""
+
+    at: datetime.datetime
+    scope: str
+    prompt: int
+    usd: float | None
+    cache_read_usd: float
+
+
+def band_index(prompt: int) -> int:
+    return sum(prompt >= floor for floor in BAND_FLOORS) - 1
+
+
+def _obs(msg: ci.Msg, at: datetime.datetime, prices: ci.Prices) -> Obs:
+    tokens = msg.tokens or {}
+    row = ci.priced(ci.Group(msg.run, msg.model, ci.band_of(msg, prices)), prices)
+    usd = sum(n * row[k] for k, n in tokens.items()) / 1_000_000 if row else None
+    read = tokens["cr"] * row["cr"] / 1_000_000 if row else 0.0
+    return Obs(at, msg.run.scope, sum(tokens.values()) - tokens["out"], usd, read)
+
+
+def read_observations(
+    roots: Sequence[Path], prices: ci.Prices, until: datetime.datetime
+) -> tuple[list[Obs], dict[str, int]]:
+    """Tin nhắn có usage chạy trước `until`; cùng `message.id` ở nhiều thư mục tính một lần. Tin 0 token, không có thời
+    điểm bị loại và đếm riêng; tin từ `until` trở đi bỏ hẳn (số còn tăng theo giờ chạy, đếm thì không tái lập được)."""
+    dropped = {"empty": 0, "untimed": 0}
+    seen: set[str] = set()
+    out: list[Obs] = []
+    for root in roots:
+        for mid, msg in ci.scan_root(root, 0.0, 0.0).msgs.items():
+            if mid in seen:
+                continue
+            seen.add(mid)
+            if msg.first is not None and msg.first >= until:
+                continue
+            if not sum((msg.tokens or {}).values()):
+                dropped["empty"] += 1
+            elif msg.first is None:
+                dropped["untimed"] += 1
+            else:
+                out.append(_obs(msg, msg.first, prices))
+    return out, dropped
+
+
+def band_metrics(out: Out, name: str, rows: list[Obs], messages: int, total_usd: float) -> None:
+    """Số đo của một dải. Mẫu số của USD mỗi tin nhắn = số tin định giá được trong dải."""
+    priced = [o for o in rows if o.usd is not None]
+    unpriced = len(rows) - len(priced)
+    zero = NO_PRICE if rows else NO_BAND
+    usd = sum(o.usd or 0.0 for o in priced)
+    n = len(priced)
+
+    def add(col: str, value: float | None, den: int, unit: str = "USD", why: str = zero) -> None:
+        out.add(f"{name}.{col}", value, den, unit, total=True, zero=why, reason=NO_PRICE, unpriced=unpriced)
+
+    out.add(f"{name}.messages", len(rows), messages, "tin nhắn", total=True)
+    add("usd", round(usd, 4), n)
+    add("usd_share", _ratio(usd, total_usd), n, "tỉ lệ")
+    add("usd_per_message", _ratio(usd, n), n)
+    add("cache_read_usd_per_message", _ratio(sum(o.cache_read_usd for o in priced), n), n)
+    for scope in ("main", "subagent"):
+        part = [o.usd or 0.0 for o in priced if o.scope == scope]
+        why = NO_PRICE if any(o.scope == scope for o in rows) else NO_BAND
+        add(f"{scope}_usd_per_message", _ratio(sum(part), len(part)), len(part), why=why)
+
+
+def observe_project(src: Source, prices: ci.Prices, until: datetime.datetime, runner: bl.Runner, ref: str) -> Doc:
+    rows, dropped = read_observations(src.roots, prices, until)
+    sha = runner(("git", "rev-parse", ref), src.checkout).stdout.strip()
+    out = Out(bl.Context(sha, platform.python_version()), True, bool(rows), command=OBS_CMD)
+    ticks = read_ticks(src.checkout, runner, ref)
+    total = sum(o.usd or 0.0 for o in rows)
+    priced = sum(o.usd is not None for o in rows)
+    window = Span(src.key, min((o.at for o in rows), default=until), max((o.at for o in rows), default=until))
+    done = sum(window.has(when) for when, _ in ticks.done.values())
+    out.add(
+        f"observe.{src.key}.usd_per_completed_task",
+        _ratio(total, done) if priced else None,
+        done,
+        "USD",
+        total=True,
+        zero=NO_DONE if ticks.ok else NO_GIT,
+        reason=NO_PRICE,
+        numerator_usd=round(total, 4),
+        unpriced=len(rows) - priced,
+        start=window.start.isoformat(),
+        end=window.end.isoformat(),
+    )
+    for i in range(len(BAND_FLOORS)):
+        mine = [o for o in rows if band_index(o.prompt) == i]
+        band_metrics(out, f"observe.{src.key}.band.{i}", mine, len(rows), total)
+    head = {"key": src.key, "messages": len(rows), "folders": sum(r.is_dir() for r in src.roots), "dropped": dropped}
+    return {"head": head, "metrics": out.metrics}
+
+
+def observe(
+    sources: Sequence[Source],
+    prices: ci.Prices,
+    until: datetime.datetime,
+    runner: bl.Runner = bl.run_cmd,
+    ref: str = MAIN_REF,
+) -> Doc:
+    parts = [observe_project(s, prices, until, runner, ref) for s in sources]
+    return {
+        "schema": SCHEMA,
+        "task": OBS_TASK,
+        "until": until.isoformat(),
+        "ref": ref,
+        "host": {"nproc": 0, "note": "chỉ đọc transcript, không đo máy: nproc 0 = không áp dụng"},
+        "prices": {"source": prices.source or None, "as_of": prices.as_of or None},
+        "projects": [p["head"] for p in parts],
+        "metrics": [m for p in parts for m in p["metrics"]],
+    }
+
+
+def _obs_cell(m: Doc) -> str:
+    """Ô của bảng dải: USD mỗi tin nhắn có ba chữ số lẻ; `chưa đo` là `—` (lý do nằm ở khối số đo)."""
+    if m["status"] != bl.MEASURED:
+        return "—"
+    v = m["value"]
+    if m["unit"] == "tỉ lệ":
+        return f"{_vn(100 * v, 1)} %"
+    return _vn(v, 0 if m["unit"] != "USD" else 3 if m["name"].endswith("_per_message") else 2)
+
+
+def _band_row(idx: dict[str, Doc], key: str, i: int) -> str:
+    cells = [idx[f"observe.{key}.band.{i}.{c}"] for c in BAND_COLS]
+    count, rest = cells[0], cells[1:]
+    unpriced = _vn(rest[0].get("unpriced", 0), 0)
+    return _row([BAND_LABELS[i], _obs_cell(count), unpriced, *map(_obs_cell, rest)])
+
+
+def _spread_line(idx: dict[str, Doc], key: str) -> str:
+    """So dải cao nhất với dải thấp nhất định giá được — mô tả, không quy nguyên nhân."""
+    names = [f"observe.{key}.band.{i}.usd_per_message" for i in range(len(BAND_FLOORS))]
+    have = [(BAND_LABELS[i], idx[n]["value"]) for i, n in enumerate(names) if idx[n]["status"] == bl.MEASURED]
+    if len(have) < 2 or not have[0][1]:
+        return "- So dải: không đủ hai dải định giá được."
+    (low, a), (high, b) = have[0], have[-1]
+    return f"- So dải: USD mỗi tin nhắn ở {high} gấp {_vn(b / a, 1)} lần ở {low}."
+
+
+def _project_lines(idx: dict[str, Doc], head: Doc) -> list[str]:
+    key, drop = head["key"], head["dropped"]
+    title = [f"### `{key}`", ""]
+    if not head["messages"]:
+        return [*title, "Không có transcript trên máy này: không có dữ liệu.", ""]
+    task = idx[f"observe.{key}.usd_per_completed_task"]
+    return [
+        *title,
+        f"- USD mỗi task hoàn thành: **{fmt(task)}**; tổng {_cell(task, 'numerator_usd', 2)} USD, {task['denominator']} task,"
+        f" cửa sổ {_cell(task, 'start')} đến {_cell(task, 'end')}.",
+        _spread_line(idx, key),
+        f"- Tin nhắn dùng: {head['messages']}, từ {head['folders']} thư mục transcript; loại: {drop['empty']} không có token, {drop['untimed']} không có thời điểm.",
+        "",
+        _row(OBS_COLS),
+        _row(["---"] * len(OBS_COLS)),
+        *(_band_row(idx, key, i) for i in range(len(BAND_LABELS))),
+        "",
+    ]
+
+
+def render_observed(rep: Doc) -> str:
+    idx = {m["name"]: m for m in rep["metrics"]}
+    lines = [
+        OBS_HEAD,
+        "",
+        f"> Máy sinh bằng `{OBS_CMD} --project <tên>=<checkout> --transcripts <tên>=<thư mục> --until <UTC> --ref <nhánh>"
+        " --into docs/ops/COST-BASELINE.md`; không sửa tay (`check` đối chiếu bảng với khối số đo).",
+        "",
+        "**Đây là quan sát, không phải nhân quả.** Ngữ cảnh dài đi kèm việc khó hơn, model khác và phiên dài hơn, nên không suy ra"
+        " được rằng cắt ngữ cảnh sẽ giảm bấy nhiêu tiền. Số giữa các dự án cũng không so được: cỡ task và cách ghi PLAN khác nhau.",
+        "",
+        f"- Mốc cắt: trước `{rep['until']}`. Lịch sử task đọc ở `{rep['ref']}`. Giá `estimated` theo bảng `as_of`"
+        f" `{rep['prices']['as_of']}`, không phải tiền đã trả.",
+        "- Dải tính theo prompt của **một** tin nhắn: input không cache, đọc cache và ghi cache. Token ra không tính vào dải nhưng"
+        " có trong USD.",
+        "- USD mỗi task = tổng USD của mọi tin nhắn trong cửa sổ có dữ liệu, chia cho số task lần đầu đánh `[x]` trong cửa sổ đó,"
+        " như §1. Tin nhắn của model ngoài bảng giá đếm là chưa định giá, không tính 0, nên USD là cận dưới.",
+        "- Mẫu số của mọi cột USD/tin là số tin nhắn định giá được trong dải. `—` là chưa đo, lý do ghi ở khối số đo.",
+        "- Chỉ thấy transcript còn trên máy này; việc làm ở máy khác hay phiên cloud không có mặt.",
+        "",
+    ]
+    for head in rep["projects"]:
+        lines += _project_lines(idx, head)
+    return "\n".join([*lines, "### Khối số đo máy đọc của mục này", ""]) + "\n" + json_block(rep)
+
+
+def section_errors(text: str) -> list[str]:
+    """Lỗi của mục quan sát trong báo cáo đã lưu: khối số đo sai, hay bảng lệch khối. Không có mục → không lỗi."""
+    at = text.find(OBS_HEAD)
+    if at < 0:
+        return []
+    section = text[at:]
+    try:
+        rep = bl.load_report(section)
+    except bl.ReportError as exc:
+        return [f"mục quan sát không đọc được: {exc}"]
+    errs = bl.validate_report(rep)
+    if errs:
+        return errs
+    try:
+        same = render_observed(rep) == section
+    except (KeyError, TypeError, IndexError):
+        same = False
+    return [] if same else [DRIFT]
+
+
+def check_errors(path: Path) -> list[str]:
+    errs = bl.check_report(path)
+    return errs or section_errors(path.read_text(encoding="utf-8"))
+
+
+def splice(text: str, section: str) -> str:
+    """Thay mục quan sát (luôn ở cuối tệp) hoặc nối vào cuối."""
+    return text.partition(OBS_HEAD)[0].rstrip("\n") + "\n\n" + section
+
+
+def key_path(raw: str) -> tuple[str, Path]:
+    key, _, path = raw.partition("=")
+    if not KEY_RE.fullmatch(key) or not path:
+        raise argparse.ArgumentTypeError("cần dạng <tên>=<đường dẫn>")
+    return key, Path(path)
+
+
+def cmd_observe(args: argparse.Namespace, prices: ci.Prices, runner: bl.Runner) -> int:
+    until = ci.utc(args.until)
+    known = {key for key, _ in args.project}
+    errs = [] if until else ["--until phải là thời điểm ISO 8601 có múi giờ UTC"]
+    errs += [f"--transcripts {key}: không có --project cùng tên" for key, _ in args.transcripts if key not in known]
+    if until and not errs:
+        sources = [Source(k, base, tuple(p for t, p in args.transcripts if t == k)) for k, base in args.project]
+        rep = observe(sources, prices, until, runner, args.ref)
+        errs = bl.validate_report(rep)
+        text = render_observed(rep)
+    if errs:
+        for e in errs:
+            print(f"LỖI: {e}", file=sys.stderr)
+        return 2
+    if args.into:
+        args.into.write_text(splice(args.into.read_text(encoding="utf-8"), text), encoding="utf-8")
+    else:
+        sys.stdout.write(text)
+    return 0
+
+
 def main(argv: Sequence[str] | None = None, runner: bl.Runner = bl.run_cmd) -> int:
     ap = argparse.ArgumentParser(prog="xt_eng.cost_baseline", description="Baseline chi phí agent (T-5503).")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -1325,18 +1616,27 @@ def main(argv: Sequence[str] | None = None, runner: bl.Runner = bl.run_cmd) -> i
     g.add_argument("--out", type=Path, help="tệp đầu ra (mặc định stdout)")
     c = sub.add_parser("check", help="kiểm báo cáo đã lưu bằng bộ kiểm của baseline.py")
     c.add_argument("report", type=Path)
+    o = sub.add_parser("observe", help="USD theo dải ngữ cảnh mỗi tin nhắn và USD mỗi task ở các dự án (T-5842)")
+    o.add_argument("--project", type=key_path, action="append", required=True, help="<tên>=<checkout>")
+    o.add_argument("--transcripts", type=key_path, action="append", default=[], help="<tên>=<thư mục>, lặp được")
+    o.add_argument("--until", required=True, help="chỉ đọc tin nhắn trước thời điểm UTC này (tái lập được)")
+    o.add_argument("--ref", default=MAIN_REF, help="nhánh đọc lịch sử PLAN")
+    o.add_argument("--prices", type=Path, help="bảng giá có khối `prices` (mặc định model-tiers.json)")
+    o.add_argument("--into", type=Path, help="báo cáo cần thay hoặc nối mục này (mặc định stdout)")
     args = ap.parse_args(argv)
     if args.cmd == "check":
-        errs = bl.check_report(args.report)
+        errs = check_errors(args.report)
         for e in errs:
             print(f"LỖI: {e}", file=sys.stderr)
         if errs:
             return 1
         print("OK")
         return 0
+    prices = ci.load_prices(args.prices) if args.prices else ci.load_prices()
+    if args.cmd == "observe":
+        return cmd_observe(args, prices, runner)
     base = args.project.resolve()
     tx = None if args.no_transcripts else args.transcripts or ci.default_transcripts(base)
-    prices = ci.load_prices(args.prices) if args.prices else ci.load_prices()
     text = render(build(base, tx, prices, runner))
     if args.out:
         args.out.write_text(text, encoding="utf-8")
