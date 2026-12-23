@@ -3297,3 +3297,10 @@
 - Chọn: Bỏ bước ba hướng và mẫu DESIGN-JUDGE, giữ bảng ngành làm tham khảo
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí chốt trước lượt dựng ghi dưới 8/12 thì bỏ. Agent chỉ trùng người đánh giá 6/12 nên không thay được người khi chọn gu
 - Đường lùi: Khôi phục từ commit gốc của D-930 ở nhánh này khi có số đo mới
+
+### D-934 · 2026-12-23T00:55:00+00:00 · Đo lại /review sau D-931: 3/39 lỗi vẫn APPROVE, quá ngưỡng 1; gỡ hay viết lại luật?
+
+- Phương án: (1) Viết lại: mọi nghi ngờ trả lời được trong repo phải mở ra; còn 🟠 thì REQUEST CHANGES · (2) Gỡ D-931 · (3) Mọi nghi ngờ còn lại đều INCONCLUSIVE
+- Chọn: Viết lại theo phương án 1
+- Lý do (tiêu chí chất lượng cuối): Mở mã liên quan giải được 5/5 ca INCONCLUSIVE nên gỡ là mất phần có ích. Lỗi lọt còn lại do thiếu quy tắc cho 🟠 và do phạm vi "quyền" hẹp. Phương án 3 giữ lại PR vì nghi ngờ nhỏ
+- Đường lùi: Khôi phục mục Cách báo của /review ở `60506f7e`; đo bằng ca mới, không dùng lại 60 ca này
