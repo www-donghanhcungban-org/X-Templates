@@ -903,8 +903,8 @@ class CanaryDeployTest(CanaryFixture):
         self.assertEqual(self.ledger_doc()["envs"]["prod"].get("canary"), None)
 
 
-class CanaryGateTest(CanaryFixture):
-    """Cổng SLO `deploy canary` (SPEC-l4-canary §2.4, T-5256): chờ, giữ dưới L4, thăng cấp, quay lui; adapter giả."""
+class CanaryGateFixture(CanaryFixture):
+    """Mở canary, lùi giờ bắt đầu và đặt số đo cho các lớp test cổng SLO."""
 
     def start(self, data=b"B"):
         """Một canary mới cho bản `data`; trả biên nhận cài (đọc từ sổ)."""
@@ -945,10 +945,19 @@ class CanaryGateTest(CanaryFixture):
         self.metrics(installed["subject"]["digest"], started)
         return a, installed, started
 
+    def restart(self):
+        """Canary mới cho bản B sau một lần quay lui, đã qua cửa sổ."""
+        self.start()
+        return self.age(31)
+
     def assert_unchanged(self, rc, named):
         ledger, calls = self.ledger.read_bytes(), self.calls()
         self.assertIn(named, self.gate(rc))
         self.assertEqual((self.ledger.read_bytes(), self.calls()), (ledger, calls))
+
+
+class CanaryGateTest(CanaryGateFixture):
+    """Cổng SLO `deploy canary` (SPEC-l4-canary §2.4, T-5256): chờ, giữ dưới L4, thăng cấp, quay lui; adapter giả."""
 
     def test_green_metrics_after_the_window_promote_the_canary(self):
         # S-802: L4, đủ cửa sổ, số đo đạt (đúng bằng ngưỡng) → `promoted`; current = bản mới, previous = bản cũ;
@@ -1028,11 +1037,6 @@ class CanaryGateTest(CanaryFixture):
                 self.assertEqual(out["receipt"]["result"], "rolled_back")
                 when = xt_release_ops.confirmed_after(xt, self.repo, "prod", a["served_digest"])
                 self.assertEqual(when, xt._deploy_utc(out["receipt"]["finished"]))
-
-    def restart(self):
-        """Canary mới cho bản B sau một lần quay lui, đã qua cửa sổ."""
-        self.start()
-        return self.age(31)
 
     def test_unreadable_metrics_roll_back_as_unknown(self):
         # S-804 (phần chạy lệnh; các hình sai khác ở `CanaryUnitTest`): exit ≠ 0, quá `XT_DEPLOY_TIMEOUT`, digest khác.
@@ -1146,6 +1150,10 @@ class CanaryGateTest(CanaryFixture):
         self.metrics(digest, started, p95_ms=301)
         out = self.gate(1)
         self.assertEqual((out["state"], out["reason"]), ("rolled_back", "slo_p95"))
+
+
+class CanaryPromotionTest(CanaryGateFixture):
+    """Thăng cấp hỏng, bị ngắt hoặc quay lui sau khi đã chuyển 100% (tách khỏi `CanaryGateTest` để chia được shard)."""
 
     def test_failed_promotion_rolls_back_with_the_reason(self):
         # §2.4 bước 4: `canary_shift` 100% hỏng → `shift_failed`; smoke sau thăng cấp hỏng → `smoke_failed`; bản cũ phục vụ.
@@ -1769,17 +1777,17 @@ class CanaryFullTrialTest(CanaryFixture):
         # 1. Đạt cổng SLO (đúng bằng ngưỡng) sau cửa sổ → `promoted`; trước cửa sổ cổng chỉ chờ.
         digest = self.open("1-promote", b"B")
         self.assertEqual(self.step("1-promote", 0, "canary", "--json")["state"], "canary")
-        CanaryGateTest.metrics(self, digest, CanaryGateTest.age(self, 31))
+        CanaryGateFixture.metrics(self, digest, CanaryGateFixture.age(self, 31))
         self.assertEqual(self.step("1-promote", 0, "canary", "--json")["state"], "promoted")
         b = self.ledger_doc()["envs"]["prod"]["current"]["served_digest"]
         self.assertEqual(((self.state / "live.bin").read_bytes(), b == a["served_digest"]), (b"B", False))
         # 2. p95 vượt ngưỡng → tự quay lui `slo_p95`, B vẫn phục vụ.
         digest = self.open("2-slo", b"C")
-        CanaryGateTest.metrics(self, digest, CanaryGateTest.age(self, 31), p95_ms=900)
+        CanaryGateFixture.metrics(self, digest, CanaryGateFixture.age(self, 31), p95_ms=900)
         self.assertEqual(self.step("2-slo", 1, "canary", "--json")["reason"], "slo_p95")
         # 3. Số đo không đọc được → không thăng cấp, quay lui `unknown_metrics`.
         self.open("3-unknown", b"D")
-        CanaryGateTest.age(self, 31)
+        CanaryGateFixture.age(self, 31)
         (self.state / "metrics.out").write_text("không phải JSON")
         canary = self.step("3-unknown", 1, "canary", "--json")
         self.assertEqual((canary["state"], canary["reason"]), ("rolled_back", "unknown_metrics"))
