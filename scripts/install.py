@@ -87,6 +87,9 @@ INSTALL_PRESETS = {
     "safe": {"merge_autonomy": "L1", "merge_hard_exceptions": "human", "delivery_phase": "harden"},
     "autonomous": {"merge_autonomy": "L3", "merge_hard_exceptions": "auto", "delivery_phase": "build"},
 }
+MIN_VERSION_KEY = "claude_min_version"
+MIN_VERSION_RE = re.compile(r"\d+\.\d+\.\d+")
+MIN_VERSION_EMPTY_RE = re.compile(rf"""^{MIN_VERSION_KEY}:[ \t]*(?:""|'')?(?=[ \t]+#|[ \t]*\r?$)""", re.M)
 YAML_POLICY_KEYS = frozenset(key.encode("ascii") for key in INSTALL_PRESETS["safe"])
 # Tên trước 3.0.0 (ADR-0007): dự án đã cài bản ≤ 2.x được chuyển tự động khi chạy lại install.
 LEGACY_DIR = ".xstored"
@@ -387,6 +390,52 @@ def yaml_with_preset(text: str, preset: str | None) -> str:
     for key, value in INSTALL_PRESETS[preset].items():
         text = re.sub(rf"^{key}:.*$", f"{key}: {value}", text, flags=re.M)
     return text
+
+
+def hooks_min_version() -> str:
+    """Bản Claude Code tối thiểu mà hook của khung cần. Con số và lý do chỉ ghi ở xt.yaml của khung (ADR-0184); khung không
+    có xt.yaml hay giá trị không phải X.Y.Z → rỗng, không điền."""
+    path = SRC / "xt.yaml"
+    value = yaml_own_value(path.read_text(encoding="utf-8"), MIN_VERSION_KEY) if path.is_file() else None
+    return value if value and MIN_VERSION_RE.fullmatch(value) else ""
+
+
+def yaml_with_min_version(text: str) -> str:
+    """Điền `claude_min_version` đang rỗng của một xt.yaml; dòng đã có giá trị, chú thích cuối dòng giữ nguyên."""
+    need = hooks_min_version()
+    return MIN_VERSION_EMPTY_RE.sub(f"{MIN_VERSION_KEY}: {need}", text) if need else text
+
+
+def min_version_filled(own: str) -> str:
+    """xt.yaml của dự án sau khi điền: có giá trị → giữ; rỗng → điền tại dòng; vắng → nối cuối (dòng chú thích không
+    tính là đã đặt — bản cài cũ nối khoá này dạng chú thích)."""
+    if any(YAML_EMPTY_RE.match(raw) is None for raw in re.findall(rf"^{MIN_VERSION_KEY}:[ \t]*([^\r\n]*)", own, re.M)):
+        return own
+    filled = yaml_with_min_version(own)
+    if filled != own or not (need := hooks_min_version()):
+        return filled
+    nl = "\r\n" if "\r\n" in own else "\n"
+    return own + ("" if not own or own.endswith("\n") else nl) + f"{MIN_VERSION_KEY}: {need}{nl}"
+
+
+def fill_min_version(path: Path) -> None:
+    """Điền `claude_min_version` cho xt.yaml của dự án; giá trị dự án đã đặt giữ nguyên, thấp hơn mức hook cần thì báo.
+    Không đọc hay không ghi được → log, bỏ qua (fail-open như `append_yaml_keys`)."""
+    own = read_own_yaml(path)
+    if own is None:
+        return
+    need, mine = hooks_min_version(), (yaml_own_value(own, MIN_VERSION_KEY) or "").strip("\"'")
+    if MIN_VERSION_RE.fullmatch(mine) and need and (parse_version(mine) or ()) < (parse_version(need) or ()):
+        log(f"  ⚠ xt.yaml: giữ {MIN_VERSION_KEY} {mine} của dự án — hook của khung cần từ {need}")
+    filled = min_version_filled(own)
+    if filled == own:
+        return
+    try:
+        write_bytes_atomic(path, filled.encode("utf-8"))
+    except OSError as exc:
+        log(f"  ⚠ xt.yaml: không điền được {MIN_VERSION_KEY} ({exc})")
+        return
+    log(f"  xt.yaml: điền {MIN_VERSION_KEY} {need} — bản Claude Code tối thiểu mà hook của khung cần")
 
 
 def manifest_policy(target: Path, preset: str | None = None) -> dict[str, str]:
@@ -1080,6 +1129,7 @@ def install_framework(xt_dir: Path, label: str | None, repo: object = None) -> s
         "xt_audit_due.py",
         "xt_text_scan.py",
         "xt_ledger_backup.py",
+        "xt_hook_cover.py",
     )
     # Script shell CHỦ chạy (không phải mô-đun Python nên không vào `.pyz`; SPEC-perm-check §3.3).
     owner_scripts = ("xt-perm-setup.sh",)
@@ -1389,16 +1439,20 @@ def root_template_jobs(target: Path, preset: str | None = None) -> list[tuple[st
         if tsrc.exists():
             body = template_body if name != "PROGRESS.md" else lambda t: progress_with_head(template_body(t), target)
             if name == "xt.yaml":
-                body = lambda t: yaml_with_preset(template_body(t), preset)
+                body = lambda t: yaml_with_min_version(yaml_with_preset(template_body(t), preset))
             jobs.append((name, tsrc, body))
     return jobs
 
 
-def root_template_hash(tmpl: Path, preset: str | None = None) -> str:
+def root_template_hash(tmpl: Path, preset: str | None = None, fill: bool = True) -> str:
     """Hash nhận diện mẫu file gốc (ghi vào manifest): mẫu đã bỏ frontmatter, TRƯỚC khi thay SHA HEAD — PROGRESS.md mang
-    SHA đổi theo HEAD của dự án, không được làm mẫu "đổi" (D-114)."""
+    SHA đổi theo HEAD của dự án, không được làm mẫu "đổi" (D-114). `fill=False`: mẫu của bản cài trước, chưa điền
+    `claude_min_version`."""
     body = source_bytes(tmpl, template_body).decode("utf-8")
-    return sha256((yaml_with_preset(body, preset) if tmpl.name == "xt.yaml" else body).encode("utf-8"))
+    if tmpl.name == "xt.yaml":
+        body = yaml_with_preset(body, preset)
+        body = yaml_with_min_version(body) if fill else body
+    return sha256(body.encode("utf-8"))
 
 
 def infer_root_hashes(target: Path) -> dict[str, str]:
@@ -1411,7 +1465,7 @@ def infer_root_hashes(target: Path) -> dict[str, str]:
         p = old / tmpl
         if p.is_file() and not p.is_symlink():
             try:
-                out[name] = root_template_hash(p)
+                out[name] = root_template_hash(p, fill=False)
             except (OSError, UnicodeDecodeError):
                 pass  # không suy được → phân loại như chưa biết hash (`.xtemplates-new` khi khác mẫu)
     return out
@@ -2538,6 +2592,7 @@ def install_root_templates(
         if r != "skipped-symlink":  # `HASHED` ghi hash mẫu mới; `kept-own`: hash mẫu = hash đã cài, ghi lại như giữ
             manifest[name] = th
         if name == "xt.yaml" and r in YAML_MERGE:
+            fill_min_version(target / name)
             append_yaml_keys(target / name, data.decode("utf-8"), label)
         if name == "xt.yaml" and r == "copied":
             applied = preset
@@ -3124,7 +3179,11 @@ def plan_entry(target: Path, job: PlanJob, installed_hash: str | None) -> dict[s
     entry: dict[str, Any] = {"path": rel, "action": action}
     if rel == "xt.yaml" and action in YAML_MERGE:
         own = read_own_yaml(target / rel)
-        entry["keys_add"] = [k for k, _ in missing_yaml_keys(data.decode("utf-8"), own)] if own is not None else []
+        filled = own if own is None else min_version_filled(own)
+        entry["keys_add"] = (
+            [k for k, _ in missing_yaml_keys(data.decode("utf-8"), filled)] if filled is not None else []
+        )
+        entry.update({"keys_set": [MIN_VERSION_KEY]} if filled != own else {})
     return entry
 
 

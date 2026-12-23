@@ -23,10 +23,13 @@ ROOT = Path(__file__).resolve().parent.parent
 HOOKS = ROOT / ".claude" / "hooks"
 SETTINGS = ROOT / ".claude" / "settings.json"
 sys.path.insert(0, str(ROOT / "scripts"))
+import install
 import xt
 import xt_denials
 import xt_progress
 import xt_toil
+
+NEED = "2.1.332"  # giá trị trong khung giả của test cài đặt, không phải nguồn của con số thật
 
 
 def matches(matcher: object, tool: str) -> bool:
@@ -417,6 +420,166 @@ class JournalTest(unittest.TestCase):
         for tool in ("Bash", "PowerShell"):
             self.assertEqual(xt_toil.classify(tool, {"command": text}), "pr_body")
         self.assertEqual(xt_toil.classify(["lạ"], {"command": text}), "")
+
+
+class DoctorCoverageTest(unittest.TestCase):
+    """`doctor`: matcher thiếu PowerShell/MCP, `claude_min_version` thiếu."""
+
+    def setUp(self) -> None:
+        self.base = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.base, True)
+        (self.base / ".claude").mkdir()
+        self.settings = json.loads(SETTINGS.read_text(encoding="utf-8"))
+        (self.base / "xt.yaml").write_text("claude_min_version: 2.1.332 # ghi chú\n", encoding="utf-8")
+
+    def found(self) -> list[str]:
+        (self.base / ".claude" / "settings.json").write_text(json.dumps(self.settings), encoding="utf-8")
+        got = xt.doctor_findings(self.base, ROOT, deep=False)
+        mine = [f for f in got if "T-5823" in f.msg]
+        self.assertEqual({f.level for f in mine} - {"warn"}, set())
+        return [f.msg for f in mine]
+
+    def pretool(self, *matchers: object, command: str = "bash .claude/hooks/pre-bash-guard.sh") -> list[str]:
+        hook = {"type": "command", "command": command}
+        self.settings["hooks"]["PreToolUse"] = [{"matcher": m, "hooks": [hook]} for m in matchers]
+        return self.found()
+
+    def test_framework_settings_are_clean(self) -> None:
+        self.assertEqual(self.found(), [])
+
+    def test_missing_matchers(self) -> None:
+        for matchers, missing in (
+            (["Bash"], ["PowerShell", "mcp__"]),
+            (["Bash|PowerShell"], ["mcp__"]),
+            (["Bash, PowerShell", "mcp__.*"], []),
+            (["*"], []),
+            (["Shell"], ["mcp__"]),  # biểu thức chỉ gồm chữ thì khớp nguyên tên, không khớp một phần
+            (["(hỏng", 3], ["PowerShell", "mcp__"]),
+            (["mcp__github__.*", "PowerShell"], ["mcp__"]),
+        ):
+            with self.subTest(matchers=matchers):
+                want = ["PowerShell", *missing] if matchers == ["Shell"] else missing
+                text = "\n".join(self.pretool(*matchers))
+                self.assertEqual([w for w in ("PowerShell", "mcp__") if w in text], want)
+
+    def test_hook_that_is_not_guard_does_not_count(self) -> None:
+        self.assertIn("PowerShell", "\n".join(self.pretool("*", command="bash nhat-ky.sh")))
+
+    def test_odd_settings_do_not_crash(self) -> None:
+        for hooks in ("lạ", [], [3, {"matcher": "*"}, {"matcher": "*", "hooks": ["x", {"command": 3}]}]):
+            with self.subTest(hooks=hooks):
+                self.settings["hooks"]["PreToolUse"] = hooks
+                self.assertTrue(self.found())
+        self.settings = {"hooks": "lạ"}  # phần hook của doctor đã báo lỗi, không báo trùng
+        self.assertEqual(self.found(), [])
+
+    def test_min_version_missing_or_unreadable(self) -> None:
+        for text in (
+            'claude_min_version: ""\n',
+            "lint: x\n",
+            "# claude_min_version: 2.1.332\n",
+            "claude_min_version: moi\n",
+        ):
+            with self.subTest(text=text):
+                (self.base / "xt.yaml").write_text(text, encoding="utf-8")
+                (msg,) = self.found()
+                self.assertIn("claude_min_version", msg)
+
+
+class InstallMinVersionTest(unittest.TestCase):
+    """R-42: `install.py` điền `claude_min_version` từ `xt.yaml` của khung, không đè giá trị của dự án."""
+
+    def setUp(self) -> None:
+        self.target = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.target, True)
+        self.yaml = self.target / "xt.yaml"
+        self.need = install.hooks_min_version()
+
+    def run_install(self, *args: str) -> str:
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            self.assertEqual(install.main([str(self.target), "--label", "test", *args]), 0)
+        return out.getvalue() + err.getvalue()
+
+    def value(self) -> str:
+        return xt._xt_keys(self.target).get("claude_min_version", "")
+
+    def test_number_has_one_home(self) -> None:
+        self.assertEqual(self.need, xt._xt_keys(ROOT)["claude_min_version"])
+        self.assertIsNotNone(re.fullmatch(r"\d+\.\d+\.\d+", self.need))
+        template = (ROOT / "framework" / "templates" / "xt.yaml").read_text(encoding="utf-8")
+        self.assertEqual(xt._yaml_keys(template)["claude_min_version"], "")
+        self.assertNotIn(self.need, (ROOT / "scripts" / "install.py").read_text(encoding="utf-8"))
+
+    def test_new_project_gets_value_and_clean_doctor(self) -> None:
+        self.run_install()
+        self.assertEqual(self.value(), self.need)
+        self.assertIn(f"claude_min_version: {self.need} # ", self.yaml.read_text(encoding="utf-8"))
+        mine = [f.msg for f in xt.doctor_findings(self.target, ROOT, deep=False) if "T-5823" in f.msg]
+        self.assertEqual(mine, [])
+        for name in ("pre-mcp-local-guard.sh", "mcp_local.py"):
+            self.assertTrue((self.target / ".claude" / "hooks" / name).is_file(), name)
+        self.assertTrue((self.target / ".xtemplates" / "scripts" / "xt_hook_cover.py").is_file())
+        before = self.yaml.read_bytes()
+        self.run_install()
+        self.assertEqual(self.yaml.read_bytes(), before)
+
+    def test_existing_project_is_filled_only_when_unset(self) -> None:
+        self.run_install()
+        for text, want in (
+            (
+                'lint: x\nclaude_min_version: ""  # của dự án\n',
+                f"lint: x\nclaude_min_version: {self.need}  # của dự án\n",
+            ),
+            ("lint: x\r\nclaude_min_version:\r\n", f"lint: x\r\nclaude_min_version: {self.need}\r\n"),
+            ("claude_min_version: # sau\n", f"claude_min_version: {self.need} # sau\n"),
+            ("lint: x", f"lint: x\nclaude_min_version: {self.need}\n"),
+            ('# claude_min_version: ""\n', f'# claude_min_version: ""\nclaude_min_version: {self.need}\n'),
+        ):
+            with self.subTest(text=text):
+                self.yaml.write_bytes(text.encode())
+                plan = json.loads(self.run_install("--plan").partition("\n[install]")[0])
+                entry = next(f for f in plan["files"] if f["path"] == "xt.yaml")
+                self.assertEqual(entry["keys_set"], ["claude_min_version"])
+                self.assertNotIn("claude_min_version", entry["keys_add"])
+                self.assertEqual(self.yaml.read_bytes(), text.encode())  # --plan không ghi
+                self.assertIn("claude_min_version", self.run_install())
+                self.assertTrue(self.yaml.read_bytes().startswith(want.encode()), self.yaml.read_bytes()[:200])
+                self.assertEqual(self.value(), self.need)
+
+    def test_project_value_is_kept(self) -> None:
+        self.run_install()
+        for own, warned in (("2.1.200", True), ('"2.1.201"', True), ("99.0.0", False), ("moi-nhat", False)):
+            with self.subTest(own=own):
+                self.yaml.write_text(f"claude_min_version: {own}\n", encoding="utf-8")
+                err = self.run_install()
+                self.assertEqual(self.value(), own.strip('"'))
+                self.assertEqual("giữ claude_min_version " + own.strip('"') in err, warned)
+
+    def test_write_error_is_reported_not_raised(self) -> None:
+        self.yaml.write_text("lint: x\n", encoding="utf-8")
+        err = io.StringIO()
+        with (
+            unittest.mock.patch.object(install, "write_bytes_atomic", side_effect=OSError("đĩa đầy")),
+            contextlib.redirect_stderr(err),
+        ):
+            install.fill_min_version(self.yaml)
+        self.assertIn("đĩa đầy", err.getvalue())
+        self.yaml.write_bytes(b"lint: \xff\n")
+        with contextlib.redirect_stderr(err):
+            install.fill_min_version(self.yaml)
+        self.assertEqual(self.yaml.read_bytes(), b"lint: \xff\n")
+
+    def test_framework_without_number_changes_nothing(self) -> None:
+        src = self.target / "khung"
+        src.mkdir()
+        with unittest.mock.patch.object(install, "SRC", src):
+            self.assertEqual(install.hooks_min_version(), "")
+            self.assertEqual(install.yaml_with_min_version('claude_min_version: ""\n'), 'claude_min_version: ""\n')
+            (src / "xt.yaml").write_text("claude_min_version: moi\n", encoding="utf-8")
+            self.assertEqual(install.hooks_min_version(), "")
+            (src / "xt.yaml").write_text(f"claude_min_version: {NEED} # x\n", encoding="utf-8")
+            self.assertEqual(install.hooks_min_version(), NEED)
 
 
 class HostTemplateTest(unittest.TestCase):
