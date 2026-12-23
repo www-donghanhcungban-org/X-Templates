@@ -58,7 +58,9 @@ LEDGER_COMMANDS = {
     "changelog": ("changelog_cmd", ("compile",)),
 }
 HEADING_RE = re.compile(r"#{1,6}(?:\s|$)")
-FENCE_MARKS = ("```", "~~~")
+# Công cụ mảnh khác cũng dùng `changelog.d/` (AUD-HAR-690): khai trong pyproject hay tệp riêng → khung không xét.
+FOREIGN_FRAGMENTS_RE = re.compile(r"^\s*\[\[?tool\.(?:scriv|towncrier)[.\]]", re.M)
+FOREIGN_FRAGMENTS_FILES = ("scriv.ini", "towncrier.toml")
 
 
 def enabled(core: ModuleType, base: Path) -> bool:
@@ -465,6 +467,26 @@ def fragments(folder: Path) -> list[Path]:
     return sorted(p for p in folder.rglob("*.md") if not p.name.startswith(".") and p.name.lower() != "readme.md")
 
 
+def foreign_fragments(root: Path) -> bool:
+    """`changelog.d/` ở `root` thuộc scriv/towncrier."""
+    if any((root / name).is_file() for name in FOREIGN_FRAGMENTS_FILES):
+        return True
+    try:
+        text = (root / "pyproject.toml").read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return False
+    return bool(FOREIGN_FRAGMENTS_RE.search(text))
+
+
+def release_rows(core: ModuleType, base: Path) -> list[dict[str, str]]:
+    """Hàng BLOCKER khi cắt bản mà còn mảnh chưa gộp: thay đổi đã phát hành sẽ vắng trong CHANGELOG (AUD-HAR-690)."""
+    left = [] if foreign_fragments(base) else fragments(base / FRAGMENT_DIR)
+    if not left:
+        return []
+    why = f"{len(left)} mảnh `{FRAGMENT_DIR}/` chưa gộp — chạy `xt.py changelog compile` rồi commit"
+    return [core._release_row("changelog_fragments", "FAIL", why)]
+
+
 def _split(lines: list[str]) -> tuple[list[str], Groups, list[str], bool]:
     """(dòng trước nhóm đầu, nhóm `### …` cùng dòng thân, tiêu đề khác `###`, khối mã còn mở) — bỏ qua tiêu đề trong khối mã."""
     lead: list[str] = []
@@ -524,6 +546,9 @@ def changelog_check(core: ModuleType, args: argparse.Namespace) -> int:
     """`changelog-check` + mảnh `changelog.d/` cạnh CHANGELOG (S-408): mảnh thay cho dòng trong `[Unreleased]`; không có
     thư mục mảnh → như trước."""
     folder = Path(args.file).parent / FRAGMENT_DIR
+    if folder.is_dir() and foreign_fragments(folder.parent):
+        print(f"- {FRAGMENT_DIR}/ của scriv/towncrier — bỏ qua mảnh.")
+        return int(core.cmd_changelog_check(args))
     errors = fragment_errors(core, folder)
     for e in errors:
         print(f"✗ {e}")

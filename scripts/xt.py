@@ -8715,6 +8715,8 @@ def _step_signoff(f: Dict[str, Any]) -> Dict[str, Any]:
         return _signoff_kept(f, pkg, rel if fresh else None)
     if not fresh:
         return _signoff_rerun(f, pkg, rel)
+    if dirty := _sibling_imports("xt_release_read").dirty_tree_step(f):  # AUD-HAR-168
+        return dict(dirty)
     pkg = {
         "candidate_head": f["head"],
         "evidence_fp": fp,
@@ -13872,7 +13874,7 @@ def _release_verify(base: Path) -> Dict[str, str]:
         return _release_row(
             "verify",
             "FAIL",
-            f"không liệt kê được worktree của repo ({WORKTREE_LIST_HINT}) — không biết vòng của cây chính đã"
+            f"không liệt kê được worktree của repo ({WORKTREE_LIST_HINT}) hay không đọc được sổ — không biết cây chính đã"
             " `loop verify --all` chưa",
         )
     here = state_dir(base.resolve()) / "state.json"
@@ -14521,33 +14523,16 @@ def _go_visible_name(name: str) -> bool:
 GO_FRONT_RE = re.compile(r"\A---\n.*?\n---\n", re.S)  # frontmatter: không phải tiêu đề
 
 
-def _go_no_go_names_version(name: str, text: str, version: str) -> bool:
-    """GO-NO-GO này của `version` (AUD-HAR-200): đuôi tên file `-v<VERSION>.md` hay dòng tiêu đề `# ` đầu tiên chứa
-    `v?<VERSION>` nguyên token (`-rc1`, `.1`, `11.2.0` không khớp) — không quét toàn văn (bảng nhắc bản khác)."""
-    ver = re.escape(version)
-    if re.search(rf"(?<![\w.])v?{ver}\.md$", name):
-        return True
-    title = re.search(r"^# .*$", GO_FRONT_RE.sub("", text, count=1), re.M)
-    return bool(title and re.search(rf"(?<![\w.])v?{ver}(?![\w-]|\.\w)", title[0]))
-
-
-def _go_no_go_docs(base: Path, version: str) -> Iterator[Tuple[str, str]]:
-    """(đường tương đối, nội dung) của mọi `GO-NO-GO*.md` của `v<version>` ở `GO_NO_GO_DIRS`; lỗi đọc → OSError có tên
-    file (có thể giấu bản ký — bên gọi coi là FAIL)."""
-    for d in GO_NO_GO_DIRS:
-        for p in sorted((base / d).glob("GO-NO-GO*.md")):
-            rel = p.relative_to(base).as_posix()
-            try:
-                text = p.read_text(encoding="utf-8")
-            except (OSError, ValueError) as exc:
-                raise OSError(f"không đọc được {rel}: {exc}") from exc
-            if _go_no_go_names_version(p.name, text, version):
-                yield rel, text
+def _go_no_go_docs(
+    base: Path, version: str, reading: Callable[[Iterable[object]], bool] = all
+) -> Iterator[Tuple[str, str]]:
+    """`xt_release_read.go_docs`; `reading=any` chỉ cho đường đọc lời từ chối (AUD-HAR-216)."""
+    yield from _sibling_imports("xt_release_read").go_docs(sys.modules[__name__], base, version, reading)
 
 
 def _release_go_no_go(base: Path) -> Dict[str, str]:
     """GO-NO-GO khớp `VERSION` (AUD-HAR-197, 3.29.0 phát hành không có file): tìm `GO-NO-GO*.md` của `v<VERSION>`
-    (`_go_no_go_names_version`) ở `GO_NO_GO_DIRS`; có bản đã ký §5 → PASS; thiếu/chưa ký → N/A BLOCKER (việc của người: lập từ `release-check --json`,
+    (`names_version`) ở `GO_NO_GO_DIRS`; có bản đã ký §5 → PASS; thiếu/chưa ký → N/A BLOCKER (việc của người: lập từ `release-check --json`,
     người ký); không có VERSION → N/A SHOULD; không đọc được → FAIL (có thể giấu bản ký)."""
     try:
         version = (base / "VERSION").read_text(encoding="utf-8").strip()
@@ -14983,9 +14968,12 @@ def _subject_problem(rel: str, text: str, subject: Dict[str, Any]) -> str:
         kind, want = line.split()[1:]
         bad = [shown for got, shown in found.get(kind, []) if got != want]
         if bad:
+SIGN_WAYS_OUT = "sửa dòng `subject:` rồi ký lại trong cùng tệp, hoặc dời tệp cũ khỏi gốc/docs/docs/ops rồi lập tệp mới"
+
+
             return (
                 f"{rel}: dòng {_short_repr(bad[0])} — chữ ký gắn ứng viên khác; ứng viên này: `{line}` "
-                "(người xem lại và ký lại)"
+                f"(người xem lại: {SIGN_WAYS_OUT})"
             )
         if kind not in found:
             return f"{rel}: thiếu dòng `{line}` — chữ ký chưa gắn ứng viên (D-389)"
@@ -14998,8 +14986,9 @@ def _signed_go_no_go(base: Path) -> List[Tuple[str, str]]:
     rỗng."""
     try:
         version = (base / "VERSION").read_text(encoding="utf-8").strip()
-        docs = _go_no_go_docs(base, version)
-        return [(r, t) for r, t in docs if _go_no_go_signed(t) or _go_no_go_refusals(t)]
+        docs = _go_no_go_docs(base, version, any)  # từ chối: một cách đọc tiêu đề đủ; duyệt: cả hai
+        names = functools.partial(_sibling_imports("xt_release_read").names_version, sys.modules[__name__])
+        return [(r, t) for r, t in docs if _go_no_go_refusals(t) or (_go_no_go_signed(t) and names(r, t, version))]
     except (OSError, ValueError):
         return []
 
@@ -15223,6 +15212,7 @@ def release_check(base: Path, blueprint: str, status: str, unchecked_must: str =
         "rows": rows,
         "fails": fails,
         "human": human,
+        *(p.release_rows(sys.modules[__name__], base) if (p := addon("parallel")) else []),
         **({"waived": waived} if waived else {}),
         "go": not fails,
         "verdict": "NO-GO" if fails else "GO (chờ người)" if human else "GO",
@@ -16178,9 +16168,9 @@ def _go_live_refusals(remote: Sequence[GoBlob], local: Sequence[GoBlob]) -> List
 
 
 def _go_git_env() -> Dict[str, str]:
-    """Môi trường git cô lập (D-406): bỏ mọi `GIT_*` của tiến trình (cấu hình tiêm `GIT_CONFIG_*`, `GIT_DIR`…) trừ biến
+    """Môi trường git cô lập (D-406): bỏ mọi `GIT_*`, `SSH_ASKPASS*` của tiến trình (cấu hình tiêm `GIT_CONFIG_*`, `GIT_DIR`…) trừ biến
     truyền tải `GO_GIT_KEEP_ENV`; không đọc cấu hình global/system (`url.*.insteadOf` đổi đích clone, `log.*`)."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") or k in GO_GIT_KEEP_ENV}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "SSH_ASKPASS")) or k in GO_GIT_KEEP_ENV}
     return {**env, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0"}
 
 
@@ -16392,7 +16382,8 @@ def worktree_state_files(base: Path) -> Optional[List[Path]]:
     sub = prefix.stdout.rstrip("\n")
     roots = [base, *(t / sub for t in trees)]
     files = dict.fromkeys(state_dir(r.resolve()) / "state.json" for r in roots)
-    return [f for f in files if os.path.lexists(f)]
+    found: Optional[List[Path]] = _sibling_imports("xt_release_read").present(files)  # không đọc được → None
+    return found
 
 
 def _sign_state_files(base: Path) -> List[Path]:
@@ -16400,7 +16391,7 @@ def _sign_state_files(base: Path) -> List[Path]:
     files = worktree_state_files(base)
     if files is None:
         raise ReleaseSignError(
-            f"không liệt kê được worktree của repo ({WORKTREE_LIST_HINT}) — không biết còn việc `loop defer` ở cây"
+            f"không liệt kê được worktree của repo ({WORKTREE_LIST_HINT}) hay không đọc được sổ — không biết còn `loop defer` ở cây"
             " chính, agent không ký"
         )
     return files
@@ -16592,7 +16583,8 @@ def release_sign(base: Path, file: str, note: str, rc: Dict[str, Any]) -> str:
     scale = _sign_scope_check(base)
     rel, text = _sign_doc(base, file)
     if _go_sign_rows(text) or _go_no_go_refusals(text):  # kể cả ô tên vô hình (AUD-SEC-629): không ký cạnh
-        raise ReleaseSignError(f"{rel}: §5 đã có dòng ký hoặc lời từ chối — không ký thêm")
+        ways = "" if _go_no_go_refusals(text) else f"; người: {SIGN_WAYS_OUT}"  # lời từ chối: không gợi lối vòng
+        raise ReleaseSignError(f"{rel}: §5 đã có dòng ký hoặc lời từ chối — không ký thêm{ways}")
     problem = _subject_problem(rel, text, rc["subject"])
     if problem:
         raise ReleaseSignError(problem)

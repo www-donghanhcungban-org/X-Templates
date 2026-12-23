@@ -2068,5 +2068,90 @@ class FenceRegexIsolationTest(unittest.TestCase):
         self.assertEqual(xt.FENCE_RE.pattern, r"^\s*(```|~~~)")
 
 
+class ReleaseReadTest(ReleaseCase):
+    """AUD-HAR-216/428/690: GO-NO-GO chỉ tính đúng bản và đúng dự án; mảnh changelog chưa gộp thì không cắt bản."""
+
+    SIGNED = (
+        "## 5. Ký\n\n| Vai trò | Tên | Quyết định | Ngày |\n|---|---|---|---|\n| Chủ repo | An | GO | 2026-12-01 |\n"
+    )
+
+    def setUp(self):
+        super().setUp()
+        (self.repo / "VERSION").write_text("1.2.0\n", encoding="utf-8")
+        self.doc = self.repo / "docs" / "ops" / "GO-NO-GO-old.md"
+
+    def go_row(self, text: str) -> dict:
+        self.doc.write_text(text, encoding="utf-8")
+        return xt._release_go_no_go(self.repo)
+
+    def test_fence_before_title_is_not_this_version(self):
+        fence = "```sh\n# v1.2.0 build\n```\n\n"
+        for name, text in (
+            ("khối rào", fence + "# GO/NO-GO v1.1.0\n\n" + self.SIGNED),
+            ("chú thích", "<!--\n# v1.2.0\n-->\n# GO/NO-GO v1.1.0\n\n" + self.SIGNED),
+            ("frontmatter", "---\n# v1.2.0\n---\n# GO/NO-GO v1.1.0\n\n" + self.SIGNED),
+            ("bản chỉ hiện trong chú thích cùng dòng", "# GO/NO-GO <!-- v1.2.0 --> v1.1.0\n\n" + self.SIGNED),
+        ):
+            with self.subTest(name):
+                self.assertEqual(self.go_row(text)["result"], "N/A")
+
+    def test_plain_title_still_counts(self):
+        for name, text in (
+            ("thường", "# GO/NO-GO v1.2.0\n\n" + self.SIGNED),
+            ("BOM", "\ufeff# GO/NO-GO v1.2.0\n\n" + self.SIGNED),
+            ("frontmatter", "---\n# v1.1.0\n---\n# GO/NO-GO v1.2.0\n\n" + self.SIGNED),
+            ("khối rào sau tiêu đề", "# GO/NO-GO v1.2.0\n\n```\n# v1.1.0\n```\n\n" + self.SIGNED),
+        ):
+            with self.subTest(name):
+                self.assertEqual(self.go_row(text)["result"], "PASS")
+
+    def test_refusal_counts_under_either_reading(self):
+        refusal = self.SIGNED.replace("| GO |", "| NO-GO |")
+        for name, text in (
+            ("tiêu đề thô", "```\n# v1.2.0\n```\n# GO/NO-GO v1.1.0\n\n" + refusal),
+            ("tiêu đề hiển thị", "```\n# v1.1.0\n```\n# GO/NO-GO v1.2.0\n\n" + refusal),
+        ):
+            with self.subTest(name):
+                self.doc.write_text(text, encoding="utf-8")
+                self.assertEqual([r for r, _ in xt._signed_go_no_go(self.repo)], ["docs/ops/GO-NO-GO-old.md"])
+
+    def test_unreadable_go_no_go_fails_closed(self):
+        self.doc.write_bytes(b"\xff\xfe")
+        row = xt._release_go_no_go(self.repo)
+        self.assertEqual(row["result"], "FAIL", row)
+        self.assertIn("không đọc được docs/ops/GO-NO-GO-old.md", row["evidence"])
+
+    def test_go_no_go_outside_project_through_symlink_fails(self):
+        out = self.tmp / "out" / "ops"
+        out.mkdir(parents=True)
+        (out / "GO-NO-GO-v1.2.0.md").write_text("# GO/NO-GO v1.2.0\n\n" + self.SIGNED, encoding="utf-8")
+        docs = self.repo / "docs"
+        docs.rename(self.repo / "docs-real")
+        docs.symlink_to(self.tmp / "out", target_is_directory=True)
+        row = xt._release_go_no_go(self.repo)
+        self.assertEqual(row["result"], "FAIL", row)
+        self.assertIn("ngoài dự án", row["evidence"])
+        docs.unlink()  # đối chứng: symlink trỏ trong dự án vẫn đọc được
+        (self.repo / "docs-real" / "ops" / "GO-NO-GO-v1.2.0.md").write_text(
+            "# GO/NO-GO v1.2.0\n\n" + self.SIGNED, encoding="utf-8"
+        )
+        docs.symlink_to("docs-real", target_is_directory=True)
+        self.assertEqual(xt._release_go_no_go(self.repo)["result"], "PASS")
+
+    def test_uncompiled_fragments_fail_release_check(self):
+        self.setup_xt()
+        self.assertNotIn("changelog_fragments", self.by_id(self.release()[1]))
+        (self.repo / "changelog.d").mkdir()
+        (self.repo / "changelog.d" / "T-1.md").write_text("### Added\n\n- a\n", encoding="utf-8")
+        self.commit()
+        rc, d = self.release()
+        row = self.by_id(d)["changelog_fragments"]
+        self.assertEqual((rc, row["result"], row["level"]), (1, "FAIL", "BLOCKER"), row)
+        self.assertIn("changelog compile", row["evidence"])
+        (self.repo / "towncrier.toml").write_text("[tool.towncrier]\n", encoding="utf-8")  # công cụ khác: không xét
+        self.commit()
+        self.assertNotIn("changelog_fragments", self.by_id(self.release()[1]))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1085,6 +1085,7 @@
  "tests.test_release_contract.ReleaseBlockedLoopTest": 21.4,
  "tests.test_release_contract.ReleaseCiTest": 0.5,
  "tests.test_release_contract.ReleaseCiWorkflowTest": 0.9,
+ "tests.test_release_contract.ReleaseReadTest": 2.3,
  "tests.test_release_contract.ReleaseReportTest": 8.2,
  "tests.test_release_contract.ReleaseVerifyOldGitTest": 0.7,
  "tests.test_release_contract.ReleaseVerifyWorktreeTest": 9.1,

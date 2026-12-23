@@ -915,5 +915,27 @@ class MergedPrScopeTest(ps.Repo):
         self.assertTrue(self.ticked())
 
 
+class ForeignFragmentsTest(FragmentTest):
+    """AUD-HAR-690: `changelog.d/` của scriv/towncrier không phải mảnh của khung."""
+
+    def test_foreign_tool_fragments_are_skipped(self) -> None:
+        self.frag("20260101_x.md", "<!--\nmẫu scriv\n-->\n")
+        self.assertEqual(self.check()[0], 1)  # đối chứng: không khai công cụ khác → vẫn kiểm
+        for name, body in (
+            ("pyproject.toml", "[tool.scriv]\nformat = 'md'\n"),
+            ("pyproject.toml", "[[tool.towncrier.type]]\n"),
+            ("towncrier.toml", ""),
+            ("scriv.ini", ""),
+        ):
+            with self.subTest(name=name, body=body):
+                (self.dir / name).write_text(body, encoding="utf-8")
+                code, out = self.check()
+                self.assertEqual(code, 0, out)
+                self.assertIn("bỏ qua", out)
+                (self.dir / name).unlink()
+        (self.dir / "pyproject.toml").write_text("[tool.ruff]\n", encoding="utf-8")
+        self.assertEqual(self.check()[0], 1)
+
+
 if __name__ == "__main__":
     unittest.main()
