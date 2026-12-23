@@ -46,5 +46,5 @@
 - [x] `T-1607` Tài liệu + giới hạn 🟢 (AUD-SEC-095/096, XFEAT-019, HAR-100, DOC-072…075), trọng số shard (AUD-TEST-017), CHANGELOG — Gate: `scripts/dev-task.sh lint`
 
 ### Lát C — quét lại theo diff bản sửa, phát hành
-- [ ] `T-1690` Quét lại theo diff bản sửa của lát B; sổ ghi SHA quét = HEAD lát B — Gate: `python3 scripts/xt.py audit check docs/ops/AUDIT-STATUS.md --strict`
-- [ ] `T-1691` `release-check` GO trên cây cuối (sau `loop verify --all`) — Gate: `python3 scripts/xt.py release-check`
+- [~] `T-1690` **KHÔNG LÀM** Quét lại theo diff bản sửa của lát B; sổ ghi SHA quét = HEAD lát B — Bỏ: KHÔNG LÀM, đóng 2026-12-23 (T-5796): lát audit delta 3.11 đã bị các đợt audit và cổng phát hành về sau thay (tới 3.49.0, sổ quét tới a1d756dc) — Gate: `python3 scripts/xt.py audit check docs/ops/AUDIT-STATUS.md --strict`
+- [~] `T-1691` **KHÔNG LÀM** `release-check` GO trên cây cuối (sau `loop verify --all`) — Bỏ: KHÔNG LÀM, đóng 2026-12-23 (T-5796): cổng release-check của đợt 3.11 đã bị các lần ký GO về sau thay (3.49.0 đã phát hành, #1406) — Gate: `python3 scripts/xt.py release-check`

@@ -15,7 +15,7 @@ Sổ [AUDIT-STATUS](AUDIT-STATUS.md) ghi 8 cam và 2 xanh. Đã sửa 8 mục. H
 
 ## Bằng chứng và giới hạn
 
-Ba Gate trong [PLAN](../autopilot/PLAN-harden-2026-12-21.md) đều exit 0. Bộ test pack sau khi thêm ca importer đạt 39 test. `pnpm install --frozen-lockfile` và `pnpm build` trên bản sao CMS ở Linux đều exit 0. `audit check --strict` exit 0.
+Ba Gate trong [PLAN](../archive/autopilot/PLAN-harden-2026-12-21.md) đều exit 0. Bộ test pack sau khi thêm ca importer đạt 39 test. `pnpm install --frozen-lockfile` và `pnpm build` trên bản sao CMS ở Linux đều exit 0. `audit check --strict` exit 0.
 
 Chưa đo lại giám khảo tính phí và chưa chạy trực tiếp fallback WASM. Cần kiểm G7 trên main sau khi gộp các bản sửa. Báo cáo này không thay chữ ký phát hành.
 

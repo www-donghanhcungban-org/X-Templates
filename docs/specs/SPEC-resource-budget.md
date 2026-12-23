@@ -7,7 +7,7 @@
 | Phiên bản | 0.1 (2026-11-30) |
 | Luật sẵn có (không chép lại) | ADR-0113 (lease và RAM admission), ADR-0115 (huỷ lease), D-630/D-633/D-636 (khay CPU T-5082), D-610 (không tự nâng repo đích), `LOOP-CI-001` (không nới cổng) |
 | Nguồn | [Nghiên cứu CPU/RAM toàn chuỗi](../../research/2026-11-30-cpu-ram-commit-optimization.md) §4–§7, §14–§15 |
-| Kế hoạch | [`PLAN-resource-2026-11-30.md`](../autopilot/PLAN-resource-2026-11-30.md) (D-667) |
+| Kế hoạch | [`PLAN-resource-2026-11-30.md`](../archive/autopilot/PLAN-resource-2026-11-30.md) (D-667) |
 | Mã | Không còn mã hiện hành: `scripts/xt_cpu_share.py` đã gỡ (D-716/D-717, [`ADR-0126`](../adr/0126-remove-cpu-coordination.md)); ADR lịch sử [`ADR-0113`](../adr/0113-resource-lease-admission.md), [`ADR-0115`](../adr/0115-cpu-lease-cancellation.md) |
 
 > **Mọi con số, công thức và thuật toán trong SPEC này là đề xuất chưa đo.** Ví dụ 10/10, 9/9, 12/6 là phép tính

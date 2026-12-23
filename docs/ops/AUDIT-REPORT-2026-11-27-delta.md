@@ -40,7 +40,7 @@ AUD-HAR-567 được kiểm riêng: shadow mở và shadow đóng cho kết qu�
 
 ## Kế hoạch sau audit
 
-[PLAN-harden đã duyệt theo D-638](../autopilot/PLAN-harden-2026-11-27-audit.md) chứa một Gate cho mỗi lát sửa. Sau khi merge, chạy lại audit theo nhóm, trả nợ review và kiểm G7. Cài đặt GitHub App, ruleset tag, release immutability và diễn tập T-4007/T-5020 vẫn cần quyền quản trị. Payload `PreSkillShellCommand` và số đo WSL2 vẫn cần các môi trường tương ứng.
+[PLAN-harden đã duyệt theo D-638](../archive/autopilot/PLAN-harden-2026-11-27-audit.md) chứa một Gate cho mỗi lát sửa. Sau khi merge, chạy lại audit theo nhóm, trả nợ review và kiểm G7. Cài đặt GitHub App, ruleset tag, release immutability và diễn tập T-4007/T-5020 vẫn cần quyền quản trị. Payload `PreSkillShellCommand` và số đo WSL2 vẫn cần các môi trường tương ứng.
 
 ## Rà bổ sung ở `feb86abd`
 

@@ -2,7 +2,7 @@
 
 **Đặc tả đề xuất · Phiên bản 1.0 · 27/11/2026.** Dành cho người duy trì Core, người viết pack, người nghiệm thu và chủ dự án. Đường cơ sở kỹ thuật là commit `6adbd4ad`. Các giao diện ghi “đề xuất” là hợp đồng để triển khai và kiểm thử. [Mốc mã nguồn](https://github.com/www-donghanhcungban-org/X-Templates/commit/6adbd4ade5a2a4188c6c3404740f1913e40ea60d)
 
-Đặc tả có 10 phần và định nghĩa 34 ca nghiệm thu. Người mở PR đối chiếu các gói công việc trong kế hoạch tích hợp với lịch đã duyệt của repo. Người thiết kế và vận hành trang quản trị dùng kế hoạch quản trị để chọn tác vụ, phân quyền và nghiệm thu. [Kế hoạch tích hợp](../autopilot/PLAN-integrated-upgrade-2026-11-27.md) · [Kế hoạch quy trình quản trị](../autopilot/PLAN-admin-workflows-2026-11-27.md)
+Đặc tả có 10 phần và định nghĩa 34 ca nghiệm thu. Người mở PR đối chiếu các gói công việc trong kế hoạch tích hợp với lịch đã duyệt của repo. Người thiết kế và vận hành trang quản trị dùng kế hoạch quản trị để chọn tác vụ, phân quyền và nghiệm thu. [Kế hoạch tích hợp](../autopilot/PLAN-integrated-upgrade-2026-11-27.md) · [Kế hoạch quy trình quản trị](../archive/autopilot/PLAN-admin-workflows-2026-11-27.md)
 
 Kết quả cần bàn giao là một luồng người khác có thể chạy lại: phân loại một dự án, tạo hoặc ghép blueprint, nâng một repo có tùy biến, kiểm một tác vụ sản phẩm và quyết định phát hành đúng bản đã kiểm. Đội nhỏ dùng cùng công cụ với đội lớn. Khối lượng kiểm và người chịu trách nhiệm thay đổi theo rủi ro của bản bàn giao.
 

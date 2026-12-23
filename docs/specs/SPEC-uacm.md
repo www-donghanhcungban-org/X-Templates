@@ -7,7 +7,7 @@
 | Phiên bản | 0.1 (2026-12-01) |
 | Luật sẵn có (không chép lại) | ADR-0009 (một phiên, compaction tự nén), D-610 (không tự nâng repo đích), `LOOP-CTX-009`, `LOOP-CTX-017`, `LOOP-CTX-018`, `LOOP-CI-001` |
 | Nguồn | [Đối chiếu UACM cache-first 29/11](../../research/2026-11-29-uacm-cache-first-reconciliation.md) §2.2, §4; [UACM rollout 28/11](../../research/2026-11-28-uacm-rollout.md) |
-| Kế hoạch | [`PLAN-uacm-2026-11-29.md`](../autopilot/PLAN-uacm-2026-11-29.md) (D-659) |
+| Kế hoạch | [`PLAN-uacm-2026-11-29.md`](../archive/autopilot/PLAN-uacm-2026-11-29.md) (D-659) |
 | Mã hiện hành | `.claude/hooks/pre-compact.sh`, `xt.py loop checkpoint`, `xt.py loop status` |
 
 > **Mọi hệ số giá trong SPEC này là dữ kiện công bố, không phải số đo.** Hệ số đọc nhà cung cấp đổi theo model và

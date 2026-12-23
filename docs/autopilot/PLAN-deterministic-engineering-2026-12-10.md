@@ -85,4 +85,4 @@ Mọi pilot dùng repo tạm và adapter giả; không nâng dòng `grant` nào.
 
 ## Cổng ký
 
-Sau khi mọi PR của chương trình merge (D-800: ký một lần ở cây cuối, sau cả chương trình chi phí): T-5427 lập gói nghiệm thu 7 lớp, T-5428 kiểm đường quyết định phát hành bằng fixture. Cổng ký harden (audit độc lập chỉ cho guard, tiền, tài khoản, bảo mật theo D-782; `changelog compile` nếu còn mảnh; `loop verify --all`; `release-check --json`; `signoff-package` → `GO-NO-GO.md` → `release-sign`) theo [PLAN-harden-2026-12-06](PLAN-harden-2026-12-06.md) §Cổng ký.
+Sau khi mọi PR của chương trình merge (D-800: ký một lần ở cây cuối, sau cả chương trình chi phí): T-5427 lập gói nghiệm thu 7 lớp, T-5428 kiểm đường quyết định phát hành bằng fixture. Cổng ký harden (audit độc lập chỉ cho guard, tiền, tài khoản, bảo mật theo D-782; `changelog compile` nếu còn mảnh; `loop verify --all`; `release-check --json`; `signoff-package` → `GO-NO-GO.md` → `release-sign`) theo [PLAN-harden-2026-12-06](../archive/autopilot/PLAN-harden-2026-12-06.md) §Cổng ký.

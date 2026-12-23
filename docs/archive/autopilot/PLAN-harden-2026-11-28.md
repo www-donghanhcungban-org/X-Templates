@@ -4,7 +4,7 @@
 
 ## Mục tiêu
 
-- Khép các phát hiện 🟠 trong [sổ audit](../ops/AUDIT-STATUS.md) theo từng lát. Giữ ID T-5068 và T-5073 từ [PLAN nâng cấp](PLAN-upgrade-2026-11-27.md).
+- Khép các phát hiện 🟠 trong [sổ audit](../../ops/AUDIT-STATUS.md) theo từng lát. Giữ ID T-5068 và T-5073 từ [PLAN nâng cấp](../../autopilot/PLAN-upgrade-2026-11-27.md).
 - Đợt D-638 đã qua 12 Gate và 69 lệnh xác minh Blueprint. Không còn MUST mở. `release-check` vẫn NO-GO vì sổ audit và nợ review. Rà delta theo phạm vi máy in và chạy lại xác minh cuối trước khi lập gói ký.
 - Giữ PR theo hàng đợi của `main`. Phần thiết lập GitHub do admin và môi trường diễn tập theo T-4007/T-5020 tiếp tục xử lý tại PLAN đang sở hữu chúng.
 

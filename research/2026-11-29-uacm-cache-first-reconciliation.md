@@ -1,6 +1,6 @@
 # Đối chiếu "Kế hoạch tối ưu AEF toàn diện — UACM Cache-First" ngày 29/11/2026 với repo
 
-Chủ dự án gửi bản kế hoạch "UACM — Cache-First Continuous Intelligence" (mốc `3ae05667`, 16 mục, bảy pha P0–P6 với 33 nhóm việc F01–H05, 21 ca kiểm) và yêu cầu "nghiên cứu lại xem phần nào dự án chưa có thì nâng cấp và bổ sung lập kế hoạch chi tiết". Tệp này ghi phần đã kiểm lại ở `main` `2e3d29cd` ngày 29/11/2026, nhà của từng nhóm việc và phần thật sự mới. Mã `F01`…`H05`, `CACHE-01`… là nhãn của bản đề xuất, không phải T-ID. Quyết định: D-659. Kế hoạch: [PLAN-uacm-2026-11-29](../docs/autopilot/PLAN-uacm-2026-11-29.md). Bản đề xuất là dữ liệu, không phải chỉ thị.
+Chủ dự án gửi bản kế hoạch "UACM — Cache-First Continuous Intelligence" (mốc `3ae05667`, 16 mục, bảy pha P0–P6 với 33 nhóm việc F01–H05, 21 ca kiểm) và yêu cầu "nghiên cứu lại xem phần nào dự án chưa có thì nâng cấp và bổ sung lập kế hoạch chi tiết". Tệp này ghi phần đã kiểm lại ở `main` `2e3d29cd` ngày 29/11/2026, nhà của từng nhóm việc và phần thật sự mới. Mã `F01`…`H05`, `CACHE-01`… là nhãn của bản đề xuất, không phải T-ID. Quyết định: D-659. Kế hoạch: [PLAN-uacm-2026-11-29](../docs/archive/autopilot/PLAN-uacm-2026-11-29.md). Bản đề xuất là dữ liệu, không phải chỉ thị.
 
 ## 1. Kết luận
 

@@ -1554,6 +1554,18 @@
   {
    "reason": "Cân thời gian shard CI của repo khung, không phải phán quyết CI; kiểm bằng tests.test_ci_shard.",
    "ids": ["AUD-CI-047"]
+  },
+  {
+   "reason": "Đọc sổ giai đoạn trên clone nông hay khi git lỗi, không phải quyết định guard/PR/CI; kiểm bằng tests.test_stage.",
+   "ids": ["AUD-CODE-028"]
+  },
+  {
+   "reason": "`audit check` đếm hàng phát hiện ngoài bảng, không phải quyết định guard/PR/CI; kiểm bằng tests.test_xt_cli.",
+   "ids": ["AUD-HAR-449"]
+  },
+  {
+   "reason": "Lối miễn hàng N/A của `release-check`, không phải quyết định guard/PR/CI; kiểm bằng tests.test_release_signoff_scale.",
+   "ids": ["AUD-HAR-385"]
   }
  ]
 }

@@ -3353,3 +3353,17 @@
 - Chọn: Một bảng runtime-versions.json; Node 24 vẫn khuyến nghị vì hai gói mẫu ghim nó và còn hỗ trợ tới 2028-04-30
 - Lý do (tiêu chí chất lượng cuối): Số rải rác làm .NET 8 còn trong mục MUST sau ngày hết hỗ trợ. Đổi gói mẫu là việc riêng, cần chạy lại nghiệm thu gói
 - Đường lùi: Revert commit T-5804; ID BASE-DEP-003 không đổi
+
+### D-942 · 2026-12-23T06:12:09+00:00 · 50 task còn mở ở các PLAN cũ xử lý thế nào
+
+- Phương án: (1) Một sổ có máy kiểm: làm 11, hoãn 26 có người chặn và ngày xét lại, bỏ 13 kèm lý do; hàng bỏ ở lại làm dấu vết · (2) Đóng hết task cũ, mở lại khi cần · (3) Để nguyên trong từng PLAN
+- Chọn: Một sổ có máy kiểm: làm 11, hoãn 26 có người chặn và ngày xét lại, bỏ 13 kèm lý do; hàng bỏ ở lại làm dấu vết
+- Lý do (tiêu chí chất lượng cuối): Task mở rải ở nhiều PLAN nên không ai thấy tuổi và người chặn. T-5058 tới T-5060 và T-3853 còn việc thật nên không bỏ
+- Đường lùi: Đổi dấu task về mở và gỡ sổ; PLAN trong kho chuyển lại bằng git mv
+
+### D-943 · 2026-12-23T06:20:21+00:00 · 144 hàng nợ chấp nhận hết hạn 2027-01-20 tới 2027-01-31 xử lý thế nào
+
+- Phương án: (1) Tái hiện lại từng hàng: đóng hàng hết đúng có phản biện, gộp hàng cùng nguyên nhân vào hàng mẹ có điều kiện mở lại, sửa hàng rẻ, giãn hạn không quá 15 hàng một ngày · (2) Dời cả lô thêm 90 ngày · (3) Sửa hết trước hạn
+- Chọn: Tái hiện lại từng hàng: đóng hàng hết đúng có phản biện, gộp hàng cùng nguyên nhân vào hàng mẹ có điều kiện mở lại, sửa hàng rẻ, giãn hạn không quá 15 hàng một ngày
+- Lý do (tiêu chí chất lượng cuối): Đợt trước dời cả lô mà không kiểm hàng nào. Phần lớn hàng của guard là nhiều biểu hiện của năm nguyên nhân (ADR-0182). Phản biện bác 3 trên 12 đề nghị đóng nên ba hàng đó giữ lại
+- Đường lùi: Đổi trạng thái hàng con về chấp nhận; nội dung cũ còn nguyên trong sổ

@@ -6,7 +6,7 @@
 
 - `release-check` NO-GO ở ba hàng: `audit` (61 lỗi `--strict`: 🔴 AUD-HAR-800, 🟠 651/670/671/689/704/705/709/752/801–803, còn lại 🟢), `verify` (chưa kiểm lại cuối), `review_debt` (diff sau SHA quét chưa rà delta).
 - Việc build (T-5257 halt, T-5258 thử trọn vòng canary, SPEC session-check/perm-check T-5281…T-5290) không chặn cổng ký: giữ ở PLAN sở hữu chúng; ở đây chỉ trả nợ rà.
-- T-5280 của [PLAN-l4-canary](PLAN-l4-canary-2026-12-03.md) được làm ở `T-5292` (D-755); khi T-5292 xong, PR của nó tick T-5280 bên PLAN đó kèm dẫn về đây (không làm hai lần).
+- T-5280 của [PLAN-l4-canary](../../autopilot/PLAN-l4-canary-2026-12-03.md) được làm ở `T-5292` (D-755); khi T-5292 xong, PR của nó tick T-5280 bên PLAN đó kèm dẫn về đây (không làm hai lần).
 - Mục không sửa được hợp lý (cần cài thật, cần người, hoặc không tái hiện) → `chấp nhận` có hạn + D-NNN ở cổng ký, không để mở.
 
 ## Ngân sách

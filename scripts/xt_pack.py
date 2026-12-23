@@ -90,6 +90,7 @@ REPO_ONLY_SCRIPTS = (
     "xt_design_receipt.py",
     "xt_history.py",
     "xt_pack.py",
+    "xt_plan_open.py",
     "xt_resource_baseline.py",
 )
 REPO_ONLY_PACKAGES = ("xt_context", "xt_eng")

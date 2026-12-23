@@ -1,6 +1,6 @@
 # PLAN X-Templates 2026-11-24 — tách khung khỏi dự án đích (ADR-0097, đợt P0–P1)
 
-> Duyệt: D-557 (phiên chính tự duyệt, chủ dự án yêu cầu "chọn phương án tốt nhất rồi triển khai") · Blueprint: BLUEPRINT.md · Căn cứ: [báo cáo tách khung](../../research/2026-11-24-framework-target-independence.md), [khảo sát 26 dự án](../../research/2026-11-24-similar-projects-survey.md)
+> Duyệt: D-557 (phiên chính tự duyệt, chủ dự án yêu cầu "chọn phương án tốt nhất rồi triển khai") · Blueprint: BLUEPRINT.md · Căn cứ: [báo cáo tách khung](../../../research/2026-11-24-framework-target-independence.md), [khảo sát 26 dự án](../../../research/2026-11-24-similar-projects-survey.md)
 
 ## Tóm tắt
 - Mục tiêu: dự án đích không dùng chung mã của khung và tự đặt tên công cụ. Quyết định: artefact `.pyz` ghim digest + launcher mang tên đích + hợp đồng có schema (phương án B kèm B1–B7); mặc định giữ `xt`/`.xtemplates`, nên dự án đã cài không đổi.

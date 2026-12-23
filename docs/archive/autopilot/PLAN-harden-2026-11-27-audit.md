@@ -1,11 +1,11 @@
 # PLAN — Hoàn thiện các phát hiện audit delta X-Templates
 
-> Duyệt D-638. Mốc `60681783`. Bằng chứng và phạm vi nằm ở [báo cáo audit](../ops/AUDIT-REPORT-2026-11-27-delta.md).
+> Duyệt D-638. Mốc `60681783`. Bằng chứng và phạm vi nằm ở [báo cáo audit](../../ops/AUDIT-REPORT-2026-11-27-delta.md).
 
 ## Mục tiêu
 
 - Sửa từng phát hiện đã xác minh bằng ca hồi quy ở luồng thật. Giữ nguyên các ngưỡng chất lượng và lần lượt đưa từng lát qua hàng PR.
-- Dùng [PLAN nâng cấp](PLAN-upgrade-2026-11-27.md) cho các việc đã có ID. Sau khi các lát merge, chạy audit delta, `audit check --strict` và `release-check` để quyết định có thể cắt 3.37.0.
+- Dùng [PLAN nâng cấp](../../autopilot/PLAN-upgrade-2026-11-27.md) cho các việc đã có ID. Sau khi các lát merge, chạy audit delta, `audit check --strict` và `release-check` để quyết định có thể cắt 3.37.0.
 
 ## Ngân sách
 

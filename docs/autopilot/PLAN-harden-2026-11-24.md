@@ -1,6 +1,6 @@
 # PLAN harden X-Templates 2026-11-24 — thực thi nâng trần
 
-> Duyệt: D-574/D-575 · Blueprint: BLUEPRINT.md · Tiếp quản cùng việc/cùng ID từ [PLAN-ceiling](PLAN-ceiling-2026-11-24.md), D-573; đây là kế hoạch thực thi đang sống.
+> Duyệt: D-574/D-575 · Blueprint: BLUEPRINT.md · Tiếp quản cùng việc/cùng ID từ [PLAN-ceiling](../archive/autopilot/PLAN-ceiling-2026-11-24.md), D-573; đây là kế hoạch thực thi đang sống.
 
 ## Tóm tắt
 - Yêu cầu: hoàn thiện và merge, sau đó chạy `/complete`; triển khai các lát đã duyệt, kiểm bằng Gate thật và CI ở đúng head.
@@ -54,7 +54,7 @@
 ### Đợt 5 — lan truyền và nợ lõi
 - [x] `T-5016` trần dòng cho `scripts/xt.py` và `.claude/hooks/guard.py` trong test ngân sách: không vượt số dòng hiện tại, nới chỉ bằng ADR (ADR-0092); logic mới vào module riêng (files: tests/test_docs_budget.py, scripts/AGENTS.md, CHANGELOG.md; topo: parallel; exec: deep) — Gate: `python3 -m unittest tests.test_docs_budget`
 - [ ] `T-5018` cắt bản chứa đợt 1–3 rồi nâng năm dự án đích lên bản đó; registry bổ sung `type`, `risk`, `pack`, môi trường, release, SLO; mở rộng bộ kiểm bằng chứng để đối chiếu release/tag/artifact đã phát hành và đúng năm repo trong registry với PR nâng cấp đã merge, CI xanh ở head đó, manifest phiên bản/hash khớp; thiếu một repo thì chưa tick (việc của người mở khoá; sau: T-5002, T-5003, T-5004, T-5005, T-5008, T-5011, T-5020; files: VERSION, CHANGELOG.md, docs/ops/registry.json, docs/ops/CEILING-ROLLOUT.json, tests_e2e/verify_ceiling_evidence.py, tests/test_ceiling_evidence.py) — Gate: `python3 scripts/xt.py release-check && python3 -m unittest tests.test_ceiling_evidence && python3 tests_e2e/verify_ceiling_evidence.py rollout docs/ops/CEILING-ROLLOUT.json`
-- [ ] `T-5019` tách lát đầu của guard theo PLAN-guard-split (phân tích lệnh) có parity trên corpus autonomy; đo lại thời gian hook trong cùng container trước và sau (sau: T-5008, T-5016; files: .claude/hooks/, tests/, CHANGELOG.md) — Gate: `python3 -m unittest tests.test_merge_verdict_corpus tests.test_guard_exec_class`
+- [~] `T-5019` **KHÔNG LÀM** tách lát đầu của guard theo PLAN-guard-split (phân tích lệnh) có parity trên corpus autonomy; đo lại thời gian hook trong cùng container trước và sau (sau: T-5008, T-5016; files: .claude/hooks/, tests/, CHANGELOG.md) — Bỏ: KHÔNG LÀM, đóng 2026-12-23 (T-5796): trùng việc với PLAN-guard-split (T-3989 tách cụm đầu, T-3990 parity) — Gate: `python3 -m unittest tests.test_merge_verdict_corpus tests.test_guard_exec_class`
 
 ## Thứ tự và cửa
 1. Đợt 1 làm ngay, sáu PR nhỏ độc lập trừ `T-5002` sau `T-5001`. `T-5016` có thể làm cùng đợt 1 vì rẻ và chặn nợ tăng.
@@ -67,7 +67,7 @@
 
 ### Cổng ký sau khi merge các lát máy làm được
 - [x] `T-5022` Trả hàng FAIL audit: rà lại AUD-HAR-514 và sổ hiện hành theo bằng chứng thực, không đóng nợ chỉ bằng lời khai (sau: T-5021; files: docs/ops/AUDIT-STATUS.md; topo: audit) — Gate: `python3 scripts/xt.py audit check docs/ops/AUDIT-STATUS.md --strict` (đã làm: AUD-HAR-514 `đã sửa` trong sổ, T-5021 đã [x])
-- [ ] `T-5023` Trả hàng FAIL review_debt: audit delta và rà độc lập diff tích luỹ từ SHA quét, sửa hoặc ghi nhận từng phát hiện rồi cập nhật mốc đã rà; chỉ ký khi release-check GO (files: docs/ops/; topo: audit; exec: deep) — Gate: `python3 scripts/xt.py release-check --json`
+- [~] `T-5023` **KHÔNG LÀM** Trả hàng FAIL review_debt: audit delta và rà độc lập diff tích luỹ từ SHA quét, sửa hoặc ghi nhận từng phát hiện rồi cập nhật mốc đã rà; chỉ ký khi release-check GO (files: docs/ops/; topo: audit; exec: deep) — Bỏ: KHÔNG LÀM, đóng 2026-12-23 (T-5796): nợ review của đợt đó đã trả ở các lần phát hành về sau (3.49.0 ký GO, sổ quét tới a1d756dc) — Gate: `python3 scripts/xt.py release-check --json`
 
 ### Khắc phục lỗi CI phát hiện khi tích hợp
 - [x] `T-5031` Ổn định phép thử mutant SRM: đo số lần băm/so sánh thật của dữ liệu đầu vào, giữ đối chứng implementation và mutant `list.count`, ngưỡng 6 và năm Gate CPU hiện có; lỗi tái hiện trên blob main trong Gate UI (D-604; files: tests/test_check_srm.py, CHANGELOG.md; topo: parallel; exec: deep) — Gate: `python3 -m unittest tests.test_check_srm tests.test_static_check_shape`

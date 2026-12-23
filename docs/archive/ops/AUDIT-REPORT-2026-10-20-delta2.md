@@ -60,7 +60,7 @@ SEC-095/096 🟠 → 🟢 (phải cố ý dựng thứ tự lệnh / đường d
 
 ## 5. Kế hoạch sửa
 
-Lát B của [`PLAN-3.11-audit-delta.md`](../../autopilot/PLAN-3.11-audit-delta.md): mỗi bug test tái hiện đỏ trước rồi sửa;
+Lát B của [`PLAN-3.11-audit-delta.md`](../autopilot/PLAN-3.11-audit-delta.md): mỗi bug test tái hiện đỏ trước rồi sửa;
 🟢 rẻ cùng file (SEC-092/098, CODE-019, XFEAT-018, TEST-016/017, DOC-072…075, giới hạn SEC-095/096, XFEAT-019, HAR-100)
 sửa hoặc ghi giới hạn trong cùng đợt; sau đó quét lại theo diff bản sửa (T-1690) và `release-check` (T-1691).
 

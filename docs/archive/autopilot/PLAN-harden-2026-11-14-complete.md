@@ -12,5 +12,5 @@
 ## Task
 - [x] `T-3890` 🔴 AUD-SEC-648: bảo toàn GO-NO-GO khi lỗi I/O tại điểm vào formatter — Gate: `python3 -m unittest tests.test_hooks.DevTaskTest`
 - [x] `T-3891` Đồng bộ hướng dẫn harden/merge với ADR-0079 — Gate: `python3 scripts/xt.py validate && python3 scripts/check-links.py` — #568 (`c57610d2`).
-- [ ] `T-3892` Trả nợ audit và xác nhận các phát hiện còn mở theo sổ — Gate: `python3 scripts/xt.py audit check docs/ops/AUDIT-STATUS.md --strict`
+- [~] `T-3892` **KHÔNG LÀM** Trả nợ audit và xác nhận các phát hiện còn mở theo sổ — Bỏ: KHÔNG LÀM, đóng 2026-12-23 (T-5796): bị đợt trả nợ sổ audit D-936 thay; Gate audit check --strict hiện còn đỏ (AUD-CODE-028, AUD-HAR-449), sổ audit giữ — Gate: `python3 scripts/xt.py audit check docs/ops/AUDIT-STATUS.md --strict`
 Sau `loop verify --all`, chạy `release-check` trên ứng viên phát hành.

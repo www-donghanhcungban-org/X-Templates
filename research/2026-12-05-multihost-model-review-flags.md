@@ -1,7 +1,7 @@
 # Cờ rà-bằng-model của Codex, Gemini CLI và Copilot CLI so với `LOOP-STOP-028` (T-5271)
 
 > Ngày: 2026-12-05 · Trạng thái: đối chiếu và đề xuất; **không đổi guard, settings hay `LOOP-STOP-028`** (T-5271) ·
-> Căn cứ: tài liệu chính thức đọc 2026-12-05 qua WebFetch (bản tóm tắt của model nhỏ, có thể lệch chữ) · Liên quan: [PLAN-approach](../docs/autopilot/PLAN-approach-2026-11-28.md)
+> Căn cứ: tài liệu chính thức đọc 2026-12-05 qua WebFetch (bản tóm tắt của model nhỏ, có thể lệch chữ) · Liên quan: [PLAN-approach](../docs/archive/autopilot/PLAN-approach-2026-11-28.md)
 
 ## Câu hỏi
 `LOOP-STOP-028` chặn agent mở CLI agent khác với cờ "tự duyệt mọi công cụ" và liệt kê cả `--approve-for-me` của Codex.
