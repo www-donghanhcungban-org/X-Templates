@@ -2,7 +2,8 @@
 
 Một nguồn sự thật với CLI: danh sách lấy từ `xt.load_docs` theo cùng nhóm `kind` như `xt.py list`, fact từ
 `xt.FEATURE_FACTS`; xem trước bằng `xt.compose_split` (mặc định của `compose`, không `--full`, không `--include-may`);
-ghi bằng `xt.compose_write` — đúng đường của `compose --out` (giữ tick/miễn trừ theo ID, ghi nguyên tử).
+ghi bằng `xt.compose_write` — đúng đường của `compose --out` (giữ tick/miễn trừ theo ID, ghi nguyên tử). Có trạng thái
+sắp mất → 409 kèm `removed`, không ghi gì (ADR-0183).
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Dict, List, Optional, Tuple, cast
 
 from xt_app.server import Ctx, Routes
+from xt_blueprint import StateLoss
 
 MAX_MARKDOWN = 512 * 1024
 DEFAULT_OUT = "BLUEPRINT.md"
@@ -167,6 +169,8 @@ def _blueprint(ctx: Ctx) -> Reply:
                 features=lists["feature"],
                 quiet=True,
             )
+    except StateLoss as exc:
+        return 409, {"error": str(exc), "removed": exc.removed}
     except (SystemExit, ValueError, KeyError) as exc:
         return _bad(str(exc))
     return 200, {

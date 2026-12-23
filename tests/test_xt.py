@@ -1220,9 +1220,15 @@ class AuditRegressionTest(unittest.TestCase):
         rev1, rev2 = xt._norm_rev("a cũ."), xt._norm_rev("b.")
         self.assertEqual(stale, ["A-001", "A-002"])
         self.assertEqual(
-            lines["A-001"], f"- [ ] `A-001` **MUST** a mới. → Kiểm: t1. · Nguồn: x — Cũ (rev {rev1}, trước đó [x])"
+            lines["A-001"],
+            f"- [ ] `A-001` **MUST** a mới. → Kiểm: t1. · Nguồn: x — Cũ (rev {rev1}, trước đó [x])"
+            " · ghi chú cũ: Bằng chứng (cũ): PR #7",
         )
-        self.assertEqual(lines["A-002"], f"- [ ] `A-002` **MUST@M** b đổi. · Nguồn: y — Cũ (rev {rev2}, trước đó [~])")
+        self.assertEqual(
+            lines["A-002"],
+            f"- [ ] `A-002` **MUST@M** b đổi. · Nguồn: y — Cũ (rev {rev2}, trước đó [~])"
+            " · ghi chú cũ: (Miễn (cũ): không áp dụng — D-004)",
+        )
         self.assertTrue(lines["A-003"].startswith("- [x] `A-003` **MUST** c. → Kiểm: lệnh khác."))  # Kiểm đổi: giữ
         self.assertTrue(lines["A-004"].startswith("- [x] `A-004` **MUST@L** d."))  # mức/quy mô đổi, chữ y nguyên: giữ
         self.assertEqual(lines["A-005"], "- [ ] `A-005` **MUST** e mới.")  # chưa tick: không có gì để mất

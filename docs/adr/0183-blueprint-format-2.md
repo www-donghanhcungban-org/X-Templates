@@ -1,6 +1,6 @@
 # ADR-0183: Định dạng blueprint 2, ghi đủ đầu vào của lần ghép
 
-- **Trạng thái:** Đã chấp nhận ngày 2026-12-23 theo D-944 của phiên chính (T-5806, R-12 và R-60 của
+- **Trạng thái:** Đã chấp nhận ngày 2026-12-23 theo D-944 của phiên chính (T-5806, T-5807; R-12, R-13, R-15, R-60 của
   [hồ sơ quét](../../research/2026-12-23-deep-scan-v3.49.0.md)).
 - Bổ sung [ADR-0012](0012-blueprint-by-scale-and-task-iteration-cap.md) (hai tệp) và [ADR-0030](0030-essential-items-not-capped-at-m.md) (`--feature`);
   không thay điều nào của hai ADR đó.
@@ -48,18 +48,41 @@ bước chuyển đổi riêng.
 
 ADR này chỉ chốt chữ viết. Chưa máy nào kiểm `Hạn` (T-5820 làm).
 
+**5. So trước khi ghi.** `compose` dựng bản mới trong bộ nhớ rồi so với bản cũ:
+
+| Tình huống | Kết quả |
+|---|---|
+| Mục có trạng thái hoặc ghi chú không còn ở bản mới | Không ghi, nêu ID và cờ bị thiếu, thoát 1 |
+| Cặp cũ mất một tệp, hoặc backlog khai tên khác | Như trên; nói rõ không biết đã mất gì |
+| Backlog trên đĩa không được khai mà giữ trạng thái riêng | Như trên |
+| Dòng có trạng thái mà sai dạng, hoặc cùng ID ghi hai nơi khác nhau | Như trên |
+| Đích là tệp có sẵn không phải blueprint | Thoát 2, không cờ nào vượt qua |
+
+`--accept-drop` cho ghi ở bốn dòng đầu. API trả 409 kèm danh sách ID và không có đường chấp nhận.
+
+**6. `compose --refresh`** đọc cấu hình từ bản đang có; cờ truyền kèm thì thắng. ADR-0030 từng loại việc đọc `features` ngầm.
+Ở đây người dùng gõ cờ tường minh và lệnh in lại cấu hình đã đọc, nên lý do loại khi đó không còn.
+
+**7. Mục đổi chữ yêu cầu** vẫn về `[ ]`, nhưng ghi chú cũ được giữ sau `· ghi chú cũ:`. Từ khoá đổi thành `Miễn (cũ):`,
+`Duyệt (cũ):`, `Kiểm (cũ):`… nên không máy nào nhận là miễn trừ, lời duyệt hay lệnh kiểm.
+
 ## Phương án đã loại
 
 - Tệp phụ JSON cạnh blueprint: thêm một tệp có thể mất hoặc lệch, đúng loại lỗi đang sửa.
 - Ghi mức gốc vào từng dòng (`SHOULD (MUST@M)`): công cụ cũ không đọc được dòng, và mọi dòng đều đổi trong diff.
 - Ghi nguyên lệnh đã chạy: phải phân tích lại chuỗi shell, và đường dẫn trong lệnh chỉ đúng ở máy đã chạy.
+- Tự chuyển mục sắp mất vào một phần lưu trữ rồi ghi luôn: tệp phình theo thời gian và người dùng không biết mình quên cờ.
+- Vắng cờ thì ngầm giữ giá trị cũ: lệnh cũ của dự án đổi nghĩa mà không báo.
 - `compose_id` ngẫu nhiên mỗi lần ghép: ghép lại không đổi gì vẫn sinh diff.
 
 ## Hệ quả và kiểm
 
 - Lần ghép lại đầu tiên sau khi nâng khung làm backlog đổi thứ tự mục. Diff lớn một lần; trạng thái và ghi chú không đổi.
 - `framework` nằm trong `compose_id`, nên nâng khung rồi ghép lại thì giá trị đổi dù chữ mục không đổi.
-- `python3 -m unittest tests.test_blueprint_format`.
+- Script gọi `compose --out` lên blueprint đã đánh dấu mà thiếu cờ nay thoát 1 thay vì 0. Đó là chủ ý.
+- Chưa xử lý: ghi hỏng giữa hai tệp và hai tiến trình ghi cùng lúc (T-5808); chữ tự do ngoài dòng mục và khoá frontmatter
+  riêng của dự án vẫn không được mang sang.
+- `python3 -m unittest tests.test_blueprint_format tests.test_blueprint_diff`.
 
 **Đường lùi:** công cụ 3.49.0 đọc được tệp định dạng 2 vì nó bỏ qua khoá lạ và nhận cùng dạng dòng mục. Ghép lại bằng bản đó
-là về định dạng 1, trạng thái giữ nguyên.
+là về định dạng 1, trạng thái giữ nguyên. Phần so trước khi ghi gỡ được riêng bằng cách hoàn tác commit của T-5807.

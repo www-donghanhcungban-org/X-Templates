@@ -92,7 +92,7 @@ khoá `(method, path)`; `Ctx` có `base` (gốc dự án), `framework` (thư m�
 ### F-003 Ghép blueprint (`#/compose`)
 - S-005 Given chọn hồ sơ, quy mô, ngành, When xem trước, Then thấy số mục theo mức và nội dung markdown; tải được `.md`.
 - S-006 Given `BLUEPRINT.md` đã có tick, When bấm "Ghi BLUEPRINT.md" và xác nhận (hộp thoại nêu số mục giữ/bỏ), Then file
-  ghi bằng đúng đường của `compose --out` — tick theo ID giữ nguyên; API trả `kept`/`dropped`/`stale`.
+  ghi bằng đúng đường của `compose --out` — tick theo ID giữ nguyên; API trả `kept`/`dropped`/`stale`. Có trạng thái sắp mất → 409 kèm `removed`, không ghi (ADR-0183).
 - S-007 Given thân POST có `out: "../x.md"` hoặc `out: "a.txt"`, When gửi, Then 400, không ghi file nào.
 
 ### F-004 Tiến độ blueprint (`#/blueprint`)

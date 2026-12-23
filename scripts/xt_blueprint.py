@@ -8,8 +8,10 @@ import argparse
 import datetime as _dt
 import hashlib
 import json
+import os
 import posixpath
 import re
+import shlex
 import sys
 import unicodedata
 from pathlib import Path
@@ -32,13 +34,16 @@ class Doc(Protocol):
 class Core(Protocol):
     """Phần của `xt` mà nhóm ghép dùng; test AST ở `test_ops_setup_edges` giữ khớp hai phía."""
 
+    __file__: str
+    DEFAULT_FRAMEWORK: Path
     DEFAULT_SCALE: str
     FEATURE_FACTS: Tuple[str, ...]
     ITEM_RE: re.Pattern[str]
     LEVELS: Tuple[str, ...]
+    LOOSE_ITEM_RE: re.Pattern[str]
     NORM_TAIL_RE: re.Pattern[str]
     STALE_NOTE_RE: re.Pattern[str]
-    FrontmatterError: type[Exception]
+    FRONT_BLOCK_RE: re.Pattern[str]
     _as_list: Callable[[object], List[str]]
     _blueprint_front: Callable[[Path, str], Optional[Tuple[str, str, str]]]
     _note_segment: Callable[[str], str]
@@ -48,13 +53,29 @@ class Core(Protocol):
     effective_level: Callable[..., str]
     essential_ids: Callable[[Doc, Iterable[str]], Set[str]]
     load_docs: Callable[[Path], Tuple[List[Doc], List[str]]]
-    parse_frontmatter: Callable[[str], Tuple[Dict[str, object], str, int]]
+    _parse_value: Callable[[str], object]
+    yaml_scalar: Callable[[str], str]
     resolve_modules: Callable[[Iterable[str], Dict[str, Doc]], Tuple[List[Doc], List[str]]]
     write_atomic: Callable[..., None]
 
 
 # `·` cũng là dấu ghi chú: dự án hay nối `· Bằng chứng: …` sau `· Nguồn:` như chữ của khung (hotel-manager, 3.1.0).
 LOOSE_NOTE_RE = re.compile(r"\s(?:[—–-]{1,2}\s*|·\s*|\()(?:Bằng chứng|Miễn|Không áp dụng|Thiếu|Kiểm)\s*:.*$")
+# Chỗ ghi chú của dự án bắt đầu khi không so được với chữ mới: như trên, thêm lời duyệt, hạn và dấu `— Cũ (rev …)`.
+NOTE_START_RE = re.compile(
+    r"\s(?:[—–-]{1,2}\s*|·\s*|\()"
+    r"(?:(?:Bằng chứng|Miễn|Không áp dụng|Thiếu|Kiểm|Duyệt|Hạn)\s*:|Cũ \(rev ).*$"
+)
+SOURCE_MARK = "· Nguồn:"
+NOTE_TAIL_RE = re.compile(r"\s*$|\s+[—–·(-]")  # phần còn lại sau `· Nguồn: …` là ghi chú, không phải nguồn bị rút ngắn
+# Từ khoá có nghĩa với máy (miễn, duyệt, lệnh kiểm…): ghi chú lưu trữ đổi `Miễn:` thành `Miễn (cũ):` để không máy nào nhận.
+NOTE_KEY_RE = re.compile(r"\b(Bằng chứng|Miễn|Không áp dụng|Thiếu|Kiểm|Duyệt|Hạn|Nguồn)\s*:")
+# Gốc liên kết tới khung theo nơi chạy (`XT_FRAMEWORK_LINK`), không thuộc yêu cầu: đổi gốc không được đặt lại trạng thái.
+LINK_ROOT_RE = re.compile(r"\]\((?:[^)\s]*/)?framework/")
+BULLET_RE = re.compile(r"^[*+](?= \[)")
+LOOSE_ID_RE = re.compile(r"[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d{2,}|T-\d+")
+DEFAULT_OUT = "BLUEPRINT.md"
+MAX_IDS = 20
 LINK_SUB_RE = re.compile(r"(\[[^\]]*\])\(([^)\s]+)\)")
 FORMAT = 2  # định dạng blueprint (ADR-0183); tệp không có khoá `format` là định dạng 1
 OWN_HEADING = "## Mục riêng của dự án"
@@ -77,6 +98,30 @@ class Config(NamedTuple):
     fmt: int = FORMAT
 
 
+class ForeignTarget(ValueError):
+    """Đích ghi là tệp có sẵn không do `compose` sinh. Không có cờ vượt qua."""
+
+
+class StateLoss(ValueError):
+    """Ghi bản mới sẽ làm mất trạng thái hoặc ghi chú của dự án; chưa có gì được ghi. `losses`: (lý do, [ID]); danh sách
+    ID rỗng nghĩa là không biết đã mất gì (thiếu một tệp của cặp)."""
+
+    def __init__(self, losses: List[Tuple[str, List[str]]]) -> None:
+        self.losses = losses
+        self.removed = _unique(i for _, ids in losses for i in ids)
+        super().__init__("chưa ghi gì.\n" + "\n".join(f"  {why}" + _id_list(ids) for why, ids in losses))
+
+
+def _unique(ids: Iterable[str]) -> List[str]:
+    return list(dict.fromkeys(ids))
+
+
+def _id_list(ids: List[str]) -> str:
+    """` (N): A, B…`, cắt ở `MAX_IDS` và nói còn bao nhiêu; danh sách rỗng → ""."""
+    more = f" … và còn {len(ids) - MAX_IDS} mục" if len(ids) > MAX_IDS else ""
+    return f" ({len(ids)}): {', '.join(ids[:MAX_IDS])}{more}" if ids else ""
+
+
 def _has_may(core: Core, path: Path) -> bool:
     """Bản cũ (tệp chính hoặc backlog nó khai) có mục MAY của khung không; phần mục riêng của dự án không tính."""
     for p in core.blueprint_files(path):
@@ -87,16 +132,23 @@ def _has_may(core: Core, path: Path) -> bool:
     return False
 
 
+def _front(core: Core, path: Path) -> Dict[str, object]:
+    """Khoá frontmatter của tệp đã ghép, đọc dễ tính như cổng: nháy, comment, và khoá riêng của dự án (`reviewed-by:`) không
+    làm hỏng cả khối. Tệp không đọc được hay không có frontmatter → {}."""
+    try:
+        fm = core.FRONT_BLOCK_RE.match(path.read_bytes().decode("utf-8").replace("\r\n", "\n"))
+    except (OSError, UnicodeDecodeError):
+        return {}
+    pairs = (line.partition(":") for line in (fm[1] if fm else "").split("\n"))
+    return {key.strip(): core._parse_value(core.yaml_scalar(raw)) for key, sep, raw in pairs if sep}
+
+
 def blueprint_config(core: Core, path: Path) -> Optional[Config]:
     """Cấu hình của blueprint đã ghép ở `path`: một nơi đọc cho ghép lại, dashboard và phép so với khung đang cài. Tệp định
     dạng 1 vẫn đọc được: `include_may` suy từ có mục MAY hay không, `layout` suy từ khoá `backlog`. Hồ sơ/quy mô đọc bằng
     `_blueprint_front` như cổng (thiếu/lạ → ""). Không đọc được tệp hay frontmatter → None."""
-    front = core._blueprint_front(path.parent, path.name)
-    if front is None:
-        return None
-    try:
-        meta = core.parse_frontmatter(path.read_text(encoding="utf-8"))[0]
-    except core.FrontmatterError:
+    front, meta = core._blueprint_front(path.parent, path.name), _front(core, path)
+    if front is None or not meta:
         return None
     may, layout, fmt = (str(meta.get(k) or "") for k in ("include_may", "layout", "format"))
     return Config(
@@ -260,7 +312,7 @@ def _compose_header(
         *(
             [
                 f"> Feature: {', '.join(features)} — mục thiết yếu của các fact này là MUST ở quy mô M dù ghi `MUST@L`;"
-                " ghép lại phải truyền lại đúng `--feature` (ADR-0030)."
+                " ghép lại bằng `compose --refresh` để giữ (ADR-0030)."
             ]
             if features
             else []
@@ -416,15 +468,52 @@ def compose_split(
     return main, "\n".join(bl_header) + "\n" + rest + "\n"
 
 
-def _carried_note(core: Core, old_line: str, new_line: str) -> str:
-    """Ghi chú dự án thêm sau chữ của mục: chữ không đổi → giữ NGUYÊN phần đuôi (mọi định dạng); chữ đổi → tìm ghi chú
-    `— Bằng chứng/Miễn/Thiếu:` (cả `-`, `–`, `(Miễn: …)`) trong phần ghi chú."""
-    old_body, new_body = old_line[5:], new_line[5:]
-    if old_body.startswith(new_body):
-        return old_body[len(new_body) :]
-    seg = core._note_segment(old_line)
-    nm = LOOSE_NOTE_RE.search(seg)
-    return nm.group(0) if nm else ""
+class Old(NamedTuple):
+    """Một mục ở bản cũ: ô trạng thái, dòng (đã đưa về `- `), chữ sau mức, phần quy phạm."""
+
+    state: str
+    line: str
+    text: str
+    norm: str
+
+
+def _note_of(core: Core, old_text: str, new_text: str) -> Optional[str]:
+    """Ghi chú dự án thêm sau chữ của mục: chữ không đổi → phần đuôi NGUYÊN VĂN (mọi định dạng, kể cả khi đổi mức); chỉ chữ
+    trước `· Nguồn:` đổi → phần sau nguồn; còn lại → tìm ghi chú có từ khoá (cả `-`, `–`, `(Miễn: …)`). Không tìm được → None
+    (không biết có ghi chú hay không); chắc chắn không có → ""."""
+    if old_text.startswith(new_text):
+        return old_text[len(new_text) :]
+    seg, new_seg = core._note_segment(old_text), core._note_segment(new_text)
+    if new_seg.startswith(SOURCE_MARK) and seg.startswith(new_seg) and NOTE_TAIL_RE.match(seg, len(new_seg)):
+        return seg[len(new_seg) :]
+    nm = NOTE_START_RE.search(seg)
+    return nm.group(0) if nm else None
+
+
+def _read_items(core: Core, text: str) -> Tuple[Dict[str, Old], List[Tuple[str, bool]]]:
+    """Mục của bản cũ theo ID (`* [x]`, `+ [x]` đọc như `- [x]`) và những dòng không mang sang được: (ID, có trạng thái hay
+    ghi chú). Gồm dòng giống mục mà sai dạng, và mục ghi hai nơi khác nhau: nơi đầu (tệp chính) thắng."""
+    items: Dict[str, Old] = {}
+    bad: List[Tuple[str, bool]] = []
+    for raw in unicodedata.normalize("NFC", text).splitlines():
+        line = BULLET_RE.sub("-", raw)
+        m = core.ITEM_RE.match(line)
+        if m is None:
+            if core.LOOSE_ITEM_RE.match(line):
+                blank = re.search(r"\[\s*\]", line) is not None and NOTE_START_RE.search(line) is None
+                bad.append((LOOSE_ID_RE.findall(line)[0], not blank))
+            continue
+        new = Old(m["state"], line, m["text"], _normative(core, m))
+        old = items.setdefault(m["id"], new)
+        if (old.state, old.text) != (new.state, new.text) and _marked(core, new, None):
+            bad.append((m["id"], True))
+    return items, bad
+
+
+def _marked(core: Core, old: Old, text: Optional[str]) -> bool:
+    """Mục có trạng thái hoặc ghi chú của dự án không; `text`: chữ hiện tại của khung để tách phần đuôi, không có → None."""
+    note = _note_of(core, old.text, text) if text else NOTE_START_RE.search(core._note_segment(old.text))
+    return old.state != " " or bool(note)
 
 
 def _normative(core: Core, m: "re.Match[str]") -> str:
@@ -434,32 +523,35 @@ def _normative(core: Core, m: "re.Match[str]") -> str:
     parts = core.NORM_TAIL_RE.split(m["text"], maxsplit=1)
     head = core.STALE_NOTE_RE.split(parts[0], maxsplit=1)[0]
     note = LOOSE_NOTE_RE.search(head) if len(parts) == 1 else None  # chỉ mục KHÔNG đuôi: thân có thể tự nhắc `— Miễn:`
-    return (head[: note.start()] if note else head).strip()
+    return LINK_ROOT_RE.sub("](framework/", head[: note.start()] if note else head).strip()
 
 
 def _norm_rev(norm: str) -> str:
     return hashlib.sha256(norm.encode("utf-8")).hexdigest()[:8]
 
 
+def _archive(core: Core, old: Old, note: Optional[str]) -> str:
+    """Ghi chú cũ của mục đổi chữ yêu cầu, giữ nguyên lời duyệt/lý do/bằng chứng nhưng không máy nào nhận là miễn trừ hay lệnh
+    kiểm. Không tách được ghi chú (None) → giữ cả phần sau `· Nguồn:`."""
+    seg = core._note_segment(old.text)
+    kept = note if note is not None else seg if seg.startswith(SOURCE_MARK) else ""
+    kept = NOTE_KEY_RE.sub(r"\1 (cũ):", re.sub(r"^[\s—–·-]+", "", kept)).rstrip()
+    return f" · ghi chú cũ: {kept}" if kept else ""
+
+
 def _carry_line(
-    core: Core,
-    line: str,
-    m: "re.Match[str]",
-    old: Tuple[str, str, str],
-    dropped: Optional[List[str]],
-    stale: Optional[List[str]],
+    core: Core, line: str, m: "re.Match[str]", old: Old, dropped: List[str], stale: List[str]
 ) -> Tuple[str, int]:
-    """Một mục có ở cả hai bản: (dòng mới đã mang trạng thái/ghi chú, 1 nếu có mang). `old` = (ô, dòng cũ, phần quy phạm cũ)."""
-    state, old_line, old_norm = old
-    if state != " " and old_norm != _normative(core, m):  # đổi yêu cầu: không mang `[x]`/`[~]` sang (REC-06)
-        if stale is not None:
-            stale.append(m["id"])
-        return f"{line} — Cũ (rev {_norm_rev(old_norm)}, trước đó [{state.lower()}])", 1
-    note = _carried_note(core, old_line, line)
-    if dropped is not None and state != " " and not note and old_line[5:] != line[5:]:
+    """Một mục có ở cả hai bản: (dòng mới đã mang trạng thái/ghi chú, 1 nếu có mang)."""
+    note = _note_of(core, old.text, m["text"])
+    if old.state != " " and old.norm != _normative(core, m):  # đổi yêu cầu: không mang `[x]`/`[~]` sang (REC-06)
+        stale.append(m["id"])
+        old_note = _archive(core, old, note)
+        return f"{line} — Cũ (rev {_norm_rev(old.norm)}, trước đó [{old.state.lower()}]){old_note}", 1
+    if note is None and old.state != " ":
         dropped.append(m["id"])
-    if (state, note) != (" ", ""):
-        return f"- [{state}]{line[5:]}{note}", 1
+    if (old.state, note or "") != (" ", ""):
+        return f"- [{old.state}]{line[5:]}{note or ''}", 1
     return line, 0
 
 
@@ -475,12 +567,10 @@ def carry_states(
     Có `framework_ids`: mục cũ có ID KHÔNG thuộc khung (mục riêng của dự án) được giữ nguyên ở cuối, không mất im lặng.
     Có `dropped`: thêm ID mục `[x]`/`[~]` mà chữ đổi và không tìm được ghi chú để mang theo — người gọi cảnh báo.
     Chữ yêu cầu (phần quy phạm) đổi (REC-06, T-1505): mục `[x]`/`[~]` KHÔNG mang trạng thái sang — về `[ ]` kèm
-    `— Cũ (rev <8 hex của chữ yêu cầu cũ>, trước đó [x|~])`, ID vào `stale` (bằng chứng cũ không chứng minh yêu cầu mới)."""
-    prev: Dict[str, Tuple[str, str, str]] = {}
-    for line in unicodedata.normalize("NFC", old).splitlines():
-        m = core.ITEM_RE.match(line)
-        if m:
-            prev[m["id"]] = (m["state"], line, _normative(core, m))
+    `— Cũ (rev <8 hex của chữ yêu cầu cũ>, trước đó [x|~]) · ghi chú cũ: …`, ID vào `stale` (bằng chứng cũ không chứng minh
+    yêu cầu mới)."""
+    prev = _read_items(core, old)[0]
+    dropped, stale = [] if dropped is None else dropped, [] if stale is None else stale
     kept, lines, new_ids = 0, [], set()
     for line in unicodedata.normalize("NFC", new).splitlines():  # cả hai phía NFC (AUD-HAR-070)
         m = core.ITEM_RE.match(line)
@@ -490,7 +580,7 @@ def carry_states(
                 line, hit = _carry_line(core, line, m, prev[m["id"]], dropped, stale)
                 kept += hit
         lines.append(line)
-    own = [ln for i, (_, ln, _n) in prev.items() if framework_ids is not None and i not in new_ids | framework_ids]
+    own = [o.line for i, o in prev.items() if framework_ids is not None and i not in new_ids | framework_ids]
     if own:
         lines += ["", f"{OWN_HEADING} (giữ từ bản trước khi ghép lại)", "", *own]
     return "\n".join(lines) + "\n", kept
@@ -516,14 +606,86 @@ def _backlog_path(out: Path) -> Path:
     return out.with_name(f"{out.stem}-BACKLOG{out.suffix}")
 
 
+def _filled(path: Path) -> bool:
+    return path.exists() and bool(path.read_bytes().strip())
+
+
+def check_target(core: Core, out: Path) -> None:
+    """Chỉ ghi đè tệp do `compose` sinh: `out` và backlog của nó đã có, không rỗng mà `kind` khác → `ForeignTarget`."""
+    for path, kind in ((out, "blueprint"), (_backlog_path(out), "blueprint-backlog")):
+        if _filled(path) and _front(core, path).get("kind") != kind:
+            raise ForeignTarget(
+                f"{path} có sẵn và không phải tệp `kind: {kind}` (hoặc frontmatter hỏng) — không ghi đè; chọn --out khác"
+            )
+
+
+def _old_files(core: Core, out: Path, full: bool) -> Tuple[List[Path], str, Optional[Path]]:
+    """(tệp cũ mang trạng thái, lý do cặp không đủ hoặc "", backlog nằm trên đĩa mà tệp chính không khai). Sau `--full`,
+    backlog cũ còn lại là hợp lệ: ghép tiếp bằng `--full` không đụng tới nó nên không xét."""
+    bl = _backlog_path(out)
+    if not _filled(out):
+        return ([bl], f"còn {bl.name} nhưng mất {out.name}", None) if _filled(bl) else ([], "", None)
+    declared = core.blueprint_files(out)[1:]
+    if declared and declared[0] != bl:
+        return [out], f"{out.name} khai backlog `{declared[0].name}`, không phải `{bl.name}` cạnh nó", None
+    cfg = blueprint_config(core, out)
+    if declared or (cfg and cfg.layout == "split"):
+        return ([out, bl], "", None) if _filled(bl) else ([out], f"{out.name} thuộc cặp hai tệp mà {bl.name} mất", None)
+    known_single = full and cfg is not None and cfg.fmt >= FORMAT
+    return [out], "", bl if _filled(bl) and not known_single else None
+
+
+def _config_diff(old: Optional[Config], new: Config) -> str:
+    """Khác biệt cấu hình hay làm mục rơi khỏi bản ghép, để người dùng biết quên cờ nào."""
+    if old is None:
+        return "không đọc được cấu hình của bản cũ để so"
+    out = [f"đổi hồ sơ {old.profile} → {new.profile}"] if old.profile != new.profile else []
+    for flag, was, now in (("industry", old.industries, new.industries), ("add", old.extra, new.extra)):
+        out += [f"thiếu --{flag} {x}" for x in was if x not in now]
+    out += ["thiếu --include-may"] if old.include_may and not new.include_may else []
+    out += [f"bỏ --feature {x}" for x in old.features if x not in new.features]
+    same = "cấu hình như cũ nhưng khung đã đổi: mục không còn áp cho hồ sơ này, hoặc đã thành MAY (cần --include-may)"
+    return "; ".join(out) or same
+
+
+def _losses(
+    core: Core, texts: Dict[str, str], old: str, orphan: Optional[Path], new: str, why: str
+) -> List[Tuple[str, List[str]]]:
+    """Trạng thái/ghi chú của bản cũ `old` không có chỗ ở bản mới `new`: (lý do, [ID]). `texts`: ID → chữ của khung."""
+    items, bad = _read_items(core, old)
+    new_ids = {m["id"] for m in map(core.ITEM_RE.match, new.splitlines()) if m}
+    gone = [i for i, o in items.items() if i not in new_ids and _marked(core, o, texts.get(i))]
+    unread = _unique(i for i, marked in bad if marked or i not in texts)
+    found = [
+        (f"Mục có trạng thái hoặc ghi chú không còn ở bản mới, vì {why}", gone),
+        ("Dòng không đọc được, hoặc cùng ID mà hai nơi ghi khác nhau; sửa về một dòng `- [x] `ID` **MUST** …`", unread),
+    ]
+    if orphan is not None:
+        left = _read_items(core, orphan.read_text(encoding="utf-8"))[0]
+        found.append(
+            (
+                f"Mục có trạng thái chỉ còn ở {orphan.name}, tệp chính không khai; thêm `backlog: {orphan.name}` vào "
+                "frontmatter để giữ",
+                [i for i, o in left.items() if i not in items and _marked(core, o, texts.get(i))],
+            )
+        )
+    return [(reason, ids) for reason, ids in found if ids]
+
+
 def _carry_merge(
-    core: Core, fw: Path, olds: List[Path], main: str, backlog: Optional[str]
+    core: Core, fw: Path, olds: List[Path], orphan: Optional[Path], main: str, backlog: Optional[str], why: str
 ) -> Tuple[str, Optional[str], Dict[str, Any]]:
     """Ghép lại: giữ tick/miễn trừ/bằng chứng theo ID từ mọi file cũ (bản một file hoặc chính + backlog), mục chuyển
     file khi đổi quy mô vẫn giữ trạng thái; mục riêng của dự án về cuối file chính. Không in gì; trả thêm
-    `{"kept": int, "stale": [id], "dropped": [id], "own": [id]}` — `kept` = số mục `carry_states` mang trạng thái/ghi chú
-    sang trừ mục đổi chữ yêu cầu (`stale`), đúng số in ở dòng `↺ Giữ trạng thái`."""
-    fw_ids = {it.id for d in core.load_docs(fw)[0] for it in d.items}
+    `{"kept": int, "stale": [id], "dropped": [id], "own": [id], "losses": [(lý do, [id])]}` — `kept` = số mục
+    `carry_states` mang trạng thái/ghi chú sang trừ mục đổi chữ yêu cầu (`stale`), đúng số in ở dòng `↺ Giữ trạng thái`."""
+    link_root = core._rel_link(fw)
+    texts = {
+        it.id: unicodedata.normalize("NFC", _rebase_links(it.text, f"{d.rel}.md", link_root))
+        for d in core.load_docs(fw)[0]
+        for it in d.items
+    }
+    fw_ids = set(texts)
     old = "\n".join(p.read_text(encoding="utf-8") for p in olds)
     dropped: List[str] = []
     stale: List[str] = []
@@ -532,7 +694,9 @@ def _carry_merge(
         backlog, kept_bl = carry_states(core, old, backlog, dropped=dropped, stale=stale)
         kept += kept_bl
     own = [m["id"] for m in map(core.ITEM_RE.match, main.splitlines()) if m and m["id"] not in fw_ids]
-    return main, backlog, {"kept": kept - len(stale), "stale": stale, "dropped": dropped, "own": own}
+    losses = _losses(core, texts, old, orphan, f"{main}\n{backlog or ''}", why)
+    info = {"kept": kept - len(stale), "stale": stale, "dropped": dropped, "own": own, "losses": losses}
+    return main, backlog, info
 
 
 def _report_carry(info: Dict[str, Any]) -> None:
@@ -555,6 +719,8 @@ def _report_carry(info: Dict[str, Any]) -> None:
         )
     if own:
         print(f"↺ Giữ {len(own)} mục riêng của dự án ở cuối: {', '.join(own[:10])}", file=sys.stderr)
+    for why, ids in info["losses"]:
+        print(f"⚠ Đã bỏ theo --accept-drop. {why}{_id_list(ids)}", file=sys.stderr)
 
 
 def _report_essential(features: List[str], scale: str, promoted: List[str]) -> None:
@@ -620,32 +786,42 @@ def compose_write(
     features: Optional[List[str]] = None,
     full: bool = False,
     quiet: bool = False,
+    accept_drop: bool = False,
 ) -> Dict[str, Any]:
-    """Đường ghi của `compose --out` (CLI và `POST /api/blueprint` dùng chung): ghép, giữ tick/miễn trừ theo ID từ
-    `out_path` + `<tên>-BACKLOG.md` cũ nếu còn khai ở frontmatter; ghi nguyên tử từng tệp. Lỗi như `compose` (SystemExit). Trả
-    `{"written": [Path], "kept", "dropped", "stale" (int), "promoted": [id]}`: `kept` = số mục mang được trạng thái/ghi
-    chú từ bản cũ trừ mục đổi chữ (số của dòng `↺ Giữ trạng thái`), `dropped` = số mục `[x]`/`[~]` đổi chữ mà không mang
-    được ghi chú, `stale` = số mục đổi chữ yêu cầu bị đặt lại `[ ]`; không có bản cũ → 0. `quiet`: không in stderr."""
-    extra = extra or []
-    feats = features or []
+    """Đường ghi của `compose --out` (CLI và `POST /api/blueprint` dùng chung): ghép trong bộ nhớ, giữ tick/miễn trừ theo ID từ
+    cặp tệp cũ, so rồi mới ghi nguyên tử từng tệp. Lỗi như `compose` (SystemExit); đích không phải blueprint →
+    `ForeignTarget`; có trạng thái/ghi chú sắp mất hoặc cặp cũ thiếu một tệp mà không `accept_drop` → `StateLoss`, chưa ghi gì.
+    Trả `{"written": [Path], "kept", "dropped", "stale" (int), "promoted": [id], "removed": [id]}`: `kept` = số mục mang được
+    trạng thái/ghi chú từ bản cũ trừ mục đổi chữ (số của dòng `↺ Giữ trạng thái`), `dropped` = số mục `[x]`/`[~]` không mang
+    được ghi chú, `stale` = số mục đổi chữ yêu cầu bị đặt lại `[ ]`, `removed` = ID mất trạng thái theo `accept_drop`;
+    không có bản cũ → 0. `quiet`: không in stderr."""
+    check_target(core, out_path)
+    feats = norm_features(core, features)
+    given = Config(profile, industries, extra or [], scale, feats, include_may, "single" if full else "split")
     bl_path = _backlog_path(out_path)
     src = (framework, profile, industries, scale, include_may)
     backlog: Optional[str] = None
     promoted: List[str] = []
     if full:
-        main = compose(core, *src, extra=extra, features=feats, promoted=promoted)
+        main = compose(core, *src, extra=given.extra, features=feats, promoted=promoted)
     else:
         main, backlog = compose_split(
-            core, *src, extra=extra, backlog_name=bl_path.name, features=feats, promoted=promoted
+            core, *src, extra=given.extra, backlog_name=bl_path.name, features=feats, promoted=promoted
         )
-    if not quiet:
-        _report_essential(norm_features(core, feats), scale, promoted)
-        _warn_dropped_features(core, src, extra, out_path, norm_features(core, feats), promoted)
-    olds = [p for p in core.blueprint_files(out_path) if p in (out_path, bl_path) and p.exists()]
-    info: Dict[str, Any] = {"kept": 0, "stale": [], "dropped": []}
+    olds, broken, orphan = _old_files(core, out_path, full)
+    info: Dict[str, Any] = {"kept": 0, "stale": [], "dropped": [], "own": [], "losses": []}
     if olds:
-        main, backlog, info = _carry_merge(core, framework, olds, main, backlog)
-        if not quiet:
+        why = _config_diff(blueprint_config(core, olds[0]) if olds[0] == out_path else None, given)
+        main, backlog, info = _carry_merge(core, framework, olds, orphan, main, backlog, why)
+        if broken:
+            info["losses"].insert(0, (f"{broken}; không biết đã mất trạng thái nào, khôi phục từ git trước", []))
+    loss = StateLoss(info["losses"])
+    if loss.losses and not accept_drop:
+        raise loss
+    if not quiet:
+        _report_essential(feats, scale, promoted)
+        _warn_dropped_features(core, src, given.extra, out_path, feats, promoted)
+        if olds:
             _report_carry(info)
     core.write_atomic(out_path, main)
     written = [out_path]
@@ -658,6 +834,7 @@ def compose_write(
         "dropped": len(info["dropped"]),
         "stale": len(info["stale"]),
         "promoted": promoted,
+        "removed": loss.removed,
     }
 
 
@@ -691,20 +868,86 @@ def compose_scale(core: Core, given: Optional[str], out: Optional[str]) -> str:
     return old or core.DEFAULT_SCALE
 
 
+def _fill_from_old(core: Core, args: argparse.Namespace) -> None:
+    """`--refresh`: cờ nào không truyền thì lấy theo cấu hình của bản đang có ở `--out`."""
+    args.out = args.out or DEFAULT_OUT
+    old = blueprint_config(core, Path(args.out)) if _filled(Path(args.out)) else None
+    if old is None:
+        raise ValueError(f"--refresh: chưa có {args.out} để đọc cấu hình — ghép lần đầu bằng --profile")
+    single = old.layout == "single"
+    for name, value in zip(
+        ("profile", "industry", "add", "scale", "feature", "include_may", "full"), (*old[:6], single), strict=True
+    ):
+        if getattr(args, name) is None:
+            setattr(args, name, value)
+    if not args.profile or not args.scale:
+        raise ValueError(f"--refresh: không đọc được hồ sơ hoặc quy mô của {args.out} — truyền --profile/--scale")
+    print(f"ℹ ghép lại theo cấu hình của {args.out}: {shlex.join(_flags(args))}", file=sys.stderr)
+
+
+def _flags(args: argparse.Namespace) -> List[str]:
+    """Cờ cấu hình của lần ghép, đủ để gõ lại."""
+    out = ["--profile", args.profile, "--scale", args.scale]
+    for flag, values in (("--industry", args.industry), ("--add", args.add), ("--feature", args.feature)):
+        out += [x for v in values or [] for x in (flag, v)]
+    return out + ["--include-may"] * bool(args.include_may) + ["--full"] * bool(args.full)
+
+
+def _print_loss(core: Core, args: argparse.Namespace, loss: StateLoss) -> None:
+    """stderr: thứ sắp mất và lệnh chạy lại: lấy lại tệp thiếu của cặp, hoặc giữ cấu hình cũ (khi lần này không
+    phải `--refresh`), hoặc chấp nhận mất."""
+    cmd = ["python3", os.path.relpath(core.__file__)]
+    if args.framework != core.DEFAULT_FRAMEWORK:
+        cmd += ["--framework", str(args.framework)]
+    print(f"✗ {loss}", file=sys.stderr)
+    out = Path(args.out)
+    missing = [str(p) for p in (out, _backlog_path(out)) if not _filled(p)]
+    if any(not ids for _, ids in loss.losses) and missing:
+        print(f"  Lấy lại tệp thiếu: {shlex.join(['git', 'restore', '--', *missing])}", file=sys.stderr)
+    elif not args.refresh:
+        keep = shlex.join([*cmd, "compose", "--refresh", "--out", args.out])
+        print(f"  Giữ cấu hình cũ: {keep}", file=sys.stderr)
+    drop = shlex.join([*cmd, "compose", *_flags(args), "--out", args.out, "--accept-drop"])
+    print(f"  Chấp nhận mất: {drop}", file=sys.stderr)
+
+
+def _check_args(core: Core, args: argparse.Namespace) -> None:
+    """Đích, cấu hình và quy mô của lần ghép; sai → ValueError (exit 2), chưa ghi gì."""
+    if args.out or args.refresh:
+        check_target(core, Path(args.out or DEFAULT_OUT))
+    if args.refresh:
+        _fill_from_old(core, args)
+    elif not args.profile:
+        raise ValueError("cần --profile, hoặc --refresh để ghép lại theo cấu hình của bản đang có")
+    args.scale = compose_scale(core, args.scale, args.out)
+
+
 def cmd_compose(core: Core, args: argparse.Namespace) -> int:
     try:
-        args.scale = compose_scale(core, args.scale, args.out)
+        _check_args(core, args)
     except ValueError as exc:
         print(f"✗ {exc}", file=sys.stderr)
         return 2
-    src = (args.framework, args.profile, args.industry or [], args.scale, args.include_may)
+    src = (args.framework, args.profile, args.industry or [], args.scale, bool(args.include_may))
     feats = args.feature or []
     if args.out:
-        res = compose_write(core, *src, Path(args.out), extra=args.add or [], features=feats, full=args.full)
+        try:
+            res = compose_write(
+                core,
+                *src,
+                Path(args.out),
+                extra=args.add or [],
+                features=feats,
+                full=bool(args.full),
+                accept_drop=args.accept_drop,
+            )
+        except StateLoss as exc:
+            _print_loss(core, args, exc)
+            return 1
         bl_name = _backlog_path(Path(args.out)).name
         print(f"✓ Đã ghi {args.out}" + (f" + {bl_name}" if len(res["written"]) > 1 else ""))
         return 0
-    bl_path = _backlog_path(Path("BLUEPRINT.md"))
+    bl_path = _backlog_path(Path(DEFAULT_OUT))
     backlog: Optional[str] = None
     promoted: List[str] = []
     if args.full:
