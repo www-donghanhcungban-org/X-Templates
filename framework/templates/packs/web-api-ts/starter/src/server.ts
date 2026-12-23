@@ -6,6 +6,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { sql } from "kysely";
 import { authenticate, login, type Principal } from "./auth.ts";
 import { createDb, type Db, type Tx, withTenant } from "./db.ts";
+import { pendingMigrations } from "./migrate.ts";
 import { serveNotesUi } from "./notes-ui.ts";
 
 const MAX_BODY = 64 * 1024;
@@ -283,6 +284,16 @@ export function loginConcurrencyFromEnv(env: NodeJS.ProcessEnv = process.env): n
   return Number(raw);
 }
 
+// `/healthz` chỉ nói tiến trình còn sống; `/readyz` nói đã phục vụ được: nối được database và đủ migration.
+async function notReady(db: Db): Promise<"database" | "migrations" | null> {
+  try {
+    return (await pendingMigrations(db)).length === 0 ? null : "migrations";
+  } catch (err) {
+    console.error(err);
+    return "database";
+  }
+}
+
 export interface AppOptions {
   loginConcurrency?: number;
   buildDigest?: string;
@@ -299,6 +310,11 @@ export function createApp(db: Db, opts: AppOptions = {}): Server {
       if (serveNotesUi(req.method, path, res, opts.liveAssets)) return;
       if (req.method === "GET" && path === "/healthz") {
         send(res, 200, { status: "ok", ...(opts.buildDigest ? { digest: opts.buildDigest } : {}) });
+        return;
+      }
+      if (req.method === "GET" && path === "/readyz") {
+        const reason = await notReady(db);
+        send(res, reason ? 503 : 200, reason ? { status: "not_ready", reason } : { status: "ready" });
         return;
       }
       const found = route(req.method ?? "", path);

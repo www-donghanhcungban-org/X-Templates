@@ -31,11 +31,11 @@
       "title": "Chạy bản dev có cơ sở dữ liệu",
       "run": [
         "pnpm install --frozen-lockfile",
-        "pnpm migrate up",
+        "pnpm db:dev",
         "pnpm dev"
       ],
       "url": "http://127.0.0.1:3000/",
-      "needs": "PostgreSQL 17 đang chạy và biến DATABASE_URL trỏ tới nó"
+      "needs": "Docker Engine đang chạy, hoặc DATABASE_URL trỏ tới PostgreSQL 17 có sẵn"
     },
     {
       "title": "Chạy preview bằng Docker",

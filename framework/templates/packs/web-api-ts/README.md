@@ -35,12 +35,24 @@ bộ test tạo container tạm trên loopback rồi xóa khi kết thúc, kể 
 
 ## Sửa và thử trong lúc viết mã
 
-Từ repo sản phẩm, đặt `DATABASE_URL` tới PostgreSQL dành cho phát triển. Chạy `pnpm install --frozen-lockfile` lần đầu và `pnpm migrate up` khi có migration mới. Mở hai terminal trong cùng môi trường:
+Từ repo sản phẩm:
 
-- `pnpm dev` phục vụ cây đang sửa ở <http://127.0.0.1:3000/> (đổi bằng `PORT`). Lưu TypeScript thì Node khởi động lại. Lưu HTML, CSS hoặc JavaScript của giao diện ghi chú rồi tải lại trang để thấy thay đổi.
-- `pnpm test:watch` chạy bộ test lần đầu rồi chạy lại các test chịu ảnh hưởng theo đồ thị import. Dùng `pnpm test:watch test/slice.test.ts` để tập trung vào một file. Khi đổi migration hoặc tài sản đọc từ đĩa, chạy `pnpm test` trước khi trình.
+```bash
+pnpm install --frozen-lockfile
+pnpm db:dev
+pnpm dev
+```
 
-Dùng tài khoản ứng dụng đã tạo trong DB phát triển để thử đăng nhập. Nếu DB mới, tạo riêng database `xt_preview` trên localhost, đặt `DATABASE_URL` tới đó và chạy migration. Đặt hai mật khẩu demo khác nhau (tối thiểu 20 ký tự) qua `XT_DEMO_OWNER_PASSWORD` và `XT_DEMO_GUEST_PASSWORD`, rồi chạy `XT_PREVIEW_BUILD=1 node ops/dev/seed.mjs`. Đăng nhập bằng `owner@example.test`. Khi trình MVP, dùng bản dev đã đóng gói và nghiệm thu dưới đây.
+`pnpm db:dev` chạy PostgreSQL 17 trong Docker, chỉ nghe loopback, rồi chạy migration và tạo hai tài khoản demo. Chuỗi kết nối và mật khẩu ngẫu nhiên nằm trong `.env` (đã có trong `.gitignore`). Đăng nhập bằng `owner@example.test` với mật khẩu ở dòng `XT_DEMO_OWNER_PASSWORD`. Chạy lại lệnh thì dùng lại container và dữ liệu cũ. Dừng bằng `docker stop` với tên ở dòng `XT_DEV_DB_CONTAINER`.
+
+Máy đã có PostgreSQL thì đặt `DATABASE_URL` trước khi chạy `pnpm db:dev`: lệnh không dùng Docker, tạo database nếu thiếu rồi chạy migration. Tài khoản demo chỉ được tạo cho database `xt_preview` trên máy này. Biến đặt trong môi trường thắng giá trị ở `.env`.
+
+- `pnpm dev` phục vụ cây đang sửa ở <http://127.0.0.1:3000/> (đổi bằng `PORT`). Trước khi mở, lệnh kiểm cổng, kết nối và migration; thiếu gì thì in một câu kèm lệnh sửa rồi thoát. Lưu TypeScript thì Node khởi động lại. Lưu HTML, CSS hoặc JavaScript của giao diện ghi chú rồi tải lại trang để thấy thay đổi.
+- `pnpm migrate up` khi có migration mới.
+- `GET /healthz` cho biết tiến trình còn chạy. `GET /readyz` trả 200 khi nối được database và đủ migration, ngược lại 503.
+- `pnpm test:watch` chạy bộ test lần đầu rồi chạy lại các test chịu ảnh hưởng theo đồ thị import. Dùng `pnpm test:watch test/slice.test.ts` để tập trung vào một file. Khi đổi migration hoặc tài sản đọc từ đĩa, chạy `pnpm test` trước khi trình. Hai lệnh test không đọc `.env`.
+
+Khi trình MVP, dùng bản dev đã đóng gói và nghiệm thu dưới đây.
 
 ## Prototype giao diện trước khi có backend
 
