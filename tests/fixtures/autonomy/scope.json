@@ -2,6 +2,18 @@
  "note": "ID bắt buộc (REC §2 + 🔴/🟠 đã sửa) mà corpus autonomy-bench không phủ, kèm lý do; thêm ca thì gỡ ID khỏi đây.",
  "out_of_scope": [
   {
+   "reason": "Phép đọc tiêu đề GO-NO-GO của `release-check`, không phải hành vi guard/PR/CI; Gate là `tests.test_release_contract`.",
+   "ids": [
+    "AUD-HAR-216"
+   ]
+  },
+  {
+   "reason": "Khoá ghi sổ quyết định giữa các tiến trình, không phải hành vi guard/PR/CI; Gate là `tests.test_xt_loop`.",
+   "ids": [
+    "AUD-HAR-330"
+   ]
+  },
+  {
    "reason": "Phép so phạm vi của `loop record` trong worktree đăng ký, không phải hành vi guard/PR/CI; Gate là `tests.test_shared_files`.",
    "ids": [
     "AUD-HAR-685"

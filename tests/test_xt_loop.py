@@ -1746,5 +1746,126 @@ class LoopRunTest(TmpRepoCase):
                 self.assertNotIn(extra, out)
 
 
+class DecisionLedgerTest(TmpRepoCase):
+    """AUD-HAR-330/332/333: sổ quyết định không mất mục, không trùng số, không sinh đề xuất giả."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.main = self.init_repo()
+        (self.main / ".gitignore").write_text(".autopilot/\n", encoding="utf-8")
+        self.log = self.main / "docs" / "autopilot" / "DECISIONS.md"
+        self.enterContext(unittest.mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(self.main)}))
+        for key in xt.STAGE_AGENT_ENV:
+            os.environ.pop(key, None)
+
+    def argv(self, *extra: str, question: str = "q", option: str = "a", why: str = "w") -> list[str]:
+        return [
+            "loop", "decide", "--question", question, "--option", option, "--option", "b", "--choice", "1",
+            "--why", why, "--revert", "r", *extra,
+        ]  # fmt: skip
+
+    def entry_ids(self) -> list[str]:
+        return xt.DECISION_ID_RE.findall(self.log.read_text(encoding="utf-8"))
+
+    def test_parallel_decides_keep_every_entry(self) -> None:
+        env = {**os.environ, "CLAUDE_PROJECT_DIR": str(self.main)}
+        cmd = [sys.executable, str(ROOT / "scripts" / "xt.py"), *self.argv()]
+        for _round in range(2):
+            procs = [
+                subprocess.Popen(cmd, cwd=self.main, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                for _ in range(6)
+            ]
+            self.assertEqual([p.wait(timeout=60) for p in procs], [0] * 6)
+        self.assertEqual(sorted(self.entry_ids()), [f"{n:03d}" for n in range(1, 13)])
+
+    def test_parallel_decide_prod_writes_one_decision(self) -> None:
+        self.assertEqual(run_main(*self.argv("--prod", "SES"))[0], 0)
+        env = {**os.environ, "CLAUDE_PROJECT_DIR": str(self.main)}
+        cmd = [sys.executable, str(ROOT / "scripts" / "xt.py"), "loop", "decide-prod", "--ref", "D-001"]
+        procs = [
+            subprocess.Popen(
+                [*cmd, "--choice", "giữ"], cwd=self.main, env=env,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            for _ in range(5)
+        ]  # fmt: skip
+        self.assertEqual(sorted(p.wait(timeout=60) for p in procs), [0, 2, 2, 2, 2])
+        self.assertEqual(self.entry_ids(), ["001", "002"])
+
+    def test_decide_without_fcntl_still_writes(self) -> None:
+        with unittest.mock.patch.object(xt, "_fcntl", return_value=None):
+            self.assertEqual(run_main(*self.argv())[0], 0)
+        self.assertEqual(self.entry_ids(), ["001"])
+
+    def test_log_pointing_at_month_archive_is_refused(self) -> None:
+        self.assertEqual(run_main(*self.argv())[0], 0)
+        month = self.log.with_name("DECISIONS-2026-11.md")
+        month.write_text("### D-005 · t · q\n", encoding="utf-8")
+        rc, _, err = run_main(*self.argv("--log", "docs/autopilot/DECISIONS-2026-11.md"))
+        self.assertEqual((rc, month.read_text(encoding="utf-8")), (2, "### D-005 · t · q\n"), err)
+        self.assertIn("DECISIONS.md", err)
+        self.assertEqual(run_main(*self.argv("--log", "docs/Note-2026-11.md"))[0], 0)  # không có sổ gốc: tên thường
+
+    def test_proposal_label_in_free_text_is_refused(self) -> None:
+        label = xt.PROD_SWITCH_LABEL
+        for name, argv in (
+            ("option", self.argv(option=f"a {label} x")),
+            ("question", self.argv(question=f"q {label}")),
+            ("why", self.argv(why=f"{label} y")),
+            ("prod", self.argv("--prod", f"SES {label} z")),
+        ):
+            with self.subTest(name):
+                self.assertEqual(run_main(*argv)[0], 2)
+                self.assertFalse(self.log.exists())
+        self.assertEqual(run_main(*self.argv("--prod", "SES"))[0], 0)
+        rc, _, _err = run_main("loop", "decide-prod", "--ref", "D-001", "--choice", f"giữ {label} x")
+        self.assertEqual((rc, self.entry_ids()), (2, ["001"]))
+
+    def test_prod_row_lists_each_entry_once(self) -> None:
+        self.log.parent.mkdir(parents=True)
+        label = xt.PROD_SWITCH_LABEL
+        self.log.write_text(f"### D-001 · t · q\n- {label} a\n- {label} b\n", encoding="utf-8")
+        evidence = xt._release_prod_switch(self.main)["evidence"]
+        self.assertEqual(evidence.count("D-001 ("), 1, evidence)
+
+    def test_bom_ledger_can_be_decided_and_numbered(self) -> None:
+        self.log.parent.mkdir(parents=True)
+        self.log.write_text(f"\ufeff### D-001 · t · q\n- {xt.PROD_SWITCH_LABEL} dv A\n", encoding="utf-8")
+        rc, out, err = run_main("loop", "decide-prod", "--ref", "D-001", "--choice", "giữ")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("D-002", out)
+
+
+class InitUntestedFilesWarningTest(TmpRepoCase):
+    """AUD-DOC-150: task có tệp test trong `files:` mà Gate chỉ chạy mô-đun test khác → cảnh báo, không chặn."""
+
+    def warnings(self, task: str) -> str:
+        main = getattr(self, "repo", None) or self.init_repo()
+        (main / "docs" / "autopilot").mkdir(parents=True, exist_ok=True)
+        (main / "docs" / "autopilot" / "PLAN.md").write_text(task, encoding="utf-8")
+        with unittest.mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(main)}), chdir(main):
+            rc, _, err = run_main("loop", "init", "--force")
+        self.assertEqual(rc, 0, err)
+        return "\n".join(line for line in err.splitlines() if "Gate không chạy tệp test" in line)
+
+    def test_gate_naming_other_module_warns(self) -> None:
+        for gate in ("python3 -m unittest tests.test_b", "pytest tests/test_b.py -q", "go test ./x/b_test.go"):
+            with self.subTest(gate):
+                out = self.warnings(f"- [ ] `T-001` x (files: tests/test_a.py, src/a.py) — Gate: `{gate}`\n")
+                self.assertIn("T-001: tests/test_a.py", out)
+
+    def test_gate_covering_the_file_or_whole_suite_is_quiet(self) -> None:
+        for task in (
+            "- [ ] `T-001` x (files: tests/test_a.py) — Gate: `python3 -m unittest tests.test_a tests.test_b`\n",
+            "- [ ] `T-001` x (files: tests/test_a.py) — Gate: `pytest tests/test_a.py::T::x tests/test_b.py`\n",
+            "- [ ] `T-001` x (files: tests/test_a.py) — Gate: `python3 -m unittest discover -s tests`\n",
+            "- [ ] `T-001` x (files: tests/test_a.py) — Gate: `scripts/dev-task.sh gate`\n",
+            "- [ ] `T-001` x (files: src/a.py) — Gate: `python3 -m unittest tests.test_b`\n",
+            "- [x] `T-001` x (files: tests/test_a.py) — Gate: `python3 -m unittest tests.test_b`\n- [ ] `T-002` y — Gate: `true`\n",
+        ):
+            with self.subTest(task):
+                self.assertEqual(self.warnings(task), "")
+
+
 if __name__ == "__main__":
     unittest.main()

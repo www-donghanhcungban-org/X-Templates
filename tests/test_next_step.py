@@ -1085,5 +1085,25 @@ class PackageOnlyProdSwitchTest(StateCase):
         self.assertNotIn("còn hiệu lực", bad["reason"])
 
 
+class DirtyTreeSignoffTest(unittest.TestCase):
+    """AUD-HAR-168: `release-check` trên HEAD đã FAIL `tree` vì file chưa commit → bảo commit, không lặp `release-check`."""
+
+    def step(self, head: str, fails: list[str], changed: list[str]) -> dict[str, Any]:
+        rel = {"head": head, "fails": fails, "human": [], "verdict": "NO-GO"}
+        return xt.next_step(facts(objective=HARDEN, signoff={"release": rel, "release_changed": changed}))
+
+    def test_dirty_tree_says_commit(self) -> None:
+        for name in ("docs/autopilot/DECISIONS.md", "app.py"):
+            with self.subTest(name):
+                out = self.step(HEAD, ["tree"], [name])
+                self.assertEqual(out["action"], "replan", out)
+                self.assertIn(f"cây bẩn ({name})", out["reason"])
+
+    def test_other_head_or_clean_tree_reruns(self) -> None:
+        for head, fails in (("b" * 40, ["tree"]), (HEAD, ["audit"])):
+            with self.subTest(head=head, fails=fails):
+                self.assertEqual(self.step(head, fails, ["app.py"])["action"], "release-check")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -26,6 +26,13 @@ import xt_history as h
 # Môi trường ngoài không được rò vào dev-task.sh lồng bên trong (AUD-HAR-692).
 DROPPED_PREFIXES = ("XT_CPU", "XT_RESOURCE_")
 DROPPED_VARS = frozenset({"CI", "XT_HISTORY", "XT_HISTORY_FILE", "XT_JOBS", "XT_PHASE_FILE"})
+
+
+def clean_env() -> dict[str, str]:
+    """Môi trường nền của `dev-task.sh` con: bỏ biến máy/CI làm lệch test sổ lịch sử."""
+    return {k: v for k, v in os.environ.items() if not k.startswith(DROPPED_PREFIXES) and k not in DROPPED_VARS}
+
+
 T0 = 1_780_000_000.0  # 2026-05-28
 
 
@@ -370,7 +377,7 @@ class DevTaskHookTests(unittest.TestCase):
     def run_task(self, cmd: str, task: str = "test", **env: str) -> tuple[int, list[dict[str, Any]]]:
         yaml = f"test: {cmd}\n" if task == "test" else f"build: true\ntypecheck: true\nlint: {cmd}\ntest: true\n"
         (self.tmp / "xt.yaml").write_text(yaml, encoding="utf-8")
-        base = {k: v for k, v in os.environ.items() if not k.startswith(DROPPED_PREFIXES) and k not in DROPPED_VARS}
+        base = clean_env()
         base.update(CLAUDE_PROJECT_DIR=str(self.tmp))
         sub = self.tmp / "sub"
         sub.mkdir(exist_ok=True)
@@ -408,6 +415,8 @@ class DevTaskHookTests(unittest.TestCase):
     def test_outer_env_does_not_leak_into_task(self) -> None:
         leaked = {"XT_CPU_X": "1", "XT_RESOURCE_Y": "1", "XT_JOBS": "9", "XT_PHASE_FILE": "/nonexistent/p"}
         with mock.patch.dict(os.environ, leaked):
+            # AUD-HAR-841: kiểm thẳng bộ lọc — `dev-task.sh` tự export lại `XT_JOBS` theo ô slot nên lệnh con không thấy được
+            self.assertEqual(set(clean_env()) & set(leaked), set())
             rc, _ = self.run_task("sh -c 'test -z \"$XT_CPU_X$XT_RESOURCE_Y$XT_PHASE_FILE\"'")
         self.assertEqual(rc, 0)
 

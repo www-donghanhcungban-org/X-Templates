@@ -1383,6 +1383,7 @@ def plan_ready(tasks: List[Dict[str, Any]], deferred: Dict[str, Any]) -> List[Di
 
 
 GLOB_CHARS_RE = re.compile(r"[*?\[]")
+ROUTE_SEG_RE = re.compile(r"\[{1,2}(?:\.\.\.)?[A-Za-z_]{2}[\w-]*\]{1,2}")  # `[id]`: tên thư mục, không phải glob
 
 
 def _norm_scope(p: str) -> str:
@@ -1392,7 +1393,7 @@ def _norm_scope(p: str) -> str:
 
 def _seg_overlap(s: str, t: str) -> bool:
     """Hai đoạn đường dẫn có thể trỏ cùng tên: chữ = chữ, glob khớp chữ; hai glob → coi như giao (an toàn)."""
-    gs, gt = bool(GLOB_CHARS_RE.search(s)), bool(GLOB_CHARS_RE.search(t))
+    gs, gt = (bool(GLOB_CHARS_RE.search(x)) and not ROUTE_SEG_RE.fullmatch(x) for x in (s, t))
     if gs and gt:
         return True
     if gs or gt:
@@ -7855,6 +7856,7 @@ def _init_warnings(args: argparse.Namespace, base: Path) -> None:
         )
     for issue in gate_floor_issues(base):  # loop verify sẽ ĐỎ tới khi đạt sàn — đưa vào task PLAN ngay
         print(f"⚠ Sàn Gate chưa đạt (LOOP-HARNESS-023, `loop verify` đỏ tới khi sửa): {issue}", file=sys.stderr)
+    (p := addon("parallel")) and p.warn_untested(sys.modules[__name__], base / args.plan)
 
 
 def _deferred_to_keep(
@@ -8713,6 +8715,8 @@ def _step_signoff(f: Dict[str, Any]) -> Dict[str, Any]:
         }
     if pkg is not None and pkg["evidence_fp"] == fp:
         return _signoff_kept(f, pkg, rel if fresh else None)
+    if dirty := _sibling_imports("xt_release_read").dirty_tree_step(f):  # AUD-HAR-168
+        return dict(dirty)
     if not fresh:
         return _signoff_rerun(f, pkg, rel)
     pkg = {
@@ -9211,7 +9215,7 @@ def prod_proposals(text: str) -> List[Tuple[Optional[str], str]]:
     D-NNN → ID None: không quyết được theo ID nên luôn chờ."""
     out: List[Tuple[Optional[str], str]] = []
     cur: Optional[str] = None
-    for line in text.splitlines():
+    for line in text.lstrip("\ufeff").splitlines():
         if m := DECISION_ID_RE.match(line):
             cur = f"D-{m.group(1)}"
         out += [(cur, _one_line(rest)) for rest in line.split(PROD_SWITCH_LABEL)[1:]]
@@ -9279,7 +9283,7 @@ def _last_decision(text: str, base: Path, rel: Path) -> int:
                 texts.append(other.read_text(encoding="utf-8", errors="replace"))
             except OSError:  # sổ worktree khác không đọc được: bỏ qua, không làm hỏng `loop decide`
                 pass
-    return max((int(n) for t in texts for n in DECISION_ID_RE.findall(t)), default=0)
+    return max((int(n) for t in texts for n in DECISION_ID_RE.findall(t.lstrip("\ufeff"))), default=0)
 
 
 def _loop_decide(args: argparse.Namespace, base: Path) -> int:
@@ -9292,6 +9296,10 @@ def _loop_decide(args: argparse.Namespace, base: Path) -> int:
             (len(options) < 2, "cần ≥ 2 phương án khác nhau (--option)"),
             (chosen is None, "--choice phải là số thứ tự hoặc nguyên văn một --option"),
             (not (question and why and revert), "--question, --why, --revert không được rỗng"),
+            (
+                PROD_SWITCH_LABEL in _one_line(" ".join([question, why, revert, *options, args.prod or ""])),
+                "trường tự do không được chứa nhãn đề xuất chạy thật (dùng --prod)",
+            ),
         )
         if bad
     ]
@@ -9307,7 +9315,8 @@ def _loop_decide(args: argparse.Namespace, base: Path) -> int:
     prod = _one_line(args.prod or "")
     if prod:  # mặc định tự host khi phát triển; đề xuất dịch vụ cho chạy thật gom ở đây cho G7 (ADR-0008)
         body += f"- {PROD_SWITCH_LABEL} {prod}\n"
-    did = _append_decision(base, log, question, body)
+    with _state_lock(base) if _fcntl() else contextlib.nullcontext():  # AUD-HAR-330: đọc–đánh số–ghi một khối
+        did = _append_decision(base, log, question, body)
     print(f"✓ {did} tự duyệt: {chosen} → {args.log}")
     return 0
 
@@ -9317,6 +9326,10 @@ def _decision_log(base: Path, rel: str) -> Optional[Path]:
     log = (base / rel).resolve()
     if not log.is_relative_to(base.resolve()) or log.is_dir():
         print(f"✗ --log phải là file trong dự án: {rel}", file=sys.stderr)
+        return None
+    month = re.fullmatch(r"(.+)-[0-9]{4}-[0-9]{2}", log.stem)
+    if month and log.with_name(month[1] + log.suffix).is_file():  # bản tháng là kho lưu (AUD-HAR-332)
+        print(f"✗ --log là bản tháng — ghi vào sổ gốc {month[1]}{log.suffix}", file=sys.stderr)
         return None
     return log
 
@@ -9352,29 +9365,30 @@ def _loop_decide_prod(args: argparse.Namespace, base: Path) -> int:
         print(f"✗ `loop decide-prod`: {STAGE_HUMAN_ONLY}", file=sys.stderr)
         return 2
     ref, choice = _one_line(args.ref), _one_line(args.choice)
-    if not choice:
-        print("✗ --choice không được rỗng — ghi quyết định của chủ dự án", file=sys.stderr)
+    if not choice or PROD_SWITCH_LABEL in choice:
+        print("✗ --choice không được rỗng, không chứa nhãn đề xuất — ghi quyết định của chủ dự án", file=sys.stderr)
         return 2
     if (log := _decision_log(base, args.log)) is None:
         return 2
-    try:
-        texts = decision_texts(base.resolve(), log)
-    except (OSError, ValueError) as exc:  # bản tháng hỏng có thể giấu dòng quyết → không ghi
-        print(f"✗ không đọc được sổ quyết định: {exc}", file=sys.stderr)
-        return 2
-    problem, proposal = _prod_ref_problem(texts, ref, args.log)
-    if problem:
-        print(f"✗ {problem}", file=sys.stderr)
-        return 2
-    title = f'Chủ dự án quyết đề xuất "Khi chạy thật" của {ref}: {proposal}'
-    body = (  # đủ trường như `loop decide` (app SPEC-app §3 và người đọc dùng chung một dạng mục)
-        f"- Phương án: (1) Chuyển theo đề xuất của {ref} · (2) Giữ tự host\n- Chọn: {choice}\n"
-        "- Lý do (tiêu chí chất lượng cuối): chủ dự án quyết ở G7 (GO-NO-GO #18) — điểm dừng về hành động, "
-        "không phải phiên tự duyệt\n"
-        f"- Đường lùi: đổi ý → `loop decide` mới nhắc mục này và {ref} (kèm `--prod` nếu chuyển dịch vụ)\n"
-        f"- {PROD_DECIDED_LABEL} ({ref}): {choice}\n"
-    )
-    did = _append_decision(base, log, title, body)
+    with _state_lock(base) if _fcntl() else contextlib.nullcontext():  # kiểm `--ref` cùng khoá với ghi
+        try:
+            texts = decision_texts(base.resolve(), log)
+        except (OSError, ValueError) as exc:  # bản tháng hỏng có thể giấu dòng quyết → không ghi
+            print(f"✗ không đọc được sổ quyết định: {exc}", file=sys.stderr)
+            return 2
+        problem, proposal = _prod_ref_problem(texts, ref, args.log)
+        if problem:
+            print(f"✗ {problem}", file=sys.stderr)
+            return 2
+        title = f'Chủ dự án quyết đề xuất "Khi chạy thật" của {ref}: {proposal}'
+        body = (  # đủ trường như `loop decide` (app SPEC-app §3 và người đọc dùng chung một dạng mục)
+            f"- Phương án: (1) Chuyển theo đề xuất của {ref} · (2) Giữ tự host\n- Chọn: {choice}\n"
+            "- Lý do (tiêu chí chất lượng cuối): chủ dự án quyết ở G7 (GO-NO-GO #18) — điểm dừng về hành động, "
+            "không phải phiên tự duyệt\n"
+            f"- Đường lùi: đổi ý → `loop decide` mới nhắc mục này và {ref} (kèm `--prod` nếu chuyển dịch vụ)\n"
+            f"- {PROD_DECIDED_LABEL} ({ref}): {choice}\n"
+        )
+        did = _append_decision(base, log, title, body)
     print(f"✓ {did} chủ dự án quyết đề xuất {ref}: {choice} → {args.log}")
     return 0
 
@@ -11517,12 +11531,12 @@ def cmd_ci_check(args: argparse.Namespace) -> int:
 CHECKS_ITEMS = ("validate", "progress-check", "changelog-check", "ci-check", "license-check")
 
 
-def _checks_run(name: str, framework: Path) -> Tuple[int, str]:
+def _checks_run(name: str, framework: Path, parser: argparse.ArgumentParser) -> Tuple[int, str]:
     """(mã thoát, stdout) của lệnh con `name` không đối số riêng. Đi qua `main` nên cùng parser, cùng mặc định, cùng xử
     lý lỗi (file thiếu → `✗ …` ở stderr, mã 2) như gọi một mình — không sao chép mặc định đối số của năm lệnh."""
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
-        rc = main(["--framework", str(framework), name])
+        rc = main(["--framework", str(framework), name], parser)
     return rc, buf.getvalue()
 
 
@@ -11530,8 +11544,9 @@ def cmd_checks(args: argparse.Namespace) -> int:
     """Chạy lần lượt `CHECKS_ITEMS`, gom lỗi (mục đỏ không chặn mục sau). Mục xanh: một dòng `✓ tên: exit 0`; mục đỏ: stdout
     của chính lệnh đó (thụt 2 ô) rồi `✗ tên: exit N`. Dòng cuối tổng kết; exit 1 khi bất kỳ mục nào ≠ 0."""
     red: List[str] = []
+    parser = build_parser()  # một lần cho mọi mục (AUD-PERF-033)
     for name in CHECKS_ITEMS:
-        rc, text = _checks_run(name, args.framework)
+        rc, text = _checks_run(name, args.framework, parser)
         if rc:
             red.append(f"{name} (exit {rc})")
             print("".join(f"  {line}\n" if line else "\n" for line in text.splitlines()), end="")
@@ -13872,7 +13887,7 @@ def _release_verify(base: Path) -> Dict[str, str]:
         return _release_row(
             "verify",
             "FAIL",
-            f"không liệt kê được worktree của repo ({WORKTREE_LIST_HINT}) — không biết vòng của cây chính đã"
+            f"không liệt kê được worktree của repo ({WORKTREE_LIST_HINT}) hay không đọc được sổ — không biết cây chính đã"
             " `loop verify --all` chưa",
         )
     here = state_dir(base.resolve()) / "state.json"
@@ -14047,7 +14062,7 @@ def _release_prod_switch(base: Path, log: str = DECISIONS_LOG) -> Dict[str, str]
         return _release_row("prod_switch", "N/A", f"không có {log}", "SHOULD")
     pending = prod_pending(texts)
     if pending:
-        where = ", ".join(f"{i or 'ngoài mục D-NNN'} ({f})" for i, f, _ in pending)
+        where = ", ".join(dict.fromkeys(f"{i or 'ngoài mục D-NNN'} ({f})" for i, f, _ in pending))
         return _release_row(
             "prod_switch",
             "N/A",
@@ -14521,33 +14536,16 @@ def _go_visible_name(name: str) -> bool:
 GO_FRONT_RE = re.compile(r"\A---\n.*?\n---\n", re.S)  # frontmatter: không phải tiêu đề
 
 
-def _go_no_go_names_version(name: str, text: str, version: str) -> bool:
-    """GO-NO-GO này của `version` (AUD-HAR-200): đuôi tên file `-v<VERSION>.md` hay dòng tiêu đề `# ` đầu tiên chứa
-    `v?<VERSION>` nguyên token (`-rc1`, `.1`, `11.2.0` không khớp) — không quét toàn văn (bảng nhắc bản khác)."""
-    ver = re.escape(version)
-    if re.search(rf"(?<![\w.])v?{ver}\.md$", name):
-        return True
-    title = re.search(r"^# .*$", GO_FRONT_RE.sub("", text, count=1), re.M)
-    return bool(title and re.search(rf"(?<![\w.])v?{ver}(?![\w-]|\.\w)", title[0]))
-
-
-def _go_no_go_docs(base: Path, version: str) -> Iterator[Tuple[str, str]]:
-    """(đường tương đối, nội dung) của mọi `GO-NO-GO*.md` của `v<version>` ở `GO_NO_GO_DIRS`; lỗi đọc → OSError có tên
-    file (có thể giấu bản ký — bên gọi coi là FAIL)."""
-    for d in GO_NO_GO_DIRS:
-        for p in sorted((base / d).glob("GO-NO-GO*.md")):
-            rel = p.relative_to(base).as_posix()
-            try:
-                text = p.read_text(encoding="utf-8")
-            except (OSError, ValueError) as exc:
-                raise OSError(f"không đọc được {rel}: {exc}") from exc
-            if _go_no_go_names_version(p.name, text, version):
-                yield rel, text
+def _go_no_go_docs(
+    base: Path, version: str, reading: Callable[[Iterable[object]], bool] = all
+) -> Iterator[Tuple[str, str]]:
+    """`xt_release_read.go_docs`; `reading=any` chỉ cho đường đọc lời từ chối (AUD-HAR-216)."""
+    yield from _sibling_imports("xt_release_read").go_docs(sys.modules[__name__], base, version, reading)
 
 
 def _release_go_no_go(base: Path) -> Dict[str, str]:
     """GO-NO-GO khớp `VERSION` (AUD-HAR-197, 3.29.0 phát hành không có file): tìm `GO-NO-GO*.md` của `v<VERSION>`
-    (`_go_no_go_names_version`) ở `GO_NO_GO_DIRS`; có bản đã ký §5 → PASS; thiếu/chưa ký → N/A BLOCKER (việc của người: lập từ `release-check --json`,
+    (`names_version`) ở `GO_NO_GO_DIRS`; có bản đã ký §5 → PASS; thiếu/chưa ký → N/A BLOCKER (việc của người: lập từ `release-check --json`,
     người ký); không có VERSION → N/A SHOULD; không đọc được → FAIL (có thể giấu bản ký)."""
     try:
         version = (base / "VERSION").read_text(encoding="utf-8").strip()
@@ -14970,6 +14968,9 @@ def _short_repr(text: str, limit: int = 120) -> str:
     return r if len(r) <= limit else r[: limit - 1] + "…"
 
 
+SIGN_WAYS_OUT = "sửa dòng `subject:` rồi ký lại trong cùng tệp, hoặc dời tệp cũ khỏi gốc/docs/docs/ops rồi lập tệp mới"
+
+
 def _subject_problem(rel: str, text: str, subject: Dict[str, Any]) -> str:
     """Lý do dòng `subject:` của `rel` không gắn chữ ký với ứng viên hiện tại; rỗng = gắn đúng. Chỉ xét phần người ký
     thấy (`_markdown_shown`); so đủ 64 hex từng ô; nhiều dòng cùng ô mà một dòng lệch → lệch (chặt), in nguyên văn dòng
@@ -14985,7 +14986,7 @@ def _subject_problem(rel: str, text: str, subject: Dict[str, Any]) -> str:
         if bad:
             return (
                 f"{rel}: dòng {_short_repr(bad[0])} — chữ ký gắn ứng viên khác; ứng viên này: `{line}` "
-                "(người xem lại và ký lại)"
+                f"(người xem lại: {SIGN_WAYS_OUT})"
             )
         if kind not in found:
             return f"{rel}: thiếu dòng `{line}` — chữ ký chưa gắn ứng viên (D-389)"
@@ -14998,8 +14999,9 @@ def _signed_go_no_go(base: Path) -> List[Tuple[str, str]]:
     rỗng."""
     try:
         version = (base / "VERSION").read_text(encoding="utf-8").strip()
-        docs = _go_no_go_docs(base, version)
-        return [(r, t) for r, t in docs if _go_no_go_signed(t) or _go_no_go_refusals(t)]
+        docs = _go_no_go_docs(base, version, any)  # từ chối: một cách đọc tiêu đề đủ; duyệt: cả hai
+        names = functools.partial(_sibling_imports("xt_release_read").names_version, sys.modules[__name__])
+        return [(r, t) for r, t in docs if _go_no_go_refusals(t) or (_go_no_go_signed(t) and names(r, t, version))]
     except (OSError, ValueError):
         return []
 
@@ -15210,6 +15212,7 @@ def release_check(base: Path, blueprint: str, status: str, unchecked_must: str =
         *([art_row] if art_row else []),
         *_release_deploy(base, subject),
         _release_unchecked_must(base, blueprint, unchecked_must),
+        *(p.release_rows(sys.modules[__name__], base) if (p := addon("parallel")) else []),
         _release_go_no_go(base),
     ]
     fails = [r["id"] for r in rows if r["result"] == "FAIL" and r["level"] == "BLOCKER"]
@@ -16178,9 +16181,9 @@ def _go_live_refusals(remote: Sequence[GoBlob], local: Sequence[GoBlob]) -> List
 
 
 def _go_git_env() -> Dict[str, str]:
-    """Môi trường git cô lập (D-406): bỏ mọi `GIT_*` của tiến trình (cấu hình tiêm `GIT_CONFIG_*`, `GIT_DIR`…) trừ biến
+    """Môi trường git cô lập (D-406): bỏ mọi `GIT_*`, `SSH_ASKPASS*` của tiến trình (cấu hình tiêm `GIT_CONFIG_*`, `GIT_DIR`…) trừ biến
     truyền tải `GO_GIT_KEEP_ENV`; không đọc cấu hình global/system (`url.*.insteadOf` đổi đích clone, `log.*`)."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") or k in GO_GIT_KEEP_ENV}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "SSH_ASKPASS")) or k in GO_GIT_KEEP_ENV}
     return {**env, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0"}
 
 
@@ -16392,7 +16395,8 @@ def worktree_state_files(base: Path) -> Optional[List[Path]]:
     sub = prefix.stdout.rstrip("\n")
     roots = [base, *(t / sub for t in trees)]
     files = dict.fromkeys(state_dir(r.resolve()) / "state.json" for r in roots)
-    return [f for f in files if os.path.lexists(f)]
+    found: Optional[List[Path]] = _sibling_imports("xt_release_read").present(files)  # không đọc được → None
+    return found
 
 
 def _sign_state_files(base: Path) -> List[Path]:
@@ -16400,7 +16404,7 @@ def _sign_state_files(base: Path) -> List[Path]:
     files = worktree_state_files(base)
     if files is None:
         raise ReleaseSignError(
-            f"không liệt kê được worktree của repo ({WORKTREE_LIST_HINT}) — không biết còn việc `loop defer` ở cây"
+            f"không liệt kê được worktree của repo ({WORKTREE_LIST_HINT}) hay không đọc được sổ — không biết còn `loop defer` ở cây"
             " chính, agent không ký"
         )
     return files
@@ -16592,7 +16596,8 @@ def release_sign(base: Path, file: str, note: str, rc: Dict[str, Any]) -> str:
     scale = _sign_scope_check(base)
     rel, text = _sign_doc(base, file)
     if _go_sign_rows(text) or _go_no_go_refusals(text):  # kể cả ô tên vô hình (AUD-SEC-629): không ký cạnh
-        raise ReleaseSignError(f"{rel}: §5 đã có dòng ký hoặc lời từ chối — không ký thêm")
+        ways = "" if _go_no_go_refusals(text) else f"; người: {SIGN_WAYS_OUT}"  # lời từ chối: không gợi lối vòng
+        raise ReleaseSignError(f"{rel}: §5 đã có dòng ký hoặc lời từ chối — không ký thêm{ways}")
     problem = _subject_problem(rel, text, rc["subject"])
     if problem:
         raise ReleaseSignError(problem)
@@ -23015,8 +23020,8 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
-def main(argv: Optional[List[str]] = None) -> int:
-    args = build_parser().parse_args(argv)
+def main(argv: Optional[List[str]] = None, parser: Optional[argparse.ArgumentParser] = None) -> int:
+    args = (parser or build_parser()).parse_args(argv)
     if args.cmd != "doctor" or args.drift:
         runtime = _python_runtime_error()
         if runtime:

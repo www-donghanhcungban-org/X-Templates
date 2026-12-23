@@ -137,25 +137,25 @@ class SliceTest(unittest.TestCase):
 
     def test_next_slice_skips_claimed_done_and_waiting(self) -> None:
         plan = w.slices(xt, self.plan)
-        chosen, why = w.next_slice(plan, {})
+        chosen, why = w.next_slice(xt, plan, {})
         self.assertEqual((chosen["first"], why), ("T-0010", ""))
-        chosen, _ = w.next_slice(plan, w.claims([ref("T-0010", 1)]))
+        chosen, _ = w.next_slice(xt, plan, w.claims([ref("T-0010", 1)]))
         self.assertEqual(chosen["first"], "T-0020")  # lát A đã có chủ; lát C chờ B
         self.assertEqual(
-            w.next_slice(plan, w.claims([ref("T-0010", 1), ref("T-0020", 1)])), (None, "waiting_dependencies")
+            w.next_slice(xt, plan, w.claims([ref("T-0010", 1), ref("T-0020", 1)])), (None, "waiting_dependencies")
         )
 
     def test_next_slice_reasons(self) -> None:
         plan = w.slices(xt, self.plan)
-        self.assertEqual(w.next_slice(plan, {}, max_parallel=0), (None, "max_parallel"))
+        self.assertEqual(w.next_slice(xt, plan, {}, max_parallel=0), (None, "max_parallel"))
         held = w.claims([ref("T-0010", 1)])
-        self.assertEqual(w.next_slice(plan, held, max_parallel=1), (None, "max_parallel"))
-        self.assertIsNotNone(w.next_slice(plan, held, max_parallel=2)[0])
+        self.assertEqual(w.next_slice(xt, plan, held, max_parallel=1), (None, "max_parallel"))
+        self.assertIsNotNone(w.next_slice(xt, plan, held, max_parallel=2)[0])
         done = [s for s in plan if s["first"] == "T-0040"]
-        self.assertEqual(w.next_slice(done, {}), (None, "no_open_slice"))
+        self.assertEqual(w.next_slice(xt, done, {}), (None, "no_open_slice"))
         finished = w.claims([ref("T-0040", 1)])
         self.assertEqual(
-            w.next_slice(done, finished, max_parallel=1), (None, "no_open_slice")
+            w.next_slice(xt, done, finished, max_parallel=1), (None, "no_open_slice")
         )  # lát xong không tính song song
 
 
@@ -186,40 +186,53 @@ class FilesOverlapTest(unittest.TestCase):
         ):
             with self.subTest(a=a, b=b):
                 plan = self.two(a, b)
-                self.assertEqual(w.next_slice(plan, w.claims([ref("T-0001", 1)])), (None, "files_overlap"))
-                self.assertEqual(w.next_slice(plan, w.claims([ref("T-0002", 1)])), (None, "files_overlap"))
-                self.assertEqual(w.next_slice(plan, {})[0]["first"], "T-0001")  # chưa ai có chủ: giao lát đầu
+                self.assertEqual(w.next_slice(xt, plan, w.claims([ref("T-0001", 1)])), (None, "files_overlap"))
+                self.assertEqual(w.next_slice(xt, plan, w.claims([ref("T-0002", 1)])), (None, "files_overlap"))
+                self.assertEqual(w.next_slice(xt, plan, {})[0]["first"], "T-0001")  # chưa ai có chủ: giao lát đầu
+
+    def test_blocking_slices_are_named_and_only_held_slices_are_compared(self) -> None:
+        """AUD-HAR-844: so phạm vi chỉ với lát đang có chủ (không mọi cặp lát) và nêu tên lát chặn."""
+        text = "".join(f"### L{i}\n- [ ] `T-{i:04}` a (files: d{i}/) — Gate: `true`\n\n" for i in range(1, 41))
+        plan = self.plan(text + "### Z\n- [ ] `T-0099` z (files: d2/, d1/) — Gate: `true`\n")
+        with unittest.mock.patch.object(xt, "_path_overlap", wraps=xt._path_overlap) as overlap:
+            held = w.claims([ref("T-0001", 1)])
+            self.assertEqual(w.next_slice(xt, plan, held)[0]["first"], "T-0002")
+            self.assertLessEqual(overlap.call_count, 1)
+        blocked: list[str] = []
+        held = w.claims([ref(f"T-{i:04}", 1) for i in range(1, 41)])
+        self.assertEqual(w.next_slice(xt, plan, held, blocked_by=blocked), (None, "files_overlap"))
+        self.assertEqual(blocked, ["T-0001", "T-0002"])
 
     def test_disjoint_slices_run_together(self) -> None:
         plan = self.two(" (files: a/)", " (files: b/)")
-        self.assertEqual(w.next_slice(plan, w.claims([ref("T-0001", 1)]))[0]["first"], "T-0002")
+        self.assertEqual(w.next_slice(xt, plan, w.claims([ref("T-0001", 1)]))[0]["first"], "T-0002")
 
     def test_unscoped_slice_never_runs_beside_another(self) -> None:
         for a, b in (("", " (files: b/)"), (" (files: a/)", "")):
             with self.subTest(a=a, b=b):
                 plan = self.two(a, b)
-                self.assertEqual(w.next_slice(plan, w.claims([ref("T-0001", 1)])), (None, "files_overlap"))
+                self.assertEqual(w.next_slice(xt, plan, w.claims([ref("T-0001", 1)])), (None, "files_overlap"))
 
     def test_finished_held_slice_does_not_block(self) -> None:
         plan = self.plan(
             "### A\n- [x] `T-0001` xong (files: x/) — Gate: `true`\n\n### B\n- [ ] `T-0002` b (files: x/) — Gate: `true`\n"
         )
-        self.assertEqual(w.next_slice(plan, w.claims([ref("T-0001", 1)]))[0]["first"], "T-0002")
+        self.assertEqual(w.next_slice(xt, plan, w.claims([ref("T-0001", 1)]))[0]["first"], "T-0002")
 
     def test_overlap_skips_to_a_later_disjoint_slice(self) -> None:
         plan = self.plan(
             "### A\n- [ ] `T-0001` a (files: x/) — Gate: `true`\n\n### B\n- [ ] `T-0002` b (files: x/y.py) — Gate: `true`\n"
             "\n### C\n- [ ] `T-0003` c (files: z/) — Gate: `true`\n"
         )
-        self.assertEqual(w.next_slice(plan, w.claims([ref("T-0001", 1)]))[0]["first"], "T-0003")
+        self.assertEqual(w.next_slice(xt, plan, w.claims([ref("T-0001", 1)]))[0]["first"], "T-0003")
 
     def test_first_blocking_reason_in_plan_order_is_reported(self) -> None:
         plan = self.plan(
             "### A\n- [ ] `T-0001` a (files: x/) — Gate: `true`\n\n### B\n- [ ] `T-0002` b (files: x/) — Gate: `true`\n"
             "\n### C\n- [ ] `T-0003` c (sau: T-0009; files: z/) — Gate: `true`\n"
         )
-        self.assertEqual(w.next_slice(plan, w.claims([ref("T-0001", 1)])), (None, "files_overlap"))
-        self.assertEqual(w.next_slice(plan[::-1], w.claims([ref("T-0001", 1)])), (None, "waiting_dependencies"))
+        self.assertEqual(w.next_slice(xt, plan, w.claims([ref("T-0001", 1)])), (None, "files_overlap"))
+        self.assertEqual(w.next_slice(xt, plan[::-1], w.claims([ref("T-0001", 1)])), (None, "waiting_dependencies"))
 
 
 class LimitsTest(unittest.TestCase):
@@ -510,7 +523,10 @@ class CommandsTest(unittest.TestCase):
             encoding="utf-8",
         )
         code, out, _ = self.run_cmd(w.cmd_next, FakeRemote([ref("T-0001", 1)]), json=True)
-        self.assertEqual((code, json.loads(out)), (1, {"slice": None, "name": None, "reason": "files_overlap"}))
+        want = {"slice": None, "name": None, "reason": "files_overlap", "blocked_by": ["T-0001"]}
+        self.assertEqual((code, json.loads(out)), (1, want))
+        code, out, _ = self.run_cmd(w.cmd_next, FakeRemote([ref("T-0001", 1)]))
+        self.assertEqual((code, out), (1, "không có lát để nhận (files_overlap: T-0001)\n"))
 
     def test_main_sha_and_committed_keys_read_the_remote_branch(self) -> None:
         with unittest.mock.patch.object(xt, "progress_base_ref", return_value="origin/main"):
@@ -648,6 +664,19 @@ class MainCapTest(unittest.TestCase):
         self.assertEqual(w.limits(got)[0]["worker_max_parallel"], 2)  # trần của master
         self.assertEqual({e["GIT_SSH_COMMAND"] for e in envs}, {"ssh -i ~/.ssh/k"})  # đã đặt thì giữ nguyên
 
+    def test_project_in_a_subdirectory_reads_its_own_xt_yaml(self) -> None:
+        """AUD-HAR-866: monorepo (`apps/web`) — trần đọc từ `xt.yaml` của dự án, không phải ở gốc repo."""
+        web = self.origin / "apps" / "web"
+        web.mkdir(parents=True)
+        (self.origin / "xt.yaml").unlink()
+        (web / "xt.yaml").write_text(self.TIGHT)
+        self.git(self.origin, "add", "-A")
+        self.git(self.origin, "commit", "-qm", "dời vào apps/web")
+        (self.clone / "apps" / "web").mkdir(parents=True)
+        why: list[str] = []
+        got = REAL_COMMITTED_KEYS(xt, self.clone / "apps" / "web", why)
+        self.assertEqual((w.limits(got)[0]["worker_max_parallel"], why), (1, []))
+
     def test_local_branch_named_like_the_tracking_ref_does_not_shadow_it(self) -> None:
         """Review T-5323 🟢: đọc `refs/remotes/origin/main:xt.yaml` bằng tên đầy đủ — nhánh cục bộ `origin/main` (git ưu tiên
         `refs/heads/` hơn `refs/remotes/` khi giải tên tắt) mang trần nới không che được nhánh chính."""
@@ -684,6 +713,17 @@ class GhRemoteTest(unittest.TestCase):
         self.assertEqual(self.run_gh(1, "gh: Reference already exists (HTTP 422)"), w.EXISTS)
         self.assertEqual(self.run_gh(1, "HTTP 422 something else"), w.FAILED)
         self.assertEqual(self.run_gh(1, "HTTP 500"), w.FAILED)
+
+    def test_ahead_with_malformed_compare_keeps_the_count_only(self) -> None:
+        """AUD-HAR-844: compare trả phần tử lạ → không biết giờ/thông điệp, không ném `AttributeError`."""
+        for commits in ([1, 2], ["x", "y"], [{"commit": 5}, {}], [{"commit": {"committer": 7}}, None]):
+            with self.subTest(commits=commits):
+                got = {"ahead_by": 2, "commits": commits}
+                with unittest.mock.patch.object(xt, "_gh_one", return_value=got):
+                    self.assertEqual(w.GhRemote(xt).ahead("a" * 40, "b" * 40), (2, None, None))
+        one = {"ahead_by": 1, "commits": [{"commit": {"committer": 7, "message": "m"}}]}
+        with unittest.mock.patch.object(xt, "_gh_one", return_value=one):
+            self.assertEqual(w.GhRemote(xt).ahead("a" * 40, "b" * 40), (1, None, None))
 
     def test_create_ref_network_errors_are_failed(self) -> None:
         for exc in (OSError("không có gh"), subprocess.TimeoutExpired("gh", 1)):

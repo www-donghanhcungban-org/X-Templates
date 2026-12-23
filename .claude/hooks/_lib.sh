@@ -69,19 +69,31 @@ sys.stdout.write(d if isinstance(d, str) else json.dumps(d, ensure_ascii=False))
 ' "$2" 2>/dev/null
 }
 
+# Cảnh báo của hook PreToolUse phải tới agent dù hook cho qua: stderr của exit 0 không vào ngữ cảnh (AUD-HAR-623). Hook
+# gom vào XG_WARN; `pretool_decision` và `ask_strict` đưa vào `additionalContext` (stdout chỉ được một đối tượng JSON).
+XG_WARN=""
+warn() { # $1=nội dung
+  XG_WARN="${XG_WARN:+$XG_WARN
+}$1"
+  echo "$1" >&2
+}
+
 # In JSON quyết định PreToolUse (deny|ask|allow) kèm lý do, rồi exit 0.
 pretool_decision() { # $1=deny|ask $2=lý do
   python3 -I -S -c '
 import json, sys
-print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
-      "permissionDecision": sys.argv[1], "permissionDecisionReason": sys.argv[2]}}, ensure_ascii=False))
-' "$1" "$2"
+out = {"hookEventName": "PreToolUse", "permissionDecision": sys.argv[1], "permissionDecisionReason": sys.argv[2]}
+if sys.argv[3]:
+    out["additionalContext"] = sys.argv[3]
+print(json.dumps({"hookSpecificOutput": out}, ensure_ascii=False))
+' "$1" "$2" "$XG_WARN"
   exit 0
 }
 
 # Hỏi người CHỈ khi `XT_GUARD_POLICY=strict` (hành vi cũ); mặc định cho qua để phiên không dừng chờ (ADR-0018). Luôn exit 0.
 ask_strict() { # $1=lý do
   [ "${XT_GUARD_POLICY:-}" = strict ] && pretool_decision ask "$1"
+  [ -n "$XG_WARN" ] && context_output PreToolUse "$XG_WARN"
   exit 0
 }
 

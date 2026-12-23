@@ -70,7 +70,7 @@ from contextlib import contextmanager
 from functools import partial
 from types import ModuleType
 from typing import Any, TypeGuard
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 SRC = Path(__file__).resolve().parent.parent
 HARNESS_FILES = ["settings.json"]
@@ -1017,6 +1017,7 @@ def install_framework(xt_dir: Path, label: str | None, repo: object = None) -> s
         "xt_ops_setup.py",
         "xt_release_ops.py",
         "xt_release_ci.py",
+        "xt_release_read.py",
         "xt_merge_intent.py",
         "xt_deploy.py",
         "xt_distribution.py",
@@ -1511,6 +1512,25 @@ def git_hooks_plan(target: Path, no_harness: bool, no_git_hooks: bool) -> dict[s
     return {"action": "install", "dir": where, "in_tree": in_tree, "hooks": rows}
 
 
+def drop_absolute_git_hooks(target: Path) -> None:
+    """`--no-git-hooks` không ghi lại `git_hooks`: bỏ đường tuyệt đối mà bản cài cũ để trong manifest được commit (lộ
+    đường máy), giữ đường tương đối (AUD-HAR-326)."""
+    listed = load_manifest_doc(target).get("git_hooks")
+    if not isinstance(listed, list):
+        return
+    keep = [p for p in listed if isinstance(p, str) and not (Path(p).is_absolute() or PureWindowsPath(p).is_absolute())]
+    if keep != listed:
+        record_manifest_paths(target, "git_hooks", keep)
+
+
+def git_hooks_step(target: Path, no_harness: bool, no_git_hooks: bool) -> None:
+    """Cài git hook trừ khi `--no-harness`; `--no-git-hooks` thì chỉ dọn đường máy trong manifest."""
+    if no_git_hooks:
+        drop_absolute_git_hooks(target)
+    elif not no_harness:
+        install_git_hooks(target)
+
+
 def install_git_hooks(target: Path) -> None:
     """Sàn chung không phụ thuộc hook của công cụ (ADR-0064 lát C): `pre-commit` (cổng commit), `commit-msg` (subject,
     ghi công AI), `pre-push` (nhánh chính, force). Hook đã có mà không mang dấu khung (của dự án, husky, pre-commit…)
@@ -1584,6 +1604,12 @@ def gemini_merged(dst: Path, src: Path) -> dict[str, Any] | None:
         return None
     keep = [e for e in entries if GEMINI_HOOK_NAME not in json.dumps(e)] if entries else []
     data["hooks"] = {**(hooks or {}), "BeforeTool": keep + ours}
+    # AUD-DOC-230: Gemini CLI chỉ nạp AGENTS.md khi khai `context.fileName`; dự án đã khai (kể cả khoá cũ
+    # `contextFileName`) hay `context` dạng lạ thì giữ nguyên.
+    context = data.get("context")
+    if "contextFileName" not in data and isinstance(context, (dict, type(None))):
+        data["context"] = {"fileName": json.loads(src.read_text(encoding="utf-8"))["context"]["fileName"]}
+        data["context"].update(context or {})
     return data
 
 
@@ -2534,7 +2560,7 @@ def yaml_gap(own: str) -> int:
 
 # Dòng mở block scalar sau khi đã bỏ chú thích (`_yaml_code`): `k: |-`, `- >`, `k: &a !!str |+` (anchor/tag trước chỉ
 # báo — AUD-HAR-313); `-` chỉ là chỉ báo sequence khi đứng đầu dòng (`cmd: x - |` là plain scalar — AUD-HAR-312).
-YAML_BLOCK_RE = re.compile(r"(?:^[ \t]*-|:)(?:[ \t]+[&!]\S*)*[ \t]+([|>][-+0-9]*)[ \t]*$")
+YAML_BLOCK_RE = re.compile(r"(?:^[ \t]*(?:-[ \t]+)*-|:)(?:[ \t]+[&!]\S*)*[ \t]+([|>][-+0-9]*)[ \t]*$")
 
 
 def _yaml_code(line: str) -> str:
@@ -2553,7 +2579,8 @@ def _block_header(lines: list[str]) -> str | None:
             if found:
                 return found[1]
             depth = indent
-    return None
+    found = YAML_BLOCK_RE.search(_yaml_code(lines[-1]))  # block scalar rỗng mở ở chính dòng cuối (AUD-HAR-314)
+    return found[1] if found else None
 
 
 def yaml_block(own: str, lines: list[str], label: str) -> str:
@@ -3200,8 +3227,7 @@ def install(
     version = install_framework(xt_dir, label, source.get("repo"))
     if not no_harness:
         install_harness(target, force_harness)
-        if not no_git_hooks:
-            install_git_hooks(target)
+    git_hooks_step(target, no_harness, no_git_hooks)
     install_adapters(target, adapters or [])
     install_codex_harness(target, adapters or [], mirrors)
     install_root_templates(target, version, inferred, selected)

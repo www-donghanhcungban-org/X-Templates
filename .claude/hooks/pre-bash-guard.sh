@@ -171,11 +171,11 @@ if [ "$XG_COMMIT" = "true" ] && { [ "$XG_NO_VERIFY" != "true" ] || [ "${XT_GUARD
   # checkout chính thành repo khác và bỏ cổng.
   xroot="$(phys "$XT_ROOT")" || {
     xroot="$XT_ROOT"
-    echo "⚠️ Không chuẩn hoá được đường dẫn gốc dự án ($XT_ROOT) — có thể nhận nhầm repo nhận commit, cổng commit KHÔNG chạy nếu nhầm; chạy cổng (dev-task.sh gate) trước khi đẩy." >&2
+    warn "⚠️ Không chuẩn hoá được đường dẫn gốc dự án ($XT_ROOT) — có thể nhận nhầm repo nhận commit, cổng commit KHÔNG chạy nếu nhầm; chạy cổng (dev-task.sh gate) trước khi đẩy."
   }
   if [ -n "$top" ]; then
     ptop="$(phys "$top")" && top="$ptop" ||
-      echo "⚠️ Không chuẩn hoá được đường dẫn repo nhận commit ($top, git in ra) — nếu đây là dự án thì cổng commit KHÔNG chạy cho commit này; chạy cổng (dev-task.sh gate) trước khi đẩy." >&2
+      warn "⚠️ Không chuẩn hoá được đường dẫn repo nhận commit ($top, git in ra) — nếu đây là dự án thì cổng commit KHÔNG chạy cho commit này; chạy cổng (dev-task.sh gate) trước khi đẩy."
   fi
   # Worktree của CHÍNH repo (`.claude/worktrees/<tên>` dưới gốc, hay ngoài gốc; cả checkout chính khi phiên mở trong
   # worktree) là mã của dự án, không phải repo khác → cổng chạy trên CHÍNH worktree: tệp đổi, xt.yaml, `commit_gate`,
@@ -194,7 +194,7 @@ if [ "$XG_COMMIT" = "true" ] && { [ "$XG_NO_VERIFY" != "true" ] || [ "${XT_GUARD
     # Không xác định được mà trông như worktree (`.git` là TỆP): luật cũ (không chạy cổng) — nói ra, không lặng lẽ bỏ
     # cổng; không chặn (fail-open về luồng, ADR-0002).
     if [ "$wrc" = 2 ] && [ -f "$top/.git" ]; then
-      echo "⚠️ Không xác định được $top có phải worktree của chính dự án không (git không trả lời) — cổng commit KHÔNG chạy cho commit này; chạy cổng (dev-task.sh gate) ở đó trước khi đẩy." >&2
+      warn "⚠️ Không xác định được $top có phải worktree của chính dự án không (git không trả lời) — cổng commit KHÔNG chạy cho commit này; chạy cổng (dev-task.sh gate) ở đó trước khi đẩy."
     fi
     case "$top/" in
     "$xroot"/*)
@@ -280,4 +280,5 @@ fi
 [ "$decision" = "ask" ] && pretool_decision ask "$XG_REASON"
 # allow chỉ do guard.py trả cho `gh pr merge` đứng một mình đã qua `xt.py merge-check` (ADR-0013).
 [ "$decision" = "allow" ] && pretool_decision allow "$XG_REASON"
+[ -n "$XG_WARN" ] && context_output PreToolUse "$XG_WARN"
 exit 0

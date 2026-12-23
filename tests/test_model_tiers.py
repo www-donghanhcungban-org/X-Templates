@@ -5,12 +5,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import sys
 import tomllib
 import unittest
 from copy import deepcopy
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -240,8 +242,23 @@ class ModelTiersTest(unittest.TestCase):
         return reviewer_ceiling_error(ns, xt.MODEL_TABLE, xt.model_family)
 
     def test_within_ceiling_is_accepted(self):
-        for effort in (None, "low", "medium", "high", "xhigh"):  # ADR-0132: trần là xhigh
-            self.assertIsNone(self.err(reviewer_effort=effort), effort)
+        with mock.patch.dict(os.environ, {"CLAUDE_CODE_EFFORT_LEVEL": ""}):
+            for effort in (None, "low", "medium", "high", "xhigh"):  # ADR-0132: trần là xhigh
+                self.assertIsNone(self.err(reviewer_effort=effort), effort)
+
+    def test_undeclared_effort_reads_the_env_override(self):
+        """AUD-HAR-616: `CLAUDE_CODE_EFFORT_LEVEL` đè frontmatter mọi vai — không khai effort thì xét biến này."""
+        for value in ("max", " MAX "):
+            with self.subTest(value=value), mock.patch.dict(os.environ, {"CLAUDE_CODE_EFFORT_LEVEL": value}):
+                for effort in (None, ""):
+                    msg = self.err(reviewer_effort=effort) or ""
+                    self.assertIn("vượt trần", msg)
+                    self.assertIn("CLAUDE_CODE_EFFORT_LEVEL", msg)
+                self.assertIsNone(self.err(reviewer_effort="high"))  # đã khai thì xét giá trị khai (ADR-0110)
+                self.assertIsNone(self.err(reviewer_effort=None, clean=False))
+        for value in ("xhigh", "high", "lạ"):
+            with self.subTest(value=value), mock.patch.dict(os.environ, {"CLAUDE_CODE_EFFORT_LEVEL": value}):
+                self.assertIsNone(self.err(reviewer_effort=None))
 
     def test_effort_above_xhigh_is_refused(self):
         self.assertIn("vượt trần", self.err(reviewer_effort="max") or "")

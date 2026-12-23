@@ -542,7 +542,8 @@ class InScopeTest(unittest.TestCase):
             ("src/[id]/page.tsx", "src/[id]", True),
             ("src/[id]/page.tsx", "src/[id]/", True),
             ("src/x/page.tsx", "src/[id]", False),
-            ("src/i/page.tsx", "src/[id]", True),  # glob vẫn có nghĩa khi tên không trùng chữ
+            ("src/i/page.tsx", "src/[id]", False),  # AUD-HAR-690: đoạn route là tên thư mục, không phải glob
+            ("src/i/page.tsx", "src/[i]", True),  # lớp ký tự thật vẫn là glob
             ("src/x/y.txt", "src/**/*.py", False),
             ("src/y.py", "src/**/*.py", True),
             ("src/a/b/c.py", "src/**/*.py", True),
@@ -913,6 +914,44 @@ class MergedPrScopeTest(ps.Repo):
         self.assertEqual(code, 0)
         self.assertNotIn("pr_scope", ev)
         self.assertTrue(self.ticked())
+
+
+class ForeignFragmentsTest(FragmentTest):
+    """AUD-HAR-690: `changelog.d/` của scriv/towncrier không phải mảnh của khung."""
+
+    def test_foreign_tool_fragments_are_skipped(self) -> None:
+        self.frag("20260101_x.md", "<!--\nmẫu scriv\n-->\n")
+        self.assertEqual(self.check()[0], 1)  # đối chứng: không khai công cụ khác → vẫn kiểm
+        for name, body in (
+            ("pyproject.toml", "[tool.scriv]\nformat = 'md'\n"),
+            ("pyproject.toml", "[[tool.towncrier.type]]\n"),
+            ("towncrier.toml", ""),
+            ("scriv.ini", ""),
+        ):
+            with self.subTest(name=name, body=body):
+                (self.dir / name).write_text(body, encoding="utf-8")
+                code, out = self.check()
+                self.assertEqual(code, 0, out)
+                self.assertIn("bỏ qua", out)
+                (self.dir / name).unlink()
+        (self.dir / "pyproject.toml").write_text("[tool.ruff]\n", encoding="utf-8")
+        self.assertEqual(self.check()[0], 1)
+
+
+class LiteralBracketScopeTest(unittest.TestCase):
+    """AUD-HAR-690: đoạn `[tên]`/`[...tên]` (route Next.js) là tên thư mục, không phải lớp ký tự glob."""
+
+    def test_bracket_segment_is_literal(self) -> None:
+        self.assertEqual(xt.ROUTE_SEG_RE.pattern, PAR.ROUTE_SEG_RE.pattern)
+        for scope, other in (("app/[id]", "app/i/x.ts"), ("app/[...slug]", "app/s/x.ts")):
+            with self.subTest(scope):
+                self.assertFalse(xt._path_overlap(scope, other))
+                self.assertFalse(PAR.in_scope(other, scope))
+                self.assertTrue(PAR.in_scope(f"{scope}/page.tsx", scope))
+                self.assertTrue(xt._path_overlap(scope, f"{scope}/page.tsx"))
+        self.assertTrue(xt._path_overlap("app/[[...slug]]", "app/*/x.ts"))
+        self.assertTrue(PAR.in_scope("src/7a.py", "src/[0-9]*"))  # lớp ký tự thật vẫn là glob
+        self.assertTrue(xt._path_overlap("src/[a-c].py", "src/b.py"))
 
 
 if __name__ == "__main__":

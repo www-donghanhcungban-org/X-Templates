@@ -1202,12 +1202,14 @@ class GoMirrorCredentialTest(TmpRepoCase):
         )
         askpass.chmod(0o755)
         self.cfg.write_text("[user]\n\tname = x\n", encoding="utf-8")
-        with unittest.mock.patch.dict(os.environ, {"GIT_ASKPASS": str(askpass), "GIT_SSL_CAINFO": "/ca.pem"}):
-            env = xt._go_git_env()
-            self.assertNotIn("GIT_ASKPASS", env.keys())  # khi đỏ chỉ in tên biến, không in giá trị môi trường
-            self.assertEqual(env["GIT_SSL_CAINFO"], "/ca.pem")
-            with self.assertRaises(ValueError):
-                self.clone()
+        for name in ("GIT_ASKPASS", "SSH_ASKPASS"):  # AUD-SEC-564: thiếu GIT_ASKPASS thì git lùi về SSH_ASKPASS
+            keys = {name: str(askpass), "GIT_SSL_CAINFO": "/ca.pem"}
+            with self.subTest(name), unittest.mock.patch.dict(os.environ, keys):
+                env = xt._go_git_env()
+                self.assertNotIn(name, env.keys())  # khi đỏ chỉ in tên biến, không in giá trị môi trường
+                self.assertEqual(env["GIT_SSL_CAINFO"], "/ca.pem")
+                with self.assertRaises(ValueError):
+                    self.clone()
         self.assertFalse(self.log.exists())
 
     def test_helper_key_with_equals_skipped(self):
@@ -1395,6 +1397,38 @@ class GoInvisibleSignerTest(unittest.TestCase):
         self.put(text)
         got = xt._release_promotion(self.base, [], [], SUBJECT)
         self.assertEqual(got["state"], "pending_human", got)
+
+
+class SignLedgerReadTest(SignoffRepo):
+    """AUD-HAR-375/341: sổ máy không đọc được thì từ chối; tệp đã ký thì thông báo nêu lối ra."""
+
+    @unittest.skipIf(not hasattr(os, "geteuid") or os.geteuid() == 0, "cần quyền POSIX, không chạy root")
+    def test_unreadable_ledger_is_not_absent(self):
+        folder = self.state.parent
+        self.assertEqual(xt.worktree_state_files(self.proj), [folder.resolve() / "state.json"])
+        folder.chmod(0o000)
+        self.addCleanup(folder.chmod, 0o755)
+        self.assertIsNone(xt.worktree_state_files(self.proj))
+        with self.assertRaises(xt.ReleaseSignError) as ctx:
+            xt._sign_state_files(self.proj)
+        self.assertIn("không đọc được sổ", str(ctx.exception))
+
+    def test_ledger_path_under_a_file_is_absent(self):
+        self.state.unlink()
+        self.state.parent.rmdir()
+        self.state.parent.write_text("tệp, không phải thư mục", encoding="utf-8")
+        self.assertEqual(xt.worktree_state_files(self.proj), [])
+
+    def test_already_signed_messages_name_both_ways_out(self):
+        signed = GO_DOC.replace("| Chủ repo | | GO / NO-GO | |", "| Chủ repo | An | GO | 2026-11-08 |")
+        self.doc.write_text(signed, encoding="utf-8")
+        with self.assertRaises(xt.ReleaseSignError) as ctx:
+            xt.release_sign(self.proj, "", "n", rc())
+        stale = xt._subject_problem("d.md", signed, {**SUBJECT, "content": "d" * 64})
+        for message in (str(ctx.exception), stale):
+            with self.subTest(message=message[:40]):
+                self.assertIn("ký lại trong cùng tệp", message)
+                self.assertIn("dời tệp cũ khỏi", message)
 
 
 if __name__ == "__main__":

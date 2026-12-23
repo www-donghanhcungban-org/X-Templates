@@ -95,9 +95,10 @@ def build(core: ModuleType, payload: Doc, at: str) -> Doc:
     }
 
 
-def record(core: ModuleType, base: Path, payload_text: str) -> None:
+def record(core: ModuleType, base: Path, payload_text: str, seen: dict[str, int] | None = None) -> None:
     """Ghi một dòng; payload rỗng, không phải object JSON, lỗi I/O hay lỗi mã hoá → bỏ qua (hook luôn exit 0, không in
-    gì). Ghi `ensure_ascii` để surrogate lẻ trong payload vẫn thành dòng UTF-8 hợp lệ."""
+    gì). Ghi `ensure_ascii` để surrogate lẻ trong payload vẫn thành dòng UTF-8 hợp lệ. `seen`: số dòng mà hook đã ghi
+    trong lượt theo digest — dòng trùng mang `dup` và trừ một (AUD-HAR-729)."""
     if not payload_text.strip():
         return
     try:
@@ -108,8 +109,11 @@ def record(core: ModuleType, base: Path, payload_text: str) -> None:
         return
     try:
         (base / ".autopilot").mkdir(exist_ok=True)
-        line = json.dumps(build(core, payload, core.now_iso()), ensure_ascii=True, sort_keys=True)
-        core._append_line(base, FILE, line)
+        row = build(core, payload, core.now_iso())
+        if seen and seen.get(row["digest"], 0) > 0:
+            seen[row["digest"]] -= 1
+            row["dup"] = True
+        core._append_line(base, FILE, json.dumps(row, ensure_ascii=True, sort_keys=True))
     except (OSError, ValueError):  # ValueError: UnicodeEncodeError khi lớp ghi gặp ký tự không mã hoá được
         return
 
@@ -133,8 +137,9 @@ def read(base: Path) -> list[Doc]:
 
 def summary(base: Path, session: str = "") -> Doc:
     """Tổng của sổ, số của phiên (`session`, mặc định phiên của dòng cuối) — chặn trên của chuỗi liên tiếp — và số theo
-    nhãn. Không có `remaining`: ngưỡng thật đếm cả lần cho qua mà sổ không thấy."""
-    rows = read(base)
+    nhãn. Không có `remaining`: ngưỡng thật đếm cả lần cho qua mà sổ không thấy. Dòng `dup` (stream ghi lại lần hook đã
+    ghi) không đếm."""
+    rows = [r for r in read(base) if not r.get("dup")]
     cur = session or (str(rows[-1].get("session") or "") if rows else "")
     labels: dict[str, int] = {}
     for row in rows:
@@ -233,14 +238,15 @@ def run_turn(core: ModuleType, cmd: list[str], base: Path, timeout: float | None
     gọi biết lượt đã chạy (stub khi thiếu module trả None → nơi gọi tự chạy agent; AUD-HAR-733). Quá giờ: phần đầu ra đã
     nhận vẫn được xử lý rồi ném lại `TimeoutExpired` cho nơi gọi (AUD-HAR-732) — sự kiện `result` thường chưa tới nên
     thường không còn gì; từ chối giữa lượt do hook `PermissionDenied` ghi."""
+    since = core.now_iso()
     try:
         proc = subprocess.run(
             cmd, cwd=base, timeout=timeout, check=False, stdout=subprocess.PIPE, text=True, errors="replace"
         )
     except subprocess.TimeoutExpired as exc:
-        _finish(core, base, _partial(exc.stdout))
+        _finish(core, base, _partial(exc.stdout), since)
         raise
-    _finish(core, base, proc.stdout)
+    _finish(core, base, proc.stdout, since)
     return True
 
 
@@ -251,9 +257,21 @@ def _partial(raw: object) -> str:
     return raw if isinstance(raw, str) else ""
 
 
-def _finish(core: ModuleType, base: Path, out: str) -> None:
+def _hook_rows(base: Path, since: str) -> dict[str, int]:
+    """Số dòng theo digest mà hook `PermissionDenied` ghi từ lúc lượt bắt đầu (phiên khác nhãn của lần chạy)."""
+    seen: dict[str, int] = {}
+    for row in read(base):
+        if str(row.get("at") or "") >= since and row.get("session") != _run_tag():
+            key = str(row.get("digest") or "")
+            seen[key] = seen.get(key, 0) + 1
+    return seen
+
+
+def _finish(core: ModuleType, base: Path, out: str, since: str) -> None:
     """In lời kết (nếu có) và ghi mỗi từ chối của đầu ra stream-json vào sổ dưới nhãn của lần chạy."""
     if text := stream_result(out):
         print(text, flush=True)
+    seen = _hook_rows(base, since)
     for d in stream_denials(out):
-        record(core, base, json.dumps({**d, "reason": "permission_denials (loop run)", "session_id": _run_tag()}))
+        payload = {**d, "reason": "permission_denials (loop run)", "session_id": _run_tag()}
+        record(core, base, json.dumps(payload), seen)

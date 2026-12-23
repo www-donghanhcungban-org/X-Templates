@@ -308,7 +308,7 @@ Phép so phạm vi ≤ 500 ms với diff 500 file. Không phụ thuộc mới. M
 
 Giới hạn đã biết của guard (T-5247, T-5250): trong **một** lệnh, ghi `.autopilot/` vẫn lọt khi lệnh đó (a) tạo worktree
 qua alias git hoặc `$'add'` (AUD-HAR-670), (b) dời hoặc chép worktree bằng `mv`, `cp -r` (AUD-HAR-671), (c) tạo symlink
-(AUD-HAR-665). Vì vậy không tin riêng bằng chứng trong worktree: trước khi tick, phiên điều phối chạy lại Gate **và** so
+(AUD-HAR-671). Vì vậy không tin riêng bằng chứng trong worktree: trước khi tick, phiên điều phối chạy lại Gate **và** so
 lại phạm vi file trên nhánh chính (S-420). Bằng chứng giả vẫn có thể đóng `sau:` trong chính worktree đó; PR vẫn qua CI
 cùng review.
 

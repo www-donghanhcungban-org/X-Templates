@@ -3199,6 +3199,16 @@ class VersionAndMainTest(TmpDirCase):
         self.assertEqual(cm.exception.code, 2)
 
 
+class ChecksParserReuseTest(unittest.TestCase):
+    """AUD-PERF-033: `checks` dựng parser một lần cho mọi mục, không mỗi mục một lần."""
+
+    def test_checks_builds_parser_once(self) -> None:
+        with unittest.mock.patch.object(xt, "build_parser", wraps=xt.build_parser) as built:
+            with unittest.mock.patch.object(xt, "CHECKS_ITEMS", ("changelog-check", "license-check", "ci-check")):
+                run_main("checks")
+        self.assertLessEqual(built.call_count, 2)
+
+
 if __name__ == "__main__":
     unittest.main()
 

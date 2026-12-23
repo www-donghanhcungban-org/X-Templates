@@ -20,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -58,7 +59,12 @@ def run_hook(
 def decision(out: str) -> str | None:
     if not out.strip():
         return None
-    return json.loads(out)["hookSpecificOutput"]["permissionDecision"]
+    return json.loads(out)["hookSpecificOutput"].get("permissionDecision")
+
+
+def context(out: str) -> str:
+    """`additionalContext` của hook (rỗng khi hook không in gì)."""
+    return json.loads(out)["hookSpecificOutput"].get("additionalContext", "") if out.strip() else ""
 
 
 def _guard():
@@ -690,6 +696,7 @@ class CommitGateWorktreeConfigTest(CommitGateWorktreeBase):
                 code, out, err = run_hook("pre-bash-guard.sh", payload, self.proj, extra_env=env)
                 self.assertEqual((code, decision(out)), (0, want), err)
                 self.assertIn(f"Không xác định được {self.inner} có phải worktree", err)
+                self.assertIn(f"Không xác định được {self.inner} có phải worktree", context(out))
                 self.assertIn("cổng commit KHÔNG chạy cho commit này", err)
                 self.assertFalse((self.inner / "gate-ran").exists(), err)
         # repo lồng thật (`.git` là thư mục) mà git không trả lời: không cảnh báo nhầm "trông như worktree"
@@ -907,10 +914,13 @@ class CommitGatePathSpellingTest(CommitGateWorktreeBase):
                 self.assertIn("Không chuẩn hoá được đường dẫn repo nhận commit", err)
                 self.assertIn("cổng commit KHÔNG chạy", err)
                 self.assertFalse((self.proj / "gate-ran").exists(), err)
+                # AUD-HAR-623: stderr của exit 0 không vào ngữ cảnh agent → cảnh báo phải có trong JSON của hook
+                self.assertIn("Không chuẩn hoá được đường dẫn repo nhận commit", context(out))
         # gốc dự án (CLAUDE_PROJECT_DIR) không vào được: cũng nói ra
         code, out, err = self.run_spelled("same", "git commit -m x", self.proj, root=f"C:/nonexistent{self.proj}")
         self.assertEqual(code, 0, err)
         self.assertIn("Không chuẩn hoá được đường dẫn gốc dự án", err)
+        self.assertIn("Không chuẩn hoá được đường dẫn gốc dự án", context(out))
 
 
 @unittest.skipIf(shutil.which("bash") is None, "cần bash")
@@ -9282,6 +9292,25 @@ class EvidenceHooksStopInstallTest(EvidenceHooksBase):
             self.assertEqual(self.stop_with(env, path, self.EXIT_OK), "block", path)
         self.assertFalse(list(base.glob("*.json")))
 
+    def test_subagent_stop_fallback_does_not_hang_on_fifo_transcript(self):
+        """AUD-HAR-749: báo cáo rỗng → đọc dự phòng transcript; FIFO không bên ghi không được treo hook."""
+        env, base = self.handback_env()
+        fifo = base.parent / "fifo.jsonl"
+        os.mkfifo(fifo)
+        hung = []
+
+        def release() -> None:  # mở được bên ghi = có hook đang treo ở `open` bên đọc; đóng ngay để nó đọc EOF
+            with contextlib.suppress(OSError):
+                os.close(os.open(fifo, os.O_WRONLY | os.O_NONBLOCK))
+                hung.append(fifo)
+
+        watchdog = threading.Timer(15, release)
+        watchdog.start()
+        self.addCleanup(watchdog.cancel)
+        for path in (fifo, base.parent, base.parent / "khong-co.jsonl", os.devnull):
+            self.assertIsNone(self.stop_with(env, path, ""), path)
+            self.assertEqual(hung, [], path)
+
     def test_subagent_handback_concurrent_resume_keeps_agents_apart(self):
         """Đồng thời: agent resume (bản cũ có exit 0, bỏ → chặn) không làm hỏng agent chạy mới song song (bản thiếu exit
         code, giữ → chặn); mọi agent đều phải chặn, crash cho ra kết quả khác."""
@@ -9861,24 +9890,36 @@ class GuardOutsideDirTest(unittest.TestCase):
 
     def home_parent(self) -> Path:
         """Thư mục ghi được, ngoài thư mục tạm của guard và ngoài cây nguồn: `~/.cache`, `~`, rồi thư mục cha của repo. Không
-        có → bỏ qua kèm lý do (ngoại lệ môi trường: CI và máy dev bình thường luôn có `~/.cache`/`~` ngoài thư mục tạm)."""
+        có → máy dev bỏ qua kèm lý do, CI thì đỏ (AUD-TEST-018: runner đổi HOME/TMPDIR không được làm mất lặng lẽ)."""
         tops = (*self.g.TEMP_DIRS, tempfile.gettempdir(), os.environ.get("TMPDIR", "/tmp"))
         avoid = [Path(os.path.realpath(d)) for d in (*tops, ROOT, self.root)]
         for c in (Path.home() / ".cache", Path.home(), ROOT.parent):
             r = Path(os.path.realpath(c))
             if r.is_dir() and os.access(r, os.W_OK) and not any(r == a or a in r.parents for a in avoid):
                 return r
-        raise unittest.SkipTest(
-            f"mọi chỗ đặt HOME giả đều dưới thư mục tạm hoặc cây nguồn ({avoid}) — guard miễn thư mục tạm"
-        )
+        why = f"mọi chỗ đặt HOME giả đều dưới thư mục tạm hoặc cây nguồn ({avoid}) — guard miễn thư mục tạm"
+        if os.environ.get("CI"):
+            self.fail(why)
+        raise unittest.SkipTest(why)
 
     def test_home_parent_outside_temp_or_skips(self):
         parent = self.home_parent()
         temps = [Path(os.path.realpath(d)) for d in (*self.g.TEMP_DIRS, tempfile.gettempdir())]
         self.assertFalse(any(parent == t or t in parent.parents for t in temps), parent)
         self.assertNotIn(ROOT, [parent, *parent.parents])
-        with mock.patch.object(self.g, "TEMP_DIRS", ("/",)), self.assertRaises(unittest.SkipTest):
-            self.home_parent()  # mọi lựa chọn dưới "thư mục tạm" → skip có lý do, không đỏ giả
+        with mock.patch.object(self.g, "TEMP_DIRS", ("/",)):
+            with mock.patch.dict(os.environ, {"CI": ""}), self.assertRaises(unittest.SkipTest):
+                self.home_parent()  # mọi lựa chọn dưới "thư mục tạm" → skip có lý do, không đỏ giả
+            # AUD-TEST-018: ở CI không được bỏ qua lặng lẽ (mất phủ `rm -rf ~/.claude` mà CI vẫn xanh)
+            with mock.patch.dict(os.environ, {"CI": "true"}):
+                try:
+                    self.home_parent()
+                except unittest.SkipTest:
+                    self.fail("CI không được bỏ qua test chặn xoá ~/.claude")
+                except AssertionError as exc:
+                    self.assertIn("thư mục tạm", str(exc))
+                else:
+                    self.fail("phải đỏ khi mọi chỗ đặt HOME giả nằm dưới thư mục tạm")
 
     def test_gate_names_by_dir_tail(self):
         names = self.g._gate_names("/x/.claude")
