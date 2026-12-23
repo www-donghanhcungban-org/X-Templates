@@ -179,13 +179,14 @@ class SetupEvidenceEdges(GithubFixture, TmpRepoCase):
         self.assertEqual({i["id"]: i["status"] for i in json.loads(text)["items"]}["repo-about"], setup.OK)
 
     def test_core_protocol_covers_every_referenced_attribute_on_xt(self):
-        """AUD-ARCH-015: xt_ops_setup, xt_release_ops, xt_deploy dùng Core(Protocol) thay vì ModuleType; mọi thuộc tính
-        truy cập qua core trong AST đều khai trên Protocol và có thật trên module xt."""
+        """AUD-ARCH-015: xt_ops_setup, xt_release_ops, xt_deploy, xt_blueprint dùng Core(Protocol) thay vì ModuleType;
+        mọi thuộc tính truy cập qua core trong AST đều khai trên Protocol và có thật trên module xt."""
         import ast
+        import xt_blueprint
         import xt_deploy
         import xt_release_ops
 
-        for mod in (setup, xt_release_ops, xt_deploy):
+        for mod in (setup, xt_release_ops, xt_deploy, xt_blueprint):
             declared = {k for cls in mod.Core.__mro__ for k in getattr(cls, "__annotations__", {})}
             tree = ast.parse(Path(mod.__file__).read_text(encoding="utf-8"))
             used = {

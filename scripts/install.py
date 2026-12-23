@@ -1034,6 +1034,7 @@ def install_framework(xt_dir: Path, label: str | None, repo: object = None) -> s
         "xt_rethink.py",
         "xt_tiers.py",
         "xt_registry_usage.py",
+        "xt_blueprint.py",
         "xt_slice.py",
         "xt_worker.py",
         "xt_compact.py",
