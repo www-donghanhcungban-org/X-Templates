@@ -3353,3 +3353,10 @@
 - Chọn: Một bảng runtime-versions.json; Node 24 vẫn khuyến nghị vì hai gói mẫu ghim nó và còn hỗ trợ tới 2028-04-30
 - Lý do (tiêu chí chất lượng cuối): Số rải rác làm .NET 8 còn trong mục MUST sau ngày hết hỗ trợ. Đổi gói mẫu là việc riêng, cần chạy lại nghiệm thu gói
 - Đường lùi: Revert commit T-5804; ID BASE-DEP-003 không đổi
+
+### D-942 · 2026-12-23T06:12:09+00:00 · 50 task còn mở ở các PLAN cũ xử lý thế nào
+
+- Phương án: (1) Một sổ có máy kiểm: làm 11, hoãn 26 có người chặn và ngày xét lại, bỏ 13 kèm lý do; hàng bỏ ở lại làm dấu vết · (2) Đóng hết task cũ, mở lại khi cần · (3) Để nguyên trong từng PLAN
+- Chọn: Một sổ có máy kiểm: làm 11, hoãn 26 có người chặn và ngày xét lại, bỏ 13 kèm lý do; hàng bỏ ở lại làm dấu vết
+- Lý do (tiêu chí chất lượng cuối): Task mở rải ở nhiều PLAN nên không ai thấy tuổi và người chặn. T-5058 tới T-5060 và T-3853 còn việc thật nên không bỏ
+- Đường lùi: Đổi dấu task về mở và gỡ sổ; PLAN trong kho chuyển lại bằng git mv

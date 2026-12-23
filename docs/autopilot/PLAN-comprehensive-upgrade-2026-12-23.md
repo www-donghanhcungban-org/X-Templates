@@ -38,7 +38,7 @@
 
 ### Đợt 0 — Dọn mặt bằng và hỏi đúng câu
 
-- [ ] `T-5796` Đối soát 50 task mở ở 20 PLAN thành ba nhóm: làm, hoãn có hạn, bỏ kèm lý do. Chuyển PLAN hết việc sang `docs/archive/autopilot/`. Thêm lệnh chỉ đọc liệt kê task mở của mọi PLAN kèm tuổi và người chặn (R-81) (cỡ M; files: docs/autopilot/, docs/archive/autopilot/, scripts/xt_plan_open.py, tests/test_plan_open.py) — Gate: `python3 -m unittest tests.test_plan_open`
+- [x] `T-5796` Đối soát 50 task mở ở 20 PLAN thành ba nhóm: làm, hoãn có hạn, bỏ kèm lý do. Chuyển PLAN hết việc sang `docs/archive/autopilot/`. Thêm lệnh chỉ đọc liệt kê task mở của mọi PLAN kèm tuổi và người chặn (R-81) (cỡ M; files: docs/autopilot/, docs/archive/autopilot/, scripts/xt_plan_open.py, tests/test_plan_open.py) — Gate: `python3 -m unittest tests.test_plan_open`
 - [x] `T-5797` Sổ đăng ký nói thật về mức dùng: thêm cột có blueprint hay chỉ dùng harness, số bản và số ngày tụt, tỷ lệ MUST đạt có lệnh kiểm; điền `type` cho 13 repo đọc được từ mã (phần `type`, `risk` và lý do còn lại ở mục Việc cần chủ). `--strict` chỉ đỏ khi quá ngưỡng khai. Thay phần registry của T-5018 (R-70, R-71) (cỡ M; files: docs/ops/registry.json, docs/ops/TARGETS.md, scripts/xt_registry_usage.py, tests/test_registry.py) — Gate: `python3 -m unittest tests.test_registry`
 
 ### Đợt 1 — Hạn, phát hành và luật (xong trước 2027-01-14)
