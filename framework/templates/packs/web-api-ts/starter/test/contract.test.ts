@@ -15,7 +15,16 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type Db, withTenant } from "../src/db.ts";
 import { noteLockId } from "../src/server.ts";
 import { conforms, current, type Doc, load, resolve, type Schema, schemaFor } from "./contract-schema.ts";
-import { call, dropDatabase, freshDatabase, loginAs, loginBurst, seedTenant, serve } from "./helpers.ts";
+import {
+  call,
+  dropDatabase,
+  type Fresh,
+  freshDatabase,
+  loginAs,
+  loginBurst,
+  seedTenant,
+  serve,
+} from "./helpers.ts";
 
 const baseline = load("baseline.json");
 
@@ -98,23 +107,24 @@ describe("contract tĩnh", () => {
 });
 
 describe("contract khi chạy", () => {
+  let fresh: Fresh;
   let db: Db;
-  let name: string;
+  let owner: Db;
   let base: string;
   let close: () => Promise<void>;
 
   beforeAll(async () => {
-    ({ db, name } = await freshDatabase());
+    ({ db, owner } = fresh = await freshDatabase());
     ({ base, close } = await serve(db));
   });
 
   afterAll(async () => {
     await close();
-    await dropDatabase(db, name);
+    await dropDatabase(fresh);
   });
 
   it("mọi phản hồi khớp schema đã khai", async () => {
-    const t = await seedTenant(db, "c");
+    const t = await seedTenant(owner, "c");
     const checks: [string, string, string, unknown?][] = [
       ["/healthz", "get", "/healthz"],
       ["/readyz", "get", "/readyz"],
@@ -146,6 +156,14 @@ describe("contract khi chạy", () => {
     problems.push(
       ...conforms(schemaFor("/v1/notes/{id}", "get", missing.status), missing.json, "get note 404"),
     );
+    for (const [who, status] of [
+      [token, 200],
+      [undefined, 401],
+    ] as const) {
+      const left = await call(base, "POST", "/v1/logout", undefined, who);
+      expect(left.status).toBe(status);
+      problems.push(...conforms(schemaFor("/v1/logout", "post", status), left.json, `post logout ${status}`));
+    }
     expect(problems).toEqual([]);
     expect([created.status, bad.status, list.status, one.status, missing.status]).toEqual([
       201, 422, 200, 200, 404,
@@ -153,7 +171,7 @@ describe("contract khi chạy", () => {
   });
 
   it("gửi lại ghi chú: 400, 409 và 422 khớp schema đã khai", async () => {
-    const t = await seedTenant(db, "k");
+    const t = await seedTenant(owner, "k");
     const token = await loginAs(base, t);
     const key = "00000000-0000-4000-8000-00000000c0de";
     const post = async (body: string, id: string) => {
@@ -180,7 +198,7 @@ describe("contract khi chạy", () => {
 
   // Hợp đồng rộng hơn server thì client sinh từ hợp đồng gửi dạng bị 400; hẹp hơn thì server nhận thứ chưa khai.
   it("pattern của Idempotency-Key trong hợp đồng nhận đúng những dạng server nhận", async () => {
-    const t = await seedTenant(db, "p");
+    const t = await seedTenant(owner, "p");
     const token = await loginAs(base, t);
     const header = current.paths["/v1/notes"]?.post?.parameters?.find((p) => p.name === "Idempotency-Key");
     const declared = new RegExp(header?.schema.pattern ?? "(?!)");
@@ -214,7 +232,7 @@ describe("contract khi chạy", () => {
   });
 
   it("đăng nhập quá tải (503 busy) khớp schema đã khai", async () => {
-    const t = await seedTenant(db, "d");
+    const t = await seedTenant(owner, "d");
     const small = await serve(db, { loginConcurrency: 1 });
     try {
       const busy = (await loginBurst(small.base, t, 4)).filter((r) => r.status === 503);

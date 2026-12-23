@@ -8,8 +8,8 @@ import { createDb, type Db, withTenant } from "../src/db.ts";
 import { noteLockId } from "../src/server.ts";
 import {
   call,
-  dbUrl,
   dropDatabase,
+  type Fresh,
   freshDatabase,
   loginAs,
   seedTenant,
@@ -17,20 +17,21 @@ import {
   type Tenant,
 } from "./helpers.ts";
 
+let fresh: Fresh;
 let db: Db;
-let name: string;
+let owner: Db;
 let base: string;
 let close: () => Promise<void>;
 let serial = 0;
 
 beforeAll(async () => {
-  ({ db, name } = await freshDatabase());
+  ({ db, owner } = fresh = await freshDatabase());
   ({ base, close } = await serve(db));
 });
 
 afterAll(async () => {
   await close();
-  await dropDatabase(db, name);
+  await dropDatabase(fresh);
 });
 
 function freshKey(): string {
@@ -59,7 +60,7 @@ async function save(token: string, body: string, key?: string, at = base): Promi
 }
 
 async function account(label: string): Promise<{ t: Tenant; token: string }> {
-  const t = await seedTenant(db, label);
+  const t = await seedTenant(owner, label);
   return { t, token: await loginAs(base, t) };
 }
 
@@ -120,7 +121,7 @@ function pauseAfterLookup(nth: number) {
 describe("gửi lại ghi chú", () => {
   it("gửi lại sau mất phản hồi chỉ tạo một ghi chú đúng phạm vi", async () => {
     const { t, token } = await account("retry");
-    const other = await seedTenant(db, "other");
+    const other = await seedTenant(owner, "other");
     const key = freshKey();
     const first = await save(token, "thử", key);
     expect(first.status).toBe(201);
@@ -132,7 +133,7 @@ describe("gửi lại ghi chú", () => {
     expect(next.status).toBe(201);
     expect(next.json.id).not.toBe(first.json.id);
     const email = "second@example.test";
-    const userId = await createUser(db, t.id, email, t.password);
+    const userId = await createUser(owner, t.id, email, t.password);
     for (const u of [other, { ...t, email, userId }]) {
       const own = await save(await loginAs(base, u), "riêng", key);
       expect(own.status).toBe(201);
@@ -297,8 +298,10 @@ describe("gửi lại ghi chú", () => {
   // SERIALIZABLE có thể trả 40001 thay vì 23505 cho yêu cầu cùng khoá chạy đua: vẫn phải là 409, không phải 500 (AUD-CODE-095).
   for (const level of ["repeatable read", "serializable"]) {
     it(`mức cô lập ${level}: vẫn một ghi chú, không có 500`, async () => {
-      await sql.raw(`ALTER DATABASE ${name} SET default_transaction_isolation TO '${level}'`).execute(db);
-      const strict = createDb(dbUrl(name));
+      await sql
+        .raw(`ALTER DATABASE ${fresh.name} SET default_transaction_isolation TO '${level}'`)
+        .execute(owner);
+      const strict = createDb(fresh.url);
       const served = await serve(strict);
       try {
         const { t, token } = await account("isolation");
@@ -316,7 +319,7 @@ describe("gửi lại ghi chú", () => {
       } finally {
         await served.close();
         await strict.destroy();
-        await sql.raw(`ALTER DATABASE ${name} RESET default_transaction_isolation`).execute(db);
+        await sql.raw(`ALTER DATABASE ${fresh.name} RESET default_transaction_isolation`).execute(owner);
       }
     });
   }
@@ -370,7 +373,7 @@ describe("gửi lại ghi chú", () => {
     const grants = await sql<{ privilege: string; granted: boolean }>`
       SELECT p AS privilege, has_table_privilege('app_rw', 'note_requests', p) AS granted
       FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) AS p`.execute(
-      db,
+      owner,
     );
     expect(Object.fromEntries(grants.rows.map((r) => [r.privilege, r.granted]))).toEqual({
       SELECT: true,
@@ -392,7 +395,7 @@ describe("gửi lại ghi chú", () => {
       FROM pg_constraint c
       JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
       WHERE c.contype = 'f' AND c.conrelid = 'note_requests'::regclass
-      ORDER BY a.attname`.execute(db);
+      ORDER BY a.attname`.execute(owner);
     expect(keys.rows).toEqual([
       { col: "note_id", on_delete: "c", indexed: true, one_per_parent: true },
       { col: "tenant_id", on_delete: "r", indexed: true, one_per_parent: false },

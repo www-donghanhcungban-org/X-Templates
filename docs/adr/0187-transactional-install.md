@@ -1,6 +1,6 @@
 # ADR-0187: Cài theo giao dịch chạy thử trên bản chép, lùi bản bằng hoàn lại commit nâng
 
-- **Trạng thái:** Đề xuất ngày 2026-12-24, chờ phiên chính ghi số quyết định (T-5838; R-73 của
+- **Trạng thái:** Đã chấp nhận ngày 2026-12-24 theo D-953 của phiên chính (T-5838; R-73 của
   [hồ sơ quét](../../research/2026-12-23-deep-scan-v3.49.0.md)).
 - **Thực hiện:** [SPEC-upgrade-by-scale](../specs/SPEC-upgrade-by-scale.md) mục 3, INS-01…INS-05.
 - **Sửa một điểm của:** [ADR-0068](0068-software-factory-direction.md), câu "lùi bản = cài lại bằng bản khung cũ".
