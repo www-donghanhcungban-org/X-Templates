@@ -271,10 +271,10 @@ class McpGuardTest(HookCase):
     def test_missing_library_is_closed(self) -> None:
         (self.proj / ".claude" / "hooks" / "_lib.sh").unlink()
         ((_, command),) = [(0, c) for c in hook_commands("PreToolUse", "mcp__x__run") if "pre-mcp-local-guard" in c]
-        payload = json.dumps({"tool_name": "mcp__x__run", "tool_input": {"command": "ls"}})
+        payload = json.dumps({"tool_name": "mcp__x__run", "tool_input": {"command": "npm test"}})
         got = subprocess.run(["bash", "-c", command], input=payload, capture_output=True, text=True, env=self.env())
-        self.assertEqual(got.returncode, 2)
-        self.assertIn("install.py", got.stderr)
+        self.assertIn('"permissionDecision": "deny"', got.stdout)
+        self.assertIn("install.py", got.stdout)
 
     def test_ordinary_calls_pass(self) -> None:
         for tool, args in (

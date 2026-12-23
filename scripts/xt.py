@@ -2026,7 +2026,8 @@ def guard_blocks(cmds: List[str], base: Path, only: Optional[List[Path]] = None)
     if not paths:
         gone = (base / ".claude" / "settings.json").is_file()
         return ["thiếu .claude/hooks/guard.py — hàng rào bị gỡ; khôi phục bằng install.py" if gone else ""] * len(cmds)
-    strict = os.environ.get("XT_GUARD_POLICY") == "strict"
+    strict = os.environ.get("XT_GUARD_POLICY", "") not in ("", "default")  # gõ sai = strict, như hook (ADR-0185)
+    os.environ.update({"XT_GUARD_POLICY": "strict"} if strict else {})  # guard tự đọc biến này
     whys = [""] * len(cmds)
     for (
         path

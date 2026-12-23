@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # _lib.sh — hàm dùng chung cho hook của khung X-Templates. Nguồn (source) từ hook khác.
-# Mọi hook: fail-open (lỗi của hook không được kẹt phiên), chỉ dùng bash + python3 (jq tùy chọn).
+# Chỉ dùng bash + python3. Hook phụ trợ lỗi thì bỏ qua, không kẹt phiên; hook guard không xét được thì `fence.sh` quyết
+# (chặn trừ lệnh chỉ đọc và lệnh khôi phục, ADR-0185).
 
 XT_ROOT="${CLAUDE_PROJECT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 
@@ -78,6 +79,25 @@ warn() { # $1=nội dung
   echo "$1" >&2
 }
 
+# Biến chính sách gõ sai (`Strict`, `strcit`) từng bị coi như không đặt, tức nghiêng về phía lỏng (R-44). Giá trị lạ → mức
+# chặt nhất của biến đó, và nói ra. `XT_*_GIVEN` giữ giá trị gốc cho hook gọi hook khác, để hook con tự báo.
+# shellcheck disable=SC2034 # XT_*_GIVEN đọc ở pre-mcp-local-guard.sh
+XT_POLICY_GIVEN="${XT_GUARD_POLICY:-}" XT_PHASE_GIVEN="${XT_GUARD_PHASE:-}"
+case "${XT_GUARD_POLICY:-}" in
+"" | default | strict) ;;
+*)
+  export XT_GUARD_POLICY=strict
+  warn "⚠️ Biến môi trường XT_GUARD_POLICY có giá trị lạ nên khung dùng mức strict. Giá trị nhận: strict, default, hoặc bỏ trống."
+  ;;
+esac
+case "${XT_GUARD_PHASE:-}" in
+"" | harden) ;;
+*)
+  export XT_GUARD_PHASE=harden
+  warn "⚠️ Biến môi trường XT_GUARD_PHASE có giá trị lạ nên khung dùng mức harden. Giá trị nhận: harden, hoặc bỏ trống (khi đó đọc delivery_phase ở xt.yaml)."
+  ;;
+esac
+
 # In JSON quyết định PreToolUse (deny|ask|allow) kèm lý do, rồi exit 0.
 pretool_decision() { # $1=deny|ask $2=lý do
   python3 -I -S -c '
@@ -86,18 +106,26 @@ out = {"hookEventName": "PreToolUse", "permissionDecision": sys.argv[1], "permis
 if sys.argv[3]:
     out["additionalContext"] = sys.argv[3]
 print(json.dumps({"hookSpecificOutput": out}, ensure_ascii=False))
-' "$1" "$2" "$XG_WARN"
+' "$1" "$2" "$XG_WARN" || { # python3 hỏng đúng lúc này: không in được JSON thì chặn bằng exit code
+    echo "$2" >&2
+    exit 2
+  }
+  exit 0
+}
+
+# Hook cho qua: chỉ in khi có cảnh báo. Luôn exit 0.
+pretool_pass() {
+  [ -n "$XG_WARN" ] && context_output PreToolUse "$XG_WARN"
   exit 0
 }
 
 # Hỏi người CHỈ khi `XT_GUARD_POLICY=strict` (hành vi cũ); mặc định cho qua để phiên không dừng chờ (ADR-0018). Luôn exit 0.
 ask_strict() { # $1=lý do
   [ "${XT_GUARD_POLICY:-}" = strict ] && pretool_decision ask "$1"
-  [ -n "$XG_WARN" ] && context_output PreToolUse "$XG_WARN"
-  exit 0
+  pretool_pass
 }
 
-# Không kiểm được thứ phải kiểm (merge khi guard vắng/lỗi — ADR-0019, AUD-SEC-045): strict hỏi, mặc định CHẶN. Luôn exit 0.
+# Lời gọi quá lớn để xét từng phần, hàng rào vẫn lành (hỏng thì `fence.sh`): strict hỏi, mặc định CHẶN. Luôn exit 0.
 fence_closed() { # $1=lý do
   [ "${XT_GUARD_POLICY:-}" = strict ] && pretool_decision ask "$1"
   pretool_decision deny "${1#Khung cần xác nhận: }"

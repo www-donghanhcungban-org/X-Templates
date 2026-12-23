@@ -493,7 +493,7 @@ class StrictPolicyTest(unittest.TestCase):
                 self.assertIn("XT_GUARD_POLICY=strict", reason)
                 self.assertIn("[OTHER_ASK]", reason)
                 self.assertEqual(self.verdict(host, cmd, "")[0], "allow")
-                self.assertEqual(self.verdict(host, cmd, "Strict")[0], "allow")  # guard so đúng chữ `strict`
+                self.assertEqual(self.verdict(host, cmd, "Strict")[0], "deny")  # gõ sai = `strict` (ADR-0185)
 
     def test_strict_keeps_other_decisions(self):
         """Lệnh vô hại vẫn cho qua; lệnh đã bị chặn giữ nguyên mã và lý do như chính sách mặc định."""

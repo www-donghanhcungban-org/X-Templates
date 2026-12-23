@@ -26164,16 +26164,15 @@ FAIL_WRITE_RE = re.compile(  # lệnh có xoá/ghi/đổi tệp: guard lỗi khi
     r"(?<![\w-])(?:rm|rmdir|unlink|shred|truncate|mv|cp|dd|ln|install|rsync|tar|tee|sed|perl|chmod|chown|find)(?![\w-])"
     r"|>|\bgit\s+(?:clean|checkout|restore|reset)\b"
 )
-FAIL_WRITE_WHY = (
-    "guard lỗi khi đọc lệnh có xoá/ghi tệp (AUD-SEC-1016) — không cho qua khi chưa đọc được; viết lại lệnh đơn giản hơn"
-    " hoặc ghi script bằng Write rồi chạy"
-)
+FAIL_WRITE_WHY = "guard lỗi khi đọc lệnh có xoá/ghi tệp (AUD-SEC-1016); viết lại lệnh đơn giản hơn"
+FAILED = "guard lỗi khi "  # có trong mọi lý do của `_failure_decision`; hook shell và adapter so đúng chữ này
+BLIND_WHY = FAILED + "đọc lời gọi"
 
 
 def _failure_decision(mode: str, payload: object, cmd: object) -> Dict[str, object]:
-    """Quyết định khi guard ném lỗi: fail-open về luồng (ADR-0002), trừ merge/`gh api` và tool MCP merge (payload đọc
-    được — stdin rác không phải lời gọi tool, LOOP-HARNESS-018) → hỏi; lệnh Bash có xoá/ghi tệp (`FAIL_WRITE_RE`) → chặn
-    (fail-closed về hành động, AUD-SEC-1016); tool MCP ghi PR/commit khác cho qua (D-057)."""
+    """Quyết định khi guard ném lỗi: merge/`gh api` và tool MCP merge → hỏi; lệnh Bash có xoá/ghi tệp (`FAIL_WRITE_RE`) →
+    chặn (AUD-SEC-1016); lời gọi khác không quyết nhưng mang lý do `BLIND_WHY` để hook, adapter xét tiếp (ADR-0185). Stdin
+    rác không phải lời gọi tool nên không có lý do (LOOP-HARNESS-018)."""
     tool = payload.get("tool_name") if isinstance(payload, dict) else None
     if (mode == "mcp" and isinstance(tool, str) and MCP_MERGE_RE.fullmatch(tool)) or (
         mode == "bash" and isinstance(cmd, str) and MERGE_CMD_RE.search(cmd)
@@ -26186,7 +26185,8 @@ def _failure_decision(mode: str, payload: object, cmd: object) -> Dict[str, obje
         }
     if mode == "bash" and isinstance(cmd, str) and FAIL_WRITE_RE.search(cmd):  # AUD-SEC-1016: hành động nguy hiểm
         return {"decision": "deny", "reason": FAIL_WRITE_WHY, "code": BUDGET, "confidence": "unsure"}
-    return {"decision": ""}
+    acted = cmd or (isinstance(payload, dict) and payload.get("tool_input"))
+    return {"decision": "", **({"reason": BLIND_WHY, "code": UNPARSED} if acted else {})}
 
 
 NUL_FIELDS = ("decision", "reason", "commit", "no_verify", "commit_dir", "commit_alone")  # trường mới nối cuối
@@ -26289,7 +26289,7 @@ def _core_output(out: Dict[str, object]) -> int:
     """Đầu ra `core`: JSON `{decision: allow|deny, code, reason}` đã qua chính sách mặc định (không `ask` — Codex/Cursor không
     cưỡng chế `ask`); deny → exit 2 (công cụ đọc exit chặn được) và lý do ở stderr."""
     out = apply_policy(out)
-    deny = out.get("decision") == "deny"
+    deny = out.get("decision") == "deny" or out.get("reason") == BLIND_WHY
     doc = {"decision": "deny" if deny else "allow", "code": out.get("code"), "reason": out.get("reason") or ""}
     sys.stdout.write(json.dumps(doc, ensure_ascii=False))
     if deny:
@@ -26325,7 +26325,7 @@ def main() -> int:
     out = {**out, "decision": "", "reason": "", "code": NO_OBJECTION} if auto else out  # ADR-0128: Auto không allow
     if sys.argv[1:2] == ["permission"]:  # PermissionRequest lặp lại quyết định PreToolUse — không ghi log lần hai
         sys.stdout.write(permission_output(out))
-        return 0
+        return 3 if FAILED in str(out.get("reason")) else 0  # `permission-request.sh` chuyển cho `fence.sh`
     _log_decision(mode, payload, out, os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
     if sys.argv[2:3] == ["nul"]:
         sys.stdout.write("".join(f"{v}\0" for v in ["ok", *(_sh_field(out.get(k)) for k in NUL_FIELDS)]))
