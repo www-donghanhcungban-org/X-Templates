@@ -61,6 +61,10 @@ HEADING_RE = re.compile(r"#{1,6}(?:\s|$)")
 # Công cụ mảnh khác cũng dùng `changelog.d/` (AUD-HAR-690): khai trong pyproject hay tệp riêng → khung không xét.
 FOREIGN_FRAGMENTS_RE = re.compile(r"^\s*\[\[?tool\.(?:scriv|towncrier)[.\]]", re.M)
 FOREIGN_FRAGMENTS_FILES = ("scriv.ini", "towncrier.toml")
+# Token Gate gọi đích danh một tệp/mô-đun test (AUD-DOC-150): đường có đuôi mã, hay mô-đun Python `a.test_x`.
+CODE_FILE_RE = re.compile(r"\.(?:py|js|jsx|ts|tsx|go|rs|sh|rb)$")
+TEST_MODULE_RE = re.compile(r"(?:\w+\.)*test_\w+(?:\.\w+)*")
+FENCE_MARKS = ("```", "~~~")
 
 
 def enabled(core: ModuleType, base: Path) -> bool:
@@ -485,6 +489,37 @@ def release_rows(core: ModuleType, base: Path) -> list[dict[str, str]]:
         return []
     why = f"{len(left)} mảnh `{FRAGMENT_DIR}/` chưa gộp — chạy `xt.py changelog compile` rồi commit"
     return [core._release_row("changelog_fragments", "FAIL", why)]
+
+
+def _covers(token: str, path: str) -> bool:
+    """Token của Gate (đường, thư mục hay mô-đun chấm) chạy tệp `path`."""
+    token = token.split("::", 1)[0].removeprefix("./").rstrip("/")
+    stem = posixpath.splitext(path)[0]
+    if "/" not in token and TEST_MODULE_RE.fullmatch(token):
+        dotted = stem.replace("/", ".")
+        return f".{token}.".startswith(f".{dotted}.") or dotted.endswith(f".{token}")
+    return path == token or path.startswith(f"{token}/")
+
+
+def warn_untested(core: ModuleType, plan: Path) -> None:
+    """Sau `loop init`: task mở có tệp test trong `files:` mà Gate gọi đích danh test khác, không gọi nó → cảnh báo
+    (không chặn — AUD-DOC-150). Gate chạy cả bộ (không nêu tệp test nào) thì im."""
+    for task in core.parse_plan(plan) if plan.is_file() else []:
+        tokens = [w.strip("'\"") for w in str(task["gate"] or "").split()]
+        named = [
+            w
+            for w in (t.split("::", 1)[0] for t in tokens)
+            if (CODE_FILE_RE.search(w) and core._is_test_path(w)) or ("/" not in w and TEST_MODULE_RE.fullmatch(w))
+        ]
+        if task["state"] != " " or not named:
+            continue
+        missing = [
+            f
+            for f in task["files"]
+            if CODE_FILE_RE.search(f) and core._is_test_path(f) and not any(_covers(t, f) for t in tokens)
+        ]
+        if missing:
+            print(f"⚠ Gate không chạy tệp test của chính task — {task['id']}: {', '.join(missing)}", file=sys.stderr)
 
 
 def _split(lines: list[str]) -> tuple[list[str], Groups, list[str], bool]:
