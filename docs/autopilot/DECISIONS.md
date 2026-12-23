@@ -3318,3 +3318,10 @@
 - Chọn: Kiểm lại từng hàng theo năm vùng, đóng hàng hết đúng kèm bằng chứng, sửa hàng rẻ theo lát không chung tệp (cam trước), việc lớn hoặc cần người giữ có hạn; tối ưu và bỏ mã làm sau
 - Lý do (tiêu chí chất lượng cuối): Chủ repo yêu cầu 2026-12-23: trả nợ trước rồi quét tối ưu sau. Sổ còn 607 hàng nên phải bỏ hàng hết đúng trước khi sửa; lát nhỏ có test đỏ trước giữ đường lùi
 - Đường lùi: Mỗi lát một PR, revert riêng từng PR; hàng đóng nhầm thì mở lại bằng dòng mới dẫn ID cũ
+
+### D-937 · 2026-12-23T05:08:59+00:00 · Thực thi kế hoạch nâng cấp sau 3.49.0 theo thứ tự nào
+
+- Phương án: (1) Hạn thật trước (nợ 2027-01, phát hành chờ CI, luật đã đổi), rồi blueprint và lần chạy đầu, bằng chứng, an toàn, tốc độ; mỗi lát một PR · (2) Theo đúng thứ tự P0 đến P3 của bản đánh giá ngoài · (3) Chỉ trả nợ sổ audit, hoãn mọi nâng cấp
+- Chọn: Hạn thật trước (nợ 2027-01, phát hành chờ CI, luật đã đổi), rồi blueprint và lần chạy đầu, bằng chứng, an toàn, tốc độ; mỗi lát một PR
+- Lý do (tiêu chí chất lượng cuối): Chủ repo yêu cầu 2026-12-23 sửa CI rồi thực thi hoàn thiện kế hoạch. Hạn 2027-01-21 làm sổ audit đỏ và chặn phát hành nên phải đi trước; phần tốn tiền, tài khoản và dữ liệu thật vẫn chờ chủ
+- Đường lùi: Mỗi task một PR, revert riêng; dừng ở ranh giới đợt mà không để lại việc dở
