@@ -689,6 +689,8 @@ def validate(root: Path) -> List[str]:
         errors += _check_links(d, where, links)
     law_errors = _sibling_imports("xt_law_status").law_errors  # T-5803: MUST/SHOULD dẫn văn bản hết hiệu lực
     errors += law_errors(root, ((d.rel, i.line, i.level, i.text) for d in docs for i in d.items))
+    claim_errors = _sibling_imports("xt_measure_claim").claim_errors  # T-5834: Kiểm phải đo đúng điều mục đòi
+    errors += claim_errors((d.rel, i.line, i.level, i.text) for d in docs for i in d.items)
     return errors + _check_refs(docs, ids) + _check_readmes(root) + _check_readme_tag(root)
 
 

@@ -74,7 +74,7 @@ updated: 2026-10-14
 |---|---|---|---|---|
 | Dead code / dep thừa | knip 6.41.0 (ISC) · vulture (MIT) · deptry (MIT) · `staticcheck` (MIT) · cargo-machete/udeps (MIT/Apache) | `knip --reporter json` | CI (ratchet) | 0 mới so baseline |
 | Trùng lặp / phức tạp | jscpd 5.4.1 (MIT) · ESLint `complexity`/`eslint-plugin-sonarjs` (LGPL-3.0) · ruff `C901` · gocyclo (BSD-3) | `jscpd --threshold 3 src` | CI | ≤ 3 % trùng; complexity ≤ ngưỡng repo |
-| Trọng lượng web | size-limit (MIT) · Lighthouse CI (Apache-2.0, đứng yên 2025-06 — theo dõi) | `size-limit` · `lhci autorun` | CI PR | ≤ ngân sách |
+| Trọng lượng web | size-limit (MIT) · Lighthouse CI (Apache-2.0) | `size-limit` · `lhci autorun` | CI PR | ≤ ngân sách |
 | Image | script `docker image inspect` · dive (MIT) | `docker image inspect --format '{{.Size}}'` | CI build | ≤ ngân sách |
 | CI thừa | actionlint v1.7.12 + script kiểm `concurrency`/`cache` | `check:ci-efficiency` | CI | có `concurrency`, cache |
 | Năng lượng/carbon | CodeCarbon 3.3.1 (MIT) · Cloud Carbon Footprint (Apache-2.0) · cloud carbon export · SWDM v4 (co2.js, Apache-2.0) | `codecarbon monitor`/decorator | pipeline ML, cron tháng | báo cáo SCI theo release |

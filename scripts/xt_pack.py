@@ -49,6 +49,7 @@ ARTIFACT_SCRIPTS = (
     "xt_scale.py",
     "xt_field.py",
     "xt_law_status.py",
+    "xt_measure_claim.py",
     "xt_design.py",
     "xt_toolcfg.py",
     "xt_shard.py",
@@ -94,6 +95,7 @@ REPO_ONLY_SCRIPTS = (
     "xt_pack.py",
     "xt_plan_open.py",
     "xt_resource_baseline.py",
+    "xt_source_age.py",
 )
 REPO_ONLY_PACKAGES = ("xt_context", "xt_eng")
 # Bảng bậc model (ADR-0134): `xt_tiers.load` đọc mục này khi chạy từ `.pyz`, thiếu thì trần reviewer rỗng (AUD-HAR-734).
