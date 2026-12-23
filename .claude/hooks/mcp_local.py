@@ -296,9 +296,12 @@ def translate(payload: dict[str, Any]) -> list[Item]:
 def main() -> int:
     """stdin = payload của hook; stdout = các trường kết thúc bằng NUL: `<loại>`, `<payload JSON>`…, cuối là `end`, `<số>`.
     stdin không phải lời gọi tool đọc được → chỉ `end` (LOOP-HARNESS-018); lỗi khác ném ra, hook thiếu `end` thì chặn."""
+    raw = sys.stdin.buffer.read()
     try:
-        payload = json.loads(sys.stdin.buffer.read())
+        payload = json.loads(raw)
     except ValueError:
+        if b'"tool' in raw:  # lời gọi tool mà đọc không được: để hook chặn (ADR-0185)
+            raise
         payload = None
     items = translate(payload) if isinstance(payload, dict) else []
     if len(items) > MAX_ITEMS:
