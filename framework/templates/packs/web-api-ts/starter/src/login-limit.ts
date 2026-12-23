@@ -59,24 +59,31 @@ async function refKey(db: Db): Promise<Buffer> {
 const DEVICE_RE = /^([\w-]{22})\.([\w-]{43})$/;
 
 // Chuỗi băm mở đầu bằng NUL, ký tự mà server không nhận trong email: không ai gửi một "email" để nhật ký in ra chữ ký.
-function deviceMac(key: Buffer, use: "sign" | "count", ref: string, id: string): Buffer {
-  return createHmac("sha256", key).update(`\0${use}\0${ref}\0${id}`).digest();
+// Có chuỗi băm mật khẩu hiện tại trong đó: mật khẩu đổi thì mọi mã đã phát mất hiệu lực, nên người từng biết mật khẩu cũ
+// không gom sẵn mã để có thêm lượt đoán.
+interface Account {
+  ref: string;
+  passwordHash: string;
+}
+
+function deviceMac(key: Buffer, use: "sign" | "count", { ref, passwordHash }: Account, id: string): Buffer {
+  return createHmac("sha256", key).update(`\0${use}\0${ref}\0${id}\0${passwordHash}`).digest();
 }
 
 // Mã thiết bị phát sau lần đăng nhập đúng. Nó gắn với một tài khoản, không thay cho mật khẩu và không mở được phiên: người
-// lấy được mã chỉ có thêm một bộ đếm. Xoay `login_ref_key` thì mọi mã mất hiệu lực.
-export async function issueDevice(db: Db, ref: string): Promise<string> {
+// lấy được mã chỉ có thêm một bộ đếm. Xoay `login_ref_key` thì mã của mọi tài khoản mất hiệu lực.
+export async function issueDevice(db: Db, account: Account): Promise<string> {
   const id = randomBytes(16).toString("base64url");
-  return `${id}.${deviceMac(await refKey(db), "sign", ref, id).toString("base64url")}`;
+  return `${id}.${deviceMac(await refKey(db), "sign", account, id).toString("base64url")}`;
 }
 
-// Khoá đếm riêng của thiết bị; mã sai, hoặc của tài khoản khác, thì null và lần thử tính như của người lạ.
-export async function deviceCounter(db: Db, ref: string, token: string): Promise<string | null> {
+// Khoá đếm riêng của thiết bị; mã sai, cũ, hoặc của tài khoản khác, thì null và lần thử tính như của người lạ.
+export async function deviceCounter(db: Db, account: Account, token: string): Promise<string | null> {
   const [, id, sent] = DEVICE_RE.exec(token) ?? [];
   if (!id || !sent) return null;
   const key = await refKey(db);
-  if (!timingSafeEqual(deviceMac(key, "sign", ref, id), Buffer.from(sent, "base64url"))) return null;
-  return deviceMac(key, "count", ref, id).toString("hex");
+  if (!timingSafeEqual(deviceMac(key, "sign", account, id), Buffer.from(sent, "base64url"))) return null;
+  return deviceMac(key, "count", account, id).toString("hex");
 }
 
 // Mỗi câu lệnh chạy riêng ở READ COMMITTED, kể cả khi database đặt mức cao hơn: nhiều lần thử cùng lúc xếp hàng ở khoá

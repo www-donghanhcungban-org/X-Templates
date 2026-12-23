@@ -138,6 +138,75 @@ describe("tài khoản ứng dụng", () => {
     }
   });
 
+  it("không đổi mật khẩu của tài khoản đang thuộc database khác trên cùng cụm", async () => {
+    const [far, gone] = [await freshDatabase(), await freshDatabase()];
+    const name = `w_${randomBytes(6).toString("hex")}`;
+    const at = (database: string, password: string) => {
+      const url = new URL(dbUrl(database));
+      url.username = name;
+      url.password = password;
+      return url.toString();
+    };
+    const verifier = async () =>
+      (
+        await sql<{ v: string }>`SELECT rolpassword AS v FROM pg_authid WHERE rolname = ${name}`.execute(
+          owner,
+        )
+      ).rows[0]?.v;
+    const note = async () =>
+      (
+        await sql<{ v: string | null }>`
+          SELECT shobj_description(oid, 'pg_authid') AS v FROM pg_roles WHERE rolname = ${name}`.execute(
+          owner,
+        )
+      ).rows[0]?.v;
+    try {
+      await ensureAppLogin(gone.owner, at(gone.name, "a".repeat(20)));
+      const before = await verifier();
+      await expect(ensureAppLogin(far.owner, at(far.name, "b".repeat(20)))).rejects.toThrow(
+        `đang thuộc database ${gone.name}`,
+      );
+      expect(await verifier()).toBe(before);
+      // Database cũ không còn (đã xoá hay đổi tên) thì tài khoản chuyển sang database mới được.
+      await dropDatabase(gone);
+      await ensureAppLogin(far.owner, at(far.name, "b".repeat(20)));
+      expect(await verifier()).not.toBe(before);
+      await expect(ensureAppLogin(owner, at(fresh.name, "c".repeat(20)))).rejects.toThrow(RoleError);
+      // Quản trị gỡ ghi chú là chủ ý chuyển. Ghi chú do người khác viết thì giữ nguyên.
+      await admin(`COMMENT ON ROLE ${name} IS 'nhóm thanh toán'`);
+      await ensureAppLogin(owner, at(fresh.name, "c".repeat(20)));
+      expect(await note()).toBe("nhóm thanh toán");
+    } finally {
+      await dropDatabase(far);
+      await admin(`DROP DATABASE IF EXISTS ${gone.name}`);
+      await admin(`DROP ROLE IF EXISTS ${name}`);
+    }
+  });
+
+  // `pg_restore` chạy khi cụm chưa có hai vai trò thì bỏ qua mọi câu GRANT cho chúng mà vẫn khôi phục xong dữ liệu.
+  it("bản khôi phục mất quyền: báo lỗi thay vì nói đã sẵn sàng, không để lại tài khoản dở dang", async () => {
+    const lost = [
+      ["REVOKE USAGE ON SCHEMA app FROM app_rw", "GRANT USAGE ON SCHEMA app TO app_rw"],
+      [
+        "REVOKE SELECT ON kysely_migration FROM app_runtime",
+        "GRANT SELECT ON kysely_migration TO app_runtime",
+      ],
+    ];
+    for (const [revoke = "", grant = ""] of lost) {
+      await sql.raw(revoke).execute(owner);
+      try {
+        await expect(ensureAppLogin(owner, withUser("moi_tinh", "p".repeat(20))), revoke).rejects.toThrow(
+          /mất quyền/,
+        );
+        const made = await sql`SELECT FROM pg_roles WHERE rolname = 'moi_tinh'`.execute(owner);
+        expect(made.rows).toEqual([]);
+      } finally {
+        await sql.raw(grant).execute(owner);
+      }
+      await ensureAppLogin(owner, fresh.url);
+    }
+  });
+
   // PostgreSQL được quản lý không cấp superuser. Từ bản 16, tài khoản CREATEROLE tạo `app_runtime` thì tự thành thành
   // viên ADMIN của nó.
   it("không đặt lại mật khẩu của tài khoản migration, kể cả khi nó không phải superuser", async () => {

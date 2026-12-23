@@ -42,11 +42,17 @@ function splitOldEnv(saved: Values): Values {
   return readEnv();
 }
 
-const appName = () => `xt_app_${projectId()}`;
+// Mỗi database một tài khoản: src/roles.ts không đổi mật khẩu của tài khoản đang thuộc database khác.
+function appName(url: string): string {
+  const id = createHash("sha256")
+    .update(`${process.cwd()}\n${dbTarget(url)}`)
+    .digest("hex");
+  return `xt_app_${id.slice(0, 10)}`;
+}
 
 function appUrl(ownerUrl: string): string {
   const url = new URL(ownerUrl);
-  url.username = appName();
+  url.username = appName(ownerUrl);
   url.password = randomBytes(24).toString("hex");
   return url.toString();
 }
@@ -57,7 +63,7 @@ function runtimeUrl(ownerUrl: string, given: string | undefined, saved: string |
   const runtime = given || saved;
   if (!runtime) return appUrl(ownerUrl);
   if (dbTarget(runtime) === dbTarget(ownerUrl)) return runtime;
-  if (!given && new URL(runtime).username === appName()) return appUrl(ownerUrl);
+  if (!given && new URL(runtime).username === appName(runtime)) return appUrl(ownerUrl);
   throw new Error(
     `DATABASE_URL đang trỏ tới ${dbTarget(runtime)} còn MIGRATION_DATABASE_URL trỏ tới ${dbTarget(ownerUrl)}: sửa hoặc bỏ một biến ${AGAIN}`,
   );

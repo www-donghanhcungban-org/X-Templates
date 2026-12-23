@@ -309,6 +309,8 @@ class DevDbTest(DevScriptTest):
         self.assertEqual((self.app / ".env").read_text(encoding="utf-8").count("DATABASE_URL="), 1)
         self.assertEqual(self.env_file()["OTHER"], "1")
         self.assertEqual(self.logins()[-1], self.logins()[-2])  # cùng database thì giữ nguyên tài khoản
+        # Mỗi database một tài khoản: src/roles.ts từ chối tài khoản đang thuộc database khác trên cùng cụm.
+        self.assertEqual(len({urlsplit(app).username for _, app in self.logins()}), 2)
 
     def test_app_url_written_by_the_user_for_another_database_stops_before_migrating(self) -> None:
         (self.tmp / "bin").mkdir()
@@ -325,7 +327,10 @@ class DevDbTest(DevScriptTest):
 
     def test_loopback_names_are_the_same_server(self) -> None:
         (self.tmp / "bin").mkdir()
-        env = {"MIGRATION_DATABASE_URL": "postgres://u:p@localhost/m", "DATABASE_URL": "postgres://app:q@127.0.0.1:5432/m"}
+        env = {
+            "MIGRATION_DATABASE_URL": "postgres://u:p@localhost/m",
+            "DATABASE_URL": "postgres://app:q@127.0.0.1:5432/m",
+        }
         result = self.run_script("dev-db.ts", **env)
         self.assertEqual(result.returncode, 0, result.stderr)
 
@@ -352,7 +357,9 @@ class DevDbTest(DevScriptTest):
         self.assertEqual(result.returncode, 0, result.stderr)
         values = self.env_file()
         self.assertEqual((values["MIGRATION_DATABASE_URL"], values["OTHER"]), (old, "1"))
-        self.assertRegex(values["DATABASE_URL"], r"^postgres://xt_app_[0-9a-f]{10}:[0-9a-f]{48}@127.0.0.1:5555/xt_preview$")
+        self.assertRegex(
+            values["DATABASE_URL"], r"^postgres://xt_app_[0-9a-f]{10}:[0-9a-f]{48}@127.0.0.1:5555/xt_preview$"
+        )
         self.assertEqual([args[-1] for args, _ in self.docker_calls() if args[0] == "start"], ["mine"])
 
     def test_existing_server_unreachable(self) -> None:

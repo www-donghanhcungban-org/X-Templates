@@ -54,6 +54,14 @@ it("dữ liệu và quyền còn đúng sau khi khôi phục", async () => {
   const dump = pgTool("pg_dump", src.name, ["--format=custom", "--no-owner"]);
   expect(dump.length).toBeGreaterThan(0);
   await admin(`CREATE DATABASE ${restoredName}`);
+  // Khôi phục khi cụm chưa có hai vai trò thì mất mọi quyền đã cấp; `--no-privileges` cho đúng trạng thái đó. Cách sửa
+  // trong README: khôi phục lại vào một database trống.
+  pgTool("pg_restore", restoredName, ["--no-owner", "--no-privileges", "--exit-on-error"], dump);
+  const broken = createDb(dbUrl(restoredName));
+  await expect(openAs(restoredName, broken)).rejects.toThrow(/mất quyền/);
+  await broken.destroy();
+  await admin(`DROP DATABASE ${restoredName}`);
+  await admin(`CREATE DATABASE ${restoredName}`);
   pgTool("pg_restore", restoredName, ["--no-owner", "--exit-on-error"], dump);
 
   // Bản sao mang theo quyền của `app_runtime`; tài khoản đăng nhập là của cụm nên tạo lại như khi dựng cụm mới.

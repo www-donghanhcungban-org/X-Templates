@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { request } from "node:http";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { clientName } from "../src/audit.ts";
+import { hashPassword } from "../src/auth.ts";
 import { createDb, type Db } from "../src/db.ts";
 import {
   accountRef,
@@ -197,6 +198,36 @@ describe("giới hạn đăng nhập", () => {
     expect(seen).toEqual([401, 401, 401, 429, 429, 429, 429, 429, 429]);
     // Người đọc nhật ký không lấy được chữ ký bằng cách gửi chuỗi được ký làm email: server từ chối NUL.
     expect((await attempt(base, `\0sign\0${"a".repeat(64)}\0${id}`)).status).toBe(422);
+  });
+
+  it("đổi mật khẩu thì mọi mã thiết bị đã phát hết hiệu lực, người từng biết mật khẩu không gom được lượt đoán", async () => {
+    const t = await seedTenant(owner, "rotate");
+    const hoard = [];
+    for (let i = 0; i < 4; i++) hoard.push((await enter(t)).device);
+    expect(new Set(hoard).size).toBe(4);
+    const next = { ...t, password: "mat-khau-moi-cua-chu" };
+    await owner
+      .updateTable("users")
+      .set({ password_hash: await hashPassword(next.password) })
+      .where("id", "=", t.userId)
+      .execute();
+    raw.length = 0;
+    const seen = [];
+    for (const device of [...hoard, ...hoard])
+      seen.push((await attempt(base, t.email, t.password, device)).status);
+    expect(seen).toEqual([401, 401, 401, 429, 429, 429, 429, 429]);
+    expect(lines().some((e) => e.known_device)).toBe(false);
+    // Chủ tài khoản vào bằng mật khẩu mới thì máy của họ nhận mã mới, dùng được ngay.
+    await expire(t.email);
+    const { status, device } = await enter(next, hoard[0]);
+    expect([status, hoard.includes(device)]).toEqual([200, false]);
+    raw.length = 0;
+    expect(await enter(next, device)).toEqual({ status: 200, device });
+    expect(lines()[0]?.known_device).toBe(true);
+    // Email không có tài khoản: mã đúng dạng cũng chỉ được đếm như người lạ.
+    const ghost = [];
+    for (const old of hoard) ghost.push((await attempt(base, "ma-cu@example.test", "sai", old)).status);
+    expect(ghost).toEqual([401, 401, 401, 429]);
   });
 
   it("khoá có hạn: bị từ chối thêm không kéo dài khoá, hết hạn thì vào được", async () => {

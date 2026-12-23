@@ -8,6 +8,8 @@ import { createDb } from "./db.ts";
 const NAME_RE = /^[a-z][a-z0-9_]{2,62}$/;
 const GROUPS = ["app_rw", "app_runtime"];
 const SCRAM_ROUNDS = 4096;
+// Ghi chú trên tài khoản (COMMENT ON ROLE) cho biết nó thuộc database nào: vai trò là của cả cụm.
+const OWNED_BY = "xt-app-db=";
 
 // Thông báo của lỗi này do mã ở đây viết, không chứa mật khẩu: người gọi in nguyên văn được.
 export class RoleError extends Error {
@@ -89,30 +91,57 @@ export async function ensureGroups<T>(tx: Kysely<T>): Promise<void> {
   `.execute(tx);
 }
 
+// `pg_restore` bỏ qua câu GRANT cho vai trò chưa có mà vẫn khôi phục xong dữ liệu. Migration ghi là đã áp nên không cấp
+// lại: phải dừng ở đây, không báo sẵn sàng. Database trống thì chưa có gì để kiểm.
+async function requireGrants<T>(tx: Kysely<T>): Promise<void> {
+  const res = await sql<{ ok: boolean }>`
+    SELECT has_table_privilege('app_runtime', c.oid, 'SELECT')
+      AND coalesce(has_schema_privilege('app_rw', to_regnamespace('app')::oid, 'USAGE'), false) AS ok
+    FROM pg_class c WHERE c.oid = to_regclass('public.kysely_migration')`.execute(tx);
+  if (res.rows[0]?.ok === false) {
+    throw new RoleError(
+      "Database đã có bảng nhưng vai trò app_runtime hoặc app_rw chưa có quyền. Còn migration chưa áp thì chạy `node src/migrate.ts up` trước; không còn thì bản khôi phục đã mất quyền, cần khôi phục lại vào một database trống theo mục “Khôi phục sang cụm mới” trong README của gói",
+    );
+  }
+}
+
 async function createOrReset<T>(tx: Kysely<T>, name: string, password: string): Promise<void> {
   await ensureGroups(tx);
+  await requireGrants(tx);
   const secret = sql.lit(scramVerifier(password));
   // Chỉ đụng tới tài khoản ứng dụng. Đọc bảng thành viên vì `pg_has_role` luôn đúng với superuser; bỏ tư cách chỉ có
   // ADMIN vì PostgreSQL 16+ tự gán nó cho tài khoản migration có CREATEROLE khi tài khoản đó tạo `app_runtime`.
-  const found = await sql<{ ours: boolean }>`
+  const found = await sql<{ ours: boolean; note: string | null; elsewhere: string | null }>`
     SELECT me.rolname <> session_user AND NOT ${HAZARD} AND EXISTS (
       SELECT FROM pg_auth_members m
       WHERE m.member = me.oid AND m.roleid = 'app_runtime'::regrole AND (m.inherit_option OR m.set_option)
-    ) AS ours FROM pg_roles me WHERE me.rolname = ${name}`.execute(tx);
+    ) AS ours, shobj_description(me.oid, 'pg_authid') AS note, (
+      SELECT d.datname FROM pg_database d
+      WHERE d.datname <> current_database() AND shobj_description(me.oid, 'pg_authid') = ${OWNED_BY} || d.datname
+    ) AS elsewhere FROM pg_roles me WHERE me.rolname = ${name}`.execute(tx);
   const old = found.rows[0];
   if (old && !old.ours) {
     throw new RoleError(
       "Tài khoản trong DATABASE_URL đã có và không phải tài khoản riêng của ứng dụng: chọn tên khác",
     );
   }
+  // Database kia (ví dụ production cùng cụm với staging) sẽ mất kết nối nếu mật khẩu bị đổi ở đây.
+  if (old?.elsewhere) {
+    throw new RoleError(
+      `Tài khoản trong DATABASE_URL đang thuộc database ${old.elsewhere} trên cùng cụm: mỗi database cần tài khoản riêng, chọn tên khác`,
+    );
+  }
   if (old) {
     await sql`ALTER ROLE ${sql.id(name)} PASSWORD ${secret}`.execute(tx);
-    return;
+  } else {
+    await sql`
+      CREATE ROLE ${sql.id(name)} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS
+      PASSWORD ${secret}`.execute(tx);
+    await sql`GRANT app_runtime TO ${sql.id(name)}`.execute(tx);
   }
-  await sql`
-    CREATE ROLE ${sql.id(name)} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS
-    PASSWORD ${secret}`.execute(tx);
-  await sql`GRANT app_runtime TO ${sql.id(name)}`.execute(tx);
+  if (old?.note && !old.note.startsWith(OWNED_BY)) return; // ghi chú của người khác thì giữ nguyên
+  const here = await sql<{ db: string }>`SELECT current_database() AS db`.execute(tx);
+  await sql`COMMENT ON ROLE ${sql.id(name)} IS ${sql.lit(OWNED_BY + here.rows[0]?.db)}`.execute(tx);
 }
 
 export async function ensureAppLogin<T>(owner: Kysely<T>, appUrl: string): Promise<void> {

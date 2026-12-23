@@ -76,26 +76,28 @@ export async function login(
 ): Promise<LoginResult> {
   const address = email.trim().toLowerCase();
   const ref = await accountRef(db, address);
-  const own = await deviceCounter(db, ref, device);
+  // Đọc trước khi đếm vì mã thiết bị gắn với mật khẩu hiện tại. Email không có thật đi đúng các bước này với DUMMY.
+  const user = await db
+    .selectFrom("users")
+    .select(["id", "tenant_id", "password_hash"])
+    .where("email", "=", address)
+    .executeTakeFirst();
+  const account = { ref, passwordHash: user?.password_hash ?? DUMMY };
+  const own = await deviceCounter(db, account, device);
   const counter = own ?? ref;
   const who = { accountRef: ref, knownDevice: own !== null };
   const attempt = await countAttempt(db, counter, policy);
   if (!attempt.allowed) {
     return { ...who, outcome: "locked", retryAfterS: attempt.waitSeconds };
   }
-  const user = await db
-    .selectFrom("users")
-    .select(["id", "tenant_id", "password_hash"])
-    .where("email", "=", address)
-    .executeTakeFirst();
   // Chuỗi có nửa cặp thay thế không băm được đúng chuỗi đã gửi (Node đổi thành U+FFFD): không bao giờ khớp (D-898).
-  const ok = (await verifyPassword(password, user?.password_hash ?? DUMMY)) && password.isWellFormed();
+  const ok = (await verifyPassword(password, account.passwordHash)) && password.isWellFormed();
   if (!user || !ok) {
     return { ...who, outcome: "failure", lockSeconds: attempt.startsLock ? policy.lockSeconds : 0 };
   }
   // Chỉ xoá bộ đếm vừa dùng: chủ tài khoản vào từ máy quen không cho người lạ thêm lượt đoán.
   await clearAttempts(db, counter);
-  const deviceToken = own ? device : await issueDevice(db, ref);
+  const deviceToken = own ? device : await issueDevice(db, account);
   // Dọn phiên hết hạn của chính user này (AUD-SEC-532) TRƯỚC khi ghi phiên mới — dọn lỗi thì chưa có phiên mồ côi;
   // bảng không phình theo số lần đăng nhập; user không đăng nhập lại thì dọn bằng `purgeExpiredSessions` theo lịch.
   await db

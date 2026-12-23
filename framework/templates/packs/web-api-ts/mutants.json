@@ -185,6 +185,30 @@
       "find": "if (!timingSafeEqual(",
       "replace": "if (id === \"\" && !timingSafeEqual(",
       "expect_fail": "mã thiết bị giả, của tài khoản khác hoặc sai kiểu không cho thêm lượt đoán"
+    },
+    {
+      "id": "login-device-outlives-password",
+      "why": "mã thiết bị không gắn với mật khẩu — người từng biết mật khẩu gom sẵn mã rồi dò không giới hạn sau khi chủ đổi mật khẩu",
+      "file": "src/login-limit.ts",
+      "find": "\\0${id}\\0${passwordHash}`",
+      "replace": "\\0${id}\\0${passwordHash && 0}`",
+      "expect_fail": "đổi mật khẩu thì mọi mã thiết bị đã phát hết hiệu lực"
+    },
+    {
+      "id": "app-role-lost-grants",
+      "why": "không kiểm quyền của vai trò nhóm — bản khôi phục mất quyền vẫn được báo là sẵn sàng",
+      "file": "src/roles.ts",
+      "find": "  await requireGrants(tx);\n",
+      "replace": "",
+      "expect_fail": "bản khôi phục mất quyền: báo lỗi thay vì nói đã sẵn sàng"
+    },
+    {
+      "id": "app-role-of-other-database",
+      "why": "không xem tài khoản thuộc database nào — lệnh đổi mật khẩu của môi trường khác trên cùng cụm",
+      "file": "src/roles.ts",
+      "find": "  if (old?.elsewhere) {\n",
+      "replace": "  if (old?.elsewhere === \"\") {\n",
+      "expect_fail": "không đổi mật khẩu của tài khoản đang thuộc database khác"
     }
   ]
 }

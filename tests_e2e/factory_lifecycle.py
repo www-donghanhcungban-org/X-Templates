@@ -119,6 +119,29 @@ def add_iteration(app, stage):
         register(app, "repair_queue")
 
 
+def database_urls(admin, name):
+    # The starter refuses to serve /v1 as a table owner: migrations and sample data use the admin account, the server
+    # gets its own account. One account per database, because roles belong to the whole cluster.
+    parts = urlsplit(admin)
+    host = parts.netloc.rpartition("@")[2]
+    return {
+        "MIGRATION_DATABASE_URL": urlunsplit(parts._replace(path="/" + name)),
+        "DATABASE_URL": urlunsplit(
+            parts._replace(netloc=f"{name}_app:{secrets.token_hex(24)}@{host}", path="/" + name)
+        ),
+    }
+
+
+def migrate(app, env):
+    run(app, ["node", "src/migrate.ts", "up"], env)
+    run(app, ["node", "src/roles.ts"], env)
+
+
+def drop_database(env, maintenance, name):
+    run(REPO, ["dropdb", "--maintenance-db", maintenance, name], env)
+    sql(env, f"DROP ROLE IF EXISTS {name}_app", "-d", maintenance)
+
+
 def deps(app, env):
     cmd = ["pnpm", "install", "--frozen-lockfile"]
     if env.get("REPAIR_PNPM_STORE"):
@@ -230,7 +253,7 @@ def exercise(app, stage, baseline, env, workspace):
     run(app, ["pnpm", "typecheck"], env)
     run(app, ["pnpm", "build"], env)
     artifact = hashlib.sha256((app / "dist/app.tgz").read_bytes()).hexdigest()
-    run(app, ["node", "src/migrate.ts", "up"], env)
+    migrate(app, env)
     if stage == 1:
         run(app, ["node", "scripts/seed-repairs.mjs"], env)
     queue = queue_plan(app, env, stage) if stage > 1 else None
@@ -364,13 +387,13 @@ def pilot(workspace, env):
     simulation_env = {
         **env,
         "PGDATABASE": sim_db,
-        "DATABASE_URL": urlunsplit(urlsplit(env["DATABASE_URL"])._replace(path="/" + sim_db)),
+        **database_urls(env["MIGRATION_DATABASE_URL"], sim_db),
     }
     try:
         second = exercise(simulation, 2, base, simulation_env, workspace)
         third = exercise(simulation, 3, base, simulation_env, workspace)
     finally:
-        run(REPO, ["dropdb", "--maintenance-db", admin, sim_db], env)
+        drop_database(env, admin, sim_db)
     assert stage_status(simulation, env)["status"] == "completed"
     original = stage_status(app, {**env, "CLAUDE_PROJECT_DIR": str(app)})
     assert original["status"] == "awaiting_approval" and original["stage"] == 1
@@ -437,7 +460,7 @@ def main():
             for role in ("resident", "manager", "outsider")
         }
     )
-    env["DATABASE_URL"] = urlunsplit(admin._replace(path="/" + name))
+    env.update(database_urls(os.environ["DATABASE_URL"], name))
     # psql consumes PGDATABASE even when given -f. Restrict credential propagation to this disposable run.
     env.update(
         PGDATABASE=name,
@@ -458,7 +481,7 @@ def main():
             args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
             print(json.dumps(report, ensure_ascii=False))
     finally:
-        run(REPO, ["dropdb", "--maintenance-db", maintenance, name], env)
+        drop_database(env, maintenance, name)
 
 
 if __name__ == "__main__":

@@ -8,6 +8,8 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -62,6 +64,26 @@ class FactoryLifecycleAnchorsTest(unittest.TestCase):
                 server,
                 rf"(?m)^(import .*\b{name}\b|(async )?function {name}\b|const {name}\b|class {name}\b|type {name}\b)",
             )
+
+    def test_server_runs_with_the_application_account(self):
+        """T-5815: starter từ chối phục vụ /v1 bằng tài khoản quản trị. Migration và dữ liệu mẫu dùng tài khoản quản trị,
+        server dùng tài khoản riêng của từng database."""
+        admin = "postgres://postgres:qu%40n@127.0.0.1:5432/postgres"
+        urls = [factory_lifecycle.database_urls(admin, name) for name in ("xt_repair_ab", "xt_repair_ab_sim")]
+        for name, env in zip(("xt_repair_ab", "xt_repair_ab_sim"), urls, strict=True):
+            owner, app = urlsplit(env["MIGRATION_DATABASE_URL"]), urlsplit(env["DATABASE_URL"])
+            self.assertEqual((owner.username, owner.password), ("postgres", "qu%40n"))
+            self.assertEqual((owner.path, app.path, app.hostname, app.port), (f"/{name}",) * 2 + ("127.0.0.1", 5432))
+            self.assertEqual(app.username, name + "_app")
+            self.assertRegex(app.password or "", r"^[0-9a-f]{32,}$")
+        with mock.patch.object(factory_lifecycle, "run") as run:
+            factory_lifecycle.migrate(Path("/app"), urls[0])
+        self.assertEqual(
+            [call.args[1:] for call in run.call_args_list],
+            [(["node", "src/migrate.ts", "up"], urls[0]), (["node", "src/roles.ts"], urls[0])],
+        )
+        seed = (ROOT / "tests_e2e/repairs/seed.mjs").read_text(encoding="utf-8")
+        self.assertIn("createDb(process.env.MIGRATION_DATABASE_URL)", seed)
 
     def test_sql_import_is_added_once_when_the_starter_lacks_it(self):
         app = self.scaffold()

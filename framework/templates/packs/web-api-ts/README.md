@@ -125,11 +125,12 @@ nào pnpm áp dụng thì bộ kiểm cũng thấy; pnpm lỗi hay đầu ra kh�
 `logout-keeps-session`, `logout-everywhere` (đăng xuất không huỷ phiên, hoặc huỷ quá tay) · `audit-ref-unkeyed`,
 `audit-raw-header` (log dò ngược được, hoặc chép dữ liệu người gửi) · `login-limit-off`, `login-limit-race`,
 `login-lock-extends`, `login-limit-reveals-account`, `login-time-reveals-account` (giới hạn không chặn, bị lách, khoá vô
-hạn, lộ tài khoản qua phản hồi hoặc thời gian) · `login-device-ignored`, `login-device-forged` (người lạ khoá được máy
-quen, hoặc tự chế mã để đoán thêm) · `app-role-bypass-rls`, `app-role-inherits-data`, `start-as-owner`,
-`serve-as-owner`, `app-role-takes-owner` (tài khoản ứng dụng thừa quyền, hoặc lệnh tạo tài khoản đổi mật khẩu của tài
-khoản migration) — mỗi ca phải làm
-đỏ đúng test ghi ở `expect_fail`.
+hạn, lộ tài khoản qua phản hồi hoặc thời gian) · `login-device-ignored`, `login-device-forged`,
+`login-device-outlives-password` (người lạ khoá được máy quen, tự chế mã để đoán thêm, hoặc dùng mã phát từ trước khi đổi
+mật khẩu) · `app-role-bypass-rls`, `app-role-inherits-data`, `start-as-owner`,
+`serve-as-owner`, `app-role-takes-owner`, `app-role-of-other-database`, `app-role-lost-grants` (tài khoản ứng dụng thừa quyền;
+lệnh tạo tài khoản đổi mật khẩu của tài khoản migration hay của database khác, hoặc báo sẵn sàng khi bản khôi phục đã mất
+quyền) — mỗi ca phải làm đỏ đúng test ghi ở `expect_fail`.
 
 ## Giới hạn đã biết
 
@@ -139,8 +140,11 @@ khoản migration) — mỗi ca phải làm
   Gói chưa có luồng dựng index ngoài giao dịch. Khi bổ sung luồng đó, kiểm định nghĩa và trạng thái hợp lệ của index trước
   khi tiếp tục migration (AUD-DATA-013).
 
-- `app_runtime` và `app_rw` là vai trò của cả cụm PostgreSQL. Hai dự án dùng chung cụm thì thu hồi `CONNECT` của `PUBLIC` trên
-  từng database rồi cấp cho đúng tài khoản. Bản dev Compose vẫn dùng `postgres` làm tài khoản migration.
+- `app_runtime` và `app_rw` là vai trò của cả cụm PostgreSQL. Hai dự án hay hai môi trường dùng chung cụm thì thu hồi `CONNECT`
+  của `PUBLIC` trên từng database rồi cấp cho đúng tài khoản. Mỗi database cần tên tài khoản ứng dụng riêng: `src/roles.ts` ghi
+  tên database vào ghi chú của tài khoản và từ chối đổi mật khẩu khi tài khoản đang thuộc database khác còn tồn tại. Muốn chuyển
+  hẳn tài khoản sang database mới thì chạy `COMMENT ON ROLE <tài khoản> IS NULL` trước. Tài khoản tạo tay không có ghi chú nên
+  không được bảo vệ. Bản dev Compose vẫn dùng `postgres` làm tài khoản migration.
 - Contract tĩnh: ở repo khung, CI `pack-web-api.yml` (job `contract-baseline`, `tests/pack_baseline.py`) chỉ cho
   `baseline.json` khác nhánh gốc khi PR tăng `VERSION` (AUD-SEC-502); ở dự án đích (starter đã là của dự án) baseline vẫn
   sửa được cùng PR — review xem diff `contract/`. `job_effects.job_id`, `note_requests.user_id` và
@@ -159,8 +163,11 @@ khoản migration) — mỗi ca phải làm
   giới hạn ở proxy không chặn. Dự án cần đóng nốt khe này thì thêm đường vào không dùng mật khẩu (liên kết qua email, passkey).
   Trình duyệt chỉ nhớ mã của tài khoản đăng nhập gần nhất.
 - Giới hạn tính theo thời gian, không theo số lần sai liên tiếp: mặc định tối đa 960 lần đoán mỗi ngày trên một tài khoản, thêm
-  chừng đó cho mỗi mã thiết bị bị lộ. NIST SP 800-63B-4 và `BE-AUTH-003` đặt trần 100 lần sai liên tiếp; gói chưa đạt phần này
+  chừng đó cho mỗi mã thiết bị bị lộ, tới khi mật khẩu đổi. Mã không có hạn dùng riêng. NIST SP 800-63B-4 và `BE-AUTH-003` đặt trần 100 lần sai liên tiếp; gói chưa đạt phần này
   nên không khai ID đó trong `pack.json`; lý do ở ADR-0186. Mật khẩu đủ dài và MFA là lớp bù.
+- Nhật ký chỉ có đăng nhập, khoá và đăng xuất. `SEC-LOG-001` còn đòi sự kiện cho yêu cầu bị từ chối quyền, dữ liệu vào không hợp
+  lệ, đổi mật khẩu hay quyền, cấp và thu hồi token, cùng bảng `docs/security/security-events.md`. Dự án bổ sung các phần đó, nên gói
+  không khai ID này trong `pack.json`.
 - Chưa có giới hạn đăng nhập theo IP (đặt ở proxy, chống một nguồn thử nhiều tài khoản). Chưa có thao tác đăng xuất mọi thiết bị; `purgeExpiredSessions` chưa được lên lịch sẵn;
   không có MFA. Bản Compose chỉ dành cho dev trên loopback. Staging và production cần đích triển khai riêng.
 
@@ -186,7 +193,12 @@ database, chủ bảng hay thành viên của các vai trò `pg_*` đọc ghi to
 
 Đăng nhập đúng trả thêm `deviceToken`. Client lưu lại, kể cả sau khi đăng xuất, và gửi kèm lần đăng nhập sau; giao diện mẫu để ở
 `localStorage`. Mã gắn với một tài khoản và có chữ ký của server. Nó không thay mật khẩu và không mở được phiên, chỉ cho thiết bị
-đó một bộ đếm riêng. Client không gửi mã vẫn đăng nhập được như thiết bị mới. Muốn huỷ mọi mã thì xoay khoá trong `login_ref_key`.
+đó một bộ đếm riêng. Client không gửi mã vẫn đăng nhập được như thiết bị mới.
+
+Mã được ký kèm chuỗi băm mật khẩu hiện tại. Đổi mật khẩu thì mọi mã cũ của tài khoản đó mất hiệu lực và được tính như người lạ; lần
+đăng nhập đúng kế tiếp nhận mã mới. Nâng tham số băm rồi ghi lại chuỗi băm cũng có tác dụng này. Muốn huỷ mã của mọi tài khoản thì
+xoay khoá trong `login_ref_key`. Đổi mật khẩu không tự xoá phiên đang mở: màn hình đổi mật khẩu của dự án cần xoá các hàng `sessions`
+của người đó.
 
 ### Quyền của tài khoản migration
 
@@ -208,8 +220,11 @@ Database mới tinh thì chạy thêm `CREATE ROLE app_rw NOLOGIN;` ở đầu.
 ### Khôi phục sang cụm mới
 
 Vai trò là của cụm nên `pg_dump` không mang theo. Tạo database trống, chạy `node src/roles.ts` để dựng vai trò và tài khoản ứng
-dụng, rồi mới `pg_restore --no-owner --exit-on-error`. Đã khôi phục trước thì chạy `node src/roles.ts` sau cũng được: lệnh bù phần
-còn thiếu. `/readyz` trả 503 chừng nào tài khoản chưa đổi sang được `app_rw`.
+dụng, rồi mới `pg_restore --no-owner --exit-on-error`.
+
+Lỡ khôi phục khi chưa có vai trò thì **khôi phục lại từ đầu**: tạo một database trống khác, chạy `node src/roles.ts`, rồi `pg_restore`
+lần nữa. `pg_restore` đã bỏ qua mọi câu `GRANT` cho vai trò còn thiếu, mà migration ghi là đã áp nên không cấp lại. Trong trường hợp đó
+`node src/roles.ts` dừng với thông báo thay vì tạo tài khoản, và `/readyz` trả 503.
 
 Migration mới tạo bảng có `tenant_id` vẫn cấp quyền cho `app_rw`. Bảng mà mã đọc ngoài `withTenant` mới cấp cho `app_runtime`.
 
