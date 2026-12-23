@@ -11236,8 +11236,7 @@ def cmd_prompt_assets_scan(args: argparse.Namespace) -> int:
 
 def cmd_static_check(args: argparse.Namespace) -> int:
     """`xt.py static-check <loại> [ĐƯỜNG…] [--opt k=v] [--json]` (ADR-0099): `xt_checks` import lười như `xt_app`."""
-    if str(SCRIPT_DIR) not in sys.path:
-        sys.path.insert(0, str(SCRIPT_DIR))
+    _sibling_imports()
     try:
         import xt_checks  # gói tuỳ chọn: khung tối giản/bản cũ không có
     except ImportError:
@@ -15355,8 +15354,7 @@ def _dev_execute(
 
 
 def cmd_deploy_dev(args: argparse.Namespace) -> int:
-    if str(SCRIPT_DIR) not in sys.path:
-        sys.path.insert(0, str(SCRIPT_DIR))
+    _sibling_imports()
     base = loop_root(project_dir())
     try:
         config = _xt_keys(base)
@@ -21638,8 +21636,7 @@ def _app_serve(srv: Any, token: str, open_browser: bool) -> int:
 
 def cmd_app(args: argparse.Namespace) -> int:
     """`xt.py app [--port N] [--no-open] [--smoke]`: app cục bộ (ADR-0038); `xt_app` import lười."""
-    if str(SCRIPT_DIR) not in sys.path:
-        sys.path.insert(0, str(SCRIPT_DIR))
+    _sibling_imports()
     from xt_app import server
 
     base = project_dir()
