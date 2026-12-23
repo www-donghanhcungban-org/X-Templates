@@ -363,6 +363,16 @@ def _no_verify_why(out: Dict[str, Any]) -> str:
     return ""
 
 
+def _lost_why(guard: types.ModuleType) -> str:
+    """Lời báo khi guard không dùng được `pwsh_plain.py` (`LOST`, ADR-0185); lành hay guard bản cũ → rỗng."""
+    if not getattr(guard, "LOST", None):
+        return ""
+    return (
+        " — hàng rào của khung thiếu .claude/hooks/pwsh_plain.py hoặc tệp đó hỏng nên lệnh PowerShell bị chặn nhiều hơn; "
+        "khôi phục bằng git checkout -- .claude/hooks/pwsh_plain.py"
+    )
+
+
 def _blind_ok(core: Core, repair: bool = False) -> bool:
     """Lời gọi vẫn chạy khi hàng rào hỏng: lệnh chỉ đọc hoặc lệnh khôi phục, khớp trọn `BLIND_OK` (ADR-0185); `repair`:
     chỉ lệnh khôi phục."""
@@ -440,7 +450,7 @@ def run(host: str, raw: Any, loader: Callable[[str], Optional[types.ModuleType]]
                 return render(host, True, why + note)
             deny, code, reason = decide(guard, cores, due, session)
             if deny:
-                return render(host, True, (f"{reason} [{code}]" if code else reason) + note)
+                return render(host, True, (f"{reason} [{code}]" if code else reason) + _lost_why(guard) + note)
     except ForeignRoot as exc:
         why = f"adapter: git không trả lời và guard ở {exc} thuộc người dùng khác nên không được chạy — chạy lại khi "
         why += "`git rev-parse --show-toplevel` phản hồi, hay sửa chủ của `.git` và `.claude` ở đó [FOREIGN_ROOT]"

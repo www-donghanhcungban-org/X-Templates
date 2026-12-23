@@ -19,8 +19,9 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from pathlib import Path
+from types import FrameType
 from typing import Any, Final
 
 if __name__ == "__main__":
@@ -49,6 +50,7 @@ PEAK_SCOPE: Final = "single_process"
 PEAK_TREE_SCOPE: Final = "process_tree_sampled"
 INTERVAL: Final = 0.5
 TIMEOUT: Final = 6 * 3600.0  # giây mỗi lần chạy; đổi bằng --timeout
+GROUP_GRACE = 2.0  # giây chờ các tiến trình còn lại trong nhóm tự thoát, sau khi tiến trình dẫn đầu đã thoát
 PAGE_BYTES: Final = os.sysconf("SC_PAGE_SIZE")
 # Tên cờ/header là bí mật khi: một đoạn (cắt theo `-` và `_`) là `auth`/`pass`/`pw`/... nguyên tên (không bắt `--author`,
 # `--passthrough`, `compass`), đoạn cuối kết thúc bằng `key` (`--key`, `--ssh_key`; không bắt `--sort-keys`, `--key-file`), hoặc
@@ -303,8 +305,9 @@ def watch(
     Nhãn pha là tên pha lệnh đo tự khai nếu có, không thì tên tiến trình con trực tiếp."""
     points: list[Point] = []
     while True:
+        left = start + timeout - time.monotonic()
         try:
-            proc.wait(timeout=interval)
+            proc.wait(timeout=max(0.0, min(interval, left)))
             return points
         except subprocess.TimeoutExpired:
             snap = tree_snapshot(proc_table(read, ls), proc.pid)
@@ -336,10 +339,37 @@ def tree_metrics(points: Sequence[Point]) -> dict[str, Any]:
 
 
 def stop_tree(proc: subprocess.Popen[bytes]) -> None:
-    """Dừng cả nhóm tiến trình của lệnh đo; tiến trình cháu bỏ qua SIGTERM thì nhận SIGKILL, không sống sang mẫu sau."""
-    xt._stop_group(proc)
-    with contextlib.suppress(ProcessLookupError):
-        os.killpg(proc.pid, signal.SIGKILL)
+    """Dừng cả nhóm tiến trình của lệnh đo: SIGTERM, chờ tiến trình dẫn đầu, chờ thêm tối đa `GROUP_GRACE` giây cho phần
+    còn lại dọn dẹp, rồi SIGKILL. Bị ngắt giữa chừng (Ctrl-C lần hai, SIGTERM) thì vẫn SIGKILL trước khi thoát."""
+    try:
+        xt._stop_group(proc)
+        until = time.monotonic() + GROUP_GRACE
+        with contextlib.suppress(ProcessLookupError):  # nhóm không còn ai
+            while time.monotonic() < until:
+                os.killpg(proc.pid, 0)
+                time.sleep(0.05)
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(proc.pid, signal.SIGKILL)
+
+
+def _stop(signum: int, _frame: FrameType | None) -> None:
+    raise SystemExit(128 + signum)
+
+
+@contextlib.contextmanager
+def stop_signals() -> Iterator[None]:
+    """SIGTERM và SIGHUP thành `SystemExit` để `run_sample` kịp dừng lệnh đo, vốn ở phiên riêng nên không nhận tín hiệu của
+    công cụ. Tín hiệu mà nơi gọi đã cho bỏ qua (`nohup`) thì giữ nguyên; ra khỏi khối thì trả lại cách xử lý cũ."""
+    old = {sig: signal.getsignal(sig) for sig in (signal.SIGTERM, signal.SIGHUP)}
+    caught = {sig: handler for sig, handler in old.items() if handler != signal.SIG_IGN}
+    try:
+        for sig in caught:
+            signal.signal(sig, _stop)
+        yield
+    finally:
+        for sig, handler in caught.items():
+            signal.signal(sig, handler)
 
 
 def run_sample(
@@ -363,7 +393,8 @@ def run_sample(
                 if timed_out := proc.poll() is None:
                     stop_tree(proc)
             except BaseException:
-                stop_tree(proc)  # Ctrl-C: nhóm riêng không nhận SIGINT của terminal, `Popen.__exit__` không kill
+                # Ctrl-C hay tín hiệu dừng chỉ tới công cụ, không tới nhóm riêng; `Popen.__exit__` không kill
+                stop_tree(proc)
                 raise
     wall, after_t = time.monotonic() - start, os.times()
     code = 124 if timed_out else proc.returncode
@@ -449,7 +480,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         ap.error(f"cần lệnh sau `--`, --repeat ≥ 1 và --interval từ {MIN_INTERVAL} giây (hữu hạn)")
     if not 0 < args.timeout < math.inf:
         ap.error("--timeout phải là số giây hữu hạn, lớn hơn 0")
-    manifest = build_manifest(args.label, cmd, args.repeat, interval=args.interval, timeout=args.timeout)
+    with stop_signals():
+        manifest = build_manifest(args.label, cmd, args.repeat, interval=args.interval, timeout=args.timeout)
     errors = validate_manifest(manifest)
     for err in errors:
         print(f"LỖI: {err}", file=sys.stderr)

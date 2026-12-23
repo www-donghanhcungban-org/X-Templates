@@ -269,8 +269,17 @@ VARIANTS: dict[str, Variant] = {
     "tải Python không hạn": own(
         "BASE-ERR-004", "scripts/dev-task.sh", swap('UV_HTTP_TIMEOUT="${UV_HTTP_TIMEOUT:-60}" ', ""), "uv python"
     ),
-    "cài gói không hạn": own(
-        "BASE-ERR-004", "scripts/dev-task.sh", swap(" --timeout 15 --retries 5 ", " "), "pip install"
+    "cài gói bỏ hạn có sẵn của pip": own(
+        "BASE-ERR-004",
+        "scripts/dev-task.sh",
+        swap("pip install --quiet", "pip install --timeout 0 --quiet"),
+        "pip inst",
+    ),
+    "cài gói bỏ hạn của pip qua biến môi trường": own(
+        "BASE-ERR-004",
+        "scripts/dev-task.sh",
+        swap('"$VENV/bin/python3" -m pip install', 'PIP_TIMEOUT=0 "$VENV/bin/python3" -m pip install'),
+        "pip install",
     ),
     "gh trong script quyền không hạn": own(
         "BASE-ERR-004", "scripts/xt-perm-setup.sh", swap("timeout=float(sys.argv[1])", "timeout=None"), "quá hạn"
@@ -905,7 +914,8 @@ class OutboundTimeoutTest(unittest.TestCase):
             and (rel, hit[1]) != ("scripts/xt-perm-setup.sh", "gh")  # có hàm bọc riêng, test dưới đo
         ]
         self.assertEqual([where.rpartition(": ")[2] for where, _ in found], ["uv python install", "pip install"])
-        bounded = re.compile(r"UV_HTTP_TIMEOUT=\S+ uv |pip install --timeout \d")
+        # pip có sẵn hạn 15 giây và 5 lần thử lại; đặt cờ hay biến ở đây sẽ đè cấu hình pip của máy, hoặc bỏ mất hạn
+        bounded = re.compile(r"UV_HTTP_TIMEOUT=\S+ uv |^(?!.*(?i:timeout|retries)).*pip install ")
         self.assertEqual([where for where, line in found if not bounded.search(line)], [])
 
     def test_gh_in_the_permission_script_is_bounded(self) -> None:

@@ -472,10 +472,19 @@ class SiblingModuleTest(FailureCase):
             self.assertEqual(guard._pwsh_plain("Remove-Item x"), "Remove-Item x")
             self.assertEqual(guard.LOST, {"pwsh_lost": True})
 
+    def test_healthy_reader_on_deeply_nested_input(self) -> None:
+        """Ngoặc lồng quá sâu cho đệ quy: lệnh được xét nguyên văn, tệp lành không bị báo là hỏng."""
+        nested = "$x = " + "(" * 3000 + "1" + ")" * 3000
+        with unittest.mock.patch.dict(guard.LOST, clear=True):
+            self.assertEqual(guard._pwsh_plain(nested), nested)
+            self.assertEqual(guard.LOST, {})
+        proj, env = self.project()
+        self.assertNotIn("pwsh_plain.py", self.fire(proj, env, sh(nested, "PowerShell")).said)
+
     def test_cut_off_powershell_reader(self) -> None:
         """Tệp cụt giữa `plain()` vẫn biên dịch được nhưng trả None: guard từng xét chữ `None` thay cho lệnh."""
         lines = (HOOKS / "pwsh_plain.py").read_text(encoding="utf-8").splitlines(keepends=True)
-        for cut in (1, 10):
+        for cut in (1, 13):
             proj, env = self.project(put("pwsh_plain.py", "".join(lines[:-cut])))
             for command in ("$x = 1; git push --force origin main", "$c='rm'; & $c -r ~"):
                 with self.subTest(cut=cut, command=command):
@@ -676,9 +685,10 @@ class ReportTest(FailureCase):
         for error in (OSError("x"), subprocess.TimeoutExpired("bash", 1)):
             with unittest.mock.patch.object(subprocess, "run", side_effect=error):
                 self.assertEqual(xt_hook_cover.fault(proj), "")
-        for text in ("", "{", '{"hookSpecificOutput": {}}'):
+        other = ("[]", "null", '{"hookSpecificOutput": null}', '{"hookSpecificOutput": "x"}', "[" * 200_000)
+        for text in ("", "{", '{"hookSpecificOutput": {}}', *other):
             out = subprocess.CompletedProcess([], 0, text.encode(), b"")
-            with self.subTest(text=text), unittest.mock.patch.object(subprocess, "run", return_value=out):
+            with self.subTest(text=text[:40]), unittest.mock.patch.object(subprocess, "run", return_value=out):
                 self.assertEqual(xt_hook_cover.fault(proj), "")
 
     def test_probe_reads_the_exit_code_answer(self) -> None:
@@ -823,6 +833,17 @@ class AdapterTest(FailureCase):
         if settings:
             shutil.copy(ROOT / ".claude" / "settings.json", proj / ".claude" / "settings.json")
         return proj
+
+    def test_lost_powershell_reader_is_named_in_the_deny_reason(self) -> None:
+        read = "$env:PATH"
+        self.assertFalse(self.run_host(self.repo(), read, tool="PowerShell")[0])
+        proj = self.repo(drop("pwsh_plain.py"))
+        denied, said = self.run_host(proj, read, tool="PowerShell")
+        self.assertTrue(denied)
+        self.assertIn("pwsh_plain.py", said)
+        denied, said = self.run_host(proj, "git push --force origin main")
+        self.assertTrue(denied)
+        self.assertNotIn("pwsh_plain.py", said)
 
     REPAIRS = (
         "git checkout -- .claude/hooks/guard.py",
