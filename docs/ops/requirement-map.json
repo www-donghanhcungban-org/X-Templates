@@ -144,7 +144,7 @@
     {
       "id": "BASE-DEP-006",
       "evidence_kind": "máy",
-      "implementation": ["docs/ops/DEPENDENCIES.md", "license-allow.json", ".github/pull_request_template.md"],
+      "implementation": ["requirements-dev.txt", "requirements-audit.txt", "requirements-e2e.txt", "docs/ops/DEPENDENCIES.md", "license-allow.json", ".github/pull_request_template.md"],
       "checks": [
         {"id": "tests.test_blueprint_evidence.NewDependencyTest.test_pr_template_asks_for_every_field", "type": "machine"},
         {"id": "tests.test_blueprint_evidence.NewDependencyTest.test_every_pinned_package_has_an_accepted_license", "type": "machine"},
@@ -155,9 +155,9 @@
     {
       "id": "BASE-DOC-003",
       "evidence_kind": "máy",
-      "implementation": ["scripts/xt_checks/kind_adr_headings.py"],
+      "implementation": ["scripts/xt_checks/kind_adr_headings.py", "docs/adr/0184-guard-covers-powershell-and-mcp.md"],
       "checks": [
-        {"id": "tests.test_blueprint_must.AdrTest.test_every_adr_passes_its_check", "type": "machine"}
+        {"id": "tests.test_blueprint_must.CommandPartsTest.test_base_doc_003", "type": "machine"}
       ]
     },
     {
@@ -175,8 +175,9 @@
     {
       "id": "BASE-ERR-004",
       "evidence_kind": "máy",
-      "implementation": ["scripts/xt.py", "scripts/dev-task.sh", "scripts/xt-perm-setup.sh"],
+      "implementation": ["scripts/xt.py", "scripts/xt_distribution.py", "scripts/check-links.py", "scripts/xt_resource_baseline.py", "scripts/dev-task.sh", "scripts/xt-perm-setup.sh", ".github/workflows/ci.yml"],
       "checks": [
+        {"id": "tests.test_blueprint_must.CommandPartsTest.test_base_err_004", "type": "machine"},
         {"id": "tests.test_xt.GitTimeoutTest.test_git_timeout_does_not_hang", "type": "machine"},
         {"id": "tests.test_blueprint_evidence.OutboundTimeoutTest.test_every_network_call_has_a_timeout", "type": "machine"},
         {"id": "tests.test_blueprint_evidence.OutboundTimeoutTest.test_every_popen_is_waited_on_with_a_limit", "type": "machine"},

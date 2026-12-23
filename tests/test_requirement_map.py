@@ -25,6 +25,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "tests"))
 
 from test_blueprint_evidence import MUTATIONS, commands
+from test_blueprint_must import other_parts
 
 from xt_eng import requirement_map as rm
 
@@ -717,9 +718,15 @@ class RepoMapTest(unittest.TestCase):
         for name, req in self.blueprint.items():
             with self.subTest(name):
                 self.assertEqual(req.kind, "máy")
-                mapped = {c.id for c in req.checks}
-                named = cases_named_by(checks[name])
-                self.assertEqual(named or mapped, mapped, "bản đồ lệch lệnh kiểm trong BLUEPRINT.md")
+                expected = cases_named_by(checks[name])
+                if other_parts(checks[name]):  # phần không phải unittest có một ca riêng chạy đúng phần đó
+                    expected.add(f"tests.test_blueprint_must.CommandPartsTest.test_{name.lower().replace('-', '_')}")
+                self.assertEqual({c.id for c in req.checks}, expected, "bản đồ lệch lệnh kiểm trong BLUEPRINT.md")
+
+    def test_what_breaks_a_must_makes_its_evidence_stale(self) -> None:
+        """Tệp mà cách phá của mục đổi phải nằm trong mã triển khai: đổi nó thì chứng cứ cũ không còn đúng subject."""
+        missing = [name for name, req in self.blueprint.items() if MUTATIONS[name].path not in req.implementation]
+        self.assertEqual(missing, [])
 
     def test_cases_of_a_command(self) -> None:
         whole = cases_named_by("python3 -m unittest -q tests.test_blueprint_evidence.StrictTypecheckTest")

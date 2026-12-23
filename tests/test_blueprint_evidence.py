@@ -296,6 +296,24 @@ VARIANTS: dict[str, Variant] = {
     "pip tách khỏi install bằng dòng nối": own(
         "BASE-ERR-004", "scripts/dev-task.sh", swap("-m pip install", "-m pip \\\n install --timeout 0"), "pip install"
     ),
+    "cờ bỏ hạn của pip nằm trong mảng": own(
+        "BASE-ERR-004",
+        "scripts/dev-task.sh",
+        swap("set -uo pipefail\n", "set -uo pipefail\nPIP_ARGS=(--timeout 0)\n"),
+        "PIP_ARGS",
+    ),
+    "hạn của pip bị bỏ trong pip.conf": own(
+        "BASE-ERR-004",
+        "scripts/dev-task.sh",
+        lambda text: text + "printf '[global]\\ntimeout = 0\\n' > ~/.config/pip/pip.conf\n",
+        r"pip\.conf",
+    ),
+    "hạn của uv bị đặt lại ở dòng khác": own(
+        "BASE-ERR-004",
+        "scripts/dev-task.sh",
+        swap("set -uo pipefail\n", "set -uo pipefail\nexport UV_HTTP_TIMEOUT=99999999\n"),
+        "99999999",
+    ),
     "tải Python với hạn bằng 0": own(
         "BASE-ERR-004", "scripts/dev-task.sh", swap("${UV_HTTP_TIMEOUT:-60}", "${UV_HTTP_TIMEOUT:-0}"), "uv python"
     ),
@@ -598,8 +616,13 @@ def assert_no_default_shell(case: unittest.TestCase, workflow: str) -> None:
 def assert_ruleset_blocks(case: unittest.TestCase, *checks: str) -> None:
     ruleset = json.loads(RULESET.read_text(encoding="utf-8"))
     case.assertEqual(
-        (ruleset["enforcement"], ruleset["bypass_actors"], ruleset["conditions"]["ref_name"]["include"]),
-        ("active", [], ["~DEFAULT_BRANCH"]),
+        (
+            ruleset["target"],
+            ruleset["enforcement"],
+            ruleset["bypass_actors"],
+            ruleset["conditions"]["ref_name"]["include"],
+        ),
+        ("branch", "active", [], ["~DEFAULT_BRANCH"]),
     )
     case.assertLessEqual(set(checks), set(required_checks(RULESET)))
 
@@ -956,8 +979,14 @@ class OutboundTimeoutTest(unittest.TestCase):
         bounded = re.compile(uv + r"|^(?!.*(?i:timeout|retries)).*pip install ")
         self.assertEqual([where for where, line in found if not bounded.search(line)], [])
         # hạn của pip còn bỏ được từ dòng khác: đặt biến, trỏ sang tệp cấu hình khác, hay ghi cấu hình
-        off = re.compile(r"\bPIP_(?:DEFAULT_TIMEOUT|TIMEOUT|RETRIES|CONFIG_FILE)\b|\bpip3? config\b")
+        off = re.compile(
+            r"\bPIP_(?:DEFAULT_TIMEOUT|TIMEOUT|RETRIES|CONFIG_FILE)\b|\bpip3? config\b|\bpip\.conf\b"
+            r"|(?:^|[\s(\"'])--(?:default-)?(?:timeout|retries)\b"
+        )
         self.assertEqual([f"{rel}:{n}: {line}" for rel, n, line in lines if off.search(line)], [])
+        # uv đọc biến môi trường: đặt nó ở dòng khác thì `${UV_HTTP_TIMEOUT:-60}` nhận giá trị đó
+        far = [f"{rel}:{n}: {line}" for rel, n, line in lines if re.search(r"\bUV_\w*TIMEOUT\b", line)]
+        self.assertEqual([line for line in far if not re.search(uv, line)], [])
 
     def test_continued_shell_lines_are_read_as_one(self) -> None:
         text = "a \\\n  b # chú thích\nc\\\n\\\nd\n\ne \\"
