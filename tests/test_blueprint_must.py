@@ -14,6 +14,7 @@ import os
 import re
 import sys
 import tempfile
+import tomllib
 import unittest
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -54,7 +55,7 @@ from test_blueprint_evidence import (
     yaml_keys,
 )
 from test_app_server import ServerCase
-from test_ci import CI, DRAFT_SKIP, RULESET, WORKFLOWS, ci_jobs, ci_steps, job_key, status_rule
+from test_ci import CI, DRAFT_SKIP, RULESET, WORKFLOWS, ci_jobs, ci_steps, job_key, status_rule, strip_comment
 
 RULES, SERVER, XT, SLOTS = (
     ".github/rulesets/main.json",
@@ -199,6 +200,11 @@ def other(item: str, test: str, path: str, change: Change, why: str) -> Part:
     return Part(item, f"tests.{test}", Mutation(path, change, why))
 
 
+def unchecked(mark: str) -> Change:
+    """Chú thích ở dòng đầu tắt luật cho cả tệp, cùng một `import` thừa mà nó che."""
+    return lambda old: f"# {mark}\n{old}import decimal\n"
+
+
 WEB_API = ".github/workflows/pack-web-api.yml"
 E2E_LOCK = f"{PACKS}/web-api-ts/starter/tests_e2e/requirements.txt"
 FORMATS = "ruff format --check scripts tests .claude/hooks"
@@ -206,6 +212,7 @@ INSTALL_STEP = (
     "      - name: Công cụ ghim kèm hash (requirements-dev.txt — khớp xt.yaml)\n"
     "        run: pip install --quiet --require-hashes -r requirements-dev.txt\n"
 )
+FAKE = "abcdef" + "0123456789"
 NEW_MANIFEST = '{"name": "x", "dependencies": {"leftpad": "1.0.0"}}\n'
 PARTS: dict[str, Part] = {
     "chính sách guard gõ sai được bỏ qua im lặng": other(
@@ -671,6 +678,118 @@ PARTS: dict[str, Part] = {
     "lệnh hỏi lại bằng getpass": own(
         "PRF-CLI-006", "NoPromptTest", SLOTS, tail("import getpass\ngetpass.getpass()\n"), "xt_slots"
     ),
+    "biến truyền bằng tham số có tên không có trong README": own(
+        "BASE-CFG-003", "EnvironmentTest", SLOTS, tail("env.update(XT_HOAN_TOAN_MOI='1')\n"), "XT_HOAN_TOAN_MOI"
+    ),
+    "biến shell chỉ được gán không có trong README": own(
+        "BASE-CFG-003", "EnvironmentTest", "scripts/dev-task.sh", tail("XT_CHI_GAN=1 lenh\n"), "XT_CHI_GAN"
+    ),
+    "biến chỉ có ở workflow không có trong README": own(
+        "BASE-CFG-003",
+        "EnvironmentTest",
+        LINKS,
+        swap("    name: external-links\n", "    name: external-links\n    if: vars.XT_CHI_O_CI\n"),
+        "XT_CHI_O_CI",
+    ),
+    "ruff.toml tắt luật bằng bảng riêng": own(
+        "BASE-GATE-003",
+        "LintCommandTest",
+        "ruff.toml",
+        tail('\n[lint.per-file-ignores]\n"scripts/*" = ["F401", "F821", "C901"]\n'),
+        "per-file-ignores",
+    ),
+    "ruff.toml nới trần độ phức tạp": own(
+        "BASE-GATE-003", "LintCommandTest", "ruff.toml", swap("max-complexity = 10", "max-complexity = 99"), "99"
+    ),
+    "pyproject.toml ở thư mục con đổi luật ruff": own(
+        "BASE-GATE-003",
+        "LintCommandTest",
+        "scripts/pyproject.toml",
+        lambda _: '[tool.ruff.lint]\nselect = ["E9"]\n',
+        "scripts/pyproject.toml",
+    ),
+    ".gitignore làm ruff bỏ qua một tệp": own(
+        "BASE-GATE-003", "LintCommandTest", ".gitignore", tail("scripts/xt_slots.py\n"), "xt_slots"
+    ),
+    **{
+        f"tắt luật cả tệp: {mark}": Part("BASE-GATE-003", "", Mutation(SLOTS, unchecked(mark), re.escape(mark)))
+        for mark in ("ruff: " + "noqa", "flake8: " + "noqa", "ruff: " + "disable[F401]")
+    },
+    **{
+        f"cổng cục bộ thêm lệnh: {line}": own(
+            "BASE-GATE-006",
+            "LocalGateTest",
+            "scripts/dev-task.sh",
+            swap("  gate-fast)\n    rc=0\n", f"  gate-fast)\n    rc=0\n    {line}\n"),
+            "cong.moi",
+        )
+        for line in (
+            "if ! python3 scripts/xt.py cong-moi; then exit 1; fi",
+            "run_task cong_moi || exit 1",
+            "for x in cong_moi; do run_task $x || exit 1; done",
+        )
+    },
+    "gate-par thêm task không có ở CI": own(
+        "BASE-GATE-006",
+        "LocalGateTest",
+        "scripts/dev-task.sh",
+        swap('"typecheck" "lint" ', '"cong_moi" "lint" '),
+        "moi",
+    ),
+    **{
+        f"lệnh cài viết kiểu khác: {line}": own(
+            "BASE-DEP-002", "FrozenInstallTest", "scripts/dev-task.sh", tail(f"{line}\n"), "dev-task"
+        )
+        for line in (
+            '"$VENV/bin/pip" install leftpad',
+            "pip3.15 install leftpad",
+            '"$(command -v npm)" install',
+            "yarn",
+            "cd x && yarn --silent",
+        )
+    },
+    "pip trong nháy ở workflow": own(
+        "BASE-DEP-002",
+        "FrozenInstallTest",
+        CI_FILE,
+        swap(README_STEP, f"      - run: '\"$RUNNER_TEMP/venv/bin/pip\" install leftpad'\n{README_STEP}"),
+        "leftpad",
+    ),
+    **{
+        f"bí mật dự phòng viết cứng: {line}": own("BASE-SEC-005", "SecretLiteralTest", SLOTS, tail(f"{line}\n"), why)
+        for line, why in (
+            (f'ADMIN_TOKEN = os.environ.get("XT_SLOTS_TOKEN") or "{FAKE}"', "ADMIN_TOKEN"),
+            (f'T = os.environ.get("XT_APP_TOKEN", "{FAKE}")', "XT_APP_TOKEN"),
+            (f'def f(token="{FAKE}"): ...', "token"),
+        )
+    },
+    "bí mật dự phòng trong script shell": own(
+        "BASE-SEC-005",
+        "SecretLiteralTest",
+        "scripts/dev-task.sh",
+        tail(f'MY_TOKEN="${{MY_TOKEN:-{FAKE}}}"\n'),
+        "MY_TOKEN",
+    ),
+    "date không có -u": own(
+        "BASE-DATA-006",
+        "AwareTimeTest",
+        "scripts/xt-perm-setup.sh",
+        swap("date -u +%Y-%m-%dT%H:%M:%SZ", "date -Iseconds"),
+        "Iseconds",
+    ),
+    "date với định dạng trong nháy": own(
+        "BASE-DATA-006", "AwareTimeTest", "scripts/dev-task.sh", tail("t=\"$(date '+%F %T')\"\n"), "%F"
+    ),
+    "strftime lấy giờ địa phương": own(
+        "BASE-DATA-006", "AwareTimeTest", SLOTS, tail('time.strftime("%Y-%m-%dT%H:%M:%S")\n'), "strftime"
+    ),
+    "tệp .json tĩnh không khai charset": own(
+        "BASE-DATA-001",
+        "DashboardDefaultsTest",
+        SERVER,
+        swap('".json": JSON_TYPE', '".json": "application/json"'),
+        "json",
+    ),
 }
 
 
@@ -774,9 +893,16 @@ class EnvironmentTest(unittest.TestCase):
     INTERNAL = {"XT_ROOT", "XT_POLICY_GIVEN", "XT_PHASE_GIVEN"}  # `_lib.sh` tự gán, giá trị đặt từ ngoài bị ghi đè
 
     def test_every_variable_is_named_in_the_readme(self) -> None:
-        """BASE-CFG-003: tên biến đứng nguyên trong nháy ở mã Python, hay `$XT_…`, `${XT_…}` ở mã shell."""
-        used = {n for text in sources(".py").values() for n in re.findall(r"[\"'](XT_[A-Z0-9_]*[A-Z0-9])[\"']", text)}
-        used |= {n for text in sources(".sh").values() for n in re.findall(r"\$\{?(XT_[A-Z0-9_]+)", text)}
+        """BASE-CFG-003: ở mã Python là tên đứng nguyên trong nháy hay làm tham số có tên (`env.update(XT_…=…)`), ở mã shell là
+        chỗ đọc và chỗ gán, ở workflow là mọi tên ngoài chú thích."""
+        name = r"XT_[A-Z0-9_]*[A-Z0-9]"
+        used: set[str] = set()
+        for text in sources(".py").values():
+            used |= {a or b for a, b in re.findall(rf"[\"']({name})[\"']|[(,]\s*({name})=(?!=)", text)}
+        for text in sources(".sh").values():
+            used |= {a or b for a, b in re.findall(rf"\$\{{?({name})|(?<![\w$])({name})=", text)}
+        for path in WORKFLOWS.glob("*.yml"):
+            used |= set(re.findall(rf"\b{name}\b", "\n".join(map(strip_comment, path.read_text("utf-8").splitlines()))))
         self.assertGreater(len(used), 30)
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         missing = {name for name in used if not re.search(rf"\b{name}\b", readme)}
@@ -787,17 +913,35 @@ class EnvironmentTest(unittest.TestCase):
 
 
 def naive_times(tree: ast.AST) -> list[str]:
-    """Lời gọi đồng hồ không ra UTC: `now`/`fromtimestamp` không truyền UTC, `utcnow` và `datetime.today` không có múi giờ."""
+    """Lời gọi đồng hồ không ra UTC: `now`/`fromtimestamp` không truyền UTC, `utcnow` và `datetime.today` không có múi giờ,
+    `time.strftime`/`time.asctime` không nhận `gmtime()`, `time.ctime` luôn là giờ địa phương."""
     found = []
     for call in calls(tree):
-        name, text = called(call), ast.unparse(call)
+        name, func = called(call), ast.unparse(call.func)
         if name in ("now", "fromtimestamp"):
             given = [k.value for k in call.keywords if k.arg == "tz"] + call.args[name == "fromtimestamp" :]
             bad = not given or not re.search(r"(?:^|\.)(?:UTC|utc)$", ast.unparse(given[0]))
+        elif re.fullmatch(r"(?:_*time\.)?(?:strftime|asctime)", func):
+            when = call.args[name == "strftime" :][:1]
+            bad = not any(isinstance(w, ast.Call) and called(w) == "gmtime" for w in when)
         else:
-            clock = r"(?:.*\.)?(?:utcnow|utcfromtimestamp|localtime|datetime\.today)"
-            bad = bool(re.fullmatch(clock, ast.unparse(call.func)))
-        found += [f"{call.lineno}: {text}"] if bad else []
+            clock = r"(?:.*\.)?(?:utcnow|utcfromtimestamp|localtime|datetime\.today)|(?:_*time\.)?ctime"
+            bad = bool(re.fullmatch(clock, func))
+        found += [f"{call.lineno}: {ast.unparse(call)}"] if bad else []
+    return found
+
+
+SHELL_DATE = re.compile(r"(?:^|[;&|(`{!]|\b(?:then|do|else|command|exec)\s)\s*(date(?=[\s;&|)`]|$)[^;&|)`]*)")
+# `-u` đứng riêng hay gộp với `-R`; giây epoch (`+%s`) không mang múi giờ
+UTC_DATE = re.compile(r"""\s(?:-[Ru]*u[Ru]*|--utc|--universal)(?=\s|$)|\s(["']?)\+%s(?:\.?%N)?\1(?=\s|$)""")
+
+
+def local_dates(text: str) -> list[str]:
+    """Lệnh shell lấy giờ địa phương: `date` thiếu `-u`, và `printf '%(…)T'` của bash."""
+    found = []
+    for n, line in logical_lines(text):
+        found += [f"{n}: {hit}" for hit in SHELL_DATE.findall(line) if not UTC_DATE.search(hit)]
+        found += [f"{n}: {hit}" for hit in re.findall(r"printf\b.*%\([^)]*\)T", line)]
     return found
 
 
@@ -812,10 +956,27 @@ class AwareTimeTest(unittest.TestCase):
         reads = [text for text in texts.values() if re.search(r"\bnow\(|timestamp\(|today\(|localtime\(", text)]
         self.assertGreater(len(reads), 10)
         self.assertEqual([f"{rel}:{hit}" for rel, text in texts.items() for hit in naive_times(ast.parse(text))], [])
-        shell = [
-            f"{rel}: {hit}" for rel, text in sources(".sh").items() for hit in re.findall(r"\bdate \+%[^s].*", text)
-        ]
-        self.assertEqual(shell, [], "`date` thiếu `-u`")
+        shell = {rel: local_dates(text) for rel, text in sources(".sh").items()}
+        self.assertEqual({rel: hits for rel, hits in shell.items() if hits}, {}, "`date` thiếu `-u`")
+
+    def test_only_a_shell_date_in_utc_counts(self) -> None:
+        for line, bad in (
+            ("date", True),
+            ("t=$(date +%F)", True),
+            ("t=\"$(date '+%F %T')\"", True),
+            ("t=`date -Iminutes`", True),
+            ("if x; then date; fi", True),
+            ("date \\\n  +%F", True),
+            ("date '+%s %F'", True),
+            ("printf '%(%F)T' -1", True),
+            ("t=$(date -u +%F)", False),
+            ("t=$(date --utc -Iseconds)", False),
+            ("date -Ru", False),
+            ("t=$(date +%s.%N 2>/dev/null || date +%s)", False),
+            ("date=1; echo $date # date", False),
+        ):
+            with self.subTest(line=line):
+                self.assertEqual(bool(local_dates(line)), bad)
 
     def test_only_an_explicit_utc_counts(self) -> None:
         for source, bad in (
@@ -829,6 +990,14 @@ class AwareTimeTest(unittest.TestCase):
             ("dt.datetime.utcnow()", True),
             ("dt.datetime.today()", True),
             ("dt.date.today()", False),  # ngày của người dùng, không phải thời điểm
+            ("time.strftime('%F')", True),
+            ("time.strftime('%F', time.localtime(x))", True),
+            ("time.strftime('%F', time.gmtime())", False),
+            ("strftime('%F')", True),
+            ("when.strftime('%F')", False),  # múi giờ do nơi tạo `when` quyết định
+            ("time.ctime()", True),
+            ("time.asctime()", True),
+            ("time.asctime(time.gmtime(x))", False),
         ):
             with self.subTest(source=source):
                 self.assertEqual(bool(naive_times(ast.parse(source))), bad)
@@ -838,38 +1007,94 @@ SECRET_NAME = r"(?i:passw|passphrase|secret|token|api_?key|private_?key|credenti
 SECRET_VALUE = r"[A-Za-z0-9+/_.=-]{8,}"
 
 
+READS = ("get", "getenv", "pop", "setdefault")  # đối số thứ hai là giá trị dùng khi thiếu biến
+
+
+def literal_values(node: ast.AST | None) -> list[str]:
+    """Các chuỗi viết sẵn mà biểu thức có thể trả ra: chính nó, một vế của `or`/`and`, một nhánh của `if`, giá trị mặc định."""
+    if isinstance(node, ast.Constant):
+        return [node.value.decode(errors="replace") if isinstance(node.value, bytes) else str(node.value)]
+    parts: list[ast.expr] = []
+    if isinstance(node, ast.BoolOp):
+        parts = node.values
+    elif isinstance(node, ast.IfExp):
+        parts = [node.body, node.orelse]
+    elif isinstance(node, ast.Call):
+        parts = default_values(node)
+    return [value for part in parts for value in literal_values(part)]
+
+
+def default_values(call: ast.Call) -> list[ast.expr]:
+    named = [k.value for k in call.keywords if k.arg in ("default", "fallback")]
+    return named + (call.args[1:2] if called(call) in READS else [])
+
+
+def parameter_defaults(args: ast.arguments) -> list[tuple[str, ast.expr | None]]:
+    plain = [*args.posonlyargs, *args.args]
+    pairs: list[tuple[str, ast.expr | None]] = [
+        (a.arg, v) for a, v in zip(plain[len(plain) - len(args.defaults) :], args.defaults, strict=True)
+    ]
+    return pairs + [(a.arg, v) for a, v in zip(args.kwonlyargs, args.kw_defaults, strict=True)]
+
+
+def assigned(target: ast.expr, value: ast.expr) -> list[tuple[str, ast.expr | None]]:
+    """`a, b = 1, 2` tách thành từng cặp."""
+    if isinstance(target, ast.Tuple) and isinstance(value, ast.Tuple) and len(target.elts) == len(value.elts):
+        return [(ast.unparse(t), v) for t, v in zip(target.elts, value.elts, strict=True)]
+    return [(ast.unparse(target), value)]
+
+
+def named_values(node: ast.AST) -> list[tuple[str, ast.expr | None]]:
+    """(tên, biểu thức) mà một nút gắn với nhau. Với lời gọi có giá trị mặc định, tên là đối số chữ của nó."""
+    if isinstance(node, ast.Assign):
+        return [pair for target in node.targets for pair in assigned(target, node.value)]
+    if isinstance(node, ast.AnnAssign | ast.NamedExpr):
+        return [(ast.unparse(node.target), node.value)]
+    if isinstance(node, ast.keyword):
+        return [(node.arg or "", node.value)]
+    if isinstance(node, ast.Dict):
+        return [(ast.unparse(k).strip("'"), v) for k, v in zip(node.keys, node.values, strict=True) if k]
+    if isinstance(node, ast.arguments):
+        return parameter_defaults(node)
+    if isinstance(node, ast.Call):
+        given = default_values(node)
+        names = [str(a.value) for a in node.args if a not in given and isinstance(a, ast.Constant)]
+        return [(name.lstrip("-").replace("-", "_"), value) for name in names for value in given]
+    return []
+
+
 def literal_secrets(tree: ast.AST) -> list[str]:
-    """Tên nghe như bí mật nhận thẳng một chuỗi liền không dấu cách: phép gán, tham số truyền theo tên, khoá của dict."""
-    pairs: list[tuple[str, ast.AST | None]] = []
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Assign):
-            pairs += [(ast.unparse(target), node.value) for target in node.targets]
-        elif isinstance(node, ast.AnnAssign):
-            pairs.append((ast.unparse(node.target), node.value))
-        elif isinstance(node, ast.keyword):
-            pairs.append((node.arg or "", node.value))
-        elif isinstance(node, ast.Dict):
-            pairs += [(ast.unparse(k).strip("'"), v) for k, v in zip(node.keys, node.values, strict=True) if k]
+    """Tên nghe như bí mật nhận một chuỗi liền không dấu cách, viết thẳng hay làm giá trị dự phòng."""
     return [
         name
-        for name, value in pairs
+        for node in ast.walk(tree)
+        for name, value in named_values(node)
         if re.fullmatch(rf"[\w.]*{SECRET_NAME}[\w.]*", name)
-        and isinstance(value, ast.Constant)
-        and re.fullmatch(SECRET_VALUE, str(value.value))
+        and any(re.fullmatch(SECRET_VALUE, text) for text in literal_values(value))
     ]
+
+
+# `…_NAME` là tên của bí mật, không phải giá trị. Phép gán có thể đứng trước một lệnh khác; `${TÊN:-…}` là giá trị dự phòng
+SHELL_SECRET = re.compile(
+    rf"""(?:^|(?<=[\s;&(]))(\w*{SECRET_NAME}\w*)(?<!_NAME)=["']?{SECRET_VALUE}["']?(?=[\s;&|)]|$)"""
+    rf"""|\$\{{(\w*{SECRET_NAME}\w*)(?<!_NAME):?[-=]["']?{SECRET_VALUE}["']?\}}""",
+    re.M,
+)
+
+
+def shell_secrets(text: str) -> list[str]:
+    return [plain or fallback for plain, fallback in SHELL_SECRET.findall(text)]
 
 
 class SecretLiteralTest(unittest.TestCase):
     """BASE-SEC-005."""
 
+    LABEL = "scripts/xt_cost_ingest.py: tokens"  # nhãn `measured` của cột số token đã dùng, không phải bí mật
+
     def test_no_secret_is_written_in_the_code(self) -> None:
         found = [f"{rel}: {name}" for rel, text in sources(".py").items() for name in literal_secrets(ast.parse(text))]
-        # `…_NAME` là tên của bí mật, không phải giá trị
-        assign = re.compile(
-            rf"(?m)^\s*(?:export |local )?(\w*{SECRET_NAME}\w*)(?<!_NAME)=[\"']?{SECRET_VALUE}[\"']?\s*$"
-        )
-        found += [f"{rel}: {name}" for rel, text in sources(".sh").items() for name in assign.findall(text)]
-        self.assertEqual(found, [])
+        found += [f"{rel}: {name}" for rel, text in sources(".sh").items() for name in shell_secrets(text)]
+        self.assertEqual(found, [self.LABEL])
 
     def test_every_way_to_name_a_literal_is_seen(self) -> None:
         value = "abcdef" + "0123"
@@ -882,9 +1107,41 @@ class SecretLiteralTest(unittest.TestCase):
             ("TOKEN = ''", 0),
             ("SECRET_HELP = 'nhập khoá ở đây'", 0),
             (f"x = {{**y, 'k': '{value}'}}", 0),
+            (f"TOKEN = os.environ.get('T') or '{value}'", 1),
+            (f"TOKEN = '{value}' if x else y", 1),
+            (f"TOKEN = os.getenv('T', '{value}')", 1),
+            (f"TOKEN = b'{value}'", 1),
+            (f"TOKEN, y = '{value}', 1", 1),
+            (f"if (token := '{value}'): pass", 1),
+            (f"x = os.environ.get('T_TOKEN', '{value}')", 1),
+            (f"x = os.environ.setdefault('T_TOKEN', default='{value}')", 1),
+            (f"p.add_argument('-t', '--api-token', default='{value}')", 1),
+            (f"def f(a, token='{value}'): pass", 1),
+            (f"f = lambda *, password='{value}': 0", 1),
+            ("def f(token, *, secret, key=None): pass", 0),
+            ("x = os.environ.get('T_TOKEN')", 0),
+            ("x = os.environ.get('T_TOKEN', '')", 0),
+            (f"x = os.environ.get('MAU', '{value}')", 0),
         ):
             with self.subTest(source=source):
                 self.assertEqual(len(literal_secrets(ast.parse(source))), count)
+
+    def test_every_shell_form_is_seen(self) -> None:
+        value = "abcdef" + "0123"
+        for line, count in (
+            (f"MY_TOKEN={value}", 1),
+            (f"  local api_key='{value}'  # khoá", 1),
+            (f"MY_TOKEN={value} lenh", 1),
+            (f'x="${{MY_TOKEN:-{value}}}"', 1),
+            (f'x="${{MY_TOKEN-{value}}}"', 1),
+            (f': "${{MY_TOKEN:={value}}}"', 1),
+            ('MY_TOKEN="${MY_TOKEN:-}"', 0),
+            ('x="${MY_TOKEN:?thiếu token}"', 0),
+            ("SECRET_NAME=XT_STEWARD_TOKEN", 0),
+            (f'x="${{MAU:-{value}}}"', 0),
+        ):
+            with self.subTest(line=line):
+                self.assertEqual(len(shell_secrets(line)), count)
 
 
 class DashboardDefaultsTest(unittest.TestCase):
@@ -895,12 +1152,14 @@ class DashboardDefaultsTest(unittest.TestCase):
         names = [name.lower() for name, _ in server.SECURITY_HEADERS]
         self.assertEqual([name for name in names if name.startswith("access-control")], [])
         self.assertNotIn("access-control", (ROOT / SERVER).read_text(encoding="utf-8").lower())
-        kinds = re.findall(
-            r'"((?:text|application)/(?:html|css|javascript|json)[^"]*)"', (ROOT / SERVER).read_text("utf-8")
-        )
-        spoken = [kind for kind in kinds if kind != "application/json"]  # chuỗi trần là kiểu mà request phải khai
-        self.assertGreaterEqual(len(spoken), 4)
+        # bảng tệp tĩnh tra theo đuôi; chuỗi trần chỉ được dùng một lần, để so với kiểu mà request khai
+        kinds = {suffix: kind for suffix, kind in server.CONTENT_TYPES.items() if re.match(r"text/|application/", kind)}
+        self.assertLessEqual({".html", ".css", ".js", ".json"}, set(kinds))
+        spoken = [*kinds.values(), server.JSON_TYPE]
         self.assertEqual([kind for kind in spoken if not kind.endswith("; charset=utf-8")], [])
+        text = (ROOT / SERVER).read_text(encoding="utf-8")
+        bare_kinds = re.findall(r'"(?:text|application)/(?:html|css|javascript|json)"', text)
+        self.assertEqual(bare_kinds, ['"application/json"'], "kiểu chữ không khai charset")
 
 
 class DashboardResponseTest(ServerCase):
@@ -1008,12 +1267,18 @@ class LockfileTest(unittest.TestCase):
         self.assertEqual([rel for rel in manifests if str(Path(rel).parent) not in locked], [])
 
 
-INSTALL = re.compile(r"\b(pip3?|npm|pnpm|yarn|bun|poetry|uv)((?:[ \t]+[^\s;&|]+)+)")
-INSTALL_WORDS = {"install", "i", "ci", "sync", "add", "update", "upgrade", "up"}
+# Đọc sau khi bỏ dấu nháy: `"$VENV/bin/pip" install`, `pip3.15 install`, `"$(command -v npm)" install` đều tính.
+INSTALL = re.compile(r"\b(pip|npm|pnpm|yarn|bun|poetry|uv)(?:\d[\d.]*)?\)?((?:[ \t]+[^\s;&|]+)+)")
+# `yarn` không kèm lệnh con là lệnh cài: chỉ tính khi đứng ở đầu một câu lệnh, theo sau chỉ có cờ
+BARE_YARN = re.compile(
+    r"(?:^(?:- )?(?:(?!cache:|package-manager:)[\w-]+: )?|[;&|(!{]|\b(?:then|do|else|exec)\s)\s*(?:\w+=\S*\s+)*"
+    r"(?:\S*/)?yarn((?:[ \t]+-[^\s;&|)]+)*)\s*(?=$|[;&|)])"
+)
+NPM_CLEAN = {"ci", "clean-install", "install-clean", "ic"}
+INSTALL_WORDS = {"install", "i", "sync", "add", "update", "upgrade", "up"} | NPM_CLEAN
 # Cờ khiến lệnh cài thất bại khi manifest lệch tệp khoá; `npm` chỉ có lệnh `ci`.
 FROZEN = {
     "pip": {"--require-hashes"},
-    "pip3": {"--require-hashes"},
     "uv": {"--require-hashes", "--locked"},
     "pnpm": {"--frozen-lockfile"},
     "yarn": {"--immutable", "--frozen-lockfile"},
@@ -1023,16 +1288,19 @@ FROZEN = {
 
 def loose_installs(line: str) -> tuple[int, list[str]]:
     """(số lệnh cài trong một dòng shell, các lệnh không đóng băng). Cờ đứng giữa tên công cụ và lệnh con vẫn tính."""
+    line = re.sub(r"[\"']", "", line)
+    found = [(hit[1], hit[2].split(), hit[0]) for hit in INSTALL.finditer(line)]
+    found = [(tool, words, text) for tool, words, text in found if INSTALL_WORDS & set(words)]
+    found += [("yarn", ["install", *hit[1].split()], hit[0]) for hit in BARE_YARN.finditer(line)]
     seen, loose = 0, []
-    for hit in INSTALL.finditer(line):
-        tool, words = hit[1], [word.strip("\"'") for word in hit[2].split()]
-        verbs = [word for word in words if word in INSTALL_WORDS]
-        if not verbs or (tool == "uv" and words[0] == "python"):  # `uv python install` cài trình thông dịch
+    for tool, words, text in found:
+        if tool == "uv" and words[0] == "python":  # `uv python install` cài trình thông dịch
             continue
+        verbs = [word for word in words if word in INSTALL_WORDS]
         seen += 1
-        frozen = verbs == ["ci"] if tool == "npm" else bool(FROZEN.get(tool, set()) & set(words))
+        frozen = set(verbs) <= NPM_CLEAN if tool == "npm" else bool(FROZEN.get(tool, set()) & set(words))
         if not frozen or verbs[0] in ("add", "update", "upgrade", "up") or "--no-frozen-lockfile" in words:
-            loose.append(hit[0])
+            loose.append(text.strip())
     return seen, loose
 
 
@@ -1068,6 +1336,19 @@ class FrozenInstallTest(unittest.TestCase):
             ("poetry install", 1),
             ("uv python install 3.15", 0),
             ("npm audit && pnpm build", 0),
+            ('"$VENV/bin/pip" install a', 1),
+            ('"$VENV/bin/pip" install --require-hashes -r a.txt', 0),
+            ("pip3.15 install a", 1),
+            ("pip3.15 install --require-hashes -r a.txt", 0),
+            ('"$(command -v npm)" install', 1),
+            ("npm clean-install", 0),
+            ("yarn", 1),
+            ("run: yarn", 1),
+            ("cd x && yarn --silent; ls", 1),
+            ("yarn --immutable", 0),
+            ("yarn test", 0),
+            ("cache: yarn", 0),
+            ('echo "yarn"', 0),
         ):
             with self.subTest(line=line):
                 self.assertEqual(len(loose_installs(line)[1]), loose)
@@ -1127,6 +1408,13 @@ LINT_PARTS = (
 )
 
 
+RUFF_CONFIG = {
+    "line-length": 120,
+    "target-version": "py313",
+    "lint": {"select": ["E9", "F", "C901"], "mccabe": {"max-complexity": 10}},
+}
+
+
 class LintCommandTest(unittest.TestCase):
     """BASE-GATE-001, 002, 003, 006: `lint` là chuỗi lệnh nối bằng `&&`, bước nào đỏ thì cả lệnh đỏ."""
 
@@ -1137,11 +1425,19 @@ class LintCommandTest(unittest.TestCase):
         self.assertEqual([p for p in parts if p != BASH_LOOP and not plain.fullmatch(p)], [], "bước lint không kiểm gì")
 
     def test_linters_read_every_file(self) -> None:
-        text = (ROOT / "ruff.toml").read_text(encoding="utf-8")
-        self.assertNotRegex(
-            text, r"(?m)^\s*[\w.\"-]*(?:exclude|ignore|include)", "ruff.toml: exclude, ignore hay include"
-        )
-        self.assertIn('select = ["E9", "F", "C901"]', text)
+        """So cả tệp cấu hình với bản đã duyệt, rồi hỏi chính ruff xem nó đọc những tệp nào: `exclude`, `.gitignore` hay
+        `.ignore` bỏ sót một tệp đều lộ ra."""
+        config = tomllib.loads((ROOT / "ruff.toml").read_text(encoding="utf-8"))
+        self.assertEqual(config, RUFF_CONFIG, "đổi luật ruff thì sửa cả bản đã duyệt ở đây và nêu lý do trong PR")
+        code, out = run_check(ROOT, "python3 -m ruff check --show-files scripts tests .claude/hooks")
+        self.assertEqual(code, 0, out[-3000:])
+        read = {str(Path(line).relative_to(ROOT)) for line in out.splitlines()}
+        files = tracked(ROOT)
+        code_files = {r for r in files if r.startswith(("scripts/", "tests/", ".claude/hooks/")) and r.endswith(".py")}
+        self.assertEqual(sorted(code_files - read), [], "tệp ruff không đọc")
+        projects = [r for r in files if re.fullmatch(r"(?:(?:scripts|tests|\.claude)/(?:.*/)?)?pyproject\.toml", r)]
+        tables = {r: tomllib.loads((ROOT / r).read_text(encoding="utf-8")).get("tool", {}) for r in projects}
+        self.assertEqual([r for r, tool in tables.items() if "ruff" in tool], [], "tệp cấu hình khác có thể tắt luật")
         other = [
             r for r in tracked(ROOT) if Path(r).name in (".ruff.toml", "ruff.toml", ".shellcheckrc", "shellcheckrc")
         ]
@@ -1149,12 +1445,54 @@ class LintCommandTest(unittest.TestCase):
 
 
 class LocalGateTest(unittest.TestCase):
-    """BASE-GATE-006: mỗi task mà `gate` và `gate-fast` của dev-task.sh chạy ở máy dev có một job CI chạy cùng việc."""
+    """BASE-GATE-006: mỗi task mà `gate`, `gate-fast` và `gate-par` của dev-task.sh chạy ở máy dev có một job CI chạy cùng
+    việc. Thân `gate` và `gate-fast` được ghim nguyên văn: đổi một dòng thì thêm việc đó vào CI rồi sửa ở đây."""
 
     JOBS = {"build": "build", "typecheck": "typecheck", "lint": "lint", "test": "test", "critical": "critical"}
     # `FT` là `test_fast` hoặc trọn bộ test; `FLOOR`, `CRIT` chỉ có khi xt.yaml khai khoá
-    ALIASES = {'"$FT"': "test", "$FLOOR": "test_floor", "$CRIT": "critical"}
-    WORDS = {"rc=0", "if", "else", "fi", "for", "do", "done", "unset", "guard_turn", "run_task", "gate_report"}
+    ALIASES = {
+        '"$FT"': "test",
+        "$FLOOR": "test_floor",
+        "$floor": "test_floor",
+        "$CRIT": "critical",
+        "$crit": "critical",
+    }
+    GATE = r"""
+        rc=0
+        FLOOR=""; [ -n "$(declared_cmd test_floor)" ] && FLOOR=test_floor
+        CRIT=""; [ -n "$(declared_cmd critical)" ] && CRIT=critical
+        guard_turn build typecheck lint test $FLOOR $CRIT || exit 126
+        for t in build typecheck lint test $FLOOR $CRIT; do
+        run_task "$t" || { rc=1; log "GATE ĐỎ ở '$t' → dừng"; break; }
+        done
+        gate_report "$rc" GATE"""
+    GATE_FAST = r"""
+        rc=0
+        if CHANGED="$(changed_files)"; then export XT_CHANGED_FILES="$CHANGED"; else unset XT_CHANGED_FILES; fi
+        unset XT_CHANGED_TRACKED_ONLY
+        FT="$(fast_test_task)"
+        if [ "$FT" = test-all ]; then guard_turn format_check lint typecheck test_list test_unit
+        else guard_turn format_check lint typecheck "$FT"; fi || exit 126
+        for t in format_check lint typecheck "$FT"; do
+        if [ "$t" = test-all ]; then
+        RAN=$((RAN + 1)); phase test-all; log "run [test-all]: mọi lớp test qua test_list/test_unit, không coverage (XT_GATE_ALL_TESTS=1)"
+        ( unset XT_GATE_ALL_TESTS; test_shard 1 1 )
+        else
+        run_task "$t"
+        fi || { rc=1; log "GATE-FAST ĐỎ ở '$t' → dừng"; break; }
+        done
+        gate_report "$rc" GATE-FAST"""
+
+    def test_gate_bodies_hold_no_other_command(self) -> None:
+        script = (ROOT / "scripts/dev-task.sh").read_text(encoding="utf-8")
+        for gate, body in (("gate", self.GATE), ("gate-fast", self.GATE_FAST)):
+            real = script.partition(f"\n  {gate})\n")[2].partition(" ;;\n")[0].splitlines()
+            with self.subTest(gate=gate):
+                self.assertEqual(
+                    [line for raw in real if (line := strip_comment(raw).strip())],
+                    [line.strip() for line in body.strip().splitlines()],
+                    "thân cổng đã đổi",
+                )
 
     def test_every_local_task_has_a_ci_job(self) -> None:
         script = (ROOT / "scripts/dev-task.sh").read_text(encoding="utf-8")
@@ -1162,23 +1500,16 @@ class LocalGateTest(unittest.TestCase):
         self.assertNotIn("test_floor", keys, "khai test_floor thì thêm job CI cho nó")
         self.assertNotIn("format_check", keys, "khai format_check thì nó phải nằm trong lint")
         jobs = ci_jobs(CI.read_text(encoding="utf-8"))
-        for gate, count in (("gate", 6), ("gate-fast", 4)):
-            body = bare(script.partition(f"\n  {gate})\n")[2].partition(" ;;\n")[0])
-            loops = re.findall(r"(?m)^\s*for t in (.+); do$", body)
-            with self.subTest(gate=gate):
-                self.assertEqual([len(loop.split()) for loop in loops], [count], loops)
-                tasks = {self.ALIASES.get(word, word) for word in loops[0].split()} - {"test_floor", "format_check"}
-                self.assertEqual(sorted(tasks - set(self.JOBS)), [], "task chỉ chạy ở máy dev")
-                for task in tasks:
-                    self.assertRegex(jobs[self.JOBS[task]], rf"(?m)^\s+run: scripts/dev-task\.sh {task}\b")
-                # ngoài vòng lặp trên, thân cổng chỉ gồm câu điều khiển: không lệnh nào khác quyết định đỏ hay xanh
-                extra = [
-                    line.strip()
-                    for line in body.splitlines()
-                    if (word := line.split()[0]) not in self.WORDS
-                    and not re.match(r"(?:FT|FLOOR|CRIT)=|RAN=|\(|}", word)
-                ]
-                self.assertEqual(extra, [])
+        loops = [re.findall(r"(?m)^\s*for t in (.+); do$", body) for body in (self.GATE, self.GATE_FAST)]
+        groups = re.findall(r"(?m)^  groups=\((.+)\)$", script)
+        self.assertEqual([len(found) for found in (*loops, groups)], [1, 1, 1])
+        # tên nhóm của `gate-par` là danh sách task trong nháy; bỏ nháy để tách từ
+        words = [w for (loop,) in loops for w in loop.split()] + re.sub(r'(\$\w+)|"', r" \1 ", groups[0]).split()
+        tasks = {self.ALIASES.get(word, word) for word in words} - {"test_floor", "format_check"}
+        self.assertEqual(sorted(tasks), sorted(self.JOBS), "task chỉ chạy ở máy dev")
+        for task in tasks:
+            with self.subTest(task=task):
+                self.assertRegex(jobs[self.JOBS[task]], rf"(?m)^\s+run: scripts/dev-task\.sh {task}\b")
 
 
 class CiJobTest(unittest.TestCase):
