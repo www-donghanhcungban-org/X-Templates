@@ -6,7 +6,9 @@ Guard coi câu mở đầu bằng `$` là lệnh chỉ biết lúc chạy nên c
 - Biểu thức chỉ đọc: biến, thuộc tính, hằng nối bằng toán tử; không gọi phương thức, không chỉ mục.
 - `$x = <lệnh>` thành `<lệnh>` và `$x = <hằng>` bị bỏ chỉ khi MỌI chỗ dùng `$x` là in ra hoặc so sánh. Dùng `$x` làm lệnh,
   đường dẫn hay đưa qua ống tới lệnh khác thì phép gán ở nguyên và guard chặn như cũ (`$c='rm'; & $c`).
-- `$env:X = <hằng>` thành `export X=<hằng>` để luật biến môi trường của bash xét; in `$env:X` thành `echo $env:X`.
+- Câu có biến môi trường ở bất kỳ độ sâu nào thì chỉ hai dạng được viết lại, phải khớp cả câu và tên biến phải
+  nằm trong danh sách khai sẵn: `$env:X = <hằng>` thành `export X=<hằng>`, `$env:X` (có thể kèm `-split <hằng>`) thành
+  `echo $env:X`. Dạng khác, tên khác để nguyên văn cho guard đọc.
 
 Cú pháp ngoài tập con này (backtick, chú thích, `$(…)`, `@(…)`, here-string…) thì trả nguyên văn. Chỉ stdlib; `guard.py` biên
 dịch tệp này từ nguồn mỗi lần dùng, thiếu hoặc lỗi thì đọc nguyên văn (chặt hơn).
@@ -23,10 +25,12 @@ MAX_ROUNDS = 8  # số vòng loại biến; chuỗi gán dài hơn thì đọc n
 BAIL_RE = re.compile(r"""[`#\x00-\x08‘’‚‛“”„–—―]|\$\(|@[({'"]|--%|\n\s*\|""")
 # Truy cập biến theo tên hay chạy chữ: không đếm được mọi chỗ dùng biến.
 BY_NAME_RE = re.compile(
-    r"(?<![\w-])(?:[gsncr]v|clv|(?:get|set|new|clear|remove)-variable|variable:|iex|invoke-expression)(?![\w-])"
-    r"|executioncontext|scriptblock|psvariable",
+    r"(?<![\w-])(?:[gsncr]v|clv|(?:get|set|new|clear|remove)-variable|iex|invoke-expression)(?![\w-])"
+    r"|(?<!\S)-(?:[opewi]v|outv\w*|pip\w*|(?:error|warning|information)v\w*)(?!\w)"  # `-OutVariable q`: gán không có `$`
+    r"|variable:|(?<!\$)(?<!\$\{)env:|environment|executioncontext|scriptblock|psvariable",
     re.I,
 )
+ENV_READ_RE = re.compile(r"\$env:(\w+)(?:\s+-split\s+(?:'[^']*'|\"[^\"$]*\"))?", re.I)
 TOKEN_RE = re.compile(
     r"(?P<space>[^\S\n]+)|(?P<sep>;|\n|&&|\|\|)|(?P<pipe>\|)|(?P<open>[({])|(?P<close>[)}])|(?P<str>'[^']*')"
     r"|(?P<dstr>\"[^\"]*\")|(?P<var>\$(?:\?|(?:env:)?\w+(?:\.\w+)*))|(?P<set>=(?!=))"
@@ -50,9 +54,23 @@ SINKS = SAY | frozenset(  # nhận giá trị qua ống mà không coi nó là �
 TESTS = frozenset({"if", "elseif", "while", "until"})
 CONTROL = TESTS | frozenset({"foreach", "else", "do", "try", "catch", "finally"})
 FREE = frozenset({"null", "true", "false"})  # hằng: gán vào `$null` là bỏ kết quả
-KEEP = frozenset({"_", "args", "input", "home", "pwd", "ofs"})  # biến có nghĩa riêng: không đụng phép gán
-# Biến môi trường đổi cách git, gh, agent hay việc tìm lệnh chạy: phép gán giữ nguyên nên vẫn bị chặn.
-KEEP_ENV_RE = re.compile(r"env:(?:xt_|git|gh_|ssh|claude|anthropic|ps|(?:path|pathext|comspec|home|userprofile)$)")
+KEEP = frozenset(
+    {"_", "args", "input", "home", "pwd", "ofs", "profile", "confirmpreference", "whatifpreference"}
+)  # biến có nghĩa riêng: không đụng phép gán
+# Biến môi trường đặt được: chỉ đổi cách in, ngôn ngữ hay môi trường chạy; không nạp mã, không đổi git, gh, hook hay agent.
+SET_ENV_RE = re.compile(
+    r"env:(?:(?:node|app|rails|rack|flask|django|go|dotnet|aspnetcore)_env(?:ironment)?|ci|debug|port|host|tz|lang|lc_\w+|term"
+    r"|log_level|rust_log|rust_backtrace|python(?:ioencoding|utf8|unbuffered|dontwritebytecode|warnings|hashseed)"
+    r"|(?:force|no)_color|goos|goarch|cgo_enabled|dotnet_cli_telemetry_optout|(?:vite|next_public|react_app)_\w+)"
+)
+# Biến in ra được: không chứa bí mật.
+SHOW_ENV_RE = re.compile(
+    SET_ENV_RE.pattern
+    + r"|env:(?:path|pathext|temp|tmp|home|homepath|homedrive|username|userprofile|computername|os|shell"
+    r"|appdata|localappdata|programfiles|programdata|systemroot|windir|comspec|processor_architecture|number_of_processors"
+    r"|virtual_env|conda_prefix|java_home|node_path|pythonpath|psmodulepath|goroot|gopath)"
+)
+SAFE_VALUE_RE = re.compile(r"[\w.:/,=+ -]*")
 
 
 class Node:
@@ -97,21 +115,19 @@ def split(nodes: list[Node], kind: str) -> list[list[Node]]:
     return out
 
 
-def _operand(node: Node, env: bool) -> bool:
-    if node.kind in ("var", "dstr"):
-        return env or not any(n.startswith("env:") for n in names(node.text))
+def _operand(node: Node) -> bool:
     if node.kind == "open":
-        return node.text == "(" and pure(node.kids, env)
-    return node.kind == "str" or node.kind == "word" and NUMBER_RE.fullmatch(node.text) is not None
+        return node.text == "(" and pure(node.kids)
+    return node.kind in ("var", "dstr", "str") or node.kind == "word" and NUMBER_RE.fullmatch(node.text) is not None
 
 
-def pure(nodes: list[Node], env: bool) -> bool:
-    """Biểu thức chỉ đọc: toán hạng xen kẽ toán tử. `env`: có được đọc biến môi trường không."""
+def pure(nodes: list[Node]) -> bool:
+    """Biểu thức chỉ đọc: toán hạng xen kẽ toán tử. Câu có biến môi trường không tới đây (`Reader.top`)."""
     want = True
     for node in nodes:
         if want and node.low in UNARY:
             continue
-        if not (_operand(node, env) if want else node.low in BINARY):
+        if not (_operand(node) if want else node.low in BINARY):
             return False
         want = not want
     return bool(nodes) and not want
@@ -128,7 +144,7 @@ def literal(nodes: list[Node]) -> str | None:
 
 
 def _pure_block(node: Node) -> bool:
-    return all(not s or pure(s, False) for s in split(node.kids, "sep"))
+    return all(not s or pure(s) for s in split(node.kids, "sep"))
 
 
 def sink(stage: list[Node]) -> bool:
@@ -158,6 +174,19 @@ class Reader:
     def _swap(self, nodes: list[Node], text: str) -> None:
         self.edits.append((nodes[0].start, nodes[-1].end, text))
 
+    def top(self, cmd: str, nodes: list[Node]) -> None:
+        """Câu ngoài cùng. Có `env:` ở bất kỳ độ sâu nào: phải khớp nguyên vẹn một dạng đã khai, không thì giữ nguyên."""
+        for statement in filter(None, split(nodes, "sep")):
+            text = cmd[statement[0].start : statement[-1].end]
+            read = ENV_READ_RE.fullmatch(text)
+            if read and SHOW_ENV_RE.fullmatch(f"env:{read[1].lower()}"):
+                self._use(statement)
+                self._swap(statement, f"echo $env:{read[1].upper()}")
+            elif "env:" not in text.lower():
+                self.statement(statement, True)
+            elif len(statement) == 3 and statement[1].kind == "set" and literal(statement[2:]) is not None:
+                self.assign(statement)
+
     def block(self, nodes: list[Node], safe: bool) -> None:
         for statement in split(nodes, "sep"):
             if statement:
@@ -176,9 +205,9 @@ class Reader:
         flows = safe
         for stage in reversed(stages[1:]):
             head = stage[0].low if stage else ""
-            for node in stage if head in WHERE | EACH else []:
-                if node.text == "{":
-                    self.block(node.kids, flows or head in WHERE)
+            bodies = [n for n in stage if n.text == "{"] if head in WHERE | EACH else []
+            for body in bodies if flows else []:  # `? {…} | gc`: khâu sau dùng giá trị nên để nguyên khối
+                self.block(body.kids, True)
             flows = flows and sink(stage)
         if flows:
             self.value(stages[0])
@@ -187,16 +216,15 @@ class Reader:
         """Khâu đầu là biểu thức chỉ đọc → `echo`; là lệnh in → các biến trong nó chỉ được in ra."""
         if not stage:
             return
-        if pure(stage, True) and any(n.kind != "str" for n in stage):
-            env = [n for node in stage for n in names(node.text) if n.startswith("env:")]
+        if pure(stage) and any(n.kind != "str" for n in stage):
             self._use(stage)
-            self._swap(stage, " ".join(["echo", *(f"$env:{n[4:].upper()}" for n in env)]) if env else "echo 1")
+            self._swap(stage, "echo 1")
         elif stage[0].low in SAY and all(n.kind in ("word", "str", "dstr", "var") for n in stage):
             self._use(stage)
 
     def _claim(self, name: str) -> bool:
         """Ghi nhận phép gán vào `name`; biến có nghĩa riêng hay đã biết là dùng chỗ khác → False."""
-        if name in KEEP | self.banned or name.startswith("ps") or KEEP_ENV_RE.match(name):
+        if name in KEEP | self.banned or name.startswith("ps"):
             return False
         self.used[name] += 1
         self.assigned |= {name} - FREE
@@ -208,12 +236,12 @@ class Reader:
         if "." in name or not rhs or not self._claim(name):
             return
         if name.startswith("env:"):
-            if value is None or re.search(r"['\n]", value):
+            if value is None or not (SET_ENV_RE.fullmatch(name) and SAFE_VALUE_RE.fullmatch(value)):
                 self.assigned.add(name)
                 self.used[name] -= 1  # không dịch được: giữ phép gán
             else:
                 self._swap(nodes, f"export {name[4:].upper()}='{value}'")
-        elif pure(rhs, False):
+        elif pure(rhs):
             self._use(rhs)
             self._swap(nodes, "echo 1")
         elif COMMAND_RE.fullmatch(rhs[0].low):
@@ -223,10 +251,12 @@ class Reader:
             self.used[name] -= 1
 
     def control(self, nodes: list[Node], safe: bool) -> None:
+        if any(n.kind != "open" and n.low not in CONTROL for n in nodes):  # câu khác đi liền sau `}` hay `)`
+            return
         for prev, node in zip(nodes, nodes[1:]):
             if node.text == "{":
                 self.block(node.kids, safe)
-            elif node.text == "(" and prev.low in TESTS and pure(node.kids, True):
+            elif node.text == "(" and prev.low in TESTS and pure(node.kids):
                 self._use(node.kids)
                 self._swap(node.kids, "1")
             elif node.text == "(" and prev.low == "foreach":
@@ -239,7 +269,7 @@ class Reader:
         if not self._claim(kids[0].text[1:].lower()):
             return
         self._swap([word], "if")
-        if pure(kids[2:], False):
+        if pure(kids[2:]):
             self._use(kids[2:])
             self._swap(kids, "1")
         else:
@@ -257,7 +287,7 @@ def plain(cmd: str) -> str:
     banned: frozenset[str] = frozenset()
     for _ in range(MAX_ROUNDS):
         reader = Reader(banned)
-        reader.block(tree, True)
+        reader.top(cmd, tree)
         leaked = {n for n in reader.assigned if reader.used[n] < total[n]}
         if not leaked:
             for start, end, text in sorted(reader.edits, reverse=True):

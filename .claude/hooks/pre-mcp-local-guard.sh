@@ -9,10 +9,10 @@ set -uo pipefail
 
 payload="$(cat)"
 EXEC_RE='"(command|cmd|commands|command[_-]?line|shell[_-]?command|script)"[[:space:]]*:'
-CONTENT_RE='"(contents?|(file[_-]?|new[_-]?|insert[_-]?)?text|data|new[_-]?str(ing)?|new[_-]?source|repl(ace(ment)?)?|patch|diff|code[_-]?edit|edits|changes|operations)"[[:space:]]*:'
+CONTENT_RE='"(contents?|(file[_-]?|new[_-]?|insert[_-]?)?text|data|new[_-]?str(ing)?|new[_-]?source|repl(ace(ment)?)?|patch|diff|code[_-]?edit|edits?|changes|operations)"[[:space:]]*:'
 PATH_RE='"((file|notebook|relative|absolute|output)?[_-]?path|path[_-]?in[_-]?project|(target[_-]?)?file|file[_-]?name|uri)"[[:space:]]*:'
 NAME_RE='"tool_name"[[:space:]]*:[[:space:]]*"mcp__[^"]*(delete|remove|unlink|rmdir|trash|move|rename|copy)'
-ACTION_RE='"(mode|action|operation|op)"[[:space:]]*:[[:space:]]*"[^"]*(delete|remove|unlink|rmdir|trash|move|rename|copy)'
+ACTION_RE='"(mode|action|operation|op|type)"[[:space:]]*:[[:space:]]*"[^"]*(delete|remove|unlink|rmdir|trash|move|rename|copy)'
 shopt -s nocasematch
 if ! [[ $payload =~ $EXEC_RE || $payload =~ $NAME_RE || $payload =~ $ACTION_RE ]]; then
   [[ $payload =~ $CONTENT_RE && $payload =~ $PATH_RE ]] || exit 0

@@ -6686,7 +6686,7 @@ def _yaml_keys(raw: str) -> Dict[str, str]:
 
 def _xt_keys(base: Path) -> Dict[str, str]:
     p = base / "xt.yaml"
-    return _yaml_keys(p.read_text(encoding="utf-8") if p.is_file() else "")
+    return _yaml_keys(p.read_text(encoding="utf-8-sig") if p.is_file() else "")
 
 
 def _pr_policy_ref(base: Path, branch: object) -> Optional[str]:

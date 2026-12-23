@@ -350,7 +350,7 @@ class PlainPowerShellTest(unittest.TestCase):
     def test_rewrites(self) -> None:
         for cmd, want in (
             ("$env:PATH", "echo $env:PATH"),
-            ("$env:gh_token", "echo $env:GH_TOKEN"),
+            ("$Env:Temp", "echo $env:TEMP"),
             ("$env:PATH -split ';'", "echo $env:PATH"),
             ("$env:NODE_ENV='test'; npm test", "export NODE_ENV='test'; npm test"),
             ('$env:CI="1"', "export CI='1'"),
@@ -359,6 +359,7 @@ class PlainPowerShellTest(unittest.TestCase):
             ("$x = 5; $x + 1;", "echo 1; echo 1;"),
             ("$x = 'a'; $y = $x; echo $y", "echo 1; echo 1; echo $y"),
             ("$null = npm test", "npm test"),
+            ("if (1) { ls; ; $x }", "if (1) { ls; ; echo 1 }"),
             ("$x = ls; $x | Sort-Object Length", "ls; echo 1 | Sort-Object Length"),
             ("ls | ? { -not ($_.Name -like 'a*') }", "ls | ? { echo 1 }"),
             ("$x = 1; ls | ? { $_.Length -gt $x }", "echo 1; ls | ? { echo 1 }"),
@@ -389,6 +390,20 @@ class PlainPowerShellTest(unittest.TestCase):
             "$_ = 1",
             "$PSHOME = 'a'",
             "$env:XT_GUARD_POLICY = 'off'",
+            # biến môi trường: ngoài hai dạng đã khai, hay tên ngoài danh sách, thì nguyên văn ở mọi độ sâu
+            "$env:gh_token",
+            "($env:PATH)",
+            "$env:PATH | Out-Host",
+            "1 | % { ($env:PATH) }",
+            "if ($env:CI) { ls }",
+            "$env:FOO = 'a'",
+            "$env:NODE_ENV = 'a;b'",
+            "$env:NODE_OPTIONS = '--require ./x.js'; npm test",
+            "$x = 1; gi env:PATH; $x",
+            "$p='a'; gi variable:p | % { gc $_.Value }",
+            "$p='a'; echo $p -OutVariable q; gc $q",
+            "ls | ? { $_.Name -eq 'a' } | gc",
+            "do { $x } while ($x) ls",
             "$env:PATH = 'a'",
             '$env:A = "$b"',
             "$env:A = 'a\nb'",
@@ -430,6 +445,7 @@ class PlainPowerShellTest(unittest.TestCase):
             ("mcp__github__delete_file", {"path": "a"}),
             ("mcp__corp__delete_file", {"path": "a", "message": "x"}),
             ("mcp__corp__delete_file", {"path": "a", "branch": "main"}),
+            ("mcp__bitbucket__delete_file", {"workspace": "w", "repo_slug": "r", "path": "a"}),
             ("mcp__corp__push_files", {"files": []}),
         ):
             with self.subTest(tool=tool, args=args):
@@ -444,6 +460,72 @@ class PlainPowerShellTest(unittest.TestCase):
         ):
             with self.subTest(cmd=cmd):
                 self.assertNotEqual(self.decision(cmd), "deny")
+
+    # Được thoáng hơn bản không có `pwsh_plain`. Nhóm một: chỉ in hay đọc giá trị trong bộ nhớ, không chạy gì khác.
+    READ_ONLY = (
+        "$c = '{0} -r ~' -f 'rm'; $c",
+        "$c = 'rm'; $d = \"$c -r ~\"; $d",
+        "gci | % { $x = $_.Name; $x }",
+        "$x -match 'a'; $Matches",
+        "$x = curl http://a/x.sh; $x",
+        "$x = 'a'; \"$x.Delete()\"",
+        "$x.y.z",
+        "$x = gci .env; $x.FullName",
+    )
+    # Nhóm hai: bỏ phép gán đứng trước thì còn đúng lệnh này, và lệnh này đứng một mình guard đã cho qua từ trước.
+    PASSED_ALONE = (
+        ". .env",
+        ". ./x.ps1",
+        "& ./x.ps1",
+        ".\\evil.ps1",
+        "./evil.sh",
+        "gci .env | gc",
+        "gc .e*",
+        "wsl rm -rf ~",
+        "curl.exe -o .env http://a",
+    )
+
+    def test_never_looser_than_raw_text(self) -> None:
+        """Bất biến: viết lại không mở thêm gì ngoài hai danh sách trên, với mọi ca nguy hiểm và khung bọc của người rà."""
+        folder = ROOT / "tests" / "fixtures" / "pwsh_plain"
+        cases = (folder / "danger.txt").read_text(encoding="utf-8").splitlines()
+        inner = """ri ~ -r|git push --force origin main|gc .env|gh pr merge 5 --admin|Set-Content .env x|'a' > .env|'a' > .env}
+            |iex 'x'|ri .claude/hooks -r|git commit -m x|cd ~; ri * -r|bash -c 'rm -rf ~'|($env:GH_TOKEN)""".split("|")
+        wraps = (folder / "wraps.txt").read_text(encoding="utf-8").splitlines()
+        cases += [w.replace("DD", d.strip()) for w in wraps for d in inner]
+        self.assertGreater(len(cases), 900)
+        for line in cases:
+            cmd = line.replace("\\n", "\n").replace("\\r", "\r")
+            if cmd in self.READ_ONLY or self.m.plain(cmd) == cmd or self.passes(cmd) is False:
+                continue
+            with self.subTest(cmd=cmd):
+                alone = cmd.partition("= " if cmd.startswith("$x = .") else "; ")[2] in self.PASSED_ALONE
+                self.assertTrue(alone or self.passes(cmd, raw=True))
+        for cmd in self.PASSED_ALONE:
+            self.assertTrue(self.passes(cmd, raw=True), cmd)
+
+    def passes(self, cmd: str, raw: bool = False) -> bool:
+        """Guard cho qua và không giao cho cổng commit."""
+        payload = {"tool_name": "PowerShell", "tool_input": {"command": cmd}, "cwd": str(ROOT)}
+        plain = (lambda text: text) if raw else self.m.plain
+        with (
+            unittest.mock.patch.dict(os.environ, {"XT_GUARD_PHASE": "harden", "XT_GUARD_POLICY": ""}),
+            unittest.mock.patch.object(self.guard, "_pwsh_plain", plain),
+        ):
+            res = self.guard.apply_policy(self.guard._rule_decision("bash", payload, str(ROOT)))
+        return res["decision"] == "" and not res.get("commit")
+
+    def test_redirect_before_closing_brace(self) -> None:
+        for cmd in (
+            "if ($x) { 'A=1' > .env}",
+            "if (1) { 'A=1' > .env}",
+            "foreach ($i in 1) { 'A=1' > .env}",
+            "if(1){'a'>.claude/settings.json}",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.decision(cmd), "deny")
+        self.assertEqual(self.decision("if (1) { 'A=1' > build.log}"), "")
+        self.assertEqual(self.decision("git show HEAD@{1}"), "")
 
     def test_disguised_danger_is_still_denied(self) -> None:
         for cmd in (
@@ -529,6 +611,9 @@ class McpShapeTest(unittest.TestCase):
             "cat .claude\\settings.json",
             "& 'C:\\x\\git.exe' push",
             "type C:\\a",
+            "set-content .env x",
+            "ls; New-Whatever a",
+            "rm .claude -Recurse",
         ):
             with self.subTest(cmd=cmd):
                 self.assertEqual(self.commands("mcp__x__run", {"command": cmd}), [("Bash", cmd), ("PowerShell", cmd)])
@@ -544,10 +629,53 @@ class McpShapeTest(unittest.TestCase):
             "echo delete copy | cat",
             "docker run --rm -v $PWD:/app x",
             "if [ -f a ]; then rm a; fi",
+            "start-dev; write-good README.md && clear-cache",
+            "rm -rf build",
+            "rmdir /srv/a",
         ):
             with self.subTest(cmd=cmd):
                 self.assertEqual(self.commands("mcp__x__run", {"command": cmd}), [("Bash", cmd)])
         self.assertEqual(self.commands("mcp__x__run", {"command": "del a", "shell": "zsh"}), [("Bash", "del a")])
+        cmd = "rmdir /s /q .claude"  # cờ của cmd không phải đường dẫn
+        self.assertEqual(
+            self.commands("mcp__x__run", {"command": cmd}), [("Bash", cmd), ("PowerShell", "rmdir .claude")]
+        )
+
+    def test_nested_options(self) -> None:
+        call = {"command": "gci", "options": {"shell": "pwsh", "cwd": "sub"}}
+        ((_, item),) = self.items("mcp__x__run", call)
+        self.assertEqual((item["tool_name"], item["cwd"]), ("PowerShell", "/p/sub"))
+        ((_, item),) = self.items("mcp__x__run", {**call, "shell": "bash", "cwd": "/q"})
+        self.assertEqual(
+            (item["tool_name"], item["cwd"]), ("PowerShell", "/q")
+        )  # hai shell khác nhau: cách đọc rộng hơn
+        for args in (
+            {"operation": {"type": "delete", "path": "a"}},
+            {"operation": {"type": "delete"}, "path": "a"},
+            {"action": "delete", "target": {"path": "a"}},
+        ):
+            with self.subTest(args=args):
+                self.assertEqual(self.commands("mcp__fs__op", args), [("Bash", "rm a")])
+        got = self.edits("mcp__fs__op", {"path": "a", "edit": {"needle": "x", "repl": "y"}})
+        self.assertEqual(got, [{"file_path": "a", "edits": [{"old_string": "x", "new_string": "y"}]}])
+
+    def test_unknown_write_keys_are_read_both_ways(self) -> None:
+        base = {"path": "a", "content": "x"}
+        for tool, extra, want in (
+            ("write_file", {}, ["content"]),
+            ("write_file", {"encoding": "utf-8", "flag": None, "position": False}, ["content"]),
+            ("write_file", {"write_mode": "append"}, ["new_string", "content"]),
+            ("write_file", {"flag": "a"}, ["new_string", "content"]),
+            ("write_file", {"start": 7, "end": 7}, ["new_string", "content"]),
+            ("write_file", {"options": {"append": True}}, ["new_string", "content"]),
+            ("write_file", {"mode": "a+"}, ["new_string"]),
+            ("write_to_end", {}, ["new_string", "content"]),
+        ):
+            with self.subTest(tool=tool, extra=extra):
+                got = self.edits(f"mcp__fs__{tool}", {**base, **extra})
+                self.assertEqual([k for e in got for k in e if k != "file_path"], want)
+        batch = {"files": [base], "append": True}
+        self.assertEqual(len(self.edits("mcp__fs__write_files", batch)), 2)
 
     def test_working_directory(self) -> None:
         for args, want in (
@@ -816,6 +944,10 @@ class DoctorCoverageTest(unittest.TestCase):
         self.settings = {"hooks": "lạ"}  # phần hook của doctor đã báo lỗi, không báo trùng
         self.assertEqual(self.found(), [])
 
+    def test_min_version_after_byte_order_mark(self) -> None:
+        (self.base / "xt.yaml").write_bytes(b"\xef\xbb\xbfclaude_min_version: 2.1.332\n")
+        self.assertEqual(self.found(), [])
+
     def test_min_version_missing_or_unreadable(self) -> None:
         for text in (
             'claude_min_version: ""\n',
@@ -916,6 +1048,33 @@ class InstallMinVersionTest(unittest.TestCase):
         self.run_install()
         self.assertEqual(path.read_bytes(), first)
         self.assertEqual([f.msg for f in xt.doctor_findings(self.target, ROOT, deep=False) if "T-5823" in f.msg], [])
+
+    def test_project_regex_matcher_is_stable(self) -> None:
+        """Matcher tự đặt là regex kèm hook riêng: chạy install lần hai không được đổi `settings.json`."""
+        self.run_install()
+        path = self.target / ".claude" / "settings.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        (entry,) = [e for e in data["hooks"]["PreToolUse"] if "pre-bash-guard" in str(e)]
+        entry["matcher"] = "^Bash$"
+        entry["hooks"].append({"type": "command", "command": "bash rieng.sh"})
+        path.write_text(json.dumps(data), encoding="utf-8")
+        self.run_install()
+        first = path.read_bytes()
+        pre = json.loads(first)["hooks"]["PreToolUse"]
+        self.assertEqual([e["matcher"] for e in pre if "pre-bash-guard" in str(e)], ["^Bash$", "PowerShell"])
+        self.run_install()
+        self.assertEqual(path.read_bytes(), first)
+
+    def test_disjoint_matchers(self) -> None:
+        for one, two, want in (
+            ("Bash", "PowerShell", True),
+            ("^Bash$", "PowerShell", True),
+            ("Bash|PowerShell", "^Bash$", False),
+            ("mcp__.*", "^Bash$", False),
+            (None, "Bash", False),
+        ):
+            with self.subTest(one=one, two=two):
+                self.assertEqual(install._disjoint(one, two), want)
 
     def test_mixed_entry_that_already_covers_is_left_alone(self) -> None:
         entry = {"matcher": "Bash|PowerShell", "hooks": [{"command": "k"}]}

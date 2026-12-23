@@ -35,15 +35,22 @@ NAME_KEYS = _set("filename")
 WHOLE_KEYS = _set("content contents filetext text data")  # nội dung tệp, như `Write`
 PART_KEYS = _set("newstring newstr newtext newsource inserttext repl replace replacement patch diff codeedit")
 OLD_KEYS = _set("oldstring oldstr oldtext search needle")
-LIST_KEYS = _set("edits changes operations")
+LIST_KEYS = _set("edits edit changes operations")
 SOURCE_KEYS = _set("source src from sourcepath oldpath frompath")
 DEST_KEYS = _set("destination dest dst to destinationpath newpath topath target targetpath")
 NEW_NAME_KEYS = _set("newname")
-ACTION_KEYS = _set("mode action operation op command")  # tool ghép nhiều thao tác nói thao tác ở đây
+ACTION_KEYS = _set("mode action operation op type command")  # tool ghép nhiều thao tác nói thao tác ở đây
 # Có khoá này (khác null, false) là chỉ ghi một phần tệp: `content` không phải nội dung cuối cùng.
 SPOT_KEYS = _set("line startline endline linenumber insertline insertat append offset position")
 SPOT_WORDS = _set("append insert replace line lines patch prepend")
 WHOLE_WORDS = _set("write create save overwrite new put")
+# Chỉ có các từ và khoá này thì `content` chắc là cả tệp; thấy từ hay khoá lạ (`write_to_end`, `flag`) thì xét cả hai cách.
+PLAIN_WORDS = WHOLE_WORDS | _set(
+    "file files text content contents document notebook to a the or and update fs filesystem"
+)
+PLAIN_KEYS = (PATH_KEYS | MANY_KEYS | NAME_KEYS | FOLDER_KEYS | WHOLE_KEYS | ACTION_KEYS | CWD_KEYS) | _set(
+    "encoding overwrite createdirs createdirectories createparents description explanation language projectpath"
+)
 MOVE_WORDS = _set("move rename copy")
 DELETE_WORDS = _set("delete remove unlink rmdir trash")
 FOLDER_WORDS = _set("directory dir folder rmdir")
@@ -55,15 +62,21 @@ REMOTE_SCHEMES = _set("http https ftp ftps ws wss s3 gs git ssh data mailto")
 POSIX_SHELL_RE = re.compile(r"(?:ba|z|da|k|fi)?sh")
 # Dấu hiệu lệnh PowerShell/cmd khi tool không khai shell. Đứng đầu câu: Động-từ-Danh-từ, alias, `&`; ở bất cứ đâu: `$env:`,
 # `$x =`, `[Kiểu]::`, `| %`, đường dẫn viết bằng `\`. Lệnh bash thường ngày không có các dấu này.
+# Động từ-danh từ: danh từ viết hoa, hoặc cmdlet hay gặp viết thường; `start-dev`, `clear-cache` là tên script thường.
 PWSH_HINT_RE = re.compile(
     r"""(?:^|[;|({\n=]|&&)\s*(?:&(?!&)|(?:add|clear|compress|convert\w*|copy|disable|enable|expand|export|foreach|format|get|import
     |initialize|invoke|measure|move|new|out|pop|push|register|remove|rename|resolve|restart|select|set|sort|start|stop|tee
-    |test|unblock|unregister|where|write)-[a-z]+(?![\w-])
+    |test|unblock|unregister|where|write)-(?-i:[A-Z])\w*(?![\w-])
+    |(?:(?:add|clear|copy|get|move|new|remove|rename|set)-(?:item(?:property)?|content|childitem|location|variable|alias|acl)
+    |invoke-(?:expression|webrequest|restmethod|command|item)|(?:start|stop)-(?:process|service|job)|out-file|tee-object
+    |(?:foreach|where|select)-object|select-string|(?:expand|compress)-archive|write-(?:host|output))(?![\w-])
     |(?:iex|iwr|irm|icm|del|erase|rd|ri|sc|ni|gc|gci|clc|ren|rni|mi|cpi|sal|saps|copy|move)(?:\.exe)?(?=\s|$))
     |\$env:|(?:^|[;\n{(])\s*\$\w+\s*=|\[[\w.]+\]::|\|\s*[%?]\s
-    |(?:^|[\s"'=,])(?:[a-z]:|~|\.{1,2}|[\w.-]+)\\{1,2}[\w.]""",
+    |(?:^|[\s"'=,])(?:[a-z]:|~|\.{1,2}|[\w.-]+)\\{1,2}[\w.]
+    |\s-(?:rec[urse]{0,4}|fo[rce]{0,3})(?![\w-])|(?<![\w-])(?:rd|rmdir|del|erase)\s+/[a-z](?![\w/])""",
     re.I | re.X,
 )
+CMD_DELETE_RE = re.compile(r"(?<![\w-])(rd|rmdir|del|erase)((?:\s+/[a-z](?![\w/]))+)", re.I)  # cờ kiểu cmd: `/s /q`
 CARRY = ("session_id", "cwd", "permission_mode")
 MAX_ITEMS = 40  # mỗi payload nạp guard một lần
 
@@ -158,14 +171,17 @@ def _edit_list(value: object) -> list[dict[str, str]]:
     ]
 
 
-def _coverage(pairs: Pairs, verbs: set[str]) -> str:
-    """`content` là gì: `part` (chèn, nối, thay một đoạn), `whole` (ghi đè cả tệp), `both` khi không chắc."""
-    if verbs & SPOT_WORDS or any(k in SPOT_KEYS and v is not None and v is not False for k, v in pairs):
+def _coverage(pairs: Pairs, verbs: set[str], around: Pairs) -> str:
+    """`content` là gì: `part` (chèn, nối, thay một đoạn), `whole` (ghi đè cả tệp), `both` khi không chắc. `around`: khoá của
+    lời gọi bao ngoài."""
+    said = {k for k, v in pairs if v is not None and v is not False}
+    if verbs & SPOT_WORDS or said & SPOT_KEYS:
         return "part"
-    return "whole" if verbs & WHOLE_WORDS else "both"
+    said |= {k for k, v in around if v is not None and v is not False and not isinstance(v, list)}
+    return "whole" if verbs & WHOLE_WORDS and verbs <= PLAIN_WORDS and said <= PLAIN_KEYS else "both"
 
 
-def new_text(pairs: Pairs, verbs: set[str]) -> list[dict[str, Any]]:
+def new_text(pairs: Pairs, verbs: set[str], around: Pairs) -> list[dict[str, Any]]:
     """Nội dung mới theo khoá của Edit/Write/MultiEdit, mỗi cách hiểu một bản; object không ghi gì → rỗng."""
     out: dict[str, Any] = {}
     lists = values(pairs, LIST_KEYS)
@@ -175,7 +191,7 @@ def new_text(pairs: Pairs, verbs: set[str]) -> list[dict[str, Any]]:
     part = values(pairs, PART_KEYS) + [v for v in lists if isinstance(v, str)]
     whole = values(pairs, WHOLE_KEYS)
     old = strings(pairs, OLD_KEYS)
-    kind = _coverage(pairs, verbs) if whole else "part"
+    kind = _coverage(pairs, verbs, around) if whole else "part"
     if part or whole and kind != "whole":
         out["new_string"] = "\n".join(map(_text, part + (whole if kind != "whole" else [])))
         out.update({"old_string": "\n".join(old)} if old else {})
@@ -208,15 +224,17 @@ def file_commands(pairs: Pairs, verbs: set[str]) -> Iterator[str]:
             yield shlex.join(["rm", *(["-r"] if tree else []), *map(os.path.expanduser, gone)])
 
 
-def readings(name: str, pairs: Pairs, text: str) -> list[str]:
-    """Tool dựng sẵn mà lệnh phải xét như: PowerShell khi tên tool hay `shell` nói vậy; không biết shell mà lệnh có dấu
-    hiệu PowerShell/cmd thì cả hai."""
+def readings(name: str, pairs: Pairs, text: str) -> list[tuple[str, str]]:
+    """(tool dựng sẵn, lệnh) phải xét: PowerShell khi tên tool hay `shell` nói vậy; không biết shell mà lệnh có dấu hiệu
+    PowerShell/cmd thì cả hai. Cờ `/s /q` của cmd bỏ khỏi bản PowerShell, kẻo bị đọc thành đường dẫn."""
     shells = [re.split(r"[\\/]", s)[-1].lower().removesuffix(".exe") for s in strings(pairs, _set("shell"))]
     known = [re.sub(r"[^a-z]", "", s) for s in [name.lower(), *shells]]
     if any("powershell" in s or "pwsh" in s for s in known):
-        return ["PowerShell"]
+        return [("PowerShell", text)]
     posix = any(POSIX_SHELL_RE.fullmatch(s) for s in shells)
-    return ["Bash", "PowerShell"] if not posix and PWSH_HINT_RE.search(text) else ["Bash"]
+    if posix or not PWSH_HINT_RE.search(text):
+        return [("Bash", text)]
+    return [("Bash", text), ("PowerShell", CMD_DELETE_RE.sub(r"\1", text))]
 
 
 def bash_payload(carry: dict[str, Any], pairs: Pairs, text: str, tool: str, folder: bool) -> dict[str, Any]:
@@ -230,7 +248,8 @@ def bash_payload(carry: dict[str, Any], pairs: Pairs, text: str, tool: str, fold
 
 def _actions(pairs: Pairs) -> set[str]:
     """Động từ của tool ghép nhiều thao tác: `mode: "delete"`, `command: "rename"`; cả câu lệnh thì không."""
-    said = [s for s in strings(pairs, ACTION_KEYS) if re.fullmatch(r"[\w-]+", s)]
+    inner = [p for v in values(pairs, ACTION_KEYS) if isinstance(v, dict) for p in next(nodes(v))]
+    said = [s for s in strings(pairs + inner, ACTION_KEYS) if re.fullmatch(r"[\w+-]+", s)]
     return {{"a": "append", "w": "write"}.get(w, w) for s in said for w in words(s)}
 
 
@@ -252,17 +271,20 @@ def translate(payload: dict[str, Any]) -> list[Item]:
     keys = COMMAND_KEYS | (SCRIPT_KEYS if SHELL_WORDS & set(words(f"{server} {own}")) else frozenset())
     objects = list(nodes(payload.get("tool_input")))
     outer = objects[0] if objects else []
+    # `options: {shell, cwd}`: khoá của lời gọi bao ngoài, kể cả trong object con; không lấy từ danh sách (câu lệnh khác)
+    near = outer + [p for _, v in outer if isinstance(v, dict) for p in next(nodes(v))]
     forge, top = _on_forge(server, own, outer), set(verbs) | _actions(outer)
     out: list[Item] = []
     for pairs in objects:
         for text in commands(pairs, keys):
-            shells = readings(server + own, pairs, text)
-            out += [("bash", bash_payload(carry, pairs, text, shell, True)) for shell in shells]
+            place = pairs + [(k, v) for k, v in near if k in CWD_KEYS | {"shell"}]  # khoá của chính nó trước
+            read = readings(server + own, place, text)
+            out += [("bash", bash_payload(carry, place, said, shell, True)) for shell, said in read]
         if forge:
             continue
         doing = top | _actions(pairs)
         out += [("bash", bash_payload(carry, pairs, text, "Bash", False)) for text in file_commands(pairs, doing)]
-        bodies = new_text(pairs, doing)
+        bodies = new_text(pairs, doing, outer)
         found = paths(pairs) if bodies else []
         out += [
             ("edit", {**carry, "tool_name": "Edit", "tool_input": {"file_path": p, **b}}) for p in found for b in bodies

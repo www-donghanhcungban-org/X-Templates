@@ -683,10 +683,13 @@ def _hook_key(cmd: object) -> object:
 
 
 def _disjoint(one: object, two: object) -> bool:
-    """Hai matcher đều là danh sách tên và không chung tool nào: cùng lệnh ở hai mục đó không chạy hai lần."""
-    if not all(isinstance(m, str) and HOOK_NAMES_RE.fullmatch(m) for m in (one, two)):
-        return False
-    return not {*str(one).split("|")} & {*str(two).split("|")}
+    """Hai matcher không chung tool nào: cùng lệnh ở hai mục đó không chạy hai lần. Một bên phải là danh sách tên; bên kia
+    là regex (`^Bash$`) cũng được, vì thử được từng tên."""
+    covers = sibling("xt_hook_cover").covers
+    for names, other in ((one, two), (two, one)):
+        if isinstance(names, str) and HOOK_NAMES_RE.fullmatch(names):
+            return not any(covers(other, tool) for tool in names.split("|"))
+    return False
 
 
 def _upgrade_legacy_commands(theirs: list[dict[str, Any]], entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
