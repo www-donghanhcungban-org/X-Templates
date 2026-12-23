@@ -53,6 +53,8 @@ jobs:
       checks: read # trạng thái CI trong pr next
       statuses: read
       actions: read # phân biệt các lượt CI trên cùng head
+    env:
+      REVIEW_MODEL: ${{ vars.XT_REVIEWER_MODEL || 'claude-opus-5-5' }} # một chỗ: model chạy và model khai ở `pr reviewed` không lệch nhau
     steps:
       # Không `ref:` — `workflow_dispatch` ở nhánh mặc định checkout commit cuối của nhánh đó, không phải code PR.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -157,7 +159,7 @@ jobs:
             --disallowedTools "Bash,Edit,Write,MultiEdit,WebFetch,WebSearch,NotebookEdit"
             --max-turns 40
             --max-budget-usd 2
-            --model ${{ vars.XT_REVIEWER_MODEL || 'claude-opus-5-5' }}
+            --model ${{ env.REVIEW_MODEL }}
             --json-schema '{"type":"object","additionalProperties":false,"required":["verdict","findings"],"properties":{"verdict":{"enum":["clean","blocking","inconclusive"]},"findings":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["severity","where","repro"],"properties":{"severity":{"enum":["red","orange","green"]},"where":{"type":"string"},"repro":{"type":"string"}}}},"suspicions":{"type":"array","items":{"type":"string"}}}}'
 
       - name: Ghi kết quả bằng danh tính reviewer (xt.py pr reviewed)
@@ -169,7 +171,6 @@ jobs:
           PR: ${{ inputs.pr }}
           HEAD_SHA: ${{ steps.meta.outputs.head_sha }}
           STRUCT: ${{ steps.claude.outputs.structured_output }}
-          REVIEW_MODEL: ${{ vars.XT_REVIEWER_MODEL || 'claude-opus-5-5' }}
           COMPLETE: ${{ steps.diff.outputs.complete }}
           PR_AUTHOR: ${{ steps.meta.outputs.author }}
         run: |
