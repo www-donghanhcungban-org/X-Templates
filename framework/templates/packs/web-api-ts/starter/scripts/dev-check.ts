@@ -1,6 +1,7 @@
 // `pnpm dev` chạy tệp này trước `node --watch`: thiếu gì thì nói một câu kèm lệnh sửa rồi thoát, không treo chờ sửa tệp.
 import { existsSync } from "node:fs";
 import { createServer } from "node:net";
+import { dbTarget } from "./db-target.ts";
 
 async function portProblem(raw: string): Promise<string | null> {
   const port = Number(raw);
@@ -16,15 +17,24 @@ async function portProblem(raw: string): Promise<string | null> {
 }
 
 // Câu lỗi không chứa URL hay thông báo gốc của trình điều khiển: cả hai có thể mang mật khẩu.
-async function databaseProblem(url: string): Promise<string | null> {
+async function databaseProblem(url: string, ownerUrl: string | undefined): Promise<string | null> {
   try {
     const { createDb } = await import("../src/db.ts");
     const { pendingMigrations } = await import("../src/migrate.ts");
+    const { overPrivileged } = await import("../src/roles.ts");
     const db = createDb(url, 1);
     try {
+      if (await overPrivileged(db)) {
+        return "DATABASE_URL đang dùng tài khoản quản trị nên RLS không có tác dụng: chuyển URL đó sang MIGRATION_DATABASE_URL, bỏ DATABASE_URL, rồi chạy `pnpm db:dev`.";
+      }
       const pending = await pendingMigrations(db);
       if (pending.length === 0) return null;
-      return `Cơ sở dữ liệu còn ${pending.length} migration chưa chạy: chạy \`pnpm migrate up\` rồi \`pnpm dev\`.`;
+      // Với PostgreSQL có sẵn, `.env` chỉ có tài khoản ứng dụng, mà tài khoản đó không chạy được migration.
+      const first =
+        ownerUrl && dbTarget(ownerUrl) === dbTarget(url)
+          ? "chạy"
+          : `đặt MIGRATION_DATABASE_URL bằng tài khoản quản trị của ${dbTarget(url)}, chạy`;
+      return `Cơ sở dữ liệu còn ${pending.length} migration chưa chạy: ${first} \`pnpm migrate up\` rồi \`pnpm dev\`.`;
     } finally {
       await db.destroy();
     }
@@ -38,7 +48,10 @@ async function databaseProblem(url: string): Promise<string | null> {
 async function devProblem(env: NodeJS.ProcessEnv): Promise<string | null> {
   if (!env.DATABASE_URL)
     return "Chưa có DATABASE_URL: chạy `pnpm db:dev` để dựng cơ sở dữ liệu dev rồi `pnpm dev`.";
-  return (await portProblem(env.PORT || "3000")) ?? (await databaseProblem(env.DATABASE_URL));
+  return (
+    (await portProblem(env.PORT || "3000")) ??
+    (await databaseProblem(env.DATABASE_URL, env.MIGRATION_DATABASE_URL))
+  );
 }
 
 // `.env` do `pnpm db:dev` ghi; biến đã có trong môi trường được giữ nguyên.

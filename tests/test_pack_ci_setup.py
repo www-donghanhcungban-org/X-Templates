@@ -57,19 +57,22 @@ class PackCiSetupTest(unittest.TestCase):
         trace = root / "calls"
         invoke = "pnpm exec vitest run --reporter=junit"
         full = ["docker run", "docker port", "docker exec", invoke, "docker rm"]
-        for ci, database, bind, result, calls in [
-            ("true", "", "127.0.0.1:51521", 0, full),
-            ("true", "", "127.0.0.1:51521", 17, full),
-            ("true", "", "0.0.0.0:51521", 1, ["docker run", "docker port", "docker rm"]),
-            ("true", "postgresql://local/test", "", 17, [invoke]),
-            ("false", "", "", 17, [invoke]),
+        for ci, owner, database, bind, result, calls in [
+            ("true", "", "", "127.0.0.1:51521", 0, full),
+            ("true", "", "", "127.0.0.1:51521", 17, full),
+            ("true", "", "", "0.0.0.0:51521", 1, ["docker run", "docker port", "docker rm"]),
+            ("true", "", "postgresql://local/test", "", 17, [invoke]),
+            ("true", "postgresql://local/owner", "", "", 17, [invoke]),
+            ("true", "postgresql://local/owner", "postgresql://app@local/test", "", 17, [invoke]),
+            ("false", "", "", "", 17, [invoke]),
         ]:
-            with self.subTest(ci=ci, database=database, bind=bind, result=result):
+            with self.subTest(ci=ci, owner=owner, database=database, bind=bind, result=result):
                 trace.unlink(missing_ok=True)
                 env = dict(
                     os.environ,
                     PATH=str(root) + os.pathsep + os.environ["PATH"],
                     GITHUB_ACTIONS=ci,
+                    MIGRATION_DATABASE_URL=owner,
                     DATABASE_URL=database,
                     TRACE=str(trace),
                     BIND=bind,

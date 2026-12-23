@@ -4,10 +4,13 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { sql } from "kysely";
-import { authenticate, login, type Principal } from "./auth.ts";
+import { type AuditEvent, type AuditSink, auditLine, stdoutSink } from "./audit.ts";
+import { authenticate, login, logout, type Principal } from "./auth.ts";
 import { createDb, type Db, type Tx, withTenant } from "./db.ts";
+import { type LoginPolicy, loginPolicyFromEnv } from "./login-limit.ts";
 import { pendingMigrations } from "./migrate.ts";
 import { serveNotesUi } from "./notes-ui.ts";
+import { canEnterTenant, overPrivileged } from "./roles.ts";
 
 const MAX_BODY = 64 * 1024;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -93,9 +96,13 @@ async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> 
   throw new HttpError(400, "invalid_json");
 }
 
-async function principal(db: Db, req: IncomingMessage): Promise<Principal> {
+function bearer(req: IncomingMessage): string {
   const auth = req.headers.authorization ?? "";
-  const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+  return auth.startsWith("Bearer ") ? auth.slice(7) : "";
+}
+
+async function principal(db: Db, req: IncomingMessage): Promise<Principal> {
+  const token = bearer(req);
   const who = token ? await authenticate(db, token) : null;
   if (!who) {
     throw new HttpError(401, "unauthorized");
@@ -162,28 +169,58 @@ function isSerializationFailure(err: unknown): boolean {
 interface Ctx {
   db: Db;
   loginSlots: Slots;
+  loginPolicy: LoginPolicy;
+  audit: (req: IncomingMessage, event: AuditEvent) => void;
 }
 
 type Handler = (ctx: Ctx, req: IncomingMessage, id: string) => Promise<[number, unknown]>;
 
-const postLogin: Handler = async ({ db, loginSlots }, req) => {
+const postLogin: Handler = async ({ db, loginSlots, loginPolicy, audit }, req) => {
   // Đọc + kiểm body trước khi giữ chỗ: client gửi chậm không chiếm chỗ của scrypt.
   const body = await readJson(req);
   const email = text(body, "email", 320);
   const password = text(body, "password", 1000, false);
+  // Mã thiết bị cũ hoặc hỏng không phải lỗi của người dùng: bỏ qua và đếm như người lạ.
+  const device = typeof body.deviceToken === "string" ? body.deviceToken : "";
   if (!loginSlots.tryAcquire()) {
     throw new HttpError(503, "busy", { "retry-after": RETRY_AFTER_S });
   }
-  let session: Awaited<ReturnType<typeof login>>;
+  let result: Awaited<ReturnType<typeof login>>;
   try {
-    session = await login(db, email, password);
+    result = await login(db, email, password, loginPolicy, device);
   } finally {
     loginSlots.release();
   }
-  if (!session) {
+  const who = {
+    event: "auth.login",
+    account_ref: result.accountRef,
+    known_device: result.knownDevice,
+  } as const;
+  if (result.outcome === "locked") {
+    audit(req, { ...who, outcome: "denied", reason: "locked" });
+    throw new HttpError(429, "too_many_attempts", { "retry-after": String(result.retryAfterS) });
+  }
+  if (result.outcome === "failure") {
+    audit(req, { ...who, outcome: "denied", reason: "invalid_credentials" });
+    if (result.lockSeconds > 0) {
+      audit(req, { ...who, event: "auth.lockout", outcome: "denied", lock_seconds: result.lockSeconds });
+    }
     throw new HttpError(401, "invalid_credentials");
   }
-  return [200, session];
+  audit(req, { ...who, outcome: "success", actor: result.userId });
+  const { token, draftScope, deviceToken } = result;
+  return [200, { token, draftScope, deviceToken }];
+};
+
+// Lũy đẳng: token đã huỷ hoặc không còn trong DB cũng nhận 200, nên client gửi lại được sau khi mất phản hồi.
+const postLogout: Handler = async ({ db, audit }, req) => {
+  const token = bearer(req);
+  if (!token) {
+    throw new HttpError(401, "unauthorized");
+  }
+  const userId = await logout(db, token);
+  if (userId) audit(req, { event: "auth.logout", outcome: "success", actor: userId });
+  return [200, { status: "signed_out" }];
 };
 
 const listNotes: Handler = async ({ db }, req) => {
@@ -260,6 +297,7 @@ const getNote: Handler = async ({ db }, req, id) => {
 
 function route(method: string, path: string): [Handler, string] | null {
   if (method === "POST" && path === "/v1/login") return [postLogin, ""];
+  if (method === "POST" && path === "/v1/logout") return [postLogout, ""];
   if (method === "GET" && path === "/v1/notes") return [listNotes, ""];
   if (method === "POST" && path === "/v1/notes") return [createNote, ""];
   const m = /^\/v1\/notes\/([^/]+)$/.exec(path);
@@ -284,9 +322,20 @@ export function loginConcurrencyFromEnv(env: NodeJS.ProcessEnv = process.env): n
   return Number(raw);
 }
 
-// `/healthz` chỉ nói tiến trình còn sống; `/readyz` nói đã phục vụ được: nối được database và đủ migration.
+const UNSAFE_ROLE =
+  "DATABASE_URL đang dùng tài khoản quản trị hoặc tài khoản sở hữu bảng nên RLS không bảo vệ được dữ liệu. " +
+  "Tạo tài khoản riêng cho ứng dụng bằng `node src/roles.ts` rồi chạy lại.";
+
+const NO_TENANT_ROLE =
+  "Tài khoản DB không đổi sang được vai trò app_rw nên mọi yêu cầu theo tenant sẽ hỏng (thường gặp sau khi khôi phục " +
+  "sang cụm mới). Chạy lại `node src/roles.ts`.";
+
+// `/healthz` chỉ nói tiến trình còn sống; `/readyz` nói đã phục vụ được: nối được database bằng tài khoản đúng quyền và
+// đủ migration. Lý do sai tài khoản chỉ ghi log, không trả ra ngoài.
 async function notReady(db: Db): Promise<"database" | "migrations" | null> {
   try {
+    if (await overPrivileged(db)) throw new Error(UNSAFE_ROLE);
+    if (!(await canEnterTenant(db))) throw new Error(NO_TENANT_ROLE);
     return (await pendingMigrations(db)).length === 0 ? null : "migrations";
   } catch (err) {
     console.error(err);
@@ -296,12 +345,28 @@ async function notReady(db: Db): Promise<"database" | "migrations" | null> {
 
 export interface AppOptions {
   loginConcurrency?: number;
+  loginPolicy?: LoginPolicy;
+  audit?: AuditSink;
   buildDigest?: string;
   liveAssets?: boolean;
 }
 
 export function createApp(db: Db, opts: AppOptions = {}): Server {
-  const ctx: Ctx = { db, loginSlots: new Slots(opts.loginConcurrency ?? loginConcurrencyFromEnv()) };
+  const sink = opts.audit ?? stdoutSink;
+  const ctx: Ctx = {
+    db,
+    loginSlots: new Slots(opts.loginConcurrency ?? loginConcurrencyFromEnv()),
+    loginPolicy: opts.loginPolicy ?? loginPolicyFromEnv(),
+    audit: (req, event) => sink(auditLine(req, event)),
+  };
+  // Không phục vụ /v1 cho tới khi biết chắc tài khoản DB chịu RLS: lúc khởi động database có thể chưa nối được nên lần
+  // kiểm ở đó không đủ. Kiểm đạt một lần thì thôi hỏi lại.
+  let vetted = false;
+  const vet = async () => {
+    if (vetted) return;
+    if (await overPrivileged(db)) throw new Error(UNSAFE_ROLE);
+    vetted = true;
+  };
   return createServer(async (req, res) => {
     // Mọi bước, kể cả parse URL, nằm trong try: llhttp nhận request-target mà WHATWG URL không parse được
     // (`GET http://[::1 HTTP/1.1`) — lỗi lọt ra ngoài handler async là unhandled rejection, Node thoát.
@@ -321,6 +386,7 @@ export function createApp(db: Db, opts: AppOptions = {}): Server {
       if (!found) {
         throw new HttpError(404, "not_found");
       }
+      await vet();
       const [status, body] = await found[0](ctx, req, found[1]);
       send(res, status, body);
     } catch (err) {
@@ -346,5 +412,15 @@ if (import.meta.main) {
     opts.buildDigest = readFileSync(new URL("../.build-digest", import.meta.url), "utf8").trim();
     if (!/^[a-f0-9]{64}$/.test(opts.buildDigest)) throw new Error("Digest bản dev không hợp lệ");
   }
-  createApp(createDb(url), opts).listen(port, () => console.log(`nghe :${port}`));
+  const db = createDb(url);
+  // Database chưa nối được thì vẫn mở cổng: `/readyz` báo 503, và /v1 chỉ phục vụ sau khi tài khoản được kiểm (createApp).
+  const unsafe = await overPrivileged(db).catch((err: unknown) => {
+    console.error("Chưa kiểm được tài khoản trong DATABASE_URL, sẽ kiểm lại trước yêu cầu đầu tiên.", err);
+    return false;
+  });
+  if (unsafe) {
+    console.error(UNSAFE_ROLE);
+    process.exit(2);
+  }
+  createApp(db, opts).listen(port, () => console.log(`nghe :${port}`));
 }

@@ -141,7 +141,12 @@ describe("cổng của server prototype", () => {
     const probe = createServer();
     const port = await listen(probe);
     await close(probe);
-    const { DATABASE_URL: _database, PG_TOOLS_CONTAINER: _tools, ...env } = process.env;
+    const {
+      DATABASE_URL: _database,
+      MIGRATION_DATABASE_URL: _owner,
+      PG_TOOLS_CONTAINER: _tools,
+      ...env
+    } = process.env;
     const child = spawn(process.execPath, ["prototype/server.ts"], {
       env: { ...env, PORT: String(port) },
       stdio: ["ignore", "pipe", "pipe"],

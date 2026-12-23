@@ -3423,3 +3423,10 @@
 - Chọn: Lệnh gọi đúng lớp test đo mệnh đề, mỗi mục có đột biến làm đỏ; phần sửa được thì sửa hành vi, phần còn thiếu nói rõ trong bằng chứng
 - Lý do (tiêu chí chất lượng cuối): Cả bộ test bắt được lỗi nhưng không chỉ ra mục nào hỏng và quá chậm để chạy lại từng mục; lệnh cũ không đỏ khi mục bị phá
 - Đường lùi: Revert PR của T-5818; chữ yêu cầu không đổi nên blueprint cũ vẫn dùng được
+
+### D-952 · 2026-12-23T21:51:50+00:00 · Gói web-api-ts huỷ phiên, giới hạn đăng nhập và tách tài khoản DB theo cách nào
+
+- Phương án: (1) Phiên và bộ đếm trong PostgreSQL, mã thiết bị ký kèm băm mật khẩu, tài khoản ứng dụng không vượt RLS, server từ chối tài khoản quản trị · (2) Bộ đếm trong bộ nhớ từng tiến trình, giữ một tài khoản DB · (3) Dùng Redis cho phiên và bộ đếm
+- Chọn: Phiên và bộ đếm trong PostgreSQL, mã thiết bị ký kèm băm mật khẩu, tài khoản ứng dụng không vượt RLS, server từ chối tài khoản quản trị
+- Lý do (tiêu chí chất lượng cuối): Nhiều tiến trình phải dùng chung bộ đếm; gói đã có PostgreSQL nên không thêm dịch vụ; tài khoản quản trị làm RLS mất tác dụng. Mã thiết bị để người lạ không khoá được chủ tài khoản
+- Đường lùi: Revert PR của T-5815; hai migration chỉ thêm bảng và quyền nên bản cũ vẫn chạy
