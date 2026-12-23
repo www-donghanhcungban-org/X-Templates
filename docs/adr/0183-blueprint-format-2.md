@@ -1,6 +1,6 @@
 # ADR-0183: Định dạng blueprint 2, ghi đủ đầu vào của lần ghép
 
-- **Trạng thái:** Đã chấp nhận ngày 2026-12-23 theo D-944 của phiên chính (T-5806, T-5807; R-12, R-13, R-15, R-60 của
+- **Trạng thái:** Đã chấp nhận ngày 2026-12-23 theo D-944 của phiên chính (T-5806, T-5807, T-5808; R-12 đến R-16, R-60 của
   [hồ sơ quét](../../research/2026-12-23-deep-scan-v3.49.0.md)).
 - Bổ sung [ADR-0012](0012-blueprint-by-scale-and-task-iteration-cap.md) (hai tệp) và [ADR-0030](0030-essential-items-not-capped-at-m.md) (`--feature`);
   không thay điều nào của hai ADR đó.
@@ -67,6 +67,19 @@ xác nhận theo đúng danh sách đó, còn khi không biết đã mất gì t
 **7. Mục đổi chữ yêu cầu** vẫn về `[ ]`, nhưng ghi chú cũ được giữ sau `· ghi chú cũ:`. Từ khoá đổi thành `Miễn (cũ):`,
 `Duyệt (cũ):`, `Kiểm (cũ):`… nên không máy nào nhận là miễn trừ, lời duyệt hay lệnh kiểm.
 
+**8. Ghi cả cặp như một khối** (`scripts/xt_blueprint_pair.py`).
+
+- **Khoá:** `flock` trên chính thư mục chứa cặp tệp, giữ từ lúc đọc cấu hình cũ tới lúc ghi xong. Không có tệp khoá nào để lại.
+  Chờ tối đa 30 giây rồi thoát 2. Không có `fcntl`, hoặc hệ tệp không hỗ trợ `flock`, thì không ghi và nói rõ, như ADR-0054.
+- **So nguồn:** nội dung hai tệp lúc bắt đầu đọc được so lại ngay trước mỗi lần thay. Khác thì thoát 2, trả lại tệp đã thay,
+  giữ phần vừa sửa.
+- **Nhật ký** `.BLUEPRINT.md.compose.json` cạnh cặp tệp chứa nội dung cũ và mới kèm băm, ghi trước khi thay tệp nào và xoá khi
+  xong. Lỗi giữa chừng thì trả lại bản cũ ngay. Tiến trình chết thì lần `compose` sau làm nốt; nếu backlog hay tệp chính đã bị
+  sửa tay từ lúc đó thì chọn phía giữ được phần sửa. Nhật ký hỏng, hoặc hai tệp bị sửa ở hai phía, thì thoát 2 và không đổi gì.
+- **Cổng:** `blueprint-status` coi là dòng sai khi còn nhật ký, khi hai tệp khác `compose_id`, hoặc khi chỉ một tệp có khoá đó
+  (chết giữa lần nâng từ định dạng 1). Cặp định dạng 1 không có khoá thì không đỏ. `compose` cũng dừng ở cặp lệch như ở cặp
+  thiếu tệp, để không âm thầm làm xanh lại.
+
 ## Phương án đã loại
 
 - Tệp phụ JSON cạnh blueprint: thêm một tệp có thể mất hoặc lệch, đúng loại lỗi đang sửa.
@@ -74,6 +87,9 @@ xác nhận theo đúng danh sách đó, còn khi không biết đã mất gì t
 - Ghi nguyên lệnh đã chạy: phải phân tích lại chuỗi shell, và đường dẫn trong lệnh chỉ đúng ở máy đã chạy.
 - Tự chuyển mục sắp mất vào một phần lưu trữ rồi ghi luôn: tệp phình theo thời gian và người dùng không biết mình quên cờ.
 - Vắng cờ thì ngầm giữ giá trị cũ: lệnh cũ của dự án đổi nghĩa mà không báo.
+- Cố định thứ tự ghi, tệp nhận mục trước: đúng một chiều đổi quy mô thì sai chiều kia (R-14).
+- Tệp khoá riêng: để lại rác trong cây git, xoá nó thì mở lại khe tranh chấp.
+- Dùng `state.lock` của `.autopilot/`: blueprint có thể nằm ngoài dự án autopilot, và lần ghép dài hơn hạn chờ của khoá đó.
 - `compose_id` ngẫu nhiên mỗi lần ghép: ghép lại không đổi gì vẫn sinh diff.
 
 ## Hệ quả và kiểm
@@ -81,9 +97,11 @@ xác nhận theo đúng danh sách đó, còn khi không biết đã mất gì t
 - Lần ghép lại đầu tiên sau khi nâng khung làm backlog đổi thứ tự mục. Diff lớn một lần; trạng thái và ghi chú không đổi.
 - `framework` nằm trong `compose_id`, nên nâng khung rồi ghép lại thì giá trị đổi dù chữ mục không đổi.
 - Script gọi `compose --out` lên blueprint đã đánh dấu mà thiếu cờ nay thoát 1 thay vì 0. Đó là chủ ý.
-- Chưa xử lý: ghi hỏng giữa hai tệp và hai tiến trình ghi cùng lúc (T-5808); chữ tự do ngoài dòng mục và khoá frontmatter
-  riêng của dự án vẫn không được mang sang.
-- `python3 -m unittest tests.test_blueprint_format tests.test_blueprint_diff`.
+- Chưa xử lý: chữ tự do ngoài dòng mục và khoá frontmatter riêng của dự án vẫn không được mang sang. Trình soạn thảo không
+  dùng khoá này, nên một lần lưu rơi đúng khe rất ngắn giữa phép so cuối và lần đổi tên vẫn có thể bị đè.
+- Mục còn `[ ]` mà khung đổi cả chữ lẫn nguồn: máy không biết cuối dòng cũ là nguồn hay ghi chú tự do, nên nêu ID ở stderr
+  chứ không dừng.
+- `python3 -m unittest tests.test_blueprint_format tests.test_blueprint_diff tests.test_blueprint_pair`.
 
 **Đường lùi:** công cụ 3.49.0 đọc được tệp định dạng 2 vì nó bỏ qua khoá lạ và nhận cùng dạng dòng mục. Ghép lại bằng bản đó
 là về định dạng 1, trạng thái giữ nguyên. Phần so trước khi ghi gỡ được riêng bằng cách hoàn tác commit của T-5807.

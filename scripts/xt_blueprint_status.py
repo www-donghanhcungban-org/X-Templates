@@ -12,6 +12,8 @@ import unicodedata
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Protocol, Tuple
 
+from xt_blueprint_pair import pair_problem
+
 
 class Core(Protocol):
     """Phần của `xt` mà nhóm này dùng; test AST ở `test_ops_setup_edges` giữ khớp hai phía."""
@@ -66,16 +68,20 @@ def blueprint_files(core: Core, path: Path) -> List[Path]:
 
 
 def blueprint_status(core: Core, path: Path) -> Dict[str, Any]:
-    """Đếm blueprint + backlog nó khai; khai mà mất file → `bad_lines` (mục SHOULD/MAY không được mất im lặng)."""
+    """Đếm blueprint + backlog nó khai; khai mà mất file, hay hai tệp thuộc hai lần ghép khác nhau →
+    `bad_lines` (mục SHOULD/MAY không được mất im lặng)."""
     raw = path.read_text(encoding="utf-8")
     s = blueprint_status_text(core, raw)
     bl = blueprint_backlog(core, path, raw)
+    rest = bl.read_text(encoding="utf-8") if bl and bl.is_file() else None
+    if problem := pair_problem(path, raw, rest):
+        s["bad_lines"].append(problem)
     if bl is None:
         return s
-    if not bl.is_file():
+    if rest is None:
         s["bad_lines"].append(f"thiếu file backlog {bl.name} khai ở frontmatter")
         return s
-    b = blueprint_status_text(core, bl.read_text(encoding="utf-8"), where=f"{bl.name} ")
+    b = blueprint_status_text(core, rest, where=f"{bl.name} ")
     for lv in core.LEVELS:
         for k, v in b["levels"][lv].items():
             s["levels"][lv][k] += v
