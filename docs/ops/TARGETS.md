@@ -5,6 +5,10 @@
 > Repo không còn dùng khung: xoá dòng. Repo private vẫn đọc được nếu phiên có quyền; báo cáo chỉ trích nội dung đã qua `redact`.
 > Bản máy đọc (core/gói/owner/release/ngoại lệ — ADR-0068 lát E): [`registry.json`](registry.json), kiểm bằng
 > `python3 scripts/xt.py registry`; đổi phiên bản ở đây thì sửa cả hai (`tests/test_registry.py` đối chiếu).
+> Mức dùng thật (T-5797): khoá `usage` trong `registry.json` ghi mỗi repo có blueprint hay chỉ dùng harness và số MUST
+> đạt có lệnh kiểm, đọc từ nhánh mặc định của repo đích ngày 2026-12-23; xem bằng
+> `python3 scripts/xt.py registry --usage`. 8 repo có blueprint, 9 repo chỉ dùng harness; lý do chưa dùng blueprint:
+> chờ chủ. `type` chỉ điền khi README/PROJECT.md/blueprint của repo đích nói rõ; `risk` chờ chủ khai.
 
 ## Danh sách
 

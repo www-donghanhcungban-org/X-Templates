@@ -1,70 +1,100 @@
 {
   "schema": 1,
+  "max_behind": 1,
   "products": [
     {
       "repo": "www-donghanhcungban-org/hotel-manager",
       "owner": "www-donghanhcungban-org",
-      "type": null,
+      "type": "web-app",
       "risk": null,
       "core": "3.34.0",
       "pack": null,
       "environments": [],
       "slo": "",
       "release": null,
-      "exceptions": []
+      "exceptions": [],
+      "usage": {
+        "kind": "blueprint",
+        "checked": "2026-12-23",
+        "must_done": 367,
+        "must_checked": 45
+      }
     },
     {
       "repo": "www-donghanhcungban-org/X-Company",
       "owner": "www-donghanhcungban-org",
-      "type": null,
+      "type": "web-app",
       "risk": null,
       "core": "3.48.0",
       "pack": null,
       "environments": [],
       "slo": "",
       "release": null,
-      "exceptions": []
+      "exceptions": [],
+      "usage": {
+        "kind": "blueprint",
+        "checked": "2026-12-23",
+        "must_done": 326,
+        "must_checked": 324
+      }
     },
     {
       "repo": "www-donghanhcungban-org/xboss",
       "owner": "www-donghanhcungban-org",
-      "type": null,
+      "type": "web-app",
       "risk": null,
       "core": "3.34.0",
       "pack": null,
       "environments": [],
       "slo": "",
       "release": null,
-      "exceptions": []
+      "exceptions": [],
+      "usage": {
+        "kind": "blueprint",
+        "checked": "2026-12-23",
+        "must_done": 0,
+        "must_checked": 0
+      }
     },
     {
       "repo": "www-donghanhcungban-org/dhcb",
       "owner": "www-donghanhcungban-org",
-      "type": null,
+      "type": "web-app",
       "risk": null,
       "core": "3.40.0",
       "pack": null,
       "environments": [],
       "slo": "",
       "release": null,
-      "exceptions": []
+      "exceptions": [],
+      "usage": {
+        "kind": "harness",
+        "checked": "2026-12-23",
+        "reason": "chờ chủ"
+      }
     },
     {
       "repo": "www-donghanhcungban-org/x-shop",
       "owner": "www-donghanhcungban-org",
-      "type": null,
+      "type": "web-app",
       "risk": null,
       "core": "3.34.0",
       "pack": null,
       "environments": [],
       "slo": "",
       "release": null,
-      "exceptions": []
+      "exceptions": [],
+      "usage": {
+        "kind": "blueprint",
+        "checked": "2026-12-23",
+        "must_done": 273,
+        "must_checked": 270
+      }
     },
     {
       "repo": "www-donghanhcungban-org/X-Scanner",
       "owner": "www-donghanhcungban-org",
-      "type": null,
+      "type": "mobile-app",
       "risk": null,
       "core": "3.29.0",
       "pack": null,
@@ -77,12 +107,18 @@
           "until": "2027-01-21",
           "why": "Giữ lõi 3.29.0 (D-609): cổng scripts/_commit-guard.sh của đích đặt trần 1 048 576 B mỗi tệp, còn xt.py 1 259 177 B và guard.py 1 384 897 B ở 3.36.0. Xét lại khi đích tự miễn hai đường dẫn công cụ, khung đưa hai tệp dưới 1 MiB qua tách module, hoặc artefact .pyz nén."
         }
-      ]
+      ],
+      "usage": {
+        "kind": "blueprint",
+        "checked": "2026-12-23",
+        "must_done": 189,
+        "must_checked": 0
+      }
     },
     {
       "repo": "www-donghanhcungban-org/english-center-manager",
       "owner": "www-donghanhcungban-org",
-      "type": null,
+      "type": "web-app",
       "risk": null,
       "core": "3.48.0",
       "pack": {
@@ -92,7 +128,13 @@
       "environments": [],
       "slo": "",
       "release": null,
-      "exceptions": []
+      "exceptions": [],
+      "usage": {
+        "kind": "blueprint",
+        "checked": "2026-12-23",
+        "must_done": 4,
+        "must_checked": 4
+      }
     },
     {
       "repo": "www-donghanhcungban-org/stored",
@@ -104,79 +146,116 @@
       "environments": [],
       "slo": "",
       "release": null,
-      "exceptions": []
+      "exceptions": [],
+      "usage": {
+        "kind": "harness",
+        "checked": "2026-12-23",
+        "reason": "chờ chủ"
+      }
     },
     {
       "repo": "www-donghanhcungban-org/X-Advisor",
       "owner": "www-donghanhcungban-org",
-      "type": null,
+      "type": "library-sdk",
       "risk": null,
       "core": "3.48.0",
       "pack": null,
       "environments": [],
       "slo": "",
       "release": null,
-      "exceptions": []
+      "exceptions": [],
+      "usage": {
+        "kind": "blueprint",
+        "checked": "2026-12-23",
+        "must_done": 50,
+        "must_checked": 50
+      }
     },
     {
       "repo": "www-donghanhcungban-org/X-Enterprise",
       "owner": "www-donghanhcungban-org",
-      "type": null,
+      "type": "cli-tool",
       "risk": null,
       "core": "3.48.0",
       "pack": null,
       "environments": [],
       "slo": "",
       "release": null,
-      "exceptions": []
+      "exceptions": [],
+      "usage": {
+        "kind": "blueprint",
+        "checked": "2026-12-23",
+        "must_done": 66,
+        "must_checked": 56
+      }
     },
     {
       "repo": "www-donghanhcungban-org/X-System-in4",
       "owner": "www-donghanhcungban-org",
-      "type": null,
+      "type": "desktop-app",
       "risk": null,
       "core": "3.48.0",
       "pack": null,
       "environments": [],
       "slo": "",
       "release": null,
-      "exceptions": []
+      "exceptions": [],
+      "usage": {
+        "kind": "harness",
+        "checked": "2026-12-23",
+        "reason": "chờ chủ"
+      }
     },
     {
       "repo": "www-donghanhcungban-org/X-typing",
       "owner": "www-donghanhcungban-org",
-      "type": null,
+      "type": "desktop-app",
       "risk": null,
       "core": "3.48.0",
       "pack": null,
       "environments": [],
       "slo": "",
       "release": null,
-      "exceptions": []
+      "exceptions": [],
+      "usage": {
+        "kind": "harness",
+        "checked": "2026-12-23",
+        "reason": "chờ chủ"
+      }
     },
     {
       "repo": "www-donghanhcungban-org/Xgold",
       "owner": "www-donghanhcungban-org",
-      "type": null,
+      "type": "web-app",
       "risk": null,
       "core": "3.48.0",
       "pack": null,
       "environments": [],
       "slo": "",
       "release": null,
-      "exceptions": []
+      "exceptions": [],
+      "usage": {
+        "kind": "harness",
+        "checked": "2026-12-23",
+        "reason": "chờ chủ"
+      }
     },
     {
       "repo": "www-donghanhcungban-org/AI-Launch",
       "owner": "www-donghanhcungban-org",
-      "type": null,
+      "type": "desktop-app",
       "risk": null,
       "core": "3.48.0",
       "pack": null,
       "environments": [],
       "slo": "",
       "release": null,
-      "exceptions": []
+      "exceptions": [],
+      "usage": {
+        "kind": "harness",
+        "checked": "2026-12-23",
+        "reason": "chờ chủ"
+      }
     },
     {
       "repo": "www-donghanhcungban-org/Dhcb-Tools",
@@ -188,7 +267,12 @@
       "environments": [],
       "slo": "",
       "release": null,
-      "exceptions": []
+      "exceptions": [],
+      "usage": {
+        "kind": "harness",
+        "checked": "2026-12-23",
+        "reason": "chờ chủ"
+      }
     },
     {
       "repo": "www-donghanhcungban-org/Sales-Hunter",
@@ -200,7 +284,12 @@
       "environments": [],
       "slo": "",
       "release": null,
-      "exceptions": []
+      "exceptions": [],
+      "usage": {
+        "kind": "harness",
+        "checked": "2026-12-23",
+        "reason": "chờ chủ"
+      }
     },
     {
       "repo": "www-donghanhcungban-org/X-Studio",
@@ -212,7 +301,12 @@
       "environments": [],
       "slo": "",
       "release": null,
-      "exceptions": []
+      "exceptions": [],
+      "usage": {
+        "kind": "harness",
+        "checked": "2026-12-23",
+        "reason": "chờ chủ"
+      }
     }
   ]
 }

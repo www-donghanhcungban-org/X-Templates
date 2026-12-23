@@ -564,6 +564,199 @@ class AppTest(unittest.TestCase):
         self.assertNotRegex(src, r"^\s*import xt\b|^\s*from xt import", "dùng ctx.xt")
 
 
+def harness(**kw: Any) -> Dict[str, Any]:
+    return {"kind": "harness", "checked": "2026-11-05", "reason": "chờ chủ", **kw}
+
+
+def blueprint(done: Any = 10, checked: Any = 4, **kw: Any) -> Dict[str, Any]:
+    return {"kind": "blueprint", "checked": "2026-11-05", "must_done": done, "must_checked": checked, **kw}
+
+
+RELEASES = {"3.28.0": "2026-10-01", "3.29.0": "2026-10-10", "3.29.1": "2026-10-20", "3.29.2": "2026-11-01"}
+
+
+def tag_releases(root: Path, releases: Dict[str, str]) -> None:
+    """Kho git ở gốc khung, mỗi bản một commit mang ngày phát hành + tag `vX.Y.Z`."""
+    base = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    base.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+    who = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+
+    def git(*args: str, day: str = "2026-01-01") -> None:
+        when = f"{day}T12:00:00+00:00"
+        env = {**base, "GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when}
+        subprocess.run(["git", "-C", str(root), *who, *args], check=True, capture_output=True, env=env)
+
+    git("init", "-q")
+    for version, day in releases.items():
+        git("commit", "-q", "--allow-empty", "-m", version, day=day)
+        git("tag", f"v{version}")
+    git("tag", "v-nháp")  # tag không phải bản phát hành: bỏ qua
+
+
+class UsageSchemaTest(unittest.TestCase):
+    def test_valid_and_absent(self) -> None:
+        data = registry(product(usage=harness()), product(repo="o/b", usage=blueprint()), product(repo="o/c"))
+        data["products"].append(product(repo="o/d", usage=None))
+        data["max_behind"] = 0
+        before = copy.deepcopy(data)
+        self.assertEqual(xt.registry_errors(data), [])
+        self.assertEqual(data, before)
+
+    def test_bad_usage(self) -> None:
+        cases: List[Tuple[Any, str]] = [
+            ("harness", "usage: phải là object hoặc null"),
+            ({"kind": "khác"}, "usage.kind: phải là blueprint|harness"),
+            ({"kind": ["blueprint"]}, "usage.kind: phải là blueprint|harness"),
+            (harness(reason=" "), "usage.reason: phải là chuỗi không rỗng"),
+            (harness(checked="2026-02-30"), "usage.checked: phải là YYYY-MM-DD có thật"),
+            (harness(must_done=1), "usage: khoá lạ 'must_done'"),
+            ({"kind": "harness", "checked": "2026-11-05"}, "usage: thiếu khoá reason"),
+            (blueprint(done=-1, checked=0), "usage.must_done: phải là số nguyên không âm"),
+            (blueprint(done=True, checked=0), "usage.must_done: phải là số nguyên không âm"),
+            (blueprint(done=3, checked=4), "usage.must_checked: không được lớn hơn must_done"),
+        ]
+        for usage, message in cases:
+            with self.subTest(usage=usage):
+                got = xt.registry_errors(registry(product(usage=usage)))
+                self.assertEqual(got, [f"products[0].{message}"])
+        self.assertEqual(xt.registry_errors(registry("x")), ["products[0]: phải là object"])
+
+    def test_bad_max_behind(self) -> None:
+        for bad in (-1, True, 1.0, "1", None):
+            with self.subTest(bad=bad):
+                got = xt.registry_errors({**registry(), "max_behind": bad})
+                self.assertEqual(got, ["max_behind: phải là số nguyên không âm"])
+
+
+class UsageReportTest(unittest.TestCase):
+    def sandbox(self, *products: Dict[str, Any], releases: Optional[Dict[str, str]] = None) -> Sandbox:
+        sb = Sandbox()
+        self.addCleanup(sb.__exit__)
+        if releases is not None:
+            tag_releases(sb.framework.parent, releases)
+        sb.write(registry(*products))
+        return sb
+
+    def test_releases_and_days_behind(self) -> None:
+        cores = {"o/one": "3.29.1", "o/three": "3.28.0", "o/cur": "3.29.2", "o/ahd": "3.30.0", "o/lạ": "3.1.0"}
+        cores = {r.replace("lạ", "la"): c for r, c in cores.items()}
+        products = [product(repo=r, core=c) for r, c in cores.items()]
+        sb = self.sandbox(*products, product(repo="o/unk"), releases=RELEASES)
+        rc, out, err = sb.run("--usage", "--json", "--today", TODAY)
+        self.assertEqual((rc, err), (0, ""))
+        got = json.loads(out)
+        behind = {r["repo"]: (r["releases_behind"], r["days_behind"]) for r in got["products"]}
+        self.assertEqual(behind["o/one"], (1, 4))  # 3.29.2 ra 2026-11-01
+        self.assertEqual(behind["o/three"], (3, 26))  # bản đầu tiên bị lỡ: 3.29.0 ra 2026-10-10
+        self.assertEqual((behind["o/cur"], behind["o/ahd"]), ((0, 0), (0, 0)))
+        unknown = (None, None)  # không có tag của bản đang dùng / không có core
+        self.assertEqual((behind["o/la"], behind["o/unk"]), (unknown, unknown))
+        self.assertIsNone(got["max_behind"])
+
+    def test_no_git_history_is_unknown(self) -> None:
+        sb = self.sandbox(product(core="3.29.1"))
+        row = json.loads(sb.run("--usage", "--json", "--today", TODAY)[1])["products"][0]
+        self.assertEqual((row["releases_behind"], row["days_behind"], row["usage"]), (None, None, None))
+
+    def test_broken_git_dir_is_unknown(self) -> None:
+        sb = self.sandbox(product(core="3.29.1"))
+        (sb.framework.parent / ".git").write_text("hỏng\n", encoding="utf-8")
+        row = json.loads(sb.run("--usage", "--json", "--today", TODAY)[1])["products"][0]
+        self.assertIsNone(row["releases_behind"])
+
+    def test_untagged_version_counts_and_past_today_clamps(self) -> None:
+        older = {k: v for k, v in RELEASES.items() if k != "3.29.2"}
+        sb = self.sandbox(product(core="3.29.1"), releases=older)
+        row = json.loads(sb.run("--usage", "--json", "--today", TODAY)[1])["products"][0]
+        self.assertEqual((row["releases_behind"], row["days_behind"]), (1, 0))
+        sb = self.sandbox(product(core="3.29.1"), releases=RELEASES)
+        row = json.loads(sb.run("--usage", "--json", "--today", "2026-10-25")[1])["products"][0]
+        self.assertEqual(row["days_behind"], 0)
+
+    def test_text_table(self) -> None:
+        sb = self.sandbox(
+            product(repo="o/a", core="3.29.1", usage=blueprint(367, 45)),
+            product(repo="o/b", core="3.29.2", usage=harness()),
+            product(repo="o/c", usage=blueprint(0, 0)),
+            product(repo="o/d"),
+            releases=RELEASES,
+        )
+        rc, out, err = sb.run("--usage", "--today", TODAY)
+        self.assertEqual((rc, err), (0, ""))
+        lines = out.splitlines()
+        self.assertEqual(lines[0], "mức dùng docs/ops/registry.json — khung 3.29.2")
+        self.assertRegex(lines[2], r"^  o/a +blueprint +1 +4 +45/367 \(12 %\)$")
+        self.assertRegex(lines[3], r"^  o/b +harness +0 +0 +— +chờ chủ$")
+        self.assertRegex(lines[4], r"^  o/c +blueprint +— +— +0/0$")
+        self.assertRegex(lines[5], r"^  o/d +— +— +— +—$")
+        self.assertEqual(lines[6], "4 sản phẩm · blueprint 2 · chỉ harness 1 · chưa ghi 1")
+
+    def test_usage_flag_does_not_change_default_output(self) -> None:
+        sb = self.sandbox(product(core="3.29.1", usage=harness()), releases=RELEASES)
+        got = json.loads(sb.run("--json", "--today", TODAY)[1])
+        self.assertNotIn("max_behind", got)
+        self.assertEqual(set(got["products"][0]), {"repo", "core", "core_drift", "pack", "pack_drift", "expired"})
+
+
+class StrictThresholdTest(unittest.TestCase):
+    def strict(self, *products: Dict[str, Any], limit: Optional[int] = 1, tags: bool = True) -> int:
+        with Sandbox(packs=["web-api-ts"]) as sb:
+            if tags:
+                tag_releases(sb.framework.parent, RELEASES)
+            data = registry(*products)
+            if limit is not None:
+                data["max_behind"] = limit
+            sb.write(data)
+            rc = sb.run("--today", TODAY, "--strict")[0]
+            self.assertEqual(sb.run("--today", TODAY, "--strict", "--usage")[0], rc)
+            self.assertEqual(sb.run("--today", TODAY)[0], 0)  # không --strict: không đỏ
+        return rc
+
+    def test_one_behind_green_beyond_limit_red(self) -> None:
+        self.assertEqual(self.strict(product(core="3.29.1")), 0)
+        self.assertEqual(self.strict(product(core="3.29.0")), 1)  # tụt 2 bản
+        self.assertEqual(self.strict(product(core="3.29.0"), limit=2), 0)
+        self.assertEqual(self.strict(product(core="3.29.1"), limit=0), 1)
+
+    def test_without_declared_limit_keeps_old_contract(self) -> None:
+        self.assertEqual(self.strict(product(core="3.29.1"), limit=None), 1)
+        self.assertEqual(self.strict(product(core="3.29.2"), limit=None), 0)
+
+    def test_fail_closed(self) -> None:
+        self.assertEqual(self.strict(product(core="3.29.1"), tags=False), 1)  # không đếm được bản tụt
+        self.assertEqual(self.strict(product()), 1)  # core không rõ
+        self.assertEqual(self.strict(product(core="3.30.0"), limit=9), 1)  # vượt VERSION: không phải "tụt"
+        self.assertEqual(self.strict(product(core="2.0.0"), limit=9), 1)  # lệch major
+
+    def test_pack_and_exception(self) -> None:
+        def with_pack(version: str) -> Dict[str, Any]:
+            return product(core="3.29.2", pack={"id": "web-api-ts", "version": version})
+
+        self.assertEqual(self.strict(with_pack("3.29.1")), 0)
+        self.assertEqual(self.strict(with_pack("3.29.0")), 1)
+        expired = [{"id": "EX-1", "until": "2026-01-01", "why": "x"}]
+        self.assertEqual(self.strict(product(core="3.29.2", exceptions=expired), limit=9), 1)
+
+
+class RealUsageTest(unittest.TestCase):
+    def test_every_product_states_usage(self) -> None:
+        data, errors = xt.registry_load(ROOT / "docs" / "ops" / "registry.json", ROOT / "framework")
+        self.assertEqual(errors, [])
+        assert data is not None
+        self.assertEqual(data["max_behind"], 1)
+        kinds: Dict[str, int] = {}
+        for p in data["products"]:
+            with self.subTest(repo=p["repo"]):
+                usage = p["usage"]
+                kinds[usage["kind"]] = kinds.get(usage["kind"], 0) + 1
+                self.assertIsNone(p["risk"])  # chờ chủ: không đoán
+                if usage["kind"] == "harness":
+                    self.assertEqual(usage["reason"], "chờ chủ")
+                if p["type"] is not None:
+                    self.assertTrue((ROOT / "framework" / "02-profiles" / f"{p['type']}.md").is_file())
+        self.assertEqual(kinds, {"blueprint": 8, "harness": 9})
+
+
 class SmallHelpersTest(unittest.TestCase):
     def test_reg_date(self) -> None:
         self.assertEqual(xt._reg_date("2026-11-05"), _dt.date(2026, 11, 5))

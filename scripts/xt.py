@@ -61,7 +61,7 @@ Lệnh:
   feedback list [DIR] [--json]  Liệt kê phản hồi.
   feedback aggregate --from DỰ_ÁN=GỐC_REPO|THƯ_MỤC ... [--json]  Gộp phản hồi theo (loại, ID), đánh dấu đủ ngưỡng sửa.
   feedback enforce [check|run|revert] [--report F] [--only ENF-NNN] [--json]  Kiểm báo cáo lỗi lịch sử đã sửa; chạy regression/gỡ sửa.
-  registry [--file F] [--json] [--today D] [--strict]  Kiểm phiên bản và hạn ngoại lệ ở docs/ops/registry.json.
+  registry [--file F] [--json] [--today D] [--strict] [--usage]  Phiên bản, mức dùng, hạn ngoại lệ ở docs/ops/registry.json.
   release-sign --note TEXT [--file F]  Agent ký §5 GO-NO-GO khi được cấu hình và đã qua cổng (ADR-0074).
   deploy status [--env E] [--json]  Đọc sổ triển khai (ADR-0077).
   merge-check [--pr PR] [--pr-json F] [--json]
@@ -13349,6 +13349,11 @@ def _reg_dups(values: Iterable[Any]) -> List[str]:
     return sorted(v for v, n in Counter(v for v in values if isinstance(v, str)).items() if n > 1)
 
 
+def _xru(name: str, *args: Any) -> Any:
+    """`xt_registry_usage.<name>(core, *args)`: mức dùng thật của sổ đăng ký (T-5797), xt.py chỉ giữ móc."""
+    return getattr(_sibling_imports("xt_registry_usage"), name)(sys.modules[__name__], *args)
+
+
 def registry_errors(data: Any) -> List[str]:
     """Lỗi schema 1 của registry (rỗng = hợp lệ): gốc `{schema: 1, products: [...]}`, mỗi sản phẩm đủ khoá, repo không trùng."""
     schema = data.get("schema") if isinstance(data, dict) else None
@@ -13357,7 +13362,8 @@ def registry_errors(data: Any) -> List[str]:
     products = data.get("products")
     if not isinstance(products, list):
         return ["products: phải là mảng"]
-    errs = [f"khoá lạ ở gốc {k!r}" for k in data if k not in ("schema", "products")]
+    extra, products = _xru("split_extensions", data, products)
+    errs = [f"khoá lạ ở gốc {k!r}" for k in data if k not in ("schema", "products", "max_behind")] + list(extra)
     errs += [m for i, p in enumerate(products) for m in _reg_product_errors(p, f"products[{i}]")]
     return errs + [f"repo trùng {r!r}" for r in _reg_dups(p.get("repo") for p in products if isinstance(p, dict))]
 
@@ -13454,8 +13460,7 @@ def cmd_registry(args: argparse.Namespace) -> int:
             print(f"✗ {e}", file=sys.stderr)
         return 2
     out = registry_report(data, args.framework, today)
-    print(json.dumps(out, ensure_ascii=False) if args.json else _registry_text(out, args.file))
-    return 1 if args.strict and (out["drift"] or out["expired"]) else 0
+    return int(_xru("finish", args, data, out, today))
 
 
 def github_origin_slug(origin: str) -> str:
@@ -23141,7 +23146,8 @@ def build_parser() -> argparse.ArgumentParser:
     prg.add_argument("--file", default=REGISTRY_FILE, help=f"registry JSON schema 1 (mặc định {REGISTRY_FILE})")
     prg.add_argument("--json", action="store_true", help="in JSON {schema, version, products, drift, expired}")
     prg.add_argument("--today", default="", help="ngày so hạn ngoại lệ (YYYY-MM-DD; mặc định hôm nay)")
-    prg.add_argument("--strict", action="store_true", help="exit 1 khi còn sản phẩm lệch hoặc ngoại lệ hết hạn")
+    prg.add_argument("--strict", action="store_true", help="exit 1: lệch quá `max_behind` hoặc ngoại lệ hết hạn")
+    prg.add_argument("--usage", action="store_true", help="bảng mức dùng: blueprint/harness, bản và ngày tụt, MUST")
     prg.set_defaults(fn=cmd_registry)
     pull = prg.add_subparsers(dest="registry_cmd").add_parser(
         "pull", help="đồng bộ registry từ sổ triển khai của các clone cục bộ"
