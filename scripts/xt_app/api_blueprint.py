@@ -95,6 +95,11 @@ def _scan(ctx: Ctx, files: List[Path]) -> Tuple[Dict[str, List[int]], Items]:
     return modules, opened
 
 
+def _short(text: str) -> str:
+    """Cắt ở ranh giới từ và ghi "…" để người đọc biết câu còn tiếp."""
+    return text if len(text) <= MAX_TEXT else text[: MAX_TEXT - 1].rsplit(" ", 1)[0] + "…"
+
+
 def _rank(item: Dict[str, str]) -> int:
     return next((n for n, prefix in enumerate(FIRST) if item["id"].startswith(prefix)), len(FIRST))
 
@@ -109,7 +114,7 @@ def _select(opened: Items, level: str, q: str) -> Dict[str, Any]:
     return {
         "level": level,
         "q": q,
-        "items": [{**it, "text": it["text"][:MAX_TEXT]} for it in hits[:MAX_OPEN]],
+        "items": [{**it, "text": _short(it["text"])} for it in hits[:MAX_OPEN]],
         "matched": len(hits),
         "open_total": len(opened[level]),
         "truncated": len(hits) > MAX_OPEN,

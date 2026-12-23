@@ -83,6 +83,9 @@ class BlueprintApiTest(unittest.TestCase):
         self.assertEqual([m["id"] for m in body["items"]], ["T-ABC-003", "T-ABC-008"])
         self.assertEqual(body["items"][0], {"id": "T-ABC-003", "module": "Mod Một", "text": "Chưa làm Việt Nam"})
         self.assertEqual(len(body["items"][1]["text"]), api_blueprint.MAX_TEXT)
+        self.assertTrue(body["items"][1]["text"].endswith("…"))
+        self.assertEqual(api_blueprint._short("từ " * 200), "từ " * 98 + "từ…")
+        self.assertEqual(api_blueprint._short("a" * 300), "a" * 300)
         self.assertFalse(body["truncated"])
         self.assertEqual(body["bad_lines"], [])
 

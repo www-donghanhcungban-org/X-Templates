@@ -6,6 +6,7 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Dashboard: màn blueprint lọc trên toàn bộ mục còn mở (trước chỉ lọc trong 200 mục đầu), ghi rõ đang hiện bao nhiêu trên tổng, xếp mục ngành và hồ sơ lên đầu, lọc được SHOULD. `GET /api/blueprint` đổi khoá `open_must` thành `items` (T-5832).
 - **Báo blueprint cũ hơn khung đang cài** (T-5810): `doctor`, `release-check` và `install.py` khi nâng nêu ID thêm, bớt, đổi chữ, đổi mức và in sẵn lệnh `compose --refresh`. Bản này chỉ cảnh báo.
 - README hai ngôn ngữ: cài từ thẻ phát hành mới nhất thay vì `main`, có bảng chọn gói và bảng mức hỗ trợ từng công cụ agent; danh sách ADR chuyển sang `docs/design-decisions.md` (T-5814).
 - Lệnh `contrast` chuyển sang `scripts/xt_contrast.py`, đầu ra không đổi (phần của T-5829).
