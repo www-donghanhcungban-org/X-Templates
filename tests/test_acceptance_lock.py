@@ -315,6 +315,10 @@ class AcceptanceLockTest(unittest.TestCase):
         with patch.object(xt, "read_state", return_value={"active": False}):
             self.cli("check")  # `acceptance check` ngoài vòng giữ hành vi cũ
             self.assertFalse(lock.bench_release(xt, self.base))  # ca `release_specs` của autonomy-bench
+        self.write("docs/autopilot/PLAN.md", "[x](../specs/SPEC-x.md) [z](../specs/SPEC-da-xoa.md)\n")
+        with patch.object(xt, "read_state", return_value={"active": False}):
+            with self.assertRaisesRegex(ValueError, r"PLAN\.md liên kết \.\./specs/SPEC-da-xoa\.md không còn trên đĩa"):
+                lock.required_specs(xt, self.base, release=True)
         gone = {"active": False, "plan": "docs/autopilot/GONE.md"}
         with patch.object(xt, "read_state", return_value=gone):  # không còn PLAN: không đòi thêm
             self.assertNotIn("SPEC-y.md", lock.release_rows(xt, self.base, run)[0]["evidence"])
