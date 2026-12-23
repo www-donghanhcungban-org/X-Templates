@@ -3332,3 +3332,10 @@
 - Chọn: Tách thành ba hạn 2027-06-30, 2027-04-30, 2027-03-02, mỗi hạn kèm điều kiện mở lại; doctor nhắc trước 45 ngày
 - Lý do (tiêu chí chất lượng cuối): Upstream chưa đổi bản ghim (astro 7.5.3 tra 2026-12-23), xt.py và guard.py vẫn trên 1 MiB, gói web-api-ts vẫn được CI kiểm; tách ngày để không dồn hạn lần nữa
 - Đường lùi: Đổi lại ngày trong pack.json, registry.json và hàng nợ
+
+### D-939 · 2026-12-23T06:04:12+00:00 · Phát hành có phải chờ CI của đúng commit không, chờ ở đâu
+
+- Phương án: (1) Job approve chỉ đọc hỏi API tối đa 40 phút, không xanh thì dừng, không có công tắc bỏ qua · (2) Kích hoạt bằng workflow_run của CI · (3) Giữ như cũ, tin chữ ký GO
+- Chọn: Job approve chỉ đọc hỏi API tối đa 40 phút, không xanh thì dừng, không có công tắc bỏ qua
+- Lý do (tiêu chí chất lượng cuối): 13 trong 14 bản gần nhất công bố trước khi CI của commit đó xong, 3.49.0 công bố rồi CI mới đỏ. Chờ ở job chỉ đọc không thêm quyền cho job gắn thẻ (ADR-0180)
+- Đường lùi: Revert commit của T-5802; các bản đã phát hành không bị ảnh hưởng

@@ -41,6 +41,8 @@ class AuditDueCliTest(unittest.TestCase):
         rc, out, _ = self.check(rows, "--today", "2027-02-01")
         self.assertEqual(rc, 1)
         self.assertIn("đã quá hạn 2027-01-31", out)
+        self.assertIn("(xét theo ngày 2027-02-01)", out)  # ngày giả định phải lộ ra ở dòng tổng kết
+        self.assertNotIn("xét theo ngày", self.check([])[1])
 
     def test_bad_today_is_refused(self):
         for bad in ("2027-13-01", "20270101", "2027-W01-1", "mai", "", "２０２７-01-01"):

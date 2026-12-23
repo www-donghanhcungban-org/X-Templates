@@ -1082,6 +1082,8 @@
  "tests.test_release_contract.PromotionTest": 92.1,
  "tests.test_release_contract.ReleaseArtifactTest": 4.1,
  "tests.test_release_contract.ReleaseBlockedLoopTest": 21.4,
+ "tests.test_release_contract.ReleaseCiTest": 0.5,
+ "tests.test_release_contract.ReleaseCiWorkflowTest": 0.9,
  "tests.test_release_contract.ReleaseReportTest": 8.2,
  "tests.test_release_contract.ReleaseVerifyOldGitTest": 0.7,
  "tests.test_release_contract.ReleaseVerifyWorktreeTest": 9.1,

@@ -20,8 +20,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import xt
+import xt_release_ci
 import xt_release_ops
-from test_ci import WORKFLOWS, ci_jobs, step_run
+from test_ci import WORKFLOWS, ci_jobs, ci_steps, job_key, step_run
 from test_xt import audit_status_text
 from test_xt_cli import TmpDirCase, TmpRepoCase, run_main
 
@@ -1502,6 +1503,303 @@ class PromotionTest(ReleaseCase):
         rc, d, p = self.promotion()
         self.assertEqual((rc, d["verdict"], p["state"]), (0, "GO", "pending_human"))
         self.assertIn("chưa có GO-NO-GO đã ký", p["reasons"][0])
+
+
+class ReleaseCiCase(TmpDirCase):
+    """T-5802 (ADR-0180): API giả của GitHub cho đúng một commit; đồng hồ giả, không gọi mạng và không ngủ thật."""
+
+    SHA = "a" * 40
+    WORKFLOW = "ci.yml"
+
+    def run_row(self, **over) -> dict:
+        return {
+            "id": 7,
+            "check_suite_id": 70,
+            "run_attempt": 2,
+            "event": "push",
+            "status": "completed",
+            "head_sha": self.SHA,
+        } | over
+
+    def check_row(self, **over) -> dict:
+        return {
+            "id": 700,
+            "name": "quality",
+            "conclusion": "success",
+            "head_sha": self.SHA,
+            "app": {"slug": "github-actions"},
+        } | over
+
+    def evidence(self, **over) -> dict:
+        return {
+            "workflow": "ci.yml",
+            "run_id": 7,
+            "run_attempt": 2,
+            "event": "push",
+            "commit": self.SHA,
+            "check": "quality",
+            "check_run_id": 700,
+            "conclusion": "success",
+        } | over
+
+
+class ReleaseCiTest(ReleaseCiCase):
+    """Chỉ `quality` xanh do GitHub Actions tạo ở đúng commit mới cho gắn thẻ; mọi ca khác dừng."""
+
+    def wait(self, *polls, limit: float = 90) -> dict:
+        """Mỗi phần tử `polls` là một lượt hỏi: `(runs, checks)` hoặc ngoại lệ; lượt cuối lặp lại mãi."""
+        self.now, self.paths, self.turn = 0.0, [], -1
+
+        def fetch(path: str):
+            self.paths.append(path)
+            if "/runs?" in path:
+                self.turn += 1
+            poll = polls[min(self.turn, len(polls) - 1)]
+            if isinstance(poll, Exception):
+                raise poll
+            runs, checks = poll
+            return {"workflow_runs": runs} if "/runs?" in path else {"check_runs": checks}
+
+        def sleep(seconds: float) -> None:
+            self.now += seconds
+
+        with unittest.mock.patch("builtins.print"):
+            return xt_release_ci.wait(
+                fetch, "o/r", self.WORKFLOW, self.SHA, limit=limit, clock=lambda: self.now, sleep=sleep
+            )
+
+    def refused(self, reason: str, *polls) -> None:
+        with self.assertRaisesRegex(xt_release_ci.CiNotGreen, reason):
+            self.wait(*polls)
+
+    def test_green_quality_of_the_exact_commit(self):
+        self.assertEqual(self.wait(([self.run_row()], [self.check_row()])), self.evidence())
+        self.assertEqual(self.now, 0)
+        self.assertEqual(
+            self.paths,
+            [
+                f"repos/o/r/actions/workflows/ci.yml/runs?head_sha={self.SHA}&per_page=100",
+                "repos/o/r/check-suites/70/check-runs?check_name=quality&filter=latest&per_page=100",
+            ],
+        )
+
+    def test_waits_until_ci_appears_and_finishes(self):
+        running = self.run_row(status="in_progress")
+        done = ([self.run_row()], [self.check_row()])
+        self.assertEqual(self.wait(([], []), ([running], []), done), self.evidence())
+        self.assertEqual(self.now, 60)
+        # chạy lại: check cũ (đỏ hay xanh) chưa phải kết quả của lượt đang chạy
+        for old in ("failure", "success"):
+            with self.subTest(old=old):
+                self.wait(([running], [self.check_row(conclusion=old)]), done)
+                self.assertEqual(self.now, 30)
+
+    def test_red_cancelled_skipped_or_missing_check_stops_at_once(self):
+        for conclusion in ("failure", "cancelled", "skipped", "timed_out", "neutral", "action_required", "stale", None):
+            with self.subTest(conclusion=conclusion):
+                self.refused("quality", ([self.run_row()], [self.check_row(conclusion=conclusion)]))
+                self.assertEqual(self.now, 0)
+        self.refused("không có check quality: thêm job.*XT_CI_WORKFLOW", ([self.run_row()], []))
+
+    def test_check_of_other_app_name_or_commit_is_not_accepted(self):
+        for over in ({"app": {"slug": "evil"}}, {"app": None}, {"name": "quality-2"}, {"head_sha": "b" * 40}):
+            with self.subTest(over=over):
+                self.refused("không có check", ([self.run_row()], [self.check_row(**over)]))
+        red = self.check_row(conclusion="failure")
+        self.refused("failure", ([self.run_row()], [red, self.check_row(id=900, app={"slug": "evil"})]))
+
+    def test_absent_or_foreign_run_times_out(self):
+        self.refused("quá 1 phút.*chưa có lượt", ([], []))
+        self.assertEqual(self.now, 90)
+        # CI của PR chạy trên commit merge tạm, không phải commit này
+        for over in ({"event": "pull_request"}, {"head_sha": "b" * 40}):
+            with self.subTest(over=over):
+                self.refused("chưa có lượt", ([self.run_row(**over)], [self.check_row()]))
+        self.refused("in_progress", ([self.run_row(status="in_progress")], [self.check_row()]))
+
+    def test_newest_run_and_check_decide(self):
+        old, new = self.run_row(), self.run_row(id=8, check_suite_id=80, event="workflow_dispatch")
+        for runs in ([old, new], [new, old]):
+            doc = self.wait((runs, [self.check_row(id=700, conclusion="failure"), self.check_row(id=701)]))
+            self.assertEqual(doc, self.evidence(run_id=8, event="workflow_dispatch", check_run_id=701))
+            self.assertIn("check-suites/80/", self.paths[-1])
+        self.refused("failure", ([old], [self.check_row(id=701, conclusion="failure"), self.check_row(id=700)]))
+
+    def test_api_errors_are_retried_then_stop(self):
+        down = xt_release_ci.ApiError("HTTP 502")
+        done = ([self.run_row()], [self.check_row()])
+        self.assertEqual(self.wait(down, down, done), self.evidence())
+        self.refused("HTTP 502", down)
+        self.assertEqual(self.now, 60)  # 3 lần liền
+        self.wait(down, down, ([], []), down, down, done, limit=600)  # lượt đọc được xoá bộ đếm
+        self.assertEqual(self.now, 150)
+
+    def test_malformed_answers_are_errors_not_green(self):
+        for runs, checks in (
+            (None, []),
+            (["x"], []),
+            ([self.run_row(id="7")], []),
+            ([self.run_row(id=True)], []),
+            ([self.run_row(check_suite_id=None)], []),
+            ([self.run_row(run_attempt=None)], [self.check_row()]),
+            ([self.run_row()], [self.check_row(id=None)]),
+        ):
+            with self.subTest(runs=runs, checks=checks):
+                self.refused("API GitHub lỗi", (runs, checks))
+        with self.assertRaises(xt_release_ci.ApiError):
+            xt_release_ci.probe(lambda path: [], "o/r", "ci.yml", self.SHA)
+
+    def test_gh_api_failures(self):
+        done = subprocess.CompletedProcess
+        for result, reason in (
+            (done([], 1, "", "gh: Not Found (HTTP 404)\n"), "404"),
+            (done([], 1, "", ""), "thoát 1"),
+            (done([], 0, "<html>", ""), "JSON"),
+            (FileNotFoundError("gh"), "không chạy được gh"),
+            (subprocess.TimeoutExpired("gh", 30), "không chạy được gh"),
+        ):
+            effect = {"side_effect": result} if isinstance(result, Exception) else {"return_value": result}
+            with self.subTest(reason=reason), unittest.mock.patch.object(xt_release_ci.subprocess, "run", **effect):
+                with self.assertRaisesRegex(xt_release_ci.ApiError, reason):
+                    xt_release_ci.gh_api("x")
+        ok = done([], 0, '{"a": 1}', "")
+        with unittest.mock.patch.object(xt_release_ci.subprocess, "run", return_value=ok) as run:
+            self.assertEqual(xt_release_ci.gh_api("x"), {"a": 1})
+        self.assertEqual(run.call_args.args[0], ["gh", "api", "x"])
+
+    def test_padded_workflow_name_is_accepted_like_the_steward(self):
+        env = {"GITHUB_REPOSITORY": "o/r", "TARGET": self.SHA, "CI_WORKFLOW": " ci.yml "}
+        with (
+            unittest.mock.patch.dict(os.environ, env | {"GITHUB_OUTPUT": str(self.tmp / "out")}),
+            unittest.mock.patch.object(xt_release_ci, "wait", return_value=self.evidence()) as wait,
+            unittest.mock.patch("builtins.print"),
+        ):
+            self.assertEqual(xt_release_ci.main(), 0)
+        self.assertEqual(wait.call_args.args[1:], ("o/r", "ci.yml", self.SHA))
+
+    def test_bad_input_never_reaches_the_api(self):
+        good = {"GITHUB_REPOSITORY": "o/r", "TARGET": self.SHA, "CI_WORKFLOW": "ci.yml"}
+        for key, value in (
+            ("GITHUB_REPOSITORY", "o"),
+            ("TARGET", "main"),
+            ("CI_WORKFLOW", "../ci.yml"),
+            ("TARGET", ""),
+        ):
+            with self.subTest(key=key, value=value):
+                env = good | {key: value, "GITHUB_OUTPUT": str(self.tmp / "out")}
+                with (
+                    unittest.mock.patch.dict(os.environ, env),
+                    unittest.mock.patch.object(xt_release_ci, "gh_api") as api,
+                    unittest.mock.patch("builtins.print") as printed,
+                ):
+                    self.assertEqual(xt_release_ci.main(), 1)
+                self.assertIn("::error::", printed.call_args.args[0])
+                api.assert_not_called()
+                self.assertFalse((self.tmp / "out").exists())
+
+
+class ReleaseCiWorkflowTest(ReleaseCiCase):
+    """Chạy đúng script của hai bước workflow; quyền, thứ tự và điều kiện của job."""
+
+    def setUp(self):
+        super().setUp()
+        self.jobs = ci_jobs((WORKFLOWS / "release-tag.yml").read_text(encoding="utf-8"))
+
+    def bash(self, script: str, env: dict) -> tuple[int, str, str]:
+        output = self.tmp / "github_output"
+        output.write_text("", encoding="utf-8")
+        run = subprocess.run(
+            ["bash", "-c", script],
+            env=dict(os.environ, GITHUB_OUTPUT=str(output), RUNNER_TEMP=str(self.tmp), **env),
+            capture_output=True,
+            text=True,
+            cwd=self.tmp,
+            timeout=120,
+            check=False,
+        )
+        return run.returncode, run.stdout + run.stderr, output.read_text(encoding="utf-8")
+
+    def ci_step(self, conclusion: str) -> tuple[int, str, str]:
+        script = step_run(self.jobs["approve"], "ci")
+        self.assertTrue(script, "job approve thiếu bước chờ CI")
+        shim = self.tmp / "bin"
+        shim.mkdir(exist_ok=True)
+        gh, python = shim / "gh", shim / "python3"
+        runs = json.dumps({"workflow_runs": [self.run_row()]})
+        checks = json.dumps({"check_runs": [self.check_row(conclusion=conclusion)]})
+        gh.write_text(f"#!/bin/sh\ncase \"$2\" in */runs\\?*) echo '{runs}';; *) echo '{checks}';; esac\n", "utf-8")
+        gh.chmod(0o755)
+        # Script bọc thay cho symlink: giữ môi trường ảo nên coverage đo được tiến trình con.
+        python.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n', "utf-8")
+        python.chmod(0o755)
+        env = {"GITHUB_WORKSPACE": str(ROOT), "GITHUB_REPOSITORY": "o/r", "TARGET": self.SHA, "CI_WORKFLOW": "ci.yml"}
+        return self.bash(script, env | {"PATH": f"{shim}{os.pathsep}{os.environ['PATH']}"})
+
+    def test_step_records_green_and_refuses_red(self):
+        code, log, output = self.ci_step("success")
+        self.assertEqual(code, 0, log)
+        self.assertEqual(json.loads(output.removeprefix("ci=")), self.evidence())
+        self.assertEqual(output.count("\n"), 1)
+        code, log, output = self.ci_step("failure")
+        self.assertEqual((code, output), (1, ""), log)
+        self.assertIn("::error::", log)
+        self.assertIn("gh run rerun 7", log)
+
+    def test_waits_only_for_an_approved_candidate_within_the_job_limit(self):
+        approve = self.jobs["approve"]
+        step = next((b for b in ci_steps(approve) if "\n        id: ci\n" in b), "")
+        self.assertIn("\n        if: steps.approval.outputs.approved == 'true'\n", step)
+        self.assertLess(approve.index("id: approval"), approve.index("id: ci\n"))
+        self.assertIn("      ci: ${{ steps.ci.outputs.ci }}\n", approve)
+        # trần chờ của script + 15 phút cho các bước trước vẫn nằm trong trần job, để lỗi quá giờ có lời giải thích
+        self.assertGreaterEqual(
+            int(job_key(approve, "timeout-minutes").split()[0]), xt_release_ci.WAIT_SECONDS // 60 + 15
+        )
+        self.assertGreaterEqual(xt_release_ci.WAIT_SECONDS, 25 * 60)
+
+    def test_read_permissions_are_minimal(self):
+        block = self.jobs["approve"].split("    permissions:\n", 1)[1].split("    outputs:\n", 1)[0]
+        got = {line.split("#")[0].strip() for line in block.splitlines()}
+        self.assertEqual(got, {"contents: read", "pull-requests: read", "actions: read", "checks: read"})
+        self.assertNotIn("checks:", self.jobs["tag"])
+
+    def receipt_step(self, ci: str) -> tuple[int, str, str]:
+        archive = self.tmp / "a.tar.gz"
+        archive.write_bytes(b"bytes")
+        env = {"ARCHIVE": str(archive), "TARGET": self.SHA, "V": "1.2.3", "GITHUB_REPOSITORY": "Org/Sample", "CI": ci}
+        return self.bash(step_run(self.jobs["tag"], "receipt"), env)
+
+    def test_receipts_keep_the_old_bytes_and_add_ci_file(self):
+        ci = json.dumps(self.evidence(), separators=(",", ":"))
+        code, log, output = self.receipt_step(ci)
+        self.assertEqual(code, 0, log)
+        base = {
+            "repo": "org/sample",
+            "tag": "v1.2.3",
+            "commit": self.SHA,
+            "sha256": hashlib.sha256(b"bytes").hexdigest(),
+        }
+        # Bản khung đã cài ở dự án đích so biên nhận cũ từng byte (xt_distribution.downloaded_archive): không thêm khoá.
+        old = json.dumps(base | {"promotion": "approved"}, separators=(",", ":")) + "\n"
+        self.assertEqual((self.tmp / "Sample-v1.2.3.promotion.json").read_text(encoding="utf-8"), old)
+        new = self.tmp / "Sample-v1.2.3.ci.json"
+        self.assertIn(f"ci={new}\n", output)
+        self.assertEqual(json.loads(new.read_text(encoding="utf-8")), base | {"ci": self.evidence()})
+
+    def test_receipt_refuses_missing_red_or_foreign_evidence(self):
+        for doc in ({}, self.evidence(conclusion="failure"), self.evidence(commit="b" * 40)):
+            with self.subTest(doc=doc):
+                code, log, output = self.receipt_step(json.dumps(doc, separators=(",", ":")) if doc else "")
+                self.assertEqual((code, output), (1, ""), log)
+                self.assertFalse((self.tmp / "Sample-v1.2.3.promotion.json").exists())
+
+    def test_ci_receipt_is_attested_before_the_tag_and_published(self):
+        tag = self.jobs["tag"]
+        attest = tag.index("subject-path: ${{ steps.receipt.outputs.ci }}")
+        self.assertLess(attest, tag.index("git push origin"))
+        publish = next(b for b in ci_steps(tag) if "gh release create" in b)
+        self.assertIn('"$ARCHIVE" "$RECEIPT" "$CI_RECEIPT"', publish)
+        self.assertLess(publish.index('cmp -s "$CI_RECEIPT" "$dir"/*.ci.json'), publish.index("--draft=false"))
 
 
 class SubjectExcludeWorkTreeTest(TmpDirCase):

@@ -6,6 +6,7 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- **Phát hành chờ CI của đúng commit** ([ADR-0180](docs/adr/0180-release-waits-for-commit-ci.md), T-5802): `release-tag.yml` chỉ gắn thẻ khi check `quality` do GitHub Actions tạo trên chính commit đó xanh, chờ tối đa 40 phút; đỏ, huỷ, vắng, quá giờ hoặc API lỗi thì dừng. Lượt CI đã dùng ghi ở tệp mới `<repo>-vX.Y.Z.ci.json`; `.promotion.json` không đổi. **Dự án đích** dùng mẫu này cần job `quality` trong `ci.yml` (tệp tên khác: đặt biến `XT_CI_WORKFLOW`).
 - `audit check` nhận `--today` (không áp cho `release-check`) và cảnh báo, không đổi mã thoát: hàng `chấp nhận` hết hạn trong 21 ngày, một ngày có hơn 15 hàng cùng hạn, hàng `mở` đã quá hạn, kèm số hàng hết hạn theo tuần (T-5798).
 - `audit check` đỏ khi có hàng phát hiện nằm ngoài bảng `## Phát hiện`; trước đây hàng đó bị bỏ qua im lặng, kể cả 🔴 (AUD-HAR-449). **Dự án đích** có thể thấy lỗi mới: chuyển hàng về đúng bảng.
 - Sổ giai đoạn (AUD-CODE-028): trên clone nông, `release-check` báo FAIL thay vì coi như dự án chưa từng dùng giai đoạn; `loop` chỉ chặn PLAN có khai giai đoạn. Git lỗi hoặc hết giờ cũng không còn bị coi là chưa từng có sổ. `release-sign` bị từ chối thì nêu lý do của từng mục đỏ. **Dự án đích** chạy `release-check` trong CI cần `fetch-depth: 0`.
