@@ -813,9 +813,10 @@ def compose_write(
     được ghi chú, `stale` = số mục đổi chữ yêu cầu bị đặt lại `[ ]`, `removed` = ID mất trạng thái theo `accept_drop`/`confirmed`;
     không có bản cũ → 0. `quiet`: không in stderr."""
     src = (framework, profile, industries, scale, include_may)
+    allow = (lambda _loss: True) if accept_drop else confirmed or (lambda _loss: False)
     with pairs.pair_lock(core, out_path, _backlog_path(out_path)) as note:
         _say(note if not quiet else "")
-        return _write_locked(core, src, out_path, extra or [], norm_features(core, features), full, quiet, accept_drop)
+        return _write_locked(core, src, out_path, extra or [], norm_features(core, features), full, quiet, allow)
 
 
 def _say(note: str) -> None:
@@ -831,9 +832,9 @@ def _write_locked(
     feats: List[str],
     full: bool,
     quiet: bool,
-    accept_drop: bool,
+    allow: Callable[[StateLoss], bool],
 ) -> Dict[str, Any]:
-    """Phần của `compose_write` chạy trong khoá: đọc cặp cũ, ghép, so, ghi."""
+    """Phần của `compose_write` chạy trong khoá: đọc cặp cũ, ghép, so, ghi. `allow`: cho ghi dù sắp mất trạng thái."""
     bl_path = _backlog_path(out_path)
     before = pairs.snapshot(out_path, bl_path)
     check_target(core, out_path)
@@ -855,7 +856,7 @@ def _write_locked(
         if broken:
             info["losses"].insert(0, (f"{broken}; không biết đã mất trạng thái nào, khôi phục từ git trước", []))
     loss = StateLoss(info["losses"])
-    if loss.losses and not (accept_drop or (confirmed is not None and confirmed(loss))):
+    if loss.losses and not allow(loss):
         raise loss
     if not quiet:
         _report_essential(feats, given.scale, promoted)
