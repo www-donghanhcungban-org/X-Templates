@@ -22141,7 +22141,8 @@ def build_parser() -> argparse.ArgumentParser:
     pg.set_defaults(fn=cmd_grant_check)
     pb = sub.add_parser("blueprint-status")
     pb.add_argument("file", help="BLUEPRINT.md, hoặc - để đọc stdin")
-    pb.add_argument("--strict", action="store_true", help="exit 1 khi còn MUST mở hoặc miễn trừ thiếu lý do")
+    pb.add_argument("--strict", action="store_true", help="exit 1 khi còn MUST mở hoặc miễn trừ không hợp lệ/quá hạn")
+    pb.add_argument("--today", type=_dt.date.fromisoformat, help="ngày YYYY-MM-DD thay hôm nay, để thử hạn miễn trừ")
     pb.add_argument(
         "--json",
         action="store_true",

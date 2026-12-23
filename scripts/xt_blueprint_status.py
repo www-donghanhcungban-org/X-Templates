@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
 import re
 import sys
@@ -12,6 +13,7 @@ import unicodedata
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Protocol, Tuple
 
+import xt_waivers
 from xt_blueprint_pair import pair_problem
 
 
@@ -67,11 +69,11 @@ def blueprint_files(core: Core, path: Path) -> List[Path]:
     return [path, bl] if bl else [path]
 
 
-def blueprint_status(core: Core, path: Path) -> Dict[str, Any]:
+def blueprint_status(core: Core, path: Path, today: Optional[dt.date] = None) -> Dict[str, Any]:
     """Đếm blueprint + backlog nó khai; khai mà mất file, hay hai tệp thuộc hai lần ghép khác nhau →
     `bad_lines` (mục SHOULD/MAY không được mất im lặng)."""
     raw = path.read_text(encoding="utf-8")
-    s = blueprint_status_text(core, raw)
+    s = blueprint_status_text(core, raw, today=today)
     bl = blueprint_backlog(core, path, raw)
     rest = bl.read_text(encoding="utf-8") if bl and bl.is_file() else None
     if problem := pair_problem(path, raw, rest):
@@ -81,11 +83,11 @@ def blueprint_status(core: Core, path: Path) -> Dict[str, Any]:
     if rest is None:
         s["bad_lines"].append(f"thiếu file backlog {bl.name} khai ở frontmatter")
         return s
-    b = blueprint_status_text(core, rest, where=f"{bl.name} ")
+    b = blueprint_status_text(core, rest, where=f"{bl.name} ", today=today)
     for lv in core.LEVELS:
         for k, v in b["levels"][lv].items():
             s["levels"][lv][k] += v
-    for key in ("open_must", "bad_waivers", "bad_lines", "stale"):
+    for key in ("open_must", "bad_waivers", "bad_lines", "stale", "waiver_warnings", "empty_checks"):
         s[key] += b[key]
     s["unchecked_must_ratio"] = unchecked_must_stat(
         blueprint_checks(core, path)["unchecked_must"], s["levels"]["MUST"]["done"]
@@ -186,7 +188,18 @@ def _waiver_problem(level: str, seg: str) -> Optional[str]:
     return None
 
 
-def blueprint_status_text(core: Core, raw: str, where: str = "") -> Dict[str, Any]:
+def _waiver_check(level: str, seg: str, today: dt.date) -> Tuple[Optional[str], List[str]]:
+    """(lý do miễn trừ không hợp lệ hoặc None, điều chỉ cảnh báo). Hạn chỉ xét ở `Miễn`, sau khi dạng đã hợp lệ."""
+    problem = _waiver_problem(level, seg)
+    if problem is not None or not WAIVER_RE.search(seg):
+        return problem, []
+    problem = xt_waivers.due_problem(seg, today)
+    return problem, [] if problem else xt_waivers.warnings(level, seg)
+
+
+def blueprint_status_text(core: Core, raw: str, where: str = "", today: Optional[dt.date] = None) -> Dict[str, Any]:
+    today = today or dt.date.today()  # cổng không truyền `today`: chỉ `blueprint-status --today` thay được ngày
+    waiver_warnings: List[str] = []
     total = {lv: {"open": 0, "done": 0, "waived": 0} for lv in core.LEVELS}
     bad_waivers: List[str] = []
     open_must: List[str] = []
@@ -208,9 +221,10 @@ def blueprint_status_text(core: Core, raw: str, where: str = "") -> Dict[str, An
                 open_must.append(m["id"])
         elif st == "~":
             total[lv]["waived"] += 1
-            problem = _waiver_problem(lv, core._note_segment(line))
+            problem, notes = _waiver_check(lv, core._note_segment(line), today)
             if problem is not None:
                 bad_waivers.append(f"{m['id']} ({where}dòng {n}{problem})")
+            waiver_warnings += [f"{m['id']} ({where}dòng {n}: {note})" for note in notes]
         else:
             total[lv]["done"] += 1
     if not where and not bad_lines and not sum(sum(total[lv].values()) for lv in core.LEVELS):
@@ -222,9 +236,12 @@ def blueprint_status_text(core: Core, raw: str, where: str = "") -> Dict[str, An
     counted = sum(total["MUST"].values())
     if expected is not None and counted < expected:  # mục MUST bị xoá khỏi file: bảng đầu trang vẫn nhớ tổng
         bad_lines.append(f"chỉ thấy {counted}/{expected} mục MUST so với bảng đầu trang (mục bị xoá?)")
+    checks, unchecked = _scan_checks(core, raw, "")
     return {
         "levels": total,
-        "unchecked_must_ratio": unchecked_must_stat(_scan_checks(core, raw, "")[1], total["MUST"]["done"]),
+        "unchecked_must_ratio": unchecked_must_stat(unchecked, total["MUST"]["done"]),
+        "waiver_warnings": waiver_warnings,
+        "empty_checks": [c["id"] for c in checks if xt_waivers.is_empty_check(c["cmd"])],
         "open_must": open_must,
         "bad_waivers": bad_waivers,
         "bad_lines": bad_lines,
@@ -255,9 +272,23 @@ def _print_blueprint_run(run: Dict[str, Any]) -> None:
         print(f"ℹ {len(ids)} mục MUST đạt không có lệnh kiểm máy (ghi `— Kiểm: `<lệnh>``): " + ", ".join(ids[:15]))
 
 
+def _print_waiver_warnings(s: Dict[str, Any]) -> None:
+    """Hai điều bản này chỉ cảnh báo (không đổi mã thoát): miễn trừ thiếu hạn và lệnh kiểm không kiểm gì."""
+    if s["waiver_warnings"]:
+        print("⚠ Miễn trừ cần bổ sung (chỉ cảnh báo ở bản này): " + ", ".join(s["waiver_warnings"]))
+    if ids := s["empty_checks"]:
+        print(f"⚠ {len(ids)} mục có lệnh kiểm không kiểm gì (chỉ cảnh báo ở bản này): " + ", ".join(ids[:15]))
+
+
 def _print_unchecked_must(u: Dict[str, Any]) -> None:
     if u["count"]:  # count 0: im lặng
         print(f"unchecked_must: {u['count']}/{u['total']} MUST đạt không có lệnh kiểm (tỉ lệ {u['ratio']})")
+
+
+def _status_of(core: Core, args: argparse.Namespace) -> Dict[str, Any]:
+    if args.file == "-":
+        return blueprint_status_text(core, sys.stdin.read(), today=args.today)
+    return blueprint_status(core, Path(args.file), args.today)
 
 
 def cmd_blueprint_status(core: Core, args: argparse.Namespace) -> int:
@@ -267,7 +298,7 @@ def cmd_blueprint_status(core: Core, args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
-    s = blueprint_status_text(core, sys.stdin.read()) if args.file == "-" else blueprint_status(core, Path(args.file))
+    s = _status_of(core, args)
     run = (
         _blueprint_run(core, Path(args.file)) if args.run else {"checks": [], "failed_checks": [], "unchecked_must": []}
     )
@@ -282,6 +313,7 @@ def cmd_blueprint_status(core: Core, args: argparse.Namespace) -> int:
         print(f"{lv:<7} đạt {c['done']:>4} · miễn {c['waived']:>4} · chưa {c['open']:>4}")
     if s["bad_waivers"]:
         print("✗ Miễn trừ không hợp lệ (thiếu lý do; MUST `Miễn` cần `Duyệt:`): " + ", ".join(s["bad_waivers"]))
+    _print_waiver_warnings(s)
     for b in s["bad_lines"]:
         print(f"✗ Sai định dạng/thiếu mục: {b}")
     _print_unchecked_must(s["unchecked_must_ratio"])
