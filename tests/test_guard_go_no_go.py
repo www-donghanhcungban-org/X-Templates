@@ -1003,6 +1003,19 @@ class GoNoGoPatchTest(GoNoGoGuardBase):
             self.assertEqual(self.bash(cmd), ("deny", "GO_SIGN"), cmd)
         self.assertEqual(self.bash("git apply new.diff ok.diff"), ("deny", "GO_SIGN"))  # một tệp chạm là đủ
 
+    def test_header_name_cuts_each_stay_needed(self) -> None:
+        """AUD-TEST-092: ba nhánh cắt tên ở dòng tiêu đề diff — nhiều token thừa sau tên, tên nhiều dấu cách kèm timestamp,
+        tên không mở đầu bằng nháy nhưng chứa nháy."""
+        spaced = "docs/ops/GO-NO-GO" + " a" * 18 + ".md"
+        for head in (
+            f"b/{GO_REL} x1 x2 x3 x4 x5 x6",
+            f"b/{spaced} 2026-11-07 10:00:00 +0700",
+            'b/docs/ops/GO-NO-GO-"v1.md 2026-11-07 10:00:00 +0700',
+        ):
+            with self.subTest(head=head):
+                self.put("head.diff", f"--- a/docs/a.md\n+++ {head}\n@@ -1 +1 @@\n-a\n+b\n")
+                self.assertEqual(self.bash("git apply head.diff"), ("deny", "GO_SIGN"))
+
     def test_go_on_disk_errors(self) -> None:
         (self.root / GO_REL).unlink()
         shutil.rmtree(self.root / "docs")

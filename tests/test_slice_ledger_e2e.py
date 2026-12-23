@@ -359,6 +359,15 @@ class SliceModuleEdgeTest(SliceSourcesTestBase):
         xt_slice.on_deploy(xt, self.repo, {"deploy": {"exit_code": 0}, "subject": {}, "result": "deployed"})
         self.assertFalse(self.folder().exists())
 
+    def test_rollback_to_a_digest_without_artefact_records_nothing(self):
+        """AUD-HAR-629: quay lui chủ động (`deploy: None`) không phải bản mới, kể cả khi digest đó chưa có trong lát."""
+        self.init()
+        self.green()
+        before = self.rows()
+        receipt = {"deploy": None, "subject": {"digest": "sha256:cu", "head": self.head}, "result": "deployed"}
+        xt_slice.on_deploy(xt, self.repo, receipt | {"env": "dev", "finished": "2026-01-01T00:00:00Z"})
+        self.assertEqual(self.rows(), before)
+
     def test_rest_pr_carries_merge_commit(self):
         sha = "f" * 40
         with FakeGh(pull={"merged": True, "state": "closed", "merge_commit_sha": sha}).patch():
