@@ -6,6 +6,9 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- **Dự án mới chạy được ngay theo đúng README** (T-5811): `install.py --new` in các bước theo thứ tự chạy được, kèm điều kiện cần của từng bước; chọn Codex thì có bước tin cậy hook. Chạy trên Windows gốc thì báo một câu chỉ sang WSL2 thay vì traceback.
+- Gói `web-api-ts` (T-5812): `pnpm db:dev` dựng PostgreSQL dev trong Docker hoặc dùng `DATABASE_URL` có sẵn; `pnpm dev` kiểm cổng, kết nối và migration rồi báo một câu kèm lệnh sửa; thêm `GET /readyz`. `xt.yaml` của dự án mới có `deploy_env_pass: ""`: ai dùng Docker rootless qua `DOCKER_HOST` thì khai tên biến đó ở khoá này.
+- Repo khung: CI `pack-first-run` tạo dự án sạch từ cả hai gói, chạy đúng các lệnh README in ra và thử các ca hỏng (T-5813).
 - **Lời gọi git có hạn giờ** (T-5816): git treo thì lệnh báo lỗi sau 60 giây thay vì treo cả phiên. `--version` và `.xtemplates/VERSION` nêu thêm commit và ngày; checkpoint hỏng ghi đủ chuỗi nguyên nhân. `static-check` có hai loại mới: `subprocess-timeout` (lời gọi tiến trình con thiếu `timeout`) và `adr-headings` (ADR thiếu đề mục; `--opt from=` bỏ qua ADR cũ).
 - Mọi lệnh lá của `xt.py` có ví dụ chạy được trong `--help` (T-5817).
 - Đo hiệu quả, phần không tốn tiền (T-5842, T-5843, T-5844, chỉ ở repo khung): `cost_baseline.py observe` cho USD theo dải ngữ cảnh mỗi tin nhắn và USD mỗi task ở ba dự án sản phẩm; luật quyết của phép đo sản phẩm được đăng ký trước kèm mô phỏng (đạt nhầm ≤ 5 %, lực ≥ 80 %); bộ chạy đo từ chối khi thiếu usage, vượt trần hay sai băm. Chưa chạy trả phí lượt nào.
