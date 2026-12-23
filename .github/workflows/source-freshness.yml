@@ -1,0 +1,49 @@
+name: Source freshness
+
+# Lịch rà nguồn theo rủi ro (T-5835, R-07): scripts/xt_source_age.py đếm nguồn quá hạn và ghi vào đúng MỘT issue (tìm theo
+# dấu ở đầu thân, do bot tạo; đã đóng thì mở lại). Báo cáo, không phải cổng (D-317): không chạy trên pull_request.
+on:
+  schedule:
+    - cron: "23 4 * * 2"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: source-freshness
+  cancel-in-progress: false
+
+jobs:
+  source-freshness:
+    name: source-freshness
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # job không push
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15.2"
+      - name: Cập nhật issue rà nguồn
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          python3 scripts/xt_source_age.py > source-age.md
+          cat source-age.md >> "$GITHUB_STEP_SUMMARY"
+          marker='<!-- xt:source-freshness -->'
+          found=$(gh api --paginate "repos/$GH_REPO/issues?state=all&creator=github-actions%5Bbot%5D&per_page=100" \
+            --jq ".[] | select(.pull_request == null) | select((.body // \"\") | startswith(\"$marker\")) | \"\(.number) \(.state)\"")
+          if [ -z "$found" ]; then
+            gh issue create --title "Rà nguồn theo rủi ro" --body-file source-age.md
+          else
+            read -r number state <<<"$(sort -n <<<"$found")"
+            gh issue edit "$number" --body-file source-age.md
+            if [ "$state" = closed ]; then gh issue reopen "$number"; fi
+          fi
