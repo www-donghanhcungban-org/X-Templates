@@ -1424,6 +1424,7 @@ MANIFEST_PATH_LISTS = (
     "source",
     "codex_files",
     "codex_models",
+    "skill_listing",
 )  # Giữ thông tin cài ngoài `files` qua các bước ghi lại manifest.
 
 
@@ -1772,6 +1773,9 @@ def install_adapters(target: Path, hosts: list[str]) -> None:
         return
     if not (target / ".claude" / "hooks" / "guard.py").is_file():
         log("  ⚠ adapter cần harness `.claude/hooks/guard.py` (cài không `--no-harness`) — chưa có thì hook cho qua")
+    distribution()  # đặt thư mục bộ cài vào sys.path
+    from xt_support_matrix import tool_level  # cùng nguồn với bảng công cụ ở README (T-5839)
+
     recorded = load_manifest_doc(target).get("adapters")
     ours = [p for p in recorded if isinstance(p, str)] if isinstance(recorded, list) else []
     for host in hosts:
@@ -1786,7 +1790,8 @@ def install_adapters(target: Path, hosts: list[str]) -> None:
         if mine:
             ours.append(rel)
         log(
-            f"  adapter {host}: {rel} ({status}) — công cụ cần tin cậy hook dự án một lần (xem .xtemplates/framework/templates/harness/README.md)"
+            f"  adapter {host}: {rel} ({status}) — mức hỗ trợ: {tool_level(host)}; "
+            "công cụ cần tin cậy hook dự án một lần (xem .xtemplates/framework/templates/harness/README.md)"
         )
     record_manifest_paths(target, "adapters", ours)
 
@@ -3369,7 +3374,11 @@ def install(
         record_manifest_paths(target, "source", {"verified": False})
     version = install_framework(xt_dir, label, source.get("repo"))
     if not no_harness:
+        import xt_skill_listing  # bảng skill theo hồ sơ (T-5840); `distribution()` ở trên đã đặt sys.path
+
+        before = xt_skill_listing.snapshot(sys.modules[__name__], target)
         install_harness(target, force_harness)
+        xt_skill_listing.after_harness(sys.modules[__name__], target, before, pack)
     git_hooks_step(target, no_harness, no_git_hooks)
     install_adapters(target, adapters or [])
     install_codex_harness(target, adapters or [], mirrors)

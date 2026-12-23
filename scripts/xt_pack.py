@@ -106,6 +106,8 @@ REPO_ONLY_SCRIPTS = (
     "xt_resource_baseline.py",
     "xt_source_age.py",
     "xt_rollback_drill.py",
+    "xt_support_matrix.py",
+    "xt_skill_listing.py",
 )
 REPO_ONLY_PACKAGES = ("xt_context", "xt_eng")
 # Bảng bậc model (ADR-0134): `xt_tiers.load` đọc mục này khi chạy từ `.pyz`, thiếu thì trần reviewer rỗng (AUD-HAR-734).

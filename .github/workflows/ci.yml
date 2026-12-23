@@ -27,7 +27,7 @@ concurrency:
 # Số lớp test tối thiểu mà `dev-task.sh test-shard` phải liệt kê được (tổng của bộ test, trước khi chia — một chỗ cho mọi
 # shard của `test` và `compat-py313`): discover hỏng/rỗng thì đỏ thay vì xanh với 0 test.
 env:
-  XT_MIN_TESTS: "1200"
+  XT_MIN_TESTS: "1300"
 
 jobs:
   # Required check `quality` (job TỔNG HỢP cuối file) + `protection-guard` ở đây; `gitleaks` (secret-scan.yml), `dep-audit`

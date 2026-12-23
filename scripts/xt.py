@@ -5853,6 +5853,9 @@ def doctor_findings(base: Path, fw: Path, deep: bool = True, offline: bool = Fal
         out += [Finding("blueprint-drift", "warn", m) for m in [_blueprint_drift(base, fw)] if m]
         if not offline:
             out += _doctor_version(base)
+            out += getattr(_sibling_imports("xt_distribution"), "channel_findings", lambda *_: [])(
+                sys.modules[__name__], base
+            )
         out += _doctor_guard_canary(base) + _doctor_claude_version(base)
     return out
 
