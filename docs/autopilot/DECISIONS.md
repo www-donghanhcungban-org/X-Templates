@@ -3402,3 +3402,10 @@
 - Chọn: Chỉ báo cáo, giữ tệp ruleset như cũ
 - Lý do (tiêu chí chất lượng cuối): Tệp ruleset được chép nguyên văn sang dự án đích nên App ID của repo này sẽ lọt sang đó; dự án đích dùng khoá mức repo sẽ đỏ ngay khi nâng; đột biến trên guard còn quá chậm để làm cổng
 - Đường lùi: Thêm --strict vào bước tương ứng trong workflow; tách mẫu ruleset của dự án đích sang framework/templates
+
+### D-949 · 2026-12-23T12:31:19+00:00 · Guard phủ tool PowerShell và tool MCP cục bộ bằng cách nào
+
+- Phương án: (1) Khớp rộng mcp__.* và Bash|PowerShell, đọc tham số thành payload tương đương rồi đưa qua đúng hook Bash và Edit · (2) Liệt kê tên tool MCP trong matcher · (3) Viết luật MCP riêng trong guard.py
+- Chọn: Khớp rộng mcp__.* và Bash|PowerShell, đọc tham số thành payload tương đương rồi đưa qua đúng hook Bash và Edit
+- Lý do (tiêu chí chất lượng cuối): Server đặt tên tool tuỳ ý nên liệt kê sẽ sót; luật thứ hai sẽ lệch dần với luật Bash và guard.py đã ở trần dòng; đi qua hook Bash còn được luôn cổng commit
+- Đường lùi: Bỏ mục mcp__.* khỏi settings và trả matcher về Bash; các tệp hook mới không còn ai gọi (ADR-0184)
