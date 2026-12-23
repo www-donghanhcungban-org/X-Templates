@@ -12654,7 +12654,8 @@ def _audit_check_cmd(args: argparse.Namespace) -> int:
     for w in xt_audit_due.warnings(audit_findings(Path(args.file)), today):
         print(f"⚠ {args.file}: {w}")
     summary = " · ".join(f"{k} {v}" for k, v in sorted(counts.items())) or "trống"
-    print(("✗" if errors else "✓") + f" {args.file}: {summary}" + (" (--strict)" if args.strict else ""))
+    asked = f" (xét theo ngày {today})" if args.today else ""
+    print(("✗" if errors else "✓") + f" {args.file}: {summary}" + (" (--strict)" if args.strict else "") + asked)
     return 1 if errors else 0
 
 

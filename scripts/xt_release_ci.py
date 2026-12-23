@@ -20,7 +20,7 @@ Fetch = Callable[[str], Any]
 CHECK = "quality"
 APP = "github-actions"
 EVENTS = ("push", "workflow_dispatch")  # lượt `pull_request` chạy trên commit merge tạm, không phải commit này
-WAIT_SECONDS = 40 * 60  # CI main của khung: P95 khoảng 17 phút, dài nhất khoảng 21 phút (2026-12-23)
+WAIT_SECONDS = 40 * 60  # CI main của khung: P95 khoảng 17 phút; 500 lượt từ 2026-11-28 có một lượt 57 phút
 POLL_SECONDS = 30
 API_TRIES = 3  # số lần lỗi liền nhau trước khi dừng
 INPUTS = {
@@ -88,8 +88,13 @@ def probe(fetch: Fetch, repo: str, workflow: str, sha: str) -> tuple[Doc | None,
         return None, f"lượt {run_id} đang ở trạng thái {run.get('status')}"
     path = f"repos/{repo}/check-suites/{suite}/check-runs?check_name={CHECK}&filter=latest&per_page=100"
     check = _newest([row for row in _rows(fetch(path), "check_runs") if _is_quality(row, sha)])
-    problem = "không có check" if check is None else str(check.get("conclusion"))
-    if check is None or problem != "success":
+    if check is None:
+        raise CiNotGreen(
+            f"{workflow} (lượt {run_id}) không có check {CHECK}: thêm job tổng hợp tên {CHECK} (WF-CI-001) hoặc đặt "
+            "biến XT_CI_WORKFLOW sang workflow có job đó"
+        )
+    problem = str(check.get("conclusion"))
+    if problem != "success":
         raise CiNotGreen(
             f"lượt CI {run_id} đã xong nhưng {CHECK}: {problem}. Chạy `gh run rerun {run_id} --failed` tới khi xanh"
         )
@@ -139,7 +144,7 @@ def wait(
 
 
 def main() -> int:
-    env = {key: os.environ.get(key, "") for key in INPUTS}
+    env = {key: os.environ.get(key, "").strip() for key in INPUTS}  # steward cũng bỏ khoảng trắng của biến này
     try:
         for key, shape in INPUTS.items():
             if not shape.fullmatch(env[key]):

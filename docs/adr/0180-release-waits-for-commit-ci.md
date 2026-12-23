@@ -1,6 +1,7 @@
 # ADR-0180: Phát hành chờ check `quality` của đúng commit
 
-- **Trạng thái:** Đã chấp nhận ngày 23/12/2026 (T-5802, R-03 của `research/2026-12-23-deep-scan-v3.49.0.md`).
+- **Trạng thái:** Đã chấp nhận ngày 23/12/2026 theo D-939 (T-5802, R-03 của
+  [hồ sơ quét](../../research/2026-12-23-deep-scan-v3.49.0.md)).
 - Bổ sung [ADR-0116](0116-release-app-identity.md) và phần phát hành của [ADR-0068](0068-software-factory-direction.md), không thay ADR nào.
 
 ## Bối cảnh và lựa chọn
@@ -19,7 +20,8 @@ commit đó xong; bản 3.49.0 công bố rồi CI của chính commit ấy mớ
 - Trong check suite của lượt đó, chỉ nhận check `quality` do app `github-actions` tạo, kết luận `success`.
 - Đỏ, huỷ, bỏ qua hoặc vắng check: dừng ngay. Chưa có lượt hoặc chưa xong sau 40 phút: dừng. API lỗi 3 lần liền: dừng. Không có công
   tắc bỏ qua.
-- 40 phút gần gấp đôi lượt CI `main` dài nhất đã đo (P95 khoảng 17 phút, dài nhất khoảng 21 phút, ngày 23/12/2026). Trần job là 60 phút.
+- 40 phút hơn gấp đôi P95 của CI `main` (khoảng 17 phút). Trong 500 lượt gần nhất tính tới 23/12/2026 có hai lượt trên
+  30 phút (31 và 57 phút). Lượt dài hơn 40 phút thì phát hành dừng, chạy lại khi CI xanh. Trần job là 60 phút.
 - Job `approve` thêm `actions: read` và `checks: read`. Job gắn thẻ không thêm quyền.
 - Bằng chứng ghi ở tệp mới `<repo>-vX.Y.Z.ci.json`, có attestation riêng. Không thêm khoá vào `.promotion.json`, vì mọi bản khung đã cài
   so tệp đó từng byte và sẽ từ chối bản mới.

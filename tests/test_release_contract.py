@@ -1599,7 +1599,7 @@ class ReleaseCiTest(ReleaseCiCase):
             with self.subTest(conclusion=conclusion):
                 self.refused("quality", ([self.run_row()], [self.check_row(conclusion=conclusion)]))
                 self.assertEqual(self.now, 0)
-        self.refused("không có check", ([self.run_row()], []))
+        self.refused("không có check quality: thêm job.*XT_CI_WORKFLOW", ([self.run_row()], []))
 
     def test_check_of_other_app_name_or_commit_is_not_accepted(self):
         for over in ({"app": {"slug": "evil"}}, {"app": None}, {"name": "quality-2"}, {"head_sha": "b" * 40}):
@@ -1666,6 +1666,16 @@ class ReleaseCiTest(ReleaseCiCase):
         with unittest.mock.patch.object(xt_release_ci.subprocess, "run", return_value=ok) as run:
             self.assertEqual(xt_release_ci.gh_api("x"), {"a": 1})
         self.assertEqual(run.call_args.args[0], ["gh", "api", "x"])
+
+    def test_padded_workflow_name_is_accepted_like_the_steward(self):
+        env = {"GITHUB_REPOSITORY": "o/r", "TARGET": self.SHA, "CI_WORKFLOW": " ci.yml "}
+        with (
+            unittest.mock.patch.dict(os.environ, env | {"GITHUB_OUTPUT": str(self.tmp / "out")}),
+            unittest.mock.patch.object(xt_release_ci, "wait", return_value=self.evidence()) as wait,
+            unittest.mock.patch("builtins.print"),
+        ):
+            self.assertEqual(xt_release_ci.main(), 0)
+        self.assertEqual(wait.call_args.args[1:], ("o/r", "ci.yml", self.SHA))
 
     def test_bad_input_never_reaches_the_api(self):
         good = {"GITHUB_REPOSITORY": "o/r", "TARGET": self.SHA, "CI_WORKFLOW": "ci.yml"}
