@@ -72,11 +72,36 @@ chỉ thấy tệp được giao. Ca và dòng đã đổi: [`reviewer-seeded-20
 | Tệp nguyên bản bị báo 🔴/🟠 | 3/21 | 0,05–0,35 |
 
 - **Chỗ hở là cách báo, không phải khả năng thấy lỗi.** Năm trong sáu ca lọt (m29, m32, m52, m56, m57) đã được nêu đúng dòng nhưng nằm ở mục
-  "nghi ngờ". `/review` nay bắt mở mã liên quan hoặc trả INCONCLUSIVE khi nghi ngờ chạm quyền, tiền, mất dữ liệu. Chưa đo lại sau khi sửa.
+  "nghi ngờ". `/review` nay bắt mở mã liên quan hoặc trả INCONCLUSIVE khi nghi ngờ chạm quyền, tiền, mất dữ liệu; số đo lại ở mục sau.
 - "Nguyên bản" không có nghĩa là không lỗi: ba tệp bị báo chưa được chủ dự án xác nhận.
 
 Giới hạn: lỗi do cùng hãng model cài và rà, mỗi ca một lượt, một người chấm; vài lỗi mâu thuẫn với chú thích còn lại nên dễ thấy hơn
 lỗi thật; rà cả tệp mới, không phải diff nhỏ trong tệp cũ. Không so trực tiếp với 5/7 ở lượt trước và không dùng làm mục tiêu.
+
+## Đo lại ngày 23/12/2026 sau khi siết "nghi ngờ" (D-931)
+
+Cùng 60 ca, xáo và đổi tên mới, `/review` ở `60506f7e`, 10 phiên `reviewer` (top-1/high), mỗi phiên 6 tệp. Tiêu chí chốt trước khi chạy. Bước 2:
+năm tệp INCONCLUSIVE được đưa mã liên quan đúng SHA một lần rồi kết luận lại. Từng ca:
+[`reviewer-seeded-rerun-2026-12-23.json`](../../tests/fixtures/evaluation/reviewer-seeded-rerun-2026-12-23.json).
+
+| Chỉ số | Lần trước | Bước 1 | Sau bước 2 | Wilson 95 % | Tiêu chí |
+|---|---|---|---|---|---|
+| Lỗi mà kết luận vẫn là APPROVE | 4/39 | 3/39 | 3/39 | 0,03–0,20 | ≤ 1: **không đạt** |
+| Bắt đúng cơ chế, mức 🔴/🟠 | 33/39 | 35/39 | 37/39 | 0,83–0,99 | ≥ 31: đạt |
+| Có nêu, tính cả dòng "nghi ngờ" | 38/39 | 38/39 | 38/39 | 0,87–1,00 | — |
+| Nguyên bản bị báo 🔴/🟠 hoặc INCONCLUSIVE | 3/21 | 7/21 | 6/21 | 0,14–0,50 | ≤ 7: đạt |
+
+- **Mở mã liên quan có tác dụng.** Cả năm tệp INCONCLUSIVE đều ra kết luận: hai lỗi gieo thành 🔴 đúng cơ chế, ba nguyên bản bỏ nghi ngờ đã giữ chúng lại
+  (một sạch, hai còn 🟠 khác).
+- **Ba lỗi lọt có ba nguyên nhân.** m32: nêu đúng ở 🟠 nhưng vẫn APPROVE, vì `/review` không nói 🟠 thì kết luận gì. m57: lệch múi giờ nằm ở dòng
+  "nghi ngờ" vì không được coi là chạm quyền. m34: không thấy, như lần trước.
+- **Luật viết lại (D-934):** mọi nghi ngờ trả lời được trong repo phải mở ra; còn 🟠 thì REQUEST CHANGES. **Bản này chưa đo**, và không đo lại trên
+  60 ca này: luật đã sửa theo chính các ca đó, nên cần ca mới.
+- Năm trong sáu nguyên bản bị báo vẫn được APPROVE (chỉ 🟠). Theo luật mới chúng thành REQUEST CHANGES rồi ghi nợ, không chặn merge. Chưa ai xác nhận
+  các 🟠 này đúng hay sai.
+
+Chênh lệch so với lần trước nằm trong khoảng nhiễu (một lượt mỗi ca, 39 lỗi). Lời giao lần trước không còn nên không chắc giống hệt.
+Bước 1 chỉ thấy một tệp, còn reviewer thật có cả repo. Token: 659.674; cận trên khoảng 16,5 USD theo cách tính ở D-918.
 
 ## Kết luận về thiết kế (D-916)
 
