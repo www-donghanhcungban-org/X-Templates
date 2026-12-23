@@ -4,7 +4,7 @@ kind: profile
 slug: static-site
 prefix: PRF-STATIC
 modules: [04-standards/*, 05-architecture/*, 06-design-ux/*, 07-frontend/*, 10-workflow/*, 11-autonomous-loop/*, 12-security/*, 14-testing-quality/*, 15-operations/*, 16-compliance-privacy/*, 17-product-project/*, 18-cross-cutting/*]
-updated: 2026-11-26
+updated: 2026-12-23
 ---
 
 # Hồ sơ: Site nội dung tĩnh / tài liệu / landing
@@ -42,7 +42,7 @@ Xác minh ngày **2026-10-13** — **xác minh lại trước khi dùng**.
 |---|---|---|---|
 | Generator | Astro (content collections, islands, 0 JS mặc định) | 7.3.8 (endoflife.date không có `astro`) | Next.js 16.4.6 `output: 'export'` khi đội đã dùng Next; Eleventy `@11ty/eleventy` 3.1.6 khi muốn tối giản; Hugo v0.167.0 (GitHub release 28/09, năm không hiển thị) khi site rất lớn cần build nhanh; MkDocs Material 9.7.7 cho docs Python |
 | Ngôn ngữ | TypeScript 7.0.2 (nếu có script) + Markdown/MDX | — | — |
-| Node CI | 24 LTS | 24.22.3 | — |
+| Node CI | LTS | Nhánh theo [`runtime-versions.json`](../runtime-versions.json) | — |
 | CSS | Tailwind 4.3.5 hoặc CSS thuần với tokens | — | — |
 | Search | Pagefind (index tĩnh lúc build) | v1.5.2 (GitHub release 12/04, năm không hiển thị) | Dịch vụ search ngoài khi > hàng chục nghìn trang (chưa xác minh) |
 | Link check | lychee | v0.24.2 (GitHub release 01/05, năm không hiển thị) | `linkinator` (chưa xác minh phiên bản) |

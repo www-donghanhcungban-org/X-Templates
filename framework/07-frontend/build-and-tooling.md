@@ -3,7 +3,7 @@ title: Build, tooling, lint/format/type, env công khai
 kind: module
 prefix: FE-BUILD
 applies_to: [web-app, mobile-app, desktop-app, static-site, game, monorepo]
-updated: 2026-11-24
+updated: 2026-12-23
 ---
 
 # Build, tooling, lint/format/type, env công khai
@@ -33,7 +33,7 @@ updated: 2026-11-24
 | Dead code/dup | knip 6.41.0 (ISC) + jscpd 5.4.1 (MIT) | Mọi dự án | — |
 | Env validate | `@t3-oss/env-nextjs` 0.13.11 (Next) hoặc `env.ts` với Zod/Valibot tách `client`/`server`; Vite: `import.meta.env` + `vite-env.d.ts` + schema | Mọi dự án | Đọc `process.env.X!` rải rác |
 | Pre-commit | lefthook 2.2.1 (MIT) hoặc husky 9.1.7 + lint-staged 17.6.0 | Mọi dự án | Hook chạy toàn repo > 10 s → chỉ staged files |
-| Node | **Node 24 hoặc 26 LTS** (24 đã sang Maintenance từ 20/10/2026, EOL 30/04/2028; 26 là LTS từ 28/10/2026, hỗ trợ tới 27/10/2027, EOL 30/04/2029) — chọn 24 hoặc 26 sau khi tool chain xác nhận (đọc 2026-11-24) | Mọi dự án | Node 22 chỉ bảo trì (EOL 30/04/2027); không dùng bản lẻ (25) |
+| Node | **Nhánh LTS khuyến nghị ở [`runtime-versions.json`](../runtime-versions.json)** — chọn sau khi tool chain xác nhận | Mọi dự án | Nhánh chỉ còn bảo trì giữ cho dự án đang chạy; không dùng bản lẻ (25) |
 | Package manager | Ghim bằng trường `packageManager` (corepack) + lockfile commit | Mọi dự án | Hai lockfile trong repo |
 
 ## Checklist
