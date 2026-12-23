@@ -281,6 +281,24 @@ VARIANTS: dict[str, Variant] = {
         swap('"$VENV/bin/python3" -m pip install', 'PIP_TIMEOUT=0 "$VENV/bin/python3" -m pip install'),
         "pip install",
     ),
+    "biến môi trường bỏ hạn của pip ở dòng khác": own(
+        "BASE-ERR-004",
+        "scripts/dev-task.sh",
+        swap("set -uo pipefail\n", "set -uo pipefail\nexport PIP_DEFAULT_TIMEOUT=0\n"),
+        "PIP_DEFAULT_TIMEOUT",
+    ),
+    "cờ bỏ hạn của pip ở dòng nối": own(
+        "BASE-ERR-004",
+        "scripts/dev-task.sh",
+        swap("pip install --quiet", "pip install \\\n        --timeout 0 --quiet"),
+        "pip install",
+    ),
+    "pip tách khỏi install bằng dòng nối": own(
+        "BASE-ERR-004", "scripts/dev-task.sh", swap("-m pip install", "-m pip \\\n install --timeout 0"), "pip install"
+    ),
+    "tải Python với hạn bằng 0": own(
+        "BASE-ERR-004", "scripts/dev-task.sh", swap("${UV_HTTP_TIMEOUT:-60}", "${UV_HTTP_TIMEOUT:-0}"), "uv python"
+    ),
     "gh trong script quyền không hạn": own(
         "BASE-ERR-004", "scripts/xt-perm-setup.sh", swap("timeout=float(sys.argv[1])", "timeout=None"), "quá hạn"
     ),
@@ -839,6 +857,21 @@ def opener_calls(tree: ast.Module) -> list[ast.Call]:
     ]
 
 
+def logical_lines(text: str) -> Iterator[tuple[int, str]]:
+    """(số dòng đầu, câu lệnh) của mã shell: bỏ chú thích, dòng kết thúc bằng `\\` đọc liền với dòng sau."""
+    start, held = 0, ""
+    for n, raw in enumerate(text.splitlines(), 1):
+        start = start if held else n
+        line = held + strip_comment(raw).strip()
+        if line.endswith("\\"):
+            held = line[:-1].rstrip() + " "
+        else:
+            held = ""
+            yield start, line
+    if held:
+        yield start, held.rstrip()
+
+
 class OutboundTimeoutTest(unittest.TestCase):
     """BASE-ERR-004: phần `static-check subprocess-timeout` không xét: lời gọi mạng, `Popen` và script shell."""
 
@@ -905,18 +938,30 @@ class OutboundTimeoutTest(unittest.TestCase):
                 self.assertEqual(has_timeout(call, BOUNDED_WAITS[called(call)]), bounded)
 
     def test_shell_scripts_download_with_a_timeout(self) -> None:
-        found = [
-            (f"{rel}:{n}: {hit[1]}", line)
+        lines = [
+            (rel, n, line)
             for rel in tracked(ROOT)
             if re.fullmatch(r"(?:scripts|\.claude/hooks)/[\w-]+\.sh", rel)
-            for n, line in enumerate((ROOT / rel).read_text(encoding="utf-8").splitlines(), 1)
-            if (hit := SHELL_NETWORK.search(strip_comment(line).strip()))
+            for n, line in logical_lines((ROOT / rel).read_text(encoding="utf-8"))
+        ]
+        found = [
+            (f"{rel}:{n}: {hit[1]}", line)
+            for rel, n, line in lines
+            if (hit := SHELL_NETWORK.search(line))
             and (rel, hit[1]) != ("scripts/xt-perm-setup.sh", "gh")  # có hàm bọc riêng, test dưới đo
         ]
         self.assertEqual([where.rpartition(": ")[2] for where, _ in found], ["uv python install", "pip install"])
         # pip có sẵn hạn 15 giây và 5 lần thử lại; đặt cờ hay biến ở đây sẽ đè cấu hình pip của máy, hoặc bỏ mất hạn
-        bounded = re.compile(r"UV_HTTP_TIMEOUT=\S+ uv |^(?!.*(?i:timeout|retries)).*pip install ")
+        uv = r'UV_HTTP_TIMEOUT="\$\{UV_HTTP_TIMEOUT:-[1-9][0-9]*\}" uv '
+        bounded = re.compile(uv + r"|^(?!.*(?i:timeout|retries)).*pip install ")
         self.assertEqual([where for where, line in found if not bounded.search(line)], [])
+        # hạn của pip còn bỏ được từ dòng khác: đặt biến, trỏ sang tệp cấu hình khác, hay ghi cấu hình
+        off = re.compile(r"\bPIP_(?:DEFAULT_TIMEOUT|TIMEOUT|RETRIES|CONFIG_FILE)\b|\bpip3? config\b")
+        self.assertEqual([f"{rel}:{n}: {line}" for rel, n, line in lines if off.search(line)], [])
+
+    def test_continued_shell_lines_are_read_as_one(self) -> None:
+        text = "a \\\n  b # chú thích\nc\\\n\\\nd\n\ne \\"
+        self.assertEqual(list(logical_lines(text)), [(1, "a b"), (3, "c d"), (6, ""), (7, "e")])
 
     def test_gh_in_the_permission_script_is_bounded(self) -> None:
         text = (ROOT / "scripts/xt-perm-setup.sh").read_text(encoding="utf-8")

@@ -2,7 +2,8 @@
 
 Chạy một lệnh `--repeat` lần và ghi manifest JSON: schema, SHA, host, toolchain, công thức, grant applied (số lõi
 `sched_getaffinity` và hạn mức cgroup), mỗi mẫu có wall, CPU-time con (user+sys), đỉnh RSS và độ lệch PSI. Số không
-quan sát được ghi `unknown`, không bao giờ `0`/`null`. Công cụ chỉ đo, không đổi chính sách cấp phát."""
+quan sát được ghi `unknown`, không bao giờ `0`/`null`. Công cụ chỉ đo, không đổi chính sách cấp phát.
+Ctrl-C, Ctrl-\\ hay `kill` dừng cả lệnh đo; Ctrl-Z chỉ tạm dừng công cụ, lệnh đo vẫn chạy tiếp (`stop_signals`)."""
 
 from __future__ import annotations
 
@@ -359,9 +360,12 @@ def _stop(signum: int, _frame: FrameType | None) -> None:
 
 @contextlib.contextmanager
 def stop_signals() -> Iterator[None]:
-    """SIGTERM và SIGHUP thành `SystemExit` để `run_sample` kịp dừng lệnh đo, vốn ở phiên riêng nên không nhận tín hiệu của
-    công cụ. Tín hiệu mà nơi gọi đã cho bỏ qua (`nohup`) thì giữ nguyên; ra khỏi khối thì trả lại cách xử lý cũ."""
-    old = {sig: signal.getsignal(sig) for sig in (signal.SIGTERM, signal.SIGHUP)}
+    """SIGTERM, SIGHUP và SIGQUIT (Ctrl-\\) thành `SystemExit` để `run_sample` kịp dừng lệnh đo, vốn ở phiên riêng nên không
+    nhận tín hiệu của công cụ. Ctrl-Z chỉ tạm dừng công cụ: lệnh đo vẫn chạy, `--timeout` không ai canh, và thời gian dừng bị tính
+    vào mẫu; gõ `fg` để đo tiếp, hoặc `kill` công cụ rồi `fg` để dừng cả hai.
+
+    Tín hiệu mà nơi gọi đã cho bỏ qua (`nohup`) thì giữ nguyên; ra khỏi khối thì trả lại cách xử lý cũ."""
+    old = {sig: signal.getsignal(sig) for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)}
     caught = {sig: handler for sig, handler in old.items() if handler != signal.SIG_IGN}
     try:
         for sig in caught:
@@ -470,7 +474,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--timeout",
         type=float,
         default=TIMEOUT,
-        help="giây tối đa mỗi lần chạy; quá thì dừng cả nhóm tiến trình, mã 124",
+        help="giây tối đa mỗi lần chạy; quá thì dừng cả nhóm tiến trình, mã 124. Ctrl-Z chỉ tạm dừng công cụ, không dừng lệnh đo",
     )
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("command", nargs=argparse.REMAINDER, help="sau `--`")

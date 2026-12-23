@@ -348,7 +348,7 @@ class TreeTests(unittest.TestCase):
 
     def test_a_signal_to_the_tool_stops_the_measured_command(self) -> None:
         """Lệnh đo ở phiên riêng nên không ai khác dừng nó khi công cụ bị `kill` hay mất terminal."""
-        for sig in (signal.SIGTERM, signal.SIGHUP):
+        for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT):
             pid_file, cmd = self.busy("")
             self.addCleanup(signal.signal, sig, signal.signal(sig, signal.SIG_DFL))
             args = ["--label", "x", "--out", str(pid_file.with_name("out.json")), "--", *cmd]

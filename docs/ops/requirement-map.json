@@ -183,6 +183,7 @@
         {"id": "tests.test_blueprint_evidence.OutboundTimeoutTest.test_an_endless_wait_is_allowed_only_after_a_kill", "type": "machine"},
         {"id": "tests.test_blueprint_evidence.OutboundTimeoutTest.test_only_a_real_timeout_argument_counts", "type": "machine"},
         {"id": "tests.test_blueprint_evidence.OutboundTimeoutTest.test_shell_scripts_download_with_a_timeout", "type": "machine"},
+        {"id": "tests.test_blueprint_evidence.OutboundTimeoutTest.test_continued_shell_lines_are_read_as_one", "type": "machine"},
         {"id": "tests.test_blueprint_evidence.OutboundTimeoutTest.test_gh_in_the_permission_script_is_bounded", "type": "machine"}
       ]
     },
