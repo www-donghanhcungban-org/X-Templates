@@ -45,6 +45,7 @@ cổng thật với GitHub giả. Không cần mạng hay dịch vụ ngoài sau
 
 ## Chưa có (lát sau)
 
-CI nghiệm thu và `mutants.json` (T-5058), cài qua `install.py --pack` có test (T-5059), kiểm trình duyệt thật — axe,
+CI nghiệm thu và `mutants.json` (T-5058; CI khung `pack-first-run.yml` mới kiểm `--new` rồi `pnpm dev`), test cài `--plan`
+và repo đã có mã (T-5059), kiểm trình duyệt thật — axe,
 Lighthouse, `getAnimations()` khi reduced-motion, luồng đăng nhập Decap qua proxy (T-5060). Tệp `.astro` chưa qua
 `astro check`; `pnpm typecheck` kiểm các tệp `.ts`.

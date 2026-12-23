@@ -246,8 +246,9 @@ class Repo:
                 capture_output=True,
                 check=False,
                 env=env,
+                timeout=60,
             )
-        except OSError:
+        except (OSError, subprocess.TimeoutExpired):
             return None
         return done.stdout if done.returncode == 0 else None
 

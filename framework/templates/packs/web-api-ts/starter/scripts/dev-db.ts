@@ -1,0 +1,151 @@
+// `pnpm db:dev`: dựng cơ sở dữ liệu cho `pnpm dev`, chạy lại được nhiều lần.
+// Chưa đặt DATABASE_URL: chạy PostgreSQL trong Docker, chỉ nghe loopback, mật khẩu ngẫu nhiên ghi vào `.env` (gitignore).
+// Đã đặt DATABASE_URL: dùng máy chủ đó, tạo database nếu thiếu. Cả hai đường đều chạy migration.
+import { execFileSync } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
+import { appendFileSync, chmodSync, existsSync, readFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { parseEnv } from "node:util";
+
+// Cùng ảnh với bản preview (ops/dev/compose.yaml).
+const IMAGE = "postgres:17.11-trixie@sha256:2d2b8998d31037bf721cfdf764d76ba74171b4fab3431b7f72c27c56ddbdf9e3";
+const ENV_FILE = ".env";
+const AGAIN = "rồi chạy lại `pnpm db:dev`.";
+
+type Values = Record<string, string | undefined>;
+
+function readEnv(): Values {
+  return existsSync(ENV_FILE) ? parseEnv(readFileSync(ENV_FILE, "utf8")) : {};
+}
+
+// Chỉ nối khoá còn thiếu: không sửa dòng người dùng đã viết.
+function addEnv(values: Values): void {
+  const have = readEnv();
+  const lines = Object.entries(values).filter(([key]) => have[key] === undefined);
+  if (lines.length === 0) return;
+  const old = existsSync(ENV_FILE) ? readFileSync(ENV_FILE, "utf8") : "";
+  const head = old === "" || old.endsWith("\n") ? "" : "\n";
+  appendFileSync(ENV_FILE, head + lines.map(([key, value]) => `${key}=${value}\n`).join(""), { mode: 0o600 });
+  chmodSync(ENV_FILE, 0o600);
+}
+
+function docker(args: string[], env: Values = {}): void {
+  execFileSync("docker", args, { env: { ...process.env, ...env }, stdio: ["ignore", "ignore", "pipe"] });
+}
+
+function dockerWorks(args: string[]): boolean {
+  try {
+    docker(args);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function freePort(): Promise<number> {
+  return await new Promise((resolve, reject) => {
+    const probe = createServer();
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const address = probe.address();
+      probe.close(() => resolve(typeof address === "object" && address ? address.port : 0));
+    });
+  });
+}
+
+async function startContainer(saved: Values): Promise<string> {
+  if (!dockerWorks(["version"])) {
+    throw new Error(
+      `Không dùng được Docker: bật Docker Engine hoặc đặt DATABASE_URL tới PostgreSQL 17 có sẵn, ${AGAIN}`,
+    );
+  }
+  const id = createHash("sha256").update(process.cwd()).digest("hex").slice(0, 10);
+  const name = saved.XT_DEV_DB_CONTAINER ?? `xt-dev-db-${id}`;
+  const old = saved.DATABASE_URL ? new URL(saved.DATABASE_URL) : null;
+  const password = old ? old.password : randomBytes(24).toString("hex");
+  const port = old ? old.port : String(await freePort());
+  const url = `postgres://postgres:${password}@127.0.0.1:${port}/xt_preview`;
+  // Ghi trước khi dựng: volume giữ mật khẩu của lần đầu, lần chạy sau phải dùng đúng nó.
+  addEnv({ XT_DEV_DB_CONTAINER: name, DATABASE_URL: url });
+  if (dockerWorks(["container", "inspect", name])) {
+    docker(["start", name]);
+  } else {
+    const run = ["run", "--detach", "--name", name, "--publish", `127.0.0.1:${port}:5432`];
+    const data = ["--volume", `${name}:/var/lib/postgresql/data`];
+    const env = ["--env", "POSTGRES_PASSWORD", "--env", "POSTGRES_DB=xt_preview"];
+    docker([...run, ...env, ...data, IMAGE], { POSTGRES_PASSWORD: password });
+  }
+  const ready = ["exec", name, "pg_isready", "--quiet", "-h", "127.0.0.1", "-U", "postgres"];
+  for (let attempt = 0; !dockerWorks(ready); attempt++) {
+    if (attempt === 60) throw new Error(`PostgreSQL chưa sẵn sàng: xem \`docker logs ${name}\`, ${AGAIN}`);
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  return url;
+}
+
+async function migrateUp(url: string): Promise<void> {
+  const { createDb } = await import("../src/db.ts");
+  const { createDatabase, migrate } = await import("../src/migrate.ts");
+  const run = async () => {
+    const db = createDb(url, 1);
+    try {
+      await migrate(db as never, "up");
+    } finally {
+      await db.destroy();
+    }
+  };
+  try {
+    await run();
+  } catch (err) {
+    if ((err as { code?: unknown }).code !== "3D000") throw err;
+    await createDatabase(url);
+    await run();
+  }
+}
+
+// Tài khoản demo chỉ cho database `xt_preview` trên máy này (seed.mjs cũng chặn như vậy).
+function seedDemo(url: string): boolean {
+  const { pathname, hostname } = new URL(url);
+  const local = hostname === "127.0.0.1" || hostname === "localhost";
+  if (pathname !== "/xt_preview" || !local || !existsSync("ops/dev/seed.mjs")) return false;
+  addEnv({
+    XT_DEMO_OWNER_PASSWORD: randomBytes(18).toString("hex"),
+    XT_DEMO_GUEST_PASSWORD: randomBytes(18).toString("hex"),
+  });
+  const env = { ...process.env, ...readEnv(), DATABASE_URL: url, XT_PREVIEW_BUILD: "1" };
+  execFileSync(process.execPath, ["ops/dev/seed.mjs"], { env, stdio: ["ignore", "ignore", "pipe"] });
+  return true;
+}
+
+async function main(): Promise<void> {
+  const saved = readEnv();
+  const given = process.env.DATABASE_URL || saved.DATABASE_URL;
+  const ours = !given || (saved.XT_DEV_DB_CONTAINER !== undefined && given === saved.DATABASE_URL);
+  const url = ours ? await startContainer(saved) : given;
+  await migrateUp(url);
+  const login = seedDemo(url)
+    ? " Đăng nhập: owner@example.test, mật khẩu ở dòng XT_DEMO_OWNER_PASSWORD trong tệp .env."
+    : "";
+  const hint = ours || saved.DATABASE_URL === url ? "" : " Giữ DATABASE_URL trong môi trường khi chạy.";
+  console.log(`Cơ sở dữ liệu dev đã sẵn sàng, chạy tiếp \`pnpm dev\`.${login}${hint}`);
+}
+
+// Một câu, không kèm URL hay stack. Lỗi của Docker chỉ lấy dòng đầu; mật khẩu đi qua env nên không nằm trong đó.
+function sentence(err: unknown): string {
+  const { code, stderr, message } = err as { code?: unknown; stderr?: unknown; message?: string };
+  if (stderr) {
+    const first = String(stderr).trim().split("\n")[0];
+    return `Lệnh dựng cơ sở dữ liệu lỗi (${first}): sửa theo thông báo ${AGAIN}`;
+  }
+  if (typeof code === "string") return `Không dựng được cơ sở dữ liệu (${code}): kiểm DATABASE_URL ${AGAIN}`;
+  return message?.includes("pnpm db:dev")
+    ? message
+    : `Không dựng được cơ sở dữ liệu: kiểm DATABASE_URL ${AGAIN}`;
+}
+
+try {
+  await main();
+} catch (err) {
+  console.error(sentence(err));
+  process.exitCode = 1;
+}

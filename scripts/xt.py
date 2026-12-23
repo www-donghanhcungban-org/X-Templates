@@ -43,7 +43,7 @@ Lệnh:
                                 License gói đã cài của file requirements ghim (mặc định requirements-dev.txt) đối chiếu
                                 allowlist license-allow.json; vi phạm/ngoại lệ quá hạn → exit 1 (BASE-DEP-005).
   static-check KIND [PATH…] [--opt K=V]… [--json]
-                                Kiểm tĩnh theo loại (gói xt_checks, ADR-0099): nfc credits tokens motion trace ac-trace sbom vex pii-vn i18n invisible-chars dedup-leak srm llms-txt design-evidence design-outcome eval-report eval-evidence; 0 sạch,
+                                Kiểm tĩnh theo loại (gói xt_checks, ADR-0099): nfc credits tokens motion trace ac-trace adr-headings sbom vex pii-vn i18n invisible-chars dedup-leak srm llms-txt design-evidence design-outcome eval-report eval-evidence subprocess-timeout; 0 sạch,
                                 1 có phát hiện, 2 dùng sai.
   progress-check [FILE]         PROGRESS.md: ≤ 8 800 ký tự (dòng 1 + mục ưu tiên > 5 000: cảnh báo), đúng 4 mục, SHA ở Bàn giao phiên là tổ tiên HEAD và có trên nhánh chính.
   prompt-assets-scan [PATH…] [--exempt F] [--patterns F] [--json]
@@ -984,11 +984,11 @@ def _state_lock(base: Path) -> Iterator[None]:
             try:
                 fc.flock(fd, fc.LOCK_EX | fc.LOCK_NB)
                 break
-            except BlockingIOError:
+            except BlockingIOError as busy:
                 if time.monotonic() >= deadline:
                     raise StateLockTimeout(
                         f".autopilot/{STATE_LOCK_FILE} bận quá {STATE_LOCK_TIMEOUT:g} s — state.json không ghi; chạy lại lệnh"
-                    ) from None
+                    ) from busy
                 time.sleep(STATE_LOCK_POLL)
             except OSError as exc:
                 if exc.errno not in _NO_LOCK_ERRNOS:
@@ -5284,6 +5284,13 @@ def _doctor_git(base: Path) -> List[Finding]:
     return []
 
 
+def _progress_unstarted(base: Path, progress: Path, errors: List[str]) -> bool:
+    """Repo mới có đúng commit đầu và PROGRESS còn chỗ trống của mẫu: chưa thể ghi SHA, doctor không cảnh báo."""
+    if len(errors) != 1 or "`<SHA đầy đủ>`" not in progress.read_text(encoding="utf-8", errors="replace"):
+        return False
+    return "SHA commit" in errors[0] and _git(base, "rev-list", "--count", "HEAD").stdout.strip() == "1"
+
+
 def _doctor_progress(base: Path) -> List[Finding]:
     p = base / "PROGRESS.md"
     if not p.is_file():
@@ -5292,7 +5299,7 @@ def _doctor_progress(base: Path) -> List[Finding]:
         errors = progress_check(p)
     except OSError as exc:
         errors = [str(exc)]
-    if not errors:
+    if not errors or _progress_unstarted(base, p, errors):
         return []
     more = f" (+{len(errors) - 1} lỗi khác)" if len(errors) > 1 else ""
     return [Finding("progress", "warn", f"PROGRESS.md: {_one_line(errors[0])}{more} — xem `xt.py progress-check`")]
@@ -9595,9 +9602,10 @@ def loop_checkpoint(stdin_text: str, base: Path) -> None:
         saved = update_loop_state(base, lambda cur: _checkpoint_apply(cur, point, mode))
         _compact().record(sys.modules[__name__], base, stdin_text, (saved or {}).get("compactions"))
     except OSError as exc:
-        print(f"[xt checkpoint] không ghi được state, bỏ checkpoint: {type(exc).__name__}: {exc}", file=sys.stderr)
+        why = f"bỏ checkpoint: {type(exc).__name__}: {exc}\n{''.join(traceback.format_exception(exc))}"
+        print(f"[xt checkpoint] không ghi được state, {why}", end="", file=sys.stderr)
         with contextlib.suppress(OSError):
-            _append_line(base, CHECKPOINT_LOG_FILE, f"{now_iso()} bỏ checkpoint: {type(exc).__name__}: {exc}")
+            _append_line(base, CHECKPOINT_LOG_FILE, f"{now_iso()} {redact(why).rstrip()}")
 
 
 def _checkpoint_apply(cur: Dict[str, Any], point: Dict[str, Any], mode: Optional[str]) -> Dict[str, Any]:
@@ -9617,7 +9625,7 @@ def _loop_checkpoint(args: argparse.Namespace, base: Path) -> int:
     try:
         loop_checkpoint(sys.stdin.read() if not sys.stdin.isatty() else "", base)
     except Exception as exc:  # luôn exit 0: PreCompact exit 2 sẽ CHẶN compaction (phiên kẹt vì context đầy)
-        print(f"[xt checkpoint] lỗi, bỏ qua: {type(exc).__name__}: {exc}", file=sys.stderr)
+        print(f"[xt checkpoint] lỗi, bỏ qua: {type(exc).__name__}: {exc}\n{traceback.format_exc()}", file=sys.stderr)
     return 0
 
 
@@ -11228,8 +11236,7 @@ def cmd_prompt_assets_scan(args: argparse.Namespace) -> int:
 
 def cmd_static_check(args: argparse.Namespace) -> int:
     """`xt.py static-check <loại> [ĐƯỜNG…] [--opt k=v] [--json]` (ADR-0099): `xt_checks` import lười như `xt_app`."""
-    if str(SCRIPT_DIR) not in sys.path:
-        sys.path.insert(0, str(SCRIPT_DIR))
+    _sibling_imports()
     try:
         import xt_checks  # gói tuỳ chọn: khung tối giản/bản cũ không có
     except ImportError:
@@ -15347,8 +15354,7 @@ def _dev_execute(
 
 
 def cmd_deploy_dev(args: argparse.Namespace) -> int:
-    if str(SCRIPT_DIR) not in sys.path:
-        sys.path.insert(0, str(SCRIPT_DIR))
+    _sibling_imports()
     base = loop_root(project_dir())
     try:
         config = _xt_keys(base)
@@ -19816,7 +19822,8 @@ def _trial_exec(base: Path, data: bytes, argv: List[str]) -> NoReturn:
         sys.stdout.flush()
         sys.stderr.flush()
         env = {**os.environ, "CLAUDE_PROJECT_DIR": str(base)}
-        rc = subprocess.run([sys.executable, "-I", str(d / "xt.py"), *argv], env=env, check=False).returncode
+        cmd = [sys.executable, "-I", str(d / "xt.py"), *argv]  # trần một ngày: rộng hơn mọi lượt trial
+        rc = subprocess.run(cmd, env=env, check=False, timeout=86_400).returncode
     finally:
         shutil.rmtree(d, ignore_errors=True)
     raise SystemExit(rc)
@@ -21629,8 +21636,7 @@ def _app_serve(srv: Any, token: str, open_browser: bool) -> int:
 
 def cmd_app(args: argparse.Namespace) -> int:
     """`xt.py app [--port N] [--no-open] [--smoke]`: app cục bộ (ADR-0038); `xt_app` import lười."""
-    if str(SCRIPT_DIR) not in sys.path:
-        sys.path.insert(0, str(SCRIPT_DIR))
+    _sibling_imports()
     from xt_app import server
 
     base = project_dir()
@@ -21652,10 +21658,9 @@ def cmd_app(args: argparse.Namespace) -> int:
 
 
 def _trial_parser(
-    tsub: "argparse._SubParsersAction[argparse.ArgumentParser]", name: str, what: str, example: str, codes: str
+    tsub: "argparse._SubParsersAction[argparse.ArgumentParser]", name: str, what: str, codes: str
 ) -> argparse.ArgumentParser:
-    epilog = f"ví dụ:\n  xt.py perf trial {name} {example}\n\nmã thoát: {codes}"
-    return tsub.add_parser(name, help=what, epilog=epilog, formatter_class=argparse.RawDescriptionHelpFormatter)
+    return tsub.add_parser(name, help=what, epilog=f"mã thoát: {codes}")
 
 
 def _add_perm_check(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
@@ -21687,19 +21692,17 @@ def _add_perf_trial(ppsub: "argparse._SubParsersAction[argparse.ArgumentParser]"
         tsub,
         "start",
         "mở lần thử trên cây sạch: ghi giả thuyết + falsifier trước khi sửa",
-        "--hotspot src/hot.py --hypothesis 'bỏ vòng thừa' --falsifier 'primary > -5%'",
         "0 mở · 2 từ chối, không ghi gì (cây bẩn, HEAD lệch cây giữ/gốc, file khoá đổi, lần thử đang mở) · 3 một đường"
         " điểm nóng đã 3 lần liên tiếp không giữ hoặc hết budget",
     )
     pts.add_argument("--hotspot", action="append", required=True, metavar="PATH", help="đường file (lặp được)")
     pts.add_argument("--hypothesis", required=True, metavar="TEXT")
     pts.add_argument("--falsifier", required=True, metavar="EXPR", help="'<chỉ số> <op> <phần trăm>' so start_head")
-    _trial_parser(tsub, "prepare", "dựng ba cây đo, chạy setup, kiểm trỏ đúng cây, dọn (T-3702)", "", "0" + no)
+    _trial_parser(tsub, "prepare", "dựng ba cây đo, chạy setup, kiểm trỏ đúng cây, dọn (T-3702)", "0" + no)
     pfi = _trial_parser(
         tsub,
         "finish",
         "đo, quyết, giữ hoặc thu hồi (§4)",
-        "--json",
         "0 giữ · 1 thu hồi (`--no-apply`: cần thu hồi, chưa làm)" + no + " · 4 thu hồi lệch",
     )
     pfi.add_argument("--resume", action="store_true", help="lượt trước dở: đo lại một lần hoặc làm nốt (§9)")
@@ -21709,7 +21712,6 @@ def _add_perf_trial(ppsub: "argparse._SubParsersAction[argparse.ArgumentParser]"
         tsub,
         "status",
         "pha, lần thử mở, đếm theo đường, lệnh kế",
-        "--json",
         "0"
         + no
         + " · 1 `--check` chưa đạt target, lần thử đang mở, cây bẩn hoặc commit lạ sau lần giữ · 3 `--check` chưa đạt,"
@@ -21723,7 +21725,6 @@ def _add_perf_trial(ppsub: "argparse._SubParsersAction[argparse.ArgumentParser]"
         tsub,
         "abort",
         "bỏ lần thử: thu hồi đúng file candidate vào stash, tính vào 3 lần",
-        "--reason 'hướng sai'",
         "0 thu hồi xong · 2 không có lần thử, HEAD ≠ start_head, finish/abort khác đang chạy · 4 cây chưa về vân tay"
         " lúc start (in SHA stash, không thử cách khác)",
     )
@@ -21732,7 +21733,6 @@ def _add_perf_trial(ppsub: "argparse._SubParsersAction[argparse.ArgumentParser]"
         tsub,
         "log",
         f"dựng khối PERF-LOG của vòng từ sổ ({PERF_TRIAL_LOG_MD})",
-        "--check",
         "0 · 1 `--check` lệch · 2 lần thử đang mở, cây bẩn ngoài PERF-LOG, HEAD lệch cây giữ",
     )
     plg.add_argument("--check", action="store_true", help="chỉ so file với bản dựng từ sổ")
@@ -21822,7 +21822,10 @@ def build_parser() -> argparse.ArgumentParser:
         "hết giờ (`merge-watch`, `pr reviewed`, `loop ci-triage`), hết lượt (`perf trial start`) · 4 thu hồi chưa về vân tay"
         " lúc start (`perf trial`) · 126 guard cấm lệnh (`guard-check`, Gate — LOOP-STOP-027)",
     )
-    p.add_argument("--version", action="version", version=f"%(prog)s {framework_version()}")
+    xd = _sibling_imports("xt_distribution", None)  # xt.py chép lẻ (thiếu module) thì chỉ còn phiên bản
+    root = None if in_artifact() else SCRIPT_DIR.parent
+    how = {"action": xd and xd.VersionAction, "label": framework_version, "root": root}
+    p.add_argument("--version", **(how if xd else {"action": "version", "version": f"%(prog)s {framework_version()}"}))
     p.add_argument(
         "--framework",
         type=Path,
@@ -22357,7 +22360,7 @@ def build_parser() -> argparse.ArgumentParser:
     psc = sub.add_parser("static-check", help="kiểm tĩnh theo loại trên tệp của dự án (ADR-0099): nfc, …")
     psc.add_argument(
         "kind",
-        help="loại kiểm (ADR-0099): nfc credits tokens motion trace ac-trace sbom vex pii-vn i18n invisible-chars dedup-leak srm llms-txt design-evidence design-outcome eval-report eval-evidence",
+        help="loại kiểm (ADR-0099): nfc credits tokens motion trace ac-trace adr-headings sbom vex pii-vn i18n invisible-chars dedup-leak srm llms-txt design-evidence design-outcome eval-report eval-evidence subprocess-timeout",
     )
     psc.add_argument("paths", nargs="*", help="tệp hoặc thư mục (mặc định thư mục hiện tại)")
     psc.add_argument("--opt", action="append", default=[], metavar="KHOÁ=GIÁ-TRỊ", help="tuỳ chọn của loại, lặp được")
@@ -22485,6 +22488,7 @@ def build_parser() -> argparse.ArgumentParser:
     pap.add_argument("--no-open", action="store_true", help="không tự mở trình duyệt")
     pap.add_argument("--smoke", action="store_true", help="tự gọi mọi route GET rồi thoát (0 = tất cả 200)")
     pap.set_defaults(fn=cmd_app)
+    getattr(_sibling_imports("xt_help_examples", None), "attach", lambda _: None)(p)
     return p
 
 

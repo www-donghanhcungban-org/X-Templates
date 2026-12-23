@@ -13,7 +13,7 @@ updated: 2026-12-17
 | Gói | Stack | Nghiệm thu | Prototype | Ghi chú |
 |---|---|---|---|---|
 | [`web-api-ts`](web-api-ts/README.md) | Node 24 · pnpm 12 · TypeScript · Postgres 17 (RLS) · kysely · vitest · biome | `.github/workflows/pack-web-api.yml` của khung | `pnpm prototype` | API nhiều tenant, UI ghi chú và bản dev Compose |
-| [`site-cms-ts`](site-cms-ts/README.md) | Node 24 · pnpm 12 · Astro (tĩnh) · Decap CMS (git) · proxy OAuth GitHub · vitest · biome | `pnpm test` của starter (CI khung: T-5058) | Không (site tĩnh) — [lý do](site-cms-ts/pack.json) | Site giới thiệu + tin tức, ADR-0109 |
+| [`site-cms-ts`](site-cms-ts/README.md) | Node 24 · pnpm 12 · Astro (tĩnh) · Decap CMS (git) · proxy OAuth GitHub · vitest · biome | `pnpm test` của starter (CI khung mới kiểm lần chạy đầu; nghiệm thu đầy đủ: T-5058) | Không (site tĩnh) — [lý do](site-cms-ts/pack.json) | Site giới thiệu + tin tức, ADR-0109 |
 
 ## Cấu trúc một gói
 

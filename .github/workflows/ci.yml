@@ -25,7 +25,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Số lớp test tối thiểu mà `dev-task.sh test-shard` phải liệt kê được (tổng của bộ test, trước khi chia — một chỗ cho mọi
-# shard của `test` và `test-main`): discover hỏng/rỗng thì đỏ thay vì xanh với 0 test.
+# shard của `test` và `compat-py313`): discover hỏng/rỗng thì đỏ thay vì xanh với 0 test.
 env:
   XT_MIN_TESTS: "1200"
 
@@ -35,7 +35,7 @@ jobs:
   # `merge-gate.yml` chỉ là stub tạm (D-122, ADR-0036) giữ context `merge-gate` tới khi chủ repo gỡ khỏi ruleset sống.
   # Fan-out/fan-in (WF-CI-024): mỗi task của `scripts/dev-task.sh gate` (build · typecheck · lint · test) là MỘT job song
   # song gọi đúng `dev-task.sh <task>` (lệnh trong xt.yaml — WF-CI-002); `test` chia theo lớp, `coverage` gộp dữ liệu
-  # các shard và đòi đúng ngưỡng của `test`; `test-main` kiểm checkout tên nhánh main; `checks` chạy bench và kiểm khung.
+  # các shard và đòi đúng ngưỡng của `test`; `compat-py313` chạy trên nhánh tên `main`; `checks` chạy bench và kiểm khung.
   # Wall time ≈ nhánh chậm nhất (test → coverage) thay vì cộng dồn. Test `tests/test_ci.py` giữ cho không trôi: mọi task
   # của `gate` có job, `quality` needs mọi job con và `if: always()`.
   build:
@@ -198,49 +198,11 @@ jobs:
           COVERAGE_CORE: sysmon
         run: scripts/dev-task.sh test-combine "$RUNNER_TEMP/cov"
 
-  test-main:
-    name: test-main ${{ matrix.shard }}/8
-    if: ${{ github.event.pull_request.draft != true }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
-    steps:
-      - *runner-cpu-snapshot
-      # Job có `if:` cấp job (bỏ qua PR nháp, #1075; job con `skipped` làm `quality` đỏ trên PR nháp, cố ý). Ngoài ra thoát
-      # sớm ở CẤP BƯỚC: trên push/dispatch vào `main`, job `test` đã checkout đúng nhánh `main` → test-main lặp nguyên cây
-      # (T-5047). Chỉ PR (checkout HEAD tách rời) mới cần kiểm nhánh tên `main`; các bước kiểm thử dưới đây chỉ chạy trên PR.
-      - if: github.event_name == 'pull_request'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0 # `xt.py progress-check` cần lịch sử để kiểm SHA bàn giao là tổ tiên HEAD
-          persist-credentials: false # job không push; token không nằm lại trong .git/config (AUD-CI-028)
-      - if: github.event_name == 'pull_request'
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.15.2"
-          cache: pip # khoá = hash requirements-dev.txt (setup-python băm file khai ở dưới); đổi khoá → cài lại (AUD-CI-028)
-          cache-dependency-path: requirements-dev.txt
-      - name: Công cụ ghim kèm hash (requirements-dev.txt — khớp xt.yaml)
-        if: github.event_name == 'pull_request'
-        run: pip install --quiet --require-hashes -r requirements-dev.txt
-      # Job `test` chạy trên checkout của PR (HEAD tách rời); test lại trên nhánh tên `main` như CI sau merge — test phụ
-      # thuộc nhánh (guard: `git push` không refspec trên `main`) từng xanh ở PR mà đỏ trên `main` (AUD-TEST-005, #124).
-      # Coverage đã đo ở job `test`.
-      - name: Test trên checkout mang tên nhánh `main`
-        if: github.event_name == 'pull_request'
-        env:
-          SHARD: ${{ matrix.shard }}
-        run: |
-          set -euo pipefail
-          git checkout -q -B main
-          test "$(git symbolic-ref --short HEAD)" = main
-          scripts/dev-task.sh test-shard "$SHARD" 8
-
   # Sàn runtime CPython 3.13 (ADR-0094): chạy đủ bộ test trên 3.13 mới nhất của setup-python, không đo coverage (job `coverage`
   # đã đo ở 3.15.2). Lỗi chỉ lộ ở 3.13 (cú pháp/API 3.14+) đỏ ở đây và chặn merge qua `quality`.
+  # Job này cũng giữ chiều TÊN NHÁNH (T-5828, thay job `test-main`): job `test` chạy trên checkout của PR (HEAD tách rời), còn
+  # ở đây nhánh luôn tên `main` như CI sau merge. Test phụ thuộc nhánh (guard: `git push` không refspec trên `main`) từng xanh
+  # ở PR mà đỏ trên `main` (AUD-TEST-005, #124).
   compat-py313:
     name: compat-py313 ${{ matrix.shard }}/8
     if: ${{ github.event.pull_request.draft != true }}
@@ -263,11 +225,15 @@ jobs:
           cache-dependency-path: requirements-dev.txt
       - name: Công cụ ghim kèm hash (requirements-dev.txt — khớp xt.yaml)
         run: pip install --quiet --require-hashes -r requirements-dev.txt
-      - name: Test shard trên CPython 3.13
+      - name: Test shard trên CPython 3.13, nhánh tên `main`
         env:
           SHARD: ${{ matrix.shard }}
           XT_SHARD_FIRST: tests.test_guard_d155.GlobCommandNameTest
-        run: scripts/dev-task.sh test-shard "$SHARD" 8
+        run: |
+          set -euo pipefail
+          git checkout -q -B main
+          test "$(git symbolic-ref --short HEAD)" = main
+          scripts/dev-task.sh test-shard "$SHARD" 8
 
   checks:
     name: checks
@@ -406,7 +372,7 @@ jobs:
   # quả gộp (một shard đỏ → `failure`). Thêm job con mà quên `needs` → `tests/test_ci.py` đỏ.
   quality:
     name: quality
-    needs: [build, typecheck, lint, test, coverage, test-main, compat-py313, checks, app-e2e, critical]
+    needs: [build, typecheck, lint, test, coverage, compat-py313, checks, app-e2e, critical]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 2

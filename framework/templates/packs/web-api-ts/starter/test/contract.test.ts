@@ -117,6 +117,7 @@ describe("contract khi chạy", () => {
     const t = await seedTenant(db, "c");
     const checks: [string, string, string, unknown?][] = [
       ["/healthz", "get", "/healthz"],
+      ["/readyz", "get", "/readyz"],
       ["/v1/login", "post", "/v1/login", { email: t.email, password: t.password }],
       ["/v1/login", "post", "/v1/login", { email: t.email, password: "sai" }],
       ["/v1/notes", "get", "/v1/notes"], // không token → 401

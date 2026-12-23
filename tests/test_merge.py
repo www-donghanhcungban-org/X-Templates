@@ -4642,10 +4642,12 @@ class StewardEventsTest(unittest.TestCase):
         self.assertEqual(xt.ci_check_text(text), [])
         on = text.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
         self.assertIn("check_suite:\n    types: [completed]", on)
-        self.assertRegex(on, r"workflow_run:[^\n]*\n    workflows: \[CI(?:, [^\],]+)*\]\n    types: \[completed\]")
+        self.assertRegex(on, r"workflow_run:[^\n]*\n    workflows:\s+\[CI(?:, [^\],]+)*\]\n    types: \[completed\]")
+        # Tệp này được cài vào dự án đích, nơi `biome ci` (bề rộng 120) đỏ khi một dòng mã dài hơn thế.
+        self.assertEqual([line for line in on.splitlines() if len(line) > 120 and "#" not in line], [])
         # Mọi workflow có job là check bắt buộc của ruleset `main` phải kích steward khi xong: nếu không, job cuối xong
         # sau lượt steward trước thì PR đứng chờ lịch 10 phút (GitHub chạy lịch rất thưa).
-        listed = re.search(r"workflows: \[([^\]]+)\]", on)
+        listed = re.search(r"workflows:\s+\[([^\]]+)\]", on)
         assert listed is not None
         listed_names = {n.strip() for n in listed[1].split(",")}
         flows = steward_workflow_facts(ROOT / ".github/workflows")
@@ -5596,8 +5598,8 @@ class StewardDispatchCiTest(unittest.TestCase):
                 self.assertNotIn("inputs:", on)
                 self.assertIn("format('run-{0}', github.run_id)", text)  # dispatch: nhóm run_id riêng, không bị huỷ
                 self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", text)
-                # Các bước kiểm chạy như nhau trên push/dispatch; `test-main` chỉ kiểm lại tên nhánh trên PR (T-5047).
-                rest = re.sub(r"(?ms)^  test-main:\n.*?(?=^  \S|\Z)", "", text)
+                # Các bước kiểm chạy như nhau trên push/dispatch.
+                rest = text
                 if path == ROOT / ".github/workflows/ci.yml":
                     # tests/test_ci.py kiểm điều kiện riêng của bước lấy thông tin CPU.
                     rest = re.sub(r"(?ms)^      - &runner-cpu-snapshot\n.*?(?=^      - |^  \S|\Z)", "", rest)

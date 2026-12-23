@@ -1263,6 +1263,11 @@ class StateWritersTest(TmpRepoCase):
         self.assertEqual(xt.read_state(self.tmp), before)
         log = (self.tmp / ".autopilot" / xt.CHECKPOINT_LOG_FILE).read_text(encoding="utf-8")
         self.assertIn("bỏ checkpoint: StateLockTimeout", log)
+        # BASE-ERR-009: stacktrace và nguyên nhân gốc (`raise … from exc`) còn ở cả stderr lẫn log
+        for text in (err, log):
+            self.assertIn("Traceback", text)
+            self.assertIn("BlockingIOError", text)
+            self.assertIn("direct cause", text)
 
     def test_state_writers_state_vanishes_before_lock(self) -> None:
         # State bị xoá giữa lần đọc trước và khoá: không tạo lại state rỗng; lệnh cần vòng báo như chưa `loop init`.

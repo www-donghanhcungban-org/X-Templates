@@ -1,5 +1,5 @@
 // Migration có thứ tự cố định (danh sách tĩnh, không quét thư mục). CLI: `node src/migrate.ts up|down|reset`.
-import type { Kysely } from "kysely";
+import { type Kysely, sql } from "kysely";
 import { type Migration, Migrator, NO_MIGRATIONS } from "kysely/migration";
 import { createDb } from "./db.ts";
 import * as m0001 from "./migrations/0001_tenancy.ts";
@@ -37,6 +37,25 @@ export async function migrate(db: Kysely<unknown>, direction: Direction): Promis
     throw error instanceof Error ? error : new Error(String(error));
   }
   return (results ?? []).map((r) => `${r.direction} ${r.migrationName} ${r.status}`);
+}
+
+// Tên migration ảnh này biết mà database chưa áp. Chỉ đọc: database trống không bị tạo bảng.
+export async function pendingMigrations<T>(db: Kysely<T>): Promise<string[]> {
+  const all = await migrator(db as unknown as Kysely<unknown>).getMigrations();
+  return all.filter((m) => !m.executedAt).map((m) => m.name);
+}
+
+// Tạo database ghi trong URL, qua database `postgres` của cùng máy chủ (chỉ `pnpm db:dev` gọi).
+export async function createDatabase(url: string): Promise<void> {
+  const target = new URL(url);
+  const name = decodeURIComponent(target.pathname.slice(1));
+  target.pathname = "/postgres";
+  const db = createDb(target.toString(), 1);
+  try {
+    await sql`CREATE DATABASE ${sql.id(name)}`.execute(db);
+  } finally {
+    await db.destroy();
+  }
 }
 
 async function main(argv: string[]): Promise<number> {

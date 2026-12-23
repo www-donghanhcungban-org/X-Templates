@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import types
@@ -17,8 +18,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import xt
+import xt_acceptance
 import xt_checks
-from xt_checks import kind_nfc
+import xt_history
+import xt_mutate
+import xt_plan_open
+import xt_resource_baseline
+import xt_toil
+from xt_checks import kind_invisible_chars, kind_nfc
+from xt_eng import baseline, retrieval_core
 
 NFC = unicodedata.normalize("NFC", "Tiếng Việt có dấu")
 NFD = unicodedata.normalize("NFD", NFC)
@@ -325,6 +333,141 @@ class CliTest(TmpTest):
             rc, _, err = run_cli("nfc")
         self.assertEqual(rc, 2)
         self.assertIn("xt_checks", err)
+
+
+class SubprocessTimeoutKindTest(TmpTest):
+    def codes(self, source: str) -> list[tuple[int, str]]:
+        return [(f.line, f.code) for f in xt_checks.run("subprocess-timeout", [str(self.put("m.py", source))], {})]
+
+    def test_calls_without_timeout_are_flagged(self):
+        for source in (
+            "import subprocess\nsubprocess.run(['git', 'status'])\n",
+            "import subprocess as sp\nsp.check_output(['git'])\n",
+            "import subprocess\nsubprocess.check_call(['x'], cwd='.')\n",
+            "from subprocess import call as go\ngo(['x'])\n",
+            "import subprocess\nsubprocess.run(['x'], timeout=None)\n",
+        ):
+            with self.subTest(source=source):
+                self.assertEqual(self.codes(source), [(2, "TMO001")])
+
+    def test_injected_runner_defaulting_to_subprocess_is_flagged(self):
+        source = "import subprocess\ndef f(run=subprocess.run, *, out=subprocess.check_output):\n    run(['git'])\n    out(['git'])\n"
+        self.assertEqual(self.codes(source), [(3, "TMO001"), (4, "TMO001")])
+
+    def test_no_false_alarm(self):
+        source = (
+            "import subprocess\nfrom subprocess import run\n"
+            "subprocess.run(['x'], timeout=5)\n"
+            "run(['x'], timeout=LIMIT)\n"
+            "subprocess.run(['x'], **options)\n"
+            "subprocess.Popen(['x']).wait()\n"
+            "asyncio.run(main())\n"
+            "def f(run, call=print):\n    run(['x'])\n    call('x')\n"
+            "# subprocess.run(['x'])\n"
+            "TEXT = \"subprocess.run(['x'])\"\n"
+        )
+        self.assertEqual(self.codes(source), [])
+
+    def test_unreadable_or_broken_source_is_reported(self):
+        self.assertEqual(self.codes("def (:\n"), [(0, "TMO000")])
+        self.assertEqual(self.codes("x = '\\0'\n\0"), [(0, "TMO000")])
+        found = xt_checks.run("subprocess-timeout", [str(self.put("b.py", b"\xff\xfe"))], {})
+        self.assertEqual([f.code for f in found], ["TMO000"])
+
+    def test_ignore_option(self):
+        path = self.put("m.py", "import subprocess\nsubprocess.run(['x'])\ndef (:\n")
+        self.assertEqual(xt_checks.run("subprocess-timeout", [str(path)], {"ignore": "TMO000"}), [])
+        path = self.put("n.py", "import subprocess\nsubprocess.run(['x'])\n")
+        self.assertEqual(xt_checks.run("subprocess-timeout", [str(path)], {"ignore": "TMO001"}), [])
+
+    def test_repo_code_has_no_call_without_timeout(self):
+        report = xt_checks.run_report("subprocess-timeout", [str(ROOT / "scripts"), str(ROOT / ".claude/hooks")], {})
+        self.assertGreater(report.checked["files"], 80)
+        self.assertEqual([(f.path, f.line) for f in report.findings], [])
+
+
+FULL_ADR = "# ADR\n## Bối cảnh\n## Phương án đã loại\n## Quyết định\n## Hệ quả và kiểm\n"
+
+
+class AdrHeadingsKindTest(TmpTest):
+    def found(self, name: str, text: str, **opts: str) -> list[xt_checks.Finding]:
+        return xt_checks.run("adr-headings", [str(self.put(name, text))], opts)
+
+    def test_new_adr_missing_each_section_is_flagged(self):
+        for label, line in (
+            ("bối cảnh", "## Bối cảnh\n"),
+            ("phương án", "## Phương án đã loại\n"),
+            ("quyết định", "## Quyết định\n"),
+            ("hệ quả", "## Hệ quả và kiểm\n"),
+        ):
+            with self.subTest(label=label):
+                found = self.found("0200-x.md", FULL_ADR.replace(line, "## Yếu tố quyết định\n"))
+                self.assertEqual([f.code for f in found], ["ADR001"])
+                self.assertIn(label, found[0].message)
+
+    def test_accepted_shapes_are_silent(self):
+        combined = "## Bối cảnh và lựa chọn\n## Quyết định\n## Hệ quả và xác nhận\n"
+        english = "## Context and Problem Statement\n## Considered Options\n## Decision Outcome\n### Consequences\n"
+        for text in (FULL_ADR, combined, english, unicodedata.normalize("NFD", FULL_ADR)):
+            with self.subTest(text=text):
+                self.assertEqual(self.found("0200-x.md", text), [])
+
+    def test_headings_inside_code_fences_do_not_count(self):
+        found = self.found("0200-x.md", "```markdown\n" + FULL_ADR + "```\n")
+        self.assertEqual([f.code for f in found], ["ADR001"])
+
+    def test_old_adr_and_other_files_are_not_flagged(self):
+        for name in ("0182-x.md", "README.md", "0200.txt"):
+            with self.subTest(name=name):
+                self.assertEqual(self.found(name, ""), [])
+        self.assertEqual([f.code for f in self.found("0183-x.md", "")], ["ADR001"])
+
+    def test_from_and_ignore_options(self):
+        self.assertEqual([f.code for f in self.found("0001-x.md", "", **{"from": "1"})], ["ADR001"])
+        self.assertEqual(self.found("0200-x.md", "", ignore="ADR001"), [])
+        with self.assertRaisesRegex(xt_checks.CheckError, "from"):
+            self.found("0200-x.md", "", **{"from": "x"})
+
+    def test_unreadable_new_adr_is_reported(self):
+        path = self.put("0200-x.md", b"\xff\xfe")
+        self.assertEqual([f.code for f in xt_checks.run("adr-headings", [str(path)], {})], ["ADR000"])
+        self.assertEqual(xt_checks.run("adr-headings", [str(path)], {"ignore": "ADR000"}), [])
+
+    def test_repo_adrs_pass(self):
+        self.assertEqual(xt_checks.run("adr-headings", [str(ROOT / "docs/adr")], {}), [])
+
+
+def expired(*args, **kwargs):
+    """Đóng thế git treo: đòi lời gọi phải truyền `timeout` hữu hạn rồi ném đúng lỗi quá giờ."""
+    assert kwargs.get("timeout"), f"thiếu timeout: {args}"
+    raise subprocess.TimeoutExpired(args[0], kwargs["timeout"])
+
+
+class GitTimeoutTest(TmpTest):
+    """BASE-ERR-004: git treo thành lỗi đúng kiểu của từng nơi gọi, không phải treo hay traceback lạ."""
+
+    def test_each_git_caller_handles_timeout(self):
+        hang_run = unittest.mock.patch.object(subprocess, "run", expired)
+        hang_out = unittest.mock.patch.object(subprocess, "check_output", expired)
+        with hang_out, self.assertRaisesRegex(RuntimeError, "git ls-tree quá"):
+            xt_acceptance.git(self.base, "ls-tree")
+        with hang_run:
+            with self.assertRaisesRegex(xt_checks.CheckError, "quá"):
+                kind_invisible_chars.gather([str(self.base)])
+            self.assertIsNone(retrieval_core.Repo(self.base).git("rev-parse", "HEAD"))
+            with self.assertRaisesRegex(xt_mutate.MutationInputError, "quá"):
+                xt_mutate.changed_lines(self.base, "HEAD", "a.py")
+            self.assertEqual(xt_plan_open._first_commit_date(self.base, "PLAN.md", "T-1"), "")
+            for call in (xt_toil.git, xt_toil.git_bytes):
+                with self.assertRaisesRegex(xt_toil.ToilError, "git status quá"):
+                    call(self.base, "status")
+        self.assertEqual(xt_history.git_branch(expired), "unknown")
+        self.assertEqual(xt_resource_baseline.git_sha(expired), "unknown")
+
+    def test_measured_command_has_a_ceiling(self):
+        with unittest.mock.patch.object(subprocess, "run", expired):
+            run = baseline.run_cmd(["sleep", "1"], self.base)
+        self.assertEqual(run.exit, 124)
 
 
 if __name__ == "__main__":

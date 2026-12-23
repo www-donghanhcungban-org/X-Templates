@@ -1,0 +1,61 @@
+name: pack-first-run
+
+# T-5813: người mới làm đúng theo README của dự án vừa tạo thì chạy được. Mỗi gói: `install.py --new` vào thư mục sạch,
+# rồi `tests/pack_first_run.py` chạy các lệnh đã in, kiểm nội dung trang, thử ca hỏng và dọn dịch vụ.
+# Không phải required check (chỉ chạy khi gói/installer đổi); không cần secret.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - framework/templates/packs/**
+      - scripts/install.py
+      - scripts/xt*.py
+      - tests/pack_first_run.py
+      - .github/workflows/pack-first-run.yml
+  push:
+    branches: [main]
+    paths:
+      - framework/templates/packs/**
+      - scripts/install.py
+      - scripts/xt*.py
+      - tests/pack_first_run.py
+      - .github/workflows/pack-first-run.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  first-run:
+    name: first-run (${{ matrix.pack }})
+    if: ${{ github.event.pull_request.draft != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        pack: [web-api-ts, site-cms-ts]
+    env:
+      PACK: ${{ matrix.pack }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15.2"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.16.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Dự án sạch từ trình cài
+        run: python3 scripts/install.py "$RUNNER_TEMP/app" --new --pack "$PACK" --idea "Dự án thử lần chạy đầu"
+      - name: Chạy đúng các lệnh in trong README, kiểm trang rồi dọn
+        run: python3 tests/pack_first_run.py "$PACK" "$RUNNER_TEMP/app"

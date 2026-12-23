@@ -11,6 +11,18 @@
         }
       }
     },
+    "/readyz": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Readiness" } } }
+          },
+          "503": {
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Readiness" } } }
+          }
+        }
+      }
+    },
     "/v1/login": {
       "post": {
         "requestBody": {
@@ -98,6 +110,11 @@
         "type": "object",
         "required": ["status"],
         "properties": { "status": { "type": "string" }, "digest": { "type": "string" } }
+      },
+      "Readiness": {
+        "type": "object",
+        "required": ["status"],
+        "properties": { "status": { "type": "string" }, "reason": { "type": "string" } }
       },
       "LoginRequest": {
         "type": "object",
