@@ -55,7 +55,7 @@ Lệnh:
                                 mục nào ≠ 0 — `lint` của xt.yaml dùng (T-1714).
   audit plan [--blueprint F] [--status F] [--json]
                                 Dò stack → nhóm audit áp dụng/rút gọn/N/A, công cụ có/thiếu, bằng chứng blueprint cũ, nhóm cần quét lại.
-  audit check STATUS [--strict] Kiểm sổ docs/ops/AUDIT-STATUS.md; --strict = Definition of Complete (0 🔴/🟠 mở, mọi nhóm đã quét).
+  audit check STATUS [--strict] [--today D] Kiểm sổ docs/ops/AUDIT-STATUS.md; --strict = Definition of Complete (0 🔴/🟠 mở, mọi nhóm đã quét).
   feedback add --kind K --id ID --symptom S --fix F [--repro R] [--suggest X]  Ghi lỗi và cách sửa vào FB-NNN.md.
   feedback collect [--blueprint F]  Gom MUST bị miễn và lý do autopilot bị chặn thành FB-NNN (không trùng).
   feedback list [DIR] [--json]  Liệt kê phản hồi.
@@ -12624,13 +12624,20 @@ def cmd_audit(args: argparse.Namespace) -> int:
 
 def _audit_check_cmd(args: argparse.Namespace) -> int:
     """`audit check FILE [--strict]`: lỗi sổ → exit 1; thiếu file / không phải UTF-8 → exit 2, báo gọn, không traceback."""
+    _sibling_imports()
+    import xt_audit_due  # `--today` chỉ ở `audit check`, không ở `release-check`: cổng không lùi ngày được
+
+    if (today := xt_audit_due.parse_today(args.today)) is None:
+        return 2
     try:
-        errors, counts = audit_check(Path(args.file), strict=args.strict)
+        errors, counts = audit_check(Path(args.file), strict=args.strict, today=today)
     except (OSError, ValueError) as exc:
         print(f"✗ {args.file}: không đọc được sổ: {exc}", file=sys.stderr)
         return 2
     for e in errors:
         print(f"✗ {args.file}: {e}")
+    for w in xt_audit_due.warnings(audit_findings(Path(args.file)), today):
+        print(f"⚠ {args.file}: {w}")
     summary = " · ".join(f"{k} {v}" for k, v in sorted(counts.items())) or "trống"
     print(("✗" if errors else "✓") + f" {args.file}: {summary}" + (" (--strict)" if args.strict else ""))
     return 1 if errors else 0
@@ -23411,6 +23418,7 @@ def build_parser() -> argparse.ArgumentParser:
     achk = asub.add_parser("check")
     achk.add_argument("file", help="docs/ops/AUDIT-STATUS.md")
     achk.add_argument("--strict", action="store_true", help="Definition of Complete: 0 🔴/🟠 mở, mọi nhóm đã quét/N/A")
+    achk.add_argument("--today", help="YYYY-MM-DD: xét hạn `chấp nhận` và cảnh báo theo ngày này")
     pau.set_defaults(fn=cmd_audit)
     pfb = sub.add_parser("feedback", help="phản hồi lỗi/cách khắc phục từ dự án đích về khung (ADR-0010)")
     fsub = pfb.add_subparsers(dest="fb_cmd", required=True)
