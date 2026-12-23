@@ -1,9 +1,9 @@
 # ADR-0184: Guard phủ tool PowerShell và tool MCP chạy lệnh, ghi tệp cục bộ
 
-- **Trạng thái:** Đã chấp nhận ngày 2026-12-23 theo D-947 của phiên chính (T-5823; R-40, R-41, R-42 của
+- **Trạng thái:** Đã chấp nhận ngày 2026-12-23 theo D-949 của phiên chính (T-5823; R-40, R-41, R-42 của
   [hồ sơ quét](../../research/2026-12-23-deep-scan-v3.49.0.md)).
 - **Bổ sung:** [ADR-0018](0018-deny-dangerous-allow-rest.md) (chặn nguy hiểm, còn lại cho chạy) và
-  [ADR-0178](0178-guard-accepted-debt-lot-line-ceiling.md) (cách đọc lệnh PowerShell). Không luật nào của guard bị nới.
+  [ADR-0178](0178-guard-accepted-debt-lot-line-ceiling.md) (cách đọc lệnh PowerShell). Chỉ nới hai chỗ chặn oan, nêu ở quyết định 7 và 8.
 
 ## Bối cảnh
 
@@ -37,16 +37,28 @@ PowerShell. Dự án chỉ cần thêm một luật `PowerShell(...)` là tool c
 
    | Hình dạng tham số | Xét như |
    |---|---|
-   | `command`, `cmd`, `commands`, `command_line`, `shell_command` (chuỗi hoặc danh sách, ghép `args`) | Lệnh Bash; tên tool hoặc `shell` nói PowerShell thì lệnh PowerShell |
+   | `command`, `cmd`, `commands`, `command_line`, `shell_command` (chuỗi hoặc danh sách, ghép `args`) | Lệnh Bash; lệnh PowerShell khi tên server, tên tool hoặc `shell` chứa `powershell` hay `pwsh`, không kể hoa thường và dấu nối. Không khai shell mà lệnh có dấu hiệu PowerShell hoặc cmd thì xét cả hai cách |
    | `script` và tên tool có từ chỉ shell | Lệnh Bash; `script` của tool trình duyệt là JavaScript nên không xét |
-   | Đường dẫn kèm nội dung mới (`content`, `text`, `new_string`, `edits`, `patch`…) | Sửa tệp |
-   | Tên có `move`, `rename`, `copy`, `delete`, `remove` kèm đường dẫn | `mv`, `cp`, `rm` |
+   | `directory`, `dir`, `folder`, `path` đi cùng lệnh mà không có `cwd` | Thư mục chạy lệnh |
+   | Đường dẫn kèm nội dung mới (`content`, `text`, `new_string`, `repl`, `edits`, `patch`…) | Sửa tệp. `content` là cả tệp khi tên hay `mode` nói ghi đè; là một phần khi tên có `append`, `insert`, `replace`, `lines` hoặc có khoá `line`, `append`, `offset`…; không rõ thì xét cả hai |
+   | Tên, hoặc `mode`, `action`, `operation`, `command`, có `move`, `rename`, `copy`, `delete`, `remove` kèm đường dẫn | `mv`, `cp`, `rm` |
 
 4. Hook không trả `allow` cho tool MCP. Không đọc được tham số, hoặc một lời gọi đụng hơn 40 tệp hay lệnh, thì chặn (`strict` thì
-   hỏi). Thiếu `python3` thì theo đúng hành vi hiện có của hook Bash.
+   hỏi). Thiếu `_lib.sh` cũng chặn. Thiếu `python3` thì theo đúng hành vi hiện có của hook Bash.
 5. **`claude_min_version` có một nhà:** `xt.yaml` của khung, nơi đã ghi con số và lý do. `install.py` đọc ở đó để điền cho dự án
    khi khoá vắng hoặc rỗng. Giá trị dự án đã đặt giữ nguyên; thấp hơn mức hook cần thì chỉ báo.
-6. `doctor` cảnh báo nhóm `hook-cover` khi hook guard không phủ PowerShell hay MCP, hoặc `claude_min_version` thiếu, sai dạng.
+   `install.py` ghi con số vào `.xtemplates/manifest.json` để `doctor` ở dự án so được.
+6. `doctor` cảnh báo nhóm `hook-cover` khi hook guard không phủ PowerShell hay MCP, hoặc `claude_min_version` thiếu, sai dạng,
+   thấp hơn mức cần. Mỗi cảnh báo nêu cách sửa làm được: chạy lại `install.py`, hoặc sửa tay khi `install.py` giữ giá trị của dự
+   án. Dự án gộp hook riêng vào mục `Bash` thì `install.py` thêm một mục `PowerShell` bên cạnh, không sửa mục đó.
+7. **Rút gọn lệnh PowerShell trước khi xét** (`pwsh_plain.py`). Khi hook thật sự chạy cho PowerShell, guard chặn mọi câu bắt đầu
+   bằng `$`, kể cả `$env:PATH`. Nay biểu thức chỉ đọc (biến, thuộc tính, so sánh) và phép gán đơn giản được thay bằng chữ vô
+   hại trước khi guard đọc. Phép gán chỉ được bỏ khi mọi chỗ dùng biến là in ra hoặc so sánh; biến dùng làm lệnh, đường
+   dẫn hay đưa qua ống tới lệnh khác thì vẫn chặn (`$c='rm'; & $c`, `$p='.env'; gc $p`). Tệp này vắng hoặc lỗi thì guard đọc
+   nguyên văn, tức chặt hơn.
+8. **`delete_file` không nêu `owner`, `repo`, `branch`, `project_id`, `message` hay `sha`, ở server không mang tên git, là xoá tệp trên đĩa**: xét như
+   `rm`. Trước đây bị chặn với lý do push nhánh chính. `create_or_update_file`, `push_files`, `delete_file` chỉ được coi là ghi
+   ở máy chủ git, và để `pre-mcp-guard.sh` xét, khi tên server có `git` hoặc lời gọi có đủ `owner` và `repo`.
 
 ## Phương án đã loại
 
@@ -63,14 +75,23 @@ PowerShell. Dự án chỉ cần thêm một luật `PowerShell(...)` là tool c
   ghi tệp 658 ms, ngang một lệnh Bash (675 ms). Trên Git Bash của Windows tool chỉ đọc tốn 124 ms, gần hết là chi phí tạo
   tiến trình (riêng `bash -c :` đã 69 ms).
 - Tool MCP từ xa có tham số `command` (SSH, container) cũng bị xét như lệnh cục bộ: có thể chặn oan theo hướng chặt.
-- Trên Windows không có Git Bash, hook của khung không chạy được, nên với `onFailure: block` mọi lệnh PowerShell bị chặn, như Edit
-  và Write hiện nay. Dự án dùng khung trên Windows cần Git Bash.
+- Trên Windows không có Git Bash, hook của khung không chạy được, nên với `onFailure: block` mọi lệnh PowerShell và mọi
+  tool MCP, kể cả tool chỉ đọc, bị chặn, như Edit và Write hiện nay. Dự án dùng khung trên Windows cần Git Bash.
+- Danh sách 105 lệnh PowerShell thường ngày: chặn oan từ 22 xuống 11. Còn chặn vì guard chưa có luật đọc đích của chúng:
+  `New-Item`, `Copy-Item`, `Move-Item`, `Set-Content`, `Out-File`, `Compress-Archive`, `Start-Process`, `Stop-Process`,
+  `Invoke-WebRequest`, `Invoke-RestMethod`. Cũng còn chặn: gán `$env:PATH` hay biến `GIT*`, `GH_*`, `XT_*`; gán từ chuỗi có biến, từ
+  `(…)`, `@(…)`, `$(…)`; gán thuộc tính; `$x += …`; lệnh có chú thích hoặc backtick đi cùng câu bắt đầu bằng `$`. Cách làm: dùng tool
+  Write, Edit, hoặc Bash.
+- `git commit` qua MCP không khai shell mà có dấu hiệu PowerShell thì cổng commit chạy hai lần.
 - Bản mẫu cho host khác không đổi.
 
 **Giới hạn:** đây là nhận dạng theo hình dạng, không phải ranh giới cách ly. Vẫn lọt: tool đặt khoá lạ (`payload`, `q`), gửi phím vào
-phiên shell đang mở (`input`), chạy mã không phải shell (`code`, `function`), sửa mã theo ký hiệu (`body`). Lớp đỡ là sandbox hệ điều
+phiên shell đang mở (`input`), chạy mã không phải shell (`code`, `function`), sửa mã theo ký hiệu (`body`), và lệnh PowerShell không có dấu
+hiệu nào khi server lấy PowerShell làm shell mặc định mà không nêu. Tool ghi một phần tệp có tên và khoá đều lạ chỉ được xét thêm
+như ghi một phần, không biết vị trí ghi. Lớp đỡ là sandbox hệ điều
 hành (`LOOP-HARNESS-022`).
 
 **Kiểm:** `python3 -m unittest tests.test_hook_matchers`. Một test so bộ lọc của shell với các khoá mà `mcp_local.py` hiểu.
+Ca của `pwsh_plain.py` gồm cả câu nguy hiểm giấu sau biến và khối lệnh.
 
-**Đường lùi:** bỏ mục `mcp__.*` khỏi settings và trả matcher về `Bash`; hai tệp hook mới không còn ai gọi.
+**Đường lùi:** bỏ mục `mcp__.*` khỏi settings và trả matcher về `Bash`; các tệp hook mới không còn ai gọi. Xoá `pwsh_plain.py` thì guard trở lại chặn mọi câu bắt đầu bằng `$`.

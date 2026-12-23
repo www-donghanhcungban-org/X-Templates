@@ -9,15 +9,19 @@ set -uo pipefail
 
 payload="$(cat)"
 EXEC_RE='"(command|cmd|commands|command[_-]?line|shell[_-]?command|script)"[[:space:]]*:'
-CONTENT_RE='"(contents?|(file[_-]?|new[_-]?|insert[_-]?)?text|data|new[_-]?str(ing)?|new[_-]?source|replace(ment)?|patch|diff|code[_-]?edit|edits|changes|operations)"[[:space:]]*:'
+CONTENT_RE='"(contents?|(file[_-]?|new[_-]?|insert[_-]?)?text|data|new[_-]?str(ing)?|new[_-]?source|repl(ace(ment)?)?|patch|diff|code[_-]?edit|edits|changes|operations)"[[:space:]]*:'
 PATH_RE='"((file|notebook|relative|absolute|output)?[_-]?path|path[_-]?in[_-]?project|(target[_-]?)?file|file[_-]?name|uri)"[[:space:]]*:'
 NAME_RE='"tool_name"[[:space:]]*:[[:space:]]*"mcp__[^"]*(delete|remove|unlink|rmdir|trash|move|rename|copy)'
+ACTION_RE='"(mode|action|operation|op)"[[:space:]]*:[[:space:]]*"[^"]*(delete|remove|unlink|rmdir|trash|move|rename|copy)'
 shopt -s nocasematch
-if ! [[ $payload =~ $EXEC_RE || $payload =~ $NAME_RE ]]; then
+if ! [[ $payload =~ $EXEC_RE || $payload =~ $NAME_RE || $payload =~ $ACTION_RE ]]; then
   [[ $payload =~ $CONTENT_RE && $payload =~ $PATH_RE ]] || exit 0
 fi
 shopt -u nocasematch
-. "$(dirname "$0")/_lib.sh"
+. "$(dirname "$0")/_lib.sh" || {
+  echo "Khung cần xác nhận: thiếu .claude/hooks/_lib.sh nên không xét được tool MCP — chạy lại install.py" >&2
+  exit 2
+}
 
 # Thiếu python3: không đọc được tham số, theo đúng cách hook Bash xử lý khi thiếu python3 (merge/`gh api` bị chặn).
 command -v python3 >/dev/null 2>&1 || exec bash "$(dirname "$0")/pre-bash-guard.sh" <<<"$payload"

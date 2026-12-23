@@ -69,10 +69,14 @@ OS/devcontainer có egress allowlist (`LOOP-HARNESS-022`) và việc phiên chí
   Hàm/alias tự đặt thì guard không biết.
 - **Tool PowerShell và tool MCP** (ADR-0184): hook guard khớp `Bash|PowerShell` và `mcp__.*`. Lời gọi MCP có hình dạng chạy
   lệnh, ghi, chuyển hay xoá tệp được đọc thành lệnh Bash hoặc lần sửa tệp tương đương rồi chịu đúng luật đó, gồm cổng commit;
-  tool chỉ đọc thoát trước khi khởi động Python. **Giới hạn:** server tự đặt tên khoá, nên vẫn lọt tool có tên và tham số lạ,
+  tool chỉ đọc thoát trước khi khởi động Python. Không khai shell mà lệnh có dấu hiệu PowerShell hoặc cmd thì xét cả hai cách
+  đọc. Lệnh PowerShell chỉ đọc biến, so sánh hoặc gán giá trị rồi in ra thì qua; biến dùng làm lệnh hay đường dẫn thì chặn.
+  Còn chặn oan: `Copy-Item`, `Move-Item`, `New-Item`, `Set-Content`, `Out-File`, `Compress-Archive`, `Start-Process`, `Stop-Process`,
+  `Invoke-WebRequest`, `Invoke-RestMethod`, gán `$env:PATH`, gán từ `(…)` hay chuỗi có biến: dùng tool Write, Edit hoặc Bash.
+  **Giới hạn:** server tự đặt tên khoá, nên vẫn lọt tool có tên và tham số lạ,
   tool gửi phím vào shell đang mở (`input`), chạy mã không phải shell (`code`, `function`) hay sửa theo ký hiệu (`body`). Tool từ xa
   có tham số `command` bị xét như lệnh cục bộ. Trên Windows, luật quyền `PowerShell(...)` bật lại tool PowerShell đang tắt vì
-  luật `Bash(...)`: chỉ thêm khi matcher đã phủ PowerShell. Hook cần Git Bash. Nguồn:
+  luật `Bash(...)`: chỉ thêm khi matcher đã phủ PowerShell. Hook cần Git Bash: thiếu nó thì mọi lệnh PowerShell và mọi tool MCP bị chặn. Nguồn:
   <https://code.claude.com/docs/en/hooks>, <https://code.claude.com/docs/en/tools-reference>, đọc 2026-12-23.
 - **Hàng rào qua lịch sử git** (AUD-SEC-988): không bị chặn như ghi hàng rào — (a) lệnh dời HEAD cả cây (`checkout
   <rev>`, `switch`, `reset [--hard|--soft] <rev>`, `symbolic-ref HEAD`, `pull`, `merge`) rồi khôi phục từ HEAD mới,

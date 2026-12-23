@@ -9975,18 +9975,7 @@ def _current_branch(cwd: Optional[str]) -> str:
 PUSH_ALL_WHY = (
     "push --all/--tags đẩy mọi nhánh/tag (gồm nhánh chính, tag phát hành; refspec glob/`:`/cấu hình push) — người duyệt"
 )
-GIT_CONFIG_READ = {
-    "--get",
-    "--get-all",
-    "--get-regexp",
-    "--list",
-    "-l",
-    "get",
-    "list",
-    "--unset",
-    "--unset-all",
-    "unset",
-}
+GIT_CONFIG_READ = set("--get --get-all --get-regexp --list -l get list --unset --unset-all unset".split())
 
 
 def _git_config(args: List[str]) -> Tuple[str, str]:
@@ -13580,8 +13569,13 @@ MCP_MAIN_BRANCHES = frozenset({"main", "master", "refs/heads/main", "refs/heads/
 def _mcp_main_write_why(tool_name: str, tool_input: Dict[str, object]) -> str:
     """Tool MCP ghi file thành commit (`create_or_update_file`, `push_files`, `delete_file`) lên nhánh chính hay không nêu
     nhánh (= nhánh mặc định) → như `git push origin main` (ADR-0074, phản biện 2026-11-08: ruleset là lớp phía máy chủ,
-    guard là lớp chặn nhầm khi ruleset bị dời)."""
-    branch = tool_input.get("branch")
+    guard là lớp chặn nhầm khi ruleset bị dời). `delete_file` của server tệp là xoá tệp cục bộ: `mcp_local.py` xét."""
+    branch, forge = (
+        tool_input.get("branch"),
+        {"owner", "repo", "branch", "project_id", "message", "sha"} & {*tool_input},
+    )
+    if not forge and tool_name.endswith("__delete_file") and "git" not in tool_name.lower():
+        return ""
     if MCP_COMMIT_RE.fullmatch(tool_name) and (not isinstance(branch, str) or branch.strip() in MCP_MAIN_BRANCHES):
         return f"Lệnh bị khung chặn (push thẳng nhánh chính qua MCP — khung yêu cầu đi qua PR): {tool_name}"
     return ""
@@ -25207,11 +25201,24 @@ def _pwsh_as_lines(cmd: str) -> str:
     return "\n".join(dict.fromkeys(lines))
 
 
+def _pwsh_plain(cmd: str) -> str:
+    """Bỏ biểu thức chỉ đọc và phép gán đơn giản (`pwsh_plain.py`, ADR-0184); tệp vắng hay lỗi → nguyên văn (chặt hơn)."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pwsh_plain.py")
+    space: Dict[str, Any] = {"__name__": "pwsh_plain"}
+    try:
+        with open(path, "rb") as f:
+            exec(compile(f.read(), path, "exec", dont_inherit=True), space)
+        return str(space["plain"](cmd))
+    except Exception:
+        return cmd
+
+
 def powershell_decision(cmd: str, root: str, cwd: Optional[str]) -> Dict[str, object]:
     """AUD-HAR-596: lệnh của tool PowerShell đọc ba cách — nguyên văn như bash, chữ viết lại cho bash (đường dẫn `\\`,
     chuyển hướng), và các câu PowerShell dịch từng câu; cách chặt nhất thắng, cờ commit/push gộp."""
     due = DEADLINE.set(min(DEADLINE.get(), time.monotonic() + DECISION_SECONDS))  # một hạn giờ cho cả ba lần đọc
     try:
+        cmd = _pwsh_plain(cmd) if "$" in cmd else cmd
         out = bash_decision(cmd, root, cwd)
         for rewrite in (_pwsh_as_bash, _pwsh_as_lines):
             alt = rewrite(cmd) if out["decision"] != "deny" else ""
@@ -25258,18 +25265,9 @@ GH_API_HOSTS = frozenset({"api.github.com", "uploads.github.com"})
 GHES_API_RE = re.compile(r"api/(?:v3(?:/|$)|graphql/?$)", re.I)
 CURL_BODY_FLAGS: Tuple[str, ...] = ("-d", "--data", "--data-binary", "--data-raw", "--data-ascii", "--data-urlencode")
 CURL_BODY_FLAGS += ("--json", "-F", "--form", "--form-string")
-HTTPIE_VALUE_FLAGS: Tuple[str, ...] = ("-a", "--auth", "-A", "--auth-type", "-o", "--output", "--session")
-HTTPIE_VALUE_FLAGS += (
-    "--session-read-only",
-    "-p",
-    "--print",
-    "--timeout",
-    "--proxy",
-    "--cert",
-    "--cert-key",
-    "--verify",
-    "-s",
-    "--style",
+HTTPIE_VALUE_FLAGS: Tuple[str, ...] = tuple(
+    """-a --auth -A --auth-type -o --output --session --session-read-only -p --print --timeout --proxy
+    --cert --cert-key --verify -s --style""".split()
 )
 HTTPIE_ITEM_RE = re.compile(r"([^:=@]*)(:=@|=@|:=|==|=|@|:)(.*)", re.S)
 HTTP_METHOD_RE = re.compile(r"[A-Za-z]+")
