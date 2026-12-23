@@ -5,6 +5,7 @@ chứng cứ cũ (subject lệch), chứng cứ review dùng làm kiểm máy (v
 
 from __future__ import annotations
 
+import ast
 import contextlib
 import copy
 import io
@@ -21,6 +22,9 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "tests"))
+
+from test_blueprint_evidence import MUTATIONS, commands
 
 from xt_eng import requirement_map as rm
 
@@ -681,16 +685,49 @@ def spec_requirements() -> dict[str, str]:
     return {rid: kind.strip() for rid, kind in rows}
 
 
+def cases_named_by(command: str) -> set[str]:
+    """Mọi ca `module.Lớp.ca` mà một lệnh `python3 -m unittest` chạy, kể cả khi lệnh chỉ nêu lớp."""
+    found = set()
+    for word in re.findall(r"\btests\.test_\w+\.\w+(?:\.\w+)?", command):
+        module, _, rest = word.partition(".")[2].partition(".")
+        tree = ast.parse((ROOT / "tests" / f"{module}.py").read_text(encoding="utf-8"))
+        name, _, method = rest.partition(".")
+        owner = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == name)
+        methods = [f.name for f in owner.body if isinstance(f, ast.FunctionDef) and f.name.startswith("test")]
+        found |= {f"tests.{module}.{name}.{m}" for m in methods if method in ("", m)}
+    return found
+
+
 class RepoMapTest(unittest.TestCase):
-    """Bản đồ thật `docs/ops/requirement-map.json`: không treo, không trùng, đúng loại bằng chứng, khớp SPEC §4."""
+    """Bản đồ thật `docs/ops/requirement-map.json`: không treo, không trùng, đúng loại bằng chứng. Hai nhóm mục: nhóm của
+    SPEC §4 (khớp bảng của nó) và 12 MUST của T-5818 (khớp lệnh kiểm trong BLUEPRINT.md, R-34)."""
 
     @classmethod
     def setUpClass(cls) -> None:
         cls.doc = json.loads((ROOT / "docs" / "ops" / "requirement-map.json").read_text(encoding="utf-8"))
         cls.reqs = rm.parse_map(cls.doc)
+        cls.blueprint = {req.id: req for req in cls.reqs if req.id in MUTATIONS}
 
-    def test_between_ten_and_twenty_requirements(self) -> None:
-        self.assertTrue(10 <= len(self.reqs) <= 20, len(self.reqs))
+    def test_between_ten_and_twenty_spec_requirements(self) -> None:
+        self.assertTrue(10 <= len(self.reqs) - len(self.blueprint) <= 20, len(self.reqs))
+
+    def test_measured_blueprint_musts_are_mapped_to_the_cases_of_their_check(self) -> None:
+        self.assertEqual(sorted(self.blueprint), sorted(MUTATIONS))
+        checks = commands()
+        for name, req in self.blueprint.items():
+            with self.subTest(name):
+                self.assertEqual(req.kind, "máy")
+                mapped = {c.id for c in req.checks}
+                named = cases_named_by(checks[name])
+                self.assertEqual(named or mapped, mapped, "bản đồ lệch lệnh kiểm trong BLUEPRINT.md")
+
+    def test_cases_of_a_command(self) -> None:
+        whole = cases_named_by("python3 -m unittest -q tests.test_blueprint_evidence.StrictTypecheckTest")
+        self.assertIn("tests.test_blueprint_evidence.StrictTypecheckTest.test_nothing_relaxes_strict", whole)
+        self.assertGreater(len(whole), 1)
+        one = "tests.test_xt.CliContractTest.test_version_from_version_file"
+        self.assertEqual(cases_named_by(f"true && python3 -m unittest {one}"), {one})
+        self.assertEqual(cases_named_by("test -s LICENSE"), set())
 
     def test_structure_has_no_problems(self) -> None:
         defined = rm.defined_ids(ROOT / "framework")
@@ -700,6 +737,8 @@ class RepoMapTest(unittest.TestCase):
         spec = spec_requirements()
         self.assertGreaterEqual(len(spec), 10)
         for req in self.reqs:
+            if req.id in self.blueprint and req.id not in spec:
+                continue
             with self.subTest(req.id):
                 self.assertEqual(spec.get(req.id), req.kind)
 

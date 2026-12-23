@@ -135,8 +135,7 @@ def fts5_scores(corpus: Corpus, query: Sequence[str]) -> dict[int, float] | None
         rows = ((i, *(_field_text(r, f) for f in ix.FIELDS)) for i, r in enumerate(corpus.recs))
         con.executemany("insert into d(rowid, symbol, path, body) values (?, ?, ?, ?)", rows)
         match = " OR ".join(f'"{t}"' for t in query)
-        weights = ", ".join(str(w) for w in WEIGHTS)
-        got = con.execute(f"select rowid, bm25(d, {weights}) from d where d match ?", (match,)).fetchall()
+        got = con.execute("select rowid, bm25(d, ?, ?, ?) from d where d match ?", (*WEIGHTS, match)).fetchall()
     except sqlite3.Error:
         return None
     finally:

@@ -93,7 +93,7 @@ CHECKS: Final[tuple[Check, ...]] = (
         "bản đồ requirement: cấu trúc, ID treo/trùng, ca kiểm còn tồn tại (T-5421)",
         (("{py}", RM, "check"),),
         always=True,
-        cost_s=1.8,
+        cost_s=3.0,
         timeout_s=60,
     ),
     Check(
@@ -105,7 +105,7 @@ CHECKS: Final[tuple[Check, ...]] = (
         ),
         triggers=("framework/*", RM, "tests/test_requirement_map.py"),
         from_map=True,
-        cost_s=13.4,
+        cost_s=45.4,
         timeout_s=360,
     ),
 )

@@ -1,0 +1,821 @@
+"""T-5819 (R-30…R-34): mọi MUST đang đánh đạt trong BLUEPRINT.md có một cách phá làm đỏ đúng lệnh kiểm của nó.
+
+`tests/test_blueprint_evidence.py` giữ 12 mục của T-5818; tệp này giữ phần còn lại. `BreakTest` làm hỏng mệnh đề của từng mục
+trên bản chép tạm rồi chạy lại đúng lệnh ghi trong BLUEPRINT.md; `PartTest` giữ các phần của mệnh đề mà lệnh cũ bỏ sót. Các lớp
+còn lại là test mà lệnh kiểm gọi khi chưa có test nào khác đo phần đó."""
+
+from __future__ import annotations
+
+import ast
+import io
+import json
+import os
+import re
+import sys
+import tempfile
+import unittest
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import redirect_stderr, redirect_stdout
+from datetime import date, timedelta
+from pathlib import Path
+from typing import NamedTuple
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "tests"))
+import xt
+from git_fixture import fixture_git
+from test_blueprint_evidence import (
+    CI_FILE,
+    DEP_AUDIT,
+    DEPS,
+    MUTATIONS,
+    Mutation,
+    assert_blocks_merge,
+    assert_no_default_shell,
+    assert_quality_follows,
+    assert_ruleset_blocks,
+    bare,
+    called,
+    calls,
+    commands,
+    copy_tree,
+    mutate,
+    run_check,
+    run_line,
+    sub,
+    swap,
+    tracked,
+    yaml_keys,
+)
+from test_ci import CI, DRAFT_SKIP, RULESET, WORKFLOWS, ci_jobs, ci_steps, job_key, status_rule, strip_comment
+
+RULES, SERVER, XT, SLOTS = (
+    ".github/rulesets/main.json",
+    "scripts/xt_app/server.py",
+    "scripts/xt.py",
+    "scripts/xt_slots.py",
+)
+SECRETS, LINKS, PACKS = ".github/workflows/secret-scan.yml", ".github/workflows/links.yml", "framework/templates/packs"
+README_STEP = '      - name: Chạy ĐÚNG khối lệnh "Dùng cho một dự án" trong README (cài thử vào dự án rỗng)\n'
+Change = Callable[[str], str]
+
+
+class Break(NamedTuple):
+    change: Mutation
+    git: tuple[tuple[str, ...], ...] = ()  # lệnh git chạy trên bản chép sau khi đổi tệp
+
+
+def tail(text: str) -> Change:
+    return lambda old: old + text
+
+
+def drop(old: str) -> Change:
+    return swap(old, "")
+
+
+def rule(kind: str) -> Change:
+    return swap(f'{{ "type": "{kind}" }},\n', "")
+
+
+SILENT = r"\A\s*\Z"  # lệnh kiểm chỉ gồm `grep -q` và `test` nên đỏ mà không in gì
+
+
+def broken(path: str, change: Change, why: str = SILENT, *git: tuple[str, ...]) -> Break:
+    return Break(Mutation(path, change, why), git)
+
+
+TRACEBACK = 'if os.environ.get("XT_DEBUG"):  # XT_DEBUG=1 để xem traceback'
+BREAKS: dict[str, Break] = {
+    "BASE-CFG-001": broken(SLOTS, tail('DB = "postgres://kho.noibo:5432/x"\n'), "kho.noibo"),
+    "BASE-CFG-002": broken(
+        XT,
+        swap('not args.framework.is_dir():\n        print(f"✗ Không', 'False:\n        print(f"✗ Không'),
+        "missing_fram",
+    ),
+    "BASE-CFG-003": broken("README.md", lambda text: text.replace("XT_SLOTS", "XT_KHAC"), "XT_SLOTS"),
+    "BASE-CFG-006": broken(SLOTS, tail('P.add_argument("--api-token")\n'), "api-token"),
+    "BASE-CFG-007": broken(SERVER, swap('(("127.0.0.1", port)', '(("0.0.0.0", port)'), "test_bind_loopback"),
+    "BASE-DATA-001": broken("NOTICE", lambda text: "\ufeff" + text),
+    "BASE-DATA-002": broken(XT, swap('normalize("NFC", " ".join(text.split()))', 'normalize("NFD", text)'), "nfc_at"),
+    "BASE-DATA-003": broken(XT, swap("if args.hours is not None:", "if args.hours:"), "hours"),
+    "BASE-DATA-006": broken(SLOTS, tail("T = datetime.now()\n"), r"datetime\.now"),
+    "BASE-DATA-008": broken(
+        XT, swap("reviews[-1].get(k) == entry.get(k) for k in same", "0 for k in same"), "rerun_is_idem"
+    ),
+    "BASE-DEP-001": broken(
+        "requirements-audit.txt", lambda text: re.sub(r" \\\n    --hash=\S+", "", text), "requirements-audit"
+    ),
+    "BASE-DEP-002": broken(CI_FILE, drop(" --require-hashes"), "pip install --quiet"),
+    "BASE-DEP-003": broken(".python-version", lambda _: "3.12.9\n", r"3\.12"),
+    "BASE-DEP-005": broken("license-allow.json", swap('"MIT",', '"0BSD",'), "MIT"),
+    "BASE-DEP-007": broken(".github/dependabot.yml", swap("ecosystem: pip", "ecosystem: gomod"), "'pip'"),
+    "BASE-DOC-001": broken("README.md", swap("\n## Đóng góp\n", "\n## Khác\n")),
+    "BASE-DOC-005": broken(
+        CI_FILE, swap("/^## Dùng cho một dự án/", "/^## Khác/"), "không có bước chạy khối lệnh README"
+    ),
+    "BASE-DOC-006": broken("SECURITY.md", tail("\n[x](docs/khong-co.md)\n"), "khong-co"),
+    "BASE-DOC-007": broken("README.md", swap("loop init/status/next/", "loop init/status/"), "loop next"),
+    "BASE-ERR-001": broken(SLOTS, tail("try:\n    main([])\nexcept Exception:\n    pass\n"), "S110"),
+    "BASE-ERR-002": broken(
+        XT,
+        swap("except (OSError, UnicodeDecodeError) as exc:  # file", "except KeyError as exc:  # file"),
+        "missing_blue",
+    ),
+    "BASE-ERR-003": broken(XT, swap(TRACEBACK, "if True:"), "Traceback"),
+    "BASE-ERR-008": broken(XT, swap('" ".join(text.split())', "text"), "single_line"),
+    "BASE-ERR-009": broken(
+        XT,
+        swap(
+            'print("".join(traceback.format_exception(exc)',
+            'print("".join(traceback.format_exception(exc, chain=False)',
+        ),
+        "stacktrace_and_cause",
+    ),
+    "BASE-ERR-010": broken(XT, swap(' or out.get("failed")', ""), "raising_rules"),
+    "BASE-GATE-001": broken("xt.yaml", sub("^build: .*$", 'build: ""'), "build"),
+    "BASE-GATE-002": broken("xt.yaml", swap("ruff format --check", "ruff format")),
+    "BASE-GATE-003": broken(SLOTS, tail("import decimal\n"), "F401"),
+    "BASE-GATE-006": broken(CI_FILE, sub(r"^(    needs: \[.*)lint, ", r"\1"), "lint"),
+    "BASE-GATE-007": broken(RULES, swap('checks_policy": true', 'checks_policy": false'), "strict"),
+    "BASE-GATE-008": broken(CI_FILE, swap("run: scripts/dev-task.sh build", "run: 'true'"), "build"),
+    "BASE-REPO-001": broken(".git/config", swap('[remote "origin"]', '[remote "khac"]'), "origin"),
+    "BASE-REPO-002": broken("node_modules/a.js", lambda _: "1\n", "node_modules", ("add", "-f", "node_modules/a.js")),
+    "BASE-REPO-003": broken(".gitattributes", drop("*.sh text eol=lf\n")),
+    "BASE-REPO-004": broken("LICENSE", swap("MIT License", "Giấy phép")),
+    "BASE-REPO-005": broken(
+        "NOTICE",
+        tail("x\n"),
+        "sua linh tinh",
+        ("commit", "-qam", "sua linh tinh"),
+        ("update-ref", "refs/remotes/origin/main", "HEAD"),
+    ),
+    "BASE-REPO-006": broken("VERSION", lambda _: "99.9\n"),
+    "BASE-REPO-007": broken("CHANGELOG.md", drop("## [Unreleased]\n"), "Unreleased"),
+    "BASE-REPO-008": broken(RULES, rule("deletion"), "deletion"),
+    "BASE-REPO-013": broken(RULES, rule("non_fast_forward"), "non_fast_forward"),
+    "BASE-SEC-001": broken(XT, swap("if not TASK_ID_RE.fullmatch(value):", "if not value:"), "path_like"),
+    "BASE-SEC-002": broken("docs/khoa.md", lambda _: "AKIA" + "Q7" * 8, "khoa.md", ("add", "docs/khoa.md")),
+    "BASE-SEC-004": broken(SLOTS, tail("ssl._create_unverified_" + "context()\n"), "_create_unverified"),
+    "BASE-SEC-005": broken(SLOTS, tail('password = "' + "matkhau" + '"\n'), "matkhau"),
+    "BASE-SEC-006": broken(f"{PACKS}/web-api-ts/managed/ops/dev/Dockerfile", sub(r"^USER node\n", ""), "USER"),
+    "BASE-SEC-007": broken(SLOTS, tail("import subprocess\nsubprocess.run(ENV, shell=True)\n"), "S602"),
+    "BASE-SEC-009": broken("SECURITY.md", swap("Report a vulnerability", "issue")),
+    "BASE-SEC-010": broken(SERVER, swap('(("127.0.0.1", port)', '(("0.0.0.0", port)'), "test_bind_loopback"),
+    "PRF-CLI-001": broken(
+        XT, swap('print(f"✗ {why}", file=sys.stderr)\n        return 2', "return 0"), "missing_blueprint"
+    ),
+    "PRF-CLI-003": broken(
+        "scripts/xt_blueprint_status.py",
+        swap("    if args.json:  #", '    if args.json and print("x") is None:  #'),
+        "json",
+    ),
+    "PRF-CLI-004": broken(SLOTS, tail('print("\\x1b[31m")\n'), "x1b"),
+    "PRF-CLI-006": broken(
+        XT, swap("def _task_id(value: str) -> str:\n", "def _task_id(value: str) -> str:\n    input()\n"), "xt.py"
+    ),
+    "PRF-CLI-010": broken(SLOTS, tail("import keyring\n"), "keyring"),
+}
+
+
+class Part(NamedTuple):
+    item: str
+    test: str  # test trong lệnh kiểm của mục phải đỏ; rỗng: chạy cả lệnh
+    change: Mutation
+
+
+def own(item: str, test: str, path: str, change: Change, why: str) -> Part:
+    return Part(item, f"tests.test_blueprint_must.{test}", Mutation(path, change, why))
+
+
+def other(item: str, test: str, path: str, change: Change, why: str) -> Part:
+    return Part(item, f"tests.{test}", Mutation(path, change, why))
+
+
+NEW_MANIFEST = '{"name": "x", "dependencies": {"leftpad": "1.0.0"}}\n'
+PARTS: dict[str, Part] = {
+    "chính sách guard gõ sai được bỏ qua im lặng": other(
+        "BASE-CFG-002",
+        "test_hook_failure_modes.PolicyVariableTest.test_guard_check_reads_the_same_way",
+        "scripts/xt_adapter.py",
+        swap('not in ("", *values)', 'in ("a", *values)'),
+        "reads_the_same_way",
+    ),
+    "biến đọc qua hằng không có trong README": own(
+        "BASE-CFG-003",
+        "EnvironmentTest",
+        "scripts/xt_history.py",
+        tail('MOI = "XT_BIEN_MOI"\n'),
+        "XT_BIEN_MOI",
+    ),
+    "khoá riêng không còn bị bỏ qua": Part("BASE-CFG-003", "", Mutation(".gitignore", drop("*.pem\n"), "OK")),
+    "XT_DEBUG bật sẵn": other(
+        "BASE-CFG-007",
+        "test_xt_cli.VersionAndMainTest.test_oserror_is_one_line_unless_debug",
+        XT,
+        swap(TRACEBACK, 'if os.environ.get("XT_DEBUG", "1"):'),
+        "one_line_unless_debug",
+    ),
+    "dashboard mở CORS": own(
+        "BASE-CFG-007",
+        "DashboardDefaultsTest",
+        SERVER,
+        swap('("X-Content-Type-Options", "nosniff"),', '("Access-Control-Allow-Origin", "*"),'),
+        "access-control",
+    ),
+    "dashboard trả JSON không khai charset": own(
+        "BASE-DATA-001", "DashboardDefaultsTest", SERVER, swap("json; charset=utf-8", "json"), "charset"
+    ),
+    "tên model trong sổ review không chuẩn hoá": other(
+        "BASE-DATA-002",
+        "test_merge.PrNextCliTest.test_reviewed_models_are_stored_in_nfc",
+        XT,
+        swap('{k: unicodedata.normalize("NFC", v) for k, v in models if v}', "{k: v for k, v in models if v}"),
+        "stored_in_nfc",
+    ),
+    "tuỳ chọn số lấy mặc định bằng or": own(
+        "BASE-DATA-003",
+        "ZeroIsAValueTest",
+        XT,
+        swap(
+            "def _loop_defer(args: argparse.Namespace, base: Path) -> int:\n",
+            "def _loop_defer(args: argparse.Namespace, base: Path) -> int:\n    n = args.max_iterations or 100\n",
+        ),
+        "max_iterations",
+    ),
+    "tệp khoá thiếu mã băm ở một gói": own(
+        "BASE-DEP-001", "LockfileTest", "requirements-dev.txt", tail("goi-moi==1.0.0\n"), "goi-moi"
+    ),
+    "gói npm không có tệp khoá": own(
+        "BASE-DEP-001", "LockfileTest", "app/package.json", lambda _: NEW_MANIFEST, "app/package.json"
+    ),
+    "pnpm được phép sửa tệp khoá": own(
+        "BASE-DEP-002",
+        "FrozenInstallTest",
+        ".github/workflows/pack-web-api.yml",
+        swap("pnpm install --frozen-lockfile", "pnpm install"),
+        "pnpm install",
+    ),
+    "npm install thay npm ci": own(
+        "BASE-DEP-002",
+        "FrozenInstallTest",
+        ".github/workflows/pack-web-api.yml",
+        swap("npm ci --prefix", "npm install --prefix"),
+        "npm install",
+    ),
+    "pip ở dòng nối không đòi mã băm": own(
+        "BASE-DEP-002",
+        "FrozenInstallTest",
+        "scripts/dev-task.sh",
+        tail("python3 -m pip install \\\n  leftpad\n"),
+        "leftpad",
+    ),
+    "CI chạy Node hết hỗ trợ": own(
+        "BASE-DEP-003", "RuntimeSupportTest", DEP_AUDIT, swap("node-version: 24", "node-version: 18"), "nodejs 18"
+    ),
+    "sàn Python hạ xuống nhánh không có trong bảng": own(
+        "BASE-DEP-003", "RuntimeSupportTest", XT, swap("MIN_PYTHON = (3, 13)", "MIN_PYTHON = (3, 9)"), r"python 3\.9"
+    ),
+    "gói quét lỗ hổng có license ngoài danh sách": other(
+        "BASE-DEP-005",
+        "test_blueprint_evidence.NewDependencyTest.test_every_pinned_package_has_an_accepted_license",
+        DEPS,
+        lambda text: (
+            text.partition("## `requirements-audit.txt`")[0]
+            + "## `requirements-audit.txt`"
+            + text.partition("## `requirements-audit.txt`")[2].replace("| MIT |", "| AGPL-3.0-only |", 1)
+        ),
+        "license-allow",
+    ),
+    "tệp khoá pnpm không được cập nhật": own(
+        "BASE-DEP-007",
+        "DependabotTest",
+        ".github/dependabot.yml",
+        swap("directory: /framework/templates/packs/site-cms-ts/starter", "directory: /x"),
+        "site-cms-ts",
+    ),
+    "dependabot không gom nhóm": own(
+        "BASE-DEP-007", "DependabotTest", ".github/dependabot.yml", swap("    groups:\n", "    nhom:\n"), "groups"
+    ),
+    "bước chạy README có if": own(
+        "BASE-DOC-005",
+        "CiJobTest.test_readme_commands_run_in_a_blocking_job",
+        CI_FILE,
+        swap(README_STEP, f"{README_STEP}        if: false\n"),
+        "'if'",
+    ),
+    "bước chạy README nuốt lỗi": own(
+        "BASE-DOC-005",
+        "CiJobTest.test_readme_commands_run_in_a_blocking_job",
+        CI_FILE,
+        swap('bash -euo pipefail "$RUNNER_TEMP/readme.sh"', 'bash "$RUNNER_TEMP/readme.sh" || true'),
+        "readme.sh",
+    ),
+    "không còn lịch kiểm liên kết ngoài": own(
+        "BASE-DOC-006", "ExternalLinksTest", LINKS, sub(r"^  schedule:\n.*\n", ""), "schedule"
+    ),
+    "README nêu cờ không có thật": own(
+        "BASE-DOC-007",
+        "ReadmeFlagsTest",
+        "README.md",
+        swap("blueprint-status FILE --strict", "blueprint-status FILE --chat"),
+        "--chat",
+    ),
+    "except trần": Part(
+        "BASE-ERR-001", "", Mutation(SLOTS, tail("try:\n    main([])\nexcept:\n    print(1)\n"), "E722")
+    ),
+    "dashboard để lộ lỗi trong phản hồi": other(
+        "BASE-ERR-003",
+        "test_app_server.RouteTest.test_handler_exception_is_500",
+        SERVER,
+        swap('_err("lỗi máy chủ")', "_err(traceback.format_exc())"),
+        "exception_is_500",
+    ),
+    "dashboard chết khi route ném lỗi": other(
+        "BASE-ERR-002",
+        "test_app_server.RouteTest.test_handler_exception_is_500",
+        SERVER,
+        swap("        except Exception:\n            traceback", "        except KeyError:\n            traceback"),
+        "exception_is_500",
+    ),
+    "phản hồi khung ghi nhiều dòng": other(
+        "BASE-ERR-008",
+        "test_xt_cli.FeedbackTest.test_add_writes_redacted_single_line_entry_with_framework_version",
+        XT,
+        swap('redact_feedback(_one_line(e.get(k, "")))', 'redact_feedback(e.get(k, ""))'),
+        "single_line_entry",
+    ),
+    "log dashboard giữ ký tự điều khiển": other(
+        "BASE-ERR-008",
+        "test_app_server.LogTest.test_log_has_no_token_query_or_control_chars",
+        SERVER,
+        swap('"?"', "ch"),
+        "control_chars",
+    ),
+    "dashboard bỏ stacktrace": other(
+        "BASE-ERR-009",
+        "test_app_server.RouteTest.test_handler_exception_is_500",
+        SERVER,
+        swap("traceback.print_exc(file=sys.stderr)", "pass"),
+        "exception_is_500",
+    ),
+    "dashboard không đòi token": other(
+        "BASE-ERR-010",
+        "test_app_server.BindAndTokenTest.test_token_required_on_api",
+        SERVER,
+        swap("err = self._check_token()", "err = None"),
+        "token_required",
+    ),
+    "thiếu cả hàng rào thì vẫn cho qua": other(
+        "BASE-ERR-010",
+        "test_hook_failure_modes.SiblingModuleTest.test_fence_missing_blocks_everything",
+        ".claude/hooks/pre-bash-guard.sh",
+        lambda text: re.sub(r"\bexit 2\b", "exit 0", text),
+        "fence_missing",
+    ),
+    "lint không kiểm gì": own("BASE-GATE-001", "CiJobTest", "xt.yaml", sub("^lint: .*$", "lint: 'true'"), "lint"),
+    "một lệnh khai hai lần": own("BASE-GATE-001", "CiJobTest", "xt.yaml", tail("build: python3 -V\n"), "build"),
+    "noqa không có lý do": Part("BASE-GATE-003", "", Mutation(SLOTS, tail("import re  # " + "noqa\n"), "noqa")),
+    "bước lint có if": own(
+        "BASE-GATE-006",
+        "CiJobTest",
+        CI_FILE,
+        swap("        run: scripts/dev-task.sh lint\n", "        if: false\n        run: scripts/dev-task.sh lint\n"),
+        "'if'",
+    ),
+    "ruleset bị tắt": own("BASE-GATE-007", "RulesetTest", RULES, swap('"active"', '"disabled"'), "active"),
+    "build đỏ mà job vẫn xanh": own(
+        "BASE-GATE-008",
+        "CiJobTest",
+        CI_FILE,
+        swap("        run: scripts/dev-task.sh build\n", "        run: scripts/dev-task.sh build || true\n"),
+        "build",
+    ),
+    "có người được đi vòng ruleset": own(
+        "BASE-REPO-008",
+        "RulesetTest",
+        RULES,
+        swap('"bypass_actors": []', '"bypass_actors": [{"actor_id": 5}]'),
+        "actor_id",
+    ),
+    "nhánh chính nằm trong phần loại trừ": own(
+        "BASE-REPO-008", "RulesetTest", RULES, swap('"exclude": []', '"exclude": ["refs/heads/main"]'), "exclude"
+    ),
+    "agent được force-push": other(
+        "BASE-REPO-013",
+        "test_hooks.PreBashGuardTest.test_deny_destructive",
+        ".claude/hooks/guard.py",
+        swap(
+            "def bash_decision(", 'def bash_decision(*a, **k):\n    return {"decision": "", "reason": ""}\n\n\ndef _cu('
+        ),
+        "deny_destructive",
+    ),
+    "dashboard nhận thân không phải object": other(
+        "BASE-SEC-001",
+        "test_app_server.PostTest",
+        SERVER,
+        swap("if not isinstance(body, dict):", "if body is None:"),
+        "json_object",
+    ),
+    "bí mật trong lịch sử không được quét": own(
+        "BASE-SEC-002", "SecretScanTest", SECRETS, swap("fetch-depth: 0", "fetch-depth: 1"), "fetch-depth"
+    ),
+    "quét bí mật không chặn merge": own(
+        "BASE-SEC-002", "SecretScanTest", RULES, drop('          { "context": "gitleaks" },\n'), "gitleaks"
+    ),
+    "quét bí mật nuốt mã thoát": own(
+        "BASE-SEC-002",
+        "SecretScanTest",
+        SECRETS,
+        swap('/results.sarif" .\n', '/results.sarif" . || true\n'),
+        "results.sarif",
+    ),
+    "đường dẫn chèn được lệnh shell": other(
+        "BASE-SEC-007",
+        "test_hooks.DevTaskTest.test_format_file_path_is_not_executed",
+        "scripts/dev-task.sh",
+        swap('${tmpl//\\{\\}/\\"\\$1\\"}"; return', '${tmpl//\\{\\}/$p}"; return'),
+        "not_executed",
+    ),
+    "SQL nối chuỗi": Part(
+        "BASE-SEC-007", "", Mutation(SLOTS, tail("Q = \"SELECT * FROM t WHERE a = '%s'\" % ENV\n"), "S608")
+    ),
+    "vi phạm mà thoát 0": other(
+        "PRF-CLI-001",
+        "test_xt_cli.FrameworkCommandsTest.test_validate_reports_errors_and_exit_1",
+        XT,
+        swap('print(f"\\n{len(errors)} lỗi.")\n        return 1', 'print(f"\\n{len(errors)} lỗi.")\n        return 0'),
+        "exit_1",
+    ),
+    "guard cấm mà thoát 0": other(
+        "PRF-CLI-001",
+        "test_xt_core.GuardChokePointTest.test_guard_check_command",
+        XT,
+        swap("    if bad:\n        return 126\n", "    if bad:\n        return 0\n"),
+        "guard_check_command",
+    ),
+    "lỗi in ra stdout": own(
+        "PRF-CLI-003",
+        "JsonOutputTest",
+        XT,
+        swap('print(f"✗ {why}", file=sys.stderr)', 'print(f"✗ {why}")'),
+        "JsonOutputTest",
+    ),
+    "lệnh hỏi lại bằng getpass": own(
+        "PRF-CLI-006", "NoPromptTest", SLOTS, tail("import getpass\ngetpass.getpass()\n"), "xt_slots"
+    ),
+}
+
+
+def prepare(base: Path) -> None:
+    """Bản chép có remote, thẻ phiên bản và `origin/main` như một bản clone thật."""
+    base.mkdir()
+    copy_tree(base)
+    version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    fixture_git(base, "remote", "add", "origin", "https://example.invalid/x.git")
+    fixture_git(base, "update-ref", "refs/remotes/origin/main", "HEAD")
+    for name in {"v3.20.0", f"v{version}"}:
+        fixture_git(base, "tag", "-a", name, "-m", name)
+
+
+class BreakTest(unittest.TestCase):
+    def test_every_done_must_has_a_break_that_turns_its_check_red(self) -> None:
+        checks = commands()
+        done = {c["id"] for c in xt.blueprint_checks(ROOT / "BLUEPRINT.md")["checks"] if c["level"] == "MUST"}
+        self.assertEqual(sorted(done - set(MUTATIONS)), sorted(BREAKS), "MUST mới đánh đạt thì thêm một cách phá ở đây")
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="xt-must-")))
+        prepare(tmp / "goc")
+
+        def after(item: str) -> tuple[int, str]:
+            tree = tmp / item
+            mutate(tmp / "goc", tree, [BREAKS[item].change])
+            for step in BREAKS[item].git:
+                fixture_git(tree, *step)
+            return run_check(tree, checks[item])
+
+        with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
+            intact = dict(zip(BREAKS, pool.map(lambda item: run_check(tmp / "goc", checks[item]), BREAKS), strict=True))
+            results = dict(zip(BREAKS, pool.map(after, BREAKS), strict=True))
+        for item, (code, out) in results.items():
+            with self.subTest(item=item):
+                self.assertEqual(intact[item][0], 0, f"bản chưa sửa phải xanh: {intact[item][1][-3000:]}")
+                self.assertNotEqual(code, 0, "mệnh đề đã sai mà lệnh kiểm vẫn xanh")
+                self.assertRegex(out, BREAKS[item].change.why)
+
+
+class PartTest(unittest.TestCase):
+    def test_every_part_of_a_must_is_measured(self) -> None:
+        checks = commands()
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="xt-must-")))
+        prepare(tmp / "goc")
+
+        def command(part: Part) -> str:
+            return f"python3 -m unittest -q {part.test}" if part.test else checks[part.item]
+
+        def after(row: tuple[int, Part]) -> tuple[int, str]:
+            tree = tmp / str(row[0])
+            mutate(tmp / "goc", tree, [row[1].change])
+            return run_check(tree, command(row[1]))
+
+        with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
+            once = sorted({command(p) for p in PARTS.values()})
+            intact = dict(zip(once, pool.map(lambda cmd: run_check(tmp / "goc", cmd), once), strict=True))
+            results = list(pool.map(after, enumerate(PARTS.values())))
+        for (name, part), (code, out) in zip(PARTS.items(), results, strict=True):
+            with self.subTest(part=name, item=part.item):
+                clean = intact[command(part)]
+                self.assertEqual(clean[0], 0, f"bản chưa sửa phải xanh: {clean[1][-3000:]}")
+                named = [word for word in checks[part.item].split() if f"{part.test}.".startswith(f"{word}.")]
+                self.assertTrue(named or not part.test, "test không nằm trong lệnh của mục")
+                self.assertNotEqual(code, 0, "mệnh đề đã sai mà lệnh kiểm vẫn xanh")
+                self.assertRegex(out, part.change.why)
+
+
+class AdrTest(unittest.TestCase):
+    def test_every_adr_passes_its_check(self) -> None:
+        """BASE-DOC-003: lệnh kiểm của mục không gọi test nào; ca này cho bản đồ yêu cầu một ca máy để gắn chứng cứ."""
+        code, out = run_check(ROOT, commands()["BASE-DOC-003"])
+        self.assertEqual(code, 0, out[-3000:])
+
+
+def sources(*suffixes: str) -> dict[str, str]:
+    """Mã công cụ và hook của khung."""
+    return {
+        rel: (ROOT / rel).read_text(encoding="utf-8")
+        for rel in tracked(ROOT)
+        if rel.startswith(("scripts/", ".claude/hooks/")) and rel.endswith(suffixes)
+    }
+
+
+class EnvironmentTest(unittest.TestCase):
+    def test_every_variable_is_named_in_the_readme(self) -> None:
+        """BASE-CFG-003: tên biến đứng nguyên trong nháy ở mã Python, hay `${XT_…}` có mặc định ở mã shell."""
+        used = {n for text in sources(".py").values() for n in re.findall(r"[\"'](XT_[A-Z_]*[A-Z])[\"']", text)}
+        used |= {n for text in sources(".sh").values() for n in re.findall(r"\$\{(XT_[A-Z_]+)[:+-]", text)}
+        self.assertGreater(len(used), 30)
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertEqual(sorted(name for name in used if not re.search(rf"\b{name}\b", readme)), [])
+
+
+class DashboardDefaultsTest(unittest.TestCase):
+    def test_no_cors_and_utf8_everywhere(self) -> None:
+        """BASE-CFG-007, BASE-DATA-001: dashboard không mở CORS, mọi kiểu chữ nó trả khai `charset=utf-8`."""
+        from xt_app import server
+
+        names = [name.lower() for name, _ in server.SECURITY_HEADERS]
+        self.assertEqual([name for name in names if name.startswith("access-control")], [])
+        self.assertNotIn("Access-Control", (ROOT / SERVER).read_text(encoding="utf-8"))
+        kinds = re.findall(
+            r'"((?:text|application)/(?:html|css|javascript|json)[^"]*)"', (ROOT / SERVER).read_text("utf-8")
+        )
+        spoken = [kind for kind in kinds if kind != "application/json"]  # chuỗi trần là kiểu mà request phải khai
+        self.assertGreaterEqual(len(spoken), 4)
+        self.assertEqual([kind for kind in spoken if not kind.endswith("; charset=utf-8")], [])
+
+
+def numeric_options() -> set[str]:
+    """Tên của mọi tuỳ chọn số của `xt.py`: 0 là giá trị hợp lệ, không phải thiếu."""
+    import argparse
+
+    found: set[str] = set()
+    queue = [xt.build_parser()]
+    for parser in queue:
+        for action in parser._actions:
+            if isinstance(action, argparse._SubParsersAction):
+                queue += list(action.choices.values())
+            elif action.option_strings and not action.choices and action.type in (int, float, xt._nonneg_int):
+                found.add(action.dest)
+    return found
+
+
+def truthy_uses(tree: ast.AST, names: set[str]) -> list[str]:
+    """Chỗ coi `args.<tên>` như đúng/sai: vế của `or`/`and`, điều kiện của `if`, đối số của `not`."""
+    found = []
+    for node in ast.walk(tree):
+        parts: list[ast.expr] = []
+        if isinstance(node, ast.BoolOp):
+            parts = node.values
+        elif isinstance(node, ast.If | ast.IfExp | ast.While):
+            parts = [node.test]
+        elif isinstance(node, ast.UnaryOp):
+            parts = [node.operand]
+        found += [f"{p.lineno}: {p.attr}" for p in parts if isinstance(p, ast.Attribute) and p.attr in names]
+    return found
+
+
+class ZeroIsAValueTest(unittest.TestCase):
+    """BASE-DATA-003: `--hours 0` khác với không khai `--hours`."""
+
+    def test_no_numeric_option_is_read_as_a_boolean(self) -> None:
+        names = numeric_options()
+        self.assertLessEqual({"hours", "max_iterations", "cost_usd"}, names)
+        self.assertEqual(truthy_uses(ast.parse((ROOT / XT).read_text(encoding="utf-8")), names), [])
+
+    def test_only_truth_tests_count(self) -> None:
+        for source, found in (
+            ("args.hours or 1", ["1: hours"]),
+            ("if args.hours:\n    pass", ["1: hours"]),
+            ("x = not args.hours", ["1: hours"]),
+            ("if args.hours is not None and args.name:\n    pass", []),
+        ):
+            with self.subTest(source=source):
+                self.assertEqual(truthy_uses(ast.parse(source), {"hours"}), found)
+
+
+LOCKS = {"package-lock.json": "npm", "pnpm-lock.yaml": "npm"}
+
+
+class LockfileTest(unittest.TestCase):
+    """BASE-DEP-001."""
+
+    def test_every_pin_has_a_hash(self) -> None:
+        files = sorted(ROOT.glob("requirements-*.txt"))
+        self.assertGreaterEqual(len(files), 3)
+        for path in files:
+            text = path.read_text(encoding="utf-8")
+            blocks = re.split(r"(?m)^(?=[A-Za-z0-9._-]+==)", text)[1:]
+            with self.subTest(lockfile=path.name):
+                self.assertTrue(blocks, path.name)
+                self.assertEqual([b.split()[0] for b in blocks if "--hash=sha256:" not in b], [], path.name)
+
+    def test_every_package_manifest_has_a_committed_lockfile(self) -> None:
+        files = tracked(ROOT)
+        manifests = [r for r in files if Path(r).name == "package.json" and not r.startswith("tests/fixtures/")]
+        self.assertGreaterEqual(len(manifests), 3)
+        locked = {str(Path(rel).parent) for rel in files if Path(rel).name in LOCKS}
+        self.assertEqual([rel for rel in manifests if str(Path(rel).parent) not in locked], [])
+
+
+INSTALL = re.compile(
+    r"\b(?:(?:pip3?|npm|pnpm|yarn|bun|poetry) (?:install|i|ci|add)|uv (?:pip install|sync))\b[^\n;&|\"']*"
+)
+FROZEN = re.compile(r"--require-hashes\b|--frozen-lockfile\b|--immutable\b|--locked\b|\bnpm ci\b")
+
+
+class FrozenInstallTest(unittest.TestCase):
+    def test_every_install_command_refuses_a_stale_lockfile(self) -> None:
+        """BASE-DEP-002: mọi lệnh cài trong workflow, `xt.yaml` và script shell của khung; dòng nối bằng `\\` đọc liền."""
+        files = [
+            rel for rel in tracked(ROOT) if re.fullmatch(r"\.github/workflows/\S+\.ya?ml|xt\.yaml|scripts/\S+\.sh", rel)
+        ]
+        found = [
+            (rel, hit[0])
+            for rel in files
+            for line in re.sub(r"\\\n\s*", " ", (ROOT / rel).read_text(encoding="utf-8")).splitlines()
+            for hit in INSTALL.finditer(strip_comment(line))
+        ]
+        self.assertGreaterEqual(len(found), 12)
+        self.assertEqual([f"{rel}: {text}" for rel, text in found if not FROZEN.search(text)], [])
+
+
+class RuntimeSupportTest(unittest.TestCase):
+    def test_every_pinned_runtime_is_a_supported_branch(self) -> None:
+        """BASE-DEP-003: so với `runtime-versions.json` ở ngày tra bảng cộng 90 ngày; lịch `source-freshness` nhắc khi bảng cũ,
+        nên CI không tự đỏ theo ngày (như `test_runtime_versions`)."""
+        rows = json.loads((ROOT / "framework/runtime-versions.json").read_text(encoding="utf-8"))["runtimes"]
+        table = {f"{r['product']} {r['branch']}": r for r in rows}
+        python = [(ROOT / ".python-version").read_text(encoding="utf-8").strip(), "{}.{}".format(*xt.MIN_PYTHON)]
+        node: list[str] = []
+        for path in sorted(WORKFLOWS.glob("*.yml")):
+            text = path.read_text(encoding="utf-8")
+            python += re.findall(r"""(?m)^\s*python-version: ["']?(\d[\d.]*)""", text)
+            node += re.findall(r"""(?m)^\s*node-version: ["']?(\d+)""", text)
+        self.assertGreaterEqual(min(len(python), len(node)), 4)
+        used = {f"python {'.'.join(v.split('.')[:2])}" for v in python} | {f"nodejs {v}" for v in node}
+        self.assertEqual(sorted(used - set(table)), [], "nhánh không có trong bảng còn được hỗ trợ")
+        for key in sorted(used):
+            with self.subTest(runtime=key):
+                limit = date.fromisoformat(table[key]["checked"]) + timedelta(days=90)
+                self.assertGreater(date.fromisoformat(table[key]["eol"]), limit)
+
+
+class DependabotTest(unittest.TestCase):
+    def test_every_ecosystem_in_the_repo_is_updated_on_a_schedule(self) -> None:
+        """BASE-DEP-007: action, mọi tệp khoá pip ở gốc và mọi thư mục có tệp khoá npm/pnpm."""
+        text = (ROOT / ".github/dependabot.yml").read_text(encoding="utf-8")
+        blocks = {}
+        for block in re.split(r"(?m)^  - package-ecosystem: ", text)[1:]:
+            where = re.search(r"(?m)^    directory: (\S+)$", block)
+            blocks[(block.split()[0], where[1] if where else "")] = block
+        need = {("github-actions", "/"), ("pip", "/")}
+        need |= {("npm", f"/{Path(rel).parent}") for rel in tracked(ROOT) if Path(rel).name in LOCKS}
+        self.assertEqual(sorted(need - set(blocks)), [])
+        for key, block in blocks.items():
+            for part in (r"interval: (?:daily|weekly)$", r"open-pull-requests-limit: [1-9]", r"groups:$"):
+                with self.subTest(entry=key, part=part):
+                    self.assertRegex(block, rf"(?m)^    +{part}")
+
+
+class CiJobTest(unittest.TestCase):
+    """BASE-GATE-001, 006, 008 và BASE-DOC-005: mỗi lệnh chuẩn khai đúng một lần, là lệnh thật, và CI chạy nó ở job chặn merge."""
+
+    def test_five_commands_are_declared_once_and_check_something(self) -> None:
+        text = (ROOT / "xt.yaml").read_text(encoding="utf-8")
+        keys = xt._xt_keys(ROOT)
+        for key in ("format", "lint", "typecheck", "test", "build"):
+            with self.subTest(key=key):
+                self.assertEqual(len(re.findall(rf"(?m)^{key}:", text)), 1, key)
+                self.assertFalse(xt.gate_noop(keys[key]), f"{key} rỗng hoặc không kiểm gì")
+
+    def test_lint_and_build_block_merge(self) -> None:
+        text = CI.read_text(encoding="utf-8")
+        for task in ("lint", "build"):
+            with self.subTest(task=task):
+                assert_blocks_merge(self, text, task, f"scripts/dev-task.sh {task}")
+
+    def test_readme_commands_run_in_a_blocking_job(self) -> None:
+        text = CI.read_text(encoding="utf-8")
+        assert_no_default_shell(self, text)
+        jobs = {name: bare(body) for name, body in ci_jobs(text).items()}
+        self.assertIn(job_key(jobs["checks"], "if"), ("", DRAFT_SKIP))
+        steps = [s for s in ci_steps(jobs["checks"]) if "/^## Dùng cho một dự án/" in s]
+        self.assertEqual(len(steps), 1, "không có bước chạy khối lệnh README")
+        self.assertEqual(yaml_keys(f"        {steps[0]}", 8), {"name", "run"})
+        self.assertRegex(steps[0], r'(?m)^ {10}bash -euo pipefail "\$RUNNER_TEMP/readme\.sh"$')
+        assert_quality_follows(self, jobs["quality"], "checks")
+        assert_ruleset_blocks(self, "quality")
+
+
+class RulesetTest(unittest.TestCase):
+    def test_main_is_protected(self) -> None:
+        """BASE-GATE-007, BASE-REPO-008, BASE-REPO-013: ruleset đang bật, không ai đi vòng, áp cho nhánh mặc định."""
+        assert_ruleset_blocks(self, "quality", "protection-guard", "gitleaks", "dep-audit")
+        ruleset = json.loads(RULESET.read_text(encoding="utf-8"))
+        self.assertEqual(ruleset["conditions"]["ref_name"]["exclude"], [], "exclude")
+        types = {r["type"] for r in ruleset["rules"]}
+        self.assertEqual({"deletion", "non_fast_forward", "pull_request", "required_status_checks"} - types, set())
+        self.assertIs(status_rule(RULESET)["strict_required_status_checks_policy"], True, "strict")
+
+
+class SecretScanTest(unittest.TestCase):
+    def test_history_is_scanned_on_every_pr_and_blocks_merge(self) -> None:
+        """BASE-SEC-002: lệnh kiểm chỉ soi cây hiện tại; phần lịch sử do job `gitleaks` quét."""
+        text = (ROOT / SECRETS).read_text(encoding="utf-8")
+        self.assertRegex(text, r"(?m)^  pull_request:\n    branches: \[main\]$")
+        assert_no_default_shell(self, text)
+        assert_ruleset_blocks(self, "gitleaks")
+        body = bare(ci_jobs(text)["gitleaks"])
+        self.assertEqual(yaml_keys(body, 4), {"name", "runs-on", "timeout-minutes", "steps"})
+        self.assertIn("          fetch-depth: 0\n", body)
+        scan = next(step for step in ci_steps(body) if '/gitleaks" git ' in step)
+        self.assertEqual(yaml_keys(f"        {scan}", 8), {"name", "run"})
+        self.assertIn("          set -euo pipefail\n", scan)
+        self.assertTrue(scan.endswith('--report-path="$RUNNER_TEMP/results.sarif" .\n'), scan[-120:])
+
+
+class ExternalLinksTest(unittest.TestCase):
+    def test_external_links_are_checked_every_week(self) -> None:
+        """BASE-DOC-006."""
+        text = (ROOT / LINKS).read_text(encoding="utf-8")
+        self.assertRegex(text, r"(?m)^  schedule:\n    - cron: \"\S+ \S+ \* \* \S+\"$")
+        steps = ci_steps(ci_jobs(text)["external-links"])
+        self.assertTrue([s for s in steps if run_line(s).startswith("python3 scripts/check-links.py --external ")])
+
+
+class ReadmeFlagsTest(unittest.TestCase):
+    def test_flags_in_the_readme_exist(self) -> None:
+        """BASE-DOC-007: mọi cờ mà README ghi sau một lệnh `xt.py` có thật ở lệnh đó hay lệnh con của nó."""
+        import argparse
+
+        def known(parser: argparse.ArgumentParser) -> set[str]:
+            groups = [a for a in parser._actions if isinstance(a, argparse._SubParsersAction)]
+            return set(parser._option_string_actions).union(*(known(c) for g in groups for c in g.choices.values()))
+
+        top = xt.build_parser()
+        choices = next(a.choices for a in top._actions if isinstance(a, argparse._SubParsersAction))
+        spans = re.findall(r"`[^`\n]*xt\.py ([a-z][\w-]*)([^`\n]*)`", (ROOT / "README.md").read_text(encoding="utf-8"))
+        flags = [
+            (name, f) for name, rest in spans for f in re.findall(r"(?<![\w-])--[a-z][\w-]*", rest.split(" -- ")[0])
+        ]
+        self.assertGreater(len(flags), 100)
+        bad = [f"{n} {f}" for n, f in flags if f not in known(choices[n]) | set(top._option_string_actions)]
+        self.assertEqual(bad, [])
+
+
+class NoPromptTest(unittest.TestCase):
+    def test_no_tool_asks_on_the_terminal(self) -> None:
+        """PRF-CLI-006: không lệnh Python nào hỏi người dùng, nên không cần cờ `--yes`."""
+        found = [
+            f"{rel}:{call.lineno}"
+            for rel, text in sources(".py").items()
+            if re.search(r"\b(?:input|getpass)\(", text)
+            for call in calls(ast.parse(text))
+            if called(call) in ("input", "getpass")
+        ]
+        self.assertEqual(found, [])
+
+
+class JsonOutputTest(unittest.TestCase):
+    def test_errors_never_mix_into_json(self) -> None:
+        """PRF-CLI-003: lệnh `--json` lỗi thì stdout trống, lời báo nằm ở stderr."""
+        for argv in (["blueprint-status", "khong-co.md", "--json"], ["pr", "next", "--pr", "0", "--json"]):
+            out, err = io.StringIO(), io.StringIO()
+            with self.subTest(argv=argv), redirect_stdout(out), redirect_stderr(err):
+                self.assertEqual(xt.main(argv), 2)
+            self.assertEqual(out.getvalue(), "")
+            self.assertTrue(err.getvalue().strip())
+
+
+if __name__ == "__main__":
+    unittest.main()
