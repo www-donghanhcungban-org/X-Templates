@@ -67,6 +67,9 @@ python3 .xtemplates/scripts/xt.py blueprint-status BLUEPRINT.md --strict --run
    - **Khung đổi chữ yêu cầu**: mục về `[ ]` kèm `— Cũ (rev …, trước đó [x|~]) · ghi chú cũ: …`. Lời duyệt và bằng chứng cũ còn
      để đọc (`Miễn (cũ):`, `Duyệt (cũ):`, `Kiểm (cũ):`), nhưng máy không tính là đã miễn hay đã đạt. Làm hoặc xin duyệt lại theo chữ mới.
    - `--out` trỏ tệp có sẵn không phải blueprint thì lệnh thoát 2; không cờ nào vượt qua được.
+   - Hai tệp được ghi như một khối. Tệp bị sửa đúng lúc đang ghép, hay tiến trình khác đang ghép quá lâu, thì lệnh thoát 2 và
+     không ghi gì: chạy lại. Lần trước chết giữa chừng thì chỉ cần chạy lại `compose --refresh`; `blueprint-status --strict`
+     đỏ cho tới khi cặp tệp khớp lại.
 6. **Hai file** (ADR-0012 của repo khung): `--out BLUEPRINT.md` ghi `BLUEPRINT.md` chỉ chứa MUST ở quy mô đã chọn và
    `BLUEPRINT-BACKLOG.md` chứa SHOULD/MAY. Agent đọc file chính mỗi vòng; backlog không chặn "xong", làm khi còn ngân
    sách. `blueprint-status` đọc cả hai (frontmatter `backlog:`); đổi quy mô thì ghép lại, mục chuyển file theo ID và giữ

@@ -434,5 +434,77 @@ class ComposeWriteTest(AppCase):
         self.assertEqual(watch.take(), [])
 
 
+class ComposeConfigTest(AppCase):
+    """R-10: form mở bằng cấu hình của dự án; sắp mất trạng thái thì liệt kê ID, chỉ ghi khi xác nhận bằng bàn phím."""
+
+    with_blueprint = False
+
+    def compose(self, *extra: str) -> str:
+        cmd = [
+            sys.executable,
+            str(ROOT / "scripts" / "xt.py"),
+            "--framework",
+            str(FW),
+            "compose",
+            "--profile",
+            "web-app",
+        ]
+        cmd += ["--scale", "M", "--add", "13-ai-engineering/*", "--feature", "pii", "--include-may", *extra]
+        subprocess.run([*cmd, "--out", "BLUEPRINT.md"], check=True, capture_output=True, cwd=self.base)
+        return (self.base / "BLUEPRINT.md").read_text(encoding="utf-8")
+
+    def setUp(self) -> None:
+        self.bp = self.base / "BLUEPRINT.md"
+        item = re.compile(r"^- \[ \] `([A-Z0-9-]+)` \*\*MUST\*\*", re.M)
+        plain = set(item.findall(self.compose()))
+        text = self.compose("--industry", "fintech")
+        self.ticked = next(i for i in item.findall(text) if i not in plain)
+        self.bp.write_text(text.replace(f"- [ ] `{self.ticked}`", f"- [x] `{self.ticked}`", 1), encoding="utf-8")
+
+    def test_prefill_conflict_and_confirm(self) -> None:
+        ctx = self.new_context("mobile")
+        serve_axe(ctx, self.origin)
+        page, watch = self.open_app(ctx)
+        go(page, "compose", "Ghép blueprint")
+        page.locator("#cp-layout").wait_for()
+        chosen = "(id) => Array.from(document.getElementById(id).selectedOptions, (o) => o.value)"
+        for field, want in (
+            ("cp-profile", ["web-app"]),
+            ("cp-scale", ["M"]),
+            ("cp-industry", ["fintech"]),
+            ("cp-add", ["13-ai-engineering/*"]),
+            ("cp-feature", ["pii"]),
+            ("cp-layout", ["split"]),
+        ):
+            self.assertEqual(page.evaluate(chosen, field), want, field)
+        self.assertTrue(page.is_checked("#cp-may"))
+        before = self.bp.read_bytes()
+        page.on("dialog", lambda d: d.accept())
+        page.select_option("#cp-industry", [])
+        page.get_by_role("button", name="Xem trước").click()
+        page.get_by_role("button", name="Ghi BLUEPRINT.md").click()
+        title = page.get_by_role("heading", name=re.compile(r"^Ghi sẽ mất trạng thái của 1 mục$"))
+        title.wait_for()
+        self.assertEqual(page.evaluate("() => document.activeElement.id"), "cp-drop-title")
+        self.assertEqual(page.locator("ul.drop li").all_inner_texts(), [self.ticked])
+        self.assertEqual(self.bp.read_bytes(), before)
+        go_button = page.get_by_role("button", name="Ghi và bỏ 1 mục")
+        self.assertTrue(go_button.is_disabled())
+        self.assertEqual(watch.take()[0].split()[0], "409")
+        watch.take()
+        passes, bad = axe_violations(page, self.origin)
+        self.assertGreater(passes, 0)
+        self.assertEqual(bad, [])
+        self.assertLessEqual(horizontal_overflow(page), 0)
+        page.locator("#cp-drop-agree").focus()
+        page.keyboard.press("Space")
+        page.keyboard.press("Tab")
+        page.keyboard.press("Enter")
+        done = page.get_by_text(re.compile(r"^Đã ghi "))
+        done.wait_for()
+        self.assertIn(f"bỏ 1: {self.ticked}.", done.inner_text())
+        self.assertNotIn(self.ticked, self.bp.read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()

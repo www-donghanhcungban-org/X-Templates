@@ -17,6 +17,8 @@ import unicodedata
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, NamedTuple, Optional, Protocol, Sequence, Set, Tuple
 
+import xt_blueprint_pair as pairs
+
 
 class Item(Protocol):
     id: str
@@ -31,7 +33,7 @@ class Doc(Protocol):
     items: List[Item]
 
 
-class Core(Protocol):
+class Core(pairs.Core, Protocol):
     """Phần của `xt` mà nhóm ghép dùng; test AST ở `test_ops_setup_edges` giữ khớp hai phía."""
 
     __file__: str
@@ -56,7 +58,6 @@ class Core(Protocol):
     _parse_value: Callable[[str], object]
     yaml_scalar: Callable[[str], str]
     resolve_modules: Callable[[Iterable[str], Dict[str, Doc]], Tuple[List[Doc], List[str]]]
-    write_atomic: Callable[..., None]
 
 
 # `·` cũng là dấu ghi chú: dự án hay nối `· Bằng chứng: …` sau `· Nguồn:` như chữ của khung (hotel-manager, 3.1.0).
@@ -630,7 +631,9 @@ def _old_files(core: Core, out: Path, full: bool) -> Tuple[List[Path], str, Opti
         return [out], f"{out.name} khai backlog `{declared[0].name}`, không phải `{bl.name}` cạnh nó", None
     cfg = blueprint_config(core, out)
     if declared or (cfg and cfg.layout == "split"):
-        return ([out, bl], "", None) if _filled(bl) else ([out], f"{out.name} thuộc cặp hai tệp mà {bl.name} mất", None)
+        if not _filled(bl):
+            return [out], f"{out.name} thuộc cặp hai tệp mà {bl.name} mất", None
+        return [out, bl], pairs.pair_problem(out, out.read_text(encoding="utf-8"), bl.read_text(encoding="utf-8")), None
     known_single = full and cfg is not None and cfg.fmt >= FORMAT
     return [out], "", bl if _filled(bl) and not known_single else None
 
@@ -672,12 +675,17 @@ def _losses(
     return [(reason, ids) for reason, ids in found if ids]
 
 
+def _unsure(core: Core, items: Dict[str, Old], texts: Dict[str, str]) -> List[str]:
+    """Mục còn `[ ]` mà khung đổi cả chữ lẫn nguồn: không so được nên không biết phần cuối dòng cũ là nguồn hay ghi chú tự do."""
+    return [i for i, o in items.items() if o.state == " " and i in texts and _note_of(core, o.text, texts[i]) is None]
+
+
 def _carry_merge(
     core: Core, fw: Path, olds: List[Path], orphan: Optional[Path], main: str, backlog: Optional[str], why: str
 ) -> Tuple[str, Optional[str], Dict[str, Any]]:
     """Ghép lại: giữ tick/miễn trừ/bằng chứng theo ID từ mọi file cũ (bản một file hoặc chính + backlog), mục chuyển
     file khi đổi quy mô vẫn giữ trạng thái; mục riêng của dự án về cuối file chính. Không in gì; trả thêm
-    `{"kept": int, "stale": [id], "dropped": [id], "own": [id], "losses": [(lý do, [id])]}` — `kept` = số mục
+    `{"kept": int, "stale": [id], "dropped": [id], "unsure": [id], "own": [id], "losses": [(lý do, [id])]}` — `kept` = số mục
     `carry_states` mang trạng thái/ghi chú sang trừ mục đổi chữ yêu cầu (`stale`), đúng số in ở dòng `↺ Giữ trạng thái`."""
     link_root = core._rel_link(fw)
     texts = {
@@ -696,6 +704,7 @@ def _carry_merge(
     own = [m["id"] for m in map(core.ITEM_RE.match, main.splitlines()) if m and m["id"] not in fw_ids]
     losses = _losses(core, texts, old, orphan, f"{main}\n{backlog or ''}", why)
     info = {"kept": kept - len(stale), "stale": stale, "dropped": dropped, "own": own, "losses": losses}
+    info["unsure"] = _unsure(core, _read_items(core, old)[0], texts)
     return main, backlog, info
 
 
@@ -715,6 +724,12 @@ def _report_carry(info: Dict[str, Any]) -> None:
         print(
             f"⚠ {len(dropped)} mục [x]/[~] đổi chữ mà không mang được ghi chú (Bằng chứng/Kiểm/Miễn) — so với bản cũ, "
             f"ghi lại: {', '.join(dropped)}",
+            file=sys.stderr,
+        )
+    if info["unsure"]:
+        print(
+            "ℹ Mục [ ] đổi cả chữ lẫn nguồn; nếu bạn từng viết ghi chú không từ khoá ở cuối dòng thì chép lại từ git"
+            + _id_list(info["unsure"]),
             file=sys.stderr,
         )
     if own:
@@ -787,19 +802,44 @@ def compose_write(
     full: bool = False,
     quiet: bool = False,
     accept_drop: bool = False,
+    confirmed: Optional[Callable[[StateLoss], bool]] = None,
 ) -> Dict[str, Any]:
     """Đường ghi của `compose --out` (CLI và `POST /api/blueprint` dùng chung): ghép trong bộ nhớ, giữ tick/miễn trừ theo ID từ
-    cặp tệp cũ, so rồi mới ghi nguyên tử từng tệp. Lỗi như `compose` (SystemExit); đích không phải blueprint →
+    cặp tệp cũ, so rồi mới ghi cả cặp như một khối trong khoá giữa các tiến trình (`xt_blueprint_pair`; hỏng → `PairError`). Lỗi như `compose` (SystemExit); đích không phải blueprint →
     `ForeignTarget`; có trạng thái/ghi chú sắp mất hoặc cặp cũ thiếu một tệp mà không `accept_drop` → `StateLoss`, chưa ghi gì.
+    `confirmed`: dashboard xét đúng danh sách của lần ghi này; trả True thì ghi như `accept_drop`.
     Trả `{"written": [Path], "kept", "dropped", "stale" (int), "promoted": [id], "removed": [id]}`: `kept` = số mục mang được
     trạng thái/ghi chú từ bản cũ trừ mục đổi chữ (số của dòng `↺ Giữ trạng thái`), `dropped` = số mục `[x]`/`[~]` không mang
-    được ghi chú, `stale` = số mục đổi chữ yêu cầu bị đặt lại `[ ]`, `removed` = ID mất trạng thái theo `accept_drop`;
+    được ghi chú, `stale` = số mục đổi chữ yêu cầu bị đặt lại `[ ]`, `removed` = ID mất trạng thái theo `accept_drop`/`confirmed`;
     không có bản cũ → 0. `quiet`: không in stderr."""
-    check_target(core, out_path)
-    feats = norm_features(core, features)
-    given = Config(profile, industries, extra or [], scale, feats, include_may, "single" if full else "split")
-    bl_path = _backlog_path(out_path)
     src = (framework, profile, industries, scale, include_may)
+    allow = (lambda _loss: True) if accept_drop else confirmed or (lambda _loss: False)
+    with pairs.pair_lock(core, out_path, _backlog_path(out_path)) as note:
+        _say(note if not quiet else "")
+        return _write_locked(core, src, out_path, extra or [], norm_features(core, features), full, quiet, allow)
+
+
+def _say(note: str) -> None:
+    if note:
+        print(f"⚠ {note}", file=sys.stderr)
+
+
+def _write_locked(
+    core: Core,
+    src: Tuple[Path, str, List[str], str, bool],
+    out_path: Path,
+    extra: List[str],
+    feats: List[str],
+    full: bool,
+    quiet: bool,
+    allow: Callable[[StateLoss], bool],
+) -> Dict[str, Any]:
+    """Phần của `compose_write` chạy trong khoá: đọc cặp cũ, ghép, so, ghi. `allow`: cho ghi dù sắp mất trạng thái."""
+    bl_path = _backlog_path(out_path)
+    before = pairs.snapshot(out_path, bl_path)
+    check_target(core, out_path)
+    framework, *_ = src
+    given = Config(src[1], src[2], extra, src[3], feats, src[4], "single" if full else "split")
     backlog: Optional[str] = None
     promoted: List[str] = []
     if full:
@@ -809,27 +849,24 @@ def compose_write(
             core, *src, extra=given.extra, backlog_name=bl_path.name, features=feats, promoted=promoted
         )
     olds, broken, orphan = _old_files(core, out_path, full)
-    info: Dict[str, Any] = {"kept": 0, "stale": [], "dropped": [], "own": [], "losses": []}
+    info: Dict[str, Any] = {"kept": 0, "stale": [], "dropped": [], "own": [], "unsure": [], "losses": []}
     if olds:
         why = _config_diff(blueprint_config(core, olds[0]) if olds[0] == out_path else None, given)
         main, backlog, info = _carry_merge(core, framework, olds, orphan, main, backlog, why)
         if broken:
             info["losses"].insert(0, (f"{broken}; không biết đã mất trạng thái nào, khôi phục từ git trước", []))
     loss = StateLoss(info["losses"])
-    if loss.losses and not accept_drop:
+    if loss.losses and not allow(loss):
         raise loss
     if not quiet:
-        _report_essential(feats, scale, promoted)
+        _report_essential(feats, given.scale, promoted)
         _warn_dropped_features(core, src, given.extra, out_path, feats, promoted)
         if olds:
             _report_carry(info)
-    core.write_atomic(out_path, main)
-    written = [out_path]
-    if backlog is not None:
-        core.write_atomic(bl_path, backlog)
-        written.append(bl_path)
+    new = {out_path: main} | ({bl_path: backlog} if backlog is not None else {})
+    pairs.replace_pair(core, before, new)
     return {
-        "written": written,
+        "written": list(new),
         "kept": int(info["kept"]),
         "dropped": len(info["dropped"]),
         "stale": len(info["stale"]),
@@ -902,9 +939,10 @@ def _print_loss(core: Core, args: argparse.Namespace, loss: StateLoss) -> None:
     print(f"✗ {loss}", file=sys.stderr)
     out = Path(args.out)
     missing = [str(p) for p in (out, _backlog_path(out)) if not _filled(p)]
-    if any(not ids for _, ids in loss.losses) and missing:
+    broken = any(not ids for _, ids in loss.losses)
+    if broken and missing:
         print(f"  Lấy lại tệp thiếu: {shlex.join(['git', 'restore', '--', *missing])}", file=sys.stderr)
-    elif not args.refresh:
+    elif not broken and not args.refresh:
         keep = shlex.join([*cmd, "compose", "--refresh", "--out", args.out])
         print(f"  Giữ cấu hình cũ: {keep}", file=sys.stderr)
     drop = shlex.join([*cmd, "compose", *_flags(args), "--out", args.out, "--accept-drop"])
@@ -922,31 +960,41 @@ def _check_args(core: Core, args: argparse.Namespace) -> None:
     args.scale = compose_scale(core, args.scale, args.out)
 
 
+def _cmd_write(core: Core, args: argparse.Namespace) -> int:
+    """`compose --out`/`--refresh`, chạy trong khoá từ lúc đọc cấu hình cũ tới lúc ghi xong."""
+    _check_args(core, args)
+    src = (args.framework, args.profile, args.industry or [], args.scale, bool(args.include_may))
+    try:
+        res = compose_write(
+            core,
+            *src,
+            Path(args.out),
+            extra=args.add or [],
+            features=args.feature or [],
+            full=bool(args.full),
+            accept_drop=args.accept_drop,
+        )
+    except StateLoss as exc:
+        _print_loss(core, args, exc)
+        return 1
+    bl_name = _backlog_path(Path(args.out)).name
+    print(f"✓ Đã ghi {args.out}" + (f" + {bl_name}" if len(res["written"]) > 1 else ""))
+    return 0
+
+
 def cmd_compose(core: Core, args: argparse.Namespace) -> int:
     try:
+        if args.out or args.refresh:
+            out = Path(args.out or DEFAULT_OUT)
+            with pairs.pair_lock(core, out, _backlog_path(out)) as note:
+                _say(note)
+                return _cmd_write(core, args)
         _check_args(core, args)
     except ValueError as exc:
         print(f"✗ {exc}", file=sys.stderr)
         return 2
     src = (args.framework, args.profile, args.industry or [], args.scale, bool(args.include_may))
     feats = args.feature or []
-    if args.out:
-        try:
-            res = compose_write(
-                core,
-                *src,
-                Path(args.out),
-                extra=args.add or [],
-                features=feats,
-                full=bool(args.full),
-                accept_drop=args.accept_drop,
-            )
-        except StateLoss as exc:
-            _print_loss(core, args, exc)
-            return 1
-        bl_name = _backlog_path(Path(args.out)).name
-        print(f"✓ Đã ghi {args.out}" + (f" + {bl_name}" if len(res["written"]) > 1 else ""))
-        return 0
     bl_path = _backlog_path(Path(DEFAULT_OUT))
     backlog: Optional[str] = None
     promoted: List[str] = []

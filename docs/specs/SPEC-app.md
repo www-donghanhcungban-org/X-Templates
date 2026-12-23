@@ -60,9 +60,9 @@ khoá `(method, path)`; `Ctx` có `base` (gốc dự án), `framework` (thư m�
 | `GET /api/overview` | — | `project`, `version`, `loop: {verdict, reason}`, `blueprint: {must_done, must_total} \| null`, `plan: {path, open} \| null`, `pending_human` (int) | — | T-1921 |
 | `GET /api/catalog` | `q` (tuỳ chọn, ≥ 2 ký tự) | `areas: [{dir, title, modules: [{rel, title, kind, prefix, counts: {MUST, SHOULD, MAY}}]}]`; có `q` → thêm `hits: [{id, level, rel, text}]` (≤ 200, `truncated`) | 400 `q` < 2 ký tự | T-1922 |
 | `GET /api/catalog/module` | `rel` (bắt buộc, theo `framework/`) | `rel`, `title`, `kind`, `items: [{id, level, scale, text, check, source}]` | 400 thiếu `rel`; 404 `rel` lạ | T-1922 |
-| `GET /api/compose/options` | — | `profiles: [{slug, title}]`, `industries: [{slug, title}]`, `modules: [rel]`, `features: [str]`, `scales: ["S","M","L"]` | — | T-1931 |
-| `GET /api/compose` | `profile` (bắt buộc), `scale` (bắt buộc), `industry`, `add`, `feature` (lặp được) | `counts: {MUST, SHOULD, MAY}`, `markdown` (≤ 512 KB), `truncated`, `promoted: [id]` | 400 hồ sơ/ngành/module/quy mô lạ | T-1931 |
-| `POST /api/blueprint` | thân `{profile, scale, industry: [], add: [], feature: [], out: "BLUEPRINT.md"}` | `written: [path]`, `kept`, `dropped`, `stale` (int) | 400 `out` ngoài dự án/không `.md`/tham số lạ | T-1931 |
+| `GET /api/compose/options` | — | `profiles: [{slug, title}]`, `industries: [{slug, title}]`, `modules: [rel]`, `features: [str]`, `scales: ["S","M","L"]`, `current: {profile, scale, industry, add, feature, include_may, layout} \| null` (cấu hình của `BLUEPRINT.md`), `current_error: str \| null` | — (không đọc được cấu hình → 200, `current: null`, `current_error` nêu lý do) | T-1931, T-5809 |
+| `GET /api/compose` | `profile` (bắt buộc), `scale` (bắt buộc), `industry`, `add`, `feature` (lặp được), `include_may` (`true`/`false`), `layout` (`split`/`single`) | `counts: {MUST, SHOULD, MAY}`, `markdown` (≤ 512 KB), `truncated`, `promoted: [id]`, `command` (lệnh `compose` tương đương, chạy ở gốc dự án) | 400 hồ sơ/ngành/module/quy mô lạ, `include_may`/`layout` sai | T-1931, T-5809 |
+| `POST /api/blueprint` | thân `{profile, scale, industry: [], add: [], feature: [], include_may: false, layout: "split", out: "BLUEPRINT.md", confirm?}` | `written: [path]`, `kept`, `dropped`, `stale` (int), `removed: [id]` | 400 `out` ngoài dự án/không `.md`/đích không phải blueprint/tham số lạ; 409 sắp mất trạng thái: `error`, `removed: [id]`, `losses: [{why, ids}]`, `confirm: str \| null` | T-1931, T-5809 |
 | `GET /api/blueprint` | `path` (mặc định `BLUEPRINT.md`) | `path`, `levels: {MUST: {done, open, waived}, …}`, `modules: [{module, must_done, must_total, should_done, should_total}]`, `open_must: [{id, module, text}]` (≤ 200), `truncated`, `bad_lines`, `check_cmd` | 400 path sai; 404 không có file khi `path` được truyền (vắng `path` mà chưa có `BLUEPRINT.md` → 200, `path: null`) | T-1941 |
 | `GET /api/plans` | — | `plans: [{path, open, done, dropped, active}]` (mọi `docs/autopilot/PLAN*.md`; `active` = PLAN của vòng) | — | T-1951 |
 | `GET /api/plan` | `path` (vắng → PLAN của vòng rồi `docs/autopilot/PLAN.md`, không có → 200 rỗng, như `plan waves`; có mà rỗng → 400), `max` (1–5, mặc định 5) | `path`, `sections: [{title, tasks: [{id, state, title, gate, after, files, tier}]}]`, `waves`, `blocked` (= `plan waves --json` với cùng `--max`, gồm khóa duyệt thiết kế), `overlaps`, `cycles`, `unknown_after`, `bad_links`, `deferred: {id: reason}` | 400 path sai/`max` sai; 404 | T-1951 |
@@ -91,7 +91,16 @@ khoá `(method, path)`; `Ctx` có `base` (gốc dự án), `framework` (thư m�
 
 ### F-003 Ghép blueprint (`#/compose`)
 - S-005 Given chọn hồ sơ, quy mô, ngành, When xem trước, Then thấy số mục theo mức và nội dung markdown; tải được `.md`.
-- S-006 Given `BLUEPRINT.md` đã có tick, When bấm "Ghi BLUEPRINT.md" và xác nhận (hộp thoại nêu số mục giữ/bỏ), Then file
+- S-006 Given `BLUEPRINT.md` đã có tick, When bấm "Ghi BLUEPRINT.md" và xác nhận, Then file ghi bằng đúng đường của
+  `compose --out`, tick theo ID giữ nguyên; API trả `kept`/`dropped`/`stale`/`removed`.
+- S-015 Given dự án đã có `BLUEPRINT.md`, When mở màn, Then form mang đúng hồ sơ, quy mô, ngành, module thêm, fact,
+  `include_may` và số tệp của bản đó. Chưa có → mặc định. Không đọc được → cảnh báo nêu lý do và nói form đang dùng mặc định.
+- S-016 Given lần ghi sẽ làm mất trạng thái, When gửi, Then 409, chưa ghi gì; màn liệt kê đủ ID và lý do, nút ghi chỉ bật
+  sau khi đánh dấu đã xem. Máy chủ chỉ ghi khi `confirm` (băm của lý do + ID) khớp danh sách tính ở chính lần ghi đó; khác
+  thì 409 với danh sách mới. Không biết đã mất gì (thiếu một tệp của cặp) → `confirm: null`, không ghi được từ app. Đích
+  không phải blueprint không có đường xác nhận.
+- S-017 Given bản xem trước, When chạy `command` ở gốc dự án (dự án đích: `.xtemplates/scripts/xt.py`; repo khung:
+  `scripts/xt.py`), Then ra cùng byte với đường ghi của app.
   ghi bằng đúng đường của `compose --out` — tick theo ID giữ nguyên; API trả `kept`/`dropped`/`stale`. Có trạng thái sắp mất → 409 kèm `removed`, không ghi (ADR-0183).
 - S-007 Given thân POST có `out: "../x.md"` hoặc `out: "a.txt"`, When gửi, Then 400, không ghi file nào.
 
