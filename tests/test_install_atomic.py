@@ -523,6 +523,37 @@ class InstallInterruptedWriteTest(TestCase):
         self.assertEqual(self.run_install("--force-harness")[0], 0)
         self.harness_matches_source()
 
+    def test_disk_full_while_writing_the_version_keeps_the_old_one(self) -> None:
+        """T-5818: nhãn phiên bản và README của `.xtemplates/` cũng qua tệp tạm; ghi thẳng thì hết đĩa để lại tệp rỗng."""
+        folder = self.target / ".xtemplates"
+        folder.mkdir()
+        with redirect_stderr(io.StringIO()), redirect_stdout(io.StringIO()):
+            install.install_framework(folder, "v1.0.0")
+        before = {name: (folder / name).read_bytes() for name in ("VERSION", "README.md")}
+        real = Path.write_text
+
+        def full(path: Path, *args: Any, **kw: Any) -> int:
+            if path.parent == folder:
+                path.open("w").close()  # như `open(…, "w")`: cắt tệp rồi mới hết đĩa
+                raise OSError(errno.ENOSPC, "No space left on device", str(path))
+            return real(path, *args, **kw)
+
+        def replace(src: Any, dst: Any, **kw: Any) -> None:
+            if Path(dst).name == "VERSION":
+                raise OSError(errno.ENOSPC, "No space left on device")
+            REAL_REPLACE(src, dst, **kw)
+
+        with (
+            mock.patch.object(Path, "write_text", full),
+            mock.patch.object(install.os, "replace", side_effect=replace),
+            redirect_stderr(io.StringIO()),
+            redirect_stdout(io.StringIO()),
+            self.assertRaises(OSError),
+        ):
+            install.install_framework(folder, "v2.0.0")
+        self.assertEqual({name: (folder / name).read_bytes() for name in before}, before)
+        self.assertEqual(before["VERSION"], b"v1.0.0\n")
+
     def test_file_size_limit_during_harness_leaves_no_empty_hook(self) -> None:
         """EFBIG thật giữa bước harness (cài mới): installer cũ để `.sh` rỗng/cụt (fail-open); nay hook hoặc chưa có hoặc
         đủ nội dung, và chạy lại không cần `--force-harness` thì khớp bản khung."""

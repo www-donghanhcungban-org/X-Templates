@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import resource
 import shlex
+import signal
 import subprocess
 import sys
 import tempfile
@@ -45,6 +47,7 @@ FORMULAS: Final = {
 PEAK_SCOPE: Final = "single_process"
 PEAK_TREE_SCOPE: Final = "process_tree_sampled"
 INTERVAL: Final = 0.5
+TIMEOUT: Final = 6 * 3600.0  # giây mỗi lần chạy; đổi bằng --timeout
 PAGE_BYTES: Final = os.sysconf("SC_PAGE_SIZE")
 # Tên cờ/header là bí mật khi: một đoạn (cắt theo `-` và `_`) là `auth`/`pass`/`pw`/... nguyên tên (không bắt `--author`,
 # `--passthrough`, `compass`), đoạn cuối kết thúc bằng `key` (`--key`, `--ssh_key`; không bắt `--sort-keys`, `--key-file`), hoặc
@@ -292,8 +295,10 @@ def watch(
     read: Reader,
     ls: Listing,
     phase_file: str | None = None,
+    timeout: float = math.inf,
 ) -> list[Point]:
     """Chờ `proc` xong, cứ `interval` giây chụp cây tiến trình một lần; lệnh ngắn hơn khoảng đó thì không có điểm nào.
+    Quá `timeout` giây kể từ `start` thì giết `proc` và trả các điểm đã có.
     Nhãn pha là tên pha lệnh đo tự khai nếu có, không thì tên tiến trình con trực tiếp."""
     points: list[Point] = []
     while True:
@@ -304,6 +309,9 @@ def watch(
             snap = tree_snapshot(proc_table(read, ls), proc.pid)
             if snap is not None:
                 points.append((time.monotonic() - start, snap[0], snap[1], phase_name(read, phase_file) or snap[2]))
+            if time.monotonic() - start >= timeout:
+                proc.kill()
+                return points
 
 
 def phases_of(points: Sequence[Point]) -> list[dict[str, Any]]:
@@ -333,20 +341,22 @@ def run_sample(
     read: Reader = read_text,
     interval: float = INTERVAL,
     ls: Listing = os.listdir,
+    timeout: float = TIMEOUT,
 ) -> dict[str, Any]:
-    """Chạy `argv` một lần, trả một mẫu đủ `SAMPLE_KEYS`; đầu ra của lệnh bị bỏ (chỉ đo)."""
+    """Chạy `argv` một lần, trả một mẫu đủ `SAMPLE_KEYS`; đầu ra của lệnh bị bỏ (chỉ đo). Quá `timeout` giây thì lệnh bị giết
+    và `exit_code` là 124, nên manifest không hợp lệ."""
     before_psi, before_t, start = psi_snapshot(read), os.times(), time.monotonic()
     with tempfile.TemporaryDirectory(prefix="xt-baseline-") as tmp:
         phase_file = str(Path(tmp) / "phase")
         env = {**os.environ, "XT_PHASE_FILE": phase_file}
         with subprocess.Popen(list(argv), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env) as proc:
             try:
-                points = watch(proc, start, interval, read, ls, phase_file)
+                points = watch(proc, start, interval, read, ls, phase_file, timeout=timeout)
             except BaseException:  # Ctrl-C/ngoại lệ: không để lệnh đo mồ côi (`Popen.__exit__` không kill, khác `run`)
                 proc.kill()
                 raise
-    code = proc.returncode
     wall, after_t = time.monotonic() - start, os.times()
+    code = 124 if wall >= timeout and proc.returncode == -signal.SIGKILL else proc.returncode
     cpu = (after_t.children_user - before_t.children_user) + (after_t.children_system - before_t.children_system)
     own = (after_t.user - before_t.user) + (after_t.system - before_t.system)
     rss = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss / 1024
@@ -363,11 +373,16 @@ def run_sample(
 
 
 def build_manifest(
-    label: str, argv: Sequence[str], repeat: int, read: Reader = read_text, interval: float = INTERVAL
+    label: str,
+    argv: Sequence[str],
+    repeat: int,
+    read: Reader = read_text,
+    interval: float = INTERVAL,
+    timeout: float = TIMEOUT,
 ) -> dict[str, Any]:
     grant = applied_grant(read)
     applied = effective_cpus(grant)
-    samples = [run_sample(argv, applied, read, interval) for _ in range(repeat)]
+    samples = [run_sample(argv, applied, read, interval, timeout=timeout) for _ in range(repeat)]
     return {
         "schema": SCHEMA,
         "label": label,
@@ -410,13 +425,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--label", required=True)
     ap.add_argument("--repeat", type=int, default=3)
     ap.add_argument("--interval", type=float, default=INTERVAL, help="giây giữa hai lần chụp cây tiến trình")
+    ap.add_argument("--timeout", type=float, default=TIMEOUT, help="giây tối đa mỗi lần chạy; quá thì giết, mã 124")
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("command", nargs=argparse.REMAINDER, help="sau `--`")
     args = ap.parse_args(argv)
     cmd = args.command[1:] if args.command[:1] == ["--"] else args.command
     if not cmd or args.repeat < 1 or not MIN_INTERVAL <= args.interval < float("inf"):
         ap.error(f"cần lệnh sau `--`, --repeat ≥ 1 và --interval từ {MIN_INTERVAL} giây (hữu hạn)")
-    manifest = build_manifest(args.label, cmd, args.repeat, interval=args.interval)
+    if not 0 < args.timeout < math.inf:
+        ap.error("--timeout phải là số giây hữu hạn, lớn hơn 0")
+    manifest = build_manifest(args.label, cmd, args.repeat, interval=args.interval, timeout=args.timeout)
     errors = validate_manifest(manifest)
     for err in errors:
         print(f"LỖI: {err}", file=sys.stderr)

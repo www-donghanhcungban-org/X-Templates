@@ -811,7 +811,11 @@ def run(args: argparse.Namespace, now: float | None = None) -> int:
 
 
 def parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="xt_cost_ingest.py", description=__doc__.splitlines()[0])
+    p = argparse.ArgumentParser(
+        prog="xt_cost_ingest.py",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        description=f"ví dụ:\n  python3 scripts/xt_cost_ingest.py report --json\n\n{__doc__.splitlines()[0]}",
+    )
     p.add_argument("command", choices=("report", "ingest"))
     p.add_argument("--project", default=".", help="gốc dự án (mặc định thư mục hiện tại)")
     p.add_argument("--transcripts", help="thư mục transcript của host (mặc định suy từ --project)")

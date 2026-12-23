@@ -267,10 +267,22 @@ class TreeTests(unittest.TestCase):
         self.assertEqual(rows[11][2], 90000)
         self.assertEqual((rb.tree_snapshot(rows, 10) or (0,))[0], 2)
 
+    def test_a_command_past_its_timeout_is_killed_and_keeps_its_points(self) -> None:
+        cmd = [sys.executable, "-c", "import time; time.sleep(60)"]
+        manifest = rb.build_manifest("t", cmd, 1, interval=0.05, timeout=0.3)
+        self.assertEqual(manifest["samples"][0]["exit_code"], 124)
+        self.assertGreaterEqual(manifest["samples"][0]["peak_procs"], 1)
+        self.assertIn("mẫu 0 lệnh thoát 124", rb.validate_manifest(manifest)[0])
+
+    def test_main_rejects_a_timeout_that_bounds_nothing(self) -> None:
+        for bad in ("0", "-1", "nan", "inf"):
+            with self.subTest(timeout=bad), self.assertRaises(SystemExit), mock.patch.object(sys, "stderr"):
+                rb.main(["--label", "x", "--timeout", bad, "--out", "/dev/null", "--", "true"])
+
     def test_interrupt_kills_the_measured_command(self) -> None:
         seen: list[subprocess.Popen[bytes]] = []
 
-        def boom(proc: subprocess.Popen[bytes], *_: object) -> list[rb.Point]:
+        def boom(proc: subprocess.Popen[bytes], *_: object, **__: object) -> list[rb.Point]:
             seen.append(proc)
             raise KeyboardInterrupt
 

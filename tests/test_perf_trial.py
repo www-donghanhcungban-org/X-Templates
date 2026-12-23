@@ -2179,7 +2179,7 @@ class TrialParserTest(unittest.TestCase):
         self.assertEqual(sorted(trial.choices), ["abort", "finish", "log", "prepare", "start", "status"])
         for name, p in trial.choices.items():
             with self.subTest(name):
-                self.assertIn("ví dụ:", p.epilog or "")
+                self.assertIn("ví dụ:", p.description or "")
                 self.assertIn("mã thoát:", p.epilog or "")
 
     def test_no_base_flag(self) -> None:
