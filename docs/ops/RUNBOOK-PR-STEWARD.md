@@ -99,6 +99,17 @@ Workflow bị sửa hỏng: revert commit qua PR; dự án đích chạy lại `
 
 Workflow `release-tag.yml` tự chạy khi `VERSION` đổi trên `main` (ADR-0047). Khi steward merge bằng `GITHUB_TOKEN`, nó gọi `workflow_dispatch` với SHA merge (AUD-HAR-124).
 
+Khi ứng viên đã có chữ ký GO, job `approve` chờ tối đa 40 phút cho check `quality` của đúng commit đó xanh (ADR-0180). CI đỏ, bị huỷ,
+vắng, quá giờ hoặc API GitHub lỗi thì run đỏ và không có tag. Cách xử lý:
+
+- CI đỏ hoặc bị huỷ do hạ tầng: `gh run rerun <id> --failed` cho tới khi xanh, rồi chạy lại run của `release-tag.yml`. CI đỏ do mã:
+  sửa trên `main` rồi phát hành commit mới.
+- Commit chưa có lượt CI (steward dispatch CI ở ngọn `main` khi `main` đã đi tiếp): tạo nhánh tạm ở đúng commit, chạy
+  `gh workflow run ci.yml --ref <nhánh tạm>`, chờ xanh rồi chạy `release-tag.yml` với input `sha`, sau đó xoá nhánh tạm.
+- Tệp CI của dự án không tên `ci.yml`: đặt repository variable `XT_CI_WORKFLOW`. Job tổng hợp vẫn phải tên `quality`.
+
+Lượt CI đã dùng (id, lần chạy, kết luận) nằm ở `<repo>-vX.Y.Z.ci.json` của release, có attestation riêng.
+
 GitHub App phát hành là danh tính duy nhất được tạo tag `v*` (AUD-CI-044). Ruleset `tags-create.json` chặn mọi actor khác, và
 `admin-plan` chỉ nhận bypass gồm đúng một App. Token cá nhân, `GITHUB_TOKEN` và tài khoản của người đều không có bypass.
 
