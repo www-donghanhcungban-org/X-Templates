@@ -39,6 +39,7 @@ jobs:
       approved: ${{ steps.approval.outputs.approved }}
       state: ${{ steps.candidate.outputs.state }}
       ci: ${{ steps.ci.outputs.ci }}
+      sbom: ${{ steps.sbom.outputs.found }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -145,6 +146,41 @@ jobs:
           cli="$GITHUB_WORKSPACE/.xtemplates/scripts"
           if test -f "$GITHUB_WORKSPACE/framework/00-method/README.md"; then cli="$GITHUB_WORKSPACE/scripts"; fi
           python3 -P "$cli/xt_release_ci.py"
+      # SBOM CycloneDX của lockfile các gói mẫu (R-48), cùng định dạng với `dep-audit`. Làm ở job chỉ đọc này để job giữ
+      # quyền ghi không cài thêm công cụ; chỉ đọc lockfile, không cài gói. Repo không có gói thì không sinh gì.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: steps.approval.outputs.approved == 'true' && hashFiles('framework/templates/packs/*/starter/pnpm-lock.yaml') != ''
+        with:
+          version: 12.16.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.approval.outputs.approved == 'true' && hashFiles('framework/templates/packs/*/starter/pnpm-lock.yaml') != ''
+        with:
+          node-version: 24
+      - name: SBOM CycloneDX của các gói mẫu
+        id: sbom
+        if: steps.approval.outputs.approved == 'true'
+        env:
+          V: ${{ steps.candidate.outputs.version }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/sbom"
+          mkdir -p "$out"
+          shopt -s nullglob
+          for lock in "$RUNNER_TEMP"/candidate/framework/templates/packs/*/starter/pnpm-lock.yaml; do
+            starter="${lock%/*}"
+            pack="${starter%/starter}"
+            file="$out/${GITHUB_REPOSITORY#*/}-v$V-${pack##*/}.cdx.json"
+            (cd "$starter" && pnpm sbom --sbom-format cyclonedx --lockfile-only --out "$file")
+            test -s "$file"
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.sbom.outputs.found == 'true'
+        with:
+          name: pack-sbom
+          path: ${{ runner.temp }}/sbom/
+          if-no-files-found: error
+          retention-days: 7
 
   tag:
     name: tag
@@ -246,6 +282,17 @@ jobs:
         if: steps.receipt.outputs.ci != ''
         with:
           subject-path: ${{ steps.receipt.outputs.ci }}
+      - &release-sbom
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.tag.outputs.archive != '' && needs.approve.outputs.sbom == 'true'
+        with:
+          name: pack-sbom
+          path: ${{ runner.temp }}/sbom
+      - &release-attest-sbom
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: steps.tag.outputs.archive != '' && needs.approve.outputs.sbom == 'true'
+        with:
+          subject-path: ${{ runner.temp }}/sbom/*.cdx.json
       - &release-push
         name: Đẩy tag
         if: steps.tag.outputs.archive != ''
@@ -271,11 +318,13 @@ jobs:
         run: |
           set -euo pipefail
           tag="v$V"
+          shopt -s nullglob
+          sboms=("$RUNNER_TEMP"/sbom/*.cdx.json) # rỗng khi repo không có gói mẫu
           gh release create "$tag" --draft --verify-tag --title "$tag" \
-            --notes "Archive và biên nhận promotion của $tag; kiểm bằng xt.py release-verify." "$ARCHIVE" "$RECEIPT" "$CI_RECEIPT"
+            --notes "Archive và biên nhận promotion của $tag; kiểm bằng xt.py release-verify." "$ARCHIVE" "$RECEIPT" "$CI_RECEIPT" "${sboms[@]}"
           dir="$RUNNER_TEMP/verify-release"
           mkdir -p "$dir"
-          gh release download "$tag" --dir "$dir" --pattern '*.tar.gz' --pattern '*.promotion.json' --pattern '*.ci.json'
+          gh release download "$tag" --dir "$dir" --pattern '*.tar.gz' --pattern '*.promotion.json' --pattern '*.ci.json' --pattern '*.cdx.json'
           downloaded=$(sha256sum "$dir"/*.tar.gz | cut -d' ' -f1)
           test "$downloaded" = "$(sha256sum "$ARCHIVE" | cut -d' ' -f1)"
           # Biên nhận do bước trên ghi bằng printf, trường `sha256` đúng 64 hex trong nháy kép (job này không dùng trình thông dịch).
@@ -283,6 +332,7 @@ jobs:
           # Nơi dùng so biên nhận từng byte (xt_distribution): tải về phải trùng đúng tệp đã attest, không chỉ trường sha256.
           cmp -s "$RECEIPT" "$dir"/*.promotion.json
           cmp -s "$CI_RECEIPT" "$dir"/*.ci.json
+          for sbom in "${sboms[@]}"; do cmp -s "$sbom" "$dir/${sbom##*/}"; done
           gh release edit "$tag" --draft=false
       - &release-status
         name: Báo trạng thái release của tag đã phát hành trước đó
@@ -343,6 +393,8 @@ jobs:
       - *release-receipt
       - *release-attest-receipt
       - *release-attest-ci
+      - *release-sbom
+      - *release-attest-sbom
       - *release-push
       - *release-publish
       - *release-status
