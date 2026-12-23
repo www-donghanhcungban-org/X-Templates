@@ -44,7 +44,7 @@ Write-Host "a $x" ; DD
 . { $x; DD }
 switch ($x) { 1 { DD } }
 function f { DD }; $x = f
-$env:FOO = 'a'; DD
-$env:FOO; DD
+$env:HOST = 'a'; DD
+$env:HOST; DD
 $x = 1; if ($x) { if ($x) { DD } }
 $x = 'a'; $y = "$x b"; echo $y; DD

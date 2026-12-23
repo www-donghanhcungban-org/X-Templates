@@ -49,7 +49,8 @@ PLAIN_WORDS = WHOLE_WORDS | _set(
     "file files text content contents document notebook to a the or and update fs filesystem"
 )
 PLAIN_KEYS = (PATH_KEYS | MANY_KEYS | NAME_KEYS | FOLDER_KEYS | WHOLE_KEYS | ACTION_KEYS | CWD_KEYS) | _set(
-    "encoding overwrite createdirs createdirectories createparents description explanation language projectpath"
+    "encoding overwrite overwriteexisting createdirs createdirectories createparents createifmissing lineending"
+    " description explanation language projectpath"
 )
 MOVE_WORDS = _set("move rename copy")
 DELETE_WORDS = _set("delete remove unlink rmdir trash")

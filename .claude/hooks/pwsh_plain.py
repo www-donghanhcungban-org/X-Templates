@@ -70,7 +70,8 @@ SHOW_ENV_RE = re.compile(
     r"|appdata|localappdata|programfiles|programdata|systemroot|windir|comspec|processor_architecture|number_of_processors"
     r"|virtual_env|conda_prefix|java_home|node_path|pythonpath|psmodulepath|goroot|gopath)"
 )
-SAFE_VALUE_RE = re.compile(r"[\w.:/,=+ -]*")
+# Giá trị gán được: tiến trình con đọc biến theo tên, nên không nhận thứ giống tệp ẩn, đường dẫn tuyệt đối hay cờ lệnh.
+SAFE_VALUE_RE = re.compile(r"(?![-/])(?!.*(?<!\w)\.)(?!.*\s-)[\w.:/,=+ -]*")
 
 
 class Node:
@@ -279,6 +280,8 @@ class Reader:
 def plain(cmd: str) -> str:
     """Lệnh đã rút gọn, hoặc nguyên văn khi có chỗ đọc không chắc."""
     if "$" not in cmd or len(cmd) > MAX_CHARS or BAIL_RE.search(cmd) or BY_NAME_RE.search(cmd):
+        return cmd
+    if not all(map(str.isascii, names(cmd))):  # PowerShell có thể coi hai chữ khác nhau là một tên (`σ`, `ς`)
         return cmd
     tree = parse(cmd)
     if tree is None:
