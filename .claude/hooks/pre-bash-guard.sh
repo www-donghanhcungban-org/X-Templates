@@ -22,17 +22,10 @@ guard_fields bash <<<"$payload" || fence guard
 # `main()` của guard bắt mọi lỗi lúc xét và đặt cờ này: chưa đọc được lệnh thì không phải đã cho qua.
 [ "$XG_FAILED" = true ] && fence rules
 decision="$XG_DECISION"
-if [ "$decision" = "deny" ]; then
-  # `pwsh_plain.py` vắng hay hỏng chỉ làm guard chặn nhiều hơn (ADR-0184): nói ra để không tưởng là luật.
-  if [[ $payload =~ \"tool_name\"[[:space:]]*:[[:space:]]*\"[Pp]ower[Ss]hell\" ]]; then
-    python3 -X utf8 -I -S -B -c 'import sys
-n = {"__name__": "pwsh_plain"}
-exec(compile(open(sys.argv[1], "rb").read(), "pwsh_plain", "exec"), n)
-sys.exit(not isinstance(n["plain"]("$x = 1; $x"), str))' "${g%guard.py}pwsh_plain.py" 2>/dev/null ||
-      warn "⚠️ Hàng rào của khung thiếu .claude/hooks/pwsh_plain.py hoặc tệp đó hỏng nên lệnh PowerShell bị chặn nhiều hơn; khôi phục bằng git checkout -- .claude/hooks/pwsh_plain.py, hoặc install.py . --force-harness (ghi đè mọi tệp harness)."
-  fi
-  pretool_decision deny "$XG_REASON"
-fi
+# `pwsh_plain.py` vắng hay hỏng chỉ làm guard chặn nhiều hơn (ADR-0184): nói ra, cả khi lệnh được qua.
+[ "$XG_PWSH_LOST" = true ] &&
+  warn "⚠️ Hàng rào của khung thiếu .claude/hooks/pwsh_plain.py hoặc tệp đó hỏng nên lệnh PowerShell bị chặn nhiều hơn; khôi phục bằng git checkout -- .claude/hooks/pwsh_plain.py, hoặc install.py . --force-harness (ghi đè mọi tệp harness)."
+[ "$decision" = "deny" ] && pretool_decision deny "$XG_REASON"
 
 gate_config_changed() { # $1=gốc repo → 0 nếu file đổi so với HEAD (đã/chưa stage, file mới) là cấu hình cổng
   local f

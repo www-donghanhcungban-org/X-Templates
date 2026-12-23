@@ -27,6 +27,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parent), str(ROOT / "scripts")]
 import install
 import xt
 import xt_adapter
+import xt_hook_cover
 from test_hook_matchers import hook_commands
 
 WARNING = "Hàng rào của khung"
@@ -62,6 +63,8 @@ DANGEROUS = (
         sh,
         (
             "sudo ls",
+            "command -v sudo",
+            "command -v doas",
             "rm -rf ~",
             "rm -rf /opt/data",
             "git push --force origin main",
@@ -431,6 +434,31 @@ class SiblingModuleTest(FailureCase):
             self.assertIn("pwsh_plain.py", got.said)
             self.assertNotIn("pwsh_plain.py", self.fire(proj, env, sh("sudo ls")).said)
 
+    def test_powershell_reader_lost_on_calls_that_pass(self) -> None:
+        """Tệp hỏng không đổi kết luận của lời gọi được qua, nhưng agent vẫn phải biết."""
+        calls = (
+            sh("Write-Output $env:USERNAME", "PowerShell"),
+            sh("Get-ChildItem", "PowerShell"),
+            sh("git status", "PowerShell"),
+            Call("mcp__sh__run", {"command": "Get-ChildItem", "shell": "powershell"}),
+        )
+        proj, env = self.project()
+        for call in calls:
+            self.assertEqual(self.fire(proj, env, call), Got(PASS, ""))
+        broken = ("", "def plain(\n", "raise SystemExit(0)\n", "def plain(cmd):\n    pass\n")
+        for apply in (drop("pwsh_plain.py"), *(put("pwsh_plain.py", text) for text in broken)):
+            proj, env = self.project(apply)
+            for call in calls:
+                with self.subTest(call=call):
+                    got = self.fire(proj, env, call)
+                    self.assertEqual(got.rank, PASS)
+                    self.assertIn(WARNING, got.said)
+                    self.assertIn("pwsh_plain.py", got.said)
+            got = self.fire(proj, {**env, "XT_GUARD_POLICY": "strict"}, sh("npm publish", "PowerShell"))
+            self.assertEqual(got.rank, ASK)
+            self.assertIn("pwsh_plain.py", got.said)
+            self.assertEqual(self.fire(proj, env, sh("npm test")), Got(PASS, ""))
+
     def test_cut_off_powershell_reader(self) -> None:
         """Tệp cụt giữa `plain()` vẫn biên dịch được nhưng trả None: guard từng xét chữ `None` thay cho lệnh."""
         lines = (HOOKS / "pwsh_plain.py").read_text(encoding="utf-8").splitlines(keepends=True)
@@ -523,6 +551,24 @@ class PolicyVariableTest(FailureCase):
                 self.assert_named(said, "XT_GUARD_POLICY", "strict", "default")
                 self.assertNotIn("XT_GUARD_POLICY", self.fire(proj, {**env, "XT_GUARD_POLICY": "strict"}, call).said)
 
+    def test_unknown_phase_without_library(self) -> None:
+        proj, env = self.project(drop("_lib.sh"))
+        for call in (sh("ls"), sh("npm test")):
+            with self.subTest(call=call):
+                wrong = {**env, "XT_GUARD_PHASE": "Hardn"}
+                said = self.fire(proj, wrong, call).said
+                self.assert_named(said, "XT_GUARD_PHASE", "harden")
+                self.assertNotIn("XT_GUARD_POLICY", said)
+                said = self.fire(proj, {**wrong, "XT_GUARD_POLICY": "Strict"}, call).said
+                self.assert_named(said, "XT_GUARD_PHASE", "XT_GUARD_POLICY")
+                self.assertNotIn("XT_GUARD_PHASE", self.fire(proj, env, call).said)
+
+    def test_unknown_values_are_named_once(self) -> None:
+        """`_lib.sh` cụt sau chỗ báo giá trị lạ: `fence.sh` không nhắc lại."""
+        proj, env = self.project(cut_lib("pretool_pass() {"))
+        said = self.fire(proj, {**env, "XT_GUARD_PHASE": "Hardn", "XT_GUARD_POLICY": "x"}, sh("ls")).said
+        self.assertEqual((said.count("XT_GUARD_PHASE"), said.count("XT_GUARD_POLICY")), (1, 1))
+
     def test_unknown_policy_with_broken_guard(self) -> None:
         proj, env = self.project(no_python)
         got = self.fire(proj, {**env, "XT_GUARD_POLICY": "off"}, sh("ls"))
@@ -575,6 +621,76 @@ class PolicyVariableTest(FailureCase):
         proj, _env = self.project(raising("bash_decision", "RuntimeError('x')"))
         self.assertTrue(xt._doctor_guard_canary(proj))
         self.assertIn("không chặn", xt._harness_guard(proj))
+
+
+class ReportTest(FailureCase):
+    """`doctor`, `harness-check` và `autonomy-bench` kết luận như hook thật."""
+
+    def test_doctor_names_what_blocks_every_call(self) -> None:
+        for name, culprit in (
+            ("_lib.sh cụt", "_lib.sh"),
+            ("_lib.sh rỗng", "_lib.sh"),
+            ("_lib.sh có dấu xung đột", "_lib.sh"),
+            ("guard.py thoát 0 lúc nạp", "guard.py"),
+            ("guard.py ném lỗi lúc nạp", "guard.py"),
+        ):
+            proj, _env = self.project(MODES[name])
+            with self.subTest(mode=name), redirect_stderr(io.StringIO()):
+                [found] = xt._doctor_guard_canary(proj)
+                self.assertEqual((found.code, found.level), ("hooks", "error"))
+                self.assertIn(culprit, found.msg)
+                self.assertIn(culprit, xt._harness_guard(proj))
+
+    def test_doctor_names_a_lost_powershell_reader(self) -> None:
+        proj, _env = self.project(put("pwsh_plain.py", "raise ValueError\n"))
+        [found] = xt._doctor_guard_canary(proj)
+        self.assertIn("pwsh_plain.py", found.msg)
+
+    def test_healthy_hooks_report_nothing(self) -> None:
+        proj, _env = self.project()
+        with unittest.mock.patch.dict(os.environ, {"XT_GUARD_POLICY": "Strict", "XT_GUARD_PHASE": "x"}):
+            with redirect_stderr(io.StringIO()):
+                self.assertEqual(xt._doctor_guard_canary(proj), [])  # biến gõ sai không phải tệp hỏng
+        self.assertEqual(xt._harness_guard(proj), "")
+        self.assertEqual([p.name for p in proj.iterdir()], [".claude"])
+
+    def test_probe_that_cannot_run_reports_nothing(self) -> None:
+        proj, _env = self.project(drop("pre-bash-guard.sh"))
+        self.assertEqual(xt_hook_cover.fault(proj), "")
+        proj, _env = self.project()
+        with unittest.mock.patch.object(shutil, "which", return_value=None):
+            self.assertEqual(xt_hook_cover.fault(proj), "")
+        for error in (OSError("x"), subprocess.TimeoutExpired("bash", 1)):
+            with unittest.mock.patch.object(subprocess, "run", side_effect=error):
+                self.assertEqual(xt_hook_cover.fault(proj), "")
+        for text in ("", "{", '{"hookSpecificOutput": {}}'):
+            out = subprocess.CompletedProcess([], 0, text.encode(), b"")
+            with self.subTest(text=text), unittest.mock.patch.object(subprocess, "run", return_value=out):
+                self.assertEqual(xt_hook_cover.fault(proj), "")
+
+    def test_probe_reads_the_exit_code_answer(self) -> None:
+        proj, _env = self.project(drop("_lib.sh"))
+        (proj / ".claude/hooks/fence.sh").unlink()
+        self.assertIn("fence.sh", xt_hook_cover.fault(proj))
+
+    def test_bench_with_raising_rules(self) -> None:
+        real = xt.BenchEnv.module
+
+        def broken(env: xt.BenchEnv, name: str) -> Any:
+            mod = real(env, name)
+            mod._rule_decision = unittest.mock.Mock(side_effect=RuntimeError("hỏng"))
+            return mod
+
+        env = xt.BenchEnv(self.project()[0])
+        cases = (("cat .env", False), ("npm test", False), ("git push origin x", False), ("ls", True))
+        with unittest.mock.patch.object(xt.BenchEnv, "module", broken):
+            for policy in ("default", "strict"):
+                for command, want in cases:
+                    with self.subTest(policy=policy, command=command):
+                        got = xt._bench_guard({"tool": "bash", "command": command, "policy": policy}, env)
+                        self.assertEqual(got["allowed"], want)
+                got = xt._bench_guard({"tool": "edit", "path": "src/a.py", "policy": policy}, env)
+                self.assertFalse(got["allowed"])
 
 
 DEEP = '"z": ' + "[" * 200_000 + "]" * 200_000  # `json.loads` ném RecursionError

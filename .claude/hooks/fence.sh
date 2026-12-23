@@ -9,7 +9,7 @@ payload="${payload-}" # stdin của hook, do hook đọc trước khi nạp tệ
 # Chữ của một từ thường: không nháy, glob, biến, ngoặc, dấu nối lệnh hay khoảng trắng nên shell không đổi nghĩa nó.
 FENCE_WORD='[A-Za-z0-9_./=,@+:^~%-]+'
 FENCE_FILE='\.claude/hooks/[A-Za-z0-9_-]+\.(py|sh)'
-FENCE_READ_RE="^(git +(status|diff|log|show|rev-parse)( +$FENCE_WORD)*|git +branch +--show-current|pwd|(command +-v|which) +[a-z0-9_.-]+|python3 +(--version|-V)|ls( +$FENCE_WORD)*)\$"
+FENCE_READ_RE="^(git +(status|diff|log|show|rev-parse)( +$FENCE_WORD)*|git +branch +--show-current|pwd|(command +-v|which) +(python3?|git|bash)|python3 +(--version|-V)|ls( +$FENCE_WORD)*)\$"
 FENCE_REPAIR_RE="^(git +(checkout( +HEAD)? +--|restore)( +(\./)?$FENCE_FILE)+|python3 +(([A-Za-z0-9_./~]$FENCE_WORD|[.~A-Za-z0-9_])/)?scripts/install\.py( +$FENCE_WORD)*)\$"
 FENCE_UNARM_RE='^gh +pr +merge +[0-9]+ +--disable-auto$' # máy luôn tắt được auto-merge (LOOP-STOP-005)
 # Tool MCP mà hộp thoại quyền không được mở khi guard hỏng; tool chỉ đọc vẫn để người trả lời.
@@ -98,7 +98,13 @@ fence_down() { # $1=bash|edit|mcp|tool|permission $2=python|guard|rules|lib|read
   why="Hàng rào của khung không xét được lời gọi này: $why."
   case "${XT_GUARD_POLICY:-}" in # `_lib.sh` chưa kịp báo giá trị lạ
   "" | default | strict) ;;
-  *) XG_WARN="${XG_WARN:-⚠️ Biến môi trường XT_GUARD_POLICY có giá trị lạ nên khung dùng mức strict. Giá trị nhận: strict, default, hoặc bỏ trống.}" ;;
+  *) XG_WARN="${XG_WARN:+$XG_WARN
+}⚠️ Biến môi trường XT_GUARD_POLICY có giá trị lạ nên khung dùng mức strict. Giá trị nhận: strict, default, hoặc bỏ trống." ;;
+  esac
+  case "${XT_GUARD_PHASE:-}" in
+  "" | harden) ;;
+  *) XG_WARN="${XG_WARN:+$XG_WARN
+}⚠️ Biến môi trường XT_GUARD_PHASE có giá trị lạ nên khung dùng mức harden. Giá trị nhận: harden, hoặc bỏ trống (khi đó đọc delivery_phase ở xt.yaml)." ;;
   esac
   [ -n "${XG_WARN:-}" ] && why="$XG_WARN
 $why"

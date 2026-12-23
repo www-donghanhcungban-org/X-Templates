@@ -29,7 +29,7 @@ lời báo nào.
    `_lib.sh` hay `guard.py` không dùng được, hoặc khi guard ném lỗi lúc xét. Mức `strict` trước đây hỏi người; nay cũng chặn, vì có
    lệnh mà guard lành chặn thẳng ở `strict` và bash thuần không biết đó là lệnh nào.
 2. **Chỉ hai nhóm còn chạy**, và chỉ khi lệnh khớp trọn một dạng đã khai, không nháy, biến, ngoặc hay dấu nối lệnh:
-   - đọc: `git status|diff|log|show|rev-parse`, `git branch --show-current`, `ls`, `pwd`, `command -v`, `python3 --version`;
+   - đọc: `git status|diff|log|show|rev-parse`, `git branch --show-current`, `ls`, `pwd`, `command -v` với `python3`, `git`, `bash`, `python3 --version`;
    - khôi phục: `git checkout -- <các tệp hook>`, `git restore <các tệp hook>`, `python3 …/scripts/install.py`, sửa tệp hook của khung bằng Edit
      hoặc Write, tắt auto-merge. Hai việc cuối ở mức `strict` thì hỏi người, như guard lành.
 
@@ -45,8 +45,9 @@ lời báo nào.
 5. **Giá trị lạ của biến chính sách** theo mức chặt nhất của chính biến đó: `XT_GUARD_POLICY` thành `strict`, `XT_GUARD_PHASE` thành `harden`.
    Lời báo nêu tên biến và giá trị nhận. `default` là cách viết rõ của mức mặc định. `xt.py guard-check` và `xt_adapter.py` đọc như hook
    (cùng hàm `settle_policy`). Guard ném lỗi lúc xét thì `guard-check` chặn mọi lệnh.
-6. **Tệp nạp cạnh guard** (`mcp_local.py`, `pwsh_plain.py`) hỏng thì vẫn chặt hơn như ADR-0184, nay lời báo nêu tên tệp. `pwsh_plain.py`
-   cụt mà vẫn nạp được thì trả `None`; guard dùng lệnh nguyên văn thay vì xét chữ `None`.
+6. **Tệp nạp cạnh guard** (`mcp_local.py`, `pwsh_plain.py`) hỏng thì vẫn chặt hơn như ADR-0184, nay lời báo nêu tên tệp.
+   Guard nạp `pwsh_plain.py` ở mọi lệnh PowerShell, kể cả lệnh không có biến, và báo qua trường `pwsh_lost`, nên lời gọi được qua cũng
+   kèm lời báo. Tệp cụt mà vẫn nạp được thì trả `None`; guard dùng lệnh nguyên văn thay vì xét chữ `None`.
 7. **Host khác Claude Code:** `xt_adapter.py` chặn khi settings của dự án gọi hook guard mà `guard.py` không có, và khi guard ném lỗi, trừ
    lệnh Bash chỉ đọc và khôi phục như điểm 2 (lần sửa tệp thì vẫn chặn). Guard tự thoát (`SystemExit`) cũng là lỗi.
    Guard không nạp được thì chỉ còn lệnh khôi phục chạy.
@@ -56,6 +57,8 @@ lời báo nào.
 9. **Hook nhận ra `_lib.sh` cụt hoặc cũ hơn mình** bằng một số ở dòng cuối (`XG_LIB`). Bộ cài giữ `_lib.sh` mà dự án đã sửa, nên hook mới
    gặp thư viện cũ là chuyện sẽ xảy ra khi nâng bản. Đổi hàm mà hook guard dùng thì tăng số này.
 10. **Guard báo lỗi bằng cờ `failed`**, không dò chữ trong lý do: lý do trích lệnh của agent, mà lệnh có thể chứa đúng chữ đó.
+11. **Công cụ kiểm nói như hook.** `doctor` và `harness-check` thử lệnh mẫu xong thì gọi hook thật bằng một lệnh vô hại, chép lại lời báo hỏng
+    nếu có. `autonomy-bench` chặn khi luật ném lỗi, trừ các lệnh mà `xt_adapter.py` còn cho chạy.
 
 ## Phương án đã loại
 
@@ -70,7 +73,7 @@ lời báo nào.
 - **Máy không có `python3` thì agent gần như không làm được gì ngoài đọc.** Trước đây nó chạy mà không có guard. Cài CPython 3.13
   trở lên là việc của người dùng.
 - Hook lành không khởi động thêm tiến trình nào; trung vị 15 lần trên máy dev: Bash 558 ms trước, 548 ms sau; Write 575 ms
-  và 562 ms. Ngoại lệ: lệnh PowerShell bị chặn thì kiểm thêm `pwsh_plain.py`.
+  và 562 ms. Ngoại lệ: lệnh PowerShell không có biến tốn thêm khoảng 6 ms để nạp `pwsh_plain.py`.
 - `gh pr view`, `echo` và lệnh test bị chặn khi hàng rào hỏng, kể cả khi vô hại.
 
 **Giới hạn:** `guard.py` bị treo thì hook chờ tới hạn giờ của nó rồi mới chặn, kể cả lệnh khôi phục.

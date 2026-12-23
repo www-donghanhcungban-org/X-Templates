@@ -25203,13 +25203,12 @@ def _pwsh_plain(cmd: str) -> str:
     """Bỏ biểu thức chỉ đọc và phép gán đơn giản (`pwsh_plain.py`, ADR-0184); tệp vắng hay lỗi → nguyên văn (chặt hơn)."""
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pwsh_plain.py")
     space: Dict[str, Any] = {"__name__": "pwsh_plain"}
-    try:
-        with open(path, "rb") as f:
-            exec(compile(f.read(), path, "exec", dont_inherit=True), space)
-        said = space["plain"](cmd)
-        return said if isinstance(said, str) else cmd  # tệp cụt trong `plain`: trả None
-    except Exception:
-        return cmd
+    with contextlib.suppress(Exception, SystemExit), open(path, "rb") as f:
+        exec(compile(f.read(), path, "exec", dont_inherit=True), space)
+        if isinstance(said := space["plain"](cmd), str):  # tệp cụt trong `plain`: trả None
+            return said
+    LOST["pwsh_lost"] = True
+    return cmd
 
 
 def powershell_decision(cmd: str, root: str, cwd: Optional[str]) -> Dict[str, object]:
@@ -25217,7 +25216,7 @@ def powershell_decision(cmd: str, root: str, cwd: Optional[str]) -> Dict[str, ob
     chuyển hướng), và các câu PowerShell dịch từng câu; cách chặt nhất thắng, cờ commit/push gộp."""
     due = DEADLINE.set(min(DEADLINE.get(), time.monotonic() + DECISION_SECONDS))  # một hạn giờ cho cả ba lần đọc
     try:
-        cmd = _pwsh_plain(cmd) if "$" in cmd else cmd
+        cmd = _pwsh_plain(cmd)
         out = bash_decision(cmd, root, cwd)
         for rewrite in (_pwsh_as_bash, _pwsh_as_lines):
             alt = rewrite(cmd) if out["decision"] != "deny" else ""
@@ -26190,7 +26189,8 @@ def _failure_decision(mode: str, payload: object, cmd: object) -> Dict[str, obje
     return {"decision": "", **({"reason": BLIND_WHY, "code": UNPARSED, "failed": True} if acted else {})}
 
 
-NUL_FIELDS = ("decision", "reason", "commit", "no_verify", "commit_dir", "commit_alone", "failed")  # mới thì nối cuối
+NUL_FIELDS = ("decision", "reason", "commit", "no_verify", "commit_dir", "commit_alone", "failed", "pwsh_lost")
+LOST: Dict[str, object] = {}  # `pwsh_lost`: `pwsh_plain.py` không dùng được, hook báo (ADR-0185); trường mới nối cuối
 # Lệnh có ký tự này (kể cả trong nháy: `$(…)` trong nháy kép vẫn chạy) thì không khẳng định được là commit đứng một mình.
 # `#`: shlex coi `#` giữa từ là chú thích và cắt phần sau, bash thì không (`-m fix#12 --interactive < feed`).
 _COMMIT_ALONE_BAD = re.compile(r"[$`\n\r\\#]")
@@ -26332,7 +26332,7 @@ def main() -> int:
         return 3 if out.get("failed") else 0  # `permission-request.sh` chuyển cho `fence.sh`
     _log_decision(mode, payload, out, os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
     if sys.argv[2:3] == ["nul"]:
-        sys.stdout.write("".join(f"{v}\0" for v in ["ok", *(_sh_field(out.get(k)) for k in NUL_FIELDS)]))
+        sys.stdout.write("".join(f"{v}\0" for v in ["ok", *(_sh_field((out | LOST).get(k)) for k in NUL_FIELDS)]))
     else:
         sys.stdout.write(json.dumps(out, ensure_ascii=False))
     return 0
