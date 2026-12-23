@@ -252,7 +252,7 @@ class Sim:
         if wk is None:
             return SKIP
         plan = self.real.slices(self.st["plan"], self.st["done"])
-        chosen, why = w.next_slice(plan, w.claims(self._remote().refs(PLAN_STEM)))
+        chosen, why = w.next_slice(xt, plan, w.claims(self._remote().refs(PLAN_STEM)))
         real = chosen["first"] if chosen else f"none:{why}"
         self._compare(f"pick:{who}", "next", real, oracle_pick(self.spec, self.st))
         wk["pending"] = chosen["first"] if chosen else None
@@ -459,12 +459,12 @@ def write_fixture() -> None:
 # ------------------------------------------------------------------------------------------------- mutant
 
 
-def _next_ignoring_scope(plan: list[dict[str, Any]], held: dict[str, Any], mp: int | None = None) -> Any:
-    return REAL_NEXT([{**s, "clash": []} for s in plan], held, mp)
+def _next_ignoring_scope(core: Any, plan: list[dict[str, Any]], held: dict[str, Any], mp: int | None = None) -> Any:
+    return REAL_NEXT(xt, [{**s, "files": [], "unscoped": False} for s in plan], held, mp)
 
 
-def _next_ignoring_deps(plan: list[dict[str, Any]], held: dict[str, Any], mp: int | None = None) -> Any:
-    return REAL_NEXT([{**s, "after": []} for s in plan], held, mp)
+def _next_ignoring_deps(core: Any, plan: list[dict[str, Any]], held: dict[str, Any], mp: int | None = None) -> Any:
+    return REAL_NEXT(core, [{**s, "after": []} for s in plan], held, mp)
 
 
 def _claims_lowest(refs: list[dict[str, Any]]) -> dict[str, Any]:
