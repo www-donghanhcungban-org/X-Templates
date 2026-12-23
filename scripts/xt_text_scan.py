@@ -58,12 +58,12 @@ def _hidden_spans(part: str) -> list[tuple[int, int]]:
 
 
 def _shown_paragraph(part: str) -> str:
-    spans, out, start = _hidden_spans(part), [], 0
+    spans, out, start, at = _hidden_spans(part), [], 0, 0
     for line in part.split("\n"):
         end = start + len(line)
-        while spans and spans[0][1] <= start:
-            spans.pop(0)
-        touched = bool(spans) and spans[0][0] < end
+        while at < len(spans) and spans[at][1] <= start:
+            at += 1
+        touched = at < len(spans) and spans[at][0] < end
         out.append("" if touched and not line.startswith("#") else line)
         start = end + 1
     return "\n".join(out)

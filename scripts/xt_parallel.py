@@ -17,10 +17,12 @@ tick (`epoch_problem`, AUD-HAR-1006). Lệnh ghi sổ trong worktree song song e
 from __future__ import annotations
 
 import argparse
+import configparser
 import fnmatch
 import posixpath
 import re
 import sys
+import tomllib
 import unicodedata
 from collections import Counter
 from pathlib import Path
@@ -59,11 +61,10 @@ LEDGER_COMMANDS = {
 }
 HEADING_RE = re.compile(r"#{1,6}(?:\s|$)")
 ROUTE_SEG_RE = re.compile(r"\[{1,2}(?:\.\.\.)?[A-Za-z_]{2}[\w-]*\]{1,2}")  # = `xt.ROUTE_SEG_RE` (test đối chiếu)
-# Công cụ mảnh khác cũng dùng `changelog.d/` (AUD-HAR-690): khai trong pyproject hay tệp riêng → khung không xét.
-# scriv đọc cả mục `[scriv]`/`[tool.scriv]` của setup.cfg, tox.ini và `changelog.d/scriv.ini`.
-FOREIGN_FRAGMENTS_RE = re.compile(r"^\s*\[\[?(?:tool\.(?:scriv|towncrier)[.\]]|scriv\])", re.M)
-FOREIGN_FRAGMENTS_FILES = ("scriv.ini", "towncrier.toml", "changelog.d/scriv.ini")
-FOREIGN_FRAGMENTS_SECTIONS = ("pyproject.toml", "setup.cfg", "tox.ini")
+# Công cụ mảnh khác cũng dùng `changelog.d/` (AUD-HAR-690): (khoá khai thư mục mảnh, thư mục mặc định).
+FOREIGN_FRAGMENTS = {"scriv": ("fragment_directory", "changelog.d"), "towncrier": ("directory", "newsfragments")}
+FOREIGN_TOML = ("pyproject.toml", "towncrier.toml")
+FOREIGN_INI = ("setup.cfg", "tox.ini", "scriv.ini", "changelog.d/scriv.ini")
 # Token Gate gọi đích danh một tệp/mô-đun test (AUD-DOC-150): đường có đuôi mã, hay mô-đun Python `a.test_x`.
 CODE_FILE_RE = re.compile(r"\.(?:py|js|jsx|ts|tsx|go|rs|sh|rb)$")
 TEST_MODULE_RE = re.compile(r"(?:\w+\.)*test_\w+(?:\.\w+)*")
@@ -475,16 +476,35 @@ def fragments(folder: Path) -> list[Path]:
     return sorted(p for p in folder.rglob("*.md") if not p.name.startswith(".") and p.name.lower() != "readme.md")
 
 
+def _toml_tools(path: Path) -> Doc:
+    """Bảng `[tool.*]` của tệp TOML; vắng hay hỏng → rỗng (mảnh vẫn bị kiểm)."""
+    try:
+        tools = tomllib.loads(path.read_text(encoding="utf-8")).get("tool")
+    except (OSError, ValueError):
+        return {}
+    return tools if isinstance(tools, dict) else {}
+
+
+def _ini_scriv(path: Path) -> Optional[Doc]:
+    """Mục `[scriv]`/`[tool.scriv]` của tệp INI; tệp riêng `scriv.ini` không có mục thì là cấu hình mặc định."""
+    ini = configparser.ConfigParser(interpolation=None, strict=False)
+    try:
+        ini.read_string(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, configparser.Error):
+        return None
+    for name in ("scriv", "tool.scriv"):
+        if ini.has_section(name):
+            return dict(ini[name])
+    return {} if path.name == "scriv.ini" else None
+
+
 def foreign_fragments(root: Path) -> bool:
-    """`changelog.d/` ở `root` thuộc scriv/towncrier."""
-    if any((root / name).is_file() for name in FOREIGN_FRAGMENTS_FILES):
-        return True
-    for name in FOREIGN_FRAGMENTS_SECTIONS:
-        try:
-            text = (root / name).read_text(encoding="utf-8")
-        except (OSError, ValueError):
-            continue
-        if FOREIGN_FRAGMENTS_RE.search(text):
+    """`changelog.d/` ở `root` là thư mục mảnh của scriv/towncrier theo chính cấu hình của công cụ đó."""
+    found = [(tool, _toml_tools(root / name).get(tool)) for name in FOREIGN_TOML for tool in FOREIGN_FRAGMENTS]
+    found += [("scriv", _ini_scriv(root / name)) for name in FOREIGN_INI]
+    for tool, table in found:
+        key, default = FOREIGN_FRAGMENTS[tool]
+        if isinstance(table, dict) and posixpath.normpath(str(table.get(key, default))) == FRAGMENT_DIR:
             return True
     return False
 

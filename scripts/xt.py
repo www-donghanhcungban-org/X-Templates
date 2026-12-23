@@ -14563,7 +14563,7 @@ def _release_go_no_go(base: Path) -> Dict[str, str]:
     found: List[str] = []
     try:
         for rel, text in _go_no_go_docs(base, version):
-            if _go_no_go_signed(text):
+            if _sibling_imports("xt_release_read").signed(sys.modules[__name__], text):
                 return _release_row("go_no_go", "PASS", f"{rel}: GO-NO-GO v{version} đã ký §5")
             found.append(rel)
     except OSError as exc:
@@ -15056,7 +15056,8 @@ def _approval_problem(base: Path, rel: str, text: str, subject: Dict[str, Any]) 
         return f"{rel}: ngày ký {max(dates)} ở tương lai"
     if (today - min(dates)).days > days:
         return f"{rel}: chữ ký {min(dates)} hết hạn ({days} ngày — `{APPROVAL_DAYS_KEY}`)"
-    return _subject_problem(rel, text, subject)
+    hidden = _sibling_imports("xt_release_read").hidden_row(sys.modules[__name__], rel, text)
+    return str(hidden) or _subject_problem(rel, text, subject)
 
 
 def _release_promotion(base: Path, fails: List[str], human: List[str], subject: Dict[str, Any]) -> Dict[str, Any]:
@@ -15113,9 +15114,8 @@ def _pending_signoff(base: Path, reasons: List[str], signer: str = "") -> Dict[s
     }
 
 
-def _go_sign_cells(text: str) -> Iterator[List[str]]:
-    text = _sibling_imports("xt_release_read").seen(sys.modules[__name__], text)
-    part = re.split(r"^## 5\b.*$", text, maxsplit=1, flags=re.M)
+def _go_sign_cells(text: str, view: Callable[[str], str] = _markdown_shown) -> Iterator[List[str]]:
+    part = re.split(r"^## 5\b.*$", view(text), maxsplit=1, flags=re.M)
     section = re.split(r"^## ", part[1], maxsplit=1, flags=re.M)[0] if len(part) == 2 else ""
     return (_go_cells(m[0]) for m in GO_SIGN_ROW_RE.finditer(section))
 

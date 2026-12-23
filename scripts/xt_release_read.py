@@ -27,11 +27,27 @@ def names_version(core: ModuleType, name: str, text: str, version: str, reading:
 
 def seen(core: ModuleType, text: str) -> str:
     """Phần của GO-NO-GO được tính là DUYỆT: `_markdown_shown` (đúng bản guard đọc lúc ghi) trừ dòng nằm trong HTML vắt
-    nhiều dòng mà trình xem ẩn (AUD-HAR-324). Chỉ dùng để đếm chữ ký; lời từ chối và dòng `subject:` lệch vẫn đọc bản đủ,
-    nên phần thêm này chỉ có thể làm chặt hơn."""
+    nhiều dòng mà trình xem ẩn (AUD-HAR-324). Không dùng thay bản đủ ở chỗ tìm lý do CHẶN (dòng chưa phải GO, dòng ký
+    `agent`, lời từ chối): ẩn một dòng chặn là nới; `hidden_row` lo phần đó."""
     shown = str(core._markdown_shown(text))
     ts = core.addon("text_scan")
     return str(ts.shown_inline(shown)) if ts else shown
+
+
+def _seen_cells(core: ModuleType, text: str) -> list[list[str]]:
+    return list(core._go_sign_cells(text, lambda raw: seen(core, raw)))
+
+
+def signed(core: ModuleType, text: str) -> bool:
+    """§5 có dòng ký mà người mở tệp thấy, tên không vô hình."""
+    return any(core._go_visible_name(cells[1]) for cells in _seen_cells(core, text))
+
+
+def hidden_row(core: ModuleType, rel: str, text: str) -> str:
+    """Lý do chờ người khi một dòng ký §5 nằm trong HTML vắt nhiều dòng; rỗng = mọi dòng ký đều hiện."""
+    if list(core._go_sign_cells(text)) == _seen_cells(core, text):
+        return ""
+    return f"{rel}: có dòng ký §5 nằm trong thẻ HTML vắt nhiều dòng, người mở tệp không thấy — bỏ thẻ rồi ký lại"
 
 
 def go_docs(core: ModuleType, base: Path, version: str, reading: Reading = all) -> Iterator[tuple[str, str]]:

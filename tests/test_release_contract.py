@@ -1923,6 +1923,24 @@ class MarkdownShownTest(unittest.TestCase):
             with self.subTest(forged):
                 self.assertEqual(xt._go_signers(f"## 5. Ký\n{forged}\n"), [])
 
+    def test_hiding_a_blocking_row_never_approves(self):
+        """Rà lại #1417 🟠: bọc dòng `Xem lại` hay dòng `agent` trong thẻ vắt dòng thì bản đó vẫn chờ người, không biến mất."""
+        read, digest = xt._sibling_imports("xt_release_read"), "b" * 64
+        today = dt.datetime.now(dt.timezone.utc).date().isoformat()
+        gone, subject = Path("/khong-co"), {"content": digest}
+        good = f"| Chủ repo | An | GO | {today} |"
+        doc = f"subject: content {digest}\n\n## 5. Ký\n\n{good}\n"
+        self.assertEqual(xt._approval_problem(gone, "G.md", doc, subject), "")
+        self.assertTrue(read.signed(xt, doc))
+        for row in (f"| QA | Bình | GO | {today} |", f"| Agent | agent | GO | {today} |"):
+            with self.subTest(row):
+                hidden = f'{doc}\nx <a title="\n{row}\n">\n'
+                self.assertEqual(len(xt._go_signers(hidden)), 2)
+                self.assertIn("người mở tệp không thấy", xt._approval_problem(gone, "G.md", hidden, subject))
+        only = doc.replace(good, f'x <a title="\n{good}\n">')
+        self.assertTrue(xt._go_no_go_signed(only))  # vẫn vào danh sách xét, để lý do chặn không mất
+        self.assertFalse(read.signed(xt, only))  # nhưng không được báo là đã ký
+
     def test_hidden_html_never_rebinds_a_signature(self):
         """Rà #1417 🔴: chữ ký của người cho mã X không được chuyển sang mã Y bằng dòng `subject:` cũ giấu trong thẻ."""
         old, new = "a" * 64, "b" * 64
@@ -2212,7 +2230,8 @@ class ReleaseReadTest(ReleaseCase):
         row = self.by_id(d)["changelog_fragments"]
         self.assertEqual((rc, row["result"], row["level"]), (1, "FAIL", "BLOCKER"), row)
         self.assertIn("changelog compile", row["evidence"])
-        (self.repo / "towncrier.toml").write_text("[tool.towncrier]\n", encoding="utf-8")  # công cụ khác: không xét
+        # công cụ khác khai đúng thư mục này: không xét
+        (self.repo / "towncrier.toml").write_text("[tool.towncrier]\ndirectory = 'changelog.d'\n", encoding="utf-8")
         self.commit()
         self.assertNotIn("changelog_fragments", self.by_id(self.release()[1]))
 
