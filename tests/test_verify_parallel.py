@@ -30,14 +30,15 @@ from test_xt_cli import TmpDirCase, run_main
 # $1 thư mục mốc · $2 tên · $3 exit · $4 số lượt ngủ 0,1 s · $5 (tuỳ chọn) tên Gate phải xong trước khi hết lượt chờ
 GATE_SH = """set -u
 m="$1"; date +%s%N > "$m/$2.start"; echo "gate $2"
+w="${5:-}"; case "$w" in ""|*.start) ;; *) w="$w.end" ;; esac  # chờ Gate kia xong, hay chỉ chờ nó bắt đầu
 i=0
 while [ "$i" -lt "$4" ]; do
-  if [ -n "${5:-}" ] && [ -e "$m/$5.end" ]; then break; fi
+  if [ -n "$w" ] && [ -e "$m/$w" ]; then break; fi
   sleep 0.1; i=$((i + 1))
 done
 t=$(date +%s%N)  # đóng dấu TRƯỚC khi tạo tệp: `date > tệp` tạo tệp trước, Gate chờ thấy tệp sớm hơn dấu của chính nó
 echo "$t" > "$m/$2.end"
-if [ -n "${5:-}" ] && [ ! -e "$m/$5.end" ]; then exit 7; fi
+if [ -n "$w" ] && [ ! -e "$m/$w" ]; then exit 7; fi
 exit "$3"
 """
 
@@ -329,8 +330,9 @@ class VerifyParallelTest(TmpDirCase):
         self.assertEqual(events, ["chung-1", "riêng", "chung-2"])
 
     def test_parallel_overlaps_and_prints_in_task_order(self) -> None:
-        # T-001 chỉ xanh khi T-002 xong trong lúc nó còn chờ (≤ 300 lượt 0,1 s) — chỉ được khi hai Gate chạy cùng lúc.
-        self.init([("T-001", self.gate("slow", 0, 300, "fast")), ("T-002", self.gate("fast", 0, 2))])
+        # T-002 chờ T-001 bắt đầu, T-001 chờ T-002 xong (≤ 300 lượt 0,1 s): chỉ xanh khi hai Gate chạy cùng lúc, dù máy
+        # đang tải nặng và một bên khởi động chậm.
+        self.init([("T-001", self.gate("slow", 0, 300, "fast")), ("T-002", self.gate("fast", 0, 300, "slow.start"))])
         rc, lines, rec = self.verify("2", "--all")
         self.assertEqual(rc, 0, lines)
         self.assertEqual(lines, ["[xt] verify T-001: exit 0 (--all)", "[xt] verify T-002: exit 0 (--all)"])
