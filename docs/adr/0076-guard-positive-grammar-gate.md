@@ -7,6 +7,9 @@
   `.claude/hooks/guard.py`; lát 5, 6 và lát riêng (T-3765…T-3767, `PLAN-harden-2026-11-11.md`) chưa làm (cập nhật
   2026-11-19, T-3958).
 - **Ngày:** 2026-11-13.
+- **Cập nhật (2026-12-23, AUD-SEC-720):** `git push -u origin "$B"` với `B` không gán trong cùng lệnh **bị chặn**
+  (`UNRESOLVED_TARGET`), khác câu "giữ nguyên" ở §Quyết định: guard không biết biến là `main` hay `+main`. Viết lại:
+  `B=feat/x && git push -u origin "$B"` hoặc `git push -u origin "$(git branch --show-current)"`.
 - **Thay:** cách mở rộng tập con đọc chắc bằng bảng cấm theo từng cú pháp (`STRICT_PLAIN/LIVE/RAW/BARE`, ADR-0063/0065).
   **Giữ:** ADR-0002 (fail-closed về hành động nguy hiểm, fail-open về luồng), ADR-0018/0019 (guard không hỏi người),
   ADR-0063 (ngoài tập con → `BUDGET`), ADR-0065 (danh sách trắng cho mở rộng động), ADR-0066, ADR-0067 (tên/đường dẫn dựng
