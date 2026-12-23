@@ -13763,7 +13763,7 @@ def _stage_history_cut(base: Path) -> str:
     """Clone nông mà sổ vắng: không biết sổ từng có hay không → lý do; '' khi thấy đủ lịch sử (AUD-CODE-028)."""
     if _git(base, "rev-parse", "--is-shallow-repository").stdout.strip() != "true":
         return ""
-    return f"clone nông không cho biết {STAGE_LEDGER} từng có hay không — chạy `git fetch --unshallow` rồi thử lại"
+    return f"clone nông (shallow) không cho biết {STAGE_LEDGER} từng có hay không — chạy `git fetch --unshallow` rồi thử lại"
 
 
 def update_stage(base: Path, fn: Callable[[Optional[Dict[str, Any]]], Dict[str, Any]]) -> Dict[str, Any]:
@@ -17108,7 +17108,8 @@ def release_sign(base: Path, file: str, note: str, rc: Dict[str, Any]) -> str:
             f"chỉ người ký: `{RELEASE_SIGNOFF_KEY}: agent` chưa có ở cả xt.yaml cây làm việc lẫn nhánh chính (ADR-0074)"
         )
     if rc["fails"]:
-        raise ReleaseSignError(f"release-check NO-GO (FAIL {', '.join(rc['fails'])}) — agent không ký")
+        why = "".join(f"; {r['id']}: {r['evidence']}" for r in rc.get("rows", []) if r["id"] in rc["fails"])
+        raise ReleaseSignError(f"release-check NO-GO (FAIL {', '.join(rc['fails'])}) — agent không ký{why}")
     if rc["promotion"]["state"] == "rejected":
         raise ReleaseSignError(
             "người đã từ chối (NO-GO): " + "; ".join(rc["promotion"]["reasons"]) + " — agent không ký đè lời từ chối"

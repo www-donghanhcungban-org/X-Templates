@@ -39,7 +39,7 @@
 ### Đợt 0 — Dọn mặt bằng và hỏi đúng câu
 
 - [ ] `T-5796` Đối soát 50 task mở ở 20 PLAN thành ba nhóm: làm, hoãn có hạn, bỏ kèm lý do. Chuyển PLAN hết việc sang `docs/archive/autopilot/`. Thêm lệnh chỉ đọc liệt kê task mở của mọi PLAN kèm tuổi và người chặn (R-81) (cỡ M; files: docs/autopilot/, docs/archive/autopilot/, scripts/xt_plan_open.py, tests/test_plan_open.py) — Gate: `python3 -m unittest tests.test_plan_open`
-- [x] `T-5797` Sổ đăng ký nói thật về mức dùng: thêm cột có blueprint hay chỉ dùng harness, số bản và số ngày tụt, tỷ lệ MUST đạt có lệnh kiểm; điền `type`, `risk` cho 17 repo; ghi lý do 9 repo không có blueprint. `--strict` chỉ đỏ khi quá ngưỡng khai. Thay phần registry của T-5018 (R-70, R-71) (cỡ M; files: docs/ops/registry.json, docs/ops/TARGETS.md, scripts/xt_registry_usage.py, tests/test_registry.py) — Gate: `python3 -m unittest tests.test_registry`
+- [x] `T-5797` Sổ đăng ký nói thật về mức dùng: thêm cột có blueprint hay chỉ dùng harness, số bản và số ngày tụt, tỷ lệ MUST đạt có lệnh kiểm; điền `type` cho 13 repo đọc được từ mã (phần `type`, `risk` và lý do còn lại ở mục Việc cần chủ). `--strict` chỉ đỏ khi quá ngưỡng khai. Thay phần registry của T-5018 (R-70, R-71) (cỡ M; files: docs/ops/registry.json, docs/ops/TARGETS.md, scripts/xt_registry_usage.py, tests/test_registry.py) — Gate: `python3 -m unittest tests.test_registry`
 
 ### Đợt 1 — Hạn, phát hành và luật (xong trước 2027-01-14)
 
@@ -135,6 +135,7 @@
 |---|---|---|---|
 | Xác nhận địa chỉ PayPal đúng (R-08) | Tiền có thể tới sai người | Ngay | Đề nghị tạm gỡ liên kết |
 | Vì sao 9 dự án không có blueprint, và có muốn chúng dùng không | Chỉ chủ biết chủ ý | Đợt 2 | Vẫn làm đợt 2 vì 8 dự án đang dùng, nhưng hoãn T-5836 |
+| Mức `risk` của cả 17 dự án; `type` của stored, Dhcb-Tools, Sales-Hunter, X-Studio (phần còn lại của T-5797) | Mức rủi ro là quyết định của người chịu trách nhiệm | Đợt 2 | Sổ để trống, `registry --usage` vẫn chạy |
 | Chuyển `XT_STEWARD_TOKEN` vào môi trường giới hạn nhánh, hoặc dùng GitHub App; bật bản phát hành bất biến | Khoá thật và quyền quản trị | Đợt 5 | T-5826 chỉ báo lệch |
 | Khởi động phiên thử sandbox (T-5286) ở một dự án mẫu trong WSL | Cần phiên thật trên máy của chủ | Đợt 5 | Giữ tuỳ chọn, xét lại hạn ở T-5799 |
 | Mở lại D-889 và đặt trần USD cho phép đo sản phẩm | Dịch vụ trả phí | Sau T-5844 | Dừng ở phần miễn phí |

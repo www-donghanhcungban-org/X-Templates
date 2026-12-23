@@ -726,7 +726,28 @@ class StrictThresholdTest(unittest.TestCase):
         self.assertEqual(self.strict(product(core="3.29.1"), tags=False), 1)  # không đếm được bản tụt
         self.assertEqual(self.strict(product()), 1)  # core không rõ
         self.assertEqual(self.strict(product(core="3.30.0"), limit=9), 1)  # vượt VERSION: không phải "tụt"
-        self.assertEqual(self.strict(product(core="2.0.0"), limit=9), 1)  # lệch major
+        self.assertEqual(self.strict(product(core="2.0.0"), limit=9), 1)  # lệch major, không có tag
+
+    def strict_err(self, core: str, limit: int, at: str, releases: Dict[str, str]) -> Tuple[int, str]:
+        """`--strict` với tag đặt ở `at`: `fw` (gốc khung) hoặc `.` (dự án bọc ngoài khung)."""
+        with Sandbox() as sb:
+            tag_releases(sb.framework.parent.parent / at, releases)
+            sb.write({**registry(product(repo="o/x", core=core)), "max_behind": limit})
+            rc, _, err = sb.run("--today", TODAY, "--strict")
+        return rc, err
+
+    def test_major_is_red_even_when_countable(self) -> None:
+        rc, err = self.strict_err("2.9.0", 99, "fw", {"2.9.0": "2026-09-01", **RELEASES})
+        self.assertEqual((rc, err), (1, "✗ quá ngưỡng tụt 99 bản: o/x (khung: major, tụt 4 bản)\n"))
+
+    def test_tags_of_surrounding_project_do_not_count(self) -> None:
+        self.assertEqual(self.strict_err("3.29.1", 9, "fw", RELEASES), (0, ""))
+        rc, err = self.strict_err("3.29.1", 9, ".", RELEASES)  # khung nằm trong dự án: tag là của dự án
+        self.assertEqual((rc, err), (1, "✗ quá ngưỡng tụt 9 bản: o/x (khung: patch, không đếm được)\n"))
+
+    def test_missing_middle_tags_do_not_hide_lag(self) -> None:
+        rc, err = self.strict_err("3.20.0", 3, "fw", {"3.20.0": "2026-08-01"})
+        self.assertEqual((rc, err), (1, "✗ quá ngưỡng tụt 3 bản: o/x (khung: minor, tụt 9 bản)\n"))
 
     def test_pack_and_exception(self) -> None:
         def with_pack(version: str) -> Dict[str, Any]:
@@ -743,18 +764,12 @@ class RealUsageTest(unittest.TestCase):
         data, errors = xt.registry_load(ROOT / "docs" / "ops" / "registry.json", ROOT / "framework")
         self.assertEqual(errors, [])
         assert data is not None
-        self.assertEqual(data["max_behind"], 1)
-        kinds: Dict[str, int] = {}
-        for p in data["products"]:
+        self.assertIn("max_behind", data)
+        for p in data["products"]:  # chỉ kiểm luật: chủ điền `risk`, `type`, lý do thì test vẫn xanh
             with self.subTest(repo=p["repo"]):
-                usage = p["usage"]
-                kinds[usage["kind"]] = kinds.get(usage["kind"], 0) + 1
-                self.assertIsNone(p["risk"])  # chờ chủ: không đoán
-                if usage["kind"] == "harness":
-                    self.assertEqual(usage["reason"], "chờ chủ")
+                self.assertIn(p["usage"]["kind"], ("blueprint", "harness"))
                 if p["type"] is not None:
                     self.assertTrue((ROOT / "framework" / "02-profiles" / f"{p['type']}.md").is_file())
-        self.assertEqual(kinds, {"blueprint": 8, "harness": 9})
 
 
 class SmallHelpersTest(unittest.TestCase):

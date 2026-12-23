@@ -11,6 +11,7 @@ import argparse
 import datetime as _dt
 import json
 import re
+import sys
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -85,7 +86,8 @@ def _version(text: str) -> Version:
 
 def behind(have: Optional[str], version: Optional[str], tags: Releases, today: _dt.date) -> Behind:
     """Số bản đã phát hành sau `have` tới `VERSION` khung, và số ngày kể từ bản đầu tiên bị lỡ. Không có tag của chính
-    `have` (clone nông, không git) → không xác định. `VERSION` chưa gắn tag vẫn tính là một bản."""
+    `have` (clone nông, không git) → không xác định. `VERSION` chưa gắn tag vẫn tính là một bản. Thiếu tag ở giữa thì
+    số bản minor lệch là cận dưới: clone thiếu tag không được báo tụt ít hơn thật."""
     if have is None or version is None:
         return None, None
     mine, latest = _version(have), _version(version.split("-")[0].split("+")[0])
@@ -95,7 +97,8 @@ def behind(have: Optional[str], version: Optional[str], tags: Releases, today: _
         return None, None
     missed = {v for v in tags if mine < v <= latest} | {latest}
     dates = [tags[v] for v in missed if v in tags]
-    return len(missed), max((today - min(dates)).days, 0) if dates else 0
+    count = max(len(missed), latest[1] - mine[1] if latest[0] == mine[0] else 0)
+    return count, max((today - min(dates)).days, 0) if dates else 0
 
 
 def _over(drift: Optional[str], count: Optional[int], limit: int) -> bool:
@@ -104,21 +107,29 @@ def _over(drift: Optional[str], count: Optional[int], limit: int) -> bool:
     return drift not in TOLERABLE or count is None or count > limit
 
 
-def strict_exit(
-    report: Dict[str, Any], limit: Optional[int], version: Optional[str], tags: Releases, today: _dt.date
-) -> int:
-    """Không khai `max_behind`: hợp đồng cũ (mọi lệch đều đỏ). Có khai: chỉ đỏ khi quá ngưỡng hoặc không đếm được.
-    Ngoại lệ hết hạn luôn đỏ."""
-    if report["expired"]:
-        return 1
-    if limit is None:
-        return 1 if report["drift"] else 0
+def over_limit(report: Dict[str, Any], limit: int, tags: Releases, today: _dt.date) -> List[str]:
+    """Khung hoặc gói vượt ngưỡng, mỗi mục một câu ngắn."""
+    out: List[str] = []
     for row in report["products"]:
         pack = row["pack"]["version"] if row["pack"] else None
-        for drift, have in ((row["core_drift"], row["core"]), (row["pack_drift"], pack)):
-            if _over(drift, behind(have, version, tags, today)[0], limit):
-                return 1
-    return 0
+        for name, drift, have in (("khung", row["core_drift"], row["core"]), ("gói", row["pack_drift"], pack)):
+            count = behind(have, report["version"], tags, today)[0]
+            if _over(drift, count, limit):
+                out.append(
+                    f"{row['repo']} ({name}: {drift}, {'không đếm được' if count is None else f'tụt {count} bản'})"
+                )
+    return out
+
+
+def strict_exit(report: Dict[str, Any], limit: Optional[int], tags: Releases, today: _dt.date) -> int:
+    """Không khai `max_behind`: hợp đồng cũ (mọi lệch đều đỏ). Có khai: chỉ đỏ khi quá ngưỡng hoặc không đếm được, và
+    nêu tên dự án vượt. Ngoại lệ hết hạn luôn đỏ."""
+    if limit is None:
+        return 1 if report["expired"] or report["drift"] else 0
+    over = over_limit(report, limit, tags, today)
+    if over:
+        print(f"✗ quá ngưỡng tụt {limit} bản: {', '.join(over)}", file=sys.stderr)
+    return 1 if over or report["expired"] else 0
 
 
 def usage_report(data: Dict[str, Any], report: Dict[str, Any], tags: Releases, today: _dt.date) -> Dict[str, Any]:
@@ -163,4 +174,4 @@ def finish(core: Any, args: argparse.Namespace, data: Dict[str, Any], report: Di
     out = usage_report(data, report, tags, today) if args.usage else report
     text = usage_text if args.usage else core._registry_text
     print(json.dumps(out, ensure_ascii=False) if args.json else text(out, args.file))
-    return strict_exit(report, limit, report["version"], tags, today) if args.strict else 0
+    return strict_exit(report, limit, tags, today) if args.strict else 0
