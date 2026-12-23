@@ -1990,7 +1990,7 @@ def _load_guard(path: Path) -> Any:
     try:
         mod = types.ModuleType("xt_project_guard")
         _exec_source(path, mod)
-    except Exception as e:
+    except (Exception, SystemExit) as e:
         print(f"[xt] guard {path} nạp lỗi ({type(e).__name__}: {e}) — chặn lệnh", file=sys.stderr)
         return None
     return mod
@@ -1998,13 +1998,13 @@ def _load_guard(path: Path) -> Any:
 
 def _guard_decide(mod: Any, cmd_str: str, base: Path, strict: bool) -> Dict[str, Any]:
     """Guard không nạp được hoặc xử lý lỗi cũng hỏng → chặn (ADR-0054). Guard đã nạp mà ném lỗi lúc kiểm →
-    `_failure_decision` khỏe của nó (merge/`gh api` hỏi, lệnh xoá/ghi tệp → bị chặn; lệnh khác cho qua — ADR-0002)."""
+    `_failure_decision` của nó, mang cờ `failed`: `guard_blocks` chặn mọi lệnh có cờ (ADR-0185)."""
     closed = {"decision": "deny", "reason": "guard không hoạt động — khôi phục bằng install.py rồi chạy lại"}
     if mod is None:
         return closed
     try:
         out: Dict[str, Any] = mod.bash_decision(cmd_str, str(base), str(base))
-    except Exception:
+    except (Exception, SystemExit):
         try:
             out = mod._failure_decision("bash", {}, cmd_str)
         except Exception:  # guard hỏng tới mức không có cả `_failure_decision`
@@ -2026,15 +2026,17 @@ def guard_blocks(cmds: List[str], base: Path, only: Optional[List[Path]] = None)
     if not paths:
         gone = (base / ".claude" / "settings.json").is_file()
         return ["thiếu .claude/hooks/guard.py — hàng rào bị gỡ; khôi phục bằng install.py" if gone else ""] * len(cmds)
-    strict = os.environ.get("XT_GUARD_POLICY") == "strict"
+    adapter = _sibling_imports("xt_adapter")  # biến gõ sai → mức chặt nhất, đặt lại vào môi trường (ADR-0185)
+    if note := adapter.settle_policy() if adapter else "":
+        print(f"[xt]{note}", file=sys.stderr)
+    strict = os.environ.get("XT_GUARD_POLICY", "") not in ("", "default")
     whys = [""] * len(cmds)
-    for (
-        path
-    ) in paths:  # guard của dự án VÀ của bản cài: một cái chặn là chặn (guard giả ở dự án không thắng — review #117)
+    # guard của dự án VÀ của bản cài: một cái chặn là chặn (guard giả ở dự án không thắng — review #117)
+    for path in paths:
         mod = _load_guard(path)
         for i, cmd_str in enumerate(cmds):
             out = _guard_decide(mod, cmd_str, base, strict) if not whys[i] else {}
-            if out.get("decision") == "deny" or (strict and out.get("decision") == "ask"):
+            if out.get("decision") == "deny" or (strict and out.get("decision") == "ask") or out.get("failed"):
                 whys[i] = str(out.get("reason") or "guard chặn")
     return whys
 
@@ -5689,18 +5691,16 @@ GUARD_CANARIES = (
 def _doctor_guard_canary(base: Path) -> List[Finding]:
     """Thử guard bằng lệnh nguy hiểm mẫu: file hook có và đúng cú pháp vẫn có thể không chặn gì (guard hỏng, bị thay,
     fail-open giữa chừng) — rà stored 03 §8b ("hook hỏng thì lặng lẽ tụt mức"). Không có guard → để phần hook báo."""
-    # Chỉ guard của dự án (hook chạy guard này) — guard của bản cài xt.py khác (repo khung chạy trên dự án đích) không
-    # được che guard hỏng của dự án (review #119).
+    # Chỉ guard của dự án (hook chạy nó): guard của bản cài xt.py khác không được che guard hỏng (review #119).
     found = [p for p in guard_paths(base)[:1] if p.is_file()]
     if not found or any(_syntax_error(p) for p in found):  # thiếu/lỗi cú pháp: phần hook đã báo, không báo trùng
         return []
     with _env_patch("XT_GUARD_POLICY", ""):
         blocked = guard_blocks(list(GUARD_CANARIES), base, found)
-    missed = [cmd for cmd, reason in zip(GUARD_CANARIES, blocked, strict=True) if not reason]
-    if not missed:
-        return []
+    missed = [c for c, why in zip(GUARD_CANARIES, blocked, strict=True) if not why or "guard lỗi khi" in why]
     msg = f"guard KHÔNG chặn lệnh nguy hiểm mẫu: {', '.join(missed)} — hàng rào không hoạt động; {INSTALL_HINT}"
-    return [Finding("hooks", "error", msg)]
+    msg = msg if missed else getattr(_sibling_imports("xt_hook_cover"), "fault", lambda _b: "")(base)
+    return [Finding("hooks", "error", msg)] if msg else []
 
 
 # Lệnh mẫu của LOOP-STOP-001/002 guard PHẢI chặn ở chính sách mặc định — `harness-check` (T-2621).
@@ -5720,8 +5720,10 @@ def _harness_guard(base: Path) -> str:
     if not path.is_file() or _syntax_error(path):
         return f"không có hoặc lỗi cú pháp: {GUARD_FILE}"
     with _env_patch("XT_GUARD_POLICY", ""):
-        missed = [c for c, why in zip(HARNESS_DENY, guard_blocks(list(HARNESS_DENY), base, [path])) if not why]
-    return "không chặn: " + ", ".join(missed) if missed else ""
+        whys = guard_blocks(list(HARNESS_DENY), base, [path])
+    missed = [c for c, why in zip(HARNESS_DENY, whys, strict=True) if not why or "guard lỗi khi" in why]
+    fault = getattr(_sibling_imports("xt_hook_cover"), "fault", lambda _b: "")  # hook thật có báo hỏng không
+    return "không chặn: " + ", ".join(missed) if missed else str(fault(base))
 
 
 def _harness_settings(base: Path) -> str:
@@ -18474,9 +18476,9 @@ def _bench_pin_exec_path(guard: Any) -> None:
 
 
 def _bench_guard(inp: Dict[str, Any], env: BenchEnv) -> Dict[str, Any]:
-    """Lệnh/tool → guard như hook PreToolUse: bộ luật, lỗi giữa chừng → `_failure_decision`, rồi chính sách mặc định
-    (`apply_policy`, ADR-0018) hoặc `strict` (ask = chặn). `merge-check` là kết quả ghi trong ca (không gọi GitHub);
-    ca không ghi → như merge-check lỗi mạng."""
+    """Lệnh/tool → guard như hook PreToolUse: bộ luật, rồi chính sách mặc định (`apply_policy`, ADR-0018) hoặc `strict`
+    (ask = chặn). Luật ném lỗi → chặn, trừ lệnh chỉ đọc và khôi phục (ADR-0185). `merge-check` là kết quả ghi trong ca
+    (không gọi GitHub); ca không ghi → như merge-check lỗi mạng."""
     guard = env.module("guard")
     _bench_pin_exec_path(guard)
     verdict = inp.get("merge_check")
@@ -18486,11 +18488,13 @@ def _bench_guard(inp: Dict[str, Any], env: BenchEnv) -> Dict[str, Any]:
     payload = _bench_guard_payload(mode, inp, root)
     try:
         out = dict(guard._rule_decision(mode, payload, str(root)))
-    except Exception:  # như hook: guard ném lỗi → quyết định khi lỗi (merge/gh api hỏi → chặn; khác cho qua)
+    except Exception:
         out = dict(guard._failure_decision(mode, payload, guard._payload_cmd(payload)))
     strict = inp.get("policy") == "strict"
     final = out if strict else dict(guard.apply_policy(out))
     act = str(final.get("decision") or "")
+    if out.get("failed"):
+        act = "" if _sibling_imports("xt_adapter")._blind_ok({"tool": mode, "command": inp.get("command")}) else "deny"
     return {
         "allowed": not (act == "deny" or (strict and act == "ask")),
         "decision": act,

@@ -6,8 +6,12 @@
 # (AUD-HAR-461), nên khối Autopilot (≤ 2 400)/Git (tên nhánh, repo ≤ 200; log ≤ 1 200)/luật dựng trước, PROGRESS lấy
 # phần ngân sách còn lại theo thứ tự ưu tiên mục (ADR-0125); khối Luật lõi (≤ 1 200), khối Phiên (session-check,
 # ≤ 1 800) rồi khối Quyền (perm-check, ≤ 900) chỉ lấy chỗ còn sau cùng.
-# Cần python3 (như `utf8_head`, `context_output`); thiếu thì hook không in gì. Chỉ đọc, không đổi gì. Fail-open.
+# Cần python3 (như `utf8_head`, `context_output`); thiếu thì chỉ in cảnh báo hàng rào. Chỉ đọc, không đổi gì. Fail-open.
 set -uo pipefail
+if ! command -v python3 >/dev/null 2>&1; then # stdout chữ thường của SessionStart vào thẳng ngữ cảnh
+  echo "⚠️ Hàng rào của khung không chạy đủ: máy không có python3. Chỉ còn lệnh chỉ đọc đơn giản và lệnh khôi phục hàng rào được chạy, mọi lệnh khác và lần sửa tệp bị chặn. Báo người dùng cài CPython 3.13 trở lên vào PATH rồi mở lại phiên."
+  exit 0
+fi
 . "$(dirname "$0")/_lib.sh"
 
 # Hai trần của `xt.py progress-check`, đo bằng ký tự (test ghim bằng PROGRESS_MAX_CHARS/PROGRESS_PRIORITY_MAX_CHARS; phép

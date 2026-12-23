@@ -1,4 +1,5 @@
-"""`doctor`: hook guard có phủ tool PowerShell và tool MCP không, và `claude_min_version` đã khai chưa (T-5823, ADR-0184).
+"""`doctor`: hook guard có phủ tool PowerShell và tool MCP không, `claude_min_version` đã khai chưa (T-5823, ADR-0184),
+và hook có đang báo hàng rào hỏng không (T-5824, ADR-0185).
 
 Bản cài cũ hoặc settings dự án tự sửa có thể thiếu matcher: tool đó chạy không qua guard mà không ai thấy. Hook của khung
 dựa vào tính năng theo phiên bản Claude Code, nên dự án phải khai bản tối thiểu. Chỉ cảnh báo, chỉ đọc, chỉ stdlib.
@@ -6,7 +7,13 @@ dựa vào tính năng theo phiên bản Claude Code, nên dự án phải khai 
 
 from __future__ import annotations
 
+import contextlib
+import json
+import os
 import re
+import shutil
+import subprocess
+import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType
@@ -99,6 +106,31 @@ def version_problem(minimum: str, need: str) -> str:
 def problems(hooks: dict[str, Any], minimum: str, need: str = "") -> list[str]:
     """Các dòng cảnh báo cho khối `hooks` của settings dự án và giá trị `claude_min_version` trong xt.yaml."""
     return [*uncovered(hooks), *filter(None, [version_problem(minimum, need)])]
+
+
+def fault(base: Path) -> str:
+    """Lời báo của hook guard khi hàng rào hỏng (`_lib.sh` cụt, guard thoát lúc nạp…); rỗng là lành hoặc không thử được.
+
+    Chạy đúng hook của dự án với một lệnh PowerShell vô hại nên thử cả `pwsh_plain.py`: hook chỉ xét, không chạy lệnh. Gốc dự
+    án là thư mục tạm rỗng để không ghi nhật ký của guard."""
+    hook, bash = base / ".claude" / "hooks" / "pre-bash-guard.sh", shutil.which("bash")
+    if not bash or not hook.is_file():
+        return ""
+    call = json.dumps({"tool_name": "PowerShell", "tool_input": {"command": "echo hi"}}).encode()
+    env = {k: v for k, v in os.environ.items() if k not in ("XT_GUARD_POLICY", "XT_GUARD_PHASE")}
+    said = ""
+    with (
+        contextlib.suppress(OSError, subprocess.SubprocessError),
+        tempfile.TemporaryDirectory(prefix="xt-hook-") as empty,
+    ):
+        env["CLAUDE_PROJECT_DIR"] = empty
+        r = subprocess.run([bash, str(hook)], input=call, capture_output=True, env=env, timeout=60, check=False)
+        try:
+            out = json.loads(r.stdout)["hookSpecificOutput"]
+            said = str(out.get("permissionDecisionReason") or out.get("additionalContext"))
+        except (ValueError, KeyError):  # không có JSON: lành, hoặc thoát 2 kèm lý do ở stderr
+            said = r.stderr.decode("utf-8", "replace")
+    return " ".join(said.split()) if "Hàng rào của khung" in said else ""
 
 
 def doctor(runtime: ModuleType, base: Path) -> list[Any]:

@@ -507,7 +507,7 @@ class AutonomyBenchCorpusTest(unittest.TestCase):
         self.assertTrue(all("tương đối" in r["got"]["error"] for r in d["failures"]))
 
     def test_autonomy_bench_guard_crash_uses_failure_decision(self):
-        """Guard ném lỗi giữa chừng → như hook: `_failure_decision` (merge → chặn; lệnh khác → cho qua, fail-open luồng)."""
+        """Guard ném lỗi giữa chừng → như hook: chặn, trừ lệnh chỉ đọc và lệnh khôi phục hàng rào (ADR-0185)."""
         self.write(
             "guard.json",
             {

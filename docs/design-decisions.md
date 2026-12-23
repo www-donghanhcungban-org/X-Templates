@@ -114,6 +114,7 @@ Bản đầy đủ của từng quyết định ở [`adr/`](adr/). Trang này t
 - [ADR-0075](adr/0075-end-to-end-factory.md) (D-419): xưởng đầu-cuối theo chủ dự án 2026-11-11 — ý tưởng tới bản dev có receipt không hỏi người; song song khi `files:` không giao và diff nằm trong `files:`; agent ký/duyệt ở mọi quy mô qua khoá chỉ người bật; việc người gom một checklist sau bản dev; cơ chế chất lượng bù merge trước phần nới. Việc: [PLAN-factory-e2e](autopilot/PLAN-factory-e2e.md); đặc tả: `docs/specs/SPEC-factory-*.md` (D-422…D-424).
 - [ADR-0183](adr/0183-blueprint-format-2.md) (D-944): blueprint định dạng 2 ghi đủ đầu vào của lần ghép, ghi hai tệp như một khối.
 - [ADR-0184](adr/0184-guard-covers-powershell-and-mcp.md) (D-949): guard phủ tool PowerShell và tool MCP chạy lệnh, ghi tệp cục bộ.
+- [ADR-0185](adr/0185-hooks-fail-closed-without-guard.md): thiếu `python3` hoặc guard hỏng thì hook chặn, trừ lệnh chỉ đọc và lệnh khôi phục hàng rào.
 - [ADR-0187](adr/0187-transactional-install.md): cài theo giao dịch chạy thử trên bản chép; lùi bản bằng `git revert` commit nâng.
 
 Nghiên cứu nền ngày 2026-10-13 ở [`research/`](../research/): phân tích khung cũ, trích xuất catalog `www-donghanhcungban-org/stored`,

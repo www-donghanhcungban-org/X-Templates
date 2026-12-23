@@ -5495,8 +5495,8 @@ class MergeGuardFailClosedTest(MergeGuardBase):
             with self.subTest(tool=tool, inp=inp):
                 self.assertEqual(self.mcp_policy(tool, inp), "deny")
 
-    def test_merge_without_python_asks(self):
-        """AUD-SEC-021: guard không chạy được (thiếu python3) → `gh pr merge`/`gh api` vẫn hỏi (fail-closed cho merge)."""
+    def test_merge_without_python_denies(self):
+        """AUD-SEC-021: guard không chạy được (thiếu python3) → `gh pr merge`/`gh api` bị chặn, cả ở `strict` (ADR-0185)."""
         nopy = self.proj / "nopy"
         nopy.mkdir()
         for tool in ("cat", "dirname", "printf"):
@@ -5504,8 +5504,8 @@ class MergeGuardFailClosedTest(MergeGuardBase):
             if src:
                 (nopy / tool).symlink_to(src)
         for cmd, want in (
-            ("gh pr merge 7 --admin", "ask"),
-            ("gh api -X PUT repos/o/r/pulls/5/merge", "ask"),
+            ("gh pr merge 7 --admin", "deny"),
+            ("gh api -X PUT repos/o/r/pulls/5/merge", "deny"),
             ("ls", None),
         ):
             with self.subTest(cmd):
@@ -5528,7 +5528,7 @@ class MergeGuardFailClosedTest(MergeGuardBase):
             env={"PATH": str(nopy), "CLAUDE_PROJECT_DIR": str(self.proj), "XT_GUARD_POLICY": "strict"},
             timeout=60,
         )
-        self.assertEqual(decision(r.stdout), "ask")
+        self.assertEqual(decision(r.stdout), "deny")
 
     def test_merge_check_not_merge_or_head_moved_asks_with_reason(self):
         dec, why = self.d("gh pr merge 7 --match-head-commit 0000000", via_hook=True)
@@ -5801,12 +5801,12 @@ class CommitGateForeignRepoTest(unittest.TestCase):
         self.assertEqual((code, decision(out)), (0, None), err)
         self.assertIn("GATE-WEB", err)
 
-    def test_missing_guard_asks(self):
+    def test_missing_guard_denies(self):
         """AUD-SEC-019: guard.py bị dời/xoá → hook không im lặng cho qua mọi lệnh."""
         tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
         hooks = tmp / ".claude" / "hooks"
         hooks.mkdir(parents=True)
-        for f in ("pre-bash-guard.sh", "_lib.sh"):
+        for f in ("pre-bash-guard.sh", "_lib.sh", "fence.sh"):
             shutil.copy(HOOKS / f, hooks / f)
         r = subprocess.run(
             ["bash", str(hooks / "pre-bash-guard.sh")],
@@ -5816,7 +5816,7 @@ class CommitGateForeignRepoTest(unittest.TestCase):
             env=dict(os.environ, CLAUDE_PROJECT_DIR=str(tmp)),
             timeout=60,
         )
-        self.assertEqual((r.returncode, decision(r.stdout)), (0, "ask"))
+        self.assertEqual((r.returncode, decision(r.stdout)), (0, "deny"))
 
 
 class GuardDeltaAuditTest(unittest.TestCase):
@@ -6479,7 +6479,7 @@ class MergeHookFailClosedTest(unittest.TestCase):
         self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.hooks = self.tmp / ".claude" / "hooks"
         self.hooks.mkdir(parents=True)
-        for f in ("pre-bash-guard.sh", "pre-mcp-guard.sh", "_lib.sh"):
+        for f in ("pre-bash-guard.sh", "pre-mcp-guard.sh", "_lib.sh", "fence.sh"):
             shutil.copy(HOOKS / f, self.hooks / f)
 
     def hook(self, name: str, payload: dict, env: dict | None = None) -> str | None:
@@ -6494,15 +6494,15 @@ class MergeHookFailClosedTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         return decision(r.stdout)
 
-    def test_mcp_hook_missing_or_broken_guard_asks(self):
+    def test_mcp_hook_missing_or_broken_guard_denies(self):
         mcp = {"tool_name": "mcp__github__merge_pull_request", "tool_input": {"pullNumber": 7}}
         pr = {"tool_name": "mcp__github__update_pull_request", "tool_input": {"body": "x"}}
-        self.assertEqual(self.hook("pre-mcp-guard.sh", mcp), "ask")
-        self.assertIsNone(self.hook("pre-mcp-guard.sh", pr))
+        self.assertEqual(self.hook("pre-mcp-guard.sh", mcp), "deny")
+        self.assertEqual(self.hook("pre-mcp-guard.sh", pr), "deny")
         (self.hooks / "guard.py").write_text("raise SystemExit(3)\n", encoding="utf-8")
-        self.assertEqual(self.hook("pre-mcp-guard.sh", mcp), "ask")
-        self.assertIsNone(self.hook("pre-mcp-guard.sh", pr))
-        self.assertEqual(self.hook("pre-bash-guard.sh", {"tool_input": {"command": "gh pr merge 7 --auto"}}), "ask")
+        self.assertEqual(self.hook("pre-mcp-guard.sh", mcp), "deny")
+        self.assertEqual(self.hook("pre-mcp-guard.sh", pr), "deny")
+        self.assertEqual(self.hook("pre-bash-guard.sh", {"tool_input": {"command": "gh pr merge 7 --auto"}}), "deny")
         self.assertIsNone(self.hook("pre-bash-guard.sh", {"tool_input": {"command": "ls"}}))
 
     def test_no_python_fallback_regex(self):
@@ -6514,26 +6514,28 @@ class MergeHookFailClosedTest(unittest.TestCase):
                 (nopy / tool).symlink_to(src)
         env = {"PATH": str(nopy), "CLAUDE_PROJECT_DIR": str(self.tmp), "XT_GUARD_POLICY": "strict"}
         for cmd, want in (
-            ("gh  pr merge 7 --admin", "ask"),
-            ("gh\tpr merge 7", "ask"),
-            ("gh pr --repo o/r merge 7 --admin", "ask"),
-            ("gh pr view 7", None),
+            ("gh  pr merge 7 --admin", "deny"),
+            ("gh\tpr merge 7", "deny"),
+            ("gh pr --repo o/r merge 7 --admin", "deny"),
+            ("gh pr view 7", "deny"),
+            ("git status", None),
         ):
             with self.subTest(cmd):
                 self.assertEqual(self.hook("pre-bash-guard.sh", {"tool_input": {"command": cmd}}, env), want)
-        # Mặc định (ADR-0018) thiếu python3: lệnh thường đi tiếp, nhưng merge không kiểm được ngoại lệ cứng → chặn
-        # (ADR-0019, AUD-SEC-045); tắt auto-merge vẫn qua (LOOP-STOP-005). guard.py vắng/lỗi: Bash đóng (D-200, dưới).
+        # Mặc định cũng vậy: guard không chạy được thì chặn, trừ lệnh chỉ đọc nhận ra được (ADR-0185); tắt auto-merge vẫn
+        # qua (LOOP-STOP-005). guard.py vắng/lỗi: cùng kết luận (D-200, dưới).
         env["XT_GUARD_POLICY"] = ""
         mcp = {"tool_name": "mcp__github__merge_pull_request", "tool_input": {"pullNumber": 7}}
         off = {"tool_name": "mcp__github__disable_pr_auto_merge", "tool_input": {"pullNumber": 7}}
         pr = {"tool_name": "mcp__github__create_pull_request", "tool_input": {"title": "fix: a"}}
         cases = (
-            ("pre-mcp-guard.sh", pr, None),  # ghi PR không nguy hiểm: guard không chạy được thì cho qua (D-057)
+            ("pre-mcp-guard.sh", pr, "deny"),  # không biết đích và nội dung có vi phạm không (ADR-0185, thay D-057)
             ("pre-bash-guard.sh", {"tool_input": {"command": "gh pr merge 7"}}, "deny"),
             ("pre-mcp-guard.sh", mcp, "deny"),
             ("pre-bash-guard.sh", {"tool_input": {"command": "gh pr merge 7 --disable-auto"}}, None),
             ("pre-mcp-guard.sh", off, None),
-            ("pre-bash-guard.sh", {"tool_input": {"command": "gh pr view 7"}}, None),
+            ("pre-bash-guard.sh", {"tool_input": {"command": "gh pr view 7"}}, "deny"),
+            ("pre-bash-guard.sh", {"tool_input": {"command": "git status"}}, None),
             ("pre-bash-guard.sh", {"tool_input": {"command": "gh pr merge 7 --admin --body '--disable-auto'"}}, "deny"),
         )
         for name, payload, want in cases:
@@ -6545,8 +6547,7 @@ class MergeHookFailClosedTest(unittest.TestCase):
                 (self.hooks / "guard.py").write_text("raise SystemExit(3)\n", encoding="utf-8")
             for name, payload, want in cases:
                 with self.subTest(label, payload=payload):
-                    view = payload.get("tool_input", {}).get("command") == "gh pr view 7"
-                    self.assertEqual(self.hook(name, payload, default), "deny" if view else want)
+                    self.assertEqual(self.hook(name, payload, default), want)
 
 
 @unittest.skipIf(shutil.which("bash") is None, "cần bash")
@@ -6603,8 +6604,8 @@ class HookRunnerTest(unittest.TestCase):
             env=self.env,
             timeout=60,
         )
-        # trường cuối `commit_alone` (T-4013) nối sau các trường cũ: hook cũ đọc sáu trường đầu vẫn đúng
-        self.assertEqual(r.stdout.split("\0"), ["ok", "", "", "true", "false", str(self.tmp), "true", ""])
+        # `commit_alone` (T-4013), `failed`, `pwsh_lost` (ADR-0185) nối sau các trường cũ: hook cũ đọc sáu trường đầu vẫn đúng
+        self.assertEqual(r.stdout.split("\0"), ["ok", "", "", "true", "false", str(self.tmp), "true", "", "", ""])
         r = subprocess.run(
             [sys.executable, str(self.hooks / "guard.py"), "edit", "nul"],
             input=json.dumps({"tool_input": {"file_path": ".env"}}),
@@ -6614,7 +6615,7 @@ class HookRunnerTest(unittest.TestCase):
             timeout=60,
         )
         fields = r.stdout.split("\0")
-        self.assertEqual((fields[0], fields[1], fields[3:]), ("ok", "deny", ["", "", "", "", ""]))
+        self.assertEqual((fields[0], fields[1], fields[3:]), ("ok", "deny", ["", "", "", "", "", "", ""]))
 
 
 class GuardCheckSourceLoadTest(unittest.TestCase):
@@ -7515,13 +7516,13 @@ class GuardFenceTest(unittest.TestCase):
 
 @unittest.skipIf(shutil.which("bash") is None, "cần bash")
 class MissingGuardTest(unittest.TestCase):
-    """AUD-SEC-046: guard.py vắng = hàng rào bị gỡ → chặn mọi lệnh Bash trừ lệnh xem/khôi phục (strict: hỏi)."""
+    """AUD-SEC-046: guard.py vắng = hàng rào bị gỡ → chặn mọi lệnh Bash trừ lệnh xem/khôi phục, ở mọi chính sách."""
 
     def test_missing_guard_denies_until_restored(self):
         tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
         hooks = tmp / ".claude" / "hooks"
         hooks.mkdir(parents=True)
-        for f in ("pre-bash-guard.sh", "_lib.sh"):
+        for f in ("pre-bash-guard.sh", "_lib.sh", "fence.sh"):
             shutil.copy(HOOKS / f, hooks / f)
         env = dict(os.environ, CLAUDE_PROJECT_DIR=str(tmp), XT_GUARD_POLICY="")
 
@@ -7554,7 +7555,7 @@ class MissingGuardTest(unittest.TestCase):
         ):
             with self.subTest(cmd):
                 self.assertEqual(dec(cmd), "deny")
-        self.assertEqual(dec("echo hi", {"XT_GUARD_POLICY": "strict"}), "ask")
+        self.assertEqual(dec("echo hi", {"XT_GUARD_POLICY": "strict"}), "deny")
         for cmd in (
             "git checkout -- .claude/hooks/guard.py",
             "git restore .claude/hooks/guard.py",
@@ -7571,7 +7572,7 @@ class MissingGuardTest(unittest.TestCase):
         tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
         hooks = tmp / ".claude" / "hooks"
         hooks.mkdir(parents=True)
-        for f in ("pre-bash-guard.sh", "_lib.sh"):
+        for f in ("pre-bash-guard.sh", "_lib.sh", "fence.sh"):
             shutil.copy(HOOKS / f, hooks / f)
         env = dict(os.environ, CLAUDE_PROJECT_DIR=str(tmp), XT_GUARD_POLICY="")
 
@@ -8789,13 +8790,15 @@ class TypedDecisionTest(unittest.TestCase):
         )
         mcp = {"tool_name": "mcp__github__create_pull_request", "tool_input": {"title": "feat: x", "body": "b"}}
         self.assertEqual(self._main(["permission"], mcp), "")
-        # guard lỗi giữa chừng: merge MCP → deny (UNPARSED); lệnh thường → fail-open (không in gì).
+        # guard lỗi giữa chừng: merge MCP → deny (UNPARSED); lệnh thường → không in gì, mã 3 để hook
+        # chuyển cho `fence.sh` (ADR-0185).
         merge = {"tool_name": "mcp__github__merge_pull_request", "tool_input": {}}
         with mock.patch.object(g, "mcp_decision", side_effect=RuntimeError("x")):
-            out = json.loads(self._main(["permission"], merge))
+            out = json.loads(self._main(["permission"], merge, exit_code=3))
         self.assertEqual(out["hookSpecificOutput"]["decision"]["behavior"], "deny")
         with mock.patch.object(g, "bash_decision", side_effect=RuntimeError("x")):
-            self.assertEqual(self._main(["permission"], {"tool_name": "Bash", "tool_input": {"command": "ls"}}), "")
+            ls = {"tool_name": "Bash", "tool_input": {"command": "ls"}}
+            self.assertEqual(self._main(["permission"], ls, exit_code=3), "")
             out = json.loads(self._main(["bash"], {"tool_input": {"command": "gh pr merge 5"}}))
         self.assertEqual((out["decision"], out["code"]), ("deny", g.UNPARSED))
         self.assertEqual(self._main(["permission"], "not json"), "")
@@ -8806,7 +8809,7 @@ class TypedDecisionTest(unittest.TestCase):
         # Payload chỉ đọc, chỉ đi qua guard với bộ luật giả lập lỗi, không chạy lệnh.
         cases = (
             ("gh api /rate_limit", "deny", self.g.UNPARSED, 2),
-            ("git status --short", "allow", self.g.NO_OBJECTION, 0),
+            ("git status --short", "deny", self.g.UNPARSED, 2),  # `core` không có `fence.sh` đỡ sau (ADR-0185)
         )
         with mock.patch.object(self.g, "_rule_decision", side_effect=RuntimeError("fixture")):
             for cmd, decision, code, status in cases:
@@ -8816,7 +8819,7 @@ class TypedDecisionTest(unittest.TestCase):
                         self._main(["core"], {"tool": " Shell ", "input": {"command": cmd}}, exit_code=status)
                     )
                     self.assertEqual(core, {"decision": decision, "code": code, "reason": bash.get("reason", "")})
-                    self.assertEqual(bash["decision"], "deny" if status else "")
+                    self.assertEqual(bash["decision"], "deny" if "api" in cmd else "")
                     self.assertEqual(bash["code"], code)
             payloads = [{"tool": "shell", "command": cmd} for cmd, *_ in cases] * 4
             with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
@@ -8847,7 +8850,7 @@ class TypedDecisionTest(unittest.TestCase):
         self.assertEqual(json.loads(out)["hookSpecificOutput"]["decision"]["behavior"], "deny")
         code, out, _ = run_hook("permission-request.sh", {"tool_name": "Bash", "tool_input": {"command": "ls"}})
         self.assertEqual((code, out), (0, ""))
-        # thiếu guard.py → không in gì (fail-open về luồng; headless vẫn deny).
+        # thiếu guard.py → chặn như guard lành (ADR-0185); thiếu cả `fence.sh` → exit 2.
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp, True)
         shutil.copy(HOOKS / "permission-request.sh", tmp / "permission-request.sh")
@@ -8855,7 +8858,8 @@ class TypedDecisionTest(unittest.TestCase):
         r = subprocess.run(
             ["bash", str(tmp / "permission-request.sh")], input=json.dumps(payload), capture_output=True, text=True
         )
-        self.assertEqual((r.returncode, r.stdout), (0, ""))
+        self.assertEqual((r.returncode, r.stdout), (2, ""))
+        self.assertIn("fence.sh", r.stderr)
 
     def test_typed_decision_registered_in_settings(self):
         s = json.loads((ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
