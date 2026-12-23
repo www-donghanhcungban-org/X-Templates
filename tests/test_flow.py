@@ -1869,7 +1869,8 @@ class AutonomyTest(TmpRepoCase):
     def merged(self, day: float, number: int) -> None:
         self.day = day
         doc = pr(number=number, state="MERGED", mergeCommit={"oid": self.head})
-        self.ok("pr", "next", "--json", "--pr-json", "-", stdin=json.dumps(doc))
+        with unittest.mock.patch.object(xt, "load_pr", return_value=doc):  # `--pr-json` không ghi sổ (AUD-HAR-626)
+            self.ok("pr", "next", "--json", "--pr", str(number))
 
     def incident(self, day: float, n: int, introduced_by: int | None = None) -> None:
         self.day = day
