@@ -96,7 +96,8 @@ def start_server(port: int) -> subprocess.Popen[bytes]:
     node = shutil.which("node")
     require(node is not None, "Không tìm thấy node trên PATH")
     # Bỏ biến cơ sở dữ liệu để chứng minh prototype không cần backend; gọi node trực tiếp để dừng đúng tiến trình.
-    env = {k: v for k, v in os.environ.items() if k not in ("DATABASE_URL", "PG_TOOLS_CONTAINER")}
+    database = ("DATABASE_URL", "MIGRATION_DATABASE_URL", "PG_TOOLS_CONTAINER")
+    env = {k: v for k, v in os.environ.items() if k not in database}
     env["PORT"] = str(port)
     return subprocess.Popen(
         [str(node), "prototype/server.ts"], cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL

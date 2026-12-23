@@ -3,7 +3,7 @@ import { sql } from "kysely";
 import { createUser } from "../src/auth.ts";
 import { createDb } from "../src/db.ts";
 
-const db = createDb(process.env.DATABASE_URL);
+const db = createDb(process.env.MIGRATION_DATABASE_URL);
 const accounts = JSON.parse(process.env.REPAIR_ACCOUNTS);
 try {
   const home = randomUUID();

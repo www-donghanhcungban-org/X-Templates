@@ -12,7 +12,7 @@
     "hosts": ["claude-code"]
   },
   "profiles": ["web-app", "api-service"],
-  "controls": ["QA-STRAT-024", "OPS-DEPLOY-001", "OPS-DEPLOY-005", "WF-ENV-006", "WF-REL-005", "BASE-GATE-014"],
+  "controls": ["QA-STRAT-024", "OPS-DEPLOY-001", "OPS-DEPLOY-005", "WF-ENV-006", "WF-REL-005", "BASE-GATE-014", "BE-AUTH-004", "DB-SEC-002", "DB-SEC-008"],
   "prototype": {
     "supported": true,
     "command": "pnpm prototype",
@@ -35,7 +35,7 @@
         "pnpm dev"
       ],
       "url": "http://127.0.0.1:3000/",
-      "needs": "Docker Engine đang chạy, hoặc DATABASE_URL trỏ tới PostgreSQL 17 có sẵn"
+      "needs": "Docker Engine đang chạy, hoặc MIGRATION_DATABASE_URL trỏ tới PostgreSQL 17 có sẵn"
     },
     {
       "title": "Chạy preview bằng Docker",

@@ -1,7 +1,7 @@
 ---
 title: Gói sản phẩm (packs) — hợp đồng
 kind: index
-updated: 2026-12-17
+updated: 2026-12-24
 ---
 
 # Gói sản phẩm có phiên bản (ADR-0068 lát B/C)
@@ -37,7 +37,9 @@ nằm ngoài `starter/` → installer từ chối gói. Vắng khoá vẫn cài 
 - `xt_yaml` chỉ áp vào `xt.yaml` khi starter được chép (repo sạch), và chỉ khoá vắng/rỗng — khoá dự án đã điền giữ nguyên,
   `--plan` hiện ở `kept` (`own` + `pack`); brownfield/nâng bản: `--plan` liệt kê là `suggested`.
 - Manifest dự án (`.xtemplates/manifest.json`) ghi `packs.<id>`: phiên bản, danh sách starter đã chép, managed.
-- **Nâng N → N+1:** cài lại bằng khung mới. **Lùi:** cài lại bằng bản khung cũ (managed chưa sửa về bản cũ); mã starter là
-  của dự án — lùi bằng git.
+- **Nâng N → N+1:** cài lại bằng khung mới. **Lùi:** `git revert` commit nâng, cả khung lẫn mã starter về đúng bản cũ. Cài
+  lại bằng bản khung cũ chỉ trả tệp managed chưa sửa về bản cũ, không gỡ tệp và hook mà bản mới đã thêm.
+  `git revert` không gỡ git hook: máy mới cài hook khung cùng lần nâng thì xoá `pre-commit`, `commit-msg`, `pre-push` trong
+  `.git/hooks/`.
 - Gói mới: thư mục mới đúng bảng trên, bộ nghiệm thu chạy được từ repo sạch trong CI, mỗi lớp bảo vệ quan trọng có ≥ 1 ca
   trong `mutants.json`, thêm dòng vào bảng đầu file và `CHANGELOG.md`.

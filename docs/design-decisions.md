@@ -115,6 +115,8 @@ Bản đầy đủ của từng quyết định ở [`adr/`](adr/). Trang này t
 - [ADR-0183](adr/0183-blueprint-format-2.md) (D-944): blueprint định dạng 2 ghi đủ đầu vào của lần ghép, ghi hai tệp như một khối.
 - [ADR-0184](adr/0184-guard-covers-powershell-and-mcp.md) (D-949): guard phủ tool PowerShell và tool MCP chạy lệnh, ghi tệp cục bộ.
 - [ADR-0185](adr/0185-hooks-fail-closed-without-guard.md): thiếu `python3` hoặc guard hỏng thì hook chặn, trừ lệnh chỉ đọc và lệnh khôi phục hàng rào.
+- [ADR-0186](adr/0186-web-api-session-and-db-roles.md): gói `web-api-ts` tách tài khoản DB, huỷ phiên ở máy chủ, giới hạn đăng nhập theo tài khoản.
+- [ADR-0187](adr/0187-transactional-install.md): cài theo giao dịch chạy thử trên bản chép; lùi bản bằng `git revert` commit nâng.
 
 Nghiên cứu nền ngày 2026-10-13 ở [`research/`](../research/): phân tích khung cũ, trích xuất catalog `www-donghanhcungban-org/stored`,
 AI agent và giao thức, cơ chế Claude Code. Khung cũ khôi phục được bằng `git archive 1b80fe4`.

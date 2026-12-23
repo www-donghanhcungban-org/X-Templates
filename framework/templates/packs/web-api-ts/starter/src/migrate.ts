@@ -1,4 +1,5 @@
-// Migration có thứ tự cố định (danh sách tĩnh, không quét thư mục). CLI: `node src/migrate.ts up|down|reset`.
+// Migration có thứ tự cố định (danh sách tĩnh, không quét thư mục). CLI: `node src/migrate.ts up|down|reset`, chạy bằng
+// tài khoản sở hữu bảng ở MIGRATION_DATABASE_URL. Chưa đặt biến đó thì dùng DATABASE_URL.
 import { type Kysely, sql } from "kysely";
 import { type Migration, Migrator, NO_MIGRATIONS } from "kysely/migration";
 import { createDb } from "./db.ts";
@@ -9,6 +10,8 @@ import * as m0004 from "./migrations/0004_job_lease_token.ts";
 import * as m0005 from "./migrations/0005_sessions_expiry.ts";
 
 import * as m0006 from "./migrations/0006_note_requests.ts";
+import * as m0007 from "./migrations/0007_app_runtime.ts";
+import * as m0008 from "./migrations/0008_login_attempts.ts";
 
 export const MIGRATIONS: Record<string, Migration> = {
   "0001_tenancy": m0001,
@@ -17,6 +20,8 @@ export const MIGRATIONS: Record<string, Migration> = {
   "0004_job_lease_token": m0004,
   "0005_sessions_expiry": m0005,
   "0006_note_requests": m0006,
+  "0007_app_runtime": m0007,
+  "0008_login_attempts": m0008,
 };
 
 function migrator(db: Kysely<unknown>): Migrator {
@@ -60,9 +65,9 @@ export async function createDatabase(url: string): Promise<void> {
 
 async function main(argv: string[]): Promise<number> {
   const direction = argv[0] ?? "up";
-  const url = process.env.DATABASE_URL;
+  const url = process.env.MIGRATION_DATABASE_URL || process.env.DATABASE_URL;
   if (!url || !["up", "down", "reset"].includes(direction)) {
-    console.error("dùng: DATABASE_URL=… node src/migrate.ts up|down|reset");
+    console.error("dùng: MIGRATION_DATABASE_URL=… node src/migrate.ts up|down|reset");
     return 2;
   }
   const db = createDb(url, 1);
@@ -71,6 +76,13 @@ async function main(argv: string[]): Promise<number> {
       console.log(line);
     }
     return 0;
+  } catch (err) {
+    const { code, message } = err as { code?: unknown; message?: string };
+    if (code !== "42501") throw err;
+    console.error(
+      `PostgreSQL từ chối quyền (${message}): đặt MIGRATION_DATABASE_URL bằng tài khoản sở hữu bảng rồi chạy lại. Lỗi khi tạo hoặc cấp vai trò: xem mục “Quyền của tài khoản migration” trong README của gói.`,
+    );
+    return 1;
   } finally {
     await db.destroy();
   }

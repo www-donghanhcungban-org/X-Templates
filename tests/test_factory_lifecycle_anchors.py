@@ -8,6 +8,8 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -62,6 +64,56 @@ class FactoryLifecycleAnchorsTest(unittest.TestCase):
                 server,
                 rf"(?m)^(import .*\b{name}\b|(async )?function {name}\b|const {name}\b|class {name}\b|type {name}\b)",
             )
+
+    def test_server_runs_with_the_application_account(self):
+        """T-5815: starter từ chối phục vụ /v1 bằng tài khoản quản trị. Migration và dữ liệu mẫu dùng tài khoản quản trị,
+        server dùng tài khoản riêng của từng database."""
+        admin = "postgres://postgres:qu%40n@127.0.0.1:5432/postgres"
+        urls = [factory_lifecycle.database_urls(admin, name) for name in ("xt_repair_ab", "xt_repair_ab_sim")]
+        for name, env in zip(("xt_repair_ab", "xt_repair_ab_sim"), urls, strict=True):
+            owner, app = urlsplit(env["MIGRATION_DATABASE_URL"]), urlsplit(env["DATABASE_URL"])
+            self.assertEqual((owner.username, owner.password), ("postgres", "qu%40n"))
+            self.assertEqual((owner.path, app.path, app.hostname, app.port), (f"/{name}",) * 2 + ("127.0.0.1", 5432))
+            self.assertEqual(app.username, name + "_app")
+            self.assertRegex(app.password or "", r"^[0-9a-f]{32,}$")
+        with mock.patch.object(factory_lifecycle, "run") as run:
+            factory_lifecycle.migrate(Path("/app"), urls[0])
+        self.assertEqual(
+            [call.args[1:] for call in run.call_args_list],
+            [(["node", "src/migrate.ts", "up"], urls[0]), (["node", "src/roles.ts"], urls[0])],
+        )
+        seed = (ROOT / "tests_e2e/repairs/seed.mjs").read_text(encoding="utf-8")
+        self.assertIn("createDb(process.env.MIGRATION_DATABASE_URL)", seed)
+
+    def test_product_commits_run_the_commit_gate_inside_an_agent_session(self):
+        """Hook pre-commit của khung bỏ qua cổng khi có CLAUDECODE, nên bài chạy trong phiên agent từng xanh còn CI đỏ."""
+        hook = (ROOT / "framework/templates/git-hooks/pre-commit").read_text(encoding="utf-8")
+        self.assertIn("${CLAUDECODE:-}", hook)
+        output = Path(self.enterContext(tempfile.TemporaryDirectory())) / "report.json"
+        ambient = {
+            "PATH": "/bin",
+            "CLAUDECODE": "1",
+            "GIT_DIR": "/x",
+            "PGDATABASE": "x",
+            "PG_TOOLS_CONTAINER": "id",
+            "MIGRATION_DATABASE_URL": "postgres://other@db.example/x",
+            "DATABASE_URL": "postgres://postgres@127.0.0.1:5432/postgres",
+        }
+        with (
+            mock.patch.dict(factory_lifecycle.os.environ, ambient, clear=True),
+            mock.patch.object(sys, "argv", ["factory_lifecycle.py", "--output", str(output)]),
+            mock.patch.object(factory_lifecycle, "run"),
+            mock.patch.object(factory_lifecycle, "drop_database"),
+            mock.patch.object(factory_lifecycle, "pilot", return_value={}) as pilot,
+            mock.patch("builtins.print"),
+        ):
+            factory_lifecycle.main()
+        env = pilot.call_args.args[1]
+        self.assertNotIn("CLAUDECODE", env)
+        self.assertNotIn("GIT_DIR", env)
+        self.assertEqual((env["PATH"], env["PG_TOOLS_CONTAINER"]), ("/bin", "id"))
+        self.assertRegex(env["PGDATABASE"], "^xt_repair_")
+        self.assertEqual(urlsplit(env["MIGRATION_DATABASE_URL"]).hostname, "127.0.0.1")
 
     def test_sql_import_is_added_once_when_the_starter_lacks_it(self):
         app = self.scaffold()
