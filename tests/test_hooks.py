@@ -9297,18 +9297,19 @@ class EvidenceHooksStopInstallTest(EvidenceHooksBase):
         env, base = self.handback_env()
         fifo = base.parent / "fifo.jsonl"
         os.mkfifo(fifo)
+        hung = []
 
-        def release() -> None:  # chỉ khi hook đang treo ở `open`: mở bên ghi rồi đóng để nó đọc EOF
+        def release() -> None:  # mở được bên ghi = có hook đang treo ở `open` bên đọc; đóng ngay để nó đọc EOF
             with contextlib.suppress(OSError):
                 os.close(os.open(fifo, os.O_WRONLY | os.O_NONBLOCK))
+                hung.append(fifo)
 
         watchdog = threading.Timer(15, release)
         watchdog.start()
         self.addCleanup(watchdog.cancel)
         for path in (fifo, base.parent, base.parent / "khong-co.jsonl", os.devnull):
-            started = time.monotonic()
             self.assertIsNone(self.stop_with(env, path, ""), path)
-            self.assertLess(time.monotonic() - started, 14, path)
+            self.assertEqual(hung, [], path)
 
     def test_subagent_handback_concurrent_resume_keeps_agents_apart(self):
         """Đồng thời: agent resume (bản cũ có exit 0, bỏ → chặn) không làm hỏng agent chạy mới song song (bản thiếu exit
