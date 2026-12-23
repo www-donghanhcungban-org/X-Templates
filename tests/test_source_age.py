@@ -292,10 +292,12 @@ class WorkflowRunTest(Base):
         self.assertEqual(self.run_step(""), (0, ["issue create --title"]))
 
     def test_open_issue_is_edited_only(self) -> None:
-        self.assertEqual(self.run_step("7 open\n9 open\n"), (0, ["issue edit 7"]))
+        self.assertEqual(self.run_step("9\n7\n"), (0, ["issue edit 7"]))
 
-    def test_closed_issue_is_edited_and_reopened(self) -> None:
-        self.assertEqual(self.run_step("7 closed\n"), (0, ["issue edit 7", "issue reopen 7"]))
+    def test_closed_issue_is_found_but_never_reopened(self) -> None:
+        """Chủ đóng issue là không muốn nhắc nữa (D-946): vẫn tìm thấy để không tạo bản thứ hai, không mở lại."""
+        self.assertIn("state=all", run_block())
+        self.assertNotIn("reopen", run_block())
 
     def test_failed_lookup_never_creates_a_duplicate(self) -> None:
         code, calls = self.run_step("", fail="1")

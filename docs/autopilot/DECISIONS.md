@@ -3381,3 +3381,10 @@
 - Chọn: Tên thư mục nguyên chữ: src/[id] chỉ nhận src/[id]
 - Lý do (tiêu chí chất lượng cuối): Phạm vi ghi của task phải chặt; route động của Next/Astro dùng đúng cú pháp này, còn lớp ký tự glob trong files: chưa ai dùng
 - Đường lùi: revert commit phạm vi [tên] ở #1414; task cần glob lớp ký tự thì liệt kê từng đường
+
+### D-946 · 2026-12-23T07:31:08+00:00 · Issue rà nguồn bị chủ đóng thì workflow làm gì
+
+- Phương án: (1) Chỉ cập nhật thân, không mở lại · (2) Mở lại mỗi tuần khi còn nguồn quá hạn
+- Chọn: Chỉ cập nhật thân, không mở lại
+- Lý do (tiêu chí chất lượng cuối): Hiện luôn có nguồn quá hạn nên mở lại sẽ lặp mỗi tuần, thành tiếng ồn. Chủ đóng là quyết định tường minh; tóm tắt lượt chạy vẫn có số
+- Đường lùi: thêm lại nhánh reopen trong .github/workflows/source-freshness.yml

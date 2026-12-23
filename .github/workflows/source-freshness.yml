@@ -1,7 +1,7 @@
 name: Source freshness
 
 # Lịch rà nguồn theo rủi ro (T-5835, R-07): scripts/xt_source_age.py đếm nguồn quá hạn và ghi vào đúng MỘT issue (tìm theo
-# dấu ở đầu thân, do bot tạo; đã đóng thì mở lại). Báo cáo, không phải cổng (D-317): không chạy trên pull_request.
+# dấu ở đầu thân, do bot tạo; chủ đã đóng thì chỉ sửa thân, không mở lại). Báo cáo, không phải cổng (D-317): không chạy trên pull_request.
 on:
   schedule:
     - cron: "23 4 * * 2"
@@ -39,11 +39,10 @@ jobs:
           cat source-age.md >> "$GITHUB_STEP_SUMMARY"
           marker='<!-- xt:source-freshness -->'
           found=$(gh api --paginate "repos/$GH_REPO/issues?state=all&creator=github-actions%5Bbot%5D&per_page=100" \
-            --jq ".[] | select(.pull_request == null) | select((.body // \"\") | startswith(\"$marker\")) | \"\(.number) \(.state)\"")
+            --jq ".[] | select(.pull_request == null) | select((.body // \"\") | startswith(\"$marker\")) | \"\(.number)\"")
           if [ -z "$found" ]; then
             gh issue create --title "Rà nguồn theo rủi ro" --body-file source-age.md
           else
-            read -r number state <<<"$(sort -n <<<"$found")"
+            read -r number <<<"$(sort -n <<<"$found")"
             gh issue edit "$number" --body-file source-age.md
-            if [ "$state" = closed ]; then gh issue reopen "$number"; fi
           fi
