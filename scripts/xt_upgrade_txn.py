@@ -47,6 +47,14 @@ TARGET_KEYS = {"root", "git_state", "head", "manifest_before_sha256"}
 OPERATION_KEYS = {"id", "depends_on", "kind", "path", "ownership", "before", "after"}
 OPERATION_ID = re.compile(r"op-\d{4,}")  # thành tên tệp trong `stage/` và `backup/`
 TRANSACTION_ID = re.compile(r"[0-9a-f]{32}")
+SHA256 = re.compile(r"[0-9a-f]{64}")
+SOURCE: dict[str, type | tuple[type, ...]] = {
+    "framework_version": str,
+    "pack_id": (str, type(None)),
+    "pack_version": (str, type(None)),
+    "tree_sha256": str,
+    "provenance": object,
+}
 OPTIONS: dict[str, type | tuple[type, ...]] = {
     "force_harness": bool,
     "no_harness": bool,
@@ -386,48 +394,82 @@ def _no_float(text: str) -> object:
     raise ValueError(f"số không nguyên: {text}")
 
 
+def _typed(doc: object, shape: dict[str, type | tuple[type, ...]]) -> bool:
+    return (
+        isinstance(doc, dict) and set(doc) == set(shape) and all(isinstance(doc[k], kind) for k, kind in shape.items())
+    )
+
+
 def _plan_problem(doc: object) -> str | None:
     if not isinstance(doc, dict) or set(doc) != ENVELOPE or doc["schema"] != SCHEMA or doc["engine_version"] != ENGINE:
         return "không phải kế hoạch schema 2 của bộ cài này"
-    if doc["plan_digest"] != digest(doc):
+    try:
+        signed = digest(doc)
+    except (ValueError, RecursionError) as exc:  # JSON có thể mang nửa cặp surrogate, không mã hoá được UTF-8
+        return f"nội dung không mã hoá được: {exc}"
+    if doc["plan_digest"] != signed:
         return "plan_digest không khớp nội dung"
-    options, target, ops = doc["options"], doc["target"], doc["operations"]
-    if not isinstance(options, dict) or set(options) != set(OPTIONS):
-        return "options sai khoá"
-    if not all(isinstance(options[key], kind) for key, kind in OPTIONS.items()):
-        return "options sai kiểu"
-    if not isinstance(target, dict) or set(target) != TARGET_KEYS or not isinstance(doc["source"], dict):
-        return "target hoặc source sai khoá"
-    rows = ops if isinstance(ops, list) else [None]
+    if not _typed(doc["options"], OPTIONS) or not all(isinstance(host, str) for host in doc["options"]["harness"]):
+        return "options sai khoá hoặc sai kiểu"
+    if not _typed(doc["source"], SOURCE) or not SHA256.fullmatch(doc["source"]["tree_sha256"]):
+        return "source sai khoá hoặc sai kiểu"
+    if not isinstance(doc["target"], dict) or set(doc["target"]) != TARGET_KEYS:
+        return "target sai khoá"
+    rows: list[Any] = doc["operations"] if isinstance(doc["operations"], list) else [None]
     if not all(map(_sound, rows)):
         return "operations sai dạng hoặc có đường dẫn ra ngoài dự án"
-    return None
+    return _clash(rows)
 
 
 def _sound(op: object) -> bool:
     return (
         isinstance(op, dict)
         and set(op) == OPERATION_KEYS
-        and op["kind"] in ORDER
         and isinstance(op["id"], str)
         and OPERATION_ID.fullmatch(op["id"]) is not None
         and _inside(op["path"])
         and all(op[side] is None or _snapshot(op[side]) for side in ("before", "after"))
+        and op["kind"] == _expected_kind(op)
     )
 
 
+def _expected_kind(op: Operation) -> str | None:
+    """Kiểu thao tác mà hai ảnh chụp cho phép, theo đúng bảng lúc lập kế hoạch."""
+    before, after = op["before"], op["after"]
+    if before == after:
+        return "keep" if before is not None and before["type"] != "dir" else None
+    try:
+        return _kind(op["path"], before, after)
+    except Stop:
+        return None
+
+
+def _clash(ops: list[Operation]) -> str | None:
+    """Thao tác trùng nhau, hoặc nằm dưới một đường dẫn mà chính kế hoạch cho là tệp hay liên kết: hoàn tác thao tác cha sẽ
+    dựng liên kết lên rồi thao tác con ghi xuyên qua nó."""
+    by_path = {op["path"]: op for op in ops}
+    if len(by_path) != len(ops) or len({op["id"] for op in ops}) != len(ops):
+        return "operations trùng id hoặc đường dẫn"
+    solid = {rel for rel, op in by_path.items() if any(op[k] and op[k]["type"] != "dir" for k in ("before", "after"))}
+    below = [rel for rel in by_path if not solid.isdisjoint(map(str, Path(rel).parents))]
+    return f"{below[0]} nằm dưới một tệp hay liên kết của chính kế hoạch" if below else None
+
+
 def _snapshot(doc: object) -> bool:
-    if not isinstance(doc, dict) or set(doc) != {"type", "mode", "sha256"} or type(doc["mode"]) is not int:
+    if not isinstance(doc, dict) or set(doc) != {"type", "mode", "sha256"}:
         return False
-    return doc["type"] in ("file", "symlink", "dir") and isinstance(doc["sha256"], (str, type(None)))
+    if type(doc["mode"]) is not int or not 0 <= doc["mode"] <= 0o7777:
+        return False
+    if doc["type"] == "dir":
+        return doc["sha256"] is None
+    return doc["type"] in ("file", "symlink") and SHA256.fullmatch(str(doc["sha256"])) is not None
 
 
 def _inside(rel: object) -> bool:
-    """Đường dẫn tương đối trong dự án, ngoài `.git`, `.xt-install` và các thư mục bỏ qua."""
-    if not isinstance(rel, str) or not rel or rel.startswith("/"):
+    """Đường dẫn tương đối, viết gọn, trong dự án, ngoài `.git`, `.xt-install` và các thư mục bỏ qua."""
+    if not isinstance(rel, str) or rel in ("", ".") or rel.startswith("/") or "\0" in rel:
         return False
-    parts = Path(rel).parts
-    return bool(parts) and not HIDDEN.union(("..",)).intersection(parts)
+    return Path(rel).as_posix() == rel and not HIDDEN.union(("..",)).intersection(Path(rel).parts)
 
 
 def _decode(path: Path) -> object:
@@ -485,7 +527,7 @@ def _invalid(detail: str) -> Stop:
     return Stop(
         "INVALID_STATE",
         f"{detail}. Chưa ghi gì. Thư mục {STATE} đến cùng repo hay gói tải về thì xoá nó; là lần cài dở của chính bạn thì giữ "
-        "lại và dùng git để đưa dự án về bản cũ",
+        "lại, cất thay đổi chưa commit rồi dùng git để đưa dự án về bản cũ",
     )
 
 
@@ -497,12 +539,41 @@ def check_home(installer: ModuleType, target: Path) -> None:
             seen = look(home / name)
             if seen is not None and seen["type"] != wanted:
                 raise _invalid(f"{(Path(STATE) / name).as_posix()} là liên kết hoặc sai loại")
-    if installer.git_output(target, "ls-files", "--", STATE):
+    tracked, error = _tracked(installer, target)
+    if tracked:
         raise _invalid(f"{STATE} đang được git theo dõi")
+    if error is not None and os.path.lexists(home):
+        raise Stop(
+            "INVALID_STATE",
+            f"git không trả lời nên chưa biết {STATE} có đến cùng repo không: {error}. Chưa ghi gì. Sửa lỗi git rồi chạy lại",
+        )
+
+
+def _tracked(installer: ModuleType, target: Path) -> tuple[bool, str | None]:
+    """Git có theo dõi `.xt-install/` không, và lỗi khi có `.git` mà git không trả lời được (khác chủ, hết giờ, thiếu git)."""
+    argv = ["git", "-C", str(target), "ls-files", "--", STATE]
+    try:
+        done = subprocess.run(
+            argv, capture_output=True, text=True, errors="replace", timeout=30, check=False, env=installer.git_env()
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        error = str(exc)
+    else:
+        if done.returncode == 0:
+            return bool(done.stdout.strip()), None
+        error = f"mã thoát {done.returncode} {done.stderr.strip()}"
+    governed = any(os.path.lexists(folder / ".git") for folder in (target, *target.parents))
+    return False, error if governed else None
+
+
+def through_link(target: Path, rel: str) -> bool:
+    """Một thư mục giữa gốc dự án và `rel` là liên kết: ghi vào `rel` có thể rơi ra ngoài dự án."""
+    return any((target / parent).is_symlink() for parent in Path(rel).parents if parent.name)
 
 
 def blocker(installer: ModuleType, target: Path) -> str | None:
     """Lý do đường cài mặc định phải dừng: còn giao dịch dở, hoặc `.xt-install/` không đáng tin."""
+    target = target.resolve()  # như `run`: đường tới dự án được phép đi qua liên kết
     try:
         check_home(installer, target)
         if not pending(target):
@@ -532,9 +603,12 @@ class Transaction:
         self.id: str = doc["transaction_id"]
         self.plan: dict[str, Any] = doc["plan"]
         self.ops: list[Operation] = [op for op in self.plan["operations"] if op["kind"] != "keep"]
-        linked = [op["path"] for op in self.ops if any(p.is_symlink() for p in (target / op["path"]).parents)]
+        linked = [op["path"] for op in self.ops if through_link(target, op["path"])]
         if linked:
-            raise _invalid(f"{linked[0]} đi qua một liên kết nên có thể nằm ngoài dự án")
+            raise _invalid(
+                f"{linked[0]} đi qua một liên kết nên có thể nằm ngoài dự án; nếu bạn vừa đổi thư mục cha thành liên kết thì "
+                "đưa nó về thư mục thật rồi chạy lại"
+            )
         self.receipt = self.home / "receipts" / f"{self.id}.json"
         self.moved: list[str] = []  # tệp không còn đúng dấu vết ở bước kiểm cuối
         self.entries, self.end = self._read_journal()
@@ -572,7 +646,8 @@ class Transaction:
         for op in self.ops:
             path = self.target / op["path"]
             self.note(intent=op["id"])
-            if look(path) != op["before"]:  # so ngay trước khi đổi, sau lần ghi bền vốn chậm
+            # so ngay trước khi đổi, sau lần ghi bền vốn chậm
+            if through_link(self.target, op["path"]) or look(path) != op["before"]:
                 self.note(dropped=op["id"])
                 raise Stop("STALE_PLAN", "tệp đổi trong lúc áp dụng", [op["path"]])
             self._do(op, path)
@@ -665,10 +740,10 @@ class Transaction:
     def _undo(self, op: Operation, path: Path) -> None:
         """Trả một đường dẫn về bản cũ. So lại dấu vết ngay trước khi đổi: người dùng có thể vừa sửa nó sau lần kiểm chung."""
         before = op["before"]
-        if look(path) == before:
+        if look(path) == before and not through_link(self.target, op["path"]):
             return
         spare = self._prepare_undo(op)
-        if look(path) != op["after"]:
+        if through_link(self.target, op["path"]) or look(path) != op["after"]:
             raise self._conflict([op["path"]])
         match op["kind"]:
             case "mkdir":

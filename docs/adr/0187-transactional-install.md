@@ -44,7 +44,9 @@ SPEC đòi kế hoạch có mã băm, áp dụng đúng kế hoạch, journal, p
 7. Hướng dẫn lùi bản của khung đổi thành `git revert` commit nâng. Khi cài lại bản cũ, trình cài nêu các tệp nó bỏ lại. Git hook nằm
    ngoài commit nên gỡ tay.
 8. Không tin `.xt-install/` có sẵn: nó có thể đến cùng một repo tải về. Bộ cài từ chối (`INVALID_STATE`) khi thư mục này là liên kết,
-   đang được git theo dõi, sai dạng, hoặc có thao tác trỏ ra ngoài dự án, vào `.git` hay qua một liên kết.
+   đang được git theo dõi, sai dạng, hoặc có thao tác trỏ ra ngoài dự án, vào `.git` hay qua một liên kết. Có `.git` mà git không
+   trả lời được (repo của người dùng khác, thiếu git) cũng từ chối. Kế hoạch không được có thao tác nằm dưới một tệp hay liên kết
+   của chính nó. Liên kết ở thư mục cha được kiểm lại ngay trước mỗi lần ghi.
 9. Repo lồng trong dự án (worktree, submodule) và `.xt-install/` của dự án con không được chép, không được so. Bộ cài cần ghi vào đó thì
    từ chối.
 

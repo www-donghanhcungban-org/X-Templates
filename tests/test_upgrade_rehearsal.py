@@ -731,6 +731,43 @@ class RecoverTest(TransactionBase):
                 self.assertEqual(self.recover()["state"], "restored")
                 self.assertEqual(self.snapshot(), self.before)
 
+    def test_folder_swapped_for_a_link_while_running_is_not_followed(self) -> None:
+        """Thư mục cha thành liên kết giữa chừng, nội dung sau liên kết giống hệt: vẫn không ghi qua nó."""
+        folder, away = self.target / "scripts", self.tmp / "scripts-ngoai"
+        real, note = txn.Transaction.conflicts, txn.Transaction.note
+        seen: list[dict[str, Any]] = []
+        step = next(op["id"] for op in self.plan_doc["operations"] if op["path"] == "scripts/check.sh")
+
+        def swap() -> None:
+            folder.rename(away)
+            folder.symlink_to(away)
+            seen.append(txn.tree(away))
+
+        def swapped_after_check(self_: txn.Transaction, started: set[str]) -> list[str]:
+            found = real(self_, started)
+            swap()
+            return found
+
+        def swapped_before_write(self_: txn.Transaction, **entry: str) -> None:
+            note(self_, **entry)
+            if entry.get("intent") == step:
+                swap()
+
+        self.interrupted("scripts/check.sh")
+        with mock.patch.object(txn.Transaction, "conflicts", swapped_after_check):
+            result = self.recover(code=1)
+        self.assertEqual((result["reason"], result["paths"]), ("MANUAL_CONFLICT", ["scripts/check.sh"]))
+        self.assertEqual(txn.tree(away), seen.pop())
+        self.assertIn("thư mục thật", self.recover(code=2)["detail"])
+        folder.unlink()
+        away.rename(folder)
+        self.assertEqual(self.recover()["state"], "restored")
+        self.assertEqual(self.snapshot(), self.before)
+        with mock.patch.object(txn.Transaction, "note", swapped_before_write):
+            result = self.apply(code=2)
+        self.assertEqual((result["state"], result["reason"]), ("restored", "STALE_PLAN"), result)
+        self.assertEqual(txn.tree(away), seen.pop())
+
     def test_edit_during_the_automatic_rollback_is_kept(self) -> None:
         real_do, real = txn.Transaction._do, txn.Transaction.conflicts
 
@@ -1074,6 +1111,128 @@ class ForeignStateTest(TransactionBase):
         (self.target / "loi-ra").symlink_to(self.outside)
         self.store_op(path="loi-ra/.bashrc")
         self.assertIn("loi-ra/.bashrc", self.invalid())
+
+    @staticmethod
+    def link_state(to: str) -> dict[str, Any]:
+        return {"type": "symlink", "mode": 0o777, "sha256": hashlib.sha256(to.encode()).hexdigest()}
+
+    def test_link_restored_by_one_step_does_not_carry_the_next_step_outside(self) -> None:
+        """Liên kết chưa có lúc đọc giao dịch: chính bước hoàn tác trước dựng nó lên từ bản sao lưu."""
+        self.store_op(path="a/.bash_aliases")
+        child = json.loads((self.active / "transaction.json").read_text(encoding="utf-8"))["plan"]["operations"][0]
+        (self.active / "backup/op-0002").unlink(missing_ok=True)
+        (self.active / "backup/op-0002").symlink_to("../ngoai")
+        (self.active / "journal.jsonl").write_text(
+            '{"state":"prepared"}\n{"intent":"op-0001"}\n{"intent":"op-0002"}\n', encoding="utf-8"
+        )
+        link = self.link_state("../ngoai")
+        for change in ({"before": link, "after": None}, {"kind": "keep", "before": link, "after": link}):
+            with self.subTest(change=change):
+                parent = child | {"id": "op-0002", "path": "a"} | change
+                self.store(self.doc | {"plan": self.doc["plan"] | {"operations": [child, parent]}})
+                self.invalid()
+        self.assertEqual(list(self.outside.iterdir()), [])
+
+    def test_kind_must_match_what_the_path_was_and_becomes(self) -> None:
+        """`chmod` trên liên kết đổi quyền của tệp ngoài dự án; mọi kiểu thao tác phải đúng bảng lúc lập kế hoạch."""
+        aim = self.outside / "khoa.txt"
+        write_tree(self.outside, {"khoa.txt": "riêng\n"})
+        aim.chmod(0o600)
+        (self.target / "lien-ket").symlink_to(aim)
+        link = self.link_state(str(aim))
+        file = {"type": "file", "mode": 0o644, "sha256": "0" * 64}
+        folder = {"type": "dir", "mode": 0o755, "sha256": None}
+        for change in (
+            {"kind": "chmod", "before": file | {"mode": 0o666, "sha256": None}, "after": link},
+            {"kind": "chmod", "before": file | {"mode": 0o666}, "after": link},
+            {"kind": "chmod", "before": file, "after": file},
+            {"kind": "mkdir", "before": None, "after": link},
+            {"kind": "rmdir", "before": link, "after": None},
+            {"kind": "delete", "before": folder, "after": None},
+            {"kind": "replace", "before": file, "after": folder},
+            {"kind": "keep", "before": file, "after": None},
+            {"kind": "keep", "before": None, "after": None},
+        ):
+            with self.subTest(change=change):
+                self.store_op(path="lien-ket", **change)
+                self.invalid()
+        self.assertEqual(aim.stat().st_mode & 0o777, 0o600)
+
+    def test_two_steps_on_one_path_or_one_name_are_refused(self) -> None:
+        self.store_op()
+        op = json.loads((self.active / "transaction.json").read_text(encoding="utf-8"))["plan"]["operations"][0]
+        for change in ({"id": "op-0002"}, {"path": "y"}):
+            with self.subTest(change=change):
+                self.store(self.doc | {"plan": self.doc["plan"] | {"operations": [op, op | change]}})
+                self.invalid()
+
+    def test_values_that_would_break_later_steps_are_refused_up_front(self) -> None:
+        """Trạng thái viết tay: trả JSON `INVALID_STATE` thay cho traceback."""
+        file = {"type": "file", "mode": 0o644, "sha256": "0" * 64}
+        for change in (
+            *({"path": path} for path in ("x\0y", "a//b", "./a", "a/")),
+            {"kind": []},
+            *({"before": file | bad} for bad in ({"mode": -1}, {"mode": 2**70}, {"sha256": "x"}, {"sha256": None})),
+        ):
+            with self.subTest(change=change):
+                self.store_op(**change)
+                self.invalid()
+        plan = self.doc["plan"]
+        good = plan["source"]
+        (self.active / "journal.jsonl").write_text('{"state":"verifying"}\n', encoding="utf-8")
+        for bad in (
+            {"source": {}},
+            {"source": good | {"tree_sha256": 1}},
+            {"source": good | {"framework_version": None}},
+            {"source": good | {"pack_id": []}},
+            {"options": plan["options"] | {"harness": [[]]}},
+        ):
+            with self.subTest(bad=bad):
+                self.store(self.doc | {"plan": plan | {"operations": []} | bad})
+                self.invalid()
+        text = json.dumps(self.doc | {"plan": plan | {"target": plan["target"] | {"root": "\ud800"}}})
+        (self.active / "transaction.json").write_text(text, encoding="utf-8")
+        self.invalid()
+
+    def test_git_that_cannot_answer_does_not_make_the_state_ours(self) -> None:
+        """Repo của người dùng khác (container, ổ gắn): git không trả lời thì chưa biết `.xt-install/` có bị theo dõi không."""
+        self.git("add", "-f", txn.STATE)
+        self.git("commit", "-qm", "kèm giao dịch lạ")
+        clone = self.tmp / "ban-tai-ve"
+        self.git("clone", "-q", str(self.target), str(clone))
+        self.target = clone
+        with mock.patch.dict(os.environ, {"GIT_TEST_ASSUME_DIFFERENT_OWNER": "1"}):
+            self.assertIn("dubious ownership", self.invalid())
+        real = subprocess.run
+        for error in (FileNotFoundError("không có git"), subprocess.TimeoutExpired("git", 1)):
+
+            def broken(argv: list[str], *args: Any, error: Exception = error, **kw: Any) -> Any:
+                if argv[0] == "git":
+                    raise error
+                return real(argv, *args, **kw)
+
+            with self.subTest(error=error), mock.patch.object(subprocess, "run", broken):
+                self.assertIn("git", self.invalid())
+
+    def test_project_without_git_still_recovers_when_git_is_missing(self) -> None:
+        shutil.rmtree(self.target / ".git")
+        with mock.patch.object(subprocess, "run", side_effect=FileNotFoundError("không có git")):
+            self.assertEqual(self.recover()["state"], "restored")
+
+    def test_symlinked_way_to_the_project_still_points_at_recover(self) -> None:
+        """Vào dự án qua liên kết (chính nó hay thư mục cha): vẫn là giao dịch của mình, đường mặc định chỉ sang --recover."""
+        real = self.target
+        (self.tmp / "loi-tat").symlink_to(real)
+        (self.tmp / "nha").symlink_to(real.parent)
+        for way in (self.tmp / "loi-tat", self.tmp / "nha" / real.name):
+            with self.subTest(way=way.name):
+                self.target = way
+                before = txn.tree(real)
+                code, _, err = self.run_main(self.new, *self.OPTIONS)
+                self.assertEqual((code, txn.tree(real)), (2, before))
+                self.assertIn("--recover", err)
+                self.assertNotIn("liên kết", err)
+        self.assertEqual(self.recover()["state"], "restored")
 
     def test_unreadable_transaction_or_journal(self) -> None:
         for doc in (
