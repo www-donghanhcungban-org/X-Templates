@@ -70,6 +70,7 @@ ARTIFACT_SCRIPTS = (
     "xt_contrast.py",
     "xt_prompt_scan.py",
     "xt_vendor.py",
+    "xt_find.py",
     "xt_license.py",
     "xt_ci_check.py",
     "xt_slice.py",

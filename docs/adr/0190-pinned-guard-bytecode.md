@@ -1,7 +1,7 @@
 # ADR-0190: Hook chạy guard từ bytecode có băm ghim ngay trong `_lib.sh`, lệch thì biên dịch từ nguồn
 
-- **Trạng thái:** Đề xuất ngày 2026-12-24 cho T-5827 (R-50, R-51 của [hồ sơ quét](../../research/2026-12-23-deep-scan-v3.49.0.md)).
-  Phiên chính ghi mã quyết định khi duyệt.
+- **Trạng thái:** Đã chấp nhận ngày 2026-12-24 theo D-961 của phiên chính (T-5827; R-50, R-51 của
+  [hồ sơ quét](../../research/2026-12-23-deep-scan-v3.49.0.md)).
 - **Thay một phần:** D-307 và ràng buộc "Bộ nạp guard compile từ nguồn" của [ADR-0091](0091-progress-hook-cap-and-split-constraints.md),
   chỉ cho đúng tệp `guard.py` khi hook gọi. Mọi tệp khác và mọi bộ nạp khác vẫn biên dịch từ nguồn.
 - **Liên quan:** [ADR-0054](0054-fail-closed-unavailable-state-lock-and-guard-loader.md),
@@ -71,7 +71,7 @@ git trong hook. Tệp này đã có sẵn luật ghi của guard, chỗ trong ma
 - Ngay sau khi cài hoặc nâng bản, hook còn chậm tới lần SessionStart kế.
 - Người rà PR cắt bản thấy ba dòng băm không đọc được: phép dựng lại của CI mới là lớp kiểm.
 
-**Chưa làm, tách thành việc sau:** mục tiêu `xt.py --help` dưới 250 mili giây của T-5827. Bytecode không đủ vì thân mô-đun và việc dựng
+**Chưa làm, tách thành T-5846:** mục tiêu `xt.py --help` dưới 250 mili giây của T-5827. Bytecode không đủ vì thân mô-đun và việc dựng
 argparse chiếm phần lớn thời gian còn lại; làm sau khi T-5829 giảm `xt.py`. `xt_adapter.py` (host khác), PermissionRequest và các công cụ
 kiểm vẫn nạp guard từ nguồn.
 

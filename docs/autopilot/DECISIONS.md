@@ -3465,3 +3465,31 @@
 - Chọn: Giữ `grant-check` trong `xt.py`, đóng T-5829 với năm khối đã tách
 - Lý do (tiêu chí chất lượng cuối): Phần đọc ủy quyền (`parse_grants`, `_plan_grants`) dùng chung với cổng merge; tách phần còn lại chỉ bớt khoảng 70 dòng mà chia đôi một ranh giới an toàn
 - Đường lùi: Tách sau theo cùng mẫu mô-đun lá của ADR-0090
+
+### D-958 · 2026-12-24T04:09:08+00:00 · `xt.py find` hiểu câu hỏi đời thường bằng cách nào
+
+- Phương án: (1) Xếp hạng theo chữ tất định, kèm bảng khái niệm và bảng cách tả đời thường trong mã · (2) Gắn từ khoá đời thường vào đầu từng module của khung · (3) Dùng embedding
+- Chọn: Xếp hạng theo chữ tất định, kèm bảng khái niệm và bảng cách tả đời thường trong mã
+- Lý do (tiêu chí chất lượng cuối): Chạy không cần mạng hay phụ thuộc, giải thích được vì sao khớp, đạt 37/40 trên bộ mù thứ ba (mốc 90 %); gắn từ khoá phải sửa khoảng 140 tệp, embedding thêm phụ thuộc và mô hình
+- Đường lùi: Bỏ `scripts/xt_find.py`; không lệnh nào khác phụ thuộc vào nó. Nếu câu tả tình huống hay trượt thì xét lại phương án 2
+
+### D-959 · 2026-12-24T05:46:44+00:00 · Gói web-api-ts chặn tài khoản của dự án khác trên cùng cụm PostgreSQL bằng cách nào
+
+- Phương án: (1) roles.ts tự thu hồi CONNECT của PUBLIC, cấp riêng cho tài khoản của database này; có tài khoản lạ đang dùng thì chỉ cảnh báo kèm lệnh · (2) Luôn thu hồi rồi báo sau · (3) Đặt tên vai trò nhóm theo từng database · (4) Giữ hướng dẫn làm tay trong README
+- Chọn: roles.ts tự thu hồi CONNECT của PUBLIC, cấp riêng cho tài khoản của database này; có tài khoản lạ đang dùng thì chỉ cảnh báo kèm lệnh
+- Lý do (tiêu chí chất lượng cuối): Chạy thử #1428: tài khoản của dự án A đọc được users và tự ghi phiên ở dự án B; hướng dẫn làm tay dễ sót. Luôn thu hồi có thể cắt sao lưu mà không ai hay; đổi tên vai trò phải sửa migration đã phát hành
+- Đường lùi: GRANT CONNECT ON DATABASE … TO PUBLIC và dùng lại roles.ts bản trước
+
+### D-960 · 2026-12-24T06:09:28+00:00 · Có tách `guard.py` không, thay D-695 (T-5831)
+
+- Phương án: (1) Giữ một tệp, đóng T-5831 và T-3987…T-3990 · (2) Tách phần chỉ MCP và Edit dùng (485 dòng) sang một tệp · (3) Theo D-695: dời lõi 389 định nghĩa rồi tách cụm từ xa · (4) Dời phần chỉ Bash dùng sang tệp riêng
+- Chọn: Giữ một tệp, đóng T-5831 và T-3987…T-3990
+- Lý do (tiêu chí chất lượng cuối): Phần tách được chỉ 1,8 % số dòng (đo lại độc lập: 1,7 %), 0 trên 47 commit gần đây chỉ đụng phần đó, biên dịch chỉ bớt 7,5 trên 434 mili giây; đổi lại hàng rào thêm bộ nạp, danh sách cài và ca hỏng phải giữ mãi. Phương án 3 và 4 đụng lõi hàng rào mà chưa có bằng chứng quyết định không đổi
+- Đường lùi: Quyết định mới khi gặp điều kiện mở lại ở ADR-0189; ADR-0093 mục 3 và 4 giữ làm điều kiện
+
+### D-961 · 2026-12-24T08:05:00+00:00 · Có nạp guard từ bytecode ghim băm không, và dòng ghim đặt ở đâu (T-5827, xét lại D-307)
+
+- Phương án: (1) Dòng ghim nằm trong `_lib.sh`, cạnh bộ nạp · (2) Tệp ghim riêng, hook hỏi index của git · (3) Giữ biên dịch từ nguồn mỗi lần · (4) Tiến trình guard thường trú
+- Chọn: Dòng ghim nằm trong `_lib.sh`, cạnh bộ nạp
+- Lý do (tiêu chí chất lượng cuối): Hook từ khoảng 530 còn 143 mili giây; ai sửa được dòng ghim thì vốn sửa được bộ nạp nên không thêm chỗ phải tin. Tệp riêng bị hai vòng tấn công phá, vòng hai ra hai lỗi đỏ do phép hỏi git; bản này qua vòng ba không còn phát hiện. Mọi lệch đều về biên dịch từ nguồn
+- Đường lùi: `python3 scripts/xt_guard_pin.py drop` rồi commit, hoặc revert commit của ADR-0190
