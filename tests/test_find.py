@@ -207,6 +207,29 @@ class RankTest(Fixture):
         self.add("Post-mortem.", "Sau đó.", "Sau cùng.")
         self.assertEqual(self.ids("rút kinh nghiệm sau")[0], "ZZ-RANK-001")
 
+    def test_everyday_description_finds_the_framework_term(self) -> None:
+        self.add("Mỗi màn hình có trạng thái rỗng.", "Màn hình.", "Trạng thái.")
+        first = self.results("trang web này trống trơn")[0]
+        self.assertEqual((first["id"], first["matched"]), ("ZZ-RANK-001", ["đồng nghĩa “trạng thái rỗng”: mục"]))
+        self.assertEqual(self.ids("trang trong tron")[0], "ZZ-RANK-001")
+
+    def test_description_may_be_split_by_a_few_words_only(self) -> None:
+        keys = ["trang", "web", "của", "tôi", "chậm"]
+        self.assertFalse(xf._near(keys, ("trang", "chậm")))
+        self.assertTrue(xf._near(keys[1:], ("web", "chậm")))
+        self.assertFalse(xf._near(keys, ("chậm", "trang")))
+        self.assertTrue(xf._near(["sập", "rồi"], ("sập",)))
+
+    def test_term_does_not_expand_to_the_description(self) -> None:
+        self.add("Có trạng thái rỗng.", "Trang trống trơn.")
+        self.assertEqual(self.ids("trạng thái rỗng"), ["ZZ-RANK-001"])
+
+    def test_module_prose_about_the_question_lifts_its_items(self) -> None:
+        for name, prose in (("a", "Không liên quan."), ("b", "Kho lạnh giữ thực phẩm; mất điện thì thực phẩm hỏng.")):
+            item = f"{prose}\n\n- [ ] `ZZ-{name.upper()}-001` **MAY** Bảo quản thực phẩm."
+            self.write(f"framework/{name}.md", DOC.format(title="Kho", body=item))
+        self.assertEqual(self.ids("thực phẩm hỏng khi mất điện")[:2], ["ZZ-B-001", "ZZ-A-001"])
+
     def add(self, *texts: str) -> None:
         body = "\n".join(f"- [ ] `ZZ-RANK-{n:03}` **MAY** {t}" for n, t in enumerate(texts, start=1))
         self.write("framework/x.md", DOC.format(title="Hạng", body=body))
@@ -254,6 +277,15 @@ class ConceptTableTest(unittest.TestCase):
             self.assertEqual(len(set(keys)), len(keys), names)
             self.assertTrue(all(keys), names)
             self.assertTrue(any(f" {k} " in text for k in keys), f"không cách gọi nào có trong khung: {names}")
+
+    def test_each_symptom_leads_to_terms_the_framework_really_uses(self) -> None:
+        entries, _ = xf.load_entries(xt, ROOT / "framework")
+        text = "\n".join(f" {' '.join(map(xf.toned, xf.words(v)))} " for e in entries for v in e.fields.values())
+        for told, meant in xf.symptoms():
+            self.assertEqual(len(set(told)), len(told), told)
+            self.assertTrue(all(map(xf.words, told)), told)
+            missing = [term for term in meant if f" {' '.join(map(xf.toned, xf.words(term)))} " not in text]
+            self.assertEqual(missing, [], told)
 
 
 class FilterTest(Fixture):
