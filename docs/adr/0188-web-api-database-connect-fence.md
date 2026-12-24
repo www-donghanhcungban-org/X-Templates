@@ -37,6 +37,8 @@ README của gói có dặn thu hồi `CONNECT` bằng tay, nhưng không lệnh
 - **Luôn thu hồi, rồi báo sau:** sao lưu hay giám sát có thể hỏng ngay sau một lần triển khai mà không ai hay.
 - **Tự cấp quyền cho mọi tài khoản đang nối:** kẻ đang nối trái phép cũng được cấp.
 - **Chỉ tin ghi chú khi tài khoản đang nối:** tiến trình cũ có nhóm kết nối rảnh sẽ bị cắt giữa lúc đổi tài khoản.
+- **Xếp hàng bằng khoá tư vấn:** ai nối được vào database cũng giữ được khoá đó. Đã thử: tài khoản của dự án khác giữ khoá thì lệnh hết
+  giờ sau 15 giây và không khoá được database.
 - **Server từ chối chạy khi `PUBLIC` còn quyền:** làm dừng mọi dự án đã nâng mà chưa kịp khoá, kể cả dự án có cụm riêng.
 
 ## Hệ quả
@@ -47,7 +49,7 @@ README của gói có dặn thu hồi `CONNECT` bằng tay, nhưng không lệnh
 - **Còn hở, có cảnh báo:** tài khoản lạ đang nối, hoặc từng tạo một đối tượng ở đây, làm lệnh không khoá cho tới khi có người quyết.
 - Ứng dụng dùng tài khoản tạo tay mà nhóm kết nối đang rảnh thì bị cắt ở lần nối kế tiếp; lệnh nêu tên nó.
 - Tài khoản có quyền nối riêng phải được thu hồi quyền trước khi `DROP ROLE`.
-- Hai lần chạy cùng lúc trên một database xếp hàng bằng khoá tư vấn. Trước đây chúng có thể lỗi "tuple concurrently updated".
+- Hai lần chạy cùng lúc trên một database thì bên gặp "tuple concurrently updated" tự chạy lại.
 
 **Kiểm:** nhóm "database chỉ nhận tài khoản của nó" trong `test/roles.test.ts` của starter, và hai ca sai cố ý
 `database-open-to-cluster`, `database-close-cuts-users`.

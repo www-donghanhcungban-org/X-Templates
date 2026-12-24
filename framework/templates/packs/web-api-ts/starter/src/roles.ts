@@ -11,7 +11,6 @@ const GROUPS = ["app_rw", "app_runtime"];
 const SCRAM_ROUNDS = 4096;
 // Ghi chú trên tài khoản (COMMENT ON ROLE) cho biết nó thuộc database nào: vai trò là của cả cụm.
 const OWNED_BY = "xt-app-db=";
-export const ROLE_LOCK = "xt-app-roles";
 
 // Thông báo của lỗi này do mã ở đây viết, không chứa mật khẩu: người gọi in nguyên văn được.
 export class RoleError extends Error {
@@ -157,14 +156,15 @@ interface Guests {
 //   lệnh luôn nêu tên khi cấp quyền.
 // - `busy`: không rõ của ai nhưng đang nối, hoặc có quyền riêng ở đây, tự nó hay qua một vai trò. Quyền có được nhờ hai vai
 //   trò nhóm của gói không tính: người ngoài có chúng chính là người cần chặn.
-// Superuser và người thuộc hai vai trò ở OPERATORS không vào nhóm nào: PostgreSQL coi superuser là thành viên của mọi vai trò.
 // - `cut`: sẽ không nối được nữa. Tài khoản ghi chú thuộc một database khác đang có thì chỉ nêu khi có dấu hiệu dùng ở đây.
+// Superuser và người thuộc hai vai trò ở OPERATORS không vào nhóm nào: PostgreSQL coi superuser là thành viên của mọi vai trò.
 async function publicGuests<T>(tx: Kysely<T>, name: string): Promise<Guests> {
   const res = await sql<{ name: string; ours: boolean; elsewhere: boolean; used: boolean }>`
     WITH ${HERE}, holders AS MATERIALIZED (
       SELECT x.refobjid AS oid FROM pg_shdepend x, d WHERE x.dbid = d.oid AND x.refclassid = 'pg_authid'::regclass
       UNION SELECT a.grantee FROM d, aclexplode(d.acl) a
       EXCEPT SELECT oid FROM public_like
+      EXCEPT SELECT oid FROM pg_roles WHERE rolname = ANY(${OPERATORS})
     )
     SELECT r.rolname AS name, r.rolname = session_user OR n.note = ${OWNED_BY} || d.datname AS ours, EXISTS (
       SELECT FROM pg_database o WHERE o.oid <> d.oid AND n.note = ${OWNED_BY} || o.datname
@@ -174,7 +174,7 @@ async function publicGuests<T>(tx: Kysely<T>, name: string): Promise<Guests> {
       SELECT FROM holders h WHERE pg_has_role(r.oid, h.oid, 'USAGE') OR pg_has_role(r.oid, h.oid, 'SET')
     ) AS used
     FROM d, pg_roles r, LATERAL (SELECT coalesce(shobj_description(r.oid, 'pg_authid'), '') AS note) n
-    WHERE r.rolcanlogin AND r.rolname <> ${name} AND NOT EXISTS (
+    WHERE r.rolcanlogin AND r.rolname <> ${name} AND has_database_privilege(r.oid, d.oid, 'CONNECT') AND NOT EXISTS (
       SELECT FROM pg_roles o WHERE o.rolname = ANY(${OPERATORS}) AND pg_has_role(r.oid, o.oid, 'USAGE')
     ) AND NOT EXISTS (
       SELECT FROM aclexplode(d.acl) a WHERE a.privilege_type = 'CONNECT'
@@ -190,20 +190,20 @@ async function publicGuests<T>(tx: Kysely<T>, name: string): Promise<Guests> {
 }
 
 // Kiểm lại một database đã khoá: ai khác vẫn vào được và dùng được `app_rw`, ví dụ nhờ quyền cấp tay hay một nhóm khác.
-// Không kể superuser, chủ database, tài khoản ghi chú thuộc database này và người được quản trị cho đọc mọi dữ liệu.
+// Không kể superuser, chủ database và tài khoản ghi chú thuộc database này.
 async function stillInside<T>(tx: Kysely<T>, { db }: Access, name: string): Promise<string[]> {
   const res = await sql<{ name: string }>`
     WITH ${HERE}
     SELECT r.rolname AS name FROM d, pg_roles r
     WHERE r.rolcanlogin AND NOT r.rolsuper AND r.rolname NOT IN (${name}, session_user)
       AND has_database_privilege(r.oid, d.oid, 'CONNECT') AND pg_has_role(r.oid, 'app_rw', 'MEMBER')
-      AND NOT pg_has_role(r.oid, d.datdba, 'MEMBER') AND NOT pg_has_role(r.oid, 'pg_read_all_data', 'USAGE')
+      AND NOT pg_has_role(r.oid, d.datdba, 'MEMBER')
       AND shobj_description(r.oid, 'pg_authid') IS DISTINCT FROM ${OWNED_BY} || d.datname
     ORDER BY 1`.execute(tx);
   const names = res.rows.map((r) => r.name);
   if (!names.length) return [];
   return [
-    `Cảnh báo: database ${db} đã khoá nhưng các tài khoản sau có vai trò của gói và vẫn nối được: ${list(names)}. Tài khoản nào không thuộc database này thì chạy REVOKE CONNECT ON DATABASE ${ident(db)} FROM <tài khoản>, hoặc gỡ nó khỏi vai trò đang cho nó quyền nối.`,
+    `Cảnh báo: database ${db} đã khoá nhưng các tài khoản sau có vai trò của gói và vẫn nối được: ${list(names)}. Tài khoản nào không thuộc database này thì chạy REVOKE CONNECT ON DATABASE ${ident(db)} FROM <tài khoản>, hoặc gỡ nó khỏi vai trò đang cho nó quyền nối. Tài khoản đúng là của database này thì đánh dấu để lệnh không nhắc nữa: COMMENT ON ROLE <tài khoản> IS '${OWNED_BY}${db}'.`,
   ];
 }
 
@@ -238,29 +238,30 @@ async function closeToCluster<T>(tx: Kysely<T>, name: string): Promise<string[]>
   const byOthers = (granters: string[]) =>
     granters.length
       ? [
-          `Cảnh báo: quyền nối chung vào database ${db} còn do tài khoản khác cấp: ${granters.join(", ")}. Chỉ thu hồi được bằng chính tài khoản đó: ${close};`,
+          `Cảnh báo: quyền nối chung vào database ${db} còn do tài khoản khác cấp: ${granters.join(", ")}. Thu hồi bằng chính tài khoản đó (${close};), hoặc bằng chủ database: REVOKE GRANT OPTION FOR CONNECT ON DATABASE ${ident(db)} FROM ${granters.join(", ")} CASCADE;`,
         ]
       : [];
   if (why.length) {
     const after = [cutLine([...cut, ...busy])].filter(Boolean).map((line) => `\n  Sau khi khoá: ${line}`);
     return [
-      `Cảnh báo: mọi tài khoản trên cụm PostgreSQL này vẫn nối được vào database ${db}. Lý do chưa khoá: ${why.join("; ")}. Khoá bằng tài khoản chủ database, chạy cả hai câu:\n  ${allow([name, ...ours, ...OPERATORS])};\n  ${close};${after}`,
+      `Cảnh báo: tài khoản ngoài trên cụm PostgreSQL này vẫn nối được vào database ${db}. Lý do chưa khoá: ${why.join("; ")}. Khoá bằng tài khoản chủ database, chạy cả hai câu:\n  ${allow([name, ...ours, ...OPERATORS])};\n  ${close};${after}`,
       ...byOthers(access.granters),
     ];
   }
   await sql.raw(keep).execute(tx);
   await sql.raw(close).execute(tx);
   const now = await databaseAccess(tx, name);
-  if (now.open) return byOthers(now.granters);
   const kept = ours.length ? `Được cấp quyền nối riêng: ${list(ours)}.` : "";
+  if (now.open) {
+    const then = cut.length ? `Sau khi thu hồi: ${cutLine(cut)}` : "";
+    return [...byOthers(now.granters), ...[kept, then].filter(Boolean)];
+  }
   const said = [kept, cutLine(cut)].filter(Boolean).join(" ");
   return [...(said ? [`Đã khoá database ${db}. ${said}`] : []), ...(await stillInside(tx, now, name))];
 }
 
 // Trả các dòng cần nói với người chạy.
 async function createOrReset<T>(tx: Kysely<T>, name: string, password: string): Promise<string[]> {
-  // Hai lần triển khai cùng lúc vào một database thì xếp hàng, vì PostgreSQL báo lỗi khi hai giao dịch cùng đổi một quyền.
-  await sql`SELECT pg_advisory_xact_lock(hashtext(${ROLE_LOCK}))`.execute(tx);
   await ensureGroups(tx);
   await requireGrants(tx);
   const secret = sql.lit(scramVerifier(password));
@@ -307,10 +308,34 @@ async function createOrReset<T>(tx: Kysely<T>, name: string, password: string): 
   return notes;
 }
 
+// Hai lần triển khai cùng lúc cùng đổi quyền của một database hay một vai trò thì PostgreSQL báo lỗi cho bên sau thay vì
+// xếp hàng; giao dịch đã lùi sạch nên chạy lại là xong. Không dùng khoá tư vấn: ai nối được vào database cũng giữ được khoá
+// đó, nên người ngoài chặn được chính bước đuổi họ.
+const RETRIES = 8;
+const collided = (err: unknown): boolean => {
+  const { code, message } = err as { code?: unknown; message?: string };
+  return (
+    code === "23505" || code === "42710" || code === "40P01" || /^tuple concurrently /.test(message ?? "")
+  );
+};
+
+async function untilSettled<R>(run: () => Promise<R>): Promise<R> {
+  for (let left = RETRIES; ; left--) {
+    try {
+      return await run();
+    } catch (err) {
+      if (!left || !collided(err)) throw err;
+      await new Promise((done) => setTimeout(done, 20 + Math.random() * 200));
+    }
+  }
+}
+
 export async function ensureAppLogin<T>(owner: Kysely<T>, appUrl: string): Promise<void> {
   const { name, password } = appAccount(appUrl);
   try {
-    const notes = await owner.transaction().execute((tx) => createOrReset(tx, name, password));
+    const notes = await untilSettled(() =>
+      owner.transaction().execute((tx) => createOrReset(tx, name, password)),
+    );
     for (const note of notes) console.warn(note);
   } catch (err) {
     if ((err as { code?: unknown }).code !== "42501") throw err;

@@ -207,7 +207,7 @@ REVOKE CONNECT ON DATABASE <database> FROM PUBLIC, app_rw, app_runtime;
 Làm tay thì chạy cả hai câu, theo thứ tự đó. Hai vai trò `pg_*` giữ cho giám sát và sao lưu vẫn nối được. Superuser và chủ database
 luôn nối được; đổi chủ database sau khi khoá thì cấp lại cho chủ cũ nếu còn cần. Phiên đang mở không bị ngắt.
 
-Lệnh nêu tên các tài khoản không còn nối được, và tài khoản được cấp quyền riêng vì ghi chú của nó nói thuộc database này (thường là
+Lệnh nêu tên các tài khoản không còn nối được (trừ tài khoản có ghi chú thuộc database khác mà không dùng gì ở đây), và tài khoản được cấp quyền riêng vì ghi chú của nó nói thuộc database này (thường là
 tài khoản ứng dụng cũ). Hãy xem danh sách sau: ai tạo được vai trò trên cụm cũng viết được ghi chú đó, và tài khoản của một database cùng
 tên đã xoá vẫn mang ghi chú cũ. Không cần thì `REVOKE CONNECT … FROM <tài khoản>` rồi xoá nó.
 
@@ -218,11 +218,13 @@ Lệnh **không khoá**, chỉ in lý do, hai câu cần chạy và những ai s
 | Có tài khoản không rõ của ai đang nối, hoặc có quyền riêng trên database hay bảng ở đây | cấp `GRANT CONNECT` cho tài khoản cần dùng rồi chạy lại lệnh; không cái nào cần thì chạy hai câu đã in |
 | Tài khoản migration không phải chủ database | nhờ chủ database chạy hai câu đã in |
 | Ứng dụng nằm trong database `postgres` | chuyển sang database riêng, vì công cụ quản trị của cả cụm nối vào `postgres` |
-| Một tài khoản khác đã cấp quyền nối chung | thu hồi bằng chính tài khoản mà lệnh nêu tên |
+| Một tài khoản khác đã cấp quyền nối chung | thu hồi bằng chính tài khoản mà lệnh nêu tên, hoặc bằng chủ database theo câu đã in |
 
 Tài khoản chỉ có `app_runtime` hay `app_rw` bị cắt, trừ khi đang nối: ai trên cụm cũng có thể có hai vai trò đó nên chúng không cho biết
 tài khoản thuộc database nào. Tài khoản tạo tay của một ứng dụng đang chạy mà nhóm kết nối đang rảnh cũng rơi vào đây, nên cấp quyền
 cho nó trước. Khi database đã khoá mà vẫn còn tài khoản có vai trò của gói vào được bằng đường khác, lệnh cảnh báo ở mọi lần chạy.
+Tài khoản đó đúng là của database này thì đánh dấu bằng `COMMENT ON ROLE <tài khoản> IS 'xt-app-db=<database>'`. Thành viên của các vai
+trò `pg_*` khác, như `pg_write_all_data` hay `pg_maintain`, bị cắt nếu đang rảnh, có nêu tên.
 Tài khoản có quyền riêng trên database thì phải thu hồi (`REVOKE CONNECT ON DATABASE … FROM …`) trước khi `DROP ROLE`.
 
 ### Mã thiết bị
