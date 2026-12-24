@@ -109,6 +109,21 @@ class CompareTest(DriftCase):
         (self.base / "VERSION").write_text("9.9.0\n", encoding="utf-8")
         self.assertIsNone(self.compare())
 
+    def test_line_endings_are_not_drift(self) -> None:
+        """Git trên Windows có thể đổi riêng một tệp sang CRLF: cặp vẫn cùng lần ghép."""
+        plain = {p: p.read_bytes() for p in (self.bp, self.backlog)}
+        for crlf in ((self.bp,), (self.backlog,), (self.bp, self.backlog)):
+            with self.subTest([p.name for p in crlf]):
+                for p, raw in plain.items():
+                    p.write_bytes(raw.replace(b"\n", b"\r\n") if p in crlf else raw)
+                self.assertEqual(self.warning(), "")
+
+    def test_plain_note_on_item_without_tail_is_not_drift(self) -> None:
+        xt.compose_write(self.fw, "web-app", ["fintech"], "S", True, self.bp, quiet=True)
+        self.edit(self.backlog, "Bug bounty.", "Bug bounty. — xong ở PR #12")
+        (self.base / "VERSION").write_text("9.9.0\n", encoding="utf-8")
+        self.assertIsNone(self.compare())
+
     def test_broken_inputs_say_cannot_compare(self) -> None:
         main = self.bp.read_text(encoding="utf-8")
         rest = self.backlog.read_text(encoding="utf-8")
@@ -193,6 +208,31 @@ class SurfaceTest(DriftCase):
         self.assertEqual((row["level"], row["result"]), ("SHOULD", "WARN"))
         self.assertIn("compose --refresh", row["evidence"])
         self.assertNotIn("blueprint_drift", fails)
+
+    def cli_rows(self, fw: Path) -> dict[str, dict[str, str]]:
+        out = io.StringIO()
+        with (
+            unittest.mock.patch.object(xt, "DEFAULT_FRAMEWORK", self.base / "không-có"),
+            unittest.mock.patch.object(xt, "project_dir", return_value=self.base),
+            redirect_stdout(out),
+        ):
+            xt.main(["--framework", str(fw), "release-check", "--json"])
+        return {r["id"]: r for r in json.loads(out.getvalue())["rows"]}
+
+    def test_release_check_uses_the_chosen_framework(self) -> None:
+        """`--framework` của gói .pyz: hàng `blueprint` lẫn `blueprint_drift` đọc khung đó, không đọc khung mặc định."""
+        table = "11-autonomous-loop/stop-points-and-escalation.md"
+        write(self.fw / table, (ROOT / "framework" / table).read_text(encoding="utf-8"))
+        rows = self.cli_rows(self.fw)
+        self.assertIn("MUST mở", rows["blueprint"]["evidence"])
+        self.assertNotIn("blueprint_drift", rows)
+
+    def test_missing_framework_file_is_not_blamed_on_the_blueprint(self) -> None:
+        row = self.cli_rows(self.fw)["blueprint"]
+        self.assertEqual(row["result"], "FAIL")
+        self.assertIn("stop-points-and-escalation.md", row["evidence"])
+        self.assertIn("--framework", row["evidence"])
+        self.assertNotIn("BLUEPRINT.md", row["evidence"])
 
     def test_minimal_framework_without_the_module_stays_quiet(self) -> None:
         self.change_framework()

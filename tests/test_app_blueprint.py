@@ -187,6 +187,36 @@ class BlueprintApiTest(unittest.TestCase):
         _, body = self.call()
         self.assertEqual(len(body["bad_lines"]), 1)
 
+    def test_invalid_waivers_are_not_counted_as_resolved(self) -> None:
+        """Cổng `--strict` đỏ vì miễn trừ quá hạn, hạn không có thật hay thiếu `Duyệt:` thì màn này không được nói đã xong."""
+        approved = ' — Miễn: hoãn · Duyệt: "đồng ý hoãn" 2026-11-01'
+        self.put(
+            "BLUEPRINT.md",
+            [
+                "## A",
+                item(1, "MUST", "x"),
+                item(2, "MUST", "~", "Quá hạn" + approved + " · Hạn: 2026-12-01"),
+                item(3, "MUST", "~", "Ngày lạ" + approved + " · Hạn: 2026-02-30"),
+                item(4, "MUST", "~", "Chưa duyệt — Miễn: hoãn"),
+                item(5, "MUST", "~", "Còn hạn" + approved + " · Hạn: 9999-12-31"),
+                item(6, "MUST", "~", "Không ghi hạn" + approved),
+            ],
+            front="---\nbacklog: BACKLOG.md\n---\n",
+        )
+        self.put("BACKLOG.md", ["## B", item(7, "SHOULD", "~", "Quá hạn" + approved + " · Hạn: 2026-12-01")])
+        _, body = self.call()
+        status = xt.blueprint_status(self.base / "BLUEPRINT.md")
+        self.assertEqual(len(body["bad_waivers"]), 4)
+        self.assertEqual(body["bad_waivers"], status["bad_waivers"])
+        self.assertEqual(body["waiver_warnings"], status["waiver_warnings"])
+        self.assertEqual(len(body["waiver_warnings"]), 1)
+        self.assertEqual([m["id"] for m in body["items"]], ["T-ABC-002", "T-ABC-003", "T-ABC-004"])
+        self.assertEqual((body["open_total"], body["levels"]), (3, status["levels"]))
+        mods = {m["module"]: m for m in body["modules"]}
+        self.assertEqual((mods["A"]["must_done"], mods["A"]["must_total"]), (3, 6))
+        self.assertEqual((mods["B"]["should_done"], mods["B"]["should_total"]), (0, 1))
+        self.assertEqual([m["id"] for m in self.call(level="SHOULD")[1]["items"]], ["T-ABC-007"])
+
     def test_check_cmd_variants(self) -> None:
         self.put("docs/BP.md", [item(1, "MUST", "x")])
         _, body = self.call("docs/BP.md")
@@ -224,6 +254,7 @@ class BlueprintApiTest(unittest.TestCase):
         self.assertEqual((code, body["path"], body["modules"], body["check_cmd"]), (200, None, [], None))
         empty = (body["level"], body["q"], body["items"], body["matched"], body["open_total"])
         self.assertEqual(empty, ("MUST", "", [], 0, 0))
+        self.assertEqual((body["bad_waivers"], body["waiver_warnings"]), ([], []))
         self.assertEqual(self.call("BLUEPRINT.md")[0], 404)
         (self.base / "dir.md").mkdir()
         self.assertEqual(self.call("dir.md")[0], 404)

@@ -34,7 +34,7 @@ Phiên bản pnpm và các gói npm nằm trong `starter/package.json` ở cây 
 
 Khi chạy cục bộ, đặt `DATABASE_URL=postgres://…/postgres` rồi chạy `pnpm test`. Khi môi trường đã có
 `MIGRATION_DATABASE_URL`, bộ test dùng tài khoản đó và bỏ qua `DATABASE_URL`, vì lúc này `DATABASE_URL` là tài khoản của ứng dụng.
-Tài khoản mà bộ test dùng cần quyền `CREATE DATABASE` và `CREATE ROLE` vì mỗi file test dùng một cơ sở dữ liệu và một tài khoản ứng dụng riêng. Trên GitHub Actions, dự án mới tự cài Node và pnpm
+Tài khoản mà bộ test dùng phải là superuser của một PostgreSQL dành riêng cho test, ví dụ `postgres` của container mặc định: mỗi file test tạo cơ sở dữ liệu và tài khoản ứng dụng riêng, còn `test/roles.test.ts` đọc `pg_authid`, cấp vai trò `pg_*` và đổi chủ database. Tài khoản chỉ có `CREATEDB` và `CREATEROLE` làm bộ test đỏ với lỗi 42501. Trên GitHub Actions, dự án mới tự cài Node và pnpm
 theo phiên bản đã ghim, cài phụ thuộc theo lockfile và dùng PostgreSQL 17. Nếu dự án chưa cấp biến nào trong hai biến đó,
 bộ test tạo container tạm trên loopback rồi xóa khi kết thúc, kể cả khi test đỏ.
 
@@ -131,7 +131,8 @@ hạn, lộ tài khoản qua phản hồi hoặc thời gian) · `login-device-i
 mật khẩu) · `login-outlives-password` (đăng nhập đang chạy dở mở được phiên bằng mật khẩu vừa bị đổi) · `app-role-bypass-rls`, `app-role-inherits-data`, `start-as-owner`,
 `serve-as-owner`, `app-role-takes-owner`, `app-role-of-other-database`, `app-role-lost-grants` (tài khoản ứng dụng thừa quyền;
 lệnh tạo tài khoản đổi mật khẩu của tài khoản migration hay của database khác, hoặc báo sẵn sàng khi bản khôi phục đã mất
-quyền) — mỗi ca phải làm đỏ đúng test ghi ở `expect_fail`.
+quyền) · `database-open-to-cluster`, `database-close-cuts-users` (tài khoản của dự án khác trên cùng cụm vẫn nối vào được,
+hoặc khoá database cắt luôn tài khoản đang dùng) — mỗi ca phải làm đỏ đúng test ghi ở `expect_fail`.
 
 ## Giới hạn đã biết
 
@@ -299,18 +300,22 @@ nếu có proxy phía trước.
 
 ### Nâng dự án đã chép starter
 
+Từ bản 3.49.0. Danh sách ở bước 1 và 2 là mọi tệp starter đã đổi.
+
 1. Chép `src/audit.ts`, `src/login-limit.ts`, `src/roles.ts` và hai migration `0007_app_runtime`, `0008_login_attempts`. Dự án đã
    có migration riêng từ `0007` thì lấy hai số kế tiếp còn trống, đổi tên tệp và khoá đăng ký. Không sửa migration đã áp.
-2. Gộp `src/auth.ts`, `src/server.ts`, `src/db.ts`, `src/migrate.ts`, `src/notes-ui/app.js`, `contract/openapi.json`, `prototype/`,
-   `scripts/dev-check.ts`, `scripts/dev-db.ts`, `scripts/db-target.ts`, `scripts/test-with-postgres.sh`, `tests_e2e/pack_preview.py`,
-   `tests_e2e/pack_ui_matrix.py` và `test/`. `login` nay nhận thêm `LoginPolicy` cùng mã thiết bị và trả `outcome`
-   thay cho `null`; `freshDatabase` trong test trả thêm `owner`.
+2. Gộp `src/auth.ts`, `src/server.ts`, `src/db.ts`, `src/migrate.ts`, `src/notes-ui/app.js`, `contract/openapi.json`,
+   `prototype/`, `package.json` (kèm `pnpm-lock.yaml` khi phụ thuộc đổi), `vitest.config.ts`, `scripts/dev.ts`, `scripts/dev-check.ts`, `scripts/dev-db.ts`,
+   `scripts/db-target.ts`, `scripts/test-with-postgres.sh`, `tests_e2e/pack_preview.py`, `tests_e2e/pack_prototype.py`,
+   `tests_e2e/pack_ui_matrix.py` và `test/`. Trong `package.json`, ba script đổi là `db:dev` (mới), `dev` và `migrate`:
+   thiếu chúng thì không có lệnh `pnpm db:dev`, còn `pnpm dev` và `pnpm migrate up` không đọc `.env`. `login` nay nhận thêm
+   `LoginPolicy` cùng mã thiết bị và trả `outcome` thay cho `null`; `freshDatabase` trong test trả thêm `owner`.
 3. Tìm truy vấn chạy ngoài `withTenant` trong mã của dự án, ví dụ đăng ký tài khoản hay trang quản trị. Thêm migration cấp đúng
    quyền chúng cần cho `app_runtime`; chưa cấp thì PostgreSQL trả lỗi 42501.
 4. Dự án đã tự viết phần đổi mật khẩu thì đổi sang giao dịch ở mục “Đổi mật khẩu”. Thiếu khoá bảng ở đó, lần đăng nhập đang chạy
    dở bằng mật khẩu cũ vẫn có thể mở phiên mới.
 5. Đặt `MIGRATION_DATABASE_URL` bằng giá trị `DATABASE_URL` hiện tại, chạy migration, chọn `DATABASE_URL` mới rồi chạy
-   `node src/roles.ts`. Tài khoản đó không có `CREATEROLE` thì làm trước mục “Quyền của tài khoản migration”. Trên máy dev, `pnpm db:dev` làm cả các bước này và tách `.env` cũ.
+   `node src/roles.ts`. Tài khoản đó không có `CREATEROLE` thì làm trước mục “Quyền của tài khoản migration”. Trên máy dev, bỏ `DATABASE_URL` cũ khỏi môi trường và `.env`, rồi `pnpm db:dev` với `MIGRATION_DATABASE_URL` làm cả các bước này.
    Lệnh này cũng khoá quyền nối vào database: đọc các dòng nó in ra, nhất là khi có tài khoản sao lưu hay giám sát riêng.
 6. Triển khai mã mới. Server từ chối khởi động nếu `DATABASE_URL` còn là tài khoản sở hữu bảng. Hai migration chỉ thêm bảng và
    quyền, nên bản cũ chạy tiếp được trong lúc chuyển; phiên đang đăng nhập không bị ngắt.

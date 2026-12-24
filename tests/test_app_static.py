@@ -100,6 +100,17 @@ class AppStaticTest(unittest.TestCase):
         for p in APP.rglob("*.js"):
             self.assertEqual(forbidden_js(read_utf8(p)), [], str(p))
 
+    def test_only_fill_replaces_children(self):
+        """`replaceChildren` của DOM in `null` ra chữ: mọi màn thay nội dung qua `fill` ở app.js, chỗ duy nhất lọc."""
+        found = {p.name: read_utf8(p).count(".replaceChildren(") for p in APP.rglob("*.js")}
+        self.assertEqual({name: n for name, n in found.items() if n}, {"app.js": 1})
+        self.assertIn("el.replaceChildren(...shown(children));", read_utf8(APP / "app.js"))
+        for name in view_names():
+            text = read_utf8(APP / "views" / f"{name}.js")
+            self.assertRegex(text, r"render\(main, \{[^}]*\bfill\b", name)
+            for call in re.findall(r"\.(?:append|prepend|replaceWith|before|after)\((.*)", text):
+                self.assertNotRegex(call, r": null\)", name)
+
     def test_html_no_inline(self):
         self.assertEqual(self.html.errors, [])
 
