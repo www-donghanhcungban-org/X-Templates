@@ -5412,7 +5412,10 @@ class PromptAssetsScanTest(TmpDirCase):
     def test_hidden_ranges_outside_bmp_in_own_class(self):
         """AUD-CODE-046: mỗi dải ngoài BMP của `PA_HIDDEN_RE`/`_PA_IGNORABLE_RE` là một lớp `[…]` riêng (CodeQL
         `py/overly-large-range` đọc nhầm khi trộn với dải BMP); tập ký tự khớp không đổi."""
-        for rx in (xt.PA_HIDDEN_RE, xt._PA_IGNORABLE_RE):
+        import xt_prompt_scan as pa
+
+        self.assertEqual(xt.PA_DIRS, pa.PA_DIRS)  # parser đọc hằng trên `xt`
+        for rx in (pa.PA_HIDDEN_RE, pa._PA_IGNORABLE_RE):
             for cls in re.findall(r"\[[^\]]*\]", rx.pattern):
                 if any(ord(c) > 0xFFFF for c in cls):
                     with self.subTest(cls):
@@ -5425,12 +5428,12 @@ class PromptAssetsScanTest(TmpDirCase):
         ignorable = [(0x34F, 0x34F), (0x115F, 0x1160), (0x17B4, 0x17B5), (0x180B, 0x180F), (0x2060, 0x206F)]
         ignorable += [(0x2800, 0x2800), (0x3164, 0x3164), (0xFE00, 0xFE0F), (0xFFA0, 0xFFA0), (0xFFF0, 0xFFF8)]
         ignorable += [(0x1BCA0, 0x1BCA3), (0x1D173, 0x1D17A), (0xE0000, 0xE0FFF)]
-        for rx, ranges in ((xt.PA_HIDDEN_RE, hidden), (xt._PA_IGNORABLE_RE, ignorable)):
+        for rx, ranges in ((pa.PA_HIDDEN_RE, hidden), (pa._PA_IGNORABLE_RE, ignorable)):
             want = {c for lo, hi in ranges for c in range(lo, hi + 1)}
             got = {c for c in range(0x110000) if rx.match(chr(c))}
             self.assertEqual(got, want)
-        self.assertIsNotNone(xt.PA_HIDDEN_RE.search("x\ufeff"))
-        self.assertIsNotNone(xt.PA_HIDDEN_RE.search("\ufeffx"))
+        self.assertIsNotNone(pa.PA_HIDDEN_RE.search("x\ufeff"))
+        self.assertIsNotNone(pa.PA_HIDDEN_RE.search("\ufeffx"))
 
     def test_bom_only_exempt_at_file_start(self):
         """AUD-SEC-266: U+FEFF \u0111\u1ea7u D\u00d2NG 2+ l\u00e0 k\u00fd t\u1ef1 \u1ea9n (tr\u01b0\u1edbc \u0111\u00e2y `(?<!^)` mi\u1ec5n theo t\u1eebng d\u00f2ng); ch\u1ec9 BOM \u1edf byte 0 \u0111\u01b0\u1ee3c mi\u1ec5n."""
