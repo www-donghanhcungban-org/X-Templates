@@ -36,6 +36,8 @@ khung" của ADR-0097 chưa đạt. Phần dễ làm kế tiếp là các mô-đ
 | Số tệp ở đó | 112 | 23 |
 | `xt.py loop status`, trung vị 25 lần | 643 ms | 654 ms |
 
+- Thử ngày 2026-12-25 trên một dự án mẫu và bản chép của hai dự án thật (một nâng từ 3.37.0, một chưa có khung): bảy lệnh chỉ đọc cho cùng đầu ra ở
+  hai layout, sửa một byte của artefact thì thoát 126, chuyển về `tree` không để lại khác biệt nào. Hook guard vẫn chặn đẩy đè khi artefact hỏng.
 - PR nâng khung có một tệp nhị phân mà người rà không đọc được. Nó dựng tất định từ nguồn: tải khung đúng thẻ rồi chạy
   `xt_pack.py verify` là kiểm được. Mỗi lần nâng thêm khoảng 2,6 MB (chưa nén) vào lịch sử git.
 - Băm ghim bắt hỏng tệp và sửa nhầm. Nó không chặn người cố ý sửa cả artefact lẫn dòng ghim; `doctor --drift` sẽ liệt kê cả hai, còn quyền ghi thư mục này
@@ -47,7 +49,7 @@ khung" của ADR-0097 chưa đạt. Phần dễ làm kế tiếp là các mô-đ
 - **Tải artefact về bộ nhớ đệm ngoài repo:** cần mạng ở mọi máy và phiên cloud; guard chặn mọi lệnh khi tải lỗi.
 - **Kiểm băm một lần mỗi phiên:** nhanh hơn 2 mili giây nhưng mở khoảng trống giữa hai lần kiểm.
 - **Biến cả các tệp ở mục 4 thành tệp khởi động:** ít dòng hơn nữa, nhưng thêm một phép băm và một chỗ hỏng mới trên đường của hook và ô CPU. Để lại cho lát sau.
-- **Bật mặc định ngay:** chưa có dự án thật nào chạy thử.
+- **Bật mặc định ngay:** chưa có dự án thật nào dùng hằng ngày (T-5853).
 
 **Đường lùi:** `install.py <dự-án> --layout tree`, hoặc `git revert` commit đổi layout. Bỏ hẳn: gỡ cờ, `xt_layout.py` và `xt_launcher.py`; dự án ở layout `tree`
 không bị ảnh hưởng.
