@@ -80,6 +80,11 @@ class MeasureTest(ReuseCase):
             "/* màu #123456 cũ */": 0,
             "  --brand: #1a2b3c;": 0,
             'const link = "https://x.vn/#abc123";': 0,
+            "<p>Phòng #205, đơn hàng #123456</p>": 0,
+            '<p style={{ border: "1px solid #ccc" }}>': 1,
+            "  background: linear-gradient(#fff 0%, #000 50%);": 2,
+            "    #1a2b3c 40%,": 1,
+            "  fill: url(#abc);": 0,
         }
         for line, expected in cases.items():
             with self.subTest(line=line):
@@ -97,7 +102,8 @@ class MeasureTest(ReuseCase):
     def test_long_file_counts_lines_over_the_limit(self):
         self.put("app/page.tsx", "a\n" * 12)
         self.put("lib/data.ts", "a\n" * 12)
-        self.assertEqual(self.counts(xr.Settings(max_lines=10))["RC-004"], {"app/page.tsx": 3})
+        self.assertEqual(self.counts(xr.Settings(max_lines=10))["RC-004"], {"app/page.tsx": 2})
+        self.assertEqual(self.counts(xr.Settings(max_lines=12))["RC-004"], {}, "đúng trần thì chưa vượt")
 
     def test_duplicate_block_is_seen_across_and_inside_files(self):
         self.put("lib/a.ts", BLOCK)
@@ -109,6 +115,23 @@ class MeasureTest(ReuseCase):
     def test_repeating_line_is_not_a_duplicate_block(self):
         self.put("lib/a.ts", "  goiHamGiongNhau();\n" * (xr.WINDOW + 3))
         self.assertEqual(self.counts()["RC-005"], {})
+
+    def test_a_string_holding_comment_marks_hides_nothing(self):
+        for mark in ("'@/*'", '"image/*"', "`a/*`"):
+            with self.subTest(mark=mark):
+                self.put("app/page.tsx", f"<Input accept={{{mark}}} />\n" + "<button>\n" * 3 + "{/* chân trang */}\n")
+                self.assertEqual(self.counts()["RC-001"], {"app/page.tsx": 3})
+        self.put("app/page.tsx", "<p>don't</p> {/* <button> isn't */}\n")
+        self.assertEqual(self.counts()["RC-001"], {}, "dấu nháy trong lời không mở chuỗi")
+
+    def test_only_whole_native_tags_count(self):
+        self.put("app/a.vue", '<table-view/>\n<button-group>\n<input\n  type="hidden"\n/>\n<input\n  type="text"\n/>\n')
+        self.put("app/b.astro", "<button>\n")
+        self.assertEqual(self.counts()["RC-001"], {"app/a.vue": 1, "app/b.astro": 1})
+
+    def test_long_repeats_stay_fast_and_count_once(self):
+        self.put("lib/a.ts", "  goiHamGiongNhau();\n" * 20_000)
+        self.assertEqual(self.counts()["RC-005"], {"lib/a.ts": 20_000})
 
     def test_waiver_needs_the_right_rule_and_a_reason(self):
         for note, expected in (("RC-001 — in hoá đơn cần thẻ gốc", 0), ("RC-001", 1), ("RC-002 — nhầm luật", 1)):
@@ -164,6 +187,88 @@ class RatchetTest(ReuseCase):
         self.assertEqual(code, 1)
         self.assertEqual(out.count("✗"), 1)
 
+    def test_cleaning_one_file_buys_nothing_elsewhere(self):
+        self.put("app/old.tsx", "<button>\n" * 3)
+        self.put("app/clean.tsx", "<Button>\n")
+        self.cli("--write-baseline")
+        self.commit()
+        self.put("app/old.tsx", "<Button>\n")
+        for other in ("app/new.tsx", "app/clean.tsx"):
+            with self.subTest(other=other):
+                self.put(other, "<select>\n")
+                self.assertEqual(self.cli()[0], 1)
+                self.put(other, "<Select>\n")
+
+    def test_deleted_file_passes_its_debt_only_to_a_new_file(self):
+        self.put("app/old.tsx", "<button>\n" * 3)
+        self.put("app/clean.tsx", "<Button>\n")
+        self.cli("--write-baseline")
+        self.commit()
+        (self.root / "app/old.tsx").rename(self.root / "app/moved.tsx")
+        self.assertEqual(self.cli("--against", "main")[0], 0)
+        (self.root / "app/moved.tsx").unlink()
+        self.put("app/clean.tsx", "<button>\n")
+        self.assertEqual(self.cli("--against", "main")[0], 1)
+
+    def test_rename_merged_without_rewriting_the_baseline_does_not_block_the_next_change(self):
+        self.put("app/old.tsx", "<button>\n")
+        self.cli("--write-baseline")
+        self.commit()
+        (self.root / "app/old.tsx").rename(self.root / "app/moved.tsx")
+        self.commit()
+        self.assertEqual(self.cli("--against", "main")[0], 0)
+
+    def test_a_branch_cannot_loosen_the_baseline_even_without_new_debt(self):
+        self.put("app/a.tsx", "<button>\n")
+        self.cli("--write-baseline")
+        self.commit()
+        good = self.baseline()
+        loose = {
+            "RC-001 app/a.tsx: 1 → 9": {"counts": {"RC-001": {"app/a.tsx": 9}}},
+            "`ignore` thêm ['app/*']": {"ignore": ["app/*"]},
+            "`ui_home` thêm ['*']": {"ui_home": [*good["ui_home"], "*"]},
+            "`max_lines` 500 → 900": {"max_lines": 900},
+        }
+        for message, change in loose.items():
+            with self.subTest(message=message):
+                self.put(xr.BASELINE, json.dumps({**good, **change}))
+                code, out = self.cli("--against", "main")
+                self.assertEqual(code, 1)
+                self.assertIn(f"mốc bị nới: {message}", out)
+                self.assertEqual(self.cli("--against", "main", "--json")[0], 1)
+        (self.root / xr.BASELINE).unlink()
+        code, out = self.cli("--against", "main")
+        self.assertEqual(code, 1)
+        self.assertIn("bị xoá", out)
+        self.put(xr.BASELINE, json.dumps({**good, "max_lines": 400, "counts": {}}))
+        self.assertEqual(self.cli("--against", "main")[0], 0, "siết lại thì được")
+
+    def test_report_names_the_baseline_in_use(self):
+        self.put("app/a.tsx", "<button>\n")
+        self.commit()
+        self.cli("--write-baseline")
+        self.assertIn("main chưa có mốc", self.cli("--against", "main")[1])
+        self.commit()
+        self.assertIn(f"{xr.BASELINE} ở main", self.cli("--against", "main")[1])
+
+    def test_file_name_that_is_not_utf8_survives_the_baseline(self):
+        name = os.fsdecode(b"app/\xff.tsx")
+        self.put(name, "<button>\n")
+        self.assertEqual(self.cli("--write-baseline")[0], 0)
+        self.assertEqual(self.baseline()["counts"]["RC-001"], {name: 1})
+        self.assertEqual(self.cli()[0], 0)
+        self.put(name, "<button>\n<button>\n")
+        code, out = self.cli()
+        self.assertEqual(code, 1)
+        out.encode("utf-8")
+        self.assertEqual(list(self.root.glob("*.tmp")), [])
+
+    def test_waiver_hint_only_for_rules_that_accept_one(self):
+        self.put("app/a.tsx", "a\n" * (xr.MAX_LINES + 1))
+        self.assertNotIn("reuse-ignore", self.cli("--strict")[1])
+        self.put("app/a.tsx", "<button>\n")
+        self.assertIn("reuse-ignore", self.cli("--strict")[1])
+
     def test_baseline_only_goes_down_unless_a_reason_is_given(self):
         self.put("app/a.tsx", "<button>\n<button>\n")
         self.cli("--write-baseline")
@@ -202,6 +307,7 @@ class RatchetTest(ReuseCase):
         self.assertEqual(self.cli("--json", "--strict")[0], 1)
         self.cli("--write-baseline")
         self.assertEqual(self.cli("--json")[0], 0)
+        self.assertEqual(self.cli("--json", "--strict")[0], 1, "có mốc thì --strict vẫn bỏ qua mốc")
 
 
 class UsageErrorTest(ReuseCase):
@@ -222,6 +328,26 @@ class UsageErrorTest(ReuseCase):
             with self.subTest(bad=bad):
                 self.put(xr.BASELINE, bad)
                 self.assertEqual(self.cli()[0], 2)
+
+    def test_baseline_outside_the_project_is_refused(self):
+        for name in ("/tmp/x.json", "../x.json"):
+            with self.subTest(name=name):
+                self.assertEqual(self.cli("--baseline", name)[0], 2)
+
+    def test_unreadable_base_never_falls_back_to_the_branch(self):
+        self.put("app/a.tsx", "<button>\n")
+        self.cli("--write-baseline")
+        self.commit()
+        real = xr._git
+        for broken in ("ls-tree", "show"):
+
+            def git(root, *args, broken=broken):
+                return subprocess.CompletedProcess(args, 128, b"", b"hong") if args[0] == broken else real(root, *args)
+
+            with self.subTest(broken=broken), unittest.mock.patch.object(xr, "_git", git):
+                code, out = self.cli("--against", "main")
+                self.assertEqual(code, 2)
+                self.assertIn("không đọc được", out)
 
     def test_unknown_ref_missing_repo_and_missing_git(self):
         self.assertEqual(self.cli("--against", "khong-co")[0], 2)

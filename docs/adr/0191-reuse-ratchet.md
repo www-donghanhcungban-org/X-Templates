@@ -18,9 +18,11 @@ Khung đã đòi việc này bằng chữ (`UX-DS-002` MUST, `UX-DS-019` MUST@L)
 
 1. Thêm `xt.py reuse-check`: đếm năm loại nợ theo **từng tệp** (điều khiển HTML thô, màu cứng, `style` thẳng, tệp giao diện quá dài, khối trùng) rồi so
    với mốc `.xt-reuse.json` đã commit.
-2. **Tệ hơn mốc thì đỏ, nợ cũ không chặn ai.** Tệp mới có mốc 0. Tệp đổi tên mang theo mốc của tệp đã mất.
+2. **Tệ hơn mốc thì đỏ, nợ cũ không chặn ai.** Tệp mới có mốc 0. Tệp đổi tên mang theo mốc của tệp đã mất; tệp
+   còn đó mà đã dọn sạch thì không cho tệp khác mượn mốc.
 3. **Mốc chỉ hạ.** `--write-baseline` lấy số nhỏ hơn giữa mốc và hiện tại; muốn nâng phải có `--accept-worse "<lý do>"`, lý do nằm lại trong tệp mốc.
-4. CI so với mốc ở nhánh gốc (`--against origin/main`), nên PR không tự nới mốc của chính nó.
+4. CI so với mốc ở nhánh gốc (`--against origin/main`). PR nới số, `ui_home`, `ignore`, `max_lines` hay xoá mốc thì đỏ, kể cả khi chưa thêm nợ, vì PR
+   sau sẽ hưởng mốc đã nới. Không đọc được nhánh gốc thì dừng, không quay về mốc của PR; đầu ra nêu đang so với mốc nào.
 5. Chưa có mốc thì chỉ báo cáo, thoát 0. Bản khung mới không làm CI của dự án nào đỏ. Dự án mới dùng `--strict`: còn nợ là đỏ.
 
 ## Hệ quả
