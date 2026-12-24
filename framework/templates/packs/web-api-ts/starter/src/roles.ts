@@ -1,6 +1,7 @@
 // Hai tài khoản DB: tài khoản migration (`MIGRATION_DATABASE_URL`) sở hữu bảng; tài khoản ứng dụng (`DATABASE_URL`) chỉ là
 // thành viên của `app_runtime` (migration 0007). CLI: `node src/roles.ts` tạo tài khoản ghi trong DATABASE_URL, hoặc đặt
-// lại mật khẩu của nó theo URL; chạy lại được. Nền tảng tự quản tài khoản thì tạo tay rồi `GRANT app_runtime TO …`.
+// lại mật khẩu của nó theo URL, rồi khoá database chỉ nhận tài khoản của nó; chạy lại được. Nền tảng tự quản tài khoản thì
+// làm tay theo README của gói.
 import { createHash, createHmac, pbkdf2Sync, randomBytes } from "node:crypto";
 import { type Kysely, sql } from "kysely";
 import { createDb } from "./db.ts";
@@ -105,8 +106,163 @@ async function requireGrants<T>(tx: Kysely<T>): Promise<void> {
   }
 }
 
-// Trả false khi tài khoản mang ghi chú không phải của gói, nên không đánh dấu được nó thuộc database nào.
-async function createOrReset<T>(tx: Kysely<T>, name: string, password: string): Promise<boolean> {
+const ident = (name: string): string => `"${name.replaceAll('"', '""')}"`;
+const list = (names: string[]): string => names.map(ident).join(", ");
+// Sao lưu và giám sát là tài khoản do quản trị cụm cấp vai trò có sẵn: giữ quyền nối cho cả vai trò thay vì từng người.
+const OPERATORS = ["pg_monitor", "pg_read_all_data"];
+
+// `d`: database hiện tại; `public_like`: PUBLIC và hai vai trò nhóm của gói. Cấp CONNECT cho `app_runtime` thì tài khoản ứng
+// dụng của mọi dự án trên cụm đều vào được, nên coi như cấp cho PUBLIC.
+const HERE = sql`
+  d AS (
+    SELECT oid, datname, datdba, coalesce(datacl, acldefault('d', datdba)) AS acl
+    FROM pg_database WHERE datname = current_database()
+  ), public_like AS (
+    SELECT 0::oid AS oid UNION ALL SELECT oid FROM pg_roles WHERE rolname IN ('app_rw', 'app_runtime')
+  )`;
+
+interface Access {
+  db: string;
+  open: boolean; // PUBLIC hoặc một vai trò nhóm của gói còn nối được
+  mine: boolean; // người chạy lệnh đổi được quyền của database
+  granted: boolean; // tài khoản ứng dụng nối được
+  granters: string[]; // người khác chủ database đã cấp quyền đang mở: chỉ họ thu hồi được
+}
+
+async function databaseAccess<T>(tx: Kysely<T>, name: string): Promise<Access> {
+  const res = await sql<Access>`
+    WITH ${HERE}, opened AS (
+      SELECT a.grantor FROM d, aclexplode(d.acl) a
+      WHERE a.privilege_type = 'CONNECT' AND a.grantee IN (SELECT oid FROM public_like)
+    )
+    SELECT datname AS db, EXISTS (SELECT FROM opened) AS open, pg_has_role(current_user, datdba, 'USAGE') AS mine,
+      has_database_privilege(${name}::name, oid, 'CONNECT') AS granted, ARRAY(
+        SELECT DISTINCT grantor::regrole::text FROM opened WHERE grantor <> datdba ORDER BY 1
+      ) AS granters
+    FROM d`.execute(tx);
+  const row = res.rows[0];
+  if (!row) throw new Error("không đọc được quyền của database hiện tại");
+  return row;
+}
+
+interface Guests {
+  ours: string[];
+  busy: string[];
+  cut: string[];
+}
+
+// Tài khoản đăng nhập được mà chỉ nối vào đây nhờ quyền chung.
+// - `ours`: đang chạy lệnh, hoặc ghi chú nói thuộc database này. Người tạo được vai trò trên cụm thì viết được ghi chú đó, nên
+//   lệnh luôn nêu tên khi cấp quyền.
+// - `busy`: không rõ của ai nhưng đang nối, hoặc có quyền riêng ở đây, tự nó hay qua một vai trò. Quyền có được nhờ hai vai
+//   trò nhóm của gói không tính: người ngoài có chúng chính là người cần chặn.
+// - `cut`: sẽ không nối được nữa. Tài khoản ghi chú thuộc một database khác đang có thì chỉ nêu khi có dấu hiệu dùng ở đây.
+// Superuser và người thuộc hai vai trò ở OPERATORS không vào nhóm nào: PostgreSQL coi superuser là thành viên của mọi vai trò.
+async function publicGuests<T>(tx: Kysely<T>, name: string): Promise<Guests> {
+  const res = await sql<{ name: string; ours: boolean; elsewhere: boolean; used: boolean }>`
+    WITH ${HERE}, holders AS MATERIALIZED (
+      SELECT x.refobjid AS oid FROM pg_shdepend x, d WHERE x.dbid = d.oid AND x.refclassid = 'pg_authid'::regclass
+      UNION SELECT a.grantee FROM d, aclexplode(d.acl) a
+      EXCEPT SELECT oid FROM public_like
+      EXCEPT SELECT oid FROM pg_roles WHERE rolname = ANY(${OPERATORS})
+    )
+    SELECT r.rolname AS name, r.rolname = session_user OR n.note = ${OWNED_BY} || d.datname AS ours, EXISTS (
+      SELECT FROM pg_database o WHERE o.oid <> d.oid AND n.note = ${OWNED_BY} || o.datname
+    ) AS elsewhere, EXISTS (
+      SELECT FROM pg_stat_activity s WHERE s.datid = d.oid AND s.usesysid = r.oid
+    ) OR EXISTS (
+      SELECT FROM holders h WHERE pg_has_role(r.oid, h.oid, 'USAGE') OR pg_has_role(r.oid, h.oid, 'SET')
+    ) AS used
+    FROM d, pg_roles r, LATERAL (SELECT coalesce(shobj_description(r.oid, 'pg_authid'), '') AS note) n
+    WHERE r.rolcanlogin AND r.rolname <> ${name} AND has_database_privilege(r.oid, d.oid, 'CONNECT') AND NOT EXISTS (
+      SELECT FROM pg_roles o WHERE o.rolname = ANY(${OPERATORS}) AND pg_has_role(r.oid, o.oid, 'USAGE')
+    ) AND NOT EXISTS (
+      SELECT FROM aclexplode(d.acl) a WHERE a.privilege_type = 'CONNECT'
+        AND a.grantee NOT IN (SELECT oid FROM public_like) AND pg_has_role(r.oid, a.grantee, 'USAGE')
+    )
+    ORDER BY 1`.execute(tx);
+  const pick = (keep: (g: (typeof res.rows)[number]) => boolean) => res.rows.filter(keep).map((g) => g.name);
+  return {
+    ours: pick((g) => g.ours),
+    busy: pick((g) => !g.ours && !g.elsewhere && g.used),
+    cut: pick((g) => !g.ours && g.elsewhere === g.used),
+  };
+}
+
+// Kiểm lại một database đã khoá: ai khác vẫn vào được và dùng được `app_rw`, ví dụ nhờ quyền cấp tay hay một nhóm khác.
+// Không kể superuser, chủ database và tài khoản ghi chú thuộc database này.
+async function stillInside<T>(tx: Kysely<T>, { db }: Access, name: string): Promise<string[]> {
+  const res = await sql<{ name: string }>`
+    WITH ${HERE}
+    SELECT r.rolname AS name FROM d, pg_roles r
+    WHERE r.rolcanlogin AND NOT r.rolsuper AND r.rolname NOT IN (${name}, session_user)
+      AND has_database_privilege(r.oid, d.oid, 'CONNECT') AND pg_has_role(r.oid, 'app_rw', 'MEMBER')
+      AND NOT pg_has_role(r.oid, d.datdba, 'MEMBER')
+      AND shobj_description(r.oid, 'pg_authid') IS DISTINCT FROM ${OWNED_BY} || d.datname
+    ORDER BY 1`.execute(tx);
+  const names = res.rows.map((r) => r.name);
+  if (!names.length) return [];
+  return [
+    `Cảnh báo: database ${db} đã khoá nhưng các tài khoản sau có vai trò của gói và vẫn nối được: ${list(names)}. Tài khoản nào không thuộc database này thì chạy REVOKE CONNECT ON DATABASE ${ident(db)} FROM <tài khoản>, hoặc gỡ nó khỏi vai trò đang cho nó quyền nối. Tài khoản đúng là của database này thì đánh dấu để lệnh không nhắc nữa: COMMENT ON ROLE <tài khoản> IS '${(OWNED_BY + db).replaceAll("'", "''")}'.`,
+  ];
+}
+
+const cutLine = (cut: string[]): string =>
+  cut.length ? `Không còn nối vào được: ${list(cut)}. Phiên đang mở của chúng không bị ngắt.` : "";
+
+// PostgreSQL mặc định cho mọi tài khoản nối vào mọi database của cụm (quyền CONNECT của PUBLIC), còn `app_runtime` là vai
+// trò của cả cụm: để nguyên thì tài khoản ứng dụng của dự án bên cạnh đọc được `users` và tự ghi phiên vào đây. Cấp quyền
+// nối riêng cho tài khoản của database này rồi thu hồi quyền chung. Không chắc thì không cắt ai: trả cảnh báo kèm lệnh.
+async function closeToCluster<T>(tx: Kysely<T>, name: string): Promise<string[]> {
+  const access = await databaseAccess(tx, name);
+  const { db, open, mine, granted } = access;
+  const allow = (names: string[]) => `GRANT CONNECT ON DATABASE ${ident(db)} TO ${list(names)}`;
+  // Đã khoá và ứng dụng đã vào được thì không đổi gì: triển khai lại không phải chờ ai đang giữ quyền của database.
+  if (mine && (open || !granted)) await sql.raw(allow([name])).execute(tx);
+  if (!open) {
+    const left = await stillInside(tx, access, name);
+    if (mine || granted) return left;
+    const ask = `Cảnh báo: tài khoản ${name} chưa nối được vào database ${db}. Nhờ chủ database chạy:`;
+    return [`${ask}\n  ${allow([name])};`, ...left];
+  }
+  const { ours, busy, cut } = await publicGuests(tx, name);
+  const keep = allow([...ours, ...OPERATORS]);
+  const close = `REVOKE CONNECT ON DATABASE ${ident(db)} FROM PUBLIC, app_rw, app_runtime`;
+  const inUse = busy.length
+    ? `các tài khoản sau đang dùng database này mà chưa có quyền nối riêng: ${list(busy)}. Tài khoản nào cần thì cấp GRANT CONNECT cho nó rồi chạy lại lệnh này; không cái nào cần thì khoá bằng hai câu dưới`
+    : "";
+  const why = [
+    !mine && "tài khoản migration không phải chủ database",
+    db === "postgres" && "đây là database quản trị chung; nên đặt ứng dụng ở database riêng",
+    inUse,
+  ].filter(Boolean);
+  const byOthers = (granters: string[]) =>
+    granters.length
+      ? [
+          `Cảnh báo: quyền nối chung vào database ${db} còn do tài khoản khác cấp: ${granters.join(", ")}. Thu hồi bằng chính tài khoản đó (${close};), hoặc bằng chủ database: REVOKE GRANT OPTION FOR CONNECT ON DATABASE ${ident(db)} FROM ${granters.join(", ")} CASCADE; (câu này thu luôn quyền nối mà họ đã cấp cho tài khoản khác).`,
+        ]
+      : [];
+  if (why.length) {
+    const after = [cutLine([...cut, ...busy])].filter(Boolean).map((line) => `\n  Sau khi khoá: ${line}`);
+    return [
+      `Cảnh báo: tài khoản ngoài trên cụm PostgreSQL này vẫn nối được vào database ${db}. Lý do chưa khoá: ${why.join("; ")}. Khoá bằng tài khoản chủ database, chạy cả hai câu:\n  ${allow([name, ...ours, ...OPERATORS])};\n  ${close};${after}`,
+      ...byOthers(access.granters),
+    ];
+  }
+  await sql.raw(keep).execute(tx);
+  await sql.raw(close).execute(tx);
+  const now = await databaseAccess(tx, name);
+  const kept = ours.length ? `Được cấp quyền nối riêng: ${list(ours)}.` : "";
+  if (now.open) {
+    const then = cut.length ? `Sau khi thu hồi: ${cutLine(cut)}` : "";
+    return [...byOthers(now.granters), ...[kept, then].filter(Boolean)];
+  }
+  const said = [kept, cutLine(cut)].filter(Boolean).join(" ");
+  return [...(said ? [`Đã khoá database ${db}. ${said}`] : []), ...(await stillInside(tx, now, name))];
+}
+
+// Trả các dòng cần nói với người chạy.
+async function createOrReset<T>(tx: Kysely<T>, name: string, password: string): Promise<string[]> {
   await ensureGroups(tx);
   await requireGrants(tx);
   const secret = sql.lit(scramVerifier(password));
@@ -140,21 +296,88 @@ async function createOrReset<T>(tx: Kysely<T>, name: string, password: string): 
       PASSWORD ${secret}`.execute(tx);
     await sql`GRANT app_runtime TO ${sql.id(name)}`.execute(tx);
   }
-  if (old?.note && !old.note.startsWith(OWNED_BY)) return false; // ghi chú của người khác thì giữ nguyên
+  // Ghi chú của người khác thì giữ nguyên, và phải nói ra vì khi đó không đánh dấu được tài khoản thuộc database nào.
+  if (old?.note && !old.note.startsWith(OWNED_BY)) {
+    return [
+      `Cảnh báo: tài khoản ${name} đã có ghi chú khác nên gói không ghi được nó thuộc database nào; chạy lệnh này cho database khác trên cùng cụm vẫn đổi được mật khẩu của nó (xem “Giới hạn đã biết” trong README của gói)`,
+    ];
+  }
   const here = await sql<{ db: string }>`SELECT current_database() AS db`.execute(tx);
   await sql`COMMENT ON ROLE ${sql.id(name)} IS ${sql.lit(OWNED_BY + here.rows[0]?.db)}`.execute(tx);
-  return true;
+  return [];
+}
+
+// Hai lần triển khai cùng lúc cùng đổi quyền của một database hay một vai trò thì PostgreSQL báo lỗi cho bên sau thay vì
+// xếp hàng; giao dịch đã lùi sạch nên chạy lại là xong. Không dùng khoá tư vấn: ai nối được vào database cũng giữ được khoá
+// đó, nên người ngoài chặn được chính bước đuổi họ.
+const RETRIES = 8;
+const collided = (err: unknown): boolean => {
+  const { code, message } = err as { code?: unknown; message?: string };
+  return (
+    code === "23505" || code === "42710" || code === "40P01" || /^tuple concurrently /.test(message ?? "")
+  );
+};
+
+async function untilSettled<R>(run: () => Promise<R>, maxMs = 60_000): Promise<R> {
+  const end = performance.now() + maxMs;
+  for (let left = RETRIES; ; left--) {
+    try {
+      return await run();
+    } catch (err) {
+      if (!left || performance.now() > end || !collided(err)) throw err;
+      await new Promise((done) => setTimeout(done, 20 + Math.random() * 200));
+    }
+  }
+}
+
+// Ai có một quyền bất kỳ trên database, kể cả `TEMPORARY` mặc định của PUBLIC, cũng giữ được dòng quyền của nó: chạy
+// `GRANT … ON DATABASE` trong một giao dịch rồi để đó, dù câu lệnh không cấp được gì. Vì vậy bước này có hạn chờ và chạy
+// sau khi tài khoản đã tạo xong: người ngoài làm chậm được việc khoá, không làm hỏng được lần triển khai.
+const LOCK_WAIT_MS = 3000;
+const FENCE_MS = 10_000;
+
+// Giao dịch đang giữ dòng quyền của database này (`xmax` của dòng đó). Chỉ nêu đúng nó: trên cụm dùng chung, giao dịch khác
+// là việc của dự án khác. Phiên nền và phiên của vai trò đã xoá thì không có tên. Giữ qua savepoint đã nhả, hay giữ ở vai trò thay vì
+// database, thì không lần ra được: nói đúng như vậy, không đoán.
+async function holder<T>(db: Kysely<T>): Promise<string> {
+  const res = await sql<{ user: string | null; db: string | null; pid: number }>`
+    SELECT a.usename AS user, a.datname AS db, a.pid
+    FROM pg_database d JOIN pg_locks l ON l.transactionid = d.xmax JOIN pg_stat_activity a USING (pid)
+    WHERE d.datname = current_database() AND l.locktype = 'transactionid' AND l.mode = 'ExclusiveLock' AND l.granted
+    `.execute(db);
+  const [h] = res.rows;
+  return h
+    ? `Đang giữ: ${h.user ?? "phiên không tên"} ở database ${h.db ?? "không rõ"} (pid ${h.pid}). Đợi, hoặc nhờ quản trị cụm ngắt phiên đó, rồi`
+    : "Không xác định được phiên đang giữ, có thể nó vừa xong. Gặp lại thì nhờ quản trị cụm xem các giao dịch đang mở, rồi";
+}
+
+async function fence<T>(owner: Kysely<T>, name: string): Promise<string[]> {
+  const run = () =>
+    owner.transaction().execute(async (tx) => {
+      // Hạn câu lệnh của phiên (PG_STATEMENT_TIMEOUT_MS) có thể thấp hơn hạn chờ khoá, nên đặt riêng cho giao dịch này.
+      await sql`SELECT set_config('statement_timeout', '15s', true)`.execute(tx);
+      await sql`SELECT set_config('lock_timeout', ${`${LOCK_WAIT_MS}ms`}, true)`.execute(tx);
+      return closeToCluster(tx, name);
+    });
+  try {
+    return await untilSettled(run, FENCE_MS);
+  } catch (err) {
+    if ((err as { code?: unknown }).code !== "55P03" && !collided(err)) throw err;
+    const { db, open, granted } = await databaseAccess(owner, name);
+    const text = `chưa đổi được quyền nối của database ${db} vì giao dịch khác đang giữ quyền đó. ${await holder(owner)} chạy lại lệnh này`;
+    if (!granted) throw new RoleError(`Tài khoản ${name} chưa nối được: ${text}`);
+    return [`Cảnh báo: ${text}.${open ? " Tới lúc đó tài khoản ngoài vẫn nối được vào database." : ""}`];
+  }
 }
 
 export async function ensureAppLogin<T>(owner: Kysely<T>, appUrl: string): Promise<void> {
   const { name, password } = appAccount(appUrl);
   try {
-    const marked = await owner.transaction().execute((tx) => createOrReset(tx, name, password));
-    if (!marked) {
-      console.warn(
-        `Cảnh báo: tài khoản ${name} đã có ghi chú khác nên gói không ghi được nó thuộc database nào; chạy lệnh này cho database khác trên cùng cụm vẫn đổi được mật khẩu của nó (xem “Giới hạn đã biết” trong README của gói)`,
-      );
-    }
+    const notes = await untilSettled(() =>
+      owner.transaction().execute((tx) => createOrReset(tx, name, password)),
+    );
+    for (const note of notes) console.warn(note);
+    for (const note of await fence(owner, name)) console.warn(note);
   } catch (err) {
     if ((err as { code?: unknown }).code !== "42501") throw err;
     throw new RoleError(
