@@ -66,7 +66,7 @@ def moved_to_another_org(page: Page, admin_url: str, email: str) -> None:
     """Tìm chỉ dựng lại phần trang, thanh bên còn ghi tổ chức cũ: bấm Lưu lúc này phải bị từ chối."""
     query(
         admin_url,
-        "WITH org AS (INSERT INTO organizations (name) VALUES ('Công ty khác') RETURNING id) "
+        "WITH org AS (INSERT INTO organizations (id, name) VALUES (gen_random_uuid(), 'Công ty khác') RETURNING id) "
         f"INSERT INTO members (org_id, user_id, role) SELECT org.id, u.id, 'owner' FROM org, \"user\" u WHERE u.email = '{email}'",
     )
     page.get_by_label("Tìm khách hàng").fill("chưa có ai")
