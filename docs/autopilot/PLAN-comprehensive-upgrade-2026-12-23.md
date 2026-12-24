@@ -1,7 +1,7 @@
 # PLAN — Nâng cấp toàn diện sau 3.49.0 (bổ sung và sửa kế hoạch P0–P3)
 
 > Lập 2026-12-23 theo yêu cầu của chủ dự án. Đầu vào: bản đánh giá ngoài v3.49.0 kèm 34 gói việc P0.01…P3.08, và lượt quét sâu ở [hồ sơ bằng chứng](../../research/2026-12-23-deep-scan-v3.49.0.md) (mã R-xx dưới đây trỏ tới đó).
-> Trạng thái: **đang làm** từ 2026-12-23 (D-937), sau khi [PR 1407](https://github.com/www-donghanhcungban-org/X-Templates/pull/1407) đã merge.
+> Trạng thái: **đã nghiệm thu** 2026-12-24, trừ T-5836 đang hoãn chờ chủ; làm từ 2026-12-23 (D-937), sau khi [PR 1407](https://github.com/www-donghanhcungban-org/X-Templates/pull/1407) đã merge.
 
 ## Tóm tắt
 
@@ -99,7 +99,7 @@
 - [x] `T-5833` Lệnh `xt.py find`: tìm yêu cầu theo chữ, ID, mức và trạng thái, mặc định 10 kết quả, coi "hóa" và "hoá" là một. Không chạm `scripts/xt_context` và T-5518…T-5523. Mốc: 18 trên 20 câu hỏi gắn nhãn có mục đúng trong 10 kết quả đầu (R-62, thay P1.06) (cỡ M; sau: T-5829; files: scripts/xt_find.py, scripts/xt.py, tests/test_find.py) — Gate: `python3 -m unittest tests.test_find`
 - [x] `T-5834` Sửa `PRF-WEB-005` và `PRF-STATIC-003`: số đo lab ở S, số thực địa từ M. Thêm luật `validate` bắt mục đòi INP mà chỉ kiểm bằng Lighthouse. Rà 254 MUST của hồ sơ và ngành theo cùng câu hỏi (R-63) (cỡ M; sau: T-5804; files: framework/02-profiles/, framework/03-industries/, tests/test_check_measures_claim.py) — Gate: `python3 -m unittest tests.test_check_measures_claim`
 - [x] `T-5835` Lịch rà nguồn theo rủi ro: luật và hạn hỗ trợ 30 ngày, chuẩn 90 ngày, còn lại 180 ngày. Chạy hằng tuần, cập nhật một issue, không làm cổng PR (theo D-317). Đọc cả `framework/runtime-versions.json` và `framework/superseded-laws.json`: báo khi `eol` còn dưới 90 ngày hoặc `checked` quá 30 ngày, kể cả hàng `eol: null` (R-07) (cỡ S; sau: T-5803, T-5804; files: .github/workflows/source-freshness.yml, scripts/xt_source_age.py, tests/test_source_age.py) — Gate: `python3 -m unittest tests.test_source_age`
-- [ ] `T-5836` ADR và khai dữ kiện dự án (có dữ liệu cá nhân, có thanh toán, repo công khai…). Khai rõ "không có" thì gom module liên quan thành một dòng miễn chung, ID vẫn liệt kê. Không khai thì đầu ra giữ nguyên từng byte (R-64) (cỡ L; sau: T-5806, T-5810; files: docs/adr/, framework/, scripts/xt_blueprint.py, tests/test_project_facts.py) — Gate: `python3 -m unittest tests.test_project_facts`
+- [ ] `T-5836` ADR và khai dữ kiện dự án (có dữ liệu cá nhân, có thanh toán, repo công khai…). Khai rõ "không có" thì gom module liên quan thành một dòng miễn chung, ID vẫn liệt kê. Không khai thì đầu ra giữ nguyên từng byte (R-64) (cỡ L; sau: T-5806, T-5810; files: docs/adr/, framework/, scripts/xt_blueprint.py, tests/test_project_facts.py) — Hoãn: chờ chủ cho biết có muốn 9 dự án đó dùng blueprint không; không chặn nghiệm thu PLAN — Gate: `python3 -m unittest tests.test_project_facts`
 
 ### Đợt 8 — Dự án đích nâng cấp được (phần cần giữ của P3)
 
@@ -114,22 +114,33 @@
 - [x] `T-5842` Dùng dữ liệu đã có: USD theo dải ngữ cảnh mỗi tin nhắn, và chi phí mỗi task ở ba dự án sản phẩm nếu có transcript. Ghi rõ đây là quan sát, không phải nhân quả (cỡ M; sau: T-5797, T-5799; files: scripts/xt_eng/cost_baseline.py, docs/ops/COST-BASELINE.md, tests/test_cost_baseline.py) — Gate: `python3 -m unittest tests.test_cost_baseline`
 - [x] `T-5843` Đăng ký trước luật quyết kèm mô phỏng: đạt nhầm ≤ 5 %, lực ≥ 80 % ở mức hiệu quả đã khai. Đưa luật cũ của P2 vào thì test phải đỏ. Thay 7 ngày chờ lỗi bằng bộ nghiệm thu ẩn có đột biến (R-75, R-76) (cỡ M; sau: T-5842; files: docs/ops/PRODUCT-BENCH-PREREG.md, scripts/xt_eng/bench_power.py, tests/test_bench_power.py) — Gate: `python3 -m unittest tests.test_bench_power`
 - [x] `T-5844` Bộ chạy đo sản phẩm dựng từ chuỗi Design-First đã có, thử bằng agent giả. Thiếu usage, vượt trần hoặc sai băm thì từ chối (R-74) (cỡ L; sau: T-5843; files: scripts/xt_eng/product_bench.py, tests/test_product_bench.py) — Gate: `python3 -m unittest tests.test_product_bench`
-- [ ] `T-5846` Giảm thời gian `xt.py --help` ở WSL xuống ≤ 250 mili giây: đo lại sau T-5829, tìm phần tốn nhất (thân mô-đun, dựng argparse, biên dịch) rồi mới chọn cách; không đạt thì ghi số đo và quyết định giữ (tách từ T-5827; R-51) (cỡ M; sau: T-5827, T-5829; files: scripts/xt.py, docs/adr/, research/) — Gate: `python3 -m unittest tests.test_contract_surface`
+- [x] `T-5846` Giảm thời gian `xt.py --help` ở WSL xuống ≤ 250 mili giây: đo lại sau T-5829, tìm phần tốn nhất (thân mô-đun, dựng argparse, biên dịch) rồi mới chọn cách; không đạt thì ghi số đo và quyết định giữ (tách từ T-5827; R-51) (cỡ M; sau: T-5827, T-5829; files: scripts/xt.py, docs/adr/, research/) — Ghi chú: không đạt, 510 mili giây; giữ nguyên theo D-963 — Gate: `python3 -m unittest tests.test_contract_surface`
 - [x] `T-5847` CI: ca đột biến của gói `web-api-ts` chỉ chạy khi gói hoặc bộ chạy ca đổi; ca `clean` và lần đẩy lên `main` giữ nguyên (phát sinh khi đo mốc đợt 6; D-962) (cỡ S; sau: T-5828; files: .github/workflows/pack-web-api.yml, tests/pack_mutants.py, tests/test_packs.py, tests/test_ci.py) — Gate: `python3 -m unittest tests.test_packs`
-- [ ] `T-5845` Nghiệm thu PLAN: đo lại các mốc ở mục "Khi nào coi là đạt", ghi vào GO-NO-GO kế tiếp (cỡ S; sau: T-5819, T-5822, T-5826, T-5828, T-5831, T-5832, T-5833, T-5834, T-5835, T-5836, T-5838, T-5840, T-5841, T-5844, T-5846, T-5847; files: docs/ops/, PROGRESS.md, CHANGELOG.md) — Gate: `python3 scripts/xt.py progress-check`
+- [x] `T-5845` Nghiệm thu PLAN: đo lại các mốc ở mục "Khi nào coi là đạt", ghi vào GO-NO-GO kế tiếp (cỡ S; sau: T-5819, T-5822, T-5826, T-5828, T-5831, T-5832, T-5833, T-5834, T-5835, T-5838, T-5840, T-5841, T-5844, T-5846, T-5847; files: docs/ops/, PROGRESS.md, CHANGELOG.md) — Ghi chú: kết quả ở cột "Nghiệm thu" bên dưới; ba mốc chưa trọn, chép vào GO-NO-GO khi cắt bản kế — Gate: `python3 scripts/xt.py progress-check`
 
 ## Khi nào coi là đạt
 
-| Đợt | Mốc đo | Hiện tại |
+| Đợt | Mốc đo | Lúc lập PLAN | Nghiệm thu 2026-12-24, `main` ở `e221b028` |
+|---|---|---|---|
+| 1 | Sổ audit xanh với ngày giả 2027-02-01. Bản kế tiếp công bố sau khi CI của commit đó xanh | 165 lỗi. 13 trên 14 bản công bố trước CI | **Đạt một phần.** `audit check --today 2027-02-01` thoát 0. Nửa sau chưa đo được: chưa cắt bản nào từ khi có T-5802; `tests.test_release_contract` xanh |
+| 2 | Không đường ghép nào làm mất trạng thái mà không báo | Ít nhất 6 đường mất im lặng | **Đạt** trên các ca đã biết: `test_blueprint_pair`, `test_blueprint_drift`, `test_app_compose` xanh |
+| 3 | Từ thư mục trống, làm đúng README thì mở được trang ở cả hai gói, ba lần liên tiếp trong CI | Gói web dừng ở bước 3 | **Đạt.** `pack-first-run` xanh sáu lần liên tiếp trên `main` |
+| 4 | 65 trên 65 MUST có lệnh kiểm đo đúng mệnh đề, hoặc ghi rõ phần chưa phủ | 29 đủ | **Đạt.** `test_blueprint_must`, `test_blueprint_evidence` xanh; phần chưa phủ ghi ở từng mục |
+| 5 | Các ca thiếu `python3` và guard hỏng không thoáng hơn lúc guard lành | 5 ca lọt khi thiếu `python3`, 2 ca lọt khi guard hỏng | **Đạt.** `test_hook_failure_modes` xanh |
+| 6 | Hook ≤ 250 mili giây ở WSL. Phút máy mỗi PR giảm ít nhất 25 % | Khoảng 550 mili giây. 139–157 phút | **Hook đạt** khi có dòng ghim: 143 mili giây, có hiệu lực từ bản phát hành kế. **Phút máy KHÔNG đạt**, xem dưới |
+| 7 | 18 trên 20 câu hỏi tìm đúng yêu cầu | Chưa có lệnh tìm | **Đạt.** 37 trên 40 ở bộ câu hỏi mù thứ ba (T-5833) |
+| 8 | Hai dự án ở 3.34.0 nâng lên rồi lùi về đúng nội dung cũ | Chưa thử trên dự án thật | **Đạt.** [Diễn tập](../ops/UPGRADE-REHEARSAL.md) trên bản chép hai dự án thật; lùi bằng `git revert` |
+
+**Phút máy mỗi PR** (cộng mọi job của lượt cuối, đo qua API):
+
+| Loại PR | Trước (#1395…#1407) | Sau (#1426…#1439) |
 |---|---|---|
-| 1 | Sổ audit xanh với ngày giả 2027-02-01. Bản kế tiếp công bố sau khi CI của commit đó xanh | 165 lỗi. 13 trên 14 bản công bố trước CI |
-| 2 | Không đường ghép nào làm mất trạng thái mà không báo | Ít nhất 6 đường mất im lặng |
-| 3 | Từ thư mục trống, làm đúng README thì mở được trang ở cả hai gói, ba lần liên tiếp trong CI | Gói web dừng ở bước 3 |
-| 4 | 65 trên 65 MUST có lệnh kiểm đo đúng mệnh đề, hoặc ghi rõ phần chưa phủ | 29 đủ |
-| 5 | Các ca thiếu `python3` và guard hỏng không thoáng hơn lúc guard lành | 5 ca lọt khi thiếu `python3`, 2 ca lọt khi guard hỏng |
-| 6 | Hook ≤ 250 mili giây ở WSL. Phút máy mỗi PR giảm ít nhất 25 % | Khoảng 550 mili giây. 139–157 phút |
-| 7 | 18 trên 20 câu hỏi tìm đúng yêu cầu | Chưa có lệnh tìm |
-| 8 | Hai dự án ở 3.34.0 nâng lên rồi lùi về đúng nội dung cũ | Chưa thử trên dự án thật |
+| Có chạy `pack-web-api` | 165–181 | 154–185 |
+| Không chạy `pack-web-api` | 147–148 | 124–134 |
+
+Workflow `CI` giảm từ 142–157 còn 114–133 phút nhờ T-5828, nhưng `pack-web-api` tăng từ 18 lên 46–51 phút khi thêm ca đột biến. T-5847 bớt
+khoảng 32–35 phút ở PR không đụng gói; ước tính còn khoảng 140 phút, vẫn chưa tới mức giảm 25 %. Phần còn lại là hai lượt trọn bộ test
+(Python 3.15 và 3.13), giữ lại vì mỗi lượt bắt một loại lỗi khác nhau.
 
 ## Việc cần chủ dự án
 

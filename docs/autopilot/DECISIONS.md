@@ -3500,3 +3500,10 @@
 - Chọn: PR chỉ chạy ca đột biến khi gói hoặc bộ chạy ca đổi, lần đẩy lên `main` luôn chạy đủ
 - Lý do (tiêu chí chất lượng cuối): Ca đột biến sửa mã của gói rồi chạy test của gói, không phụ thuộc `scripts/`; tốn khoảng 32 phút máy ở #1436. Phương án 3 bỏ luôn ca `clean`, là ca kiểm bộ cài và `xt.py` trên dự án thật. Không đọc được nhánh gốc thì job đỏ, không âm thầm chạy ít đi
 - Đường lùi: Bỏ đối số nhánh gốc ở bước `cases` của `pack-web-api.yml`, mọi PR lại chạy đủ
+
+### D-963 · 2026-12-24T10:20:00+00:00 · Có làm tiếp mục tiêu `xt.py --help` ≤ 250 mili giây không (T-5846)
+
+- Phương án: (1) Giữ nguyên, ghi số đo · (2) Tách `xt.py` thành tệp khởi động mỏng nạp bytecode có băm ghim như guard · (3) Sinh sẵn chữ trợ giúp thành tệp tĩnh
+- Chọn: Giữ nguyên, ghi số đo
+- Lý do (tiêu chí chất lượng cuối): Đo 2026-12-24 ở WSL, trung vị 15 lần: 510 mili giây, trong đó biên dịch 310, thân mô-đun 46, còn lại là dựng cây lệnh và nạp mô-đun cạnh. Chỉ bỏ biên dịch mới đạt. Phương án 2 thêm một bộ nạp phải giữ an toàn, và dòng ghim hết hiệu lực ở hầu hết PR vì `xt.py` hay đổi. Phương án 3 chỉ làm nhanh `--help`, không lệnh thật nào nhanh hơn. Hook chạy ở mỗi lời gọi nên đáng làm; `xt.py` thì không
+- Đường lùi: Mở lại khi `xt.py` được gọi ở mỗi lời gọi tool, hoặc khi tách `xt.py` vì lý do khác
