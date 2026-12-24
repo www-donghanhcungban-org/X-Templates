@@ -196,6 +196,17 @@ class RankTest(Fixture):
         self.assertEqual(self.ids("backup")[0], "BE-BBB-004")
         self.assertEqual(self.ids("đăng nhập")[0], "BE-BBB-001")
 
+    def test_one_concept_counts_once(self) -> None:
+        self.add("Giao diện theme.", "Giao diện theme dark, color scheme.")
+        first, second = self.results("nền tối")
+        self.assertEqual((len(first["matched"]), len(second["matched"])), (1, 1))
+
+    def test_other_wording_is_worth_what_the_typed_words_would_be(self) -> None:
+        self.add("Dùng theme.", "Nền.", *["Theme."] * 6)
+        self.assertEqual(self.ids("nền tối")[-1], "ZZ-RANK-002")  # "theme" phổ biến vẫn trên một âm tiết rời
+        self.add("Post-mortem.", "Sau đó.", "Sau cùng.")
+        self.assertEqual(self.ids("rút kinh nghiệm sau")[0], "ZZ-RANK-001")
+
     def add(self, *texts: str) -> None:
         body = "\n".join(f"- [ ] `ZZ-RANK-{n:03}` **MAY** {t}" for n, t in enumerate(texts, start=1))
         self.write("framework/x.md", DOC.format(title="Hạng", body=body))
@@ -231,6 +242,18 @@ class RankTest(Fixture):
             )
             seen.add(done.stdout)
         self.assertEqual(len(seen), 1)
+
+
+class ConceptTableTest(unittest.TestCase):
+    def test_each_line_is_a_concept_the_framework_really_names(self) -> None:
+        entries, _ = xf.load_entries(xt, ROOT / "framework")
+        text = "\n".join(f" {' '.join(xf.words(v))} " for e in entries for v in e.fields.values())
+        for names in xf.concepts():
+            keys = [" ".join(xf.words(n)) for n in names]
+            self.assertGreaterEqual(len(keys), 2, names)
+            self.assertEqual(len(set(keys)), len(keys), names)
+            self.assertTrue(all(keys), names)
+            self.assertTrue(any(f" {k} " in text for k in keys), f"không cách gọi nào có trong khung: {names}")
 
 
 class FilterTest(Fixture):
