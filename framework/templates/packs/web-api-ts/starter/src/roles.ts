@@ -355,7 +355,7 @@ async function fence<T>(owner: Kysely<T>, name: string): Promise<string[]> {
   const run = () =>
     owner.transaction().execute(async (tx) => {
       // Hạn câu lệnh của phiên (PG_STATEMENT_TIMEOUT_MS) có thể thấp hơn hạn chờ khoá, nên đặt riêng cho giao dịch này.
-      await sql`SELECT set_config('statement_timeout', '60s', true)`.execute(tx);
+      await sql`SELECT set_config('statement_timeout', '15s', true)`.execute(tx);
       await sql`SELECT set_config('lock_timeout', ${`${LOCK_WAIT_MS}ms`}, true)`.execute(tx);
       return closeToCluster(tx, name);
     });

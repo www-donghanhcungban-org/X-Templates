@@ -749,7 +749,7 @@ describe("database chỉ nhận tài khoản của nó", () => {
           await admin(`DROP ROLE ${roles.pop()}`);
           await ensureAppLogin(here.owner, here.url);
           expect(said()).toContain(`phiên không tên ở database ${here.name} (pid ${mine})`);
-          expect(said()).not.toContain(`pid ${other}`);
+          expect(said()).not.toContain(`(pid ${other})`);
         });
       });
     } finally {
