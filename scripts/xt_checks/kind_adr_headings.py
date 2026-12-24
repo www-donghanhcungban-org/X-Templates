@@ -1,7 +1,7 @@
 """Loại `adr-headings` (BASE-DOC-003, MADR 4.0.0): ADR phải có đề mục bối cảnh, phương án đã xét, quyết định và hệ quả.
-Xét mọi tệp `NNNN-*.md`; repo có ADR cũ không được sửa thì khai mốc bằng `--opt from=N` (repo khung: 183). Báo:
-`ADR000` không đọc được; `ADR001` thiếu đề mục. Đề mục cấp 2 hay 3, ngoài khối mã; một đề mục được gộp nhiều phần (`Bối cảnh và lựa
-chọn`)."""
+Xét mọi tệp `NNNN-*.md`, trừ tên đặt theo ngày; repo có ADR cũ không được sửa thì khai mốc bằng `--opt from=N` (repo
+khung: 183). Báo: `ADR000` không đọc được; `ADR001` thiếu đề mục. Đề mục cấp 2 hay 3, ngoài khối mã; một đề mục được gộp
+nhiều phần (`Bối cảnh và lựa chọn`)."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from . import CheckError, Finding, read_text
 HELP = "ADR mới thiếu đề mục bối cảnh, phương án đã xét, quyết định hoặc hệ quả"
 SUFFIXES = (".md",)
 OPTS = ("ignore", "from")
-NAME_RE = re.compile(r"([0-9]{4})-.*\.md")
+NAME_RE = re.compile(r"(?!(?:19|20)\d\d-\d\d-\d\d[-.])([0-9]{4})-.*\.md", re.ASCII)  # bỏ tên đặt theo ngày
 FENCE_RE = re.compile(r"^(```|~~~).*?^\1", re.MULTILINE | re.DOTALL)
 HEADING_RE = re.compile(r"^###? +(.+)$", re.MULTILINE)
 SECTIONS = (

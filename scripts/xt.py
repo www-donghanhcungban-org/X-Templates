@@ -16916,17 +16916,19 @@ def _manifest_hex(value: object) -> Optional[str]:
     return value.removeprefix("sha256:") if isinstance(value, str) else None
 
 
-def _drift_files(base: Path, files: Dict[str, Any]) -> List[Dict[str, str]]:
-    """File trong manifest: thiếu → `missing`; hash khác hash khung đã cài (`_manifest_hex`: nhận `sha256:<hex>` lẫn hex
-    trần) → `modified` (tuỳ chỉnh của dự án; file gốc `DRIFT_OWN_FILES` do dự án sở hữu thì không báo — T-1732);
-    đường tuyệt đối/`..`/không phải file thường → `invalid`, không đọc (PR #173)."""
+def _drift_files(base: Path, files: Dict[str, Any], deleted: Sequence[str] = ()) -> List[Dict[str, str]]:
+    """File trong manifest: thiếu → `missing` (`deleted`, dự án cố ý xoá → `modified`); hash khác hash khung
+    đã cài (`_manifest_hex`: nhận `sha256:<hex>` lẫn hex trần) → `modified` (tuỳ chỉnh của dự án; file gốc
+    `DRIFT_OWN_FILES` do dự án sở hữu thì không báo — T-1732); đường tuyệt đối/`..`/không phải file thường → `invalid`, không đọc (PR #173)."""
     out = []
     for rel, digest in sorted(files.items()):
         path = _safe_rel_path(base, rel)
         try:
             have = _file_sha256(path) if path else None
         except OSError:
-            if rel not in DRIFT_DOCS:  # AGENTS/CLAUDE thiếu đã có `_drift_docs` báo — không báo hai lần
+            if rel in deleted:
+                out.append(_drift("file", "modified", rel, f"{rel} dự án đã xoá — lần nâng không chép lại"))
+            elif rel not in DRIFT_DOCS:  # AGENTS/CLAUDE thiếu đã có `_drift_docs` báo — không báo hai lần
                 out.append(_drift("file", "missing", rel, f"{rel} có trong manifest nhưng không còn ở dự án"))
             continue
         if have is None:
@@ -17001,12 +17003,10 @@ def drift_report(base: Path, latest_arg: Optional[str] = None) -> Dict[str, Any]
     manifest = _read_json_obj(base / ".xtemplates" / "manifest.json")
     installed, latest, found = _drift_version(base, latest_arg)
     if manifest is None:
-        found.append(
-            _drift("manifest", "missing", ".xtemplates/manifest.json", "thiếu hoặc hỏng — chạy lại `install.py`")
-        )
+        found.append(_drift("manifest", "missing", ".xtemplates/manifest.json", "thiếu/hỏng — chạy lại `install.py`"))
     else:
-        files, rules = manifest.get("files"), manifest.get("rules")
-        found += _drift_files(base, files if isinstance(files, dict) else {})
+        files, rules, gone = (manifest.get(key) for key in ("files", "rules", "deleted"))
+        found += _drift_files(base, files if isinstance(files, dict) else {}, gone if isinstance(gone, list) else ())
         found += _drift_permissions(base, rules if isinstance(rules, dict) else {})
     found += _drift_docs(base)
     ok = all(d["state"] == "modified" for d in found)

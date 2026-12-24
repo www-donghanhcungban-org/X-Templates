@@ -1582,6 +1582,10 @@
   {
    "reason": "Dashboard đếm miễn trừ hỏng, hướng dẫn nâng và CHANGELOG của gói web-api-ts: không phải quyết định guard/PR/CI; kiểm bằng tests.test_app_blueprint và tests.test_release_docs.",
    "ids": ["AUD-XFEAT-064", "AUD-DOC-366", "AUD-DOC-367"]
+  },
+  {
+   "reason": "Drift coi tệp .github/ mà dự án đã xoá là tuỳ chỉnh, không phải quyết định guard/PR/CI; kiểm bằng tests.test_upgrade_rehearsal.",
+   "ids": ["AUD-HAR-1082"]
   }
  ]
 }

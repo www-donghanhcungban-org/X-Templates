@@ -24,7 +24,8 @@ do, cách làm và cách máy kiểm lại — để làm một lần rồi dây
 - `--script` in ra stdout một script để **chủ dự án** tự chạy bằng quyền của mình. Agent không chạy nó: đó là luật của
   đặc tả này; hàng rào máy chỉ phủ một phần — guard hiện chặn phiên agent ghi ruleset và secret, còn tạo repo hay bật
   cập nhật bảo mật thì guard cho chạy (đảo ngược được).
-- Exit: 0 không còn mục `thiếu` · 1 còn mục `thiếu` hoặc `không đọc được` · 2 sai cách dùng. Mục `tuỳ chọn` không tính.
+- Exit: 0 không còn mục `thiếu` · 1 còn mục `thiếu` hoặc `không đọc được` · 2 sai cách dùng. Mục `tuỳ chọn` không tính;
+  `secret-jobs` và `ruleset-drift` chỉ để báo nên `không đọc được` cũng không tính.
 - Dòng đầu báo trạng thái bản dev (đọc sổ triển khai): `bản dev: deployed <digest>` hoặc `bản dev: chưa có`. Lệnh vẫn in
   danh sách khi chưa có bản dev; skill một bước chỉ gọi nó sau khi bản dev xanh.
 
@@ -46,6 +47,8 @@ trạng thái (`đạt` / `thiếu` / `không đọc được` / `không áp d�
 | `security-updates` | Bật Dependabot security updates | `GET /repos/{o}/{r}/automated-security-fixes` |
 | `repo-about` | Đặt About, homepage và topics mô tả chính dự án (`WF-DOC-021`) | `GET repos/{o}/{r}` (description, homepage, topics); chưa đọc được API thì giữ `tuỳ chọn` |
 | `field-workflow` | Khi dự án cài `xt-field.yml`: tạo environment `xt-field-read` (PR số field mở bằng `XT_STEWARD_TOKEN`, không cần quyền tạo PR của Actions — AUD-CI-040) | `GET environments`, so tên không phân biệt hoa thường; repo không cài workflow: `không áp dụng` |
+| `secret-jobs` | Job dùng khoá phải chạy trong môi trường giới hạn nhánh | đọc workflow và `GET environments`; không đọc được thì vào phần Tuỳ chọn |
+| `ruleset-drift` | Ruleset đang chạy khớp tệp trong repo | so danh sách ruleset với tệp; không đọc được thì vào phần Tuỳ chọn |
 | `human-musts` | Các mục MUST lớp B đang áp dụng mà chưa tick (SPEC-factory-scale §2.4) | `blueprint-status` + bảng lớp |
 | `deferred` | Việc đã `loop defer` | state của vòng và dòng PLAN |
 | `prod-switch` | Quyết "khi chạy thật" nếu phương án khác tự host | hàng `prod_switch` của `release-check` |
@@ -104,7 +107,7 @@ ngày, HEAD và digest bản dev. Không chứa giá trị secret, không chứa
 ## 5. Lỗi
 | Khi nào | Exit |
 |---|---|
-| Còn mục `thiếu`/`không đọc được` | 1 |
+| Còn mục `thiếu`/`không đọc được` (trừ `secret-jobs`, `ruleset-drift` không đọc được) | 1 |
 | `--out` ngoài dự án, cờ sai | 2 |
 
 ## 6. Phi chức năng
