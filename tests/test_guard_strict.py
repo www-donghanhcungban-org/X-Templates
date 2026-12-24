@@ -1812,9 +1812,9 @@ class GuardLogTest(unittest.TestCase):
 
     def test_log_name_matches_xt(self):  # `loop stats` đọc đúng file guard ghi
         sys.path.insert(0, str(ROOT / "scripts"))
-        import xt
+        import xt_denials
 
-        self.assertEqual(guard.GUARD_LOG, xt.GUARD_LOG)
+        self.assertEqual(guard.GUARD_LOG, xt_denials.GUARD_LOG)
 
     def test_budget_reason_suggests_rewrite(self):
         d = guard.bash_decision("cat f.sh | mksh", str(ROOT))
