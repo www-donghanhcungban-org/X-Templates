@@ -1,7 +1,7 @@
 # ADR-0093: Thứ tự tách `guard.py` và cách nạp module anh em
 
 - **Trạng thái:** Đã chấp nhận ngày 2026-11-23 (phiên chính tự duyệt, ADR-0008; D-542). Bổ sung [ADR-0090](0090-split-guard-and-xt-monoliths.md) và [ADR-0091](0091-progress-hook-cap-and-split-constraints.md); không thay chúng.
-- **Trạng thái triển khai:** Chưa triển khai mã tách. Đã có công cụ đo `scripts/xt_guard_profile.py` (T-3984) và số đo ở [research/2026-11-23-guard-compile-cost.md](../../research/2026-11-23-guard-compile-cost.md). Lát mã là T-3987…T-3990 của [PLAN-guard-split-2026-11-22](../autopilot/PLAN-guard-split-2026-11-22.md).
+- **Trạng thái triển khai:** Mục 1 bị thay bởi [ADR-0189](0189-keep-guard-in-one-file.md) ngày 2026-12-24: không tách. Mục 3 và 4 là điều kiện nếu mở lại. Đã có công cụ đo `scripts/xt_guard_profile.py` (T-3984) và số đo ở [research/2026-11-23-guard-compile-cost.md](../../research/2026-11-23-guard-compile-cost.md). Lát mã là T-3987…T-3990 của [PLAN-guard-split-2026-11-22](../autopilot/PLAN-guard-split-2026-11-22.md).
 - **Liên quan:** [ADR-0054](0054-fail-closed-unavailable-state-lock-and-guard-loader.md), [ADR-0018](0018-deny-dangerous-allow-rest.md), AUD-SEC-074, AUD-ARCH-007, AUD-ARCH-010.
 
 ## Bối cảnh
