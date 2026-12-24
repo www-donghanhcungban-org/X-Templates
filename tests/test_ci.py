@@ -223,6 +223,7 @@ class DraftSkipOtherWorkflowsTest(unittest.TestCase):
             ("codeql.yml", "analyze", DRAFT_SKIP),
             ("pack-web-api.yml", "verify-render", DRAFT_SKIP),
             ("pack-web-api.yml", "contract-baseline", pack_if),
+            ("pack-web-api.yml", "scope", DRAFT_SKIP),
             ("pack-web-api.yml", "acceptance", DRAFT_SKIP),
         )
         for workflow, job, cond in cases:
