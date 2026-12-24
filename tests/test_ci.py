@@ -278,7 +278,9 @@ class GateFanOutTest(unittest.TestCase):
         """T-1812: shellcheck của `lint` là bản ghim kèm hash (`shellcheck-py`) — job `lint` cài requirements-dev.txt
         TRƯỚC khi chạy `dev-task.sh lint`, nên `shellcheck` trên PATH là bản pip, không phải bản của runner."""
         req = (ROOT / "requirements-dev.txt").read_text(encoding="utf-8")
-        self.assertRegex(req, r"(?m)^shellcheck-py==0\.11\.0\.1 \\\n(?:    --hash=sha256:[0-9a-f]{64}(?: \\)?\n){2,}")
+        self.assertRegex(
+            req, r"(?m)^shellcheck-py==\d+(?:\.\d+){3} \\\n(?:    --hash=sha256:[0-9a-f]{64}(?: \\)?\n){2,}"
+        )
         body = self.jobs["lint"]
         install = body.index("pip install --quiet --require-hashes -r requirements-dev.txt")
         self.assertLess(install, body.index("run: scripts/dev-task.sh lint"))

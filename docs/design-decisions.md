@@ -122,6 +122,7 @@ Bản đầy đủ của từng quyết định ở [`adr/`](adr/). Trang này t
 - [ADR-0192](adr/0192-web-app-ts-pack.md): gói `web-app-ts` khai tài nguyên một lần; bảng, form, quyền, nhật ký và SQL đọc từ một khai báo.
 - [ADR-0191](adr/0191-reuse-ratchet.md): nợ dùng lại chỉ được giảm so với mốc đã commit, thay cho cổng tuyệt đối.
 - [ADR-0190](adr/0190-pinned-guard-bytecode.md): hook chạy guard từ bytecode có băm ghim trong `_lib.sh`; lệch hay thiếu thì biên dịch từ nguồn. Xét lại một phần D-307.
+- [ADR-0193](adr/0193-artifact-layout-tool-only.md): `install.py --layout artifact` để mã công cụ ở dự án đích trong một `xt.pyz` có băm ghim, kiểm ở mọi lần chạy; mặc định vẫn là cây mã. Làm một phần pha P5 của ADR-0097.
 
 Nghiên cứu nền ngày 2026-10-13 ở [`research/`](../research/): phân tích khung cũ, trích xuất catalog `www-donghanhcungban-org/stored`,
 AI agent và giao thức, cơ chế Claude Code. Khung cũ khôi phục được bằng `git archive 1b80fe4`.
