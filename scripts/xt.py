@@ -3523,9 +3523,7 @@ def progress_check(path: Path) -> List[str]:
 
 
 # --- ci-check (scripts/xt_ci_check.py)
-ci_check, ci_check_text = (
-    _blueprint_part(name, with_core=False, module="xt_ci_check") for name in ("ci_check", "ci_check_text")
-)
+ci_check, ci_check_text = (_blueprint_part(n, False, "xt_ci_check") for n in ("ci_check", "ci_check_text"))
 
 
 # --------------------------------------------------------------------------- audit
@@ -20444,6 +20442,8 @@ def _add_perm_check(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") 
         psc.add_argument("--payload", metavar="FILE")
         psc.add_argument("--explain", metavar="SC-ID")
         psc.set_defaults(fn=lambda args: _sibling_imports("xt_session").command(sys.modules[__name__], args))
+    if sibling_exists("xt_find.py"):  # T-5833
+        _sibling_imports("xt_find").register(sub, sys.modules[__name__])
 
 
 def _add_perf_trial(ppsub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:

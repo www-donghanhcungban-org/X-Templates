@@ -3465,3 +3465,10 @@
 - Chọn: Giữ `grant-check` trong `xt.py`, đóng T-5829 với năm khối đã tách
 - Lý do (tiêu chí chất lượng cuối): Phần đọc ủy quyền (`parse_grants`, `_plan_grants`) dùng chung với cổng merge; tách phần còn lại chỉ bớt khoảng 70 dòng mà chia đôi một ranh giới an toàn
 - Đường lùi: Tách sau theo cùng mẫu mô-đun lá của ADR-0090
+
+### D-958 · 2026-12-24T04:09:08+00:00 · `xt.py find` hiểu câu hỏi đời thường bằng cách nào
+
+- Phương án: (1) Xếp hạng theo chữ tất định, kèm bảng khái niệm và bảng cách tả đời thường trong mã · (2) Gắn từ khoá đời thường vào đầu từng module của khung · (3) Dùng embedding
+- Chọn: Xếp hạng theo chữ tất định, kèm bảng khái niệm và bảng cách tả đời thường trong mã
+- Lý do (tiêu chí chất lượng cuối): Chạy không cần mạng hay phụ thuộc, giải thích được vì sao khớp, đạt 37/40 trên bộ mù thứ ba (mốc 90 %); gắn từ khoá phải sửa khoảng 140 tệp, embedding thêm phụ thuộc và mô hình
+- Đường lùi: Bỏ `scripts/xt_find.py`; không lệnh nào khác phụ thuộc vào nó. Nếu câu tả tình huống hay trượt thì xét lại phương án 2
