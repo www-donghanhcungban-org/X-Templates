@@ -37,7 +37,7 @@ function control(name: string, field: Definition, value: string) {
 }
 
 /** Nút mở form thêm hoặc sửa; form dựng hoàn toàn từ khai báo tài nguyên. */
-export function RecordForm({ resource, record }: { resource: Resource; record?: StoredRecord }) {
+export function RecordForm({ resource, orgId, record }: { resource: Resource; orgId: string; record?: StoredRecord }) {
   const [open, setOpen] = useState(false);
   const verb = record ? "Sửa" : "Thêm";
   return (
@@ -52,7 +52,7 @@ export function RecordForm({ resource, record }: { resource: Resource; record?: 
         </Button>
       )}
       <Dialog open={open} onOpenChange={setOpen} title={`${verb} ${resource.singular}`}>
-        <FormBody resource={resource} onDone={() => setOpen(false)} {...(record ? { record } : {})} />
+        <FormBody resource={resource} orgId={orgId} onDone={() => setOpen(false)} {...(record ? { record } : {})} />
       </Dialog>
     </>
   );
@@ -61,10 +61,18 @@ export function RecordForm({ resource, record }: { resource: Resource; record?: 
 const name = (resource: Resource, record: StoredRecord): string =>
   String(record.values[Object.keys(resource.fields)[0] ?? ""] ?? resource.singular);
 
-function FormBody({ resource, record, onDone }: { resource: Resource; record?: StoredRecord; onDone: () => void }) {
+interface BodyProps {
+  resource: Resource;
+  /** Tổ chức lúc mở trang; máy chủ chỉ dùng để so với tổ chức hiện tại. */
+  orgId: string;
+  record?: StoredRecord;
+  onDone: () => void;
+}
+
+function FormBody({ resource, orgId, record, onDone }: BodyProps) {
   const target = record ? { id: record.id, version: record.version } : null;
   const [state, submit, busy] = useActionState(async (previous: FormState, form: FormData) => {
-    const next = await saveAction(resource.name, target, previous, form);
+    const next = await saveAction(resource.name, orgId, target, previous, form);
     if (next.status === "ok") onDone();
     return next;
   }, START);
@@ -88,10 +96,10 @@ function FormBody({ resource, record, onDone }: { resource: Resource; record?: S
   );
 }
 
-export function RemoveButton({ resource, record }: { resource: Resource; record: StoredRecord }) {
+export function RemoveButton({ resource, orgId, record }: { resource: Resource; orgId: string; record: StoredRecord }) {
   const [open, setOpen] = useState(false);
   const [state, submit, busy] = useActionState(async () => {
-    const next = await removeAction(resource.name, record.id);
+    const next = await removeAction(resource.name, orgId, record.id);
     if (next.status === "ok") setOpen(false);
     return next;
   }, START);

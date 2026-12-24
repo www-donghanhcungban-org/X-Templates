@@ -8,7 +8,7 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 - **Lệnh mới `xt.py reuse-check`** (T-5848, ADR-0191): máy bắt nút tự chế, màu viết cứng, tệp giao diện phình và mã chép lại, so với mốc đã commit. Dự án có nợ cũ bật được ngay vì chỉ phần tệ hơn mốc mới đỏ. **Dự án đích** muốn bật: chạy `xt.py reuse-check --write-baseline`, commit `.xt-reuse.json`, rồi thêm `xt.py reuse-check --against origin/main` vào CI (cần lịch sử nhánh gốc). Chưa có mốc thì lệnh chỉ báo cáo, không cổng nào đỏ thêm.
 
-- **Gói mới `web-app-ts`** (T-5849, T-5850, [ADR-0192](docs/adr/0192-web-app-ts-pack.md)): ứng dụng web nghiệp vụ trên Next.js, Tailwind, Base UI, Better Auth và PostgreSQL. Khai một tài nguyên ở một tệp thì có bảng, danh sách, tìm kiếm, form, quyền theo vai trò, cô lập tổ chức và nhật ký. `pnpm dev` chạy ngay bằng PostgreSQL nhúng, không cần Docker. CI của khung chạy bộ test trên PostgreSQL thật, bỏ lần lượt 18 lớp bảo vệ và đòi test phải đỏ, rồi đi hết luồng người dùng trên bản production. **Dự án đích** đang chạy không phải làm gì; dự án mới: `install.py <thư mục> --new --pack web-app-ts --idea "…"`.
+- **Gói mới `web-app-ts`** (T-5849, T-5850, [ADR-0192](docs/adr/0192-web-app-ts-pack.md)): ứng dụng web nghiệp vụ trên Next.js, Tailwind, Base UI, Better Auth và PostgreSQL. Khai một tài nguyên ở một tệp thì có bảng, danh sách, tìm kiếm, form, quyền theo vai trò, cô lập tổ chức và nhật ký. `pnpm dev` chạy ngay bằng PostgreSQL nhúng, không cần Docker. CI của khung chạy bộ test trên PostgreSQL thật, bỏ lần lượt 19 lớp bảo vệ và đòi test phải đỏ, rồi đi hết luồng người dùng trên bản production. **Dự án đích** đang chạy không phải làm gì; dự án mới: `install.py <thư mục> --new --pack web-app-ts --idea "…"`.
 
 ## [3.50.0] - 2026-12-24
 

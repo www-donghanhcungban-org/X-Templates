@@ -145,6 +145,14 @@
       "find": "pg_has_role(r.oid, p.oid, 'MEMBER')",
       "replace": "r.oid = p.oid",
       "expect_fail": "từ chối tài khoản mượn được quyền cao hơn qua vai trò khác"
+    },
+    {
+      "id": "stale-form-crosses-org",
+      "why": "form mở ở tổ chức cũ ghi khách sang tổ chức mới",
+      "file": "src/app/(app)/[resource]/actions.ts",
+      "find": "  if (!sameOrg) return { status: \"conflict\" };\n",
+      "replace": "",
+      "expect_fail": "form mở từ tổ chức cũ không ghi sang tổ chức mới"
     }
   ]
 }

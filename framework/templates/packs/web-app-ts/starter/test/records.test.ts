@@ -62,6 +62,10 @@ describe("thêm, sửa, xoá", () => {
     expect(await saveRecord(t.admin, owner, customers, { ...GOOD, debt: "1" }, { id, version })).toEqual({ status: "ok" });
     expect(await saveRecord(t.admin, owner, customers, { ...GOOD, debt: "2" }, { id, version })).toEqual({ status: "conflict" });
     expect((await only()).values.debt).toBe(1);
+    const both = [1, 2].map((debt) =>
+      saveRecord(t.admin, owner, customers, { ...GOOD, debt: `${debt}0` }, { id, version: version + 1 }),
+    );
+    expect((await Promise.all(both)).map((outcome) => outcome.status).sort()).toEqual(["conflict", "ok"]);
   });
 
   it("mã, phiên bản hay ký tự lạ do yêu cầu tự chế không gây lỗi hệ thống", async () => {
