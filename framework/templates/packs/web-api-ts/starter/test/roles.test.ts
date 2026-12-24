@@ -803,13 +803,14 @@ describe("database chỉ nhận tài khoản của nó", () => {
     await reopen();
     const waiting = sql`
       SELECT FROM pg_stat_activity WHERE datname = ${here.name} AND wait_event_type = 'Lock' AND backend_type = 'client backend'`;
-    let later: Promise<void> | undefined;
+    // Nhận kết quả ngay: hỏng trước khi tới dòng kiểm thì vẫn là test này đỏ, không thành lỗi ngoài test.
+    let later: Promise<string> | undefined;
     await here.owner.transaction().execute(async (tx) => {
       await sql.raw(`GRANT CONNECT ON DATABASE ${here.name} TO pg_monitor`).execute(tx);
-      later = ensureAppLogin(here.owner, here.url);
+      later = ensureAppLogin(here.owner, here.url).then(() => "xong", String);
       await vi.waitFor(async () => expect((await waiting.execute(owner)).rows).toHaveLength(1));
     });
-    await expect(later).resolves.toBeUndefined();
+    expect(await later).toBe("xong");
     expect(said()).not.toContain("chưa đổi được");
     expect(await enter(here.url)).toBe("vào được");
   });
