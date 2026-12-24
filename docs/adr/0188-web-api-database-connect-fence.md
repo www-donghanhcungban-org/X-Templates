@@ -1,6 +1,6 @@
 # ADR-0188: Gói `web-api-ts` tự khoá quyền nối vào database
 
-- **Trạng thái:** Đã chấp nhận ngày 2026-12-24 theo D-957 của phiên chính.
+- **Trạng thái:** Đã chấp nhận ngày 2026-12-24 theo D-959 của phiên chính.
 - **Sửa một điểm của:** [ADR-0186](0186-web-api-session-and-db-roles.md), phần Hệ quả: việc thu hồi `CONNECT` không còn để người
   triển khai tự nhớ.
 
