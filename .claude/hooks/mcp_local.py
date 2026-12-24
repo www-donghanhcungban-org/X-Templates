@@ -8,11 +8,14 @@ thêm vào biểu thức lọc của `pre-mcp-local-guard.sh` (test so hai bên)
 
 from __future__ import annotations
 
+import itertools
 import json
+import math
 import os
 import re
 import shlex
 import sys
+import time
 import urllib.parse
 from collections.abc import Iterator
 from typing import Any
@@ -35,11 +38,18 @@ NAME_KEYS = _set("filename")
 WHOLE_KEYS = _set("content contents filetext text data")  # nội dung tệp, như `Write`
 PATCH_KEYS = _set("patch diff")  # thân bản vá tự nêu tệp nó sửa, xoá, đổi tên
 PART_KEYS = PATCH_KEYS | _set("newstring newstr newtext newsource inserttext repl replace replacement codeedit")
-# Dòng nêu tệp của bản vá: dạng `*** Begin Patch`, unified diff, và phần đầu của git (đổi tên, xoá tệp rỗng, tệp nhị phân).
+# Dòng nêu tệp của bản vá: `exact` nêu đúng đường dẫn, `git` nêu hai đường, còn lại (unified, context, svn) có thể mang tiền
+# tố `a/` và ngày giờ. Dòng nào cũng coi như sửa và xoá tệp nó nêu, không phân biệt tạo, sửa hay xoá.
 PATCH_LINE_RE = re.compile(
-    r"\s*(\*\*\* (?:Add|Update|Delete) File:|\*\*\* Move to:|--- |\+\+\+ |diff --git |deleted file mode|(?:rename|copy) (?:from|to) )(.*)",
-    re.S,
+    r"\s*(?:(?P<exact>\*\*\* [a-z]+ (?:file|to):|(?:rename|copy) (?:from|to|old|new) )|(?P<git>diff --git )"
+    r"|(?:\*\*\*|---|\+\+\+|Index:) (?!(?:(?:Begin|End) Patch|End of File|\d+(?:,\d+)? [*-]{4})\s*$))(?P<rest>.*)",
+    re.I | re.S,
 )
+# Mở phần của tệp khác: dòng của hunk không bao giờ bắt đầu như vậy. `---`, `+++` thì có thể là chữ trong hunk nên không tính.
+PATCH_START_RE = re.compile(r"diff |Index: |\*\*\* [a-z]+ file:", re.I)
+QUOTED_RE = re.compile(r'"((?:[^"\\]|\\.)*+)"', re.S)
+ESCAPE_RE = re.compile(rb'\\(?:([0-3][0-7]{2})|([abtnvfr"\\])|)')  # nhóm rỗng: mã không hiểu
+ESCAPES = dict(zip(b'abtnvfr"\\', b'\a\b\t\n\v\f\r"\\', strict=True))
 OLD_KEYS = _set("oldstring oldstr oldtext search needle")
 LIST_KEYS = _set("edits edit changes operations")
 SOURCE_KEYS = _set("source src from sourcepath oldpath frompath")
@@ -63,8 +73,16 @@ DELETE_WORDS = _set("delete remove unlink rmdir trash")
 FOLDER_WORDS = _set("directory dir folder rmdir")
 SHELL_WORDS = _set("bash sh zsh shell terminal console powershell pwsh cmd command process ssh")
 READ_WORDS = _set("explain describe search find grep lookup")  # tool mở đầu bằng từ này chỉ đọc
-# … trừ khi tên còn có động từ ghi, chạy, chuyển hay xoá
-ACT_WORDS = _set("replace write edit run exec execute") | MOVE_WORDS | DELETE_WORDS
+# Tool xem xét: diff và nội dung là đầu vào để đọc, không phải ghi; lệnh đi kèm thì vẫn xét như lệnh.
+REVIEW_WORDS = _set("review analyze analyse summarize summarise check inspect validate verify compare")
+# … trừ khi tên, `mode`, `action`… còn có động từ ghi, chạy, chuyển hay xoá
+ACT_WORDS = (
+    MOVE_WORDS
+    | DELETE_WORDS
+    | _set(
+        "write create save overwrite put replace edit run exec execute apply fix autofix update insert append commit restore"
+    )
+)
 REMOTE_TOOLS = _set("create_or_update_file push_files delete_file")  # ở máy chủ git: `pre-mcp-guard.sh` xét
 REMOTE_SCHEMES = _set("http https ftp ftps ws wss s3 gs git ssh data mailto")
 POSIX_SHELL_RE = re.compile(r"(?:ba|z|da|k|fi)?sh")
@@ -87,7 +105,88 @@ PWSH_HINT_RE = re.compile(
 )
 CMD_DELETE_RE = re.compile(r"(?<![\w-])(rd|rmdir|del|erase)((?:\s+/[a-z](?![\w/]))+)", re.I)  # cờ kiểu cmd: `/s /q`
 CARRY = ("session_id", "cwd", "permission_mode")
-MAX_ITEMS = 40  # mỗi payload nạp guard một lần
+ARG_KEYS = _set("args arguments")
+SHELL_KEYS = _set("shell")
+KNOWN_KEYS = PLAIN_KEYS | PART_KEYS | OLD_KEYS | LIST_KEYS | SOURCE_KEYS | DEST_KEYS | NEW_NAME_KEYS | SPOT_KEYS
+KNOWN_KEYS |= COMMAND_KEYS | SCRIPT_KEYS | ARG_KEYS | SHELL_KEYS | _set("recursive owner repo")
+# Trần của một lời gọi; vượt là dừng ngay và chặn. Host khác Claude Code có thể bỏ quyết định trả lời muộn, nên chi phí phải
+# tuyến tính theo cỡ lời gọi dù tham số được dựng để nhân phần này với phần kia (số đo: ADR-0184).
+MAX_ITEMS = 40  # tệp hay lệnh khác nhau
+MAX_CALLS = 100  # payload: một tệp có thể phải xét theo vài cách (thư mục, cả tệp hay một phần)
+MAX_KEYS = 60  # khoá mà bộ đọc hiểu trong một object
+MAX_NAME = 200  # độ dài tên tool, động từ
+MAX_IN = 500_000  # ký tự của tham số, mỗi giá trị tính thêm `STEP`
+MAX_OUT = 16 * MAX_IN  # ký tự của mọi payload sinh ra, kể cả bản trùng
+STEP = 16
+
+
+class TooMuch(Exception):
+    """Lời gọi vượt một trần: chặn, bảo chia nhỏ."""
+
+
+class BadQuote(Exception):
+    """Đường dẫn trong nháy của bản vá không giải mã được: chặn, không đoán tên tệp."""
+
+
+def weigh(value: object) -> None:
+    """Dừng khi tham số quá lớn; chỉ hỏi độ dài, không đọc nội dung."""
+    left, stack = MAX_IN, [value]
+    while stack:
+        cur = stack.pop()
+        left -= STEP + (len(cur) * (1 if isinstance(cur, str) else STEP) if isinstance(cur, (str, dict, list)) else 0)
+        if left < 0:
+            raise TooMuch
+        if isinstance(cur, dict):
+            stack += [*cur, *cur.values()]
+        elif isinstance(cur, list):
+            stack += cur
+
+
+class Calls:
+    """Các payload Bash/Edit sinh ra, bỏ bản trùng; quá trần hay quá `due` (đồng hồ `time.monotonic`) thì dừng."""
+
+    def __init__(self, carry: dict[str, Any], root: str, due: float) -> None:
+        self.carry = carry
+        self.due = due
+        self.root = os.path.normpath(root) if root else ""
+        self.items: dict[str, Item] = {}
+        self.units: set[tuple[str, str]] = set()
+        self.left = MAX_OUT
+
+    def spend(self, size: int) -> None:
+        self.left -= size + STEP
+        if self.left < 0 or time.monotonic() >= self.due:
+            raise TooMuch
+
+    def unit(self, kind: str, text: str) -> None:
+        self.spend(len(text))
+        self.units.add((kind, text))
+        if len(self.units) > MAX_ITEMS:
+            raise TooMuch
+
+    def file(self, path: str) -> str:
+        """Đếm một tệp theo đường dẫn đã chuẩn hoá: `a`, `./a`, `<cwd>/a` là một."""
+        self.unit("file", self.place(path))
+        return path
+
+    def place(self, path: str) -> str:
+        return os.path.normpath(os.path.join(str(self.carry.get("cwd") or ""), os.path.expanduser(path)))
+
+    def add(self, kind: str, payload: dict[str, Any]) -> None:
+        text = json.dumps(payload, ensure_ascii=False)
+        self.spend(len(text))
+        self.items[text] = (kind, payload)
+        if len(self.items) > MAX_CALLS:
+            raise TooMuch
+
+    def bash(self, argv: list[str], pairs: Pairs) -> None:
+        """Lệnh cùng nghĩa với việc chuyển, xoá tệp; tên tệp bắt đầu bằng `-` không được thành cờ."""
+        opts = 2 if argv[1:2] == ["-r"] else 1
+        names = [f"./{p}" if p[:1] == "-" else p for p in map(os.path.expanduser, argv[opts:])]
+        self.add("bash", bash_payload(self.carry, pairs, shlex.join(argv[:opts] + names), "Bash", False))
+
+    def edit(self, path: str, body: dict[str, Any]) -> None:
+        self.add("edit", {**self.carry, "tool_name": "Edit", "tool_input": {"file_path": path, **body}})
 
 
 def words(name: str) -> list[str]:
@@ -95,13 +194,24 @@ def words(name: str) -> list[str]:
     return re.findall(r"[a-z]+", re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", name).lower())
 
 
-def nodes(value: object) -> Iterator[Pairs]:
+def fold(raw: dict[str, Any]) -> Pairs:
+    """Các khoá bộ đọc hiểu, đã chuẩn hoá; mọi khoá lạ (khác null, false) gộp thành một khoá rỗng, giá trị là danh sách khi
+    khoá lạ nào cũng mang danh sách."""
+    pairs = [(re.sub(r"[_-]", "", str(k)).lower(), v) for k, v in raw.items()]
+    known = [p for p in pairs if p[0] in KNOWN_KEYS]
+    if len(known) > MAX_KEYS:
+        raise TooMuch
+    odd = [isinstance(v, list) for k, v in pairs if k not in KNOWN_KEYS and v is not None and v is not False]
+    return known + ([("", [] if all(odd) else True)] if odd else [])
+
+
+def nodes(value: object) -> Iterator[dict[str, Any]]:
     """Mọi object trong tham số, ngoài trước trong sau, theo thứ tự xuất hiện."""
     stack = [value]
     while stack:
         cur = stack.pop()
         if isinstance(cur, dict):
-            yield [(re.sub(r"[_-]", "", str(k)).lower(), v) for k, v in cur.items()]
+            yield cur
             stack.extend(reversed(list(cur.values())))
         elif isinstance(cur, list):
             stack.extend(reversed(cur))
@@ -124,7 +234,7 @@ def _argv(value: object) -> list[str]:
 
 def _args(pairs: Pairs) -> str:
     """Đối số tách riêng khỏi lệnh (`args`, `arguments`): danh sách hoặc chuỗi."""
-    for value in values(pairs, frozenset({"args", "arguments"})):
+    for value in values(pairs, ARG_KEYS):
         text = value.strip() if isinstance(value, str) else shlex.join(_argv(value))
         if text:
             return f" {text}"
@@ -133,6 +243,7 @@ def _args(pairs: Pairs) -> str:
 
 def commands(pairs: Pairs, keys: frozenset[str]) -> Iterator[str]:
     """Chữ của lệnh trong một object: chuỗi, danh sách đối số, hoặc `commands` là danh sách câu lệnh chạy lần lượt."""
+    rest: str | None = None  # đọc một lần: `args` dài đi với nhiều khoá lệnh
     for key, value in pairs:
         if key not in keys:
             continue
@@ -142,7 +253,8 @@ def commands(pairs: Pairs, keys: frozenset[str]) -> Iterator[str]:
             continue
         text = value if isinstance(value, str) else shlex.join(argv)
         if text.strip():
-            yield text + _args(pairs)
+            rest = _args(pairs) if rest is None else rest
+            yield text + rest
 
 
 def local(path: str) -> list[str]:
@@ -159,48 +271,113 @@ def local(path: str) -> list[str]:
     return [urllib.parse.unquote(rest), path]
 
 
-def paths(pairs: Pairs) -> list[str]:
+def paths(pairs: Pairs) -> Iterator[str]:
     """Các đường có thể là đích ghi: từng khoá đường dẫn, thêm thư mục ghép tên tệp khi tool tách hai phần."""
     names = strings(pairs, NAME_KEYS)
-    found = strings(pairs, PATH_KEYS) + names
-    found += [os.path.join(d, n) for d in strings(pairs, FOLDER_KEYS) for n in names]
-    return [p for f in found for p in local(f) if p]
+    for path in strings(pairs, PATH_KEYS) + names:
+        yield from filter(None, local(path))
+    for folder in strings(pairs, FOLDER_KEYS):
+        for name in names:
+            yield from filter(None, local(os.path.join(folder, name)))
 
 
-def _patch_file(mark: str, rest: str) -> str:
-    """Đường dẫn trên một dòng nêu tệp: bỏ ngày giờ sau tab, nháy, và tiền tố `a/`, `b/` của diff."""
-    if mark == "diff --git ":  # `a/x b/x`: hai nửa cùng tên; đổi tên thì đã có dòng `rename`, `copy`
-        rest = rest.strip()[: len(rest.strip()) // 2]
-    path = rest.split("\t")[0].strip().strip('"')
-    return path if mark.startswith("***") else re.sub(r"^[ab]/", "", path)
+def _escape(hit: re.Match[bytes]) -> bytes:
+    if hit[1] and hit[1] != b"000":  # NUL: chương trình C cắt tên ở đó
+        return bytes([int(hit[1], 8)])
+    if hit[2]:
+        return bytes([ESCAPES[hit[2][0]]])
+    raise BadQuote
 
 
-def patch_files(text: str) -> tuple[list[str], list[str]]:
-    """(tệp được ghi, tệp bị xoá hay chuyển đi) nêu trong thân bản vá."""
-    wrote: list[str] = []
+def unquote(text: str) -> tuple[str, str]:
+    """(đường dẫn, phần sau nó): đường trong nháy ở đầu `text` thì giải mã kiểu C như git (`\\056`, `\\t`, `\\"`), không có
+    nháy thì là cả `text`."""
+    if text[:1] != '"':
+        return text, ""
+    hit = QUOTED_RE.match(text)
+    if not hit:
+        raise BadQuote
+    name = ESCAPE_RE.sub(_escape, hit[1].encode("utf-8", "surrogatepass")).decode("utf-8", "surrogateescape")
+    return name, text[hit.end() :].strip()
+
+
+def _git_names(rest: str) -> list[str]:
+    """Hai đường của `diff --git`: tách ở nháy; không có nháy thì hai nửa cùng tên, hoặc tách ở ` b/`."""
+    if rest[:1] == '"':
+        first, rest = unquote(rest)
+        return [first, unquote(rest)[0]]
+    first, mark, tail = rest.partition(' "')
+    if mark:
+        return [first, unquote(f'"{tail}')[0]]
+    half = len(rest) // 2
+    first, tail = rest[:half], rest[half + 1 :]
+    same = first.partition("/")[2]
+    if first == tail or same and same == tail.partition("/")[2]:
+        return [first, tail]
+    first, mark, tail = rest.partition(" b/" if " b/" in rest else " ")
+    return [first, mark.strip() + tail]
+
+
+def _loose(path: str, spaced: bool) -> tuple[str, ...]:
+    """Các cách hiểu một đường của diff: bỏ `a/`, `b/`; thư mục đầu khác thì có và không có nó (`-p0`, `-p1`). `spaced`: phần
+    trước khoảng trắng đầu tiên cũng có thể là cả tên, phần sau là ngày giờ."""
+    heads = path.split(None, 1)[:1] if spaced else []
+    if "/dev/null" in (path, *heads):
+        return ()
+    found: list[str] = []
+    for name in [path, *heads]:
+        cut = name.lstrip("/").partition("/")[2].lstrip("/")
+        found += [cut] if re.match(r"[abciow]/", name) else [name, cut]
+    return tuple(dict.fromkeys(filter(None, found)))
+
+
+def named(line: str) -> list[tuple[str, ...]]:
+    """Các tệp mà một dòng của bản vá nêu, mỗi tệp gồm mọi cách hiểu đường dẫn của nó."""
+    hit = PATCH_LINE_RE.match(line)
+    if not hit:
+        return []
+    rest = hit["rest"].strip()
+    if hit["git"]:
+        return [_loose(name, False) for name in _git_names(rest)]
+    if hit["exact"]:
+        name = unquote(rest)[0]
+        return [(name,) if name else ()]
+    return [_loose(unquote(rest.split("\t")[0].strip())[0], rest[:1] != '"')]
+
+
+def patch_parts(text: str) -> Iterator[tuple[list[tuple[str, ...]], str]]:
+    """(tệp được nêu, chữ của phần đó) cho từng phần của bản vá: mỗi tệp chỉ mang chữ của phần nêu nó."""
+    lines: list[str] = []
+    found: list[tuple[str, ...]] = []
+    for line in text.split("\n"):
+        if PATCH_START_RE.match(line) and found:
+            yield found, "\n".join(lines)
+            lines, found = [], []
+        lines.append(line)
+        found += [f for piece in line.splitlines() for f in named(piece) if f]
+    yield found, "\n".join(lines)
+
+
+def patch_items(calls: Calls, pairs: Pairs) -> None:
+    """Mọi tệp nêu trong bản vá vừa bị sửa vừa có thể bị xoá; đường tương đối xét cả ở thư mục mà lời gọi nêu."""
+    bases = list(dict.fromkeys(["", *strings(pairs, CWD_KEYS | FOLDER_KEYS)]))
+    # guard đọc đường tương đối của lần sửa từ gốc dự án: thư mục là chính gốc đó thì không xét lần hai. `rm` thì đọc từ `cwd`
+    again = {base for base in bases if base and calls.place(base) == calls.root}
     gone: list[str] = []
-    last = ""  # tệp của dòng ngay trước
-    for hit in filter(None, map(PATCH_LINE_RE.match, text.split("\n"))):
-        mark, path = hit[1], _patch_file(hit[1], hit[2])
-        if mark == "deleted file mode" or path == "/dev/null" and mark == "+++ ":
-            gone.append(last)
-            continue
-        if mark == "*** Move to:":
-            gone.append(last)
-        elif mark in ("*** Delete File:", "rename from "):
-            gone.append(path)
-        if mark not in ("*** Delete File:", "rename from ", "copy from ", "--- "):
-            wrote.append(path)
-        last = path
-    return [p for p in dict.fromkeys(wrote) if p], [p for p in dict.fromkeys(gone) if p]
-
-
-def patched(pairs: Pairs) -> tuple[list[str], list[str]]:
-    """`patch_files` của mọi bản vá trong một object, thêm đường ghép với thư mục mà lời gọi nêu."""
-    bodies = [patch_files(text) for text in strings(pairs, PATCH_KEYS)]
-    bases = ["", *strings(pairs, CWD_KEYS | FOLDER_KEYS)]
-    wrote, gone = ([os.path.join(b, p) for b in bases for body in bodies for p in body[i]] for i in (0, 1))
-    return wrote, gone
+    for text in strings(pairs, PATCH_KEYS):
+        if "/dev/null" in text:  # diff không tên: đích là khoá đường dẫn của lời gọi
+            gone += map(calls.file, paths(pairs))
+        for files, body in patch_parts(text):
+            for names in dict.fromkeys(files):
+                calls.file(names[0])
+                for base, name in itertools.product(bases, names):
+                    path = os.path.join(base, name)
+                    calls.spend(len(path))
+                    gone.append(path)
+                    if base not in again:
+                        calls.edit(path, {"new_string": body})
+    if gone:
+        calls.bash(["rm", *dict.fromkeys(gone)], pairs)
 
 
 def _text(value: object) -> str:
@@ -209,7 +386,7 @@ def _text(value: object) -> str:
 
 def _edit_list(value: object) -> list[dict[str, str]]:
     """`edits: [{oldText, newText}]` (hay một object) của server → `edits` của MultiEdit."""
-    entries = [next(nodes(e)) for e in (value if isinstance(value, list) else [value]) if isinstance(e, dict)]
+    entries = [fold(e) for e in (value if isinstance(value, list) else [value]) if isinstance(e, dict)]
     return [
         {"old_string": "".join(strings(e, OLD_KEYS)), "new_string": "".join(strings(e, PART_KEYS | WHOLE_KEYS))}
         for e in entries
@@ -253,19 +430,20 @@ def _moved(pairs: Pairs) -> list[str]:
     return [p for f in src + dst for p in local(f)] if src and dst else []
 
 
-def file_commands(pairs: Pairs, verbs: set[str]) -> Iterator[str]:
+def move_items(calls: Calls, pairs: Pairs, verbs: set[str]) -> None:
     """Lệnh bash cùng nghĩa của tool chuyển, chép, xoá tệp."""
     if verbs & MOVE_WORDS:
         moved = _moved(pairs)
         if moved:
-            yield shlex.join([*(["cp", "-r"] if "copy" in verbs else ["mv"]), *map(os.path.expanduser, moved)])
+            calls.unit("move", "\0".join(moved))
+            calls.bash([*(["cp", "-r"] if "copy" in verbs else ["mv"]), *moved], pairs)
     if verbs & DELETE_WORDS:
         many = [p for v in values(pairs, MANY_KEYS) if isinstance(v, list) for p in v if isinstance(p, str)]
         folders = [] if strings(pairs, NAME_KEYS) else strings(pairs, FOLDER_KEYS - PATH_KEYS)
-        gone = paths(pairs) + [p for f in folders + many for p in local(f) if p]
+        gone = [calls.file(p) for p in paths(pairs)] + [calls.file(p) for f in folders + many for p in local(f) if p]
         tree = verbs & FOLDER_WORDS or folders or any(k == "recursive" and v is True for k, v in pairs)
         if gone:
-            yield shlex.join(["rm", *(["-r"] if tree else []), *map(os.path.expanduser, gone)])
+            calls.bash(["rm", *(["-r"] if tree else []), *gone], pairs)
 
 
 def readings(name: str, pairs: Pairs, text: str) -> list[tuple[str, str]]:
@@ -292,8 +470,10 @@ def bash_payload(carry: dict[str, Any], pairs: Pairs, text: str, tool: str, fold
 
 def _actions(pairs: Pairs) -> set[str]:
     """Động từ của tool ghép nhiều thao tác: `mode: "delete"`, `command: "rename"`; cả câu lệnh thì không."""
-    inner = [p for v in values(pairs, ACTION_KEYS) if isinstance(v, dict) for p in next(nodes(v))]
+    inner = [p for v in values(pairs, ACTION_KEYS) if isinstance(v, dict) for p in fold(v)]
     said = [s for s in strings(pairs + inner, ACTION_KEYS) if re.fullmatch(r"[\w+-]+", s)]
+    if sum(map(len, said)) > MAX_NAME:
+        raise TooMuch
     return {{"a": "append", "w": "write"}.get(w, w) for s in said for w in words(s)}
 
 
@@ -302,46 +482,74 @@ def _on_forge(server: str, own: str, pairs: Pairs) -> bool:
     return own in REMOTE_TOOLS and ("git" in server.lower() or {"owner", "repo"} <= {k for k, _ in pairs})
 
 
-def file_items(carry: dict[str, Any], pairs: Pairs, verbs: set[str], plain: bool) -> list[Item]:
+def file_items(calls: Calls, pairs: Pairs, verbs: set[str], plain: bool) -> None:
     """Payload cho phần ghi, chuyển, xoá tệp của một object trong tham số."""
-    wrote, gone = patched(pairs)
-    texts = [*file_commands(pairs, verbs), *([shlex.join(["rm", *gone])] if gone else [])]
-    bodies = new_text(pairs, verbs, plain)
-    found = [*paths(pairs), *wrote] if bodies else []
-    calls: list[Item] = [("bash", bash_payload(carry, pairs, text, "Bash", False)) for text in texts]
-    calls += [
-        ("edit", {**carry, "tool_name": "Edit", "tool_input": {"file_path": p, **b}}) for p in found for b in bodies
-    ]
-    return calls
+    move_items(calls, pairs, verbs)
+    bodies = new_text(pairs, verbs, plain) if next(paths(pairs), "") else []
+    for path in paths(pairs) if bodies else ():
+        calls.file(path)
+        for body in bodies:
+            calls.edit(path, body)
+    patch_items(calls, pairs)
 
 
-def translate(payload: dict[str, Any]) -> list[Item]:
-    """Các payload Bash/Edit tương đương của một lời gọi MCP, bỏ bản trùng; không chạy lệnh hay ghi tệp → rỗng."""
+def _near(outer: dict[str, Any]) -> tuple[Pairs, int]:
+    """(`shell`, thư mục chạy, độ dài của chúng) của lời gọi bao ngoài, kể cả trong object con (`options: {shell, cwd}`);
+    không lấy từ danh sách, vì ở đó là câu lệnh khác."""
+    inner = [p for v in outer.values() if isinstance(v, dict) for p in fold(v)]
+    near = [(k, v) for k, v in fold(outer) + inner if k in CWD_KEYS | SHELL_KEYS and isinstance(v, str)]
+    if len(near) > MAX_KEYS:
+        raise TooMuch
+    return near, sum(len(v) for _, v in near)
+
+
+def _reads_only(verbs: set[str], first: str) -> bool:
+    return first in READ_WORDS | REVIEW_WORDS and not ACT_WORDS & verbs
+
+
+def _collect(calls: Calls, tool: str, args: object) -> None:
+    """Đọc từng object của `args`, thêm payload vào `calls`."""
+    server, _, own = tool[len("mcp__") :].rpartition("__")
+    verbs = words(own)
+    first = "".join(verbs[:1])
+    if first in READ_WORDS and _reads_only(set(verbs), first):
+        return
+    weigh([tool, args])
+    outer = next(nodes(args), {})
+    top_pairs, (near, size) = fold(outer), _near(outer)
+    keys = COMMAND_KEYS | (SCRIPT_KEYS if SHELL_WORDS & set(words(f"{server} {own}")) else frozenset())
+    plain = {k for k, v in top_pairs if v is not None and v is not False and not isinstance(v, list)} <= PLAIN_KEYS
+    forge, top = _on_forge(server, own, top_pairs), set(verbs) | _actions(top_pairs)
+    for pairs in map(fold, nodes(args)):
+        calls.spend(0)
+        for text in commands(pairs, keys):
+            calls.unit("command", text)
+            calls.spend(size)
+            place = pairs + near  # khoá của chính nó trước
+            for shell, said in readings(server + own, place, text):
+                calls.add("bash", bash_payload(calls.carry, place, said, shell, True))
+        said_verbs = top | _actions(pairs)
+        if not forge and not _reads_only(said_verbs, first):
+            file_items(calls, pairs, said_verbs, plain)
+
+
+def translate(payload: dict[str, Any], due: float = math.inf, root: str = "") -> list[Item]:
+    """Các payload Bash/Edit tương đương của một lời gọi MCP, bỏ bản trùng; không chạy lệnh hay ghi tệp → rỗng. Phải chặn mà
+    không xét được từng cái → một mục `many` (vượt trần, hết giờ) hoặc `quote` (đường trong nháy không đọc được). `root`:
+    gốc dự án khi nơi gọi biết chắc."""
     tool = payload.get("tool_name")
     if not isinstance(tool, str) or not tool.startswith("mcp__"):
         return []
-    server, _, own = tool[len("mcp__") :].rpartition("__")
-    verbs = words(own)
-    if verbs[:1] and verbs[0] in READ_WORDS and not ACT_WORDS & set(verbs):
-        return []
-    carry = {k: payload[k] for k in CARRY if k in payload}
-    keys = COMMAND_KEYS | (SCRIPT_KEYS if SHELL_WORDS & set(words(f"{server} {own}")) else frozenset())
-    objects = list(nodes(payload.get("tool_input")))
-    outer = objects[0] if objects else []
-    # `options: {shell, cwd}`: khoá của lời gọi bao ngoài, kể cả trong object con; không lấy từ danh sách (câu lệnh khác)
-    near = outer + [p for _, v in outer if isinstance(v, dict) for p in next(nodes(v))]
-    near = [(k, v) for k, v in near if k in CWD_KEYS | {"shell"}]
-    plain = {k for k, v in outer if v is not None and v is not False and not isinstance(v, list)} <= PLAIN_KEYS
-    forge, top = _on_forge(server, own, outer), set(verbs) | _actions(outer)
-    out: list[Item] = []
-    for pairs in objects:
-        for text in commands(pairs, keys):
-            place = pairs + near  # khoá của chính nó trước
-            read = readings(server + own, place, text)
-            out += [("bash", bash_payload(carry, place, said, shell, True)) for shell, said in read]
-        if not forge:
-            out += file_items(carry, pairs, top | _actions(pairs), plain)
-    return list({json.dumps(item): item for item in out}.values())
+    calls = Calls({k: payload[k] for k in CARRY if k in payload}, root, due)
+    try:
+        if len(tool) > MAX_NAME:
+            raise TooMuch
+        _collect(calls, tool, payload.get("tool_input"))
+    except TooMuch:
+        return [("many", {})]
+    except BadQuote:
+        return [("quote", {})]
+    return list(calls.items.values())
 
 
 def main() -> int:
@@ -354,9 +562,8 @@ def main() -> int:
         if b'"tool' in raw:  # lời gọi tool mà đọc không được: để hook chặn (ADR-0185)
             raise
         payload = None
-    items = translate(payload) if isinstance(payload, dict) else []
-    if len(items) > MAX_ITEMS:
-        items = [("many", {})]
+    root = os.environ.get("CLAUDE_PROJECT_DIR") or ""
+    items = translate(payload, root=root) if isinstance(payload, dict) else []
     fields = [part for kind, item in items for part in (kind, json.dumps(item))]
     sys.stdout.write("".join(f"{part}\0" for part in [*fields, "end", str(len(items))]))
     return 0

@@ -37,7 +37,8 @@ while IFS= read -r -d '' kind && IFS= read -r -d '' item; do
     ;;
   bash) guard="$(dirname "$0")/pre-bash-guard.sh" ;;
   edit) guard="$(dirname "$0")/pre-edit-guard.sh" ;;
-  *) fence_closed "Khung cần xác nhận: lời gọi MCP đụng quá nhiều tệp hoặc lệnh để xét từng cái — chia nhỏ rồi gọi lại" ;;
+  quote) fence_closed "Khung cần xác nhận: bản vá có đường dẫn trong nháy không giải mã được — dùng tool Edit, hoặc viết lại tên tệp" ;;
+  *) fence_closed "Khung cần xác nhận: lời gọi MCP quá lớn hoặc đụng quá nhiều tệp hay lệnh để xét từng cái — chia nhỏ rồi gọi lại" ;;
   esac
   out="$(XT_GUARD_POLICY="$XT_POLICY_GIVEN" XT_GUARD_PHASE="$XT_PHASE_GIVEN" bash "$guard" <<<"$item")" || exit "$?" # exit 2 = cổng commit đỏ, lý do đã ở stderr
   case "$out" in

@@ -41,11 +41,14 @@ PowerShell. Dự án chỉ cần thêm một luật `PowerShell(...)` là tool c
    | `script` và tên tool có từ chỉ shell | Lệnh Bash; `script` của tool trình duyệt là JavaScript nên không xét |
    | `directory`, `dir`, `folder`, `path` đi cùng lệnh mà không có `cwd` | Thư mục chạy lệnh |
    | Đường dẫn kèm nội dung mới (`content`, `text`, `new_string`, `repl`, `edits`, `patch`…) | Sửa tệp. `content` là cả tệp khi tên hay `mode` nói ghi đè; là một phần khi tên có `append`, `insert`, `replace`, `lines` hoặc có khoá `line`, `append`, `offset`…; tên hoặc khoá có chữ khung không nhận ra (`write_to_end`, `flag`, `options`) thì xét cả hai |
-   | `patch`, `diff` | Sửa, xoá hay chuyển các tệp nêu trong thân bản vá, kể cả khi lời gọi không có đường dẫn |
+   | `patch`, `diff` | Mọi đường dẫn ở dòng nêu tệp (`---`, `+++`, `***`, `diff --git`, `rename`, `copy`, `Index:`) vừa bị sửa vừa có thể bị xoá, không đọc xem bản vá tạo, sửa hay xoá. Đường trong nháy giải mã kiểu C như git; giải mã không được thì chặn |
    | Tên, hoặc `mode`, `action`, `operation`, `command`, có `move`, `rename`, `copy`, `delete`, `remove` kèm đường dẫn | `mv`, `cp`, `rm` |
 
-4. Hook không trả `allow` cho tool MCP. Không đọc được tham số, hoặc một lời gọi đụng hơn 40 tệp hay lệnh, thì chặn (`strict` thì
-   hỏi). Lời gọi có nhiều mục thì mục bị cấm và cổng commit thắng mục chỉ cần hỏi. Thiếu `_lib.sh` cũng chặn. Thiếu `python3` thì theo đúng hành vi hiện có của hook Bash.
+4. Hook không trả `allow` cho tool MCP. Không đọc được tham số, hoặc lời gọi vượt trần, thì chặn (`strict` thì hỏi). Trần: 40
+   tệp hay lệnh khác nhau, đếm sau khi chuẩn hoá đường dẫn; 100 payload phải xét (một tệp có thể có vài cách hiểu); 500.000 ký
+   tự tham số, mỗi giá trị tính thêm 16; tổng chữ sinh ra gấp 16 lần số đó. Vượt là dừng ngay lúc đang đọc, nên chi phí tuyến
+   tính theo cỡ lời gọi. Tool mở đầu bằng `review`, `analyze`, `summarize`, `check`… nhận diff để đọc nên không xét như ghi, trừ
+   khi tên hay `mode` còn có động từ ghi, xoá; lệnh đi kèm vẫn xét. Lời gọi có nhiều mục thì mục bị cấm và cổng commit thắng mục chỉ cần hỏi. Thiếu `_lib.sh` cũng chặn. Thiếu `python3` thì theo đúng hành vi hiện có của hook Bash.
 5. **`claude_min_version` có một nhà:** `xt.yaml` của khung, nơi đã ghi con số và lý do. `install.py` đọc ở đó để điền cho dự án
    khi khoá vắng hoặc rỗng. Giá trị dự án đã đặt giữ nguyên; thấp hơn mức hook cần thì chỉ báo.
    `install.py` ghi con số vào `.xtemplates/manifest.json` để `doctor` ở dự án so được.
@@ -90,12 +93,21 @@ PowerShell. Dự án chỉ cần thêm một luật `PowerShell(...)` là tool c
 - `git commit` qua MCP không khai shell mà có dấu hiệu PowerShell thì cổng commit chạy hai lần.
 - Bản mẫu cho host khác không đổi. Đính chính 2026-12-24 (HOOK-4, trước khi phát hành): quyết định 8 làm `delete_file` được
   cho qua ở các host đó, vì ở đó không có hook nào gọi `mcp_local.py`. `xt_adapter.py` nay tự đọc lời gọi MCP bằng
-  `mcp_local.py` của dự án rồi xét từng payload như Bash và Edit; không đọc được thì chặn.
+  `mcp_local.py` của dự án rồi xét từng payload như Bash và Edit; không đọc được thì chặn. Luật cho chính tên tool MCP
+  trả lời trước, và cả hai phần dùng chung hạn giờ của host, vì host khác có thể cho chạy khi hook trả lời muộn.
+- Đo 2026-12-24 trên máy dev: lời gọi sát trần 500.000 ký tự thì `mcp_local.py` đọc xong trong 1,2 giây ở dạng xấu nhất trong 54
+  dạng dựng để phình to. Qua adapter grok (hạn 10 giây): `merge_pull_request` kèm bản vá 8.000 dòng nêu tệp bị chặn sau 1,1 đến 2,3
+  giây tuỳ tải máy, bản vá 1.500 tệp 3 MB sau 1,1 đến 2,2 giây, bản vá 40 tệp 89 KB được cho qua sau 1,5 đến 2,2 giây. Hook của Claude Code xét bản vá 40 tệp mất 28
+  đến 45 giây khi guard chưa ghim bytecode, vì mỗi payload nạp guard một lần.
+- Bản vá sửa tệp mà guard cấm xoá (`.claude/settings.json`…) bị chặn dù chỉ sửa. Dùng tool Edit cho các tệp đó.
+- Bản vá bỏ hơn 40 dòng khác nhau bắt đầu bằng `-- ` (chú thích SQL, Lua) trông như dòng `--- <tệp>` nên có thể chạm trần: chia nhỏ.
 
 **Giới hạn:** đây là nhận dạng theo hình dạng, không phải ranh giới cách ly. Vẫn lọt: tool đặt khoá lạ (`payload`, `q`), gửi phím vào
 phiên shell đang mở (`input`), chạy mã không phải shell (`code`, `function`), sửa mã theo ký hiệu (`body`), và lệnh PowerShell không có dấu
 hiệu nào khi server lấy PowerShell làm shell mặc định mà không nêu. Tool ghi một phần tệp có tên hay khoá lạ được xét
-theo cả hai cách (cả tệp và một phần), nhưng không biết vị trí ghi. Lớp đỡ là sandbox hệ điều
+theo cả hai cách (cả tệp và một phần), nhưng không biết vị trí ghi. Bản vá còn lọt khi nằm ở khoá `input`, `patchText`, là danh
+sách, bị mã hoá, dùng định dạng nêu tệp bằng dòng khác các dòng ở quyết định 3 (`ed`, khối `<<<<<<< SEARCH`), được áp bằng `-p2` trở
+lên, hoặc gửi cho tool mà tên mở đầu bằng từ chỉ đọc nhưng thật ra ghi. Lớp đỡ là sandbox hệ điều
 hành (`LOOP-HARNESS-022`).
 
 **Kiểm:** `python3 -m unittest tests.test_hook_matchers`. Một test so bộ lọc của shell với các khoá mà `mcp_local.py` hiểu.

@@ -289,6 +289,9 @@ class McpGuardTest(HookCase):
             ("mcp__fs__apply_patch", {"patch": f"*** Begin Patch\n*** Delete File: {guard}\n*** End Patch"}),
             ("mcp__fs__apply_patch", {"patch": "*** Begin Patch\n*** Update File: .env\n+x\n*** End Patch"}),
             ("mcp__fs__apply_diff", {"diff": "--- a/.env\n+++ b/.env\n@@ -1 +1 @@\n-a\n+b\n"}),
+            ("mcp__fs__apply_diff", {"diff": '--- "a/\\056env"\n+++ "b/\\056env"\n@@ -1 +1 @@\n-a\n+b\n'}),
+            ("mcp__fs__apply_diff", {"diff": '--- "a/\\x2eenv"\n'}),
+            ("mcp__fs__apply_diff", {"diff": f"--- a/{guard}\t2026-12-24\n+++ b/{guard}\t1970-01-01 07:00:00 +0700\n"}),
         ):
             with self.subTest(tool=tool, args=args):
                 self.assert_denied(tool, args)
@@ -298,6 +301,8 @@ class McpGuardTest(HookCase):
             ("mcp__fs__find_and_delete_files", {"path": "src/a.py"}),
             ("mcp__fs__apply_patch", {"patch": "*** Begin Patch\n*** Delete File: src/a.py\n*** End Patch"}),
             ("mcp__fs__apply_diff", {"diff": "--- a/src/a.py\n+++ b/src/a.py\n@@ -1 +1 @@\n-a\n+b\n"}),
+            ("mcp__fs__apply_diff", {"diff": "--- a/src/a.py\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n"}),
+            ("mcp__review__review_diff", {"diff": "--- a/.env\n+++ b/.env\n@@ -1 +1 @@\n-a\n+b\n"}),
         ):
             with self.subTest(tool=tool, args=args):
                 self.assert_passed(tool, args)
@@ -802,24 +807,67 @@ class McpShapeTest(unittest.TestCase):
         self.assertEqual(self.items("mcp__fs__move_file", {"source": "a"}), [])
 
     def test_paths_in_a_patch_body(self) -> None:
-        for body, wrote, gone in (
-            ("*** Begin Patch\n*** Add File: a b\n+x\n*** Update File: c\r\n+y\n*** End Patch", ["a b", "c"], []),
-            ("  *** Delete File: a/c\n", [], ["a/c"]),
-            ("*** Update File: c\n*** Move to: d\n", ["c", "d"], ["c"]),
-            ("--- a/x\t2026\n+++ b/x\t2026\n@@ -1 +1 @@\n-p\n+q\n", ["x"], []),
-            ("--- /dev/null\n+++ b/x\n", ["x"], []),
-            ("--- a/x\n+++ /dev/null\n", [], ["x"]),
-            ("diff --git a/x y b/x y\ndeleted file mode 100644\n", ["x y"], ["x y"]),
-            ('diff --git "a/x" "b/x"\nGIT binary patch\n', ["x"], []),
-            ("rename from x\nrename to yz\n", ["yz"], ["x"]),
-            ("copy from x\ncopy to yz\n", ["yz"], []),
-            ("*** Delete File:  \n+++ \nkhông có gì", [], []),
+        """Mọi đường dẫn ở dòng nêu tệp vừa bị ghi vừa có thể bị xoá, dù bản vá nói gì (HOOK-5)."""
+        for body, want in (
+            ("*** Begin Patch\n*** Add File: a b\n+x\n*** Update File: c\r\n+y\n*** End Patch", ["a b", "c"]),
+            ("  *** Delete File: a/c\n", ["a/c"]),
+            ("*** Update File: c\n*** Move to: d\n", ["c", "d"]),
+            ("--- a/x\t2026\n+++ b/x\t2026\n@@ -1 +1 @@\n-p\n+q\n", ["x"]),
+            ("--- /dev/null\n+++ b/x\n", ["x"]),
+            ("--- a/x\n+++ /dev/null\n", ["x"]),
+            ("--- a/x\t2026-12-24\n+++ b/x\t1970-01-01 07:00:00.000000000 +0700\n", ["x"]),  # `diff -N`: tệp bị xoá
+            ("--- a/x 2026-12-24\n", ["x 2026-12-24", "x"]),  # GNU patch bỏ ngày giờ cách bằng khoảng trắng
+            ("--- d/x\n", ["d/x", "x"]),  # `git apply` bỏ thư mục đầu, dù không phải `a/`
+            ("*** a/x\t2026\n--- b/y\t2026\n*** 1,2 ****\n--- 1 ----\n", ["x", "y"]),  # context diff
+            ("Index: x\n", ["x"]),
+            ("diff --git a/x y b/x y\ndeleted file mode 100644\n", ["x y"]),
+            ("diff --git x x\n", ["x"]),
+            ("diff --git a/x b/yz\n", ["x", "yz"]),
+            ("diff --git x yz\n", ["x", "yz"]),
+            ('diff --git "a/x" "b/x"\nGIT binary patch\n', ["x"]),
+            ('diff --git a/x "b/\\056y"\n', ["x", ".y"]),
+            ('diff --git "a/\\303\\240" b/yz\n', ["à", "yz"]),
+            ('--- "a/\\056env"\t2026\n+++ "b/q\\"\\\\"\n', [".env", 'q"\\']),
+            ("rename from x\nrename to yz\n", ["x", "yz"]),
+            ("rename old x\ncopy from yz\n", ["x", "yz"]),
+            ("*** Delete File:  \n+++ \n*** Begin Patch\n*** End of File\nkhông có gì", []),
+            ("abc\r--- a/x\n", ["x"]),
+            ("*** Update File: -rf\n", ["-rf"]),
         ):
             for tool, key in (("apply_patch", "patch"), ("apply_diff", "diff")):
                 with self.subTest(body=body, tool=tool):
-                    want = [("Bash", shlex.join(["rm", *gone]))] if gone else []
-                    self.assertEqual(self.commands(f"mcp__fs__{tool}", {key: body}), want)
-                    self.assertEqual([e["file_path"] for e in self.edits(f"mcp__fs__{tool}", {key: body})], wrote)
+                    gone = [p if p[0] != "-" else f"./{p}" for p in want]  # không để tên tệp thành cờ của `rm`
+                    rm = [("Bash", shlex.join(["rm", *gone]))] if want else []
+                    self.assertEqual(self.commands(f"mcp__fs__{tool}", {key: body}), rm)
+                    self.assertEqual([e["file_path"] for e in self.edits(f"mcp__fs__{tool}", {key: body})], want)
+
+    def test_unreadable_quoted_path_stops(self) -> None:
+        for body in (
+            '--- "a/x',
+            '--- "a/\\x2eenv"',
+            '--- "a/.env\\000x"',
+            '--- "a/\\',
+            'diff --git "a/x b/x',
+            'diff --git a/x "b/x',
+        ):
+            with self.subTest(body=body):
+                self.assertEqual(self.items("mcp__fs__apply_patch", {"patch": body}), [("quote", {})])
+
+    def test_patch_text_goes_only_to_its_own_files(self) -> None:
+        """Thân bản vá chia theo tệp, không chép cả bản vá cho từng tệp; không chia chắc được thì để chung."""
+        for heads in (
+            ("diff --git a/x b/x\n+1\n", "diff --git a/y b/y\n+2\n"),
+            ("*** Update File: x\n+1\n", "*** Update File: y\n+2\n"),
+            ("Index: x\n+1\n", "Index: y\n+2\n"),
+        ):
+            with self.subTest(heads=heads):
+                got = {e["file_path"]: e["new_string"] for e in self.edits("mcp__fs__a", {"patch": "".join(heads)})}
+                self.assertEqual(
+                    {k: v.strip("\n") for k, v in got.items()}, {"x": heads[0].strip(), "y": heads[1].strip()}
+                )
+        # dòng `+++ y` trong một hunk là chữ của tệp x: phần sau nó vẫn được xét cho x
+        got = self.edits("mcp__fs__a", {"patch": "+++ b/x\n@@ -1 +1,3 @@\n+++ b/y\n+z\n"})
+        self.assertEqual([(e["file_path"], "+z" in e["new_string"]) for e in got], [("x", True), ("y", True)])
 
     def test_patch_paths_follow_the_named_folder(self) -> None:
         patch = "*** Update File: c\n"
@@ -830,6 +878,78 @@ class McpShapeTest(unittest.TestCase):
         ):
             with self.subTest(args=args):
                 self.assertEqual([e["file_path"] for e in self.edits("mcp__fs__apply_patch", args)], want)
+        call = {"tool_name": "mcp__fs__apply_patch", "tool_input": {"cwd": "/q/", "patch": patch}, "cwd": "/p"}
+        for root, want in (("/q", 1), ("/p", 2), ("", 2)):  # gốc dự án biết chắc thì không xét một tệp hai lần
+            with self.subTest(root=root):
+                got = self.m.translate(call, root=root)
+                self.assertEqual(sum(kind == "edit" for kind, _ in got), want)
+                self.assertEqual([i["tool_input"]["command"] for k, i in got if k == "bash"], ["rm c /q/c"])
+        # diff không tên, đích là khoá `path`: bản vá có thể xoá chính tệp đó
+        args = {"path": "d", "diff": "--- a\n+++ /dev/null\n"}
+        self.assertEqual(self.commands("mcp__fs__apply_diff", args), [("Bash", "rm d a d/a")])
+
+    def test_limit_counts_different_files(self) -> None:
+        def patch(n: int, folder: str = "src") -> str:
+            return "".join(
+                f"diff --git a/{folder}/{i} b/{folder}/{i}\n--- a/{folder}/{i}\n+++ b/{folder}/{i}\n" for i in range(n)
+            )
+
+        many = [("many", {})]
+        for args in (
+            {"patch": patch(40)},
+            {"cwd": "/p", "patch": patch(40)},  # đường gốc và đường ghép `cwd` là một tệp
+            {
+                "files": [{"path": p, "content": "x"} for i in range(40) for p in (f"s/{i}", f"./s//{i}", f"/p/s/{i}")][
+                    :90
+                ]
+            },
+            {"files": [{"path": f"s/{i}", "content": "x", "flag": "a"} for i in range(40)]},  # hai cách đọc một tệp
+            {"paths": [f"s/{i}" for i in range(40)]},
+        ):
+            with self.subTest(args=str(args)[:80]):
+                tool = "delete_files" if "paths" in args else "write_files"
+                self.assertNotIn(self.items(f"mcp__fs__{tool}", args), ([], many))
+        for args in (
+            {"patch": patch(41)},
+            {"paths": [f"s/{i}" for i in range(41)]},
+            {"files": [{"path": f"s/{i}", "content": "x"} for i in range(41)]},
+            {"calls": [{"command": f"echo {i}"} for i in range(41)]},
+            {
+                "patch": patch(40, "a b"),
+                **{k: k for k in ("cwd", "dir", "folder", "directory")},
+            },  # số lần xét cũng có trần
+        ):
+            with self.subTest(args=str(args)[:80]):
+                self.assertEqual(self.items("mcp__fs__delete_or_write", args), many)
+
+    def test_oversized_calls_stop_early(self) -> None:
+        """Mỗi cách phình to dừng ở trần: chữ sinh ra không quá `MAX_OUT`, dù một phần vào nhân với phần khác."""
+        big = "x" * 300_000
+        nest: dict[str, Any] = {"path": "a", "content": big}
+        for _ in range(100):
+            nest = {"path": "a", "content": nest}
+        many = [("many", {})]
+        for name, tool, args in (
+            ("quá lớn", "write", {"path": "a", "content": "x" * (self.m.MAX_IN + 1)}),
+            ("quá nhiều nút", "write", {"rows": [0] * self.m.MAX_IN}),
+            ("tên tool dài", "run" * 100, {"command": "ls"}),
+            ("nhiều kiểu viết của khoá", "run", {"_" * i + "command": "ls" for i in range(100)}),
+            ("nhiều thư mục", "run", {"command": "ls", **{f"o{i}": {"cwd": "q"} for i in range(100)}}),
+            ("nhiều kiểu viết kèm args dài", "run", {"args": big, **{"_" * i + "command": "ls" for i in range(20)}}),
+            ("shell dài", "run", {"shell": big, "items": [{"command": "ls"}] * 100}),
+            ("động từ dài", "edit", {"mode": "a-" * 200, "path": "a"}),
+            ("nội dung lồng", "write", nest),
+            (
+                "đường dẫn dài ghép tên",
+                "write",
+                {"dir": big, **{"_" * i + "filename": "f" for i in range(20)}, "text": "x"},
+            ),
+        ):
+            with self.subTest(name=name):
+                self.assertEqual(self.items(f"mcp__fs__{tool}", args), many)
+        late = {"tool_name": "mcp__x__run", "tool_input": {"command": "ls"}}
+        self.assertEqual(self.m.translate(late, 0.0), many)  # quá hạn giờ của host
+        self.assertEqual(len(self.items("mcp__fs__write", {"path": "a", "content": "đ" * 300_000})), 1)
 
     def test_large_calls_stay_linear(self) -> None:
         """HOOK-2, HOOK-4: `xt_adapter.py` đọc tham số trong hạn hook của host nên không được tăng theo bình phương."""
@@ -840,10 +960,42 @@ class McpShapeTest(unittest.TestCase):
         def many_commands(size: int) -> None:
             self.items("mcp__shell__run", {"cwd": "/q", "items": [{"command": f"echo {i}"} for i in range(size)]})
 
+        def same_command(size: int) -> None:
+            self.items("mcp__shell__run", {"cwd": "/q", "items": [{"command": "echo"} for _ in range(size)]})
+
         def many_keys(size: int) -> None:
             self.items("mcp__fs__write", {f"k{i}": {"path": f"p{i}", "content": "x"} for i in range(size)})
 
-        for work, size in ((blank_lines, 8_000), (many_commands, 2_000), (many_keys, 1_500)):
+        def many_spellings(size: int) -> None:
+            keys = ("".join(c.upper() if n >> b & 1 else c for b, c in enumerate("shellcommand")) for n in range(size))
+            self.items("mcp__github__merge_pull_request", {**dict.fromkeys(keys, "a"), "args": "b" * size * 40})
+
+        works = ((blank_lines, 8_000), (many_commands, 2_000), (same_command, 2_000), (many_keys, 1_500))
+        for work, size in (*works, (many_spellings, 1_000)):
+            with self.subTest(work=work.__name__):
+                assert_not_quadratic(self, work, size)
+
+    def test_large_patches_stay_linear(self) -> None:
+        folders = ("cwd", "workdir", "working_dir", "working_directory", "directory", "dir", "folder", "path")
+
+        def many_folders(size: int) -> None:
+            patch = "\n".join(f"+++ {i}" for i in range(size))
+            self.items("mcp__github__merge_pull_request", {"patch": patch, **dict.fromkeys(folders, "d")})
+
+        def many_diffs(size: int) -> None:
+            patch = "".join(f"diff --git a/{i} b/{i}\n--- a/{i}\n+++ b/{i}\n@@ -1 +1 @@\n-a\n+b\n" for i in range(size))
+            self.items("mcp__fs__apply_patch", {"patch": patch})
+
+        def quotes(size: int) -> None:
+            for text in ('"', '\\"', '"" ', '" "', "\\1"):
+                self.items("mcp__fs__apply_patch", {"patch": 'diff --git "' + text * size})
+                self.items("mcp__fs__apply_patch", {"patch": '--- "' + text * size + '"'})
+
+        def spaces(size: int) -> None:
+            for text in (" ", "\t", "\r", "\x0b", " b/", "--- ", "\n "):
+                self.items("mcp__fs__apply_patch", {"patch": f"--- a{text * size}\ndiff --git {text * size}x"})
+
+        for work, size in ((many_folders, 8_000), (many_diffs, 2_000), (quotes, 20_000), (spaces, 20_000)):
             with self.subTest(work=work.__name__):
                 assert_not_quadratic(self, work, size)
 
@@ -879,6 +1031,30 @@ class McpShapeTest(unittest.TestCase):
             self.commands("mcp__filesystem__delete_file", {"path": "a", "branch": "x"}), [("Bash", "rm a")]
         )
         self.assertEqual(self.items("Bash", {"command": "ls"}), [])
+
+    def test_review_tools_do_not_write(self) -> None:
+        """Tool xem xét nhận diff hay nội dung để đọc: không phải ghi. Lệnh kèm theo thì vẫn xét, động từ ghi vẫn thắng."""
+        diff = {"diff": "--- a/.env\n+++ /dev/null\n", "path": ".env", "content": "x"}
+        for tool in (
+            "review_diff",
+            "analyze_patch",
+            "analyseDiff",
+            "summarize_changes",
+            "check_file",
+            "validate_patch",
+        ):
+            with self.subTest(tool=tool):
+                self.assertEqual(self.items(f"mcp__review__{tool}", diff), [])
+                self.assertEqual(self.commands(f"mcp__review__{tool}", {**diff, "command": "ls"}), [("Bash", "ls")])
+        for tool, args in (
+            ("review_and_apply_patch", {}),
+            ("check_and_fix", {}),
+            ("analyze_file", {"mode": "write"}),
+            ("check_file", {"items": [{"action": "delete", "path": "a"}]}),
+            ("patch_review", {}),
+        ):
+            with self.subTest(tool=tool):
+                self.assertTrue(self.items(f"mcp__review__{tool}", {**diff, **args}))
 
     def main(self, raw: bytes) -> list[str]:
         out = io.StringIO()

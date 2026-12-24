@@ -11,6 +11,7 @@ khôi phục hàng rào (`BLIND_OK`, ADR-0185). `XT_GUARD_POLICY` có giá trị
 
 from __future__ import annotations
 
+import functools
 import io
 import json
 import os
@@ -53,6 +54,11 @@ PATH_KEYS = ("file_path", "filePath", "path", "target_file", "file", "filename",
 PATH_LIST_KEYS = ("paths", "files", "file_paths")
 PATCH_KEYS = ("command", "patchText", "input", "patch")
 UNPARSED = "UNPARSED"
+# Mục duy nhất `mcp_local.py` trả về khi phải chặn mà không xét được từng tệp, từng lệnh → lời báo.
+LOCAL_STOPS = {
+    "many": "lời gọi MCP quá lớn hoặc đụng quá nhiều tệp hay lệnh để xét từng cái — chia nhỏ rồi gọi lại",
+    "quote": "bản vá có đường dẫn trong nháy không giải mã được — dùng tool sửa tệp, hoặc viết lại tên tệp",
+}
 LATE_WHY = "adapter: hết hạn giờ của hook ở host này trước khi guard xét xong — chia lệnh nhỏ hơn rồi chạy lại"
 HOME_REF = re.compile(r"\$(?:HOME|\{HOME\})(?=/|$)")  # như `HOME_REF_RE` của guard
 # OpenCode 2.x (`environment/path.ts`, tag v2.4.3): `local:` chỉ là tiền tố môi trường khi phần sau có gốc (`/`, `~`).
@@ -157,25 +163,27 @@ def load_guard(root: str) -> Optional[types.ModuleType]:
     return m
 
 
-def local_cores(host: str, core: Core, root: str, visited: List[str]) -> List[Core]:
-    """Payload Bash/Edit tương đương của một lời gọi MCP chạy lệnh hay ghi, xoá tệp cục bộ, do `mcp_local.py` của dự án đọc
-    như hook của Claude Code (ADR-0184). Không đọc được thì chặn. Hook của bản khung chưa có tệp đó → rỗng."""
+def local_cores(host: str, cores: List[Core], root: str, visited: List[str], due: float) -> List[Core]:
+    """Payload Bash/Edit tương đương của lời gọi MCP trong `cores` (nhiều nhất một) chạy lệnh hay ghi, xoá tệp cục bộ, do `mcp_local.py` của dự án đọc
+    như hook của Claude Code (ADR-0184), dừng ở `due`. Không đọc được thì chặn. Hook của bản khung chưa có tệp đó → rỗng."""
     reader = Path(root) / ".claude" / "hooks" / "mcp_local.py"
+    if not cores or cores[0]["tool"] != "mcp":
+        return []
+    core = cores[0]
     if not reader.is_file() and not reader.with_name("pre-mcp-local-guard.sh").is_file():
         return []
     space: Dict[str, Any] = {"__name__": "mcp_local"}
     try:
         exec(compile(reader.read_bytes(), str(reader), "exec", dont_inherit=True), space)
-        items = space["translate"]({"tool_name": core["tool_name"], "tool_input": core["input"], "cwd": core["cwd"]})
-        many = len(items) > space["MAX_ITEMS"]
+        items = space["translate"](
+            {"tool_name": core["tool_name"], "tool_input": core["input"], "cwd": core["cwd"]}, due
+        )
     except (Exception, SystemExit) as exc:
         why = f"adapter: không đọc được tham số của tool MCP ({type(exc).__name__}) — .claude/hooks/mcp_local.py vắng hoặc hỏng "
         return [{"tool": UNPARSED, "reason": why + "thì khôi phục bằng git checkout -- .claude/hooks/mcp_local.py"}]
-    if many:
-        why = "adapter: lời gọi MCP đụng quá nhiều tệp hoặc lệnh để xét từng cái — chia nhỏ rồi gọi lại"
-        return [{"tool": UNPARSED, "reason": why}]
-    calls = [call for _, call in items]
-    return [c for x in calls for c in to_core(host, x["tool_name"], x["tool_input"], x["cwd"], root, visited)]
+    if items and items[0][0] in LOCAL_STOPS:
+        return [{"tool": UNPARSED, "reason": "adapter: " + LOCAL_STOPS[items[0][0]]}]
+    return [c for _, x in items for c in to_core(host, x["tool_name"], x["tool_input"], x["cwd"], root, visited)]
 
 
 def _guard_removed(root: str) -> bool:
@@ -392,6 +400,20 @@ def decide(
         return True, "BUDGET", LATE_WHY
 
 
+def decide_all(
+    guard: types.ModuleType,
+    cores: List[Core],
+    local: Callable[[], List[Core]],
+    due: float,
+    session: str,
+    journal: List[Entry],
+) -> Tuple[bool, str, str]:
+    """Luật cho chính lời gọi trả lời trước, rồi mới đọc phần tệp và lệnh cục bộ của tool MCP (`local`): lời gọi dựng cho
+    nặng không làm trễ lời chặn vốn có. Cả hai dùng chung `due`."""
+    first = decide(guard, cores, due, session, journal)
+    return first if first[0] else decide(guard, local(), due, session, journal)
+
+
 def _no_verify_why(out: Dict[str, Any]) -> str:
     """Lý do chặn khi lệnh bỏ qua git hook — sàn của khung ở host không có hook Claude; không bỏ qua → rỗng."""
     if out.get("commit") and out.get("no_verify"):  # Claude Code: hook Bash tự chạy cổng; host khác chỉ có git hook
@@ -504,10 +526,8 @@ def _answer(
                 why = "hàng rào bị gỡ: settings gọi hook guard mà thiếu .claude/hooks/guard.py — khôi phục bằng git checkout"
                 why += " -- .claude/hooks/guard.py hoặc python3 .xtemplates/scripts/install.py . [BROKEN_GUARD]"
                 return render(host, True, why + note)
-            cores += [
-                c for core in cores if core["tool"] == "mcp" for c in local_cores(host, core, root, visited_dirs(raw))
-            ]
-            deny, code, reason = decide(guard, cores, due, session, journal)
+            local = functools.partial(local_cores, host, cores, root, visited_dirs(raw), due)
+            deny, code, reason = decide_all(guard, cores, local, due, session, journal)
             if deny:
                 return render(host, True, (f"{reason} [{code}]" if code else reason) + _lost_why(guard) + note)
     except ForeignRoot as exc:

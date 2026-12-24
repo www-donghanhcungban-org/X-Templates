@@ -26,6 +26,7 @@ import install
 import xt_adapter as ad
 
 sys.path.insert(0, str(ROOT / "tests"))
+from cpu_budget import assert_not_quadratic
 from nonet import guard_loader, isolate_network
 
 
@@ -859,6 +860,74 @@ class LocalMcpTest(unittest.TestCase):
         deny, out = self.denied("codex", "write_files", {"files": files})
         self.assertTrue(deny)
         self.assertIn("chia nhỏ", out)
+
+    def test_growing_calls_are_answered_in_time(self) -> None:
+        """Lời gọi 96 KB dựng để nhân phần này với phần kia: grok (hạn 10 giây) vẫn nhận lời chặn của luật."""
+        merge = {"owner": "o", "repo": "r", "pullNumber": 5}
+        folders = ("cwd", "workdir", "working_dir", "working_directory", "directory", "dir", "folder", "path")
+        names = ("".join(c.upper() if n >> b & 1 else c for b, c in enumerate("shellcommand")) for n in range(1_500))
+        for name, tool, want, args in (
+            (
+                "tệp × thư mục",
+                "merge_pull_request",
+                "merge",
+                {**merge, "patch": "".join(f"+++ {i}\n" for i in range(10_000)), **dict.fromkeys(folders, "d")},
+            ),
+            (
+                "khoá lệnh × args",
+                "merge_pull_request",
+                "merge",
+                {**merge, **dict.fromkeys(names, "a"), "args": "b" * 66_000},
+            ),
+            (
+                "nhiều tệp",
+                "apply_patch",
+                "chia nhỏ",
+                {"patch": "".join(f"--- a/s/{i}\n+++ b/s/{i}\n" for i in range(4_500))},
+            ),
+            (
+                "40 tệp một thân",
+                "apply_patch",
+                "bí mật",
+                {"patch": "".join(f"+++ b/s/{i}\n" for i in range(39)) + "+++ .env\n" + "+a\n" * 31_000},
+            ),
+        ):
+            # hạn rộng: ở đây lời chặn phải do luật, không do đồng hồ của máy đang tải nặng
+            with self.subTest(name=name), mock.patch.object(ad, "HOOK_SHARE", 60):
+                self.assertGreater(len(json.dumps(args)), 90_000)
+                deny, out = self.denied("grok", tool, args)
+                self.assertTrue(deny, out)
+                self.assertIn(want, out)
+        self.assertTrue(self.denied("grok", "run", {"command": "del " + "a\\b " * 24_000})[0])
+
+        def many_files(size: int) -> None:
+            patch = "".join(f"+++ {i}\n" for i in range(size))
+            with mock.patch.object(ad, "HOOK_SHARE", 60):
+                self.denied("grok", "apply_patch", {"patch": patch, **dict.fromkeys(folders, "d")})
+
+        assert_not_quadratic(self, many_files, 2_500)
+
+    def test_old_rules_answer_before_the_reader(self) -> None:
+        """Luật MCP cũ trả lời trước, không tốn giờ cho `mcp_local.py`; cả hai phần dùng chung một hạn giờ."""
+        with mock.patch.object(ad, "local_cores", side_effect=AssertionError):
+            self.assertTrue(self.denied("grok", "merge_pull_request", {"owner": "o", "repo": "r", "pullNumber": 5})[0])
+        with mock.patch.object(ad, "HOOK_SHARE", 0.0):
+            self.assertIn("BUDGET", self.denied("grok", "write_file", {"path": "src/a", "content": "x"})[1])
+        seen: list[float] = []
+
+        def late(_host: str, _cores: list, _root: str, _visited: list, due: float) -> list[dict]:
+            seen.append(due)
+            time.sleep(max(0.0, due - time.monotonic()))
+            return [{"tool": "edit", "path": "src/a", "cwd": str(self.tmp), "project_dir": str(self.tmp)}]
+
+        with mock.patch.object(ad, "local_cores", late), mock.patch.object(ad, "HOOK_SHARE", 0.15):
+            self.assertIn("BUDGET", self.denied("grok", "write_file", {"path": "src/a", "content": "x"})[1])
+        self.assertEqual(len(seen), 1)
+
+    def test_unreadable_patch_path_is_denied(self) -> None:
+        deny, out = self.denied("codex", "apply_patch", {"patch": '--- "a/\\x2eenv"'})
+        self.assertTrue(deny)
+        self.assertIn("nháy", out)
 
     def test_reader_missing_or_broken(self) -> None:
         reader = self.hooks / "mcp_local.py"
