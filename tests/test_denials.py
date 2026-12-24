@@ -25,8 +25,8 @@ import install
 import xt
 import xt_adapter
 import xt_denials
+from hooks_support import run_hook
 from test_hook_matchers import load_hook_module
-from test_hooks import run_hook
 
 PLAN = "- [ ] `T-001` việc — Gate: `true`\n"
 VERDICT = (

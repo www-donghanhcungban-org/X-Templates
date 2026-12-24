@@ -53,7 +53,7 @@ OS/devcontainer có egress allowlist (`LOOP-HARNESS-022`) và việc phiên chí
   `python -m xt`, và đường mờ (`"$XT"`, `x?.py`). **Giới hạn:** bản chép đổi tên hẳn (`cp scripts/xt.py x.py; python3
   x.py stage approve`, `xt.py.bak`) không nhận được — guard chỉ thấy chữ của lệnh lúc quyết định, không đọc nội dung tệp
   hay nhớ lệnh chép trước; lớp đỡ là chính `xt.py` kiểm biến môi trường phiên agent (`loop decide-prod`, `pr steward
-  --apply` từ chối; `stage approve`, `release-sign` theo khoá `stage_approval`/`release_signoff` đã commit — D-015). Test: `XtFileFormsGuardTest` (`tests/test_hooks.py`), ca `guard-har709-*`.
+  --apply` từ chối; `stage approve`, `release-sign` theo khoá `stage_approval`/`release_signoff` đã commit — D-015). Test: `XtFileFormsGuardTest` (`tests/test_hooks_merge.py`), ca `guard-har709-*`.
 - **Lệnh chèn trong skill** (`` !`<lệnh>` `` hay khối ` ```! `, chạy lúc skill nạp — gồm skill người dùng, plugin, dựng
   sẵn như `/security-review`, skill của dự án đích): PreToolUse **không** chạy cho chúng; `allow: Bash` trần nên chỉ
   `deny` của settings đỡ. Sự kiện `PreSkillShellCommand` (matcher `Bash|PowerShell`, `onFailure: block`) chặn được

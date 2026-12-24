@@ -23,9 +23,9 @@ ROW = "| Chủ | A | GO | 2026-11-07 |\n"
 NET_CLASSES = (
     "tests.test_adapters.AdapterHostTest",
     "tests.test_hooks.PreBashGuardTest",
-    "tests.test_hooks.GuardMatrixTest",
-    "tests.test_hooks.GuardDeltaAuditTest",
-    "tests.test_hooks.GuardEgressAuditTest",
+    "tests.test_hooks_matrix.GuardMatrixTest",
+    "tests.test_hooks_matrix.GuardDeltaAuditTest",
+    "tests.test_hooks_policy.GuardEgressAuditTest",
     "tests.test_guard_strict.ReasonCodeLockTest",
 )
 

@@ -519,7 +519,7 @@ class ConcurrentDecisionTest(unittest.TestCase):
     def test_env_clean_for_hook_tests_in_same_process(self):
         """Ghim AUD-TEST-119: lớp này rồi test hook (subprocess thừa kế env) trong CÙNG tiến trình unittest vẫn xanh."""
         mods = ["tests.test_guard_audit_orange.ConcurrentDecisionTest.test_parallel_decisions_stable"]
-        mods.append("tests.test_hooks.CommitGateForeignRepoTest")
+        mods.append("tests.test_hooks_commit_gate.CommitGateForeignRepoTest")
         env = {k: v for k, v in os.environ.items() if k not in ("XT_GUARD_POLICY", "CLAUDE_PROJECT_DIR")}
         r = subprocess.run(
             [sys.executable, "-m", "unittest", *mods], cwd=ROOT, env=env, capture_output=True, text=True, timeout=600

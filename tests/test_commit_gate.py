@@ -1,5 +1,5 @@
 """Test cổng commit nhanh: khoá `commit_gate: fast|full`, `xt.py test-select` (test liên quan file đổi) và
-`dev-task.sh gate-fast`. Hook chọn cổng theo khoá: tests/test_hooks.py (`CommitGateFastHookTest`)."""
+`dev-task.sh gate-fast`. Hook chọn cổng theo khoá: tests/test_hooks_commit_gate.py (`CommitGateFastHookTest`)."""
 
 from __future__ import annotations
 
