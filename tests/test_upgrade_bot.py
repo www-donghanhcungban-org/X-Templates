@@ -324,7 +324,10 @@ class RealInstallerTest(ProjectFixture):
         self.assertIn("- `.claude/hooks/guard.py`: thêm", active)
         self.assertEqual(self.git(self.origin, "show", f"{ref}:.xtemplates/VERSION").split()[0], "1.1.0")
         installs = [argv for _, argv, _ in self.calls if argv[1:2] and argv[1].endswith("scripts/install.py")]
-        self.assertEqual([a[2:] for a in installs], [(".", "--with-github", "--no-git-hooks")])
+        head = self.git(self.up, "log", "-1", "--format=%h %cs", "v1.1.0^{commit}")
+        label = f"1.1.0 ({head})"  # archive không có `.git`: bộ cài không tự biết commit và ngày
+        self.assertEqual([a[2:] for a in installs], [(".", "--label", label, "--with-github", "--no-git-hooks")])
+        self.assertEqual(self.git(self.origin, "show", f"{ref}:.xtemplates/VERSION"), label)
         first = self.git(self.origin, "rev-parse", ref)
         # Product code later registers hooks in the clone; a blueprint check command is product code too.
         self.plant = True

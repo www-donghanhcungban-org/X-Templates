@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import argparse
+import contextlib
 import importlib
+import io
 import json
 import os
 import subprocess
@@ -12,6 +15,7 @@ import unittest
 from pathlib import Path
 from textwrap import dedent
 from typing import Any
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -289,6 +293,44 @@ class RulesetDrift(Base):
         for name in ("secret-jobs", "ruleset-drift"):
             (item,) = setup.remote_items(origin, name)
             self.assertEqual(item["id"], name)
+
+
+class AdvisoryExit(Base):
+    """CHANGELOG hứa hai mục này không chặn: không đọc được thì vẫn nói rõ, nhưng mã thoát không đổi."""
+
+    def run_plan(self, *items: dict[str, Any], only: str | None = None) -> tuple[int, str]:
+        head = {"dev": {"state": "ok", "digest": "sha256:0"}, "only": only, "head": SHA, "at": "2026-12-24"}
+        core = mock.Mock(project_dir=lambda: self.base, loop_root=lambda base: base)
+        out = io.StringIO()
+        doc = {**head, "items": list(items)}
+        with mock.patch.object(setup, "inventory", return_value=doc), contextlib.redirect_stdout(out):
+            code = setup.command(core, argparse.Namespace(only=only, out=None, json=False, script=False))
+        return code, out.getvalue()
+
+    def unreadable(self, name: str) -> dict[str, Any]:
+        item: dict[str, Any] = setup._report(name, ["lệch x"], ["w.yml: không đọc được"], True, "vì", "làm", "GET")
+        return item
+
+    def test_unreadable_advisory_item_is_shown_but_does_not_fail(self) -> None:
+        for name in ("secret-jobs", "ruleset-drift"):
+            with self.subTest(name=name):
+                code, text = self.run_plan(self.unreadable(name))
+                self.assertEqual(code, 0)
+                self.assertIn("Không còn việc thiết lập bắt buộc.", text)
+                self.assertIn(f"- {name}: không đọc được — w.yml: không đọc được; lệch x\n", text)
+                self.assertEqual(self.run_plan(self.unreadable(name), only=name)[0], 0)
+
+    def test_other_unreadable_items_still_fail(self) -> None:
+        code, text = self.run_plan(self.unreadable("bot-token"), self.unreadable("secret-jobs"))
+        self.assertEqual(code, 1)
+        self.assertIn("| bot-token | không đọc được |", text)
+        self.assertNotIn("| secret-jobs |", text)
+
+    def test_dynamic_environment_does_not_fail_the_plan(self) -> None:
+        text = "jobs:\n  a:\n    environment: ${{ inputs.env }}\n    env:\n      K: ${{ secrets.K }}\n"
+        listing = {f"contents/.github/workflows?ref={SHA}": [{"name": "w.yml", "type": "file"}]}
+        item = setup.secret_jobs_item(FakeOrigin(self.base, listing, {".github/workflows/w.yml": text}))
+        self.assertEqual((item["status"], self.run_plan(item)[0]), (setup.UNKNOWN, 0))
 
 
 class SbomRelease(Base):

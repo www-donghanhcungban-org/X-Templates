@@ -422,9 +422,14 @@ class AdrHeadingsKindTest(TmpTest):
         self.assertEqual([(f.code, f.message) for f in found], [("ADR001", "thiếu đề mục: phương án đã xét")])
 
     def test_other_files_are_not_flagged(self):
-        for name in ("README.md", "0200.txt", "200-x.md"):
+        for name in ("README.md", "0200.txt", "200-x.md", "2026-12-06-khao-sat.md", "2026-12-06.md"):
             with self.subTest(name=name):
                 self.assertEqual(self.found(name, ""), [])
+
+    def test_only_a_date_is_exempt(self):
+        for name in ("0200-12-06-x.md", "2026-x.md", "2026-12-x.md", "2026-12-060.md"):
+            with self.subTest(name=name):
+                self.assertEqual([f.code for f in self.found(name, "")], ["ADR001"])
 
     def test_from_and_ignore_options(self):
         self.assertEqual(self.found("0182-x.md", "", **{"from": "183"}), [])

@@ -489,7 +489,12 @@ def push_branch(project: Path, url: str, hooks: Path, local_env: dict[str, str])
     command(clean, "git", "-c", f"core.hooksPath={hooks}", "push", "--quiet", url, f"{ref}:{ref}", env=remote_env())
 
 
-def publish_upgrade(base: Path, repo: str, tag: str, head: str, archive: Path, temp: Path) -> None:
+def release_label(git: Path, tag: str, head: str) -> str:
+    """`X.Y.Z (<commit> <date>)`: the archive has no `.git`, so install.py cannot find the commit by itself."""
+    return f"{tag[1:]} ({command(git, 'git', 'log', '-1', '--format=%h %cs', head).stdout.strip()})"
+
+
+def publish_upgrade(base: Path, repo: str, tag: str, head: str, archive: Path, temp: Path, stamp: str) -> None:
     """Build a reviewable PR in an isolated clone. Existing upgrade branches advance by fast-forward."""
     origin = repo_slug(command(base, "git", "remote", "get-url", "origin").stdout.strip())
     url = f"https://github.com/{origin}.git"
@@ -524,7 +529,7 @@ def publish_upgrade(base: Path, repo: str, tag: str, head: str, archive: Path, t
         bundle.extractall(temp / "release", filter="data")
     release = temp / "release" / archive_prefix(archive).rstrip("/")
     for pack in list(packs) or [None]:
-        options = (["--pack", pack] if pack is not None else []) + install_options(manifest)
+        options = ["--label", stamp, *(["--pack", pack] if pack is not None else []), *install_options(manifest)]
         command(project, sys.executable, str(release / "scripts/install.py"), ".", *options, env=local_env)
     installed = read_manifest(project)
     installed["source"] = {"repo": repo, "tag": tag, "commit": head, "verified": True}
@@ -662,7 +667,7 @@ def upgrade(core: Any, action: str, base: Path, temp: Path) -> int:
             print(tag)
             return 10
         # A newer valid tag replaces the tree of an open PR, including one built from a now withdrawn version.
-        publish_upgrade(base, repo, tag, head, archive, temp)
+        publish_upgrade(base, repo, tag, head, archive, temp, release_label(git, tag, head))
         print(f"PR nâng khung {tag} đã sẵn sàng")
         return 0
     closed = close_withdrawn(action, base, git, temp)

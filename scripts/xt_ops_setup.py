@@ -51,6 +51,7 @@ class Core(Protocol):
 
 OK, MISSING, UNKNOWN, SKIP, OPTIONAL = "đạt", "thiếu", "không đọc được", "không áp dụng", "tuỳ chọn"
 BLOCKS = (MISSING, UNKNOWN)
+ADVISORY = ("secret-jobs", "ruleset-drift")  # chỉ báo: không đọc được thì nói rõ nhưng không đổi mã thoát
 LOCAL_ITEMS = ("human-musts", "deferred", "prod-switch")
 REMOTE_ITEMS = (
     "repo",
@@ -785,17 +786,23 @@ def inventory(core: Core, base: Path, only: str | None = None) -> Doc:
     }
 
 
+def blocking(item: Doc) -> bool:
+    return item["status"] in BLOCKS and item["id"] not in ADVISORY
+
+
 def markdown(doc: Doc) -> str:
     states = {"unreadable": "không đọc được", "not_checked": "không kiểm ở --only"}
     dev = doc["dev"]["digest"] or states.get(doc["dev"]["state"], "chưa có")
     lines = [f"# Thiết lập một lần — bản dev: {dev}", ""]
-    todo = [i for i in doc["items"] if i["status"] in BLOCKS or i["id"] == doc.get("only")]
+    todo = [i for i in doc["items"] if blocking(i) or i["id"] == doc.get("only")]
     if todo:
         lines.extend(["| Mục | Trạng thái | Vì sao | Việc cần làm | Máy kiểm |", "|---|---|---|---|---|"])
         lines.extend(f"| {i['id']} | {i['status']} | {i['reason']} | {i['action']} | {i['verify']} |" for i in todo)
     else:
         lines.append("Không còn việc thiết lập bắt buộc.")
     optional = [change for item in doc["items"] if item["status"] == OPTIONAL for change in item["changes"]]
+    unread = [i for i in doc["items"] if i["status"] == UNKNOWN and i["id"] in ADVISORY]
+    optional += [f"{i['id']}: {i['status']} — {i['action']}" for i in unread]
     if optional:
         lines.extend(["", "## Tuỳ chọn — chủ dự án quyết", ""])
         lines.extend(f"- {change}" for change in optional)
@@ -867,4 +874,4 @@ def command(core: Core, args: argparse.Namespace) -> int:
     if out:
         core.write_atomic(out, markdown(doc), keep_mode=True)
     print(json.dumps(doc, ensure_ascii=False) if args.json else owner_script(doc) if args.script else markdown(doc))
-    return int(doc["dev"]["state"] == "unreadable" or any(i["status"] in BLOCKS for i in doc["items"]))
+    return int(doc["dev"]["state"] == "unreadable" or any(map(blocking, doc["items"])))
