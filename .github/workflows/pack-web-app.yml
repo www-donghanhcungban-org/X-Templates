@@ -1,0 +1,135 @@
+name: pack-web-app
+
+# ADR-0192 (T-5850): dựng repo SẠCH từ gói `web-app-ts` bằng `install.py --new --pack`, chạy bộ test trên PostgreSQL nhúng và
+# PostgreSQL thật, bỏ lần lượt từng lớp bảo vệ trong `mutants.json` và đòi test đỏ đúng chỗ, rồi mở bản production bằng tài
+# khoản theo README và đi hết luồng người dùng trên Chromium kèm axe.
+# Không phải required check (chỉ chạy khi gói/installer đổi); không cần secret.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - framework/templates/packs/web-app-ts/**
+      - scripts/install.py
+      - scripts/xt_reuse.py
+      - tests/pack_mutants.py
+      - tests_e2e/vendor/axe/**
+      - .github/workflows/pack-web-app.yml
+  push:
+    branches: [main]
+    paths:
+      - framework/templates/packs/web-app-ts/**
+      - scripts/install.py
+      - scripts/xt_reuse.py
+      - tests/pack_mutants.py
+      - tests_e2e/vendor/axe/**
+      - .github/workflows/pack-web-app.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  acceptance:
+    name: pack-web-app-acceptance
+    if: ${{ github.event.pull_request.draft != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        # Cùng tag và digest với pack-web-api.yml (BASE-DEP-008).
+        image: postgres:17.11-trixie@sha256:2d2b8998d31037bf721cfdf764d76ba74171b4fab3431b7f72c27c56ddbdf9e3
+        env:
+          # Không literal mật khẩu (BASE-SEC-005): CSDL rỗng dùng một lần trên runner tạm — xác thực trust.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      ADMIN_URL: postgres://postgres@localhost:5432/postgres
+      APP: ${{ github.workspace }}/../app
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # job không push (AUD-CI-028)
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15.2"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.16.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Repo sạch từ gói
+        run: |
+          python3 scripts/install.py "$APP" --new --pack web-app-ts --idea "Quản lý khách hàng cho một cửa hàng"
+          cd "$APP"
+          pnpm install --frozen-lockfile
+      - name: Cổng tĩnh và nợ dùng lại bằng không
+        run: |
+          cd "$APP"
+          pnpm lint
+          pnpm typecheck
+          python3 .xtemplates/scripts/xt.py reuse-check --strict
+          python3 .xtemplates/scripts/xt.py contrast src/app/globals.css --pairs src/app/contrast-pairs.txt
+      - name: Bộ test trên PostgreSQL nhúng
+        run: |
+          cd "$APP"
+          pnpm test
+      - name: Bộ test trên PostgreSQL thật
+        run: |
+          cd "$APP"
+          TEST_DATABASE_URL="$ADMIN_URL" pnpm test
+      - name: Bỏ từng lớp bảo vệ thì test phải đỏ đúng chỗ
+        run: TEST_DATABASE_URL="$ADMIN_URL" python3 tests/pack_mutants.py sweep framework/templates/packs/web-app-ts "$APP"
+      - name: Dựng production, không để lại tệp lạ
+        run: |
+          cd "$APP"
+          pnpm build
+          test ! -e .next/standalone/node_modules/@electric-sql
+          test -z "$(git status --porcelain)"
+      - name: Áp migration và tạo tài khoản ứng dụng theo README
+        run: |
+          cd "$APP"
+          psql "$ADMIN_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE app"
+          export MIGRATION_DATABASE_URL=postgres://postgres@localhost:5432/app
+          pnpm migrate
+          pnpm migrate | grep -F "Không có migration mới"
+          psql "$ADMIN_URL" -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE web LOGIN" -c "GRANT app_auth TO web" -c "GRANT app_rw TO web WITH INHERIT FALSE, SET TRUE"
+      - name: Từ chối chạy bằng tài khoản quản trị
+        run: |
+          cd "$APP"
+          export BETTER_AUTH_URL=http://127.0.0.1:3000 HOSTNAME=127.0.0.1 PORT=3000
+          BETTER_AUTH_SECRET="$(openssl rand -hex 32)"
+          export BETTER_AUTH_SECRET
+          if DATABASE_URL=postgres://postgres@localhost:5432/app timeout 60 pnpm start > "$RUNNER_TEMP/refused.log" 2>&1; then exit 1; fi
+          grep -F startup_refused "$RUNNER_TEMP/refused.log"
+      - name: Luồng người dùng trên bản production
+        run: |
+          python -m pip install --quiet --require-hashes -r requirements-e2e.txt
+          python -m playwright install --with-deps --only-shell chromium
+          cd "$APP"
+          export BETTER_AUTH_URL=http://127.0.0.1:3000 HOSTNAME=127.0.0.1 PORT=3000
+          BETTER_AUTH_SECRET="$(openssl rand -hex 32)"
+          export BETTER_AUTH_SECRET
+          DATABASE_URL=postgres://web@localhost:5432/app node .next/standalone/server.js &
+          server=$!
+          trap 'kill "$server"' EXIT
+          for _ in $(seq 60); do curl -fsS http://127.0.0.1:3000/readyz && break; sleep 1; done
+          python tests_e2e/app_flow.py --url http://127.0.0.1:3000 \
+            --admin-url postgres://postgres@localhost:5432/app \
+            --axe "$GITHUB_WORKSPACE/tests_e2e/vendor/axe/axe.min.js" --shots "$RUNNER_TEMP/shots"
+      - name: Lưu ảnh từng màn
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pack-web-app-screens
+          if-no-files-found: warn
+          path: ${{ runner.temp }}/shots/

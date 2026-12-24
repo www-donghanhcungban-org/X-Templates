@@ -4652,7 +4652,10 @@ class StewardEventsTest(unittest.TestCase):
         self.assertEqual(xt.ci_check_text(text), [])
         on = text.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
         self.assertIn("check_suite:\n    types: [completed]", on)
-        self.assertRegex(on, r"workflow_run:[^\n]*\n    workflows:\s+\[CI(?:, [^\],]+)*\]\n    types: \[completed\]")
+        self.assertRegex(
+            on,
+            r"workflow_run:[^\n]*\n    workflows:\s+\[\s*CI(?:,\s+[^\],\s][^\],]*)*,?\s*\]\n    types: \[completed\]",
+        )
         # Tệp này được cài vào dự án đích, nơi `biome ci` (bề rộng 120) đỏ khi một dòng mã dài hơn thế.
         self.assertEqual([line for line in on.splitlines() if len(line) > 120 and "#" not in line], [])
         # Mọi workflow có job là check bắt buộc của ruleset `main` phải kích steward khi xong: nếu không, job cuối xong

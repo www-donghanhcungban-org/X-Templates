@@ -119,6 +119,8 @@ Bản đầy đủ của từng quyết định ở [`adr/`](adr/). Trang này t
 - [ADR-0187](adr/0187-transactional-install.md): cài theo giao dịch chạy thử trên bản chép; lùi bản bằng `git revert` commit nâng.
 - [ADR-0188](adr/0188-web-api-database-connect-fence.md): gói `web-api-ts` tự khoá quyền nối vào database, để dự án khác trên cùng cụm PostgreSQL không vào được.
 - [ADR-0189](adr/0189-keep-guard-in-one-file.md): giữ `guard.py` một tệp; phần tách được chỉ 1,8 %, không bớt xung đột và không nhanh hơn.
+- [ADR-0192](adr/0192-web-app-ts-pack.md): gói `web-app-ts` khai tài nguyên một lần; bảng, form, quyền, nhật ký và SQL đọc từ một khai báo.
+- [ADR-0191](adr/0191-reuse-ratchet.md): nợ dùng lại chỉ được giảm so với mốc đã commit, thay cho cổng tuyệt đối.
 - [ADR-0190](adr/0190-pinned-guard-bytecode.md): hook chạy guard từ bytecode có băm ghim trong `_lib.sh`; lệch hay thiếu thì biên dịch từ nguồn. Xét lại một phần D-307.
 
 Nghiên cứu nền ngày 2026-10-13 ở [`research/`](../research/): phân tích khung cũ, trích xuất catalog `www-donghanhcungban-org/stored`,

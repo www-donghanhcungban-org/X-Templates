@@ -900,6 +900,7 @@ class ConcurrencyGroupTest(unittest.TestCase):
     FILES = (
         ".github/workflows/ci.yml",
         ".github/workflows/pack-web-api.yml",
+        ".github/workflows/pack-web-app.yml",
         ".github/workflows/pack-first-run.yml",
         "framework/templates/ci.yml",
         "framework/templates/packs/web-api-ts/managed/.github/workflows/pack-acceptance.yml",
@@ -1450,7 +1451,7 @@ class PackFirstRunTest(unittest.TestCase):
         self.assertEqual(pr_types(self.PATH), READY_TYPES)
         self.assertEqual(job_key(self.job, "if"), DRAFT_SKIP)
         self.assertLessEqual(int(job_key(self.job, "timeout-minutes")), 25)
-        self.assertIn("pack: [web-api-ts, site-cms-ts]", self.job)
+        self.assertIn(f"pack: [{', '.join(pack_first_run.PACKS)}]", self.job)
         self.assertNotIn("secrets.", self.text)
         self.assertIn("persist-credentials: false", self.job)
         for used in re.findall(r"uses: (\S+)", self.text):
@@ -1469,6 +1470,9 @@ class PackFirstRunTest(unittest.TestCase):
         self.assertEqual([step.url[-5:] for step in web], ["4173/", "3000/", "4317/"])
         site = pack_first_run.printed_steps((self.app("site-cms-ts") / "README.md").read_text(encoding="utf-8"))
         self.assertEqual([step.commands for step in site], [["pnpm install --frozen-lockfile", "pnpm dev"]])
+        app = pack_first_run.printed_steps((self.app("web-app-ts") / "README.md").read_text(encoding="utf-8"))
+        self.assertEqual([step.commands for step in app], [["pnpm install --frozen-lockfile", "pnpm dev"]])
+        self.assertIn(b'name="password"', pack_first_run.expected_page("web-app-ts", ROOT))
 
     def test_dev_database_step_runs_every_failure_case_and_cleans_up(self):
         app = self.app("web-api-ts")

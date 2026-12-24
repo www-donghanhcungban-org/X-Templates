@@ -185,11 +185,15 @@ class PackAuditExceptionsTest(unittest.TestCase):
         self.assertNotIn("audit-level high", job)
         self.assertNotIn("audit-level critical", job)
 
-    def test_site_cms_lockfile_is_audited_without_exceptions(self):
-        """T-5322: lockfile của site-cms-ts cũng được `pack-npm-audit` quét ngưỡng moderate, có mục dependabot, và không
+    def test_other_pack_lockfiles_are_audited_without_exceptions(self):
+        """T-5322, T-5849: lockfile của site-cms-ts và web-app-ts cũng được `pack-npm-audit` quét ngưỡng moderate, có mục dependabot, và không
         có ngoại lệ nào (không có bộ kiểm hạn như web-api-ts, nên danh sách bỏ qua phải rỗng)."""
-        starter = ROOT / "framework" / "templates" / "packs" / "site-cms-ts" / "starter"
-        rel = "framework/templates/packs/site-cms-ts/starter"
+        for pack in ("site-cms-ts", "web-app-ts"):
+            with self.subTest(pack):
+                self.check_audited(f"framework/templates/packs/{pack}/starter")
+
+    def check_audited(self, rel: str) -> None:
+        starter = ROOT / rel
         ws = (starter / "pnpm-workspace.yaml").read_text(encoding="utf-8")
         self.assertEqual((ignored_ghsas(ws), ignored_ids(ws, "ignoreCves")), ([], []))
         job = WORKFLOW.read_text(encoding="utf-8").split("  pack-npm-audit:", 1)[1]

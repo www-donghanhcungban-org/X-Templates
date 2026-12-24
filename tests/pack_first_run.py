@@ -22,6 +22,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+PACKS = ("web-api-ts", "web-app-ts", "site-cms-ts")
 SERVERS = ("pnpm dev", "pnpm prototype")  # lệnh không tự thoát: chạy nền, kiểm trang rồi dừng cả nhóm tiến trình
 NO_DOCKER = {"DOCKER_HOST": "unix:///nonexistent/docker.sock"}
 WAIT_SECONDS = 180
@@ -48,6 +49,8 @@ def expected_page(pack: str, app: Path) -> list[bytes]:
     """Nội dung trang phải có: giao diện ghi chú đúng từng byte; site có tên công ty và phần giới thiệu."""
     if pack == "web-api-ts":
         return [(app / "src/notes-ui/index.html").read_bytes()]
+    if pack == "web-app-ts":  # chưa đăng nhập thì trang đầu chuyển tới màn đăng nhập
+        return ["<title>Đăng nhập".encode(), b'name="password"']
     name = re.search(r'name: "([^"]+)"', (app / "src/site.ts").read_text(encoding="utf-8"))
     if name is None:
         raise ValueError("src/site.ts không còn `name:`")
@@ -166,8 +169,8 @@ def cleanup(app: Path) -> None:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 2 or argv[0] not in ("web-api-ts", "site-cms-ts"):
-        print("dùng: pack_first_run.py web-api-ts|site-cms-ts <thư-mục-dự-án>", file=sys.stderr)
+    if len(argv) != 2 or argv[0] not in PACKS:
+        print(f"dùng: pack_first_run.py {'|'.join(PACKS)} <thư-mục-dự-án>", file=sys.stderr)
         return 2
     pack, app = argv[0], Path(argv[1]).resolve()
     steps = printed_steps((app / "README.md").read_text(encoding="utf-8"))

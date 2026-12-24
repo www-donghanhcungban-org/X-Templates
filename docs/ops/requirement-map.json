@@ -137,7 +137,7 @@
         {"id": "tests.test_pack_audit_exceptions.PackAuditExceptionsTest.test_expired_exception_is_red", "type": "machine"},
         {"id": "tests.test_pack_audit_exceptions.PackAuditExceptionsTest.test_parser_edge_cases", "type": "machine"},
         {"id": "tests.test_pack_audit_exceptions.PackAuditExceptionsTest.test_ci_job_keeps_moderate_threshold", "type": "machine"},
-        {"id": "tests.test_pack_audit_exceptions.PackAuditExceptionsTest.test_site_cms_lockfile_is_audited_without_exceptions", "type": "machine"},
+        {"id": "tests.test_pack_audit_exceptions.PackAuditExceptionsTest.test_other_pack_lockfiles_are_audited_without_exceptions", "type": "machine"},
         {"id": "tests.test_pack_audit_exceptions.PackAuditExceptionsTest.test_workflows_check_exceptions_before_install", "type": "machine"}
       ]
     },

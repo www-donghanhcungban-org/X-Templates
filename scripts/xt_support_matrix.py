@@ -43,6 +43,16 @@ ABOUT = {
         "en": ("Multi-tenant business web app and API", "Node 24, pnpm 12, TypeScript, Postgres 17"),
         "vi": ("Web và API nghiệp vụ nhiều tenant", "Node 24, pnpm 12, TypeScript, Postgres 17"),
     },
+    "web-app-ts": {
+        "en": (
+            "Business web app with a UI: declare a resource once, get list, form, roles and audit log",
+            "Node 24, pnpm 12, Next.js, Tailwind, Postgres 17",
+        ),
+        "vi": (
+            "Ứng dụng web nghiệp vụ có giao diện: khai tài nguyên một lần là có danh sách, form, quyền, nhật ký",
+            "Node 24, pnpm 12, Next.js, Tailwind, Postgres 17",
+        ),
+    },
     "site-cms-ts": {
         "en": ("Company site and news, static, edited through git", "Node 24, pnpm 12, Astro, Decap CMS"),
         "vi": ("Site giới thiệu và tin tức, dựng tĩnh, sửa bài qua git", "Node 24, pnpm 12, Astro, Decap CMS"),
