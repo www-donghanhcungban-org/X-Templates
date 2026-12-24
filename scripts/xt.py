@@ -5814,10 +5814,10 @@ def doctor_findings(base: Path, fw: Path, deep: bool = True, offline: bool = Fal
     out += _doctor_distribution(base)
     out += _doctor_docs(base, fw) + _doctor_xt_yaml(base, fw) + _doctor_gate_floor(base) + _doctor_gitignore(base)
     out += _doctor_state(base) + _doctor_legacy(base) + _doctor_git(base) + _doctor_merge(base) + _doctor_memory(base)
-    out += _doctor_orchestration(base) + _doctor_sandbox(base)
-    out += _doctor_perm(base) + _doctor_perm(base, "xt_session")
-    for mod in ("xt_merge_actor", "xt_automode", "xt_pack_support", "xt_hook_cover"):  # thiếu → bỏ qua (AUD-HAR-736)
-        out += getattr(_sibling_imports(mod), "doctor", lambda *_: [])(sys.modules[__name__], base)
+    out += _doctor_orchestration(base) + _doctor_sandbox(base) + _doctor_perm(base) + _doctor_perm(base, "xt_session")
+    mods = map(_sibling_imports, ("xt_merge_actor", "xt_automode", "xt_pack_support", "xt_hook_cover"))
+    for mod in (*mods, addon("guard_pin")):  # thiếu → bỏ qua (AUD-HAR-736); `addon` nạp từ nguồn (ADR-0188)
+        out += getattr(mod, "doctor", lambda *_: [])(sys.modules[__name__], base)
     if deep:
         out += _doctor_framework(fw) + _doctor_progress(base) + _doctor_github_text(base)
         out += [Finding("blueprint-drift", "warn", m) for m in [_blueprint_drift(base, fw)] if m]
@@ -14643,7 +14643,7 @@ def release_check(base: Path, blueprint: str, status: str, unchecked_must: str =
             for m in [_blueprint_drift(base, DEFAULT_FRAMEWORK, blueprint)]
             if m
         ),
-        *(p.release_rows(sys.modules[__name__], base) if (p := addon("parallel")) else []),
+        *(r for n in ("parallel", "guard_pin") if (p := addon(n)) for r in p.release_rows(sys.modules[__name__], base)),
         _release_go_no_go(base),
     ]
     fails = [r["id"] for r in rows if r["result"] == "FAIL" and r["level"] == "BLOCKER"]

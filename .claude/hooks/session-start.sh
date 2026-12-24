@@ -36,6 +36,11 @@ progress_block() {
 payload="$(cat 2>/dev/null)" || payload=""
 rest=""
 XT="$(xt_py)" || true
+# Có tệp ghim thì đổ bytecode của guard vào kho ở máy cho các lời gọi sau (ADR-0188). Chạy nền, tách khỏi stdout của hook; kho đã
+# có thì chỉ băm lại. Gọi thẳng tệp nên Python biên dịch nó từ nguồn, không đọc `__pycache__`.
+if [ -f "$XT_ROOT/.claude/hooks/guard-pin.sh" ] && [ -f "${XT%/*}/xt_guard_pin.py" ]; then
+  (python3 -X utf8 -I -S -B "${XT%/*}/xt_guard_pin.py" warm "$XT_ROOT" </dev/null >/dev/null 2>&1 &)
+fi
 if [ -n "${XT:-}" ] && [ -f "$XT_ROOT/.autopilot/state.json" ]; then
   status="$(py_run "$XT" loop status 2>/dev/null)" || status='không đọc được trạng thái'
   # Quá 2 400 ký tự: giữ dòng verdict đầu (chặn ở 1 200 ký tự kèm "…"), bỏ các dòng giữa, giữ nguyên các dòng cuối còn

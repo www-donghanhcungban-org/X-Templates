@@ -379,6 +379,8 @@ class DoctorFixTest(DoctorCase):
         (self.base / "CLAUDE.md").unlink()
         (self.base / ".claude" / "hooks" / "_lib.sh").unlink()
         self.write(".claude/hooks/guard.py", "def (:\n")
+        # Cây phát hành có tệp ghim của guard; lỗi của nó đo riêng ở test_pinned_bytecode.
+        (self.base / ".claude" / "hooks" / "guard-pin.sh").unlink(missing_ok=True)
         self.write(".autopilot/state.json", "[1]\n")
         rc, out, _ = self.run_doctor()
         self.assertEqual(rc, 1)
