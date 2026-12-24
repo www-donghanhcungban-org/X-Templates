@@ -493,7 +493,7 @@ class StaticTableTest(unittest.TestCase):
             self.assertEqual(
                 {k: v[1] for k, v in table.items()},
                 {
-                    "/a.json": "application/json",
+                    "/a.json": "application/json; charset=utf-8",
                     "/img/b.svg": "image/svg+xml",
                     "/img/c.png": "image/png",
                     "/f.woff2": "font/woff2",

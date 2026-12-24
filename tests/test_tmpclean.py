@@ -17,6 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
+import xt_slots
 import xt_tmpclean as tc
 
 OLD = time.time() - 3 * 3600
@@ -71,6 +72,23 @@ class CleanTest(unittest.TestCase):
     def test_zero_age_allows_everything(self) -> None:
         self.make_dir("xt-new", old=False)
         self.assertEqual(tc.clean(self.base, "xt-", 0, False, now=lambda: time.time() + 5).removed, ["xt-new"])
+
+    def test_the_cpu_slot_folder_is_never_removed(self) -> None:
+        """Khoá ô CPU sống trong `<tmp>/xt-slots-<uid>`; tệp khoá không bao giờ được ghi lại nên trông luôn cũ. Xoá nó thì phiên
+        sau tạo tệp mới, khoá mới, và hai phiên cùng tưởng mình giữ đủ ô."""
+        name = xt_slots.slot_dir().name
+        with xt_slots.acquire(1, wait=0, root=self.base / name, total=2) as held:
+            self.assertEqual(held.count, 1)
+            for p in (*(self.base / name).iterdir(), self.base / name):
+                age(p)
+            for dry in (True, False):
+                report = tc.clean(self.base, "xt-", 0, dry, now=lambda: time.time() + 5)
+                self.assertEqual((report.removed, report.errors), ([], []))
+                self.assertEqual(report.skipped, [(name, "khoá ô CPU dùng chung")])
+            with xt_slots.acquire(2, wait=0, root=self.base / name, total=2) as other:
+                self.assertEqual(other.count, 1)  # vẫn thấy ô đang bị giữ
+        self.make_dir("xt-slots-cu")  # tên gần giống thì vẫn dọn
+        self.assertEqual(tc.clean(self.base, "xt-", 60, False).removed, ["xt-slots-cu"])
 
     def test_symlink_is_unlinked_not_followed(self) -> None:
         outside = Path(tempfile.mkdtemp(prefix="tmpclean-target-"))

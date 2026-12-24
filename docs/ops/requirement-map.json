@@ -105,6 +105,171 @@
       "evidence_kind": "thủ công",
       "implementation": ["AGENTS.md", "PROGRESS.md"],
       "checks": [{"id": "review:fresh-session-continuation", "type": "review", "path": "docs/ops/AUDIT-STATUS.md"}]
+    },
+    {
+      "id": "BASE-DATA-009",
+      "evidence_kind": "máy",
+      "implementation": ["scripts/xt_blueprint_pair.py", "scripts/install.py"],
+      "checks": [
+        {"id": "tests.test_blueprint_pair.CrashTest.test_disk_full_at_every_write_point", "type": "machine"},
+        {"id": "tests.test_blueprint_pair.CrashTest.test_rollback_fails_too_then_next_run_recovers", "type": "machine"},
+        {"id": "tests.test_blueprint_pair.LockTest.test_busy_lock_times_out", "type": "machine"},
+        {"id": "tests.test_install_atomic.InstallInterruptedWriteTest.test_replace_failure_mid_install_keeps_old_hook_and_rerun_converges", "type": "machine"},
+        {"id": "tests.test_install_atomic.InstallInterruptedWriteTest.test_disk_full_while_writing_the_version_keeps_the_old_one", "type": "machine"},
+        {"id": "tests.test_xt_core.JsonAndAtomicTest.test_write_atomic_cleans_temp_on_failure", "type": "machine"}
+      ]
+    },
+    {
+      "id": "BASE-DEP-004",
+      "evidence_kind": "máy",
+      "implementation": [".github/workflows/dep-audit.yml", ".github/rulesets/main.json"],
+      "checks": [
+        {"id": "tests.test_blueprint_evidence.DependencyAuditTest.test_runs_on_every_pr_and_at_least_weekly", "type": "machine"},
+        {"id": "tests.test_blueprint_evidence.DependencyAuditTest.test_a_finding_blocks_merge", "type": "machine"},
+        {"id": "tests.test_blueprint_evidence.DependencyAuditTest.test_every_lockfile_is_scanned", "type": "machine"},
+        {"id": "tests.test_pack_audit_exceptions.PackAuditExceptionsTest.test_ignored_and_exceptions_match_both_ways", "type": "machine"},
+        {"id": "tests.test_pack_audit_exceptions.PackAuditExceptionsTest.test_ignored_cves_have_exception", "type": "machine"},
+        {"id": "tests.test_pack_audit_exceptions.PackAuditExceptionsTest.test_exceptions_complete_and_not_expired", "type": "machine"},
+        {"id": "tests.test_pack_audit_exceptions.PackAuditExceptionsTest.test_starter_ships_exception_check", "type": "machine"},
+        {"id": "tests.test_pack_audit_exceptions.PackAuditExceptionsTest.test_flow_lists_read_or_red", "type": "machine"},
+        {"id": "tests.test_pack_audit_exceptions.PackAuditExceptionsTest.test_unread_key_forms_are_red", "type": "machine"},
+        {"id": "tests.test_pack_audit_exceptions.PackAuditExceptionsTest.test_hidden_forms_are_red", "type": "machine"},
+        {"id": "tests.test_pack_audit_exceptions.PackAuditExceptionsTest.test_expired_exception_is_red", "type": "machine"},
+        {"id": "tests.test_pack_audit_exceptions.PackAuditExceptionsTest.test_parser_edge_cases", "type": "machine"},
+        {"id": "tests.test_pack_audit_exceptions.PackAuditExceptionsTest.test_ci_job_keeps_moderate_threshold", "type": "machine"},
+        {"id": "tests.test_pack_audit_exceptions.PackAuditExceptionsTest.test_site_cms_lockfile_is_audited_without_exceptions", "type": "machine"},
+        {"id": "tests.test_pack_audit_exceptions.PackAuditExceptionsTest.test_workflows_check_exceptions_before_install", "type": "machine"}
+      ]
+    },
+    {
+      "id": "BASE-DEP-006",
+      "evidence_kind": "máy",
+      "implementation": ["requirements-dev.txt", "requirements-audit.txt", "requirements-e2e.txt", "docs/ops/DEPENDENCIES.md", "license-allow.json", ".github/pull_request_template.md"],
+      "checks": [
+        {"id": "tests.test_blueprint_evidence.NewDependencyTest.test_pr_template_asks_for_every_field", "type": "machine"},
+        {"id": "tests.test_blueprint_evidence.NewDependencyTest.test_every_pinned_package_has_an_accepted_license", "type": "machine"},
+        {"id": "tests.test_blueprint_evidence.NewDependencyTest.test_every_directly_chosen_package_has_a_reason", "type": "machine"},
+        {"id": "tests.test_blueprint_evidence.NewDependencyTest.test_a_package_without_a_known_parent_is_direct", "type": "machine"}
+      ]
+    },
+    {
+      "id": "BASE-DOC-003",
+      "evidence_kind": "máy",
+      "implementation": ["scripts/xt_checks/kind_adr_headings.py", "docs/adr/0184-guard-covers-powershell-and-mcp.md"],
+      "checks": [
+        {"id": "tests.test_blueprint_must.CommandPartsTest.test_base_doc_003", "type": "machine"}
+      ]
+    },
+    {
+      "id": "BASE-DOC-004",
+      "evidence_kind": "máy",
+      "implementation": ["docs/ops/RUNBOOK-PR-STEWARD.md"],
+      "checks": [
+        {"id": "tests.test_blueprint_evidence.RunbookTest.test_has_every_required_part", "type": "machine"},
+        {"id": "tests.test_blueprint_evidence.RunbookTest.test_symptom_table_and_emergency_section_have_content", "type": "machine"},
+        {"id": "tests.test_blueprint_evidence.RunbookTest.test_names_every_secret_and_variable_of_the_services", "type": "machine"},
+        {"id": "tests.test_blueprint_evidence.RunbookTest.test_commands_exist", "type": "machine"},
+        {"id": "tests.test_blueprint_evidence.RunbookTest.test_commands_quoted_in_prose_exist", "type": "machine"}
+      ]
+    },
+    {
+      "id": "BASE-ERR-004",
+      "evidence_kind": "máy",
+      "implementation": ["scripts/xt.py", "scripts/xt_distribution.py", "scripts/check-links.py", "scripts/xt_resource_baseline.py", "scripts/dev-task.sh", "scripts/xt-perm-setup.sh", ".github/workflows/ci.yml"],
+      "checks": [
+        {"id": "tests.test_blueprint_must.CommandPartsTest.test_base_err_004", "type": "machine"},
+        {"id": "tests.test_xt.GitTimeoutTest.test_git_timeout_does_not_hang", "type": "machine"},
+        {"id": "tests.test_blueprint_evidence.OutboundTimeoutTest.test_every_network_call_has_a_timeout", "type": "machine"},
+        {"id": "tests.test_blueprint_evidence.OutboundTimeoutTest.test_every_popen_is_waited_on_with_a_limit", "type": "machine"},
+        {"id": "tests.test_blueprint_evidence.OutboundTimeoutTest.test_an_endless_wait_is_allowed_only_after_a_kill", "type": "machine"},
+        {"id": "tests.test_blueprint_evidence.OutboundTimeoutTest.test_only_a_real_timeout_argument_counts", "type": "machine"},
+        {"id": "tests.test_blueprint_evidence.OutboundTimeoutTest.test_shell_scripts_download_with_a_timeout", "type": "machine"},
+        {"id": "tests.test_blueprint_evidence.OutboundTimeoutTest.test_continued_shell_lines_are_read_as_one", "type": "machine"},
+        {"id": "tests.test_blueprint_evidence.OutboundTimeoutTest.test_gh_in_the_permission_script_is_bounded", "type": "machine"}
+      ]
+    },
+    {
+      "id": "BASE-ERR-007",
+      "evidence_kind": "máy",
+      "implementation": ["scripts/xt.py"],
+      "checks": [
+        {"id": "tests.test_blueprint_evidence.RedactionTest.test_every_kind_of_secret_is_masked", "type": "machine"},
+        {"id": "tests.test_blueprint_evidence.RedactionTest.test_every_redaction_rule_is_needed_by_a_sample", "type": "machine"},
+        {"id": "tests.test_xt.AuditRegressionTest.test_evidence_redacts_secret_like_values", "type": "machine"},
+        {"id": "tests.test_xt.LoopTest.test_redact_common_secrets", "type": "machine"},
+        {"id": "tests.test_xt.LoopTest.test_redact_more_secrets", "type": "machine"},
+        {"id": "tests.test_xt.LoopTest.test_redact_applies_to_evidence_cmd", "type": "machine"},
+        {"id": "tests.test_xt.LoopTest.test_record_tail_redacts_long_pem", "type": "machine"}
+      ]
+    },
+    {
+      "id": "BASE-GATE-004",
+      "evidence_kind": "máy",
+      "implementation": ["xt.yaml", ".github/workflows/ci.yml", "scripts/xt_eng/typecheck_scope.py"],
+      "checks": [
+        {"id": "tests.test_blueprint_evidence.StrictTypecheckTest.test_every_module_is_under_mypy_strict", "type": "machine"},
+        {"id": "tests.test_blueprint_evidence.StrictTypecheckTest.test_nothing_relaxes_strict", "type": "machine"},
+        {"id": "tests.test_blueprint_evidence.StrictTypecheckTest.test_ci_requires_the_typecheck_job", "type": "machine"},
+        {"id": "tests.test_ci.GateFanOutTest.test_each_gate_task_has_job", "type": "machine"}
+      ]
+    },
+    {
+      "id": "BASE-GATE-005",
+      "evidence_kind": "máy",
+      "implementation": ["xt.yaml", ".github/workflows/ci.yml", "scripts/dev-task.sh"],
+      "checks": [
+        {"id": "tests.test_blueprint_evidence.FullSuiteTest.test_the_listing_names_every_test_class", "type": "machine"},
+        {"id": "tests.test_blueprint_evidence.FullSuiteTest.test_no_test_is_skipped_unconditionally", "type": "machine"},
+        {"id": "tests.test_blueprint_evidence.FullSuiteTest.test_only_an_unconditional_skip_counts_as_turned_off", "type": "machine"},
+        {"id": "tests.test_blueprint_evidence.FullSuiteTest.test_a_failing_class_fails_every_command", "type": "machine"},
+        {"id": "tests.test_blueprint_evidence.FullSuiteTest.test_ci_runs_the_suite_on_every_pr_to_main", "type": "machine"},
+        {"id": "tests.test_perf.CpuBudgetTest.test_linear_passes_quadratic_fails", "type": "machine"},
+        {"id": "tests.test_perf.CpuBudgetTest.test_transient_spike_remeasured_quadratic_still_fails", "type": "machine"},
+        {"id": "tests.test_perf.CpuBudgetTest.test_retry_uses_small_and_large_measurements_from_the_same_round", "type": "machine"},
+        {"id": "tests.test_perf.CpuBudgetTest.test_no_hard_cpu_thresholds_left", "type": "machine"},
+        {"id": "tests.test_perf.CpuBudgetTest.test_hard_time_detector_flags_every_clock_form", "type": "machine"},
+        {"id": "tests.test_perf.CpuBudgetTest.test_hard_time_detector_ignores_waits_ratios_and_other_calls", "type": "machine"},
+        {"id": "tests.test_perf.CpuBudgetTest.test_run_with_deadline", "type": "machine"},
+        {"id": "tests.test_ci.GateFanOutTest.test_test_job_shards_with_coverage", "type": "machine"},
+        {"id": "tests.test_ci.GateFanOutTest.test_coverage_job_combines_all_shards", "type": "machine"},
+        {"id": "tests.test_ci.GateFanOutTest.test_xt_yaml_shard_listing_matches_test", "type": "machine"},
+        {"id": "tests.test_ci.TestShardTest.test_shards_partition_ids_exactly", "type": "machine"}
+      ]
+    },
+    {
+      "id": "PRF-CLI-002",
+      "evidence_kind": "máy",
+      "implementation": ["scripts/xt.py", "scripts/xt_help_examples.py"],
+      "checks": [
+        {"id": "tests.test_blueprint_evidence.HelpEverywhereTest.test_help_and_missing_arguments", "type": "machine"},
+        {"id": "tests.test_blueprint_evidence.HelpEverywhereTest.test_every_script_in_the_readme_answers_help", "type": "machine"},
+        {"id": "tests.test_blueprint_evidence.HelpEverywhereTest.test_bare_command_does_not_wait_for_stdin", "type": "machine"},
+        {"id": "tests.test_cli_help_tree.HelpTreeTest.test_every_leaf_command_has_a_parsable_example", "type": "machine"},
+        {"id": "tests.test_xt.CliContractTest.test_help_has_examples_and_exit_codes", "type": "machine"}
+      ]
+    },
+    {
+      "id": "PRF-CLI-005",
+      "evidence_kind": "máy",
+      "implementation": ["scripts/xt.py", "scripts/xt_distribution.py"],
+      "checks": [
+        {"id": "tests.test_xt.CliContractTest.test_version_from_version_file", "type": "machine"},
+        {"id": "tests.test_xt.CliContractTest.test_version_text_reads_commit_and_date_from_the_right_source", "type": "machine"}
+      ]
+    },
+    {
+      "id": "PRF-CLI-007",
+      "evidence_kind": "máy",
+      "implementation": ["scripts/xt_tmpclean.py", "scripts/install.py"],
+      "checks": [
+        {"id": "tests.test_install.InstallPlanTest.test_install_plan_fresh_writes_nothing", "type": "machine"},
+        {"id": "tests.test_install.InstallTest.test_does_not_overwrite_user_files", "type": "machine"},
+        {"id": "tests.test_tmpclean.CommandTest.test_explicit_own_prefix_and_dry_run", "type": "machine"},
+        {"id": "tests.test_tmpclean.CommandTest.test_foreign_or_bad_prefix_refused", "type": "machine"},
+        {"id": "tests.test_merge.PrStewardTest.test_steward_dry_run_and_apply", "type": "machine"},
+        {"id": "tests.test_xt_cli.LoopCommandsTest.test_init_refuses_live_loop", "type": "machine"},
+        {"id": "tests.test_xt.AuditRegressionTest.test_compose_out_keeps_existing_states_by_id", "type": "machine"}
+      ]
     }
   ]
 }

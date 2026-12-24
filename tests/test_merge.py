@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 import unittest
 import unittest.mock
 from contextlib import redirect_stderr, redirect_stdout
@@ -3151,6 +3152,15 @@ class PrNextCliTest(unittest.TestCase):
         run_main("pr", "reviewed", "--pr", "7", "--head", self.head, "--clean", "--reviewer-model", "gpt-5",
                  "--author-model", "claude-opus-5-5")  # fmt: skip
         self.assertEqual(len(reviews()), 4)
+
+    def test_reviewed_models_are_stored_in_nfc(self):
+        """BASE-DATA-002: tên model gõ NFD (macOS) được lưu NFC, nên chạy lại bằng dạng kia vẫn là cùng một bản ghi."""
+        for form in ("NFD", "NFC"):
+            name = unicodedata.normalize(form, "mô-hình-thử")
+            got = run_main("pr", "reviewed", "--pr", "7", "--head", self.head, "--blocking", "--author-model", name)
+            self.assertEqual(got[0], 0, got[2])
+        rows = xt.read_reviews(self.base)["7"]["reviews"]
+        self.assertEqual([r["author_model"] for r in rows], [unicodedata.normalize("NFC", "mô-hình-thử")])
 
     def test_review_identity_ignores_local_ledger(self):
         """Review #168: có `review_identity` thì `pr next`/steward chỉ tính review đã đăng của reviewer — sổ cục bộ do chính
