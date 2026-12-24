@@ -72,6 +72,13 @@ OS/devcontainer có egress allowlist (`LOOP-HARNESS-022`) và việc phiên chí
   Hook guard khi đó chạy `fence.sh` (bash thuần): chặn mọi lời gọi ở mọi chính sách, trừ vài lệnh chỉ đọc và lệnh khôi phục tệp hook, và
   luôn báo cho agent chỗ hỏng cùng cách sửa. Máy không có `python3` thì agent gần như chỉ đọc được. Giá trị lạ của `XT_GUARD_POLICY` được
   coi là `strict`, của `XT_GUARD_PHASE` là `harden`. Host khác gọi thẳng `python3 … xt_adapter.py` nên thiếu `python3` thì tuỳ host.
+- **Nhật ký quyết định của guard** (`.autopilot/guard-log.jsonl`, chỉ khi dự án có `.autopilot/`): mỗi lời gọi được xét một
+  dòng gồm thời điểm, phiên, chế độ, kết luận, mã lý do, họ lệnh và băm. Họ lệnh lấy từ danh sách khai sẵn trong `guard_log.py`
+  (`git push`, `sửa tệp`, `mcp merge`), chữ khác thành `khác`, nên đối số, đường dẫn và bí mật không vào nhật ký. Băm không
+  có muối: lệnh ngắn đoán được thì dò lại được, nên tệp vẫn chỉ để ở máy. Băm cùng dạng với sổ từ chối của Auto
+  (`LOOP-HARNESS-033`). `xt.py loop stats` báo tỷ lệ chặn theo mã và theo họ lệnh, cùng số lần thử lại y nguyên lời gọi vừa
+  bị chặn. Đó là tỷ lệ chặn, không phải tỷ lệ chặn oan: nhật ký không biết lần nào oan. Số chặn oan của `autonomy-bench` chỉ
+  đúng trên tập ca. `guard_log.py` vắng hay hỏng thì dòng thiếu họ lệnh và băm, kết luận của guard không đổi.
 - **Tool PowerShell và tool MCP** (ADR-0184): hook guard khớp `Bash|PowerShell` và `mcp__.*`. Lời gọi MCP có hình dạng chạy
   lệnh, ghi, chuyển hay xoá tệp được đọc thành lệnh Bash hoặc lần sửa tệp tương đương rồi chịu đúng luật đó, gồm cổng commit;
   tool chỉ đọc thoát trước khi khởi động Python. Không khai shell mà lệnh có dấu hiệu PowerShell hoặc cmd thì xét cả hai cách

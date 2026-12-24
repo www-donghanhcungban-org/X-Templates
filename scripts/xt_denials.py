@@ -1,16 +1,21 @@
 """Sổ từ chối của bộ phân loại Auto (T-5261, D-721): hook `PermissionDenied` ghi mỗi lần một dòng siêu dữ liệu vào
 `.autopilot/denials.jsonl` (Git bỏ qua). Chỉ quan sát: không bao giờ in `retry`, không chặn, mọi lỗi nuốt (fail-open).
 Không lưu nguyên `tool_input` (lệnh bị chặn dễ chứa bí mật): chỉ tên chương trình và lệnh con đã che, cùng băm của lời
-gọi. Số đếm là ước lượng chặn trên: sổ không thấy lần gọi được cho qua nên không biết chuỗi liên tiếp thật."""
+gọi. Số đếm là ước lượng chặn trên: sổ không thấy lần gọi được cho qua nên không biết chuỗi liên tiếp thật.
+
+Cuối tệp là thống kê nhật ký quyết định của hook guard (`.autopilot/guard-log.jsonl`) cho `loop stats`."""
 
 from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import shlex
 import subprocess
+from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -275,3 +280,92 @@ def _finish(core: ModuleType, base: Path, out: str, since: str) -> None:
     for d in stream_denials(out):
         payload = {**d, "reason": "permission_denials (loop run)", "session_id": _run_tag()}
         record(core, base, json.dumps(payload), seen)
+
+
+GUARD_LOG = "guard-log.jsonl"  # hook guard nối mỗi quyết định (AUD-HAR-199) — tên giữ GIỐNG `guard.GUARD_LOG`
+NO_FAMILY = "chưa ghi họ lệnh"  # dòng cũ, hoặc `guard_log.py` vắng lúc ghi
+TOP_ROWS = 5
+
+
+def _word(value: object) -> str:
+    return value if isinstance(value, str) else ""
+
+
+def _guard_rows(base: Path, since: datetime | None) -> list[Doc]:
+    """Các dòng của nhật ký guard từ mốc `since` (None = mọi dòng); thiếu tệp → rỗng, dòng hỏng bị bỏ."""
+    path = base / ".autopilot" / GUARD_LOG
+    text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+    floor = since.timestamp() if since else -math.inf
+    return [r for r in _events(text) if isinstance(r.get("ts"), int) and r["ts"] >= floor]
+
+
+def _ratio(part: int, whole: int) -> float | None:
+    return round(part / whole, 4) if whole else None
+
+
+def _grouped(rows: list[Doc], label: Callable[[Doc], str]) -> dict[str, Doc]:
+    """Nhãn → số chặn, tổng và tỷ lệ; nhóm chặn nhiều đứng trước."""
+    groups: dict[str, list[bool]] = {}
+    for row in rows:
+        groups.setdefault(label(row), []).append(row.get("decision") == "deny")
+    ranked = sorted(groups.items(), key=lambda kv: (-sum(kv[1]), -len(kv[1]), kv[0]))
+    return {k: {"deny": sum(v), "total": len(v), "rate": _ratio(sum(v), len(v))} for k, v in ranked}
+
+
+def _retried(rows: list[Doc]) -> int:
+    """Số lời gọi lặp lại y nguyên (cùng phiên, cùng băm) một lời gọi mà lần gần nhất bị chặn. Đổi một chữ, kể cả phần mô
+    tả của lời gọi, là băm khác nên không đếm; dòng không có băm không đếm."""
+    denied: dict[tuple[str, str], bool] = {}
+    count = 0
+    for row in rows:
+        key = (_word(row.get("session")), _word(row.get("digest")))
+        if key[1]:
+            count += denied.get(key, False)
+            denied[key] = row.get("decision") == "deny"
+    return count
+
+
+def guard_stats(base: Path, since: datetime | None) -> Doc:
+    """Số quyết định, số chặn và BUDGET của hook guard (AUD-HAR-199), tỷ lệ chặn theo mã lý do và theo họ lệnh, số lần thử
+    lại y nguyên. Nhật ký không biết lần chặn nào là oan nên không có số chặn oan ở đây."""
+    rows = _guard_rows(base, since)
+    deny = sum(r.get("decision") == "deny" for r in rows)
+    budget = sum(r.get("code") == "BUDGET" for r in rows)
+    return {
+        "decisions": len(rows),
+        "deny": deny,
+        "budget": budget,
+        "deny_rate": _ratio(deny, len(rows)),
+        "budget_rate": _ratio(budget, len(rows)),
+        "sessions": len({_word(r.get("session")) for r in rows}),
+        "by_code": _grouped(rows, lambda r: _word(r.get("code")) or "?"),
+        "by_family": _grouped(rows, lambda r: _word(r.get("family")) or NO_FAMILY),
+        "retried": _retried(rows),
+    }
+
+
+def _percent(rate: float | None) -> str:
+    return "—" if rate is None else f"{rate:.0%}"
+
+
+def _top(table: dict[str, Doc]) -> str:
+    """Các nhóm có lần bị chặn, tối đa `TOP_ROWS`: `nhãn chặn/tổng (tỷ lệ)`."""
+    shown = [f"{k} {v['deny']}/{v['total']} ({_percent(v['rate'])})" for k, v in table.items() if v["deny"]]
+    more = [f"còn {len(shown) - TOP_ROWS} nhóm (`--json`)"] if len(shown) > TOP_ROWS else []
+    return " · ".join(shown[:TOP_ROWS] + more)
+
+
+def guard_lines(stats: Doc) -> list[str]:
+    """Các dòng của `loop stats`: tổng, rồi khi có lần chặn thì thêm tỷ lệ theo mã, theo họ lệnh và số lần thử lại."""
+    lines = [
+        f"Guard: {stats['decisions']} quyết định · chặn {stats['deny']} ({_percent(stats['deny_rate'])}) · "
+        f"BUDGET {stats['budget']} ({_percent(stats['budget_rate'])}) · {stats['sessions']} phiên (AUD-HAR-199)"
+    ]
+    if stats["deny"]:
+        lines += [
+            f"  chặn/tổng theo mã: {_top(stats['by_code'])}",
+            f"  chặn/tổng theo họ lệnh: {_top(stats['by_family'])}",
+            f"  bị chặn rồi thử lại y nguyên: {stats['retried']} lần",
+            "  đây là tỷ lệ chặn, không phải tỷ lệ chặn oan: nhật ký không biết lần chặn nào là oan",
+        ]
+    return lines

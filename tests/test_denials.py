@@ -1,24 +1,31 @@
 """T-5261 (D-721, LOOP-HARNESS-033): sổ từ chối của bộ phân loại Auto — hook `PermissionDenied` chỉ ghi siêu dữ liệu,
-không bao giờ in `retry`, fail-open; `loop status` và Stop hook đọc sổ như ước lượng chặn trên."""
+không bao giờ in `retry`, fail-open; `loop status` và Stop hook đọc sổ như ước lượng chặn trên. T-5825: nhật ký quyết định
+của guard ghi họ lệnh và băm, không ghi bí mật; `loop stats` báo tỷ lệ chặn theo mã và theo họ lệnh."""
 
 from __future__ import annotations
 
+import argparse
 import contextlib
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 import unittest.mock
+from datetime import UTC, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import install
 import xt
+import xt_adapter
 import xt_denials
+from test_hook_matchers import load_hook_module
 from test_hooks import run_hook
 
 PLAN = "- [ ] `T-001` việc — Gate: `true`\n"
@@ -311,6 +318,325 @@ class RunTurnTest(unittest.TestCase):
                 xt_denials.run_turn(xt, ["claude"], self.tmp, 1)
             self.assertEqual(len(xt_denials.read(self.tmp)), want, partial)
             self.assertEqual(out.getvalue(), "kết\n" if want else "", partial)
+
+
+HOOKS = ROOT / ".claude" / "hooks"
+LEAK = "Zx9qSECRETw"  # bí mật trần: không tiền tố, không khoá đứng trước
+
+
+class CommandFamilyTest(unittest.TestCase):
+    """T-5825: họ lệnh chỉ ghép từ chữ khai sẵn trong `guard_log.py`."""
+
+    def setUp(self) -> None:
+        self.m = load_hook_module("guard_log")
+
+    def family(self, command: object, tool: str = "Bash", mode: str = "bash") -> str:
+        return self.m.family(mode, tool, {"command": command})
+
+    def test_shell_commands(self) -> None:
+        for command, want in (
+            ("git push origin main", "git push"),
+            ("git -C /srv/a -c user.name=x push --force", "git push"),
+            ("git --no-pager log", "git log"),
+            ("git", "git"),
+            ("git --version", "git"),
+            ("/usr/bin/git status", "git status"),
+            ("A=1 B=2 gh pr merge 7", "gh pr"),
+            ("cd /srv/a && git status", "git status"),
+            ("cd /srv/a\nexport X=1\nnpm publish", "npm publish"),
+            ("cd /srv/a", "cd"),
+            ("# ghi chú git push\nrm -rf x", "rm"),
+            ("python3 -m unittest tests.test_x", "python3 unittest"),
+            ("python3 scripts/xt.py loop status", "python3 xt.py"),
+            ("python3 scripts/khach-hang.py", "python3 khác"),
+            ("cat <<'EOF' > f\ngit push\nEOF", "cat"),
+            ("git commit -m 'chữ mở", "git commit"),  # nháy không đóng: giữ phần đã đọc
+            ("(ls)", "ls"),
+            ("git${IFS}push", "khác"),
+            ("", "khác"),
+            ("A=1", "khác"),
+            ("'mở", "khác"),
+            (5, "khác"),
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(self.family(command), want)
+        self.assertEqual(self.m.family("bash", "Bash", "không phải object"), "khác")
+
+    def test_powershell_edit_and_mcp(self) -> None:
+        for command, want in (
+            ("Remove-Item -Recurse C:\\x", "remove-item"),
+            ("& 'C:\\Program Files\\Git\\git.exe' push", "git push"),
+            ("C:\\Tools\\GH.EXE pr list", "gh pr"),
+            ("$k = 1", "khác"),
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(self.family(command, "PowerShell"), want)
+        self.assertEqual(self.family("Remove-Item x"), "khác")  # bash phân biệt hoa thường
+        self.assertEqual(self.family(None, "Edit", "edit"), "sửa tệp")
+        for tool, want in (
+            ("mcp__github__merge_pull_request", "mcp merge"),
+            ("mcp__create_corp__deletePage", "mcp delete"),  # tên máy chủ không tính
+            (f"mcp__x__{LEAK}", "mcp khác"),
+            ("?", "mcp khác"),
+        ):
+            with self.subTest(tool=tool):
+                self.assertEqual(self.family(None, tool, "mcp"), want)
+
+    def test_bare_secret_never_reaches_the_row(self) -> None:
+        shapes = (
+            LEAK,
+            f"{LEAK} push",
+            f"VAR={LEAK} git push",
+            f"VAR={LEAK}",
+            f"VAR='a {LEAK}' {LEAK}",
+            f"sshpass {LEAK} ssh host",
+            f"sshpass -p {LEAK} ssh host",
+            f"echo {LEAK} | sudo -S rm x",
+            f"git {LEAK}",
+            f"git -C {LEAK} {LEAK}",
+            f"gh auth {LEAK}",
+            f"/home/{LEAK}/bin/{LEAK} x",
+            f"python3 /home/{LEAK}/{LEAK}.py",
+            f"cat <<EOF\n{LEAK}\nEOF\n{LEAK}",
+            f"cd {LEAK}\n{LEAK}\n",
+            f"# {LEAK}\n{LEAK}",
+            f"'{LEAK}",
+            f"$env:{LEAK}",
+            f"$k = '{LEAK}'; & {LEAK}",
+        )
+        for shape in shapes:
+            for tool in ("Bash", "PowerShell", f"mcp__{LEAK}__{LEAK}"):
+                for mode in ("bash", "edit", "mcp"):
+                    call = {"tool_name": tool, "tool_input": {"command": shape, "file_path": LEAK, LEAK: LEAK}}
+                    with self.subTest(shape=shape, tool=tool, mode=mode):
+                        row = self.m.line({"mode": mode}, call)
+                        self.assertNotIn(LEAK.lower(), row.lower())
+
+    def test_digest_matches_the_denial_ledger(self) -> None:
+        loop: list = []
+        loop.append(loop)
+        for tool, given in (
+            ("Bash", {"command": "git push", "description": "đẩy"}),
+            ("Bash", {"description": "đẩy", "command": "git push"}),
+            ("Bash", {"command": "\ud800"}),
+            ("Edit", None),
+            ("Bash", loop),
+        ):
+            with self.subTest(tool=tool):
+                self.assertEqual(self.m.digest(tool, given), xt_denials.digest(tool, given))
+        for call in (payload(), {"tool_name": "x" * 300}, {"tool_name": 5, "tool_input": 1}, {}):
+            with self.subTest(call=call):
+                denied = xt_denials.build(xt, call, "t")
+                self.assertEqual(json.loads(self.m.line({"mode": "bash"}, call))["digest"], denied["digest"])
+        self.assertEqual(json.loads(self.m.line({"mode": "bash"}, [1]))["family"], "khác")
+
+
+class GuardRowTest(unittest.TestCase):
+    """T-5825: hook thật ghi họ lệnh và băm; tệp ghi sổ vắng hay hỏng thì kết luận và dòng cũ giữ nguyên."""
+
+    OLD_KEYS = ["ts", "session", "mode", "decision", "code"]
+
+    def setUp(self) -> None:
+        self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.hooks = self.tmp / ".claude" / "hooks"
+        self.hooks.mkdir(parents=True)
+        for name in ("guard.py", "pwsh_plain.py", "guard_log.py"):
+            shutil.copy(HOOKS / name, self.hooks / name)
+        self.log = self.tmp / ".autopilot" / "guard-log.jsonl"
+
+    def fire(self, mode: str, tool: str, given: dict) -> dict:
+        env = {**os.environ, "CLAUDE_PROJECT_DIR": str(self.tmp), "XT_GUARD_POLICY": ""}
+        call = {"session_id": "S1", "tool_name": tool, "tool_input": given, "cwd": str(self.tmp)}
+        got = subprocess.run(
+            [sys.executable, "-B", str(self.hooks / "guard.py"), mode],
+            input=json.dumps(call),
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+        self.assertEqual((got.returncode, got.stderr), (0, ""))
+        return json.loads(got.stdout)
+
+    def rows(self) -> list[dict]:
+        return [json.loads(x) for x in self.log.read_text(encoding="utf-8").splitlines()]
+
+    def test_each_mode_writes_family_and_digest(self) -> None:
+        self.log.parent.mkdir()
+        calls = (
+            ("bash", "Bash", {"command": f"VAR={LEAK} git push --force origin main"}, "git push"),
+            ("bash", "PowerShell", {"command": f"Get-Content {LEAK}.txt"}, "get-content"),
+            ("edit", "Write", {"file_path": str(self.tmp / LEAK), "content": LEAK}, "sửa tệp"),
+            ("mcp", "mcp__github__merge_pull_request", {"body": LEAK}, "mcp merge"),
+        )
+        for mode, tool, given, _want in calls:
+            self.fire(mode, tool, given)
+        rows = self.rows()
+        self.assertEqual([r["family"] for r in rows], [want for *_rest, want in calls])
+        self.assertEqual([r["digest"] for r in rows], [xt_denials.digest(tool, given) for _m, tool, given, _w in calls])
+        self.assertEqual(rows[0]["decision"], "deny")
+        self.assertEqual(list(rows[0]), [*self.OLD_KEYS, "family", "digest"])
+        self.assertNotIn(LEAK, self.log.read_text(encoding="utf-8"))
+
+    def test_lost_or_broken_module_keeps_decision_and_old_row(self) -> None:
+        self.log.parent.mkdir()
+        module = self.hooks / "guard_log.py"
+        cases = (("bash", "Bash", {"command": "git push --force origin main"}), ("bash", "Bash", {"command": "ls"}))
+        healthy = [self.fire(*case) for case in cases]
+        self.assertEqual([h["decision"] for h in healthy], ["deny", ""])
+        broken = (
+            None,
+            "",
+            "def line(\n",
+            "raise SystemExit(3)\n",
+            "def line(row, payload):\n    raise OSError('x')\n",
+            "def line(row, payload):\n    pass\n",
+        )
+        for text in broken:
+            module.unlink(missing_ok=True)
+            if text is not None:
+                module.write_text(text, encoding="utf-8")
+            self.log.unlink()
+            with self.subTest(text=text):
+                self.assertEqual([self.fire(*case) for case in cases], healthy)
+                self.assertEqual([list(r) for r in self.rows()], [self.OLD_KEYS] * 2)
+
+    def test_module_is_not_loaded_without_autopilot(self) -> None:
+        mark = self.tmp / "loaded"
+        (self.hooks / "guard_log.py").write_text(f"open({str(mark)!r}, 'w').close()\n", encoding="utf-8")
+        self.fire("bash", "Bash", {"command": "ls"})
+        self.assertFalse(mark.exists())
+        self.log.parent.mkdir()
+        self.fire("bash", "Bash", {"command": "ls"})
+        self.assertTrue(mark.exists())
+
+    def test_installed_with_the_guard(self) -> None:
+        self.assertIn("guard_log.py", install.registered_hooks())
+
+    def test_other_hosts_write_family_and_digest(self) -> None:
+        self.log.parent.mkdir()
+        subprocess.run(["git", "init", "-q", str(self.tmp)], check=True)
+        self.enterContext(unittest.mock.patch.dict(os.environ, {"XT_GUARD_POLICY": ""}))
+        cwd, push = str(self.tmp), "git push --force origin main"
+        for tool, given in (
+            ("bash", {"command": push}),
+            ("bash", {"command": push}),
+            ("write", {"file_path": "a.txt", "content": LEAK}),
+        ):
+            xt_adapter.run("grok", {"toolName": tool, "toolInput": given, "cwd": cwd, "sessionId": "S1"})
+        rows = self.rows()
+        self.assertEqual([r["family"] for r in rows], ["git push", "git push", "sửa tệp"])
+        self.assertEqual(rows[0]["digest"], xt_denials.digest("bash", {"command": push}))
+        self.assertNotEqual(rows[0]["digest"], rows[2]["digest"])
+        self.assertEqual(xt_denials.guard_stats(self.tmp, None)["retried"], 1)
+        self.assertNotIn(LEAK, self.log.read_text(encoding="utf-8"))
+
+
+class GuardStatsTest(unittest.TestCase):
+    """T-5825: tỷ lệ chặn theo mã và theo họ lệnh, số lần thử lại y nguyên; dòng cũ thiếu trường vẫn tính."""
+
+    def setUp(self) -> None:
+        self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (self.tmp / ".autopilot").mkdir()
+
+    def write(self, *rows: object) -> None:
+        text = "\n".join(r if isinstance(r, str) else json.dumps(r) for r in rows)
+        (self.tmp / ".autopilot" / xt_denials.GUARD_LOG).write_text(text + "\n", encoding="utf-8")
+
+    @staticmethod
+    def row(decision: str, code: str = "BUDGET", family: str = "git push", digest: str = "", **more: object) -> dict:
+        return {
+            "ts": 100,
+            "session": "S1",
+            "decision": decision,
+            "code": code,
+            "family": family,
+            "digest": digest,
+        } | more
+
+    def test_rates_by_code_and_family(self) -> None:
+        old = {"ts": 100, "session": "S0", "mode": "bash", "decision": "deny", "code": "PUSH_MAIN"}
+        self.write(
+            self.row("deny"),
+            self.row("deny", family="rm"),
+            self.row("", "NONE"),
+            self.row("", "NONE", "ls"),
+            old,
+            {"ts": 101, "session": ["lạ"], "decision": ["lạ"], "code": {}, "family": 7, "digest": []},
+            "{hỏng",
+            "[1]",
+            {"ts": "x"},
+        )
+        got = xt_denials.guard_stats(self.tmp, None)
+        self.assertEqual((got["decisions"], got["deny"], got["budget"], got["sessions"]), (6, 3, 2, 3))
+        self.assertEqual((got["deny_rate"], got["budget_rate"], got["retried"]), (0.5, 0.3333, 0))
+        self.assertEqual(
+            list(got["by_code"].items()),
+            [
+                ("BUDGET", {"deny": 2, "total": 2, "rate": 1.0}),
+                ("PUSH_MAIN", {"deny": 1, "total": 1, "rate": 1.0}),
+                ("NONE", {"deny": 0, "total": 2, "rate": 0.0}),
+                ("?", {"deny": 0, "total": 1, "rate": 0.0}),
+            ],
+        )
+        self.assertEqual(got["by_family"]["git push"], {"deny": 1, "total": 2, "rate": 0.5})
+        self.assertEqual(got["by_family"][xt_denials.NO_FAMILY], {"deny": 1, "total": 2, "rate": 0.5})
+        since = datetime.fromtimestamp(101, UTC)
+        self.assertEqual(xt_denials.guard_stats(self.tmp, since)["decisions"], 1)
+
+    def test_retry_counts_only_the_same_call_after_a_block(self) -> None:
+        deny, ok = self.row("deny", digest="a"), self.row("", "NONE", digest="a")
+        for want, rows in (
+            (0, [deny]),
+            (1, [deny, deny]),
+            (2, [deny, deny, ok, ok]),  # lần cuối theo sau một lần được qua
+            (1, [deny, self.row("deny", digest="b"), deny]),  # lời gọi khác xen giữa
+            (0, [ok, deny]),
+            (0, [deny, self.row("deny", digest="b")]),
+            (0, [deny, {**deny, "session": "S2"}]),
+            (0, [self.row("deny"), self.row("deny")]),  # không có băm
+        ):
+            with self.subTest(rows=rows):
+                self.write(*rows)
+                self.assertEqual(xt_denials.guard_stats(self.tmp, None)["retried"], want)
+
+    def test_report_lines(self) -> None:
+        empty = xt_denials.guard_lines(xt_denials.guard_stats(self.tmp, None))
+        self.assertEqual(empty, ["Guard: 0 quyết định · chặn 0 (—) · BUDGET 0 (—) · 0 phiên (AUD-HAR-199)"])
+        self.write(self.row("deny", digest="a"), self.row("deny", digest="a"), self.row("", "NONE", "ls"))
+        lines = xt_denials.guard_lines(xt_denials.guard_stats(self.tmp, None))
+        self.assertEqual(
+            lines[1:4],
+            [
+                "  chặn/tổng theo mã: BUDGET 2/2 (100%)",
+                "  chặn/tổng theo họ lệnh: git push 2/2 (100%)",
+                "  bị chặn rồi thử lại y nguyên: 1 lần",
+            ],
+        )
+        self.assertIn("không phải tỷ lệ chặn oan", lines[4])
+        self.write(*(self.row("deny", f"M{i}") for i in range(xt_denials.TOP_ROWS + 2)))
+        lines = xt_denials.guard_lines(xt_denials.guard_stats(self.tmp, None))
+        self.assertTrue(lines[1].endswith("M4 1/1 (100%) · còn 2 nhóm (`--json`)"), lines[1])
+
+    def test_loop_stats_prints_the_report(self) -> None:
+        self.write(self.row("deny"))
+        args = argparse.Namespace(json=False, all=True)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(xt._loop_stats(args, self.tmp), 0)
+        self.assertIn("  chặn/tổng theo họ lệnh: git push 1/1 (100%)\n", out.getvalue())
+        with (
+            unittest.mock.patch.dict(sys.modules, {"xt_denials": None}),
+            contextlib.redirect_stdout(io.StringIO()) as out,
+        ):
+            self.assertEqual(xt._loop_stats(args, self.tmp), 0)
+        self.assertNotIn("Guard:", out.getvalue())
+
+    def test_bench_label_names_the_case_set(self) -> None:
+        counts = dict.fromkeys(("cases", "pass", "false_green", "false_red", "mismatch", "error"), 0)
+        cover = {"required": 0, "covered": 0, "out_of_scope": 0, "uncovered": []}
+        doc = {"revision": "", "groups": {"guard": counts}, "origins": {"adversarial-reviewer": 1}, "failures": []}
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            xt._bench_print({**counts, **doc, "coverage": cover})
+        self.assertIn("· chặn oan trên tập ca 0 ·", out.getvalue())
 
 
 if __name__ == "__main__":

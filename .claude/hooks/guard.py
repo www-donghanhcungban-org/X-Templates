@@ -25199,14 +25199,20 @@ def _pwsh_as_lines(cmd: str) -> str:
     return "\n".join(dict.fromkeys(lines))
 
 
-def _pwsh_plain(cmd: str) -> str:
-    """Bỏ biểu thức chỉ đọc và phép gán đơn giản (`pwsh_plain.py`, ADR-0184); tệp vắng hay lỗi → nguyên văn (chặt hơn)."""
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pwsh_plain.py")
-    space: Dict[str, Any] = {"__name__": "pwsh_plain"}
+def _beside(name: str, func: str, *args: object) -> Optional[str]:
+    """Chữ do `func` của `<name>.py` cạnh guard trả, biên dịch từ nguồn (D-307); tệp vắng, hỏng hay cụt → None."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), name + ".py")
+    space: Dict[str, Any] = {"__name__": name}
     with contextlib.suppress(Exception, SystemExit), open(path, "rb") as f:
         exec(compile(f.read(), path, "exec", dont_inherit=True), space)
-        if isinstance(said := space["plain"](cmd), str):  # tệp cụt trong `plain`: trả None
-            return said
+        return said if isinstance(said := space[func](*args), str) else None
+    return None
+
+
+def _pwsh_plain(cmd: str) -> str:
+    """Bỏ biểu thức chỉ đọc và phép gán đơn giản (`pwsh_plain.py`, ADR-0184); tệp vắng hay lỗi → nguyên văn (chặt hơn)."""
+    if (said := _beside("pwsh_plain", "plain", cmd)) is not None:
+        return said
     LOST["pwsh_lost"] = True
     return cmd
 
@@ -25974,27 +25980,21 @@ BUDGET_REWRITE = (
     " — viết lại: tách thành nhiều lệnh đơn; không lồng shell/heredoc có mở rộng; nội dung dài → ghi file bằng công cụ "
     "Write rồi chạy file"
 )
-# Nhật ký quyết định của hook cho `xt.py loop stats` (AUD-HAR-199): chỉ ghi khi dự án có `.autopilot/` (vòng autopilot).
-GUARD_LOG = "guard-log.jsonl"
+GUARD_LOG = "guard-log.jsonl"  # nhật ký quyết định cho `xt.py loop stats` (AUD-HAR-199), chỉ khi có `.autopilot/`
 LOGGED_MODES = ("bash", "edit", "mcp")
 
 
 def _log_decision(mode: str, payload: Any, out: Dict[str, object], root: str) -> None:
-    """Nối `{ts, session, mode, decision, code}` vào `.autopilot/guard-log.jsonl`. Không có `.autopilot/` → không ghi;
-    lỗi ghi bỏ qua — đếm không được đổi quyết định hay làm kẹt hook (fail-open về luồng, ADR-0002)."""
+    """Nối `{ts, session, mode, decision, code}` cùng họ lệnh và băm (`guard_log.py`; mất tệp đó thì thiếu hai trường) vào
+    `.autopilot/guard-log.jsonl`. Không có `.autopilot/` → không ghi; lỗi ghi bỏ qua, quyết định không đổi (ADR-0002)."""
     d = os.path.join(root, ".autopilot")
     if mode not in LOGGED_MODES or not os.path.isdir(d):
         return
     session = payload.get("session_id") if isinstance(payload, dict) else None
-    rec = {
-        "ts": int(time.time()),
-        "session": str(session or "")[:80],
-        "mode": mode,
-        "decision": str(out.get("decision") or ""),
-        "code": str(out.get("code") or ""),
-    }
+    rec = {"ts": int(time.time()), "session": str(session or "")[:80], "mode": mode}
+    rec |= {k: str(out.get(k) or "") for k in ("decision", "code")}
     with contextlib.suppress(OSError), open(os.path.join(d, GUARD_LOG), "a", encoding="utf-8") as f:
-        f.write(json.dumps(rec) + "\n")
+        f.write((_beside("guard_log", "line", rec, payload) or json.dumps(rec)) + "\n")
 
 
 BRACE_OVERFLOW = "BRACE_OVERFLOW"

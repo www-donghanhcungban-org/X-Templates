@@ -4,7 +4,7 @@
 #     bypassPermissions.
 #  2) ASK (chỉ khi XT_GUARD_POLICY=strict; mặc định guard.py đổi ask nguy hiểm → deny, còn lại cho qua — ADR-0018) lệnh "hành động đối ngoại" (riêng `gh pr merge` qua `xt.py merge-check` → có thể ALLOW, ADR-0013), nới hàng rào, ghi file cổng/bí mật qua Bash (điểm dừng bắt buộc — 11-autonomous-loop).
 #  3) Khi là `git commit`: chạy cổng chất lượng qua dev-task.sh gate (gate-fast khi xt.yaml `commit_gate: fast`); đỏ → chặn (exit 2).
-# Phân tích lệnh ở guard.py (nạp thêm "$(dirname "$0")/pwsh_plain.py"); payload qua stdin. Không xét được: `fence.sh`.
+# Phân tích lệnh ở guard.py (nạp thêm "$(dirname "$0")/pwsh_plain.py", "$(dirname "$0")/guard_log.py"); payload qua stdin. Không xét được: `fence.sh`.
 set -uo pipefail
 fence() { # hàng rào không xét được: `fence.sh` quyết định rồi thoát (ADR-0185); tệp đó cũng thiếu thì chặn
   . "$(dirname "$0")/fence.sh" && fence_down bash "$1"
@@ -32,7 +32,7 @@ gate_config_changed() { # $1=gốc repo → 0 nếu file đổi so với HEAD (�
   # `.claude/hooks/guard.py` = hàng rào: nhiều test mở nó qua đường dẫn ghép mà test-select theo lớp không thấy (#678)
   while IFS= read -r f; do
     case "$f" in
-    xt.yaml | .claude/settings.json | .claude/hooks/pre-bash-guard.sh | .claude/hooks/guard.py | .claude/hooks/pwsh_plain.py | .claude/hooks/fence.sh | scripts/dev-task.sh | \
+    xt.yaml | .claude/settings.json | .claude/hooks/pre-bash-guard.sh | .claude/hooks/guard.py | .claude/hooks/pwsh_plain.py | .claude/hooks/guard_log.py | .claude/hooks/fence.sh | scripts/dev-task.sh | \
       .xtemplates/scripts/dev-task.sh | scripts/xt.py | .xtemplates/scripts/xt.py | ruff.toml | */ruff.toml | .ruff.toml | */.ruff.toml | pyproject.toml | \
       */pyproject.toml | .coveragerc | */.coveragerc | requirements*.txt | */requirements*.txt | \
       pytest.py | conftest.py | */conftest.py | pytest.ini | .pytest.ini | pytest.toml | .pytest.toml | tox.ini | \
