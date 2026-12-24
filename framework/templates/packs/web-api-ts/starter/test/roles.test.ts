@@ -788,6 +788,7 @@ describe("database chỉ nhận tài khoản của nó", () => {
       await vi.waitFor(async () => expect((await waiting.execute(owner)).rows).toHaveLength(1));
     });
     await expect(later).resolves.toBeUndefined();
+    expect(said()).not.toContain("chưa đổi được");
     expect(await enter(here.url)).toBe("vào được");
   });
 
