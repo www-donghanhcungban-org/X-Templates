@@ -502,7 +502,7 @@ class PlanTest(TransactionBase):
                 self.assertEqual(install.main(shlex.split(tail)), 0)
         for args in seen:
             self.assertIsNone(txn.flags_error(args) if args.write_plan or args.apply_plan or args.recover else None)
-        self.assertEqual([bool(a.recover) for a in seen], [False, False, False, False, True])
+        self.assertEqual([bool(a.recover) for a in seen], [False, False, False, False, False, True])
 
     def test_unusable_plans_are_refused(self) -> None:
         good = self.write_plan()

@@ -21,7 +21,7 @@
   },
   "dependencies": {
     "@base-ui/react": "1.10.0",
-    "@fontsource/be-vietnam-pro": "5.3.0",
+    "@fontsource/be-vietnam-pro": "5.3.1",
     "better-auth": "1.7.30",
     "kysely": "0.29.10",
     "lucide-react": "1.96.0",
@@ -36,7 +36,7 @@
     "@biomejs/biome": "2.6.11",
     "@electric-sql/pglite": "0.6.4",
     "@tailwindcss/postcss": "4.3.5",
-    "@types/node": "24.19.2",
+    "@types/node": "26.6.12",
     "@types/pg": "8.23.1",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",

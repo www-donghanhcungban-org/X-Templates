@@ -33,7 +33,7 @@ Dự án đã cài bản ≤ 2.x (`.xstored/`, `xs.py`, `xs.yaml`, `XS_*`): ch�
   giữ manifest hash, đổi `xs.yaml` → `xt.yaml`, xoá bản sao `.xstored/`; file người dùng còn nhắc tên cũ được liệt kê để sửa tay.
 
 Dùng:
-  python3 scripts/install.py <thư-mục-dự-án> [--force-harness] [--no-harness] [--no-git-hooks] [--harness codex,…] [--with-github] [--preset safe|autonomous] [--stage-init] [--pack <id>] [--label v1.0.0] [--plan]
+  python3 scripts/install.py <thư-mục-dự-án> [--force-harness] [--no-harness] [--layout tree|artifact] [--no-git-hooks] [--harness codex,…] [--with-github] [--preset safe|autonomous] [--stage-init] [--pack <id>] [--label v1.0.0] [--plan]
   python3 scripts/install.py <thư-mục-mới-hoặc-rỗng> --new --pack <id> --idea "<ý tưởng>" [--name <slug>] [--scale S|M|L]
   python3 scripts/install.py . --sync-codex     (chỉ ở repo khung) sinh lại .agents/skills, .codex/agents, .codex/hooks.json
   --new: một repo main, khung + gói + PROJECT + README + blueprint + giai đoạn 1; commit đầu trước khi cài hook, doctor offline.
@@ -42,6 +42,8 @@ Dùng:
   --write-plan FILE, --apply-plan FILE, --recover: cài theo giao dịch (ADR-0187, chỉ Linux). FILE ghi từng tệp sẽ đổi kèm mã
           băm; apply làm đúng FILE hoặc dừng trước khi ghi; đứt giữa chừng thì --recover trả về cây cũ hoặc cây mới nguyên
           vẹn. Kết quả là một JSON ở stdout. Sổ giao dịch ở `.xt-install/` của dự án, git tự bỏ qua.
+  --layout artifact: mã công cụ nằm trong một tệp `.xtemplates/scripts/xt.pyz`, `xt.py` chỉ còn là tệp khởi động ghim băm;
+          `--layout tree` trả về cây mã; bỏ cờ thì giữ layout đang dùng. Đổi layout dừng khi dự án đã sửa tệp công cụ (ADR-0193)
   --no-git-hooks: không cài git hook sàn chung (`pre-commit`/`commit-msg`/`pre-push`); git hook + adapter khung đã ghi
                   được liệt kê trong manifest.json (`git_hooks`, `adapters`) — AUD-HAR-204
   --preset: chính sách merge/review cho xt.yaml mới; cài lại giữ lựa chọn dự án (không cấu hình sandbox).
@@ -80,6 +82,7 @@ if sys.platform != "win32":  # Windows gốc không có fcntl; `main` báo một
     import fcntl
 
 SRC = Path(__file__).resolve().parent.parent
+LAYOUT: str | None = None  # `--layout`; None: giữ layout của lần cài trước, mặc định `tree` (ADR-0193)
 HARNESS_FILES = ["settings.json"]
 HARNESS_DIRS = ["hooks", "skills", "agents"]
 ROOT_TEMPLATES = {
@@ -1132,10 +1135,10 @@ def drop_retired_scripts(scripts: Path, shipped: set[str]) -> None:
         log(f"  ⚠ .xtemplates/scripts/ có tệp ngoài bộ khung, không xoá: {', '.join(unknown)} — thừa thì xoá tay")
 
 
-def install_framework(xt_dir: Path, label: str | None, repo: object = None) -> str:
+def install_framework(xt_dir: Path, label: str | None, repo: object = None, layout: str = "tree") -> str:
     """Bước 1: framework + research + scripts + VERSION + README vào .xtemplates/ — thay thế toàn bộ (bản chỉ đọc).
-    README là ghi chú nguồn duy nhất của khung ở dự án đích (WF-DOC-021; `repo` = `source.repo` của lần cài). Trả nhãn
-    đã ghi vào VERSION."""
+    README là ghi chú nguồn duy nhất của khung ở dự án đích (WF-DOC-021; `repo` = `source.repo` của lần cài). `layout`:
+    `artifact` thì mã công cụ nằm trong một tệp `xt.pyz` (ADR-0193). Trả nhãn đã ghi vào VERSION."""
     copy_tree_replace(SRC / "framework", xt_dir / "framework", framework_ignore)
     # research/: chỉ file module trong framework/ trỏ tới bằng đường dẫn tương đối (AUD-XFEAT-046) — nhật ký nghiên cứu
     # khác của repo khung không phải của dự án đích.
@@ -1234,12 +1237,15 @@ def install_framework(xt_dir: Path, label: str | None, repo: object = None) -> s
                 path = Path(staging) / name
                 shutil.copytree(source, path, ignore=BYTECODE)
                 packages.append(path)
+        staged, packages = sibling("xt_layout").arrange(sys.modules[__name__], layout, staged, packages)
         for path in packages:
             publish_tree(path, scripts / path.name)
         for path in staged:
             path.replace(scripts / path.name)
         for name in absent:
             (scripts / name).unlink(missing_ok=True)
+        names = [path.name for path in (*staged, *packages)]
+        sibling("xt_layout").settle(sys.modules[__name__], xt_dir.parent, layout, names)
         drop_retired_scripts(scripts, {path.name for path in staged})
     version = framework_label(label)
     for f in ("VERSION", "README.md"):
@@ -1467,6 +1473,7 @@ MANIFEST_PATH_LISTS = (
     "codex_files",
     "codex_models",
     "skill_listing",
+    "tool",
 )  # Giữ thông tin cài ngoài `files` qua các bước ghi lại manifest.
 
 
@@ -3210,6 +3217,7 @@ def install_plan(
         or pack_root_error(target, pack)
         or pack_resume_error(target, pack)
         or git_hooks_path_error(target, no_harness, no_git_hooks)
+        or sibling("xt_layout").problem(sys.modules[__name__], target, LAYOUT)
     )
     if error:
         log(error)
@@ -3221,6 +3229,7 @@ def install_plan(
         "schema": 1,
         "target": str(target),
         "framework": {"action": "replace", "path": ".xtemplates/framework"},
+        "layout": sibling("xt_layout").chosen(sys.modules[__name__], target, LAYOUT),
         "skills_shadowed": [] if no_harness else shadowed_skills(target),
         "legacy_migration": (target / LEGACY_DIR).is_dir() or (target / LEGACY_YAML).is_file(),
         "settings": {"action": "skipped"}
@@ -3310,6 +3319,7 @@ def install(
         or pack_root_error(target, pack)
         or pack_resume_error(target, pack)
         or git_hooks_path_error(target, no_harness, no_git_hooks)
+        or sibling("xt_layout").problem(sys.modules[__name__], target, LAYOUT)
     )
     if error:
         log(error)
@@ -3331,7 +3341,8 @@ def install(
     previous_source = before.get("source")
     if isinstance(previous_source, dict) and previous_source.get("verified") is True and previous_source != source:
         record_manifest_paths(target, "source", {"verified": False})
-    version = install_framework(xt_dir, label, source.get("repo"))
+    layout = sibling("xt_layout").chosen(sys.modules[__name__], target, LAYOUT)
+    version = install_framework(xt_dir, label, source.get("repo"), layout)
     if not no_harness:
         import xt_skill_listing  # bảng skill theo hồ sơ (T-5840); `distribution()` ở trên đã đặt sys.path
 
@@ -3747,7 +3758,7 @@ def sync_flags_error(args: argparse.Namespace) -> bool:
     """`--sync-codex` chỉ đi một mình (cùng đích là gốc repo khung) — cờ cài khác không có nghĩa ở đó."""
     names = (
         *("new", "idea", "name", "scale", "force_harness", "no_harness", "label", "with_github", "plan"),
-        *("no_git_hooks", "preset", "stage_init", "harness", "pack", "write_plan", "apply_plan", "recover"),
+        *("no_git_hooks", "preset", "stage_init", "harness", "pack", "write_plan", "apply_plan", "recover", "layout"),
     )
     used = [f"--{n.replace('_', '-')}" for n in names if getattr(args, n) not in (None, False, "")]
     if args.codex_models is not None:
@@ -3815,6 +3826,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--scale", choices=("S", "M", "L"), help="quy mô dự án mới; mặc định S")
     p.add_argument("--force-harness", action="store_true", help="đè .claude/ của dự án bằng bản khung")
     p.add_argument("--no-harness", action="store_true", help="không copy .claude/")
+    p.add_argument(
+        "--layout",
+        choices=("tree", "artifact"),
+        help="công cụ là cây mã (tree, mặc định) hay một tệp xt.pyz có băm ghim (artifact); bỏ cờ thì giữ như lần cài trước",
+    )
     p.add_argument("--label", help="nhãn phiên bản ghi vào .xtemplates/VERSION (mặc định: git SHA)")
     p.add_argument(
         "--with-github",
@@ -3879,8 +3895,9 @@ def main(argv: list[str] | None = None) -> int:
             "lệnh này trong Ubuntu."
         )
         return 2
-    global CODEX_MODELS
+    global CODEX_MODELS, LAYOUT
     CODEX_MODELS = a.codex_models is True
+    LAYOUT = a.layout
     if sys.implementation.name != "cpython" or sys.version_info[:2] < (3, 13):
         log(f"✗ cần CPython 3.13 trở lên — hiện là {sys.implementation.name} {sys.version.split()[0]}")
         return 2

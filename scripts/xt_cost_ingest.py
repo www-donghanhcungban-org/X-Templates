@@ -71,7 +71,7 @@ EDIT_TOOLS = frozenset(("Edit", "Write", "MultiEdit", "NotebookEdit"))
 REL_RE = re.compile(r"[A-Za-z0-9._@+-]+(/[A-Za-z0-9._@+-]+){0,15}")
 OUTPUT_BANDS = ((1_000_000, "over_1m"), (10_000, "over_10k"))
 TOP_FILES = 10
-TABLE = Path(__file__).resolve().parent.parent / "framework" / "templates" / "harness" / "model-tiers.json"
+TABLE = xt.tool_dir().parent / "framework" / "templates" / "harness" / "model-tiers.json"
 
 
 @dataclasses.dataclass
