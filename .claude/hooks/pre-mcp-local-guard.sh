@@ -13,8 +13,9 @@ CONTENT_RE='"(contents?|(file[_-]?|new[_-]?|insert[_-]?)?text|data|new[_-]?str(i
 PATH_RE='"((file|notebook|relative|absolute|output)?[_-]?path|path[_-]?in[_-]?project|(target[_-]?)?file|file[_-]?name|uri)"[[:space:]]*:'
 NAME_RE='"tool_name"[[:space:]]*:[[:space:]]*"mcp__[^"]*(delete|remove|unlink|rmdir|trash|move|rename|copy)'
 ACTION_RE='"(mode|action|operation|op|type)"[[:space:]]*:[[:space:]]*"[^"]*(delete|remove|unlink|rmdir|trash|move|rename|copy)'
+PATCH_RE='"(patch|diff)"[[:space:]]*:'
 shopt -s nocasematch
-if ! [[ $payload =~ $EXEC_RE || $payload =~ $NAME_RE || $payload =~ $ACTION_RE ]]; then
+if ! [[ $payload =~ $EXEC_RE || $payload =~ $NAME_RE || $payload =~ $ACTION_RE || $payload =~ $PATCH_RE ]]; then
   [[ $payload =~ $CONTENT_RE && $payload =~ $PATH_RE ]] || exit 0
 fi
 shopt -u nocasematch
@@ -27,7 +28,7 @@ XG_LIB=""
 . "$(dirname "$0")/_lib.sh" && [ "$XG_LIB" = 2 ] || fence lib
 command -v python3 >/dev/null 2>&1 || fence python
 
-done_reading="" note=""
+done_reading="" ask="" note=""
 while IFS= read -r -d '' kind && IFS= read -r -d '' item; do
   case "$kind" in
   end)
@@ -36,19 +37,22 @@ while IFS= read -r -d '' kind && IFS= read -r -d '' item; do
     ;;
   bash) guard="$(dirname "$0")/pre-bash-guard.sh" ;;
   edit) guard="$(dirname "$0")/pre-edit-guard.sh" ;;
-  *) fence_closed "Khung cần xác nhận: lời gọi MCP đụng quá nhiều tệp hoặc lệnh để xét từng cái — chia nhỏ rồi gọi lại" ;;
+  # hai loại dưới cấm ở cả `strict`: việc cần làm là của agent, và lời hỏi sẽ che tệp bị cấm nằm trong lời gọi
+  quote) pretool_decision deny "Bản vá có đường dẫn trong nháy không giải mã được — dùng tool Edit, hoặc viết lại tên tệp" ;;
+  *) pretool_decision deny "Lời gọi MCP quá lớn hoặc đụng quá nhiều tệp hay lệnh để xét từng cái — chia nhỏ rồi gọi lại" ;;
   esac
   out="$(XT_GUARD_POLICY="$XT_POLICY_GIVEN" XT_GUARD_PHASE="$XT_PHASE_GIVEN" bash "$guard" <<<"$item")" || exit "$?" # exit 2 = cổng commit đỏ, lý do đã ở stderr
   case "$out" in
-  *'"permissionDecision": "deny"'* | *'"permissionDecision": "ask"'*)
+  *'"permissionDecision": "deny"'*)
     printf '%s\n' "$out"
     exit 0
     ;;
+  *'"permissionDecision": "ask"'*) ask="${ask:-$out}" ;; # xét tiếp: mục sau có thể bị cấm, hay là commit phải qua cổng
   *'"permissionDecision": "allow"'*) ;; # khung không duyệt hộ lời gọi MCP: để luật quyền quyết
   *) note="${out:-$note}" ;;
   esac
 done < <(py_run "$(dirname "$0")/mcp_local.py" <<<"$payload" 2>/dev/null)
 [ -n "$done_reading" ] || fence reader mcp
-[ -n "$note" ] || pretool_pass
-printf '%s\n' "$note"
+[ -n "$ask$note" ] || pretool_pass
+printf '%s\n' "${ask:-$note}"
 exit 0

@@ -176,9 +176,9 @@ ask_strict() { # $1=lý do
   pretool_pass
 }
 
-# Lời gọi quá lớn để xét từng phần, hàng rào vẫn lành (hỏng thì `fence.sh`): strict hỏi, mặc định CHẶN. Luôn exit 0.
+# Khung không còn gọi. Hook từ 3.49.0 trở về trước mà dự án đã sửa thì bộ cài giữ nguyên, và chúng gọi hàm này khi guard hỏng:
+# thiếu hàm là lệnh bị cấm được cho qua.
 fence_closed() { # $1=lý do
-  [ "${XT_GUARD_POLICY:-}" = strict ] && pretool_decision ask "$1"
   pretool_decision deny "${1#Khung cần xác nhận: }"
 }
 

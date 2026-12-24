@@ -25,6 +25,7 @@ import install
 import xt
 import xt_adapter
 import xt_denials
+from cpu_budget import assert_not_quadratic
 from hooks_support import run_hook
 from test_hook_matchers import load_hook_module
 
@@ -52,35 +53,70 @@ class PureTest(unittest.TestCase):
         self.assertEqual(xt_denials.kind_of("denied without a verdict"), ("no_verdict", ""))
         self.assertEqual(xt_denials.kind_of("Classifier unavailable [x]"), ("unavailable", ""))
 
-    def test_program_of_strips_assignments_and_redacts(self) -> None:
-        prog = xt_denials.program_of
-        self.assertEqual(prog(xt, "Bash", {"command": "A=1 /usr/bin/git push origin x"}), "git push")
-        self.assertEqual(prog(xt, "Bash", {"command": "rm -rf /tmp/x"}), "rm")  # lệnh con là cờ → chỉ tên
-        self.assertEqual(prog(xt, "Bash", {"command": "echo 'mở"}), "echo")  # shlex hỏng → tách theo khoảng trắng
-        self.assertEqual(prog(xt, "Bash", {"command": "A=1 B=2"}), "")  # chỉ có gán biến
-        self.assertEqual(prog(xt, "Bash", {"command": "aws s3 cp x y"}), "aws s3")  # chữ số trong từ ngắn vẫn giữ
-        self.assertEqual(prog(xt, "Bash", {"command": "ls\nrm -rf /"}), "ls")  # chỉ dòng đầu
-        self.assertEqual(prog(xt, "Edit", {"command": "git"}), "")
-        self.assertEqual(prog(xt, "Bash", {"command": 5}), "")
-        self.assertEqual(prog(xt, "Bash", "rác"), "")
-        leak = prog(xt, "Bash", {"command": "curl ghp_" + "a" * 36})
-        self.assertNotIn("a" * 36, leak)
-
-    def test_program_of_drops_bare_secret_second_word(self) -> None:
-        prog = xt_denials.program_of
-        self.assertEqual(prog(xt, "Bash", {"command": "git push origin"}), "git push")
-        for cmd, secret in (
-            ("sshpass mySecretPw ssh host", "mySecretPw"),
-            ("echo hunter2secretpw | sudo -S rm", "hunter2secretpw"),
-            ("mysql p4ssw0rd-x", "p4ssw0rd"),
-            ("tool password=hunter", "hunter"),
+    def test_program_of_lists_known_commands(self) -> None:
+        for command, want in (
+            ("A=1 /usr/bin/git push origin x", "git push"),
+            ("rm -rf /tmp/x", "rm"),
+            ("echo 'mở", "echo"),
+            ("A=1 B=2", "khác"),
+            ("aws s3 cp x y", "aws s3"),
+            ("ls\nrm -rf /", "ls · rm"),
+            ("lenh-cua-du-an --x", "khác"),
+            (5, ""),
         ):
-            with self.subTest(cmd=cmd):
-                got = prog(xt, "Bash", {"command": cmd})
-                self.assertNotIn(secret, got)
-                self.assertEqual(got, cmd.split()[0])
-        with unittest.mock.patch.object(xt, "redact", side_effect=lambda t: t.replace("token", "***")):
-            self.assertEqual(prog(xt, "Bash", {"command": "cli token"}), "cli")  # redact đổi từ → bỏ
+            with self.subTest(command=command):
+                self.assertEqual(xt_denials.program_of("Bash", {"command": command}), want)
+        self.assertEqual(xt_denials.program_of("PowerShell", {"command": "Remove-Item -Recurse x"}), "remove-item")
+        self.assertEqual(xt_denials.program_of("Edit", {"command": "git"}), "")
+        self.assertEqual(xt_denials.program_of("Bash", "rác"), "")
+
+    def test_program_of_without_a_usable_list_is_empty(self) -> None:
+        # Không có danh sách đóng để so thì không ghi gì, không quay về chép chữ của lệnh.
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        hooks = root / ".claude" / "hooks"
+        hooks.mkdir(parents=True)
+        where = str(root / ".xtemplates" / "scripts" / "xt_denials.py")
+        for text in (None, "hỏng(\n", "x = 1\n", "raise SystemExit(1)\n"):
+            if text is not None:
+                (hooks / "guard_log.py").write_text(text, encoding="utf-8")
+            with self.subTest(text=text), unittest.mock.patch.object(xt_denials, "__file__", where):
+                self.assertEqual(xt_denials.program_of("Bash", {"command": "git push"}), "")
+        shutil.copy(HOOKS / "guard_log.py", hooks / "guard_log.py")
+        with unittest.mock.patch.object(xt_denials, "__file__", where):
+            self.assertEqual(xt_denials.program_of("Bash", {"command": "git push"}), "git push")
+
+    def test_bare_secret_never_reaches_the_ledger(self) -> None:
+        """HOOK-1: bí mật đứng ở chỗ của tên chương trình, ở mọi cách viết của cả hai tool."""
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        shapes = (
+            f"$pw='{LEAK}'; gh auth login",
+            f'$cred="{LEAK}"; gh auth login',
+            f"$pw = '{LEAK}'; gh auth login",
+            f"$env:PGPW='{LEAK}'; psql -h db",
+            f"${{pw}}='{LEAK}'; gh",
+            f"[string]$pw='{LEAK}'; gh",
+            f"$a,$b='{LEAK}','{LEAK}'; gh",
+            f"$h.Pw='{LEAK}'",
+            f"$h=@{{Pw='{LEAK}'}}",
+            f"@'\n{LEAK}\n'@ | gh auth login",
+            f"('{LEAK}' | ConvertTo-SecureString)",
+            f"'{LEAK}' | docker login --password-stdin",
+            f"'Get-{LEAK}' | docker login --password-stdin",
+            f"& '{LEAK}'",
+            f"C:\\{LEAK}\\{LEAK}.exe x",
+            f"sshpass {LEAK} ssh host",
+            f"echo {LEAK} | sudo -S rm x",
+            f"mysql {LEAK}",
+            f"tool password={LEAK}",
+            f"curl {LEAK}",
+        )
+        for shape in shapes:
+            for tool in ("Bash", "PowerShell"):
+                xt_denials.record(xt, root, json.dumps(payload(tool_name=tool, tool_input={"command": shape})))
+                with self.subTest(shape=shape, tool=tool):
+                    text = (root / ".autopilot" / xt_denials.FILE).read_text(encoding="utf-8")
+                    self.assertNotIn(LEAK.lower(), text.lower())
+        self.assertEqual(len(xt_denials.read(root)), 2 * len(shapes))
 
     def test_digest_stable_and_survives_unserializable(self) -> None:
         a = xt_denials.digest("Bash", {"command": "x", "n": 1})
@@ -440,6 +476,15 @@ class CommandFamilyTest(unittest.TestCase):
         self.assertEqual(self.family("# " + "a" * 21_000 + "\ngit push"), "khác")
         body = "cat > f <<EOF\n" + "a b\n" * 21_000 + "EOF\ngit push"
         self.assertEqual(self.family(body), "cat · git push")  # thân heredoc không tính vào trần
+
+    def test_many_heredoc_marks_stay_linear(self) -> None:
+        """HOOK-2: tăng theo bình phương của số mốc thì host khác hết hạn hook trước khi ghi xong nhật ký."""
+
+        def work(size: int) -> None:
+            text = "rm x\n: " + "<<a " * (size // 8) + "\n" * (size // 2) + "a\n"
+            self.m.line({"mode": "bash"}, {"tool_name": "Bash", "tool_input": {"command": text}})
+
+        assert_not_quadratic(self, work, 24_000)
 
     def test_powershell_edit_and_mcp(self) -> None:
         for command, want in (
