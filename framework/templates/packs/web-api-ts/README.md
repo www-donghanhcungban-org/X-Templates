@@ -218,7 +218,7 @@ Lệnh **không khoá**, chỉ in lý do kèm việc cần làm rồi vẫn tho�
 | Có tài khoản không rõ của ai đang nối, hoặc có quyền riêng trên database hay bảng ở đây | cấp `GRANT CONNECT` cho tài khoản cần dùng rồi chạy lại lệnh; không cái nào cần thì chạy hai câu đã in |
 | Tài khoản migration không phải chủ database | nhờ chủ database chạy hai câu đã in |
 | Ứng dụng nằm trong database `postgres` | chuyển sang database riêng, vì công cụ quản trị của cả cụm nối vào `postgres` |
-| Một giao dịch khác đang giữ quyền của database quá 3 giây | đợi hoặc ngắt giao dịch mà lệnh nêu tên rồi chạy lại. Tài khoản mới mà database đã khoá thì chưa nối được, nên khi đó lệnh thoát 1 |
+| Giao dịch khác giữ quyền của database, làm lệnh chờ quá 3 giây hoặc đụng nhau liên tục | đợi, hoặc nhờ quản trị cụm ngắt phiên mà lệnh nêu tên, rồi chạy lại. Tài khoản mới mà database đã khoá thì chưa nối được, nên khi đó lệnh thoát 1 |
 | Một tài khoản khác đã cấp quyền nối chung | thu hồi bằng chính tài khoản mà lệnh nêu tên, hoặc bằng chủ database theo câu đã in. Quyền cấp qua nhiều tầng thì thu ở tầng đầu, nơi chủ database cấp |
 
 Tài khoản chỉ có `app_runtime` hay `app_rw` bị cắt, trừ khi đang nối: ai trên cụm cũng có thể có hai vai trò đó nên chúng không cho biết

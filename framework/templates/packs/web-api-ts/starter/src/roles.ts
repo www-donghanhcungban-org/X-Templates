@@ -318,12 +318,13 @@ const collided = (err: unknown): boolean => {
   );
 };
 
-async function untilSettled<R>(run: () => Promise<R>): Promise<R> {
+async function untilSettled<R>(run: () => Promise<R>, maxMs = 60_000): Promise<R> {
+  const end = performance.now() + maxMs;
   for (let left = RETRIES; ; left--) {
     try {
       return await run();
     } catch (err) {
-      if (!left || !collided(err)) throw err;
+      if (!left || performance.now() > end || !collided(err)) throw err;
       await new Promise((done) => setTimeout(done, 20 + Math.random() * 200));
     }
   }
@@ -333,30 +334,36 @@ async function untilSettled<R>(run: () => Promise<R>): Promise<R> {
 // `GRANT … ON DATABASE` trong một giao dịch rồi để đó, dù câu lệnh không cấp được gì. Vì vậy bước này có hạn chờ và chạy
 // sau khi tài khoản đã tạo xong: người ngoài làm chậm được việc khoá, không làm hỏng được lần triển khai.
 const LOCK_WAIT_MS = 3000;
+const FENCE_MS = 10_000;
 
-async function openTransactions<T>(db: Kysely<T>): Promise<string> {
-  const res = await sql<{ who: string }>`
-    SELECT DISTINCT format('%I ở database %I (pid %s)', a.usename, a.datname, a.pid) AS who
-    FROM pg_locks l JOIN pg_stat_activity a USING (pid)
-    WHERE l.locktype = 'transactionid' AND l.mode = 'ExclusiveLock' AND l.granted AND l.pid <> pg_backend_pid()
-    ORDER BY 1`.execute(db);
-  return res.rows.map((r) => r.who).join(", ") || "không còn giao dịch nào";
+// Giao dịch đang giữ dòng quyền của database này (`xmax` của dòng đó). Chỉ nêu đúng nó: trên cụm dùng chung, giao dịch khác
+// là việc của dự án khác. Phiên nền và phiên của vai trò đã xoá thì không có tên.
+async function holder<T>(db: Kysely<T>): Promise<string> {
+  const res = await sql<{ user: string | null; db: string | null; pid: number }>`
+    SELECT a.usename AS user, a.datname AS db, a.pid
+    FROM pg_database d JOIN pg_locks l ON l.transactionid = d.xmax JOIN pg_stat_activity a USING (pid)
+    WHERE d.datname = current_database() AND l.locktype = 'transactionid' AND l.mode = 'ExclusiveLock' AND l.granted
+    `.execute(db);
+  const [h] = res.rows;
+  return h
+    ? `Đang giữ: ${h.user ?? "phiên không tên"} ở database ${h.db ?? "không rõ"} (pid ${h.pid}). Đợi, hoặc nhờ quản trị cụm ngắt phiên đó, rồi`
+    : "Giao dịch đó vừa xong, hãy";
 }
 
 async function fence<T>(owner: Kysely<T>, name: string): Promise<string[]> {
+  const run = () =>
+    owner.transaction().execute(async (tx) => {
+      await sql`SELECT set_config('lock_timeout', ${`${LOCK_WAIT_MS}ms`}, true)`.execute(tx);
+      return closeToCluster(tx, name);
+    });
   try {
-    return await untilSettled(() =>
-      owner.transaction().execute(async (tx) => {
-        await sql`SELECT set_config('lock_timeout', ${`${LOCK_WAIT_MS}ms`}, true)`.execute(tx);
-        return closeToCluster(tx, name);
-      }),
-    );
+    return await untilSettled(run, FENCE_MS);
   } catch (err) {
-    if ((err as { code?: unknown }).code !== "55P03") throw err;
-    const { db, granted } = await databaseAccess(owner, name);
-    const text = `chưa đổi được quyền nối của database ${db} vì một giao dịch khác đang giữ nó. Giao dịch đang mở trên cụm: ${await openTransactions(owner)}. Đợi hoặc ngắt giao dịch đó (pg_terminate_backend) rồi chạy lại lệnh này`;
+    if ((err as { code?: unknown }).code !== "55P03" && !collided(err)) throw err;
+    const { db, open, granted } = await databaseAccess(owner, name);
+    const text = `chưa đổi được quyền nối của database ${db} vì giao dịch khác đang giữ quyền đó. ${await holder(owner)} chạy lại lệnh này`;
     if (!granted) throw new RoleError(`Tài khoản ${name} chưa nối được: ${text}`);
-    return [`Cảnh báo: ${text}.`];
+    return [`Cảnh báo: ${text}.${open ? " Tới lúc đó tài khoản ngoài vẫn nối được vào database." : ""}`];
   }
 }
 
@@ -366,7 +373,8 @@ export async function ensureAppLogin<T>(owner: Kysely<T>, appUrl: string): Promi
     const notes = await untilSettled(() =>
       owner.transaction().execute((tx) => createOrReset(tx, name, password)),
     );
-    for (const note of [...notes, ...(await fence(owner, name))]) console.warn(note);
+    for (const note of notes) console.warn(note);
+    for (const note of await fence(owner, name)) console.warn(note);
   } catch (err) {
     if ((err as { code?: unknown }).code !== "42501") throw err;
     throw new RoleError(

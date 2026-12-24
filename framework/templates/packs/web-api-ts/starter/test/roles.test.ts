@@ -715,6 +715,7 @@ describe("database chỉ nhận tài khoản của nó", () => {
         await ensureAppLogin(here.owner, here.url);
         expect(said()).toMatch(/^Cảnh báo: chưa đổi được quyền nối/);
         expect(said()).toContain(`${theirs.username} ở database ${fresh.name}`);
+        expect(said()).toContain("tài khoản ngoài vẫn nối được");
         expect(await enter(here.url)).toBe("vào được");
       });
       await lock();
@@ -734,11 +735,52 @@ describe("database chỉ nhận tài khoản của nó", () => {
     }
   });
 
+  it("chỉ nêu đúng phiên đang giữ, kể cả khi phiên đó không còn tên", async () => {
+    await reopen();
+    const role = await stranger("mat");
+    const conn = createDb(as(role), 1);
+    try {
+      await owner.transaction().execute(async (bystander) => {
+        const pid = sql<{ pid: number }>`SELECT pg_backend_pid() AS pid, pg_current_xact_id()`;
+        const other = (await pid.execute(bystander)).rows[0]?.pid;
+        await conn.transaction().execute(async (tx) => {
+          await sql.raw(`GRANT CONNECT ON DATABASE ${here.name} TO PUBLIC`).execute(tx);
+          const mine = (await pid.execute(tx)).rows[0]?.pid;
+          await admin(`DROP ROLE ${roles.pop()}`);
+          await ensureAppLogin(here.owner, here.url);
+          expect(said()).toContain(`phiên không tên ở database ${here.name} (pid ${mine})`);
+          expect(said()).not.toContain(`pid ${other}`);
+        });
+      });
+    } finally {
+      await conn.destroy();
+    }
+  });
+
+  // Người ngoài giữ rồi nhả liên tục thì lần nào cũng đụng: lệnh dừng ở cảnh báo, tài khoản đã tạo vẫn dùng được.
+  it("bước khoá đụng giao dịch khác mãi thì cảnh báo, không báo lỗi", async () => {
+    await reopen();
+    const real = here.owner.transaction.bind(here.owner);
+    const clash = Object.assign(new Error("tuple concurrently updated"), { code: "XX000" });
+    const spy = vi.spyOn(here.owner, "transaction");
+    spy.mockImplementation(() => ({ execute: () => Promise.reject(clash) }) as never);
+    spy.mockImplementationOnce(real);
+    try {
+      await ensureAppLogin(here.owner, here.url);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(said()).toMatch(/^Cảnh báo: chưa đổi được quyền nối/);
+    expect(await enter(here.url)).toBe("vào được");
+    await lock();
+    expect(said()).not.toContain("chưa đổi được");
+  });
+
   // Hai giao dịch cùng đổi quyền của một database thì PostgreSQL báo "tuple concurrently updated" cho bên sau.
   it("lần triển khai khác đang chạy dở trên cùng database: tự chạy lại rồi xong, không báo lỗi", async () => {
     await reopen();
     const waiting = sql`
-      SELECT FROM pg_stat_activity WHERE datname = ${here.name} AND wait_event_type = 'Lock'`;
+      SELECT FROM pg_stat_activity WHERE datname = ${here.name} AND wait_event_type = 'Lock' AND backend_type = 'client backend'`;
     let later: Promise<void> | undefined;
     await here.owner.transaction().execute(async (tx) => {
       await sql.raw(`GRANT CONNECT ON DATABASE ${here.name} TO pg_monitor`).execute(tx);
