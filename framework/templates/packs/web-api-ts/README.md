@@ -197,28 +197,33 @@ database, chủ bảng hay thành viên của các vai trò `pg_*` đọc ghi to
 ### Khoá quyền nối
 
 PostgreSQL mặc định cho mọi tài khoản nối vào mọi database của cụm. Vì `app_runtime` là vai trò của cả cụm, để nguyên thì tài khoản
-ứng dụng của dự án bên cạnh đọc được `users`, ghi chú của khách hàng và tự ghi phiên vào database này. `node src/roles.ts` khoá lại mỗi lần chạy:
+ứng dụng của dự án bên cạnh đọc được `users`, ghi chú của khách hàng và tự ghi phiên vào database này. `node src/roles.ts` khoá lại:
 
 ```sql
-GRANT CONNECT ON DATABASE <database> TO <tài khoản ứng dụng>;
-REVOKE CONNECT ON DATABASE <database> FROM PUBLIC;
+GRANT CONNECT ON DATABASE <database> TO <tài khoản ứng dụng>, <tài khoản migration>, pg_monitor, pg_read_all_data;
+REVOKE CONNECT ON DATABASE <database> FROM PUBLIC, app_rw, app_runtime;
 ```
 
-Tài khoản ứng dụng cũ có ghi chú thuộc chính database này được cấp quyền riêng, nên tiến trình cũ chạy tiếp trong lúc đổi tài khoản.
-Superuser và chủ database luôn nối được. Phiên đang mở không bị ngắt; quyền chỉ được xét khi nối mới.
+Làm tay thì chạy cả hai câu, theo thứ tự đó. Hai vai trò `pg_*` giữ cho giám sát và sao lưu vẫn nối được. Superuser và chủ database
+luôn nối được; đổi chủ database sau khi khoá thì cấp lại cho chủ cũ nếu còn cần. Phiên đang mở không bị ngắt.
 
-Lệnh **không khoá**, chỉ in cảnh báo kèm các câu cần chạy và vẫn thoát 0, trong bốn trường hợp:
+Lệnh nêu tên các tài khoản không còn nối được, và tài khoản được cấp quyền riêng vì ghi chú của nó nói thuộc database này (thường là
+tài khoản ứng dụng cũ). Hãy xem danh sách sau: ai tạo được vai trò trên cụm cũng viết được ghi chú đó, và tài khoản của một database cùng
+tên đã xoá vẫn mang ghi chú cũ. Không cần thì `REVOKE CONNECT … FROM <tài khoản>` rồi xoá nó.
+
+Lệnh **không khoá**, chỉ in lý do, hai câu cần chạy và những ai sẽ bị cắt, rồi vẫn thoát 0, khi:
 
 | Khi nào | Làm gì |
 |---|---|
-| Có tài khoản không rõ của ai đang nối, được cấp quyền trên bảng ở đây, hoặc thuộc một vai trò `pg_*` (thường là sao lưu, giám sát, báo cáo) | cấp `GRANT CONNECT` cho tài khoản cần dùng rồi chạy lại lệnh; tài khoản lạ thì chạy câu `REVOKE` đã in |
-| Tài khoản migration không phải chủ database | nhờ chủ database chạy các câu đã in |
+| Có tài khoản không rõ của ai đang nối, hoặc có quyền riêng trên database hay bảng ở đây | cấp `GRANT CONNECT` cho tài khoản cần dùng rồi chạy lại lệnh; không cái nào cần thì chạy hai câu đã in |
+| Tài khoản migration không phải chủ database | nhờ chủ database chạy hai câu đã in |
 | Ứng dụng nằm trong database `postgres` | chuyển sang database riêng, vì công cụ quản trị của cả cụm nối vào `postgres` |
-| Một tài khoản khác đã cấp `CONNECT` cho `PUBLIC` | thu hồi bằng chính tài khoản đó |
+| Một tài khoản khác đã cấp quyền nối chung | thu hồi bằng chính tài khoản mà lệnh nêu tên |
 
-Sau khi khoá, lệnh nêu tên các tài khoản không rõ của ai mà nay không nối được nữa. Tài khoản chỉ có `app_runtime` hay `app_rw` nằm
-trong số này: ai trên cụm cũng có thể có hai vai trò đó nên chúng không nói lên tài khoản thuộc database nào. Database mới tạo sau này
-cần khoá riêng. Tài khoản có quyền riêng trên database thì phải thu hồi (`REVOKE CONNECT ON DATABASE … FROM …`) trước khi `DROP ROLE`.
+Tài khoản chỉ có `app_runtime` hay `app_rw` bị cắt, trừ khi đang nối: ai trên cụm cũng có thể có hai vai trò đó nên chúng không cho biết
+tài khoản thuộc database nào. Tài khoản tạo tay của một ứng dụng đang chạy mà nhóm kết nối đang rảnh cũng rơi vào đây, nên cấp quyền
+cho nó trước. Khi database đã khoá mà vẫn còn tài khoản có vai trò của gói vào được bằng đường khác, lệnh cảnh báo ở mọi lần chạy.
+Tài khoản có quyền riêng trên database thì phải thu hồi (`REVOKE CONNECT ON DATABASE … FROM …`) trước khi `DROP ROLE`.
 
 ### Mã thiết bị
 
@@ -260,8 +265,7 @@ GRANT app_runtime TO <tài khoản migration> WITH ADMIN TRUE, INHERIT FALSE, SE
 -- Không có CREATEROLE: quản trị tạo luôn tài khoản ứng dụng, bỏ qua src/roles.ts.
 CREATE ROLE <tài khoản ứng dụng> LOGIN PASSWORD '<mật khẩu>';
 GRANT app_runtime TO <tài khoản ứng dụng>;
-GRANT CONNECT ON DATABASE <database> TO <tài khoản ứng dụng>, <tài khoản migration>;
-REVOKE CONNECT ON DATABASE <database> FROM PUBLIC;
+-- Rồi khoá database: hai câu ở mục Khoá quyền nối.
 ```
 
 Database mới tinh thì chạy thêm `CREATE ROLE app_rw NOLOGIN;` ở đầu.

@@ -11,6 +11,7 @@ import {
   ensureAppLogin,
   ensureGroups,
   overPrivileged,
+  ROLE_LOCK,
   RoleError,
   scramVerifier,
 } from "../src/roles.ts";
@@ -335,6 +336,7 @@ describe("tài khoản ứng dụng", () => {
 // tài khoản ứng dụng của dự án bên cạnh đọc được `users` và tự ghi phiên vào đây.
 describe("database chỉ nhận tài khoản của nó", () => {
   let here: Fresh;
+  let app: string;
   let warn: ReturnType<typeof vi.spyOn>;
   const roles: string[] = [];
   const PASSWORD = "mat-khau-tam-thoi";
@@ -342,12 +344,13 @@ describe("database chỉ nhận tài khoản của nó", () => {
   beforeEach(async () => {
     warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     here = await freshDatabase();
+    app = `${here.name}_app`;
   });
 
   afterEach(async () => {
     warn.mockRestore();
     await dropDatabase(here);
-    for (const role of roles.splice(0)) await admin(`DROP ROLE ${role}`);
+    for (const role of roles.splice(0).reverse()) await admin(`DROP ROLE ${role}`);
   });
 
   const stranger = async (kind: string, options = "LOGIN"): Promise<string> => {
@@ -377,9 +380,15 @@ describe("database chỉ nhận tài khoản của nó", () => {
   const reopen = async (): Promise<void> => {
     warn.mockClear();
     await admin(`GRANT CONNECT ON DATABASE ${here.name} TO PUBLIC`);
-    await admin(`REVOKE CONNECT ON DATABASE ${here.name} FROM ${here.name}_app`);
+    await admin(`REVOKE CONNECT ON DATABASE ${here.name} FROM ${app}, pg_monitor, pg_read_all_data`);
   };
   const said = (): string => warn.mock.calls.map((args: unknown[]) => args.join(" ")).join("\n");
+  // Phần nói về tài khoản bị cắt, tách khỏi phần nói về tài khoản được giữ.
+  const cut = (): string => /Không còn nối vào được: ([^.]*)/.exec(said())?.[1] ?? "";
+  const lock = async (): Promise<void> => {
+    warn.mockClear();
+    await ensureAppLogin(here.owner, here.url);
+  };
 
   it("tài khoản ứng dụng của dự án khác trên cùng cụm không nối vào được", async () => {
     const [mine, theirs] = [new URL(here.url), new URL(fresh.url)];
@@ -388,7 +397,7 @@ describe("database chỉ nhận tài khoản của nó", () => {
     expect(await enter(fresh.url)).toBe("vào được");
   });
 
-  it("nâng database đang mở: khoá lại, giữ tài khoản cũ của chính nó, nêu tên tài khoản bị cắt", async () => {
+  it("nâng database đang mở: khoá lại, giữ tài khoản cũ của chính nó, nêu tên người được giữ và bị cắt", async () => {
     const [old, idle, group] = [
       await stranger("cu"),
       await stranger("ranh"),
@@ -398,63 +407,125 @@ describe("database chỉ nhận tài khoản của nó", () => {
     // Đổi tên tài khoản ứng dụng: tiến trình cũ còn chạy bằng tài khoản trước đó.
     await admin(`GRANT app_runtime TO ${old}`);
     await admin(`COMMENT ON ROLE ${old} IS 'xt-app-db=${here.name}'`);
-    await ensureAppLogin(here.owner, here.url);
+    await lock();
     expect([await enter(here.url), await enter(as(old)), await enter(as(idle))]).toEqual([
       "vào được",
       "vào được",
       "42501",
     ]);
-    expect(said()).toContain(`"${idle}"`);
-    for (const kept of [old, group, `${here.name}_app`]) expect(said()).not.toContain(kept);
-    warn.mockClear();
-    await ensureAppLogin(here.owner, here.url);
+    expect(said()).toContain(`Được cấp quyền nối riêng: "${old}".`);
+    expect(cut()).toContain(`"${idle}"`);
+    expect(cut()).not.toContain(old);
+    for (const quiet of [group, app, "postgres"]) expect(said()).not.toContain(`"${quiet}"`);
+    await lock();
     expect(said()).toBe("");
   });
 
-  it("tài khoản ứng dụng của dự án khác bị cắt kể cả khi đang nối", async () => {
+  it("tài khoản ứng dụng của dự án khác bị cắt kể cả khi đang nối, và được nêu tên", async () => {
     await reopen();
     const theirs = new URL(fresh.url);
     const spy = createDb(as(theirs.username, theirs.password), 1);
     try {
       expect((await sql`SELECT token_hash FROM sessions`.execute(spy)).rows).toEqual([]);
-      await ensureAppLogin(here.owner, here.url);
+      await lock();
       expect(await enter(as(theirs.username, theirs.password))).toBe("42501");
-      expect(said()).not.toContain(theirs.username);
+      expect(cut()).toContain(`"${theirs.username}"`);
     } finally {
       await spy.destroy();
     }
   });
 
+  it("cấp quyền nối cho vai trò nhóm của gói cũng là mở cho mọi dự án: bị thu hồi", async () => {
+    const theirs = new URL(fresh.url);
+    for (const group of ["app_runtime", "app_rw"]) {
+      await admin(`GRANT CONNECT ON DATABASE ${here.name} TO ${group}`);
+      await lock();
+      expect(await enter(as(theirs.username, theirs.password)), group).toBe("42501");
+      const acl = await sql<{ a: string }>`
+        SELECT datacl::text AS a FROM pg_database WHERE datname = ${here.name}`.execute(owner);
+      expect(acl.rows[0]?.a).not.toMatch(/app_r/);
+      expect(await enter(here.url)).toBe("vào được");
+    }
+  });
+
+  it("đã khoá mà tài khoản có vai trò của gói vẫn vào được bằng đường khác thì nói ra ở mọi lần chạy", async () => {
+    const [direct, via, harmless] = [await stranger("thang"), await stranger("qua"), await stranger("vo")];
+    await admin(`GRANT app_runtime TO ${direct}, ${via}`);
+    await admin(`GRANT pg_monitor TO ${via}`);
+    await admin(`GRANT CONNECT ON DATABASE ${here.name} TO ${direct}, ${harmless}`);
+    for (const _ of [1, 2]) {
+      await lock();
+      expect(said()).toMatch(/^Cảnh báo: .* vẫn nối được/);
+      for (const role of [direct, via]) expect(said()).toContain(`"${role}"`);
+      expect(said()).not.toContain(harmless);
+    }
+  });
+
   it("tài khoản lạ đang dùng database thì không cắt: cảnh báo kèm lệnh, cấp quyền riêng rồi chạy lại mới khoá", async () => {
     const live = await stranger("song");
-    const [report, reader, watcher] = [await stranger("bao"), await stranger("doc"), await stranger("canh")];
-    const manual = await stranger("tay");
+    const [report, reader, picker] = [await stranger("bao"), await stranger("doc"), await stranger("chon")];
+    const [manual, idle] = [await stranger("tay"), await stranger("ranh")];
     const team = await stranger("doi", "NOLOGIN");
     await reopen();
     await sql.raw(`GRANT SELECT ON notes TO ${report}, ${team}`).execute(here.owner);
     await admin(`GRANT ${team} TO ${reader}`);
-    await admin(`GRANT pg_monitor TO ${watcher}`);
+    await admin(`GRANT ${team} TO ${picker} WITH INHERIT FALSE, SET TRUE`);
     await admin(`GRANT app_runtime TO ${manual}`);
     const conn = createDb(as(live), 1);
-    const inUse = [live, report, reader, watcher];
+    const inUse = [live, report, reader, picker];
     try {
       await sql`SELECT 1`.execute(conn);
-      await ensureAppLogin(here.owner, here.url);
+      await lock();
+      const why = said().split("Tài khoản nào cần")[0];
       for (const role of inUse) {
-        expect(said(), role).toContain(`"${role}"`);
+        expect(why, role).toContain(`"${role}"`);
         expect(await enter(as(role)), role).toBe("vào được");
       }
-      expect(said()).toContain(`REVOKE CONNECT ON DATABASE "${here.name}" FROM PUBLIC;`);
-      warn.mockClear();
+      // Cảnh báo cũng phải nói trước ai sẽ bị cắt. `app_runtime` là vai trò của cả cụm nên không phải bằng chứng đang dùng.
+      for (const role of [manual, idle]) {
+        expect(why, role).not.toContain(role);
+        expect(cut(), role).toContain(`"${role}"`);
+      }
       for (const role of inUse) await admin(`GRANT CONNECT ON DATABASE ${here.name} TO ${role}`);
-      await ensureAppLogin(here.owner, here.url);
+      await lock();
       for (const role of inUse) expect(await enter(as(role)), role).toBe("vào được");
-      // Tạo tay, có `app_runtime` mà không ai nói nó thuộc database nào: vai trò đó là của cả cụm nên không phải bằng chứng.
-      expect(await enter(as(manual))).toBe("42501");
-      expect(said()).toContain(`"${manual}"`);
+      for (const role of [manual, idle]) {
+        expect(await enter(as(role)), role).toBe("42501");
+        expect(cut(), role).toContain(`"${role}"`);
+      }
     } finally {
       await conn.destroy();
     }
+  });
+
+  it("sao lưu và giám sát vẫn vào được mà không giữ cho database mở", async () => {
+    const [backup, watcher, setOnly] = [
+      await stranger("saoluu"),
+      await stranger("canh"),
+      await stranger("chon"),
+    ];
+    await admin(`GRANT pg_read_all_data TO ${backup}`);
+    await admin(`GRANT pg_monitor TO ${watcher}`);
+    await admin(`GRANT pg_monitor TO ${setOnly} WITH INHERIT FALSE, SET TRUE`);
+    await reopen();
+    await lock();
+    expect([await enter(as(backup)), await enter(as(watcher)), await enter(as(setOnly))]).toEqual([
+      "vào được",
+      "vào được",
+      "42501",
+    ]);
+    expect(cut()).toContain(`"${setOnly}"`);
+    for (const role of [backup, watcher]) expect(said()).not.toContain(role);
+  });
+
+  it("thành viên không kế thừa của nhóm có quyền nối vẫn bị cắt nên phải được nêu tên", async () => {
+    const [team, plain] = [await stranger("nhom", "NOLOGIN"), await stranger("khongke")];
+    await admin(`GRANT ${team} TO ${plain} WITH INHERIT FALSE, SET FALSE, ADMIN TRUE`);
+    await reopen();
+    await admin(`GRANT CONNECT ON DATABASE ${here.name} TO ${team}`);
+    await lock();
+    expect(await enter(as(plain))).toBe("42501");
+    expect(cut()).toContain(`"${plain}"`);
   });
 
   it("tài khoản sót lại của database đã xoá không giữ cho database này mở, trừ khi đang nối", async () => {
@@ -467,10 +538,9 @@ describe("database chỉ nhận tài khoản của nó", () => {
     const conn = createDb(as(live), 1);
     try {
       await sql`SELECT 1`.execute(conn);
-      await ensureAppLogin(here.owner, here.url);
+      await lock();
       expect(said()).toMatch(/^Cảnh báo: /);
       expect(said()).toContain(`"${live}"`);
-      expect(said()).not.toContain(left);
       expect(await enter(as(left))).toBe("vào được");
     } finally {
       await conn.destroy();
@@ -480,7 +550,7 @@ describe("database chỉ nhận tài khoản của nó", () => {
       const n = await sql`SELECT FROM pg_stat_activity WHERE usename = ${live}`.execute(owner);
       expect(n.rows).toEqual([]);
     });
-    await ensureAppLogin(here.owner, here.url);
+    await lock();
     expect([await enter(as(left)), await enter(as(live))]).toEqual(["42501", "42501"]);
   });
 
@@ -490,26 +560,45 @@ describe("database chỉ nhận tài khoản của nó", () => {
     const mig = await stranger("mig", "LOGIN CREATEROLE");
     await admin(`GRANT app_runtime, app_rw TO ${mig} WITH ADMIN TRUE, INHERIT FALSE, SET FALSE`);
     await reopen();
-    await ensureAppLogin(here.owner, here.url);
+    await lock();
     expect(await enter(as(mig))).toBe("42501");
+    expect(cut()).toContain(`"${mig}"`);
   });
 
   it("tài khoản migration không phải chủ database: vẫn tạo tài khoản, đưa lệnh cho quản trị", async () => {
-    const mig = await stranger("mig", "LOGIN CREATEROLE");
+    const [mig, idle, odd] = [
+      await stranger("mig", "LOGIN CREATEROLE"),
+      await stranger("ranh"),
+      await stranger("la"),
+    ];
     await reopen();
     await admin(`GRANT app_runtime, app_rw TO ${mig} WITH ADMIN TRUE, INHERIT FALSE, SET FALSE`);
+    await admin(`COMMENT ON ROLE ${odd} IS 'xt-app-db=${here.name}'`);
+    // Tên vai trò có dấu nháy: lệnh in ra vẫn phải dán chạy được.
+    await admin(`ALTER ROLE ${odd} RENAME TO "${odd}""x"`);
+    roles.splice(roles.indexOf(odd), 1, `"${odd}""x"`);
+    await admin(`ALTER ROLE "${odd}""x" PASSWORD '${PASSWORD}'`);
     const own = createDb(as(mig), 1);
     const url = as(`${mig}_app`, randomBytes(16).toString("hex"));
     try {
       await ensureAppLogin(own, url);
       expect(await enter(url)).toBe("vào được");
-      const lines = said().split("\n");
-      const keep = `"${mig}_app", "${mig}", "${here.name}_app"`;
-      expect(lines).toContain(`  GRANT CONNECT ON DATABASE "${here.name}" TO ${keep};`);
-      expect(lines).toContain(`  REVOKE CONNECT ON DATABASE "${here.name}" FROM PUBLIC;`);
+      expect(cut()).toContain(`"${idle}"`);
+      const orders = said()
+        .split("\n")
+        .filter((line) => /^ {2}(GRANT|REVOKE) .*;$/.test(line));
+      expect(orders).toHaveLength(2);
+      expect(orders[0]).toContain(
+        `TO "${mig}_app", "${odd}""x", "${mig}", "${app}", "pg_monitor", "pg_read_all_data";`,
+      );
       // Làm đúng các lệnh đã in thì khoá được và các tài khoản của database này vẫn vào được.
-      for (const line of lines.filter((l) => l.startsWith("  "))) await admin(line);
-      expect([await enter(url), await enter(as(mig))]).toEqual(["vào được", "vào được"]);
+      for (const order of orders) await admin(order);
+      expect(await Promise.all([url, as(mig), as(`${odd}"x`), as(idle)].map(enter))).toEqual([
+        "vào được",
+        "vào được",
+        "vào được",
+        "42501",
+      ]);
       warn.mockClear();
       await ensureAppLogin(own, url);
       expect(said()).toBe("");
@@ -526,28 +615,50 @@ describe("database chỉ nhận tài khoản của nó", () => {
     }
   });
 
-  it("quyền nối của PUBLIC do tài khoản khác cấp thì không khai là đã khoá", async () => {
+  it("quyền nối chung do tài khoản khác cấp: không khai là đã khoá, nêu tên người cấp", async () => {
     const granter = await stranger("cap", "NOLOGIN");
     await admin(`GRANT CONNECT ON DATABASE ${here.name} TO ${granter} WITH GRANT OPTION`);
     await admin(`SET ROLE ${granter}; GRANT CONNECT ON DATABASE ${here.name} TO PUBLIC`);
-    warn.mockClear();
-    await ensureAppLogin(here.owner, here.url);
-    expect(said()).toMatch(/^Cảnh báo: .*một tài khoản khác đã cấp CONNECT cho PUBLIC/);
+    await lock();
+    expect(said()).toMatch(/^Cảnh báo: .*do tài khoản khác cấp/);
+    expect(said()).toContain(granter);
+    expect(said()).not.toContain("Đã khoá");
+  });
+
+  // Hai giao dịch cùng đổi quyền của một database thì PostgreSQL báo "tuple concurrently updated" cho bên sau.
+  it("lần triển khai khác đang chạy dở trên cùng database: xếp hàng rồi xong, không báo lỗi", async () => {
+    await reopen();
+    const waiting = sql`
+      SELECT FROM pg_stat_activity WHERE datname = ${here.name} AND wait_event_type = 'Lock'`;
+    let later: Promise<void> | undefined;
+    await here.owner.transaction().execute(async (tx) => {
+      await sql`SELECT pg_advisory_xact_lock(hashtext(${ROLE_LOCK}))`.execute(tx);
+      await sql.raw(`GRANT CONNECT ON DATABASE ${here.name} TO pg_monitor`).execute(tx);
+      later = ensureAppLogin(here.owner, here.url);
+      await vi.waitFor(async () => expect((await waiting.execute(owner)).rows).toHaveLength(1));
+    });
+    await expect(later).resolves.toBeUndefined();
+    expect(await enter(here.url)).toBe("vào được");
   });
 
   it("không khoá database quản trị chung `postgres`", async () => {
     const name = `q_${randomBytes(6).toString("hex")}`;
     const url = new URL(dbUrl("postgres"));
     const shared = createDb(url.toString(), 1);
+    const open = async (): Promise<boolean | undefined> =>
+      (
+        await sql<{
+          o: boolean;
+        }>`SELECT has_database_privilege('public', 'postgres', 'CONNECT') AS o`.execute(owner)
+      ).rows[0]?.o;
+    const before = await open();
     url.username = name;
     url.password = randomBytes(16).toString("hex");
-    const idle = await stranger("ranh");
     try {
       await ensureAppLogin(shared, url.toString());
-      expect(said()).toContain("database quản trị chung");
-      url.username = idle;
-      url.password = PASSWORD;
-      expect(await enter(url.toString())).toBe("vào được");
+      expect(await open()).toBe(before);
+      // Cụm mà quản trị đã tự khoá `postgres` thì không còn gì để cảnh báo.
+      if (before) expect(said()).toContain("database quản trị chung");
     } finally {
       await shared.destroy();
       await admin(`REVOKE CONNECT ON DATABASE postgres FROM ${name}`);

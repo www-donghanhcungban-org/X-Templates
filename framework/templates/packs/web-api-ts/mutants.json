@@ -230,8 +230,8 @@
       "id": "database-close-cuts-users",
       "why": "khoá database mà không xem ai đang dùng — sao lưu hay giám sát mất kết nối sau một lần triển khai",
       "file": "src/roles.ts",
-      "find": "  if (inUse) return left(inUse);\n",
-      "replace": "",
+      "find": "    inUse,\n  ].filter(Boolean);",
+      "replace": "  ].filter(Boolean);",
       "expect_fail": "tài khoản lạ đang dùng database thì không cắt"
     }
   ]
