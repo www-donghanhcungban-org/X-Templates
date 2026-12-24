@@ -49,7 +49,7 @@ README của gói có dặn thu hồi `CONNECT` bằng tay, nhưng không lệnh
 - **Còn hở, có cảnh báo:** tài khoản lạ đang nối, hoặc từng tạo một đối tượng ở đây, làm lệnh không khoá cho tới khi có người quyết.
 - Ứng dụng dùng tài khoản tạo tay mà nhóm kết nối đang rảnh thì bị cắt ở lần nối kế tiếp; lệnh nêu tên nó.
 - **Còn hở, có cảnh báo:** ai có một quyền trên database (`PUBLIC` luôn còn `TEMPORARY`) thì giữ được dòng quyền của nó bằng một giao dịch
-  để mở. Khi đó chưa khoá được lần đầu và chưa cấp được cho tài khoản mới; lệnh nêu đúng phiên đang giữ. Database đã khoá thì triển
+  để mở. Khi đó chưa khoá được lần đầu và chưa cấp được cho tài khoản mới; lệnh nêu phiên đang giữ, hoặc nói không xác định được. Database đã khoá thì triển
   khai lại không bị ảnh hưởng. Không thu hồi `TEMPORARY` vì tài khoản hợp lệ có thể đang dùng bảng tạm.
 - Tài khoản có quyền nối riêng phải được thu hồi quyền trước khi `DROP ROLE`.
 - Hai lần chạy cùng lúc trên một database thì bên gặp "tuple concurrently updated" tự chạy lại.

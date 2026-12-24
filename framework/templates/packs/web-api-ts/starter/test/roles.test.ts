@@ -757,6 +757,28 @@ describe("database chỉ nhận tài khoản của nó", () => {
     }
   });
 
+  it("không lần ra phiên đang giữ thì nói vậy, không nêu nhầm ai; hạn câu lệnh thấp cũng không làm lệnh vỡ", async () => {
+    await reopen();
+    const quick = createDb(dbUrl(here.name), 2, { connectMs: 5000, statementMs: 2000 });
+    try {
+      await owner.transaction().execute(async (bystander) => {
+        await sql`SELECT pg_current_xact_id()`.execute(bystander);
+        await db.transaction().execute(async (tx) => {
+          // Mã giao dịch ghi trên dòng là của savepoint, còn khoá của savepoint thì đã nhả.
+          await sql`SAVEPOINT s`.execute(tx);
+          await sql.raw(`GRANT CONNECT ON DATABASE ${here.name} TO PUBLIC`).execute(tx);
+          await sql`RELEASE SAVEPOINT s`.execute(tx);
+          await ensureAppLogin(quick, here.url);
+        });
+      });
+    } finally {
+      await quick.destroy();
+    }
+    expect(said()).toMatch(/^Cảnh báo: chưa đổi được quyền nối .*Không xác định được phiên đang giữ/);
+    expect(said()).not.toMatch(/pid \d/);
+    expect(await enter(here.url)).toBe("vào được");
+  });
+
   // Người ngoài giữ rồi nhả liên tục thì lần nào cũng đụng: lệnh dừng ở cảnh báo, tài khoản đã tạo vẫn dùng được.
   it("bước khoá đụng giao dịch khác mãi thì cảnh báo, không báo lỗi", async () => {
     await reopen();

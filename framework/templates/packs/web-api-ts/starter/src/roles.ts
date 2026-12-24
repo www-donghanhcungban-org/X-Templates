@@ -337,7 +337,8 @@ const LOCK_WAIT_MS = 3000;
 const FENCE_MS = 10_000;
 
 // Giao dịch đang giữ dòng quyền của database này (`xmax` của dòng đó). Chỉ nêu đúng nó: trên cụm dùng chung, giao dịch khác
-// là việc của dự án khác. Phiên nền và phiên của vai trò đã xoá thì không có tên.
+// là việc của dự án khác. Phiên nền và phiên của vai trò đã xoá thì không có tên. Giữ qua savepoint đã nhả, hay giữ ở vai trò thay vì
+// database, thì không lần ra được: nói đúng như vậy, không đoán.
 async function holder<T>(db: Kysely<T>): Promise<string> {
   const res = await sql<{ user: string | null; db: string | null; pid: number }>`
     SELECT a.usename AS user, a.datname AS db, a.pid
@@ -347,12 +348,14 @@ async function holder<T>(db: Kysely<T>): Promise<string> {
   const [h] = res.rows;
   return h
     ? `Đang giữ: ${h.user ?? "phiên không tên"} ở database ${h.db ?? "không rõ"} (pid ${h.pid}). Đợi, hoặc nhờ quản trị cụm ngắt phiên đó, rồi`
-    : "Giao dịch đó vừa xong, hãy";
+    : "Không xác định được phiên đang giữ, có thể nó vừa xong. Gặp lại thì nhờ quản trị cụm xem các giao dịch đang mở, rồi";
 }
 
 async function fence<T>(owner: Kysely<T>, name: string): Promise<string[]> {
   const run = () =>
     owner.transaction().execute(async (tx) => {
+      // Hạn câu lệnh của phiên (PG_STATEMENT_TIMEOUT_MS) có thể thấp hơn hạn chờ khoá, nên đặt riêng cho giao dịch này.
+      await sql`SELECT set_config('statement_timeout', '60s', true)`.execute(tx);
       await sql`SELECT set_config('lock_timeout', ${`${LOCK_WAIT_MS}ms`}, true)`.execute(tx);
       return closeToCluster(tx, name);
     });
