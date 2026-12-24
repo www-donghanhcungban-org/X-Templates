@@ -885,6 +885,19 @@ class ObserveTest(unittest.TestCase):
         code, text = self.cli(*args)
         self.assertEqual((code, first.endswith(text)), (0, True))
 
+    def test_generate_keeps_the_observed_section(self) -> None:
+        doc = self.tmp / "doc.md"
+        generate = ["generate", "--project", str(self.tmp), "--no-transcripts", "--prices", str(self.price_file)]
+        generate += ["--out", str(doc)]
+        self.assertEqual(cb.main(generate, git_runner(GIT_LOG)), 0)
+        fresh = doc.read_text(encoding="utf-8")
+        args = ["--project", f"p={self.tmp}", "--transcripts", f"p={self.root()}", "--until", "2026-12-12T00:00:00Z"]
+        self.assertEqual(self.cli(*args, "--into", str(doc))[0], 0)
+        both = doc.read_text(encoding="utf-8")
+        self.assertTrue(both.startswith(fresh.rstrip("\n")))
+        self.assertEqual(cb.main(generate, git_runner(GIT_LOG)), 0)
+        self.assertEqual(doc.read_text(encoding="utf-8"), both)
+
     def test_cli_refuses_bad_input(self) -> None:
         good = ["--project", f"p={self.tmp}", "--until", "2026-12-12T00:00:00Z"]
         for argv, why in (

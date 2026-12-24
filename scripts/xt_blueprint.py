@@ -527,6 +527,15 @@ def _normative(core: Core, m: "re.Match[str]") -> str:
     return LINK_ROOT_RE.sub("](framework/", head[: note.start()] if note else head).strip()
 
 
+def reworded(core: Core, old: Old, text: str, norm: str) -> bool:
+    """Chữ yêu cầu của mục có đổi không (`text`, `norm`: chữ và phần quy phạm hiện tại). Mục không đuôi thì `_normative` không
+    tách được ghi chú tự do (`— xong ở PR #12`): chữ cũ bắt đầu bằng đúng chữ hiện tại, tiếp bằng dấu mở ghi chú → không đổi."""
+    if old.norm == norm:
+        return False
+    tailless = not any(map(core.NORM_TAIL_RE.search, (old.text, text)))
+    return not (tailless and old.norm.startswith(norm) and NOTE_TAIL_RE.match(old.norm, len(norm)))
+
+
 def _norm_rev(norm: str) -> str:
     return hashlib.sha256(norm.encode("utf-8")).hexdigest()[:8]
 
@@ -545,7 +554,8 @@ def _carry_line(
 ) -> Tuple[str, int]:
     """Một mục có ở cả hai bản: (dòng mới đã mang trạng thái/ghi chú, 1 nếu có mang)."""
     note = _note_of(core, old.text, m["text"])
-    if old.state != " " and old.norm != _normative(core, m):  # đổi yêu cầu: không mang `[x]`/`[~]` sang (REC-06)
+    # Đổi yêu cầu: không mang `[x]`/`[~]` sang (REC-06).
+    if old.state != " " and reworded(core, old, m["text"], _normative(core, m)):
         stale.append(m["id"])
         old_note = _archive(core, old, note)
         return f"{line} — Cũ (rev {_norm_rev(old.norm)}, trước đó [{old.state.lower()}]){old_note}", 1

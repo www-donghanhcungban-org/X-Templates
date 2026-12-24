@@ -17,7 +17,7 @@ from typing import Callable, Dict, FrozenSet, Iterator, List, NamedTuple, Option
 
 LOCK_TIMEOUT = 30.0  # giây chờ lượt; một lần ghép giữ khoá khoảng một giây
 LOCK_POLL = 0.05
-COMPOSE_ID_RE = re.compile(r"^compose_id:[ \t]*([0-9a-f]+)[ \t]*$", re.M)
+COMPOSE_ID_RE = re.compile(r"^compose_id:[ \t]*([0-9a-f]+)[ \t\r]*$", re.M)  # \r: tệp CRLF đọc nguyên văn
 _HELD = (
     threading.local()
 )  # thư mục luồng này đang giữ khoá: `compose` khoá từ lúc đọc cấu hình, `compose_write` gọi lồng bên trong
@@ -91,13 +91,13 @@ def _put(core: Core, path: Path, text: Optional[str]) -> None:
         path.unlink(missing_ok=True)
     else:
         core.write_atomic(path, text, keep_mode=True)
-        _sync(path, os.O_RDWR)
+        _sync(path)
     with contextlib.suppress(OSError):  # có hệ tệp không cho fsync thư mục
-        _sync(path.parent, os.O_RDONLY)
+        _sync(path.parent)
 
 
-def _sync(path: Path, flags: int) -> None:
-    fd = os.open(path, flags)
+def _sync(path: Path) -> None:
+    fd = os.open(path, os.O_RDONLY)  # tệp giữ quyền cũ, có thể là chỉ đọc
     try:
         os.fsync(fd)
     finally:

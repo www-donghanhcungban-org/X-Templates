@@ -78,7 +78,7 @@ def _compare(core: Core, path: Path, root: Path) -> Optional[Drift]:
     changes = (
         [i for i in new if i not in was and i not in dict(unread)],
         [i for i in was if i not in new],
-        [i for i in both if was[i].norm != new[i].norm],
+        [i for i in both if blueprint.reworded(core, was[i], new[i].text, new[i].norm)],
         [i for i in both if level(was[i]) != level(new[i])],
     )
     return Drift(*changes, built=cfg.framework, installed=now.framework) if any(changes) else None

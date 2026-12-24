@@ -1650,7 +1650,9 @@ def main(argv: Sequence[str] | None = None, runner: bl.Runner = bl.run_cmd) -> i
     tx = None if args.no_transcripts else args.transcripts or ci.default_transcripts(base)
     text = render(build(base, tx, prices, runner))
     if args.out:
-        args.out.write_text(text, encoding="utf-8")
+        old = args.out.read_text(encoding="utf-8") if args.out.is_file() else ""
+        _, head, observed = old.partition(OBS_HEAD)  # `observe` ghi mục này vào chính tệp đích: sinh lại phải giữ
+        args.out.write_text(splice(text, head + observed) if head else text, encoding="utf-8")
     else:
         sys.stdout.write(text)
     return 0

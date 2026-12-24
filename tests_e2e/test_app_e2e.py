@@ -161,6 +161,8 @@ def wait_screen(page: Page, title: str) -> None:
     """Chờ `main h1` đúng tiêu đề và hết mọi trạng thái `.state.loading`."""
     page.locator("main h1").filter(has_text=re.compile(rf"^{re.escape(title)}$")).wait_for()
     page.wait_for_function("() => !document.querySelector('.state.loading')")
+    words = page.locator("main").inner_text().splitlines()
+    assert not {"null", "undefined", "false"} & set(words), f"màn {title}: giá trị rỗng in thành chữ"
 
 
 def go(page: Page, route: str, title: str) -> None:
@@ -444,6 +446,19 @@ class BlueprintFilterTest(AppCase):
         page.keyboard.press("ArrowDown")
         self.counted(page, "Đang hiện 1/1 mục SHOULD chưa đạt.")
         assert_clean(self, page, watch, self.origin)
+
+    def test_expired_waiver_is_shown_and_not_counted_as_resolved(self) -> None:
+        note = '— Miễn: hoãn · Duyệt: "đồng ý hoãn" 2026-11-01'
+        rows = ["- [x] `T-ABC-001` **MUST** Xong", f"- [~] `T-ABC-002` **MUST** Hoãn {note} · Hạn: 2026-12-01"]
+        rows.append(f"- [~] `T-ABC-003` **MUST** Không ghi hạn {note}")
+        (self.base / "BLUEPRINT.md").write_text("## Mảng\n" + "\n".join(rows) + "\n", encoding="utf-8")
+        page, _watch = self.open_app(self.new_context("mobile"))
+        go(page, "blueprint", "Tiến độ blueprint")
+        text = page.locator("main").inner_text()
+        self.assertIn("MUST đã giải quyết: 2/3", text)
+        self.assertNotIn("Không còn MUST mở.", text)
+        self.assertIn("quá hạn từ 2026-12-01", page.get_by_role("alert").inner_text())
+        self.assertIn("T-ABC-003 (dòng 4: thiếu `Hạn: YYYY-MM-DD`)", text)
 
     def test_loading_then_error_then_retry(self) -> None:
         page, _watch = self.open_app(self.new_context("mobile"))
