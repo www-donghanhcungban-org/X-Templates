@@ -1,7 +1,7 @@
 # PLAN — Nâng cấp toàn diện sau 3.49.0 (bổ sung và sửa kế hoạch P0–P3)
 
 > Lập 2026-12-23 theo yêu cầu của chủ dự án. Đầu vào: bản đánh giá ngoài v3.49.0 kèm 34 gói việc P0.01…P3.08, và lượt quét sâu ở [hồ sơ bằng chứng](../../research/2026-12-23-deep-scan-v3.49.0.md) (mã R-xx dưới đây trỏ tới đó).
-> Trạng thái: **đã nghiệm thu** 2026-12-24, trừ T-5836 đang hoãn chờ chủ; làm từ 2026-12-23 (D-937), sau khi [PR 1407](https://github.com/www-donghanhcungban-org/X-Templates/pull/1407) đã merge.
+> Trạng thái: **đã nghiệm thu** 2026-12-24; T-5836 đóng không làm (D-965); làm từ 2026-12-23 (D-937), sau khi [PR 1407](https://github.com/www-donghanhcungban-org/X-Templates/pull/1407) đã merge.
 
 ## Tóm tắt
 
@@ -99,7 +99,7 @@
 - [x] `T-5833` Lệnh `xt.py find`: tìm yêu cầu theo chữ, ID, mức và trạng thái, mặc định 10 kết quả, coi "hóa" và "hoá" là một. Không chạm `scripts/xt_context` và T-5518…T-5523. Mốc: 18 trên 20 câu hỏi gắn nhãn có mục đúng trong 10 kết quả đầu (R-62, thay P1.06) (cỡ M; sau: T-5829; files: scripts/xt_find.py, scripts/xt.py, tests/test_find.py) — Gate: `python3 -m unittest tests.test_find`
 - [x] `T-5834` Sửa `PRF-WEB-005` và `PRF-STATIC-003`: số đo lab ở S, số thực địa từ M. Thêm luật `validate` bắt mục đòi INP mà chỉ kiểm bằng Lighthouse. Rà 254 MUST của hồ sơ và ngành theo cùng câu hỏi (R-63) (cỡ M; sau: T-5804; files: framework/02-profiles/, framework/03-industries/, tests/test_check_measures_claim.py) — Gate: `python3 -m unittest tests.test_check_measures_claim`
 - [x] `T-5835` Lịch rà nguồn theo rủi ro: luật và hạn hỗ trợ 30 ngày, chuẩn 90 ngày, còn lại 180 ngày. Chạy hằng tuần, cập nhật một issue, không làm cổng PR (theo D-317). Đọc cả `framework/runtime-versions.json` và `framework/superseded-laws.json`: báo khi `eol` còn dưới 90 ngày hoặc `checked` quá 30 ngày, kể cả hàng `eol: null` (R-07) (cỡ S; sau: T-5803, T-5804; files: .github/workflows/source-freshness.yml, scripts/xt_source_age.py, tests/test_source_age.py) — Gate: `python3 -m unittest tests.test_source_age`
-- [ ] `T-5836` ADR và khai dữ kiện dự án (có dữ liệu cá nhân, có thanh toán, repo công khai…). Khai rõ "không có" thì gom module liên quan thành một dòng miễn chung, ID vẫn liệt kê. Không khai thì đầu ra giữ nguyên từng byte (R-64) (cỡ L; sau: T-5806, T-5810; files: docs/adr/, framework/, scripts/xt_blueprint.py, tests/test_project_facts.py) — Hoãn: chờ chủ cho biết có muốn 9 dự án đó dùng blueprint không; không chặn nghiệm thu PLAN — Gate: `python3 -m unittest tests.test_project_facts`
+- [~] `T-5836` **KHÔNG LÀM** ADR và khai dữ kiện dự án (có dữ liệu cá nhân, có thanh toán, repo công khai…). Khai rõ "không có" thì gom module liên quan thành một dòng miễn chung, ID vẫn liệt kê. Không khai thì đầu ra giữ nguyên từng byte (R-64) (cỡ L; sau: T-5806, T-5810; files: docs/adr/, framework/, scripts/xt_blueprint.py, tests/test_project_facts.py) — Bỏ: KHÔNG LÀM, đóng 2026-12-24 (D-965): đo thử thì quy mô S không bớt MUST nào, M bớt 5–12 %, đổi lại rủi ro miễn nhầm yêu cầu pháp lý — Gate: `python3 -m unittest tests.test_project_facts`
 
 ### Đợt 8 — Dự án đích nâng cấp được (phần cần giữ của P3)
 
@@ -147,7 +147,7 @@ khoảng 32–35 phút ở PR không đụng gói; ước tính còn khoảng 14
 | Việc | Vì sao chỉ chủ làm được | Cần trước | Nếu chưa trả lời |
 |---|---|---|---|
 | Xác nhận địa chỉ PayPal đúng (R-08) | Tiền có thể tới sai người | Ngay | Đề nghị tạm gỡ liên kết |
-| Vì sao 9 dự án không có blueprint, và có muốn chúng dùng không | Chỉ chủ biết chủ ý | Đợt 2 | Vẫn làm đợt 2 vì 8 dự án đang dùng, nhưng hoãn T-5836 |
+| ~~Vì sao 9 dự án không có blueprint, và có muốn chúng dùng không~~ | Chủ đã quyết 2026-12-24 (D-964): tám dự án dùng blueprint, `stored` giữ harness | — | — |
 | Mức `risk` của cả 17 dự án; `type` của stored, Dhcb-Tools, Sales-Hunter, X-Studio (phần còn lại của T-5797) | Mức rủi ro là quyết định của người chịu trách nhiệm | Đợt 2 | Sổ để trống, `registry --usage` vẫn chạy |
 | Chuyển `XT_STEWARD_TOKEN` vào môi trường giới hạn nhánh, hoặc dùng GitHub App; bật bản phát hành bất biến | Khoá thật và quyền quản trị | Đợt 5 | T-5826 chỉ báo lệch |
 | Khởi động phiên thử sandbox (T-5286) ở một dự án mẫu trong WSL | Cần phiên thật trên máy của chủ | Đợt 5 | Giữ tuỳ chọn, xét lại hạn ở T-5799 |

@@ -3507,3 +3507,17 @@
 - Chọn: Giữ nguyên, ghi số đo
 - Lý do (tiêu chí chất lượng cuối): Đo 2026-12-24 ở WSL, trung vị 15 lần: 510 mili giây, trong đó biên dịch 310, thân mô-đun 46, còn lại là dựng cây lệnh và nạp mô-đun cạnh. Chỉ bỏ biên dịch mới đạt. Phương án 2 thêm một bộ nạp phải giữ an toàn, và dòng ghim hết hiệu lực ở hầu hết PR vì `xt.py` hay đổi. Phương án 3 chỉ làm nhanh `--help`, không lệnh thật nào nhanh hơn. Hook chạy ở mỗi lời gọi nên đáng làm; `xt.py` thì không
 - Đường lùi: Mở lại khi `xt.py` được gọi ở mỗi lời gọi tool, hoặc khi tách `xt.py` vì lý do khác
+
+### D-964 · 2026-12-24T12:30:00+00:00 · Chín dự án chỉ dùng harness có ghép blueprint không (T-5797, T-5836)
+
+- Phương án: (1) Ghép blueprint cho cả chín · (2) Ghép cho tám dự án phần mềm, `stored` giữ harness · (3) Giữ nguyên cả chín
+- Chọn: Ghép cho tám dự án phần mềm, `stored` giữ harness
+- Lý do (tiêu chí chất lượng cuối): Chủ repo quyết trong phiên 2026-12-24. `stored` là thư viện tài liệu nên phần lớn yêu cầu cho phần mềm không áp dụng. Ghép sau 3.50.0 để dùng định dạng blueprint 2 và các bản sửa của lượt rà; mục "không áp dụng" ghi lý do từng mục, chủ xem trong PR của dự án
+- Đường lùi: Bỏ `BLUEPRINT.md` ở dự án đó, dự án trở lại mức harness
+
+### D-965 · 2026-12-24T13:20:00+00:00 · Có làm khai dữ kiện dự án để gom mục không áp dụng không (T-5836, R-64)
+
+- Phương án: (1) Không làm, ghi `[~]` từng mục như hiện nay · (2) Làm với ba dữ kiện dữ liệu cá nhân, cơ sở dữ liệu, AI · (3) Làm đủ các dữ kiện nêu trong R-64, gồm thanh toán và repo công khai
+- Chọn: Không làm, ghi `[~]` từng mục như hiện nay
+- Lý do (tiêu chí chất lượng cuối): Đo trên mã thật: khai cả ba là "không" thì ở S vẫn 70 MUST như cũ; ở M web-app 474 còn 425, desktop-app 405 còn 357, cli-tool 273 còn 259. Thanh toán và repo công khai không có nhóm mục riêng để gỡ. Lượt phản biện tìm ra bốn đường miễn nhầm hoặc mất dấu MUST đã miễn, phần nhiều là yêu cầu pháp lý và bảo mật dữ liệu. Lợi nhỏ, rủi ro rơi đúng vào chỗ nặng nhất
+- Đường lùi: Mở lại khi có dự án ở M hoặc L mà số mục `[~]` vì cùng một dữ kiện gây khó thật; thiết kế gốc là ba dữ kiện, danh sách ID tường minh, chỉ gom mục chưa có trạng thái
