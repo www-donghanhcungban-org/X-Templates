@@ -3479,3 +3479,10 @@
 - Chọn: roles.ts tự thu hồi CONNECT của PUBLIC, cấp riêng cho tài khoản của database này; có tài khoản lạ đang dùng thì chỉ cảnh báo kèm lệnh
 - Lý do (tiêu chí chất lượng cuối): Chạy thử #1428: tài khoản của dự án A đọc được users và tự ghi phiên ở dự án B; hướng dẫn làm tay dễ sót. Luôn thu hồi có thể cắt sao lưu mà không ai hay; đổi tên vai trò phải sửa migration đã phát hành
 - Đường lùi: GRANT CONNECT ON DATABASE … TO PUBLIC và dùng lại roles.ts bản trước
+
+### D-960 · 2026-12-24T06:09:28+00:00 · Có tách `guard.py` không, thay D-695 (T-5831)
+
+- Phương án: (1) Giữ một tệp, đóng T-5831 và T-3987…T-3990 · (2) Tách phần chỉ MCP và Edit dùng (485 dòng) sang một tệp · (3) Theo D-695: dời lõi 389 định nghĩa rồi tách cụm từ xa · (4) Dời phần chỉ Bash dùng sang tệp riêng
+- Chọn: Giữ một tệp, đóng T-5831 và T-3987…T-3990
+- Lý do (tiêu chí chất lượng cuối): Phần tách được chỉ 1,8 % số dòng (đo lại độc lập: 1,7 %), 0 trên 47 commit gần đây chỉ đụng phần đó, biên dịch chỉ bớt 7,5 trên 434 mili giây; đổi lại hàng rào thêm bộ nạp, danh sách cài và ca hỏng phải giữ mãi. Phương án 3 và 4 đụng lõi hàng rào mà chưa có bằng chứng quyết định không đổi
+- Đường lùi: Quyết định mới khi gặp điều kiện mở lại ở ADR-0189; ADR-0093 mục 3 và 4 giữ làm điều kiện

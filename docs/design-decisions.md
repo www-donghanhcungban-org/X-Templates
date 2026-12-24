@@ -118,6 +118,7 @@ Bản đầy đủ của từng quyết định ở [`adr/`](adr/). Trang này t
 - [ADR-0186](adr/0186-web-api-session-and-db-roles.md): gói `web-api-ts` tách tài khoản DB, huỷ phiên ở máy chủ, giới hạn đăng nhập theo tài khoản.
 - [ADR-0187](adr/0187-transactional-install.md): cài theo giao dịch chạy thử trên bản chép; lùi bản bằng `git revert` commit nâng.
 - [ADR-0188](adr/0188-web-api-database-connect-fence.md): gói `web-api-ts` tự khoá quyền nối vào database, để dự án khác trên cùng cụm PostgreSQL không vào được.
+- [ADR-0189](adr/0189-keep-guard-in-one-file.md): giữ `guard.py` một tệp; phần tách được chỉ 1,8 %, không bớt xung đột và không nhanh hơn.
 
 Nghiên cứu nền ngày 2026-10-13 ở [`research/`](../research/): phân tích khung cũ, trích xuất catalog `www-donghanhcungban-org/stored`,
 AI agent và giao thức, cơ chế Claude Code. Khung cũ khôi phục được bằng `git archive 1b80fe4`.

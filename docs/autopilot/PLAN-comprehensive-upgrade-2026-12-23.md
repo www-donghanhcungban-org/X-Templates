@@ -91,7 +91,7 @@
 - [x] `T-5828` Bỏ lượt chạy trọn bộ test chỉ để đổi tên nhánh. Trước khi bỏ, đặt lại lỗi mà job đó sinh ra để bắt và chứng minh job còn lại vẫn đỏ (R-52) (cỡ S; sau: T-5813; files: .github/workflows/ci.yml, tests/test_ci.py) — Gate: `python3 -m unittest tests.test_ci tests.test_ci_shard`
 - [x] `T-5829` Tách khoảng 1.200 dòng khối lá khỏi `xt.py`: contrast, ci-check, license-check, vendor-check, grant-check, prompt-assets-scan. Mỗi khối một PR, đầu ra không đổi (R-55) (cỡ L; sau: T-5821, T-5827; files: scripts/, tests/test_docs_budget.py) — Gate: `python3 -m unittest tests.test_contract_surface tests.test_docs_budget`
 - [x] `T-5830` Chia `test_hooks.py` theo cụm, giữ nguyên tập ca. Thêm hàm vá báo lỗi khi vá nhầm tên (cỡ M; sau: T-5825; files: tests/, tests/shard-weights.json) — Gate: `python3 -m unittest tests.test_ci_shard`
-- [ ] `T-5831` Quyết định mới thay D-695: tách guard theo thứ tự bộ nạp, cụm MCP, cụm Edit, sau cùng mới tới lõi. Gộp và đóng T-3987…T-3990, T-5019 (R-53; topo: review; exec: deep) (cỡ L; sau: T-5827, T-5830; files: .claude/hooks/, docs/adr/, scripts/install.py) — Gate: `python3 scripts/xt.py autonomy-bench`
+- [~] `T-5831` **KHÔNG LÀM** Quyết định mới thay D-695: tách guard theo thứ tự bộ nạp, cụm MCP, cụm Edit, sau cùng mới tới lõi. Gộp và đóng T-3987…T-3990, T-5019 (R-53; topo: review; exec: deep) (cỡ L; sau: T-5827, T-5830; files: .claude/hooks/, docs/adr/, scripts/install.py) — Bỏ: KHÔNG LÀM, đóng 2026-12-24 (D-960, ADR-0189): chỉ tách được 1,8 % `guard.py`, không bớt xung đột, không nhanh hơn — Gate: `python3 scripts/xt.py autonomy-bench`
 
 ### Đợt 7 — Thư viện dễ tìm và đúng (P1.06, P1.07)
 
