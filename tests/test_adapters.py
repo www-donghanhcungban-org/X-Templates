@@ -26,6 +26,7 @@ import install
 import xt_adapter as ad
 
 sys.path.insert(0, str(ROOT / "tests"))
+from cpu_budget import assert_not_quadratic
 from nonet import guard_loader, isolate_network
 
 
@@ -813,6 +814,137 @@ class AdapterHostTest(unittest.TestCase):
         self.assertIn("[EVIDENCE_HANDWRITE]", lines["6"])
 
 
+class LocalMcpTest(unittest.TestCase):
+    """HOOK-4: tool MCP ghi, xoá tệp hay chạy lệnh cục bộ chịu luật của Bash và Edit ở mọi host đi qua adapter."""
+
+    def setUp(self) -> None:
+        self.enterContext(mock.patch.dict(os.environ, {"XT_GUARD_POLICY": "", "XT_GUARD_PHASE": "harden"}))
+        self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        subprocess.run(["git", "init", "-q", str(self.tmp)], check=True, timeout=30)
+        self.hooks = self.tmp / ".claude" / "hooks"
+        shutil.copytree(ROOT / ".claude" / "hooks", self.hooks, ignore=shutil.ignore_patterns("__pycache__"))
+        (self.tmp / "src").mkdir()
+        guard = ad.load_guard(str(self.tmp))
+        assert guard is not None
+        self.guard = guard
+
+    def denied(self, host: str, tool: str, args: dict) -> tuple[bool, str]:
+        name = MCP_NAME.get(host, "mcp__github__{}").replace("github", "fs").format(tool)
+        out, code = ad.run(host, _event(host, name, args, str(self.tmp)), lambda _root: self.guard)
+        return verdict(host, out, code), out
+
+    def test_protected_files_on_every_host(self) -> None:
+        guard, config = ".claude/hooks/guard.py", ".git/config"
+        for host in ad.HOSTS:
+            for tool, args, want in (
+                ("delete_file", {"path": str(self.tmp / guard)}, True),
+                ("delete_file", {"path": guard}, True),
+                ("delete_file", {"path": str(self.tmp / config)}, True),
+                ("move_file", {"source": guard, "destination": "src/x"}, True),
+                ("write_file", {"path": ".env", "content": "A=1"}, True),
+                ("execute_command", {"command": f"rm {guard}"}, True),
+                ("execute_command", {"command": "rm guard.py", "cwd": ".claude/hooks"}, True),
+                ("execute_command", {"command": "Remove-Item -Recurse -Force ~", "shell": "pwsh"}, True),
+                ("delete_file", {"path": str(self.tmp / "src/a.txt")}, False),
+                ("delete_file", {"path": "src/a.txt"}, False),
+                ("write_file", {"path": "src/a.txt", "content": "x"}, False),
+                ("execute_command", {"command": "git status"}, False),
+                ("read_file", {"path": guard}, False),
+            ):
+                with self.subTest(host=host, tool=tool, args=args):
+                    deny, out = self.denied(host, tool, args)
+                    self.assertEqual(deny, want, out)
+
+    def test_too_many_items_are_denied(self) -> None:
+        files = [{"path": f"src/{i}", "content": "x"} for i in range(60)]
+        deny, out = self.denied("codex", "write_files", {"files": files})
+        self.assertTrue(deny)
+        self.assertIn("chia nhỏ", out)
+
+    def test_growing_calls_are_answered_in_time(self) -> None:
+        """Lời gọi 96 KB dựng để nhân phần này với phần kia: grok (hạn 10 giây) vẫn nhận lời chặn của luật."""
+        merge = {"owner": "o", "repo": "r", "pullNumber": 5}
+        folders = ("cwd", "workdir", "working_dir", "working_directory", "directory", "dir", "folder", "path")
+        names = ("".join(c.upper() if n >> b & 1 else c for b, c in enumerate("shellcommand")) for n in range(1_500))
+        for name, tool, want, args in (
+            (
+                "tệp × thư mục",
+                "merge_pull_request",
+                "merge",
+                {**merge, "patch": "".join(f"+++ {i}\n" for i in range(10_000)), **dict.fromkeys(folders, "d")},
+            ),
+            (
+                "khoá lệnh × args",
+                "merge_pull_request",
+                "merge",
+                {**merge, **dict.fromkeys(names, "a"), "args": "b" * 66_000},
+            ),
+            (
+                "nhiều tệp",
+                "apply_patch",
+                "chia nhỏ",
+                {"patch": "".join(f"--- a/s/{i}\n+++ b/s/{i}\n" for i in range(4_500))},
+            ),
+            (
+                "40 tệp một thân",
+                "apply_patch",
+                "bí mật",
+                {"patch": "".join(f"+++ b/s/{i}\n" for i in range(39)) + "+++ .env\n" + "+a\n" * 31_000},
+            ),
+        ):
+            # hạn rộng: ở đây lời chặn phải do luật, không do đồng hồ của máy đang tải nặng
+            with self.subTest(name=name), mock.patch.object(ad, "HOOK_SHARE", 60):
+                self.assertGreater(len(json.dumps(args)), 90_000)
+                deny, out = self.denied("grok", tool, args)
+                self.assertTrue(deny, out)
+                self.assertIn(want, out)
+        self.assertTrue(self.denied("grok", "run", {"command": "del " + "a\\b " * 24_000})[0])
+
+        def many_files(size: int) -> None:
+            patch = "".join(f"+++ {i}\n" for i in range(size))
+            with mock.patch.object(ad, "HOOK_SHARE", 60):
+                self.denied("grok", "apply_patch", {"patch": patch, **dict.fromkeys(folders, "d")})
+
+        assert_not_quadratic(self, many_files, 2_500)
+
+    def test_old_rules_answer_before_the_reader(self) -> None:
+        """Luật MCP cũ trả lời trước, không tốn giờ cho `mcp_local.py`; cả hai phần dùng chung một hạn giờ."""
+        with mock.patch.object(ad, "local_cores", side_effect=AssertionError):
+            self.assertTrue(self.denied("grok", "merge_pull_request", {"owner": "o", "repo": "r", "pullNumber": 5})[0])
+        with mock.patch.object(ad, "HOOK_SHARE", 0.0):
+            self.assertIn("BUDGET", self.denied("grok", "write_file", {"path": "src/a", "content": "x"})[1])
+        seen: list[float] = []
+
+        def late(_host: str, _cores: list, _root: str, _visited: list, due: float) -> list[dict]:
+            seen.append(due)
+            time.sleep(max(0.0, due - time.monotonic()))
+            return [{"tool": "edit", "path": "src/a", "cwd": str(self.tmp), "project_dir": str(self.tmp)}]
+
+        with mock.patch.object(ad, "local_cores", late), mock.patch.object(ad, "HOOK_SHARE", 0.15):
+            self.assertIn("BUDGET", self.denied("grok", "write_file", {"path": "src/a", "content": "x"})[1])
+        self.assertEqual(len(seen), 1)
+
+    def test_unreadable_patch_path_is_denied(self) -> None:
+        deny, out = self.denied("codex", "apply_patch", {"patch": '--- "a/\\x2eenv"'})
+        self.assertTrue(deny)
+        self.assertIn("nháy", out)
+
+    def test_reader_missing_or_broken(self) -> None:
+        reader = self.hooks / "mcp_local.py"
+        for text in (None, "hỏng(\n", "raise SystemExit(0)\n"):
+            reader.unlink(missing_ok=True)
+            if text is not None:
+                reader.write_text(text, encoding="utf-8")
+            with self.subTest(text=text):
+                deny, out = self.denied("grok", "delete_file", {"path": "src/a.txt"})
+                self.assertTrue(deny)
+                self.assertIn("mcp_local.py", out)
+                self.assertFalse(verdict("grok", *ad.run("grok", _shell("grok", "ls", str(self.tmp)))))
+        reader.unlink()  # hook của bản khung cũ: guard cũ tự xét `delete_file`, không có tệp nào bị gỡ
+        (self.hooks / "pre-mcp-local-guard.sh").unlink()
+        self.assertFalse(self.denied("grok", "write_file", {"path": "src/a.txt", "content": "x"})[0])
+
+
 class AdapterGuardLogTest(unittest.TestCase):
     """AUD-HAR-208: đường adapter (host khác Claude Code) cũng ghi `.autopilot/guard-log.jsonl` để `loop stats` đếm được."""
 
@@ -842,6 +974,28 @@ class AdapterGuardLogTest(unittest.TestCase):
         self.assertTrue(rows[0]["code"])
         self.assertEqual(rows[2]["code"], "NO_VERIFY")
 
+    def test_answer_reaches_the_host_before_the_journal(self) -> None:
+        """HOOK-2: ghi nhật ký có chậm hay treo thì host đã cầm quyết định."""
+        self.log.parent.mkdir()
+        seen: list[str] = []
+        out = io.StringIO()
+        raw = json.dumps(_shell("grok", "git push --force origin main", str(self.tmp)))
+        with (
+            mock.patch.object(sys, "stdin", io.StringIO(raw)),
+            mock.patch.object(ad, "_log", lambda *_a: seen.append(out.getvalue())),
+            redirect_stdout(out),
+        ):
+            self.assertEqual(ad.main(["grok"]), 0)
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(json.loads(seen[0])["decision"], "deny")
+
+    def test_journal_stops_at_the_deadline(self) -> None:
+        entry: ad.Entry = (types.ModuleType("stub"), {"tool": "bash"}, {}, "s")
+        for due, count in ((-1.0, 0), (float("inf"), 2)):
+            with self.subTest(due=due), mock.patch.object(ad, "_log") as log:
+                ad.write_journal([entry, entry], due)
+                self.assertEqual(log.call_count, count)
+
     def test_without_autopilot_dir_nothing_is_written(self) -> None:
         self.assertIn("deny", self.run_shell("codex", "git push --force origin main"))
         self.assertFalse(self.log.parent.exists())
@@ -857,7 +1011,10 @@ class AdapterGuardLogTest(unittest.TestCase):
             with self.subTest(extra=sorted(extra)):
                 guard = types.ModuleType("stub")
                 vars(guard).update(stub | extra)
-                self.assertEqual(ad.decide(guard, [core], session="s"), (True, "C", "r"))
+                journal: list[ad.Entry] = []
+                self.assertEqual(ad.decide(guard, [core], session="s", journal=journal), (True, "C", "r"))
+                self.assertEqual(len(journal), 1)
+                ad.write_journal(journal, float("inf"))
 
 
 class InstallAdaptersTest(unittest.TestCase):

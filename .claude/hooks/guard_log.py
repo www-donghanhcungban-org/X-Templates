@@ -17,6 +17,7 @@ import hashlib
 import json
 import re
 import shlex
+from collections import deque
 from typing import Any
 
 MAX_CHARS = 20_000  # tính sau khi bỏ thân heredoc; bộ tách từ của shlex đọc từng ký tự
@@ -156,14 +157,15 @@ def without_heredocs(text: str) -> str:
     lines = text.split("\n")
     last = {line.strip(): i for i, line in enumerate(lines)}
     out: list[str] = []
-    marks: list[str] = []
+    marks: deque[str] = deque()
     for i, line in enumerate(lines):
-        marks = [m for m in marks if last[m] >= i]
+        while marks and last[marks[0]] < i:  # chỉ xét mốc đầu: lọc cả hàng ở mỗi dòng thì tốn theo bình phương
+            marks.popleft()
         if not marks:
             out.append(line)
-            marks = [m[2] for m in HEREDOC_RE.finditer(line) if last.get(m[2], -1) > i]
+            marks.extend(m[2] for m in HEREDOC_RE.finditer(line) if last.get(m[2], -1) > i)
         elif line.strip() == marks[0]:
-            marks.pop(0)
+            marks.popleft()
     return "\n".join(out)
 
 

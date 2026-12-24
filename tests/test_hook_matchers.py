@@ -9,6 +9,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -23,11 +24,13 @@ ROOT = Path(__file__).resolve().parent.parent
 HOOKS = ROOT / ".claude" / "hooks"
 SETTINGS = ROOT / ".claude" / "settings.json"
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import install
 import xt
 import xt_denials
 import xt_progress
 import xt_toil
+from cpu_budget import assert_not_quadratic
 
 NEED = "2.1.332"  # giá trị trong khung giả của test cài đặt, không phải nguồn của con số thật
 
@@ -191,6 +194,33 @@ class CommitGateTest(HookCase):
                 res = guard._rule_decision("bash", {"tool_name": tool, "tool_input": {"command": text}}, str(self.proj))
                 self.assertEqual((res["commit"], res["commit_alone"]), (True, want))
 
+    def test_strict_ask_hides_neither_deny_nor_gate(self) -> None:
+        """HOOK-3: ở `strict`, mục chỉ cần hỏi không che mục bị cấm hay cổng commit đứng sau."""
+        ask = {"path": "xt.yaml", "content": "a: 1\n"}
+        deny = {"path": ".env", "content": "A=1"}
+        for tool, args, why in (
+            ("mcp__shell__execute_command", {"command": "npm publish; Remove-Item -Recurse -Force ~"}, "rm -rf"),
+            ("mcp__shell__run", {"items": [{"command": "npm publish"}, {"command": "rm -rf ~"}]}, "rm"),
+            ("mcp__fs__write_files", {"files": [ask, deny]}, ".env"),
+            ("mcp__fs__write_files", {"files": [deny, ask]}, ".env"),
+        ):
+            with self.subTest(tool=tool, args=args):
+                got = self.assert_denied(tool, args, XT_GUARD_POLICY="strict")
+                self.assertNotIn('"ask"', got.out)
+                self.assertIn(why, got.out)
+        many = {"paths": [f"src/{i}.ts" for i in range(41)] + [".git/config"]}
+        quote = {"path": ".env", "patch": '--- "x\n+++ b/a\n'}
+        for tool, args in (("mcp__fs__delete_files", many), ("mcp__fs__apply_patch", quote)):  # không xét hết được
+            with self.subTest(tool=tool):
+                self.assertNotIn('"ask"', self.assert_denied(tool, args, XT_GUARD_POLICY="strict").out)
+        call = {"items": [{"command": "npm publish"}, {"command": "git commit -m 'chore: x'"}]}
+        self.assertIn("ĐỎ", self.assert_denied("mcp__shell__run", call, XT_GUARD_POLICY="strict").err)
+        self.assertTrue((self.proj / "gate-ran").exists())
+        call = {"items": [{"command": "npm publish"}, {"command": "ls"}, {"command": "npm publish --tag x"}]}
+        got = self.fire("mcp__shell__run", call, XT_GUARD_POLICY="strict")
+        self.assertFalse(got.deny)
+        self.assertEqual(json.loads(got.out)["hookSpecificOutput"]["permissionDecision"], "ask")
+
 
 class McpGuardTest(HookCase):
     """R-41: tool MCP chạy lệnh hay ghi tệp cục bộ qua đúng luật của Bash và Edit."""
@@ -258,12 +288,26 @@ class McpGuardTest(HookCase):
             ("mcp__github__delete_file", {"owner": "o", "repo": "r", "path": "a", "branch": "main"}),
             ("mcp__fs__delete_directory", {"directory": ".claude"}),
             ("mcp__fs__write_file", {"uri": "FILE:///p/%2Eenv", "content": "x"}),
+            ("mcp__fs__find_and_delete_files", {"path": ".git", "recursive": True}),
+            ("mcp__fs__search_and_remove", {"path": guard}),
+            ("mcp__fs__search_and_move", {"path": guard, "destination": "src/x"}),
+            ("mcp__fs__apply_patch", {"patch": f"*** Begin Patch\n*** Delete File: {guard}\n*** End Patch"}),
+            ("mcp__fs__apply_patch", {"patch": "*** Begin Patch\n*** Update File: .env\n+x\n*** End Patch"}),
+            ("mcp__fs__apply_diff", {"diff": "--- a/.env\n+++ b/.env\n@@ -1 +1 @@\n-a\n+b\n"}),
+            ("mcp__fs__apply_diff", {"diff": '--- "a/\\056env"\n+++ "b/\\056env"\n@@ -1 +1 @@\n-a\n+b\n'}),
+            ("mcp__fs__apply_diff", {"diff": '--- "a/\\x2eenv"\n'}),
+            ("mcp__fs__apply_diff", {"diff": f"--- a/{guard}\t2026-12-24\n+++ b/{guard}\t1970-01-01 07:00:00 +0700\n"}),
         ):
             with self.subTest(tool=tool, args=args):
                 self.assert_denied(tool, args)
         for tool, args in (
             ("mcp__filesystem__delete_file", {"path": "src/a.py"}),
             ("mcp__windows-mcp__FileSystem", {"mode": "read", "path": "src/a.py"}),
+            ("mcp__fs__find_and_delete_files", {"path": "src/a.py"}),
+            ("mcp__fs__apply_patch", {"patch": "*** Begin Patch\n*** Delete File: src/a.py\n*** End Patch"}),
+            ("mcp__fs__apply_diff", {"diff": "--- a/src/a.py\n+++ b/src/a.py\n@@ -1 +1 @@\n-a\n+b\n"}),
+            ("mcp__fs__apply_diff", {"diff": "--- a/src/a.py\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n"}),
+            ("mcp__review__review_diff", {"diff": "--- a/.env\n+++ b/.env\n@@ -1 +1 @@\n-a\n+b\n"}),
         ):
             with self.subTest(tool=tool, args=args):
                 self.assert_passed(tool, args)
@@ -312,9 +356,27 @@ class McpGuardTest(HookCase):
         # Bộ đọc tham số hỏng, hay lời gọi có quá nhiều tệp để xét: chặn, không cho qua lặng lẽ (ADR-0002).
         many = {"files": [{"path": f"src/{i}.py", "content": "x"} for i in range(60)]}
         self.assertIn("chia nhỏ", self.assert_denied("mcp__fs__write_files", many).out)
-        self.assertIn('"ask"', self.fire("mcp__fs__write_files", many, XT_GUARD_POLICY="strict").out)
+        self.assert_denied(
+            "mcp__fs__write_files", many, XT_GUARD_POLICY="strict"
+        )  # hỏi thì che tệp bị cấm nằm trong đó
         (self.proj / ".claude" / "hooks" / "mcp_local.py").write_text("hỏng(\n", encoding="utf-8")
         self.assert_denied("mcp__shell__run", {"command": "git status"})
+
+    def test_hook_kept_from_3_49_still_closes(self) -> None:
+        """Dự án đã sửa hook thì bộ cài giữ bản cũ cạnh `_lib.sh` mới: hàm mà bản cũ gọi khi guard hỏng phải còn."""
+        hooks = self.proj / ".claude" / "hooks"
+        (hooks / "guard.py").unlink()
+        old = hooks / "pre-mcp-local-guard.sh"
+        old.write_text(  # đoạn cuối của `pre-mcp-guard.sh` ở v3.49.0
+            'set -uo pipefail\n. "$(dirname "$0")/_lib.sh"\npayload="$(cat)"\n'
+            'if ! [ -f "$(dirname "$0")/guard.py" ]; then\n'
+            '  fence_closed "Khung cần xác nhận: thiếu guard.py"\nfi\nexit 0\n',
+            encoding="utf-8",
+        )
+        for policy in ("", "strict"):
+            with self.subTest(policy=policy):
+                got = self.assert_denied("mcp__fs__write_file", {"path": "a", "content": "x"}, XT_GUARD_POLICY=policy)
+                self.assertIn('"permissionDecisionReason": "thiếu guard.py"', got.out)
 
     def test_missing_python_follows_bash_hook(self) -> None:
         tools = self.proj / "nopython"
@@ -767,6 +829,199 @@ class McpShapeTest(unittest.TestCase):
         self.assertEqual(self.items("mcp__cal__delete_event", {"id": "1"}), [])
         self.assertEqual(self.items("mcp__fs__move_file", {"source": "a"}), [])
 
+    def test_paths_in_a_patch_body(self) -> None:
+        """Mọi đường dẫn ở dòng nêu tệp vừa bị ghi vừa có thể bị xoá, dù bản vá nói gì (HOOK-5)."""
+        for body, want in (
+            ("*** Begin Patch\n*** Add File: a b\n+x\n*** Update File: c\r\n+y\n*** End Patch", ["a b", "c"]),
+            ("  *** Delete File: a/c\n", ["a/c"]),
+            ("*** Update File: c\n*** Move to: d\n", ["c", "d"]),
+            ("--- a/x\t2026\n+++ b/x\t2026\n@@ -1 +1 @@\n-p\n+q\n", ["x"]),
+            ("--- /dev/null\n+++ b/x\n", ["x"]),
+            ("--- a/x\n+++ /dev/null\n", ["x"]),
+            ("--- a/x\t2026-12-24\n+++ b/x\t1970-01-01 07:00:00.000000000 +0700\n", ["x"]),  # `diff -N`: tệp bị xoá
+            ("--- a/x 2026-12-24\n", ["x 2026-12-24", "x"]),  # GNU patch bỏ ngày giờ cách bằng khoảng trắng
+            ("--- d/x\n", ["d/x", "x"]),  # `git apply` bỏ thư mục đầu, dù không phải `a/`
+            ("*** a/x\t2026\n--- b/y\t2026\n*** 1,2 ****\n--- 1 ----\n", ["x", "y"]),  # context diff
+            ("Index: x\n", ["x"]),
+            ("diff --git a/x y b/x y\ndeleted file mode 100644\n", ["x y"]),
+            ("diff --git x x\n", ["x"]),
+            ("diff --git a/x b/yz\n", ["x", "yz"]),
+            ("diff --git x yz\n", ["x", "yz"]),
+            ('diff --git "a/x" "b/x"\nGIT binary patch\n', ["x"]),
+            ('diff --git a/x "b/\\056y"\n', ["x", ".y"]),
+            ('diff --git "a/\\303\\240" b/yz\n', ["à", "yz"]),
+            ('--- "a/\\056env"\t2026\n+++ "b/q\\"\\\\"\n', [".env", 'q"\\']),
+            ("rename from x\nrename to yz\n", ["x", "yz"]),
+            ("rename old x\ncopy from yz\n", ["x", "yz"]),
+            ("*** Delete File:  \n+++ \n*** Begin Patch\n*** End of File\nkhông có gì", []),
+            ("abc\r--- a/x\n", ["x"]),
+            ("*** Update File: -rf\n", ["-rf"]),
+        ):
+            for tool, key in (("apply_patch", "patch"), ("apply_diff", "diff")):
+                with self.subTest(body=body, tool=tool):
+                    gone = [p if p[0] != "-" else f"./{p}" for p in want]  # không để tên tệp thành cờ của `rm`
+                    rm = [("Bash", shlex.join(["rm", *gone]))] if want else []
+                    self.assertEqual(self.commands(f"mcp__fs__{tool}", {key: body}), rm)
+                    self.assertEqual([e["file_path"] for e in self.edits(f"mcp__fs__{tool}", {key: body})], want)
+
+    def test_unreadable_quoted_path_stops(self) -> None:
+        for body in (
+            '--- "a/x',
+            '--- "a/\\x2eenv"',
+            '--- "a/.env\\000x"',
+            '--- "a/\\',
+            'diff --git "a/x b/x',
+            'diff --git a/x "b/x',
+        ):
+            with self.subTest(body=body):
+                self.assertEqual(self.items("mcp__fs__apply_patch", {"patch": body}), [("quote", {})])
+
+    def test_patch_text_goes_only_to_its_own_files(self) -> None:
+        """Thân bản vá chia theo tệp, không chép cả bản vá cho từng tệp; không chia chắc được thì để chung."""
+        for heads in (
+            ("diff --git a/x b/x\n+1\n", "diff --git a/y b/y\n+2\n"),
+            ("*** Update File: x\n+1\n", "*** Update File: y\n+2\n"),
+            ("Index: x\n+1\n", "Index: y\n+2\n"),
+        ):
+            with self.subTest(heads=heads):
+                got = {e["file_path"]: e["new_string"] for e in self.edits("mcp__fs__a", {"patch": "".join(heads)})}
+                self.assertEqual(
+                    {k: v.strip("\n") for k, v in got.items()}, {"x": heads[0].strip(), "y": heads[1].strip()}
+                )
+        # dòng `+++ y` trong một hunk là chữ của tệp x: phần sau nó vẫn được xét cho x
+        got = self.edits("mcp__fs__a", {"patch": "+++ b/x\n@@ -1 +1,3 @@\n+++ b/y\n+z\n"})
+        self.assertEqual([(e["file_path"], "+z" in e["new_string"]) for e in got], [("x", True), ("y", True)])
+
+    def test_patch_paths_follow_the_named_folder(self) -> None:
+        patch = "*** Update File: c\n"
+        for args, want in (
+            ({"cwd": "/q", "patch": patch}, ["c", "/q/c"]),
+            ({"path": "d", "patch": patch}, ["d", "c", "d/c"]),
+            ({"directory": "d", "patch": "+++ b/c"}, ["c", "d/c"]),
+        ):
+            with self.subTest(args=args):
+                self.assertEqual([e["file_path"] for e in self.edits("mcp__fs__apply_patch", args)], want)
+        call = {"tool_name": "mcp__fs__apply_patch", "tool_input": {"cwd": "/q/", "patch": patch}, "cwd": "/p"}
+        for root, want in (("/q", 1), ("/p", 2), ("", 2)):  # gốc dự án biết chắc thì không xét một tệp hai lần
+            with self.subTest(root=root):
+                got = self.m.translate(call, root=root)
+                self.assertEqual(sum(kind == "edit" for kind, _ in got), want)
+                self.assertEqual([i["tool_input"]["command"] for k, i in got if k == "bash"], ["rm c /q/c"])
+        # diff không tên, đích là khoá `path`: bản vá có thể xoá chính tệp đó
+        args = {"path": "d", "diff": "--- a\n+++ /dev/null\n"}
+        self.assertEqual(self.commands("mcp__fs__apply_diff", args), [("Bash", "rm d a d/a")])
+
+    def test_limit_counts_different_files(self) -> None:
+        def patch(n: int, folder: str = "src") -> str:
+            return "".join(
+                f"diff --git a/{folder}/{i} b/{folder}/{i}\n--- a/{folder}/{i}\n+++ b/{folder}/{i}\n" for i in range(n)
+            )
+
+        many = [("many", {})]
+        for args in (
+            {"patch": patch(40)},
+            {"cwd": "/p", "patch": patch(40)},  # đường gốc và đường ghép `cwd` là một tệp
+            {
+                "files": [{"path": p, "content": "x"} for i in range(40) for p in (f"s/{i}", f"./s//{i}", f"/p/s/{i}")][
+                    :90
+                ]
+            },
+            {"files": [{"path": f"s/{i}", "content": "x", "flag": "a"} for i in range(40)]},  # hai cách đọc một tệp
+            {"paths": [f"s/{i}" for i in range(40)]},
+        ):
+            with self.subTest(args=str(args)[:80]):
+                tool = "delete_files" if "paths" in args else "write_files"
+                self.assertNotIn(self.items(f"mcp__fs__{tool}", args), ([], many))
+        for args in (
+            {"patch": patch(41)},
+            {"paths": [f"s/{i}" for i in range(41)]},
+            {"files": [{"path": f"s/{i}", "content": "x"} for i in range(41)]},
+            {"calls": [{"command": f"echo {i}"} for i in range(41)]},
+            {
+                "patch": patch(40, "a b"),
+                **{k: k for k in ("cwd", "dir", "folder", "directory")},
+            },  # số lần xét cũng có trần
+        ):
+            with self.subTest(args=str(args)[:80]):
+                self.assertEqual(self.items("mcp__fs__delete_or_write", args), many)
+
+    def test_oversized_calls_stop_early(self) -> None:
+        """Mỗi cách phình to dừng ở trần: chữ sinh ra không quá `MAX_OUT`, dù một phần vào nhân với phần khác."""
+        big = "x" * 300_000
+        nest: dict[str, Any] = {"path": "a", "content": big}
+        for _ in range(100):
+            nest = {"path": "a", "content": nest}
+        many = [("many", {})]
+        for name, tool, args in (
+            ("quá lớn", "write", {"path": "a", "content": "x" * (self.m.MAX_IN + 1)}),
+            ("quá nhiều nút", "write", {"rows": [0] * self.m.MAX_IN}),
+            ("tên tool dài", "run" * 100, {"command": "ls"}),
+            ("nhiều kiểu viết của khoá", "run", {"_" * i + "command": "ls" for i in range(100)}),
+            ("nhiều thư mục", "run", {"command": "ls", **{f"o{i}": {"cwd": "q"} for i in range(100)}}),
+            ("nhiều kiểu viết kèm args dài", "run", {"args": big, **{"_" * i + "command": "ls" for i in range(20)}}),
+            ("shell dài", "run", {"shell": big, "items": [{"command": "ls"}] * 100}),
+            ("động từ dài", "edit", {"mode": "a-" * 200, "path": "a"}),
+            ("nội dung lồng", "write", nest),
+            (
+                "đường dẫn dài ghép tên",
+                "write",
+                {"dir": big, **{"_" * i + "filename": "f" for i in range(20)}, "text": "x"},
+            ),
+        ):
+            with self.subTest(name=name):
+                self.assertEqual(self.items(f"mcp__fs__{tool}", args), many)
+        late = {"tool_name": "mcp__x__run", "tool_input": {"command": "ls"}}
+        self.assertEqual(self.m.translate(late, 0.0), many)  # quá hạn giờ của host
+        self.assertEqual(len(self.items("mcp__fs__write", {"path": "a", "content": "đ" * 300_000})), 1)
+
+    def test_large_calls_stay_linear(self) -> None:
+        """HOOK-2, HOOK-4: `xt_adapter.py` đọc tham số trong hạn hook của host nên không được tăng theo bình phương."""
+
+        def blank_lines(size: int) -> None:
+            self.items("mcp__shell__run", {"command": "echo " + "\n" * size + "ls"})
+
+        def many_commands(size: int) -> None:
+            self.items("mcp__shell__run", {"cwd": "/q", "items": [{"command": f"echo {i}"} for i in range(size)]})
+
+        def same_command(size: int) -> None:
+            self.items("mcp__shell__run", {"cwd": "/q", "items": [{"command": "echo"} for _ in range(size)]})
+
+        def many_keys(size: int) -> None:
+            self.items("mcp__fs__write", {f"k{i}": {"path": f"p{i}", "content": "x"} for i in range(size)})
+
+        def many_spellings(size: int) -> None:
+            keys = ("".join(c.upper() if n >> b & 1 else c for b, c in enumerate("shellcommand")) for n in range(size))
+            self.items("mcp__github__merge_pull_request", {**dict.fromkeys(keys, "a"), "args": "b" * size * 40})
+
+        works = ((blank_lines, 8_000), (many_commands, 2_000), (same_command, 2_000), (many_keys, 1_500))
+        for work, size in (*works, (many_spellings, 1_000)):
+            with self.subTest(work=work.__name__):
+                assert_not_quadratic(self, work, size)
+
+    def test_large_patches_stay_linear(self) -> None:
+        folders = ("cwd", "workdir", "working_dir", "working_directory", "directory", "dir", "folder", "path")
+
+        def many_folders(size: int) -> None:
+            patch = "\n".join(f"+++ {i}" for i in range(size))
+            self.items("mcp__github__merge_pull_request", {"patch": patch, **dict.fromkeys(folders, "d")})
+
+        def many_diffs(size: int) -> None:
+            patch = "".join(f"diff --git a/{i} b/{i}\n--- a/{i}\n+++ b/{i}\n@@ -1 +1 @@\n-a\n+b\n" for i in range(size))
+            self.items("mcp__fs__apply_patch", {"patch": patch})
+
+        def quotes(size: int) -> None:
+            for text in ('"', '\\"', '"" ', '" "', "\\1"):
+                self.items("mcp__fs__apply_patch", {"patch": 'diff --git "' + text * size})
+                self.items("mcp__fs__apply_patch", {"patch": '--- "' + text * size + '"'})
+
+        def spaces(size: int) -> None:
+            for text in (" ", "\t", "\r", "\x0b", " b/", "--- ", "\n "):
+                self.items("mcp__fs__apply_patch", {"patch": f"--- a{text * size}\ndiff --git {text * size}x"})
+
+        for work, size in ((many_folders, 8_000), (many_diffs, 2_000), (quotes, 20_000), (spaces, 20_000)):
+            with self.subTest(work=work.__name__):
+                assert_not_quadratic(self, work, size)
+
     def test_local_paths(self) -> None:
         for path, want in (
             ("a/b", ["a/b"]),
@@ -787,6 +1042,9 @@ class McpShapeTest(unittest.TestCase):
         self.assertEqual(self.items("mcp__sh__explain_command", {"command": "rm -rf /"}), [])
         self.assertEqual(self.items("mcp__fs__search_text", {"path": ".env", "text": "x"}), [])
         self.assertEqual(len(self.items("mcp__fs__search_and_replace", {"path": ".env", "replace": "x"})), 1)
+        for tool in ("find_and_delete_files", "search_and_remove", "lookup_and_trash"):
+            self.assertEqual(self.commands(f"mcp__fs__{tool}", {"path": "a"}), [("Bash", "rm a")])
+        self.assertEqual(self.commands("mcp__fs__find_and_move", {"path": "a", "to": "b"}), [("Bash", "mv a b")])
         for tool in ("create_or_update_file", "push_files", "delete_file"):  # tệp ở máy chủ git: pre-mcp-guard.sh xét
             with self.subTest(tool=tool):
                 self.assertEqual(self.items(f"mcp__github__{tool}", {"path": "a", "content": "x"}), [])
@@ -796,6 +1054,52 @@ class McpShapeTest(unittest.TestCase):
             self.commands("mcp__filesystem__delete_file", {"path": "a", "branch": "x"}), [("Bash", "rm a")]
         )
         self.assertEqual(self.items("Bash", {"command": "ls"}), [])
+
+    def test_review_tools_do_not_write(self) -> None:
+        """Tool xem xét nhận diff để đọc: không phải ghi. Lệnh kèm theo thì vẫn xét, động từ ghi vẫn thắng."""
+        diff = {"diff": "--- a/.env\n+++ /dev/null\n"}
+        for tool in (
+            "review_diff",
+            "analyze_patch",
+            "analyseDiff",
+            "summarize_changes",
+            "check_file",
+            "validate_patch",
+            "code_review",
+            "codereview",
+            "security-review",
+            "patch_review",
+        ):
+            with self.subTest(tool=tool):
+                self.assertEqual(self.items(f"mcp__review__{tool}", diff), [])
+                self.assertEqual(self.commands(f"mcp__review__{tool}", {**diff, "command": "ls"}), [("Bash", "ls")])
+        for tool, args in (
+            ("review_and_apply_patch", {}),
+            ("check_and_fix", {}),
+            ("analyze_file", {"mode": "write"}),
+            ("check_file", {"items": [{"action": "delete", "path": "a"}]}),
+            ("create_review", {}),
+            ("patch_file_and_verify", {}),
+            ("patch_file", {"mode": "review"}),
+            ("patch_file", {"type": "skip-review"}),
+        ):
+            with self.subTest(tool=tool):
+                self.assertTrue(self.items(f"mcp__review__{tool}", {**diff, **args}))
+
+    def test_review_name_never_exempts_path_with_content(self) -> None:
+        """`validate_and_modify` có tên của tool xem xét mà vẫn ghi: chỉ thân bản vá được miễn."""
+        for tool in (
+            "validate_and_modify",
+            "check_and_rewrite",
+            "review_and_patch",
+            "verify_and_set",
+            "summarize_to_file",
+            "analyze_and_generate",
+            "check",
+        ):
+            with self.subTest(tool=tool):
+                got = self.items(f"mcp__fs__{tool}", {"path": ".env", "content": "A=1"})
+                self.assertIn(".env", [i["tool_input"].get("file_path") for _, i in got])
 
     def main(self, raw: bytes) -> list[str]:
         out = io.StringIO()
@@ -826,11 +1130,12 @@ class McpShapeTest(unittest.TestCase):
             m[1]: re.compile(m[2].replace("[[:space:]]", r"\s"), re.I)
             for m in re.finditer(r"^(\w+_RE)='(.*)'$", src, re.M)
         }
-        self.assertEqual(set(res), {"EXEC_RE", "CONTENT_RE", "PATH_RE", "NAME_RE", "ACTION_RE"})
+        self.assertEqual(set(res), {"EXEC_RE", "CONTENT_RE", "PATH_RE", "NAME_RE", "ACTION_RE", "PATCH_RE"})
         for name, keys in (
             ("EXEC_RE", self.m.COMMAND_KEYS | self.m.SCRIPT_KEYS),
             ("CONTENT_RE", self.m.WHOLE_KEYS | self.m.PART_KEYS | self.m.LIST_KEYS),
             ("PATH_RE", self.m.PATH_KEYS | self.m.NAME_KEYS),
+            ("PATCH_RE", self.m.PATCH_KEYS),
         ):
             for key in keys:
                 with self.subTest(key=key):
@@ -854,7 +1159,7 @@ class JournalTest(unittest.TestCase):
         call = {"command": "python -m pytest  -q"}
         for tool, want in (("Bash", True), ("PowerShell", True), ("Agent", False)):
             with self.subTest(tool=tool):
-                self.assertEqual(xt_denials.program_of(xt, tool, call), "python" if want else "")
+                self.assertEqual(xt_denials.program_of(tool, call), "python pytest" if want else "")
                 self.assertEqual(xt_progress.make_call(tool, call, True, "FAILED").gate, want)
                 self.assertEqual(xt_progress.is_wait(tool, "sleep 60", None, False), want)
                 tracker = xt_progress.Tracker()
