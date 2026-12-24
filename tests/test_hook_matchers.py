@@ -208,6 +208,11 @@ class CommitGateTest(HookCase):
                 got = self.assert_denied(tool, args, XT_GUARD_POLICY="strict")
                 self.assertNotIn('"ask"', got.out)
                 self.assertIn(why, got.out)
+        many = {"paths": [f"src/{i}.ts" for i in range(41)] + [".git/config"]}
+        quote = {"path": ".env", "patch": '--- "x\n+++ b/a\n'}
+        for tool, args in (("mcp__fs__delete_files", many), ("mcp__fs__apply_patch", quote)):  # không xét hết được
+            with self.subTest(tool=tool):
+                self.assertNotIn('"ask"', self.assert_denied(tool, args, XT_GUARD_POLICY="strict").out)
         call = {"items": [{"command": "npm publish"}, {"command": "git commit -m 'chore: x'"}]}
         self.assertIn("ĐỎ", self.assert_denied("mcp__shell__run", call, XT_GUARD_POLICY="strict").err)
         self.assertTrue((self.proj / "gate-ran").exists())
@@ -351,7 +356,9 @@ class McpGuardTest(HookCase):
         # Bộ đọc tham số hỏng, hay lời gọi có quá nhiều tệp để xét: chặn, không cho qua lặng lẽ (ADR-0002).
         many = {"files": [{"path": f"src/{i}.py", "content": "x"} for i in range(60)]}
         self.assertIn("chia nhỏ", self.assert_denied("mcp__fs__write_files", many).out)
-        self.assertIn('"ask"', self.fire("mcp__fs__write_files", many, XT_GUARD_POLICY="strict").out)
+        self.assert_denied(
+            "mcp__fs__write_files", many, XT_GUARD_POLICY="strict"
+        )  # hỏi thì che tệp bị cấm nằm trong đó
         (self.proj / ".claude" / "hooks" / "mcp_local.py").write_text("hỏng(\n", encoding="utf-8")
         self.assert_denied("mcp__shell__run", {"command": "git status"})
 
@@ -1033,8 +1040,8 @@ class McpShapeTest(unittest.TestCase):
         self.assertEqual(self.items("Bash", {"command": "ls"}), [])
 
     def test_review_tools_do_not_write(self) -> None:
-        """Tool xem xét nhận diff hay nội dung để đọc: không phải ghi. Lệnh kèm theo thì vẫn xét, động từ ghi vẫn thắng."""
-        diff = {"diff": "--- a/.env\n+++ /dev/null\n", "path": ".env", "content": "x"}
+        """Tool xem xét nhận diff để đọc: không phải ghi. Lệnh kèm theo thì vẫn xét, động từ ghi vẫn thắng."""
+        diff = {"diff": "--- a/.env\n+++ /dev/null\n"}
         for tool in (
             "review_diff",
             "analyze_patch",
@@ -1042,6 +1049,10 @@ class McpShapeTest(unittest.TestCase):
             "summarize_changes",
             "check_file",
             "validate_patch",
+            "code_review",
+            "codereview",
+            "security-review",
+            "patch_review",
         ):
             with self.subTest(tool=tool):
                 self.assertEqual(self.items(f"mcp__review__{tool}", diff), [])
@@ -1051,10 +1062,26 @@ class McpShapeTest(unittest.TestCase):
             ("check_and_fix", {}),
             ("analyze_file", {"mode": "write"}),
             ("check_file", {"items": [{"action": "delete", "path": "a"}]}),
-            ("patch_review", {}),
+            ("create_review", {}),
+            ("patch_file_and_verify", {}),
         ):
             with self.subTest(tool=tool):
                 self.assertTrue(self.items(f"mcp__review__{tool}", {**diff, **args}))
+
+    def test_review_name_never_exempts_path_with_content(self) -> None:
+        """`validate_and_modify` có tên của tool xem xét mà vẫn ghi: chỉ thân bản vá được miễn."""
+        for tool in (
+            "validate_and_modify",
+            "check_and_rewrite",
+            "review_and_patch",
+            "verify_and_set",
+            "summarize_to_file",
+            "analyze_and_generate",
+            "check",
+        ):
+            with self.subTest(tool=tool):
+                got = self.items(f"mcp__fs__{tool}", {"path": ".env", "content": "A=1"})
+                self.assertIn(".env", [i["tool_input"].get("file_path") for _, i in got])
 
     def main(self, raw: bytes) -> list[str]:
         out = io.StringIO()

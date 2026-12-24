@@ -44,11 +44,12 @@ PowerShell. Dự án chỉ cần thêm một luật `PowerShell(...)` là tool c
    | `patch`, `diff` | Mọi đường dẫn ở dòng nêu tệp (`---`, `+++`, `***`, `diff --git`, `rename`, `copy`, `Index:`) vừa bị sửa vừa có thể bị xoá, không đọc xem bản vá tạo, sửa hay xoá. Đường trong nháy giải mã kiểu C như git; giải mã không được thì chặn |
    | Tên, hoặc `mode`, `action`, `operation`, `command`, có `move`, `rename`, `copy`, `delete`, `remove` kèm đường dẫn | `mv`, `cp`, `rm` |
 
-4. Hook không trả `allow` cho tool MCP. Không đọc được tham số, hoặc lời gọi vượt trần, thì chặn (`strict` thì hỏi). Trần: 40
+4. Hook không trả `allow` cho tool MCP. Không đọc được tham số, hoặc lời gọi vượt trần, thì chặn, kể cả ở `strict`. Trần: 40
    tệp hay lệnh khác nhau, đếm sau khi chuẩn hoá đường dẫn; 100 payload phải xét (một tệp có thể có vài cách hiểu); 500.000 ký
    tự tham số, mỗi giá trị tính thêm 16; tổng chữ sinh ra gấp 16 lần số đó. Vượt là dừng ngay lúc đang đọc, nên chi phí tuyến
-   tính theo cỡ lời gọi. Tool mở đầu bằng `review`, `analyze`, `summarize`, `check`… nhận diff để đọc nên không xét như ghi, trừ
-   khi tên hay `mode` còn có động từ ghi, xoá; lệnh đi kèm vẫn xét. Lời gọi có nhiều mục thì mục bị cấm và cổng commit thắng mục chỉ cần hỏi. Thiếu `_lib.sh` cũng chặn. Thiếu `python3` thì theo đúng hành vi hiện có của hook Bash.
+   tính theo cỡ lời gọi. Tool mở đầu bằng `review`, `analyze`, `summarize`, `check`…, hay có chữ `review` trong tên, nhận diff
+   để đọc nên tệp nêu trong diff không bị xét như ghi, trừ khi tên hay `mode` còn có động từ ghi, xoá; `path` kèm nội dung và lệnh
+   đi kèm luôn được xét. Lời gọi có nhiều mục thì mục bị cấm và cổng commit thắng mục chỉ cần hỏi. Thiếu `_lib.sh` cũng chặn. Thiếu `python3` thì theo đúng hành vi hiện có của hook Bash.
 5. **`claude_min_version` có một nhà:** `xt.yaml` của khung, nơi đã ghi con số và lý do. `install.py` đọc ở đó để điền cho dự án
    khi khoá vắng hoặc rỗng. Giá trị dự án đã đặt giữ nguyên; thấp hơn mức hook cần thì chỉ báo.
    `install.py` ghi con số vào `.xtemplates/manifest.json` để `doctor` ở dự án so được.
@@ -99,8 +100,10 @@ PowerShell. Dự án chỉ cần thêm một luật `PowerShell(...)` là tool c
   dạng dựng để phình to. Qua adapter grok (hạn 10 giây): `merge_pull_request` kèm bản vá 8.000 dòng nêu tệp bị chặn sau 1,1 đến 2,3
   giây tuỳ tải máy, bản vá 1.500 tệp 3 MB sau 1,1 đến 2,2 giây, bản vá 40 tệp 89 KB được cho qua sau 1,5 đến 2,2 giây. Hook của Claude Code xét bản vá 40 tệp mất 28
   đến 45 giây khi guard chưa ghim bytecode, vì mỗi payload nạp guard một lần.
-- Bản vá sửa tệp mà guard cấm xoá (`.claude/settings.json`…) bị chặn dù chỉ sửa. Dùng tool Edit cho các tệp đó.
-- Bản vá bỏ hơn 40 dòng khác nhau bắt đầu bằng `-- ` (chú thích SQL, Lua) trông như dòng `--- <tệp>` nên có thể chạm trần: chia nhỏ.
+- Bản vá sửa tệp mà guard cấm xoá (`.claude/settings.json`…) bị chặn dù chỉ sửa. Dùng tool Edit cho các tệp đó. Ở `strict`, bản vá sửa một
+  tệp test đã có cũng bị hỏi như xoá test.
+- Bản vá bỏ hơn 40 dòng khác nhau bắt đầu bằng `-- ` (chú thích SQL, Lua) trông như dòng `--- <tệp>` nên có thể chạm trần: chia nhỏ. Một
+  dòng như `-- .env …` cũng bị đọc là tên tệp và bị chặn: dùng tool Edit.
 
 **Giới hạn:** đây là nhận dạng theo hình dạng, không phải ranh giới cách ly. Vẫn lọt: tool đặt khoá lạ (`payload`, `q`), gửi phím vào
 phiên shell đang mở (`input`), chạy mã không phải shell (`code`, `function`), sửa mã theo ký hiệu (`body`), và lệnh PowerShell không có dấu

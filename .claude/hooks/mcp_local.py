@@ -73,8 +73,9 @@ DELETE_WORDS = _set("delete remove unlink rmdir trash")
 FOLDER_WORDS = _set("directory dir folder rmdir")
 SHELL_WORDS = _set("bash sh zsh shell terminal console powershell pwsh cmd command process ssh")
 READ_WORDS = _set("explain describe search find grep lookup")  # tool mở đầu bằng từ này chỉ đọc
-# Tool xem xét: diff và nội dung là đầu vào để đọc, không phải ghi; lệnh đi kèm thì vẫn xét như lệnh.
+# Tool xem xét: bản vá là đầu vào để đọc, không phải ghi; `path` kèm nội dung và lệnh đi kèm thì vẫn xét. Từ đứng đầu tên:
 REVIEW_WORDS = _set("review analyze analyse summarize summarise check inspect validate verify compare")
+REVIEW_NOUNS = _set("review codereview")  # ở bất cứ đâu trong tên: `code_review`, `security_review`
 # … trừ khi tên, `mode`, `action`… còn có động từ ghi, chạy, chuyển hay xoá
 ACT_WORDS = (
     MOVE_WORDS
@@ -482,15 +483,17 @@ def _on_forge(server: str, own: str, pairs: Pairs) -> bool:
     return own in REMOTE_TOOLS and ("git" in server.lower() or {"owner", "repo"} <= {k for k, _ in pairs})
 
 
-def file_items(calls: Calls, pairs: Pairs, verbs: set[str], plain: bool) -> None:
-    """Payload cho phần ghi, chuyển, xoá tệp của một object trong tham số."""
+def file_items(calls: Calls, pairs: Pairs, verbs: set[str], plain: bool, first: str) -> None:
+    """Payload cho phần ghi, chuyển, xoá tệp của một object trong tham số. Tool xem xét chỉ được miễn phần tên tệp trong
+    bản vá: tên tool không chắc nói đủ (`validate_and_modify`), nên `path` kèm nội dung luôn được xét."""
     move_items(calls, pairs, verbs)
     bodies = new_text(pairs, verbs, plain) if next(paths(pairs), "") else []
     for path in paths(pairs) if bodies else ():
         calls.file(path)
         for body in bodies:
             calls.edit(path, body)
-    patch_items(calls, pairs)
+    if ACT_WORDS & verbs or not (first in REVIEW_WORDS or REVIEW_NOUNS & verbs):
+        patch_items(calls, pairs)
 
 
 def _near(outer: dict[str, Any]) -> tuple[Pairs, int]:
@@ -503,16 +506,12 @@ def _near(outer: dict[str, Any]) -> tuple[Pairs, int]:
     return near, sum(len(v) for _, v in near)
 
 
-def _reads_only(verbs: set[str], first: str) -> bool:
-    return first in READ_WORDS | REVIEW_WORDS and not ACT_WORDS & verbs
-
-
 def _collect(calls: Calls, tool: str, args: object) -> None:
     """Đọc từng object của `args`, thêm payload vào `calls`."""
     server, _, own = tool[len("mcp__") :].rpartition("__")
     verbs = words(own)
     first = "".join(verbs[:1])
-    if first in READ_WORDS and _reads_only(set(verbs), first):
+    if first in READ_WORDS and not ACT_WORDS & set(verbs):
         return
     weigh([tool, args])
     outer = next(nodes(args), {})
@@ -528,9 +527,8 @@ def _collect(calls: Calls, tool: str, args: object) -> None:
             place = pairs + near  # khoá của chính nó trước
             for shell, said in readings(server + own, place, text):
                 calls.add("bash", bash_payload(calls.carry, place, said, shell, True))
-        said_verbs = top | _actions(pairs)
-        if not forge and not _reads_only(said_verbs, first):
-            file_items(calls, pairs, said_verbs, plain)
+        if not forge:
+            file_items(calls, pairs, top | _actions(pairs), plain, first)
 
 
 def translate(payload: dict[str, Any], due: float = math.inf, root: str = "") -> list[Item]:

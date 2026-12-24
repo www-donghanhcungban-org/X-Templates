@@ -176,12 +176,6 @@ ask_strict() { # $1=lý do
   pretool_pass
 }
 
-# Lời gọi quá lớn để xét từng phần, hàng rào vẫn lành (hỏng thì `fence.sh`): strict hỏi, mặc định CHẶN. Luôn exit 0.
-fence_closed() { # $1=lý do
-  [ "${XT_GUARD_POLICY:-}" = strict ] && pretool_decision ask "$1"
-  pretool_decision deny "${1#Khung cần xác nhận: }"
-}
-
 # Cắt stdin tối đa $1 byte KHÔNG cắt giữa ký tự UTF-8 (head -c từng làm hỏng tiếng Việt — AUD-HAR-011).
 utf8_head() {
   python3 -X utf8 -I -S -c 'import sys; sys.stdout.write(sys.stdin.buffer.read()[: int(sys.argv[1])].decode("utf-8", "ignore"))' "$1" 2>/dev/null
