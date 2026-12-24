@@ -3473,7 +3473,7 @@
 - Lý do (tiêu chí chất lượng cuối): Chạy không cần mạng hay phụ thuộc, giải thích được vì sao khớp, đạt 37/40 trên bộ mù thứ ba (mốc 90 %); gắn từ khoá phải sửa khoảng 140 tệp, embedding thêm phụ thuộc và mô hình
 - Đường lùi: Bỏ `scripts/xt_find.py`; không lệnh nào khác phụ thuộc vào nó. Nếu câu tả tình huống hay trượt thì xét lại phương án 2
 
-### D-959 · 2026-12-24T06:09:28+00:00 · Có tách `guard.py` không, thay D-695 (T-5831)
+### D-960 · 2026-12-24T06:09:28+00:00 · Có tách `guard.py` không, thay D-695 (T-5831)
 
 - Phương án: (1) Giữ một tệp, đóng T-5831 và T-3987…T-3990 · (2) Tách phần chỉ MCP và Edit dùng (485 dòng) sang một tệp · (3) Theo D-695: dời lõi 389 định nghĩa rồi tách cụm từ xa · (4) Dời phần chỉ Bash dùng sang tệp riêng
 - Chọn: Giữ một tệp, đóng T-5831 và T-3987…T-3990

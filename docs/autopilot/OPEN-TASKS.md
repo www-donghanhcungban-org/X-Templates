@@ -29,10 +29,10 @@
 | T-3862 | [PLAN-factory-e2e.md](PLAN-factory-e2e.md) | hoãn | 2027-03-12 | T-3853 | chưa có `tests/test_intake.py` |
 | T-3863 | [PLAN-factory-e2e.md](PLAN-factory-e2e.md) | hoãn | 2027-03-12 | T-3862 | chưa có `docs/ops/FACTORY-PILOT-2.md` |
 | T-5760 | [PLAN-finish-2026-12-18.md](PLAN-finish-2026-12-18.md) | hoãn | 2027-02-19 | chủ | cần một phiên thật do người chạy (AUD-HAR-1067, D-907) |
-| T-3987 | [PLAN-guard-split-2026-11-22.md](PLAN-guard-split-2026-11-22.md) | bỏ | - | không | giữ `guard.py` một tệp (D-959, ADR-0189) |
-| T-3988 | [PLAN-guard-split-2026-11-22.md](PLAN-guard-split-2026-11-22.md) | bỏ | - | không | giữ `guard.py` một tệp (D-959, ADR-0189) |
-| T-3989 | [PLAN-guard-split-2026-11-22.md](PLAN-guard-split-2026-11-22.md) | bỏ | - | không | giữ `guard.py` một tệp (D-959, ADR-0189) |
-| T-3990 | [PLAN-guard-split-2026-11-22.md](PLAN-guard-split-2026-11-22.md) | bỏ | - | không | giữ `guard.py` một tệp (D-959, ADR-0189) |
+| T-3987 | [PLAN-guard-split-2026-11-22.md](PLAN-guard-split-2026-11-22.md) | bỏ | - | không | giữ `guard.py` một tệp (D-960, ADR-0189) |
+| T-3988 | [PLAN-guard-split-2026-11-22.md](PLAN-guard-split-2026-11-22.md) | bỏ | - | không | giữ `guard.py` một tệp (D-960, ADR-0189) |
+| T-3989 | [PLAN-guard-split-2026-11-22.md](PLAN-guard-split-2026-11-22.md) | bỏ | - | không | giữ `guard.py` một tệp (D-960, ADR-0189) |
+| T-3990 | [PLAN-guard-split-2026-11-22.md](PLAN-guard-split-2026-11-22.md) | bỏ | - | không | giữ `guard.py` một tệp (D-960, ADR-0189) |
 | T-3557 | [PLAN-harden-2026-10-27-loops.md](PLAN-harden-2026-10-27-loops.md) | bỏ | - | không | audit delta đã chạy (D-371); cổng review_debt và audit cuối pha giữ việc này |
 | T-3554 | [PLAN-harden-2026-10-27-loops.md](PLAN-harden-2026-10-27-loops.md) | hoãn | 2027-02-19 | chủ | pilot chưa chạy (không có `docs/ops/PILOT-next-step.md`), Stop hook mới in gợi ý; cần phiên thật ở hai dự án đích |
 | T-3726 | [PLAN-harden-2026-11-11.md](../archive/autopilot/PLAN-harden-2026-11-11.md) | bỏ | - | không | đã xong bằng đường khác (CHANGELOG, mục T-3726; AUD-PERF-028/029 đã sửa); AUD-PERF-030 còn mở ở sổ |

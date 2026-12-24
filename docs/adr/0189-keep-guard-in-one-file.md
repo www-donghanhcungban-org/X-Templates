@@ -1,6 +1,6 @@
 # ADR-0189: Giữ `guard.py` một tệp, dừng lộ trình tách
 
-- **Trạng thái:** Đã chấp nhận ngày 2026-12-24 theo D-959 của phiên chính (T-5831; R-53 của
+- **Trạng thái:** Đã chấp nhận ngày 2026-12-24 theo D-960 của phiên chính (T-5831; R-53 của
   [hồ sơ quét](../../research/2026-12-23-deep-scan-v3.49.0.md)).
 - **Thay:** phần `guard.py` của [ADR-0090](0090-split-guard-and-xt-monoliths.md) và mục 1 của
   [ADR-0093](0093-guard-split-order-and-sibling-loader.md) (thứ tự tách), cùng D-695. Phần `xt.py` của ADR-0090 giữ nguyên. Mục 3 và 4 của
