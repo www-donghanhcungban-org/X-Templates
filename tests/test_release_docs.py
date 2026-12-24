@@ -16,6 +16,38 @@ PACK_REL = "framework/templates/packs/web-api-ts"
 PACK = ROOT / PACK_REL
 STARTER_REL = f"{PACK_REL}/starter"
 
+# Audit có trong Lighthouse 12.6.1 mà 13.9.0 không còn (so `core/audits/` của hai gói npm, 2026-12-24). Bỏ tên một từ
+# `viewport` và `font-size`: trùng chữ CSS và HTML thường.
+REMOVED_AUDITS = (
+    "critical-request-chains",
+    "dom-size",
+    "duplicated-javascript",
+    "efficient-animated-content",
+    "first-meaningful-paint",
+    "interaction-to-next-paint-insight",
+    "largest-contentful-paint-element",
+    "lcp-lazy-loaded",
+    "lcp-phases-insight",
+    "legacy-javascript",
+    "modern-image-formats",
+    "no-document-write",
+    "offscreen-images",
+    "preload-fonts",
+    "prioritize-lcp-image",
+    "render-blocking-resources",
+    "third-party-facades",
+    "third-party-summary",
+    "uses-http2",
+    "uses-long-cache-ttl",
+    "uses-optimized-images",
+    "uses-passive-event-listeners",
+    "uses-rel-preconnect",
+    "uses-rel-preload",
+    "uses-responsive-images",
+    "uses-text-compression",
+    "work-during-interaction",
+)
+
 
 def git(*args: str) -> str:
     cmd = ["git", "-C", str(ROOT), *args]
@@ -78,6 +110,20 @@ class PackReadmeTest(unittest.TestCase):
         unreleased = section((ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), "## [Unreleased]")
         starter = [p.relative_to(PACK / "starter").as_posix() for p in (PACK / "starter").rglob("*.ts")]
         self.assertEqual([p for p in starter if f"`{p}`" in unreleased], [])
+
+
+class LighthouseAuditNameTest(unittest.TestCase):
+    def test_framework_checks_name_only_audits_that_still_exist(self):
+        """Dòng nói rõ tên cũ (`≤ 12`, `đã gỡ`) thì được nhắc."""
+        stale = re.compile(rf"(?<![\w-])({'|'.join(REMOVED_AUDITS)})(?![\w-])")
+        found = [
+            f"{path.relative_to(ROOT)}:{number}: {hit[1]}"
+            for path in sorted((ROOT / "framework").rglob("*.md"))
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+            if "≤ 12" not in line and "đã gỡ" not in line
+            for hit in stale.finditer(line)
+        ]
+        self.assertEqual(found, [])
 
 
 if __name__ == "__main__":
