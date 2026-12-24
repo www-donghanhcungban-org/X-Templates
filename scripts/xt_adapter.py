@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 Core = Dict[str, Any]
+Entry = Tuple[types.ModuleType, Core, Dict[str, Any], str]  # guard, payload, quyết định, phiên
 
 # Tên tool của host → chế độ của guard. Khoá chữ thường; không có ở đây và không phải MCP → không xét (cho qua).
 SHELL_TOOLS = {"bash", "shell", "run_shell_command", "run_terminal_command", "exec_command", "powershell"}
@@ -154,6 +155,27 @@ def load_guard(root: str) -> Optional[types.ModuleType]:
     sys.modules["guard"] = m
     exec(compile(p.read_bytes(), str(p), "exec", dont_inherit=True), m.__dict__)
     return m
+
+
+def local_cores(host: str, core: Core, root: str, visited: List[str]) -> List[Core]:
+    """Payload Bash/Edit tương đương của một lời gọi MCP chạy lệnh hay ghi, xoá tệp cục bộ, do `mcp_local.py` của dự án đọc
+    như hook của Claude Code (ADR-0184). Không đọc được thì chặn. Hook của bản khung chưa có tệp đó → rỗng."""
+    reader = Path(root) / ".claude" / "hooks" / "mcp_local.py"
+    if not reader.is_file() and not reader.with_name("pre-mcp-local-guard.sh").is_file():
+        return []
+    space: Dict[str, Any] = {"__name__": "mcp_local"}
+    try:
+        exec(compile(reader.read_bytes(), str(reader), "exec", dont_inherit=True), space)
+        items = space["translate"]({"tool_name": core["tool_name"], "tool_input": core["input"], "cwd": core["cwd"]})
+        many = len(items) > space["MAX_ITEMS"]
+    except (Exception, SystemExit) as exc:
+        why = f"adapter: không đọc được tham số của tool MCP ({type(exc).__name__}) — .claude/hooks/mcp_local.py vắng hoặc hỏng "
+        return [{"tool": UNPARSED, "reason": why + "thì khôi phục bằng git checkout -- .claude/hooks/mcp_local.py"}]
+    if many:
+        why = "adapter: lời gọi MCP đụng quá nhiều tệp hoặc lệnh để xét từng cái — chia nhỏ rồi gọi lại"
+        return [{"tool": UNPARSED, "reason": why}]
+    calls = [call for _, call in items]
+    return [c for x in calls for c in to_core(host, x["tool_name"], x["tool_input"], x["cwd"], root, visited)]
 
 
 def _guard_removed(root: str) -> bool:
@@ -342,15 +364,28 @@ def _log(guard: types.ModuleType, core: Core, out: Dict[str, Any], session: str)
         return
 
 
+def write_journal(journal: List[Entry], due: float) -> None:
+    """Ghi các quyết định vào nhật ký. Gọi sau khi đã trả lời host, và dừng ở `due`: hạn hook của host tính tới lúc tiến trình
+    này thoát, quá hạn thì host có thể bỏ quyết định đã nhận."""
+    for entry in journal:
+        if time.monotonic() >= due:
+            return
+        _log(*entry)
+
+
 def decide(
-    guard: types.ModuleType, cores: List[Core], due: float = float("inf"), session: str = ""
+    guard: types.ModuleType,
+    cores: List[Core],
+    due: float = float("inf"),
+    session: str = "",
+    journal: Optional[List[Entry]] = None,
 ) -> Tuple[bool, str, str]:
     """`_decide` với một hạn giờ `due` chung cho mọi payload: hết giờ là chặn (AUD-SEC-1047). Guard bản cũ không có
-    `DEADLINE` thì chỉ xét hạn giữa các payload."""
+    `DEADLINE` thì chỉ xét hạn giữa các payload. `journal`: nhận các quyết định để `write_journal` ghi sau."""
     if hasattr(guard, "DEADLINE"):
         guard.DEADLINE.set(due)
     try:
-        return _decide(guard, cores, due, session)
+        return _decide(guard, cores, due, session, [] if journal is None else journal)
     except BaseException as exc:
         if type(exc).__name__ != "ScanTimeout":  # guard ném khi quá `DEADLINE`, cố ý không là `Exception`
             raise
@@ -383,7 +418,9 @@ def _blind_ok(core: Core, repair: bool = False) -> bool:
     return hit is not None and (not repair or hit["repair"] is not None)
 
 
-def _decide(guard: types.ModuleType, cores: List[Core], due: float, session: str) -> Tuple[bool, str, str]:
+def _decide(
+    guard: types.ModuleType, cores: List[Core], due: float, session: str, journal: List[Entry]
+) -> Tuple[bool, str, str]:
     """(chặn?, mã, lý do) — chặn ngay ở payload đầu tiên bị deny."""
     for core in cores:
         if core["tool"] == UNPARSED:
@@ -404,7 +441,7 @@ def _decide(guard: types.ModuleType, cores: List[Core], due: float, session: str
         why = "" if out.get("decision") == "deny" else _no_verify_why(out)
         if why:
             out = {**out, "decision": "deny", "code": "NO_VERIFY", "reason": why}
-        _log(guard, core, out, session)
+        journal.append((guard, core, out, session))
         if out.get("decision") == "deny":
             return True, str(out.get("code") or ""), str(out.get("reason") or "")
     return False, "", ""
@@ -432,8 +469,24 @@ def render(host: str, deny: bool, reason: str) -> Tuple[str, int]:
     return (json.dumps({"decision": "deny", "reason": reason}, ensure_ascii=False) if deny else ""), 0
 
 
-def run(host: str, raw: Any, loader: Callable[[str], Optional[types.ModuleType]] = load_guard) -> Tuple[str, int]:
+def run(
+    host: str,
+    raw: Any,
+    loader: Callable[[str], Optional[types.ModuleType]] = load_guard,
+    send: Callable[[str], object] = str,
+) -> Tuple[str, int]:
+    """(stdout, exit) cho một lời gọi của host. `send` đưa stdout cho host trước khi ghi nhật ký."""
     due = time.monotonic() + HOOK_SECONDS[host] * HOOK_SHARE  # gồm cả tìm gốc repo và nạp guard
+    journal: List[Entry] = []
+    answer = _answer(host, raw, loader, due, journal)
+    send(answer[0])
+    write_journal(journal, due)
+    return answer
+
+
+def _answer(
+    host: str, raw: Any, loader: Callable[[str], Optional[types.ModuleType]], due: float, journal: List[Entry]
+) -> Tuple[str, int]:
     note = settle_policy()
     if note:  # lời gọi được cho qua thì host không có chỗ nhận chữ; ít nhất nhật ký hook của nó có
         sys.stderr.write(f"xt_adapter:{note}\n")
@@ -451,7 +504,10 @@ def run(host: str, raw: Any, loader: Callable[[str], Optional[types.ModuleType]]
                 why = "hàng rào bị gỡ: settings gọi hook guard mà thiếu .claude/hooks/guard.py — khôi phục bằng git checkout"
                 why += " -- .claude/hooks/guard.py hoặc python3 .xtemplates/scripts/install.py . [BROKEN_GUARD]"
                 return render(host, True, why + note)
-            deny, code, reason = decide(guard, cores, due, session)
+            cores += [
+                c for core in cores if core["tool"] == "mcp" for c in local_cores(host, core, root, visited_dirs(raw))
+            ]
+            deny, code, reason = decide(guard, cores, due, session, journal)
             if deny:
                 return render(host, True, (f"{reason} [{code}]" if code else reason) + _lost_why(guard) + note)
     except ForeignRoot as exc:
@@ -489,9 +545,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             sys.stdout.write(render(host, True, "adapter không đọc được payload của lời gọi này [UNPARSED]")[0])
             return 0
         raw = {}
-    out, code = run(host, raw)
-    sys.stdout.write(out)
-    return code
+    return run(host, raw, send=lambda out: print(out, end="", flush=True))[1]
 
 
 if __name__ == "__main__":

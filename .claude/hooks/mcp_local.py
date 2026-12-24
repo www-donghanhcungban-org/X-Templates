@@ -33,7 +33,13 @@ PATH_KEYS = _set("path filepath file notebookpath targetfile relativepath absolu
 MANY_KEYS = _set("paths files filepaths")
 NAME_KEYS = _set("filename")
 WHOLE_KEYS = _set("content contents filetext text data")  # nội dung tệp, như `Write`
-PART_KEYS = _set("newstring newstr newtext newsource inserttext repl replace replacement patch diff codeedit")
+PATCH_KEYS = _set("patch diff")  # thân bản vá tự nêu tệp nó sửa, xoá, đổi tên
+PART_KEYS = PATCH_KEYS | _set("newstring newstr newtext newsource inserttext repl replace replacement codeedit")
+# Dòng nêu tệp của bản vá: dạng `*** Begin Patch`, unified diff, và phần đầu của git (đổi tên, xoá tệp rỗng, tệp nhị phân).
+PATCH_LINE_RE = re.compile(
+    r"\s*(\*\*\* (?:Add|Update|Delete) File:|\*\*\* Move to:|--- |\+\+\+ |diff --git |deleted file mode|(?:rename|copy) (?:from|to) )(.*)",
+    re.S,
+)
 OLD_KEYS = _set("oldstring oldstr oldtext search needle")
 LIST_KEYS = _set("edits edit changes operations")
 SOURCE_KEYS = _set("source src from sourcepath oldpath frompath")
@@ -57,22 +63,24 @@ DELETE_WORDS = _set("delete remove unlink rmdir trash")
 FOLDER_WORDS = _set("directory dir folder rmdir")
 SHELL_WORDS = _set("bash sh zsh shell terminal console powershell pwsh cmd command process ssh")
 READ_WORDS = _set("explain describe search find grep lookup")  # tool mở đầu bằng từ này chỉ đọc
-ACT_WORDS = _set("replace write edit run exec execute")  # … trừ khi tên còn có động từ ghi/chạy
+# … trừ khi tên còn có động từ ghi, chạy, chuyển hay xoá
+ACT_WORDS = _set("replace write edit run exec execute") | MOVE_WORDS | DELETE_WORDS
 REMOTE_TOOLS = _set("create_or_update_file push_files delete_file")  # ở máy chủ git: `pre-mcp-guard.sh` xét
 REMOTE_SCHEMES = _set("http https ftp ftps ws wss s3 gs git ssh data mailto")
 POSIX_SHELL_RE = re.compile(r"(?:ba|z|da|k|fi)?sh")
 # Dấu hiệu lệnh PowerShell/cmd khi tool không khai shell. Đứng đầu câu: Động-từ-Danh-từ, alias, `&`; ở bất cứ đâu: `$env:`,
 # `$x =`, `[Kiểu]::`, `| %`, đường dẫn viết bằng `\`. Lệnh bash thường ngày không có các dấu này.
+# Khoảng trắng đầu câu không gồm xuống dòng (đã là một mốc đầu câu): lệnh nhiều dòng trống không tốn theo bình phương.
 # Động từ-danh từ: danh từ viết hoa, hoặc cmdlet hay gặp viết thường; `start-dev`, `clear-cache` là tên script thường.
 PWSH_HINT_RE = re.compile(
-    r"""(?:^|[;|({\n=]|&&)\s*(?:&(?!&)|(?:add|clear|compress|convert\w*|copy|disable|enable|expand|export|foreach|format|get|import
+    r"""(?:^|[;|({\n=]|&&)[^\S\n]*(?:&(?!&)|(?:add|clear|compress|convert\w*|copy|disable|enable|expand|export|foreach|format|get|import
     |initialize|invoke|measure|move|new|out|pop|push|register|remove|rename|resolve|restart|select|set|sort|start|stop|tee
     |test|unblock|unregister|where|write)-(?-i:[A-Z])\w*(?![\w-])
     |(?:(?:add|clear|copy|get|move|new|remove|rename|set)-(?:item(?:property)?|content|childitem|location|variable|alias|acl)
     |invoke-(?:expression|webrequest|restmethod|command|item)|(?:start|stop)-(?:process|service|job)|out-file|tee-object
     |(?:foreach|where|select)-object|select-string|(?:expand|compress)-archive|write-(?:host|output))(?![\w-])
     |(?:iex|iwr|irm|icm|del|erase|rd|ri|sc|ni|gc|gci|clc|ren|rni|mi|cpi|sal|saps|copy|move)(?:\.exe)?(?=\s|$))
-    |\$env:|(?:^|[;\n{(])\s*\$\w+\s*=|\[[\w.]+\]::|\|\s*[%?]\s
+    |\$env:|(?:^|[;\n{(])[^\S\n]*\$\w+\s*=|\[[\w.]+\]::|\|\s*[%?]\s
     |(?:^|[\s"'=,])(?:[a-z]:|~|\.{1,2}|[\w.-]+)\\{1,2}[\w.]
     |\s-(?:rec[urse]{0,4}|fo[rce]{0,3})(?![\w-])|(?<![\w-])(?:rd|rmdir|del|erase)\s+/[a-z](?![\w/])""",
     re.I | re.X,
@@ -159,6 +167,42 @@ def paths(pairs: Pairs) -> list[str]:
     return [p for f in found for p in local(f) if p]
 
 
+def _patch_file(mark: str, rest: str) -> str:
+    """Đường dẫn trên một dòng nêu tệp: bỏ ngày giờ sau tab, nháy, và tiền tố `a/`, `b/` của diff."""
+    if mark == "diff --git ":  # `a/x b/x`: hai nửa cùng tên; đổi tên thì đã có dòng `rename`, `copy`
+        rest = rest.strip()[: len(rest.strip()) // 2]
+    path = rest.split("\t")[0].strip().strip('"')
+    return path if mark.startswith("***") else re.sub(r"^[ab]/", "", path)
+
+
+def patch_files(text: str) -> tuple[list[str], list[str]]:
+    """(tệp được ghi, tệp bị xoá hay chuyển đi) nêu trong thân bản vá."""
+    wrote: list[str] = []
+    gone: list[str] = []
+    last = ""  # tệp của dòng ngay trước
+    for hit in filter(None, map(PATCH_LINE_RE.match, text.split("\n"))):
+        mark, path = hit[1], _patch_file(hit[1], hit[2])
+        if mark == "deleted file mode" or path == "/dev/null" and mark == "+++ ":
+            gone.append(last)
+            continue
+        if mark == "*** Move to:":
+            gone.append(last)
+        elif mark in ("*** Delete File:", "rename from "):
+            gone.append(path)
+        if mark not in ("*** Delete File:", "rename from ", "copy from ", "--- "):
+            wrote.append(path)
+        last = path
+    return [p for p in dict.fromkeys(wrote) if p], [p for p in dict.fromkeys(gone) if p]
+
+
+def patched(pairs: Pairs) -> tuple[list[str], list[str]]:
+    """`patch_files` của mọi bản vá trong một object, thêm đường ghép với thư mục mà lời gọi nêu."""
+    bodies = [patch_files(text) for text in strings(pairs, PATCH_KEYS)]
+    bases = ["", *strings(pairs, CWD_KEYS | FOLDER_KEYS)]
+    wrote, gone = ([os.path.join(b, p) for b in bases for body in bodies for p in body[i]] for i in (0, 1))
+    return wrote, gone
+
+
 def _text(value: object) -> str:
     return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
 
@@ -172,17 +216,16 @@ def _edit_list(value: object) -> list[dict[str, str]]:
     ]
 
 
-def _coverage(pairs: Pairs, verbs: set[str], around: Pairs) -> str:
-    """`content` là gì: `part` (chèn, nối, thay một đoạn), `whole` (ghi đè cả tệp), `both` khi không chắc. `around`: khoá của
-    lời gọi bao ngoài."""
+def _coverage(pairs: Pairs, verbs: set[str], plain: bool) -> str:
+    """`content` là gì: `part` (chèn, nối, thay một đoạn), `whole` (ghi đè cả tệp), `both` khi không chắc. `plain`: lời gọi
+    bao ngoài chỉ có khoá của `PLAIN_KEYS`."""
     said = {k for k, v in pairs if v is not None and v is not False}
     if verbs & SPOT_WORDS or said & SPOT_KEYS:
         return "part"
-    said |= {k for k, v in around if v is not None and v is not False and not isinstance(v, list)}
-    return "whole" if verbs & WHOLE_WORDS and verbs <= PLAIN_WORDS and said <= PLAIN_KEYS else "both"
+    return "whole" if plain and verbs & WHOLE_WORDS and verbs <= PLAIN_WORDS and said <= PLAIN_KEYS else "both"
 
 
-def new_text(pairs: Pairs, verbs: set[str], around: Pairs) -> list[dict[str, Any]]:
+def new_text(pairs: Pairs, verbs: set[str], plain: bool) -> list[dict[str, Any]]:
     """Nội dung mới theo khoá của Edit/Write/MultiEdit, mỗi cách hiểu một bản; object không ghi gì → rỗng."""
     out: dict[str, Any] = {}
     lists = values(pairs, LIST_KEYS)
@@ -192,7 +235,7 @@ def new_text(pairs: Pairs, verbs: set[str], around: Pairs) -> list[dict[str, Any
     part = values(pairs, PART_KEYS) + [v for v in lists if isinstance(v, str)]
     whole = values(pairs, WHOLE_KEYS)
     old = strings(pairs, OLD_KEYS)
-    kind = _coverage(pairs, verbs, around) if whole else "part"
+    kind = _coverage(pairs, verbs, plain) if whole else "part"
     if part or whole and kind != "whole":
         out["new_string"] = "\n".join(map(_text, part + (whole if kind != "whole" else [])))
         out.update({"old_string": "\n".join(old)} if old else {})
@@ -259,6 +302,19 @@ def _on_forge(server: str, own: str, pairs: Pairs) -> bool:
     return own in REMOTE_TOOLS and ("git" in server.lower() or {"owner", "repo"} <= {k for k, _ in pairs})
 
 
+def file_items(carry: dict[str, Any], pairs: Pairs, verbs: set[str], plain: bool) -> list[Item]:
+    """Payload cho phần ghi, chuyển, xoá tệp của một object trong tham số."""
+    wrote, gone = patched(pairs)
+    texts = [*file_commands(pairs, verbs), *([shlex.join(["rm", *gone])] if gone else [])]
+    bodies = new_text(pairs, verbs, plain)
+    found = [*paths(pairs), *wrote] if bodies else []
+    calls: list[Item] = [("bash", bash_payload(carry, pairs, text, "Bash", False)) for text in texts]
+    calls += [
+        ("edit", {**carry, "tool_name": "Edit", "tool_input": {"file_path": p, **b}}) for p in found for b in bodies
+    ]
+    return calls
+
+
 def translate(payload: dict[str, Any]) -> list[Item]:
     """Các payload Bash/Edit tương đương của một lời gọi MCP, bỏ bản trùng; không chạy lệnh hay ghi tệp → rỗng."""
     tool = payload.get("tool_name")
@@ -274,23 +330,18 @@ def translate(payload: dict[str, Any]) -> list[Item]:
     outer = objects[0] if objects else []
     # `options: {shell, cwd}`: khoá của lời gọi bao ngoài, kể cả trong object con; không lấy từ danh sách (câu lệnh khác)
     near = outer + [p for _, v in outer if isinstance(v, dict) for p in next(nodes(v))]
+    near = [(k, v) for k, v in near if k in CWD_KEYS | {"shell"}]
+    plain = {k for k, v in outer if v is not None and v is not False and not isinstance(v, list)} <= PLAIN_KEYS
     forge, top = _on_forge(server, own, outer), set(verbs) | _actions(outer)
     out: list[Item] = []
     for pairs in objects:
         for text in commands(pairs, keys):
-            place = pairs + [(k, v) for k, v in near if k in CWD_KEYS | {"shell"}]  # khoá của chính nó trước
+            place = pairs + near  # khoá của chính nó trước
             read = readings(server + own, place, text)
             out += [("bash", bash_payload(carry, place, said, shell, True)) for shell, said in read]
-        if forge:
-            continue
-        doing = top | _actions(pairs)
-        out += [("bash", bash_payload(carry, pairs, text, "Bash", False)) for text in file_commands(pairs, doing)]
-        bodies = new_text(pairs, doing, outer)
-        found = paths(pairs) if bodies else []
-        out += [
-            ("edit", {**carry, "tool_name": "Edit", "tool_input": {"file_path": p, **b}}) for p in found for b in bodies
-        ]
-    return [item for i, item in enumerate(out) if item not in out[:i]]
+        if not forge:
+            out += file_items(carry, pairs, top | _actions(pairs), plain)
+    return list({json.dumps(item): item for item in out}.values())
 
 
 def main() -> int:

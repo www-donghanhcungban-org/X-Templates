@@ -9,6 +9,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -23,11 +24,13 @@ ROOT = Path(__file__).resolve().parent.parent
 HOOKS = ROOT / ".claude" / "hooks"
 SETTINGS = ROOT / ".claude" / "settings.json"
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import install
 import xt
 import xt_denials
 import xt_progress
 import xt_toil
+from cpu_budget import assert_not_quadratic
 
 NEED = "2.1.332"  # giá trị trong khung giả của test cài đặt, không phải nguồn của con số thật
 
@@ -191,6 +194,28 @@ class CommitGateTest(HookCase):
                 res = guard._rule_decision("bash", {"tool_name": tool, "tool_input": {"command": text}}, str(self.proj))
                 self.assertEqual((res["commit"], res["commit_alone"]), (True, want))
 
+    def test_strict_ask_hides_neither_deny_nor_gate(self) -> None:
+        """HOOK-3: ở `strict`, mục chỉ cần hỏi không che mục bị cấm hay cổng commit đứng sau."""
+        ask = {"path": "xt.yaml", "content": "a: 1\n"}
+        deny = {"path": ".env", "content": "A=1"}
+        for tool, args, why in (
+            ("mcp__shell__execute_command", {"command": "npm publish; Remove-Item -Recurse -Force ~"}, "rm -rf"),
+            ("mcp__shell__run", {"items": [{"command": "npm publish"}, {"command": "rm -rf ~"}]}, "rm"),
+            ("mcp__fs__write_files", {"files": [ask, deny]}, ".env"),
+            ("mcp__fs__write_files", {"files": [deny, ask]}, ".env"),
+        ):
+            with self.subTest(tool=tool, args=args):
+                got = self.assert_denied(tool, args, XT_GUARD_POLICY="strict")
+                self.assertNotIn('"ask"', got.out)
+                self.assertIn(why, got.out)
+        call = {"items": [{"command": "npm publish"}, {"command": "git commit -m 'chore: x'"}]}
+        self.assertIn("ĐỎ", self.assert_denied("mcp__shell__run", call, XT_GUARD_POLICY="strict").err)
+        self.assertTrue((self.proj / "gate-ran").exists())
+        call = {"items": [{"command": "npm publish"}, {"command": "ls"}, {"command": "npm publish --tag x"}]}
+        got = self.fire("mcp__shell__run", call, XT_GUARD_POLICY="strict")
+        self.assertFalse(got.deny)
+        self.assertEqual(json.loads(got.out)["hookSpecificOutput"]["permissionDecision"], "ask")
+
 
 class McpGuardTest(HookCase):
     """R-41: tool MCP chạy lệnh hay ghi tệp cục bộ qua đúng luật của Bash và Edit."""
@@ -258,12 +283,21 @@ class McpGuardTest(HookCase):
             ("mcp__github__delete_file", {"owner": "o", "repo": "r", "path": "a", "branch": "main"}),
             ("mcp__fs__delete_directory", {"directory": ".claude"}),
             ("mcp__fs__write_file", {"uri": "FILE:///p/%2Eenv", "content": "x"}),
+            ("mcp__fs__find_and_delete_files", {"path": ".git", "recursive": True}),
+            ("mcp__fs__search_and_remove", {"path": guard}),
+            ("mcp__fs__search_and_move", {"path": guard, "destination": "src/x"}),
+            ("mcp__fs__apply_patch", {"patch": f"*** Begin Patch\n*** Delete File: {guard}\n*** End Patch"}),
+            ("mcp__fs__apply_patch", {"patch": "*** Begin Patch\n*** Update File: .env\n+x\n*** End Patch"}),
+            ("mcp__fs__apply_diff", {"diff": "--- a/.env\n+++ b/.env\n@@ -1 +1 @@\n-a\n+b\n"}),
         ):
             with self.subTest(tool=tool, args=args):
                 self.assert_denied(tool, args)
         for tool, args in (
             ("mcp__filesystem__delete_file", {"path": "src/a.py"}),
             ("mcp__windows-mcp__FileSystem", {"mode": "read", "path": "src/a.py"}),
+            ("mcp__fs__find_and_delete_files", {"path": "src/a.py"}),
+            ("mcp__fs__apply_patch", {"patch": "*** Begin Patch\n*** Delete File: src/a.py\n*** End Patch"}),
+            ("mcp__fs__apply_diff", {"diff": "--- a/src/a.py\n+++ b/src/a.py\n@@ -1 +1 @@\n-a\n+b\n"}),
         ):
             with self.subTest(tool=tool, args=args):
                 self.assert_passed(tool, args)
@@ -767,6 +801,52 @@ class McpShapeTest(unittest.TestCase):
         self.assertEqual(self.items("mcp__cal__delete_event", {"id": "1"}), [])
         self.assertEqual(self.items("mcp__fs__move_file", {"source": "a"}), [])
 
+    def test_paths_in_a_patch_body(self) -> None:
+        for body, wrote, gone in (
+            ("*** Begin Patch\n*** Add File: a b\n+x\n*** Update File: c\r\n+y\n*** End Patch", ["a b", "c"], []),
+            ("  *** Delete File: a/c\n", [], ["a/c"]),
+            ("*** Update File: c\n*** Move to: d\n", ["c", "d"], ["c"]),
+            ("--- a/x\t2026\n+++ b/x\t2026\n@@ -1 +1 @@\n-p\n+q\n", ["x"], []),
+            ("--- /dev/null\n+++ b/x\n", ["x"], []),
+            ("--- a/x\n+++ /dev/null\n", [], ["x"]),
+            ("diff --git a/x y b/x y\ndeleted file mode 100644\n", ["x y"], ["x y"]),
+            ('diff --git "a/x" "b/x"\nGIT binary patch\n', ["x"], []),
+            ("rename from x\nrename to yz\n", ["yz"], ["x"]),
+            ("copy from x\ncopy to yz\n", ["yz"], []),
+            ("*** Delete File:  \n+++ \nkhông có gì", [], []),
+        ):
+            for tool, key in (("apply_patch", "patch"), ("apply_diff", "diff")):
+                with self.subTest(body=body, tool=tool):
+                    want = [("Bash", shlex.join(["rm", *gone]))] if gone else []
+                    self.assertEqual(self.commands(f"mcp__fs__{tool}", {key: body}), want)
+                    self.assertEqual([e["file_path"] for e in self.edits(f"mcp__fs__{tool}", {key: body})], wrote)
+
+    def test_patch_paths_follow_the_named_folder(self) -> None:
+        patch = "*** Update File: c\n"
+        for args, want in (
+            ({"cwd": "/q", "patch": patch}, ["c", "/q/c"]),
+            ({"path": "d", "patch": patch}, ["d", "c", "d/c"]),
+            ({"directory": "d", "patch": "+++ b/c"}, ["c", "d/c"]),
+        ):
+            with self.subTest(args=args):
+                self.assertEqual([e["file_path"] for e in self.edits("mcp__fs__apply_patch", args)], want)
+
+    def test_large_calls_stay_linear(self) -> None:
+        """HOOK-2, HOOK-4: `xt_adapter.py` đọc tham số trong hạn hook của host nên không được tăng theo bình phương."""
+
+        def blank_lines(size: int) -> None:
+            self.items("mcp__shell__run", {"command": "echo " + "\n" * size + "ls"})
+
+        def many_commands(size: int) -> None:
+            self.items("mcp__shell__run", {"cwd": "/q", "items": [{"command": f"echo {i}"} for i in range(size)]})
+
+        def many_keys(size: int) -> None:
+            self.items("mcp__fs__write", {f"k{i}": {"path": f"p{i}", "content": "x"} for i in range(size)})
+
+        for work, size in ((blank_lines, 8_000), (many_commands, 2_000), (many_keys, 1_500)):
+            with self.subTest(work=work.__name__):
+                assert_not_quadratic(self, work, size)
+
     def test_local_paths(self) -> None:
         for path, want in (
             ("a/b", ["a/b"]),
@@ -787,6 +867,9 @@ class McpShapeTest(unittest.TestCase):
         self.assertEqual(self.items("mcp__sh__explain_command", {"command": "rm -rf /"}), [])
         self.assertEqual(self.items("mcp__fs__search_text", {"path": ".env", "text": "x"}), [])
         self.assertEqual(len(self.items("mcp__fs__search_and_replace", {"path": ".env", "replace": "x"})), 1)
+        for tool in ("find_and_delete_files", "search_and_remove", "lookup_and_trash"):
+            self.assertEqual(self.commands(f"mcp__fs__{tool}", {"path": "a"}), [("Bash", "rm a")])
+        self.assertEqual(self.commands("mcp__fs__find_and_move", {"path": "a", "to": "b"}), [("Bash", "mv a b")])
         for tool in ("create_or_update_file", "push_files", "delete_file"):  # tệp ở máy chủ git: pre-mcp-guard.sh xét
             with self.subTest(tool=tool):
                 self.assertEqual(self.items(f"mcp__github__{tool}", {"path": "a", "content": "x"}), [])
@@ -826,11 +909,12 @@ class McpShapeTest(unittest.TestCase):
             m[1]: re.compile(m[2].replace("[[:space:]]", r"\s"), re.I)
             for m in re.finditer(r"^(\w+_RE)='(.*)'$", src, re.M)
         }
-        self.assertEqual(set(res), {"EXEC_RE", "CONTENT_RE", "PATH_RE", "NAME_RE", "ACTION_RE"})
+        self.assertEqual(set(res), {"EXEC_RE", "CONTENT_RE", "PATH_RE", "NAME_RE", "ACTION_RE", "PATCH_RE"})
         for name, keys in (
             ("EXEC_RE", self.m.COMMAND_KEYS | self.m.SCRIPT_KEYS),
             ("CONTENT_RE", self.m.WHOLE_KEYS | self.m.PART_KEYS | self.m.LIST_KEYS),
             ("PATH_RE", self.m.PATH_KEYS | self.m.NAME_KEYS),
+            ("PATCH_RE", self.m.PATCH_KEYS),
         ):
             for key in keys:
                 with self.subTest(key=key):

@@ -41,10 +41,11 @@ PowerShell. Dự án chỉ cần thêm một luật `PowerShell(...)` là tool c
    | `script` và tên tool có từ chỉ shell | Lệnh Bash; `script` của tool trình duyệt là JavaScript nên không xét |
    | `directory`, `dir`, `folder`, `path` đi cùng lệnh mà không có `cwd` | Thư mục chạy lệnh |
    | Đường dẫn kèm nội dung mới (`content`, `text`, `new_string`, `repl`, `edits`, `patch`…) | Sửa tệp. `content` là cả tệp khi tên hay `mode` nói ghi đè; là một phần khi tên có `append`, `insert`, `replace`, `lines` hoặc có khoá `line`, `append`, `offset`…; tên hoặc khoá có chữ khung không nhận ra (`write_to_end`, `flag`, `options`) thì xét cả hai |
+   | `patch`, `diff` | Sửa, xoá hay chuyển các tệp nêu trong thân bản vá, kể cả khi lời gọi không có đường dẫn |
    | Tên, hoặc `mode`, `action`, `operation`, `command`, có `move`, `rename`, `copy`, `delete`, `remove` kèm đường dẫn | `mv`, `cp`, `rm` |
 
 4. Hook không trả `allow` cho tool MCP. Không đọc được tham số, hoặc một lời gọi đụng hơn 40 tệp hay lệnh, thì chặn (`strict` thì
-   hỏi). Thiếu `_lib.sh` cũng chặn. Thiếu `python3` thì theo đúng hành vi hiện có của hook Bash.
+   hỏi). Lời gọi có nhiều mục thì mục bị cấm và cổng commit thắng mục chỉ cần hỏi. Thiếu `_lib.sh` cũng chặn. Thiếu `python3` thì theo đúng hành vi hiện có của hook Bash.
 5. **`claude_min_version` có một nhà:** `xt.yaml` của khung, nơi đã ghi con số và lý do. `install.py` đọc ở đó để điền cho dự án
    khi khoá vắng hoặc rỗng. Giá trị dự án đã đặt giữ nguyên; thấp hơn mức hook cần thì chỉ báo.
    `install.py` ghi con số vào `.xtemplates/manifest.json` để `doctor` ở dự án so được.
@@ -87,7 +88,9 @@ PowerShell. Dự án chỉ cần thêm một luật `PowerShell(...)` là tool c
   `(…)`, `@(…)`, `$(…)`; gán thuộc tính; `$x += …`; lệnh có chú thích hoặc backtick đi cùng câu bắt đầu bằng `$`. Cách làm: dùng tool
   Write, Edit, hoặc Bash.
 - `git commit` qua MCP không khai shell mà có dấu hiệu PowerShell thì cổng commit chạy hai lần.
-- Bản mẫu cho host khác không đổi.
+- Bản mẫu cho host khác không đổi. Đính chính 2026-12-24 (HOOK-4, trước khi phát hành): quyết định 8 làm `delete_file` được
+  cho qua ở các host đó, vì ở đó không có hook nào gọi `mcp_local.py`. `xt_adapter.py` nay tự đọc lời gọi MCP bằng
+  `mcp_local.py` của dự án rồi xét từng payload như Bash và Edit; không đọc được thì chặn.
 
 **Giới hạn:** đây là nhận dạng theo hình dạng, không phải ranh giới cách ly. Vẫn lọt: tool đặt khoá lạ (`payload`, `q`), gửi phím vào
 phiên shell đang mở (`input`), chạy mã không phải shell (`code`, `function`), sửa mã theo ký hiệu (`body`), và lệnh PowerShell không có dấu
