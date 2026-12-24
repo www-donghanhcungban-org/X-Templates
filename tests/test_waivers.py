@@ -164,6 +164,9 @@ class EmptyCheckTest(unittest.TestCase):
             "test -f set.txt; echo x",
             "find . -name x; echo x",
             "pytest --exit-first; exit 0",
+            "pnpm exec vitest run || true",
+            "docker compose exec -T api pytest; echo xong",
+            "bundle exec rspec || true",
         ):
             with self.subTest(cmd=cmd):
                 self.assertTrue(xt_waivers.is_empty_check(cmd))
@@ -190,6 +193,9 @@ class EmptyCheckTest(unittest.TestCase):
             'trap "exit 1" ERR; false; echo x',
             "set -o errexit; false; echo x",
             "false; exit",
+            "\\exit 1; echo x",
+            "time exit 1; echo x",
+            "command exit 1; echo x",
             "false || exit",
             "if ! test -f x; then exit 1; fi; echo x",
             ". ./moi-truong; echo x",

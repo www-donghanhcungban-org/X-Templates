@@ -17,10 +17,10 @@ NOOP_RE = re.compile(
     r"(?:true|:|(?:/usr)?/bin/true|exit\s+0|echo(?:\s[^|&<>$`()]*)?|printf\s+[^-\s%|&<>$`()][^%|&<>$`()]*)"
 )
 # Phần lệnh có thể kết thúc shell hay đổi cách nó chạy (`set -e`, `exit 1`, `trap`, `. tệp`, `$LENH`, `${X:?}`, chú thích…):
-# phần sau chưa chắc chạy, nên không kết luận.
+# phần sau chưa chắc chạy, nên không kết luận. Chỉ xét ở vị trí tên lệnh: `pnpm exec … || true` vẫn là lệnh rỗng.
 SHELL_RE = re.compile(
-    r"(?<![\w./-])(?:set|trap|exit|exec|eval|source|return|kill|shopt|readonly)(?![\w./-])"
-    r"|(?:^|[({&!]\s*|\b(?:if|elif|then|else|do|while|until)\s+)(?:\.\s|\"?\$)"
+    r"(?:^|[({&|!]\s*|\b(?:if|elif|then|else|do|while|until|time|command|builtin)\s+)"
+    r"(?:\\?(?:set|trap|exit|exec|eval|source|return|kill|shopt|readonly)(?![\w./-])|\.\s|\"?\$)"
     r"|\$\{[^}]*\?|\$\(\(|\(\)|(?:^|\s)#"
 )
 SPLIT_RE = re.compile(r"(&&|\|\||;)")
