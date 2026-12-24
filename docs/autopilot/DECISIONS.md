@@ -3458,3 +3458,10 @@
 - Chọn: Làm trước, vì tách khối lá không đụng cách nạp `xt.py`; khối lớn một PR, ba khối nhỏ (`ci-check`, `license-check`, `vendor-check`) chung một PR
 - Lý do (tiêu chí chất lượng cuối): Đầu ra từng lệnh được so nguyên văn với bản gốc nên rủi ro thấp; mỗi PR tốn một lượt CI trọn bộ, ba khối cộng lại chưa tới 500 dòng
 - Đường lùi: Revert PR tương ứng; tên cũ trên `xt.py` vẫn còn nên không nơi gọi nào phải đổi
+
+### D-957 · 2026-12-24T03:58:39+00:00 · T-5829 có tách nốt `grant-check` khỏi `xt.py` không
+
+- Phương án: (1) Giữ `grant-check` trong `xt.py`, đóng T-5829 với năm khối đã tách · (2) Tách phần so ủy quyền và lệnh, để phần đọc ủy quyền ở lại
+- Chọn: Giữ `grant-check` trong `xt.py`, đóng T-5829 với năm khối đã tách
+- Lý do (tiêu chí chất lượng cuối): Phần đọc ủy quyền (`parse_grants`, `_plan_grants`) dùng chung với cổng merge; tách phần còn lại chỉ bớt khoảng 70 dòng mà chia đôi một ranh giới an toàn
+- Đường lùi: Tách sau theo cùng mẫu mô-đun lá của ADR-0090

@@ -29,14 +29,15 @@ from test_xt_cli import TmpDirCase, run_main
 
 # $1 thư mục mốc · $2 tên · $3 exit · $4 số lượt ngủ 0,1 s · $5 (tuỳ chọn) tên Gate phải xong trước khi hết lượt chờ
 GATE_SH = """set -u
-m="$1"; date +%s%N > "$m/$2.start"; echo "gate $2"
+# đóng dấu TRƯỚC khi tạo tệp: `date > tệp` tạo tệp trước, Gate chờ thấy tệp sớm hơn dấu của chính nó
+m="$1"; t=$(date +%s%N); echo "$t" > "$m/$2.start"; echo "gate $2"
 w="${5:-}"; case "$w" in ""|*.start) ;; *) w="$w.end" ;; esac  # chờ Gate kia xong, hay chỉ chờ nó bắt đầu
 i=0
 while [ "$i" -lt "$4" ]; do
   if [ -n "$w" ] && [ -e "$m/$w" ]; then break; fi
   sleep 0.1; i=$((i + 1))
 done
-t=$(date +%s%N)  # đóng dấu TRƯỚC khi tạo tệp: `date > tệp` tạo tệp trước, Gate chờ thấy tệp sớm hơn dấu của chính nó
+t=$(date +%s%N)
 echo "$t" > "$m/$2.end"
 if [ -n "$w" ] && [ ! -e "$m/$w" ]; then exit 7; fi
 exit "$3"
