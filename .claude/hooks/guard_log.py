@@ -54,7 +54,7 @@ _VALUE_FLAGS = {  # chương trình → cờ nuốt từ kế, khi cờ đứng 
     "python": _PYTHON_FLAGS,
     "python3": _PYTHON_FLAGS,
     "uv": "--directory --project --config-file --cache-dir --color -p --python",
-    "pip": "--proxy --log --python --cache-dir --retries --timeout --trusted-host",
+    "pip": "--proxy --log --python --cache-dir --retries --timeout",
     "cargo": "-C -Z --config --color",
     "go": "-C",
     "docker": "-H --host -c --context --config -l --log-level",
