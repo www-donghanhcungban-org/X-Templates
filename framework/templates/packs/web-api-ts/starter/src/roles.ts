@@ -203,7 +203,7 @@ async function stillInside<T>(tx: Kysely<T>, { db }: Access, name: string): Prom
   const names = res.rows.map((r) => r.name);
   if (!names.length) return [];
   return [
-    `Cảnh báo: database ${db} đã khoá nhưng các tài khoản sau có vai trò của gói và vẫn nối được: ${list(names)}. Tài khoản nào không thuộc database này thì chạy REVOKE CONNECT ON DATABASE ${ident(db)} FROM <tài khoản>, hoặc gỡ nó khỏi vai trò đang cho nó quyền nối. Tài khoản đúng là của database này thì đánh dấu để lệnh không nhắc nữa: COMMENT ON ROLE <tài khoản> IS '${OWNED_BY}${db}'.`,
+    `Cảnh báo: database ${db} đã khoá nhưng các tài khoản sau có vai trò của gói và vẫn nối được: ${list(names)}. Tài khoản nào không thuộc database này thì chạy REVOKE CONNECT ON DATABASE ${ident(db)} FROM <tài khoản>, hoặc gỡ nó khỏi vai trò đang cho nó quyền nối. Tài khoản đúng là của database này thì đánh dấu để lệnh không nhắc nữa: COMMENT ON ROLE <tài khoản> IS '${(OWNED_BY + db).replaceAll("'", "''")}'.`,
   ];
 }
 
@@ -217,7 +217,8 @@ async function closeToCluster<T>(tx: Kysely<T>, name: string): Promise<string[]>
   const access = await databaseAccess(tx, name);
   const { db, open, mine, granted } = access;
   const allow = (names: string[]) => `GRANT CONNECT ON DATABASE ${ident(db)} TO ${list(names)}`;
-  if (mine) await sql.raw(allow([name])).execute(tx);
+  // Đã khoá và ứng dụng đã vào được thì không đổi gì: triển khai lại không phải chờ ai đang giữ quyền của database.
+  if (mine && (open || !granted)) await sql.raw(allow([name])).execute(tx);
   if (!open) {
     const left = await stillInside(tx, access, name);
     if (mine || granted) return left;
@@ -238,7 +239,7 @@ async function closeToCluster<T>(tx: Kysely<T>, name: string): Promise<string[]>
   const byOthers = (granters: string[]) =>
     granters.length
       ? [
-          `Cảnh báo: quyền nối chung vào database ${db} còn do tài khoản khác cấp: ${granters.join(", ")}. Thu hồi bằng chính tài khoản đó (${close};), hoặc bằng chủ database: REVOKE GRANT OPTION FOR CONNECT ON DATABASE ${ident(db)} FROM ${granters.join(", ")} CASCADE;`,
+          `Cảnh báo: quyền nối chung vào database ${db} còn do tài khoản khác cấp: ${granters.join(", ")}. Thu hồi bằng chính tài khoản đó (${close};), hoặc bằng chủ database: REVOKE GRANT OPTION FOR CONNECT ON DATABASE ${ident(db)} FROM ${granters.join(", ")} CASCADE; (câu này thu luôn quyền nối mà họ đã cấp cho tài khoản khác).`,
         ]
       : [];
   if (why.length) {
@@ -295,17 +296,15 @@ async function createOrReset<T>(tx: Kysely<T>, name: string, password: string): 
       PASSWORD ${secret}`.execute(tx);
     await sql`GRANT app_runtime TO ${sql.id(name)}`.execute(tx);
   }
-  const notes = await closeToCluster(tx, name);
   // Ghi chú của người khác thì giữ nguyên, và phải nói ra vì khi đó không đánh dấu được tài khoản thuộc database nào.
   if (old?.note && !old.note.startsWith(OWNED_BY)) {
     return [
       `Cảnh báo: tài khoản ${name} đã có ghi chú khác nên gói không ghi được nó thuộc database nào; chạy lệnh này cho database khác trên cùng cụm vẫn đổi được mật khẩu của nó (xem “Giới hạn đã biết” trong README của gói)`,
-      ...notes,
     ];
   }
   const here = await sql<{ db: string }>`SELECT current_database() AS db`.execute(tx);
   await sql`COMMENT ON ROLE ${sql.id(name)} IS ${sql.lit(OWNED_BY + here.rows[0]?.db)}`.execute(tx);
-  return notes;
+  return [];
 }
 
 // Hai lần triển khai cùng lúc cùng đổi quyền của một database hay một vai trò thì PostgreSQL báo lỗi cho bên sau thay vì
@@ -330,13 +329,44 @@ async function untilSettled<R>(run: () => Promise<R>): Promise<R> {
   }
 }
 
+// Ai có một quyền bất kỳ trên database, kể cả `TEMPORARY` mặc định của PUBLIC, cũng giữ được dòng quyền của nó: chạy
+// `GRANT … ON DATABASE` trong một giao dịch rồi để đó, dù câu lệnh không cấp được gì. Vì vậy bước này có hạn chờ và chạy
+// sau khi tài khoản đã tạo xong: người ngoài làm chậm được việc khoá, không làm hỏng được lần triển khai.
+const LOCK_WAIT_MS = 3000;
+
+async function openTransactions<T>(db: Kysely<T>): Promise<string> {
+  const res = await sql<{ who: string }>`
+    SELECT DISTINCT format('%I ở database %I (pid %s)', a.usename, a.datname, a.pid) AS who
+    FROM pg_locks l JOIN pg_stat_activity a USING (pid)
+    WHERE l.locktype = 'transactionid' AND l.mode = 'ExclusiveLock' AND l.granted AND l.pid <> pg_backend_pid()
+    ORDER BY 1`.execute(db);
+  return res.rows.map((r) => r.who).join(", ") || "không còn giao dịch nào";
+}
+
+async function fence<T>(owner: Kysely<T>, name: string): Promise<string[]> {
+  try {
+    return await untilSettled(() =>
+      owner.transaction().execute(async (tx) => {
+        await sql`SELECT set_config('lock_timeout', ${`${LOCK_WAIT_MS}ms`}, true)`.execute(tx);
+        return closeToCluster(tx, name);
+      }),
+    );
+  } catch (err) {
+    if ((err as { code?: unknown }).code !== "55P03") throw err;
+    const { db, granted } = await databaseAccess(owner, name);
+    const text = `chưa đổi được quyền nối của database ${db} vì một giao dịch khác đang giữ nó. Giao dịch đang mở trên cụm: ${await openTransactions(owner)}. Đợi hoặc ngắt giao dịch đó (pg_terminate_backend) rồi chạy lại lệnh này`;
+    if (!granted) throw new RoleError(`Tài khoản ${name} chưa nối được: ${text}`);
+    return [`Cảnh báo: ${text}.`];
+  }
+}
+
 export async function ensureAppLogin<T>(owner: Kysely<T>, appUrl: string): Promise<void> {
   const { name, password } = appAccount(appUrl);
   try {
     const notes = await untilSettled(() =>
       owner.transaction().execute((tx) => createOrReset(tx, name, password)),
     );
-    for (const note of notes) console.warn(note);
+    for (const note of [...notes, ...(await fence(owner, name))]) console.warn(note);
   } catch (err) {
     if ((err as { code?: unknown }).code !== "42501") throw err;
     throw new RoleError(

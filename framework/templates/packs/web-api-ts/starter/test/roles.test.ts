@@ -133,6 +133,11 @@ describe("tài khoản ứng dụng", () => {
     } finally {
       await admin(`DROP ROLE ${taken}`);
     }
+    // Lỗi do cấu hình thì báo ngay, không chạy lại.
+    const tries = vi.spyOn(owner, "transaction");
+    await expect(ensureAppLogin(owner, withUser(admins, "p".repeat(20)))).rejects.toThrow(RoleError);
+    expect(tries).toHaveBeenCalledTimes(1);
+    tries.mockRestore();
     for (const weak of ["", "ngan", "có dấu dài hơn mười sáu"]) {
       await expect(ensureAppLogin(owner, withUser("moi_tinh", weak)), weak).rejects.toThrow(RoleError);
     }
@@ -540,6 +545,10 @@ describe("database chỉ nhận tài khoản của nó", () => {
     ]);
     expect(cut()).toContain(`"${setOnly}"`);
     for (const role of [backup, watcher]) expect(said()).not.toContain(role);
+    // Mở lại theo đường lùi rồi khoá lần nữa: quyền đã cấp cho `pg_monitor` không biến `setOnly` thành người đang dùng.
+    await admin(`GRANT CONNECT ON DATABASE ${here.name} TO PUBLIC`);
+    await lock();
+    expect(await enter(as(setOnly))).toBe("42501");
   });
 
   it("thành viên không kế thừa của nhóm có quyền nối vẫn bị cắt nên phải được nêu tên", async () => {
@@ -675,10 +684,53 @@ describe("database chỉ nhận tài khoản của nó", () => {
       await ensureAppLogin(own, url);
       expect(said()).toContain("không phải chủ database");
       expect(await enter(url)).toBe("vào được");
+      // Thành viên kế thừa của chủ database là người nhà, dù có ADMIN trên vai trò của gói: không nhắc tên.
+      await admin(`REVOKE ${boss} FROM ${mig}`);
+      await admin(`GRANT ${boss} TO ${mig}`);
+      warn.mockClear();
+      for (const _ of [1, 2]) await ensureAppLogin(own, url);
+      await lock();
+      expect(all()).not.toContain(`"${mig}"`);
     } finally {
       await own.destroy();
+      await admin(`REVOKE CONNECT ON DATABASE ${here.name} FROM ${mig}_app`);
       await admin(`ALTER DATABASE ${here.name} OWNER TO CURRENT_USER`);
       await admin(`DROP ROLE IF EXISTS ${mig}_app`);
+    }
+  });
+
+  // PUBLIC luôn còn `TEMPORARY`, nên tài khoản của dự án khác giữ được dòng quyền của database này từ database của nó.
+  it("người ngoài giữ quyền của database: vẫn tạo được tài khoản, không treo, nêu tên người giữ", async () => {
+    await reopen();
+    const theirs = new URL(fresh.url);
+    const [idle, next] = [await stranger("ranh"), as(`${app}_hai`, randomBytes(16).toString("hex"))];
+    const holding = async (run: () => Promise<void>): Promise<void> => {
+      await db.transaction().execute(async (tx) => {
+        await sql.raw(`GRANT CONNECT ON DATABASE ${here.name} TO PUBLIC`).execute(tx);
+        await run();
+      });
+    };
+    try {
+      await holding(async () => {
+        await ensureAppLogin(here.owner, here.url);
+        expect(said()).toMatch(/^Cảnh báo: chưa đổi được quyền nối/);
+        expect(said()).toContain(`${theirs.username} ở database ${fresh.name}`);
+        expect(await enter(here.url)).toBe("vào được");
+      });
+      await lock();
+      expect(await enter(as(idle))).toBe("42501");
+      await holding(async () => {
+        // Đã khoá thì triển khai lại không đụng tới quyền của database nên không phải chờ.
+        await lock();
+        expect(said()).toBe("");
+        // Tài khoản mới thì cần cấp quyền: chưa cấp được là chưa chạy được, phải báo lỗi.
+        await expect(ensureAppLogin(here.owner, next)).rejects.toThrow(RoleError);
+      });
+      await ensureAppLogin(here.owner, next);
+      expect(await enter(next)).toBe("vào được");
+    } finally {
+      await admin(`REVOKE CONNECT ON DATABASE ${here.name} FROM ${app}_hai`);
+      await admin(`DROP ROLE IF EXISTS ${app}_hai`);
     }
   });
 
@@ -717,7 +769,8 @@ describe("database chỉ nhận tài khoản của nó", () => {
       if (before) expect(said()).toContain("database quản trị chung");
     } finally {
       await shared.destroy();
-      await admin(`REVOKE CONNECT ON DATABASE postgres FROM ${name}`);
+      // Tiến trình test khác trên cùng cụm có thể đang đổi quyền của chính database này.
+      await vi.waitFor(() => admin(`REVOKE CONNECT ON DATABASE postgres FROM ${name}`));
       await admin(`DROP ROLE ${name}`);
     }
   });

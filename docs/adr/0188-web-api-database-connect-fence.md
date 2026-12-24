@@ -17,8 +17,8 @@ README của gói có dặn thu hồi `CONNECT` bằng tay, nhưng không lệnh
 
 ## Quyết định
 
-1. `src/roles.ts` cấp `CONNECT` riêng cho tài khoản ứng dụng rồi thu hồi của `PUBLIC`, trong cùng giao dịch tạo tài khoản. Quyền cấp
-   cho `app_rw`, `app_runtime` cũng bị thu hồi, vì với hàng rào này chúng tương đương `PUBLIC`.
+1. `src/roles.ts` cấp `CONNECT` riêng cho tài khoản ứng dụng rồi thu hồi của `PUBLIC`. Bước này chạy
+   sau khi tài khoản đã tạo xong và chỉ chờ khoá 3 giây, nên không làm hỏng lần triển khai. Quyền cấp cho `app_rw`, `app_runtime` cũng bị thu hồi, vì với hàng rào này chúng tương đương `PUBLIC`.
 2. **Không cắt tài khoản có thể đang phục vụ.** Có tài khoản không rõ của ai đang nối, hoặc có quyền riêng ở database này, thì lệnh
    để nguyên và in cảnh báo kèm câu cần chạy. Lần triển khai sau lại nhắc cho tới khi có người quyết.
 3. **Tư cách thành viên của `app_runtime`, `app_rw` không phải bằng chứng đang dùng.** Đó là vai trò chung của cụm; tính nó thì một tài
@@ -48,6 +48,9 @@ README của gói có dặn thu hồi `CONNECT` bằng tay, nhưng không lệnh
   khoá đầu. Đóng hẳn thì mỗi dự án cần một cụm riêng, hoặc quản trị giữ `CREATEROLE`.
 - **Còn hở, có cảnh báo:** tài khoản lạ đang nối, hoặc từng tạo một đối tượng ở đây, làm lệnh không khoá cho tới khi có người quyết.
 - Ứng dụng dùng tài khoản tạo tay mà nhóm kết nối đang rảnh thì bị cắt ở lần nối kế tiếp; lệnh nêu tên nó.
+- **Còn hở, có cảnh báo:** ai có một quyền trên database (`PUBLIC` luôn còn `TEMPORARY`) thì giữ được dòng quyền của nó bằng một giao dịch
+  để mở. Khi đó chưa khoá được lần đầu và chưa cấp được cho tài khoản mới; lệnh nêu các phiên đang mở giao dịch. Database đã khoá thì triển
+  khai lại không bị ảnh hưởng. Không thu hồi `TEMPORARY` vì tài khoản hợp lệ có thể đang dùng bảng tạm.
 - Tài khoản có quyền nối riêng phải được thu hồi quyền trước khi `DROP ROLE`.
 - Hai lần chạy cùng lúc trên một database thì bên gặp "tuple concurrently updated" tự chạy lại.
 
