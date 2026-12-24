@@ -3444,3 +3444,31 @@
 - Chọn: Chỉ thêm 12 mục của T-5818 cạnh 12 mục cũ; các mục còn lại nối bằng lệnh kiểm trong BLUEPRINT và test phá mục
 - Lý do (tiêu chí chất lượng cuối): BLUEPRINT đã nối từng mục với lệnh kiểm, chạy lại ở mỗi PR và có test phá để chứng minh; thêm hàng chỉ chép lại cùng danh sách và làm tầng critical chậm đi
 - Đường lùi: Thêm hàng vào docs/ops/requirement-map.json và nới tập so ở tests/test_requirement_map.py
+
+### D-955 · 2026-12-24T03:10:29+00:00 · Nhật ký guard ghi họ lệnh theo cách nào để đo được mà không lộ dữ liệu
+
+- Phương án: (1) Chữ lấy từ danh sách khai sẵn, ghi họ của mọi câu trong lệnh ghép, chữ lạ ghi là `khác`; số chặn của mã chia cho mọi quyết định · (2) Dùng lại `program_of` của sổ từ chối, che bằng `redact` · (3) Chỉ ghi họ của câu đầu
+- Chọn: Chữ lấy từ danh sách khai sẵn, ghi họ của mọi câu trong lệnh ghép, chữ lạ ghi là `khác`; số chặn của mã chia cho mọi quyết định
+- Lý do (tiêu chí chất lượng cuối): Bí mật trần đứng đầu lệnh lọt qua `redact`; ghi câu đầu thì gán lần chặn cho câu vô can; mã đã quyết định kết luận nên chia theo từng mã luôn ra 100 %
+- Đường lùi: Xoá `.claude/hooks/guard_log.py`: nhật ký về dòng cũ, quyết định của guard không đổi
+
+### D-956 · 2026-12-24T03:10:29+00:00 · T-5829 làm trước T-5827 và gộp ba khối nhỏ vào một PR được không
+
+- Phương án: (1) Làm trước, vì tách khối lá không đụng cách nạp `xt.py`; khối lớn một PR, ba khối nhỏ (`ci-check`, `license-check`, `vendor-check`) chung một PR · (2) Chờ T-5827 và giữ mỗi khối một PR như PLAN
+- Chọn: Làm trước, vì tách khối lá không đụng cách nạp `xt.py`; khối lớn một PR, ba khối nhỏ (`ci-check`, `license-check`, `vendor-check`) chung một PR
+- Lý do (tiêu chí chất lượng cuối): Đầu ra từng lệnh được so nguyên văn với bản gốc nên rủi ro thấp; mỗi PR tốn một lượt CI trọn bộ, ba khối cộng lại chưa tới 500 dòng
+- Đường lùi: Revert PR tương ứng; tên cũ trên `xt.py` vẫn còn nên không nơi gọi nào phải đổi
+
+### D-957 · 2026-12-24T03:58:39+00:00 · T-5829 có tách nốt `grant-check` khỏi `xt.py` không
+
+- Phương án: (1) Giữ `grant-check` trong `xt.py`, đóng T-5829 với năm khối đã tách · (2) Tách phần so ủy quyền và lệnh, để phần đọc ủy quyền ở lại
+- Chọn: Giữ `grant-check` trong `xt.py`, đóng T-5829 với năm khối đã tách
+- Lý do (tiêu chí chất lượng cuối): Phần đọc ủy quyền (`parse_grants`, `_plan_grants`) dùng chung với cổng merge; tách phần còn lại chỉ bớt khoảng 70 dòng mà chia đôi một ranh giới an toàn
+- Đường lùi: Tách sau theo cùng mẫu mô-đun lá của ADR-0090
+
+### D-958 · 2026-12-24T04:09:08+00:00 · `xt.py find` hiểu câu hỏi đời thường bằng cách nào
+
+- Phương án: (1) Xếp hạng theo chữ tất định, kèm bảng khái niệm và bảng cách tả đời thường trong mã · (2) Gắn từ khoá đời thường vào đầu từng module của khung · (3) Dùng embedding
+- Chọn: Xếp hạng theo chữ tất định, kèm bảng khái niệm và bảng cách tả đời thường trong mã
+- Lý do (tiêu chí chất lượng cuối): Chạy không cần mạng hay phụ thuộc, giải thích được vì sao khớp, đạt 37/40 trên bộ mù thứ ba (mốc 90 %); gắn từ khoá phải sửa khoảng 140 tệp, embedding thêm phụ thuộc và mô hình
+- Đường lùi: Bỏ `scripts/xt_find.py`; không lệnh nào khác phụ thuộc vào nó. Nếu câu tả tình huống hay trượt thì xét lại phương án 2

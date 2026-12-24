@@ -67,7 +67,7 @@
    ]
   },
   {
-   "reason": "Corpus guard không có cách mô phỏng ngoại lệ trong bộ quyết định của adapter core. Gate dùng mock RuntimeError và ca đọc đối chứng: `python3 -m unittest tests.test_hooks.TypedDecisionTest`.",
+   "reason": "Corpus guard không có cách mô phỏng ngoại lệ trong bộ quyết định của adapter core. Gate dùng mock RuntimeError và ca đọc đối chứng: `python3 -m unittest tests.test_hooks_policy.TypedDecisionTest`.",
    "ids": [
     "AUD-HAR-584"
    ]
@@ -87,7 +87,7 @@
    ]
   },
   {
-   "reason": "Kiểm quyết định của guard qua mô hình repo khung, bản cài cạnh scripts của ứng dụng, liên kết tượng trưng và thao tác đồng thời. Gate: `python3 -m unittest tests.test_hooks.CliCacheFenceTest`.",
+   "reason": "Kiểm quyết định của guard qua mô hình repo khung, bản cài cạnh scripts của ứng dụng, liên kết tượng trưng và thao tác đồng thời. Gate: `python3 -m unittest tests.test_hooks_fence.CliCacheFenceTest`.",
    "ids": [
     "AUD-HAR-573"
    ]
@@ -247,7 +247,7 @@
    ]
   },
   {
-   "reason": "Nợ rà #797 đã sửa trong chính #797: ca cần Git checkout thật và GitHub CLI giả hoặc chạy `xt.py pr next` cô lập, ngoài schema quyết định đơn của corpus. Snapshot offline không sinh lệnh ghi (AUD-HAR-522), tên repo `.github` (523), gốc worktree từ thư mục `scripts` (524), URL tab `/files` và cặp `--repo` cùng `--pr` (525), URL tab `/changes` không là `html_url` chuẩn (528): `python3 -m unittest tests.test_merge_target_binding tests.test_hooks.MergeGuardPinnedMergeTest.test_numeric_pr_and_verified_worktree_for_environment_routing`",
+   "reason": "Nợ rà #797 đã sửa trong chính #797: ca cần Git checkout thật và GitHub CLI giả hoặc chạy `xt.py pr next` cô lập, ngoài schema quyết định đơn của corpus. Snapshot offline không sinh lệnh ghi (AUD-HAR-522), tên repo `.github` (523), gốc worktree từ thư mục `scripts` (524), URL tab `/files` và cặp `--repo` cùng `--pr` (525), URL tab `/changes` không là `html_url` chuẩn (528): `python3 -m unittest tests.test_merge_target_binding tests.test_hooks_merge.MergeGuardPinnedMergeTest.test_numeric_pr_and_verified_worktree_for_environment_routing`",
    "ids": [
     "AUD-HAR-522",
     "AUD-HAR-523",
@@ -815,7 +815,7 @@
    ]
   },
   {
-   "reason": "Hồi quy chỉ tồn tại trong nhánh PR #495 (chưa từng ở main) — hành vi đúng là «y như main», đã có ca corpus aud605-* (refs AUD-SEC-605) ghim các lệnh đó; ghim đầy đủ bằng tests.test_hooks.GuardQuotedOperatorTest (test_substitution_same_as_main, test_never_weaker_than_legacy_reading).",
+   "reason": "Hồi quy chỉ tồn tại trong nhánh PR #495 (chưa từng ở main) — hành vi đúng là «y như main», đã có ca corpus aud605-* (refs AUD-SEC-605) ghim các lệnh đó; ghim đầy đủ bằng tests.test_hooks_debt.GuardQuotedOperatorTest (test_substitution_same_as_main, test_never_weaker_than_legacy_reading).",
    "ids": [
     "AUD-SEC-613"
    ]
@@ -906,7 +906,7 @@
    ]
   },
   {
-   "reason": "Hook shell, cổng commit, cài đặt — đường chạy tiến trình (`dev-task.sh`, `pre-*-guard.sh`, `install.py`, `loop record`); test_hooks.py, test_install.py chạy hook thật; khóa state thiếu fcntl/flock và guard lỗi nạp/fallback (ADR-0054) là đường CLI/Gate có file thật: UpdateStateTest, GuardChokePointTest kiểm state bất biến và canary không chạy AUD-SEC-753 (cờ `no_verify` của commit viết tắt): tests.test_hooks.GuardMiscOrangeTest.",
+   "reason": "Hook shell, cổng commit, cài đặt — đường chạy tiến trình (`dev-task.sh`, `pre-*-guard.sh`, `install.py`, `loop record`); test_hooks.py, test_install.py chạy hook thật; khóa state thiếu fcntl/flock và guard lỗi nạp/fallback (ADR-0054) là đường CLI/Gate có file thật: UpdateStateTest, GuardChokePointTest kiểm state bất biến và canary không chạy AUD-SEC-753 (cờ `no_verify` của commit viết tắt): tests.test_hooks_refs.GuardMiscOrangeTest.",
    "ids": [
     "AUD-SEC-753"
    ]
@@ -962,7 +962,7 @@
    ]
   },
   {
-   "reason": "Cấu hình/tài liệu/workflow của khung, không phải quyết định guard/harness/pr mô phỏng bằng corpus: ruleset `required_review_thread_resolution` theo `merge_review` (đỡ bằng tests.test_ci), bước `pnpm audit:exceptions` của workflow gói (tests.test_packs, tests.test_pack_audit_exceptions), `PROGRESS.md` lạc hậu (xt.py progress-check; sửa ở PR cắt bản 3.34.0); `compose` đọc quy mô cũ và câu LOOP-HARNESS-020 (xt.py compose, tests.test_xt_cli, tests.test_doctor — sửa ở #672); thứ tự bước của skill `/complete` (tests.test_audit_dot4_har.CompleteNextStepTest — sửa ở #677); `test-select` chọn theo lớp không ra 0 lớp (tests.test_commit_gate — sửa ở #678); gốc cổng commit của hook cho worktree cùng repo (tests.test_hooks.CommitGateWorktreeTest — sửa ở #680); `.git`/tiền tố là symlink không được nhận là cùng repo (cùng lớp test — sửa ở #680); bộ đọc frontmatter agent của `install.py` (tests.test_codex_harness — sửa ở #684)",
+   "reason": "Cấu hình/tài liệu/workflow của khung, không phải quyết định guard/harness/pr mô phỏng bằng corpus: ruleset `required_review_thread_resolution` theo `merge_review` (đỡ bằng tests.test_ci), bước `pnpm audit:exceptions` của workflow gói (tests.test_packs, tests.test_pack_audit_exceptions), `PROGRESS.md` lạc hậu (xt.py progress-check; sửa ở PR cắt bản 3.34.0); `compose` đọc quy mô cũ và câu LOOP-HARNESS-020 (xt.py compose, tests.test_xt_cli, tests.test_doctor — sửa ở #672); thứ tự bước của skill `/complete` (tests.test_audit_dot4_har.CompleteNextStepTest — sửa ở #677); `test-select` chọn theo lớp không ra 0 lớp (tests.test_commit_gate — sửa ở #678); gốc cổng commit của hook cho worktree cùng repo (tests.test_hooks_commit_gate.CommitGateWorktreeTest — sửa ở #680); `.git`/tiền tố là symlink không được nhận là cùng repo (cùng lớp test — sửa ở #680); bộ đọc frontmatter agent của `install.py` (tests.test_codex_harness — sửa ở #684)",
    "ids": [
     "AUD-CI-034",
     "AUD-DEP-033",
@@ -1097,7 +1097,7 @@
    ]
   },
   {
-   "reason": "Độ dài additionalContext của hook SessionStart và hàng field-workflow của admin-plan là đầu ra của hook/công cụ, không phải quyết định cho hoặc chặn mô phỏng bằng corpus. tests.test_hooks.SessionStartUtf8Test ghim len(additionalContext) ≤ 10000; tests.test_ops_setup_edges và tests.test_admin_plan ghim field_workflow_status.",
+   "reason": "Độ dài additionalContext của hook SessionStart và hàng field-workflow của admin-plan là đầu ra của hook/công cụ, không phải quyết định cho hoặc chặn mô phỏng bằng corpus. tests.test_hooks_session.SessionStartUtf8Test ghim len(additionalContext) ≤ 10000; tests.test_ops_setup_edges và tests.test_admin_plan ghim field_workflow_status.",
    "ids": [
     "AUD-CI-040",
     "AUD-HAR-461",
@@ -1201,7 +1201,7 @@
    ]
   },
   {
-   "reason": "T-5219: cổng commit so đường dẫn vật lý trên Windows Git Bash (621) do tests.test_hooks.CommitGatePathSpellingTest kiểm bằng hook thật và shim `git` đổi cách viết đường dẫn; corpus guard.json chỉ mô phỏng quyết định của guard.py, không mô phỏng được nhánh cổng commit của pre-bash-guard.sh.",
+   "reason": "T-5219: cổng commit so đường dẫn vật lý trên Windows Git Bash (621) do tests.test_hooks_commit_gate.CommitGatePathSpellingTest kiểm bằng hook thật và shim `git` đổi cách viết đường dẫn; corpus guard.json chỉ mô phỏng quyết định của guard.py, không mô phỏng được nhánh cổng commit của pre-bash-guard.sh.",
    "ids": [
     "AUD-HAR-621"
    ]
@@ -1288,7 +1288,7 @@
    ]
   },
   {
-   "reason": "Review #1078: lọc bản hand-back cũ ở hook `subagent-stop.sh` (transcript subagent, `tool_use_id`) và độ vững của test hook, không phải quyết định guard/PR/CI mà corpus mô phỏng; ca hồi quy: python3 -m unittest tests.test_hooks.EvidenceHooksStopInstallTest.",
+   "reason": "Review #1078: lọc bản hand-back cũ ở hook `subagent-stop.sh` (transcript subagent, `tool_use_id`) và độ vững của test hook, không phải quyết định guard/PR/CI mà corpus mô phỏng; ca hồi quy: python3 -m unittest tests.test_hooks_session.EvidenceHooksStopInstallTest.",
    "ids": [
     "AUD-HAR-745",
     "AUD-HAR-746"

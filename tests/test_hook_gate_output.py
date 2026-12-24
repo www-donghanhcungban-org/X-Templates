@@ -17,7 +17,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_hooks import ROOT, decision, run_hook
+from hooks_support import ROOT, decision, run_hook
 
 LOG = "xt-commit-gate.log"
 CAP = 8000

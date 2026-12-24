@@ -23,7 +23,7 @@ Nâng lên ≥ 1 ngay khi có người thứ hai (sửa JSON qua PR rồi import
 
 ## Harness `.claude/`
 Hook/skill/agent trong `.claude/` được `scripts/install.py` copy sang dự án đích (copy-if-absent). Sửa chúng = sửa hành vi của mọi dự án dùng khung:
-giữ fail-open, không hard-code stack, thêm test payload trong `tests/test_hooks.py`.
+giữ fail-open, không hard-code stack, thêm test payload trong `tests/test_hooks*.py`.
 
 ## Giấy phép đóng góp
 Đóng góp theo nguyên tắc *inbound = outbound*: nội dung bạn gửi phát hành theo [MIT](LICENSE) như phần còn lại của repo.
