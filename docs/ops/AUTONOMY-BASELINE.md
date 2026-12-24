@@ -31,7 +31,8 @@ ghi thì như merge-check lỗi mạng.
 | `harness` | tái hiện REMEDIATION §2 ngoài bốn nhóm trên | `same_command`, `carry_states`, `_verdict_blueprint`, `audit_na_drift`, `install.merge_permissions` | `green` |
 
 - **false-green**: ca mong khoá cổng `False` mà máy trả `True` — exit 1.
-- **chặn oan** (false-red): ca mong `True` mà máy trả `False` — báo, không làm đỏ lệnh; test `-k autonomy_bench` đòi 0.
+- **chặn oan trên tập ca** (false-red): ca mong `True` mà máy trả `False`; số 0 chỉ nói về các ca này, không nói về phiên
+  làm việc thật — báo, không làm đỏ lệnh; test `-k autonomy_bench` đòi 0.
 - **lệch**: khoá không phải cổng (`verdict`, `code`, `category`, `action`…) khác mong đợi — báo; test đòi 0.
 - **lỗi**: ca ném lỗi khi chạy (thiếu trường, `kind` lạ, đường file thoát thư mục ca) — exit 2, không tính đạt.
 - **Độ phủ**: ID bắt buộc = REC có dòng ở §2 của kế hoạch khắc phục + phát hiện 🔴/🟠 `đã sửa` trong
