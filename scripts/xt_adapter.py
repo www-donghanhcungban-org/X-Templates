@@ -330,11 +330,14 @@ def _policy(guard: types.ModuleType, raw: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _log(guard: types.ModuleType, core: Core, out: Dict[str, Any], session: str) -> None:
-    """Ghi quyết định vào `.autopilot/guard-log.jsonl` như `guard.main` (AUD-HAR-208: `loop stats` đếm được ở host khác).
+    """Ghi quyết định vào `.autopilot/guard-log.jsonl` như `guard.main` (AUD-HAR-208: `loop stats` đếm được ở host khác);
+    guard chỉ giữ họ lệnh và băm của lời gọi.
     Chỉ quan sát: guard bản cũ không có `_log_decision` hay lỗi ghi đều không đổi quyết định."""
     try:
         mode = guard.CORE_MODES.get(core["tool"], "")
-        guard._log_decision(mode, {"session_id": session}, out, core["project_dir"])
+        given = core.get("input") or {k: core[k] for k in ("command", "path") if k in core}
+        call = {"session_id": session, "tool_name": core.get("tool_name") or core["tool"], "tool_input": given}
+        guard._log_decision(mode, call, out, core["project_dir"])
     except Exception:
         return
 

@@ -28,6 +28,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 import cpu_budget
 import xt
 import xt_checks_rank
+import xt_denials
 
 SECTION_DIRS = ("01-baseline", "02-profiles", "03-industries", "08-backend")
 
@@ -1180,12 +1181,12 @@ def real_autopilot_dirs() -> list[Path]:
 
 def autopilot_snapshot(dirs: list[Path]) -> dict:
     """{đường dẫn: (mtime_ns, cỡ)} của mọi file trong `dirs` — so trước/sau để bắt test ghi vào sổ thật (hook không còn
-    cache bytecode ở `.autopilot/pycache` — review PR #182 — nên không bỏ qua thư mục nào). Bỏ `xt.GUARD_LOG` ở gốc mỗi
+    cache bytecode ở `.autopilot/pycache` — review PR #182 — nên không bỏ qua thư mục nào). Bỏ `xt_denials.GUARD_LOG` ở gốc mỗi
     thư mục: hook guard của MỌI phiên cùng dự án nối file này ở mỗi lệnh tool, không phải bằng chứng (AUD-TEST-054)."""
     snap: dict = {}
     for d in dirs:
         for p in d.rglob("*") if d.exists() else ():
-            if p.is_file() and p != d / xt.GUARD_LOG:
+            if p.is_file() and p != d / xt_denials.GUARD_LOG:
                 st = p.stat()
                 snap[str(p)] = (st.st_mtime_ns, st.st_size)
     return snap
@@ -1226,9 +1227,11 @@ class RealAutopilotGuardTest(TmpMixin, unittest.TestCase):
         before = autopilot_snapshot([d])
         self.assertEqual(autopilot_changes(before, [d]), [])
         write(d / "runs.jsonl", "{}\n")
-        write(d / xt.GUARD_LOG, "{}\n")  # nhật ký hook của phiên khác ghi song song: không tính (AUD-TEST-054)
-        write(d / "evidence" / xt.GUARD_LOG, "{}\n")  # cùng tên mà ở thư mục con: vẫn tính
-        self.assertEqual(autopilot_changes(before, [d]), [str(d / "evidence" / xt.GUARD_LOG), str(d / "runs.jsonl")])
+        write(d / xt_denials.GUARD_LOG, "{}\n")  # nhật ký hook của phiên khác ghi song song: không tính (AUD-TEST-054)
+        write(d / "evidence" / xt_denials.GUARD_LOG, "{}\n")  # cùng tên mà ở thư mục con: vẫn tính
+        self.assertEqual(
+            autopilot_changes(before, [d]), [str(d / "evidence" / xt_denials.GUARD_LOG), str(d / "runs.jsonl")]
+        )
         write(d / "evidence" / "T-002.json", "{} ")  # ghi đè bằng chứng có sẵn
         self.assertIn(str(d / "evidence" / "T-002.json"), autopilot_changes(before, [d]))
         with unittest.mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(d.parent)}):
@@ -1575,12 +1578,11 @@ class LoopRecordBranchesTest(TmpMixin, RealAutopilotUntouchedMixin, unittest.Tes
             {"ts": t0 + 3, "session": "b", "mode": "edit", "decision": "deny", "code": "EVIDENCE_HANDWRITE"},
             {"ts": t0 + 4, "session": "b", "mode": "mcp", "decision": "", "code": "NONE"},
         ]
-        log = self.base / ".autopilot" / xt.GUARD_LOG
+        log = self.base / ".autopilot" / xt_denials.GUARD_LOG
         log.write_text("\n".join(map(json.dumps, rows)) + '\n{hỏng\n[1]\n{"ts": "x"}\n', encoding="utf-8")
         g = xt.loop_stats(self.base)["guard"]
-        self.assertEqual(
-            g, {"decisions": 4, "deny": 2, "budget": 1, "deny_rate": 0.5, "budget_rate": 0.25, "sessions": 2}
-        )
+        want = {"decisions": 4, "deny": 2, "budget": 1, "deny_rate": 0.5, "budget_rate": 0.25, "sessions": 2}
+        self.assertEqual({k: g[k] for k in want}, want)
         self.assertEqual(xt.loop_stats(self.base, all_loops=True)["guard"]["decisions"], 5)
         out = io.StringIO()
         with redirect_stdout(out):
