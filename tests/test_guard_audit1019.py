@@ -1822,7 +1822,7 @@ class AliasDefinitionTest(unittest.TestCase):
                 "grep 'alias ll=' ~/.bashrc",
                 'echo "alias x=y"',
                 "grep -n alias= README.md",
-                # tên lệnh là biến/thay lệnh (`$PYTHON …`) nay chặn — ADR-0065 lớp A, `test_hooks.GuardMatrixTest.RUNTIME_HEAD_BAD`
+                # tên lệnh là biến/thay lệnh (`$PYTHON …`) nay chặn — ADR-0065 lớp A, `test_hooks_matrix.GuardMatrixTest.RUNTIME_HEAD_BAD`
                 "aliases x=1",
                 "echo BASH_ALIAS",
             ),

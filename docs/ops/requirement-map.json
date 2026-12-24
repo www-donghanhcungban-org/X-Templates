@@ -95,8 +95,8 @@
       "evidence_kind": "máy+thủ công",
       "implementation": [".claude/hooks/guard.py", ".claude/hooks/pre-edit-guard.sh"],
       "checks": [
-        {"id": "tests.test_hooks.GuardMatrixTest.test_edit_guard_existing_tests", "type": "machine"},
-        {"id": "tests.test_hooks.GuardBashWave3Test.test_guard_bash_test_weakening", "type": "machine"},
+        {"id": "tests.test_hooks_matrix.GuardMatrixTest.test_edit_guard_existing_tests", "type": "machine"},
+        {"id": "tests.test_hooks_matrix.GuardBashWave3Test.test_guard_bash_test_weakening", "type": "machine"},
         {"id": "review:gate-config-diff-review", "type": "review", "path": "docs/ops/AUDIT-STATUS.md"}
       ]
     },

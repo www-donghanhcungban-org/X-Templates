@@ -53,10 +53,10 @@ bằng chứng chạy được trên mọi máy dev.
 - Loại: hook-lot
 - Triệu chứng: guard cho qua `function g { git push origin feat/me --force; }; g`; sau bản sửa đầu, review còn thấy `rm -rf do function x /` và `rm -f do function x .claude/settings.json` lọt khỏi `RULE_DENY`/`HOOK_BYPASS` vì từ khoá `do`, `!`, `then` làm đối số bị coi là đầu lệnh.
 - Nguyên nhân: đọc từ khoá khai thân hàm (`function TÊN`, `for TÊN do`) ở tầng token giữ vị trí đầu lệnh qua mọi từ khoá, nên `function x` làm đối số bị viết lại thành `x ()` và cắt argv của lệnh có luật.
-- Regression: tests.test_hooks.GuardFunctionKeywordTest.test_keyword_as_argument_does_not_split_argv
-- Đối chứng: tests.test_hooks.GuardFunctionKeywordTest.test_harmless_function_bodies_still_pass
+- Regression: tests.test_hooks_refs.GuardFunctionKeywordTest.test_keyword_as_argument_does_not_split_argv
+- Đối chứng: tests.test_hooks_refs.GuardFunctionKeywordTest.test_harmless_function_bodies_still_pass
 - Gỡ sửa: [".claude/hooks/guard.py", "or (start and last in SHELL_KEYWORDS)", "or (last in SHELL_KEYWORDS)"]
-- Bằng chứng: `python3 -m unittest tests.test_hooks.GuardFunctionKeywordTest.test_keyword_as_argument_does_not_split_argv tests.test_hooks.GuardFunctionKeywordTest.test_harmless_function_bodies_still_pass` → exit 0; `python3 scripts/xt.py feedback enforce revert --only ENF-003` → exit 0
+- Bằng chứng: `python3 -m unittest tests.test_hooks_refs.GuardFunctionKeywordTest.test_keyword_as_argument_does_not_split_argv tests.test_hooks_refs.GuardFunctionKeywordTest.test_harmless_function_bodies_still_pass` → exit 0; `python3 scripts/xt.py feedback enforce revert --only ENF-003` → exit 0
 - Lý do chọn: hook để lọt hành động không đảo ngược; cần đối chứng vì chặn quá tay làm hỏng việc hằng ngày.
 
 ## ENF-004 · AUD-HAR-532
