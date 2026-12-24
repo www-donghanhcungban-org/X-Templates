@@ -3493,3 +3493,10 @@
 - Chọn: Dòng ghim nằm trong `_lib.sh`, cạnh bộ nạp
 - Lý do (tiêu chí chất lượng cuối): Hook từ khoảng 530 còn 143 mili giây; ai sửa được dòng ghim thì vốn sửa được bộ nạp nên không thêm chỗ phải tin. Tệp riêng bị hai vòng tấn công phá, vòng hai ra hai lỗi đỏ do phép hỏi git; bản này qua vòng ba không còn phát hiện. Mọi lệch đều về biên dịch từ nguồn
 - Đường lùi: `python3 scripts/xt_guard_pin.py drop` rồi commit, hoặc revert commit của ADR-0190
+
+### D-962 · 2026-12-24T09:40:00+00:00 · Có chạy ca đột biến của gói `web-api-ts` ở mọi PR đổi script không (T-5847)
+
+- Phương án: (1) PR chỉ chạy ca đột biến khi gói hoặc bộ chạy ca đổi, lần đẩy lên `main` luôn chạy đủ · (2) Giữ như cũ · (3) Bỏ `scripts/xt*.py` khỏi `paths` của workflow · (4) Gộp nhiều ca vào một job
+- Chọn: PR chỉ chạy ca đột biến khi gói hoặc bộ chạy ca đổi, lần đẩy lên `main` luôn chạy đủ
+- Lý do (tiêu chí chất lượng cuối): Ca đột biến sửa mã của gói rồi chạy test của gói, không phụ thuộc `scripts/`; tốn khoảng 32 phút máy ở #1436. Phương án 3 bỏ luôn ca `clean`, là ca kiểm bộ cài và `xt.py` trên dự án thật. Không đọc được nhánh gốc thì job đỏ, không âm thầm chạy ít đi
+- Đường lùi: Bỏ đối số nhánh gốc ở bước `cases` của `pack-web-api.yml`, mọi PR lại chạy đủ

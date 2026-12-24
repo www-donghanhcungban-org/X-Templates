@@ -107,8 +107,32 @@ jobs:
           PACK: framework/templates/packs/web-api-ts
         run: python3 tests/pack_baseline.py check "$PACK" "origin/$BASE_REF"
 
+  # Ca sai cố ý chỉ phụ thuộc mã của gói, nên PR không đụng gói chỉ chạy ca `clean` (T-5847: bớt khoảng 32 phút máy mỗi PR đổi
+  # `scripts/xt*.py`). Lần đẩy lên `main` và chạy tay luôn chạy đủ.
+  scope:
+    if: ${{ github.event.pull_request.draft != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      cases: ${{ steps.cases.outputs.cases }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # job không push (AUD-CI-028)
+          fetch-depth: 0 # cần origin/<nhánh gốc>
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15.2"
+      - id: cases
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          cases=$(python3 tests/pack_mutants.py cases framework/templates/packs/web-api-ts ${BASE_REF:+"origin/$BASE_REF"})
+          echo "cases=$cases" >> "$GITHUB_OUTPUT"
+
   acceptance:
     name: pack-acceptance (${{ matrix.case }})
+    needs: scope
     if: ${{ github.event.pull_request.draft != true }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -116,7 +140,7 @@ jobs:
       fail-fast: false
       matrix:
         # `clean` = repo sạch phải XANH; các ca còn lại phải ĐỎ ở đúng test (mutants.json).
-        case: [clean, tenant-leak, broken-down, contract-runtime, contract-static, contract-request-type, retry-lookup, retry-cross-user, logout-keeps-session, logout-everywhere, audit-ref-unkeyed, audit-raw-header, login-limit-off, login-limit-race, login-lock-extends, login-limit-reveals-account, app-role-bypass-rls, app-role-inherits-data, start-as-owner, serve-as-owner, app-role-takes-owner, login-time-reveals-account, login-device-ignored, login-device-forged, login-device-outlives-password, login-outlives-password, app-role-lost-grants, app-role-of-other-database, database-open-to-cluster, database-close-cuts-users]
+        case: ${{ fromJSON(needs.scope.outputs.cases) }}
     services:
       postgres:
         # Cùng tag + digest với dự án đích hotel-manager (BASE-DEP-008: ghim digest).

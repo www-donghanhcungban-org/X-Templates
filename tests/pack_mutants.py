@@ -1,6 +1,8 @@
 """Áp và kiểm ca sai cố ý của gói sản phẩm (ADR-0068 §Xác nhận B) — CI `pack-web-api.yml` dùng, test ở `test_packs.py`.
 
   python3 tests/pack_mutants.py list <pack>                    in id các ca (mỗi dòng một id)
+  python3 tests/pack_mutants.py cases <pack> [<base-ref>]      in ma trận CI (JSON): `clean` và mọi ca; có <base-ref>
+                                                               mà PR không đụng gói hay bộ chạy ca thì chỉ `clean`
   python3 tests/pack_mutants.py apply <pack> <id> <project>    sửa đúng một chỗ (chuỗi `find` phải xuất hiện đúng 1 lần)
   python3 tests/pack_mutants.py check <pack> <id> <junit.xml>  exit 0 khi ca bị bắt: ≥ 1 test đỏ và có test đỏ mang tên
                                                                chứa `expect_fail` (đỏ vì lý do khác không tính là bắt)
@@ -12,10 +14,25 @@ Thoát 1 = ca sống sót / không áp được; 2 = tham số sai.
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
+
+
+# Ca sai chỉ sửa mã của gói rồi chạy test của gói: kết quả không phụ thuộc `scripts/`. Installer và `xt.py` do ca `clean` kiểm.
+MUTANT_INPUTS = ("framework/templates/packs/", "tests/pack_mutants.py", ".github/workflows/pack-web-api.yml")
+
+
+def cases(pack: Path, base: str = "") -> list[str]:
+    """Ma trận của job `acceptance`. Không đọc được `base` → CalledProcessError: job đỏ, không âm thầm chạy ít đi."""
+    if base:
+        argv = ["git", "diff", "--name-only", "--no-renames", f"{base}...HEAD"]
+        changed = subprocess.run(argv, capture_output=True, text=True, check=True).stdout.splitlines()
+        if not any(path.startswith(MUTANT_INPUTS) for path in changed):
+            return ["clean"]
+    return ["clean", *load(pack)]
 
 
 def load(pack: Path) -> dict[str, dict[str, Any]]:
@@ -72,6 +89,9 @@ def promotion(report: Path) -> str:
 def main(argv: list[str]) -> int:
     if len(argv) == 2 and argv[0] == "list":
         print("\n".join(load(Path(argv[1]))))
+        return 0
+    if len(argv) in (2, 3) and argv[0] == "cases":
+        print(json.dumps(cases(Path(argv[1]), *argv[2:])))
         return 0
     if len(argv) == 2 and argv[0] == "promotion":
         problem = promotion(Path(argv[1]))

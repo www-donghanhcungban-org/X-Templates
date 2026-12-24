@@ -516,13 +516,41 @@ class MutantsTest(unittest.TestCase):
                 self.assertNotEqual((app / m["file"]).read_text(encoding="utf-8"), before)
                 self.assertTrue(m["expect_fail"] and m["why"])
 
-    def test_ci_matrix_runs_every_mutant(self):
-        """Ca thêm vào `mutants.json` mà quên ma trận CI thì không bao giờ chạy (AUD-SEC-502): ma trận = clean + mọi ca."""
+    def test_ci_matrix_comes_from_the_cases_command(self):
+        """Ca thêm vào `mutants.json` mà CI không chạy thì vô nghĩa (AUD-SEC-502): ma trận do lệnh `cases` sinh, không chép tay."""
         wf = (ROOT / ".github" / "workflows" / "pack-web-api.yml").read_text(encoding="utf-8")
-        rows = [ln.split(":", 1)[1].strip() for ln in wf.splitlines() if ln.strip().startswith("case: [")]
-        self.assertEqual(len(rows), 1, rows)
-        cases = [c.strip() for c in rows[0].strip("[]").split(",")]
-        self.assertEqual(cases, ["clean", *pack_mutants.load(PACK)])
+        rows = [ln.strip() for ln in wf.splitlines() if ln.strip().startswith("case:")]
+        self.assertEqual(rows, ["case: ${{ fromJSON(needs.scope.outputs.cases) }}"])
+        self.assertIn('pack_mutants.py cases framework/templates/packs/web-api-ts ${BASE_REF:+"origin/$BASE_REF"})', wf)
+        code, out = self.run_main("cases", str(PACK))
+        self.assertEqual((code, json.loads(out)), (0, ["clean", *pack_mutants.load(PACK)]))
+
+    def test_mutants_run_only_when_the_pack_or_its_runner_changes(self):
+        repo = self.tmp / "repo"
+        git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+        subprocess.run(["git", "init", "-q", "-b", "goc", str(repo)], check=True)
+        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "goc"], check=True)
+        every = ["clean", *pack_mutants.load(PACK)]
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(repo)
+        for path, want in {
+            "scripts/xt.py": ["clean"],
+            "scripts/install.py": ["clean"],
+            "framework/templates/packs/web-api-ts/starter/src/server.ts": every,
+            "framework/templates/packs/web-api-ts/mutants.json": every,
+            "tests/pack_mutants.py": every,
+            ".github/workflows/pack-web-api.yml": every,
+        }.items():
+            with self.subTest(path):
+                subprocess.run([*git, "checkout", "-q", "-B", "pr", "goc"], check=True)
+                (repo / path).parent.mkdir(parents=True, exist_ok=True)
+                (repo / path).write_text("x", encoding="utf-8")
+                subprocess.run([*git, "add", path], check=True)
+                subprocess.run([*git, "commit", "-q", "-m", "pr"], check=True)
+                code, out = self.run_main("cases", str(PACK), "goc")
+                self.assertEqual((code, json.loads(out)), (0, want))
+        with self.assertRaises(subprocess.CalledProcessError):  # không có nhánh gốc: đỏ, không chạy ít đi trong im lặng
+            self.run_main("cases", str(PACK), "khong-co")
 
     def test_every_expect_fail_names_an_existing_test(self):
         """AUD-TEST-086: `expect_fail` đổi tên/gõ sai thì `check` báo "không ở test mong đợi" chỉ khi CI chạy — kiểm sớm
