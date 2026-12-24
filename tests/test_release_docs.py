@@ -16,8 +16,8 @@ PACK_REL = "framework/templates/packs/web-api-ts"
 PACK = ROOT / PACK_REL
 STARTER_REL = f"{PACK_REL}/starter"
 
-# Audit có trong Lighthouse 12.6.1 mà 13.9.0 không còn (so `core/audits/` của hai gói npm, 2026-12-24). Bỏ tên một từ
-# `viewport` và `font-size`: trùng chữ CSS và HTML thường.
+# Audit có trong Lighthouse 12.6.1 mà 13.9.0 không còn (so `core/audits/` của hai gói npm, 2026-12-24). Bỏ
+# `viewport`, `font-size` và `font-display`: trùng chữ CSS và HTML thường, không phân biệt được bằng tên.
 REMOVED_AUDITS = (
     "critical-request-chains",
     "dom-size",
@@ -71,7 +71,8 @@ class UpgradeFileListTest(unittest.TestCase):
         base = re.search(r"Từ bản (\d+\.\d+\.\d+)", self.text)
         assert base, "mục Nâng phải ghi bản gốc: `Từ bản X.Y.Z`"
         self.tag = f"v{base[1]}"
-        self.named = set(re.findall(r"`([^`\n]+)`", self.text))
+        steps = self.text.split("\n3. ", 1)[0]  # chỉ bước 1 và 2 là danh sách tệp; phần sau nhắc lại vài tên
+        self.named = set(re.findall(r"`([^`\n]+)`", steps))
 
     def covered(self, path: str) -> bool:
         if path.startswith("src/migrations/") and Path(path).stem in self.named:
@@ -82,6 +83,10 @@ class UpgradeFileListTest(unittest.TestCase):
         out = git("diff", "--name-only", "--no-renames", self.tag, "--", STARTER_REL)
         changed = [line.removeprefix(f"{STARTER_REL}/") for line in out.splitlines()]
         self.assertEqual([p for p in changed if not self.covered(p)], [])
+
+    def test_dependency_updates_do_not_need_a_readme_change(self):
+        """PR nâng phụ thuộc của bot chỉ đổi hai tệp này và không sửa được README."""
+        self.assertEqual([p for p in ("package.json", "pnpm-lock.yaml") if not self.covered(p)], [])
 
     def test_names_every_changed_package_script(self):
         old = json.loads(git("show", f"{self.tag}:{STARTER_REL}/package.json"))["scripts"]

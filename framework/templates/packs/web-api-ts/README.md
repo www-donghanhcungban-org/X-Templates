@@ -305,7 +305,7 @@ Từ bản 3.49.0. Danh sách ở bước 1 và 2 là mọi tệp starter đã �
 1. Chép `src/audit.ts`, `src/login-limit.ts`, `src/roles.ts` và hai migration `0007_app_runtime`, `0008_login_attempts`. Dự án đã
    có migration riêng từ `0007` thì lấy hai số kế tiếp còn trống, đổi tên tệp và khoá đăng ký. Không sửa migration đã áp.
 2. Gộp `src/auth.ts`, `src/server.ts`, `src/db.ts`, `src/migrate.ts`, `src/notes-ui/app.js`, `contract/openapi.json`,
-   `prototype/`, `package.json`, `vitest.config.ts`, `scripts/dev.ts`, `scripts/dev-check.ts`, `scripts/dev-db.ts`,
+   `prototype/`, `package.json` (kèm `pnpm-lock.yaml` khi phụ thuộc đổi), `vitest.config.ts`, `scripts/dev.ts`, `scripts/dev-check.ts`, `scripts/dev-db.ts`,
    `scripts/db-target.ts`, `scripts/test-with-postgres.sh`, `tests_e2e/pack_preview.py`, `tests_e2e/pack_prototype.py`,
    `tests_e2e/pack_ui_matrix.py` và `test/`. Trong `package.json`, ba script đổi là `db:dev` (mới), `dev` và `migrate`:
    thiếu chúng thì không có lệnh `pnpm db:dev`, còn `pnpm dev` và `pnpm migrate up` không đọc `.env`. `login` nay nhận thêm
