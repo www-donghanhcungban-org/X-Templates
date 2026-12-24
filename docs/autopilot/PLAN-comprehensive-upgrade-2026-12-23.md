@@ -139,14 +139,14 @@
 | Không chạy `pack-web-api` | 147–148 | 124–134 |
 
 Workflow `CI` giảm từ 142–157 còn 114–133 phút nhờ T-5828, nhưng `pack-web-api` tăng từ 18 lên 46–51 phút khi thêm ca đột biến. T-5847 bớt
-khoảng 32–35 phút ở PR không đụng gói; ước tính còn khoảng 140 phút, vẫn chưa tới mức giảm 25 %. Phần còn lại là hai lượt trọn bộ test
+khoảng 32–35 phút ở PR không đụng gói; đo ở #1444 còn 139 phút, vẫn chưa tới mức giảm 25 %; PR có đụng gói (#1443) vẫn tốn 184 phút. Phần còn lại là hai lượt trọn bộ test
 (Python 3.15 và 3.13), giữ lại vì mỗi lượt bắt một loại lỗi khác nhau.
 
 ## Việc cần chủ dự án
 
 | Việc | Vì sao chỉ chủ làm được | Cần trước | Nếu chưa trả lời |
 |---|---|---|---|
-| Xác nhận địa chỉ PayPal đúng (R-08) | Tiền có thể tới sai người | Ngay | Đề nghị tạm gỡ liên kết |
+| ~~Xác nhận địa chỉ PayPal đúng (R-08)~~ | Chủ đã xác nhận 2026-12-24: `paypal.me/donhanhcungban` là đúng; README sửa chữ hiển thị cho khớp | — | — |
 | ~~Vì sao 9 dự án không có blueprint, và có muốn chúng dùng không~~ | Chủ đã quyết 2026-12-24 (D-964): tám dự án dùng blueprint, `stored` giữ harness | — | — |
 | Mức `risk` của cả 17 dự án; `type` của stored, Dhcb-Tools, Sales-Hunter, X-Studio (phần còn lại của T-5797) | Mức rủi ro là quyết định của người chịu trách nhiệm | Đợt 2 | Sổ để trống, `registry --usage` vẫn chạy |
 | Chuyển `XT_STEWARD_TOKEN` vào môi trường giới hạn nhánh, hoặc dùng GitHub App; bật bản phát hành bất biến | Khoá thật và quyền quản trị | Đợt 5 | T-5826 chỉ báo lệch |

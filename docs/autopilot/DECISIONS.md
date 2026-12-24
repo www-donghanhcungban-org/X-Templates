@@ -3521,3 +3521,17 @@
 - Chọn: Không làm, ghi `[~]` từng mục như hiện nay
 - Lý do (tiêu chí chất lượng cuối): Đo trên mã thật: khai cả ba là "không" thì ở S vẫn 70 MUST như cũ; ở M web-app 474 còn 425, desktop-app 405 còn 357, cli-tool 273 còn 259. Thanh toán và repo công khai không có nhóm mục riêng để gỡ. Lượt phản biện tìm ra bốn đường miễn nhầm hoặc mất dấu MUST đã miễn, phần nhiều là yêu cầu pháp lý và bảo mật dữ liệu. Lợi nhỏ, rủi ro rơi đúng vào chỗ nặng nhất
 - Đường lùi: Mở lại khi có dự án ở M hoặc L mà số mục `[~]` vì cùng một dữ kiện gây khó thật; thiết kế gốc là ba dữ kiện, danh sách ID tường minh, chỉ gom mục chưa có trạng thái
+
+### D-966 · 2026-12-24T11:23:41+00:00 · Phát hành các thay đổi sau 3.49.0 bằng số nào?
+
+- Phương án: (1) 3.50.0: thêm lệnh, thêm chỗ guard chặn, đổi định dạng blueprint nhưng vẫn đọc bản cũ · (2) 4.0.0: coi hook chặn khi thiếu guard và miễn trừ quá hạn là phá vỡ tương thích · (3) Tách thành nhiều bản nhỏ
+- Chọn: 3.50.0: thêm lệnh, thêm chỗ guard chặn, đổi định dạng blueprint nhưng vẫn đọc bản cũ
+- Lý do (tiêu chí chất lượng cuối): Tệp blueprint và manifest cũ vẫn đọc được, không gỡ lệnh nào của dự án đích. Cổng chặt hơn đều nêu lý do và cách sửa, CHANGELOG ghi việc dự án đích phải làm. Các thay đổi đã trộn trên `main` và được rà như một khối nên tách ra sẽ phải rà lại
+- Đường lùi: Dự án đích ở lại v3.49.0, hoặc `git revert` commit nâng; không thay tag đã phát hành
+
+### D-967 · 2026-12-24T13:42:53+00:00 · Hai lỗ cam có từ trước của guard (AUD-SEC-1049, AUD-SEC-1051): sửa trước 3.50.0 hay chấp nhận có hạn?
+
+- Phương án: (1) Chấp nhận có hạn, phát hành 3.50.0 với guard hiện tại, làm tiếp hai nhánh sửa · (2) Giữ 3.50.0 lại tới khi sửa xong cả hai · (3) Đưa hai bản sửa dở vào 3.50.0
+- Chọn: Chấp nhận có hạn, phát hành 3.50.0 với guard hiện tại, làm tiếp hai nhánh sửa
+- Lý do (tiêu chí chất lượng cuối): Hai lỗ có từ trước, không do bản này. Đã thử sửa và rà đối kháng: bản PowerShell chặn oan lệnh hằng ngày (`ssh-add`, `wsl git status`, `$_.key`), bản liên kết chặn oan `git status` sau `cd` vào liên kết, và cả hai vẫn còn đường lọt. Guard chưa ổn định mà đưa vào sát lúc phát hành thì rủi ro hơn lỗ đang có; 3.50.0 đã chặt hơn 3.49.0 vì bản cũ không xét PowerShell. Bản sửa nằm ở nhánh `fix/guard-350-orange` và `fix/guard-350-links`. Chủ repo xem lại khi ký
+- Đường lùi: Chủ repo không ký thì giữ 3.50.0 lại và làm phương án 2; hạn hai hàng sổ giữ nguyên 2027-01-21 và 2027-02-05

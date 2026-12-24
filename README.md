@@ -161,7 +161,7 @@ X-Templates provides guidance and tools, not a guarantee that a project is secur
 
 If X-Templates is useful to you, you can **[Buy me a coffee via PayPal ☕](https://paypal.me/donhanhcungban)**. Voluntary contributions help maintain the framework and its documentation:
 
-- **PayPal:** [@donghanhcungban](https://paypal.me/donhanhcungban).
+- **PayPal:** [@donhanhcungban](https://paypal.me/donhanhcungban).
 - **Vietnam bank transfer:** Techcombank account `890977819110`, or scan the [VietQR code](docs/assets/donate-vietqr-techcombank.png).
 - **Contact and implementation support:** [Zalo / phone +84 977 819 110](https://zalo.me/0977819110) · admin@donghanhcungban.org. Support is available online or in Ho Chi Minh City, with terms agreed separately.
 
@@ -506,7 +506,7 @@ hộ để tác giả duy trì và cập nhật nội dung (chuẩn, luật, phi
 
 <img src="docs/assets/donate-vietqr-techcombank.png" alt="Mã VietQR ủng hộ: Techcombank, số tài khoản 890977819110" width="260">
 
-- **PayPal:** [@donghanhcungban](https://paypal.me/donhanhcungban).
+- **PayPal:** [@donhanhcungban](https://paypal.me/donhanhcungban).
 - Quét mã VietQR bằng ứng dụng ngân hàng bất kỳ, hoặc chuyển khoản **Techcombank — số tài khoản `890977819110`**.
 - Liên hệ, góp ý, hợp tác: điện thoại / Zalo **[+84 977 819 110](https://zalo.me/0977819110)** ·
   email **admin@donghanhcungban.org**. Lỗi và đề xuất tính năng xin mở [issue](https://github.com/www-donghanhcungban-org/X-Templates/issues).

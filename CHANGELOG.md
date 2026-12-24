@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+## [3.50.0] - 2026-12-24
+
 - **Màn Tiến độ blueprint không còn báo đã xong khi cổng đỏ**: MUST có miễn trừ không hợp lệ (thiếu `Duyệt:`, quá hạn, hạn không có thật) nay tính là chưa đạt và hiện kèm lý do; `GET /api/blueprint` thêm `bad_waivers`, `waiver_warnings`. Các màn cũng không còn in chữ `null`. **Dự án đích** nhận khi nâng khung, không phải làm gì.
 - **Ghép lại blueprint giữ dấu của mục có ghi chú tự do**: mục SHOULD/MAY không có đuôi `→ Kiểm:` hay `· Nguồn:` mà dự án ghi thêm như `— xong ở PR #12` từng bị đặt lại `[ ]` dù khung không đổi chữ. **Dự án đích** đã mất dấu kiểu này thì tìm mục có `— Cũ (rev …, trước đó [x])` mà chữ yêu cầu không đổi rồi tick lại; ghi chú cũ lấy từ lịch sử git.
 - `release-check` và `release-sign` dùng đúng khung ở `--framework` khi đọc bảng việc của người; khung thiếu tệp thì báo thiếu tệp khung thay vì đổ cho `BLUEPRINT.md`.
