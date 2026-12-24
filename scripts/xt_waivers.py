@@ -8,11 +8,21 @@ from __future__ import annotations
 
 import datetime as dt
 import re
+import shlex
 
 DUE_RE = re.compile(r"(?<!\w)Hạn\s*:\s*([0-9]{4}-[0-9]{1,2}-[0-9]{1,2})(?![0-9])")
 ISO_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 APPROVED_ON_RE = re.compile(r"Duyệt\s*:\s*[\"“][^\"”]{3,}[\"”]\s*\(?([0-9]{4}-[0-9]{2}-[0-9]{2})")
-NOOP_RE = re.compile(r"(?:true|:|(?:/usr)?/bin/true|exit(?:\s+0)?|(?:echo|printf)(?:\s[^|&<>$`()]*)?)")
+NOOP_RE = re.compile(
+    r"(?:true|:|(?:/usr)?/bin/true|exit\s+0|echo(?:\s[^|&<>$`()]*)?|printf\s+[^-\s%|&<>$`()][^%|&<>$`()]*)"
+)
+# Phần lệnh có thể kết thúc shell hay đổi cách nó chạy (`set -e`, `exit 1`, `trap`, `. tệp`, `$LENH`, `${X:?}`, chú thích…):
+# phần sau chưa chắc chạy, nên không kết luận.
+SHELL_RE = re.compile(
+    r"(?<![\w./-])(?:set|trap|exit|exec|eval|source|return|kill|shopt|readonly)(?![\w./-])"
+    r"|(?:^|[({&!]\s*|\b(?:if|elif|then|else|do|while|until)\s+)(?:\.\s|\"?\$)"
+    r"|\$\{[^}]*\?|\$\(\(|\(\)|(?:^|\s)#"
+)
 SPLIT_RE = re.compile(r"(&&|\|\||;)")
 
 
@@ -48,12 +58,22 @@ def warnings(level: str, seg: str) -> list[str]:
     return found
 
 
+def _whole(part: str) -> bool:
+    """Phần cắt ra là lệnh trọn vẹn: dấu nháy đủ cặp, nên chỗ cắt không nằm trong chuỗi."""
+    try:
+        return bool(shlex.split(part))
+    except ValueError:
+        return False
+
+
 def is_empty_check(cmd: str) -> bool:
-    """Lệnh luôn exit 0 dù mã đúng hay sai: chỉ gồm `true`/`:`/`echo`…, hoặc kết thúc bằng `|| true`, `; echo …`.
-    Lệnh rỗng hẳn không thuộc đây (`--run` đã đỏ exit 2)."""
+    """Lệnh chắc chắn exit 0 dù mã đúng hay sai: chỉ gồm `true`/`:`/`echo`…, hoặc kết thúc bằng `|| true`, `; echo …` mà không
+    phần nào trước đó dừng được shell. Không chắc → False. Lệnh rỗng hẳn không thuộc đây (`--run` đã đỏ exit 2)."""
     pieces = [p.strip() for p in SPLIT_RE.split(cmd.strip().rstrip(";").strip())]
     parts, separators = pieces[::2], pieces[1::2]
-    if not all(parts):
+    if not all(map(_whole, parts)):
         return False
     noop = [bool(NOOP_RE.fullmatch(p)) for p in parts]
-    return all(noop) or bool(separators) and separators[-1] != "&&" and noop[-1]
+    if all(noop):
+        return True
+    return separators[-1:] not in ([], ["&&"]) and noop[-1] and not any(map(SHELL_RE.search, parts[:-1]))
