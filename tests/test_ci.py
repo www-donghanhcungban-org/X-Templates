@@ -427,7 +427,7 @@ class GateFanOutTest(unittest.TestCase):
                         self.assertLess(setup_step, python_step.start())
                     # `compat-py313` (ADR-0094) kiểm sàn runtime: 3.13 mới nhất, không theo bản ghim của repo.
                     expected = '"3.13"' if name == "compat-py313" else f'"{version}"'
-                    # `checks` còn cài đủ các bản khung hỗ trợ để dựng lại tệp ghim của guard (ADR-0188).
+                    # `checks` còn cài đủ các bản khung hỗ trợ để dựng lại dòng ghim của guard (ADR-0190).
                     pins = [expected, "|"] if path.name == "ci.yml" and name == "checks" else [expected]
                     self.assertEqual(re.findall(r"(?m)^          python-version: (.+)$", body), pins)
 

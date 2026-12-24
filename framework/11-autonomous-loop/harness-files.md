@@ -72,14 +72,11 @@ OS/devcontainer có egress allowlist (`LOOP-HARNESS-022`) và việc phiên chí
   Hook guard khi đó chạy `fence.sh` (bash thuần): chặn mọi lời gọi ở mọi chính sách, trừ vài lệnh chỉ đọc và lệnh khôi phục tệp hook, và
   luôn báo cho agent chỗ hỏng cùng cách sửa. Máy không có `python3` thì agent gần như chỉ đọc được. Giá trị lạ của `XT_GUARD_POLICY` được
   coi là `strict`, của `XT_GUARD_PHASE` là `harden`. Host khác gọi thẳng `python3 … xt_adapter.py` nên thiếu `python3` thì tuỳ host.
-- **Tệp ghim bytecode của guard** (`.claude/hooks/guard-pin.sh`, ADR-0188): có nó thì hook không biên dịch lại `guard.py` ở mỗi lời
-  gọi. Hook chỉ chạy bytecode trong `~/.cache/x-templates/guard/` khi băm của những byte sắp nạp khớp dòng ghim cho đúng bản Python và
-  đúng `guard.py`, và tệp ghim trùng bản trong index của git; lệch, thiếu, hỏng hay không phải tệp thường thì biên dịch từ nguồn, cùng
-  quyết định. Vì thế cài hay nâng xong phải `git add` tệp ghim thì hook mới nhanh. `session-start.sh` dựng lại dòng của Python đang chạy, đổ
-  kho, và báo vào phiên khi tệp ghim sai. **Sửa `guard.py` thì chạy `python3 .xtemplates/scripts/xt_guard_pin.py drop` rồi commit**: hook
-  chạy từ nguồn, còn giữ tệp ghim cũ thì `doctor` và CI mẫu đỏ. Bộ cài luôn thay hoặc xoá tệp ghim cùng `guard.py`. `doctor` chỉ cảnh báo
-  khi tệp ghim trùng manifest mà Python ở máy dựng ra khác. **Giới hạn:** pyc của thư viện chuẩn và trình `python3` trên
-  PATH mà agent ghi được thì vẫn đổi được guard, có hay không có tệp ghim; lớp đỡ là sandbox (`LOOP-HARNESS-022`).
+- **Dòng ghim bytecode của guard** (khối `PINS` trong `.claude/hooks/_lib.sh`, ADR-0190): hook không biên dịch lại `guard.py` ở mỗi lời
+  gọi khi băm của bytecode trong `~/.cache/x-templates/guard/` khớp dòng ghim cho đúng bản Python và đúng `guard.py`. Lệch, thiếu hay hỏng
+  thì biên dịch từ nguồn, cùng quyết định, chỉ chậm hơn. `session-start.sh` đổ kho ở nền. Dự án sửa `guard.py` không phải làm gì thêm;
+  giữ `_lib.sh` riêng không có khối ghim thì hook chỉ chậm hơn. **Giới hạn:** pyc của thư viện chuẩn và trình `python3` trên PATH mà
+  agent ghi được thì vẫn đổi được guard, có hay không có dòng ghim; lớp đỡ là sandbox (`LOOP-HARNESS-022`).
 - **Nhật ký quyết định của guard** (`.autopilot/guard-log.jsonl`, chỉ khi dự án có `.autopilot/`): mỗi lần guard xét ghi một
   dòng gồm thời điểm, phiên, chế độ, kết luận, mã lý do, các họ lệnh và băm. Một lời gọi MCP có thể thành nhiều lần xét. Lần chặn
   của `fence.sh` và của cổng commit không được tính là chặn trong sổ. Họ lệnh lấy từ danh sách khai sẵn trong `guard_log.py`

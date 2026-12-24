@@ -87,7 +87,6 @@ fence_down() { # $1=bash|edit|mcp|tool|permission $2=python|guard|rules|lib|read
   guard)
     if [ -s "${BASH_SOURCE[0]%/*}/guard.py" ]; then
       why="không nạp được guard.py: .claude/hooks/guard.py hoặc bộ nạp trong .claude/hooks/_lib.sh hỏng, hay python3 không phải CPython 3.13 trở lên; khôi phục cả hai tệp bằng git checkout -- .claude/hooks/guard.py .claude/hooks/_lib.sh, bằng $force, hoặc sửa bằng Edit"
-      [ -e "${BASH_SOURCE[0]%/*}/guard-pin.sh" ] && why="$why; khôi phục cả .claude/hooks/guard-pin.sh"
     else
       why=".claude/hooks/guard.py vắng hoặc rỗng; khôi phục bằng git checkout -- .claude/hooks/guard.py, bằng $force, hoặc sửa bằng Edit"
     fi

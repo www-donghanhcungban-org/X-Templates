@@ -310,20 +310,15 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-      # ADR-0188: tệp ghim bytecode của guard phải dựng lại được từng byte bằng đủ ba bản Python khung hỗ trợ; vắng thì đạt. Chạy ở
-      # mọi PR, không lọc theo tệp đổi. Bản vá ghim cứng: bản vá mới có thể biên dịch khác mà tệp ghim không sai.
-      - name: Có tệp ghim của guard không
-        id: guard-pin
-        run: |
-          if [ -n "$(git ls-files -- .claude/hooks/guard-pin.sh)" ]; then echo "present=true" >> "$GITHUB_OUTPUT"; fi
+      # ADR-0190: khối `PINS` trong `_lib.sh` rỗng, hoặc dựng lại được từng byte bằng đủ ba bản Python khung hỗ trợ. Bản vá ghim cứng:
+      # bản vá mới có thể biên dịch khác mà dòng ghim không sai.
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        if: steps.guard-pin.outputs.present == 'true'
         with:
           python-version: |
             3.13.15
             3.14.6
             3.15.2
-      - name: Tệp ghim của guard dựng lại trùng từng byte
+      - name: Dòng ghim bytecode của guard dựng lại trùng từng byte
         run: python3 -I scripts/xt_guard_pin.py check --all
 
   # E2E trình duyệt cho app cục bộ `xt.py app` (T-1992, D-133, PRF-WEB-006): 8 màn × 2 viewport (1280×800, 390×844),

@@ -1397,8 +1397,7 @@ def registered_hooks() -> set[str]:
         re.findall(r"\.claude/hooks/([\w.-]+)", (SRC / ".claude" / "settings.json").read_text(encoding="utf-8"))
     )
     sources = [hooks / n for n in named if (hooks / n).is_file()]
-    found = named | {s for p in sources for s in re.findall(r'\$\(dirname "\$0"\)/([\w.-]+)', p.read_text("utf-8"))}
-    return found - {Path(GUARD_PIN).name}  # đi cùng guard.py, không theo luật giữ tệp dự án đã sửa (`guard_pin_step`)
+    return named | {s for p in sources for s in re.findall(r'\$\(dirname "\$0"\)/([\w.-]+)', p.read_text("utf-8"))}
 
 
 def harness_sources(target: Path) -> list[Path]:
@@ -1418,37 +1417,12 @@ def harness_sources(target: Path) -> list[Path]:
     return sources
 
 
-GUARD, GUARD_PIN = ".claude/hooks/guard.py", ".claude/hooks/guard-pin.sh"
-
-
-def guard_pin_step(target: Path, guard_action: str) -> tuple[str, bytes]:
-    """Tệp ghim bytecode của guard (ADR-0188) khi `guard.py` nhận `guard_action`: ('copied' | 'updated' | 'kept' | 'deleted' |
-    '' khi không có việc, nội dung). Chỉ đi cùng đúng `guard.py` của bản khung: dự án giữ guard riêng, hoặc bản khung không có
-    tệp ghim đúng, thì tệp ghim đang có bị xoá. Không bao giờ giữ bản cũ hay đưa `.xtemplates-new`: tệp ghim cũ là chỗ gài sẵn
-    bytecode."""
-    src, dst = SRC / GUARD_PIN, target / GUARD_PIN
-    if parent_symlink(dst):  # guard.py cũng bị bỏ qua: không ghi, không xoá xuyên liên kết
-        return "", b""
-    have = os.path.lexists(dst)
-    ours = guard_action in ("copied", "updated", "kept") and src.is_file()
-    if not ours or not sibling("xt_guard_pin").matches(src.read_bytes(), (SRC / GUARD).read_bytes()):
-        return "deleted" if have else "", b""
-    data = src.read_bytes()
-    if have and not dst.is_symlink() and dst.is_file() and dst.read_bytes() == data:
-        return "kept", data
-    return "updated" if have else "copied", data
-
-
 def copy_harness_files(
     target: Path, force_harness: bool, manifest: dict[str, str], stats: Counter[str]
 ) -> dict[str, str]:
     """Copy-if-absent từng file harness; trả manifest mới: hash bản khung vừa đưa (`HASHED`, kể cả `.xtemplates-new`),
     giữ hash cũ khi `kept-own`/symlink."""
     new_manifest: dict[str, str] = {}
-    guard = SRC / GUARD, target / GUARD, force_harness, None, manifest.get(GUARD)
-    pin_action, pin = guard_pin_step(target, classify_copy(*guard)[0] if guard[0].is_file() else "")
-    if pin_action in ("updated", "deleted"):  # xoá trước khi đổi guard.py: đứt giữa chừng thì hook chạy từ nguồn
-        (target / GUARD_PIN).unlink()
     for src in harness_sources(target):
         rel = src.relative_to(SRC).as_posix()
         r = copy_if_absent(src, target / rel, force_harness, installed_hash=manifest.get(rel))
@@ -1457,10 +1431,6 @@ def copy_harness_files(
             new_manifest[rel] = sha256(src.read_bytes())
         elif rel in manifest:
             new_manifest[rel] = manifest[rel]
-    if pin_action in ("copied", "updated"):
-        write_bytes_atomic(target / GUARD_PIN, pin)
-    stats.update([pin_action] if pin_action else [])
-    new_manifest.update({GUARD_PIN: sha256(pin)} if pin else {})
     return new_manifest
 
 
@@ -3193,7 +3163,7 @@ def plan_files(
     target: Path, force_harness: bool, no_harness: bool, with_github: bool, preset: str | None = None
 ) -> list[dict[str, Any]]:
     """Hành động dự kiến cho từng file harness/gốc/GitHub: copied | kept | updated | kept-own | updated-new |
-    skipped-symlink | kept-deleted (tệp `.github/` dự án đã xoá) | deleted (tệp ghim của guard, `guard_pin_step`). Cùng hash như cài thật: manifest, file gốc chưa có hash thì suy từ mẫu cũ (`infer_root_hashes`)."""
+    skipped-symlink | kept-deleted (tệp `.github/` dự án đã xoá). Cùng hash như cài thật: manifest, file gốc chưa có hash thì suy từ mẫu cũ (`infer_root_hashes`)."""
     replacement = legacy_manifest_replacement(target)
     installed = load_manifest(target) if replacement is None else parse_manifest(replacement[0])
     hashes = {**infer_root_hashes(target), **installed}  # manifest thắng hash suy
@@ -3206,15 +3176,12 @@ def plan_files(
     ]
     if with_github:
         jobs += [(SRC / gsrc, gh, False, github_template(gsrc), None) for gh, gsrc in GITHUB_FILES.items()]
-    plan = [
+    return [
         {"path": job[1], "action": "kept-deleted"}
         if job[1] in GITHUB_FILES and github_deleted(target, job[1], hashes)
         else plan_entry(target, job, hashes.get(job[1]))
         for job in jobs
     ]
-    guard = next((f["action"] for f in plan if f["path"] == GUARD), "")
-    pin = "" if no_harness else guard_pin_step(target, guard)[0]
-    return [*plan, *([{"path": GUARD_PIN, "action": pin}] if pin else [])]
 
 
 def install_plan(

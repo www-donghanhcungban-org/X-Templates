@@ -35,32 +35,26 @@ sys.exit(m.main())
 ' "$@"
 }
 
-# Như `py_run`, chỉ cho guard.py: biên dịch nó tốn hơn 400 ms mỗi lời gọi (ADR-0188). Bytecode trong kho ở máy chỉ được chạy
-# khi băm của đúng những byte sắp nạp, cùng khoá Python và băm nguồn vừa đọc, khớp dòng trong `guard-pin.sh` cạnh guard.py
-# (CI dựng lại). Kho không cần đáng tin: mọi lệch, thiếu, hỏng, tệp không thường, quá cỡ → biên dịch từ nguồn. Tệp ghim chỉ được
-# dùng khi nội dung vừa đọc đúng là bản trong index của git: sửa nó thì `git status` thấy, kể cả khi `.git/info/exclude` che.
-# Thư viện nạp trước khi chèn thư mục hook vào sys.path. Khoá và cách băm phải khớp `BUILD` ở scripts/xt_guard_pin.py.
+# Như `py_run`, chỉ cho guard.py: biên dịch nó tốn hơn 400 ms mỗi lời gọi (ADR-0190). Bytecode trong kho ở máy chỉ được chạy
+# khi băm của đúng những byte sắp nạp, cùng khoá Python và băm nguồn vừa đọc, khớp một dòng của `PINS`. Kho không cần đáng tin:
+# mọi lệch, thiếu, hỏng → biên dịch từ nguồn. `PINS` rỗng, hoặc do `scripts/xt_guard_pin.py write` ở repo khung ghi lúc cắt bản
+# (CI dựng lại); dự án sửa guard.py thì cứ để nguyên, dòng không khớp nguồn không có hiệu lực. Không chạy tiến trình con, không
+# đụng stdin trước guard: payload nằm ở đó. Thư viện nạp trước khi chèn thư mục hook vào sys.path. Khoá và cách băm phải khớp
+# `BUILD` ở scripts/xt_guard_pin.py.
 guard_run() { # $1=đường dẫn guard.py $2…=đối số
   python3 -X utf8 -I -S -B -c 'import sys
-def read(path, low, high):
+# guard-pin: begin
+PINS = """
+"""
+# guard-pin: end
+def read(path, size):
     flags = os.O_RDONLY
     for n in ("O_NONBLOCK", "O_NOFOLLOW", "O_BINARY"):
         flags |= getattr(os, n, 0)
     if os.lstat(path).st_mode >> 12 != 8:
         raise OSError
     with open(os.open(path, flags), "rb") as h:
-        s = os.fstat(h.fileno())
-        if s.st_mode >> 12 != 8 or not low <= s.st_size <= high:
-            raise OSError
-        return h.read(s.st_size)
-def indexed(root, pin):
-    import subprocess
-    from _sha1 import sha1
-    argv = "git -c core.fsmonitor=false ls-files -s -- .claude/hooks/guard-pin.sh".split()
-    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    out = subprocess.run(argv, cwd=root, env=env, capture_output=True, timeout=5).stdout.split()
-    data = b"blob %d\0" % len(pin) + pin
-    return len(out) == 4 and out[1].decode() in (sha1(data).hexdigest(), sha256(data).hexdigest()) and out[2] == b"0"
+        return h.read(size + 1)
 p = sys.argv[1]
 d, _, f = p.rpartition("/")
 raw = open(p, "rb").read()
@@ -71,16 +65,14 @@ try:
     from _sha2 import sha256
     abi = getattr(sys, "abiflags", "")
     key = f"{sys.implementation.cache_tag}-{MAGIC_NUMBER.hex()}{abi}-O{sys.flags.optimize}"
-    pin = read((d or ".") + "/guard-pin.sh", 1, 4096)
-    (_, _, size, src, want), = [r for r in map(str.split, pin.decode().splitlines()) if r[1:2] == [key]]
-    if src == sha256(raw).hexdigest() and (size := int(size)) < 1 << 26:
-        home = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
-        blob = read(os.path.join(home, "x-templates", "guard", want + ".bin"), size, size)
-        if sha256(f"{key} {src} ".encode() + blob).hexdigest() == want and indexed((d or ".") + "/../..", pin):
-            code = marshal.loads(blob)
-            code = code if type(code) is type(read.__code__) else None
+    src = sha256(raw).hexdigest()
+    (size, want), = [(int(r[1]), r[3]) for r in map(str.split, PINS.splitlines()) if r[:1] == [key]]
+    home = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+    blob = read(os.path.join(home, "x-templates", "guard", want + ".bin"), size)
+    if sha256(f"{key} {src} ".encode() + blob).hexdigest() == want:
+        code = marshal.loads(blob)
 except Exception:
-    code = None
+    pass
 sys.path.insert(0, d or ".")
 code = code or compile(raw, p, "exec", dont_inherit=True)
 m = type(sys)(f[:-3])
