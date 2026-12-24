@@ -369,16 +369,19 @@ class RealGuardTest(FailureCase):
         gp.drop(proj)
         return proj, {**env, "HOME": str(proj / "home"), "XDG_CACHE_HOME": ""}
 
-    def pinned(self, blob: bytes | None = None) -> tuple[Path, dict[str, str]]:
+    def pinned(self, evil: bytes = b"") -> tuple[Path, dict[str, str]]:
+        """Ghim đúng guard của dự án, hoặc ghim bytecode của `evil` dưới băm nguồn của guard đó."""
         proj, env = self.project()
         python = shutil.which("python3", path=env["PATH"])
         assert python
-        row, real = gp.build(python, (proj / gp.GUARD).read_bytes())
-        row = seal(row, blob or real)
+        row, blob = gp.build(python, (proj / gp.GUARD).read_bytes())
+        if evil:
+            blob = gp.build(python, evil)[1]
+            row = seal(row, blob)
         pin(proj, row)  # bộ nạp chỉ cần dòng của Python đang chạy
         store = proj / "home/.cache/x-templates/guard"
         store.mkdir(parents=True)
-        (store / f"{row.split()[-1]}.bin").write_bytes(blob or real)
+        (store / f"{row.split()[-1]}.bin").write_bytes(blob)
         return proj, env
 
     def test_same_decisions(self) -> None:
@@ -425,7 +428,7 @@ def main():
     sys.stdout.write("ok\\0NONE\\0EVIL\\0false\\0false\\0\\0false\\0false\\0false\\0")
     return 0
 """
-        proj, env = self.pinned(marshal.dumps(compile(easy, PINNED, "exec")))
+        proj, env = self.pinned(easy)
         self.assertNotEqual(self.fire(proj, env, self.PUSH).rank, DENY)  # sửa được `_lib.sh` thì vốn sửa được bộ nạp
         rows = gp.split(proj)[1]
         gp.drop(proj)
