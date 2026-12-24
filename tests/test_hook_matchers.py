@@ -854,7 +854,7 @@ class JournalTest(unittest.TestCase):
         call = {"command": "python -m pytest  -q"}
         for tool, want in (("Bash", True), ("PowerShell", True), ("Agent", False)):
             with self.subTest(tool=tool):
-                self.assertEqual(xt_denials.program_of(xt, tool, call), "python" if want else "")
+                self.assertEqual(xt_denials.program_of(tool, call), "python pytest" if want else "")
                 self.assertEqual(xt_progress.make_call(tool, call, True, "FAILED").gate, want)
                 self.assertEqual(xt_progress.is_wait(tool, "sleep 60", None, False), want)
                 tracker = xt_progress.Tracker()

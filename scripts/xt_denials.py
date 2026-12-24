@@ -1,6 +1,6 @@
 """Sổ từ chối của bộ phân loại Auto (T-5261, D-721): hook `PermissionDenied` ghi mỗi lần một dòng siêu dữ liệu vào
 `.autopilot/denials.jsonl` (Git bỏ qua). Chỉ quan sát: không bao giờ in `retry`, không chặn, mọi lỗi nuốt (fail-open).
-Không lưu nguyên `tool_input` (lệnh bị chặn dễ chứa bí mật): chỉ tên chương trình và lệnh con đã che, cùng băm của lời
+Không lưu nguyên `tool_input` (lệnh bị chặn dễ chứa bí mật): chỉ họ lệnh lấy từ danh sách khai sẵn, cùng băm của lời
 gọi. Số đếm là ước lượng chặn trên: sổ không thấy lần gọi được cho qua nên không biết chuỗi liên tiếp thật.
 
 Cuối tệp là thống kê nhật ký quyết định của hook guard (`.autopilot/guard-log.jsonl`) cho `loop stats`."""
@@ -12,7 +12,6 @@ import json
 import math
 import os
 import re
-import shlex
 import subprocess
 from collections import Counter
 from collections.abc import Mapping
@@ -26,8 +25,6 @@ SCHEMA = 1
 FILE = "denials.jsonl"
 LABEL_RE = re.compile(r"\[([^\[\]\n]{1,80})\]")  # nhãn đầu tiên trong `[...]` của lý do
 UNAVAILABLE = "Classifier unavailable"
-ASSIGN_RE = re.compile(r"\A[A-Za-z_][A-Za-z0-9_]*=")
-SUBCMD_RE = re.compile(r"\A[a-z][a-z0-9-]{0,24}\Z")  # dạng lệnh con (`push`, `pr`, `s3`); khác → chỉ tên
 # Stop hook đếm theo phiên hiện tại (cả hai ngưỡng hộp thoại của Auto tính trong phiên, không theo sổ cộng dồn mọi phiên):
 REMIND_SESSION = 3  # nhắc từ 3 lần (ngưỡng hộp thoại: 3 liên tiếp; số của sổ là chặn trên của chuỗi liên tiếp)
 REMIND_TOTAL = 20  # từ 20 lần lời nhắc nói rõ đã chạm ngưỡng 20 cộng dồn trong phiên
@@ -46,29 +43,23 @@ def kind_of(reason: str) -> tuple[str, str]:
     return ("verdict", hit.group(1).strip()) if hit else ("no_verdict", "")
 
 
-def program_of(core: ModuleType, tool: str, tool_input: object) -> str:
-    """Tên chương trình và lệnh con của lệnh Bash (bỏ gán biến đầu lệnh), đã che bí mật; tool khác → rỗng."""
-    cmd = tool_input.get("command") if isinstance(tool_input, dict) else None
-    if tool not in ("Bash", "PowerShell") or not isinstance(cmd, str):
+def program_of(tool: str, tool_input: object) -> str:
+    """Họ lệnh của lời gọi shell, theo thứ tự trong lệnh, nối bằng ` · `; tool khác → rỗng. Mỗi họ ghép từ danh sách khai sẵn
+    của `guard_log.py` (chữ khác thành `khác`) nên bí mật nằm ở chỗ của tên chương trình (`$pw='…'; gh`, `'…' | docker login`)
+    không vào sổ. Dự án không có tệp đó, hay tệp hỏng → rỗng, không quay về chép chữ của lệnh."""
+    command = tool_input.get("command") if isinstance(tool_input, dict) else None
+    if tool not in ("Bash", "PowerShell") or not isinstance(command, str):
         return ""
+    here = Path(__file__).resolve()
+    # tệp này nằm ở `scripts/` của khung hoặc `.xtemplates/scripts/` của dự án
+    hooks = [here.parents[up] / ".claude" / "hooks" / "guard_log.py" for up in (1, 2)]
+    space: Doc = {"__name__": "guard_log"}
     try:
-        words = shlex.split(cmd.split("\n", 1)[0], comments=True)
-    except ValueError:
-        words = cmd.split()
-    words = [w for w in words if not ASSIGN_RE.match(w)][:2]
-    if not words:
+        path = next(p for p in hooks if p.is_file())
+        exec(compile(path.read_bytes(), str(path), "exec", dont_inherit=True), space)
+        return " · ".join(space["shell_families"](command, tool == "PowerShell"))
+    except (Exception, SystemExit):
         return ""
-    name = str(core.redact(Path(words[0]).name))[:80]
-    sub = words[1] if len(words) == 2 else ""
-    return f"{name} {sub}" if _subcommand(core, sub) else name
-
-
-def _subcommand(core: ModuleType, word: str) -> bool:
-    """Từ thứ hai chỉ giữ khi có dạng lệnh con và không giống bí mật: bí mật trần (`sshpass <pw>`, `echo <pw> | sudo -S`)
-    không có tiền tố mà `redact` nhận ra. Chữ số trong từ dài hơn 6 ký tự coi là bí mật (giữ `s3`, `ec2`, `k8s`)."""
-    if not SUBCMD_RE.match(word) or core.redact(word) != word:
-        return False
-    return len(word) <= 6 or not any(c.isdigit() for c in word)
 
 
 def digest(tool: str, tool_input: object) -> str:
@@ -96,7 +87,7 @@ def build(core: ModuleType, payload: Doc, at: str) -> Doc:
         "tool": tool,
         "kind": kind,
         "label": str(core.redact(label)),
-        "program": program_of(core, tool, payload.get("tool_input")),
+        "program": program_of(tool, payload.get("tool_input")),
         "digest": digest(tool, payload.get("tool_input")),
     }
 
