@@ -11,6 +11,16 @@ const ROUTES = {
   registry: ["registry", "Registry sản phẩm"],
 };
 
+// Con vẽ được: bỏ null/undefined/false; chữ và số thì `append`/`replaceChildren` tự tạo nút chữ.
+function shown(children) {
+  return children.flat().filter((c) => c !== null && c !== undefined && c !== false);
+}
+
+// Đường duy nhất thay nội dung một phần tử: `replaceChildren` của DOM in `null` thành chữ "null".
+export function fill(el, ...children) {
+  el.replaceChildren(...shown(children));
+}
+
 export function h(tag, attrs, ...children) {
   const el = document.createElement(tag);
   for (const [key, value] of Object.entries(attrs || {})) {
@@ -21,10 +31,7 @@ export function h(tag, attrs, ...children) {
     if (value === false || value === null || value === undefined) continue;
     el.setAttribute(key, value === true ? "" : String(value));
   }
-  for (const child of children.flat()) {
-    if (child === null || child === undefined || child === false) continue;
-    el.append(child instanceof Node ? child : document.createTextNode(String(child)));
-  }
+  el.append(...shown(children));
   return el;
 }
 
@@ -66,11 +73,11 @@ export async function api(path, opts = {}) {
 
 export function loading(el, msg = "Đang tải…") {
   // Trong vùng `aria-live` (xem trước compose) thì không thêm `role=status`: live lồng nhau bị đọc hai lần.
-  el.replaceChildren(h("p", { class: "state loading", role: el.closest("[aria-live]") ? null : "status" }, msg));
+  fill(el, h("p", { class: "state loading", role: el.closest("[aria-live]") ? null : "status" }, msg));
 }
 
 export function empty(el, msg) {
-  el.replaceChildren(h("p", { class: "state empty" }, msg));
+  fill(el, h("p", { class: "state empty" }, msg));
 }
 
 export function error(el, err, retry) {
@@ -80,7 +87,7 @@ export function error(el, err, retry) {
     box.append(h("button", { type: "button" }, "Thử lại"));
     box.lastChild.addEventListener("click", retry);
   }
-  el.replaceChildren(box);
+  fill(el, box);
 }
 
 function routeName() {
@@ -104,7 +111,7 @@ async function route(moveFocus = true) {
     else a.removeAttribute("aria-current");
   }
   if (!sessionStorage.getItem(TOKEN_KEY)) {
-    main.replaceChildren(h("p", { class: "state error", role: "alert" }, "Mở lại bằng URL in ở terminal."));
+    fill(main, h("p", { class: "state error", role: "alert" }, "Mở lại bằng URL in ở terminal."));
     return;
   }
   if (!entry) {
@@ -117,8 +124,8 @@ async function route(moveFocus = true) {
   try {
     const view = await import("./views/" + entry[0] + ".js");
     if (mine !== turn) return;
-    main.replaceChildren();
-    await view.render(main, { api, h, loading, empty, error });
+    fill(main);
+    await view.render(main, { api, h, fill, loading, empty, error });
     if (mine !== turn) return;
     status.textContent = "Đã mở màn " + entry[1];
   } catch (e) {

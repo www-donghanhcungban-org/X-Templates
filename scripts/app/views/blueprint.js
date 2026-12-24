@@ -5,9 +5,13 @@ function bar(h, done, total, label) {
     h("progress", { max: String(total || 1), value: String(done), "aria-label": label }));
 }
 
-export async function render(main, { api, h, loading, empty, error }) {
+function notes(h, title, lines, role) {
+  return lines.length ? h("div", { class: role ? "state error" : "state", role }, h("p", null, title), h("ul", null, lines.map((x) => h("li", null, x)))) : null;
+}
+
+export async function render(main, { api, h, fill, loading, empty, error }) {
   const body = h("div", null);
-  main.replaceChildren(h("h1", null, "Tiến độ blueprint"), body);
+  fill(main, h("h1", null, "Tiến độ blueprint"), body);
 
   // Bộ lọc đứng yên (không mất focus); mỗi lần đổi hỏi lại máy chủ, chỉ vẽ lại phần kết quả.
   function openList(first) {
@@ -32,7 +36,7 @@ export async function render(main, { api, h, loading, empty, error }) {
         empty(results, d.open_total ? "Không có mục khớp bộ lọc." : "Không còn " + d.level + " mở.");
         return;
       }
-      results.replaceChildren(h("ul", { class: "items" },
+      fill(results, h("ul", { class: "items" },
         items.map((it) => h("li", null, h("strong", null, it.id), " · " + it.module + " — " + it.text))));
     }
 
@@ -71,14 +75,16 @@ export async function render(main, { api, h, loading, empty, error }) {
         body.append(h("p", null, h("a", { href: "#/compose" }, "Sang màn Ghép blueprint")));
         return;
       }
-      const m = d.levels.MUST;
-      const s = d.levels.SHOULD;
-      body.replaceChildren(
+      // Cộng theo module, không lấy `levels`: ở đó miễn trừ không hợp lệ vẫn nằm trong `waived`.
+      const sum = (key) => d.modules.reduce((n, x) => n + x[key], 0);
+      fill(body,
         h("p", { class: "muted" }, d.path),
-        bar(h, m.done + m.waived, m.done + m.waived + m.open, "MUST đã giải quyết"),
-        bar(h, s.done + s.waived, s.done + s.waived + s.open, "SHOULD đã giải quyết"),
+        bar(h, sum("must_done"), sum("must_total"), "MUST đã giải quyết"),
+        bar(h, sum("should_done"), sum("should_total"), "SHOULD đã giải quyết"),
         h("p", null, "Kiểm: ", h("code", null, d.check_cmd)),
-        d.bad_lines.length ? h("div", { class: "state error", role: "alert" }, h("p", null, "Dòng lỗi:"), h("ul", null, d.bad_lines.map((x) => h("li", null, x)))) : null,
+        notes(h, "Dòng lỗi:", d.bad_lines, "alert"),
+        notes(h, "Miễn trừ không hợp lệ, tính là chưa đạt:", d.bad_waivers, "alert"),
+        notes(h, "Miễn trừ cần bổ sung (chỉ cảnh báo):", d.waiver_warnings, null),
         h("h2", null, "Theo module"),
         h("div", { class: "table-wrap" }, h("table", null,
           h("thead", null, h("tr", null, h("th", null, "Module"), h("th", null, "MUST"), h("th", null, "SHOULD"))),
