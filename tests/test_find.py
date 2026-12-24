@@ -106,10 +106,14 @@ class Fixture(unittest.TestCase):
         return self.write("BLUEPRINT.md", BLUEPRINT)
 
     def find(self, *argv: str) -> tuple[int, str, str]:
+        parser = argparse.ArgumentParser()
+        xf.register(parser.add_subparsers(), xt)
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             try:
-                code = xf.main(["--framework", str(self.framework), *argv])
+                args = parser.parse_args(["find", *argv])
+                args.framework = self.framework
+                code = args.fn(args)
             except SystemExit as exc:
                 code = int(str(exc.code))
         return code, out.getvalue(), err.getvalue()
@@ -253,12 +257,18 @@ class RankTest(Fixture):
         self.assertEqual(self.results("thế nào mật khẩu"), self.results("mật khẩu"))
 
     def test_order_is_deterministic_across_hash_seeds(self) -> None:
-        code = "import sys; sys.path.insert(0, sys.argv[1]); import xt_find; sys.exit(xt_find.main(sys.argv[2:]))"
-        argv = [str(ROOT / "scripts"), "--framework", str(self.framework), "--json", "bí mật đăng nhập log"]
+        argv = [
+            str(ROOT / "scripts" / "xt.py"),
+            "--framework",
+            str(self.framework),
+            "find",
+            "--json",
+            "bí mật đăng nhập log",
+        ]
         seen = set()
         for seed in ("1", "2"):
             done = subprocess.run(
-                [sys.executable, "-c", code, *argv],
+                [sys.executable, *argv],
                 env={**os.environ, "PYTHONHASHSEED": seed},
                 capture_output=True,
                 check=True,
@@ -396,8 +406,8 @@ class WiringTest(Fixture):
             self.assertEqual(args.fn(args), 0)
         self.assertEqual(json.loads(out.getvalue())["results"][0]["id"], "BE-BBB-002")
 
-    def test_real_repo_runs_as_a_script(self) -> None:
-        cmd = [sys.executable, str(ROOT / "scripts" / "xt_find.py"), "--json", "SEC-SECRET-007"]
+    def test_real_repo_through_the_command_line(self) -> None:
+        cmd = [sys.executable, str(ROOT / "scripts" / "xt.py"), "find", "--json", "SEC-SECRET-007"]
         done = subprocess.run(cmd, cwd=self.root, capture_output=True, text=True, encoding="utf-8", check=False)
         self.assertEqual((done.returncode, done.stderr), (0, ""))
         self.assertEqual([r["id"] for r in json.loads(done.stdout)["results"]], ["SEC-SECRET-007"])

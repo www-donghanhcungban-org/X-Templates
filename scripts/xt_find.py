@@ -29,10 +29,6 @@ from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
-if __name__ == "__main__":
-    sys.dont_write_bytecode = True
-    sys.path.insert(0, str(Path(__file__).resolve().parent))  # `xt` cạnh tệp này
-
 LIMIT = 10
 TEXT_SHOWN = 200
 TONES = "\u0300\u0301\u0303\u0309\u0323"  # huyền, sắc, ngã, hỏi, nặng; dấu mũ/móc/trăng là chữ cái khác, giữ nguyên
@@ -1353,16 +1349,3 @@ def register(sub: Any, core: Any) -> None:
     parser = sub.add_parser("find", help="tìm yêu cầu của khung theo chữ, ID, mức, trạng thái")
     add_arguments(parser)
     parser.set_defaults(fn=lambda args: run(core, args))
-
-
-def main(argv: Sequence[str] | None = None) -> int:
-    import xt
-
-    parser = argparse.ArgumentParser(prog="xt_find.py", description="Tìm yêu cầu của khung")
-    parser.add_argument("--framework", type=Path, default=xt.DEFAULT_FRAMEWORK, help="thư mục framework/")
-    add_arguments(parser)
-    return run(xt, parser.parse_args(argv))
-
-
-if __name__ == "__main__":
-    sys.exit(main())

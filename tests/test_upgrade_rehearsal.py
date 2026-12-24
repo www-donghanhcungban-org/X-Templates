@@ -53,10 +53,17 @@ def framework(base: Path, name: str, version: str, **files: str) -> Path:
 class RehearsalBase(PackBase):
     def setUp(self) -> None:
         super().setUp()
-        self.git("init", "-qb", "main")
+        self.init_repo()
         self.git("config", "user.name", "Dự án mẫu")
         self.git("config", "user.email", "mau@example.invalid")
         self.old = framework(self.tmp, "cu", "1.0.0")
+
+    def init_repo(self) -> None:
+        """Repo mẫu không chạy bảo trì nền: `git commit` tách một tiến trình tạo rồi xoá `.git/objects/maintenance.lock`,
+        gặp đúng lúc `copytree` chép `.git` thì test đỏ ngẫu nhiên."""
+        self.git("init", "-qb", "main")
+        self.git("config", "maintenance.auto", "false")
+        self.git("config", "gc.auto", "0")
 
     def git(self, *args: str) -> str:
         argv = ["git", "-c", "core.hooksPath=/dev/null", *args]
@@ -76,6 +83,18 @@ class RehearsalBase(PackBase):
         """Mọi tệp ngoài `.git`: mode và byte."""
         files = (p for p in self.target.rglob("*") if p.is_file() and ".git" not in p.relative_to(self.target).parts)
         return {p.relative_to(self.target).as_posix(): (p.stat().st_mode, p.read_bytes()) for p in files}
+
+
+class SampleRepoTest(RehearsalBase):
+    def test_a_commit_starts_no_background_maintenance(self) -> None:
+        trace = self.tmp / "trace.txt"
+        write_tree(self.target, {"a.txt": "a\n"})
+        self.git("add", "-A")
+        with mock.patch.object(install, "git_env", lambda: {**os.environ, "GIT_TRACE": str(trace)}):
+            self.git("commit", "-qm", "một")
+        seen = trace.read_text(encoding="utf-8")
+        self.assertIn("commit", seen)
+        self.assertNotIn("maintenance", seen)
 
 
 class DeletedWorkflowTest(RehearsalBase):
@@ -277,7 +296,7 @@ class SummaryTest(RehearsalBase):
         clean = self.tmp / "sach"
         clean.mkdir()
         self.target = clean
-        self.git("init", "-qb", "main")
+        self.init_repo()
         self.upgrade(self.new)
         self.git("add", "-A")
         text = summary.body(clean, self.new, "1.0.0", "v1.2.0", "x")
@@ -896,7 +915,7 @@ class EngineEdgeTest(TransactionBase):
     def test_unborn_branch_and_private_ignore_file(self) -> None:
         self.target = self.tmp / "rong"
         self.target.mkdir()
-        self.git("init", "-qb", "main")
+        self.init_repo()
         (self.target / ".git/info").mkdir(exist_ok=True)
         (self.target / ".git/info/exclude").write_text(".autopilot/\n.claude/settings.local.json\n", encoding="utf-8")
         plan = self.write_plan("--no-git-hooks")
