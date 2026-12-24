@@ -362,6 +362,22 @@ class McpGuardTest(HookCase):
         (self.proj / ".claude" / "hooks" / "mcp_local.py").write_text("hỏng(\n", encoding="utf-8")
         self.assert_denied("mcp__shell__run", {"command": "git status"})
 
+    def test_hook_kept_from_3_49_still_closes(self) -> None:
+        """Dự án đã sửa hook thì bộ cài giữ bản cũ cạnh `_lib.sh` mới: hàm mà bản cũ gọi khi guard hỏng phải còn."""
+        hooks = self.proj / ".claude" / "hooks"
+        (hooks / "guard.py").unlink()
+        old = hooks / "pre-mcp-local-guard.sh"
+        old.write_text(  # đoạn cuối của `pre-mcp-guard.sh` ở v3.49.0
+            'set -uo pipefail\n. "$(dirname "$0")/_lib.sh"\npayload="$(cat)"\n'
+            'if ! [ -f "$(dirname "$0")/guard.py" ]; then\n'
+            '  fence_closed "Khung cần xác nhận: thiếu guard.py"\nfi\nexit 0\n',
+            encoding="utf-8",
+        )
+        for policy in ("", "strict"):
+            with self.subTest(policy=policy):
+                got = self.assert_denied("mcp__fs__write_file", {"path": "a", "content": "x"}, XT_GUARD_POLICY=policy)
+                self.assertIn('"permissionDecisionReason": "thiếu guard.py"', got.out)
+
     def test_missing_python_follows_bash_hook(self) -> None:
         tools = self.proj / "nopython"
         tools.mkdir()
@@ -1064,6 +1080,8 @@ class McpShapeTest(unittest.TestCase):
             ("check_file", {"items": [{"action": "delete", "path": "a"}]}),
             ("create_review", {}),
             ("patch_file_and_verify", {}),
+            ("patch_file", {"mode": "review"}),
+            ("patch_file", {"type": "skip-review"}),
         ):
             with self.subTest(tool=tool):
                 self.assertTrue(self.items(f"mcp__review__{tool}", {**diff, **args}))

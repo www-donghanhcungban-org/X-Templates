@@ -176,6 +176,12 @@ ask_strict() { # $1=lý do
   pretool_pass
 }
 
+# Khung không còn gọi. Hook từ 3.49.0 trở về trước mà dự án đã sửa thì bộ cài giữ nguyên, và chúng gọi hàm này khi guard hỏng:
+# thiếu hàm là lệnh bị cấm được cho qua.
+fence_closed() { # $1=lý do
+  pretool_decision deny "${1#Khung cần xác nhận: }"
+}
+
 # Cắt stdin tối đa $1 byte KHÔNG cắt giữa ký tự UTF-8 (head -c từng làm hỏng tiếng Việt — AUD-HAR-011).
 utf8_head() {
   python3 -X utf8 -I -S -c 'import sys; sys.stdout.write(sys.stdin.buffer.read()[: int(sys.argv[1])].decode("utf-8", "ignore"))' "$1" 2>/dev/null

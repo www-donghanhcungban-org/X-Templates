@@ -483,7 +483,7 @@ def _on_forge(server: str, own: str, pairs: Pairs) -> bool:
     return own in REMOTE_TOOLS and ("git" in server.lower() or {"owner", "repo"} <= {k for k, _ in pairs})
 
 
-def file_items(calls: Calls, pairs: Pairs, verbs: set[str], plain: bool, first: str) -> None:
+def file_items(calls: Calls, pairs: Pairs, verbs: set[str], plain: bool, inspects: bool) -> None:
     """Payload cho phần ghi, chuyển, xoá tệp của một object trong tham số. Tool xem xét chỉ được miễn phần tên tệp trong
     bản vá: tên tool không chắc nói đủ (`validate_and_modify`), nên `path` kèm nội dung luôn được xét."""
     move_items(calls, pairs, verbs)
@@ -492,7 +492,7 @@ def file_items(calls: Calls, pairs: Pairs, verbs: set[str], plain: bool, first: 
         calls.file(path)
         for body in bodies:
             calls.edit(path, body)
-    if ACT_WORDS & verbs or not (first in REVIEW_WORDS or REVIEW_NOUNS & verbs):
+    if ACT_WORDS & verbs or not inspects:
         patch_items(calls, pairs)
 
 
@@ -513,6 +513,8 @@ def _collect(calls: Calls, tool: str, args: object) -> None:
     first = "".join(verbs[:1])
     if first in READ_WORDS and not ACT_WORDS & set(verbs):
         return
+    # Chỉ tên tool mới miễn được: `mode: "review"` do người gọi tự ghi
+    inspects = first in REVIEW_WORDS or bool(REVIEW_NOUNS & set(verbs))
     weigh([tool, args])
     outer = next(nodes(args), {})
     top_pairs, (near, size) = fold(outer), _near(outer)
@@ -528,7 +530,7 @@ def _collect(calls: Calls, tool: str, args: object) -> None:
             for shell, said in readings(server + own, place, text):
                 calls.add("bash", bash_payload(calls.carry, place, said, shell, True))
         if not forge:
-            file_items(calls, pairs, top | _actions(pairs), plain, first)
+            file_items(calls, pairs, top | _actions(pairs), plain, inspects)
 
 
 def translate(payload: dict[str, Any], due: float = math.inf, root: str = "") -> list[Item]:

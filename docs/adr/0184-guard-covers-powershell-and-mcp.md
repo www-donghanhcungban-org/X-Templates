@@ -48,7 +48,7 @@ PowerShell. Dự án chỉ cần thêm một luật `PowerShell(...)` là tool c
    tệp hay lệnh khác nhau, đếm sau khi chuẩn hoá đường dẫn; 100 payload phải xét (một tệp có thể có vài cách hiểu); 500.000 ký
    tự tham số, mỗi giá trị tính thêm 16; tổng chữ sinh ra gấp 16 lần số đó. Vượt là dừng ngay lúc đang đọc, nên chi phí tuyến
    tính theo cỡ lời gọi. Tool mở đầu bằng `review`, `analyze`, `summarize`, `check`…, hay có chữ `review` trong tên, nhận diff
-   để đọc nên tệp nêu trong diff không bị xét như ghi, trừ khi tên hay `mode` còn có động từ ghi, xoá; `path` kèm nội dung và lệnh
+   để đọc nên tệp nêu trong diff không bị xét như ghi, trừ khi tên hay `mode` còn có động từ ghi, xoá, chạy; `path` kèm nội dung và lệnh
    đi kèm luôn được xét. Lời gọi có nhiều mục thì mục bị cấm và cổng commit thắng mục chỉ cần hỏi. Thiếu `_lib.sh` cũng chặn. Thiếu `python3` thì theo đúng hành vi hiện có của hook Bash.
 5. **`claude_min_version` có một nhà:** `xt.yaml` của khung, nơi đã ghi con số và lý do. `install.py` đọc ở đó để điền cho dự án
    khi khoá vắng hoặc rỗng. Giá trị dự án đã đặt giữ nguyên; thấp hơn mức hook cần thì chỉ báo.
@@ -103,7 +103,8 @@ PowerShell. Dự án chỉ cần thêm một luật `PowerShell(...)` là tool c
 - Bản vá sửa tệp mà guard cấm xoá (`.claude/settings.json`…) bị chặn dù chỉ sửa. Dùng tool Edit cho các tệp đó. Ở `strict`, bản vá sửa một
   tệp test đã có cũng bị hỏi như xoá test.
 - Bản vá bỏ hơn 40 dòng khác nhau bắt đầu bằng `-- ` (chú thích SQL, Lua) trông như dòng `--- <tệp>` nên có thể chạm trần: chia nhỏ. Một
-  dòng như `-- .env …` cũng bị đọc là tên tệp và bị chặn: dùng tool Edit.
+  dòng như `-- .env …` cũng bị đọc là tên tệp và bị chặn: dùng tool Edit. Tool xem xét
+  có `commit`, `run` hay `create` trong tên (`review_commit`) vẫn bị xét như ghi, nên bị chặn khi diff nêu tệp hàng rào hay hơn 40 tệp.
 
 **Giới hạn:** đây là nhận dạng theo hình dạng, không phải ranh giới cách ly. Vẫn lọt: tool đặt khoá lạ (`payload`, `q`), gửi phím vào
 phiên shell đang mở (`input`), chạy mã không phải shell (`code`, `function`), sửa mã theo ký hiệu (`body`), và lệnh PowerShell không có dấu
