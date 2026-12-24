@@ -37,7 +37,8 @@ sys.exit(m.main())
 
 # Như `py_run`, chỉ cho guard.py: biên dịch nó tốn hơn 400 ms mỗi lời gọi (ADR-0188). Bytecode trong kho ở máy chỉ được chạy
 # khi băm của đúng những byte sắp nạp, cùng khoá Python và băm nguồn vừa đọc, khớp dòng trong `guard-pin.sh` cạnh guard.py
-# (git theo dõi, CI dựng lại). Kho không cần đáng tin: mọi lệch, thiếu, hỏng, tệp không thường, quá cỡ → biên dịch từ nguồn.
+# (CI dựng lại). Kho không cần đáng tin: mọi lệch, thiếu, hỏng, tệp không thường, quá cỡ → biên dịch từ nguồn. Tệp ghim chỉ được
+# dùng khi nội dung vừa đọc đúng là bản trong index của git: sửa nó thì `git status` thấy, kể cả khi `.git/info/exclude` che.
 # Thư viện nạp trước khi chèn thư mục hook vào sys.path. Khoá và cách băm phải khớp `BUILD` ở scripts/xt_guard_pin.py.
 guard_run() { # $1=đường dẫn guard.py $2…=đối số
   python3 -X utf8 -I -S -B -c 'import sys
@@ -52,6 +53,14 @@ def read(path, low, high):
         if s.st_mode >> 12 != 8 or not low <= s.st_size <= high:
             raise OSError
         return h.read(s.st_size)
+def indexed(root, pin):
+    import subprocess
+    from _sha1 import sha1
+    argv = "git -c core.fsmonitor=false ls-files -s -- .claude/hooks/guard-pin.sh".split()
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    out = subprocess.run(argv, cwd=root, env=env, capture_output=True, timeout=5).stdout.split()
+    data = b"blob %d\0" % len(pin) + pin
+    return len(out) == 4 and out[1].decode() in (sha1(data).hexdigest(), sha256(data).hexdigest()) and out[2] == b"0"
 p = sys.argv[1]
 d, _, f = p.rpartition("/")
 raw = open(p, "rb").read()
@@ -60,13 +69,14 @@ try:
     import marshal, os
     from _frozen_importlib_external import MAGIC_NUMBER
     from _sha2 import sha256
-    key = f"{sys.implementation.cache_tag}-{MAGIC_NUMBER.hex()}{getattr(sys, "abiflags", "")}-O{sys.flags.optimize}"
-    rows = [x.split() for x in read((d or ".") + "/guard-pin.sh", 1, 4096).decode().splitlines()]
-    (_, _, size, src, want), = [r for r in rows if r[1:2] == [key]]
+    abi = getattr(sys, "abiflags", "")
+    key = f"{sys.implementation.cache_tag}-{MAGIC_NUMBER.hex()}{abi}-O{sys.flags.optimize}"
+    pin = read((d or ".") + "/guard-pin.sh", 1, 4096)
+    (_, _, size, src, want), = [r for r in map(str.split, pin.decode().splitlines()) if r[1:2] == [key]]
     if src == sha256(raw).hexdigest() and (size := int(size)) < 1 << 26:
         home = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
         blob = read(os.path.join(home, "x-templates", "guard", want + ".bin"), size, size)
-        if sha256(f"{key} {src} ".encode() + blob).hexdigest() == want:
+        if sha256(f"{key} {src} ".encode() + blob).hexdigest() == want and indexed((d or ".") + "/../..", pin):
             code = marshal.loads(blob)
             code = code if type(code) is type(read.__code__) else None
 except Exception:

@@ -99,7 +99,7 @@ Workflow bị sửa hỏng: revert commit qua PR; dự án đích chạy lại `
 
 Workflow `release-tag.yml` tự chạy khi `VERSION` đổi trên `main` (ADR-0047). Khi steward merge bằng `GITHUB_TOKEN`, nó gọi `workflow_dispatch` với SHA merge (AUD-HAR-124).
 
-Bản phát hành phải mang tệp ghim bytecode của guard (ADR-0188). Trong PR cắt bản chạy `python3 scripts/xt_guard_pin.py write` rồi commit; lệnh cần
+Bản phát hành phải mang tệp ghim bytecode của guard (ADR-0188). Trong PR cắt bản chạy `python3 scripts/xt_guard_pin.py write`, `git add` rồi commit; lệnh cần
 `python3.13`, `python3.14`, `python3.15` trên PATH, nên dùng đúng bản vá ghi ở bước setup-python của job `checks` trong `ci.yml`. Thiếu hoặc lệch thì
 `release-check` ra NO-GO. PR sửa `guard.py` về sau phải `drop` tệp này.
 

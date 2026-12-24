@@ -36,10 +36,13 @@ progress_block() {
 payload="$(cat 2>/dev/null)" || payload=""
 rest=""
 XT="$(xt_py)" || true
-# Có tệp ghim thì đổ bytecode của guard vào kho ở máy cho các lời gọi sau (ADR-0188). Chạy nền, tách khỏi stdout của hook; kho đã
-# có thì chỉ băm lại. Gọi thẳng tệp nên Python biên dịch nó từ nguồn, không đọc `__pycache__`.
+# Có tệp ghim thì dựng lại dòng của Python này để kiểm, rồi đổ bytecode của guard vào kho ở máy cho các lời gọi sau (ADR-0188).
+# Chạy song song với phần dưới, đọc kết quả ở cuối; tách khỏi stdout của hook nên quá hạn đọc thì nó cứ chạy tiếp. Gọi thẳng tệp nên
+# Python biên dịch nó từ nguồn, không đọc `__pycache__`.
+pin_check=""
 if [ -f "$XT_ROOT/.claude/hooks/guard-pin.sh" ] && [ -f "${XT%/*}/xt_guard_pin.py" ]; then
-  (python3 -X utf8 -I -S -B "${XT%/*}/xt_guard_pin.py" warm "$XT_ROOT" </dev/null >/dev/null 2>&1 &)
+  pin_check=1
+  exec 7< <(python3 -X utf8 -I -S -B "${XT%/*}/xt_guard_pin.py" warm "$XT_ROOT" </dev/null 2>&1 >/dev/null)
 fi
 if [ -n "${XT:-}" ] && [ -f "$XT_ROOT/.autopilot/state.json" ]; then
   status="$(py_run "$XT" loop status 2>/dev/null)" || status='không đọc được trạng thái'
@@ -129,6 +132,14 @@ esac
 
 fw="framework"; [ -d "$XT_ROOT/.xtemplates/framework" ] && fw=".xtemplates/framework"
 rest+="Luật vận hành: AGENTS.md ở gốc dự án (Claude Code đã nạp qua CLAUDE.md; agent khác tự đọc); chạy autopilot thì đọc thêm $fw/11-autonomous-loop/README.md. Khi người dùng nhắn \"tiếp tục\": nối tiếp mục Đang làm/Bàn giao ở trên, không hỏi lại điều đã có trong file."
+
+# Tệp ghim sai: dòng `✗` của công cụ. Dòng khác (kho không ghi được, traceback) chỉ làm hook chậm hơn nên không báo.
+if [ -n "$pin_check" ]; then
+  IFS= read -r -t 5 pin_check <&7 || pin_check=""
+  case "$pin_check" in "✗ "*) rest="⚠️ Tệp ghim bytecode của guard sai: $(printf '%s' "${pin_check#✗ }" | utf8_head 1200)
+
+$rest" ;; esac
+fi
 
 ctx="$rest"
 prog="$(progress_block)"

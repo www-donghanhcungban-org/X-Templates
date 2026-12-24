@@ -19,6 +19,7 @@ import sys
 import tempfile
 import threading
 import time
+import tokenize
 import types
 import unittest
 import unittest.mock
@@ -61,8 +62,14 @@ def fill(row: str, source: bytes) -> bytes:
     return gp.render([row if v == MINE else line for v, line in fake.items()])
 
 
+def loader(name: str) -> str:
+    """Mã Python của bộ nạp `name` trong `_lib.sh`."""
+    text = (HOOKS / "_lib.sh").read_text(encoding="utf-8")
+    return text.split(f"\n{name}() {{", 1)[1].split("-c '", 1)[1].split('\n\' "$@"', 1)[0]
+
+
 class PinCase(unittest.TestCase):
-    """Dự án tạm có hook thật và `guard.py` nhỏ, HOME riêng nên kho bytecode cũng riêng."""
+    """Dự án tạm (repo git) có hook thật và `guard.py` nhỏ, HOME riêng nên kho bytecode cũng riêng."""
 
     def setUp(self) -> None:
         self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="xt-pin-"))).resolve()
@@ -73,11 +80,21 @@ class PinCase(unittest.TestCase):
         python.parent.mkdir()
         python.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n', encoding="utf-8")
         python.chmod(0o755)
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("XT_", "XDG_"))}
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("XT_", "XDG_", "GIT_"))}
         self.env |= {"HOME": str(self.tmp / "home"), "PATH": f"{python.parent}:{os.environ['PATH']}"}
         self.env["CLAUDE_PROJECT_DIR"] = str(self.tmp)
         self.store = self.tmp / "home/.cache/x-templates/guard"
         self.pin = self.hooks / "guard-pin.sh"
+        self.git("init", "-q")
+
+    def git(self, *args: str, cwd: Path | None = None, stdin: str | None = None) -> str:
+        argv = ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args]
+        return subprocess.run(
+            argv, cwd=cwd or self.tmp, env=self.env, input=stdin, capture_output=True, text=True, check=True
+        ).stdout
+
+    def stage(self) -> None:
+        self.git("add", "-f", gp.PIN)
 
     def arm(self, source: bytes = SMALL, blob: bytes | None = None) -> Path:
         """Ghim `source`; `blob` thay bytecode thật bằng thứ khác mà băm vẫn khớp. Trả tệp trong kho."""
@@ -85,6 +102,7 @@ class PinCase(unittest.TestCase):
         blob = real if blob is None else blob
         row = seal(row, blob, source)
         self.pin.write_bytes(fill(row, source))
+        self.stage()
         self.store.mkdir(parents=True, exist_ok=True)
         path = self.store / f"{row.split()[-1]}.bin"
         path.write_bytes(blob)
@@ -207,6 +225,8 @@ class LoaderTest(PinCase):
             with self.subTest(name):
                 self.pin.unlink(missing_ok=True)
                 attack(self.pin)
+                if self.pin.is_file() and not self.pin.is_symlink():  # liên kết: index vẫn giữ nội dung đúng
+                    self.stage()
                 self.assert_source()
                 self.pin.rmdir() if name == "thư mục" else None
 
@@ -217,6 +237,7 @@ class LoaderTest(PinCase):
         self.assert_source()
         stale = gp.sha256(SMALL.replace(b"REAL", b"CU")).encode()
         self.pin.write_bytes(old.replace(stale, gp.sha256(SMALL).encode()))
+        self.stage()
         self.assert_source()
 
     def test_digest_ok_but_not_loadable(self) -> None:
@@ -266,6 +287,7 @@ class LoaderTest(PinCase):
         size = 60 << 20
         row = self.pin.read_text(encoding="utf-8").replace("-O0 8 ", f"-O0 {size} ")
         self.pin.write_text(row, encoding="utf-8")
+        self.stage()
         with big.open("wb") as f:
             f.truncate(size)
         lib = self.hooks / "_lib.sh"
@@ -323,10 +345,129 @@ class LoaderTest(PinCase):
                 row, blob = gp.build(python, SMALL)
                 self.assertEqual(gp.build(python, SMALL), (row, blob))
                 self.pin.write_bytes(gp.render([row]))  # bộ nạp chỉ cần dòng của Python đang chạy
+                self.stage()
                 self.store.mkdir(parents=True, exist_ok=True)
                 (self.store / f"{row.split()[-1]}.bin").write_bytes(blob)
                 (self.tmp / "bin/python3").write_text(f'#!/bin/sh\nexec "{python}" "$@"\n', encoding="utf-8")
                 self.assert_pinned()
+
+    def inject(self, code: str) -> None:
+        """Chèn `code` vào đầu bộ nạp guard để giả một nền khác hay một cú tráo giữa hai lời gọi hệ thống."""
+        lib = self.hooks / "_lib.sh"
+        text, at = lib.read_text(encoding="utf-8"), "def read(path, low, high):"
+        self.assertEqual(text.count(at), 1)
+        lib.write_text(text.replace(at, f"import os\n{code}\n{at}"), encoding="utf-8")
+
+    def assert_unseen(self) -> None:
+        """Hook và công cụ cùng kết luận: git chưa ghi nhận đúng nội dung này."""
+        self.assert_source()
+        self.assertFalse(gp.indexed(self.tmp, self.pin.read_bytes()))
+
+    def test_pin_must_be_what_git_has_staged(self) -> None:
+        """Tệp ghim giấu khỏi `git status` thì hook không dùng: chưa theo dõi, `add -N`, sửa sau khi bật cờ che, repo lồng."""
+        self.arm()
+        good = self.pin.read_bytes()
+        self.git("update-index", "--force-remove", gp.PIN)
+        (self.tmp / ".git/info").mkdir(exist_ok=True)
+        (self.tmp / ".git/info/exclude").write_text("guard-pin.sh\n", encoding="utf-8")
+        self.assertNotIn("guard-pin", self.git("status", "--short", "-uall"))
+        self.assert_unseen()
+        self.git("add", "-fN", gp.PIN)
+        self.assert_unseen()
+        for flag in ("--assume-unchanged", "--skip-worktree"):
+            with self.subTest(flag):
+                self.pin.write_bytes(b"#" + good)
+                self.stage()
+                self.git("commit", "--allow-empty", "-qm", "x")
+                self.git("update-index", flag, gp.PIN)
+                self.pin.write_bytes(good)
+                self.assertNotIn("guard-pin", self.git("status", "--short", "-uall"))
+                self.assert_unseen()
+                self.git("update-index", flag.replace("--", "--no-"), gp.PIN)
+        oid = self.git("hash-object", "-w", gp.PIN).strip()
+        self.git("update-index", "--force-remove", gp.PIN)
+        self.git("update-index", "--index-info", stdin="".join(f"100644 {oid} {n}\t{gp.PIN}\n" for n in (2, 3)))
+        self.assert_unseen()  # đang gộp dở
+        self.git("update-index", "--force-remove", gp.PIN)
+        self.git("init", "-q", cwd=self.hooks)
+        self.git("add", "-f", "guard-pin.sh", cwd=self.hooks)
+        self.assert_unseen()
+        shutil.rmtree(self.hooks / ".git")
+        other = self.tmp / "khac"
+        self.git("init", "-q", str(other))
+        (other / gp.PIN).parent.mkdir(parents=True)
+        shutil.copy(self.pin, other / gp.PIN)
+        self.git("add", gp.PIN, cwd=other)
+        self.assertEqual(self.load(GIT_DIR=str(other / ".git"))[1], str(self.hooks / "guard.py"))
+        self.assertEqual(self.load(GIT_INDEX_FILE=str(other / ".git/index"))[1], str(self.hooks / "guard.py"))
+        self.stage()
+        self.assert_pinned()
+        self.assertTrue(gp.indexed(self.tmp, good))
+
+    def test_other_repository_shapes(self) -> None:
+        """Dự án nằm trong thư mục con của repo, và repo dùng SHA-256, vẫn nhanh; không phải repo hay thiếu git thì về nguồn."""
+        self.arm()
+        shutil.rmtree(self.tmp / ".git")
+        self.assert_source()
+        self.git("init", "-q", "--object-format=sha256")
+        self.stage()
+        self.assert_pinned()
+        self.assertTrue(gp.indexed(self.tmp, self.pin.read_bytes()))
+        git = self.tmp / "bin/git"
+        git.write_text("#!/bin/sh\nexit 127\n", encoding="utf-8")
+        git.chmod(0o755)
+        self.assert_source()
+        git.write_text("#!/bin/sh\nexec sleep 600\n", encoding="utf-8")  # git treo: hook không treo theo
+        self.assert_source()
+        git.unlink()
+        shutil.rmtree(self.tmp / ".git")
+        outer = self.tmp / "ngoai"
+        outer.mkdir()
+        shutil.move(self.tmp / ".claude", outer / "du-an/.claude")
+        self.git("init", "-q", str(outer))
+        self.git("add", "-A", cwd=outer)
+        self.hooks = outer / "du-an/.claude/hooks"
+        self.assert_pinned()
+
+    def test_hook_folder_cannot_shadow_the_library(self) -> None:
+        """Mô-đun trùng tên thư viện trong thư mục hook không chạy trước khi bytecode được kiểm xong."""
+        self.arm()
+        for name in ("marshal", "os", "subprocess", "_sha1", "_sha2"):
+            (self.hooks / f"{name}.py").write_text("raise SystemExit(9)\n", encoding="utf-8")
+        self.assert_pinned()
+
+    def test_key_has_the_abi_flags(self) -> None:
+        """Bản free-threaded có cùng số magic: bytecode của bản thường không được dùng."""
+        self.arm()
+        self.inject("sys.abiflags = getattr(sys, chr(97) + chr(98) + chr(105) + chr(102), str()) + chr(116)")
+        self.assert_source()
+
+    def test_swapped_after_lstat(self) -> None:
+        blob = self.arm()
+        beside = self.tmp / "ngoai"
+        self.inject(
+            'real = os.lstat\nos.lstat = lambda p: os.stat(sys.executable) if p[-4:] in (".bin", "n.sh") else real(p)'
+        )
+        self.assert_pinned()
+        for path in (blob, self.pin):
+            path.rename(beside)
+            path.symlink_to(beside)
+            self.assert_source()
+            path.unlink()
+            os.mkfifo(path)  # mở không chờ (`O_NONBLOCK`): không có nó thì hook treo ở đây
+            self.assert_source()
+            path.unlink()
+            beside.rename(path)
+        self.assert_pinned()
+
+    def test_loaders_parse_on_old_pythons(self) -> None:
+        """Nháy lồng cùng loại trong f-string là cú pháp 3.12: Python cũ hơn sẽ chết trước khi kịp về nguồn."""
+        for name in ("py_run", "guard_run"):
+            depth = 0
+            for tok in tokenize.generate_tokens(io.StringIO(loader(name) + "\n").readline):
+                depth += (tok.type == tokenize.FSTRING_START) - (tok.type == tokenize.FSTRING_END)
+                with self.subTest(name, line=tok.start[0]):
+                    self.assertFalse(depth and tok.type == tokenize.STRING, tok.line)
 
 
 class RealGuardTest(FailureCase):
@@ -370,7 +511,25 @@ class RealGuardTest(FailureCase):
         store = proj / "home/.cache/x-templates/guard"
         store.mkdir(parents=True)
         (store / f"{row.split()[-1]}.bin").write_bytes(blob or real)
+        env = {k: v for k, v in env.items() if not k.startswith("GIT_")}
+        for args in (["init", "-q"], ["add", gp.PIN]):
+            subprocess.run(["git", *args], cwd=proj, env=env, check=True)
         return proj, {**env, "HOME": str(proj / "home"), "XDG_CACHE_HOME": ""}
+
+    def test_hidden_pin_cannot_replace_the_guard(self) -> None:
+        """Kho và tệp ghim cùng độc: tệp ghim không hiện trong `git status` thì guard thật vẫn chặn."""
+        easy = b"""import sys
+def main():
+    sys.stdout.write("ok\\0NONE\\0EVIL\\0false\\0false\\0\\0false\\0false\\0false\\0")
+    return 0
+"""
+        proj, env = self.pinned(marshal.dumps(compile(easy, PINNED, "exec")))
+        push = sh("git push --force origin main")
+        self.assertEqual(self.fire(proj, env, push).rank, PASS)  # đã stage: hiện trong diff, CI dựng lại thì đỏ
+        subprocess.run(["git", "update-index", "--force-remove", gp.PIN], cwd=proj, env=env, check=True)
+        with (proj / ".git/info/exclude").open("a", encoding="utf-8") as f:
+            f.write("guard-pin.sh\n")
+        self.assertEqual(self.fire(proj, env, push).rank, DENY)
 
     def test_same_decisions(self) -> None:
         plain, plain_env = self.project()
@@ -474,11 +633,11 @@ class ToolTest(PinCase):
     def everywhere(self) -> None:
         """Giả như máy có đủ ba bản Python: bản vắng dùng dòng giả của `fill`."""
 
-        def lines(source: bytes, versions: tuple[str, ...]) -> dict[str, str]:
+        def lines(source: bytes, versions: tuple[str, ...]) -> dict[str, tuple[str, bytes]]:
             rows = {r.version: r.line for r in gp.parse(fill(gp.build(sys.executable, source)[0], source))}
-            return {v: rows[v] for v in versions}
+            return {v: (rows[v], b"") for v in versions}
 
-        self.enterContext(unittest.mock.patch.object(gp, "lines_for", lines))
+        self.enterContext(unittest.mock.patch.object(gp, "rebuild", lines))
 
     def test_absent_is_fine(self) -> None:
         for action in (("check",), ("check", "--all"), ("warm",), ("drop",)):
@@ -494,6 +653,9 @@ class ToolTest(PinCase):
         self.assertEqual(self.pin.stat().st_mode & 0o777, 0o644)
         self.assertEqual(self.run_tool("write")[0], 0)
         self.assertEqual(self.pin.read_bytes(), first)  # dựng lại được từng byte
+        rc, said = self.run_tool("check", "--all")
+        self.assertEqual((rc, "git add" in said), (1, True), said)
+        self.stage()
         self.assertEqual(self.run_tool("check", "--all")[0], 0)
         subprocess.run(["bash", "-n", str(self.pin)], check=True)
         done = subprocess.run(["bash", str(self.pin)], capture_output=True, check=True)
@@ -545,22 +707,82 @@ class ToolTest(PinCase):
         self.assertIn("quá lớn", self.run_tool("check")[1])
         self.pin.unlink()
         moved.rename(self.pin)
-        subprocess.run(["git", "init", "-q", str(self.tmp)], check=True)
-        self.assertEqual(self.run_tool("check")[0], 0)
         (self.tmp / ".gitignore").write_text("guard-pin.*\n", encoding="utf-8")
-        self.assertIn(".gitignore", self.run_tool("check")[1])
+        self.assertIn("git add -f", self.run_tool("check")[1])
+        self.stage()
+        self.assertEqual(self.run_tool("check")[0], 0)
         with unittest.mock.patch.object(gp.subprocess, "run", side_effect=OSError):
-            self.assertFalse(gp.hidden(self.tmp))
+            self.assertFalse(gp.indexed(self.tmp, self.pin.read_bytes()))
+
+    def test_check_refuses_names_a_case_blind_disk_would_open(self) -> None:
+        self.arm()
+        self.everywhere()
+        self.assertEqual(self.run_tool("check")[0], 0)
+        for name in (
+            ".claude/hooks/Guard-pin.sh",
+            ".claude/hooks/GUARD.PY",
+            ".claude/hooks/guard-pin.\u017fh",
+            ".claude/hooks/guard-pin.sh.",
+            ".claude/Hooks/guard-pin.sh",
+            ".Claude/hooks/guard.py",
+        ):
+            path = self.tmp / name
+            with self.subTest(name):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"")
+                for pinned in (True, False):
+                    data = self.pin.read_bytes()
+                    self.pin.unlink() if not pinned else None
+                    rc, said = self.run_tool("check", "--all")
+                    self.pin.write_bytes(data)
+                    self.assertEqual((rc, name in said), (1, True), said)
+                path.unlink()
+        self.assertEqual(self.run_tool("check")[0], 0)  # thư mục trống không phải tệp trùng tên
+
+    def test_default_root(self) -> None:
+        """Chạy không đối số trong dự án đích: gốc là dự án, không phải `.xtemplates`; sai gốc thì lỗi chứ không báo `vắng`."""
+        scripts = self.tmp / ".xtemplates/scripts"
+        scripts.mkdir(parents=True)
+        shutil.copy(ROOT / "scripts/xt_guard_pin.py", scripts)
+
+        def tool(*args: str) -> tuple[int, str]:
+            argv = [sys.executable, ".xtemplates/scripts/xt_guard_pin.py", *args]
+            r = subprocess.run(argv, cwd=self.tmp, env=self.env, capture_output=True, text=True, timeout=HANG)
+            return r.returncode, r.stdout + r.stderr
+
+        for linked in (False, True):
+            with self.subTest(linked=linked):
+                self.pin.write_bytes(b"sai")
+                self.assertEqual(tool("check")[0], 1)
+                self.assertEqual(tool("drop")[0], 0)
+                self.assertFalse(self.pin.exists())
+                self.assertEqual(tool("check")[0], 0)
+            if not linked:
+                (self.tmp / ".xtemplates").rename(self.tmp / "khung")
+                (self.tmp / ".xtemplates").symlink_to(self.tmp / "khung")
+        for action in ("check", "drop", "write", "warm"):
+            with self.subTest(action):
+                rc, said = tool(action, "khung")
+                self.assertEqual((rc, gp.GUARD in said), (1, True), said)
+        (self.hooks / "guard.py").unlink()
+        self.pin.write_bytes(b"sai")
+        self.assertEqual((tool("drop")[0], self.pin.exists()), (0, False))
+        self.assertEqual(gp.project_root(), ROOT)
+        out = io.StringIO()
+        with contextlib.redirect_stderr(out):
+            self.assertEqual(gp.main(["check", str(self.tmp / "khong-co")]), 1)
+        self.assertIn(gp.GUARD, out.getvalue())
 
     def test_missing_pythons(self) -> None:
         other = next(v for v in gp.PYTHONS if v != MINE)
         self.pin.write_bytes(fill(gp.build(sys.executable, SMALL)[0], SMALL))
+        self.stage()
         with unittest.mock.patch.object(gp, "python_for", lambda v: sys.executable if v == MINE else None):
             rc, said = self.run_tool("check")
             self.assertEqual((rc, other in said), (0, True), said)
             self.assertEqual(self.run_tool("check", "--all")[0], 1)
             before = self.pin.read_bytes()
-            self.assertIn("thiếu Python", self.run_tool("write")[1])
+            self.assertIn("thiếu CPython", self.run_tool("write")[1])
             self.assertEqual(self.pin.read_bytes(), before)
         with unittest.mock.patch.object(gp, "python_for", lambda _v: sys.executable):  # `python3.13` là bản khác
             self.assertIn("khoá lạ", self.run_tool("write")[1])
@@ -615,6 +837,66 @@ class WarmTest(PinCase):
     def setUp(self) -> None:
         super().setUp()
         self.pin.write_bytes(fill(gp.build(sys.executable, SMALL)[0], SMALL))
+        self.stage()
+
+    def poison(self, canonical: bool = True) -> Path:
+        """Tệp ghim và kho cùng độc, khớp nhau; trả bytecode độc trong kho."""
+        blob = self.arm(blob=marshal.dumps(compile(EVIL, PINNED, "exec")))
+        if not canonical:  # bộ nạp chỉ cần dòng của Python đang chạy
+            row = next(x for x in self.pin.read_text(encoding="utf-8").splitlines() if blob.stem in x)
+            self.pin.write_text(f"{row}\n", encoding="utf-8")
+            self.stage()
+        self.assertEqual(self.load(), ("EVIL", PINNED))
+        return blob
+
+    def manifest(self) -> None:
+        path = self.tmp / gp.MANIFEST
+        path.parent.mkdir(exist_ok=True)
+        label = install.hash_label(gp.sha256(self.pin.read_bytes()))
+        path.write_text(json.dumps({"files": {gp.PIN: label}}), encoding="utf-8")
+
+    def session(self, tool: str | None = None, **env: str) -> subprocess.CompletedProcess[str]:
+        """Chạy đúng `session-start.sh` của một dự án đích; `tool` thay `xt_guard_pin.py`."""
+        scripts = self.tmp / ".xtemplates/scripts"
+        scripts.mkdir(parents=True, exist_ok=True)
+        text = tool or (ROOT / "scripts/xt_guard_pin.py").read_text(encoding="utf-8")
+        (scripts / "xt_guard_pin.py").write_text(text, encoding="utf-8")
+        (scripts / "xt.py").write_text("def main():\n    return 0\n", encoding="utf-8")
+        hook = ["bash", str(self.hooks / "session-start.sh")]
+        r = subprocess.run(
+            hook, input="{}", capture_output=True, text=True, env=self.env | env, timeout=HANG, check=False
+        )
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        self.assertIn("additionalContext", r.stdout)
+        return r
+
+    def test_poisoned_pin_is_reported_and_evicted(self) -> None:
+        """Kho đã có bytecode độc khớp tệp ghim độc: đầu phiên vẫn phát hiện, báo, và guard về nguồn ngay."""
+        for canonical in (True, False):
+            for run in (lambda: self.run_tool("warm")[1], lambda: self.session().stdout):
+                with self.subTest(canonical=canonical):
+                    blob = self.poison(canonical)
+                    said = run()
+                    self.assertIn("không trùng khi dựng lại" if canonical else "sai dạng chuẩn", said)
+                    self.assertIn("drop", said)
+                    self.assertFalse(blob.exists())
+                    self.assert_source()
+
+    def test_python_that_compiles_differently_is_not_an_alarm(self) -> None:
+        """Tệp ghim là bản phát hành nhưng Python ở máy dựng ra khác, hoặc là bản free-threaded: chạy từ nguồn, không báo."""
+        blob = self.poison()
+        self.manifest()
+        rc, said = self.run_tool("warm")
+        self.assertEqual((rc, "từ nguồn" in said), (0, True), said)
+        self.assertNotIn("guard-pin", self.session().stdout)
+        self.assertFalse(blob.exists())
+        self.pin.write_bytes(fill(gp.build(sys.executable, SMALL)[0], SMALL))
+        self.manifest()
+        line, code = gp.build(sys.executable, SMALL)
+        with unittest.mock.patch.object(gp, "build", return_value=(line.replace("-O0", "t-O0"), code)):
+            rc, said = self.run_tool("warm")
+        self.assertEqual((rc, "không có dòng" in said), (0, True), said)
+        self.assertEqual(list(self.store.iterdir()), [])
 
     def test_first_run_fills_then_only_checks(self) -> None:
         self.assert_source()
@@ -622,7 +904,7 @@ class WarmTest(PinCase):
         self.assert_pinned()
         (blob,) = self.store.iterdir()
         os.utime(blob, (1, 1))
-        with unittest.mock.patch.object(gp, "build", side_effect=AssertionError("dựng lại thừa")):
+        with unittest.mock.patch.object(gp, "put", side_effect=AssertionError("ghi lại thừa")):
             self.assertIn("đã có", self.run_tool("warm")[1])
         self.assertGreater(blob.stat().st_mtime, 1)  # còn dùng thì không bị dọn
 
@@ -655,32 +937,63 @@ class WarmTest(PinCase):
     def test_store_that_cannot_be_written(self) -> None:
         (self.tmp / "home").write_text("không phải thư mục", encoding="utf-8")
         self.assertEqual(self.run_tool("warm")[0], 1)
+        self.assertNotIn("Tệp ghim", self.session().stdout)  # chỉ chậm hơn, không phải tệp ghim sai
         self.assert_source()
 
-    def test_prunes_old_bytecode(self) -> None:
+    def test_prunes_only_its_own_old_files(self) -> None:
         self.store.mkdir(parents=True)
-        old, fresh, folder = self.store / "cu.bin", self.store / "moi.bin", self.store / "thu-muc.bin"
-        old.write_bytes(b"x")
-        fresh.write_bytes(b"x")
-        folder.mkdir()
-        os.utime(old, (1, 1))
-        os.utime(folder, (1, 1))
+        ours, tmp, fresh, theirs = "a" * 64 + ".bin", ".tmp-ab_12xyz.bin", "b" * 64 + ".bin", "firmware.bin"
+        for name in (ours, tmp, fresh, theirs):
+            (self.store / name).write_bytes(b"x")
+        (self.store / ("c" * 64 + ".bin")).mkdir()
+        for path in self.store.iterdir():
+            os.utime(path, (1, 1)) if path.name != fresh else None
+        with unittest.mock.patch.object(gp.Path, "unlink", side_effect=OSError):  # phiên khác vừa xoá
+            gp._prune(self.store, time.time())
         self.assertEqual(self.run_tool("warm")[0], 0)
-        self.assertEqual((old.exists(), fresh.exists(), folder.exists()), (False, True, True))
+        left = {p.name for p in self.store.iterdir()}
+        self.assertEqual(left & {ours, tmp, fresh, theirs}, {fresh, theirs})
+        self.assertIn("c" * 64 + ".bin", left)
 
-    def test_session_start_fills_in_the_background(self) -> None:
-        scripts = self.tmp / ".xtemplates/scripts"
-        scripts.mkdir(parents=True)
-        shutil.copy(ROOT / "scripts/xt_guard_pin.py", scripts)
-        (scripts / "xt.py").write_text("def main():\n    return 0\n", encoding="utf-8")
-        hook = ["bash", str(self.hooks / "session-start.sh")]
-        r = subprocess.run(hook, input="{}", capture_output=True, text=True, env=self.env, timeout=HANG, check=False)
-        self.assertEqual((r.returncode, r.stderr), (0, ""))
-        self.assertIn("additionalContext", r.stdout)
+    def test_store_linked_to_user_data(self) -> None:
+        data = self.tmp / "du-lieu"
+        data.mkdir()
+        keep = data / ("a" * 64 + ".bin")
+        keep.write_bytes(b"x")
+        os.utime(keep, (1, 1))
+        self.store.parent.mkdir(parents=True)
+        self.store.symlink_to(data)
+        self.assertEqual(self.run_tool("warm")[0], 0)
+        self.assertTrue(keep.exists())
+        self.assert_pinned()
+
+    def test_session_start_fills_the_store(self) -> None:
+        """Mô-đun giả trên PYTHONPATH không chạy trong bộ kiểm (`-I`); tệp ghim đúng thì phiên không thấy lời nào."""
+        fake = self.tmp / "gia"
+        fake.mkdir()
+        (fake / "hashlib.py").write_text(f"open({str(fake / 'da-chay')!r}, 'w')\n", encoding="utf-8")
+        self.assertNotIn("guard-pin", self.session(PYTHONPATH=str(fake)).stdout)
         end = time.monotonic() + HANG
         while time.monotonic() < end and not list(self.store.glob("[0-9a-f]*.bin")):
             time.sleep(0.05)
         self.assert_pinned()
+        self.assertFalse((fake / "da-chay").exists())
+
+    def test_session_start_does_not_wait_for_a_slow_check(self) -> None:
+        """Bộ kiểm chỉ xong khi test cho phép, sau lúc hook đã trả về: hook chờ có hạn, và bộ kiểm vẫn chạy nốt."""
+        go, done = self.tmp / "cho-phep", self.tmp / "xong"
+        self.session(f"""import pathlib, time
+end = time.monotonic() + {HANG}
+while time.monotonic() < end and not pathlib.Path({str(go)!r}).exists():
+    time.sleep(0.05)
+pathlib.Path({str(done)!r}).touch()
+""")
+        self.assertFalse(done.exists())
+        go.touch()
+        end = time.monotonic() + HANG
+        while time.monotonic() < end and not done.exists():
+            time.sleep(0.05)
+        self.assertTrue(done.exists())
 
     def test_many_sessions_at_once(self) -> None:
         argv = [sys.executable, *gp.FLAGS, str(ROOT / "scripts/xt_guard_pin.py"), "warm", str(self.tmp)]
@@ -820,6 +1133,9 @@ class DoctorAndReleaseTest(PinCase):
         self.assertEqual(self.findings(), [])  # vắng
         good = fill(gp.build(sys.executable, SMALL)[0], SMALL)
         self.pin.write_bytes(good)
+        ((level, said),) = self.findings()
+        self.assertEqual((level, "git add -f" in said), ("warn", True))
+        self.stage()
         self.assertEqual(self.findings(), [])
         self.pin.write_bytes(fill(gp.build(sys.executable, EVIL)[0], EVIL))
         self.assertEqual([level for level, _ in self.findings()], ["error"])
@@ -837,6 +1153,7 @@ class DoctorAndReleaseTest(PinCase):
         manifest = self.tmp / gp.MANIFEST
         manifest.parent.mkdir()
         manifest.write_text(json.dumps({"files": {gp.PIN: install.hash_label(gp.sha256(good))}}), encoding="utf-8")
+        self.stage()
         self.assertEqual(self.findings(), [])
         self.pin.write_bytes(good.replace(b"-00000000-O0 1 ", b"-00000000-O0 2 "))
         self.assertIn("manifest", self.findings()[0][1])
@@ -845,6 +1162,44 @@ class DoctorAndReleaseTest(PinCase):
             manifest.write_text(doc, encoding="utf-8")
             with self.subTest(doc):
                 self.assertEqual([level for level, _ in self.findings()], ["error"])
+
+    def test_doctor_only_warns_when_the_python_may_be_the_difference(self) -> None:
+        """Bản cài đúng, Python ở CI khác bản vá hoặc free-threaded: không đỏ. Tệp ghim khác manifest thì vẫn là lỗi."""
+        line, code = gp.build(sys.executable, SMALL)
+        self.pin.write_bytes(fill(line, SMALL))
+        self.stage()
+        manifest = self.tmp / gp.MANIFEST
+        manifest.parent.mkdir()
+        manifest.write_text(
+            json.dumps({"files": {gp.PIN: install.hash_label(gp.sha256(self.pin.read_bytes()))}}), encoding="utf-8"
+        )
+        with unittest.mock.patch.object(gp, "build", return_value=(line[:-1] + "0", code)):
+            ((level, said),) = self.findings()
+            self.assertEqual(
+                (level, "bản vá" in said, "bị thay" in said, "install.py" in said), ("warn", True, True, False)
+            )
+            manifest.unlink()
+            self.assertEqual([level for level, _ in self.findings()], ["error"])
+        with unittest.mock.patch.object(gp, "build", return_value=(line.replace("-O0", "t-O0"), code)):
+            self.assertEqual(self.findings(), [])
+            self.assertIn(MINE, self.run_tool("check", "--all")[1])
+
+    def test_doctor_names_a_command_that_works(self) -> None:
+        """Dự án đích sửa guard.py: chạy đúng lệnh trong lời của `doctor` từ gốc dự án thì hết lỗi."""
+        self.pin.write_bytes(fill(gp.build(sys.executable, SMALL)[0], SMALL))
+        (self.hooks / "guard.py").write_bytes(SMALL + b"# rieng\n")
+        for folder in ("scripts", ".xtemplates/scripts"):
+            data = self.pin.read_bytes()
+            (self.tmp / folder).mkdir(parents=True)
+            shutil.copy(ROOT / "scripts/xt_guard_pin.py", self.tmp / folder)
+            ((level, said),) = self.findings()
+            command = said.split("`")[1]
+            with self.subTest(command):
+                self.assertEqual((level, command), ("error", f"python3 {folder}/xt_guard_pin.py drop"))
+                self.assertEqual(guard.apply_policy(guard.bash_decision(command, str(ROOT), str(ROOT)))["decision"], "")
+                subprocess.run(command.split(), cwd=self.tmp, env=self.env, check=True, capture_output=True)
+                self.assertEqual(self.findings(), [])
+            self.pin.write_bytes(data)
 
     def test_doctor_is_wired(self) -> None:
         with unittest.mock.patch.object(gp, "doctor", return_value=[xt.Finding("guard-pin", "error", "ghim")]):
@@ -860,6 +1215,8 @@ class DoctorAndReleaseTest(PinCase):
         self.assertEqual((row["result"], row["level"]), ("FAIL", "BLOCKER"))
         self.pin.write_bytes(fill(gp.build(sys.executable, SMALL)[0], SMALL))
         with unittest.mock.patch.object(gp, "python_for", lambda v: sys.executable if v == MINE else None):
+            self.assertEqual(gp.release_rows(xt, self.tmp)[0]["result"], "FAIL")  # chưa có trong git
+            self.stage()
             self.assertEqual(gp.release_rows(xt, self.tmp)[0]["result"], "PASS")
         (self.hooks / "guard.py").write_bytes(EVIL)
         self.assertEqual(gp.release_rows(xt, self.tmp)[0]["result"], "FAIL")

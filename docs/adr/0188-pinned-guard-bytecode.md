@@ -32,17 +32,21 @@ Dữ kiện đã khác:
 2. **Hook chỉ chạy bytecode khi băm của đúng những byte sắp `unmarshal` khớp dòng ghim.** Nguồn, tệp ghim và bytecode đều được đọc một
    lần vào bộ nhớ nên không có khe giữa lúc kiểm và lúc chạy. Đọc bằng `O_NONBLOCK` và `O_NOFOLLOW`, chỉ nhận tệp thường, đúng cỡ đã
    ghim và dưới 64 MiB; nền thiếu hai cờ đó thì `lstat` loại liên kết và FIFO. Bất kỳ sai lệch hay ngoại lệ nào, gồm `MemoryError`,
-   đều dẫn về biên dịch từ nguồn.
+   đều dẫn về biên dịch từ nguồn. Hook còn đòi nội dung tệp ghim vừa đọc trùng bản trong index của git (`git ls-files -s`, bỏ mọi biến
+   `GIT_*`). Nhờ vậy tệp ghim luôn hiện trong `git status`: chưa theo dõi rồi che bằng `.git/info/exclude`, `git add -N`, sửa sau khi bật
+   `skip-worktree`, hay repo lồng trong thư mục hook đều về nguồn. Dự án không dùng git, hoặc không theo dõi `.claude/`, thì hook chậm như cũ.
 3. **Kho bytecode** ở `~/.cache/x-templates/guard/` (theo `XDG_CACHE_HOME`). Không cần tin nó: sửa kho chỉ làm mất phần nhanh.
-   `session-start.sh` đổ kho ở tiến trình nền, chỉ ghi khi dựng ra đúng băm đã ghim. Hook không bao giờ ghi kho. Không ghi được, hoặc
-   Python của máy biên dịch khác, thì hook chạy từ nguồn.
+   `session-start.sh` chạy `warm` song song với phần còn lại: mỗi phiên dựng lại dòng của Python đang chạy từ nguồn, trùng thì mới đổ kho.
+   Tệp ghim sai thì bytecode nó nêu tên bị bỏ khỏi kho, hook về nguồn ngay, và phiên thấy lời báo. Hook đầu phiên chờ kết quả tối đa 5
+   giây; chậm hơn thì lần đó không có lời báo nhưng việc bỏ khỏi kho vẫn chạy nốt. Hook guard không bao giờ ghi kho.
 4. **Tệp ghim đúng cho nguồn hiện tại hoặc vắng, không có trạng thái cũ.** Một dòng ghim "cũ" có thể là dòng gài sẵn cho bản guard sắp
    phát hành. PR sửa `guard.py` thì xoá tệp ghim bằng `python3 scripts/xt_guard_pin.py drop`; bản phát hành sinh lại bằng `write`, lệnh
    này cần đủ ba bản Python.
 5. **Kiểm bằng cách dựng lại.** CI dựng lại cả tệp bằng đủ ba bản Python ở mọi PR rồi so từng byte; dòng thừa, thiếu hay lạ là đỏ, vắng là
-   xanh. `release-check` ra NO-GO khi repo khung không có tệp ghim đúng, và bản phát hành phải chờ CI của đúng commit (ADR-0180). `doctor`
-   dựng lại dòng của Python đang chạy và so cả tệp với băm trong manifest cài đặt; lệch là lỗi. Bộ kiểm là một tệp, nạp từ nguồn, không
-   đọc `__pycache__`.
+   xanh; tên chỉ khác chữ hoa thường cũng đỏ, vì hệ tệp của macOS và Windows sẽ mở chính nó. `release-check` ra NO-GO khi repo khung không có tệp ghim đúng, và bản phát hành phải chờ CI của đúng commit (ADR-0180). `doctor`
+   dựng lại dòng của Python đang chạy và so cả tệp với băm trong manifest cài đặt; lệch là lỗi. Hai ngoại lệ chỉ là cảnh báo: cả tệp
+   trùng manifest mà riêng bytecode dựng lại khác (Python có thể khác bản vá lúc phát hành), và tệp đúng nhưng git chưa ghi nhận. Python
+   mà khoá không có trong tệp ghim (free-threaded, PyPy) thì không có gì để báo. Bộ kiểm là một tệp, nạp từ nguồn, không đọc `__pycache__`.
 6. **Bộ cài** xoá tệp ghim cũ trước khi đổi `guard.py`, rồi ghi tệp ghim của bản khung. Dự án giữ `guard.py` riêng thì tệp ghim bị xoá.
    Không bao giờ sinh `guard-pin.sh.xtemplates-new`.
 7. **Tên có đuôi `.sh` dù chỉ chứa dữ liệu**, để lệnh khôi phục của `fence.sh` và `xt_adapter.py` nhận nó, và để dòng `*.lock` hay gặp trong
@@ -77,10 +81,12 @@ Mục tiêu 250 mili giây của hook đạt ở trung vị; p90 của lệnh gh
 - **Repo khung không phải lúc nào cũng nhanh.** Từ lần sửa `guard.py` đầu tiên sau một bản phát hành tới bản kế, tệp ghim vắng và hook chậm
   như cũ. Từ 2026-12-01 có 32 trên 447 commit sửa `guard.py`, nên phần lớn thời gian phát triển khung là không có. Người hưởng lợi là dự
   án đích dùng guard nguyên bản. Chưa có cách nào cho người phát triển khung cùng hưởng mà vẫn giữ điểm 4.
-- Dự án tự sửa `guard.py` thì hook chạy từ nguồn như trước.
-- Ngay sau khi cài hoặc nâng bản, hook còn chậm tới lần SessionStart kế.
-- Sửa được **cả** tệp ghim lẫn kho thì thay được guard. Tệp ghim hiện trong git diff và CI dựng lại nên việc này lộ như sửa thẳng
-  `guard.py`, nhưng người rà chỉ thấy một dòng băm: phép dựng lại mới là lớp chính.
+- **Dự án đích tự sửa `guard.py` phải xoá tệp ghim** bằng `python3 .xtemplates/scripts/xt_guard_pin.py drop` rồi commit. Trước lúc đó hook
+  chạy từ nguồn, còn `doctor` báo lỗi và CI mẫu đỏ vì nó chạy `doctor`. Bản 3.49.0 không đòi việc này.
+- Ngay sau khi cài hoặc nâng bản, hook còn chậm tới khi tệp ghim được `git add` và có một lần SessionStart.
+- Sửa được **cả** tệp ghim lẫn kho, rồi `git add` tệp ghim, thì thay được guard tới lần SessionStart kế. Việc này hiện trong
+  `git status`, và CI dựng lại thì đỏ. Người rà chỉ thấy một dòng băm: phép dựng lại mới là lớp chính.
+- Mỗi lời gọi tốn thêm một tiến trình `git` (khoảng 3 mili giây ở trung vị 15 lần, đo sau bảng trên); mỗi phiên tốn thêm một lần biên dịch guard, chạy song song.
 - Bytecode phá mà khớp băm có thể làm sập guard; hook khi đó chặn (ADR-0185) và lời báo nêu tệp ghim.
 
 **Chưa làm:** `xt.py --help` dưới 250 mili giây. Bytecode chỉ đưa nó về khoảng 236 đến 264 vì thân mô-đun và việc dựng argparse chiếm phần còn lại;
@@ -91,10 +97,14 @@ các công cụ kiểm vẫn nạp guard từ nguồn.
 
 - pyc của thư viện chuẩn và trình `python3` trên PATH thuộc người dùng thì sửa được, trước cũng như sau ADR này. Guard cho qua lệnh `cp` vào
   hai chỗ đó. Lớp đỡ là sandbox hệ điều hành (`LOOP-HARNESS-022`).
-- Dòng của bản Python mà máy không có thì `doctor` chỉ so qua manifest, và manifest cũng nằm trong dự án. Dự án đích không có job CI dựng lại.
-- Bản vá Python mới có thể biên dịch khác: máy đó mất phần nhanh. CI ghim số bản vá để không đỏ vì chuyện này.
+- CI mẫu của dự án đích chạy `doctor`, nên chỉ dựng lại dòng của một bản Python. Dòng của bản khác so qua manifest, và manifest cũng nằm trong
+  dự án: thay cả hai tệp cùng khớp nhau thì `doctor` chỉ cảnh báo khi Python đang chạy là bản bị đổi, và im lặng khi là bản khác.
+- Bản vá Python mới có thể biên dịch khác: máy đó mất phần nhanh. CI của khung ghim số bản vá; ở dự án đích `doctor` chỉ cảnh báo.
+- Ai sửa được `.git` trực tiếp thì giấu được mọi thay đổi khỏi `git status`, kể cả thay đổi ở `guard.py`. Guard chặn các lệnh git biết là làm
+  việc đó, không chặn được mọi cách ghi.
 - Chưa đo trên Windows, macOS và Python free-threaded. Nền biên dịch khác thì chạy từ nguồn.
 
-**Đường lùi:** xoá `.claude/hooks/guard-pin.sh`: hook về đúng đường cũ, không phải đổi gì khác.
+**Đường lùi:** revert commit của ADR này. Riêng một dự án thì `drop` rồi commit là hook về đường cũ, nhưng lần cài hoặc nâng bản kế đặt
+tệp ghim lại. Ở repo khung, xoá tệp ghim làm `release-check` ra NO-GO.
 
 **Kiểm:** `python3 -m unittest tests.test_pinned_bytecode`, gồm mọi ca tấn công của lượt phản biện.
