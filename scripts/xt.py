@@ -7730,10 +7730,10 @@ def _loop_next(args: argparse.Namespace, base: Path) -> int:
         extra = {"diagnostics": dg.loop_next(out, _plan_label(st), redact_feedback)} if dg else {}
         print(json.dumps({**out, **extra}, ensure_ascii=False))
         return 0
-    print("Sẵn sàng: " + (", ".join(r["id"] for r in out["ready"]) or "—"))
+    print("Sẵn sàng: " + (", ".join(t["id"] for t in ready) or "—"))
     for note in _unknown_after_note(unknown) + _bad_links_note(bad) + [f"⛔ {k} — {v}" for k, v in held.items()]:
         print(f"  {note}")
-    for o in out["overlaps"]:
+    for o in plan_overlaps(ready):
         print(f"  ⚠ {' ∩ '.join(o['tasks'])} cùng ghi {', '.join(o['files'])} — làm tuần tự")
     for u in out["unscoped"]:
         print(f"  · {u} chưa khai files: — coi như giao với mọi task")
@@ -19358,7 +19358,7 @@ def _trial_allowed(tree: TrialTree, cfg: Dict[str, Any], env: Dict[str, str]) ->
         trial_run(f"{shlex.quote(exe)} -I -c 'import sys; print(sys.base_prefix)'", tree.root, env, 60) if exe else None
     )
     extra = [pre[1].strip()] if pre and pre[0] == 0 and pre[1].strip() else []
-    return [os.path.realpath(p) for p in (tree.root, *extra, *cfg.get("env", {}).get("allow_prefix", []))]
+    return [os.path.realpath(str(p)) for p in (tree.root, *extra, *cfg.get("env", {}).get("allow_prefix", []))]
 
 
 def _trial_python(tree: TrialTree, env: Dict[str, str]) -> Optional[str]:

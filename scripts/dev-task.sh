@@ -85,7 +85,7 @@ py_final_ok() { # $1=trình thông dịch → 0 khi là bản chính thức (kh�
 python_pin() { # phiên bản ghim trong .python-version: dòng đầu không rỗng/không chú thích, đúng dạng X.Y hoặc X.Y.Z; khác → 3.13
   local v
   v="$(grep -vE '^[[:space:]]*(#|$)' "$ROOT/.python-version" 2>/dev/null | head -n 1 | tr -d '[:space:]')"
-  case "$v" in [0-9]*.[0-9]* ) printf '%s' "$v" | grep -qE '^[0-9]+\.[0-9]+(\.[0-9]+)?$' && { printf '%s' "$v"; return; } ;; esac
+  [[ "$v" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] && { printf '%s' "$v"; return; }
   printf '3.13'
 }
 
