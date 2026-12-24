@@ -1204,6 +1204,7 @@ def install_framework(xt_dir: Path, label: str | None, repo: object = None) -> s
         "xt_text_scan.py",
         "xt_ledger_backup.py",
         "xt_hook_cover.py",
+        "xt_guard_pin.py",
         "xt_upgrade_summary.py",
         "xt_find.py",
     )

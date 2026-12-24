@@ -17,8 +17,7 @@ xt_py() {
 # `-I` (cách ly): bỏ biến PYTHON*, user-site (`usercustomize.py`) và cwd — mã agent đặt ở đó không chạy trước guard
 # (AUD-SEC-065). `-B`: Python không ghi bytecode (không đẻ `__pycache__` cạnh hook). KHÔNG cache bytecode: biên dịch từ
 # nguồn mỗi lần — thư mục agent ghi được không thể tin (header pyc checked-hash tính được từ nguồn công khai, phần
-# marshal không ai kiểm — AUD-SEC-074, review PR #182). Audit 2026-11-11 đo biên dịch 155–175 ms mỗi lệnh Bash
-# (AUD-PERF-031). Bộ nạp giống hệt
+# marshal không ai kiểm — AUD-SEC-074, review PR #182). Ngoại lệ duy nhất là `guard_run` dưới đây, có băm ghim. Bộ nạp giống hệt
 # `PY_LOADER` của guard.py (test so). `-X utf8` ở mọi python3 dưới đây: Python trước 3.15 trên Windows đọc stdin và in theo
 # bảng mã của máy, gặp chữ Việt thì ném lỗi trước khi luật nào chạy (ADR-0185).
 py_run() { # $1=đường dẫn .py (có main()) $2…=đối số
@@ -27,6 +26,55 @@ p = sys.argv[1]
 d, _, f = p.rpartition("/")
 sys.path.insert(0, d or ".")
 code = compile(open(p, "rb").read(), p, "exec", dont_inherit=True)
+m = type(sys)(f[:-3])
+m.__file__ = p
+sys.modules[m.__name__] = m
+sys.argv = sys.argv[1:]
+exec(code, m.__dict__)
+sys.exit(m.main())
+' "$@"
+}
+
+# Như `py_run`, chỉ cho guard.py: biên dịch nó tốn hơn 400 ms mỗi lời gọi (ADR-0190). Bytecode trong kho ở máy chỉ được chạy
+# khi băm của đúng những byte sắp nạp, cùng khoá Python và băm nguồn vừa đọc, khớp một dòng của `PINS`. Kho không cần đáng tin:
+# mọi lệch, thiếu, hỏng → biên dịch từ nguồn. `PINS` rỗng, hoặc do `scripts/xt_guard_pin.py write` ở repo khung ghi lúc cắt bản
+# (CI dựng lại); dự án sửa guard.py thì cứ để nguyên, dòng không khớp nguồn không có hiệu lực. Không chạy tiến trình con, không
+# đụng stdin trước guard: payload nằm ở đó. Thư viện nạp trước khi chèn thư mục hook vào sys.path. Khoá và cách băm phải khớp
+# `BUILD` ở scripts/xt_guard_pin.py.
+guard_run() { # $1=đường dẫn guard.py $2…=đối số
+  python3 -X utf8 -I -S -B -c 'import sys
+# guard-pin: begin
+PINS = """
+"""
+# guard-pin: end
+def read(path, size):
+    flags = os.O_RDONLY
+    for n in ("O_NONBLOCK", "O_NOFOLLOW", "O_BINARY"):
+        flags |= getattr(os, n, 0)
+    if os.lstat(path).st_mode >> 12 != 8:
+        raise OSError
+    with open(os.open(path, flags), "rb") as h:
+        return h.read(size + 1)
+p = sys.argv[1]
+d, _, f = p.rpartition("/")
+raw = open(p, "rb").read()
+code = None
+try:
+    import marshal, os
+    from _frozen_importlib_external import MAGIC_NUMBER
+    from _sha2 import sha256
+    abi = getattr(sys, "abiflags", "")
+    key = f"{sys.implementation.cache_tag}-{MAGIC_NUMBER.hex()}{abi}-O{sys.flags.optimize}"
+    src = sha256(raw).hexdigest()
+    (size, want), = [(int(r[1]), r[3]) for r in map(str.split, PINS.splitlines()) if r[:1] == [key]]
+    home = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+    blob = read(os.path.join(home, "x-templates", "guard", want + ".bin"), size)
+    if sha256(f"{key} {src} ".encode() + blob).hexdigest() == want:
+        code = marshal.loads(blob)
+except Exception:
+    pass
+sys.path.insert(0, d or ".")
+code = code or compile(raw, p, "exec", dont_inherit=True)
 m = type(sys)(f[:-3])
 m.__file__ = p
 sys.modules[m.__name__] = m
@@ -53,7 +101,7 @@ guard_fields() { # $1=bash|edit|mcp
     IFS= read -r -d '' XG_COMMIT_ALONE || true # guard cũ không có trường này: rỗng = không khẳng định (T-4013)
     IFS= read -r -d '' XG_FAILED || true       # `true` = guard ném lỗi lúc xét (ADR-0185)
     IFS= read -r -d '' XG_PWSH_LOST || true    # `true` = lệnh PowerShell mà `pwsh_plain.py` không dùng được
-  } < <(CLAUDE_PROJECT_DIR="$XT_ROOT" py_run "$(dirname "$0")/guard.py" "$1" nul 2>/dev/null)
+  } < <(CLAUDE_PROJECT_DIR="$XT_ROOT" guard_run "$(dirname "$0")/guard.py" "$1" nul 2>/dev/null)
   [ "$ok" = ok ]
 }
 

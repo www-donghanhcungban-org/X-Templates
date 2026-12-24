@@ -3486,3 +3486,10 @@
 - Chọn: Giữ một tệp, đóng T-5831 và T-3987…T-3990
 - Lý do (tiêu chí chất lượng cuối): Phần tách được chỉ 1,8 % số dòng (đo lại độc lập: 1,7 %), 0 trên 47 commit gần đây chỉ đụng phần đó, biên dịch chỉ bớt 7,5 trên 434 mili giây; đổi lại hàng rào thêm bộ nạp, danh sách cài và ca hỏng phải giữ mãi. Phương án 3 và 4 đụng lõi hàng rào mà chưa có bằng chứng quyết định không đổi
 - Đường lùi: Quyết định mới khi gặp điều kiện mở lại ở ADR-0189; ADR-0093 mục 3 và 4 giữ làm điều kiện
+
+### D-961 · 2026-12-24T08:05:00+00:00 · Có nạp guard từ bytecode ghim băm không, và dòng ghim đặt ở đâu (T-5827, xét lại D-307)
+
+- Phương án: (1) Dòng ghim nằm trong `_lib.sh`, cạnh bộ nạp · (2) Tệp ghim riêng, hook hỏi index của git · (3) Giữ biên dịch từ nguồn mỗi lần · (4) Tiến trình guard thường trú
+- Chọn: Dòng ghim nằm trong `_lib.sh`, cạnh bộ nạp
+- Lý do (tiêu chí chất lượng cuối): Hook từ khoảng 530 còn 143 mili giây; ai sửa được dòng ghim thì vốn sửa được bộ nạp nên không thêm chỗ phải tin. Tệp riêng bị hai vòng tấn công phá, vòng hai ra hai lỗi đỏ do phép hỏi git; bản này qua vòng ba không còn phát hiện. Mọi lệch đều về biên dịch từ nguồn
+- Đường lùi: `python3 scripts/xt_guard_pin.py drop` rồi commit, hoặc revert commit của ADR-0190
