@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Optional, Tuple
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import xt
+import xt_license
 
 TODAY = dt.date(2026, 10, 20)
 EXC = {"package": "pathspec", "license": "MPL-2.0", "approved_by": "chủ repo", "expires": "2027-10-20"}
@@ -80,7 +81,7 @@ class LicenseParseTest(unittest.TestCase):
             json.dumps({"allow": ["MIT"], "exceptions": [{**EXC, "expires": "mai"}]}),
         )
         for text in bad:
-            with self.subTest(text=text), self.assertRaises(xt.LicenseConfigError):
+            with self.subTest(text=text), self.assertRaises(xt_license.LicenseConfigError):
                 xt.license_policy(text)
 
     def test_license_of(self):
