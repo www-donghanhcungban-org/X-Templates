@@ -29,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_install_pack import PackBase, make_src, write_tree
 
 import install
+import xt
 import xt_help_examples
 import xt_upgrade_txn as txn
 import xt_upgrade_summary as summary
@@ -119,6 +120,39 @@ class DeletedWorkflowTest(RehearsalBase):
         self.upgrade(framework(self.tmp, "moi-nua", "1.2.0"))
         self.assertFalse((self.target / STUB).exists())
         self.assertIn("1.2.0", self.read(".github/workflows/ci.yml"))
+
+    def drift(self) -> dict[str, str]:
+        """Tệp lệch theo `doctor --drift`: đường dẫn → trạng thái."""
+        rows = xt.drift_report(self.target, "v0.0.1")["drift"]
+        return {row["subject"]: row["state"] for row in rows if row["kind"] == "file"}
+
+    def test_drift_accepts_a_removal_the_installer_kept(self) -> None:
+        """Trước đây `doctor --drift` đỏ mãi: lần nâng giữ là đã xoá nên lời khuyên "nâng khung" không chữa được."""
+        self.assertEqual(self.drift(), {STUB: "missing"})  # chưa cài lại: chưa ai biết là cố ý
+        for args in (("--with-github",), (), ("--no-harness",)):  # routine tuần chạy install.py không cờ
+            with self.subTest(args=args):
+                code, _, err = self.run_main(self.new, "--no-git-hooks", *args)
+                self.assertEqual(code, 0, err)
+                self.assertEqual(self.drift(), {STUB: "modified"})
+        before = self.tree()
+        self.upgrade(self.new)
+        self.assertEqual(self.tree(), before)
+        skill = ".claude/skills/adr/SKILL.md"
+        (self.target / skill).unlink()
+        (self.target / ".github/workflows/ci.yml").unlink()
+        self.assertEqual(self.drift(), {STUB: "modified", skill: "missing", ".github/workflows/ci.yml": "missing"})
+        self.git("checkout", "HEAD~1", "--", STUB)
+        self.upgrade(self.new)
+        (self.target / STUB).unlink()  # có lại rồi mất: không dùng lại ghi nhớ cũ
+        self.assertEqual(self.drift()[STUB], "missing")
+
+    def test_drift_ignores_a_broken_list_of_removed_files(self) -> None:
+        path = self.target / install.MANIFEST_V2
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        for odd in (None, 3, {STUB: 1}, STUB):
+            with self.subTest(odd=odd):
+                path.write_text(json.dumps({**doc, "deleted": odd}), encoding="utf-8")
+                self.assertEqual(self.drift(), {STUB: "missing"})
 
     def test_a_restored_file_is_upgraded_again_and_new_files_still_arrive(self) -> None:
         self.git("checkout", "HEAD~1", "--", STUB)

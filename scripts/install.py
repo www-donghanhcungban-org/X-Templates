@@ -760,6 +760,8 @@ def _merge_hook_events(
                     + _sync_on_failure(hooks.get(event, []), entry)
                     + _sync_timeout(hooks.get(event, []), entry)
                 ]
+        # Hai mục cùng lệnh vừa nâng lên cùng matcher (`Bash` và mục phụ `PowerShell`): gỡ bản lặp ngay trong lần này.
+        synced += [{"event": event, **c} for c in _upgrade_legacy_commands(hooks.get(event, []), entries)]
     return added, synced
 
 
@@ -1451,6 +1453,8 @@ def write_manifests(
     doc.update({MIN_VERSION_KEY: need} if (need := hooks_min_version()) else {})  # `doctor` so với xt.yaml của dự án
     preserve = MANIFEST_PATH_LISTS if settings_complete else (*MANIFEST_PATH_LISTS, PENDING_SETTINGS)
     doc.update({k: v for k, v in load_manifest_doc(target).items() if k in preserve})
+    gone = sorted(gh for gh in GITHUB_FILES if github_deleted(target, gh, files))
+    doc.update({"deleted": gone} if gone else {})  # `doctor --drift` không coi việc dự án cố ý xoá là lệch
     write_manifest(target / MANIFEST_V2, doc)
 
 
@@ -1777,7 +1781,8 @@ def merge_gemini_settings(dst: Path, src: Path) -> str:
     data = gemini_merged(dst, src)
     if data is None:
         return "kept"
-    write_bytes_atomic(dst, (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+    if data != json.loads(dst.read_text(encoding="utf-8")):  # không đổi thì giữ nguyên định dạng của tệp
+        write_bytes_atomic(dst, (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
     return "merged"
 
 
