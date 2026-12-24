@@ -10481,7 +10481,7 @@ def cmd_progress_check(args: argparse.Namespace) -> int:
 PA_DIRS = (".claude", "prompts", "skills", "vendor", "docs", "README.md", "AGENTS.md", "CLAUDE.md")
 prompt_assets_scan, cmd_prompt_assets_scan, _pa_glob, _pa_line_findings, _pa_without_deny = (
     _blueprint_part(name, with_core=False, module="xt_prompt_scan")
-    for name in "prompt_assets_scan cmd_prompt_assets_scan _pa_glob _pa_line_findings _pa_without_deny".split()
+    for name in ("prompt_assets_scan", "cmd_prompt_assets_scan", "_pa_glob", "_pa_line_findings", "_pa_without_deny")
 )
 
 
