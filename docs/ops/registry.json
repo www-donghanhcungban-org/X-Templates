@@ -69,8 +69,8 @@
       "exceptions": [],
       "usage": {
         "kind": "harness",
-        "checked": "2026-12-23",
-        "reason": "chờ chủ"
+        "checked": "2026-12-24",
+        "reason": "chủ quyết dùng blueprint, ghép sau 3.50.0 (D-964)"
       }
     },
     {
@@ -149,8 +149,8 @@
       "exceptions": [],
       "usage": {
         "kind": "harness",
-        "checked": "2026-12-23",
-        "reason": "chờ chủ"
+        "checked": "2026-12-24",
+        "reason": "thư viện tài liệu, chủ quyết giữ harness (D-964)"
       }
     },
     {
@@ -202,8 +202,8 @@
       "exceptions": [],
       "usage": {
         "kind": "harness",
-        "checked": "2026-12-23",
-        "reason": "chờ chủ"
+        "checked": "2026-12-24",
+        "reason": "chủ quyết dùng blueprint, ghép sau 3.50.0 (D-964)"
       }
     },
     {
@@ -219,8 +219,8 @@
       "exceptions": [],
       "usage": {
         "kind": "harness",
-        "checked": "2026-12-23",
-        "reason": "chờ chủ"
+        "checked": "2026-12-24",
+        "reason": "chủ quyết dùng blueprint, ghép sau 3.50.0 (D-964)"
       }
     },
     {
@@ -236,8 +236,8 @@
       "exceptions": [],
       "usage": {
         "kind": "harness",
-        "checked": "2026-12-23",
-        "reason": "chờ chủ"
+        "checked": "2026-12-24",
+        "reason": "chủ quyết dùng blueprint, ghép sau 3.50.0 (D-964)"
       }
     },
     {
@@ -253,8 +253,8 @@
       "exceptions": [],
       "usage": {
         "kind": "harness",
-        "checked": "2026-12-23",
-        "reason": "chờ chủ"
+        "checked": "2026-12-24",
+        "reason": "chủ quyết dùng blueprint, ghép sau 3.50.0 (D-964)"
       }
     },
     {
@@ -270,8 +270,8 @@
       "exceptions": [],
       "usage": {
         "kind": "harness",
-        "checked": "2026-12-23",
-        "reason": "chờ chủ"
+        "checked": "2026-12-24",
+        "reason": "chủ quyết dùng blueprint, ghép sau 3.50.0 (D-964)"
       }
     },
     {
@@ -287,8 +287,8 @@
       "exceptions": [],
       "usage": {
         "kind": "harness",
-        "checked": "2026-12-23",
-        "reason": "chờ chủ"
+        "checked": "2026-12-24",
+        "reason": "chủ quyết dùng blueprint, ghép sau 3.50.0 (D-964)"
       }
     },
     {
@@ -304,8 +304,8 @@
       "exceptions": [],
       "usage": {
         "kind": "harness",
-        "checked": "2026-12-23",
-        "reason": "chờ chủ"
+        "checked": "2026-12-24",
+        "reason": "chủ quyết dùng blueprint, ghép sau 3.50.0 (D-964)"
       }
     }
   ]
