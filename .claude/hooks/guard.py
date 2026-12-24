@@ -25992,7 +25992,7 @@ def _log_decision(mode: str, payload: Any, out: Dict[str, object], root: str) ->
         return
     session = payload.get("session_id") if isinstance(payload, dict) else None
     rec = {"ts": int(time.time()), "session": str(session or "")[:80], "mode": mode}
-    rec |= {k: str(out.get(k) or "") for k in ("decision", "code")}
+    rec |= {"decision": str(out.get("decision") or ""), "code": decide(out).code}  # strict: `out` chưa mang mã
     with contextlib.suppress(OSError), open(os.path.join(d, GUARD_LOG), "a", encoding="utf-8") as f:
         f.write((_beside("guard_log", "line", rec, payload) or json.dumps(rec)) + "\n")
 

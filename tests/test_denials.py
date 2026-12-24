@@ -331,7 +331,7 @@ class CommandFamilyTest(unittest.TestCase):
         self.m = load_hook_module("guard_log")
 
     def family(self, command: object, tool: str = "Bash", mode: str = "bash") -> str:
-        return self.m.family(mode, tool, {"command": command})
+        return " · ".join(self.m.families(mode, tool, {"command": command}))
 
     def test_shell_commands(self) -> None:
         for command, want in (
@@ -360,7 +360,86 @@ class CommandFamilyTest(unittest.TestCase):
         ):
             with self.subTest(command=command):
                 self.assertEqual(self.family(command), want)
-        self.assertEqual(self.m.family("bash", "Bash", "không phải object"), "khác")
+        self.assertEqual(self.m.families("bash", "Bash", "không phải object"), ["khác"])
+
+    def test_every_command_of_a_compound_is_listed(self) -> None:
+        for command, want in (
+            ("git add -A && git push --force origin main", "git add · git push"),
+            ("echo start; git push; echo xong", "echo · git push"),
+            ("cd /x 2>/dev/null && git push --force", "git push"),
+            ("cd $(git rev-parse --show-toplevel) && git push -f", "git rev-parse · git push"),
+            ("git log --oneline | head -5 >> ra.txt 2>&1", "git log · head"),
+            ("ls &>ra.txt; (cat f)>g; rm x", "ls · cat · rm"),
+            ("2>/dev/null git push", "git push"),
+            ("diff <(git show a) f", "diff · git show · khác"),
+            ("git commit -m '' && git push", "git commit · git push"),
+            ("git -C '' push", "git push"),
+            ("ls\n>f rm x", "ls · rm"),
+            ("for f in a b; do git push -f; done", "git push"),
+            ("if ! git diff --quiet; then git add -A; else rm x; fi", "git diff · git add · rm"),
+            ("case $x in a) git push;; esac", "git push"),
+            ("while true; do { sleep 1; }; done", "true · sleep"),
+            ("export A=1; cd /x", "export · cd"),
+            ("cat > f <<'EOF'\ngit push; don't\nEOF\nrm f", "cat · rm"),
+            ("cat <<A <<B\nrm x\nA\ngit push\nB\nls", "cat · ls"),
+            ("B\ncat <<A <<B\nB\nA\nls", "khác · cat · ls"),  # mốc thứ hai chỉ đứng trước mốc đầu
+            ("cat <<< EOF\nrm x\nEOF", "cat · rm · khác"),
+            ("echo '<<EOF'\ngit push", "echo · git push"),  # không có dòng mốc: không phải heredoc
+            ("git commit -m \"$(cat <<'EOF'\nit's; rm x\nEOF\n)\" && git push", "git commit · git push"),
+            ("git status # rồi; rm x\nls", "git status · ls"),
+            ("; ".join(sorted(self.m.PROGRAMS - self.m.WRAPPERS)[:40]), None),
+        ):
+            with self.subTest(command=command):
+                if want is None:
+                    self.assertEqual(len(self.m.families("bash", "Bash", {"command": command})), self.m.MAX_FAMILIES)
+                else:
+                    self.assertEqual(self.family(command), want)
+
+    def test_command_behind_a_wrapper_is_listed(self) -> None:
+        for command, want in (
+            ("env -u GIT_SSH_COMMAND A=1 python3 -m unittest tests.x", "env · python3 unittest"),
+            ("timeout -k 5 60 git push", "timeout · git push"),
+            ("sudo -u root rm -rf x", "sudo · rm"),
+            ("time nohup git push &", "time · nohup · git push"),
+            ("git ls-files | xargs -n 1 git rm", "git ls-files · xargs · git rm"),
+            ("command -v git", "command"),  # chỉ hỏi có lệnh hay không
+            ("command git push", "command · git push"),
+            ("env", "env"),
+            ("bash -c 'cd /x && git push -f'", "bash · git push"),
+            ("bash -o pipefail -lc 'git add -A; git push'", "bash · git add · git push"),
+            ("bash scripts/x.sh -c 'git push'", "bash"),
+            ("bash -c", "bash"),
+            ("eval 'git push' --force", "eval · git push"),
+            ("pwsh -NoProfile -Command 'Remove-Item C:\\x; git push'", "pwsh · remove-item · git push"),
+            ("pwsh -File x.ps1", "pwsh"),
+            ("eval eval eval eval git push", "eval"),  # quá `MAX_DEPTH` lớp thì dừng
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(self.family(command), want)
+
+    def test_value_flags_and_line_continuation(self) -> None:
+        for command, want in (
+            ("npm --prefix build test", "npm test"),
+            ("kubectl -n delete get pods", "kubectl get"),
+            ("kubectl -n prod delete pod x", "kubectl delete"),
+            ("pnpm --filter web test", "pnpm test"),
+            ("aws --profile rds --region x s3 ls", "aws s3"),
+            ("docker --context build ps", "docker ps"),
+            ("python3 -X dev -m unittest x", "python3 unittest"),
+            ("git \\\n push --force", "git push"),
+            ("cd /x && \\\r\ngit push --force", "git push"),
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(self.family(command), want)
+        self.assertEqual(self.family("git `\n push", "PowerShell"), "git push")
+        self.assertEqual(self.family("ls C:\\\ngit push", "PowerShell"), "ls · git push")  # `\` cuối dòng là đường dẫn
+
+    def test_only_the_first_part_of_a_long_command_is_read(self) -> None:
+        text = "echo " + "a" * 19_000 + "; git push"
+        self.assertEqual(self.family(text), "echo · git push")
+        self.assertEqual(self.family("# " + "a" * 21_000 + "\ngit push"), "khác")
+        body = "cat > f <<EOF\n" + "a b\n" * 21_000 + "EOF\ngit push"
+        self.assertEqual(self.family(body), "cat · git push")  # thân heredoc không tính vào trần
 
     def test_powershell_edit_and_mcp(self) -> None:
         for command, want in (
@@ -403,6 +482,10 @@ class CommandFamilyTest(unittest.TestCase):
             f"'{LEAK}",
             f"$env:{LEAK}",
             f"$k = '{LEAK}'; & {LEAK}",
+            f"env {LEAK}=1 -u {LEAK} {LEAK} push",
+            f"bash -c '{LEAK} {LEAK}; git {LEAK}'",
+            f"kubectl -n {LEAK} {LEAK} > {LEAK}",
+            f"pwsh -c {LEAK}",
         )
         for shape in shapes:
             for tool in ("Bash", "PowerShell", f"mcp__{LEAK}__{LEAK}"):
@@ -424,11 +507,14 @@ class CommandFamilyTest(unittest.TestCase):
         ):
             with self.subTest(tool=tool):
                 self.assertEqual(self.m.digest(tool, given), xt_denials.digest(tool, given))
-        for call in (payload(), {"tool_name": "x" * 300}, {"tool_name": 5, "tool_input": 1}, {}):
+        for call in (payload(), {"tool_name": "x" * 300, "tool_input": {}}, {"tool_name": 5, "tool_input": 1}):
             with self.subTest(call=call):
                 denied = xt_denials.build(xt, call, "t")
                 self.assertEqual(json.loads(self.m.line({"mode": "bash"}, call))["digest"], denied["digest"])
-        self.assertEqual(json.loads(self.m.line({"mode": "bash"}, [1]))["family"], "khác")
+        for call in ([1], {"session_id": "S"}, {"tool_name": "Bash"}):  # `xt_adapter.py` bản cũ chỉ truyền phiên
+            with self.subTest(call=call):  # không có đầu vào thì băm hằng sẽ thành "thử lại y nguyên" giả
+                row = json.loads(self.m.line({"mode": "bash"}, call))
+                self.assertEqual((row["families"], row["digest"]), (["khác"], ""))
 
 
 class GuardRowTest(unittest.TestCase):
@@ -444,8 +530,8 @@ class GuardRowTest(unittest.TestCase):
             shutil.copy(HOOKS / name, self.hooks / name)
         self.log = self.tmp / ".autopilot" / "guard-log.jsonl"
 
-    def fire(self, mode: str, tool: str, given: dict) -> dict:
-        env = {**os.environ, "CLAUDE_PROJECT_DIR": str(self.tmp), "XT_GUARD_POLICY": ""}
+    def fire(self, mode: str, tool: str, given: dict, policy: str = "") -> dict:
+        env = {**os.environ, "CLAUDE_PROJECT_DIR": str(self.tmp), "XT_GUARD_POLICY": policy}
         call = {"session_id": "S1", "tool_name": tool, "tool_input": given, "cwd": str(self.tmp)}
         got = subprocess.run(
             [sys.executable, "-B", str(self.hooks / "guard.py"), mode],
@@ -471,11 +557,23 @@ class GuardRowTest(unittest.TestCase):
         for mode, tool, given, _want in calls:
             self.fire(mode, tool, given)
         rows = self.rows()
-        self.assertEqual([r["family"] for r in rows], [want for *_rest, want in calls])
+        self.assertEqual([r["families"] for r in rows], [[want] for *_rest, want in calls])
         self.assertEqual([r["digest"] for r in rows], [xt_denials.digest(tool, given) for _m, tool, given, _w in calls])
         self.assertEqual(rows[0]["decision"], "deny")
-        self.assertEqual(list(rows[0]), [*self.OLD_KEYS, "family", "digest"])
+        self.assertEqual(list(rows[0]), [*self.OLD_KEYS, "families", "digest"])
         self.assertNotIn(LEAK, self.log.read_text(encoding="utf-8"))
+
+    def test_strict_rows_carry_the_reason_code(self) -> None:
+        self.log.parent.mkdir()
+        cases = ("git push --force origin main", "npm publish", "cat f.sh | mksh", "ls")
+        for command in cases:
+            self.fire("bash", "Bash", {"command": command})
+        for command in cases:
+            self.fire("bash", "Bash", {"command": command}, "strict")
+        rows = [(r["decision"], r["code"]) for r in self.rows()]
+        self.assertEqual([code for _d, code in rows[4:]], [code for _d, code in rows[:4]])
+        self.assertEqual([d for d, _c in rows[4:]], ["deny", "ask", "deny", ""])
+        self.assertEqual(rows[5], ("ask", "OTHER_ASK"))  # trước đây mã rỗng
 
     def test_lost_or_broken_module_keeps_decision_and_old_row(self) -> None:
         self.log.parent.mkdir()
@@ -512,6 +610,25 @@ class GuardRowTest(unittest.TestCase):
     def test_installed_with_the_guard(self) -> None:
         self.assertIn("guard_log.py", install.registered_hooks())
 
+    def test_python_hooks_count_as_gate_config(self) -> None:
+        """Đổi tệp Python mà hook nạp thì cổng commit chạy mọi lớp test (`gate_config_changed`)."""
+        subprocess.run(["git", "init", "-q", str(self.tmp)], check=True)
+        text = (HOOKS / "pre-bash-guard.sh").read_text(encoding="utf-8")
+        body = text[
+            text.index("gate_config_changed() {") : text.index("\n}\n", text.index("gate_config_changed() {")) + 3
+        ]
+        names = sorted(n for n in install.registered_hooks() if n.endswith(".py"))
+        self.assertLessEqual({"guard.py", "guard_log.py", "mcp_local.py", "pwsh_plain.py"}, set(names))
+        shutil.rmtree(self.hooks)
+        self.hooks.mkdir()
+        for name, want in [*((n, 0) for n in names), ("khac.py", 1)]:
+            path = self.hooks / name
+            path.write_text("x = 1\n", encoding="utf-8")
+            with self.subTest(name=name):
+                got = subprocess.run(["bash", "-c", body + 'gate_config_changed "$1"', "_", str(self.tmp)])
+                self.assertEqual(got.returncode, want)
+            path.unlink()
+
     def test_other_hosts_write_family_and_digest(self) -> None:
         self.log.parent.mkdir()
         subprocess.run(["git", "init", "-q", str(self.tmp)], check=True)
@@ -524,7 +641,7 @@ class GuardRowTest(unittest.TestCase):
         ):
             xt_adapter.run("grok", {"toolName": tool, "toolInput": given, "cwd": cwd, "sessionId": "S1"})
         rows = self.rows()
-        self.assertEqual([r["family"] for r in rows], ["git push", "git push", "sửa tệp"])
+        self.assertEqual([r["families"] for r in rows], [["git push"], ["git push"], ["sửa tệp"]])
         self.assertEqual(rows[0]["digest"], xt_denials.digest("bash", {"command": push}))
         self.assertNotEqual(rows[0]["digest"], rows[2]["digest"])
         self.assertEqual(xt_denials.guard_stats(self.tmp, None)["retried"], 1)
@@ -532,7 +649,7 @@ class GuardRowTest(unittest.TestCase):
 
 
 class GuardStatsTest(unittest.TestCase):
-    """T-5825: tỷ lệ chặn theo mã và theo họ lệnh, số lần thử lại y nguyên; dòng cũ thiếu trường vẫn tính."""
+    """T-5825: phần chặn của từng mã và tỷ lệ theo họ lệnh, số lần thử lại y nguyên; dòng cũ thiếu trường vẫn tính."""
 
     def setUp(self) -> None:
         self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -549,7 +666,7 @@ class GuardStatsTest(unittest.TestCase):
             "session": "S1",
             "decision": decision,
             "code": code,
-            "family": family,
+            "families": [family],
             "digest": digest,
         } | more
 
@@ -559,9 +676,9 @@ class GuardStatsTest(unittest.TestCase):
             self.row("deny"),
             self.row("deny", family="rm"),
             self.row("", "NONE"),
-            self.row("", "NONE", "ls"),
+            self.row("", "NONE", families=["ls", "rm", "ls", 5, ""]),  # lệnh ghép tính một lần cho mỗi họ
             old,
-            {"ts": 101, "session": ["lạ"], "decision": ["lạ"], "code": {}, "family": 7, "digest": []},
+            {"ts": 101, "session": ["lạ"], "decision": ["lạ"], "code": {}, "families": 7, "digest": []},
             "{hỏng",
             "[1]",
             {"ts": "x"},
@@ -572,12 +689,15 @@ class GuardStatsTest(unittest.TestCase):
         self.assertEqual(
             list(got["by_code"].items()),
             [
-                ("BUDGET", {"deny": 2, "total": 2, "rate": 1.0}),
-                ("PUSH_MAIN", {"deny": 1, "total": 1, "rate": 1.0}),
-                ("NONE", {"deny": 0, "total": 2, "rate": 0.0}),
-                ("?", {"deny": 0, "total": 1, "rate": 0.0}),
+                (
+                    "BUDGET",
+                    {"deny": 2, "total": 6, "rate": 0.3333},
+                ),  # mẫu số là mọi quyết định, không phải số dòng của mã
+                ("PUSH_MAIN", {"deny": 1, "total": 6, "rate": 0.1667}),
             ],
         )
+        self.assertEqual(got["by_family"]["ls"], {"deny": 0, "total": 1, "rate": 0.0})
+        self.assertEqual(got["by_family"]["rm"], {"deny": 1, "total": 2, "rate": 0.5})
         self.assertEqual(got["by_family"]["git push"], {"deny": 1, "total": 2, "rate": 0.5})
         self.assertEqual(got["by_family"][xt_denials.NO_FAMILY], {"deny": 1, "total": 2, "rate": 0.5})
         since = datetime.fromtimestamp(101, UTC)
@@ -607,22 +727,22 @@ class GuardStatsTest(unittest.TestCase):
         self.assertEqual(
             lines[1:4],
             [
-                "  chặn/tổng theo mã: BUDGET 2/2 (100%)",
-                "  chặn/tổng theo họ lệnh: git push 2/2 (100%)",
+                "  chặn theo mã, trên mọi quyết định: BUDGET 2/3 (67%)",
+                "  chặn/tổng theo họ lệnh (lệnh ghép tính cho mọi họ có trong nó): git push 2/2 (100%)",
                 "  bị chặn rồi thử lại y nguyên: 1 lần",
             ],
         )
         self.assertIn("không phải tỷ lệ chặn oan", lines[4])
         self.write(*(self.row("deny", f"M{i}") for i in range(xt_denials.TOP_ROWS + 2)))
         lines = xt_denials.guard_lines(xt_denials.guard_stats(self.tmp, None))
-        self.assertTrue(lines[1].endswith("M4 1/1 (100%) · còn 2 nhóm (`--json`)"), lines[1])
+        self.assertTrue(lines[1].endswith("M4 1/7 (14%) · còn 2 nhóm (`--json`)"), lines[1])
 
     def test_loop_stats_prints_the_report(self) -> None:
         self.write(self.row("deny"))
         args = argparse.Namespace(json=False, all=True)
         with contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(xt._loop_stats(args, self.tmp), 0)
-        self.assertIn("  chặn/tổng theo họ lệnh: git push 1/1 (100%)\n", out.getvalue())
+        self.assertIn(" git push 1/1 (100%)\n", out.getvalue())
         with (
             unittest.mock.patch.dict(sys.modules, {"xt_denials": None}),
             contextlib.redirect_stdout(io.StringIO()) as out,

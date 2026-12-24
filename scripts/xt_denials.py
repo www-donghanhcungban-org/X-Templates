@@ -14,7 +14,8 @@ import os
 import re
 import shlex
 import subprocess
-from collections.abc import Callable
+from collections import Counter
+from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
 from types import ModuleType
@@ -303,13 +304,15 @@ def _ratio(part: int, whole: int) -> float | None:
     return round(part / whole, 4) if whole else None
 
 
-def _grouped(rows: list[Doc], label: Callable[[Doc], str]) -> dict[str, Doc]:
+def _table(denied: Counter[str], totals: Mapping[str, int]) -> dict[str, Doc]:
     """Nhãn → số chặn, tổng và tỷ lệ; nhóm chặn nhiều đứng trước."""
-    groups: dict[str, list[bool]] = {}
-    for row in rows:
-        groups.setdefault(label(row), []).append(row.get("decision") == "deny")
-    ranked = sorted(groups.items(), key=lambda kv: (-sum(kv[1]), -len(kv[1]), kv[0]))
-    return {k: {"deny": sum(v), "total": len(v), "rate": _ratio(sum(v), len(v))} for k, v in ranked}
+    ranked = sorted(totals, key=lambda k: (-denied[k], -totals[k], k))
+    return {k: {"deny": denied[k], "total": totals[k], "rate": _ratio(denied[k], totals[k])} for k in ranked}
+
+
+def _families(row: Doc) -> set[str]:
+    value = row.get("families")
+    return {f for f in value if isinstance(f, str) and f} if isinstance(value, list) else {NO_FAMILY}
 
 
 def _retried(rows: list[Doc]) -> int:
@@ -327,9 +330,12 @@ def _retried(rows: list[Doc]) -> int:
 
 def guard_stats(base: Path, since: datetime | None) -> Doc:
     """Số quyết định, số chặn và BUDGET của hook guard (AUD-HAR-199), tỷ lệ chặn theo mã lý do và theo họ lệnh, số lần thử
-    lại y nguyên. Nhật ký không biết lần chặn nào là oan nên không có số chặn oan ở đây."""
+    lại y nguyên. Mã quyết định luôn kết luận nên mẫu số của mã là mọi quyết định; mẫu số của họ là các dòng có họ đó, lệnh
+    ghép tính cho mọi họ có trong nó. Nhật ký không biết lần chặn nào là oan nên không có số chặn oan ở đây."""
     rows = _guard_rows(base, since)
-    deny = sum(r.get("decision") == "deny" for r in rows)
+    blocked = [r for r in rows if r.get("decision") == "deny"]
+    deny = len(blocked)
+    codes = Counter(_word(r.get("code")) or "?" for r in blocked)
     budget = sum(r.get("code") == "BUDGET" for r in rows)
     return {
         "decisions": len(rows),
@@ -338,8 +344,10 @@ def guard_stats(base: Path, since: datetime | None) -> Doc:
         "deny_rate": _ratio(deny, len(rows)),
         "budget_rate": _ratio(budget, len(rows)),
         "sessions": len({_word(r.get("session")) for r in rows}),
-        "by_code": _grouped(rows, lambda r: _word(r.get("code")) or "?"),
-        "by_family": _grouped(rows, lambda r: _word(r.get("family")) or NO_FAMILY),
+        "by_code": _table(codes, dict.fromkeys(codes, len(rows))),
+        "by_family": _table(
+            Counter(f for r in blocked for f in _families(r)), Counter(f for r in rows for f in _families(r))
+        ),
         "retried": _retried(rows),
     }
 
@@ -363,8 +371,8 @@ def guard_lines(stats: Doc) -> list[str]:
     ]
     if stats["deny"]:
         lines += [
-            f"  chặn/tổng theo mã: {_top(stats['by_code'])}",
-            f"  chặn/tổng theo họ lệnh: {_top(stats['by_family'])}",
+            f"  chặn theo mã, trên mọi quyết định: {_top(stats['by_code'])}",
+            f"  chặn/tổng theo họ lệnh (lệnh ghép tính cho mọi họ có trong nó): {_top(stats['by_family'])}",
             f"  bị chặn rồi thử lại y nguyên: {stats['retried']} lần",
             "  đây là tỷ lệ chặn, không phải tỷ lệ chặn oan: nhật ký không biết lần chặn nào là oan",
         ]
