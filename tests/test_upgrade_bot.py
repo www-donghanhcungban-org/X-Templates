@@ -317,8 +317,8 @@ class RealInstallerTest(ProjectFixture):
         want = f"1.1.0 ({self.git(self.up, 'log', '-1', '--format=%h %cs')})"
         self.git(self.up, "config", "log.showSignature", "true")
         self.assertEqual(dist.release_label(self.up, "v1.1.0", head), want)
-        noisy = subprocess.CompletedProcess([], 0, "gpg: Good signature\nabc1234 2026-12-24\n", "")
-        with patch.object(dist, "command", return_value=noisy) as call:
+        noisy = mock.Mock(stdout="gpg: Good signature\nabc1234 2026-12-24\n")
+        with mock.patch.object(dist, "command", return_value=noisy) as call:
             self.assertEqual(dist.release_label(self.up, "v1.1.0", head), "1.1.0")
         self.assertIn("--no-show-signature", call.call_args.args)
 
