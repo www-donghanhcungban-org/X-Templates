@@ -14,6 +14,14 @@ CODEX = Path(".agents/skills/factory/SKILL.md")
 
 
 class FactoryEntryTest(unittest.TestCase):
+    def test_every_pack_is_offered_for_new_projects(self):
+        """T-5849: gói mới mà `/factory` không nêu thì không ai được dẫn tới; mỗi gói một dòng chọn `gói` → `hồ sơ`."""
+        text = (ROOT / CLAUDE).read_text(encoding="utf-8")
+        for manifest in sorted((ROOT / "framework/templates/packs").glob("*/pack.json")):
+            profile = json.loads(manifest.read_text(encoding="utf-8"))["profiles"][0]
+            with self.subTest(manifest.parent.name):
+                self.assertIn(f"\n  - `{manifest.parent.name}` → `{profile}` ", text)
+
     def test_site_pack_installs_static_profile_and_platform_guidance(self):
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / "tin"
