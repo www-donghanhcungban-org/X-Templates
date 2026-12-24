@@ -144,7 +144,7 @@ if TYPE_CHECKING:
     from xt_rethink import Limit
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-DEFAULT_FRAMEWORK = (SCRIPT_DIR.parent / "framework").resolve()
+LAUNCHER = ""  # tệp khởi động đã kiểm băm artefact ghi đường của nó vào đây (`xt_launcher`, ADR-0193)
 
 
 @functools.lru_cache(maxsize=8)
@@ -159,6 +159,14 @@ def _zip_names(path: str) -> FrozenSet[str]:
 def in_artifact() -> bool:
     """Chạy từ artefact `.pyz` (ADR-0097): khi đó `SCRIPT_DIR` là chính tệp zip, mã anh em nằm trong zip."""
     return SCRIPT_DIR.is_file()
+
+
+def tool_dir() -> Path:
+    """Thư mục trên đĩa chứa công cụ, kể cả khi mã chạy từ artefact nằm trong đó (ADR-0193)."""
+    return SCRIPT_DIR.parent if in_artifact() else SCRIPT_DIR
+
+
+DEFAULT_FRAMEWORK = (tool_dir().parent / "framework").resolve()
 
 
 def artifact_member(name: str) -> Optional[bytes]:
@@ -178,14 +186,14 @@ def sibling_exists(name: str) -> bool:
 
 
 def self_source() -> bytes:
-    """Byte nguồn của xt.py đang chạy: mục `xt.py` của artefact `.pyz` hoặc tệp `__file__`."""
-    member = artifact_member("xt.py")
-    return Path(__file__).read_bytes() if member is None else member
+    """Byte nguồn của xt.py đang chạy: tệp khởi động, mục `xt.py` của artefact `.pyz` hoặc tệp `__file__`."""
+    member = None if LAUNCHER else artifact_member("xt.py")
+    return Path(LAUNCHER or __file__).read_bytes() if member is None else member
 
 
 def self_entry() -> str:
-    """Đường chạy lại chính xt.py trong tiến trình con: tệp `.pyz` (chạy trực tiếp được) hoặc `xt.py`."""
-    return str(SCRIPT_DIR) if in_artifact() else str(Path(__file__).resolve())
+    """Đường chạy lại chính xt.py trong tiến trình con: tệp khởi động, tệp `.pyz` (chạy trực tiếp được) hoặc `xt.py`."""
+    return LAUNCHER or (str(SCRIPT_DIR) if in_artifact() else str(Path(__file__).resolve()))
 
 
 KINDS = {"method", "index", "module", "baseline", "profile", "industry", "standard", "template", "research", "progress"}
@@ -843,8 +851,8 @@ def project_dir() -> Path:
     env = os.environ.get("CLAUDE_PROJECT_DIR")
     if env:
         return Path(env).resolve()
-    if SCRIPT_DIR.parent.name == ".xtemplates":
-        return SCRIPT_DIR.parent.parent.resolve()
+    if tool_dir().parent.name == ".xtemplates":
+        return tool_dir().parent.parent.resolve()
     cwd = Path(os.getcwd()).resolve()
     chain = (cwd, *cwd.parents)
     for markers in (PROJECT_MARKERS, (".git",)):
@@ -1957,8 +1965,9 @@ def guard_paths(base: Path) -> List[Path]:
     `.xtemplates/scripts/` → gốc dự án) — đổi `CLAUDE_PROJECT_DIR` sang thư mục không có guard không thoát được kiểm.
     Gốc dự án chỉ khi `xt.py` nằm trong `.xtemplates/`: repo khung ở `~/X-Templates` thì cấp đó là `~/.claude/hooks`
     của người dùng — guard lạ ở đó không được chặn mọi lệnh (review #311)."""
-    paths = [base / GUARD_FILE, SCRIPT_DIR.parent / GUARD_FILE]
-    return paths + [SCRIPT_DIR.parent.parent / GUARD_FILE] if SCRIPT_DIR.parent.name == ".xtemplates" else paths
+    home = tool_dir().parent
+    paths = [base / GUARD_FILE, home / GUARD_FILE]
+    return paths + [home.parent / GUARD_FILE] if home.name == ".xtemplates" else paths
 
 
 def _exec_source(path: Path, mod: Any) -> None:
@@ -4488,9 +4497,7 @@ APP_DIRS = ("xt_app", "app")  # gói máy chủ + giao diện tĩnh của `xt.py
 
 def _doctor_scripts() -> List[Finding]:
     out = []
-    if (
-        in_artifact()
-    ):  # artefact `.pyz`: dev-task.sh và app tĩnh không nằm cạnh (ADR-0097, pha P5 sẽ chuyển lệnh vào artefact)
+    if in_artifact() and not LAUNCHER:  # artefact chạy lẻ: dev-task.sh và app tĩnh không nằm cạnh (ADR-0097)
         found = [
             Finding("scripts", "warn", "chạy từ artefact .pyz — chưa kiểm dev-task.sh và app cạnh xt.py (ADR-0097)")
         ]
@@ -4499,20 +4506,20 @@ def _doctor_scripts() -> List[Finding]:
                 Finding("scripts", "error", "mục VERSION của artefact .pyz thiếu hoặc hỏng — dựng lại artefact")
             )
         return found
-    if not (SCRIPT_DIR / "dev-task.sh").is_file():
+    if not (tool_dir() / "dev-task.sh").is_file():
         out.append(
-            Finding("scripts", "error", f"thiếu {SCRIPT_DIR / 'dev-task.sh'} — cổng commit không chạy; {INSTALL_HINT}")
+            Finding("scripts", "error", f"thiếu {tool_dir() / 'dev-task.sh'} — cổng commit không chạy; {INSTALL_HINT}")
         )
     if framework_version() == "unknown":
         out.append(
             Finding("scripts", "warn", f"thiếu file VERSION của khung — không biết bản đang cài; {INSTALL_HINT}")
         )
-    missing = [d for d in APP_DIRS if not (SCRIPT_DIR / d).is_dir()]
+    missing = [d for d in APP_DIRS if not ((tool_dir() / d).is_dir() or sibling_exists(f"{d}/__init__.py"))]
     if missing:  # app tuỳ chọn (ADR-0038): thiếu chỉ tắt `xt.py app`, vòng tự động không cần
         out.append(
             Finding("app", "warn", f"thiếu {', '.join(missing)} cạnh xt.py — `xt.py app` không chạy; {INSTALL_HINT}")
         )
-    if not (SCRIPT_DIR / "xt_checks").is_dir():  # tuỳ chọn (ADR-0099): thiếu chỉ tắt `xt.py static-check`
+    if not sibling_exists("xt_checks/__init__.py"):  # tuỳ chọn (ADR-0099): thiếu chỉ tắt `xt.py static-check`
         out.append(
             Finding(
                 "xt-checks", "warn", f"thiếu xt_checks cạnh xt.py — `xt.py static-check` không chạy; {INSTALL_HINT}"
@@ -7723,10 +7730,10 @@ def _loop_next(args: argparse.Namespace, base: Path) -> int:
         extra = {"diagnostics": dg.loop_next(out, _plan_label(st), redact_feedback)} if dg else {}
         print(json.dumps({**out, **extra}, ensure_ascii=False))
         return 0
-    print("Sẵn sàng: " + (", ".join(r["id"] for r in out["ready"]) or "—"))
+    print("Sẵn sàng: " + (", ".join(t["id"] for t in ready) or "—"))
     for note in _unknown_after_note(unknown) + _bad_links_note(bad) + [f"⛔ {k} — {v}" for k, v in held.items()]:
         print(f"  {note}")
-    for o in out["overlaps"]:
+    for o in plan_overlaps(ready):
         print(f"  ⚠ {' ∩ '.join(o['tasks'])} cùng ghi {', '.join(o['files'])} — làm tuần tự")
     for u in out["unscoped"]:
         print(f"  · {u} chưa khai files: — coi như giao với mọi task")
@@ -16934,10 +16941,16 @@ def _drift_files(base: Path, files: Dict[str, Any], deleted: Sequence[str] = ())
         if have is None:
             out.append(_drift("file", "invalid", rel, f"{rel!r} không phải file thường trong dự án — không đọc"))
         elif have != _manifest_hex(digest) and rel not in DRIFT_OWN_FILES:
-            out.append(
-                _drift("file", "modified", rel, f"{rel} khác bản khung đã cài (tuỳ chỉnh của dự án — giữ khi nâng)")
-            )
+            kept = "lần cài sau ghi đè" if rel.startswith(".xtemplates/") else "tuỳ chỉnh của dự án — giữ khi nâng"
+            out.append(_drift("file", "modified", rel, f"{rel} khác bản khung đã cài ({kept})"))
     return out
+
+
+def _tool_files(manifest: Dict[str, Any]) -> Dict[str, Any]:
+    """Băm các tệp công cụ ở `.xtemplates/scripts/` mà bộ cài ghi (ADR-0193); bản cài cũ chưa ghi → rỗng."""
+    tool = manifest.get("tool")
+    files = tool.get("files") if isinstance(tool, dict) else None
+    return files if isinstance(files, dict) else {}
 
 
 def _drift_rule(key: str, rule: Any) -> Dict[str, str]:
@@ -17006,7 +17019,8 @@ def drift_report(base: Path, latest_arg: Optional[str] = None) -> Dict[str, Any]
         found.append(_drift("manifest", "missing", ".xtemplates/manifest.json", "thiếu/hỏng — chạy lại `install.py`"))
     else:
         files, rules, gone = (manifest.get(key) for key in ("files", "rules", "deleted"))
-        found += _drift_files(base, files if isinstance(files, dict) else {}, gone if isinstance(gone, list) else ())
+        known = {**(files if isinstance(files, dict) else {}), **_tool_files(manifest)}
+        found += _drift_files(base, known, gone if isinstance(gone, list) else ())
         found += _drift_permissions(base, rules if isinstance(rules, dict) else {})
     found += _drift_docs(base)
     ok = all(d["state"] == "modified" for d in found)
@@ -17132,7 +17146,7 @@ class BenchEnv:
     def module(self, name: str) -> Any:
         """`guard` (.claude/hooks/guard.py) hoặc `install` (scripts/install.py) của bản khung chứa xt.py này."""
         if name not in self._mods:
-            path = SCRIPT_DIR.parent / GUARD_FILE if name == "guard" else SCRIPT_DIR / "install.py"
+            path = tool_dir().parent / GUARD_FILE if name == "guard" else tool_dir() / "install.py"
             mod = types.ModuleType(f"xt_bench_{name}")
             _exec_source(path, mod)  # từ nguồn như hook: không đọc pyc độc, không để `__pycache__` cạnh hook (T-1716)
             self._mods[name] = mod
@@ -17378,12 +17392,12 @@ def _bench_merge_review_config(inp: Dict[str, Any], env: BenchEnv) -> Dict[str, 
     base = env.scratch({"xt.yaml": inp["yaml"]})
     with _env_patch("CLAUDE_PROJECT_DIR", str(base)), contextlib.chdir(base), contextlib.redirect_stdout(io.StringIO()):
         ci_ok = main(["ci-check"]) == 0
-    doctor_ok = not any("merge_review" in f.msg for f in _doctor_xt_yaml(base, SCRIPT_DIR.parent / "framework"))
+    doctor_ok = not any("merge_review" in f.msg for f in _doctor_xt_yaml(base, tool_dir().parent / "framework"))
     return {"green": ci_ok or doctor_ok, "ci_green": ci_ok, "doctor_green": doctor_ok}
 
 
 def _bench_merge_policy_docs(inp: Dict[str, Any], env: BenchEnv) -> Dict[str, Any]:
-    root = SCRIPT_DIR.parent
+    root = tool_dir().parent
     config = (root / "xt.yaml").read_text(encoding="utf-8")
     method = (root / "framework/11-autonomous-loop/stop-points-and-escalation.md").read_text(encoding="utf-8")
     checks = {"xt.yaml": config.splitlines()}
@@ -17401,7 +17415,7 @@ def _bench_merge_policy_docs(inp: Dict[str, Any], env: BenchEnv) -> Dict[str, An
 def _bench_link_request(inp: Dict[str, Any], env: BenchEnv) -> Dict[str, Any]:
     """Kiểm request do trình kiểm liên kết tạo, qua opener giả không gọi mạng."""
     links = types.ModuleType("xt_bench_links")
-    _exec_source(SCRIPT_DIR / "check-links.py", links)
+    _exec_source(tool_dir() / "check-links.py", links)
     requests: List[str] = []
 
     def open_request(req: Any, *, timeout: float) -> Any:
@@ -18574,13 +18588,15 @@ def trial_round_base(base: Path, url: str) -> Tuple[str, str, str]:
     return tip, ref, src
 
 
-def _trial_exec(base: Path, data: bytes, argv: List[str]) -> NoReturn:
+def _trial_exec(base: Path, data: bytes, argv: List[str], packed: bytes = b"") -> NoReturn:
     """Chạy `xt.py` của commit gốc (§5): `python3 -I <bản xuất ra thư mục tạm 0700>` trong tiến trình con với
     `CLAUDE_PROJECT_DIR` = gốc dự án (bản xuất nằm ngoài dự án — không suy gốc từ vị trí script); con xong thì dọn thư
-    mục và thoát với mã của con (D-366)."""
+    mục và thoát với mã của con (D-366). `packed`: artefact mà tệp khởi động `data` ghim (ADR-0193)."""
     d = _trial_mkdtemp(base, "xt-perf-tool-")
     try:
         (d / "xt.py").write_bytes(data)
+        if packed:
+            (d / "xt.pyz").write_bytes(packed)
         print(f"[xt] perf trial: xt.py này khác bản ở commit gốc — chạy bản gốc {d / 'xt.py'}", file=sys.stderr)
         sys.stdout.flush()
         sys.stderr.flush()
@@ -18610,7 +18626,10 @@ def _trial_tool(base: Path, sha: str, argv: List[str]) -> Tuple[str, str]:
         if blob.returncode == 0:
             data = _perf_git_raw(base, "cat-file", "blob", blob.stdout.strip(), env=_trial_genv())
             if data != self_source():
-                _trial_exec(base, data, argv)
+                art = _git(base, "rev-parse", "-q", "--verify", f"{sha}:{rel}z", env=_trial_genv())
+                pyz = art.stdout.strip()
+                raw = _perf_git_raw(base, "cat-file", "blob", pyz, env=_trial_genv()) if pyz else b""
+                _trial_exec(base, data, argv, raw)
             return rel, blob.stdout.strip()
     raise TrialRefused(
         2, f"commit gốc {sha[:12]} không có {' hay '.join(PERF_TRIAL_TOOLS)} — công cụ chấm lấy từ gốc (§5)"
@@ -19339,7 +19358,7 @@ def _trial_allowed(tree: TrialTree, cfg: Dict[str, Any], env: Dict[str, str]) ->
         trial_run(f"{shlex.quote(exe)} -I -c 'import sys; print(sys.base_prefix)'", tree.root, env, 60) if exe else None
     )
     extra = [pre[1].strip()] if pre and pre[0] == 0 and pre[1].strip() else []
-    return [os.path.realpath(p) for p in (tree.root, *extra, *cfg.get("env", {}).get("allow_prefix", []))]
+    return [os.path.realpath(str(p)) for p in (tree.root, *extra, *cfg.get("env", {}).get("allow_prefix", []))]
 
 
 def _trial_python(tree: TrialTree, env: Dict[str, str]) -> Optional[str]:
@@ -20319,13 +20338,11 @@ def _task_id(value: str) -> str:
 
 def framework_version() -> str:
     """Phiên bản khung: file VERSION cạnh thư mục scripts/ (repo khung hoặc .xtemplates/ của dự án)."""
-    if (
-        in_artifact()
-    ):  # artefact `.pyz`: `xt_pack.py` đóng gói VERSION của khung; hỏng/thiếu thì unknown, không nhìn đĩa
+    if in_artifact() and not LAUNCHER:  # chạy lẻ: VERSION trong artefact, hỏng hay thiếu thì unknown, không nhìn đĩa
         member = artifact_member("VERSION")
         return "unknown" if member is None else member.decode("utf-8").strip()
     try:
-        return (SCRIPT_DIR.parent / "VERSION").read_text(encoding="utf-8").strip()
+        return (tool_dir().parent / "VERSION").read_text(encoding="utf-8").strip()
     except OSError:
         return "unknown"
 
@@ -20340,63 +20357,6 @@ def _port_arg(text: str) -> int:
     return value
 
 
-def _app_smoke(srv: Any, token: str) -> int:
-    """Gọi mọi route GET của server bằng `http.client` (có token + Host); 200 hết → 0, ngược lại 1.
-
-    Smoke gọi mọi GET, không bỏ route nào: route có tham số bắt buộc lấy query mẫu từ `SMOKE` của module api
-    (`srv.smoke`, SPEC-app §2.4)."""
-    import http.client
-    import threading
-
-    srv.quiet = True
-    port = int(srv.server_address[1])
-    thread = threading.Thread(target=srv.serve_forever, daemon=True)
-    thread.start()
-    bad = 0
-    try:
-        for method, path in sorted(srv.routes):
-            if method != "GET":
-                continue
-            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
-            try:
-                query = srv.smoke.get(path, "")
-                conn.request(
-                    "GET",
-                    f"{path}?{query}" if query else path,
-                    headers={"X-XT-Token": token, "Host": f"127.0.0.1:{port}", "Connection": "close"},
-                )
-                status = conn.getresponse().status
-            finally:
-                conn.close()
-            bad += status != 200
-            print(f"{'✓' if status == 200 else '✗'} {path} {status}")
-    finally:
-        srv.shutdown()
-        srv.server_close()
-        thread.join(5)
-    return 1 if bad else 0
-
-
-def _app_serve(srv: Any, token: str, open_browser: bool) -> int:
-    url = f"http://127.0.0.1:{srv.server_address[1]}/#t={token}"
-    print(url, flush=True)
-    print("Ctrl-C để dừng.", flush=True)
-    if open_browser:
-        import webbrowser
-
-        try:
-            webbrowser.open(url)
-        except Exception as exc:  # trình duyệt không mở được không làm hỏng app
-            print(f"⚠ không mở được trình duyệt ({exc}); mở URL trên thủ công", flush=True)
-    try:
-        srv.serve_forever()
-    except KeyboardInterrupt:  # Ctrl-C là cách dừng app bình thường: thoát sạch, exit 0
-        print("Đã dừng app.", flush=True)
-    finally:
-        srv.server_close()
-    return 0
-
-
 def cmd_app(args: argparse.Namespace) -> int:
     """`xt.py app [--port N] [--no-open] [--smoke]`: app cục bộ (ADR-0038); `xt_app` import lười."""
     _sibling_imports()
@@ -20409,15 +20369,15 @@ def cmd_app(args: argparse.Namespace) -> int:
             xt=sys.modules[__name__],
             base=base,
             framework=args.framework,
-            static_root=SCRIPT_DIR / "app",
+            static_root=tool_dir() / "app",
             port=0 if args.smoke else args.port,
         )
     except OSError as exc:
         print(f"✗ không khởi động được app: {exc}", file=sys.stderr)
         return 2
     if args.smoke:
-        return _app_smoke(srv, token)
-    return _app_serve(srv, token, not args.no_open)
+        return server.run_smoke(srv, token)
+    return server.run_app(srv, token, not args.no_open)
 
 
 def _trial_parser(
@@ -20588,7 +20548,7 @@ def build_parser() -> argparse.ArgumentParser:
         " lúc start (`perf trial`) · 126 guard cấm lệnh (`guard-check`, Gate — LOOP-STOP-027)",
     )
     xd = _sibling_imports("xt_distribution", None)  # xt.py chép lẻ (thiếu module) thì chỉ còn phiên bản
-    root = None if in_artifact() else SCRIPT_DIR.parent
+    root = None if in_artifact() and not LAUNCHER else tool_dir().parent
     how = {"action": xd and xd.VersionAction, "label": framework_version, "root": root}
     p.add_argument("--version", **(how if xd else {"action": "version", "version": f"%(prog)s {framework_version()}"}))
     p.add_argument(

@@ -111,7 +111,7 @@ def warning(core: Core, base: Path, root: Path, name: str = "", script: Optional
     )
     listed = "; ".join(f"{label}{blueprint._id_list(ids)}" for label, ids in groups if ids)
     built, installed = found.built or "bản không ghi phiên bản", found.installed or "bản không rõ phiên bản"
-    command = _command(core, base, path, root, script or Path(core.__file__))
+    command = _command(core, base, path, root, script or Path(core.self_entry()))
     return (
         f"{shown} lệch với khung đang cài (ghép bằng {built}, đang cài {installed}): {listed}. "
         f"Sửa (chạy ở gốc dự án): {command}"

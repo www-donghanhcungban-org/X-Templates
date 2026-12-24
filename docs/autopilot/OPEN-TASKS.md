@@ -61,4 +61,4 @@
 | T-5081 | [PLAN-upgrade-2026-11-27.md](PLAN-upgrade-2026-11-27.md) | làm | 2027-02-05 | không | hook đã đăng ký; còn đối chiếu payload thật của sự kiện |
 | T-5223 | [PLAN-upgrade-2026-11-27.md](PLAN-upgrade-2026-11-27.md) | bỏ | - | không | D-915: không dựng hook Agent |
 | T-5851 | [PLAN-less-code-2026-12-25.md](PLAN-less-code-2026-12-25.md) | làm | 2027-02-15 | không | chờ bản phát hành có `reuse-check` |
-| T-5852 | [PLAN-less-code-2026-12-25.md](PLAN-less-code-2026-12-25.md) | làm | 2027-03-15 | không | pha P5 của ADR-0097 |
+| T-5853 | [PLAN-less-code-2026-12-25.md](PLAN-less-code-2026-12-25.md) | làm | 2027-03-15 | không | chờ bản phát hành có `--layout artifact` |

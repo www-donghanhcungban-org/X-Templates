@@ -235,7 +235,9 @@ class SiteCmsPackTest(unittest.TestCase):
             for parent, body in zip(blocks[1::2], blocks[2::2], strict=True):
                 edges = re.findall(rf"^      '?([^\s']+)'?: ({prerelease})(?:\(.*\))?$", body, re.MULTILINE)
                 if edges:
-                    consumers[parent.strip("'")] = [f"{name}@{version}" for name, version in edges]
+                    # ADR-0175 đã xác minh astro 7.5.1 và 7.5.2; bản khác phải xét lại nên vẫn đỏ.
+                    parent = re.sub(r"^astro@7\.5\.[12]\(.*", "astro đã xét", parent.strip("'"))
+                    consumers[parent] = [f"{name}@{version}" for name, version in edges]
 
         self.assertEqual(sorted(pins), sorted(emnapi + tsconfig))
         self.assertEqual(
@@ -243,7 +245,7 @@ class SiteCmsPackTest(unittest.TestCase):
             {
                 "@astrojs/compiler-binding-wasm32-wasi@0.6.0": emnapi,
                 "@napi-rs/wasm-runtime@1.3.0(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)": emnapi,
-                "astro@7.5.1(@types/node@26.6.12)(yaml@2.9.1)": tsconfig,
+                "astro đã xét": tsconfig,
             },
         )
 

@@ -36,7 +36,6 @@ class Doc(Protocol):
 class Core(pairs.Core, Protocol):
     """Phần của `xt` mà nhóm ghép dùng; test AST ở `test_ops_setup_edges` giữ khớp hai phía."""
 
-    __file__: str
     DEFAULT_FRAMEWORK: Path
     DEFAULT_SCALE: str
     FEATURE_FACTS: Tuple[str, ...]
@@ -57,6 +56,7 @@ class Core(pairs.Core, Protocol):
     load_docs: Callable[[Path], Tuple[List[Doc], List[str]]]
     _parse_value: Callable[[str], object]
     yaml_scalar: Callable[[str], str]
+    self_entry: Callable[[], str]
     resolve_modules: Callable[[Iterable[str], Dict[str, Doc]], Tuple[List[Doc], List[str]]]
 
 
@@ -943,7 +943,7 @@ def _flags(args: argparse.Namespace) -> List[str]:
 def _print_loss(core: Core, args: argparse.Namespace, loss: StateLoss) -> None:
     """stderr: thứ sắp mất và lệnh chạy lại: lấy lại tệp thiếu của cặp, hoặc giữ cấu hình cũ (khi lần này không
     phải `--refresh`), hoặc chấp nhận mất."""
-    cmd = ["python3", os.path.relpath(core.__file__)]
+    cmd = ["python3", os.path.relpath(core.self_entry())]
     if args.framework != core.DEFAULT_FRAMEWORK:
         cmd += ["--framework", str(args.framework)]
     print(f"✗ {loss}", file=sys.stderr)

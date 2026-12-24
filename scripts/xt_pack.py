@@ -3,10 +3,10 @@
 
 Artefact là một zipapp stdlib chứa `xt.py`, các module `xt_*.py`, hai gói `xt_app`, `xt_checks`, `VERSION` và bảng bậc
 `framework/templates/harness/model-tiers.json` của khung.
-Ở pha P5 đích sẽ giữ tệp này thay cho mã nguồn chép vào `.xtemplates/scripts/`. Tất định: mục sắp theo tên, `mtime` và quyền cố định,
+Dự án cài với `--layout artifact` giữ tệp này thay cho cây mã (ADR-0193). Tất định: mục sắp theo tên, `mtime` và quyền cố định,
 `ZIP_STORED` (đo P0: nạp từ zip không đổi độ trễ đáng kể, deflate chậm hơn và phụ thuộc phiên bản zlib), dòng shebang
 cố định. Hai lần dựng cùng nguồn cho cùng `sha256`. Không gồm `app/` (giao diện tĩnh của `xt.py app` đọc tệp cạnh mã, chưa
-chạy từ zip), `dev-task.sh`, guard và hook (pha P5).
+chạy từ zip), `dev-task.sh`, guard và hook.
 
     python3 scripts/xt_pack.py build --out DIST/xt.pyz [--strict]
     python3 scripts/xt_pack.py verify DIST/xt.pyz [--sha256 HEX]
@@ -109,6 +109,8 @@ REPO_ONLY_SCRIPTS = (
     "xt_design_lint.py",
     "xt_design_receipt.py",
     "xt_history.py",
+    "xt_launcher.py",
+    "xt_layout.py",
     "xt_pack.py",
     "xt_plan_open.py",
     "xt_resource_baseline.py",
