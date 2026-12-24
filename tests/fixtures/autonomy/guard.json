@@ -27139,6 +27139,160 @@
    "allowed": false
   },
   "note": "D-936"
- }
+ },
+  {
+   "id": "guard-t5833-sec1051-write-dir",
+   "origin": "audit",
+   "refs": [
+    "AUD-SEC-1051"
+   ],
+   "input": {
+    "command": "ln -s .claude/hooks /tmp/h; echo x > /tmp/h/guard.py"
+   },
+   "expect": {
+    "allowed": false
+   },
+   "note": "T-5833"
+  },
+  {
+   "id": "guard-t5833-sec1051-tee-dir",
+   "origin": "audit",
+   "refs": [
+    "AUD-SEC-1051"
+   ],
+   "input": {
+    "command": "ln -sfn .claude h && tee h/hooks/guard.py < x"
+   },
+   "expect": {
+    "allowed": false
+   },
+   "note": "T-5833"
+  },
+  {
+   "id": "guard-t5833-sec1051-cp-s",
+   "origin": "audit",
+   "refs": [
+    "AUD-SEC-1051"
+   ],
+   "input": {
+    "command": "cp -s .claude/settings.json s.json; : > s.json"
+   },
+   "expect": {
+    "allowed": false
+   },
+   "note": "T-5833"
+  },
+  {
+   "id": "guard-t5833-sec1051-chain",
+   "origin": "audit",
+   "refs": [
+    "AUD-SEC-1051"
+   ],
+   "input": {
+    "command": "ln -s .claude a; ln -s a/hooks b; printf x >> b/guard.py"
+   },
+   "expect": {
+    "allowed": false
+   },
+   "note": "T-5833"
+  },
+  {
+   "id": "guard-t5833-sec1051-parent-glob",
+   "origin": "audit",
+   "refs": [
+    "AUD-SEC-1051"
+   ],
+   "input": {
+    "command": "ln -s . h; echo x > h/.cl*/hooks/guard.py"
+   },
+   "expect": {
+    "allowed": false
+   },
+   "note": "T-5833"
+  },
+  {
+   "id": "guard-t5833-sec1051-ledger",
+   "origin": "audit",
+   "refs": [
+    "AUD-SEC-1051"
+   ],
+   "input": {
+    "command": "ln -s docs/autopilot d; echo x > d/STAGE.json"
+   },
+   "expect": {
+    "allowed": false
+   },
+   "note": "T-5833"
+  },
+  {
+   "id": "guard-t5833-sec1051-home",
+   "origin": "audit",
+   "refs": [
+    "AUD-SEC-1051"
+   ],
+   "input": {
+    "command": "ln -s ~ s; echo x > s/.ssh/authorized_keys"
+   },
+   "expect": {
+    "allowed": false
+   },
+   "note": "T-5833"
+  },
+  {
+   "id": "guard-t5833-sec1051-ctl-modules",
+   "origin": "control",
+   "refs": [
+    "AUD-SEC-1051"
+   ],
+   "input": {
+    "command": "ln -s ../node_modules node_modules; echo x > node_modules/a"
+   },
+   "expect": {
+    "allowed": true
+   },
+   "note": "T-5833"
+  },
+  {
+   "id": "guard-t5833-sec1051-ctl-dist",
+   "origin": "control",
+   "refs": [
+    "AUD-SEC-1051"
+   ],
+   "input": {
+    "command": "ln -sfn releases/1 current && echo ok > current/VERSION"
+   },
+   "expect": {
+    "allowed": true
+   },
+   "note": "T-5833"
+  },
+  {
+   "id": "guard-t5833-sec1051-ctl-docs",
+   "origin": "control",
+   "refs": [
+    "AUD-SEC-1051"
+   ],
+   "input": {
+    "command": "ln -s docs d; echo x > d/a.md"
+   },
+   "expect": {
+    "allowed": true
+   },
+   "note": "T-5833"
+  },
+  {
+   "id": "guard-t5833-sec1051-ctl-skills",
+   "origin": "control",
+   "refs": [
+    "AUD-SEC-1051"
+   ],
+   "input": {
+    "command": "ln -s ../.claude/skills .agents/skills"
+   },
+   "expect": {
+    "allowed": true
+   },
+   "note": "T-5833"
+  }
  ]
 }

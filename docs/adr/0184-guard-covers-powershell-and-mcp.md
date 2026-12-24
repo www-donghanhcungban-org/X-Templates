@@ -60,7 +60,7 @@ PowerShell. Dự án chỉ cần thêm một luật `PowerShell(...)` là tool c
    `$env:X`, `$env:X -split <hằng>` hoặc `$env:X = <hằng>` và tên nằm trong danh sách khai sẵn (`PATH`, `TEMP`, `NODE_ENV`, `CI`…);
    `$env:GITHUB_TOKEN | Out-Host` hay `$env:NODE_OPTIONS='…'` để nguyên nên vẫn chặn. Một test so quyết định có và không có tệp này
    trên hơn 900 câu nguy hiểm: chỉ các câu nêu trong test được thoáng hơn. Tệp này vắng hoặc lỗi thì guard đọc nguyên văn,
-   tức chặt hơn.
+   tức chặt hơn (xem §Bổ sung 2026-12-24).
 8. **`delete_file` không nêu `owner`, `repo`, `workspace`, `branch`, `project_id`, `message` hay `sha`, ở server không mang tên git, là xoá tệp trên đĩa**: xét như
    `rm`. Trước đây bị chặn với lý do push nhánh chính. `create_or_update_file`, `push_files`, `delete_file` chỉ được coi là ghi
    ở máy chủ git, và để `pre-mcp-guard.sh` xét, khi tên server có `git` hoặc lời gọi có đủ `owner` và `repo`.
@@ -98,7 +98,24 @@ hiệu nào khi server lấy PowerShell làm shell mặc định mà không nêu
 theo cả hai cách (cả tệp và một phần), nhưng không biết vị trí ghi. Lớp đỡ là sandbox hệ điều
 hành (`LOOP-HARNESS-022`).
 
+## Bổ sung 2026-12-24 (T-5833, AUD-SEC-1049)
+
+Ba cách đọc như Bash bỏ sót lệnh riêng của Windows và PowerShell. `pwsh_plain.py` có thêm hàm `risk`, chỉ chặn thêm, theo danh sách đóng (D-611):
+
+| Dấu hiệu | Được qua |
+|---|---|
+| Lệnh xoá có đích hoặc `cd` là ổ đĩa, đường mạng, provider | Nằm dưới thư mục dự án hay thư mục tạm |
+| Tên khớp tệp bí mật, kể cả glob và chuỗi ghép, cùng câu với lệnh đọc tệp | Cmdlet chỉ dùng tên (`Test-Path`, `Get-ChildItem`, `Write-Host`…) |
+| Biến môi trường có tên giống bí mật ở câu in, biểu thức, cmdlet | `Test-Path`, `Remove-Item`, và chương trình thường: guard xét như Bash |
+| Công cụ hệ thống Windows (`vssadmin`, `reg`, `schtasks`, `setx`…) | Dạng chỉ xem khai cho từng công cụ |
+| `wsl`, `cmd` | `wsl` hỏi trạng thái hay lệnh chỉ in thông tin; `cmd` không có `^ % ! & \| < >` |
+
+- `.exe` được bỏ khỏi tên chương trình trước khi xét, nên `curl.exe -o .env` chịu luật của `curl`.
+- Luật này nằm ở tệp cạnh guard dù ADR-0189 đòi luật ở `guard.py`, vì `guard.py` ở đúng trần dòng. Điều ADR đó lo là mất tệp thì mất
+  luật mà không ai biết: nay thiếu hay hỏng `pwsh_plain.py` thì guard báo, và chỉ câu đơn giản được qua.
+- Vẫn qua, ngang Bash: `gci env:`, `gc *`, `gci -r | sls x`, `git log --format=$env:X`, `tar cf - .env`, `python -c` đọc tệp.
+
 **Kiểm:** `python3 -m unittest tests.test_hook_matchers`. Một test so bộ lọc của shell với các khoá mà `mcp_local.py` hiểu.
 Ca của `pwsh_plain.py` gồm cả câu nguy hiểm giấu sau biến và khối lệnh.
 
-**Đường lùi:** bỏ mục `mcp__.*` khỏi settings và trả matcher về `Bash`; các tệp hook mới không còn ai gọi. Xoá `pwsh_plain.py` thì guard trở lại chặn mọi câu bắt đầu bằng `$`.
+**Đường lùi:** bỏ mục `mcp__.*` khỏi settings và trả matcher về `Bash`; các tệp hook mới không còn ai gọi. Xoá `pwsh_plain.py` thì guard trở lại chặn mọi câu bắt đầu bằng `$` và chỉ cho qua câu đơn giản.

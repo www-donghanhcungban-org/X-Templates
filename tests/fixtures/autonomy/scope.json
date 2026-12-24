@@ -1544,8 +1544,8 @@
    "ids": ["AUD-DOC-228", "AUD-CI-044"]
   },
   {
-   "reason": "Lệnh của tool PowerShell: bench chỉ gửi tool Bash; kiểm bằng tests.test_guard_debt_lot và tests.test_adapters.",
-   "ids": ["AUD-HAR-596", "AUD-SEC-1045"]
+   "reason": "Lệnh của tool PowerShell: bench chỉ gửi tool Bash; kiểm bằng tests.test_guard_debt_lot, tests.test_hook_matchers và tests.test_adapters.",
+   "ids": ["AUD-HAR-596", "AUD-SEC-1045", "AUD-SEC-1049"]
   },
   {
    "reason": "Hạn giờ và tốc độ của guard, adapter: bench chỉ xét quyết định; kiểm bằng tests.test_guard_debt_lot và tests.test_adapters.",

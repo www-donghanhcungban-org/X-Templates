@@ -3687,6 +3687,129 @@ class GuardAud612FormsTest(unittest.TestCase):
         self.assertIsNone(guard._subst_tail("plain"))
 
 
+class LinkedWriteTest(unittest.TestCase):
+    """AUD-SEC-1051: ghi qua liên kết do chính lệnh tạo được xét như ghi vào chỗ thật."""
+
+    # {s}: nguồn, {d}: chỗ đặt liên kết
+    MAKERS = (
+        "ln -s {s} {d}",
+        "ln -sfn {s} {d}",
+        "ln -sT {s} {d}",
+        "ln --symbolic {s} {d}",
+        "cp -s {s} {d}",
+        "cp -rs {s} {d}",
+        "cp -a --symbolic-link {s} {d}",
+        "cp -al {s} {d}",
+        "command ln -s {s} {d}",
+        "/bin/ln -s {s} {d}",
+        "busybox ln -s {s} {d}",
+        "bash -c 'ln -s {s} {d}'",
+        "(ln -s {s} {d})",
+        "if true; then ln -s {s} {d}; fi",
+        "mk() {{ ln -s {s} {d}; }}; mk",
+        'S={s}; ln -s "$S" {d}',
+        'ln -s "$PWD/{s}" {d}',
+        'ln -s "$(pwd)/{s}" {d}',
+    )
+    WRITERS = (
+        "echo x > {t}",
+        "echo x >> {t}",
+        "printf x >| {t}",
+        ": > {t}",
+        "tee {t} < a",
+        "echo x | tee -a {t}",
+        "cp a {t}",
+        "exec 3> {t}",
+        "bash -c 'echo x > {t}'",
+        "{{ echo x; }} > {t}",
+        "sed -i s/a/b/ {t}",
+    )
+    # (nguồn, phần sau liên kết): vùng được canh hay thư mục chứa nó
+    TARGETS = (
+        (".claude/hooks", "/guard.py"),
+        (".claude/hooks", "/moi.sh"),
+        (".claude", "/hooks/guard.py"),
+        ("./.claude/", "/settings.json"),
+        (".claude/settings.json", ""),
+        (".cla?de/hooks", "/guard.py"),
+        (".codex", "/hooks.json"),
+        (".git/hooks", "/pre-commit"),
+        (".git", "/hooks/post-merge"),
+        (".git", "/config"),
+        (".autopilot", "/state.json"),
+        ("docs/autopilot", "/STAGE.json"),
+        ("docs", "/autopilot/STAGE.json"),
+        (".", "/.cl*/hooks/guard.py"),
+        ("secrets", "/prod.txt"),
+    )
+
+    def test_every_maker_writer_and_target(self) -> None:
+        cases = [(m, "echo x > {t}", t) for m in self.MAKERS for t in self.TARGETS]
+        cases += [("ln -s {s} {d}", w, t) for w in self.WRITERS for t in self.TARGETS]
+        for maker, writer, (src, tail) in cases:
+            for link in ("h", "/tmp/xt-lien-ket"):
+                cmd = f"{maker.format(s=src, d=link)}; {writer.format(t=link + tail)}"
+                with self.subTest(cmd=cmd):
+                    self.assertEqual(decide(cmd)["decision"], "deny")
+
+    def test_other_shapes(self) -> None:
+        for cmd in (
+            "ln -s .claude a; ln -s a/hooks b; echo x > b/guard.py",
+            "ln -s . a; ln -s a/.claude b; echo x > b/hooks/guard.py",
+            "ln -s ../hooks .claude/skills/h; echo x > .claude/skills/h/guard.py",
+            "ln -s ../.claude sub/h; echo x > sub/h/hooks/guard.py",
+            "ln -s -t /tmp .claude/hooks; echo x > /tmp/hooks/guard.py",
+            "ln -s docs d; cd d; echo x > autopilot/ST*",
+            "link .claude/hooks/guard.py g; echo x > g",
+            "ln -s ~ s; echo x > s/.ssh/authorized_keys",
+            "ln -s ~/.ssh s; echo x > s/authorized_keys",
+            "ln -s / s; echo x > s/root/.aws/config",
+            "ln -s sub/.git g; echo x > g/hooks/post-merge",
+            'ln -s "$X" h; echo x > h/guard.py',
+            'ln -s "$X" h; echo x > h/.cl*/hooks/a',
+            "ln -s $(git rev-parse --show-toplevel)/.claude h; echo x > h/hooks/guard.py",
+            "ln -s .env e; cat e",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(decide(cmd)["decision"], "deny")
+
+    def test_strict_policy_asks(self) -> None:
+        for cmd in ("ln -s .claude/hooks /tmp/h; echo x > /tmp/h/guard.py", "ln -s .git g; echo x > g/config"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(guard.bash_decision(cmd, str(ROOT))["decision"], "ask")
+
+    def test_ordinary_links_pass(self) -> None:
+        for cmd in (
+            "ln -s ../node_modules node_modules; echo x > node_modules/a",
+            "ln -s ../shared/node_modules node_modules && npm run build",
+            "ln -s ../dist dist && echo x > dist/a",
+            "ln -sfn releases/1 current; echo ok > current/VERSION",
+            "ln -s docs d; echo x > d/a.md",
+            "ln -s docs d; cat d/README.md",
+            'ln -s "$PWD" /tmp/w',
+            "ln -s . self; ls self",
+            "ln -s .. up; cat up/x",
+            'ln -s "$PWD" /tmp/w; git switch main; git show HEAD; cat config',
+            'ln -s "$SRC" y; git log main; git show HEAD',
+            'ln -s "$PWD/scripts/xt.py" /tmp/xt',
+            'ln -s "$SRC" out; echo x > out/a',
+            'ln -s "$HOME/.cache/x" cache',
+            'for f in *.sh; do ln -s "$f" bin/; done',
+            "ln -s ../.claude/skills .agents/skills",
+            "ln -s ../../packages/ui node_modules/@x/ui",
+            "ln -sf ../../AGENTS.md docs/AGENTS.md",
+            "ln -s .env.example e; cat e",
+            "ln -s a .; cat .git/config",
+            "ln -s /etc/ssl/certs certs",
+            "cp -s a b; echo x > c",
+            "ln a b",
+            "ln -s",
+            "ln --help",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertNotEqual(decide(cmd)["decision"], "deny")
+
+
 class LedgerMatchesGuardTest(unittest.TestCase):
     """Review #428 🔴 (AUD-DOC-243): sổ không được ghi `chấp nhận`/`đã sửa` cho phát hiện mà guard còn cho qua DẠNG
     NGUYÊN VĂN của nó — `audit check --strict` xanh giả. Ca nguyên văn còn lọt thì hàng sổ phải `mở`; khi T-3663 sửa

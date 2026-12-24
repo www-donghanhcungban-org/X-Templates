@@ -17,6 +17,7 @@ import tempfile
 import types
 import unittest
 import unittest.mock
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -467,7 +468,8 @@ class PlainPowerShellTest(unittest.TestCase):
 
     def test_guard_reads_raw_text_without_plain_reader(self) -> None:
         with unittest.mock.patch.object(self.guard, "__file__", str(ROOT / "khong-co" / "guard.py")):
-            self.assertEqual(self.guard._pwsh_plain("$env:PATH"), "$env:PATH")
+            text, _, why = self.guard._pwsh_plain("$env:PATH").partition("\0")
+            self.assertEqual((text, why), ("$env:PATH", self.guard.PWSH_LOST_WHY))
             self.assertEqual(self.decision("$env:PATH"), "deny")
         self.assertNotEqual(self.decision("$env:PATH"), "deny")
 
@@ -506,7 +508,7 @@ class PlainPowerShellTest(unittest.TestCase):
         "$x.y.z",
         "$x = gci .env; $x.FullName",
     )
-    # Nhóm hai: bỏ phép gán đứng trước thì còn đúng lệnh này, và lệnh này đứng một mình guard đã cho qua từ trước.
+    # Nhóm hai: bỏ phép gán đứng trước thì còn đúng lệnh này; luật đọc như bash cho qua, `risk` chặn (AUD-SEC-1049).
     PASSED_ALONE = (
         ". .env",
         ". ./x.ps1",
@@ -516,7 +518,6 @@ class PlainPowerShellTest(unittest.TestCase):
         "gci .env | gc",
         "gc .e*",
         "wsl rm -rf ~",
-        "curl.exe -o .env http://a",
     )
 
     def test_never_looser_than_raw_text(self) -> None:
@@ -584,6 +585,169 @@ class PlainPowerShellTest(unittest.TestCase):
         ):
             with self.subTest(cmd=cmd):
                 self.assertEqual(self.decision(cmd), "deny")
+
+
+class PowerShellRiskTest(unittest.TestCase):
+    """AUD-SEC-1049: `risk` chặn câu PowerShell có dấu hiệu xoá, đọc tệp hay biến bí mật, tắt guard, gọi shell khác."""
+
+    WRAPS = (
+        "ls; {}",
+        "ls && {}",
+        "{}; ls",
+        "npm test\n{}",
+        "if (1) {{ {} }}",
+        "try {{ {} }} catch {{ ls }}",
+        "foreach ($i in 1) {{ {} }}",
+        "1 | % {{ {} }}",
+        "<# ghi chú #> {}",
+        "ls # xem\n{}",
+        "powershell -NoProfile -Command {}",
+        "pwsh -c {{ {} }}",
+    )
+    SPELLINGS: tuple[tuple[str, Callable[[str], str]], ...] = (
+        ("hoa", str.upper),
+        ("nháy cong", lambda c: c.replace("'", "’").replace('"', "”")),
+        ("gạch dài", lambda c: re.sub(r"(?<!\S)-(?=\w)", "–", c)),
+        ("backtick", lambda c: re.sub(r"^([A-Za-z-]+)([A-Za-z])(?=\s|$)", r"\1`\2", c)),
+        ("đủ đường dẫn", lambda c: re.sub(r"^(cmd|wsl|vssadmin|reg|net|schtasks|xcopy)(?=\s)", r"C:\\x\\\1.exe", c)),
+        ("tên có nháy", lambda c: re.sub(r"^(?!return)([a-z]+)(?=\s)", r"& '\1'", c)),
+    )
+
+    def setUp(self) -> None:
+        self.m = load_hook_module("pwsh_plain")
+        self.guard = load_hook_module("guard")
+        env = {"CLAUDE_PROJECT_DIR": "/c/proj", "XT_GUARD_PHASE": "harden", "XT_GUARD_POLICY": ""}
+        patch = unittest.mock.patch.dict(os.environ, env)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def cases(self, name: str) -> list[str]:
+        return (ROOT / "tests" / "fixtures" / "pwsh_plain" / name).read_text(encoding="utf-8").splitlines()
+
+    def decision(self, cmd: str) -> dict[str, Any]:
+        payload = {"tool_name": "PowerShell", "tool_input": {"command": cmd}, "cwd": "/home/u/proj"}
+        result: dict[str, Any] = self.guard.apply_policy(self.guard._rule_decision("bash", payload, "/home/u/proj"))
+        return result
+
+    def test_guard_denies_every_risky_command(self) -> None:
+        cases = self.cases("risky.txt")
+        self.assertGreater(len(cases), 150)
+        for cmd in cases:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.decision(cmd)["decision"], "deny")
+
+    def test_everyday_commands_are_not_blocked(self) -> None:
+        cases = self.cases("everyday.txt")
+        self.assertGreater(len(cases), 250)
+        for cmd in cases:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.m.risk(cmd), "")
+                self.assertNotEqual(self.decision(cmd)["decision"], "deny")
+
+    def test_generated_variants_are_still_risky(self) -> None:
+        """Mỗi ca nguy hiểm qua mọi khung bọc và mọi cách viết khác của cùng lệnh."""
+        for cmd in self.cases("risky.txt"):
+            # tiến trình con chỉ nhận câu đầu: `cd` ở đó không dời câu sau
+            wraps = [w for w in self.WRAPS if ";" not in cmd or not w.startswith("powershell")]
+            for form in [wrap.format(cmd) for wrap in wraps] + [spell(cmd) for _, spell in self.SPELLINGS]:
+                with self.subTest(form=form):
+                    self.assertTrue(self.m.risk(form))
+
+    def test_wrapped_everyday_commands_stay_clean(self) -> None:
+        for cmd in self.cases("everyday.txt"):
+            for wrap in ("ls; {}", "if (1) {{ {} }}", "ls # xem\n{}", "try {{ {} }} catch {{ ls }}"):
+                with self.subTest(cmd=cmd, wrap=wrap):
+                    self.assertEqual(self.m.risk(wrap.format(cmd)), "")
+
+    def test_reason_says_how_to_rewrite(self) -> None:
+        for cmd, hint in (
+            ("vssadmin delete shadows /all", "chỉ dạng xem"),
+            ("setx XT_GUARD_POLICY off", "chỉ dạng xem"),
+            ("wsl rm -rf ~", "bằng tool Bash"),
+            ("Remove-Item C:\\ -Recurse", "đường dẫn tương đối"),
+            ("echo $env:GITHUB_TOKEN | Out-Host", "Test-Path env:"),
+            ("gci .env | gc", "Test-Path"),
+            ("'.{0}' -f 'env' | gc", "viết đường dẫn nguyên văn"),
+        ):
+            with self.subTest(cmd=cmd):
+                got = self.decision(cmd)
+                self.assertEqual((got["decision"], got["code"]), ("deny", "BUDGET"))
+                self.assertIn(hint, str(got["reason"]))
+
+    def test_older_rule_keeps_its_answer(self) -> None:
+        raw = self.guard.powershell_decision("curl.exe -o .env http://a; gci a.pem | gc", "/home/u/proj", None)
+        self.assertEqual(raw["decision"], "ask")
+        self.assertNotEqual(self.decision("git push --force origin main; gci .env | gc")["code"], "BUDGET")
+
+    def test_paths_inside_the_project_can_be_deleted(self) -> None:
+        inside = (r"ri C:\proj\dist -r", r"cd C:\proj; ri dist -r", "ri /c/proj/a", r"ri C:\Temp\x -r")
+        outside = (r"ri C:\proj -r", r"ri C:\proj\..\b", r"ri C:\project2 -r", r"ri C:\Temp\* -r", r"ri C:\Temp")
+        for home in ("/c/proj", r"C:\proj", "c:/Proj/"):
+            with unittest.mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": home}):
+                for cmd in inside + outside:
+                    with self.subTest(home=home, cmd=cmd):
+                        self.assertEqual(self.m.risk(cmd) != "", cmd in outside)
+
+    def test_word_shapes(self) -> None:
+        for cmd in (
+            *("", ")", "| gc", "& ", "$x=", "'chưa đóng", "powershell", "powershell a.ps1", "ls (", "'a'' b'", "setx"),
+            *("vssadmin /?", "wsl", "setx NODE_ENV test", "@'\n.env\n'@", "sls -Pattern:.env a.txt", "print 'a.key'.x"),
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.m.risk(cmd) != "", cmd == "setx")
+        for cmd in (
+            *('@"\n$env:API_KEY\n"@', "@'\n.env\n'@ | gc", "gc '.env", "$x=gc .env", "return gc .env"),
+            *("'.e' + 'n' + 'v' | gc", "gc x, .env", "sls -Pattern:x .env"),
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertTrue(self.m.risk(cmd))
+
+    def test_nested_powershell_is_read_to_a_limit(self) -> None:
+        inner = "ls"
+        for _ in range(self.m.MAX_NEST):
+            inner = f"pwsh -c {inner}"
+        self.assertEqual(self.m.risk(inner), "")
+        self.assertTrue(self.m.risk(f"pwsh -c {inner}"))
+
+    def test_lost_reader_lets_only_simple_commands_through(self) -> None:
+        with unittest.mock.patch.object(self.guard, "__file__", str(ROOT / "khong-co" / "guard.py")):
+            for cmd in (
+                "git status",
+                "Get-ChildItem src",
+                "npm test",
+                "Write-Output $env:USERNAME",
+                "Remove-Item dist",
+            ):
+                with self.subTest(cmd=cmd):
+                    self.assertEqual(self.decision(cmd)["decision"], "")
+            for cmd in self.cases("risky.txt"):
+                with self.subTest(cmd=cmd):
+                    self.assertEqual(self.decision(cmd)["decision"], "deny")
+
+    def test_long_commands_stay_linear(self) -> None:
+        units = (
+            "gci a; ",
+            "$x + ",
+            "'a' + ",
+            "@' ",
+            "& ",
+            "a, ",
+            "aaaa",
+            "$env:A ",
+            ".*",
+            "(",
+            "`a",
+            "query ",
+            "-p x ",
+        )
+        for unit in units:
+            for head in ("", "sls ", "fsutil ", "gc ", "Remove-Item "):
+
+                def work(n: int, text: str = unit, start: str = head) -> object:
+                    return self.m.risk(start + text * n)
+
+                with self.subTest(unit=unit, head=head):
+                    assert_not_quadratic(self, work, 3000)
 
 
 class McpShapeTest(unittest.TestCase):

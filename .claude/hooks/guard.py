@@ -497,22 +497,12 @@ def _bypass_edit(path: str, tool_input: Optional[Dict[str, object]]) -> str:
 # Git hook và cấu hình git của repo: không nằm trong commit (không có dấu vết PR) — sửa = tắt/bỏ qua hook của dự án.
 # AUD-SEC-429: cả `config.worktree` (git đọc khi `extensions.worktreeConfig` bật — `core.hooksPath` lấy từ đó, git 2.43)
 GIT_HOOK_PATTERNS = (
-    ".git/hooks",
-    ".git/hooks/*",
-    ".git/config",
-    ".git/config.worktree",
-    ".git/worktrees/*/config.worktree",
+    *(".git/hooks", ".git/hooks/*", ".git/config", ".git/config.worktree", ".git/worktrees/*/config.worktree"),
     # D-366 (AUD-SEC-523): ref theo dõi remote — `perf trial` ngoại tuyến đọc `refs/remotes/origin/HEAD` làm gốc vòng
-    ".git/packed-refs",
-    ".git/refs/remotes",
-    ".git/refs/remotes/*",
+    *(".git/packed-refs", ".git/refs/remotes", ".git/refs/remotes/*"),
     # T-3947 (AUD-SEC-905): ghi đè trạng thái git (`mv`/`truncate`/`>`/`cp`/`tee`/`sed -i`/`ln -sf`/`install` vào
     # `.git/HEAD`, `.git/index`) cả của repo con — hỏng nhánh/chỉ mục; `*.lock` không thuộc mẫu
-    ".git/HEAD",
-    ".git/index",
-    "*/.git/HEAD",
-    "*/.git/index",
-    "*/.git/config",
+    *(".git/HEAD", ".git/index", "*/.git/HEAD", "*/.git/index", "*/.git/config"),
 )
 GIT_HOOK_WHY = (
     "ghi {} — git hook/cấu hình git/ref theo dõi remote/trạng thái git (HEAD, index) không vào commit, sửa là bỏ qua hook"
@@ -2087,15 +2077,10 @@ def _code_views(v: _CodeView) -> Tuple[str, str]:
 
 
 # AUD-SEC-388: bash tách mở rộng không nháy theo `IFS` hiện hành, guard tách theo khoảng trắng (`IFS=/; c=git/push/…;
-# $c`). OR với luật `$IFS` ở trên (bài học #372), không thay. Lượt 2 (review blk-guard): xét trên CẤU TRÚC lệnh (token, vị
-# trí lệnh), không trên chữ thô — chữ nhắc `IFS` trong grep/commit/heredoc dữ liệu không tính. `IFS` có thể bị gán khi:
-# là đích gán ở vị trí mã (gán đầu lệnh trừ `IFS=… read`; đối số declare/export/local/readonly/typeset; tên của read/
-# mapfile/printf -v/wait -p/getopts; biến của for/select/coproc — mọi dạng chỉ-chữ-số, cả sau bung brace); tên đích không
-# nguyên văn (`"$n"=`, `declare -$f`); nameref `-n`, thuộc tính số `-i`; `${!n:=…}`; ngữ cảnh số học — bash đánh giá ĐỆ
-# QUY giá trị biến (`n=IFS=4; (( i < n ))` gán IFS; cả chỉ số mảng, `${x:n}`, `[[ n -eq 1 ]]`, `let`) — nhắc tên/biến khi
-# lệnh đưa vào biến giá trị có thể chứa `IFS` (`_ifs_tainted`), hay lấy chữ lúc chạy (`$(…)`, `$1`); mã cùng
-# shell guard không đọc (`source`/`.`, `mapfile -C`); thân `eval`/`trap`/`sh -c` xét như mã và chữ nháy của lệnh có
-# chúng cũng tính là mở rộng (`sh -c "IFS=/; …; \$c"`). Shell con không nhận IFS từ môi trường (đã thử bash 5.2, dash).
+# $c`). OR với luật `$IFS` ở trên (bài học #372), không thay. Xét trên token và vị trí lệnh: chữ nhắc `IFS` trong dữ liệu
+# không tính. `IFS` có thể bị gán bởi: mọi dạng gán ở vị trí mã, tên đích không nguyên văn, nameref/`-i`, số học (bash
+# đánh giá ĐỆ QUY giá trị biến: `n=IFS=4; (( i < n ))`), mã cùng shell guard không đọc (`source`, `mapfile -C`); thân
+# `eval`/`trap`/`sh -c` xét như mã. Shell con không nhận IFS từ môi trường (đã thử bash 5.2, dash).
 IFS_SPLIT_WHY = (
     "mở rộng không nháy khi `IFS` có thể bị gán — bash tách từ khác guard (AUD-SEC-388): đặt mở rộng trong nháy kép"
     ' (`"$c"`, `"${a[@]}"`); nạp `.env` bằng `set -a; . ./.env; set +a` rồi dùng biến trong nháy'
@@ -2924,18 +2909,10 @@ def _dyn_text_why(v: _CodeView, live: str, bare: str) -> str:
 
 
 # ADR-0065 (D-322): lớp mở rộng động theo DANH SÁCH TRẮNG (vá theo cấu trúc lệnh từng lọt: AUD-SEC-388).
-# OR với mọi luật cũ; không suy cấu trúc (hàm, vòng `for`, vùng số học…) để miễn:
-# (A) từ lệnh — sau gán đầu lệnh, từ khoá, lệnh bọc guard biết — có `$`/backtick, kể cả trong nháy → chặn (AUD-SEC-391);
-# (B) chữ thô nhắc `IFS` (mọi dạng chỉ-chữ-số) hay có gán tên-đích-động (tên đích không nguyên văn, nameref, `${!x}`,
-#     đổi hoa từ dữ liệu, biểu thức số học nhắc tên/mở rộng — bash đánh giá ĐỆ QUY, lý do ở ADR) → mọi `$` KHÔNG nằm
-#     trực tiếp trong nháy kép
-#     (không nháy, nháy đơn — thân eval/trap/sh -c —, trong `${…}`/`$(…)`, `\\$` kể cả trong nháy kép — chữ mà
-#     `mapfile -C`/`${x@P}` đọc lại, review adr-guard) → chặn (AUD-SEC-388); giá trị cờ không nháy của
-#     read/mapfile/printf/wait/unset (bash tách thành thêm cờ/tên đích) và thân heredoc không nháy cũng bật (B). Chỉ miễn
-#     theo GIÁ TRỊ: `$?`/`$#`/`$$`/`$!`/`${#…}` (số), mở `$((…))` đóng như bash (số), mở `$'…'` (nháy, không mở rộng);
-# (C) heredoc dấu kết không nháy có `$`/backtick khi lệnh có shell đọc stdin (cả `bash 0<<E`) → chặn: thân mở rộng hai
-#     lần (AUD-SEC-392); trình thông dịch (perl/python/ruby…) cùng thân có dấu mở rộng lần hai (`\\$`, backtick) → chặn;
-# (D) chữ dữ liệu chạy như mã trong shell này mà guard không đọc: `mapfile`/`readarray -C`, `${x@P}` → luôn chặn.
+# OR với mọi luật cũ; không suy cấu trúc (hàm, vòng `for`, vùng số học…) để miễn. Điều kiện đầy đủ ở bảng của ADR:
+# (A) từ lệnh có `$`/backtick, kể cả trong nháy (AUD-SEC-391); (B) lệnh nhắc `IFS` hay gán tên-đích-động mà còn `$` không
+# nằm trực tiếp trong nháy kép (AUD-SEC-388), chỉ miễn theo GIÁ TRỊ (`$?`, `${#…}`, `$((…))`, `$'…'`); (C) heredoc không
+# nháy có mở rộng vào shell hay trình thông dịch (AUD-SEC-392); (D) `mapfile -C`, `${x@P}`: luôn chặn.
 DYN_HEAD_WHY = (
     'từ lệnh dựng lúc chạy (`$c`, `"${a[@]}"`, `$(…)`) — guard không biết lệnh nào chạy (AUD-SEC-391, ADR-0065);'
     " viết lại: gọi lệnh bằng tên nguyên văn (`git push …`), dữ liệu để ở đối số trong nháy kép"
@@ -3422,11 +3399,9 @@ def _set_positional_why(cmd: str) -> str:
 
 # D-502 (T-3929; AUD-SEC-821/822/823, D-415): giá trị guard không tính chắc ở đối số của lệnh có luật. Bash tự gán (`$_`
 # đối số cuối của lệnh trước, `$REPLY` của `read` không tên, `$BASH_REMATCH` của `[[ =~ ]]`), gán qua builtin/gián tiếp
-# (`printf -v X`, nameref `declare -n`, `${!x}`; tên đích động `printf -v "$n"` làm MỌI biến thành mờ), biến môi trường
-# mà luật đích đọc theo tên (`$HOME`, `$PWD`…) qua toán tử (`${HOME%/*}`, `${HOME:?}`) — luật đích/cờ không thấy chữ
-# thật. Biến gán từ giá trị mờ (`x="$_"`, `for x in "$_"`, `read x <<< "$_"`) cũng mờ. Đối số của lệnh trong
-# `GATE_NAMES` (trừ lệnh chỉ đặt biến/thư mục — chúng truyền độ mờ, không tự ghi/xoá) và đích chuyển hướng ghi của mọi
-# lệnh nhắc giá trị như thế → BUDGET. Biến không biết khác (`read`/glob/môi trường) giữ cách đọc cũ (ADR-0067).
+# (`printf -v X`, `declare -n`, `${!x}`; tên đích động làm MỌI biến thành mờ), `$HOME`/`$PWD`… qua toán tử (`${HOME%/*}`).
+# Biến gán từ giá trị mờ cũng mờ. Đối số của lệnh trong `GATE_NAMES` (trừ lệnh chỉ đặt biến/thư mục) và đích chuyển
+# hướng ghi nhắc giá trị như thế → BUDGET. Biến không biết khác (`read`/glob/môi trường) giữ cách đọc cũ (ADR-0067).
 # "!" = mọi `${!…}` (gián tiếp, tham số vị trí `${!#}`); `MAPFILE`/`OPTARG` của `mapfile`/`getopts` không tên đích,
 # `FUNCNAME`/`BASH_ARGV0` (tên hàm, `$0` gán được)
 OPAQUE_VARS = frozenset({"_", "REPLY", "BASH_REMATCH", "MAPFILE", "OPTARG", "FUNCNAME", "BASH_ARGV0", "!"})
@@ -5491,21 +5466,10 @@ XARGS_FENCE_SCAN_DIRS = ".claude .claude/hooks .autopilot .autopilot/evidence .g
 XARGS_ADAPTER_DIRS = (".cursor", ".github/hooks", ".grok", ".opencode", ".gemini")
 XARGS_DIR_HEADS = frozenset({"find", "ls", "git", "echo", "xargs"})  # lệnh mà thư mục chạy quyết định tệp được liệt kê
 XARGS_FENCE_FILES = (
-    ".claude/settings.json",
-    ".claude/settings.local.json",
-    ".claude/hooks/guard.py",
-    ".claude/hooks/_lib.sh",
-    ".claude/hooks/pre-bash-guard.sh",
-    ".codex/hooks.json",
-    ".autopilot/state.json",
-    ".autopilot/evidence/T-001.json",
-    *EVIDENCE_LEDGERS,
-    ".git/config",
-    ".git/config.worktree",
-    ".git/packed-refs",
-    ".git/hooks/pre-commit",
-    ".git/hooks/pre-push",
-    ".git/hooks/commit-msg",
+    *(".claude/settings.json", ".claude/settings.local.json", ".claude/hooks/guard.py", ".claude/hooks/_lib.sh"),
+    *(".claude/hooks/pre-bash-guard.sh", ".codex/hooks.json", ".autopilot/state.json"),
+    *(".autopilot/evidence/T-001.json", *EVIDENCE_LEDGERS, ".git/config", ".git/config.worktree", ".git/packed-refs"),
+    *(".git/hooks/pre-commit", ".git/hooks/pre-push", ".git/hooks/commit-msg"),
     *(".git/HEAD", ".git/index", ".git/ORIG_HEAD", ".git/FETCH_HEAD", ".git/description", ".git/info/exclude"),
     *(".git/objects/pack/pack-0.pack", ".git/objects/pack/pack-0.idx", ".git/objects/pack/pack-0.rev"),
     *(".git/objects/00/00", ".git/objects/info/packs", ".git/refs/heads/main", ".git/refs/tags/v1", ".git/logs/HEAD"),
@@ -5856,15 +5820,11 @@ def _nested_quote_why(cmd: str) -> str:
 
 
 # ADR-0076 lát 2 (D-430/D-431): cổng tập con dương — mắt xích cuối của `_allowlist_why` nên chạy sau luật cũ:
-# luật cũ đã chặn trên CÙNG cách đọc giữ mã cũ (`_argv_shell_check`). Quyết định cuối không nhẹ đi, nhưng mã/lý do
-# có thể thành BUDGET khi luật cũ chặn ở cách đọc khác hay chỉ hỏi (review #529 F2, AUD-SEC-749): hai cách đọc
-# `LitWord` (`_stricter_reading` lấy cách đọc mới khi chặt ngang), bản bung brace, câu hỏi nhường của
-# `_go_patch_asks`, câu hỏi BUDGET của luật git/gh (D-438) — nói chung mọi BUDGET của lần quét lồng (`$(…)`,
-# `sh -c`: trả trước luật cũ ở tầng ngoài) và mọi câu hỏi gom sau tập con (`xt_inproc_asks`) có thể đổi mã.
-# Lệnh đơn mà tên (sau gán/từ khoá/trình bọc) thuộc `GATE_NAMES`: mỗi từ quy về khung (`_gate_skeleton`) — P2 phần
-# chữ trước mở rộng/glob đầu tiên là tên cờ (`-d$X`, `--creat$X`, `-f*`; sau `=` là giá trị: `--repo="$R"`), P3 từ
-# mở đầu bằng mở rộng mà liền sau là `-` (`$X--delete`, `"$X"-f`); P1 lệnh con cấp hai của git (`stash drop$X`;
-# cấp một ở `git_rules`). Trình thông dịch (`GATE_PASSIVE`, D-435): P2/P3 chỉ ở vùng cờ.
+# luật cũ đã chặn trên CÙNG cách đọc giữ mã cũ (`_argv_shell_check`). Quyết định cuối không nhẹ đi, nhưng mã có thể
+# thành BUDGET khi luật cũ chặn ở cách đọc khác, ở lần quét lồng, hay chỉ hỏi (review #529 F2, AUD-SEC-749). Lệnh đơn
+# thuộc `GATE_NAMES`: mỗi từ quy về khung (`_gate_skeleton`) — P2 phần chữ trước mở rộng/glob đầu tiên là tên cờ
+# (`-d$X`, `-f*`; sau `=` là giá trị), P3 từ mở đầu bằng mở rộng mà liền sau là `-` (`$X--delete`); P1 lệnh con cấp hai
+# của git (`stash drop$X`; cấp một ở `git_rules`). Trình thông dịch (`GATE_PASSIVE`, D-435): P2/P3 chỉ ở vùng cờ.
 RULED_WORD_WHY = (
     "từ dạng cờ/lệnh con có mở rộng hay glob ở lệnh có luật (`{}`) — bash có thể dựng ra cờ/lệnh con guard không thấy"
     " (`git push -d$X`, `$X--delete`, `git stash drop$X`, `python3 -$X`; ADR-0076, AUD-SEC-690/710/711/726); viết lại:"
@@ -7850,7 +7810,7 @@ def _argv_shell_check(
 def _new_fence_ask(ask: str) -> bool:
     """Nhận câu hỏi của AUD-SEC-988/989/990 và AUD-HAR-573 để giữ mã BUDGET cũ."""
     fence = FENCE_WHY.split("(", 1)[0]
-    tags = (FENCE_NEW_TAG, FENCE_EXTRACT_TAG, FD_TAG, ONESHOT_TAG)  # FD_TAG: bản viết lại fd/bfs/gfind (T-2812)
+    tags = (FENCE_NEW_TAG, FENCE_EXTRACT_TAG, FD_TAG, ONESHOT_TAG, LINK_TAG)  # FD_TAG: viết lại fd/bfs/gfind (T-2812)
     new = any(t in ask for t in (*tags, CLI_CACHE_WHY.split("(", 1)[0]))  # cả câu hỏi của lệnh lồng (tiền tố khác)
     return new or fence in ask and any(d in ask for d in ADAPTER_FENCE_DIRS)
 
@@ -9100,13 +9060,10 @@ def _skip_sudo_args(a: List[str]) -> None:
 
 
 # ADR-0076 lát 4 (P0 tiền tố, T-3764; D-415/D-430): tiền tố mà các bộ đọc của guard không đọc như bash → BUDGET, mắt
-# xích của `_allowlist_why` (sau luật cũ). (a) `time` là TỪ KHOÁ (không nháy, ở vị trí lệnh: đầu, sau dấu tách, `{`,
-# `!`, `if`, `do`…) rồi tới gán, từ khoá mở thân hay builtin — bash giữ phép gán (`time d=X; echo $d` → `X`) và chạy
-# thân trong shell này, guard chỉ ghi nhận gán/`export`/`for`/`function` khi chúng đứng đầu lệnh (AUD-SEC-663); (b)
-# `coproc` ở vị trí lệnh: thân `coproc [TÊN] { … }` không được quét như lệnh thường (AUD-SEC-664); (c) từ của trình bọc
-# (cờ, giá trị cờ, thời lượng `timeout`) có mở rộng/glob — bash có thể dựng ra số từ khác guard (`timeout $X 5 CMD`: X
-# rỗng thì `5` là thời lượng). Đọc lại, không chặn: `{tên}>` đứng đầu (AUD-SEC-657/700 — `_strip_prefixes` đọc như số
-# fd, `FD_NAME_RE`), cụm cờ `exec -la x` (AUD-SEC-659 — `_wrapper_opt_takes_next` đọc như getopt): luật cũ thấy đúng lệnh.
+# xích của `_allowlist_why` (sau luật cũ). (a) từ khoá `time` rồi tới gán, từ khoá mở thân hay builtin: bash giữ phép
+# gán trong shell này (`time d=X; echo $d` → `X`), guard chỉ ghi nhận khi chúng đứng đầu lệnh (AUD-SEC-663); (b) `coproc`:
+# thân không được quét như lệnh thường (AUD-SEC-664); (c) từ của trình bọc có mở rộng/glob: bash có thể dựng ra số từ
+# khác (`timeout $X 5 CMD`). Đọc lại, không chặn: `{tên}>` đứng đầu (AUD-SEC-657/700), cụm cờ `exec -la x` (AUD-SEC-659).
 PREFIX_WHY = (
     "tiền tố lệnh guard không đọc chắc (`{}`) — `time` rồi gán/từ khoá/builtin, `coproc`, cờ/giá trị trình bọc có mở"
     " rộng (ADR-0076 P0, AUD-SEC-663/664); viết lại: `time env PATH=… cmd`, gán ở lệnh riêng trước `time`, bỏ `time`"
@@ -10415,13 +10372,10 @@ def _py_filter_repo(name: str, args: List[str]) -> Optional[List[str]]:
     return None
 
 
-# AUD-SEC-621: plumbing đẩy (`send-pack`, `http-push`, remote helper `remote-<x>` — `remote-https` của remote-curl,
-# helper riêng trong PATH — đọc `push <refspec>` từ stdin) ghi/xoá ref remote mà không qua luật `git push` (force/`+ref`,
-# `:ref`, `--mirror`, `--all`, nhánh chính; refspec từ stdin guard không thấy) và không chạy hook pre-push. Không có lý
-# do hợp lệ để agent dùng (git tự gọi helper) → deny mọi dạng (chặt, đơn giản hơn dịch cú pháp riêng sang `_git_push`).
-# Tên so sau casefold: FS không phân biệt hoa thường chạy `git HTTP-PUSH` thành `git-http-push`. In cách dùng: chỉ cờ
-# trong PLUMBING_PUSH_USAGE, đứng đầu và duy nhất sau khi bỏ chuyển hướng — helper đọc `-h` là tên remote; `--help` chỉ
-# lệnh dựng sẵn (git luôn đổi thành `git help`; `git-http-push --help` chạy thẳng/qua alias đọc nó là URL).
+# AUD-SEC-621: plumbing đẩy (`send-pack`, `http-push`, remote helper `remote-<x>` đọc `push <refspec>` từ stdin) ghi/xoá
+# ref remote mà không qua luật `git push` và không chạy hook pre-push; agent không có lý do dùng → deny mọi dạng. Tên so
+# sau casefold (`git HTTP-PUSH`). In cách dùng: chỉ cờ trong PLUMBING_PUSH_USAGE, đứng đầu và duy nhất sau khi bỏ chuyển
+# hướng: helper đọc `-h` là tên remote, và `--help` là URL khi gọi `git-http-push` trực tiếp hay qua alias.
 PLUMBING_PUSH_USAGE: Dict[str, Tuple[str, ...]] = {"send-pack": ("-h", "--help"), "http-push": ("-h",)}
 PLUMBING_PUSH_WHY = (
     REF_DESTROY_MARK + ": `git {}` (plumbing đẩy) bỏ qua luật `git push` và hook pre-push — ghi đè/xoá được nhánh của"
@@ -15766,6 +15720,7 @@ GIT_APPENDED_KEY_RE = re.compile(r"[^=]*[*?\[]|(?!http\.)[^=]*[$`]")
 # `core.hooksPath` một lần (AUD-SEC-128): `/dev/null`/rỗng = `--no-verify` (D-218), `.husky` là thư mục hook của dự án.
 GIT_HOOKS_PATH_OK = frozenset({"", "/dev/null", ".husky", ".husky/_"})
 ONESHOT_TAG = "(T-5793)"  # dấu: không che BUDGET ở strict (`_new_fence_ask`)
+LINK_TAG = "(AUD-SEC-1051)"  # như trên, cho `_link_asks`
 # Khoá `-c`/`--config-env` động — `$`/backtick/glob chưa giải, có thể là `core.hooksPath` (`_dyn_config_key`, 885, 918).
 GIT_DYN_KEY_RE = re.compile(r"[^=]*[$`*?\[]")
 # Giao thức `ext::` chạy lệnh tuỳ ý (git mặc định cấm); URL `ext::` ở bất kỳ lệnh git nào → chặn.
@@ -16360,13 +16315,10 @@ def _git_file_targets(n: List[str]) -> List[str]:
     return []
 
 
-# AUD-SEC-988 (T-3968): git đưa nội dung từ nguồn KHÁC chỉ mục/HEAD (commit, nhánh, tag, stash, cây rỗng, chỉ mục/kho
-# khác qua `GIT_INDEX_FILE`/`--git-dir`) vào cây làm việc — hay vào chỉ mục, bước đệm của `git reset <rev> -- f; git
-# checkout -- f` — ở đường phủ tệp hàng rào (tệp, thư mục cha, `.`, `:/`, glob/magic pathspec) = thay hàng rào bằng bản
-# cũ hay xoá nó (`restore` no-overlay) → như ghi hàng rào qua Bash (HOOK_BYPASS). Khôi phục từ chỉ mục/HEAD (đường lùi
-# chuẩn) và lệnh dời HEAD cả cây (`checkout <nhánh>`, `switch`, `reset [--hard] <rev>` không pathspec, `pull`, `merge`,
-# `stash pop`) cho chạy: nội dung đi theo lịch sử nhánh, PR thấy diff. Đường không đọc chắc (biến, thay lệnh,
-# `--pathspec-from-file`) với nguồn khác → BUDGET.
+# AUD-SEC-988 (T-3968): git đưa nội dung từ nguồn KHÁC chỉ mục/HEAD (commit, stash, chỉ mục/kho khác) vào cây làm việc
+# hay chỉ mục, ở đường phủ tệp hàng rào = thay hàng rào bằng bản cũ hay xoá nó → như ghi hàng rào qua Bash
+# (HOOK_BYPASS). Khôi phục từ chỉ mục/HEAD (đường lùi chuẩn) và lệnh dời HEAD cả cây (`switch`, `reset <rev>`, `pull`,
+# `stash pop`) cho chạy: PR thấy diff. Đường không đọc chắc (biến, `--pathspec-from-file`) với nguồn khác → BUDGET.
 RESTORE_SUBS = frozenset({"checkout", "restore", "reset", "read-tree", "checkout-index", "switch"})
 RESTORE_HEAD_REVS = frozenset({"HEAD", "@"})
 RESTORE_OTHER_REPO_RE = re.compile(r"--(?:git-dir|work-tree)(?:=.*)?|core\.worktree=.*", re.I | re.S)
@@ -17017,6 +16969,7 @@ def _write_asks(
     asks += [a for a in _fence_argv_asks(n, argv, root, cwd) if a not in asks]  # T-3951 A9
     asks += _fence_restore_asks(n, argv, root, cwd, env)  # AUD-SEC-988
     asks += _home_dotfile_asks(n, argv, targets, root, cwd)  # T-3951 A11
+    asks += _link_asks(n, root, cwd)
     asks += [a for a in _extract_asks(n, argv, root, cwd) if a not in asks]  # AUD-SEC-990/992
     return asks + [EVIDENCE_WHY.format(f"git {n[1]} {t}") for t, k in restored if k == "evidence"]
 
@@ -17043,6 +16996,43 @@ def _target_asks(targets: List[str], root: str, cwd: Optional[str], keyed: Set[s
         elif _existing_test(target, root):
             asks.append(f"sửa/xoá test ĐÃ CÓ qua Bash ({target}) — làm yếu test là nới cổng (LOOP-CI-001)")
     return asks
+
+
+def _link_asks(n: List[str], root: str, cwd: Optional[str]) -> List[str]:
+    """AUD-SEC-1051: `ln`/`link`/`cp -s|-l` có nguồn là vùng được canh → như ghi vào nguồn, vì ghi qua liên kết thì tên
+    đích không lộ ra. Nguồn tương đối tính từ thư mục đang đứng và từ chỗ đặt liên kết."""
+    ops = _go_link_sources(n)
+    dests = ops[1:] if n[:1] == ["link"] else _copy_targets(n[0], n[1:]) if ops else []
+    bases = ["", *(b for d in dests for b in (posixpath.dirname(d), d))]
+    srcs = list(dict.fromkeys(posixpath.join(b, s) for s in ops if s not in dests for b in bases))
+    found = {x: None for s in srcs for x in _where(s, root, cwd)}
+    asks = [a for a in _target_asks(srcs, root, cwd, set()) if policy_action(decide({"decision": "ask", "reason": a}))]
+    asks += [HOME_DOTFILE_WHY.format(x) for x in found if _home_dotfile(x) == "secret" and not _global_git_config(x)]
+    why = "liên kết tới `{}`, nơi chứa `{}` mà cùng lệnh nhắc tới; tạo liên kết ở một lệnh riêng"
+    asks = asks or [FENCE_WHY.format(why.format(x, k)) for x in found if (k := _link_holds(x, root))][:1]
+    return [f"{a} {LINK_TAG}" for a in asks]
+
+
+def _link_holds(src: str, root: str) -> str:
+    """Mục được canh nằm dưới thư mục `src` mà chữ của lệnh (cả tầng ngoài) nhắc bằng tên cuối hay bằng glob. Nguồn chỉ
+    biết lúc chạy (`$x`, thay lệnh, `{}` của find/xargs) thì coi như chứa mọi mục."""
+    late, real = bool(re.search(r"[$`]|\{\}", src)), _realpath_safe(os.path.expanduser(src)).rstrip("/")
+    said = set(re.split(r"[\s/'\"=;|&<>()]+", "\n".join(SHADOW.get())))
+    globs = [w for w in said if GLOB_RE.search(w)]
+    # Tên bên trong `.git` như `HEAD`, `main`, `config` quá thường: ghi vào đó thì lệnh đã nhắc chính chữ `.git`.
+    inner = [x for x in (*XARGS_FENCE_FILES, *FENCE_FILES) if x[:5] != ".git/" or "/hooks/" in x]
+    kept = [(os.path.realpath(root), x) for x in (*inner, ".git", ".autopilot", "secrets")]
+    own = HOME_DOTFILE_DIRS | HOME_DOTFILE_FILES - {".gitconfig"}  # `.gitconfig`: luật AUD-SEC-435
+    kept += [(os.path.realpath(os.path.expanduser("~")), x) for x in own]
+    for base, rel in kept:
+        path = f"{base}/{rel}/"
+        tail = rel.split("/") if late else path[len(real) + 1 : -1].split("/") if path.startswith(real + "/") else []
+        if not late and real + "/" == path or tail and tail[-1] in said:
+            return rel
+        shown = [p for p in tail if p[:1] == "."] if late else tail  # `for f in *.sh; do ln -s "$f" bin/`: không tính
+        if any(fnmatch.fnmatchcase(p, w) and (p[:1] != "." or w[:1] == ".") for w in globs for p in shown):
+            return rel
+    return ".git" if real.endswith("/.git") else ""
 
 
 def _go_glob_hit(x: str, match: Callable[[str], bool] = _is_go_no_go) -> bool:
@@ -17124,11 +17114,11 @@ def _prod_decided_asks(n: List[str], argv: List[str], targets: List[str], root: 
 
 
 def _go_link_sources(n: List[str]) -> List[str]:
-    """AUD-SEC-533: toán hạng của `ln`/`link`/`cp -l|--link` — liên kết cứng chung inode: ghi tên trung tính là ghi
-    GO-NO-GO mà luật tên không thấy (cả đích lẫn nguồn; `ln -s` cũng tính, chiều chặt)."""
+    """AUD-SEC-533: toán hạng của `ln`/`link`/`cp -l|-s` — liên kết cứng chung inode: ghi tên trung tính là ghi
+    GO-NO-GO mà luật tên không thấy (cả đích lẫn nguồn; liên kết mềm cũng tính, chiều chặt)."""
     if n[:1] == ["link"]:
         return _positionals(n[1:])
-    if n[:1] == ["ln"] or n[:1] == ["cp"] and _copy_opts("cp", n[1:])[2] & {"l", "link"}:
+    if n[:1] == ["ln"] or n[:1] == ["cp"] and _copy_opts("cp", n[1:])[2] & {"l", "link", "s", "symbolic-link"}:
         return _copy_opts(n[0], n[1:])[1]
     return []
 
@@ -24968,7 +24958,15 @@ PWSH_BASH_SUBS = (  # tên PowerShell có lệnh bash cùng nghĩa: thư mục �
     (re.compile(r"(?<![\w./-])(?:set-location|push-location|sl|chdir)(?![\w-])", re.I), "cd"),
     (re.compile(r"(?<![\w./-])write-(?:output|host)(?![\w-])", re.I), "echo"),
     (re.compile(r"\$(\{?)env:", re.I), r"$\1"),
-    (re.compile(r"\b(git|gh)\.exe\b", re.I), r"\1"),
+    (re.compile(r"\b(?!(?:cmd|powershell|pwsh|wsl)\.)(\w[\w-]*)\.exe(?![\w.])", re.I), r"\1"),
+)
+PWSH_LOST_WHY = (
+    "`pwsh_plain.py` vắng hay hỏng nên chỉ câu PowerShell đơn giản được qua; khôi phục tệp đó hoặc dùng tool Bash"
+)
+PWSH_LOST_OK_RE = re.compile(
+    r"(?!.*(?:\.e|\b[a-z]:|:(?=[/ ]|$)|env:(?!(?:path|temp|username)\b)))(?:git|npm|python3?|ls|gci"
+    r"|dir|cd|pwd|echo|[a-z]+-[a-z]+)(?: [\w./:=,$@-]+)*",
+    re.I,
 )
 # Phương thức chỉ đọc/đổi chuỗi; phương thức khác (`(Get-Item x).Delete()`, `….MoveTo(…)`) guard không biết làm gì.
 PWSH_PURE_RE = re.compile(
@@ -25210,11 +25208,12 @@ def _beside(name: str, func: str, *args: object) -> Optional[str]:
 
 
 def _pwsh_plain(cmd: str) -> str:
-    """Bỏ biểu thức chỉ đọc và phép gán đơn giản (`pwsh_plain.py`, ADR-0184); tệp vắng hay lỗi → nguyên văn (chặt hơn)."""
-    if (said := _beside("pwsh_plain", "plain", cmd)) is not None:
+    """Lệnh đã bỏ biểu thức chỉ đọc và phép gán đơn giản, sau NUL là lý do chặn (`pwsh_plain.py`, ADR-0184, AUD-SEC-1049).
+    Tệp vắng hay lỗi → nguyên văn, và chỉ câu đơn giản được qua."""
+    if (said := _beside("pwsh_plain", "read", cmd)) is not None:
         return said
     LOST["pwsh_lost"] = True
-    return cmd
+    return cmd if PWSH_LOST_OK_RE.fullmatch(cmd) else f"{cmd}\0{PWSH_LOST_WHY}"
 
 
 def powershell_decision(cmd: str, root: str, cwd: Optional[str]) -> Dict[str, object]:
@@ -25222,13 +25221,13 @@ def powershell_decision(cmd: str, root: str, cwd: Optional[str]) -> Dict[str, ob
     chuyển hướng), và các câu PowerShell dịch từng câu; cách chặt nhất thắng, cờ commit/push gộp."""
     due = DEADLINE.set(min(DEADLINE.get(), time.monotonic() + DECISION_SECONDS))  # một hạn giờ cho cả ba lần đọc
     try:
-        cmd = _pwsh_plain(cmd)
+        cmd, _, why = _pwsh_plain(cmd).partition("\0")
         out = bash_decision(cmd, root, cwd)
         for rewrite in (_pwsh_as_bash, _pwsh_as_lines):
             alt = rewrite(cmd) if out["decision"] != "deny" else ""
             if alt.strip() and alt != cmd:
                 out = _stricter_reading(out, bash_decision(alt, root, cwd))
-        return out
+        return _budget_result(cmd, why) if why and policy_action(decide(out)) != "deny" else out
     except ScanTimeout:
         return _budget_result(cmd, "vượt hạn giờ của một quyết định")
     finally:

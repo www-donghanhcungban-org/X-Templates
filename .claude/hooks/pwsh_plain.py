@@ -10,12 +10,20 @@ Guard coi câu mở đầu bằng `$` là lệnh chỉ biết lúc chạy nên c
   nằm trong danh sách khai sẵn: `$env:X = <hằng>` thành `export X=<hằng>`, `$env:X` (có thể kèm `-split <hằng>`) thành
   `echo $env:X`. Dạng khác, tên khác để nguyên văn cho guard đọc.
 
-Cú pháp ngoài tập con này (backtick, chú thích, `$(…)`, `@(…)`, here-string…) thì trả nguyên văn. Chỉ stdlib; `guard.py` biên
-dịch tệp này từ nguồn mỗi lần dùng, thiếu hoặc lỗi thì đọc nguyên văn (chặt hơn).
+Cú pháp ngoài tập con này (backtick, chú thích, `$(…)`, `@(…)`, here-string…) thì trả nguyên văn.
+
+`risk` chặn thêm các câu mà cách đọc như Bash không thấy là nguy hiểm (AUD-SEC-1049): xoá theo ổ đĩa, tệp và biến bí mật đi
+tới lệnh đọc hay in, công cụ hệ thống Windows, shell khác. Nó chỉ chặn thêm, không bao giờ cho qua điều guard đã chặn.
+
+Chỉ stdlib; `guard.py` gọi `read`, biên dịch tệp này từ nguồn mỗi lần dùng. Thiếu hoặc lỗi thì guard đọc nguyên văn và chỉ câu
+đơn giản được qua.
 """
 
 from __future__ import annotations
 
+import fnmatch
+import itertools
+import os
 import re
 from collections import Counter
 
@@ -301,3 +309,330 @@ def plain(cmd: str) -> str:
             break
         banned |= leaked
     return cmd
+
+
+# ---- Dấu hiệu nguy hiểm mà ba cách đọc của guard không thấy (AUD-SEC-1049, D-611) ----
+# Mọi luật dưới đây là danh sách đóng: dấu hiệu có mặt mà câu không thuộc dạng đã khai là vô hại thì chặn. Lệnh gốc của bash
+# (`git`, `curl`, `docker`) không xét ở đây vì guard đã đọc chúng như Bash.
+TYPO = str.maketrans(dict.fromkeys("‘’‚‛", "'") | dict.fromkeys("“”„", '"') | dict.fromkeys("–—―", "-"))
+LEX_RE = re.compile(
+    r"(?P<skip><#.*?(?:#>|\Z)|(?<![^\s;|&(){}])#[^\n]*|`\r?\n|[^\S\n]+)|(?P<end>&&|\|\||[;\n|&(){}<>])"
+    r"|(?P<here>@(?P<q>['\"])[^\S\n]*\n.*?(?:\n(?P=q)@|\Z))|(?P<str>'(?:[^']|'')*'?|\"(?:[^\"`]|`.)*\"?)"
+    r"|(?P<plus>(?<![\w.\\/`])\+(?=[\s'\"$(]))|(?P<text>`.|(?:(?!\$\{)[^\s;|&(){}<>'\"`])+|\$\{[^{}\s]*\}|.)",
+    re.S,
+)
+LEADS = frozenset({".", "return", "throw", "exit", "=", "in"})
+SET_RE = re.compile(r"\$\{?[\w:]+\}?[+?]*=(?!=)")  # `$x=gc .env` viết liền
+MAX_NEST = 3
+# Biến có nghĩa sẵn: nhắc tới chúng không nối câu này với câu khác.
+FIXED_VARS = frozenset("_ env true false null psitem home pwd lastexitcode psversiontable psscriptroot pshome".split())
+VAR_RE = re.compile(r"\$\{?(\w+)")
+# Alias của PowerShell và danh từ đứng một mình (`content` chạy `Get-Content`) → tên đủ.
+FULL_NAMES = dict(
+    pair.split(":")
+    for pair in """gc:get-content cat:get-content type:get-content content:get-content gci:get-childitem ls:get-childitem
+    dir:get-childitem childitem:get-childitem gi:get-item item:get-item sls:select-string cd:set-location sl:set-location
+    chdir:set-location pushd:push-location rm:remove-item ri:remove-item rd:remove-item del:remove-item erase:remove-item
+    rmdir:remove-item cp:copy-item copy:copy-item cpi:copy-item mv:move-item move:move-item mi:move-item ii:invoke-item
+    ipcsv:import-csv epcsv:export-csv fhx:format-hex gp:get-itemproperty tee:tee-object ren:rename-item""".split()
+)
+GO_THERE = frozenset({"set-location", "push-location"})
+TEXT_SEARCH = frozenset({"select-string", "findstr", "rg", "grep", "egrep", "fgrep", "ag"})
+# Lệnh chỉ dùng TÊN tệp (liệt kê, in, so) nên nêu `.env` là vô hại; cmdlet khác có dạng Động-từ-Danh-từ thì coi là đọc tệp.
+NAMES_ONLY_RE = re.compile(
+    r"write-\w+|test-\w+|convert(?:to|from)-(?:json|csv|string\w*)|out-(?:null|host|string)|format-(?:table|list|wide|custom)"
+    r"|(?:foreach|where|select|sort|measure|group|compare)-object|get-(?:item|childitem|filehash|acl|date|unique|command|help"
+    r"|location|random|process|service|member|variable|host|itemproperty)|(?:split|join|resolve|convert)-path|remove-item"
+    r"|(?:set|push|pop)-location|start-sleep"
+)
+CMDLET_RE = re.compile(r"[a-z]+-[a-z]\w*")
+READ_TOOLS = frozenset(
+    "xcopy robocopy fc comp more findstr clip expand makecab print esentutl switch cmd powershell pwsh".split()
+)
+# Công cụ hệ thống Windows → đối số chỉ xem; mọi đối số khác bị chặn.
+WINDOWS_TOOLS = {
+    **dict.fromkeys(
+        """diskpart format cipher takeown mshta wscript cscript rundll32 regsvr32 at runas esentutl bootsect bcdboot
+        syskey pcalua conhost logoff msdt installutil regasm regsvcs""".split(),
+        "",
+    ),
+    "vssadmin": r"list .*",
+    "wbadmin": r"get .*",
+    "diskshadow": "",
+    "bcdedit": r"(?:/enum.*)?",
+    "reg": r"(?:query|compare) .*",
+    "wmic": r"(?!.*\b(?:call|create|delete|set)\b).*\b(?:get|list)\b.*",
+    "schtasks": r"(?:/query.*)?",
+    "sc": r"(?:query|queryex|qc|getdisplayname)(?: .*)?",
+    "net": r"(?:start|share|use|accounts|(?:view|statistics|config|user|localgroup)(?: [^/ ]+)?)?",
+    "icacls": r"[^/]*",
+    "fsutil": r"fsinfo .*|volume diskfree .*|.* query\w*(?: .*)?",
+    "manage-bde": r"-status.*",
+    "bitsadmin": r"/(?:list|info).*",
+    "certutil": r"-(?:hashfile|dump|verify) .*",
+    "forfiles": r"(?!.*/c\b).*",
+    "wevtutil": r"(?:el|gl|gli|ep|gp|enum-\w+|get-\w+)(?: .*)?",
+    "netsh": r".*\bshow\b.*",
+}
+ASK_HELP_RE = re.compile(r"/\?|-\?|--?help|/help")
+WSL_RE = re.compile(  # hỏi trạng thái, hay một lệnh chỉ in thông tin
+    r"(?:--?(?:l|list|status|version|help|v)\b[\w -]*)?|(?:(?:-d|--distribution|-u|--user|--cd) \S+ )*(?:(?:-e|--exec|--) )?"
+    r"(?:ls|pwd|whoami|uname|date|df|du|which|hostname|wslpath|id)(?: [\w./:\\-]+)*"
+)
+CMD_ODD_RE = re.compile(
+    r"[\^%!&|<>]"
+)  # cmd bỏ `^`, thay `%X%`, và chạy nhiều lệnh: chữ guard đọc không phải chữ cmd chạy
+# Biến môi trường có tên giống bí mật; tên trong `SHOW_ENV_RE` thì in được.
+HIDDEN_ENV_RE = re.compile(
+    r"token|secret|passw|pwd|passphrase|_pass\b|_pat\b|key|cred|auth|cookie|session|private|dsn|conn|webhook|_ur[il]\b|sas\b"
+    r"|jwt|signature|cert",
+    re.I,
+)
+ENV_USE_RE = re.compile(r"\$\{?env:(\w+)", re.I)
+ENV_PATH_RE = re.compile(r"(?:-\w+:)?(?:[\w.]+\\)?env(?:ironment)?::?[\\/]?([\w*?\[\]-]+)", re.I)
+STDIN_FLAG_RE = re.compile(r"--(?:[\w-]*-)?stdin|--with-token")  # `echo $env:X | docker login --password-stdin`
+KEPT_FILE_RE = re.compile(
+    r"\.env(?:\..*)?|.*\.(?:pem|key|p12|pfx)|.*id_(?:rsa|ed25519).*|\.envrc|\.npmrc|\.pypirc|\.netrc|(?:env|id_\w*)~\d.*"
+)
+SAMPLE_FILE_RE = re.compile(r".*\.(?:example|sample|template|dist|pub)")
+KEPT_SAMPLES = (".env", ".env.local", "a.pem", "a.key", "a.p12", "a.pfx", "id_rsa", "id_ed25519", ".npmrc", ".netrc")
+FAR_PATH_RE = re.compile(r"(?:[a-z]:|//|(?:[\w.]+/)?\w+::|[a-z]\w+:(?=/|$)).*")
+NEAR_DRIVE_RE = re.compile(r"(?:env|variable|alias|function|temp):.*")
+TEMP_PATH_RE = re.compile(r"[a-z]:/(?:users/[^/]+/appdata/local/temp|windows/temp|temp|tmp)/+[^/*?.].*")
+BUILT_RE = re.compile(
+    r"\+|-(?:[ci]?join|f|b?xor|[ci]?replace)|\[char\].*|.*\.(?:replace|insert|substring|remove|tochararray)", re.I
+)
+WHY = {
+    "tool": "`{}` là công cụ hệ thống Windows, chỉ dạng xem được chạy; việc khác để người dùng tự làm ở terminal",
+    "shell": "`{}` chạy lệnh ở shell khác mà guard không đọc chắc; chạy thẳng bằng tool Bash hay PowerShell",
+    "delete": "xoá theo ổ đĩa, đường mạng hay provider (`{}`) ngoài dự án; dùng đường dẫn tương đối trong dự án",
+    "env": "đưa biến môi trường giống bí mật (`{}`) ra đầu ra; kiểm có hay không thì dùng `Test-Path env:TÊN`, cần giá"
+    " trị thì để chương trình tự đọc biến đó",
+    "file": "đường dẫn khớp tệp bí mật (`{}`) đi tới lệnh đọc hay chạy tệp; cần tệp khác thì viết nguyên văn tên tệp đó,"
+    " chỉ xem có hay không thì dùng `Test-Path`",
+    "built": "tên tệp ghép lúc chạy (`{}`) đi tới lệnh đọc tệp; viết đường dẫn nguyên văn",
+}
+
+
+class Word:
+    """Một từ sau khi bỏ nháy và backtick. `shown`: chữ mà PowerShell còn thay biến (nháy đơn thì không)."""
+
+    def __init__(self, text: str, shown: str, quoted: bool) -> None:
+        self.text, self.shown, self.quoted = text, shown, quoted
+
+
+class Call:
+    """Một câu, khâu ống, hay phần trong ngoặc: từ của nó và số của câu ngoài cùng chứa nó."""
+
+    def __init__(self, scope: int, called: bool = False) -> None:
+        self.scope, self.called = scope, called  # `called`: đứng sau `&` hoặc `.`, nên từ đầu có nháy vẫn là tên lệnh
+        self.words: list[Word] = []
+        self.name = ""  # rỗng: biểu thức, không gọi lệnh nào
+
+    def settle(self) -> None:
+        """Bỏ các từ đứng trước tên lệnh rồi đọc tên lệnh."""
+        words, k = self.words, 0
+        if words and not words[0].quoted and (glued := SET_RE.match(words[0].text)):
+            words[0].text = words[0].shown = words[0].text[glued.end() :]
+        while k < len(words) and not words[k].quoted and (words[k].text.lower() in LEADS or self._target(k)):
+            self.called = words[k].text == "."
+            k += 1
+        self.words = words = words[k:]
+        if words and (self.called or not words[0].quoted):
+            base = re.split(r"[\\/]", words[0].text.lower())[-1]
+            short = re.sub(r"\.(?:exe|com|cmd|bat)$", "", base)
+            self.name = FULL_NAMES.get(short, short) if base[:1].isalpha() else ""
+
+    def _target(self, k: int) -> bool:
+        """`$x` đứng trước `=` hay `in`: phép gán, `foreach ($x in …)`."""
+        after = [w.text.lower() for w in self.words[k + 1 : k + 2]]
+        return not self.words[k].text or self.words[k].text[:1] == "$" and after in (["="], ["in"], ["+="])
+
+    def args(self) -> list[str]:
+        return [w.text for w in self.words[1:]]
+
+
+def _unquote(kind: str, text: str) -> tuple[str, str]:
+    """(chữ thật, chữ còn được thay biến) của một mẩu."""
+    if kind == "here":
+        return text[2:-2], text[2:-2] if text[1] == '"' else ""
+    if kind != "str":
+        return (text.removeprefix("`"),) * 2
+    body = text[1:-1] if len(text) > 1 and text[-1] == text[0] else text[1:]
+    return (body.replace("''", "'"), "") if text[0] == "'" else (re.sub(r"`(.)", r"\1", body, flags=re.S),) * 2
+
+
+def _join(call: Call, piece: Word, fresh: bool) -> None:
+    """Nối mẩu vào từ đang đọc, hay mở từ mới. `'.e' + 'nv'` là một từ."""
+    words = call.words
+    if len(words) > 1 and piece.quoted and words[-1].text == "+" and words[-2].quoted:
+        words.pop()
+        fresh = False
+    if fresh or not words:
+        words.append(piece)
+    else:
+        words[-1].text += piece.text
+        words[-1].shown += piece.shown
+
+
+def calls(text: str) -> list[Call]:
+    """Mọi câu ở mọi độ sâu, theo thứ tự xuất hiện. Sau `)` đọc tiếp câu ngoài."""
+    out, outer, scope, fresh = [Call(0)], list[Call](), 0, True
+    here = out[0]
+    for m in LEX_RE.finditer(text):
+        kind = str(m.lastgroup)
+        if kind == "end":
+            scope += m[0] in (";", "\n", "&&", "||") and not outer
+            if m[0] in "({":
+                outer.append(here)
+            here = outer.pop() if m[0] in ")}" and outer else Call(scope, m[0] == "&")
+            out.append(here)
+        elif kind != "skip":
+            _join(here, Word(*_unquote(kind, m[0]), quoted=kind in ("here", "str")), fresh or kind == "plus")
+        fresh = kind in ("skip", "end", "plus")
+    found = list({id(call): call for call in out if call.words}.values())
+    for call in found:
+        call.settle()
+    return found
+
+
+def _flat(path: str) -> str:
+    """Đường dẫn chữ thường, `\\` thành `/`; `/c/x` của Git Bash thành `c:/x`; bỏ cờ `-Path:` và provider `FileSystem::`."""
+    path = re.sub(r"^-\w+:(?=.)", "", path.strip().lower().replace("\\", "/"))
+    path = re.sub(r"^(?:[\w.]+/)?filesystem::", "", path)
+    return re.sub(r"^/([a-z])(?=/|$)", r"\1:", path)
+
+
+def _far(path: str, enter: bool) -> bool:
+    """Đường có ổ đĩa, UNC hay provider mà không nằm dưới dự án, thư mục tạm. `enter`: chỉ chuyển tới, nên gốc dự án được."""
+    flat = _flat(path).rstrip("/") + "/"
+    if not FAR_PATH_RE.fullmatch(flat) or NEAR_DRIVE_RE.fullmatch(flat):
+        return False
+    home = _flat(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()).rstrip("/") + "/"
+    inside = flat.startswith(home) and (enter or flat != home) or TEMP_PATH_RE.fullmatch(flat)
+    return ".." in flat.split("/") or not inside
+
+
+def _kept(word: str) -> bool:
+    """Từ là đường dẫn tới tệp bí mật, hay glob khớp một tệp như thế (`.e*`); `*` trần thì không."""
+    name = re.split(r"[/=]", _flat(word).removesuffix("::$data"))[-1].rstrip(". ")
+    if not set(name) & set("*?["):
+        return bool(KEPT_FILE_RE.fullmatch(name)) and not SAMPLE_FILE_RE.fullmatch(name)
+    return name not in ("*", "*.*") and any(fnmatch.fnmatchcase(sample, name) for sample in KEPT_SAMPLES)
+
+
+def _without_pattern(args: list[str]) -> list[str]:
+    """Đối số của lệnh tìm, bỏ mẫu tìm: giá trị của `-Pattern`, không có thì từ vị trí đầu. `'a', 'b'` là một danh sách."""
+    given = [k + (":" not in a) for k, a in enumerate(args) if a.lower().startswith("-patt")]
+    first = [k for k, a in enumerate(args) if a[:1] not in ("-", "/") and args[max(k - 1, 0)][:2].lower() != "-p"]
+    start = (given or first or [len(args)])[0]
+    end = start + 1
+    while args[end - 1 : end] and args[end - 1].endswith(","):
+        end += 1
+    return args[:start] + args[end:]
+
+
+def _paths(call: Call) -> list[str]:
+    """Đối số có thể là đường dẫn: bỏ mẫu tìm, tệp của `--env-file` (chương trình tự nạp) và giá trị của `Test-Path`."""
+    if call.name.startswith("test-"):
+        return []
+    args = _without_pattern(call.args()) if call.name in TEXT_SEARCH else call.args()
+    if call.name in ("cmd", "powershell", "pwsh"):
+        args = " ".join(args).split()
+    args = [part for arg in args for part in arg.split(",")]
+    named = [("" if k == 0 else args[k - 1].lower(), a) for k, a in enumerate(args)]
+    return [a for flag, a in named if flag not in ("--env-file", "-exclude") and not a.startswith("--env-file=")]
+
+
+def _reads(call: Call) -> bool:
+    cmdlet = CMDLET_RE.fullmatch(call.name) and not NAMES_ONLY_RE.fullmatch(call.name)
+    return bool(cmdlet) or call.name in READ_TOOLS
+
+
+def _native(call: Call) -> bool:
+    """Chương trình thường: guard đọc lời gọi như Bash. Shell con thì không, vì nó in lại chữ nhận được."""
+    return call.name not in ("", "echo", "cmd", "powershell", "pwsh") and not CMDLET_RE.fullmatch(call.name)
+
+
+def _tool_why(call: Call) -> str:
+    """Công cụ hệ thống Windows và shell khác: chỉ dạng xem đã khai được chạy."""
+    args = " ".join(call.args()).strip().lower()
+    if ASK_HELP_RE.fullmatch(args):
+        return ""
+    if call.name == "setx":
+        shown = [a for a in call.args() if a[:1] != "/"][:1]
+        return "" if shown and SET_ENV_RE.fullmatch("env:" + shown[0].lower()) else WHY["tool"].format("setx")
+    if call.name in WINDOWS_TOOLS:
+        return "" if re.fullmatch(WINDOWS_TOOLS[call.name], args, re.S) else WHY["tool"].format(call.name)
+    odd = call.name == "wsl" and not WSL_RE.fullmatch(args) or call.name == "cmd" and CMD_ODD_RE.search(args)
+    return WHY["shell"].format(call.name) if odd else ""
+
+
+def _env_why(call: Call, after: list[Call]) -> str:
+    """Biến giống bí mật ở câu in, biểu thức hay cmdlet. Đưa cho lệnh gốc thì guard đã xét như Bash."""
+    if call.name in ("remove-item", "test-path"):
+        return ""
+    names = [m[1] for w in call.words if (m := ENV_PATH_RE.fullmatch(w.text))]
+    fed = [c for c in after if any(map(STDIN_FLAG_RE.fullmatch, c.args()))]
+    used = [n for w in call.words for n in ENV_USE_RE.findall(w.shown)]
+    names += [] if _native([call, *fed][-1]) else used
+    hidden = (n for n in names if HIDDEN_ENV_RE.search(n) and not SHOW_ENV_RE.fullmatch("env:" + n.lower()))
+    return next((WHY["env"].format(n) for n in hidden), "")
+
+
+def _delete_why(found: list[Call]) -> str:
+    """Có lệnh xoá trong lệnh: đích của nó, và mọi thư mục mà lệnh chuyển tới, không được ở ngoài dự án."""
+    if not any(call.name == "remove-item" for call in found):
+        return ""
+    near = [call for call in found if call.name in GO_THERE | {"remove-item"}]
+    spots = ((a, call.name in GO_THERE) for call in near for arg in call.args() for a in arg.split(","))
+    return next((WHY["delete"].format(a) for a, enter in spots if _far(a, enter)), "")
+
+
+def _file_why(scope: list[Call]) -> str:
+    """Trong một câu ngoài cùng: tên tệp bí mật hay tên ghép lúc chạy đi tới lệnh đọc tệp."""
+    last = max((k for k, call in enumerate(scope) if _reads(call)), default=-1)
+    if last < 0:
+        return ""
+    spots = [w.text for call in scope if not call.name for w in call.words] + [p for c in scope for p in _paths(c)]
+    if kept := next(filter(_kept, spots), ""):
+        return WHY["file"].format(kept)
+    if scope[last].name in TEXT_SEARCH or not _open_input(scope[last]):
+        return ""
+    built = (w.text for call in scope[:last] for w in call.words if BUILT_RE.fullmatch(w.text))
+    return next((WHY["built"].format(x) for x in built), "")
+
+
+def _open_input(call: Call) -> bool:
+    """Lệnh đọc không nêu tệp nguyên văn: tên tệp tới từ ống hay biến."""
+    return all(a[:1] in ("-", "$") for a in call.args())
+
+
+def _nested(call: Call, depth: int) -> str:
+    """Thân của `powershell -c …` được xét như lệnh ngoài."""
+    args = call.args()
+    at = next((k for k, a in enumerate(args) if a[:2].lower() == "-c"), -1)
+    return risk(" ".join(args[at + 1 :]), depth + 1) if call.name in ("powershell", "pwsh") and at >= 0 else ""
+
+
+def risk(cmd: str, depth: int = 0) -> str:
+    """Lý do chặn kèm cách viết lại, hoặc rỗng."""
+    if depth > MAX_NEST:
+        return WHY["shell"].format("powershell")
+    found = calls(cmd.translate(TYPO))
+    for k, call in enumerate(found):
+        head = call.words[0] if call.words else Word("", "", True)
+        if (call.called or not head.quoted) and _kept(head.text):  # `. .env`
+            return WHY["file"].format(head.text)
+        if why := _tool_why(call) or _env_why(call, found[k + 1 : k + 2]) or _nested(call, depth):
+            return why
+    # Có biến thường thì tên tệp có thể đi từ câu này sang câu khác: xét cả lệnh như một câu.
+    loose = any(m[1].lower() not in FIXED_VARS for call in found for w in call.words for m in VAR_RE.finditer(w.shown))
+    scopes = [found] if loose else [list(part) for _, part in itertools.groupby(found, lambda call: call.scope)]
+    return _delete_why(found) or next(filter(None, map(_file_why, scopes)), "")
+
+
+def read(cmd: str) -> str:
+    """Điều guard cần biết về một lệnh PowerShell: chữ đã rút gọn, và sau dấu NUL là lý do chặn nếu có."""
+    why = risk(cmd)
+    return plain(cmd) + ("\0" + why if why else "")

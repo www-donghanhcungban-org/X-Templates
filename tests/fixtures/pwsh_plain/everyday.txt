@@ -1,0 +1,268 @@
+Get-ChildItem
+Get-ChildItem -Force
+Get-ChildItem -Recurse -Filter *.ts src
+gci -r *.py | sls TODO
+Get-ChildItem -Recurse -Include *.cs,*.csproj | Select-String "Version"
+gci src -r | ? { $_.Length -gt 1000 } | select Name, Length
+Get-ChildItem -Recurse | Measure-Object -Property Length -Sum
+ls .env
+ls -la
+dir
+dir src\components
+Test-Path .env
+Test-Path env:GITHUB_TOKEN
+Test-Path C:\Windows
+Test-Path .env; Get-Content README.md
+if (Test-Path .env) { npm start }
+if (Test-Path .env) { Get-Content README.md }
+Get-Content README.md
+gc package.json | ConvertFrom-Json | select version
+Get-Content package.json -Raw | ConvertFrom-Json
+gc .env.example
+Get-Content .\src\index.ts -TotalCount 50
+Get-Content C:\proj\README.md
+gc app.log -Tail 100 -Wait
+gc a.txt | % { $_ -replace 'a','b' }
+gc a.txt | ? { $_ -match 'x' }
+cat README.md | Select-Object -First 20
+type package.json
+Select-String -Path src\*.ts -Pattern 'process\.env'
+Select-String '\.env' src\index.ts
+sls 'process.env' src\index.ts
+gci src -r *.ts | sls 'process\.env\.NODE_ENV'
+rg "\.env" src
+rg --files | rg test
+grep -rn foo src
+git status
+git diff
+git log --oneline -10
+git add -A
+git add .env.example
+git add src/index.ts; git status
+git check-ignore .env
+git ls-files | sls test
+git diff --stat | Out-Host
+git branch --show-current
+git show HEAD:README.md | sls x
+npm test
+npm run build
+npm ci; npm test
+npx tsc --noEmit
+npx playwright test --headed
+pnpm install
+yarn build
+npm.cmd test
+node index.js
+node --env-file=.env index.js
+node --version
+docker compose --env-file .env up -d
+docker compose ps
+docker ps -a
+docker build -t app .
+docker build -f Dockerfile.dev . | Out-Host
+python -m pytest -q
+python script.py --input data.csv
+python.exe -m pip list
+.\.venv\Scripts\python.exe -m pytest
+.\.venv\Scripts\Activate.ps1
+. .\.venv\Scripts\Activate.ps1
+py -3 -m venv .venv
+uv run pytest
+uv run --env-file .env app.py
+dotnet build
+dotnet test --logger "console;verbosity=detailed"
+dotnet ef migrations list
+cargo test
+go test ./...
+mvn -q test
+msbuild app.sln /t:Build
+Get-Process node
+Get-Process | sort CPU -Descending | select -First 10
+Get-Service
+Get-Location
+pwd
+cd src
+cd ..; ls
+Set-Location C:\proj
+cd C:\proj; npm test
+whoami
+hostname
+ipconfig
+tasklist
+tasklist /fi "imagename eq node.exe"
+netstat -ano | findstr :3000
+netstat -ano | sls 3000
+where.exe node
+where.exe git
+Get-Command node
+(Get-Command node).Source
+Get-Date
+Get-Date -Format yyyy-MM-dd
+$PSVersionTable
+$PSVersionTable.PSVersion
+$env:PATH
+$env:PATH -split ';'
+echo $env:NODE_ENV
+Write-Host "$env:USERNAME at $env:COMPUTERNAME"
+Write-Host "done"
+Write-Host "copy .env.example to .env"
+Write-Output 'a' 'b'
+echo hello
+echo "$env:PATH"
+$env:NODE_ENV = 'test'; npm test
+$env:PYTHONIOENCODING = 'utf-8'; python -m pytest -q
+Remove-Item dist -Recurse -Force
+Remove-Item -Recurse -Force node_modules
+Remove-Item .\build\*.log
+rm dist -r -fo
+rmdir dist
+del a.txt
+Remove-Item Env:FOO
+Remove-Item Env:GITHUB_TOKEN
+Remove-Item C:\proj\dist -Recurse
+cd C:\proj; Remove-Item dist -Recurse
+Get-FileHash dist\app.zip
+Get-FileHash .env
+Resolve-Path .
+Split-Path -Parent C:\a\b
+Join-Path src index.ts
+Compare-Object (gc a.txt) (gc b.txt)
+gc a.txt, b.txt
+gc a.txt | Out-String
+gc a.txt | Measure-Object -Line
+1..5 | % { $_ * 2 }
+"a" + "b"
+'{0:N2}' -f 1.5
+Start-Sleep 5; npm test
+curl.exe -s http://localhost:3000/health
+curl.exe -I https://example.com
+curl.exe -o out.json https://example.com/a.json
+curl.exe -H "Accept: application/json" http://localhost/api
+tar.exe -xf a.tar.gz
+ping localhost
+nslookup example.com
+wsl --list --verbose
+wsl -l -v
+wsl --status
+wsl ls /home
+schtasks /query
+net start
+reg query HKLM\Software\Node.js
+certutil -hashfile a.zip SHA256
+systeminfo
+cmd /c dir
+cmd /c ver
+code .
+code .env
+notepad .env
+az account show
+kubectl get pods
+gh pr list
+gh pr view 5
+gh run list --limit 5
+terraform plan
+echo $env:CR_PAT | docker login ghcr.io -u me --password-stdin
+gci env:PATH
+gci env:
+Get-ChildItem Env: | Sort-Object Name
+git log --format='%h %s' | select -First 5
+foreach ($f in gci src) { $f.Name }
+gci -r -Exclude .env | sls foo
+gci *.md | % { gc $_ }
+gci src -r *.ts | % { (gc $_).Count }
+Get-ChildItem | Where-Object { $_.Name -like '*.ts' }
+Get-Acl a.txt
+ls | select Name; gc README.md
+Get-Content README.md -Encoding utf8
+Get-Content -Path 'src\a b.ts'
+git commit -m "fix: read .env"
+npm run lint -- --fix
+Write-Host "a + b"
+Get-Help Get-Content
+Test-Path ~\.ssh\id_rsa
+npm view react version
+cat .\tests\fixtures\key.txt
+gc src\keys\public.pub
+Test-NetConnection localhost -Port 3000
+$files = gci src -r *.ts; $files | % { $_.Name }
+$v = gc VERSION; Write-Host $v
+$t = Test-Path .env; if ($t) { gc README.md }
+npm test 2>&1 | Select-Object -Last 30
+npm test 2>&1 | Out-String
+npm run build > build.log
+npm run build *> build.log
+npm test | tee test.log
+npm test; if ($LASTEXITCODE -ne 0) { exit 1 }
+gci -r -Directory | ? { $_.Name -eq 'node_modules' } | select FullName
+gci . | sort LastWriteTime -Descending | select -First 5
+gc a.log | sls -Pattern "error" -Context 2,2
+sls -Pattern "\.env" -Path .\src\*.ts
+sls "\.env" .\src\*.ts, .\lib\*.ts
+sls -Path .gitignore -Pattern '^\.env'
+gc .gitignore | sls '\.env'
+gc .gitignore
+findstr /s /i "TODO" *.ts
+findstr /n ".env" .gitignore
+gci env:NODE*
+node -e "console.log(process.version)"
+node -e "console.log(process.env.NODE_ENV)"
+python -c "import sys; print(sys.version)"
+curl.exe -s -X POST -H "Content-Type: application/json" -d '{"a":1}' http://localhost:3000/api
+curl.exe -H "Authorization: Bearer x" http://localhost
+Get-ChildItem C:\Users -Directory
+gc "C:\Program Files\nodejs\package.json"
+cd "C:\proj"; git status
+git -C C:\proj status
+Remove-Item .\dist\ -Recurse -ErrorAction SilentlyContinue
+Remove-Item dist, build -Recurse -Force
+Remove-Item -Path "src\old file.ts"
+Remove-Item C:\Users\me\AppData\Local\Temp\x -Recurse
+Get-NetTCPConnection -LocalPort 3000
+Get-Content package.json | ConvertFrom-Json | % { $_.scripts }
+Get-ChildItem -Recurse -File | Group-Object Extension | sort Count -Descending
+[math]::Round(1.5)
+[datetime]::Now
+"{0} files" -f (gci).Count
+'a','b' -join ','
+Write-Host ("a" + "b")
+cargo build --release; .\target\release\app.exe --help
+.\gradlew.bat test
+.\build.ps1
+.\scripts\run.ps1 -Config dev
+npx eslint . --ext .ts
+npx prettier --check .
+prisma migrate dev
+npx dotenv -e .env -- npm test
+docker run --env-file .env app
+docker exec -it db psql -U app
+ssh-keygen -l -f key.pub
+openssl x509 -in cert.pem -text
+az login
+aws s3 ls
+git config --get user.name
+git log -S ".env" --oneline
+git grep -n ".env"
+git add .env.sample
+code -d a.txt b.txt
+gc src/a.ts | select -Skip 10 -First 20
+(gc a.txt)[0..10]
+Get-Item package.json | select Length
+netsh interface show interface
+net use
+tar -xzf a.tgz
+where.exe /r . foo
+tree /f src
+fc a.txt b.txt
+more README.md
+choco list
+winget list
+scoop list
+Get-ExecutionPolicy
+Get-Module
+Get-EventLog -List
+Get-Content -Tail 20 .\logs\app.log | sls -NotMatch debug
+rg "API_KEY" src
+sls API_KEY -Path src\*.ts
+Write-Host "set API_KEY first"
+vercel env ls
+npm config get registry
