@@ -303,6 +303,15 @@ def summarize(
     }
 
 
+def _runner() -> list[str]:
+    """Lệnh chạy `main` ở tiến trình con; mô-đun nằm trong `xt.pyz` thì không có tệp để chạy thẳng (ADR-0193)."""
+    here = Path(__file__).resolve()
+    if here.is_file():
+        return [sys.executable, str(here)]
+    code = "import sys; sys.path.insert(0, sys.argv[1]); import xt_mutate; sys.exit(xt_mutate.main(sys.argv[2:]))"
+    return [sys.executable, "-c", code, str(here.parent)]
+
+
 def measure(
     target: Path, funcs: Sequence[str], tests: Sequence[str], root: Path, timeout: float, jobs: int
 ) -> dict[str, Any]:
@@ -313,7 +322,7 @@ def measure(
     if not counter.sites:
         raise MutationInputError(f"không có chỗ đột biến trong {', '.join(funcs)} của {target}")
     spec = {"target": str(target.resolve()), "funcs": list(funcs), "tests": list(tests), "root": str(root)}
-    head = [sys.executable, str(Path(__file__).resolve())]
+    head = _runner()
 
     def run(index: int) -> str:
         return _outcome([*head, json.dumps({**spec, "index": index})], root, timeout)
@@ -413,7 +422,7 @@ def examine(picks: Sequence[Pick], root: Path, timeout: float, jobs: int, deadli
             return None
         spec = {"target": str(pick.path), "funcs": [EVERYWHERE], "index": index, "tests": list(pick.tests)}
         spec |= {"root": str(root), "swaps": pick.swaps}
-        head = [sys.executable, str(Path(__file__).resolve())]
+        head = _runner()
         outcome = _outcome([*head, json.dumps(spec)], root, min(timeout, left))
         return None if outcome == "timeout" and left < timeout else outcome
 

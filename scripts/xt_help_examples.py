@@ -130,6 +130,7 @@ EXAMPLES: dict[str, str] = {
 INSTALL_EXAMPLES = (  # `install.py --help`
     "../so-ghi-chu --new --pack web-api-ts --idea 'Sổ ghi chú cho nhóm'",
     "../shop --with-github --plan",
+    "../shop --layout artifact",
     "../shop --with-github --no-git-hooks --write-plan ke-hoach.json",
     "../shop --apply-plan ke-hoach.json",
     "../shop --recover",

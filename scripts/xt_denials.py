@@ -51,7 +51,8 @@ def program_of(tool: str, tool_input: object) -> str:
     if tool not in ("Bash", "PowerShell") or not isinstance(command, str):
         return ""
     here = Path(__file__).resolve()
-    # tệp này nằm ở `scripts/` của khung hoặc `.xtemplates/scripts/` của dự án
+    # tệp này nằm ở `scripts/` của khung hoặc `.xtemplates/scripts/` của dự án, hoặc trong `xt.pyz` ở đó (ADR-0193)
+    here = here.parent if here.parent.is_file() else here
     hooks = [here.parents[up] / ".claude" / "hooks" / "guard_log.py" for up in (1, 2)]
     space: Doc = {"__name__": "guard_log"}
     try:

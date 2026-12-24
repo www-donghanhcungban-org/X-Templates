@@ -64,6 +64,7 @@ OPTIONS: dict[str, type | tuple[type, ...]] = {
     "label": (str, type(None)),
     "preset": (str, type(None)),
     "pack": (str, type(None)),
+    "layout": (str, type(None)),
     "harness": list,
 }
 UNFINISHED = (
@@ -187,6 +188,7 @@ def _run_installer(installer: Any, shadow: Path, options: dict[str, Any], pack: 
     """Chạy bộ cài trên bản chép và trả lại lời nó nói: tệp phải gộp, tệp giữ nguyên, bước làm tay."""
     said = io.StringIO()
     installer.CODEX_MODELS = options["codex_models"]
+    installer.LAYOUT = options["layout"]
     ceiling = os.environ.get("GIT_CEILING_DIRECTORIES")
     os.environ["GIT_CEILING_DIRECTORIES"] = str(shadow.parent)  # thư mục tạm có thể nằm trong một repo khác
     try:
@@ -352,6 +354,7 @@ def derived(installer: ModuleType, target: Path, options: dict[str, Any]) -> Ite
         or installer.pack_resume_error(target, pack)
         or installer.harness_hosts_error(options["harness"])
         or (None if options["preset"] in (None, *installer.INSTALL_PRESETS) else f"preset lạ: {options['preset']}")
+        or (None if options["layout"] in (None, "tree", "artifact") else f"layout lạ: {options['layout']}")
     )
     if problem:
         raise Stop("UNSUPPORTED", problem)
@@ -948,7 +951,7 @@ def flags_error(args: argparse.Namespace) -> str | None:
     allowed = {"target", *modes[:1]}
     if modes[0] == "write_plan":
         allowed |= {"force_harness", "no_harness", "label", "with_github", "preset", "harness", "pack"}
-        allowed |= {"codex_models", "no_git_hooks", "stage_init"}
+        allowed |= {"codex_models", "no_git_hooks", "stage_init", "layout"}
     extra = [name for name, value in vars(args).items() if name not in allowed and value not in (None, False, "")]
     shown = ", ".join(f"--{name.replace('_', '-')}" for name in extra)
     return f"--{modes[0].replace('_', '-')} không đi cùng {shown}" if extra else None
@@ -972,6 +975,7 @@ def write_plan(installer: ModuleType, target: Path, args: argparse.Namespace, ho
         "label": args.label,
         "preset": args.preset,
         "pack": args.pack,
+        "layout": args.layout,
         "harness": hosts,
     }
     with derived(installer, target, options) as (plan, _, said):
