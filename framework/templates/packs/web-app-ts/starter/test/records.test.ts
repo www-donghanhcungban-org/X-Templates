@@ -73,13 +73,17 @@ describe("thêm, sửa, xoá", () => {
     expect(await removeRecord(t.admin, owner, customers, "x")).toEqual({ status: "conflict" });
   });
 
-  it("mỗi lần ghi để lại một dòng nhật ký, chỉ có tên trường", async () => {
+  it("nhật ký ghi đúng trường đã đổi, không ghi giá trị; lưu mà không đổi gì thì không ghi", async () => {
     await add();
     const { id, version } = await only();
-    await saveRecord(t.admin, owner, customers, GOOD, { id, version });
+    const edited = { ...GOOD, debt: "7", email: "hoa@example.com" };
+    await saveRecord(t.admin, owner, customers, edited, { id, version });
+    await saveRecord(t.admin, owner, customers, edited, { id, version: version + 1 });
+    expect((await only()).version).toBe(version + 1);
     await removeRecord(t.admin, owner, customers, id);
     const rows = await t.admin.selectFrom("audit_log").selectAll().where("org_id", "=", owner.orgId).orderBy("id").execute();
     expect(rows.map((row) => row.action)).toEqual(["create", "update", "remove"]);
+    expect(rows.map((row) => row.changed)).toEqual([["full_name", "phone", "status", "debt"], ["email", "debt"], []]);
     expect(rows.every((row) => row.actor_id === owner.userId && row.record_id === id)).toBe(true);
     expect(JSON.stringify(rows)).not.toContain("Nguyễn");
   });

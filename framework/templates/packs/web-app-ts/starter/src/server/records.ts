@@ -33,6 +33,12 @@ const audit = (tx: Tx, actor: Actor, resource: Resource, action: string, id: str
     .values({ actor_id: actor.userId, resource: resource.name, record_id: id, action, changed: JSON.stringify(changed) })
     .execute();
 
+/** Ngày đọc ra dạng chữ: đổi sang `Date` của JavaScript có thể lệch một ngày theo múi giờ. */
+const columns = (resource: Resource) =>
+  Object.entries(resource.fields).map(([name, field]) =>
+    field.kind === "date" ? sql<string>`${sql.ref(name)}::text`.as(name) : name,
+  );
+
 export async function listRecords(
   db: Db,
   actor: Actor,
@@ -51,12 +57,8 @@ export async function listRecords(
     const total = Number(counted.total);
     const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
     const page = Math.min(Math.max(1, Math.trunc(query.page ?? 1) || 1), pages);
-    const fields = Object.entries(resource.fields).map(([name, field]) =>
-      // Ngày đọc ra dạng chữ: đổi sang `Date` của JavaScript có thể lệch một ngày theo múi giờ.
-      field.kind === "date" ? sql<string>`${sql.ref(name)}::text`.as(name) : name,
-    );
     const rows = (await base
-      .select(["id", "version", ...fields])
+      .select(["id", "version", ...columns(resource)])
       .orderBy("created_at", "desc")
       .orderBy("id")
       .limit(PAGE_SIZE)
@@ -84,17 +86,29 @@ export async function saveRecord(
   if (!parsed.ok) return { status: "invalid", errors: parsed.errors };
   if (target && !(isUuid(target.id) && isVersion(target.version))) return { status: "conflict" };
   return withOrg(db, actor.orgId, async (tx) => {
-    const row = target
-      ? await tx
-          .updateTable(resource.name)
-          .set({ ...parsed.values, version: target.version + 1, updated_at: sql`now()` })
-          .where("id", "=", target.id)
-          .where("version", "=", target.version)
-          .returning("id")
-          .executeTakeFirst()
-      : await tx.insertInto(resource.name).values(parsed.values).returning("id").executeTakeFirst();
-    if (!row) return { status: "conflict" };
-    await audit(tx, actor, resource, target ? "update" : "create", String(row.id), Object.keys(parsed.values));
+    if (!target) {
+      const row = await tx.insertInto(resource.name).values(parsed.values).returning("id").executeTakeFirstOrThrow();
+      const filled = Object.keys(parsed.values).filter((name) => parsed.values[name] !== null);
+      await audit(tx, actor, resource, "create", String(row.id), filled);
+      return { status: "ok" };
+    }
+    const before = await tx
+      .selectFrom(resource.name)
+      .select(columns(resource))
+      .where("id", "=", target.id)
+      .where("version", "=", target.version)
+      .forUpdate()
+      .executeTakeFirst();
+    if (!before) return { status: "conflict" };
+    const old = fromRow(resource, before);
+    const changed = Object.keys(parsed.values).filter((name) => parsed.values[name] !== old[name]);
+    if (changed.length === 0) return { status: "ok" };
+    await tx
+      .updateTable(resource.name)
+      .set({ ...parsed.values, version: target.version + 1, updated_at: sql`now()` })
+      .where("id", "=", target.id)
+      .execute();
+    await audit(tx, actor, resource, "update", target.id, changed);
     return { status: "ok" };
   });
 }

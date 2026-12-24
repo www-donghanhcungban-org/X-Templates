@@ -69,6 +69,21 @@ describe("tài nguyên mới", () => {
     expect(records[0]?.values).toEqual({ place: "Q1", day: "2027-01-01", kind: null });
   });
 
+  it("tên trùng từ khoá SQL vẫn dùng được", async () => {
+    const order = defineResource({
+      name: "order",
+      label: "Đơn",
+      singular: "đơn",
+      fields: { from: text("Từ"), end: date("Hạn", { optional: true }), limit: choice("Mức", { low: "Thấp" }) },
+      search: ["from"],
+      access: { read: ["owner"], write: ["owner"], remove: ["owner"] },
+    });
+    await t.runner.exec(createTable(order));
+    const owner = await newActor(t.admin);
+    expect(await saveRecord(t.admin, owner, order, { from: "Huế", end: "2027-02-03", limit: "low" })).toEqual({ status: "ok" });
+    expect((await listRecords(t.admin, owner, order, { search: "huế" })).total).toBe(1);
+  });
+
   it("từ chối tên có thể phá câu SQL và trường tìm kiếm sai", () => {
     const base = {
       label: "A",
@@ -92,6 +107,16 @@ describe("migration", () => {
       await cp(MIGRATIONS, folder, { recursive: true });
       await writeFile(path.join(folder, "0001_base.sql"), "SELECT 1;");
       await expect(migrate(t.runner, folder)).rejects.toThrow(/đã áp rồi mà bị sửa/);
+    } finally {
+      await rm(folder, { recursive: true });
+    }
+  });
+
+  it("tệp sai mẫu tên thì báo lỗi, không bỏ qua", async () => {
+    const folder = await mkdtemp(path.join(os.tmpdir(), "migrations-"));
+    try {
+      await writeFile(path.join(folder, "0920_Orders.sql"), "SELECT 1;");
+      await expect(migrate(t.runner, folder)).rejects.toThrow(/0920_Orders/);
     } finally {
       await rm(folder, { recursive: true });
     }
@@ -138,5 +163,48 @@ describe("tài khoản của ứng dụng", () => {
     } finally {
       await t.runner.exec(`DROP ROLE ${name}`);
     }
+  });
+
+  /** Chạy `assertSafeAccount` bằng một tài khoản mới đã được cấp thêm quyền. */
+  async function checkAs(grants: (name: string) => string, undo = ""): Promise<void> {
+    const name = `web_${Math.random().toString(36).slice(2, 10)}`;
+    await t.runner.exec(`CREATE ROLE ${name} LOGIN; GRANT app_auth TO ${name}; ${grants(name)}`);
+    try {
+      await t.admin.connection().execute(async (db) => {
+        await sql`SET ROLE ${sql.id(name)}`.execute(db);
+        try {
+          await assertSafeAccount(db);
+        } finally {
+          await sql`RESET ROLE`.execute(db);
+        }
+      });
+    } finally {
+      await t.runner.exec(`${undo} DROP ROLE ${name}`);
+    }
+  }
+
+  it("từ chối tài khoản mượn được quyền cao hơn qua vai trò khác", async () => {
+    const admin = (await sql<{ name: string }>`SELECT current_user AS name`.execute(t.admin)).rows[0]?.name ?? "";
+    const hidden = `bypass_${Date.now()}`;
+    await t.runner.exec(`CREATE ROLE ${hidden} BYPASSRLS`);
+    const cases = [
+      (name: string) => `GRANT app_rw TO ${name};`,
+      (name: string) => `GRANT "${admin}" TO ${name} WITH INHERIT FALSE;`,
+      (name: string) => `GRANT ${hidden} TO ${name} WITH INHERIT FALSE;`,
+      (name: string) => `GRANT pg_read_all_data TO ${name};`,
+      (name: string) => `ALTER ROLE ${name} CREATEROLE;`,
+    ];
+    for (const grants of cases) await expect(checkAs(grants), grants("web")).rejects.toThrow(/README/);
+    await t.runner.exec(`DROP ROLE ${hidden}`);
+  });
+
+  it("bảng có RLS của phần mở rộng ở schema khác không làm ứng dụng từ chối khởi động", async () => {
+    await t.runner.exec(`CREATE SCHEMA cron; CREATE TABLE cron.job (id int); ALTER TABLE cron.job ENABLE ROW LEVEL SECURITY;
+      CREATE POLICY own ON cron.job USING (true); GRANT SELECT ON cron.job TO PUBLIC;`);
+    await checkAs(() => "");
+    await checkAs(
+      (name) => `GRANT USAGE ON SCHEMA cron TO ${name};`,
+      "REVOKE USAGE ON SCHEMA cron FROM PUBLIC; DROP SCHEMA cron CASCADE;",
+    );
   });
 });

@@ -10,14 +10,14 @@
   },
   "scripts": {
     "dev": "next dev",
-    "build": "next build && cp -rT .next/static .next/standalone/.next/static",
+    "build": "next build && cp -rT .next/static .next/standalone/.next/static && if [ -d public ]; then cp -rT public .next/standalone/public; fi",
     "start": "node .next/standalone/server.js",
     "lint": "biome ci --error-on-warnings .",
     "format": "biome check --write .",
     "typecheck": "next typegen && tsc -p tsconfig.json",
     "test": "vitest run",
     "db:new": "node scripts/new-resource.ts",
-    "migrate": "node --env-file-if-exists=.env scripts/migrate.ts"
+    "migrate": "node --env-file-if-exists=.env.migration scripts/migrate.ts"
   },
   "dependencies": {
     "@base-ui/react": "1.10.0",

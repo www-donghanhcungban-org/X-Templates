@@ -12,8 +12,11 @@ export type Tx = Transaction<Tables>;
 /** Tài khoản của ứng dụng mà đọc thẳng được dữ liệu nghiệp vụ thì quên `withOrg` là lộ dữ liệu: không khởi động. */
 export async function assertSafeAccount(db: Db): Promise<void> {
   const { rows } = await sql<{ unsafe: boolean }>`
-    SELECT r.rolsuper OR r.rolbypassrls OR EXISTS (
-      SELECT FROM pg_policies p WHERE has_table_privilege(format('%I.%I', p.schemaname, p.tablename), 'SELECT')
+    SELECT r.rolcreaterole OR EXISTS (
+      SELECT FROM pg_roles p WHERE (p.rolsuper OR p.rolbypassrls) AND pg_has_role(r.oid, p.oid, 'MEMBER')
+    ) OR EXISTS (
+      SELECT FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relrowsecurity
+        AND has_table_privilege(c.oid, 'SELECT')
     ) AS unsafe FROM pg_roles r WHERE r.rolname = current_user`.execute(db);
   if (rows[0]?.unsafe !== false) {
     throw new Error("DATABASE_URL đang dùng tài khoản đọc được mọi tổ chức; tạo tài khoản riêng theo README §Triển khai");

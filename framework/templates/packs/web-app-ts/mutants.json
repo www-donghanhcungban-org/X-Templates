@@ -62,7 +62,7 @@
       "id": "lost-update",
       "why": "người sửa sau đè người sửa trước",
       "file": "src/server/records.ts",
-      "find": "          .where(\"version\", \"=\", target.version)\n",
+      "find": "      .where(\"version\", \"=\", target.version)\n",
       "replace": "",
       "expect_fail": "hai người cùng sửa thì người sau bị báo, không đè"
     },
@@ -121,6 +121,30 @@
       "find": "    if (existing) return;\n",
       "replace": "",
       "expect_fail": "người tạo là chủ; bấm hai lần chỉ có một tổ chức"
+    },
+    {
+      "id": "audit-every-field",
+      "why": "nhật ký ghi mọi trường nên không biết ai đổi công nợ",
+      "file": "src/server/records.ts",
+      "find": "filter((name) => parsed.values[name] !== old[name])",
+      "replace": "filter((name) => name in old)",
+      "expect_fail": "nhật ký ghi đúng trường đã đổi, không ghi giá trị; lưu mà không đổi gì thì không ghi"
+    },
+    {
+      "id": "money-multiplied",
+      "why": "số tiền có phần lẻ bị bỏ dấu chấm thành số gấp nhiều lần",
+      "file": "src/resources/values.ts",
+      "find": "/^(\\d+|\\d{1,3}(\\.\\d{3})+)$/",
+      "replace": "/^[\\d.]+$/",
+      "expect_fail": "số tiền có phần lẻ bị từ chối, không bị nhân lên"
+    },
+    {
+      "id": "borrowed-superuser",
+      "why": "tài khoản ứng dụng mượn được siêu quyền qua vai trò khác",
+      "file": "src/server/db.ts",
+      "find": "pg_has_role(r.oid, p.oid, 'MEMBER')",
+      "replace": "r.oid = p.oid",
+      "expect_fail": "từ chối tài khoản mượn được quyền cao hơn qua vai trò khác"
     }
   ]
 }

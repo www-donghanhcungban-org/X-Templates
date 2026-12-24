@@ -10,6 +10,7 @@ const MESSAGES: Record<string, string> = {
   INVALID_EMAIL: "Email chưa đúng, ví dụ ten@congty.vn.",
   PASSWORD_TOO_SHORT: "Mật khẩu cần ít nhất 12 ký tự.",
   PASSWORD_TOO_LONG: "Mật khẩu tối đa 128 ký tự.",
+  USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: "Email này đã có tài khoản. Hãy đăng nhập.",
 };
 
 /** Gọi qua HTTP để giới hạn số lần thử của máy chủ có hiệu lực. Trả `null` khi thành công, ngược lại là lời báo lỗi. */
@@ -21,7 +22,7 @@ export async function callAuth(action: string, body: Record<string, string>): Pr
       body: JSON.stringify(body),
     });
     if (response.ok) return null;
-    if (response.status === 429) return "Bạn đã thử quá nhiều lần. Hãy đợi một phút rồi thử lại.";
+    if (response.status === 429) return "Bạn đã thử quá nhiều lần. Hãy đợi ít lâu rồi thử lại.";
     const { code } = (await response.json()) as { code?: string };
     return MESSAGES[code ?? ""] ?? "Chưa thực hiện được. Hãy kiểm tra lại thông tin.";
   } catch {

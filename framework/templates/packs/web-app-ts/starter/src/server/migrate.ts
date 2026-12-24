@@ -12,7 +12,9 @@ export interface SqlRunner {
 export const MIGRATIONS = path.join(process.cwd(), "migrations");
 
 export async function migrate(runner: SqlRunner, folder = MIGRATIONS): Promise<string[]> {
-  const files = (await readdir(folder)).filter((name) => /^\d{4}_[a-z0-9_]+\.sql$/.test(name)).sort();
+  const files = (await readdir(folder)).filter((name) => name.endsWith(".sql")).sort();
+  const misnamed = files.filter((name) => !/^\d{4}_[a-z0-9_]+\.sql$/.test(name));
+  if (misnamed.length > 0) throw new Error(`tên migration phải có dạng 0003_ten_bang.sql: ${misnamed.join(", ")}`);
   // Hai bản triển khai chạy cùng lúc: bản sau chờ ở khoá này rồi thấy mọi tệp đã áp.
   await runner.exec("SELECT pg_advisory_lock(4807526976)");
   try {

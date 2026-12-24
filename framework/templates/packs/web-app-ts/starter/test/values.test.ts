@@ -37,6 +37,12 @@ describe("kiểm dữ liệu nhập", () => {
     expect(errorsOf(more)).toEqual(["price"]);
   });
 
+  it("số tiền có phần lẻ bị từ chối, không bị nhân lên", () => {
+    for (const price of ["1250000.00", "1250.75", "1.5", "1.25", "1..250", ".250", "1.2500"]) {
+      expect(errorsOf({ price }), price).toEqual(["price"]);
+    }
+  });
+
   it("từ chối ngày không có thật, chữ quá dài, lựa chọn lạ, số điện thoại sai", () => {
     expect(errorsOf({ day: "2027-02-30" })).toEqual(["day"]);
     expect(errorsOf({ title: "quá dài rồi" })).toEqual(["title"]);

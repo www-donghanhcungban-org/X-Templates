@@ -11,13 +11,14 @@ export interface Member extends Actor {
 
 const isRole = (value: unknown): value is Role => ROLES.includes(value as Role);
 
+/** Chưa có màn đổi tổ chức nên tổ chức được thêm vào gần nhất là tổ chức đang làm việc. */
 export async function findMember(db: Db, userId: string): Promise<Member | null> {
   const row = await db
     .selectFrom("members")
     .innerJoin("organizations", "organizations.id", "members.org_id")
     .select(["members.org_id as org_id", "members.role as role", "organizations.name as org_name"])
     .where("members.user_id", "=", userId)
-    .orderBy("members.created_at")
+    .orderBy("members.created_at", "desc")
     .executeTakeFirst();
   if (!row || !isRole(row.role)) return null;
   return { userId, orgId: String(row.org_id), role: row.role, orgName: String(row.org_name) };

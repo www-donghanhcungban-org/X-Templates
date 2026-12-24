@@ -6,7 +6,8 @@ export type Value = string | number | null;
 export type Values = Record<string, Value>;
 
 const MONEY = new Intl.NumberFormat("vi-VN");
-const digits = (raw: string): string => raw.replace(/[.\s₫đ]/g, "");
+/** Dấu chấm chỉ được ngăn hàng nghìn; "1250000.00" dán từ bảng tính mà bỏ dấu chấm là thành số gấp 100 lần. */
+const MONEY_INPUT = /^(\d+|\d{1,3}(\.\d{3})+)$/;
 
 function rule(field: Field): z.ZodType<Value> {
   const label = field.label;
@@ -22,8 +23,10 @@ function rule(field: Field): z.ZodType<Value> {
       return required.max(field.max, `${label} tối đa ${field.max} ký tự`);
     case "money":
       return required
-        .transform(digits)
-        .pipe(z.string().regex(/^\d{1,15}$/, `${label} là số tiền không âm, ví dụ 1.250.000`))
+        .transform((raw) => raw.replace(/[\s₫đ]/g, ""))
+        .pipe(z.string().regex(MONEY_INPUT, `${label} là số đồng, không có phần lẻ, ví dụ 1.250.000`))
+        .transform((raw) => raw.replaceAll(".", ""))
+        .pipe(z.string().max(15, `${label} quá lớn`))
         .transform(Number);
     case "date":
       return required.pipe(z.iso.date("Ngày chưa hợp lệ"));

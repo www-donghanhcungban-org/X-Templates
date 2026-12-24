@@ -45,7 +45,7 @@ export const orders = defineResource({
 });
 ```
 
-Đổi một trường đã có: sửa khai báo, rồi tự viết migration `ALTER TABLE` mới. `pnpm test` đỏ khi bảng và khai báo lệch nhau. Màn cần bố cục riêng thì tạo
+Đổi một trường đã có: sửa khai báo, rồi tự viết migration `ALTER TABLE` mới, tên dạng `0003_doi_truong.sql`. `pnpm test` đỏ khi bảng và khai báo lệch nhau. Màn cần bố cục riêng thì tạo
 trang của nó trong `src/app/(app)/`, vẫn gọi `listRecords`, `saveRecord` và các component ở `src/components/ui/`.
 
 ## Bảo đảm gì, kiểm ở đâu
@@ -54,9 +54,9 @@ trang của nó trong `src/app/(app)/`, vẫn gọi `listRecords`, `saveRecord` 
 |---|---|---|
 | Cô lập tổ chức | `src/server/db.ts` `withOrg`, `migrations/` | RLS bật và ép ở mọi bảng nghiệp vụ; quên ngữ cảnh thì lỗi, không trả rỗng (`records.test.ts`, `schema.test.ts`) |
 | Tài khoản cơ sở dữ liệu | `assertSafeAccount` | ứng dụng không khởi động khi `DATABASE_URL` là tài khoản đọc được mọi tổ chức (`schema.test.ts`) |
-| Quyền | `src/server/records.ts` | kiểm ở máy chủ trong từng hàm đọc, ghi, xoá; vai trò đọc lại ở mỗi yêu cầu (`records.test.ts`) |
+| Quyền | `src/server/records.ts` | kiểm ở máy chủ trong từng hàm đọc, ghi, xoá; vai trò đọc lại ở mỗi yêu cầu (`records.test.ts`, `auth.test.ts`) |
 | Hai người cùng sửa | cột `version` | người lưu sau được báo, không đè (`records.test.ts`) |
-| Nhật ký | bảng `audit_log` | chỉ thêm được; ghi tên trường đã đổi, không ghi giá trị (`records.test.ts`) |
+| Nhật ký | bảng `audit_log` | chỉ thêm được; chỉ ghi tên trường thật sự đổi, không ghi giá trị (`records.test.ts`) |
 | Đăng nhập | `src/server/auth.ts` | sai mật khẩu và email lạ trả giống nhau; giới hạn số lần theo địa chỉ mạng; chặn yêu cầu từ trang khác; đăng xuất huỷ phiên (`auth.test.ts`) |
 | Migration | `src/server/migrate.ts` | mỗi tệp một giao dịch, chạy lại không làm gì, tệp đã áp mà bị sửa thì dừng (`schema.test.ts`) |
 | Giao diện | `src/components/ui/`, `src/app/globals.css` | luồng đầy đủ ở máy tính, chế độ tối và điện thoại, kèm axe (`tests_e2e/app_flow.py`) |
@@ -83,7 +83,8 @@ Biến môi trường của ứng dụng:
 
 Thiếu biến nào hoặc dùng nhầm tài khoản quản trị thì tiến trình dừng ngay khi khởi động và ghi lý do ra log.
 
-1. Áp migration bằng tài khoản quản trị: `MIGRATION_DATABASE_URL=… pnpm migrate`. Không đưa biến này vào môi trường của ứng dụng.
+1. Áp migration bằng tài khoản quản trị: `MIGRATION_DATABASE_URL=… pnpm migrate`. Muốn lưu lại thì để ở `.env.migration`, đừng để ở `.env`: Next.js chép
+   `.env` vào bản dựng nên khoá quản trị sẽ lên máy chủ.
 2. Lần đầu, tạo tài khoản cho ứng dụng:
 
    ```sql
@@ -93,8 +94,10 @@ Thiếu biến nào hoặc dùng nhầm tài khoản quản trị thì tiến tr
    ```
 
 3. `pnpm build`, chép thư mục `.next/standalone/` lên máy chủ rồi chạy `node server.js` trong đó. `HOSTNAME` và `PORT` chọn địa chỉ nghe.
-4. Đặt sau reverse proxy có HTTPS. Proxy phải **ghi đè** `x-forwarded-for` bằng địa chỉ thật của khách; chuyển tiếp nguyên giá trị khách gửi thì giới hạn đăng nhập
-   bị lách.
+4. Đặt sau reverse proxy có HTTPS. Proxy phải làm hai việc:
+   - **Ghi đè** `x-forwarded-for` bằng địa chỉ thật của khách; chuyển tiếp nguyên giá trị khách gửi thì giới hạn đăng nhập bị lách.
+   - Giữ tên miền khách gọi (nginx: `proxy_set_header Host $host;`). Thiếu dòng này thì đăng nhập được nhưng mọi nút lưu, xoá đều lỗi, vì Next.js so tên
+     miền với nguồn gốc của yêu cầu.
 5. `GET /readyz` trả 200 khi nối được cơ sở dữ liệu.
 
 `app_rw` và `app_auth` là vai trò của cả cụm PostgreSQL. Nhiều ứng dụng dùng chung cụm thì ở mỗi database chạy `REVOKE CONNECT ON DATABASE <tên> FROM PUBLIC` và
@@ -102,7 +105,10 @@ chỉ cấp `CONNECT` cho tài khoản của ứng dụng đó.
 
 ## Giới hạn đã biết
 
-- Chưa gửi email nên chưa có xác minh email, quên mật khẩu và lời mời thành viên. Thêm người vào tổ chức: chèn dòng vào `members` bằng tài khoản quản trị.
+- Chưa gửi email nên chưa có xác minh email, quên mật khẩu và lời mời thành viên. Thêm người vào tổ chức: người
+  đó tạo tài khoản trước, rồi quản trị chạy `INSERT INTO members (org_id, user_id, role) SELECT '<mã tổ chức>', id, 'staff' FROM "user" WHERE email = '…'`.
+- Chưa có màn đổi tổ chức: người thuộc nhiều tổ chức làm việc ở tổ chức được thêm vào gần nhất.
+- Màn đăng ký cho biết email đã có tài khoản hay chưa. Giấu được điều này thì phải gửi email.
 - Giới hạn đăng nhập tính theo địa chỉ mạng, chưa khoá theo tài khoản (`BE-AUTH-003`); cookie phiên dùng tiền tố `__Secure-`, chưa phải `__Host-` (`BE-AUTH-004`). Vì vậy
   gói không khai hai ID này.
 - CSP cho phép script nội tuyến vì Next.js chèn script vào trang; dùng nonce thì mọi trang phải dựng động.

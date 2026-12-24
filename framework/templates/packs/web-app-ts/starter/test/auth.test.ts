@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type Auth, createAuth } from "../src/server/auth.ts";
 import { createOrganization, findMember } from "../src/server/members.ts";
-import { count, openDb, type TestDb } from "./helpers.ts";
+import { count, newActor, openDb, type TestDb } from "./helpers.ts";
 
 const ORIGIN = "http://localhost:3000";
 const PASSWORD = "mot-cau-dai-de-nho";
@@ -80,5 +80,22 @@ describe("tổ chức", () => {
     await Promise.all([createOrganization(t.admin, id, "Cửa hàng Hoa"), createOrganization(t.admin, id, "Cửa hàng Hoa")]);
     expect(await count(t.admin, "organizations")).toBe(before + 1);
     expect(await findMember(t.admin, id)).toMatchObject({ role: "owner", orgName: "Cửa hàng Hoa" });
+  });
+
+  it("được thêm vào tổ chức khác thì làm việc ở đó; đổi vai trò có hiệu lực ngay", async () => {
+    await signUp("khanh@example.com");
+    const user = await t.admin.selectFrom("user").select("id").where("email", "=", "khanh@example.com").executeTakeFirstOrThrow();
+    const id = String(user.id);
+    await createOrganization(t.admin, id, "Lỡ tay tạo");
+    const company = await newActor(t.admin);
+    await t.admin.insertInto("members").values({ org_id: company.orgId, user_id: id, role: "staff" }).execute();
+    expect(await findMember(t.admin, id)).toMatchObject({ orgId: company.orgId, role: "staff" });
+    await t.admin
+      .updateTable("members")
+      .set({ role: "viewer" })
+      .where("org_id", "=", company.orgId)
+      .where("user_id", "=", id)
+      .execute();
+    expect(await findMember(t.admin, id)).toMatchObject({ role: "viewer" });
   });
 });
