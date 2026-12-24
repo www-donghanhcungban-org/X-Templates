@@ -1,6 +1,7 @@
 // Hai tài khoản DB: tài khoản migration (`MIGRATION_DATABASE_URL`) sở hữu bảng; tài khoản ứng dụng (`DATABASE_URL`) chỉ là
 // thành viên của `app_runtime` (migration 0007). CLI: `node src/roles.ts` tạo tài khoản ghi trong DATABASE_URL, hoặc đặt
-// lại mật khẩu của nó theo URL; chạy lại được. Nền tảng tự quản tài khoản thì tạo tay rồi `GRANT app_runtime TO …`.
+// lại mật khẩu của nó theo URL, rồi khoá database chỉ nhận tài khoản của nó; chạy lại được. Nền tảng tự quản tài khoản thì
+// làm tay theo README của gói.
 import { createHash, createHmac, pbkdf2Sync, randomBytes } from "node:crypto";
 import { type Kysely, sql } from "kysely";
 import { createDb } from "./db.ts";
@@ -105,8 +106,96 @@ async function requireGrants<T>(tx: Kysely<T>): Promise<void> {
   }
 }
 
-// Trả false khi tài khoản mang ghi chú không phải của gói, nên không đánh dấu được nó thuộc database nào.
-async function createOrReset<T>(tx: Kysely<T>, name: string, password: string): Promise<boolean> {
+const ident = (name: string): string => `"${name.replaceAll('"', '""')}"`;
+
+// PUBLIC còn nối được vào database này không, và người chạy lệnh có đổi được quyền đó không.
+async function databaseAccess<T>(tx: Kysely<T>, name: string) {
+  const res = await sql<{ db: string; open: boolean; mine: boolean; granted: boolean }>`
+    SELECT d.datname AS db, pg_has_role(current_user, d.datdba, 'USAGE') AS mine, EXISTS (
+      SELECT FROM aclexplode(coalesce(d.datacl, acldefault('d', d.datdba))) a
+      WHERE a.grantee = 0 AND a.privilege_type = 'CONNECT'
+    ) AS open, has_database_privilege(${name}::name, d.oid, 'CONNECT') AS granted
+    FROM pg_database d WHERE d.datname = current_database()`.execute(tx);
+  const row = res.rows[0];
+  if (!row) throw new Error("không đọc được quyền của database hiện tại");
+  return row;
+}
+
+// Tài khoản đăng nhập được mà chỉ nối vào đây nhờ PUBLIC. `ours`: thuộc database này (theo ghi chú), hoặc đang chạy lệnh.
+// `busy`: không rõ của ai nhưng đang nối, hoặc được cấp quyền ở đây, tự nó hay qua một vai trò. Quyền có được nhờ `app_rw`,
+// `app_runtime` thì không tính: hai vai trò đó là của cả cụm, nên người ngoài có chúng chính là người cần chặn. Tài khoản
+// ghi chú thuộc một database khác đang có thì chắc chắn là người ngoài, không vào nhóm nào.
+async function publicGuests<T>(tx: Kysely<T>, name: string) {
+  const res = await sql<{ name: string; ours: boolean; busy: boolean }>`
+    SELECT r.rolname AS name, r.rolname = session_user OR n.note = ${OWNED_BY} || d.datname AS ours, EXISTS (
+      SELECT FROM pg_stat_activity s WHERE s.datid = d.oid AND s.usesysid = r.oid
+    ) OR EXISTS (
+      SELECT FROM pg_roles g
+      WHERE g.rolname NOT IN ('app_rw', 'app_runtime') AND (pg_has_role(r.oid, g.oid, 'USAGE') OR pg_has_role(r.oid, g.oid, 'SET')) AND (
+        g.rolname ~ '^pg_' OR EXISTS (
+          SELECT FROM pg_shdepend x
+          WHERE x.dbid = d.oid AND x.refclassid = 'pg_authid'::regclass AND x.refobjid = g.oid
+        )
+      )
+    ) AS busy
+    FROM pg_database d, pg_roles r,
+      LATERAL (SELECT coalesce(shobj_description(r.oid, 'pg_authid'), '') AS note) n
+    WHERE d.datname = current_database() AND r.rolcanlogin AND NOT r.rolsuper AND r.rolname <> ${name}
+      AND NOT EXISTS (
+        SELECT FROM pg_database o WHERE o.oid <> d.oid AND n.note = ${OWNED_BY} || o.datname
+      ) AND NOT EXISTS (
+        SELECT FROM aclexplode(coalesce(d.datacl, acldefault('d', d.datdba))) a
+        WHERE a.grantee <> 0 AND a.privilege_type = 'CONNECT' AND pg_has_role(r.oid, a.grantee, 'USAGE')
+      )
+    ORDER BY 1`.execute(tx);
+  const pick = (keep: (g: (typeof res.rows)[number]) => boolean) => res.rows.filter(keep).map((g) => g.name);
+  return {
+    ours: pick((g) => g.ours),
+    busy: pick((g) => !g.ours && g.busy),
+    idle: pick((g) => !g.ours && !g.busy),
+  };
+}
+
+// PostgreSQL mặc định cho mọi tài khoản nối vào mọi database của cụm (quyền CONNECT của PUBLIC), còn `app_runtime` là vai
+// trò của cả cụm: để nguyên thì tài khoản ứng dụng của dự án bên cạnh đọc được `users` và tự ghi phiên vào đây. Cấp quyền
+// nối riêng cho tài khoản của database này rồi thu hồi của PUBLIC. Không chắc thì không cắt ai: trả lời cảnh báo kèm lệnh.
+async function closeToCluster<T>(tx: Kysely<T>, name: string): Promise<string[]> {
+  const { db, open, mine, granted } = await databaseAccess(tx, name);
+  const allow = (names: string[]) =>
+    `GRANT CONNECT ON DATABASE ${ident(db)} TO ${names.map(ident).join(", ")}`;
+  const close = `REVOKE CONNECT ON DATABASE ${ident(db)} FROM PUBLIC`;
+  if (mine) await sql.raw(allow([name])).execute(tx);
+  if (!open) {
+    if (mine || granted) return [];
+    return [
+      `Cảnh báo: tài khoản ${name} chưa nối được vào database ${db}. Nhờ chủ database chạy:\n  ${allow([name])};`,
+    ];
+  }
+  const { ours, busy, idle } = await publicGuests(tx, name);
+  const left = (why: string) => [
+    `Cảnh báo: mọi tài khoản trên cụm PostgreSQL này vẫn nối được vào database ${db}, vì ${why}. Khoá lại bằng tài khoản chủ database:\n  ${allow([name, ...ours])};\n  ${close};`,
+  ];
+  const inUse = busy.length
+    ? `các tài khoản sau đang dùng database này mà chưa có quyền nối riêng: ${busy.map(ident).join(", ")}. Tài khoản nào cần thì cấp GRANT CONNECT cho nó trước khi khoá`
+    : "";
+  if (!mine) return left(inUse || "tài khoản migration không phải chủ database");
+  if (db === "postgres") return left("đây là database quản trị chung; nên đặt ứng dụng ở database riêng");
+  if (inUse) return left(inUse);
+  if (ours.length) await sql.raw(allow(ours)).execute(tx);
+  await sql.raw(close).execute(tx);
+  if ((await databaseAccess(tx, name)).open) {
+    return [
+      `Cảnh báo: database ${db} vẫn mở cho mọi tài khoản trên cụm vì một tài khoản khác đã cấp CONNECT cho PUBLIC. Thu hồi bằng chính tài khoản đó: ${close};`,
+    ];
+  }
+  if (!idle.length) return [];
+  return [
+    `Đã khoá database ${db}: các tài khoản sau không còn nối vào được: ${idle.map(ident).join(", ")}. Tài khoản nào cần thì cấp lại bằng GRANT CONNECT ON DATABASE ${ident(db)} TO <tài khoản>.`,
+  ];
+}
+
+// Trả các dòng cần nói với người chạy.
+async function createOrReset<T>(tx: Kysely<T>, name: string, password: string): Promise<string[]> {
   await ensureGroups(tx);
   await requireGrants(tx);
   const secret = sql.lit(scramVerifier(password));
@@ -140,21 +229,24 @@ async function createOrReset<T>(tx: Kysely<T>, name: string, password: string): 
       PASSWORD ${secret}`.execute(tx);
     await sql`GRANT app_runtime TO ${sql.id(name)}`.execute(tx);
   }
-  if (old?.note && !old.note.startsWith(OWNED_BY)) return false; // ghi chú của người khác thì giữ nguyên
+  const notes = await closeToCluster(tx, name);
+  // Ghi chú của người khác thì giữ nguyên, và phải nói ra vì khi đó không đánh dấu được tài khoản thuộc database nào.
+  if (old?.note && !old.note.startsWith(OWNED_BY)) {
+    return [
+      `Cảnh báo: tài khoản ${name} đã có ghi chú khác nên gói không ghi được nó thuộc database nào; chạy lệnh này cho database khác trên cùng cụm vẫn đổi được mật khẩu của nó (xem “Giới hạn đã biết” trong README của gói)`,
+      ...notes,
+    ];
+  }
   const here = await sql<{ db: string }>`SELECT current_database() AS db`.execute(tx);
   await sql`COMMENT ON ROLE ${sql.id(name)} IS ${sql.lit(OWNED_BY + here.rows[0]?.db)}`.execute(tx);
-  return true;
+  return notes;
 }
 
 export async function ensureAppLogin<T>(owner: Kysely<T>, appUrl: string): Promise<void> {
   const { name, password } = appAccount(appUrl);
   try {
-    const marked = await owner.transaction().execute((tx) => createOrReset(tx, name, password));
-    if (!marked) {
-      console.warn(
-        `Cảnh báo: tài khoản ${name} đã có ghi chú khác nên gói không ghi được nó thuộc database nào; chạy lệnh này cho database khác trên cùng cụm vẫn đổi được mật khẩu của nó (xem “Giới hạn đã biết” trong README của gói)`,
-      );
-    }
+    const notes = await owner.transaction().execute((tx) => createOrReset(tx, name, password));
+    for (const note of notes) console.warn(note);
   } catch (err) {
     if ((err as { code?: unknown }).code !== "42501") throw err;
     throw new RoleError(

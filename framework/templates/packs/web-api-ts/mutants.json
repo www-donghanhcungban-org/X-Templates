@@ -217,6 +217,22 @@
       "find": "  if (old?.elsewhere) {\n",
       "replace": "  if (old?.elsewhere === \"\") {\n",
       "expect_fail": "không đổi mật khẩu của tài khoản đang thuộc database khác"
+    },
+    {
+      "id": "database-open-to-cluster",
+      "why": "không thu hồi quyền nối của PUBLIC — tài khoản ứng dụng của dự án khác trên cùng cụm đọc được users và tự ghi phiên",
+      "file": "src/roles.ts",
+      "find": "  await sql.raw(close).execute(tx);\n",
+      "replace": "",
+      "expect_fail": "tài khoản ứng dụng của dự án khác trên cùng cụm không nối vào được"
+    },
+    {
+      "id": "database-close-cuts-users",
+      "why": "khoá database mà không xem ai đang dùng — sao lưu hay giám sát mất kết nối sau một lần triển khai",
+      "file": "src/roles.ts",
+      "find": "  if (inUse) return left(inUse);\n",
+      "replace": "",
+      "expect_fail": "tài khoản lạ đang dùng database thì không cắt"
     }
   ]
 }
