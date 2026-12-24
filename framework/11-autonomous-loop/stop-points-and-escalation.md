@@ -259,7 +259,7 @@ Dự án đích đặt tên workflow CI khác thì sửa `workflows:` (tên khô
   Danh tính, trần sự kiện và việc review như Routine ở trên (review không độc lập với tác giả).
 - `doctor --drift --json` trả `{ok, installed, latest, manifest, drift: [{kind: file|permission|doc|version|manifest,
   state: missing|modified|outdated, subject, msg}]}`; exit 1 khi có lệch khác `modified`; tệp `.github/`
-  dự án đã xoá là `modified` từ lần chạy `install.py` kế tiếp. `--latest vX.Y.Z` cấp tag không cần mạng; không cấp thì hỏi `gh api` và fail-open (không biết tag → không kết luận về phiên bản).
+  do `--with-github` cài mà dự án đã xoá là `modified` từ lần chạy `install.py` kế tiếp. `--latest vX.Y.Z` cấp tag không cần mạng; không cấp thì hỏi `gh api` và fail-open (không biết tag → không kết luận về phiên bản).
 
 ## Checklist
 

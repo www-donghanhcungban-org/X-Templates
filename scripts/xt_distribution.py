@@ -490,8 +490,10 @@ def push_branch(project: Path, url: str, hooks: Path, local_env: dict[str, str])
 
 
 def release_label(git: Path, tag: str, head: str) -> str:
-    """`X.Y.Z (<commit> <date>)`: the archive has no `.git`, so install.py cannot find the commit by itself."""
-    return f"{tag[1:]} ({command(git, 'git', 'log', '-1', '--format=%h %cs', head).stdout.strip()})"
+    """`X.Y.Z (<commit> <date>)`: the archive has no `.git`, so install.py cannot find the commit by itself. Anything git adds
+    (`log.showSignature`) must not reach the committed VERSION file: fall back to the bare version."""
+    seen = command(git, "git", "log", "-1", "--no-show-signature", "--format=%h %cs", head).stdout.strip()
+    return f"{tag[1:]} ({seen})" if re.fullmatch(r"[0-9a-f]+ \d{4}-\d\d-\d\d", seen) else tag[1:]
 
 
 def publish_upgrade(base: Path, repo: str, tag: str, head: str, archive: Path, temp: Path, stamp: str) -> None:

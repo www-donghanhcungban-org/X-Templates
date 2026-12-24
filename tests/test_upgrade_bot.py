@@ -310,6 +310,18 @@ class RealInstallerTest(ProjectFixture):
                     shutil.copy2(src, dst, follow_symlinks=False)
         self.tag_release(version, days)
 
+    def test_label_is_one_clean_line_whatever_git_prints(self):
+        """`log.showSignature=true` từng đưa đầu ra của gpg vào tệp VERSION được commit."""
+        self.release("1.1.0")
+        head = self.git(self.up, "rev-parse", "HEAD")
+        want = f"1.1.0 ({self.git(self.up, 'log', '-1', '--format=%h %cs')})"
+        self.git(self.up, "config", "log.showSignature", "true")
+        self.assertEqual(dist.release_label(self.up, "v1.1.0", head), want)
+        noisy = subprocess.CompletedProcess([], 0, "gpg: Good signature\nabc1234 2026-12-24\n", "")
+        with patch.object(dist, "command", return_value=noisy) as call:
+            self.assertEqual(dist.release_label(self.up, "v1.1.0", head), "1.1.0")
+        self.assertIn("--no-show-signature", call.call_args.args)
+
     def test_real_installer_opens_pr_without_hooks_product_checks_or_token(self):
         self.release("1.1.0")
         self.assertEqual(xt.main(["upgrade", "open-pr"]), 0)
