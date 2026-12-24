@@ -13430,7 +13430,7 @@ def release_check(base: Path, blueprint: str, status: str, unchecked_must: str =
             for m in [_blueprint_drift(base, DEFAULT_FRAMEWORK, blueprint)]
             if m
         ),
-        *(p.release_rows(sys.modules[__name__], base) if (p := addon("parallel")) else []),
+        *(r for n in ("parallel", "guard_pin") if (p := addon(n)) for r in p.release_rows(sys.modules[__name__], base)),
         _release_go_no_go(base),
     ]
     fails = [r["id"] for r in rows if r["result"] == "FAIL" and r["level"] == "BLOCKER"]

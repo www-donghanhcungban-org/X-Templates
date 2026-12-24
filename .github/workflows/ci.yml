@@ -310,6 +310,17 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+      # ADR-0190: khối `PINS` trong `_lib.sh` rỗng, hoặc dựng lại được từng byte bằng đủ ba bản Python khung hỗ trợ. Bản vá ghim cứng:
+      # bản vá mới có thể biên dịch khác mà dòng ghim không sai.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: |
+            3.13.15
+            3.14.6
+            3.15.2
+      - name: Dòng ghim bytecode của guard dựng lại trùng từng byte
+        run: python3 -I scripts/xt_guard_pin.py check --all
+
   # E2E trình duyệt cho app cục bộ `xt.py app` (T-1992, D-133, PRF-WEB-006): 8 màn × 2 viewport (1280×800, 390×844),
   # console sạch, không cuộn ngang, bàn phím, axe-core 4.14.0 (vendored ở tests_e2e/vendor/axe) 0 vi phạm critical/serious.
   # Phụ thuộc CHỈ ở job này (requirements-e2e.txt ghim hash) — bộ test chính, `xt.yaml` gate và runtime vẫn chỉ stdlib.

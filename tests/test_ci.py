@@ -427,7 +427,9 @@ class GateFanOutTest(unittest.TestCase):
                         self.assertLess(setup_step, python_step.start())
                     # `compat-py313` (ADR-0094) kiểm sàn runtime: 3.13 mới nhất, không theo bản ghim của repo.
                     expected = '"3.13"' if name == "compat-py313" else f'"{version}"'
-                    self.assertEqual(re.findall(r"(?m)^          python-version: (.+)$", body), [expected])
+                    # `checks` còn cài đủ các bản khung hỗ trợ để dựng lại dòng ghim của guard (ADR-0190).
+                    pins = [expected, "|"] if path.name == "ci.yml" and name == "checks" else [expected]
+                    self.assertEqual(re.findall(r"(?m)^          python-version: (.+)$", body), pins)
 
     def test_pip_cache_keyed_on_installed_requirements(self):
         """AUD-CI-028 (T-3654): job cài `-r requirements-*.txt` bật `cache: pip` với khoá băm đúng file đó."""

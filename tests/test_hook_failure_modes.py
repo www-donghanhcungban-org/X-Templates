@@ -226,11 +226,12 @@ def cut_lib(before: str) -> Break:
 
 
 def conflicted_loader(proj: Path, _env: dict[str, str]) -> None:
-    """Dấu xung đột nằm trong mã Python của bộ nạp: bash vẫn nạp `_lib.sh` được."""
+    """Dấu xung đột nằm trong mã Python của cả hai bộ nạp (`py_run`, `guard_run`): bash vẫn nạp `_lib.sh` được."""
     lib = proj / ".claude/hooks/_lib.sh"
-    text = lib.read_text(encoding="utf-8")
-    at = text.index("m.__file__ = p")
-    lib.write_text(f"{text[:at]}<<<<<<< HEAD\nx\n=======\ny\n>>>>>>> theirs\n{text[at:]}", encoding="utf-8")
+    text, line = lib.read_text(encoding="utf-8"), "m.__file__ = p"
+    assert text.count(line) == 2
+    marks = "<<<<<<< HEAD\nx\n=======\ny\n>>>>>>> theirs\n"
+    lib.write_text(text.replace(line, marks + line), encoding="utf-8")
 
 
 def raising(name: str, error: str) -> Break:
