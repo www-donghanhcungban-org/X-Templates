@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { NavLink } from "../../components/nav-link.tsx";
+import { ShownOrgProvider } from "../../components/shown-org.tsx";
 import { SignOutButton } from "../../components/sign-out-button.tsx";
 import { allows } from "../../resources/define.ts";
 import { resources } from "../../resources/index.ts";
@@ -31,7 +32,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         <SignOutButton />
       </aside>
       <main id="noi-dung" className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-8 lg:py-12">
-        {children}
+        <ShownOrgProvider id={member.orgId}>{children}</ShownOrgProvider>
       </main>
     </div>
   );

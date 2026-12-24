@@ -50,7 +50,7 @@ export default async function ResourcePage({ params, searchParams }: Props) {
             </p>
           )}
         </div>
-        {canWrite ? <RecordForm resource={resource} orgId={member.orgId} /> : null}
+        {canWrite ? <RecordForm resource={resource} /> : null}
       </header>
       {resource.search.length > 0 && !untouched ? (
         <search>
@@ -82,8 +82,8 @@ export default async function ResourcePage({ params, searchParams }: Props) {
               actions:
                 canWrite || canRemove ? (
                   <span className="inline-flex">
-                    {canWrite ? <RecordForm resource={resource} orgId={member.orgId} record={record} /> : null}
-                    {canRemove ? <RemoveButton resource={resource} orgId={member.orgId} record={record} /> : null}
+                    {canWrite ? <RecordForm resource={resource} record={record} /> : null}
+                    {canRemove ? <RemoveButton resource={resource} record={record} /> : null}
                   </span>
                 ) : null,
             }))}

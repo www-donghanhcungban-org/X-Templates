@@ -6,6 +6,7 @@ import { type FormState, removeAction, saveAction } from "../app/(app)/[resource
 import type { Field as Definition, Resource } from "../resources/define.ts";
 import { toInput } from "../resources/values.ts";
 import type { StoredRecord } from "../server/records.ts";
+import { useShownOrg } from "./shown-org.tsx";
 import { Button } from "./ui/button.tsx";
 import { Dialog } from "./ui/dialog.tsx";
 import { Field } from "./ui/field.tsx";
@@ -13,7 +14,7 @@ import { Field } from "./ui/field.tsx";
 const START: FormState = { status: "idle", values: {} };
 const MESSAGES: Partial<Record<FormState["status"], string>> = {
   forbidden: "Bạn không có quyền làm việc này.",
-  conflict: "Dữ liệu này vừa được người khác sửa hoặc xoá. Hãy đóng lại, tải lại trang rồi thử lại.",
+  conflict: "Dữ liệu này hoặc tổ chức của bạn vừa thay đổi. Hãy đóng lại, tải lại trang rồi thử lại.",
   invalid: "Có ô chưa hợp lệ. Hãy sửa các ô được đánh dấu.",
   failed: "Chưa lưu được vì lỗi hệ thống. Hãy thử lại sau ít phút.",
 };
@@ -37,7 +38,7 @@ function control(name: string, field: Definition, value: string) {
 }
 
 /** Nút mở form thêm hoặc sửa; form dựng hoàn toàn từ khai báo tài nguyên. */
-export function RecordForm({ resource, orgId, record }: { resource: Resource; orgId: string; record?: StoredRecord }) {
+export function RecordForm({ resource, record }: { resource: Resource; record?: StoredRecord }) {
   const [open, setOpen] = useState(false);
   const verb = record ? "Sửa" : "Thêm";
   return (
@@ -52,7 +53,7 @@ export function RecordForm({ resource, orgId, record }: { resource: Resource; or
         </Button>
       )}
       <Dialog open={open} onOpenChange={setOpen} title={`${verb} ${resource.singular}`}>
-        <FormBody resource={resource} orgId={orgId} onDone={() => setOpen(false)} {...(record ? { record } : {})} />
+        <FormBody resource={resource} onDone={() => setOpen(false)} {...(record ? { record } : {})} />
       </Dialog>
     </>
   );
@@ -63,13 +64,12 @@ const name = (resource: Resource, record: StoredRecord): string =>
 
 interface BodyProps {
   resource: Resource;
-  /** Tổ chức lúc mở trang; máy chủ chỉ dùng để so với tổ chức hiện tại. */
-  orgId: string;
   record?: StoredRecord;
   onDone: () => void;
 }
 
-function FormBody({ resource, orgId, record, onDone }: BodyProps) {
+function FormBody({ resource, record, onDone }: BodyProps) {
+  const orgId = useShownOrg();
   const target = record ? { id: record.id, version: record.version } : null;
   const [state, submit, busy] = useActionState(async (previous: FormState, form: FormData) => {
     const next = await saveAction(resource.name, orgId, target, previous, form);
@@ -96,7 +96,8 @@ function FormBody({ resource, orgId, record, onDone }: BodyProps) {
   );
 }
 
-export function RemoveButton({ resource, orgId, record }: { resource: Resource; orgId: string; record: StoredRecord }) {
+export function RemoveButton({ resource, record }: { resource: Resource; record: StoredRecord }) {
+  const orgId = useShownOrg();
   const [open, setOpen] = useState(false);
   const [state, submit, busy] = useActionState(async () => {
     const next = await removeAction(resource.name, orgId, record.id);

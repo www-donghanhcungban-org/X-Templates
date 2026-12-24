@@ -124,6 +124,7 @@ jobs:
           trap 'kill "$server"' EXIT
           for _ in $(seq 60); do curl -fsS http://127.0.0.1:3000/readyz && break; sleep 1; done
           python tests_e2e/app_flow.py --url http://127.0.0.1:3000 \
+            --admin-url postgres://postgres@localhost:5432/app \
             --axe "$GITHUB_WORKSPACE/tests_e2e/vendor/axe/axe.min.js" --shots "$RUNNER_TEMP/shots"
       - name: Lưu ảnh từng màn
         if: ${{ !cancelled() }}

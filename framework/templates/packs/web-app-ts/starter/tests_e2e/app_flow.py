@@ -2,14 +2,16 @@
 
 Chạy từ gốc dự án khi ứng dụng đang mở:
 
-    python3 tests_e2e/app_flow.py --url http://127.0.0.1:3000 [--axe <axe.min.js>] [--shots <thư mục>]
+    python3 tests_e2e/app_flow.py --url http://127.0.0.1:3000 [--axe <axe.min.js>] [--shots <thư mục>] [--admin-url <PostgreSQL>]
 
 Kiểm thêm ở mỗi màn: không tràn ngang, không lỗi console, axe không có vi phạm (khi có `--axe`).
+Có `--admin-url` thì kiểm thêm: được thêm vào tổ chức khác giữa chừng, khách mới không lọt sang tổ chức đó.
 """
 
 from __future__ import annotations
 
 import argparse
+import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -55,7 +57,32 @@ def fill_customer(page: Page, full_name: str, phone: str, debt: str) -> None:
     dialog.get_by_role("button", name="Lưu").click()
 
 
-def flow(page: Page, url: str, check_axe: str | None, shots: Path | None, tag: str) -> list[str]:
+def query(admin_url: str, sql: str) -> str:
+    command = ["psql", admin_url, "-v", "ON_ERROR_STOP=1", "-Atc", sql]
+    return subprocess.run(command, check=True, capture_output=True, text=True, timeout=30).stdout.strip()
+
+
+def moved_to_another_org(page: Page, admin_url: str, email: str) -> None:
+    """Tìm chỉ dựng lại phần trang, thanh bên còn ghi tổ chức cũ: bấm Lưu lúc này phải bị từ chối."""
+    query(
+        admin_url,
+        "WITH org AS (INSERT INTO organizations (name) VALUES ('Công ty khác') RETURNING id) "
+        f"INSERT INTO members (org_id, user_id, role) SELECT org.id, u.id, 'owner' FROM org, \"user\" u WHERE u.email = '{email}'",
+    )
+    page.get_by_label("Tìm khách hàng").fill("chưa có ai")
+    page.get_by_role("button", name="Tìm").click()
+    expect(page.get_by_text("Không có kết quả")).to_be_visible()
+    expect(page.get_by_text("Cửa hàng Bình Minh")).to_be_visible()
+    page.get_by_role("button", name="Thêm khách hàng").click()
+    fill_customer(page, f"Khách {email}", "0901 234 567", "0")
+    expect(page.get_by_role("dialog").get_by_text("tổ chức của bạn vừa thay đổi")).to_be_visible()
+    assert query(admin_url, f"SELECT count(*) FROM customers WHERE full_name = 'Khách {email}'") == "0"
+    page.keyboard.press("Escape")
+    page.reload()
+    expect(page.get_by_text("Công ty khác")).to_be_visible()
+
+
+def flow(page: Page, url: str, check_axe: str | None, shots: Path | None, tag: str, admin_url: str | None) -> list[str]:
     page.set_default_timeout(10_000)
     check = Checker(page, check_axe, shots, tag)
     email = f"thu-{uuid4().hex[:10]}@example.com"
@@ -120,6 +147,9 @@ def flow(page: Page, url: str, check_axe: str | None, shots: Path | None, tag: s
     expect(dialog).to_be_hidden()
     expect(page.get_by_text("Đỗ Hữu Phước")).to_have_count(0)
 
+    if admin_url:
+        moved_to_another_org(page, admin_url, email)
+
     page.get_by_role("button", name="Đăng xuất").click()
     expect(page).to_have_url(f"{url}/dang-nhap")
     page.goto(f"{url}/customers")
@@ -132,6 +162,7 @@ def main() -> int:
     parser.add_argument("--url", default="http://127.0.0.1:3000")
     parser.add_argument("--axe", type=Path)
     parser.add_argument("--shots", type=Path)
+    parser.add_argument("--admin-url", help="tài khoản quản trị PostgreSQL của ứng dụng thử; cần lệnh psql")
     parser.add_argument("--browser", help="đường dẫn Chromium có sẵn; bỏ trống thì dùng bản của Playwright")
     args = parser.parse_args()
     axe = args.axe.read_text(encoding="utf-8") if args.axe else None
@@ -148,7 +179,8 @@ def main() -> int:
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(executable_path=args.browser)
             try:
-                return flow(browser.new_page(locale="vi-VN", **options), args.url.rstrip("/"), axe, args.shots, tag)
+                page = browser.new_page(locale="vi-VN", **options)
+                return flow(page, args.url.rstrip("/"), axe, args.shots, tag, args.admin_url)
             finally:
                 browser.close()
 

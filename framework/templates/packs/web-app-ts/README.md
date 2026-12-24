@@ -54,7 +54,7 @@ trang của nó trong `src/app/(app)/`, vẫn gọi `listRecords`, `saveRecord` 
 |---|---|---|
 | Cô lập tổ chức | `src/server/db.ts` `withOrg`, `migrations/` | RLS bật và ép ở mọi bảng nghiệp vụ; quên ngữ cảnh thì lỗi, không trả rỗng (`records.test.ts`, `schema.test.ts`) |
 | Tài khoản cơ sở dữ liệu | `assertSafeAccount` | ứng dụng không khởi động khi `DATABASE_URL` là tài khoản đọc được mọi tổ chức (`schema.test.ts`) |
-| Quyền | `src/server/records.ts` | kiểm ở máy chủ trong từng hàm đọc, ghi, xoá; vai trò đọc lại ở mỗi yêu cầu; form mở từ tổ chức cũ bị từ chối (`records.test.ts`, `auth.test.ts`, `actions.test.ts`) |
+| Quyền | `src/server/records.ts` | kiểm ở máy chủ trong từng hàm đọc, ghi, xoá; vai trò đọc lại ở mỗi yêu cầu; màn hình còn ghi tổ chức cũ thì không lưu được vào tổ chức mới (`records.test.ts`, `auth.test.ts`, `actions.test.ts`, `app_flow.py`) |
 | Hai người cùng sửa | cột `version` | người lưu sau được báo, không đè (`records.test.ts`) |
 | Nhật ký | bảng `audit_log` | chỉ thêm được; chỉ ghi tên trường thật sự đổi, không ghi giá trị (`records.test.ts`) |
 | Đăng nhập | `src/server/auth.ts` | sai mật khẩu và email lạ trả giống nhau; giới hạn số lần theo địa chỉ mạng; chặn yêu cầu từ trang khác; đăng xuất huỷ phiên (`auth.test.ts`) |
