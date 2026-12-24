@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import io
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -160,9 +161,18 @@ class EmptyCheckTest(unittest.TestCase):
             "test -f x; echo done",
             "make check || :",
             "true;",
+            "test -f set.txt; echo x",
+            "find . -name x; echo x",
+            "pytest --exit-first; exit 0",
+            "pnpm exec vitest run || true",
+            "docker compose exec -T api pytest; echo xong",
+            "bundle exec rspec || true",
         ):
             with self.subTest(cmd=cmd):
                 self.assertTrue(xt_waivers.is_empty_check(cmd))
+                with tempfile.TemporaryDirectory() as empty:  # chạy thật ở thư mục rỗng: đúng là không thể đỏ
+                    done = subprocess.run(["bash", "-o", "pipefail", "-c", cmd], cwd=empty, capture_output=True)
+                    self.assertEqual(done.returncode, 0)
 
     def test_commands_that_can_fail_are_not_flagged(self):
         for cmd in (
@@ -177,6 +187,27 @@ class EmptyCheckTest(unittest.TestCase):
             "printf x > /dev/full",
             "{ git grep -q x; test $? -eq 1; }",
             "a || false",
+            "set -e; test -f khong-co; echo xong",
+            "test -f khong-co || exit 1; echo xong",
+            "set -euo pipefail; false; true",
+            'trap "exit 1" ERR; false; echo x',
+            "set -o errexit; false; echo x",
+            "false; exit",
+            "\\exit 1; echo x",
+            "time exit 1; echo x",
+            "command exit 1; echo x",
+            "false || exit",
+            "if ! test -f x; then exit 1; fi; echo x",
+            ". ./moi-truong; echo x",
+            "{ . ./moi-truong; }; echo x",
+            "$LENH; echo x",
+            'cd "${THU_MUC:?}"; echo x',
+            "echo $((1 / 0)); echo x",
+            'grep -q "a; echo b"',
+            "pytest # ; true",
+            "echo 'a",
+            "false; printf '%d' x",
+            "printf",
         ):
             with self.subTest(cmd=cmd):
                 self.assertFalse(xt_waivers.is_empty_check(cmd))

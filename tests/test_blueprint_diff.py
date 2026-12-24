@@ -359,6 +359,49 @@ class RefreshTest(DiffCase):
         self.assertIn("format: 2\n", self.bp.read_text(encoding="utf-8"))
 
 
+class PlainNoteTest(DiffCase):
+    """Mục của khung không có `→ Kiểm:`/`· Nguồn:`: ghi chú tự do của dự án không phải chữ yêu cầu."""
+
+    def fresh(self) -> None:
+        for p in (self.bp, self.bl):
+            p.unlink(missing_ok=True)
+        self.assertEqual(self.compose("--profile", "web-app", "--scale", "M", "--include-may")[0], 0)
+
+    def refreshed(self) -> tuple[tuple[str, str], str]:
+        rc, _, err = self.compose("--refresh")
+        self.assertEqual(rc, 0, err)
+        return states(self.bp, self.bl)["BASE-SEC-003"], err
+
+    def test_state_and_note_survive(self) -> None:
+        for state, note in (("x", " — xong ở PR #12"), ("~", " (để bản sau)"), ("x", " — xong — Bằng chứng: e/1.txt")):
+            with self.subTest(note=note):
+                self.fresh()
+                row = "] `BASE-SEC-003` **MAY** Bug bounty."
+                self.edit(self.bl, "- [ " + row, f"- [{state}{row}{note}")
+                got, err = self.refreshed()
+                self.assertEqual(got, (state, "Bug bounty." + note))
+                self.assertNotIn("đổi chữ yêu cầu", err)
+
+    def test_changed_text_still_resets(self) -> None:
+        source = self.fw / "01-baseline" / "security.md"
+        text = source.read_text(encoding="utf-8")
+        cases = (
+            ("Bug bounty.", "Bug bounty có thưởng."),
+            ("Bug bounty.", "Bug"),
+            ("Bug bounty. — có thưởng → Kiểm: hợp đồng.", "Bug bounty."),
+            ("Bug bounty. — có thưởng → Kiểm: hợp đồng.", "Bug bounty. → Kiểm: hợp đồng."),
+        )
+        for old, new in cases:
+            with self.subTest(old=old, new=new):
+                source.write_text(text.replace("Bug bounty.", old), encoding="utf-8")
+                self.fresh()
+                self.edit(self.bl, "- [ ] `BASE-SEC-003`", "- [x] `BASE-SEC-003`")
+                source.write_text(text.replace("Bug bounty.", new), encoding="utf-8")
+                got, err = self.refreshed()
+                self.assertEqual(got[0], " ")
+                self.assertIn("đổi chữ yêu cầu", err)
+
+
 class ChangedTextTest(DiffCase):
     def change(self, old: str, new: str) -> None:
         api = self.fw / "08-backend" / "api.md"

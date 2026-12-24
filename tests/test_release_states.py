@@ -380,7 +380,9 @@ class UncheckedRowsHeaderTest(unittest.TestCase):
         out = {"head": "a" * 40, "verdict": "GO", "go": True, "rows": rows, "human": [], "subject": {}}
         out["promotion"] = {"state": "blocked", "reasons": ["x"]}
         printed = io.StringIO()
-        args = argparse.Namespace(blueprint="b", status="s", unchecked_must="warn", json=False)
+        args = argparse.Namespace(
+            blueprint="b", status="s", unchecked_must="warn", json=False, framework=xt.DEFAULT_FRAMEWORK
+        )
         with unittest.mock.patch.object(xt, "release_check", return_value=out), redirect_stdout(printed):
             xt.cmd_release_check(args)
         return printed.getvalue().splitlines()[0]

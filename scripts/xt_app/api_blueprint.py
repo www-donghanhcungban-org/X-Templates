@@ -1,7 +1,7 @@
 """`GET /api/blueprint` — tiến độ BLUEPRINT.md (SPEC-app §3, màn F-004).
 
-Đếm theo mức và `bad_lines` lấy nguyên từ `xt.blueprint_status`; phần theo module chỉ đọc lại cùng file bằng
-`xt.ITEM_RE` và heading `## `…`###### ` (module = heading gần nhất phía trên mục), không có parser riêng.
+Đếm theo mức, `bad_lines`, `bad_waivers`, `waiver_warnings` lấy nguyên từ `xt.blueprint_status`; phần theo module chỉ đọc
+lại cùng file bằng `xt.ITEM_RE` và heading `## `…`###### ` (module = heading gần nhất phía trên mục), không có parser riêng.
 Danh sách mục mở được lọc (`level`, `q`) trên toàn bộ rồi mới cắt ở `MAX_OPEN` (R-61): `matched` là số thật.
 """
 
@@ -65,9 +65,10 @@ def _inside(base: Path, target: Path) -> bool:
     return target.resolve().is_relative_to(base.resolve())
 
 
-def _scan(ctx: Ctx, files: List[Path]) -> Tuple[Dict[str, List[int]], Items]:
+def _scan(ctx: Ctx, files: List[Path], bad_waivers: List[str]) -> Tuple[Dict[str, List[int]], Items]:
     """Một lượt qua blueprint + backlog: đếm theo module [must_done, must_total, should_done, should_total] và mục mở.
-    `~` (miễn/không áp dụng) tính là đã giải quyết — khớp tiêu chí `--strict` (không còn `[ ]`)."""
+    `~` (miễn/không áp dụng) tính là đã giải quyết, trừ mục có trong `bad_waivers`: `--strict` đỏ vì nó nên còn mở."""
+    invalid = {w.split(" ", 1)[0] for w in bad_waivers}  # `<ID> (dòng N: lý do)`
     item_re = ctx.xt.ITEM_RE
     modules: Dict[str, List[int]] = {}
     opened: Items = {level: [] for level in LEVELS}
@@ -88,7 +89,7 @@ def _scan(ctx: Ctx, files: List[Path]) -> Tuple[Dict[str, List[int]], Items]:
             row = modules.setdefault(module, [0, 0, 0, 0])
             k = 0 if m["level"] == "MUST" else 2
             row[k + 1] += 1
-            if m["state"] != " ":
+            if m["state"] in "xX" or m["state"] == "~" and m["id"] not in invalid:
                 row[k] += 1
             else:
                 opened[m["level"]].append({"id": m["id"], "module": module, "text": m["text"]})
@@ -144,6 +145,8 @@ def _blueprint(ctx: Ctx) -> Reply:
                 "modules": [],
                 **_select({level: [] for level in LEVELS}, *flt),
                 "bad_lines": [],
+                "bad_waivers": [],
+                "waiver_warnings": [],
                 "check_cmd": None,
             }
         return 404, {"error": f"không có file {rel}"}
@@ -152,7 +155,7 @@ def _blueprint(ctx: Ctx) -> Reply:
         if not all(_inside(ctx.base, f) for f in files):
             return _bad("backlog khai ở frontmatter nằm ngoài dự án")
         status = ctx.xt.blueprint_status(target)
-        modules, opened = _scan(ctx, files)
+        modules, opened = _scan(ctx, files, status["bad_waivers"])
     except (OSError, UnicodeDecodeError):
         return _bad(f"không đọc được {rel} (cần UTF-8)")
     return 200, {
@@ -164,6 +167,8 @@ def _blueprint(ctx: Ctx) -> Reply:
         ],
         **_select(opened, *flt),
         "bad_lines": status["bad_lines"],
+        "bad_waivers": status["bad_waivers"],
+        "waiver_warnings": status["waiver_warnings"],
         "check_cmd": _check_cmd(ctx, rel),
     }
 

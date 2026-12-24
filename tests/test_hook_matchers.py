@@ -1338,6 +1338,20 @@ class InstallMinVersionTest(unittest.TestCase):
         self.assertEqual(path.read_bytes(), first)
         self.assertEqual([f.msg for f in xt.doctor_findings(self.target, ROOT, deep=False) if "T-5823" in f.msg], [])
 
+    def test_removing_the_project_hook_converges_in_one_install(self) -> None:
+        """Gỡ hook riêng khỏi mục gộp: mục `Bash` và mục phụ `PowerShell` cùng nâng matcher, guard không đăng ký hai lần."""
+        self.run_install()
+        path = self.target / ".claude" / "settings.json"
+        want = json.loads(path.read_bytes())
+        data = json.loads(path.read_bytes())
+        pre = data["hooks"]["PreToolUse"]
+        (entry,) = [e for e in pre if "pre-bash-guard" in str(e)]
+        entry["matcher"] = "Bash"
+        pre.append({**entry, "matcher": "PowerShell"})
+        path.write_text(json.dumps(data), encoding="utf-8")
+        self.run_install()
+        self.assertEqual(json.loads(path.read_bytes()), want)
+
     def test_project_regex_matcher_is_stable(self) -> None:
         """Matcher tự đặt là regex kèm hook riêng: chạy install lần hai không được đổi `settings.json`."""
         self.run_install()

@@ -3362,6 +3362,17 @@ class GitHooksTest(unittest.TestCase):
         self.assertEqual(install.merge_gemini_settings(gem, src), "merged")
         self.assertNotIn("context", json.loads(gem.read_text(encoding="utf-8")))
 
+    def test_reinstalling_leaves_gemini_settings_byte_for_byte(self):
+        self.run_install("--harness", "gemini")
+        gem = self.target / ".gemini" / "settings.json"
+        first = gem.read_bytes()
+        self.run_install("--harness", "gemini")
+        self.assertEqual(gem.read_bytes(), first)
+        own = json.dumps({**json.loads(first), "theme": "tối"}, indent=4).encode()  # dự án tự định dạng
+        gem.write_bytes(own)
+        self.run_install("--harness", "gemini")
+        self.assertEqual(gem.read_bytes(), own)
+
     def test_plan_lists_git_hooks_and_adapters_manifest_records_them(self):
         """AUD-HAR-204: `--plan` liệt kê git hook (thư mục thật theo `core.hooksPath`, `in_tree` khi là thư mục được track
         như `.husky/`) và adapter `--harness`, không ghi gì; `--no-git-hooks` không cài; cài thật ghi đường dẫn hook và

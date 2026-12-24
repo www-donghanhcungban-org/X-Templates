@@ -1,5 +1,5 @@
-// Mỗi file test: một cơ sở dữ liệu mới trên Postgres thật. Tài khoản quản trị (CREATEDB, CREATEROLE) lấy từ
-// MIGRATION_DATABASE_URL; chưa đặt biến đó thì lấy DATABASE_URL, như src/migrate.ts. Khi có cả hai, DATABASE_URL là tài
+// Mỗi file test: một cơ sở dữ liệu mới trên Postgres thật, dành riêng cho test. Tài khoản quản trị phải là superuser
+// (roles.test.ts đọc pg_authid, cấp vai trò pg_*), lấy từ MIGRATION_DATABASE_URL; chưa đặt biến đó thì lấy DATABASE_URL, như src/migrate.ts. Khi có cả hai, DATABASE_URL là tài
 // khoản của ứng dụng, có thể chưa được tạo, nên test không dùng tới. Thiếu cả hai → ném lỗi: test đỏ, không bỏ qua.
 // `owner` là tài khoản migration, chỉ dùng để dựng dữ liệu mẫu và soi lược đồ. `db` là tài khoản ứng dụng như khi chạy
 // thật; server và worker trong test luôn dùng `db`.

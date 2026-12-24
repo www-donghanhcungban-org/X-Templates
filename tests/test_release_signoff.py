@@ -401,7 +401,9 @@ class ReleaseSignCliTest(SignoffRepo):
         self.assertEqual(code, 0)
         self.assertIn("agent ký §5 docs/ops/GO-NO-GO-2026-11-08-v1.2.0.md", out)
         # review #480: MUST tick không lệnh kiểm là FAIL khi agent ký (không phải ⚠)
-        check.assert_called_once_with(self.repo, "BLUEPRINT.md", "docs/ops/AUDIT-STATUS.md", unchecked_must="fail")
+        check.assert_called_once_with(
+            self.repo, "BLUEPRINT.md", "docs/ops/AUDIT-STATUS.md", unchecked_must="fail", fw=xt.DEFAULT_FRAMEWORK
+        )
 
     def test_release_check_hint_follows_key(self):
         full = {

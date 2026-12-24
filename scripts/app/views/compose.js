@@ -36,15 +36,15 @@ function intro(h, opts) {
   return h("p", null, opts.current ? "Form đang dùng cấu hình của BLUEPRINT.md." : "Dự án chưa có BLUEPRINT.md. Form dùng giá trị mặc định.");
 }
 
-export async function render(main, { api, h, loading, empty, error }) {
+export async function render(main, { api, h, fill, loading, empty, error }) {
   const form = h("form", { class: "compose" });
   const preview = h("section", { "aria-live": "polite" });
-  main.replaceChildren(h("h1", null, "Ghép blueprint"), form, preview);
+  fill(main, h("h1", null, "Ghép blueprint"), form, preview);
   let opts;
   try {
     opts = await api("/api/compose/options");
   } catch (e) {
-    return error(form, e, () => render(main, { api, h, loading, empty, error }));
+    return error(form, e, () => render(main, { api, h, fill, loading, empty, error }));
   }
   const cur = { ...DEFAULTS, ...opts.current };
   const [profL, profile] = single(h, "cp-profile", "Hồ sơ", opts.profiles, cur.profile);
@@ -55,7 +55,7 @@ export async function render(main, { api, h, loading, empty, error }) {
   const may = h("input", { id: "cp-may", type: "checkbox", checked: cur.include_may });
   const layout = h("select", { id: "cp-layout" }, LAYOUTS.map(([v, t]) => h("option", { value: v, selected: v === cur.layout }, t)));
   const run = h("button", { type: "submit" }, "Xem trước");
-  form.replaceChildren(
+  fill(form,
     intro(h, opts), profL, profile, scaleL, scale, indL, ind, addL, add, featL, feat,
     h("label", { for: "cp-may" }, may, " Gồm mục MAY (--include-may)"),
     h("label", { for: "cp-layout" }, "Số tệp"), layout, run);
@@ -86,7 +86,7 @@ export async function render(main, { api, h, loading, empty, error }) {
     ]);
     const cancel = h("button", { type: "button" }, data.confirm ? "Huỷ, không ghi" : "Đóng");
     cancel.addEventListener("click", () => {
-      out.replaceChildren(h("p", { role: "status" }, "Chưa ghi gì."));
+      fill(out, h("p", { role: "status" }, "Chưa ghi gì."));
       btn.focus();
     });
     const box = h("div", { class: "state error", role: "group", "aria-labelledby": "cp-drop-title" },
@@ -100,7 +100,7 @@ export async function render(main, { api, h, loading, empty, error }) {
     } else {
       box.append(h("p", null, "Khôi phục tệp bị thiếu hoặc sửa dòng lỗi (xem git), rồi ghi lại."), cancel);
     }
-    out.replaceChildren(box);
+    fill(out, box);
     title.focus();
   }
 
@@ -113,7 +113,7 @@ export async function render(main, { api, h, loading, empty, error }) {
       const done = h("p", { role: "status", tabindex: "-1" },
         "Đã ghi " + r.written.join(", ") + " — giữ " + r.kept + " mục, đặt lại " + r.stale + ", mất ghi chú " + r.dropped +
         ", bỏ " + r.removed.length + (r.removed.length ? ": " + r.removed.join(", ") : "") + ".");
-      out.replaceChildren(done);
+      fill(out, done);
       done.focus();
     } catch (e) {
       if (e.status === 409 && e.data && e.data.losses) conflict(p, btn, out, e.data, Boolean(confirm));
@@ -134,7 +134,7 @@ export async function render(main, { api, h, loading, empty, error }) {
       save.addEventListener("click", () => {
         if (window.confirm("Ghi BLUEPRINT.md trong dự án? Tick đã có được giữ theo ID.")) send(p, save, out);
       });
-      preview.replaceChildren(
+      fill(preview,
         h("p", null, "MUST " + d.counts.MUST + " · SHOULD " + d.counts.SHOULD + " · MAY " + d.counts.MAY + (d.truncated ? " · xem trước bị cắt ở 512 KB" : "")),
         h("p", null, h("a", { href: blob, download: "BLUEPRINT.md" }, "Tải .md"), " · ", save),
         out,

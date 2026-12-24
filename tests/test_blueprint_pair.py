@@ -90,6 +90,16 @@ class CrashTest(PairCase):
                         self.assertEqual(states(self.bp, self.bl), want)
                         self.assertEqual((self.strict(), self.hidden()), ((0, []), []))
 
+    def test_read_only_files_are_still_replaced(self) -> None:
+        """Tệp 0444 vẫn thay được vì thư mục ghi được; mở lại bằng O_RDWR từng làm lệnh dừng giữa chừng."""
+        want = self.ready("S")
+        for p in (self.bp, self.bl):
+            p.chmod(0o444)
+        rc, _, err = self.compose("--refresh", "--scale", "M")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual([p.stat().st_mode & 0o777 for p in (self.bp, self.bl)], [0o444, 0o444])
+        self.assertEqual((states(self.bp, self.bl), self.hidden()), (want, []))
+
     def failing(self, at: int, forever: bool) -> Any:
         """`write_atomic` báo hết đĩa ở lần thứ `at` (và mọi lần sau nếu `forever`)."""
         real, calls = xt.write_atomic, []

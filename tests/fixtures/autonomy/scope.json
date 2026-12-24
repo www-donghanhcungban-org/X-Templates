@@ -1578,6 +1578,18 @@
   {
    "reason": "Lối miễn hàng N/A của `release-check`, không phải quyết định guard/PR/CI; kiểm bằng tests.test_release_signoff_scale.",
    "ids": ["AUD-HAR-385"]
+  },
+  {
+   "reason": "Dashboard đếm miễn trừ hỏng, hướng dẫn nâng và CHANGELOG của gói web-api-ts: không phải quyết định guard/PR/CI; kiểm bằng tests.test_app_blueprint và tests.test_release_docs.",
+   "ids": ["AUD-XFEAT-064", "AUD-DOC-366", "AUD-DOC-367"]
+  },
+  {
+   "reason": "Drift coi tệp .github/ mà dự án đã xoá là tuỳ chỉnh, không phải quyết định guard/PR/CI; kiểm bằng tests.test_upgrade_rehearsal.",
+   "ids": ["AUD-HAR-1082"]
+  },
+  {
+   "reason": "Nội dung sổ từ chối, hạn giờ của adapter và thứ tự hỏi/cấm trong hook MCP: corpus xét từng lệnh qua guard.py nên không phủ; kiểm bằng tests.test_denials, tests.test_adapters và tests.test_hook_matchers.",
+   "ids": ["AUD-SEC-1052", "AUD-SEC-1053", "AUD-SEC-1054"]
   }
  ]
 }

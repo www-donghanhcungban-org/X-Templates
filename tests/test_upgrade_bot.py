@@ -310,6 +310,18 @@ class RealInstallerTest(ProjectFixture):
                     shutil.copy2(src, dst, follow_symlinks=False)
         self.tag_release(version, days)
 
+    def test_label_is_one_clean_line_whatever_git_prints(self):
+        """`log.showSignature=true` từng đưa đầu ra của gpg vào tệp VERSION được commit."""
+        self.release("1.1.0")
+        head = self.git(self.up, "rev-parse", "HEAD")
+        want = f"1.1.0 ({self.git(self.up, 'log', '-1', '--format=%h %cs')})"
+        self.git(self.up, "config", "log.showSignature", "true")
+        self.assertEqual(dist.release_label(self.up, "v1.1.0", head), want)
+        noisy = mock.Mock(stdout="gpg: Good signature\nabc1234 2026-12-24\n")
+        with mock.patch.object(dist, "command", return_value=noisy) as call:
+            self.assertEqual(dist.release_label(self.up, "v1.1.0", head), "1.1.0")
+        self.assertIn("--no-show-signature", call.call_args.args)
+
     def test_real_installer_opens_pr_without_hooks_product_checks_or_token(self):
         self.release("1.1.0")
         self.assertEqual(xt.main(["upgrade", "open-pr"]), 0)
@@ -324,7 +336,10 @@ class RealInstallerTest(ProjectFixture):
         self.assertIn("- `.claude/hooks/guard.py`: thêm", active)
         self.assertEqual(self.git(self.origin, "show", f"{ref}:.xtemplates/VERSION").split()[0], "1.1.0")
         installs = [argv for _, argv, _ in self.calls if argv[1:2] and argv[1].endswith("scripts/install.py")]
-        self.assertEqual([a[2:] for a in installs], [(".", "--with-github", "--no-git-hooks")])
+        head = self.git(self.up, "log", "-1", "--format=%h %cs", "v1.1.0^{commit}")
+        label = f"1.1.0 ({head})"  # archive không có `.git`: bộ cài không tự biết commit và ngày
+        self.assertEqual([a[2:] for a in installs], [(".", "--label", label, "--with-github", "--no-git-hooks")])
+        self.assertEqual(self.git(self.origin, "show", f"{ref}:.xtemplates/VERSION"), label)
         first = self.git(self.origin, "rev-parse", ref)
         # Product code later registers hooks in the clone; a blueprint check command is product code too.
         self.plant = True

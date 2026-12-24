@@ -12017,37 +12017,35 @@ def _verified_blueprint_run(base: Path, bp: Path) -> Optional[Dict[str, Any]]:
     }
 
 
-def human_must_ids() -> Set[str]:
-    """Các ID lớp B ở bảng chính thức (D-529) của khung đã cài."""
-    path = DEFAULT_FRAMEWORK / "11-autonomous-loop/stop-points-and-escalation.md"
+def human_must_ids(fw: Optional[Path] = None) -> Set[str]:
+    """Các ID lớp B ở bảng chính thức (D-529: đúng 16 mục đã đối chiếu) của khung `fw` (vắng: khung đã cài)."""
+    path = (fw or DEFAULT_FRAMEWORK) / "11-autonomous-loop/stop-points-and-escalation.md"
     text = path.read_text(encoding="utf-8")
     section = re.search(r"^## Phân lớp các mục MUST có công việc của người$([\s\S]*?)(?=^## |\Z)", text, re.M)
     if not section:
         raise ValueError(f"{path.name}: thiếu bảng lớp A/B/C")
     items = re.findall(r"^\| `([A-Z][A-Z0-9-]+-\d{3,})` \| ([ABC]) \|", section[1], re.M)
     lines = [line for line in section[1].splitlines() if line.startswith("| `")]
-    if (
-        len(items) != 16  # D-529: số mục đã đối chiếu của bảng phiên bản 1
-        or len(items) != len(lines)
-        or len({key for key, _ in items}) != len(items)
-        or {kind for _, kind in items} != set("ABC")
-    ):
+    if {len(items), len(lines), len(dict(items))} != {16} or {kind for _, kind in items} != set("ABC"):
         raise ValueError(f"{path.name}: ID/lớp thiếu, trùng hoặc không hợp lệ")
     return {key for key, kind in items if kind == "B"}
 
 
-def _release_blueprint(base: Path, blueprint: str) -> Dict[str, str]:
+def _release_blueprint(base: Path, blueprint: str, fw: Optional[Path] = None) -> Dict[str, str]:
     bp = base / blueprint
     if not bp.is_file():
         return _release_row("blueprint", "FAIL", f"không thấy {blueprint} — `xt.py compose` rồi tick theo bằng chứng")
     try:
         s = blueprint_status(bp)
-        waiting = set(s["open_must"]) & human_must_ids() if s["open_must"] else set()
         run = _verified_blueprint_run(base, bp) or _blueprint_run(bp)
     except (OSError, ValueError) as exc:  # ValueError: không phải UTF-8 — FAIL có JSON, không traceback (AUD-CODE-017)
         return _release_row("blueprint", "FAIL", f"không đọc được {blueprint} (hoặc backlog nó khai): {exc}")
     if run is None:
         return _release_row("blueprint", "FAIL", "không chạy được lệnh kiểm (XT_RECORD_TIMEOUT sai)")
+    try:
+        waiting = set(s["open_must"]) & human_must_ids(fw) if s["open_must"] else set()
+    except (OSError, ValueError) as exc:
+        return _release_row("blueprint", "FAIL", f"không đọc được khung đang chọn (đổi bằng `--framework`): {exc}")
     autonomous = set(s["open_must"]) - waiting
     bad = [f"MUST mở {len(autonomous)}"] if autonomous else []
     bad += [f"miễn trừ không hợp lệ {len(s['bad_waivers'])}"] if s["bad_waivers"] else []
@@ -13391,7 +13389,9 @@ def _release_deploy(base: Path, subject: dict[str, Any]) -> list[dict[str, str]]
     return [_release_row("deploy", "FAIL", f"{reason} — kiểm cấu hình/sổ, chạy xt.py deploy run --env dev")]
 
 
-def release_check(base: Path, blueprint: str, status: str, unchecked_must: str = "warn") -> Dict[str, Any]:
+def release_check(
+    base: Path, blueprint: str, status: str, unchecked_must: str = "warn", fw: Optional[Path] = None
+) -> Dict[str, Any]:
     """Cổng G7 máy đọc (ADR-0029): gom `blueprint-status --strict --run`, `audit check --strict`, kiểm lại cuối của autopilot
     và cây git thành bảng PASS/FAIL/N-A có bằng chứng — cùng nguồn cho GO-NO-GO.md (phần máy) và JSON. GO chỉ khi không
     hàng BLOCKER nào FAIL; hàng N/A BLOCKER là việc của người (không tính GO, không tính NO-GO — ghi rõ). ADR-0031: pha
@@ -13400,7 +13400,7 @@ def release_check(base: Path, blueprint: str, status: str, unchecked_must: str =
     runs = {key: _release_run(base, blueprint, key, what) for key, what in RELEASE_RUN_KEYS}
     art_row, arts = _release_artifacts(base)
     rows = [
-        _release_blueprint(base, blueprint),
+        _release_blueprint(base, blueprint, fw),
         _release_audit(base, status),
         _release_verify(base),
     ]
@@ -13427,7 +13427,7 @@ def release_check(base: Path, blueprint: str, status: str, unchecked_must: str =
         _release_unchecked_must(base, blueprint, unchecked_must),
         *(
             _release_row("blueprint_drift", "WARN", m, "SHOULD")
-            for m in [_blueprint_drift(base, DEFAULT_FRAMEWORK, blueprint)]
+            for m in [_blueprint_drift(base, fw or DEFAULT_FRAMEWORK, blueprint)]
             if m
         ),
         *(r for n in ("parallel", "guard_pin") if (p := addon(n)) for r in p.release_rows(sys.modules[__name__], base)),
@@ -13457,7 +13457,7 @@ def release_check(base: Path, blueprint: str, status: str, unchecked_must: str =
 
 def cmd_release_check(args: argparse.Namespace) -> int:
     base = project_dir()
-    out = release_check(base, args.blueprint, args.status, args.unchecked_must)
+    out = release_check(base, args.blueprint, args.status, args.unchecked_must, args.framework)
     if args.json:
         print(json.dumps(out, ensure_ascii=False))
     else:
@@ -14853,7 +14853,7 @@ def cmd_release_sign(args: argparse.Namespace) -> int:
         scale = (_blueprint_front(base, RELEASE_SIGN_BLUEPRINT) or ("", "", ""))[0]
         if scale in ("M", "L"):
             _scale_permission(base, "release_signoff_scale", scale, (_stage_clean_head(base),))
-        rc = release_check(base, RELEASE_SIGN_BLUEPRINT, RELEASE_SIGN_STATUS, unchecked_must="fail")
+        rc = release_check(base, RELEASE_SIGN_BLUEPRINT, RELEASE_SIGN_STATUS, unchecked_must="fail", fw=args.framework)
         rel = release_sign(base, args.file, args.note, rc)
     except (ReleaseSignError, StageError, ValueError, OSError) as exc:
         print(f"✗ {exc}", file=sys.stderr)
@@ -16916,17 +16916,19 @@ def _manifest_hex(value: object) -> Optional[str]:
     return value.removeprefix("sha256:") if isinstance(value, str) else None
 
 
-def _drift_files(base: Path, files: Dict[str, Any]) -> List[Dict[str, str]]:
-    """File trong manifest: thiếu → `missing`; hash khác hash khung đã cài (`_manifest_hex`: nhận `sha256:<hex>` lẫn hex
-    trần) → `modified` (tuỳ chỉnh của dự án; file gốc `DRIFT_OWN_FILES` do dự án sở hữu thì không báo — T-1732);
-    đường tuyệt đối/`..`/không phải file thường → `invalid`, không đọc (PR #173)."""
+def _drift_files(base: Path, files: Dict[str, Any], deleted: Sequence[str] = ()) -> List[Dict[str, str]]:
+    """File trong manifest: thiếu → `missing` (`deleted`, dự án cố ý xoá → `modified`); hash khác hash khung
+    đã cài (`_manifest_hex`: nhận `sha256:<hex>` lẫn hex trần) → `modified` (tuỳ chỉnh của dự án; file gốc
+    `DRIFT_OWN_FILES` do dự án sở hữu thì không báo — T-1732); đường tuyệt đối/`..`/không phải file thường → `invalid`, không đọc (PR #173)."""
     out = []
     for rel, digest in sorted(files.items()):
         path = _safe_rel_path(base, rel)
         try:
             have = _file_sha256(path) if path else None
         except OSError:
-            if rel not in DRIFT_DOCS:  # AGENTS/CLAUDE thiếu đã có `_drift_docs` báo — không báo hai lần
+            if rel in deleted:
+                out.append(_drift("file", "modified", rel, f"{rel} dự án đã xoá — lần nâng không chép lại"))
+            elif rel not in DRIFT_DOCS:  # AGENTS/CLAUDE thiếu đã có `_drift_docs` báo — không báo hai lần
                 out.append(_drift("file", "missing", rel, f"{rel} có trong manifest nhưng không còn ở dự án"))
             continue
         if have is None:
@@ -17001,12 +17003,10 @@ def drift_report(base: Path, latest_arg: Optional[str] = None) -> Dict[str, Any]
     manifest = _read_json_obj(base / ".xtemplates" / "manifest.json")
     installed, latest, found = _drift_version(base, latest_arg)
     if manifest is None:
-        found.append(
-            _drift("manifest", "missing", ".xtemplates/manifest.json", "thiếu hoặc hỏng — chạy lại `install.py`")
-        )
+        found.append(_drift("manifest", "missing", ".xtemplates/manifest.json", "thiếu/hỏng — chạy lại `install.py`"))
     else:
-        files, rules = manifest.get("files"), manifest.get("rules")
-        found += _drift_files(base, files if isinstance(files, dict) else {})
+        files, rules, gone = (manifest.get(key) for key in ("files", "rules", "deleted"))
+        found += _drift_files(base, files if isinstance(files, dict) else {}, gone if isinstance(gone, list) else ())
         found += _drift_permissions(base, rules if isinstance(rules, dict) else {})
     found += _drift_docs(base)
     ok = all(d["state"] == "modified" for d in found)
