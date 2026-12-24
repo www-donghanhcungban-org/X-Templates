@@ -831,7 +831,7 @@ class AdapterGuardLogTest(unittest.TestCase):
         return [json.loads(x) for x in self.log.read_text(encoding="utf-8").splitlines()]
 
     def test_deny_allow_and_no_verify_are_logged(self) -> None:
-        self.enterContext(mock.patch.dict(os.environ, {"XT_GUARD_POLICY": ""}))  # test_hooks đặt strict lúc import
+        self.enterContext(mock.patch.dict(os.environ, {"XT_GUARD_POLICY": ""}))  # hooks_support đặt strict lúc import
         self.log.parent.mkdir()
         self.assertIn("deny", self.run_shell("grok", "git push --force origin main"))
         self.assertEqual(self.run_shell("grok", "git status"), "")

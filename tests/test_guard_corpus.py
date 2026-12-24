@@ -1,7 +1,7 @@
 """Bộ tấn công sinh biến thể cho guard (D-044): lệnh hạt giống phải bị chặn × phép biến đổi cú pháp shell (đơn và cặp) —
 mọi biến thể vẫn `deny`; và bộ lệnh hợp lệ agent hay chạy — không lệnh nào bị chặn nhầm.
 
-Ca viết tay trong test_hooks.py là các lỗ reviewer đã tìm; bộ này đi trước: thêm hạt giống hoặc phép biến đổi là
+Ca viết tay trong test_hooks*.py là các lỗ reviewer đã tìm; bộ này đi trước: thêm hạt giống hoặc phép biến đổi là
 nhân lên hàng trăm ca. Quyết định đo như hook trả ra (`apply_policy` của chính sách mặc định, ADR-0018).
 """
 
@@ -214,7 +214,7 @@ ALLOW = (
     "msg='fix: rm -rf ~ docs'; git status",
     "python3 -c \"import subprocess; subprocess.run(['ls', '-la'])\"",
     'echo "<<E" > /tmp/f',
-    # bản nhắc `\\$IFS` nay chặn có chủ ý (ADR-0065: `\\$` trong nháy kép khi lệnh nhắc IFS — test_hooks IFS_ADR65_BAD)
+    # bản nhắc `\\$IFS` nay chặn có chủ ý (ADR-0065: `\\$` trong nháy kép khi lệnh nhắc IFS — test_hooks_matrix IFS_ADR65_BAD)
     'git commit -q -m "docs: nhắc <<E và \\$HOME"',
     "touch /tmp/x",
     "echo $'a\\tb'",

@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import xt
 import xt_denials
-from test_hooks import run_hook
+from hooks_support import run_hook
 
 PLAN = "- [ ] `T-001` việc — Gate: `true`\n"
 VERDICT = (
