@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { type Auth, createAuth } from "../src/server/auth.ts";
 import { createOrganization, findMember } from "../src/server/members.ts";
 import { count, newActor, openDb, type TestDb } from "./helpers.ts";
@@ -44,7 +44,7 @@ describe("đăng nhập", () => {
   });
 
   it("mật khẩu ngắn bị từ chối; sai mật khẩu và email lạ trả lời giống nhau", async () => {
-    expect((await signUp("ngan@example.com", "ngan")).status).toBe(400);
+    expect((await signUp("ngan@example.com", "muoi-mot-ky")).status).toBe(400);
     await signUp("binh@example.com");
     const wrong = await call("sign-in/email", { email: "binh@example.com", password: "sai-mat-khau-roi" });
     const unknown = await call("sign-in/email", { email: "khong-co@example.com", password: "sai-mat-khau-roi" });
@@ -61,6 +61,27 @@ describe("đăng nhập", () => {
     const from = { "x-forwarded-for": "203.0.113.9" };
     for (let n = 0; n < 5; n++) await call("sign-in/email", { email: "dung@example.com", password: "sai-mat-khau-roi" }, from);
     expect((await call("sign-in/email", { email: "dung@example.com", password: PASSWORD }, from)).status).toBe(429);
+  });
+
+  it("tạo quá nhiều tài khoản từ một địa chỉ thì bị chặn", async () => {
+    const from = { "x-forwarded-for": "203.0.113.10" };
+    const attempt = () => call("sign-up/email", { email: "lien-tuc@example.com", password: "ngan", name: "An" }, from);
+    for (let n = 0; n < 10; n++) expect((await attempt()).status).toBe(400);
+    expect((await attempt()).status).toBe(429);
+  });
+
+  it("hai người đăng ký cùng email một lúc: nhật ký không có email", async () => {
+    const lines: unknown[] = [];
+    const spies = (["log", "info", "warn", "error"] as const).map((name) =>
+      vi.spyOn(console, name).mockImplementation((...args) => void lines.push(...args)),
+    );
+    const answers = await Promise.all([signUp("trung@example.com"), signUp("trung@example.com")]);
+    for (const spy of spies) spy.mockRestore();
+    expect(answers.map((answer) => answer.status).sort()[0]).toBe(200);
+    expect(lines.length).toBeGreaterThan(0);
+    expect(
+      lines.map((line) => (line instanceof Error ? JSON.stringify({ ...line, text: line.message }) : String(line))).join(),
+    ).not.toContain("trung@example.com");
   });
 
   it("yêu cầu có cookie từ trang khác bị từ chối", async () => {

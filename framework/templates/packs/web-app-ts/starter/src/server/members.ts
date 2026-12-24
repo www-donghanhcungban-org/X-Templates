@@ -19,6 +19,7 @@ export async function findMember(db: Db, userId: string): Promise<Member | null>
     .select(["members.org_id as org_id", "members.role as role", "organizations.name as org_name"])
     .where("members.user_id", "=", userId)
     .orderBy("members.created_at", "desc")
+    .orderBy("members.org_id")
     .executeTakeFirst();
   if (!row || !isRole(row.role)) return null;
   return { userId, orgId: String(row.org_id), role: row.role, orgName: String(row.org_name) };

@@ -3542,3 +3542,17 @@
 - Chọn: Máy giữ việc dùng lại, gói web đúng nền đang dùng, rồi ngừng chép mã khung
 - Lý do (tiêu chí chất lượng cuối): Đo trên 8 ứng dụng web thật: luật bằng chữ đã có mà xboss vẫn có 136 tệp tự viết nút, 3 tệp dùng nút chung; gói khởi đầu dùng HTML thuần trong khi 6 trên 8 dự án chạy Next.js. Plugin chưa nạp được ở phiên cloud (tài liệu Claude Code đọc 2026-12-25)
 - Đường lùi: Mỗi lát là một PR hoàn lại được; xoá .xt-reuse.json thì cổng về chế độ báo cáo
+
+### D-969 · 2026-12-24T23:31:28+00:00 · Phát hành các thay đổi sau 3.50.0 bằng số nào?
+
+- Phương án: (1) 3.51.0: thêm lệnh reuse-check, gói web-app-ts và cờ --layout, mặc định không đổi · (2) 4.0.0: coi manifest có khoá mới và doctor --drift đỏ khi thiếu tệp công cụ là phá vỡ tương thích · (3) 3.50.1: chỉ phát hành phần sửa, giữ tính năng mới lại
+- Chọn: 3.51.0: thêm lệnh reuse-check, gói web-app-ts và cờ --layout, mặc định không đổi
+- Lý do (tiêu chí chất lượng cuối): Chỉ thêm tính năng, không gỡ lệnh nào; người rà nâng thử từ v2.0.0, v3.20.0, v3.37.0 và v3.50.0 theo cách mặc định đều đạt. Hai tính năng mới phải tự bật. Lệnh doctor --drift chỉ đỏ thêm khi tệp công cụ bị mất, lời báo nêu cách sửa
+- Đường lùi: Dự án đích ở lại v3.50.0 hoặc git revert commit nâng; không thay tag đã phát hành
+
+### D-970 · 2026-12-24T23:46:48+00:00 · Ngoại lệ get-tsconfig beta ở ADR-0175 chỉ nêu astro 7.5.1, trong khi lockfile đang ở 7.5.2: xử lý thế nào?
+
+- Phương án: (1) Mở ngoại lệ cho đúng astro 7.5.2 với cùng gói beta và cùng hạn 2027-03-02 · (2) Hạ astro về 7.5.1
+- Chọn: Mở ngoại lệ cho đúng astro 7.5.2 với cùng gói beta và cùng hạn 2027-03-02
+- Lý do (tiêu chí chất lượng cuối): ADR-0175 đã xác minh từ registry rằng 7.5.2 ghim cùng get-tsconfig 5.0.0-beta.7; test vẫn đỏ với bản khác; hạ bản không bỏ được gói beta
+- Đường lùi: Revert PR #1454 và dòng trạng thái ở ADR-0175

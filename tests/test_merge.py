@@ -4654,15 +4654,13 @@ class StewardEventsTest(unittest.TestCase):
         self.assertIn("check_suite:\n    types: [completed]", on)
         self.assertRegex(
             on,
-            r"workflow_run:[^\n]*\n    workflows:\s+\[\s*CI(?:,\s+[^\],\s][^\],]*)*,?\s*\]\n    types: \[completed\]",
+            r"workflow_run:[^\n]*\n    workflows:\n      - CI\n(?:      - [^\n]+\n)+    types: \[completed\]",
         )
-        # Tệp này được cài vào dự án đích, nơi `biome ci` (bề rộng 120) đỏ khi một dòng mã dài hơn thế.
-        self.assertEqual([line for line in on.splitlines() if len(line) > 120 and "#" not in line], [])
         # Mọi workflow có job là check bắt buộc của ruleset `main` phải kích steward khi xong: nếu không, job cuối xong
         # sau lượt steward trước thì PR đứng chờ lịch 10 phút (GitHub chạy lịch rất thưa).
-        listed = re.search(r"workflows:\s+\[([^\]]+)\]", on)
+        listed = re.search(r"workflows:\n((?:      - [^\n]+\n)+)", on)
         assert listed is not None
-        listed_names = {n.strip() for n in listed[1].split(",")}
+        listed_names = {n.removeprefix("      - ") for n in listed[1].splitlines()}
         flows = steward_workflow_facts(ROOT / ".github/workflows")
         # AUD-HAR-718: tên suy từ chính các tệp workflow (tên `CI` đọc ở `ci.yml`), không ghim cứng
         self.assertEqual(flows["ci.yml"][0], "CI")

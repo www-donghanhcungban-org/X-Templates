@@ -19,7 +19,9 @@ export async function assertSafeAccount(db: Db): Promise<void> {
         AND has_table_privilege(c.oid, 'SELECT')
     ) AS unsafe FROM pg_roles r WHERE r.rolname = current_user`.execute(db);
   if (rows[0]?.unsafe !== false) {
-    throw new Error("DATABASE_URL đang dùng tài khoản đọc được mọi tổ chức; tạo tài khoản riêng theo README §Triển khai");
+    throw new Error(
+      "DATABASE_URL đang dùng tài khoản đọc được mọi tổ chức; tạo tài khoản riêng theo mục Triển khai ở .xtemplates/framework/templates/packs/web-app-ts/README.md",
+    );
   }
 }
 

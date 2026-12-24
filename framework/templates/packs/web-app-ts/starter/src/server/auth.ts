@@ -26,6 +26,8 @@ export function createAuth(db: Db) {
     secret: signingKey(),
     database: { db, type: "postgres" },
     telemetry: { enabled: false },
+    // Chi tiết đi kèm là lỗi của cơ sở dữ liệu, có thể chứa email: chỉ ghi câu thông báo.
+    logger: { log: (level, message) => console.error(JSON.stringify({ event: "auth", level, message })) },
     // Thư viện tự tắt kiểm nguồn gốc khi NODE_ENV=test; khai rõ để mọi môi trường chặn yêu cầu từ trang khác như nhau.
     advanced: { disableOriginCheck: false },
     emailAndPassword: { enabled: true, minPasswordLength: 12, maxPasswordLength: 128 },

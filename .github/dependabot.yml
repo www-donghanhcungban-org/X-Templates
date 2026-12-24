@@ -25,6 +25,10 @@ updates:
     groups:
       pack-npm:
         patterns: ["*"]
+    ignore:
+      # Kiểu Node bám runtime 24 của gói (D-479): bản mới hơn cho qua API mà Node 24 chưa có.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
   # Lockfile pnpm của gói web-app-ts (T-5849): cùng nhịp và cooldown với web-api-ts.
   - package-ecosystem: npm
     directory: /framework/templates/packs/web-app-ts/starter
@@ -37,6 +41,10 @@ updates:
     groups:
       web-app-npm:
         patterns: ["*"]
+    ignore:
+      # Kiểu Node bám runtime 24 của gói (D-479): bản mới hơn cho qua API mà Node 24 chưa có.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
   # Lockfile pnpm của gói site-cms-ts (T-5322): cùng nhịp và cooldown với web-api-ts.
   - package-ecosystem: npm
     directory: /framework/templates/packs/site-cms-ts/starter
@@ -49,6 +57,10 @@ updates:
     groups:
       site-cms-npm:
         patterns: ["*"]
+    ignore:
+      # Kiểu Node bám runtime 24 của gói (D-479): bản mới hơn cho qua API mà Node 24 chưa có.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
   # Lockfile npm của verify-render (AUD-DEP-040): cập nhật các gói Playwright cùng nhóm.
   - package-ecosystem: npm
     directory: /tests_e2e/verify-render-deps
