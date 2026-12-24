@@ -244,7 +244,49 @@ class SwitchLayoutTest(LayoutCase):
         code, said = self.put(project, "--layout", "artifact")
         self.assertEqual(code, 0, said)
         self.assertEqual(own.read_text(encoding="utf-8"), "giữ\n")
-        self.assertIn("không phải của khung ở xt_app", said)
+        self.assertIn("còn xt_app không phải của bản khung này", said)
+        before = digest(project)
+        code, said = self.put(
+            project, "--layout", "tree"
+        )  # `tree` thay cả thư mục nên phải dừng, không xoá tệp vừa giữ
+        self.assertEqual((code, digest(project)), (2, before))
+        self.assertIn("xt_app/cua_du_an.txt", said)
+
+    def test_own_files_on_the_way_stop_the_switch(self) -> None:
+        for layout, other, name in (
+            ("artifact", "tree", "xt_find.py"),
+            ("artifact", "tree", "xt_app"),
+            ("tree", "artifact", "xt.pyz"),
+            ("tree", "artifact", ".gitattributes"),
+            ("tree", "artifact", "app/views/cua-toi.js"),
+        ):
+            with self.subTest(layout, name=name):
+                project = self.copy(layout)
+                (project / TOOLS / name).write_text("của dự án\n", encoding="utf-8")
+                before = digest(project)
+                plan = project.parent / "plan.json"
+                for flags in ((), ("--plan",), ("--write-plan", str(plan))):
+                    code, said = self.put(project, "--layout", other, *flags)
+                    self.assertEqual(code, 2, flags)
+                    self.assertIn(f"{TOOLS}/{name}", said)
+                    self.assertIn("ra ngoài .xtemplates/", said)
+                self.assertFalse(plan.exists())
+                shutil.rmtree(project / ".xt-install", ignore_errors=True)
+                self.assertEqual(digest(project), before)
+
+    def test_own_links_in_a_replaced_folder_stop_the_switch(self) -> None:
+        for name in ("app/lien-ket", "app/views/thu-muc"):
+            with self.subTest(name):
+                project = self.copy("tree")
+                (project / TOOLS / name).symlink_to(project.parent)
+                code, said = self.put(project, "--layout", "artifact")
+                self.assertEqual(code, 2)
+                self.assertIn(f"{TOOLS}/{name}", said)
+        project = self.copy("artifact")
+        (project / TOOLS / "xt_checks").symlink_to("khong-co")
+        code, said = self.put(project, "--layout", "tree")
+        self.assertEqual(code, 2)
+        self.assertIn(f"{TOOLS}/xt_checks", said)
 
     def test_install_from_before_hashes_were_recorded(self) -> None:
         for layout, other in (("tree", "artifact"), ("artifact", "tree")):
@@ -279,6 +321,59 @@ class SwitchLayoutTest(LayoutCase):
                 self.assertEqual(self.put(project, "--layout", other)[0], 0)
                 self.assertEqual(digest(project), digest(self.made[other]))
 
+    def test_cut_switch_then_a_plain_install_cleans_up(self) -> None:
+        for layout, other in (("tree", "artifact"), ("artifact", "tree")):
+            with self.subTest(layout):
+                project = self.copy(layout)
+                with mock.patch.object(xt_layout, "settle", side_effect=OSError(28, "hết đĩa")):
+                    self.assertEqual(self.put(project, "--layout", other)[0], 1)
+                code, said = self.put(project)
+                self.assertEqual(code, 0)
+                self.assertNotIn("không phải của bản khung", said)
+                self.assertNotIn("sẽ thay", said)
+                self.assertEqual(digest(project), digest(self.made[layout]))
+
+    def test_leftover_archive_after_going_back_does_not_choose_the_layout(self) -> None:
+        """Cài lại bản khung chưa biết layout: cây mã về đĩa, manifest mất khoá `tool`, `xt.pyz` cũ còn nguyên."""
+        for stale in (b"", b"ban cu"):
+            with self.subTest(stale=stale):
+                project = self.copy("tree")
+                doc = manifest(project)
+                del doc["tool"]
+                (project / install.MANIFEST_V2).write_text(json.dumps(doc), encoding="utf-8")
+                shutil.copy2(self.made["artifact"] / PYZ, project / PYZ)
+                if stale:
+                    (project / PYZ).write_bytes(stale)
+                code, said = self.put(project)
+                self.assertEqual((code, manifest(project)["tool"]["layout"]), (0, "tree"))
+                self.assertEqual((project / PYZ).exists(), bool(stale))
+                self.assertEqual("còn xt.pyz" in said, bool(stale))
+
+    def test_recorded_hash_of_a_missing_file_is_ignored(self) -> None:
+        for layout in xt_layout.LAYOUTS:
+            with self.subTest(layout):
+                project = self.copy(layout)
+                doc = manifest(project)
+                doc["tool"]["files"] |= {f"{TOOLS}/xt_vang.py": "", f"{TOOLS}/xt_vang2.py": "sha256:"}
+                (project / install.MANIFEST_V2).write_text(json.dumps(doc), encoding="utf-8")
+                self.assertEqual(self.put(project)[0], 0)
+                self.assertEqual(digest(project), digest(self.made[layout]))
+
+    def test_same_layout_upgrade_names_what_it_replaces(self) -> None:
+        for layout in xt_layout.LAYOUTS:
+            with self.subTest(layout):
+                project = self.copy(layout)
+                self.assertNotIn("sẽ thay", self.put(project)[1])
+                for name in ("xt_flow.py", "app/cua-toi.js"):
+                    (project / TOOLS / name).write_text("dự án\n", encoding="utf-8")
+                for flags in (("--plan",), ()):
+                    code, said = self.put(project, *flags)
+                    self.assertEqual(code, 0)
+                    self.assertIn(
+                        f"thay 2 tệp công cụ dự án đã sửa hoặc tự thêm: {TOOLS}/app/cua-toi.js, {TOOLS}/xt_f", said
+                    )
+                self.assertEqual(digest(project), digest(self.made[layout]))
+
     def test_manifest_cannot_point_outside_the_tool_folder(self) -> None:
         project = self.copy("tree")
         doc = manifest(project)
@@ -299,6 +394,20 @@ class SwitchLayoutTest(LayoutCase):
         self.assertEqual(code, 2)
         self.assertIn("dòng ghim", said)
         self.assertEqual(digest(project), before)
+
+    def test_clone_of_a_repo_that_forces_crlf_still_runs(self) -> None:
+        project = self.copy("artifact")
+        (project / ".gitattributes").write_text("* text eol=crlf\n", encoding="utf-8")
+        user = ("-c", "user.name=an", "-c", "user.email=an@example.invalid")
+        for argv in (("init", "-qb", "main"), ("add", "-A"), (*user, "commit", "-qm", "dau")):
+            done = run(project, "git", *argv)
+            self.assertEqual(done.returncode, 0, done.stderr)
+        clone = project.parent / "clone"
+        self.assertEqual(run(project.parent, "git", "clone", "-q", str(project), str(clone)).returncode, 0)
+        self.assertIn(b"\r\n", (clone / "AGENTS.md").read_bytes())
+        self.assertEqual(digest(clone, TOOLS), digest(project, TOOLS))
+        done = tool(clone, "--version")
+        self.assertEqual(done.returncode, 0, done.stderr)
 
     def test_git_revert_of_the_switch_brings_the_old_layout_back(self) -> None:
         project = self.copy("tree")
@@ -401,6 +510,8 @@ class SameBehaviourTest(LayoutCase):
             ("xt_slots.py",),
             ("xt_adapter.py", "codex"),
             ("xt_guard_pin.py", "--help"),
+            ("xt_ledger_backup.py", "--help"),
+            ("xt_release_ci.py",),
             ("check-links.py",),
         ):
             with self.subTest(argv):
@@ -424,6 +535,13 @@ class SameBehaviourTest(LayoutCase):
         code, said = self.same(sys.executable, "-I", "-", TOOLS, ruleset, data=snippet)
         self.assertIn(code, (0, 2))
         self.assertNotIn("Traceback", said)
+
+    def test_release_workflow_loads_its_checks_from_both_layouts(self) -> None:
+        text = (ROOT / ".github/workflows/release-tag.yml").read_text(encoding="utf-8")
+        self.assertIn("import xt\n          from xt_release_ops import approved_for_tag\n", text)
+        code = f"import sys; sys.path.insert(0, {TOOLS!r}); import xt; from xt_release_ops import approved_for_tag as a; print(a)"
+        code, said = self.same(sys.executable, "-P", "-c", code.replace("print(a)", "print(a.__name__)"))
+        self.assertEqual((code, said), (0, "approved_for_tag\n"))
 
     def test_modules_in_the_archive_find_files_on_disk(self) -> None:
         project = self.made["artifact"]
@@ -563,11 +681,18 @@ class ListsTest(unittest.TestCase):
         for folder in (".claude", "framework"):
             files += [p for p in (ROOT / folder).rglob("*") if p.suffix in (".sh", ".yml", ".json", ".ts", ".md")]
         inside = (p for p in files if "worktrees" not in p.relative_to(ROOT).parts and "node_modules" not in p.parts)
-        return {name for p in inside for name in self.CALL.findall(p.read_text(encoding="utf-8"))}
+        found = {name for p in inside for name in self.CALL.findall(p.read_text(encoding="utf-8"))}
+        # Tệp `--with-github` chép sang dự án: gọi qua biến nào (`$cli/…`) cũng tính, nên bắt mọi chỗ nhắc tên tệp.
+        github = [ROOT / source for source in install.GITHUB_FILES.values()]
+        found |= {name for p in github for name in re.findall(r"xt_[a-z0-9_]+\.py", p.read_text(encoding="utf-8"))}
+        # Tài liệu dự án đọc: tên tệp đứng đầu một lệnh có đối số.
+        docs = (p for p in (ROOT / "framework").rglob("*.md") if "node_modules" not in p.parts)
+        return found | {n for p in docs for n in re.findall(r"`(xt_[a-z0-9_]+\.py) \S", p.read_text(encoding="utf-8"))}
 
     def test_every_file_run_by_path_stays_on_disk(self) -> None:
         called = self.called()
         self.assertLessEqual({"xt_slots.py", "xt_progress.py", "xt_history.py", "xt_guard_pin.py"}, called)
+        self.assertLessEqual({"xt_release_ci.py", "xt_ledger_backup.py"}, called)
         # Mô-đun chỉ có ở repo khung (xt_history) không tới dự án ở layout nào; nơi gọi tự bỏ qua khi thiếu.
         self.assertEqual(called - set(xt_pack.REPO_ONLY_SCRIPTS) - set(xt_layout.ON_DISK), set())
 

@@ -73,7 +73,7 @@
  "tests.test_artifact_layout.PerfTrialToolTest": 0.5,
  "tests.test_artifact_layout.SameBehaviourTest": 50.0,
  "tests.test_artifact_layout.SettleTest": 4.0,
- "tests.test_artifact_layout.SwitchLayoutTest": 30.0,
+ "tests.test_artifact_layout.SwitchLayoutTest": 90.0,
  "tests.test_artifact_layout.TransactionLayoutTest": 16.0,
  "tests.test_audit_dot4_har.CompleteNextStepTest": 0.8,
  "tests.test_audit_dot4_har.DeployUtcRuleTest": 1.4,
