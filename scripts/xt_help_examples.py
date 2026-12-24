@@ -21,6 +21,7 @@ EXAMPLES: dict[str, str] = {
     "validate": "--stale 180",
     "list": "profiles",
     "find": "quên mật khẩu --level MUST --limit 5",
+    "reuse-check": "--against origin/main",
     "compose": "--profile web-app --industry fintech --scale M --out BLUEPRINT.md",
     "test-select": "scripts/xt.py tests/test_xt.py --unittest",
     "test-shard-plan": "1 8 --weights tests/shard-weights.json",

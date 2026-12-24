@@ -1209,6 +1209,7 @@ def install_framework(xt_dir: Path, label: str | None, repo: object = None) -> s
         "xt_guard_pin.py",
         "xt_upgrade_summary.py",
         "xt_find.py",
+        "xt_reuse.py",
     )
     # Script shell CHỦ chạy (không phải mô-đun Python nên không vào `.pyz`; SPEC-perm-check §3.3).
     owner_scripts = ("xt-perm-setup.sh",)

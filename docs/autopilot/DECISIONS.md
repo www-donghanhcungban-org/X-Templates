@@ -3535,3 +3535,10 @@
 - Chọn: Chấp nhận có hạn, phát hành 3.50.0 với guard hiện tại, làm tiếp hai nhánh sửa
 - Lý do (tiêu chí chất lượng cuối): Hai lỗ có từ trước, không do bản này. Đã thử sửa và rà đối kháng: bản PowerShell chặn oan lệnh hằng ngày (`ssh-add`, `wsl git status`, `$_.key`), bản liên kết chặn oan `git status` sau `cd` vào liên kết, và cả hai vẫn còn đường lọt. Guard chưa ổn định mà đưa vào sát lúc phát hành thì rủi ro hơn lỗ đang có; 3.50.0 đã chặt hơn 3.49.0 vì bản cũ không xét PowerShell. Bản sửa nằm ở nhánh `fix/guard-350-orange` và `fix/guard-350-links`. Chủ repo xem lại khi ký
 - Đường lùi: Chủ repo không ký thì giữ 3.50.0 lại và làm phương án 2; hạn hai hàng sổ giữ nguyên 2027-01-21 và 2027-02-05
+
+### D-968 · 2026-12-24T17:28:23+00:00 · Nâng khung lên tầng mới theo hướng nào để viết ít mã hơn và ít phải rà?
+
+- Phương án: (1) Máy giữ việc dùng lại, gói web đúng nền đang dùng, rồi ngừng chép mã khung · (2) Thêm yêu cầu và skill về thiết kế, dùng lại mã · (3) Chuyển harness sang plugin của Claude Code trước
+- Chọn: Máy giữ việc dùng lại, gói web đúng nền đang dùng, rồi ngừng chép mã khung
+- Lý do (tiêu chí chất lượng cuối): Đo trên 8 ứng dụng web thật: luật bằng chữ đã có mà xboss vẫn có 136 tệp tự viết nút, 3 tệp dùng nút chung; gói khởi đầu dùng HTML thuần trong khi 6 trên 8 dự án chạy Next.js. Plugin chưa nạp được ở phiên cloud (tài liệu Claude Code đọc 2026-12-25)
+- Đường lùi: Mỗi lát là một PR hoàn lại được; xoá .xt-reuse.json thì cổng về chế độ báo cáo

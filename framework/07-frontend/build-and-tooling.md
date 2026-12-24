@@ -3,7 +3,7 @@ title: Build, tooling, lint/format/type, env công khai
 kind: module
 prefix: FE-BUILD
 applies_to: [web-app, mobile-app, desktop-app, static-site, game, monorepo]
-updated: 2026-12-23
+updated: 2026-12-25
 ---
 
 # Build, tooling, lint/format/type, env công khai
@@ -50,7 +50,7 @@ updated: 2026-12-23
 - [ ] `FE-BUILD-010` **MUST@L** Một job `quality` gom typecheck/lint/test/build làm required check chất lượng (ngoài `gitleaks`); thời gian ≤ ngân sách (vd 10 phút) nhờ cache (`node_modules`, `.next/cache`, Playwright browsers). → Kiểm: branch ruleset yêu cầu job `quality`; cache key theo lockfile; thời gian job theo dõi. · Nguồn: catalog 23 §2.5, 13 §4b
 - [ ] `FE-BUILD-011` **SHOULD** Pre-commit chỉ chạy trên file staged (lint/format/typecheck nhanh) < 10 s; pre-push chạy test liên quan. → Kiểm: `lefthook.yml` có `{staged_files}`; đo thời gian hook.
 - [ ] `FE-BUILD-012` **SHOULD** Cấu hình tool chain nằm ở file (không trong `package.json` scripts dài); script đặt tên chuẩn: `dev`, `build`, `typecheck`, `lint`, `format`, `test`, `test:e2e`, `check:*` — và khai báo trong `xt.yaml`/tài liệu để agent chạy đúng. → Kiểm: `package.json` có đủ script; `xt.yaml` trỏ tới. · Nguồn: [`../18-cross-cutting/docs-for-ai-agents.md`](../18-cross-cutting/docs-for-ai-agents.md)
-- [ ] `FE-BUILD-013` **SHOULD** Trùng lặp mã ≤ ngưỡng dự án (jscpd) và theo dõi không tăng. → Kiểm: `jscpd --threshold <n>` trong CI.
+- [ ] `FE-BUILD-013` **SHOULD** Trùng lặp mã ≤ ngưỡng dự án (jscpd) và theo dõi không tăng. → Kiểm: `xt.py reuse-check --against origin/main` (RC-005) hoặc `jscpd --threshold <n>` trong CI.
 - [ ] `FE-BUILD-014` **SHOULD** Dependency cập nhật tự động theo nhóm (Renovate/Dependabot), ghim exact cho tool chain; major update có PR riêng chạy đủ cổng. → Kiểm: file cấu hình bot; `package.json` tool chain không `^` (xem [`../12-security/supply-chain.md`](../12-security/supply-chain.md)).
 - [ ] `FE-BUILD-015` **SHOULD** Monorepo: task graph (Turborepo/Nx) với cache theo input, `affected` cho CI; mỗi package có `typecheck`/`lint` riêng (xem hồ sơ monorepo). → Kiểm: `turbo run build --filter=...[origin/main]` chạy trong CI.
 - [ ] `FE-BUILD-016` **SHOULD** Lint a11y, security, query bật trong bộ rule (jsx-a11y hoặc Biome `a11y`; `react/no-danger`; `@tanstack/eslint-plugin-query`). → Kiểm: cấu hình lint liệt kê plugin; 0 vi phạm.

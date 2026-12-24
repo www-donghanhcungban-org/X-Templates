@@ -577,7 +577,9 @@ class RequirementIdsTest(unittest.TestCase):
             for target in re.findall(r"\]\(([^)\s#]+)", checklist_row(self.text, item_id)):
                 with self.subTest(item_id=item_id, target=target):
                     self.assertTrue((base / target).resolve().exists())
-        self.assertIn("updated: 2026-12-17", self.text.split("---", 2)[1])
+        moved = re.search(r"^updated: (\d{4}-\d{2}-\d{2})$", self.text.split("---", 2)[1], re.M)
+        self.assertIsNotNone(moved)
+        self.assertGreaterEqual(moved[1], "2026-12-17")
 
     def check_patterns(self) -> tuple[re.Pattern[str], re.Pattern[str]]:
         """Hai biểu thức lấy thẳng từ lệnh Kiểm của UX-DS-026 trong tài liệu, không khai lại ở test."""
