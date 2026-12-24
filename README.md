@@ -38,6 +38,7 @@ The table also shows how far the framework goes for each software profile and in
 | Pack | Use it for | Stack | Software profiles | Industries | Level | Framework CI |
 |---|---|---|---|---|---|---|
 | [`web-api-ts`](framework/templates/packs/web-api-ts/README.md) | Multi-tenant business web app and API | Node 24, pnpm 12, TypeScript, Postgres 17 | `web-app`, `api-service` | — | Verified code | [`pack-web-api.yml`](.github/workflows/pack-web-api.yml) |
+| [`web-app-ts`](framework/templates/packs/web-app-ts/README.md) | Business web app with a UI: declare a resource once, get list, form, roles and audit log | Node 24, pnpm 12, Next.js, Tailwind, Postgres 17 | `web-app` | — | Verified code | [`pack-web-app.yml`](.github/workflows/pack-web-app.yml) |
 | [`site-cms-ts`](framework/templates/packs/site-cms-ts/README.md) | Company site and news, static, edited through git | Node 24, pnpm 12, Astro, Decap CMS | `static-site`, `web-app` | — | Experimental | First run only (`pack-first-run`): run `pnpm test` in your project |
 | — | Everything else: blueprint and requirements, you write the code | — | `agentic-system`, `ai-agent`, `blockchain`, `cli-tool`, `data-ml`, `desktop-app`, `embedded-iot`, `game`, `library-sdk`, `mobile-app`, `monorepo` | `ecommerce`, `education`, `fintech`, `government`, `healthcare`, `logistics`, `media-content`, `saas-multitenant` | Requirements only | — |
 <!-- /xt-support:packs en -->
@@ -213,6 +214,7 @@ của khung. "Thử nghiệm": gói chưa có job đó. "Chỉ có yêu cầu": 
 | Gói | Dùng khi | Stack | Hồ sơ phần mềm | Ngành | Mức | CI của khung |
 |---|---|---|---|---|---|---|
 | [`web-api-ts`](framework/templates/packs/web-api-ts/README.md) | Web và API nghiệp vụ nhiều tenant | Node 24, pnpm 12, TypeScript, Postgres 17 | `web-app`, `api-service` | — | Có mã đã kiểm | [`pack-web-api.yml`](.github/workflows/pack-web-api.yml) |
+| [`web-app-ts`](framework/templates/packs/web-app-ts/README.md) | Ứng dụng web nghiệp vụ có giao diện: khai tài nguyên một lần là có danh sách, form, quyền, nhật ký | Node 24, pnpm 12, Next.js, Tailwind, Postgres 17 | `web-app` | — | Có mã đã kiểm | [`pack-web-app.yml`](.github/workflows/pack-web-app.yml) |
 | [`site-cms-ts`](framework/templates/packs/site-cms-ts/README.md) | Site giới thiệu và tin tức, dựng tĩnh, sửa bài qua git | Node 24, pnpm 12, Astro, Decap CMS | `static-site`, `web-app` | — | Thử nghiệm | Mới kiểm lần chạy đầu (`pack-first-run`): chạy `pnpm test` trong dự án |
 | — | Phần còn lại: có blueprint và yêu cầu, bạn tự viết mã | — | `agentic-system`, `ai-agent`, `blockchain`, `cli-tool`, `data-ml`, `desktop-app`, `embedded-iot`, `game`, `library-sdk`, `mobile-app`, `monorepo` | `ecommerce`, `education`, `fintech`, `government`, `healthcare`, `logistics`, `media-content`, `saas-multitenant` | Chỉ có yêu cầu | — |
 <!-- /xt-support:packs vi -->

@@ -39,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pack: [web-api-ts, site-cms-ts]
+        pack: [web-api-ts, web-app-ts, site-cms-ts]
     env:
       PACK: ${{ matrix.pack }}
     steps:

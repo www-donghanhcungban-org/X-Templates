@@ -6,6 +6,8 @@
   python3 tests/pack_mutants.py apply <pack> <id> <project>    sửa đúng một chỗ (chuỗi `find` phải xuất hiện đúng 1 lần)
   python3 tests/pack_mutants.py check <pack> <id> <junit.xml>  exit 0 khi ca bị bắt: ≥ 1 test đỏ và có test đỏ mang tên
                                                                chứa `expect_fail` (đỏ vì lý do khác không tính là bắt)
+  python3 tests/pack_mutants.py sweep <pack> <project>         chạy lần lượt mọi ca trong một job: áp, chạy vitest, kiểm rồi
+                                                               trả tệp về cũ; exit 0 khi mọi ca bị bắt
   python3 tests/pack_mutants.py promotion <release.json>       `release-check --json` của repo sạch: artifacts PASS,
                                                                có digest, promotion chưa `approved` khi chưa ký
 Thoát 1 = ca sống sót / không áp được; 2 = tham số sai.
@@ -22,6 +24,7 @@ from typing import Any
 
 
 # Ca sai chỉ sửa mã của gói rồi chạy test của gói: kết quả không phụ thuộc `scripts/`. Installer và `xt.py` do ca `clean` kiểm.
+VITEST = ("pnpm", "exec", "vitest", "run", "--reporter=junit")
 MUTANT_INPUTS = ("framework/templates/packs/", "tests/pack_mutants.py", ".github/workflows/pack-web-api.yml")
 
 
@@ -72,6 +75,27 @@ def check(pack: Path, mid: str, junit: Path) -> str:
     return ""
 
 
+def sweep(pack: Path, project: Path) -> list[str]:
+    """Bỏ từng lớp bảo vệ rồi chạy bộ test. Trả lý do của các ca không bị bắt; tệp luôn được trả về nguyên bản."""
+    junit, problems = project / "junit.xml", []
+    argv = [*VITEST, f"--outputFile.junit={junit}"]
+    for mid, mutant in load(pack).items():
+        target = project / mutant["file"]
+        original = target.read_bytes()
+        junit.unlink(missing_ok=True)
+        try:
+            problem = apply(pack, mid, project)
+            if not problem:
+                subprocess.run(argv, cwd=project, capture_output=True, check=False, timeout=300)
+                problem = check(pack, mid, junit) if junit.is_file() else f"ca {mid}: vitest không ghi báo cáo"
+        finally:
+            target.write_bytes(original)
+        print(f"✗ {problem}" if problem else f"✓ {mid}", flush=True)
+        problems += [problem] if problem else []
+    junit.unlink(missing_ok=True)
+    return problems
+
+
 def promotion(report: Path) -> str:
     """Repo sạch vừa build: hàng `artifacts` PASS (digest khớp sidecar) và promotion KHÔNG `approved` (chưa ai ký)."""
     data = json.loads(report.read_text(encoding="utf-8"))
@@ -97,6 +121,8 @@ def main(argv: list[str]) -> int:
         problem = promotion(Path(argv[1]))
         print(f"✗ {problem}" if problem else "✓ promotion")
         return 1 if problem else 0
+    if len(argv) == 3 and argv[0] == "sweep":
+        return 1 if sweep(Path(argv[1]), Path(argv[2]).resolve()) else 0
     if len(argv) != 4 or argv[0] not in ("apply", "check"):
         print(__doc__, file=sys.stderr)
         return 2

@@ -1,7 +1,7 @@
 ---
 title: Gói sản phẩm (packs) — hợp đồng
 kind: index
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # Gói sản phẩm có phiên bản (ADR-0068 lát B/C)
@@ -13,6 +13,7 @@ updated: 2026-12-24
 | Gói | Stack | Nghiệm thu | Prototype | Ghi chú |
 |---|---|---|---|---|
 | [`web-api-ts`](web-api-ts/README.md) | Node 24 · pnpm 12 · TypeScript · Postgres 17 (RLS) · kysely · vitest · biome | `.github/workflows/pack-web-api.yml` của khung | `pnpm prototype` | API nhiều tenant, UI ghi chú và bản dev Compose |
+| [`web-app-ts`](web-app-ts/README.md) | Node 24 · pnpm 12 · Next.js · Tailwind · Base UI · Better Auth · kysely · Postgres 17 (RLS) · vitest · biome | `.github/workflows/pack-web-app.yml` của khung | Không (bản dev chạy ngay bằng PostgreSQL nhúng) — [lý do](web-app-ts/pack.json) | Khai tài nguyên một lần, ADR-0192 |
 | [`site-cms-ts`](site-cms-ts/README.md) | Node 24 · pnpm 12 · Astro (tĩnh) · Decap CMS (git) · proxy OAuth GitHub · vitest · biome | `pnpm test` của starter (CI khung mới kiểm lần chạy đầu; nghiệm thu đầy đủ: T-5058) | Không (site tĩnh) — [lý do](site-cms-ts/pack.json) | Site giới thiệu + tin tức, ADR-0109 |
 
 ## Cấu trúc một gói
@@ -22,7 +23,7 @@ updated: 2026-12-24
 | `pack.json` | `schema: 1`, `id` (= tên thư mục), `owner`, `support_until`, `compat`, `profiles`, `controls` (ID khung), `xt_yaml` (lệnh chuẩn), tùy chọn `prototype` (dưới bảng) | đọc, không chép |
 | `starter/` | mã khởi đầu + lock + bộ nghiệm thu | **chỉ repo sạch** (không có `package.json`, gói chưa ghi ở manifest): chép không đè (`.gitignore` sẵn có chỉ được nối dòng còn thiếu); sau đó là của dự án, không bao giờ cập nhật |
 | `managed/` | file gói sở hữu (CI nghiệm thu…) | như file harness: chưa sửa → cập nhật tại chỗ; đã sửa → `<file>.xtemplates-new` + drift trong `--plan`. **Dự án đang chạy (brownfield):** file chưa có chỉ thành đề xuất `<file>.xtemplates-new` (thêm workflow là đổi hành vi — hotel-manager đòi mọi job PR là required check); đổi tên để nhận, sau đó nâng theo hash |
-| `mutants.json` | ca sai cố ý (`find`/`replace` đúng một chỗ, `expect_fail` = tên test phải đỏ) | không chép; CI khung chạy bằng `tests/pack_mutants.py` |
+| `mutants.json` | ca sai cố ý (`find`/`replace` đúng một chỗ, `expect_fail` = tên test phải đỏ) | không chép; CI khung chạy bằng `tests/pack_mutants.py` (`sweep` chạy hết trong một job) |
 
 Cây `starter/`/`managed/` **không** chép vào `.xtemplates/framework` của dự án đích (installer đọc từ khung nguồn) — test
 và `package.json` của gói không bị công cụ của dự án (vitest, workspace) nhặt nhầm.

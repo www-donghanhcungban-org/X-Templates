@@ -68,7 +68,9 @@ class PackContractTest(unittest.TestCase):
                         self.assertRegex(version, EXACT, "ghim đúng phiên bản, không ^/~")
                         self.assertIn(
                             f"specifier: {version}",
-                            lock.split(f"'{name}':" if name.startswith("@") else f"{name}:", 1)[1][:200],
+                            lock.split(f"\n      '{name}':" if name.startswith("@") else f"\n      {name}:", 1)[1][
+                                :200
+                            ],
                         )
             self.assertEqual(pkg["packageManager"], f"pnpm@{meta['compat']['pnpm']}", pack.name)
 
