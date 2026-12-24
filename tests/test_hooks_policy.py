@@ -1973,13 +1973,13 @@ class TypedDecisionTest(unittest.TestCase):
             ("git status --short", "deny", self.g.UNPARSED, 2),  # `core` không có `fence.sh` đỡ sau (ADR-0185)
         )
         with patch_used(self.g, "_rule_decision", side_effect=RuntimeError("fixture")):
-            for cmd, decision, code, status in cases:
+            for cmd, expected, code, status in cases:
                 with self.subTest(command=cmd):
                     bash = json.loads(self._main(["bash"], {"tool_input": {"command": cmd}}))
                     core = json.loads(
                         self._main(["core"], {"tool": " Shell ", "input": {"command": cmd}}, exit_code=status)
                     )
-                    self.assertEqual(core, {"decision": decision, "code": code, "reason": bash.get("reason", "")})
+                    self.assertEqual(core, {"decision": expected, "code": code, "reason": bash.get("reason", "")})
                     self.assertEqual(bash["decision"], "deny" if "api" in cmd else "")
                     self.assertEqual(bash["code"], code)
             payloads = [{"tool": "shell", "command": cmd} for cmd, *_ in cases] * 4
