@@ -12,9 +12,9 @@ import sys
 import tempfile
 import unicodedata
 import unittest
+import unittest.mock
 from pathlib import Path
 from typing import Any
-from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -35,7 +35,7 @@ updated: 2026-01-01
 {body}
 """
 
-SECRETS = DOC.format(
+GUIDE_DOC = DOC.format(
     title="Quản lý bí mật",
     body="""- [ ] `SEC-AAA-001` **MUST** Không ghi bí mật vào log. → Kiểm: grep nhật ký CI.
 - [ ] `SEC-AAA-002` **SHOULD** Ngừng dùng 2026-01-01 — gộp: không ghi bí mật vào log.
@@ -59,7 +59,7 @@ SECRETS = DOC.format(
 """,
 )
 
-AUTH = DOC.format(
+LOGIN_DOC = DOC.format(
     title="Xác thực",
     body="""- [ ] `BE-BBB-001` **MUST** Giới hạn đăng nhập thất bại, rồi khoá tạm tài khoản.
 - [ ] `BE-BBB-002` **MUST** Băm mật khẩu bằng thuật toán chậm.
@@ -88,10 +88,10 @@ class Fixture(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.framework = self.root / "framework"
-        self.write("framework/12-security/secrets.md", SECRETS)
-        self.write("framework/08-backend/auth.md", AUTH)
+        self.write("framework/12-security/secrets.md", GUIDE_DOC)
+        self.write("framework/08-backend/auth.md", LOGIN_DOC)
         self.write("framework/README.md", DOC.format(title="Chỉ mục", body="không có mục"))
-        env = mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(self.root)})
+        env = unittest.mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(self.root)})
         env.start()
         self.addCleanup(env.stop)
 
