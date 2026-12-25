@@ -84,6 +84,30 @@ export async function unlockAfterReset(db: Db, key: string, email: string, reque
   if (request) resets.set(request, email);
 }
 
+// Chuỗi băm mà mỗi yêu cầu dựa vào. Chủ có thể đặt lại mật khẩu trong lúc máy chủ đang so mật khẩu cũ, nên trước khi cho qua phải
+// xem chuỗi băm còn nguyên không.
+const relied = new WeakMap<object, string>();
+const overtaken = () => new APIError("UNAUTHORIZED", { code: "INVALID_EMAIL_OR_PASSWORD", message: "Invalid email or password" });
+
+/** Thư viện đổi mật khẩu mà không hỏi mật khẩu cũ còn nguyên không. Ghi thay nó bằng một câu có điều kiện, rồi trả `false` để nó thôi ghi. */
+export function replaceChecked(db: Db) {
+  return async (
+    { password }: { password?: string | null | undefined },
+    ctx: { path?: string; context: { session: { user: { id: string } } | null } } | null,
+  ): Promise<false | undefined> => {
+    if (ctx?.path !== "/change-password" || !password) return;
+    const { numUpdatedRows } = await db
+      .updateTable("account")
+      .set({ password, updatedAt: new Date() })
+      .where("userId", "=", ctx.context.session?.user.id ?? "")
+      .where("password", "=", relied.get(ctx.context) ?? "")
+      .executeTakeFirst();
+    if (numUpdatedRows === 0n) throw overtaken();
+    relied.set(ctx.context, password);
+    return false;
+  };
+}
+
 export function signInLock(db: Db) {
   return {
     before: createAuthMiddleware(async (ctx) => {
@@ -93,6 +117,7 @@ export function signInLock(db: Db) {
       if (typeof email !== "string" || email.includes("\0")) return;
       const { secret, createAuthCookie } = ctx.context;
       const account = await findAccount(db, secret, email);
+      relied.set(ctx.context, account.passwordHash);
       const wait = await countAttempt(db, counterOf(secret, account, ctx.getCookie(createAuthCookie("known_device").name)));
       if (wait === 0) return;
       const answer = { code: "TOO_MANY_ATTEMPTS", message: "Too many attempts for this email" };
@@ -110,6 +135,10 @@ export function signInLock(db: Db) {
       const name = reset && typeof ctx.body?.name === "string" ? ctx.body.name.trim().slice(0, 120) : "";
       if (name) await db.updateTable("user").set({ name }).where("email", "=", email).where("name", "=", "").execute();
       const account = await findAccount(db, secret, email);
+      if (!reset && relied.get(ctx.context) !== account.passwordHash) {
+        if (newSession) await db.deleteFrom("session").where("token", "=", newSession.session.token).execute();
+        throw overtaken();
+      }
       const cookie = createAuthCookie("known_device", { maxAge: DEVICE_DAYS * 24 * 60 * 60 });
       const device = ctx.getCookie(cookie.name);
       const counter = counterOf(secret, account, device);

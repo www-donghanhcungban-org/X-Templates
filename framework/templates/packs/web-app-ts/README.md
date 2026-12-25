@@ -68,7 +68,7 @@ ALTER TABLE customers FORCE ROW LEVEL SECURITY;
 | Quyền | `src/server/records.ts`, `actions.ts` của trang | kiểm ở máy chủ trong từng hàm đọc, ghi, xoá; vai trò đọc lại ở mỗi yêu cầu; màn hình còn ghi tổ chức cũ thì không lưu được vào tổ chức mới (`records.test.ts`, `auth.test.ts`, `actions.test.ts`, `app_flow.py`) |
 | Hai người cùng sửa | cột `version` | người lưu sau được báo, không đè (`records.test.ts`) |
 | Nhật ký | bảng `audit_log` | chỉ thêm được; chỉ ghi tên trường thật sự đổi, không ghi giá trị (`records.test.ts`) |
-| Hộp thư trước | `src/server/inbox.ts`, `src/server/mail.ts`, `actions.ts` của `(auth)` | chỉ người mở được thư mới đặt được mật khẩu; email đã có và chưa có tài khoản nhận cùng câu trả lời, trước khi máy chủ biết có tài khoản hay không; mỗi hộp thư 3 thư và mỗi địa chỉ mạng 20 thư trong một giờ; liên kết dùng một lần, hạn một giờ; đặt mật khẩu xong thì phiên cũ và liên kết cũ hết hiệu lực, khoá đăng nhập được mở; thư ra khỏi máy phải mã hoá (`inbox.test.ts`, `mail.test.ts`) |
+| Hộp thư trước | `src/server/inbox.ts`, `src/server/mail.ts`, `actions.ts` của `(auth)` | chỉ người mở được thư mới đặt được mật khẩu; email đã có và chưa có tài khoản nhận cùng câu trả lời, trước khi máy chủ biết có tài khoản hay không; mỗi hộp thư 3 thư và mỗi địa chỉ mạng 20 thư trong một giờ; liên kết dùng một lần, hạn một giờ; đặt mật khẩu xong thì phiên cũ và liên kết cũ hết hiệu lực, kể cả khi có người đang đăng nhập hay đổi mật khẩu bằng mật khẩu cũ đúng lúc đó; khoá đăng nhập được mở và số thư của hộp thư đó đếm lại từ đầu; thư ra khỏi máy phải mã hoá (`inbox.test.ts`, `mail.test.ts`) |
 | Đăng nhập | `src/server/auth.ts` | sai mật khẩu và email lạ trả giống nhau; email chưa xác minh không vào được; giới hạn số lần theo địa chỉ mạng; nhật ký không ghi email; chặn yêu cầu từ trang khác; đăng xuất huỷ phiên; ở production mọi cookie có `__Host-` và Secure (`auth.test.ts`) |
 | Khoá theo tài khoản | `src/server/sign-in-lock.ts`, migration `0003` | 10 lần thử trong 15 phút thì khoá 15 phút, dù từ nhiều địa chỉ mạng hay gửi cùng lúc; email không có tài khoản nhận đúng câu trả lời đó; khoá không bị kéo dài; máy từng đăng nhập đúng được đếm riêng nên người lạ không khoá được nó; đổi mật khẩu ăn chung bộ đếm này; bảng đếm không giữ email (`auth.test.ts`) |
 | Migration | `src/server/migrate.ts` | mỗi tệp một giao dịch, chạy lại không làm gì, tệp đã áp mà bị sửa thì dừng (`schema.test.ts`) |
@@ -112,7 +112,7 @@ Biến môi trường của ứng dụng:
 | `DATABASE_URL` | tài khoản riêng của ứng dụng, tạo theo mục dưới |
 | `BETTER_AUTH_URL` | địa chỉ công khai, phải là HTTPS (trừ `localhost` và `127.0.0.1`), ví dụ `https://quanly.congty.vn` |
 | `BETTER_AUTH_SECRET` | ít nhất 32 ký tự ngẫu nhiên, ví dụ `openssl rand -hex 32`; mọi tiến trình dùng chung một giá trị. Đổi giá trị thì mọi người đăng nhập lại, bộ đếm và mã của máy quen bắt đầu lại |
-| `SMTP_URL` | máy chủ gửi thư, ví dụ `smtps://ten:matkhau@smtp.congty.vn` (cổng 465) hoặc `smtp://…:587`; máy chủ ở máy khác phải có TLS |
+| `SMTP_URL` | máy chủ gửi thư, ví dụ `smtps://ten:matkhau@smtp.congty.vn` (cổng 465) hoặc `smtp://…:587`; máy chủ ở máy khác phải có TLS. Ký tự đặc biệt trong mật khẩu phải mã hoá phần trăm: `/` thành `%2F`, `#` thành `%23`, `?` thành `%3F`, `%` thành `%25` |
 | `MAIL_FROM` | người gửi, ví dụ `Quản lý <khong-tra-loi@congty.vn>`; tên miền này cần bản ghi SPF, DKIM và DMARC, thiếu thì thư dễ vào mục thư rác |
 
 Thử trước khi mở cho khách: `SMTP_URL=… MAIL_FROM=… pnpm mail:test ban@congty.vn`. Không gửi được thư thì không ai đăng ký hay đặt lại mật khẩu được, nên hãy
@@ -147,8 +147,8 @@ chỉ cấp `CONNECT` cho tài khoản của ứng dụng đó.
 Khung không tự sửa mã của dự án đã cài. Bản cũ có `src/components/auth-form.tsx` hỏi mật khẩu ngay lúc đăng ký. Muốn chuyển sang luồng mới:
 
 1. Có khoá đăng nhập theo tài khoản trước (`src/server/sign-in-lock.ts` và migration `sign_in_attempts`); chưa có thì chép cùng đợt, đánh số migration theo dự án.
-2. Chép `src/server/{inbox,mail,auth,sign-in-lock}.ts`, `src/app/(auth)/`, `src/app/api/auth/`, `src/components/{auth-form,link-form,password-form}.tsx`, `scripts/send-test-mail.ts`
-   và các tệp ở `test/`, giữ lại phần dự án đã tự sửa. Cài `better-auth` và `nodemailer` đúng bản ở `starter/package.json`, thêm lệnh `mail:test`. Không cần migration nào khác.
+2. Chép `src/server/{inbox,mail,auth,sign-in-lock}.ts`, `src/app/(auth)/`, `src/app/api/auth/`, `src/components/{auth-form,link-form,password-form}.tsx`, `scripts/send-test-mail.ts`,
+   `tests_e2e/app_flow.py` và các tệp ở `test/`, giữ lại phần dự án đã tự sửa. Cài `better-auth` và `nodemailer` đúng bản ở `starter/package.json`, thêm lệnh `mail:test`. Không cần migration nào khác.
 3. Đặt `SMTP_URL`, `MAIL_FROM` ở production và chạy `pnpm mail:test` **trước** khi triển khai: thiếu hai biến này thì bản mới không khởi động.
 4. Tài khoản cũ chưa xác minh nên không đăng nhập được cho tới khi bấm *Quên mật khẩu* và đặt lại. Hãy báo trước cho người dùng. Đây là cách an toàn, vì trước đây ai cũng đăng ký
    được bằng email của người khác. Chỉ bỏ qua bước này cho người bạn biết chắc: `UPDATE "user" SET "emailVerified" = true WHERE email IN ('…')`.

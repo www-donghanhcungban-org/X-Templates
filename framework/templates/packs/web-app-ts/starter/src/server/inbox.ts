@@ -67,7 +67,14 @@ export async function readLink(auth: Auth, token: string): Promise<{ email: stri
 }
 
 /** Đặt được mật khẩu nghĩa là đọc được thư. Các liên kết khác còn hạn bị bỏ, kẻo thư cũ đổi được mật khẩu mới. */
-export async function confirmMailbox(db: Db, userId: string): Promise<void> {
-  await db.updateTable("user").set({ emailVerified: true }).where("id", "=", userId).execute();
-  await db.deleteFrom("verification").where("value", "=", userId).where("identifier", "like", "reset-password:%").execute();
+export async function confirmMailbox(db: Db, key: string, user: { id: string; email: string }): Promise<void> {
+  await db.updateTable("user").set({ emailVerified: true }).where("id", "=", user.id).execute();
+  // Thư viện xoá phiên trước khi ghi mật khẩu mới, nên phiên mở bằng mật khẩu cũ giữa hai bước đó phải xoá ở đây.
+  await db.deleteFrom("session").where("userId", "=", user.id).execute();
+  await db.deleteFrom("verification").where("value", "=", user.id).where("identifier", "like", "reset-password:%").execute();
+  // Thư cũ không còn dùng được nữa, nên cho xin lại ngay.
+  await db
+    .deleteFrom("sign_in_attempts")
+    .where("account_ref", "=", mac(key, "mail-to", user.email))
+    .execute();
 }

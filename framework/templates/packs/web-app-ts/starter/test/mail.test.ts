@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createAuth } from "../src/server/auth.ts";
 import type { Db } from "../src/server/db.ts";
 import { deliverLink } from "../src/server/inbox.ts";
-import { sendMail } from "../src/server/mail.ts";
+import { mailSettings, sendMail } from "../src/server/mail.ts";
 import { logged } from "./helpers.ts";
 
 const MAIL = { to: "an@example.com", subject: "Đặt mật khẩu", text: "Mở liên kết: http://localhost:3000/x" };
@@ -93,4 +93,30 @@ it("production thiếu cấu hình gửi thư thì không khởi động, và c�
   vi.stubEnv("SMTP_URL", "smtps://user:mat-khau@thu.example.com");
   vi.stubEnv("MAIL_FROM", "");
   expect(start).toThrow(/Thiếu MAIL_FROM/);
+  for (const from of ["Quản lý cửa hàng", "Quản lý <>", "gui@", "<gui@example.com"]) {
+    vi.stubEnv("MAIL_FROM", from);
+    expect(start, from).toThrow(/MAIL_FROM phải có địa chỉ email/);
+  }
+  for (const from of ["gui@example.com", "Cửa hàng <gui@example.com>", '"A @ B" <gui@example.com>']) {
+    vi.stubEnv("MAIL_FROM", from);
+    expect(start, from).not.toThrow();
+  }
+});
+
+it("SMTP_URL có ký tự đặc biệt chưa mã hoá thì không khởi động, và câu lỗi không lộ mật khẩu", () => {
+  for (const secret of ["bi/mat", "bi#mat", "bi?mat", "12/mat", "12#mat", "12?mat"]) {
+    vi.stubEnv("SMTP_URL", `smtps://ten:${secret}@thu.example.com`);
+    expect(mailSettings, secret).toThrow(/^SMTP_URL không đọc được: [^@]*ví dụ \/ thành %2F$/);
+  }
+  vi.stubEnv("SMTP_URL", "smtps://");
+  expect(mailSettings).toThrow();
+  for (const url of [
+    "smtps://ten:bi%2Fmat@thu.example.com",
+    "smtps://ten:bi%mat@thu.example.com",
+    "smtp://10.0.0.2:587",
+    "smtps://ten:a@b@thu.example.com/?name=may",
+  ]) {
+    vi.stubEnv("SMTP_URL", url);
+    expect(mailSettings()?.url).toBe(url);
+  }
 });

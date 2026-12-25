@@ -13,6 +13,16 @@ export interface Mail {
 
 const TIMEOUT = 10_000;
 
+/** Mật khẩu có `/`, `#` hay `?` chưa mã hoá thì phần còn lại của địa chỉ, gồm cả `@`, rơi ra sau tên máy chủ. */
+function readable(address: string): boolean {
+  try {
+    const { hostname, pathname, search, hash } = new URL(address);
+    return hostname !== "" && !`${pathname}${search}${hash}`.includes("@");
+  } catch {
+    return false;
+  }
+}
+
 /** Trả `null` khi được phép không gửi thật. Thiếu cấu hình ở production thì lỗi ngay lúc khởi động, không đợi người đầu tiên đăng ký. */
 export function mailSettings(): { url: string; from: string } | null {
   const { SMTP_URL: url, MAIL_FROM: from } = process.env;
@@ -22,7 +32,13 @@ export function mailSettings(): { url: string; from: string } | null {
   }
   // Không đưa giá trị vào câu lỗi: nó chứa mật khẩu của máy chủ thư.
   if (!/^smtps?:\/\/./.test(url)) throw new Error("SMTP_URL phải có dạng smtps://… hoặc smtp://…");
+  if (!readable(url)) {
+    throw new Error("SMTP_URL không đọc được: ký tự đặc biệt trong mật khẩu phải mã hoá phần trăm, ví dụ / thành %2F");
+  }
   if (!from) throw new Error("Thiếu MAIL_FROM (địa chỉ người gửi)");
+  if (!/^[^\s<>@]+@[^\s<>@]+$|<[^\s<>@]+@[^\s<>@]+>$/.test(from)) {
+    throw new Error("MAIL_FROM phải có địa chỉ email, ví dụ Quản lý <khong-tra-loi@congty.vn>");
+  }
   return { url, from };
 }
 

@@ -404,11 +404,11 @@
     },
     {
       "id": "reset-keeps-sessions",
-      "why": "đặt lại mật khẩu mà kẻ đang giữ phiên vẫn ở trong",
+      "why": "đặt lại dở dang mà kẻ đang giữ phiên vẫn ở trong",
       "file": "src/server/auth.ts",
       "find": "revokeSessionsOnPasswordReset: true",
       "replace": "revokeSessionsOnPasswordReset: false",
-      "expect_fail": "đặt lại mật khẩu thì mọi phiên cũ bị huỷ"
+      "expect_fail": "đặt lại bị lỗi giữa chừng sau khi mật khẩu đã đổi thì phiên cũ vẫn bị huỷ"
     },
     {
       "id": "older-links-live",
@@ -481,6 +481,78 @@
       "find": "    onAPIError: { throw: true },\n",
       "replace": "",
       "expect_fail": "cơ sở dữ liệu báo lỗi lúc đặt mật khẩu thì nhật ký có mã lỗi, không có chuỗi băm mật khẩu"
+    },
+    {
+      "id": "late-session-kept",
+      "why": "phiên mở bằng mật khẩu cũ ngay trước khi ghi mật khẩu mới sống thêm bảy ngày",
+      "file": "src/server/inbox.ts",
+      "find": "  await db.deleteFrom(\"session\").where(\"userId\", \"=\", user.id).execute();\n",
+      "replace": "",
+      "expect_fail": "phiên mở xong ngay trước khi mật khẩu mới được ghi cũng bị huỷ"
+    },
+    {
+      "id": "sign-in-trusts-old-hash",
+      "why": "đang đăng nhập bằng mật khẩu cũ lúc chủ đặt lại thì vẫn được mở phiên",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "if (!reset && relied.get(ctx.context) !== account.passwordHash) {",
+      "replace": "if (false) {",
+      "expect_fail": "đăng nhập bằng mật khẩu cũ đúng lúc chủ đặt lại thì không còn phiên nào"
+    },
+    {
+      "id": "change-overwrites-reset",
+      "why": "kẻ giữ phiên đổi mật khẩu đúng lúc chủ đặt lại thì mật khẩu của kẻ đó thắng",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "      .where(\"password\", \"=\", relied.get(ctx.context) ?? \"\")\n",
+      "replace": "",
+      "expect_fail": "đổi mật khẩu bằng mật khẩu cũ đúng lúc chủ đặt lại thì mật khẩu của chủ vẫn giữ"
+    },
+    {
+      "id": "link-lives-a-day",
+      "why": "liên kết nằm trong hộp thư dùng được cả ngày",
+      "file": "src/server/auth.ts",
+      "find": "resetPasswordTokenExpiresIn: LINK_SECONDS",
+      "replace": "resetPasswordTokenExpiresIn: 24 * LINK_SECONDS",
+      "expect_fail": "liên kết chỉ dùng được trong một giờ"
+    },
+    {
+      "id": "sender-window-short",
+      "why": "một địa chỉ mạng gửi được hai mươi thư mỗi phút",
+      "file": "src/server/inbox.ts",
+      "find": "PER_ADDRESS, LINK_SECONDS)",
+      "replace": "PER_ADDRESS, 60)",
+      "expect_fail": "một địa chỉ mạng xin tối đa hai mươi thư mỗi giờ, dù gửi tới nhiều hộp thư"
+    },
+    {
+      "id": "sender-burns-recipient",
+      "why": "địa chỉ đã hết lượt vẫn dùng hết được lượt của hộp thư người khác",
+      "file": "src/server/inbox.ts",
+      "find": "  const wait = await countAttempt(db, mac(secret, \"mail-from\", address), PER_ADDRESS, LINK_SECONDS);\n  return wait || countAttempt(db, mac(secret, \"mail-to\", email), PER_RECIPIENT, LINK_SECONDS);",
+      "replace": "  const wait = await countAttempt(db, mac(secret, \"mail-to\", email), PER_RECIPIENT, LINK_SECONDS);\n  return wait || await countAttempt(db, mac(secret, \"mail-from\", address), PER_ADDRESS, LINK_SECONDS);",
+      "expect_fail": "một địa chỉ mạng xin tối đa hai mươi thư mỗi giờ, dù gửi tới nhiều hộp thư"
+    },
+    {
+      "id": "mail-count-kept",
+      "why": "vừa đặt mật khẩu xong mà gõ nhầm thì phải đợi một giờ mới xin lại được",
+      "file": "src/server/inbox.ts",
+      "find": "  await db\n    .deleteFrom(\"sign_in_attempts\")\n    .where(\"account_ref\", \"=\", mac(key, \"mail-to\", user.email))\n    .execute();\n",
+      "replace": "",
+      "expect_fail": "đặt xong thì xin lại được ngay, dù trước đó đã xin hết lượt"
+    },
+    {
+      "id": "mail-url-unread",
+      "why": "địa chỉ máy chủ thư đọc sai vẫn khởi động, rồi mọi thư đều hỏng",
+      "file": "src/server/mail.ts",
+      "find": "if (!readable(url)) {",
+      "replace": "if (false) {",
+      "expect_fail": "SMTP_URL có ký tự đặc biệt chưa mã hoá thì không khởi động, và câu lỗi không lộ mật khẩu"
+    },
+    {
+      "id": "mail-from-nobody",
+      "why": "thư đi không có người gửi nên bị chặn, mà ứng dụng báo gửi được",
+      "file": "src/server/mail.ts",
+      "find": "|<[^\\s<>@]+@[^\\s<>@]+>$/.test(from)",
+      "replace": "|./.test(from)",
+      "expect_fail": "production thiếu cấu hình gửi thư thì không khởi động, và câu lỗi không lộ mật khẩu"
     }
   ]
 }

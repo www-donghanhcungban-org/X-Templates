@@ -5,7 +5,7 @@ import { betterAuth } from "better-auth";
 import { type Db, getDb } from "./db.ts";
 import { confirmMailbox, deliverLink, LINK_SECONDS } from "./inbox.ts";
 import { mailSettings } from "./mail.ts";
-import { signInLock, unlockAfterReset } from "./sign-in-lock.ts";
+import { replaceChecked, signInLock, unlockAfterReset } from "./sign-in-lock.ts";
 
 const local = globalThis as { devAuthKey?: string };
 
@@ -56,6 +56,7 @@ export function createAuth(db: Db) {
       ...(production ? { useSecureCookies: false, cookiePrefix: "__Host-app" } : {}),
     },
     hooks: signInLock(db),
+    databaseHooks: { account: { update: { before: replaceChecked(db) } } },
     // `/verify-password` cho người giữ phiên hỏi mật khẩu đúng hay sai mà không bị đếm. `/request-password-reset` gửi thư mà không qua
     // giới hạn theo người nhận, và trả lời nhanh chậm khác nhau tuỳ email có tài khoản hay không.
     disabledPaths: ["/verify-password", "/request-password-reset"],
@@ -70,7 +71,7 @@ export function createAuth(db: Db) {
       resetPasswordTokenExpiresIn: LINK_SECONDS,
       sendResetPassword: ({ user, token }) => deliverLink(user.email, token),
       onPasswordReset: async ({ user }, request) => {
-        await confirmMailbox(db, user.id);
+        await confirmMailbox(db, secret, user);
         await unlockAfterReset(db, secret, user.email, request);
       },
     },

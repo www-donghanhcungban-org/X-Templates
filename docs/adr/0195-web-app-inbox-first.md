@@ -25,7 +25,9 @@ mật khẩu của kẻ xấu thành mật khẩu thật. Đã dựng lại lỗ
 3. **Giới hạn thư:** mỗi hộp thư 3 thư, mỗi địa chỉ mạng 20 thư trong một giờ, đếm trong PostgreSQL bằng bộ đếm của khoá đăng nhập. Hạn đếm tính từ thư cuối và bằng hạn của liên
    kết, nên người lạ xin hết lượt thì chủ vẫn còn liên kết dùng được trong hộp thư.
 4. **Đặt mật khẩu xong** thì email được ghi là đã xác minh, mọi phiên cũ bị huỷ, các liên kết còn lại bị bỏ, và bộ đếm của tài khoản về không vì các lần đoán trước là đoán
-   mật khẩu cũ. Trình duyệt vừa đặt thành máy quen, nên người lạ khoá lại ngay cũng không chặn được chủ.
+   mật khẩu cũ. Trình duyệt vừa đặt thành máy quen, nên người lạ khoá lại ngay cũng không chặn được chủ. Số thư của hộp thư đó cũng đếm lại từ đầu, vì các
+   thư trước không còn dùng được. Better Auth xoá phiên trước khi ghi mật khẩu mới, và đăng nhập hay đổi mật khẩu đang chạy vẫn tin chuỗi băm đã đọc từ trước. Vì
+   vậy gói xoá phiên thêm một lần sau khi ghi, từ chối lượt đăng nhập mà chuỗi băm đã đổi giữa chừng, và chỉ đổi mật khẩu khi chuỗi băm cũ còn nguyên.
 5. **Gửi bằng SMTP qua Nodemailer.** Ra khỏi máy là bắt buộc TLS. Production thiếu cấu hình thì không khởi động. Bản dev ghi thư vào `.data/mail/` và in ra terminal.
 
 Better Auth vẫn giữ băm mật khẩu và phiên. Tổ chức và vai trò vẫn do ứng dụng giữ, như ADR-0192.
