@@ -143,7 +143,7 @@ class RepositoryTest(unittest.TestCase):
         profiles, industries = sm.levels(ROOT, "profiles"), sm.levels(ROOT, "industries")
         self.assertEqual((len(profiles), len(industries)), (14, 8))
         covered = {name: level for name, level in profiles.items() if level != sm.REQUIREMENTS}
-        self.assertEqual(covered, {"api-service": sm.VERIFIED, "static-site": sm.TRIAL, "web-app": sm.VERIFIED})
+        self.assertEqual(covered, {"api-service": sm.VERIFIED, "static-site": sm.VERIFIED, "web-app": sm.VERIFIED})
         self.assertEqual(set(industries.values()), {sm.REQUIREMENTS})
 
     def test_tool_table_lists_every_adapter(self):

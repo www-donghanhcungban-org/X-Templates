@@ -3577,3 +3577,10 @@
 - Chọn: Thêm biến 0 rồi báo rõ là chưa biết bên nào thắng; cache 1 giờ chỉ ở executor-deep
 - Lý do (tiêu chí chất lượng cuối): Cách hiểu chặt hơn cho tool chưa có lớp chặn chắc trên Windows gốc; cache 1 giờ chỉ có lời ở vai hay nghỉ quá 5 phút, mức tiết kiệm mới là giả lập
 - Đường lùi: Đặt biến là 1 ở settings dự án; xoá khối experimental trong executor-deep.md rồi chạy install.py . --sync-codex
+
+### D-974 · 2026-12-25T08:43:18+00:00 · web-api-ts giới hạn đăng nhập theo địa chỉ thế nào, và site-cms-ts lên mức đã kiểm khi nào?
+
+- Phương án: (1) 100 lần mỗi LOGIN_LOCK_SECONDS, đếm sau khi giữ chỗ, địa chỉ đang khoá bị từ chối trước khi giữ chỗ, máy quen không được miễn; mức của site-cms-ts suy thẳng từ workflow · (2) Trần thấp hơn và miễn máy quen; giữ site-cms-ts ở mức thử nghiệm bằng danh sách khai tay
+- Chọn: 100 lần mỗi LOGIN_LOCK_SECONDS, đếm sau khi giữ chỗ, địa chỉ đang khoá bị từ chối trước khi giữ chỗ, máy quen không được miễn; mức của site-cms-ts suy thẳng từ workflow
+- Lý do (tiêu chí chất lượng cuối): Đo được: 60 người chung địa chỉ vào đủ, địa chỉ bị khoá gọi 50 luồng không chặn ai; danh sách khai tay dễ bị quên và PR chỉ merge khi workflow mới đã xanh
+- Đường lùi: Đổi DEFAULT_IP_POLICY trong src/login-limit.ts hoặc git revert; bỏ workflow thì mức tự hạ

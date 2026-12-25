@@ -4,10 +4,18 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { sql } from "kysely";
-import { type AuditEvent, type AuditSink, auditLine, stdoutSink } from "./audit.ts";
+import { type AuditEvent, type AuditSink, auditLine, clientAddress, stdoutSink } from "./audit.ts";
 import { authenticate, login, logout, type Principal } from "./auth.ts";
 import { createDb, type Db, type Tx, withTenant } from "./db.ts";
-import { type LoginPolicy, loginPolicyFromEnv } from "./login-limit.ts";
+import {
+  countAttempt,
+  type IpPolicy,
+  ipPolicyFromEnv,
+  type LoginPolicy,
+  lockedFor,
+  loginPolicyFromEnv,
+  sourceRef,
+} from "./login-limit.ts";
 import { pendingMigrations } from "./migrate.ts";
 import { serveNotesUi } from "./notes-ui.ts";
 import { canEnterTenant, overPrivileged } from "./roles.ts";
@@ -170,23 +178,46 @@ interface Ctx {
   db: Db;
   loginSlots: Slots;
   loginPolicy: LoginPolicy;
+  loginIp: IpPolicy;
   audit: (req: IncomingMessage, event: AuditEvent) => void;
 }
 
 type Handler = (ctx: Ctx, req: IncomingMessage, id: string) => Promise<[number, unknown]>;
 
-const postLogin: Handler = async ({ db, loginSlots, loginPolicy, audit }, req) => {
+const IP_LOCKED = { outcome: "denied", reason: "ip_locked" } as const;
+
+function refuseSource({ audit }: Ctx, req: IncomingMessage, waitSeconds: number): never {
+  audit(req, { event: "auth.login", ...IP_LOCKED });
+  throw new HttpError(429, "too_many_attempts", { "retry-after": String(waitSeconds) });
+}
+
+// Đếm theo địa chỉ sau khi đã giữ chỗ, trước mọi việc khác: lần bị trả 503 không tính vào trần, nên người thử lại theo
+// Retry-After không tự khoá địa chỉ của mình; nguồn đã bị chặn không đụng bộ đếm tài khoản và không chạy scrypt.
+async function limitSource(ctx: Ctx, req: IncomingMessage, source: string): Promise<void> {
+  const { lockSeconds } = ctx.loginPolicy;
+  const attempt = await countAttempt(ctx.db, source, { maxAttempts: ctx.loginIp.maxAttempts, lockSeconds });
+  if (!attempt.allowed) refuseSource(ctx, req, attempt.waitSeconds);
+  if (attempt.startsLock) ctx.audit(req, { event: "auth.lockout", ...IP_LOCKED, lock_seconds: lockSeconds });
+}
+
+const postLogin: Handler = async (ctx, req) => {
+  const { db, loginSlots, loginPolicy, loginIp, audit } = ctx;
   // Đọc + kiểm body trước khi giữ chỗ: client gửi chậm không chiếm chỗ của scrypt.
   const body = await readJson(req);
   const email = text(body, "email", 320);
   const password = text(body, "password", 1000, false);
   // Mã thiết bị cũ hoặc hỏng không phải lỗi của người dùng: bỏ qua và đếm như người lạ.
   const device = typeof body.deviceToken === "string" ? body.deviceToken : "";
+  // Địa chỉ đang bị khoá dừng ở đây, trước khi giữ chỗ: nếu không, nó gọi liên tục là chiếm hết chỗ của người khác.
+  const source = await sourceRef(db, clientAddress(req, loginIp.trustProxy));
+  const wait = await lockedFor(db, source, loginIp.maxAttempts);
+  if (wait > 0) refuseSource(ctx, req, wait);
   if (!loginSlots.tryAcquire()) {
     throw new HttpError(503, "busy", { "retry-after": RETRY_AFTER_S });
   }
   let result: Awaited<ReturnType<typeof login>>;
   try {
+    await limitSource(ctx, req, source);
     result = await login(db, email, password, loginPolicy, device);
   } finally {
     loginSlots.release();
@@ -346,6 +377,7 @@ async function notReady(db: Db): Promise<"database" | "migrations" | null> {
 export interface AppOptions {
   loginConcurrency?: number;
   loginPolicy?: LoginPolicy;
+  loginIp?: IpPolicy;
   audit?: AuditSink;
   buildDigest?: string;
   liveAssets?: boolean;
@@ -353,11 +385,13 @@ export interface AppOptions {
 
 export function createApp(db: Db, opts: AppOptions = {}): Server {
   const sink = opts.audit ?? stdoutSink;
+  const loginIp = opts.loginIp ?? ipPolicyFromEnv();
   const ctx: Ctx = {
     db,
     loginSlots: new Slots(opts.loginConcurrency ?? loginConcurrencyFromEnv()),
     loginPolicy: opts.loginPolicy ?? loginPolicyFromEnv(),
-    audit: (req, event) => sink(auditLine(req, event)),
+    loginIp,
+    audit: (req, event) => sink(auditLine(req, event, loginIp.trustProxy)),
   };
   // Không phục vụ /v1 cho tới khi biết chắc tài khoản DB chịu RLS: lúc khởi động database có thể chưa nối được nên lần
   // kiểm ở đó không đủ. Kiểm đạt một lần thì thôi hỏi lại.
