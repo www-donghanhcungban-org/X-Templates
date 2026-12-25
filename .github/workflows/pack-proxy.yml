@@ -89,3 +89,8 @@ jobs:
         run: |
           python tests_e2e/pack_proxy.py --project "$APP" --caddy "$RUNNER_TEMP/caddy" \
             --database-url postgres://web@localhost:5432/app
+      - name: Ai đang giữ cổng 80, 443 khi bài kiểm hỏng
+        if: ${{ failure() }}
+        run: |
+          sudo ss -tanp "( sport = :80 or sport = :443 )"
+          sysctl net.ipv4.ip_local_port_range net.ipv4.ip_local_reserved_ports
