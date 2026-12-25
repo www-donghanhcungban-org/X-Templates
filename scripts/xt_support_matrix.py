@@ -2,7 +2,8 @@
 ngôn ngữ) và dòng mức hỗ trợ của `install.py --harness`. Chỉ chạy từ repo khung: `--check` đỏ khi README lệch nguồn.
 
 Mức của gói suy từ CI, không khai tay: "đã kiểm" = có workflow chạy ở CI với job `acceptance` cài đúng gói đó; gói chỉ
-được dựng thử lần đầu (`pack-first-run`) là "thử nghiệm"; hồ sơ, ngành không gói nào nhận là "chỉ có yêu cầu"."""
+được dựng thử lần đầu (`pack-first-run`) là "thử nghiệm"; hồ sơ, ngành không gói nào nhận là "chỉ có yêu cầu". Gói
+trong `HELD` chỉ có thể bị hạ mức: vẫn là "thử nghiệm" dù đã có workflow nghiệm thu."""
 
 from __future__ import annotations
 
@@ -26,6 +27,8 @@ LABELS = {
     },
     "vi": {VERIFIED: "Có mã đã kiểm", TRIAL: "Thử nghiệm", REQUIREMENTS: "Chỉ có yêu cầu", SUPPORTED: "Hỗ trợ"},
 }
+# Workflow nghiệm thu chưa có lượt xanh trên GitHub Actions thì chưa nâng mức; có rồi thì bỏ tên gói khỏi đây.
+HELD = frozenset({"site-cms-ts"})
 # (tên, giá trị của `--harness`; rỗng = mặc định, mức). Căn cứ mức: framework/templates/harness/README.md.
 TOOLS = (
     ("Claude Code", "", SUPPORTED),
@@ -131,7 +134,7 @@ def packs(root: Path) -> list[Pack]:
 
 
 def pack_level(pack: Pack) -> str:
-    return VERIFIED if pack.accepted_by else TRIAL
+    return VERIFIED if pack.accepted_by and pack.name not in HELD else TRIAL
 
 
 def levels(root: Path, kind: str) -> dict[str, str]:
