@@ -21,7 +21,7 @@ Giữ mọi lần rà bắt buộc theo D-780, D-781, quyết định của `pr 
 
 ## Lát đầu ở khung
 
-- [ ] `T-5886` LOOP-CTX-005, LOOP-CTX-004. Khi giao việc từ PLAN, dùng gói context có ID, phạm vi và Gate. Thiếu ID thì tìm theo yêu cầu, thiếu file thì kiểm lại phạm vi, không tự bỏ kiểm tra. Kiểm cả mẫu giao ngắn và ca thiếu thông tin (cỡ S; files: .claude/skills/autopilot/SKILL.md, .agents/skills/autopilot/SKILL.md, framework/templates/PLAN.md, tests/test_xt_cli.py, CHANGELOG.md) — Gate: `python3 -m unittest tests.test_xt_cli.ContextPackTest tests.test_skills_spec`
+- [x] `T-5886` LOOP-CTX-005, LOOP-CTX-004. Khi giao việc từ PLAN, dùng gói context có ID, phạm vi và Gate. Thiếu ID thì tìm theo yêu cầu, thiếu file thì kiểm lại phạm vi, không tự bỏ kiểm tra. Kiểm cả mẫu giao ngắn và ca thiếu thông tin (cỡ S; files: .claude/skills/autopilot/SKILL.md, .agents/skills/autopilot/SKILL.md, framework/templates/PLAN.md, tests/test_xt_cli.py, CHANGELOG.md) — Gate: `python3 -m unittest tests.test_xt_cli.ContextPackTest tests.test_skills_spec`
 
 ## Thứ tự thực hiện
 
