@@ -13,7 +13,7 @@ updated: 2026-12-25
 | Gói | Stack | Nghiệm thu | Prototype | Ghi chú |
 |---|---|---|---|---|
 | [`web-api-ts`](web-api-ts/README.md) | Node 24 · pnpm 12 · TypeScript · Postgres 17 (RLS) · kysely · vitest · biome | `.github/workflows/pack-web-api.yml` của khung | `pnpm prototype` | API nhiều tenant, UI ghi chú và bản dev Compose |
-| [`web-app-ts`](web-app-ts/README.md) | Node 24 · pnpm 12 · Next.js · Tailwind · Base UI · Better Auth · kysely · Postgres 17 (RLS) · vitest · biome | `.github/workflows/pack-web-app.yml` của khung | Không (bản dev chạy ngay bằng PostgreSQL nhúng) — [lý do](web-app-ts/pack.json) | Khai tài nguyên một lần, ADR-0192 |
+| [`web-app-ts`](web-app-ts/README.md) | Node 24 · pnpm 12 · Next.js · Tailwind · Base UI · Better Auth · kysely · Postgres 17 (RLS) · vitest · biome | `.github/workflows/pack-web-app.yml` và `pack-proxy.yml` (sau Caddy có HTTPS) của khung | Không (bản dev chạy ngay bằng PostgreSQL nhúng) — [lý do](web-app-ts/pack.json) | Khai tài nguyên một lần, ADR-0192 |
 | [`site-cms-ts`](site-cms-ts/README.md) | Node 24 · pnpm 12 · Astro (tĩnh) · Decap CMS (git) · proxy OAuth GitHub · vitest · biome | `.github/workflows/pack-site-cms.yml` của khung | Không (site tĩnh) — [lý do](site-cms-ts/pack.json) | Site giới thiệu + tin tức, ADR-0109 |
 
 ## Cấu trúc một gói

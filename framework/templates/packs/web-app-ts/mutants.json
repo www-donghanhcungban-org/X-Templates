@@ -642,5 +642,68 @@
       "replace": "",
       "expect_fail": "bản khôi phục mất cô lập hoặc sai quyền thì báo lỗi"
     }
+  ],
+  "proxy": [
+    {
+      "id": "proxy-tin-moi-nguon",
+      "why": "Caddy tin X-Forwarded-For của mọi nguồn: khách tự khai địa chỉ nên mỗi địa chỉ giả là một bộ đếm mới",
+      "servers": "trusted_proxies static 0.0.0.0/0 ::/0",
+      "expect_fail": "X-Forwarded-For giả vẫn bị giới hạn theo địa chỉ thật",
+      "evidence": "né được giới hạn"
+    },
+    {
+      "id": "proxy-chuyen-nguyen-xff",
+      "why": "proxy chuyển nguyên X-Forwarded-For của khách: mỗi địa chỉ giả là một bộ đếm mới",
+      "find": "header_up X-Forwarded-For {client_ip}",
+      "replace": "header_up X-Forwarded-For {http.request.header.X-Forwarded-For}",
+      "expect_fail": "X-Forwarded-For giả vẫn bị giới hạn theo địa chỉ thật",
+      "evidence": "né được giới hạn"
+    },
+    {
+      "id": "proxy-cdn-chung-bo-dem",
+      "why": "thiếu header_up: sau CDN ứng dụng nhận chuỗi nhiều địa chỉ, không rút được địa chỉ khách",
+      "find": "\t\theader_up X-Forwarded-For {client_ip}\n",
+      "replace": "",
+      "expect_fail": "sau CDN, mỗi khách một bộ đếm",
+      "evidence": "giới hạn chung"
+    },
+    {
+      "id": "proxy-cdn-khong-strict",
+      "why": "khai CDN mà thiếu trusted_proxies_strict: Caddy đọc từ trái sang, lấy đúng phần khách tự khai",
+      "servers": "trusted_proxies static 127.0.0.9/32",
+      "expect_fail": "sau CDN, mỗi khách một bộ đếm",
+      "evidence": "né được giới hạn"
+    },
+    {
+      "id": "proxy-bo-host",
+      "why": "ứng dụng không còn biết tên miền khách gọi. Phải bỏ cả X-Forwarded-Host, vì Next.js chấp nhận một trong hai",
+      "find": "header_up X-Forwarded-For {client_ip}",
+      "replace": "header_up X-Forwarded-For {client_ip}\n\t\theader_up Host {upstream_hostport}\n\t\theader_up -X-Forwarded-Host",
+      "expect_fail": "đăng nhập rồi lưu, xoá qua proxy",
+      "evidence": "does not match `origin` header"
+    },
+    {
+      "id": "proxy-con-http",
+      "why": "phục vụ ứng dụng qua cả HTTP thay vì chuyển sang HTTPS",
+      "find": "{$APP_DOMAIN} {",
+      "replace": "http://{$APP_DOMAIN}, https://{$APP_DOMAIN} {",
+      "expect_fail": "HTTP chuyển sang HTTPS",
+      "evidence": "không chuyển sang HTTPS"
+    },
+    {
+      "id": "proxy-mat-hsts",
+      "why": "proxy bỏ HSTS của ứng dụng",
+      "find": "reverse_proxy {$APP_UPSTREAM:127.0.0.1:3000} {",
+      "replace": "header -Strict-Transport-Security\n\treverse_proxy {$APP_UPSTREAM:127.0.0.1:3000} {",
+      "expect_fail": "HTTPS trả HSTS",
+      "evidence": "thiếu HSTS"
+    },
+    {
+      "id": "proxy-lo-cong-ung-dung",
+      "why": "ứng dụng nghe mọi địa chỉ, ai gọi thẳng được cổng thì né proxy",
+      "env": { "HOSTNAME": "0.0.0.0" },
+      "expect_fail": "cổng ứng dụng không mở ra ngoài",
+      "evidence": "mở ra ngoài"
+    }
   ]
 }

@@ -3612,3 +3612,10 @@
 - Chọn: chỉ đọc danh mục: RLS bật và ép, còn chính sách, quyền của app_rw và app_auth, vai trò không vượt RLS
 - Lý do (tiêu chí chất lượng cuối): chính sách và trigger được chép nguyên trong một giao dịch nên phép thử gần như không thêm bảo đảm; ba lượt rà đều tìm ra ca báo nhầm bản đúng hoặc bỏ sót bản hở; báo nhầm lúc cứu sự cố nguy hiểm hơn, và bớt được khoảng 60 dòng
 - Đường lùi: lấy lại phép thử từ commit d8d3db24 của nhánh feat/web-app-backup, kèm tắt trigger bằng session_replication_role
+
+### D-979 · 2026-12-25T15:34:27+00:00 · Caddyfile của web-app-ts xử lý địa chỉ khách khi có CDN đứng trước thế nào (T-5868)
+
+- Phương án: (1) Đặt sẵn header_up X-Forwarded-For bằng client_ip, có CDN chỉ thêm khối servers ở đầu tệp · (2) Chỉ ghi chú, người dùng CDN tự sửa hai chỗ
+- Chọn: Đặt sẵn header_up X-Forwarded-For bằng client_ip, có CDN chỉ thêm khối servers ở đầu tệp
+- Lý do (tiêu chí chất lượng cuối): Không có CDN thì client_ip chính là địa chỉ kết nối nên hành vi không đổi; có CDN thì bớt một bước dễ quên. Thiếu trusted_proxies_strict thì khách tự khai được địa chỉ, nên có ca kiểm riêng
+- Đường lùi: git revert PR của T-5868

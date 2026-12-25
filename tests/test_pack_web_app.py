@@ -6,6 +6,8 @@ import argparse
 import io
 import json
 import re
+import ssl
+import contextlib
 import smtplib
 import socketserver
 import sys
@@ -18,8 +20,9 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "tests")]
+sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "tests"), str(ROOT / "tests_e2e")]
 import pack_mutants
+import pack_proxy
 import smtp_sink
 import xt_contrast
 import xt_reuse
@@ -278,6 +281,131 @@ class MutantTest(unittest.TestCase):
             server.shutdown()
         (written,) = folder.iterdir()
         self.assertEqual(written.read_text(encoding="utf-8"), f"Tới: an@example.com\nTiêu đề: Đặt mật khẩu\n\n{body}")
+
+
+class ProxyTest(unittest.TestCase):
+    """T-5868: Caddyfile dùng được ngay; bài kiểm sau proxy đỏ khi cấu hình sai, đỏ đúng lý do."""
+
+    CADDYFILE = PACK / "managed/ops/prod/Caddyfile"
+    WORKFLOW = ROOT / ".github/workflows/pack-proxy.yml"
+
+    def test_every_wrong_setup_changes_one_place_and_names_a_real_check(self) -> None:
+        cases = pack_proxy.load_cases(PACK)
+        config = self.CADDYFILE.read_text(encoding="utf-8")
+        for case in cases:
+            with self.subTest(case["id"]):
+                if "find" in case:
+                    self.assertEqual(config.count(case["find"]), 1)
+                    self.assertNotEqual(case["find"], case["replace"])
+                else:
+                    self.assertTrue(case.get("env") or case.get("servers"))
+                self.assertIn(case["expect_fail"], pack_proxy.CHECKS)
+                self.assertTrue(case["evidence"])
+        self.assertEqual({case["expect_fail"] for case in cases}, set(pack_proxy.CHECKS), "lớp nào cũng có ca sai")
+        required = {"proxy-tin-moi-nguon", "proxy-bo-host", "proxy-cdn-chung-bo-dem", "proxy-cdn-khong-strict"}
+        self.assertLessEqual(required, {case["id"] for case in cases})
+
+    def test_the_shipped_config_keeps_public_certificates_and_tells_how_to_run_it(self) -> None:
+        lines = self.CADDYFILE.read_text(encoding="utf-8").splitlines()
+        note = "\n".join(line for line in lines if line.startswith("#"))
+        directives = "\n".join(line for line in lines if not line.startswith("#"))
+        # Bài kiểm chạy với `local_certs` nên che mất phần chứng chỉ: tệp phát hành không được tự chọn nơi cấp.
+        self.assertNotRegex(directives, r"(?m)^\s*(tls|local_certs|auto_https|acme_ca|cert_issuer|import)\b")
+        for line in pack_proxy.CDN_SERVERS.splitlines():
+            self.assertIn(line.split()[0], note)
+        readme = (PACK / "README.md").read_text(encoding="utf-8")
+        for text in (note, readme):
+            self.assertIn("cap_net_bind_service", text)
+
+    def fake_run(self, caught: set[str]) -> tuple[int, list[str], list[tuple[str, str]]]:
+        """`main()` thật với máy chủ, bài kiểm và danh sách ca giả; `caught` là các ca làm bài kiểm đỏ."""
+        project = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (project / "ops/prod").mkdir(parents=True)
+        (project / "ops/prod/Caddyfile").write_text("gốc", encoding="utf-8")
+        current, ran, sites = [""], [], []
+
+        @contextlib.contextmanager
+        def site(stack, config, app_env, servers=""):
+            (stack.work / "app.log").touch()
+            current[0] = config
+            sites.append((config, servers))
+            yield
+
+        def check(stack) -> None:
+            ran.append(current[0])
+            if current[0] in caught:
+                raise AssertionError("dấu hiệu")
+
+        cases = [{"id": n, "find": "gốc", "replace": n, "expect_fail": "bài", "evidence": "dấu"} for n in ("a", "b")]
+        refuse = mock.Mock(**{"return_value.wrap_socket.side_effect": ssl.SSLCertVerificationError})
+        argv = ["pack_proxy.py", "--project", str(project), "--caddy", "caddy", "--database-url", "x"]
+        with (
+            mock.patch.object(pack_proxy, "site", site),
+            mock.patch.object(pack_proxy, "CHECKS", {"bài": check}),
+            mock.patch.object(pack_proxy, "load_cases", lambda pack: cases),
+            mock.patch.object(pack_proxy, "running", lambda *a, **k: contextlib.nullcontext()),
+            mock.patch.object(pack_proxy.ssl, "create_default_context", refuse),
+            mock.patch.object(pack_proxy.socket, "create_connection"),
+            mock.patch.object(sys, "argv", argv),
+            redirect_stdout(io.StringIO()),
+        ):
+            return pack_proxy.main(), ran, sites
+
+    def test_a_surviving_wrong_setup_fails_the_job(self) -> None:
+        code, ran, sites = self.fake_run({"a", "b"})
+        self.assertEqual((code, ran), (0, ["gốc", "a", "b"]))
+        self.assertEqual(sites, [("gốc", ""), ("gốc", pack_proxy.CDN_SERVERS), ("a", ""), ("b", "")])
+        for caught in (set(), {"a"}, {"b"}):
+            with self.subTest(caught=caught):
+                self.assertEqual(self.fake_run(caught)[0], 1)
+        with self.assertRaises(AssertionError):
+            self.fake_run({"gốc", "a", "b"})
+
+    def test_the_proxy_check_never_skips_verification_or_swallows_failure(self) -> None:
+        script = (ROOT / "tests_e2e/pack_proxy.py").read_text(encoding="utf-8")
+        for bypass in (
+            "ignore_https_errors",
+            "ignore-certificate",
+            "_create_unverified",
+            "CERT_NONE",
+            "check_hostname",
+        ):
+            self.assertNotIn(bypass, script)
+        workflow = self.WORKFLOW.read_text(encoding="utf-8")
+        for bypass in ("continue-on-error", "|| true", "set +e"):
+            self.assertNotIn(bypass, workflow)
+
+    def test_a_wrong_setup_counts_only_when_red_for_its_own_reason(self) -> None:
+        def red() -> None:
+            raise AssertionError("không bị giới hạn")
+
+        def broken() -> None:
+            raise OSError("Caddy chết")
+
+        judge = pack_proxy.judge
+        self.assertEqual(judge(red, "không bị giới hạn", lambda: ""), "")
+        self.assertIn("SỐNG SÓT", judge(lambda: None, "x", lambda: ""))
+        self.assertIn("vì lý do khác", judge(red, "does not match", lambda: ""))
+        self.assertEqual(judge(red, "does not match", lambda: "origin does not match"), "", "lý do nằm ở log ứng dụng")
+        with self.assertRaises(OSError):
+            judge(broken, "x", lambda: "")
+
+    def test_ci_runs_the_shipped_config_with_the_pinned_image(self) -> None:
+        text = self.WORKFLOW.read_text(encoding="utf-8")
+        image = re.findall(r"CADDY_IMAGE: (caddy:[\d.]+@sha256:[0-9a-f]{64})\n", text)
+        self.assertEqual(len(image), 1)
+        self.assertIn(image[0], self.CADDYFILE.read_text(encoding="utf-8"))
+        self.assertIn("\npermissions:\n  contents: read\n", text)
+        self.assertNotIn("secrets.", text)
+        for used in re.findall(r"uses: (\S+)", text):
+            self.assertRegex(used, r"@[0-9a-f]{40}\Z")
+        self.assertIn('tests_e2e/pack_proxy.py --project "$APP" --caddy "$RUNNER_TEMP/caddy"', text)
+        for watched in ("framework/templates/packs/web-app-ts/**", "tests_e2e/pack_proxy.py"):
+            self.assertEqual(text.count(f"      - {watched}\n"), 2, "cả pull_request và push")
+        postgres = re.compile(r"image: (postgres:\S+)")
+        self.assertEqual(postgres.findall(text), postgres.findall(WORKFLOW.read_text(encoding="utf-8")))
+        steward = (ROOT / ".github/workflows/pr-steward.yml").read_text(encoding="utf-8")
+        self.assertIn("\n      - pack-proxy\n", steward)
 
 
 if __name__ == "__main__":

@@ -903,6 +903,7 @@ class ConcurrencyGroupTest(unittest.TestCase):
         ".github/workflows/ci.yml",
         ".github/workflows/pack-web-api.yml",
         ".github/workflows/pack-web-app.yml",
+        ".github/workflows/pack-proxy.yml",
         ".github/workflows/pack-site-cms.yml",
         ".github/workflows/pack-first-run.yml",
         "framework/templates/ci.yml",
