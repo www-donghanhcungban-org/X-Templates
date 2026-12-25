@@ -1,0 +1,91 @@
+name: pack-proxy
+
+# T-5868: dựng repo sạch từ gói `web-app-ts`, chạy bản production sau đúng Caddyfile của dự án (CA nội bộ của Caddy, có kiểm
+# chứng chỉ), rồi sửa sai từng chỗ ở khoá `proxy` trong `mutants.json` và đòi bài kiểm đỏ. Caddy lấy từ ảnh ghim digest.
+# Không phải required check (chỉ chạy khi gói hoặc bài kiểm đổi); không cần secret, tên miền hay ACME.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - framework/templates/packs/web-app-ts/**
+      - tests_e2e/pack_proxy.py
+      - tests/smtp_sink.py
+      - requirements-e2e.txt
+      - .github/workflows/pack-proxy.yml
+  push:
+    branches: [main]
+    paths:
+      - framework/templates/packs/web-app-ts/**
+      - tests_e2e/pack_proxy.py
+      - tests/smtp_sink.py
+      - requirements-e2e.txt
+      - .github/workflows/pack-proxy.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  proxy:
+    name: pack-proxy-https
+    if: ${{ github.event.pull_request.draft != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        # Cùng tag và digest với pack-web-app.yml (BASE-DEP-008).
+        image: postgres:17.11-trixie@sha256:2d2b8998d31037bf721cfdf764d76ba74171b4fab3431b7f72c27c56ddbdf9e3
+        env:
+          # Không literal mật khẩu (BASE-SEC-005): CSDL rỗng dùng một lần trên runner tạm — xác thực trust.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      ADMIN_URL: postgres://postgres@localhost:5432/postgres
+      APP: ${{ github.workspace }}/../app
+      # Cùng bản với ghi chú trong `ops/prod/Caddyfile` của gói.
+      CADDY_IMAGE: caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # job không push (AUD-CI-028)
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15.2"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.16.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Bản production từ repo sạch, cơ sở dữ liệu theo README
+        run: |
+          python3 scripts/install.py "$APP" --new --pack web-app-ts --idea "Quản lý khách hàng cho một cửa hàng"
+          cd "$APP"
+          pnpm install --frozen-lockfile
+          pnpm build
+          psql "$ADMIN_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE app"
+          MIGRATION_DATABASE_URL=postgres://postgres@localhost:5432/app pnpm migrate
+          psql "$ADMIN_URL" -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE web LOGIN" -c "GRANT app_auth TO web" -c "GRANT app_rw TO web WITH INHERIT FALSE, SET TRUE"
+      - name: Trình duyệt, certutil và Caddy từ ảnh đã ghim
+        run: |
+          python -m pip install --quiet --require-hashes -r requirements-e2e.txt
+          python -m playwright install --with-deps --only-shell chromium
+          sudo apt-get install --yes --no-install-recommends libnss3-tools
+          container="$(docker create "$CADDY_IMAGE")"
+          docker cp "$container:/usr/bin/caddy" "$RUNNER_TEMP/caddy"
+          docker rm "$container"
+          # Caddy và bài kiểm chạy bằng người dùng thường nhưng nghe đúng cổng 80, 443 như ở máy chủ.
+          sudo sysctl -w net.ipv4.ip_unprivileged_port_start=80
+      - name: Sau Caddy có HTTPS, và cấu hình sai thì đỏ
+        run: |
+          python tests_e2e/pack_proxy.py --project "$APP" --caddy "$RUNNER_TEMP/caddy" \
+            --database-url postgres://web@localhost:5432/app

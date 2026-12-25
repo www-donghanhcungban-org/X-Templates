@@ -34,7 +34,7 @@ Mỗi mục yếu đo ngày 2026-12-25 có việc cụ thể và phép đo. Ch�
 - [ ] `T-5865` `web-app-ts`: trường quan hệ, khoá ngoại ghép giữ cô lập tổ chức (cỡ M; sau: T-5862; files: framework/templates/packs/web-app-ts/) — Gate: `python3 -m unittest tests.test_pack_web_app`
 - [ ] `T-5866` `web-app-ts`: TOTP và mã dự phòng cho chủ tổ chức, hạn phiên khi không dùng (cỡ L; sau: T-5864; files: framework/templates/packs/web-app-ts/) — Gate: `python3 -m unittest tests.test_pack_web_app`
 - [x] `T-5867` `web-app-ts`: lệnh sao lưu và khôi phục, CI đọc lại được dữ liệu (cỡ M; files: framework/templates/packs/web-app-ts/) — Gate: `python3 -m unittest tests.test_pack_web_app`
-- [ ] `T-5868` `web-app-ts` chạy sau Caddy HTTPS trong CI, hai cấu hình sai phải đỏ (cỡ M; sau: T-5860; files: framework/templates/packs/web-app-ts/, .github/workflows/) — Gate: `python3 -m unittest tests.test_ci`
+- [x] `T-5868` `web-app-ts` chạy sau Caddy HTTPS trong CI, hai cấu hình sai phải đỏ (cỡ M; sau: T-5860; files: framework/templates/packs/web-app-ts/, .github/workflows/) — Gate: `python3 -m unittest tests.test_ci`
 - [x] `T-5869` `web-api-ts`: tắt êm khi nhận SIGTERM, biến `HOST` (cỡ S; files: framework/templates/packs/web-api-ts/) — Gate: `python3 -m unittest tests.test_packs`
 
 ### Đợt 3: bảo mật và nợ

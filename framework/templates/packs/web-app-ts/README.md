@@ -75,6 +75,9 @@ ALTER TABLE customers FORCE ROW LEVEL SECURITY;
 | Sao lưu, khôi phục | `src/server/backup.ts` | tệp chỉ chủ đọc được; chỉ khôi phục vào CSDL trống; kiểm lại RLS và quyền; không in mật khẩu (`backup.test.ts`, CI khôi phục sang cụm mới rồi đọc lại dữ liệu) |
 | Giao diện | `src/components/ui/`, `src/app/looks/` | luồng đầy đủ ở máy tính, chế độ tối và điện thoại, kèm axe (`tests_e2e/app_flow.py`) |
 
+CI của khung còn chạy bản production sau đúng `ops/prod/Caddyfile` của dự án (xem Triển khai), với chứng chỉ của CA thử, và đòi đỏ khi cấu hình bị sửa sai. Việc đó không
+chứng minh DNS, tường lửa hay chứng chỉ công khai của tên miền thật.
+
 `pnpm test` dùng PostgreSQL nhúng. Đặt `TEST_DATABASE_URL` tới một PostgreSQL chỉ dành cho test, bằng tài khoản superuser, thì cùng bộ test chạy trên máy chủ
 thật. CI của khung chạy cả hai, rồi bỏ lần lượt từng lớp bảo vệ trong `mutants.json` và đòi bộ test phải đỏ đúng chỗ.
 
@@ -134,7 +137,11 @@ Thiếu biến nào hoặc dùng nhầm tài khoản quản trị thì tiến tr
 3. `pnpm build`, chép thư mục `.next/standalone/` lên máy chủ rồi chạy `node server.js` trong đó. Đặt
    `HOSTNAME=127.0.0.1` khi reverse proxy ở cùng máy; mặc định ứng dụng nghe mọi địa chỉ. Proxy ở máy khác thì tường lửa chỉ mở cổng cho proxy. Ai gọi
    thẳng được cổng ứng dụng thì tự khai địa chỉ mạng và né được giới hạn theo địa chỉ; chỉ còn khoá theo tài khoản. `PORT` chọn cổng, mặc định 3000.
-4. Đặt sau reverse proxy có HTTPS. Proxy phải làm hai việc:
+4. Đặt sau reverse proxy có HTTPS. Dự án mới có sẵn `ops/prod/Caddyfile`: trỏ tên miền về máy chủ, mở cổng 80 và 443, rồi chạy
+   [Caddy](https://caddyserver.com/docs/install) bằng `APP_DOMAIN=quanly.congty.vn caddy run --config ops/prod/Caddyfile`. Người dùng thường trên Linux phải được cấp quyền nghe
+   cổng 80, 443 trước (`sudo setcap cap_net_bind_service=+ep "$(command -v caddy)"`); chạy lâu dài thì dùng
+   [dịch vụ systemd](https://caddyserver.com/docs/running) của Caddy: chép tệp vào `/etc/caddy/Caddyfile`, chạy `sudo systemctl edit caddy` rồi thêm
+   `[Service]` và `Environment=APP_DOMAIN=quanly.congty.vn`. Có CDN đứng trước thì làm theo ghi chú đầu tệp. Dùng proxy khác thì nó phải làm hai việc:
    - **Ghi đè** `x-forwarded-for` bằng địa chỉ thật của khách; chuyển tiếp nguyên giá trị khách gửi thì giới hạn theo địa chỉ bị lách.
    - Giữ tên miền và cổng khách gọi (nginx: `proxy_set_header Host $http_host;`). Thiếu dòng này thì đăng nhập được nhưng mọi nút lưu, xoá đều lỗi, vì Next.js so tên
      miền với nguồn gốc của yêu cầu.
