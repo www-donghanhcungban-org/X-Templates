@@ -1,4 +1,4 @@
-"""PR ở repo khác repo của phiên (ADR-0195): `merge-check --repo` và dạng lệnh duy nhất guard cho qua.
+"""PR ở repo khác repo của phiên (ADR-0196): `merge-check --repo` và dạng lệnh duy nhất guard cho qua.
 
 `gh` là bộ giả theo (host, repo, đường REST); không ca nào gọi mạng hay lệnh merge thật.
 """
@@ -619,6 +619,16 @@ class GuardWaitTest(CrossRepoCase):
                 self.assertEqual((decision, code), ("deny", "UNVERIFIED"))
                 self.assertIn(f"merge-check quá {limit:g} giây", why)
                 self.assertEqual(self.waits, [(True, float(limit))])
+
+    def test_powershell_tool_keeps_the_short_limit(self) -> None:
+        """Chỉ Bash được chờ (ADR-0196): ba cách đọc lệnh PowerShell chung một hạn, quá hạn thì chặn."""
+        cases = ((5.0, "PowerShell", "allow", "RULE_ALLOW"), (40.0, "PowerShell", "deny", "BUDGET"))
+        for took, tool, decision, code in (*cases, (40.0, "Bash", "allow", "RULE_ALLOW")):
+            with self.subTest(took=took, tool=tool):
+                self.took = took
+                payload = {"tool_name": tool, "tool_input": {"command": CMD}, "cwd": str(self.repo)}
+                out = guard.apply_policy(guard._rule_decision("bash", payload, str(self.repo)))
+                self.assertEqual((out["decision"], out["code"]), (decision, code))
 
     def test_every_other_command_keeps_the_short_limit(self) -> None:
         for cmd in (f"gh pr merge 7 --squash --match-head-commit {HEAD}", f"{CMD}; true", CMD.replace("--repo", "-R")):

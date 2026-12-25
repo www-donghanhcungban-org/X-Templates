@@ -6013,7 +6013,7 @@ HARD_RISK_LABELS = {"risk:auth", "risk:payment", "risk:pii", "risk:crypto", "ris
 # Harness agent: "session"/"permission" ở đây là phiên/quyền của agent (`.claude/hooks/session-start.sh`), không phải
 # xác thực của ứng dụng — miễn nhóm "auth"; vẫn vào làn chuẩn qua "cổng/CI" (D-020).
 HARD_KEY = "merge_hard_exceptions"
-HARD_KEY_REASON = f"đổi `{HARD_KEY}`/`stage_approval`/`stage_approval_max`/`release_signoff`/`release_signoff_scale`/`canary_*`/`merge_repos`, nới `merge_actor` (human > steward > session) hoặc nâng `merge_autonomy` trong xt.yaml (kể cả khoá `merge_actor`/`merge_autonomy` lặp ở đáy, đầu PR hay nhánh đích — gỡ dòng lặp ở xt.yaml của nhánh đích; nhánh đích siết sau lúc PR tách thì rebase lên nhánh đích) hoặc hiệu lực ủy quyền production trong PLAN.md (ADR-0020, ADR-0022, ADR-0069, ADR-0074, ADR-0130, ADR-0136, ADR-0138, ADR-0195) — luôn người merge"
+HARD_KEY_REASON = f"đổi `{HARD_KEY}`/`stage_approval`/`stage_approval_max`/`release_signoff`/`release_signoff_scale`/`canary_*`/`merge_repos`, nới `merge_actor` (human > steward > session) hoặc nâng `merge_autonomy` trong xt.yaml (kể cả khoá `merge_actor`/`merge_autonomy` lặp ở đáy, đầu PR hay nhánh đích — gỡ dòng lặp ở xt.yaml của nhánh đích; nhánh đích siết sau lúc PR tách thì rebase lên nhánh đích) hoặc hiệu lực ủy quyền production trong PLAN.md (ADR-0020, ADR-0022, ADR-0069, ADR-0074, ADR-0130, ADR-0136, ADR-0138, ADR-0196) — luôn người merge"
 TRUNCATED_REASON = (
     "danh sách file của PR bị cắt (quá giới hạn REST) — không xác minh được ủy quyền/khoá, luôn người merge"
 )
@@ -6804,7 +6804,7 @@ HARD_GATED_KEYS = (
     "worker_max_parallel",
     "worker_max_reassign",
     "merge_repos",
-)  # khoá chỉ người đổi: ngoại lệ cứng (ADR-0020), quyền tự duyệt giai đoạn (ADR-0069), tự ký phát hành (ADR-0074), merge PR repo khác (ADR-0195)
+)  # khoá chỉ người đổi: ngoại lệ cứng (ADR-0020), quyền tự duyệt giai đoạn (ADR-0069), tự ký phát hành (ADR-0074), merge PR repo khác (ADR-0196)
 HARD_GATED_PREFIXES = ("canary_",)  # mọi khoá canary, kể cả khoá thêm sau (ADR-0136 §2, AUD-HAR-754)
 
 
@@ -10938,7 +10938,7 @@ def _review_step(d: Dict[str, Any], state: str) -> str:
 
 
 def cmd_merge_check(args: argparse.Namespace) -> int:
-    """Máy quyết khi nào merge PR đã mở (ADR-0013). exit 0 chỉ khi verdict = merge. `--repo`: PR repo khác (ADR-0195)."""
+    """Máy quyết khi nào merge PR đã mở (ADR-0013). exit 0 chỉ khi verdict = merge. `--repo`: PR repo khác (ADR-0196)."""
     if getattr(args, "repo", None) is not None:
         return int(_sibling_imports("xt_merge_repos").run(sys.modules[__name__], args))
     try:
@@ -20655,7 +20655,7 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"đọc JSON `gh pr view --json {MERGE_FIELDS}` từ FILE hoặc - (stdin) thay vì gọi REST qua `gh api`",
     )
     pm.add_argument("--json", action="store_true", help="in JSON (pr, verdict, lane, reasons, next, notes)")
-    pm.add_argument("--repo", help="owner/repo khác repo của phiên, có trong `merge_repos`; cần --pr <số> (ADR-0195)")
+    pm.add_argument("--repo", help="owner/repo khác repo của phiên, có trong `merge_repos`; cần --pr <số> (ADR-0196)")
     pm.set_defaults(fn=cmd_merge_check)
     ppr = sub.add_parser("pr", help="merge theo làn: bước kế tiếp cho PR đã mở + sổ review (ADR-0025)")
     prsub = ppr.add_subparsers(dest="pr_cmd", required=True)

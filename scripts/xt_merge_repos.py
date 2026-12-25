@@ -1,4 +1,4 @@
-"""`merge-check --repo`: PR ở repo khác repo của phiên (ADR-0195).
+"""`merge-check --repo`: PR ở repo khác repo của phiên (ADR-0196).
 
 Hai lớp luật, lớp nào không đọc chắc được thì không cho merge:
 - repo của phiên phải khai repo đích ở khoá `merge_repos`, ở cả cây làm việc lẫn `xt.yaml` của nhánh chính trên GitHub;

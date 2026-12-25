@@ -3617,5 +3617,5 @@
 
 - Phương án: (1) Khoá merge_repos ở xt.yaml, merge-check --repo đọc luật repo đích trên GitHub, guard cho đúng một dạng lệnh ghim head · (2) Đọc xt.yaml từ bản clone của repo đích ở máy · (3) Giữ chặn, mở phiên trong từng repo
 - Chọn: Khoá merge_repos ở xt.yaml, merge-check --repo đọc luật repo đích trên GitHub, guard cho đúng một dạng lệnh ghim head
-- Lý do (tiêu chí chất lượng cuối): Chủ repo duyệt mục tiêu ngày 2026-12-25; luật đọc từ GitHub nên tệp ở máy không nới được, dùng lại đúng đường quyết định của merge-check, mọi dạng khác vẫn chặn (ADR-0195)
+- Lý do (tiêu chí chất lượng cuối): Chủ repo duyệt mục tiêu ngày 2026-12-25; luật đọc từ GitHub nên tệp ở máy không nới được, dùng lại đúng đường quyết định của merge-check, mọi dạng khác vẫn chặn (ADR-0196)
 - Đường lùi: Xoá dòng merge_repos ở xt.yaml

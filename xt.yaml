@@ -83,9 +83,9 @@ merge_queue_stall_minutes: 120
 # trả chờ kèm `merge-watch`. `session` = phiên merge (ADR-0013) · `human` = người merge, steward cũng không. PR nới
 # khoá (human > steward > session) cần người merge; hiệu lực là giá trị chặt hơn giữa cây làm việc và nhánh đích.
 merge_actor: steward
-# Repo khác mà phiên mở ở đây được merge PR (ADR-0195): `owner/repo` hoặc `owner/*`, cách nhau dấu phẩy. Luật merge vẫn là
+# Repo khác mà phiên mở ở đây được merge PR (ADR-0196): `owner/repo` hoặc `owner/*`, cách nhau dấu phẩy. Luật merge vẫn là
 # của repo đích, đọc ở nhánh đích trên GitHub. Hiệu lực khi cả cây lẫn nhánh chính trên GitHub đều khai; PR đổi khoá luôn
-# người merge. Chủ repo duyệt 2026-12-25 (D-977).
+# người merge. Chủ repo duyệt 2026-12-25 (D-979).
 merge_repos: www-donghanhcungban-org/*
 # Ký §5 GO-NO-GO (ADR-0074): chủ repo 2026-11-08 "cho agent ký GO-NO-GO" (D-401) → agent ký bằng `xt.py release-sign`
 # khi release-check không FAIL và chỉ còn chữ ký; ô tên ghi `agent`. Bật ở PR RIÊNG sau khi mã ADR-0074 đã lên nhánh

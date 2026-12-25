@@ -11526,7 +11526,7 @@ def gh_pr_merge_rule(args: List[str], root: str, plain: bool = True) -> Tuple[st
     return _merge_ask("", selector, root, pins=pins, gh_pr=True)
 
 
-# Dạng duy nhất merge được PR ở repo khác repo của phiên (ADR-0195): cả lệnh Bash đúng từng chữ như `merge-check --repo` in.
+# Dạng duy nhất merge được PR ở repo khác repo của phiên (ADR-0196): cả lệnh Bash đúng từng chữ như `merge-check --repo` in.
 CROSS_MERGE_RE = re.compile(
     r"gh pr merge ([1-9][0-9]{0,9}) --repo ([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+) --squash --match-head-commit ([0-9a-f]{40})"
 )

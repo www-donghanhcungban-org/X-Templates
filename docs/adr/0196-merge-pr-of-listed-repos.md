@@ -1,6 +1,6 @@
-# ADR-0195: Phiên merge được PR của repo khác đã khai
+# ADR-0196: Phiên merge được PR của repo khác đã khai
 
-- **Trạng thái:** Đã chấp nhận ngày 2026-12-25 (chủ repo duyệt mục tiêu; D-977).
+- **Trạng thái:** Đã chấp nhận ngày 2026-12-25 (chủ repo duyệt mục tiêu; D-979).
 - **Bổ sung:** [ADR-0013](0013-machine-decides-when-to-merge.md), [ADR-0019](0019-hard-exceptions-denied-under-no-ask.md),
   [ADR-0102](0102-merge-intent.md), [ADR-0130](0130-merge-actor.md). Luật cho repo của phiên giữ nguyên.
 
@@ -47,7 +47,9 @@ Repo, host, số PR và head trong kết quả `merge-check` phải khớp lện
 ba PR thật của một repo đích mất 42 đến 60 giây với 45 đến 57 lời gọi REST. Dạng lệnh trên ngắn và cố định nên không cần
 hạn của bộ quét: riêng nó được chờ đủ `MERGE_CHECK_TIMEOUT` (90 giây), rồi hạn quyết định dời đúng số giây đã chờ. Quá 90 giây thì
 chặn và nói rõ lý do. Mọi lệnh khác giữ 15 giây. Hook Claude có hạn 1.200 giây; adapter của host khác tự hạ 90 giây theo hạn hook
-của host (10 đến 30 giây), nên ở đó PR đứng sau trong hàng thường bị chặn. Hai lần đọc PR được giữ: lần đầu kiểm host mặc định
+của host (10 đến 30 giây), nên ở đó PR đứng sau trong hàng thường bị chặn. Chỉ tool Bash được chờ: tool PowerShell (tắt mặc
+định, ADR-0194) giữ một hạn 15 giây chung cho ba cách đọc lệnh, nên phép kiểm lâu hơn thì bị chặn với lời báo hết hạn quét;
+chạy lại bằng Bash. Hai lần đọc PR được giữ: lần đầu kiểm host mặc định
 của `gh`, lần sau bắt PR đổi giữa chừng; bớt một lần chỉ giảm một lời gọi.
 
 **Trần dòng:** `guard.py` từ 26.342 lên 26.375. Điều kiện "cả lệnh đúng từng chữ" cần chuỗi lệnh gốc, và hạn giờ nằm trong tiến
@@ -58,7 +60,8 @@ trình guard, nên hai phần này chỉ đặt được ở đó; phần còn l
 - Repo khung khai `www-donghanhcungban-org/*`. Dự án đích không khai thì không đổi gì.
 - Repo đích phải tự cho phép: `merge_autonomy` từ L2 và `merge_actor: session`. Mặc định `steward` thì phiên vẫn chờ.
 - Steward chạy mã của nhánh chính. Khi mã này chưa lên nhánh chính, nó chưa coi `merge_repos` là khoá cứng, nên PR đầu tiên
-  đưa khoá vào phải do người xem và merge (cùng tình huống D-402).
+  đưa khoá vào phải do người xem và merge (cùng tình huống D-402). Với PR đó không có máy nào giữ: PR sẵn sàng và CI xanh là
+  steward tự merge. Vì vậy phiên giữ PR ở nháp, không `gh pr ready`, tới khi chủ repo tự merge.
 - Chính sách của phiên dựa vào `origin` của checkout, như mọi khoá merge khác.
 - Còn lại: giữa lúc kiểm và lúc merge, `--match-head-commit` chỉ ghim head; đổi nhánh đích, nhãn hay luật trong khoảng đó không
   bị phát hiện, giống repo của phiên.
