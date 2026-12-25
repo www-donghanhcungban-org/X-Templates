@@ -206,6 +206,28 @@ class AgentTomlTest(unittest.TestCase):
         deep = tomllib.loads((ROOT / ".codex" / "agents" / "executor-deep.toml").read_text(encoding="utf-8"))
         self.assertIn("`.claude/agents/executor.md`", deep["developer_instructions"])  # đường `.claude/…` giữ nguyên
 
+    def test_only_the_deep_tier_keeps_the_cache_one_hour(self):
+        """`experimental.cacheTtl: 1h` chỉ ở `executor-deep`: vai này hay nghỉ quá 5 phút, vai khác đặt vào là lỗ."""
+        own = {p.stem for p in AGENTS.glob("*.md") if "cacheTtl" in p.read_text(encoding="utf-8")}
+        self.assertEqual(own, {"executor-deep"})
+        self.assertIn("\nexperimental:\n  cacheTtl: 1h\n", (AGENTS / "executor-deep.md").read_text(encoding="utf-8"))
+
+    def test_only_the_cache_ttl_block_may_nest(self):
+        head = "---\nname: a\ndescription: d\n"
+        for ttl, eol in (("5m", "\n"), ("1h", "\n"), ("1h", "\r\n")):
+            text = (head + f"experimental:\n  cacheTtl: {ttl}\n---\nb").replace("\n", eol)
+            with self.subTest(ttl=ttl, eol=eol):
+                self.assertNotIn("cacheTtl", install.agent_toml(text, "s"))
+        for tail, line in (
+            ("experimental:\n  cacheTtl: 2h\n", 5),
+            ("experimental:\n  effort: max\n", 5),
+            ("experimental:\n  cacheTtl: 1h\n  cacheTtl: 5m\n", 6),
+            ("experimental: x\n  cacheTtl: 1h\n", 5),
+            ("metadata:\n  cacheTtl: 1h\n", 5),
+        ):
+            with self.subTest(tail=tail), self.assertRaisesRegex(ValueError, f"dòng {line}: thụt lề"):
+                install.agent_toml(head + tail + "---\nb", "s")
+
     def test_tricky_bodies_round_trip(self):
         bodies = (
             'mở """ giữa',

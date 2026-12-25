@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import time
 from unittest import TestCase, mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -965,6 +966,9 @@ class CanaryGateTest(CanaryGateFixture):
         a, installed, started = self.ready()
         digest = installed["subject"]["digest"]
         before = len(self.calls())
+        # Sổ ghi giờ tới từng giây: sang giây kế để `finished` của lần thăng cấp khác lần cài.
+        while dt.datetime.now(dt.timezone.utc).replace(microsecond=0) <= xt._deploy_utc(installed["finished"]):
+            time.sleep(0.05)
         with mock.patch.object(xt_slice, "append", wraps=xt_slice.append) as slices:
             out = self.gate(0)
         self.assertEqual((out["decision"], out["state"], out["reason"]), ("promote", "promoted", None))

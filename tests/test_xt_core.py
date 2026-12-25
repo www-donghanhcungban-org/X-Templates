@@ -11,6 +11,7 @@ import io
 import datetime as _dt
 import json
 import os
+import py_compile
 import shutil
 import subprocess
 import sys
@@ -27,6 +28,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "tests"))
 import cpu_budget
 import xt
+import xt_adapter as ad
 import xt_checks_rank
 import xt_denials
 
@@ -2676,6 +2678,74 @@ class NotRunShadowsDocTest(unittest.TestCase):
             with self.subTest(conclusion):
                 self.assertEqual(xt_checks_rank.not_run_shadows(self.pair(conclusion)), self.pair(conclusion))
         self.assertIn("không che", xt_checks_rank.not_run_shadows.__doc__ or "")
+
+
+class GuardCompileCacheTest(unittest.TestCase):
+    """Hai bộ nạp guard nhớ code object theo đúng byte nguồn trong tiến trình; vẫn đọc nguồn, không đụng bytecode trên đĩa."""
+
+    def setUp(self) -> None:
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.path = self.root / ".claude" / "hooks" / "guard.py"
+        self.path.parent.mkdir(parents=True)
+        self.enterContext(unittest.mock.patch.dict(sys.modules))
+        self.loaders = {"xt": lambda: xt._load_guard(self.path), "adapter": lambda: ad.load_guard(str(self.root))}
+
+    def source(self, who: str) -> None:
+        self.path.write_text(f"SEEN = []\ndef who():\n    return {who!r}\n", encoding="utf-8")
+
+    def test_same_bytes_compile_once_and_modules_share_no_state(self) -> None:
+        self.source("Đỏ")
+        for name, load in self.loaders.items():
+            with self.subTest(name):
+                first, second = load(), load()
+                self.assertIs(first.who.__code__, second.who.__code__)
+                first.SEEN.append(1)
+                first.who = None
+                self.assertEqual((second.SEEN, second.who()), ([], "Đỏ"))
+
+    def test_one_changed_byte_is_compiled_again_even_with_same_size_and_mtime(self) -> None:
+        for name, load in self.loaders.items():
+            with self.subTest(name):
+                self.source("a")
+                os.utime(self.path, (1, 1))
+                self.assertEqual(load().who(), "a")
+                self.source("b")
+                os.utime(self.path, (1, 1))
+                self.assertEqual(load().who(), "b")
+
+    def test_same_bytes_at_another_path_keep_their_own_file_name(self) -> None:
+        self.source("a")
+        other = self.root / "guard.py"
+        other.write_bytes(self.path.read_bytes())
+        for path in (self.path, other):
+            self.assertEqual(xt._load_guard(path).who.__code__.co_filename, str(path))
+        second = self.root / "b" / ".claude" / "hooks" / "guard.py"
+        second.parent.mkdir(parents=True)
+        second.write_bytes(self.path.read_bytes())
+        for root, path in ((self.root, self.path), (self.root / "b", second)):
+            self.assertEqual(Path(ad.load_guard(str(root)).who.__code__.co_filename), path)
+
+    def test_poisoned_pyc_never_runs(self) -> None:
+        self.source("b")
+        os.utime(self.path, (1, 1))
+        py_compile.compile(str(self.path), doraise=True)
+        self.source("a")  # cùng cỡ, cùng mtime: `SourceFileLoader` sẽ tin pyc
+        os.utime(self.path, (1, 1))
+        for name, load in self.loaders.items():
+            with self.subTest(name):
+                self.assertEqual((load().who(), load().who()), ("a", "a"))
+
+    def test_compile_failure_is_not_remembered(self) -> None:
+        self.path.write_bytes(b"def (:\n")
+        for _ in range(2):
+            with redirect_stderr(io.StringIO()):
+                self.assertIsNone(xt._load_guard(self.path))
+            with self.assertRaises(SyntaxError):
+                ad.load_guard(str(self.root))
+        self.source("a")
+        for name, load in self.loaders.items():
+            with self.subTest(name):
+                self.assertEqual(load().who(), "a")
 
 
 if __name__ == "__main__":
