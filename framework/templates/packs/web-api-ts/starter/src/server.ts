@@ -3,6 +3,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
 import { sql } from "kysely";
 import { type AuditEvent, type AuditSink, auditLine, stdoutSink } from "./audit.ts";
 import { authenticate, login, logout, type Principal } from "./auth.ts";
@@ -367,7 +368,11 @@ export function createApp(db: Db, opts: AppOptions = {}): Server {
     if (await overPrivileged(db)) throw new Error(UNSAFE_ROLE);
     vetted = true;
   };
-  return createServer(async (req, res) => {
+  const server = createServer(async (req, res) => {
+    // Đang tắt (đã `server.close()`): kết nối keep-alive vừa trả lời xong thì đóng ngay, không đợi hết hạn rảnh.
+    res.on("finish", () => {
+      if (!server.listening) server.closeIdleConnections();
+    });
     // Mọi bước, kể cả parse URL, nằm trong try: llhttp nhận request-target mà WHATWG URL không parse được
     // (`GET http://[::1 HTTP/1.1`) — lỗi lọt ra ngoài handler async là unhandled rejection, Node thoát.
     try {
@@ -378,7 +383,7 @@ export function createApp(db: Db, opts: AppOptions = {}): Server {
         return;
       }
       if (req.method === "GET" && path === "/readyz") {
-        const reason = await notReady(db);
+        const reason = server.listening ? await notReady(db) : "shutting_down";
         send(res, reason ? 503 : 200, reason ? { status: "not_ready", reason } : { status: "ready" });
         return;
       }
@@ -397,6 +402,21 @@ export function createApp(db: Db, opts: AppOptions = {}): Server {
         send(res, 500, { error: "internal" });
       }
     }
+  });
+  return server;
+}
+
+// Thời gian chờ yêu cầu dở khi tắt: ngắn hơn 10 s mà `docker stop` đợi trước khi SIGKILL.
+const SHUTDOWN_GRACE_MS = 8_000;
+
+// SIGTERM: ngừng nhận kết nối mới, chờ yêu cầu dở xong rồi đóng pool; quá hạn thì cắt. Cả hai đường đều thoát 0.
+function stopOnSigterm(server: Server, db: Db): void {
+  process.once("SIGTERM", () => {
+    setTimeout(() => {
+      console.error(`Quá ${SHUTDOWN_GRACE_MS} ms vẫn còn yêu cầu dở: thoát.`);
+      process.exit(0);
+    }, SHUTDOWN_GRACE_MS);
+    server.close(() => void db.destroy().finally(() => process.exit(0)));
   });
 }
 
@@ -422,5 +442,11 @@ if (import.meta.main) {
     console.error(UNSAFE_ROLE);
     process.exit(2);
   }
-  createApp(db, opts).listen(port, () => console.log(`nghe :${port}`));
+  const server = createApp(db, opts);
+  stopOnSigterm(server, db);
+  // Không đặt HOST thì nghe mọi địa chỉ, như trước (bản dev trong Docker cần thế).
+  const host = process.env.HOST || undefined;
+  server.listen(port, host, () =>
+    console.log(`nghe ${host ?? ""}:${(server.address() as AddressInfo).port}`),
+  );
 }
