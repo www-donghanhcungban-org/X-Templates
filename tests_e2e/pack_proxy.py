@@ -275,6 +275,7 @@ def run(stack: Stack) -> list[str]:
         with site(stack, config, {}, servers):
             try:
                 untrusting = ssl.create_default_context()
+                untrusting.minimum_version = ssl.TLSVersion.TLSv1_2
                 with untrusting.wrap_socket(
                     socket.create_connection(("127.0.0.1", stack.args.https_port), timeout=10),
                     server_hostname="localhost",
