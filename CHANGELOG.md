@@ -8,6 +8,7 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 - **Gói `web-api-ts` giới hạn đăng nhập theo địa chỉ nguồn** (T-5861, D-974): `LOGIN_IP_MAX_ATTEMPTS`, mặc định 100 lần mỗi `LOGIN_LOCK_SECONDS`, IPv6 tính theo /64; quá trần trả 429 và nhật ký ghi `ip_locked`. Lần bị trả 503 không được đếm. Dự án đã chép gói và **chạy sau reverse proxy phải đặt `AUTH_TRUST_PROXY=1` cùng lần triển khai**, nếu không mọi khách chung một bộ đếm; biến này chỉ nhận trống, `0`, `1`. Tệp cần gộp: xem mục nâng cấp trong README của gói.
 - Gói `site-cms-ts` lên mức đã kiểm (T-5058, T-5059): có workflow `pack-site-cms.yml`, 15 ca sai cố ý và test cài gói thật vào repo trống lẫn repo đã có mã.
+- CI repo khung: trọng số chia nhóm test lấy từ thời gian thật trong log CI, và lớp test dài nhất (478 giây) tách làm hai. Trước đó nhóm nặng nhất gấp đôi nhóm nhẹ nhất và chạm trần 10 phút.
 - **Tool PowerShell tắt theo mặc định** (ADR-0194, T-5858). Dự án đích: cài lại thì settings nhận `CLAUDE_CODE_USE_POWERSHELL_TOOL=0` nếu chưa đặt; muốn dùng tool thì đặt `1`. `doctor` báo khi tool bị bật lại: lỗi trên Windows gốc, cảnh báo ở nơi khác.
 - Agent `executor-deep` giữ prompt cache 1 giờ (T-5856, cần Claude Code 2.1.248 trở lên); dự án đích nhận khi cài lại. Mức tiết kiệm mới là giả lập, chưa đo. Lùi: xoá khối `experimental` trong tệp agent.
 - Repo khung chỉ để tên 40 skill trong bảng skill, còn 7.339 ký tự (T-5857); dự án đích không nhận khoá này.
