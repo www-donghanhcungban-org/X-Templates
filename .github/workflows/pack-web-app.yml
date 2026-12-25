@@ -16,6 +16,8 @@ on:
       - requirements-e2e.txt
       - tests/pack_mutants.py
       - tests_e2e/vendor/axe/**
+      - tests_e2e/verify-render-deps/**
+      - framework/templates/ui-gates/*.mjs
       - .github/workflows/pack-web-app.yml
   push:
     branches: [main]
@@ -27,6 +29,8 @@ on:
       - requirements-e2e.txt
       - tests/pack_mutants.py
       - tests_e2e/vendor/axe/**
+      - tests_e2e/verify-render-deps/**
+      - framework/templates/ui-gates/*.mjs
       - .github/workflows/pack-web-app.yml
   workflow_dispatch:
 
@@ -80,7 +84,9 @@ jobs:
           cd "$APP"
           bash .xtemplates/scripts/dev-task.sh gate-par
           python3 .xtemplates/scripts/xt.py reuse-check --strict
-          python3 .xtemplates/scripts/xt.py contrast src/app/globals.css --pairs src/app/contrast-pairs.txt
+          for look in src/app/looks/*.css; do
+            python3 .xtemplates/scripts/xt.py contrast "$look" --pairs src/app/contrast-pairs.txt
+          done
       - name: Bộ test trên PostgreSQL thật
         run: |
           cd "$APP"
@@ -125,6 +131,28 @@ jobs:
           python tests_e2e/app_flow.py --url http://127.0.0.1:3000 \
             --admin-url postgres://postgres@localhost:5432/app \
             --axe "$GITHUB_WORKSPACE/tests_e2e/vendor/axe/axe.min.js" --shots "$RUNNER_TEMP/shots"
+      # Luồng đầy đủ chỉ chạy cho bộ mặc định; hai bộ kia chỉ dựng lại và đo trang công khai, để không nhân ba thời gian.
+      - name: Hai bộ diện mạo còn lại qua verify-render
+        run: |
+          npm ci --prefix tests_e2e/verify-render-deps --ignore-scripts --no-audit --no-fund
+          node tests_e2e/verify-render-deps/node_modules/playwright/cli.js install --with-deps --only-shell chromium
+          cp framework/templates/ui-gates/verify-render.mjs framework/templates/ui-gates/frame-metrics.mjs tests_e2e/verify-render-deps/
+          cd "$APP"
+          export BETTER_AUTH_URL=http://127.0.0.1:3000 HOSTNAME=127.0.0.1 PORT=3000
+          BETTER_AUTH_SECRET="$(openssl rand -hex 32)"
+          export BETTER_AUTH_SECRET
+          for look in am thoang; do
+            sed -i "s|^@import \"./looks/.*\.css\";|@import \"./looks/$look.css\";|" src/app/globals.css
+            grep -F "./looks/$look.css" src/app/globals.css
+            pnpm build
+            DATABASE_URL=postgres://web@localhost:5432/app node .next/standalone/server.js &
+            server=$!
+            for _ in $(seq 60); do curl -fsS http://127.0.0.1:3000/readyz && break; sleep 1; done
+            node "$GITHUB_WORKSPACE/tests_e2e/verify-render-deps/verify-render.mjs" \
+              http://127.0.0.1:3000/dang-nhap http://127.0.0.1:3000/dang-ky --themes light,dark --strict
+            kill "$server"
+            wait "$server" || true
+          done
       - name: Lưu ảnh từng màn
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

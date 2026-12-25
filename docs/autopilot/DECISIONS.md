@@ -3584,3 +3584,17 @@
 - Chọn: 100 lần mỗi LOGIN_LOCK_SECONDS, đếm sau khi giữ chỗ, địa chỉ đang khoá bị từ chối trước khi giữ chỗ, máy quen không được miễn; mức của site-cms-ts suy thẳng từ workflow
 - Lý do (tiêu chí chất lượng cuối): Đo được: 60 người chung địa chỉ vào đủ, địa chỉ bị khoá gọi 50 luồng không chặn ai; danh sách khai tay dễ bị quên và PR chỉ merge khi workflow mới đã xanh
 - Đường lùi: Đổi DEFAULT_IP_POLICY trong src/login-limit.ts hoặc git revert; bỏ workflow thì mức tự hạ
+
+### D-975 · 2026-12-25T11:08:24+00:00 · web-app-ts dùng bộ diện mạo nào làm mặc định, và đổi bộ bằng cách nào (T-5862)
+
+- Phương án: (1) van-hanh làm mặc định, ba bộ cùng một tập token, đổi bằng một dòng @import ở globals.css · (2) giữ bảng màu xanh lá cũ làm mặc định, hai bộ mới là tuỳ chọn · (3) công tắc đổi bộ lúc chạy cho người dùng cuối
+- Chọn: van-hanh làm mặc định, ba bộ cùng một tập token, đổi bằng một dòng @import ở globals.css
+- Lý do (tiêu chí chất lượng cuối): gói dành cho ứng dụng nghiệp vụ nhiều dòng nên bộ gọn hợp nhất; đổi lúc build không thêm mã chạy ở trình duyệt; cả ba bộ qua kiểm tương phản 34 cặp và verify-render --strict; chưa có chấm mù nên không khai là đẹp hơn
+- Đường lùi: đổi dòng @import ở globals.css, DEFAULT_LOOK trong tests/test_pack_web_app.py và danh sách bộ ở pack-web-app.yml
+
+### D-976 · 2026-12-25T11:09:05+00:00 · khoá đăng nhập của web-app-ts (T-5860) lấy khoá ký máy quen ở đâu, và production qua http thì sao
+
+- Phương án: (1) HMAC bằng BETTER_AUTH_SECRET sẵn có; production từ chối khởi động khi địa chỉ là http · (2) thêm biến bí mật riêng cho máy quen; http chỉ cảnh báo
+- Chọn: HMAC bằng BETTER_AUTH_SECRET sẵn có; production từ chối khởi động khi địa chỉ là http
+- Lý do (tiêu chí chất lượng cuối): không thêm một bí mật phải giữ và xoay; cookie __Host- cần https nên chạy http ở production sẽ hỏng âm thầm, từ chối sớm dễ thấy hơn
+- Đường lùi: thêm biến riêng ở sign-in-lock.ts, bỏ phép kiểm http ở phần đọc môi trường; máy quen cũ phải đăng nhập lại một lần
