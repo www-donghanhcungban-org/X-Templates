@@ -3,16 +3,20 @@
 import { createHash } from "node:crypto";
 import { request } from "node:http";
 import { sql } from "kysely";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { clientName } from "../src/audit.ts";
 import { hashPassword } from "../src/auth.ts";
 import { createDb, type Db } from "../src/db.ts";
 import {
   accountRef,
   countAttempt,
+  DEFAULT_IP_POLICY,
   DEFAULT_LOGIN_POLICY,
+  ipBucket,
+  ipPolicyFromEnv,
   type LoginPolicy,
   loginPolicyFromEnv,
+  sourceRef,
 } from "../src/login-limit.ts";
 import {
   call,
@@ -57,6 +61,11 @@ const lines = (): Line[] => raw.map((l) => JSON.parse(l) as Line);
 beforeAll(async () => {
   ({ db, owner } = fresh = await freshDatabase());
   ({ base, close } = await serve(db, { loginPolicy: POLICY, audit: (l) => raw.push(l) }));
+});
+
+// Mọi test gọi từ 127.0.0.1: xoá bộ đếm để giới hạn theo địa chỉ không cộng dồn giữa các test.
+beforeEach(async () => {
+  await owner.deleteFrom("login_attempts").execute();
 });
 
 afterAll(async () => {
@@ -375,6 +384,124 @@ describe("giới hạn đăng nhập", () => {
     expect(() => pair(10, 860)).toThrow(/lần đoán mỗi ngày/);
     expect(pair(40, 3600)).toEqual({ maxAttempts: 40, lockSeconds: 3600 });
     expect(pair(3, 260)).toEqual({ maxAttempts: 3, lockSeconds: 260 });
+  });
+});
+
+describe("giới hạn đăng nhập theo địa chỉ", () => {
+  async function from(at: string, forwarded: string | null, email: string, password = "sai") {
+    const headers: Record<string, string> = { "content-type": "application/json" };
+    if (forwarded !== null) headers["x-forwarded-for"] = forwarded;
+    const body = JSON.stringify({ email, password });
+    const res = await fetch(`${at}/v1/login`, { method: "POST", headers, body });
+    return { status: res.status, body: await res.text(), wait: res.headers.get("retry-after") };
+  }
+
+  async function withServer(
+    loginIp: { maxAttempts: number; trustProxy: boolean },
+    run: (at: string) => Promise<void>,
+  ): Promise<void> {
+    const server = await serve(db, { loginPolicy: POLICY, loginIp, audit: (l) => raw.push(l) });
+    try {
+      await run(server.base);
+    } finally {
+      await server.close();
+    }
+  }
+
+  const attemptsOf = async (ref: string) =>
+    (
+      await owner.selectFrom("login_attempts").select("attempts").where("account_ref", "=", ref).execute()
+    ).map((r) => r.attempts);
+
+  it("mặc định: nguồn thử lần thứ 101 nhận 429, không chạy scrypt, không đụng bộ đếm tài khoản", async () => {
+    const t = await seedTenant(owner, "spray");
+    expect((await from(base, null, "a@example.test")).status).toBe(401);
+    // Đưa bộ đếm tới sát trần thay vì chạy scrypt 99 lần.
+    await owner
+      .updateTable("login_attempts")
+      .set({ attempts: DEFAULT_IP_POLICY.maxAttempts - 1 })
+      .where("account_ref", "=", await sourceRef(db, "127.0.0.1"))
+      .execute();
+    expect((await from(base, null, "b@example.test")).status).toBe(401);
+    kdf.mockClear();
+    raw.length = 0;
+    const refused = await from(base, null, t.email, t.password);
+    expect([refused.status, refused.body]).toEqual([429, '{"error":"too_many_attempts"}']);
+    expect(Number(refused.wait)).toBeGreaterThan(0);
+    expect(Number(refused.wait)).toBeLessThanOrEqual(POLICY.lockSeconds);
+    expect(kdf).not.toHaveBeenCalled();
+    expect(await attemptsOf(await accountRef(db, t.email))).toEqual([]);
+    expect(lines().map((e) => [e.event, e.reason])).toEqual([["auth.login", "ip_locked"]]);
+    expect(raw.join()).not.toContain(t.email);
+  });
+
+  it("không tin proxy: đổi X-Forwarded-For không lách được", async () => {
+    await withServer({ maxAttempts: 2, trustProxy: false }, async (at) => {
+      const seen = [];
+      for (let i = 1; i <= 3; i++) seen.push((await from(at, `203.0.113.${i}`, `u${i}@example.test`)).status);
+      expect(seen).toEqual([401, 401, 429]);
+    });
+  });
+
+  it("sau proxy tin cậy: đếm theo địa chỉ cuối, địa chỉ khác vẫn vào được, nhật ký ghi địa chỉ khách", async () => {
+    const t = await seedTenant(owner, "proxy");
+    await withServer({ maxAttempts: 2, trustProxy: true }, async (at) => {
+      raw.length = 0;
+      const seen = [];
+      // Phần đầu do khách tự đặt: đổi mỗi lần cũng không thoát khỏi địa chỉ proxy ghi ở cuối.
+      for (let i = 1; i <= 3; i++) {
+        seen.push((await from(at, `198.51.100.${i}, 203.0.113.9`, `p${i}@example.test`)).status);
+      }
+      expect(seen).toEqual([401, 401, 429]);
+      expect(lines().map((e) => [e.event, e.reason ?? null, e.source_ip])).toEqual([
+        ["auth.login", "invalid_credentials", "203.0.113.9"],
+        ["auth.lockout", "ip_locked", "203.0.113.9"],
+        ["auth.login", "invalid_credentials", "203.0.113.9"],
+        ["auth.login", "ip_locked", "203.0.113.9"],
+      ]);
+      expect((await from(at, "203.0.113.10", t.email, t.password)).status).toBe(200);
+      // Header hỏng hoặc rỗng: đếm theo địa chỉ kết nối.
+      raw.length = 0;
+      expect((await from(at, "khong-phai-ip", "h1@example.test")).status).toBe(401);
+      expect((await from(at, " ", "h2@example.test")).status).toBe(401);
+      expect((await from(at, "fe80::1%<x>", "h3@example.test")).status).toBe(429);
+      for (const e of lines()) expect(e.source_ip).toMatch(/127\.0\.0\.1$/);
+    });
+  });
+
+  it("đăng nhập đúng không xoá bộ đếm địa chỉ", async () => {
+    const t = await seedTenant(owner, "keep");
+    await withServer({ maxAttempts: 2, trustProxy: false }, async (at) => {
+      expect((await from(at, null, t.email, t.password)).status).toBe(200);
+      expect((await from(at, null, t.email, t.password)).status).toBe(200);
+      expect((await from(at, null, t.email, t.password)).status).toBe(429);
+    });
+  });
+
+  it("IPv6 gom theo /64, IPv4 ánh xạ trong IPv6 tính như IPv4", () => {
+    expect(ipBucket("203.0.113.9")).toBe("203.0.113.9");
+    expect(ipBucket("::ffff:203.0.113.9")).toBe("203.0.113.9");
+    expect(ipBucket("::ffff:203.0.113.10")).not.toBe(ipBucket("::ffff:203.0.113.9"));
+    expect(ipBucket("2001:db8:1:2:3:4:5:6")).toBe("2001:db8:1:2::/64");
+    expect(ipBucket("2001:DB8:1:2::")).toBe("2001:db8:1:2::/64");
+    expect(ipBucket("2001:db8::1")).toBe("2001:db8:0:0::/64");
+    expect(ipBucket("fe80::1%eth0")).toBe("fe80:0:0:0::/64");
+    expect(ipBucket("::1")).toBe("0:0:0:0::/64");
+    expect(ipBucket("")).toBe("");
+  });
+
+  it("cấu hình: chỉ tin proxy khi AUTH_TRUST_PROXY=1, số lần có trần", () => {
+    expect(ipPolicyFromEnv({})).toEqual({ maxAttempts: 100, trustProxy: false });
+    expect(ipPolicyFromEnv({ LOGIN_IP_MAX_ATTEMPTS: "", AUTH_TRUST_PROXY: "true" })).toEqual(
+      DEFAULT_IP_POLICY,
+    );
+    expect(ipPolicyFromEnv({ LOGIN_IP_MAX_ATTEMPTS: "500", AUTH_TRUST_PROXY: "1" })).toEqual({
+      maxAttempts: 500,
+      trustProxy: true,
+    });
+    for (const bad of ["0", "9", "10001", "-1", "1.5", "abc"]) {
+      expect(() => ipPolicyFromEnv({ LOGIN_IP_MAX_ATTEMPTS: bad })).toThrow(/LOGIN_IP_MAX_ATTEMPTS/);
+    }
   });
 });
 

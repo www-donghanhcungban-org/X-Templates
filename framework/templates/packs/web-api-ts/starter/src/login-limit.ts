@@ -1,11 +1,13 @@
-// Giới hạn đăng nhập theo tài khoản, đếm trong PostgreSQL nên đúng khi chạy nhiều tiến trình (BE-AUTH-003, SEC-WEB-012).
+// Giới hạn đăng nhập theo tài khoản và theo địa chỉ nguồn, đếm trong PostgreSQL nên đúng khi chạy nhiều tiến trình
+// (BE-AUTH-003, SEC-WEB-012).
 // - Đếm TRƯỚC khi so mật khẩu, bằng một câu lệnh duy nhất: gửi song song không lách được giới hạn.
 // - Email không có thật cũng được đếm và bị khoá như email có thật: phản hồi không cho biết tài khoản nào tồn tại.
 // - Lần thử thứ `maxAttempts` đặt hạn khoá; lần bị từ chối sau đó không kéo dài hạn, nên khoá luôn tự hết.
-// - Đăng nhập đúng xoá bộ đếm.
+// - Đăng nhập đúng xoá bộ đếm của tài khoản, không xoá bộ đếm của địa chỉ.
 // - Thiết bị đã từng đăng nhập đúng có bộ đếm riêng (OWASP “device cookies”): người lạ làm khoá tài khoản thì chủ tài
 //   khoản vẫn vào được từ máy quen.
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { isIP } from "node:net";
 import { sql } from "kysely";
 import type { Db, Tx } from "./db.ts";
 
@@ -43,6 +45,42 @@ export function loginPolicyFromEnv(env: NodeJS.ProcessEnv = process.env): LoginP
     );
   }
   return { maxAttempts, lockSeconds };
+}
+
+// Giới hạn theo địa chỉ chặn một nguồn thử nhiều tài khoản. Thời gian đếm và khoá dùng chung LOGIN_LOCK_SECONDS.
+export interface IpPolicy {
+  maxAttempts: number;
+  trustProxy: boolean; // chỉ bật khi mọi yêu cầu đi qua proxy tin cậy ghi địa chỉ khách vào cuối X-Forwarded-For
+}
+
+export const DEFAULT_IP_POLICY: IpPolicy = { maxAttempts: 100, trustProxy: false };
+
+export function ipPolicyFromEnv(env: NodeJS.ProcessEnv = process.env): IpPolicy {
+  return {
+    maxAttempts: bounded(env, "LOGIN_IP_MAX_ATTEMPTS", DEFAULT_IP_POLICY.maxAttempts, 10, 10_000),
+    trustProxy: env.AUTH_TRUST_PROXY === "1",
+  };
+}
+
+// Một máy IPv6 thường có cả một dải /64 nên đếm theo dải. IPv4 viết trong IPv6 (socket nghe cả hai họ) tính như IPv4,
+// nếu không thì mọi khách IPv4 rơi vào cùng một dải.
+export function ipBucket(address: string): string {
+  const bare = address.split("%")[0] ?? "";
+  if (isIP(bare) !== 6) return bare;
+  const [head, tail] = new URL(`http://[${bare}]`).hostname.slice(1, -1).split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups = [...left, ...Array<string>(8 - left.length - right.length).fill("0"), ...right];
+  if (groups.slice(0, 6).join(":") === "0:0:0:0:0:ffff") {
+    const bytes = groups.slice(6).flatMap((g) => [Number.parseInt(g, 16) >> 8, Number.parseInt(g, 16) & 255]);
+    return bytes.join(".");
+  }
+  return `${groups.slice(0, 4).join(":")}::/64`;
+}
+
+// Khoá đếm của một địa chỉ. Mở đầu bằng NUL, ký tự mà server không nhận trong email, nên không trùng khoá của email nào.
+export function sourceRef(db: Db, address: string): Promise<string> {
+  return accountRef(db, `\0ip\0${ipBucket(address)}`);
 }
 
 // Mã tham chiếu ổn định của một email, dùng làm khoá đếm và ghi log. Có khoá HMAC nên không dò được bằng cách băm một

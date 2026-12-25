@@ -4,10 +4,17 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { sql } from "kysely";
-import { type AuditEvent, type AuditSink, auditLine, stdoutSink } from "./audit.ts";
+import { type AuditEvent, type AuditSink, auditLine, clientAddress, stdoutSink } from "./audit.ts";
 import { authenticate, login, logout, type Principal } from "./auth.ts";
 import { createDb, type Db, type Tx, withTenant } from "./db.ts";
-import { type LoginPolicy, loginPolicyFromEnv } from "./login-limit.ts";
+import {
+  countAttempt,
+  type IpPolicy,
+  ipPolicyFromEnv,
+  type LoginPolicy,
+  loginPolicyFromEnv,
+  sourceRef,
+} from "./login-limit.ts";
 import { pendingMigrations } from "./migrate.ts";
 import { serveNotesUi } from "./notes-ui.ts";
 import { canEnterTenant, overPrivileged } from "./roles.ts";
@@ -170,18 +177,35 @@ interface Ctx {
   db: Db;
   loginSlots: Slots;
   loginPolicy: LoginPolicy;
+  loginIp: IpPolicy;
   audit: (req: IncomingMessage, event: AuditEvent) => void;
 }
 
 type Handler = (ctx: Ctx, req: IncomingMessage, id: string) => Promise<[number, unknown]>;
 
-const postLogin: Handler = async ({ db, loginSlots, loginPolicy, audit }, req) => {
+// Đếm theo địa chỉ trước mọi việc khác: nguồn đã bị chặn không đụng bộ đếm tài khoản, không chiếm chỗ và không chạy
+// scrypt.
+async function limitSource({ db, loginPolicy, loginIp, audit }: Ctx, req: IncomingMessage): Promise<void> {
+  const ref = await sourceRef(db, clientAddress(req, loginIp.trustProxy));
+  const { lockSeconds } = loginPolicy;
+  const attempt = await countAttempt(db, ref, { maxAttempts: loginIp.maxAttempts, lockSeconds });
+  const denied = { outcome: "denied", reason: "ip_locked" } as const;
+  if (!attempt.allowed) {
+    audit(req, { event: "auth.login", ...denied });
+    throw new HttpError(429, "too_many_attempts", { "retry-after": String(attempt.waitSeconds) });
+  }
+  if (attempt.startsLock) audit(req, { event: "auth.lockout", ...denied, lock_seconds: lockSeconds });
+}
+
+const postLogin: Handler = async (ctx, req) => {
+  const { db, loginSlots, loginPolicy, audit } = ctx;
   // Đọc + kiểm body trước khi giữ chỗ: client gửi chậm không chiếm chỗ của scrypt.
   const body = await readJson(req);
   const email = text(body, "email", 320);
   const password = text(body, "password", 1000, false);
   // Mã thiết bị cũ hoặc hỏng không phải lỗi của người dùng: bỏ qua và đếm như người lạ.
   const device = typeof body.deviceToken === "string" ? body.deviceToken : "";
+  await limitSource(ctx, req);
   if (!loginSlots.tryAcquire()) {
     throw new HttpError(503, "busy", { "retry-after": RETRY_AFTER_S });
   }
@@ -346,6 +370,7 @@ async function notReady(db: Db): Promise<"database" | "migrations" | null> {
 export interface AppOptions {
   loginConcurrency?: number;
   loginPolicy?: LoginPolicy;
+  loginIp?: IpPolicy;
   audit?: AuditSink;
   buildDigest?: string;
   liveAssets?: boolean;
@@ -353,11 +378,13 @@ export interface AppOptions {
 
 export function createApp(db: Db, opts: AppOptions = {}): Server {
   const sink = opts.audit ?? stdoutSink;
+  const loginIp = opts.loginIp ?? ipPolicyFromEnv();
   const ctx: Ctx = {
     db,
     loginSlots: new Slots(opts.loginConcurrency ?? loginConcurrencyFromEnv()),
     loginPolicy: opts.loginPolicy ?? loginPolicyFromEnv(),
-    audit: (req, event) => sink(auditLine(req, event)),
+    loginIp,
+    audit: (req, event) => sink(auditLine(req, event, loginIp.trustProxy)),
   };
   // Không phục vụ /v1 cho tới khi biết chắc tài khoản DB chịu RLS: lúc khởi động database có thể chưa nối được nên lần
   // kiểm ở đó không đủ. Kiểm đạt một lần thì thôi hỏi lại.
