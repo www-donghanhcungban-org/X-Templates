@@ -3612,3 +3612,10 @@
 - Chọn: chỉ đọc danh mục: RLS bật và ép, còn chính sách, quyền của app_rw và app_auth, vai trò không vượt RLS
 - Lý do (tiêu chí chất lượng cuối): chính sách và trigger được chép nguyên trong một giao dịch nên phép thử gần như không thêm bảo đảm; ba lượt rà đều tìm ra ca báo nhầm bản đúng hoặc bỏ sót bản hở; báo nhầm lúc cứu sự cố nguy hiểm hơn, và bớt được khoảng 60 dòng
 - Đường lùi: lấy lại phép thử từ commit d8d3db24 của nhánh feat/web-app-backup, kèm tắt trigger bằng session_replication_role
+
+### D-979 · 2026-12-25T13:03:51+00:00 · Phiên mở ở X-Templates merge PR của repo khác bằng cách nào?
+
+- Phương án: (1) Khoá merge_repos ở xt.yaml, merge-check --repo đọc luật repo đích trên GitHub, guard cho đúng một dạng lệnh ghim head · (2) Đọc xt.yaml từ bản clone của repo đích ở máy · (3) Giữ chặn, mở phiên trong từng repo
+- Chọn: Khoá merge_repos ở xt.yaml, merge-check --repo đọc luật repo đích trên GitHub, guard cho đúng một dạng lệnh ghim head
+- Lý do (tiêu chí chất lượng cuối): Chủ repo duyệt mục tiêu ngày 2026-12-25; luật đọc từ GitHub nên tệp ở máy không nới được, dùng lại đúng đường quyết định của merge-check, mọi dạng khác vẫn chặn (ADR-0195)
+- Đường lùi: Xoá dòng merge_repos ở xt.yaml

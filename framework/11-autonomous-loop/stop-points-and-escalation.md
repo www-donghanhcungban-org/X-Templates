@@ -3,7 +3,7 @@ title: Điểm dừng bắt buộc, mức tin cậy T0–T4, leo thang
 kind: module
 prefix: LOOP-STOP
 applies_to: [all]
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # Điểm dừng bắt buộc, mức tin cậy T0–T4, leo thang
@@ -314,7 +314,7 @@ Dự án đích đặt tên workflow CI khác thì sửa `workflows:` (tên khô
 | Agent tự ghi "Miễn: chủ dự án duyệt" cho MUST | Mục bắt buộc bị bỏ mà không ai duyệt thật | `Duyệt: "<trích>" <ngày>` hoặc link; không có thì `loop defer` (`LOOP-STOP-024`) |
 | Agent cài MCP server/plugin giữa phiên để "làm nhanh" | Mã bên thứ ba chạy với quyền người dùng, tự đăng ký server từ xa | PR không vào làn nhanh, nêu lý do (strict: `ask` ở hook); vendor + lock + quét trước khi dùng (`LOOP-STOP-023`, `SEC-SUPPLY-016`) |
 | Bị `deny`/`ask` từ chối rồi "thử cách khác" (Edit → Bash, `bash -c`, `python -c`, script tạm) | Hàng rào thành thủ tục; hiệu ứng bị cấm vẫn xảy ra | Từ chối là kết luận: `loop defer`/`loop block` (`LOOP-STOP-025`) |
-| Phiên mở ở repo A merge PR của repo B (tool MCP `owner/repo` khác) | Guard chặn: `merge-check` chỉ đọc `xt.yaml` (`merge_autonomy`, `merge_risk_paths`, `merge_hard_exceptions`) của repo phiên — quyết cho repo B bằng cấu hình repo A có thể cho agent merge ngoại lệ cứng | Mở phiên trong repo B, hoặc người merge (fail-closed có chủ đích, ADR-0019) |
+| Phiên mở ở repo A merge PR của repo B | Guard chặn mặc định: quyết cho repo B bằng cấu hình repo A có thể cho agent merge ngoại lệ cứng (ADR-0019). Tool MCP, REST, `-R`, lệnh nối luôn bị chặn | Repo A khai B ở `merge_repos` (đã lên nhánh chính), rồi `xt.py merge-check --pr N --repo owner/repo`: luật đọc ở nhánh đích của B trên GitHub. Verdict `merge` thì chạy nguyên văn lệnh ở `next`, đứng một mình (ADR-0195). Không thì mở phiên trong repo B hoặc người merge |
 
 ## Cổng tự động
 

@@ -161,7 +161,7 @@ Luật nằm trong `docs/ops/architecture-baseline.json` cạnh phần đồ th�
   `--base <tệp luật cũ>` báo ngoại lệ **mới** so với bản đó (tăng ngoại lệ).
 - **Luật hiện có (đề xuất của T-5404, chờ chủ duyệt qua `loop decide`):** `B-ENTRY` — không tệp nào import ngược `scripts/xt.py`
   (điểm vào CLI, ADR-0090), 10 ngoại lệ ban đầu thuộc PLAN-guard-split; `B-POLICY-IO` — quyết định merge/review
-  (`xt_merge_intent`, `xt_merge_actor`, `xt_merge_queue`, `xt_review_ceiling`) không import mô-đun triển khai/phát hành
+  (`xt_merge_intent`, `xt_merge_actor`, `xt_merge_queue`, `xt_merge_repos`, `xt_review_ceiling`) không import mô-đun triển khai/phát hành
   (`xt_deploy`, `xt_release_ops`, `xt_ops_setup`, `xt_field`), 0 ngoại lệ. Thêm vùng hoặc quy tắc là sửa dữ liệu, không sửa mã.
 - **Giới hạn:** `import_graph.py baseline` ghi lại cả tệp từ đồ thị và bỏ ba khoá luật (khi đó `check` thoát 2); sinh lại
   phần đồ thị cần giữ ba khoá này.

@@ -56,6 +56,7 @@ ARTIFACT_SCRIPTS = (
     "xt_shard.py",
     "xt_merge_queue.py",
     "xt_merge_actor.py",
+    "xt_merge_repos.py",
     "xt_policy_types.py",
     "xt_review_ceiling.py",
     "xt_review_claim.py",

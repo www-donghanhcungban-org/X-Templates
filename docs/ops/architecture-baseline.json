@@ -123,6 +123,7 @@
   {"zone": "policy", "path": "scripts/xt_merge_intent.py"},
   {"zone": "policy", "path": "scripts/xt_merge_actor.py"},
   {"zone": "policy", "path": "scripts/xt_merge_queue.py"},
+  {"zone": "policy", "path": "scripts/xt_merge_repos.py"},
   {"zone": "policy", "path": "scripts/xt_review_ceiling.py"},
   {"zone": "io", "path": "scripts/xt_deploy.py"},
   {"zone": "io", "path": "scripts/xt_release_ops.py"},

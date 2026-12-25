@@ -11482,7 +11482,7 @@ def merge_check(selector: List[str], root: str) -> Dict[str, object]:
         ),
         "",
     )
-    cmd = [*isolated_python(), xt, "merge-check", "--json", *(["--pr", selector[0]] if selector else [])]
+    cmd = [*isolated_python(), xt, "merge-check", "--json", *(["--pr", *selector] if selector else [])]
     try:
         env = dict(os.environ, CLAUDE_PROJECT_DIR=root)
         env.pop("GH_REPO", None)
@@ -11517,11 +11517,29 @@ def gh_pr_merge_rule(args: List[str], root: str, plain: bool = True) -> Tuple[st
     pins = [v for k, v in values if k == "--match-head-commit"]
     extra = {arg for arg in names if arg.startswith("-")} - MERGE_ALLOW_FLAGS
     if not plain or len(pins) != 1 or extra or repo:
+        if plain and (cross := _cross_merge(root)):
+            return cross
         why = (
             f"{EXTERNAL_ASK} — tự merge cần `--match-head-commit <sha>`, chỉ cờ {', '.join(sorted(MERGE_ALLOW_FLAGS))}"
         )
         return _merge_ask(why, selector, root, repo, pins, gh_pr=True)
     return _merge_ask("", selector, root, pins=pins, gh_pr=True)
+
+
+# Dạng duy nhất merge được PR ở repo khác repo của phiên (ADR-0195): cả lệnh Bash đúng từng chữ như `merge-check --repo` in.
+CROSS_MERGE_RE = re.compile(
+    r"gh pr merge ([1-9][0-9]{0,9}) --repo ([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+) --squash --match-head-commit ([0-9a-f]{40})"
+)
+
+
+def _cross_merge(root: str) -> Optional[Tuple[str, str]]:
+    """Quyết định cho lệnh dạng trên; None (dạng khác, hoặc chính repo của phiên) → luật cũ."""
+    m = CROSS_MERGE_RE.fullmatch(SHADOW.get()[0].strip(" \n")) if len(SHADOW.get()) == 1 else None
+    d = merge_check([m[1], "--repo", m[2]], root) if m else {}
+    if not m or d.get("cross_repo") is not True:
+        return None
+    host = os.environ.get("GH_HOST") or str(d.get("host"))  # merge-check chạy không có GH_HOST, lệnh thật thì có
+    return _merge_ask("", [m[1]], root, m[2], [m[3]], host, gh_pr=True, found=d)
 
 
 def _rm_rule(args: List[str], root: str = "", cwd: Optional[str] = None) -> Tuple[str, str]:
@@ -13699,11 +13717,13 @@ def _merge_reasons(d: Dict[str, object], key: str) -> str:
     return "; ".join(str(x) for x in raw) if isinstance(raw, list) else str(raw)
 
 
-def _hard_gate(selector: List[str], root: str, repo: str) -> Tuple[Dict[str, object], Tuple[str, str]]:
-    """Giữ lý do ngoại lệ cứng, không đọc được kiểm, thiếu review và verdict trước khi xét đích."""
+def _hard_gate(
+    selector: List[str], root: str, repo: str, found: Optional[Dict[str, object]] = None
+) -> Tuple[Dict[str, object], Tuple[str, str]]:
+    """Giữ lý do ngoại lệ cứng, không đọc được kiểm, thiếu review và verdict trước khi xét đích. `found`: đã kiểm rồi."""
     if len(selector) != 1 or not re.fullmatch(r"[1-9][0-9]*", selector[0]):
         return {}, ("ask", f"{EXTERNAL_ASK} — {UNVERIFIED_ASK}: PR không rõ ({' '.join(selector)[:80]})")
-    d = merge_check(selector, root)
+    d = merge_check(selector, root) if found is None else found
     if d.get("hard"):  # ADR-0019: kiểm trước verdict để chính sách ADR-0018 chặn thay vì cho qua
         return d, ("ask", f"{EXTERNAL_ASK} — {HARD_ASK}: {_merge_reasons(d, 'hard')}")
     if "hard" not in d:
@@ -13759,9 +13779,10 @@ def _merge_ask(
     host: str = "",
     *,
     gh_pr: bool = False,
+    found: Optional[Dict[str, object]] = None,
 ) -> Tuple[str, str]:
     """Kiểm mọi đường merge (ADR-0096, ADR-0102). `why` rỗng cho phép tự merge khi đích và pin đã khớp."""
-    d, gate = _hard_gate(selector, root, repo)
+    d, gate = _hard_gate(selector, root, repo, found)
     if gate[0]:
         return gate
     pins = tuple(pins)
