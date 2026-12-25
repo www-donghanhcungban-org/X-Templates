@@ -1891,9 +1891,10 @@ class InstallPlanTest(unittest.TestCase):
         perms = json.dumps(ours.get("permissions", {}), indent=2).replace("\n", "\n  ")
         attribution = json.dumps(ours["attribution"])  # dự án đã có khoá này nên gộp không thêm dòng nào
         window = json.dumps(ours["autoCompactWindow"])  # cũng vậy (D-782): đích đã có khoá nên gộp không thêm dòng
+        env = json.dumps(ours["env"])  # và biến tắt tool PowerShell (AUD-SEC-1049)
         text = (
             f'{{\n  "permissions": {perms},\n  "attribution": {attribution},\n  "autoCompactWindow": {window},\n'
-            '  "hooks": {\n' + ",\n".join(lines)
+            f'  "env": {env},\n  "hooks": {{\n' + ",\n".join(lines)
         )
         text += "\n  }\n}\n"
         self.assertEqual(json.loads(text)["hooks"]["PreToolUse"][0]["hooks"][0].get("timeout", 600), 600)
@@ -1936,9 +1937,43 @@ class InstallPlanTest(unittest.TestCase):
         rep = install.settings_changes(ours, {}, {})
         self.assertEqual(rep["compact_window_added"], ["autoCompactWindow"])
         self.assertGreaterEqual(rep["changes"], 1)
-        rep["hooks_added"], rep["hooks_matcher_updated"], rep["attribution_added"] = [], [], []
+        rep["hooks_added"], rep["hooks_matcher_updated"], rep["attribution_added"], rep["env_added"] = [], [], [], []
         rep["permissions"] = dict.fromkeys(install.NO_PERMISSION_CHANGES, [])
         self.assertIn("`autoCompactWindow` của khung", install.merge_log({**rep, "hook_form": "absolute"}, False))
+
+    def test_powershell_switch_added_only_when_project_has_none(self):
+        """AUD-SEC-1049: tool PowerShell tắt ở đích đã cài; giá trị dự án tự đặt giữ nguyên và được báo."""
+        key = "CLAUDE_CODE_USE_POWERSHELL_TOOL"
+        ours = {"env": {key: "0", "OTHER": "1"}}
+        for theirs, want in (
+            ({}, {"env": {key: "0"}}),
+            ({"env": {"A": "b"}}, {"env": {"A": "b", key: "0"}}),
+            ({"env": {key: "1"}}, {"env": {key: "1"}}),
+            ({"env": "lạ"}, {"env": "lạ"}),
+        ):
+            with self.subTest(theirs=theirs):
+                install._merge_env(ours, theirs)
+                self.assertEqual(theirs, want)
+        self.assertEqual(install._merge_env({}, {}), [])  # khung không có khoá → không thêm
+        rep = install.settings_changes(ours, {}, {})
+        self.assertEqual((rep["env_added"], rep["changes"]), ([key], 1))
+
+    def test_reinstall_keeps_an_enabled_powershell_tool_and_says_so(self):
+        key = "CLAUDE_CODE_USE_POWERSHELL_TOOL"
+        self.assertEqual(self.install(), 0)
+        data = json.loads(self.settings.read_text(encoding="utf-8"))
+        self.assertEqual(data["env"][key], "0")
+        for value, added, said in (("1", False, True), (None, True, False)):
+            with self.subTest(value=value):
+                data["env"] = {} if value is None else {key: value}
+                self.settings.write_text(json.dumps(data), encoding="utf-8")
+                err = io.StringIO()
+                with redirect_stderr(err):
+                    self.assertEqual(install.main([str(self.target), "--label", "t"]), 0)
+                after = json.loads(self.settings.read_text(encoding="utf-8"))
+                self.assertEqual(after["env"][key], value or "0")
+                self.assertEqual("tool PowerShell đang được bật" in err.getvalue(), said)
+                self.assertEqual(f"`{key}=0`" in err.getvalue(), added)
 
     def test_merge_log_names_only_what_changed(self):
         """AUD-HAR-732: cài lại vào dự án chỉ thiếu `attribution` vẫn in "đã gộp hooks + quyền" — log nêu đúng phần đã gộp."""
@@ -1958,6 +1993,7 @@ class InstallPlanTest(unittest.TestCase):
             self.assertNotIn("allow Bash", line, own)
             self.assertEqual("harness_permissions: own" in line, own)
         rep = {"hooks_added": [], "hooks_matcher_updated": [{}], "attribution_added": [], "compact_window_added": []}
+        rep["env_added"] = []
         rep["permissions"] = {**dict.fromkeys(install.NO_PERMISSION_CHANGES, []), "deny_add": ["x"]}
         self.assertEqual(
             install.merge_log(rep, False),
