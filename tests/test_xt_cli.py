@@ -3622,6 +3622,26 @@ class ContextPackTest(TmpDirCase):
         self.assertTrue(d["spec"].startswith("Làm A"))
         self.assertNotIn("Gate", d["spec"])
 
+    def test_plan_template_handoff_keeps_requirement_scope_and_gate(self):
+        plan = ROOT / "framework/templates/PLAN.md"
+        rc, out, _ = run_main("context", "--task", "T-001", "--plan", str(plan), "--json")
+        self.assertEqual(rc, 0)
+        pack = json.loads(out)
+        self.assertIn("BASE-GATE-001", pack["requirements"])
+        self.assertEqual(pack["files"], ["xt.yaml", ".github/workflows/ci.yml"])
+        self.assertEqual(pack["missing_files"], pack["files"])
+        self.assertEqual(pack["gate"], ".xtemplates/scripts/dev-task.sh gate")
+        self.assertNotIn("T-002", out)
+
+    def test_context_does_not_infer_a_requirement_from_a_dependency(self):
+        plan = self.tmp / "other.md"
+        plan.write_text("- [ ] `T-003` Sửa (sau: T-002; files: src/a.py) — Gate: `npm test`\n", encoding="utf-8")
+        rc, out, _ = run_main("context", "--task", "T-003", "--plan", str(plan), "--json")
+        self.assertEqual(rc, 0)
+        pack = json.loads(out)
+        self.assertEqual((pack["requirements"], pack["after"], pack["missing_files"]), ([], ["T-002"], []))
+        self.assertEqual(pack["gate"], "npm test")
+
     def test_context_pack_symbols_are_opt_in_and_from_py_files_only(self):
         """T-5072: `--symbols` thêm định nghĩa cấp tệp của tệp .py trong files; mặc định không có khoá `symbols`."""
         (self.tmp / "src" / "a.py").write_text("def f():\n    return 1\n\n\nclass K:\n    pass\n", encoding="utf-8")

@@ -1,9 +1,10 @@
 # PROGRESS.md — Khung X-Templates
 
-> Giai đoạn hiện tại: G8 Vận hành & tiến hoá (khung 3.51.0, pha `harden` — D-136) · Cập nhật: 2026-12-25
+> Giai đoạn hiện tại: G8 Vận hành & tiến hoá (khung 3.51.0, pha `harden` — D-136) · Cập nhật: 2026-12-26
 
 ## Đang làm
 
+- [D-980](docs/autopilot/PLAN-lean-quality-2026-12-26.md) T-5886 (#1478) chưa đo token. Tiếp T-5874. D-981 từ 24/01 gồm SEO/GEO/AEO (T-5887…5904).
 - **Design-First** (ADR-0168, ADR-0169, D-865…D-882; xong 38/39): **mặc định theo chủ** (D-876, D-881), hiệu quả **chưa chứng minh**: [vòng 2](docs/ops/DESIGN-FIRST-BENCH.md) sáu cặp, E1/E2/E3 không đạt, chi phí xây ×1,95 (D-880, đường lùi ở đó); ~85/85 USD (D-877): [PLAN](docs/autopilot/PLAN-design-first-product-factory.md).
 - **Chia tải CPU** (T-5335, T-5338, T-5339; ADR-0163, ADR-0164): `loop verify` chạy Gate song song, mỗi nhân một ô dùng chung giữa mọi tiến trình/phiên (`scripts/xt_slots.py`, `XT_SLOTS`), cổng commit và lệnh test nặng cũng giữ ô; Gate nhiễu chạy lại độc quyền. Chia nhỏ nhóm Gate guard: AUD-HAR-929 (D-794).
 - **Chương trình chi phí agent** ([PLAN-cost](docs/autopilot/PLAN-cost-efficiency-2026-12-11.md), D-789…D-804): T-5501…T-5511 xong phần dựng (nhập usage, baseline và KPI `docs/ops/COST-BASELINE.md` 8,75 USD/task đến 20/12 (D-911), bộ phân loại tầng, tín hiệu tiến triển `XT_PROGRESS_SIGNALS=observe`, `scripts/xt_toil.py`, `paired_bench.py`). `maxTurns` giữ nguyên (D-790). **Chưa biến nào được nâng mặc định** (D-804); CE-07 **đóng defer** (D-889): `paired_bench` chưa có đường chạy thật (D-802), D-849 chỉ cấp ngân sách (trần 150, tuyệt đối 200 USD); 0 USD đã tiêu.
