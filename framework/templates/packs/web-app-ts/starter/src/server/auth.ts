@@ -4,6 +4,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { betterAuth } from "better-auth";
 import { type Db, getDb } from "./db.ts";
+import { signInLock } from "./sign-in-lock.ts";
 
 const local = globalThis as { devAuthKey?: string };
 
@@ -15,6 +16,13 @@ function signingKey(): string {
   return local.devAuthKey;
 }
 
+/** Cookie chỉ chạy qua HTTPS, nên địa chỉ http ở production thì đăng nhập xong vẫn như chưa. Máy mình thì trình duyệt chấp nhận. */
+function requireHttps(baseURL: string): void {
+  const { protocol, hostname } = new URL(baseURL);
+  if (protocol === "https:" || hostname === "localhost" || hostname === "127.0.0.1") return;
+  throw new Error("BETTER_AUTH_URL phải bắt đầu bằng https://");
+}
+
 const errorCode = (details: unknown[]): string | undefined =>
   details.flatMap((item) => (item instanceof Error && "code" in item ? [String(item.code)] : []))[0];
 
@@ -22,6 +30,7 @@ export function createAuth(db: Db) {
   const production = process.env.NODE_ENV === "production";
   const baseURL = process.env.BETTER_AUTH_URL;
   if (production && !baseURL) throw new Error("Thiếu BETTER_AUTH_URL (địa chỉ công khai của ứng dụng)");
+  if (production && baseURL) requireHttps(baseURL);
   return betterAuth({
     ...(baseURL ? { baseURL } : {}),
     // Máy dev mở bằng localhost hay 127.0.0.1 đều được; production chỉ tin BETTER_AUTH_URL.
@@ -35,7 +44,13 @@ export function createAuth(db: Db) {
         console.error(JSON.stringify({ event: "auth", level, message, code: errorCode(details) })),
     },
     // Thư viện tự tắt kiểm nguồn gốc khi NODE_ENV=test; khai rõ để mọi môi trường chặn yêu cầu từ trang khác như nhau.
-    advanced: { disableOriginCheck: false },
+    advanced: {
+      disableOriginCheck: false,
+      // `__Host-` buộc cookie vào đúng tên miền này: tên miền con khác không ghi đè phiên được. Thư viện tự thêm Secure khi thấy tiền tố
+      // này; tắt `useSecureCookies` vì nó chèn `__Secure-` lên trước.
+      ...(production ? { useSecureCookies: false, cookiePrefix: "__Host-app" } : {}),
+    },
+    hooks: signInLock(db),
     emailAndPassword: { enabled: true, minPasswordLength: 12, maxPasswordLength: 128 },
     session: { expiresIn: 60 * 60 * 24 * 7, updateAge: 60 * 60 * 24 },
     // Lưu ở cơ sở dữ liệu để đếm đúng khi chạy nhiều tiến trình. Đếm theo địa chỉ mạng: reverse proxy phải tự đặt `x-forwarded-for`.

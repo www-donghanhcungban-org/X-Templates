@@ -45,7 +45,7 @@ export const orders = defineResource({
 });
 ```
 
-Đổi một trường đã có: sửa khai báo, rồi tự viết migration `ALTER TABLE` mới, tên dạng `0003_doi_truong.sql`. `pnpm test` đỏ khi bảng và khai báo lệch nhau. Màn cần bố cục riêng thì tạo
+Đổi một trường đã có: sửa khai báo, rồi tự viết migration `ALTER TABLE` mới, tên dạng `0004_doi_truong.sql`. `pnpm test` đỏ khi bảng và khai báo lệch nhau. Màn cần bố cục riêng thì tạo
 trang của nó trong `src/app/(app)/`: đọc bằng `listRecords`, ghi bằng `saveAction` và `removeAction`, dùng component ở `src/components/ui/`. Tham số `openedIn` của hai hàm ghi lấy từ
 `useShownOrg()` trong component phía trình duyệt; lấy từ trang thì `pnpm typecheck` đỏ, vì màn hình còn ghi tổ chức cũ mà dữ liệu đã vào tổ chức mới.
 
@@ -67,7 +67,8 @@ ALTER TABLE customers FORCE ROW LEVEL SECURITY;
 | Quyền | `src/server/records.ts`, `actions.ts` của trang | kiểm ở máy chủ trong từng hàm đọc, ghi, xoá; vai trò đọc lại ở mỗi yêu cầu; màn hình còn ghi tổ chức cũ thì không lưu được vào tổ chức mới (`records.test.ts`, `auth.test.ts`, `actions.test.ts`, `app_flow.py`) |
 | Hai người cùng sửa | cột `version` | người lưu sau được báo, không đè (`records.test.ts`) |
 | Nhật ký | bảng `audit_log` | chỉ thêm được; chỉ ghi tên trường thật sự đổi, không ghi giá trị (`records.test.ts`) |
-| Đăng nhập | `src/server/auth.ts` | sai mật khẩu và email lạ trả giống nhau; giới hạn số lần theo địa chỉ mạng; nhật ký không ghi email; chặn yêu cầu từ trang khác; đăng xuất huỷ phiên (`auth.test.ts`) |
+| Đăng nhập | `src/server/auth.ts` | sai mật khẩu và email lạ trả giống nhau; giới hạn số lần theo địa chỉ mạng; nhật ký không ghi email; chặn yêu cầu từ trang khác; đăng xuất huỷ phiên; ở production mọi cookie có `__Host-` và Secure (`auth.test.ts`) |
+| Khoá theo tài khoản | `src/server/sign-in-lock.ts`, migration `0003` | 10 lần thử trong 15 phút thì khoá 15 phút, dù từ nhiều địa chỉ mạng hay gửi cùng lúc; email không có tài khoản nhận đúng câu trả lời đó; khoá không bị kéo dài; máy từng đăng nhập đúng được đếm riêng nên người lạ không khoá được nó; bảng đếm không giữ email (`auth.test.ts`) |
 | Migration | `src/server/migrate.ts` | mỗi tệp một giao dịch, chạy lại không làm gì, tệp đã áp mà bị sửa thì dừng (`schema.test.ts`) |
 | Giao diện | `src/components/ui/`, `src/app/globals.css` | luồng đầy đủ ở máy tính, chế độ tối và điện thoại, kèm axe (`tests_e2e/app_flow.py`) |
 
@@ -89,8 +90,8 @@ Biến môi trường của ứng dụng:
 | Biến | Nội dung |
 |---|---|
 | `DATABASE_URL` | tài khoản riêng của ứng dụng, tạo theo mục dưới |
-| `BETTER_AUTH_URL` | địa chỉ công khai, ví dụ `https://quanly.congty.vn` |
-| `BETTER_AUTH_SECRET` | ít nhất 32 ký tự ngẫu nhiên, ví dụ `openssl rand -hex 32` |
+| `BETTER_AUTH_URL` | địa chỉ công khai, phải là HTTPS (trừ `localhost` và `127.0.0.1`), ví dụ `https://quanly.congty.vn` |
+| `BETTER_AUTH_SECRET` | ít nhất 32 ký tự ngẫu nhiên, ví dụ `openssl rand -hex 32`; mọi tiến trình dùng chung một giá trị. Đổi giá trị thì mọi người đăng nhập lại, bộ đếm và mã của máy quen bắt đầu lại |
 
 Thiếu biến nào hoặc dùng nhầm tài khoản quản trị thì tiến trình dừng ngay khi khởi động và ghi lý do ra log.
 
@@ -106,9 +107,9 @@ Thiếu biến nào hoặc dùng nhầm tài khoản quản trị thì tiến tr
 
 3. `pnpm build`, chép thư mục `.next/standalone/` lên máy chủ rồi chạy `node server.js` trong đó. Đặt
    `HOSTNAME=127.0.0.1` khi reverse proxy ở cùng máy; mặc định ứng dụng nghe mọi địa chỉ. Proxy ở máy khác thì tường lửa chỉ mở cổng cho proxy. Ai gọi
-   thẳng được cổng ứng dụng thì tự khai địa chỉ mạng và đoán mật khẩu không giới hạn. `PORT` chọn cổng, mặc định 3000.
+   thẳng được cổng ứng dụng thì tự khai địa chỉ mạng và né được giới hạn theo địa chỉ; chỉ còn khoá theo tài khoản. `PORT` chọn cổng, mặc định 3000.
 4. Đặt sau reverse proxy có HTTPS. Proxy phải làm hai việc:
-   - **Ghi đè** `x-forwarded-for` bằng địa chỉ thật của khách; chuyển tiếp nguyên giá trị khách gửi thì giới hạn đăng nhập bị lách.
+   - **Ghi đè** `x-forwarded-for` bằng địa chỉ thật của khách; chuyển tiếp nguyên giá trị khách gửi thì giới hạn theo địa chỉ bị lách.
    - Giữ tên miền và cổng khách gọi (nginx: `proxy_set_header Host $http_host;`). Thiếu dòng này thì đăng nhập được nhưng mọi nút lưu, xoá đều lỗi, vì Next.js so tên
      miền với nguồn gốc của yêu cầu.
 5. `GET /readyz` trả 200 khi nối được cơ sở dữ liệu.
@@ -123,9 +124,13 @@ chỉ cấp `CONNECT` cho tài khoản của ứng dụng đó.
   Chỉ chạy khi chính người đó xác nhận vừa đăng ký được. Nếu họ bị báo email đã có tài khoản thì dừng: người khác đã đăng ký bằng email đó.
 - Chưa có màn đổi tổ chức: người thuộc nhiều tổ chức làm việc ở tổ chức được thêm vào gần nhất.
 - Màn đăng ký cho biết email đã có tài khoản hay chưa. Giấu được điều này thì phải gửi email.
-- Giới hạn đăng nhập tính theo địa chỉ mạng, chưa khoá theo tài khoản (`BE-AUTH-003`). Một địa chỉ được 5 lượt đăng nhập, đếm lại
-  sau 60 giây không ai đăng nhập; đăng ký được 10 lượt, đếm lại sau một giờ không ai đăng ký. Văn phòng dùng chung một địa chỉ thì tính chung. Cần nới thì sửa `customRules` ở `src/server/auth.ts`. Ngoài ra cookie phiên dùng tiền tố `__Secure-`, chưa phải `__Host-` (`BE-AUTH-004`). Vì vậy
-  gói không khai hai ID này.
+- Người lạ gửi đều mười lần sai mỗi 15 phút vẫn giữ được một tài khoản bị khoá trên máy mới; máy từng đăng nhập đúng không bị ảnh hưởng. Trình duyệt nhớ
+  một tài khoản: hai người dùng chung trình duyệt thì chỉ người đăng nhập sau cùng được tính là máy quen. Đổi mật khẩu thì mọi máy phải đăng nhập đúng lại một lần.
+  Muốn mở khoá sớm: `TRUNCATE sign_in_attempts` bằng tài khoản quản trị, xoá mọi bộ đếm.
+- Khoá theo tài khoản cho tối đa 960 lần đoán mỗi ngày, và thêm chừng đó cho mỗi mã máy quen bị lộ. `BE-AUTH-003` và NIST SP 800-63B-4 còn đòi trần 100 lần sai
+  liên tiếp; gói không làm, vì trần đó cho người lạ khoá hẳn tài khoản của người khác (ADR-0186 của khung). Vì vậy gói không khai ID này.
+- Giới hạn theo địa chỉ mạng chạy song song với khoá trên. Một địa chỉ được 5 lượt đăng nhập, đếm lại
+  sau 60 giây không ai đăng nhập; đăng ký được 10 lượt, đếm lại sau một giờ không ai đăng ký. Văn phòng dùng chung một địa chỉ thì tính chung. Cần nới thì sửa `customRules` ở `src/server/auth.ts`.
 - CSP cho phép script nội tuyến vì Next.js chèn script vào trang; dùng nonce thì mọi trang phải dựng động.
 - Danh sách phân trang bằng `OFFSET` và tìm bằng `ILIKE`. Bảng lớn hơn khoảng vài trăm nghìn dòng mỗi tổ chức cần chỉ mục `pg_trgm` và phân trang theo khoá.
 - Migration chỉ đi tới. Lùi bằng một migration mới, hoặc khôi phục bản sao lưu.

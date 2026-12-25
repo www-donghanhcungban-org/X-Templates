@@ -22,7 +22,10 @@ export async function callAuth(action: string, body: Record<string, string>): Pr
       body: JSON.stringify(body),
     });
     if (response.ok) return null;
-    if (response.status === 429) return "Bạn đã thử quá nhiều lần. Hãy đợi ít lâu rồi thử lại.";
+    if (response.status === 429) {
+      const minutes = Math.ceil(Number(response.headers.get("retry-after")) / 60);
+      return `Bạn đã thử quá nhiều lần. Hãy đợi ${minutes > 0 ? `${minutes} phút` : "ít lâu"} rồi thử lại.`;
+    }
     const { code } = (await response.json()) as { code?: string };
     return MESSAGES[code ?? ""] ?? "Chưa thực hiện được. Hãy kiểm tra lại thông tin.";
   } catch {
