@@ -3556,3 +3556,10 @@
 - Chọn: Mở ngoại lệ cho đúng astro 7.5.2 với cùng gói beta và cùng hạn 2027-03-02
 - Lý do (tiêu chí chất lượng cuối): ADR-0175 đã xác minh từ registry rằng 7.5.2 ghim cùng get-tsconfig 5.0.0-beta.7; test vẫn đỏ với bản khác; hạ bản không bỏ được gói beta
 - Đường lùi: Revert PR #1454 và dòng trạng thái ở ADR-0175
+
+### D-971 · 2026-12-25T03:12:59+00:00 · compat-py313 4/8 bị huỷ ở 10 phút (run 51712804933): chạy lại, tăng giới hạn hay chia thêm nhóm?
+
+- Phương án: (1) Chỉ chạy lại job đỏ mỗi lần · (2) Tăng timeout-minutes lên 15 · (3) Chia compat-py313 từ 8 lên 10 shard, giữ giới hạn 10 phút
+- Chọn: Chia compat-py313 từ 8 lên 10 shard, giữ giới hạn 10 phút
+- Lý do (tiêu chí chất lượng cuối): Sáu run xanh trước đó cho shard 4 mất 380-596 giây trên trần 600, nên runner chậm là đỏ; giữ trần để không che test treo thật; cùng tập test; tiền lệ D-906 ở job test
+- Đường lùi: Đưa matrix, name và test-shard của job compat-py313 về 8 ở ci.yml

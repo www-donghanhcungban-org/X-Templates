@@ -7,6 +7,7 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 ## [Unreleased]
 
 - Repo khung: Playwright npm 1.66.1 cho bài kiểm giao diện, filelock 4.6.2 và platformdirs 4.16.0 cho `pip-audit`; bảng kê phụ thuộc khớp lại tệp ghim. Dự án đích không phải làm gì.
+- CI repo khung (D-971, chạm cấu hình CI): bộ test trên CPython 3.13 chia 10 nhóm thay vì 8, vì một nhóm chạy sát giới hạn 10 phút và bị huỷ khi máy GitHub chậm. Cùng tập test, cùng giới hạn. Dự án đích không phải làm gì.
 
 ## [3.51.0] - 2026-12-25
 
