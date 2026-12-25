@@ -182,9 +182,17 @@
       "id": "auth-log-detail",
       "why": "nhật ký ghi nguyên lỗi cơ sở dữ liệu, trong đó có email",
       "file": "src/server/auth.ts",
-      "find": "log: (level, message) => console.error(JSON.stringify({ event: \"auth\", level, message }))",
-      "replace": "log: (level, message, ...rest) => console.error(level, message, ...rest)",
+      "find": "JSON.stringify({ event: \"auth\", level, message, code: errorCode(details) })",
+      "replace": "level, message, ...details",
       "expect_fail": "hai người đăng ký cùng email một lúc: nhật ký không có email"
+    },
+    {
+      "id": "action-log-detail",
+      "why": "nhật ký ghi nguyên lỗi cơ sở dữ liệu, trong đó có giá trị người dùng vừa nhập",
+      "file": "src/app/(app)/[resource]/actions.ts",
+      "find": "console.error(JSON.stringify({ event: \"record_action_failed\", resource: resourceName, code }));",
+      "replace": "console.error(code, error);",
+      "expect_fail": "cơ sở dữ liệu báo lỗi thì nhật ký có mã lỗi, không có giá trị vừa nhập"
     }
   ]
 }

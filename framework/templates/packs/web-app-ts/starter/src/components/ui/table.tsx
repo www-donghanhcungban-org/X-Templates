@@ -45,7 +45,7 @@ export function DataTable({ caption, columns, rows }: { caption: string; columns
                     {column.label}
                   </span>
                 ) : null}
-                <span className={`min-w-0 break-words ${index > 0 ? "text-right sm:text-inherit" : ""}`}>
+                <span className={`min-w-0 wrap-anywhere ${index > 0 ? "text-right sm:text-inherit" : ""}`}>
                   {row.cells[column.key]}
                 </span>
               </td>

@@ -1,7 +1,7 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type Auth, createAuth } from "../src/server/auth.ts";
 import { createOrganization, findMember } from "../src/server/members.ts";
-import { count, newActor, openDb, type TestDb } from "./helpers.ts";
+import { count, logged, newActor, openDb, type TestDb } from "./helpers.ts";
 
 const ORIGIN = "http://localhost:3000";
 const PASSWORD = "mot-cau-dai-de-nho";
@@ -71,17 +71,10 @@ describe("đăng nhập", () => {
   });
 
   it("hai người đăng ký cùng email một lúc: nhật ký không có email", async () => {
-    const lines: unknown[] = [];
-    const spies = (["log", "info", "warn", "error"] as const).map((name) =>
-      vi.spyOn(console, name).mockImplementation((...args) => void lines.push(...args)),
-    );
-    const answers = await Promise.all([signUp("trung@example.com"), signUp("trung@example.com")]);
-    for (const spy of spies) spy.mockRestore();
-    expect(answers.map((answer) => answer.status).sort()[0]).toBe(200);
-    expect(lines.length).toBeGreaterThan(0);
-    expect(
-      lines.map((line) => (line instanceof Error ? JSON.stringify({ ...line, text: line.message }) : String(line))).join(),
-    ).not.toContain("trung@example.com");
+    const log = await logged(() => Promise.all([signUp("trung@example.com"), signUp("trung@example.com")]));
+    expect(await count(t.admin, "user")).toBeGreaterThan(0);
+    expect(log).toContain("23505");
+    expect(log).not.toContain("trung@example.com");
   });
 
   it("yêu cầu có cookie từ trang khác bị từ chối", async () => {

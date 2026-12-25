@@ -85,6 +85,10 @@ class MeasureTest(ReuseCase):
             "  background: linear-gradient(#fff 0%, #000 50%);": 2,
             "    #1a2b3c 40%,": 1,
             "  fill: url(#abc);": 0,
+            "<p>Phòng (#205)</p>": 0,
+            "Mã đơn: #123456": 0,
+            "#205 đã trả phòng": 0,
+            "  color: #1a2b3c;": 1,
         }
         for line, expected in cases.items():
             with self.subTest(line=line):
@@ -94,6 +98,21 @@ class MeasureTest(ReuseCase):
     def test_token_file_is_clean_but_plain_css_colour_is_not(self):
         self.put("app/globals.css", ":root {\n  --brand: #1a2b3c;\n}\n.card {\n  color: #1a2b3c;\n}\n")
         self.assertEqual(self.counts()["RC-002"], {"app/globals.css": 1})
+
+    def test_css_counts_every_colour_but_no_selector(self):
+        cases = {
+            "  border: 2px groove #ccc;": 1,
+            "  background: url(x.png) #fff;": 1,
+            "  scrollbar-color: #888 #eee;": 2,
+            "  border-color: #fff #eee #ddd #ccc;": 4,
+            "  fill: url(#abc);": 0,
+            "#fab {": 0,
+            "#fab { color: #fff; }": 1,
+        }
+        for line, expected in cases.items():
+            with self.subTest(line=line):
+                self.put("app/a.css", line + "\n")
+                self.assertEqual(self.counts()["RC-002"].get("app/a.css", 0), expected)
 
     def test_inline_style_ignores_css_variables(self):
         self.put("app/page.tsx", '<i style={{ width: 3 }} />\n<i style={{ "--w": w }} />\n')
@@ -121,6 +140,8 @@ class MeasureTest(ReuseCase):
             with self.subTest(mark=mark):
                 self.put("app/page.tsx", f"<Input accept={{{mark}}} />\n" + "<button>\n" * 3 + "{/* chân trang */}\n")
                 self.assertEqual(self.counts()["RC-001"], {"app/page.tsx": 3})
+        self.put("app/page.tsx", "<p>Nhận image/* và [/*]</p>\n<button>\n{/* chân trang */}\n")
+        self.assertEqual(self.counts()["RC-001"], {"app/page.tsx": 1}, "`/*` trong lời không mở chú thích")
         self.put("app/page.tsx", "<p>don't</p> {/* <button> isn't */}\n")
         self.assertEqual(self.counts()["RC-001"], {}, "dấu nháy trong lời không mở chuỗi")
 
@@ -205,18 +226,48 @@ class RatchetTest(ReuseCase):
         self.cli("--write-baseline")
         self.commit()
         (self.root / "app/old.tsx").rename(self.root / "app/moved.tsx")
+        code, out = self.cli("--against", "main")
+        self.assertEqual(code, 1, "không ghi lại mốc thì PR sau mượn được nợ của tệp đã mất")
+        self.assertIn("mốc còn ghi 1 tệp đã mất (app/old.tsx)", out)
+        self.cli("--write-baseline")
         self.assertEqual(self.cli("--against", "main")[0], 0)
         (self.root / "app/moved.tsx").unlink()
         self.put("app/clean.tsx", "<button>\n")
         self.assertEqual(self.cli("--against", "main")[0], 1)
 
-    def test_rename_merged_without_rewriting_the_baseline_does_not_block_the_next_change(self):
+    def test_stale_baseline_on_the_base_branch_can_still_be_repaired(self):
         self.put("app/old.tsx", "<button>\n")
         self.cli("--write-baseline")
         self.commit()
         (self.root / "app/old.tsx").rename(self.root / "app/moved.tsx")
         self.commit()
+        self.cli("--write-baseline")
         self.assertEqual(self.cli("--against", "main")[0], 0)
+
+    def test_tightening_the_settings_is_not_loosening(self):
+        for number in range(6):
+            self.put(f"legacy/{number}.tsx", "<button>\n")
+        self.put("kit/k.tsx", "<button>\n")
+        self.put("app/long.tsx", "a\n" * 450)
+        wide = {"schema": 1, "ignore": ["legacy/*"], "ui_home": ["kit/*"], "counts": {}}
+        self.put(xr.BASELINE, json.dumps(wide))
+        self.cli("--write-baseline")
+        self.commit()
+        good = self.baseline()
+        for change in ({"max_lines": 400}, {"ignore": []}, {"ui_home": []}, {"ignore": ["legacy/1.tsx"]}):
+            with self.subTest(change=change):
+                self.put(xr.BASELINE, json.dumps({**good, **change}))
+                self.assertEqual(self.cli("--write-baseline", "--accept-worse", "siết cấu hình")[0], 0)
+                self.assertNotEqual(self.baseline()["counts"], good["counts"])
+                self.assertEqual(self.cli("--against", "main"), (0, unittest.mock.ANY))
+        inflated = {**self.baseline(), "ignore": []}
+        inflated["counts"]["RC-001"]["legacy/0.tsx"] = 9
+        self.put(xr.BASELINE, json.dumps(inflated))
+        self.assertIn("legacy/0.tsx: 0 → 9", self.cli("--against", "main")[1])
+
+    def test_many_lost_files_are_summarised(self):
+        self.assertEqual(xr.brief(["a", "b"]), "a, b")
+        self.assertEqual(xr.brief(list("abcdefg")), "a, b, c, d, e và 2 tệp khác")
 
     def test_a_branch_cannot_loosen_the_baseline_even_without_new_debt(self):
         self.put("app/a.tsx", "<button>\n")
@@ -239,7 +290,7 @@ class RatchetTest(ReuseCase):
         (self.root / xr.BASELINE).unlink()
         code, out = self.cli("--against", "main")
         self.assertEqual(code, 1)
-        self.assertIn("bị xoá", out)
+        self.assertIn("không thấy", out)
         self.put(xr.BASELINE, json.dumps({**good, "max_lines": 400, "counts": {}}))
         self.assertEqual(self.cli("--against", "main")[0], 0, "siết lại thì được")
 

@@ -46,8 +46,8 @@ export const orders = defineResource({
 ```
 
 Đổi một trường đã có: sửa khai báo, rồi tự viết migration `ALTER TABLE` mới, tên dạng `0003_doi_truong.sql`. `pnpm test` đỏ khi bảng và khai báo lệch nhau. Màn cần bố cục riêng thì tạo
-trang của nó trong `src/app/(app)/`: đọc bằng `listRecords`, ghi bằng `saveAction` và `removeAction` (hai hàm này còn chặn form mở từ tổ chức cũ;
-`saveRecord` thì không), dùng component ở `src/components/ui/`.
+trang của nó trong `src/app/(app)/`: đọc bằng `listRecords`, ghi bằng `saveAction` và `removeAction`, dùng component ở `src/components/ui/`. Tham số `openedIn` của hai hàm ghi lấy từ
+`useShownOrg()` trong component phía trình duyệt; lấy từ trang thì `pnpm typecheck` đỏ, vì màn hình còn ghi tổ chức cũ mà dữ liệu đã vào tổ chức mới.
 
 Migration sửa dữ liệu có sẵn phải tạm bỏ ép RLS với chủ bảng, trong cùng tệp. Thiếu bước này thì máy dev vẫn xanh nhưng máy chủ thuê báo
 `app.org_id chưa đặt`, vì tài khoản quản trị ở đó không phải superuser:
@@ -67,7 +67,7 @@ ALTER TABLE customers FORCE ROW LEVEL SECURITY;
 | Quyền | `src/server/records.ts`, `actions.ts` của trang | kiểm ở máy chủ trong từng hàm đọc, ghi, xoá; vai trò đọc lại ở mỗi yêu cầu; màn hình còn ghi tổ chức cũ thì không lưu được vào tổ chức mới (`records.test.ts`, `auth.test.ts`, `actions.test.ts`, `app_flow.py`) |
 | Hai người cùng sửa | cột `version` | người lưu sau được báo, không đè (`records.test.ts`) |
 | Nhật ký | bảng `audit_log` | chỉ thêm được; chỉ ghi tên trường thật sự đổi, không ghi giá trị (`records.test.ts`) |
-| Đăng nhập | `src/server/auth.ts` | sai mật khẩu và email lạ trả giống nhau; mỗi địa chỉ mạng 5 lần đăng nhập một phút, 10 lần đăng ký một giờ; nhật ký không ghi email; chặn yêu cầu từ trang khác; đăng xuất huỷ phiên (`auth.test.ts`) |
+| Đăng nhập | `src/server/auth.ts` | sai mật khẩu và email lạ trả giống nhau; giới hạn số lần theo địa chỉ mạng; nhật ký không ghi email; chặn yêu cầu từ trang khác; đăng xuất huỷ phiên (`auth.test.ts`) |
 | Migration | `src/server/migrate.ts` | mỗi tệp một giao dịch, chạy lại không làm gì, tệp đã áp mà bị sửa thì dừng (`schema.test.ts`) |
 | Giao diện | `src/components/ui/`, `src/app/globals.css` | luồng đầy đủ ở máy tính, chế độ tối và điện thoại, kèm axe (`tests_e2e/app_flow.py`) |
 
@@ -123,8 +123,8 @@ chỉ cấp `CONNECT` cho tài khoản của ứng dụng đó.
   Chỉ chạy khi chính người đó xác nhận vừa đăng ký được. Nếu họ bị báo email đã có tài khoản thì dừng: người khác đã đăng ký bằng email đó.
 - Chưa có màn đổi tổ chức: người thuộc nhiều tổ chức làm việc ở tổ chức được thêm vào gần nhất.
 - Màn đăng ký cho biết email đã có tài khoản hay chưa. Giấu được điều này thì phải gửi email.
-- Giới hạn đăng nhập tính theo địa chỉ mạng, chưa khoá theo tài khoản (`BE-AUTH-003`). Cả văn phòng dùng chung một địa chỉ thì tính chung: người thứ sáu
-  đăng nhập trong cùng một phút phải đợi. Cần nới thì sửa `customRules` ở `src/server/auth.ts`. Ngoài ra cookie phiên dùng tiền tố `__Secure-`, chưa phải `__Host-` (`BE-AUTH-004`). Vì vậy
+- Giới hạn đăng nhập tính theo địa chỉ mạng, chưa khoá theo tài khoản (`BE-AUTH-003`). Một địa chỉ được 5 lượt đăng nhập, đếm lại
+  sau 60 giây không ai đăng nhập; đăng ký được 10 lượt, đếm lại sau một giờ không ai đăng ký. Văn phòng dùng chung một địa chỉ thì tính chung. Cần nới thì sửa `customRules` ở `src/server/auth.ts`. Ngoài ra cookie phiên dùng tiền tố `__Secure-`, chưa phải `__Host-` (`BE-AUTH-004`). Vì vậy
   gói không khai hai ID này.
 - CSP cho phép script nội tuyến vì Next.js chèn script vào trang; dùng nonce thì mọi trang phải dựng động.
 - Danh sách phân trang bằng `OFFSET` và tìm bằng `ILIKE`. Bảng lớn hơn khoảng vài trăm nghìn dòng mỗi tổ chức cần chỉ mục `pg_trgm` và phân trang theo khoá.

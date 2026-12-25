@@ -26,6 +26,7 @@ PIN_LINE = '\nSHA256 = ""\n'
 PINNED = re.compile(rb'^SHA256 = "[0-9a-f]{64}"\r?$', re.M)  # chỉ tệp khởi động có dòng này
 # Repo có `* text eol=crlf` thì git đổi cả tệp nhị phân: băm lệch ngay sau khi clone. Tệp công cụ giữ nguyên từng byte.
 ATTRIBUTES, KEEP_BYTES = ".gitattributes", b"* -text\n"
+NAMED = 10  # số tệp nêu tên trong một cảnh báo: bản clone đổi ký tự xuống dòng có thể lệch cả trăm tệp
 # Tệp mà hook, adapter của host, CI mẫu hay tài liệu của khung chạy thẳng bằng đường dẫn, cùng mô-đun chúng nhập (trừ `xt`,
 # do tệp khởi động đưa từ artefact). `tests/test_artifact_layout.py` dò lại các nơi gọi đó và đỏ khi danh sách thiếu.
 ON_DISK = (
@@ -168,7 +169,10 @@ def problem(installer: ModuleType, target: Path, requested: str | None) -> str |
     if layout == now:
         lost = _clashes(installer, target, known, set(), after) if files else []
         if lost:
-            installer.log(f"  ⚠ bản khung sẽ thay {len(lost)} tệp công cụ dự án đã sửa hoặc tự thêm: {', '.join(lost)}")
+            more = f" và {len(lost) - NAMED} tệp khác" if len(lost) > NAMED else ""
+            installer.log(
+                f"  ⚠ bản khung sẽ thay {len(lost)} tệp công cụ dự án đã sửa hoặc tự thêm: {', '.join(lost[:NAMED])}{more}"
+            )
         return None
     clashes = _clashes(installer, target, known, set(files or tables.get(now, {})), after)
     if not clashes:

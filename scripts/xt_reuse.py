@@ -52,27 +52,34 @@ SKIP_RE = re.compile(
     r"|tests?|__tests__|e2e|tests_e2e|fixtures|migrations)/|\.(test|spec|stories|min|gen|d)\.\w+$|(^|/)test_[^/]*\.py$"
 )
 RAW_RE = re.compile(r"<(?:button|input|select|textarea|table|dialog)(?![\w-])")
-HIDDEN_RE = re.compile(r"<input\b[^>]*type=[\"']hidden[\"']")
+HIDDEN_RE = re.compile(r"<input\b[^>]*type=\{?[\"']hidden[\"']")
 PALETTE = (
     "slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple"
     "|fuchsia|pink|rose"
 )
-COLOR_RE = re.compile(
-    # Mã màu đứng đầu dòng, sau dấu mở/ngăn hay sau từ của CSS; "Phòng #205" trong lời thì không phải màu.
-    r"(?:^\s*|[\"'`\[,:]\s*|(?<!url)\(\s*|\b(?:solid|dashed|dotted|double|inset|0|\d+(?:px|r?em|%|deg))\s+)#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3})(?![\w-])"
+HEX = r"#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3})(?![\w-])"
+NAMED = (
     r"|\b(?:rgba?|hsla?|oklch)\(\s*[\d.]"
     rf"|(?<![\w-])(?:bg|text|border|ring|fill|stroke|from|via|to|outline|divide|decoration|shadow|accent|caret)"
     rf"-(?:{PALETTE})-\d{{2,3}}\b"
 )
+# Tệp CSS không có lời văn nên mã màu đứng đâu cũng tính. Tệp giao diện thì phải ở chỗ của giá trị: "Phòng #205" không phải màu.
+CSS_COLOR_RE = re.compile(rf"(?<![\w&/-])(?<!url\(){HEX}{NAMED}")
+COLOR_RE = re.compile(
+    rf"(?:[\"'`\[,]\s*|(?<![\w-])[a-z-]+:\s*|(?<![\w-])(?!url\()[a-z-]+\(\s*"
+    rf"|\b(?:solid|dashed|dotted|double|inset|0|\d+(?:px|r?em|%|deg))\s+){HEX}"
+    rf"|^\s*{HEX}(?=\s*(?:[,;)]|\d+%|$)){NAMED}"
+)
+SELECTOR_RE = re.compile(r"[^{}]*\{")
 LINK_RE = re.compile(r"(?:href|to)=[\"']#[^\"']*[\"']")
 TOKEN_RE = re.compile(r"^\s*--[\w-]+\s*:")
 STYLE_RE = re.compile(r"\bstyle=(?:\{\{(?!\s*[\"']--)|\"(?!\s*--))")
-# Chuỗi khớp trước và được giữ nguyên: `/*` trong `accept="image/*"` không mở chú thích.
+# Chuỗi khớp trước và được giữ nguyên: `/*` trong `accept="image/*"` không mở chú thích; `image/*` trong lời cũng vậy.
 COMMENT_RE = re.compile(
     r'"(?:\\.|[^"\\\n])*"'
     r"|(?<!\w)'(?:\\.|[^'\\\n])*'"
     r"|`(?:\\.|[^`\\\n])*`"
-    r"|/\*.*?\*/|<!--.*?-->|(?:(?<=\s)|^)//[^\n]*",
+    r"|(?<![\w*\[])/\*.*?\*/|<!--.*?-->|(?:(?<=\s)|^)//[^\n]*",
     re.DOTALL | re.MULTILINE,
 )
 WAIVABLE = ("RC-001", "RC-002", "RC-003")
@@ -208,22 +215,37 @@ def load_settings(root: Path, name: str, against: Optional[str]) -> Settings:
     return settings
 
 
-def loosened(root: Path, name: str, base: Settings) -> List[str]:
+def baseline_problems(root: Path, name: str, base: Settings) -> List[str]:
     """PR làm mốc lỏng hơn nhánh gốc ở chỗ nào. Không bắt ở đây thì PR sau được hưởng mốc đã nới."""
     if base.known is None or base.counts is None:
         return []
     mine = read_baseline(root, name)
     if mine.counts is None:
-        return [f"{name} bị xoá"]
-    out = [f"`{key}` thêm {extra}" for key in ("ui_home", "ignore") if (extra := _added(base, mine, key))]
+        return [f"không thấy {name}; khôi phục tệp, hoặc gộp nhánh gốc vào nếu nhánh này tách ra trước khi có mốc"]
+    out = [f"mốc bị nới: `{key}` thêm {extra}" for key in ("ui_home", "ignore") if (extra := _added(base, mine, key))]
     if mine.max_lines > base.max_lines:
-        out.append(f"`max_lines` {base.max_lines} → {mine.max_lines}")
+        out.append(f"mốc bị nới: `max_lines` {base.max_lines} → {mine.max_lines}")
+    # Siết cấu hình (bớt `ignore`, hạ `max_lines`) làm lộ nợ cũ: số ghi đúng bằng số đo theo cấu hình mới thì không phải nới.
     rows = worse(root, base, mine.counts)
-    return out + [f"{rule} {path}: {before} → {now}" for rule, path, before, now in rows]
+    real = measure(root, mine).counts if rows else {}
+    out += [f"mốc bị nới: {rule} {p}: {old} → {now}" for rule, p, old, now in rows if now > real[rule].get(p, 0)]
+    # Để lại thì PR sau mượn được số nợ của tệp đã xoá.
+    lost = sorted({path for files in mine.counts.values() for path in files if not (root / path).exists()})
+    if lost:
+        out.append(
+            f"mốc còn ghi {len(lost)} tệp đã mất ({brief(lost)}): chạy `xt.py reuse-check --write-baseline` rồi commit"
+        )
+    return out
+
+
+def brief(names: Sequence[str]) -> str:
+    return ", ".join(names[:SHOWN]) + (f" và {len(names) - SHOWN} tệp khác" if len(names) > SHOWN else "")
 
 
 def _added(base: Settings, mine: Settings, key: str) -> List[str]:
-    return sorted(set(getattr(mine, key)) - set(getattr(base, key)))
+    """Mẫu thêm vào mà chưa mẫu nào ở nhánh gốc phủ: `legacy/a.tsx` nằm trong `legacy/*` thì là thu hẹp."""
+    wide = [pattern for pattern in getattr(base, key) if not re.search(r"[?\[]", pattern)]
+    return sorted(p for p in set(getattr(mine, key)) - set(getattr(base, key)) if not _matches(p, wide))
 
 
 # ---------------------------------------------------------------- đo
@@ -261,12 +283,14 @@ def _waived(raw: List[str], index: int, rule: str) -> bool:
     return any(rule in WAIVER_RE.findall(line) for line in raw[max(0, index - 1) : index + 1])
 
 
-def _hits(rule: str, line: str) -> int:
+def _hits(rule: str, line: str, css: bool) -> int:
     if rule == "RC-001":
         return len(RAW_RE.findall(line))
     if rule == "RC-003":
         return len(STYLE_RE.findall(line))
-    return 0 if TOKEN_RE.match(line) else len(COLOR_RE.findall(LINK_RE.sub("", line)))
+    if TOKEN_RE.match(line):
+        return 0
+    return len(CSS_COLOR_RE.findall(SELECTOR_RE.sub("", line)) if css else COLOR_RE.findall(LINK_RE.sub("", line)))
 
 
 def scan_lines(path: str, text: str, settings: Settings, report: Report) -> None:
@@ -280,7 +304,7 @@ def scan_lines(path: str, text: str, settings: Settings, report: Report) -> None
         total = len(raw) - (raw[-1] == "")
         report.add("RC-004", path, max(0, total - settings.max_lines), [f"{total} dòng, trần {settings.max_lines}"])
     for rule in rules:
-        found = [(n, _hits(rule, line)) for n, line in enumerate(clean)]
+        found = [(n, _hits(rule, line, suffix not in MARKUP)) for n, line in enumerate(clean)]
         kept = [(n, hits) for n, hits in found if hits and not _waived(raw, n, rule)]
         report.add(rule, path, sum(hits for _, hits in kept), [f"dòng {n + 1}: {raw[n].strip()[:90]}" for n, _ in kept])
 
@@ -395,7 +419,7 @@ def judge(args: argparse.Namespace, base: Settings, report: Report, loose: List[
     against = "đòi không còn nợ" if args.strict else f"so với {base.source}"
     print(f"reuse-check: {report.files} tệp, {against} — {summary(report.counts)}")
     for item in loose:
-        print(_printable(f"✗ mốc bị nới: {item}"))
+        print(_printable(f"✗ {item}"))
     rows = worse(Path(args.root), base, report.counts)
     if rows:
         waivable = any(rule in WAIVABLE for rule, *_ in rows)
@@ -408,7 +432,7 @@ def judge(args: argparse.Namespace, base: Settings, report: Report, loose: List[
 def as_json(args: argparse.Namespace, base: Settings, report: Report, loose: List[str], has_baseline: bool) -> int:
     rows = worse(Path(args.root), base, report.counts)
     keys = ("rule", "path", "before", "now")
-    data = {"files": report.files, "has_baseline": has_baseline, "counts": report.counts, "loosened": loose}
+    data = {"files": report.files, "has_baseline": has_baseline, "counts": report.counts, "baseline_problems": loose}
     print(_json({**data, "worse": [dict(zip(keys, row, strict=True)) for row in rows]}))
     return 1 if (rows or loose) and (args.strict or has_baseline) else 0
 
@@ -418,7 +442,7 @@ def run(args: argparse.Namespace) -> int:
     try:
         settings = load_settings(root, args.baseline, args.against)
         report = measure(root, settings)
-        loose = loosened(root, args.baseline, settings)
+        loose = baseline_problems(root, args.baseline, settings)
     except (OSError, ReuseError) as exc:
         print(f"reuse-check: {exc}", file=sys.stderr)
         return 2

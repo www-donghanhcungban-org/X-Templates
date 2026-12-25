@@ -374,6 +374,15 @@ class SwitchLayoutTest(LayoutCase):
                     )
                 self.assertEqual(digest(project), digest(self.made[layout]))
 
+    def test_a_warning_names_a_few_files_when_line_endings_changed_everywhere(self) -> None:
+        project = self.copy("tree")
+        for path in (project / TOOLS).glob("*.py"):
+            path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
+        code, said = self.put(project)
+        line = next(line for line in said.splitlines() if "sẽ thay" in line)
+        self.assertEqual((code, line.count(TOOLS)), (0, xt_layout.NAMED))
+        self.assertRegex(line, r" và \d+ tệp khác$")
+
     def test_manifest_cannot_point_outside_the_tool_folder(self) -> None:
         project = self.copy("tree")
         doc = manifest(project)
