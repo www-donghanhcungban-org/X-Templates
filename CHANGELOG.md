@@ -6,6 +6,7 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- CI repo khung: trọng số chia nhóm test lấy từ thời gian thật trong log CI, và lớp test dài nhất (478 giây) tách làm hai. Trước đó nhóm nặng nhất gấp đôi nhóm nhẹ nhất và chạm trần 10 phút.
 - `deploy run` và các lệnh hỏi guard nhiều lần chạy nhanh hơn: kết quả biên dịch guard được nhớ trong RAM theo đúng byte nguồn, tệp vẫn được đọc lại mỗi lần (T-5855). Bốn lớp test nặng nhất còn khoảng một phần ba thời gian. Dự án đích không phải làm gì.
 - CI repo khung (T-5854, chạm cấu hình CI): ca đột biến của gói `web-api-ts` chỉ chạy ở PR đổi chính gói đó, bộ chạy ca hoặc workflow. Trước đây PR đổi gói khác cũng chạy đủ ca.
 - Repo khung: Playwright npm 1.66.1 cho bài kiểm giao diện, filelock 4.6.2 và platformdirs 4.16.0 cho `pip-audit`; bảng kê phụ thuộc khớp lại tệp ghim. Dự án đích không phải làm gì.
