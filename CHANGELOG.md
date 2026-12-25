@@ -6,6 +6,7 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- **Gói `web-app-ts` có ba bộ diện mạo** (T-5862, D-975): `van-hanh` (gọn, mặc định), `am`, `thoang` ở `src/app/looks/`, mỗi bộ có sáng và tối, đổi bằng một dòng `@import`. Component dùng token theo vai trò thay cho lớp viết thẳng, nên đổi bộ chỉ sửa một tệp. Trường `choice` nhận thêm `tones` để hiện nhãn trạng thái có chữ kèm màu; khai báo cũ chạy như trước. Dự án mới có diện mạo mặc định xanh lam, gọn hơn; dự án đã dựng không đổi.
 - **Gói `web-app-ts` khoá đăng nhập theo tài khoản** (T-5860, theo mô hình ADR-0186): 10 lần thử trong 15 phút thì khoá 15 phút, tính chung đăng nhập và đổi mật khẩu; máy từng đăng nhập đúng được đếm riêng. Cookie production có tiền tố `__Host-` (khai thêm `BE-AUTH-004`), nên production đòi `BETTER_AUTH_URL` là HTTPS. `/api/auth/verify-password` bị tắt. Dự án mới có sẵn; dự án đã dựng bằng gói **không tự nhận**. Muốn có thì chép `src/server/sign-in-lock.ts`, phần đổi ở `src/server/auth.ts`, `src/components/auth-form.tsx` và migration `0003_sign_in_attempts.sql` (đổi số nếu trùng), áp migration trước khi chạy mã mới; người dùng đăng nhập lại một lần vì tên cookie đổi.
 - CI gói `web-app-ts`: mỗi ca sai cố ý chỉ chạy đúng test nó phải làm đỏ, nên 44 ca nhanh hơn chạy cả bộ test.
 - CI repo khung: trọng số chia nhóm test lấy từ thời gian thật trong log CI, và lớp test dài nhất (478 giây) tách làm hai. Trước đó nhóm nặng nhất gấp đôi nhóm nhẹ nhất và chạm trần 10 phút.

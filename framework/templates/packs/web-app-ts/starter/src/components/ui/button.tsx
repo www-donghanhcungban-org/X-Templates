@@ -4,7 +4,8 @@ const TONES = {
   primary: "bg-accent text-on-accent hover:bg-accent-hover",
   quiet: "border border-line bg-surface hover:bg-accent-soft",
   /** Nút lặp ở từng hàng: không viền để dữ liệu nổi hơn nút. */
-  ghost: "hover:bg-accent-soft",
+  // Vòng tiêu điểm vẽ vào trong: nút này nằm sát mép hàng cuối của bảng, vẽ ra ngoài thì bị khung cuộn cắt.
+  ghost: "hover:bg-accent-soft focus-visible:-outline-offset-2",
   danger: "bg-danger text-on-danger hover:bg-danger-hover",
 } as const;
 
