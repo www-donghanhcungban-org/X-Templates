@@ -88,7 +88,8 @@ Có ba bộ khởi đầu ở `src/app/looks/`, mỗi bộ có sáng và tối t
 | `am.css` | nút và hàng cao, góc tròn, nơi vừa làm vừa tiếp khách |
 | `thoang.css` | tiêu đề lớn có chân, nhiều khoảng trống, danh sách ít mà cần đọc kỹ |
 
-Đây là điểm xuất phát, không phải diện mạo riêng của sản phẩm: sửa giá trị trong tệp đang dùng cho hợp thương hiệu. Component chỉ gọi tên theo vai
+Đây là điểm xuất phát, không phải diện mạo riêng của sản phẩm: sửa giá trị trong tệp đang dùng cho hợp thương hiệu
+(phông chữ ở `--body-font` và `--title-font`). Component chỉ gọi tên theo vai
 trò (`bg-surface`, `rounded-control`, `text-title`, `py-row`), nên không phải sửa component. Đổi màu thì chạy lại
 `python3 .xtemplates/scripts/xt.py contrast src/app/looks/<bộ>.css --pairs src/app/contrast-pairs.txt`.
 `python3 .xtemplates/scripts/xt.py reuse-check --strict` đỏ khi mã mới tự viết nút, viết màu cứng hay chép lại một đoạn dài.

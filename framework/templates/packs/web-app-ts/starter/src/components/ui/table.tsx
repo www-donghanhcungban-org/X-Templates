@@ -63,7 +63,7 @@ export function DataTable({ caption, columns, rows }: { caption: string; columns
                 </td>
               ))}
               {hasActions ? (
-                <td className="flex justify-end pt-1 @max-4xl:-mr-4 @4xl:table-cell @4xl:py-1 @4xl:pr-2 @4xl:pl-4 @4xl:text-right">
+                <td className="flex justify-end pt-1 @max-4xl:-mr-4 @4xl:table-cell @4xl:py-0 @4xl:pr-2 @4xl:pl-4 @4xl:text-right">
                   {row.actions}
                 </td>
               ) : null}

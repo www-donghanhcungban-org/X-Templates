@@ -23,7 +23,7 @@
   --color-success-soft: var(--success-soft);
   --color-warning: var(--warning);
   --color-warning-soft: var(--warning-soft);
-  --font-sans: "Be Vietnam Pro", system-ui, sans-serif;
+  --font-sans: var(--body-font);
   --font-title: var(--title-font);
   --text-title: var(--title-size);
   --text-title--line-height: var(--title-leading);

@@ -24,10 +24,12 @@
   --round-panel: 1.25rem;
   --round-badge: 999px;
   --control-height: 3rem;
+  /* Hàng bảng cao theo --row-pad, nhưng hàng có nút không thấp hơn --control-height. */
   --row-pad: 0.875rem;
   --section-gap: 2rem;
   --panel-pad: clamp(1.25rem, 6vw, 2rem);
-  --title-font: "Be Vietnam Pro", system-ui, sans-serif;
+  --body-font: "Be Vietnam Pro", system-ui, sans-serif;
+  --title-font: var(--body-font);
   --title-size: 1.875rem;
   --title-leading: 1.25;
   --heading-size: 1.5rem;
