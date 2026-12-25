@@ -203,15 +203,17 @@ jobs:
   # Job này cũng giữ chiều TÊN NHÁNH (T-5828, thay job `test-main`): job `test` chạy trên checkout của PR (HEAD tách rời), còn
   # ở đây nhánh luôn tên `main` như CI sau merge. Test phụ thuộc nhánh (guard: `git push` không refspec trên `main`) từng xanh
   # ở PR mà đỏ trên `main` (AUD-TEST-005, #124).
+  # 2026-12-25: ở 8 shard, `4/8` bị huỷ ở 10 phút (run 51712804933); sáu run xanh trước đó cho shard này 380–596 s. Đổi lên
+  # 10 shard như job `test`, giữ nguyên giới hạn 10 phút (D-971).
   compat-py313:
-    name: compat-py313 ${{ matrix.shard }}/8
+    name: compat-py313 ${{ matrix.shard }}/10
     if: ${{ github.event.pull_request.draft != true }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - *runner-cpu-snapshot
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -233,7 +235,7 @@ jobs:
           set -euo pipefail
           git checkout -q -B main
           test "$(git symbolic-ref --short HEAD)" = main
-          scripts/dev-task.sh test-shard "$SHARD" 8
+          scripts/dev-task.sh test-shard "$SHARD" 10
 
   checks:
     name: checks
