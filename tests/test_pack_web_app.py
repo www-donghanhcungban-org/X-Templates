@@ -212,6 +212,15 @@ class MutantTest(unittest.TestCase):
         self.assertFalse((base / "junit.xml").exists())
         return problems, out.getvalue()
 
+    def test_sweep_runs_only_the_named_test(self) -> None:
+        base = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (base / "guard.txt").write_text("giữ", encoding="utf-8")
+        case = {"id": "a", "file": "guard.txt", "find": "giữ", "replace": "bỏ", "expect_fail": "đủ (cả hai) a.b"}
+        (base / "mutants.json").write_text(json.dumps({"mutants": [case]}), encoding="utf-8")
+        with mock.patch.object(pack_mutants.subprocess, "run") as run, redirect_stdout(io.StringIO()):
+            pack_mutants.sweep(base, base)
+        self.assertEqual(run.call_args.args[0][-3:-1], ["-t", r"đủ \(cả hai\) a\.b"])
+
     def test_sweep_accepts_only_caught_cases(self) -> None:
         self.assertEqual(self.sweep(("giữ", "bỏ"))[0], [])
         problems, out = self.sweep(("giữ", "bỏ"), ("một", "hai"), ("giữ", "treo"), ("không có", "x"))
