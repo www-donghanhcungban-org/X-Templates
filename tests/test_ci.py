@@ -353,7 +353,7 @@ class GateFanOutTest(unittest.TestCase):
             done = subprocess.run(
                 ["bash", "-c", script], cwd=repo, env=env, capture_output=True, text=True, check=False
             )
-        self.assertEqual((done.returncode, done.stdout), (0, "main test-shard 3 8\n"), done.stderr)
+        self.assertEqual((done.returncode, done.stdout), (0, "main test-shard 3 10\n"), done.stderr)
 
     def test_full_suite_runs_in_exactly_two_jobs(self):
         """Mỗi lượt trọn bộ tốn khoảng 30 phút máy: thêm lượt thứ ba phải là quyết định có chủ ý (R-52)."""

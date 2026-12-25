@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- CI repo khung (D-971, chạm cấu hình CI): bộ test trên CPython 3.13 chia 10 nhóm thay vì 8, vì một nhóm chạy sát giới hạn 10 phút và bị huỷ khi máy GitHub chậm. Cùng tập test, cùng giới hạn. Dự án đích không phải làm gì.
+
 ## [3.51.0] - 2026-12-25
 
 - **Dự án đích có thể giữ một tệp `xt.pyz` thay cho cây mã công cụ** (T-5852, [ADR-0193](docs/adr/0193-artifact-layout-tool-only.md)): `install.py --layout artifact` giảm mã Python ở `.xtemplates/scripts/` từ khoảng 51.300 còn 4.800 dòng, nên PR nâng khung ngắn hẳn. Lệnh mà hook, CI và tài liệu của khung gọi không đổi; công cụ phụ như `xt_toil.py` không còn chạy được bằng đường dẫn. `xt.py` kiểm băm của `xt.pyz` ở mọi lần chạy và dừng khi lệch. **Dự án đích** không phải làm gì, mặc định vẫn là cây mã. Muốn đổi: nâng khung lên bản này trước, rồi cài lại với `--layout artifact`; trả lại bằng `--layout tree`. Trình cài dừng và nêu tên nếu dự án đã sửa tệp công cụ, hoặc có tệp riêng nằm ở chỗ sắp bị xoá hay đè.
