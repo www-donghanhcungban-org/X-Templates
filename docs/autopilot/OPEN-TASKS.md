@@ -64,9 +64,6 @@
 | T-5853 | [PLAN-less-code-2026-12-25.md](PLAN-less-code-2026-12-25.md) | làm | 2027-03-15 | không | chờ bản phát hành có `--layout artifact` |
 | T-5854 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-01-05 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
 | T-5855 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-01-05 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
-| T-5856 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-01-05 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
-| T-5857 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-01-05 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
-| T-5858 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-01-15 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
 | T-5859 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-01-15 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
 | T-5860 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-01-10 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
 | T-5861 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-01-10 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |

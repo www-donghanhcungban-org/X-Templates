@@ -1376,7 +1376,12 @@ def install_settings(
             log(merge_log(report, own))
         cover = sibling("xt_hook_cover")
         if signs := cover.powershell_signs(target):
-            log(f"  ⚠ {cover.powershell_advice(signs)}; install.py giữ nguyên lựa chọn đó")
+            kept = "install.py giữ nguyên lựa chọn đó"
+            if report.get("env_added"):
+                kept = (
+                    f"vừa thêm `{cover.SWITCH}=0`, chưa rõ bên nào thắng: muốn dùng tool thì đặt `1`, không thì gỡ luật"
+                )
+            log(f"  ⚠ {cover.powershell_advice(signs)}; {kept}")
         unproven = report.get("permissions", {}).get("ask_unproven", [])
         if unproven:
             log(f"  ⚠ giữ `ask` trùng chuỗi rule cũ của khung nhưng manifest không chứng minh khung đặt: {unproven}")

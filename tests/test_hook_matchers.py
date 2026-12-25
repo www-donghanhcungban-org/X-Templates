@@ -1239,6 +1239,22 @@ class DoctorCoverageTest(unittest.TestCase):
                     self.assertIn(sign, msg)
                     self.assertIn("WSL2" if windows else "sandbox", msg)
 
+    def test_powershell_rules_that_allow_everything_are_reported_as_maybe_on(self) -> None:
+        for rule in ("PowerShell", "PowerShell(*)"):
+            for kind in ("allow", "ask"):
+                with self.subTest(rule=rule, kind=kind):
+                    ((_, msg),) = self.powershell(False, {"permissions": {kind: [rule]}})
+                    self.assertIn(f"có thể đang được bật (settings.local.json: {kind} {rule})", msg)
+            self.assertEqual(self.powershell(True, {"permissions": {"deny": [rule]}}), [])
+
+    def test_local_powershell_switch_overrides_the_shared_one(self) -> None:
+        key = xt_hook_cover.SWITCH
+        self.settings["env"][key] = "1"
+        self.assertEqual(self.powershell(True, {"env": {key: "0"}}), [])
+        self.assertEqual(self.powershell(True, {"env": {key: ""}}), [])
+        ((_, msg),) = self.powershell(True, {"env": {"A": "b"}})
+        self.assertIn(f"đang được bật (settings.json: env {key}=1)", msg)
+
     def test_powershell_report_ignores_odd_settings(self) -> None:
         odd = (
             [],

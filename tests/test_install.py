@@ -1975,6 +1975,22 @@ class InstallPlanTest(unittest.TestCase):
                 self.assertEqual("tool PowerShell đang được bật" in err.getvalue(), said)
                 self.assertEqual(f"`{key}=0`" in err.getvalue(), added)
 
+    def test_reinstall_does_not_claim_to_keep_a_choice_it_may_have_changed(self):
+        """Dự án bật tool bằng luật mà chưa đặt biến: bộ cài thêm `0` thì phải nói đã thêm, không nói giữ nguyên."""
+        key = "CLAUDE_CODE_USE_POWERSHELL_TOOL"
+        self.assertEqual(self.install(), 0)
+        data = json.loads(self.settings.read_text(encoding="utf-8"))
+        data["permissions"]["allow"].append("PowerShell(git status)")
+        for env, kept in (({}, False), ({key: "0"}, True)):
+            with self.subTest(env=env):
+                self.settings.write_text(json.dumps({**data, "env": env}), encoding="utf-8")
+                err = io.StringIO()
+                with redirect_stderr(err):
+                    self.assertEqual(install.main([str(self.target), "--label", "t"]), 0)
+                self.assertIn("tool PowerShell có thể đang được bật", err.getvalue())
+                self.assertEqual("giữ nguyên lựa chọn đó" in err.getvalue(), kept)
+                self.assertEqual(f"vừa thêm `{key}=0`" in err.getvalue(), not kept)
+
     def test_merge_log_names_only_what_changed(self):
         """AUD-HAR-732: cài lại vào dự án chỉ thiếu `attribution` vẫn in "đã gộp hooks + quyền" — log nêu đúng phần đã gộp."""
         for own in (False, True):

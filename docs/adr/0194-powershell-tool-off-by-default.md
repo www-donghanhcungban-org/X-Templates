@@ -32,6 +32,6 @@ Chọn phương án 1.
 ## Hệ quả
 
 - Dự án đích đang dùng PowerShell mà chưa đặt biến sẽ bị tắt tool khi cài lại. Bật lại: đặt biến là `"1"`.
-- Không phủ: tool MCP chạy PowerShell, `"shell": "powershell"` của hook, settings người dùng và biến môi trường ngoài dự án.
+- Không phủ: Windows không có Git Bash (tool tự bật, tài liệu không nói `0` tắt được), tool MCP chạy PowerShell, `"shell": "powershell"` của hook, settings người dùng và biến môi trường ngoài dự án.
 - Chưa kiểm trên Windows thật.
 - Đường lùi: bỏ biến khỏi settings; gỡ `_merge_env` và phần báo ở `xt_hook_cover.py`.

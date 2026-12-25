@@ -3570,3 +3570,10 @@
 - Chọn: Làm 32 việc đã qua phản biện theo năm đợt, bỏ 6, chờ chủ 5, phần còn lại vào task đang mở
 - Lý do (tiêu chí chất lượng cuối): Chủ yêu cầu nâng tới trần; phản biện đã loại việc không đo được lợi ích hoặc phình mã; mỗi việc có Gate và PR nhỏ nên dừng được ở bất kỳ đợt nào
 - Đường lùi: Đổi các dòng còn mở của PLAN-weak-areas sang [~] kèm lý do
+
+### D-973 · 2026-12-25T07:41:22+00:00 · Dự án đích có luật PowerShell(...) mà chưa đặt biến: bộ cài có thêm CLAUDE_CODE_USE_POWERSHELL_TOOL=0 không, và executor-deep giữ cache bao lâu?
+
+- Phương án: (1) Thêm biến 0 rồi báo rõ là chưa biết bên nào thắng; cache 1 giờ chỉ ở executor-deep · (2) Không thêm biến khi đã có luật PowerShell; cache 1 giờ cho mọi subagent
+- Chọn: Thêm biến 0 rồi báo rõ là chưa biết bên nào thắng; cache 1 giờ chỉ ở executor-deep
+- Lý do (tiêu chí chất lượng cuối): Cách hiểu chặt hơn cho tool chưa có lớp chặn chắc trên Windows gốc; cache 1 giờ chỉ có lời ở vai hay nghỉ quá 5 phút, mức tiết kiệm mới là giả lập
+- Đường lùi: Đặt biến là 1 ở settings dự án; xoá khối experimental trong executor-deep.md rồi chạy install.py . --sync-codex

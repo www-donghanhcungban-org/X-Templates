@@ -143,24 +143,31 @@ def native_windows() -> bool:
 
 
 def powershell_signs(base: Path) -> list[str]:
-    """Chỗ trong settings dự án bật tool PowerShell: biến `SWITCH` khác 0, hoặc một luật `PowerShell(...)` (luật đó bật
-    lại tool dù luật `Bash(...)` đã tắt; tài liệu không nói nó có thua `SWITCH=0` hay không)."""
-    found = []
+    """Chỗ trong settings dự án bật tool PowerShell: biến `SWITCH` khác 0 (`settings.local.json` đè `settings.json`), hoặc
+    một luật `PowerShell` (luật có phạm vi bật lại tool dù luật `Bash(...)` đã tắt; tài liệu không nói nó có thua
+    `SWITCH=0` hay không). `deny` mọi lệnh PowerShell là siết, không phải bật."""
+    found: list[str] = []
+    switch = ""
     for name in ("settings.json", "settings.local.json"):
         data: Any = None
         with contextlib.suppress(OSError, ValueError, RecursionError):
             data = json.loads((base / ".claude" / name).read_text(encoding="utf-8"))
         data = data if isinstance(data, dict) else {}
         env, perms = data.get("env"), data.get("permissions")
-        value = str(env.get(SWITCH, "")).strip() if isinstance(env, dict) else ""
-        if value.lower() not in ("", "0", "false", "no", "off"):
-            found.append(f"{name}: env {SWITCH}={value}")
+        if isinstance(env, dict) and SWITCH in env:
+            value = str(env[SWITCH]).strip()
+            switch = "" if value.lower() in ("", "0", "false", "no", "off") else f"{name}: env {SWITCH}={value}"
         for kind in RULE_KINDS if isinstance(perms, dict) else ():
             rules = perms.get(kind)
             for rule in rules if isinstance(rules, list) else []:
-                if isinstance(rule, str) and rule.startswith("PowerShell("):
+                whole = rule in ("PowerShell", "PowerShell(*)")
+                if (
+                    isinstance(rule, str)
+                    and (whole or rule.startswith("PowerShell("))
+                    and not (whole and kind == "deny")
+                ):
                     found.append(f"{name}: {kind} {rule}")
-    return found
+    return [switch, *found] if switch else found
 
 
 def powershell_advice(signs: list[str]) -> str:
@@ -169,7 +176,8 @@ def powershell_advice(signs: list[str]) -> str:
         if native_windows()
         else "chỉ chạy tool này trong sandbox"
     )
-    return f"tool PowerShell đang được bật ({'; '.join(signs)}) — {fix} (AUD-SEC-1049)"
+    state = "đang được bật" if f": env {SWITCH}=" in signs[0] else "có thể đang được bật"
+    return f"tool PowerShell {state} ({'; '.join(signs)}) — {fix} (AUD-SEC-1049)"
 
 
 def doctor_powershell(runtime: ModuleType, base: Path) -> list[Any]:

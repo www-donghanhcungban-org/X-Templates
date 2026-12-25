@@ -6,6 +6,9 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- **Tool PowerShell tắt theo mặc định** (ADR-0194, T-5858). Dự án đích: cài lại thì settings nhận `CLAUDE_CODE_USE_POWERSHELL_TOOL=0` nếu chưa đặt; muốn dùng tool thì đặt `1`. `doctor` báo khi tool bị bật lại: lỗi trên Windows gốc, cảnh báo ở nơi khác.
+- Agent `executor-deep` giữ prompt cache 1 giờ (T-5856, cần Claude Code 2.1.248 trở lên); dự án đích nhận khi cài lại. Mức tiết kiệm mới là giả lập, chưa đo. Lùi: xoá khối `experimental` trong tệp agent.
+- Repo khung chỉ để tên 40 skill trong bảng skill, còn 7.339 ký tự (T-5857); dự án đích không nhận khoá này.
 - Repo khung: Playwright npm 1.66.1 cho bài kiểm giao diện, filelock 4.6.2 và platformdirs 4.16.0 cho `pip-audit`; bảng kê phụ thuộc khớp lại tệp ghim. Dự án đích không phải làm gì.
 - CI repo khung (D-971, chạm cấu hình CI): bộ test trên CPython 3.13 chia 10 nhóm thay vì 8, vì một nhóm chạy sát giới hạn 10 phút và bị huỷ khi máy GitHub chậm. Cùng tập test, cùng giới hạn. Dự án đích không phải làm gì.
 
