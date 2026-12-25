@@ -25,7 +25,7 @@ from typing import Any
 
 # Ca sai chỉ sửa mã của gói rồi chạy test của gói: kết quả không phụ thuộc `scripts/`. Installer và `xt.py` do ca `clean` kiểm.
 VITEST = ("pnpm", "exec", "vitest", "run", "--reporter=junit")
-MUTANT_INPUTS = ("framework/templates/packs/", "tests/pack_mutants.py", ".github/workflows/pack-web-api.yml")
+MUTANT_INPUTS = ("framework/templates/packs/web-api-ts/", "tests/pack_mutants.py", ".github/workflows/pack-web-api.yml")
 
 
 def cases(pack: Path, base: str = "") -> list[str]:
