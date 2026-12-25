@@ -244,10 +244,18 @@
     },
     {
       "id": "login-ip-limit-off",
-      "why": "đếm theo địa chỉ nhưng không chặn — một nguồn thử được vô số tài khoản",
+      "why": "lần đếm không chặn — gửi nhiều yêu cầu cùng lúc thì vượt trần của địa chỉ",
       "file": "src/server.ts",
-      "find": "if (!attempt.allowed) {",
-      "replace": "if (!attempt.allowed && loginIp.maxAttempts === 0) {",
+      "find": "if (!attempt.allowed) refuseSource(",
+      "replace": "if (!attempt.allowed && ctx.loginIp.maxAttempts === 0) refuseSource(",
+      "expect_fail": "nhiều lần thử cùng lúc từ một địa chỉ"
+    },
+    {
+      "id": "login-ip-uncounted",
+      "why": "mỗi yêu cầu một khoá đếm — một nguồn thử được vô số tài khoản",
+      "file": "src/server.ts",
+      "find": "  const source = await sourceRef(db, clientAddress(req, loginIp.trustProxy));\n",
+      "replace": "  const source = await sourceRef(db, `${clientAddress(req, loginIp.trustProxy)}-${Math.random()}`);\n",
       "expect_fail": "lần thứ 101 nhận 429"
     },
     {

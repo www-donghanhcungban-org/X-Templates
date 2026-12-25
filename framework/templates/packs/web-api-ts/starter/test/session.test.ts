@@ -520,6 +520,18 @@ describe("giới hạn đăng nhập theo địa chỉ", () => {
     }
   });
 
+  it("nhiều lần thử cùng lúc từ một địa chỉ: chỉ đúng số lần của trần được so mật khẩu", async () => {
+    const loginIp = { maxAttempts: 2, trustProxy: false };
+    const server = await serve(db, { loginConcurrency: 6, loginPolicy: POLICY, loginIp, audit: () => {} });
+    try {
+      const burst = Array.from({ length: 6 }, (_, i) => from(server.base, null, `burst${i}@example.test`));
+      const seen = (await Promise.all(burst)).map((r) => r.status).sort();
+      expect(seen).toEqual([401, 401, 429, 429, 429, 429]);
+    } finally {
+      await server.close();
+    }
+  });
+
   it("proxy ghi địa chỉ kèm cổng: đọc đúng địa chỉ, dạng hỏng thì lấy địa chỉ kết nối", () => {
     const read = (forwarded: string) =>
       clientAddress(
