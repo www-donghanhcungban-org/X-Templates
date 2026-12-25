@@ -1379,8 +1379,14 @@ def install_settings(
 def settings_transform(own: bool) -> Callable[[str], str]:
     """Biến đổi settings khung khi chép mới: giữ nguyên từng byte (`autoCompactWindow` luôn đi kèm đích, D-779 thay
     D-628), trừ `harness_permissions: own` thì bỏ quyền (`own_settings`). Đích đã có `settings.json` nhận khoá qua
-    đường gộp (`_merge_compact_window`, D-782); khoá đã có ở đích (chủ dự án đặt) không bị đụng."""
-    return own_settings if own else (lambda text: text)
+    đường gộp (`_merge_compact_window`, D-782); khoá đã có ở đích (chủ dự án đặt) không bị đụng.
+    `skillOverrides` của repo khung là lựa chọn riêng của nó, không đi theo (đích do `xt_skill_listing` thu gọn theo hồ sơ)."""
+    return (lambda text: own_settings(without_repo_listing(text))) if own else without_repo_listing
+
+
+def without_repo_listing(text: str) -> str:
+    data = json.loads(text)
+    return text if data.pop("skillOverrides", None) is None else settings_text(text, data)
 
 
 def own_settings(text: str) -> str:
@@ -1883,7 +1889,8 @@ def toml_multiline(s: str) -> str:
 FM_LINE_RE = re.compile(r"([A-Za-z_][\w-]*):(?: (.*))?")
 FM_SPECIAL_RE = re.compile(r"[\[\]{}&*!%@`#,]|[-?:](?:\s|$)")  # chỉ báo YAML ở đầu giá trị trơn (luồng, neo, thẻ…)
 FM_QUOTED_RE = {'"': re.compile(r'"([^"]*)"'), "'": re.compile(r"'([^']*)'")}
-FM_CACHE_TTL_RE = re.compile(r"  cacheTtl: (?:5m|1h)")  # khối lồng duy nhất: `experimental` của Claude Code, Codex bỏ qua
+# Khối lồng duy nhất được nhận: `experimental` của Claude Code, Codex bỏ qua.
+FM_CACHE_TTL_RE = re.compile(r"  cacheTtl: (?:5m|1h)")
 
 
 # Giá trị trơn mà bộ đọc YAML (1.2 core, cả dạng 1.1 của PyYAML) đọc thành null/bool/số/ngày, không phải chuỗi — ở
