@@ -164,6 +164,39 @@ it("đang tắt: báo Connection: close và bỏ qua SIGTERM lần hai", async (
   expect(await app.exited).toEqual([0, null]);
 });
 
+it("hai POST nối đuôi: yêu cầu trước xong không cắt yêu cầu sau còn đang gửi thân", async () => {
+  const app = await start("127.0.0.1");
+  const token = await loginAs(app.base, tenant);
+  const body = JSON.stringify({ body: "ghi chú nối đuôi" });
+  const post = await halfPost(app.port, token, body);
+  app.child.kill("SIGTERM");
+  await expect.poll(() => refused(app.port, "127.0.0.1")).toBe(true);
+  post.socket.write(
+    `${body}POST /v1/notes HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer ${token}\r\n` +
+      `Content-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\n\r\n`,
+  );
+  await expect.poll(post.received).toContain("HTTP/1.1 201");
+  await new Promise((done) => setTimeout(done, 300));
+  post.socket.write(body);
+  await post.closed;
+  expect(post.received().split("HTTP/1.1 201")).toHaveLength(3);
+  expect(await app.exited).toEqual([0, null]);
+});
+
+it("đang tắt: trang giao diện cũng báo Connection: close", async () => {
+  const app = await start("127.0.0.1");
+  const token = await loginAs(app.base, tenant);
+  const body = JSON.stringify({ body: "ghi chú trước trang giao diện" });
+  const post = await halfPost(app.port, token, body);
+  app.child.kill("SIGTERM");
+  await expect.poll(() => refused(app.port, "127.0.0.1")).toBe(true);
+  post.socket.write(`${body}GET / HTTP/1.1\r\nHost: x\r\n\r\n`);
+  await post.closed;
+  const page = post.received().split("HTTP/1.1 200")[1];
+  expect(page).toMatch(/\r\nConnection: close\r\n/i);
+  expect(await app.exited).toEqual([0, null]);
+});
+
 it("tắt êm đóng pool: mỗi kết nối database được chào tạm biệt trước khi đóng", async () => {
   // Proxy ghi lại byte cuối mỗi kết nối gửi tới PostgreSQL: đóng pool thì đó là thông điệp Terminate ('X', dài 4).
   const target = new URL(fresh.url);

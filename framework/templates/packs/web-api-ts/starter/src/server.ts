@@ -377,14 +377,18 @@ export function createApp(db: Db, opts: AppOptions = {}): Server {
       if (!server.listening) server.closeIdleConnections();
     });
     // Đang tắt: phản hồi cho yêu cầu mới nhất của kết nối báo `Connection: close` để client không gửi tiếp vào đó.
-    const reply = (status: number, body: unknown, headers?: Record<string, string>) => {
+    const closing = () => {
       if (!server.listening && conns.get(req.socket) === res) res.shouldKeepAlive = false;
+    };
+    const reply = (status: number, body: unknown, headers?: Record<string, string>) => {
+      closing();
       send(res, status, body, headers);
     };
     // Mọi bước, kể cả parse URL, nằm trong try: llhttp nhận request-target mà WHATWG URL không parse được
     // (`GET http://[::1 HTTP/1.1`) — lỗi lọt ra ngoài handler async là unhandled rejection, Node thoát.
     try {
       const path = parsePath(req.url);
+      closing();
       if (serveNotesUi(req.method, path, res, opts.liveAssets)) return;
       if (req.method === "GET" && path === "/healthz") {
         reply(200, { status: "ok", ...(opts.buildDigest ? { digest: opts.buildDigest } : {}) });
