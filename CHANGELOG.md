@@ -6,6 +6,14 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- **Gói `web-api-ts` giới hạn đăng nhập theo địa chỉ nguồn** (T-5861, D-974): `LOGIN_IP_MAX_ATTEMPTS`, mặc định 100 lần mỗi `LOGIN_LOCK_SECONDS`, IPv6 tính theo /64; quá trần trả 429 và nhật ký ghi `ip_locked`. Lần bị trả 503 không được đếm. Dự án đã chép gói và **chạy sau reverse proxy phải đặt `AUTH_TRUST_PROXY=1` cùng lần triển khai**, nếu không mọi khách chung một bộ đếm; biến này chỉ nhận trống, `0`, `1`. Tệp cần gộp: xem mục nâng cấp trong README của gói.
+- Gói `site-cms-ts` lên mức đã kiểm (T-5058, T-5059): có workflow `pack-site-cms.yml`, 15 ca sai cố ý và test cài gói thật vào repo trống lẫn repo đã có mã.
+- **Gói `web-app-ts` khoá đăng nhập theo tài khoản** (T-5860, theo mô hình ADR-0186): 10 lần thử trong 15 phút thì khoá 15 phút, tính chung đăng nhập và đổi mật khẩu; máy từng đăng nhập đúng được đếm riêng. Cookie production có tiền tố `__Host-` (khai thêm `BE-AUTH-004`), nên production đòi `BETTER_AUTH_URL` là HTTPS. `/api/auth/verify-password` bị tắt. Dự án mới có sẵn; dự án đã dựng bằng gói **không tự nhận**. Muốn có thì chép `src/server/sign-in-lock.ts`, phần đổi ở `src/server/auth.ts`, `src/components/auth-form.tsx` và migration `0003_sign_in_attempts.sql` (đổi số nếu trùng), áp migration trước khi chạy mã mới; người dùng đăng nhập lại một lần vì tên cookie đổi.
+- CI gói `web-app-ts`: mỗi ca sai cố ý chỉ chạy đúng test nó phải làm đỏ, nên 44 ca nhanh hơn chạy cả bộ test.
+- CI repo khung: trọng số chia nhóm test lấy từ thời gian thật trong log CI, và lớp test dài nhất (478 giây) tách làm hai. Trước đó nhóm nặng nhất gấp đôi nhóm nhẹ nhất và chạm trần 10 phút.
+- **Tool PowerShell tắt theo mặc định** (ADR-0194, T-5858). Dự án đích: cài lại thì settings nhận `CLAUDE_CODE_USE_POWERSHELL_TOOL=0` nếu chưa đặt; muốn dùng tool thì đặt `1`. `doctor` báo khi tool bị bật lại: lỗi trên Windows gốc, cảnh báo ở nơi khác.
+- Agent `executor-deep` giữ prompt cache 1 giờ (T-5856, cần Claude Code 2.1.248 trở lên); dự án đích nhận khi cài lại. Mức tiết kiệm mới là giả lập, chưa đo. Lùi: xoá khối `experimental` trong tệp agent.
+- Repo khung chỉ để tên 40 skill trong bảng skill, còn 7.339 ký tự (T-5857); dự án đích không nhận khoá này.
 - `deploy run` và các lệnh hỏi guard nhiều lần chạy nhanh hơn: kết quả biên dịch guard được nhớ trong RAM theo đúng byte nguồn, tệp vẫn được đọc lại mỗi lần (T-5855). Bốn lớp test nặng nhất còn khoảng một phần ba thời gian. Dự án đích không phải làm gì.
 - CI repo khung (T-5854, chạm cấu hình CI): ca đột biến của gói `web-api-ts` chỉ chạy ở PR đổi chính gói đó, bộ chạy ca hoặc workflow. Trước đây PR đổi gói khác cũng chạy đủ ca.
 - Repo khung: Playwright npm 1.66.1 cho bài kiểm giao diện, filelock 4.6.2 và platformdirs 4.16.0 cho `pip-audit`; bảng kê phụ thuộc khớp lại tệp ghim. Dự án đích không phải làm gì.

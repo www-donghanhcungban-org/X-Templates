@@ -85,6 +85,17 @@ class CatalogTest(unittest.TestCase):
                 sl.cases(Path(tmp))
 
 
+class FrameworkRepoTest(unittest.TestCase):
+    """Repo khung cũng thu gọn bảng của chính nó (T-5775): lõi và hai skill sửa mẫu giao diện giữ mô tả."""
+
+    def test_repo_listing_fits_the_budget(self):
+        chosen = json.loads((ROOT / ".claude/settings.json").read_text(encoding="utf-8"))["skillOverrides"]
+        described = sl.full_skills(ROOT, []) | {"ui-design", "ui-verify"}
+        self.assertEqual(chosen, {name: "name-only" for name in SKILLS if name not in described})
+        self.assertEqual(sl.measure(ROOT, sl.BUDGET).cut, 0)
+        self.assertLessEqual(sl.measure(ROOT, sl.BUDGET).chars, sl.BUDGET)
+
+
 class Installed(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -117,6 +128,16 @@ class InstallTest(Installed):
         self.assertEqual(self.overrides(), {name: "name-only" for name in SKILLS if name not in core})
         self.assertIn("hooks", self.settings())
         self.assertIn("skillOverrides", "\n".join(self.log))
+
+    def test_repo_listing_never_reaches_the_target(self):
+        for own, force in ((False, False), (False, True), (True, False)):
+            with self.subTest(own=own, force=force):
+                (self.target / ".claude/settings.json").unlink(missing_ok=True)
+                if own:
+                    (self.target / "xt.yaml").write_text("harness_permissions: own\n", encoding="utf-8")
+                with mock.patch.object(sl, "after_harness"):  # chỉ xét bản chép, chưa thu gọn theo hồ sơ
+                    self.install(force_harness=force)
+                self.assertNotIn("skillOverrides", self.settings())
 
     def test_profiles_from_the_blueprint_keep_their_skills(self):
         (self.target / "BLUEPRINT.md").write_text("---\nprofile: mobile-app\n---\n", encoding="utf-8")

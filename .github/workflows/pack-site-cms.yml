@@ -1,0 +1,77 @@
+name: pack-site-cms
+
+# ADR-0109 (T-5058): dựng repo SẠCH từ gói `site-cms-ts` bằng `install.py --new --pack`, chạy bộ test, dựng hai lần phải ra
+# cùng một `dist`, rồi bỏ lần lượt từng lớp bảo vệ trong `mutants.json` và đòi test đỏ đúng chỗ.
+# Không phải required check (chỉ chạy khi gói/installer đổi); không cần secret, CSDL hay dịch vụ ngoài.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - framework/templates/packs/site-cms-ts/**
+      - scripts/install.py
+      - scripts/xt*.py
+      - tests/pack_mutants.py
+      - .github/workflows/pack-site-cms.yml
+  push:
+    branches: [main]
+    paths:
+      - framework/templates/packs/site-cms-ts/**
+      - scripts/install.py
+      - scripts/xt*.py
+      - tests/pack_mutants.py
+      - .github/workflows/pack-site-cms.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  acceptance:
+    name: pack-site-cms-acceptance
+    if: ${{ github.event.pull_request.draft != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      APP: ${{ github.workspace }}/../app
+      ASTRO_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # job không push (AUD-CI-028)
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15.2"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.16.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Repo sạch từ gói
+        run: |
+          python3 scripts/install.py "$APP" --new --pack site-cms-ts --idea "Site giới thiệu công ty"
+          cd "$APP"
+          pnpm install --frozen-lockfile
+      - name: Đúng lệnh của gói
+        run: |
+          cd "$APP"
+          pnpm lint
+          pnpm typecheck
+          pnpm test
+      - name: Dựng hai lần ra cùng một kết quả, không để lại tệp lạ
+        run: |
+          cd "$APP"
+          for n in 1 2; do
+            pnpm build
+            find dist -type f -print0 | sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/dist-$n.sha256"
+          done
+          test -s "$RUNNER_TEMP/dist-1.sha256"
+          diff "$RUNNER_TEMP/dist-1.sha256" "$RUNNER_TEMP/dist-2.sha256"
+          test -z "$(git status --porcelain)"
+      - name: Bỏ từng lớp bảo vệ thì test phải đỏ đúng chỗ
+        run: python3 tests/pack_mutants.py sweep framework/templates/packs/site-cms-ts "$APP"

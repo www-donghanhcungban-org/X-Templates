@@ -291,6 +291,19 @@ class PackBrownfieldTest(PackBase):
         (self.target / "ops/keep.txt.xtemplates-new").rename(self.target / "ops/keep.txt")
         self.assertEqual(self.actions(self.pack_plan(self.v1)["managed"])["ops/keep.txt"], "kept")
 
+    def test_site_cms_pack_on_clean_and_existing_repo(self) -> None:
+        """T-5059: gói thật `site-cms-ts` — repo sạch: `--plan` chép starter; repo đã có mã: không chép, khoá chỉ gợi ý."""
+        site = ("--pack", "site-cms-ts")
+        fresh = self.plan(ROOT, *site)["pack"]
+        self.assertEqual(fresh["mode"], "fresh")
+        self.assertEqual(self.actions(fresh["starter"])["src/auth/proxy.ts"], "copied")
+        self.assertEqual(list(self.target.iterdir()), [])  # --plan không ghi
+        write_tree(self.target, {"package.json": "{}\n"})
+        plan = self.plan(ROOT, *site)["pack"]
+        self.assertEqual(plan["mode"], "brownfield")
+        self.assertEqual(set(self.actions(plan["starter"]).values()), {"skipped-brownfield"})
+        self.assertEqual((plan["managed"], list(plan["xt_yaml"])), ([], ["suggested"]))
+
     def test_package_json_symlink_counts_as_brownfield(self) -> None:
         (self.target / "package.json").symlink_to(self.tmp / "khong-co")
         self.assertEqual(self.pack_plan(self.v1)["mode"], "brownfield")

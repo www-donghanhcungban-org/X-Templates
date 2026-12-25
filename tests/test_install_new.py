@@ -20,7 +20,7 @@ import install
 import xt
 
 
-class InstallNewTest(unittest.TestCase):
+class NewProjectCase(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.target = self.tmp / "notes"
@@ -71,6 +71,8 @@ class InstallNewTest(unittest.TestCase):
         )
         self.assertEqual(doctor.returncode, 0, doctor.stdout + doctor.stderr)
 
+
+class InstallNewTest(NewProjectCase):
     def test_s201_missing_directory_bootstraps_real_git_offline(self) -> None:
         self.assert_created(*self.run_new())
         self.assertEqual(self.git("status", "--porcelain").stdout, "")
@@ -352,6 +354,8 @@ class InstallNewTest(unittest.TestCase):
         self.assertNotEqual(second.returncode, 0, second.stdout + second.stderr)
         self.assertEqual(self.git("rev-list", "--count", "HEAD").stdout.strip(), "1")
 
+
+class InstallNewIsolationTest(NewProjectCase):
     def test_existing_git_identity_is_preserved_and_global_hooks_are_untouched(self) -> None:
         hooks = self.tmp / "global-hooks"
         hooks.mkdir()

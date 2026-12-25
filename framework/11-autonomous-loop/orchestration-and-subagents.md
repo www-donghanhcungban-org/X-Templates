@@ -116,6 +116,8 @@ gọi agent đó: không chép lại vào prompt, không sửa thân agent giữ
 `Edit`, gần như không có đọc lặp cùng đoạn khi tệp chưa đổi (2026-12-11, transcript repo khung: 2 448 lần `Read` trong
 thư mục làm việc, đọc lại 39,6 % = phân trang 28,1 % + sau `Edit` 11,5 % + cùng đoạn sau lệnh Bash 1 lần + cùng đoạn không
 đổi 0) — chỉ dẫn ở `executor*.md` nhắm đúng hai chỗ đó.
+Thời hạn cache: chỉ `executor-deep` đặt `experimental.cacheTtl: 1h` vì vai này hay nghỉ quá 5 phút giữa hai lượt gọi;
+vai khác giữ 5 phút (giá ghi cache 1 giờ cao hơn). Gỡ khối đó để lùi; đo lại trong usage (`ephemeral_1h_input_tokens`).
 
 ### Phân tầng: đo và đề xuất (T-5504, CE-04)
 
