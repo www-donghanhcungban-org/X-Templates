@@ -275,6 +275,62 @@
       "expect_fail": "đổi mật khẩu thì mã thiết bị cũ hết tác dụng"
     },
     {
+      "id": "sign-in-lock-short",
+      "why": "khoá tính từ lần thử đầu nên có khi chỉ còn vài giây",
+      "file": "src/server/sign-in-lock.ts",
+      "find": " OR a.attempts + 1 = ${MAX_ATTEMPTS}",
+      "replace": "",
+      "expect_fail": "khoá tính đủ 15 phút từ lần thử thứ 10, không phải từ lần đầu"
+    },
+    {
+      "id": "sign-in-lock-stuck",
+      "why": "khoá đã hết hạn mà chưa được dọn vẫn chặn chủ tài khoản",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "WHEN a.expires_at <= now() THEN 1 ELSE",
+      "replace": "WHEN false THEN 1 ELSE",
+      "expect_fail": "khoá hết hạn thì vào được dù bảng còn nhiều dòng hết hạn chưa dọn"
+    },
+    {
+      "id": "device-forgotten",
+      "why": "đóng trình duyệt là mất tư cách máy quen",
+      "file": "src/server/sign-in-lock.ts",
+      "find": ", { maxAge: DEVICE_DAYS * 24 * 60 * 60 }",
+      "replace": "",
+      "expect_fail": "đóng trình duyệt vẫn là máy quen"
+    },
+    {
+      "id": "change-password-forgets-device",
+      "why": "đổi mật khẩu lúc bị người lạ khoá thì chính máy đó không vào lại được",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "!isAPIError(returned) ? session",
+      "replace": "!isAPIError(returned) ? newSession",
+      "expect_fail": "đổi mật khẩu thì máy vừa đổi vẫn là máy quen, dù có đăng xuất máy khác hay không"
+    },
+    {
+      "id": "change-password-uncounted",
+      "why": "người giữ phiên đoán mật khẩu không giới hạn",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "[\"/sign-in/email\", \"/change-password\"].includes(ctx.path)",
+      "replace": "[\"/sign-in/email\"].includes(ctx.path)",
+      "expect_fail": "người giữ phiên đoán mật khẩu ở chỗ đổi mật khẩu thì ăn chung bộ đếm với đăng nhập"
+    },
+    {
+      "id": "wrong-guess-earns-device",
+      "why": "đoán sai vẫn được phát mã máy quen để có thêm lượt đoán",
+      "file": "src/server/sign-in-lock.ts",
+      "find": " && !isAPIError(returned)",
+      "replace": "",
+      "expect_fail": "người giữ phiên đoán mật khẩu ở chỗ đổi mật khẩu thì ăn chung bộ đếm với đăng nhập"
+    },
+    {
+      "id": "verify-password-open",
+      "why": "người giữ phiên hỏi mật khẩu đúng hay sai mà không bị đếm",
+      "file": "src/server/auth.ts",
+      "find": "    disabledPaths: [\"/verify-password\"],\n",
+      "replace": "",
+      "expect_fail": "không có đường hỏi mật khẩu đúng hay sai ngoài đăng nhập và đổi mật khẩu"
+    },
+    {
       "id": "raw-email-stored",
       "why": "bảng đếm giữ email của người thử đăng nhập",
       "file": "src/server/sign-in-lock.ts",

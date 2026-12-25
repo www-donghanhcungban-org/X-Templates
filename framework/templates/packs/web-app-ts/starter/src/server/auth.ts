@@ -51,6 +51,8 @@ export function createAuth(db: Db) {
       ...(production ? { useSecureCookies: false, cookiePrefix: "__Host-app" } : {}),
     },
     hooks: signInLock(db),
+    // Gói không dùng đường này; để mở thì người giữ phiên hỏi mật khẩu đúng hay sai mà không qua bộ đếm theo tài khoản.
+    disabledPaths: ["/verify-password"],
     emailAndPassword: { enabled: true, minPasswordLength: 12, maxPasswordLength: 128 },
     session: { expiresIn: 60 * 60 * 24 * 7, updateAge: 60 * 60 * 24 },
     // Lưu ở cơ sở dữ liệu để đếm đúng khi chạy nhiều tiến trình. Đếm theo địa chỉ mạng: reverse proxy phải tự đặt `x-forwarded-for`.

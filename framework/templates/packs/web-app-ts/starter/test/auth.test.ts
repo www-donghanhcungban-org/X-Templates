@@ -104,6 +104,10 @@ describe("khoá đăng nhập theo tài khoản", () => {
     return statuses;
   }
   const deviceOf = (response: Response): string => /[^ ]*known_device=[^;]+/.exec(cookieOf(response))?.[0] ?? "không có";
+  const sessionOf = (response: Response): string => /[^ ]*session_token=[^;]+/.exec(cookieOf(response))?.[0] ?? "không có";
+  const NEXT = "mot-cau-dai-khac-han";
+  const change = (cookie: string, currentPassword = PASSWORD, more: object = {}) =>
+    call("change-password", { currentPassword, newPassword: NEXT, ...more }, { cookie });
   const rows = () => t.admin.selectFrom("sign_in_attempts").selectAll().execute();
   const TEN = Array(10).fill(401);
 
@@ -147,6 +151,22 @@ describe("khoá đăng nhập theo tài khoản", () => {
     expect((await signIn("oanh@example.com", PASSWORD)).status).toBe(200);
   });
 
+  it("khoá tính đủ 15 phút từ lần thử thứ 10, không phải từ lần đầu", async () => {
+    await fail("ngan-ha@example.com", 1);
+    await sql`UPDATE sign_in_attempts SET expires_at = now() + interval '1 minute'`.execute(t.admin);
+    expect(await fail("ngan-ha@example.com", 9)).toEqual(TEN.slice(1));
+    expect(Number((await signIn("ngan-ha@example.com")).headers.get("retry-after"))).toBeGreaterThan(840);
+  });
+
+  it("khoá hết hạn thì vào được dù bảng còn nhiều dòng hết hạn chưa dọn", async () => {
+    await signUp("phong@example.com");
+    await sql`INSERT INTO sign_in_attempts SELECT lpad(to_hex(i), 64, '0'), 3, now() - interval '1 hour'
+      FROM generate_series(1, 1000) i`.execute(t.admin);
+    expect(await fail("phong@example.com", 11)).toEqual([...TEN, 429]);
+    await sql`UPDATE sign_in_attempts SET expires_at = now() WHERE expires_at > now()`.execute(t.admin);
+    expect((await signIn("phong@example.com", PASSWORD)).status).toBe(200);
+  });
+
   it("đăng nhập đúng thì đếm lại từ đầu", async () => {
     await signUp("phuc@example.com");
     for (let round = 0; round < 2; round++) {
@@ -165,6 +185,11 @@ describe("khoá đăng nhập theo tài khoản", () => {
     expect(await fail("quy@example.com", 11, device)).toEqual([...TEN, 429]);
   });
 
+  it("đóng trình duyệt vẫn là máy quen", async () => {
+    const line = (await signUp("quynh@example.com")).headers.getSetCookie().find((text) => text.includes("known_device="));
+    expect(line).toMatch(/; Max-Age=34560000(;|$)/);
+  });
+
   it("mã thiết bị tự chế hoặc của tài khoản khác không cho thêm lượt đoán", async () => {
     const other = deviceOf(await signUp("son@example.com"));
     await signUp("tam@example.com");
@@ -175,10 +200,54 @@ describe("khoá đăng nhập theo tài khoản", () => {
 
   it("đổi mật khẩu thì mã thiết bị cũ hết tác dụng", async () => {
     const joined = await signUp("uyen@example.com");
-    const next = { currentPassword: PASSWORD, newPassword: "mot-cau-dai-khac-han" };
-    expect((await call("change-password", next, { cookie: cookieOf(joined) })).status).toBe(200);
+    expect((await change(cookieOf(joined))).status).toBe(200);
     await fail("uyen@example.com", 10);
     expect(await fail("uyen@example.com", 1, deviceOf(joined))).toEqual([429]);
+  });
+
+  it("đổi mật khẩu thì máy vừa đổi vẫn là máy quen, dù có đăng xuất máy khác hay không", async () => {
+    for (const revoke of [false, true]) {
+      const email = `uy-${revoke}@example.com`;
+      const joined = await signUp(email);
+      await fail(email, 11);
+      const changed = await change(cookieOf(joined), PASSWORD, { revokeOtherSessions: revoke });
+      expect([changed.status, deviceOf(changed)]).toEqual([200, expect.stringMatching(/known_device=[0-9a-f]{32}\./)]);
+      expect((await signIn(email, NEXT, deviceOf(joined))).status).toBe(429);
+      expect((await signIn(email, NEXT, deviceOf(changed))).status).toBe(200);
+      // Người lạ không được thêm lượt nào.
+      expect((await signIn(email, NEXT)).status).toBe(429);
+    }
+  });
+
+  it("đổi mật khẩu không đăng xuất máy khác, trừ khi gửi revokeOtherSessions", async () => {
+    const here = cookieOf(await signUp("van@example.com"));
+    const there = new Headers({ cookie: sessionOf(await signIn("van@example.com", PASSWORD)) });
+    expect((await change(here)).status).toBe(200);
+    expect((await auth.api.getSession({ headers: there }))?.user.email).toBe("van@example.com");
+    expect((await change(here, NEXT, { revokeOtherSessions: true })).status).toBe(200);
+    expect(await auth.api.getSession({ headers: there })).toBeNull();
+  });
+
+  it("người giữ phiên đoán mật khẩu ở chỗ đổi mật khẩu thì ăn chung bộ đếm với đăng nhập", async () => {
+    const session = sessionOf(await signUp("vinh@example.com"));
+    expect(await fail("vinh@example.com", 4)).toEqual(TEN.slice(6));
+    const answers = await Promise.all(Array.from({ length: 30 }, () => change(session, "sai-mat-khau-roi")));
+    expect(answers.map((answer) => answer.status).sort()).toEqual([...Array(6).fill(400), ...Array(24).fill(429)]);
+    // Đoán sai không được phát mã máy quen, vì mã cho thêm lượt đoán.
+    expect(answers.flatMap((answer) => answer.headers.getSetCookie()).join()).not.toContain("known_device");
+    const locked = await change(session);
+    expect([locked.status, Number(locked.headers.get("retry-after")) > 840]).toEqual([429, true]);
+    expect((await signIn("vinh@example.com", PASSWORD)).status).toBe(429);
+  });
+
+  it("đổi mật khẩu khi chưa đăng nhập bị từ chối và không đếm vào ai", async () => {
+    expect((await change("")).status).toBe(401);
+    expect(await rows()).toEqual([]);
+  });
+
+  it("không có đường hỏi mật khẩu đúng hay sai ngoài đăng nhập và đổi mật khẩu", async () => {
+    const cookie = cookieOf(await signUp("vuong@example.com"));
+    expect((await call("verify-password", { password: PASSWORD }, { cookie })).status).toBe(404);
   });
 
   it("bảng đếm không có email hay mã băm dò ngược được; dòng hết hạn được dọn", async () => {

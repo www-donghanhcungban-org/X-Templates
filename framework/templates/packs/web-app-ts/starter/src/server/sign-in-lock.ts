@@ -2,10 +2,11 @@
 // - Đếm trước khi so mật khẩu, bằng một câu lệnh: gửi song song không lách được.
 // - Email không có tài khoản bị đếm và khoá như email có thật.
 // - Thử tiếp lúc đang khoá không kéo dài khoá, nên khoá luôn tự hết.
+// - Đổi mật khẩu cũng hỏi mật khẩu cũ nên ăn chung bộ đếm: người giữ phiên của người khác không đoán được nhiều hơn.
 // - Thiết bị đã từng đăng nhập đúng được đếm riêng: người lạ làm khoá tài khoản thì chủ vẫn vào được từ máy quen.
 import "server-only";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { APIError, createAuthMiddleware } from "better-auth/api";
+import { APIError, createAuthMiddleware, getSessionFromCtx, isAPIError } from "better-auth/api";
 import { sql } from "kysely";
 import type { Db } from "./db.ts";
 
@@ -65,12 +66,20 @@ async function countAttempt(db: Db, ref: string): Promise<number> {
   return row.attempts <= MAX_ATTEMPTS ? 0 : Math.max(1, row.wait);
 }
 
+/** Email của người đang đổi mật khẩu. Không đọc được phiên thì từ chối, để không có lần thử nào không bị đếm. */
+async function signedInEmail(ctx: Parameters<typeof getSessionFromCtx>[0]): Promise<string> {
+  const found = await getSessionFromCtx(ctx, { disableCookieCache: true, disableRefresh: true });
+  if (!found) throw new APIError("UNAUTHORIZED", { code: "UNAUTHORIZED", message: "Unauthorized" });
+  return found.user.email;
+}
+
 export function signInLock(db: Db) {
   return {
     before: createAuthMiddleware(async (ctx) => {
-      const email: unknown = ctx.body?.email;
+      if (!["/sign-in/email", "/change-password"].includes(ctx.path)) return;
+      const email: unknown = ctx.path === "/change-password" ? await signedInEmail(ctx) : ctx.body?.email;
       // Thư viện tự từ chối email không phải chuỗi hoặc có ký tự NUL, trước khi so mật khẩu.
-      if (ctx.path !== "/sign-in/email" || typeof email !== "string" || email.includes("\0")) return;
+      if (typeof email !== "string" || email.includes("\0")) return;
       const { secret, createAuthCookie } = ctx.context;
       const account = await findAccount(db, secret, email);
       const wait = await countAttempt(db, counterOf(secret, account, ctx.getCookie(createAuthCookie("known_device").name)));
@@ -79,9 +88,13 @@ export function signInLock(db: Db) {
       throw new APIError("TOO_MANY_REQUESTS", answer, { "retry-after": String(wait) });
     }),
     after: createAuthMiddleware(async (ctx) => {
-      const { secret, createAuthCookie, newSession } = ctx.context;
-      if (!newSession || !["/sign-in/email", "/sign-up/email"].includes(ctx.path)) return;
-      const account = await findAccount(db, secret, newSession.user.email);
+      const { secret, createAuthCookie, newSession, session, returned } = ctx.context;
+      const signedIn = ["/sign-in/email", "/sign-up/email"].includes(ctx.path) ? newSession : null;
+      // Đổi mật khẩu làm mã cũ hết tác dụng, nên máy vừa đổi được phát mã mới.
+      const changed = ctx.path === "/change-password" && !isAPIError(returned) ? session : null;
+      const user = (signedIn ?? changed)?.user;
+      if (!user) return;
+      const account = await findAccount(db, secret, user.email);
       const cookie = createAuthCookie("known_device", { maxAge: DEVICE_DAYS * 24 * 60 * 60 });
       const device = ctx.getCookie(cookie.name);
       const counter = counterOf(secret, account, device);
