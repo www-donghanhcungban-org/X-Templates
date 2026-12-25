@@ -571,6 +571,9 @@ class MutantsTest(unittest.TestCase):
         for path, want in {
             "scripts/xt.py": ["clean"],
             "scripts/install.py": ["clean"],
+            "framework/templates/packs/README.md": ["clean"],
+            "framework/templates/packs/site-cms-ts/starter/package.json": ["clean"],
+            "framework/templates/packs/web-app-ts/starter/package.json": ["clean"],
             "framework/templates/packs/web-api-ts/starter/src/server.ts": every,
             "framework/templates/packs/web-api-ts/mutants.json": every,
             "tests/pack_mutants.py": every,
