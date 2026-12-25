@@ -2719,6 +2719,11 @@ class GuardCompileCacheTest(unittest.TestCase):
         other.write_bytes(self.path.read_bytes())
         for path in (self.path, other):
             self.assertEqual(xt._load_guard(path).who.__code__.co_filename, str(path))
+        second = self.root / "b" / ".claude" / "hooks" / "guard.py"
+        second.parent.mkdir(parents=True)
+        second.write_bytes(self.path.read_bytes())
+        for root, path in ((self.root, self.path), (self.root / "b", second)):
+            self.assertEqual(Path(ad.load_guard(str(root)).who.__code__.co_filename), path)
 
     def test_poisoned_pyc_never_runs(self) -> None:
         self.source("b")

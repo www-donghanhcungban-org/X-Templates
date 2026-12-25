@@ -17,8 +17,8 @@ Mỗi mục yếu đo ngày 2026-12-25 có việc cụ thể và phép đo. Ch�
 
 ### Đợt 1: nhanh và chắc
 
-- [ ] `T-5854` Ca đột biến `web-api-ts` chỉ chạy khi chính gói đó đổi (cỡ S; files: tests/pack_mutants.py, tests/test_packs.py) — Gate: `python3 -m unittest tests.test_packs`
-- [ ] `T-5855` Nhớ kết quả biên dịch guard trong cùng tiến trình (cỡ S; files: scripts/xt.py, scripts/xt_adapter.py) — Gate: `python3 -m unittest tests.test_adapters tests.test_pinned_bytecode`
+- [x] `T-5854` Ca đột biến `web-api-ts` chỉ chạy khi chính gói đó đổi (cỡ S; files: tests/pack_mutants.py, tests/test_packs.py) — Gate: `python3 -m unittest tests.test_packs`
+- [x] `T-5855` Nhớ kết quả biên dịch guard trong cùng tiến trình (cỡ S; files: scripts/xt.py, scripts/xt_adapter.py) — Gate: `python3 -m unittest tests.test_adapters tests.test_pinned_bytecode`
 - [ ] `T-5856` Cache 1 giờ riêng cho `executor-deep` (cỡ S; files: .claude/agents/executor-deep.md) — Gate: `python3 -m unittest tests.test_codex_harness`
 - [ ] `T-5857` Thu gọn bảng skill của repo khung về dưới 8.000 ký tự (cỡ S; files: .claude/settings.json) — Gate: `python3 -m unittest tests.test_skill_routing`
 - [ ] `T-5858` Tắt tool PowerShell mặc định, `doctor` báo khi bật lại (cỡ S; files: .claude/settings.json, scripts/xt_perm.py) — Gate: `python3 -m unittest tests.test_hook_matchers tests.test_doctor`
