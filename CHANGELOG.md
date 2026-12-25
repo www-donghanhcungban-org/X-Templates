@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- T-5891 và T-5894 thêm mô phỏng thu hồi quyền và thử biểu mẫu trên Chromium. Chưa nghiệm thu với người dùng trình đọc màn hình.
+
 - T-5888…5890 bổ sung ca đối chứng ghép blueprint, diễn tập đồng ý và xóa dữ liệu giả, mẫu truy vết từ nhu cầu đến bản chạy thử.
 
 - Khi thấy PR đã merge, `xt.py merge-watch` nhắc chạy `pr next` để ghi sổ lát, giữ URL đã ghim nếu có ([ADR-0197](docs/adr/0197-merge-watch-reminder.md)).
