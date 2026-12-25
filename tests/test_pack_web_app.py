@@ -16,11 +16,34 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "tests")]
 import pack_mutants
+import xt_contrast
 import xt_reuse
 
 PACK = ROOT / "framework/templates/packs/web-app-ts"
 STARTER = PACK / "starter"
 WORKFLOW = ROOT / ".github/workflows/pack-web-app.yml"
+LOOKS = ("am", "thoang", "van-hanh")
+DEFAULT_LOOK = "van-hanh"
+# Bo góc, cỡ chữ, bóng theo thang có sẵn của Tailwind; component phải gọi theo vai trò (`rounded-control`, `text-title`).
+LITERAL = re.compile(
+    r"\b(?:rounded(?:-[tblrse]{1,2})?-(?:xs|sm|md|lg|[2-4]?xl|full)|rounded(?:-\w+)?-\[|"
+    r"text-(?:xs|sm|base|lg|[2-9]?xl)\b|text-\[|shadow-(?:2xs|xs|sm|md|lg|2?xl)\b|"
+    r"rounded(?![\w-])|min-h-\d|size-(?:[89]|\d\d)\b)"
+)
+# Chỗ bắt buộc gọi theo vai trò: đổi về số viết thẳng (`py-3`, `p-6`) thì bộ diện mạo hết tác dụng ở đó.
+ROLE_USES = {
+    "components/ui/badge.tsx": ("rounded-badge", "text-small"),
+    "components/ui/button.tsx": ("min-h-control", "rounded-control"),
+    "components/ui/dialog.tsx": ("p-panel", "rounded-panel", "shadow-overlay", "size-control", "text-heading"),
+    "components/ui/field.tsx": ("min-h-control", "rounded-control"),
+    "components/ui/table.tsx": ("py-row",),
+    "app/(auth)/layout.tsx": ("p-panel", "rounded-panel"),
+    "app/(app)/[resource]/page.tsx": ("gap-section", "rounded-panel", "shadow-panel", "text-title"),
+}
+ROLES = (
+    "radius-control radius-panel radius-badge spacing-control spacing-row spacing-section spacing-panel "
+    "shadow-panel shadow-overlay text-title text-heading text-lead text-small text-body font-title font-sans"
+).split()
 
 # Vitest giả: ghi báo cáo có một test đỏ khi tệp `guard.txt` mất chữ `giữ`, mọi test xanh khi còn.
 STUB = """
@@ -65,6 +88,93 @@ class StarterTest(unittest.TestCase):
         names = re.findall(r'from "\./(\w+)\.ts"', index)
         migrations = {p.stem[5:] for p in (STARTER / "migrations").glob("*.sql")}
         self.assertLessEqual({name for name in names if name != "define"}, migrations)
+
+
+class LookTest(unittest.TestCase):
+    """Ba bộ diện mạo (T-5862): component đọc token theo vai trò, các bộ chỉ khác giá trị, đổi bộ sửa một dòng."""
+
+    def look(self, name: str) -> str:
+        return (STARTER / f"src/app/looks/{name}.css").read_text(encoding="utf-8")
+
+    def css(self, path: str) -> str:
+        return re.sub(r"/\*.*?\*/", "", (STARTER / "src/app" / path).read_text(encoding="utf-8"), flags=re.S)
+
+    def declared(self, name: str) -> tuple[list[str], list[str]]:
+        """Tên token khai ở khối sáng và khối tối của một bộ."""
+        light, dark = self.css(f"looks/{name}.css").split("@media", 1)
+        found = [sorted(re.findall(r"(?m)^\s*(--[\w-]+)\s*:", part)) for part in (light, dark)]
+        return found[0], found[1]
+
+    def test_globals_wires_every_token_to_a_role(self) -> None:
+        css = self.css("globals.css")
+        tokens = set(self.declared(DEFAULT_LOOK)[0])
+        looks = "".join(self.css(f"looks/{name}.css") for name in LOOKS)
+        self.assertEqual(set(re.findall(r"var\((--[\w-]+)\)", css)) - tokens, set(), "tên không bộ nào khai")
+        self.assertEqual(tokens - set(re.findall(r"var\((--[\w-]+)", css + looks)), set(), "token không ai đọc")
+        theme = re.search(r"@theme inline \{(.*?)\n\}", css, flags=re.S)
+        assert theme
+        self.assertEqual(set(ROLES) - set(re.findall(r"(?m)^\s*--([\w-]+?)\s*:", theme[1])), set())
+        coarse = re.search(r"@media \(pointer: coarse\) \{\s*:root \{([^}]*)\}", css)
+        assert coarse
+        for floor, value in (("--control-floor", "2.75rem"), ("--body-floor", "1rem")):
+            self.assertIn(f"{floor}: {value};", coarse[1])
+            self.assertIn(f"var({floor}, ", theme[1])
+
+    def test_brand_font_is_a_look_token(self) -> None:
+        self.assertIn("--font-sans: var(--body-font);", self.css("globals.css"))
+        for name in ("am", DEFAULT_LOOK):
+            self.assertIn("--title-font: var(--body-font);", self.css(f"looks/{name}.css"), name)
+
+    def test_empty_lift_keeps_composed_box_shadow(self) -> None:
+        """Tailwind ghép bóng và viền `ring-*` vào một `box-shadow`; `none` làm hỏng cả khai báo."""
+        for name in LOOKS:
+            self.assertNotRegex(self.css(f"looks/{name}.css"), r"--lift-[\w-]+:\s*none", name)
+
+    def test_components_name_roles_not_sizes(self) -> None:
+        for name, classes in ROLE_USES.items():
+            text = (STARTER / "src" / name).read_text(encoding="utf-8")
+            for cls in classes:
+                with self.subTest(f"{name} {cls}"):
+                    self.assertRegex(text, rf"(?<![\w-]){cls}(?![\w-])")
+        for path in (STARTER / "src").rglob("*.tsx"):
+            with self.subTest(path.name):
+                self.assertEqual(LITERAL.findall(path.read_text(encoding="utf-8")), [])
+
+    def test_one_import_line_picks_one_of_three_looks(self) -> None:
+        self.assertEqual(sorted(p.stem for p in (STARTER / "src/app/looks").glob("*")), sorted(LOOKS))
+        css = (STARTER / "src/app/globals.css").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r'(?m)^@import "\./looks/([\w-]+)\.css";', css), [DEFAULT_LOOK])
+
+    def test_looks_differ_only_in_token_values(self) -> None:
+        shapes = {}
+        for name in LOOKS:
+            css = re.sub(r"/\*.*?\*/", "", self.look(name), flags=re.S)
+            selectors = {found.strip() for found in re.findall(r"([^{};]+)\{", css)}
+            self.assertEqual(selectors, {":root", "@media (prefers-color-scheme: dark)"}, name)
+            declared = re.findall(r"(?m)^\s*([\w-]+)\s*:", css)
+            self.assertEqual({item for item in declared if not item.startswith("--")}, {"color-scheme"}, name)
+            shapes[name] = self.declared(name)
+        self.assertEqual(shapes["am"], shapes[DEFAULT_LOOK])
+        self.assertEqual(shapes["thoang"], shapes[DEFAULT_LOOK])
+
+    def test_every_look_passes_contrast_in_both_themes(self) -> None:
+        pairs = (STARTER / "src/app/contrast-pairs.txt").read_text(encoding="utf-8")
+        for name in LOOKS:
+            with self.subTest(name):
+                rows, missing = xt_contrast.contrast_check(self.look(name), pairs)
+                self.assertEqual([row for row in rows if row["status"] != "ok"], [])
+                self.assertEqual(missing, [])
+                self.assertEqual({row["theme"] for row in rows}, {"light", "dark"})
+                self.assertGreaterEqual(len(rows), 2 * len(xt_contrast.read_contrast_pairs(pairs)))
+
+    def test_ci_checks_contrast_of_every_look_and_renders_the_other_two(self) -> None:
+        text = WORKFLOW.read_text(encoding="utf-8")
+        self.assertIn("for look in src/app/looks/*.css; do", text)
+        self.assertIn('contrast "$look" --pairs src/app/contrast-pairs.txt', text)
+        others = " ".join(name for name in LOOKS if name != DEFAULT_LOOK)
+        self.assertIn(f"for look in {others}; do", text)
+        self.assertIn("verify-render.mjs", text)
+        self.assertIn("--themes light,dark --strict", text)
 
 
 class MutantTest(unittest.TestCase):

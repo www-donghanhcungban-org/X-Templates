@@ -28,7 +28,7 @@ Mỗi mục yếu đo ngày 2026-12-25 có việc cụ thể và phép đo. Ch�
 
 ### Đợt 2: gói mã đủ cho sản phẩm thật
 
-- [ ] `T-5862` `web-app-ts`: token theo vai trò, nhãn trạng thái, ba bộ diện mạo (cỡ M; files: framework/templates/packs/web-app-ts/) — Gate: `python3 -m unittest tests.test_pack_web_app`
+- [x] `T-5862` `web-app-ts`: token theo vai trò, nhãn trạng thái, ba bộ diện mạo (cỡ M; files: framework/templates/packs/web-app-ts/) — Gate: `python3 -m unittest tests.test_pack_web_app`
 - [ ] `T-5863` `web-app-ts`: xác minh email và quên mật khẩu chung một luồng (cỡ L; files: framework/templates/packs/web-app-ts/) — Gate: `python3 -m unittest tests.test_pack_web_app`
 - [ ] `T-5864` `web-app-ts`: màn thành viên, lời mời, đổi tổ chức (cỡ M; sau: T-5863; files: framework/templates/packs/web-app-ts/) — Gate: `python3 -m unittest tests.test_pack_web_app`
 - [ ] `T-5865` `web-app-ts`: trường quan hệ, khoá ngoại ghép giữ cô lập tổ chức (cỡ M; sau: T-5862; files: framework/templates/packs/web-app-ts/) — Gate: `python3 -m unittest tests.test_pack_web_app`

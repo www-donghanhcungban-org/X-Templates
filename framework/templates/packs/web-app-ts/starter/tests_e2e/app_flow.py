@@ -49,12 +49,35 @@ class Checker:
             self.page.screenshot(path=self.shots / f"{self.tag}-{name}.png")
 
 
-def fill_customer(page: Page, full_name: str, phone: str, debt: str) -> None:
+def fill_customer(page: Page, full_name: str, phone: str, debt: str, status: str = "Đang mua") -> None:
     dialog = page.get_by_role("dialog")
+    dialog.get_by_label("Trạng thái").select_option(label=status)
     dialog.get_by_label("Họ tên").fill(full_name)
     dialog.get_by_label("Điện thoại").fill(phone)
     dialog.get_by_label("Công nợ").fill(debt)
     dialog.get_by_role("button", name="Lưu").click()
+
+
+def status_badge(page: Page, full_name: str, status: str) -> str:
+    """Trạng thái phải hiện bằng chữ trên nền màu riêng; trả màu nền để so giữa hai trạng thái."""
+    badge = page.locator("tbody tr").filter(has_text=full_name).get_by_text(status, exact=True)
+    expect(badge).to_be_visible()
+    color = badge.evaluate("e => getComputedStyle(e).backgroundColor")
+    assert color != "rgba(0, 0, 0, 0)", f"nhãn “{status}” không có nền màu"
+    return color
+
+
+def row_follows_token(page: Page) -> None:
+    """Hàng ở dạng bảng cao theo `--row-pad`: thêm 4px đệm thì hàng phải cao thêm 8px, kể cả khi hàng có nút."""
+    row = page.locator("tbody tr").first
+    before = row.bounding_box()["height"]
+    page.evaluate(
+        "(s => s.setProperty('--row-pad', `calc(${getComputedStyle(document.documentElement).getPropertyValue('--row-pad')} + 4px)`))"
+        "(document.documentElement.style)"
+    )
+    grown = row.bounding_box()["height"] - before
+    page.evaluate("document.documentElement.style.removeProperty('--row-pad')")
+    assert grown >= 7, f"--row-pad thêm 4px mà hàng chỉ cao thêm {grown}px"
 
 
 def query(admin_url: str, sql: str) -> str:
@@ -116,14 +139,22 @@ def flow(page: Page, url: str, check_axe: str | None, shots: Path | None, tag: s
     check.screen("form-loi")
     fill_customer(page, "Trần Thị Ngọc Ánh", "0901 234 567", "1.250.000")
     expect(dialog).to_be_hidden()
-    for name, phone, debt in (("Phạm Quốc Bảo", "0912 000 111", "0"), ("Đỗ Hữu Phước", "028 3822 9999", "86.400.000")):
+    for customer in (
+        ("Phạm Quốc Bảo", "0912 000 111", "0", "Tạm ngưng"),
+        ("Đỗ Hữu Phước", "028 3822 9999", "86.400.000"),
+    ):
         page.get_by_role("button", name="Thêm khách hàng").click()
-        fill_customer(page, name, phone, debt)
+        fill_customer(page, *customer)
         expect(dialog).to_be_hidden()
     expect(page.get_by_text("86.400.000 ₫")).to_be_visible()
+    active = status_badge(page, "Trần Thị Ngọc Ánh", "Đang mua")
+    assert active != status_badge(page, "Phạm Quốc Bảo", "Tạm ngưng"), "hai trạng thái cùng một màu"
+    if page.viewport_size == DESKTOP:
+        row_follows_token(page)
     check.screen("danh-sach")
 
     page.get_by_role("button", name="Sửa Phạm Quốc Bảo").click()
+    expect(dialog.get_by_label("Trạng thái")).to_have_value("paused")
     dialog.get_by_label("Công nợ").fill("500.000")
     dialog.get_by_role("button", name="Lưu").click()
     expect(page.get_by_text("500.000 ₫")).to_be_visible()
