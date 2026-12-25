@@ -1,10 +1,10 @@
 // Đăng xuất phía máy chủ, giới hạn đăng nhập theo tài khoản và nhật ký đăng nhập. Mỗi server trong file là một "tiến
 // trình": nối bằng pool riêng tới cùng database.
 import { createHash } from "node:crypto";
-import { request } from "node:http";
+import { type IncomingMessage, request } from "node:http";
 import { sql } from "kysely";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { clientName } from "../src/audit.ts";
+import { clientAddress, clientName } from "../src/audit.ts";
 import { hashPassword } from "../src/auth.ts";
 import { createDb, type Db } from "../src/db.ts";
 import {
@@ -478,6 +478,73 @@ describe("giới hạn đăng nhập theo địa chỉ", () => {
     });
   });
 
+  it("lần bị trả 503 busy không tính vào trần của địa chỉ, lần bị chặn trả lại chỗ", async () => {
+    const t = await seedTenant(owner, "busy");
+    const loginIp = { maxAttempts: 2, trustProxy: false };
+    const server = await serve(db, { loginConcurrency: 1, loginPolicy: POLICY, loginIp, audit: () => {} });
+    const enter = () => from(server.base, null, t.email, t.password);
+    let release = () => {};
+    const held = new Promise<void>((ok) => {
+      release = ok;
+    });
+    try {
+      let entered = () => {};
+      const inside = new Promise<void>((ok) => {
+        entered = ok;
+      });
+      gate.hold = () => {
+        entered();
+        return held;
+      };
+      const first = enter();
+      await inside;
+      for (let i = 0; i < 3; i++) expect((await enter()).status).toBe(503);
+      expect(await attemptsOf(await sourceRef(db, "127.0.0.1"))).toEqual([1]);
+      release();
+      expect((await first).status).toBe(200);
+      const seen = [];
+      for (let i = 0; i < 3; i++) seen.push((await enter()).status);
+      expect(seen).toEqual([200, 429, 429]);
+    } finally {
+      release();
+      gate.hold = undefined;
+      await server.close();
+    }
+  });
+
+  it("proxy ghi địa chỉ kèm cổng: đọc đúng địa chỉ, dạng hỏng thì lấy địa chỉ kết nối", () => {
+    const read = (forwarded: string) =>
+      clientAddress(
+        {
+          headers: { "x-forwarded-for": forwarded },
+          socket: { remoteAddress: "10.0.0.1" },
+        } as unknown as IncomingMessage,
+        true,
+      );
+    for (const [sent, got] of [
+      ["1.2.3.4:5678", "1.2.3.4"],
+      ["9.9.9.9, 1.2.3.4:80", "1.2.3.4"],
+      ["[::1]:443", "::1"],
+      ["[2001:db8::7]", "2001:db8::7"],
+      ["2001:db8::1", "2001:db8::1"],
+    ] as const) {
+      expect([sent, read(sent)]).toEqual([sent, got]);
+    }
+    for (const bad of [
+      "1.2.3.4:",
+      "1.2.3.4:abc",
+      "1.2.3.4:123456",
+      "host.test:80",
+      "[::1]:",
+      "[::1",
+      "[]:80",
+      "[1.2.3.4]:80",
+      "[fe80::1%eth0]:443",
+    ]) {
+      expect([bad, read(bad)]).toEqual([bad, "10.0.0.1"]);
+    }
+  });
+
   it("IPv6 gom theo /64, IPv4 ánh xạ trong IPv6 tính như IPv4", () => {
     expect(ipBucket("203.0.113.9")).toBe("203.0.113.9");
     expect(ipBucket("::ffff:203.0.113.9")).toBe("203.0.113.9");
@@ -490,11 +557,16 @@ describe("giới hạn đăng nhập theo địa chỉ", () => {
     expect(ipBucket("")).toBe("");
   });
 
-  it("cấu hình: chỉ tin proxy khi AUTH_TRUST_PROXY=1, số lần có trần", () => {
+  it("cấu hình: chỉ tin proxy khi AUTH_TRUST_PROXY=1, giá trị lạ thì không khởi động, số lần có trần", () => {
     expect(ipPolicyFromEnv({})).toEqual({ maxAttempts: 100, trustProxy: false });
-    expect(ipPolicyFromEnv({ LOGIN_IP_MAX_ATTEMPTS: "", AUTH_TRUST_PROXY: "true" })).toEqual(
-      DEFAULT_IP_POLICY,
-    );
+    for (const off of ["", "0"]) {
+      expect(ipPolicyFromEnv({ LOGIN_IP_MAX_ATTEMPTS: "", AUTH_TRUST_PROXY: off })).toEqual(
+        DEFAULT_IP_POLICY,
+      );
+    }
+    for (const bad of ["true", "yes", "2", "01", " 1", "1 "]) {
+      expect(() => ipPolicyFromEnv({ AUTH_TRUST_PROXY: bad })).toThrow(/AUTH_TRUST_PROXY/);
+    }
     expect(ipPolicyFromEnv({ LOGIN_IP_MAX_ATTEMPTS: "500", AUTH_TRUST_PROXY: "1" })).toEqual({
       maxAttempts: 500,
       trustProxy: true,

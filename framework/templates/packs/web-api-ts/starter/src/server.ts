@@ -183,8 +183,8 @@ interface Ctx {
 
 type Handler = (ctx: Ctx, req: IncomingMessage, id: string) => Promise<[number, unknown]>;
 
-// Đếm theo địa chỉ trước mọi việc khác: nguồn đã bị chặn không đụng bộ đếm tài khoản, không chiếm chỗ và không chạy
-// scrypt.
+// Đếm theo địa chỉ sau khi đã giữ chỗ, trước mọi việc khác: lần bị trả 503 không tính vào trần, nên người thử lại theo
+// Retry-After không tự khoá địa chỉ của mình; nguồn đã bị chặn không đụng bộ đếm tài khoản và không chạy scrypt.
 async function limitSource({ db, loginPolicy, loginIp, audit }: Ctx, req: IncomingMessage): Promise<void> {
   const ref = await sourceRef(db, clientAddress(req, loginIp.trustProxy));
   const { lockSeconds } = loginPolicy;
@@ -205,12 +205,12 @@ const postLogin: Handler = async (ctx, req) => {
   const password = text(body, "password", 1000, false);
   // Mã thiết bị cũ hoặc hỏng không phải lỗi của người dùng: bỏ qua và đếm như người lạ.
   const device = typeof body.deviceToken === "string" ? body.deviceToken : "";
-  await limitSource(ctx, req);
   if (!loginSlots.tryAcquire()) {
     throw new HttpError(503, "busy", { "retry-after": RETRY_AFTER_S });
   }
   let result: Awaited<ReturnType<typeof login>>;
   try {
+    await limitSource(ctx, req);
     result = await login(db, email, password, loginPolicy, device);
   } finally {
     loginSlots.release();

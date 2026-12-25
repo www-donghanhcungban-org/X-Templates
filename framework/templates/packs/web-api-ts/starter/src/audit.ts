@@ -35,11 +35,16 @@ function requestId(req: IncomingMessage): string {
 
 // Địa chỉ khách: địa chỉ của kết nối TCP. X-Forwarded-For do người gửi đặt được nên chỉ dùng khi `trustProxy`, và chỉ
 // phần tử cuối (do proxy tin cậy ghi); phần tử cuối không phải địa chỉ IP thì dùng địa chỉ kết nối.
+// Một số proxy ghi kèm cổng: "1.2.3.4:5678", "[2001:db8::1]:443". IPv6 không ngoặc thì không tách được cổng.
+const HOST_PORT = /^(?:\[([^\]]*:[^\]]*)\](?::\d{1,5})?|([\d.]+):\d{1,5})$/;
+
 export function clientAddress(req: IncomingMessage, trustProxy: boolean): string {
   const forwarded = req.headers["x-forwarded-for"];
   if (trustProxy && typeof forwarded === "string") {
     const last = forwarded.slice(forwarded.lastIndexOf(",") + 1).trim();
-    if (isIP(last) && !last.includes("%")) return last;
+    const parts = HOST_PORT.exec(last);
+    const host = parts?.[1] ?? parts?.[2] ?? last;
+    if (isIP(host) && !host.includes("%")) return host;
   }
   return req.socket.remoteAddress ?? "";
 }

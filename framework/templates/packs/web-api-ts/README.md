@@ -190,7 +190,7 @@ hoặc khoá database cắt luôn tài khoản đang dùng) — mỗi ca phải 
 | `LOGIN_MAX_ATTEMPTS` | số lần thử của một tài khoản trước khi khoá (3…40) | 10 |
 | `LOGIN_LOCK_SECONDS` | thời gian đếm và thời gian khoá, tính bằng giây (260…3600) | 900 |
 | `LOGIN_IP_MAX_ATTEMPTS` | số lần gọi đăng nhập của một địa chỉ trong `LOGIN_LOCK_SECONDS` (10…10000) | 100 |
-| `AUTH_TRUST_PROXY` | `1`: lấy địa chỉ khách ở cuối `X-Forwarded-For` do proxy tin cậy ghi | tắt |
+| `AUTH_TRUST_PROXY` | `1`: lấy địa chỉ khách ở cuối `X-Forwarded-For` do proxy tin cậy ghi; `0` hoặc trống: tắt; giá trị khác: server không khởi động | tắt |
 
 `LOGIN_MAX_ATTEMPTS` và `LOGIN_LOCK_SECONDS` được kiểm cùng nhau: cặp nào cho quá 1000 lần đoán mỗi ngày thì server
 không khởi động.
@@ -199,12 +199,12 @@ không khởi động.
 
 Mọi lần gọi `POST /v1/login` có email và mật khẩu hợp lệ về kiểu đều được đếm theo địa chỉ nguồn (IPv6 gom theo
 /64), kể cả lần đăng nhập đúng. Quá trần → 429 `too_many_attempts` + `retry-after`, không đụng bộ đếm tài khoản và
-không chạy scrypt; máy đã từng đăng nhập cũng bị chặn. Bộ đếm dùng bảng `login_attempts` với khoá HMAC, không lưu địa chỉ.
+không chạy scrypt; máy đã từng đăng nhập cũng bị chặn. Lần bị trả 503 `busy` không được đếm. Bộ đếm dùng bảng `login_attempts` với khoá HMAC, không lưu địa chỉ.
 
 **Chạy sau reverse proxy thì phải đặt `AUTH_TRUST_PROXY=1`.** Không đặt thì mọi khách chung địa chỉ của proxy, tức
 chung một bộ đếm: 100 lần gọi của bất kỳ ai chặn đăng nhập của tất cả trong 15 phút. Proxy phải ghi địa chỉ khách vào
 **cuối** `X-Forwarded-For`, và server không được nhận kết nối trực tiếp từ ngoài. Không đặt khi không có proxy: khách
-tự đặt được header. Nhiều proxy nối tiếp thì địa chỉ cuối là của proxy phía trước, chưa được hỗ trợ.
+tự đặt được header. Địa chỉ kèm cổng (`1.2.3.4:5678`, `[2001:db8::1]:443`) được đọc đúng. Nhiều proxy nối tiếp thì địa chỉ cuối là của proxy phía trước, chưa được hỗ trợ.
 
 Triển khai chạy ba lệnh theo thứ tự: `node src/migrate.ts up`, `node src/roles.ts`, rồi mở server chỉ với `DATABASE_URL`. Lệnh giữa
 tạo tài khoản ghi trong `DATABASE_URL`, hoặc đặt lại mật khẩu theo URL khi tài khoản đã có, rồi khoá quyền nối vào database. Mật
@@ -337,8 +337,9 @@ Từ bản 3.49.0. Danh sách ở bước 1 và 2 là mọi tệp starter đã �
 6. Triển khai mã mới. Server từ chối khởi động nếu `DATABASE_URL` còn là tài khoản sở hữu bảng. Hai migration chỉ thêm bảng và
    quyền, nên bản cũ chạy tiếp được trong lúc chuyển; phiên đang đăng nhập không bị ngắt.
 
-Dự án nâng lên bản có giới hạn theo địa chỉ mà đang chạy sau proxy: đặt `AUTH_TRUST_PROXY=1` cùng lần triển khai (xem
-[Giới hạn theo địa chỉ](#giới-hạn-theo-địa-chỉ)).
+Dự án nâng lên bản có giới hạn theo địa chỉ: gộp `src/audit.ts`, `src/login-limit.ts`, `src/server.ts`,
+`src/notes-ui/app.js`, `contract/openapi.json` (câu 429 nay nêu cả hai nguyên nhân) và `test/session.test.ts`. Đang chạy
+sau proxy thì đặt `AUTH_TRUST_PROXY=1` cùng lần triển khai (xem [Giới hạn theo địa chỉ](#giới-hạn-theo-địa-chỉ)).
 
 Phần managed (`ops/dev/compose.yaml`, `ops/dev/seed.mjs`, `scripts/dev-preview.mjs`) nâng theo khung và vẫn chạy với starter cũ: chưa
 có `src/roles.ts` của gói thì bản dev dùng tài khoản `postgres` như trước, kể cả khi dự án có tệp cùng tên cho việc khác. Trường hợp

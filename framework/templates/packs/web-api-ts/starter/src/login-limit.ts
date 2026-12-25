@@ -56,9 +56,14 @@ export interface IpPolicy {
 export const DEFAULT_IP_POLICY: IpPolicy = { maxAttempts: 100, trustProxy: false };
 
 export function ipPolicyFromEnv(env: NodeJS.ProcessEnv = process.env): IpPolicy {
+  // Gõ nhầm ("true") mà coi là tắt thì sau proxy mọi khách chung một bộ đếm, không có dấu hiệu gì: không khởi động.
+  const trust = env.AUTH_TRUST_PROXY ?? "";
+  if (!["", "0", "1"].includes(trust)) {
+    throw new Error("AUTH_TRUST_PROXY phải để trống, 0 hoặc 1");
+  }
   return {
     maxAttempts: bounded(env, "LOGIN_IP_MAX_ATTEMPTS", DEFAULT_IP_POLICY.maxAttempts, 10, 10_000),
-    trustProxy: env.AUTH_TRUST_PROXY === "1",
+    trustProxy: trust === "1",
   };
 }
 
