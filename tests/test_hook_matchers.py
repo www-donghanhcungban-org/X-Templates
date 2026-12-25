@@ -28,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import install
 import xt
 import xt_denials
+import xt_hook_cover
 import xt_progress
 import xt_toil
 from cpu_budget import assert_not_quadratic
@@ -1212,6 +1213,60 @@ class DoctorCoverageTest(unittest.TestCase):
                 want = ["PowerShell", *missing] if matchers == ["Shell"] else missing
                 text = "\n".join(self.pretool(*matchers))
                 self.assertEqual([w for w in ("PowerShell", "mcp__") if w in text], want)
+
+    def powershell(self, windows: bool, local: object = None) -> list[tuple[str, str]]:
+        (self.base / ".claude" / "settings.json").write_text(json.dumps(self.settings), encoding="utf-8")
+        if local is not None:
+            (self.base / ".claude" / "settings.local.json").write_text(json.dumps(local), encoding="utf-8")
+        with unittest.mock.patch.object(xt_hook_cover, "native_windows", lambda: windows):
+            got = xt.doctor_findings(self.base, ROOT, deep=False)
+        return [(f.level, f.msg) for f in got if "AUD-SEC-1049" in f.msg]
+
+    def test_framework_settings_turn_the_powershell_tool_off(self) -> None:
+        self.assertEqual(self.settings["env"][xt_hook_cover.SWITCH], "0")
+        self.assertEqual(self.powershell(True), [])
+
+    def test_powershell_tool_turned_on_is_reported(self) -> None:
+        rule = {"permissions": {"deny": ["PowerShell(git push *)"]}}
+        for windows, level in ((True, "error"), (False, "warn")):
+            for local, sign in (
+                ({"env": {xt_hook_cover.SWITCH: "1"}}, "settings.local.json: env"),
+                (rule, "PowerShell("),
+            ):
+                with self.subTest(windows=windows, sign=sign):
+                    ((got, msg),) = self.powershell(windows, local)
+                    self.assertEqual(got, level)
+                    self.assertIn(sign, msg)
+                    self.assertIn("WSL2" if windows else "sandbox", msg)
+
+    def test_powershell_rules_that_allow_everything_are_reported_as_maybe_on(self) -> None:
+        for rule in ("PowerShell", "PowerShell(*)"):
+            for kind in ("allow", "ask"):
+                with self.subTest(rule=rule, kind=kind):
+                    ((_, msg),) = self.powershell(False, {"permissions": {kind: [rule]}})
+                    self.assertIn(f"có thể đang được bật (settings.local.json: {kind} {rule})", msg)
+            self.assertEqual(self.powershell(True, {"permissions": {"deny": [rule]}}), [])
+
+    def test_local_powershell_switch_overrides_the_shared_one(self) -> None:
+        key = xt_hook_cover.SWITCH
+        self.settings["env"][key] = "1"
+        self.assertEqual(self.powershell(True, {"env": {key: "0"}}), [])
+        self.assertEqual(self.powershell(True, {"env": {key: ""}}), [])
+        ((_, msg),) = self.powershell(True, {"env": {"A": "b"}})
+        self.assertIn(f"đang được bật (settings.json: env {key}=1)", msg)
+
+    def test_powershell_report_ignores_odd_settings(self) -> None:
+        odd = (
+            [],
+            {"env": [], "permissions": []},
+            {"env": {xt_hook_cover.SWITCH: ""}, "permissions": {"allow": "PowerShell(x)", "deny": [3, "PowerShell"]}},
+            {"env": {xt_hook_cover.SWITCH: "false"}},
+        )
+        for local in odd:
+            with self.subTest(local=local):
+                self.assertEqual(self.powershell(True, local), [])
+        (self.base / ".claude" / "settings.local.json").write_bytes(b"{h\xff")
+        self.assertEqual(self.powershell(True), [])
 
     def test_hook_that_is_not_guard_does_not_count(self) -> None:
         self.assertIn("PowerShell", "\n".join(self.pretool("*", command="bash nhat-ky.sh")))

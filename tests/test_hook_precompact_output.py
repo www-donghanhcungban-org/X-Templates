@@ -276,7 +276,9 @@ class CompactSettingsTest(unittest.TestCase):
         self.install(target)
         s = self.settings_of(target)
         self.assertEqual(s["autoCompactWindow"], 500000)
-        self.assertEqual(s["env"], {"CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "1"})
+        self.assertEqual(
+            s["env"], {"CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "1", "CLAUDE_CODE_USE_POWERSHELL_TOOL": "0"}
+        )
         self.assertIn("hooks", s)
         hook = target / ".claude" / "hooks" / "pre-compact.sh"
         self.assertEqual(hook.read_bytes(), HOOK.read_bytes())
