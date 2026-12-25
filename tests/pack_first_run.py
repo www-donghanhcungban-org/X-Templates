@@ -9,6 +9,7 @@ Docker, cổng bận.
 
 from __future__ import annotations
 
+import html
 import os
 import re
 import shlex
@@ -17,10 +18,13 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
+from uuid import uuid4
 
 PACKS = ("web-api-ts", "web-app-ts", "site-cms-ts")
 SERVERS = ("pnpm dev", "pnpm prototype")  # lệnh không tự thoát: chạy nền, kiểm trang rồi dừng cả nhóm tiến trình
@@ -58,8 +62,8 @@ def expected_page(pack: str, app: Path) -> list[bytes]:
 
 
 def environment(extra: dict[str, str] | None = None) -> dict[str, str]:
-    """Môi trường của người mới: không thừa kế biến cơ sở dữ liệu hay PORT."""
-    inherited = ("DATABASE_URL", "MIGRATION_DATABASE_URL", "PORT")
+    """Môi trường của người mới: không thừa kế biến cơ sở dữ liệu, máy chủ thư hay PORT."""
+    inherited = ("DATABASE_URL", "MIGRATION_DATABASE_URL", "PORT", "SMTP_URL", "MAIL_FROM", "BETTER_AUTH_URL")
     env = {key: value for key, value in os.environ.items() if key not in inherited}
     return {**env, "ASTRO_TELEMETRY_DISABLED": "1", **(extra or {})}
 
@@ -102,6 +106,34 @@ def check_page(url: str, needles: list[bytes], alive: Callable[[], bool], second
         print(f"✓ {url} đúng nội dung", flush=True)
         return
     raise AssertionError(f"{url} không trả lời")
+
+
+def sign_up_by_mail(app: Path, url: str) -> None:
+    """Người mới của `web-app-ts` xin liên kết như trình duyệt tắt JavaScript, rồi mở liên kết trong thư ở `.data/mail/`."""
+    page = urllib.parse.urljoin(url, "dang-ky")
+    form = re.search(r"<form.*?</form>", fetch(page).decode(), re.S)
+    if form is None:
+        raise AssertionError(f"{page} không có form")
+    inputs = [dict(re.findall(r'(\w+)="([^"]*)"', tag)) for tag in re.findall(r"<input[^>]*>", form.group())]
+    hidden = {item["name"]: html.unescape(item.get("value", "")) for item in inputs if item.get("type") == "hidden"}
+    boundary = uuid4().hex
+    parts = [
+        f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'
+        for name, value in {**hidden, "email": "nguoi-moi@example.com"}.items()
+    ]
+    headers = {"content-type": f"multipart/form-data; boundary={boundary}", "origin": url.rstrip("/")}
+    request = urllib.request.Request(page, "".join([*parts, f"--{boundary}--\r\n"]).encode(), headers)
+    with urllib.request.urlopen(request, timeout=30) as response:
+        if ".data/mail/" not in response.read().decode():
+            raise AssertionError("màn đăng ký không chỉ chỗ xem thư")
+    for _ in range(WAIT_SECONDS):
+        for mail in (app / ".data/mail").glob("*.txt"):
+            link = re.search(r"http://\S+/dat-mat-khau\S+", mail.read_text(encoding="utf-8"))
+            if link:
+                check_page(link.group(), [b'name="password"', "Họ tên".encode()], lambda: True)
+                return
+        time.sleep(1)
+    raise AssertionError("không có thư nào ở .data/mail/")
 
 
 def serve(app: Path, command: str, url: str, needles: list[bytes], during: Callable[[], None]) -> None:
@@ -147,6 +179,8 @@ def run_step(app: Path, step: Step, needles: list[bytes]) -> None:
         if command in SERVERS:
             busy = command == "pnpm dev" and container_name(app) is not None
             during = (lambda: expect_failure(app, command, "đang bận")) if busy else (lambda: None)
+            if (app / "src/server/inbox.ts").is_file():
+                during = partial(sign_up_by_mail, app, step.url)
             serve(app, command, step.url, needles, during)
             return
         if command == "pnpm db:dev":

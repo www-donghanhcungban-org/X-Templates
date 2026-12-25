@@ -2,7 +2,7 @@ name: pack-web-app
 
 # ADR-0192 (T-5850): dựng repo SẠCH từ gói `web-app-ts` bằng `install.py --new --pack`, chạy bộ test trên PostgreSQL nhúng và
 # PostgreSQL thật, bỏ lần lượt từng lớp bảo vệ trong `mutants.json` và đòi test đỏ đúng chỗ, rồi mở bản production bằng tài
-# khoản theo README và đi hết luồng người dùng trên Chromium kèm axe.
+# khoản theo README và đi hết luồng người dùng trên Chromium kèm axe; thư gửi qua SMTP tới một máy chủ thư giả.
 # Không phải required check (chỉ chạy khi gói/installer đổi); không cần secret.
 on:
   pull_request:
@@ -15,6 +15,7 @@ on:
       - scripts/dev-task.sh
       - requirements-e2e.txt
       - tests/pack_mutants.py
+      - tests/smtp_sink.py
       - tests_e2e/vendor/axe/**
       - tests_e2e/verify-render-deps/**
       - framework/templates/ui-gates/*.mjs
@@ -28,6 +29,7 @@ on:
       - scripts/dev-task.sh
       - requirements-e2e.txt
       - tests/pack_mutants.py
+      - tests/smtp_sink.py
       - tests_e2e/vendor/axe/**
       - tests_e2e/verify-render-deps/**
       - framework/templates/ui-gates/*.mjs
@@ -108,7 +110,7 @@ jobs:
           pnpm migrate | grep -F "Không có migration mới"
           psql "$ADMIN_URL" -v ON_ERROR_STOP=1 \
             -c "CREATE ROLE web LOGIN" -c "GRANT app_auth TO web" -c "GRANT app_rw TO web WITH INHERIT FALSE, SET TRUE"
-      - name: Từ chối chạy bằng tài khoản quản trị
+      - name: Từ chối chạy bằng tài khoản quản trị hoặc khi chưa gửi được thư
         run: |
           cd "$APP"
           export BETTER_AUTH_URL=http://127.0.0.1:3000 HOSTNAME=127.0.0.1 PORT=3000
@@ -116,6 +118,8 @@ jobs:
           export BETTER_AUTH_SECRET
           if DATABASE_URL=postgres://postgres@localhost:5432/app timeout 60 pnpm start > "$RUNNER_TEMP/refused.log" 2>&1; then exit 1; fi
           grep -F startup_refused "$RUNNER_TEMP/refused.log"
+          if DATABASE_URL=postgres://web@localhost:5432/app timeout 60 pnpm start > "$RUNNER_TEMP/refused.log" 2>&1; then exit 1; fi
+          grep -F "Thiếu SMTP_URL" "$RUNNER_TEMP/refused.log"
       - name: Luồng người dùng trên bản production
         run: |
           python -m pip install --quiet --require-hashes -r requirements-e2e.txt
@@ -124,11 +128,14 @@ jobs:
           export BETTER_AUTH_URL=http://127.0.0.1:3000 HOSTNAME=127.0.0.1 PORT=3000
           BETTER_AUTH_SECRET="$(openssl rand -hex 32)"
           export BETTER_AUTH_SECRET
+          export SMTP_URL=smtp://127.0.0.1:2525 MAIL_FROM="Quản lý <gui@example.com>"
+          python "$GITHUB_WORKSPACE/tests/smtp_sink.py" 2525 "$RUNNER_TEMP/mail" &
+          sink=$!
           DATABASE_URL=postgres://web@localhost:5432/app node .next/standalone/server.js &
           server=$!
-          trap 'kill "$server"' EXIT
+          trap 'kill "$server" "$sink"' EXIT
           for _ in $(seq 60); do curl -fsS http://127.0.0.1:3000/readyz && break; sleep 1; done
-          python tests_e2e/app_flow.py --url http://127.0.0.1:3000 \
+          python tests_e2e/app_flow.py --url http://127.0.0.1:3000 --mail "$RUNNER_TEMP/mail" \
             --admin-url postgres://postgres@localhost:5432/app \
             --axe "$GITHUB_WORKSPACE/tests_e2e/vendor/axe/axe.min.js" --shots "$RUNNER_TEMP/shots"
       # Luồng đầy đủ chỉ chạy cho bộ mặc định; hai bộ kia chỉ dựng lại và đo trang công khai, để không nhân ba thời gian.
@@ -141,6 +148,8 @@ jobs:
           export BETTER_AUTH_URL=http://127.0.0.1:3000 HOSTNAME=127.0.0.1 PORT=3000
           BETTER_AUTH_SECRET="$(openssl rand -hex 32)"
           export BETTER_AUTH_SECRET
+          # Production đòi cấu hình thư mới khởi động; bước này không gửi thư nào.
+          export SMTP_URL=smtp://127.0.0.1:2525 MAIL_FROM="Quản lý <gui@example.com>"
           for look in am thoang; do
             sed -i "s|^@import \"./looks/.*\.css\";|@import \"./looks/$look.css\";|" src/app/globals.css
             grep -F "./looks/$look.css" src/app/globals.css

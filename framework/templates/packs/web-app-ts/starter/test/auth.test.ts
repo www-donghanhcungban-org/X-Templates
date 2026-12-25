@@ -2,8 +2,16 @@ import { createHash } from "node:crypto";
 import { sql } from "kysely";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { type Auth, createAuth } from "../src/server/auth.ts";
+import { sendLink } from "../src/server/inbox.ts";
+import type { Mail } from "../src/server/mail.ts";
 import { createOrganization, findMember } from "../src/server/members.ts";
-import { count, logged, newActor, openDb, refuseInsert, type TestDb } from "./helpers.ts";
+import { count, newActor, openDb, type TestDb, tokenIn } from "./helpers.ts";
+
+const outbox = vi.hoisted(() => [] as Mail[]);
+vi.mock("../src/server/mail.ts", async (original) => ({
+  ...(await original<object>()),
+  sendMail: async (mail: Mail) => void outbox.push(mail),
+}));
 
 const ORIGIN = "http://localhost:3000";
 const PASSWORD = "mot-cau-dai-de-nho";
@@ -37,7 +45,12 @@ const cookieOf = (response: Response): string =>
     .getSetCookie()
     .map((line) => line.split(";")[0])
     .join("; ");
-const signUp = (email: string, password = PASSWORD) => call("sign-up/email", { email, password, name: "An" });
+/** Xin liên kết, đặt mật khẩu rồi đăng nhập ở cùng trình duyệt. Trả câu trả lời của bước đầu tiên không thành công. */
+async function signUp(email: string, password = PASSWORD, on = auth, send = call): Promise<Response> {
+  await sendLink(on, t.admin, email);
+  const chosen = await send("reset-password", { token: tokenIn(outbox.at(-1)), newPassword: password, name: "An" });
+  return chosen.ok ? send("sign-in/email", { email, password }, { cookie: cookieOf(chosen) }) : chosen;
+}
 
 describe("đăng nhập", () => {
   it("tạo tài khoản, đăng nhập, đăng xuất thì phiên cũ hết hiệu lực", async () => {
@@ -68,24 +81,6 @@ describe("đăng nhập", () => {
     const from = { "x-forwarded-for": "203.0.113.9" };
     for (let n = 0; n < 5; n++) await call("sign-in/email", { email: "dung@example.com", password: "sai-mat-khau-roi" }, from);
     expect((await call("sign-in/email", { email: "dung@example.com", password: PASSWORD }, from)).status).toBe(429);
-  });
-
-  it("tạo quá nhiều tài khoản từ một địa chỉ thì bị chặn", async () => {
-    const from = { "x-forwarded-for": "203.0.113.10" };
-    const attempt = () => call("sign-up/email", { email: "lien-tuc@example.com", password: "ngan", name: "An" }, from);
-    for (let n = 0; n < 10; n++) expect((await attempt()).status).toBe(400);
-    expect((await attempt()).status).toBe(429);
-  });
-
-  it("cơ sở dữ liệu từ chối đăng ký thì nhật ký có mã lỗi, không có email", async () => {
-    const restore = await refuseInsert(t.runner, "user", "email");
-    try {
-      const log = await logged(async () => expect((await signUp("trung@example.com")).ok).toBe(false));
-      expect(log).toContain("P0001");
-      expect(log).not.toContain("trung@example.com");
-    } finally {
-      await restore();
-    }
   });
 
   it("yêu cầu có cookie từ trang khác bị từ chối", async () => {
@@ -222,6 +217,9 @@ describe("khoá đăng nhập theo tài khoản", () => {
   it("đổi mật khẩu không đăng xuất máy khác, trừ khi gửi revokeOtherSessions", async () => {
     const here = cookieOf(await signUp("van@example.com"));
     const there = new Headers({ cookie: sessionOf(await signIn("van@example.com", PASSWORD)) });
+    // Phiên quá một ngày được thư viện làm mới ngay trong yêu cầu này; đó không phải là đăng xuất máy khác.
+    const aged = new Date(Date.now() + (7 * 24 - 25) * 60 * 60 * 1000);
+    await t.admin.updateTable("session").set({ expiresAt: aged }).execute();
     expect((await change(here)).status).toBe(200);
     expect((await auth.api.getSession({ headers: there }))?.user.email).toBe("van@example.com");
     expect((await change(here, NEXT, { revokeOtherSessions: true })).status).toBe(200);
@@ -274,12 +272,14 @@ describe("production", () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("BETTER_AUTH_URL", url);
     vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
+    vi.stubEnv("SMTP_URL", "smtps://thu.example.com");
+    vi.stubEnv("MAIL_FROM", "gui@example.com");
     return createAuth(t.admin);
   }
 
   it("mọi cookie có __Host-, Secure, HttpOnly; phiên đọc được, đăng xuất thì hết hiệu lực", async () => {
     const live = production("https://app.example.com");
-    const send = (action: string, body: object, cookie = "") =>
+    const send = (action: string, body: object, { cookie = "" }: Record<string, string> = {}) =>
       live.handler(
         new Request(`https://app.example.com/api/auth/${action}`, {
           method: "POST",
@@ -292,7 +292,7 @@ describe("production", () => {
           body: JSON.stringify(body),
         }),
       );
-    const joined = await send("sign-up/email", { email: "zung@example.com", password: PASSWORD, name: "An" });
+    const joined = await signUp("zung@example.com", PASSWORD, live, send);
     const signedIn = await send("sign-in/email", { email: "zung@example.com", password: PASSWORD, rememberMe: false });
     const lines = signedIn.headers.getSetCookie();
     expect(lines.map((line) => line.split("=")[0]).sort()).toEqual(
@@ -306,7 +306,7 @@ describe("production", () => {
     const read = () => live.api.getSession({ headers: new Headers({ cookie }) });
     expect((await read())?.user.email).toBe("zung@example.com");
     expect(cookie).not.toContain(/session_token=([^.;]+)/.exec(cookieOf(joined))?.[1]);
-    expect((await send("sign-out", {}, cookie)).status).toBe(200);
+    expect((await send("sign-out", {}, { cookie })).status).toBe(200);
     expect(await read()).toBeNull();
   });
 

@@ -1,6 +1,6 @@
 # ADR-0192: Gói `web-app-ts` — khai báo tài nguyên một lần trên Next.js và PostgreSQL
 
-- **Trạng thái:** Đã chấp nhận ngày 2026-12-25 theo D-968 của phiên chính (T-5849, T-5850).
+- **Trạng thái:** Đã chấp nhận ngày 2026-12-25 theo D-968 của phiên chính (T-5849, T-5850). Mục 5 được thay bởi [ADR-0195](0195-web-app-inbox-first.md).
 - **Liên quan:** [ADR-0068](0068-software-factory-direction.md) (gói sản phẩm), [ADR-0168](0168-design-first-product-factory.md) (prototype),
   [ADR-0186](0186-web-api-session-and-db-roles.md) (tài khoản cơ sở dữ liệu), [ADR-0191](0191-reuse-ratchet.md) (`reuse-check`).
 
