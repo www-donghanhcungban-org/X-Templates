@@ -3563,3 +3563,10 @@
 - Chọn: Chia compat-py313 từ 8 lên 10 shard, giữ giới hạn 10 phút
 - Lý do (tiêu chí chất lượng cuối): Sáu run xanh trước đó cho shard 4 mất 380-596 giây trên trần 600, nên runner chậm là đỏ; giữ trần để không che test treo thật; cùng tập test; tiền lệ D-906 ở job test
 - Đường lùi: Đưa matrix, name và test-shard của job compat-py313 về 8 ở ci.yml
+
+### D-972 · 2026-12-25T05:37:26+00:00 · Nâng các mục yếu theo thứ tự nào, bỏ việc nào?
+
+- Phương án: (1) Làm trọn 48 đề xuất · (2) Làm 32 việc đã qua phản biện theo năm đợt, bỏ 6, chờ chủ 5, phần còn lại vào task đang mở · (3) Chỉ làm đợt nhanh rồi dừng đo
+- Chọn: Làm 32 việc đã qua phản biện theo năm đợt, bỏ 6, chờ chủ 5, phần còn lại vào task đang mở
+- Lý do (tiêu chí chất lượng cuối): Chủ yêu cầu nâng tới trần; phản biện đã loại việc không đo được lợi ích hoặc phình mã; mỗi việc có Gate và PR nhỏ nên dừng được ở bất kỳ đợt nào
+- Đường lùi: Đổi các dòng còn mở của PLAN-weak-areas sang [~] kèm lý do
