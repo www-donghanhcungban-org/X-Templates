@@ -103,7 +103,7 @@ license ngoài allowlist: `tests/test_blueprint_evidence.py` đỏ.
 | charset-normalizer | 3.5.3 | MIT |
 | cyclonedx-python-lib | 11.14.0 | Apache-2.0 |
 | defusedxml | 0.7.1 | PSFL |
-| filelock | 4.5.3 | MIT |
+| filelock | 4.6.2 | MIT |
 | idna | 3.22 | BSD-3-Clause |
 | license-expression | 30.4.4 | Apache-2.0 |
 | markdown-it-py | 4.3.0 | MIT |
@@ -115,7 +115,7 @@ license ngoài allowlist: `tests/test_blueprint_evidence.py` đỏ.
 | pip-api | 0.0.35 | Apache-2.0 |
 | pip-audit | 2.10.1 | Apache-2.0 |
 | pip-requirements-parser | 32.0.1 | MIT |
-| platformdirs | 4.14.10 | MIT |
+| platformdirs | 4.16.0 | MIT |
 | py-serializable | 2.2.0 | Apache-2.0 |
 | pygments | 2.21.0 | BSD-2-Clause |
 | pyparsing | 3.3.3 | MIT |
@@ -127,9 +127,9 @@ license ngoài allowlist: `tests/test_blueprint_evidence.py` đỏ.
 | urllib3 | 2.8.0 | MIT |
 | zizmor | 1.33.1 | MIT |
 
-Ba bảng Python đồng bộ với tệp ghim ngày 2026-12-21. License của cyclonedx-python-lib 11.14.0, ruff 0.17.7,
-filelock 4.5.3, idna 3.22, pip 26.3.1, platformdirs 4.14.10 và playwright 1.66.0 đã đối chiếu PyPI JSON ngày 2026-12-21
-(đều đăng ≤ 2026-12-13, qua cooldown 7 ngày `BASE-DEP-019`). License của các bản nâng khác vẫn lấy theo bản
+Ba bảng Python đồng bộ với tệp ghim ngày 2026-12-21; riêng filelock 4.6.2 và platformdirs 4.16.0 đối chiếu ngày 2026-12-25.
+License của cyclonedx-python-lib 11.14.0, ruff 0.17.7, idna 3.22, pip 26.3.1 và playwright 1.66.0 đã đối chiếu PyPI JSON
+ngày 2026-12-21. Mọi bản nêu trên đã qua cooldown 7 ngày `BASE-DEP-019` lúc nhận. License của các bản nâng khác vẫn lấy theo bản
 trước (chưa xác minh lại).
 
 ## `requirements-e2e.txt` và mã vendored của E2E
@@ -146,16 +146,17 @@ trước (chưa xác minh lại).
 
 Job `verify-render` của `pack-web-api.yml` cài bộ test từ [package-lock.json](../../tests_e2e/verify-render-deps/package-lock.json).
 Các gói này chạy khi kiểm giao diện và không được phân phối trong bản phát hành khung. Ngày 2026-11-28, metadata phiên bản,
-license và `dist.integrity` SHA-512 ở bốn nguồn dưới đây khớp lockfile. Ngày 2026-12-21, `playwright` và `playwright-core`
-1.66.0 (đăng 2026-12-10, đã qua cooldown 7 ngày `BASE-DEP-019`, không deprecated) khớp lockfile ở cả ba trường đó
-(`playwright-core` 1.66.0 là phụ thuộc của `playwright` 1.66.0). Bản 1.66.1 (đăng 2026-12-17) chưa đủ 7 ngày nên chưa nhận.
+license và `dist.integrity` SHA-512 ở bốn nguồn dưới đây khớp lockfile. Ngày 2026-12-25, `playwright` và `playwright-core`
+1.66.1 (đăng 2026-12-17, đã qua cooldown 7 ngày `BASE-DEP-019`, không deprecated) khớp lockfile ở cả ba trường đó
+(`playwright-core` 1.66.1 là phụ thuộc của `playwright` 1.66.1). Bản pip 1.66.1 đăng 2026-12-18 15:22 UTC, chưa đủ 7 ngày
+nên `requirements-e2e.txt` còn ở 1.66.0.
 
 | Gói | Bản | License | Quan hệ | Nguồn registry |
 |---|---|---|---|---|
 | `@axe-core/playwright` | 4.14.1 | MPL-2.0 | Trực tiếp | <https://registry.npmjs.org/@axe-core%2fplaywright/4.14.1> |
 | `axe-core` | 4.14.1 | MPL-2.0 | Bắc cầu qua `@axe-core/playwright` | <https://registry.npmjs.org/axe-core/4.14.1> |
-| `playwright` | 1.66.0 | Apache-2.0 | Trực tiếp | <https://registry.npmjs.org/playwright/1.66.0> |
-| `playwright-core` | 1.66.0 | Apache-2.0 | Ghim trực tiếp, cũng do `playwright` yêu cầu | <https://registry.npmjs.org/playwright-core/1.66.0> |
+| `playwright` | 1.66.1 | Apache-2.0 | Trực tiếp | <https://registry.npmjs.org/playwright/1.66.1> |
+| `playwright-core` | 1.66.1 | Apache-2.0 | Ghim trực tiếp, cũng do `playwright` yêu cầu | <https://registry.npmjs.org/playwright-core/1.66.1> |
 
 ## Binary CI: bun (test plugin OpenCode), Gitleaks CLI (quét bí mật)
 

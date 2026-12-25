@@ -62,3 +62,35 @@
 | T-5223 | [PLAN-upgrade-2026-11-27.md](PLAN-upgrade-2026-11-27.md) | bỏ | - | không | D-915: không dựng hook Agent |
 | T-5851 | [PLAN-less-code-2026-12-25.md](PLAN-less-code-2026-12-25.md) | làm | 2027-02-15 | không | chờ bản phát hành có `reuse-check` |
 | T-5853 | [PLAN-less-code-2026-12-25.md](PLAN-less-code-2026-12-25.md) | làm | 2027-03-15 | không | chờ bản phát hành có `--layout artifact` |
+| T-5854 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-01-05 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
+| T-5855 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-01-05 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
+| T-5856 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-01-05 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
+| T-5857 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-01-05 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
+| T-5858 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-01-15 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
+| T-5859 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-01-15 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
+| T-5860 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-01-10 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
+| T-5861 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-01-10 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
+| T-5862 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-01-20 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
+| T-5863 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-01-25 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
+| T-5864 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | hoãn | 2027-02-01 | T-5863 | chờ T-5863 |
+| T-5865 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | hoãn | 2027-02-05 | T-5862 | chờ T-5862 |
+| T-5866 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | hoãn | 2027-02-15 | T-5864 | chờ T-5864 |
+| T-5867 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-02-10 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
+| T-5868 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | hoãn | 2027-02-15 | T-5860 | chờ T-5860 |
+| T-5869 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-02-01 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
+| T-5870 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-02-10 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
+| T-5871 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-02-01 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
+| T-5872 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-02-20 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
+| T-5873 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-01-30 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
+| T-5874 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-01-30 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
+| T-5875 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | hoãn | 2027-02-28 | chủ | chủ xác nhận quy mô, rủi ro và loại dự án |
+| T-5876 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-01-30 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
+| T-5877 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | hoãn | 2027-02-05 | T-5876 | chờ T-5876 |
+| T-5878 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-02-20 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
+| T-5879 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-02-20 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
+| T-5880 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-02-10 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
+| T-5881 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | hoãn | 2027-02-15 | T-5863 | chờ T-5863 |
+| T-5882 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-02-20 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
+| T-5883 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-02-25 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
+| T-5884 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-02-10 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
+| T-5885 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-02-28 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
