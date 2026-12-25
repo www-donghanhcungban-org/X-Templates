@@ -518,6 +518,9 @@ def finish_watch(runtime: ModuleType, decision: dict[str, Any], selector: str, o
     if merged and observe_context:
         observe_merge(runtime, decision)
     if merged:
+        # Nhắc riêng để người gọi ghi sự kiện merged. Watch không tự gọi thêm API (AUD-HAR-627).
+        target = selector if PR_URL.fullmatch(selector) else str(decision["pr"])
+        print(f"Ghi sổ lát sau merge bằng `xt.py pr next --pr {target}`.", flush=True)
         _cleanup_merged(runtime)
     if decision["verdict"] != "closed":
         runtime._watch_pr_next(selector)

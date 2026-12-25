@@ -1865,6 +1865,17 @@ class MergeWatchTest(unittest.TestCase):
         rc, out = self.watch([self.d("wait"), self.d("closed", "PR đã MERGED")])
         self.assertEqual((rc, self.sleeps), (0, [30]))
         self.assertNotIn("→", out)
+        self.assertEqual(out.count("xt.py pr next --pr 7"), 1)
+        self.assertEqual(self.pr_next_calls, [])
+
+    def test_merge_reminder_keeps_the_pinned_repository(self):
+        url = "https://github.com/owner/repo/pull/7"
+        rc, decision, err = self.d("closed", "PR đã MERGED")
+        _, out = self.watch([(rc, {**decision, "live_selector": url}, err)])
+        self.assertIn(f"xt.py pr next --pr {url}", out)
+        self.assertEqual(self.pr_next_calls, [])
+        _, out = self.watch([self.d("closed", "PR đã CLOSED")])
+        self.assertNotIn("pr next", out)
 
     def test_action_verdicts_exit_one(self):
         for verdict, reason in (("fix", "CI đỏ: e2e"), ("human", "ngoại lệ cứng"), ("closed", "PR đã CLOSED")):
