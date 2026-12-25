@@ -11,6 +11,8 @@ updated: 2026-12-23
 
 ## Công thức
 
+T-5888 dùng 22 ca trong `tests/fixtures/process/selection/cases.json` để đối chiếu ID và mức thực tế khi ghép. Các ca mô tả hành vi cần kiểm ở sản phẩm. Phép ghép và phép bỏ ID trong test chỉ chứng minh lựa chọn yêu cầu, chưa chạy hành vi sản phẩm. Các hồ sơ và ngành khác được đối chiếu thêm bằng 378 tổ hợp hồ sơ, ngành và quy mô.
+
 ```text
 BLUEPRINT = Baseline (mọi phần mềm)
           + Module theo hồ sơ loại phần mềm   (profile.modules)
