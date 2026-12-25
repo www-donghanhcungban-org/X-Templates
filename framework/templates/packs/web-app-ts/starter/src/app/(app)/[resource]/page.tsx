@@ -75,7 +75,12 @@ export default async function ResourcePage({ params, searchParams }: Props) {
         {list.records.length > 0 ? (
           <DataTable
             caption={resource.label}
-            columns={shown.map(([key, field]) => ({ key, label: field.label, numeric: field.kind === "money" }))}
+            columns={shown.map(([key, field]) => ({
+              key,
+              label: field.label,
+              numeric: field.kind === "money",
+              long: field.kind === "note",
+            }))}
             rows={list.records.map((record) => ({
               id: record.id,
               cells: Object.fromEntries(shown.map(([key, field]) => [key, show(field, record.values[key])])),

@@ -78,6 +78,17 @@ export async function logged(run: () => Promise<unknown>): Promise<string> {
   return lines.map((line) => (line instanceof Error ? JSON.stringify({ ...line, text: line.message }) : String(line))).join("\n");
 }
 
+/**
+ * Mọi lần thêm vào `table` đều lỗi, câu thông báo mang giá trị của `column`. Không dựa vào `detail`: PostgreSQL giấu giá trị ở đó
+ * khi bảng có RLS. Trả hàm gỡ.
+ */
+export async function refuseInsert(runner: SqlRunner, table: string, column: string): Promise<() => Promise<void>> {
+  await runner.exec(`CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS
+    $f$ BEGIN RAISE EXCEPTION 'từ chối %', NEW."${column}"; END $f$;
+    CREATE TRIGGER refuse BEFORE INSERT ON "${table}" FOR EACH ROW EXECUTE FUNCTION refuse()`);
+  return () => runner.exec(`DROP TRIGGER refuse ON "${table}"; DROP FUNCTION refuse()`);
+}
+
 let counter = 0;
 
 /** Một người dùng làm chủ một tổ chức mới; `role` khác thì hạ vai trò sau khi tạo. */

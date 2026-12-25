@@ -184,7 +184,7 @@
       "file": "src/server/auth.ts",
       "find": "JSON.stringify({ event: \"auth\", level, message, code: errorCode(details) })",
       "replace": "level, message, ...details",
-      "expect_fail": "hai người đăng ký cùng email một lúc: nhật ký không có email"
+      "expect_fail": "cơ sở dữ liệu từ chối đăng ký thì nhật ký có mã lỗi, không có email"
     },
     {
       "id": "action-log-detail",

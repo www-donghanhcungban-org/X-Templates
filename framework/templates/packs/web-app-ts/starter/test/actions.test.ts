@@ -4,7 +4,7 @@ import type { ShownOrgId } from "../src/components/shown-org.tsx";
 import { customers } from "../src/resources/customers.ts";
 import type { Db } from "../src/server/db.ts";
 import { type Actor, listRecords } from "../src/server/records.ts";
-import { logged, newActor, openDb, type TestDb } from "./helpers.ts";
+import { logged, newActor, openDb, refuseInsert, type TestDb } from "./helpers.ts";
 
 // Phiên và kết nối do Next giữ; thay bằng cơ sở dữ liệu của test và người dùng đang xét.
 const now = vi.hoisted(() => ({ db: undefined as unknown, member: undefined as unknown }));
@@ -60,10 +60,7 @@ it("tên tài nguyên tự chế bị từ chối", async () => {
 });
 
 it("cơ sở dữ liệu báo lỗi thì nhật ký có mã lỗi, không có giá trị vừa nhập", async () => {
-  // PostgreSQL giấu giá trị trong `detail` khi bảng có RLS, nên lỗi ở đây mang giá trị ngay trong câu thông báo.
-  await t.runner.exec(`CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS
-    $f$ BEGIN RAISE EXCEPTION 'số % bị từ chối', NEW.phone; END $f$;
-    CREATE TRIGGER refuse BEFORE INSERT ON customers FOR EACH ROW EXECUTE FUNCTION refuse()`);
+  const restore = await refuseInsert(t.runner, "customers", "phone");
   try {
     const log = await logged(async () => {
       expect((await saveAction("customers", shown(actor), null, START, form())).status).toBe("failed");
@@ -71,6 +68,6 @@ it("cơ sở dữ liệu báo lỗi thì nhật ký có mã lỗi, không có gi
     expect(log).toContain("P0001");
     expect(log).not.toContain("0901234567");
   } finally {
-    await t.runner.exec("DROP TRIGGER refuse ON customers; DROP FUNCTION refuse()");
+    await restore();
   }
 });

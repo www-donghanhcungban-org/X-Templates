@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type Auth, createAuth } from "../src/server/auth.ts";
 import { createOrganization, findMember } from "../src/server/members.ts";
-import { count, logged, newActor, openDb, type TestDb } from "./helpers.ts";
+import { count, logged, newActor, openDb, refuseInsert, type TestDb } from "./helpers.ts";
 
 const ORIGIN = "http://localhost:3000";
 const PASSWORD = "mot-cau-dai-de-nho";
@@ -70,11 +70,15 @@ describe("đăng nhập", () => {
     expect((await attempt()).status).toBe(429);
   });
 
-  it("hai người đăng ký cùng email một lúc: nhật ký không có email", async () => {
-    const log = await logged(() => Promise.all([signUp("trung@example.com"), signUp("trung@example.com")]));
-    expect(await count(t.admin, "user")).toBeGreaterThan(0);
-    expect(log).toContain("23505");
-    expect(log).not.toContain("trung@example.com");
+  it("cơ sở dữ liệu từ chối đăng ký thì nhật ký có mã lỗi, không có email", async () => {
+    const restore = await refuseInsert(t.runner, "user", "email");
+    try {
+      const log = await logged(async () => expect((await signUp("trung@example.com")).ok).toBe(false));
+      expect(log).toContain("P0001");
+      expect(log).not.toContain("trung@example.com");
+    } finally {
+      await restore();
+    }
   });
 
   it("yêu cầu có cookie từ trang khác bị từ chối", async () => {

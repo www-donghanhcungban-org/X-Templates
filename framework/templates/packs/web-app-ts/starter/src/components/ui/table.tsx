@@ -5,6 +5,8 @@ export interface Column {
   label: string;
   /** Số căn phải để so hàng dễ. */
   numeric?: boolean;
+  /** Chữ dài: được ngắt giữa chữ để đường dẫn không đẩy bảng ra ngoài khung. Cột ngắn thì không, kẻo số tiền bị bẻ đôi. */
+  long?: boolean;
 }
 export interface TableRow {
   id: string;
@@ -45,7 +47,9 @@ export function DataTable({ caption, columns, rows }: { caption: string; columns
                     {column.label}
                   </span>
                 ) : null}
-                <span className={`min-w-0 wrap-anywhere ${index > 0 ? "text-right sm:text-inherit" : ""}`}>
+                <span
+                  className={`min-w-0 ${column.long ? "wrap-anywhere" : "break-words"} ${index > 0 ? "text-right sm:text-inherit" : ""}`}
+                >
                   {row.cells[column.key]}
                 </span>
               </td>
