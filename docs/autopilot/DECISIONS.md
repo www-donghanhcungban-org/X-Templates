@@ -3619,3 +3619,10 @@
 - Chọn: Đặt sẵn header_up X-Forwarded-For bằng client_ip, có CDN chỉ thêm khối servers ở đầu tệp
 - Lý do (tiêu chí chất lượng cuối): Không có CDN thì client_ip chính là địa chỉ kết nối nên hành vi không đổi; có CDN thì bớt một bước dễ quên. Thiếu trusted_proxies_strict thì khách tự khai được địa chỉ, nên có ca kiểm riêng
 - Đường lùi: git revert PR của T-5868
+
+### D-980 · 2026-12-25T17:52:42+00:00 · Duyệt PLAN tinh gọn khung và dự án đích ngày 26/12/2026 theo tiêu chí nào?
+
+- Phương án: (1) Giữ mọi cổng, thử giao ngắn bằng context sẵn có và đo từng dự án trước khi mở rộng · (2) Mở thêm quy mô XS và giảm kiểm tra cho toàn bộ dự án
+- Chọn: Giữ mọi cổng, thử giao ngắn bằng context sẵn có và đo từng dự án trước khi mở rộng
+- Lý do (tiêu chí chất lượng cuối): Hai mẫu giao việc thiếu ID. Ưu tiên đúng nghiệp vụ, an toàn, coverage, hiệu năng, trải nghiệm và bảo trì trước chi phí. Giữ D-780 và D-781, kiểm số thực trên từng repo.
+- Đường lùi: Lùi riêng thay đổi không đạt, dùng lại ngữ cảnh đầy đủ và giữ nguyên các cổng.
