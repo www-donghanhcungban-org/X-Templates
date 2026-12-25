@@ -6,7 +6,7 @@
 # (AUD-HAR-461), nên khối Autopilot (≤ 2 400)/Git (tên nhánh, repo ≤ 200; log ≤ 1 200)/luật dựng trước, PROGRESS lấy
 # phần ngân sách còn lại theo thứ tự ưu tiên mục (ADR-0125); khối Luật lõi (≤ 1 200), khối Phiên (session-check,
 # ≤ 1 800) rồi khối Quyền (perm-check, ≤ 900) chỉ lấy chỗ còn sau cùng.
-# Cần python3 (như `utf8_head`, `context_output`); thiếu thì chỉ in cảnh báo hàng rào. Chỉ đọc, không đổi gì. Fail-open.
+# Cần python3 (như `utf8_head`, `context_output`); thiếu thì chỉ in cảnh báo hàng rào. Chỉ đọc (trừ bước dọn sau merge chạy nền). Fail-open.
 set -uo pipefail
 if ! command -v python3 >/dev/null 2>&1; then # stdout chữ thường của SessionStart vào thẳng ngữ cảnh
   echo "⚠️ Hàng rào của khung không chạy đủ: máy không có python3. Chỉ còn lệnh chỉ đọc đơn giản và lệnh khôi phục hàng rào được chạy, mọi lệnh khác và lần sửa tệp bị chặn. Báo người dùng cài CPython 3.13 trở lên vào PATH rồi mở lại phiên."
@@ -39,6 +39,10 @@ XT="$(xt_py)" || true
 # Đổ bytecode đã ghim của guard vào kho ở máy cho các lời gọi sau (ADR-0190). Chạy nền, tách khỏi stdout: hook không chờ.
 if [ -f "${XT%/*}/xt_guard_pin.py" ]; then
   python3 -X utf8 -I -S -B "${XT%/*}/xt_guard_pin.py" warm "$XT_ROOT" </dev/null >/dev/null 2>&1 &
+fi
+# Dọn những gì đã merge ngoài phiên này (ADR-0196; tắt: `cleanup_after_merge: off`). Chạy nền, tách khỏi stdout, fail-open.
+if [ -n "${XT:-}" ]; then
+  py_run "$XT" cleanup-merged --auto </dev/null >/dev/null 2>&1 &
 fi
 if [ -n "${XT:-}" ] && [ -f "$XT_ROOT/.autopilot/state.json" ]; then
   status="$(py_run "$XT" loop status 2>/dev/null)" || status='không đọc được trạng thái'

@@ -89,6 +89,7 @@ EXAMPLES: dict[str, str] = {
     "changelog compile": "CHANGELOG.md",
     "worker next": "--plan docs/autopilot/PLAN.md --json",
     "worker status": "--json",
+    "cleanup-merged": "--dry-run",
     "tmp-clean": "--prefix xt- --min-age-minutes 60 --dry-run",
     "license-check": "--requirements requirements-dev.txt",
     "progress-check": "PROGRESS.md",
