@@ -11543,12 +11543,11 @@ def _cross_merge(root: str) -> Optional[Tuple[str, str]]:
     d = merge_check([m[1], "--repo", m[2]], root)
     took = time.monotonic() - start
     DEADLINE.set(due + took)
-    if took >= MERGE_CHECK_TIMEOUT:
-        why = (
-            f"{EXTERNAL_ASK} — merge-check quá {MERGE_CHECK_TIMEOUT:g} giây (GitHub chậm, hoặc nhiều PR mở đứng trước)"
-        )
+    slow = f"quá {MERGE_CHECK_TIMEOUT:g} giây (GitHub chậm, hoặc nhiều PR mở đứng trước)"
+    if took >= MERGE_CHECK_TIMEOUT or not isinstance(d.get("cross_repo"), bool):
+        why = f"{EXTERNAL_ASK} — merge-check {slow if took >= MERGE_CHECK_TIMEOUT else 'không trả kết quả'}"
         return "ask", CodedReason(why, "UNVERIFIED")
-    if d.get("cross_repo") is not True:
+    if not d["cross_repo"]:
         return None
     host = os.environ.get("GH_HOST") or str(d.get("host"))  # merge-check chạy không có GH_HOST, lệnh thật thì có
     return _merge_ask("", [m[1]], root, m[2], [m[3]], host, gh_pr=True, found=d)

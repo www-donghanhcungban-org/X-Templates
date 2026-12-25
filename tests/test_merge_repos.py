@@ -584,7 +584,7 @@ class GuardWaitTest(CrossRepoCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.clock, self.took = 0.0, 40.0
+        self.clock, self.took, self.output = 0.0, 40.0, json.dumps(GOOD)
         self.waits: list[tuple[bool, float]] = []
         fake = mock.Mock(wraps=time, monotonic=lambda: self.clock)
         self.enterContext(mock.patch.object(guard, "time", fake))
@@ -598,7 +598,7 @@ class GuardWaitTest(CrossRepoCase):
         self.clock += min(self.took, limit)
         if self.took > limit:
             raise subprocess.TimeoutExpired(argv, limit)
-        return subprocess.CompletedProcess(argv, 0, json.dumps(GOOD), "")
+        return subprocess.CompletedProcess(argv, 0, self.output, "")
 
     def decide(self, cmd: str = CMD) -> tuple[str, str, str]:
         out = guard.apply_policy(guard.bash_decision(cmd, str(self.repo), str(self.repo)))
@@ -619,6 +619,12 @@ class GuardWaitTest(CrossRepoCase):
                 self.assertEqual((decision, code), ("deny", "UNVERIFIED"))
                 self.assertIn(f"merge-check quá {limit:g} giây", why)
                 self.assertEqual(self.waits, [(True, float(limit))])
+
+    def test_broken_check_is_not_asked_twice(self) -> None:
+        """Tiến trình thoát mà không in kết quả: chặn ngay, không chờ thêm lượt cho repo của phiên (quá hạn hook ở host khác)."""
+        self.output = ""
+        self.assertEqual(self.decide()[:2], ("deny", "UNVERIFIED"))
+        self.assertEqual(self.waits, [(True, float(guard.MERGE_CHECK_TIMEOUT))])
 
     def test_powershell_tool_keeps_the_short_limit(self) -> None:
         """Chỉ Bash được chờ (ADR-0196): ba cách đọc lệnh PowerShell chung một hạn, quá hạn thì chặn."""
