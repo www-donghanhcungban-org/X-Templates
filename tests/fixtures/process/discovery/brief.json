@@ -1,0 +1,16 @@
+{
+  "problem": "Nhân viên hỗ trợ không tìm thấy hướng dẫn khi mạng gián đoạn.",
+  "segment": "Nhân viên trực tổng đài",
+  "alternatives": ["Tài liệu in", "Trang tra cứu nội bộ"],
+  "metric": {"event": "lookup.completed", "baseline": 45, "target": 20, "unit": "giây", "due": "2027-03-01"},
+  "cost": {"limit": 0, "currency": "USD", "window": "tháng"},
+  "assumptions": [{"id": "A-1", "claim": "Hướng dẫn thay đổi mỗi ngày", "verify": "Hỏi người biên tập", "due": "2027-02-01"}],
+  "requirements": [
+    {"id": "R-001", "subject": "tra cứu", "constraint": "offline", "priority": "must", "spec": "SPEC.md", "acceptance": "Tìm được bản đã lưu khi mất mạng"},
+    {"id": "R-002", "subject": "gợi ý", "constraint": "online", "priority": "should", "spec": "SPEC.md", "acceptance": "Báo gợi ý không khả dụng khi mất mạng"}
+  ],
+  "decision": {"id": "ADR-1", "document": "ADR.md", "chosen": "Tài liệu lưu cục bộ", "rejected": "Chỉ đọc qua mạng", "reason": "Giữ tra cứu khi mạng mất", "rollback": "Chuyển sang tài liệu in"},
+  "diagram": {"actor": "Nhân viên trực tổng đài", "component": "Tra cứu cục bộ", "dependency": "Dịch vụ gợi ý", "optional": true},
+  "setup": {"required_config": "DOCUMENT_DIR", "fallback": "Tắt gợi ý", "command": "python3 lookup.py"},
+  "handover": {"document": "README.md", "owner": "Điều phối tổng đài"}
+}
