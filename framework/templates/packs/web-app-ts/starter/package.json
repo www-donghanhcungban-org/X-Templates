@@ -17,6 +17,7 @@
     "typecheck": "flock node_modules/.next.lock sh -c 'next typegen && tsc -p tsconfig.json'",
     "test": "vitest run",
     "db:new": "node scripts/new-resource.ts",
+    "mail:test": "node scripts/send-test-mail.ts",
     "migrate": "node --env-file-if-exists=.env.migration scripts/migrate.ts"
   },
   "dependencies": {

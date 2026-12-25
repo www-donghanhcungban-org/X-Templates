@@ -4,6 +4,7 @@
 // - Thử tiếp lúc đang khoá không kéo dài khoá, nên khoá luôn tự hết.
 // - Đổi mật khẩu cũng hỏi mật khẩu cũ nên ăn chung bộ đếm: người giữ phiên của người khác không đoán được nhiều hơn.
 // - Thiết bị đã từng đăng nhập đúng được đếm riêng: người lạ làm khoá tài khoản thì chủ vẫn vào được từ máy quen.
+// - Đặt lại mật khẩu qua hộp thư thì đếm lại từ đầu, vì các lần đoán trước là đoán mật khẩu cũ; máy vừa đặt thành máy quen.
 import "server-only";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { APIError, createAuthMiddleware, getSessionFromCtx, isAPIError } from "better-auth/api";
@@ -17,7 +18,8 @@ const SWEEP = 20;
 // Mức dài nhất trình duyệt cho phép; mỗi lần đăng nhập đúng được tính lại từ đầu.
 const DEVICE_DAYS = 400;
 
-const mac = (key: string, ...parts: string[]): string => createHmac("sha256", key).update(JSON.stringify(parts)).digest("hex");
+export const mac = (key: string, ...parts: string[]): string =>
+  createHmac("sha256", key).update(JSON.stringify(parts)).digest("hex");
 
 interface Account {
   ref: string;
@@ -48,22 +50,22 @@ function counterOf(key: string, account: Account, device: string | null | undefi
   return mac(key, "counter", account.ref, id);
 }
 
-/** Ghi một lần thử. Trả số giây phải đợi, hoặc 0 khi được thử. */
-async function countAttempt(db: Db, ref: string): Promise<number> {
+/** Ghi một lần thử. Trả số giây phải đợi, hoặc 0 khi được thử. `inbox.ts` đếm thư gửi đi cũng bằng hàm này. */
+export async function countAttempt(db: Db, ref: string, max = MAX_ATTEMPTS, seconds = LOCK_SECONDS): Promise<number> {
   await sql`DELETE FROM sign_in_attempts WHERE account_ref IN (
     SELECT account_ref FROM sign_in_attempts WHERE expires_at <= now() LIMIT ${SWEEP} FOR UPDATE SKIP LOCKED)`.execute(db);
   const { rows } = await sql<{ attempts: number; wait: number }>`
     INSERT INTO sign_in_attempts AS a (account_ref, attempts, expires_at)
-    VALUES (${ref}, 1, now() + make_interval(secs => ${LOCK_SECONDS}))
+    VALUES (${ref}, 1, now() + make_interval(secs => ${seconds}))
     ON CONFLICT (account_ref) DO UPDATE SET
-      attempts = CASE WHEN a.expires_at <= now() THEN 1 ELSE least(a.attempts, ${MAX_ATTEMPTS}) + 1 END,
+      attempts = CASE WHEN a.expires_at <= now() THEN 1 ELSE least(a.attempts, ${max}) + 1 END,
       expires_at = CASE
-        WHEN a.expires_at <= now() OR a.attempts + 1 = ${MAX_ATTEMPTS} THEN now() + make_interval(secs => ${LOCK_SECONDS})
+        WHEN a.expires_at <= now() OR a.attempts + 1 = ${max} THEN now() + make_interval(secs => ${seconds})
         ELSE a.expires_at END
     RETURNING attempts, ceil(extract(epoch FROM expires_at - now()))::int AS wait`.execute(db);
   const row = rows[0];
-  if (!row) throw new Error("không ghi được lần đăng nhập");
-  return row.attempts <= MAX_ATTEMPTS ? 0 : Math.max(1, row.wait);
+  if (!row) throw new Error("không ghi được lần thử");
+  return row.attempts <= max ? 0 : Math.max(1, row.wait);
 }
 
 /** Email của người đang đổi mật khẩu. Không đọc được phiên thì từ chối, để không có lần thử nào không bị đếm. */
@@ -71,6 +73,15 @@ async function signedInEmail(ctx: Parameters<typeof getSessionFromCtx>[0]): Prom
   const found = await getSessionFromCtx(ctx, { disableCookieCache: true, disableRefresh: true });
   if (!found) throw new APIError("UNAUTHORIZED", { code: "UNAUTHORIZED", message: "Unauthorized" });
   return found.user.email;
+}
+
+// Yêu cầu đặt lại mật khẩu vừa thành công, để bước cuối của chính yêu cầu đó phát mã máy quen.
+const resets = new WeakMap<Request, string>();
+
+export async function unlockAfterReset(db: Db, key: string, email: string, request?: Request): Promise<void> {
+  const { ref } = await findAccount(db, key, email);
+  await db.deleteFrom("sign_in_attempts").where("account_ref", "=", ref).execute();
+  if (request) resets.set(request, email);
 }
 
 export function signInLock(db: Db) {
@@ -89,12 +100,16 @@ export function signInLock(db: Db) {
     }),
     after: createAuthMiddleware(async (ctx) => {
       const { secret, createAuthCookie, newSession, session, returned } = ctx.context;
-      const signedIn = ["/sign-in/email", "/sign-up/email"].includes(ctx.path) ? newSession : null;
+      const signedIn = ctx.path === "/sign-in/email" ? newSession : null;
       // Đổi mật khẩu làm mã cũ hết tác dụng, nên máy vừa đổi được phát mã mới.
       const changed = ctx.path === "/change-password" && !isAPIError(returned) ? session : null;
-      const user = (signedIn ?? changed)?.user;
-      if (!user) return;
-      const account = await findAccount(db, secret, user.email);
+      const reset = ctx.request && resets.get(ctx.request);
+      const email = reset ?? (signedIn ?? changed)?.user.email;
+      if (!email) return;
+      // Người mới khai họ tên cùng lúc đặt mật khẩu; tên đã có thì không đổi ở đây.
+      const name = reset && typeof ctx.body?.name === "string" ? ctx.body.name.trim().slice(0, 120) : "";
+      if (name) await db.updateTable("user").set({ name }).where("email", "=", email).where("name", "=", "").execute();
+      const account = await findAccount(db, secret, email);
       const cookie = createAuthCookie("known_device", { maxAge: DEVICE_DAYS * 24 * 60 * 60 });
       const device = ctx.getCookie(cookie.name);
       const counter = counterOf(secret, account, device);

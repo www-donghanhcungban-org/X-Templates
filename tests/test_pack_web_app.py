@@ -6,16 +6,21 @@ import argparse
 import io
 import json
 import re
+import smtplib
+import socketserver
 import sys
 import tempfile
+import threading
 import unittest
 from contextlib import redirect_stdout
+from email.message import EmailMessage
 from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "tests")]
 import pack_mutants
+import smtp_sink
 import xt_contrast
 import xt_reuse
 
@@ -241,13 +246,30 @@ class MutantTest(unittest.TestCase):
             'TEST_DATABASE_URL="$ADMIN_URL" pnpm test\n',
             'pack_mutants.py sweep framework/templates/packs/web-app-ts "$APP"',
             "grep -F startup_refused",
-            "tests_e2e/app_flow.py --url",
+            'grep -F "Thiếu SMTP_URL"',
+            'smtp_sink.py" 2525 "$RUNNER_TEMP/mail"',
+            'tests_e2e/app_flow.py --url http://127.0.0.1:3000 --mail "$RUNNER_TEMP/mail"',
         ):
             with self.subTest(command):
                 self.assertIn(command, text)
         image = re.compile(r"image: (postgres:\S+)")
         other = (ROOT / ".github/workflows/pack-web-api.yml").read_text(encoding="utf-8")
         self.assertEqual(image.findall(text), image.findall(other))
+
+    def test_mail_sink_writes_the_same_form_as_the_dev_mailbox(self) -> None:
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        body = "Mở liên kết này.\n.dòng có dấu chấm đầu\nhttp://localhost/x?token=abc\n"
+        mail = EmailMessage()
+        mail["From"], mail["To"], mail["Subject"] = "gui@example.com", "an@example.com", "Đặt mật khẩu"
+        mail.set_content(body)
+        session = type("Session", (smtp_sink.Session,), {"folder": folder})
+        with socketserver.ThreadingTCPServer(("127.0.0.1", 0), session) as server:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            with smtplib.SMTP("127.0.0.1", server.server_address[1], timeout=30) as client:
+                client.send_message(mail)
+            server.shutdown()
+        (written,) = folder.iterdir()
+        self.assertEqual(written.read_text(encoding="utf-8"), f"Tới: an@example.com\nTiêu đề: Đặt mật khẩu\n\n{body}")
 
 
 if __name__ == "__main__":

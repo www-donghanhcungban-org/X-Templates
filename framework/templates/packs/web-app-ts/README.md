@@ -19,7 +19,8 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Mở <http://localhost:3000/>, tạo tài khoản rồi đặt tên tổ chức. Không cần Docker hay tệp `.env`: bản dev chạy PostgreSQL nhúng (PGlite) và
+Mở <http://localhost:3000/>, bấm *Tạo tài khoản* và nhập email. Bản dev không gửi thư thật: mở liên kết in ở cửa sổ đang chạy `pnpm dev` (thư cũng nằm ở
+`.data/mail/`), đặt mật khẩu rồi đặt tên tổ chức. Không cần Docker hay tệp `.env`: bản dev chạy PostgreSQL nhúng (PGlite) và
 giữ dữ liệu ở `.data/`. Xoá thư mục đó là làm lại từ đầu. Mở lại `pnpm dev` thì phải đăng nhập lại, vì khoá ký phiên của bản dev sinh mới mỗi lần.
 
 ## Thêm một tài nguyên
@@ -67,7 +68,8 @@ ALTER TABLE customers FORCE ROW LEVEL SECURITY;
 | Quyền | `src/server/records.ts`, `actions.ts` của trang | kiểm ở máy chủ trong từng hàm đọc, ghi, xoá; vai trò đọc lại ở mỗi yêu cầu; màn hình còn ghi tổ chức cũ thì không lưu được vào tổ chức mới (`records.test.ts`, `auth.test.ts`, `actions.test.ts`, `app_flow.py`) |
 | Hai người cùng sửa | cột `version` | người lưu sau được báo, không đè (`records.test.ts`) |
 | Nhật ký | bảng `audit_log` | chỉ thêm được; chỉ ghi tên trường thật sự đổi, không ghi giá trị (`records.test.ts`) |
-| Đăng nhập | `src/server/auth.ts` | sai mật khẩu và email lạ trả giống nhau; giới hạn số lần theo địa chỉ mạng; nhật ký không ghi email; chặn yêu cầu từ trang khác; đăng xuất huỷ phiên; ở production mọi cookie có `__Host-` và Secure (`auth.test.ts`) |
+| Hộp thư trước | `src/server/inbox.ts`, `src/server/mail.ts`, `actions.ts` của `(auth)` | chỉ người mở được thư mới đặt được mật khẩu; email đã có và chưa có tài khoản nhận cùng câu trả lời, trước khi máy chủ biết có tài khoản hay không; mỗi hộp thư 3 thư và mỗi địa chỉ mạng 20 thư trong một giờ; liên kết dùng một lần, hạn một giờ; đặt mật khẩu xong thì phiên cũ và liên kết cũ hết hiệu lực, khoá đăng nhập được mở; thư ra khỏi máy phải mã hoá (`inbox.test.ts`, `mail.test.ts`) |
+| Đăng nhập | `src/server/auth.ts` | sai mật khẩu và email lạ trả giống nhau; email chưa xác minh không vào được; giới hạn số lần theo địa chỉ mạng; nhật ký không ghi email; chặn yêu cầu từ trang khác; đăng xuất huỷ phiên; ở production mọi cookie có `__Host-` và Secure (`auth.test.ts`) |
 | Khoá theo tài khoản | `src/server/sign-in-lock.ts`, migration `0003` | 10 lần thử trong 15 phút thì khoá 15 phút, dù từ nhiều địa chỉ mạng hay gửi cùng lúc; email không có tài khoản nhận đúng câu trả lời đó; khoá không bị kéo dài; máy từng đăng nhập đúng được đếm riêng nên người lạ không khoá được nó; đổi mật khẩu ăn chung bộ đếm này; bảng đếm không giữ email (`auth.test.ts`) |
 | Migration | `src/server/migrate.ts` | mỗi tệp một giao dịch, chạy lại không làm gì, tệp đã áp mà bị sửa thì dừng (`schema.test.ts`) |
 | Giao diện | `src/components/ui/`, `src/app/looks/` | luồng đầy đủ ở máy tính, chế độ tối và điện thoại, kèm axe (`tests_e2e/app_flow.py`) |
@@ -76,7 +78,7 @@ ALTER TABLE customers FORCE ROW LEVEL SECURITY;
 thật. CI của khung chạy cả hai, rồi bỏ lần lượt từng lớp bảo vệ trong `mutants.json` và đòi bộ test phải đỏ đúng chỗ.
 
 Bài kiểm trình duyệt cần Python và Playwright: `python3 tests_e2e/app_flow.py --url http://localhost:3000` khi `pnpm dev` đang chạy.
-Bài này dùng hết phần lớn giới hạn đăng nhập, nên chạy lại thì đợi một phút; quá ba lượt trong một giờ thì xoá `.data/` rồi mở lại.
+Bài này đọc liên kết từ `.data/mail/`. Ứng dụng đang gửi thư thật thì chỉ chỗ có thư bằng `--mail <thư mục>`.
 
 ## Đổi giao diện
 
@@ -110,6 +112,11 @@ Biến môi trường của ứng dụng:
 | `DATABASE_URL` | tài khoản riêng của ứng dụng, tạo theo mục dưới |
 | `BETTER_AUTH_URL` | địa chỉ công khai, phải là HTTPS (trừ `localhost` và `127.0.0.1`), ví dụ `https://quanly.congty.vn` |
 | `BETTER_AUTH_SECRET` | ít nhất 32 ký tự ngẫu nhiên, ví dụ `openssl rand -hex 32`; mọi tiến trình dùng chung một giá trị. Đổi giá trị thì mọi người đăng nhập lại, bộ đếm và mã của máy quen bắt đầu lại |
+| `SMTP_URL` | máy chủ gửi thư, ví dụ `smtps://ten:matkhau@smtp.congty.vn` (cổng 465) hoặc `smtp://…:587`; máy chủ ở máy khác phải có TLS |
+| `MAIL_FROM` | người gửi, ví dụ `Quản lý <khong-tra-loi@congty.vn>`; tên miền này cần bản ghi SPF, DKIM và DMARC, thiếu thì thư dễ vào mục thư rác |
+
+Thử trước khi mở cho khách: `SMTP_URL=… MAIL_FROM=… pnpm mail:test ban@congty.vn`. Không gửi được thư thì không ai đăng ký hay đặt lại mật khẩu được, nên hãy
+cảnh báo khi log có `mail_failed` hoặc `link_failed`; `code` đi kèm nêu lý do, ví dụ `EAUTH` là sai tài khoản của máy chủ thư.
 
 Thiếu biến nào hoặc dùng nhầm tài khoản quản trị thì tiến trình dừng ngay khi khởi động và ghi lý do ra log.
 
@@ -135,23 +142,37 @@ Thiếu biến nào hoặc dùng nhầm tài khoản quản trị thì tiến tr
 `app_rw` và `app_auth` là vai trò của cả cụm PostgreSQL. Nhiều ứng dụng dùng chung cụm thì ở mỗi database chạy `REVOKE CONNECT ON DATABASE <tên> FROM PUBLIC` và
 chỉ cấp `CONNECT` cho tài khoản của ứng dụng đó.
 
+## Dự án cài gói trước khi có luồng hộp thư
+
+Khung không tự sửa mã của dự án đã cài. Bản cũ có `src/components/auth-form.tsx` hỏi mật khẩu ngay lúc đăng ký. Muốn chuyển sang luồng mới:
+
+1. Có khoá đăng nhập theo tài khoản trước (`src/server/sign-in-lock.ts` và migration `sign_in_attempts`); chưa có thì chép cùng đợt, đánh số migration theo dự án.
+2. Chép `src/server/{inbox,mail,auth,sign-in-lock}.ts`, `src/app/(auth)/`, `src/app/api/auth/`, `src/components/{auth-form,link-form,password-form}.tsx`, `scripts/send-test-mail.ts`
+   và các tệp ở `test/`, giữ lại phần dự án đã tự sửa. Cài `better-auth` và `nodemailer` đúng bản ở `starter/package.json`, thêm lệnh `mail:test`. Không cần migration nào khác.
+3. Đặt `SMTP_URL`, `MAIL_FROM` ở production và chạy `pnpm mail:test` **trước** khi triển khai: thiếu hai biến này thì bản mới không khởi động.
+4. Tài khoản cũ chưa xác minh nên không đăng nhập được cho tới khi bấm *Quên mật khẩu* và đặt lại. Hãy báo trước cho người dùng. Đây là cách an toàn, vì trước đây ai cũng đăng ký
+   được bằng email của người khác. Chỉ bỏ qua bước này cho người bạn biết chắc: `UPDATE "user" SET "emailVerified" = true WHERE email IN ('…')`.
+5. Phiên đang mở của tài khoản cũ vẫn chạy tiếp. Muốn mọi người chứng minh hộp thư ngay thì chạy `DELETE FROM "session"` lúc triển khai.
+
 ## Giới hạn đã biết
 
-- Chưa gửi email nên chưa có xác minh email, quên mật khẩu và lời mời thành viên. Thêm người vào tổ chức: người
-  đó tạo tài khoản trước, rồi quản trị chạy `INSERT INTO members (org_id, user_id, role) SELECT '<mã tổ chức>', id, 'staff' FROM "user" WHERE email = '…'`.
-  Chỉ chạy khi chính người đó xác nhận vừa đăng ký được. Nếu họ bị báo email đã có tài khoản thì dừng: người khác đã đăng ký bằng email đó.
+- Chưa có lời mời thành viên. Thêm người vào tổ chức: người đó tạo tài khoản trước, rồi quản trị chạy
+  `INSERT INTO members (org_id, user_id, role) SELECT '<mã tổ chức>', id, 'staff' FROM "user" WHERE email = '…' AND "emailVerified"`. Báo `INSERT 0 0` nghĩa là người đó chưa đặt mật khẩu.
 - Chưa có màn đổi tổ chức: người thuộc nhiều tổ chức làm việc ở tổ chức được thêm vào gần nhất.
-- Màn đăng ký cho biết email đã có tài khoản hay chưa. Giấu được điều này thì phải gửi email.
+- Mỗi email nhập vào form tạo một dòng `"user"` chưa có mật khẩu, kể cả khi không ai mở thư. Dòng đó không đăng nhập được. Gói không tự dọn.
+- Giới hạn thư theo hộp thư coi `ten+1@…` và `ten+2@…` là hai hộp thư; khi đó chỉ còn giới hạn theo địa chỉ mạng.
+- Tắt máy chủ đột ngột (`kill -9`) ngay sau khi trả lời thì thư của lượt đó mất; người dùng xin lại.
 - Người lạ gửi đều mười lần sai mỗi 15 phút vẫn giữ được một tài khoản bị khoá trên máy mới; máy từng đăng nhập đúng không bị ảnh hưởng. Trình duyệt nhớ
   một tài khoản: hai người dùng chung trình duyệt thì chỉ người đăng nhập sau cùng được tính là máy quen. Muốn mở khoá
-  sớm: `TRUNCATE sign_in_attempts` bằng tài khoản quản trị, xoá mọi bộ đếm.
+  sớm: chủ tài khoản đặt lại mật khẩu, hoặc quản trị chạy `TRUNCATE sign_in_attempts` để xoá mọi bộ đếm, kể cả bộ đếm thư.
 - Đổi mật khẩu thì các máy khác thôi là máy quen tới lần đăng nhập đúng kế tiếp; máy vừa đổi vẫn là máy quen. Phiên đang mở ở máy khác **không** tự hết:
   gói chưa có màn đổi mật khẩu, khi viết thì gửi `revokeOtherSessions: true` tới `/api/auth/change-password` để đăng xuất chúng.
   Trình duyệt không còn mã máy quen thì cũng không đổi được mật khẩu trong lúc tài khoản bị khoá: đợi khoá hết hạn hoặc đổi từ máy quen.
 - Khoá theo tài khoản cho tối đa 960 lần đoán mỗi ngày, tính chung đăng nhập và đổi mật khẩu, và thêm chừng đó cho mỗi mã máy quen bị lộ. `BE-AUTH-003` và NIST
   SP 800-63B-4 còn đòi trần 100 lần sai liên tiếp; gói không làm, vì trần đó cho người lạ khoá hẳn tài khoản của người khác (ADR-0186 của khung). Vì vậy gói không khai ID này.
 - Giới hạn theo địa chỉ mạng chạy song song với khoá trên. Một địa chỉ được 5 lượt đăng nhập, đếm lại
-  sau 60 giây không ai đăng nhập; đăng ký được 10 lượt, đếm lại sau một giờ không ai đăng ký. Văn phòng dùng chung một địa chỉ thì tính chung. Cần nới thì sửa `customRules` ở `src/server/auth.ts`.
+  sau 60 giây không ai đăng nhập. Văn phòng dùng chung một địa chỉ thì tính chung, cả 20 thư mỗi giờ. Cần nới thì sửa `customRules` ở `src/server/auth.ts` và `PER_ADDRESS` ở
+  `src/server/inbox.ts`.
 - CSP cho phép script nội tuyến vì Next.js chèn script vào trang; dùng nonce thì mọi trang phải dựng động.
 - Danh sách phân trang bằng `OFFSET` và tìm bằng `ILIKE`. Bảng lớn hơn khoảng vài trăm nghìn dòng mỗi tổ chức cần chỉ mục `pg_trgm` và phân trang theo khoá.
 - Migration chỉ đi tới. Lùi bằng một migration mới, hoặc khôi phục bản sao lưu.
