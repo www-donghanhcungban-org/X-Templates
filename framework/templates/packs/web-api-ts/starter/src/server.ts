@@ -12,6 +12,7 @@ import {
   type IpPolicy,
   ipPolicyFromEnv,
   type LoginPolicy,
+  lockedFor,
   loginPolicyFromEnv,
   sourceRef,
 } from "./login-limit.ts";
@@ -183,34 +184,40 @@ interface Ctx {
 
 type Handler = (ctx: Ctx, req: IncomingMessage, id: string) => Promise<[number, unknown]>;
 
+const IP_LOCKED = { outcome: "denied", reason: "ip_locked" } as const;
+
+function refuseSource({ audit }: Ctx, req: IncomingMessage, waitSeconds: number): never {
+  audit(req, { event: "auth.login", ...IP_LOCKED });
+  throw new HttpError(429, "too_many_attempts", { "retry-after": String(waitSeconds) });
+}
+
 // Đếm theo địa chỉ sau khi đã giữ chỗ, trước mọi việc khác: lần bị trả 503 không tính vào trần, nên người thử lại theo
 // Retry-After không tự khoá địa chỉ của mình; nguồn đã bị chặn không đụng bộ đếm tài khoản và không chạy scrypt.
-async function limitSource({ db, loginPolicy, loginIp, audit }: Ctx, req: IncomingMessage): Promise<void> {
-  const ref = await sourceRef(db, clientAddress(req, loginIp.trustProxy));
-  const { lockSeconds } = loginPolicy;
-  const attempt = await countAttempt(db, ref, { maxAttempts: loginIp.maxAttempts, lockSeconds });
-  const denied = { outcome: "denied", reason: "ip_locked" } as const;
-  if (!attempt.allowed) {
-    audit(req, { event: "auth.login", ...denied });
-    throw new HttpError(429, "too_many_attempts", { "retry-after": String(attempt.waitSeconds) });
-  }
-  if (attempt.startsLock) audit(req, { event: "auth.lockout", ...denied, lock_seconds: lockSeconds });
+async function limitSource(ctx: Ctx, req: IncomingMessage, source: string): Promise<void> {
+  const { lockSeconds } = ctx.loginPolicy;
+  const attempt = await countAttempt(ctx.db, source, { maxAttempts: ctx.loginIp.maxAttempts, lockSeconds });
+  if (!attempt.allowed) refuseSource(ctx, req, attempt.waitSeconds);
+  if (attempt.startsLock) ctx.audit(req, { event: "auth.lockout", ...IP_LOCKED, lock_seconds: lockSeconds });
 }
 
 const postLogin: Handler = async (ctx, req) => {
-  const { db, loginSlots, loginPolicy, audit } = ctx;
+  const { db, loginSlots, loginPolicy, loginIp, audit } = ctx;
   // Đọc + kiểm body trước khi giữ chỗ: client gửi chậm không chiếm chỗ của scrypt.
   const body = await readJson(req);
   const email = text(body, "email", 320);
   const password = text(body, "password", 1000, false);
   // Mã thiết bị cũ hoặc hỏng không phải lỗi của người dùng: bỏ qua và đếm như người lạ.
   const device = typeof body.deviceToken === "string" ? body.deviceToken : "";
+  // Địa chỉ đang bị khoá dừng ở đây, trước khi giữ chỗ: nếu không, nó gọi liên tục là chiếm hết chỗ của người khác.
+  const source = await sourceRef(db, clientAddress(req, loginIp.trustProxy));
+  const wait = await lockedFor(db, source, loginIp.maxAttempts);
+  if (wait > 0) refuseSource(ctx, req, wait);
   if (!loginSlots.tryAcquire()) {
     throw new HttpError(503, "busy", { "retry-after": RETRY_AFTER_S });
   }
   let result: Awaited<ReturnType<typeof login>>;
   try {
-    await limitSource(ctx, req);
+    await limitSource(ctx, req, source);
     result = await login(db, email, password, loginPolicy, device);
   } finally {
     loginSlots.release();

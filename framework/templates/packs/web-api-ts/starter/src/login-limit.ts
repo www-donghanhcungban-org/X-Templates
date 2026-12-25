@@ -170,6 +170,14 @@ export async function countAttempt(db: Db, ref: string, policy: LoginPolicy): Pr
   };
 }
 
+// Số giây còn khoá của một bộ đếm, 0 khi chưa khoá. Chỉ đọc, không tính là một lần thử.
+export async function lockedFor(db: Db, ref: string, maxAttempts: number): Promise<number> {
+  const res = await sql<{ wait: number }>`
+    SELECT ceil(extract(epoch FROM expires_at - now()))::int AS wait FROM login_attempts
+    WHERE account_ref = ${ref} AND expires_at > now() AND attempts >= ${maxAttempts}`.execute(db);
+  return res.rows[0] ? Math.max(1, res.rows[0].wait) : 0;
+}
+
 export async function clearAttempts(db: Db, ref: string): Promise<void> {
   await db.deleteFrom("login_attempts").where("account_ref", "=", ref).execute();
 }

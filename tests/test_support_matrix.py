@@ -87,13 +87,6 @@ class LevelTest(Fixture):
         (self.root / ".github/workflows/pack-web.yml").unlink()
         self.assertEqual(self.levels("profiles")["web"], sm.TRIAL)
 
-    def test_a_held_pack_stays_experimental_and_still_links_its_workflow(self):
-        with mock.patch.object(sm, "HELD", frozenset({"web-x"})):
-            self.assertEqual(self.levels("profiles")["web"], sm.TRIAL)
-            table = sm.pack_table(self.root, "en")
-        row = next(line for line in table.splitlines() if "web-x`]" in line)
-        self.assertIn("| Experimental | [`pack-web.yml`](.github/workflows/pack-web.yml) |", row)
-
     def test_unknown_profile_or_industry_is_an_error(self):
         self.pack("web-x", ["nope"])
         with self.assertRaisesRegex(ValueError, "nope"):

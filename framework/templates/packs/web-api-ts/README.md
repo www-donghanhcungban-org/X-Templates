@@ -199,7 +199,8 @@ không khởi động.
 
 Mọi lần gọi `POST /v1/login` có email và mật khẩu hợp lệ về kiểu đều được đếm theo địa chỉ nguồn (IPv6 gom theo
 /64), kể cả lần đăng nhập đúng. Quá trần → 429 `too_many_attempts` + `retry-after`, không đụng bộ đếm tài khoản và
-không chạy scrypt; máy đã từng đăng nhập cũng bị chặn. Lần bị trả 503 `busy` không được đếm. Bộ đếm dùng bảng `login_attempts` với khoá HMAC, không lưu địa chỉ.
+không chạy scrypt; máy đã từng đăng nhập cũng bị chặn. Lần bị trả 503 `busy` không được đếm.
+Địa chỉ đang bị khoá bị từ chối trước khi giữ chỗ đăng nhập, nên không làm người khác nhận 503. Bộ đếm dùng bảng `login_attempts` với khoá HMAC, không lưu địa chỉ.
 
 **Chạy sau reverse proxy thì phải đặt `AUTH_TRUST_PROXY=1`.** Không đặt thì mọi khách chung địa chỉ của proxy, tức
 chung một bộ đếm: 100 lần gọi của bất kỳ ai chặn đăng nhập của tất cả trong 15 phút. Proxy phải ghi địa chỉ khách vào

@@ -43,6 +43,14 @@
       "expect_fail": "không thay đổi không tương thích so với baseline"
     },
     {
+      "id": "login-ip-locked-takes-slot",
+      "why": "địa chỉ đã bị khoá vẫn giành chỗ đăng nhập — gọi liên tục là mọi người khác nhận 503",
+      "file": "src/server.ts",
+      "find": "  if (wait > 0) refuseSource(ctx, req, wait);\n",
+      "replace": "",
+      "expect_fail": "lần bị trả 503 busy không tính vào trần của địa chỉ"
+    },
+    {
       "id": "retry-lookup",
       "why": "tra khoá gửi lại sai cột — lần gửi lại không nhận được ghi chú đã lưu, client không bao giờ xác nhận được",
       "file": "src/server.ts",

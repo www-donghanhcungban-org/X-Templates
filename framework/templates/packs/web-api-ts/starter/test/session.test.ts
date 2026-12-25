@@ -499,7 +499,15 @@ describe("giới hạn đăng nhập theo địa chỉ", () => {
       const first = enter();
       await inside;
       for (let i = 0; i < 3; i++) expect((await enter()).status).toBe(503);
-      expect(await attemptsOf(await sourceRef(db, "127.0.0.1"))).toEqual([1]);
+      const source = await sourceRef(db, "127.0.0.1");
+      expect(await attemptsOf(source)).toEqual([1]);
+      // Địa chỉ đã bị khoá nhận 429 ngay cả khi hết chỗ: nó không được giành chỗ đăng nhập của địa chỉ khác.
+      const attempts = (n: number) =>
+        owner.updateTable("login_attempts").set({ attempts: n }).where("account_ref", "=", source).execute();
+      await attempts(loginIp.maxAttempts + 1);
+      const refused = await enter();
+      expect([refused.status, Number(refused.wait) > 0]).toEqual([429, true]);
+      await attempts(1);
       release();
       expect((await first).status).toBe(200);
       const seen = [];
