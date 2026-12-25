@@ -16,6 +16,7 @@ Thoát 1 = ca sống sót / không áp được; 2 = tham số sai.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -76,7 +77,8 @@ def check(pack: Path, mid: str, junit: Path) -> str:
 
 
 def sweep(pack: Path, project: Path) -> list[str]:
-    """Bỏ từng lớp bảo vệ rồi chạy bộ test. Trả lý do của các ca không bị bắt; tệp luôn được trả về nguyên bản."""
+    """Bỏ từng lớp bảo vệ rồi chạy đúng test mang tên `expect_fail`. Trả lý do của các ca không bị bắt; tệp luôn được trả
+    về nguyên bản."""
     junit, problems = project / "junit.xml", []
     argv = [*VITEST, f"--outputFile.junit={junit}"]
     for mid, mutant in load(pack).items():
@@ -86,7 +88,8 @@ def sweep(pack: Path, project: Path) -> list[str]:
         try:
             problem = apply(pack, mid, project)
             if not problem:
-                subprocess.run(argv, cwd=project, capture_output=True, check=False, timeout=300)
+                only = re.sub(r"[^\w\s]", r"\\\g<0>", mutant["expect_fail"])  # vitest đọc `-t` như regex
+                subprocess.run([*argv, "-t", only], cwd=project, capture_output=True, check=False, timeout=300)
                 problem = check(pack, mid, junit) if junit.is_file() else f"ca {mid}: vitest không ghi báo cáo"
         finally:
             target.write_bytes(original)

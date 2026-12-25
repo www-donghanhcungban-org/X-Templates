@@ -129,6 +129,7 @@ chỉ cấp `CONNECT` cho tài khoản của ứng dụng đó.
   sớm: `TRUNCATE sign_in_attempts` bằng tài khoản quản trị, xoá mọi bộ đếm.
 - Đổi mật khẩu thì các máy khác thôi là máy quen tới lần đăng nhập đúng kế tiếp; máy vừa đổi vẫn là máy quen. Phiên đang mở ở máy khác **không** tự hết:
   gói chưa có màn đổi mật khẩu, khi viết thì gửi `revokeOtherSessions: true` tới `/api/auth/change-password` để đăng xuất chúng.
+  Trình duyệt không còn mã máy quen thì cũng không đổi được mật khẩu trong lúc tài khoản bị khoá: đợi khoá hết hạn hoặc đổi từ máy quen.
 - Khoá theo tài khoản cho tối đa 960 lần đoán mỗi ngày, tính chung đăng nhập và đổi mật khẩu, và thêm chừng đó cho mỗi mã máy quen bị lộ. `BE-AUTH-003` và NIST
   SP 800-63B-4 còn đòi trần 100 lần sai liên tiếp; gói không làm, vì trần đó cho người lạ khoá hẳn tài khoản của người khác (ADR-0186 của khung). Vì vậy gói không khai ID này.
 - Giới hạn theo địa chỉ mạng chạy song song với khoá trên. Một địa chỉ được 5 lượt đăng nhập, đếm lại

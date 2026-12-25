@@ -14,7 +14,7 @@ const MESSAGES: Record<string, string> = {
 };
 
 /** Gọi qua HTTP để giới hạn số lần thử của máy chủ có hiệu lực. Trả `null` khi thành công, ngược lại là lời báo lỗi. */
-export async function callAuth(action: string, body: Record<string, string>): Promise<string | null> {
+export async function callAuth(action: string, body: Record<string, string | boolean>): Promise<string | null> {
   try {
     const response = await fetch(`/api/auth/${action}`, {
       method: "POST",
