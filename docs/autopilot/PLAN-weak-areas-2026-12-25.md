@@ -22,7 +22,7 @@ Mỗi mục yếu đo ngày 2026-12-25 có việc cụ thể và phép đo. Ch�
 - [x] `T-5856` Cache 1 giờ riêng cho `executor-deep` (cỡ S; files: .claude/agents/executor-deep.md) — Gate: `python3 -m unittest tests.test_codex_harness`
 - [x] `T-5857` Thu gọn bảng skill của repo khung về dưới 8.000 ký tự (cỡ S; files: .claude/settings.json) — Gate: `python3 -m unittest tests.test_skill_routing`
 - [x] `T-5858` Tắt tool PowerShell mặc định, `doctor` báo khi bật lại (cỡ S; files: .claude/settings.json, scripts/xt_perm.py) — Gate: `python3 -m unittest tests.test_hook_matchers tests.test_doctor`
-- [ ] `T-5859` Dọn sổ nợ theo bằng chứng, nhắc `pr next` để ghi `merged` (cỡ S; files: docs/ops/AUDIT-STATUS.md) — Gate: `python3 scripts/xt.py audit check docs/ops/AUDIT-STATUS.md --strict`
+- [x] `T-5859` Dọn sổ nợ theo bằng chứng, nhắc `pr next` để ghi `merged` (cỡ S; files: docs/ops/AUDIT-STATUS.md, scripts/xt_merge_intent.py, tests/test_merge.py, docs/adr/0197-merge-watch-reminder.md, CHANGELOG.md) — Gate: `python3 scripts/xt.py audit check docs/ops/AUDIT-STATUS.md --strict`
 - [x] `T-5860` `web-app-ts`: khoá đăng nhập theo tài khoản, cookie `__Host-` (cỡ S; files: framework/templates/packs/web-app-ts/) — Gate: `python3 -m unittest tests.test_pack_web_app`
 - [x] `T-5861` `web-api-ts`: giới hạn đăng nhập theo IP, đúng sau proxy (cỡ S; files: framework/templates/packs/web-api-ts/) — Gate: `python3 -m unittest tests.test_packs`
 

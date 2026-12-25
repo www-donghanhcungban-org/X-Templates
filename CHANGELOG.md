@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Khi thấy PR đã merge, `xt.py merge-watch` nhắc chạy `pr next` để ghi sổ lát, giữ URL đã ghim nếu có ([ADR-0197](docs/adr/0197-merge-watch-reminder.md)).
+
 - **Tự dọn sau merge** ([ADR-0196](docs/adr/0196-cleanup-after-merge.md)): lệnh mới `xt.py cleanup-merged` xoá nhánh cục bộ có PR đã merge, worktree sạch của nhánh đó và tệp tạm theo `tmp_prefix`; tự chạy khi `merge-watch` thấy PR đã merge và lúc mở phiên. Đổi `LOOP-CI-016`. Dự án đích: cài lại là có; bật `delete_branch_on_merge` ở GitHub để nhánh từ xa tự xoá; khai `tmp_prefix` để dọn tệp tạm; tắt bằng `cleanup_after_merge: off`.
 - Mẫu PLAN và hướng dẫn autopilot dùng `xt.py context` để giao đúng một task kèm yêu cầu, phạm vi và Gate. Có cách xử lý khi thiếu ID hoặc tệp (T-5886, D-980).
 - **Gói `web-app-ts` có sẵn `ops/prod/Caddyfile`** (T-5868, D-979): khai `APP_DOMAIN` là có HTTPS tự gia hạn, giữ tên miền khách gọi và đếm đăng nhập theo địa chỉ thật; ghi chú đầu tệp nêu phần thêm khi có CDN đứng trước. Workflow mới `pack-proxy.yml` chạy bản production sau đúng tệp đó và đòi tám cấu hình sai phải đỏ. Dự án đã dựng: cài lại với `--pack web-app-ts` để nhận tệp; đã có `ops/prod/Caddyfile` riêng thì gộp từ `Caddyfile.xtemplates-new`.
