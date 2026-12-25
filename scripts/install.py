@@ -3538,6 +3538,9 @@ def new_next_steps(name: str, pack: dict[str, Any], hosts: list[str] | None = No
     folder = safe_step_value(name)
     steps = [f"Vào thư mục dự án: `cd {folder}`"] if folder else []
     steps += [step for step in first if step]
+    guide = safe_step_value(f".xtemplates/framework/templates/packs/{pack['id']}/README.md") if "id" in pack else ""
+    if guide:
+        steps.append(f"Thêm tính năng, triển khai và giới hạn đã biết: `{guide}`")
     steps += [
         *agent_steps(hosts or []),
         "Xem tiến độ trên trình duyệt: `python3 .xtemplates/scripts/xt.py app`",

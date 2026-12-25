@@ -1,6 +1,6 @@
 # ADR-0175: Ngoại lệ có hạn cho phụ thuộc tiền phát hành của Astro CMS
 
-- **Trạng thái:** Đã chấp nhận ngày 2026-12-21 theo D-922 của phiên chính, hạn 2027-01-21; hạn thay bởi [ADR-0181](0181-january-deadlines.md) (2027-03-02).
+- **Trạng thái:** Đã chấp nhận ngày 2026-12-21 theo D-922 của phiên chính, hạn 2027-01-21; hạn thay bởi [ADR-0181](0181-january-deadlines.md) (2027-03-02). Từ 2026-12-25 lockfile ở `astro@7.5.2`: ngoại lệ `get-tsconfig` áp cho bản này theo D-970.
 - **Triển khai:** T-5787 kiểm bằng `tests.test_packs`.
 
 ## Bối cảnh

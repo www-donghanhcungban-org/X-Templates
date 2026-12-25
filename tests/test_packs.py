@@ -105,6 +105,22 @@ class PackContractTest(unittest.TestCase):
                 # gói mới khai prototype phải thêm kiểm bản dựng tương ứng rồi mới qua được dòng này.
                 self.assertEqual(pack, test_pack_ui.PACK)
 
+    def test_installed_workflows_format_the_same_at_every_pack_width(self) -> None:
+        """Biome ở mỗi gói một bề rộng: danh sách `[…]` vừa gói này lại phải xuống dòng ở gói kia, nên lint dự án mới đỏ."""
+        widths = [
+            json.loads(p.read_text(encoding="utf-8"))["formatter"]["lineWidth"]
+            for p in (ROOT / "framework/templates/packs").glob("*/starter/biome.json")
+        ]
+        for source in install.GITHUB_FILES.values():
+            if source.endswith(".yml"):
+                lines = (ROOT / source).read_text(encoding="utf-8").splitlines()
+                for number, line in enumerate(lines, 1):
+                    code = line.split(" #")[0].rstrip()
+                    with self.subTest(source=source, line=number):
+                        self.assertNotRegex(code, r"^\s*(?:[\w-]+: |- )?\[$")
+                        if code.endswith("]") and re.match(r"\s*[\w-]+: \[", code):
+                            self.assertLessEqual(len(code), min(widths))
+
     def test_tests_do_not_skip(self):
         for pack in packs():
             tests = sorted((pack / "starter" / "test").glob("*.ts"))
@@ -215,6 +231,21 @@ class SiteCmsPackTest(unittest.TestCase):
                     entry = f"      get-tsconfig:\n        specifier: ^5.0.0-beta.7\n        version: {version}\n"
                     with self.assertRaises(AssertionError):
                         self.assert_cms_prereleases(lock.replace(anchor, anchor + entry, 1))
+
+    def test_node_types_follow_the_runtime(self) -> None:
+        """D-479: kiểu Node mới hơn runtime cho qua API chưa có, tới lúc chạy mới lỗi; Dependabot không tự nâng major."""
+        packs = [p for p in (ROOT / "framework/templates/packs").glob("*/starter/package.json")]
+        self.assertGreaterEqual(len(packs), 3)
+        for path in packs:
+            with self.subTest(path.parent.parent.name):
+                data = json.loads(path.read_text(encoding="utf-8"))
+                runtime = re.match(r">=(\d+)\.", data["engines"]["node"])
+                self.assertIsNotNone(runtime)
+                self.assertEqual(data["devDependencies"]["@types/node"].split(".")[0], runtime.group(1))
+        blocks = (ROOT / ".github/dependabot.yml").read_text(encoding="utf-8").split("  - package-ecosystem: ")
+        for block in blocks:
+            if "/templates/packs/" in block:
+                self.assertIn('dependency-name: "@types/node"', block)
 
     def assert_cms_prereleases(self, lock: str) -> None:
         # So các bản đã phân giải, không đếm range chấp nhận beta trong peerDependencies.

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import shutil
 from pathlib import Path
 from types import ModuleType
@@ -22,12 +23,18 @@ SCRIPTS = ".xtemplates/scripts"
 PACKED = "xt.pyz"
 LAUNCHER = Path(__file__).with_name("xt_launcher.py")
 PIN_LINE = '\nSHA256 = ""\n'
+PINNED = re.compile(rb'^SHA256 = "[0-9a-f]{64}"\r?$', re.M)  # chỉ tệp khởi động có dòng này
+# Repo có `* text eol=crlf` thì git đổi cả tệp nhị phân: băm lệch ngay sau khi clone. Tệp công cụ giữ nguyên từng byte.
+ATTRIBUTES, KEEP_BYTES = ".gitattributes", b"* -text\n"
+NAMED = 10  # số tệp nêu tên trong một cảnh báo: bản clone đổi ký tự xuống dòng có thể lệch cả trăm tệp
 # Tệp mà hook, adapter của host, CI mẫu hay tài liệu của khung chạy thẳng bằng đường dẫn, cùng mô-đun chúng nhập (trừ `xt`,
 # do tệp khởi động đưa từ artefact). `tests/test_artifact_layout.py` dò lại các nơi gọi đó và đỏ khi danh sách thiếu.
 ON_DISK = (
     "xt_adapter.py",
     "xt_flow.py",
     "xt_guard_pin.py",
+    "xt_ledger_backup.py",
+    "xt_release_ci.py",
     "xt_progress.py",
     "xt_cost_ingest.py",
     "xt_slice.py",
@@ -77,7 +84,7 @@ def expected(src: Path, layout: str) -> dict[str, str]:
     if layout == ARTIFACT:
         data, launcher = packed(src)
         found = {n: digest for n, digest in found.items() if not in_artifact_only(n.partition("/")[0])}
-        found |= {PACKED: _digest(data), "xt.py": _digest(launcher)}
+        found |= {PACKED: _digest(data), "xt.py": _digest(launcher), ATTRIBUTES: _digest(KEEP_BYTES)}
     return {f"{SCRIPTS}/{name}": digest for name, digest in found.items()}
 
 
@@ -87,10 +94,17 @@ def _record(installer: ModuleType, target: Path) -> tuple[str, dict[str, str]]:
     doc = doc if isinstance(doc, dict) else {}
     layout = doc.get("layout")
     if layout not in LAYOUTS:
-        layout = ARTIFACT if (target / SCRIPTS / PACKED).is_file() else TREE
+        layout = ARTIFACT if _launched(target / SCRIPTS) else TREE
     files = doc.get("files")
     rows = files.items() if isinstance(files, dict) else ()
-    return layout, {rel: installer.manifest_hash(v) for rel, v in rows if isinstance(v, str) and _inside(rel)}
+    found = {rel: installer.manifest_hash(v) for rel, v in rows if isinstance(v, str) and _inside(rel)}
+    return layout, {rel: digest for rel, digest in found.items() if digest}
+
+
+def _launched(scripts: Path) -> bool:
+    """`xt.py` trên đĩa thật sự là tệp khởi động; `xt.pyz` sót lại sau khi lùi bản thì không tính."""
+    entry = scripts / "xt.py"
+    return (scripts / PACKED).is_file() and entry.is_file() and PINNED.search(entry.read_bytes()) is not None
 
 
 def _inside(rel: str) -> bool:
@@ -102,34 +116,75 @@ def chosen(installer: ModuleType, target: Path, requested: str | None) -> str:
     return requested or _record(installer, target)[0]
 
 
+def _hashes(*tables: dict[str, str]) -> dict[str, set[str]]:
+    """Đường dẫn → mọi băm mà khung từng hoặc sắp đặt ở đó."""
+    out: dict[str, set[str]] = {}
+    for table in tables:
+        for rel, digest in table.items():
+            out.setdefault(rel, set()).add(digest)
+    return out
+
+
+def _tables(installer: ModuleType, target: Path, layout: str) -> dict[str, dict[str, str]]:
+    """Layout → băm mọi tệp khung nguồn đặt theo nó, để nhận ra tệp khung còn sót. Không dựa vào layout ghi trong manifest: lần
+    đổi trước có thể đứt trước khi kịp ghi. `artifact` chỉ dựng khi cần, vì nâng `tree` không đòi nguồn đóng gói được."""
+    packed_too = layout == ARTIFACT or (target / SCRIPTS / PACKED).is_file()
+    return {name: expected(installer.SRC, name) for name in (TREE, *((ARTIFACT,) if packed_too else ()))}
+
+
+def _entries(target: Path, folder: str) -> list[str]:
+    """Mọi thứ sẽ mất khi thay cả thư mục `folder`, trừ bytecode; `folder` là liên kết hay tệp thì chính nó."""
+    top = target / folder
+    if top.is_symlink() or not top.is_dir():
+        return [folder] if os.path.lexists(top) else []
+    out = []
+    for here, dirs, names in os.walk(top):
+        links = [name for name in dirs if (Path(here) / name).is_symlink()]
+        dirs[:] = [name for name in dirs if name != "__pycache__"]
+        out += [(Path(here) / name).relative_to(target).as_posix() for name in (*names, *links)]
+    return out
+
+
+def _clashes(
+    installer: ModuleType, target: Path, known: dict[str, set[str]], rows: set[str], after: dict[str, str]
+) -> list[str]:
+    """Đường dẫn trong `rows`, trong bộ sắp đặt `after` và trong thư mục sắp bị thay mà đang giữ nội dung không phải của khung."""
+    depth = SCRIPTS.count("/") + 2
+    folders = {"/".join(rel.split("/")[:depth]) for rel in after if rel.count("/") >= depth}
+    rows = rows | set(after) | {rel for folder in folders for rel in _entries(target, folder)}
+    return sorted(rel for rel in rows if _seen(installer, target / rel) not in {"", *known.get(rel, ())})
+
+
 def problem(installer: ModuleType, target: Path, requested: str | None) -> str | None:
-    """Lý do không đặt được công cụ theo layout đã chọn, hỏi trước khi ghi bất cứ gì. Đổi layout sẽ xoá tệp nên mọi tệp công cụ
-    phải còn đúng băm lúc cài, hoặc đúng bản sắp cài (lần đổi trước bị đứt giữa chừng)."""
+    """Lý do không đặt được công cụ theo layout đã chọn, hỏi trước khi ghi bất cứ gì. Đổi layout thì mọi đường dẫn sắp xoá hay
+    đè phải còn đúng bản khung đã cài, hoặc đúng bản sắp cài (lần đổi trước bị đứt giữa chừng). Nâng cùng layout vẫn đè như
+    trước nay, chỉ nêu tên tệp dự án đã sửa."""
     layout = chosen(installer, target, requested)
     now, files = _record(installer, target)
     try:
-        after = expected(installer.SRC, layout) if layout == ARTIFACT or layout != now else {}
-        if layout == now:
-            return None
-        before = expected(installer.SRC, now)
+        tables = _tables(installer, target, layout)
     except xt_pack.PackError as exc:
         return f"✗ --layout {layout}: không dựng được {PACKED}: {exc}"
-    known = files or before
-    edited = [
-        rel
-        for rel, digest in sorted(known.items())
-        if _seen(installer, target / rel) not in ("", digest, before.get(rel, digest), after.get(rel, digest))
-    ]
-    if not edited:
+    after, known = tables[layout], _hashes(files, *tables.values())
+    if layout == now:
+        lost = _clashes(installer, target, known, set(), after) if files else []
+        if lost:
+            more = f" và {len(lost) - NAMED} tệp khác" if len(lost) > NAMED else ""
+            installer.log(
+                f"  ⚠ bản khung sẽ thay {len(lost)} tệp công cụ dự án đã sửa hoặc tự thêm: {', '.join(lost[:NAMED])}{more}"
+            )
+        return None
+    clashes = _clashes(installer, target, known, set(files or tables.get(now, {})), after)
+    if not clashes:
         return None
     hint = (
-        "đưa chúng về bản đã cài (`git checkout -- <tệp>`)"
+        "tệp của khung thì đưa về bản đã cài (`git checkout -- <tệp>`)"
         if files
-        else "bản cài này chưa ghi băm: chạy lại install.py không kèm --layout để nâng trước (lần đó ghi đè các tệp này)"
+        else "bản cài này chưa ghi băm: chạy lại install.py không kèm --layout để nâng trước (lần đó ghi đè tệp của khung)"
     )
     return (
-        f"✗ --layout {layout}: {len(edited)} tệp công cụ khác bản khung đã cài nên không xoá và chưa ghi gì: "
-        f"{', '.join(edited)} — {hint}, rồi đổi layout"
+        f"✗ --layout {layout}: {len(clashes)} tệp công cụ khác bản khung đã cài, đổi layout sẽ xoá hoặc đè chúng nên chưa ghi "
+        f"gì: {', '.join(clashes)} — {hint}; tệp riêng của dự án thì chuyển ra ngoài .xtemplates/; rồi đổi layout"
     )
 
 
@@ -144,29 +199,30 @@ def arrange(
     entry.write_bytes(launcher)
     archive = entry.with_name(PACKED)
     archive.write_bytes(data)
+    attributes = entry.with_name(ATTRIBUTES)
+    attributes.write_bytes(KEEP_BYTES)
     kept = [path for path in staged[:-1] if not in_artifact_only(path.name)]
-    return [*kept, archive, entry], [path for path in packages if not in_artifact_only(path.name)]
+    return [*kept, attributes, archive, entry], [path for path in packages if not in_artifact_only(path.name)]
 
 
 def settle(installer: ModuleType, target: Path, layout: str, names: list[str]) -> None:
     """Sau khi đặt `names`: xoá tệp công cụ của lần cài trước không còn dùng (chỉ tệp còn đúng băm) rồi ghi manifest."""
-    now, files = _record(installer, target)
+    _, files = _record(installer, target)
     scripts = target / SCRIPTS
     shipped = [scripts / name for name in names if (scripts / name).is_file()]
     shipped += [p for name in names for p in _files(scripts / name)]
     record = {p.relative_to(target).as_posix(): installer.hash_label(_digest(p.read_bytes())) for p in shipped}
-    if files:
-        source = expected(installer.SRC, now) if now != layout else {}
-    else:  # chưa ghi băm thì cũng không chắc layout cũ: lần đổi trước có thể đứt sau khi đã đặt `xt.pyz`
-        source = expected(installer.SRC, TREE)
-        source |= expected(installer.SRC, ARTIFACT) if (scripts / PACKED).is_file() else {}
-    for rel, digest in sorted((files or source).items()):
-        if rel not in record and _seen(installer, target / rel) in (digest, source.get(rel, digest)):
-            (target / rel).unlink()
+    known = _hashes(files, *_tables(installer, target, layout).values())
+    for rel in sorted(known.keys() - record.keys()):
+        if _seen(installer, target / rel) in known[rel]:
+            (target / rel).unlink(missing_ok=True)
             _prune(target / rel, scripts)
-    left = [name for name in xt_pack.PACKAGES if layout == ARTIFACT and (scripts / name).exists()]
+    unused = (PACKED,) if layout == TREE else xt_pack.PACKAGES
+    left = [name for name in unused if os.path.lexists(scripts / name)]
     if left:
-        installer.log(f"  ⚠ {SCRIPTS}/ còn tệp không phải của khung ở {', '.join(left)}, giữ nguyên — thừa thì xoá tay")
+        installer.log(
+            f"  ⚠ {SCRIPTS}/ còn {', '.join(left)} không phải của bản khung này, giữ nguyên — thừa thì xoá tay"
+        )
     tool: dict[str, Any] = {"layout": layout, "files": record}
     if installer.load_manifest_doc(target).get(KEY) != tool:
         installer.update_manifest_doc(target, **{KEY: tool})

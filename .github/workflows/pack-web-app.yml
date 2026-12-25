@@ -11,7 +11,9 @@ on:
     paths:
       - framework/templates/packs/web-app-ts/**
       - scripts/install.py
-      - scripts/xt_reuse.py
+      - scripts/xt*.py
+      - scripts/dev-task.sh
+      - requirements-e2e.txt
       - tests/pack_mutants.py
       - tests_e2e/vendor/axe/**
       - .github/workflows/pack-web-app.yml
@@ -20,7 +22,9 @@ on:
     paths:
       - framework/templates/packs/web-app-ts/**
       - scripts/install.py
-      - scripts/xt_reuse.py
+      - scripts/xt*.py
+      - scripts/dev-task.sh
+      - requirements-e2e.txt
       - tests/pack_mutants.py
       - tests_e2e/vendor/axe/**
       - .github/workflows/pack-web-app.yml
@@ -71,17 +75,12 @@ jobs:
           python3 scripts/install.py "$APP" --new --pack web-app-ts --idea "Quản lý khách hàng cho một cửa hàng"
           cd "$APP"
           pnpm install --frozen-lockfile
-      - name: Cổng tĩnh và nợ dùng lại bằng không
+      - name: Đúng lệnh CI của dự án mới, rồi nợ dùng lại bằng không
         run: |
           cd "$APP"
-          pnpm lint
-          pnpm typecheck
+          bash .xtemplates/scripts/dev-task.sh gate-par
           python3 .xtemplates/scripts/xt.py reuse-check --strict
           python3 .xtemplates/scripts/xt.py contrast src/app/globals.css --pairs src/app/contrast-pairs.txt
-      - name: Bộ test trên PostgreSQL nhúng
-        run: |
-          cd "$APP"
-          pnpm test
       - name: Bộ test trên PostgreSQL thật
         run: |
           cd "$APP"

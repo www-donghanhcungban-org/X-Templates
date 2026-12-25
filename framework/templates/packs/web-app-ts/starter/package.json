@@ -10,11 +10,11 @@
   },
   "scripts": {
     "dev": "next dev",
-    "build": "next build && cp -rT .next/static .next/standalone/.next/static && if [ -d public ]; then cp -rT public .next/standalone/public; fi",
+    "build": "flock node_modules/.next.lock next build && cp -rT .next/static .next/standalone/.next/static && if [ -d public ]; then cp -rT public .next/standalone/public; fi",
     "start": "node .next/standalone/server.js",
     "lint": "biome ci --error-on-warnings .",
     "format": "biome check --write .",
-    "typecheck": "next typegen && tsc -p tsconfig.json",
+    "typecheck": "flock node_modules/.next.lock sh -c 'next typegen && tsc -p tsconfig.json'",
     "test": "vitest run",
     "db:new": "node scripts/new-resource.ts",
     "migrate": "node --env-file-if-exists=.env.migration scripts/migrate.ts"
@@ -36,7 +36,7 @@
     "@biomejs/biome": "2.6.11",
     "@electric-sql/pglite": "0.6.4",
     "@tailwindcss/postcss": "4.3.5",
-    "@types/node": "26.6.12",
+    "@types/node": "24.19.5",
     "@types/pg": "8.23.1",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",

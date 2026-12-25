@@ -1590,6 +1590,18 @@
   {
    "reason": "Nội dung sổ từ chối, hạn giờ của adapter và thứ tự hỏi/cấm trong hook MCP: corpus xét từng lệnh qua guard.py nên không phủ; kiểm bằng tests.test_denials, tests.test_adapters và tests.test_hook_matchers.",
    "ids": ["AUD-SEC-1052", "AUD-SEC-1053", "AUD-SEC-1054"]
+  },
+  {
+   "reason": "Cách đặt tệp công cụ của `install.py --layout`, không phải quyết định guard/PR/CI; kiểm bằng tests.test_artifact_layout.",
+   "ids": ["AUD-CI-057", "AUD-HAR-1089"]
+  },
+  {
+   "reason": "Phép đếm và so mốc của `xt.py reuse-check` chạy ở dự án đích, corpus không mô phỏng lệnh này; kiểm bằng tests.test_reuse.",
+   "ids": ["AUD-HAR-1090", "AUD-HAR-1091", "AUD-HAR-1092", "AUD-HAR-1093", "AUD-HAR-1096"]
+  },
+  {
+   "reason": "Mã, README và lệnh của gói web-app-ts, định dạng workflow ở gói mẫu: không phải quyết định guard/PR/CI; kiểm bằng tests.test_pack_web_app, tests.test_packs, tests.test_install_new và workflow pack-web-app.",
+   "ids": ["AUD-CI-058", "AUD-CI-059", "AUD-SEC-1059", "AUD-CODE-109", "AUD-CODE-111", "AUD-DOC-371"]
   }
  ]
 }

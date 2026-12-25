@@ -9,9 +9,15 @@ import { migrate } from "./migrate.ts";
 export async function openEmbedded(): Promise<Db> {
   await mkdir(".data", { recursive: true });
   const pglite = await PGlite.create(".data/db");
-  await migrate({
-    exec: async (text) => void (await pglite.exec(text)),
-    rows: async (text) => (await pglite.query<Row>(text)).rows,
-  });
+  try {
+    await migrate({
+      exec: async (text) => void (await pglite.exec(text)),
+      rows: async (text) => (await pglite.query<Row>(text)).rows,
+    });
+  } catch (error) {
+    // Lần tải trang sau mở lại từ đầu; không đóng thì mỗi lần giữ thêm cả trăm MB.
+    await pglite.close();
+    throw error;
+  }
   return new Kysely<Tables>({ dialect: new PGliteDialect({ pglite }) });
 }

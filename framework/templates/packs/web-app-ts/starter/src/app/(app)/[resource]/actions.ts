@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { ShownOrgId } from "../../../components/shown-org.tsx";
 import { findResource } from "../../../resources/index.ts";
 import { getDb } from "../../../server/db.ts";
 import { type Outcome, removeRecord, saveRecord } from "../../../server/records.ts";
@@ -33,9 +34,10 @@ async function guarded(
   }
 }
 
+/** `openedIn` lấy từ `useShownOrg()`, không lấy từ trang: kiểu `ShownOrgId` giữ điều đó. */
 export async function saveAction(
   resourceName: string,
-  openedIn: string,
+  openedIn: ShownOrgId,
   target: { id: string; version: number } | null,
   _previous: FormState,
   form: FormData,
@@ -54,7 +56,7 @@ export async function saveAction(
   return { ...outcome, values };
 }
 
-export async function removeAction(resourceName: string, openedIn: string, id: string): Promise<FormState> {
+export async function removeAction(resourceName: string, openedIn: ShownOrgId, id: string): Promise<FormState> {
   const member = await requireMember();
   const resource = findResource(resourceName);
   const outcome = await guarded(resourceName, openedIn === member.orgId, async () =>

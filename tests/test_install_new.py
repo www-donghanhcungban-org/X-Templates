@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -125,18 +126,18 @@ class InstallNewTest(unittest.TestCase):
         self.assertNotIn("github-text", doctor.stdout)
 
     def test_acc_111_readme_and_stdout_share_next_steps(self) -> None:
-        """ACC-111-1/2/3: README có 6 bước; stdout kết thúc bằng đúng các bước đó; không còn câu `list profiles`."""
+        """ACC-111-1/2/3: README có 8 bước; stdout kết thúc bằng đúng các bước đó; không còn câu `list profiles`."""
         code, output = self.run_new()
         self.assert_created(code, output)
         readme = (self.target / "README.md").read_text(encoding="utf-8")
         section = readme.split("## Bắt đầu\n\n", 1)[1].split("\n\n", 1)[0].splitlines()
-        self.assertEqual([line.split(". ", 1)[0] for line in section], [str(n) for n in range(1, 8)])
+        self.assertEqual([line.split(". ", 1)[0] for line in section], [str(n) for n in range(1, 9)])
         self.assertIn("`cd notes`", section[0])
         self.assertIn("`pnpm prototype`", section[1])
         self.assertIn("`pnpm dev`", section[2])
         self.assertIn("deploy run --env dev", section[3])
         self.assertIn("http://127.0.0.1:4317", section[3])
-        tail = output.rstrip("\n").splitlines()[-8:]
+        tail = output.rstrip("\n").splitlines()[-9:]
         self.assertEqual(tail[0], "[install] Xong. Dự án notes đã sẵn sàng. Bước kế:")
         self.assertEqual(tail[1:], [f"[install]   {line}" for line in section])
         self.assertNotIn("list profiles", output)
@@ -162,6 +163,16 @@ class InstallNewTest(unittest.TestCase):
         self.target.mkdir()
         install.new_project_readme(self.target, "notes", "ý", install.new_next_steps("notes", {}))
         self.assertNotIn("\n\n\n", (self.target / "README.md").read_text(encoding="utf-8"))
+
+    def test_next_steps_point_to_the_pack_guide_that_was_installed(self) -> None:
+        """Rà trước 3.51.0: người mới không thấy cách triển khai vì README dự án không dẫn tới README của gói."""
+        for pack in ("web-api-ts", "web-app-ts", "site-cms-ts"):
+            with self.subTest(pack):
+                steps = install.new_next_steps("notes", install.load_pack(pack))
+                guides = [m for step in steps for m in re.findall(r"`(\.xtemplates/\S+/README\.md)`", step)]
+                self.assertEqual(len(guides), 1)
+                self.assertTrue((ROOT / guides[0].removeprefix(".xtemplates/")).is_file())
+        self.assertEqual(len(install.new_next_steps("notes", {"id": "a`b"})), 4)
 
     def test_next_steps_follow_runnable_order_with_prerequisites(self) -> None:
         """R-21: prototype trước, rồi bản dev có DB, rồi preview Docker; mỗi bước chạy được ghi điều kiện cần."""

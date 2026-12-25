@@ -33,8 +33,8 @@ export default async function ResourcePage({ params, searchParams }: Props) {
   const untouched = list.total === 0 && !search;
   const canWrite = allows(resource, "write", member.role);
   const canRemove = allows(resource, "remove", member.role);
-  // Ghi chú dài làm bảng khó đọc nên chỉ xem trong form.
-  const shown = Object.entries(resource.fields).filter(([, field]) => field.kind !== "note");
+  // Ghi chú dài làm bảng khó đọc nên xem trong form; người chỉ xem không có form thì đọc ở bảng.
+  const shown = Object.entries(resource.fields).filter(([, field]) => field.kind !== "note" || !canWrite);
   const pageLink = (page: number): string =>
     `/${name}?${new URLSearchParams({ ...(search ? { q: search } : {}), page: String(page) })}`;
 
@@ -75,7 +75,12 @@ export default async function ResourcePage({ params, searchParams }: Props) {
         {list.records.length > 0 ? (
           <DataTable
             caption={resource.label}
-            columns={shown.map(([key, field]) => ({ key, label: field.label, numeric: field.kind === "money" }))}
+            columns={shown.map(([key, field]) => ({
+              key,
+              label: field.label,
+              numeric: field.kind === "money",
+              long: field.kind === "note",
+            }))}
             rows={list.records.map((record) => ({
               id: record.id,
               cells: Object.fromEntries(shown.map(([key, field]) => [key, show(field, record.values[key])])),

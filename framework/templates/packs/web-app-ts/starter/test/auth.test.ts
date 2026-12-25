@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type Auth, createAuth } from "../src/server/auth.ts";
 import { createOrganization, findMember } from "../src/server/members.ts";
-import { count, newActor, openDb, type TestDb } from "./helpers.ts";
+import { count, logged, newActor, openDb, refuseInsert, type TestDb } from "./helpers.ts";
 
 const ORIGIN = "http://localhost:3000";
 const PASSWORD = "mot-cau-dai-de-nho";
@@ -44,7 +44,7 @@ describe("đăng nhập", () => {
   });
 
   it("mật khẩu ngắn bị từ chối; sai mật khẩu và email lạ trả lời giống nhau", async () => {
-    expect((await signUp("ngan@example.com", "ngan")).status).toBe(400);
+    expect((await signUp("ngan@example.com", "muoi-mot-ky")).status).toBe(400);
     await signUp("binh@example.com");
     const wrong = await call("sign-in/email", { email: "binh@example.com", password: "sai-mat-khau-roi" });
     const unknown = await call("sign-in/email", { email: "khong-co@example.com", password: "sai-mat-khau-roi" });
@@ -61,6 +61,24 @@ describe("đăng nhập", () => {
     const from = { "x-forwarded-for": "203.0.113.9" };
     for (let n = 0; n < 5; n++) await call("sign-in/email", { email: "dung@example.com", password: "sai-mat-khau-roi" }, from);
     expect((await call("sign-in/email", { email: "dung@example.com", password: PASSWORD }, from)).status).toBe(429);
+  });
+
+  it("tạo quá nhiều tài khoản từ một địa chỉ thì bị chặn", async () => {
+    const from = { "x-forwarded-for": "203.0.113.10" };
+    const attempt = () => call("sign-up/email", { email: "lien-tuc@example.com", password: "ngan", name: "An" }, from);
+    for (let n = 0; n < 10; n++) expect((await attempt()).status).toBe(400);
+    expect((await attempt()).status).toBe(429);
+  });
+
+  it("cơ sở dữ liệu từ chối đăng ký thì nhật ký có mã lỗi, không có email", async () => {
+    const restore = await refuseInsert(t.runner, "user", "email");
+    try {
+      const log = await logged(async () => expect((await signUp("trung@example.com")).ok).toBe(false));
+      expect(log).toContain("P0001");
+      expect(log).not.toContain("trung@example.com");
+    } finally {
+      await restore();
+    }
   });
 
   it("yêu cầu có cookie từ trang khác bị từ chối", async () => {

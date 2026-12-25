@@ -118,7 +118,7 @@ class MutantTest(unittest.TestCase):
         for command in (
             "--new --pack web-app-ts",
             "reuse-check --strict",
-            "          pnpm test\n",
+            "dev-task.sh gate-par",
             'TEST_DATABASE_URL="$ADMIN_URL" pnpm test\n',
             'pack_mutants.py sweep framework/templates/packs/web-app-ts "$APP"',
             "grep -F startup_refused",

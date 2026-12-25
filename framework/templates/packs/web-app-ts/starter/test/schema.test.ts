@@ -165,6 +165,19 @@ describe("tài khoản của ứng dụng", () => {
     }
   });
 
+  it("vai trò dữ liệu nghiệp vụ không đọc được tài khoản, tổ chức, thành viên", async () => {
+    await t.admin.connection().execute(async (db) => {
+      await sql`SET ROLE app_rw`.execute(db);
+      try {
+        for (const table of ["user", "session", "account", "organizations", "members"]) {
+          await expect(db.selectFrom(table).selectAll().execute(), table).rejects.toThrow(/permission denied/);
+        }
+      } finally {
+        await sql`RESET ROLE`.execute(db);
+      }
+    });
+  });
+
   /** Chạy `assertSafeAccount` bằng một tài khoản mới đã được cấp thêm quyền. */
   async function checkAs(grants: (name: string) => string, undo = ""): Promise<void> {
     const name = `web_${Math.random().toString(36).slice(2, 10)}`;

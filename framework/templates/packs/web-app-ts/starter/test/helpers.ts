@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { Kysely, PGliteDialect, PostgresDialect, sql } from "kysely";
 import pg from "pg";
+import { vi } from "vitest";
 import type { Role } from "../src/resources/define.ts";
 import type { Db, Tables } from "../src/server/db.ts";
 import { createOrganization, findMember } from "../src/server/members.ts";
@@ -61,6 +62,31 @@ async function openServer(url: string): Promise<TestDb> {
       await root.end();
     },
   };
+}
+
+/** Chạy `run` và trả mọi thứ nó in ra, gồm cả chi tiết nằm trong lỗi. */
+export async function logged(run: () => Promise<unknown>): Promise<string> {
+  const lines: unknown[] = [];
+  const spies = (["log", "info", "warn", "error"] as const).map((name) =>
+    vi.spyOn(console, name).mockImplementation((...args) => void lines.push(...args)),
+  );
+  try {
+    await run();
+  } finally {
+    for (const spy of spies) spy.mockRestore();
+  }
+  return lines.map((line) => (line instanceof Error ? JSON.stringify({ ...line, text: line.message }) : String(line))).join("\n");
+}
+
+/**
+ * Mọi lần thêm vào `table` đều lỗi, câu thông báo mang giá trị của `column`. Không dựa vào `detail`: PostgreSQL giấu giá trị ở đó
+ * khi bảng có RLS. Trả hàm gỡ.
+ */
+export async function refuseInsert(runner: SqlRunner, table: string, column: string): Promise<() => Promise<void>> {
+  await runner.exec(`CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS
+    $f$ BEGIN RAISE EXCEPTION 'từ chối %', NEW."${column}"; END $f$;
+    CREATE TRIGGER refuse BEFORE INSERT ON "${table}" FOR EACH ROW EXECUTE FUNCTION refuse()`);
+  return () => runner.exec(`DROP TRIGGER refuse ON "${table}"; DROP FUNCTION refuse()`);
 }
 
 let counter = 0;

@@ -153,6 +153,46 @@
       "find": "  if (!sameOrg) return { status: \"conflict\" };\n",
       "replace": "",
       "expect_fail": "form mở từ tổ chức cũ không ghi sang tổ chức mới"
+    },
+    {
+      "id": "members-readable",
+      "why": "vai trò dữ liệu nghiệp vụ đọc được thành viên của mọi tổ chức",
+      "file": "migrations/0001_base.sql",
+      "find": "GRANT SELECT, INSERT ON organizations, members TO app_auth;",
+      "replace": "GRANT SELECT, INSERT ON organizations, members TO app_auth, app_rw;",
+      "expect_fail": "vai trò dữ liệu nghiệp vụ không đọc được tài khoản, tổ chức, thành viên"
+    },
+    {
+      "id": "short-password",
+      "why": "nhận mật khẩu ngắn hơn 12 ký tự",
+      "file": "src/server/auth.ts",
+      "find": "minPasswordLength: 12",
+      "replace": "minPasswordLength: 8",
+      "expect_fail": "mật khẩu ngắn bị từ chối; sai mật khẩu và email lạ trả lời giống nhau"
+    },
+    {
+      "id": "sign-up-unlimited",
+      "why": "một địa chỉ tạo tài khoản không giới hạn",
+      "file": "src/server/auth.ts",
+      "find": ", \"/sign-up/email\": { window: 3600, max: 10 }",
+      "replace": "",
+      "expect_fail": "tạo quá nhiều tài khoản từ một địa chỉ thì bị chặn"
+    },
+    {
+      "id": "auth-log-detail",
+      "why": "nhật ký ghi nguyên lỗi cơ sở dữ liệu, trong đó có email",
+      "file": "src/server/auth.ts",
+      "find": "JSON.stringify({ event: \"auth\", level, message, code: errorCode(details) })",
+      "replace": "level, message, ...details",
+      "expect_fail": "cơ sở dữ liệu từ chối đăng ký thì nhật ký có mã lỗi, không có email"
+    },
+    {
+      "id": "action-log-detail",
+      "why": "nhật ký ghi nguyên lỗi cơ sở dữ liệu, trong đó có giá trị người dùng vừa nhập",
+      "file": "src/app/(app)/[resource]/actions.ts",
+      "find": "console.error(JSON.stringify({ event: \"record_action_failed\", resource: resourceName, code }));",
+      "replace": "console.error(code, error);",
+      "expect_fail": "cơ sở dữ liệu báo lỗi thì nhật ký có mã lỗi, không có giá trị vừa nhập"
     }
   ]
 }
