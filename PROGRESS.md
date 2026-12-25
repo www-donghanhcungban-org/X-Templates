@@ -1,6 +1,6 @@
 # PROGRESS.md — Khung X-Templates
 
-> Giai đoạn hiện tại: G8 Vận hành & tiến hoá (khung 3.50.0, pha `harden` — D-136) · Cập nhật: 2026-12-25
+> Giai đoạn hiện tại: G8 Vận hành & tiến hoá (khung 3.51.0, pha `harden` — D-136) · Cập nhật: 2026-12-25
 
 ## Đang làm
 
@@ -26,7 +26,7 @@
 - **Vận hành đã học**: trước khi mở PR chạy ba phép blueprint hay làm CI đỏ — `git grep` `BASE-DATA-006` (`fromtimestamp(int(x))` khớp regex, gán biến trước), `BASE-GATE-003` (không `type: ignore`/`noqa` kể cả ở test), `BASE-CFG-003` (biến `XT_*` mới phải có trong README); mô-đun `framework/` không liên kết tới `docs/ops/`. Gộp main bằng `xt_toil.py merge-main` (tự gỡ CHANGELOG hai phía dòng đơn, từ chối DECISIONS) và đóng dấu nhóm bằng `xt_toil.py audit-restamp`. GO-NO-GO sửa bằng Write nguyên tệp (guard chặn Edit), ký bằng một lệnh `release-sign` đơn. Phụ thuộc gián tiếp dính CVE làm `pack-npm-audit` đỏ: ghim bản vá đủ tuổi bằng `overrides`; không `pnpm install` trong cây template. Sổ quyết định chỉ sửa bằng Edit/`loop decide`; lệnh Bash chia nhỏ, `git commit` ở lệnh riêng; chờ việc nền bằng vòng có giới hạn, không `sleep` dài hay `pgrep -f`.
 
 ## Bàn giao phiên
-- 2026-12-25 · **[PLAN ít mã hơn](docs/autopilot/PLAN-less-code-2026-12-25.md)** (D-968): `reuse-check` (#1448), gói `web-app-ts` (#1449), `install.py --layout artifact` (ADR-0193) xong; T-5851, T-5853 chờ cắt bản kế.
+- 2026-12-25 · SHA `main` trước PR ký: `c00be5dc` (#1456). **3.51.0** (D-969) chờ chủ repo ký [GO-NO-GO](docs/ops/GO-NO-GO-2026-12-25-v3.51.0.md) §5. Sau đó theo [PLAN ít mã hơn](docs/autopilot/PLAN-less-code-2026-12-25.md) (D-968): T-5851 bật `reuse-check` ở dự án web, T-5853 thử `--layout artifact` ở một dự án thật.
 - 2026-12-24 · **3.50.0 phát hành** (#1446, #1447), chủ repo ký. Sau đó: ghép blueprint cho tám dự án (D-964), hai lỗ guard ở nhánh `fix/guard-350-links`, `fix/guard-350-orange` (D-967).
 - 2026-12-24 · **[PLAN nâng cấp](docs/autopilot/PLAN-comprehensive-upgrade-2026-12-23.md) đã nghiệm thu** (#1408…#1440). Chưa đạt: phút máy CI giảm 25 %, `--help` ≤ 250 ms (D-963). Sửa `guard.py` thì `xt_guard_pin.py drop`; trước khi cắt bản chạy `write` với đủ ba bản Python (ADR-0190).
 - 2026-12-23 · **3.49.0 phát hành** (thẻ `v3.49.0`, #1406); nợ sổ audit (D-936) do PLAN nâng cấp làm (D-937).
