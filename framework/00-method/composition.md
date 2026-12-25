@@ -1,7 +1,7 @@
 ---
 title: Ghép blueprint cho một dự án
 kind: method
-updated: 2026-12-23
+updated: 2026-12-26
 ---
 
 # Ghép blueprint cho một dự án

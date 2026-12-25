@@ -3633,3 +3633,10 @@
 - Chọn: Giữ sáu cặp đo, thêm đợt theo rủi ro và hồ sơ, dùng ca đối chứng và sổ hiện có
 - Lý do (tiêu chí chất lượng cuối): D-980 giữ mốc so sánh. Khung có 2905 mục và gói site đã thử metadata. Đo phần thiếu và tách tác động tìm kiếm theo kênh giúp tránh lặp hoặc suy diễn từ số tick.
 - Đường lùi: Rút riêng đợt bổ sung, ghi lý do ở sổ theo quy ước, giữ nguyên các thử nghiệm và lớp bảo vệ cũ.
+
+### D-982 · 2026-12-25T23:48:16+00:00 · Bắt đầu D-981 sớm và kiểm các hồ sơ chưa có ứng dụng bằng cách nào?
+
+- Phương án: (1) Bắt đầu ngay theo yêu cầu chủ, fixture ngoại tuyến với hợp đồng, biến thể sai và dữ liệu tổng hợp, đánh dấu giới hạn · (2) Chờ đến 24/01 và đợi đủ ứng dụng thật cho từng ngành
+- Chọn: Bắt đầu ngay theo yêu cầu chủ, fixture ngoại tuyến với hợp đồng, biến thể sai và dữ liệu tổng hợp, đánh dấu giới hạn
+- Lý do (tiêu chí chất lượng cuối): Chủ yêu cầu triển khai ngay. Có thể đo được luồng trên fixture, tách khỏi sáu cặp D-980 và các kết luận người dùng thật. Không suy rộng từ mô phỏng.
+- Đường lùi: Lùi từng fixture, chỉ mở rộng khi có thử nghiệm trên đích và dữ liệu đủ kỳ.
