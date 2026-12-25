@@ -70,7 +70,8 @@ COLOR_RE = re.compile(
     rf"|\b(?:solid|dashed|dotted|double|inset|0|\d+(?:px|r?em|%|deg))\s+){HEX}"
     rf"|^\s*{HEX}(?=\s*(?:[,;)]|\d+%|$)){NAMED}"
 )
-SELECTOR_RE = re.compile(r"[^{}]*\{")
+# Neo ở đầu dòng hoặc sau ngoặc: không neo thì một dòng dài (phông nhúng base64) tốn theo bình phương độ dài.
+SELECTOR_RE = re.compile(r"(?:^|(?<=[{}]))[^{}]*\{")
 LINK_RE = re.compile(r"(?:href|to)=[\"']#[^\"']*[\"']")
 TOKEN_RE = re.compile(r"^\s*--[\w-]+\s*:")
 STYLE_RE = re.compile(r"\bstyle=(?:\{\{(?!\s*[\"']--)|\"(?!\s*--))")
@@ -206,6 +207,7 @@ def load_settings(root: Path, name: str, against: Optional[str]) -> Settings:
     if not _tree(root, against, name):
         settings = read_baseline(root, name)
         settings.source = f"{name} của cây làm việc ({against} chưa có mốc)"
+        settings.known = frozenset(_tree(root, against))
         return settings
     shown = _git(root, "show", f"{against}:./{name}")
     if shown.returncode:
@@ -226,9 +228,14 @@ def baseline_problems(root: Path, name: str, base: Settings) -> List[str]:
     if mine.max_lines > base.max_lines:
         out.append(f"mốc bị nới: `max_lines` {base.max_lines} → {mine.max_lines}")
     # Siết cấu hình (bớt `ignore`, hạ `max_lines`) làm lộ nợ cũ: số ghi đúng bằng số đo theo cấu hình mới thì không phải nới.
+    # Tệp PR này mới thêm thì không có nợ cũ nào để lộ.
     rows = worse(root, base, mine.counts)
     real = measure(root, mine).counts if rows else {}
-    out += [f"mốc bị nới: {rule} {p}: {old} → {now}" for rule, p, old, now in rows if now > real[rule].get(p, 0)]
+    out += [
+        f"mốc bị nới: {rule} {p}: {old} → {now}"
+        for rule, p, old, now in rows
+        if p not in base.known or now > real[rule].get(p, 0)
+    ]
     # Để lại thì PR sau mượn được số nợ của tệp đã xoá.
     lost = sorted({path for files in mine.counts.values() for path in files if not (root / path).exists()})
     if lost:

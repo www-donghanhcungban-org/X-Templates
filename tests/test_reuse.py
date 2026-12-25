@@ -13,8 +13,9 @@ import unittest.mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "tests")]
 
+import cpu_budget
 import xt_reuse as xr
 
 ENV = {
@@ -113,6 +114,13 @@ class MeasureTest(ReuseCase):
             with self.subTest(line=line):
                 self.put("app/a.css", line + "\n")
                 self.assertEqual(self.counts()["RC-002"].get("app/a.css", 0), expected)
+
+    def test_long_css_line_is_not_quadratic(self):
+        def scan(size):
+            css = "@font-face{}" + "src: url(data:font/woff2;base64," + "A" * size + ")"
+            xr.scan_lines("a.css", css, xr.Settings(), xr.Report())
+
+        cpu_budget.assert_not_quadratic(self, scan, 20_000)
 
     def test_inline_style_ignores_css_variables(self):
         self.put("app/page.tsx", '<i style={{ width: 3 }} />\n<i style={{ "--w": w }} />\n')
@@ -264,6 +272,29 @@ class RatchetTest(ReuseCase):
         inflated["counts"]["RC-001"]["legacy/0.tsx"] = 9
         self.put(xr.BASELINE, json.dumps(inflated))
         self.assertIn("legacy/0.tsx: 0 → 9", self.cli("--against", "main")[1])
+
+    def test_debt_added_in_an_ignored_folder_cannot_be_moved_out_later(self):
+        self.put("legacy/old.tsx", "<button>\n")
+        self.put(xr.BASELINE, json.dumps({"schema": 1, "ignore": ["legacy/*"], "counts": {}}))
+        self.commit()
+        self.put("legacy/new.tsx", "<button>\n" * 4)
+        self.put(xr.BASELINE, json.dumps({"schema": 1, "counts": {}}))
+        self.cli("--write-baseline", "--accept-worse", "siết cấu hình")
+        code, out = self.cli("--against", "main")
+        self.assertEqual(code, 1)
+        self.assertIn("RC-001 legacy/new.tsx: 0 → 4", out)
+        self.assertNotIn("legacy/old.tsx", out)
+
+    def test_first_baseline_listing_a_draft_that_was_not_committed_fails_right_away(self):
+        self.put("app/a.tsx", "<button>\n")
+        self.commit()
+        self.put("app/draft.tsx", "<button>\n")
+        self.cli("--write-baseline")
+        self.assertEqual(self.cli("--against", "main")[0], 0)
+        (self.root / "app/draft.tsx").unlink()
+        code, out = self.cli("--against", "main")
+        self.assertEqual(code, 1)
+        self.assertIn("app/draft.tsx", out)
 
     def test_many_lost_files_are_summarised(self):
         self.assertEqual(xr.brief(["a", "b"]), "a, b")
