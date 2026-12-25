@@ -79,10 +79,9 @@
 | T-5883 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-02-25 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
 | T-5884 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-02-10 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
 | T-5885 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-02-28 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
-| T-5887 | [PLAN-lean-quality-2026-12-26.md](PLAN-lean-quality-2026-12-26.md) | làm | 2027-01-30 | không | D-981 · độ sâu |
-| T-5888 | [PLAN-lean-quality-2026-12-26.md](PLAN-lean-quality-2026-12-26.md) | hoãn | 2027-02-06 | T-5887 | D-981 · phạm vi |
-| T-5889 | [PLAN-lean-quality-2026-12-26.md](PLAN-lean-quality-2026-12-26.md) | hoãn | 2027-02-06 | T-5887 | D-981 · quyền và chuẩn |
-| T-5890 | [PLAN-lean-quality-2026-12-26.md](PLAN-lean-quality-2026-12-26.md) | hoãn | 2027-02-13 | T-5887 | D-981 · nhu cầu và kiến trúc |
+| T-5888 | [PLAN-lean-quality-2026-12-26.md](PLAN-lean-quality-2026-12-26.md) | làm | 2027-02-06 | không | D-981 · phạm vi |
+| T-5889 | [PLAN-lean-quality-2026-12-26.md](PLAN-lean-quality-2026-12-26.md) | làm | 2027-02-06 | không | D-981 · quyền và chuẩn |
+| T-5890 | [PLAN-lean-quality-2026-12-26.md](PLAN-lean-quality-2026-12-26.md) | làm | 2027-02-13 | không | D-981 · nhu cầu và kiến trúc |
 | T-5891 | [PLAN-lean-quality-2026-12-26.md](PLAN-lean-quality-2026-12-26.md) | hoãn | 2027-02-20 | T-5889 | D-981 · an toàn |
 | T-5892 | [PLAN-lean-quality-2026-12-26.md](PLAN-lean-quality-2026-12-26.md) | hoãn | 2027-02-27 | T-5891 | D-981 · dữ liệu và API |
 | T-5893 | [PLAN-lean-quality-2026-12-26.md](PLAN-lean-quality-2026-12-26.md) | hoãn | 2027-03-06 | T-5892 | D-981 · giao và phục hồi |
