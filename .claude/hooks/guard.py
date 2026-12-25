@@ -11535,8 +11535,20 @@ CROSS_MERGE_RE = re.compile(
 def _cross_merge(root: str) -> Optional[Tuple[str, str]]:
     """Quyết định cho lệnh dạng trên; None (dạng khác, hoặc chính repo của phiên) → luật cũ."""
     m = CROSS_MERGE_RE.fullmatch(SHADOW.get()[0].strip(" \n")) if len(SHADOW.get()) == 1 else None
-    d = merge_check([m[1], "--repo", m[2]], root) if m else {}
-    if not m or d.get("cross_repo") is not True:
+    if not m:
+        return None
+    # Lệnh ngắn và chỉ có một nên không cần hạn của bộ quét: chờ đủ hạn của merge-check, rồi dời hạn quyết định đúng số giây đó.
+    start, due = time.monotonic(), DEADLINE.get()
+    DEADLINE.set(start + MERGE_CHECK_TIMEOUT)
+    d = merge_check([m[1], "--repo", m[2]], root)
+    took = time.monotonic() - start
+    DEADLINE.set(due + took)
+    if took >= MERGE_CHECK_TIMEOUT:
+        why = (
+            f"{EXTERNAL_ASK} — merge-check quá {MERGE_CHECK_TIMEOUT:g} giây (GitHub chậm, hoặc nhiều PR mở đứng trước)"
+        )
+        return "ask", CodedReason(why, "UNVERIFIED")
+    if d.get("cross_repo") is not True:
         return None
     host = os.environ.get("GH_HOST") or str(d.get("host"))  # merge-check chạy không có GH_HOST, lệnh thật thì có
     return _merge_ask("", [m[1]], root, m[2], [m[3]], host, gh_pr=True, found=d)

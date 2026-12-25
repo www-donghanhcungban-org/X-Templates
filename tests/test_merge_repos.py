@@ -11,6 +11,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 import unittest.mock as mock
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -29,6 +30,7 @@ import xt_merge_repos as repos
 REAL_RUN = subprocess.run
 HOST = "github.com"
 HOME, APP = "me/home", "org/app"
+BOM = "\ufeff"
 HEAD, OTHER, BASE = "a" * 40, "c" * 40, "b" * 40
 LAW = "merge_autonomy: L3\nmerge_actor: session\nmerge_review: optional\nmerge_hard_exceptions: auto\n"
 OPEN = "merge_autonomy: L3\nmerge_repos: org/*\n"
@@ -172,6 +174,9 @@ class AllowListTest(CrossRepoCase):
             "merge_repos: org/*\nmerge_repos: org/*\n": False,
             "merge_repos: org/apps\n": False,
             "merge_repos: \u043erg/*\n": False,  # chữ о Kirin
+            BOM + OPEN: False,
+            BOM + "merge_repos: org/*\n": False,  # `_hard_key_lines` không thấy dòng này nên PR thêm nó không bị giữ
+            BOM + "# ghi chú\n" + OPEN: False,
             "merge_repos: other/x, ORG/App\n": True,
             "merge_repos: org/*\n": True,
         }
@@ -243,7 +248,7 @@ class TargetLawTest(CrossRepoCase):
             LAW + 'merge_risk_paths: "src/*"\n': "merge",
             LAW.replace(": auto", ": human") + 'merge_risk_paths: "src/*"\n': "human",
             "merge_actor: session\n": "human",
-            "\ufeff" + LAW.replace("L3", "L4"): "merge",
+            LAW.replace("L3", "L4") + "# merge_review: required\n": "merge",
         }
         for text, verdict in cases.items():
             with self.subTest(law=text):
@@ -254,9 +259,24 @@ class TargetLawTest(CrossRepoCase):
                     self.assertIn("--repo org/app", d["next"])
                     self.assertNotIn("{owner}", d["next"])
 
-    def test_bom_does_not_hide_the_first_key(self) -> None:
-        self.law("\ufeffmerge_review: required\n" + LAW.replace("merge_review: optional\n", ""))
-        self.assertEqual(self.check()["verdict"], "review")
+    def test_hidden_character_before_a_key_refuses(self) -> None:
+        """Bộ đọc `xt.yaml` đã commit giữ BOM nên không thấy khoá ở dòng đầu: PR thêm dòng đó không bị giữ cho người."""
+        rest = "merge_autonomy: L3\nmerge_actor: session\n"
+        self.gh.pr_file = "src/login.py"
+        for law, why in (
+            (BOM + LAW.replace("L3", "L4"), "BOM"),
+            (BOM + "merge_hard_exceptions: auto\n" + rest, "BOM"),
+            (BOM + "merge_review: required\n" + rest, "BOM"),
+            (BOM + "# ghi chú\n" + LAW, "BOM"),
+            (LAW + BOM + "merge_review: required\n", "merge_review"),
+            (LAW + "\u200bmerge_review: required\n", "merge_review"),
+            (LAW + "\u00a0merge_review: required\n", "merge_review"),
+            (LAW + "merge_review\u200b: required\n", "merge_review"),
+            (LAW + "{merge_review: required}\n", "merge_review"),
+        ):
+            with self.subTest(law=law):
+                self.law(law)
+                self.refused(self.check(), why)
 
     def test_missing_unreadable_or_strange_law_refuses(self) -> None:
         cases = (
@@ -557,6 +577,56 @@ class GuardVerdictTest(GuardCase):
         self.decide(f"gh pr merge 7 --squash --match-head-commit {HEAD}")
         self.decide(f"{CMD} && true")
         self.assertNotIn("--repo", [word for call in self.seen for word in call])
+
+
+class GuardWaitTest(CrossRepoCase):
+    """`merge-check --repo` đọc hàng chục đường REST, lâu hơn hạn 15 giây của bộ quét. Đồng hồ giả, không chờ thật."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.clock, self.took = 0.0, 40.0
+        self.waits: list[tuple[bool, float]] = []
+        fake = mock.Mock(wraps=time, monotonic=lambda: self.clock)
+        self.enterContext(mock.patch.object(guard, "time", fake))
+        self.enterContext(mock.patch.object(subprocess, "run", side_effect=self.run_tool))
+
+    def run_tool(self, argv: list[str], **kwargs: object) -> object:
+        if "merge-check" not in argv:
+            return REAL_RUN(argv, **kwargs)
+        limit = float(str(kwargs["timeout"]))
+        self.waits.append(("--repo" in argv, limit))
+        self.clock += min(self.took, limit)
+        if self.took > limit:
+            raise subprocess.TimeoutExpired(argv, limit)
+        return subprocess.CompletedProcess(argv, 0, json.dumps(GOOD), "")
+
+    def decide(self, cmd: str = CMD) -> tuple[str, str, str]:
+        out = guard.apply_policy(guard.bash_decision(cmd, str(self.repo), str(self.repo)))
+        return str(out["decision"]), str(out["code"]), str(out["reason"])
+
+    def test_slow_check_is_waited_for(self) -> None:
+        self.assertLess(guard.DECISION_SECONDS, self.took)
+        self.assertEqual(self.decide()[:2], ("allow", "RULE_ALLOW"))
+        self.assertEqual(self.waits, [(True, float(guard.MERGE_CHECK_TIMEOUT))])
+        self.assertEqual(guard.DEADLINE.get(), float("inf"))
+
+    def test_too_slow_check_says_so(self) -> None:
+        self.took = 1000.0
+        for limit in (guard.MERGE_CHECK_TIMEOUT, 12.5):  # adapter của host khác hạ hằng này theo hạn hook của host
+            with self.subTest(limit=limit), mock.patch.object(guard, "MERGE_CHECK_TIMEOUT", limit):
+                self.waits.clear()
+                decision, code, why = self.decide()
+                self.assertEqual((decision, code), ("deny", "UNVERIFIED"))
+                self.assertIn(f"merge-check quá {limit:g} giây", why)
+                self.assertEqual(self.waits, [(True, float(limit))])
+
+    def test_every_other_command_keeps_the_short_limit(self) -> None:
+        for cmd in (f"gh pr merge 7 --squash --match-head-commit {HEAD}", f"{CMD}; true", CMD.replace("--repo", "-R")):
+            with self.subTest(cmd=cmd):
+                self.waits.clear()
+                self.assertEqual(self.decide(cmd)[0], "deny")
+                self.assertTrue(self.waits)
+                self.assertTrue(all(not cross and wait <= guard.DECISION_SECONDS for cross, wait in self.waits))
 
 
 class RealProcessTest(CrossRepoCase):

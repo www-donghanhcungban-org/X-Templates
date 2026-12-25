@@ -45,8 +45,12 @@ CHOICES = {
 }
 LAW_KEYS = {*CHOICES, KEY, "merge_actor", "merge_queue_stall_minutes", "merge_risk_paths"}
 LAW_KEYS |= {"acceptance_paths", "review_identity"}
-# Dòng trông như khoá luật: tên `merge_…` bất kỳ hoặc khoá đã biết, kể cả thụt đầu dòng, có nháy, cách trước dấu hai chấm.
-LAW_LINE = re.compile(rf"\s*[\"']?(merge[_-][\w-]*|{'|'.join(sorted(LAW_KEYS))})[\"']?\s*:", re.I)
+# Dòng trông như khoá luật: tên `merge_…` bất kỳ hoặc khoá đã biết, kể cả khi trước hay sau tên có khoảng trắng, nháy, ngoặc,
+# ký tự vô hình.
+LAW_LINE = re.compile(rf"[^\w#]*(merge[_-][\w-]*|{'|'.join(sorted(LAW_KEYS))})[^\w:-]*:", re.I)
+# Bộ đọc `xt.yaml` đã commit giữ BOM nên không thấy khoá ở dòng đầu, và PR đổi khoá đó không bị giữ cho người merge. Vì vậy
+# tệp có BOM thì không dùng, ở cả hai phía; gỡ BOM ở đây là cho hiệu lực một khoá chưa ai duyệt.
+BOM = "\ufeff"
 
 
 def _key_names(core: ModuleType, text: str) -> list[str]:
@@ -54,7 +58,9 @@ def _key_names(core: ModuleType, text: str) -> list[str]:
 
 
 def _listed(core: ModuleType, text: str, slug: str) -> bool:
-    """`slug` (chữ thường) khớp `merge_repos` của `text`. Khoá lặp hay có một phần tử hỏng thì cả khoá không cho repo nào."""
+    """`slug` (chữ thường) khớp `merge_repos` của `text`. Tệp có BOM, khoá lặp hay một phần tử hỏng thì không cho repo nào."""
+    if text.startswith(BOM):
+        return False
     raw = core._yaml_keys(text).get(KEY, "") if _key_names(core, text).count(KEY) == 1 else ""
     entries = [entry.strip() for entry in raw.split(",")]
     if not all(ENTRY.fullmatch(entry) for entry in entries):  # so trước khi hạ chữ thường: U+212A hạ thành `k` ASCII
@@ -65,18 +71,20 @@ def _listed(core: ModuleType, text: str, slug: str) -> bool:
 def _require_listed(core: ModuleType, session: RepoTarget, slug: str) -> None:
     base = core.project_dir()
     disk = base / "xt.yaml"
-    if not disk.is_file() or not _listed(core, disk.read_text(encoding="utf-8-sig"), slug):
+    if not disk.is_file() or not _listed(core, disk.read_text(encoding="utf-8"), slug):
         raise core.PrInputError(f"{KEY} trong xt.yaml của phiên không cho {slug}")
     with at_host(core.PR_READ_HOST, session.host):
         text = core._contents_read(session.path, core.project_prefix() + "xt.yaml", None)[0]
-    if not text or not _listed(core, text.removeprefix("\ufeff"), slug):
+    if not text or not _listed(core, text, slug):
         raise core.PrInputError(
             f"{KEY} ở nhánh chính của {session.repo} trên GitHub không cho {slug}, hoặc không đọc được"
         )
 
 
 def law_error(core: ModuleType, text: str) -> str:
-    """Lý do không dùng được luật merge của repo đích ('' = dùng được): khoá lạ, lặp, giá trị lạ, dòng bộ đọc phẳng bỏ qua."""
+    """Lý do không dùng được luật merge của repo đích ('' = dùng được): BOM, khoá lạ, lặp, giá trị lạ, dòng bộ đọc phẳng bỏ qua."""
+    if text.startswith(BOM):
+        return "tệp có BOM ở đầu"
     keys, names = core._yaml_keys(text), _key_names(core, text)
     for line in text.splitlines():
         if (m := LAW_LINE.match(line)) and (m[1] not in LAW_KEYS or m[1] not in _key_names(core, line)):
@@ -100,7 +108,6 @@ def _law_files(core: ModuleType, target: RepoTarget, branch: str) -> dict[str, s
         raise core.PrInputError(f"{target.repo} không có xt.yaml ở {branch}, hoặc không đọc được")
     if ledger is None:
         raise core.PrInputError(f"không đọc được {LEDGER} ở {branch} của {target.repo}")
-    text = text.removeprefix("\ufeff")
     if why := law_error(core, text):
         raise core.PrInputError(f"xt.yaml ở {branch} của {target.repo}: {why}")
     return {"xt.yaml": text, **({} if absent else {LEDGER: ledger})}

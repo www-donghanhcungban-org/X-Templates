@@ -21,15 +21,17 @@ hình repo A quyết cho repo B có thể cho merge ngoại lệ cứng của B.
 Chọn phương án 1.
 
 **Khoá `merge_repos`** ở `xt.yaml`: danh sách `owner/repo` hoặc `owner/*`, cách nhau dấu phẩy. Repo đích phải khớp ở cả cây làm
-việc lẫn `xt.yaml` của nhánh mặc định trên GitHub (đọc qua REST, không qua ref cục bộ). Vắng, rỗng, khoá lặp hoặc một phần tử
-sai dạng thì không repo nào được phép. Khoá thuộc `HARD_GATED_KEYS`: PR đổi nó luôn do người merge.
+việc lẫn `xt.yaml` của nhánh mặc định trên GitHub (đọc qua REST, không qua ref cục bộ). Vắng, rỗng, khoá lặp, một phần tử
+sai dạng hoặc tệp có BOM thì không repo nào được phép. Khoá thuộc `HARD_GATED_KEYS`: PR đổi nó luôn do người merge.
 
 **`merge-check --pr <số> --repo <owner/repo>`** (`scripts/xt_merge_repos.py`):
 
 - Host là host của `origin` ở phiên. Lần đọc PR đầu tiên không kèm `--hostname`, vì `gh pr merge --repo` cũng dùng host mặc định
   đó; phản hồi phải mang đúng host, repo và số PR.
 - Luật là `xt.yaml` ở nhánh đích của PR trên GitHub, cùng sổ nghiệm thu `docs/autopilot/ACCEPTANCE.json`. Không đọc được, không
-  có tệp, khoá `merge_*` lạ, khoá lặp, giá trị lạ hay dòng viết sai dạng thì từ chối.
+  có tệp, khoá `merge_*` lạ, khoá lặp, giá trị lạ, dòng viết sai dạng, BOM hay ký tự vô hình cạnh tên khoá thì từ chối.
+- BOM bị từ chối chứ không gỡ: phép nhận PR đổi khoá cứng giữ BOM nên không thấy khoá ở dòng đầu. Gỡ BOM ở đây sẽ cho hiệu
+  lực một khoá vào nhánh chính mà chưa ai duyệt. Phép nhận đó ở repo của phiên sửa riêng (AUD-HAR-1097).
 - Hai tệp đó được dựng thành một dự án tạm rồi chạy đúng đường quyết định sẵn có. Vì vậy CI, xung đột, review, ngoại lệ cứng,
   làn, hàng theo số PR, PR nháp, fork và `merge_actor` theo đúng luật repo đích, không có bộ luật thứ hai phải giữ khớp.
 - PR đổi head hoặc nhánh đích trong lúc kiểm thì từ chối.
@@ -41,8 +43,15 @@ sai dạng thì không repo nào được phép. Khoá thuộc `HARD_GATED_KEYS`
 Repo, host, số PR và head trong kết quả `merge-check` phải khớp lệnh; `GH_HOST` khác host đã kiểm thì chặn. Dạng `-R`, URL,
 `HOST/owner/repo`, REST, MCP, lệnh nối hay lồng vẫn bị chặn như trước. Không thêm dạng REST vì một dạng là đủ.
 
-**Trần dòng:** `guard.py` từ 26.342 lên 26.363. Điều kiện "cả lệnh đúng từng chữ" cần chuỗi lệnh gốc, chỉ guard có; phần còn
-lại nằm ở `scripts/`. `xt.py` không tăng.
+**Hạn giờ:** một quyết định của guard có 15 giây, đủ cho bộ quét nhưng không đủ cho `merge-check --repo`: đo ngày 2026-12-25,
+ba PR thật của một repo đích mất 42 đến 60 giây với 45 đến 57 lời gọi REST. Dạng lệnh trên ngắn và cố định nên không cần
+hạn của bộ quét: riêng nó được chờ đủ `MERGE_CHECK_TIMEOUT` (90 giây), rồi hạn quyết định dời đúng số giây đã chờ. Quá 90 giây thì
+chặn và nói rõ lý do. Mọi lệnh khác giữ 15 giây. Hook Claude có hạn 1.200 giây; adapter của host khác tự hạ 90 giây theo hạn hook
+của host (10 đến 30 giây), nên ở đó PR đứng sau trong hàng thường bị chặn. Hai lần đọc PR được giữ: lần đầu kiểm host mặc định
+của `gh`, lần sau bắt PR đổi giữa chừng; bớt một lần chỉ giảm một lời gọi.
+
+**Trần dòng:** `guard.py` từ 26.342 lên 26.375. Điều kiện "cả lệnh đúng từng chữ" cần chuỗi lệnh gốc, và hạn giờ nằm trong tiến
+trình guard, nên hai phần này chỉ đặt được ở đó; phần còn lại nằm ở `scripts/`. `xt.py` không tăng.
 
 ## Hệ quả
 
@@ -54,6 +63,9 @@ lại nằm ở `scripts/`. `xt.py` không tăng.
 - Còn lại: giữa lúc kiểm và lúc merge, `--match-head-commit` chỉ ghim head; đổi nhánh đích, nhãn hay luật trong khoảng đó không
   bị phát hiện, giống repo của phiên.
 - `pr next` và `merge-watch` chưa nhận repo khác.
+- Mỗi PR mở đứng trước tốn thêm 8 đến 18 lời gọi REST. Hàng quá dài thì hết 90 giây và lệnh bị chặn.
+- Tiến trình `merge-check` bị giết khi hết hạn để lại một thư mục `xt-merge-repos-*` (vài chục KB, chỉ có luật merge) trong thư mục
+  tạm. `xt.py tmp-clean` dọn ở repo khung; dự án đích chờ hệ điều hành dọn.
 - Đường lùi: xoá dòng `merge_repos` ở `xt.yaml`.
 
 ## Kiểm
