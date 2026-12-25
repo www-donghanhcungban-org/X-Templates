@@ -84,6 +84,7 @@ ARTIFACT_SCRIPTS = (
     "xt_perm.py",
     "xt_session.py",
     "xt_tmpclean.py",
+    "xt_postmerge.py",
     "xt_guard_profile.py",
     "xt_loop_wait.py",
     "xt_parallel.py",

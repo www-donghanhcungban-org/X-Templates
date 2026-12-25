@@ -1,0 +1,276 @@
+"""`xt.py cleanup-merged` (ADR-0196): dọn ở máy những gì đã merge vào nhánh mặc định của CHÍNH dự án.
+
+Xoá: nhánh cục bộ có PR đã merge vào nhánh mặc định và chứa trọn commit của nhánh, worktree sạch của nhánh đó, ref theo
+dõi remote đã chết, mục thư mục tạm theo `tmp_prefix` (`xt_tmpclean`). Không xoá nhánh từ xa: đó là việc của cài đặt
+`delete_branch_on_merge` phía GitHub (WF-GIT-005; hook `pre-push` của khung chặn xoá bằng push). Không đổi nhánh đang
+checkout. Thiếu bằng chứng (không có `gh`, không đọc được PR) thì giữ. Mỗi nhánh bị xoá được ghi SHA vào
+`<git-common-dir>/xt-cleanup.log` để dựng lại bằng `git branch <tên> <sha>`.
+
+`auto()` là đường tự động (`merge-watch` thấy PR đã merge, hook SessionStart): tắt bằng `cleanup_after_merge: off`.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import tempfile
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from types import ModuleType
+from typing import Any, Optional
+
+import xt_tmpclean
+
+CONFIG_KEY = "cleanup_after_merge"
+LOG_NAME = "xt-cleanup.log"
+TIMEOUT = 60
+PROTECTED = frozenset({"main", "master", "develop"})
+# Thư mục bị ignore mà dựng lại được: worktree chỉ còn chúng thì gỡ được. Mọi thứ khác (`.env`, `.autopilot/`) → giữ.
+DISPOSABLE = frozenset({"node_modules", ".venv", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"})
+
+
+@dataclass
+class Report:
+    done: list[str] = field(default_factory=list)
+    kept: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+
+
+def _run(root: Path, *argv: str) -> tuple[int, str]:
+    env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")}
+    try:
+        done = subprocess.run(
+            list(argv), cwd=root, env=env, capture_output=True, text=True, errors="replace", timeout=TIMEOUT
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return 127, str(exc)
+    return done.returncode, done.stdout.strip() if done.returncode == 0 else done.stderr.strip()
+
+
+def _git(root: Path, *args: str) -> tuple[int, str]:
+    return _run(root, "git", *args)
+
+
+def _gh_list(root: Path, *args: str) -> Optional[list[dict[str, Any]]]:
+    """`gh pr list … --json`; lỗi hay dạng lạ → None (bên gọi giữ nguyên mọi thứ)."""
+    rc, out = _run(root, "gh", "pr", "list", *args)
+    if rc != 0:
+        return None
+    try:
+        data = json.loads(out)
+    except ValueError:
+        return None
+    return [p for p in data if isinstance(p, dict)] if isinstance(data, list) else None
+
+
+def default_branch(root: Path) -> str:
+    """Nhánh mặc định theo `origin/HEAD`, không có thì `main`/`master` còn ref theo dõi; không xác định được → rỗng."""
+    rc, out = _git(root, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+    if rc == 0 and out.startswith("origin/"):
+        return out.removeprefix("origin/")
+    for name in ("main", "master"):
+        if _git(root, "rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{name}")[0] == 0:
+            return name
+    return ""
+
+
+def _worktrees(root: Path) -> Optional[dict[str, tuple[Path, bool]]]:
+    """{nhánh: (đường dẫn, được gỡ không)}; worktree chính, worktree đang đứng và worktree khoá → không gỡ."""
+    rc, out = _git(root, "worktree", "list", "--porcelain")
+    top_rc, top = _git(root, "rev-parse", "--show-toplevel")
+    if rc != 0 or top_rc != 0:
+        return None
+    here, found = Path(top).resolve(), {}
+    for index, block in enumerate(out.split("\n\n")):
+        keys = dict(line.partition(" ")[::2] for line in block.splitlines())
+        branch = keys.get("branch", "").removeprefix("refs/heads/")
+        if branch:
+            path = Path(keys.get("worktree", ""))
+            found[branch] = (path, index > 0 and "locked" not in keys and path.resolve() != here)
+    return found
+
+
+def _blocker(path: Path) -> str:
+    """Lý do không gỡ worktree (rỗng = gỡ được): có thay đổi, tệp chưa theo dõi, hay tệp ignore không dựng lại được."""
+    rc, out = _git(path, "status", "--porcelain", "--ignored")
+    if rc != 0:
+        return "không đọc được trạng thái"
+    for line in out.splitlines():
+        name = line[3:].strip('"').rstrip("/").rsplit("/", 1)[-1]
+        if not line.startswith("!! ") or name not in DISPOSABLE:
+            return f"còn {line[3:]}"
+    return ""
+
+
+def _merged_number(root: Path, branch: str, tip: str, base: str) -> Optional[int]:
+    """Số PR đã merge vào `base` chứa trọn `tip`; không có → None. Nhánh mới tạo lại cùng tên (tip nằm sẵn trên nhánh
+    mặc định, khác head của PR) không tính."""
+    args = ("--state", "merged", "--base", base, "--head", branch, "--json", "number,headRefOid,isCrossRepository")
+    for pull in _gh_list(root, *args) or []:
+        head = str(pull.get("headRefOid") or "")
+        if pull.get("isCrossRepository") or not head:
+            continue
+        behind = (
+            _git(root, "merge-base", "--is-ancestor", tip, head)[0] == 0
+            and _git(root, "merge-base", "--is-ancestor", tip, f"refs/remotes/origin/{base}")[0] != 0
+        )
+        if tip == head or behind:
+            return int(pull.get("number") or 0)
+    return None
+
+
+def _log(root: Path, line: str) -> bool:
+    rc, common = _git(root, "rev-parse", "--git-common-dir")
+    if rc != 0:
+        return False
+    stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    try:
+        with open((root / common) / LOG_NAME, "a", encoding="utf-8") as handle:
+            handle.write(f"{stamp} {line}\n")
+    except OSError:
+        return False
+    return True
+
+
+def _drop(root: Path, branch: str, tip: str, number: int, trees: dict[str, tuple[Path, bool]], dry: bool) -> str:
+    """Gỡ worktree (nếu có) rồi xoá nhánh; trả lý do giữ, rỗng khi xong."""
+    path, removable = trees.get(branch, (None, False))
+    if path is not None:
+        why = (
+            "đang checkout ở worktree chính, worktree đang đứng hoặc worktree khoá" if not removable else _blocker(path)
+        )
+        if why:
+            return why
+    if dry:
+        return ""
+    if not _log(root, f"branch {branch} {tip} PR#{number}"):
+        return "không ghi được nhật ký dựng lại"
+    if path is not None:
+        rc, err = _git(root, "worktree", "remove", str(path))
+        if rc != 0:
+            return err
+    rc, err = _git(root, "branch", "-D", branch)
+    return "" if rc == 0 else err
+
+
+def sweep_branches(root: Path, dry: bool) -> Report:
+    report, base = Report(), default_branch(root)
+    if not base:
+        report.notes.append("không xác định được nhánh mặc định của origin — giữ mọi nhánh")
+        return report
+    if not dry and _git(root, "fetch", "--prune", "--quiet", "origin")[0] != 0:
+        report.notes.append("`git fetch --prune` lỗi — dùng ref hiện có")
+    rc, out = _git(root, "for-each-ref", "--format=%(objectname) %(refname:strip=2)", "refs/heads")
+    refs = [line.partition(" ") for line in out.splitlines()] if rc == 0 else []
+    rows = [(tip, name) for tip, _, name in refs if name not in PROTECTED | {base}]
+    if not rows:
+        return report
+    trees = _worktrees(root)
+    pulls = _gh_list(root, "--state", "open", "--limit", "200", "--json", "headRefName,baseRefName")
+    if trees is None or pulls is None:
+        report.notes.append("không đọc được worktree hoặc PR đang mở (`gh`) — giữ mọi nhánh")
+        return report
+    busy = {str(p.get(key)) for p in pulls for key in ("headRefName", "baseRefName")}
+    for tip, branch in rows:
+        number = None if branch in busy else _merged_number(root, branch, tip, base)
+        if number is None:
+            continue
+        why = _drop(root, branch, tip, number, trees, dry)
+        if why:
+            report.kept.append(f"{branch} (PR #{number}): {why}")
+        else:
+            report.done.append(f"nhánh {branch} {tip[:8]} (PR #{number})")
+    return report
+
+
+def _holds_git(path: Path) -> str:
+    """Mục tạm chứa clone/worktree có thể còn việc chưa merge của phiên khác: đường tự dọn giữ lại."""
+    if path.is_symlink() or not path.is_dir():
+        return ""
+    for _, dirs, files in os.walk(path):
+        if ".git" in dirs or ".git" in files:
+            return "chứa kho git"
+    return ""
+
+
+def reminders(core: ModuleType) -> list[str]:
+    """Nhắc bật cả hai phía: ở máy (`cleanup_after_merge`) và ở GitHub (`delete_branch_on_merge`)."""
+    root, found = Path(core.project_dir()), []
+    if _off(core):
+        found.append(f"ở máy đang tắt — bỏ `{CONFIG_KEY}: off` ở xt.yaml để tự dọn sau merge")
+    rc, out = _run(root, "gh", "repo", "view", "--json", "deleteBranchOnMerge", "--jq", ".deleteBranchOnMerge")
+    if rc == 0 and out == "false":
+        found.append(
+            "GitHub đang tắt tự xoá nhánh sau merge — bật: `gh api -X PATCH repos/{owner}/{repo} "
+            "-F delete_branch_on_merge=true`"
+        )
+    return found
+
+
+def sweep_tmp(core: ModuleType, bases: list[Path], dry: bool) -> Report:
+    report, prefix = Report(), xt_tmpclean.project_prefix(core)
+    if not prefix or xt_tmpclean.prefix_error(prefix):
+        report.notes.append("thư mục tạm: chưa khai `tmp_prefix` hợp lệ ở xt.yaml — không dọn")
+        return report
+    for base in sorted({b.resolve() for b in bases if b.is_dir()}):
+        found = xt_tmpclean.clean(base, prefix, xt_tmpclean.MIN_AGE_DEFAULT, dry, keep=_holds_git)
+        report.done += [f"{base / name}" for name in found.removed]
+        report.kept += [f"{base / name}: {why}" for name, why in found.errors]
+    return report
+
+
+def run(core: ModuleType, dry: bool, bases: Optional[list[Path]] = None) -> Report:
+    root = Path(core.project_dir())
+    branches = sweep_branches(root, dry)
+    tmp = sweep_tmp(core, bases if bases is not None else [Path("/tmp"), Path(tempfile.gettempdir())], dry)
+    return Report(branches.done + tmp.done, branches.kept + tmp.kept, branches.notes + tmp.notes + reminders(core))
+
+
+def render(report: Report, dry: bool) -> str:
+    verb = "sẽ xoá" if dry else "đã xoá"
+    lines = [f"cleanup-merged: {verb} {len(report.done)} mục"]
+    lines += [f"  - {item}" for item in report.done]
+    lines += [f"  giữ {item}" for item in report.kept]
+    lines += [f"  ghi chú: {item}" for item in report.notes]
+    return xt_tmpclean._printable("\n".join(lines))
+
+
+def _off(core: ModuleType) -> bool:
+    return str(core._xt_keys(Path(core.project_dir())).get(CONFIG_KEY) or "").strip().lower() == "off"
+
+
+def enabled(core: ModuleType) -> bool:
+    """Đường tự động chỉ chạy khi không tắt ở xt.yaml và dự án là repo git có remote `origin`."""
+    root = Path(core.project_dir())
+    return not _off(core) and _git(root, "remote", "get-url", "origin")[0] == 0
+
+
+def auto(core: ModuleType) -> None:
+    """Dọn sau merge: chỉ in khi có việc đã làm; lỗi không làm hỏng lệnh gọi nó."""
+    try:
+        if enabled(core):
+            report = run(core, False)
+            if report.done or any(note.startswith("GitHub") for note in report.notes):
+                print(render(report, False), flush=True)
+    except (OSError, ValueError) as exc:
+        print(f"⚠ cleanup-merged bỏ qua: {exc}", flush=True)
+
+
+def command(core: ModuleType, args: argparse.Namespace) -> int:
+    if args.auto:
+        auto(core)
+        return 0
+    print(render(run(core, args.dry_run), args.dry_run))
+    return 0
+
+
+def add_parsers(sub: Any, core: ModuleType) -> None:
+    p = sub.add_parser("cleanup-merged", help="dọn nhánh, worktree, tệp tạm của những gì đã merge (ADR-0196)")
+    p.add_argument("--dry-run", action="store_true", help="chỉ in, không xoá, không fetch")
+    p.add_argument(
+        "--auto", action="store_true", help="đường hook: theo `cleanup_after_merge`, im lặng khi không có việc"
+    )
+    p.set_defaults(fn=lambda a: command(core, a))
