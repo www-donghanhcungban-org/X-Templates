@@ -16,7 +16,8 @@ GitHub xoá nhánh từ xa được (`delete_branch_on_merge`, `WF-GIT-005`), c�
 3. Gỡ worktree chỉ khi không phải worktree chính, không phải nơi đang đứng, không khoá, và ngoài thư mục dựng lại được thì không còn gì chưa commit, chưa theo dõi
    hay bị ignore. Vì vậy `.env` và sổ `.autopilot/` luôn giữ worktree lại.
 4. Tệp tạm: đúng luật `tmp-clean` (tiền tố `tmp_prefix`, cùng chủ, cũ hơn 60 phút), ở `/tmp` và thư mục tạm của tiến trình. Chưa khai tiền tố thì không dọn.
-5. Tự chạy ở hai chỗ: `merge-watch` thấy PR đã merge, và hook SessionStart (chạy nền) cho PR merge ngoài phiên. Tắt bằng `cleanup_after_merge: off`.
+5. Tự chạy ở hai chỗ: `merge-watch` thấy PR đã merge, và hook SessionStart (chạy nền) cho PR merge ngoài phiên. Tắt bằng `cleanup_after_merge: off`. Đường tự động chỉ chạy khi `xt.py` nằm
+   trong chính dự án được dọn.
 6. Không xoá nhánh từ xa và không đổi nhánh đang checkout.
 7. Đường dọn sau merge giữ mọi mục tạm chứa `.git`: đó có thể là việc chưa merge của phiên khác cùng tiền tố.
 8. Lệnh nhắc khi một trong hai phía còn tắt: `cleanup_after_merge: off` ở máy, `delete_branch_on_merge` ở GitHub.

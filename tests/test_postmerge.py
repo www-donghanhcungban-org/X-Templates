@@ -45,7 +45,9 @@ class PostMergeTest(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
         self.keys: dict[str, str] = {"tmp_prefix": "pm-"}
-        self.core: Any = types.SimpleNamespace(project_dir=lambda: str(self.repo), _xt_keys=lambda _: self.keys)
+        self.core: Any = types.SimpleNamespace(
+            project_dir=lambda: str(self.repo), _xt_keys=lambda _: self.keys, SCRIPT_DIR=self.repo / "scripts"
+        )
 
     def fake_run(self, root: Path, *argv: str) -> tuple[int, str]:
         if argv[0] != "gh":
@@ -249,6 +251,11 @@ class PostMergeTest(unittest.TestCase):
         with unittest.mock.patch.object(pm, "auto") as auto:
             xt_merge_intent._cleanup_merged(self.core)
         auto.assert_called_once_with(self.core)
+
+    def test_auto_ignores_a_project_the_tool_does_not_live_in(self) -> None:
+        self.core.SCRIPT_DIR = self.tmp / "elsewhere"
+        with unittest.mock.patch.object(pm, "_run", side_effect=AssertionError):
+            self.assertFalse(pm.enabled(self.core))
 
     def test_parser(self) -> None:
         parser = argparse.ArgumentParser()

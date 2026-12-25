@@ -243,8 +243,10 @@ def _off(core: ModuleType) -> bool:
 
 
 def enabled(core: ModuleType) -> bool:
-    """Đường tự động chỉ chạy khi không tắt ở xt.yaml và dự án là repo git có remote `origin`."""
+    """Đường tự động chỉ chạy khi công cụ nằm trong chính dự án, không tắt ở xt.yaml và có remote `origin`."""
     root = Path(core.project_dir())
+    if not Path(core.SCRIPT_DIR).resolve().is_relative_to(root.resolve()):
+        return False  # không gọi tiến trình con: công cụ của dự án khác (hay test) không được dọn dự án này
     return not _off(core) and _git(root, "remote", "get-url", "origin")[0] == 0
 
 
