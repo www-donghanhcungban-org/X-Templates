@@ -97,7 +97,8 @@ OS/devcontainer có egress allowlist (`LOOP-HARNESS-022`) và việc phiên chí
   tool gửi phím vào shell đang mở (`input`), chạy mã không phải shell (`code`, `function`) hay sửa theo ký hiệu (`body`). Tool từ xa
   có tham số `command` bị xét như lệnh cục bộ. Trên Windows, luật quyền `PowerShell(...)` bật lại tool PowerShell đang tắt vì
   luật `Bash(...)`: chỉ thêm khi matcher đã phủ PowerShell. Hook cần Git Bash: thiếu nó thì mọi lệnh PowerShell và mọi tool MCP bị chặn. Nguồn:
-  <https://code.claude.com/docs/en/hooks>, <https://code.claude.com/docs/en/tools-reference>, đọc 2026-12-23.
+  <https://code.claude.com/docs/en/hooks>, <https://code.claude.com/docs/en/tools-reference>, đọc 2026-12-23. Settings khung đặt
+  `env.CLAUDE_CODE_USE_POWERSHELL_TOOL` là `0`; `doctor` báo khi tool bị bật lại (ADR-0194).
 - **Hàng rào qua lịch sử git** (AUD-SEC-988): không bị chặn như ghi hàng rào — (a) lệnh dời HEAD cả cây (`checkout
   <rev>`, `switch`, `reset [--hard|--soft] <rev>`, `symbolic-ref HEAD`, `pull`, `merge`) rồi khôi phục từ HEAD mới,
   `git apply`/`am`/`cherry-pick`/`revert -n`, `stash apply` (cả `stash store <commit>`), `git archive <rev> | tar -x`

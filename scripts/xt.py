@@ -145,6 +145,7 @@ if TYPE_CHECKING:
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 LAUNCHER = ""  # tệp khởi động đã kiểm băm artefact ghi đường của nó vào đây (`xt_launcher`, ADR-0193)
+_compiled = functools.lru_cache(maxsize=4)(compile)  # khoá là đúng byte nguồn + đường dẫn; lần lỗi không được nhớ
 
 
 @functools.lru_cache(maxsize=8)
@@ -1971,16 +1972,15 @@ def guard_paths(base: Path) -> List[Path]:
 
 
 def _exec_source(path: Path, mod: Any) -> None:
-    """Chạy MÃ NGUỒN `path` vào module `mod` như `py_run` của hook (_lib.sh, `guard.PY_LOADER`): đọc byte nguồn,
-    `compile`, `exec` — không đọc lẫn ghi bytecode. `spec_from_file_location` + `exec_module` với `dont_write_bytecode`
-    chỉ không GHI: `SourceFileLoader.get_code` vẫn ĐỌC `__pycache__/<tên>.cpython-3XX.pyc` khi header khớp mtime/size
-    của nguồn, nên pyc độc đặt sẵn cạnh hook chạy thay guard (AUD-SEC-074, T-1716). Lỗi đọc/biên dịch/chạy ném ra
-    ngoài; định nghĩa trước điểm lỗi đã nằm trong `mod` (module dở). Import lồng trong lúc chạy không đẻ `__pycache__`."""
+    """Chạy MÃ NGUỒN `path` vào module `mod` như `py_run` của hook (_lib.sh): đọc byte nguồn, `_compiled`, `exec` — không
+    đọc lẫn ghi bytecode. `spec_from_file_location` + `exec_module` chỉ không GHI: vẫn ĐỌC pyc khớp mtime/size của nguồn,
+    nên pyc độc cạnh hook chạy thay guard (AUD-SEC-074, T-1716). Lỗi đọc/biên dịch/chạy ném ra ngoài; định nghĩa trước
+    điểm lỗi đã nằm trong `mod` (module dở). Import lồng trong lúc chạy không đẻ `__pycache__`."""
     mod.__file__ = str(path)
     member = artifact_member(path.name) if path.parent == SCRIPT_DIR else None  # module anh em trong artefact `.pyz`
     if member is None and path.parent == SCRIPT_DIR and in_artifact():  # mục thiếu hoặc hỏng: không rơi về đọc đĩa
         raise OSError(f"không đọc được {path.name} trong artefact {SCRIPT_DIR} (thiếu hoặc hỏng)")
-    code = compile(path.read_bytes() if member is None else member, str(path), "exec", dont_inherit=True)
+    code = _compiled(path.read_bytes() if member is None else member, str(path), "exec", dont_inherit=True)
     keep = sys.dont_write_bytecode
     sys.dont_write_bytecode = True
     try:

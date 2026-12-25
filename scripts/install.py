@@ -827,6 +827,17 @@ def _merge_compact_window(ours: dict[str, Any], theirs: dict[str, Any]) -> list[
     return ["autoCompactWindow"]
 
 
+def _merge_env(ours: dict[str, Any], theirs: dict[str, Any]) -> list[str]:
+    """Biến tắt tool PowerShell của khung (AUD-SEC-1049) chỉ thêm khi dự án chưa đặt; giá trị đã có giữ nguyên, `env`
+    của dự án không phải object thì để yên. Trả `[tên biến]` khi đã thêm."""
+    key = sibling("xt_hook_cover").SWITCH
+    value, env = ours.get("env", {}).get(key), theirs.get("env", {})
+    if value is None or not isinstance(env, dict) or key in env:
+        return []
+    theirs["env"] = {**env, key: value}
+    return [key]
+
+
 def settings_changes(
     ours: dict[str, Any], theirs: dict[str, Any], prov: dict[str, list[str]], own: bool = False
 ) -> dict[str, Any]:
@@ -838,11 +849,13 @@ def settings_changes(
     perms = dict.fromkeys(NO_PERMISSION_CHANGES, []) if own else merge_permissions(ours, theirs, prov)
     attr = _merge_attribution(ours, theirs)
     window = _merge_compact_window(ours, theirs)
+    env = _merge_env(ours, theirs)
     total = (
         len(added)
         + len(synced)
         + len(attr)
         + len(window)
+        + len(env)
         + sum(len(perms[k]) for k in ("allow_add", "deny_add", "ask_remove", "deny_remove"))
     )
     rep = {
@@ -851,6 +864,7 @@ def settings_changes(
         "hooks_matcher_updated": synced,
         "attribution_added": attr,
         "compact_window_added": window,
+        "env_added": env,
         "changes": total,
     }
     return {**rep, "hook_form": "relative" if relative else "absolute"} if own else rep
@@ -1331,6 +1345,8 @@ def merge_log(report: dict[str, Any], own: bool) -> str:
         parts.append("`attribution` của khung (không ghi công AI vào commit/PR — LOOP-HARNESS-027)")
     if report["compact_window_added"]:
         parts.append("`autoCompactWindow` của khung (nén ngữ cảnh sớm — LOOP-CTX-016)")
+    if report["env_added"]:
+        parts.append(f"`{report['env_added'][0]}=0` (tool PowerShell tắt; bật lại: đặt `1` ở settings)")
     tail = "; quyền giữ nguyên — harness_permissions: own" if own else ""
     return f"  .claude/settings.json: đã gộp {' + '.join(parts)}{tail}"
 
@@ -1358,6 +1374,14 @@ def install_settings(
         stats[r] += 1
         if r == "merged-hooks":
             log(merge_log(report, own))
+        cover = sibling("xt_hook_cover")
+        if signs := cover.powershell_signs(target):
+            kept = "install.py giữ nguyên lựa chọn đó"
+            if report.get("env_added"):
+                kept = (
+                    f"vừa thêm `{cover.SWITCH}=0`, chưa rõ bên nào thắng: muốn dùng tool thì đặt `1`, không thì gỡ luật"
+                )
+            log(f"  ⚠ {cover.powershell_advice(signs)}; {kept}")
         unproven = report.get("permissions", {}).get("ask_unproven", [])
         if unproven:
             log(f"  ⚠ giữ `ask` trùng chuỗi rule cũ của khung nhưng manifest không chứng minh khung đặt: {unproven}")
@@ -1379,8 +1403,14 @@ def install_settings(
 def settings_transform(own: bool) -> Callable[[str], str]:
     """Biến đổi settings khung khi chép mới: giữ nguyên từng byte (`autoCompactWindow` luôn đi kèm đích, D-779 thay
     D-628), trừ `harness_permissions: own` thì bỏ quyền (`own_settings`). Đích đã có `settings.json` nhận khoá qua
-    đường gộp (`_merge_compact_window`, D-782); khoá đã có ở đích (chủ dự án đặt) không bị đụng."""
-    return own_settings if own else (lambda text: text)
+    đường gộp (`_merge_compact_window`, D-782); khoá đã có ở đích (chủ dự án đặt) không bị đụng.
+    `skillOverrides` của repo khung là lựa chọn riêng của nó, không đi theo (đích do `xt_skill_listing` thu gọn theo hồ sơ)."""
+    return (lambda text: own_settings(without_repo_listing(text))) if own else without_repo_listing
+
+
+def without_repo_listing(text: str) -> str:
+    data = json.loads(text)
+    return text if data.pop("skillOverrides", None) is None else settings_text(text, data)
 
 
 def own_settings(text: str) -> str:
@@ -1883,6 +1913,8 @@ def toml_multiline(s: str) -> str:
 FM_LINE_RE = re.compile(r"([A-Za-z_][\w-]*):(?: (.*))?")
 FM_SPECIAL_RE = re.compile(r"[\[\]{}&*!%@`#,]|[-?:](?:\s|$)")  # chỉ báo YAML ở đầu giá trị trơn (luồng, neo, thẻ…)
 FM_QUOTED_RE = {'"': re.compile(r'"([^"]*)"'), "'": re.compile(r"'([^']*)'")}
+# Khối lồng duy nhất được nhận: `experimental` của Claude Code, Codex bỏ qua.
+FM_CACHE_TTL_RE = re.compile(r"  cacheTtl: (?:5m|1h)")
 
 
 # Giá trị trơn mà bộ đọc YAML (1.2 core, cả dạng 1.1 của PyYAML) đọc thành null/bool/số/ngày, không phải chuỗi — ở
@@ -1963,7 +1995,10 @@ def agent_frontmatter(text: str) -> tuple[dict[str, str], str]:
         raise ValueError("frontmatter: không có dòng `---` đóng")
     meta: dict[str, str] = {}
     for n, line in enumerate(lines[1:end], 2):
-        meta.update(_fm_line(line.removesuffix("\r"), n, meta))  # đúng một `\r` cuối dòng (CRLF); `\r` khác → từ chối
+        line = line.removesuffix("\r")  # đúng một `\r` cuối dòng (CRLF); `\r` khác → từ chối
+        if lines[n - 2].removesuffix("\r") == "experimental:" and FM_CACHE_TTL_RE.fullmatch(line):
+            continue
+        meta.update(_fm_line(line, n, meta))
     body = "\n".join(lines[end + 1 :]).lstrip("\r\n")
     if body.split("\n", 1)[0].rstrip("\r") == "---":
         raise ValueError("frontmatter: thân mở bằng `---` (nhiều tài liệu YAML)")
