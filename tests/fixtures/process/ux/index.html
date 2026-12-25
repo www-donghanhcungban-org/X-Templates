@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gửi yêu cầu hỗ trợ</title><style>
+:root { --ink:#172b45; --surface:#fff; --focus:#005fcc; --gap:1rem; }
+body { color:var(--ink); background:var(--surface); font:1rem sans-serif; margin:var(--gap); }
+main { max-width:42rem; margin:auto; } label, input, button { display:block; margin-block:var(--gap); }
+input { max-width:100%; box-sizing:border-box; } :focus-visible { outline:3px solid var(--focus); }
+</style></head><body><main><h1>Gửi yêu cầu hỗ trợ</h1>
+<form novalidate><label for="message">Nội dung</label><input id="message" aria-describedby="error">
+<p id="error" role="alert"></p><button type="submit">Gửi yêu cầu</button></form><p id="status" role="status"></p>
+</main><script type="module">
+import {initial,input,submit} from './state.js';
+let state=initial(); const field=document.querySelector('#message'); const error=document.querySelector('#error');
+const status=document.querySelector('#status');
+field.addEventListener('input',()=>{state=input(state,field.value);error.textContent=state.error;field.removeAttribute('aria-invalid');});
+document.querySelector('form').addEventListener('submit',event=>{
+ event.preventDefault();state=submit(state,{online:navigator.onLine,version:1,currentVersion:1});
+ error.textContent=state.error;field.setAttribute('aria-invalid',String(Boolean(state.error)));
+ status.textContent=state.status==='saved'?'Đã gửi yêu cầu':'';if(state.error)field.focus();
+});
+</script></body></html>
