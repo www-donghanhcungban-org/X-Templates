@@ -12,7 +12,9 @@ export default async function SetPasswordPage({ searchParams }: { searchParams: 
   const owner = await readLink(await getAuth(), token);
   return (
     <>
-      <h1 className="font-title text-heading font-semibold tracking-tight">{owner ? "Đặt mật khẩu" : "Liên kết không dùng được"}</h1>
+      <h1 className="font-title text-heading font-semibold tracking-tight">
+        {owner ? "Đặt mật khẩu" : "Liên kết không dùng được"}
+      </h1>
       {owner ? (
         <PasswordForm token={token} {...owner} />
       ) : (

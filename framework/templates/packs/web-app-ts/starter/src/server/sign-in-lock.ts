@@ -139,6 +139,11 @@ export function signInLock(db: Db) {
         if (newSession) await db.deleteFrom("session").where("token", "=", newSession.session.token).execute();
         throw overtaken();
       }
+      // Đổi mật khẩu kèm `revokeOtherSessions`: phiên mở bằng mật khẩu cũ sau lúc thư viện xoá phiên cũng phải mất.
+      if (changed && newSession) {
+        const { userId, token } = newSession.session;
+        await db.deleteFrom("session").where("userId", "=", userId).where("token", "!=", token).execute();
+      }
       const cookie = createAuthCookie("known_device", { maxAge: DEVICE_DAYS * 24 * 60 * 60 });
       const device = ctx.getCookie(cookie.name);
       const counter = counterOf(secret, account, device);

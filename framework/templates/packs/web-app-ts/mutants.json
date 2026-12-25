@@ -419,6 +419,30 @@
       "expect_fail": "liên kết dùng một lần; đặt xong thì các liên kết cũ hơn cũng hết tác dụng"
     },
     {
+      "id": "reset-unlocks-everyone",
+      "why": "ai đặt lại mật khẩu của mình cũng mở khoá đăng nhập cho mọi tài khoản",
+      "file": "src/server/sign-in-lock.ts",
+      "find": ".where(\"account_ref\", \"=\", ref).execute();\n  if (request)",
+      "replace": ".execute();\n  if (request)",
+      "expect_fail": "đặt mật khẩu không đụng tới người khác"
+    },
+    {
+      "id": "reset-verifies-everyone",
+      "why": "ai đặt lại mật khẩu của mình cũng xác minh email của mọi người",
+      "file": "src/server/inbox.ts",
+      "find": ".set({ emailVerified: true }).where(\"id\", \"=\", user.id)",
+      "replace": ".set({ emailVerified: true })",
+      "expect_fail": "đặt mật khẩu không đụng tới người khác"
+    },
+    {
+      "id": "change-keeps-late-session",
+      "why": "đổi mật khẩu kèm đăng xuất máy khác mà phiên mở bằng mật khẩu cũ vẫn sống",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "if (changed && newSession) {",
+      "replace": "if (changed && newSession && !email) {",
+      "expect_fail": "đổi mật khẩu kèm đăng xuất máy khác: phiên mở bằng mật khẩu cũ ngay trước lúc ghi cũng mất"
+    },
+    {
       "id": "reset-keeps-lock",
       "why": "đặt lại mật khẩu xong vẫn bị khoá đăng nhập",
       "file": "src/server/sign-in-lock.ts",

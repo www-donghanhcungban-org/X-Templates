@@ -3598,3 +3598,10 @@
 - Chọn: HMAC bằng BETTER_AUTH_SECRET sẵn có; production từ chối khởi động khi địa chỉ là http
 - Lý do (tiêu chí chất lượng cuối): không thêm một bí mật phải giữ và xoay; cookie __Host- cần https nên chạy http ở production sẽ hỏng âm thầm, từ chối sớm dễ thấy hơn
 - Đường lùi: thêm biến riêng ở sign-in-lock.ts, bỏ phép kiểm http ở phần đọc môi trường; máy quen cũ phải đăng nhập lại một lần
+
+### D-977 · 2026-12-25T12:13:51+00:00 · web-app-ts chứng minh chủ hộp thư bằng cách nào khi đăng ký và quên mật khẩu (T-5863)
+
+- Phương án: (1) hộp thư trước: đăng ký chỉ hỏi email, chung một luồng liên kết đặt mật khẩu với quên mật khẩu; mọi việc phụ thuộc tài khoản chạy sau khi đã trả lời; SMTP tự chọn, thiếu thì production không khởi động · (2) giữ đăng ký kèm mật khẩu rồi gửi thư xác minh sau · (3) dùng dịch vụ gửi thư qua API riêng
+- Chọn: hộp thư trước: đăng ký chỉ hỏi email, chung một luồng liên kết đặt mật khẩu với quên mật khẩu; mọi việc phụ thuộc tài khoản chạy sau khi đã trả lời; SMTP tự chọn, thiếu thì production không khởi động
+- Lý do (tiêu chí chất lượng cuối): chặn chiếm trước tài khoản và lộ email có tài khoản ngay từ thiết kế, một luồng thay cho hai nên ít mã hơn; SMTP không buộc vào nhà cung cấp nào. Nodemailer 10.6.11 mới 3 ngày nhưng là bản vá lỗi mức cao đúng việc gói làm, bản đủ 7 ngày còn dính lỗi
+- Đường lùi: git revert PR này; dự án đã cài giữ bản cũ của gói; giới hạn thư sửa ở PER_RECIPIENT và PER_ADDRESS trong inbox.ts

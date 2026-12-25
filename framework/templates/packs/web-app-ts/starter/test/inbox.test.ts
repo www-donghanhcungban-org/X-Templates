@@ -376,4 +376,34 @@ describe("đặt mật khẩu", () => {
     }
     expect((await signIn("son@example.com", OLD)).status).toBe(429);
   });
+
+  it("đặt mật khẩu không đụng tới người khác", async () => {
+    const other = "nguoi-khac@example.com";
+    await reset(await tokenFor(other), OLD);
+    const session = cookies(await signIn(other, OLD));
+    for (let n = 0; n < 4; n++) await ask(other);
+    for (let n = 0; n < 11; n++) await signIn(other, "sai-mat-khau-roi");
+    await t.admin.updateTable("user").set({ emailVerified: false }).where("email", "=", other).execute();
+    const link = await tokenFor(other);
+    expect((await reset(await tokenFor("vua-dat@example.com"), OLD)).status).toBe(200);
+    expect(await auth.api.getSession({ headers: new Headers({ cookie: session }) })).not.toBeNull();
+    expect((await ask(other)).status).toBe("wait");
+    expect((await signIn(other, OLD)).status).toBe(429);
+    expect(await userOf(other)).toMatchObject({ emailVerified: false });
+    expect(await readLink(auth, link)).not.toBeNull();
+  });
+
+  it("đổi mật khẩu kèm đăng xuất máy khác: phiên mở bằng mật khẩu cũ ngay trước lúc ghi cũng mất", async () => {
+    const { internalAdapter } = await auth.$context;
+    const email = "doi-va-thoat@example.com";
+    await reset(await tokenFor(email), OLD);
+    const mine = cookies(await signIn(email, OLD));
+    const late: Response[] = [];
+    interruptAt(internalAdapter, "updateAccount", async () => late.push(await signIn(email, OLD)));
+    const body = { currentPassword: OLD, newPassword: NEXT, revokeOtherSessions: true };
+    const done = await call("change-password", body, mine);
+    expect([late[0]?.status, done.status]).toEqual([200, 200]);
+    expect(await auth.api.getSession({ headers: new Headers({ cookie: cookies(done) }) })).not.toBeNull();
+    expect(await sessionsOf(email)).toHaveLength(1);
+  });
 });
