@@ -193,6 +193,166 @@
       "find": "console.error(JSON.stringify({ event: \"record_action_failed\", resource: resourceName, code }));",
       "replace": "console.error(code, error);",
       "expect_fail": "cơ sở dữ liệu báo lỗi thì nhật ký có mã lỗi, không có giá trị vừa nhập"
+    },
+    {
+      "id": "sign-in-lock-off",
+      "why": "kẻ có nhiều địa chỉ mạng đoán mật khẩu của một người không giới hạn",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "if (wait === 0) return;",
+      "replace": "if (wait >= 0) return;",
+      "expect_fail": "mỗi lần một địa chỉ mạng thì vẫn khoá sau 10 lần, kể cả khi mật khẩu đúng"
+    },
+    {
+      "id": "sign-in-lock-case",
+      "why": "đổi chữ hoa trong email là được đếm lại từ đầu",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "address.toLowerCase()",
+      "replace": "address",
+      "expect_fail": "mỗi lần một địa chỉ mạng thì vẫn khoá sau 10 lần, kể cả khi mật khẩu đúng"
+    },
+    {
+      "id": "sign-in-lock-race",
+      "why": "đọc số đếm trước rồi mới ghi: gửi cùng lúc thì vượt giới hạn",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "ELSE least(a.attempts, ${MAX_ATTEMPTS}) + 1 END",
+      "replace": "ELSE ${(Number((await db.selectFrom(\"sign_in_attempts\").select(\"attempts\").where(\"account_ref\", \"=\", ref).executeTakeFirst())?.attempts ?? 0))}::int + 1 END",
+      "expect_fail": "gửi 30 lần cùng lúc thì chỉ 10 lần được so mật khẩu"
+    },
+    {
+      "id": "sign-in-lock-reveals-account",
+      "why": "chỉ khoá email có thật nên lộ ai có tài khoản",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "const wait = await countAttempt(",
+      "replace": "const wait = account.passwordHash === \"\" ? 0 : await countAttempt(",
+      "expect_fail": "email không có tài khoản bị khoá với câu trả lời giống hệt"
+    },
+    {
+      "id": "sign-in-lock-extends",
+      "why": "mỗi lần thử lúc đang khoá lại kéo dài khoá",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "a.attempts + 1 = ${MAX_ATTEMPTS}",
+      "replace": "a.attempts + 1 >= ${MAX_ATTEMPTS}",
+      "expect_fail": "thử tiếp không kéo dài khoá; hết hạn thì vào được"
+    },
+    {
+      "id": "sign-in-count-kept",
+      "why": "đăng nhập đúng mà số lần sai cũ vẫn còn",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "if (ctx.path === \"/sign-in/email\") await db",
+      "replace": "if (ctx.path === \"\") await db",
+      "expect_fail": "đăng nhập đúng thì đếm lại từ đầu"
+    },
+    {
+      "id": "device-ignored",
+      "why": "người lạ khoá được chủ tài khoản ở cả máy quen",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "return mac(key, \"counter\", account.ref, id);",
+      "replace": "return account.ref;",
+      "expect_fail": "người lạ làm khoá tài khoản thì chủ vẫn vào được từ máy quen, và người lạ không được thêm lượt"
+    },
+    {
+      "id": "device-unlocks-account",
+      "why": "chủ vào từ máy quen thì người lạ được đoán tiếp",
+      "file": "src/server/sign-in-lock.ts",
+      "find": ".where(\"account_ref\", \"=\", counter)",
+      "replace": ".where(\"account_ref\", \"in\", [counter, account.ref])",
+      "expect_fail": "người lạ làm khoá tài khoản thì chủ vẫn vào được từ máy quen, và người lạ không được thêm lượt"
+    },
+    {
+      "id": "device-forged",
+      "why": "tự chế mã thiết bị để có thêm lượt đoán",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "!id || !timingSafeEqual(Buffer.from(device), Buffer.from(signDevice(key, account, id)))",
+      "replace": "!id",
+      "expect_fail": "mã thiết bị tự chế hoặc của tài khoản khác không cho thêm lượt đoán"
+    },
+    {
+      "id": "device-outlives-password",
+      "why": "người biết mật khẩu cũ giữ mã thiết bị để đoán tiếp mật khẩu mới",
+      "file": "src/server/sign-in-lock.ts",
+      "find": ", id, account.passwordHash)",
+      "replace": ", id)",
+      "expect_fail": "đổi mật khẩu thì mã thiết bị cũ hết tác dụng"
+    },
+    {
+      "id": "sign-in-lock-short",
+      "why": "khoá tính từ lần thử đầu nên có khi chỉ còn vài giây",
+      "file": "src/server/sign-in-lock.ts",
+      "find": " OR a.attempts + 1 = ${MAX_ATTEMPTS}",
+      "replace": "",
+      "expect_fail": "khoá tính đủ 15 phút từ lần thử thứ 10, không phải từ lần đầu"
+    },
+    {
+      "id": "sign-in-lock-stuck",
+      "why": "khoá đã hết hạn mà chưa được dọn vẫn chặn chủ tài khoản",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "WHEN a.expires_at <= now() THEN 1 ELSE",
+      "replace": "WHEN false THEN 1 ELSE",
+      "expect_fail": "khoá hết hạn thì vào được dù bảng còn nhiều dòng hết hạn chưa dọn"
+    },
+    {
+      "id": "device-forgotten",
+      "why": "đóng trình duyệt là mất tư cách máy quen",
+      "file": "src/server/sign-in-lock.ts",
+      "find": ", { maxAge: DEVICE_DAYS * 24 * 60 * 60 }",
+      "replace": "",
+      "expect_fail": "đóng trình duyệt vẫn là máy quen"
+    },
+    {
+      "id": "change-password-forgets-device",
+      "why": "đổi mật khẩu lúc bị người lạ khoá thì chính máy đó không vào lại được",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "!isAPIError(returned) ? session",
+      "replace": "!isAPIError(returned) ? newSession",
+      "expect_fail": "đổi mật khẩu thì máy vừa đổi vẫn là máy quen, dù có đăng xuất máy khác hay không"
+    },
+    {
+      "id": "change-password-uncounted",
+      "why": "người giữ phiên đoán mật khẩu không giới hạn",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "[\"/sign-in/email\", \"/change-password\"].includes(ctx.path)",
+      "replace": "[\"/sign-in/email\"].includes(ctx.path)",
+      "expect_fail": "người giữ phiên đoán mật khẩu ở chỗ đổi mật khẩu thì ăn chung bộ đếm với đăng nhập"
+    },
+    {
+      "id": "wrong-guess-earns-device",
+      "why": "đoán sai vẫn được phát mã máy quen để có thêm lượt đoán",
+      "file": "src/server/sign-in-lock.ts",
+      "find": " && !isAPIError(returned)",
+      "replace": "",
+      "expect_fail": "người giữ phiên đoán mật khẩu ở chỗ đổi mật khẩu thì ăn chung bộ đếm với đăng nhập"
+    },
+    {
+      "id": "verify-password-open",
+      "why": "người giữ phiên hỏi mật khẩu đúng hay sai mà không bị đếm",
+      "file": "src/server/auth.ts",
+      "find": "    disabledPaths: [\"/verify-password\"],\n",
+      "replace": "",
+      "expect_fail": "không có đường hỏi mật khẩu đúng hay sai ngoài đăng nhập và đổi mật khẩu"
+    },
+    {
+      "id": "raw-email-stored",
+      "why": "bảng đếm giữ email của người thử đăng nhập",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "ref: mac(key, \"account\", email)",
+      "replace": "ref: email",
+      "expect_fail": "bảng đếm không có email hay mã băm dò ngược được; dòng hết hạn được dọn"
+    },
+    {
+      "id": "cookie-host-prefix",
+      "why": "tên miền con khác ghi đè được cookie phiên",
+      "file": "src/server/auth.ts",
+      "find": "cookiePrefix: \"__Host-app\"",
+      "replace": "cookiePrefix: \"app\"",
+      "expect_fail": "mọi cookie có __Host-, Secure, HttpOnly; phiên đọc được, đăng xuất thì hết hiệu lực"
+    },
+    {
+      "id": "http-in-production",
+      "why": "chạy ở địa chỉ http: đăng nhập xong vẫn như chưa, không ai biết vì sao",
+      "file": "src/server/auth.ts",
+      "find": "  if (production && baseURL) requireHttps(baseURL);\n",
+      "replace": "",
+      "expect_fail": "địa chỉ công khai không phải https thì không khởi động"
     }
   ]
 }
