@@ -18,7 +18,9 @@
     "test": "vitest run",
     "db:new": "node scripts/new-resource.ts",
     "mail:test": "node scripts/send-test-mail.ts",
-    "migrate": "node --env-file-if-exists=.env.migration scripts/migrate.ts"
+    "migrate": "node --env-file-if-exists=.env.migration scripts/migrate.ts",
+    "db:backup": "node --env-file-if-exists=.env.migration scripts/db-copy.ts backup",
+    "db:restore": "node --env-file-if-exists=.env.migration scripts/db-copy.ts restore"
   },
   "dependencies": {
     "@base-ui/react": "1.10.0",

@@ -3605,3 +3605,10 @@
 - Chọn: hộp thư trước: đăng ký chỉ hỏi email, chung một luồng liên kết đặt mật khẩu với quên mật khẩu; mọi việc phụ thuộc tài khoản chạy sau khi đã trả lời; SMTP tự chọn, thiếu thì production không khởi động
 - Lý do (tiêu chí chất lượng cuối): chặn chiếm trước tài khoản và lộ email có tài khoản ngay từ thiết kế, một luồng thay cho hai nên ít mã hơn; SMTP không buộc vào nhà cung cấp nào. Nodemailer 10.6.11 mới 3 ngày nhưng là bản vá lỗi mức cao đúng việc gói làm, bản đủ 7 ngày còn dính lỗi
 - Đường lùi: git revert PR này; dự án đã cài giữ bản cũ của gói; giới hạn thư sửa ở PER_RECIPIENT và PER_ADDRESS trong inbox.ts
+
+### D-978 · 2026-12-25T13:32:26+00:00 · db:restore của web-app-ts kiểm gì sau khi khôi phục (T-5867)
+
+- Phương án: (1) chỉ đọc danh mục: RLS bật và ép, còn chính sách, quyền của app_rw và app_auth, vai trò không vượt RLS · (2) thêm phép thử đọc và ghi chéo tổ chức bằng app_rw
+- Chọn: chỉ đọc danh mục: RLS bật và ép, còn chính sách, quyền của app_rw và app_auth, vai trò không vượt RLS
+- Lý do (tiêu chí chất lượng cuối): chính sách và trigger được chép nguyên trong một giao dịch nên phép thử gần như không thêm bảo đảm; ba lượt rà đều tìm ra ca báo nhầm bản đúng hoặc bỏ sót bản hở; báo nhầm lúc cứu sự cố nguy hiểm hơn, và bớt được khoảng 60 dòng
+- Đường lùi: lấy lại phép thử từ commit d8d3db24 của nhánh feat/web-app-backup, kèm tắt trigger bằng session_replication_role

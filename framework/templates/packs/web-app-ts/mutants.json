@@ -593,6 +593,54 @@
       "find": "|<[^\\s<>@]+@[^\\s<>@]+>$/.test(from)",
       "replace": "|./.test(from)",
       "expect_fail": "production thiếu cấu hình gửi thư thì không khởi động, và câu lỗi không lộ mật khẩu"
+    },
+    {
+      "id": "backup-world-readable",
+      "why": "người khác trên máy đọc được bản sao lưu",
+      "file": "src/server/backup.ts",
+      "find": "0o600",
+      "replace": "0o644",
+      "expect_fail": "tệp sao lưu chỉ chủ đọc được; mật khẩu không nằm trên dòng lệnh"
+    },
+    {
+      "id": "connection-string-logged",
+      "why": "chuỗi kết nối sai bị in lại kèm mật khẩu",
+      "file": "src/server/backup.ts",
+      "find": "throw bad(\"không phải chuỗi kết nối PostgreSQL hợp lệ\");",
+      "replace": "throw bad(`không hợp lệ: ${connection}`);",
+      "expect_fail": "chuỗi kết nối sai thì báo lỗi, không in lại chuỗi đó"
+    },
+    {
+      "id": "password-fragment-kept",
+      "why": "mảnh mật khẩu chưa mã hoá thành tên CSDL rồi lọt ra dòng lệnh",
+      "file": "src/server/backup.ts",
+      "find": ".includes(\"@\")",
+      "replace": ".includes(\"\\n\")",
+      "expect_fail": "chuỗi kết nối sai thì báo lỗi, không in lại chuỗi đó"
+    },
+    {
+      "id": "restore-over-data",
+      "why": "khôi phục đè lên CSDL đang dùng",
+      "file": "src/server/backup.ts",
+      "find": "if ((await db.rows(USED)).length > 0)",
+      "replace": "if ((await db.rows(USED)).length < 0)",
+      "expect_fail": "CSDL đã có dữ liệu thì từ chối, không chạm vào"
+    },
+    {
+      "id": "restore-without-roles",
+      "why": "cụm mới không có hai vai trò nên khôi phục lỗi",
+      "file": "src/server/backup.ts",
+      "find": "  await db.exec(ROLES);\n",
+      "replace": "",
+      "expect_fail": "dựng vai trò trước khi nạp, nạp xong thì đếm dòng từng bảng"
+    },
+    {
+      "id": "restore-unchecked",
+      "why": "bản khôi phục mất RLS hoặc quyền vẫn được báo là xong",
+      "file": "src/server/backup.ts",
+      "find": "  await checkRestored(db);\n",
+      "replace": "",
+      "expect_fail": "bản khôi phục mất cô lập hoặc sai quyền thì báo lỗi"
     }
   ]
 }

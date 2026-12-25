@@ -6,6 +6,7 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- **Gói `web-app-ts` có lệnh sao lưu và khôi phục** (T-5867, D-978): `pnpm db:backup <tệp>` tạo tệp chỉ chủ đọc được; `pnpm db:restore <tệp>` chỉ nhận cơ sở dữ liệu trống, tự dựng hai vai trò, khôi phục trong một giao dịch rồi kiểm RLS và quyền. Cần `pg_dump` và `pg_restore` từ PostgreSQL 17. CI khôi phục sang cụm mới và so lại dữ liệu.
 - **Gói `web-app-ts` có xác minh email và quên mật khẩu** (T-5863, [ADR-0195](docs/adr/0195-web-app-inbox-first.md), D-977): đăng ký chỉ hỏi email, ai mở được thư mới đặt được mật khẩu, nên không ai chiếm trước được tài khoản bằng email của người khác, và màn đăng ký không còn cho biết email nào đã có tài khoản. Tối đa 3 thư mỗi hộp thư và 20 thư mỗi địa chỉ mạng trong một giờ. Better Auth 1.7.31, thêm Nodemailer 10.6.11.
 - Production của `web-app-ts` cần thêm `SMTP_URL` và `MAIL_FROM`, thiếu hoặc sai thì không khởi động; `pnpm mail:test <email>` gửi thư thử. Bản dev ghi thư ra tệp, không cần dịch vụ nào. **Dự án đã dựng từ gói**: làm theo mục nâng cấp trong README của gói; tài khoản cũ phải đặt lại mật khẩu qua thư một lần.
 - **Gói `web-api-ts` tắt êm khi nhận SIGTERM** (T-5869): ngừng nhận kết nối mới, `/readyz` trả 503, chờ yêu cầu dở tối đa 8 giây, đóng kết nối database rồi thoát 0; trước đó mỗi lần triển khai cắt ngang yêu cầu đang chạy. Thêm biến `HOST` để chọn địa chỉ nghe, không đặt thì như cũ. Dự án đã chép starter: gộp theo mục nâng cấp trong README của gói.

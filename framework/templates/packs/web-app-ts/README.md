@@ -72,6 +72,7 @@ ALTER TABLE customers FORCE ROW LEVEL SECURITY;
 | Đăng nhập | `src/server/auth.ts` | sai mật khẩu và email lạ trả giống nhau; email chưa xác minh không vào được; giới hạn số lần theo địa chỉ mạng; nhật ký không ghi email; chặn yêu cầu từ trang khác; đăng xuất huỷ phiên; ở production mọi cookie có `__Host-` và Secure (`auth.test.ts`) |
 | Khoá theo tài khoản | `src/server/sign-in-lock.ts`, migration `0003` | 10 lần thử trong 15 phút thì khoá 15 phút, dù từ nhiều địa chỉ mạng hay gửi cùng lúc; email không có tài khoản nhận đúng câu trả lời đó; khoá không bị kéo dài; máy từng đăng nhập đúng được đếm riêng nên người lạ không khoá được nó; đổi mật khẩu ăn chung bộ đếm này; bảng đếm không giữ email (`auth.test.ts`) |
 | Migration | `src/server/migrate.ts` | mỗi tệp một giao dịch, chạy lại không làm gì, tệp đã áp mà bị sửa thì dừng (`schema.test.ts`) |
+| Sao lưu, khôi phục | `src/server/backup.ts` | tệp chỉ chủ đọc được; chỉ khôi phục vào CSDL trống; kiểm lại RLS và quyền; không in mật khẩu (`backup.test.ts`, CI khôi phục sang cụm mới rồi đọc lại dữ liệu) |
 | Giao diện | `src/components/ui/`, `src/app/looks/` | luồng đầy đủ ở máy tính, chế độ tối và điện thoại, kèm axe (`tests_e2e/app_flow.py`) |
 
 `pnpm test` dùng PostgreSQL nhúng. Đặt `TEST_DATABASE_URL` tới một PostgreSQL chỉ dành cho test, bằng tài khoản superuser, thì cùng bộ test chạy trên máy chủ
@@ -142,6 +143,29 @@ Thiếu biến nào hoặc dùng nhầm tài khoản quản trị thì tiến tr
 `app_rw` và `app_auth` là vai trò của cả cụm PostgreSQL. Nhiều ứng dụng dùng chung cụm thì ở mỗi database chạy `REVOKE CONNECT ON DATABASE <tên> FROM PUBLIC` và
 chỉ cấp `CONNECT` cho tài khoản của ứng dụng đó.
 
+## Sao lưu và khôi phục
+
+Cần `pg_dump`, `pg_restore` và máy chủ từ PostgreSQL 17, bản công cụ không cũ hơn bản máy chủ. Đặt `MIGRATION_DATABASE_URL` của tài khoản superuser
+trong `.env.migration` (quyền `chmod 600`), đừng gõ mật khẩu vào dòng lệnh.
+
+```bash
+pnpm db:backup app-2027-01-31.dump
+pnpm db:restore app-2027-01-31.dump
+```
+
+- `db:backup` tạo tệp mới mà chỉ chủ đọc được, không đè tệp có sẵn. Tệp chứa dữ liệu khách và băm mật khẩu: chép ra máy khác, mã hoá khi cất.
+  Gói không tự đặt lịch chạy hay xoá bản cũ.
+- `db:restore` chỉ nhận CSDL vừa tạo, còn trống. Trỏ `MIGRATION_DATABASE_URL` sang đó, không phải CSDL đang chạy:
+  `CREATE DATABASE app_moi;`. Lệnh tự dựng `app_rw`, `app_auth`, khôi phục trong một giao dịch, rồi kiểm và in số dòng từng bảng.
+  Lệnh báo sai thì đừng dùng CSDL đó.
+- Phần được kiểm: bảng nghiệp vụ bật và ép RLS, còn chính sách, `app_rw` đọc được; `audit_log` không sửa, xoá được; bảng đăng nhập chỉ
+  `app_auth` dùng được; hai vai trò không `TRUNCATE` và không vượt được RLS. Nội dung chính sách, trigger và quyền khác chép nguyên từ CSDL
+  nguồn, lệnh không xét chúng đúng hay sai. Mọi bảng, view, hàm trong CSDL mới thuộc về tài khoản chạy lệnh.
+- Vai trò nào bạn cấp quyền thẳng trên bảng (ví dụ tài khoản báo cáo) thì tạo trong cụm mới trước khi chạy `db:restore`, nếu không lệnh lỗi.
+- Tài khoản đăng nhập của ứng dụng và `REVOKE CONNECT` thuộc về cụm, không nằm trong bản sao lưu: làm lại theo mục Triển khai rồi mới trỏ `DATABASE_URL` sang.
+- Mã ứng dụng mới hơn bản sao lưu thì chạy `pnpm migrate` sau khi khôi phục.
+- Nên thử khôi phục định kỳ: bản sao lưu chưa khôi phục lần nào thì chưa dùng được.
+
 ## Dự án cài gói trước khi có luồng hộp thư
 
 Khung không tự sửa mã của dự án đã cài. Bản cũ có `src/components/auth-form.tsx` hỏi mật khẩu ngay lúc đăng ký. Muốn chuyển sang luồng mới:
@@ -176,4 +200,5 @@ Khung không tự sửa mã của dự án đã cài. Bản cũ có `src/compone
 - CSP cho phép script nội tuyến vì Next.js chèn script vào trang; dùng nonce thì mọi trang phải dựng động.
 - Danh sách phân trang bằng `OFFSET` và tìm bằng `ILIKE`. Bảng lớn hơn khoảng vài trăm nghìn dòng mỗi tổ chức cần chỉ mục `pg_trgm` và phân trang theo khoá.
 - Migration chỉ đi tới. Lùi bằng một migration mới, hoặc khôi phục bản sao lưu.
+- PostgreSQL thuê không cho tài khoản superuser thì dùng công cụ sao lưu của nhà cung cấp.
 - Trường mới kiểu tệp, quan hệ giữa hai tài nguyên hay phép tính cần tự viết; khai báo không cố làm mọi thứ.

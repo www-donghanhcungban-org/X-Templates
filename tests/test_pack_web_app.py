@@ -254,6 +254,9 @@ class MutantTest(unittest.TestCase):
             'grep -F "Thiếu SMTP_URL"',
             'smtp_sink.py" 2525 "$RUNNER_TEMP/mail"',
             'tests_e2e/app_flow.py --url http://127.0.0.1:3000 --mail "$RUNNER_TEMP/mail"',
+            'pnpm db:backup "$RUNNER_TEMP/app.dump"',
+            'pnpm db:restore "$RUNNER_TEMP/app.dump"',
+            'diff "$RUNNER_TEMP/old.txt" "$RUNNER_TEMP/new.txt"',
         ):
             with self.subTest(command):
                 self.assertIn(command, text)

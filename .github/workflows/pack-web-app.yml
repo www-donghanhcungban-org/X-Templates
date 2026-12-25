@@ -3,6 +3,7 @@ name: pack-web-app
 # ADR-0192 (T-5850): dựng repo SẠCH từ gói `web-app-ts` bằng `install.py --new --pack`, chạy bộ test trên PostgreSQL nhúng và
 # PostgreSQL thật, bỏ lần lượt từng lớp bảo vệ trong `mutants.json` và đòi test đỏ đúng chỗ, rồi mở bản production bằng tài
 # khoản theo README và đi hết luồng người dùng trên Chromium kèm axe; thư gửi qua SMTP tới một máy chủ thư giả.
+# Cuối cùng sao lưu rồi khôi phục sang một cụm PostgreSQL mới và so dữ liệu.
 # Không phải required check (chỉ chạy khi gói/installer đổi); không cần secret.
 on:
   pull_request:
@@ -162,6 +163,41 @@ jobs:
             kill "$server"
             wait "$server" || true
           done
+      - name: Sao lưu rồi khôi phục sang cụm PostgreSQL mới, đọc lại dữ liệu
+        env:
+          SOURCE: ${{ job.services.postgres.id }}
+        run: |
+          # pg_dump không được cũ hơn máy chủ: gọi đúng bản trong container, không dùng bản cài sẵn trên runner.
+          mkdir "$RUNNER_TEMP/pg17"
+          for tool in pg_dump pg_restore; do
+            printf '#!/bin/sh\nexec docker exec -i -e PGHOST=localhost -e PGPORT=5432 -e PGUSER -e PGPASSWORD -e PGDATABASE "$PG_CONTAINER" %s "$@"\n' \
+              "$tool" > "$RUNNER_TEMP/pg17/$tool"
+            chmod +x "$RUNNER_TEMP/pg17/$tool"
+          done
+          export PATH="$RUNNER_TEMP/pg17:$PATH"
+          # Cụm mới tinh, chưa có app_rw và app_auth.
+          image="$(docker inspect -f '{{.Config.Image}}' "$SOURCE")"
+          target="$(docker run -d -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:5433:5432 "$image")"
+          for _ in $(seq 60); do pg_isready -h 127.0.0.1 -p 5433 && break; sleep 1; done
+          old=postgres://postgres@localhost:5432/app
+          new=postgres://postgres@127.0.0.1:5433/app
+          psql postgres://postgres@127.0.0.1:5433/postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE app"
+          cd "$APP"
+          PG_CONTAINER="$SOURCE" MIGRATION_DATABASE_URL="$old" pnpm db:backup "$RUNNER_TEMP/app.dump"
+          test "$(stat -c %a "$RUNNER_TEMP/app.dump")" = 600
+          export PG_CONTAINER="$target" MIGRATION_DATABASE_URL="$new"
+          pnpm db:restore "$RUNNER_TEMP/app.dump"
+          if pnpm db:restore "$RUNNER_TEMP/app.dump" > "$RUNNER_TEMP/again.log" 2>&1; then exit 1; fi
+          grep -F "đã có dữ liệu" "$RUNNER_TEMP/again.log"
+          read_back() {
+            for table in $(psql "$1" -v ON_ERROR_STOP=1 -Atc "SELECT quote_ident(tablename) FROM pg_tables WHERE schemaname = 'public' ORDER BY 1"); do
+              psql "$1" -v ON_ERROR_STOP=1 -Atc "SELECT '$table', t::text FROM $table t ORDER BY 2"
+            done
+          }
+          read_back "$old" > "$RUNNER_TEMP/old.txt"
+          read_back "$new" > "$RUNNER_TEMP/new.txt"
+          grep -q '^audit_log|' "$RUNNER_TEMP/old.txt"
+          diff "$RUNNER_TEMP/old.txt" "$RUNNER_TEMP/new.txt"
       - name: Lưu ảnh từng màn
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
