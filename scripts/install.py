@@ -1883,6 +1883,7 @@ def toml_multiline(s: str) -> str:
 FM_LINE_RE = re.compile(r"([A-Za-z_][\w-]*):(?: (.*))?")
 FM_SPECIAL_RE = re.compile(r"[\[\]{}&*!%@`#,]|[-?:](?:\s|$)")  # chỉ báo YAML ở đầu giá trị trơn (luồng, neo, thẻ…)
 FM_QUOTED_RE = {'"': re.compile(r'"([^"]*)"'), "'": re.compile(r"'([^']*)'")}
+FM_CACHE_TTL_RE = re.compile(r"  cacheTtl: (?:5m|1h)")  # khối lồng duy nhất: `experimental` của Claude Code, Codex bỏ qua
 
 
 # Giá trị trơn mà bộ đọc YAML (1.2 core, cả dạng 1.1 của PyYAML) đọc thành null/bool/số/ngày, không phải chuỗi — ở
@@ -1963,7 +1964,10 @@ def agent_frontmatter(text: str) -> tuple[dict[str, str], str]:
         raise ValueError("frontmatter: không có dòng `---` đóng")
     meta: dict[str, str] = {}
     for n, line in enumerate(lines[1:end], 2):
-        meta.update(_fm_line(line.removesuffix("\r"), n, meta))  # đúng một `\r` cuối dòng (CRLF); `\r` khác → từ chối
+        line = line.removesuffix("\r")  # đúng một `\r` cuối dòng (CRLF); `\r` khác → từ chối
+        if lines[n - 2].removesuffix("\r") == "experimental:" and FM_CACHE_TTL_RE.fullmatch(line):
+            continue
+        meta.update(_fm_line(line, n, meta))
     body = "\n".join(lines[end + 1 :]).lstrip("\r\n")
     if body.split("\n", 1)[0].rstrip("\r") == "---":
         raise ValueError("frontmatter: thân mở bằng `---` (nhiều tài liệu YAML)")
