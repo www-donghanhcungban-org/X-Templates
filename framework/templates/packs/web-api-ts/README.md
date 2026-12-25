@@ -55,7 +55,7 @@ Máy đã có PostgreSQL thì đặt `MIGRATION_DATABASE_URL` tới tài khoản
 - `pnpm dev` phục vụ cây đang sửa ở <http://127.0.0.1:3000/> (đổi bằng `PORT`). Trước khi mở, lệnh kiểm cổng, kết nối và migration; thiếu gì thì in một câu kèm lệnh sửa rồi thoát. Lưu TypeScript thì Node khởi động lại. Lưu HTML, CSS hoặc JavaScript của giao diện ghi chú rồi tải lại trang để thấy thay đổi.
 - `pnpm migrate up` khi có migration mới.
 - `GET /healthz` cho biết tiến trình còn chạy. `GET /readyz` trả 200 khi nối được database bằng tài khoản đúng quyền, đổi sang được `app_rw` và đủ migration, ngược lại 503.
-- `HOST` chọn địa chỉ `node src/server.ts` nghe (mặc định mọi địa chỉ, cổng theo `PORT`). Nhận SIGTERM thì server ngừng nhận kết nối mới, `/readyz` trên kết nối còn mở trả 503 (`shutting_down`), chờ yêu cầu dở tối đa 8 giây, đóng pool rồi thoát 0.
+- `HOST` chọn địa chỉ `node src/server.ts` nghe (mặc định mọi địa chỉ, cổng theo `PORT`). Nhận SIGTERM thì server ngừng nhận kết nối mới, `/readyz` trên kết nối còn mở trả 503 (`shutting_down`), đóng ngay kết nối không có yêu cầu dở, chờ yêu cầu dở (kể cả phản hồi đang gửi) tối đa 8 giây, đóng pool rồi thoát 0; SIGTERM gửi thêm bị bỏ qua.
 - `pnpm test:watch` chạy bộ test lần đầu rồi chạy lại các test chịu ảnh hưởng theo đồ thị import. Dùng `pnpm test:watch test/slice.test.ts` để tập trung vào một file. Khi đổi migration hoặc tài sản đọc từ đĩa, chạy `pnpm test` trước khi trình. Hai lệnh test không đọc `.env`.
 
 Khi trình MVP, dùng bản dev đã đóng gói và nghiệm thu dưới đây.

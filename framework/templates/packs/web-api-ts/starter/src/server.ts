@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import type { AddressInfo } from "node:net";
+import type { AddressInfo, Socket } from "node:net";
 import { sql } from "kysely";
 import { type AuditEvent, type AuditSink, auditLine, stdoutSink } from "./audit.ts";
 import { authenticate, login, logout, type Principal } from "./auth.ts";
@@ -369,22 +369,30 @@ export function createApp(db: Db, opts: AppOptions = {}): Server {
     vetted = true;
   };
   const server = createServer(async (req, res) => {
-    // Đang tắt (đã `server.close()`): kết nối keep-alive vừa trả lời xong thì đóng ngay, không đợi hết hạn rảnh.
-    res.on("finish", () => {
+    conns.set(req.socket, res);
+    // `close` đến sau khi phản hồi đã rời bộ đệm của Node: lúc đó kết nối mới rảnh, đang tắt thì đóng ngay.
+    res.once("close", () => {
+      if (conns.get(req.socket) !== res) return;
+      conns.set(req.socket, undefined);
       if (!server.listening) server.closeIdleConnections();
     });
+    // Đang tắt: phản hồi cho yêu cầu mới nhất của kết nối báo `Connection: close` để client không gửi tiếp vào đó.
+    const reply = (status: number, body: unknown, headers?: Record<string, string>) => {
+      if (!server.listening && conns.get(req.socket) === res) res.shouldKeepAlive = false;
+      send(res, status, body, headers);
+    };
     // Mọi bước, kể cả parse URL, nằm trong try: llhttp nhận request-target mà WHATWG URL không parse được
     // (`GET http://[::1 HTTP/1.1`) — lỗi lọt ra ngoài handler async là unhandled rejection, Node thoát.
     try {
       const path = parsePath(req.url);
       if (serveNotesUi(req.method, path, res, opts.liveAssets)) return;
       if (req.method === "GET" && path === "/healthz") {
-        send(res, 200, { status: "ok", ...(opts.buildDigest ? { digest: opts.buildDigest } : {}) });
+        reply(200, { status: "ok", ...(opts.buildDigest ? { digest: opts.buildDigest } : {}) });
         return;
       }
       if (req.method === "GET" && path === "/readyz") {
         const reason = server.listening ? await notReady(db) : "shutting_down";
-        send(res, reason ? 503 : 200, reason ? { status: "not_ready", reason } : { status: "ready" });
+        reply(reason ? 503 : 200, reason ? { status: "not_ready", reason } : { status: "ready" });
         return;
       }
       const found = route(req.method ?? "", path);
@@ -393,16 +401,26 @@ export function createApp(db: Db, opts: AppOptions = {}): Server {
       }
       await vet();
       const [status, body] = await found[0](ctx, req, found[1]);
-      send(res, status, body);
+      reply(status, body);
     } catch (err) {
       if (err instanceof HttpError) {
-        send(res, err.status, { error: err.code }, err.headers);
+        reply(err.status, { error: err.code }, err.headers);
       } else {
         console.error(err);
-        send(res, 500, { error: "internal" });
+        reply(500, { error: "internal" });
       }
     }
   });
+  // Kết nối đang mở → phản hồi còn dở trên đó (`undefined`: rảnh). Thay `closeIdleConnections` mà `server.close()` gọi:
+  // bản của Node coi là rảnh ngay sau `res.end()` dù dữ liệu còn trong bộ đệm, và bỏ sót kết nối chưa gửi byte nào.
+  const conns = new Map<Socket, ServerResponse | undefined>();
+  server.on("connection", (socket) => {
+    conns.set(socket, undefined);
+    socket.once("close", () => conns.delete(socket));
+  });
+  server.closeIdleConnections = () => {
+    for (const [socket, res] of conns) if (!res) socket.destroy();
+  };
   return server;
 }
 
@@ -411,7 +429,8 @@ const SHUTDOWN_GRACE_MS = 8_000;
 
 // SIGTERM: ngừng nhận kết nối mới, chờ yêu cầu dở xong rồi đóng pool; quá hạn thì cắt. Cả hai đường đều thoát 0.
 function stopOnSigterm(server: Server, db: Db): void {
-  process.once("SIGTERM", () => {
+  // `on`, không phải `once`: SIGTERM gửi thêm không được giết ngang tiến trình, đã có hạn chờ.
+  process.on("SIGTERM", () => {
     setTimeout(() => {
       console.error(`Quá ${SHUTDOWN_GRACE_MS} ms vẫn còn yêu cầu dở: thoát.`);
       process.exit(0);

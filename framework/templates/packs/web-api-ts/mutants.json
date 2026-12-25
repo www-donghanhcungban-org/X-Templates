@@ -22,8 +22,8 @@
       "id": "no-sigterm",
       "why": "server không xử lý SIGTERM — thay bản cắt ngang yêu cầu đang chạy",
       "file": "src/server.ts",
-      "find": "process.once(\"SIGTERM\"",
-      "replace": "process.once(\"SIGUSR2\"",
+      "find": "process.on(\"SIGTERM\"",
+      "replace": "process.on(\"SIGUSR2\"",
       "expect_fail": "SIGTERM khi POST đang chạy"
     },
     {
