@@ -1,0 +1,108 @@
+// Khoá đăng nhập theo tài khoản: 10 lần thử trong 15 phút thì khoá 15 phút, dù mỗi lần đến từ một địa chỉ mạng khác.
+// - Đếm trước khi so mật khẩu, bằng một câu lệnh: gửi song song không lách được.
+// - Email không có tài khoản bị đếm và khoá như email có thật.
+// - Thử tiếp lúc đang khoá không kéo dài khoá, nên khoá luôn tự hết.
+// - Đổi mật khẩu cũng hỏi mật khẩu cũ nên ăn chung bộ đếm: người giữ phiên của người khác không đoán được nhiều hơn.
+// - Thiết bị đã từng đăng nhập đúng được đếm riêng: người lạ làm khoá tài khoản thì chủ vẫn vào được từ máy quen.
+import "server-only";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { APIError, createAuthMiddleware, getSessionFromCtx, isAPIError } from "better-auth/api";
+import { sql } from "kysely";
+import type { Db } from "./db.ts";
+
+const MAX_ATTEMPTS = 10;
+const LOCK_SECONDS = 15 * 60;
+// Dọn nhiều hơn số dòng một lần thử thêm vào, nên bảng không phình mãi.
+const SWEEP = 20;
+// Mức dài nhất trình duyệt cho phép; mỗi lần đăng nhập đúng được tính lại từ đầu.
+const DEVICE_DAYS = 400;
+
+const mac = (key: string, ...parts: string[]): string => createHmac("sha256", key).update(JSON.stringify(parts)).digest("hex");
+
+interface Account {
+  ref: string;
+  passwordHash: string;
+}
+
+async function findAccount(db: Db, key: string, address: string): Promise<Account> {
+  const email = address.toLowerCase();
+  const row = await db
+    .selectFrom("user")
+    .innerJoin("account", "account.userId", "user.id")
+    .select("account.password as passwordHash")
+    .where("user.email", "=", email)
+    .where("account.providerId", "=", "credential")
+    .executeTakeFirst();
+  return { ref: mac(key, "account", email), passwordHash: String(row?.passwordHash ?? "") };
+}
+
+// Chữ ký gồm chuỗi băm mật khẩu hiện tại: đổi mật khẩu là mọi mã đã phát mất hiệu lực, nên người biết mật khẩu cũ không gom sẵn mã
+// để có thêm lượt đoán. Mã không mở được phiên; lộ mã chỉ cho thêm một bộ đếm.
+const signDevice = (key: string, account: Account, id: string): string =>
+  `${id}.${mac(key, "device", account.ref, id, account.passwordHash)}`;
+
+/** Bộ đếm của lần thử này: của riêng thiết bị khi mã đúng, còn lại là của tài khoản. */
+function counterOf(key: string, account: Account, device: string | null | undefined): string {
+  const id = /^([0-9a-f]{32})\.[0-9a-f]{64}$/.exec(device ?? "")?.[1];
+  if (!device || !id || !timingSafeEqual(Buffer.from(device), Buffer.from(signDevice(key, account, id)))) return account.ref;
+  return mac(key, "counter", account.ref, id);
+}
+
+/** Ghi một lần thử. Trả số giây phải đợi, hoặc 0 khi được thử. */
+async function countAttempt(db: Db, ref: string): Promise<number> {
+  await sql`DELETE FROM sign_in_attempts WHERE account_ref IN (
+    SELECT account_ref FROM sign_in_attempts WHERE expires_at <= now() LIMIT ${SWEEP} FOR UPDATE SKIP LOCKED)`.execute(db);
+  const { rows } = await sql<{ attempts: number; wait: number }>`
+    INSERT INTO sign_in_attempts AS a (account_ref, attempts, expires_at)
+    VALUES (${ref}, 1, now() + make_interval(secs => ${LOCK_SECONDS}))
+    ON CONFLICT (account_ref) DO UPDATE SET
+      attempts = CASE WHEN a.expires_at <= now() THEN 1 ELSE least(a.attempts, ${MAX_ATTEMPTS}) + 1 END,
+      expires_at = CASE
+        WHEN a.expires_at <= now() OR a.attempts + 1 = ${MAX_ATTEMPTS} THEN now() + make_interval(secs => ${LOCK_SECONDS})
+        ELSE a.expires_at END
+    RETURNING attempts, ceil(extract(epoch FROM expires_at - now()))::int AS wait`.execute(db);
+  const row = rows[0];
+  if (!row) throw new Error("không ghi được lần đăng nhập");
+  return row.attempts <= MAX_ATTEMPTS ? 0 : Math.max(1, row.wait);
+}
+
+/** Email của người đang đổi mật khẩu. Không đọc được phiên thì từ chối, để không có lần thử nào không bị đếm. */
+async function signedInEmail(ctx: Parameters<typeof getSessionFromCtx>[0]): Promise<string> {
+  const found = await getSessionFromCtx(ctx, { disableCookieCache: true, disableRefresh: true });
+  if (!found) throw new APIError("UNAUTHORIZED", { code: "UNAUTHORIZED", message: "Unauthorized" });
+  return found.user.email;
+}
+
+export function signInLock(db: Db) {
+  return {
+    before: createAuthMiddleware(async (ctx) => {
+      if (!["/sign-in/email", "/change-password"].includes(ctx.path)) return;
+      const email: unknown = ctx.path === "/change-password" ? await signedInEmail(ctx) : ctx.body?.email;
+      // Thư viện tự từ chối email không phải chuỗi hoặc có ký tự NUL, trước khi so mật khẩu.
+      if (typeof email !== "string" || email.includes("\0")) return;
+      const { secret, createAuthCookie } = ctx.context;
+      const account = await findAccount(db, secret, email);
+      const wait = await countAttempt(db, counterOf(secret, account, ctx.getCookie(createAuthCookie("known_device").name)));
+      if (wait === 0) return;
+      const answer = { code: "TOO_MANY_ATTEMPTS", message: "Too many attempts for this email" };
+      throw new APIError("TOO_MANY_REQUESTS", answer, { "retry-after": String(wait) });
+    }),
+    after: createAuthMiddleware(async (ctx) => {
+      const { secret, createAuthCookie, newSession, session, returned } = ctx.context;
+      const signedIn = ["/sign-in/email", "/sign-up/email"].includes(ctx.path) ? newSession : null;
+      // Đổi mật khẩu làm mã cũ hết tác dụng, nên máy vừa đổi được phát mã mới.
+      const changed = ctx.path === "/change-password" && !isAPIError(returned) ? session : null;
+      const user = (signedIn ?? changed)?.user;
+      if (!user) return;
+      const account = await findAccount(db, secret, user.email);
+      const cookie = createAuthCookie("known_device", { maxAge: DEVICE_DAYS * 24 * 60 * 60 });
+      const device = ctx.getCookie(cookie.name);
+      const counter = counterOf(secret, account, device);
+      const known = counter !== account.ref;
+      // Chỉ xoá bộ đếm vừa dùng: chủ vào từ máy quen không cho người lạ thêm lượt đoán.
+      if (ctx.path === "/sign-in/email") await db.deleteFrom("sign_in_attempts").where("account_ref", "=", counter).execute();
+      const value = known && device ? device : signDevice(secret, account, randomBytes(16).toString("hex"));
+      ctx.setCookie(cookie.name, value, cookie.attributes);
+    }),
+  };
+}
