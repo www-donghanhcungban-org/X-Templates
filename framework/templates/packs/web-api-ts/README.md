@@ -128,8 +128,9 @@ nào pnpm áp dụng thì bộ kiểm cũng thấy; pnpm lỗi hay đầu ra kh�
 `login-lock-extends`, `login-limit-reveals-account`, `login-time-reveals-account` (giới hạn không chặn, bị lách, khoá vô
 hạn, lộ tài khoản qua phản hồi hoặc thời gian) · `login-device-ignored`, `login-device-forged`,
 `login-device-outlives-password` (người lạ khoá được máy quen, tự chế mã để đoán thêm, hoặc dùng mã phát từ trước khi đổi
-mật khẩu) · `login-ip-limit-off`, `login-ip-forwarded-first`, `login-ip-untrusted-header`,
-`login-ip-reset-on-success` (một nguồn thử được vô số tài khoản: không chặn, lấy địa chỉ khách tự đặt, hoặc đăng nhập
+mật khẩu) · `login-ip-limit-off`, `login-ip-locked-takes-slot` (gửi cùng lúc thì vượt trần của địa chỉ; địa chỉ đã khoá chiếm chỗ của người khác) ·
+`login-ip-uncounted`, `login-ip-forwarded-first`, `login-ip-untrusted-header`,
+`login-ip-reset-on-success` (một nguồn thử được vô số tài khoản: không đếm, lấy địa chỉ khách tự đặt, hoặc đăng nhập
 đúng xoá bộ đếm) · `login-outlives-password` (đăng nhập đang chạy dở mở được phiên bằng mật khẩu vừa bị đổi) · `app-role-bypass-rls`, `app-role-inherits-data`, `start-as-owner`,
 `serve-as-owner`, `app-role-takes-owner`, `app-role-of-other-database`, `app-role-lost-grants` (tài khoản ứng dụng thừa quyền;
 lệnh tạo tài khoản đổi mật khẩu của tài khoản migration hay của database khác, hoặc báo sẵn sàng khi bản khôi phục đã mất
@@ -307,7 +308,7 @@ Migration mới tạo bảng có `tenant_id` vẫn cấp quyền cho `app_rw`. B
 
 | `event` | Khi nào | `outcome`, `reason` |
 |---|---|---|
-| `auth.login` | mọi lần đăng nhập đi tới bước đếm | `success`; `denied` kèm `invalid_credentials`, `locked` hoặc `ip_locked` |
+| `auth.login` | mọi lần đăng nhập đi tới bước đếm, hoặc bị chặn vì địa chỉ đang khoá | `success`; `denied` kèm `invalid_credentials`, `locked` hoặc `ip_locked` |
 | `auth.lockout` | một lần, khi khoá bắt đầu | `denied`, có `lock_seconds`; khoá theo địa chỉ thêm `ip_locked` |
 | `auth.logout` | phiên thật sự bị huỷ | `success` |
 

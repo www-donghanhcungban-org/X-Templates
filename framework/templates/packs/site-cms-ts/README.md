@@ -1,7 +1,7 @@
 ---
 title: Gói site-cms-ts — site giới thiệu tĩnh + tin tức qua Decap CMS
 kind: index
-updated: 2026-12-23
+updated: 2026-12-25
 ---
 
 # Gói `site-cms-ts`

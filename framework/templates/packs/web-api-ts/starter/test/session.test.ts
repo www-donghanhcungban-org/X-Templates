@@ -478,7 +478,7 @@ describe("giới hạn đăng nhập theo địa chỉ", () => {
     });
   });
 
-  it("lần bị trả 503 busy không tính vào trần của địa chỉ, lần bị chặn trả lại chỗ", async () => {
+  it("lần bị trả 503 busy không tính vào trần của địa chỉ, địa chỉ đã khoá không giành chỗ", async () => {
     const t = await seedTenant(owner, "busy");
     const loginIp = { maxAttempts: 2, trustProxy: false };
     const server = await serve(db, { loginConcurrency: 1, loginPolicy: POLICY, loginIp, audit: () => {} });
@@ -524,9 +524,14 @@ describe("giới hạn đăng nhập theo địa chỉ", () => {
     const loginIp = { maxAttempts: 2, trustProxy: false };
     const server = await serve(db, { loginConcurrency: 6, loginPolicy: POLICY, loginIp, audit: () => {} });
     try {
-      const burst = Array.from({ length: 6 }, (_, i) => from(server.base, null, `burst${i}@example.test`));
-      const seen = (await Promise.all(burst)).map((r) => r.status).sort();
-      expect(seen).toEqual([401, 401, 429, 429, 429, 429]);
+      // Hai lượt: lần bị từ chối ở bước đếm phải trả lại chỗ, và khoá hết hạn thì địa chỉ thử lại được.
+      for (const _ of [1, 2]) {
+        const burst = Array.from({ length: 6 }, (_, i) => from(server.base, null, `burst${i}@example.test`));
+        const seen = (await Promise.all(burst)).map((r) => r.status).sort();
+        expect(seen).toEqual([401, 401, 429, 429, 429, 429]);
+        const past = new Date(Date.now() - 1000);
+        await owner.updateTable("login_attempts").set({ expires_at: past }).execute();
+      }
     } finally {
       await server.close();
     }
