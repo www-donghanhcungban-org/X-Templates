@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- T-5892, T-5895 và T-5902 diễn tập tranh chỗ, phục hồi và giám sát dữ liệu với SQLite, kiểm trang công khai và riêng tư qua HTTP cục bộ.
+
 - T-5891 và T-5894 thêm mô phỏng thu hồi quyền và thử biểu mẫu trên Chromium. Chưa nghiệm thu với người dùng trình đọc màn hình.
 
 - T-5888…5890 bổ sung ca đối chứng ghép blueprint, diễn tập đồng ý và xóa dữ liệu giả, mẫu truy vết từ nhu cầu đến bản chạy thử.
