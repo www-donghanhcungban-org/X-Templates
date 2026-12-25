@@ -1,0 +1,10 @@
+{
+  "build": "1.0.0-test",
+  "capabilities": ["tra cứu", "lưu bản nháp"],
+  "approved_copy": {"vi": "Tra cứu và lưu bản nháp", "en": "Search and save drafts"},
+  "locales": {
+    "vi": {"description": "Tra cứu và lưu bản nháp", "features": ["tra cứu", "lưu bản nháp"], "image": "vi.svg", "image_claims": ["tra cứu"], "social_title": "Tra cứu hướng dẫn", "route": "/vi", "fallback": "/vi/install"},
+    "en": {"description": "Search and save drafts", "features": ["tra cứu", "lưu bản nháp"], "image": "en.svg", "image_claims": ["lưu bản nháp"], "social_title": "Search guides", "route": "/en", "fallback": "/en/install"}
+  },
+  "metrics": [{"channel": "google-search", "metric": "impressions", "count": 4}, {"channel": "social-platform", "metric": "views", "count": 9}, {"channel": "play-store", "metric": "installs", "count": 2}]
+}
