@@ -16,11 +16,19 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "tests")]
 import pack_mutants
+import xt_contrast
 import xt_reuse
 
 PACK = ROOT / "framework/templates/packs/web-app-ts"
 STARTER = PACK / "starter"
 WORKFLOW = ROOT / ".github/workflows/pack-web-app.yml"
+LOOKS = ("am", "thoang", "van-hanh")
+DEFAULT_LOOK = "van-hanh"
+# Bo góc, cỡ chữ, bóng theo thang có sẵn của Tailwind; component phải gọi theo vai trò (`rounded-control`, `text-title`).
+LITERAL = re.compile(
+    r"\b(?:rounded(?:-[tblrse]{1,2})?-(?:xs|sm|md|lg|[2-4]?xl|full)|rounded(?:-\w+)?-\[|"
+    r"text-(?:xs|sm|base|lg|[2-9]?xl)\b|text-\[|shadow-(?:2xs|xs|sm|md|lg|2?xl)\b)"
+)
 
 # Vitest giả: ghi báo cáo có một test đỏ khi tệp `guard.txt` mất chữ `giữ`, mọi test xanh khi còn.
 STUB = """
@@ -65,6 +73,55 @@ class StarterTest(unittest.TestCase):
         names = re.findall(r'from "\./(\w+)\.ts"', index)
         migrations = {p.stem[5:] for p in (STARTER / "migrations").glob("*.sql")}
         self.assertLessEqual({name for name in names if name != "define"}, migrations)
+
+
+class LookTest(unittest.TestCase):
+    """Ba bộ diện mạo (T-5862): component đọc token theo vai trò, các bộ chỉ khác giá trị, đổi bộ sửa một dòng."""
+
+    def look(self, name: str) -> str:
+        return (STARTER / f"src/app/looks/{name}.css").read_text(encoding="utf-8")
+
+    def test_components_name_roles_not_sizes(self) -> None:
+        for path in (STARTER / "src").rglob("*.tsx"):
+            with self.subTest(path.name):
+                self.assertEqual(LITERAL.findall(path.read_text(encoding="utf-8")), [])
+
+    def test_one_import_line_picks_one_of_three_looks(self) -> None:
+        self.assertEqual(sorted(p.stem for p in (STARTER / "src/app/looks").glob("*")), sorted(LOOKS))
+        css = (STARTER / "src/app/globals.css").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r'(?m)^@import "\./looks/([\w-]+)\.css";', css), [DEFAULT_LOOK])
+
+    def test_looks_differ_only_in_token_values(self) -> None:
+        shapes = {}
+        for name in LOOKS:
+            css = re.sub(r"/\*.*?\*/", "", self.look(name), flags=re.S)
+            selectors = {found.strip() for found in re.findall(r"([^{};]+)\{", css)}
+            self.assertEqual(selectors, {":root", "@media (prefers-color-scheme: dark)"}, name)
+            declared = re.findall(r"(?m)^\s*([\w-]+)\s*:", css)
+            self.assertEqual({item for item in declared if not item.startswith("--")}, {"color-scheme"}, name)
+            themes = xt_contrast.css_themes(css)
+            shapes[name] = sorted(themes["light"])
+        self.assertEqual(shapes["am"], shapes[DEFAULT_LOOK])
+        self.assertEqual(shapes["thoang"], shapes[DEFAULT_LOOK])
+
+    def test_every_look_passes_contrast_in_both_themes(self) -> None:
+        pairs = (STARTER / "src/app/contrast-pairs.txt").read_text(encoding="utf-8")
+        for name in LOOKS:
+            with self.subTest(name):
+                rows, missing = xt_contrast.contrast_check(self.look(name), pairs)
+                self.assertEqual([row for row in rows if row["status"] != "ok"], [])
+                self.assertEqual(missing, [])
+                self.assertEqual({row["theme"] for row in rows}, {"light", "dark"})
+                self.assertGreaterEqual(len(rows), 2 * len(xt_contrast.read_contrast_pairs(pairs)))
+
+    def test_ci_checks_contrast_of_every_look_and_renders_the_other_two(self) -> None:
+        text = WORKFLOW.read_text(encoding="utf-8")
+        self.assertIn("for look in src/app/looks/*.css; do", text)
+        self.assertIn('contrast "$look" --pairs src/app/contrast-pairs.txt', text)
+        others = " ".join(name for name in LOOKS if name != DEFAULT_LOOK)
+        self.assertIn(f"for look in {others}; do", text)
+        self.assertIn("verify-render.mjs", text)
+        self.assertIn("--themes light,dark --strict", text)
 
 
 class MutantTest(unittest.TestCase):

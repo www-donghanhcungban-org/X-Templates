@@ -45,7 +45,7 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
   );
   return (
     <>
-      <h1 className="text-2xl font-semibold tracking-tight">{creating ? "Tạo tài khoản" : "Đăng nhập"}</h1>
+      <h1 className="font-title text-heading font-semibold tracking-tight">{creating ? "Tạo tài khoản" : "Đăng nhập"}</h1>
       <form action={submit} className="mt-6 grid gap-4">
         <p role="alert" className="text-danger empty:hidden">
           {state.error}

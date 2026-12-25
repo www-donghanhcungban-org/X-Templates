@@ -69,7 +69,7 @@ ALTER TABLE customers FORCE ROW LEVEL SECURITY;
 | Nhật ký | bảng `audit_log` | chỉ thêm được; chỉ ghi tên trường thật sự đổi, không ghi giá trị (`records.test.ts`) |
 | Đăng nhập | `src/server/auth.ts` | sai mật khẩu và email lạ trả giống nhau; giới hạn số lần theo địa chỉ mạng; nhật ký không ghi email; chặn yêu cầu từ trang khác; đăng xuất huỷ phiên (`auth.test.ts`) |
 | Migration | `src/server/migrate.ts` | mỗi tệp một giao dịch, chạy lại không làm gì, tệp đã áp mà bị sửa thì dừng (`schema.test.ts`) |
-| Giao diện | `src/components/ui/`, `src/app/globals.css` | luồng đầy đủ ở máy tính, chế độ tối và điện thoại, kèm axe (`tests_e2e/app_flow.py`) |
+| Giao diện | `src/components/ui/`, `src/app/looks/` | luồng đầy đủ ở máy tính, chế độ tối và điện thoại, kèm axe (`tests_e2e/app_flow.py`) |
 
 `pnpm test` dùng PostgreSQL nhúng. Đặt `TEST_DATABASE_URL` tới một PostgreSQL chỉ dành cho test, bằng tài khoản superuser, thì cùng bộ test chạy trên máy chủ
 thật. CI của khung chạy cả hai, rồi bỏ lần lượt từng lớp bảo vệ trong `mutants.json` và đòi bộ test phải đỏ đúng chỗ.
@@ -79,8 +79,25 @@ Bài này dùng hết phần lớn giới hạn đăng nhập, nên chạy lại
 
 ## Đổi giao diện
 
-Màu và phông khai ở đầu `src/app/globals.css`, có cả hai chế độ sáng và tối. Component gọi tên theo vai trò (`bg-surface`, `text-muted`), nên đổi thương
-hiệu chỉ sửa tệp đó. `python3 .xtemplates/scripts/xt.py reuse-check --strict` đỏ khi mã mới tự viết nút, viết màu cứng hay chép lại một đoạn dài.
+Có ba bộ khởi đầu ở `src/app/looks/`, mỗi bộ có sáng và tối theo máy của người dùng. Đổi bộ bằng cách sửa một dòng `@import` ở
+`src/app/globals.css`:
+
+| Bộ | Dùng khi |
+|---|---|
+| `van-hanh.css` (mặc định) | nhiều dòng trên một màn, công cụ dùng cả ngày |
+| `am.css` | nút và hàng cao, góc tròn, nơi vừa làm vừa tiếp khách |
+| `thoang.css` | tiêu đề lớn có chân, nhiều khoảng trống, danh sách ít mà cần đọc kỹ |
+
+Đây là điểm xuất phát, không phải diện mạo riêng của sản phẩm: sửa giá trị trong tệp đang dùng cho hợp thương hiệu. Component chỉ gọi tên theo vai
+trò (`bg-surface`, `rounded-control`, `text-title`, `py-row`), nên không phải sửa component. Đổi màu thì chạy lại
+`python3 .xtemplates/scripts/xt.py contrast src/app/looks/<bộ>.css --pairs src/app/contrast-pairs.txt`.
+`python3 .xtemplates/scripts/xt.py reuse-check --strict` đỏ khi mã mới tự viết nút, viết màu cứng hay chép lại một đoạn dài.
+
+Trạng thái hiện thành nhãn có chữ kèm màu khi khai sắc thái (`neutral`, `success`, `warning`, `danger`); không khai thì vẫn là chữ thường:
+
+```ts
+status: choice("Trạng thái", { draft: "Nháp", paid: "Đã trả" }, { tones: { paid: "success" } }),
+```
 
 ## Triển khai
 
