@@ -53,8 +53,6 @@
 | T-5780 | [PLAN-measure-2026-12-19.md](PLAN-measure-2026-12-19.md) | hoãn | 2027-03-05 | chủ | còn A/B, cần `stored-kb` thật và ngân sách |
 | T-5783 | [PLAN-measure-2026-12-19.md](PLAN-measure-2026-12-19.md) | làm | 2027-01-29 | không | nghiệm thu PLAN ở GO-NO-GO kế tiếp; T-5782 đã xong |
 | T-5218 | [PLAN-optimize-2026-11-29.md](PLAN-optimize-2026-11-29.md) | hoãn | 2027-03-05 | chủ | xong giao thức và manifest; chạy tám task chờ chủ duyệt ngân sách |
-| T-5058 | [PLAN-site-cms-2026-11-26.md](PLAN-site-cms-2026-11-26.md) | làm | 2027-01-29 | không | `pack-first-run.yml` đã kiểm `--new` và lần chạy đầu (T-5813); còn `pack-site-cms.yml` và `mutants.json` |
-| T-5059 | [PLAN-site-cms-2026-11-26.md](PLAN-site-cms-2026-11-26.md) | làm | 2027-02-05 | T-5058 | `/factory` đã chọn gói theo hồ sơ; `--new` đã chạy ở `pack-first-run.yml` (T-5813); còn test `--plan` và repo đã có mã trong `tests/test_install_pack.py` |
 | T-5060 | [PLAN-site-cms-2026-11-26.md](PLAN-site-cms-2026-11-26.md) | làm | 2027-02-12 | T-5059 | chưa có `research/2026-11-26-site-cms-pilot.md` |
 | T-3669 | [PLAN-upgrade-2026-11-02.md](PLAN-upgrade-2026-11-02.md) | làm | 2027-01-29 | không | `ci_check_text` chưa xét `github.event`; `templates/ci.yml` chưa có actionlint/zizmor |
 | T-3709 | [PLAN-upgrade-2026-11-02.md](PLAN-upgrade-2026-11-02.md) | làm | 2027-01-20 | không | chưa có `research/evidence/guard-compile-cost/result.json`; hạn gốc trước 2027-01-21 |
@@ -63,7 +61,6 @@
 | T-5851 | [PLAN-less-code-2026-12-25.md](PLAN-less-code-2026-12-25.md) | làm | 2027-02-15 | không | chờ bản phát hành có `reuse-check` |
 | T-5853 | [PLAN-less-code-2026-12-25.md](PLAN-less-code-2026-12-25.md) | làm | 2027-03-15 | không | chờ bản phát hành có `--layout artifact` |
 | T-5859 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-01-15 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
-| T-5861 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-01-10 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
 | T-5863 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-01-25 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
 | T-5864 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | hoãn | 2027-02-01 | T-5863 | chờ T-5863 |
 | T-5865 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | hoãn | 2027-02-05 | T-5862 | chờ T-5862 |
