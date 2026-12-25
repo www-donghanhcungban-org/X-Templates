@@ -109,7 +109,7 @@ class MutantTest(unittest.TestCase):
         (base / "mutants.json").write_text(json.dumps({"mutants": [case]}), encoding="utf-8")
         with mock.patch.object(pack_mutants.subprocess, "run") as run, redirect_stdout(io.StringIO()):
             pack_mutants.sweep(base, base)
-        self.assertEqual(run.call_args.args[0][-2:], ["-t", r"đủ \(cả hai\) a\.b"])
+        self.assertEqual(run.call_args.args[0][-3:-1], ["-t", r"đủ \(cả hai\) a\.b"])
 
     def test_sweep_accepts_only_caught_cases(self) -> None:
         self.assertEqual(self.sweep(("giữ", "bỏ"))[0], [])

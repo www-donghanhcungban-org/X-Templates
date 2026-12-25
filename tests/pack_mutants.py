@@ -80,7 +80,6 @@ def sweep(pack: Path, project: Path) -> list[str]:
     """Bỏ từng lớp bảo vệ rồi chạy đúng test mang tên `expect_fail`. Trả lý do của các ca không bị bắt; tệp luôn được trả
     về nguyên bản."""
     junit, problems = project / "junit.xml", []
-    argv = [*VITEST, f"--outputFile.junit={junit}"]
     for mid, mutant in load(pack).items():
         target = project / mutant["file"]
         original = target.read_bytes()
@@ -89,7 +88,8 @@ def sweep(pack: Path, project: Path) -> list[str]:
             problem = apply(pack, mid, project)
             if not problem:
                 only = re.sub(r"[^\w\s]", r"\\\g<0>", mutant["expect_fail"])  # vitest đọc `-t` như regex
-                subprocess.run([*argv, "-t", only], cwd=project, capture_output=True, check=False, timeout=300)
+                argv = [*VITEST, "-t", only, f"--outputFile.junit={junit}"]
+                subprocess.run(argv, cwd=project, capture_output=True, check=False, timeout=300)
                 problem = check(pack, mid, junit) if junit.is_file() else f"ca {mid}: vitest không ghi báo cáo"
         finally:
             target.write_bytes(original)
