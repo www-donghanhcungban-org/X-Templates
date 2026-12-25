@@ -3626,3 +3626,10 @@
 - Chọn: Giữ mọi cổng, thử giao ngắn bằng context sẵn có và đo từng dự án trước khi mở rộng
 - Lý do (tiêu chí chất lượng cuối): Hai mẫu giao việc thiếu ID. Ưu tiên đúng nghiệp vụ, an toàn, coverage, hiệu năng, trải nghiệm và bảo trì trước chi phí. Giữ D-780 và D-781, kiểm số thực trên từng repo.
 - Đường lùi: Lùi riêng thay đổi không đạt, dùng lại ngữ cảnh đầy đủ và giữ nguyên các cổng.
+
+### D-981 · 2026-12-25T19:40:23+00:00 · Gộp chiều sâu toàn vòng đời và tìm kiếm vào kế hoạch tinh gọn D-980 bằng cách nào?
+
+- Phương án: (1) Giữ sáu cặp đo, thêm đợt theo rủi ro và hồ sơ, dùng ca đối chứng và sổ hiện có · (2) Bật đồng loạt checklist mới cho mọi dự án ngay trong bốn tuần
+- Chọn: Giữ sáu cặp đo, thêm đợt theo rủi ro và hồ sơ, dùng ca đối chứng và sổ hiện có
+- Lý do (tiêu chí chất lượng cuối): D-980 giữ mốc so sánh. Khung có 2905 mục và gói site đã thử metadata. Đo phần thiếu và tách tác động tìm kiếm theo kênh giúp tránh lặp hoặc suy diễn từ số tick.
+- Đường lùi: Rút riêng đợt bổ sung, ghi lý do ở sổ theo quy ước, giữ nguyên các thử nghiệm và lớp bảo vệ cũ.
