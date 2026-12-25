@@ -180,6 +180,11 @@ class LookTest(unittest.TestCase):
         self.assertIn(f"for look in {others}; do", text)
         self.assertIn("verify-render.mjs", text)
         self.assertIn("--themes light,dark --strict", text)
+        # `export` không sang bước khác, mà bản production thiếu một biến này là không khởi động.
+        for step in text.split("- name: "):
+            if "node .next/standalone/server.js &" in step:
+                self.assertIn("SMTP_URL=", step)
+                self.assertIn("MAIL_FROM=", step)
 
 
 class MutantTest(unittest.TestCase):

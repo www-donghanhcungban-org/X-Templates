@@ -438,8 +438,24 @@
       "id": "change-keeps-late-session",
       "why": "đổi mật khẩu kèm đăng xuất máy khác mà phiên mở bằng mật khẩu cũ vẫn sống",
       "file": "src/server/sign-in-lock.ts",
-      "find": "if (changed && newSession) {",
-      "replace": "if (changed && newSession && !email) {",
+      "find": "if (changed && newSession && ctx.body?.revokeOtherSessions) {",
+      "replace": "if (changed && !email && newSession && ctx.body?.revokeOtherSessions) {",
+      "expect_fail": "đổi mật khẩu kèm đăng xuất máy khác: phiên mở bằng mật khẩu cũ ngay trước lúc ghi cũng mất"
+    },
+    {
+      "id": "change-signs-out-devices",
+      "why": "đổi mật khẩu ở phiên quá một ngày thì máy khác bị đăng xuất dù không ai yêu cầu",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "if (changed && newSession && ctx.body?.revokeOtherSessions) {",
+      "replace": "if (changed && newSession) {",
+      "expect_fail": "đổi mật khẩu không đăng xuất máy khác, trừ khi gửi revokeOtherSessions"
+    },
+    {
+      "id": "change-signs-out-everyone",
+      "why": "một người đổi mật khẩu thì mọi người bị đăng xuất",
+      "file": "src/server/sign-in-lock.ts",
+      "find": ".where(\"userId\", \"=\", userId).where(\"token\", \"!=\", token)",
+      "replace": ".where(\"token\", \"!=\", token)",
       "expect_fail": "đổi mật khẩu kèm đăng xuất máy khác: phiên mở bằng mật khẩu cũ ngay trước lúc ghi cũng mất"
     },
     {

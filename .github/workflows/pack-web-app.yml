@@ -148,6 +148,8 @@ jobs:
           export BETTER_AUTH_URL=http://127.0.0.1:3000 HOSTNAME=127.0.0.1 PORT=3000
           BETTER_AUTH_SECRET="$(openssl rand -hex 32)"
           export BETTER_AUTH_SECRET
+          # Production đòi cấu hình thư mới khởi động; bước này không gửi thư nào.
+          export SMTP_URL=smtp://127.0.0.1:2525 MAIL_FROM="Quản lý <gui@example.com>"
           for look in am thoang; do
             sed -i "s|^@import \"./looks/.*\.css\";|@import \"./looks/$look.css\";|" src/app/globals.css
             grep -F "./looks/$look.css" src/app/globals.css

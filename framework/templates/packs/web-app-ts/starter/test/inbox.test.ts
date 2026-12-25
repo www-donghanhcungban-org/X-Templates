@@ -397,6 +397,8 @@ describe("đặt mật khẩu", () => {
     const { internalAdapter } = await auth.$context;
     const email = "doi-va-thoat@example.com";
     await reset(await tokenFor(email), OLD);
+    await reset(await tokenFor("nguoi-ngoai@example.com"), OLD);
+    await signIn("nguoi-ngoai@example.com", OLD);
     const mine = cookies(await signIn(email, OLD));
     const late: Response[] = [];
     interruptAt(internalAdapter, "updateAccount", async () => late.push(await signIn(email, OLD)));
@@ -405,5 +407,6 @@ describe("đặt mật khẩu", () => {
     expect([late[0]?.status, done.status]).toEqual([200, 200]);
     expect(await auth.api.getSession({ headers: new Headers({ cookie: cookies(done) }) })).not.toBeNull();
     expect(await sessionsOf(email)).toHaveLength(1);
+    expect(await sessionsOf("nguoi-ngoai@example.com")).toHaveLength(1);
   });
 });

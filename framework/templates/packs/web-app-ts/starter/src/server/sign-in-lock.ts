@@ -140,7 +140,7 @@ export function signInLock(db: Db) {
         throw overtaken();
       }
       // Đổi mật khẩu kèm `revokeOtherSessions`: phiên mở bằng mật khẩu cũ sau lúc thư viện xoá phiên cũng phải mất.
-      if (changed && newSession) {
+      if (changed && newSession && ctx.body?.revokeOtherSessions) {
         const { userId, token } = newSession.session;
         await db.deleteFrom("session").where("userId", "=", userId).where("token", "!=", token).execute();
       }

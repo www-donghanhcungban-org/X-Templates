@@ -217,6 +217,9 @@ describe("khoá đăng nhập theo tài khoản", () => {
   it("đổi mật khẩu không đăng xuất máy khác, trừ khi gửi revokeOtherSessions", async () => {
     const here = cookieOf(await signUp("van@example.com"));
     const there = new Headers({ cookie: sessionOf(await signIn("van@example.com", PASSWORD)) });
+    // Phiên quá một ngày được thư viện làm mới ngay trong yêu cầu này; đó không phải là đăng xuất máy khác.
+    const aged = new Date(Date.now() + (7 * 24 - 25) * 60 * 60 * 1000);
+    await t.admin.updateTable("session").set({ expiresAt: aged }).execute();
     expect((await change(here)).status).toBe(200);
     expect((await auth.api.getSession({ headers: there }))?.user.email).toBe("van@example.com");
     expect((await change(here, NEXT, { revokeOtherSessions: true })).status).toBe(200);
