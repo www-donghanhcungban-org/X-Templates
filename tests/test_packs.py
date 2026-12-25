@@ -217,6 +217,39 @@ class SiteCmsPackTest(unittest.TestCase):
             self.assertTrue((starter / rel).is_file(), rel)
         self.assertIn("prefers-reduced-motion: reduce", (starter / "src/styles/tokens.css").read_text("utf-8"))
 
+    def test_every_mutant_applies_once_and_names_an_existing_test(self):
+        """T-5058: find/replace đúng một chỗ, đổi được tệp; `expect_fail` là một phần tên test có thật (kể cả hàng của bảng ca)."""
+        corpus = "\n".join(p.read_text(encoding="utf-8") for p in (SITE / "starter" / "test").glob("*.ts"))
+        names = re.findall(r'(?:\b(?:it|describe)\(|^\s+\[)\s*"([^"]+)"', corpus, re.M)
+        mutants = pack_mutants.load(SITE)
+        self.assertEqual(len(mutants), 15)
+        with tempfile.TemporaryDirectory() as tmp:
+            for mid, m in mutants.items():
+                with self.subTest(mid):
+                    app = Path(tmp) / mid
+                    shutil.copytree(SITE / "starter", app)
+                    self.assertEqual(pack_mutants.apply(SITE, mid, app), "")
+                    self.assertNotEqual((app / m["file"]).read_bytes(), (SITE / "starter" / m["file"]).read_bytes())
+                    self.assertTrue(m["why"] and any(m["expect_fail"] in n for n in names), m["expect_fail"])
+
+    def test_ci_builds_twice_and_sweeps_every_case(self):
+        text = (ROOT / ".github/workflows/pack-site-cms.yml").read_text(encoding="utf-8")
+        self.assertIn("\npermissions:\n  contents: read\n", text)
+        self.assertNotIn("secrets.", text)
+        for command in (
+            "--new --pack site-cms-ts",
+            "pnpm install --frozen-lockfile",
+            "pnpm lint\n",
+            "pnpm typecheck\n",
+            "pnpm test\n",
+            'diff "$RUNNER_TEMP/dist-1.sha256" "$RUNNER_TEMP/dist-2.sha256"',
+            'test -z "$(git status --porcelain)"',
+            'pack_mutants.py sweep framework/templates/packs/site-cms-ts "$APP"',
+        ):
+            with self.subTest(command):
+                self.assertIn(command, text)
+        self.assertEqual(re.findall(r"uses: \S+@(?![0-9a-f]{40} )", text), [])
+
     def test_cms_lockfile_prereleases_match_adr_0175(self):
         lock = (SITE / "starter" / "pnpm-lock.yaml").read_text(encoding="utf-8")
         self.assert_cms_prereleases(lock)
