@@ -5,7 +5,7 @@
 ## Đang làm
 
 - **Rút gọn** (chủ duyệt 2026-12-26): hook mở phiên (ADR-0201) và tệp này xong; đã tách `autonomy-bench` khỏi `scripts/xt.py` (D-994: `perf trial` phải ở lại); ba sổ lớn từ 2.827 còn khoảng 1.020 KB, phần cũ ở tệp lưu trữ cạnh đó. Không tách `guard.py` (ADR-0189).
-- **G7 cho bản sau 3.51.0**. Đã gỡ cờ chặn T-5913 (#1496), [rà và dời mốc đến bc08419c](docs/ops/AUDIT-REPORT-2026-12-27-delta.md). D-996…998 sửa các ca còn sót tại `c417a905`. Rà lại phần sau mốc trên main trước khi ký.
+- **G7 cho bản sau 3.51.0**. Đã gỡ cờ chặn T-5913 (#1496), [rà và dời mốc đến 6553637d](docs/ops/AUDIT-REPORT-2026-12-27-delta.md). D-996…998 đã rà lại sau #1504. Còn xác minh trên main sau khi nhập sổ và chạy lại `release-check`.
 - [T-5401…5428](docs/ops/DETERMINISTIC-ACCEPTANCE.md): 13/14 bất biến một phần, hạn 2027-01-21.
 - Chưa chứng minh hiệu quả: Design-First ([số đo](docs/ops/DESIGN-FIRST-BENCH.md), đường lùi D-880); [chi phí agent](docs/ops/COST-BASELINE.md), chưa biến nào được nâng mặc định (D-804); [D-980](docs/autopilot/PLAN-lean-quality-2026-12-26.md) chưa đo token.
 

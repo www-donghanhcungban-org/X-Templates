@@ -20,3 +20,11 @@ Hai lượt rà độc lập chia 35 tệp trong `dae82b43..bc08419c` theo công
 - `gh pr checks 1502` và `gh pr checks 1503` trả 0. Job 160699830479 chạy ma trận UI và ba đối chứng. Lượt Chromium cục bộ dùng Playwright 1.64.1, khác bản ghim 1.66.0.
 - Chưa đo lại tải hoặc quét lại toàn bộ lịch sử bí mật tại máy. Chưa có dữ liệu đại diện cho D7/D30.
 - `env -u GIT_SSH_COMMAND scripts/dev-task.sh gate-fast` trả 0. `python3 scripts/xt.py release-check` trả 1 khi đang ghi báo cáo. Ba mục chặn là verify, tree và review_debt. 69 lệnh blueprint, audit nghiêm ngặt, kiểm tra guard và diễn tập quay lui đều đạt. Cần kiểm lại trên main sau khi nhập bản sửa.
+
+## Rà lại #1504
+
+Hai lượt độc lập đọc phần sửa `bc08419c..3f044ccd`. Không phát hiện thêm lỗi trong phạm vi đã sửa.
+
+- `env XT_GATE_RUN=1 python3 -B -m unittest tests.test_leftovers tests.test_postmerge tests.test_denials` trả 0 với 99 ca. Chạy trọn sweep_branches trên Git thật giữ được cả hai nội dung sửa với tên chứa CR và byte ngoài UTF-8.
+- Chạy restore trực tiếp trên PGlite trả 0 cho ba phép kiểm. Bản nguyên vẹn có bảng audit_log rỗng. Xóa bảng hoặc thay bằng view cùng tên đều báo thiếu bảng.
+- Phần còn lại gồm nhật ký thay đổi, bàn giao, quyết định D-996…998, báo cáo này và sổ audit. Mốc rà dùng commit trên main sau khi đối chiếu cây với đầu PR.
