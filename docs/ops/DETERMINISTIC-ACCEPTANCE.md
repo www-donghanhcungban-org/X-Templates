@@ -127,3 +127,30 @@ lý do ở sổ.
   trên chính tệp workflow vì task không sửa nó; test đỏ nếu bước `approval` đổi id hoặc đường CLI.
 - Làm sau gói này: cổng ký harden: audit độc lập, điều kiện sổ sạch, kết luận pha, ký và cắt bản thật (§6 của SPEC).
 - Chưa làm và không tính vào gói: TLC thật cho model merge (D-819), `typecheck_scope`/`import_graph`/`dead_code` vào cổng (D-813, D-814), benchmark CE-07.
+
+## 7. Đối chiếu T-5902
+
+Chạy `python3 -m unittest tests.test_process_agent` để đối chiếu 14 dòng với SPEC và §2, chạy dữ liệu giả và giữ giới hạn
+phạm vi. `fixture` là ca tương ứng trong mô hình T-5902, có phạm vi ghi theo từng dòng. `not-run` chỉ phạm vi lượt
+thử T-5902. Kết luận gốc và nợ ở §2–5 giữ theo bằng chứng của chương trình DE.
+
+| Bất biến | Ca T-5902 tương ứng | Trạng thái trong lượt thử |
+|---|---|---|
+| DE-I01 | — | not-run |
+| DE-I02 | — | not-run |
+| DE-I03 | — | not-run |
+| DE-I04 | `test_restart_and_replay_keep_single_effect` | fixture |
+| DE-I05 | `test_restart_and_replay_keep_single_effect` | fixture |
+| DE-I06 | — | not-run |
+| DE-I07 | — | not-run |
+| DE-I08 | — | not-run |
+| DE-I09 | — | not-run |
+| DE-I10 | — | not-run |
+| DE-I11 | — | not-run |
+| DE-I12 | — | not-run |
+| DE-I13 | `test_retrieval_rejects_wrong_tenant_key_version_and_empty_evidence` | fixture |
+| DE-I14 | — | not-run |
+
+DE-I04 tương ứng khôi phục giao dịch SQLite và nhận lại yêu cầu sau khi mở lại kết nối. DE-I05 tương ứng biên nhận nội bộ
+cùng giao dịch với tác dụng. DE-I13 tương ứng kiểm dữ liệu sai phạm vi tổ chức tại tầng ứng dụng, kèm kiểm công cụ
+ngoài danh sách qua ca khởi động lại. Worker, recorder của khung và môi trường cách ly thực thi cần phép kiểm gốc ở §2.

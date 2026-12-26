@@ -1,0 +1,200 @@
+[
+  {
+    "profile": "static-site",
+    "industry": null,
+    "input": "Đổi slug",
+    "expected": "Chuyển hướng URL cũ",
+    "id": "PRF-STATIC-004",
+    "scale": "L",
+    "level": "MUST"
+  },
+  {
+    "profile": "web-app",
+    "industry": null,
+    "input": "Route riêng và công khai",
+    "expected": "Không chia sẻ cache người dùng",
+    "id": "PRF-WEB-001",
+    "scale": "L",
+    "level": "MUST"
+  },
+  {
+    "profile": "api-service",
+    "industry": null,
+    "input": "Yêu cầu lặp",
+    "expected": "Chỉ một tác dụng",
+    "id": "PRF-API-005",
+    "scale": "L",
+    "level": "MUST"
+  },
+  {
+    "profile": "mobile-app",
+    "industry": null,
+    "input": "Mất mạng rồi nối lại",
+    "expected": "Xếp hàng thao tác và thử lại",
+    "id": "PRF-MOB-012",
+    "scale": "L",
+    "level": "SHOULD"
+  },
+  {
+    "profile": "desktop-app",
+    "industry": null,
+    "input": "Nâng cấp thất bại",
+    "expected": "Khôi phục bản trước",
+    "id": "PRF-DESK-014",
+    "scale": "L",
+    "level": "SHOULD"
+  },
+  {
+    "profile": "cli-tool",
+    "industry": null,
+    "input": "Tham số sai",
+    "expected": "Mã thoát thể hiện lỗi",
+    "id": "PRF-CLI-001",
+    "scale": "L",
+    "level": "MUST"
+  },
+  {
+    "profile": "library-sdk",
+    "industry": null,
+    "input": "Consumer cũ",
+    "expected": "Kiểm tương thích ngược",
+    "id": "PRF-LIB-017",
+    "scale": "L",
+    "level": "SHOULD"
+  },
+  {
+    "profile": "data-ml",
+    "industry": null,
+    "input": "Chạy lại partition",
+    "expected": "Giới hạn backfill và dry-run",
+    "id": "PRF-DATA-011",
+    "scale": "L",
+    "level": "MUST"
+  },
+  {
+    "profile": "ai-agent",
+    "industry": null,
+    "input": "Thiếu căn cứ",
+    "expected": "Nêu trích dẫn và caveat",
+    "id": "PRF-AGENT-012",
+    "scale": "L",
+    "level": "MUST"
+  },
+  {
+    "profile": "agentic-system",
+    "industry": null,
+    "input": "Khởi động lại",
+    "expected": "Khôi phục không lặp tác dụng",
+    "id": "PRF-AGENTIC-002",
+    "scale": "L",
+    "level": "MUST"
+  },
+  {
+    "profile": "game",
+    "industry": null,
+    "input": "Cấp vật phẩm",
+    "expected": "Máy chủ quyết định inventory",
+    "id": "PRF-GAME-003",
+    "scale": "L",
+    "level": "MUST"
+  },
+  {
+    "profile": "blockchain",
+    "industry": null,
+    "input": "Giao dịch thất bại",
+    "expected": "Bất biến số dư",
+    "id": "PRF-CHAIN-002",
+    "scale": "L",
+    "level": "MUST"
+  },
+  {
+    "profile": "embedded-iot",
+    "industry": null,
+    "input": "Mất điện cập nhật",
+    "expected": "Quay lại slot phục hồi",
+    "id": "PRF-IOT-002",
+    "scale": "L",
+    "level": "MUST"
+  },
+  {
+    "profile": "monorepo",
+    "industry": null,
+    "input": "Đổi gói chung",
+    "expected": "Kiểm phụ thuộc bị ảnh hưởng",
+    "id": "PRF-MONO-005",
+    "scale": "L",
+    "level": "MUST"
+  },
+  {
+    "profile": "web-app",
+    "industry": "ecommerce",
+    "input": "Đặt hàng khi hết tồn",
+    "expected": "Không âm tồn kho",
+    "id": "IND-ECOM-001",
+    "scale": "L",
+    "level": "MUST"
+  },
+  {
+    "profile": "web-app",
+    "industry": "saas-multitenant",
+    "input": "Chuyển tổ chức",
+    "expected": "Kiểm quyền theo tổ chức",
+    "id": "IND-SAAS-002",
+    "scale": "L",
+    "level": "MUST"
+  },
+  {
+    "profile": "web-app",
+    "industry": "education",
+    "input": "Truy cập hồ sơ học sinh khác",
+    "expected": "Kiểm quan hệ và vai",
+    "id": "IND-EDU-004",
+    "scale": "L",
+    "level": "MUST"
+  },
+  {
+    "profile": "web-app",
+    "industry": "government",
+    "input": "Nộp hồ sơ bàn phím",
+    "expected": "Luồng bàn phím tiếp cận được",
+    "id": "IND-GOV-007",
+    "scale": "L",
+    "level": "MUST"
+  },
+  {
+    "profile": "api-service",
+    "industry": "fintech",
+    "input": "Webhook trùng",
+    "expected": "Xử lý lặp an toàn",
+    "id": "IND-FIN-004",
+    "scale": "L",
+    "level": "MUST"
+  },
+  {
+    "profile": "api-service",
+    "industry": "healthcare",
+    "input": "Truy cập ngoài phạm vi",
+    "expected": "Phân quyền dữ liệu y tế",
+    "id": "IND-HEALTH-003",
+    "scale": "L",
+    "level": "MUST"
+  },
+  {
+    "profile": "api-service",
+    "industry": "logistics",
+    "input": "Mốc tracking đến muộn",
+    "expected": "Không lùi trạng thái",
+    "id": "IND-LOGI-001",
+    "scale": "L",
+    "level": "MUST"
+  },
+  {
+    "profile": "static-site",
+    "industry": "media-content",
+    "input": "Rút bản quyền ảnh",
+    "expected": "Có quy trình gỡ",
+    "id": "IND-MEDIA-004",
+    "scale": "L",
+    "level": "MUST"
+  }
+]

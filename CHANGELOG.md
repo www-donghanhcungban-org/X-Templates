@@ -6,6 +6,18 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- T-5903 và T-5904 nối ba hành trình, giữ kết quả trước và sau khi đưa lỗi và chặn kết luận thiếu kỳ.
+
+- T-5898…5901 thử phân phối ứng dụng, chuyển đổi, giữ chân, thuê bao và hỗ trợ trên dữ liệu tổng hợp.
+
+- T-5893, T-5896 và T-5897 kiểm phục hồi khi phát hành, nguồn câu trả lời, báo cáo AI và nội dung theo địa phương trên dữ liệu giả.
+
+- T-5892, T-5895 và T-5902 diễn tập tranh chỗ, phục hồi và giám sát dữ liệu với SQLite, kiểm trang công khai và riêng tư qua HTTP cục bộ.
+
+- T-5891 và T-5894 thêm mô phỏng thu hồi quyền và thử biểu mẫu trên Chromium. Chưa nghiệm thu với người dùng trình đọc màn hình.
+
+- T-5888…5890 bổ sung ca đối chứng ghép blueprint, diễn tập đồng ý và xóa dữ liệu giả, mẫu truy vết từ nhu cầu đến bản chạy thử.
+
 - Khi thấy PR đã merge, `xt.py merge-watch` nhắc chạy `pr next` để ghi sổ lát, giữ URL đã ghim nếu có ([ADR-0197](docs/adr/0197-merge-watch-reminder.md)).
 
 - **Tự dọn sau merge** ([ADR-0196](docs/adr/0196-cleanup-after-merge.md)): lệnh mới `xt.py cleanup-merged` xoá nhánh cục bộ có PR đã merge, worktree sạch của nhánh đó và tệp tạm theo `tmp_prefix`; tự chạy khi `merge-watch` thấy PR đã merge và lúc mở phiên. Đổi `LOOP-CI-016`. Dự án đích: cài lại là có; bật `delete_branch_on_merge` ở GitHub để nhánh từ xa tự xoá; khai `tmp_prefix` để dọn tệp tạm; tắt bằng `cleanup_after_merge: off`.

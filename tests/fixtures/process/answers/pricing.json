@@ -1,0 +1,6 @@
+{
+  "source": {"url": "https://example.test/gia", "entity": "gói cơ bản", "editor": "biên tập", "reviewed": "2026-12-26", "effective": "2026-12-26", "claim": "Quyền dùng đến hết kỳ đã thanh toán", "internal_links": ["/dieu-khoan"], "referrals": [{"url": "https://example.org/guide", "paid_link": false}]},
+  "answer": {"question": "Khi nào hết quyền nếu huỷ?", "claim": "Quyền dùng đến hết kỳ đã thanh toán", "source_url": "https://example.test/gia", "effective": "2026-12-26", "status": "supported"},
+  "bots": {"OAI-SearchBot": true, "GPTBot": false},
+  "report": {"period": "2026-12", "market": "VN", "url": "https://example.test/gia", "query": null, "scope": "mẫu giả", "impressions": 100, "clicks": 10, "citations": 3, "visits": 8, "completions": 2}
+}
