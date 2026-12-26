@@ -1,7 +1,7 @@
 // Sao lưu và khôi phục bằng `pg_dump`/`pg_restore`. Mật khẩu đi qua biến môi trường của libpq, tệp đi qua đầu vào và đầu ra chuẩn,
 // nên dòng lệnh không có bí mật. Cả hai cần tài khoản superuser: chủ bảng thường bị RLS chặn khi đọc.
 import { spawnSync } from "node:child_process";
-import { closeSync, existsSync, openSync, renameSync, rmSync } from "node:fs";
+import { closeSync, existsSync, linkSync, openSync, rmSync } from "node:fs";
 import type { SqlRunner } from "./migrate.ts";
 
 const URL_PARAMS: Record<string, string> = {
@@ -61,7 +61,7 @@ function run(
   if (result.status !== 0) throw new Error(`${tool} thất bại, xem thông báo ở trên`);
 }
 
-/** Ghi vào tệp `.part` chỉ chủ đọc được, xong trọn mới đổi tên. */
+/** Chỉ tạo liên kết cứng tới bản hoàn chỉnh nếu tên đích vẫn còn trống. */
 export function backup(env: NodeJS.ProcessEnv, file: string): void {
   if (existsSync(file)) throw new Error(`${file} đã có, chọn tên khác`);
   const part = `${file}.part`;
@@ -76,7 +76,12 @@ export function backup(env: NodeJS.ProcessEnv, file: string): void {
   }
   try {
     run("pg_dump", ["--format=custom"], env, "ignore", out);
-    renameSync(part, file);
+    try {
+      linkSync(part, file);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      throw new Error(`${file} đã có, chọn tên khác`);
+    }
   } finally {
     closeSync(out);
     rmSync(part, { force: true });
