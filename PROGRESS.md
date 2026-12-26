@@ -26,7 +26,7 @@
 - **Vận hành đã học**: trước khi mở PR chạy ba phép blueprint hay làm CI đỏ — `git grep` `BASE-DATA-006` (`fromtimestamp(int(x))` khớp regex, gán biến trước), `BASE-GATE-003` (không `type: ignore`/`noqa` kể cả ở test), `BASE-CFG-003` (biến `XT_*` mới phải có trong README); mô-đun `framework/` không liên kết tới `docs/ops/`. Gộp main bằng `xt_toil.py merge-main` (tự gỡ CHANGELOG hai phía dòng đơn, từ chối DECISIONS) và đóng dấu nhóm bằng `xt_toil.py audit-restamp`. GO-NO-GO sửa bằng Write nguyên tệp (guard chặn Edit), ký bằng một lệnh `release-sign` đơn. Phụ thuộc gián tiếp dính CVE làm `pack-npm-audit` đỏ: ghim bản vá đủ tuổi bằng `overrides`; không `pnpm install` trong cây template. Sổ quyết định chỉ sửa bằng Edit/`loop decide`; lệnh Bash chia nhỏ, `git commit` ở lệnh riêng; chờ việc nền bằng vòng có giới hạn, không `sleep` dài hay `pgrep -f`.
 
 ## Bàn giao phiên
-- 2026-12-26 · `main` tại `bc4bf9fd` (#1485). T-5875 trên `docs/enterprise-pilot-5875` (D-985, [số đo](docs/ops/TARGETS.md)). T-5876 ở `../xt-routing-5876`, nhánh `test/skill-routing-5876`. Kiểm PR theo thứ tự, chưa chạy dịch vụ trả phí. Vòng hiện tại chờ T-5904 (D7/D30). Chỉ làm trong X-Templates.
+- 2026-12-26 · `main` tại `afec43a5` (#1489). T-5875 [số đo](docs/ops/TARGETS.md) và T-5876 đã merge (#1486, #1487), luật tách lệnh ở #1488. Sau khi chủ xem lý do chặn, đã đối chiếu T-5886 với #1478 và giữ D-985 cùng D-986 ở #1489. T-5906 (#1490, D-987) sửa ba lỗi dọn nhánh. G7 còn nợ rà, xem [sổ](docs/ops/AUDIT-STATUS.md). T-5904 chờ D7/D30. Chỉ làm trong X-Templates.
 
 | PR merge trong 7 ngày (từ 2026-12-19) | Giá trị |
 |---|---|
