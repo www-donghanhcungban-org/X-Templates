@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Agent chính và subagent chạy từng lệnh đơn, mỗi lượt một lệnh. Quy tắc áp dụng trong repo khung và mẫu `AGENTS.md` cho dự án đích.
+
 - T-5876 thêm `--routing` vào [bộ đo T-5778](tests/fixtures/evaluation/skill-ablation/README.md) để thử ba tác vụ với toàn bộ danh sách skill.
 
 - T-5874 thêm `registry sync --from DIR [--branch NAME]` để ghi phiên bản khung, mức dùng blueprint, ngày đọc và SHA trên nhánh nhận từ clone cục bộ ([ADR-0198](docs/adr/0198-registry-snapshot.md)).
