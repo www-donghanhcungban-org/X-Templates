@@ -214,10 +214,13 @@ UNION ALL SELECT r.rolname || ': vai trò vượt được RLS' FROM pg_roles r 
 
 /** Chỉ đọc danh mục. Chính sách và trigger là của bản nguồn, chép nguyên trong một giao dịch: thử ghi ở đây chỉ dễ báo nhầm. */
 export async function checkRestored(db: SqlRunner): Promise<void> {
-  const [migrationTable] = await db.rows("SELECT to_regclass('public.app_migrations') IS NOT NULL AS present");
-  const needsSignInAttempts =
-    migrationTable?.present === true &&
-    (await db.rows("SELECT 1 FROM public.app_migrations WHERE name = '0003_sign_in_attempts.sql'")).length > 0;
+  const [history] = await db.rows("SELECT to_regclass('public.app_migrations') IS NOT NULL AS present");
+  const applied = history?.present === true ? (await db.rows("SELECT name FROM public.app_migrations")).map((r) => r.name) : [];
+  // Mất lịch sử thì không biết bản sao phải có bảng nào, và lần triển khai sau sẽ áp lại migration cũ.
+  if (!applied.includes("0001_base.sql")) {
+    throw new Error("bản khôi phục sai, đừng dùng:\napp_migrations: mất lịch sử migration");
+  }
+  const needsSignInAttempts = applied.includes("0003_sign_in_attempts.sql");
   const wrong = (await db.rows(wrongPrivileges(needsSignInAttempts))).map((row) => row.wrong);
   if (wrong.length > 0) throw new Error(`bản khôi phục sai, đừng dùng:\n${wrong.join("\n")}`);
 }

@@ -6,6 +6,9 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Gói `web-app-ts` từ chối bản khôi phục mất bảng `app_migrations` hoặc thiếu dòng `0001_base.sql`; trước đây bản mất hẳn bảng này vẫn được báo là đạt. Bản sao từ trước migration 0003 vẫn khôi phục được. Dự án đã cài gói chép lại `src/server/backup.ts`.
+- `cleanup-merged` giữ mọi nhánh khi danh sách PR đang mở có phần tử sai dạng hoặc thiếu tên nhánh (D-993). Điều kiện máy đòi review trước merge gom về một mục ở [`stop-points-and-escalation.md`](framework/11-autonomous-loop/stop-points-and-escalation.md); `/gate` và bảng tuyến subagent chỉ liên kết tới đó.
+
 - T-5913 kiểm HEAD khi dọn nhánh, giữ nhánh khi danh sách PR mở chạm trần và từ chối dùng chung `--auto` với `--dry-run`. Xem [giới hạn khi checkout đồng thời](docs/adr/0199-cleanup-ref-transaction.md).
 - Gói `web-app-ts` kiểm đích khôi phục và quyền bảng đếm đăng nhập, giới hạn tham số SMTP ở `name`, rút khai đạt BE-AUTH-004 khi chưa đổi ID phiên sau cấp quyền. Sửa bài kiểm proxy và dữ liệu thử nghiệm.
 

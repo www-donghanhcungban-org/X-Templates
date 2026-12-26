@@ -91,7 +91,7 @@ def _gh_list(root: Path, target: RepoTarget, *args: str) -> Optional[list[dict[s
         data = json.loads(out)
     except ValueError:
         return None
-    return [p for p in data if isinstance(p, dict)] if isinstance(data, list) else None
+    return data if isinstance(data, list) and all(isinstance(p, dict) for p in data) else None
 
 
 def default_branch(root: Path) -> str:
@@ -309,6 +309,19 @@ def _delete_tip(root: Path, ref: str, tip: str) -> str:
     return _delete_transaction(root, ref, tip, rows)
 
 
+def _busy_branches(pulls: Optional[list[dict[str, Any]]]) -> Optional[set[str]]:
+    if pulls is None or len(pulls) >= OPEN_LIMIT:
+        return None
+    busy = set()
+    for pull in pulls:
+        for key in ("headRefName", "baseRefName"):
+            name = pull.get(key)
+            if not isinstance(name, str) or not name or name != name.strip():
+                return None
+            busy.add(name)
+    return busy
+
+
 def sweep_branches(root: Path, dry: bool) -> Report:
     report, base = Report(), default_branch(root)
     if not base:
@@ -327,10 +340,10 @@ def sweep_branches(root: Path, dry: bool) -> Report:
         return report
     trees = _worktrees(root)
     pulls = _gh_list(root, target, "--state", "open", "--limit", str(OPEN_LIMIT), "--json", "headRefName,baseRefName")
-    if trees is None or pulls is None or len(pulls) >= OPEN_LIMIT:
+    busy = _busy_branches(pulls)
+    if trees is None or busy is None:
         report.notes.append("không đọc được worktree hoặc PR đang mở (`gh`) — giữ mọi nhánh")
         return report
-    busy = {str(p.get(key)) for p in pulls for key in ("headRefName", "baseRefName")}
     for tip, branch in rows:
         number = None if branch in busy else _merged_number(root, target, branch, tip, base)
         if number is None:

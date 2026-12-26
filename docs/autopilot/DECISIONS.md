@@ -3710,3 +3710,10 @@
 - Chọn: Dùng giao dịch Git kiểm HEAD đã biết và tip, ghim địa chỉ TCP của kết nối đã kiểm cho libpq
 - Lý do (tiêu chí chất lượng cuối): Dựng lại quá trễ có thể để commit mất cha. Giao dịch thay bước bù của D-990. Hai client có thể chọn IP khác nhau. Chưa thể điều phối checkout ngoài giao dịch, không chạy dọn khi đổi nhánh đồng thời.
 - Đường lùi: Giữ nhánh nếu không thể xác minh, dừng khôi phục khi không ghim được đích.
+
+### D-993 · 2026-12-26T11:32:30+00:00 · Xử lý phản hồi PR thiếu trường và tài liệu review lặp thế nào?
+
+- Phương án: (1) Bỏ hàng sai và giữ mô tả riêng · (2) Giữ nhánh khi dữ liệu thiếu, gom điều kiện review về một nhà và bỏ mã thừa có bằng chứng
+- Chọn: Giữ nhánh khi dữ liệu thiếu, gom điều kiện review về một nhà và bỏ mã thừa có bằng chứng
+- Lý do (tiêu chí chất lượng cuối): Không thể loại trừ PR đang mở khi thiếu tên. Hai mô tả review trái test.
+- Đường lùi: Hoàn nguyên từng lát nếu hợp đồng thay đổi
