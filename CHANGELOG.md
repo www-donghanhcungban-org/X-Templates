@@ -6,6 +6,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+## [3.52.0] - 2026-12-27
+
 - Rà G7 (D-996…998). `cleanup-merged` giữ worktree nếu tên trong index có thể bị đổi khi giải mã. `leftovers` giữ hạn chung cho cả lệnh Git dùng chung và đọc được nhánh chứa U+2028. Gói `web-app-ts` từ chối khôi phục khi view thay thế bảng `audit_log`. Dự án đã cài gói cập nhật `src/server/backup.ts` và `test/backup.test.ts`.
 - `loop stats` không còn tính dòng nhật ký guard do bộ test ghi: `dev-task.sh` đặt `XT_GATE_RUN` và dòng đó mang dấu `gate`. Lệnh báo thêm tỷ lệ chặn theo phiên (`by_session`) và tổng sổ từ chối của Auto (`auto`) ở `--json`. Số đo: [báo cáo](research/2026-12-26-denials-report.md) (T-5269, một phần T-5776). Dự án đích: cài lại là có.
 - **Sửa lỗi mất tệp ở dọn tự động sau merge** (AUD-HAR-1105): `cleanup-merged` từng gỡ worktree còn tệp chưa `git add`, kể cả `.env`, nếu máy đặt `status.showUntrackedFiles=no`. Nay lệnh ép git liệt kê đủ và giữ worktree có tệp gắn cờ `skip-worktree` hay `assume-unchanged`. Dọn nhánh chạy lại được khi dự án là thư mục con của kho hoặc nằm cạnh kho bare. Dự án đích: cài lại ngay; trong lúc chờ, đặt `cleanup_after_merge: off` nếu máy có cấu hình đó.
