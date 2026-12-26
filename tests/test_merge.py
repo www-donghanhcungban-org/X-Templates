@@ -3386,7 +3386,11 @@ class PrNextCliTest(unittest.TestCase):
                          ("llama.cpp:qwen3-coder", "qwen3-coder"), ("llamafile:qwen3-coder", "qwen3-coder"),
                          ("ollama qwen3-coder", "qwen3-coder"), ("llama.cpp qwen3-coder", "qwen3-coder"),
                          ("ollama.qwen3-coder", "qwen3-coder"), ("llama-server:qwen3-coder", "qwen3-coder"),
-                         ("Ollama Qwen3-Coder", "qwen3-coder"), ("ollama", "qwen3-coder"), ("ollama:llamacpp:qwen3-coder", "qwen3-coder")):  # fmt: skip  # AUD-SEC-105: tiền tố bộ chạy không phải họ
+                         ("Ollama Qwen3-Coder", "qwen3-coder"), ("ollama", "qwen3-coder"), ("ollama:llamacpp:qwen3-coder", "qwen3-coder"),
+                         *((f"{runner}:qwen3-coder", "qwen3-coder") for runner in (  # AUD-SEC-107
+                             "exllamav2", "exllama", "mistral.rs", "llama-stack", "privategpt", "private-gpt", "gptme",
+                             "llama cpp", "private_gpt", "llama_stack", "llama_server", "llama-box", "llama-run", "h2ogpt",
+                             "gemini-cli", "codex", "gemma-chat"))):  # fmt: skip  # AUD-SEC-105: tiền tố bộ chạy không phải họ
             self.assertEqual(run(rev, aut), 2, (rev, aut))
         self.assertEqual(run("openrouter/anthropic/claude-opus-5-5", "anthropic/claude-sonnet-4-1"), 0)
         self.assertEqual(run("ollama-gemma3:27b", "gemma3:27b"), 2)  # cùng họ gemma sau khi bỏ tiền tố

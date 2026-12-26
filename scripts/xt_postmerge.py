@@ -148,9 +148,16 @@ def _worktrees(root: Path) -> Optional[dict[str, tuple[Path, bool]]]:
 
 def _blocker(path: Path) -> str:
     """Lý do không gỡ worktree (rỗng = gỡ được): có thay đổi, tệp chưa theo dõi, hay tệp ignore không dựng lại được."""
-    rc, out = _git(path, "status", "--porcelain", "--ignored")
-    if rc != 0:
+    # Ép cờ: `status.showUntrackedFiles=no` hay `diff.ignoreSubmodules` ở máy làm lệnh trả rỗng (AUD-HAR-1105).
+    flags = ("--porcelain", "--ignored", "--untracked-files=normal", "--ignore-submodules=none")
+    rc, out = _git(path, "status", *flags)
+    marked, listing = _git(path, "ls-files", "-v", "-z")
+    if rc != 0 or marked != 0:
         return "không đọc được trạng thái"
+    for entry in listing.split("\0"):
+        # `skip-worktree` (S) và `assume-unchanged` (chữ thường): git không báo thay đổi của tệp đó.
+        if (entry[:1] == "S" or entry[:1].islower()) and os.path.lexists(path / entry[2:]):
+            return f"git đang bỏ qua thay đổi của {entry[2:]}"
     for line in out.splitlines():
         name = line[3:].strip('"').rstrip("/").rsplit("/", 1)[-1]
         if not line.startswith("!! ") or name not in DISPOSABLE:
@@ -197,7 +204,7 @@ def _remove_worktree(root: Path, path: Path, ref: str, tip: str) -> str:
         return why
     if _git(path, "for-each-ref", "--format=%(HEAD) %(objectname) %(refname)", ref) != (0, f"* {tip} {ref}"):
         return "nhánh hoặc HEAD của worktree đã đổi hoặc không đọc được"
-    rc, err = _git(root, "worktree", "remove", str(path))
+    rc, err = _git(root, "-c", "status.showUntrackedFiles=normal", "worktree", "remove", str(path))
     return "" if rc == 0 else err
 
 
@@ -231,6 +238,8 @@ def _drop(root: Path, branch: str, tip: str, number: int, trees: dict[str, tuple
 def _verify_heads(rows: list[dict[str, str]]) -> Optional[list[tuple[Path, str]]]:
     checks = []
     for row in rows:
+        if "bare" in row:  # kho bare không có HEAD đang checkout
+            continue
         path, branch, oid = row.get("worktree"), row.get("branch"), row.get("HEAD")
         if not path or not oid:
             return None
@@ -280,14 +289,15 @@ def _prepare_refs(root: Path, *commands: str) -> Iterator[subprocess.Popen[str]]
 
 def _delete_transaction(root: Path, ref: str, tip: str, rows: list[dict[str, str]]) -> str:
     checks = _verify_heads(rows)
-    if checks is None:
+    top_rc, top = _git(root, "rev-parse", "--show-toplevel")  # gốc dự án có thể là thư mục con của kho
+    if checks is None or top_rc != 0:
         return "không đọc được HEAD của worktree"
     try:
         with ExitStack() as locks:
             delete_command = f"delete {ref}\0{tip}"
             delete_process = None
             for path, check in checks:
-                if path.resolve() == root.resolve():
+                if path.resolve() == Path(top).resolve():
                     delete_process = locks.enter_context(_prepare_refs(path, check, delete_command))
                 else:
                     locks.enter_context(_prepare_refs(path, check))

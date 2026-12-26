@@ -215,7 +215,7 @@ class PostMergeTest(unittest.TestCase):
 
         def checkout(root: Path, *argv: str) -> tuple[int, str]:
             result = self.fake_run(root, *argv)
-            if argv[1:3] == ("worktree", "remove"):
+            if argv[-3:-1] == ("worktree", "remove"):
                 self.git(self.repo, "checkout", "-q", "feat/done")
             return result
 
@@ -301,6 +301,49 @@ class PostMergeTest(unittest.TestCase):
         for name in ("feat/dirty", "feat/secret", "feat/locked", "feat/here"):
             self.assertIn(name, self.branches())
 
+    def tree(self, name: str) -> Path:
+        path = self.tmp / name.replace("/", "-")
+        self.feature(name)
+        self.git(self.repo, "worktree", "add", "-q", str(path), name)
+        return path
+
+    def test_hidden_changes_keep_the_worktree(self) -> None:
+        """AUD-HAR-1105: cấu hình hay cờ index làm `git status` im lặng từng khiến worktree còn việc bị gỡ như worktree sạch."""
+        self.git(self.repo, "config", "status.showUntrackedFiles", "no")
+        (self.tree("feat/new") / "moi.py").write_text("x")
+        (self.tree("feat/env") / ".env").write_text("K=1")
+        for flag in ("--skip-worktree", "--assume-unchanged"):
+            path = self.tree(f"feat/{flag.strip('-')}")
+            self.git(path, "update-index", flag, ".gitignore")
+            (path / ".gitignore").write_text("đã sửa")
+        sparse = self.tree("feat/sparse")
+        self.git(sparse, "update-index", "--skip-worktree", ".gitignore")
+        (sparse / ".gitignore").unlink()  # tệp nằm ngoài sparse-checkout: không có gì để mất
+        report = pm.sweep_branches(self.repo, False)
+        self.assertEqual([d.split()[1] for d in report.done], ["feat/sparse"])
+        self.assertEqual(len(report.kept), 4)
+        for path in ("feat-new/moi.py", "feat-env/.env", "feat-skip-worktree", "feat-assume-unchanged"):
+            self.assertTrue((self.tmp / path).exists(), path)
+
+    def test_git_itself_refuses_when_a_file_appears_after_the_check(self) -> None:
+        self.git(self.repo, "config", "status.showUntrackedFiles", "no")
+        path = self.tree("feat/new")
+        (path / "moi.py").write_text("x")
+        with unittest.mock.patch.object(pm, "_blocker", return_value=""):
+            self.assertEqual(pm.sweep_branches(self.repo, False).done, [])
+        self.assertTrue((path / "moi.py").exists())
+
+    def test_deletes_from_a_subfolder_project_and_beside_a_bare_repo(self) -> None:
+        self.feature("feat/a")
+        (self.repo / "app").mkdir()
+        self.assertEqual(len(pm.sweep_branches(self.repo / "app", False).done), 1)
+        bare, work = self.tmp / "bare.git", self.tmp / "work"
+        tip = self.feature("feat/b")
+        self.git(self.tmp, "clone", "-q", "--bare", str(self.repo), str(bare))
+        self.git(bare, "worktree", "add", "-q", str(work), "main")
+        self.assertEqual(pm._delete_tip(work, "refs/heads/feat/b", tip), "")
+        self.assertNotIn("feat/b", self.git(bare, "branch", "--list", "feat/b"))
+
     def test_fail_closed(self) -> None:
         self.feature("feat/done")
         for state in ("open", "merged"):
@@ -315,7 +358,7 @@ class PostMergeTest(unittest.TestCase):
         self.git(self.repo, "worktree", "add", "-q", str(self.tmp / "wt"), "feat/done")
 
         def fail(root: Path, *argv: str) -> tuple[int, str]:
-            if argv[1:3] == ("worktree", "remove"):
+            if argv[-3:-1] == ("worktree", "remove"):
                 return 1, "hỏng"
             return self.fake_run(root, *argv)
 
@@ -340,8 +383,11 @@ class PostMergeTest(unittest.TestCase):
             self.assertEqual(pm.sweep_branches(self.repo, False).done, [])
         with failing("rev-parse", "--git-common-dir"):
             self.assertFalse(pm._log(self.repo, "x"))
-        with failing("status"):
-            self.assertIn("không đọc", pm._blocker(self.repo))
+        for command in ("status", "ls-files"):
+            with failing(command):
+                self.assertIn("không đọc", pm._blocker(self.repo))
+        with failing("rev-parse", "--show-toplevel"):
+            self.assertIn("không đọc", pm._delete_tip(self.repo, "refs/heads/feat/done2", "0" * 40))
         with unittest.mock.patch("builtins.open", side_effect=OSError):
             self.assertFalse(pm._log(self.repo, "x"))
 

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import subprocess
 import sys
@@ -20,12 +21,14 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from types import ModuleType
-from typing import Any, Optional
+from typing import Any, NamedTuple, Optional
 
 import xt_postmerge as pm
 
 CONFIG_KEY = "session_leftovers"
-CALL_LIMIT = 6  # giây cho mỗi lời gọi: cả hook SessionStart có 20 giây
+CALL_LIMIT = 6  # giây cho mỗi lời gọi
+HOOK_LIMIT = 8  # giây cho cả lượt quét ở hook: hook SessionStart có 20 giây và chỉ in một lần ở cuối
+WORKERS = min(8, os.cpu_count() or 1)
 MAX_REFS = 60  # nhánh mới nhất được xét; phần còn lại chỉ đếm
 STALE_DAYS = 30  # nhánh chỉ có trên origin và cũ hơn chừng này ngày: hook gộp thành một dòng
 HOOK_MAX = 1400  # ký tự của khối ở hook
@@ -34,7 +37,22 @@ RULE = (
     "Khi nhận yêu cầu đầu tiên: lập kế hoạch cho yêu cầu đó trước rồi nối các mục dưới vào sau; mục chạm cùng tệp hoặc "
     "đang chặn thì xếp trước. Báo người dùng một câu. Không đụng việc của phiên đang chạy; xem nội dung trước khi xoá."
 )
+PARTIAL = "Chưa thấy việc còn dở, nhưng có nguồn không đọc được nên chưa kết luận là hết:"
 Rows = list[dict[str, Any]]
+
+
+class Ref(NamedTuple):
+    name: str
+    tip: str
+    when: int  # giờ commit
+    remote: bool
+    local: str = ""  # SHA của nhánh cùng tên ở máy, khi bản trên origin khác nó
+
+
+class Clock:
+    """Hạn chung của lượt quét: quá hạn thì lời gọi sau trả lỗi ngay, nguồn đó thành ghi chú."""
+
+    due = math.inf
 
 
 @dataclass
@@ -57,16 +75,19 @@ class Found:
 
 
 def _run(root: Path, *argv: str) -> tuple[int, str]:
+    left = min(CALL_LIMIT, Clock.due - time.monotonic())
+    if left <= 0:
+        return 127, ""
     try:
         done = subprocess.run(
             list(argv),
             cwd=root,
-            env=pm._process_env(argv[0] == "git"),
+            env={**pm._process_env(argv[0] == "git"), "GIT_OPTIONAL_LOCKS": "0"},  # `status` không ghi lại index
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             errors="replace",
-            timeout=CALL_LIMIT,
+            timeout=left,
         )
     except (OSError, subprocess.SubprocessError):
         return 127, ""
@@ -87,9 +108,14 @@ def _rows(root: Path, *argv: str) -> Optional[Rows]:
     return data if isinstance(data, list) and all(isinstance(row, dict) for row in data) else None
 
 
+def _selector(char: str) -> bool:
+    """Bộ chọn biến thể: không hiện ra, nên giấu được chữ trong tên nhánh hay tiêu đề."""
+    return "\ufe00" <= char <= "\ufe0f" or "\U000e0100" <= char <= "\U000e01ef"
+
+
 def _short(value: object, limit: int) -> str:
     """Một dòng, bỏ ký tự điều khiển: tên nhánh, tiêu đề PR đi thẳng vào ngữ cảnh."""
-    text = " ".join("".join(c if c.isprintable() else " " for c in str(value or "")).split())
+    text = " ".join("".join(c if c.isprintable() and not _selector(c) else " " for c in str(value or "")).split())
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
@@ -126,55 +152,67 @@ def _pull_lines(root: Path, pulls: Rows, tips: dict[str, str]) -> list[str]:
     return lines
 
 
-def _refs(root: Path) -> list[tuple[str, str, int, bool]]:
-    """(tên, SHA, giờ commit, chỉ có trên origin), mới nhất trước; nhánh có ở cả hai nơi thì lấy bản ở máy."""
+def _refs(root: Path) -> Optional[list[Ref]]:
+    """Mới nhất trước; bản trên origin trùng SHA với bản ở máy thì bỏ. Không đọc được → None."""
     form = "--format=%(objectname) %(committerdate:unix) %(refname)"
     rc, out = _git(root, "for-each-ref", "--sort=-committerdate", form, "refs/heads", "refs/remotes/origin")
-    found: dict[str, tuple[str, str, int, bool]] = {}
-    for line in out.splitlines() if rc == 0 else []:
+    if rc != 0:
+        return None
+    found: list[Ref] = []
+    for line in out.splitlines():
         tip, when, ref = line.split(" ", 2)
         remote = ref.startswith("refs/remotes/origin/")
         name = ref.removeprefix("refs/remotes/origin/" if remote else "refs/heads/")
-        if name != "HEAD" and (name not in found or not remote):
-            found[name] = (name, tip, int(when), remote)
-    return list(found.values())
+        if name != "HEAD":
+            found.append(Ref(name, tip, int(when), remote))
+    local = {ref.name: ref.tip for ref in found if not ref.remote}
+    paired = [ref._replace(local=local.get(ref.name, "")) if ref.remote else ref for ref in found]
+    return [ref for ref in paired if ref.local != ref.tip]
 
 
-def _branch_lines(
-    root: Path, base: str, refs: list[tuple[str, str, int, bool]], heads: list[str]
-) -> tuple[list[str], list[str]]:
+def _where(ref: Ref, current: str) -> str:
+    if ref.local:
+        return "bản trên origin có phần máy chưa có, "
+    return "chỉ trên origin, " if ref.remote else "đang đứng, " if ref.name == current else ""
+
+
+def _branch_lines(root: Path, base: str, refs: list[Ref], heads: list[str]) -> tuple[list[str], list[str]]:
     """(nhánh cần xem, nhánh cũ chỉ còn trên origin)."""
     fresh: list[str] = []
     stale: list[str] = []
     current = _git(root, "branch", "--show-current")[1]
     # `merge-tree` của nhánh cũ mất khoảng 0,1 giây mỗi lần nên chạy song song.
-    with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
-        states = list(pool.map(lambda ref: _pending(root, f"refs/remotes/origin/{base}", ref[1], heads), refs))
-    for (name, _, when, remote), (count, conflict) in zip(refs, states, strict=True):
+    trunk = f"refs/remotes/origin/{base}"
+    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+        states = list(
+            pool.map(lambda ref: _pending(root, trunk, ref.tip, [*heads, ref.local] if ref.local else heads), refs)
+        )
+    for ref, (count, conflict) in zip(refs, states, strict=True):
         if count == 0:
             continue
-        days = max(0, int(time.time()) - when) // 86400
+        days = max(0, int(time.time()) - ref.when) // 86400
         size = f"{count} commit chưa merge" if count > 0 else "không đếm được commit"
-        where = "chỉ trên origin, " if remote else "đang đứng, " if name == current else ""
-        (stale if remote and days > STALE_DAYS else fresh).append(
-            f"Nhánh {_short(name, 60)}: {where}{size}, chưa có PR, {days} ngày{', xung đột' if conflict else ''}"
+        (stale if ref.remote and not ref.local and days > STALE_DAYS else fresh).append(
+            f"Nhánh {_short(ref.name, 60)}: {_where(ref, current)}{size}, chưa có PR, {days} ngày{', xung đột' if conflict else ''}"
         )
     return fresh, stale
 
 
+def _worktree_line(root: Path, row: dict[str, str]) -> str:
+    path = Path(row.get("worktree", ""))
+    rc, out = _git(path, "status", "--porcelain", "--untracked-files=normal")
+    dirty = len(out.splitlines())
+    orphan = 0 if row.get("branch") else _count(root, row.get("HEAD", ""), "--not", "--branches", "--remotes")
+    parts = ["không đọc được trạng thái"] if rc != 0 else [f"{dirty} tệp chưa commit"] if dirty else []
+    parts += [f"{orphan} commit không thuộc nhánh nào"] if orphan > 0 else []
+    return f"Worktree {_short(path, 90)}: {', '.join(parts)}" if parts else ""
+
+
 def _worktree_lines(root: Path, rows: list[dict[str, str]], here: Path) -> list[str]:
-    lines = []
-    for row in rows:
-        path = Path(row.get("worktree", ""))
-        if path.resolve() == here or not path.is_dir():
-            continue
-        dirty = len(_git(path, "status", "--porcelain")[1].splitlines())
-        orphan = 0 if row.get("branch") else _count(root, row.get("HEAD", ""), "--not", "--branches", "--remotes")
-        parts = [f"{dirty} tệp chưa commit"] if dirty else []
-        parts += [f"{orphan} commit không thuộc nhánh nào"] if orphan > 0 else []
-        if parts:
-            lines.append(f"Worktree {_short(path, 90)}: {', '.join(parts)}")
-    return lines
+    others = [(r, Path(r.get("worktree", ""))) for r in rows if "bare" not in r]
+    seen = [row for row, path in others if path.resolve() != here and path.is_dir()]
+    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+        return [line for line in pool.map(lambda row: _worktree_line(root, row), seen) if line]
 
 
 def _session_lines(rows: Rows, roots: list[Path], current: str) -> list[str]:
@@ -207,24 +245,34 @@ def scan(root: Path, current: str = "") -> Found:
         merged_job = pool.submit(_pull_query, root, "merged", "--base", base or "main")
         session_job = pool.submit(_rows, root, "claude", "agents", "--json")
         pulls, merged, sessions = open_job.result(), merged_job.result(), session_job.result()
-    refs = _refs(root)
-    if pulls is None:
-        found.notes.append("không đọc được PR đang mở (`gh`): nhánh có PR vẫn hiện là chưa có PR")
-    found.pulls = _pull_lines(root, pulls or [], {name: tip for name, tip, _, remote in refs if not remote})
+    listed = _refs(root)
+    refs = listed or []
+    if listed is None:
+        found.notes.append("không đọc được danh sách nhánh")
+    if pulls is None or merged is None:
+        found.notes.append("không đọc được PR (`gh`): nhánh đã có PR hoặc đã merge có thể vẫn hiện ở đây")
+    found.pulls = _pull_lines(root, pulls or [], {ref.name: ref.tip for ref in refs if not ref.remote})
     busy = {str(p.get("headRefName")) for p in pulls or [] if p.get("isCrossRepository") is False}
     heads = [str(p.get("headRefOid")) for p in [*(merged or []), *(pulls or [])] if p.get("headRefOid")]
     if base:
-        left = [ref for ref in refs if ref[0] not in busy | {base}]
+        # Nhánh mặc định ở máy có commit chưa đẩy thì vẫn là việc còn dở; nhánh trùng đỉnh của origin thì không.
+        trunk = _git(root, "rev-parse", f"refs/remotes/origin/{base}")[1]
+        left = [r for r in refs if r.name not in busy and r.tip != trunk and not (r.remote and r.name == base)]
         found.branches, found.stale = _branch_lines(root, base, left[:MAX_REFS], heads)
         if len(left) > MAX_REFS:
             found.notes.append(f"còn {len(left) - MAX_REFS} nhánh cũ hơn chưa xét")
     else:
         found.notes.append("không xác định được nhánh mặc định của origin: chưa xét nhánh")
-    trees = pm._worktree_rows(root) or []
+    rows = pm._worktree_rows(root)
+    trees = rows or []
+    if rows is None:
+        found.notes.append("không đọc được danh sách worktree")
     here = Path(_git(root, "rev-parse", "--show-toplevel")[1] or root).resolve()
     found.worktrees = _worktree_lines(root, trees, here)
-    stashes = _git(root, "stash", "list", "--format=%gd %cs %gs")[1].splitlines()
-    if stashes:
+    stash_rc, stash_out = _git(root, "stash", "list", "--format=%gd %cs %gs")
+    if stash_rc != 0:
+        found.notes.append("không đọc được stash")
+    if stashes := stash_out.splitlines():
         found.stashes = [f"Stash: {len(stashes)} mục, mới nhất {_short(stashes[0], 90)}"]
     if sessions is None:
         found.notes.append("không đọc được danh sách phiên (`claude agents --json`)")
@@ -240,13 +288,14 @@ def render(found: Found) -> str:
 
 
 def hook_text(found: Found, tool: str) -> str:
-    """Khối ≤ `HOOK_MAX` ký tự theo dòng nguyên vẹn; không còn gì dở → rỗng."""
+    """Khối ≤ `HOOK_MAX` ký tự theo dòng nguyên vẹn; không còn gì dở và mọi nguồn đọc được → rỗng. Ghi chú đứng trước
+    để không bị cắt: nguồn không đọc được không phải là "hết việc"."""
     items = found.brief()
-    if not items:
+    if not items and not found.notes:
         return ""
-    lines, more = [HEAD, RULE], f"… còn {{}} mục: `{tool} leftovers`"
+    lines, more = [HEAD, RULE if items else PARTIAL], f"… còn {{}} mục: `{tool} leftovers`"
     room = HOOK_MAX - sum(len(line) + 1 for line in lines) - len(more) - 4
-    for index, item in enumerate([*(f"- {i}" for i in items), *(f"({note})" for note in found.notes)]):
+    for index, item in enumerate([*(f"({note})" for note in found.notes), *(f"- {i}" for i in items)]):
         if len(item) + 1 > room:
             lines.append(more.format(len(items) + len(found.notes) - index))
             break
@@ -270,7 +319,11 @@ def _hook(core: ModuleType, root: Path) -> str:
     if off or payload.get("source") == "compact" or not Path(core.SCRIPT_DIR).resolve().is_relative_to(root.resolve()):
         return ""
     tool = Path(core.SCRIPT_DIR).resolve().relative_to(root.resolve()) / "xt.py"
-    return hook_text(scan(root, str(payload.get("session_id") or "")), f"python3 {tool}")
+    Clock.due = time.monotonic() + HOOK_LIMIT
+    try:
+        return hook_text(scan(root, str(payload.get("session_id") or "")), f"python3 {tool}")
+    finally:
+        Clock.due = math.inf
 
 
 def command(core: ModuleType, args: argparse.Namespace) -> int:

@@ -4299,6 +4299,29 @@ class HarnessCheckTest(TmpDirCase):
         self.assertEqual(rc, 1)
         self.assertIn("reviewer.md (", out)
 
+    def test_harness_check_reads_the_whole_tools_block(self):
+        """AUD-HAR-111: chú thích, dòng trống hay flow list nhiều dòng không che được tool đứng sau; tới khoá kế thì dừng."""
+        agent = self.tmp / ".claude" / "agents" / "reviewer.md"
+        for tools in (
+            "tools:\n  - Read\n  # c\n  - Edit",
+            "tools:\n  - Read\n# c\n\n  - Edit",
+            "tools:\n- Read\n- Edit",
+            "tools: [Read,\n  Grep,\n  Edit]",
+            "tools: [\n  Read,\n\n  Agent\n]",
+            "tools: Read\ntools: Edit",
+            'tools: Read\n"tools": Edit',
+            "tools: Read\ntools : Edit",
+            'tools: ["Read #x", Edit]',
+        ):
+            with self.subTest(tools=tools):
+                agent.write_text(f"---\nname: reviewer\n{tools}\nmodel: opus\n---\n", encoding="utf-8")
+                self.assertEqual(xt._harness_agents(self.tmp), "reviewer.md (tools: ghi/Agent)")
+        for after in ("description: không Edit, Write hay Agent *", '"description": không Edit', "hooks:\n  - Edit"):
+            with self.subTest(after=after):
+                body = f"---\nname: reviewer\ntools:\n  - Read\n\n  - Grep\n{after}\n---\n"
+                agent.write_text(body, encoding="utf-8")
+                self.assertEqual(xt._harness_agents(self.tmp), "")
+
     def test_harness_check_missing_or_broken_guard_and_settings(self):
         (self.tmp / ".claude" / "hooks").unlink()
         (self.tmp / ".claude" / "settings.json").write_text("{hỏng", encoding="utf-8")

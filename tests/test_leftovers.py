@@ -74,6 +74,7 @@ class LeftoversTest(unittest.TestCase):
         return sha
 
     def test_clean_repo_has_nothing_and_hook_is_silent(self) -> None:
+        self.git(self.repo, "remote", "set-head", "origin", "main")  # `origin/HEAD` không phải một nhánh
         found = lo.scan(self.repo)
         self.assertEqual((found.items(), found.notes), ([], []))
         self.assertEqual(lo.hook_text(found, "x"), "")
@@ -175,10 +176,68 @@ class LeftoversTest(unittest.TestCase):
         self.assertIn("không đọc được PR", lo.scan(self.repo).notes[0])
         self.git(self.repo, "remote", "remove", "origin")
         self.assertIn("không xác định được nhánh mặc định", "\n".join(lo.scan(self.repo).notes))
-        self.assertEqual(lo._refs(self.tmp), [])
+        self.assertIsNone(lo._refs(self.tmp))
         self.assertEqual(REAL_RUN(self.tmp, "no-such-binary-xyz"), (127, ""))
         with unittest.mock.patch.object(lo, "_run", return_value=(0, "{")):
             self.assertIsNone(lo._rows(self.repo, "gh"))
+
+    def failing(self, *prefix: str) -> Any:
+        def run(root: Path, *argv: str) -> tuple[int, str]:
+            return (127, "") if argv[1 : 1 + len(prefix)] == prefix else self.fake_run(root, *argv)
+
+        return unittest.mock.patch.object(lo, "_run", run)
+
+    def test_failed_git_reads_are_never_silent(self) -> None:
+        self.git(self.repo, "worktree", "add", "-q", "--detach", str(self.tmp / "wt"))
+        for prefix, word in ((("stash",), "stash"), (("for-each-ref",), "danh sách nhánh")):
+            with self.subTest(prefix=prefix), self.failing(*prefix):
+                found = lo.scan(self.repo)
+                self.assertEqual(found.notes, [f"không đọc được {word}"])
+                text = lo.hook_text(found, "x")
+                self.assertEqual(text.splitlines(), [lo.HEAD, lo.PARTIAL, f"(không đọc được {word})"])
+        with self.failing("status"):
+            self.assertEqual(lo.scan(self.repo).worktrees, [f"Worktree {self.tmp / 'wt'}: không đọc được trạng thái"])
+        with unittest.mock.patch.object(pm, "_worktree_rows", return_value=None):
+            self.assertEqual(lo.scan(self.repo).notes, ["không đọc được danh sách worktree"])
+
+    def test_local_main_ahead_and_origin_ahead_of_local_are_reported(self) -> None:
+        old = self.feature("feat/a")
+        self.git(self.repo, "checkout", "-q", "feat/a")
+        self.commit("them", "them\n")
+        self.git(self.repo, "push", "-q", "origin", "feat/a")
+        self.git(self.repo, "checkout", "-q", "main")
+        self.git(self.repo, "branch", "-f", "feat/a", old)
+        self.commit("chua-day", "x\n")
+        self.assertEqual(
+            sorted(lo.scan(self.repo).branches),
+            [
+                "Nhánh feat/a: 1 commit chưa merge, chưa có PR, 0 ngày",
+                "Nhánh feat/a: bản trên origin có phần máy chưa có, 1 commit chưa merge, chưa có PR, 0 ngày",
+                "Nhánh main: đang đứng, 1 commit chưa merge, chưa có PR, 0 ngày",
+            ],
+        )
+
+    def test_scan_does_not_rewrite_the_index_of_another_worktree(self) -> None:
+        tree = self.tmp / "wt"
+        self.git(self.repo, "worktree", "add", "-q", "--detach", str(tree))
+        index = self.repo / ".git" / "worktrees" / "wt" / "index"
+        os.utime(tree / "goc", (1, 1))  # stat lệch: `git status` thường sẽ làm mới index
+        before = index.read_bytes()
+        self.assertEqual(lo.scan(self.repo).worktrees, [])
+        self.assertEqual(index.read_bytes(), before)
+
+    def test_hook_has_one_deadline_for_the_whole_scan(self) -> None:
+        """AUD-HAR-1106: nhiều worktree và git chậm từng làm hook hết giờ, mất cả ngữ cảnh đầu phiên."""
+        self.assertEqual(REAL_RUN(self.repo, "git", "--version")[0], 0)
+        with unittest.mock.patch.object(lo.Clock, "due", 0.0):
+            self.assertEqual(REAL_RUN(self.repo, "git", "--version"), (127, ""))
+        with unittest.mock.patch.object(lo, "HOOK_LIMIT", 0):
+            text = self.run_command("--hook", stdin="{}")
+        self.assertIn("không đọc được danh sách nhánh", text)
+        self.assertEqual(lo.Clock.due, float("inf"))
+
+    def test_invisible_selectors_do_not_reach_the_context(self) -> None:
+        self.assertEqual(lo._short("a\ufe0fb\U000e0101c", 9), "a b c")
 
     def test_many_branches_are_capped_with_a_note(self) -> None:
         self.feature("a")
@@ -191,7 +250,7 @@ class LeftoversTest(unittest.TestCase):
         found = lo.Found(branches=[f"Nhánh {i} " + "ễ" * 100 for i in range(30)], notes=["ghi chú"])
         text = lo.hook_text(found, "python3 scripts/xt.py")
         self.assertLessEqual(len(text), lo.HOOK_MAX)
-        shown = sum(line.startswith("- ") for line in text.splitlines())
+        shown = sum(line.startswith(("- ", "(")) for line in text.splitlines())
         self.assertIn(f"… còn {31 - shown} mục: `python3 scripts/xt.py leftovers`", text)
         self.assertTrue(text.startswith(lo.HEAD + "\n" + lo.RULE))
         self.assertIn("(ghi chú)", lo.hook_text(lo.Found(stashes=["Stash"], notes=["ghi chú"]), "x"))

@@ -13,4 +13,4 @@ Ngày 28/11/2026, trên main `2ee23a8c5f0781c13bc5320b9da13629f0508583`. Node 24
 ## Đính chính số dòng
 
 - [ADR-0103](../adr/0103-guard-line-ceiling-for-tag-glob.md) ghi +10 ở tiêu đề. Nội dung quyết định và diff #815 xác nhận +19 (24.645 → 24.664). `git show --numstat f9cff60a -- .claude/hooks/guard.py` cho +22/−3.
-- [D-607](../autopilot/DECISIONS.md) ghi +8. [ADR-0104](../adr/0104-guard-line-ceiling-for-glob-only-tags.md) và diff #818 xác nhận +25 (24.664 → 24.689). `git show --numstat 9f7637d3 -- .claude/hooks/guard.py` cho +35/−10.
+- [D-607](../autopilot/DECISIONS-2026-11.md) ghi +8. [ADR-0104](../adr/0104-guard-line-ceiling-for-glob-only-tags.md) và diff #818 xác nhận +25 (24.664 → 24.689). `git show --numstat 9f7637d3 -- .claude/hooks/guard.py` cho +35/−10.

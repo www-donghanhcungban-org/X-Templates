@@ -31,6 +31,7 @@ PROGRESS_HEAD = "===== PROGRESS.md (trạng thái phiên trước) =====\n"
 CUT = "\n[đã cắt phần cuối PROGRESS.md — đọc cả tệp]"
 SKIP = "[mục Quyết định không nạp vì thiếu chỗ — đọc PROGRESS.md]"
 LEFT_HEAD = "===== Việc còn dở"
+LEFT_CUT = "… danh sách bị cắt vì thiếu chỗ: chạy lệnh `leftovers` của xt.py"
 UNREADABLE = "không đọc được trạng thái"
 
 
@@ -207,6 +208,8 @@ def with_leftovers(rest: str, left: str) -> str:
     """Khối việc còn dở đứng trước `rest`, chỉ lấy chỗ ngoài phần ưu tiên của PROGRESS; chỉ nhận đúng tiêu đề."""
     room = LIMIT - PROGRESS_PRIORITY_CHARS - 60 - len(rest) - 2
     keep = whole_lines(left, room) if left.startswith(LEFT_HEAD) else []
+    if keep and len(keep) < left.count("\n") + 1:  # danh sách cụt phải nói là cụt
+        keep = [*whole_lines(left, room - len(LEFT_CUT) - 1), LEFT_CUT]
     return "\n".join(keep) + "\n\n" + rest if len(keep) > 2 else rest
 
 
