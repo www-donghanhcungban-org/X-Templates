@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- T-5909: `registry sync` giữ nguyên sổ khi ghi chú kiểm tra blueprint không có lệnh hợp lệ.
+
 - Agent chính và subagent chạy từng lệnh đơn, mỗi lượt một lệnh. Quy tắc áp dụng trong repo khung và mẫu `AGENTS.md` cho dự án đích.
 
 - T-5876 thêm `--routing` vào [bộ đo T-5778](tests/fixtures/evaluation/skill-ablation/README.md) để thử ba tác vụ với toàn bộ danh sách skill.

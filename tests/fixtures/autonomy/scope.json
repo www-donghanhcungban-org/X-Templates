@@ -2,6 +2,10 @@
  "note": "ID bắt buộc (REC §2 + 🔴/🟠 đã sửa) mà corpus autonomy-bench không phủ, kèm lý do; thêm ca thì gỡ ID khỏi đây.",
  "out_of_scope": [
   {
+   "reason": "Đọc lệnh của blueprint từ clone ngoài phạm vi corpus, kiểm bằng tests.test_registry.RegistrySyncTest.",
+   "ids": ["AUD-HAR-1100"]
+  },
+  {
    "reason": "Các đối chứng trong tests.test_process_selection, tests.test_process_depth và tests.test_process_outcome kiểm dữ liệu thử của quy trình sản phẩm ngoài phạm vi guard và merge.",
    "ids": ["AUD-TEST-1074", "AUD-TEST-1075", "AUD-TEST-1076"]
   },

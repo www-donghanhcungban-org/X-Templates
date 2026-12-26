@@ -1840,7 +1840,7 @@
 | AUD-HAR-1097 | 🔴 | đã sửa | Dọn nhánh theo tên có thể xóa commit mới hơn SHA đã kiểm | đo được: đổi tip giữa lúc ghi nhật ký và xóa | `python3 -m unittest tests.test_postmerge` | Rà G7 648a5508 · T-5906 · #1490 |
 | AUD-HAR-1098 | 🔴 | đã sửa | GH_REPO có thể trỏ tới kho khác có cùng tên nhánh và SHA | đo được: gh giả trả PR nội bộ kho khác | `python3 -m unittest tests.test_postmerge` | Rà G7 648a5508 · T-5906 · #1490 |
 | AUD-HAR-1099 | 🔴 | đã sửa | Lịch sử Git thay thế có thể biến hai commit cùng cha thành quan hệ tổ tiên | đo được: cùng tip và head cho hai kết luận khi có ref thay thế | `python3 -m unittest tests.test_postmerge` | Rà G7 648a5508 · T-5906 · #1490 |
-| AUD-HAR-1100 | 🟠 | mở | Registry tính cả mục Kiểm thiếu lệnh vào must_checked | đo được: ghi chú thiếu dấu bao lệnh vẫn tính 1 | `python3 -m unittest tests.test_registry` | Rà G7 648a5508 |
+| AUD-HAR-1100 | 🟠 | đã sửa | Registry tính cả mục Kiểm thiếu lệnh vào must_checked | đo được: ghi chú thiếu dấu bao lệnh vẫn tính 1 | `python3 -m unittest tests.test_registry` | Rà G7 648a5508 |
 | AUD-CODE-112 | 🟠 | mở | Hai lượt backup web-app-ts cùng đích có thể ghi đè nhau | đo được: lượt B hoàn tất sau khi A kiểm đích nhưng trước khi A tạo tệp tạm, cả hai báo đạt | `python3 -m unittest tests.test_pack_web_app` | Rà G7 648a5508 |
 | AUD-CODE-113 | 🟠 | mở | web-api-ts đóng pool hai lần khi nhận thêm SIGTERM | đo được: gửi tín hiệu thứ hai khi destroy đầu đang chờ | `python3 -m unittest tests.test_packs` | Rà G7 648a5508 |
 | AUD-CI-061 | 🟠 | mở | SMTP giả đọc vô hạn khi mất kết nối giữa DATA | đo được: readline trả bytes rỗng lặp lại trước dấu chấm | `tests/smtp_sink.py` | Rà G7 648a5508 |

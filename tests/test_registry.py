@@ -822,6 +822,15 @@ class RegistrySyncTest(unittest.TestCase):
         row = json.loads(self.sb.file.read_bytes())["products"][0]
         self.assertEqual((row["usage"]["revision"], row["core"]), (pinned, "3.29.1"))
 
+    def test_reject_malformed_check_before_updating_usage(self):
+        before = self.sb.file.read_bytes()
+        for note in ("không có lệnh", "`python3 check.py` `thừa`", "`true`", "`  `"):
+            with self.subTest(note=note):
+                self.bp.write_text(f"- [x] `ABC-001` **MUST** Một — Kiểm: {note}\n")
+                self.pin()
+                self.assertEqual(self.sync()[0], 2)
+                self.assertEqual(self.sb.file.read_bytes(), before)
+
     def test_pinned_and_idempotent(self):
         sha = self.git("rev-parse", "HEAD")
         self.version.write_text("9.9.9")
