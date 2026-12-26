@@ -452,3 +452,8 @@ def add_parsers(sub: Any, core: ModuleType) -> None:
         "--auto", action="store_true", help="đường hook: theo `cleanup_after_merge`, im lặng khi không có việc"
     )
     p.set_defaults(fn=lambda a: command(core, a))
+    try:  # nạp muộn (xt_leftovers dùng lại mô-đun này); bản cài thiếu tệp thì bỏ qua
+        import xt_leftovers
+    except ImportError:
+        return
+    xt_leftovers.add_parsers(sub, core)

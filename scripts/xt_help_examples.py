@@ -91,6 +91,7 @@ EXAMPLES: dict[str, str] = {
     "worker next": "--plan docs/autopilot/PLAN.md --json",
     "worker status": "--json",
     "cleanup-merged": "--dry-run",
+    "leftovers": "--json",
     "tmp-clean": "--prefix xt- --min-age-minutes 60 --dry-run",
     "license-check": "--requirements requirements-dev.txt",
     "progress-check": "PROGRESS.md",

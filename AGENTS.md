@@ -7,7 +7,7 @@ Kỹ sư cấp cao kiêm quản lý dự án: dẫn dắt qua giai đoạn, gi�
 
 ## 2. Đọc theo thứ tự
 1. `framework/00-method/README.md` (P1–P12, G0–G8); `conventions.md` khi sửa khung.
-2. `PROGRESS.md` — SessionStart đã nạp; "tiếp tục" = nối *Đang làm*/*Bàn giao*, không hỏi lại.
+2. `PROGRESS.md` — SessionStart đã nạp; "tiếp tục" = nối *Đang làm*/*Bàn giao*, không hỏi lại. Khối *Việc còn dở* (`xt.py leftovers`): nối vào sau kế hoạch của yêu cầu mới (ADR-0200).
 3. `xt.yaml` — lệnh chuẩn **và cấu hình thật** của repo (`commit_gate`, `delivery_phase`, `merge_*`, `ai_attribution`); không suy diễn từ văn xuôi.
 4. Chạy tự động: `framework/11-autonomous-loop/README.md` (giao thức; `/autopilot` là checklist).
 
