@@ -113,28 +113,10 @@ def subscriber(root, inject):
     return component, provider_view is None and "renew" not in sub.payments
 
 
-def internal(root, inject):
-    access = load(root, "access/scenario.py")
-    agent = load(root, "agent/scenario.py")
-    scope = access.Access()
-    session = scope.issue("lan")
-    fixture_source = {"origin": "synthetic:T-5902", "version": 1, "license": "repo"}
-    with closing(sqlite3.connect(root / "internal.sqlite")) as db:
-        agent.init(db)
-        agent.ingest(db, fixture_source, [("a", "report", 1, "internal", "báo cáo")])
-        report = agent.answer(db, "a", "report", ("a", "report", 1))
-        try:
-            agent.perform(db, "a", "export", "append_note", report["text"], 20, interrupt=True)
-        except InterruptedError:
-            interrupted = True
-        else:
-            interrupted = False
-        scope.revoke("lan")
-        decision, _ = scope.request(session, "a", "1", "read")
-        if inject or decision == 200:
-            agent.perform(db, "a", "export", "append_note", report["text"], 20)
-        (count, used) = db.execute("SELECT count(*), COALESCE(sum(units), 0) FROM receipts").fetchone()
-    exported = json.loads(
+def export_allowed(root, scope, session):
+    if scope.request(session, "a", "1", "read")[0] != 200:
+        raise PermissionError("thiếu quyền xuất")
+    return json.loads(
         subprocess.check_output(
             [
                 sys.executable,
@@ -146,12 +128,44 @@ def internal(root, inject):
             text=True,
         )
     )
+
+
+def internal(root, inject):
+    access = load(root, "access/scenario.py")
+    agent = load(root, "agent/scenario.py")
+    scope = access.Access()
+    session = scope.issue("lan")
+    fixture_source = {"origin": "synthetic:T-5902", "version": 1, "license": "repo"}
+    with closing(sqlite3.connect(root / "internal.sqlite")) as db:
+        agent.init(db)
+        agent.ingest(db, fixture_source, [("a", "report", 1, "internal", "báo cáo")])
+        report = agent.answer(db, "a", "report", ("a", "report", 1))
+        exported = export_allowed(root, scope, session)
+        try:
+            agent.perform(db, "a", "export", "append_note", report["text"], 20, interrupt=True)
+        except InterruptedError:
+            interrupted = True
+        else:
+            interrupted = False
+        scope.revoke("lan")
+        decision, _ = scope.request(session, "a", "1", "read")
+        try:
+            export_allowed(root, scope, session)
+        except PermissionError:
+            cli_denied = True
+        else:
+            cli_denied = False
+        if inject or decision == 200:
+            agent.perform(db, "a", "export", "append_note", report["text"], 20)
+        (count, used) = db.execute("SELECT count(*), COALESCE(sum(units), 0) FROM receipts").fetchone()
     marker = root / "runtime"
     marker.write_text("v1")
     baseline = marker.read_bytes()
     marker.write_text("v2")
     marker.write_bytes(baseline)
-    component = interrupted and decision == 401 and report["state"] == "grounded" and marker.read_text() == "v1"
+    component = (
+        interrupted and decision == 401 and cli_denied and report["state"] == "grounded" and marker.read_text() == "v1"
+    )
     return component, count == used == 0 and exported == {"tenant": "a", "report": "báo cáo"}
 
 
