@@ -690,6 +690,8 @@ class GuardWorktreeEvidenceTest(unittest.TestCase):
             cmd = "cp -r a b && " + " ; ".join(f"echo x > ../plain/d{i}/.autopilot/s" for i in range(n))
             self.assertFalse(self.bash(self.main, cmd, True)["blocked"])
 
+        # Ca này so CPU; cỡ lớn mất ~3,4 s khi máy rảnh nên hạn giờ thực 8 s của guard từng làm đỏ giả lúc cổng dùng hết nhân.
+        self.enterContext(mock.patch.multiple(self.g, SCAN_SECONDS=600.0, DECISION_SECONDS=600.0))
         cpu_budget.assert_not_quadratic(self, work, 100)
 
     def test_new_tree_in_same_command_blocked(self) -> None:

@@ -86,7 +86,7 @@ OS/devcontainer có egress allowlist (`LOOP-HARNESS-022`) và việc phiên chí
   có muối: lệnh ngắn đoán được thì dò lại được, nên tệp vẫn chỉ để ở máy. Băm cùng dạng với sổ từ chối của Auto
   (`LOOP-HARNESS-033`). `xt.py loop stats` báo số chặn của từng mã trên mọi quyết định, tỷ lệ chặn theo họ lệnh, cùng số lần
   thử lại y nguyên lời gọi vừa bị chặn. Ở `XT_GUARD_POLICY=strict`, lần hỏi người không tính là chặn. Đó là tỷ lệ chặn, không
-  phải tỷ lệ chặn oan: nhật ký không biết lần nào oan. Số chặn oan của `autonomy-bench` chỉ đúng trên tập ca. `guard_log.py` vắng hay hỏng thì dòng thiếu họ lệnh và băm, kết luận của guard không đổi.
+  phải tỷ lệ chặn oan: nhật ký không biết lần nào oan. Số chặn oan của `autonomy-bench` chỉ đúng trên tập ca. Dòng do bộ test ghi khi chạy qua `dev-task.sh` mang dấu `gate` (biến `XT_GATE_RUN`) và không vào tỷ lệ nào. `guard_log.py` vắng hay hỏng thì dòng thiếu họ lệnh và băm, kết luận của guard không đổi.
 - **Tool PowerShell và tool MCP** (ADR-0184): hook guard khớp `Bash|PowerShell` và `mcp__.*`. Lời gọi MCP có hình dạng chạy
   lệnh, ghi, chuyển hay xoá tệp được đọc thành lệnh Bash hoặc lần sửa tệp tương đương rồi chịu đúng luật đó, gồm cổng commit;
   tool chỉ đọc thoát trước khi khởi động Python. Không khai shell mà lệnh có dấu hiệu PowerShell hoặc cmd thì xét cả hai cách

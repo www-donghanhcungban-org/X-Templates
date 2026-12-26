@@ -575,6 +575,7 @@ class GuardRowTest(unittest.TestCase):
         for name in ("guard.py", "pwsh_plain.py", "guard_log.py"):
             shutil.copy(HOOKS / name, self.hooks / name)
         self.log = self.tmp / ".autopilot" / "guard-log.jsonl"
+        self.enterContext(unittest.mock.patch.dict(os.environ, {"XT_GATE_RUN": ""}))  # cổng đặt nó cho mọi test
 
     def fire(self, mode: str, tool: str, given: dict, policy: str = "") -> dict:
         env = {**os.environ, "CLAUDE_PROJECT_DIR": str(self.tmp), "XT_GUARD_POLICY": policy}
@@ -608,6 +609,14 @@ class GuardRowTest(unittest.TestCase):
         self.assertEqual(rows[0]["decision"], "deny")
         self.assertEqual(list(rows[0]), [*self.OLD_KEYS, "families", "digest"])
         self.assertNotIn(LEAK, self.log.read_text(encoding="utf-8"))
+
+    def test_gate_run_marks_its_rows(self) -> None:
+        self.log.parent.mkdir()
+        for value in ("", "1"):
+            with unittest.mock.patch.dict(os.environ, {"XT_GATE_RUN": value}):
+                self.fire("bash", "Bash", {"command": "ls"})
+        self.assertEqual([r.get("gate") for r in self.rows()], [None, True])
+        self.assertIn("\nexport XT_GATE_RUN=1\n", (ROOT / "scripts" / "dev-task.sh").read_text(encoding="utf-8"))
 
     def test_strict_rows_carry_the_reason_code(self) -> None:
         self.log.parent.mkdir()
@@ -748,6 +757,30 @@ class GuardStatsTest(unittest.TestCase):
         self.assertEqual(got["by_family"][xt_denials.NO_FAMILY], {"deny": 1, "total": 2, "rate": 0.5})
         since = datetime.fromtimestamp(101, UTC)
         self.assertEqual(xt_denials.guard_stats(self.tmp, since)["decisions"], 1)
+
+    def test_auto_mode_denials_are_summed_over_the_whole_ledger(self) -> None:
+        empty = xt_denials.auto_stats(self.tmp)
+        self.assertEqual((empty["total"], empty["first_at"], empty["sessions"]), (0, None, {}))
+        base = {"schema": xt_denials.SCHEMA, "at": "2026-12-02", "session": "A", "agent": "main", "label": "X"}
+        rows = [
+            base,
+            {**base, "at": "2026-12-01", "agent": "ab", "label": "", "kind": "unavailable"},
+            {**base, "dup": True},
+        ]
+        path = self.tmp / ".autopilot" / xt_denials.FILE
+        path.write_text("\n".join(map(json.dumps, rows)) + "\n", encoding="utf-8")
+        want = {"total": 2, "first_at": "2026-12-01", "last_at": "2026-12-02", "main": 1}
+        want |= {"labels": {"X": 1, "unavailable": 1}, "sessions": {"A": 2}}
+        self.assertEqual(xt_denials.guard_stats(self.tmp, None)["auto"], want)
+
+    def test_rows_written_by_the_gate_do_not_skew_the_rates(self) -> None:
+        """T-5776: bộ test gọi guard ở gốc repo từng làm tỷ lệ chặn của nhật ký thật lên 53 %."""
+        stray = self.row("deny", digest="a", gate=True)
+        self.write(self.row("", "NONE"), stray, stray)
+        got = xt_denials.guard_stats(self.tmp, None)
+        self.assertEqual((got["decisions"], got["deny"], got["retried"], got["gate_rows"]), (1, 0, 0, 2))
+        self.assertEqual(got["by_session"], {"S1": {"deny": 0, "total": 1, "rate": 0.0}})
+        self.assertEqual(xt_denials.guard_lines(got)[1:], ["  không tính 2 dòng do bộ test của cổng ghi"])
 
     def test_retry_counts_only_the_same_call_after_a_block(self) -> None:
         deny, ok = self.row("deny", digest="a"), self.row("", "NONE", digest="a")

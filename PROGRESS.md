@@ -5,12 +5,12 @@
 ## Đang làm
 
 - **Rút gọn** (chủ duyệt 2026-12-26): hook mở phiên (ADR-0201) và tệp này xong; đã tách `autonomy-bench` khỏi `scripts/xt.py` (D-994: `perf trial` phải ở lại); ba sổ lớn từ 2.827 còn khoảng 1.020 KB, phần cũ ở tệp lưu trữ cạnh đó. Không tách `guard.py` (ADR-0189).
-- **G7 cho bản sau 3.51.0**: đã rà tới `eeefbd8d` ([báo cáo](docs/ops/AUDIT-REPORT-2026-12-26-delta.md)); còn rà từ đó tới `main`, dời mốc quét, gỡ cờ chặn cũ của vòng lặp.
+- **G7 cho bản sau 3.51.0**: đã rà `eeefbd8d..dae82b43`, phát hiện đã sửa ở #1502 (D-995, AUD-HAR-1105…1111). Còn: viết báo cáo theo mẫu [báo cáo trước](docs/ops/AUDIT-REPORT-2026-12-26-delta.md), rà phần sau `dae82b43`, dời mốc quét (`xt_toil.py audit-restamp`), gỡ cờ chặn cũ (`loop unblock`), chạy `release-check`.
 - [T-5401…5428](docs/ops/DETERMINISTIC-ACCEPTANCE.md): 13/14 bất biến một phần, hạn 2027-01-21.
 - Chưa chứng minh hiệu quả: Design-First ([số đo](docs/ops/DESIGN-FIRST-BENCH.md), đường lùi D-880); [chi phí agent](docs/ops/COST-BASELINE.md), chưa biến nào được nâng mặc định (D-804); [D-980](docs/autopilot/PLAN-lean-quality-2026-12-26.md) chưa đo token.
 
 ## Tiếp theo
-1. Task mở và hạn: [OPEN-TASKS](docs/autopilot/OPEN-TASKS.md). Gần nhất: T-5269, T-5270, T-5776 (2027-01-10), T-3709 (01-20).
+1. Task mở và hạn: [OPEN-TASKS](docs/autopilot/OPEN-TASKS.md). Gần nhất: T-5270, T-5776 (2027-01-10), T-3709 (01-20).
 2. **Nợ audit theo hạn** (nguồn đúng: cột hạn ở `docs/ops/AUDIT-STATUS.md`, không chép ID ra đây): 9 hàng 🟢 hạn 2026-12-31 (HAR-771…928), rồi nhóm hạn 2027-01-21 cùng đợt xét lại guard và sandbox (D-331, D-332).
 3. Nhánh chỉ còn trên GitHub, chưa merge: `feat/guard-merge-cross-repo`, `fix/guard-350-links`, `fix/guard-350-orange` (D-967); xem nội dung rồi mới quyết. Danh sách đủ: `xt.py leftovers`.
 4. Hoãn có chủ ý (D-859, D-860): `tests.test_hook_failure_modes` chạy trước `tests.test_hooks` trong một tiến trình thì 5 ca `PreBashGuardTest` đỏ (có từ trước, nghi do nạp `guard` trước khi đặt `XT_GUARD_POLICY`); self-test cách ly XT-H-165, LOOP-HARNESS-031, AUD-SEC-1026. CE-07 đóng (D-889).
@@ -25,7 +25,7 @@
 - **Vận hành đã học**: trước khi mở PR chạy ba phép blueprint hay làm CI đỏ — `git grep` `BASE-DATA-006` (`fromtimestamp(int(x))` khớp regex, gán biến trước), `BASE-GATE-003` (không `type: ignore`/`noqa` kể cả ở test), `BASE-CFG-003` (biến `XT_*` mới phải có trong README); mô-đun `framework/` không liên kết tới `docs/ops/`. Gộp main bằng `xt_toil.py merge-main` (tự gỡ CHANGELOG hai phía dòng đơn, từ chối DECISIONS) và đóng dấu nhóm bằng `xt_toil.py audit-restamp`. GO-NO-GO sửa bằng Write nguyên tệp (guard chặn Edit), ký bằng một lệnh `release-sign` đơn. Phụ thuộc gián tiếp dính CVE làm `pack-npm-audit` đỏ: ghim bản vá đủ tuổi bằng `overrides`; không `pnpm install` trong cây template. Sổ quyết định chỉ sửa bằng Edit/`loop decide`; lệnh Bash chia nhỏ, `git commit` ở lệnh riêng; chờ việc nền bằng vòng có giới hạn, không `sleep` dài hay `pgrep -f`.
 
 ## Bàn giao phiên
-- 2026-12-26 · `main` tại `5dfd039e` (#1496, T-5913), sau đó #1497 (D-993), #1498 (ADR-0200, phiên mới tự quét việc còn dở), #1499 (ADR-0201), #1500 (D-994, tách `autonomy-bench`), #1501 (dời phần cũ của ba sổ). Đã dọn 9 worktree, 10 stash, 30 nhánh cục bộ. Bản mới nhất: 3.51.0.
+- 2026-12-26 · `main` tại `5dfd039e` (#1496, T-5913), sau đó #1497 (D-993), #1498 (ADR-0200, phiên mới tự quét việc còn dở), #1499 (ADR-0201), #1500 (D-994, tách `autonomy-bench`), #1501 (dời phần cũ của ba sổ), #1502 (`c7877651`, dọn worktree không còn xoá tệp chưa theo dõi, nợ rà G7), rồi PR của nhánh `fix/guard-log-gate-rows` ([số đo guard và Auto](research/2026-12-26-denials-report.md)). Đã dọn 9 worktree, 10 stash, 30 nhánh cục bộ. Bản mới nhất: 3.51.0.
 - **Sandbox**: không commit khi còn lệnh nền chạy trong sandbox, tệp giữ chỗ `.vscode` làm cổng đỏ giả. Chạy cổng với `env -u GIT_SSH_COMMAND`. Bash không ghi được `.claude/skills`, `.claude/hooks`: dùng Edit.
 - **Cắt bản**: GO-NO-GO nháp (tệp ngoài tài liệu vào trước mốc) → dời mốc quét, điền `subject` → `loop verify --all` trên `main` mới (squash-merge làm vân tay cũ hết hiệu lực) → `release-sign` đứng một mình (còn `loop defer` chờ người thì agent không ký) → ghi PROGRESS. Gate task cắt bản dùng `release-verify --tag` (D-899). `release-check` chạy ở worktree chính, cần `fetch --unshallow --tags`. Sửa `guard.py` thì `xt_guard_pin.py drop`; trước khi cắt bản chạy `write` với đủ ba bản Python (ADR-0190).
 - `/tmp` là tmpfs 7,9 GB: đầy thì `xt.py tmp-clean`. Sao lưu `.autopilot/` trước khi gỡ worktree.
