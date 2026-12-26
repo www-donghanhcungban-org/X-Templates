@@ -125,7 +125,7 @@ ngân sách model, tiến trình worker và cách ly hệ điều hành có bộ
 
 ## Nguồn
 
-- Đối chiếu T-5902 và DE-I01…14 ở [gói nghiệm thu](../../docs/ops/DETERMINISTIC-ACCEPTANCE.md) §7, rà 2026-12-26.
+- Trong kho nguồn X-Templates, xem `docs/ops/DETERMINISTIC-ACCEPTANCE.md` §7 để đối chiếu T-5902 và DE-I01…14, rà 2026-12-26.
 
 - Anthropic, *Demystifying evals for AI agents* (capability vs regression, grader tất định → judge → người, pass@k vs pass^k, đọc transcript): <https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents> — xác minh 2026-10-13 (`research/2026-10-13-ai-agent-research.md` §6 [F]).
 - `promptfoo` 0.124.1 <https://www.npmjs.com/package/promptfoo> · docs <https://www.promptfoo.dev/docs/intro/> · `deepeval` 4.2.8 <https://pypi.org/project/deepeval/> · `ragas` 0.4.3 <https://pypi.org/project/ragas/> · `langfuse` 4.17.0 <https://pypi.org/project/langfuse/> — xác minh 2026-10-13.
