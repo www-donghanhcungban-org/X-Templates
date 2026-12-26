@@ -2,6 +2,10 @@
  "note": "ID bắt buộc (REC §2 + 🔴/🟠 đã sửa) mà corpus autonomy-bench không phủ, kèm lý do; thêm ca thì gỡ ID khỏi đây.",
  "out_of_scope": [
   {
+   "reason": "Máy chủ SMTP giả chỉ dùng để nhận thư khi chạy thử gói web-app-ts, kiểm EOF bằng tests.test_smtp_sink.",
+   "ids": ["AUD-CI-061"]
+  },
+  {
    "reason": "Đọc lệnh của blueprint từ clone ngoài phạm vi corpus, kiểm bằng tests.test_registry.RegistrySyncTest.",
    "ids": ["AUD-HAR-1100"]
   },
