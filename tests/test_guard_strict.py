@@ -25,6 +25,9 @@ os.environ.setdefault("XT_GUARD_PHASE", "harden")
 sys.path.insert(0, str(ROOT / ".claude" / "hooks"))
 import guard
 
+sys.path.insert(0, str(ROOT / "scripts"))
+import xt
+
 BT = "`"
 
 
@@ -3699,11 +3702,8 @@ class LedgerMatchesGuardTest(unittest.TestCase):
     }
 
     def test_open_while_literal_form_passes(self):
-        rows = {}
-        for line in (ROOT / "docs" / "ops" / "AUDIT-STATUS.md").read_text(encoding="utf-8").splitlines():
-            cells = [c.strip() for c in line.split("|")]
-            if len(cells) > 4 and cells[1] in self.LITERAL:
-                rows[cells[1]] = cells[3]
+        ledger = xt.audit_findings(ROOT / "docs" / "ops" / "AUDIT-STATUS.md")  # kèm sổ lưu trữ
+        rows = {r["ID"]: r["Trạng thái"] for r in ledger if r["ID"] in self.LITERAL}
         for fid, cmds in self.LITERAL.items():
             with self.subTest(fid=fid):
                 self.assertIn(fid, rows)

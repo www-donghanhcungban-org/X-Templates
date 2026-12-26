@@ -38,10 +38,9 @@ CONTROL = ("git tag v1", "git tag [!x]?.?.?")  # tag major di động được q
 
 
 def status_of(finding: str) -> str:
-    prefix = f"| {finding} |"
-    for line in LEDGER.read_text(encoding="utf-8").splitlines():
-        if line.startswith(prefix):
-            return line.split("|")[3].strip()
+    for row in xt.audit_findings(LEDGER):  # kèm sổ lưu trữ
+        if row["ID"] == finding:
+            return row["Trạng thái"]
     raise AssertionError(f"{finding} không có trong sổ")
 
 

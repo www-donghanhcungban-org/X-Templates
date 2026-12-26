@@ -247,7 +247,7 @@ def line_metrics(ctx: Context, repo: Path) -> list[dict[str, Any]]:
 def audit_metrics(ctx: Context, repo: Path) -> list[dict[str, Any]]:
     """Dòng `## Phát hiện` của sổ audit chính theo (mức, trạng thái); mẫu số = tổng dòng của bảng."""
     text = read_text(str(repo / AUDIT_FILE))
-    rows = xt.audit_tables(text).get("Phát hiện", []) if text else []
+    rows = xt.audit_findings(repo / AUDIT_FILE) if text else []  # kèm sổ lưu trữ
     run = read_run(AUDIT_FILE, bool(text))
     if not rows:
         return [metric(ctx, "audit.findings", None, 0, "mục", run, False)]

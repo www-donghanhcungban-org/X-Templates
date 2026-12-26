@@ -2418,7 +2418,7 @@ class LedgerArchiveTest(unittest.TestCase):
 
 
 class ChangelogArchiveTest(unittest.TestCase):
-    """T-3651: bản < 3.20.0 ở `CHANGELOG-ARCHIVE.md` cạnh CHANGELOG — `changelog-check` kiểm tiếp phần lưu trữ như đuôi
+    """T-3651: bản cũ ở `CHANGELOG-ARCHIVE.md` cạnh CHANGELOG — `changelog-check` kiểm tiếp phần lưu trữ như đuôi
     của CHANGELOG (giảm dần, ngày, nhóm), không nhận `[Unreleased]` trong lưu trữ; bản mới nhất vẫn so VERSION."""
 
     MAIN = "# Changelog\n\n## [Unreleased]\n\n## [3.20.0] - 2026-10-24\n\n### Added\n- a\n"
@@ -2462,8 +2462,8 @@ class ChangelogArchiveTest(unittest.TestCase):
         version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
         archive = (ROOT / "CHANGELOG-ARCHIVE.md").read_text(encoding="utf-8")
         self.assertEqual(xt.changelog_check((ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), version, archive), [])
-        self.assertNotIn("## [3.20.0]", archive)
-        self.assertIn("## [3.19.2]", archive)
+        self.assertNotIn("## [3.41.0]", archive)
+        self.assertIn("## [3.40.0]", archive)
 
 
 class DecisionLogsTest(unittest.TestCase):
