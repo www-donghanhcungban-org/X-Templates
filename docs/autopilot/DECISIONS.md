@@ -3654,3 +3654,10 @@
 - Chọn: Đọc đúng SHA của nhánh origin đã fetch, dùng lại khoá và ghi nguyên tử của registry pull
 - Lý do (tiêu chí chất lượng cuối): Hai clone đích có HEAD tách rời, dhcb có VERSION 3.50.0 tại HEAD nhưng 3.40.0 trên origin/main. Giữ ngưỡng strict hiện tại, tách chính sách ngưỡng ngày khỏi lát thu thập.
 - Đường lùi: Lùi riêng lệnh sync và dữ liệu lấy từ clone, giữ registry pull.
+
+### D-986 · 2026-12-26T06:36:09+00:00 · Duyệt PLAN-harden 26/12 cho blueprint của khung?
+
+- Phương án: (1) Ghép lại ở quy mô S, kiểm từng bằng chứng MUST · (2) Đợi lần cắt bản kế
+- Chọn: Ghép lại ở quy mô S, kiểm từng bằng chứng MUST
+- Lý do (tiêu chí chất lượng cuối): Doctor báo LOOP-CI-016 còn chỉ dẫn cũ về dọn nhánh sau merge. Có thể đồng bộ riêng mà giữ nguyên các miễn trừ.
+- Đường lùi: Hoàn tác PR đồng bộ nếu thay đổi trạng thái nghiệm thu.
