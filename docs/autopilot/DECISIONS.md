@@ -3661,3 +3661,10 @@
 - Chọn: Ghi số đo đối chứng, giữ mở lần áp dụng đầu
 - Lý do (tiêu chí chất lượng cuối): Chủ chọn X-Enterprise để thử. Kho đã có bằng chứng ở 68 mục MUST. Ghép mới tạo 70 mục trống, chưa đo được công thu thập bằng chứng lần đầu.
 - Đường lùi: Đánh giá lại sau lần áp dụng đầu có số đo công và bằng chứng.
+
+### D-986 · 2026-12-26T06:36:09+00:00 · Duyệt PLAN-harden 26/12 cho blueprint của khung?
+
+- Phương án: (1) Ghép lại ở quy mô S, kiểm từng bằng chứng MUST · (2) Đợi lần cắt bản kế
+- Chọn: Ghép lại ở quy mô S, kiểm từng bằng chứng MUST
+- Lý do (tiêu chí chất lượng cuối): Doctor báo LOOP-CI-016 còn chỉ dẫn cũ về dọn nhánh sau merge. Có thể đồng bộ riêng mà giữ nguyên các miễn trừ.
+- Đường lùi: Hoàn tác PR đồng bộ nếu thay đổi trạng thái nghiệm thu.
