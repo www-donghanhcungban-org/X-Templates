@@ -46,7 +46,7 @@ Mỗi mục yếu đo ngày 2026-12-25 có việc cụ thể và phép đo. Ch�
 ### Đợt 4: dự án thật
 
 - [ ] `T-5873` Gộp ba chiều tự động khi nâng; đo trước, gộp sạch dưới một nửa thì dừng (cỡ M; files: scripts/xt_upgrade_txn.py) — Gate: `python3 -m unittest tests.test_upgrade_rehearsal`
-- [ ] `T-5874` `registry sync` đọc bản và blueprint thật, đo độ trễ theo ngày (cỡ M; files: scripts/xt_registry_usage.py, docs/ops/registry.json) — Gate: `python3 -m unittest tests.test_registry`
+- [x] `T-5874` `registry sync` đọc bản và blueprint thật, đo độ trễ theo ngày (cỡ M; files: scripts/xt_registry_usage.py, docs/ops/registry.json) — Gate: `python3 -m unittest tests.test_registry`
 - [ ] `T-5875` Ghép blueprint cho một dự án mẫu rồi đo, đạt mới làm tiếp bảy dự án (D-964) (cỡ L; files: docs/ops/registry.json) — Gate: `python3 -m unittest tests.test_registry`
 
 ### Đợt 5: chất lượng agent và thiết kế
