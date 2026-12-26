@@ -34,18 +34,25 @@ class Session(socketserver.StreamRequestHandler):
             verb = line.split()[0].upper() if line.strip() else b""
             self.reply(REPLIES.get(verb, b"250 ok"))
             if verb == b"DATA":
-                self.receive()
+                if not self.receive():
+                    return
                 self.reply(b"250 ok")
             if verb == b"QUIT":
                 return
 
-    def receive(self) -> None:
-        lines = iter(self.rfile.readline, b".\r\n")
-        raw = b"".join(line.removeprefix(b".") for line in lines)
+    def receive(self) -> bool:
+        raw = bytearray()
+        for line in self.rfile:
+            if line == b".\r\n":
+                break
+            raw.extend(line.removeprefix(b"."))
+        else:
+            return False
         # Đổi tên sau khi ghi xong: người đọc không bao giờ thấy thư dở dang.
         partial = self.folder / f"{uuid4().hex}.part"
-        partial.write_text(as_text(raw), encoding="utf-8")
+        partial.write_text(as_text(bytes(raw)), encoding="utf-8")
         partial.rename(partial.with_suffix(".txt"))
+        return True
 
 
 def main(argv: list[str]) -> int:
