@@ -813,11 +813,12 @@ class BreakTest(unittest.TestCase):
         prepare(tmp / "goc")
 
         def after(item: str) -> tuple[int, str]:
-            tree = tmp / item
-            mutate(tmp / "goc", tree, [BREAKS[item].change])
-            for step in BREAKS[item].git:
-                fixture_git(tree, *step)
-            return run_check(tree, checks[item])
+            with tempfile.TemporaryDirectory(dir=tmp) as work:
+                tree = Path(work) / item
+                mutate(tmp / "goc", tree, [BREAKS[item].change])
+                for step in BREAKS[item].git:
+                    fixture_git(tree, *step)
+                return run_check(tree, checks[item])
 
         with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
             intact = dict(zip(BREAKS, pool.map(lambda item: run_check(tmp / "goc", checks[item]), BREAKS), strict=True))
@@ -839,11 +840,12 @@ class PartTest(unittest.TestCase):
             return f"python3 -m unittest -q {part.test}" if part.test else checks[part.item]
 
         def after(row: tuple[int, Part]) -> tuple[int, str]:
-            tree = tmp / str(row[0])
-            mutate(tmp / "goc", tree, [row[1].change])
-            for step in row[1].git:
-                fixture_git(tree, *step)
-            return run_check(tree, command(row[1]))
+            with tempfile.TemporaryDirectory(dir=tmp) as work:
+                tree = Path(work) / str(row[0])
+                mutate(tmp / "goc", tree, [row[1].change])
+                for step in row[1].git:
+                    fixture_git(tree, *step)
+                return run_check(tree, command(row[1]))
 
         with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
             once = sorted({command(p) for p in PARTS.values()})
