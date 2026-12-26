@@ -10,6 +10,10 @@
 
 | ID | PLAN | Nhóm | Hạn | Người chặn | Lý do |
 |---|---|---|---|---|---|
+| T-5909 | [PLAN-harden-evidence-2026-12-26.md](PLAN-harden-evidence-2026-12-26.md) | làm | 2027-01-02 | không | Registry chỉ đếm lệnh hợp lệ |
+| T-5910 | [PLAN-harden-evidence-2026-12-26.md](PLAN-harden-evidence-2026-12-26.md) | làm | 2027-01-02 | không | Dừng SMTP khi mất kết nối |
+| T-5911 | [PLAN-harden-evidence-2026-12-26.md](PLAN-harden-evidence-2026-12-26.md) | làm | 2027-01-02 | không | Không ghi đè bản sao lưu |
+| T-5912 | [PLAN-harden-evidence-2026-12-26.md](PLAN-harden-evidence-2026-12-26.md) | làm | 2027-01-02 | không | Đóng pool một lần |
 | T-1690 | [PLAN-3.11-audit-delta.md](../archive/autopilot/PLAN-3.11-audit-delta.md) | bỏ | - | không | đợt audit 3.11 đã bị các đợt sau thay; sổ quét tới a1d756dc |
 | T-1691 | [PLAN-3.11-audit-delta.md](../archive/autopilot/PLAN-3.11-audit-delta.md) | bỏ | - | không | 3.49.0 đã ký GO và phát hành (#1406) |
 | T-1745 | [PLAN-3.12-lean.md](../archive/autopilot/PLAN-3.12-lean.md) | bỏ | - | không | bản 3.11.1 đã cũ; đích trong `docs/ops/registry.json` ở 3.29.0 tới 3.48.0 |

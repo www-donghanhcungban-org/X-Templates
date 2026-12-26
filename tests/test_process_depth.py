@@ -44,7 +44,12 @@ def check_expiry(kind, expiry, today, receipt):
         raise ValueError("hạn")
 
 
-def validate(records, expected, today):
+# Ghim ngoài báo cáo sau khi đối chiếu ca âm và phục hồi (L4), thêm kết quả
+# lặp lại trên mẫu đại diện và theo dõi suy giảm (L5). Chưa có phiếu thật.
+REVIEWED = {}
+
+
+def validate(records, expected, today, *, reviewed=REVIEWED):
     seen = set()
     for key, stage, n, old, digest, level, kind, sha, expiry, receipt in records:
         if key in seen or expected.get(key) != (stage, n, old, digest):
@@ -60,19 +65,34 @@ def validate(records, expected, today):
         if kind == "máy":
             result = json.loads(receipt)
             if (
-                result.get("sha") != BASE
+                not isinstance(result, dict)
+                or result.get("sha") != BASE
                 or result.get("source") != key
                 or result.get("kind") != "machine"
                 or type(result.get("exit")) is not int
                 or result.get("exit") != 0
-                or not result.get("command", "").strip()
+                or not isinstance(result.get("command"), str)
+                or not result["command"].strip()
             ):
                 raise ValueError("chưa chạy")
+            if (
+                level in {"L4", "L5"}
+                and reviewed.get((BASE, key, level)) != hashlib.sha256(receipt.encode()).hexdigest()
+            ):
+                raise ValueError("phiếu chưa đối chiếu cho mức này")
     if seen != set(expected):
         raise ValueError("thiếu hàng")
 
 
 class DepthTest(unittest.TestCase):
+    def test_self_report_is_not_a_machine_receipt(self):
+        for level in ("L4", "L5"):
+            for command in ("false", "test -s x"):
+                receipt = json.dumps(dict(sha=BASE, source="x", kind="machine", exit=0, command=command))
+                row = ["x", "G1", "1", "0", "abc", level, "máy", BASE[:12], "-", receipt]
+                with self.subTest(level=level, command=command), self.assertRaises(ValueError):
+                    validate([row], {"x": tuple(row[1:5])}, dt.date.today())
+
     def test_report(self):
         records = [
             [v.strip() for v in l.split("|")[1:-1]]
@@ -96,9 +116,11 @@ class DepthTest(unittest.TestCase):
             [[*row[:6], "miễn", BASE[:12], "2026-12-25", "phiếu"]],
             [[*machine[:6], "tay", *machine[7:]]],
         ]
-        validate([machine], expected, day)
+        pins = {(BASE, "x", "L4"): hashlib.sha256(valid.encode()).hexdigest()}
+        validate([machine], expected, day, reviewed=pins)
+        check.append([[*machine[:5], "L5", *machine[6:]]])
         for bad in [valid.replace("machine", "manual"), valid.replace(BASE, "old"), valid.replace(": 0", ": 1")]:
             check.append([[*machine[:-1], bad]])
         for case in check:
             with self.assertRaises(ValueError):
-                validate(case, expected, day)
+                validate(case, expected, day, reviewed=pins)

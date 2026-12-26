@@ -3675,3 +3675,10 @@
 - Chọn: Ghim kho, lịch sử thật và SHA lúc xóa, giữ nhánh khi thiếu bằng chứng
 - Lý do (tiêu chí chất lượng cuối): Ba ca tái hiện cho thấy tên nhánh và kết quả gh có thể không còn đúng. Kiểm trước vẫn có khoảng trống tới lúc xóa. Giữ cấu hình nhánh để không xóa cấu hình của nhánh vừa tạo lại.
 - Đường lùi: Dừng dọn tự động theo ADR-0196 nếu có ca mất nhánh, giữ nhật ký phục hồi.
+
+### D-988 · 2026-12-26T07:11:47+00:00 · Duyệt PLAN-harden-evidence sau rà G7?
+
+- Phương án: (1) Ghim riêng đáp án và phiếu đã xác minh theo nguồn, mức, SHA, kiểm cả ca âm · (2) Tin dữ liệu tự khai nếu đủ trường
+- Chọn: Ghim riêng đáp án và phiếu đã xác minh theo nguồn, mức, SHA, kiểm cả ca âm
+- Lý do (tiêu chí chất lượng cuối): Bảy ca tái hiện cho thấy tự khai không đủ bằng chứng. Chưa có phiếu được thẩm định cho L4/L5. Không đổi ngày hay kết quả thử nghiệm.
+- Đường lùi: Lùi riêng từng thay đổi và giữ phát hiện tương ứng mở nếu mất ca đối chứng.

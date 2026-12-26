@@ -76,11 +76,15 @@ class SelectionTest(unittest.TestCase):
         self.assertNotIn("`FE-RENDER-010`", cli)
         baseline, _ = xt.compose_split(FW, "web-app", [], "M", False)
         baseline_ids = {m["id"] for l in baseline.splitlines() if (m := xt.ITEM_RE.match(l))}
-        for features in [["auth"], ["jwt"], ["oauth"], ["reset"], ["payment"], ["pii"], ["payment", "pii"]]:
+        # essential của authn-authz.md ở M, độc lập với danh sách do compose báo.
+        expected = {"auth": "BE-AUTH-003", "jwt": "BE-AUTH-006", "oauth": "BE-AUTH-008", "reset": "BE-AUTH-015"}
+        for features in [[f] for f in (*expected, "payment", "pii")] + [["payment", "pii"], list(expected)]:
             promoted = []
             result, _ = xt.compose_split(FW, "web-app", [], "M", False, features=features, promoted=promoted)
             actual = {m["id"] for l in result.splitlines() if (m := xt.ITEM_RE.match(l))}
-            self.assertEqual(actual - baseline_ids, set(promoted))
+            added = {expected[f] for f in features if f in expected}
+            self.assertEqual(actual, baseline_ids | added)
+            self.assertCountEqual(promoted, added)
 
     def test_keep_note_when_refreshing(self):
         with tempfile.TemporaryDirectory() as tmp:
