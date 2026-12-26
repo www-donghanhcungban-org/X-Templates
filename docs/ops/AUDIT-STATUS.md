@@ -1842,7 +1842,7 @@
 | AUD-HAR-1099 | 🔴 | đã sửa | Lịch sử Git thay thế có thể biến hai commit cùng cha thành quan hệ tổ tiên | đo được: cùng tip và head cho hai kết luận khi có ref thay thế | `python3 -m unittest tests.test_postmerge` | Rà G7 648a5508 · T-5906 · #1490 |
 | AUD-HAR-1100 | 🟠 | đã sửa | Registry tính cả mục Kiểm thiếu lệnh vào must_checked | đo được: ghi chú thiếu dấu bao lệnh vẫn tính 1 | `python3 -m unittest tests.test_registry` | Rà G7 648a5508 · #1492 |
 | AUD-CODE-112 | 🟠 | đã sửa | Hai lượt backup web-app-ts cùng đích có thể ghi đè nhau | đo được: lượt B hoàn tất sau khi A kiểm đích nhưng trước khi A tạo tệp tạm, cả hai báo đạt | `python3 -m unittest tests.test_pack_web_app` | Rà G7 648a5508 |
-| AUD-CODE-113 | 🟠 | mở | web-api-ts đóng pool hai lần khi nhận thêm SIGTERM | đo được: gửi tín hiệu thứ hai khi destroy đầu đang chờ | `python3 -m unittest tests.test_packs` | Rà G7 648a5508 |
+| AUD-CODE-113 | 🟠 | đã sửa | web-api-ts đóng pool hai lần khi nhận thêm SIGTERM | đo được: gửi tín hiệu thứ hai khi destroy đầu đang chờ | `python3 -m unittest tests.test_packs` | Rà G7 648a5508 |
 | AUD-CI-061 | 🟠 | đã sửa | SMTP giả đọc vô hạn khi mất kết nối giữa DATA | đo được: readline trả bytes rỗng lặp lại trước dấu chấm | `tests/smtp_sink.py` | Rà G7 648a5508 |
 | AUD-TEST-1074 | 🟠 | đã sửa | Ca chọn tính năng lấy đáp án từ chính lần ghép | đo được: bỏ features vẫn xanh | `python3 -m unittest tests.test_process_selection` | Rà G7 648a5508 · #1491 |
 | AUD-TEST-1075 | 🟠 | đã sửa | Tự khai mã thoát có thể nâng mức L5 | đo được: phiếu ghi lệnh false, exit 0 được nhận | `python3 -m unittest tests.test_process_depth` | Rà G7 648a5508 · #1491 |

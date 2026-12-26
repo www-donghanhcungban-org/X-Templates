@@ -2,6 +2,10 @@
  "note": "ID bắt buộc (REC §2 + 🔴/🟠 đã sửa) mà corpus autonomy-bench không phủ, kèm lý do; thêm ca thì gỡ ID khỏi đây.",
  "out_of_scope": [
   {
+   "reason": "Vòng đời pool của web-api-ts nằm ngoài corpus guard và merge, kiểm bằng test/sigterm.test.ts và test/shutdown.test.ts.",
+   "ids": ["AUD-CODE-113"]
+  },
+  {
    "reason": "Tạo tệp sao lưu trong gói web-app-ts, kiểm cạnh tranh tên tệp ở test/backup.test.ts bằng pg_dump giả.",
    "ids": ["AUD-CODE-112"]
   },
