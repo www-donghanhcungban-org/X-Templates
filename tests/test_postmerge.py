@@ -307,6 +307,17 @@ class PostMergeTest(unittest.TestCase):
         self.git(self.repo, "worktree", "add", "-q", str(path), name)
         return path
 
+    def test_ambiguous_index_names_keep_worktree(self) -> None:
+        for index, name in enumerate(("a\rb", os.fsdecode(b"a\xffb"))):
+            with self.subTest(index=index):
+                path = self.tree(f"feat/marked-{index}")
+                (path / name).write_text("old")
+                self.git(path, "add", "--", name)
+                self.git(path, "commit", "-qm", "tracked")
+                self.git(path, "update-index", "--assume-unchanged", name)
+                (path / name).write_text("new")
+                self.assertTrue(pm._blocker(path))
+
     def test_hidden_changes_keep_the_worktree(self) -> None:
         """AUD-HAR-1105: cấu hình hay cờ index làm `git status` im lặng từng khiến worktree còn việc bị gỡ như worktree sạch."""
         self.git(self.repo, "config", "status.showUntrackedFiles", "no")

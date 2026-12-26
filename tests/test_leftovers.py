@@ -43,7 +43,7 @@ class LeftoversTest(unittest.TestCase):
         self.merged: Optional[list[Any]] = []
         self.sessions: Optional[list[Any]] = []
         self.target: Optional[xt_merge_intent.RepoTarget] = TARGET
-        for obj, name, new in ((lo, "_run", self.fake_run), (pm, "_origin", lambda _: self.target)):
+        for obj, name, new in ((lo, "_run", self.fake_run), (pm, "_origin", lambda _, git: self.target)):
             patch = unittest.mock.patch.object(obj, name, new)
             patch.start()
             self.addCleanup(patch.stop)
@@ -236,6 +236,11 @@ class LeftoversTest(unittest.TestCase):
         self.assertIn("không đọc được danh sách nhánh", text)
         self.assertEqual(lo.Clock.due, float("inf"))
 
+    def test_unicode_line_separator_inside_branch(self) -> None:
+        name = "first\u2028second"
+        self.git(self.repo, "branch", name)
+        self.assertIn(name, [ref.name for ref in lo._refs(self.repo) or []])
+
     def test_invisible_selectors_do_not_reach_the_context(self) -> None:
         self.assertEqual(lo._short("a\ufe0fb\U000e0101c", 9), "a b c")
 
@@ -287,6 +292,13 @@ class LeftoversTest(unittest.TestCase):
 @unittest.skipIf(shutil.which("bash") is None, "cần bash")
 class SessionStartBlockTest(unittest.TestCase):
     """Hook ghép khối vào ngữ cảnh: chỉ nhận khối đúng tiêu đề, không lấn 5 000 ký tự ưu tiên của PROGRESS."""
+
+    def test_expired_scan_starts_no_subprocess(self) -> None:
+        with unittest.mock.patch.object(lo.Clock, "due", 0.0), unittest.mock.patch.object(subprocess, "run") as run:
+            run.return_value = subprocess.CompletedProcess([], 127, "", "")
+            found = lo.scan(ROOT)
+            self.assertEqual(run.call_count, 0)
+        self.assertIn("không đọc được danh sách worktree", found.notes)
 
     def context(self, block: str, progress: str) -> str:
         tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))

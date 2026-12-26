@@ -1,11 +1,11 @@
 # PROGRESS.md — Khung X-Templates
 
-> Giai đoạn hiện tại: G8 Vận hành & tiến hoá (khung 3.51.0, pha `harden` — D-136) · Cập nhật: 2026-12-26
+> Giai đoạn hiện tại: G8 Vận hành & tiến hoá (khung 3.51.0, pha `harden` — D-136) · Cập nhật: 2026-12-27
 
 ## Đang làm
 
 - **Rút gọn** (chủ duyệt 2026-12-26): hook mở phiên (ADR-0201) và tệp này xong; đã tách `autonomy-bench` khỏi `scripts/xt.py` (D-994: `perf trial` phải ở lại); ba sổ lớn từ 2.827 còn khoảng 1.020 KB, phần cũ ở tệp lưu trữ cạnh đó. Không tách `guard.py` (ADR-0189).
-- **G7 cho bản sau 3.51.0**: đã rà `eeefbd8d..dae82b43`, phát hiện đã sửa ở #1502 (D-995, AUD-HAR-1105…1111). Còn: viết báo cáo theo mẫu [báo cáo trước](docs/ops/AUDIT-REPORT-2026-12-26-delta.md), rà phần sau `dae82b43`, dời mốc quét (`xt_toil.py audit-restamp`), gỡ cờ chặn cũ (`loop unblock`), chạy `release-check`.
+- **G7 cho bản sau 3.51.0**. Đã gỡ cờ chặn T-5913 (#1496), [rà và dời mốc đến bc08419c](docs/ops/AUDIT-REPORT-2026-12-27-delta.md). D-996…998 sửa các ca còn sót tại `c417a905`. Rà lại phần sau mốc trên main trước khi ký.
 - [T-5401…5428](docs/ops/DETERMINISTIC-ACCEPTANCE.md): 13/14 bất biến một phần, hạn 2027-01-21.
 - Chưa chứng minh hiệu quả: Design-First ([số đo](docs/ops/DESIGN-FIRST-BENCH.md), đường lùi D-880); [chi phí agent](docs/ops/COST-BASELINE.md), chưa biến nào được nâng mặc định (D-804); [D-980](docs/autopilot/PLAN-lean-quality-2026-12-26.md) chưa đo token.
 

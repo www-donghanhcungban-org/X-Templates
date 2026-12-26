@@ -204,7 +204,8 @@ UNION ALL SELECT relname || ': quyền của app_rw, app_auth sai' FROM business
   WHERE NOT has_table_privilege('app_rw', oid, 'SELECT')
   OR has_table_privilege('app_rw', oid, 'TRUNCATE') OR has_table_privilege('app_auth', oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
 UNION ALL SELECT 'không có bảng nghiệp vụ nào' WHERE NOT EXISTS (SELECT FROM business)
-UNION ALL SELECT 'audit_log: thiếu bảng' WHERE to_regclass('public.audit_log') IS NULL
+UNION ALL SELECT 'audit_log: thiếu bảng' WHERE NOT EXISTS
+  (SELECT FROM pg_class WHERE oid = to_regclass('public.audit_log') AND relkind IN ('r', 'p'))
 UNION ALL SELECT 'audit_log: quyền cho sửa hoặc xoá nhật ký' WHERE has_table_privilege('app_rw', to_regclass('public.audit_log'), 'UPDATE, DELETE')
 UNION ALL SELECT name || ': quyền của app_rw, app_auth sai hoặc thiếu bảng' FROM auth, to_regclass(format('public.%I', name)) AS t
   WHERE t IS NULL OR (name = 'sign_in_attempts' AND NOT EXISTS (SELECT FROM pg_class WHERE oid = t AND relkind IN ('r', 'p')))

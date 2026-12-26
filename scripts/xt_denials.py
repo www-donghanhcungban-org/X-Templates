@@ -321,7 +321,7 @@ def _retried(rows: list[Doc]) -> int:
 
 
 def auto_stats(base: Path) -> Doc:
-    """Cả sổ từ chối của bộ phân loại Auto (T-5269): theo nhãn, theo phiên, phiên chính so với subagent."""
+    """Tối đa SCAN_CAP dòng cuối sổ từ chối Auto (T-5269), theo nhãn, phiên và vai trò."""
     rows = [r for r in read(base) if not r.get("dup")]
     times = sorted(_word(r.get("at")) for r in rows)
     return {

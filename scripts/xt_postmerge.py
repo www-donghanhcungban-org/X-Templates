@@ -17,7 +17,7 @@ import os
 import re
 import subprocess
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -72,8 +72,11 @@ def _git(root: Path, *args: str) -> tuple[int, str]:
     return _run(root, "git", *args)
 
 
-def _origin(root: Path) -> Optional[RepoTarget]:
-    rc, raw = _git(root, "config", "--local", "--no-includes", "-z", "--get-all", "remote.origin.url")
+GitRunner = Callable[..., tuple[int, str]]
+
+
+def _origin(root: Path, git: Optional[GitRunner] = None) -> Optional[RepoTarget]:
+    rc, raw = (git or _git)(root, "config", "--local", "--no-includes", "-z", "--get-all", "remote.origin.url")
     if rc != 0:
         return None
     try:
@@ -94,13 +97,13 @@ def _gh_list(root: Path, target: RepoTarget, *args: str) -> Optional[list[dict[s
     return data if isinstance(data, list) and all(isinstance(p, dict) for p in data) else None
 
 
-def default_branch(root: Path) -> str:
+def default_branch(root: Path, git: Optional[GitRunner] = None) -> str:
     """Nhánh mặc định theo `origin/HEAD`, không có thì `main`/`master` còn ref theo dõi; không xác định được → rỗng."""
-    rc, out = _git(root, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+    rc, out = (git or _git)(root, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
     if rc == 0 and out.startswith("origin/"):
         return out.removeprefix("origin/")
     for name in ("main", "master"):
-        if _git(root, "rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{name}")[0] == 0:
+        if (git or _git)(root, "rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{name}")[0] == 0:
             return name
     return ""
 
@@ -121,8 +124,8 @@ def _operation_in_progress(path: Path) -> bool:
     return rc != 0 or any(os.path.lexists(entry) for entry in out.splitlines())
 
 
-def _worktree_rows(root: Path) -> Optional[list[dict[str, str]]]:
-    rc, out = _git(root, "worktree", "list", "--porcelain", "-z")
+def _worktree_rows(root: Path, git: Optional[GitRunner] = None) -> Optional[list[dict[str, str]]]:
+    rc, out = (git or _git)(root, "worktree", "list", "--porcelain", "-z")
     if rc != 0 or not out:
         return None
     return [dict(x.partition(" ")[::2] for x in block.split("\0")) for block in out.rstrip("\0").split("\0\0")]
@@ -152,7 +155,8 @@ def _blocker(path: Path) -> str:
     flags = ("--porcelain", "--ignored", "--untracked-files=normal", "--ignore-submodules=none")
     rc, out = _git(path, "status", *flags)
     marked, listing = _git(path, "ls-files", "-v", "-z")
-    if rc != 0 or marked != 0:
+    # text=True chuẩn hoá CR thành LF, errors=replace có thể làm sai đường dẫn trước khi gọi lexists.
+    if rc != 0 or marked != 0 or "\ufffd" in listing or "\n" in listing:
         return "không đọc được trạng thái"
     for entry in listing.split("\0"):
         # `skip-worktree` (S) và `assume-unchanged` (chữ thường): git không báo thay đổi của tệp đó.

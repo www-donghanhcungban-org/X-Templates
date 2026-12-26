@@ -256,6 +256,20 @@ async function load(db: SqlRunner): Promise<void> {
 }
 
 describe("khôi phục", () => {
+  it("từ chối bản sao thay bảng audit_log bằng view", async () => {
+    const db = await emptyDb();
+    try {
+      await expect(
+        restore(db, async () => {
+          await load(db);
+          await db.exec("DROP TABLE audit_log; CREATE VIEW audit_log AS SELECT 1 AS id");
+        }),
+      ).rejects.toThrow(/audit_log: thiếu bảng/);
+    } finally {
+      await db.close();
+    }
+  });
+
   it.each(["DROP TABLE app_migrations", "DELETE FROM app_migrations WHERE name = '0001_base.sql'"])(
     "từ chối bản sao mất lịch sử migration (%s)",
     async (damage) => {

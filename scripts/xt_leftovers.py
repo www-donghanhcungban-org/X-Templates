@@ -91,7 +91,7 @@ def _run(root: Path, *argv: str) -> tuple[int, str]:
         )
     except (OSError, subprocess.SubprocessError):
         return 127, ""
-    return done.returncode, done.stdout.strip()
+    return done.returncode, done.stdout.rstrip("\n")
 
 
 def _git(root: Path, *args: str) -> tuple[int, str]:
@@ -159,7 +159,7 @@ def _refs(root: Path) -> Optional[list[Ref]]:
     if rc != 0:
         return None
     found: list[Ref] = []
-    for line in out.splitlines():
+    for line in filter(None, out.split("\n")):
         tip, when, ref = line.split(" ", 2)
         remote = ref.startswith("refs/remotes/origin/")
         name = ref.removeprefix("refs/remotes/origin/" if remote else "refs/heads/")
@@ -229,7 +229,7 @@ def _session_lines(rows: Rows, roots: list[Path], current: str) -> list[str]:
 
 
 def _pull_query(root: Path, state: str, *extra: str) -> Optional[Rows]:
-    target = pm._origin(root)
+    target = pm._origin(root, _git)
     if target is None:
         return None
     fields = "number,title,headRefName,headRefOid,isDraft,isCrossRepository" if state == "open" else "headRefOid"
@@ -239,7 +239,7 @@ def _pull_query(root: Path, state: str, *extra: str) -> Optional[Rows]:
 
 
 def scan(root: Path, current: str = "") -> Found:
-    found, base = Found(), pm.default_branch(root)
+    found, base = Found(), pm.default_branch(root, _git)
     with ThreadPoolExecutor(max_workers=3) as pool:
         open_job = pool.submit(_pull_query, root, "open")
         merged_job = pool.submit(_pull_query, root, "merged", "--base", base or "main")
@@ -263,7 +263,7 @@ def scan(root: Path, current: str = "") -> Found:
             found.notes.append(f"còn {len(left) - MAX_REFS} nhánh cũ hơn chưa xét")
     else:
         found.notes.append("không xác định được nhánh mặc định của origin: chưa xét nhánh")
-    rows = pm._worktree_rows(root)
+    rows = pm._worktree_rows(root, _git)
     trees = rows or []
     if rows is None:
         found.notes.append("không đọc được danh sách worktree")
