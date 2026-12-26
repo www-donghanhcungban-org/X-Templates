@@ -93,10 +93,9 @@ class SessionStartUtf8Test(unittest.TestCase):
         sys.path.insert(0, str(ROOT / "scripts"))
         import xt
 
-        hook = (HOOKS / "session-start.sh").read_text(encoding="utf-8")
-        self.assertEqual(re.findall(r"PROGRESS_LIMIT_CHARS=(\d+)", hook), [str(xt.PROGRESS_MAX_CHARS)])
-        self.assertEqual(re.findall(r"PROGRESS_PRIORITY_CHARS=(\d+)", hook), [str(xt.PROGRESS_PRIORITY_MAX_CHARS)])
-        self.assertNotIn("PROGRESS_LIMIT=", hook)  # bước cắt byte cũ đã bỏ
+        hook = (HOOKS / "session_context.py").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r"PROGRESS_LIMIT_CHARS = (\d+)", hook), [str(xt.PROGRESS_MAX_CHARS)])
+        self.assertEqual(re.findall(r"PROGRESS_PRIORITY_CHARS = (\d+)", hook), [str(xt.PROGRESS_PRIORITY_MAX_CHARS)])
 
     # --- T-5120 / ADR-0125: thứ tự ưu tiên mục khi thiếu chỗ ---------------------------------------------------------
 
