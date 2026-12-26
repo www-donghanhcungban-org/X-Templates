@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- T-5876 thêm `--routing` vào [bộ đo T-5778](tests/fixtures/evaluation/skill-ablation/README.md) để thử ba tác vụ với toàn bộ danh sách skill.
+
 - T-5874 thêm `registry sync --from DIR [--branch NAME]` để ghi phiên bản khung, mức dùng blueprint, ngày đọc và SHA trên nhánh nhận từ clone cục bộ ([ADR-0198](docs/adr/0198-registry-snapshot.md)).
 
 - T-5903 và T-5904 nối ba hành trình, giữ kết quả trước và sau khi đưa lỗi và chặn kết luận thiếu kỳ.
