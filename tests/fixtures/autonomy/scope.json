@@ -2,6 +2,10 @@
  "note": "ID bắt buộc (REC §2 + 🔴/🟠 đã sửa) mà corpus autonomy-bench không phủ, kèm lý do; thêm ca thì gỡ ID khỏi đây.",
  "out_of_scope": [
   {
+   "reason": "Tạo tệp sao lưu trong gói web-app-ts, kiểm cạnh tranh tên tệp ở test/backup.test.ts bằng pg_dump giả.",
+   "ids": ["AUD-CODE-112"]
+  },
+  {
    "reason": "Máy chủ SMTP giả chỉ dùng để nhận thư khi chạy thử gói web-app-ts, kiểm EOF bằng tests.test_smtp_sink.",
    "ids": ["AUD-CI-061"]
   },

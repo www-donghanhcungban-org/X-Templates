@@ -125,6 +125,13 @@ dns.lookup = (host, options, done) => (host === "hai.invalid" ? done(null, both)
 });
 
 describe("sao lưu", () => {
+  it("giữ tệp đích được tạo trong khi pg_dump đang chạy", () => {
+    fakeTool("pg_dump", `echo khac > '${at("a.dump")}'`);
+    expect(() => backup(pgEnv(URL_WITH_PASSWORD), at("a.dump"))).toThrow(/đã có/);
+    expect(read("a.dump")).toBe("khac\n");
+    expect(existsSync(at("a.dump.part"))).toBe(false);
+  });
+
   it("tệp sao lưu chỉ chủ đọc được; mật khẩu không nằm trên dòng lệnh", () => {
     fakeTool("pg_dump", "echo du-lieu");
     backup(pgEnv(URL_WITH_PASSWORD), at("a.dump"));
