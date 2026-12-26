@@ -1847,18 +1847,18 @@
 | AUD-TEST-1074 | 🟠 | đã sửa | Ca chọn tính năng lấy đáp án từ chính lần ghép | đo được: bỏ features vẫn xanh | `python3 -m unittest tests.test_process_selection` | Rà G7 648a5508 · #1491 |
 | AUD-TEST-1075 | 🟠 | đã sửa | Tự khai mã thoát có thể nâng mức L5 | đo được: phiếu ghi lệnh false, exit 0 được nhận | `python3 -m unittest tests.test_process_depth` | Rà G7 648a5508 · #1491 |
 | AUD-TEST-1076 | 🟠 | đã sửa | Hai hàng cohort trùng hành trình và kỳ đo ghi đè nhau | đo được: chèn hàng trùng có thêm ID ở đầu vẫn xanh | `python3 -m unittest tests.test_process_outcome` | Rà G7 648a5508 · #1491 |
-| AUD-HAR-1101 | 🔴 | mở | Xem trước cùng chế độ tự động có thể xóa thật | đo được: spy nhận dry=False khi truyền cả hai cờ | `python3 -m unittest tests.test_postmerge` | [G7](AUDIT-REPORT-2026-12-26-delta.md) |
-| AUD-HAR-1102 | 🟠 | mở | Bỏ sót nhánh đích của PR mở thứ 201 | đo được: mô phỏng 201 PR thấy nhánh trong danh sách dọn | `python3 -m unittest tests.test_postmerge` | G7 eeefbd8d |
-| AUD-DATA-027 | 🟠 | mở | Khôi phục báo đạt dù mất bảng đếm đăng nhập sau migration 0003 | đo được: bỏ bảng trong PGlite sau migrate | `pnpm exec vitest run test/backup.test.ts` | G7 eeefbd8d |
-| AUD-CI-062 | 🟠 | mở | Bài proxy nhận nhầm tiến trình cũ đang nghe cổng | đo được: socket có sẵn và tiến trình con chưa bind vẫn vào thân context | `python3 -m unittest tests.test_pack_web_app` | G7 eeefbd8d |
-| AUD-TEST-1077 | 🟢 | mở | Phiếu toàn dấu cách vẫn đủ kỳ | đo được: thay receipt bằng ba dấu cách trên mẫu thử | `python3 -m unittest tests.test_process_outcome` | chủ: nhóm khung · hạn: 2027-01-02 |
-| AUD-HAR-1103 | 🟠 | mở | Checkout chen ngay trước xóa ref làm HEAD mất đích | đo được: checkout trong fixture trước update-ref | `python3 -m unittest tests.test_postmerge` | G7 D-990 |
-| AUD-DATA-028 | 🔴 | mở | Có thể kiểm và nạp hai CSDL khác nhau | đo được: demo%40stage và demo@stage | `pnpm exec vitest run test/backup.test.ts` | G7 D-990 |
-| AUD-CFG-1010 | 🟠 | mở | Tùy chọn SMTP trong URL ghi đè yêu cầu TLS | đo được: requireTLS=false trên transport | `pnpm exec vitest run test/mail.test.ts` | G7 D-990 |
-| AUD-TEST-1078 | 🟢 | mở | Hủy lặp khôi phục quyền giữa hai mốc | đo được: hủy ngày 5 rồi 7 làm ngày 6 có quyền | `python3 -m unittest tests.test_process_billing` | chủ: nhóm khung · hạn: 2027-01-02 |
-| AUD-DOC-373 | 🟢 | mở | Trạng thái lịch sử ADR-0197 và 0198 chưa phản ánh triển khai | đo được: so PLAN và README | `python3 scripts/check-links.py` | chủ: nhóm khung · hạn: 2027-01-02 |
-| AUD-DOC-374 | 🟢 | mở | SHA thử nghiệm không trên main | đo được: merge-base trả 1 | `git diff --exit-code 63252e53 91d333a4 -- tests/fixtures/process tests/test_process_trial.py` | chủ: nhóm khung · hạn: 2027-01-02 |
-| AUD-HAR-1104 | 🟠 | mở | Gói khai BE-AUTH-004 dù chưa đổi phiên khi thành chủ | đo được: phiên cũ còn hiệu lực sau createOrganization | `python3 -m unittest tests.test_pack_web_app` | D-991 rút khai đạt, giữ yêu cầu dự án |
-| AUD-TEST-1079 | 🟢 | mở | Chỉ có nhóm đối chứng vẫn đủ mẫu | đo được: hai người cùng nhóm, lệch tối đa hai | `python3 -m unittest tests.test_process_growth` | T-5913 |
-| AUD-DOC-375 | 🟢 | mở | Ba Gate trong sổ không chạy trực tiếp ca hồi quy | đo được: đối chiếu entrypoint SMTP và Vitest | `python3 scripts/xt.py audit check docs/ops/AUDIT-STATUS.md` | T-5913 |
-| AUD-DOC-376 | 🟢 | mở | Ba task chờ việc đã đóng | đo được: T-5862 và T-5863 đã đánh dấu | `python3 scripts/xt_plan_open.py --check` | T-5913 |
+| AUD-HAR-1101 | 🔴 | đã sửa | Xem trước cùng chế độ tự động có thể xóa thật | đo được: spy nhận dry=False khi truyền cả hai cờ | `python3 -m unittest tests.test_postmerge` | [G7](AUDIT-REPORT-2026-12-26-delta.md) · 0d857baa |
+| AUD-HAR-1102 | 🟠 | đã sửa | Bỏ sót nhánh đích của PR mở thứ 201 | đo được: mô phỏng 201 PR thấy nhánh trong danh sách dọn | `python3 -m unittest tests.test_postmerge` | G7 eeefbd8d · 0d857baa |
+| AUD-DATA-027 | 🟠 | đã sửa | Khôi phục báo đạt dù mất bảng đếm đăng nhập sau migration 0003 | đo được: bỏ bảng trong PGlite sau migrate | `pnpm exec vitest run test/backup.test.ts` | G7 eeefbd8d · 0d857baa |
+| AUD-CI-062 | 🟠 | đã sửa | Bài proxy nhận nhầm tiến trình cũ đang nghe cổng | đo được: socket có sẵn và tiến trình con chưa bind vẫn vào thân context | `python3 -m unittest tests.test_pack_web_app` | G7 eeefbd8d · 0d857baa |
+| AUD-TEST-1077 | 🟢 | đã sửa | Phiếu toàn dấu cách vẫn đủ kỳ | đo được: thay receipt bằng ba dấu cách trên mẫu thử | `python3 -m unittest tests.test_process_outcome` | chủ: nhóm khung · hạn: 2027-01-02 · 0d857baa |
+| AUD-HAR-1103 | 🟠 | đã sửa | Checkout chen ngay trước xóa ref làm HEAD mất đích | đo được: checkout trong fixture trước update-ref | `python3 -m unittest tests.test_postmerge` | G7 D-990 · 0d857baa |
+| AUD-DATA-028 | 🔴 | đã sửa | Có thể kiểm và nạp hai CSDL khác nhau | đo được: demo%40stage và demo@stage | `pnpm exec vitest run test/backup.test.ts` | G7 D-990 · 0d857baa |
+| AUD-CFG-1010 | 🟠 | đã sửa | Tùy chọn SMTP trong URL ghi đè yêu cầu TLS | đo được: requireTLS=false trên transport | `pnpm exec vitest run test/mail.test.ts` | G7 D-990 · 0d857baa |
+| AUD-TEST-1078 | 🟢 | đã sửa | Hủy lặp khôi phục quyền giữa hai mốc | đo được: hủy ngày 5 rồi 7 làm ngày 6 có quyền | `python3 -m unittest tests.test_process_billing` | chủ: nhóm khung · hạn: 2027-01-02 · 0d857baa |
+| AUD-DOC-373 | 🟢 | đã sửa | Trạng thái lịch sử ADR-0197 và 0198 chưa phản ánh triển khai | đo được: so PLAN và README | `python3 scripts/check-links.py` | chủ: nhóm khung · hạn: 2027-01-02 · 0d857baa |
+| AUD-DOC-374 | 🟢 | đã sửa | SHA thử nghiệm không trên main | đo được: merge-base trả 1 | `git diff --exit-code 63252e53 91d333a4 -- tests/fixtures/process tests/test_process_trial.py` | chủ: nhóm khung · hạn: 2027-01-02 · 0d857baa |
+| AUD-HAR-1104 | 🟠 | đã sửa | Gói khai BE-AUTH-004 dù chưa đổi phiên khi thành chủ | đo được: phiên cũ còn hiệu lực sau createOrganization | `python3 -m unittest tests.test_pack_web_app` | D-991 rút khai đạt, giữ yêu cầu dự án · 0d857baa |
+| AUD-TEST-1079 | 🟢 | đã sửa | Chỉ có nhóm đối chứng vẫn đủ mẫu | đo được: hai người cùng nhóm, lệch tối đa hai | `python3 -m unittest tests.test_process_growth` | T-5913 · 0d857baa |
+| AUD-DOC-375 | 🟢 | đã sửa | Ba Gate trong sổ không chạy trực tiếp ca hồi quy | đo được: đối chiếu entrypoint SMTP và Vitest | `python3 scripts/xt.py audit check docs/ops/AUDIT-STATUS.md` | T-5913 · 0d857baa |
+| AUD-DOC-376 | 🟢 | đã sửa | Ba task chờ việc đã đóng | đo được: T-5862 và T-5863 đã đánh dấu | `python3 scripts/xt_plan_open.py --check` | T-5913 · 0d857baa |
