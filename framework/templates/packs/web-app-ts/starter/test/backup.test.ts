@@ -273,13 +273,14 @@ describe("khôi phục", () => {
     },
   );
 
-  it("đã ghi migration 0003 thì phải còn bảng đếm đăng nhập", async () => {
+  it.each(["0003", "0005"])("đã ghi migration %s_sign_in_attempts thì phải còn bảng đếm đăng nhập", async (number) => {
     const db = await emptyDb();
     try {
       await expect(
         restore(db, async () => {
           await load(db);
-          await db.exec("DROP TABLE sign_in_attempts");
+          await db.exec(`UPDATE app_migrations SET name = '${number}_sign_in_attempts.sql' WHERE name LIKE '0003%';
+            DROP TABLE sign_in_attempts`);
         }),
       ).rejects.toThrow(/sign_in_attempts:.*thiếu bảng/);
     } finally {
@@ -369,6 +370,7 @@ describe("khôi phục", () => {
           "CREATE POLICY customers_same_org ON customers USING (org_id = app.current_org()) WITH CHECK (org_id = app.current_org())",
           /customers: RLS/,
         ],
+        ["ALTER TABLE audit_log RENAME TO khac", "ALTER TABLE khac RENAME TO audit_log", /audit_log: thiếu bảng/],
         ["GRANT DELETE ON audit_log TO app_rw", "REVOKE DELETE ON audit_log FROM app_rw", /audit_log: quyền/],
         ["GRANT TRUNCATE ON audit_log TO app_rw", "REVOKE TRUNCATE ON audit_log FROM app_rw", /audit_log: quyền/],
         ["GRANT TRUNCATE ON customers TO app_rw", "REVOKE TRUNCATE ON customers FROM app_rw", /customers: quyền/],

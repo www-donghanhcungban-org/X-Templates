@@ -204,6 +204,7 @@ UNION ALL SELECT relname || ': quyền của app_rw, app_auth sai' FROM business
   WHERE NOT has_table_privilege('app_rw', oid, 'SELECT')
   OR has_table_privilege('app_rw', oid, 'TRUNCATE') OR has_table_privilege('app_auth', oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
 UNION ALL SELECT 'không có bảng nghiệp vụ nào' WHERE NOT EXISTS (SELECT FROM business)
+UNION ALL SELECT 'audit_log: thiếu bảng' WHERE to_regclass('public.audit_log') IS NULL
 UNION ALL SELECT 'audit_log: quyền cho sửa hoặc xoá nhật ký' WHERE has_table_privilege('app_rw', to_regclass('public.audit_log'), 'UPDATE, DELETE')
 UNION ALL SELECT name || ': quyền của app_rw, app_auth sai hoặc thiếu bảng' FROM auth, to_regclass(format('public.%I', name)) AS t
   WHERE t IS NULL OR (name = 'sign_in_attempts' AND NOT EXISTS (SELECT FROM pg_class WHERE oid = t AND relkind IN ('r', 'p')))
@@ -212,7 +213,8 @@ UNION ALL SELECT name || ': quyền của app_rw, app_auth sai hoặc thiếu b�
 UNION ALL SELECT r.rolname || ': vai trò vượt được RLS' FROM pg_roles r WHERE r.rolname IN ('app_rw', 'app_auth')
   AND EXISTS (SELECT FROM pg_roles p WHERE (p.rolsuper OR p.rolbypassrls) AND pg_has_role(r.oid, p.oid, 'MEMBER'))`;
 
-/** Chỉ đọc danh mục. Chính sách và trigger là của bản nguồn, chép nguyên trong một giao dịch: thử ghi ở đây chỉ dễ báo nhầm. */
+/** Chỉ đọc danh mục. Bảng nghiệp vụ dự án tự thêm mà mất hẳn thì không nhận ra được: đối chiếu số dòng `restore` in ra.
+ * Chính sách và trigger là của bản nguồn, chép nguyên trong một giao dịch: thử ghi ở đây chỉ dễ báo nhầm. */
 export async function checkRestored(db: SqlRunner): Promise<void> {
   const [history] = await db.rows("SELECT to_regclass('public.app_migrations') IS NOT NULL AS present");
   const applied = history?.present === true ? (await db.rows("SELECT name FROM public.app_migrations")).map((r) => r.name) : [];
@@ -220,7 +222,8 @@ export async function checkRestored(db: SqlRunner): Promise<void> {
   if (!applied.includes("0001_base.sql")) {
     throw new Error("bản khôi phục sai, đừng dùng:\napp_migrations: mất lịch sử migration");
   }
-  const needsSignInAttempts = applied.includes("0003_sign_in_attempts.sql");
+  // Dự án đổi số migration khi số 0003 đã dùng, nên chỉ so phần tên.
+  const needsSignInAttempts = applied.some((name) => /^\d+_sign_in_attempts\.sql$/.test(String(name)));
   const wrong = (await db.rows(wrongPrivileges(needsSignInAttempts))).map((row) => row.wrong);
   if (wrong.length > 0) throw new Error(`bản khôi phục sai, đừng dùng:\n${wrong.join("\n")}`);
 }

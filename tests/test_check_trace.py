@@ -163,7 +163,9 @@ class TraceTest(unittest.TestCase):
         self.assertEqual(
             self.codes(text, {"required": "gen_ai.operation.name, gen_ai.agent.name|gen_ai.tool.name"}), ["TRC002"]
         )
-        self.assertEqual(self.codes(text, {"required": ""}), [])
+        for empty in ("", " ", ",", " , ,", "|", "|,|"):  # AUD-HAR-548: không nêu tên nào thì giữ mặc định
+            with self.subTest(required=empty):
+                self.assertEqual(self.codes(text, {"required": empty}), ["TRC002"])
 
     def test_attributes_report_shape_and_keep_valid_siblings(self):
         attrs = [1, {"key": 3}, {"key": "gen_ai.operation.name"}, {"key": None, "value": None}]

@@ -5567,9 +5567,8 @@ def _harness_agents(base: Path) -> str:
     bad = []
     for f in sorted((base / ".claude" / "agents").glob("*.md")):
         fm = FRONT_BLOCK_RE.match(f.read_text(encoding="utf-8", errors="replace"))
-        # `tools: Read, Grep`, `tools: [Read]` hoặc danh sách YAML xuống dòng (`tools:\n  - Read`, review #240)
-        tools = re.search(r"^tools:[ \t]*(.*(?:\n[ \t]+-[ \t]*\S.*)*)$", fm[1], re.M) if fm else None
-        t = re.sub(r"(?:^|[ \t])#[^\n]*", "", tools[1], flags=re.M) if tools else ""  # bỏ chú thích YAML
+        tools = re.findall(r"^[\"']?tools\W*?:(.*(?:\n(?![\w\"'][^\n]*?:(?:\s|$)).*)*)", fm[1], re.M) if fm else []
+        t = re.sub(r"(?:^|[ \t])#[^\n\"']*$", "", "\n".join(tools), flags=re.M)  # cả khối tới khoá kế (AUD-HAR-111)
         if not t.strip() or "*" in t:
             bad.append(f"{f.name} (tools: thiếu/rộng)")
         if fm and re.search(r"^permissionMode:", fm[1], re.M):
@@ -15601,14 +15600,15 @@ MODEL_FAMILY_RE = re.compile(  # LOOP-ORCH-005; họ ngắn cần ranh giới ch
 
 
 RUNNER_RE = re.compile(
-    r"(?<![a-z0-9])(?:ollama|llama[._-]?cpp|llamafile|llama-(?:server|swap|cli)|gpt4all)(?![a-z0-9])", re.I | re.A
+    r"(?ai)(?<![a-z0-9])(?:ollama|exllama(?:v\d)?|llama[ ._-]?(?:cpp|file|server|swap|cli|stack|box|run)|gpt4all"
+    r"|gptme|h2ogpt|mistral[ ._-]?rs|private[ ._-]?gpt|gemini[ ._-]?cli)(?![a-z0-9])"
 )
 
 
 def _model_tail(name: str) -> str:
-    """Tên model bỏ tiền tố nhà cung cấp `ollama_chat/…` và bộ chạy `ollama:`/`gpt4all-`: `llama`/`gpt` trong đó không phải
-    họ (review #249, AUD-SEC-105)."""
-    return RUNNER_RE.sub(" ", name.rsplit("/", 1)[-1])
+    """Tên model bỏ tiền tố nhà cung cấp `x/…` và bộ chạy `ollama:`/`gpt4all-`; đoạn sau `:` cuối nêu họ thì lấy nó."""
+    tail = RUNNER_RE.sub(" ", name.rsplit("/", 1)[-1])
+    return last if MODEL_FAMILY_RE.search(last := tail.rpartition(":")[2]) else tail
 
 
 def model_family(name: str) -> str:

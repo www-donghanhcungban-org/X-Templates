@@ -1,4 +1,4 @@
-"""Dựng starter tạm, kiểm tương phản và chạy ma trận UI thật cùng hai ca sai."""
+"""Dựng starter tạm, kiểm tương phản và chạy ma trận UI thật cùng ba ca sai."""
 
 from __future__ import annotations
 
@@ -21,6 +21,8 @@ CSS = "src/notes-ui/app.css"
 PAIRS = "src/notes-ui/contrast-pairs.txt"
 HTML = "src/notes-ui/index.html"
 EMAIL_LABEL = '<label for="email">Email</label>'
+# Kiểu viết thẳng trong thẻ: CSP của server chặn, nên người dùng thật không thấy nó.
+INLINE = '<label for="email" style="color: inherit">Email</label>'
 OVERFLOW = "\n@media (max-width: 320px) { .masthead { min-width: 640px; } }\n"
 
 
@@ -133,12 +135,16 @@ def controls(project: Path, axe: Path, output: Path) -> dict[str, dict[str, obje
         html.write_bytes(original.replace(label, b""))
         accessibility = browser_case(project, axe, output / "axe")
         require_control(accessibility, "1280px/login/axe", "label")
+        html.write_bytes(original.replace(label, INLINE.encode()))
+        policy = browser_case(project, axe, output / "csp")
+        require_control(policy, "1280px/csp")
     finally:
         html.write_bytes(original)
 
     return {
         "overflow": {"exit_code": overflow.returncode, "finding": overflow.stderr.strip()},
         "axe": {"exit_code": accessibility.returncode, "finding": accessibility.stderr.strip()},
+        "csp": {"exit_code": policy.returncode, "finding": policy.stderr.strip()},
     }
 
 
@@ -180,7 +186,7 @@ def main() -> int:
     except (OSError, subprocess.SubprocessError) as exc:
         print(f"pack-ui: chưa đo đủ ma trận: {exc}", file=sys.stderr)
         return 2
-    print(f"Bằng chứng ma trận UI và hai ca đối chứng: {output}")
+    print(f"Bằng chứng ma trận UI và ba ca đối chứng: {output}")
     return 0
 
 

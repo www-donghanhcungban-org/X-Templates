@@ -2143,3 +2143,10 @@
 - Chọn: Tách autonomy-bench, giữ perf trial và các hàm _perf_ trong xt.py
 - Lý do (tiêu chí chất lượng cuối): ADR-0071 mục 5 chạy một mình tệp xt.py lấy từ commit gốc, kể cả qua ống git cat-file, để agent không sửa được người chấm; tách ra thì bộ chấm hỏng hoặc nạp mã từ cây đang bị chấm. autonomy-bench chỉ có một lệnh và hai hằng số dùng ở ngoài, đầu ra so giống từng byte
 - Đường lùi: Hoàn nguyên PR tách; muốn tách perf trial thì cần ADR mới đổi cách ghim công cụ chấm sang cả gói
+
+### D-995 · 2026-12-26T15:49:07+00:00 · Rà G7: dọn worktree và quét việc còn dở nên tin git tới đâu?
+
+- Phương án: (1) Giữ cấu hình git của máy, chỉ ghi chú rủi ro · (2) Ép cờ git, coi mọi nguồn không đọc được là chưa kết luận, một hạn chung cho lượt quét ở hook
+- Chọn: Ép cờ git, coi mọi nguồn không đọc được là chưa kết luận, một hạn chung cho lượt quét ở hook
+- Lý do (tiêu chí chất lượng cuối): Cấu hình máy làm git status im lặng thì worktree còn .env bị xoá, không khôi phục được. Hạn riêng từng lời gọi cộng dồn vượt hạn hook và mất cả ngữ cảnh. Làm rõ ADR-0200 mục 3: các khối của hook chạy tuần tự từ ADR-0201, chỉ các nguồn bên trong leftovers chạy song song, trong hạn 8 giây
+- Đường lùi: Hoàn nguyên PR; đặt cleanup_after_merge: off và session_leftovers: off ở xt.yaml

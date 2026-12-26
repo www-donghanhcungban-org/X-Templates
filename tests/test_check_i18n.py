@@ -148,7 +148,7 @@ class FileProblemsTest(Base):
             "syntax.json": "{oops",
             "array.json": "[1, 2]",
             "empty.json": "",
-            "bom.json": chr(0xFEFF) + '{"a": "x"}',
+            "bom2.json": chr(0xFEFF) * 2 + '{"a": "x"}',
             "scalar.json": '"text"',
         }
         files = [self.put(n, b) for n, b in bad.items()]
@@ -197,6 +197,14 @@ class FileProblemsTest(Base):
     def test_source_in_the_file_list_is_not_compared_with_itself(self) -> None:
         src = self.put("en.json", {"a": "x"})
         self.assertEqual(kind_i18n.check([src], {"source": str(src)}), [])
+
+    def test_leading_bom_is_ignored_in_source_and_target(self) -> None:
+        """AUD-HAR-550: catalog lưu kèm BOM từng bị báo LOC000."""
+        bom = kind_i18n.BOM
+        self.assertEqual(self.codes(bom + '{"a": "x"}', bom + '{"a": "y"}'), [])
+        self.assertEqual(
+            self.codes({"a": "x", "b": "z"}, bom + '{"a": "y"}'), self.codes({"a": "x", "b": "z"}, {"a": "y"})
+        )
 
     def test_crlf_and_pretty_json(self) -> None:
         src = self.put("en.json", '{\r\n  "a": "x"\r\n}\r\n')

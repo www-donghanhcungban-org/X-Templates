@@ -116,6 +116,11 @@ class SessionContextTest(unittest.TestCase):
         self.assertEqual(sc.with_leftovers("sau", "chữ lạ\na\nb"), "sau")
         full = "r" * 4720
         self.assertEqual(sc.with_leftovers(full, block), full)
+        rest, long = "r" * 3600, "\n".join([block, *(f"- nhánh {i} " + "x" * 60 for i in range(40))])
+        got = sc.with_leftovers(rest, long).removesuffix("\n\n" + rest).split("\n")
+        self.assertEqual(got[-1], sc.LEFT_CUT)  # danh sách cụt thì nói là cụt
+        self.assertGreater(len(got), 10)
+        self.assertLessEqual(len("\n".join(got)) + len(rest) + 2, sc.LIMIT - sc.PROGRESS_PRIORITY_CHARS - 60)
 
     def test_git_names(self) -> None:
         self.assertEqual(sc.git_block(self.root), "")
