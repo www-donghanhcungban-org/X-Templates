@@ -25,7 +25,7 @@ hotel-manager #190, xboss #778, dhcb #1609, x-shop #66 và Hermes-Agents #30 (c�
 - www-donghanhcungban-org/english-center-manager — có `.xtemplates/` (3.48.0), PR #27.
 - www-donghanhcungban-org/stored — có `.xtemplates/` (3.48.0), PR #238.
 - www-donghanhcungban-org/X-Advisor — có `.xtemplates/` (3.48.0), PR #83.
-- www-donghanhcungban-org/X-Enterprise — có `.xtemplates/` (3.48.0), PR #105.
+- www-donghanhcungban-org/X-Enterprise — có `.xtemplates/` (3.51.0), kiểm `main` ngày 2026-12-26.
 - www-donghanhcungban-org/X-System-in4 — có `.xtemplates/` (3.48.0), PR #6.
 - www-donghanhcungban-org/X-typing — có `.xtemplates/` (3.48.0), PR #15. Nhánh nhận PR là `claude/phone-shop-mvp`.
 - www-donghanhcungban-org/Xgold — có `.xtemplates/` (3.48.0), PR #53.
@@ -38,6 +38,23 @@ Lần gộp 2026-10-23 (T-2410, `feedback aggregate --from` bản clone nông c�
 `mien-tru` 47, `cong-cu` 10, `hook-chan-nham` 5, `hook-lot` 1; dưới ngưỡng 61. Mười nhóm `cong-cu` đã được [đối chiếu với phiên bản và commit](FEEDBACK-ROUTINE-CHECK.md): `merge-check` (phân trang `/repositories/{id}` bị proxy 403), `blueprint-status`, `doctor`,
 `loop init` (×2), `pr steward`, `feedback collect`, `loop decide`, `loop record` (pipefail — đã sửa `1a877b0`),
 `loop record/status` (worktree). Nội dung phản hồi giữ ở repo dự án (dữ liệu dự án), không chép vào đây.
+
+## Thử ghép blueprint trên X-Enterprise (T-5875, D-985)
+
+Ngày 2026-12-26, dùng bản sao tạm tại [ba31a689](https://github.com/www-donghanhcungban-org/X-Enterprise/commit/ba31a6894d698c238060be7848a086f7fe6b0b95).
+Chạy `python3 .xtemplates/scripts/xt.py compose --profile cli-tool --scale S --out <thư mục trống>/BLUEPRINT.md`
+và so với `compose --refresh --out BLUEPRINT.md` ở gốc bản sao. Hai cách cho cùng 70 ID MUST và 924 ID
+SHOULD theo cùng thứ tự. Bản mới để mở cả 70 MUST. Bản ghép lại giữ 68 mục đạt, một mục không áp dụng
+và một miễn trừ. Lần ghép lại thứ hai trong ngày giữ nguyên từng byte của cả hai tệp.
+
+Trên Linux, trong bản thử đổi `.venv/Scripts/python.exe` và `.venv/Scripts/mypy.exe` sang
+`.venv/bin/python` và `.venv/bin/mypy`. Sau khi cài phụ thuộc theo CI và .NET 10,
+`blueprint-status BLUEPRINT-linux.md --strict --run --json` chạy lại thành công **58/58** lệnh trong
+68 giây. Mười mục đạt còn lại chỉ dẫn bằng chứng. BASE-GATE-009 cảnh báo thiếu trường `Hạn`.
+Thử thêm `· Hạn: 2027-06-24` theo D-038 của dự án, `--strict --today 2027-06-24` trả 0 và ngày kế trả 1.
+
+Thời gian trên chỉ đo chạy lại. Chưa đo công thu thập bằng chứng cho dự án lần đầu ghép blueprint.
+Giữ T-5875 mở và chưa mở rộng sang các dự án khác.
 
 ## Dự án phát triển từ mã nguồn khung
 
