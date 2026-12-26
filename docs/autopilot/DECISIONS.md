@@ -3654,3 +3654,10 @@
 - Chọn: Đọc đúng SHA của nhánh origin đã fetch, dùng lại khoá và ghi nguyên tử của registry pull
 - Lý do (tiêu chí chất lượng cuối): Hai clone đích có HEAD tách rời, dhcb có VERSION 3.50.0 tại HEAD nhưng 3.40.0 trên origin/main. Giữ ngưỡng strict hiện tại, tách chính sách ngưỡng ngày khỏi lát thu thập.
 - Đường lùi: Lùi riêng lệnh sync và dữ liệu lấy từ clone, giữ registry pull.
+
+### D-985 · 2026-12-26T06:23:35+00:00 · T-5875 có mở rộng sau khi thử X-Enterprise không?
+
+- Phương án: (1) Ghi số đo đối chứng, giữ mở lần áp dụng đầu · (2) Coi ghép lại là đạt để mở rộng
+- Chọn: Ghi số đo đối chứng, giữ mở lần áp dụng đầu
+- Lý do (tiêu chí chất lượng cuối): Chủ chọn X-Enterprise để thử. Kho đã có bằng chứng ở 68 mục MUST. Ghép mới tạo 70 mục trống, chưa đo được công thu thập bằng chứng lần đầu.
+- Đường lùi: Đánh giá lại sau lần áp dụng đầu có số đo công và bằng chứng.
