@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import tempfile
 from dataclasses import dataclass, field
@@ -23,6 +24,7 @@ from types import ModuleType
 from typing import Any, Optional
 
 import xt_tmpclean
+from xt_merge_intent import RepoTarget
 
 CONFIG_KEY = "cleanup_after_merge"
 LOG_NAME = "xt-cleanup.log"
@@ -41,6 +43,8 @@ class Report:
 
 def _run(root: Path, *argv: str) -> tuple[int, str]:
     env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")}
+    if argv[0] == "git":
+        env.update(GIT_NO_REPLACE_OBJECTS="1", GIT_GRAFT_FILE=os.devnull)
     try:
         done = subprocess.run(
             list(argv), cwd=root, env=env, capture_output=True, text=True, errors="replace", timeout=TIMEOUT
@@ -54,9 +58,19 @@ def _git(root: Path, *args: str) -> tuple[int, str]:
     return _run(root, "git", *args)
 
 
-def _gh_list(root: Path, *args: str) -> Optional[list[dict[str, Any]]]:
+def _origin(root: Path) -> Optional[RepoTarget]:
+    rc, raw = _git(root, "config", "--local", "--no-includes", "-z", "--get-all", "remote.origin.url")
+    if rc != 0:
+        return None
+    try:
+        return RepoTarget.from_origin(raw, ValueError)
+    except ValueError:
+        return None
+
+
+def _gh_list(root: Path, target: RepoTarget, *args: str) -> Optional[list[dict[str, Any]]]:
     """`gh pr list … --json`; lỗi hay dạng lạ → None (bên gọi giữ nguyên mọi thứ)."""
-    rc, out = _run(root, "gh", "pr", "list", *args)
+    rc, out = _run(root, "gh", "pr", "list", "--repo", target.qualified, *args)
     if rc != 0:
         return None
     try:
@@ -77,19 +91,38 @@ def default_branch(root: Path) -> str:
     return ""
 
 
+def _operation_in_progress(path: Path) -> bool:
+    """Git có thể giữ tên nhánh trong trạng thái rebase hoặc bisect dù HEAD đã detach."""
+    rc, out = _git(
+        path,
+        "rev-parse",
+        "--path-format=absolute",
+        "--git-path",
+        "rebase-merge",
+        "--git-path",
+        "rebase-apply",
+        "--git-path",
+        "BISECT_START",
+    )
+    return rc != 0 or any(os.path.lexists(entry) for entry in out.splitlines())
+
+
 def _worktrees(root: Path) -> Optional[dict[str, tuple[Path, bool]]]:
     """{nhánh: (đường dẫn, được gỡ không)}; worktree chính, worktree đang đứng và worktree khoá → không gỡ."""
-    rc, out = _git(root, "worktree", "list", "--porcelain")
+    rc, out = _git(root, "worktree", "list", "--porcelain", "-z")
     top_rc, top = _git(root, "rev-parse", "--show-toplevel")
     if rc != 0 or top_rc != 0:
         return None
     here, found = Path(top).resolve(), {}
-    for index, block in enumerate(out.split("\n\n")):
-        keys = dict(line.partition(" ")[::2] for line in block.splitlines())
+    for index, block in enumerate(out.rstrip("\0").split("\0\0")):
+        keys = dict(line.partition(" ")[::2] for line in block.split("\0"))
+        path = Path(keys.get("worktree", ""))
+        if _operation_in_progress(path):
+            return None
         branch = keys.get("branch", "").removeprefix("refs/heads/")
         if branch:
-            path = Path(keys.get("worktree", ""))
-            found[branch] = (path, index > 0 and "locked" not in keys and path.resolve() != here)
+            removable = index > 0 and "locked" not in keys and path.resolve() != here
+            found[branch] = (path, removable and branch not in found)
     return found
 
 
@@ -105,20 +138,24 @@ def _blocker(path: Path) -> str:
     return ""
 
 
-def _merged_number(root: Path, branch: str, tip: str, base: str) -> Optional[int]:
+def _merged_number(root: Path, target: RepoTarget, branch: str, tip: str, base: str) -> Optional[int]:
     """Số PR đã merge vào `base` chứa trọn `tip`; không có → None. Nhánh mới tạo lại cùng tên (tip nằm sẵn trên nhánh
     mặc định, khác head của PR) không tính."""
     args = ("--state", "merged", "--base", base, "--head", branch, "--json", "number,headRefOid,isCrossRepository")
-    for pull in _gh_list(root, *args) or []:
-        head = str(pull.get("headRefOid") or "")
-        if pull.get("isCrossRepository") or not head:
+    for pull in _gh_list(root, target, *args) or []:
+        number, head = pull.get("number"), pull.get("headRefOid")
+        if type(number) is not int or number <= 0 or pull.get("isCrossRepository") is not False:
             continue
+        if not isinstance(head, str) or len(head) != len(tip) or not re.fullmatch(r"[a-f0-9]+", head):
+            continue
+        if tip == head:
+            return number
         behind = (
             _git(root, "merge-base", "--is-ancestor", tip, head)[0] == 0
-            and _git(root, "merge-base", "--is-ancestor", tip, f"refs/remotes/origin/{base}")[0] != 0
+            and _git(root, "merge-base", "--is-ancestor", tip, f"refs/remotes/origin/{base}")[0] == 1
         )
-        if tip == head or behind:
-            return int(pull.get("number") or 0)
+        if behind:
+            return number
     return None
 
 
@@ -135,6 +172,15 @@ def _log(root: Path, line: str) -> bool:
     return True
 
 
+def _remove_worktree(root: Path, path: Path, ref: str, tip: str) -> str:
+    if why := _blocker(path):
+        return why
+    if _git(path, "for-each-ref", "--format=%(HEAD) %(objectname) %(refname)", ref) != (0, f"* {tip} {ref}"):
+        return "nhánh hoặc HEAD của worktree đã đổi hoặc không đọc được"
+    rc, err = _git(root, "worktree", "remove", str(path))
+    return "" if rc == 0 else err
+
+
 def _drop(root: Path, branch: str, tip: str, number: int, trees: dict[str, tuple[Path, bool]], dry: bool) -> str:
     """Gỡ worktree (nếu có) rồi xoá nhánh; trả lý do giữ, rỗng khi xong."""
     path, removable = trees.get(branch, (None, False))
@@ -148,11 +194,18 @@ def _drop(root: Path, branch: str, tip: str, number: int, trees: dict[str, tuple
         return ""
     if not _log(root, f"branch {branch} {tip} PR#{number}"):
         return "không ghi được nhật ký dựng lại"
+    current = _worktrees(root)
+    if current is None or current.get(branch) != trees.get(branch):
+        return "worktree đã đổi hoặc không đọc được"
+    ref = f"refs/heads/{branch}"
     if path is not None:
-        rc, err = _git(root, "worktree", "remove", str(path))
-        if rc != 0:
-            return err
-    rc, err = _git(root, "branch", "-D", branch)
+        if why := _remove_worktree(root, path, ref, tip):
+            return why
+        current = _worktrees(root)
+        if current is None or branch in current:
+            return "worktree đã đổi hoặc không đọc được"
+    # CAS: branch có thể vừa nhận commit mới. Giữ cấu hình branch để tránh chạm nhánh vừa được tạo lại.
+    rc, err = _git(root, "update-ref", "--no-deref", "-d", ref, tip)
     return "" if rc == 0 else err
 
 
@@ -160,6 +213,10 @@ def sweep_branches(root: Path, dry: bool) -> Report:
     report, base = Report(), default_branch(root)
     if not base:
         report.notes.append("không xác định được nhánh mặc định của origin — giữ mọi nhánh")
+        return report
+    target = _origin(root)
+    if target is None:
+        report.notes.append("không xác minh được host/repo của origin — giữ mọi nhánh")
         return report
     if not dry and _git(root, "fetch", "--prune", "--quiet", "origin")[0] != 0:
         report.notes.append("`git fetch --prune` lỗi — dùng ref hiện có")
@@ -169,13 +226,13 @@ def sweep_branches(root: Path, dry: bool) -> Report:
     if not rows:
         return report
     trees = _worktrees(root)
-    pulls = _gh_list(root, "--state", "open", "--limit", "200", "--json", "headRefName,baseRefName")
+    pulls = _gh_list(root, target, "--state", "open", "--limit", "200", "--json", "headRefName,baseRefName")
     if trees is None or pulls is None:
         report.notes.append("không đọc được worktree hoặc PR đang mở (`gh`) — giữ mọi nhánh")
         return report
     busy = {str(p.get(key)) for p in pulls for key in ("headRefName", "baseRefName")}
     for tip, branch in rows:
-        number = None if branch in busy else _merged_number(root, branch, tip, base)
+        number = None if branch in busy else _merged_number(root, target, branch, tip, base)
         if number is None:
             continue
         why = _drop(root, branch, tip, number, trees, dry)
@@ -201,7 +258,12 @@ def reminders(core: ModuleType) -> list[str]:
     root, found = Path(core.project_dir()), []
     if _off(core):
         found.append(f"ở máy đang tắt — bỏ `{CONFIG_KEY}: off` ở xt.yaml để tự dọn sau merge")
-    rc, out = _run(root, "gh", "repo", "view", "--json", "deleteBranchOnMerge", "--jq", ".deleteBranchOnMerge")
+    target = _origin(root)
+    if target is None:
+        return found
+    rc, out = _run(
+        root, "gh", "repo", "view", target.qualified, "--json", "deleteBranchOnMerge", "--jq", ".deleteBranchOnMerge"
+    )
     if rc == 0 and out == "false":
         found.append(
             "GitHub đang tắt tự xoá nhánh sau merge — bật: `gh api -X PATCH repos/{owner}/{repo} "
