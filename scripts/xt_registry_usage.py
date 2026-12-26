@@ -115,7 +115,8 @@ def _snapshot_usage(core: Any, clone: Path, sha: str) -> Dict[str, Any]:
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_text(text, encoding="utf-8")
         status = core.blueprint_status(bp)
-    if status["bad_lines"]:
+        checks = core.blueprint_checks(bp)["checks"]
+    if status["bad_lines"] or status["empty_checks"] or any(not check["cmd"] for check in checks):
         raise ValueError("blueprint hoặc backlog không hợp lệ")
     counts = status["unchecked_must_ratio"]
     return {"kind": "blueprint", "must_done": counts["total"], "must_checked": counts["total"] - counts["count"]}
