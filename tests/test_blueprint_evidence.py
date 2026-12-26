@@ -536,10 +536,11 @@ class MutationTest(unittest.TestCase):
         copy_tree(base)
 
         def changed(item: str) -> tuple[tuple[int, str], tuple[int, str]]:
-            only, others = tmp / f"{item}-rieng", tmp / f"{item}-con-lai"
-            mutate(base, only, [MUTATIONS[item]])
-            mutate(base, others, [m for key, m in MUTATIONS.items() if key != item])
-            return run_check(only, checks[item]), run_check(others, checks[item])
+            with tempfile.TemporaryDirectory(dir=tmp, prefix=item) as work:
+                only, others = Path(work) / "rieng", Path(work) / "con-lai"
+                mutate(base, only, [MUTATIONS[item]])
+                mutate(base, others, [m for key, m in MUTATIONS.items() if key != item])
+                return run_check(only, checks[item]), run_check(others, checks[item])
 
         with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
             # bản gốc chạy trước: các bản chép sau dùng lại bytecode đã dịch, chỉ dịch lại tệp bị đổi
@@ -573,9 +574,10 @@ class VariantTest(unittest.TestCase):
             return f"python3 -m unittest -q {variant.test}" if variant.test else checks[variant.item]
 
         def broken(row: tuple[int, Variant]) -> tuple[int, str]:
-            tree = tmp / str(row[0])
-            mutate(base, tree, [row[1].mutation, *row[1].also])
-            return run_check(tree, command(row[1]))
+            with tempfile.TemporaryDirectory(dir=tmp) as work:
+                tree = Path(work) / str(row[0])
+                mutate(base, tree, [row[1].mutation, *row[1].also])
+                return run_check(tree, command(row[1]))
 
         with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
             once = sorted({command(v) for v in VARIANTS.values()})
