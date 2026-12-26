@@ -26,7 +26,8 @@
 - **Vận hành đã học**: trước khi mở PR chạy ba phép blueprint hay làm CI đỏ — `git grep` `BASE-DATA-006` (`fromtimestamp(int(x))` khớp regex, gán biến trước), `BASE-GATE-003` (không `type: ignore`/`noqa` kể cả ở test), `BASE-CFG-003` (biến `XT_*` mới phải có trong README); mô-đun `framework/` không liên kết tới `docs/ops/`. Gộp main bằng `xt_toil.py merge-main` (tự gỡ CHANGELOG hai phía dòng đơn, từ chối DECISIONS) và đóng dấu nhóm bằng `xt_toil.py audit-restamp`. GO-NO-GO sửa bằng Write nguyên tệp (guard chặn Edit), ký bằng một lệnh `release-sign` đơn. Phụ thuộc gián tiếp dính CVE làm `pack-npm-audit` đỏ: ghim bản vá đủ tuổi bằng `overrides`; không `pnpm install` trong cây template. Sổ quyết định chỉ sửa bằng Edit/`loop decide`; lệnh Bash chia nhỏ, `git commit` ở lệnh riêng; chờ việc nền bằng vòng có giới hạn, không `sleep` dài hay `pgrep -f`.
 
 ## Bàn giao phiên
-- 2026-12-26 · `main` tại `afec43a5` (#1489). T-5875 [số đo](docs/ops/TARGETS.md) và T-5876 đã merge (#1486, #1487), luật tách lệnh ở #1488. Sau khi chủ xem lý do chặn, đã đối chiếu T-5886 với #1478 và giữ D-985 cùng D-986 ở #1489. T-5906 (#1490, D-987) sửa ba lỗi dọn nhánh. G7 còn nợ rà, xem [sổ](docs/ops/AUDIT-STATUS.md). T-5904 chờ D7/D30. Chỉ làm trong X-Templates.
+- 2026-12-26 · `main` tại `1cd6efef`. [Kế hoạch củng cố bằng chứng](docs/autopilot/PLAN-harden-evidence-2026-12-26.md) đã merge T-5908…T-5911 (#1491…#1494). T-5912 đi cùng bản ghi này, kiểm SIGTERM lặp khi đang đóng pool. G7 còn chờ rà và ký. T-5904 chờ dữ liệu D7/D30.
+- #1486…#1490 · [Số đo](docs/ops/TARGETS.md), tách lệnh, giữ D-985/986, sửa dọn nhánh (D-987). Chỉ làm trong X-Templates.
 
 | PR merge trong 7 ngày (từ 2026-12-19) | Giá trị |
 |---|---|
