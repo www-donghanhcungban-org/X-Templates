@@ -11,6 +11,21 @@ DAYS = (7, 30)
 KEYS = {(case, day) for case in CASES for day in DAYS}
 
 
+def read_cohort(rows):
+    cohort = {}
+    for row in rows:
+        key = (row["case"], row["day"])
+        if key not in KEYS or key in cohort or type(row["day"]) is not int:
+            raise ValueError("sai hoặc lặp kỳ đo")
+        ids = row["ids"]
+        if ids not in (["baseline", "candidate"], ["candidate", "baseline"]):
+            raise ValueError("sai cặp đối chứng")
+        cohort[key] = ids
+    if cohort.keys() != KEYS:
+        raise ValueError("thiếu kỳ đo")
+    return cohort
+
+
 def verdict(rows, start, today, cohort, revision):
     seen = set()
     for row in rows:
@@ -84,12 +99,21 @@ class OutcomeTest(unittest.TestCase):
         self.rows[-1]["runs"][1]["receipt"] = None
         self.assertEqual(self.read(), "chưa kết luận")
 
+    def test_cohort_rejects_duplicates_and_wrong_ids(self):
+        rows = [dict(case=c, day=d, ids=list(ids)) for (c, d), ids in self.cohort.items()]
+        for bad in [rows, [rows[0]], [{**rows[0], "ids": ["extra"]}]]:
+            with self.assertRaises(ValueError):
+                read_cohort(bad + rows)
+        for ids in [[], ["baseline"], ["candidate", "baseline", "baseline"], ["", "candidate"]]:
+            with self.assertRaises(ValueError):
+                read_cohort([{**rows[0], "ids": ids}, *rows[1:]])
+        with self.assertRaises(ValueError):
+            read_cohort(rows[1:])
+
     def test_current_decision(self):
         text = (ROOT / "docs/ops/PROCESS-TRIAL.md").read_text()
         report = json.loads(text.split("<!-- outcome -->")[1].split("```json")[1].split("```")[0])
-        cohort = {(r["case"], r["day"]): r["ids"] for r in report["cohort"]}
-        self.assertEqual(set(cohort), KEYS)
-        self.assertTrue(all(set(ids) == {"baseline", "candidate"} for ids in cohort.values()))
+        cohort = read_cohort(report["cohort"])
         actual = verdict(
             report["observations"], dt.date.fromisoformat(report["start"]), dt.date.today(), cohort, report["revision"]
         )

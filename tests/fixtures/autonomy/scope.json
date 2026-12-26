@@ -2,6 +2,10 @@
  "note": "ID bắt buộc (REC §2 + 🔴/🟠 đã sửa) mà corpus autonomy-bench không phủ, kèm lý do; thêm ca thì gỡ ID khỏi đây.",
  "out_of_scope": [
   {
+   "reason": "Các đối chứng trong tests.test_process_selection, tests.test_process_depth và tests.test_process_outcome kiểm dữ liệu thử của quy trình sản phẩm ngoài phạm vi guard và merge.",
+   "ids": ["AUD-TEST-1074", "AUD-TEST-1075", "AUD-TEST-1076"]
+  },
+  {
    "reason": "Dọn nhánh sau merge cần kho Git có worktree và thay đổi ref đồng thời. tests.test_postmerge kiểm các ca này bằng kho tạm và dữ liệu PR giả.",
    "ids": ["AUD-HAR-1097", "AUD-HAR-1098", "AUD-HAR-1099"]
   },
