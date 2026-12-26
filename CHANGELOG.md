@@ -6,6 +6,7 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- **Phiên mới tự quét việc còn dở** ([ADR-0200](docs/adr/0200-session-leftovers.md)): lệnh mới `xt.py leftovers` liệt kê PR mở, nhánh chưa merge (xét theo nội dung), worktree, stash và phiên khác; hook SessionStart đưa danh sách ngắn vào ngữ cảnh để nối vào kế hoạch của yêu cầu mới. Dự án đích: cài lại là có; tắt bằng `session_leftovers: off`.
 - Gói `web-app-ts` từ chối bản khôi phục mất bảng `app_migrations` hoặc thiếu dòng `0001_base.sql`; trước đây bản mất hẳn bảng này vẫn được báo là đạt. Bản sao từ trước migration 0003 vẫn khôi phục được. Dự án đã cài gói chép lại `src/server/backup.ts`.
 - `cleanup-merged` giữ mọi nhánh khi danh sách PR đang mở có phần tử sai dạng hoặc thiếu tên nhánh (D-993). Điều kiện máy đòi review trước merge gom về một mục ở [`stop-points-and-escalation.md`](framework/11-autonomous-loop/stop-points-and-escalation.md); `/gate` và bảng tuyến subagent chỉ liên kết tới đó.
 

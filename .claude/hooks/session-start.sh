@@ -44,6 +44,11 @@ fi
 if [ -n "${XT:-}" ]; then
   py_run "$XT" cleanup-merged --auto </dev/null >/dev/null 2>&1 &
 fi
+# Việc còn dở (ADR-0200; tắt: `session_leftovers: off`): quét song song với các khối dưới, lấy kết quả ở bước ghép.
+exec 3</dev/null
+if [ -n "${XT:-}" ]; then
+  exec 3< <(printf '%s' "$payload" | py_run "$XT" leftovers --hook 2>/dev/null | utf8_head 5600)
+fi
 if [ -n "${XT:-}" ] && [ -f "$XT_ROOT/.autopilot/state.json" ]; then
   status="$(py_run "$XT" loop status 2>/dev/null)" || status='không đọc được trạng thái'
   # Quá 2 400 ký tự: giữ dòng verdict đầu (chặn ở 1 200 ký tự kèm "…"), bỏ các dòng giữa, giữ nguyên các dòng cuối còn
@@ -132,6 +137,23 @@ esac
 
 fw="framework"; [ -d "$XT_ROOT/.xtemplates/framework" ] && fw=".xtemplates/framework"
 rest+="Luật vận hành: AGENTS.md ở gốc dự án (Claude Code đã nạp qua CLAUDE.md; agent khác tự đọc); chạy autopilot thì đọc thêm $fw/11-autonomous-loop/README.md. Khi người dùng nhắn \"tiếp tục\": nối tiếp mục Đang làm/Bàn giao ở trên, không hỏi lại điều đã có trong file."
+
+# Khối việc còn dở đứng trước PROGRESS nhưng chỉ lấy chỗ ngoài 5 000 ký tự mục ưu tiên (ADR-0125), theo dòng nguyên vẹn.
+left="$(cat <&3)" || left=""
+exec 3<&-
+case "$left" in
+  "===== Việc còn dở"*)
+    rest="$(python3 -I -S -c '
+import sys
+rest, left = sys.argv[1], sys.argv[2]
+room, keep = 9800 - 5000 - 60 - len(rest) - 2, []
+for line in left.split("\n"):
+    if len("\n".join(keep + [line])) > room:
+        break
+    keep.append(line)
+sys.stdout.buffer.write((("\n".join(keep) + "\n\n" if len(keep) > 2 else "") + rest).encode("utf-8", "replace"))
+' "$rest" "$left" 2>/dev/null || printf '%s' "$rest")" ;;
+esac
 
 ctx="$rest"
 prog="$(progress_block)"
