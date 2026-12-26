@@ -83,7 +83,8 @@ class Subscription:
         with self._lock:
             if when < self._event_at:
                 raise ValueError("hủy trước trạng thái hiện tại")
-            self._canceled = when
+            if self._canceled is None:
+                self._canceled = when
             self._event_at = when
 
     def refund(self, key, invoice_key, amount):

@@ -2,6 +2,10 @@
 // nên dòng lệnh không có bí mật. Cả hai cần tài khoản superuser: chủ bảng thường bị RLS chặn khi đọc.
 import { spawnSync } from "node:child_process";
 import { closeSync, existsSync, linkSync, openSync, rmSync } from "node:fs";
+import { isIP, Socket } from "node:net";
+import { userInfo } from "node:os";
+import type { Duplex } from "node:stream";
+import type { Client } from "pg";
 import type { SqlRunner } from "./migrate.ts";
 
 const URL_PARAMS: Record<string, string> = {
@@ -17,11 +21,20 @@ const URL_PARAMS: Record<string, string> = {
 /** Biến môi trường của libpq từ chuỗi kết nối. Lỗi không bao giờ chép lại chuỗi đó. */
 export function pgEnv(connection: string): NodeJS.ProcessEnv {
   const bad = (why: string) => new Error(`MIGRATION_DATABASE_URL ${why}`);
-  // libpq ưu tiên ba biến này hơn PGHOST: để lại thì `pg_dump` có thể nối máy chủ khác với bước kiểm.
-  const { PGSERVICE: _s, PGSERVICEFILE: _f, PGHOSTADDR: _h, ...env }: NodeJS.ProcessEnv = process.env;
+  // Bỏ các biến môi trường có thể đổi máy chủ hoặc cách libpq chọn máy chủ.
+  const {
+    PGSERVICE: _s,
+    PGSERVICEFILE: _f,
+    PGHOSTADDR: _h,
+    PGTARGETSESSIONATTRS: _t,
+    PGLOADBALANCEHOSTS: _b,
+    ...env
+  }: NodeJS.ProcessEnv = process.env;
   try {
     // `postgres://u@/db?host=…` (socket) hợp lệ với libpq nhưng `URL` không nhận.
     const url = new URL(connection.replace("@/", "@socket.invalid/"));
+    if (!["postgres:", "postgresql:"].includes(url.protocol)) throw bad("phải dùng giao thức postgres hoặc postgresql");
+    if (connection.includes("\0")) throw bad("không được chứa ký tự NUL");
     const host = url.hostname === "socket.invalid" ? "" : url.hostname.replace(/^\[|\]$/g, "");
     const parts = {
       PGHOST: host,
@@ -38,15 +51,63 @@ export function pgEnv(connection: string): NodeJS.ProcessEnv {
     for (const [name, value] of url.searchParams) {
       const target = URL_PARAMS[name];
       // Không in tên tham số: nó có thể là một mảnh của mật khẩu.
-      if (!target) throw bad(`có tham số chưa hỗ trợ, chỉ nhận: ${Object.keys(URL_PARAMS).join(", ")}`);
+      if (!target || !Object.hasOwn(URL_PARAMS, name)) {
+        throw bad(`có tham số chưa hỗ trợ, chỉ nhận: ${Object.keys(URL_PARAMS).join(", ")}`);
+      }
       env[target] = value;
     }
-    if (!(host || url.searchParams.get("host")) || !url.pathname.slice(1)) throw bad("phải ghi rõ máy chủ và tên CSDL");
+    if (!(host || url.searchParams.get("host")) || !env.PGHOST || !url.pathname.slice(1)) {
+      throw bad("phải ghi rõ máy chủ và tên CSDL");
+    }
+    env.PGPORT ||= "5432";
+    env.PGUSER ||= userInfo().username;
+    if ([...Object.keys(parts), ...Object.values(URL_PARAMS)].some((name) => env[name]?.includes("\0"))) {
+      throw bad("không được chứa ký tự NUL");
+    }
   } catch (error) {
     if (error instanceof Error && error.message.startsWith("MIGRATION_")) throw error;
     throw bad("không phải chuỗi kết nối PostgreSQL hợp lệ");
   }
   return env;
+}
+
+function restoreDatabase(env: NodeJS.ProcessEnv): string {
+  const name = env.PGDATABASE;
+  // libpq có thể đọc đối số --dbname như một chuỗi kết nối và ghi đè mọi thiết lập đích.
+  if (!name || /[=\0]|^postgres(?:ql)?:\/\//.test(name)) {
+    throw new Error("MIGRATION_DATABASE_URL có tên CSDL không dùng được với pg_restore");
+  }
+  return name;
+}
+
+/** Kiểm trước khi mở kết nối. node-postgres và libpq có quy tắc giải mã URI khác nhau. */
+export function checkRestoreTarget(client: Pick<Client, "host" | "port" | "user" | "database">, env: NodeJS.ProcessEnv): void {
+  const database = restoreDatabase(env);
+  const port = Number(env.PGPORT);
+  if (
+    !env.PGHOST ||
+    env.PGHOST.includes(",") ||
+    !/^\d+$/.test(env.PGPORT ?? "") ||
+    port < 1 ||
+    port > 65535 ||
+    client.host !== env.PGHOST ||
+    client.port !== port ||
+    !env.PGUSER ||
+    client.user !== env.PGUSER ||
+    client.database !== database
+  ) {
+    throw new Error(
+      "MIGRATION_DATABASE_URL cho đích kiểm tra khác đích khôi phục. Hãy dùng một máy chủ, cổng, tài khoản và tên CSDL rõ ràng",
+    );
+  }
+}
+
+/** Dùng IP mà kết nối kiểm tra đã chọn, giữ tên máy chủ để libpq kiểm chứng chỉ TLS. */
+export function pinRestoreAddress(env: NodeJS.ProcessEnv, stream: Duplex): NodeJS.ProcessEnv {
+  if (env.PGHOST?.startsWith("/")) return { ...env, PGHOSTADDR: undefined };
+  const address = stream instanceof Socket ? stream.remoteAddress : undefined;
+  if (!address || !isIP(address)) throw new Error("không xác định được địa chỉ IP đích đã kiểm tra");
+  return { ...env, PGHOSTADDR: address };
 }
 
 function run(
@@ -89,9 +150,10 @@ export function backup(env: NodeJS.ProcessEnv, file: string): void {
 }
 
 export function pgRestore(env: NodeJS.ProcessEnv, file: string): void {
+  const database = restoreDatabase(env);
   const input = openSync(file, "r");
   try {
-    run("pg_restore", ["--no-owner", "--single-transaction", `--dbname=${env.PGDATABASE}`], env, input, 1);
+    run("pg_restore", ["--no-owner", "--single-transaction", `--dbname=${database}`], env, input, 1);
   } finally {
     closeSync(input);
   }
@@ -126,9 +188,11 @@ export async function restore(db: SqlRunner, load: () => unknown): Promise<strin
 
 // Bảng đăng nhập chỉ `app_auth` có quyền; bảng có `org_id` (trừ `members`) chỉ `app_rw` có quyền, RLS bật và ép.
 // Không vai trò nào được TRUNCATE, vì lệnh đó không chịu RLS.
-const WRONG = `WITH auth(name, need) AS (
+const wrongPrivileges = (needsSignInAttempts: boolean) => `WITH auth(name, need) AS (
   SELECT name, 'SELECT,INSERT,UPDATE,DELETE' FROM unnest(ARRAY['user', 'session', 'account', 'verification', 'rateLimit']) AS name
   UNION ALL VALUES ('organizations', 'SELECT,INSERT'), ('members', 'SELECT,INSERT')
+  UNION ALL SELECT 'sign_in_attempts', 'SELECT,INSERT,UPDATE,DELETE'
+  WHERE ${needsSignInAttempts} OR to_regclass('public.sign_in_attempts') IS NOT NULL
 ),
 business AS (
   SELECT c.oid, c.relname, c.relrowsecurity AND c.relforcerowsecurity AND EXISTS (SELECT FROM pg_policy p WHERE p.polrelid = c.oid) AS rls
@@ -142,13 +206,18 @@ UNION ALL SELECT relname || ': quyền của app_rw, app_auth sai' FROM business
 UNION ALL SELECT 'không có bảng nghiệp vụ nào' WHERE NOT EXISTS (SELECT FROM business)
 UNION ALL SELECT 'audit_log: quyền cho sửa hoặc xoá nhật ký' WHERE has_table_privilege('app_rw', to_regclass('public.audit_log'), 'UPDATE, DELETE')
 UNION ALL SELECT name || ': quyền của app_rw, app_auth sai hoặc thiếu bảng' FROM auth, to_regclass(format('public.%I', name)) AS t
-  WHERE t IS NULL OR EXISTS (SELECT FROM unnest(string_to_array(need, ',')) AS p WHERE NOT has_table_privilege('app_auth', t, p))
+  WHERE t IS NULL OR (name = 'sign_in_attempts' AND NOT EXISTS (SELECT FROM pg_class WHERE oid = t AND relkind IN ('r', 'p')))
+  OR EXISTS (SELECT FROM unnest(string_to_array(need, ',')) AS p WHERE NOT has_table_privilege('app_auth', t, p))
   OR has_table_privilege('app_auth', t, 'TRUNCATE') OR has_table_privilege('app_rw', t, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
 UNION ALL SELECT r.rolname || ': vai trò vượt được RLS' FROM pg_roles r WHERE r.rolname IN ('app_rw', 'app_auth')
   AND EXISTS (SELECT FROM pg_roles p WHERE (p.rolsuper OR p.rolbypassrls) AND pg_has_role(r.oid, p.oid, 'MEMBER'))`;
 
 /** Chỉ đọc danh mục. Chính sách và trigger là của bản nguồn, chép nguyên trong một giao dịch: thử ghi ở đây chỉ dễ báo nhầm. */
 export async function checkRestored(db: SqlRunner): Promise<void> {
-  const wrong = (await db.rows(WRONG)).map((row) => row.wrong);
+  const [migrationTable] = await db.rows("SELECT to_regclass('public.app_migrations') IS NOT NULL AS present");
+  const needsSignInAttempts =
+    migrationTable?.present === true &&
+    (await db.rows("SELECT 1 FROM public.app_migrations WHERE name = '0003_sign_in_attempts.sql'")).length > 0;
+  const wrong = (await db.rows(wrongPrivileges(needsSignInAttempts))).map((row) => row.wrong);
   if (wrong.length > 0) throw new Error(`bản khôi phục sai, đừng dùng:\n${wrong.join("\n")}`);
 }

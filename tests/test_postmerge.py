@@ -125,12 +125,13 @@ class PostMergeTest(unittest.TestCase):
         self.feature(name)
         newer = self.feature("feat/newer", record=False)
 
-        def move_tip(root: Path, *argv: str) -> tuple[int, str]:
-            if argv[1:3] in (("branch", "-D"), ("update-ref", "--no-deref")):
-                self.git(self.repo, "branch", "-f", name, newer)
-            return self.fake_run(root, *argv)
+        transaction = pm._delete_transaction
 
-        with unittest.mock.patch.object(pm, "_run", move_tip):
+        def move_tip(root: Path, ref: str, tip: str, rows: list[dict[str, str]]) -> str:
+            self.git(self.repo, "branch", "-f", name, newer)
+            return transaction(root, ref, tip, rows)
+
+        with unittest.mock.patch.object(pm, "_delete_transaction", move_tip):
             self.assertEqual(pm.sweep_branches(self.repo, False).done, [])
         self.assertEqual(self.git(self.repo, "rev-parse", name), newer)
 
@@ -309,17 +310,17 @@ class PostMergeTest(unittest.TestCase):
         self.assertIn("feat/done", self.branches())
         with unittest.mock.patch.object(pm, "_log", return_value=False):
             self.assertIn("nhật ký", pm.sweep_branches(self.repo, False).kept[0])
-        for verb in ("update-ref", "worktree"):
-            if verb == "worktree":
-                self.git(self.repo, "worktree", "add", "-q", str(self.tmp / "wt"), "feat/done")
+        with unittest.mock.patch.object(pm, "_delete_transaction", return_value="hỏng"):
+            self.assertTrue(pm.sweep_branches(self.repo, False).kept[0].endswith("hỏng"))
+        self.git(self.repo, "worktree", "add", "-q", str(self.tmp / "wt"), "feat/done")
 
-            def fail(root: Path, *argv: str, verb: str = verb) -> tuple[int, str]:
-                if argv[1:3] in ((verb, "--no-deref"), (verb, "remove")):
-                    return 1, "hỏng"
-                return self.fake_run(root, *argv)
+        def fail(root: Path, *argv: str) -> tuple[int, str]:
+            if argv[1:3] == ("worktree", "remove"):
+                return 1, "hỏng"
+            return self.fake_run(root, *argv)
 
-            with unittest.mock.patch.object(pm, "_run", fail):
-                self.assertTrue(pm.sweep_branches(self.repo, False).kept[0].endswith("hỏng"))
+        with unittest.mock.patch.object(pm, "_run", fail):
+            self.assertTrue(pm.sweep_branches(self.repo, False).kept[0].endswith("hỏng"))
 
     def test_git_failures(self) -> None:
         self.feature("feat/done")
@@ -425,9 +426,57 @@ class PostMergeTest(unittest.TestCase):
         with unittest.mock.patch.object(pm, "_run", side_effect=AssertionError):
             self.assertFalse(pm.enabled(self.core))
 
+    def test_delete_requires_complete_worktree_snapshot(self) -> None:
+        name = "feat/late"
+        ref = f"refs/heads/{name}"
+        tip = self.feature(name)
+        for rows in (None, [], [{"worktree": str(self.repo)}], [{"branch": ref}]):
+            with self.subTest(rows=rows), unittest.mock.patch.object(pm, "_worktree_rows", return_value=rows):
+                self.assertTrue(pm._delete_tip(self.repo, ref, tip))
+                self.assertEqual(self.git(self.repo, "rev-parse", ref), tip)
+
+    def test_checkout_during_delete(self) -> None:
+        name = "feat/late"
+        tip = self.feature(name)
+
+        transaction = pm._delete_transaction
+
+        def checkout(root: Path, ref: str, tip: str, rows: list[dict[str, str]]) -> str:
+            self.git(root, "checkout", "-q", name)
+            result = transaction(root, ref, tip, rows)
+            self.commit(root, "after", "checkout")
+            return result
+
+        with unittest.mock.patch.object(pm, "_delete_transaction", checkout):
+            self.assertFalse(pm.sweep_branches(self.repo, False).done)
+        self.assertEqual(self.git(self.repo, "rev-parse", "HEAD^"), tip)
+
+    def test_detached_worktree_checkout_at_same_tip(self) -> None:
+        name = "feat/late"
+        tip = self.feature(name)
+        path = self.tmp / "same-tip"
+        self.git(self.repo, "worktree", "add", "-q", "--detach", str(path), tip)
+        transaction = pm._delete_transaction
+
+        def checkout(root: Path, ref: str, tip: str, rows: list[dict[str, str]]) -> str:
+            self.git(path, "checkout", "-q", name)
+            return transaction(root, ref, tip, rows)
+
+        with unittest.mock.patch.object(pm, "_delete_transaction", checkout):
+            self.assertFalse(pm.sweep_branches(self.repo, False).done)
+        self.assertEqual(self.git(path, "rev-parse", "HEAD"), tip)
+
+    def test_full_open_page_keeps_branches(self) -> None:
+        self.feature("feat/late")
+        self.open = [{"headRefName": f"head-{i}", "baseRefName": "main"} for i in range(200)]
+        self.assertFalse(pm.sweep_branches(self.repo, True).done)
+
     def test_parser(self) -> None:
         parser = argparse.ArgumentParser()
         pm.add_parsers(parser.add_subparsers(), self.core)
+        with self.assertRaises(SystemExit) as error:
+            parser.parse_args(["cleanup-merged", "--dry-run", "--auto"])
+        self.assertEqual(error.exception.code, 2)
         args = parser.parse_args(["cleanup-merged", "--dry-run"])
         with unittest.mock.patch.object(pm, "command", return_value=0) as command:
             self.assertEqual(args.fn(args), 0)

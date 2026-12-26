@@ -6,6 +6,9 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- T-5913 kiểm HEAD khi dọn nhánh, giữ nhánh khi danh sách PR mở chạm trần và từ chối dùng chung `--auto` với `--dry-run`. Xem [giới hạn khi checkout đồng thời](docs/adr/0199-cleanup-ref-transaction.md).
+- Gói `web-app-ts` kiểm đích khôi phục và quyền bảng đếm đăng nhập, giới hạn tham số SMTP ở `name`, rút khai đạt BE-AUTH-004 khi chưa đổi ID phiên sau cấp quyền. Sửa bài kiểm proxy và dữ liệu thử nghiệm.
+
 - T-5912: `web-api-ts` chỉ đặt một hạn chờ và đóng pool một lần khi nhận liên tiếp nhiều tín hiệu `SIGTERM`.
 
 - T-5911: `web-app-ts` giữ tệp đích nếu có lượt khác tạo bản sao lưu trong khi `pg_dump` chạy. Thư mục đích cần hỗ trợ liên kết cứng.

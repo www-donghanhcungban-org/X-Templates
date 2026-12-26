@@ -77,6 +77,18 @@ class ProcessBillingTest(unittest.TestCase):
         self.assertEqual(len(sub.notices), 3)
         self.assertIsNone(sub.access(day(10)))
 
+    def test_repeated_cancel_keeps_first_cutoff(self):
+        self.sub.quote("base", "basic", "USD", day(4), day(10))
+        self.sub.payment("paid", "base", day(4), "paid")
+        self.sub.cancel(day(5))
+        self.sub.cancel(day(5))
+        self.sub.cancel(day(7))
+        self.assertEqual(self.sub.access(day(4)), "basic")
+        self.assertIsNone(self.sub.access(day(5)))
+        self.assertIsNone(self.sub.access(day(6)))
+        with self.assertRaises(ValueError):
+            self.sub.cancel(day(4))
+
     def test_concurrent_retry_refund_reconciliation(self):
         sub = self.sub
         sub.quote("base", "basic", "USD", day(4), day(9))

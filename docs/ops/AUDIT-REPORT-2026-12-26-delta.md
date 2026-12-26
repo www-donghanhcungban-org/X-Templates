@@ -13,6 +13,18 @@ Phạm vi `c00be5dc..eeefbd8d`. Cổng phát hành đếm 182 tệp ngoài tài 
 
 ## Bằng chứng và giới hạn
 
+Hai lượt độc lập dùng PGlite và adapter phiên của gói để tạo phiên trước khi gọi createOrganization. Vai trò chuyển từ trống thành owner, phiên ban đầu vẫn hợp lệ. AUD-HAR-1104 sửa lời chứng trong manifest theo D-991. Dự án phải tự đáp ứng BE-AUTH-004.
+
+Tổng cộng 2 đỏ, 6 cam, 7 xanh. Rà chéo phần còn lại bao gồm 16 tệp công cụ và harness, 112 tệp gói mẫu, framework, CI và E2E, cùng kiểm thử, tài liệu và nghiên cứu. Đối chiếu trọng số của 1.624 lớp, có 25 lớp dùng mặc định. Rà lại các điểm giao giữa quy trình thu bằng chứng, phiên, migration và công cụ khôi phục. T-5913 bổ sung kiểm mẫu thiếu nhóm thử, sửa ba lệnh kiểm trong sổ và ba phụ thuộc đã đóng. Sổ ghi lại giới hạn triển khai của hai ADR. [ADR-0199](../adr/0199-cleanup-ref-transaction.md) nêu giới hạn với checkout song song.
+
+Đối chiếu D-990, ba ca sau đều được hai người rà tái hiện độc lập.
+
+- AUD-HAR-1103. Trong repo tạm của PostMergeTest, checkout nhánh mục tiêu ngay khi spy nhận update-ref. HEAD vẫn trỏ tới nhánh vừa bị xóa.
+- AUD-DATA-028. Tạo pg.Client từ URL có tên demo%40stage, so với PGDATABASE của pgEnv. Tên sau giải mã khác nhau. Không kết nối máy chủ.
+- AUD-CFG-1010. Dựng transport có requireTLS bật và URL chứa ?requireTLS=false. Đọc cờ thực tế thấy false. Không gửi thư.
+
+T-5859 và T-5874 đã triển khai theo PLAN và README. ADR-0197 và ADR-0198 phản ánh thời điểm quyết định. Thử hủy hai lần trong mẫu thuê bao làm dời ngày mất quyền. SHA thử nghiệm cần thêm mốc tương đương trên main.
+
 Các lượt kiểm riêng chạy 58 ca process và SMTP, kiểm liên kết và 34 cặp màu trên mỗi bộ van-hanh, am, thoang. Tất cả trả 0.
 
 - `python3 scripts/xt.py audit plan --status docs/ops/AUDIT-STATUS.md` trả 0. Mười hai nhóm cần quét lại, CFG không có diff theo bộ lọc. Rà các giao điểm giữa cấu hình, hook, CI và gói mẫu.

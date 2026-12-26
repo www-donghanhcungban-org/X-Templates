@@ -54,6 +54,8 @@ class GrowthTest(unittest.TestCase):
         }
         assignments = [{"id": "a", "group": "control"}, {"id": "b", "group": "treatment"}]
         self.assertEqual(growth.experiment(plan, assignments), "chưa đủ mẫu")
+        one_arm = [{"id": "a", "group": "control"}, {"id": "b", "group": "control"}]
+        self.assertEqual(growth.experiment(dict(plan, sample_required=2, max_imbalance=2), one_arm), "chưa đủ mẫu")
         self.assertEqual(
             growth.experiment(plan, assignments + [{"id": "c", "group": "control"}, {"id": "d", "group": "treatment"}]),
             "đủ mẫu",

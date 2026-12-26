@@ -10,6 +10,13 @@ import { mailSettings, sendMail } from "../src/server/mail.ts";
 import { logged } from "./helpers.ts";
 
 const MAIL = { to: "an@example.com", subject: "Đặt mật khẩu", text: "Mở liên kết: http://localhost:3000/x" };
+it("không nhận tham số URL ghi đè chính sách TLS", () => {
+  for (const query of ["requireTLS=false", "tls.rejectUnauthorized=false", "host=localhost"]) {
+    vi.stubEnv("SMTP_URL", `smtp://mail.example.com:587/?${query}`);
+    expect(mailSettings).toThrow(/SMTP_URL/);
+  }
+});
+
 let folder: string;
 beforeEach(async () => {
   folder = await mkdtemp(path.join(os.tmpdir(), "mail-"));

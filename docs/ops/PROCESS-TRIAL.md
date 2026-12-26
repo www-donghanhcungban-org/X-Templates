@@ -38,6 +38,8 @@ Tổng chi phí trên tính năng đạt, thời gian giao, tỷ lệ mở lại
 
 Ngày chạy mẫu là 26/12/2026. Hẹn đọc ngày 02/01 và 25/01/2027 cho mẫu này. Một lượt trên đích thật phải ghim lại mốc, tập mẫu và ngày bắt đầu của chính nó. Không thay ngày thực bằng ngày hẹn. Lưu riêng từng lần thất bại, chi phí, thời gian, sự cố, tỷ lệ mở lại, nợ và phiếu nghiệm thu. Không có số liệu thì giữ trống.
 
+Mốc gốc của mẫu là `63252e5399c964cea282c70036d6051fc3580726`. Nội dung `tests/fixtures/process` và `tests/test_process_trial.py` tại mốc `91d333a4` trên main tương đương với mốc gốc theo `git diff --exit-code`.
+
 | Quy trình | Quyết định hiện tại | Điều kiện còn thiếu |
 |---|---|---|
 | Phạm vi, quyền và thiết kế T-5887…5891 | Giữ bộ kiểm cục bộ | Kiểm từng blueprint và quyền thực, đối soát miễn, kiểm lại nợ |

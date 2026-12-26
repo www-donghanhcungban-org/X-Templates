@@ -1,10 +1,14 @@
 ---
 title: Gói web-app-ts — ứng dụng web nghiệp vụ, khai báo tài nguyên một lần
 kind: index
-updated: 2026-12-25
+updated: 2026-12-26
 ---
 
 # Gói `web-app-ts`
+
+**Giới hạn phiên đăng nhập.** Khi người dùng tạo tổ chức và thành chủ, phiên cũ vẫn còn hiệu lực.
+Dự án cần tạo lại ID phiên khi đổi đặc quyền và kiểm mọi đường cấp quyền trước khi xác nhận BE-AUTH-004.
+`SMTP_URL` chỉ nhận tham số truy vấn `name` (tên máy gửi) để tránh ghi đè cấu hình TLS.
 
 > Next.js, React, Tailwind, Base UI, Better Auth, Kysely và PostgreSQL. Khai một tài nguyên ở một tệp thì có bảng, danh sách, tìm
 > kiếm, form, kiểm dữ liệu, quyền theo vai trò, cô lập tổ chức và nhật ký. Lý do chọn nền:
