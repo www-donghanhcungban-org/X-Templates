@@ -1847,3 +1847,8 @@
 | AUD-TEST-1074 | 🟠 | đã sửa | Ca chọn tính năng lấy đáp án từ chính lần ghép | đo được: bỏ features vẫn xanh | `python3 -m unittest tests.test_process_selection` | Rà G7 648a5508 · #1491 |
 | AUD-TEST-1075 | 🟠 | đã sửa | Tự khai mã thoát có thể nâng mức L5 | đo được: phiếu ghi lệnh false, exit 0 được nhận | `python3 -m unittest tests.test_process_depth` | Rà G7 648a5508 · #1491 |
 | AUD-TEST-1076 | 🟠 | đã sửa | Hai hàng cohort trùng hành trình và kỳ đo ghi đè nhau | đo được: chèn hàng trùng có thêm ID ở đầu vẫn xanh | `python3 -m unittest tests.test_process_outcome` | Rà G7 648a5508 · #1491 |
+| AUD-HAR-1101 | 🔴 | mở | Xem trước cùng chế độ tự động có thể xóa thật | đo được: spy nhận dry=False khi truyền cả hai cờ | `python3 -m unittest tests.test_postmerge` | [G7](AUDIT-REPORT-2026-12-26-delta.md) |
+| AUD-HAR-1102 | 🟠 | mở | Bỏ sót nhánh đích của PR mở thứ 201 | đo được: mô phỏng 201 PR thấy nhánh trong danh sách dọn | `python3 -m unittest tests.test_postmerge` | G7 eeefbd8d |
+| AUD-DATA-027 | 🟠 | mở | Khôi phục báo đạt dù mất bảng đếm đăng nhập sau migration 0003 | đo được: bỏ bảng trong PGlite sau migrate | `pnpm exec vitest run test/backup.test.ts` | G7 eeefbd8d |
+| AUD-CI-062 | 🟠 | mở | Bài proxy nhận nhầm tiến trình cũ đang nghe cổng | đo được: socket có sẵn và tiến trình con chưa bind vẫn vào thân context | `python3 -m unittest tests.test_pack_web_app` | G7 eeefbd8d |
+| AUD-TEST-1077 | 🟢 | mở | Phiếu toàn dấu cách vẫn đủ kỳ | đo được: thay receipt bằng ba dấu cách trên mẫu thử | `python3 -m unittest tests.test_process_outcome` | chủ: nhóm khung · hạn: 2027-01-02 |
