@@ -24,6 +24,7 @@ for _dir in (ROOT / "scripts", ROOT / ".claude" / "hooks"):
 
 import guard
 import xt
+import xt_autonomy_bench as ab
 from xt_merge_actor import STALE_KEY, check_verdict
 from xt_policy_types import ActorFacts, actor_from
 
@@ -74,7 +75,7 @@ class Real(contextlib.AbstractContextManager["Real"]):
             "hard_auto": True,
             "merge_review": "required" if review_path else "optional",
         }
-        result: dict[str, Any] = xt._bench_pr(inp, xt.BenchEnv(Path(self.root)))
+        result: dict[str, Any] = ab._bench_pr(inp, ab.BenchEnv(Path(self.root), xt))
         return result
 
     def merge_code(self, decision: dict[str, Any], pin: str) -> str:

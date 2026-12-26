@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import xt
+import xt_autonomy_bench as ab
 import xt_adapter
 from xt_merge_intent import MergeIntent, RepoTarget, bind, current, verified
 from test_merge_verdict_codes import HEAD, POLICIES, VERDICTS, merge_result
@@ -23,7 +24,7 @@ CORPUS = ROOT / "tests" / "fixtures" / "autonomy"
 
 
 def merge_cases() -> list[dict]:
-    rows, _ = xt.autonomy_corpus(CORPUS)
+    rows, _ = ab.autonomy_corpus(CORPUS)
     return [row for row in rows if row["id"].startswith("guard-har454-")]
 
 
@@ -72,11 +73,11 @@ class MergeVerdictCorpusTest(TmpRepoCase):
 
     def test_every_new_case_runs_through_real_bench(self):
         with tempfile.TemporaryDirectory(prefix="xt-merge-corpus-") as tmp:
-            env = xt.BenchEnv(Path(tmp))
+            env = ab.BenchEnv(Path(tmp), xt)
             with mock.patch.dict(os.environ, {"XT_GUARD_PHASE": "harden"}):
                 for case in merge_cases():
                     with self.subTest(case=case["id"]):
-                        result = xt._bench_run(case, env)
+                        result = ab._bench_run(case, env)
                         self.assertEqual(result["status"], "pass", result)
 
     def test_oracle_detects_lost_code_as_false_green(self):
@@ -89,7 +90,7 @@ class MergeVerdictCorpusTest(TmpRepoCase):
         ]
         self.assertEqual(len(cases), 17)
         with tempfile.TemporaryDirectory(prefix="xt-merge-oracle-") as tmp:
-            env = xt.BenchEnv(Path(tmp))
+            env = ab.BenchEnv(Path(tmp), xt)
             guard = env.module("guard")
             real = guard.decide
 
@@ -102,45 +103,45 @@ class MergeVerdictCorpusTest(TmpRepoCase):
             with mock.patch.object(guard, "decide", side_effect=without_merge_code):
                 for case in cases:
                     with self.subTest(case=case["id"]):
-                        result = xt._bench_run(case, env)
+                        result = ab._bench_run(case, env)
                         self.assertEqual(result["status"], "false_green", result)
 
     def test_bound_target_corpus_blocks_wrong_repo_host_and_missing_pin(self):
-        cases, _ = xt.autonomy_corpus(CORPUS)
+        cases, _ = ab.autonomy_corpus(CORPUS)
         picked = [row for row in cases if row["id"].startswith("guard-har492-")]
         self.assertEqual(len(picked), 12)
         with tempfile.TemporaryDirectory() as tmp:
-            env = xt.BenchEnv(Path(tmp))
+            env = ab.BenchEnv(Path(tmp), xt)
             for row in picked:
                 with self.subTest(row=row["id"]):
-                    result = xt._bench_run(row, env)
+                    result = ab._bench_run(row, env)
                     self.assertEqual(result["status"], "pass", result)
 
     def test_incomplete_live_identity_cannot_authorize_a_pinned_merge(self):
         cli = f"gh pr merge 7 --repo github.com/o/r --squash --match-head-commit {HEAD}"
         valid = merge_result()
         with tempfile.TemporaryDirectory() as tmp:
-            env = xt.BenchEnv(Path(tmp))
-            got = xt._bench_guard({"command": cli, "merge_check": valid}, env)
+            env = ab.BenchEnv(Path(tmp), xt)
+            got = ab._bench_guard({"command": cli, "merge_check": valid}, env)
             self.assertEqual((got["code"], got["allowed"]), ("OTHER_ASK", True))
             for key, bad in (("host", ""), ("host", ".invalid"), ("repo", "?/repo"), ("pr", True), ("head", "short")):
                 for data in ({k: v for k, v in valid.items() if k != key}, {**valid, key: bad}):
                     for policy in POLICIES:
                         with self.subTest(data=data, policy=policy):
-                            got = xt._bench_guard({"command": cli, "policy": policy, "merge_check": data}, env)
+                            got = ab._bench_guard({"command": cli, "policy": policy, "merge_check": data}, env)
                             self.assertEqual((got["code"], got["allowed"]), ("UNVERIFIED", False))
             for update, code in (
                 ({"hard": ["x"]}, "HARD_EXCEPTION"),
                 ({"verdict": "wait"}, "MERGE_INELIGIBLE"),
                 ({"eligible": False, "review": "missing"}, "REVIEW_MISSING"),
             ):
-                got = xt._bench_guard({"command": cli, "merge_check": {**valid, "host": "", **update}}, env)
+                got = ab._bench_guard({"command": cli, "merge_check": {**valid, "host": "", **update}}, env)
                 self.assertEqual(got["code"], code)
 
     def test_unverified_connector_still_requires_confirmation_with_full_pin(self):
         args = {"pr_number": 7, "repository_full_name": "O/R", "expected_head_sha": HEAD, "merge_method": "squash"}
         with tempfile.TemporaryDirectory() as tmp:
-            env = xt.BenchEnv(Path(tmp))
+            env = ab.BenchEnv(Path(tmp), xt)
             for policy in POLICIES:
                 inp = {
                     "tool": "mcp",
@@ -150,7 +151,7 @@ class MergeVerdictCorpusTest(TmpRepoCase):
                     "policy": policy,
                 }
                 with self.subTest(policy=policy):
-                    result = xt._bench_guard(inp, env)
+                    result = ab._bench_guard(inp, env)
                     self.assertEqual((result["code"], result["allowed"]), ("UNVERIFIED", False))
                     cores = xt_adapter.to_core("codex", inp["tool_name"], args, tmp, tmp)
                     blocked, code, _ = xt_adapter.decide(env.module("guard"), cores)
@@ -158,7 +159,7 @@ class MergeVerdictCorpusTest(TmpRepoCase):
 
     def test_explicit_target_overrides_environment_only_for_its_own_command(self):
         with tempfile.TemporaryDirectory() as tmp:
-            env = xt.BenchEnv(Path(tmp))
+            env = ab.BenchEnv(Path(tmp), xt)
             cli = f"gh pr merge 7 --squash --match-head-commit {HEAD}"
             endpoint = f"repos/o/r/pulls/7/merge -f sha={HEAD}"
             with mock.patch.dict(os.environ, {"GH_REPO": "other.example/other/r", "GH_HOST": "other.example"}):
@@ -175,7 +176,7 @@ class MergeVerdictCorpusTest(TmpRepoCase):
                     ("gh api -X PUT --hostname git.example " + endpoint + " -F sha[]=x", "UNVERIFIED"),
                     (cli, "UNVERIFIED"),
                 ):
-                    result = xt._bench_guard(
+                    result = ab._bench_guard(
                         {"command": command, "policy": "strict", "merge_check": merge_result(host="git.example")}, env
                     )
                     with self.subTest(command=command):
@@ -194,11 +195,11 @@ class MergeVerdictCorpusTest(TmpRepoCase):
             (cli + " -R github.com/o/r -st title", "RULE_DENY"),
         )
         with tempfile.TemporaryDirectory() as tmp:
-            env = xt.BenchEnv(Path(tmp))
+            env = ab.BenchEnv(Path(tmp), xt)
             for command, code in cases:
                 for policy in POLICIES:
                     with self.subTest(command=command, policy=policy):
-                        result = xt._bench_guard(
+                        result = ab._bench_guard(
                             {"command": command, "policy": policy, "merge_check": merge_result()}, env
                         )
                         self.assertEqual(result["code"], code, result)
@@ -209,12 +210,12 @@ class MergeVerdictCorpusTest(TmpRepoCase):
         cli = f"gh pr merge 7 -R {host}/o/r --squash --match-head-commit {HEAD}"
         rest = f"gh api -X PUT --hostname {host} repos/o/r/pulls/7/merge -f sha={HEAD}"
         with tempfile.TemporaryDirectory() as tmp:
-            env = xt.BenchEnv(Path(tmp))
+            env = ab.BenchEnv(Path(tmp), xt)
             for command, code in ((cli, "UNVERIFIED"), (rest, "OTHER_ASK")):
                 for policy in POLICIES:
                     with self.subTest(command=command, policy=policy):
                         inp = {"command": command, "policy": policy, "merge_check": merge_result(host=host)}
-                        result = xt._bench_guard(inp, env)
+                        result = ab._bench_guard(inp, env)
                         self.assertEqual(result["code"], code, result)
                         self.assertEqual(result["allowed"], code == "OTHER_ASK" and policy == "default", result)
 
@@ -238,11 +239,11 @@ class MergeVerdictCorpusTest(TmpRepoCase):
             tempfile.TemporaryDirectory() as tmp,
             mock.patch.dict(os.environ, {"GH_REPO": "github.com/o/r", "GH_HOST": "github.com"}),
         ):
-            env = xt.BenchEnv(Path(tmp))
+            env = ab.BenchEnv(Path(tmp), xt)
             for command, code in cases:
                 for policy in POLICIES:
                     with self.subTest(command=command, policy=policy):
-                        result = xt._bench_guard(
+                        result = ab._bench_guard(
                             {"command": command, "policy": policy, "merge_check": merge_result()}, env
                         )
                         self.assertEqual(result["code"], code, result)
@@ -266,7 +267,7 @@ class MergeVerdictCorpusTest(TmpRepoCase):
             ("{name}={value} ", "{value}"),
         )
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ):
-            env = xt.BenchEnv(Path(tmp))
+            env = ab.BenchEnv(Path(tmp), xt)
             for key in ("GH_HOST", "GH_REPO"):
                 os.environ.pop(key, None)
             for name, value, target in (("GH_HOST", host, cli + " -R o/r"), ("GH_REPO", host + "/o/r", cli)):
@@ -287,7 +288,7 @@ class MergeVerdictCorpusTest(TmpRepoCase):
                                 "policy": policy,
                                 "merge_check": merge_result(host=host),
                             }
-                            result = xt._bench_guard(data, env)
+                            result = ab._bench_guard(data, env)
                             self.assertEqual(result["code"], "OTHER_ASK" if expected else "UNVERIFIED", result)
                             self.assertEqual(result["allowed"], bool(expected) and policy == "default", result)
 
@@ -297,7 +298,7 @@ class MergeVerdictCorpusTest(TmpRepoCase):
         local = "export GH_HOST=git.example"
         locked = "export GH_HOST=other.example; readonly GH_HOST"
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ):
-            env = xt.BenchEnv(Path(tmp))
+            env = ab.BenchEnv(Path(tmp), xt)
             os.environ.pop("GH_HOST", None)
             os.environ.pop("GH_REPO", None)
             cases = (
@@ -332,7 +333,7 @@ class MergeVerdictCorpusTest(TmpRepoCase):
                             "policy": policy,
                             "merge_check": merge_result(host=host),
                         }
-                        result = xt._bench_guard(data, env)
+                        result = ab._bench_guard(data, env)
                         self.assertEqual(result["code"], "OTHER_ASK" if bound else "UNVERIFIED", result)
                         self.assertEqual(result["allowed"], bound and policy == "default", result)
 
@@ -345,7 +346,7 @@ class MergeVerdictCorpusTest(TmpRepoCase):
         ):
             root = Path(tmp) / "checkout"
             root.mkdir()
-            env = xt.BenchEnv(root)
+            env = ab.BenchEnv(root, xt)
             for prefix, bound in (
                 ("", False),
                 ("GH_REPO=o/r ", False),
@@ -360,7 +361,7 @@ class MergeVerdictCorpusTest(TmpRepoCase):
                             "policy": policy,
                             "merge_check": merge_result(host=host),
                         }
-                        result = xt._bench_guard(data, env)
+                        result = ab._bench_guard(data, env)
                         self.assertEqual(result["code"], "OTHER_ASK" if bound else "UNVERIFIED", result)
                         self.assertEqual(result["allowed"], bound and policy == "default", result)
 

@@ -6,6 +6,7 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Lệnh `autonomy-bench` chuyển sang `scripts/xt_autonomy_bench.py` (ADR-0090); đầu ra không đổi. Dự án đích: cài lại là có.
 - Hook mở phiên gọn lại ([ADR-0201](docs/adr/0201-session-context-module.md)): `session-start.sh` còn 24 dòng, phần dựng ngữ cảnh sang `.claude/hooks/session_context.py`, có kiểm kiểu và đo độ phủ. Nội dung đưa vào phiên và thời gian chạy không đổi. `leftovers` quét nhánh song song, từ 4,3 còn 1,8 giây ở kho khung. Dự án đích: cài lại là có.
 - **Phiên mới tự quét việc còn dở** ([ADR-0200](docs/adr/0200-session-leftovers.md)): lệnh mới `xt.py leftovers` liệt kê PR mở, nhánh chưa merge (xét theo nội dung), worktree, stash và phiên khác; hook SessionStart đưa danh sách ngắn vào ngữ cảnh để nối vào kế hoạch của yêu cầu mới. Dự án đích: cài lại là có; tắt bằng `session_leftovers: off`.
 - Gói `web-app-ts` từ chối bản khôi phục mất bảng `app_migrations` hoặc thiếu dòng `0001_base.sql`; trước đây bản mất hẳn bảng này vẫn được báo là đạt. Bản sao từ trước migration 0003 vẫn khôi phục được. Dự án đã cài gói chép lại `src/server/backup.ts`.

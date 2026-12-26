@@ -27,6 +27,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parent), str(ROOT / "scripts"), str
 import guard
 import install
 import xt
+import xt_autonomy_bench as ab
 import xt_adapter
 import xt_hook_cover
 from test_hook_matchers import hook_commands
@@ -698,22 +699,22 @@ class ReportTest(FailureCase):
         self.assertIn("fence.sh", xt_hook_cover.fault(proj))
 
     def test_bench_with_raising_rules(self) -> None:
-        real = xt.BenchEnv.module
+        real = ab.BenchEnv.module
 
-        def broken(env: xt.BenchEnv, name: str) -> Any:
+        def broken(env: ab.BenchEnv, name: str) -> Any:
             mod = real(env, name)
             mod._rule_decision = unittest.mock.Mock(side_effect=RuntimeError("hỏng"))
             return mod
 
-        env = xt.BenchEnv(self.project()[0])
+        env = ab.BenchEnv(self.project()[0], xt)
         cases = (("cat .env", False), ("npm test", False), ("git push origin x", False), ("ls", True))
-        with unittest.mock.patch.object(xt.BenchEnv, "module", broken):
+        with unittest.mock.patch.object(ab.BenchEnv, "module", broken):
             for policy in ("default", "strict"):
                 for command, want in cases:
                     with self.subTest(policy=policy, command=command):
-                        got = xt._bench_guard({"tool": "bash", "command": command, "policy": policy}, env)
+                        got = ab._bench_guard({"tool": "bash", "command": command, "policy": policy}, env)
                         self.assertEqual(got["allowed"], want)
-                got = xt._bench_guard({"tool": "edit", "path": "src/a.py", "policy": policy}, env)
+                got = ab._bench_guard({"tool": "edit", "path": "src/a.py", "policy": policy}, env)
                 self.assertFalse(got["allowed"])
 
 

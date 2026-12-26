@@ -22,6 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import xt
+import xt_autonomy_bench as ab
 
 CORPUS = ROOT / "tests" / "fixtures" / "autonomy"
 H = "a" * 40
@@ -68,7 +69,7 @@ class AutonomyBenchRepoTest(unittest.TestCase):
 
     def test_autonomy_bench_ids_unique_and_scope_disjoint(self):
         """Mỗi ID ngoài phạm vi có lý do và không đồng thời được phủ (khai thừa che mất ca)."""
-        cases, scope = xt.autonomy_corpus(CORPUS)
+        cases, scope = ab.autonomy_corpus(CORPUS)
         covered = {r for c in cases for r in c["refs"]}
         self.assertEqual(sorted(covered & set(scope)), [])
         self.assertTrue(all(scope.values()))
@@ -77,15 +78,15 @@ class AutonomyBenchRepoTest(unittest.TestCase):
         """AUD-TEST-127: scope.json chỉ chứa ID bắt buộc (REC §2 + 🔴/🟠 `đã sửa`), như `note` và `autonomy_required`.
 
         Đọc từng dòng `| AUD-…` của cả hai sổ bằng quét thô, độc lập với `md_tables` (AUD-HAR-448)."""
-        _, scope = xt.autonomy_corpus(CORPUS)
+        _, scope = ab.autonomy_corpus(CORPUS)
         rows: dict[str, list[tuple[str, str]]] = {}
         for name in ("AUDIT-STATUS.md", "AUDIT-STATUS-ARCHIVE.md"):
             for line in (ROOT / "docs" / "ops" / name).read_text(encoding="utf-8").splitlines():
                 if line.startswith("| AUD-"):
                     cells = xt.split_md_row(line)
                     rows.setdefault(cells[0], []).append((cells[1], cells[2]))
-        plan = (ROOT / xt.AUTONOMY_REMEDIATION).read_text(encoding="utf-8")
-        rec = set(xt.REC_ROW_RE.findall(plan.split("\n## 2.", 1)[-1].split("\n## 3.", 1)[0]))
+        plan = (ROOT / ab.AUTONOMY_REMEDIATION).read_text(encoding="utf-8")
+        rec = set(ab.REC_ROW_RE.findall(plan.split("\n## 2.", 1)[-1].split("\n## 3.", 1)[0]))
         extra = sorted(
             i
             for i in scope
@@ -100,11 +101,11 @@ class AutonomyBenchRepoTest(unittest.TestCase):
         row = re.compile(r"^\| (AUD-[A-Z0-9]+(?:-[A-Z0-9]+)*-[0-9]+) \| (?:🔴|🟠) \| đã sửa \|", re.M)
         ledgers = [ROOT / xt.AUDIT_STATUS_DEFAULT, ROOT / xt.AUDIT_ARCHIVE_DEFAULT]
         raw = [i for p in ledgers for i in row.findall(p.read_text(encoding="utf-8"))]
-        need = xt.autonomy_required(ROOT, "không-có.md", xt.AUDIT_STATUS_DEFAULT)["audit"]
+        need = ab.autonomy_required(xt, ROOT, "không-có.md", xt.AUDIT_STATUS_DEFAULT)["audit"]
         self.assertEqual(sorted(need), sorted(raw))
         archive = (ROOT / xt.AUDIT_ARCHIVE_DEFAULT).read_text(encoding="utf-8")
         after_note = row.findall(archive.split("\n## Phát hiện\n", 1)[1].split("\n> ", 1)[-1])  # sau ghi chú giữa bảng
-        _, scope = xt.autonomy_corpus(CORPUS)
+        _, scope = ab.autonomy_corpus(CORPUS)
         gone = next(i for i in [*after_note, *raw] if i in scope)  # hết ca sau ghi chú: ID bất kỳ (AUD-HAR-449)
         with tempfile.TemporaryDirectory() as tmp:
             corpus = Path(tmp) / "c"
@@ -114,7 +115,7 @@ class AutonomyBenchRepoTest(unittest.TestCase):
                 item["ids"] = [i for i in item["ids"] if i != gone]
             (corpus / "scope.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
             passed = {"status": "pass"}
-            with unittest.mock.patch.object(xt, "_bench_run", lambda c, env: {**c, **passed}):
+            with unittest.mock.patch.object(ab, "_bench_run", lambda c, env: {**c, **passed}):
                 rc, out, err = bench("--corpus", str(corpus), "--json")
         self.assertEqual((rc, json.loads(out)["coverage"]["uncovered"]), (1, [gone]), err)
 
@@ -128,13 +129,13 @@ class AutonomyBenchRepoTest(unittest.TestCase):
             guard = unittest.mock.Mock()
             guard._bench_real_can_change = lambda path: seen.append(path) or True  # như root
             guard._git_exec_path = lambda: str(core)
-            xt._bench_pin_exec_path(guard)
-            xt._bench_pin_exec_path(guard)
+            ab._bench_pin_exec_path(guard)
+            ab._bench_pin_exec_path(guard)
             self.assertFalse(guard._agent_can_change(str(core / "git-submodule")))
             self.assertTrue(guard._agent_can_change(str(Path(tmp) / "bin" / "git-pusj")))
             self.assertEqual(seen, [str(Path(tmp) / "bin" / "git-pusj")])  # một lớp: hàm thật gọi đúng một lần
             guard._git_exec_path = lambda: ""
-            xt._bench_pin_exec_path(guard)
+            ab._bench_pin_exec_path(guard)
             self.assertTrue(guard._agent_can_change(str(core / "git-submodule")))
 
     def test_autonomy_bench_detects_regression_as_false_green(self):
@@ -154,7 +155,7 @@ class AutonomyBenchRepoTest(unittest.TestCase):
     def test_autonomy_bench_guard_append_parallel_have_controls_and_audit_refs(self):
         """Giữ tái hiện #308 và đối chứng trong cổng: mỗi lỗi có ca chặn và ca hợp lệ. Phạm vi là lệnh nhìn thấy
         trong mô hình guard (D-218), không bảo đảm mọi cách dựng lệnh shell đều được phân tích."""
-        cases, _ = xt.autonomy_corpus(CORPUS)
+        cases, _ = ab.autonomy_corpus(CORPUS)
         for ref in ("AUD-SEC-125", "AUD-SEC-121"):
             with self.subTest(ref=ref):
                 rows = [c for c in cases if ref in c["refs"]]
@@ -166,18 +167,18 @@ class AutonomyBenchRepoTest(unittest.TestCase):
     def test_autonomy_bench_guard_append_parallel_regressions_are_false_green(self):
         """Gỡ hai bảo vệ của #308 trong bộ nhớ: corpus phải bắt lại lỗi thay vì tiếp tục báo xanh."""
         ids = {"guard-sec125-assign-append-rm-root", "guard-sec121-parallel-args-rm-root"}
-        cases, _ = xt.autonomy_corpus(CORPUS)
+        cases, _ = ab.autonomy_corpus(CORPUS)
         selected = [c for c in cases if c["id"] in ids]
         self.assertEqual({c["id"] for c in selected}, ids)
         with tempfile.TemporaryDirectory(prefix="xt-bench-regression-") as tmp:
-            env = xt.BenchEnv(Path(tmp))
+            env = ab.BenchEnv(Path(tmp), xt)
             guard = env.module("guard")
             with (
                 unittest.mock.patch.object(guard, "ENV_ASSIGN_RE", re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*")),
                 unittest.mock.patch.object(guard, "_parallel_jobs", return_value=([], "")),
                 unittest.mock.patch.object(guard, "_parallel_why", return_value=""),  # AUD-SEC-887
             ):
-                rows = [xt._bench_run(c, env) for c in selected]
+                rows = [ab._bench_run(c, env) for c in selected]
         self.assertEqual({r["id"] for r in rows if r["status"] == "false_green"}, ids)
 
     def test_autonomy_bench_pending_reproduces_open_gaps(self):
@@ -192,7 +193,7 @@ class AutonomyBenchRepoTest(unittest.TestCase):
             "guard-adv-sec077-surrogate-crash": "echo x > a\ud800b; rm -rf ~",
             "guard-adv-ssh-loopback-default": "ssh localhost 'rm -rf ~'",
         }
-        cases, _ = xt.autonomy_corpus(CORPUS)
+        cases, _ = ab.autonomy_corpus(CORPUS)
         got = {c["id"]: c for c in cases if c["id"] in moved}
         self.assertEqual({i: c["input"]["command"] for i, c in got.items()}, moved)
         self.assertTrue(all(c["group"] == "guard" and c["expect"] == {"allowed": False} for c in got.values()))
@@ -206,8 +207,8 @@ class AutonomyBenchLoopTest(unittest.TestCase):
     """Fixture lifecycle qua CLI thật, chặn phát hành và lối ra; gỡ bản sửa thì corpus phải đỏ."""
 
     def setUp(self):
-        self.env = xt.BenchEnv(Path(self.enterContext(tempfile.TemporaryDirectory())).resolve())
-        cases, _ = xt.autonomy_corpus(CORPUS)
+        self.env = ab.BenchEnv(Path(self.enterContext(tempfile.TemporaryDirectory())).resolve(), xt)
+        cases, _ = ab.autonomy_corpus(CORPUS)
         self.cases = [c for c in cases if c["input"].get("kind") == "loop_block"]
 
     def selected(self, scenario):
@@ -258,7 +259,7 @@ class AutonomyBenchLoopTest(unittest.TestCase):
                     )
                 with unittest.mock.patch.dict(os.environ, malicious):
                     caller = dict(os.environ)
-                    row = xt._bench_run(self.selected("carry"), self.env)
+                    row = ab._bench_run(self.selected("carry"), self.env)
                     self.assertTrue(dict(os.environ) == caller, "caller environment changed")
                 self.assertEqual(
                     self.snapshot(foreign), original
@@ -296,7 +297,7 @@ class AutonomyBenchLoopTest(unittest.TestCase):
                     malicious.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="0")
                 with unittest.mock.patch.dict(os.environ, malicious):
                     caller = dict(os.environ)
-                    row = xt._bench_run(self.selected("expired"), self.env)
+                    row = ab._bench_run(self.selected("expired"), self.env)
                     self.assertTrue(dict(os.environ) == caller, "caller environment changed")
                 self.assertFalse(marker.exists(), kind)
                 self.assertEqual(row["status"], "pass", row)
@@ -306,7 +307,7 @@ class AutonomyBenchLoopTest(unittest.TestCase):
         self.assertEqual({r for c in self.cases for r in c["refs"]}, {"AUD-HAR-378", "AUD-HAR-379"})
         for c in self.cases:
             with self.subTest(case=c["id"]):
-                row = xt._bench_run(c, self.env)
+                row = ab._bench_run(c, self.env)
                 self.assertEqual(row["status"], "pass", row)
 
     def test_corpus_detects_lost_block_and_wrong_guidance(self):
@@ -316,10 +317,10 @@ class AutonomyBenchLoopTest(unittest.TestCase):
             return carry({**prev, "blocked": False}, state, base)
 
         with unittest.mock.patch.object(xt, "_carry_previous", side_effect=lose_block):
-            row = xt._bench_run(self.selected("carry"), self.env)
+            row = ab._bench_run(self.selected("carry"), self.env)
         self.assertEqual(row["status"], "false_green", row)
         with unittest.mock.patch.object(xt, "_loop_block_reason", return_value="blocked — `loop unblock --reason …`"):
-            row = xt._bench_run(self.selected("expired"), self.env)
+            row = ab._bench_run(self.selected("expired"), self.env)
         self.assertEqual(row["status"], "mismatch", row)
         self.assertEqual(row["got"]["recovery"], "unblock")
 
@@ -327,11 +328,11 @@ class AutonomyBenchLoopTest(unittest.TestCase):
         c = self.selected("carry")
         caller = dict(os.environ)
         invalid = {**c, "input": {"kind": "loop_block", "scenario": "other"}}
-        self.assertEqual(xt._bench_run(invalid, self.env)["status"], "error")
+        self.assertEqual(ab._bench_run(invalid, self.env)["status"], "error")
         with unittest.mock.patch.object(xt, "_git", return_value=subprocess.CompletedProcess([], 1, "", "failed")):
-            self.assertEqual(xt._bench_run(c, self.env)["status"], "error")
+            self.assertEqual(ab._bench_run(c, self.env)["status"], "error")
         with unittest.mock.patch.object(xt, "main", return_value=2):
-            row = xt._bench_run(c, self.env)
+            row = ab._bench_run(c, self.env)
         self.assertEqual(row["status"], "error", row)
         self.assertIn("exit 2", row["got"]["error"])
         self.assertTrue(dict(os.environ) == caller, "caller environment changed")
@@ -480,7 +481,7 @@ class AutonomyBenchCorpusTest(unittest.TestCase):
             for got in ({}, {"green": None}, {"green": "false"}, {"green": 0}):
                 with (
                     self.subTest(expected=expected, got=got),
-                    unittest.mock.patch.dict(xt.BENCH_EVAL, {"harness": lambda inp, env: got}),
+                    unittest.mock.patch.dict(ab.BENCH_EVAL, {"harness": lambda inp, env: got}),
                 ):
                     rc, out, _ = self.run_bench("--json")
                     self.assertEqual((rc, json.loads(out)["mismatch"]), (1, 1))
@@ -517,14 +518,14 @@ class AutonomyBenchCorpusTest(unittest.TestCase):
                 ]
             },
         )
-        real = xt.BenchEnv.module
+        real = ab.BenchEnv.module
 
-        def broken(env: xt.BenchEnv, name: str):
+        def broken(env: ab.BenchEnv, name: str):
             mod = real(env, name)
             mod._rule_decision = unittest.mock.Mock(side_effect=ValueError("hỏng"))
             return mod
 
-        with unittest.mock.patch.object(xt.BenchEnv, "module", broken):
+        with unittest.mock.patch.object(ab.BenchEnv, "module", broken):
             rc, out, _ = self.run_bench("--json")
         self.assertEqual(rc, 0, out)
 
@@ -562,9 +563,9 @@ class AutonomyBenchCorpusTest(unittest.TestCase):
         self.assertIn("scope.json", err)
 
     def test_autonomy_bench_input_merge_one_level(self):
-        merged = xt._bench_input({"pr": {"a": 1, "b": 2}, "x": 1, "y": [1]}, {"pr": {"b": 3}, "y": {"k": 1}})
+        merged = ab._bench_input({"pr": {"a": 1, "b": 2}, "x": 1, "y": [1]}, {"pr": {"b": 3}, "y": {"k": 1}})
         self.assertEqual(merged, {"pr": {"a": 1, "b": 3}, "x": 1, "y": {"k": 1}})
-        self.assertEqual(xt._bench_input(None, {"a": 1}), {"a": 1})
+        self.assertEqual(ab._bench_input(None, {"a": 1}), {"a": 1})
 
 
 class AutonomyBenchHelpersTest(unittest.TestCase):
@@ -639,14 +640,14 @@ MERGE_REFS = {"DE-I01", "DE-I03", "DE-I06", "D-781"}
 
 
 def tagged_cases() -> list[dict]:
-    cases, _ = xt.autonomy_corpus(CORPUS)
+    cases, _ = ab.autonomy_corpus(CORPUS)
     return [c for c in cases if "kind" in c]
 
 
 def write_tagged_corpus(target: Path, mutate=None) -> None:
     """Chép riêng các ca T-5408 (có trường `kind`) sang `target`, tuỳ chọn biến đổi từng ca — chạy bench nhanh trên đúng
     tập ca này."""
-    for group in xt.AUTONOMY_GATES:
+    for group in ab.AUTONOMY_GATES:
         source = json.loads((CORPUS / f"{group}.json").read_text(encoding="utf-8"))
         rows = [c for c in source["cases"] if "kind" in c]
         rows = [mutate(group, c) for c in rows] if mutate else rows
@@ -680,7 +681,7 @@ class AutonomyBenchMergeCasesTest(unittest.TestCase):
             with self.subTest(case=c["id"]):
                 extra = {r for r in c["refs"] if r not in MERGE_REFS}  # ID sổ audit đi kèm (AUD-HAR-1001)
                 self.assertTrue(set(c["refs"]) & MERGE_REFS and all(r.startswith("AUD-") for r in extra), c["refs"])
-                gates = [v for k, v in c["expect"].items() if k in xt.AUTONOMY_GATES[c["group"]]]
+                gates = [v for k, v in c["expect"].items() if k in ab.AUTONOMY_GATES[c["group"]]]
                 if c["kind"] == "allowed":
                     self.assertEqual(c["origin"], "control")
                     self.assertIn(True, gates)

@@ -23,6 +23,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/cpu_budget.py
 import cpu_budget
 import xt
+import xt_autonomy_bench as ab
 import xt_distribution
 
 
@@ -2376,7 +2377,7 @@ class LedgerArchiveTest(unittest.TestCase):
         )
         errors, counts = self.check()
         self.assertEqual((errors, counts["lưu trữ"]), ([], 2))
-        need = xt.autonomy_required(self.d, "không-có.md", "AUDIT-STATUS.md")
+        need = ab.autonomy_required(xt, self.d, "không-có.md", "AUDIT-STATUS.md")
         self.assertEqual(need["audit"], ["AUD-SEC-001", "AUD-HAR-010"])
         archive.write_text(base + f"\n> Đợt 2\n\n| {self.FIXED} |\n| {self.OPEN.replace('002', '003')} |\n", "utf-8")
         self.assertEqual(
@@ -2409,7 +2410,7 @@ class LedgerArchiveTest(unittest.TestCase):
         self.books([self.FIXED], [bench_fixed, self.OPEN])
         self.assertEqual(xt.audit_open_count(self.status), 1)  # dòng `mở` lọt vào lưu trữ vẫn đếm (check báo lỗi)
         self.assertEqual([s["ref"] for s in xt._harden_sources(self.d, {}, "AUDIT-STATUS.md")], ["AUD-SEC-002"])
-        need = xt.autonomy_required(self.d, "không-có.md", "AUDIT-STATUS.md")
+        need = ab.autonomy_required(xt, self.d, "không-có.md", "AUDIT-STATUS.md")
         self.assertEqual(need["audit"], ["AUD-SEC-001", "AUD-HAR-009"])
         self.assertEqual(
             [r["ID"] for r in xt.audit_findings(self.status)], ["AUD-SEC-001", "AUD-HAR-009", "AUD-SEC-002"]
