@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
@@ -146,8 +147,10 @@ def _branch_lines(
     fresh: list[str] = []
     stale: list[str] = []
     current = _git(root, "branch", "--show-current")[1]
-    for name, tip, when, remote in refs:
-        count, conflict = _pending(root, f"refs/remotes/origin/{base}", tip, heads)
+    # `merge-tree` của nhánh cũ mất khoảng 0,1 giây mỗi lần nên chạy song song.
+    with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
+        states = list(pool.map(lambda ref: _pending(root, f"refs/remotes/origin/{base}", ref[1], heads), refs))
+    for (name, _, when, remote), (count, conflict) in zip(refs, states, strict=True):
         if count == 0:
             continue
         days = max(0, int(time.time()) - when) // 86400
