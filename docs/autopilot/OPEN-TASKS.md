@@ -79,5 +79,4 @@
 | T-5883 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-02-25 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
 | T-5884 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-02-10 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
 | T-5885 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-02-28 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
-| T-5903 | [PLAN-lean-quality-2026-12-26.md](PLAN-lean-quality-2026-12-26.md) | làm | 2027-03-27 | không | D-981 · thử tích hợp |
-| T-5904 | [PLAN-lean-quality-2026-12-26.md](PLAN-lean-quality-2026-12-26.md) | hoãn | 2027-04-30 | T-5903 | D-981 · quyết định mở rộng |
+| T-5904 | [PLAN-lean-quality-2026-12-26.md](PLAN-lean-quality-2026-12-26.md) | hoãn | 2027-01-02 | chủ | D-983 · cần số liệu đại diện và hai kỳ 02/01, 25/01, xem PROCESS-TRIAL.md |

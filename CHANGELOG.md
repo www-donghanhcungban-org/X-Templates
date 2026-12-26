@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- T-5903 và T-5904 nối ba hành trình, giữ kết quả trước và sau khi đưa lỗi và chặn kết luận thiếu kỳ.
+
 - T-5898…5901 thử phân phối ứng dụng, chuyển đổi, giữ chân, thuê bao và hỗ trợ trên dữ liệu tổng hợp.
 
 - T-5893, T-5896 và T-5897 kiểm phục hồi khi phát hành, nguồn câu trả lời, báo cáo AI và nội dung theo địa phương trên dữ liệu giả.
