@@ -88,6 +88,38 @@ class SkillAblationSuiteTest(unittest.TestCase):
                         self.assertIsNone(re.search(meta["pattern"].strip('"'), answer, flags), path.name)
                 self.assertIn(answer, rubrics[0].read_text(encoding="utf-8"))
 
+    def test_routing_uses_full_catalog_and_only_three_work_tasks(self) -> None:
+        expected = {"debug-total-even": "debug", "review-discount": "review", "tdd-slugify": "tdd"}
+        catalog = build_plugin.ROOT / ".claude" / "skills"
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "routing"
+            self.assertEqual(build_plugin.main(["x", "--routing", str(dest)]), 0)
+            self.assertEqual(
+                sorted(p.relative_to(dest / "skills") for p in (dest / "skills").glob("*/SKILL.md")),
+                sorted(p.relative_to(catalog) for p in catalog.glob("*/SKILL.md")),
+            )
+            self.assertGreater(len(list((dest / "skills").iterdir())), len(build_plugin.SKILLS))
+            self.assertEqual(sorted(p.name for p in (dest / "evals").iterdir()), sorted(expected))
+            for case, skill in expected.items():
+                root = dest / "evals" / case
+                prompt = root / "prompt.md"
+                self.assertEqual(front(prompt)["name"], case)
+                self.assertEqual(front(prompt)["runs"], "3")
+                text = prompt.read_text(encoding="utf-8")
+                self.assertNotIn("không cần chạy lệnh", text)
+                self.assertNotIn(f"/{skill}", text)
+                self.assertIn("python3", text)
+                grader = front(root / "graders" / "skill-fired.md")
+                self.assertEqual((grader["type"], grader["tool"]), ("tool_used", "Skill"))
+                pattern = grader["input_match"].strip("'")
+                for name in (skill, f"{build_plugin.NAME}:{skill}"):
+                    self.assertRegex(json.dumps({"skill": name}), pattern)
+                for name in ("other", skill + "-extra", "other:" + skill):
+                    self.assertNotRegex(json.dumps({"skill": name}), pattern)
+                self.assertNotRegex(json.dumps({"args": skill}), pattern)
+            self.assertEqual(build_plugin.main(["x", "--routing", str(dest)]), 2)
+            self.assertEqual(build_plugin.main(["x", "--unknown", str(dest)]), 2)
+
     def test_build_makes_a_plugin_with_skills_manifest_and_cases(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             dest = Path(tmp) / "plugin"

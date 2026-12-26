@@ -22,7 +22,36 @@ claude plugin eval /tmp/xt-ablation-batch2 --ablation with-without --runs 3 --ma
 
 Nếu `--case` không nhận nhiều lần, chạy một lệnh cho mỗi mẫu hoặc bỏ `--case` (chạy cả 8 ca, đã ghi nhận 6,02 USD với ngưỡng dừng 8 USD).
 
+## Đo việc gọi skill trước khi đổi mô tả (T-5876)
+
+Chạy từ gốc kho để dựng bộ đo ngoại tuyến. Thư mục đích phải chưa tồn tại.
+
+```sh
+python3 tests/fixtures/evaluation/skill-ablation/build_plugin.py --routing /tmp/xt-routing-before
+python3 -m unittest tests.test_skill_routing tests.test_skill_ablation_suite
+```
+
+Chế độ này chép mọi thư mục có `SKILL.md` trong `.claude/skills/` (58 tại thời điểm thử)
+và chỉ ba ca ở `routing/`. Mỗi ca yêu cầu làm việc thực tế với Python trong thư mục tạm.
+Các ca dùng chung bộ chấm của T-5778. Bỏ `--routing` để tái hiện bộ tám ca cũ.
+
+Chủ dự án kiểm ngân sách D-913 trước khi chạy dịch vụ. Tổng hai lượt trước và sau thay đổi
+tối đa 10 USD và không vượt phần còn lại của D-913. Dành dự phòng cho lượt đang chạy.
+Khi đủ ngân sách, dùng thư mục làm việc trống ngoài kho để tránh nạp skill trùng tên.
+
+```sh
+claude plugin eval /tmp/xt-routing-before --runs 3 --concurrency 1 --max-cost-usd 4 --no-publish --trust-plugin --json /tmp/xt-routing-before/result.json
+```
+
+Ghi SHA, số skill đóng gói, chi phí và số lần `skill-fired` đạt trên ba lượt cho từng ca.
+Chỉ tính lần dùng công cụ `Skill` khớp đúng tên trần hoặc tên có tiền tố plugin thử.
+Nếu kết quả dở, ghi số lượt thực tế và chưa so sánh. Tách điểm chất lượng câu trả lời khỏi
+tần suất gọi. Để so sau khi đổi mô tả, dựng thư mục mới, giữ nguyên ba đề, bộ chấm và cấu hình.
+Không so trực tiếp với lượt tám ca vì cả đề lẫn danh sách skill đều khác.
+
 ## Chạy
+
+Lệnh sau dùng bộ tám ca ban đầu.
 
 ```
 python3 tests/fixtures/evaluation/skill-ablation/build_plugin.py /tmp/xt-ablation-pilot
