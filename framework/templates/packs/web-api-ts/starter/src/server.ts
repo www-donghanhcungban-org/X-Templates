@@ -466,9 +466,12 @@ export function createApp(db: Db, opts: AppOptions = {}): Server {
 const SHUTDOWN_GRACE_MS = 8_000;
 
 // SIGTERM: ngừng nhận kết nối mới, chờ yêu cầu dở xong rồi đóng pool; quá hạn thì cắt. Cả hai đường đều thoát 0.
-function stopOnSigterm(server: Server, db: Db): void {
+export function stopOnSigterm(server: Server, db: Pick<Db, "destroy">): void {
+  let stopping = false;
   // `on`, không phải `once`: SIGTERM gửi thêm không được giết ngang tiến trình, đã có hạn chờ.
   process.on("SIGTERM", () => {
+    if (stopping) return;
+    stopping = true;
     setTimeout(() => {
       console.error(`Quá ${SHUTDOWN_GRACE_MS} ms vẫn còn yêu cầu dở: thoát.`);
       process.exit(0);

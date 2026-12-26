@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- T-5912: `web-api-ts` chỉ đặt một hạn chờ và đóng pool một lần khi nhận liên tiếp nhiều tín hiệu `SIGTERM`.
+
 - T-5911: `web-app-ts` giữ tệp đích nếu có lượt khác tạo bản sao lưu trong khi `pg_dump` chạy. Thư mục đích cần hỗ trợ liên kết cứng.
 
 - T-5909: `registry sync` giữ nguyên sổ khi ghi chú kiểm tra blueprint không có lệnh hợp lệ.
