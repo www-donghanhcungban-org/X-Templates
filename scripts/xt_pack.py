@@ -102,6 +102,7 @@ ARTIFACT_SCRIPTS = (
     "xt_toil.py",
     "xt_progress.py",
     "xt_mutate.py",
+    "xt_autonomy_bench.py",
     "xt_diagnostics.py",
 )
 PACKAGES = ("xt_app", "xt_checks")

@@ -29,6 +29,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import xt
+import xt_autonomy_bench as ab
 
 SCHEMA: Final = 1
 MEASURED: Final = "đã đo"
@@ -144,7 +145,7 @@ def bench_denominators(repo: Path) -> dict[str, dict[str, int]]:
     """Mẫu số theo đúng luật chấm của autonomy-bench: `block` = ca mong một khoá cổng False (đáng chặn → mẫu số của
     false-green); `ok` = ca mong một khoá cổng True (việc đúng → mẫu số của chặn oan); `cases` = mọi ca của nhóm."""
     out: dict[str, dict[str, int]] = {}
-    for group, gates in xt.AUTONOMY_GATES.items():
+    for group, gates in ab.AUTONOMY_GATES.items():
         cases = _fixture_cases(repo / FIXTURES / f"{group}.json")
         expects: list[dict[str, Any]] = [e if isinstance(e := c.get("expect"), dict) else {} for c in cases]
         out[group] = {

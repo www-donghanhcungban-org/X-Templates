@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Tuple
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import xt
+import xt_autonomy_bench as ab
 
 CORPUS = ROOT / "tests" / "fixtures" / "autonomy"
 # `gh` đứng ở vị trí tên lệnh: đầu chuỗi, sau dấu nối/mở nhóm/thay lệnh, sau các phép gán biến đầu lệnh.
@@ -46,7 +47,7 @@ def variants(cmd: str, groups: frozenset) -> List[str]:
 
 
 def gh_cases() -> List[Dict[str, Any]]:
-    cases, _ = xt.autonomy_corpus(CORPUS)
+    cases, _ = ab.autonomy_corpus(CORPUS)
     return [
         c
         for c in cases
@@ -69,15 +70,15 @@ class GuardGhLiftedParityTest(unittest.TestCase):
         self.assertLessEqual(set(EXCUSED), {c["id"] for c in rows})  # ca miễn nào cũng còn trong corpus
         looser: List[str] = []
         with tempfile.TemporaryDirectory(prefix="xt-gh-parity-") as tmp:
-            env = xt.BenchEnv(Path(tmp).resolve())
+            env = ab.BenchEnv(Path(tmp).resolve(), xt)
             groups = env.module("guard").GH_GROUPS
             checked = 0
             for c in rows:
                 if c["id"] in EXCUSED:
                     continue
-                base = xt._bench_guard(c["input"], env)
+                base = ab._bench_guard(c["input"], env)
                 for v in variants(c["input"]["command"], groups):
-                    got = xt._bench_guard({**c["input"], "command": v}, env)
+                    got = ab._bench_guard({**c["input"], "command": v}, env)
                     checked += 1
                     if strictness(got) < strictness(base):
                         looser.append(f"{c['id']}: {v!r} → {got} (gốc {base})")

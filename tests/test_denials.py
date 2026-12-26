@@ -23,6 +23,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import install
 import xt
+import xt_autonomy_bench as ab
 import xt_adapter
 import xt_denials
 from cpu_budget import assert_not_quadratic
@@ -800,7 +801,7 @@ class GuardStatsTest(unittest.TestCase):
         cover = {"required": 0, "covered": 0, "out_of_scope": 0, "uncovered": []}
         doc = {"revision": "", "groups": {"guard": counts}, "origins": {"adversarial-reviewer": 1}, "failures": []}
         with contextlib.redirect_stdout(io.StringIO()) as out:
-            xt._bench_print({**counts, **doc, "coverage": cover})
+            ab._bench_print({**counts, **doc, "coverage": cover})
         self.assertIn("· chặn oan trên tập ca 0 ·", out.getvalue())
 
 

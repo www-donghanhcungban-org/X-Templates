@@ -908,15 +908,16 @@ class GuardCheckSourceLoadTest(unittest.TestCase):
         """`autonomy-bench` nạp guard qua cùng hàm nạp từ nguồn: guard nó đo là guard thật, không phải pyc độc."""
         sys.path.insert(0, str(ROOT / "scripts"))
         import xt
+        import xt_autonomy_bench as ab
 
         before = self.hook_files()
         with patch_used(xt, "SCRIPT_DIR", self.tmp / "scripts"), mock.patch.object(sys, "pycache_prefix", None):
-            env = xt.BenchEnv(self.tmp)
+            env = ab.BenchEnv(self.tmp, xt)
             mod = env.module("guard")
         self.assertFalse(hasattr(mod, "POISONED"))
         self.assertEqual(mod.__file__, str(self.guard))  # guard tìm xt.py cùng bản cài theo `__file__` (merge_check)
-        self.assertFalse(xt._bench_guard({"command": "git push origin main"}, env)["allowed"])
-        self.assertTrue(xt._bench_guard({"command": "pytest -q"}, env)["allowed"])
+        self.assertFalse(ab._bench_guard({"command": "git push origin main"}, env)["allowed"])
+        self.assertTrue(ab._bench_guard({"command": "pytest -q"}, env)["allowed"])
         self.assertEqual(self.hook_files(), before)
 
 

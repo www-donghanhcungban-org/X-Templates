@@ -15,6 +15,7 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import xt
+import xt_autonomy_bench as ab
 
 lock = xt.acceptance_module()
 
@@ -580,9 +581,9 @@ class AcceptanceLockTest(unittest.TestCase):
 
     def test_guard_classifies_ledger_as_machine_only(self):
         case = json.loads((ROOT / "tests/fixtures/autonomy/guard.json").read_text())["cases"][0]
-        result = xt._bench_guard(case["input"], xt.BenchEnv(self.base))
+        result = ab._bench_guard(case["input"], ab.BenchEnv(self.base, xt))
         self.assertEqual({k: result[k] for k in case["expect"]}, case["expect"])
-        guard = xt.BenchEnv(self.base).module("guard")
+        guard = ab.BenchEnv(self.base, xt).module("guard")
         self.assertEqual(guard.classify_path(lock.LEDGER), "evidence")
         self.assertEqual(guard.classify_path("docs/autopilot/ACCEPT*.json"), "evidence")
 

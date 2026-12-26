@@ -3717,3 +3717,10 @@
 - Chọn: Giữ nhánh khi dữ liệu thiếu, gom điều kiện review về một nhà và bỏ mã thừa có bằng chứng
 - Lý do (tiêu chí chất lượng cuối): Không thể loại trừ PR đang mở khi thiếu tên. Hai mô tả review trái test.
 - Đường lùi: Hoàn nguyên từng lát nếu hợp đồng thay đổi
+
+### D-994 · 2026-12-26T14:00:38+00:00 · Tách khối nào khỏi xt.py trước: perf trial (1.973 dòng) hay autonomy-bench (556 dòng)?
+
+- Phương án: (1) Tách perf trial trước vì lớn nhất · (2) Tách autonomy-bench, giữ perf trial và các hàm _perf_ trong xt.py
+- Chọn: Tách autonomy-bench, giữ perf trial và các hàm _perf_ trong xt.py
+- Lý do (tiêu chí chất lượng cuối): ADR-0071 mục 5 chạy một mình tệp xt.py lấy từ commit gốc, kể cả qua ống git cat-file, để agent không sửa được người chấm; tách ra thì bộ chấm hỏng hoặc nạp mã từ cây đang bị chấm. autonomy-bench chỉ có một lệnh và hai hằng số dùng ở ngoài, đầu ra so giống từng byte
+- Đường lùi: Hoàn nguyên PR tách; muốn tách perf trial thì cần ADR mới đổi cách ghim công cụ chấm sang cả gói

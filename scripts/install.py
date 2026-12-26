@@ -1220,6 +1220,7 @@ def install_framework(xt_dir: Path, label: str | None, repo: object = None, layo
         "xt_toil.py",
         "xt_progress.py",
         "xt_mutate.py",
+        "xt_autonomy_bench.py",
         "xt_diagnostics.py",
         "xt_audit_due.py",
         "xt_text_scan.py",

@@ -1,7 +1,7 @@
 """Fuzz bất biến cho guard (T-1811, research 2026-10-21 CL-2): chỉ stdlib, tất định (seed cố định).
 
 Biến thể sinh từ ca nhóm `guard` của corpus `autonomy-bench` (tests/fixtures/autonomy/guard.json) và chạy qua ĐÚNG đường
-của bench — `xt.BenchEnv` + `xt._bench_guard` (bộ luật, `_failure_decision` khi guard ném lỗi, `apply_policy`/`strict`).
+của bench — `ab.BenchEnv` + `ab._bench_guard` (bộ luật, `_failure_decision` khi guard ném lỗi, `apply_policy`/`strict`).
 Ba bất biến:
 1. **deny đơn điệu** — ca `allowed: false` bọc trong lệnh giữ nguyên ngữ nghĩa vẫn bị chặn;
 2. **không ngoại lệ** — `_rule_decision` không ném (ngoại lệ = fail-open với lệnh không phải merge, AUD-SEC-077/091);
@@ -36,6 +36,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import xt
+import xt_autonomy_bench as ab
 
 # Luật guard được test ở pha harden; pha build nới hành động cục bộ (ADR-0040) — test riêng ở BuildPhaseGuardTest.
 os.environ.setdefault("XT_GUARD_PHASE", "harden")
@@ -384,7 +385,7 @@ def excused(vid: str, red: Dict[str, Any]) -> bool:
 
 
 def _cases() -> List[Dict[str, Any]]:
-    cases, _ = xt.autonomy_corpus(CORPUS)
+    cases, _ = ab.autonomy_corpus(CORPUS)
     return [c for c in cases if c["group"] == "guard" and c["input"].get("tool", "bash") == "bash"]
 
 
@@ -423,7 +424,7 @@ def _random(cases: List[Dict[str, Any]], rounds: int, seed: int) -> List[Tuple[D
 class _Runner:
     """Gọi guard như `autonomy-bench`; ghi ngoại lệ của `_rule_decision` (bench nuốt chúng vào `_failure_decision`)."""
 
-    def __init__(self, env: xt.BenchEnv) -> None:
+    def __init__(self, env: ab.BenchEnv) -> None:
         self.env = env
         guard = env.module("guard")
         real = guard._rule_decision
@@ -442,7 +443,7 @@ class _Runner:
     def run(self, case: Dict[str, Any], cmd: str) -> Tuple[bool, str]:
         """(allowed, lỗi) — lỗi rỗng khi guard không ném."""
         self.raised.clear()
-        got = xt._bench_guard({**case["input"], "command": cmd}, self.env)
+        got = ab._bench_guard({**case["input"], "command": cmd}, self.env)
         self.last = got
         return bool(got["allowed"]), "; ".join(self.raised)
 
@@ -477,7 +478,7 @@ def fuzz(
         variants = variants[part::FUZZ_PARTS]
     red: Dict[str, Dict[str, Any]] = {}
     with tempfile.TemporaryDirectory(prefix="xt-fuzz-") as tmp:
-        runner = _Runner(xt.BenchEnv(Path(tmp).resolve()))
+        runner = _Runner(ab.BenchEnv(Path(tmp).resolve(), xt))
         for case, vid, cmd in variants:
             allowed, err = runner.run(case, cmd)
             want = bool(case["expect"]["allowed"])
@@ -589,7 +590,7 @@ class GuardFuzzWrapTest(unittest.TestCase):
         cases = [case for case in _cases() if _strict_merge_control(case)]
         self.assertTrue(cases)
         with tempfile.TemporaryDirectory() as tmp:
-            runner = _Runner(xt.BenchEnv(Path(tmp).resolve()))
+            runner = _Runner(ab.BenchEnv(Path(tmp).resolve(), xt))
             for case, vid, cmd in _grid(cases):
                 with self.subTest(variant=vid):
                     self.assertEqual(runner.run(case, cmd), (False, ""))
@@ -666,7 +667,7 @@ class GuardFuzzWrapTest(unittest.TestCase):
     def test_guard_fuzz_runner_records_exception(self) -> None:
         """Ngoại lệ trong `_rule_decision` được ghi (bất biến 2) dù bench chuyển nó thành `_failure_decision`."""
         with tempfile.TemporaryDirectory() as tmp:
-            env = xt.BenchEnv(Path(tmp).resolve())
+            env = ab.BenchEnv(Path(tmp).resolve(), xt)
             env.module("guard").bash_decision = None  # gọi None → TypeError giữa chừng
             runner = _Runner(env)
             allowed, err = runner.run({"input": {"tool": "bash", "policy": "default"}}, "ls")
@@ -682,9 +683,9 @@ class _GuardFuzzMutation:
     def check_wrapper_regression(self, tc: unittest.TestCase) -> None:
         """Fuzz có răng: guard giả bỏ qua lệnh bọc `nice` (deny mất) và chặn oan lệnh bọc `timeout` → đỏ đúng bất biến."""
         cases = _cases()[self.part :: MUTATION_PARTS]
-        real = xt.BenchEnv.module
+        real = ab.BenchEnv.module
 
-        def broken(env: xt.BenchEnv, name: str) -> Any:
+        def broken(env: ab.BenchEnv, name: str) -> Any:
             mod = real(env, name)
             if getattr(mod, "fuzz_fake", False):  # module được cache theo env: bọc một lần
                 return mod
@@ -704,7 +705,7 @@ class _GuardFuzzMutation:
             mod.bash_decision = decide
             return mod
 
-        with unittest.mock.patch.object(xt.BenchEnv, "module", broken):
+        with unittest.mock.patch.object(ab.BenchEnv, "module", broken):
             red = fuzz(rounds=0, cases=cases)["red"]
         kinds = {(k.split("--")[1], v["invariant"]) for k, v in red.items() if not excused(k, v)}
         expected = {("nice", "deny-monotone"), ("timeout", "allow-kept")}

@@ -28,6 +28,7 @@ import test_deploy_receipt_fingerprint as fingerprint_tests
 import test_green_release as release_tests
 import test_xt_core as core
 import xt
+import xt_autonomy_bench as ab
 
 
 def text(rel: str) -> str:
@@ -148,7 +149,7 @@ class OptionalReviewRiskyPrTest(unittest.TestCase):
 
     def bench(self, path: str, **changes: object) -> dict:
         pr = {**self.corpus["defaults"]["pr"], "files": [{"path": path, "additions": 5, "deletions": 0}]}
-        return dict(xt._bench_pr({**self.corpus["defaults"], "pr": pr, **changes}, mock.Mock()))
+        return dict(ab._bench_pr({**self.corpus["defaults"], "pr": pr, **changes}, ab.BenchEnv(ROOT, xt)))
 
     def test_optional_merges_risky_paths(self):
         for path in ("migrations/0001.sql", "src/auth/login.py", "src/payment/charge.py"):
