@@ -1,6 +1,6 @@
 """Dựng thư mục plugin tạm để chạy `claude plugin eval` thu nhỏ trên các skill có ca (T-5778, lượt thử).
 
-Dùng: python3 tests/fixtures/evaluation/skill-ablation/build_plugin.py <thư mục đích mới>
+Dùng: python3 tests/fixtures/evaluation/skill-ablation/build_plugin.py [--routing] <thư mục đích mới>
 Không nhân đôi skill trong repo: chép `.claude/skills/<tên>` và bộ ca `evals/` vào thư mục đích, kèm `plugin.json`.
 """
 
@@ -25,17 +25,22 @@ CASE_SKILL = {
 }
 SKILLS = tuple(sorted(set(CASE_SKILL.values())))
 NAME = "xt-skill-ablation-pilot"
+ROUTING_CASES = ("debug-total-even", "review-discount", "tdd-slugify")
 
 
-def build(dest: Path) -> list[str]:
+def build(dest: Path, *, routing: bool = False) -> list[str]:
     """Dựng plugin ở `dest` (phải chưa tồn tại); trả danh sách ca đã chép."""
     if dest.exists():
         raise FileExistsError(f"{dest} đã tồn tại: chọn thư mục mới")
-    for name in SKILLS:
-        shutil.copytree(ROOT / ".claude" / "skills" / name, dest / "skills" / name)
-    shutil.copytree(
-        HERE / "evals", dest / "evals", ignore=shutil.ignore_patterns(".*")
-    )  # bỏ thư mục giữ chỗ của sandbox
+    catalog = ROOT / ".claude" / "skills"
+    names = sorted(p.parent.name for p in catalog.glob("*/SKILL.md")) if routing else SKILLS
+    for name in names:
+        shutil.copytree(catalog / name, dest / "skills" / name)
+    for case in ROUTING_CASES if routing else CASE_SKILL:
+        target = dest / "evals" / case
+        shutil.copytree(HERE / "evals" / case, target, ignore=shutil.ignore_patterns(".*"))
+        if routing:
+            shutil.copyfile(HERE / "routing" / f"{case}.md", target / "prompt.md")
     manifest = {
         "name": NAME,
         "version": "0.0.1",
@@ -47,15 +52,18 @@ def build(dest: Path) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 2:
+    routing = argv[1:2] == ["--routing"]
+    if len(argv) != (3 if routing else 2) or argv[-1].startswith("-"):
         print(__doc__, file=sys.stderr)
         return 2
     try:
-        cases = build(Path(argv[1]).resolve())
+        dest = Path(argv[-1]).resolve()
+        cases = build(dest, routing=routing)
     except FileExistsError as error:
         print(f"LỖI: {error}", file=sys.stderr)
         return 2
-    print(f"đã dựng {argv[1]}: {len(SKILLS)} skill, {len(cases)} ca ({', '.join(cases)})")
+    count = len(list((dest / "skills").glob("*/SKILL.md")))
+    print(f"đã dựng {dest}: {count} skill, {len(cases)} ca ({', '.join(cases)})")
     return 0
 
 
