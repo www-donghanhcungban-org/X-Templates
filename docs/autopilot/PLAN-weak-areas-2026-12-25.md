@@ -51,7 +51,7 @@ Mỗi mục yếu đo ngày 2026-12-25 có việc cụ thể và phép đo. Ch�
 
 ### Đợt 5: chất lượng agent và thiết kế
 
-- [ ] `T-5876` Bộ đo skill có được gọi không, gộp vào T-5778 (cỡ M; files: tests/fixtures/evaluation/skill-ablation/) — Gate: `python3 -m unittest tests.test_skill_routing`
+- [x] `T-5876` Bộ đo skill có được gọi không, gộp vào T-5778 (cỡ M; files: tests/fixtures/evaluation/skill-ablation/) — Gate: `python3 -m unittest tests.test_skill_routing`
 - [ ] `T-5877` Viết lại 24 mô tả skill: có vế `Dùng khi`, có trần độ dài (cỡ M; sau: T-5876; files: .claude/skills/) — Gate: `python3 -m unittest tests.test_skill_routing`
 - [ ] `T-5878` Đo tiền mất vì hết cache và giả lập ngưỡng nén (cỡ M; files: scripts/xt_eng/) — Gate: `python3 -m unittest tests.test_cost_baseline`
 - [ ] `T-5879` Đo giá trị của review: phát hiện đúng trên mỗi USD, lỗi lọt sau merge (cỡ S; files: docs/ops/) — Gate: `python3 -m unittest tests.test_cost_baseline`
