@@ -12,7 +12,7 @@
     "hosts": ["claude-code"]
   },
   "profiles": ["web-app"],
-  "controls": ["BE-AUTH-004", "DB-SEC-002", "DB-SEC-007", "DB-SEC-008", "DB-MIG-004", "FE-BUILD-013", "UX-DS-003"],
+  "controls": ["DB-SEC-002", "DB-SEC-007", "DB-SEC-008", "DB-MIG-004", "FE-BUILD-013", "UX-DS-003"],
   "prototype": {
     "supported": false,
     "reason": "`pnpm dev` đã chạy trọn ứng dụng bằng PostgreSQL nhúng, không cần Docker hay máy chủ, nên bản dev chính là bản xem thử; không cần lớp giả lập riêng."

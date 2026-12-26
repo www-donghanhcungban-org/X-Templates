@@ -2,11 +2,13 @@
 // hai cụm PostgreSQL nằm ở CI của khung.
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { Socket } from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { PassThrough } from "node:stream";
 import { PGlite } from "@electric-sql/pglite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { backup, checkRestored, pgEnv, pgRestore, restore } from "../src/server/backup.ts";
+import { backup, checkRestored, checkRestoreTarget, pgEnv, pgRestore, pinRestoreAddress, restore } from "../src/server/backup.ts";
 import { migrate, type SqlRunner } from "../src/server/migrate.ts";
 
 const PASSWORD = "mật khẩu/bí@mật";
@@ -57,6 +59,9 @@ describe("kết nối", () => {
       "postgres://admin:12/bimat@may/d",
       "postgres://admin:12#bimat@may/d",
       "postgres://u@may/d?bimat=1",
+      "postgres://u@may/db%00",
+      "postgres://u:m%00at@may/d",
+      "postgres://u@may/d?host=may%00",
     ]) {
       let message = "";
       try {
@@ -70,9 +75,10 @@ describe("kết nối", () => {
   });
 
   it("bỏ biến của libpq có thể dẫn sang máy chủ khác", () => {
-    for (const name of ["PGSERVICE", "PGSERVICEFILE", "PGHOSTADDR"]) vi.stubEnv(name, "khac");
+    const names = ["PGSERVICE", "PGSERVICEFILE", "PGHOSTADDR", "PGTARGETSESSIONATTRS", "PGLOADBALANCEHOSTS"];
+    for (const name of names) vi.stubEnv(name, "khac");
     const env = pgEnv(URL_WITH_PASSWORD);
-    expect([env.PGSERVICE, env.PGSERVICEFILE, env.PGHOSTADDR]).toEqual([undefined, undefined, undefined]);
+    expect(names.map((name) => env[name])).toEqual(names.map(() => undefined));
   });
 
   const cli = (args: string[], url: string, node: string[] = []) =>
@@ -80,6 +86,55 @@ describe("kết nối", () => {
       encoding: "utf8",
       env: { ...process.env, MIGRATION_DATABASE_URL: url },
     });
+
+  it("chỉ nối khi cấu hình kiểm tra và khôi phục cùng đích", () => {
+    writeFileSync(
+      at("connect.cjs"),
+      `const { createRequire } = require("node:module");
+const pg = createRequire(process.cwd() + "/package.json")("pg");
+pg.Client.prototype.connect = function () {
+  throw new Error("đã thử nối " + [this.host, this.port, this.user, this.database].join(" / "));
+};`,
+    );
+    const args = ["restore", at("a.dump")];
+    const node = ["--require", at("connect.cjs")];
+    const accepted = cli(args, URL_WITH_PASSWORD, node);
+    expect(accepted.stderr).toContain("đã thử nối 127.0.0.1 / 1 / quan tri / cơ_sở");
+    const mismatch = cli(args, "postgres://u@127.0.0.1:1/cafe%40fixture", node);
+    expect(mismatch.status).toBe(1);
+    expect(mismatch.stderr).toMatch(/MIGRATION_DATABASE_URL/);
+    expect(mismatch.stderr).not.toContain("đã thử nối");
+  });
+
+  it("đối chiếu máy chủ, cổng và tài khoản trước khi nối", () => {
+    const env = pgEnv(URL_WITH_PASSWORD);
+    const actual = { host: "127.0.0.1", port: 1, user: "quan tri", database: "cơ_sở" };
+    expect(() => checkRestoreTarget(actual, env)).not.toThrow();
+    for (const wrong of [{ host: "localhost" }, { port: 5432 }, { user: "postgres" }]) {
+      expect(() => checkRestoreTarget({ ...actual, ...wrong }, env)).toThrow(/MIGRATION_DATABASE_URL/);
+    }
+    const list = "127.0.0.1,127.0.0.2";
+    expect(() => checkRestoreTarget({ ...actual, host: list }, { ...env, PGHOST: list })).toThrow(/MIGRATION_DATABASE_URL/);
+    expect(() => checkRestoreTarget({ ...actual, port: 0 }, { ...env, PGPORT: "0" })).toThrow(/MIGRATION_DATABASE_URL/);
+  });
+
+  it("ghim IP đã nối cho pg_restore và giữ tên máy chủ để kiểm TLS", () => {
+    const env = pgEnv("postgres://u@may.invalid/d?sslmode=verify-full");
+    const stream = new Socket();
+    expect(() => pinRestoreAddress(env, stream)).toThrow(/không xác định được địa chỉ IP/);
+    expect(() => pinRestoreAddress(env, new PassThrough())).toThrow(/không xác định được địa chỉ IP/);
+    for (const address of ["192.0.2.1", "2001:db8::1"]) {
+      Object.defineProperty(stream, "remoteAddress", { value: address, configurable: true });
+      expect(pinRestoreAddress(env, stream)).toMatchObject({
+        PGHOST: "may.invalid",
+        PGHOSTADDR: address,
+        PGSSLMODE: "verify-full",
+      });
+    }
+    expect(env.PGHOSTADDR).toBeUndefined();
+    const socket = pgEnv("postgres://u@/d?host=%2Fvar%2Frun");
+    expect(pinRestoreAddress(socket, new Socket())).toMatchObject({ PGHOST: "/var/run", PGHOSTADDR: undefined });
+  });
 
   it("máy chủ có nhiều địa chỉ đều không nối được thì vẫn nói vì sao", () => {
     writeFileSync(
@@ -171,6 +226,15 @@ describe("sao lưu", () => {
     expect(read("argv")).toBe("--no-owner\n--single-transaction\n--dbname=cơ_sở\n");
     expect(() => pgRestore(pgEnv(URL_WITH_PASSWORD), at("khong-co"))).toThrow(/khong-co/);
   });
+
+  it("từ chối tên CSDL có thể trở thành chuỗi kết nối", () => {
+    fakeTool("pg_restore", "cat");
+    writeFileSync(at("a.dump"), "du-lieu");
+    for (const name of ["", "dbname=d", "postgres://may/d", "postgresql://may/d", "d\0khac"]) {
+      expect(() => pgRestore({ ...process.env, PGDATABASE: name }, at("a.dump"))).toThrow(/tên CSDL/);
+    }
+    expect(existsSync(at("argv"))).toBe(false);
+  });
 });
 
 /** Luôn là cụm nhúng riêng: chỉ cụm mới tinh mới chưa có hai vai trò. */
@@ -192,6 +256,35 @@ async function load(db: SqlRunner): Promise<void> {
 }
 
 describe("khôi phục", () => {
+  it("đã ghi migration 0003 thì phải còn bảng đếm đăng nhập", async () => {
+    const db = await emptyDb();
+    try {
+      await expect(
+        restore(db, async () => {
+          await load(db);
+          await db.exec("DROP TABLE sign_in_attempts");
+        }),
+      ).rejects.toThrow(/sign_in_attempts:.*thiếu bảng/);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it("khôi phục được bản sao từ trước migration 0003", async () => {
+    const db = await emptyDb();
+    try {
+      const counts = await restore(db, async () => {
+        await load(db);
+        await db.exec("DROP TABLE sign_in_attempts; DELETE FROM app_migrations WHERE name = '0003_sign_in_attempts.sql'");
+      });
+      expect(counts).toContain("customers: 1");
+      expect(await migrate(db)).toEqual(["0003_sign_in_attempts.sql"]);
+      await checkRestored(db);
+    } finally {
+      await db.close();
+    }
+  });
+
   it("dựng vai trò trước khi nạp, nạp xong thì đếm dòng từng bảng", async () => {
     const db = await emptyDb();
     try {
@@ -242,6 +335,16 @@ describe("khôi phục", () => {
         ["GRANT SELECT ON customers TO app_auth", "REVOKE SELECT ON customers FROM app_auth", /customers: quyền/],
         ["GRANT UPDATE ON audit_log TO app_rw", "REVOKE UPDATE ON audit_log FROM app_rw", /audit_log: quyền/],
         ['REVOKE SELECT ON "session" FROM app_auth', 'GRANT SELECT ON "session" TO app_auth', /session: quyền/],
+        [
+          "REVOKE SELECT ON sign_in_attempts FROM app_auth",
+          "GRANT SELECT ON sign_in_attempts TO app_auth",
+          /sign_in_attempts: quyền/,
+        ],
+        [
+          "GRANT UPDATE ON sign_in_attempts TO app_rw",
+          "REVOKE UPDATE ON sign_in_attempts FROM app_rw",
+          /sign_in_attempts: quyền/,
+        ],
         ["GRANT SELECT ON members TO app_rw", "REVOKE SELECT ON members FROM app_rw", /members: quyền/],
         ["ALTER ROLE app_rw BYPASSRLS", "ALTER ROLE app_rw NOBYPASSRLS", /app_rw: vai trò/],
         [

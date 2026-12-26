@@ -1,7 +1,7 @@
 // `pnpm db:backup <tệp>` và `pnpm db:restore <tệp>`, bằng tài khoản quản trị ở MIGRATION_DATABASE_URL.
 import { parseArgs } from "node:util";
 import pg from "pg";
-import { backup, pgEnv, pgRestore, restore } from "../src/server/backup.ts";
+import { backup, checkRestoreTarget, pgEnv, pgRestore, pinRestoreAddress, restore } from "../src/server/backup.ts";
 import { pgRunner } from "../src/server/migrate.ts";
 
 // `pnpm db:backup -- tệp` chuyển cả `--` vào đây.
@@ -20,9 +20,11 @@ try {
     console.log(`Đã sao lưu vào ${file}`);
   } else {
     const client = new pg.Client({ connectionString: url, connectionTimeoutMillis: 5_000, keepAlive: true });
+    checkRestoreTarget(client, env);
     await client.connect();
     try {
-      const counts = await restore(pgRunner(client), () => pgRestore(env, file));
+      const pinned = pinRestoreAddress(env, client.connection.stream);
+      const counts = await restore(pgRunner(client), () => pgRestore(pinned, file));
       console.log(`Đã khôi phục: RLS đang bật, quyền của app_rw và app_auth đúng. Số dòng:\n${counts.join("\n")}`);
     } finally {
       await client.end();

@@ -17,9 +17,12 @@ import os
 import re
 import subprocess
 import tempfile
+from collections.abc import Iterator
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
+from threading import Timer
 from types import ModuleType
 from typing import Any, Optional
 
@@ -29,6 +32,7 @@ from xt_merge_intent import RepoTarget
 CONFIG_KEY = "cleanup_after_merge"
 LOG_NAME = "xt-cleanup.log"
 TIMEOUT = 60
+OPEN_LIMIT = 200
 PROTECTED = frozenset({"main", "master", "develop"})
 # Thư mục bị ignore mà dựng lại được: worktree chỉ còn chúng thì gỡ được. Mọi thứ khác (`.env`, `.autopilot/`) → giữ.
 DISPOSABLE = frozenset({"node_modules", ".venv", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"})
@@ -41,13 +45,23 @@ class Report:
     notes: list[str] = field(default_factory=list)
 
 
-def _run(root: Path, *argv: str) -> tuple[int, str]:
+def _process_env(git: bool) -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")}
-    if argv[0] == "git":
+    if git:
         env.update(GIT_NO_REPLACE_OBJECTS="1", GIT_GRAFT_FILE=os.devnull)
+    return env
+
+
+def _run(root: Path, *argv: str) -> tuple[int, str]:
     try:
         done = subprocess.run(
-            list(argv), cwd=root, env=env, capture_output=True, text=True, errors="replace", timeout=TIMEOUT
+            list(argv),
+            cwd=root,
+            env=_process_env(argv[0] == "git"),
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=TIMEOUT,
         )
     except (OSError, subprocess.SubprocessError) as exc:
         return 127, str(exc)
@@ -107,15 +121,21 @@ def _operation_in_progress(path: Path) -> bool:
     return rc != 0 or any(os.path.lexists(entry) for entry in out.splitlines())
 
 
+def _worktree_rows(root: Path) -> Optional[list[dict[str, str]]]:
+    rc, out = _git(root, "worktree", "list", "--porcelain", "-z")
+    if rc != 0 or not out:
+        return None
+    return [dict(x.partition(" ")[::2] for x in block.split("\0")) for block in out.rstrip("\0").split("\0\0")]
+
+
 def _worktrees(root: Path) -> Optional[dict[str, tuple[Path, bool]]]:
     """{nhánh: (đường dẫn, được gỡ không)}; worktree chính, worktree đang đứng và worktree khoá → không gỡ."""
-    rc, out = _git(root, "worktree", "list", "--porcelain", "-z")
+    rows = _worktree_rows(root)
     top_rc, top = _git(root, "rev-parse", "--show-toplevel")
-    if rc != 0 or top_rc != 0:
+    if rows is None or top_rc != 0:
         return None
     here, found = Path(top).resolve(), {}
-    for index, block in enumerate(out.rstrip("\0").split("\0\0")):
-        keys = dict(line.partition(" ")[::2] for line in block.split("\0"))
+    for index, keys in enumerate(rows):
         path = Path(keys.get("worktree", ""))
         if _operation_in_progress(path):
             return None
@@ -205,8 +225,88 @@ def _drop(root: Path, branch: str, tip: str, number: int, trees: dict[str, tuple
         if current is None or branch in current:
             return "worktree đã đổi hoặc không đọc được"
     # CAS: branch có thể vừa nhận commit mới. Giữ cấu hình branch để tránh chạm nhánh vừa được tạo lại.
-    rc, err = _git(root, "update-ref", "--no-deref", "-d", ref, tip)
-    return "" if rc == 0 else err
+    return _delete_tip(root, ref, tip)
+
+
+def _verify_heads(rows: list[dict[str, str]]) -> Optional[list[tuple[Path, str]]]:
+    checks = []
+    for row in rows:
+        path, branch, oid = row.get("worktree"), row.get("branch"), row.get("HEAD")
+        if not path or not oid:
+            return None
+        command = f"symref-verify HEAD\0{branch}" if branch else f"verify HEAD\0{oid}"
+        checks.append((Path(path), command))
+    return checks
+
+
+@contextmanager
+def _prepare_refs(root: Path, *commands: str) -> Iterator[subprocess.Popen[str]]:
+    with subprocess.Popen(
+        ["git", "update-ref", "--no-deref", "--stdin", "-z"],
+        cwd=root,
+        env=_process_env(True),
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        errors="replace",
+    ) as process:
+        assert process.stdin is not None and process.stdout is not None
+        timeout = Timer(TIMEOUT, process.kill)
+        timeout.start()
+        try:
+            process.stdin.write("\0".join(("start", *commands, "prepare", "")))
+            process.stdin.flush()
+            started = process.stdout.readline()
+            prepared = process.stdout.readline()
+            if (started, prepared) != ("start: ok\n", "prepare: ok\n"):
+                raise OSError(
+                    (started + prepared + process.stdout.read()).strip() or "không chuẩn bị được giao dịch ref"
+                )
+        finally:
+            timeout.cancel()
+        try:
+            yield process
+        finally:
+            # Gửi EOF cho giao dịch chưa commit để Git tự hủy và giải phóng khóa.
+            if process.returncode is None:
+                cleanup = Timer(TIMEOUT, process.kill)
+                cleanup.start()
+                try:
+                    process.communicate(timeout=TIMEOUT + 1)
+                finally:
+                    cleanup.cancel()
+
+
+def _delete_transaction(root: Path, ref: str, tip: str, rows: list[dict[str, str]]) -> str:
+    checks = _verify_heads(rows)
+    if checks is None:
+        return "không đọc được HEAD của worktree"
+    try:
+        with ExitStack() as locks:
+            delete_command = f"delete {ref}\0{tip}"
+            delete_process = None
+            for path, check in checks:
+                if path.resolve() == root.resolve():
+                    delete_process = locks.enter_context(_prepare_refs(path, check, delete_command))
+                else:
+                    locks.enter_context(_prepare_refs(path, check))
+            if delete_process is None:
+                return "không tìm thấy worktree đang chạy lệnh"
+            # verify OID có thể nhận HEAD vừa chuyển sang symref cùng SHA.
+            if _worktree_rows(root) != rows:
+                return "worktree thay đổi hoặc không đọc được lúc Git giữ khóa"
+            out, _ = delete_process.communicate("commit\0", timeout=TIMEOUT)
+            return "" if delete_process.returncode == 0 else out.strip() or "không xóa được ref"
+    except (OSError, subprocess.SubprocessError) as exc:
+        return str(exc)
+
+
+def _delete_tip(root: Path, ref: str, tip: str) -> str:
+    rows = _worktree_rows(root)
+    if rows is None or any(row.get("branch") == ref for row in rows):
+        return "worktree thay đổi hoặc không đọc được"
+    return _delete_transaction(root, ref, tip, rows)
 
 
 def sweep_branches(root: Path, dry: bool) -> Report:
@@ -226,8 +326,8 @@ def sweep_branches(root: Path, dry: bool) -> Report:
     if not rows:
         return report
     trees = _worktrees(root)
-    pulls = _gh_list(root, target, "--state", "open", "--limit", "200", "--json", "headRefName,baseRefName")
-    if trees is None or pulls is None:
+    pulls = _gh_list(root, target, "--state", "open", "--limit", str(OPEN_LIMIT), "--json", "headRefName,baseRefName")
+    if trees is None or pulls is None or len(pulls) >= OPEN_LIMIT:
         report.notes.append("không đọc được worktree hoặc PR đang mở (`gh`) — giữ mọi nhánh")
         return report
     busy = {str(p.get(key)) for p in pulls for key in ("headRefName", "baseRefName")}
@@ -333,8 +433,9 @@ def command(core: ModuleType, args: argparse.Namespace) -> int:
 
 def add_parsers(sub: Any, core: ModuleType) -> None:
     p = sub.add_parser("cleanup-merged", help="dọn nhánh, worktree, tệp tạm của những gì đã merge (ADR-0196)")
-    p.add_argument("--dry-run", action="store_true", help="chỉ in, không xoá, không fetch")
-    p.add_argument(
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true", help="chỉ in, không xoá, không fetch")
+    mode.add_argument(
         "--auto", action="store_true", help="đường hook: theo `cleanup_after_merge`, im lặng khi không có việc"
     )
     p.set_defaults(fn=lambda a: command(core, a))

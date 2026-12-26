@@ -35,6 +35,10 @@ export function mailSettings(): { url: string; from: string } | null {
   if (!readable(url)) {
     throw new Error("SMTP_URL không đọc được: ký tự đặc biệt trong mật khẩu phải mã hoá phần trăm, ví dụ / thành %2F");
   }
+  const query = new URL(url).search;
+  if (query && !/^\?name=[a-z0-9.-]+$/i.test(query)) {
+    throw new Error("SMTP_URL chỉ nhận tham số name để tránh ghi đè cấu hình TLS");
+  }
   if (!from) throw new Error("Thiếu MAIL_FROM (địa chỉ người gửi)");
   if (!/^[^\s<>@]+@[^\s<>@]+$|<[^\s<>@]+@[^\s<>@]+>$/.test(from)) {
     throw new Error("MAIL_FROM phải có địa chỉ email, ví dụ Quản lý <khong-tra-loi@congty.vn>");

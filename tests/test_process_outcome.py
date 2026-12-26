@@ -44,7 +44,10 @@ def verdict(rows, start, today, cohort, revision):
     if seen != KEYS or any(row["scope"] != "representative" for row in rows):
         return "chưa kết luận"
     if any(
-        r["status"] != "passed" or r["regression"] is not False or not r.get("receipt")
+        r["status"] != "passed"
+        or r["regression"] is not False
+        or not isinstance(r.get("receipt"), str)
+        or not r["receipt"].strip()
         for row in rows
         for r in row["runs"]
     ):
@@ -96,8 +99,10 @@ class OutcomeTest(unittest.TestCase):
             self.read()
 
     def test_missing_receipt(self):
-        self.rows[-1]["runs"][1]["receipt"] = None
-        self.assertEqual(self.read(), "chưa kết luận")
+        for value in (None, "", "   ", "\t\n", True, 1, [], {}):
+            with self.subTest(receipt=value):
+                self.rows[-1]["runs"][1]["receipt"] = value
+                self.assertEqual(self.read(), "chưa kết luận")
 
     def test_cohort_rejects_duplicates_and_wrong_ids(self):
         rows = [dict(case=c, day=d, ids=list(ids)) for (c, d), ids in self.cohort.items()]

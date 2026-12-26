@@ -32,7 +32,7 @@ def experiment(plan, assignments):
     counts = Counter(a["group"] for a in assignments)
     if abs(counts["control"] - counts["treatment"]) > plan["max_imbalance"]:
         raise ValueError("lệch phân nhóm")
-    return "đủ mẫu" if len(ids) >= plan["sample_required"] else "chưa đủ mẫu"
+    return "đủ mẫu" if len(counts) == 2 and len(ids) >= plan["sample_required"] else "chưa đủ mẫu"
 
 
 def read_events(events):

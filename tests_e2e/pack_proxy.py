@@ -200,7 +200,7 @@ def judge(check: Callable[[], None], evidence: str, log: Callable[[], str]) -> s
 
 
 @contextmanager
-def running(argv: list[str], log: Path, ready: Callable[[], object], **options) -> Iterator[None]:
+def running(argv: list[str], log: Path, ready: Callable[[int], object], **options) -> Iterator[None]:
     with log.open("ab") as out:
         process = subprocess.Popen(argv, stdout=out, stderr=subprocess.STDOUT, **options)
         try:
@@ -208,7 +208,7 @@ def running(argv: list[str], log: Path, ready: Callable[[], object], **options) 
                 if process.poll() is not None:
                     break
                 try:
-                    ready()
+                    ready(process.pid)
                 except OSError:
                     time.sleep(0.1)
                     continue
@@ -220,8 +220,39 @@ def running(argv: list[str], log: Path, ready: Callable[[], object], **options) 
             process.wait(timeout=30)
 
 
-def listening(port: int) -> Callable[[], object]:
-    return lambda: socket.create_connection(("127.0.0.1", port), timeout=1).close()
+def require_free(port: int) -> None:
+    # Chạy trước Popen để listener cũ không thể báo sẵn sàng thay tiến trình sắp chạy.
+    with socket.socket() as probe:
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            probe.bind(("127.0.0.1", port))
+        except OSError as exc:
+            raise RuntimeError(f"Không thể dùng cổng {port}: {exc}") from exc
+
+
+def listening(port: int) -> Callable[[int], None]:
+    require_free(port)
+
+    def ready(pid: int) -> None:
+        socket.create_connection(("127.0.0.1", port), timeout=1).close()
+        if sys.platform != "linux":
+            return
+        # Trên runner Linux, xác nhận socket LISTEN cho IPv4 loopback thuộc tiến trình vừa mở.
+        proc = Path("/proc") / str(pid)
+        listeners = {
+            f"socket:[{fields[9]}]"
+            for row in (proc / "net/tcp").read_text().splitlines()[1:]
+            if (fields := row.split())[3] == "0A" and fields[1] in (f"0100007F:{port:04X}", f"00000000:{port:04X}")
+        }
+        for fd in (proc / "fd").iterdir():
+            try:
+                if os.readlink(fd) in listeners:
+                    return
+            except FileNotFoundError:
+                continue
+        raise RuntimeError(f"Cổng {port} không thuộc tiến trình {pid}")
+
+    return ready
 
 
 @contextmanager
@@ -255,6 +286,8 @@ def site(stack: Stack, config: str, app_env: dict[str, str], servers: str = "") 
         "XDG_CONFIG_HOME": str(stack.work / "config"),
     }
     proxy = [str(args.caddy), "run", "--adapter", "caddyfile", "--config", str(stack.work / "Caddyfile")]
+    require_free(args.http_port)
+    require_free(args.https_port)
     with (
         running(
             ["node", "server.js"],
@@ -263,7 +296,7 @@ def site(stack: Stack, config: str, app_env: dict[str, str], servers: str = "") 
             cwd=args.project / ".next/standalone",
             env=env,
         ),
-        running(proxy, stack.work / "caddy.log", lambda: stack.request("/readyz"), env=proxy_env),
+        running(proxy, stack.work / "caddy.log", lambda _pid: stack.request("/readyz"), env=proxy_env),
     ):
         yield
 

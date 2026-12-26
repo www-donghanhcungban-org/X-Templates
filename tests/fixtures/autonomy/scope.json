@@ -2,6 +2,18 @@
  "note": "ID bắt buộc (REC §2 + 🔴/🟠 đã sửa) mà corpus autonomy-bench không phủ, kèm lý do; thêm ca thì gỡ ID khỏi đây.",
  "out_of_scope": [
   {
+   "reason": "Dọn ref cục bộ sau merge, kiểm bằng kho Git tạm và phản hồi gh giả trong tests.test_postmerge.",
+   "ids": ["AUD-HAR-1101", "AUD-HAR-1102", "AUD-HAR-1103"]
+  },
+  {
+   "reason": "Gói web-app-ts kiểm đích và quyền sau restore trong backup.test.ts, chính sách TLS trong mail.test.ts.",
+   "ids": ["AUD-DATA-027", "AUD-DATA-028", "AUD-CFG-1010"]
+  },
+  {
+   "reason": "Cổng proxy và khai báo kiểm soát phiên của gói mẫu được kiểm trong tests.test_pack_web_app.",
+   "ids": ["AUD-CI-062", "AUD-HAR-1104"]
+  },
+  {
    "reason": "Vòng đời pool của web-api-ts nằm ngoài corpus guard và merge, kiểm bằng test/sigterm.test.ts và test/shutdown.test.ts.",
    "ids": ["AUD-CODE-113"]
   },

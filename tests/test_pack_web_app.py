@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import os
 import re
 import ssl
 import contextlib
@@ -66,6 +67,9 @@ report.write_text(f'<testsuite><testcase name="lớp được giữ">{failure}</
 
 
 class StarterTest(unittest.TestCase):
+    def test_session_rotation_is_not_advertised(self):
+        self.assertNotIn("BE-AUTH-004", json.loads((PACK / "pack.json").read_text())["controls"])
+
     def test_one_resource_is_one_short_file(self) -> None:
         """Mốc của T-5849: thêm một tài nguyên dưới 60 dòng, và không tệp nào khác nhắc tên trường của nó."""
         customers = (STARTER / "src/resources/customers.ts").read_text(encoding="utf-8")
@@ -284,6 +288,30 @@ class MutantTest(unittest.TestCase):
 
 
 class ProxyTest(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "linux", "đối chiếu socket bằng procfs")
+    def test_listener_racing_startup_must_belong_to_child(self):
+        with socketserver.TCPServer(("127.0.0.1", 0), socketserver.BaseRequestHandler, False) as server:
+            server.allow_reuse_address = True
+            server.server_bind()
+            port = server.server_address[1]
+            ready = pack_proxy.listening(port)
+            server.server_activate()
+            ready(os.getpid())
+            with tempfile.TemporaryDirectory() as tmp, self.assertRaisesRegex(RuntimeError, str(port)):
+                with pack_proxy.running([sys.executable, "-c", "import time; time.sleep(2)"], Path(tmp) / "log", ready):
+                    self.fail("tiến trình con không hề mở cổng")
+
+    def test_busy_port_is_not_ready(self):
+        with socketserver.TCPServer(("127.0.0.1", 0), socketserver.BaseRequestHandler) as server:
+            port = server.server_address[1]
+            with tempfile.TemporaryDirectory() as tmp, self.assertRaisesRegex(RuntimeError, str(port)):
+                with pack_proxy.running(
+                    [sys.executable, "-c", "import time; time.sleep(1)"],
+                    Path(tmp) / "app.log",
+                    pack_proxy.listening(port),
+                ):
+                    self.fail("nhận nhầm cổng của tiến trình khác")
+
     """T-5868: Caddyfile dùng được ngay; bài kiểm sau proxy đỏ khi cấu hình sai, đỏ đúng lý do."""
 
     CADDYFILE = PACK / "managed/ops/prod/Caddyfile"

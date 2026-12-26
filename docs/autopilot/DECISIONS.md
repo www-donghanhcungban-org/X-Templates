@@ -3682,3 +3682,31 @@
 - Chọn: Ghim riêng đáp án và phiếu đã xác minh theo nguồn, mức, SHA, kiểm cả ca âm
 - Lý do (tiêu chí chất lượng cuối): Bảy ca tái hiện cho thấy tự khai không đủ bằng chứng. Chưa có phiếu được thẩm định cho L4/L5. Không đổi ngày hay kết quả thử nghiệm.
 - Đường lùi: Lùi riêng từng thay đổi và giữ phát hiện tương ứng mở nếu mất ca đối chứng.
+
+### D-989 · 2026-12-26T10:39:06+00:00 · G7 eeefbd8d xử lý các bằng chứng không đầy đủ thế nào?
+
+- Phương án: (1) T-5913 sửa chung đợt G7, từ chối cờ xung đột, giữ nhánh khi danh sách chạm trần, kiểm theo migration và xác nhận cổng, phiếu · (2) Chỉ nêu giới hạn và đợi sau phát hành
+- Chọn: T-5913 sửa chung đợt G7, từ chối cờ xung đột, giữ nhánh khi danh sách chạm trần, kiểm theo migration và xác nhận cổng, phiếu
+- Lý do (tiêu chí chất lượng cuối): Đã tái hiện độc lập bốn ca. Xem trước có thể xóa thật nên xếp đỏ. Giữ tương thích bản sao cũ trước 0003. Chưa cho phép kết luận T-5904.
+- Đường lùi: Lùi theo commit, giữ NO-GO và mở lại phát hiện tương ứng nếu kiểm lại không đạt.
+
+### D-990 · 2026-12-26T10:41:32+00:00 · Bổ sung T-5913 sau xác minh chéo G7?
+
+- Phương án: (1) Chặn cấu hình đích nhập nhằng và query SMTP, khôi phục ref bằng CAS khi checkout chen ngang, giữ mốc hủy đầu, kiểm phiếu thật · (2) Chỉ ghi nợ
+- Chọn: Chặn cấu hình đích nhập nhằng và query SMTP, khôi phục ref bằng CAS khi checkout chen ngang, giữ mốc hủy đầu, kiểm phiếu thật
+- Lý do (tiêu chí chất lượng cuối): Đo được lệch tên DB với %40, TLS bị tắt, HEAD mất ref, hủy lặp dời mốc. Không ghi đè ref mới. Giữ đường khôi phục dump trước 0003.
+- Đường lùi: Chặn phát hành và hoàn tác riêng phần lỗi, giữ nhật ký SHA.
+
+### D-991 · 2026-12-26T10:43:20+00:00 · Gói web-app-ts công bố BE-AUTH-004 khi chưa xoay phiên?
+
+- Phương án: (1) Rút công bố và nêu rõ giới hạn trong README, giữ yêu cầu của blueprint · (2) Đổi luồng phiên của mọi ứng dụng và tài khoản ngay
+- Chọn: Rút công bố và nêu rõ giới hạn trong README, giữ yêu cầu của blueprint
+- Lý do (tiêu chí chất lượng cuối): Hai lượt PGlite xác nhận phiên cũ còn hợp lệ sau khi thành owner. Không thể cam kết luồng cấp quyền ngoài gói. Không hạ yêu cầu nghiệm thu.
+- Đường lùi: Công bố lại khi có kiểm thử xoay phiên trên mọi đường đổi quyền.
+
+### D-992 · 2026-12-26T10:47:54+00:00 · T-5913 bảo vệ ref và đích khôi phục khi hai thao tác chen nhau?
+
+- Phương án: (1) Dùng giao dịch Git kiểm HEAD đã biết và tip, ghim địa chỉ TCP của kết nối đã kiểm cho libpq · (2) Xóa rồi dựng lại khi HEAD đổi, phân giải DNS hai lần
+- Chọn: Dùng giao dịch Git kiểm HEAD đã biết và tip, ghim địa chỉ TCP của kết nối đã kiểm cho libpq
+- Lý do (tiêu chí chất lượng cuối): Dựng lại quá trễ có thể để commit mất cha. Giao dịch thay bước bù của D-990. Hai client có thể chọn IP khác nhau. Chưa thể điều phối checkout ngoài giao dịch, không chạy dọn khi đổi nhánh đồng thời.
+- Đường lùi: Giữ nhánh nếu không thể xác minh, dừng khôi phục khi không ghim được đích.
