@@ -274,6 +274,11 @@ class InstallTest(unittest.TestCase):
         self.assertTrue((self.target / ".claude" / "skills" / "complete" / "SKILL.md").exists())  # ADR-0046
         self.assertTrue((self.target / ".claude" / "skills" / "optimize" / "SKILL.md").exists())  # ADR-0048
         self.assertIn(".autopilot/", (self.target / ".gitignore").read_text(encoding="utf-8"))
+        marker = "- **Mỗi lượt chỉ chạy một lệnh đơn.**"
+        source = (ROOT / "AGENTS.md").read_text(encoding="utf-8").splitlines()
+        rules = [line for line in source if line.startswith(marker)]
+        self.assertEqual(len(rules), 1)
+        self.assertIn(rules[0], (self.target / "AGENTS.md").read_text(encoding="utf-8").splitlines())
         for name in ("AGENTS.md", "CLAUDE.md", "PROGRESS.md", "xt.yaml"):
             self.assertTrue((self.target / name).exists(), name)
             self.assertFalse(
