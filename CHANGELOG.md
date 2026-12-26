@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- T-5906: `cleanup-merged` kiểm tra PR đúng kho `origin`, bỏ qua lịch sử Git thay thế khi xét tổ tiên và chỉ xóa ref còn đúng SHA đã kiểm. Cấu hình nhánh cục bộ được giữ lại.
+
 - T-5874 thêm `registry sync --from DIR [--branch NAME]` để ghi phiên bản khung, mức dùng blueprint, ngày đọc và SHA trên nhánh nhận từ clone cục bộ ([ADR-0198](docs/adr/0198-registry-snapshot.md)).
 
 - T-5903 và T-5904 nối ba hành trình, giữ kết quả trước và sau khi đưa lỗi và chặn kết luận thiếu kỳ.

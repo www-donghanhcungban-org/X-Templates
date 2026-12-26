@@ -41,6 +41,10 @@ class PostMergeTest(unittest.TestCase):
         self.open: list[dict[str, str]] = []
         self.gh_fail = ""
         self.auto_delete = "true"
+        self.origin_config = "https://github.example.test/owner/repo.git\0"
+        env = unittest.mock.patch.dict(os.environ, {"GH_HOST": "", "GH_REPO": ""})
+        env.start()
+        self.addCleanup(env.stop)
         patch = unittest.mock.patch.object(pm, "_run", self.fake_run)
         patch.start()
         self.addCleanup(patch.stop)
@@ -50,6 +54,8 @@ class PostMergeTest(unittest.TestCase):
         )
 
     def fake_run(self, root: Path, *argv: str) -> tuple[int, str]:
+        if argv == ("git", "config", "--local", "--no-includes", "-z", "--get-all", "remote.origin.url"):
+            return (0, self.origin_config) if self.origin_config else (1, "")
         if argv[0] != "gh":
             return REAL_RUN(root, *argv)
         if argv[1] == "repo":
@@ -114,6 +120,167 @@ class PostMergeTest(unittest.TestCase):
         self.merged["feat/behind"] = [{"number": 3, "headRefOid": head, "isCrossRepository": False}]
         self.assertEqual(pm.sweep_branches(self.repo, False).done, [f"nhánh feat/behind {first[:8]} (PR #3)"])
 
+    def test_ref_change_at_delete_keeps_new_tip(self) -> None:
+        name = "feat/done"
+        self.feature(name)
+        newer = self.feature("feat/newer", record=False)
+
+        def move_tip(root: Path, *argv: str) -> tuple[int, str]:
+            if argv[1:3] in (("branch", "-D"), ("update-ref", "--no-deref")):
+                self.git(self.repo, "branch", "-f", name, newer)
+            return self.fake_run(root, *argv)
+
+        with unittest.mock.patch.object(pm, "_run", move_tip):
+            self.assertEqual(pm.sweep_branches(self.repo, False).done, [])
+        self.assertEqual(self.git(self.repo, "rev-parse", name), newer)
+
+    def test_worktree_switch_during_log_keeps_worktree(self) -> None:
+        self.feature("feat/done")
+        self.feature("feat/other", record=False)
+        tree = self.tmp / "wt"
+        self.git(self.repo, "worktree", "add", "-q", str(tree), "feat/done")
+        log = pm._log
+
+        def switch(root: Path, line: str) -> bool:
+            self.git(tree, "checkout", "-q", "feat/other")
+            return log(root, line)
+
+        with unittest.mock.patch.object(pm, "_log", switch):
+            self.assertEqual(pm.sweep_branches(self.repo, False).done, [])
+        self.assertEqual(self.git(tree, "branch", "--show-current"), "feat/other")
+        self.assertIn("feat/done", self.branches())
+
+    def test_detached_bisect_keeps_branch(self) -> None:
+        self.feature("feat/done")
+        tree = self.tmp / "wt"
+        self.git(self.repo, "worktree", "add", "-q", str(tree), "feat/done")
+        tip = self.commit(tree, "another", "b")
+        self.merged["feat/done"][0]["headRefOid"] = tip
+        self.git(tree, "bisect", "start", "HEAD", "main")
+        self.assertEqual(self.git(tree, "branch", "--show-current"), "")
+        self.assertEqual(pm.sweep_branches(self.repo, True).done, [])
+
+    def test_worktree_commit_during_log_keeps_worktree(self) -> None:
+        self.feature("feat/done")
+        tree = self.tmp / "wt"
+        self.git(self.repo, "worktree", "add", "-q", str(tree), "feat/done")
+        log = pm._log
+
+        def commit(root: Path, line: str) -> bool:
+            self.commit(tree, "new", "chưa merge")
+            return log(root, line)
+
+        with unittest.mock.patch.object(pm, "_log", commit):
+            self.assertEqual(pm.sweep_branches(self.repo, False).done, [])
+        self.assertTrue(tree.exists())
+
+    def test_worktree_new_file_during_log_keeps_worktree(self) -> None:
+        self.feature("feat/done")
+        tree = self.tmp / "wt"
+        self.git(self.repo, "worktree", "add", "-q", str(tree), "feat/done")
+        log = pm._log
+
+        def create_file(root: Path, line: str) -> bool:
+            (tree / ".env").write_text("K=1")
+            return log(root, line)
+
+        with unittest.mock.patch.object(pm, "_log", create_file):
+            self.assertEqual(pm.sweep_branches(self.repo, False).done, [])
+        self.assertTrue((tree / ".env").exists())
+
+    def test_worktree_switch_at_same_tip_keeps_worktree(self) -> None:
+        self.feature("feat/done")
+        self.git(self.repo, "branch", "feat/same", "feat/done")
+        tree = self.tmp / "wt"
+        self.git(self.repo, "worktree", "add", "-q", str(tree), "feat/done")
+        blocked = pm._blocker
+        calls = 0
+
+        def switch(path: Path) -> str:
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                self.git(tree, "checkout", "-q", "feat/same")
+            return blocked(path)
+
+        with unittest.mock.patch.object(pm, "_blocker", switch):
+            self.assertEqual(pm.sweep_branches(self.repo, False).done, [])
+        self.assertEqual(self.git(tree, "branch", "--show-current"), "feat/same")
+
+    def test_worktree_checkout_after_removal_keeps_branch(self) -> None:
+        self.feature("feat/done")
+        tree = self.tmp / "wt"
+        self.git(self.repo, "worktree", "add", "-q", str(tree), "feat/done")
+
+        def checkout(root: Path, *argv: str) -> tuple[int, str]:
+            result = self.fake_run(root, *argv)
+            if argv[1:3] == ("worktree", "remove"):
+                self.git(self.repo, "checkout", "-q", "feat/done")
+            return result
+
+        with unittest.mock.patch.object(pm, "_run", checkout):
+            self.assertEqual(pm.sweep_branches(self.repo, False).done, [])
+        self.assertIn("feat/done", self.branches())
+
+    def test_github_proof_is_bound_to_origin(self) -> None:
+        self.feature("feat/done")
+        calls: list[tuple[str, ...]] = []
+
+        def record(root: Path, *argv: str) -> tuple[int, str]:
+            if argv[0] == "gh":
+                calls.append(argv)
+            return self.fake_run(root, *argv)
+
+        with unittest.mock.patch.object(pm, "_run", record):
+            self.assertEqual(len(pm.sweep_branches(self.repo, True).done), 1)
+        self.assertEqual(len(calls), 2)
+        for argv in calls:
+            self.assertIn("--repo", argv)
+            self.assertEqual(argv[argv.index("--repo") + 1], "github.example.test/owner/repo")
+
+    def test_unverified_origin_keeps_branch(self) -> None:
+        self.feature("feat/done")
+        with unittest.mock.patch.dict(os.environ, {"GH_REPO": "other/repo"}):
+            self.assertIn("origin", pm.sweep_branches(self.repo, False).notes[0])
+        for config in ("", "local.git\0", self.origin_config * 2):
+            self.origin_config = config
+            self.assertIn("origin", pm.sweep_branches(self.repo, False).notes[0])
+            self.assertEqual(pm.reminders(self.core), [])
+        self.assertIn("feat/done", self.branches())
+
+    def test_missing_or_invalid_pr_fields_keep_branch(self) -> None:
+        tip = self.feature("feat/done")
+        for pull in (
+            {"number": 7, "headRefOid": tip},
+            {"number": 7, "headRefOid": tip, "isCrossRepository": None},
+            {"number": True, "headRefOid": tip, "isCrossRepository": False},
+            {"number": 0, "headRefOid": tip, "isCrossRepository": False},
+            {"number": "7", "headRefOid": tip, "isCrossRepository": False},
+            {"number": 7, "headRefOid": None, "isCrossRepository": False},
+            {"number": 7, "headRefOid": "main", "isCrossRepository": False},
+            {"number": 7, "headRefOid": "z" * len(tip), "isCrossRepository": False},
+        ):
+            with self.subTest(pull=pull):
+                self.merged["feat/done"] = [pull]
+                self.assertEqual(pm.sweep_branches(self.repo, True).done, [])
+
+    def test_merge_proof_uses_git_without_local_ancestry_overrides(self) -> None:
+        self.feature("feat/done", record=False)
+        self.git(self.repo, "checkout", "-qb", "tmp", "feat/done")
+        head = self.commit(self.repo, "more", "m")
+        self.git(self.repo, "checkout", "-q", "main")
+        self.merged["feat/done"] = [{"number": 7, "headRefOid": head, "isCrossRepository": False}]
+        run = subprocess.run
+
+        def check(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+            if argv[:2] == ["git", "merge-base"]:
+                self.assertEqual(kwargs["env"].get("GIT_NO_REPLACE_OBJECTS"), "1")
+                self.assertEqual(kwargs["env"].get("GIT_GRAFT_FILE"), os.devnull)
+            return run(argv, **kwargs)
+
+        with unittest.mock.patch.object(subprocess, "run", check):
+            self.assertEqual(len(pm.sweep_branches(self.repo, True).done), 1)
+
     def test_worktrees(self) -> None:
         for name in ("feat/clean", "feat/dirty", "feat/secret", "feat/locked"):
             self.feature(name)
@@ -142,12 +309,12 @@ class PostMergeTest(unittest.TestCase):
         self.assertIn("feat/done", self.branches())
         with unittest.mock.patch.object(pm, "_log", return_value=False):
             self.assertIn("nhật ký", pm.sweep_branches(self.repo, False).kept[0])
-        for verb in ("branch", "worktree"):
+        for verb in ("update-ref", "worktree"):
             if verb == "worktree":
                 self.git(self.repo, "worktree", "add", "-q", str(self.tmp / "wt"), "feat/done")
 
             def fail(root: Path, *argv: str, verb: str = verb) -> tuple[int, str]:
-                if argv[1:3] in ((verb, "-D"), (verb, "remove")):
+                if argv[1:3] in ((verb, "--no-deref"), (verb, "remove")):
                     return 1, "hỏng"
                 return self.fake_run(root, *argv)
 
@@ -188,7 +355,8 @@ class PostMergeTest(unittest.TestCase):
         self.assertEqual(REAL_RUN(self.tmp, "no-such-binary-xyz")[0], 127)
         for out in ("{", "{}"):
             with unittest.mock.patch.object(pm, "_run", return_value=(0, out)):
-                self.assertIsNone(pm._gh_list(self.repo, "--state", "open"))
+                target = xt_merge_intent.RepoTarget("github.example.test", "owner/repo")
+                self.assertIsNone(pm._gh_list(self.repo, target, "--state", "open"))
 
     def test_tmp_and_command(self) -> None:
         base = self.tmp / "t"

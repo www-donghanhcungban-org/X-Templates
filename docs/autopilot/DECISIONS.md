@@ -3668,3 +3668,10 @@
 - Chọn: Ghép lại ở quy mô S, kiểm từng bằng chứng MUST
 - Lý do (tiêu chí chất lượng cuối): Doctor báo LOOP-CI-016 còn chỉ dẫn cũ về dọn nhánh sau merge. Có thể đồng bộ riêng mà giữ nguyên các miễn trừ.
 - Đường lùi: Hoàn tác PR đồng bộ nếu thay đổi trạng thái nghiệm thu.
+
+### D-987 · 2026-12-26T06:50:12+00:00 · Duyệt PLAN T-5906 sau rà G7 648a5508?
+
+- Phương án: (1) Ghim kho, lịch sử thật và SHA lúc xóa, giữ nhánh khi thiếu bằng chứng · (2) Chỉ kiểm lại SHA trước khi gọi branch -D
+- Chọn: Ghim kho, lịch sử thật và SHA lúc xóa, giữ nhánh khi thiếu bằng chứng
+- Lý do (tiêu chí chất lượng cuối): Ba ca tái hiện cho thấy tên nhánh và kết quả gh có thể không còn đúng. Kiểm trước vẫn có khoảng trống tới lúc xóa. Giữ cấu hình nhánh để không xóa cấu hình của nhánh vừa tạo lại.
+- Đường lùi: Dừng dọn tự động theo ADR-0196 nếu có ca mất nhánh, giữ nhật ký phục hồi.
