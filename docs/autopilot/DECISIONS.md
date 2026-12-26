@@ -2171,3 +2171,10 @@
 - Chọn: Giữ worktree khi listing có ký tự thay thế hoặc xuống dòng, tách ref chỉ bằng LF
 - Lý do (tiêu chí chất lượng cuối): Tái hiện mất tệp gắn cờ khi giải mã thay thế và chuẩn hoá CR. Chấp nhận giữ thừa worktree để bảo toàn dữ liệu, không đổi parser lệnh khác.
 - Đường lùi: Chuyển riêng listing sang bytes sau khi kiểm tương thích
+
+### D-999 · 2026-12-26T22:42:20+00:00 · Cắt bản sau 3.51.0 theo yêu cầu phát hành ngày 27/12
+
+- Phương án: (1) 3.52.0 thêm leftovers và cleanup-merged · (2) 3.51.1 chỉ sửa lỗi
+- Chọn: 3.52.0 thêm leftovers và cleanup-merged
+- Lý do (tiêu chí chất lượng cuối): Có thêm lệnh CLI và khả năng quét đầu phiên, tương thích ngược. G7 đạt ở 1700e1f1, cần ký lại đúng ứng viên.
+- Đường lùi: Giữ 3.51.0 nếu cổng không đạt, sau phát hành dùng bản sửa mới
