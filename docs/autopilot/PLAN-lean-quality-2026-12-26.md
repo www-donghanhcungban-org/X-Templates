@@ -82,7 +82,7 @@ Nguồn nội bộ: [chi phí](../ops/COST-BASELINE.md), [thử nghiệm thiết
 
 ### A. Đo và chọn đúng việc
 
-- [ ] `T-5887` Độ sâu. G0–G8 lập ma trận từ ID, quy trình không có ID và bằng chứng sẵn có. Bắt thiếu hàng, trùng, miễn hết hạn, sai SHA và kiểm tay gắn nhầm đã chạy (cỡ M; files: docs/ops/PROCESS-DEPTH.md, tests/test_process_depth.py) — Gate: `python3 -m unittest tests.test_process_depth`
+- [x] `T-5887` Độ sâu. G0–G8 lập ma trận từ ID, quy trình không có ID và bằng chứng sẵn có. Bắt thiếu hàng, trùng, miễn hết hạn, sai SHA và kiểm tay gắn nhầm đã chạy (cỡ M; files: docs/ops/PROCESS-DEPTH.md, tests/test_process_depth.py) — Gate: `python3 -m unittest tests.test_process_depth`
 - [ ] `T-5888` Phạm vi. G1 kiểm 378 tổ hợp theo §1 hồ sơ, 14 ca hồ sơ, 8 ca ngành và feature theo §2. Bắt sai mức, mất ghi chú khi ghép lại và ép SEO cho CLI (cỡ M; sau: T-5887; files: framework/00-method/composition.md, tests/fixtures/process/selection/, tests/test_process_selection.py) — Gate: `python3 -m unittest tests.test_process_selection`
 - [ ] `T-5889` Quyền và chuẩn. G2–G8 nối nguồn, ngày hiệu lực, pháp vực, giấy phép và chủ dữ liệu với thao tác. Thử thiếu căn cứ, rút đồng ý, xóa, hạn lưu và ngoại lệ có chứng cứ (cỡ M; sau: T-5887; files: framework/16-compliance-privacy/, framework/04-standards/, tests/test_process_privacy.py) — Gate: `python3 -m unittest tests.test_process_privacy`
 
