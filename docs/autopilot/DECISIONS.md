@@ -2150,3 +2150,24 @@
 - Chọn: Ép cờ git, coi mọi nguồn không đọc được là chưa kết luận, một hạn chung cho lượt quét ở hook
 - Lý do (tiêu chí chất lượng cuối): Cấu hình máy làm git status im lặng thì worktree còn .env bị xoá, không khôi phục được. Hạn riêng từng lời gọi cộng dồn vượt hạn hook và mất cả ngữ cảnh. Làm rõ ADR-0200 mục 3: các khối của hook chạy tuần tự từ ADR-0201, chỉ các nguồn bên trong leftovers chạy song song, trong hạn 8 giây
 - Đường lùi: Hoàn nguyên PR; đặt cleanup_after_merge: off và session_leftovers: off ở xt.yaml
+
+### D-996 · 2026-12-26T21:22:48+00:00 · AUD-HAR-1106 còn ba helper Git dùng hạn 60 giây, làm sao giữ hạn hook?
+
+- Phương án: (1) Truyền hàm Git có hạn vào helper dùng chung · (2) Chép logic đọc Git sang leftovers
+- Chọn: Truyền hàm Git có hạn vào helper dùng chung
+- Lý do (tiêu chí chất lượng cuối): Dùng lại parser và giữ nguyên hành vi cleanup, kiểm bằng hạn đã hết
+- Đường lùi: Hoàn nguyên riêng commit sửa hạn
+
+### D-997 · 2026-12-26T21:23:12+00:00 · Restore chấp nhận view audit_log thay bảng, xử lý thế nào?
+
+- Phương án: (1) Kiểm loại bảng như sign_in_attempts và thêm hồi quy PGlite · (2) Chỉ kiểm tên relation
+- Chọn: Kiểm loại bảng như sign_in_attempts và thêm hồi quy PGlite
+- Lý do (tiêu chí chất lượng cuối): Rà độc lập đã tái hiện restore thành công khi thiếu bảng, phải từ chối trước khi báo kết quả
+- Đường lùi: Hoàn nguyên riêng thay đổi pack
+
+### D-998 · 2026-12-26T21:24:16+00:00 · Git trả tên tệp mơ hồ và tên nhánh có phân cách Unicode khi rà G7
+
+- Phương án: (1) Giữ worktree khi listing có ký tự thay thế hoặc xuống dòng, tách ref chỉ bằng LF · (2) Đổi mọi runner sang bytes
+- Chọn: Giữ worktree khi listing có ký tự thay thế hoặc xuống dòng, tách ref chỉ bằng LF
+- Lý do (tiêu chí chất lượng cuối): Tái hiện mất tệp gắn cờ khi giải mã thay thế và chuẩn hoá CR. Chấp nhận giữ thừa worktree để bảo toàn dữ liệu, không đổi parser lệnh khác.
+- Đường lùi: Chuyển riêng listing sang bytes sau khi kiểm tương thích
