@@ -3640,3 +3640,10 @@
 - Chọn: Bắt đầu ngay theo yêu cầu chủ, fixture ngoại tuyến với hợp đồng, biến thể sai và dữ liệu tổng hợp, đánh dấu giới hạn
 - Lý do (tiêu chí chất lượng cuối): Chủ yêu cầu triển khai ngay. Có thể đo được luồng trên fixture, tách khỏi sáu cặp D-980 và các kết luận người dùng thật. Không suy rộng từ mô phỏng.
 - Đường lùi: Lùi từng fixture, chỉ mở rộng khi có thử nghiệm trên đích và dữ liệu đủ kỳ.
+
+### D-983 · 2026-12-25T23:59:33+00:00 · Ghim ba cặp T-5903 và thời điểm mở rộng
+
+- Phương án: (1) Cùng fixture và dữ liệu, so kiểm từng thành phần với kiểm xuyên bước, giữ cả mẫu lỗi, kết quả chỉ dùng cục bộ · (2) Coi kết quả giả là hiệu quả thực và mở rộng ngay
+- Chọn: Cùng fixture và dữ liệu, so kiểm từng thành phần với kiểm xuyên bước, giữ cả mẫu lỗi, kết quả chỉ dùng cục bộ
+- Lý do (tiêu chí chất lượng cuối): Chủ yêu cầu làm ngay nhưng chưa đủ kỳ 7 và 30 ngày. Cùng thử trang giá sai nguồn, sự kiện đến muộn sau huỷ và quyền bị rút khi retry. Tách khỏi sáu cặp D-980.
+- Đường lùi: Giữ bộ kiểm gốc, dừng mở rộng và xem lại hợp đồng nếu bỏ sót ca âm.

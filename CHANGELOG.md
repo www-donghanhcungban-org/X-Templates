@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- T-5898…5901 thử phân phối ứng dụng, chuyển đổi, giữ chân, thuê bao và hỗ trợ trên dữ liệu tổng hợp.
+
 - T-5893, T-5896 và T-5897 kiểm phục hồi khi phát hành, nguồn câu trả lời, báo cáo AI và nội dung theo địa phương trên dữ liệu giả.
 
 - T-5892, T-5895 và T-5902 diễn tập tranh chỗ, phục hồi và giám sát dữ liệu với SQLite, kiểm trang công khai và riêng tư qua HTTP cục bộ.
