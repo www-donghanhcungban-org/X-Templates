@@ -16,8 +16,7 @@
 | T-1834 | [PLAN-3.13-next-level.md](PLAN-3.13-next-level.md) | hoãn | 2027-02-12 | chủ | `merge-gate.yml` còn trong cây; chủ phải gỡ context khỏi ruleset sống trước |
 | T-5221 | [PLAN-aef-2026-11-29.md](PLAN-aef-2026-11-29.md) | hoãn | 2027-03-05 | T-5218 | chưa có `docs/specs/SPEC-placement.md`; cần số cohort của T-5218 |
 | T-5275 | [PLAN-auto-mode-2026-12-04.md](PLAN-auto-mode-2026-12-04.md) | hoãn | 2027-02-19 | chủ | phải thử trên máy thật (D-860, PROGRESS §Tiếp theo) |
-| T-5269 | [PLAN-auto-mode-2026-12-04.md](PLAN-auto-mode-2026-12-04.md) | làm | 2027-01-10 | không | mốc 14 ngày đã qua; sổ từ chối thật ở checkout chính trong WSL; chưa có báo cáo trong `research/` |
-| T-5270 | [PLAN-auto-mode-2026-12-04.md](PLAN-auto-mode-2026-12-04.md) | làm | 2027-01-10 | không | mới làm một phần (`research/2026-12-05-auto-mode-first-runs.md`) |
+| T-5270 | [PLAN-auto-mode-2026-12-04.md](PLAN-auto-mode-2026-12-04.md) | làm | 2027-01-10 | không | còn hai câu chưa kết luận: hộp thoại khi subagent bị chặn, nguyên nhân nén (`research/2026-12-26-denials-report.md`) |
 | T-5523 | [PLAN-context-retrieval-2026-12-11.md](PLAN-context-retrieval-2026-12-11.md) | hoãn | 2027-03-31 | chủ | D-853 defer; chỉ mở lại khi có ranker cấp block do chủ duyệt hoặc bộ dữ liệu mới |
 | T-5518 | [PLAN-context-retrieval-2026-12-11.md](PLAN-context-retrieval-2026-12-11.md) | hoãn | 2027-03-31 | chủ | D-852, D-853: dừng P1/P2; điều kiện mở lại như T-5523 |
 | T-5519 | [PLAN-context-retrieval-2026-12-11.md](PLAN-context-retrieval-2026-12-11.md) | hoãn | 2027-03-31 | chủ | D-853 defer; điều kiện mở lại như T-5523 |
@@ -47,7 +46,7 @@
 | T-5023 | [PLAN-harden-2026-11-24.md](PLAN-harden-2026-11-24.md) | bỏ | - | không | nợ review đã trả ở các lần phát hành sau |
 | T-4007 | [PLAN-improve-2026-11-23.md](PLAN-improve-2026-11-23.md) | hoãn | 2027-02-12 | chủ | ruleset tag đã active; còn danh tính phát hành và `docs/ops/TAG-RULESET-DRILL.md` |
 | T-5775 | [PLAN-measure-2026-12-19.md](PLAN-measure-2026-12-19.md) | bỏ | - | không | đã thu gọn bảng skill repo khung bằng số đếm transcript; phần đo còn lại không làm |
-| T-5776 | [PLAN-measure-2026-12-19.md](PLAN-measure-2026-12-19.md) | làm | 2027-01-10 | không | sổ từ chối thật ở checkout chính trong WSL; chạy qua lệnh của khung |
+| T-5776 | [PLAN-measure-2026-12-19.md](PLAN-measure-2026-12-19.md) | làm | 2027-01-10 | không | đã có số chặn và độ trễ hook (`research/2026-12-26-denials-report.md`); còn self-test cách ly XT-H-165 (D-859) |
 | T-5778 | [PLAN-measure-2026-12-19.md](PLAN-measure-2026-12-19.md) | hoãn | 2027-03-05 | chủ | còn 33 skill chưa có ca; lượt đo tốn tiền thật (D-919) |
 | T-5784 | [PLAN-measure-2026-12-19.md](PLAN-measure-2026-12-19.md) | hoãn | 2027-03-05 | chủ | chờ đường chạy thật và manifest chủ duyệt (D-802, D-920) |
 | T-5780 | [PLAN-measure-2026-12-19.md](PLAN-measure-2026-12-19.md) | hoãn | 2027-03-05 | chủ | còn A/B, cần `stored-kb` thật và ngân sách |

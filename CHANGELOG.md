@@ -6,6 +6,7 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- `loop stats` không còn tính dòng nhật ký guard do bộ test ghi: `dev-task.sh` đặt `XT_GATE_RUN` và dòng đó mang dấu `gate`. Lệnh báo thêm tỷ lệ chặn theo phiên (`by_session`) và tổng sổ từ chối của Auto (`auto`) ở `--json`. Số đo: [báo cáo](research/2026-12-26-denials-report.md) (T-5269, một phần T-5776). Dự án đích: cài lại là có.
 - **Sửa lỗi mất tệp ở dọn tự động sau merge** (AUD-HAR-1105): `cleanup-merged` từng gỡ worktree còn tệp chưa `git add`, kể cả `.env`, nếu máy đặt `status.showUntrackedFiles=no`. Nay lệnh ép git liệt kê đủ và giữ worktree có tệp gắn cờ `skip-worktree` hay `assume-unchanged`. Dọn nhánh chạy lại được khi dự án là thư mục con của kho hoặc nằm cạnh kho bare. Dự án đích: cài lại ngay; trong lúc chờ, đặt `cleanup_after_merge: off` nếu máy có cấu hình đó.
 - `leftovers` có hạn chung 8 giây ở hook, nêu tên mọi nguồn không đọc được, và thấy cả commit chỉ có trên origin hay chưa đẩy của nhánh mặc định. Dự án đích: cài lại là có.
 - Năm mục audit quá hạn đã sửa. `static-check trace --opt required=` rỗng giữ danh sách mặc định thay vì tắt TRC002 im lặng; `static-check i18n` đọc được catalog có BOM; `harness-check` đọc hết khối `tools:` của subagent kể cả khi có chú thích, dòng trống hay danh sách nhiều dòng; kiểm năng lực người rà nhận thêm tên bộ chạy như `exllamav2`, `mistral.rs`. Ma trận giao diện của gói `web-api-ts` chạy dưới đúng CSP của server và đỏ khi axe không kết luận được; dự án đã cài gói chép lại `tests_e2e/pack_ui_matrix.py`.
