@@ -256,6 +256,23 @@ async function load(db: SqlRunner): Promise<void> {
 }
 
 describe("khôi phục", () => {
+  it.each(["DROP TABLE app_migrations", "DELETE FROM app_migrations WHERE name = '0001_base.sql'"])(
+    "từ chối bản sao mất lịch sử migration (%s)",
+    async (damage) => {
+      const db = await emptyDb();
+      try {
+        await expect(
+          restore(db, async () => {
+            await load(db);
+            await db.exec(`DROP TABLE sign_in_attempts; ${damage}`);
+          }),
+        ).rejects.toThrow(/app_migrations/);
+      } finally {
+        await db.close();
+      }
+    },
+  );
+
   it("đã ghi migration 0003 thì phải còn bảng đếm đăng nhập", async () => {
     const db = await emptyDb();
     try {

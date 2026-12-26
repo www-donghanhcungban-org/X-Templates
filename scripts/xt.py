@@ -3753,7 +3753,7 @@ def audit_signals(root: Path, files: Optional[List[str]] = None) -> Dict[str, An
         if re.search(r"(^|/)(tests?|__tests__|spec)/", f)
         or re.search(r"(_test\.go|\.(test|spec)\.[jt]sx?|(^|/)test_[^/]+\.py)$", f)
     ]
-    sig = {
+    return {
         "files": len(files),
         "langs": langs,
         "manifests": sorted({n for n in names if n in MANIFESTS or re.match(r"requirements.*\.txt$", n)}),
@@ -3777,7 +3777,6 @@ def audit_signals(root: Path, files: Optional[List[str]] = None) -> Dict[str, An
         + sorted({f.split("/", 1)[0] + "/" for f in files if CODEX_HARNESS_RE.fullmatch(f)}),
         "framework_repo": "framework/00-method/conventions.md" in files and "scripts/xt.py" in files,
     }
-    return sig
 
 
 def audit_applicability(sig: Dict[str, Any]) -> Dict[int, Tuple[str, str]]:

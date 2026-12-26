@@ -38,7 +38,7 @@ class PostMergeTest(unittest.TestCase):
         self.commit(self.repo, ".gitignore", "node_modules/\n.env\n")
         self.git(self.repo, "push", "-q", "origin", "HEAD:main")
         self.merged: dict[str, list[dict[str, Any]]] = {}
-        self.open: list[dict[str, str]] = []
+        self.open: list[object] = []
         self.gh_fail = ""
         self.auto_delete = "true"
         self.origin_config = "https://github.example.test/owner/repo.git\0"
@@ -354,7 +354,7 @@ class PostMergeTest(unittest.TestCase):
         self.assertEqual(pm.default_branch(plain), "")
         self.assertIn("nhánh mặc định", pm.sweep_branches(plain, False).notes[0])
         self.assertEqual(REAL_RUN(self.tmp, "no-such-binary-xyz")[0], 127)
-        for out in ("{", "{}"):
+        for out in ("{", "{}", "[{}, null]"):
             with unittest.mock.patch.object(pm, "_run", return_value=(0, out)):
                 target = xt_merge_intent.RepoTarget("github.example.test", "owner/repo")
                 self.assertIsNone(pm._gh_list(self.repo, target, "--state", "open"))
@@ -465,6 +465,14 @@ class PostMergeTest(unittest.TestCase):
         with unittest.mock.patch.object(pm, "_delete_transaction", checkout):
             self.assertFalse(pm.sweep_branches(self.repo, False).done)
         self.assertEqual(self.git(path, "rev-parse", "HEAD"), tip)
+
+    def test_incomplete_open_page_keeps_branches(self) -> None:
+        tip = self.feature("feat/late")
+        for value in (None, "", 12, "  "):
+            with self.subTest(value=value):
+                self.open = [{"headRefName": "other", "baseRefName": value}]
+                self.assertFalse(pm.sweep_branches(self.repo, True).done)
+                self.assertEqual(self.git(self.repo, "rev-parse", "feat/late"), tip)
 
     def test_full_open_page_keeps_branches(self) -> None:
         self.feature("feat/late")
