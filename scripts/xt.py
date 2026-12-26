@@ -11240,13 +11240,13 @@ def cmd_registry_pull(args: argparse.Namespace) -> int:
             warnings = []
             for product in products:
                 clone = clones.get(product["repo"].lower())
-                if clone and (warning := _reg_pull_product(product, clone)):
+                if clone and (warning := _xru("update", args, product, clone)):
                     warnings.append(warning)
             after = json.dumps(data, ensure_ascii=False, indent=2)
             if before != after:
                 write_atomic(path, after + "\n", keep_mode=True)
     except (DeployError, OSError, ValueError) as exc:
-        print(f"✗ registry pull: {exc}", file=sys.stderr)
+        print(f"✗ registry {args.registry_cmd}: {exc}", file=sys.stderr)
         return 2
     for warning in warnings:
         print(warning, file=sys.stderr)
@@ -20820,14 +20820,14 @@ def build_parser() -> argparse.ArgumentParser:
     prg.add_argument("--strict", action="store_true", help="exit 1: lệch quá `max_behind` hoặc ngoại lệ hết hạn")
     prg.add_argument("--usage", action="store_true", help="bảng mức dùng: blueprint/harness, bản và ngày tụt, MUST")
     prg.set_defaults(fn=cmd_registry)
-    pull = prg.add_subparsers(dest="registry_cmd").add_parser(
-        "pull", help="đồng bộ registry từ sổ triển khai của các clone cục bộ"
-    )
-    pull.add_argument(
-        "--from", dest="source", type=Path, required=True, help="clone hoặc thư mục chứa các clone sản phẩm"
-    )
-    pull.add_argument("--file", default=argparse.SUPPRESS, help="file registry trong dự án")
-    pull.set_defaults(fn=cmd_registry_pull)
+    actions = prg.add_subparsers(dest="registry_cmd")
+    source = argparse.ArgumentParser(add_help=False)
+    source.add_argument("--from", dest="source", type=Path, required=True, help="clone hoặc thư mục chứa clone")
+    source.add_argument("--file", default=argparse.SUPPRESS, help="file registry trong dự án")
+    source.set_defaults(fn=cmd_registry_pull)
+    actions.add_parser("pull", parents=[source], help="đồng bộ sổ triển khai từ clone cục bộ")
+    sync = actions.add_parser("sync", parents=[source], help="đọc VERSION và blueprint tại cùng commit nhánh nhận")
+    sync.add_argument("--branch", default="main", help="nhánh đã fetch từ origin (mặc định main)")
     pab = sub.add_parser(
         "autonomy-bench",
         help="corpus PR/rollup/review/guard/log CI/harness qua hàm thật — exit 1 khi có false-green (AUTO-07)",

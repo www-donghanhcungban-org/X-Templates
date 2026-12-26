@@ -785,5 +785,105 @@ class SmallHelpersTest(unittest.TestCase):
         self.assertEqual(data, before)
 
 
+class RegistrySyncTest(unittest.TestCase):
+    def setUp(self):
+        self.sb = self.enterContext(Sandbox())
+        self.sb.write(registry(product(), product(repo="o/b")))
+        self.clone = self.sb.base / "a"
+        self.clone.mkdir()
+        self.git("init", "-q")
+        self.git("remote", "add", "origin", "https://github.com/o/a.git")
+        self.version = self.clone / ".xtemplates/VERSION"
+        self.version.parent.mkdir()
+        self.version.write_text("3.29.1 (abc1234 2026-11-01)\n")
+        self.bp = self.clone / "BLUEPRINT.md"
+        self.bp.write_text("- [x] `ABC-001` **MUST** Một — Kiểm: `python3 check.py`\n")
+        self.pin()
+
+    def git(self, *args):
+        return subprocess.check_output(
+            ["git", "-C", self.clone, "-c", "user.name=Test", "-c", "user.email=t@example.invalid", *args], text=True
+        ).strip()
+
+    def pin(self):
+        self.git("add", ".")
+        self.git("commit", "-qm", "mẫu")
+        self.git("update-ref", "refs/remotes/origin/stable", "HEAD")
+
+    def sync(self, branch="stable"):
+        return self.sb.run("sync", "--from", str(self.clone), "--branch", branch)
+
+    def test_ignore_local_replacement_of_pinned_commit(self):
+        pinned = self.git("rev-parse", "HEAD")
+        self.version.write_text("9.9.9")
+        self.git("commit", "-qam", "bản thử")
+        self.git("replace", pinned, "HEAD")
+        self.assertEqual(self.sync()[0], 0)
+        row = json.loads(self.sb.file.read_bytes())["products"][0]
+        self.assertEqual((row["usage"]["revision"], row["core"]), (pinned, "3.29.1"))
+
+    def test_pinned_and_idempotent(self):
+        sha = self.git("rev-parse", "HEAD")
+        self.version.write_text("9.9.9")
+        self.bp.unlink()
+        self.git("commit", "-qam", "khác nhánh nhận")
+        self.assertEqual(self.sync()[0], 0)
+        first = self.sb.file.read_bytes()
+        row, untouched = json.loads(first)["products"]
+        self.assertEqual(untouched, product(repo="o/b"))
+        self.assertEqual(row["core"], "3.29.1")
+        usage = row["usage"]
+        self.assertEqual((usage["branch"], usage["revision"]), ("stable", sha))
+        self.assertEqual((usage["must_done"], usage["must_checked"]), (1, 1))
+        self.assertEqual(self.sync()[0], 0)
+        self.assertEqual(first, self.sb.file.read_bytes())
+        self.assertEqual(self.sb.run("--usage")[0], 0)
+        usage["revision"] = "abc"
+        self.assertTrue(xt.registry_errors(registry(row)))
+        del usage["revision"]
+        self.assertTrue(xt.registry_errors(registry(row)))
+
+    def test_harness_and_bad_input(self):
+        before = self.sb.file.read_bytes()
+        for branch in ("absent", "stable~1", "../bad", "HEAD"):
+            self.assertEqual(self.sync(branch)[0], 2)
+        self.bp.write_text("hỏng")
+        self.pin()
+        self.assertEqual(self.sync()[0], 2)
+        self.bp.unlink()
+        self.version.write_text("x.y.z")
+        self.pin()
+        self.assertEqual(self.sync()[0], 2)
+        self.version.unlink()
+        self.pin()
+        self.assertEqual(self.sync()[0], 2)
+        self.assertEqual(self.sb.file.read_bytes(), before)
+        self.version.write_text("3.29.2")
+        self.pin()
+        self.assertEqual(self.sync()[0], 0)
+        self.assertEqual(json.loads(self.sb.file.read_bytes())["products"][0]["usage"]["kind"], "harness")
+        self.assertEqual(self.sync()[0], 0)
+
+    def test_backlog(self):
+        for name in ("../outside", "MISSING.md", "MORE.md"):
+            self.bp.write_text(f"---\nbacklog: {name}\n---\n- [x] `ABC-001` **MUST** Một\n")
+            (self.clone / "MORE.md").write_text("- [x] `ABC-002` **MUST** Hai\n")
+            self.pin()
+            self.assertEqual(self.sync()[0], 0 if name == "MORE.md" else 2)
+        self.assertEqual(json.loads(self.sb.file.read_bytes())["products"][0]["usage"]["must_done"], 2)
+
+    def test_symlink_and_atomic_batch(self):
+        other = self.sb.base / "b"
+        subprocess.run(["git", "clone", "-q", str(self.clone), str(other)], check=True)
+        subprocess.run(["git", "-C", other, "remote", "set-url", "origin", "https://github.com/o/b"], check=True)
+        before = self.sb.file.read_bytes()
+        self.assertEqual(self.sb.run("sync", "--from", str(self.sb.base), "--branch", "stable")[0], 2)
+        self.assertEqual(self.sb.file.read_bytes(), before)
+        self.bp.unlink()
+        self.bp.symlink_to("OTHER.md")
+        self.pin()
+        self.assertEqual(self.sync()[0], 2)
+
+
 if __name__ == "__main__":
     unittest.main()

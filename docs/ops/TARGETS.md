@@ -6,19 +6,20 @@
 > Bản máy đọc (core/gói/owner/release/ngoại lệ — ADR-0068 lát E): [`registry.json`](registry.json), kiểm bằng
 > `python3 scripts/xt.py registry`; đổi phiên bản ở đây thì sửa cả hai (`tests/test_registry.py` đối chiếu).
 > Mức dùng thật (T-5797): khoá `usage` trong `registry.json` ghi mỗi repo có blueprint hay chỉ dùng harness và số MUST
-> đạt có lệnh kiểm, đọc từ nhánh mặc định của repo đích ngày 2026-12-23; xem bằng
+> đạt có lệnh kiểm. Xem ngày đọc ở `usage.checked` của từng repo. Các lần đo bằng `registry sync` còn ghi
+> nhánh nhận và SHA ở `usage.branch` và `usage.revision`. Xem tổng hợp bằng
 > `python3 scripts/xt.py registry --usage`. 8 repo có blueprint, 9 repo chỉ dùng harness; lý do chưa dùng blueprint:
 > chờ chủ. `type` chỉ điền khi README/PROJECT.md/blueprint của repo đích nói rõ; `risk` chờ chủ khai.
 
 ## Danh sách
 
-Đồng bộ ngày 2026-12-23 (đợt 3.48.0). Trong ngoặc là phiên bản lõi đã vào nhánh nhận PR. PR nâng 3.48.0 còn mở:
+Trong ngoặc là phiên bản lõi đã vào nhánh nhận PR. Ở lần đồng bộ ngày 2026-12-23, các PR nâng 3.48.0 sau còn mở:
 hotel-manager #190, xboss #778, dhcb #1609, x-shop #66 và Hermes-Agents #30 (cài mới, chưa vào danh sách).
 
 - www-donghanhcungban-org/hotel-manager — có `.xtemplates/` (3.34.0), PR #160. 188 tệp phản hồi ngày 2026-10-23.
 - www-donghanhcungban-org/X-Company — có `.xtemplates/` (3.48.0), PR #130. 91 tệp phản hồi ngày 2026-10-23.
-- www-donghanhcungban-org/xboss — có `.xtemplates/` (3.34.0), PR #752. 4 tệp phản hồi ngày 2026-10-23.
-- www-donghanhcungban-org/dhcb — có `.xtemplates/` (3.40.0), PR #1508. Chưa có phản hồi ở lần gộp 2026-10-23.
+- www-donghanhcungban-org/xboss — có `.xtemplates/` (3.51.0), kiểm `main` ngày 2026-12-26. 4 tệp phản hồi ngày 2026-10-23.
+- www-donghanhcungban-org/dhcb — có `.xtemplates/` (3.50.0), kiểm `main` ngày 2026-12-26. Chưa có phản hồi ở lần gộp 2026-10-23.
 - www-donghanhcungban-org/x-shop — có `.xtemplates/` (3.34.0), PR #53. Nhánh chính là `master`.
 - www-donghanhcungban-org/X-Scanner — có `.xtemplates/` (3.29.0), PR #85. Giữ lõi đã cài (ngoại lệ đến 2027-01-21, D-609): cổng đích cấm tệp trên 1 MiB, xt.py và guard.py ở 3.36.0 vượt trần. Backport nhóm Gate, xếp test và vòng lặp Flutter. Điều kiện mở: đích tự miễn hai đường dẫn công cụ; khung đưa hai tệp dưới 1 MiB qua tách module; artefact .pyz nén.
 - www-donghanhcungban-org/english-center-manager — có `.xtemplates/` (3.48.0), PR #27.

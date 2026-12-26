@@ -46,6 +46,7 @@ EXAMPLES: dict[str, str] = {
     "deploy canary": "--env production",
     "deploy halt": "--env production",
     "registry pull": "--from ../san-pham",
+    "registry sync": "--from ../san-pham --branch main",
     "autonomy-bench": "--status docs/ops/AUDIT-STATUS.md --json",
     "mutate-guard": "--changed-since origin/main --budget 300 --strict",
     "merge-watch": "--pr 12 --interval 60 --max-minutes 30",
