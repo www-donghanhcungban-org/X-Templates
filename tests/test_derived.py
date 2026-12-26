@@ -490,6 +490,29 @@ class EvaluateTest(unittest.TestCase):
         self.assert_reason(api, "không phải bản khung đã phát hành")
         self.assertEqual(dv.released_versions(Api(b"x").core, "refs/remotes/origin/main"), VERSIONS)
 
+    def test_released_versions_include_the_archive_but_need_the_changelog(self) -> None:
+        # Dự án còn ở bản cũ: mục của nó đã dời sang CHANGELOG-ARCHIVE.md.
+        def core(*have: str) -> types.SimpleNamespace:
+            texts = {"CHANGELOG.md": "## [3.51.0] - 2026-12-25\n", "CHANGELOG-ARCHIVE.md": "## [3.29.0] - 2026-10-30\n"}
+
+            def show(_: Path, *args: str, env: Any) -> types.SimpleNamespace:
+                name = args[-1].split(":./")[1]
+                return types.SimpleNamespace(returncode=0 if name in have else 128, stdout=texts[name])
+
+            root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+            for name in have:
+                (root / name).write_text(texts[name], encoding="utf-8")
+            return types.SimpleNamespace(_git=show, project_dir=lambda: root, _go_git_env=dict)
+
+        for have, want in (
+            (("CHANGELOG.md", "CHANGELOG-ARCHIVE.md"), {"3.51.0", "3.29.0"}),
+            (("CHANGELOG.md",), {"3.51.0"}),
+            (("CHANGELOG-ARCHIVE.md",), None),
+        ):
+            with self.subTest(have):
+                self.assertEqual(dv.released_versions(core(*have), "main"), want)
+                self.assertEqual(dv._local_versions(core(*have)), want)
+
     def test_released_versions_ignore_a_local_branch_named_like_the_remote_ref(self) -> None:
         # AUD-HAR-553: `refs/heads/origin/main` không che được `refs/remotes/origin/main`; `GIT_DIR` tiêm bị bỏ.
         tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -1013,7 +1036,7 @@ class RepoRecordsTest(unittest.TestCase):
     """Bản ghi đã commit và ví dụ của hướng dẫn qua đúng kiểm của làn derived; TARGETS.md trỏ tới bản ghi X-Office."""
 
     def test_committed_records_valid(self) -> None:
-        versions = frozenset(dv.RELEASE_RE.findall((ROOT / "CHANGELOG.md").read_text(encoding="utf-8")))
+        versions = dv._local_versions(types.SimpleNamespace(project_dir=lambda: ROOT))
         records = sorted((ROOT / "docs" / "derived").glob("*.json"))
         self.assertIn(ROOT / "docs/derived/www-donghanhcungban-org--X-Office.json", records)
         for path in records:
@@ -1029,7 +1052,7 @@ class RepoRecordsTest(unittest.TestCase):
     def test_readme_example_valid(self) -> None:
         text = (ROOT / "docs" / "derived" / "README.md").read_text(encoding="utf-8")
         example = text.split("```json\n", 1)[1].split("```", 1)[0].encode()
-        versions = frozenset(dv.RELEASE_RE.findall((ROOT / "CHANGELOG.md").read_text(encoding="utf-8")))
+        versions = dv._local_versions(types.SimpleNamespace(project_dir=lambda: ROOT))
         self.assertEqual(dv.check_bytes(example, HEAD_REPO, DAY, versions)[1], [])
 
 

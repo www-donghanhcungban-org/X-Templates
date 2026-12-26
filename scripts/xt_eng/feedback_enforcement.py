@@ -34,6 +34,7 @@ Redact = Callable[[str], str]
 
 DEFAULT_REPORT: Final = "docs/ops/ENFORCEMENT-REPORT.md"
 LEDGER: Final = "docs/ops/AUDIT-STATUS.md"
+LEDGER_OLD: Final = "docs/ops/AUDIT-STATUS-ARCHIVE.md"  # dòng `đã sửa` cũ dời sang đây (T-3651)
 FIELDS: Final = (
     ("ledger", "Sổ"),
     ("level", "Mức"),
@@ -131,6 +132,8 @@ def read_ledger(root: Path) -> dict[str, tuple[str, str]]:
     """Hàng sổ audit → `{ID: (mức, trạng thái)}`; thiếu tệp thì rỗng (mọi hàng sẽ báo FE005)."""
     try:
         text = (root / LEDGER).read_text(encoding="utf-8")
+        old = root / LEDGER_OLD
+        text += "\n" + old.read_text(encoding="utf-8") if old.is_file() else ""
     except OSError:
         return {}
     return {m[1]: (m[2], m[3]) for m in LEDGER_RE.finditer(text)}
