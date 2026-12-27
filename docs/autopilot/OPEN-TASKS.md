@@ -54,7 +54,6 @@
 | T-5218 | [PLAN-optimize-2026-11-29.md](PLAN-optimize-2026-11-29.md) | hoãn | 2027-03-05 | chủ | xong giao thức và manifest; chạy tám task chờ chủ duyệt ngân sách |
 | T-5060 | [PLAN-site-cms-2026-11-26.md](PLAN-site-cms-2026-11-26.md) | làm | 2027-02-12 | T-5059 | chưa có `research/2026-11-26-site-cms-pilot.md` |
 | T-3669 | [PLAN-upgrade-2026-11-02.md](PLAN-upgrade-2026-11-02.md) | làm | 2027-01-29 | không | `ci_check_text` chưa xét `github.event`; `templates/ci.yml` chưa có actionlint/zizmor |
-| T-3709 | [PLAN-upgrade-2026-11-02.md](PLAN-upgrade-2026-11-02.md) | làm | 2027-01-20 | không | chưa có `research/evidence/guard-compile-cost/result.json`; hạn gốc trước 2027-01-21 |
 | T-5081 | [PLAN-upgrade-2026-11-27.md](PLAN-upgrade-2026-11-27.md) | làm | 2027-02-05 | không | hook đã đăng ký; còn đối chiếu payload thật của sự kiện |
 | T-5223 | [PLAN-upgrade-2026-11-27.md](PLAN-upgrade-2026-11-27.md) | bỏ | - | không | D-915: không dựng hook Agent |
 | T-5851 | [PLAN-less-code-2026-12-25.md](PLAN-less-code-2026-12-25.md) | làm | 2027-02-15 | không | chờ bản phát hành có `reuse-check` |

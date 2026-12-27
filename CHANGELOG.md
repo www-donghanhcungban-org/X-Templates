@@ -6,6 +6,10 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- `find --guide` nhận thêm cách mô tả trừ tiền lặp, đơn trùng, lỗi điện thoại, đổi nhà cung cấp AI và truy vấn sai nguồn. Khi tra nhiều lần trong một tiến trình, dùng lại dấu hiệu đã chuẩn hóa của danh mục.
+
+- Báo cáo chi phí tách USD gán được cho task, USD chưa gán và số khoản thiếu giá sau khi loại trùng. Không công bố tổng khi thiếu nguồn đối chiếu.
+
 - `find --guide` nhận mô tả tình huống, trả dấu hiệu khớp, các bước làm, phép kiểm, điều kiện dừng và nội dung bàn giao. Kết hợp `--workflow --guide` để tra theo việc. Thêm 144 việc và cập nhật 14 skill ở cả hai bộ harness (ADR-0204).
 
 - Bổ sung cách gọi theo triệu chứng và đầu ra cho 30 việc trong `find --workflow`, gồm phản hồi khi bấm, trang nhảy bố cục, chạy lại pipeline và quan sát dịch vụ.
