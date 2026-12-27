@@ -15,7 +15,7 @@ Xem [cách chuyển một hàng thành phép kiểm](README.md). Dùng dữ li�
 | 08 | backend | Thiết kế mô hình dữ liệu và ràng buộc | data-integrity | Kiểm khóa, quan hệ và vòng đời bản ghi | Xóa cha khi còn con | Số bản ghi mồ côi |
 | 08 | backend | Lập kế hoạch đổi schema khi dịch vụ đang chạy (migration) | migrate-db | Đọc ghi bằng hai phiên bản và diễn tập lùi | Dừng giữa lúc chuyển dữ liệu | Thời gian giữ khóa |
 | 08 | backend | Tối ưu truy vấn chậm và index | data-integrity | So kế hoạch thực thi cùng phân bố dữ liệu | Khóa có tần suất lệch | Số hàng đọc mỗi truy vấn |
-| 08 | backend | Chống ghi trùng khi cập nhật đồng thời | data-integrity | Test hai giao dịch tranh một chỗ | Client gửi lại sau timeout | Số lần vi phạm bất biến |
+| 08 | backend | Xử lý tranh chấp khi ghi đồng thời và chống gửi trùng | data-integrity | Test hai giao dịch tranh một chỗ | Client gửi lại sau timeout | Số lần vi phạm bất biến |
 | 08 | backend | Thiết kế API tương thích ngược | api-contract | So schema và chạy client cũ | Giá trị enum mới | Lỗi theo phiên bản client |
 | 08 | backend | Chống trùng khi nhận webhook và gửi lại | durable-workflow | Đối soát mã sự kiện với hiệu ứng đã ghi | Mất phản hồi sau ghi | Số hiệu ứng trùng mỗi lô |
 | 08 | backend | Gọi dịch vụ ngoài có timeout | durable-workflow | Dấu vết số lần gọi và hạn chờ | Đích xử lý xong nhưng trả muộn | Lượt thử lại mỗi yêu cầu |
@@ -43,7 +43,7 @@ Xem [cách chuyển một hàng thành phép kiểm](README.md). Dùng dữ li�
 | 08 | data | Thu thập trang web được phép | data-pipeline | Mẫu đã lưu kèm phạm vi và thời điểm | Trang thay cấu trúc | Tỷ lệ thiếu trường |
 | 08 | data | Biến đổi dữ liệu theo mô hình | data-pipeline | So tổng theo khóa trước và sau nối | Nối nhiều với nhiều làm tăng dòng | Độ lệch tổng |
 | 08 | data | Kiểm chất lượng dữ liệu | data-pipeline | Mẫu vi phạm từng quy tắc và hàng cách ly | Cột bắt buộc rỗng cả lô | Tỷ lệ hàng lỗi |
-| 08 | data | Chạy lại pipeline và backfill | data-pipeline | So kết quả hai lần chạy cùng kỳ | Hai khoảng chạy bù giao nhau | Kỳ chưa khôi phục |
+| 08 | data | Điều phối pipeline, chạy lại và backfill | data-pipeline | So kết quả hai lần chạy cùng kỳ | Hai khoảng chạy bù giao nhau | Kỳ chưa khôi phục |
 | 08 | data | Theo dõi nguồn gốc và hợp đồng dữ liệu | data-pipeline | Truy từ trường báo cáo tới cột nguồn | Nguồn đổi kiểu âm thầm | Consumer bị ảnh hưởng |
 | 08 | data | Định nghĩa chỉ số kinh doanh | ux-measure | Công thức, đơn vị và ví dụ tính tay | Mẫu số bằng không | Sai lệch giữa hai báo cáo |
 | 08 | data | Làm dashboard báo cáo | ui-data-viz | Đối soát bộ lọc với truy vấn gốc | Kỳ chưa chốt | Số ô quá hạn cập nhật |
@@ -73,7 +73,7 @@ Xem [cách chuyển một hàng thành phép kiểm](README.md). Dùng dữ li�
 | 09 | security | Phòng prompt injection cho ứng dụng LLM | agent-eval | Bộ ca dữ liệu ngoài và hành động được phép | Chỉ dẫn giả trong tài liệu | Tỷ lệ vi phạm ranh giới |
 | 09 | security | Giới hạn agent chạy lệnh cục bộ | threat-model | Phép kiểm chỉ đọc với quyền tối thiểu | Không khởi động được môi trường cách ly | Tác vụ dừng an toàn |
 | 09 | security | Duyệt skill hook MCP và mô hình ngoài | supply-chain | Ghi nguồn, đường tải và quyền lúc chạy | Tệp phụ đổi sau khi duyệt | Số phụ thuộc chưa kiểm |
-| 09 | security | Xác định phạm vi đánh giá bảo mật có phép | threat-model | Tài sản, giới hạn và đầu mối dừng đã duyệt | Dịch vụ ngoài hợp đồng | Mục chưa xác nhận phạm vi |
+| 09 | security | Duyệt phạm vi và giới hạn trước kiểm thử xâm nhập có phép | threat-model | Tài sản, giới hạn và đầu mối dừng đã duyệt | Dịch vụ ngoài hợp đồng | Mục chưa xác nhận phạm vi |
 | 09 | security | Ứng phó sự cố lộ dữ liệu | incident | Dòng thời gian đã che và kiểm phục hồi | Bản sao vẫn truy cập được | Thời gian khoanh vùng |
 
 ## Kiểm thử
@@ -90,7 +90,7 @@ Xem [cách chuyển một hàng thành phép kiểm](README.md). Dùng dữ li�
 | 10 | quality-gate | Chạy E2E trình duyệt | test-design | Vết hành trình và dữ liệu sau tải lại | Nhấn hai lần khi mạng chậm | Lỗi theo trình duyệt |
 | 10 | quality-gate | So ảnh giao diện | ui-verify | Ảnh chuẩn, ảnh mới và vùng lệch cùng môi trường | Chưa tải xong phông chữ | Vùng thay đổi chưa giải thích |
 | 10 | quality-gate | Kiểm khả năng tiếp cận bằng bàn phím | ui-a11y | Thứ tự focus và tên điều khiển | Bị kẹt khi đóng hộp thoại | Luồng không hoàn thành |
-| 10 | quality-gate | Thiết kế kiểm thử tải | test-design | Phân bố độ trễ và lỗi theo mức tải | Bùng tải rồi giảm nhanh | Thời gian về mức nền |
+| 10 | quality-gate | Kiểm tải đột biến và thời gian phục hồi | test-design | Phân bố độ trễ và lỗi theo mức tải | Bùng tải rồi giảm nhanh | Thời gian về mức nền |
 | 10 | quality-gate | Đo hiệu năng mã và trang web | test-design | Phân bố nhiều lần chạy cùng dữ liệu | Trộn lần chạy nóng và lạnh | Chênh lệch phân vị |
 | 10 | quality-gate | Kiểm dữ liệu lỗi và fuzz trên fixture | test-design | Mẫu lỗi tối giản và phép kiểm trạng thái | Dữ liệu bị cắt giữa chừng | Số lỗi khác nguyên nhân |
 | 10 | quality-gate | Gỡ lỗi test chập chờn phụ thuộc thứ tự | debug | Lặp cùng seed, đổi thứ tự và chạy riêng | Biến môi trường hoặc cache giữ từ ca trước | Tỷ lệ lỗi theo thứ tự |
@@ -100,18 +100,18 @@ Xem [cách chuyển một hàng thành phép kiểm](README.md). Dùng dữ li�
 
 | Nhóm | Hạng mục | Việc | Skill | Bằng chứng | Ca biên | Theo dõi |
 |---|---|---|---|---|---|---|
-| 11 | devops | Dựng môi trường phát triển | platform-delivery | Cài từ bản sao sạch rồi chạy smoke | Máy thiếu biến bắt buộc | Thời gian tới lần chạy đầu |
+| 11 | devops | Dựng môi trường phát triển (dev) từ đầu | platform-delivery | Cài từ bản sao sạch rồi chạy smoke | Máy thiếu biến bắt buộc | Thời gian tới lần chạy đầu |
 | 11 | devops | Đóng gói image container | platform-delivery | Digest và kiểm khởi động bằng quyền tối thiểu | Gốc tệp chỉ đọc | Kích thước image |
 | 11 | devops | Thiết kế pipeline CI | platform-delivery | Đồ thị job và lỗi mẫu chặn phát hành | Cache cũ che thiếu phụ thuộc | Thời gian tới lỗi đầu |
-| 11 | devops | Xác minh nguồn gốc bản dựng | supply-chain | Đối chiếu digest với bản xác nhận | Đúng tên nhưng sai nguồn dựng | Tỷ lệ bản có nguồn hợp lệ |
-| 11 | devops | Quản lý phiên bản phát hành | platform-delivery | So tag, phiên bản và thay đổi thực | Thiếu hướng dẫn chuyển đổi | Lỗi nâng cấp theo bản |
+| 11 | devops | Kiểm an toàn chuỗi cung ứng qua nguồn gốc bản dựng | supply-chain | Đối chiếu digest với bản xác nhận | Đúng tên nhưng sai nguồn dựng | Tỷ lệ bản có nguồn hợp lệ |
+| 11 | devops | Đối chiếu phiên bản phát hành với nhật ký thay đổi | platform-delivery | So tag, phiên bản và thay đổi thực | Thiếu hướng dẫn chuyển đổi | Lỗi nâng cấp theo bản |
 | 11 | devops | Triển khai canary và rollback | platform-delivery | Smoke trước sau lùi về đúng digest | Phiên bản cũ không đọc được dữ liệu mới | Thời gian lùi bản |
 | 11 | devops | Tách cấu hình và bí mật môi trường | platform-delivery | Kiểm cấu hình bằng giá trị giả | Thiếu biến khi khởi động | Số lần khởi động lỗi |
 | 11 | devops | Tự host trên một máy chủ | platform-delivery | Khởi động lại và đối soát dữ liệu mẫu | Ổ đĩa gần đầy | Dung lượng còn lại |
 | 11 | devops | Quản lý hạ tầng bằng mã IaC | platform-delivery | So kế hoạch lần hai sau áp dụng thử | Tài nguyên bị thay thủ công | Số thay đổi ngoài mã |
 | 11 | devops | Triển khai Kubernetes | platform-delivery | Diễn tập thay pod và kiểm readiness | Một pod không sẵn sàng | Tỷ lệ yêu cầu lỗi khi thay |
-| 11 | devops | Kiểm DNS và HTTPS | platform-delivery | Kết quả phân giải và hạn chứng chỉ ở đích | Bản ghi cũ còn trong cache | Ngày tới hạn chứng chỉ |
-| 11 | devops | Nối log metric và trace | service-observability | Truy một yêu cầu mẫu xuyên dịch vụ | Mất mã tương quan giữa chừng | Tỷ lệ vết đầy đủ |
+| 11 | devops | Kiểm cấu hình mạng, DNS tên miền và HTTPS | platform-delivery | Kết quả phân giải và hạn chứng chỉ ở đích | Bản ghi cũ còn trong cache | Ngày tới hạn chứng chỉ |
+| 11 | devops | Quan sát dịch vụ qua log, metric và trace | service-observability | Truy một yêu cầu mẫu xuyên dịch vụ | Mất mã tương quan giữa chừng | Tỷ lệ vết đầy đủ |
 | 11 | devops | Thiết kế SLO và cảnh báo | service-observability | Công thức SLI và diễn tập cảnh báo | Thiếu dữ liệu đo | Tốc độ tiêu ngân sách lỗi |
 | 11 | devops | Sao lưu và khôi phục dữ liệu (backup, restore) | platform-delivery | Phục hồi ở đích trống và kiểm bản ghi | Bản sao mới nhất hỏng | RTO và RPO thực đo |
 | 11 | devops | Xử lý sự cố dịch vụ | incident | Dòng thời gian và kiểm luồng sau khắc phục | Cảnh báo hết nhưng luồng vẫn lỗi | Thời gian phục hồi |
@@ -122,7 +122,7 @@ Xem [cách chuyển một hàng thành phép kiểm](README.md). Dùng dữ li�
 
 | Nhóm | Hạng mục | Việc | Skill | Bằng chứng | Ca biên | Theo dõi |
 |---|---|---|---|---|---|---|
-| 12 | workflow-automation | Chọn quy trình để tự động hóa | product-spec | So thời gian thao tác tay và chạy thử | Ngoại lệ cần người xử lý | Phút tiết kiệm mỗi kỳ |
+| 12 | workflow-automation | Chọn việc phù hợp và công cụ tự động hóa | product-spec | So thời gian thao tác tay và chạy thử | Ngoại lệ cần người xử lý | Phút tiết kiệm mỗi kỳ |
 | 12 | scheduling | Chạy việc theo lịch cron | durable-workflow | Kiểm từng kỳ với đồng hồ giả | Hệ thống tắt qua hai kỳ | Kỳ bị bỏ lỡ |
 | 12 | low-code | Kết nối dịch vụ bằng low code | api-contract | Đối soát trường trên hai hệ thống mẫu | Đích đổi schema | Tỷ lệ lỗi ánh xạ |
 | 12 | workflow-automation | Đồng bộ hai hệ thống | durable-workflow | Bảng ánh xạ khóa và kiểm hai chiều | Cả hai phía sửa cùng lúc | Số xung đột chưa xử lý |
@@ -140,7 +140,7 @@ Xem [cách chuyển một hàng thành phép kiểm](README.md). Dùng dữ li�
 
 | Nhóm | Hạng mục | Việc | Skill | Bằng chứng | Ca biên | Theo dõi |
 |---|---|---|---|---|---|---|
-| 13 | inference | Chạy mô hình cục bộ | agent-eval | Cùng bộ đầu vào trên thiết bị đích | Không đủ bộ nhớ | Bộ nhớ đỉnh |
+| 13 | inference | Chạy mô hình (model) cục bộ trên máy cá nhân | agent-eval | Cùng bộ đầu vào trên thiết bị đích | Không đủ bộ nhớ | Bộ nhớ đỉnh |
 | 13 | inference | Chọn mức lượng tử hóa | agent-eval | Đo chất lượng và kích thước từng bản | Đầu vào dài giảm độ đúng | Chênh lệch chất lượng |
 | 13 | inference | Phục vụ nhiều người đồng thời | service-observability | Phân bố thời gian chờ theo tải | Một yêu cầu dài giữ hàng | Phân vị thời gian đợi |
 | 13 | inference | Đo tải và giá suy luận | service-observability | Số lượt đạt và tài nguyên theo lô thử | Dừng sinh giữa chừng | Chi phí mỗi kết quả đạt |
@@ -182,7 +182,7 @@ Xem [cách chuyển một hàng thành phép kiểm](README.md). Dùng dữ li�
 | 16 | learning | Thực hành DevOps | platform-delivery | Triển khai và lùi trong môi trường tạm | Bản dựng lỗi | Thời gian về bản tốt |
 | 16 | learning | Học dữ liệu và học máy | data-pipeline | Tái tạo báo cáo từ dữ liệu mẫu | Lẫn tập đánh giá | Sai lệch giữa hai lượt |
 | 16 | learning | Học LLM và agent | agent-eval | Bộ câu có và không có đáp án | Thiếu công cụ cần thiết | Tỷ lệ biết từ chối |
-| 16 | learning | Học bảo mật phòng vệ | threat-model | Sơ đồ tài sản và ca kiểm quyền giả lập | Đầu vào thiếu danh tính | Kiểm soát chưa có test |
+| 16 | learning | Thực hành bảo mật phòng vệ trên hệ thống giả lập | threat-model | Sơ đồ tài sản và ca kiểm quyền giả lập | Đầu vào thiếu danh tính | Kiểm soát chưa có test |
 | 16 | learning | Luyện phỏng vấn thuật toán | test-design | So với lời giải trực tiếp trên tập nhỏ | Phần tử lặp và biên rỗng | Tỷ lệ bài đúng ca ẩn |
 | 16 | learning | Luyện thiết kế hệ thống | architecture-design | So hai thiết kế theo tải và lỗi giả lập | Phụ thuộc chậm đột ngột | Giả định chưa lượng hóa |
 | 16 | awesome-list | Lập danh sách học liệu chọn lọc | research | Từng mục có nguồn và bài thử | Tài liệu ghi phiên bản khác | Tỷ lệ mục còn dùng được |

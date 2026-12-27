@@ -90,3 +90,14 @@ Bộ [truy vấn hồi quy](../tests/test_workflow_catalog.py) gồm hai lượt
 Thử thêm 20 cách hỏi khác, chỉ 9/20 câu trả đúng skill đầu tiên. Những tên quá chung như “kiểm thử ứng dụng trên thiết bị” bỏ sót “app di động”. Bổ sung từ chỉ mục đích, nền tảng và thuật ngữ cho từng việc, thêm 20 câu vào test và yêu cầu đúng ngay vị trí đầu. Lượt cuối đạt 47/47. Cả hai bộ đều đã dùng khi sửa. Chưa có tập độc lập để suy ra độ chính xác ngoài thực tế hay số đo thời gian tiết kiệm.
 
 Cài thử cả hai dạng cây mã và gói, tra cứu từ dự án tạm. Kiểm tên việc, hạng mục, đường dẫn và skill tồn tại trên cả hai harness. Chưa đo khả năng tự gọi skill của agent trong phiên người dùng. Không cài, chạy hoặc phân phối mã trong các hồ sơ. Bất kỳ việc tiếp nhận công cụ cụ thể nào vẫn cần xác minh quyền, giấy phép từng lớp, chi phí và dữ liệu truyền đi.
+
+## Đối chiếu thêm bằng tiêu đề gốc
+
+Ở mốc nguồn nêu trên, lần lượt đọc 17 tệp `recipes/*-chi-tiet.md` theo thứ tự tên tệp. Lấy tiêu đề đánh số trong từng tệp, bỏ số và dấu chấm, giữ dấu tiếng Việt. Ghép theo thứ tự với 116 hàng sản phẩm và 134 hàng kỹ thuật, kiểm mã nhóm từng cặp. Dùng tiêu đề làm truy vấn. Đếm đúng khi tìm lại chính hàng tương ứng theo tệp và dòng, kể cả khi có hàng khác cùng skill.
+
+| Bảng tra | Có kết quả | Đúng hàng đầu | Đúng trong ba hàng đầu |
+|---|---:|---:|---:|
+| Lần đầu ở PR #1515 | 232/250 | 201/250 | 218/250 |
+| Sau khi làm rõ tên 30 việc | 250/250 | 228/250 | 248/250 |
+
+Ví dụ, bổ sung mô tả bố cục trang nhảy khi tải cho CLS. Giữ cách tính điểm và ngưỡng khớp. Hai truy vấn “Web” và “DevOps” không đưa bài thực hành vào ba hàng đầu. Khi tìm bài học, thêm “thực hành lập trình web” hoặc “thực hành DevOps”. Các tiêu đề gốc đã dùng để chỉnh tên nên kết quả này đo độ khớp với danh mục. Bộ hồi quy ngoại tuyến bổ sung 17 cách hỏi bên cạnh 47 câu cũ.

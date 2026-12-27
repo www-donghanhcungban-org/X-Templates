@@ -13,17 +13,17 @@ Tra các loại việc theo nhóm, dùng bằng chứng và ca biên để chọ
 | Nhóm | Hạng mục | Việc | Skill | Bằng chứng | Ca biên | Theo dõi |
 |---|---|---|---|---|---|---|
 | 01 | frontend | Chọn kiến trúc dựng trang | architecture-design | Màn thử triển khai ở đích | Thiết bị yếu và nội dung cần lập chỉ mục | Công nâng cấp |
-| 01 | frontend | Kiểm kiểu ở biên API | api-contract | CI kiểm kiểu và dữ liệu sai dạng | Đầu vào thiếu trường | Lỗi hợp đồng |
+| 01 | frontend | Kiểm kiểu TypeScript ở biên API bằng công cụ dựng | api-contract | CI kiểm kiểu và dữ liệu sai dạng | Đầu vào thiếu trường | Lỗi hợp đồng |
 | 01 | frontend | Xây token CSS | ui-system | Trang mẫu sáng tối và phóng chữ | Tương phản và chiều rộng nhỏ | Token bị lệch |
 | 01 | frontend | Quản lý trạng thái giao diện | ui-design | Mô tả trạng thái và kiểm chuyển tiếp | Dữ liệu cũ đến muộn | Lỗi trạng thái |
-| 01 | frontend | Đồng bộ dữ liệu từ API | api-contract | Kiểm tải lại và lỗi mạng | Hai yêu cầu về ngược thứ tự | Lỗi đồng bộ |
+| 01 | frontend | Lấy dữ liệu từ API và cập nhật giao diện | api-contract | Kiểm tải lại và lỗi mạng | Hai yêu cầu về ngược thứ tự | Lỗi đồng bộ |
 | 01 | frontend | Thiết kế biểu mẫu (form) | ux-flow | Kiểm nhập liệu bằng bàn phím | Dữ liệu rỗng và sai dạng | Tỷ lệ gửi thành công |
 | 01 | frontend | Hiển thị bảng dữ liệu lớn | ui-data-viz | Kiểm sắp xếp và phân trang | Danh sách rỗng và tải lỗi | Thời gian phản hồi |
-| 01 | frontend | Kiểm trợ năng và tương phản màu chữ của component | ui-a11y | Kiểm bàn phím và tên điều khiển | Focus mất khi đóng hộp thoại | Lỗi trợ năng |
-| 01 | frontend | Bản địa hóa giao diện | ui-content | Kiểm chuỗi dài và tiếng Việt | Thiếu bản dịch | Tỷ lệ thiếu chuỗi |
-| 01 | frontend | Đo LCP trang | ui-verify | Giá trị LCP theo thiết bị và mạng | Ảnh lớn trên mạng chậm | Phân vị LCP |
-| 01 | frontend | Đo INP tương tác | ui-verify | Mẫu tương tác kèm thời gian | Tác vụ dài trên máy yếu | Phân vị INP |
-| 01 | frontend | Đo CLS bố cục | ui-verify | Báo cáo dịch chuyển trên trang | Ảnh không khai kích thước | Phân vị CLS |
+| 01 | frontend | Kiểm khả năng tiếp cận và tương phản màu chữ của component | ui-a11y | Kiểm bàn phím và tên điều khiển | Focus mất khi đóng hộp thoại | Lỗi trợ năng |
+| 01 | frontend | Bản địa hóa giao diện đa ngôn ngữ có tiếng Việt | ui-content | Kiểm chuỗi dài và tiếng Việt | Thiếu bản dịch | Tỷ lệ thiếu chuỗi |
+| 01 | frontend | Đo LCP khi hiển thị nội dung chính của trang | ui-verify | Giá trị LCP theo thiết bị và mạng | Ảnh lớn trên mạng chậm | Phân vị LCP |
+| 01 | frontend | Đo INP từ lúc bấm đến khi giao diện phản hồi | ui-verify | Mẫu tương tác kèm thời gian | Tác vụ dài trên máy yếu | Phân vị INP |
+| 01 | frontend | Đo CLS khi bố cục trang nhảy lúc tải | ui-verify | Báo cáo dịch chuyển trên trang | Ảnh không khai kích thước | Phân vị CLS |
 | 01 | frontend | Phát hành tài nguyên tĩnh | platform-delivery | Kiểm cache và khôi phục phiên bản | HTML cũ gọi tài nguyên đã xoá | Lỗi tải tài nguyên |
 | 01 | frontend | Bảo vệ dữ liệu khi dựng phía máy chủ | threat-model | Kiểm dữ liệu hiển thị theo phiên | Cache chia sẻ giữa người dùng | Sự cố lộ dữ liệu |
 | 01 | frontend | Kiểm SEO AEO GEO cho trang web và quyền bot theo mục đích | ui-marketing | Ma trận URL và bot cùng mẫu truy vấn trích dẫn | Bot bị chặn nên không đọc được noindex | Tỷ lệ truy vấn được trích dẫn theo nguồn |
@@ -35,14 +35,14 @@ Tra các loại việc theo nhóm, dùng bằng chứng và ca biên để chọ
 
 | Nhóm | Hạng mục | Việc | Skill | Bằng chứng | Ca biên | Theo dõi |
 |---|---|---|---|---|---|---|
-| 01 | mobile | Chọn nền tảng phát triển ứng dụng | ui-mobile | Màn thử trên thiết bị đích | Thiết bị đời cũ | Chi phí bảo trì |
+| 01 | mobile | Chọn cách phát triển app theo nền tảng | ui-mobile | Màn thử trên thiết bị đích | Thiết bị đời cũ | Chi phí bảo trì |
 | 01 | mobile | Quản lý điều hướng và vòng đời app | ui-mobile | Kiểm chuyển nền và quay lại | Hệ điều hành kết thúc tiến trình | Lỗi phục hồi |
 | 01 | mobile | Thiết kế thao tác cảm ứng | ui-mobile | Kiểm chạm trên thiết bị thật | Vùng chạm nhỏ | Tỷ lệ thao tác nhầm |
 | 01 | mobile | Xử lý mạng yếu trên điện thoại | durable-workflow | Diễn tập ngắt mạng khi gửi | Gửi trùng sau kết nối | Việc chờ đồng bộ |
 | 01 | mobile | Thiết kế thông báo đẩy | ui-mobile | Kiểm nhận và mở đúng màn | Quyền thông báo bị từ chối | Tỷ lệ mở |
 | 01 | mobile | Xin quyền thiết bị và bảo vệ dữ liệu | privacy-data | Ma trận quyền và mục đích | Người dùng rút quyền | Lỗi truy cập |
 | 01 | mobile | Đo thời gian khởi động app | ui-verify | Số đo khởi động nguội trên thiết bị yếu | Bộ nhớ gần đầy | Phân vị thời gian khởi động |
-| 01 | mobile | Kiểm thử app di động trên thiết bị | ui-verify | Ma trận phiên bản thiết bị | Xoay màn hình lúc tải | Lỗi theo thiết bị |
+| 01 | mobile | Kiểm thử app di động trên máy thật và thiết bị mô phỏng | ui-verify | Ma trận phiên bản thiết bị | Xoay màn hình lúc tải | Lỗi theo thiết bị |
 | 01 | mobile | Chuẩn bị bản App Store | ui-store-assets | Bản thử cùng ảnh và mô tả | Thiếu quyền khai báo | Lỗi xét duyệt |
 | 01 | mobile | Chuẩn bị bản Google Play | ui-store-assets | Gói ký và bản thử nội bộ | Thiết bị không tương thích | Lỗi cài đặt |
 | 01 | mobile | Theo dõi ứng dụng sau phát hành | service-observability | Dashboard lỗi và phiên bản | Rollout phải dừng | Tỷ lệ crash |
@@ -73,7 +73,7 @@ Tra các loại việc theo nhóm, dùng bằng chứng và ca biên để chọ
 |---|---|---|---|---|---|---|
 | 02 | agentic-video | Lập kịch bản và khung hình | design-presentation | Kịch bản và storyboard | Chữ dài quá khung | Tỷ lệ cảnh được duyệt |
 | 02 | video-engine | Dựng video bằng mã | ui-motion | Khung mẫu cùng thời gian cố định | Font chưa sẵn sàng | Thời gian dựng |
-| 02 | video-engine | Biên tập cảnh quay | ui-motion | Bản dựng và danh sách nguồn | Cảnh thiếu âm thanh | Lỗi đồng bộ |
+| 02 | video-engine | Cắt và dựng video từ cảnh quay thật | ui-motion | Bản dựng và danh sách nguồn | Cảnh thiếu âm thanh | Lỗi đồng bộ |
 | 02 | video-engine | Rút video dài thành clip | ui-motion | Clip kèm mốc nguồn | Câu bị cắt thiếu ngữ cảnh | Tỷ lệ hoàn thành |
 | 02 | agentic-video | Tạo video demo sản phẩm | ui-demo | Bản quay từ luồng thực | Tài khoản mẫu hết hạn | Lỗi luồng demo |
 | 02 | agentic-video | Giải thích bằng hình động | design-presentation | Kịch bản và cảnh đã kiểm | Công thức quá nhỏ | Mức hiểu của người xem |
@@ -99,10 +99,10 @@ Tra các loại việc theo nhóm, dùng bằng chứng và ca biên để chọ
 | 03 | speech | Xây trợ lý thoại trực tiếp | agent-eval | Kịch bản hội thoại có số đo | Người dùng ngắt lời | Độ trễ phản hồi |
 | 03 | speech | Lọc và tách âm thanh | ui-verify | Mẫu trước sau cùng mức âm | Mất tiếng nói nhỏ | Chất lượng nghe |
 | 03 | image-gen | Tạo hình ảnh theo yêu cầu | ui-illustration | Ảnh mẫu và mô tả | Chữ nhỏ hoặc sai nội dung | Tỷ lệ ảnh được duyệt |
-| 03 | image-gen | Chỉnh ảnh và tách nền | ui-illustration | Ảnh trước sau và alpha | Tóc và viền mảnh | Lỗi viền |
+| 03 | image-gen | Sửa ảnh, tách nền và phóng to chi tiết | ui-illustration | Ảnh trước sau và alpha | Tóc và viền mảnh | Lỗi viền |
 | 03 | computer-vision | Nhận diện và đếm vật thể | agent-eval | Bộ ảnh gán nhãn và dự đoán | Vật thể che khuất | Sai số đếm |
 | 03 | computer-vision | Kiểm lỗi sản phẩm bằng ảnh | test-design | Mẫu lỗi cùng nhãn đối chứng | Khác ánh sáng | Tỷ lệ bỏ sót |
-| 03 | computer-vision | Hỏi đáp trên ảnh | agent-eval | Câu hỏi kèm vùng nguồn | Ảnh mờ hoặc không đủ thông tin | Độ chính xác |
+| 03 | computer-vision | Hỏi đáp trên ảnh với mô hình đa phương thức | agent-eval | Câu hỏi kèm vùng nguồn | Ảnh mờ hoặc không đủ thông tin | Độ chính xác |
 | 03 | computer-vision | Xử lý camera và khuôn mặt | privacy-data | Ma trận dữ liệu và quyền | Người dùng từ chối camera | Lỗi quyền truy cập |
 
 ## Agent viết mã
@@ -117,11 +117,11 @@ Tra các loại việc theo nhóm, dùng bằng chứng và ca biên để chọ
 | 04 | spec-driven | Triển khai tính năng | product-spec | Tiêu chí và test nghiệm thu | Đầu vào thiếu | Tỷ lệ nghiệm thu |
 | 04 | coding-agent | Sửa lỗi tái hiện được | debug | Test đỏ trước và xanh sau | Lỗi chỉ xảy ra theo thứ tự | Lỗi tái phát |
 | 04 | coding-agent | Tái cấu trúc và nâng cấp | upgrade | Test hành vi trước sau | Dữ liệu phiên bản cũ | Hồi quy |
-| 04 | codebase-knowledge | Giải thích kiến trúc repo | architecture-design | Luồng gọi có đường dẫn mã | Mã chết hoặc cấu hình khác | Phần chưa xác minh |
-| 04 | coding-agent | Xây giao diện bằng agent | ui-design | Ảnh và luồng trên dữ liệu mẫu | Trạng thái lỗi | Sai khác giao diện |
+| 04 | codebase-knowledge | Tìm hiểu kho mã nguồn lạ và giải thích kiến trúc repo | architecture-design | Luồng gọi có đường dẫn mã | Mã chết hoặc cấu hình khác | Phần chưa xác minh |
+| 04 | coding-agent | Dùng agent làm giao diện từ dữ liệu mẫu | ui-design | Ảnh và luồng trên dữ liệu mẫu | Trạng thái lỗi | Sai khác giao diện |
 | 04 | agent-workspace | Phân chia agent chạy song song | factory | Danh sách tệp không giao nhau | Xung đột cùng tệp | Tỷ lệ xung đột |
 | 04 | pattern-loop | Chạy tác vụ dài có phục hồi | durable-workflow | Nhật ký checkpoint và chạy lại | Mất tiến trình | Thời gian phục hồi |
-| 04 | code-review | Rà mã do agent tạo | review | Phát hiện có đường tái hiện | Test xanh giả | Số lỗi lọt |
+| 04 | code-review | Review mã nguồn do agent AI viết | review | Phát hiện có đường tái hiện | Test xanh giả | Số lỗi lọt |
 | 04 | context-optimization | Đo chi phí và hiệu quả agent | agent-eval | Số đo trước sau cùng bộ ca | Cache và thời gian khởi động | Chi phí mỗi tác vụ |
 | 04 | coding-agent | Dùng agent cho công việc nghiệp vụ | product-spec | Đầu ra và kiểm từ người dùng | Thiếu dữ liệu | Tỷ lệ hoàn tất |
 
@@ -142,7 +142,7 @@ Tra các loại việc theo nhóm, dùng bằng chứng và ca biên để chọ
 | 05 | protocol | Kết nối agent với agent và giao diện | api-contract | Hợp đồng thông điệp và kiểm tương thích | Bên nhận không phản hồi | Tác vụ hết hạn |
 | 05 | browser-agent | Điều khiển trình duyệt bằng agent | agent-eval | Nhật ký kiểm kết quả ở hệ thống đích | Trang thay đổi sau khi tải | Tỷ lệ hoàn thành luồng |
 | 05 | browser-agent | Điều khiển ứng dụng máy tính bằng agent | agent-eval | Kịch bản và bản ghi thao tác thử | Cửa sổ bất ngờ xuất hiện | Tỷ lệ hoàn thành tác vụ |
-| 05 | sandbox | Cô lập mã do agent tạo | threat-model | Kết quả kiểm giới hạn tài nguyên và truy cập | Tiến trình không kết thúc | Số lần vượt giới hạn |
+| 05 | sandbox | Cô lập môi trường chạy mã do agent AI viết | threat-model | Kết quả kiểm giới hạn tài nguyên và truy cập | Tiến trình không kết thúc | Số lần vượt giới hạn |
 | 05 | llm-gateway | Thiết kế cổng kết nối nhiều model | architecture-design | Kết quả thử chuyển nhà cung cấp và giới hạn | Nhà cung cấp chính không phản hồi | Độ trễ và chi phí mỗi lượt |
 | 05 | personal-agent | Xây trợ lý cá nhân chạy dài | privacy-data | Danh sách quyền và kết quả thử dừng | Dữ liệu ngoài chứa chỉ dẫn giả | Hành động cần xem lại |
 
@@ -158,8 +158,8 @@ Tra các loại việc theo nhóm, dùng bằng chứng và ca biên để chọ
 | 06 | eval-observability | Đánh giá hệ thống RAG | rag-engineering | Kết quả truy hồi và trả lời có nguồn | Không có đáp án trong kho | Tỷ lệ truy hồi đúng |
 | 06 | eval-observability | Đánh giá agent trên bộ ca | agent-eval | Trạng thái cuối cùng và nhật ký từng lượt | Công cụ lỗi giữa tác vụ | Tỷ lệ thành công và chi phí |
 | 06 | eval-observability | Đánh giá chép lời và đọc tài liệu | doc-intelligence | Mẫu đối chiếu và kết quả theo từng trường | Tên riêng và số tiền sai | Tỷ lệ lỗi trường quan trọng |
-| 06 | eval-observability | Chọn mô hình theo chất lượng, độ trễ và chi phí | agent-eval | Bảng chất lượng độ trễ và chi phí theo phiên bản | Model không xử lý được đầu vào | Chi phí mỗi việc hoàn tất |
+| 06 | eval-observability | Chọn mô hình (model) theo chất lượng, độ trễ và chi phí | agent-eval | Bảng chất lượng độ trễ và chi phí theo phiên bản | Model không xử lý được đầu vào | Chi phí mỗi việc hoàn tất |
 | 06 | prompt | Viết và cải tiến prompt | agent-eval | Bản prompt cùng kết quả bộ ca trước sau | Thiếu dữ liệu để trả lời | Tỷ lệ đạt theo nhóm ca |
-| 06 | prompt | Tạo đầu ra AI theo cấu trúc | api-contract | Lược đồ và kết quả kiểm cú pháp nghiệp vụ | Trường bắt buộc không có dữ liệu | Tỷ lệ đầu ra sai nội dung |
+| 06 | prompt | Kiểm đầu ra AI đúng khuôn theo lược đồ | api-contract | Lược đồ và kết quả kiểm cú pháp nghiệp vụ | Trường bắt buộc không có dữ liệu | Tỷ lệ đầu ra sai nội dung |
 | 06 | eval-observability | Theo dõi chi phí AI và độ trễ qua vết gọi | service-observability | Mẫu vết đã che dữ liệu và bảng chi phí | Dịch vụ ghi vết không sẵn sàng | Chi phí mỗi việc hoàn tất |
 | 06 | eval-observability | Giám sát dịch vụ AI | service-observability | Bảng chỉ số và kết quả thử cảnh báo | Dịch vụ phụ thuộc ngừng đáp ứng | Tỷ lệ lỗi và độ trễ |
