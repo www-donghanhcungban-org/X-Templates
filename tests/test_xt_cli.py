@@ -332,9 +332,22 @@ class ResolveRefTest(unittest.TestCase):
 
 
 class PathGroupsTest(unittest.TestCase):
+    def test_audit_signals_include_templates_and_astro(self):
+        ci = [".github/rulesets/main.json", "framework/templates/ci.yml"]
+        sig = xt.audit_signals(Path("."), [*ci, "src/index.astro", "other/ci.yml", "framework/templates/ci.yml.bak"])
+        self.assertEqual(sig["ci"], ci)
+        self.assertEqual(sig["langs"], {"js/ts": 1})
+        self.assertEqual(sig["ui"], 1)
+
     def test_groups_by_path_kind(self):
         cases = {
             ".github/workflows/ci.yml": [2, 8],
+            ".github/rulesets/main.json": [2, 8],
+            "framework/templates/ci.yml": [2, 8],
+            "framework/templates/ruleset-main.json": [2, 8],
+            "framework/templates/secret-scan.yml": [2, 8],
+            "other/ci.yml": [],
+            "src/pages/index.astro": [1, 2, 3, 5, 6, 12],
             ".gitlab-ci.yml": [2, 8],
             "package.json": [2, 7],
             "requirements-dev.txt": [2, 7],
