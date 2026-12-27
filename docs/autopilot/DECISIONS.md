@@ -2220,3 +2220,10 @@
 - Chọn: Dựng gốc kiểm thử độc lập và giới hạn thời gian đăng ký guard của dự án trong lúc nạp mã nguồn
 - Lý do (tiêu chí chất lượng cuối): Trên 29f38148 đã tái hiện 13 ca đỏ ở /tmp và 5 ca đỏ khi chạy chung. Giữ nguyên quyết định của guard, khôi phục đúng mô-đun trước cả khi nạp thất bại và kiểm cả hai thứ tự.
 - Đường lùi: Hoàn nguyên PR riêng, giữ lệnh tái hiện và mở lại AUD-HAR-926.
+
+### D-1006 · 2026-12-27T14:17:17+00:00 · Duyệt PLAN nâng cấp gắn toàn bộ nợ và đối soát delta 9c5dc220?
+
+- Phương án: (1) Gộp theo sổ gốc, trả nợ theo mức rủi ro và hạn, sửa có hồi quy · (2) Chỉ xử lý bảy mục tháng 12
+- Chọn: Gộp theo sổ gốc, trả nợ theo mức rủi ro và hạn, sửa có hồi quy
+- Lý do (tiêu chí chất lượng cuối): Chủ kho yêu cầu ưu tiên duy nhất nâng cấp và trả nợ. Có 375 hàng audit và 48 task còn hiệu lực. Kiểm riêng quyền, tính đúng chi phí và workflow.
+- Đường lùi: Hoàn nguyên từng PR, mở lại đúng ID còn thiếu bằng chứng.
