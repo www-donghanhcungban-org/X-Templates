@@ -289,6 +289,18 @@ class KpiTest(Base):
         self.assertIn("Khoản thiếu giá", cb.render(self.rep))
         self.assertIsNone(self.idx(self.build(tx=False))["balance.total"]["value"])
 
+    def test_priced_ledger_task_outside_plans_is_unattributed_once(self) -> None:
+        event = cost("unknown-priced", {"usd": 7.0, "task": "T-9999"}, source="loop record")
+        path = self.p.state / "slices" / "PLAN-a__T-0010.jsonl"
+        with path.open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(event) + "\n")
+            stream.write(json.dumps(event) + "\n")
+        metrics = self.idx(self.build())
+        self.assertEqual(metrics["balance.assigned"]["value"], 35)
+        self.assertEqual(metrics["balance.unassigned"]["value"], 36)
+        self.assertEqual(metrics["balance.total"]["value"], 71)
+        self.assertEqual(metrics["unattributed.not_in_plan.usd"]["value"], 8)
+
     def test_deep_causes(self) -> None:
         self.assertEqual(self.m["deep.cause.declared.runs"]["value"], 2)
         self.assertEqual(self.m["deep.cause.declared.usd"]["value"], 17.0)
@@ -315,7 +327,8 @@ class KpiTest(Base):
         self.assertEqual(self.m["layer.cr.usd"]["value"], 2.0)
         self.assertEqual(self.m["host.total_cost_usd"]["status"], bl.NOT_MEASURED)
         self.assertIn("T-0010", self.rep["dims"]["hot_task"])
-        self.assertIn("(không có PLAN)", self.rep["dims"]["hot_plan"])
+        self.assertNotIn("(không có PLAN)", self.rep["dims"]["hot_plan"])
+        self.assertIn("not_in_plan.executor-deep", self.rep["dims"]["hot_unattributed"])
         self.assertIn("main.main", self.rep["dims"]["hot_unattributed"])
 
     def test_report_validates_and_hides_canary(self) -> None:

@@ -6768,6 +6768,7 @@ def _plan_grants_changed(f: Dict[str, Any], repo: str, base_sha: str, head_sha: 
     """So danh sách dòng ủy quyền (`_grant_lines`: mọi dòng `- grant:` theo thứ tự, kèm cờ fence) ở đáy (merge-base), đầu
     PR và đầu nhánh đích `tip` (luật so ba điểm, ADR-0138) cho TỪNG đường PLAN.md mà file đụng tới (cả đường cũ khi đổi
     tên/sao chép); đường vắng ở một đầu là rỗng. Không soi dòng diff, không lấy tên file cũ làm đáy (review ADR-0022).
+    So dòng để không mất nhóm trùng hay grant trong fence khi rút về giá trị hiệu lực.
     Đầu PR có grant trong fence hoặc nhóm lặp cũng là đổi (review #105). Không đọc được → đổi; vắng ở CẢ HAI đầu cũng là
     đổi (hai lần 404 = token không đọc được contents — review lần bốn)."""
     paths = [
@@ -6874,9 +6875,9 @@ def _touches_hard_key(
     được) hoặc ủy quyền production của PLAN.md đổi hiệu lực (ADR-0022). `base_sha` là đáy của PR — merge-base; `tip` là
     ref đầu nhánh đích hiện tại (luật so ba điểm cho mọi khoá cứng và grant, ADR-0138)."""
     names = [n for n in (f.get("filename"), f.get("previous_filename")) if isinstance(n, str)]
-    if prefix + "xt.yaml" in names:
-        return _hard_key_changed(repo, base_sha, head_sha, prefix, tip)
-    if _gated_file(f, prefix):
+    if prefix + "xt.yaml" in names and _hard_key_changed(repo, base_sha, head_sha, prefix, tip):
+        return True
+    if any(n.endswith(PLAN_PATH_SUFFIX) for n in names):
         return _plan_grants_changed(f, repo, base_sha, head_sha, tip)
     return False
 
@@ -7159,7 +7160,7 @@ def rest_rollup(
 
 
 def _suite_flows(repo: str, sha: str, runs: List[Dict[str, Any]]) -> Tuple[Dict[int, str], List[Any]]:
-    """({id suite: workflow}, lần chạy) của head khi có tên check ở ≥ 2 suite (#1075) hoặc check đỏ (AUD-HAR-744);
+    """({id suite: workflow}, lần chạy) khi có thể kết luận, kể cả lần nháp xanh (AUD-HAR-813);
     không đọc được (token thiếu `actions: read`) → rỗng (chỉ xếp theo suite)."""
     _sibling_imports()
     from xt_checks_rank import suite_runs, wants_runs
@@ -14910,6 +14911,7 @@ def cmd_merge_watch(args: argparse.Namespace) -> int:
     from xt_merge_intent import finish_watch, watch_selector
 
     deadline, selector = time.monotonic() + args.max_minutes * 60, args.pr
+    first = True
     errors = 0
     while True:
         rc, d, err = _merge_check_json(selector, args.observe_context)
@@ -14923,7 +14925,10 @@ def cmd_merge_watch(args: argparse.Namespace) -> int:
         else:
             errors = 0
             print(f"[{stamp}] {d['verdict'].upper()} · PR #{d['pr']} — {'; '.join(d['reasons'])}", flush=True)
-            if d["verdict"] != "wait":
+            # AUD-HAR-812: ngay sau ready có thể mới thấy lỗi lần nháp. Chỉ đọc lại một lần.
+            retry = first and d["verdict"] == "fix" and time.monotonic() + args.interval <= deadline
+            first = False
+            if not retry and d["verdict"] != "wait":
                 return finish_watch(sys.modules[__name__], d, selector, args.observe_context)
         if time.monotonic() + args.interval > deadline:
             print(f"[{stamp}] hết {args.max_minutes} phút mà PR vẫn chờ — chạy lại merge-watch", flush=True)
@@ -16304,7 +16309,8 @@ def _steward_one(pr_arg: str, target: RepoTarget, base: Path, apply: bool) -> Di
     # PR từ fork/người ngoài chỉ ở làn này.
     why_not = "" if d["lane"] == "derived" else steward_untrusted(pr)
     d, next_step = _eval_pr_next(pr, d, rec, base, check_base=not why_not)
-    next_step = importlib.import_module("xt_merge_actor").on_next(sys.modules[__name__], pr, d, next_step, True)
+    actor = importlib.import_module("xt_merge_actor")
+    next_step = actor.on_next(sys.modules[__name__], pr, d, next_step, True)
     out = {**next_step, "applied": False}
     if apply and not pr.get("live_intent"):
         return {**out, "action": "error", "why": "chưa xác minh đủ đích và head của PR", "do": ""}
@@ -16325,7 +16331,11 @@ def _steward_one(pr_arg: str, target: RepoTarget, base: Path, apply: bool) -> Di
         str(Path(path).parent) in GO_NO_GO_DIRS and fnmatch.fnmatchcase(Path(path).name, "GO-NO-GO*.md")
         for path in _risky_paths(pr)
     )
-    tag = branch == "main" and (is_release_pr(pr) or signoff) and (base / RELEASE_WORKFLOW_FILE).is_file()
+    tag = (
+        branch == "main"
+        and (is_release_pr(pr) or signoff)
+        and (actor.workflow_root(sys.modules[__name__], base) / RELEASE_WORKFLOW_FILE).is_file()
+    )
     out["_queue_branch"] = branch
     out["_queue_checks_absent"] = not (pr.get("rulesUnknown") or pr.get("requiredChecks"))
     return _steward_apply(out, d, target, cmds if apply else [], branch, tag)
