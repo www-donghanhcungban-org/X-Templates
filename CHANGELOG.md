@@ -6,6 +6,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- PR Steward xét lại khi trạng thái PR, review, check ngoài hoặc commit status đổi (ADR-0202). Dự án dùng Steward cập nhật cả `pr-events.yml` và `pr-steward.yml` trong `.github/workflows/`.
+
 ## [3.52.0] - 2026-12-27
 
 - Rà G7 (D-996…998). `cleanup-merged` giữ worktree nếu tên trong index có thể bị đổi khi giải mã. `leftovers` giữ hạn chung cho cả lệnh Git dùng chung và đọc được nhánh chứa U+2028. Gói `web-app-ts` từ chối khôi phục khi view thay thế bảng `audit_log`. Dự án đã cài gói cập nhật `src/server/backup.ts` và `test/backup.test.ts`.
