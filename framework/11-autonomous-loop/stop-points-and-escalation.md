@@ -3,7 +3,7 @@ title: Điểm dừng bắt buộc, mức tin cậy T0–T4, leo thang
 kind: module
 prefix: LOOP-STOP
 applies_to: [all]
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 # Điểm dừng bắt buộc, mức tin cậy T0–T4, leo thang
@@ -214,13 +214,14 @@ trị lạ, không đọc được = `human`. PR đổi chính khoá luôn ngư�
 
 ### Steward theo sự kiện và Routine kích phiên (AUTO-05)
 
-`pr-steward.yml` xét lại PR **ngay khi trạng thái đổi**, lịch 10 phút chỉ là lưới bù:
+`pr-steward.yml` xét lại PR khi nhận sự kiện. Lịch 10 phút chạy bù nếu sự kiện đến muộn.
+Quét danh sách mở bỏ qua nháp trừ khi đã bật auto-merge. Nếu chỉ định `--pr` thì chỉ xét PR đó.
 
 | Trigger | Khi nào | PR được xét |
 |---|---|---|
-| `workflow_run` (`workflows: [CI, Secret scan, Dependency audit, pack-web-api, CodeQL, pr-title]`, `completed`) | Check của GitHub Actions xong ở workflow nào tạo check trên PR — bắt buộc hay không, vì `merge-check` coi check đỏ/chờ nào cũng chặn (job `quality`, `gitleaks`, `dep-audit`, `pr-title`…); workflow thiếu trong danh sách thì job cuối xong sau lượt trước sẽ để PR đứng chờ lịch | `pull_requests` trong payload; trống (push lên nhánh đích, PR từ fork) → mọi PR mở |
+| `workflow_run: completed` | Workflow thuộc danh sách `on.workflow_run.workflows` của `pr-steward.yml` hoàn tất, gồm cả `pr-events` | Khi `merge_review: required` và có PR trong payload thì xét các PR đó. Các trường hợp khác, kể cả mặc định `optional`, quét danh sách mở. |
 | `check_suite: completed` | Check của app ngoài xong (GitHub **không** kích sự kiện này cho check suite do Actions tạo — chống đệ quy) | Như trên |
-| `issue_comment` có dấu `xt-review v1` hoặc `v2` (v2 thêm `base`, `scope` — T-4014) | Review đăng lên PR (ADR-0027) | PR của comment |
+| `issue_comment` có dấu `xt-review v1` hoặc `v2` (v2 thêm `base`, `scope` — T-4014) | Review đăng lên PR (ADR-0027) | Quét danh sách mở |
 | `schedule` / `workflow_dispatch` | Lưới bù / chạy tay | Mọi PR mở hoặc `inputs.pr` |
 
 Steward merge theo đúng cơ chế của phiên (`LOOP-STOP-022`, ADR-0036): merge ghim head khi `merge-check` = `merge` ở đúng

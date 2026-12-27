@@ -161,10 +161,10 @@ def rest_checks(
 
 
 def wants_runs(runs: list[dict[str, Any]]) -> bool:
-    """Cần hỏi `actions/runs` của head: có tên check ở ≥ 2 suite, hoặc có check-run đỏ (có thể là lần nháp đã bị lần
-    mới thay mà lần mới chưa tạo check-run nào)."""
-    red = any(_state(rest_entry(c, {})) not in SUPERSEDED_QUIET | {"SUCCESS", "PENDING"} for c in runs)
-    return red or shared_suites(runs)
+    """Lần mới có thể đang chờ dù lần nháp đã xanh. Nếu còn pending thì đã chặn merge."""
+    states = {_state(rest_entry(c, {})) for c in runs}
+    red = states - SUPERSEDED_QUIET - {"SUCCESS", "PENDING"}
+    return bool(red) or (bool(states) and "PENDING" not in states) or shared_suites(runs)
 
 
 def shared_suites(runs: list[dict[str, Any]]) -> bool:
