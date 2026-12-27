@@ -150,6 +150,8 @@ def verdict(host: str, out: str, code: int) -> bool:
 class AdapterHostTest(unittest.TestCase):
     def setUp(self):
         isolate_network(self)  # AUD-TEST-109/112: không gọi gh thật qua merge-check
+        # Các ca ở đây kiểm chính sách mặc định. hooks_support đặt strict khi được nhập cùng tiến trình.
+        self.enterContext(mock.patch.dict(os.environ, XT_GUARD_POLICY="", XT_GUARD_PHASE="harden"))
         self.loader = guard_loader(ad.load_guard)  # adapter nạp guard mới mỗi lần: mock ở guard đã import không tới
 
     def test_every_host_blocks_and_allows(self):
@@ -201,6 +203,30 @@ class AdapterHostTest(unittest.TestCase):
             self.assertTrue(ad.decide(g, [{"tool": "bash", "command": "gh pr merge 5"}])[0])
         self.assertIsNone(ad.load_guard(tempfile.gettempdir()))
 
+    def test_load_guard_restores_import_state(self):
+        """D-1005: lệnh sau không được nhập nhầm guard của dự án trước, kể cả bản nạp dở."""
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        path = root / ".claude/hooks/guard.py"
+        path.parent.mkdir(parents=True)
+        source = "import sys\ncurrent = sys.modules[__name__]\n"
+        for prior in ({}, {"guard": types.ModuleType("guard")}, {"guard": None}):
+            for failure in (None, SyntaxError, SystemExit):
+                with self.subTest(prior=prior, failure=failure), mock.patch.dict(sys.modules):
+                    sys.modules.pop("guard", None)
+                    sys.modules.update(prior)
+                    if failure is None:
+                        path.write_text(source, encoding="utf-8")
+                        loaded = ad.load_guard(str(root))
+                        self.assertIs(loaded.current, loaded)
+                        self.assertIsNot(loaded, prior.get("guard"))
+                    else:
+                        tail = "def broken(" if failure is SyntaxError else "raise SystemExit(1)"
+                        path.write_text(source + tail, encoding="utf-8")
+                        with self.assertRaises(failure):
+                            ad.load_guard(str(root))
+                    self.assertEqual("guard" in sys.modules, "guard" in prior)
+                    self.assertIs(sys.modules.get("guard"), prior.get("guard"))
+
     def test_one_deadline_for_every_directory(self):
         """AUD-SEC-1047: mọi thư mục của một lời gọi dùng chung một hạn giờ, thấp hơn hạn hook của host."""
         raw = {"toolName": "Bash", "toolInput": {"command": "ls", "workdir": "docs", "cwd": "tests"}, "cwd": str(ROOT)}
@@ -213,9 +239,11 @@ class AdapterHostTest(unittest.TestCase):
                 seen.append((g.DEADLINE.get(), g.MERGE_CHECK_TIMEOUT))
                 return {"decision": ""}
 
+            original = g.DEADLINE.get(), g.MERGE_CHECK_TIMEOUT
             start = time.monotonic()
             with self.subTest(host=host), mock.patch.object(g, "_core_decision", core):
                 self.assertEqual(ad.run(host, raw, lambda _r, g=g: g), ("", 0))
+                self.assertEqual((g.DEADLINE.get(), g.MERGE_CHECK_TIMEOUT), original)
                 self.assertEqual((len(seen), len({due for due, _ in seen})), (3, 1))
                 self.assertLess(start, seen[0][0])
                 self.assertLess(seen[0][0], time.monotonic() + seconds * 0.75)
@@ -230,17 +258,21 @@ class AdapterHostTest(unittest.TestCase):
     def test_timeout_inside_guard_denies(self):
         g = ad.load_guard(str(ROOT))
         assert g is not None
+        original = g.DEADLINE.get(), g.MERGE_CHECK_TIMEOUT
         core = [{"tool": "edit", "path": "a"}]
         with mock.patch.object(g, "_core_decision", side_effect=g.ScanTimeout):
-            self.assertEqual(ad.decide(g, core), (True, "BUDGET", ad.LATE_WHY))
+            self.assertEqual(ad.decide(g, core, time.monotonic() + 10), (True, "BUDGET", ad.LATE_WHY))
+        self.assertEqual((g.DEADLINE.get(), g.MERGE_CHECK_TIMEOUT), original)
         with (
             mock.patch.object(g, "_core_decision", side_effect=KeyboardInterrupt),
             self.assertRaises(KeyboardInterrupt),
         ):
-            ad.decide(g, core)
+            ad.decide(g, core, time.monotonic() + 10)
+        self.assertEqual((g.DEADLINE.get(), g.MERGE_CHECK_TIMEOUT), original)
         old = mock.Mock(spec=["_core_decision", "apply_policy"])  # guard bản cũ: không có DEADLINE
         old.apply_policy.return_value = {"decision": ""}
         self.assertEqual(ad.decide(old, core), (False, "", ""))
+        self.assertNotIn("MERGE_CHECK_TIMEOUT", vars(old))
 
     def test_slow_merge_check_denies(self):
         """AUD-SEC-1047: `merge-check` chậm hơn hạn của host là chặn, dù cuối cùng nó trả `merge`; kịp hạn thì cho qua."""
@@ -335,8 +367,7 @@ class AdapterHostTest(unittest.TestCase):
         (inner / ".git").write_text("gitdir: /khong/co")
 
         def denied(cmd: str) -> bool:
-            with mock.patch.dict(sys.modules):  # `load_guard` thay `guard` đã nạp
-                return verdict("copilot", *ad.run("copilot", _shell("copilot", cmd, str(inner))))
+            return verdict("copilot", *ad.run("copilot", _shell("copilot", cmd, str(inner))))
 
         for cmd in ("echo x > .autopilot/state.json", "rm -rf .claude", "mv .claude x", "cp x .claude/settings.json"):
             with self.subTest(cmd=cmd):
@@ -372,7 +403,6 @@ class AdapterHostTest(unittest.TestCase):
 
             (top / "ran").unlink(missing_ok=True)
             with (
-                mock.patch.dict(sys.modules),  # `load_guard` thay `guard` đã nạp
                 mock.patch.object(ad.subprocess, "run", **git),
                 mock.patch.object(ad, "__file__", at),
                 mock.patch.object(ad.os, "lstat", lstat),

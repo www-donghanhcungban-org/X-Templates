@@ -190,13 +190,20 @@ A3_ALLOW = (
 
 
 class A3RunnerChdirTest(Base):
+    def setUp(self):
+        # AUD-HAR-926: chỉ phân tích lệnh. Nếu lấy checkout dưới /tmp làm gốc thì
+        # đích ../Documents vẫn ở trong vùng tạm và guard cho phép theo thiết kế.
+        home = Path("/home/xt-a3")
+        self.enterContext(mock.patch.dict(os.environ, HOME=str(home)))
+        self.project = home / "project"
+
     def test_deny(self):
         cmds = [f"{r.replace('D', d)} {R} -rf Documents" for r, d in itertools.product(A3_RUNNERS, A3_DIRS)]
         cmds += [f"uv run --directory {H} sh -c '{R} -rf Documents'", f'uv run --directory {H} {R} -rf "$(date +%F)"']
-        self.assert_deny(cmds + wraps(f"pnpm -C {H} exec {R} -rf Documents"))
+        self.assert_deny(cmds + wraps(f"pnpm -C {H} exec {R} -rf Documents"), self.project)
 
     def test_allow(self):
-        self.assert_allow(A3_ALLOW)
+        self.assert_allow(A3_ALLOW, self.project)
 
     def test_chdirs(self):
         self.assertEqual(guard._runner_chdirs(["-Cx", "--dir=y", "--cwd", "z", "-p"]), ["x", "y", "z"])
