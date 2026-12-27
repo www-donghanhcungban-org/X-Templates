@@ -103,6 +103,24 @@ CASES = {
     "kiểm soát log có dữ liệu cá nhân": "privacy-data",
     "vẽ sơ đồ hệ thống": "ui-diagram",
     "Chuyển giao quyền cho người dùng trong trình duyệt": "mcp-tools",
+    # Cách gọi theo triệu chứng hoặc đầu ra, tránh chỉ kiểm tên việc nguyên văn.
+    "nội dung chính hiển thị chậm LCP": "ui-verify",
+    "bấm chậm phản hồi INP": "ui-verify",
+    "bố cục trang nhảy CLS": "ui-verify",
+    "component dễ tiếp cận": "ui-a11y",
+    "giao diện đa ngôn ngữ tiếng Việt": "ui-content",
+    "cat dung canh quay": "ui-motion",
+    "phóng to và tách nền ảnh": "ui-illustration",
+    "hiểu kho mã lạ": "architecture-design",
+    "review mã AI viết": "review",
+    "cô lập khi chạy mã AI viết": "threat-model",
+    "đầu ra AI đúng khuôn": "api-contract",
+    "điều phối chạy lại pipeline": "data-pipeline",
+    "kiểm tải đột biến": "test-design",
+    "môi trường dev": "platform-delivery",
+    "quan sát dịch vụ": "service-observability",
+    "an toàn chuỗi cung ứng bản dựng": "supply-chain",
+    "chạy model trên máy cá nhân": "agent-eval",
 }
 
 
