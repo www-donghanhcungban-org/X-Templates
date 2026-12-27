@@ -2199,3 +2199,10 @@
 - Chọn: Đối chiếu theo nội dung, sửa riêng đích ghi qua liên kết với đối chứng chỉ đọc
 - Lý do (tiêu chí chất lượng cuối): D-967 ghi nhận chặn oan và bỏ lọt. ADR-0194 đã tắt PowerShell. PR #1513 đã mang mã Steward. Giữ chính sách merge hiện hành và lịch sử.
 - Đường lùi: Đảo PR sửa, dùng các SHA gốc trong bảng đối chiếu để xét lại
+
+### D-1003 · 2026-12-27T08:50:44+00:00 · Duyệt PLAN-workflows-2026-12-27, tích hợp đánh giá gần đây của stored thế nào?
+
+- Phương án: (1) Tra theo việc, tận dụng 58 skill và kiểm chất lượng định tuyến bằng fixture ngoại tuyến · (2) Cài thêm từng plugin hoặc nạp catalog vào mỗi phiên
+- Chọn: Tra theo việc, tận dụng 58 skill và kiểm chất lượng định tuyến bằng fixture ngoại tuyến
+- Lý do (tiêu chí chất lượng cuối): Có 250 loại việc nhưng bằng chứng 58 hồ sơ gần đây khác nhau. Bảng đọc theo nhu cầu giữ quyền hiện hành, kiểm thử được, tránh phụ thuộc và chỉ dẫn chưa kiểm.
+- Đường lùi: Gỡ cờ tra và điểm gọi, giữ tìm yêu cầu nguyên bản

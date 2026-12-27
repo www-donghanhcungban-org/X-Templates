@@ -4,6 +4,8 @@ Mốc e04d446e9fa1ccaa477a8008cd3c35a65dd59897 ngày 26/12/2026. [Kế hoạch v
 
 Đơn vị kiểm kê là một tài liệu nguồn hoặc skill, gồm cả mẫu và chỉ mục. Cột G chỉ điểm đọc đầu tiên theo nhóm. Tra từng ID bằng đường dẫn bỏ tiền tố framework/ trong [chỉ mục](../../framework/control-index.json). Dấu gồm 16 ký tự đầu SHA-256 của danh sách ID và tập ngừng dùng. Ở mốc này 2.905 ID có nhà. 0 ID không có nghĩa thiếu quy trình. L1 là có yêu cầu, ? là chưa chấm. Không nâng mức theo bằng chứng tổng hợp chưa khớp từng dòng.
 
+Ngày 27/12/2026 bổ sung ba bảng tra ở [workflows](../../framework/workflows/README.md) vào kiểm kê theo ADR-0203. Cột SHA giữ mốc đối chiếu ID chung. Ba tệp này xuất hiện sau mốc, không thêm ID và chưa chấm mức hiệu quả.
+
 Để đối chiếu, chạy `python3 -m unittest tests.test_process_depth`. Khi đổi phạm vi, xuất lại hàng nguồn bằng `python3 -c 'from tests.test_process_depth import rows; print("\n".join(rows()))'`, rà chênh lệch trước khi đổi mốc và giữ lịch sử chứng cứ. Phiếu miễn phải có hạn. Biên nhận máy phải khớp SHA đầy đủ, nguồn, lệnh và mã thoát. Kiểm định dạng chưa chứng minh hiệu quả hoặc thay cho thử nghiệm người dùng.
 
 | Nguồn | G | ID | Ngừng | Dấu ID | Mức | Loại | SHA | Hạn | Phiếu |
@@ -249,6 +251,9 @@ Mốc e04d446e9fa1ccaa477a8008cd3c35a65dd59897 ngày 26/12/2026. [Kế hoạch v
 | framework/templates/packs/web-app-ts/README.md | G0–G8 | 0 | 0 | a683096011db3975 | ? | nguồn | e04d446e9fa1 | - | - |
 | framework/templates/prototype-kit/README.md | G0–G8 | 0 | 0 | a683096011db3975 | ? | nguồn | e04d446e9fa1 | - | - |
 | framework/templates/ui-gates/README.md | G0–G8 | 0 | 0 | a683096011db3975 | ? | nguồn | e04d446e9fa1 | - | - |
+| framework/workflows/README.md | G0–G8 | 0 | 0 | a683096011db3975 | ? | nguồn | e04d446e9fa1 | - | - |
+| framework/workflows/delivery.md | G0–G8 | 0 | 0 | a683096011db3975 | ? | nguồn | e04d446e9fa1 | - | - |
+| framework/workflows/product.md | G0–G8 | 0 | 0 | a683096011db3975 | ? | nguồn | e04d446e9fa1 | - | - |
 | .agents/skills/adr/SKILL.md | G0–G8 | 0 | 0 | a683096011db3975 | ? | nguồn | e04d446e9fa1 | - | - |
 | .agents/skills/agent-eval/SKILL.md | G0–G8 | 0 | 0 | a683096011db3975 | ? | nguồn | e04d446e9fa1 | - | - |
 | .agents/skills/api-contract/SKILL.md | G0–G8 | 0 | 0 | a683096011db3975 | ? | nguồn | e04d446e9fa1 | - | - |

@@ -1,0 +1,183 @@
+"""Kiểm giao ước giữa bảng quy trình, skill, CLI và bản cài dự án đích."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from collections import Counter
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+FW = ROOT / "framework"
+sys.path.insert(0, str(ROOT / "scripts"))
+import xt_find as xf
+
+# Các nhóm theo việc trong recipes/README.md ở mốc đối chiếu ngày 27/12, độc lập với bảng phân phối.
+CATEGORIES = (
+    "design-skill design-tool ui-library layout-template ai-ui-generator agentic-ui frontend mobile localization",
+    "animation-library motion-design video-engine agentic-video",
+    "speech image-gen computer-vision",
+    "coding-agent coding-tool-commercial agent-workspace harness-pack plugin-marketplace spec-driven code-review "
+    "codebase-knowledge context-optimization pattern-loop reasoning-skill",
+    "agent-framework personal-agent autonomous-agent-history protocol agent-memory llm-gateway browser-agent sandbox "
+    "remote-access",
+    "prompt eval-observability",
+    "rag vector-db document-intelligence",
+    "backend data",
+    "security policy-as-code checklist reverse-engineering",
+    "quality-gate",
+    "devops feature-management",
+    "workflow-automation durable-execution low-code scheduling project-management",
+    "model-training data-curation inference",
+    "cad-bim geospatial simulation quality-mgmt manufacturing",
+    "product-research product-analytics",
+    "docs learning awesome-list vietnam own-repo",
+    "desktop-utility app-launcher",
+)
+DETAILS = {
+    "01": 44,
+    "02": 15,
+    "03": 13,
+    "04": 15,
+    "05": 16,
+    "06": 13,
+    "08": 36,
+    "09": 17,
+    "10": 15,
+    "11": 17,
+    "12": 13,
+    "13": 12,
+    "16": 24,
+}
+# Mô tả ngắn theo đầu ra cần tìm, gồm viết tắt, không dấu, đảo từ và các skill dễ nhầm.
+CASES = {
+    "muon do lcp tren web": "ui-verify",
+    "thiết kế dashboard": "ui-data-viz",
+    "người dùng tắt chuyển động giao diện": "ui-motion",
+    "đồng bộ phụ đề video": "ui-content",
+    "đánh giá giọng nói": "agent-eval",
+    "duyet plugin truoc khi cai": "supply-chain",
+    "giải thích kiến trúc mã nguồn": "architecture-design",
+    "chuyển quyền trình duyệt": "mcp-tools",
+    "chi phí đánh giá agent": "agent-eval",
+    "truy hồi tài liệu RAG": "rag-engineering",
+    "OCR bảng trong PDF": "doc-intelligence",
+    "migration đổi schema": "migrate-db",
+    "nhan webhook bi trung": "durable-workflow",
+    "phân quyền tenant": "identity-access",
+    "chạy lại CDC": "data-pipeline",
+    "vòng đời dữ liệu cá nhân": "privacy-data",
+    "test hay lỗi khi chạy khác thứ tự": "debug",
+    "test theo tính chất": "test-design",
+    "rollback canary": "platform-delivery",
+    "cảnh báo SLO": "service-observability",
+    "quy trình phê duyệt nhiều cấp": "durable-workflow",
+    "đánh giá LoRA": "agent-eval",
+    "đối soát lô sản xuất": "data-integrity",
+    "đo chuyển đổi": "ux-measure",
+    "kiểm bot SEO GEO": "ui-marketing",
+    "viết hướng dẫn CLI": "tech-docs",
+    "chọn tiện ích desktop": "research",
+    # Lượt hai dùng các cách gọi khác, bao gồm thuật ngữ tiếng Anh lẫn tiếng Việt.
+    "Cần chống trùng webhook": "durable-workflow",
+    "Kiểm tra tương phản màu chữ": "ui-a11y",
+    "Thiết kế form đăng ký": "ux-flow",
+    "Đo lỗi nhận dạng giọng nói": "agent-eval",
+    "lập kế hoạch chuyển đổi schema": "migrate-db",
+    "Quyền truy cập giữa các tenant": "identity-access",
+    "Xem lại API bị lỗi tương thích": "api-contract",
+    "Phục hồi từ bản backup": "platform-delivery",
+    "Theo dõi độ trễ và chi phí AI": "service-observability",
+    "RAG nguồn trích dẫn": "rag-engineering",
+    "so anh giao dien web": "ui-verify",
+    "Kiểm thử app di động": "ui-verify",
+    "SEO cho trang web": "ui-marketing",
+    "lỗi test phụ thuộc thứ tự": "debug",
+    "Thiết kế cổng cho pipeline CI": "platform-delivery",
+    "chọn mô hình theo chi phí": "agent-eval",
+    "Rà soát plugin có quyền gì": "supply-chain",
+    "kiểm soát log có dữ liệu cá nhân": "privacy-data",
+    "vẽ sơ đồ hệ thống": "ui-diagram",
+    "Chuyển giao quyền cho người dùng trong trình duyệt": "mcp-tools",
+}
+
+
+def lookup(text: str) -> list[xf.Workflow]:
+    return xf._search_workflows(FW, text, xf._workflow_words(text))
+
+
+class WorkflowCatalogTest(unittest.TestCase):
+    def test_coverage_and_skill_targets(self) -> None:
+        groups = {name: f"{i:02}" for i, names in enumerate(CATEGORIES, 1) for name in names.split()}
+        overview, product, delivery = [
+            xf._workflow_table(FW / "workflows" / name, f"workflows/{name}") for name in xf.WORKFLOW_FILES
+        ]
+        self.assertEqual(len(overview), 72)
+        self.assertEqual({row.category: row.group for row in overview}, groups)
+        self.assertEqual((len(product), len(delivery)), (116, 134))
+        self.assertEqual(Counter(row.group for row in product + delivery), DETAILS)
+        self.assertEqual({row.group for row in product}, {f"{i:02}" for i in range(1, 7)})
+        all_rows = overview + product + delivery
+        self.assertEqual(len({xf._workflow_words(row.task) for row in all_rows}), len(all_rows))
+        for row in all_rows:
+            with self.subTest(task=row.task):
+                self.assertEqual(groups[row.category], row.group)
+                self.assertEqual(len({row.evidence, row.negative, row.metric}), 3)
+                for harness in (".claude", ".agents"):
+                    skill = ROOT / harness / "skills" / row.skill / "SKILL.md"
+                    self.assertIn(f"name: {row.skill}\n", skill.read_text(encoding="utf-8"))
+
+    def test_every_task_and_category_is_reachable(self) -> None:
+        for name in xf.WORKFLOW_FILES:
+            path = f"workflows/{name}"
+            for row in xf._workflow_table(FW / path, path):
+                with self.subTest(path=path, task=row.task):
+                    self.assertEqual(lookup(row.task)[0], row)
+                    if name == "README.md":
+                        self.assertEqual(lookup(row.category)[0], row)
+
+    def test_queries_by_intent(self) -> None:
+        for query, expected in CASES.items():
+            with self.subTest(query=query):
+                self.assertEqual([row.skill for row in lookup(query)[:1]], [expected])
+        for query in ("abcxyz qqqwww", "ai có thể giúp tôi", "tưới vườn dưa lưới"):
+            self.assertEqual(lookup(query), [], query)
+
+    def test_installed_cli(self) -> None:
+        for layout in ("tree", "artifact"):
+            with self.subTest(layout=layout), tempfile.TemporaryDirectory() as folder:
+                project = Path(folder)
+                env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "CLAUDE_PROJECT_DIR")}
+                install = subprocess.run(
+                    [sys.executable, str(ROOT / "scripts/install.py"), folder, "--no-git-hooks", "--layout", layout],
+                    cwd=project,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(install.returncode, 0, install.stdout + install.stderr)
+                run = subprocess.run(
+                    [
+                        sys.executable,
+                        ".xtemplates/scripts/xt.py",
+                        "find",
+                        "--workflow",
+                        "--json",
+                        "--limit",
+                        "1",
+                        "nhan webhook trung",
+                    ],
+                    cwd=project,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(run.returncode, 0, run.stderr)
+                (row,) = json.loads(run.stdout)["results"]
+                self.assertEqual(row["skill"], "durable-workflow")
+                guide = project / ".xtemplates/framework" / row["path"]
+                self.assertIn(row["task"], guide.read_text(encoding="utf-8").splitlines()[row["line"] - 1])
