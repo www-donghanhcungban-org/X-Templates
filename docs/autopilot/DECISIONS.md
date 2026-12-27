@@ -2185,3 +2185,10 @@
 - Chọn: Workflow chỉ phát tín hiệu, Steward dùng workflow_run và kiểm lại GitHub
 - Lý do (tiêu chí chất lượng cuối): Tách quyền ghi khỏi PR, giữ kiểm head và lịch bù. Chấp nhận thêm một job không checkout.
 - Đường lùi: Hoàn nguyên workflow tín hiệu và mục workflow_run tương ứng
+
+### D-1001 · 2026-12-27T02:20:01+00:00 · Triển khai tối ưu G0–G8 theo thứ tự nào?
+
+- Phương án: (1) Sửa phân nhóm và nâng cấp trước, đo từng thay đổi rồi mới tinh giản · (2) Đổi ngay số job và lượt review
+- Chọn: Sửa phân nhóm và nâng cấp trước, đo từng thay đổi rồi mới tinh giản
+- Lý do (tiêu chí chất lượng cuối): Hai lượt CI có hơn 90% thời gian job ở test, nhưng chưa đủ dữ liệu để cắt kiểm tra. Gán chi phí mới đạt 39,8%.
+- Đường lùi: Hoàn nguyên từng PR, giữ bộ đo và ngưỡng gốc

@@ -3562,7 +3562,7 @@ PLACEHOLDER_RE = re.compile(r"<[^<>\s|][^<>|]*>")
 
 LANG_EXT = {
     "python": (".py",),
-    "js/ts": (".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx"),
+    "js/ts": (".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".astro"),
     "go": (".go",),
     "rust": (".rs",),
     "java/kotlin": (".java", ".kt", ".kts"),
@@ -3602,7 +3602,11 @@ LOCKFILES = {
     "pubspec.lock",
     "packages.lock.json",
 }
-UI_EXT = (".html", ".tsx", ".jsx", ".vue", ".svelte", ".css", ".scss")
+UI_EXT = (".html", ".tsx", ".jsx", ".vue", ".svelte", ".astro", ".css", ".scss")
+AUDIT_CI = re.compile(
+    r"\.github/(?:workflows|rulesets)/|(?:.*/)?\.gitlab-ci\.yml\Z|"
+    r"framework/templates/(?:(?:ci|secret-scan|pr-title|xt-field|xt-upgrade)\.yml|ruleset-main\.json)\Z"
+)
 SKIP_DIRS = {
     ".git",
     "node_modules",
@@ -3745,6 +3749,7 @@ def audit_signals(root: Path, files: Optional[List[str]] = None) -> Dict[str, An
         n = sum(1 for f in files if f.endswith(exts))
         if n:
             langs[lang] = n
+    services = {"Dockerfile", "compose.yaml", "docker-compose.yml", "Procfile", "serverless.yml"}
     ui = [f for f in files if f.endswith(UI_EXT)]
     db = [f for f in files if "/migrations/" in f"/{f}" or f.endswith((".sql", "schema.prisma", "alembic.ini"))]
     tests = [
@@ -3760,15 +3765,9 @@ def audit_signals(root: Path, files: Optional[List[str]] = None) -> Dict[str, An
         "lockfiles": sorted({n for n in names if n in LOCKFILES}),
         "ui": len(ui),
         "mobile": any(f.startswith(("android/", "ios/")) for f in files) or "pubspec.yaml" in names,
-        "service": sorted(
-            {
-                n
-                for n in names
-                if n in ("Dockerfile", "compose.yaml", "docker-compose.yml", "Procfile", "serverless.yml")
-            }
-        ),
+        "service": sorted(services.intersection(names)),
         "db": len(db),
-        "ci": sorted(f for f in files if f.startswith(".github/workflows/") or f == ".gitlab-ci.yml"),
+        "ci": sorted(f for f in files if AUDIT_CI.match(f)),
         "tests": len(tests),
         "iac": sum(1 for f in files if f.endswith(".tf")),
         "docs": sum(1 for f in files if f.endswith(".md")),
@@ -3934,7 +3933,7 @@ def blueprint_stale_evidence(root: Path, blueprint: Path, files: List[str]) -> L
 def _path_groups(path: str) -> List[int]:
     name = posixpath.basename(path)
     g: List[int] = []
-    if path.startswith(".github/workflows/") or name == ".gitlab-ci.yml":
+    if AUDIT_CI.match(path):
         g += [8, 2]
     # cùng regex với thẻ "phụ thuộc" của làn merge: manifest nào làm PR vào làn chuẩn cũng có nợ theo nhóm DEP (AUD-SEC-138)
     if name in MANIFESTS or name in LOCKFILES or DEP_PATH_RE.search(path):
