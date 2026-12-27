@@ -1522,7 +1522,7 @@ def _compatible_cue(label: str, typed: tuple[str, ...]) -> bool:
     expected = words(label)
     return any(
         all(
-            folded(a) == folded(b) and (a.isascii() or b.isascii() or a == b)
+            folded(a) == folded(b) and (a.isascii() or b.isascii() or toned(a) == toned(b))
             for a, b in zip(typed[start : start + len(expected)], expected)
         )
         for start in range(len(typed) - len(expected) + 1)

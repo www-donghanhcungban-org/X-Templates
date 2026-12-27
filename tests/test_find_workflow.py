@@ -82,6 +82,13 @@ class FindWorkflowTest(unittest.TestCase):
                 self.assertEqual((code, error), (0, ""))
                 self.assertEqual(json.loads(output)["results"][0]["matched"], ["bí mật"])
 
+    def test_guide_keeps_equivalent_tone_placements(self) -> None:
+        self.write("guides.md", GUIDES.replace("tải chậm", "lộ khóa"))
+        for query in ("lộ khóa", "lộ khoá", "lo khoa", unicodedata.normalize("NFD", "lộ khoá")):
+            with self.subTest(query=query):
+                self.assertEqual(self.cli("--guide", query)[0], 0)
+        self.assertEqual(self.cli("--guide", "lộ khoả")[0], 1)
+
     def test_attach_by_category_with_skill_override_and_fail_on_missing(self) -> None:
         self.write("guides.md", GUIDES)
         flags = ("--guide",)
