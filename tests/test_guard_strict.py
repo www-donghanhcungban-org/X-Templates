@@ -73,6 +73,7 @@ class LinkedTargetTest(unittest.TestCase):
 
     def test_link_chains_and_relative_paths(self):
         for cmd in (
+            'ln -s "$PWD"/.claude/hooks /tmp/h; echo x > /tmp/h/guard.py',
             "ln -s .claude/hooks /tmp/h; echo x > /tmp/h/guard.py",
             'd=/tmp/h; ln -s .claude/hooks "$d"; echo x > "$d"/guard.py',
             'd=/tmp/h; ln -s "$PWD"/.claude/hooks "$d"; cd "$d" && echo x > guard.py',
@@ -96,6 +97,7 @@ class LinkedTargetTest(unittest.TestCase):
         ):
             self.check_command(cmd, True)
         for cmd in (
+            'ln -s "$PWD"/docs /tmp/h; echo x > /tmp/h/guard.py',
             'd=/tmp/h; ln -s "$PWD"/.claude/hooks "$d"; cd "$d" && git status',
             'd=/tmp/h; ln -s .claude/hooks "$d"; cd "$d" && git status',
             "ln -s docs d; echo x > d/guard.py",
