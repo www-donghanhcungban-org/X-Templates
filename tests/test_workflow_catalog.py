@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from collections import Counter
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 FW = ROOT / "framework"
@@ -39,19 +40,23 @@ CATEGORIES = (
     "desktop-utility app-launcher",
 )
 DETAILS = {
-    "01": 44,
+    "01": 57,
     "02": 15,
     "03": 13,
-    "04": 15,
-    "05": 16,
+    "04": 26,
+    "05": 21,
     "06": 13,
+    "07": 17,
     "08": 36,
-    "09": 17,
+    "09": 33,
     "10": 15,
-    "11": 17,
-    "12": 13,
+    "11": 19,
+    "12": 22,
     "13": 12,
-    "16": 24,
+    "14": 31,
+    "15": 13,
+    "16": 39,
+    "17": 12,
 }
 # Mô tả ngắn theo đầu ra cần tìm, gồm viết tắt, không dấu, đảo từ và các skill dễ nhầm.
 CASES = {
@@ -128,7 +133,62 @@ def lookup(text: str) -> list[xf.Workflow]:
     return xf._search_workflows(FW, text, xf._workflow_words(text))
 
 
+SCENARIOS = {
+    "Tôi cần xem tương phản của dòng chữ nhỏ": "thiet-ke-ui",
+    "khi bấm xong hộp thoại bị mất focus": "frontend",
+    "lỗi sau khi tải bản thử từ TestFlight": "mobile",
+    "du an da ngon ngu lam hong chuoi dich": "mau-ngon-ngu",
+    "phụ đề xuất ra bị trễ mất hai giây": "motion-video",
+    "chất lượng chép lời giảm khi có tiếng ồn": "am-thanh-hinh-anh",
+    "đã noindex nhưng vẫn thấy URL trong kết quả": "marketing-seo",
+    "README cũ chưa nói cách dựng môi trường": "tai-lieu",
+    "SRM ảnh hưởng tới thử nghiệm A/B này ra sao": "san-pham",
+    "cần rà diff của pull request đang mở": "agent-code",
+    "làm sao để nhiều agent có điều kiện dừng": "vong-lap-agent",
+    "thu hồi quyền khi lệnh MCP đang chờ": "xay-agent",
+    "so chi phí AI khi đổi prompt thế nào": "prompt-danh-gia",
+    "bản quét OCR có bảng bị mất nguồn trích dẫn": "rag",
+    "sau tinh chỉnh thấy loss thấp nhưng kết quả sai": "mo-hinh",
+    "bộ gõ gửi dấu tổ hợp trùng tên không dấu": "viet-nam",
+    "gửi lại webhook có làm trùng giao dịch": "backend",
+    "doanh thu lệch sau lần chạy backfill": "data",
+    "cách kiểm thử rollback bản canary": "devops",
+    "n8n duyệt chi hai lần sau lỗi mạng": "tu-dong-hoa",
+    "cần xử lý sự cố lộ mật khẩu": "bao-mat",
+    "kiểm bảng kiểm ASVS theo phiên bản": "kiem-soat",
+    "Playwright chỉ pass khi retry": "kiem-thu",
+    "tại sao WIP trên bảng Kanban vẫn tăng": "du-an-ho-tro",
+    "kinh độ trong GeoJSON bị đảo với vĩ độ": "cad-ban-do",
+    "có thể tính Cpk trước khi kiểm hệ đo không": "xuong-chat-luong",
+    "giúp lên lộ trình học để luyện phỏng vấn": "hoc-tap",
+    "sau khi dọn ổ cần khôi phục tệp trên NAS": "may-tinh-ca-nhan",
+}
+
+
 class WorkflowCatalogTest(unittest.TestCase):
+    def test_guide_routes_and_evidence(self) -> None:
+        routes = xf._guides(FW)
+        guides = set(routes.values())
+        self.assertEqual(len(guides), 28)
+        self.assertEqual({g.name for g in guides}, set(SCENARIOS.values()))
+        self.assertEqual({key for key in routes if not key.startswith("/")}, set(" ".join(CATEGORIES).split()))
+        for guide in guides:
+            self.assertEqual(len({guide.start, guide.steps, guide.check, guide.stop, guide.handover}), 5)
+            self.assertEqual(xf._match_guides(routes, xf._workflow_words("kho-" + guide.name))[0].name, guide.name)
+            for harness in (".agents", ".claude"):
+                skill = ROOT / harness / "skills" / guide.skill / "SKILL.md"
+                self.assertIn(f"name: {guide.skill}\n", skill.read_text(encoding="utf-8"))
+        used = set()
+        for name in xf.WORKFLOW_FILES:
+            for row in xf._workflow_table(FW / "workflows" / name, name):
+                used.add(xf._attach_guide(row, routes).guide)
+        self.assertEqual(used, guides)
+        for query, expected in SCENARIOS.items():
+            with self.subTest(query=query):
+                self.assertEqual(xf._match_guides(routes, xf._workflow_words(query))[0].name, expected)
+        for query in ("giúp mình với", "vườn dưa", "websockets", "cách xếp vali"):
+            self.assertFalse(xf._match_guides(routes, xf._workflow_words(query)))
+
     def test_coverage_and_skill_targets(self) -> None:
         groups = {name: f"{i:02}" for i, names in enumerate(CATEGORIES, 1) for name in names.split()}
         overview, product, delivery = [
@@ -136,9 +196,11 @@ class WorkflowCatalogTest(unittest.TestCase):
         ]
         self.assertEqual(len(overview), 72)
         self.assertEqual({row.category: row.group for row in overview}, groups)
-        self.assertEqual((len(product), len(delivery)), (116, 134))
+        self.assertEqual((len(product), len(delivery)), (188, 206))
         self.assertEqual(Counter(row.group for row in product + delivery), DETAILS)
-        self.assertEqual({row.group for row in product}, {f"{i:02}" for i in range(1, 7)})
+        self.assertEqual({row.group for row in product}, {f"{i:02}" for i in (*range(1, 8), 11, 15, 16)})
+        self.assertEqual({row.group for row in delivery}, {"05", "08", "09", "10", "11", "12", "13", "14", "16", "17"})
+        self.assertEqual({row.category for row in product + delivery}, set(groups))
         all_rows = overview + product + delivery
         self.assertEqual(len({xf._workflow_words(row.task) for row in all_rows}), len(all_rows))
         for row in all_rows:
@@ -178,24 +240,28 @@ class WorkflowCatalogTest(unittest.TestCase):
                     text=True,
                 )
                 self.assertEqual(install.returncode, 0, install.stdout + install.stderr)
-                run = subprocess.run(
-                    [
-                        sys.executable,
-                        ".xtemplates/scripts/xt.py",
-                        "find",
-                        "--workflow",
-                        "--json",
-                        "--limit",
-                        "1",
-                        "nhan webhook trung",
-                    ],
-                    cwd=project,
-                    env=env,
-                    capture_output=True,
-                    text=True,
-                )
-                self.assertEqual(run.returncode, 0, run.stderr)
-                (row,) = json.loads(run.stdout)["results"]
+
+                def installed(*args: str) -> dict[str, Any]:
+                    run = subprocess.run(
+                        [sys.executable, ".xtemplates/scripts/xt.py", "find", "--json", "--limit", "1", *args],
+                        cwd=project,
+                        env=env,
+                        capture_output=True,
+                        text=True,
+                    )
+                    self.assertEqual(run.returncode, 0, run.stderr)
+                    result: dict[str, Any]
+                    (result,) = json.loads(run.stdout)["results"]
+                    return result
+
+                row = installed("--workflow", "nhan webhook trung")
                 self.assertEqual(row["skill"], "durable-workflow")
                 guide = project / ".xtemplates/framework" / row["path"]
                 self.assertIn(row["task"], guide.read_text(encoding="utf-8").splitlines()[row["line"] - 1])
+                expanded = installed("--workflow", "--guide", "nhan webhook trung")
+                linked = expanded.pop("guide")
+                self.assertEqual(expanded, row)
+                self.assertEqual(linked["name"], "backend")
+                page = project / ".xtemplates/framework" / linked["path"]
+                self.assertIn(linked["stop"], page.read_text(encoding="utf-8").splitlines()[linked["line"] - 1])
+                self.assertEqual(installed("--guide", "thu hoi quyen MCP")["name"], "xay-agent")

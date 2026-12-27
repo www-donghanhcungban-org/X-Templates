@@ -2206,3 +2206,10 @@
 - Chọn: Tra theo việc, tận dụng 58 skill và kiểm chất lượng định tuyến bằng fixture ngoại tuyến
 - Lý do (tiêu chí chất lượng cuối): Có 250 loại việc nhưng bằng chứng 58 hồ sơ gần đây khác nhau. Bảng đọc theo nhu cầu giữ quyền hiện hành, kiểm thử được, tránh phụ thuộc và chỉ dẫn chưa kiểm.
 - Đường lùi: Gỡ cờ tra và điểm gọi, giữ tìm yêu cầu nguyên bản
+
+### D-1004 · 2026-12-27T10:45:39+00:00 · Duyệt PLAN-stored-guides-2026-12-27 và tích hợp 28 skill mới như thế nào?
+
+- Phương án: (1) Giữ 250 việc, trỏ ra kho nguồn · (2) Nhập nguyên 28 skill và mã phụ trợ · (3) Bổ sung 144 việc, 28 hướng dẫn có điều kiện dừng theo nhu cầu và đo truy vấn trên bản cài
+- Chọn: Bổ sung 144 việc, 28 hướng dẫn có điều kiện dừng theo nhu cầu và đo truy vấn trên bản cài
+- Lý do (tiêu chí chất lượng cuối): stored tại 6ad0edb có 394 việc và 28 skill. Sổ audit còn lỗi ở công cụ và bằng chứng. Viết lại chỉ dẫn, giữ skill hiện hành, không thêm quyền hay mã ngoài. Đo riêng đúng việc, chọn hướng dẫn và kết quả thực thi.
+- Đường lùi: Đảo thay đổi bảng, cờ guide và điểm gọi. Không có dữ liệu cần di trú.

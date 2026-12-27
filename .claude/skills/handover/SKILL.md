@@ -7,6 +7,8 @@ description: Bàn giao phiên khi gần hết trần vòng/giờ/tiền hoặc k
 
 Nếu đã dùng `find --workflow`, trỏ tới bằng chứng của ca đúng và ca biên. Ghi chỉ số đã chọn, mốc so, phiên bản, nguồn, hạn và người theo dõi. Phân biệt chưa đo với số không.
 
+Với `find --guide`, ghi mã nhóm và phần thực sự đã kiểm. Khi dừng giữa chừng, nêu lần ghi cuối đã xác nhận, tác động chưa rõ và phép đối soát cần làm trước khi chạy tiếp.
+
 
 `<FW>` = `.xtemplates/framework` trong dự án đích, hoặc `framework` trong repo khung. `<XT>` = `python3 .xtemplates/scripts/xt.py` (hoặc `python3 scripts/xt.py`).
 
