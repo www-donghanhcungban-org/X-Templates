@@ -2227,3 +2227,17 @@
 - Chọn: Gộp theo sổ gốc, trả nợ theo mức rủi ro và hạn, sửa có hồi quy
 - Lý do (tiêu chí chất lượng cuối): Chủ kho yêu cầu ưu tiên duy nhất nâng cấp và trả nợ. Có 375 hàng audit và 48 task còn hiệu lực. Kiểm riêng quyền, tính đúng chi phí và workflow.
 - Đường lùi: Hoàn nguyên từng PR, mở lại đúng ID còn thiếu bằng chứng.
+
+### D-1007 · 2026-12-27T14:24:44+00:00 · Duyệt PLAN xử lý nợ guard cùng đợt nâng cấp?
+
+- Phương án: (1) Tối ưu nhánh chỉ đọc có chứng cứ và sửa fixture, giữ mọi chặn · (2) Nới hạn giờ guard
+- Chọn: Tối ưu nhánh chỉ đọc có chứng cứ và sửa fixture, giữ mọi chặn
+- Lý do (tiêu chí chất lượng cuối): HAR-852 lặp quét hậu tố và HAR-1114 dùng sai gốc đích, giữ chính sách an toàn
+- Đường lùi: Revert PR và giữ bằng chứng đo
+
+### D-1008 · 2026-12-27T14:36:14+00:00 · T-5929, xử lý ba phần HAR-849 thế nào?
+
+- Phương án: (1) Bảo vệ commondir và giữ nguyên chặn với fd, hết ngân sách · (2) Miễn trừ theo cách viết fd
+- Chọn: Bảo vệ commondir và giữ nguyên chặn với fd, hết ngân sách
+- Lý do (tiêu chí chất lượng cuối): ADR-0139 giữ chặn bảo thủ. Mã BUDGET vẫn chặn. Trường hợp dựng commondir cần hồi quy trên cả hai chế độ trước khi sửa.
+- Đường lùi: Hoàn nguyên sửa guard và mở lại HAR-849 nếu sai quyết định.
