@@ -1234,6 +1234,19 @@ class MergeConfigTest(unittest.TestCase):
                 self.assertEqual(xt._merge_eval(pr(files=sub))[0]["delivery_phase"], "harden")
             self.assertEqual(xt._merge_eval(pr(files=sub))[0]["delivery_phase"], "build")  # xt.yaml của dự án khác
 
+    def test_rename_must_consider_both_gates(self):
+        for prefix in ("", "apps/web/"):
+            names = [prefix + "xt.yaml", prefix + "docs/autopilot/PLAN.md"]
+            for old, new in (names, names[::-1]):
+                f = {"previous_filename": old, "filename": new}
+                for key, grant in ((False, True), (True, False), (False, False)):
+                    with (
+                        self.subTest(old=old, key=key, grant=grant),
+                        unittest.mock.patch.object(xt, "_hard_key_changed", return_value=key),
+                        unittest.mock.patch.object(xt, "_plan_grants_changed", return_value=grant),
+                    ):
+                        self.assertEqual(xt._touches_hard_key(f, prefix=prefix), key or grant)
+
     def test_touches_hard_key(self):
         """So giá trị hiệu lực `merge_hard_exceptions` (thiếu = human) của xt.yaml gốc ở đáy/đầu PR, không dò chuỗi patch
         (review #103: dòng ngữ cảnh/comment nhắc tên khoá báo nhầm); không xác minh được → chạm; file khác → không."""
@@ -1832,7 +1845,7 @@ class MergeWatchTest(unittest.TestCase):
     def test_watch_prints_pr_next_when_pr_still_open(self):
         """T-1719: merge-watch thoát → in luôn kết quả `pr next` (agent không gọi thêm); PR đã đóng thì không; `pr next`
         không hỏi được PR (exit ≠ 0, lỗi) → im lặng."""
-        self.watch([self.d("fix", "CI đỏ", "sửa")])
+        self.watch([self.d("fix", "CI đỏ", "sửa")] * 2)
         self.assertEqual(self.pr_next_calls, ["7"])
         self.watch([self.d("closed", "PR đã MERGED")])
         self.assertEqual(self.pr_next_calls, [])
@@ -1877,12 +1890,21 @@ class MergeWatchTest(unittest.TestCase):
         _, out = self.watch([self.d("closed", "PR đã CLOSED")])
         self.assertNotIn("pr next", out)
 
+    def test_initial_draft_failure_is_rechecked_once(self):
+        red = self.d("fix", "CI đỏ: quality")
+        rc, _ = self.watch([red, self.d("wait"), self.d("merge")])
+        self.assertEqual((rc, self.sleeps), (0, [30, 30]))
+        self.assertEqual(self.pr_next_calls, ["7"])  # chỉ gọi sau kết luận merge
+        self.sleeps.clear()
+        rc, _ = self.watch([red], "--interval", "61", "--max-minutes", "1")
+        self.assertEqual((rc, self.sleeps), (1, []))
+
     def test_action_verdicts_exit_one(self):
         for verdict, reason in (("fix", "CI đỏ: e2e"), ("human", "ngoại lệ cứng"), ("closed", "PR đã CLOSED")):
             with self.subTest(verdict):
                 self.sleeps.clear()
-                rc, _ = self.watch([self.d(verdict, reason, "làm gì đó")])
-                self.assertEqual((rc, self.sleeps), (1, []))
+                rc, _ = self.watch([self.d(verdict, reason, "làm gì đó")] * 2)
+                self.assertEqual((rc, self.sleeps), (1, [30] if verdict == "fix" else []))
 
     def test_read_errors_retry_then_give_up(self):
         err = (2, {}, "✗ lỗi mạng\n")
@@ -5523,6 +5545,20 @@ class StewardDispatchCiTest(unittest.TestCase):
             wf.write_text("on: push\n", encoding="utf-8")
         return {self.FILES: json.dumps([{"filename": f, "additions": 1, "deletions": 1} for f in files])}
 
+    def test_release_workflow_is_relative_to_git_root(self):
+        child = self.base / "app"
+        child.mkdir()
+        self.github_token()
+        for root in (self.base, child):
+            wf = root / xt.RELEASE_WORKFLOW_FILE
+            wf.parent.mkdir(parents=True, exist_ok=True)
+            wf.write_text("on: push\n", encoding="utf-8")
+            gh = StewardGh(raw=self.version_pr(workflow=False))
+            with self.subTest(root=root), gh.patch(), unittest.mock.patch.object(xt, "_steward_apply") as apply:
+                xt._steward_one("7", TEST_TARGET, child, False)
+                self.assertEqual(apply.call_args.args[-1], root == self.base)
+            wf.unlink()
+
     def test_steward_dispatch_tag_after_version_merge(self):
         """AUD-HAR-124 (#314): merge bằng GITHUB_TOKEN của PR đổi VERSION không kích `push` của release-tag.yml → steward
         dispatch nó, ghim commit merge đọc lại từ PR (không theo đầu nhánh)."""
@@ -6050,8 +6086,13 @@ class CiLatestSuiteTest(unittest.TestCase):
                 with gh.patch():
                     p = xt._pr_rest("7")
                 self.assertEqual(self.blocker(p["statusCheckRollup"]), ("fix", ["CI đỏ: quality"]))
-        # mỗi tên chỉ ở một suite: không hỏi thêm API
+        # AUD-HAR-813: cả khi tên chưa lặp, phải hỏi trước khi kết luận xanh.
         gh = FakeGh(statuses=[], rules=[])
+        with gh.patch():
+            xt._pr_rest("7")
+        self.assertEqual([c for c in gh.paths() if "/actions/runs" in c], [path.replace(FakeGh.REPO, FakeGh.TARGET)])
+        # Một suite đang chờ vẫn chặn merge mà không cần thêm truy vấn.
+        gh = FakeGh(runs=[rest_run(1, "quality", "queued", None, None, 36)], statuses=[], rules=[])
         with gh.patch():
             xt._pr_rest("7")
         self.assertFalse([c for c in gh.paths() if "/actions/runs" in c])
@@ -6146,6 +6187,16 @@ class CiRunStateTest(unittest.TestCase):
         self.assertTrue(xt_checks_rank.wants_runs([red]))
         self.assertFalse(xt_checks_rank.wants_runs([{**red, "conclusion": "success"}, {**red, "status": "queued"}]))
         self.assertTrue(xt_checks_rank.wants_runs(CiLatestSuiteTest().mask_rest("success", "success")))
+
+    def test_queued_run_after_green_draft(self):
+        path = f"{FakeGh.REPO}/actions/runs?head_sha={FakeGh.SHA}&per_page=100"
+        for status in ("queued", "in_progress"):
+            runs = [rest_run(1, "quality", "completed", "success", at("10:01"), 36)]
+            wf = {"workflow_runs": [suite(36), suite(47, status)]}
+            gh = FakeGh(runs=runs, statuses=[], rules=[], raw={path: json.dumps(wf)})
+            with self.subTest(status=status), gh.patch():
+                checks = xt._pr_rest("7")["statusCheckRollup"]
+                self.assertEqual(xt._ci_blocker({"statusCheckRollup": checks}), ("wait", ["CI đang chạy: CI"]))
 
     def test_pr_rest_reads_run_state_when_red(self):
         # chỉ có lần nháp đỏ (không tên nào ở 2 suite) → vẫn hỏi `actions/runs` để thấy lần đủ đã xếp hàng

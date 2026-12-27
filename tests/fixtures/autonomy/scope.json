@@ -2,6 +2,10 @@
  "note": "ID bắt buộc (REC §2 + 🔴/🟠 đã sửa) mà corpus autonomy-bench không phủ, kèm lý do; thêm ca thì gỡ ID khỏi đây.",
  "out_of_scope": [
   {
+   "reason": "Gán USD sau loại trùng theo PLAN nằm ngoài quyết định guard và merge, kiểm bằng tests.test_cost_baseline.KpiTest.",
+   "ids": ["AUD-HAR-1113"]
+  },
+  {
    "reason": "Dọn ref cục bộ sau merge, kiểm bằng kho Git tạm và phản hồi gh giả trong tests.test_postmerge.",
    "ids": ["AUD-HAR-1101", "AUD-HAR-1102", "AUD-HAR-1103", "AUD-HAR-1105", "AUD-HAR-1109"]
   },

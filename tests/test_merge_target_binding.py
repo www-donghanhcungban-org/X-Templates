@@ -80,6 +80,7 @@ class RouteDouble:
             return {"permission": self.permissions[host]}
         return {
             "/pulls": self.open_prs,
+            "/actions/runs": {"workflow_runs": []},
             f"/pulls/{PR}/reviews": [],
             f"/pulls/{PR}/files": [{"filename": self.file, "additions": 1, "deletions": 0}],
             f"/issues/{PR}/comments": self.comments,
