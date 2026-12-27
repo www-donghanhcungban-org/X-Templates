@@ -3605,6 +3605,7 @@ LOCKFILES = {
 UI_EXT = (".html", ".tsx", ".jsx", ".vue", ".svelte", ".astro", ".css", ".scss")
 AUDIT_CI = re.compile(
     r"\.github/(?:workflows|rulesets)/|(?:.*/)?\.gitlab-ci\.yml\Z|"
+    r"framework/templates/packs/[^/]+/(?:starter|managed)/\.github/workflows/[^/]+\.ya?ml\Z|"
     r"framework/templates/(?:(?:ci|secret-scan|pr-title|xt-field|xt-upgrade)\.yml|ruleset-main\.json)\Z"
 )
 SKIP_DIRS = {
@@ -7960,7 +7961,7 @@ def _harden_sources(base: Path, st: Dict[str, Any], status: str) -> List[Dict[st
         if not due or r.get("Trạng thái") != "mở" or not REQ_ID_RE.fullmatch(ref):
             continue
         gate = re.fullmatch(r"`([^`\n]+)`", r.get("Gate", "").strip())
-        title = _harden_title(f"Sửa {ref} {r['Mức']}: {r.get('Tóm tắt', '')}")
+        title = _harden_title(f"Sửa {ref} {r.get('Mức', 'thiếu mức')}: {r.get('Tóm tắt', '')}")
         out.append({"source": "audit", "ref": ref, "title": title, "gate": gate and gate[1]})
     for ref in _open_must(base, st):
         out.append({"source": "must", "ref": ref, "title": f"Đạt MUST {ref} (blueprint)", "gate": None})

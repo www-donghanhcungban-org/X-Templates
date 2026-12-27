@@ -332,6 +332,24 @@ class ResolveRefTest(unittest.TestCase):
 
 
 class PathGroupsTest(unittest.TestCase):
+    def test_pack_workflows_are_ci_and_security_signals(self):
+        root = "framework/templates/packs/web-api-ts"
+        paths = [
+            f"{root}/{layer}/.github/workflows/{name}"
+            for layer in ("managed", "starter")
+            for name in ("pack-acceptance.yml", "dev-preview.yml", "other.yaml")
+        ]
+        other = [
+            f"{root}/examples/.github/workflows/demo.yml",
+            f"{root}/starter/.github/workflows/demo.yml.bak",
+            "tests/fixtures/demo/.github/workflows/ci.yml",
+        ]
+        self.assertEqual(xt.audit_signals(Path("."), paths + other)["ci"], sorted(paths))
+        for path in paths:
+            with self.subTest(path=path):
+                self.assertEqual(xt._path_groups(path), [2, 8])
+        self.assertEqual([xt._path_groups(path) for path in other], [[], [], [4]])
+
     def test_audit_signals_include_templates_and_astro(self):
         ci = [".github/rulesets/main.json", "framework/templates/ci.yml"]
         sig = xt.audit_signals(Path("."), [*ci, "src/index.astro", "other/ci.yml", "framework/templates/ci.yml.bak"])
