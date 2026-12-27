@@ -320,11 +320,13 @@ def transcript_items(
 
 
 def task_index(base: Path) -> dict[str, TaskInfo]:
-    """Task → (PLAN, đã `[x]`, tầng khai). Cùng thứ tự với `xt_cost_ingest.plan_index`: PLAN của vòng rồi `PLAN-*.md`."""
+    """Ưu tiên như xt_cost_ingest, sau đó tra PLAN lưu trữ riêng cho báo cáo lịch sử."""
     state = xt.read_state(base) or {}
     first = [base / state["plan"]] if isinstance(state.get("plan"), str) and state["plan"] else []
     out: dict[str, TaskInfo] = {}
-    for plan in [*first, *sorted((base / "docs" / "autopilot").glob("PLAN-*.md"))]:
+    current = base / "docs" / "autopilot"
+    archive = base / "docs" / "archive" / "autopilot"
+    for plan in [*first, *sorted(current.glob("PLAN-*.md")), *sorted(archive.glob("PLAN-*.md"))]:
         try:
             parsed = xt.parse_plan(plan)
         except (OSError, ValueError):

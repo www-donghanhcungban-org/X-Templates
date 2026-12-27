@@ -226,6 +226,16 @@ class KpiTest(Base):
         self.rep = self.build()
         self.m = self.idx(self.rep)
 
+    def test_archiving_plan_preserves_cost_index(self) -> None:
+        plans = self.p.base / "docs/autopilot"
+        archive = self.p.base / "docs/archive/autopilot"
+        archive.mkdir(parents=True)
+        before = cb.task_index(self.p.base)
+        (plans / "PLAN-a.md").rename(archive / "PLAN-a.md")
+        (archive / "PLAN-0.md").write_text(PLAN_C, encoding="utf-8")
+        self.assertEqual(cb.task_index(self.p.base), before)
+        self.assertEqual(self.idx(self.build()), self.m)
+
     def test_numerator_and_denominator(self) -> None:
         k = self.m["kpi.usd_per_completed_task"]
         # T-0010: 12 + 5 + 2 (retry + review), T-0011: 3 (huỷ) + 4 (rework), T-0020: 6, T-0021: 2, T-0030: chưa định giá

@@ -6,6 +6,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Báo cáo chi phí tra cả PLAN đã lưu trữ để giữ liên kết với task đã đóng. PLAN hiện hành vẫn được ưu tiên.
+
 - `audit plan` tính cả mã và giao diện Astro, xếp ruleset và mẫu workflow của khung vào nhóm CI và bảo mật.
 
 - `install.py --with-github` và `--plan` bỏ qua `pr-events.yml` (`skipped-steward`) khi dự án đã xoá hoặc tùy biến `pr-steward.yml`. Tệp đã có của dự án được giữ nguyên.
