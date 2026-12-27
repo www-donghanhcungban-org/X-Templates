@@ -8,6 +8,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 - `audit plan` tính cả mã và giao diện Astro, xếp ruleset và mẫu workflow của khung vào nhóm CI và bảo mật.
 
+- `install.py --with-github` và `--plan` bỏ qua `pr-events.yml` (`skipped-steward`) khi dự án đã xoá hoặc tùy biến `pr-steward.yml`. Tệp đã có của dự án được giữ nguyên.
+
 - PR Steward xét lại khi trạng thái PR, review, check ngoài hoặc commit status đổi (ADR-0202). Dự án dùng Steward cập nhật cả `pr-events.yml` và `pr-steward.yml` trong `.github/workflows/`.
 
 ## [3.52.0] - 2026-12-27
