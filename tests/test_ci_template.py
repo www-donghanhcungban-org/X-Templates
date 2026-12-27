@@ -15,6 +15,7 @@ import textwrap
 import unittest
 from pathlib import Path
 from typing import Dict
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -253,7 +254,12 @@ class CiTemplateTest(unittest.TestCase):
         body = self.jobs["coverage"]
         self.assertEqual(job_key(body, "timeout-minutes"), "40")
         self.assertGreater(int(job_key(body, "timeout-minutes")), int(job_key(self.jobs["gate"], "timeout-minutes")))
-        self.assertGreater(40 * 60, xt._record_timeout() or 0)  # trần job > trần một lệnh sàn (XT_RECORD_TIMEOUT)
+        # AUD-HAR-928: so với mặc định của khung, kể cả khi người chạy tăng trần cho Gate dài.
+        with patch.dict(os.environ):
+            os.environ.pop("XT_RECORD_TIMEOUT", None)
+            timeout = xt._record_timeout()
+        assert timeout is not None
+        self.assertGreater(int(job_key(body, "timeout-minutes")) * 60, timeout)
         self.assertLess(body.index("id: plan"), body.index(SETUP))
         self.assertIn("- if: steps.plan.outputs.run == 'true'\n        name: setup", body)
         self.assertIn("(đỏ → bước đỏ)\n        if: steps.plan.outputs.run == 'true'\n", body)
