@@ -71,6 +71,24 @@ class FindWorkflowTest(unittest.TestCase):
         (row,) = data["results"]
         self.assertEqual((row["name"], row["matched"]), ("trang", ["web"]))
 
+    def test_guide_respects_explicit_accents_in_each_occurrence(self) -> None:
+        self.write("guides.md", GUIDES.replace("tải chậm", "bí mật"))
+        for query in ("bảo quản đồ ăn khi bị mất điện", "bị mat", "bi mất", unicodedata.normalize("NFD", "bị mất")):
+            with self.subTest(query=query):
+                self.assertEqual(self.cli("--guide", query)[0], 1)
+        for query in ("bi mat", "bí mat", "bị mất bí mật", "BÍ MẬT bị mất", unicodedata.normalize("NFD", "bí mật")):
+            with self.subTest(query=query):
+                code, output, error = self.cli("--guide", "--json", query)
+                self.assertEqual((code, error), (0, ""))
+                self.assertEqual(json.loads(output)["results"][0]["matched"], ["bí mật"])
+
+    def test_guide_keeps_equivalent_tone_placements(self) -> None:
+        self.write("guides.md", GUIDES.replace("tải chậm", "lộ khóa"))
+        for query in ("lộ khóa", "lộ khoá", "lo khoa", unicodedata.normalize("NFD", "lộ khoá")):
+            with self.subTest(query=query):
+                self.assertEqual(self.cli("--guide", query)[0], 0)
+        self.assertEqual(self.cli("--guide", "lộ khoả")[0], 1)
+
     def test_attach_by_category_with_skill_override_and_fail_on_missing(self) -> None:
         self.write("guides.md", GUIDES)
         flags = ("--guide",)
@@ -199,6 +217,23 @@ class FindWorkflowTest(unittest.TestCase):
                 code, output, error = self.find("frontend")
                 self.assertEqual((code, output), (2, ""))
                 self.assertIn(expected, error)
+
+    def test_each_table_requires_its_own_data(self) -> None:
+        empty = f"{HEADER}\n{DIVIDER}\n"
+        table = empty + ROWS["product.md"] + "\n"
+        for source, line in (
+            (empty + "\n" + table, 1),
+            (empty + table, 1),
+            (table + "\n" + empty + "\n" + table, 5),
+            (table + "\n" + empty, 5),
+        ):
+            with self.subTest(source=source):
+                self.write("product.md", source)
+                code, output, error = self.find("--json", "frontend")
+                self.assertEqual((code, output), (2, ""))
+                self.assertIn(f"product.md:{line}: bảng chưa có dữ liệu", error)
+        self.write("guides.md", GUIDES + "\n" + "\n".join(GUIDES.splitlines()[:2]))
+        self.assertIn("guides.md:6: bảng chưa có dữ liệu", self.cli("--guide", "web")[2])
 
     def test_multiple_tables_and_literal_text(self) -> None:
         row = ROWS["delivery.md"].replace("Biên bản", "echo $(pwd)")

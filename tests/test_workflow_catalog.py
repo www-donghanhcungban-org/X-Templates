@@ -177,9 +177,9 @@ class WorkflowCatalogTest(unittest.TestCase):
             ("Sau khi deploy thì API chậm gấp ba", "devops"),
         ):
             with self.subTest(query=query):
-                self.assertEqual(xf._match_guides(routes, xf._workflow_words(query))[0].name, expected)
+                self.assertEqual(xf._match_guides(routes, tuple(xf.words(query)))[0].name, expected)
         for query in ("hai lần đi học", "tính tiền đi chợ", "hai đơn xin nghỉ"):
-            self.assertFalse(xf._match_guides(routes, xf._workflow_words(query)))
+            self.assertFalse(xf._match_guides(routes, tuple(xf.words(query))))
 
     def test_guide_routes_and_evidence(self) -> None:
         routes = xf._guides(FW)
@@ -200,9 +200,9 @@ class WorkflowCatalogTest(unittest.TestCase):
         self.assertEqual(used, guides)
         for query, expected in SCENARIOS.items():
             with self.subTest(query=query):
-                self.assertEqual(xf._match_guides(routes, xf._workflow_words(query))[0].name, expected)
-        for query in ("giúp mình với", "vườn dưa", "websockets", "cách xếp vali"):
-            self.assertFalse(xf._match_guides(routes, xf._workflow_words(query)))
+                self.assertEqual(xf._match_guides(routes, tuple(xf.words(query)))[0].name, expected)
+        for query in ("giúp mình với", "vườn dưa", "websockets", "cách xếp vali", "bảo quản đồ ăn khi bị mất điện"):
+            self.assertFalse(xf._match_guides(routes, tuple(xf.words(query))))
 
     def test_coverage_and_skill_targets(self) -> None:
         groups = {name: f"{i:02}" for i, names in enumerate(CATEGORIES, 1) for name in names.split()}
