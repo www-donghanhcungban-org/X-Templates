@@ -2178,3 +2178,10 @@
 - Chọn: 3.52.0 thêm leftovers và cleanup-merged
 - Lý do (tiêu chí chất lượng cuối): Có thêm lệnh CLI và khả năng quét đầu phiên, tương thích ngược. G7 đạt ở 1700e1f1, cần ký lại đúng ứng viên.
 - Đường lùi: Giữ 3.51.0 nếu cổng không đạt, sau phát hành dùng bản sửa mới
+
+### D-1000 · 2026-12-26T23:13:21+00:00 · Bổ sung sự kiện GitHub cho Steward mà không trao quyền merge cho workflow chạy theo PR?
+
+- Phương án: (1) Workflow chỉ phát tín hiệu, Steward dùng workflow_run và kiểm lại GitHub · (2) Cho Steward nhận trực tiếp cả review từ nhánh PR
+- Chọn: Workflow chỉ phát tín hiệu, Steward dùng workflow_run và kiểm lại GitHub
+- Lý do (tiêu chí chất lượng cuối): Tách quyền ghi khỏi PR, giữ kiểm head và lịch bù. Chấp nhận thêm một job không checkout.
+- Đường lùi: Hoàn nguyên workflow tín hiệu và mục workflow_run tương ứng

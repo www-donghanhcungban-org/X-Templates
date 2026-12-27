@@ -563,6 +563,10 @@ class InstallTest(unittest.TestCase):
         )
         # ADR-0027: PR đủ tiêu chuẩn tự vào nhánh chính khi không còn phiên agent
         self.assertTrue((self.target / ".github" / "workflows" / "pr-steward.yml").exists())
+        self.assertEqual(
+            (self.target / ".github/workflows/pr-events.yml").read_bytes(),
+            (install.SRC / ".github/workflows/pr-events.yml").read_bytes(),
+        )
         # CI song song + `quality` tổng hợp và quét bí mật là mẫu không phụ thuộc stack (bản cho dự án đích)
         for wf in ("ci.yml", "secret-scan.yml", "pr-title.yml"):
             self.assertEqual(
@@ -1000,6 +1004,7 @@ def make_fake_src(base: Path, ruleset: str | None = None) -> Path:
         (src / ".github" / "workflows").mkdir(parents=True, exist_ok=True)
         (src / ".github" / "workflows" / "merge-gate.yml").write_text("name: merge-gate\n", encoding="utf-8")
         (src / ".github" / "workflows" / "pr-steward.yml").write_text("name: pr-steward\n", encoding="utf-8")
+        (src / ".github" / "workflows" / "pr-events.yml").write_text("name: pr-events\n", encoding="utf-8")
     return src
 
 
