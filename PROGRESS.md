@@ -11,7 +11,7 @@
 
 ## Tiếp theo
 1. Task mở và hạn: [OPEN-TASKS](docs/autopilot/OPEN-TASKS.md). Gần nhất: T-5270, T-5776 (2027-01-10), T-3709 (01-20).
-2. **Nợ audit theo hạn** (nguồn đúng: cột hạn ở `docs/ops/AUDIT-STATUS.md`, không chép ID ra đây): 9 hàng 🟢 hạn 2026-12-31 (HAR-771…928), rồi nhóm hạn 2027-01-21 cùng đợt xét lại guard và sandbox (D-331, D-332).
+2. **Nợ audit theo hạn** còn 8 hàng 🟢 hạn 2026-12-31, rồi nhóm hạn 2027-01-21 cùng đợt xét lại guard và sandbox (D-331, D-332). Xem cột hạn ở [sổ audit](docs/ops/AUDIT-STATUS.md).
 3. Nhánh chỉ còn trên GitHub, chưa merge: `feat/guard-merge-cross-repo`, `fix/guard-350-links`, `fix/guard-350-orange` (D-967); xem nội dung rồi mới quyết. Danh sách đủ: `xt.py leftovers`.
 4. Hoãn có chủ ý (D-859, D-860): `tests.test_hook_failure_modes` chạy trước `tests.test_hooks` trong một tiến trình thì 5 ca `PreBashGuardTest` đỏ (có từ trước, nghi do nạp `guard` trước khi đặt `XT_GUARD_POLICY`); self-test cách ly XT-H-165, LOOP-HARNESS-031, AUD-SEC-1026. CE-07 đóng (D-889).
 5. **Chờ người**: T-5275, T-5286, T-5760, T-5218, T-4007, T-5875, `XT_STEWARD_TOKEN`, Dependabot security updates (RUNBOOK-PR-STEWARD §1), dhcb#1599. T-5904 chờ số D7/D30 ([thử nghiệm](docs/ops/PROCESS-TRIAL.md)).
