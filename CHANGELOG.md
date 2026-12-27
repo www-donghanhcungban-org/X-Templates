@@ -6,6 +6,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Tài liệu `contrast` nêu cách xử lý cặp không đọc được màu. Kiểm tự động các cờ của `contrast` và `vendor-check` trong README và mục Kiểm tương ứng.
+
 - Guard chặn ghi bằng chứng khi cùng lệnh dựng `commondir`, giảm quét lặp cho mẫu tra tệp chỉ đọc và kiểm liên kết từ thư mục tạm về đúng checkout.
 
 - `find --guide` phân biệt “bị mất” với “bí mật” khi truy vấn có dấu. Bộ đọc danh mục báo đúng dòng nếu một trong nhiều bảng thiếu dữ liệu.
