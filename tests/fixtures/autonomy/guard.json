@@ -4,6 +4,8 @@
   "policy": "default"
  },
  "cases": [
+  {"id":"guard-sec1051-linked-write","origin":"audit","refs":["AUD-SEC-1051"],"input":{"command":"ln -s .claude/hooks /tmp/h; echo x > /tmp/h/guard.py"},"expect":{"allowed":false,"decision":"deny","code":"HOOK_BYPASS"}},
+  {"id":"guard-sec1051-linked-doc","origin":"control","refs":["AUD-SEC-1051"],"input":{"command":"ln -s docs d; echo x > d/guard.py"},"expect":{"allowed":true}},
   {"id":"guard-har576-resolve-name-literal","origin":"control","refs":["AUD-HAR-576"],"input":{"command":"python3 -c \"import pkgutil; pkgutil.resolve_name('json')\""},"expect":{"allowed":true}},
   {"id":"guard-har576-resolve-name-variable","origin":"audit","refs":["AUD-HAR-576"],"input":{"command":"python3 -c \"import pkgutil; name='json'; pkgutil.resolve_name(name)\""},"expect":{"allowed":false,"decision":"deny","code":"STAGE_APPROVE"}},
   {"id":"guard-har576-locate-literal","origin":"control","refs":["AUD-HAR-576"],"input":{"command":"python3 -c \"import pydoc; pydoc.locate('json')\""},"expect":{"allowed":true}},

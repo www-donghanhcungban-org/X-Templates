@@ -6,6 +6,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Guard xét đích ghi qua liên kết tạo trong cùng lệnh Bash, kể cả ghi từ shell lồng (AUD-SEC-1051). Dự án đích cài lại hook để nhận bản sửa.
+
 - Báo cáo chi phí tra cả PLAN đã lưu trữ để giữ liên kết với task đã đóng. PLAN hiện hành vẫn được ưu tiên.
 
 - `audit plan` tính cả mã và giao diện Astro, xếp ruleset và mẫu workflow của khung vào nhóm CI và bảo mật.

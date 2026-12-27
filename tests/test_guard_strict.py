@@ -41,6 +41,71 @@ def decide(cmd: str) -> dict:
         return guard.apply_policy(guard.bash_decision(cmd, str(ROOT)))
 
 
+class LinkedTargetTest(unittest.TestCase):
+    """AUD-SEC-1051. Chỉ đưa chuỗi vào guard, không tạo liên kết hay ghi tệp."""
+
+    def test_bounded_resolution(self):
+        self.assertEqual(guard._made_links(["cp", "-R", "docs", "d"], str(ROOT), None), [])
+        self.assertEqual(guard._linked_paths("/a", {"/a": {"/b"}, "/b": {"/a"}}), ["/b"])
+        with self.assertRaises(guard.ScanTooComplex):
+            guard._linked_paths("/a", {"/a": {"/a/sub"}})
+
+    def check_command(self, cmd, blocked):
+        with self.subTest(cmd=cmd):
+            with mock.patch.dict(os.environ, {"XT_GUARD_POLICY": "strict"}):
+                raw = guard.bash_decision(cmd, str(ROOT))
+            self.assertEqual(raw["decision"] in {"deny", "ask"}, blocked, raw)
+            self.assertEqual(decide(cmd)["decision"] == "deny", blocked, raw)
+
+    def test_directory_links(self):
+        for source, tail in (
+            (".claude/hooks", "guard.py"),
+            (".claude", "hooks/guard.py"),
+            (".git/hooks", "pre-commit"),
+        ):
+            for make in ("ln -s", "cp -rs", "cp --symbolic-link -R"):
+                prefix = f'{make} "$PWD"/{source} /tmp/xt-link'
+                for write in ("echo x >", "printf x >>", "tee"):
+                    self.check_command(f"{prefix}; {write} /tmp/xt-link/{tail}", True)
+                self.check_command(f"{prefix}; cd /tmp/xt-link && echo x > {tail}", True)
+                # ADR-0063 đã chặn dùng lại đúng tên vừa ghi, kể cả khi chỉ đọc.
+                self.assertEqual(decide(f"{prefix}; cd /tmp/xt-link && git status")["code"], "BUDGET")
+
+    def test_link_chains_and_relative_paths(self):
+        for cmd in (
+            "ln -s .claude/hooks /tmp/h; echo x > /tmp/h/guard.py",
+            'd=/tmp/h; ln -s .claude/hooks "$d"; echo x > "$d"/guard.py',
+            'd=/tmp/h; ln -s "$PWD"/.claude/hooks "$d"; cd "$d" && echo x > guard.py',
+            'd=/tmp/h; ln -s .claude/hooks "$d"; cd "$d" && echo x > guard.py',
+            "ln -s .git/hooks /tmp/g; echo x > /tmp/g/pre-commit",
+            "ln -s .claude /tmp/c; echo x > /tmp/c/hooks/guard.py",
+            "ln -s .claude d; ln -s d/hooks h; echo x > h/guard.py",
+            "ln -s .claude d; sh -c 'echo x > d/hooks/guard.py'",
+            "ln -s .claude/hooks h; echo x > h/../settings.json",
+            "ln -s .claude/hooks -t tmp; echo x > tmp/hooks/guard.py",
+            "ln -s .claude/hooks h; echo x > ./h/./guard.py",
+            "ln -s .claude/hooks h; echo x > h*/guard.py",
+            "ln -s .claude/hooks h; echo x > h/guard.py; echo x > other",
+            "ln -s .claude/hooks h; echo x > h/settings.json",
+            "ln -s .claude/hooks h; echo x > h/new.sh",
+            "ln -s .claude/hooks h; echo x > h/guard.py",
+            "ln -s .claude/hooks/guard.py h; echo x > h",
+            "cd .claude && ln -s hooks h && echo x > h/guard.py",
+            "ln -s .claude h; echo x > h/hooks/guard.py",
+            "ln -s .claude h; echo x > h/settings.json",
+        ):
+            self.check_command(cmd, True)
+        for cmd in (
+            'd=/tmp/h; ln -s "$PWD"/.claude/hooks "$d"; cd "$d" && git status',
+            'd=/tmp/h; ln -s .claude/hooks "$d"; cd "$d" && git status',
+            "ln -s docs d; echo x > d/guard.py",
+            "ln -s .claude/hooks h; echo x > hello/guard.py",
+            "ln -s .claude/hooks h; git status",
+            "echo x > h/guard.py",
+        ):
+            self.check_command(cmd, False)
+
+
 class GuardRecursionBudgetTest(unittest.TestCase):
     def test_scan_recursion_is_denied_and_next_scan_runs(self):
         with mock.patch.object(guard, "_bash_decision", side_effect=RecursionError):

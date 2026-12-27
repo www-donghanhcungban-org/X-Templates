@@ -2192,3 +2192,10 @@
 - Chọn: Sửa phân nhóm và nâng cấp trước, đo từng thay đổi rồi mới tinh giản
 - Lý do (tiêu chí chất lượng cuối): Hai lượt CI có hơn 90% thời gian job ở test, nhưng chưa đủ dữ liệu để cắt kiểm tra. Gán chi phí mới đạt 39,8%.
 - Đường lùi: Hoàn nguyên từng PR, giữ bộ đo và ngưỡng gốc
+
+### D-1002 · 2026-12-27T06:38:03+00:00 · Duyệt PLAN-harden-branches-2026-12-27
+
+- Phương án: (1) Đối chiếu theo nội dung, sửa riêng đích ghi qua liên kết với đối chứng chỉ đọc · (2) Gộp nguyên các nhánh cũ
+- Chọn: Đối chiếu theo nội dung, sửa riêng đích ghi qua liên kết với đối chứng chỉ đọc
+- Lý do (tiêu chí chất lượng cuối): D-967 ghi nhận chặn oan và bỏ lọt. ADR-0194 đã tắt PowerShell. PR #1513 đã mang mã Steward. Giữ chính sách merge hiện hành và lịch sử.
+- Đường lùi: Đảo PR sửa, dùng các SHA gốc trong bảng đối chiếu để xét lại
