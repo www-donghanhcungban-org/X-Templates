@@ -540,6 +540,42 @@ class InstallTest(unittest.TestCase):
         line = err.getvalue().split("required check chưa có job:")[1].split("\n")[0]
         self.assertEqual(line.split("—")[0].strip(), "merge-gate, dep-audit")  # khung giả: workflow không có job
 
+    def test_events_require_managed_steward(self):
+        receiver = ".github/workflows/pr-steward.yml"
+        sender = ".github/workflows/pr-events.yml"
+        for mode in ("custom", "deleted", "original"):
+            with self.subTest(mode=mode):
+                target = self.target / mode
+                target.mkdir(parents=True)
+                install.install_github(target)
+                (target / sender).unlink()
+                hashes = install.load_manifest(target)
+                del hashes[sender]
+                old = b"name: old\n"
+                hashes[receiver] = install.sha256(old)
+                install.write_manifests(target, hashes, install.load_rules(target))
+                steward = target / receiver
+                if mode == "deleted":
+                    steward.unlink()
+                else:
+                    steward.write_bytes(old if mode == "original" else b"name: custom\n")
+                plan = install.plan_files(target, False, True, True)
+                action = next(row["action"] for row in plan if row["path"] == sender)
+                install.install_github(target)
+                self.assertEqual((target / sender).exists(), mode == "original")
+                self.assertEqual(action, "copied" if mode == "original" else "skipped-steward")
+                self.assertEqual(sender in install.load_manifest(target), mode == "original")
+                if mode == "custom":
+                    self.assertEqual(steward.read_bytes(), b"name: custom\n")
+                    install.install_github(target)
+                    self.assertFalse((target / sender).exists())
+                    (target / sender).write_bytes(b"name: own\n")
+                    install.install_github(target)
+                    self.assertEqual((target / sender).read_bytes(), b"name: own\n")
+                    self.assertFalse((target / (sender + ".xtemplates-new")).exists())
+                if mode == "deleted":
+                    self.assertFalse(steward.exists())
+
     def test_with_github_copies_guardrails_without_overwrite(self):
         self.assertEqual(self.run_install(), 0)
         self.assertFalse((self.target / ".github").exists())

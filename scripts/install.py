@@ -2884,6 +2884,22 @@ def github_deleted(target: Path, gh: str, manifest: dict[str, str]) -> bool:
     return gh in manifest and not os.path.lexists(target / gh)
 
 
+def github_skip(target: Path, gh: str, manifest: dict[str, str]) -> str | None:
+    """Không cấp thêm bộ phát khi bộ nhận của khung không được cài cùng."""
+    if github_deleted(target, gh, manifest):
+        return "kept-deleted"
+    if gh == ".github/workflows/pr-events.yml":
+        receiver = ".github/workflows/pr-steward.yml"
+        if github_deleted(target, receiver, manifest):
+            return "skipped-steward"
+        action, _ = classify_copy(
+            SRC / GITHUB_FILES[receiver], target / receiver, installed_hash=manifest.get(receiver)
+        )
+        if action not in ("copied", "updated", "kept"):
+            return "skipped-steward"
+    return None
+
+
 def install_github(target: Path) -> None:
     """Bước 3b (--with-github): ruleset mẫu + PR template + Dependabot + workflow CI/quét bí mật/`pr-steward` + stub
     `merge-gate` tạm (D-122) (copy-if-absent; file chưa sửa so với lần cài trước thì cập nhật tại chỗ), ghi hash vào
@@ -2891,9 +2907,14 @@ def install_github(target: Path) -> None:
     manifest = load_manifest(target)
     stats: Counter[str] = Counter()
     for gh, src in GITHUB_FILES.items():
-        if github_deleted(target, gh, manifest):
-            stats["kept-deleted"] += 1
-            log(f"  {gh}: kept-deleted — dự án đã xoá nên không chép lại; muốn có lại thì khôi phục từ lịch sử git")
+        if skip := github_skip(target, gh, manifest):
+            stats[skip] += 1
+            reason = (
+                "dự án đã xoá nên không chép lại; muốn có lại thì khôi phục từ lịch sử git"
+                if skip == "kept-deleted"
+                else "kiểm tra pr-steward.yml và ghép thủ công nếu cần nhận pr-events"
+            )
+            log(f"  {gh}: {skip} — {reason}")
             continue
         tf = github_template(src)
         dst, data = target / gh, source_bytes(SRC / src, tf)
@@ -3216,7 +3237,8 @@ def plan_files(
     target: Path, force_harness: bool, no_harness: bool, with_github: bool, preset: str | None = None
 ) -> list[dict[str, Any]]:
     """Hành động dự kiến cho từng file harness/gốc/GitHub: copied | kept | updated | kept-own | updated-new |
-    skipped-symlink | kept-deleted (tệp `.github/` dự án đã xoá). Cùng hash như cài thật: manifest, file gốc chưa có hash thì suy từ mẫu cũ (`infer_root_hashes`)."""
+    skipped-symlink | kept-deleted (tệp `.github/` dự án đã xoá) | skipped-steward (thiếu bộ nhận của khung).
+    Cùng hash như cài thật: manifest, file gốc chưa có hash thì suy từ mẫu cũ (`infer_root_hashes`)."""
     replacement = legacy_manifest_replacement(target)
     installed = load_manifest(target) if replacement is None else parse_manifest(replacement[0])
     hashes = {**infer_root_hashes(target), **installed}  # manifest thắng hash suy
@@ -3230,8 +3252,8 @@ def plan_files(
     if with_github:
         jobs += [(SRC / gsrc, gh, False, github_template(gsrc), None) for gh, gsrc in GITHUB_FILES.items()]
     return [
-        {"path": job[1], "action": "kept-deleted"}
-        if job[1] in GITHUB_FILES and github_deleted(target, job[1], hashes)
+        {"path": job[1], "action": skip}
+        if job[1] in GITHUB_FILES and (skip := github_skip(target, job[1], hashes))
         else plan_entry(target, job, hashes.get(job[1]))
         for job in jobs
     ]
