@@ -1502,12 +1502,18 @@ def _guides(framework: Path) -> dict[str, Guide]:
     return routes
 
 
+@functools.lru_cache(maxsize=64)
+def _guide_cues(raw: str) -> dict[tuple[str, ...], str]:
+    """Chỉ giữ dấu hiệu từ danh mục, không giữ truy vấn. Đổi nội dung thì dùng khóa mới."""
+    return {_workflow_words(cue): cue.strip() for cue in raw.split(",")}
+
+
 def _guide_score(guide: Guide, phrase: str) -> tuple[int, Guide]:
     # So cả cụm có biên từ. Một dấu hiệu lặp nhiều lần vẫn chỉ tính một lần.
     name = " ".join(_workflow_words(guide.name))
     if phrase.strip() in (name, "kho " + name):
         return 10_000, dataclasses.replace(guide, matched=(guide.name,))
-    cues = {_workflow_words(cue): cue.strip() for cue in guide.cues.split(",")}
+    cues = _guide_cues(guide.cues)
     hits = {cue: label for cue, label in cues.items() if f" {' '.join(cue)} " in phrase}
     return sum(map(len, hits)), dataclasses.replace(guide, matched=tuple(hits.values()))
 
