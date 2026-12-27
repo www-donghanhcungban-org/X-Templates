@@ -6,6 +6,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- `find --guide` phân biệt “bị mất” với “bí mật” khi truy vấn có dấu. Bộ đọc danh mục báo đúng dòng nếu một trong nhiều bảng thiếu dữ liệu.
+
 - `find --guide` nhận thêm cách mô tả trừ tiền lặp, đơn trùng, lỗi điện thoại, đổi nhà cung cấp AI và truy vấn sai nguồn. Khi tra nhiều lần trong một tiến trình, dùng lại dấu hiệu đã chuẩn hóa của danh mục.
 
 - Báo cáo chi phí tách USD gán được cho task, USD chưa gán và số khoản thiếu giá sau khi loại trùng. Không công bố tổng khi thiếu nguồn đối chiếu.
