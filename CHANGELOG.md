@@ -6,6 +6,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Báo cáo chi phí tra cả PLAN đã lưu trữ để giữ liên kết với task đã đóng. PLAN hiện hành vẫn được ưu tiên.
+
 - PR Steward xét lại khi trạng thái PR, review, check ngoài hoặc commit status đổi (ADR-0202). Dự án dùng Steward cập nhật cả `pr-events.yml` và `pr-steward.yml` trong `.github/workflows/`.
 
 ## [3.52.0] - 2026-12-27
