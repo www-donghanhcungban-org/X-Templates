@@ -836,6 +836,21 @@ class HardenWorkTest(StateCase):
 
 
 class NextStepCliTest(StateCase):
+    def test_missing_severity_in_review_debt_requests_audit(self) -> None:
+        self.write_state_done()
+        (self.base / "S.md").write_text(
+            "## Phát hiện\n\n| ID | Trạng thái | Tóm tắt | Ghi chú |\n|---|---|---|---|\n"
+            "| AUD-SEC-001 | mở | x | nợ-review: #5 |\n",
+            encoding="utf-8",
+        )
+        rc, out, err = run_main(
+            "loop", "next-step", "--status", "S.md", "--objective", HARDEN, "--json", "--prs", "-", stdin="[]"
+        )
+        self.assertEqual(rc, 0, err)
+        step = json.loads(out)
+        self.assertEqual(step["action"], "audit")
+        self.assertIn("AUD-SEC-001: mức `` phải là 🔴/🟠/🟢", step["inputs"]["audit"]["errors"])
+
     def test_cli_text_json_and_bad_prs(self) -> None:
         xt.write_state(self.st(), self.base)
         rc, out, _ = run_main("loop", "next-step")
