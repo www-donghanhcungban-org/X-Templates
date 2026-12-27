@@ -159,8 +159,18 @@ def load_guard(root: str) -> Optional[types.ModuleType]:
         return None
     m = types.ModuleType("guard")
     m.__file__ = str(p)
+    code = _compiled(p.read_bytes(), str(p), "exec", dont_inherit=True)
+    # Đăng ký trong lúc chạy mã nguồn để guard tự tra theo __name__. Không để lần import
+    # sau nhận nhầm luật của dự án này hoặc mô-đun nạp dở. m mới tạo nên phân biệt được cả None.
+    previous = sys.modules.get("guard", m)
     sys.modules["guard"] = m
-    exec(_compiled(p.read_bytes(), str(p), "exec", dont_inherit=True), m.__dict__)
+    try:
+        exec(code, m.__dict__)
+    finally:
+        if previous is m:
+            sys.modules.pop("guard", None)
+        else:
+            sys.modules["guard"] = previous
     return m
 
 
@@ -391,14 +401,22 @@ def decide(
 ) -> Tuple[bool, str, str]:
     """`_decide` với một hạn giờ `due` chung cho mọi payload: hết giờ là chặn (AUD-SEC-1047). Guard bản cũ không có
     `DEADLINE` thì chỉ xét hạn giữa các payload. `journal`: nhận các quyết định để `write_journal` ghi sau."""
-    if hasattr(guard, "DEADLINE"):
-        guard.DEADLINE.set(due)
+    deadline = getattr(guard, "DEADLINE", None)
+    mark = deadline.set(due) if deadline is not None else None
+    timeout = vars(guard).get("MERGE_CHECK_TIMEOUT", guard)
     try:
         return _decide(guard, cores, due, session, [] if journal is None else journal)
     except BaseException as exc:
         if type(exc).__name__ != "ScanTimeout":  # guard ném khi quá `DEADLINE`, cố ý không là `Exception`
             raise
         return True, "BUDGET", LATE_WHY
+    finally:
+        if deadline is not None:
+            deadline.reset(mark)
+        if timeout is guard:
+            vars(guard).pop("MERGE_CHECK_TIMEOUT", None)
+        else:
+            vars(guard)["MERGE_CHECK_TIMEOUT"] = timeout
 
 
 def decide_all(

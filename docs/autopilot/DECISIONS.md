@@ -2213,3 +2213,10 @@
 - Chọn: Bổ sung 144 việc, 28 hướng dẫn có điều kiện dừng theo nhu cầu và đo truy vấn trên bản cài
 - Lý do (tiêu chí chất lượng cuối): stored tại 6ad0edb có 394 việc và 28 skill. Sổ audit còn lỗi ở công cụ và bằng chứng. Viết lại chỉ dẫn, giữ skill hiện hành, không thêm quyền hay mã ngoài. Đo riêng đúng việc, chọn hướng dẫn và kết quả thực thi.
 - Đường lùi: Đảo thay đổi bảng, cờ guide và điểm gọi. Không có dữ liệu cần di trú.
+
+### D-1005 · 2026-12-27T13:22:45+00:00 · Duyệt PLAN-harden-guard-isolation cho AUD-HAR-926 và lỗi chạy chung test hook?
+
+- Phương án: (1) Dựng gốc kiểm thử độc lập và giới hạn thời gian đăng ký guard của dự án trong lúc nạp mã nguồn · (2) Chỉ chạy ở checkout trong home và mỗi lớp trong một tiến trình
+- Chọn: Dựng gốc kiểm thử độc lập và giới hạn thời gian đăng ký guard của dự án trong lúc nạp mã nguồn
+- Lý do (tiêu chí chất lượng cuối): Trên 29f38148 đã tái hiện 13 ca đỏ ở /tmp và 5 ca đỏ khi chạy chung. Giữ nguyên quyết định của guard, khôi phục đúng mô-đun trước cả khi nạp thất bại và kiểm cả hai thứ tự.
+- Đường lùi: Hoàn nguyên PR riêng, giữ lệnh tái hiện và mở lại AUD-HAR-926.
