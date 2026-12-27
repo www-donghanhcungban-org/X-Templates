@@ -451,7 +451,13 @@ def layer_metrics(out: Out, items: list[Item]) -> None:
 
 def coverage_metrics(out: Out, items: list[Item]) -> None:
     att = [i for i in items if i.why == "task"]
-    a_usd, t_usd = _sum_usd(att)[0], _sum_usd(items)[0]
+    a_usd = _sum_usd(att)[0]
+    t_usd, priced, unpriced = _sum_usd(items)
+    missing = _sum_usd(i for i in items if i.why != "task")[0]
+    # Đếm độc lập hai phía sau khi đã loại trùng cost_id. Không cộng khoản thiếu giá như USD bằng 0.
+    for key, amount in (("assigned", a_usd), ("unassigned", missing), ("total", t_usd)):
+        out.add(f"balance.{key}", amount if priced else None, priced, "USD", total=True, zero=NO_PRICE)
+    out.add("balance.unpriced", unpriced, len(items), "khoản", total=True)
     out.add(
         "coverage.usd_attributed_share",
         _ratio(a_usd, t_usd),
@@ -1190,6 +1196,14 @@ def breakdown_section(idx: dict[str, Doc], dims: Doc) -> list[str]:
                 ("token", ["coverage.tokens_attributed_share"]),
                 ("lần chạy", ["coverage.runs_attributed_share"]),
             ],
+        ),
+        "",
+        "Đối soát sau loại trùng. Tổng USD chỉ gồm các khoản đã có giá.",
+        "",
+        *_table(
+            idx,
+            ("Phạm vi", "Gán task (USD)", "Chưa gán (USD)", "Tổng (USD)", "Khoản thiếu giá"),
+            [("Đã loại trùng", ["balance.assigned", "balance.unassigned", "balance.total", "balance.unpriced"])],
         ),
         "",
         *_table(idx, ("Vai", "USD", "token", "lần chạy", "USD/lần p50", "p90", "token/lần p50", "p90"), roles),

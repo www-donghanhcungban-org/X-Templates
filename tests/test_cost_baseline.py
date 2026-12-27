@@ -278,6 +278,17 @@ class KpiTest(Base):
         self.assertEqual(self.m["unattributed.no_task.usd"]["value"], 5.0)
         self.assertEqual(self.m["reconcile.ledger_vs_transcript_tokens"]["value"], 0.75)  # sổ 6 USD, transcript 8 USD
 
+    def test_balance_after_deduplication(self) -> None:
+        # c1 trùng, c10 có mã ngoài PLAN và có khoản chưa định giá.
+        assigned, missing, total, unpriced = (
+            self.m[f"balance.{key}"]["value"] for key in ("assigned", "unassigned", "total", "unpriced")
+        )
+        self.assertEqual((assigned, missing, total), (35, 29, 64))
+        self.assertEqual(assigned + missing, total)
+        self.assertGreater(unpriced, 0)
+        self.assertIn("Khoản thiếu giá", cb.render(self.rep))
+        self.assertIsNone(self.idx(self.build(tx=False))["balance.total"]["value"])
+
     def test_deep_causes(self) -> None:
         self.assertEqual(self.m["deep.cause.declared.runs"]["value"], 2)
         self.assertEqual(self.m["deep.cause.declared.usd"]["value"], 17.0)

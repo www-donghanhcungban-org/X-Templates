@@ -166,6 +166,21 @@ SCENARIOS = {
 
 
 class WorkflowCatalogTest(unittest.TestCase):
+    def test_symptoms_across_domains(self) -> None:
+        routes = xf._guides(FW)
+        for query, expected in (
+            ("Khách bị trừ tiền hai lần khi mạng chập chờn", "backend"),
+            ("Bấm lưu hai lần sinh hai đơn hàng", "backend"),
+            ("Mo app tren iPhone bi trang man hinh", "mobile"),
+            ("Chatbot bịa câu trả lời khi tra tài liệu công ty", "rag"),
+            ("Đổi nhà cung cấp AI mà vẫn dùng API cũ", "xay-agent"),
+            ("Sau khi deploy thì API chậm gấp ba", "devops"),
+        ):
+            with self.subTest(query=query):
+                self.assertEqual(xf._match_guides(routes, xf._workflow_words(query))[0].name, expected)
+        for query in ("hai lần đi học", "tính tiền đi chợ", "hai đơn xin nghỉ"):
+            self.assertFalse(xf._match_guides(routes, xf._workflow_words(query)))
+
     def test_guide_routes_and_evidence(self) -> None:
         routes = xf._guides(FW)
         guides = set(routes.values())
