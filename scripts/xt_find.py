@@ -1370,6 +1370,19 @@ def _workflow_markdown(lines: Iterable[str]) -> Iterator[str]:
             yield "" if fence else raw
 
 
+def _first_table_row(
+    numbered: Iterator[tuple[int, str]], path: str, number: int, header: tuple[str, ...]
+) -> tuple[int, str]:
+    _, line = next(numbered, (0, ""))
+    divider = _workflow_cells(line)
+    if len(divider) != len(header) or not all(map(WORKFLOW_SEPARATOR.fullmatch, divider)):
+        raise FindError(f"{path}:{number}: thiếu hàng phân cách của bảng quy trình")
+    index, raw = next(numbered, (0, ""))
+    if not raw.lstrip().startswith("|") or _workflow_cells(raw) == header:
+        raise FindError(f"{path}:{number}: bảng chưa có dữ liệu")
+    return index, raw
+
+
 def _table_lines(guide: Path, path: str, header: tuple[str, ...]) -> Iterator[tuple[int, str]]:
     try:
         lines = guide.read_text(encoding="utf-8").splitlines()
@@ -1380,18 +1393,14 @@ def _table_lines(guide: Path, path: str, header: tuple[str, ...]) -> Iterator[tu
     numbered = enumerate(_workflow_markdown(lines), 1)
     for number, raw in numbered:
         if _workflow_cells(raw) == header:
-            _, line = next(numbered, (0, ""))
-            divider = _workflow_cells(line)
-            if len(divider) != len(header) or not all(map(WORKFLOW_SEPARATOR.fullmatch, divider)):
-                raise FindError(f"{path}:{number}: thiếu hàng phân cách của bảng quy trình")
-            table = True
+            yield _first_table_row(numbered, path, number, header)
+            found = table = True
         elif table and raw.lstrip().startswith("|"):
-            found = True
             yield number, raw
         else:
             table = False
     if not found:
-        raise FindError(f"{path}: thiếu bảng quy trình hoặc bảng chưa có dữ liệu")
+        raise FindError(f"{path}: thiếu bảng quy trình")
 
 
 def _workflow_table(guide: Path, path: str) -> list[Workflow]:
@@ -1508,19 +1517,33 @@ def _guide_cues(raw: str) -> dict[tuple[str, ...], str]:
     return {_workflow_words(cue): cue.strip() for cue in raw.split(",")}
 
 
-def _guide_score(guide: Guide, phrase: str) -> tuple[int, Guide]:
+def _compatible_cue(label: str, typed: tuple[str, ...]) -> bool:
+    """Chỉ đối chiếu dấu trong một lần xuất hiện trọn cụm, kể cả khi câu có cụm khác đồng âm."""
+    expected = words(label)
+    return any(
+        all(
+            folded(a) == folded(b) and (a.isascii() or b.isascii() or toned(a) == toned(b))
+            for a, b in zip(typed[start : start + len(expected)], expected)
+        )
+        for start in range(len(typed) - len(expected) + 1)
+    )
+
+
+def _guide_score(guide: Guide, phrase: str, typed: tuple[str, ...]) -> tuple[int, Guide]:
     # So cả cụm có biên từ. Một dấu hiệu lặp nhiều lần vẫn chỉ tính một lần.
     name = " ".join(_workflow_words(guide.name))
     if phrase.strip() in (name, "kho " + name):
         return 10_000, dataclasses.replace(guide, matched=(guide.name,))
     cues = _guide_cues(guide.cues)
-    hits = {cue: label for cue, label in cues.items() if f" {' '.join(cue)} " in phrase}
+    hits = {
+        cue: label for cue, label in cues.items() if f" {' '.join(cue)} " in phrase and _compatible_cue(label, typed)
+    }
     return sum(map(len, hits)), dataclasses.replace(guide, matched=tuple(hits.values()))
 
 
 def _match_guides(routes: dict[str, Guide], query: tuple[str, ...]) -> list[Guide]:
-    phrase = " " + " ".join(query) + " "
-    ranked = [_guide_score(g, phrase) for g in dict.fromkeys(routes.values())]
+    phrase = " " + " ".join(map(folded, query)) + " "
+    ranked = [_guide_score(g, phrase, query) for g in dict.fromkeys(routes.values())]
     ranked.sort(key=lambda item: (-item[0], item[1].line))
     return [g for score, g in ranked if score]
 
@@ -1537,7 +1560,7 @@ def _workflow_results(args: argparse.Namespace, raw: str, query: tuple[str, ...]
         return _search_workflows(args.framework, raw, query)
     routes = _guides(args.framework)
     if not args.workflow:
-        return _match_guides(routes, query)
+        return _match_guides(routes, tuple(words(raw)))
     return [_attach_guide(row, routes) for row in _search_workflows(args.framework, raw, query)]
 
 
