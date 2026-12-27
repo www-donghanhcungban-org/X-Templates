@@ -6,6 +6,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Bài kiểm tắt máy chủ của `web-api-ts` giới hạn từng lần dò TCP và chỉ chấp nhận `ECONNREFUSED` khi xác nhận cổng đã đóng.
+
 - `audit plan` nhận diện workflow GitHub của gói mẫu trong cả `starter` và `managed`. Khi sổ nợ review thiếu cột mức độ, `loop next-step` trả yêu cầu kiểm lại sổ thay vì dừng vì lỗi đọc cột.
 
 - Guard chặn ghi bằng chứng khi cùng lệnh dựng `commondir`, giảm quét lặp cho mẫu tra tệp chỉ đọc và kiểm liên kết từ thư mục tạm về đúng checkout.
