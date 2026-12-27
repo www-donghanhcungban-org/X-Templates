@@ -1,10 +1,12 @@
 ---
 title: Chọn skill chuyên môn theo nhiệm vụ toàn khung
 kind: index
-updated: 2026-12-25
+updated: 2026-12-27
 ---
 
 # Catalog skill toàn khung
+
+Biết việc cần làm nhưng chưa rõ skill thì tra [quy trình theo nhiệm vụ](workflows/README.md) bằng `find --workflow --limit 3 "nhận webhook trùng"`. Chọn hàng có ca biên sát nhất với tình huống, kiểm lại phạm vi skill dưới đây rồi dùng bằng chứng và chỉ số của hàng đó để lập kế hoạch.
 
 Tổng 58 entrypoint, gồm 24 thiết kế/frontend/UX (xem [catalog UI/UX](06-design-ux/skill-catalog.md)), 16 skill nền và 18 chuyên môn bổ sung. Các skill nền giữ nguyên vai trò: /factory, /autopilot, /blueprint, /complete, /research, /adr, /debug, /tdd, /gate, /review, /audit, /upgrade, /migrate-db, /optimize, /incident, /handover.
 

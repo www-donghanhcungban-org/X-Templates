@@ -6,6 +6,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- `find --workflow` tra ngoại tuyến 72 hạng mục và 250 loại việc, kèm skill, bằng chứng, ca biên và chỉ số theo dõi (ADR-0203). Cập nhật hướng dẫn lập kế hoạch, kiểm thử, bàn giao và các skill chuyên môn trên cả hai bộ harness.
+
 - Guard xét đích ghi qua liên kết tạo trong cùng lệnh Bash, kể cả ghi từ shell lồng (AUD-SEC-1051). Dự án đích cài lại hook để nhận bản sửa.
 
 - Báo cáo chi phí tra cả PLAN đã lưu trữ để giữ liên kết với task đã đóng. PLAN hiện hành vẫn được ưu tiên.

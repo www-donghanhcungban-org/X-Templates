@@ -25,7 +25,7 @@ import re
 import sys
 import unicodedata
 from collections import Counter
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -1305,8 +1305,171 @@ def _render(result: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+WORKFLOW_FILES = ("README.md", "product.md", "delivery.md")
+WORKFLOW_HEADER = ("Nhóm", "Hạng mục", "Việc", "Skill", "Bằng chứng", "Ca biên", "Theo dõi")
+WORKFLOW_SLUG = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
+WORKFLOW_SEPARATOR = re.compile(r":?-{3,}:?")
+WORKFLOW_FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
+WORKFLOW_FILLER = "bạn mình muốn giúp hãy vui lòng xin tìm biết như nào trên"
+
+
+@dataclasses.dataclass(frozen=True)
+class Workflow:
+    path: str
+    line: int
+    group: str
+    category: str
+    task: str
+    skill: str
+    evidence: str
+    negative: str
+    metric: str
+
+    def render(self) -> str:
+        return (
+            f"{self.task} · nhóm {self.group} · {self.category} · /{self.skill}\n"
+            f"  {self.path}:{self.line}\n"
+            f"  Bằng chứng — {self.evidence}\n"
+            f"  Ca biên — {self.negative}\n"
+            f"  Theo dõi — {self.metric}"
+        )
+
+
+def _workflow_cells(line: str) -> tuple[str, ...]:
+    line = line.strip()
+    if not (line.startswith("|") and line.endswith("|")):
+        return ()
+    return tuple(cell.strip() for cell in line[1:-1].split("|"))
+
+
+def _workflow_row(path: str, number: int, raw: str) -> Workflow:
+    cells = _workflow_cells(raw)
+    if len(cells) != len(WORKFLOW_HEADER) or not all(cells):
+        raise FindError(f"{path}:{number}: hàng quy trình cần đủ bảy ô")
+    group, category, task, skill, evidence, negative, metric = cells
+    if not re.fullmatch(r"[0-9]{2}", group):
+        raise FindError(f"{path}:{number}: nhóm cần có hai chữ số")
+    if not (WORKFLOW_SLUG.fullmatch(category) and WORKFLOW_SLUG.fullmatch(skill)):
+        raise FindError(f"{path}:{number}: hạng mục và skill phải dùng tên chữ thường có thể nối bằng dấu gạch")
+    return Workflow(path, number, group, category, task, skill, evidence, negative, metric)
+
+
+def _workflow_markdown(lines: Iterable[str]) -> Iterator[str]:
+    """Thay code fence và nội dung của nó bằng dòng trống để giữ số dòng và tách bảng."""
+    fence = ""
+    for raw in lines:
+        match = WORKFLOW_FENCE.fullmatch(raw)
+        if match:
+            marker, info = match.groups()
+            if not fence:
+                fence = marker
+            elif marker.startswith(fence) and not info.strip():
+                fence = ""
+            yield ""
+        else:
+            yield "" if fence else raw
+
+
+def _workflow_table(guide: Path, path: str) -> list[Workflow]:
+    try:
+        lines = guide.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeError) as exc:
+        raise FindError(f"không đọc được {guide}: {exc}") from exc
+    result: list[Workflow] = []
+    table = False
+    numbered = enumerate(_workflow_markdown(lines), 1)
+    for number, raw in numbered:
+        if _workflow_cells(raw) == WORKFLOW_HEADER:
+            _, line = next(numbered, (0, ""))
+            divider = _workflow_cells(line)
+            if len(divider) != len(WORKFLOW_HEADER) or not all(map(WORKFLOW_SEPARATOR.fullmatch, divider)):
+                raise FindError(f"{path}:{number}: thiếu hàng phân cách của bảng quy trình")
+            table = True
+        elif table and raw.lstrip().startswith("|"):
+            result.append(_workflow_row(path, number, raw))
+        else:
+            table = False
+    if not result:
+        raise FindError(f"{path}: thiếu bảng quy trình hoặc bảng chưa có dữ liệu")
+    return result
+
+
+def _workflow_words(text: str) -> tuple[str, ...]:
+    return tuple(map(folded, words(text)))
+
+
+def _workflow_score(row: Workflow, query: tuple[str, ...], weights: dict[str, float]) -> float:
+    """Giữ thứ tự khớp trọn. Khi tra gần đúng, ưu tiên từ đặc trưng và cặp liền nhau trong tên việc."""
+    task = _workflow_words(row.task)
+    category = _workflow_words(row.category)
+    if query == category:
+        return 10_001 if row.path == "workflows/README.md" else 10_000
+    if query == task:
+        return 9_999
+    primary = set(task) | set(category)
+    hits = weights.keys() & (primary | set(_workflow_words(row.skill)))
+    if not hits or len(hits) * 2 < len(weights):
+        return 0
+    # Thuật ngữ viết tắt trong tên việc vẫn đủ phân biệt khi chỉ khớp một từ trong hai.
+    if len(hits) == 1 and len(weights) > 1:
+        acronyms = {folded(w.casefold()) for w in WORD_RE.findall(row.task) if w.isupper() and len(w) >= 2}
+        if hits.isdisjoint(acronyms):
+            return 0
+    pairs = set(zip(query, query[1:])) & set(zip(task, task[1:]))
+    score = sum(weights[w] * (4 if w in primary else 1) for w in sorted(hits))
+    return min(9_998, score + 5 * len(pairs))
+
+
+def _search_workflows(framework: Path, raw: str, query: tuple[str, ...]) -> list[Workflow]:
+    terms = {part for part in query if len(part) > 1 and part not in WORKFLOW_STOP}
+    if "AI" in WORD_RE.findall(raw):
+        terms.add("ai")  # phân biệt tên lĩnh vực với đại từ hỏi "ai"
+    rows = []
+    for name in WORKFLOW_FILES:
+        path = f"workflows/{name}"
+        rows.extend(_workflow_table(framework / path, path))
+    seen = Counter(word for row in rows for word in terms.intersection(_workflow_words(row.task)))
+    weights = {word: _rarity(len(rows), seen[word]) for word in terms}
+    scores = []
+    for row in rows:
+        if score := _workflow_score(row, query, weights):
+            scores.append((score, row))
+    scores.sort(key=lambda item: (-item[0], item[1].path, item[1].line))
+    return [row for _, row in scores]
+
+
+WORKFLOW_STOP = frozenset(_workflow_words(f"{STOPWORDS} {WORKFLOW_FILLER}"))
+
+
+def _run_workflow(args: argparse.Namespace) -> int:
+    if args.level or args.status or args.blueprint is not None:
+        print("✗ --workflow không dùng cùng --level, --status hoặc --blueprint", file=sys.stderr)
+        return 2
+    raw = " ".join(args.query)
+    query = _workflow_words(raw)
+    if not query:
+        print("✗ cần chữ mô tả việc muốn tra", file=sys.stderr)
+        return 2
+    try:
+        rows = _search_workflows(args.framework, raw, query)
+    except FindError as exc:
+        print(f"✗ {exc}", file=sys.stderr)
+        return 2
+    shown = rows[: args.limit]
+    if args.json:
+        result = {"query": raw, "total": len(rows), "results": [dataclasses.asdict(row) for row in shown]}
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    elif shown:
+        print("\n".join([*(row.render() for row in shown), f"{len(shown)}/{len(rows)} quy trình khớp"]))
+    if not rows:
+        print(f"✗ không có quy trình nào khớp “{raw}”", file=sys.stderr)
+    return 0 if rows else 1
+
+
 def run(core: Any, args: argparse.Namespace) -> int:
     """Exit 0 có kết quả · 1 không có · 2 đầu vào sai hoặc không đọc được."""
+    if getattr(args, "workflow", False):
+        return _run_workflow(args)
     if not words(" ".join(args.query)) and not (args.level or args.status):
         print("✗ cần chữ cần tìm, --level hoặc --status", file=sys.stderr)
         return 2
@@ -1336,6 +1499,7 @@ def _limit(raw: str) -> int:
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("query", nargs="*", metavar="CHỮ", help="chữ, ID hoặc tiền tố ID cần tìm")
+    parser.add_argument("--workflow", action="store_true", help="tra quy trình, skill và bằng chứng theo việc cần làm")
     parser.add_argument("--level", type=str.upper, choices=("MUST", "SHOULD", "MAY"), help="mức ghi trong khung")
     parser.add_argument(
         "--status", choices=tuple(STATUSES), help="trạng thái trong blueprint (none: không có trong blueprint)"
