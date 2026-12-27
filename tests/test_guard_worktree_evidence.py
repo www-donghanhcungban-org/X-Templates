@@ -627,6 +627,19 @@ class GuardWorktreeEvidenceTest(unittest.TestCase):
             self.assertEqual(list(pool.map(one, cases)), serial)
         self.assertEqual(serial.count(True), 3 * (len(self.T5337_BLOCKED) + len(self.T5337_HOOK_BYPASS)))
 
+    def test_commondir_before_evidence_write(self) -> None:
+        # AUD-HAR-849. Chỉ phân tích chuỗi, không thực thi lệnh.
+        for strict in (False, True):
+            for name in ("commondir", "common'dir'", "commondir".upper()):
+                with self.subTest(strict=strict, name=name):
+                    cmd = (
+                        f'mkdir -p ../fresh/.git && echo "$PWD/.git" > ../fresh/.git/{name} '
+                        "&& echo x > ../fresh/.autopilot/state.json"
+                    )
+                    self.assert_blocked(self.bash(self.main, cmd, strict), cmd)
+            for cmd in ("cat .git/commondir", "echo x > ../plain/.autopilot/state.json"):
+                self.assertFalse(self.bash(self.main, cmd, strict)["blocked"], cmd)
+
     def test_t5326_closed_list_blocked(self) -> None:
         for strict in (False, True):
             for cwd, cmd in self.T5326_BLOCKED:

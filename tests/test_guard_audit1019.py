@@ -3080,13 +3080,29 @@ class FinderFamilyClosedListTest(unittest.TestCase):
 
     def test_raw_scan_not_quadratic_for_family_words(self) -> None:
         root = str(self.root)
-        for word in ("fd ", "bfs ", "fd -X rm "):
+        for word in ("find ", "fd ", "bfs ", "bfs -name x -o ", "fd -X rm "):
 
             def work(n: int, w: str = word) -> None:
                 guard.find_root_scan(w * n, root, root)
 
             with self.subTest(word=word):
                 cpu_budget.assert_not_quadratic(self, work, 1000)
+
+    def test_raw_scan_read_only_words_skip_suffixes(self) -> None:
+        root = str(self.root)
+        for word in ("find ", "gfind ", "bfs -name x -o ", "fd docs ", "fdfind /tmp/notes.txt "):
+            with self.subTest(word=word), mock.patch.object(guard, "_finder_rest", wraps=guard._finder_rest) as rest:
+                self.assertEqual(guard.find_root_scan(word * 100, root, root), "")
+                self.assertEqual(rest.call_count, 0)
+
+    def test_read_only_words_preserve_decisions(self) -> None:
+        for cmd in ("find .", "gfind docs -name abc", "bfs . -name abc -o -name xyz", "fd docs", "fdfind docs"):
+            with self.subTest(cmd=cmd):
+                actual = self.decide(cmd)
+                with mock.patch.object(guard, "FINDER_READ_WORD_RE") as words:
+                    words.fullmatch.return_value = None
+                    self.assertEqual(actual, self.decide(cmd))
+                self.assertEqual(actual[:2], (False, False))
 
 
 class ArrayIndexBacktickTest(unittest.TestCase):
