@@ -1370,28 +1370,32 @@ def _workflow_markdown(lines: Iterable[str]) -> Iterator[str]:
             yield "" if fence else raw
 
 
-def _workflow_table(guide: Path, path: str) -> list[Workflow]:
+def _table_lines(guide: Path, path: str, header: tuple[str, ...]) -> Iterator[tuple[int, str]]:
     try:
         lines = guide.read_text(encoding="utf-8").splitlines()
     except (OSError, UnicodeError) as exc:
         raise FindError(f"không đọc được {guide}: {exc}") from exc
-    result: list[Workflow] = []
+    found = False
     table = False
     numbered = enumerate(_workflow_markdown(lines), 1)
     for number, raw in numbered:
-        if _workflow_cells(raw) == WORKFLOW_HEADER:
+        if _workflow_cells(raw) == header:
             _, line = next(numbered, (0, ""))
             divider = _workflow_cells(line)
-            if len(divider) != len(WORKFLOW_HEADER) or not all(map(WORKFLOW_SEPARATOR.fullmatch, divider)):
+            if len(divider) != len(header) or not all(map(WORKFLOW_SEPARATOR.fullmatch, divider)):
                 raise FindError(f"{path}:{number}: thiếu hàng phân cách của bảng quy trình")
             table = True
         elif table and raw.lstrip().startswith("|"):
-            result.append(_workflow_row(path, number, raw))
+            found = True
+            yield number, raw
         else:
             table = False
-    if not result:
+    if not found:
         raise FindError(f"{path}: thiếu bảng quy trình hoặc bảng chưa có dữ liệu")
-    return result
+
+
+def _workflow_table(guide: Path, path: str) -> list[Workflow]:
+    return [_workflow_row(path, i, raw) for i, raw in _table_lines(guide, path, WORKFLOW_HEADER)]
 
 
 def _workflow_words(text: str) -> tuple[str, ...]:
@@ -1441,9 +1445,99 @@ def _search_workflows(framework: Path, raw: str, query: tuple[str, ...]) -> list
 WORKFLOW_STOP = frozenset(_workflow_words(f"{STOPWORDS} {WORKFLOW_FILLER}"))
 
 
+GUIDE_PATH = "workflows/guides.md"
+GUIDE_HEADER = ("Mã", "Phạm vi", "Skill", "Dấu hiệu", "Bắt đầu", "Thực hiện", "Kiểm", "Dừng khi", "Bàn giao")
+
+
+@dataclasses.dataclass(frozen=True)
+class Guide:
+    path: str
+    line: int
+    name: str
+    scope: str
+    skill: str
+    cues: str
+    start: str
+    steps: str
+    check: str
+    stop: str
+    handover: str
+    matched: tuple[str, ...] = ()
+
+    def render(self) -> str:
+        reason = f"  Khớp — {', '.join(self.matched)}\n" if self.matched else ""
+        return (
+            f"{self.name} · /{self.skill} (nhóm) · {self.path}:{self.line}\n{reason}"
+            f"  Bắt đầu — {self.start}\n  Thực hiện — {self.steps}\n  Kiểm — {self.check}\n"
+            f"  Dừng khi — {self.stop}\n  Bàn giao — {self.handover}"
+        )
+
+
+@dataclasses.dataclass(frozen=True)
+class GuidedWorkflow(Workflow):
+    guide: Guide
+
+    def render(self) -> str:
+        return f"{super().render()}\n{self.guide.render()}"
+
+
+def _guides(framework: Path) -> dict[str, Guide]:
+    routes: dict[str, Guide] = {}
+    names: set[str] = set()
+    for line, raw in _table_lines(framework / GUIDE_PATH, GUIDE_PATH, GUIDE_HEADER):
+        cells = _workflow_cells(raw)
+        if len(cells) != len(GUIDE_HEADER) or not all(cells):
+            raise FindError(f"{GUIDE_PATH}:{line}: cần đủ chín ô hướng dẫn")
+        name, scope, skill, cues, start, steps, check, stop, handover = cells
+        guide = Guide(GUIDE_PATH, line, name, scope, skill, cues, start, steps, check, stop, handover)
+        if guide.name in names or not all(map(WORKFLOW_SLUG.fullmatch, (guide.name, guide.skill))):
+            raise FindError(f"{GUIDE_PATH}:{line}: mã trùng hoặc tên không hợp lệ")
+        if not all(map(words, guide.cues.split(","))):
+            raise FindError(f"{GUIDE_PATH}:{line}: dấu hiệu trống")
+        names.add(guide.name)
+        for key in guide.scope.split():
+            if key in routes or not WORKFLOW_SLUG.fullmatch(key.removeprefix("/")):
+                raise FindError(f"{GUIDE_PATH}:{line}: phạm vi trùng hoặc không hợp lệ: {key}")
+            routes[key] = guide
+    return routes
+
+
+def _guide_score(guide: Guide, phrase: str) -> tuple[int, Guide]:
+    # So cả cụm có biên từ. Một dấu hiệu lặp nhiều lần vẫn chỉ tính một lần.
+    name = " ".join(_workflow_words(guide.name))
+    if phrase.strip() in (name, "kho " + name):
+        return 10_000, dataclasses.replace(guide, matched=(guide.name,))
+    cues = {_workflow_words(cue): cue.strip() for cue in guide.cues.split(",")}
+    hits = {cue: label for cue, label in cues.items() if f" {' '.join(cue)} " in phrase}
+    return sum(map(len, hits)), dataclasses.replace(guide, matched=tuple(hits.values()))
+
+
+def _match_guides(routes: dict[str, Guide], query: tuple[str, ...]) -> list[Guide]:
+    phrase = " " + " ".join(query) + " "
+    ranked = [_guide_score(g, phrase) for g in dict.fromkeys(routes.values())]
+    ranked.sort(key=lambda item: (-item[0], item[1].line))
+    return [g for score, g in ranked if score]
+
+
+def _attach_guide(row: Workflow, routes: dict[str, Guide]) -> GuidedWorkflow:
+    guide = routes.get("/" + row.skill) or routes.get(row.category)
+    if guide is None:
+        raise FindError(f"{row.path}:{row.line}: thiếu hướng dẫn cho {row.category}")
+    return GuidedWorkflow(**dataclasses.asdict(row), guide=guide)
+
+
+def _workflow_results(args: argparse.Namespace, raw: str, query: tuple[str, ...]) -> Sequence[Guide | Workflow]:
+    if not args.guide:
+        return _search_workflows(args.framework, raw, query)
+    routes = _guides(args.framework)
+    if not args.workflow:
+        return _match_guides(routes, query)
+    return [_attach_guide(row, routes) for row in _search_workflows(args.framework, raw, query)]
+
+
 def _run_workflow(args: argparse.Namespace) -> int:
     if args.level or args.status or args.blueprint is not None:
-        print("✗ --workflow không dùng cùng --level, --status hoặc --blueprint", file=sys.stderr)
+        print("✗ --workflow và --guide không dùng cùng --level, --status hoặc --blueprint", file=sys.stderr)
         return 2
     raw = " ".join(args.query)
     query = _workflow_words(raw)
@@ -1451,7 +1545,7 @@ def _run_workflow(args: argparse.Namespace) -> int:
         print("✗ cần chữ mô tả việc muốn tra", file=sys.stderr)
         return 2
     try:
-        rows = _search_workflows(args.framework, raw, query)
+        rows = _workflow_results(args, raw, query)
     except FindError as exc:
         print(f"✗ {exc}", file=sys.stderr)
         return 2
@@ -1468,7 +1562,7 @@ def _run_workflow(args: argparse.Namespace) -> int:
 
 def run(core: Any, args: argparse.Namespace) -> int:
     """Exit 0 có kết quả · 1 không có · 2 đầu vào sai hoặc không đọc được."""
-    if getattr(args, "workflow", False):
+    if getattr(args, "workflow", False) or getattr(args, "guide", False):
         return _run_workflow(args)
     if not words(" ".join(args.query)) and not (args.level or args.status):
         print("✗ cần chữ cần tìm, --level hoặc --status", file=sys.stderr)
@@ -1500,6 +1594,9 @@ def _limit(raw: str) -> int:
 def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("query", nargs="*", metavar="CHỮ", help="chữ, ID hoặc tiền tố ID cần tìm")
     parser.add_argument("--workflow", action="store_true", help="tra quy trình, skill và bằng chứng theo việc cần làm")
+    parser.add_argument(
+        "--guide", action="store_true", help="tra hướng dẫn theo tình huống hoặc bổ sung cho --workflow"
+    )
     parser.add_argument("--level", type=str.upper, choices=("MUST", "SHOULD", "MAY"), help="mức ghi trong khung")
     parser.add_argument(
         "--status", choices=tuple(STATUSES), help="trạng thái trong blueprint (none: không có trong blueprint)"

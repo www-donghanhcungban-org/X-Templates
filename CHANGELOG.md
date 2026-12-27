@@ -6,9 +6,11 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- `find --guide` nhận mô tả tình huống, trả dấu hiệu khớp, các bước làm, phép kiểm, điều kiện dừng và nội dung bàn giao. Kết hợp `--workflow --guide` để tra theo việc. Thêm 144 việc và cập nhật 14 skill ở cả hai bộ harness (ADR-0204).
+
 - Bổ sung cách gọi theo triệu chứng và đầu ra cho 30 việc trong `find --workflow`, gồm phản hồi khi bấm, trang nhảy bố cục, chạy lại pipeline và quan sát dịch vụ.
 
-- `find --workflow` tra ngoại tuyến 72 hạng mục và 250 loại việc, kèm skill, bằng chứng, ca biên và chỉ số theo dõi (ADR-0203). Cập nhật hướng dẫn lập kế hoạch, kiểm thử, bàn giao và các skill chuyên môn trên cả hai bộ harness.
+- `find --workflow` tra ngoại tuyến 72 hạng mục và 394 loại việc, kèm skill, bằng chứng, ca biên và chỉ số theo dõi (ADR-0203, ADR-0204). Cập nhật hướng dẫn lập kế hoạch, kiểm thử, bàn giao và các skill chuyên môn trên cả hai bộ harness.
 
 - Guard xét đích ghi qua liên kết tạo trong cùng lệnh Bash, kể cả ghi từ shell lồng (AUD-SEC-1051). Dự án đích cài lại hook để nhận bản sửa.
 

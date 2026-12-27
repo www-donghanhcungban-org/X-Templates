@@ -17,6 +17,11 @@ import xt
 
 HEADER = "| Nhóm | Hạng mục | Việc | Skill | Bằng chứng | Ca biên | Theo dõi |"
 DIVIDER = "| --- | --- | --- | --- | --- | --- | --- |"
+GUIDES = """| Mã | Phạm vi | Skill | Dấu hiệu | Bắt đầu | Thực hiện | Kiểm | Dừng khi | Bàn giao |
+|---|---|---|---|---|---|---|---|---|
+| trang | frontend | ui-verify | web, tải chậm | mẫu | đo | kết quả | mất log | ảnh |
+| thu | /ui-design | ui-design | web, bản thử | đoạn đầu | dựng | $(echo) | mất ảnh | mẫu |
+"""
 ROWS = {
     "README.md": "| 01 | frontend | Làm giao diện | ui-design | Mẫu giao diện | Lỗi bàn phím | Tỷ lệ hoàn thành |",
     "product.md": "| 01 | frontend | Tối ưu tốc độ tải web | ui-verify | Đo LCP | Mạng chậm | LCP p75 |",
@@ -38,10 +43,65 @@ class FindWorkflowTest(unittest.TestCase):
         (self.workflows / name).write_text(content, encoding="utf-8")
 
     def find(self, *args: str) -> tuple[int, str, str]:
+        return self.cli("--workflow", *args)
+
+    def cli(self, *args: str) -> tuple[int, str, str]:
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = xt.main(["--framework", str(self.framework), "find", "--workflow", *args])
+            code = xt.main(["--framework", str(self.framework), "find", *args])
         return code, out.getvalue(), err.getvalue()
+
+    def test_guide_without_workflow_files_uses_cues_not_steps(self) -> None:
+        self.write("guides.md", GUIDES)
+        (self.workflows / "delivery.md").unlink()
+        for query in ("ban thu tren web web", "kho-thu", "thu", unicodedata.normalize("NFD", "Bản thử")):
+            with self.subTest(query=query):
+                code, output, err = self.cli("--guide", "--limit", "1", query)
+                self.assertEqual((code, err), (0, ""))
+                self.assertIn("thu · /ui-design", output)
+                self.assertIn("Khớp", output)
+                self.assertIn("$(echo)", output)
+        for query in ("webhook", "mất log", "một bản mới thử", "trangxyz"):
+            self.assertEqual(self.cli("--guide", query)[0], 1)
+        self.assertEqual(self.cli("--guide", "--level", "MUST", "trang")[0], 2)
+        code, output, err = self.cli("--guide", "--json", "--limit", "1", "web web")
+        self.assertEqual((code, err), (0, ""))
+        data = json.loads(output)
+        self.assertEqual(data["total"], 2)
+        (row,) = data["results"]
+        self.assertEqual((row["name"], row["matched"]), ("trang", ["web"]))
+
+    def test_attach_by_category_with_skill_override_and_fail_on_missing(self) -> None:
+        self.write("guides.md", GUIDES)
+        flags = ("--guide",)
+        code, output, err = self.find(*flags, "--json", "frontend")
+        self.assertEqual((code, err), (0, ""))
+        rows = json.loads(output)["results"]
+        self.assertEqual([r["guide"]["name"] for r in rows], ["thu", "trang"])
+        self.assertEqual(rows[0]["guide"]["line"], 4)
+        output = self.find(*flags, "Làm giao diện")[1]
+        self.assertIn("Ca biên", output)
+        self.assertIn("Dừng khi", output)
+        self.assertNotIn("Khớp —", output)
+        self.assertEqual(self.find(*flags, "devops")[0], 2)
+
+    def test_bad_guide_is_an_input_error_even_after_valid_match(self) -> None:
+        self.assertEqual(self.find("--guide", "web")[0], 2)
+        for source in (
+            GUIDES.replace("thu |", "trang |"),
+            GUIDES.replace("ui-design | web", "UI | web"),
+            GUIDES.replace("/ui-design", "frontend"),
+            GUIDES.replace("/ui-design", "//bad"),
+            GUIDES.replace("mất ảnh", ""),
+            GUIDES.replace("bản thử", "..."),
+            GUIDES.replace("bản thử", "abc,"),
+        ):
+            with self.subTest(source=source):
+                self.write("guides.md", source)
+                code, output, err = self.find("--guide", "--json", "web")
+                self.assertEqual((code, output), (2, ""))
+                self.assertIn("guides.md:4", err)
+        self.assertEqual(self.find("frontend")[0], 0)
 
     def test_category_prefers_overview_and_limit_preserves_total(self) -> None:
         code, output, error = self.find("--json", "--limit", "1", "FRONTEND")

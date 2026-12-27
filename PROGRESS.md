@@ -4,7 +4,7 @@
 
 ## Đang làm
 
-- [Tra quy trình ngoại tuyến](framework/workflows/README.md) theo D-1003 và [ADR-0203](docs/adr/0203-workflow-routing.md). [Đối chiếu 58 hồ sơ gần đây](research/2026-12-27-stored-workflows.md). Khi cập nhật danh mục, kiểm cả truy vấn có dấu, không dấu và bản cài bằng `python3 -m unittest tests.test_workflow_catalog tests.test_find_workflow tests.test_skill_routing`.
+- [Tra quy trình ngoại tuyến](framework/workflows/README.md) theo D-1003 và D-1004, [ADR-0204](docs/adr/0204-workflow-guides.md). [Đối chiếu 394 việc và 28 hướng dẫn](research/2026-12-27-stored-guides.md). Kiểm truy vấn, bản cài và đường tra cũ bằng `python3 -m unittest tests.test_find tests.test_workflow_catalog tests.test_find_workflow tests.test_skill_routing`. Cần đo thêm với câu hỏi mới ngoài tập đã chỉnh.
 
 - **Rút gọn** (chủ duyệt 2026-12-26): hook mở phiên (ADR-0201) và tệp này xong; đã tách `autonomy-bench` khỏi `scripts/xt.py` (D-994: `perf trial` phải ở lại); ba sổ lớn từ 2.827 còn khoảng 1.020 KB, phần cũ ở tệp lưu trữ cạnh đó. Không tách `guard.py` (ADR-0189).
 - **G7 cho 3.52.0** (D-999). Đã gỡ cờ chặn T-5913 (#1496), [rà lại các bản sửa](docs/ops/AUDIT-REPORT-2026-12-27-delta.md) và dời mốc đến `138736ff` (#1506). Hồ sơ ký ở #1507. G7 chấp nhận có hạn 1 đỏ và 19 cam. Chưa đo lại tải.

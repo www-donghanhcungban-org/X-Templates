@@ -10,6 +10,8 @@ Dùng cho nhiệm vụ khớp mô tả. Đọc AGENTS.md và yêu cầu blueprin
 
 ## Làm việc
 
+Khi đo skill, chấm riêng việc chọn đúng nhóm, gọi đúng thao tác và đạt trạng thái đích. So cùng đầu vào với bản cũ, giữ cả ca không khớp và nhãn lạ trong mẫu số. Tập đã xem để chỉnh chỉ dùng hồi quy.
+
 Với agent điều khiển giao diện, thử trên hồ sơ trống, cho người lấy lại quyền khi một lệnh đang chờ rồi kiểm ở đích rằng lệnh cũ không có tác dụng. Ghi riêng lượt từ chối đúng, lượt không chạy được và lượt thực sự hoàn tất. Khi so skill, giữ cùng đầu vào, công cụ, quyền và hạn mức.
 
 

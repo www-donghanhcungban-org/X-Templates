@@ -6,6 +6,10 @@ updated: 2026-12-27
 
 # Từ việc cần làm tới bằng chứng
 
+Khi chỉ có mô tả dài, thử `python3 scripts/xt.py find --guide --limit 3 "nhân viên bị thu hồi quyền mà RAG vẫn trích dẫn tài liệu cũ"`. Lệnh tìm các cụm dấu hiệu liền nhau, không phân biệt dấu và hoa thường. Mỗi cụm chỉ tính một lần theo số từ. Nếu điểm bằng nhau thì lấy theo thứ tự trong bảng. Có thể tra thẳng bằng mã nhóm như `rag` hoặc `kho-rag`. Các gợi ý giúp chọn phép thử, chưa xác nhận nguyên nhân. Bỏ thông tin nhạy cảm trước khi nhập câu tra.
+
+Khi đã xác định việc, dùng `python3 scripts/xt.py find --workflow --guide --limit 1 "kiểm quyền cập nhật và xóa tài liệu RAG"`. Chế độ kết hợp xếp theo việc như trước và ghép hướng dẫn theo hạng mục hoặc skill được chỉ rõ. Trong JSON, trường `guide` chứa thông tin nhóm. Ưu tiên skill của việc cụ thể. Ví dụ trên cần kiểm phân quyền bằng hai vai trò với cùng một câu hỏi, thử lại cả sau khi bộ nhớ đệm đã có dữ liệu.
+
 Dùng `python3 scripts/xt.py find --workflow --limit 3 "nhận webhook trùng"`. Trong dự án đã cài, thay đường dẫn bằng `.xtemplates/scripts/xt.py`. Tra bằng tên hạng mục như `backend` để xem tổng quan trước, hoặc mô tả ngắn việc cần làm, có hoặc không dấu. Thêm `--json` để lấy cả vị trí nguồn. Không tìm được thì rút gọn cụm từ hoặc chọn theo [catalog skill](../skill-catalog.md). Tra ID và đối chiếu blueprint bằng `find` thông thường.
 
 1. **Chọn** một hàng khớp đầu ra và nền tảng. Đọc skill chính và kiểm tra công cụ, dữ liệu, quyền thật sự có. Với lĩnh vực chưa có chuyên gia riêng, skill chỉ hỗ trợ bước ghi trong hàng.
@@ -20,10 +24,11 @@ Các hàng là gợi ý, không tự chạy lệnh, cài thêm công cụ, cấp
 | Tệp | Phạm vi | Khi đọc |
 |---|---|---|
 | Trang này | 17 nhóm, 72 hạng mục | Khi cần chọn bước đầu |
-| [Sản phẩm và agent](product.md) | 116 việc nhóm 01–06 | Giao diện, media, agent và đánh giá |
-| [Kỹ thuật và giao hàng](delivery.md) | 134 việc nhóm 08–13 và 16 | Dữ liệu, chất lượng, vận hành và tài liệu |
+| [Sản phẩm và agent](product.md) | 188 việc | Giao diện, media, agent, RAG, thử nghiệm và tiếng Việt |
+| [Kỹ thuật và giao hàng](delivery.md) | 206 việc | Dữ liệu, kiểm soát, vận hành, công nghiệp, tài liệu và tiện ích |
+| [Hướng dẫn](guides.md) | 28 nhóm tình huống | Từ triệu chứng đến bước làm, điều kiện dừng và giao lại |
 
-Các nhóm 07, 14, 15 và 17 có hướng dẫn ngay ở bảng dưới. Nhóm của một hàng là nhóm quy trình, có thể khác thư mục của module kỹ thuật.
+Cả 72 hạng mục đều có việc chi tiết. Nhóm của một hàng theo hạng mục ở bảng dưới nên có thể khác vị trí chuyên đề. Ví dụ cờ tính năng thuộc nhóm 11 và xuất hiện cùng thử nghiệm sản phẩm.
 
 ## Chọn điểm bắt đầu
 
