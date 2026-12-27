@@ -6,6 +6,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Guard chặn ghi bằng chứng khi cùng lệnh dựng `commondir`, giảm quét lặp cho mẫu tra tệp chỉ đọc và kiểm liên kết từ thư mục tạm về đúng checkout.
+
 - `find --guide` nhận thêm cách mô tả trừ tiền lặp, đơn trùng, lỗi điện thoại, đổi nhà cung cấp AI và truy vấn sai nguồn. Khi tra nhiều lần trong một tiến trình, dùng lại dấu hiệu đã chuẩn hóa của danh mục.
 
 - Báo cáo chi phí tách USD gán được cho task, USD chưa gán và số khoản thiếu giá sau khi loại trùng. Không công bố tổng khi thiếu nguồn đối chiếu.

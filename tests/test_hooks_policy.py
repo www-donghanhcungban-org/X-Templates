@@ -1694,6 +1694,21 @@ class GuardTitleRuleTest(unittest.TestCase):
         self.assertEqual(self.decide(f"gh pr create -t '{self.LONG}'", off)[0], "")
         self.assertEqual(self.decide(f"git commit -m '{self.LONG}'", off)[0], "")
 
+    def test_subject_and_title_boundary_100(self):
+        d = self.repo()
+        for size, expected in ((100, ""), (101, "deny")):
+            title = "fix: " + "ế" * (size - 5)
+            checks = {
+                "commit": self.decide(f"git commit -m '{title}'", d),
+                "pr": self.decide(f"gh pr create -t '{title}' -b x", d),
+                "mcp": self.g.mcp_decision("mcp__github__push_files", {"message": title, "branch": "fix/x"}, d),
+            }
+            for entry, (verdict, reason) in checks.items():
+                with self.subTest(size=size, entry=entry):
+                    self.assertEqual(verdict, expected, reason)
+                    if expected:
+                        self.assertIn("101 ký tự > 100", reason)
+
     def test_long_commit_subject_denied(self):
         d = self.repo()
         Path(d, "m.txt").write_text(f"\n{self.LONG}\n\nthân\n", encoding="utf-8")
