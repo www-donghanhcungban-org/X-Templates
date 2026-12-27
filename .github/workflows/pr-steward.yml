@@ -54,6 +54,7 @@ on:
       - pr-title
       - Mutation guard
       - pack-first-run
+      - pr-events
     types: [completed]
   workflow_dispatch:
     inputs:

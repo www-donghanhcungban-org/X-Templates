@@ -26,6 +26,8 @@ GitHub (D-122, [ADR-0036](../adr/0036-pinned-merge-no-auto-merge-drop-merge-gate
 merge là merge ghim head sau `merge-check` = `merge`; CI chưa xong → `wait`, lượt `workflow_run` kế (workflow trong
 `workflows:` xong) hoặc lịch 10 phút xét lại.
 
+Theo [ADR-0202](../adr/0202-steward-pr-events.md), cài cả `pr-events.yml` và `pr-steward.yml` trên nhánh mặc định. Khi PR chuyển sang sẵn sàng, có review mới, check ngoài hoàn tất hoặc commit status đổi, tra lượt `pr-events` rồi lượt `pr-steward` có nguồn `workflow_run`. Tín hiệu chỉ yêu cầu xét lại. Lượt bị thiếu hoặc đến muộn có lịch bù.
+
 Kích hoạt: `schedule` mỗi 10 phút (lưới bù) · `workflow_run` khi một workflow tạo check trên PR xong — danh sách
 `workflows:` của `pr-steward.yml` (`CI`, `Secret scan`, `Dependency audit`, `pack-web-api`, `CodeQL`, `pr-title`; stub
 `merge-gate` không kích, D-122; dự án đích đặt tên workflow khác thì sửa danh sách) ·

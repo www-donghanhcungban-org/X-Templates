@@ -16,7 +16,7 @@ Kết quả trong dự án đích:
                                 manifest như harness; khoá xt.yaml của gói chỉ đặt khi chép starter (còn lại: gợi ý trong
                                 --plan); lùi bản = `git revert` commit nâng (cài lại bản cũ không gỡ tệp mới)
   .github/rulesets/main.json, pull_request_template.md, dependabot.yml,
-  .github/workflows/{ci,secret-scan,pr-title,merge-gate,pr-steward}.yml   chỉ khi --with-github (copy-if-absent, hash vào manifest;
+  .github/workflows/{ci,secret-scan,pr-title,merge-gate,pr-steward,pr-events}.yml   chỉ khi --with-github (copy-if-absent, hash vào manifest;
                                 merge-gate.yml là stub tạm D-122)
   AGENTS.md, CLAUDE.md, PROGRESS.md, xt.yaml       từ framework/templates (copy-if-absent, bỏ frontmatter YAML; mẫu bọc ```markdown thì lấy phần trong)
   .codex/hooks.json, .agents/skills/<tên>/SKILL.md, .codex/agents/<tên>.toml   chỉ khi --harness codex (ADR-0082): skill/agent
@@ -127,6 +127,7 @@ GITHUB_FILES = {
     ".github/workflows/pr-title.yml": "framework/templates/pr-title.yml",
     ".github/workflows/merge-gate.yml": ".github/workflows/merge-gate.yml",
     ".github/workflows/pr-steward.yml": ".github/workflows/pr-steward.yml",
+    ".github/workflows/pr-events.yml": ".github/workflows/pr-events.yml",
 }
 # Job cấp 1 của workflow (thụt 2) và `name:` của nó (thụt 4) — cùng cách đọc với job `protection-guard`.
 WORKFLOW_JOBS_RE = re.compile(r"^jobs:\n(.*)", re.S | re.M)
@@ -3876,7 +3877,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument(
         "--with-github",
         action="store_true",
-        help="copy ruleset mẫu, PR template, Dependabot, workflow ci + secret-scan + pr-title + pr-steward (+ stub merge-gate tạm, "
+        help="copy ruleset mẫu, PR template, Dependabot, workflow ci + secret-scan + pr-title + pr-steward + pr-events (+ stub merge-gate tạm, "
         "D-122) vào .github/ (không đè)",
     )
     p.add_argument(

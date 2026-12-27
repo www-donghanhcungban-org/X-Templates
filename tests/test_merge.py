@@ -4662,6 +4662,32 @@ class StewardEventsTest(unittest.TestCase):
                 self.assertIn("bỏ qua", out)
                 self.assertIn(why, out)
 
+    def test_pr_event_signal_has_no_write_authority(self):
+        folder = ROOT / ".github/workflows"
+        signal = (folder / "pr-events.yml").read_text(encoding="utf-8")
+        steward = (folder / "pr-steward.yml").read_text(encoding="utf-8")
+        self.assertEqual(xt.ci_check_text(signal), [])
+        self.assertIn("name: pr-events\n", signal)
+        self.assertIn("\n      - pr-events\n", steward)
+        self.assertIn("\npermissions: {}\n", signal)
+        self.assertNotRegex(signal, r"uses:|secrets\.|: write|\$\{\{")
+        self.assertEqual(signal.count("run:"), 2)  # check_run và lệnh duy nhất
+        self.assertIn('run: echo "PR event"', signal)
+        self.assertIn("pull_request_review:\n    types: [submitted, edited, dismissed]", signal)
+        self.assertIn("check_run:\n    types: [completed]", signal)
+        self.assertIn("\n  status:\n", signal)
+        actions = signal.split("  pull_request:\n    types:\n")[1].split("  pull_request_review:")[0]
+        self.assertCountEqual(
+            actions.splitlines(),
+            [
+                f"      - {action}"
+                for action in (
+                    "opened reopened synchronize ready_for_review converted_to_draft edited "
+                    "labeled unlabeled auto_merge_enabled auto_merge_disabled"
+                ).split()
+            ],
+        )
+
     def test_steward_events_workflow_triggers(self):
         text = (ROOT / ".github/workflows/pr-steward.yml").read_text(encoding="utf-8")
         self.assertEqual(xt.ci_check_text(text), [])
