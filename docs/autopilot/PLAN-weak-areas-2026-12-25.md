@@ -59,7 +59,7 @@ Mỗi mục yếu đo ngày 2026-12-25 có việc cụ thể và phép đo. Ch�
 - [ ] `T-5881` `web-app-ts`: màn chờ và lệnh nạp dữ liệu mẫu để xem sớm (cỡ S; sau: T-5863; files: framework/templates/packs/web-app-ts/) — Gate: `python3 -m unittest tests.test_pack_web_app`
 - [ ] `T-5882` Bài kiểm thao tác theo tệp JSON, dùng lại cho mọi màn (cỡ M; files: framework/templates/ui-gates/) — Gate: `python3 -m unittest tests.test_design_first_docs`
 - [ ] `T-5883` Vòng xem ảnh tối đa hai lượt, giữ bản tốt nhất; ảnh theo vùng chỉ khi đo thắng (cỡ M; files: .claude/skills/ui-design/SKILL.md) — Gate: `python3 -m unittest tests.test_skill_routing`
-- [ ] `T-5884` Hồ sơ gu lấy từ chính sửa đổi của chủ, thu hẹp câu nói quá (cỡ S; files: framework/templates/DESIGN-MEMORY.md) — Gate: `python3 -m unittest tests.test_design_first_docs`
+- [x] `T-5884` Hồ sơ gu lấy từ chính sửa đổi của chủ, thu hẹp câu nói quá (cỡ S; files: framework/templates/DESIGN-MEMORY.md, framework/06-design-ux/industry-taste.md) — Gate: `python3 -m unittest tests.test_design_first_docs`
 - [ ] `T-5885` Dò luật thừa trong guard bằng mẫu 30 hàm; dưới 300 dòng thì đóng (cỡ M; files: research/evidence/) — Gate: `python3 -m unittest tests.test_mutate_guard`
 
 Việc đã có ở PLAN khác, làm tiếp tại đó: T-5058, T-5059, T-5060 (`site-cms-ts`), T-5851 (`reuse-check` ở dự án web), T-5853 (`--layout artifact`).
