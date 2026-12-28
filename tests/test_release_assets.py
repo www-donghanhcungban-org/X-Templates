@@ -49,6 +49,20 @@ class ReleaseAssetsTest(unittest.TestCase):
         self.assertIn("steps.receipt.outputs.file", block)
         self.assertIn("GH_TOKEN: ${{ github.token }}", block)
 
+    def test_missing_app_key_stops_before_oidc_fallback(self):
+        blocks = steps(self.jobs["tag-app"])
+        preflight = find(blocks, "APP_KEY: ${{ secrets.XT_RELEASE_APP_PRIVATE_KEY }}")
+        mint = find(blocks, "actions/create-github-app-token@")
+        self.assertLess(preflight, mint)
+        self.assertNotIn("continue-on-error", blocks[preflight])
+        self.assertIn("shell: bash", blocks[preflight])
+        script = dedent(blocks[preflight].split("run: |\n", 1)[1])
+        for value, expected in (("", 1), (" \t\n", 1), ("\u00a0", 1), ("fixture-key", 0)):
+            with self.subTest(value=value):
+                result = subprocess.run(["bash", "-eu", "-c", script], env={"APP_KEY": value}, capture_output=True)
+                self.assertEqual(result.returncode, expected)
+                self.assertNotIn(b"fixture-key", result.stdout + result.stderr)
+
     def test_app_token_is_scoped_and_required_when_enabled(self):
         job = self.jobs["tag-app"]
         blocks = steps(job)
@@ -59,7 +73,7 @@ class ReleaseAssetsTest(unittest.TestCase):
         self.assertLess(check, checkout)
         app = blocks[mint]
         for line in (
-            "actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc",
+            "actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e",
             "client-id: ${{ vars.XT_RELEASE_APP_CLIENT_ID }}",
             "private-key: ${{ secrets.XT_RELEASE_APP_PRIVATE_KEY }}",
             "owner: ${{ github.repository_owner }}",
