@@ -175,6 +175,9 @@ class WorkflowCatalogTest(unittest.TestCase):
             ("Chatbot bịa câu trả lời khi tra tài liệu công ty", "rag"),
             ("Đổi nhà cung cấp AI mà vẫn dùng API cũ", "xay-agent"),
             ("Sau khi deploy thì API chậm gấp ba", "devops"),
+            ("Sau khi đổi ngôn ngữ sang tiếng Việt, nút thanh toán bị mất chữ trên điện thoại", "mau-ngon-ngu"),
+            ("Doi ngon ngu tren trang dat hang", "mau-ngon-ngu"),
+            ("Nhập tên tiếng Việt có dấu tổ hợp", "viet-nam"),
         ):
             with self.subTest(query=query):
                 self.assertEqual(xf._match_guides(routes, tuple(xf.words(query)))[0].name, expected)
