@@ -4,7 +4,7 @@
 
 ## Đang làm
 
-- **Chỉ nâng cấp và trả nợ** theo [D-1006](docs/autopilot/PLAN-upgrade-2026-12-27.md). [Rà #1531–1532](docs/ops/AUDIT-REPORT-2026-12-28-upgrade.md) đến `58cc8960` theo D-1010. Xác minh G7 trên main sau khi cập nhật sổ. Bản đã phát hành vẫn là 3.52.0.
+- **Tạm dừng mở rộng nâng cấp.** [Lộ trình 90 ngày](ROADMAP.md) và [PLAN T-5941…5946](docs/autopilot/PLAN-harden-owner-2026-12-28.md) theo D-1011, giữ phạm vi [D-1006](docs/autopilot/PLAN-upgrade-2026-12-27.md). [Quét 13 nhóm](docs/ops/AUDIT-REPORT-2026-12-28-full.md) ở `65bd2efa` sau #1534. Xử lý trước AUD-HAR-1123 (lùi sai phiên bản hoặc mất nội dung vẫn báo đạt) và AUD-DATA-031 (công nhận biên nhận ở bản sao khác gốc). Chưa đủ điều kiện G7. Bản đã phát hành vẫn là 3.52.0.
 
 - [Tra quy trình ngoại tuyến](framework/workflows/README.md) theo D-1003 và D-1004, [ADR-0204](docs/adr/0204-workflow-guides.md). [Đối chiếu 394 việc và 28 hướng dẫn](research/2026-12-27-stored-guides.md). Kiểm truy vấn, bản cài và đường tra cũ bằng `python3 -m unittest tests.test_find tests.test_workflow_catalog tests.test_find_workflow tests.test_skill_routing`. Cần đo thêm với câu hỏi mới ngoài tập đã chỉnh.
 
@@ -29,6 +29,7 @@
 - **Vận hành đã học**: trước khi mở PR chạy ba phép blueprint hay làm CI đỏ — `git grep` `BASE-DATA-006` (`fromtimestamp(int(x))` khớp regex, gán biến trước), `BASE-GATE-003` (không `type: ignore`/`noqa` kể cả ở test), `BASE-CFG-003` (biến `XT_*` mới phải có trong README); mô-đun `framework/` không liên kết tới `docs/ops/`. Gộp main bằng `xt_toil.py merge-main` (tự gỡ CHANGELOG hai phía dòng đơn, từ chối DECISIONS) và đóng dấu nhóm bằng `xt_toil.py audit-restamp`. GO-NO-GO sửa bằng Write nguyên tệp (guard chặn Edit), ký bằng một lệnh `release-sign` đơn. Phụ thuộc gián tiếp dính CVE làm `pack-npm-audit` đỏ: ghim bản vá đủ tuổi bằng `overrides`; không `pnpm install` trong cây template. Sổ quyết định chỉ sửa bằng Edit/`loop decide`; lệnh Bash chia nhỏ, `git commit` ở lệnh riêng; chờ việc nền bằng vòng có giới hạn, không `sleep` dài hay `pgrep -f`.
 
 ## Bàn giao phiên
+- 2026-12-28 · [Rà #1531–1532](docs/ops/AUDIT-REPORT-2026-12-28-upgrade.md) theo D-1010. [Thử x-shop](research/2026-12-28-upgrade-x-shop.md) dừng trước commit, chưa chứng minh hoàn nguyên. Dùng TMPDIR riêng khi chạy cổng. T-5946 chờ môi trường quét lịch sử. Đối chiếu 25 mục leftovers ở báo cáo, giữ hai worktree có tệp riêng.
 - 2026-12-28 · #1523–1526 đã gộp đến `d6816d4b`. [T-5936…5938](docs/autopilot/PLAN-harden-delta-2026-12-28.md) theo D-1009 qua 3 Gate và 69 lệnh blueprint. Cây #1527 sau gộp khớp bản đã rà. Mốc mới áp dụng cho ARCH, SEC, CODE, TEST, DOC, XFEAT và HAR.
 - 2026-12-27 · #1520 (`a4ef432e`) đã gộp kế hoạch trả nợ, đối soát chi phí và sửa cách xét merge. [T-5930 và T-5931](docs/autopilot/PLAN-harden-workflow-debt.md) kiểm bảng trống, phân biệt “bị mất” với “bí mật” và giữ hai cách đặt dấu “khóa”, “khoá”.
 - 2026-12-27 · `main` tại `f9c8495e` (#1518) đã có [phép đo T-3709](research/evidence/guard-compile-cost/result.json). [T-5924](docs/autopilot/PLAN-harden-guard-isolation.md) (D-1005) khôi phục mô-đun và hạn giờ sau khi adapter xét lệnh. `python3 -m unittest tests.test_hook_failure_modes tests.test_hooks` và thứ tự ngược đều qua 106 test. A3 qua cả khi checkout trong `/tmp` (AUD-HAR-926).

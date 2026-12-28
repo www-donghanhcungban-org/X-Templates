@@ -10,13 +10,16 @@ Giữ chính sách review, merge và quyền thực thi hiện hành trong giai 
 
 ## Phạm vi bắt buộc từ 27/12 · D-1006
 
+Theo dõi [lộ trình 90 ngày](../../ROADMAP.md) và [hàng đợi thực hiện sau lần quét 28/12](PLAN-harden-owner-2026-12-28.md).
+Đính chính cách đọc bảng blueprint bên dưới theo [báo cáo đối soát](../ops/AUDIT-REPORT-2026-12-28-full.md).
+
 Chỉ làm nâng cấp và trả nợ cho đến khi hoàn tất cả hai. Mốc 26/01 là lần đối soát, không tự đóng phần chưa xong. Số dưới đây chốt tại `9c5dc220`, trước phát hiện mới của đợt rà. Lấy cả dòng phát sinh sau mốc trong các sổ liên kết. Không cộng các sổ thành số lỗi vì một task có thể sửa nhiều phát hiện và một phát hiện có thể đã có task.
 
 | Nguồn và phạm vi | Mốc kiểm và người phụ trách | Điều kiện trả nợ |
 |---|---|---|
 | [Sổ audit](../ops/AUDIT-STATUS.md) gồm 323 mở và 52 chấp nhận có hạn (1 đỏ, 18 cam, 33 xanh). Trong đó có 32 dòng ghi nợ-review. | A và F, chủ từng dòng. Ưu tiên đỏ, cam và nợ review. Kiểm lại trước hạn cũ hoặc 21/01, lấy ngày sớm hơn. | Tái hiện, sửa kèm kiểm hồi quy và PR hoặc bác bỏ có bằng chứng. Chấp nhận có hạn vẫn còn nợ. Kiểm bằng `python3 scripts/xt.py audit check docs/ops/AUDIT-STATUS.md --strict`. |
 | [Task còn hiệu lực](OPEN-TASKS.md) gồm 23 làm, 25 hoãn. Giữ cả task ở PLAN lưu trữ. | Chủ từng PLAN kiểm hàng tuần từ 28/12. T-5270 và T-5776 trước 10/01. Xét cả hạn sau tháng 1 ở H, không tự gia hạn. | Chạy đúng Gate gốc, sửa PLAN và sổ cùng commit. Dòng bị chặn ghi rõ phụ thuộc và chủ mở khóa. `python3 scripts/xt_plan_open.py --check` kiểm đối soát. |
-| [Blueprint](../../BLUEPRINT.md) có 0 MUST mở, 5 miễn, 896 SHOULD và 2 MAY mở. [14 bất biến](../ops/DETERMINISTIC-ACCEPTANCE.md) còn 13 một phần. | F, người duy trì từng nhóm phân loại tính áp dụng trước 21/01. | Kiểm lại miễn trừ, ghép mục áp dụng vào task hiện có hoặc bổ sung Gate. Kiểm `blueprint-status BLUEPRINT.md --strict --run` và từng tiêu chí DE. |
+| [Blueprint](../../BLUEPRINT.md) có 0 MUST mở, 5 MUST miễn, 896 SHOULD mở, 2 SHOULD miễn và 0 MAY mở. [14 bất biến](../ops/DETERMINISTIC-ACCEPTANCE.md) còn 13 một phần. | F, người duy trì từng nhóm phân loại tính áp dụng trước 21/01. | Kiểm lại miễn trừ, ghép mục áp dụng vào task hiện có hoặc bổ sung Gate. Kiểm `blueprint-status BLUEPRINT.md --strict --run` và từng tiêu chí DE. |
 | [Bàn giao](../../PROGRESS.md), [nhánh cũ](../ops/BRANCHES-2026-12-27.md), mọi dòng mới của `xt.py leftovers` và nợ rà từ mốc ký | A kiểm SHA và chủ trước 31/12, H đối chiếu lại trên cây cuối. | Đối chiếu patch, kết quả merge và bằng chứng. Bảo toàn thay đổi riêng. Rà lại diff đến SHA cuối, gồm PR sửa. |
 | Đo chi phí, tải, Design-First, D-980, D-983, XT-H-165, LOOP-HARNESS-031, AUD-SEC-1026, sandbox, token Steward, Dependabot và dhcb#1599 | B, C, F, G theo lịch dưới. Chủ kho quyết định phần cần quyền hoặc dữ liệu thật. | Lưu số đo theo SHA và kỳ quan sát. Việc chờ chủ hoặc chưa đủ ngày vẫn để mở, không cấp quyền thay chủ. |
 

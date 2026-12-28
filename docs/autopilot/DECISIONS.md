@@ -2255,3 +2255,10 @@
 - Chọn: Giữ các gói đã kiểm, sửa nguồn và mốc kiểm kê, bắt buộc có khóa trước khi tạo token
 - Lý do (tiêu chí chất lượng cuối): PyPI chỉ khai greenlet cho Playwright 1.66.1, chưa thử gỡ pyee trên các dự án. OIDC khi thiếu khóa trái hợp đồng phát hành. Giữ quyền và phạm vi cũ.
 - Đường lùi: Quay về SHA v3.4.0 và bản ghim trước #1531 nếu kiểm hồi quy đỏ.
+
+### D-1011 · 2026-12-28T12:08:34+00:00 · Duyệt lộ trình 90 ngày và PLAN sửa lỗi sau đợt quét toàn kho 65bd2efa?
+
+- Phương án: (1) Ưu tiên tính đúng của nâng và lùi, thử trên bản sao, đo hiệu quả, chỉ mở rộng sau D-1006 · (2) Mở đồng thời các gói và tăng số kho dùng ứng viên trước khi đo hoàn nguyên
+- Chọn: Ưu tiên tính đúng của nâng và lùi, thử trên bản sao, đo hiệu quả, chỉ mở rộng sau D-1006
+- Lý do (tiêu chí chất lượng cuối): Hai lượt độc lập xác nhận G7 có thể báo đạt dù sai bản hoặc mất nội dung, và biên nhận cũ có thể xác nhận sai gốc. Bản sao x-shop chưa qua hoàn nguyên. Tách từng PR, giữ nguyên quyền và ngưỡng.
+- Đường lùi: Dừng thử ở bản sao, lùi từng PR khi hồi quy, giữ bản đã phát hành và đối soát theo PLAN nâng cấp cũ.
