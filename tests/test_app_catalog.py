@@ -151,6 +151,9 @@ class CatalogTest(unittest.TestCase):
             self.assertIn("error", body)
 
     def test_cache_reload_on_mtime(self) -> None:
+        other = self.fw / "02-two" / "b.md"
+        future = other.stat().st_mtime_ns + 60_000_000_000
+        os.utime(other, ns=(future, future))
         with mock.patch.object(xt, "load_docs", wraps=xt.load_docs) as spy:
             api_catalog._catalog(ctx(self.fw))
             api_catalog._catalog(ctx(self.fw))
@@ -165,6 +168,17 @@ class CatalogTest(unittest.TestCase):
             (self.fw / "02-two" / "b.md").unlink()  # xoá file: số file đổi → nạp lại
             api_catalog._catalog(ctx(self.fw))
             self.assertEqual(spy.call_count, 3)
+            other.write_text(TOP, encoding="utf-8")
+            api_catalog._catalog(ctx(self.fw))
+            self.assertEqual(spy.call_count, 4)
+
+    def test_cache_reload_on_rename(self) -> None:
+        with mock.patch.object(xt, "load_docs", wraps=xt.load_docs) as spy:
+            api_catalog._catalog(ctx(self.fw))
+            path = self.fw / "01-one" / "a.md"
+            path.rename(path.with_name("renamed.md"))
+            api_catalog._catalog(ctx(self.fw))
+            self.assertEqual(spy.call_count, 2)
 
     def test_cache_keyed_by_framework(self) -> None:
         other = make_fw(Path(self._tmp.name) / "o")
@@ -182,7 +196,9 @@ class CatalogTest(unittest.TestCase):
             return real(self, *a, **k)
 
         with mock.patch.object(Path, "stat", flaky):
-            self.assertEqual(api_catalog._stamp(self.fw)[1], 5)
+            stamp = api_catalog._stamp(self.fw)
+            self.assertEqual(len(stamp), 5)
+            self.assertIsNone(stamp[self.fw / "01-one" / "a.md"])
 
     def test_empty_framework(self) -> None:
         empty = Path(self._tmp.name) / "empty"
