@@ -1658,6 +1658,10 @@
   {
    "reason": "Mã, README và lệnh của gói web-app-ts, định dạng workflow ở gói mẫu: không phải quyết định guard/PR/CI; kiểm bằng tests.test_pack_web_app, tests.test_packs, tests.test_install_new và workflow pack-web-app.",
    "ids": ["AUD-CI-058", "AUD-CI-059", "AUD-SEC-1059", "AUD-CODE-109", "AUD-CODE-111", "AUD-DOC-371"]
+  },
+  {
+   "reason": "Corpus guard/PR/CI không dựng thẻ Git để cài lại hay sao chép biên nhận giữa hai dự án. Kiểm bằng tests.test_release_states.RollbackDrillTest và tests.test_upgrade_rehearsal.StaleTest.",
+   "ids": ["AUD-HAR-1123", "AUD-DATA-031"]
   }
  ]
 }

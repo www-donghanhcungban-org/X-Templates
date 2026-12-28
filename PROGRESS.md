@@ -4,7 +4,7 @@
 
 ## Đang làm
 
-- **Tạm dừng mở rộng nâng cấp.** [Lộ trình 90 ngày](ROADMAP.md) và [PLAN T-5941…5946](docs/autopilot/PLAN-harden-owner-2026-12-28.md) theo D-1011, giữ phạm vi [D-1006](docs/autopilot/PLAN-upgrade-2026-12-27.md). [Quét 13 nhóm](docs/ops/AUDIT-REPORT-2026-12-28-full.md) ở `65bd2efa` sau #1534. Xử lý trước AUD-HAR-1123 (lùi sai phiên bản hoặc mất nội dung vẫn báo đạt) và AUD-DATA-031 (công nhận biên nhận ở bản sao khác gốc). Chưa đủ điều kiện G7. Bản đã phát hành vẫn là 3.52.0.
+- **Tạm dừng mở rộng nâng cấp.** [Lộ trình 90 ngày](ROADMAP.md) và [PLAN T-5941…5946](docs/autopilot/PLAN-harden-owner-2026-12-28.md) theo D-1011, giữ phạm vi [D-1006](docs/autopilot/PLAN-upgrade-2026-12-27.md). [Quét 13 nhóm](docs/ops/AUDIT-REPORT-2026-12-28-full.md) ở `65bd2efa` sau #1534. [Kiểm ghép T-5941…5943](research/2026-12-28-rollback-receipt.md) trên `9832e4a3` sau #1536 và #1537. Tiếp theo đối chiếu miễn trừ phân phối và tài liệu (T-5944), cache danh mục (T-5945). Chưa xác nhận hoàn nguyên x-shop hay ký G7. Bản đã phát hành vẫn là 3.52.0.
 
 - [Tra quy trình ngoại tuyến](framework/workflows/README.md) theo D-1003 và D-1004, [ADR-0204](docs/adr/0204-workflow-guides.md). [Đối chiếu 394 việc và 28 hướng dẫn](research/2026-12-27-stored-guides.md). Kiểm truy vấn, bản cài và đường tra cũ bằng `python3 -m unittest tests.test_find tests.test_workflow_catalog tests.test_find_workflow tests.test_skill_routing`. Cần đo thêm với câu hỏi mới ngoài tập đã chỉnh.
 
