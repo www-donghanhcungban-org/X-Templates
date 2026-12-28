@@ -4,7 +4,7 @@
 
 ## Đang làm
 
-- **Chỉ nâng cấp và trả nợ** theo [D-1006](docs/autopilot/PLAN-upgrade-2026-12-27.md). [Rà delta](docs/ops/AUDIT-REPORT-2026-12-28-delta.md) đến `3d2cd45f` (#1527). Đã kiểm lại T-5936…5938 và ghim guard cho ba bản Python. Kiểm G7 trên main sau khi cập nhật sổ. Bản đã phát hành vẫn là 3.52.0.
+- **Chỉ nâng cấp và trả nợ** theo [D-1006](docs/autopilot/PLAN-upgrade-2026-12-27.md). [Rà #1531–1532](docs/ops/AUDIT-REPORT-2026-12-28-upgrade.md) đến `58cc8960` theo D-1010. Xác minh G7 trên main sau khi cập nhật sổ. Bản đã phát hành vẫn là 3.52.0.
 
 - [Tra quy trình ngoại tuyến](framework/workflows/README.md) theo D-1003 và D-1004, [ADR-0204](docs/adr/0204-workflow-guides.md). [Đối chiếu 394 việc và 28 hướng dẫn](research/2026-12-27-stored-guides.md). Kiểm truy vấn, bản cài và đường tra cũ bằng `python3 -m unittest tests.test_find tests.test_workflow_catalog tests.test_find_workflow tests.test_skill_routing`. Cần đo thêm với câu hỏi mới ngoài tập đã chỉnh.
 
