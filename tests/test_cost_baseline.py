@@ -537,7 +537,9 @@ class AttributionLayerTest(Base):
         self.assertEqual(self.value("coverage.ambiguous.usd"), round(4 / total, 4))  # a1 (3) + `y` hai mã trong mô tả
         # 12 lượt sổ có 10 task hợp lệ (c10 ngoài PLAN, c11 sai mã). Thêm 6 lượt transcript.
         self.assertEqual(self.value("coverage.layer.direct.runs_share"), round(11 / 18, 4))  # thêm w
-        self.assertEqual(self.value("coverage.layer.direct_branch_window.runs_share"), round(12 / 18, 4))  # thêm phiên 2
+        self.assertEqual(
+            self.value("coverage.layer.direct_branch_window.runs_share"), round(12 / 18, 4)
+        )  # thêm phiên 2
         # phiên chính 20 + phần `none` 1 + phần mơ hồ 3 của phiên 2
         self.assertEqual(self.value("unattributed.main.usd"), 24.0)
 

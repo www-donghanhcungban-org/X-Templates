@@ -1,6 +1,6 @@
 # PROGRESS.md — Khung X-Templates
 
-> Giai đoạn hiện tại: G8 Vận hành & tiến hoá (khung 3.52.0, pha `harden` — D-136) · Cập nhật: 2026-12-27
+> Giai đoạn hiện tại: G8 Vận hành & tiến hoá (khung 3.52.0, pha `harden` — D-136) · Cập nhật: 2026-12-28
 
 ## Đang làm
 
@@ -29,6 +29,7 @@
 - **Vận hành đã học**: trước khi mở PR chạy ba phép blueprint hay làm CI đỏ — `git grep` `BASE-DATA-006` (`fromtimestamp(int(x))` khớp regex, gán biến trước), `BASE-GATE-003` (không `type: ignore`/`noqa` kể cả ở test), `BASE-CFG-003` (biến `XT_*` mới phải có trong README); mô-đun `framework/` không liên kết tới `docs/ops/`. Gộp main bằng `xt_toil.py merge-main` (tự gỡ CHANGELOG hai phía dòng đơn, từ chối DECISIONS) và đóng dấu nhóm bằng `xt_toil.py audit-restamp`. GO-NO-GO sửa bằng Write nguyên tệp (guard chặn Edit), ký bằng một lệnh `release-sign` đơn. Phụ thuộc gián tiếp dính CVE làm `pack-npm-audit` đỏ: ghim bản vá đủ tuổi bằng `overrides`; không `pnpm install` trong cây template. Sổ quyết định chỉ sửa bằng Edit/`loop decide`; lệnh Bash chia nhỏ, `git commit` ở lệnh riêng; chờ việc nền bằng vòng có giới hạn, không `sleep` dài hay `pgrep -f`.
 
 ## Bàn giao phiên
+- 2026-12-28 · #1523–1526 đã gộp đến `d6816d4b`. [Rà sau #1526](docs/ops/AUDIT-REPORT-2026-12-28-delta.md) và [T-5936…5938](docs/autopilot/PLAN-harden-delta-2026-12-28.md) theo D-1009. Kiểm G7 lại sau merge trước khi xét bản mới.
 - 2026-12-27 · #1520 (`a4ef432e`) đã gộp kế hoạch trả nợ, đối soát chi phí và sửa cách xét merge. [T-5930 và T-5931](docs/autopilot/PLAN-harden-workflow-debt.md) kiểm bảng trống, phân biệt “bị mất” với “bí mật” và giữ hai cách đặt dấu “khóa”, “khoá”.
 - 2026-12-27 · `main` tại `f9c8495e` (#1518) đã có [phép đo T-3709](research/evidence/guard-compile-cost/result.json). [T-5924](docs/autopilot/PLAN-harden-guard-isolation.md) (D-1005) khôi phục mô-đun và hạn giờ sau khi adapter xét lệnh. `python3 -m unittest tests.test_hook_failure_modes tests.test_hooks` và thứ tự ngược đều qua 106 test. A3 qua cả khi checkout trong `/tmp` (AUD-HAR-926).
 - 2026-12-27 · Đã phát hành [v3.52.0](https://github.com/www-donghanhcungban-org/X-Templates/releases/tag/v3.52.0) từ `919b2e9b` (#1507). `python3 scripts/xt.py release-verify --tag v3.52.0` trả 0, attestation hợp lệ.
