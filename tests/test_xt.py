@@ -1384,6 +1384,26 @@ class CliContractTest(unittest.TestCase):
         d = json.loads(r.stdout)
         self.assertEqual((d["ok"], d["open_must"], d["bad_waivers"]), (False, ["A-002"], ["A-003 (dòng 3)"]))
 
+    def test_ui_cli_options_in_readme_and_checks(self):
+        sub = next(a for a in xt.build_parser()._actions if isinstance(a, argparse._SubParsersAction))
+        tools = (ROOT / "README.md").read_text(encoding="utf-8").split("\n## Công cụ\n")[1].split("\n## ")[0]
+        for cmd, module, ref in (
+            ("contrast", "06-design-ux/design-system-and-tokens.md", "UX-DS-003"),
+            ("vendor-check", "16-compliance-privacy/licensing-and-ip.md", "CMP-LIC-022"),
+        ):
+            rows = (ROOT / "framework" / module).read_text(encoding="utf-8").splitlines()
+            check = (
+                next(row for row in rows if row.startswith(f"- [ ] `{ref}`")).split("→ Kiểm:")[1].split("· Nguồn:")[0]
+            )
+            cell = next(
+                row.split("|")[1] for row in tools.splitlines() if row.startswith(f"| `python3 scripts/xt.py {cmd} ")
+            )
+            for option in sub.choices[cmd]._option_string_actions:
+                if option.startswith("--") and option != "--help":
+                    for location, content in (("README", cell), (ref, check)):
+                        with self.subTest(cmd=cmd, location=location, option=option):
+                            self.assertRegex(content, rf"(?<![\w-]){re.escape(option)}(?![\w-])")
+
     def test_readme_lists_every_subcommand(self):
         # AUD-HAR-075 (BASE-DOC-007): chỉ đọc ô đầu các dòng bảng `## Công cụ` (không cả README) và đòi cả lệnh con
         # (`loop next`, `pr reviewed`…): dạng `xt.py <lệnh> <con>` hoặc `xt.py <lệnh> a/b/<con>`.

@@ -8,6 +8,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 - Mẫu DESIGN-MEMORY ghi cách chủ dự án sửa giao diện và phạm vi áp dụng. Hướng dẫn theo ngành làm rõ giới hạn của thử nghiệm dùng bảy ví dụ.
 
+- Tài liệu `contrast` nêu cách xử lý cặp không đọc được màu. Kiểm tự động các cờ của `contrast` và `vendor-check` trong README và mục Kiểm tương ứng.
+
 - Bài kiểm tắt máy chủ của `web-api-ts` giới hạn từng lần dò TCP và chỉ chấp nhận `ECONNREFUSED` khi xác nhận cổng đã đóng.
 
 - `audit plan` nhận diện workflow GitHub của gói mẫu trong cả `starter` và `managed`. Khi sổ nợ review thiếu cột mức độ, `loop next-step` trả yêu cầu kiểm lại sổ thay vì dừng vì lỗi đọc cột.
