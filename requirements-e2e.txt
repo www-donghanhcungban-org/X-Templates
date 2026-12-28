@@ -1,7 +1,7 @@
 # E2E trình duyệt cho app cục bộ `xt.py app` (T-1992, D-133) — CHỈ job CI `app-e2e` và máy dev; bộ test chính và runtime
 # của khung vẫn chỉ stdlib. Cài: pip install --require-hashes -r requirements-e2e.txt ; trình duyệt cài riêng:
-# python -m playwright install --with-deps --only-shell chromium
-# Hash: sha256 từ PyPI JSON, xác minh 2026-11-14. Greenlet: wheel CPython 3.15/3.15t cho Linux x86_64
+# bash framework/templates/packs/web-api-ts/starter/tests_e2e/prepare-chromium.sh python
+# Hash SHA-256 từ PyPI JSON, xem docs/ops/DEPENDENCIES.md. Greenlet: wheel CPython 3.15/3.15t cho Linux x86_64
 # (manylinux và musllinux). Playwright: 9 hash, mọi nền tảng (#275); vì Greenlet, khoá này chỉ cài trên 3.15. `pyee` 14.0.0 cần Python ≥ 3.12.
 # License (PyPI 2026-10-21; playwright 1.66.1 PyPI JSON 2026-12-28): playwright Apache-2.0 · greenlet MIT AND PSF-2.0 · pyee MIT · typing-extensions PSF-2.0.
 greenlet==3.5.6 \
@@ -23,7 +23,7 @@ playwright==1.66.1 \
     # via -r e2e.in
 pyee==14.0.0 \
     --hash=sha256:3ac2d3229a9677f7de2c33d7f52fe25b638a46b19c413fea2edc8c6d0a644e4d
-    # via playwright
+    # Ghim riêng theo D-1010
 typing-extensions==4.16.0 \
     --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8
     # via pyee
