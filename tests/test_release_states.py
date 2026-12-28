@@ -302,6 +302,27 @@ class RollbackDrillTest(unittest.TestCase):
         code, text = self.run_drill()
         self.assertEqual((code, "lùi về v1.0.0" in text), (0, True), text)
 
+    def test_version_substring_is_not_a_match(self):
+        self.release("1.0.0", cli="print('xt.py 11.0.0')\n")
+        self.release("1.1.0", tag=False)
+        code, text = self.run_drill()
+        self.assertEqual(code, 1, text)
+        self.assertIn("CLI sau khi lùi báo", text)
+
+    def test_marker_alone_does_not_preserve_progress(self):
+        installer = (
+            INSTALLER
+            + """
+progress = target / "PROGRESS.md"
+progress.write_bytes(progress.read_bytes().split(b'\\n', 1)[1])
+"""
+        )
+        self.release("1.0.0", installer=installer)
+        self.release("1.1.0", tag=False)
+        code, text = self.run_drill()
+        self.assertEqual(code, 1, text)
+        self.assertIn("PROGRESS.md của dự án bị ghi đè", text)
+
     def test_no_release_to_return_to_is_red(self):
         self.release("1.0.0")
         code, text = self.run_drill()
