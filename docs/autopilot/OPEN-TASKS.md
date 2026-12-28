@@ -10,7 +10,6 @@
 
 | ID | PLAN | Nhóm | Hạn | Người chặn | Lý do |
 |---|---|---|---|---|---|
-| T-5944 | [PLAN-harden-owner-2026-12-28.md](PLAN-harden-owner-2026-12-28.md) | làm | 2027-01-03 | không | AUD-HAR-1124 và AUD-DOC-379 · đối chiếu miễn trừ và tài liệu phụ thuộc |
 | T-5945 | [PLAN-harden-owner-2026-12-28.md](PLAN-harden-owner-2026-12-28.md) | làm | 2027-01-10 | không | AUD-XFEAT-066 · cache thư viện trả dữ liệu cũ |
 | T-5946 | [PLAN-harden-owner-2026-12-28.md](PLAN-harden-owner-2026-12-28.md) | hoãn | 2026-12-31 | chủ | AUD-SEC-985 · môi trường cho phép quét lịch sử bằng lệnh chuẩn |
 | T-5932 | [PLAN-harden-scan-debt.md](PLAN-harden-scan-debt.md) | hoãn | 2026-12-31 | chủ | PreToolUse chặn phép so bổ sung hai bản guard trên toàn corpus (HOOK_BYPASS). Cần môi trường được phép, giữ nguyên hook. |
