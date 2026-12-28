@@ -570,6 +570,22 @@ class StaleTest(TransactionBase):
             self.refused("SOURCE_MISMATCH")
         self.assertEqual(self.apply()["state"], "committed")
 
+    def test_pending_transaction_takes_priority_over_foreign_plan(self) -> None:
+        foreign_plan = self.plan_file
+        self.target = self.tmp / "ban-khac"
+        shutil.copytree(self.pristine, self.target, symlinks=True)
+        self.plan_file = self.tmp / "plan-khac.json"
+        self.write_plan()
+        with mock.patch.object(txn.Transaction, "activate", side_effect=Crash), self.assertRaises(Crash):
+            self.apply()
+        self.assertTrue(txn.pending(self.target))
+        self.plan_file = foreign_plan
+        result = self.apply(code=1)
+        self.assertEqual(result["reason"], "RECOVERY_REQUIRED")
+        self.assertTrue(txn.pending(self.target))
+        self.recover()
+        self.refused("STALE_PLAN", ".")
+
     def test_receipt_only_confirms_a_retry_at_the_planned_root(self) -> None:
         committed = self.apply()
         self.assertEqual(committed["state"], "committed")

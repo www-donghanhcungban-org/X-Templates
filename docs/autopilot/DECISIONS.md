@@ -2262,3 +2262,10 @@
 - Chọn: Ưu tiên tính đúng của nâng và lùi, thử trên bản sao, đo hiệu quả, chỉ mở rộng sau D-1006
 - Lý do (tiêu chí chất lượng cuối): Hai lượt độc lập xác nhận G7 có thể báo đạt dù sai bản hoặc mất nội dung, và biên nhận cũ có thể xác nhận sai gốc. Bản sao x-shop chưa qua hoàn nguyên. Tách từng PR, giữ nguyên quyền và ngưỡng.
 - Đường lùi: Dừng thử ở bản sao, lùi từng PR khi hồi quy, giữ bản đã phát hành và đối soát theo PLAN nâng cấp cũ.
+
+### D-1012 · 2026-12-28T23:45:57+00:00 · Xử lý phát hiện sau D-1011 thế nào?
+
+- Phương án: (1) Giữ thứ tự kiểm gốc trước journal · (2) Ưu tiên journal trước gốc, gốc trước biên nhận và bổ sung hướng dẫn Chromium cục bộ
+- Chọn: Ưu tiên journal trước gốc, gốc trước biên nhận và bổ sung hướng dẫn Chromium cục bộ
+- Lý do (tiêu chí chất lượng cuối): CLI trên 49e13ed4 trả 2 thay vì 1 khi cần phục hồi theo SPEC §3.2. Script Chromium chỉ tự cài thư viện trên CI. Giữ giới hạn D-1011 và T-5946.
+- Đường lùi: Lùi riêng bản sửa và mở lại phát hiện.

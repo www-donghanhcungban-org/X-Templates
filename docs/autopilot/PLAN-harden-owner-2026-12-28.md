@@ -5,6 +5,11 @@ Mốc khảo sát `65bd2efa` có 65 MUST đạt theo sổ, 5 miễn và 0 mở. 
 ghi bằng chứng và giới hạn. [Lộ trình 90 ngày](../../ROADMAP.md) nêu kết quả cần đạt.
 Phạm vi theo [D-1006](PLAN-upgrade-2026-12-27.md). Chỉ dùng kho tạm và dữ liệu giả, không đổi quyền, không ký hay phát hành.
 
+## Rà lại sau khi gộp · D-1012
+
+- [x] `T-5947` AUD-DATA-032. Ưu tiên phục hồi giao dịch dở trước khi từ chối kế hoạch khác gốc. Giữ đối chứng biên nhận sao chép. (files: scripts/xt_upgrade_txn.py, tests/test_upgrade_rehearsal.py, CHANGELOG.md) — Gate: `python3 -m unittest tests.test_upgrade_rehearsal.StaleTest`
+- [x] `T-5948` AUD-DOC-380. Chỉ rõ bước cài thư viện Chromium trên máy dev Linux khi thiếu thư viện. (files: requirements-e2e.txt) — Gate: `python3 -m unittest tests.test_pack_ui.PackUiTest.test_chromium_installs_system_packages_only_for_missing_libraries_on_ci`
+
 ## Hàng đợi thực hiện
 
 Điều phối viên giữ một PR đáy, mỗi bản sửa một nhánh. T-5941 và T-5942 độc lập về mã, ưu tiên gộp T-5941 trước.
