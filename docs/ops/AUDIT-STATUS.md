@@ -1,5 +1,7 @@
 # AUDIT-STATUS — Khung X-Templates
 
+> 2026-12-28 · [Kiểm ghép](../../research/2026-12-28-rollback-receipt.md) sau #1536 và #1537 trên `9832e4a3`. Đã sửa AUD-HAR-1123 và AUD-DATA-031.
+
 > 2026-12-28 · [Quét toàn kho](AUDIT-REPORT-2026-12-28-full.md) ở `65bd2efa`. G7 có thể báo đạt sai khi lùi và bộ cài có thể xác nhận sai gốc. [Kế hoạch D-1011](../autopilot/PLAN-harden-owner-2026-12-28.md).
 
 > 2026-12-15 · Audit delta cổng ký harden `d620f9e2..efcd5f31` (#1227…#1244): ba lô `reviewer-alt` xhigh chỉ đọc (A: công cụ kỹ thuật tất định; B: Context Engine; C: chẩn đoán, pack, ghim phụ thuộc, sổ/ADR/tài liệu). Không 🔴; ba 🟠 đã tái hiện và sửa (AUD-HAR-1046 ở #1243; AUD-HAR-1048, 1049 ở #1244) cùng các 🟢 (AUD-HAR-1047, 1050; AUD-HAR-1051 mở, hạn 2027-01-21). Cả 13 nhóm dời lên `efcd5f31`. Phần chưa kiểm: CPython 3.13 không có trên máy rà (bom bzip2 không giới hạn chỉ đo ở 3.14.4), `retrieval_eval report --write` đầy đủ, race đồng thời thật, nền không có `dir_fd`. Guard vẫn là lớp heuristic: AUD-SEC-1020 chấp nhận có hạn 2027-01-21 (D-857).
@@ -46,8 +48,8 @@
 
 | ID | Mức | Trạng thái | Tóm tắt | Bằng chứng | Gate | Ghi chú |
 |---|---|---|---|---|---|---|
-| AUD-HAR-1123 | 🔴 | mở | G7 báo lùi thành công dù CLI sai bản hoặc PROGRESS mất nội dung | đo được: scripts/xt_rollback_drill.py:68–72, fixture thẻ 1.0.0 trả 0 cả khi CLI in 11.0.0 và khi chỉ giữ MARKER | `python3 -m unittest tests.test_release_states.RollbackDrillTest` | T-5941 · xác minh độc lập cả hai ca ở báo cáo 28/12, cần thêm hai đối chứng âm · chủ: duy trì phát hành · hạn: 2026-12-29 |
-| AUD-DATA-031 | 🟠 | mở | Biên nhận đã cài ở gốc khác được công nhận khi sao chép dự án | đo được: scripts/xt_upgrade_txn.py:897–909, cùng kế hoạch ở bản sao trả committed với ID cũ, exit 0 | `python3 -m unittest tests.test_upgrade_rehearsal.StaleTest` | T-5942 · xác minh độc lập, cần ca sao chép sau commit · chủ: duy trì bộ cài · hạn: 2026-12-30 |
+| AUD-HAR-1123 | 🔴 | đã sửa | G7 báo lùi thành công dù CLI sai bản hoặc PROGRESS mất nội dung | đo được: scripts/xt_rollback_drill.py:68–72, fixture thẻ 1.0.0 trả 0 cả khi CLI in 11.0.0 và khi chỉ giữ MARKER | `python3 -m unittest tests.test_release_states.RollbackDrillTest` | T-5941 · #1536, kiểm ghép 9832e4a3, 78/78 qua |
+| AUD-DATA-031 | 🟠 | đã sửa | Biên nhận đã cài ở gốc khác được công nhận khi sao chép dự án | đo được: scripts/xt_upgrade_txn.py:897–909, cùng kế hoạch ở bản sao trả committed với ID cũ, exit 0 | `python3 -m unittest tests.test_upgrade_rehearsal.StaleTest` | T-5942 · #1537, kiểm ghép 9832e4a3, 78/78 qua |
 | AUD-HAR-1124 | 🟢 | mở | Lý do miễn PRF-CLI-008 ghi chưa phát hành artifact | đo được: BLUEPRINT-BACKLOG.md:504 và .github/workflows/release-tag.yml:324, workflow đã phát hành archive | `python3 scripts/xt.py release-verify --tag v3.52.0` | T-5944 · đối chiếu thêm checksum và cách cài · chủ: duy trì tài liệu · hạn: 2027-01-03 |
 | AUD-DOC-379 | 🟢 | mở | Mô tả bước cài Chromium của CI cũ và chú thích nguồn ghim chưa theo bảng kiểm kê | đo được: docs/ops/DEPENDENCIES.md:44, requirements-e2e.txt:3–4,26 so với .github/workflows/ci.yml:340,349–352 và prepare-chromium.sh | tay: đối chiếu lệnh trong script và bảng phiên bản | T-5944 · phần còn lại sau DOC-378, DEP-046 và CI-017 · chủ: duy trì tài liệu · hạn: 2027-01-03 |
 | AUD-XFEAT-066 | 🟢 | mở | Dashboard trả tiêu đề cũ khi tệp khác giữ mtime lớn nhất | đo được: scripts/xt_app/api_catalog.py:28–39, đổi tiêu đề a khi b có mtime tương lai, đọc trực tiếp khác cache | `python3 -m unittest tests.test_app_catalog` | T-5945 · chủ: duy trì dashboard · hạn: 2027-01-10 |
