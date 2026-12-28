@@ -41,8 +41,10 @@
   Đã đối chiếu lại 9 hash của Playwright 1.66.1 ngày 2026-12-28. Khoá chọn wheel Greenlet 3.5.6 cho CPython
   3.15/3.15t Linux x86_64 (manylinux và musllinux). Trường `requires_dist` của Playwright 1.66.1 trên PyPI
   chỉ liệt kê Greenlet. Giữ `pyee` riêng đến khi thử gỡ trên cả bộ E2E và mẫu web-api-ts (D-1010).
-  Trình duyệt (Chrome Headless Shell bản Playwright ghim, `playwright install --with-deps --only-shell chromium`)
-  chỉ tải trên runner, không vào repo. Telemetry Playwright: chưa có tuyên bố chính thức (research
+  Job `app-e2e` chạy [prepare-chromium.sh](../../framework/templates/packs/web-api-ts/starter/tests_e2e/prepare-chromium.sh)
+  để cài Chrome Headless Shell bằng `playwright install --only-shell chromium` và thử khởi chạy.
+  Script chỉ gọi `playwright install-deps chromium` khi cần. Trình duyệt nằm ngoài repo.
+  Telemetry Playwright: chưa có tuyên bố chính thức (research
   `research/2026-10-21-app-e2e.md` §1.14).
 - **axe-core 4.14.0 (MPL-2.0) — mã chép vào repo, không phải gói pip:** `tests_e2e/vendor/axe/axe.min.js` nguyên văn từ
   tarball npm (sha256 `20c09fe157a8a34a30e241aaa1fcdade657734f08ab379ecfbeb7d45cc46e878`), kèm `LICENSE`,
@@ -79,6 +81,7 @@ license ngoài allowlist: `tests/test_blueprint_evidence.py` đỏ.
 | pip-audit | `requirements-audit.txt` | Quét lỗ hổng đã biết của mọi tệp ghim và sinh SBOM | Không có dữ liệu lỗ hổng |
 | zizmor | `requirements-audit.txt` | Tìm lỗi bảo mật trong workflow GitHub Actions | Không có bộ đọc YAML |
 | playwright | `requirements-e2e.txt` | Chạy app cục bộ trên trình duyệt thật ở job `app-e2e` | Không điều khiển được trình duyệt |
+| pyee | `requirements-e2e.txt` | Giữ môi trường hiện tại đến khi thử gỡ trên cả E2E và mẫu web-api-ts (D-1010) | Thử bỏ hẳn vì Playwright 1.66.1 chỉ yêu cầu Greenlet |
 
 ## `requirements-dev.txt`
 
