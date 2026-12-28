@@ -570,6 +570,19 @@ class StaleTest(TransactionBase):
             self.refused("SOURCE_MISMATCH")
         self.assertEqual(self.apply()["state"], "committed")
 
+    def test_receipt_only_confirms_a_retry_at_the_planned_root(self) -> None:
+        committed = self.apply()
+        self.assertEqual(committed["state"], "committed")
+        self.assertEqual(self.apply(), committed)
+        receipts = self.receipts()
+        self.assertEqual(len(receipts), 1)
+        self.assertEqual(receipts[0]["transaction_id"], committed["transaction_id"])
+
+        here, self.target = self.target, self.tmp / "ban-da-cai"
+        shutil.copytree(here, self.target, symlinks=True)
+        self.refused("STALE_PLAN", ".")
+        self.assertEqual(self.receipts(), receipts)
+
     def test_plan_edited_by_hand_or_input_outside_the_plan_changed(self) -> None:
         write_tree(self.target, {".claude/commands/adr.md": "lệnh riêng che skill\n"})
         self.refused("OWNERSHIP_CONFLICT", ".claude/skills/adr/SKILL.md")
