@@ -6,6 +6,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Diễn tập quay lui kiểm đúng phiên bản CLI và toàn bộ nội dung `PROGRESS.md` để tránh báo đạt khi chỉ còn dòng đánh dấu.
+
 - Đồng bộ Playwright Python 1.66.1 giữa E2E và mẫu web-api-ts, nâng filelock trong bộ kiểm phụ thuộc lên 4.7.0.
 
 - Nâng cấp trả `STALE_PLAN` khi áp lại kế hoạch ở thư mục gốc khác, kể cả khi bản sao có đủ biên nhận.
