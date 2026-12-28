@@ -300,6 +300,23 @@ class KpiTest(Base):
         self.assertEqual(metrics["balance.unassigned"]["value"], 36)
         self.assertEqual(metrics["balance.total"]["value"], 71)
         self.assertEqual(metrics["unattributed.not_in_plan.usd"]["value"], 8)
+        for layer in cb.ATTR_LAYERS:
+            for unit in ("usd", "runs"):
+                key = f"coverage.layer.{layer}.{unit}_share"
+                self.assertLess(metrics[key]["value"], self.m[key]["value"])
+
+    def test_default_plan_survives_switch_to_named_plan(self) -> None:
+        default = self.p.base / "docs/autopilot/PLAN.md"
+        default.write_text(PLAN_B.replace("T-0020", "T-0099"), encoding="utf-8")
+        index = ci.plan_index(self.p.base)
+        self.assertEqual(index["T-0099"], default)
+        self.assertEqual(index["T-0021"].name, "PLAN-b.md")
+        tasks = cb.task_index(self.p.base)
+        self.assertIn("T-0099", tasks)
+        metrics = self.idx(self.build())
+        for layer in cb.ATTR_LAYERS:
+            key = f"coverage.layer.{layer}.tokens_share"
+            self.assertGreater(metrics[key]["value"], self.m[key]["value"])
 
     def test_deep_causes(self) -> None:
         self.assertEqual(self.m["deep.cause.declared.runs"]["value"], 2)
@@ -518,8 +535,9 @@ class AttributionLayerTest(Base):
         self.assertEqual(self.value("coverage.layer.direct_branch_window.usd_share"), round(51 / total, 4))
         self.assertEqual(self.m["coverage.layer.direct.usd_share"]["denominator_usd"], total)
         self.assertEqual(self.value("coverage.ambiguous.usd"), round(4 / total, 4))  # a1 (3) + `y` hai mã trong mô tả
-        # 18 lần chạy = 12 của sổ (11 có task) + 6 transcript; gán: 11 + `w` + phiên 2
-        self.assertEqual(self.value("coverage.layer.direct_branch_window.runs_share"), round(13 / 18, 4))
+        # 12 lượt sổ có 10 task hợp lệ (c10 ngoài PLAN, c11 sai mã). Thêm 6 lượt transcript.
+        self.assertEqual(self.value("coverage.layer.direct.runs_share"), round(11 / 18, 4))  # thêm w
+        self.assertEqual(self.value("coverage.layer.direct_branch_window.runs_share"), round(12 / 18, 4))  # thêm phiên 2
         # phiên chính 20 + phần `none` 1 + phần mơ hồ 3 của phiên 2
         self.assertEqual(self.value("unattributed.main.usd"), 24.0)
 

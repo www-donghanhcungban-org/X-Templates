@@ -1512,9 +1512,10 @@ def _guides(framework: Path) -> dict[str, Guide]:
 
 
 @functools.lru_cache(maxsize=64)
-def _guide_cues(raw: str) -> dict[tuple[str, ...], str]:
+def _guide_cues(raw: str) -> tuple[tuple[tuple[str, ...], str], ...]:
     """Chỉ giữ dấu hiệu từ danh mục, không giữ truy vấn. Đổi nội dung thì dùng khóa mới."""
-    return {_workflow_words(cue): cue.strip() for cue in raw.split(",")}
+    # Chỉ gộp khóa sau khi đối chiếu dấu, để "màu chữ" không bị "mẫu chữ" ghi đè.
+    return tuple((_workflow_words(cue), cue.strip()) for cue in raw.split(","))
 
 
 def _compatible_cue(label: str, typed: tuple[str, ...]) -> bool:
@@ -1535,9 +1536,7 @@ def _guide_score(guide: Guide, phrase: str, typed: tuple[str, ...]) -> tuple[int
     if phrase.strip() in (name, "kho " + name):
         return 10_000, dataclasses.replace(guide, matched=(guide.name,))
     cues = _guide_cues(guide.cues)
-    hits = {
-        cue: label for cue, label in cues.items() if f" {' '.join(cue)} " in phrase and _compatible_cue(label, typed)
-    }
+    hits = {cue: label for cue, label in cues if f" {' '.join(cue)} " in phrase and _compatible_cue(label, typed)}
     return sum(map(len, hits)), dataclasses.replace(guide, matched=tuple(hits.values()))
 
 
