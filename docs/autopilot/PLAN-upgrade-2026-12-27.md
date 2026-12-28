@@ -83,6 +83,8 @@ Khóa 300 câu mới, gồm 240 câu thuộc phạm vi và 60 câu ngoài phạm
 
 ## 6. Hồ sơ quyết định cuối kỳ
 
+Ngày 28/12, [diễn tập x-shop](../../research/2026-12-28-upgrade-x-shop.md) dừng trước commit. Chưa nghiệm thu quay lui nên chưa chuyển sang xboss.
+
 Mỗi thay đổi ghi một dòng gồm SHA trước/sau, repo, số mẫu, kiểm tra đã chạy và chưa chạy, USD/task, token, thời gian, vấn đề phát hiện, kết quả quay lui, người quyết định và ngày xem lại. Tách kết luận kỹ thuật khỏi quyết định áp dụng trên dự án đích.
 
 - **Giữ và đề xuất phát hành** khi kiểm tra hiện hành đạt, có bằng chứng phù hợp với mục tiêu và đã diễn tập quay lui.
