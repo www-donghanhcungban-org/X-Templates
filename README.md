@@ -180,6 +180,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and the [framework conventions](framework
 
 [English](#x-templates--software-development-reference-framework) | **Tiếng Việt**
 
+[Lộ trình 90 ngày](ROADMAP.md) · [Kế hoạch thực hiện](docs/autopilot/PLAN-harden-owner-2026-12-28.md) · [Báo cáo tiếp quản](docs/ops/AUDIT-REPORT-2026-12-28-full.md)
+
 > Thư viện **yêu cầu có ID** cho mọi loại phần mềm và ngành nghề, kèm công cụ ghép thành checklist dự án, kiểm "xong" bằng máy,
 > và harness để AI agent **tự làm đến khi hoàn thành** mà vẫn dừng đúng chỗ cần người.
 > Tài liệu chi tiết chủ yếu bằng tiếng Việt; phiên bản, chuẩn và luật có nguồn và ngày kiểm tra theo từng mục. Mục ghi **chưa xác minh** cần đối chiếu trước khi áp dụng.

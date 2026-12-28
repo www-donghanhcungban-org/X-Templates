@@ -1,0 +1,51 @@
+# X-Templates · Lộ trình 90 ngày từ 28/12/2026 đến 27/03/2027
+
+**Quyết định D-1011. Giữ dòng 3.x. Tạm dừng mở rộng nâng cấp.** Việc đầu tiên là chứng minh một nhóm đã dùng
+X-Templates có thể nâng khung, tiếp tục làm việc và quay về bản cũ mà giữ nguyên thay đổi riêng.
+Đợt rà đã tái hiện ba trường hợp báo thành công sai. [Báo cáo và giới hạn kiểm tra](docs/ops/AUDIT-REPORT-2026-12-28-full.md)
+ghi mốc ban đầu. [PLAN thực hiện](docs/autopilot/PLAN-harden-owner-2026-12-28.md) ghi thứ tự PR và cách nghiệm thu.
+
+## Sản phẩm cần cải thiện cho ai
+
+| Người dùng | Việc họ cần làm trọn vẹn | Kết quả phải nhìn thấy |
+|---|---|---|
+| Người duy trì kho đã cài khung | Xem trước phần sẽ đổi, nâng một lần, chạy lại và lùi khi cần | Tệp riêng nguyên vẹn, báo đúng kho và phiên bản, biết ngay bước nào cần người xử lý |
+| Kỹ sư tiếp quản dự án | Từ một triệu chứng, tìm đúng hướng dẫn, sửa và chạy phép kiểm phù hợp | Ví dụ về cô lập dữ liệu giữa các tenant phải dẫn tới kiểm phân quyền. Khi thiếu thông tin, công cụ cần nêu điều còn thiếu |
+| Người quyết định phát hành | Xem bằng chứng gắn với đúng bản và biết chi phí cho một việc đạt nghiệm thu | Thấy cả lượt hỏng, chi phí chưa gán, các miễn trừ, đường lùi và người nhận rủi ro |
+
+**Chỉ số chính** là số lượt hoàn tất đủ chu trình nâng, cài lại, kiểm nghiệp vụ, lùi và kiểm lại trên tổng số lượt
+đã bắt đầu với cùng ứng viên. Ghi riêng thành công, lỗi và bị chặn. Đổi SHA thì mở dòng mới, giữ nguyên lịch sử.
+Hiện có [một lượt thực hành trên x-shop](research/2026-12-28-upgrade-x-shop.md), chưa có lượt chứng minh đủ chu trình.
+Chạy thử chỉ xem kế hoạch cài đặt không tính vào mẫu. Một lần xác nhận nhầm đích, mất tệp, tăng quyền ngoài dự kiến
+hoặc không thể phục hồi là đủ để ngừng nhân rộng.
+
+## Ba mốc chủ dự án cần quyết định
+
+| Kỳ đối soát | Kết quả muốn đạt | Bằng chứng để đi tiếp | Nếu chưa đạt |
+|---|---|---|---|
+| **Ngày 1–30** · 28/12–26/01 | Tin được kết quả nâng và lùi | Ba ca sai bị từ chối, đối chứng hợp lệ vẫn qua. Một bản sao x-shop hoàn tất đủ chu trình. Kiểm từng khoản đỏ, cam và hạn cũ trong [sổ](docs/ops/AUDIT-STATUS.md). | Giữ bản phát hành hiện tại. Cách ly lỗi có trước, ghi chủ và ngày xét lại cho từng trở ngại. Chưa chuyển sang xboss. |
+| **Ngày 31–60** · 27/01–25/02 | Kiểm khả năng lặp lại và chi phí ở kho khác | Nếu qua mốc đầu, lần lượt thử trên bản sao xboss và một kho nâng xa như hotel-manager sau khi xác minh lại bản nguồn. Mục tiêu lũy kế 3/3 kho có lần nâng và lùi thành công cùng ứng viên, không còn hồi quy chưa xử lý. Báo cả tỷ lệ theo lượt. | Giữ phạm vi ở các kho đã kiểm. Mỗi lần lỗi sinh một ca hồi quy. Chưa đủ mẫu thì tiếp tục thu số, giữ nguyên mặc định. |
+| **Ngày 61–90** · 26/02–27/03 | Chọn cải tiến đáng duy trì trên 3.x | So chi phí, thời gian, tỷ lệ mở lại và lỗi lọt trên ít nhất 10 cặp việc tương đương mỗi kho, đủ 3 kho. Kiểm lại các hạn tháng 2 và tháng 3. Chủ kho chọn giữ, lùi hay thử thêm cho từng thay đổi. | Công bố phần chưa chứng minh. Không lấy số liệu của một kho đại diện cho ba kho. Duy trì đường nâng cũ còn hoạt động. |
+
+Đây là **mốc đánh giá**, không hẹn ngày phát hành. [D-1006 và kế hoạch 30 ngày](docs/autopilot/PLAN-upgrade-2026-12-27.md)
+vẫn chi phối phạm vi đến khi xong cả nâng cấp và trả nợ. Các hạn sớm hơn trong [sổ task](docs/autopilot/OPEN-TASKS.md)
+vẫn có hiệu lực. Khi một mốc bị chặn, tiếp tục các việc độc lập về bằng chứng, khả năng phục hồi và nợ đến hạn.
+
+## Chọn việc đầu tư tiếp
+
+1. **Bắt buộc.** Sửa các kết luận sai, bảo toàn dữ liệu và quyền. Đối chiếu 14 [bất biến nghiệm thu](docs/ops/DETERMINISTIC-ACCEPTANCE.md).
+   Nghĩa vụ chờ quyền thực, chi phí thật hoặc dữ liệu thật do chủ kho quyết định. Phát hành cần G7 trên đúng cây và quyết định riêng.
+2. **Ưu tiên tiếp theo.** Giảm công sức tiếp quản và nghiệm thu. Theo [phương pháp đo](docs/autopilot/PLAN-upgrade-2026-12-27.md),
+   mục tiêu giảm 25% chi phí trên việc đạt, 25% thời gian đến merge và 40% token mở phiên. Tách ước tính khỏi thanh toán.
+   Nếu một bên gán được dưới 70% chi phí, chưa kết luận tiết kiệm. Mục tiêu độ phủ là 90%. Không đánh đổi lỗi nghiêm trọng lấy tốc độ.
+3. **Thử có đối chứng.** Cải thiện tra cứu tiếng Việt khi đã khóa bộ câu hỏi mới. Đo cả tìm đúng và biết từ chối.
+   Đưa câu đã lộ vào bộ hồi quy. Chỉ thay mặc định nếu qua ngưỡng ở mục 4 của kế hoạch 30 ngày.
+   [Design-First](docs/ops/DESIGN-FIRST-BENCH.md) cần có số riêng về việc hoàn tất và sửa lại trước khi ưu tiên thêm.
+4. **Chưa đầu tư.** Phiên bản 4.0, thêm gói sản phẩm, mở quyền merge liên kho, bật lại PowerShell, mua dịch vụ hay tách lớn mã lõi.
+   Mỗi đề xuất mới phải chỉ ra người dùng đang bị chặn, bằng chứng, phương án lùi và việc sẽ nhường chỗ. Xét 4.0 khi buộc phá tương thích.
+
+## Nhịp điều hành
+
+Mỗi tuần người điều phối chốt SHA, đối soát từng sổ theo số đầu kỳ, mới, đã xử lý và còn lại. Đếm theo ID trong từng sổ.
+Giữ riêng việc bị chặn và nợ đã chấp nhận có hạn. Ghi kết quả và liên kết bằng chứng vào [PROGRESS](PROGRESS.md).
+Đến mỗi mốc, chủ dự án xem lại thứ tự ưu tiên và quyết định áp dụng theo từng kho. Đổi phạm vi phải ghi quyết định và chi phí cơ hội.
