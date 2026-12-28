@@ -6,6 +6,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- `find --guide` nhận cụm “đổi ngôn ngữ” cả khi gõ không dấu và ưu tiên hướng dẫn bản địa hóa khi đổi sang tiếng Việt.
+
 - Tài liệu `contrast` nêu cách xử lý cặp không đọc được màu. Kiểm tự động các cờ của `contrast` và `vendor-check` trong README và mục Kiểm tương ứng.
 
 - Bài kiểm tắt máy chủ của `web-api-ts` giới hạn từng lần dò TCP và chỉ chấp nhận `ECONNREFUSED` khi xác nhận cổng đã đóng.
