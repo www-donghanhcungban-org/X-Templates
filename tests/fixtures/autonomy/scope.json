@@ -2,6 +2,18 @@
  "note": "ID bắt buộc (REC §2 + 🔴/🟠 đã sửa) mà corpus autonomy-bench không phủ, kèm lý do; thêm ca thì gỡ ID khỏi đây.",
  "out_of_scope": [
   {
+   "reason": "Việc chọn truy vấn REST xảy ra trước khi có rollup đầu vào của bench. CiRunStateTest dùng FakeGh kiểm URL và phán quyết.",
+   "ids": ["AUD-HAR-1118"]
+  },
+  {
+   "reason": "Đối chiếu PLAN và tỷ lệ chi phí theo lớp thuộc báo cáo, kiểm bằng KpiTest và AttributionLayerTest.",
+   "ids": ["AUD-HAR-1119", "AUD-HAR-1120"]
+  },
+  {
+   "reason": "Tra dấu hiệu trong danh mục tùy chỉnh thuộc CLI find, kiểm bằng FindWorkflowTest.",
+   "ids": ["AUD-HAR-1121"]
+  },
+  {
    "reason": "Gán USD sau loại trùng theo PLAN nằm ngoài quyết định guard và merge, kiểm bằng tests.test_cost_baseline.KpiTest.",
    "ids": ["AUD-HAR-1113"]
   },

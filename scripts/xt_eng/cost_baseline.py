@@ -326,7 +326,7 @@ def task_index(base: Path) -> dict[str, TaskInfo]:
     out: dict[str, TaskInfo] = {}
     current = base / "docs" / "autopilot"
     archive = base / "docs" / "archive" / "autopilot"
-    for plan in [*first, *sorted(current.glob("PLAN-*.md")), *sorted(archive.glob("PLAN-*.md"))]:
+    for plan in [*first, *ci.plan_files(current), *ci.plan_files(archive)]:
         try:
             parsed = xt.parse_plan(plan)
         except (OSError, ValueError):
@@ -907,7 +907,8 @@ def gather(
     """(khoản sổ, khoản chỉ có ở transcript, thống kê transcript, đếm thời điểm chạy). Sự kiện sổ thiếu `run_ts` lấy
     thời điểm từ transcript cùng `cost_id` (chỉ đọc, sổ không ghi bù — SPEC-slice-ledger §2.10)."""
     ledger = [
-        replace(i, task=None, why="not_in_plan") if i.task and i.task not in tasks else i for i in ledger_items(events)
+        replace(i, task=None, cand=None, why="not_in_plan") if i.task and i.task not in tasks else i
+        for i in ledger_items(events)
     ]
     tx_items: list[Item] = []
     tx: Doc = {}

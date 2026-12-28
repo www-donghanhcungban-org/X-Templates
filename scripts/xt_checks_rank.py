@@ -161,8 +161,11 @@ def rest_checks(
 
 
 def wants_runs(runs: list[dict[str, Any]]) -> bool:
-    """Lần mới có thể đang chờ dù lần nháp đã xanh. Nếu còn pending thì đã chặn merge."""
-    states = {_state(rest_entry(c, {})) for c in runs}
+    """Check chờ từ app khác có thể bị ruleset loại, nên vẫn phải tìm suite mới."""
+    entries = [rest_entry(c, {}) for c in runs]
+    states = {_state(entry) for entry in entries}
+    if len({entry.get("appId") for entry in entries}) > 1:
+        return True
     red = states - SUPERSEDED_QUIET - {"SUCCESS", "PENDING"}
     return bool(red) or (bool(states) and "PENDING" not in states) or shared_suites(runs)
 

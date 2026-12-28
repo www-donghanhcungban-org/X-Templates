@@ -6198,6 +6198,24 @@ class CiRunStateTest(unittest.TestCase):
                 checks = xt._pr_rest("7")["statusCheckRollup"]
                 self.assertEqual(xt._ci_blocker({"statusCheckRollup": checks}), ("wait", ["CI đang chạy: CI"]))
 
+    def test_pending_from_other_app_cannot_hide_queued_run(self):
+        path = f"{FakeGh.REPO}/actions/runs?head_sha={FakeGh.SHA}&per_page=100"
+        wf = {"workflow_runs": [suite(36), suite(47, "queued")]}
+        runs = [
+            rest_run(1, "quality", "completed", "success", at("10:01"), 36),
+            rest_run(2, "quality", "queued", None, None, 56, app=42),
+        ]
+        params = {
+            "strict_required_status_checks_policy": False,
+            "required_status_checks": [{"context": "quality", "integration_id": 15368}],
+        }
+        rules = [{"type": "required_status_checks", "parameters": params}]
+        gh = FakeGh(runs=runs, statuses=[], rules=rules, raw={path: json.dumps(wf)})
+        with gh.patch():
+            pr = xt._pr_rest("7")
+        self.assertEqual(xt.merge_decision(pr, 3)["verdict"], "wait")
+        self.assertIn(path.replace(FakeGh.REPO, "repos/o/r"), gh.paths())
+
     def test_pr_rest_reads_run_state_when_red(self):
         # chỉ có lần nháp đỏ (không tên nào ở 2 suite) → vẫn hỏi `actions/runs` để thấy lần đủ đã xếp hàng
         runs = [

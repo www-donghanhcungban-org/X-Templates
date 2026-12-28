@@ -82,6 +82,16 @@ class FindWorkflowTest(unittest.TestCase):
                 self.assertEqual((code, error), (0, ""))
                 self.assertEqual(json.loads(output)["results"][0]["matched"], ["bí mật"])
 
+    def test_guide_keeps_distinct_labels_with_same_folded_words(self) -> None:
+        self.write("guides.md", GUIDES.replace("tải chậm", "màu chữ, mẫu chữ"))
+        for query in ("màu chữ", "mẫu chữ", "mau chu", "màu chữ mẫu chữ"):
+            with self.subTest(query=query):
+                code, output, err = self.cli("--guide", "--json", query)
+                self.assertEqual((code, err), (0, ""))
+                (label,) = json.loads(output)["results"][0]["matched"]
+                self.assertIn(label, ("màu chữ", "mẫu chữ") if "mau" in query else query)
+        self.assertEqual(self.cli("--guide", "máu chữ")[0], 1)
+
     def test_guide_keeps_equivalent_tone_placements(self) -> None:
         self.write("guides.md", GUIDES.replace("tải chậm", "lộ khóa"))
         for query in ("lộ khóa", "lộ khoá", "lo khoa", unicodedata.normalize("NFD", "lộ khoá")):

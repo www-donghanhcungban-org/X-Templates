@@ -2241,3 +2241,10 @@
 - Chọn: Bảo vệ commondir và giữ nguyên chặn với fd, hết ngân sách
 - Lý do (tiêu chí chất lượng cuối): ADR-0139 giữ chặn bảo thủ. Mã BUDGET vẫn chặn. Trường hợp dựng commondir cần hồi quy trên cả hai chế độ trước khi sửa.
 - Đường lùi: Hoàn nguyên sửa guard và mở lại HAR-849 nếu sai quyết định.
+
+### D-1009 · 2026-12-28T02:00:09+00:00 · Duyệt PLAN-harden-delta-2026-12-28 cho bốn lỗi rà sau #1526?
+
+- Phương án: (1) Sửa tại nguồn phân loại, giữ bằng chứng trước và sau cho cả ba nhóm · (2) Ghi nợ rồi chờ lần rà tiếp theo
+- Chọn: Sửa tại nguồn phân loại, giữ bằng chứng trước và sau cho cả ba nhóm
+- Lý do (tiêu chí chất lượng cuối): Sai phán quyết CI, sai số đo và mất dấu hiệu đã có ca tái hiện. Theo D-1006 sửa trước khi xét G7, không nới cổng.
+- Đường lùi: Hoàn nguyên PR và mở lại các mục tương ứng trong sổ.
