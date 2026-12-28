@@ -38,7 +38,7 @@
 - **E2E app cục bộ (T-1992, D-133):** `requirements-e2e.txt` (Playwright for Python và bắc cầu) chỉ cài ở job CI
   `app-e2e` và máy dev chạy `tests_e2e/`; không nằm trong `xt.yaml` (`test`/`gate`), không phải phụ thuộc runtime của
   `xt.py app` (vẫn chỉ stdlib), không phân phối kèm khung hay dự án đích. Hash từ PyPI JSON từng phiên bản, đối chiếu
-  2026-11-14. Khoá giữ 9 hash của Playwright 1.66.0 (#1229) và chọn wheel Greenlet 3.5.6 cho CPython 3.15/3.15t Linux x86_64
+  2026-11-14. Khoá giữ 9 hash của Playwright 1.66.1 và chọn wheel Greenlet 3.5.6 cho CPython 3.15/3.15t Linux x86_64
   (manylinux và musllinux). Bản `pyee` 14.0.0 dùng trên 3.15 nằm trong dải `>=13,<15` của Playwright.
   Trình duyệt (Chrome Headless Shell bản Playwright ghim, `playwright install --with-deps --only-shell chromium`)
   chỉ tải trên runner, không vào repo. Telemetry Playwright: chưa có tuyên bố chính thức (research
@@ -103,7 +103,7 @@ license ngoài allowlist: `tests/test_blueprint_evidence.py` đỏ.
 | charset-normalizer | 3.5.3 | MIT |
 | cyclonedx-python-lib | 11.14.0 | Apache-2.0 |
 | defusedxml | 0.7.1 | PSFL |
-| filelock | 4.6.2 | MIT |
+| filelock | 4.7.0 | MIT |
 | idna | 3.22 | BSD-3-Clause |
 | license-expression | 30.4.4 | Apache-2.0 |
 | markdown-it-py | 4.3.0 | MIT |
@@ -136,7 +136,7 @@ trước (chưa xác minh lại).
 
 | Gói | Bản | License | Dùng ở |
 |---|---|---|---|
-| playwright | 1.66.0 | Apache-2.0 | job CI `app-e2e`, máy dev (`tests_e2e/`) |
+| playwright | 1.66.1 | Apache-2.0 | job CI `app-e2e`, máy dev (`tests_e2e/`) |
 | greenlet | 3.5.6 | MIT AND PSF-2.0 | như trên (bắc cầu của playwright) |
 | pyee | 14.0.0 | MIT | như trên (bắc cầu) |
 | typing-extensions | 4.16.0 | PSF-2.0 | như trên (bắc cầu của pyee) |
@@ -148,8 +148,11 @@ Job `verify-render` của `pack-web-api.yml` cài bộ test từ [package-lock.j
 Các gói này chạy khi kiểm giao diện và không được phân phối trong bản phát hành khung. Ngày 2026-11-28, metadata phiên bản,
 license và `dist.integrity` SHA-512 ở bốn nguồn dưới đây khớp lockfile. Ngày 2026-12-25, `playwright` và `playwright-core`
 1.66.1 (đăng 2026-12-17, đã qua cooldown 7 ngày `BASE-DEP-019`, không deprecated) khớp lockfile ở cả ba trường đó
-(`playwright-core` 1.66.1 là phụ thuộc của `playwright` 1.66.1). Bản pip 1.66.1 đăng 2026-12-18 15:22 UTC, chưa đủ 7 ngày
-nên `requirements-e2e.txt` còn ở 1.66.0.
+(`playwright-core` 1.66.1 là phụ thuộc của `playwright` 1.66.1).
+
+Ngày 2026-12-28 đã đối chiếu giấy phép và SHA-256 của 9 tệp [Playwright](https://pypi.org/pypi/playwright/1.66.1/json)
+và 2 tệp [filelock](https://pypi.org/pypi/filelock/4.7.0/json) trên PyPI. Cả hai đăng ngày 2026-12-18,
+đã qua 7 ngày và không có tệp nào bị rút.
 
 | Gói | Bản | License | Quan hệ | Nguồn registry |
 |---|---|---|---|---|
