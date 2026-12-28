@@ -35,11 +35,12 @@
   .github/workflows` (không gọi API, không cần token; đỏ khi có finding high). Máy dev chạy bằng `zizmor` trần phải đặt
   `ZIZMOR_OFFLINE=true` hoặc có token GitHub, nếu không audit `artipacked` báo 401 khi liệt kê tag. Cục bộ 2026-10-21:
   cài `--require-hashes` vào venv tạm exit 0; quét 9 workflow: 0 finding (16 ignored, 13 suppressed). Chỉ chạy trên runner CI/dev, không phân phối kèm.
-- **E2E app cục bộ (T-1992, D-133):** `requirements-e2e.txt` (Playwright for Python và bắc cầu) chỉ cài ở job CI
+- **E2E app cục bộ (T-1992, D-133):** `requirements-e2e.txt` chỉ cài ở job CI
   `app-e2e` và máy dev chạy `tests_e2e/`; không nằm trong `xt.yaml` (`test`/`gate`), không phải phụ thuộc runtime của
-  `xt.py app` (vẫn chỉ stdlib), không phân phối kèm khung hay dự án đích. Hash từ PyPI JSON từng phiên bản, đối chiếu
-  2026-11-14. Khoá giữ 9 hash của Playwright 1.66.1 và chọn wheel Greenlet 3.5.6 cho CPython 3.15/3.15t Linux x86_64
-  (manylinux và musllinux). Bản `pyee` 14.0.0 dùng trên 3.15 nằm trong dải `>=13,<15` của Playwright.
+  `xt.py app` (vẫn chỉ stdlib), không phân phối kèm khung hay dự án đích. Mốc 2026-11-14 ở đầu tệp là lần kiểm cũ.
+  Đã đối chiếu lại 9 hash của Playwright 1.66.1 ngày 2026-12-28. Khoá chọn wheel Greenlet 3.5.6 cho CPython
+  3.15/3.15t Linux x86_64 (manylinux và musllinux). Trường `requires_dist` của Playwright 1.66.1 trên PyPI
+  chỉ liệt kê Greenlet. Giữ `pyee` riêng đến khi thử gỡ trên cả bộ E2E và mẫu web-api-ts (D-1010).
   Trình duyệt (Chrome Headless Shell bản Playwright ghim, `playwright install --with-deps --only-shell chromium`)
   chỉ tải trên runner, không vào repo. Telemetry Playwright: chưa có tuyên bố chính thức (research
   `research/2026-10-21-app-e2e.md` §1.14).
@@ -138,7 +139,7 @@ trước (chưa xác minh lại).
 |---|---|---|---|
 | playwright | 1.66.1 | Apache-2.0 | job CI `app-e2e`, máy dev (`tests_e2e/`) |
 | greenlet | 3.5.6 | MIT AND PSF-2.0 | như trên (bắc cầu của playwright) |
-| pyee | 14.0.0 | MIT | như trên (bắc cầu) |
+| pyee | 14.0.0 | MIT | ghim riêng trong bộ E2E |
 | typing-extensions | 4.16.0 | PSF-2.0 | như trên (bắc cầu của pyee) |
 | axe-core (vendored, `tests_e2e/vendor/axe/`) | 4.14.0 | MPL-2.0 (chấp nhận — xem trên) | chỉ test E2E, không phân phối kèm |
 

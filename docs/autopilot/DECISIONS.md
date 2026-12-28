@@ -2248,3 +2248,10 @@
 - Chọn: Sửa tại nguồn phân loại, giữ bằng chứng trước và sau cho cả ba nhóm
 - Lý do (tiêu chí chất lượng cuối): Sai phán quyết CI, sai số đo và mất dấu hiệu đã có ca tái hiện. Theo D-1006 sửa trước khi xét G7, không nới cổng.
 - Đường lùi: Hoàn nguyên PR và mở lại các mục tương ứng trong sổ.
+
+### D-1010 · 2026-12-28T08:42:12+00:00 · Xử lý phát hiện khi rà #1531 và #1532 thế nào?
+
+- Phương án: (1) Giữ các gói đã kiểm, sửa nguồn và mốc kiểm kê, bắt buộc có khóa trước khi tạo token · (2) Gỡ pyee ngay và cho phép action tự chọn phương thức xác thực
+- Chọn: Giữ các gói đã kiểm, sửa nguồn và mốc kiểm kê, bắt buộc có khóa trước khi tạo token
+- Lý do (tiêu chí chất lượng cuối): PyPI chỉ khai greenlet cho Playwright 1.66.1, chưa thử gỡ pyee trên các dự án. OIDC khi thiếu khóa trái hợp đồng phát hành. Giữ quyền và phạm vi cũ.
+- Đường lùi: Quay về SHA v3.4.0 và bản ghim trước #1531 nếu kiểm hồi quy đỏ.
