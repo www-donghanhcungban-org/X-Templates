@@ -10,6 +10,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 - Đồng bộ Playwright Python 1.66.1 giữa E2E và mẫu web-api-ts, nâng filelock trong bộ kiểm phụ thuộc lên 4.7.0.
 
+- Nâng cấp trả `STALE_PLAN` khi áp lại kế hoạch ở thư mục gốc khác, kể cả khi bản sao có đủ biên nhận.
+
 - Kiểm tra lần chạy CI mới khi nhiều ứng dụng báo trạng thái. Chỉ tính chi phí gán được cho mã thuộc PLAN, kể cả `PLAN.md` sau khi đổi vòng. Giữ các dấu hiệu khác dấu khi tra hướng dẫn. Làm rõ bằng chứng tương phản cho cặp bị bỏ qua. Ghim lại guard sau #1522 cho ba bản CPython.
 
 - `find --guide` nhận cụm “đổi ngôn ngữ” cả khi gõ không dấu và ưu tiên hướng dẫn bản địa hóa khi đổi sang tiếng Việt.
