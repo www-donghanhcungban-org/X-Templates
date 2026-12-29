@@ -4,7 +4,9 @@
 
 ## Đang làm
 
-- [Rà sau #1549](docs/ops/AUDIT-REPORT-2026-12-29-queues.md) trên `d85986bb`. D-1018 và D-1019 xử lý tranh ô Windows, chia ô giữa các nhóm và huỷ việc đang chờ ở [T-5953, T-5954](docs/autopilot/PLAN-harden-cpu-cancel.md). Trước khi ký G7 cần dựng lại ghim guard theo ADR-0190.
+- [T-5956 và T-5957](docs/autopilot/PLAN-harden-pr-cancel.md) đã qua rà lại trên Linux và Windows. Sau khi gộp, cập nhật mốc audit và kiểm G7.
+
+- [Rà sau #1549](docs/ops/AUDIT-REPORT-2026-12-29-queues.md) và sửa chờ CPU ở #1550. Đã gộp ghim guard ở #1551.
 
 - Đã gộp [FB-018](docs/autopilot/PLAN-harden-fb018.md) và [chờ CPU](docs/autopilot/PLAN-harden-heavy-wait.md). [Đợt trước](docs/ops/AUDIT-REPORT-2026-12-29-delta.md) và [T-5946](research/2026-12-29-gitleaks-main.md) đã có bằng chứng.
 

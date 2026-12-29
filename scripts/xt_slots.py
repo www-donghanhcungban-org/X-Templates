@@ -16,6 +16,7 @@ import errno
 import importlib
 import os
 import re
+import stat
 import sys
 import time
 import types
@@ -189,10 +190,35 @@ def nested(jobs: Optional[int] = None, env: Optional[MutableMapping[str, str]] =
                 e[k] = v
 
 
+def _windows_pipe_alive(stdin: BinaryIO) -> Optional[Callable[[], bool]]:
+    """Quan sát đầu ghi của ống điều khiển mà không đọc hoặc mở thêm luồng."""
+    try:
+        fd = stdin.fileno()
+        mode = os.fstat(fd).st_mode
+    except OSError:
+        return None
+    if not stat.S_ISFIFO(mode):
+        return None
+    ctypes = importlib.import_module("ctypes")
+    crt = importlib.import_module("msvcrt")
+    handle = ctypes.c_void_p(crt.get_osfhandle(fd))
+    peek = ctypes.WinDLL("kernel32", use_last_error=True).PeekNamedPipe
+
+    def writer_alive() -> bool:
+        if peek(handle, None, 0, None, None, None):
+            return True
+        error = ctypes.get_last_error()
+        if error in (109, 232, 233):  # ERROR_BROKEN_PIPE, ERROR_NO_DATA, ERROR_PIPE_NOT_CONNECTED
+            return False
+        raise ctypes.WinError(error)
+
+    return writer_alive
+
+
 def hold(want: int, out: TextIO, stdin: BinaryIO, alive: Optional[Callable[[], bool]] = None) -> int:
     """`xt_slots.py hold N` cho `dev-task.sh` (T-5339): chờ đủ N ô (`0` = mọi ô), in MỘT dòng
-    `giữ tổng giây_chờ` rồi giữ tới khi stdin hết (EOF: bash cha đóng ống hoặc chết). Mặc định `alive` = cha còn sống
-    (`getppid` không đổi) — cha chết trong lúc chờ thì thôi gom."""
+    `giữ tổng giây_chờ` rồi giữ tới khi stdin hết (EOF: bash cha đóng ống hoặc chết). Khi còn chờ ô, theo dõi PID
+    cha trên POSIX và đầu ghi ống trên Windows, nơi PID cha vẫn giữ nguyên sau khi cha chết."""
     parent = os.getppid()
 
     def parent_alive() -> bool:
@@ -200,7 +226,8 @@ def hold(want: int, out: TextIO, stdin: BinaryIO, alive: Optional[Callable[[], b
 
     t0 = time.monotonic()
     n = slot_count()
-    running = alive or parent_alive
+    pipe_alive = _windows_pipe_alive(stdin) if alive is None and n and sys.platform == "win32" else None
+    running = alive or pipe_alive or parent_alive
     with acquire(want or n, total=n, alive=running) as held:
         if not running():
             return 1
