@@ -1669,7 +1669,7 @@
   },
   {
    "reason": "Corpus quyết định dùng ảnh chụp có sẵn, không tái hiện tranh ô, ngắt luồng hoặc hàng đợi trước khi có bằng chứng PR. Kiểm bằng tests.test_slots, tests.test_dev_task_parallel, tests.test_verify_parallel và tests.test_merge.MergeRequiredEvidenceTest.",
-   "ids": ["AUD-HAR-1126", "AUD-HAR-1127", "AUD-HAR-1128", "AUD-HAR-1129"]
+   "ids": ["AUD-HAR-1126", "AUD-HAR-1127", "AUD-HAR-1128", "AUD-HAR-1129", "AUD-HAR-1130"]
   }
  ]
 }
