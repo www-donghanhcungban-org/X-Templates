@@ -3,7 +3,7 @@ title: Điểm dừng bắt buộc, mức tin cậy T0–T4, leo thang
 kind: module
 prefix: LOOP-STOP
 applies_to: [all]
-updated: 2026-12-27
+updated: 2026-12-29
 ---
 
 # Điểm dừng bắt buộc, mức tin cậy T0–T4, leo thang
@@ -134,6 +134,21 @@ loại để bỏ luật guard, không chép luật của nó vào guard. Khi pa
 | Duyệt thiết kế của khách | Khách chấp nhận bản thiết kế trước khi code UI (ADR-0106) | `xt.py stage approve --design` luôn từ chối trong phiên agent, kể cả `stage_approval: agent`; guard **deny** (`STAGE_APPROVE`); `loop next/record` chặn task `(ui: yes)` và `(design: yes)` tới khi duyệt, trừ task `(design: prototype)` dựng bản đem trình (ADR-0168) (sổ đã có thì sửa/xoá dòng khai ở `PROJECT.md` không mở khoá); sổ `docs/autopilot/DESIGN.json` ghi tay → **deny** | Người |
 | Ký phát hành | Dòng ký §5 của `GO-NO-GO*.md` (đầu vào `promotion: approved` của `release-check`; mẫu GO-NO-GO §5, ADR-0068 §Quyết định 3a) | Mọi Edit/MultiEdit/NotebookEdit lên file đó → **deny** `GO_SIGN` (D-418: sửa bằng Write cả file); Write thêm hay đổi dòng ký (tên + ngày), hay đổi tiêu đề/dòng `subject:` của file đã ký (D-392) → **deny** `GO_SIGN`; Bash ghi file đó (cả liên kết tới nó, diff từ tệp/stdin không đọc được hay chạm nó, lệnh ngoài danh sách trắng nêu tên nó) và MCP ghi file đó có dòng ký → **deny**; agent lập phần máy, để trống ô Tên/Ngày (AUD-SEC-497; giới hạn: `harness-files.md` §Giới hạn). xt.yaml (cây **và** bản đã commit ở nhánh chính) khai `release_signoff: agent` (ADR-0074): agent ký bằng **một lệnh đơn chữ rõ** `xt.py release-sign --note …` — chỉ khi `release-check` không FAIL BLOCKER, việc người còn lại chỉ là chữ ký, quy mô S, không còn `loop defer` và không vòng nào đang bị chặn (cờ `loop block`/`ci-triage`, lỗi lặp, task đỏ quá trần, kết thúc `blocked` — hàng `verify` của `release-check` cũng FAIL; lối ra `loop unblock`, AUD-HAR-377); ô tên ghi `agent`, không ghi tên người; mọi dạng khác của lệnh đó → **deny** `GO_SIGN`. Chữ ký gắn ứng viên khác: người sửa dòng `subject:` rồi ký lại trong cùng tệp, hoặc dời tệp cũ khỏi gốc/`docs`/`docs/ops` rồi lập tệp mới (thêm tệp mới cạnh tệp cũ vẫn chờ ký) | Người ký §5 — hoặc agent khi `release_signoff: agent` |
 | Bế tắc máy | Cùng chữ ký lỗi lần 3, ngân sách/hạn hết | `loop record` tự đặt `blocked`; verdict `budget` | Lỗi lặp: người xem rồi `loop unblock --reason …`; hết ngân sách/hạn: `loop init --plan <đợt kế>` |
+
+**Tự xử lý trước khi hỏi chủ dự án** (D-1016). Khi công việc bị ngưng hoặc gặp vướng mắc,
+phiên chính và subagent phải đọc nguyên nhân, kiểm tra trạng thái thật và tiến trình còn chạy
+để tránh làm trùng. Trong phạm vi nhiệm vụ và quyền đã cấp ở repo, chủ động tìm và thử cách
+khắc phục an toàn, kiểm tra kết quả rồi tiếp tục. Toàn quyền trong repo không mở rộng phạm vi
+nhiệm vụ hoặc thay đổi các điểm dừng bắt buộc.
+
+Nếu công cụ chỉ ra lỗi định dạng và hướng dẫn sửa, sửa đầu vào rồi chạy lại đúng thao tác
+được phép. Ví dụ, khi tiêu đề PR thiếu loại thay đổi, thêm tiền tố phù hợp như `docs(cpu):`
+và kiểm tra bằng `xt.py pr title-check`. Nếu chính hành động bị cấm hoặc bị từ chối,
+áp dụng `LOOP-STOP-025`. Không đổi công cụ, giao lại cho agent khác hay nới quyền để vượt chặn.
+
+Khi hết cách trong quyền được giao, subagent báo phiên chính kèm lỗi, cách đã thử và kết quả.
+Phiên chính xử lý phần thuộc quyền mình, tiếp tục việc độc lập và chỉ hỏi chủ dự án khi
+cần quyền, dữ kiện hoặc quyết định chỉ chủ dự án có. Nêu rõ phần còn vướng và điều cần chủ dự án cung cấp.
 
 **Lệnh ngoài tập con guard (ADR-0063) và cách viết thay.** Guard chỉ cho chạy chữ bash nó đọc chắc; cấu trúc ngoài tập con
 bị **deny** mã `BUDGET` (lý do có "ngoài tập con guard đọc chắc"), kể cả khi lệnh vô hại — chặn thừa được chọn thay vì mô
