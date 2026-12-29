@@ -524,27 +524,49 @@ gate_report() { # $1=rc $2=tên cổng → log kết quả, exit rc
 
 # --- gate-par: nhóm độc lập của `gate` chạy nền cùng lúc (D-128) ------------------------------------------------------
 gate_par() { # → exit qua gate_report (rc = exit code nhóm đỏ đầu tiên theo thứ tự nhóm); 126 nếu guard cấm lệnh nào
-  local floor="" crit="" d i grc rc=0 ran=0 n; local -a groups=() pids=()
+  local floor="" crit="" d i grc rc=0 ran=0 n budget
+  local -a groups=() pids=() codes=()
   [ -n "$(declared_cmd test_floor)" ] && floor=" test_floor"
   [ -n "$(declared_cmd critical)" ] && crit=" critical"
   # shellcheck disable=SC2086 # $floor/$crit rỗng hoặc một tên task
   guard_turn build typecheck lint test $floor $crit || exit 126
   groups=("typecheck" "lint" "build test$floor$crit")
   slots_take "$(slot_want)" || exit 1 # giữ chung cho cả ba nhóm, tránh chờ lẫn nhau
+  budget="$(slot_want)" # dùng cả XT_JOBS do tổ tiên đã cấp
   d="$(mktemp -d)" || exit 2
-  trap 'kill "${pids[@]}" 2>/dev/null; rm -rf -- "$d"' INT TERM
+  trap 'kill "${pids[@]}" 2>/dev/null; rm -rf -- "$d"; exit 130' INT
+  trap 'kill "${pids[@]}" 2>/dev/null; rm -rf -- "$d"; exit 143' TERM
   for i in "${!groups[@]}"; do
+    # Hai ô đủ chạy kiểm kiểu và lint cùng lúc. Sau đó build và test dùng cả hai.
+    if (( budget == 2 && i == 2 )); then
+      wait "${pids[0]}"; codes[0]=$?
+      wait "${pids[1]}"; codes[1]=$?
+      unset 'pids[0]' 'pids[1]'
+    fi
     (
       SLOT_PID="" # cha giữ và nhả ô sau khi mọi nhóm kết thúc
+      if (( budget > 0 )); then
+        export XT_JOBS=1
+        if (( i == 2 && budget > 1 )); then XT_JOBS=$((budget == 2 ? 2 : budget - 2)); fi
+      fi
       RAN=0; grc=0
       for t in ${groups[$i]}; do run_task "$t" || { grc=$?; log "nhóm ĐỎ ở '$t' (exit $grc) → dừng nhóm"; break; }; done
       echo "$RAN" > "$d/$i.ran"
       exit "$grc"
     ) > "$d/$i.log" 2>&1 &
-    pids+=("$!")
+    pids[i]=$!
+    if (( budget == 1 )); then
+      wait "${pids[i]}"; codes[i]=$?
+      unset 'pids[i]'
+    fi
   done
   for i in "${!groups[@]}"; do
-    wait "${pids[$i]}"; grc=$?
+    if [ -n "${codes[i]+x}" ]; then
+      grc="${codes[i]}"
+    else
+      wait "${pids[i]}"; grc=$?
+      unset 'pids[i]'
+    fi
     log "── nhóm [${groups[$i]// / → }] exit $grc ──"
     cat -- "$d/$i.log" >&2
     n="$(cat -- "$d/$i.ran" 2>/dev/null)"; ran=$((ran + ${n:-0}))

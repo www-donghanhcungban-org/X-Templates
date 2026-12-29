@@ -245,7 +245,7 @@ def read_evidence(
     runtime: ModuleType, repo: str, number: str, head: str, base: str, branch: str, identity: str
 ) -> PrEvidence:
     """FB-018: mỗi luồng kế thừa host của cùng lần đọc. Giữ phân trang và phụ thuộc trong từng truy vấn."""
-    from concurrent.futures import ThreadPoolExecutor
+    from xt_verify_pool import interruptible_pool
 
     def ancestry() -> tuple[list[str], str]:
         chain = runtime._base_merge_chain(repo, base, head)
@@ -264,7 +264,7 @@ def read_evidence(
         return runs, flows, suites
 
     # Bắt đầu chuỗi so sánh dài trước. Không dùng chung Context giữa hai luồng, không thay lỗi bằng dữ liệu rỗng.
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with interruptible_pool(4, "xt-pr") as pool:
         history = pool.submit(copy_context().run, ancestry)
         reviews = pool.submit(copy_context().run, runtime._gh_items, f"{repo}/pulls/{number}/reviews?per_page=100")
         ci = pool.submit(copy_context().run, checks)

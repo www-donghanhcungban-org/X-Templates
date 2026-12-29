@@ -4,9 +4,9 @@
 
 ## Đang làm
 
-- [Chờ đủ CPU](docs/autopilot/PLAN-harden-heavy-wait.md) theo D-1014 cho khung và bản cài. T-5950 và T-5951 đã qua Gate. README đã đồng bộ với ADR-0206. [FB-018](docs/autopilot/PLAN-harden-fb018.md) theo D-1013 giữ nguyên hạn hook và kiểm tra khi gộp PR.
+- [Rà sau #1549](docs/ops/AUDIT-REPORT-2026-12-29-queues.md) trên `d85986bb`. D-1018 và D-1019 xử lý tranh ô Windows, chia ô giữa các nhóm và huỷ việc đang chờ ở [T-5953, T-5954](docs/autopilot/PLAN-harden-cpu-cancel.md). Trước khi ký G7 cần dựng lại ghim guard theo ADR-0190.
 
-- [Rà sau khi gộp](docs/ops/AUDIT-REPORT-2026-12-29-delta.md) trên `49e13ed4`. D-1012 sửa thứ tự kiểm tra khi giao dịch dở và bổ sung bước cài thư viện Chromium trên Linux (T-5947, T-5948). [T-5946](research/2026-12-29-gitleaks-main.md) đã quét 1.695 commit sau sửa guard, exit 0.
+- Đã gộp [FB-018](docs/autopilot/PLAN-harden-fb018.md) và [chờ CPU](docs/autopilot/PLAN-harden-heavy-wait.md). [Đợt trước](docs/ops/AUDIT-REPORT-2026-12-29-delta.md) và [T-5946](research/2026-12-29-gitleaks-main.md) đã có bằng chứng.
 
 - **Tạm dừng mở rộng nâng cấp.** [Lộ trình 90 ngày](ROADMAP.md) và [PLAN T-5941…5946](docs/autopilot/PLAN-harden-owner-2026-12-28.md) theo D-1011, giữ phạm vi [D-1006](docs/autopilot/PLAN-upgrade-2026-12-27.md). [Quét 13 nhóm](docs/ops/AUDIT-REPORT-2026-12-28-full.md) ở `65bd2efa` sau #1534. [Kiểm ghép T-5941…5943](research/2026-12-28-rollback-receipt.md) trên `9832e4a3` sau #1536 và #1537. Đã gộp T-5944 (#1539) và T-5945 (#1540). Trên `33d3ac4c`, `python3 -m unittest tests.test_app_catalog` qua 14 test. Chưa xác nhận hoàn nguyên x-shop hay ký G7. Bản đã phát hành vẫn là 3.52.0.
 

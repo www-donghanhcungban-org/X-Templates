@@ -318,6 +318,50 @@ class VerifyParallelTest(TmpDirCase):
                 self.assertEqual(events[-1], "nhả")
                 self.assertEqual(os.environ[xt_slots.JOBS], "2")
 
+    def test_interrupt_stops_waiting_gates_and_exclusive_retry(self) -> None:
+        from concurrent.futures import Future, ThreadPoolExecutor
+
+        groups = [[{"id": name, "gate": name}] for name in ("first", "other", "queued")]
+        why = {group[0]["id"]: "test" for group in groups}
+        shutdown = ThreadPoolExecutor.shutdown
+        os.environ[xt_slots.ENV] = "2"
+        for retry in (False, True):
+            with self.subTest(retry=retry):
+                blocked, closing = threading.Event(), threading.Event()
+                started = []
+                other = self.enterContext(xt_slots.acquire(1 if retry else 2, wait=0, root=self.slots, total=2))
+
+                def run(gate):
+                    started.append(gate)
+                    return (1 if retry and len(started) == 1 else 0), ""
+
+                def pause(_seconds):
+                    blocked.set()
+                    self.assertTrue(closing.wait(30))
+
+                def interrupt(*args):
+                    self.assertTrue(blocked.wait(30))
+                    raise KeyboardInterrupt
+
+                def close(pool, *args, **kwargs):
+                    other.release()
+                    closing.set()
+                    shutdown(pool, *args, **kwargs)
+
+                # Lần chạy lại chỉ tranh ô với tiến trình ngoài, nhóm còn lại dùng bằng chứng đã ghi.
+                reasons = {**why, "other": "", "queued": ""} if retry else why
+                with (
+                    unittest.mock.patch.object(xt_slots.time, "sleep", side_effect=pause),
+                    unittest.mock.patch.object(Future, "result", interrupt),
+                    unittest.mock.patch.object(ThreadPoolExecutor, "shutdown", close),
+                    self.assertRaises(KeyboardInterrupt),
+                ):
+                    vp.verify_groups(groups, reasons, run, str, 2)
+                self.assertEqual(started, ["first"] if retry else [])
+                self.assertEqual(os.environ[xt_slots.ENV], "2")
+                with sl_free(self.slots) as held:
+                    self.assertEqual(held.count, 2)
+
     def test_turns_alone_waits_for_shared_and_blocks_new(self) -> None:
         turns, events = vp.Turns(), []
         started = threading.Event()
