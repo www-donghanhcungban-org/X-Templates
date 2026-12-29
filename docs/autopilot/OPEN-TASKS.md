@@ -10,8 +10,6 @@
 
 | ID | PLAN | Nhóm | Hạn | Người chặn | Lý do |
 |---|---|---|---|---|---|
-| T-5953 | [PLAN-harden-cpu-cancel.md](PLAN-harden-cpu-cancel.md) | làm | 2026-12-30 | không | Chia ô CPU và khoá Windows |
-| T-5954 | [PLAN-harden-cpu-cancel.md](PLAN-harden-cpu-cancel.md) | làm | 2026-12-30 | không | Dừng hàng đợi khi huỷ |
 | T-5932 | [PLAN-harden-scan-debt.md](PLAN-harden-scan-debt.md) | hoãn | 2026-12-31 | chủ | PreToolUse chặn phép so bổ sung hai bản guard trên toàn corpus (HOOK_BYPASS). Cần môi trường được phép, giữ nguyên hook. |
 | T-1690 | [PLAN-3.11-audit-delta.md](../archive/autopilot/PLAN-3.11-audit-delta.md) | bỏ | - | không | đợt audit 3.11 đã bị các đợt sau thay; sổ quét tới a1d756dc |
 | T-1691 | [PLAN-3.11-audit-delta.md](../archive/autopilot/PLAN-3.11-audit-delta.md) | bỏ | - | không | 3.49.0 đã ký GO và phát hành (#1406) |

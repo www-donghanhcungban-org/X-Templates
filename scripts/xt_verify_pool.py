@@ -11,8 +11,8 @@ import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
-from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple, TypeVar
+from contextlib import closing, contextmanager
+from typing import Any, Callable, Dict, Generator, Iterator, List, Mapping, Optional, Sequence, Tuple, TypeVar
 
 import xt_slots
 
@@ -52,24 +52,41 @@ def verify_jobs(env: Optional[Mapping[str, str]] = None) -> Optional[int]:
     return None
 
 
-def ordered(fn: Callable[[T], R], items: Sequence[T], jobs: int) -> Iterator[R]:
+@contextmanager
+def interruptible_pool(workers: int, name: str, stop: Optional[threading.Event] = None) -> Iterator[ThreadPoolExecutor]:
+    """Báo dừng và huỷ việc xếp hàng trước khi đợi các luồng đang chạy."""
+    pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix=name)
+    try:
+        yield pool
+    finally:
+        if stop is not None:
+            stop.set()
+        pool.shutdown(cancel_futures=True)
+
+
+def ordered(
+    fn: Callable[[T], R], items: Sequence[T], jobs: int, stop: Optional[threading.Event] = None
+) -> Generator[R, None, None]:
     """`fn(item)` theo đúng thứ tự `items`: phần tử thứ i trả ra khi nó và mọi phần tử trước đã xong. `jobs` ≤ 1 hoặc
     ≤ 1 phần tử → chạy tuần tự trong luồng gọi (hành vi trước T-5335). Lỗi của `fn` ném lại ở vị trí của phần tử đó."""
     if jobs <= 1 or len(items) <= 1:
         yield from map(fn, items)
         return
-    with ThreadPoolExecutor(max_workers=min(jobs, len(items)), thread_name_prefix="xt-verify") as pool:
+    with interruptible_pool(min(jobs, len(items)), "xt-verify", stop) as pool:
         futures = [pool.submit(fn, item) for item in items]
         for future in futures:
             yield future.result()
 
 
-def collect(fn: Callable[[T], Tuple[R, str]], items: Sequence[T], jobs: int) -> List[R]:
+def collect(
+    fn: Callable[[T], Tuple[R, str]], items: Sequence[T], jobs: int, stop: Optional[threading.Event] = None
+) -> List[R]:
     """Kết quả `fn(item) = (bản ghi, dòng in)` theo thứ tự `items`; in từng dòng ngay khi tới lượt (không đan xen)."""
     out: List[R] = []
-    for rec, line in ordered(fn, items, jobs):
-        out.append(rec)
-        print(line, flush=True)
+    with closing(ordered(fn, items, jobs, stop)) as results:
+        for rec, line in results:
+            out.append(rec)
+            print(line, flush=True)
     return out
 
 
@@ -124,6 +141,14 @@ def verify_groups(
     Gate con thấy `XT_SLOTS=0` (`xt_slots.nested`, T-5339): ô của bể đã tính cho chúng — `dev-task.sh` lồng trong Gate
     không chờ ô mà chính bể đang giữ."""
     turns, parallel, total = Turns(), jobs > 1 and len(groups) > 1, xt_slots.slot_count()
+    stop = threading.Event()
+
+    @contextmanager
+    def slots(want: int) -> Iterator[xt_slots.Held]:
+        with xt_slots.acquire(want, total=total, alive=lambda: not stop.is_set()) as held:
+            if stop.is_set():
+                raise KeyboardInterrupt
+            yield held
 
     def one(group: List[Task]) -> Tuple[Task, str]:
         t = group[0]
@@ -131,12 +156,12 @@ def verify_groups(
         if not reason:
             line = f"[xt] verify {t['id']}: giữ — evidence v2 khớp lệnh, phạm vi, yêu cầu, digest file"
             return {"task": t["id"], "gate": t["gate"], "exit_code": 0, "kept": True, "output_tail": ""}, line
-        with turns.shared(), xt_slots.acquire(1, total=total):
+        with turns.shared(), slots(1):
             code, out = run(t["gate"])
         rec: Task = {"task": t["id"], "gate": t["gate"], "exit_code": code, "rerun": reason}
         note = ""
         if code and parallel:
-            with turns.alone(), xt_slots.acquire(total, total=total) as held:
+            with turns.alone(), slots(total) as held:
                 first, alone, (code, out) = code, held.exclusive, run(t["gate"])
             if not code:
                 rec["noise"] = {"parallel_exit": first, "exclusive": alone}
@@ -145,7 +170,7 @@ def verify_groups(
         return rec, f"[xt] verify {t['id']}: exit {code} ({reason}{note})"
 
     with xt_slots.nested(1 if total else None):
-        return collect(one, groups, jobs)
+        return collect(one, groups, jobs, stop)
 
 
 @contextmanager

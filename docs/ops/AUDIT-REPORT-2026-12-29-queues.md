@@ -33,3 +33,12 @@ chưa thử cài thư viện hệ thống thật hoặc quét lại toàn lịch
 
 [Kế hoạch](../autopilot/PLAN-harden-cpu-cancel.md) theo D-1018 và D-1019 xử lý bốn lỗi trước khi
 xét ký, giữ giới hạn của [báo cáo trước](AUDIT-REPORT-2026-12-29-delta.md).
+
+## Kiểm lại bản sửa
+
+Sáu bài kiểm mới trên mã cũ trả 1. Hai lệnh Gate của T-5953 và T-5954 sau sửa
+đều trả 0 trên Linux. Các ca dùng thư mục riêng và nguồn đọc PR giả.
+Trên CPython 3.15.2 Windows, `python.exe -B -m unittest tests.test_slots.SlotsTest`
+trả 0 cho 15 ca, gồm tranh ô, nhả khi tiến trình chết và chờ đủ ô.
+Phép thử hai lần lấy ô trong cùng tiến trình trả 2 rồi 0, sau khi nhả lấy lại đủ 2.
+Chưa chạy toàn bộ bộ cài hoặc CLI trên Windows gốc.

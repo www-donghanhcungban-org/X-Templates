@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import errno
 import io
 import os
 import subprocess
@@ -49,7 +50,8 @@ class SlotsTest(unittest.TestCase):
                 self.assertEqual(sl.slot_count(), 3)
         with unittest.mock.patch.object(os, "process_cpu_count", return_value=None):
             self.assertEqual(sl.slot_count({}), 1)
-        self.assertTrue(sl.slot_dir().name.startswith("xt-slots-"))
+        with unittest.mock.patch.object(os, "getuid", return_value=71, create=True):
+            self.assertEqual(sl.slot_dir().name, "xt-slots-71")
 
     def test_two_sources_never_exceed_total(self) -> None:
         a = self.take(3)
@@ -145,8 +147,11 @@ class SlotsTest(unittest.TestCase):
         self.assertEqual(self.take(4, wait=0).count, 4)
 
     def test_slot_directory_shared_across_project_temp_dirs(self) -> None:
-        with unittest.mock.patch.object(tempfile, "tempdir", str(self.dir)):
-            self.assertEqual(sl.slot_dir(), Path("/tmp") / f"xt-slots-{os.getuid()}")
+        with (
+            unittest.mock.patch.object(tempfile, "tempdir", str(self.dir)),
+            unittest.mock.patch.object(os, "getuid", return_value=71, create=True),
+        ):
+            self.assertEqual(sl.slot_dir(), Path("/tmp") / "xt-slots-71")
 
     def test_turnstile_blocks_newcomers_until_deadline(self) -> None:
         """Việc nặng đang gom giữ cửa xoay: việc nhẹ đến sau không chen được dù còn ô trống; hết hạn → 0 ô, vẫn chạy."""
@@ -172,11 +177,11 @@ class SlotsTest(unittest.TestCase):
             child.stdout.close()
         self.assertEqual(self.take(4).count, 4)
 
-    def test_disabled_or_no_fcntl_is_unlimited(self) -> None:
+    def test_disabled_or_no_lock_module_is_unlimited(self) -> None:
         off = sl.acquire(4, root=self.dir, total=0)
         self.assertEqual((off.count, off.exclusive), (0, True))
         self.assertFalse(self.dir.exists())
-        with unittest.mock.patch.dict(sys.modules, {"fcntl": None}):
+        with unittest.mock.patch.dict(sys.modules, {"fcntl": None, "msvcrt": None}):
             self.assertIsNone(sl._fcntl())
             self.assertEqual(sl.acquire(1, root=self.dir, total=4).total, 0)
         with unittest.mock.patch.dict(os.environ, {sl.ENV: "2"}):
@@ -193,6 +198,32 @@ class SlotsTest(unittest.TestCase):
             sl.acquire(2, root=self.dir, total=2)
         (self.dir / "slot-1.lock").rmdir()
         self.assertEqual(self.take(2, total=2).count, 2)
+
+    def test_windows_byte_locks_wait_and_do_not_mask_errors(self) -> None:
+        crt = unittest.mock.Mock(spec=["locking", "LK_NBLCK"], LK_NBLCK=2)
+        busy = PermissionError(errno.EACCES, "đang giữ")
+        crt.locking.side_effect = [None, busy, None]  # cửa, ô đang bận, lấy lại ô
+        with (
+            unittest.mock.patch.dict(sys.modules, {"fcntl": None, "msvcrt": crt}),
+            unittest.mock.patch.object(time, "sleep") as pause,
+            unittest.mock.patch.object(sl, "LOADAVG", "absent"),
+            sl.acquire(1, root=self.dir, total=1) as held,
+        ):
+            self.assertEqual(held.count, 1)
+            pause.assert_called_once()
+            self.assertEqual([c.args[1:] for c in crt.locking.call_args_list], [(2, 1)] * 3)
+            crt.locking.side_effect = OSError(errno.EIO, "ổ đĩa")
+            with self.assertRaises(OSError):
+                sl.acquire(1, root=self.dir, total=1, wait=0)
+            with self.assertRaises(OSError):
+                os.fstat(crt.locking.call_args.args[0])
+
+    def test_slot_dir_without_uid_uses_profile(self) -> None:
+        with (
+            unittest.mock.patch.object(os, "getuid", None, create=True),
+            unittest.mock.patch.object(Path, "home", return_value=self.dir),
+        ):
+            self.assertEqual(sl.slot_dir(), self.dir / ".xt-slots")
 
     def test_dead_orderer_stops_waiting(self) -> None:
         """`alive()` sai (bên đặt — bash cha của `hold` — đã chết): thôi chờ cửa xoay lẫn chờ ô, không đợi tới hạn."""

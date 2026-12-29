@@ -6376,6 +6376,37 @@ class GreenMergePolicyTest(unittest.TestCase):
 class MergeRequiredEvidenceTest(unittest.TestCase):
     """Không kết luận merge khi chưa đọc được ruleset hay nguồn check đã ghim."""
 
+    def test_interrupt_discards_queued_reads(self):
+        from concurrent.futures import Future, ThreadPoolExecutor
+
+        from xt_merge_intent import read_evidence
+
+        runtime = unittest.mock.Mock()
+        release = threading.Event()
+        shutdown = ThreadPoolExecutor.shutdown
+
+        def wait(*args):
+            self.assertTrue(release.wait(30))
+            return []
+
+        def close(pool, wait=True, *, cancel_futures=False):
+            shutdown(pool, wait=False, cancel_futures=cancel_futures)
+            release.set()
+            shutdown(pool, wait=wait)
+
+        runtime._base_merge_chain.side_effect = runtime._gh_items.side_effect = wait
+        runtime._gh_api.side_effect = runtime._gh_one.side_effect = wait
+        runtime._suite_flows.return_value = ({}, [])
+        with (
+            unittest.mock.patch.object(Future, "result", side_effect=KeyboardInterrupt),
+            unittest.mock.patch.object(ThreadPoolExecutor, "shutdown", close),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            read_evidence(runtime, "o/r", "7", "head", "base", "main", "id")
+        runtime._published_marks.assert_not_called()
+        runtime._required_specs.assert_not_called()
+        self.assertFalse(any("/files?" in call.args[0] for call in runtime._gh_items.call_args_list))
+
     class RulesErrorGh(StewardGh):
         def respond(self, cmd, **kw):
             if cmd[:2] == ["gh", "api"] and "/rules/branches/" in cmd[-1]:

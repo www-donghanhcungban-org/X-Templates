@@ -413,7 +413,7 @@ class DevTaskParallelTest(unittest.TestCase):
     def test_incomplete_grant_or_dead_holder_never_starts_task(self) -> None:
         self.slots(test_list="echo a", test_unit=ENV_CMD)
         helper = self.bin / "py-hong"
-        for line in ("0 2 300", "1 2 300", "2 x 0", "3 2 0", ""):
+        for line in ("0 0 0.0", "0 2 300", "1 2 300", "2 x 0", "3 2 0", ""):
             with self.subTest(line=line):
                 self.script(helper, f'#!/bin/sh\necho "{line}"\nexit 1\n')
                 r = self.sdt("test", XT_FRAMEWORK_PYTHON=str(helper))
@@ -433,7 +433,8 @@ class DevTaskParallelTest(unittest.TestCase):
         r = self.sdt("gate-par")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stderr.count("ô CPU: giữ"), 1)
-        self.assertEqual(r.stderr.count("J=2 S=0"), 6, r.stderr)
+        self.assertEqual(r.stderr.count("J=1 S=0"), 2, r.stderr)
+        self.assertEqual(r.stderr.count("J=2 S=0"), 4, r.stderr)
         self.slots(test_combine=ENV_CMD)
         r = self.sdt("test-combine", str(self.tmpdir))
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -447,6 +448,57 @@ class DevTaskParallelTest(unittest.TestCase):
         r = self.sdt("test")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.ran(r), "python3 -P -m pytest -q -n 2")
+
+    def test_gate_par_respects_budget_across_groups(self) -> None:
+        for budget, expected in ((1, [1, 1, 1]), (2, [1, 1, 2]), (3, [1, 1, 1]), (6, [1, 1, 4])):
+            with self.subTest(budget=budget):
+                # Giả lập sáu nhân để kiểm cùng hợp đồng trên máy CI nhỏ.
+                self.slots(typecheck=ENV_CMD, lint=ENV_CMD)
+                script = self.tmp / "scripts" / "xt_slots.py"
+                script.write_text(script.read_text().replace("os.process_cpu_count()", "6"))
+                r = self.sdt("gate-par", XT_SLOTS=str(budget))
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual([int(x) for x in re.findall(r"^J=(\d+) S=0$", r.stderr, re.M)], expected, r.stderr)
+
+    def test_gate_par_one_slot_finishes_each_group_before_the_next(self) -> None:
+        self.slots(
+            typecheck="sleep 0.2 && touch first", lint="test -f first && touch second", test_cmd="test -f second"
+        )
+        r = self.sdt("gate-par", XT_SLOTS="1")
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_gate_par_two_slots_waits_for_both_and_keeps_first_error(self) -> None:
+        self.slots(
+            typecheck="sleep 0.2 && touch typed && exit 3",
+            lint="touch linted && exit 5",
+            build="test -f typed && test -f linted && touch built",
+        )
+        r = self.sdt("gate-par")
+        self.assertEqual(r.returncode, 3, r.stderr)
+        self.assertTrue((self.tmp / "built").exists(), r.stderr)
+        self.assertIn("J=2 S=0", r.stderr)
+
+    def test_windows_holder_uses_byte_locks_without_fcntl(self) -> None:
+        self.slots()
+        script = self.tmp / "scripts" / "xt_slots.py"
+        standin = """
+sys.modules["fcntl"] = None
+crt = types.ModuleType("msvcrt")
+crt.LK_NBLCK = 2
+def lock(fd, mode, length):
+    assert (mode, length) == (2, 1)
+    with open("locks", "a") as f:
+        f.write("x")
+crt.locking = lock
+sys.modules["msvcrt"] = crt
+"""
+        script.write_text(
+            script.read_text().replace('if __name__ == "__main__":', standin + '\nif __name__ == "__main__":')
+        )
+        r = self.sdt("test")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("J=2 S=0", r.stdout)
+        self.assertEqual((self.tmp / "locks").read_text(), "xxx")
 
     def test_shard_wants_at_most_its_ids(self) -> None:
         self.slots(test_list="sh -c 'echo a'", test_unit=ENV_CMD)  # một id → muốn 1 ô dù tổng 2

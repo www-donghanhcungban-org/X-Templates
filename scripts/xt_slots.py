@@ -1,6 +1,6 @@
 """Ô CPU dùng chung giữa các tiến trình và phiên trên một máy (T-5338, ADR-0163): mỗi nhân một ô, không daemon.
 
-Mỗi ô là một tệp khoá `flock` riêng người dùng (`/tmp/xt-slots-<uid>/slot-<i>.lock`); giữ ô = giữ
+Mỗi ô là một tệp khoá riêng người dùng (flock trên POSIX, một byte trên Windows); giữ ô = giữ
 khoá, nhân hệ điều hành tự nhả khi tiến trình chết (kể cả `kill -9`) nên không có sổ phải dọn. Số ô = số nhân của tiến
 trình (`os.process_cpu_count()`, như `nproc`); `XT_SLOTS` hạ trần (nguyên, không vượt số nhân) hoặc `0` = tắt. Ai muốn
 ô phải giữ cửa xoay `turn.lock` trong lúc gom ô, nên việc nặng đang gom không bị việc nhẹ chen mãi.
@@ -12,6 +12,8 @@ gom ô lần nữa — lồng nhau thì việc con chờ chính ô tổ tiên đ
 
 from __future__ import annotations
 
+import errno
+import importlib
 import os
 import re
 import sys
@@ -46,11 +48,14 @@ def _room(want: int) -> bool:
 
 
 def _fcntl() -> Optional[types.ModuleType]:
-    """Module `fcntl` hoặc None khi nền tảng không có — như `xt._fcntl`."""
+    """Backend khoá ô CPU. Khoá state của CLI vẫn yêu cầu fcntl."""
     try:
         import fcntl
     except ImportError:
-        return None
+        try:
+            return importlib.import_module("msvcrt")
+        except ImportError:
+            return None
     return fcntl
 
 
@@ -62,12 +67,13 @@ def slot_count(env: Optional[Mapping[str, str]] = None) -> int:
 
 
 def slot_dir() -> Path:
-    """Thư mục ô riêng người dùng (tiền tố `xt-`)."""
-    return SLOT_BASE / f"xt-slots-{os.getuid()}"
+    """Windows không có uid, dùng hồ sơ người dùng để chia khoá giữa các dự án."""
+    uid = getattr(os, "getuid", None)
+    return SLOT_BASE / f"xt-slots-{uid()}" if uid else Path.home() / ".xt-slots"
 
 
 class Held:
-    """Các ô đang giữ (mỗi ô một fd đã `flock`); `release()` hoặc ra khỏi `with` → đóng fd = nhả khoá."""
+    """Các ô đang giữ (mỗi ô một fd đã khoá). Đóng fd để nhả khoá."""
 
     def __init__(self, fds: List[int], total: int) -> None:
         self.fds, self.total = fds, total
@@ -94,12 +100,18 @@ class Held:
 
 def _try_lock(fc: types.ModuleType, path: Path) -> Optional[int]:
     """fd đã khoá độc quyền không chờ, hoặc None khi đã có người giữ (kể cả fd khác của chính tiến trình này)."""
+    windows = not hasattr(fc, "flock")
     fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
     try:
-        fc.flock(fd, fc.LOCK_EX | fc.LOCK_NB)
-    except BlockingIOError:
+        if windows:
+            fc.locking(fd, fc.LK_NBLCK, 1)  # fd mới mở ở byte 0, kể cả khi tệp trống
+        else:
+            fc.flock(fd, fc.LOCK_EX | fc.LOCK_NB)
+    except OSError as exc:
         os.close(fd)
-        return None
+        if isinstance(exc, BlockingIOError) or (windows and exc.errno == errno.EACCES):
+            return None
+        raise
     return fd
 
 

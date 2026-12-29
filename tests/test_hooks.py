@@ -589,7 +589,7 @@ class DevTaskGateParTest(unittest.TestCase):
             "test: test -f built && echo TEST-OK\n"
         )
         (self.tmp / "started").mkdir()
-        r = self.gate_par(yaml)
+        r = self.gate_par(yaml, XT_JOBS="3")  # ngân sách của fixture đủ cho cả ba nhóm
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("TEST-OK", r.stderr)  # test chạy SAU build trong cùng nhóm
         self.assertIn("GATE-PAR XANH (4 lệnh)", r.stderr)
