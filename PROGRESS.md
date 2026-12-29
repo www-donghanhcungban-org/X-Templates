@@ -4,7 +4,7 @@
 
 ## Đang làm
 
-- [T-5956 và T-5957](docs/autopilot/PLAN-harden-pr-cancel.md) đã qua rà lại trên Linux và Windows. Sau khi gộp, cập nhật mốc audit và kiểm G7.
+- Đã gộp [T-5956 và T-5957](docs/autopilot/PLAN-harden-pr-cancel.md) ở #1552. [Mốc audit](docs/ops/AUDIT-REPORT-2026-12-29-queues.md) đến `28566ea6`. Bước tiếp theo là kiểm G7 trên bản đã cập nhật sổ.
 
 - [Rà sau #1549](docs/ops/AUDIT-REPORT-2026-12-29-queues.md) và sửa chờ CPU ở #1550. Đã gộp ghim guard ở #1551.
 

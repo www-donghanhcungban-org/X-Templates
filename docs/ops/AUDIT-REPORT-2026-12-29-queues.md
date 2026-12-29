@@ -1,5 +1,13 @@
 # Rà sau #1549 ngày 29/12/2026
 
+## Đối chiếu sau khi gộp #1552
+
+Trên `28566ea6`, cả hai lệnh Gate của T-5956 và T-5957 trả 0 trên Linux.
+`git diff --stat 370ed87b 28566ea6` chỉ liệt kê PROGRESS, báo cáo này,
+sổ audit và danh sách ID trong `tests/fixtures/autonomy/scope.json`.
+Mã và bài kiểm thử khớp bản đã rà độc lập bên dưới. Kết quả Windows
+thuộc lượt rà trước khi gộp.
+
 ## Rà lại trên `d85986bb..0d8c77da`
 
 Lượt rà độc lập đọc toàn bộ thay đổi, kiểm 86 ca và dựng lại ghim trên ba bản Python.
