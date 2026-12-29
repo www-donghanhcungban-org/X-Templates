@@ -41,4 +41,11 @@ Sáu bài kiểm mới trên mã cũ trả 1. Hai lệnh Gate của T-5953 và T
 Trên CPython 3.15.2 Windows, `python.exe -B -m unittest tests.test_slots.SlotsTest`
 trả 0 cho 15 ca, gồm tranh ô, nhả khi tiến trình chết và chờ đủ ô.
 Phép thử hai lần lấy ô trong cùng tiến trình trả 2 rồi 0, sau khi nhả lấy lại đủ 2.
+Trên Git Bash với bản sao hai script trong `.xtemplates/scripts`, lệnh build
+chạy `printenv XT_JOBS XT_SLOTS` in 2 và 0 sau khi nhận 2/20 ô, exit 0.
 Chưa chạy toàn bộ bộ cài hoặc CLI trên Windows gốc.
+
+Trước commit `fa8b67db`, `gate-fast` với 12 tiến trình trả 1 ở ca vòng lặp
+1.000 phần tử của guard (BUDGET). Chạy riêng ForNumericSampleTest đạt 4 ca.
+Chạy lại toàn bộ `env XT_JOBS=9 scripts/dev-task.sh gate-fast` sau 541,7 giây
+chờ đủ ô trả 0. Không đổi hạn quét hoặc cấu hình kiểm thử.
