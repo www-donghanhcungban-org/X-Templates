@@ -231,15 +231,22 @@ class RootTest(Base):
         self.assertEqual(self.run_links("/docs/none.md"), [("LLM008", 4)])
         self.assertEqual(self.run_links("/docs/" + "Tài liệu.md"), [("LLM004", 4)])  # khoảng trắng thô: phải mã hoá %20
 
-    def test_web_and_directory_links_are_not_probed(self) -> None:
+    def test_web_links_and_existing_directories(self) -> None:
         self.assertEqual(self.run_links(f"{SITE}/none.md", "/", "/docs/", "./", "/#frag", "/."), [])
+
+    def test_directory_paths_require_a_directory_in_root(self) -> None:
+        os.symlink(self.base, self.site / "out")
+        for dest in ("/missing/", "/docs/a.md/", "/out/", "/docs/%2e%2e/%2e%2e/", "/docs/..%2f../"):
+            with self.subTest(dest=dest):
+                self.assertEqual(self.run_links(dest), [("LLM008", 4)])
+        self.assertEqual(self.run_links("/docs%2f", "/docs/..", "/docs/?q=x#anchor", "/docs/./"), [])
 
     def test_escape_from_root(self) -> None:
         self.assertEqual(self.run_links("/../secret.md"), [("LLM008", 4)])
         self.assertEqual(self.run_links("./docs/../../secret.md"), [("LLM008", 4)])
         self.assertEqual(self.run_links("/docs/%2e%2e/%2e%2e/secret.md"), [("LLM008", 4)])
         self.assertEqual(self.run_links("/docs/../docs/a.md"), [])
-        self.assertEqual(self.run_links("/.."), [])  # thư mục/không phải tệp: không dò
+        self.assertEqual(self.run_links("/.."), [("LLM008", 4)])
 
     def test_symlink_is_not_followed(self) -> None:
         os.symlink(self.base / "secret.md", self.site / "docs" / "link.md")
@@ -257,8 +264,10 @@ class RootTest(Base):
         )
         os.mkfifo(self.site / "docs" / "pipe.md")
         self.assertEqual(self.run_links("/docs/pipe.md"), [("LLM008", 4)])
-        self.assertFalse(kind_llms_txt._plain_file(self.base / "none", "docs/a.md"))  # root biến mất giữa chừng
-        self.assertTrue(kind_llms_txt._plain_file(self.site, "docs/a.md"))
+        self.assertFalse(
+            kind_llms_txt._local_target_exists(self.base / "none", "docs/a.md")
+        )  # root biến mất giữa chừng
+        self.assertTrue(kind_llms_txt._local_target_exists(self.site, "docs/a.md"))
 
     def test_destination_length_cap(self) -> None:
         cap = kind_llms_txt.MAX_DEST
@@ -396,7 +405,7 @@ class RootLinearTimeTest(Base):
             return result
 
         # Root tương đối giữ số byte mỗi tiền tố độc lập với độ dài đường dẫn của runner.
-        with chdir(self.base), unittest.mock.patch.object(kind_llms_txt, "_plain_file", measured):
+        with chdir(self.base), unittest.mock.patch.object(kind_llms_txt, "_local_target_exists", measured):
             self.assertEqual(self.codes(deep_link(n), root="site"), ["LLM008"])
         self.assertTrue(sizes, "chưa quan sát được lời gọi hệ tệp nào trong walker")
         total = sum(sizes)
@@ -404,7 +413,7 @@ class RootLinearTimeTest(Base):
         return total
 
     def test_quadratic_walk_mutant_is_detected(self) -> None:
-        for walk, linear in ((kind_llms_txt._plain_file, True), (old_plain_file, False)):
+        for walk, linear in ((kind_llms_txt._local_target_exists, True), (old_plain_file, False)):
             with self.subTest(walk=walk.__name__):
                 small = self.walk_path_bytes(walk, 128)
                 big = self.walk_path_bytes(walk, 512)

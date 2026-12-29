@@ -143,6 +143,10 @@ class VexTest(unittest.TestCase):
             self.assertEqual(self.one(**bad), ["VEX002"])
         self.assertEqual(self.run_check({**GOOD, "statements": [{"status": "fixed"}]}), ["VEX002"])
 
+    def test_empty_product_has_no_target(self) -> None:
+        self.assertIn("VEX002", self.one(products=[{}]))
+        self.assertNotIn("VEX002", self.one(products=[{}, {"@id": "pkg:pypi/example"}]))
+
     def test_vex003_status(self) -> None:
         self.assertEqual(self.one(status="sai"), ["VEX003"])
         self.assertEqual(self.one(status=["affected"]), ["VEX003"])

@@ -151,6 +151,14 @@ class SbomTest(unittest.TestCase):
         self.assertEqual(self.run_check(self.bom(components=comps), license_ratio="0.5"), [])
         self.assertEqual(self.run_check(self.bom(components=[GOOD_COMP] * 100)), [])
 
+    def test_empty_license_choice_has_no_license(self) -> None:
+        for choice in ({}, {"license": {}}, {"expression": ""}):
+            with self.subTest(choice=choice):
+                self.assertIn("SBM005", self.run_check(self.bom(components=[{**GOOD_COMP, "licenses": [choice]}])))
+        self.assertNotIn(
+            "SBM005", self.run_check(self.bom(components=[{**GOOD_COMP, "licenses": [{"expression": "MIT"}]}]))
+        )
+
     def test_bad_opts_raise(self) -> None:
         for ratio in ("abc", "", "1.5", "-0.1", "nan", "inf"):
             with self.subTest(ratio=ratio), self.assertRaises(CheckError):
