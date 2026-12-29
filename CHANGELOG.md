@@ -6,6 +6,7 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Nâng cấp yêu cầu phục hồi giao dịch dở trước khi từ chối kế hoạch thuộc dự án khác.
 - Dashboard cập nhật danh mục khi đổi tên tệp hoặc sửa tiêu đề dù tệp khác có thời điểm sửa mới hơn.
 
 - Diễn tập quay lui kiểm đúng phiên bản CLI và toàn bộ nội dung `PROGRESS.md` để tránh báo đạt khi chỉ còn dòng đánh dấu.

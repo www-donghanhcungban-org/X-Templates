@@ -894,10 +894,10 @@ def _check_derived(plan: dict[str, Any], fresh: dict[str, Any]) -> None:
 
 
 def apply(installer: ModuleType, target: Path, plan: dict[str, Any]) -> dict[str, Any]:
-    if plan["target"]["root"] != str(target):
-        raise Stop("STALE_PLAN", f"kế hoạch lập cho {plan['target']['root']}", ["."])
     if pending(target):
         raise Stop("RECOVERY_REQUIRED", "còn một giao dịch dở; chạy --recover trước")
+    if plan["target"]["root"] != str(target):
+        raise Stop("STALE_PLAN", f"kế hoạch lập cho {plan['target']['root']}", ["."])
     done = _committed(target, plan)
     if done:
         return {"state": "committed", "transaction_id": done}

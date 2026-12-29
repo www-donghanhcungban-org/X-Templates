@@ -1662,6 +1662,10 @@
   {
    "reason": "Corpus guard/PR/CI không dựng thẻ Git để cài lại hay sao chép biên nhận giữa hai dự án. Kiểm bằng tests.test_release_states.RollbackDrillTest và tests.test_upgrade_rehearsal.StaleTest.",
    "ids": ["AUD-HAR-1123", "AUD-DATA-031"]
+  },
+  {
+   "reason": "Corpus guard/PR/CI không tạo journal nâng cấp bị ngắt hoặc mô phỏng thư viện Chromium trên máy dev. Kiểm bằng tests.test_upgrade_rehearsal.StaleTest và tests.test_pack_ui.PackUiTest.",
+   "ids": ["AUD-DATA-032", "AUD-DOC-380"]
   }
  ]
 }
