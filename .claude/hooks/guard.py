@@ -21718,6 +21718,9 @@ def _unmodelled_runner(words: List[str]) -> bool:
     nhánh luật theo tên. Chỉ tên dạng tên chương trình: dấu/số đứng đầu (`:::` của `parallel`, `5` sau `timeout $X`) là
     dữ liệu hay từ guard đã xử lý ở luật khác."""
     name = posixpath.basename(_dequote(words[0])) if words else ""
+    # AUD-SEC-985: git là lệnh con của trình quét. Chỉ nhận đúng dạng quét lịch sử đã ghim.
+    if words == ["gitleaks", "git", "--redact", "--no-banner", "--log-opts=--all --diff-merges=first-parent HEAD"]:
+        return False
     if name in PKG_WRAPPERS or name in GATE_RUNNERS or name in ("bfs", "gfind", "fd", "fdfind"):  # T-2812: như cũ
         return True
     ruled = name in _GATE_BRANCHED or name in BASH_BUILTINS or bool(INTERP_RE.fullmatch(name))
@@ -22875,7 +22878,16 @@ def _script_literals(script: str, families: Optional[FrozenSet[str]] = None) -> 
     out.update(dict.fromkeys(STR_OVERLAP_RE.findall(script)))
     for m in LITERAL_RE.finditer(script):
         v = m.group(m.lastindex or 0)
-        for x in [v, *(n.group(n.lastindex or 0) for n in LITERAL_RE.finditer(v))]:
+        # Chỉ bỏ nháy ngược Markdown trong dữ liệu write_text của Python. Vẫn xét đích ghi và toàn chuỗi.
+        prefix = script[max(0, m.start() - 96) : m.start()]
+        python_text = families == frozenset({"python"}) and " " in v
+        prose = python_text and re.search(r"\.write_text\( *(?:\w+\[:\w+\] *\+ *)?\Z", prefix)
+        nested = (
+            n.group(n.lastindex or 0)
+            for n in LITERAL_RE.finditer(v)
+            if not (prose and n.lastindex == 5 and n.group(5) == "dev-task.sh")
+        )
+        for x in [v, *nested]:
             if len(x) >= 2 and not any(ch.isspace() for ch in x):
                 out[x] = None
     if not families or families == frozenset({"python"}):

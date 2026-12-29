@@ -45,9 +45,6 @@ guard_run() { # $1=đường dẫn guard.py $2…=đối số
   python3 -X utf8 -I -S -B -c 'import sys
 # guard-pin: begin
 PINS = """
-cpython-313-f30d0d0a-O0 2067936 c3d193e62f0bc8613205ab088659ce1b204a1cf1d2e8a942a8cbeb0d2ea8e901 154fe324cbb27d2117eb6279fceb219232f16d202c27bfb9ac7df8c58eb37bda
-cpython-314-2b0e0d0a-O0 2433975 c3d193e62f0bc8613205ab088659ce1b204a1cf1d2e8a942a8cbeb0d2ea8e901 bdc5d91d7601ce14d0b890d4a74a1fe2cc8d9527526c0ce8b7732d4532bb8ebf
-cpython-315-520e0d0a-O0 2480132 c3d193e62f0bc8613205ab088659ce1b204a1cf1d2e8a942a8cbeb0d2ea8e901 9a846de84834714e9a35628551ac5b7140945e6279e25c3427470e456ef426e8
 """
 # guard-pin: end
 def read(path, size):
