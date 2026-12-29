@@ -2325,3 +2325,17 @@
 - Chọn: Dựng và đối chiếu ngay ba bản CPython từ mã đã rà, giữ nguyên VERSION
 - Lý do (tiêu chí chất lượng cuối): G7 đang báo thiếu ghim. Có đủ ba trình Python trên máy. Giữ nguyên mã và chính sách guard, kiểm lại ở CI và trước mọi lần phát hành.
 - Đường lùi: Dùng xt_guard_pin.py drop theo ADR-0190 nếu nguồn đổi, để G7 báo thiếu ghim cho tới khi dựng lại.
+
+### D-1021 · 2026-12-29T09:49:12+00:00 · Chặn truy vấn PR đang chờ khi ngắt trước lúc vét hàng thế nào?
+
+- Phương án: (1) Kiểm cờ dừng ở đầu mỗi việc đọc · (2) Chỉ huỷ Future khi shutdown
+- Chọn: Kiểm cờ dừng ở đầu mỗi việc đọc
+- Lý do (tiêu chí chất lượng cuối): Rà sau #1550 tái hiện worker lấy việc trước khi shutdown lấy khoá. Dùng cờ có sẵn của interruptible_pool, giữ nguyên điều kiện merge.
+- Đường lùi: Hoàn nguyên riêng lớp kiểm cờ, giữ kiểm thử hồi quy và mở lại AUD-HAR-1128.
+
+### D-1022 · 2026-12-29T09:51:34+00:00 · Windows nhận biết tiến trình yêu cầu ô đã thoát thế nào?
+
+- Phương án: (1) Theo dõi ống stdin trong khi gom ô · (2) Kiểm PID cha bằng getppid
+- Chọn: Theo dõi ống stdin trong khi gom ô
+- Lý do (tiêu chí chất lượng cuối): Trên Windows PID cha không đổi sau khi cha thoát. Ống đóng là tín hiệu nhả ô mà hold đang dùng.
+- Đường lùi: Hoàn nguyên riêng phép dò ống và giữ kiểm thử mất tiến trình cha.

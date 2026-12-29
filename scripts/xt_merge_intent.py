@@ -8,12 +8,17 @@ import os
 import re
 import shlex
 import stat
+import threading
 import urllib.parse
+from concurrent.futures import Future
 from contextlib import contextmanager
 from contextvars import ContextVar, copy_context
 from pathlib import Path
 from types import ModuleType
-from typing import Any, Callable, Iterator, NamedTuple
+from typing import Any, Callable, Iterator, NamedTuple, ParamSpec, TypeVar
+
+P = ParamSpec("P")
+R = TypeVar("R")
 
 HOST_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
 HOST = rf"{HOST_LABEL}(?:\.{HOST_LABEL})*"
@@ -247,6 +252,8 @@ def read_evidence(
     """FB-018: mỗi luồng kế thừa host của cùng lần đọc. Giữ phân trang và phụ thuộc trong từng truy vấn."""
     from xt_verify_pool import interruptible_pool
 
+    stop = threading.Event()
+
     def ancestry() -> tuple[list[str], str]:
         chain = runtime._base_merge_chain(repo, base, head)
         scope = runtime.scope_digest(runtime._pr_change_set(repo, base, head)) if chain else ""
@@ -264,14 +271,25 @@ def read_evidence(
         return runs, flows, suites
 
     # Bắt đầu chuỗi so sánh dài trước. Không dùng chung Context giữa hai luồng, không thay lỗi bằng dữ liệu rỗng.
-    with interruptible_pool(4, "xt-pr") as pool:
-        history = pool.submit(copy_context().run, ancestry)
-        reviews = pool.submit(copy_context().run, runtime._gh_items, f"{repo}/pulls/{number}/reviews?per_page=100")
-        ci = pool.submit(copy_context().run, checks)
-        status = pool.submit(copy_context().run, runtime._gh_one, f"{repo}/commits/{head}/status?per_page=100")
-        files = pool.submit(copy_context().run, runtime._gh_items, f"{repo}/pulls/{number}/files?per_page=100")
-        marks = pool.submit(copy_context().run, runtime._published_marks, repo, number, identity)
-        rules = pool.submit(copy_context().run, runtime._required_specs, repo, branch)
+    with interruptible_pool(4, "xt-pr", stop) as pool:
+
+        def enqueue(fn: Callable[P, R], *args: P.args, **kwargs: P.kwargs) -> Future[R]:
+            context = copy_context()
+
+            def read() -> R:
+                if stop.is_set():
+                    raise KeyboardInterrupt
+                return context.run(fn, *args, **kwargs)
+
+            return pool.submit(read)
+
+        history = enqueue(ancestry)
+        reviews = enqueue(runtime._gh_items, f"{repo}/pulls/{number}/reviews?per_page=100")
+        ci = enqueue(checks)
+        status = enqueue(runtime._gh_one, f"{repo}/commits/{head}/status?per_page=100")
+        files = enqueue(runtime._gh_items, f"{repo}/pulls/{number}/files?per_page=100")
+        marks = enqueue(runtime._published_marks, repo, number, identity)
+        rules = enqueue(runtime._required_specs, repo, branch)
         reviewed = reviews.result()
         runs, flows, suites = ci.result()
         statuses = [s for s in status.result().get("statuses") or [] if isinstance(s, dict)]

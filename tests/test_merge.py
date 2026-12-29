@@ -6378,27 +6378,40 @@ class MergeRequiredEvidenceTest(unittest.TestCase):
 
     def test_interrupt_discards_queued_reads(self):
         from concurrent.futures import Future, ThreadPoolExecutor
+        from concurrent.futures import wait as wait_futures
 
         from xt_merge_intent import read_evidence
 
         runtime = unittest.mock.Mock()
         release = threading.Event()
-        shutdown = ThreadPoolExecutor.shutdown
+        submit, shutdown = ThreadPoolExecutor.submit, ThreadPoolExecutor.shutdown
+        submitted = []
 
         def wait(*args):
-            self.assertTrue(release.wait(30))
+            self.assertTrue(release.wait(HANG_FLOOR))
             return []
 
+        def remember(pool, *args):
+            future = submit(pool, *args)
+            submitted.append(future)
+            return future
+
         def close(pool, wait=True, *, cancel_futures=False):
-            shutdown(pool, wait=False, cancel_futures=cancel_futures)
+            # Nhả cả bốn worker trước khi shutdown vét hàng. Một worker phải
+            # lấy được truy vấn /files đang chờ, nhưng không được gọi API.
             release.set()
-            shutdown(pool, wait=wait)
+            try:
+                done, _ = wait_futures([submitted[4]], timeout=HANG_FLOOR)
+                self.assertTrue(done, "đợi worker nhận việc đầu hàng")
+            finally:
+                shutdown(pool, wait=wait, cancel_futures=cancel_futures)
 
         runtime._base_merge_chain.side_effect = runtime._gh_items.side_effect = wait
         runtime._gh_api.side_effect = runtime._gh_one.side_effect = wait
         runtime._suite_flows.return_value = ({}, [])
         with (
             unittest.mock.patch.object(Future, "result", side_effect=KeyboardInterrupt),
+            unittest.mock.patch.object(ThreadPoolExecutor, "submit", remember),
             unittest.mock.patch.object(ThreadPoolExecutor, "shutdown", close),
             self.assertRaises(KeyboardInterrupt),
         ):

@@ -267,7 +267,7 @@ class HoldTest(unittest.TestCase):
 
     def setUp(self) -> None:
         self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.dir = self.tmp / f"xt-slots-{os.getuid()}"
+        self.dir = self.tmp / "slots"
         self.enterContext(unittest.mock.patch.object(sl, "slot_dir", return_value=self.dir))
         self.enterContext(unittest.mock.patch.object(sl, "LOADAVG", str(self.tmp / "absent")))
         self.enterContext(unittest.mock.patch.object(sl, "POLL", 0.02))
@@ -299,6 +299,60 @@ class HoldTest(unittest.TestCase):
         with unittest.mock.patch.object(os, "getppid", side_effect=[100] + [1] * 50):  # cha chết → nhận nuôi
             self.assertEqual(sl.hold(1, out, io.BytesIO()), 1)
         self.assertEqual(out.getvalue(), "")
+
+    def test_windows_hold_stops_waiting_when_stdin_writer_closes(self) -> None:
+        native = sys.platform == "win32"
+        out = io.StringIO()
+        reader, writer = os.pipe()
+        with (
+            os.fdopen(reader, "rb") as stdin,
+            os.fdopen(writer, "wb") as requester,
+            sl.acquire(1, wait=0, root=self.dir, total=2) as blocker,
+            unittest.mock.patch.object(os, "getppid", return_value=100),
+        ):
+            self.assertEqual(blocker.count, 1)
+            if not native:
+                crt = unittest.mock.Mock(get_osfhandle=lambda fd: fd)
+                win = unittest.mock.Mock(get_last_error=lambda: 109)
+                win.WinDLL.return_value.PeekNamedPipe.side_effect = lambda *_args: not requester.closed
+                modules = {"ctypes": win, "msvcrt": crt}
+                self.enterContext(
+                    unittest.mock.patch.object(sl.importlib, "import_module", side_effect=modules.__getitem__)
+                )
+                self.enterContext(unittest.mock.patch.object(sys, "platform", "win32"))
+
+            def close_requester(_seconds: float) -> None:
+                self.assertFalse(requester.closed, "hold vẫn đợi sau khi bên giữ đầu ghi rời đi")
+                requester.close()
+
+            with unittest.mock.patch.object(time, "sleep", side_effect=close_requester) as pause:
+                self.assertEqual(sl.hold(2, out, stdin), 1)
+            pause.assert_called_once()
+            self.assertEqual(out.getvalue(), "")
+            self.assertEqual(self.free(), 1)  # cửa xoay và ô đã gom dở được nhả
+
+    def test_windows_pipe_probe_handles_other_inputs_and_errors(self) -> None:
+        self.assertIsNone(sl._windows_pipe_alive(io.BytesIO()))
+        with tempfile.TemporaryFile() as regular:
+            self.assertIsNone(sl._windows_pipe_alive(regular))
+        reader, writer = os.pipe()
+        crt = unittest.mock.Mock(get_osfhandle=lambda fd: fd)
+        win = unittest.mock.Mock()
+        win.WinDLL.return_value.PeekNamedPipe.return_value = 0
+        win.get_last_error.side_effect = [232, 233, 5]
+        win.WinError.side_effect = lambda code: PermissionError(code, "bị từ chối")
+        modules = {"ctypes": win, "msvcrt": crt}
+        with (
+            os.fdopen(reader, "rb") as stdin,
+            os.fdopen(writer, "wb"),
+            unittest.mock.patch.object(sl.importlib, "import_module", side_effect=modules.__getitem__),
+        ):
+            alive = sl._windows_pipe_alive(stdin)
+            assert alive is not None
+            self.assertFalse(alive())
+            self.assertFalse(alive())
+            with self.assertRaises(PermissionError):
+                alive()
 
     def test_hold_disabled_reports_zero_total(self) -> None:
         out = io.StringIO()
@@ -333,9 +387,9 @@ class HoldTest(unittest.TestCase):
         self.assertEqual(result.stdout.split()[:2], ["0", "0"])
         launch = (
             "import sys, pathlib; sys.path.insert(0, sys.argv[1]); import xt_slots as sl; "
-            "sl.SLOT_BASE = pathlib.Path(sys.argv[2]); sl.LOADAVG = 'absent'; sys.exit(sl.main(['hold','0']))"
+            "sl.slot_dir = lambda: pathlib.Path(sys.argv[2]); sl.LOADAVG = 'absent'; sys.exit(sl.main(['hold','0']))"
         )
-        cmd = [sys.executable, "-c", launch, str(script.parent), str(self.tmp)]
+        cmd = [sys.executable, "-c", launch, str(script.parent), str(self.dir)]
         p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
         self.addCleanup(p.kill)
         line = p.stdout.readline().split() if p.stdout else []
