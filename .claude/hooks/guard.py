@@ -22869,46 +22869,48 @@ def _named_script_whys(path: str) -> List[str]:
 
 
 def _script_literals(script: str, families: Optional[FrozenSet[str]] = None) -> List[str]:
-    """Chuỗi nguyên văn không khoảng trắng trong script (ứng viên đường dẫn): cả chuỗi lồng trong chuỗi (f-string
-    `f'{open(".env","w")}'`, nội suy Ruby `"#{File.delete('.env')}"`) — một tầng; chuỗi giữa hai nháy bất kỳ (chồng
-    lấn: f-string cùng nháy `f"{open(".env","w")}"` của 3.12+ cả khi guard chạy 3.11). Script là Python (cách xác định
-    như `_read_only_script`) và `ast.parse` qua → thêm mọi hằng str/bytes của AST, gồm phần hằng của f-string, escape
-    đã giải (`'\\x2eenv'` → `.env`) — review #186 lần 3. Lấy hợp, không thay thế."""
+    """Hợp các ứng viên đường dẫn không khoảng trắng (kể cả nháy chồng và nội suy lồng một tầng)
+    với hằng str/bytes đã giải escape của AST Python, gồm cả phần hằng của f-string (#186)."""
     out = dict.fromkeys(STR_LITERAL_RE.findall(script))
     out.update(dict.fromkeys(STR_OVERLAP_RE.findall(script)))
     for m in LITERAL_RE.finditer(script):
         v = m.group(m.lastindex or 0)
-        # Chỉ bỏ nháy ngược Markdown trong dữ liệu write_text của Python. Vẫn xét đích ghi và toàn chuỗi.
         prefix = script[max(0, m.start() - 96) : m.start()]
         python_text = families == frozenset({"python"}) and " " in v
         prose = python_text and re.search(r"\.write_text\( *(?:\w+\[:\w+\] *\+ *)?\Z", prefix)
-        nested = (
-            n.group(n.lastindex or 0)
-            for n in LITERAL_RE.finditer(v)
-            if not (prose and n.lastindex == 5 and n.group(5) == "dev-task.sh")
-        )
-        for x in [v, *nested]:
+        for n in [m, *LITERAL_RE.finditer(v)]:
+            x = n.group(n.lastindex or 0)
+            if prose and n is not m and n.lastindex == 5 and x == "dev-task.sh":
+                continue
             if len(x) >= 2 and not any(ch.isspace() for ch in x):
                 out[x] = None
     if not families or families == frozenset({"python"}):
-        out.update(dict.fromkeys(_ast_literals(script)))
+        out.update(dict.fromkeys(_ast_literals(script, bool(families))))
     return list(out)
 
 
 STR_OVERLAP_RE = re.compile(r"""(?<=['"])([^'"\s]{2,})(?=['"])""")  # mỗi vị trí thử một lần: tuyến tính theo nhánh
 
 
-def _ast_literals(script: str) -> List[str]:
-    """Hằng str/bytes (giải escape) trong AST của script Python; không phải Python hợp lệ → []."""
+def _ast_literals(script: str, python_only: bool = False) -> List[str]:
     import ast
 
     try:
         tree = ast.parse(script)
     except Exception:  # SyntaxError, ValueError (NUL), RecursionError…: không phải Python — regex vẫn chạy
         return []
+    # Đánh dấu nút văn bản Markdown để tránh glob giả, giữ chuỗi trùng ở đích ghi và lời gọi lồng.
+    data: Set[ast.AST] = set()
     out: List[str] = []
     for node in ast.walk(tree):
+        if python_only and isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            if node.func.attr == "write_text" and node.args:
+                data.add(node.args[0])
+        if node in data and isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+            data.update((node.left, node.right))
         v = getattr(node, "value", None) if isinstance(node, ast.Constant) else None
+        if node in data and isinstance(v, str) and v.startswith("`") and " " in v and "](" in v:
+            continue
         if isinstance(v, bytes):
             v = os.fsdecode(v)
         if isinstance(v, str) and v:
