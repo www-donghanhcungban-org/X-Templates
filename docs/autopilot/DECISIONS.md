@@ -2269,3 +2269,10 @@
 - Chọn: Ưu tiên journal trước gốc, gốc trước biên nhận và bổ sung hướng dẫn Chromium cục bộ
 - Lý do (tiêu chí chất lượng cuối): CLI trên 49e13ed4 trả 2 thay vì 1 khi cần phục hồi theo SPEC §3.2. Script Chromium chỉ tự cài thư viện trên CI. Giữ giới hạn D-1011 và T-5946.
 - Đường lùi: Lùi riêng bản sửa và mở lại phát hiện.
+
+### D-1013 · 2026-12-29T00:44:26+00:00 · FB-018 xử lý vượt hạn 15 giây khi đọc chứng cứ gộp PR thế nào?
+
+- Phương án: (1) Tăng thời hạn hook · (2) Đọc REST độc lập đồng thời, giới hạn bốn luồng, truyền đúng ngữ cảnh host và giữ kiểm tra cuối
+- Chọn: Đọc REST độc lập đồng thời, giới hạn bốn luồng, truyền đúng ngữ cảnh host và giữ kiểm tra cuối
+- Lý do (tiêu chí chất lượng cuối): PR 173 trên Windows mất 15,92 giây với bản cài và 15,34 giây ở f77aaa97. Các truy vấn độc lập chờ tuần tự. Giữ nguyên hạn, SHA và mọi điều kiện gộp.
+- Đường lùi: Lùi PR tối ưu, phục hồi đường đọc tuần tự.

@@ -13,6 +13,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unicodedata
 import unittest
@@ -29,6 +30,7 @@ import xt
 import xt_rethink
 import xt_checks_rank
 import xt_merge_actor
+from cpu_budget import HANG_FLOOR
 from nonet import no_base_fetch
 from xt_merge_intent import RepoTarget
 
@@ -1450,6 +1452,48 @@ class MergeCheckCliTest(unittest.TestCase):
         self.base = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(unittest.mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(self.base)}))
         commit_base_xt(self.base, "merge_autonomy: L2\n")  # mức tự chủ đọc ở nhánh đích đã commit (D-033)
+
+    def test_independent_rest_reads_overlap_on_the_pr_host(self):
+        reviews_started = threading.Event()
+        checks_started = threading.Event()
+
+        class OverlappingGh(FakeGh):
+            def api(fake, cmd, path):
+                if path.endswith("/reviews?per_page=100"):
+                    reviews_started.set()
+                    self.assertTrue(checks_started.wait(HANG_FLOOR), "đợi truy vấn check-runs cùng bắt đầu")
+                if path.endswith("/check-runs?per_page=100"):
+                    checks_started.set()
+                    self.assertTrue(reviews_started.wait(HANG_FLOOR), "đợi truy vấn review cùng bắt đầu")
+                return super().api(cmd, path)
+
+        sha, base = "a" * 40, "b" * 40
+        gh = OverlappingGh(
+            pull={
+                "html_url": "https://git.example/o/r/pull/7",
+                "head": {"sha": sha},
+                "base": {"ref": "main", "sha": base},
+            },
+            runs=[{"name": "test", "status": "completed", "conclusion": "failure"}],
+        )
+        gh.SHA, gh.host = sha, "git.example"
+        with gh.patch():
+            result = xt._pr_rest("7", target=RepoTarget("git.example", "o/r"), local_check=False)
+        self.assertIn(f"{FakeGh.REPO}/commits/{sha}", gh.route_paths())
+        self.assertTrue(all(cmd[2:4] == ["--hostname", "git.example"] for cmd in gh.calls))
+        self.assertEqual(xt._ci_blocker(result), ("fix", ["CI đỏ: test"]))
+
+    def test_missing_check_runs_refuses_live_merge(self):
+        class UnavailableChecksGh(FakeGh):
+            def api(self, cmd, path):
+                if "/check-runs?" in path:
+                    return subprocess.CompletedProcess(cmd, 1, "", "HTTP 503")
+                return super().api(cmd, path)
+
+        with UnavailableChecksGh().patch():
+            rc, _, err = run_main("merge-check", "--pr", "7", "--json")
+        self.assertEqual(rc, 2)
+        self.assertIn("HTTP 503", err)
 
     def test_hard_auto_from_xt_yaml(self):
         hot = pr(files=[{"path": "src/payment/charge.py", "additions": 1, "deletions": 0}])
