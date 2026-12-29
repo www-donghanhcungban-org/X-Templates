@@ -6,6 +6,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Theo D-1016, phiên chính và subagent ở khung và dự án đích tự xử lý vướng mắc trong quyền được cấp trước khi hỏi chủ dự án. Phân biệt lỗi đầu vào có thể sửa với hành động bị cấm theo `LOOP-STOP-025`.
+
 - Guard nhận diện liên kết Markdown trong nội dung Python ghi bằng `write_text`, tránh báo nhầm là ghi bộ nhớ đệm của CLI.
 - Guard phân biệt lệnh quét lịch sử Gitleaks chuẩn với lệnh Git lồng và phân biệt tên `dev-task.sh` trong văn bản Markdown với đích ghi Python.
 - Khung và dự án đích chờ đủ ô CPU trước khi chạy việc nặng, kể cả khi dùng thư mục tạm riêng. Khi thiếu ô, hết 300 giây không còn tự chạy một luồng.

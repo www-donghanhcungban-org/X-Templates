@@ -2290,3 +2290,10 @@
 - Chọn: Sửa bước tách lệnh và chuỗi lồng trong guard, giữ chính sách chung
 - Lý do (tiêu chí chất lượng cuối): Hai test giả tái hiện git trong lệnh Gitleaks chuẩn và tên cổng nằm trong nội dung ghi Markdown. Giữ kiểm tra lệnh Git trực tiếp, hậu tố và đích ghi thật.
 - Đường lùi: Lùi PR và dùng lại bản guard đã ghim trước đó.
+
+### D-1016 · 2026-12-29T04:48:45+00:00 · Khi gặp vướng mắc trong repo, ai xử lý trước khi hỏi chủ dự án?
+
+- Phương án: (1) Chuyển ngay cho chủ dự án · (2) Từng agent tự xử lý trong quyền được giao, phiên chính nhận phần vượt quyền subagent
+- Chọn: Từng agent tự xử lý trong quyền được giao, phiên chính nhận phần vượt quyền subagent
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án yêu cầu áp dụng ở khung và bản cài. PR #1547 tạo được sau khi sửa đúng định dạng tiêu đề, vẫn giữ nguyên guard.
+- Đường lùi: Hoàn tác hướng dẫn tự xử lý và hai tham chiếu AGENTS.md.
