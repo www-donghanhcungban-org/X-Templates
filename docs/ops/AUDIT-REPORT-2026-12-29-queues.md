@@ -1,0 +1,35 @@
+# Rà sau #1549 ngày 29/12/2026
+
+Ba lượt đọc độc lập trên `49e13ed4..d85986bb` phát hiện bốn lỗi cam, không có lỗi đỏ
+hoặc xanh mới. Giữ mức rút gọn của [lần quét đủ](AUDIT-REPORT-2026-12-28-full.md).
+`python3 scripts/xt.py audit plan` trả 0 và chọn tám nhóm ARCH, SEC, CODE, TEST,
+DEP, DOC, XFEAT, HAR. `doctor --json` trả 0, còn cảnh báo sandbox. Kiểm blueprint
+nghiêm ngặt trả 0, 65 MUST đã tick và 5 miễn. 72 tham chiếu có tệp thay đổi
+cần đối chiếu khi dùng lại bằng chứng, chưa xác minh thủ công toàn bộ.
+
+## Tái hiện và đối chiếu độc lập
+
+- **AUD-HAR-1126**. Cho import fcntl báo ImportError trong bản tạm, chạy build,
+  test và gate-par. Ở hai mốc, hold đều trả 0 với số ô 0/0. Chỉ mốc sau
+  từ chối cả ba lệnh với mã 1. Trên CPython 3.15.2 Windows, gọi acquire hai lần
+  với wait=0 và total=2 trong thư mục trống trả 0 rồi 0, phép kiểm đòi 2 rồi 0 trả 1.
+- **AUD-HAR-1127**. Giữ một ô duy nhất, giao ba Gate cho hai luồng, gửi SIGINT lúc
+  chờ Future rồi nhả ô. Lượt kiểm độc lập ghi cả ba Gate chạy sau tín hiệu.
+  Phép so hai bản bằng mã động bị chặn. Đường API công khai ở mốc sau đủ tái hiện.
+- **AUD-HAR-1128**. Cho bốn lượt đọc giả chờ, gửi SIGINT rồi nhả. Hai lượt
+  kiểm độc lập đều thấy chạy cả ba truy vấn còn lại trước khi trả KeyboardInterrupt.
+  Phép khẳng định không còn truy vấn mới trả 1. Không gọi mạng ở phép thử này.
+- **AUD-HAR-1129**. Với XT_JOBS và XT_SLOTS bằng một, mỗi nhóm tạo một tệp và chờ
+  hai nhóm kia. Cả ba thấy đủ tệp trong khi gate-par chỉ báo giữ một ô. Lượt kiểm
+  độc lập dùng đồng hồ đơn điệu thấy ba nhóm cùng chạy khoảng 0,901 giây.
+
+## Phần đã kiểm và giới hạn
+
+Lô FB-018 và guard chạy 48 ca chọn lọc qua hai lượt unittest, đều trả 0, gồm ghim host,
+SHA, lỗi API, điều kiện CI và luật nhánh. Lô nâng cấp, ghim E2E và tài liệu chạy
+11 ca unittest, kiểm liên kết và đối chiếu sổ, đều trả 0. Giữ ưu tiên phục hồi giao dịch
+và mẫu AGENTS khi cài. Không đổi phiên bản phụ thuộc. Chưa đo p95 trên Windows,
+chưa thử cài thư viện hệ thống thật hoặc quét lại toàn lịch sử ở mốc này.
+
+[Kế hoạch](../autopilot/PLAN-harden-cpu-cancel.md) theo D-1018 và D-1019 xử lý bốn lỗi trước khi
+xét ký, giữ giới hạn của [báo cáo trước](AUDIT-REPORT-2026-12-29-delta.md).

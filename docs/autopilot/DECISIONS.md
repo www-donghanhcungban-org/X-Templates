@@ -2304,3 +2304,17 @@
 - Chọn: Đối chiếu SHA với D-1002, kiểm lại chức năng và lưu bằng chứng, giữ ref và bản nháp
 - Lý do (tiêu chí chất lượng cuối): 22 đầu nhánh trùng sổ trước, fbe4eff3 trùng cây 06d9669e, hai bản nháp đã được phát triển tiếp ở #1515–1517. Gộp lại có thể lùi phiên bản hoặc mở quyền ngoài repo. Duyệt T-5952.
 - Đường lùi: Khi SHA hoặc nội dung đổi, mở lại đúng mục và so với main mới.
+
+### D-1018 · 2026-12-29T07:07:04+00:00 · Duyệt PLAN-harden-cpu-cancel sau khi rà d85986bb cho khung và bản cài?
+
+- Phương án: (1) Bỏ qua khoá khi thiếu fcntl, để các hàng đợi chạy hết · (2) Giữ đủ ô bằng khoá byte của Windows khi thiếu fcntl, huỷ việc xếp hàng ở hai bể và ngừng chờ ô trước khi chạy Gate
+- Chọn: Giữ đủ ô bằng khoá byte của Windows khi thiếu fcntl, huỷ việc xếp hàng ở hai bể và ngừng chờ ô trước khi chạy Gate
+- Lý do (tiêu chí chất lượng cuối): Ba ca cam tái hiện độc lập. Chỉ bỏ khoá sẽ vi phạm yêu cầu chờ CPU. Dùng thư viện chuẩn, giữ nguyên điều kiện merge, pin và hạn giờ. Không mở quyền ghi state trên Windows.
+- Đường lùi: Hoàn tác riêng bản sửa, dùng WSL2, kiểm lại trên các fixture cô lập.
+
+### D-1019 · 2026-12-29T07:08:05+00:00 · Bổ sung gate-par vào đợt sửa CPU sau khi tái hiện cấp một ô cho ba nhóm?
+
+- Phương án: (1) Chạy cả ba nhóm cùng số XT_JOBS · (2) Chia ngân sách ô cho các nhóm, chia đợt khi ít hơn ba ô
+- Chọn: Chia ngân sách ô cho các nhóm, chia đợt khi ít hơn ba ô
+- Lý do (tiêu chí chất lượng cuối): Ba nhóm cùng chạy dù chỉ có một ô. Giữ đủ số lệnh, thứ tự báo lỗi và tránh để việc con gom lồng.
+- Đường lùi: Hoàn tác thay đổi phân nhóm và dùng gate tuần tự.
