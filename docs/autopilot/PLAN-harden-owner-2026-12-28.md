@@ -23,7 +23,7 @@ liên quan trong cùng PR. Ghi rõ lý do sửa cổng G7. Chỉ đóng phát hi
 - [x] `T-5943` Kiểm ghép hai bản sửa trên cùng SHA. Cài vào dự án tạm rồi cài lại bằng thẻ trước. Lưu tag, phiên bản CLI, kết quả đối chiếu nội dung và mã thoát. Thiếu tag phải báo lỗi. (sau: T-5941, T-5942; files: research/; topo: review) — Gate: `python3 scripts/xt_rollback_drill.py`
 - [x] `T-5944` AUD-HAR-1124 và AUD-DOC-379. Kiểm lại miễn trừ phân phối, dữ liệu bản phát hành và mô tả Chromium. Đối chiếu nguồn ghim, không thay phiên bản hoặc tự đánh dấu đạt khi thiếu bằng chứng. (files: BLUEPRINT-BACKLOG.md, docs/ops/DEPENDENCIES.md, requirements-e2e.txt) — Gate: `python3 scripts/xt.py blueprint-status BLUEPRINT.md --strict --run`
 - [x] `T-5945` AUD-XFEAT-066. Khi sửa tiêu đề trong tệp có mtime thấp hơn tệp khác, lần đọc lại phải thấy tiêu đề mới. Kiểm cả đổi tên giữ số tệp, thêm, bớt và hai lần đọc khi không đổi. (files: scripts/xt_app/api_catalog.py, tests/test_app_catalog.py, CHANGELOG.md) — Gate: `python3 -m unittest tests.test_app_catalog`
-- [ ] `T-5946` AUD-SEC-985. Chờ môi trường cho phép chạy lệnh chuẩn trên toàn lịch sử. Lưu SHA, phạm vi ref và exit, không lưu nội dung bí mật. Nếu công cụ không chạy, giữ trạng thái chưa đo. (files: research/; topo: review) — Gate: `gitleaks git --redact --no-banner --log-opts='--all --diff-merges=first-parent HEAD'`
+- [x] `T-5946` AUD-SEC-985. Chờ môi trường cho phép chạy lệnh chuẩn trên toàn lịch sử. Lưu SHA, phạm vi ref và exit, không lưu nội dung bí mật. Nếu công cụ không chạy, giữ trạng thái chưa đo. (files: research/; topo: review) — Gate: `gitleaks git --redact --no-banner --log-opts='--all --diff-merges=first-parent HEAD'`
 
 ## Phân công, ưu tiên và ngân sách dự kiến
 
@@ -37,7 +37,7 @@ Nếu vượt khoảng, dừng mở việc cùng luồng để tách nguyên nh�
 | P0 · 31/12 | Điều phối phát hành · 0,5 ngày | T-5943 sau hai PR. Kiểm thêm bộ cổng đầy đủ trên cây sạch. Tách kết quả diễn tập nội bộ khỏi kết quả ở kho đích. Đối soát HAR-812, HAR-849 và T-5932 đúng hạn kể cả khi chờ quyền. |
 | P1 · 03/01 | Duy trì tài liệu · 0,5 ngày | T-5944. Nếu thiếu bằng chứng checksum hoặc chữ ký, ghi rõ phần thiếu, liên kết nguồn và giữ trạng thái đúng. |
 | P1 · 10/01 | Duy trì dashboard · 0,5–1 ngày | T-5945. Đo nạp lần đầu và đọc lại trên cùng máy trước và sau. Giữ lợi ích bộ nhớ đệm khi tệp không đổi. |
-| Chờ môi trường · xét 31/12 | Chủ môi trường kiểm | T-5946 độc lập, không thử cách khác để lách chặn. Ghi riêng kết quả CI đã có. |
+| Đã đo ngày 29/12 | T-5946 | [Kết quả cục bộ và CI](../../research/2026-12-29-gitleaks-main.md) sau khi sửa guard. |
 
 ## Diễn tập ở kho đại diện
 
