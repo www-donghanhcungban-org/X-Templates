@@ -1963,7 +1963,7 @@ class MergeWatchTest(unittest.TestCase):
             {"name": name, "check_suite": {"id": 36}, "status": "completed", "conclusion": state}
             for name, state in (("quality", "failure"), ("protection-guard", "cancelled"), ("build", "skipped"))
         ]
-        return StewardGh(runs=checks, raw={path: json.dumps({"workflow_runs": [flow]})})
+        return StewardGh(rules=[], runs=checks, raw={path: json.dumps({"workflow_runs": [flow]})})
 
     def test_watch_waits_for_full_run_without_changing_merge_check(self):
         gh = self.draft_gh()
@@ -2009,6 +2009,55 @@ class MergeWatchTest(unittest.TestCase):
             self.assertEqual(xt._merge_check_json("7")[1]["verdict"], "fix")
         self.assertEqual(self.watch([draft, draft, real])[0], 1)
         self.assertEqual(self.sleeps, [30, 30])
+
+    @staticmethod
+    def required_contexts(*checks: dict[str, Any]) -> list[dict[str, Any]]:
+        return [
+            {
+                "type": "required_status_checks",
+                "parameters": {
+                    "required_status_checks": list(checks),
+                    "strict_required_status_checks_policy": False,
+                },
+            }
+        ]
+
+    def test_watch_uses_only_effective_red_checks_for_draft(self):
+        gh = self.draft_gh()
+        gh.rules = self.required_contexts({"context": "quality", "integration_id": 15368})
+        gh.runs[0]["app"] = {"id": 15368}
+        gh.runs.append(dict(gh.runs[0], app={"id": 99}, check_suite={"id": 37}))
+        with gh.patch():
+            rc, out, _ = run_main("merge-check", "--pr", "7", "--json")
+            self.assertEqual((rc, json.loads(out)["reasons"]), (1, ["CI đỏ: quality, protection-guard"]))
+            self.assertEqual(xt._merge_check_json("7")[1]["verdict"], "wait")
+
+    def test_watch_waits_for_cancelled_draft_when_all_missing_checks_match(self):
+        gh = self.draft_gh()
+        gh.rules = self.required_contexts({"context": "quality"}, {"context": "protection-guard"})
+        gh.runs[0]["conclusion"] = "cancelled"
+        with gh.patch():
+            rc, out, _ = run_main("merge-check", "--pr", "7", "--json")
+            self.assertEqual((rc, json.loads(out)["verdict"]), (1, "human"))
+            self.assertEqual(xt._merge_check_json("7")[1]["verdict"], "wait")
+            gh.rules[0]["parameters"]["required_status_checks"].append({"context": "dast"})
+            self.assertEqual(xt._merge_check_json("7")[1]["verdict"], "human")
+            gh.rules[0]["parameters"]["required_status_checks"].pop()
+            gh.rules[0]["parameters"]["required_status_checks"][0]["integration_id"] = 15368
+            self.assertEqual(xt._merge_check_json("7")[1]["verdict"], "human")
+
+    def test_watch_draft_does_not_hide_required_check_without_matching_evidence(self):
+        gh = self.draft_gh()
+        gh.rules = self.required_contexts({"context": "quality"}, {"context": "protection-guard"})
+        gh.runs.append(dict(gh.runs[0], app={"id": 99}, check_suite={"id": 37}, conclusion="cancelled"))
+        with gh.patch():
+            self.assertEqual(xt._merge_check_json("7")[1]["verdict"], "wait")
+            gh.runs[1]["conclusion"] = "neutral"
+            self.assertEqual(xt._merge_check_json("7")[1]["verdict"], "fix")
+            gh.runs[1]["conclusion"] = "skipped"
+            self.assertEqual(xt._merge_check_json("7")[1]["verdict"], "wait")
+            gh.runs[1]["check_suite"] = {"id": 37}
+            self.assertEqual(xt._merge_check_json("7")[1]["verdict"], "fix")
 
     def test_draft_marker_matches_workflow_and_expires_with_suite(self):
         ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")

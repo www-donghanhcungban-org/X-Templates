@@ -6,6 +6,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- `merge-watch` xét đúng ứng dụng được ghim khi check trùng tên và chờ lượt đầy đủ khi cả hai check bắt buộc đều bị huỷ ở lượt nháp (D-1024).
+
 - `merge-watch` tiếp tục chờ khi GitHub chỉ trả lỗi tổng hợp hoặc huỷ của lượt CI nháp có dấu đúng PR và SHA. Lỗi từ lượt đầy đủ vẫn cần xử lý (ADR-0208).
 
 - Trên Windows, tiến trình đang chờ ô CPU nhả lượt khi Git Bash đóng ống điều khiển (D-1022).

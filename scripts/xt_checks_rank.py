@@ -10,7 +10,7 @@ và id (bản `skipped` của lần nháp bắt đầu muộn hơn từng che b�
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence, Set as AbstractSet
+from collections.abc import Callable, Sequence, Set as AbstractSet
 from typing import Any, NamedTuple
 
 RUN_RE = re.compile(r"/actions/runs/(\d+)(?:/|$)")
@@ -215,16 +215,81 @@ def _latest_drafts(suites: Sequence[Suite]) -> dict[int, str]:
     return {s.sid: s.draft_pr for s in suites if s.draft_pr and s.sid == latest[s.flow]}
 
 
-def watch_decision(pr: dict[str, Any], decision: dict[str, Any], red: AbstractSet[str]) -> dict[str, Any]:
-    """Chỉ đợi lỗi tổng hợp của lượt nháp hoặc job bị huỷ cùng lượt. Lỗi từ nguồn khác vẫn cần sửa."""
-    if decision["verdict"] != "fix" or not decision["reasons"][0].startswith("CI đỏ: "):
+class Observation(NamedTuple):
+    name: str
+    state: str
+    draft_pr: str
+
+
+class CiBuckets(NamedTuple):
+    red: list[Observation]
+    pending: list[str]
+    green: list[str]
+    missing: dict[tuple[str, int | None], list[Observation]]
+
+    def names(self) -> tuple[list[str], list[str], list[str], list[str]]:
+        return [c.name for c in self.red], self.pending, self.green, list(dict.fromkeys(n for n, _ in self.missing))
+
+
+def _record_required(
+    buckets: CiBuckets, check: Observation, app_id: Any, want: Sequence[int | None], no_proof: bool
+) -> bool:
+    matches = [(check.name, app) for app in want if app is None or (type(app_id) is int and app_id == app)]
+    for key in matches:
+        if no_proof:
+            if key in buckets.missing:
+                buckets.missing[key].append(check)
+        else:
+            buckets.missing.pop(key, None)
+    return bool(matches) and not no_proof
+
+
+def classify(
+    rollup: list[dict[str, Any]],
+    required: Sequence[tuple[str, int | None]],
+    red: AbstractSet[str],
+    pending: AbstractSet[str],
+    not_run: AbstractSet[str],
+    known: AbstractSet[str],
+) -> CiBuckets:
+    """Một cách phân loại chung cho cổng CI và merge-watch, giữ cả nguồn check khi cần phân biệt lượt nháp."""
+    want: dict[str, list[int | None]] = {}
+    for name, app in required:
+        want.setdefault(name, []).append(app)
+    result = CiBuckets([], [], [], {key: [] for key in required})
+    for c in latest(rollup):
+        name = str(c.get("name") or c.get("context") or "?")
+        state = str(c.get("state", "")) if c.get("__typename") == "StatusContext" else _state(c)
+        check = Observation(name, state, str(c.get("draftPR") or ""))
+        if name in want and not _record_required(
+            result, check, c.get("appId"), want[name], state in not_run or state not in known
+        ):
+            continue
+        if state in red:
+            result.red.append(check)
+        elif state in pending:
+            result.pending.append(name)
+        elif state == "SUCCESS":
+            result.green.append(name)
+    return result
+
+
+def watch_decision(decision: dict[str, Any], checks: Callable[[], CiBuckets]) -> dict[str, Any]:
+    """Chỉ đợi khi lượt nháp giải thích mọi lỗi và mọi check bắt buộc đang thiếu bằng chứng."""
+    verdict = decision["verdict"]
+    if not (
+        (verdict == "fix" and decision["reasons"][0].startswith("CI đỏ: "))
+        or (verdict == "human" and decision["reasons"][0].startswith("check bắt buộc không chạy thật "))
+    ):
         return decision
-    failures = [c for c in pr["statusCheckRollup"] if c.get("state", _state(c)) in red]
-    if not failures or any(
-        c.get("draftPR") != str(decision["pr"])
-        or (c.get("name"), _state(c))
-        not in {("quality", "FAILURE"), ("quality", "CANCELLED"), ("protection-guard", "CANCELLED")}
-        for c in failures
+    buckets = checks()
+    pr = str(decision["pr"])
+    draft_errors = {("quality", "FAILURE"), ("quality", "CANCELLED"), ("protection-guard", "CANCELLED")}
+    if any(c.draft_pr != pr or (c.name, c.state) not in draft_errors for c in buckets.red):
+        return decision
+    if any(
+        not candidates or any(c.draft_pr != pr or c.state not in {"CANCELLED", "SKIPPED"} for c in candidates)
+        for candidates in buckets.missing.values()
     ):
         return decision
     return {**decision, "verdict": "wait", "reasons": ["CI nháp đã dừng, chờ lượt đầy đủ"], "next": ""}

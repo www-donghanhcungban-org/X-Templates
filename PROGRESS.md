@@ -4,9 +4,9 @@
 
 ## Đang làm
 
-- [T-5958](docs/autopilot/PLAN-harden-watch-draft.md) theo D-1023 xử lý HAR-812. [Mốc audit](docs/ops/AUDIT-REPORT-2026-12-29-queues.md) đến `28566ea6` sau #1552. G7 đạt trên `ab28598b` (#1553).
+- [T-5959](docs/autopilot/PLAN-harden-watch-required.md) theo D-1024 xử lý hai ca dừng sớm sau #1555. [Rà 13 nhóm](docs/ops/AUDIT-REPORT-2026-12-29-watch.md) ở `769b0125`. Chưa ký G7 cho mốc này.
 
-- [Rà sau #1549](docs/ops/AUDIT-REPORT-2026-12-29-queues.md) và sửa chờ CPU ở #1550. Đã gộp ghim guard ở #1551.
+- Đã gộp [T-5958](docs/autopilot/PLAN-harden-watch-draft.md) ở #1555 sau [đợt rà hàng đợi](docs/ops/AUDIT-REPORT-2026-12-29-queues.md). G7 đạt trên `ab28598b` (#1553).
 
 - Đã gộp [FB-018](docs/autopilot/PLAN-harden-fb018.md) và [chờ CPU](docs/autopilot/PLAN-harden-heavy-wait.md). [Đợt trước](docs/ops/AUDIT-REPORT-2026-12-29-delta.md) và [T-5946](research/2026-12-29-gitleaks-main.md) đã có bằng chứng.
 
