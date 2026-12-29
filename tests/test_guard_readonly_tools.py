@@ -33,3 +33,10 @@ class ReadOnlyToolsTest(unittest.TestCase):
             'p.write_text(s[:1]+"Dùng `dev-task.sh` để kiểm tra"+s[2:])'
         )
         self.check("python3 -c " + shlex.quote(edit), True)
+        linked = edit.replace("Dùng", "`XT_SLOTS` Dùng").replace("để kiểm tra", "với [ADR](docs/adr/a.md)")
+        self.check("python3 -c " + shlex.quote(linked), True)
+        self.check("python3 -c " + shlex.quote(linked.replace("README.md", "scripts/__pycache__/bad.pyc")), False)
+        same = "`XT_SLOTS` Dùng `dev-task.sh` với [ADR](docs/adr/a.md)"
+        self.assertIn(same, guard._script_literals(linked.replace("README.md", same), frozenset({"python"})))
+        self.assertIn(same, guard._script_literals(linked))
+        self.assertIn(same, guard._script_literals(f'p.write_text(load("{same}"))', frozenset({"python"})))
