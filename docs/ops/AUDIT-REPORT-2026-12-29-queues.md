@@ -1,5 +1,23 @@
 # Rà sau #1549 ngày 29/12/2026
 
+## Rà lại trên `d85986bb..0d8c77da`
+
+Lượt rà độc lập đọc toàn bộ thay đổi, kiểm 86 ca và dựng lại ghim trên ba bản Python.
+Các lệnh này trả 0 nhưng hai phép thử bổ sung tái hiện lỗi cam.
+
+- AUD-HAR-1128 mở lại. Nhả luồng ở đầu shutdown sau KeyboardInterrupt, trước khi
+  huỷ Future. Truy vấn marks vẫn chạy. Sau D-1021, 9 ca MergeRequiredEvidenceTest qua.
+- AUD-HAR-1130. Trên Windows, giữ ô duy nhất rồi dừng tiến trình yêu cầu.
+  Sau một giây, turn.lock vẫn bận. Sau D-1022, dừng Git Bash nhả lượt ngay khi
+  ô đối chứng còn bận. Build tiếp theo nhận một ô. 23 ca test_slots qua trên
+  Linux và Windows. Hai Gate trong [kế hoạch](../autopilot/PLAN-harden-pr-cancel.md) trả 0.
+
+Lượt rà độc lập sau sửa ở `370ed87b` kiểm lại bốn tệp mã và test.
+16 ca Linux, 7 ca Windows và phép thử dừng tiến trình yêu cầu khi ô còn bận
+đều trả 0. Không phát hiện thêm lỗi trong phạm vi này.
+
+## Lượt đầu
+
 Ba lượt đọc độc lập trên `49e13ed4..d85986bb` phát hiện bốn lỗi cam, không có lỗi đỏ
 hoặc xanh mới. Giữ mức rút gọn của [lần quét đủ](AUDIT-REPORT-2026-12-28-full.md).
 `python3 scripts/xt.py audit plan` trả 0 và chọn tám nhóm ARCH, SEC, CODE, TEST,
