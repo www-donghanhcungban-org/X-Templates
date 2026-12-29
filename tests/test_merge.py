@@ -1943,6 +1943,91 @@ class MergeWatchTest(unittest.TestCase):
         rc, _ = self.watch([red], "--interval", "61", "--max-minutes", "1")
         self.assertEqual((rc, self.sleeps), (1, []))
 
+    @staticmethod
+    def draft_gh(**changes: Any) -> StewardGh:
+        sha = StewardGh.SHA
+        path = f"{StewardGh.REPO}/actions/runs?head_sha={sha}&per_page=100"
+        flow = {
+            "workflow_id": 20,
+            "event": "pull_request",
+            "path": ".github/workflows/ci.yml",
+            "head_sha": sha,
+            "check_suite_id": 36,
+            "display_title": f"CI draft #7 @ {sha}",
+            "status": "completed",
+            **changes,
+        }
+        checks = [
+            {"name": name, "check_suite": {"id": 36}, "status": "completed", "conclusion": state}
+            for name, state in (("quality", "failure"), ("protection-guard", "cancelled"), ("build", "skipped"))
+        ]
+        return StewardGh(runs=checks, raw={path: json.dumps({"workflow_runs": [flow]})})
+
+    def test_watch_waits_for_full_run_without_changing_merge_check(self):
+        gh = self.draft_gh()
+        with gh.patch():
+            rc, out, _ = run_main("merge-check", "--pr", "7", "--json")
+            self.assertEqual((rc, json.loads(out)["verdict"]), (1, "fix"))
+            self.assertEqual(json.loads(run_main("pr", "next", "--pr", "7", "--json")[1])["action"], "fix")
+            draft = xt._merge_check_json("7")
+        rc, out = self.watch([draft] * 3 + [self.d("wait"), self.d("merge")])
+        self.assertEqual((rc, self.sleeps), (0, [30] * 4), out)
+        self.assertIn("CI nháp", out)
+        self.sleeps.clear()
+        self.assertEqual(self.watch([draft] * 3, "--max-minutes", "1")[0], 3)
+        self.assertEqual(self.pr_next_calls, [])
+        self.assertEqual(gh.writes, [])
+
+    def test_unmarked_or_unrelated_failure_still_stops_watch(self):
+        sha = StewardGh.SHA
+        for change in (
+            {"event": "push"},
+            {"path": ".github/workflows/other.yml"},
+            {"head_sha": None},
+            {"head_sha": "a" * 40},
+            {"display_title": f"CI draft #8 @ {sha}"},
+            {"display_title": "CI draft #7 @ " + "a" * 40},
+            {"display_title": "CI #7"},
+            {"display_title": None},
+            {"check_suite_id": 37},
+        ):
+            with self.subTest(change), self.draft_gh(**change).patch():
+                self.assertEqual(xt._merge_check_json("7")[1]["verdict"], "fix")
+        gh = self.draft_gh()
+        with gh.patch():
+            draft = xt._merge_check_json("7")
+            gh.statuses.append({"context": "external", "state": "failure"})
+            real = xt._merge_check_json("7")
+            self.assertEqual(real[1]["verdict"], "fix")
+            gh.statuses.pop()
+            gh.runs[1]["conclusion"] = "failure"
+            self.assertEqual(xt._merge_check_json("7")[1]["verdict"], "fix")
+            gh.runs[1]["conclusion"] = "cancelled"
+            gh.pull["mergeable_state"] = "dirty"
+            self.assertEqual(xt._merge_check_json("7")[1]["verdict"], "fix")
+        self.assertEqual(self.watch([draft, draft, real])[0], 1)
+        self.assertEqual(self.sleeps, [30, 30])
+
+    def test_draft_marker_matches_workflow_and_expires_with_suite(self):
+        ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        self.assertIn("github.event.pull_request.draft && format('CI draft #{0} @ {1}',", ci)
+        self.assertIn("github.event.pull_request.number, github.event.pull_request.head.sha)", ci)
+        gh = self.draft_gh()
+        key = next(iter(gh.raw))
+        old = json.loads(gh.raw[key])["workflow_runs"][0]
+        for status, expected in (("queued", "wait"), ("completed", "fix")):
+            latest = dict(old, check_suite_id=47, status=status, display_title="CI #7")
+            gh.raw[key] = json.dumps({"workflow_runs": [old, latest]})
+            with self.subTest(status), gh.patch():
+                self.assertEqual(xt._merge_check_json("7")[1]["verdict"], expected)
+        full = [dict(c, check_suite={"id": 47}, conclusion="success") for c in gh.runs]
+        gh.runs.extend(full)
+        gh.rules = []
+        for result, expected in (("failure", "fix"), ("cancelled", "fix"), ("success", "merge")):
+            full[0]["conclusion"] = result
+            with self.subTest(result), gh.patch():
+                self.assertEqual(xt._merge_check_json("7")[1]["verdict"], expected)
+
     def test_action_verdicts_exit_one(self):
         for verdict, reason in (("fix", "CI đỏ: e2e"), ("human", "ngoại lệ cứng"), ("closed", "PR đã CLOSED")):
             with self.subTest(verdict):

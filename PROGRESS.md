@@ -4,7 +4,7 @@
 
 ## Đang làm
 
-- Đã gộp [T-5956 và T-5957](docs/autopilot/PLAN-harden-pr-cancel.md) ở #1552. [Mốc audit](docs/ops/AUDIT-REPORT-2026-12-29-queues.md) đến `28566ea6`. Bước tiếp theo là kiểm G7 trên bản đã cập nhật sổ.
+- [T-5958](docs/autopilot/PLAN-harden-watch-draft.md) theo D-1023 xử lý HAR-812. [Mốc audit](docs/ops/AUDIT-REPORT-2026-12-29-queues.md) đến `28566ea6` sau #1552. G7 đạt trên `ab28598b` (#1553).
 
 - [Rà sau #1549](docs/ops/AUDIT-REPORT-2026-12-29-queues.md) và sửa chờ CPU ở #1550. Đã gộp ghim guard ở #1551.
 

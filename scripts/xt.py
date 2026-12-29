@@ -10938,12 +10938,15 @@ def cmd_merge_check(args: argparse.Namespace) -> int:
         return 2
     d, notes = _merge_eval(pr, local=True)
     _sibling_imports()
+    from xt_checks_rank import watch_decision
     from xt_merge_actor import on_check
     from xt_merge_intent import merge_check_result as render_merge_check
     from xt_merge_queue import gate
 
     d = render_merge_check(pr, derived_steward_only(gate(sys.modules[__name__], pr, d, "")))
     d = on_check(sys.modules[__name__], pr, d)  # ai merge (ADR-0130): sau mọi chốt, chỉ đổi verdict `merge` còn lại
+    if getattr(args, "watch", False):
+        d = watch_decision(pr, d, CI_RED)
     if args.json:
         dg = _diagnostics()
         extra = {"diagnostics": dg.merge(d, redact_feedback)} if dg else {}
@@ -14876,6 +14879,7 @@ def _merge_check_json(pr: Optional[str], observe_context: bool = False) -> Tuple
                 pr_json=None,
                 json=True,
                 on_pr_selector=resolved.append,
+                watch=True,
                 on_merge_context=(lambda value: evidence.update(live_merge_context=value)) if observe_context else None,
             )
         )

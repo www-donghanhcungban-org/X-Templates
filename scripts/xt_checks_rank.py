@@ -148,6 +148,10 @@ def rest_checks(
     chưa tạo check-run nào (AUD-HAR-744: sau `gh pr ready` lần đủ đã xếp hàng, bản đỏ của lần nháp không được ra `fix`)."""
     done = {s.sid for s in suites if s.done}
     entries = [rest_entry(c, flows, done) for c in runs]
+    drafts = _latest_drafts(suites)
+    for entry in entries:
+        if number := drafts.get(run_order(entry)):
+            entry["draftPR"] = number
     seen = {e.get("checkSuiteId") for e in entries}
     for s in suites:
         older = [e for e in entries if e.get("workflowName") == s.flow and int(e.get("checkSuiteId") or 0) < s.sid]
@@ -192,6 +196,38 @@ class Suite(NamedTuple):
     flow: str
     done: bool
     name: str
+    draft_pr: str = ""
+
+
+def _draft_pr(run: dict[str, Any], sha: str) -> str:
+    """ADR-0208. Dấu trong tên lượt nháp chỉ dùng để đợi, không phải bằng chứng CI đạt."""
+    if run.get("event") != "pull_request" or run.get("path") != ".github/workflows/ci.yml":
+        return ""
+    match = re.fullmatch(r"CI draft #([1-9][0-9]*) @ ([a-f0-9]{40})", str(run.get("display_title")))
+    return match[1] if match and match[2] == sha == run.get("head_sha") else ""
+
+
+def _latest_drafts(suites: Sequence[Suite]) -> dict[int, str]:
+    """Lượt mới cùng workflow đã xuất hiện thì dấu nháp cũ hết hiệu lực, kể cả khi chưa có check mới."""
+    latest: dict[str, int] = {}
+    for s in suites:
+        latest[s.flow] = max(s.sid, latest.get(s.flow, -1))
+    return {s.sid: s.draft_pr for s in suites if s.draft_pr and s.sid == latest[s.flow]}
+
+
+def watch_decision(pr: dict[str, Any], decision: dict[str, Any], red: AbstractSet[str]) -> dict[str, Any]:
+    """Chỉ đợi lỗi tổng hợp của lượt nháp hoặc job bị huỷ cùng lượt. Lỗi từ nguồn khác vẫn cần sửa."""
+    if decision["verdict"] != "fix" or not decision["reasons"][0].startswith("CI đỏ: "):
+        return decision
+    failures = [c for c in pr["statusCheckRollup"] if c.get("state", _state(c)) in red]
+    if not failures or any(
+        c.get("draftPR") != str(decision["pr"])
+        or (c.get("name"), _state(c))
+        not in {("quality", "FAILURE"), ("quality", "CANCELLED"), ("protection-guard", "CANCELLED")}
+        for c in failures
+    ):
+        return decision
+    return {**decision, "verdict": "wait", "reasons": ["CI nháp đã dừng, chờ lượt đầy đủ"], "next": ""}
 
 
 def suite_runs(pages: list[Any], sha: str) -> list[Suite]:
@@ -208,5 +244,9 @@ def suite_runs(pages: list[Any], sha: str) -> list[Suite]:
                 # Cùng workflow nhưng khác sự kiện (push + pull_request trên một head) là hai dòng chạy độc lập.
                 flow = f"workflow:{run['workflow_id']}" + (f":{event}" if isinstance(event, str) else "")
                 done = run.get("status") == "completed"
-                out.append(Suite(run["check_suite_id"], flow, done, name if isinstance(name, str) else flow))
+                out.append(
+                    Suite(
+                        run["check_suite_id"], flow, done, name if isinstance(name, str) else flow, _draft_pr(run, sha)
+                    )
+                )
     return out
