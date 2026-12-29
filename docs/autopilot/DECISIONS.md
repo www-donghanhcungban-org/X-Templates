@@ -2339,3 +2339,10 @@
 - Chọn: Theo dõi ống stdin trong khi gom ô
 - Lý do (tiêu chí chất lượng cuối): Trên Windows PID cha không đổi sau khi cha thoát. Ống đóng là tín hiệu nhả ô mà hold đang dùng.
 - Đường lùi: Hoàn nguyên riêng phép dò ống và giữ kiểm thử mất tiến trình cha.
+
+### D-1023 · 2026-12-29T12:11:55+00:00 · Duyệt T-5958 xử lý AUD-HAR-812 sau #1553 trong phạm vi D-1006?
+
+- Phương án: (1) Gắn số PR và SHA vào tên lượt CI nháp, chỉ merge-watch chờ lỗi có dấu nháp đến hạn đang có · (2) Giữ một lần đọc lại bất kể nguồn của lỗi CI
+- Chọn: Gắn số PR và SHA vào tên lượt CI nháp, chỉ merge-watch chờ lỗi có dấu nháp đến hạn đang có
+- Lý do (tiêu chí chất lượng cuối): Lượt nháp của #1553 có quality đỏ và lượt đủ xanh cùng SHA. Mẫu #1522 chưa xác lập cận trên. Đọc tên qua dữ liệu sẵn có, giữ điều kiện gộp và không thêm yêu cầu mạng cho hook.
+- Đường lùi: Hoàn nguyên T-5958, giữ T-5926 và đọc lại pr next khi thấy lỗi nháp.
