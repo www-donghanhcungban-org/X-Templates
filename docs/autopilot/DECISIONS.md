@@ -2318,3 +2318,10 @@
 - Chọn: Chia ngân sách ô cho các nhóm, chia đợt khi ít hơn ba ô
 - Lý do (tiêu chí chất lượng cuối): Ba nhóm cùng chạy dù chỉ có một ô. Giữ đủ số lệnh, thứ tự báo lỗi và tránh để việc con gom lồng.
 - Đường lùi: Hoàn tác thay đổi phân nhóm và dùng gate tuần tự.
+
+### D-1020 · 2026-12-29T08:19:47+00:00 · Xử lý hàng guard_pin của G7 sau #1545 và #1546 thế nào?
+
+- Phương án: (1) Đợi tới khi đổi VERSION mới dựng · (2) Dựng và đối chiếu ngay ba bản CPython từ mã đã rà, giữ nguyên VERSION
+- Chọn: Dựng và đối chiếu ngay ba bản CPython từ mã đã rà, giữ nguyên VERSION
+- Lý do (tiêu chí chất lượng cuối): G7 đang báo thiếu ghim. Có đủ ba trình Python trên máy. Giữ nguyên mã và chính sách guard, kiểm lại ở CI và trước mọi lần phát hành.
+- Đường lùi: Dùng xt_guard_pin.py drop theo ADR-0190 nếu nguồn đổi, để G7 báo thiếu ghim cho tới khi dựng lại.
