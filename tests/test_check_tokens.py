@@ -72,6 +72,12 @@ class TokensTest(unittest.TestCase):
         text = '<a href="#abcd1">&#123;</a> <b class="#fffff">\n'
         self.assertEqual(self.run_check([self.put("e.html", text)]), [])
 
+    def test_four_digit_hex_and_css_color_functions(self) -> None:
+        text = "a { a: #AbC4; b: oklab(0 0 0); c: lab(0 0 0); d: lch(0 0 0); e: hwb(0 0% 0%); }"
+        file = self.put("colors.css", text)
+        self.assertEqual(self.run_check([file]), [(1, "TOK002")] * 5)
+        self.assertEqual(self.run_check([file], allow="#abc4"), [(1, "TOK002")] * 4)
+
     def test_allow_option_and_always_allowed(self) -> None:
         file = self.put("f.css", "a { color: #FFF; b: #000; c: inherit; d: currentColor; }\n")
         self.assertEqual(self.run_check([file], allow=" #fff, "), [(1, "TOK002")])

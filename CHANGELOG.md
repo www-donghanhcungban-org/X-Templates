@@ -6,6 +6,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Kiểm tĩnh phát hiện thêm màu viết trực tiếp, nội dung bản dịch nguy hiểm, liên kết thư mục hỏng, thông tin SBOM/VEX rỗng, cột CSV thừa khoảng trắng và tên tệp ghi công trùng nhau (T-5960).
+
 - `merge-watch` xét đúng ứng dụng được ghim khi check trùng tên và chờ lượt đầy đủ khi cả hai check bắt buộc đều bị huỷ ở lượt nháp (D-1024).
 
 - `merge-watch` tiếp tục chờ khi GitHub chỉ trả lỗi tổng hợp hoặc huỷ của lượt CI nháp có dấu đúng PR và SHA. Lỗi từ lượt đầy đủ vẫn cần xử lý (ADR-0208).

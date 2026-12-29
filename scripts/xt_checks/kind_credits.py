@@ -116,6 +116,7 @@ def check(files: list[Path], opts: dict[str, str]) -> list[Finding]:
     rows = [r for r in _rows(text) if Path(_key(r[1])).suffix.lower() in SUFFIXES]
     found: list[Finding] = []
     keys = [_key(r[1]) for r in rows]
+    keys = [key for key in keys if "/" in key or sum(_hits(p, key) for p in media) <= 1]
     for path in media:
         if not any(_hits(path, k) for k in keys):
             found.append(Finding(str(path), 0, "CRD001", "tệp media chưa có dòng trong bảng credits"))
