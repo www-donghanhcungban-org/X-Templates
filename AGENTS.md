@@ -30,6 +30,8 @@ Quyết định chuyên môn (spec hở, công nghệ/thiết kế, phạm vi, b
 Máy chia ba nhóm, không hỏi người: **máy chặn** (không đảo ngược, tắt hook, ghi tay `.autopilot/`, merge chưa đủ điều kiện: verdict khác `merge`, thiếu review hoặc head lệch pin — ADR-0096) · **cho chạy** (deploy/publish, sửa cổng/CI/hook kèm lý do, thêm phụ thuộc, ra khỏi máy dev) · **vẫn cần người** (tiền thật, dữ liệu người dùng thật, dịch vụ trả phí/khoá thật, bế tắc máy; ngoại lệ cứng khi `merge_hard_exceptions: human`). Autopilot: `xt.py loop defer --task <ID> --reason …` rồi làm tiếp; mọi việc còn lại phụ thuộc → `loop block`. Chạy **một phiên đến khi xong**, chế độ quyền Auto (ADR-0009).
 
 ## 6. Lệnh và cổng (nguồn thật: `xt.yaml`; bảng đầy đủ: `README.md` §Công cụ)
+Việc nặng luôn chờ máy rảnh. Dùng `scripts/dev-task.sh` để chia ô CPU với các dự án khác. Nếu hook hết giờ khi chờ, đợi máy rảnh rồi thử lại.
+
 | Việc | Lệnh |
 |---|---|
 | Audit khung + sửa an toàn (đầu `/autopilot`) | `python3 scripts/xt.py doctor --fix` |

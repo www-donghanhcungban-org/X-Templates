@@ -194,6 +194,7 @@ class VerifyParallelTest(TmpDirCase):
         os.environ.pop(xt_slots.JOBS, None)  # cổng commit giữ ô đặt XT_JOBS cho cả bộ test (T-5339)
         self.slots = self.tmp / "slots"  # ô giả: không tranh ô thật của máy
         self.enterContext(unittest.mock.patch.object(xt_slots, "slot_dir", return_value=self.slots))
+        self.enterContext(unittest.mock.patch.object(xt_slots, "LOADAVG", str(self.tmp / "absent")))
         for args in (["init", "-q", "-b", "main"], ["commit", "-q", "--allow-empty", "-m", "c"]):
             subprocess.run(
                 ["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
@@ -290,18 +291,32 @@ class VerifyParallelTest(TmpDirCase):
             ],
         )
 
-    def test_noise_rerun_without_all_slots_is_marked(self) -> None:
-        self.noisy_plan()
-        self.slots.mkdir()
-        fc = xt_slots._fcntl()
-        assert fc is not None
-        other = xt_slots._try_lock(fc, self.slots / "slot-0.lock")  # phiên khác giữ một ô suốt lần chạy lại
-        self.addCleanup(os.close, other or 0)
-        with unittest.mock.patch.object(xt_slots, "WAIT", 0.3), unittest.mock.patch.object(xt_slots, "POLL", 0.02):
-            rc, lines, rec = self.verify("2", "--all")
-        self.assertEqual(rc, 0, lines)
-        self.assertEqual(rec["results"][0]["noise"], {"parallel_exit": 1, "exclusive": False})
-        self.assertIn("xanh khi độc quyền, chưa giữ đủ ô máy → nhiễu", lines[0])
+    def test_noise_rerun_and_floor_wait_for_all_slots(self) -> None:
+        os.environ[xt_slots.ENV] = "2"
+        other = self.enterContext(xt_slots.acquire(1, root=self.slots, total=2, wait=0))
+        events = []
+
+        def release(_seconds):
+            events.append("nhả")
+            other.release()
+            self.assertLess(len(events), 6)
+
+        def run(gate):
+            events.append(gate)
+            return (1 if len(events) == 1 else 0), ""
+
+        tasks = [[{"id": "T-001", "gate": "chạy"}], [{"id": "T-002", "gate": "giữ"}]]
+        with (
+            unittest.mock.patch.object(time, "sleep", side_effect=release),
+            unittest.mock.patch("sys.stdout", io.StringIO()),
+        ):
+            rec = vp.verify_groups(tasks, {"T-001": "--all", "T-002": ""}, run, lambda s: s, 2)
+            self.assertEqual(rec[0]["noise"], {"parallel_exit": 1, "exclusive": True})
+            self.assertEqual(events, ["chạy", "nhả", "chạy"])
+            other = self.enterContext(xt_slots.acquire(1, root=self.slots, total=2, wait=0))
+            with vp.whole_machine(True):
+                self.assertEqual(events[-1], "nhả")
+                self.assertEqual(os.environ[xt_slots.JOBS], "2")
 
     def test_turns_alone_waits_for_shared_and_blocks_new(self) -> None:
         turns, events = vp.Turns(), []
@@ -389,7 +404,7 @@ class VerifyParallelTest(TmpDirCase):
 
     def test_pool_gates_see_slots_off(self) -> None:
         """T-5339: Gate trong bể thấy XT_SLOTS=0 (bể đã tính ô cho chúng — dev-task.sh lồng không chờ ô của bể); XT_JOBS
-        không đổi; ra khỏi bể trả lại."""
+        giới hạn một luồng theo số ô của mỗi Gate. Ra khỏi bể trả lại."""
         os.environ[xt_slots.ENV] = "3"
         seen: List[Tuple[str, str]] = []
 
@@ -401,7 +416,8 @@ class VerifyParallelTest(TmpDirCase):
         why = {f"T-00{i}": "--all" for i in range(3)}
         with unittest.mock.patch("sys.stdout", io.StringIO()):
             vp.verify_groups(tasks, why, run, lambda s: s, 2)
-        self.assertEqual(seen, [("0", "vắng")] * 3)
+        self.assertEqual(seen, [("0", "1")] * 3)
+        self.assertNotIn(xt_slots.JOBS, os.environ)
         self.assertEqual(os.environ[xt_slots.ENV], "3")
 
     def test_whole_machine_disabled_slots_keeps_jobs(self) -> None:

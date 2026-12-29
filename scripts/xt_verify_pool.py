@@ -7,7 +7,6 @@ trống (`free_cores`, T-5338) — đo MỘT lần khi khởi động bể, trư
 from __future__ import annotations
 
 import os
-import re
 import sys
 import threading
 import time
@@ -18,27 +17,18 @@ from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Seque
 import xt_slots
 
 ENV = "XT_VERIFY_JOBS"
-LOADAVG = "/proc/loadavg"
 T = TypeVar("T")
 R = TypeVar("R")
 
 
-def free_cores(cpus: Optional[int] = None, loadavg: str = LOADAVG) -> int:
+def free_cores(cpus: Optional[int] = None, loadavg: str = xt_slots.LOADAVG) -> int:
     """Số nhân còn trống (T-5338, D-788): `cpus` (mặc định `os.process_cpu_count()`, như `nproc`) trừ số tiến trình đang
     chạy ở trường 4 `chạy/tổng` của `loadavg` — không kể chính tiến trình đang đo — trong `[1, cpus]`. Không đọc được hoặc
     trường 4 không phải `số/số` (không phải Linux, tệp rác) → nửa số nhân, ít nhất 1. Cùng công thức với `free_jobs` của
     `dev-task.sh` (bash thuần, không gọi Python; test đối chiếu hai đường trên cùng dữ liệu giả)."""
     n = max(1, cpus if cpus is not None else (os.process_cpu_count() or 1))
-    try:
-        with open(loadavg, encoding="ascii", errors="replace") as f:
-            line = f.readline()
-    except OSError:
-        line = ""
-    fields = re.findall(r"[^ \t\n]+", line)
-    m = re.fullmatch(r"([0-9]{1,9})/[0-9]+", fields[3]) if len(fields) > 3 else None
-    if m is None:
-        return max(1, n // 2)
-    return max(1, n - max(0, int(m.group(1)) - 1))
+    busy = xt_slots.runnable_others(loadavg)
+    return max(1, n // 2 if busy is None else n - busy)
 
 
 def default_jobs() -> int:
@@ -146,29 +136,28 @@ def verify_groups(
         rec: Task = {"task": t["id"], "gate": t["gate"], "exit_code": code, "rerun": reason}
         note = ""
         if code and parallel:
-            with turns.alone(), xt_slots.acquire(total, wait=3 * xt_slots.WAIT, total=total) as held:
+            with turns.alone(), xt_slots.acquire(total, total=total) as held:
                 first, alone, (code, out) = code, held.exclusive, run(t["gate"])
             if not code:
                 rec["noise"] = {"parallel_exit": first, "exclusive": alone}
-                short = "" if alone else ", chưa giữ đủ ô máy"
-                note = f"; đỏ khi song song (exit {first}), xanh khi độc quyền{short} → nhiễu"
+                note = f"; đỏ khi song song (exit {first}), xanh khi độc quyền → nhiễu"
         rec.update(exit_code=code, output_tail=tail(out))
         return rec, f"[xt] verify {t['id']}: exit {code} ({reason}{note})"
 
-    with xt_slots.nested():
+    with xt_slots.nested(1 if total else None):
         return collect(one, groups, jobs)
 
 
 @contextmanager
 def whole_machine(on: bool) -> Iterator[None]:
     """Lệnh chạy SAU bể (lệnh sàn của `loop verify` — `collect` đã chờ mọi Gate xong nên không chồng Gate nào của bể;
-    T-5339) giữ MỌI ô máy vì lệnh sàn thường tự song song (`test`, coverage); chờ có hạn như mọi việc (`WAIT`), in số ô
+    T-5339) chờ đủ MỌI ô máy vì lệnh sàn thường tự song song (`test`, coverage), in số ô
     giữ và giây chờ. Cây con thấy `XT_JOBS` = số ô giữ (≥ 1) và `XT_SLOTS=0`. `on` sai (không lệnh nào) → không gì."""
     if not on:
         yield
         return
     total, t0 = xt_slots.slot_count(), time.monotonic()
-    with xt_slots.acquire(total, total=total) as held, xt_slots.nested(max(1, held.count) if held.total else None):
+    with xt_slots.acquire(total, total=total) as held, xt_slots.nested(held.count or None):
         print(
             f"[xt] verify sàn Gate: giữ {held.count}/{held.total} ô CPU, chờ {time.monotonic() - t0:.1f} s", flush=True
         )

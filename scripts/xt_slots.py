@@ -1,21 +1,20 @@
 """Ô CPU dùng chung giữa các tiến trình và phiên trên một máy (T-5338, ADR-0163): mỗi nhân một ô, không daemon.
 
-Mỗi ô là một tệp khoá `flock` trong thư mục tạm riêng người dùng (`<tmp>/xt-slots-<uid>/slot-<i>.lock`); giữ ô = giữ
+Mỗi ô là một tệp khoá `flock` riêng người dùng (`/tmp/xt-slots-<uid>/slot-<i>.lock`); giữ ô = giữ
 khoá, nhân hệ điều hành tự nhả khi tiến trình chết (kể cả `kill -9`) nên không có sổ phải dọn. Số ô = số nhân của tiến
 trình (`os.process_cpu_count()`, như `nproc`); `XT_SLOTS` hạ trần (nguyên, không vượt số nhân) hoặc `0` = tắt. Ai muốn
-ô phải giữ cửa xoay `turn.lock` trong lúc gom ô, nên việc nặng đang gom không bị việc nhẹ chen mãi; hết hạn chờ thì
-chạy với số ô đang giữ (có thể 0 — vẫn chạy: không bỏ đói, không làm hook cổng commit hết giờ). Chỉ stdlib; không có
-`fcntl` (Windows) hoặc thư mục ô lỗi → không giới hạn (fail-open, như trước T-5338).
+ô phải giữ cửa xoay `turn.lock` trong lúc gom ô, nên việc nặng đang gom không bị việc nhẹ chen mãi.
+Mặc định chờ đủ ô, kể cả khi mỗi dự án dùng TMPDIR riêng (D-1014). Chỉ phép thăm dò đặt hạn chờ.
 
 Người giữ ô tính cho cả cây tiến trình con của nó (T-5339, ADR-0164): cây con thấy `XT_SLOTS=0` (`nested`) nên không
-gom ô lần nữa — lồng nhau thì việc con chờ chính ô tổ tiên đang giữ tới hết hạn. `dev-task.sh` giữ ô cho lệnh nặng qua
+gom ô lần nữa — lồng nhau thì việc con chờ chính ô tổ tiên đang giữ. `dev-task.sh` giữ ô cho lệnh nặng qua
 `python3 -I xt_slots.py hold N` (tiến trình con giữ ô tới khi ống stdin đóng — bash cha xong hoặc chết)."""
 
 from __future__ import annotations
 
 import os
+import re
 import sys
-import tempfile
 import time
 import types
 from contextlib import contextmanager
@@ -24,8 +23,26 @@ from typing import BinaryIO, Callable, Iterator, List, Mapping, MutableMapping, 
 
 ENV = "XT_SLOTS"
 JOBS = "XT_JOBS"  # số tiến trình con lệnh nặng được mở (dev-task.sh, xt.yaml)
-WAIT = 300.0  # giây chờ ô tối đa của một việc (hook cổng commit có 1200 s)
+SLOT_BASE = Path("/tmp")  # cùng thư mục với bản cũ ở cấu hình mặc định trên Linux
 POLL = 0.2
+LOADAVG = "/proc/loadavg"
+
+
+def runnable_others(loadavg: str) -> Optional[int]:
+    """Trường 4 của loadavg, trừ tiến trình đọc. Không đo được thì chỉ dùng khoá."""
+    try:
+        with open(loadavg, encoding="ascii", errors="replace") as f:
+            fields = re.findall(r"[^ \t\n]+", f.readline())
+    except OSError:
+        return None
+    m = re.fullmatch(r"([0-9]{1,9})/[0-9]+", fields[3]) if len(fields) > 3 else None
+    return None if m is None else max(0, int(m.group(1)) - 1)
+
+
+def _room(want: int) -> bool:
+    # /proc/loadavg đo toàn máy. Trần riêng của tiến trình đã được tính khi đặt số ô.
+    busy = runnable_others(LOADAVG)
+    return busy is None or busy + want <= (os.cpu_count() or want)
 
 
 def _fcntl() -> Optional[types.ModuleType]:
@@ -46,7 +63,7 @@ def slot_count(env: Optional[Mapping[str, str]] = None) -> int:
 
 def slot_dir() -> Path:
     """Thư mục ô riêng người dùng (tiền tố `xt-`)."""
-    return Path(tempfile.gettempdir()) / f"xt-slots-{os.getuid()}"
+    return SLOT_BASE / f"xt-slots-{os.getuid()}"
 
 
 class Held:
@@ -91,13 +108,15 @@ def _always() -> bool:
 
 
 def _gather(
-    fc: types.ModuleType, d: Path, want: int, total: int, deadline: float, alive: Callable[[], bool] = _always
+    fc: types.ModuleType, d: Path, want: int, total: int, deadline: Optional[float], alive: Callable[[], bool] = _always
 ) -> List[int]:
-    """Giữ cửa xoay rồi gom ô tới `want` hoặc tới hạn (chờ cửa cũng tính vào hạn); nhả cửa xoay khi xong. `alive()` sai
-    (bên đặt đã chết — `hold`) → thôi chờ như tới hạn, không giữ cửa xoay cho người không còn."""
+    """Giữ cửa xoay rồi gom đủ ô. Ngừng khi bên đặt đã chết hoặc phép thăm dò tới hạn."""
 
     def due() -> bool:
-        return time.monotonic() >= deadline or not alive()
+        return (deadline is not None and time.monotonic() >= deadline) or not alive()
+
+    def ready() -> bool:
+        return len(held) == want and (deadline is not None or _room(want))
 
     held: List[int] = []
     turn = _try_lock(fc, d / "turn.lock")
@@ -111,10 +130,10 @@ def _gather(
             for i in range(total):
                 fd = _try_lock(fc, d / f"slot-{i}.lock") if len(held) < want else None
                 held += [] if fd is None else [fd]
-            if len(held) >= want or due():
+            if ready() or due():
                 return held
             time.sleep(POLL)
-    except OSError:
+    except BaseException:
         Held(held, total).release()  # không giữ ô mồ côi trong tiến trình sống lâu
         raise
     finally:
@@ -123,24 +142,20 @@ def _gather(
 
 def acquire(
     want: int,
-    wait: float = WAIT,
+    wait: Optional[float] = None,
     root: Optional[Path] = None,
     total: Optional[int] = None,
     alive: Callable[[], bool] = _always,
 ) -> Held:
-    """Giữ `want` ô (trong [1, tổng ô]) trong tối đa `wait` giây; hết hạn → số ô đã gom (có thể 0). Ô tắt, không có
-    `fcntl` hoặc thư mục ô lỗi → `Held` rỗng với tổng 0 (chạy không giới hạn)."""
+    """Chờ đủ `want` ô (trong [1, tổng ô]). Chỉ truyền `wait` để thăm dò, có thể nhận ít ô hơn."""
     n = slot_count() if total is None else total
     fc = _fcntl()
     if n <= 0 or fc is None:
         return Held([], 0)
     d = root or slot_dir()
-    try:
-        d.mkdir(mode=0o700, exist_ok=True)
-        return Held(_gather(fc, d, max(1, min(want, n)), n, time.monotonic() + wait, alive), n)
-    except OSError as e:
-        print(f"[xt] ô CPU: bỏ giới hạn ({e})", file=sys.stderr)
-        return Held([], 0)
+    d.mkdir(mode=0o700, exist_ok=True)
+    deadline = None if wait is None else time.monotonic() + wait
+    return Held(_gather(fc, d, max(1, min(want, n)), n, deadline, alive), n)
 
 
 @contextmanager
@@ -163,7 +178,7 @@ def nested(jobs: Optional[int] = None, env: Optional[MutableMapping[str, str]] =
 
 
 def hold(want: int, out: TextIO, stdin: BinaryIO, alive: Optional[Callable[[], bool]] = None) -> int:
-    """`xt_slots.py hold N` cho `dev-task.sh` (T-5339): giữ N ô (`0` = mọi ô) trong tối đa `WAIT` giây, in MỘT dòng
+    """`xt_slots.py hold N` cho `dev-task.sh` (T-5339): chờ đủ N ô (`0` = mọi ô), in MỘT dòng
     `giữ tổng giây_chờ` rồi giữ tới khi stdin hết (EOF: bash cha đóng ống hoặc chết). Mặc định `alive` = cha còn sống
     (`getppid` không đổi) — cha chết trong lúc chờ thì thôi gom."""
     parent = os.getppid()
@@ -173,7 +188,10 @@ def hold(want: int, out: TextIO, stdin: BinaryIO, alive: Optional[Callable[[], b
 
     t0 = time.monotonic()
     n = slot_count()
-    with acquire(want or n, total=n, alive=alive or parent_alive) as held:
+    running = alive or parent_alive
+    with acquire(want or n, total=n, alive=running) as held:
+        if not running():
+            return 1
         print(f"{held.count} {held.total} {time.monotonic() - t0:.1f}", file=out, flush=True)
         stdin.read()
     return 0
@@ -188,7 +206,8 @@ def main(argv: Sequence[str]) -> int:
         return hold(int(argv[1]), sys.stdout, sys.stdin.buffer)
     except KeyboardInterrupt:
         return 130
-    except OSError:
+    except OSError as exc:
+        print(f"[xt] ô CPU: {exc}", file=sys.stderr)
         return 1
 
 

@@ -6,6 +6,7 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Khung và dự án đích chờ đủ ô CPU trước khi chạy việc nặng, kể cả khi dùng thư mục tạm riêng. Khi thiếu ô, hết 300 giây không còn tự chạy một luồng.
 - `merge-check` đọc song song bằng chứng GitHub để giảm thời gian chờ của hook trước khi gộp PR (FB-018). Giữ nguyên hạn giờ, kiểm tra CI và ghim SHA.
 
 - Nâng cấp yêu cầu phục hồi giao dịch dở trước khi từ chối kế hoạch thuộc dự án khác.
