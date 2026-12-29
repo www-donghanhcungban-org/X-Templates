@@ -1,5 +1,17 @@
 # Rà 13 nhóm sau #1555 ngày 29/12/2026
 
+## Đối chiếu sau khi gộp #1556
+
+`audit plan` ở `626d980b` chọn ARCH, SEC, CODE, TEST, DOC, XFEAT và HAR.
+Sáu nhóm còn lại không có tệp đổi. `git diff --exit-code 336a283d 626d980b`
+trả 0. Hai tệp mã và kiểm thử khớp phần đã rà độc lập. PLAN đánh dấu
+T-5959, scope dẫn hai ID đến MergeWatchTest vì corpus chỉ xét quyết định
+của cổng. CI qua cả lượt đầy đủ sau khi lượt nháp bị huỷ.
+`python3 scripts/xt.py loop verify --all` trên main trả 0 cho Gate T-5959
+và 69 lệnh blueprint. G7 trước khi cập nhật sổ chỉ còn nợ rà năm tệp.
+
+## Phạm vi ban đầu
+
 `audit plan` ở `769b0125` nhận diện 2.048 tệp. So với `28566ea6` có 12 tệp đổi.
 Giữ mức rút gọn và các giới hạn của [lần rà trước](AUDIT-REPORT-2026-12-28-full.md).
 
