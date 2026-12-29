@@ -1872,8 +1872,10 @@ class MergeWatchTest(unittest.TestCase):
             self.sleeps.append(sec)
             self.clock[0] += sec
 
-        self.enterContext(unittest.mock.patch.object(xt.time, "sleep", side_effect=sleep))
-        self.enterContext(unittest.mock.patch.object(xt.time, "monotonic", side_effect=lambda: self.clock[0]))
+        # Python 3.13 cũng gọi time.sleep khi đợi tiến trình Git. Chỉ thay đồng hồ mà xt đọc.
+        clock = self.enterContext(unittest.mock.patch.object(xt, "time", wraps=time))
+        clock.sleep.side_effect = sleep
+        clock.monotonic.side_effect = lambda: self.clock[0]
 
     def watch(self, results: list, *extra: str) -> tuple[int, str]:
         """Chạy merge-watch với chuỗi kết quả merge-check giả: (rc, data, err) hoặc verdict ngắn gọn."""
