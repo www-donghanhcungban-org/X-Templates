@@ -2283,3 +2283,10 @@
 - Chọn: Chờ đủ ô dùng chung và đủ CPU khi đo được, kể cả sau hạn cũ. Giữ hạn của bên gọi và tránh gom lồng.
 - Lý do (tiêu chí chất lượng cuối): Chủ dự án yêu cầu luôn chờ máy rảnh. Hai dự án dùng TMPDIR riêng có thể tách khoá. dev-task.sh còn ép chạy một luồng khi không có ô. Dùng chung thư mục khoá mặc định trên POSIX và cùng mã cài đặt.
 - Đường lùi: Lùi riêng thay đổi điều phối nếu phát hiện bế tắc, giữ nguyên các cổng kiểm tra.
+
+### D-1015 · 2026-12-29T02:56:20+00:00 · Sửa hai chặn nhầm ở tầng nào?
+
+- Phương án: (1) Đổi chính sách xử lý mọi lệnh chưa rõ · (2) Sửa bước tách lệnh và chuỗi lồng trong guard, giữ chính sách chung
+- Chọn: Sửa bước tách lệnh và chuỗi lồng trong guard, giữ chính sách chung
+- Lý do (tiêu chí chất lượng cuối): Hai test giả tái hiện git trong lệnh Gitleaks chuẩn và tên cổng nằm trong nội dung ghi Markdown. Giữ kiểm tra lệnh Git trực tiếp, hậu tố và đích ghi thật.
+- Đường lùi: Lùi PR và dùng lại bản guard đã ghim trước đó.
