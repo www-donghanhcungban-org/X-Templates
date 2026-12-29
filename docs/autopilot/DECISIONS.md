@@ -2353,3 +2353,10 @@
 - Chọn: Dùng chung dữ kiện phân loại check hữu hiệu, chỉ chờ lỗi hoặc huỷ đúng lượt nháp
 - Lý do (tiêu chí chất lượng cuối): Hai ca tái hiện lệch app và huỷ toàn bộ. Giữ nguyên verdict cổng và chốt người khi thiếu check thật.
 - Đường lùi: Hoàn nguyên lát T-5959
+
+### D-1028 · 2026-12-29T17:56:59+00:00 · Rà nguồn hỗ trợ ở #1554 theo cách nào?
+
+- Phương án: (1) Đổi ví dụ cũ sang hợp đồng API v1, kiểm từng nhánh, giữ ngày cũ ở nguồn chưa đọc lại · (2) Chỉ đổi ngày rà ở đầu tài liệu
+- Chọn: Đổi ví dụ cũ sang hợp đồng API v1, kiểm từng nhánh, giữ ngày cũ ở nguồn chưa đọc lại
+- Lý do (tiêu chí chất lượng cuối): Hai phiên bản API có cấu trúc khác nhau. Cần phân biệt hết hỗ trợ chuẩn, bảo trì mở rộng và trạng thái chưa biết.
+- Đường lùi: Hoàn nguyên riêng tài liệu của T-5962

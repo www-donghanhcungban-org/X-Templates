@@ -6,6 +6,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- T-5962 cập nhật cách tra hạn hỗ trợ bằng endoflife.date API v1 trong hướng dẫn IaC, bảo trì và quản lý rủi ro. Phân biệt bảo trì giới hạn với EOL.
+
 - `merge-watch` xét đúng ứng dụng được ghim khi check trùng tên và chờ lượt đầy đủ khi cả hai check bắt buộc đều bị huỷ ở lượt nháp (D-1024).
 
 - `merge-watch` tiếp tục chờ khi GitHub chỉ trả lỗi tổng hợp hoặc huỷ của lượt CI nháp có dấu đúng PR và SHA. Lỗi từ lượt đầy đủ vẫn cần xử lý (ADR-0208).
