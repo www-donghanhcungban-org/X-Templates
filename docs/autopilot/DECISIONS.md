@@ -2346,3 +2346,10 @@
 - Chọn: Gắn số PR và SHA vào tên lượt CI nháp, chỉ merge-watch chờ lỗi có dấu nháp đến hạn đang có
 - Lý do (tiêu chí chất lượng cuối): Lượt nháp của #1553 có quality đỏ và lượt đủ xanh cùng SHA. Mẫu #1522 chưa xác lập cận trên. Đọc tên qua dữ liệu sẵn có, giữ điều kiện gộp và không thêm yêu cầu mạng cho hook.
 - Đường lùi: Hoàn nguyên T-5958, giữ T-5926 và đọc lại pr next khi thấy lỗi nháp.
+
+### D-1024 · 2026-12-29T16:11:41+00:00 · Hai ca dừng sớm của watch sau #1555?
+
+- Phương án: (1) Dùng chung dữ kiện phân loại check hữu hiệu, chỉ chờ lỗi hoặc huỷ đúng lượt nháp · (2) Lọc lại rollup trong watch
+- Chọn: Dùng chung dữ kiện phân loại check hữu hiệu, chỉ chờ lỗi hoặc huỷ đúng lượt nháp
+- Lý do (tiêu chí chất lượng cuối): Hai ca tái hiện lệch app và huỷ toàn bộ. Giữ nguyên verdict cổng và chốt người khi thiếu check thật.
+- Đường lùi: Hoàn nguyên lát T-5959

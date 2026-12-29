@@ -140,6 +140,7 @@ from typing import (
 )
 
 if TYPE_CHECKING:
+    from xt_checks_rank import CiBuckets
     from xt_merge_intent import RepoTarget
     from xt_rethink import Limit
 
@@ -5965,35 +5966,14 @@ def _ci_buckets(
     `required` = [(tên, integration_id|None)] của ruleset (REC-08, T-1504): GitHub tính required check skipped/neutral là đạt
     nên PR "xanh" mà chưa test nào chạy; check bắt buộc SKIPPED/NEUTRAL/CANCELLED/STALE, hoặc chỉ có bản của app khác
     (`appId` ≠ integration_id) hoặc vắng hẳn → `not_run` (không đỏ, không xanh)."""
-    want: Dict[str, List[Optional[int]]] = {}
-    for name, app in required:
-        want.setdefault(name, []).append(app)
-    rollup = _latest_checks(rollup)
-    red: List[str] = []
-    pending: List[str] = []
-    green: List[str] = []
-    seen: Dict[Tuple[str, Optional[int]], bool] = {(name, app): False for name, app in required}
-    for c in rollup:
-        name = str(c.get("name") or c.get("context") or "?")
-        if c.get("__typename") == "StatusContext":
-            st = str(c.get("state", ""))
-        else:
-            st = str(c.get("conclusion") or "") if c.get("status") == "COMPLETED" else "PENDING"
-        if name in want:
-            matches = [
-                app for app in want[name] if app is None or (type(c.get("appId")) is int and c.get("appId") == app)
-            ]
-            if not matches or st in NOT_RUN_STATES or st not in CI_KNOWN:
-                continue  # app khác / bỏ qua / huỷ / trạng thái lạ không thay được check bắt buộc (AUD-HAR-1001)
-            for app in matches:
-                seen[(name, app)] = True
-        if st in CI_RED:
-            red.append(name)
-        elif st in CI_PENDING:
-            pending.append(name)
-        elif st == "SUCCESS":
-            green.append(name)
-    return red, pending, green, list(dict.fromkeys(n for (n, _), ok in seen.items() if not ok))
+    return _ci_details(rollup, required).names()
+
+
+def _ci_details(rollup: List[Dict[str, Any]], required: Sequence[Tuple[str, Optional[int]]]) -> CiBuckets:
+    _sibling_imports()
+    from xt_checks_rank import classify
+
+    return classify(rollup, required, CI_RED, CI_PENDING, NOT_RUN_STATES, CI_KNOWN)
 
 
 def _package_of(path: str) -> str:
@@ -6243,16 +6223,18 @@ NON_CI_CHECKS = set(
 )
 
 
-def _ci_blocker(pr: Dict[str, Any]) -> Optional[Tuple[str, List[str]]]:
-    """CI đỏ → fix; đang chạy → wait; check bắt buộc không chạy thật hoặc không check xanh nào kiểm mã → human."""
+def _pr_ci(pr: Dict[str, Any]) -> CiBuckets:
     required = [
         (str(r["context"]), r.get("appId") if isinstance(r.get("appId"), int) else None)
         for r in pr.get("requiredChecks") or []
         if isinstance(r, dict) and r.get("context")
     ]
-    red, pending, green, not_run = _ci_buckets(
-        [c for c in pr.get("statusCheckRollup") or [] if isinstance(c, dict)], required
-    )
+    return _ci_details([c for c in pr.get("statusCheckRollup") or [] if isinstance(c, dict)], required)
+
+
+def _ci_blocker(pr: Dict[str, Any]) -> Optional[Tuple[str, List[str]]]:
+    """CI đỏ → fix; đang chạy → wait; check bắt buộc không chạy thật hoặc không check xanh nào kiểm mã → human."""
+    red, pending, green, not_run = _pr_ci(pr).names()
     if red:
         return "fix", [f"CI đỏ: {', '.join(red)}"]
     if pending:
@@ -10946,7 +10928,7 @@ def cmd_merge_check(args: argparse.Namespace) -> int:
     d = render_merge_check(pr, derived_steward_only(gate(sys.modules[__name__], pr, d, "")))
     d = on_check(sys.modules[__name__], pr, d)  # ai merge (ADR-0130): sau mọi chốt, chỉ đổi verdict `merge` còn lại
     if getattr(args, "watch", False):
-        d = watch_decision(pr, d, CI_RED)
+        d = watch_decision(d, lambda: _pr_ci(pr))
     if args.json:
         dg = _diagnostics()
         extra = {"diagnostics": dg.merge(d, redact_feedback)} if dg else {}
