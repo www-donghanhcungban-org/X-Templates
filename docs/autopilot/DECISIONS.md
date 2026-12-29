@@ -2297,3 +2297,10 @@
 - Chọn: Từng agent tự xử lý trong quyền được giao, phiên chính nhận phần vượt quyền subagent
 - Lý do (tiêu chí chất lượng cuối): Chủ dự án yêu cầu áp dụng ở khung và bản cài. PR #1547 tạo được sau khi sửa đúng định dạng tiêu đề, vẫn giữ nguyên guard.
 - Đường lùi: Hoàn tác hướng dẫn tự xử lý và hai tham chiếu AGENTS.md.
+
+### D-1017 · 2026-12-29T06:21:01+00:00 · Xử lý 25 mục leftovers ở 9eef0357 thế nào?
+
+- Phương án: (1) Đối chiếu SHA với D-1002, kiểm lại chức năng và lưu bằng chứng, giữ ref và bản nháp · (2) Gộp lại các nhánh đang xung đột
+- Chọn: Đối chiếu SHA với D-1002, kiểm lại chức năng và lưu bằng chứng, giữ ref và bản nháp
+- Lý do (tiêu chí chất lượng cuối): 22 đầu nhánh trùng sổ trước, fbe4eff3 trùng cây 06d9669e, hai bản nháp đã được phát triển tiếp ở #1515–1517. Gộp lại có thể lùi phiên bản hoặc mở quyền ngoài repo. Duyệt T-5952.
+- Đường lùi: Khi SHA hoặc nội dung đổi, mở lại đúng mục và so với main mới.

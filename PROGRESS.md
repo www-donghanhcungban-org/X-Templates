@@ -20,7 +20,7 @@
 ## Tiếp theo
 1. Task mở và hạn ở [OPEN-TASKS](docs/autopilot/OPEN-TASKS.md). T-5270 và T-5776 đến hạn 2027-01-10. Đối chiếu [kế hoạch nâng cấp](docs/autopilot/PLAN-upgrade-2026-12-27.md) trước khi mở việc mới.
 2. **Nợ audit theo hạn** còn HAR-812 và HAR-849 hạn 2026-12-31. [Đã đo lúc tạo lượt CI](research/2026-12-27-upgrade-ci.md). [T-5932](docs/autopilot/PLAN-harden-scan-debt.md) chờ môi trường được phép so toàn bộ corpus giữa hai bản guard. Tiếp theo là nhóm hạn 2027-01-21 cùng đợt xét lại guard và sandbox (D-331, D-332). Xem [sổ audit](docs/ops/AUDIT-STATUS.md).
-3. [Đối chiếu 22 nhánh tại ed691c48](docs/ops/BRANCHES-2026-12-27.md) (D-1002). T-5914 xử lý AUD-SEC-1051. Giữ PowerShell tắt và không mở quyền merge liên repo. Khi `xt.py leftovers` báo lại, so SHA trước khi làm tiếp.
+3. [Đã đối chiếu 23 nhánh và hai worktree tại 9eef0357](docs/ops/BRANCHES-2026-12-27.md) (D-1017). Khi `xt.py leftovers` báo lại, so SHA và mã blob trước khi làm tiếp. Giữ PowerShell tắt và không mở quyền merge liên repo.
 4. Hoãn có chủ ý (D-859, D-860) gồm self-test cách ly XT-H-165, LOOP-HARNESS-031, AUD-SEC-1026. CE-07 đóng (D-889).
 5. **Chờ người**: T-5275, T-5286, T-5760, T-5218, T-4007, T-5875, `XT_STEWARD_TOKEN`, Dependabot security updates (RUNBOOK-PR-STEWARD §1), dhcb#1599. T-5904 chờ số D7/D30 ([thử nghiệm](docs/ops/PROCESS-TRIAL.md)).
 6. Giữ cổng: C901 ≤ 10, `mypy --strict`, coverage 100 %, trần byte (ADR-0043); `scripts/xt.py` không quá 20.709 dòng; không `noqa`/`type: ignore`/pragma.
