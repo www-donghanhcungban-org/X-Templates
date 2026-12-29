@@ -10,7 +10,7 @@ import shlex
 import stat
 import urllib.parse
 from contextlib import contextmanager
-from contextvars import ContextVar
+from contextvars import ContextVar, copy_context
 from pathlib import Path
 from types import ModuleType
 from typing import Any, Callable, Iterator, NamedTuple
@@ -229,6 +229,54 @@ def pr_number(
     if type(number) is not int or number <= 0:
         raise error("số PR của nhánh không hợp lệ")
     return str(number)
+
+
+class PrEvidence(NamedTuple):
+    reviews: list[dict[str, Any]]
+    rollup: list[dict[str, Any]]
+    files: list[dict[str, Any]]
+    marks: list[dict[str, Any]]
+    rules: tuple[list[dict[str, Any]] | None, bool]
+    chain: list[str]
+    scope: str
+
+
+def read_evidence(
+    runtime: ModuleType, repo: str, number: str, head: str, base: str, branch: str, identity: str
+) -> PrEvidence:
+    """FB-018: mỗi luồng kế thừa host của cùng lần đọc. Giữ phân trang và phụ thuộc trong từng truy vấn."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def ancestry() -> tuple[list[str], str]:
+        chain = runtime._base_merge_chain(repo, base, head)
+        scope = runtime.scope_digest(runtime._pr_change_set(repo, base, head)) if chain else ""
+        return chain, scope
+
+    def checks() -> tuple[list[dict[str, Any]], dict[int, str], list[Any]]:
+        runs = [
+            c
+            for page in runtime._gh_api(f"{repo}/commits/{head}/check-runs?per_page=100", True)
+            if isinstance(page, dict)
+            for c in page.get("check_runs") or []
+            if isinstance(c, dict)
+        ]
+        flows, suites = runtime._suite_flows(repo, head, runs)
+        return runs, flows, suites
+
+    # Bắt đầu chuỗi so sánh dài trước. Không dùng chung Context giữa hai luồng, không thay lỗi bằng dữ liệu rỗng.
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        history = pool.submit(copy_context().run, ancestry)
+        reviews = pool.submit(copy_context().run, runtime._gh_items, f"{repo}/pulls/{number}/reviews?per_page=100")
+        ci = pool.submit(copy_context().run, checks)
+        status = pool.submit(copy_context().run, runtime._gh_one, f"{repo}/commits/{head}/status?per_page=100")
+        files = pool.submit(copy_context().run, runtime._gh_items, f"{repo}/pulls/{number}/files?per_page=100")
+        marks = pool.submit(copy_context().run, runtime._published_marks, repo, number, identity)
+        rules = pool.submit(copy_context().run, runtime._required_specs, repo, branch)
+        reviewed = reviews.result()
+        runs, flows, suites = ci.result()
+        statuses = [s for s in status.result().get("statuses") or [] if isinstance(s, dict)]
+        rollup = runtime.rest_rollup(runs, statuses, flows, suites)
+        return PrEvidence(reviewed, rollup, files.result(), marks.result(), rules.result(), *history.result())
 
 
 def read_pr(

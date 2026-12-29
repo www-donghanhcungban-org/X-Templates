@@ -7228,6 +7228,8 @@ def _pr_rest(
 def _pr_rest_details(
     repo: str, n: str, local_check: bool, pr: Dict[str, Any], intent: Optional[Dict[str, Any]]
 ) -> Dict[str, Any]:
+    from xt_merge_intent import read_evidence
+
     head = pr.get("head")
     if not isinstance(head, dict):
         raise PrInputError(f"JSON của PR #{n} không đọc được: thiếu `head`")
@@ -7236,29 +7238,23 @@ def _pr_rest_details(
     if local_check:  # phiên agent fetch nhánh đích trước mọi bộ đọc chính sách; `_merge_eval` dùng lại (AUD-HAR-861)
         importlib.import_module("xt_merge_actor").refresh_base(sys.modules[__name__], project, base_ref, True)
     merge_state = str(pr.get("mergeable_state") or "unknown").upper()
-    reviews = _gh_items(f"{repo}/pulls/{n}/reviews?per_page=100")
-    runs = [
-        c
-        for page in _gh_api(f"{repo}/commits/{sha}/check-runs?per_page=100", True)
-        if isinstance(page, dict)
-        for c in page.get("check_runs") or []
-        if isinstance(c, dict)
-    ]
-    statuses = [
-        s for s in _gh_one(f"{repo}/commits/{sha}/status?per_page=100").get("statuses") or [] if isinstance(s, dict)
-    ]
-    rollup = rest_rollup(runs, statuses, *_suite_flows(repo, sha, runs))
-    files = _gh_items(f"{repo}/pulls/{n}/files?per_page=100")
-    # Làn derived (ADR-0087): chỉ PR chạm docs/derived/ mới hỏi thêm API; nội dung đọc như dữ liệu, không chạy mã PR.
-    derived = _derived().lane(sys.modules[__name__], repo, pr, files) if DERIVED_MODULE.is_file() else None
-    cfg = review_config(project, _pr_policy_ref(project, base_ref))
-    marks = _published_marks(repo, n, cfg.get("review_identity", ""))
-    mergeable = pr.get("mergeable")  # REST: true · false · null (GitHub đang tính)
     raw_base = pr.get("base")
     base: Dict[str, Any] = raw_base if isinstance(raw_base, dict) else {}
+    cfg = review_config(project, _pr_policy_ref(project, base_ref))
+    reviews, rollup, files, marks, (required, strict_base), chain, scope = read_evidence(
+        sys.modules[__name__],
+        repo,
+        n,
+        sha,
+        str(base.get("sha", "")),
+        str(base_ref or "main"),
+        cfg.get("review_identity", ""),
+    )
+    # Làn derived (ADR-0087): chỉ PR chạm docs/derived/ mới hỏi thêm API; nội dung đọc như dữ liệu, không chạy mã PR.
+    derived = _derived().lane(sys.modules[__name__], repo, pr, files) if DERIVED_MODULE.is_file() else None
+    mergeable = pr.get("mergeable")  # REST: true · false · null (GitHub đang tính)
     # BLOCKED có thể vì ruleset đòi check mà head không có (không workflow nào sinh) — không phải thiếu review.
     seen = {str(c.get("name") or c.get("context")) for c in rollup}
-    required, strict_base = _required_specs(repo, str(base.get("ref") or "main"))
     missing = [r["context"] for r in required or [] if r["context"] not in seen] if merge_state == "BLOCKED" else []
     base_repo: Dict[str, Any] = base["repo"] if isinstance(base.get("repo"), dict) else {}
     # Đáy của phép so khoá/ủy quyền = merge-base (diff ba chấm như danh sách file), chỉ hỏi khi có file cần so.
@@ -7312,13 +7308,9 @@ def _pr_rest_details(
         **({"requiredChecks": required} if required else {}),
         **({"strictBaseRepo": repo} if strict_base else {}),
         # Head là "cập nhật nhánh" sạch của các head này (mới → cũ): review sạch ở chúng mang sang head hiện tại.
-        **({"baseMergeOf": chain} if (chain := _base_merge_chain(repo, str(base.get("sha", "")), sha)) else {}),
+        **({"baseMergeOf": chain} if chain else {}),
         # Scope của head hiện tại, chỉ khi có chuỗi cập nhật (T-4014): dấu review v2 ở head cũ phải khớp mới được mang sang.
-        **(
-            {"headScope": scope}
-            if chain and (scope := scope_digest(_pr_change_set(repo, str(base.get("sha", "")), sha)))
-            else {}
-        ),
+        **({"headScope": scope} if chain and scope else {}),
         "headRefOid": sha,
         "labels": [{"name": lb.get("name", "")} for lb in pr.get("labels") or [] if isinstance(lb, dict)],
         "statusCheckRollup": rollup,

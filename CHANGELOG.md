@@ -6,6 +6,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- `merge-check` đọc song song bằng chứng GitHub để giảm thời gian chờ của hook trước khi gộp PR (FB-018). Giữ nguyên hạn giờ, kiểm tra CI và ghim SHA.
+
 - Nâng cấp yêu cầu phục hồi giao dịch dở trước khi từ chối kế hoạch thuộc dự án khác.
 - Dashboard cập nhật danh mục khi đổi tên tệp hoặc sửa tiêu đề dù tệp khác có thời điểm sửa mới hơn.
 
