@@ -2276,3 +2276,10 @@
 - Chọn: Đọc REST độc lập đồng thời, giới hạn bốn luồng, truyền đúng ngữ cảnh host và giữ kiểm tra cuối
 - Lý do (tiêu chí chất lượng cuối): PR 173 trên Windows mất 15,92 giây với bản cài và 15,34 giây ở f77aaa97. Các truy vấn độc lập chờ tuần tự. Giữ nguyên hạn, SHA và mọi điều kiện gộp.
 - Đường lùi: Lùi PR tối ưu, phục hồi đường đọc tuần tự.
+
+### D-1014 · 2026-12-29T01:28:47+00:00 · Khi nào cho phép tác vụ nặng của khung và dự án đích bắt đầu?
+
+- Phương án: (1) Giữ hạn 300/900 giây rồi chạy với số ô hiện có · (2) Chờ đủ ô dùng chung và đủ CPU khi đo được, kể cả sau hạn cũ. Giữ hạn của bên gọi và tránh gom lồng.
+- Chọn: Chờ đủ ô dùng chung và đủ CPU khi đo được, kể cả sau hạn cũ. Giữ hạn của bên gọi và tránh gom lồng.
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án yêu cầu luôn chờ máy rảnh. Hai dự án dùng TMPDIR riêng có thể tách khoá. dev-task.sh còn ép chạy một luồng khi không có ô. Dùng chung thư mục khoá mặc định trên POSIX và cùng mã cài đặt.
+- Đường lùi: Lùi riêng thay đổi điều phối nếu phát hiện bế tắc, giữ nguyên các cổng kiểm tra.

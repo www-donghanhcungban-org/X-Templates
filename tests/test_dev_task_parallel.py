@@ -28,7 +28,7 @@ import xt_verify_pool as vp
 from test_verify_parallel import FALLBACK_TEXTS, FREE_CASES, write_loadavg
 
 ROOT = Path(__file__).resolve().parent.parent
-TOOLS = "bash sh dirname basename grep sed awk tail head mktemp tee rm cat xargs getconf sort ls sleep touch env"
+TOOLS = "bash sh dirname basename grep sed awk tail head mktemp mkdir tee rm cat xargs getconf sort ls sleep touch env"
 NPROC = 2  # `nproc` giả → trần XT_JOBS = 8
 MANY = 4096  # `nproc` giả cho mặc định `free_jobs` (T-5338)
 FAKE_PYTEST = '#!/bin/sh\necho "PYTEST-ARGS: $*"\nexit "${FAKE_PYTEST_RC:-0}"\n'
@@ -361,14 +361,13 @@ class DevTaskParallelTest(unittest.TestCase):
                 self.assertIn("PYTEST-MODULE-ARGS: -q -n 3", r.stdout)
 
     # --- T-5339 (D-791, ADR-0164): lệnh nặng giữ ô CPU dùng chung qua `xt_slots.py hold` ---------------------------------
-    # Thư mục ô giả: TMPDIR riêng của test (slot_dir = <TMPDIR>/xt-slots-<uid>); XT_SLOTS=2 → tổng 2 ô; `xt_slots.py` giả
-    # = bản thật với WAIT ngắn khi test hết hạn chờ.
+    # Cô lập khoá và chỉ số tải của máy thử, kể cả khi tiến trình cha đang giữ mọi ô.
 
-    def slots(self, test_cmd: str = ENV_CMD, wait: float | None = None, **keys: str) -> Path:
+    def slots(self, test_cmd: str = ENV_CMD, **keys: str) -> Path:
         src = (ROOT / "scripts" / "xt_slots.py").read_text(encoding="utf-8")
-        if wait is not None:
-            self.assertIn("WAIT = 300.0", src)
-            src = src.replace("WAIT = 300.0", f"WAIT = {wait}")
+        self.assertIn('SLOT_BASE = Path("/tmp")', src)
+        src = src.replace('SLOT_BASE = Path("/tmp")', 'SLOT_BASE = Path.home() / ".t"')
+        src = src.replace('LOADAVG = "/proc/loadavg"', 'LOADAVG = "absent"')
         (self.tmp / "scripts" / "xt_slots.py").write_text(src, encoding="utf-8")
         yaml = {"test": test_cmd, **keys}
         (self.tmp / "xt.yaml").write_text("".join(f"{k}: {v}\n" for k, v in yaml.items()), encoding="utf-8")
@@ -398,18 +397,11 @@ class DevTaskParallelTest(unittest.TestCase):
         self.assertEqual(r.stderr.count("ô CPU: giữ"), 1)
 
     def test_fail_open_without_slots(self) -> None:
-        """XT_SLOTS=0 (tắt/tổ tiên đã giữ), thiếu mô-đun, Python hỏng, lệnh no-op → chạy như trước, không đặt biến."""
+        """XT_SLOTS=0 (tắt/tổ tiên đã giữ), thiếu mô-đun, lệnh no-op → chạy như trước, không đặt biến."""
         self.slots()
         r = self.sdt("test", XT_SLOTS="0")
         self.assertEqual((r.returncode, "ô CPU" in r.stderr), (0, False), r.stderr)
         self.assertIn("J=vắng S=0", r.stdout)
-        self.script(self.tmp / ".bin" / "py-hong", "#!/bin/sh\nexit 1\n")
-        r = self.sdt("test", XT_FRAMEWORK_PYTHON=str(self.tmp / ".bin" / "py-hong"))
-        self.assertEqual((r.returncode, "ô CPU" in r.stderr), (0, False), r.stderr)
-        self.assertIn("J=vắng S=2", r.stdout)
-        self.script(self.tmp / ".bin" / "py-cu", '#!/bin/sh\necho "2 x 0"\n')  # dòng rác → không tin
-        r = self.sdt("test", XT_FRAMEWORK_PYTHON=str(self.tmp / ".bin" / "py-cu"))
-        self.assertIn("J=vắng S=2", r.stdout)
         (self.tmp / "scripts" / "xt_slots.py").unlink()
         r = self.sdt("test")
         self.assertEqual((r.returncode, "ô CPU" in r.stderr), (0, False), r.stderr)
@@ -418,14 +410,34 @@ class DevTaskParallelTest(unittest.TestCase):
         r = self.sdt("test")
         self.assertEqual((r.returncode, "ô CPU" in r.stderr), (0, False), r.stderr)
 
-    def test_timeout_runs_with_held_slots_min_one(self) -> None:
-        root = self.slots(wait=0.5)
-        with xt_slots.acquire(2, wait=1, root=root, total=2) as other:  # phiên khác giữ mọi ô suốt lượt
-            self.assertEqual(other.count, 2)
-            r = self.sdt("test")
+    def test_incomplete_grant_or_dead_holder_never_starts_task(self) -> None:
+        self.slots(test_list="echo a", test_unit=ENV_CMD)
+        helper = self.bin / "py-hong"
+        for line in ("0 2 300", "1 2 300", "2 x 0", "3 2 0", ""):
+            with self.subTest(line=line):
+                self.script(helper, f'#!/bin/sh\necho "{line}"\nexit 1\n')
+                r = self.sdt("test", XT_FRAMEWORK_PYTHON=str(helper))
+                self.assertNotEqual(r.returncode, 0, r.stderr)
+                self.assertNotIn("J=", r.stdout)
+        r = self.sdt("test-shard", "1", "1", XT_FRAMEWORK_PYTHON=str(helper))
+        self.assertNotEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("J=", r.stdout)
+
+    def test_other_heavy_tasks_use_the_same_slots(self) -> None:
+        self.slots(build=ENV_CMD, typecheck=ENV_CMD, lint=ENV_CMD, critical=ENV_CMD, test_floor=ENV_CMD, e2e=ENV_CMD)
+        for task, count in (("gate", 6), ("e2e", 1)):
+            with self.subTest(task=task):
+                r = self.sdt(task)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(r.stdout.count("J=2 S=0"), count, r.stderr)
+        r = self.sdt("gate-par")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("giữ 0/2 ô (muốn mọi)", r.stderr)
-        self.assertIn("J=1 S=0", r.stdout)  # hết hạn: vẫn chạy, tối thiểu 1 tiến trình
+        self.assertEqual(r.stderr.count("ô CPU: giữ"), 1)
+        self.assertEqual(r.stderr.count("J=2 S=0"), 6, r.stderr)
+        self.slots(test_combine=ENV_CMD)
+        r = self.sdt("test-combine", str(self.tmpdir))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("J=1 S=0", r.stdout)
 
     def test_pytest_detected_uses_held_slots(self) -> None:
         self.slots()
@@ -460,8 +472,14 @@ class DevTaskParallelTest(unittest.TestCase):
             subprocess.Popen(cmd, cwd=self.tmp, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         ]
         time.sleep(0.3)
+        target = self.tmp / "target"
+        target.mkdir()
+        shutil.copytree(self.tmp / "scripts", target / ".xtemplates" / "scripts")
+        shutil.copy(self.tmp / "xt.yaml", target)
+        dest = [cmd[0], str(target / ".xtemplates" / "scripts" / "dev-task.sh"), "test"]
+        env = {**env, "TMPDIR": str(target), "CLAUDE_PROJECT_DIR": str(target)}
         procs.append(
-            subprocess.Popen(cmd, cwd=self.tmp, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            subprocess.Popen(dest, cwd=target, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         )
         outs = [p.communicate(timeout=120) for p in procs]
         self.assertEqual([p.returncode for p in procs], [0, 0], outs)

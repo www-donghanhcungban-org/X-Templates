@@ -104,6 +104,50 @@ class SlotsTest(unittest.TestCase):
             self.assertEqual(heavy.count, 4)
         self.assertEqual(events, ["nhả", "nặng chạy"])
 
+    def test_default_wait_survives_old_deadline_and_partial_grant(self) -> None:
+        other = self.take(1)
+        clock = [0]
+
+        def tick(_seconds):
+            clock[0] += 1000
+            if clock[0] == 2000:
+                other.release()
+            self.assertLess(clock[0], 3000)
+
+        with (
+            unittest.mock.patch.object(os, "cpu_count", return_value=4),
+            unittest.mock.patch("builtins.open", unittest.mock.mock_open(read_data="0 0 0 1/50 9")),
+            unittest.mock.patch.object(time, "monotonic", side_effect=lambda: clock[0]),
+            unittest.mock.patch.object(time, "sleep", side_effect=tick),
+            sl.acquire(4, root=self.dir, total=4) as held,
+        ):
+            self.assertEqual(held.count, 4)
+            self.assertEqual(clock[0], 2000)
+
+    def test_external_load_must_leave_room_for_requested_jobs(self) -> None:
+        readings = iter(("4/50", "3/50", "2/50"))  # máy 3 nhân, chỉ lần cuối còn đủ 2 nhân
+        with (
+            unittest.mock.patch.object(os, "cpu_count", return_value=3),
+            unittest.mock.patch("builtins.open", side_effect=lambda *a, **kw: io.StringIO(f"0 0 0 {next(readings)} 9")),
+            unittest.mock.patch.object(time, "sleep") as pause,
+            sl.acquire(2, root=self.dir, total=2) as held,
+        ):
+            self.assertEqual((held.count, pause.call_count), (2, 2))
+
+    def test_wait_interrupted_releases_turn_and_partial_grant(self) -> None:
+        other = self.take(1)
+        with (
+            unittest.mock.patch.object(time, "sleep", side_effect=KeyboardInterrupt),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            sl.acquire(4, root=self.dir, total=4)
+        other.release()
+        self.assertEqual(self.take(4, wait=0).count, 4)
+
+    def test_slot_directory_shared_across_project_temp_dirs(self) -> None:
+        with unittest.mock.patch.object(tempfile, "tempdir", str(self.dir)):
+            self.assertEqual(sl.slot_dir(), Path("/tmp") / f"xt-slots-{os.getuid()}")
+
     def test_turnstile_blocks_newcomers_until_deadline(self) -> None:
         """Việc nặng đang gom giữ cửa xoay: việc nhẹ đến sau không chen được dù còn ô trống; hết hạn → 0 ô, vẫn chạy."""
         self.dir.mkdir()
@@ -138,17 +182,15 @@ class SlotsTest(unittest.TestCase):
         with unittest.mock.patch.dict(os.environ, {sl.ENV: "2"}):
             self.assertEqual(self.take(5, total=None).count, 2)
 
-    def test_slot_dir_errors_fail_open_and_release(self) -> None:
+    def test_slot_dir_errors_stop_work_and_release(self) -> None:
         self.dir.parent.joinpath("slots").write_text("tệp, không phải thư mục", encoding="utf-8")
-        with unittest.mock.patch("sys.stderr") as err:
-            held = sl.acquire(1, root=self.dir, total=4)
-        self.assertEqual((held.count, held.total), (0, 0))
-        self.assertIn("ô CPU: bỏ giới hạn", "".join(c.args[0] for c in err.write.call_args_list))
+        with self.assertRaises(OSError):
+            sl.acquire(1, root=self.dir, total=4)
         self.dir.unlink()
         self.dir.mkdir()
         (self.dir / "slot-1.lock").mkdir()  # mở ô thứ hai lỗi giữa chừng → ô đầu đã gom được nhả
-        with unittest.mock.patch("sys.stderr"):
-            self.assertEqual(sl.acquire(2, root=self.dir, total=2).total, 0)
+        with self.assertRaises(OSError):
+            sl.acquire(2, root=self.dir, total=2)
         (self.dir / "slot-1.lock").rmdir()
         self.assertEqual(self.take(2, total=2).count, 2)
 
@@ -194,8 +236,9 @@ class HoldTest(unittest.TestCase):
 
     def setUp(self) -> None:
         self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.dir = self.tmp / f"xt-slots-{os.getuid()}"  # = slot_dir() khi TMPDIR là thư mục tạm của test
+        self.dir = self.tmp / f"xt-slots-{os.getuid()}"
         self.enterContext(unittest.mock.patch.object(sl, "slot_dir", return_value=self.dir))
+        self.enterContext(unittest.mock.patch.object(sl, "LOADAVG", str(self.tmp / "absent")))
         self.enterContext(unittest.mock.patch.object(sl, "POLL", 0.02))
         self.enterContext(unittest.mock.patch.dict(os.environ, {sl.ENV: "2"}))
 
@@ -223,8 +266,8 @@ class HoldTest(unittest.TestCase):
         self.addCleanup(blocker.release)
         out = io.StringIO()
         with unittest.mock.patch.object(os, "getppid", side_effect=[100] + [1] * 50):  # cha chết → nhận nuôi
-            self.assertEqual(sl.hold(1, out, io.BytesIO()), 0)
-        self.assertEqual(out.getvalue().split()[:2], ["0", "2"])
+            self.assertEqual(sl.hold(1, out, io.BytesIO()), 1)
+        self.assertEqual(out.getvalue(), "")
 
     def test_hold_disabled_reports_zero_total(self) -> None:
         out = io.StringIO()
@@ -246,8 +289,22 @@ class HoldTest(unittest.TestCase):
         self.assertEqual(h.call_args.args[0], 4)
 
     def test_cli_process_holds_until_stdin_closes(self) -> None:
-        env = {**os.environ, "TMPDIR": str(self.tmp), sl.ENV: "2"}
-        cmd = [sys.executable, str(ROOT / "scripts" / "xt_slots.py"), "hold", "0"]
+        env = {**os.environ, sl.ENV: "2"}
+        script = ROOT / "scripts" / "xt_slots.py"
+        result = subprocess.run(
+            [sys.executable, str(script), "hold", "0"],
+            input="",
+            capture_output=True,
+            text=True,
+            env={**env, sl.ENV: "0"},
+            check=True,
+        )
+        self.assertEqual(result.stdout.split()[:2], ["0", "0"])
+        launch = (
+            "import sys, pathlib; sys.path.insert(0, sys.argv[1]); import xt_slots as sl; "
+            "sl.SLOT_BASE = pathlib.Path(sys.argv[2]); sl.LOADAVG = 'absent'; sys.exit(sl.main(['hold','0']))"
+        )
+        cmd = [sys.executable, "-c", launch, str(script.parent), str(self.tmp)]
         p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
         self.addCleanup(p.kill)
         line = p.stdout.readline().split() if p.stdout else []

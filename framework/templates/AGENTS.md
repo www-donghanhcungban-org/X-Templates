@@ -1,7 +1,7 @@
 ---
 title: Mẫu AGENTS.md cho dự án
 kind: template
-updated: 2026-12-26
+updated: 2026-12-29
 ---
 
 # AGENTS.md — luật vận hành cho AI agent trong dự án này
@@ -46,6 +46,8 @@ Quyết định chuyên môn (spec hở, công nghệ/thiết kế, phạm vi, b
 Máy chia ba nhóm, không hỏi người: **máy chặn** (không đảo ngược, tắt hook, ghi tay `.autopilot/`/`STAGE.json`, merge chưa đủ điều kiện) · **cho chạy** (deploy/publish, sửa cổng/CI/hook kèm lý do, thêm phụ thuộc, ra ngoài máy dev) · **vẫn cần người** (tiền thật, dữ liệu người dùng thật, dịch vụ trả phí/khoá thật, bế tắc máy, duyệt giai đoạn trừ `stage_approval: agent`, duyệt thiết kế của khách `stage approve --design`; ngoại lệ cứng khi `merge_hard_exceptions: human` — trừ việc trong mục Ủy quyền production của PLAN và `<XT> grant-check` exit 0). Autopilot: `<XT> loop defer --task <ID> --reason …` rồi làm tiếp; mọi việc còn lại phụ thuộc → `loop block`. Autopilot: `<XT> doctor --fix` đầu tiên, **một phiên đến khi xong**, quyền Auto. Dọn thư mục tạm chỉ bằng `<XT> tmp-clean` (mục `<tiền tố>*` cũ của dự án này, `tmp_prefix` ở `xt.yaml`, phải khai riêng; chưa khai thì exit 2); không dọn tiền tố của dự án khác. [ĐIỀN điểm dừng riêng của dự án — mặc định: không.]
 
 ## 7. Cổng (lệnh thật ở `xt.yaml`)
+Việc nặng luôn chờ máy rảnh. Dùng `.xtemplates/scripts/dev-task.sh` để chia ô CPU với các dự án khác. Nếu hook hết giờ khi chờ, đợi máy rảnh rồi thử lại.
+
 - **Trước commit:** hook/git hook (sàn chung) chạy `dev-task.sh gate-fast` theo `commit_gate`; tự review diff; conventional commit.
 - **Trước khi đẩy/mở PR:** `gate-fast`; cổng đầy đủ = CI (cắt bản/không CI: `gate`).
 - **PR đã mở:** `<XT> pr next --pr <N>` → làm đúng `do`; `merge-watch --pr <N>` chạy nền. Mặc định CI xanh không đòi review (ADR-0079); `pr-steward` làm thay khi hết phiên.

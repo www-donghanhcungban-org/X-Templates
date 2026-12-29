@@ -4,6 +4,8 @@
 
 ## Đang làm
 
+- [Chờ đủ CPU](docs/autopilot/PLAN-harden-heavy-wait.md) theo D-1014 cho khung và bản cài. T-5950 đã qua Gate. T-5951 chờ đồng bộ README. [FB-018](docs/autopilot/PLAN-harden-fb018.md) theo D-1013 giữ nguyên hạn hook và kiểm tra khi gộp PR.
+
 - [Rà sau khi gộp](docs/ops/AUDIT-REPORT-2026-12-29-delta.md) trên `49e13ed4`. D-1012 sửa thứ tự kiểm tra khi giao dịch dở và bổ sung bước cài thư viện Chromium trên Linux (T-5947, T-5948). T-5946 vẫn chờ môi trường được phép.
 
 - **Tạm dừng mở rộng nâng cấp.** [Lộ trình 90 ngày](ROADMAP.md) và [PLAN T-5941…5946](docs/autopilot/PLAN-harden-owner-2026-12-28.md) theo D-1011, giữ phạm vi [D-1006](docs/autopilot/PLAN-upgrade-2026-12-27.md). [Quét 13 nhóm](docs/ops/AUDIT-REPORT-2026-12-28-full.md) ở `65bd2efa` sau #1534. [Kiểm ghép T-5941…5943](research/2026-12-28-rollback-receipt.md) trên `9832e4a3` sau #1536 và #1537. Đã gộp T-5944 (#1539) và T-5945 (#1540). Trên `33d3ac4c`, `python3 -m unittest tests.test_app_catalog` qua 14 test. T-5946 chờ môi trường được phép quét lịch sử. Chưa xác nhận hoàn nguyên x-shop hay ký G7. Bản đã phát hành vẫn là 3.52.0.
