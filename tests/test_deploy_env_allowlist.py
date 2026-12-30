@@ -205,6 +205,19 @@ class DoctorTest(unittest.TestCase):
         found = xt._doctor_deploy_env(self.base)
         return [f for f in found if f.level == "warn" and "deploy_env_pass" in f.msg], found
 
+    def test_doctor_previews_only_public_names_filtered_for_dev(self):
+        names = ("NODE_OPTIONS", "GIT_SSH_COMMAND", "XT_DEPLOY_PRIVATE", "XT_CANARY_TEST", "PYTHON_BAD\nNAME", "HOME")
+        with unittest.mock.patch.dict(os.environ, dict.fromkeys(names, "private-value"), clear=True):
+            message = self.warn("deploy_envs: dev prod\n")[0][0].msg
+            self.assertIn("GIT_SSH_COMMAND, NODE_OPTIONS", message)
+            self.assertIn("khai danh sách cho dev", message)
+            for hidden in (*names[2:], "private-value"):
+                self.assertNotIn(hidden, message)
+            self.assertNotIn("NODE_OPTIONS", self.warn("deploy_envs: prod\n")[0][0].msg)
+            self.assertEqual(self.warn("deploy_envs: dev\ndeploy_env_pass: ''\n")[0], [])
+        with unittest.mock.patch.dict(os.environ, {}, clear=True):
+            self.assertNotIn("bị lọc", self.warn("deploy_envs: dev\n")[0][0].msg)
+
     def test_warns_only_when_deploy_is_enabled_and_pass_not_declared(self):
         warns, _ = self.warn("deploy_envs: dev\n")
         self.assertEqual(len(warns), 1)

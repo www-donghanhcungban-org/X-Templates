@@ -2423,3 +2423,10 @@
 - Chọn: Giữ nhánh liên quan và kiểm tra, khóa HEAD từ bản ghi quản trị duy nhất
 - Lý do (tiêu chí chất lượng cuối): Ca kho tạm tái hiện nhánh độc lập bị giữ. 34 test qua, vẫn dừng khi rebase, bisect hoặc bản ghi không rõ.
 - Đường lùi: Hoàn nguyên bản sửa HAR-1111 để giữ mọi nhánh khi thiếu worktree.
+
+### D-1035 · 2026-12-30T10:17:00+00:00 · HAR-479 báo trước biến môi trường bị lọc thế nào?
+
+- Phương án: (1) Sao chép quy tắc sang doctor · (2) Dùng chung bộ lọc với deploy, giữ hợp đồng dev trong bản cảnh báo
+- Chọn: Dùng chung bộ lọc với deploy, giữ hợp đồng dev trong bản cảnh báo
+- Lý do (tiêu chí chất lượng cuối): 32 kiểm thử qua. Không lộ giá trị và tránh lệch bộ lọc. D-551 yêu cầu cảnh báo trước khi đổi mặc định.
+- Đường lùi: Hoàn nguyên phần cảnh báo doctor.
