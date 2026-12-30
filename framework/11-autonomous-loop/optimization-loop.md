@@ -3,7 +3,7 @@ title: Vòng tối ưu hiệu năng trong autopilot: đo → profile → một t
 kind: module
 prefix: LOOP-OPT
 applies_to: [all]
-updated: 2026-11-21
+updated: 2026-12-30
 ---
 
 # Vòng tối ưu hiệu năng trong autopilot
@@ -67,7 +67,7 @@ Vị trí trong vòng đời: **G5** khoá bộ đo + baseline · **G6** mỗi t
 | Lệnh | Việc | Exit |
 |---|---|---|
 | `perf trial start/prepare/finish/status/abort/log` | một lần thử do máy quản: đo ba cây xen kẽ, quyết, giữ/thu hồi, sổ (§Vòng ở trên; hợp đồng đủ: ADR-0071 §2) | 0 · 1 · 2 · 3 (`start`/`--check` cạn) · 4 |
-| `perf sample --out F [--runs 10 --warmup 2 --timeout 300] [--harness GLOB…] [--higher-is-better] -- <lệnh>` | chạy lệnh nhiều lần, ghi mẫu v2: thời gian tường (s), `env`, `head`/`dirty`/`tree_fp` đo trước lần chạy đầu, `harness_sha256` (lệnh + file khớp `--harness`); ngoài repo git → `head` rỗng, nhãn `unverified-manual`; lệnh lỗi/quá giờ thì không ghi | 0 · 1 lệnh lỗi · 2 thiếu lệnh, git lỗi trong repo, `--harness` ngoài repo git/không khớp/chứa `--out`/khớp gitlink |
+| `perf sample --out F [--runs 10 --warmup 2 --timeout 300] [--harness GLOB…] [--higher-is-better] -- <lệnh>` | chạy lệnh nhiều lần, ghi mẫu v2: thời gian tường (s), `env`, `head`/`dirty`/`tree_fp` đo trước lần chạy đầu, `harness_sha256` (lệnh + file khớp `--harness`); ngoài repo git → `head` rỗng, nhãn `unverified-manual`; lệnh lỗi/quá giờ thì không ghi | 0 · 1 lệnh lỗi · 2 thiếu lệnh, `--timeout` không hữu hạn hoặc ≤ 0, thiếu Git trên `PATH`, Git lỗi trong repo, tệp bộ đo không phải tệp thường hay liên kết tượng trưng, `--harness` ngoài repo git/không khớp/chứa `--out`/khớp gitlink |
 | `perf compare B A [--base REF] [--exact] [--no-regress] [--higher-is-better] [--min-effect 0.02] [--json]` | so hai bộ mẫu bằng Mann-Whitney U + sàn nhiễu MAD; `--exact` cho đại lượng tất định. Không xét head/`dirty` của A (candidate). Lệch `env.python`/`env.nproc` → ⚠. File v1/mảng thô/mẫu đo ngoài repo (`dirty` null) → so như cũ, kèm `unverified-manual: true` | 0 = `improved` (`--no-regress`: cả `neutral`) · 1 còn lại · 2 file hỏng, mẫu v2 thiếu/sai kiểu trường, "không đủ điều kiện so" (bước 3; `higher_is_better` của mẫu ≠ cờ; `--base` không phân giải được thành commit, hoặc B không có `head` đúng commit đó) |
 | `perf guard --base REF [--locked GLOB…] [--strict]` | worktree so với `REF`, gồm cả file chưa theo dõi: file khoá bị đụng/xoá → đỏ; dòng thêm đáng ngờ (cache/memoize, `sleep`, gán đè/patch đồng hồ, `_getframe`/`inspect.stack`, `-O3`) → ⚠ (`--strict`: đỏ) | 0 · 1 · 2 `--base` không phân giải được thành commit, `git diff` lỗi hoặc glob khoá không khớp file nào |
 

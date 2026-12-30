@@ -4,6 +4,8 @@
 
 ## Đang làm
 
+- Trả nợ sau #1568 (`6c5282d1`). Đối chiếu 11 mục tài liệu với lệnh, kiểm thử và lịch sử sửa. Còn 294 mục xanh mở, 1 đỏ và 18 cam chấp nhận có hạn. HAR-479 đã có bước cảnh báo ở #1569, còn bước đổi mặc định theo D-551. HAR-849 vẫn chờ phép đối chiếu hai phiên bản guard ở T-5932.
+
 - [G7 v3.53.0](docs/ops/GO-NO-GO-2026-12-30-v3.53.0.md) đã ký và phát hành tại `0114cb11` (#1567, D-1033). Đầu kỳ trả nợ có 1 đỏ và 18 cam đã chấp nhận, 306 xanh mở. Sổ PLAN có 22 việc làm và 26 việc hoãn. HAR-1111 (D-1034) đã qua 34 test trong `tests.test_postmerge`. Chưa xác nhận hoàn nguyên x-shop.
 
 - [Trả nợ](docs/autopilot/PLAN-harden-debt-2026-12-30.md) theo D-1025. T-5960 ở #1558. [T-5961](docs/autopilot/PLAN-harden-tool-parity.md) ở #1559, bảy cấu hình còn cần phiên thật. [T-5962](docs/autopilot/PLAN-harden-support-sources.md) còn 28 nguồn hạn hỗ trợ và 114 nguồn luật quá hạn.
