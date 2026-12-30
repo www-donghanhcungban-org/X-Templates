@@ -6256,7 +6256,7 @@ def _ci_blocker(pr: Dict[str, Any]) -> Optional[Tuple[str, List[str]]]:
         ]
     if not green:
         return "human", ["không có check CI nào xanh — không có bằng chứng"]
-    if not [g for g in green if g.lower() not in NON_CI_CHECKS]:
+    if not [g for g in green if g.rsplit(" / ", 1)[-1].strip().lower() not in NON_CI_CHECKS]:
         return "human", [f"chỉ có check không kiểm mã xanh ({', '.join(green)}) — không có bằng chứng CI"]
     return None
 

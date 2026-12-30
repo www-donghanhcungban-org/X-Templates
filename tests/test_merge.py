@@ -645,6 +645,17 @@ class MergeDecisionTest(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(xt.merge_decision(pr(statusCheckRollup=green), 3)["verdict"], "human")
 
+    def test_qualified_check_names_use_the_last_job_for_ci_evidence(self):
+        for name, verdict in (
+            ("CI / pr-title", "human"),
+            ("CI / reusable / CodeQL", "human"),
+            ("pr-title / test", "merge"),
+            ("test / links-checker", "merge"),
+        ):
+            with self.subTest(name=name):
+                run = {"__typename": "CheckRun", "name": name, "status": "COMPLETED", "conclusion": "SUCCESS"}
+                self.assertEqual(xt.merge_decision(pr(statusCheckRollup=[run]), 3)["verdict"], verdict)
+
     def test_each_non_code_check_name_alone_is_not_ci_evidence(self):
         """AUD-HAR-1077: bỏ tên nào khỏi `NON_CI_CHECKS` cũng đỏ; job kiểm mã đứng cạnh thì vẫn merge."""
         names = "merge-gate pr-steward steward title pr-title gitleaks secret-scan dep-audit pack-npm-audit links"

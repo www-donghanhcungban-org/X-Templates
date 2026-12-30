@@ -2444,3 +2444,10 @@
 - Chọn: Điều phối tự host một máy, giao dịch SQLite và giữ ngân sách theo mã thao tác
 - Lý do (tiêu chí chất lượng cuối): Hai kết nối tranh lượt chỉ một bên nhận. Hai khoản 60 trên 100 chỉ cấp một, không trừ lại khi phát trùng. ADR-0209. Giữ Draft đến khi T-3862 đủ điều kiện triển khai.
 - Đường lùi: Dừng cấp lượt, giữ sổ và đối soát trước khi nhận thủ công.
+
+### D-1038 · 2026-12-30T12:43:42+00:00 · HAR-618: bằng chứng CI khi kho không có check bắt buộc?
+
+- Phương án: (1) Chỉ loại tên đã biết · (2) Khai danh sách tên job kiểm mã trong xt.yaml ở nhánh đích, thiếu bằng chứng thì human
+- Chọn: Khai danh sách tên job kiểm mã trong xt.yaml ở nhánh đích, thiếu bằng chứng thì human
+- Lý do (tiêu chí chất lượng cuối): Ngày 30/12 hai ca tên ghép trả merge sai. Danh sách loại trừ không bao quát tên riêng. Chính sách ở nhánh đích tránh PR tự cấp quyền.
+- Đường lùi: Trước phát hành giữ bản hiện hành và yêu cầu xác nhận thủ công khi chưa đủ bằng chứng.
