@@ -331,6 +331,18 @@ class NearTest(Base):
         self.assertEqual(found[0].code, "DDL005")
         self.assertIn("train dòng 2", found[0].message)
 
+    def test_default_bucket_retains_candidate_64_but_not_65(self) -> None:
+        rows = [f"train {i}" for i in range(65)]
+        hashes = kind_dedup_leak.HASHES
+        signatures = [(0,) * hashes] * 63 + [(1,) * (hashes - 1) + (0,), (1,) * hashes, (1,) * hashes]
+        with (
+            unittest.mock.patch.object(kind_dedup_leak, "_bands", return_value=[1]),
+            unittest.mock.patch.object(kind_dedup_leak, "_signature", side_effect=signatures),
+        ):
+            found = self.run_check(jsonl(*rows), jsonl("evaluation"), near="0.9")
+        self.assertEqual(self.codes(found), ["DDL005", "DDL005"])
+        self.assertIn("train dòng 64 ", found[0].message)
+
     def test_bucket_is_capped(self) -> None:
         rows = [self.BASE_TEXT.replace("từ30", f"khác{i}") for i in range(5)]
         with unittest.mock.patch.object(kind_dedup_leak, "MAX_BUCKET", 2):

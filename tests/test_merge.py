@@ -5822,6 +5822,7 @@ class StewardDispatchCiTest(unittest.TestCase):
     def test_steward_dispatch_tag_unreadable_merge_warns(self):
         self.github_token()
         for last in (
+            {"merged": True, "merge_commit_sha": self.MERGED, "number": 999},
             {"merged": False, "merge_commit_sha": self.MERGED},  # GitHub trả commit merge thử cho PR chưa merge
             {"merged": True, "merge_commit_sha": "không-phải-sha"},
             "FAIL",

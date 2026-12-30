@@ -234,6 +234,23 @@ class UpgradeTest(ProjectFixture):
             first.setdefault(dst, host)
         self.assertEqual(dist.ADAPTER_HOSTS, first)
 
+    def test_legacy_pin_rejects_each_symlinked_directory(self):
+        rel = ".codex/agents/executor.toml"
+        body = b'model = "test"'
+        manifest = {"codex_files": {rel: f"sha256:{hashlib.sha256(body).hexdigest()}"}}
+        for directory in (".codex", ".codex/agents"):
+            with self.subTest(directory=directory):
+                root = self.project / Path(directory).name
+                agent = root / rel
+                agent.parent.mkdir(parents=True)
+                agent.write_bytes(body)
+                self.assertTrue(dist.codex_models_selected(manifest, root))
+                original = root / directory
+                moved = original.rename(root / "moved")
+                original.symlink_to(moved, target_is_directory=True)
+                self.assertEqual(agent.read_bytes(), body)
+                self.assertFalse(dist.codex_models_selected(manifest, root))
+
     def test_legacy_model_selection_requires_an_unchanged_managed_agent(self):
         rel = ".codex/agents/executor.toml"
         agent_path = self.project / rel

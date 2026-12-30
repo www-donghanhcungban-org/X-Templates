@@ -320,14 +320,19 @@ class PerfSampleTest(unittest.TestCase):
         self.settle_threads(before)  # thread chờ chỉ sống tới khi lệnh kết thúc, không rò
 
     def test_sample_timing_resolution_thread_start_failure_kills_child(self):
+        with unittest.mock.patch.object(threading.Thread, "start", side_effect=RuntimeError("can't start new thread")):
+            self.assert_thread_failure_reaps_child("can't start")
+
+    def test_thread_constructor_failure_kills_child(self):
+        with unittest.mock.patch.object(threading, "Thread", side_effect=RuntimeError("cannot construct thread")):
+            self.assert_thread_failure_reaps_child("cannot construct")
+
+    def assert_thread_failure_reaps_child(self, message):
         # Không khởi chạy được thread (hết tài nguyên): lệnh đã Popen không được chạy nền tiếp.
         procs = self.spawned()
         try:
-            with unittest.mock.patch.object(
-                threading.Thread, "start", side_effect=RuntimeError("can't start new thread")
-            ):
-                with self.assertRaisesRegex(RuntimeError, "can't start"):
-                    xt._perf_run(["sleep", "30"], 30)
+            with self.assertRaisesRegex(RuntimeError, message):
+                xt._perf_run(["sleep", "30"], 30)
             self.assertEqual(len(procs), 1)
             self.assertEqual(procs[0].returncode, -signal.SIGKILL)  # đã bị giết và đã thu dọn (không zombie)
         finally:
@@ -1506,6 +1511,12 @@ class PerfCompareV2Test(unittest.TestCase):
         self.assertEqual(rc, 2)
         self.assertIn(REFUSE, err)
         self.assertIn("bẩn", err)
+
+    def test_unknown_dirty_alone_marks_v2_unverified(self):
+        for before, after in (({"dirty": None}, {}), ({}, {"dirty": None})):
+            with self.subTest(before=before):
+                rc, doc, err = self.compare(*self.pair(before, after))
+                self.assertEqual((rc, doc["unverified-manual"]), (0, True), err)
 
     def test_v2_manual_sample_labelled_and_base_refused(self):
         manual = {"head": "", "dirty": None, "tree_fp": None, "unverified-manual": True}

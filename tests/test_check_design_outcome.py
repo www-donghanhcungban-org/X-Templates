@@ -65,6 +65,17 @@ class DesignOutcomeTests(unittest.TestCase):
             {"files": 1, "participants": 2, "completed": 1, "unassisted": 1, "errors": 1, "quality_gates": 1},
         )
 
+    def test_p95_uses_nineteenth_of_twenty_sorted_durations(self):
+        trial = self.doc["trial"]
+        rows = [dict(trial["participants"][0], id=f"user{i}") for i in range(20)]
+        trial.update(participants=rows, summary={"participants": 20, "completed": 20})
+        self.policy.update(participant_ids=[r["id"] for r in rows], required_completed_ids=["user0"])
+        rows[0]["duration_seconds"] = 30
+        rows[1]["duration_seconds"] = 10
+        self.assertFalse(self.run_check().findings)
+        rows[1]["duration_seconds"] = 11
+        self.assertEqual([f.code for f in self.run_check().findings], ["DSO001"])
+
     def test_quality_failures(self):
         changes = [
             lambda: self.policy.update(participant_ids=["a", "c"]),
