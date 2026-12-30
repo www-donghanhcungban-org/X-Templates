@@ -48,6 +48,15 @@ class Base(unittest.TestCase):
     def codes(self, found: list[xt_checks.Finding]) -> list[str]:
         return [f.code for f in found]
 
+
+class CsvHeaderTest(Base):
+    def test_csv_ambiguous_headers(self) -> None:
+        rows = "".join(f"{group},u{i},meta-{group}-{i}\n" for group in "ab" for i in range(5))
+        for columns in ("unit_id, unit_id", " unit_id,unit_id", "unit_id,unit_id", "variant ,unit_id"):
+            with self.subTest(columns=columns):
+                found = self.run_check("a.csv", f"variant,{columns}\n{rows}")
+                self.assertEqual(self.codes(found), ["SRM000"])
+
     def test_csv_header_whitespace_preserves_duplicate_detection(self) -> None:
         text = "variant, unit_id\na,đơn-vị\nb,đơn-vị\n"
         self.assertTrue(kind_srm.sniff(text, {"unit": "unit_id"}))

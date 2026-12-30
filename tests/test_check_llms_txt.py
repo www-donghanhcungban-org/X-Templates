@@ -231,6 +231,23 @@ class RootTest(Base):
         self.assertEqual(self.run_links("/docs/none.md"), [("LLM008", 4)])
         self.assertEqual(self.run_links("/docs/" + "Tài liệu.md"), [("LLM004", 4)])  # khoảng trắng thô: phải mã hoá %20
 
+    def test_windows_walk_and_cleanup(self) -> None:
+        api = unittest.mock.Mock()
+        with (
+            unittest.mock.patch.object(sys, "platform", "win32"),
+            unittest.mock.patch.dict(sys.modules, {"_winapi": api}),
+        ):
+            self.assertEqual(self.run_links("/", "/docs/", "/docs/a.md"), [])
+            self.assertEqual(api.CreateFile.call_args.args[1:3], (0x81, 1))
+            for dest in ("/C:/a.md", "/x:y", "/docs%5ca.md", "/NUL", "/missing.md"):
+                self.assertEqual(self.run_links(dest), [("LLM008", 4)])
+            self.assertFalse(kind_llms_txt._windows_target(self.site, "../secret.md"))
+            with unittest.mock.patch.object(Path, "lstat", return_value=unittest.mock.Mock(st_file_attributes=1024)):
+                self.assertFalse(kind_llms_txt._windows_target(self.site, "docs/a.md"))
+            self.assertEqual(api.CreateFile.call_count, api.CloseHandle.call_count)
+            api.CreateFile.side_effect = PermissionError
+            self.assertFalse(kind_llms_txt._windows_target(self.site, "docs/a.md"))
+
     def test_web_links_and_existing_directories(self) -> None:
         self.assertEqual(self.run_links(f"{SITE}/none.md", "/", "/docs/", "./", "/#frag", "/."), [])
 
@@ -262,7 +279,8 @@ class RootTest(Base):
         self.assertEqual(
             self.run_links("/docs/a.md/x.md", "/docs", "/none/a.md"), [("LLM008", 4), ("LLM008", 5), ("LLM008", 6)]
         )
-        os.mkfifo(self.site / "docs" / "pipe.md")
+        # Windows không có FIFO. Dùng thư mục để kiểm đích không phải tệp thường.
+        getattr(os, "mkfifo", os.mkdir)(self.site / "docs" / "pipe.md")
         self.assertEqual(self.run_links("/docs/pipe.md"), [("LLM008", 4)])
         self.assertFalse(
             kind_llms_txt._local_target_exists(self.base / "none", "docs/a.md")
@@ -282,7 +300,9 @@ class RootTest(Base):
         links = ("/docs/b.html", "/docs/c.html", "/docs/d.html", "/docs/a.md", "/docs/none.html")
         self.assertEqual(self.run_links(*links), [("LLM008", 8)])
         self.assertEqual(self.run_links(*links, md="1"), [("LLM009", 5), ("LLM008", 8)])
-        self.assertEqual(self.run_links("/docs/B.HTML", md="1"), [("LLM008", 4)])
+        expected = [] if (self.site / "docs" / "B.HTML").is_file() else [("LLM008", 4)]
+        self.assertEqual(self.run_links("/docs/B.HTML", md="1"), expected)
+        self.assertEqual(self.run_links("/docs/MISSING.HTML", md="1"), [("LLM008", 4)])
 
     def test_bad_options(self) -> None:
         with self.assertRaisesRegex(xt_checks.CheckError, "root"):

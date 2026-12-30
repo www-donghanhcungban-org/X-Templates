@@ -4,14 +4,18 @@ không có link, `LLM004` dòng link sai dạng `- [tên](đích): ghi chú`, `L
 `LLM006` link trùng đích, `LLM007` H2 rỗng hay H3 trở xuống, `LLM008` (cần `--opt root=<thư mục>`) link tương đối trỏ đích không
 có/thoát khỏi root/đi qua liên kết tượng trưng/dài quá `MAX_DEST` ký tự, `LLM009` (`--opt md=1`, cần root) link `.html` thiếu
 bản `.md`/`.html.md`. Quét thư mục chỉ nhận tệp tên `NAMES`; tệp nêu đích danh luôn được kiểm. Quét từng dòng, regex neo đầu
-dòng và chiếm hữu, dò root từng thành phần bằng `dir_fd` nên thời gian tuyến tính theo kích thước tệp."""
+dòng và chiếm hữu. POSIX dò từng thành phần bằng dir_fd. Windows giữ handle từng tiền tố đến khi kiểm xong."""
 
 from __future__ import annotations
 
+import importlib
+import ntpath
 import os
 import posixpath
 import re
 import stat
+import sys
+from contextlib import ExitStack
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -75,10 +79,37 @@ def _rel_path(dest: str) -> str | None:
     return norm
 
 
+def _windows_target(root: Path, rel: str) -> bool:
+    """Giữ các thư mục đã kiểm, không chia sẻ quyền ghi, xoá hay đổi tên."""
+    api = importlib.import_module("_winapi")
+    # FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT
+    flags = 0x02000000 | 0x00200000
+    current = root.absolute()
+    parts = rel.rstrip("/").split("/")
+    with ExitStack() as handles:
+        try:
+            for part in ["", *parts]:
+                if part and part != ".":
+                    if part == ".." or ":" in part or "\\" in part or ntpath.isreserved(part):
+                        return False
+                    current = current / part
+                # READ_ATTRIBUTES đơn lẻ không chặn đổi tên. Thêm READ_DATA / LIST_DIRECTORY.
+                handle = api.CreateFile(str(current), 0x81, 1, 0, 3, flags, 0)
+                handles.callback(api.CloseHandle, handle)
+                info = current.lstat()
+                if getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                    return False
+        except (OSError, ValueError):
+            return False
+        return stat.S_ISDIR(info.st_mode) if rel.endswith("/") else stat.S_ISREG(info.st_mode)
+
+
 def _local_target_exists(root: Path, rel: str) -> bool:
     """Tệp hoặc thư mục thường tại `root/rel`, không đi qua liên kết tượng trưng. Đi từng thành phần bằng `os.open(…,
     dir_fd=…)` không theo liên kết, dừng ở thành phần thiếu: tuyến tính theo số thành phần (rà 🔴1: nối chuỗi cả đường
     dẫn cho mỗi thành phần là bậc hai)."""
+    if sys.platform == "win32":
+        return _windows_target(root, rel)
     is_kind = stat.S_ISDIR if rel.endswith("/") else stat.S_ISREG
     *dirs, leaf = rel.rstrip("/").split("/")
     try:
