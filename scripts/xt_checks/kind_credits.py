@@ -104,8 +104,16 @@ def _is_missing(key: str, credits: Path, root: Path) -> bool:
     return not present and any(s.is_relative_to(root) for s in spots)
 
 
+def _unique_media(files: list[Path]) -> list[Path]:
+    paths: dict[Path, Path] = {}
+    for path in files:
+        if path.suffix.lower() in SUFFIXES:
+            paths.setdefault(path.absolute(), path)
+    return list(paths.values())
+
+
 def check(files: list[Path], opts: dict[str, str]) -> list[Finding]:
-    media = [p for p in files if p.suffix.lower() in SUFFIXES]
+    media = _unique_media(files)
     if not media:
         return []
     credits = Path(opts.get("credits", "assets/CREDITS.md"))
@@ -116,7 +124,7 @@ def check(files: list[Path], opts: dict[str, str]) -> list[Finding]:
     rows = [r for r in _rows(text) if Path(_key(r[1])).suffix.lower() in SUFFIXES]
     found: list[Finding] = []
     keys = [_key(r[1]) for r in rows]
-    keys = [key for key in keys if "/" in key or sum(_hits(p, key) for p in media) <= 1]
+    keys = [key for key in keys if sum(_hits(p, key) for p in media) == 1]
     for path in media:
         if not any(_hits(path, k) for k in keys):
             found.append(Finding(str(path), 0, "CRD001", "tệp media chưa có dòng trong bảng credits"))

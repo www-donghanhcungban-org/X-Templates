@@ -10,6 +10,7 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 - T-5964 sửa TOK002 bỏ sót hàm màu CSS viết hoa hoặc xen kẽ như `RGB()` và `OkLch()`.
 
 - T-5961 bổ sung bảng tra công cụ cho bảy cấu hình, kiểm đường ghi tệp và lệnh qua adapter, nhận thêm `bash` ở hook Grok. Adapter xét cả việc gỡ tệp nguồn khi dùng Delete hoặc bản vá xoá, đổi tên (AUD-SEC-1058).
+- T-5965 sửa CRD001 khi quét cùng tệp nhiều lần và khi một đường dẫn ghi công khớp nhiều tệp khác nhau.
 
 - Kiểm tĩnh phát hiện thêm màu viết trực tiếp, nội dung bản dịch nguy hiểm, liên kết thư mục hỏng, thông tin SBOM/VEX rỗng, cột CSV thừa khoảng trắng và tên tệp ghi công trùng nhau (T-5960).
 
