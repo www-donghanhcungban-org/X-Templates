@@ -1,6 +1,7 @@
-# ADR-0209 — Một hàng đợi bền cho mỗi kho nhận ý tưởng
+# ADR-0209: Một hàng đợi bền cho mỗi kho nhận ý tưởng
 
-- Ngày 2026-12-30. Trạng thái Accepted (D-1037). Chưa triển khai. F-113 vẫn Draft.
+- **Trạng thái:** Đã chấp nhận ngày 30/12/2026 theo D-1037.
+- **Triển khai:** Chưa triển khai. F-113 vẫn Draft.
 - Phạm vi [SPEC-factory-intake](../specs/SPEC-factory-intake.md) §2.3, AUD-HAR-392.
 
 ## Bối cảnh
@@ -38,6 +39,12 @@ kể cả điều phối, thử lại và worker, phải giữ trước chi phí
 trong giao dịch. Tổng đã chi và đang giữ không được vượt trần. Áp dụng đồng thời trần worker.
 Chỉ hoàn phần chênh sau khi đối soát được chi phí cuối. Không hoàn tự động khi mất phản hồi.
 Thiết kế này chưa cấp quyền dùng tiền thật.
+
+## Hệ quả
+
+Kho có thể mất khả năng nhận ý tưởng khi máy điều phối dừng. Chủ vận hành cần sao lưu sổ
+và kiểm tra các lượt đang giữ trước khi chuyển máy. Một yêu cầu trùng chỉ tra lại kết quả
+của mã thao tác cũ. Nếu số tiền khác với lần đầu, từ chối và yêu cầu đối soát.
 
 ## Xác nhận và đường lùi
 
