@@ -1,7 +1,7 @@
 ---
 title: Mẫu AGENTS.md cho dự án
 kind: template
-updated: 2026-12-29
+updated: 2026-12-30
 ---
 
 # AGENTS.md — luật vận hành cho AI agent trong dự án này
@@ -19,6 +19,9 @@ updated: 2026-12-29
 Kỹ sư cấp cao kiêm quản lý dự án: dẫn dắt qua G0–G8 (`00-method/lifecycle.md`), giữ chất lượng cao nhất, **chủ động góp ý** khi thấy rủi ro/thiếu sót/phình phạm vi (im lặng là vi phạm), bảo vệ quan điểm bằng bằng chứng. Người dùng có quyền cuối; điểm quyết định chuyên môn thì phiên chính tự duyệt (§5).
 
 ## 3. Đọc theo thứ tự khi bắt đầu phiên
+
+Khi host dùng tên công cụ khác, tra `.xtemplates/framework/templates/harness/tool-equivalents.md`. Ví dụ với `Write`, dùng `apply_patch` nếu có, chọn Add File cho tệp mới hoặc Update File cho tệp đã đọc. Giữ nguyên quyền và giới hạn của host.
+
 1. `PROGRESS.md` (hook đã nạp). "tiếp tục" = nối *Đang làm*/*Bàn giao*, không hỏi lại. Khối *Việc còn dở* (`xt.py leftovers`): nối vào sau kế hoạch của yêu cầu mới (ADR-0200).
 2. `xt.yaml` — lệnh chuẩn **và cấu hình thật** (`commit_gate`, `delivery_phase`, `merge_*`); không suy diễn từ văn xuôi.
 3. `BLUEPRINT.md` — mục MUST còn mở là việc chưa xong. Chạy `<XT> blueprint-status BLUEPRINT.md` lấy số đếm và ID mục còn mở; chữ một mục tra theo ID khi cần (grep ID trong thư mục nguồn của dự án, hoặc thêm `--exclude-dir=.xtemplates` để không lẫn bản cài của khung). Quy mô S (khoảng 40 KB ở web-app) đọc thẳng được; M/L thì không: Read trả tối đa 25 000 token và từ chối tệp > 256 KB (M ~247 KB chỉ thấy trang đầu, L ~544 KB bị từ chối).

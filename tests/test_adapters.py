@@ -1066,6 +1066,9 @@ class InstallAdaptersTest(unittest.TestCase):
         hosts = [h for h in install.ADAPTERS if h != "opencode2"]  # opencode2 loại trừ opencode (ca riêng dưới)
         rc, out = self.install("--harness", ",".join(hosts))
         self.assertEqual(rc, 0, out)
+        guide = "framework/templates/harness/tool-equivalents.md"
+        self.assertEqual((self.target / ".xtemplates" / guide).read_bytes(), (ROOT / guide).read_bytes())
+        self.assertIn(".xtemplates/" + guide, (self.target / "AGENTS.md").read_text(encoding="utf-8"))
         for host in hosts:
             rel = install.ADAPTERS[host][1]
             with self.subTest(host=host):

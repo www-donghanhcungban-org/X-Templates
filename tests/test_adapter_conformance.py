@@ -347,7 +347,8 @@ class RelativeEditPathTest(unittest.TestCase):
         args = {"file_path": "a.md", "paths": ["../.env"]}
         cores = ad.to_core("cursor", "delete", args, "/w/docs", "/w")
         want = ["/w/docs/a.md", "/w/a.md", "/w/docs/../.env", "/w/.env", "/w/../.env", "/.env"]
-        self.assertEqual([c["input"]["file_path"] for c in cores], want)
+        self.assertEqual([c["input"]["file_path"] for c in cores if c["tool"] == "edit"], want)
+        self.assertEqual([c["command"] for c in cores if c["tool"] == "bash"], ["rm -- " + p for p in want])
         self.assertEqual(args, {"file_path": "a.md", "paths": ["../.env"]})
 
 

@@ -4,7 +4,7 @@
 
 ## Đang làm
 
-- [Trả nợ](docs/autopilot/PLAN-harden-debt-2026-12-30.md) theo D-1025 từ `3ae10eca`. T-5960 qua 333 test. Tiếp theo là T-5961, công cụ tương đương trên bảy cấu hình.
+- [Trả nợ](docs/autopilot/PLAN-harden-debt-2026-12-30.md) theo D-1025. T-5960 ở #1558. [T-5961](docs/autopilot/PLAN-harden-tool-parity.md) qua 83 test với Bun. Cả bảy cấu hình còn cần phiên thật.
 
 - Đã gộp T-5958 và T-5959 ở #1555–1556. [Đối chiếu](docs/ops/AUDIT-REPORT-2026-12-29-watch.md) ở #1557, đã kiểm lại HAR-812.
 
