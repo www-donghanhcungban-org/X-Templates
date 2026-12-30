@@ -109,6 +109,13 @@ def _inherit_blocked(core: Core, name: str) -> bool:
     )
 
 
+def inheritance_filter(core: Core, environ: Mapping[str, str]) -> tuple[set[str], tuple[str, ...]]:
+    """Tách biến bị lọc khỏi danh sách tên có thể hiển thị cho doctor và deploy."""
+    blocked = {k for k in environ if _inherit_blocked(core, k)}
+    shown = (k for k in blocked if _ENV_NAME.fullmatch(k) and not k.startswith(("XT_DEPLOY_", "XT_CANARY_")))
+    return blocked, tuple(sorted(shown))
+
+
 @cache
 def note_dropped(names: tuple[str, ...]) -> None:
     """Nêu TÊN biến bị bỏ (không giá trị), một lần mỗi tiến trình: biến có thể do nền tảng đặt (proxy, truststore trong
@@ -125,9 +132,8 @@ def command_env(core: Core, environ: Mapping[str, str], names: Sequence[str] | N
     """Môi trường dùng chung cho deploy, smoke, digest và rollback. Chỉ nêu tên khi thiếu biến. PATH, HOME, TMPDIR là của
     phiên chạy, khác `trial_env` của phép đo (PATH cố định, HOME từ passwd): lệnh cần công cụ và cấu hình của tài khoản."""
     if names is None:
-        blocked = {k for k in environ if _inherit_blocked(core, k)}
-        shown = (k for k in blocked if _ENV_NAME.fullmatch(k) and not k.startswith(("XT_DEPLOY_", "XT_CANARY_")))
-        note_dropped(tuple(sorted(shown)))
+        blocked, shown = inheritance_filter(core, environ)
+        note_dropped(shown)
         return {k: v for k, v in environ.items() if k not in blocked}
     _check_env_names(core, names)
     missing = [name for name in names if name not in environ and name not in _ENV_NETWORK]
