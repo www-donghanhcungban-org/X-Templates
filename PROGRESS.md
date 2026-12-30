@@ -1,12 +1,12 @@
 # PROGRESS.md — Khung X-Templates
 
-> Giai đoạn hiện tại: G8 Vận hành & tiến hoá (khung 3.52.0, pha `harden` — D-136) · Cập nhật: 2026-12-29
+> Giai đoạn hiện tại: G8 Vận hành & tiến hoá (khung 3.52.0, pha `harden` — D-136) · Cập nhật: 2026-12-30
 
 ## Đang làm
 
-- [T-5959](docs/autopilot/PLAN-harden-watch-required.md) theo D-1024 xử lý hai ca dừng sớm sau #1555. [Rà 13 nhóm](docs/ops/AUDIT-REPORT-2026-12-29-watch.md) ở `769b0125`. Chưa ký G7 cho mốc này.
+- [Trả nợ](docs/autopilot/PLAN-harden-debt-2026-12-30.md) theo D-1025. T-5960 ở #1558. [T-5961](docs/autopilot/PLAN-harden-tool-parity.md) qua 83 test với Bun. Cả bảy cấu hình còn cần phiên thật.
 
-- Đã gộp [T-5958](docs/autopilot/PLAN-harden-watch-draft.md) ở #1555 sau [đợt rà hàng đợi](docs/ops/AUDIT-REPORT-2026-12-29-queues.md). G7 đạt trên `ab28598b` (#1553).
+- Đã gộp T-5958 và T-5959 ở #1555–1556. [Đối chiếu](docs/ops/AUDIT-REPORT-2026-12-29-watch.md) ở #1557, đã kiểm lại HAR-812.
 
 - Đã gộp [FB-018](docs/autopilot/PLAN-harden-fb018.md) và [chờ CPU](docs/autopilot/PLAN-harden-heavy-wait.md). [Đợt trước](docs/ops/AUDIT-REPORT-2026-12-29-delta.md) và [T-5946](research/2026-12-29-gitleaks-main.md) đã có bằng chứng.
 
@@ -21,8 +21,8 @@
 
 ## Tiếp theo
 1. Task mở và hạn ở [OPEN-TASKS](docs/autopilot/OPEN-TASKS.md). T-5270 và T-5776 đến hạn 2027-01-10. Đối chiếu [kế hoạch nâng cấp](docs/autopilot/PLAN-upgrade-2026-12-27.md) trước khi mở việc mới.
-2. **Nợ audit theo hạn** còn HAR-812 và HAR-849 hạn 2026-12-31. [Đã đo lúc tạo lượt CI](research/2026-12-27-upgrade-ci.md). [T-5932](docs/autopilot/PLAN-harden-scan-debt.md) chờ môi trường được phép so toàn bộ corpus giữa hai bản guard. Tiếp theo là nhóm hạn 2027-01-21 cùng đợt xét lại guard và sandbox (D-331, D-332). Xem [sổ audit](docs/ops/AUDIT-STATUS.md).
-3. [Đã đối chiếu 23 nhánh và hai worktree tại 9eef0357](docs/ops/BRANCHES-2026-12-27.md) (D-1017). Khi `xt.py leftovers` báo lại, so SHA và mã blob trước khi làm tiếp. Giữ PowerShell tắt và không mở quyền merge liên repo.
+2. **Nợ audit theo hạn** còn HAR-849 hạn 2026-12-31. [T-5932](docs/autopilot/PLAN-harden-scan-debt.md) chờ môi trường được phép so toàn bộ corpus giữa hai bản guard. Tiếp theo là nhóm hạn 2027-01-21 cùng đợt xét lại guard và sandbox (D-331, D-332). Xem [sổ audit](docs/ops/AUDIT-STATUS.md).
+3. [Đã đối chiếu 24 nhánh và ba worktree tại 3ae10eca](docs/ops/BRANCHES-2026-12-27.md) (D-1017). Khi `xt.py leftovers` báo lại, so SHA và mã blob trước khi làm tiếp. Giữ PowerShell tắt và không mở quyền merge liên repo.
 4. Hoãn có chủ ý (D-859, D-860) gồm self-test cách ly XT-H-165, LOOP-HARNESS-031, AUD-SEC-1026. CE-07 đóng (D-889).
 5. **Chờ người**: T-5275, T-5286, T-5760, T-5218, T-4007, T-5875, `XT_STEWARD_TOKEN`, Dependabot security updates (RUNBOOK-PR-STEWARD §1), dhcb#1599. T-5904 chờ số D7/D30 ([thử nghiệm](docs/ops/PROCESS-TRIAL.md)).
 6. Giữ cổng: C901 ≤ 10, `mypy --strict`, coverage 100 %, trần byte (ADR-0043); `scripts/xt.py` không quá 20.709 dòng; không `noqa`/`type: ignore`/pragma.

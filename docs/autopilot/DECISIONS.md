@@ -2354,6 +2354,13 @@
 - Lý do (tiêu chí chất lượng cuối): Hai ca tái hiện lệch app và huỷ toàn bộ. Giữ nguyên verdict cổng và chốt người khi thiếu check thật.
 - Đường lùi: Hoàn nguyên lát T-5959
 
+### D-1025 · 2026-12-29T17:28:31+00:00 · Trả nợ các sổ sau #1557 theo thứ tự nào?
+
+- Phương án: (1) Đối chiếu theo ID, sửa theo cụm có ca tái hiện và Gate, tách việc cần chủ hoặc ngày đo · (2) Đóng theo tuổi và theo tổng số
+- Chọn: Đối chiếu theo ID, sửa theo cụm có ca tái hiện và Gate, tách việc cần chủ hoặc ngày đo
+- Lý do (tiêu chí chất lượng cuối): 48 task, 366 phát hiện và 27 mục Git có giao nhau. Ưu tiên lỗi kiểm tra báo đạt sai có thể thử ngoại tuyến, giữ rủi ro có hạn và mọi điều kiện chặn.
+- Đường lùi: Hoàn nguyên từng PR, mở lại ID kèm bằng chứng
+
 ### D-1026 · 2026-12-29T17:31:34+00:00 · Bao phủ công cụ Claude Code cho mọi harness, kể cả Write?
 
 - Phương án: (1) Đối chiếu theo thao tác, ưu tiên tool gốc, chỉ dùng tương đương được cấp quyền, kiểm matcher và payload · (2) Gắn bí danh Write vào mọi host

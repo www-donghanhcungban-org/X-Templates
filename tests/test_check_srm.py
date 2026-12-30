@@ -48,6 +48,12 @@ class Base(unittest.TestCase):
     def codes(self, found: list[xt_checks.Finding]) -> list[str]:
         return [f.code for f in found]
 
+    def test_csv_header_whitespace_preserves_duplicate_detection(self) -> None:
+        text = "variant, unit_id\na,đơn-vị\nb,đơn-vị\n"
+        self.assertTrue(kind_srm.sniff(text, {"unit": "unit_id"}))
+        self.assertIn("SRM002", self.codes(self.run_check("a.csv", text)))
+        self.assertIn("SRM003", self.codes(self.run_check("a.csv", text)))
+
 
 class PvalueTest(unittest.TestCase):
     def test_known_critical_values(self) -> None:

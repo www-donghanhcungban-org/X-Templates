@@ -54,6 +54,13 @@ class CreditsTest(unittest.TestCase):
         table = HEAD + "| a.png | https://example.org/a | CC0-1.0 |\n| `./img/b.JPG` | Nguyễn An | mit |\n"
         self.assertEqual(self.run_check(table, files), [])
 
+    def test_ambiguous_basename_does_not_cover_both_files(self) -> None:
+        files = self.media("one/logo.png", "two/logo.png")
+        table = HEAD + "| logo.png | An | MIT |\n"
+        self.assertEqual(self.codes(self.run_check(table, files)), [("CRD001", 0), ("CRD001", 0)])
+        table = HEAD + "| one/logo.png | An | MIT |\n| two/logo.png | An | MIT |\n"
+        self.assertEqual(self.run_check(table, files), [])
+
     def test_no_media_means_nothing_to_check(self) -> None:
         notes = self.base / "notes.md"
         notes.write_text("x", encoding="utf-8")
