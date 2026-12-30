@@ -416,15 +416,16 @@ test('opacity and transparent text fill make a control UNMEASURED instead of a g
 const WIDE_TEXT = 'content that is far wider than its box and gets cut off';
 const wideBox = (id, style) => `<div id="${id}" tabindex="0" role="region" aria-label="wide content" style="${style}"><div style="width:900px;white-space:nowrap">${WIDE_TEXT}</div></div>`;
 
+// 1ch is the advance of "0" in the selected font. Nine zeros overrun the box by 5px on every platform.
 test('bordered clipping uses the padding edge for fitting and cut text', async (t) => {
   for (const [id, overflow, direction, transform] of [
     ['ltr', 'hidden', 'ltr', ''], ['rtl', 'clip', 'rtl', ''],
     ['scaled', 'hidden', 'ltr', 'transform:scale(1.5);transform-origin:left top;'],
   ]) {
-    const box = (text) => `<div id="${id}" dir="${direction}" style="overflow:${overflow};width:100px;border:20px solid;white-space:nowrap;font:20px/1 monospace;background:#fff;color:#111;${transform}">${text}</div>`;
-    const fit = await fixture(t, page({ markup: box('12345678') }));
+    const box = (text) => `<div id="${id}" dir="${direction}" style="overflow:${overflow};width:calc(9ch - 5px);border:20px solid;white-space:nowrap;font:20px/1 monospace;background:#fff;color:#111;${transform}">${text}</div>`;
+    const fit = await fixture(t, page({ markup: box('00000000') }));
     status(await fit.run(['--strict', '--widths', '320']), 0);
-    const cut = await fixture(t, page({ markup: box('123456789') }));
+    const cut = await fixture(t, page({ markup: box('000000000') }));
     const result = await cut.run(['--strict', '--widths', '320']);
     status(result, 1);
     assert.match(result.stdout, new RegExp(`check=reflow element="#${id}" — chữ bị cắt`));
@@ -433,7 +434,7 @@ test('bordered clipping uses the padding edge for fitting and cut text', async (
 
 test('overflow clip margin extends the clipping edge but does not affect hidden', async (t) => {
   for (const [overflow, margin, expected] of [['clip', 0, 1], ['clip', 10, 0], ['hidden', 10, 1]]) {
-    const sample = await fixture(t, page({ markup: `<p id="edge" style="width:100px;border:20px solid;white-space:nowrap;font:20px/1 monospace;overflow:${overflow};overflow-clip-margin:${margin}px">AVAILABLE</p>` }));
+    const sample = await fixture(t, page({ markup: `<p id="edge" style="width:calc(9ch - 5px);border:20px solid;white-space:nowrap;font:20px/1 monospace;overflow:${overflow};overflow-clip-margin:${margin}px">000000000</p>` }));
     const result = await sample.run(['--strict', '--widths', '320']);
     status(result, expected);
     if (expected) assert.match(result.stdout, /check=reflow element="#edge" — chữ bị cắt/);
@@ -442,11 +443,11 @@ test('overflow clip margin extends the clipping edge but does not affect hidden'
 });
 
 test('overflow clip geometry boxes without an explicit length use zero margin', async (t) => {
-  const border = await fixture(t, page({ markup: `<p id="edge" style="width:100px;border:20px solid;white-space:nowrap;font:20px/1 monospace;overflow:clip;overflow-clip-margin:border-box">AVAILABLE</p>
+  const border = await fixture(t, page({ markup: `<p id="edge" style="width:calc(9ch - 5px);border:20px solid;white-space:nowrap;font:20px/1 monospace;overflow:clip;overflow-clip-margin:border-box">000000000</p>
     <script>if (!CSS.supports('overflow-clip-margin', 'border-box')) document.querySelector('#edge').textContent = 'FIT';</script>` }));
   status(await border.run(['--strict', '--widths', '320']), 0);
 
-  const content = await fixture(t, page({ markup: `<p id="edge" style="width:100px;padding:20px;border:20px solid;white-space:nowrap;font:20px/1 monospace;overflow:clip;overflow-clip-margin:content-box">AVAILABLE</p>
+  const content = await fixture(t, page({ markup: `<p id="edge" style="width:calc(9ch - 5px);padding:20px;border:20px solid;white-space:nowrap;font:20px/1 monospace;overflow:clip;overflow-clip-margin:content-box">000000000</p>
     <script>if (!CSS.supports('overflow-clip-margin', 'content-box')) document.querySelector('#edge').style.padding = '0';</script>` }));
   const result = await content.run(['--strict', '--widths', '320']);
   status(result, 1);
@@ -729,6 +730,19 @@ test('strict checks an unmeasured reflow region beyond the reporting limit', asy
   const result = await sample.run(['--strict', '--widths', '320', '--exceptions', exceptions]);
   status(result, 1);
   assert.match(result.stdout, /21 UNMEASURED \(20 có ngoại lệ, 1 chưa miễn\)/);
+});
+
+test('cut text takes precedence over a painted empty pseudo-element', async (t) => {
+  const sample = await fixture(t, page({
+    css: '.clip { width: 100px; overflow: hidden; white-space: nowrap; }' +
+      '.clip::before { content: ""; display: block; width: 160px; height: 16px; background: #143; }',
+    markup: `<div class="clip" id="paint"></div><div class="clip" id="both">${WIDE_TEXT}</div>`,
+  }));
+  const result = await sample.run(['--widths', '320']);
+  status(result, 1);
+  assert.match(result.stdout, /^UNMEASURED .*check=reflow element="#paint" — .*nội dung giả/m);
+  assert.match(result.stdout, /^✗ .*check=reflow element="#both" — chữ bị cắt/m);
+  assert.doesNotMatch(result.stdout, /^UNMEASURED .*check=reflow element="#both"/m);
 });
 
 test('painted pseudo remains relevant with overridden visibility, ellipsis and an inset content-box clip', async (t) => {
