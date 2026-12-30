@@ -78,6 +78,11 @@ class TokensTest(unittest.TestCase):
         self.assertEqual(self.run_check([file]), [(1, "TOK002")] * 5)
         self.assertEqual(self.run_check([file], allow="#abc4"), [(1, "TOK002")] * 4)
 
+    def test_color_function_names_ignore_ascii_case(self) -> None:
+        file = self.put("mixed.css", "a { color: RGB(1 2 3); background: OkLch(50% 0 0); }\nmyRGB( éRGB( oKlab(")
+        self.assertEqual(self.run_check([file]), [(1, "TOK002")] * 2)
+        self.assertEqual(self.run_check([file], allow="rgb("), [(1, "TOK002")])
+
     def test_allow_option_and_always_allowed(self) -> None:
         file = self.put("f.css", "a { color: #FFF; b: #000; c: inherit; d: currentColor; }\n")
         self.assertEqual(self.run_check([file], allow=" #fff, "), [(1, "TOK002")])

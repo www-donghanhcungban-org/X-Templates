@@ -7,6 +7,7 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 ## [Unreleased]
 
 - T-5962 cập nhật cách tra hạn hỗ trợ bằng endoflife.date API v1 trong hướng dẫn IaC, bảo trì và quản lý rủi ro. Phân biệt bảo trì giới hạn với EOL.
+- T-5964 sửa TOK002 bỏ sót hàm màu CSS viết hoa hoặc xen kẽ như `RGB()` và `OkLch()`.
 
 - T-5961 bổ sung bảng tra công cụ cho bảy cấu hình, kiểm đường ghi tệp và lệnh qua adapter, nhận thêm `bash` ở hook Grok. Adapter xét cả việc gỡ tệp nguồn khi dùng Delete hoặc bản vá xoá, đổi tên (AUD-SEC-1058).
 - T-5965 sửa CRD001 khi quét cùng tệp nhiều lần và khi một đường dẫn ghi công khớp nhiều tệp khác nhau.
