@@ -61,6 +61,16 @@ class CreditsTest(unittest.TestCase):
         table = HEAD + "| one/logo.png | An | MIT |\n| two/logo.png | An | MIT |\n"
         self.assertEqual(self.run_check(table, files), [])
 
+    def test_overlapping_inputs_count_each_path_once(self) -> None:
+        files = self.media("icons/logo.png")
+        self.assertEqual(self.run_check(HEAD + "| logo.png | An | MIT |\n", files * 2), [])
+        self.assertEqual(self.codes(self.run_check(HEAD, files * 2)), [("CRD001", 0)])
+
+    def test_ambiguous_directory_suffix(self) -> None:
+        files = self.media("one/icons/logo.png", "two/icons/logo.png")
+        table = HEAD + "| icons/logo.png | An | MIT |\n"
+        self.assertEqual(self.codes(self.run_check(table, files)), [("CRD001", 0)] * 2)
+
     def test_no_media_means_nothing_to_check(self) -> None:
         notes = self.base / "notes.md"
         notes.write_text("x", encoding="utf-8")
