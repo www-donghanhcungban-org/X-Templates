@@ -1,6 +1,6 @@
 # Kế hoạch khắc phục và nâng cấp tự động hóa X-Templates
 
-> Ngày: 2026-10-19 · Bản 2 (thay bản nháp #160) · Trạng thái: đề xuất đã tái hiện, kèm kế hoạch máy đọc
+> Ngày: 2026-10-19 · Bản 2 (thay bản nháp #160) · Đây là đề xuất ban đầu. Xem trạng thái thực hiện từng việc trong
 > [`PLAN-3.9-automation.md`](../archive/autopilot/PLAN-3.9-automation.md) · Quyết định tự duyệt: D-066…D-070
 > ([`DECISIONS.md`](../autopilot/DECISIONS.md)).
 > Mục tiêu: tăng tối đa tỷ lệ việc máy tự hoàn tất (chọn task, thu bằng chứng, review, sửa CI, merge, nâng cấp) mà

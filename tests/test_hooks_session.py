@@ -395,7 +395,7 @@ class SessionStartUtf8Test(unittest.TestCase):
 
     def test_session_start_extra_tail_lines_count_their_newline(self):
         # AUD-TEST-148: các dòng nối thêm phía trước dòng cuối phải tính ký tự xuống dòng giữa chúng. Với dòng đầu `v`,
-        # dòng giữa 100 ký tự, dòng 2 379 ký tự rồi dòng `c`: đuôi chỉ còn vừa `c` (hai dòng đuôi sẽ dài 2 401).
+        # dòng giữa 100 ký tự, dòng 2 379 ký tự rồi dòng `c`: đuôi chỉ còn vừa `c` (cả khối sẽ dài 2 401 nếu giữ cả hai dòng đuôi).
         tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
         mark = "\n[… đã cắt giữa …]\n"
         ctx = self._autopilot_ctx(tmp, ["v", "m" * 100, "b" * 2379, "c"])
