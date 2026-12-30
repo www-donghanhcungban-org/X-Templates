@@ -337,6 +337,32 @@ class HtmlTest(Base):
         self.assertEqual(self.codes({"a": "<script>x</script>"}, {"a": "<script>y</script>"}), [])
         self.assertEqual(self.codes({"a": "<script>x</script>"}, {"a": "<script>y</script> javascript:z"}), ["LOC005"])
 
+    def test_browser_markup_normalization(self) -> None:
+        for value, kind in (
+            ("java&#115;cript:", "jsuri"),
+            ("java\tscript:", "jsuri"),
+            ("<img onerror      =''>", "handler"),
+            ("<iframe srcdoc=''>", "srcdoc"),
+        ):
+            with self.subTest(value=value):
+                found = self.run_check({"a": "clean"}, {"a": value})
+                self.assertEqual([f.code for f in found], ["LOC005"])
+                self.assertIn(kind, found[0].message)
+                self.assertEqual(self.codes({"a": value}, {"a": value}), [])
+        self.assertEqual(self.codes({"a": "clean"}, {"a": "<iframe data-srcdoc=''> java script:"}), [])
+
+    def test_srcdoc_does_not_mask_event_handler(self) -> None:
+        found = self.run_check({"a": "<iframe srcdoc=''>"}, {"a": "<iframe onload='' srcdoc=''>"})
+        self.assertEqual([f.code for f in found], ["LOC005"])
+        self.assertIn("handler", found[0].message)
+
+    def test_long_decimal_entities_do_not_break_markup_checks(self) -> None:
+        zeros = "0" * 5000
+        oversized = "1" * 5000
+        for value in (f"java&#{zeros}115;cript:", f"&#{oversized}; <iframe srcdoc=''>"):
+            with self.subTest(value_length=len(value)):
+                self.assertEqual(self.codes({"a": "clean"}, {"a": value}), ["LOC005"])
+
     def test_words_that_only_look_alike_are_clean(self) -> None:
         text = "Conditions=ok; một-onclick=1; on=2; <b>đậm</b>; javascript là ngôn ngữ"
         self.assertEqual(self.codes({"a": "x"}, {"a": text}), [])
@@ -429,6 +455,8 @@ class LinearTimeTest(Base):
             ("on", lambda n: "on" * n),
             ("space", lambda n: "onab" + " " * n),
             ("lt", lambda n: "<" * n),
+            ("iframe", lambda n: "<iframe" + " " * n),
+            ("entity", lambda n: "&#" + "0" * n),
         ):
             with self.subTest(shape=name):
                 assert_not_quadratic(self, lambda n, b=build: kind_i18n._risky(b(n)), 100000)

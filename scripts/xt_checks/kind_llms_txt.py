@@ -1,7 +1,7 @@
 """Loại `llms-txt` (XC-DOCAI-010, llms.txt v2): `llms.txt` / `llms-full.txt` đúng dạng. Báo: `LLM000` không đọc được/không
 UTF-8/rỗng, `LLM001` dòng đầu không phải H1 (hoặc có H1 thứ hai), `LLM002` thiếu blockquote tóm tắt ngay sau H1, `LLM003` mục H2
 không có link, `LLM004` dòng link sai dạng `- [tên](đích): ghi chú`, `LLM005` `## Optional` không đứng cuối hay H2 trùng tên,
-`LLM006` link trùng đích, `LLM007` H2 rỗng hay H3 trở xuống, `LLM008` (cần `--opt root=<thư mục>`) link tương đối trỏ tệp không
+`LLM006` link trùng đích, `LLM007` H2 rỗng hay H3 trở xuống, `LLM008` (cần `--opt root=<thư mục>`) link tương đối trỏ đích không
 có/thoát khỏi root/đi qua liên kết tượng trưng/dài quá `MAX_DEST` ký tự, `LLM009` (`--opt md=1`, cần root) link `.html` thiếu
 bản `.md`/`.html.md`. Quét thư mục chỉ nhận tệp tên `NAMES`; tệp nêu đích danh luôn được kiểm. Quét từng dòng, regex neo đầu
 dòng và chiếm hữu, dò root từng thành phần bằng `dir_fd` nên thời gian tuyến tính theo kích thước tệp."""
@@ -65,21 +65,22 @@ def _note_ok(rest: str) -> bool:
 
 
 def _rel_path(dest: str) -> str | None:
-    """Đường dẫn trong root của link tương đối ("" = không phải tệp: thư mục/chỉ anchor); None khi thoát khỏi root."""
+    """Đường dẫn trong root, giữ dấu / cuối của đích thư mục, None khi thoát khỏi root."""
     path = unquote(urlsplit(dest).path)
-    if path.endswith("/") or not path.strip("/."):
-        return ""
     norm = posixpath.normpath(path.lstrip("/"))
     if norm == ".." or norm.startswith("../"):
         return None
+    if norm == "." or path.endswith(("/", "/.", "/..")):
+        return norm + "/"
     return norm
 
 
-def _plain_file(root: Path, rel: str) -> bool:
-    """Tệp thường tại `root/rel`, không thành phần nào là liên kết tượng trưng. Đi từng thành phần bằng `os.open(…,
+def _local_target_exists(root: Path, rel: str) -> bool:
+    """Tệp hoặc thư mục thường tại `root/rel`, không đi qua liên kết tượng trưng. Đi từng thành phần bằng `os.open(…,
     dir_fd=…)` không theo liên kết, dừng ở thành phần thiếu: tuyến tính theo số thành phần (rà 🔴1: nối chuỗi cả đường
     dẫn cho mỗi thành phần là bậc hai)."""
-    *dirs, leaf = rel.split("/")
+    is_kind = stat.S_ISDIR if rel.endswith("/") else stat.S_ISREG
+    *dirs, leaf = rel.rstrip("/").split("/")
     try:
         fd = os.open(root, DIR_FLAGS)
     except OSError:
@@ -89,7 +90,7 @@ def _plain_file(root: Path, rel: str) -> bool:
             child = os.open(part, DIR_FLAGS, dir_fd=fd)
             os.close(fd)
             fd = child
-        return stat.S_ISREG(os.stat(leaf, dir_fd=fd, follow_symlinks=False).st_mode)
+        return is_kind(os.stat(leaf, dir_fd=fd, follow_symlinks=False).st_mode)
     except (OSError, ValueError):  # ValueError: NUL trong tên
         return False
     finally:
@@ -230,10 +231,10 @@ class _Scan:
         rel = _rel_path(dest)
         if rel is None:
             self.add(number, "LLM008", f"link thoát khỏi root: {_show(dest)}")
-        elif rel and not _plain_file(root, rel):
-            self.add(number, "LLM008", f"link trỏ tệp không có trong root: {_show(dest)}")
-        elif rel and self.md and rel.lower().endswith(".html"):
-            if not (_plain_file(root, rel[:-5] + ".md") or _plain_file(root, rel + ".md")):
+        elif not _local_target_exists(root, rel):
+            self.add(number, "LLM008", f"link trỏ đích không có trong root: {_show(dest)}")
+        elif self.md and rel.lower().endswith(".html"):
+            if not (_local_target_exists(root, rel[:-5] + ".md") or _local_target_exists(root, rel + ".md")):
                 self.add(number, "LLM009", f"link .html thiếu bản .md/.html.md kề: {_show(dest)}")
 
 
