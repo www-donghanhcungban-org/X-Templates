@@ -1542,6 +1542,17 @@ class MergeCheckCliTest(unittest.TestCase):
         self.assertFalse(any("graphql" in " ".join(c) for c in gh.calls))
         self.assertIn(f"repos/o/r/commits/{gh.SHA}/check-runs?per_page=100", gh.paths())
 
+    def test_unverified_live_actions_never_emit_commands(self):
+        for auto, expected in ((None, "update"), ({"enabled_by": {}}, "disable-auto-merge")):
+            gh = FakeGh(pull={"mergeable_state": "behind", "auto_merge": auto})
+            with self.subTest(expected=expected), gh.patch():
+                rc, out, _ = run_main("pr", "next", "--pr", "7", "--json")
+                self.assertEqual(rc, 0)
+                result = json.loads(out)
+                self.assertEqual(result["action"], expected)
+                self.assertEqual(result["do"], "")
+                self.assertIn("chưa xác minh", result["why"])
+
     def test_rest_is_mapped_like_gh_pr_view(self):
         gh = FakeGh()
         with gh.patch():
