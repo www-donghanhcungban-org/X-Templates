@@ -2409,3 +2409,10 @@
 - Chọn: Dùng tên thực giữ nguyên hoa thường và kiểm alias theo hệ tệp
 - Lý do (tiêu chí chất lượng cuối): Hai tệp Logo.png và logo.png trên WSL có samefile trả False nhưng WindowsPath so bằng nhau. Đường qua liên kết rồi .. lại có thể cùng tệp trên Windows.
 - Đường lùi: Hoàn nguyên riêng thay đổi nhận diện tên nếu hợp đồng đường dẫn thay đổi.
+
+### D-1033 · 2026-12-30T07:15:57+00:00 · Cắt phiên bản nào sau v3.52.0?
+
+- Phương án: (1) 3.53.0 · (2) 3.52.1
+- Chọn: 3.53.0
+- Lý do (tiêu chí chất lượng cuối): Có bổ sung hỗ trợ công cụ và hành vi kiểm mới bên cạnh sửa lỗi. G7 tại 348885c1 trả GO. Chủ repo yêu cầu phát hành.
+- Đường lùi: Dừng ứng viên trước ký hoặc phát hành bản sửa kế tiếp, giữ nguyên tag đã công bố.
