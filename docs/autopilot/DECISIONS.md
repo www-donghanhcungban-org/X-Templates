@@ -2381,3 +2381,17 @@
 - Chọn: Đổi ví dụ cũ sang hợp đồng API v1, kiểm từng nhánh, giữ ngày cũ ở nguồn chưa đọc lại
 - Lý do (tiêu chí chất lượng cuối): Hai phiên bản API có cấu trúc khác nhau. Cần phân biệt hết hỗ trợ chuẩn, bảo trì mở rộng và trạng thái chưa biết.
 - Đường lùi: Hoàn nguyên riêng tài liệu của T-5962
+
+### D-1029 · 2026-12-30T04:19:34+00:00 · Xử lý tên cột CSV trùng sau strip trong SRM?
+
+- Phương án: (1) Báo SRM000 trước khi đọc dữ liệu · (2) Ưu tiên cột đúng chính tả ban đầu
+- Chọn: Báo SRM000 trước khi đọc dữ liệu
+- Lý do (tiêu chí chất lượng cuối): Hai cột unit_id có thể che giao nhau giữa các nhóm. Từ chối đầu vào mơ hồ giữ kết quả độc lập thứ tự.
+- Đường lùi: Hoàn nguyên lát kiểm trùng nếu hợp đồng CSV quy định thứ tự ưu tiên.
+
+### D-1030 · 2026-12-30T04:22:13+00:00 · Sửa hai báo sai còn lại của #1558 thế nào?
+
+- Phương án: (1) Khử đường dẫn lặp và xét dấu nháy trong thẻ iframe · (2) Chỉ ghi giới hạn trong tài liệu
+- Chọn: Khử đường dẫn lặp và xét dấu nháy trong thẻ iframe
+- Lý do (tiêu chí chất lượng cuối): Đã tái hiện CRD001 và LOC005 trên đầu vào hợp lệ. Giữ đối chứng hai tệp cùng tên và thuộc tính thật.
+- Đường lùi: Hoàn nguyên phần sửa theo từng bộ kiểm.

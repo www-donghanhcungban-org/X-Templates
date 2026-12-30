@@ -29,8 +29,11 @@ BRANCH_RE = re.compile(r",\s*+(?:plural|selectordinal|select)\s*+,")
 JS_SCHEME = r"[\t\r\n]*+".join("javascript:")
 LONG_DECIMAL_REF = re.compile(r"&#([0-9]{8,}+);?")
 RISKY_RE = re.compile(
-    rf"(?P<script><script)|(?P<handler>(?<![\w-])on[a-z]{{2,30}}\s*+=)|(?P<jsuri>{JS_SCHEME})"
-    r"|(?P<srcdoc><iframe(?=[\s/>])(?=[^<>]*(?<!\s)\s++srcdoc\s*+=))",
+    rf"(?P<script><script)|(?P<handler>(?<![\w-])on[a-z]{{2,30}}\s*+=)|(?P<jsuri>{JS_SCHEME})",
+    re.IGNORECASE,
+)
+SRCDOC_RE = re.compile(
+    r"""<iframe(?=[\s/>])(?:[^<>"']|"[^"]*+"|'[^']*+')*(?<!\s)\s++srcdoc\s*+=""",
     re.IGNORECASE,
 )
 
@@ -162,7 +165,11 @@ def _bounded_decimal_ref(match: re.Match[str]) -> str:
 def _risky(text: str) -> frozenset[str]:
     """So dấu hiệu sau giải mã thực thể HTML. URI có thể chứa tab hoặc dấu xuống dòng."""
     decoded = unescape(LONG_DECIMAL_REF.sub(_bounded_decimal_ref, text))
-    return frozenset(m.lastgroup or "" for m in RISKY_RE.finditer(decoded))
+    risks = {m.lastgroup or "" for m in RISKY_RE.finditer(decoded)}
+    # Thực thể &quot; trong giá trị không đóng dấu nháy của thuộc tính.
+    if SRCDOC_RE.search(text):
+        risks.add("srcdoc")
+    return frozenset(risks)
 
 
 def _show(key: str) -> str:

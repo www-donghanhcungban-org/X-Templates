@@ -6,6 +6,10 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- T-5964 loại đường dẫn media lặp khi kiểm credits và phân biệt thuộc tính srcdoc với chữ trong tiêu đề iframe.
+
+- T-5963 báo SRM000 nếu tên cột CSV trùng nhau sau khi bỏ khoảng trắng để tránh ghi đè mã đơn vị hoặc nhóm thử nghiệm.
+
 - T-5962 cập nhật cách tra hạn hỗ trợ bằng endoflife.date API v1 trong hướng dẫn IaC, bảo trì và quản lý rủi ro. Phân biệt bảo trì giới hạn với EOL.
 
 - T-5961 bổ sung bảng tra công cụ cho bảy cấu hình, kiểm đường ghi tệp và lệnh qua adapter, nhận thêm `bash` ở hook Grok. Adapter xét cả việc gỡ tệp nguồn khi dùng Delete hoặc bản vá xoá, đổi tên (AUD-SEC-1058).

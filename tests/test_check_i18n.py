@@ -351,6 +351,18 @@ class HtmlTest(Base):
                 self.assertEqual(self.codes({"a": value}, {"a": value}), [])
         self.assertEqual(self.codes({"a": "clean"}, {"a": "<iframe data-srcdoc=''> java script:"}), [])
 
+    def test_entity_does_not_close_title(self) -> None:
+        for quote, entity in (('"', "&quot;"), ("'", "&#39;")):
+            start = f"<iframe title={quote}example {entity} srcdoc = value{quote}"
+            self.assertEqual(self.codes({"a": "Frame"}, {"a": start + ">"}), [])
+            self.assertEqual(self.codes({"a": "Frame"}, {"a": start + ' srcdoc="text">'}), ["LOC005"])
+
+    def test_srcdoc_inside_quoted_title(self) -> None:
+        for quote in ("'", '"'):
+            start = f"<iframe title={quote}example srcdoc = value{quote}"
+            self.assertEqual(self.codes({"a": "Frame"}, {"a": start + ' src="/docs/frame">'}), [])
+            self.assertEqual(self.codes({"a": "Frame"}, {"a": start + ' srcdoc="text">'}), ["LOC005"])
+
     def test_srcdoc_does_not_mask_event_handler(self) -> None:
         found = self.run_check({"a": "<iframe srcdoc=''>"}, {"a": "<iframe onload='' srcdoc=''>"})
         self.assertEqual([f.code for f in found], ["LOC005"])

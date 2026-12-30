@@ -54,6 +54,12 @@ class CreditsTest(unittest.TestCase):
         table = HEAD + "| a.png | https://example.org/a | CC0-1.0 |\n| `./img/b.JPG` | Nguyễn An | mit |\n"
         self.assertEqual(self.run_check(table, files), [])
 
+    def test_overlapping_inputs_count_one_file_once(self) -> None:
+        (logo,) = self.media("one/logo.png")
+        files = [logo, logo, logo.parent / ".." / "one" / logo.name]
+        self.assertEqual(self.run_check(HEAD + "| logo.png | An | MIT |\n", files), [])
+        self.assertEqual(self.codes(self.run_check(HEAD, files)), [("CRD001", 0)])
+
     def test_ambiguous_basename_does_not_cover_both_files(self) -> None:
         files = self.media("one/logo.png", "two/logo.png")
         table = HEAD + "| logo.png | An | MIT |\n"
