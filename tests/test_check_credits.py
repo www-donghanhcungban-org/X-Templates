@@ -54,6 +54,35 @@ class CreditsTest(unittest.TestCase):
         table = HEAD + "| a.png | https://example.org/a | CC0-1.0 |\n| `./img/b.JPG` | Nguyễn An | mit |\n"
         self.assertEqual(self.run_check(table, files), [])
 
+    def test_overlapping_inputs_count_one_file_once(self) -> None:
+        (logo,) = self.media("one/logo.png")
+        files = [logo, logo, logo.parent / ".." / "one" / logo.name]
+        self.assertEqual(self.run_check(HEAD + "| logo.png | An | MIT |\n", files), [])
+        self.assertEqual(self.codes(self.run_check(HEAD, files)), [("CRD001", 0)])
+
+    def test_parent_after_directory_symlink_can_name_a_different_file(self) -> None:
+        first, second = self.media("logo.png", "real/logo.png")
+        nested = second.parent / "child"
+        nested.mkdir()
+        alias = first.parent / "alias"
+        alias.symlink_to(nested, target_is_directory=True)
+        paths = [first, alias / ".." / "logo.png"]
+        self.assertEqual(self.codes(self.run_check(HEAD + "| logo.png | An | MIT |\n", paths)), [("CRD001", 0)] * 2)
+
+    def test_credits_use_the_supplied_directory_name(self) -> None:
+        (logo,) = self.media("real/logo.png")
+        alias = logo.parent.with_name("alias")
+        alias.symlink_to(logo.parent, target_is_directory=True)
+        self.assertEqual(self.run_check(HEAD + "| alias/logo.png | An | MIT |\n", [alias / logo.name]), [])
+
+    def test_credit_suffix_is_independent_of_input_order(self) -> None:
+        (logo,) = self.media("icons/logo.png")
+        spare = logo.parent / "spare"
+        spare.mkdir()
+        alias = spare / ".." / logo.name
+        for paths in ([alias, logo], [logo, alias]):
+            self.assertEqual(self.run_check(HEAD + "| icons/logo.png | An | MIT |\n", paths), [])
+
     def test_ambiguous_basename_does_not_cover_both_files(self) -> None:
         files = self.media("one/logo.png", "two/logo.png")
         table = HEAD + "| logo.png | An | MIT |\n"

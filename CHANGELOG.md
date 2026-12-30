@@ -6,6 +6,12 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- T-5967 sửa LLM008 báo sai tệp và thư mục trên Windows. LOC005 phân biệt chữ `&lt;script&gt;` với thẻ thật.
+
+- T-5966 loại đường dẫn media lặp khi kiểm credits và phân biệt thuộc tính srcdoc với chữ trong tiêu đề iframe.
+
+- T-5963 báo SRM000 nếu tên cột CSV trùng nhau sau khi bỏ khoảng trắng để tránh ghi đè mã đơn vị hoặc nhóm thử nghiệm.
+
 - T-5962 cập nhật cách tra hạn hỗ trợ bằng endoflife.date API v1 trong hướng dẫn IaC, bảo trì và quản lý rủi ro. Phân biệt bảo trì giới hạn với EOL.
 - T-5964 sửa TOK002 bỏ sót hàm màu CSS viết hoa hoặc xen kẽ như `RGB()` và `OkLch()`.
 

@@ -34,6 +34,10 @@
    "ids": ["AUD-CI-062", "AUD-HAR-1104"]
   },
   {
+   "reason": "Kiểm CSV, bảng credits và liên kết nằm ngoài quyết định guard và merge. Tái hiện bằng tests.test_check_srm, tests.test_check_credits và tests.test_check_llms_txt.",
+   "ids": ["AUD-CODE-114", "AUD-CODE-115"]
+  },
+  {
    "reason": "Vòng đời pool của web-api-ts nằm ngoài corpus guard và merge, kiểm bằng test/sigterm.test.ts và test/shutdown.test.ts.",
    "ids": ["AUD-CODE-113"]
   },
