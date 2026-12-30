@@ -1,6 +1,6 @@
 """Dữ kiện an toàn trong đặc tả xưởng đầu-cuối không được quay lại dạng sai đã bị review #505 bắt (D-424).
 
-Mỗi ca khoá một 🔴: câu sai có hại khi task cài đúng từng chữ của đặc tả (cùng cách với `tests/test_content_facts.py`).
+Mỗi ca khoá một lỗi có hại khi task cài đúng từng chữ của đặc tả (cùng cách với `tests/test_content_facts.py`).
 Bắt theo ý — câu khẳng định sai không còn, và điều kiện thay thế có mặt — không theo nguyên một câu."""
 
 from __future__ import annotations
@@ -28,6 +28,16 @@ def section(text: str, heading: str) -> str:
 
 
 class SpecFactoryFactsTest(unittest.TestCase):
+    def test_intake_owns_claim_and_total_budget(self) -> None:
+        intake = section(spec("intake"), "### 2.3 ")
+        self.assertNotIn("xếp hàng bằng nhãn", intake)
+        self.assertIn("nhận nguyên tử", intake)
+        self.assertIn("Trần cả ý tưởng", intake)
+        self.assertIn("0209-issue-intake.md", intake)
+        decision = (ROOT / "docs/adr/0209-issue-intake.md").read_text(encoding="utf-8")
+        for rule in ("BEGIN IMMEDIATE", "intake_max_usd_micro", "HARD_GATED_KEYS", "không khởi chạy"):
+            self.assertIn(rule, decision)
+
     def test_tag_alone_is_not_the_release_property(self) -> None:
         """AUD-HAR-386: tag `v*` ai cũng tạo được (guard và ruleset hiện không chặn) — đặc tả không được coi tag là
         "chỉ workflow tạo"; thuộc tính bền là attestation của workflow phát hành, kiểm ở nơi dùng."""

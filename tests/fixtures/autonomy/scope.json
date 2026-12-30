@@ -911,12 +911,13 @@
    ]
   },
   {
-   "reason": "Lời văn của bảy đặc tả xưởng đầu-cuối `docs/specs/SPEC-factory-*.md` (review #505) — đặc tả cho khoá, lệnh và sổ CHƯA có mã, nên không có hành vi của guard, PR, rollup hay CI để bench mô phỏng. Ba 🔴 (AUD-HAR-386, AUD-SEC-638, AUD-HAR-387) khoá bằng tests.test_spec_factory_facts; bốn 🟠 (AUD-SEC-639, AUD-DOC-289, AUD-HAR-389, AUD-HAR-390) là lời văn đã sửa, kiểm bằng scenario của đặc tả khi task tương ứng có mã.",
+   "reason": "Lời văn của bảy đặc tả xưởng đầu-cuối `docs/specs/SPEC-factory-*.md` (review #505) — đặc tả cho khoá, lệnh và sổ CHƯA có mã, nên không có hành vi của guard, PR, rollup hay CI để bench mô phỏng. Ba 🔴 (AUD-HAR-386, AUD-SEC-638, AUD-HAR-387) khoá bằng tests.test_spec_factory_facts; HAR-392 được kiểm bằng tests.test_spec_factory_facts và research/evidence/intake-claim.py. Bốn 🟠 (AUD-SEC-639, AUD-DOC-289, AUD-HAR-389, AUD-HAR-390) là lời văn đã sửa, kiểm bằng scenario của đặc tả khi task tương ứng có mã.",
    "ids": [
     "AUD-HAR-386",
     "AUD-HAR-387",
     "AUD-HAR-389",
     "AUD-HAR-390",
+    "AUD-HAR-392",
     "AUD-SEC-638",
     "AUD-SEC-639",
     "AUD-DOC-289"
