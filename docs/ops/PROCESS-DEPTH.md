@@ -244,6 +244,7 @@ Ngày 27/12/2026 bổ sung các bảng tra ở [workflows](../../framework/workf
 | framework/templates/VULN-SLA.md | G0–G8 | 0 | 0 | a683096011db3975 | ? | nguồn | e04d446e9fa1 | - | - |
 | framework/templates/git-hooks/README.md | G0–G8 | 0 | 0 | a683096011db3975 | ? | nguồn | e04d446e9fa1 | - | - |
 | framework/templates/harness/README.md | G0–G8 | 0 | 0 | a683096011db3975 | ? | nguồn | e04d446e9fa1 | - | - |
+| framework/templates/harness/tool-equivalents.md | G0–G8 | 0 | 0 | a683096011db3975 | ? | nguồn | e04d446e9fa1 | - | - |
 | framework/templates/packs/README.md | G0–G8 | 0 | 0 | a683096011db3975 | ? | nguồn | e04d446e9fa1 | - | - |
 | framework/templates/packs/site-cms-ts/README.md | G0–G8 | 0 | 0 | a683096011db3975 | ? | nguồn | e04d446e9fa1 | - | - |
 | framework/templates/packs/web-api-ts/README.md | G0–G8 | 0 | 0 | a683096011db3975 | ? | nguồn | e04d446e9fa1 | - | - |

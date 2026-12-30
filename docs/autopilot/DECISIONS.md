@@ -2353,3 +2353,17 @@
 - Chọn: Dùng chung dữ kiện phân loại check hữu hiệu, chỉ chờ lỗi hoặc huỷ đúng lượt nháp
 - Lý do (tiêu chí chất lượng cuối): Hai ca tái hiện lệch app và huỷ toàn bộ. Giữ nguyên verdict cổng và chốt người khi thiếu check thật.
 - Đường lùi: Hoàn nguyên lát T-5959
+
+### D-1026 · 2026-12-29T17:31:34+00:00 · Bao phủ công cụ Claude Code cho mọi harness, kể cả Write?
+
+- Phương án: (1) Đối chiếu theo thao tác, ưu tiên tool gốc, chỉ dùng tương đương được cấp quyền, kiểm matcher và payload · (2) Gắn bí danh Write vào mọi host
+- Chọn: Đối chiếu theo thao tác, ưu tiên tool gốc, chỉ dùng tương đương được cấp quyền, kiểm matcher và payload
+- Lý do (tiêu chí chất lượng cuối): Hook không tạo tool của nhà cung cấp. Bảy cấu hình có giao thức khác nhau. Giữ guard và nêu rõ phần phụ thuộc môi trường.
+- Đường lùi: Hoàn nguyên riêng PR adapter và bảng tra
+
+### D-1027 · 2026-12-29T17:41:18+00:00 · Kiểm thao tác xoá trong công cụ thay thế Write và Edit thế nào (AUD-SEC-1058)?
+
+- Phương án: (1) Giữ kiểm sửa, thêm xét xoá nguồn bằng cùng luật guard với MCP, không thực thi lệnh · (2) Chỉ kiểm từng đường như sửa tệp
+- Chọn: Giữ kiểm sửa, thêm xét xoá nguồn bằng cùng luật guard với MCP, không thực thi lệnh
+- Lý do (tiêu chí chất lượng cuối): Bản vá xoá hay dời tệp nguồn và Delete có thể gỡ chính hàng rào. Dùng lại quyết định hiện có và kiểm các đích trong cùng bản vá.
+- Đường lùi: Hoàn nguyên riêng thay đổi adapter và mở lại AUD-SEC-1058
