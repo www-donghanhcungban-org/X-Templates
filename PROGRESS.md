@@ -4,6 +4,8 @@
 
 ## Đang làm
 
+- [Rà lại cả 19 mục đỏ và cam](docs/ops/AUDIT-REPORT-2026-12-30-recheck.md) sau #1571 (`3282dd6c`). HAR-392 đã chốt thiết kế ở [ADR-0209](docs/adr/0209-issue-intake.md), chưa bật F-113. Còn 1 đỏ, 17 cam và 294 xanh mở. HAR-622 qua 9 ca Git Bash thật, thiếu tên ngắn 8.3 ở kho tạm.
+
 - Trả nợ sau #1568 (`6c5282d1`). Đối chiếu 11 mục tài liệu với lệnh, kiểm thử và lịch sử sửa. Còn 294 mục xanh mở, 1 đỏ và 18 cam chấp nhận có hạn. HAR-479 đã có bước cảnh báo ở #1569, còn bước đổi mặc định theo D-551. HAR-849 vẫn chờ phép đối chiếu hai phiên bản guard ở T-5932.
 
 - [G7 v3.53.0](docs/ops/GO-NO-GO-2026-12-30-v3.53.0.md) đã ký và phát hành tại `0114cb11` (#1567, D-1033). Đầu kỳ trả nợ có 1 đỏ và 18 cam đã chấp nhận, 306 xanh mở. Sổ PLAN có 22 việc làm và 26 việc hoãn. HAR-1111 (D-1034) đã qua 34 test trong `tests.test_postmerge`. Chưa xác nhận hoàn nguyên x-shop.
