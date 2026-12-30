@@ -2437,3 +2437,10 @@
 - Chọn: Nhận đường tuyệt đối bản địa tại chỗ đọc payload và giữ đường POSIX
 - Lý do (tiêu chí chất lượng cuối): Git Bash thật chạy sai gốc 6/9 ca dù cổng xanh. Sau sửa 9/9 ca chỉ tạo dấu ở đúng checkout. Giữ nguyên cách xét đường tương đối và ranh giới repo.
 - Đường lùi: Hoàn nguyên lát HAR-622, chạy gate thủ công tại worktree trước khi đẩy.
+
+### D-1037 · 2026-12-30T11:33:46+00:00 · Chốt thiết kế nhận nguyên tử và trần chi phí toàn ý tưởng F-113 (HAR-392) trước T-3862?
+
+- Phương án: (1) Hàng đợi bằng nhãn · (2) Điều phối tự host một máy, giao dịch SQLite và giữ ngân sách theo mã thao tác · (3) Cơ sở dữ liệu cụm nhiều máy
+- Chọn: Điều phối tự host một máy, giao dịch SQLite và giữ ngân sách theo mã thao tác
+- Lý do (tiêu chí chất lượng cuối): Hai kết nối tranh lượt chỉ một bên nhận. Hai khoản 60 trên 100 chỉ cấp một, không trừ lại khi phát trùng. ADR-0209. Giữ Draft đến khi T-3862 đủ điều kiện triển khai.
+- Đường lùi: Dừng cấp lượt, giữ sổ và đối soát trước khi nhận thủ công.

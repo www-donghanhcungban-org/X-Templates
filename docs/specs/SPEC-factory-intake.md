@@ -3,8 +3,8 @@
 | Trường | Giá trị |
 |---|---|
 | ID tính năng | F-111 (tạo dự án mới một lệnh), F-112 (skill một bước), F-113 (kênh vào bằng issue), F-114 (báo cáo pilot) — chủ dự án 2026-11-11 "con người chỉ nêu ý tưởng", ADR-0075 §Quyết định 1 |
-| Trạng thái | **F-111, F-112, F-114: Approved for implementation** (phiên chính tự duyệt, ADR-0008 — D-422, D-423). **F-113 (kênh issue): Draft** — còn câu hỏi [chặn] ở §9; T-3862 quyết bằng D-NNN rồi mới chuyển Approved (D-424) |
-| Phiên bản | 2 |
+| Trạng thái | **F-111, F-112, F-114: Approved for implementation** (phiên chính tự duyệt, ADR-0008 — D-422, D-423). **F-113 (kênh issue): Draft** — T-3862 phải đối chiếu lại §9 trước khi duyệt triển khai (D-424) |
+| Phiên bản | 3 |
 | Dữ kiện | [`research/2026-11-11-factory-e2e-facts.md`](../../research/2026-11-11-factory-e2e-facts.md) §2, §3 |
 | Kế hoạch | [`PLAN-factory-e2e.md`](../autopilot/PLAN-factory-e2e.md) T-3845…T-3847, T-3862 |
 
@@ -75,11 +75,11 @@ Luật của skill:
   suy vào lệnh.
 - Giới hạn: một ý tưởng chạy tại một thời điểm mỗi repo, tối đa `intake_per_day` (mặc định 3) — giá trị là hằng trong
   file workflow (sự kiện `issues` luôn chạy file ở nhánh mặc định, và `.github/` là đường dẫn rủi ro nên đổi nó phải qua
-  PR làn chuẩn). Lượt vượt giới hạn hoặc đến khi đang bận được **xếp hàng bằng nhãn** `xt-idea-queued`, không dựa nhóm
-  `concurrency` của Actions (có thể huỷ lượt đang chờ).
-- Workflow khởi động một **phiên điều phối headless** (SPEC-factory-parallel §2.3 — không phải worker lát: phiên này lập
+  PR làn chuẩn). Bộ điều phối nhận việc từ hàng bền theo [ADR-0209](../adr/0209-issue-intake.md).
+  Nhãn `xt-idea-queued` chỉ hiển thị việc chờ. Workflow báo có việc, bộ điều phối kiểm lại quyền và nhận nguyên tử.
+- Bên giữ lượt khởi động một **phiên điều phối headless** (SPEC-factory-parallel §2.3 — không phải worker lát: phiên này lập
   PLAN, ghi D-NNN, chạy skill một bước) với lời nhắc cố định "chạy skill một bước cho issue số N"; skill đọc issue bằng
-  API. Trần chi phí và số lượt lấy từ khoá worker ở nhánh chính. Xong: bình luận vào issue đường dẫn báo cáo và PR;
+  API. Trần cả ý tưởng theo ADR-0209 bao gồm phiên này và mọi lát. Từng worker vẫn chịu trần riêng ở nhánh chính. Xong: bình luận vào issue đường dẫn báo cáo và PR;
   hỏng: bình luận lý do.
 - Tác giả không có quyền ghi → workflow kết thúc xanh, không làm gì, không bình luận.
 
@@ -155,6 +155,8 @@ Lượt có cổng đỏ hoặc bị bỏ qua chỉ có chẩn đoán khi job c�
 
 ### S-212 Hai ý tưởng cùng lúc
 - Given ba issue hợp lệ mở cách nhau 1 giây · Then chạy lần lượt, không song song, **không issue nào bị bỏ** (hai issue sau mang nhãn `xt-idea-queued` tới lượt); quá `intake_per_day` → bình luận "hết lượt hôm nay", giữ nhãn chờ
+- Gửi trùng sự kiện, mất phản hồi sau khi nhận rồi khởi động lại. Chỉ một mã nhận tồn tại. Khi chưa đối soát được, không chạy thêm phiên hay giải phóng khoản giữ.
+- Dùng trần giả lập 100, hai yêu cầu đồng thời giữ 60 mỗi yêu cầu. Chỉ một bên thành công. Khi thiếu trần, không có quyền hoặc không xác định được chi phí tối đa, không gọi bộ chạy có phí.
 
 ### S-213 Commit đầu không cần cổng của gói
 - Given máy không mạng, chưa cài phụ thuộc của gói, chưa có `user.email` · When S-201
@@ -194,10 +196,9 @@ Báo cáo §2.4 là nguồn của chỉ số chính của ADR-0075 (thời gian 
   cho người dùng. Không nhét sản phẩm vào repo khung.
 - [x] Skill mới hay mở rộng `/autopilot`? — D-422: skill mới gọi `/autopilot` (giữ trần kích thước và nghĩa của `/autopilot`).
 - [ ] Dạng thân issue do form sinh ra — [không chặn F-111/F-112] — chưa xác minh từ tài liệu; T-3862 đọc issue thật rồi mới viết bộ đọc.
-- [ ] **[chặn T-3862 — quyết bằng D-NNN ở đầu task]:** (1) xếp hàng bằng nhãn chưa có bước nhận nguyên tử (hai lượt cùng
-  thấy "đang rảnh") và chưa nói ai lấy issue khỏi hàng; (2) trần chi phí cho **cả một ý tưởng**: khoá worker là trần mỗi
-  lát — cần một khoá trần riêng cho phiên điều phối headless, đọc ở nhánh chính và thuộc `HARD_GATED_KEYS`; chưa có khoá
-  đó thì kênh issue không được bật.
+- [ ] **[chặn bật kênh]** T-3862 phải kiểm lại điều kiện triển khai ADR-0209 trên máy đích và ghi
+  quyết định trước khi chuyển F-113 sang Approved. Khi chưa có khóa trần bảo vệ ở nhánh chính,
+  bộ điều phối duy nhất và kiểm thử S-209…212 đạt thì giữ kênh tắt.
 
 ## 10. DoR / DoD
 - DoR: F-101, F-102, F-121 ở `main` trước F-112; F-133 và thiết lập một lần trước F-113.
@@ -209,3 +210,4 @@ Báo cáo §2.4 là nguồn của chỉ số chính của ADR-0075 (thời gian 
 |---|---|---|---|
 | 1 | 2026-11-11 | tạo; sửa trước khi công bố theo review độc lập: commit đầu trước khi cài git hook, kiểm quyền ghi bằng API quyền, kênh issue khởi động phiên điều phối (không phải worker lát), xếp hàng bằng nhãn, điều chưa xác minh về xem cổng | D-422, D-423 |
 | 2 | 2026-11-19 | Thử luồng nghiệp vụ trên bản dev trước khi trình, tách checklist pilot khỏi T-3859 và quy định bằng chứng pilot 1. | Chờ rà soát thay đổi |
+| 3 | 2026-12-30 | Xác định bên cấp lượt, chống nhận trùng và giữ ngân sách toàn ý tưởng. F-113 vẫn Draft. | ADR-0209 |
