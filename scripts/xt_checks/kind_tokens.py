@@ -21,7 +21,7 @@ DEFINED = re.compile(r"(?<![\w-])(--[\w-]++)\s*:")  # neo + chiếm hữu: chỉ
 USED = re.compile(r"var\(\s*(--[\w-]+)\s*(,?)")
 COLOR = re.compile(
     r"(?<![\w&])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])"
-    r"|\b(?:rgba?|hsla?|hwb|(?:ok)?(?:lab|lch)|color)\("
+    r"|\b(?ai:rgba?|hsla?|hwb|(?:ok)?(?:lab|lch)|color)\("
 )
 OPTS = ("tokens", "allow")
 COMMENT_STARTS = ("//", "/*", "*")
