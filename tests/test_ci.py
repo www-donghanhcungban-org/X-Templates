@@ -945,6 +945,15 @@ class ConcurrencyGroupTest(unittest.TestCase):
             found.append((rel, m.group(1)))
         return found
 
+    def test_no_workflow_groups_runs_by_head_ref(self):
+        for directory in (ROOT / ".github/workflows", ROOT / "framework/templates"):
+            for path in directory.rglob("*"):
+                if path.suffix not in {".yaml", ".yml"} or not path.is_file():
+                    continue
+                source = path.read_text(encoding="utf-8")
+                for group in re.finditer(r"(?m)^( *)(?:group|concurrency):([^\n]*(?:\n\1 +[^\n]*)*)", source):
+                    self.assertNotRegex(group[2], r"(?i)\bhead_ref\b", str(path))
+
     def test_all_files_use_pr_number_not_head_ref(self):
         expr = (
             "${{ github.workflow }}-${{ github.event_name == 'pull_request' && "

@@ -283,6 +283,32 @@ class PackUiTest(unittest.TestCase):
         self.assertIn("path: ${{ runner.temp }}/prototype-evidence/", workflow)
         self.assertIn('python tests_e2e/pack_preview.py --output "$RUNNER_TEMP/preview-browser.json"', workflow)
 
+    def test_matrix_requires_valid_report_unique_rows_axe_and_png(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)
+            rows = []
+            for width in (1280, 390, 320):
+                for state in ("login", "loading", "empty", "error", "success", "expired", "restored"):
+                    image = f"{width}-{state}.png"
+                    (output / image).write_bytes(b"\x89PNG\r\n\x1a\n")
+                    rows.append(dict(width=width, state=state, image=image, axe_passes=1))
+
+            def check(**changes):
+                report = {"schema": 1, "result": "passed", "states": rows, **changes}
+                (output / "matrix.json").write_text(json.dumps(report), encoding="utf-8")
+                pack_ui.require_matrix(output)
+
+            check()
+            for change in ({"schema": 2}, {"result": "failed"}):
+                with self.subTest(change=change), self.assertRaisesRegex(pack_ui.PackUiFailure, "kết quả"):
+                    check(**change)
+            for row in (rows[0], dict(rows[-1], image="wrong.png"), dict(rows[-1], axe_passes=0)):
+                with self.subTest(row=row), self.assertRaisesRegex(pack_ui.PackUiFailure, "hàng sai"):
+                    check(states=[*rows[:-1], row])
+            (output / rows[-1]["image"]).write_bytes(b"not a PNG")
+            with self.assertRaisesRegex(pack_ui.PackUiFailure, "định dạng PNG"):
+                check()
+
     def test_missing_browser_report_cannot_pass(self):
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp)
