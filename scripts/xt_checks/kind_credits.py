@@ -84,9 +84,8 @@ def _key(cells: list[str]) -> str:
     return _at(cells, 0).removeprefix("./")
 
 
-def _hits(path: Path, key: str) -> bool:
-    posix = path.as_posix()
-    return posix == key or posix.endswith("/" + key)
+def _hits(path: str, key: str) -> bool:
+    return path == key or path.endswith("/" + key)
 
 
 def _common_root(files: list[Path]) -> Path:
@@ -104,16 +103,19 @@ def _is_missing(key: str, credits: Path, root: Path) -> bool:
     return not present and any(s.is_relative_to(root) for s in spots)
 
 
-def _unique_media(files: list[Path]) -> dict[Path, list[Path]]:
-    unique: dict[Path, list[Path]] = {}
+def _unique_media(files: list[Path]) -> dict[str, list[Path]]:
+    unique: dict[str, list[Path]] = {}
     for path in files:
         if path.suffix.lower() in SUFFIXES:
-            unique.setdefault(path.parent.resolve() / path.name, []).append(path)
+            # WindowsPath so tên theo chữ thường ngay cả trên hệ tệp phân biệt hoa thường.
+            # Lấy tên thật của tệp thường, giữ tên riêng của symlink ở thành phần cuối.
+            resolved = path.parent.resolve() / path.name if path.is_symlink() else path.resolve()
+            unique.setdefault(resolved.as_posix(), []).append(path)
     return unique
 
 
-def _matches(media: dict[Path, list[Path]], key: str) -> list[Path]:
-    return [p for p, names in media.items() if _hits(p, key) or any(_hits(name, key) for name in names)]
+def _matches(media: dict[str, list[Path]], key: str) -> list[str]:
+    return [p for p, names in media.items() if _hits(p, key) or any(_hits(name.as_posix(), key) for name in names)]
 
 
 def check(files: list[Path], opts: dict[str, str]) -> list[Finding]:
@@ -140,7 +142,7 @@ def check(files: list[Path], opts: dict[str, str]) -> list[Finding]:
         if _at(cells, lic).lower() not in allow:
             found.append(Finding(name, number, "CRD003", f"{_key(cells)}: license không thuộc danh sách cho phép"))
         if not matches[_key(cells)]:
-            root = root or _common_root(list(media))
+            root = root or _common_root([Path(path) for path in media])
             if _is_missing(_key(cells), credits, root):
                 found.append(Finding(name, number, "CRD004", f"{_key(cells)}: tệp không còn tồn tại"))
     return found

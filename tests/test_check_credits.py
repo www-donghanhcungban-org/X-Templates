@@ -66,8 +66,25 @@ class CreditsTest(unittest.TestCase):
         nested.mkdir()
         alias = first.parent / "alias"
         alias.symlink_to(nested, target_is_directory=True)
-        paths = [first, alias / ".." / "logo.png"]
-        self.assertEqual(self.codes(self.run_check(HEAD + "| logo.png | An | MIT |\n", paths)), [("CRD001", 0)] * 2)
+        through_alias = alias / ".." / "logo.png"
+        # Windows có thể rút gọn `..` trước khi mở liên kết thư mục.
+        expected = [] if through_alias.samefile(first) else [("CRD001", 0)] * 2
+        found = self.run_check(HEAD + "| logo.png | An | MIT |\n", [first, through_alias])
+        self.assertEqual(self.codes(found), expected)
+
+    def test_filename_case_follows_the_filesystem(self) -> None:
+        upper, lower = self.media("Logo.png", "logo.png")
+        expected = [] if upper.samefile(lower) else [str(lower)]
+        for paths in ([upper, lower], [lower, upper]):
+            found = self.run_check(HEAD + "| Logo.png | An | MIT |\n", paths)
+            self.assertEqual([(f.code, f.path) for f in found], [("CRD001", path) for path in expected])
+
+    def test_file_symlink_keeps_its_own_credit(self) -> None:
+        (logo,) = self.media("logo.png")
+        alias = logo.with_name("alias.png")
+        alias.symlink_to(logo)
+        found = self.run_check(HEAD + "| logo.png | An | MIT |\n", [alias, logo])
+        self.assertEqual([(f.code, f.path) for f in found], [("CRD001", str(alias))])
 
     def test_credits_use_the_supplied_directory_name(self) -> None:
         (logo,) = self.media("real/logo.png")

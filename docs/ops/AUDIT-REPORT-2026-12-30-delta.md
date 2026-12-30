@@ -34,8 +34,8 @@ Trên mốc main, `loop verify --all` trả 0 cho một Gate và 69 lệnh bluep
 
 T-5966 là số mới của phần chưa gộp ở 7ecaa44e sau khi #1561 dùng T-5964.
 Giữ phép kiểm hậu tố của #1562, nhóm theo thư mục cha đã giải liên kết và tên tệp.
-So khớp cả các tên đầu vào. Khi `..` đứng sau liên kết thư mục, hai tệp khác
-nhau vẫn được đếm riêng.
+So khớp cả các tên đầu vào. Khi `..` đứng sau liên kết thư mục, Linux có
+thể mở hai tệp khác nhau trong khi Windows mở cùng một tệp.
 
 Trên Windows, hai ca RootTest `test_existing_and_missing` và
 `test_web_links_and_existing_directories` báo LLM008 ở e26818f6.
@@ -51,3 +51,22 @@ quyền đọc có thể báo LLM008 dù người dùng đọc được metadata
 Kiểm chung bốn bộ llms-txt, i18n, srm và credits qua 206 ca trên Linux.
 Giữ mở việc xác minh bảy host và trường hợp dòng ngữ cảnh bản vá có chữ
 `*** Delete File:` vì quy tắc cắt khoảng trắng của các host có thể khác nhau.
+
+## Kiểm lại #1561–1563
+
+Rà độc lập `aa62ad3f..bfb00a47` trên 18 tệp. Năm bộ kiểm qua 226 ca
+trên Linux. Trên Windows, 11 ca RootTest qua nhưng kiểm ghi công chỉ
+qua 23/24 ca. T-5968 theo D-1032 xử lý hai phát hiện.
+
+- AUD-CODE-117. Trong thư mục WSL phân biệt hoa thường, WindowsPath coi
+  hai tên Logo.png và logo.png là bằng nhau dù samefile trả False.
+- AUD-CODE-118. Test cố định kết quả theo Linux dù samefile trả True
+  trên Windows khi đi qua liên kết rồi quay lên thư mục cha.
+
+Sau sửa ở `dcf21715`, cả 26 ca ghi công qua trên Linux và Windows.
+Kiểm lại bằng Python Windows trên thư mục WSL cho đúng một CRD001
+ở logo.png khi bảng chỉ ghi Logo.png. Rà lại ARCH, XFEAT và DOC
+không thấy thay đổi giao diện dòng lệnh, phụ thuộc hay quy tắc guard.
+
+Hai giới hạn của bộ test Windows có từ trước vẫn còn. Ca i18n gọi
+`os.mkfifo` và phép đo walker cũ không quan sát được thao tác native.
