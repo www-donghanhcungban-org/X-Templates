@@ -2402,3 +2402,10 @@
 - Chọn: Mở từng thành phần bằng CreateFile, giữ handle và từ chối reparse point
 - Lý do (tiêu chí chất lượng cuối): Hai test Windows đỏ. Giữ handle không chia sẻ quyền ghi hay xoá trong lúc kiểm giúp tránh đổi thư mục giữa các bước. Giữ nguyên dir_fd trên POSIX.
 - Đường lùi: Hoàn nguyên nhánh Windows và giữ lỗi LLM008 ở trạng thái mở
+
+### D-1032 · 2026-12-30T06:10:15+00:00 · Phân biệt ảnh trên thư mục Windows hỗ trợ tên khác hoa thường thế nào?
+
+- Phương án: (1) Dùng tên thực giữ nguyên hoa thường và kiểm alias theo hệ tệp · (2) Dựa vào phép so sánh của WindowsPath
+- Chọn: Dùng tên thực giữ nguyên hoa thường và kiểm alias theo hệ tệp
+- Lý do (tiêu chí chất lượng cuối): Hai tệp Logo.png và logo.png trên WSL có samefile trả False nhưng WindowsPath so bằng nhau. Đường qua liên kết rồi .. lại có thể cùng tệp trên Windows.
+- Đường lùi: Hoàn nguyên riêng thay đổi nhận diện tên nếu hợp đồng đường dẫn thay đổi.

@@ -6,6 +6,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- T-5968 phân biệt hai ảnh khác hoa thường trong thư mục Windows hỗ trợ tên phân biệt hoa thường. Kiểm đường dẫn qua liên kết theo tệp mà hệ điều hành mở.
+
 - T-5967 sửa LLM008 báo sai tệp và thư mục trên Windows. LOC005 phân biệt chữ `&lt;script&gt;` với thẻ thật.
 
 - T-5966 loại đường dẫn media lặp khi kiểm credits và phân biệt thuộc tính srcdoc với chữ trong tiêu đề iframe.
