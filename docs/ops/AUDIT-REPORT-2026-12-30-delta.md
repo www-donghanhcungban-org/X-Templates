@@ -52,7 +52,12 @@ Kiểm chung bốn bộ llms-txt, i18n, srm và credits qua 206 ca trên Linux.
 Giữ mở việc xác minh bảy host và trường hợp dòng ngữ cảnh bản vá có chữ
 `*** Delete File:` vì quy tắc cắt khoảng trắng của các host có thể khác nhau.
 
-## Kiểm lại #1561–1563
+## Kiểm lại #1561–1564
+
+Sau khi gộp #1564, `git diff --exit-code 39f5603c 1a688782` trả 0.
+Đối chiếu thêm hai mã trong fixture phạm vi với nhóm CRD001 có sẵn.
+`audit plan` tại `1a688782` liệt kê ARCH, SEC, CODE, TEST, DOC và XFEAT.
+Giữ mức rút gọn cho sáu nhóm đó. Bảy nhóm khác không có thay đổi cần rà.
 
 Rà độc lập `aa62ad3f..bfb00a47` trên 18 tệp. Năm bộ kiểm qua 226 ca
 trên Linux. Trên Windows, 11 ca RootTest qua nhưng kiểm ghi công chỉ
