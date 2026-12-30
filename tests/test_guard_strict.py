@@ -7,6 +7,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import ntpath
 import os
 import subprocess
 import sys
@@ -39,6 +40,14 @@ def decide(cmd: str) -> dict:
         mock.patch.object(guard, "_current_branch", return_value="feat"),
     ):
         return guard.apply_policy(guard.bash_decision(cmd, str(ROOT)))
+
+
+class NativeCheckoutTest(unittest.TestCase):
+    def test_core_commit_resolves_windows_worktree(self):
+        payload = {"tool": "bash", "command": "git commit -m fixture", "project_dir": "C:/main", "cwd": "D:/other"}
+        with mock.patch.object(guard.os, "path", ntpath):
+            result = guard._core_decision(payload)
+        self.assertEqual(result.get("commit_dir"), "D:/other")
 
 
 class LinkedTargetTest(unittest.TestCase):

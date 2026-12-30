@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import concurrent.futures
 import json
+import ntpath
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/hooks_support.py
@@ -21,6 +23,15 @@ from hooks_support import HOOKS, ROOT, context, decision, run_hook
 @unittest.skipIf(shutil.which("bash") is None or shutil.which("git") is None, "cần bash + git")
 class CommitGateRepoTest(unittest.TestCase):
     """Cổng commit chạy ở repo NHẬN commit: từng chạy cổng của dự án phiên cho `cd ../repo-khac && git commit`."""
+
+    def test_windows_payload_preserves_absolute_checkout_only(self):
+        guard = hooks_support._guard()
+        command = "git commit -m fixture"
+        with patch.object(guard.os, "path", ntpath), patch.object(guard, "bash_decision", return_value={}) as decide:
+            for cwd in (r"C:\project\wt", "D:/project/wt", "/c/project/wt", "C:relative", "relative"):
+                payload = {"tool_input": {"command": command}, "cwd": cwd}
+                guard._rule_decision("bash", payload, "C:/project")
+                decide.assert_called_with(command, "C:/project", None if cwd.endswith("relative") else cwd)
 
     def repo(self, path: Path, test_cmd: str | None) -> Path:
         path.mkdir(parents=True)

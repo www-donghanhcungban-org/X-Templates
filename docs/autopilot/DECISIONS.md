@@ -2430,3 +2430,10 @@
 - Chọn: Dùng chung bộ lọc với deploy, giữ hợp đồng dev trong bản cảnh báo
 - Lý do (tiêu chí chất lượng cuối): 32 kiểm thử qua. Không lộ giá trị và tránh lệch bộ lọc. D-551 yêu cầu cảnh báo trước khi đổi mặc định.
 - Đường lùi: Hoàn nguyên phần cảnh báo doctor.
+
+### D-1036 · 2026-12-30T10:54:15+00:00 · HAR-622 nhận cwd có ổ đĩa từ Git Bash thế nào?
+
+- Phương án: (1) Chỉ cảnh báo khi nghi ngờ · (2) Nhận đường tuyệt đối bản địa tại chỗ đọc payload và giữ đường POSIX
+- Chọn: Nhận đường tuyệt đối bản địa tại chỗ đọc payload và giữ đường POSIX
+- Lý do (tiêu chí chất lượng cuối): Git Bash thật chạy sai gốc 6/9 ca dù cổng xanh. Sau sửa 9/9 ca chỉ tạo dấu ở đúng checkout. Giữ nguyên cách xét đường tương đối và ranh giới repo.
+- Đường lùi: Hoàn nguyên lát HAR-622, chạy gate thủ công tại worktree trước khi đẩy.
