@@ -2374,3 +2374,10 @@
 - Chọn: Giữ kiểm sửa, thêm xét xoá nguồn bằng cùng luật guard với MCP, không thực thi lệnh
 - Lý do (tiêu chí chất lượng cuối): Bản vá xoá hay dời tệp nguồn và Delete có thể gỡ chính hàng rào. Dùng lại quyết định hiện có và kiểm các đích trong cùng bản vá.
 - Đường lùi: Hoàn nguyên riêng thay đổi adapter và mở lại AUD-SEC-1058
+
+### D-1028 · 2026-12-29T17:56:59+00:00 · Rà nguồn hỗ trợ ở #1554 theo cách nào?
+
+- Phương án: (1) Đổi ví dụ cũ sang hợp đồng API v1, kiểm từng nhánh, giữ ngày cũ ở nguồn chưa đọc lại · (2) Chỉ đổi ngày rà ở đầu tài liệu
+- Chọn: Đổi ví dụ cũ sang hợp đồng API v1, kiểm từng nhánh, giữ ngày cũ ở nguồn chưa đọc lại
+- Lý do (tiêu chí chất lượng cuối): Hai phiên bản API có cấu trúc khác nhau. Cần phân biệt hết hỗ trợ chuẩn, bảo trì mở rộng và trạng thái chưa biết.
+- Đường lùi: Hoàn nguyên riêng tài liệu của T-5962
