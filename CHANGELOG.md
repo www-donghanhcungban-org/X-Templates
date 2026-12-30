@@ -6,6 +6,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Sửa tham chiếu của `LOOP-CI-020` và giải thích cách tính lượt trong `LOOP-STOP-022`. Bổ sung `max_rethink`, cách đọc kết quả ghép lại blueprint, tùy chọn đo hiệu năng và hành động của steward.
+
 - Sửa AUD-HAR-1111. Khi một worktree mất thư mục, `cleanup-merged` vẫn có thể dọn nhánh độc lập đã gộp nếu xác minh và khóa được HEAD của worktree đó.
 
 ## [3.53.0] - 2026-12-30
