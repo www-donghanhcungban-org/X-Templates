@@ -4463,19 +4463,28 @@ def _doctor_deploy_env(base: Path) -> List[Finding]:
     """Báo lỗi tên biến và nhắc khai allowlist cho adapter đã bật."""
     try:
         keys = _xt_keys(base)
-        enabled = bool(_deploy_env_names(base))
+        envs = _deploy_env_names(base)
     except (OSError, ValueError):
         return []
     err = deploy_env_pass_error(keys)
     if err:
         return [Finding("xt-yaml", "error", err)]
-    if enabled and DEPLOY_ENV_PASS_KEY not in keys:
+    if envs and DEPLOY_ENV_PASS_KEY not in keys:
+        preview = ""
+        if "dev" in envs:
+            _sibling_imports()
+            import xt_deploy
+
+            _, shown = xt_deploy.inheritance_filter(sys.modules[__name__], os.environ)
+            preview = ". Hãy khai danh sách cho dev trước khi chuyển sang chế độ bắt buộc"
+            if shown:
+                preview += f". Biến bị lọc ở dev trong phiên này: {', '.join(shown)}"
         return [
             Finding(
                 "xt-yaml",
                 "warn",
                 f"deploy_envs đã bật nhưng chưa khai {DEPLOY_ENV_PASS_KEY} — dev thừa kế biến thông thường của phiên;"
-                " các môi trường khác cần khai danh sách, để rỗng nếu chỉ dùng biến hệ thống",
+                f" các môi trường khác cần khai danh sách, để rỗng nếu chỉ dùng biến hệ thống{preview}",
             )
         ]
     return []
