@@ -8,6 +8,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 - AUD-HAR-479. Khi bật triển khai `dev` mà chưa khai `deploy_env_pass`, `doctor` báo trước tên biến bị lọc trong phiên hiện tại. Khai danh sách trước khi chuyển sang chế độ bắt buộc. Chính sách truyền biến hiện tại vẫn giữ nguyên.
 
+- AUD-HAR-622. Trên Windows, hook nhận đường dẫn tuyệt đối có ổ đĩa trong `cwd` để chạy cổng tại worktree nhận commit. Trước đây cổng có thể báo đạt ở kho chính dù commit thuộc worktree khác.
+
 - Sửa AUD-HAR-1111. Khi một worktree mất thư mục, `cleanup-merged` vẫn có thể dọn nhánh độc lập đã gộp nếu xác minh và khóa được HEAD của worktree đó.
 
 ## [3.53.0] - 2026-12-30

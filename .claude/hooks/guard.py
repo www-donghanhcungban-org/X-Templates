@@ -26229,7 +26229,7 @@ def _rule_decision(mode: str, payload: Any, root: str) -> Dict[str, object]:
     if mode == "bash":
         cmd = tool_input.get("command")
         cwd = payload.get("cwd")
-        cwd = cwd if isinstance(cwd, str) and posixpath.isabs(cwd) else None
+        cwd = cwd if isinstance(cwd, str) and (posixpath.isabs(cwd) or os.path.isabs(cwd)) else None
         if not (isinstance(cmd, str) and cmd):
             return {"decision": ""}
         powershell = str(payload.get("tool_name")).lower() == "powershell"
