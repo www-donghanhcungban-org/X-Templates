@@ -282,6 +282,33 @@ class PostMergeTest(unittest.TestCase):
         with unittest.mock.patch.object(subprocess, "run", check):
             self.assertEqual(len(pm.sweep_branches(self.repo, True).done), 1)
 
+    def test_missing_worktree_preserves_branch_and_checks_admin_state(self) -> None:
+        tree = self.tree("feat/missing")
+        admin = Path(self.git(tree, "rev-parse", "--absolute-git-dir"))
+        self.feature("feat/done")
+        shutil.rmtree(tree)
+        with unittest.mock.patch.object(pm, "_git", return_value=(1, "")):
+            self.assertIsNone(pm._missing_admin(self.repo, tree))
+        self.assertIsNone(pm._missing_admin(self.repo, self.tmp / "unknown"))
+        with unittest.mock.patch.object(pm, "_missing_admin", return_value=None):
+            rows = pm._worktree_rows(self.repo)
+            assert rows
+            tip = self.git(self.repo, "rev-parse", "feat/done")
+            result = pm._delete_transaction(self.repo, "refs/heads/feat/done", tip, rows)
+            self.assertIn("thư mục quản trị", result)
+        duplicate = admin.parent / "duplicate"
+        duplicate.mkdir()
+        shutil.copyfile(admin / "gitdir", duplicate / "gitdir")
+        self.assertIsNone(pm._missing_admin(self.repo, tree))
+        shutil.rmtree(duplicate)
+        for marker in ("rebase-apply", "rebase-merge", "BISECT_START"):
+            (admin / marker).touch()
+            self.assertIsNone(pm._worktrees(self.repo))
+            (admin / marker).unlink()
+        pm.sweep_branches(self.repo, False)
+        self.assertIn("feat/missing", self.branches())
+        self.assertNotIn("feat/done", self.branches())
+
     def test_worktrees(self) -> None:
         for name in ("feat/clean", "feat/dirty", "feat/secret", "feat/locked"):
             self.feature(name)

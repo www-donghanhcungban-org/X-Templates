@@ -2416,3 +2416,10 @@
 - Chọn: 3.53.0
 - Lý do (tiêu chí chất lượng cuối): Có bổ sung hỗ trợ công cụ và hành vi kiểm mới bên cạnh sửa lỗi. G7 tại 348885c1 trả GO. Chủ repo yêu cầu phát hành.
 - Đường lùi: Dừng ứng viên trước ký hoặc phát hành bản sửa kế tiếp, giữ nguyên tag đã công bố.
+
+### D-1034 · 2026-12-30T09:22:28+00:00 · HAR-1111 xử lý worktree đã mất thư mục thế nào?
+
+- Phương án: (1) Giữ toàn bộ nhánh đến khi prune · (2) Giữ nhánh liên quan và kiểm tra, khóa HEAD từ bản ghi quản trị duy nhất
+- Chọn: Giữ nhánh liên quan và kiểm tra, khóa HEAD từ bản ghi quản trị duy nhất
+- Lý do (tiêu chí chất lượng cuối): Ca kho tạm tái hiện nhánh độc lập bị giữ. 34 test qua, vẫn dừng khi rebase, bisect hoặc bản ghi không rõ.
+- Đường lùi: Hoàn nguyên bản sửa HAR-1111 để giữ mọi nhánh khi thiếu worktree.
