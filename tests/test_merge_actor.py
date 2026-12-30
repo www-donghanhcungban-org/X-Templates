@@ -379,7 +379,7 @@ class MergeActorTest(unittest.TestCase):
         self.assertEqual(template.get(ma.KEY), "steward")
 
 
-LAX = "merge_actor: session\nmerge_hard_exceptions: auto\nmerge_autonomy: L3\n"
+LAX = "merge_actor: session\nmerge_hard_exceptions: auto\nmerge_autonomy: L3\nmerge_code_checks: quality\n"
 TIGHT = "merge_actor: human\nmerge_hard_exceptions: human\nmerge_autonomy: L1\n"
 STALE_PR = {
     "number": 7,

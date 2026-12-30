@@ -28,7 +28,7 @@ class MergeContextTest(TmpRepoCase):
         self.basis = self.commit_files(
             {
                 ".gitignore": ".autopilot/\n",
-                "xt.yaml": "merge_autonomy: L3\nmerge_review: optional\nmerge_actor: session\n",
+                "xt.yaml": "merge_autonomy: L3\nmerge_review: optional\nmerge_actor: session\nmerge_code_checks: test\n",
             },
             1700000000,
         )
@@ -100,7 +100,7 @@ class MergeContextTest(TmpRepoCase):
         for actor, watch_rc, action in [("steward", 3, "wait"), ("human", 1, "defer-human")]:
             with self.subTest(actor=actor), mock.patch.object(self.gh, "pull", return_value=open_pr):
                 (self.repo / "xt.yaml").write_text(
-                    f"merge_autonomy: L3\nmerge_review: optional\nmerge_actor: {actor}\n"
+                    f"merge_autonomy: L3\nmerge_review: optional\nmerge_actor: {actor}\nmerge_code_checks: test\n"
                 )
                 rc, out, err = self.watch("--max-minutes", "0")
                 self.assertEqual(rc, watch_rc, out + err)

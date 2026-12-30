@@ -129,7 +129,8 @@ class MergeCheckReviewStepTest(unittest.TestCase):
         commit_shadowed_policy(self.base, "merge_autonomy: L3\nmerge_review: required\n", local)
         subprocess.run(["git", "-C", str(self.base), "update-ref", "-d", "refs/remotes/origin/main"], check=True)
         rc, decision = self.check_json(std())
-        self.assertEqual((rc, decision["verdict"], decision["autonomy"], decision["eligible"]), (1, "human", 1, False))
+        self.assertEqual((rc, decision["verdict"], decision["autonomy"], decision["eligible"]), (1, "wait", 1, False))
+        self.assertIn("merge_code_checks", " ".join(decision["reasons"]))
         self.assertEqual(decision["delivery_phase"], "harden")
 
     def test_live_review_identity_uses_the_exact_remote_branch(self):

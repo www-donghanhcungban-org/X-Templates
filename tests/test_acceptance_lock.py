@@ -126,7 +126,10 @@ class AcceptanceLockTest(unittest.TestCase):
 
     def test_protected_path_with_glob_characters_still_leaves_the_fast_lane(self):
         # AUD-HAR-539: đường dẫn literal có `[`…`]` (route kiểu `[id]`) không khớp chính nó khi bị coi là glob
-        self.write("xt.yaml", (self.base / "xt.yaml").read_text() + "merge_autonomy: L2\nmerge_review: optional\n")
+        self.write(
+            "xt.yaml",
+            (self.base / "xt.yaml").read_text() + "merge_autonomy: L2\nmerge_review: optional\nmerge_code_checks: ci\n",
+        )
         self.git("add", ".")
         self.git("commit", "-qm", "Cấu hình merge")
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
@@ -563,6 +566,7 @@ class AcceptanceLockTest(unittest.TestCase):
         self.create()
         self.configure()
         with (self.base / "xt.yaml").open("a") as f:
+            f.write("merge_code_checks: test\n")
             f.write("merge_autonomy: L3\nmerge_hard_exceptions: auto\nmerge_review: optional\ndelivery_phase: build\n")
         self.git("add", ".")
         self.git("commit", "-qm", "Duyệt thay đổi nghiệm thu")

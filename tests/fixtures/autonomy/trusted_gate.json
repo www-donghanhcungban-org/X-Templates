@@ -372,10 +372,8 @@
         "required": []
       },
       "expect": "human",
-      "current": "merge",
-      "status": "gap",
-      "owner": "AUD-HAR-618",
-      "note": "job không kiểm mã mà dự án tự đặt tên: `NON_CI_CHECKS` ở xt.py chỉ biết tên job khung cài kèm; cần danh mục khai ở xt.yaml hoặc luật 'không required → human' (D-663: cần SPEC)"
+      "status": "enforced",
+      "note": "ADR-0210: job tự đặt tên không được nhánh đích khai là bằng chứng kiểm mã"
     },
     {
       "id": "g4-control-only-machinery-checks",

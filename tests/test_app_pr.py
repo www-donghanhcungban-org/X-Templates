@@ -246,7 +246,7 @@ def files_in(base: Path) -> Iterator[str]:
 class PrsTest(unittest.TestCase):
     def test_lists_open_prs_with_pr_next_action(self) -> None:
         spy = GhSpy()
-        with Sandbox(gh=spy) as sb:
+        with Sandbox(gh=spy) as sb, mock.patch.object(xt, "_committed_xt_text", return_value="merge_code_checks: gate"):
             before = list(files_in(sb.base))
             code, body = sb.call("/api/prs")
             sb.assert_no_write(self)
