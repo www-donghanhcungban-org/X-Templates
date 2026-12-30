@@ -6,6 +6,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Sửa AUD-HAR-1111. Khi một worktree mất thư mục, `cleanup-merged` vẫn có thể dọn nhánh độc lập đã gộp nếu xác minh và khóa được HEAD của worktree đó.
+
 ## [3.53.0] - 2026-12-30
 
 - T-5968 phân biệt hai ảnh khác hoa thường trong thư mục Windows hỗ trợ tên phân biệt hoa thường. Kiểm đường dẫn qua liên kết theo tệp mà hệ điều hành mở.

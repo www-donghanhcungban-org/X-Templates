@@ -131,6 +131,25 @@ def _worktree_rows(root: Path, git: Optional[GitRunner] = None) -> Optional[list
     return [dict(x.partition(" ")[::2] for x in block.split("\0")) for block in out.rstrip("\0").split("\0\0")]
 
 
+def _missing_admin(root: Path, path: Path) -> Optional[Path]:
+    """Chỉ tin một bản ghi quản trị duy nhất trỏ đúng worktree đã mất."""
+    rc, common = _git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    if rc or not common:
+        return None
+    try:
+        (admin,) = (
+            entry
+            for entry in (Path(common) / "worktrees").iterdir()
+            if (entry / "gitdir").read_bytes().removesuffix(b"\n") == os.fsencode(path / ".git")
+        )
+        markers = {"rebase-merge", "rebase-apply", "BISECT_START"}
+        if admin.is_symlink() or not markers.isdisjoint(item.name for item in admin.iterdir()):
+            return None
+        return admin
+    except (OSError, ValueError):
+        return None
+
+
 def _worktrees(root: Path) -> Optional[dict[str, tuple[Path, bool]]]:
     """{nhánh: (đường dẫn, được gỡ không)}; worktree chính, worktree đang đứng và worktree khoá → không gỡ."""
     rows = _worktree_rows(root)
@@ -140,11 +159,13 @@ def _worktrees(root: Path) -> Optional[dict[str, tuple[Path, bool]]]:
     here, found = Path(top).resolve(), {}
     for index, keys in enumerate(rows):
         path = Path(keys.get("worktree", ""))
-        if _operation_in_progress(path):
+        missing = index > 0 and "prunable" in keys and not os.path.lexists(path)
+        busy = _missing_admin(root, path) is None if missing else _operation_in_progress(path)
+        if busy:
             return None
         branch = keys.get("branch", "").removeprefix("refs/heads/")
         if branch:
-            removable = index > 0 and "locked" not in keys and path.resolve() != here
+            removable = index > 0 and not missing and "locked" not in keys and path.resolve() != here
             found[branch] = (path, removable and branch not in found)
     return found
 
@@ -304,7 +325,10 @@ def _delete_transaction(root: Path, ref: str, tip: str, rows: list[dict[str, str
                 if path.resolve() == Path(top).resolve():
                     delete_process = locks.enter_context(_prepare_refs(path, check, delete_command))
                 else:
-                    locks.enter_context(_prepare_refs(path, check))
+                    lock_root = path if os.path.lexists(path) else _missing_admin(root, path)
+                    if lock_root is None:
+                        return "không xác định được thư mục quản trị worktree"
+                    locks.enter_context(_prepare_refs(lock_root, check))
             if delete_process is None:
                 return "không tìm thấy worktree đang chạy lệnh"
             # verify OID có thể nhận HEAD vừa chuyển sang symref cùng SHA.
