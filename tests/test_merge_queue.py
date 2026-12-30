@@ -16,7 +16,7 @@ from unittest import TestCase, main, mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import xt_merge_queue as queue
 import xt
-from xt_merge_intent import RepoTarget
+from xt_merge_intent import RepoTarget, review_target
 
 REPO = RepoTarget("github.example", "owner/repo")
 NOW = datetime(2026, 11, 28, 6, tzinfo=timezone.utc)
@@ -284,6 +284,18 @@ class MergeQueueTests(TestCase):
         calls = self.host._merge_eval.call_args_list
         self.assertEqual([c.args[0]["number"] for c in calls], [2, 2])
         self.assertEqual([c.kwargs for c in calls], [{"refresh": False}] * 2)
+
+    def test_review_target_requires_url_number_to_match_key(self):
+        url = REPO.pull_url(7)
+        self.assertEqual(review_target(REPO, url, "7", InputError), REPO)
+        with self.assertRaisesRegex(InputError, "không khớp số PR"):
+            review_target(REPO, url, "8", InputError)
+
+    def test_changed_listing_head_stops_before_evaluation(self):
+        self.rows[3] = details(3, headRefOid=sha(4))
+        with self.assertRaisesRegex(InputError, "head của PR trong hàng vừa đổi"):
+            queue._candidate(self.host, summary(3), REPO, "main", fresh=True)
+        self.host._merge_eval.assert_not_called()
 
     def test_errors_fail_closed_until_listing_ttl_and_scan_cap(self):
         self.rows.update({1: InputError("fixture"), 2: OSError("fixture"), 3: details(3, headRefOid=sha(4))})

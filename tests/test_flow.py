@@ -222,7 +222,7 @@ class FlowTest(TmpRepoCase):
     @flow("FLOW-04")
     def test_flow_04_alternating_signatures_end_blocked(self) -> None:
         """Given Gate đỏ xen kẽ chữ ký A/B · When 6 × `loop record` · Then verdict `blocked`, lý do nêu 6 lần đỏ và
-        2 chữ ký khác nhau. (Hiện `same_failure_count` về 1 mỗi lần đổi chữ ký → `continue` → xfail.)"""
+        2 chữ ký khác nhau."""
         self.assertEqual(self.loop("init")[0], 0)
         for _ in range(6):
             self.red()
@@ -246,7 +246,7 @@ class FlowTest(TmpRepoCase):
     @flow("FLOW-06")
     def test_flow_06_green_resets_task_runs_and_loop_continues(self) -> None:
         """Given T-001 đỏ 5 lần (chữ ký luân phiên, không chạm max_same_failure) rồi xanh · Then `task_runs` có khoá và
-        T-001 = 0 (hoặc vắng), verdict `continue`/`done`, không `blocked`. (Hiện state không có `task_runs` → xfail.)"""
+        T-001 = 0 (hoặc vắng), verdict `continue`/`done`, không `blocked`."""
         self.assertEqual(self.loop("init")[0], 0)
         for _ in range(5):
             self.red()
@@ -315,7 +315,7 @@ class FlowTest(TmpRepoCase):
     def test_flow_07_two_processes_update_state_no_lost_update(self) -> None:
         """Given state từ `loop init` · When hai tiến trình thật, mỗi bên 100 lần `xt.update_state(base, fn)` (A tăng
         `flow_a`, B tăng `flow_b`; Barrier(2) trước mỗi lần → xen kẽ tất định) · Then `flow_a == 100`, `flow_b == 100`,
-        `rev` tăng đúng 200 (thiếu `rev` = 0). Tiến trình con lỗi → đỏ rõ ràng. (Hiện chưa có `update_state` → xfail.)"""
+        `rev` tăng đúng 200 (thiếu `rev` = 0). Tiến trình con lỗi → đỏ rõ ràng."""
         self.assertEqual(self.loop("init")[0], 0)
         rev0 = self.state().get("rev", 0)
         ctx = multiprocessing.get_context("fork" if "fork" in multiprocessing.get_all_start_methods() else "spawn")
