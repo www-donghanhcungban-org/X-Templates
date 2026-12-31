@@ -2465,3 +2465,10 @@
 - Chọn: Theo từng nhóm, đối chiếu lại và kiểm độc lập từng lỗi
 - Lý do (tiêu chí chất lượng cuối): Có 284 mục mở và 50 mục chấp nhận, gồm 17 đỏ hoặc cam. Giữ phạm vi D-1006 và các giới hạn về quyền. Sửa ngay phần có bằng chứng, giữ nguyên mục cần môi trường thật. DOC-134 dùng sổ thủ công, DOC-304 trỏ bảng quy mô.
 - Đường lùi: Hoàn nguyên từng PR và mở lại hàng tương ứng.
+
+### D-1041 · 2026-12-31T05:43:51+00:00 · Đính chính các ADR đã chấp nhận mà vẫn tra được từ số cũ bằng cách nào?
+
+- Phương án: (1) Sửa lại từng văn bản đã chấp nhận · (2) Ghi quan hệ thay thế trong chỉ mục, kiểm liên kết ngược và giữ nguyên ADR cũ
+- Chọn: Ghi quan hệ thay thế trong chỉ mục, kiểm liên kết ngược và giữ nguyên ADR cũ
+- Lý do (tiêu chí chất lượng cuối): Đối chiếu tại 7f8cd24f cho thấy giao diện perf compare và ma trận CI đã khác ví dụ cũ. Chỉ mục có thể kiểm máy và giữ nguyên bằng chứng lịch sử.
+- Đường lùi: Hoàn nguyên phần chỉ mục và kiểm tra liên quan, lập ADR thay thế nếu cần.

@@ -6,14 +6,17 @@ Bản đầy đủ của từng quyết định ở [`adr/`](adr/). Trang này t
 
 ## Khi đọc quyết định cũ
 
+Xem [ADR-0211](adr/0211-decision-index.md) về cách tra các đính chính.
+
 Các ADR lưu quyết định tại thời điểm viết. Bảng này đối chiếu phần thay đổi với mã tại `7f8cd24f` ngày 31/12/2026.
 
 | ADR gốc | Phần cần đọc cùng |
 |---|---|
-| 0008, 0009, 0014 | ADR-0029 làm rõ việc phân công, kiểm tra theo mốc và cổng phát hành. ADR-0033 thay phần kiểm theo mốc của pha build. |
-| 0017, 0018, 0019 | ADR-0040 phân biệt quyền thao tác cục bộ trong pha build với quyền gộp PR. Ba dạng `git reset --hard`, `git clean` và `dd` ở ADR-0017 §2 do [guard](../.claude/hooks/guard.py) xét theo ngữ cảnh. Chúng không có trong [danh sách cấm tĩnh](../.claude/settings.json). |
-| 0023, 0024, 0027 | ADR-0028 thống nhất điều kiện gộp, bao gồm review đúng head khi bắt buộc. Đọc tiếp ADR-0032 và ADR-0036 trước khi áp dụng hướng dẫn về `merge-gate`. |
-| 0031, 0034 | ADR-0031 được làm rõ ở ADR-0040 về quyền cục bộ và ADR-0041 về cổng tối thiểu. ADR-0039 thay phần chia job theo từng tác vụ của ADR-0034. |
+| 0008, 0009, 0014 | [ADR-0029](adr/0029-two-executor-tiers-milestone-audit-release-check.md) làm rõ việc phân công, kiểm tra theo mốc và cổng phát hành. ADR-0033 thay phần kiểm theo mốc của pha build. |
+| 0017, 0018, 0019 | [ADR-0040](adr/0040-build-phase-local-actions-allowed.md) phân biệt quyền thao tác cục bộ trong pha build với quyền gộp PR. Ba dạng `git reset --hard`, `git clean` và `dd` ở ADR-0017 §2 do [guard](../.claude/hooks/guard.py) xét theo ngữ cảnh. Chúng không có trong [danh sách cấm tĩnh](../.claude/settings.json). |
+| 0023, 0024, 0027 | [ADR-0028](adr/0028-single-merge-eligibility.md) thống nhất điều kiện gộp, bao gồm review đúng head khi bắt buộc. Đọc tiếp ADR-0032 và ADR-0036 trước khi áp dụng hướng dẫn về `merge-gate`. |
+| 0031 | ADR-0031 được làm rõ ở [ADR-0040](adr/0040-build-phase-local-actions-allowed.md) về quyền cục bộ và [ADR-0041](adr/0041-build-phase-minimal-gates.md) về cổng tối thiểu. |
+| 0034 | [ADR-0039](adr/0039-minimal-target-ci-jobs.md) thay phần chia job theo từng tác vụ của ADR-0034. |
 | 0052 | Đường lùi ghi `perf compare --schema 1` không dùng được. Kiểm giao diện bằng `python3 scripts/xt.py perf compare --help`. Lệnh so sánh nhận hai tệp, ví dụ `perf compare truoc.json sau.json`. |
 | 0053, 0059 | ADR-0059 §6 bổ sung PR cắt bản, lượt cuối chưa kết luận và `review_identity` vào các trường hợp xét `rethink`. Xem ADR-0062 về thay đổi lượt rà. Khi phát hành, kiểm cả hàng `review_debt` trong `release-check` theo ADR-0057, kể cả khi PR đã gộp. |
 | [0094](adr/0094-python-313-floor.md) | Để tính chi phí chạy Python 3.13, xem ma trận `compat-py313` của [CI](../.github/workflows/ci.yml). Tại mốc đối chiếu, ma trận có 10 phần chạy riêng ngoài 10 phần của `test`. |
