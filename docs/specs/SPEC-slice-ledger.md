@@ -38,9 +38,9 @@ ghi từ lệnh đã có — không thêm bước tay cho agent:
 |---|---|---|---|
 | `requirement` | `loop init` (mỗi lát còn task mở của PLAN) | ID lát | `text` |
 | `task_green` | `loop record` exit 0 | ID task | `head`, `cmd_sha256` |
-| `pr` | `pr next` lần đầu thấy PR, rồi mỗi lần verdict hoặc `mergeable` đổi | số PR | `verdict`, `head`, `mergeable` |
+| `pr` | `pr next` lần đầu thấy PR, rồi mỗi lần head, verdict hoặc `mergeable` đổi | số PR | `verdict`, `head`, `mergeable` |
 | `review` | `pr reviewed` | số PR | `why` (lý do gọi: `required`, `immediate`, `suspect`), `confirmed`, `rejected` |
-| `merged` | `pr next` thấy PR đã merge | số PR | `merge_sha` |
+| `merged` | `pr next` thấy PR đã merge hoặc `merge-watch` xác nhận PR đã theo dõi ở đúng head theo [ADR-0212](../adr/0212-watch-slice.md) | số PR | `merge_sha` |
 | `artefact` | receipt `deploy` | digest | `name` |
 | `deployed` | receipt `deploy` thành công | môi trường | `digest`, `receipt` |
 | `incident` | `incident check` | tệp post-mortem | `severity` (`sev1`…`sev4`), `introduced_by` (số PR hoặc `null`) |
