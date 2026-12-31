@@ -6,6 +6,13 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+Đính chính các bản trước
+
+- **3.14.0** — Hai kích thước màn hình trong bài E2E dùng cùng thiết lập màu mặc định. Kết quả axe của bài này chưa chứng minh giao diện tối đạt yêu cầu. `xt.py contrast` kiểm tra riêng độ tương phản ở cả hai giao diện (AUD-DOC-078).
+- **3.29.0** — Với dự án con trong kho Git, `install.py --stage-init` tạo sổ còn thiếu tại `docs/autopilot/STAGE.json` tính từ gốc dự án con. Nội dung này thay cho giới hạn ban đầu ở ADR-0058 lát E (AUD-DOC-121).
+- **3.29.0** — Khi tính nợ rà soát, tệp Markdown và reStructuredText ngoài vùng tài liệu trong các thư mục `src`, `app`, `pages`, `lib`, `server`, `api`, `prompt`, `template`, `agent`, `skill`, `command` được xét như mã. Năm tên cuối áp dụng cả dạng số nhiều. Ví dụ, cần rà cả `.claude/commands/deploy.md` và `lib/README.md` sau mốc quét (AUD-DOC-105).
+- `AGENTS.override.md` cũng đi theo làn chuẩn như `.windsurfrules` và `.clinerules`. PR chỉ sửa luật agent có thể nhận thêm lý do đổi mã mà chưa đổi kiểm thử (AUD-DOC-111).
+
 - Khi `VERSION` trên đĩa hoặc trong gói sai UTF-8, CLI trả `unknown` để vẫn chạy được chẩn đoán (AUD-CODE-076).
 
 - Khi checkout đổi phiên bản lúc chờ CI và `xt_slice` cũ chưa có `on_watch`, `merge-watch` vẫn báo kết quả và nhắc ghi sổ bằng `pr next` (HAR-627, tái hiện sau #1588).
