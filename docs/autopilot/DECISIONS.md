@@ -2472,3 +2472,10 @@
 - Chọn: Ghi quan hệ thay thế trong chỉ mục, kiểm liên kết ngược và giữ nguyên ADR cũ
 - Lý do (tiêu chí chất lượng cuối): Đối chiếu tại 7f8cd24f cho thấy giao diện perf compare và ma trận CI đã khác ví dụ cũ. Chỉ mục có thể kiểm máy và giữ nguyên bằng chứng lịch sử.
 - Đường lùi: Hoàn nguyên phần chỉ mục và kiểm tra liên quan, lập ADR thay thế nếu cần.
+
+### D-1042 · 2026-12-31T06:46:08+00:00 · HAR-627: bù sự kiện merged bị thiếu trên đường chỉ chạy merge-watch thế nào?
+
+- Phương án: (1) Gọi thêm pr next trên mạng sau mỗi lần thấy MERGED · (2) Dùng bằng chứng REST đã ghim trong lần đọc hiện tại, chỉ ghi vào lát đã theo dõi đúng PR và head
+- Chọn: Dùng bằng chứng REST đã ghim trong lần đọc hiện tại, chỉ ghi vào lát đã theo dõi đúng PR và head
+- Lý do (tiêu chí chất lượng cuối): Sau #1586 còn thiếu #1580 và #1581. pr next ghi bù đúng 13955f9a và 019e2640. Tái sử dụng dữ liệu thật, giữ số lần gọi API và không tạo quyền ghi từ xa.
+- Đường lùi: Gỡ nối sự kiện từ watch, duy trì lời nhắc ADR-0197 và dữ liệu hiện có.

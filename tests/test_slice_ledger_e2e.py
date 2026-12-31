@@ -13,6 +13,7 @@ import sys
 import threading
 import unittest
 import unittest.mock
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stderr
 from pathlib import Path
 
@@ -176,6 +177,37 @@ class SliceSourcesE2ETest(SliceSourcesTestBase):
         with unittest.mock.patch.object(xt_slice, "append", side_effect=OSError("đĩa đầy")):
             err = self.deploy()
         self.assertIn("không ghi sổ lát sau deploy (đĩa đầy)", err)
+
+    def test_watch_and_next_share_one_merged_event(self):
+        first = {"pr": "7", "head": "a" * 40, "verdict": "wait"}
+        latest = {**first, "head": self.head}
+        self.assertTrue(xt.slice_append(self.repo, SLICE_A, "pr", "pr next", "7", first))
+        xt_slice.on_pr(xt, self.repo, {}, latest)
+        xt_slice.on_watch(xt, first, "b" * 40)
+        self.assertNotIn("merged", self.kinds())
+        barrier = threading.Barrier(2, timeout=10)
+
+        def record(watch):
+            barrier.wait()
+            if watch:
+                xt_slice.on_watch(xt, latest, "c" * 40)
+            else:
+                xt_slice.on_pr(xt, self.repo, {"state": "MERGED", "mergeCommit": {"oid": "c" * 40}}, latest)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            list(pool.map(record, (True, False)))
+        self.assertEqual([r["data"] for r in self.rows() if r["kind"] == "merged"], [{"merge_sha": "c" * 40}])
+
+    def test_unavailable_ledger_does_not_fail_merge(self):
+        with (
+            unittest.mock.patch.object(xt, "_state_lock", side_effect=OSError("busy")),
+            redirect_stderr(io.StringIO()) as err,
+        ):
+            xt_slice._merged_once(xt, self.repo, None, "pr next", "7", None)
+            self.assertEqual(err.getvalue(), "")
+            xt_slice._merged_once(xt, self.repo, SLICE_A, "merge-watch", "7", self.head)
+        self.assertIn("busy", err.getvalue())
+        self.assertNotIn("merged", self.kinds())
 
     def test_pr_event_only_when_verdict_or_mergeable_changes(self):
         self.init()

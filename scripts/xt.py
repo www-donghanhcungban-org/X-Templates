@@ -14874,7 +14874,7 @@ def _merge_check_json(pr: Optional[str], observe_context: bool = False) -> Tuple
                 json=True,
                 on_pr_selector=resolved.append,
                 watch=True,
-                on_merge_context=(lambda value: evidence.update(live_merge_context=value)) if observe_context else None,
+                on_merge_context=lambda value: evidence.update(live_merge_context=value),
             )
         )
     fallback = {"live_selector": resolved[0]} if resolved else {}
