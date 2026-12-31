@@ -27,6 +27,8 @@ test_fast: "" # test liên quan file đổi (XT_CHANGED_FILES, mỗi dòng một
 # test_combine: ""
 # merge_autonomy: L3 = máy merge ghim head theo làn · L2 = chỉ làn nhanh · L1 = người merge (ADR-0015, D-122)
 merge_autonomy: L3
+# Khi ruleset không bắt buộc check, khai tên chính xác các job kiểm mã, cách nhau bằng dấu phẩy.
+merge_code_checks: quality
 # Không bắt buộc review để merge; đặt required nếu dự án cần review.
 merge_review: optional
 merge_risk_paths: "" # glob thêm vào đường dẫn nhạy cảm (ngoại lệ cứng), cách nhau dấu phẩy

@@ -6,7 +6,9 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
-- AUD-HAR-618. Khi xét bằng chứng CI, `merge-check` nhận ra cả tên job có tiền tố như `CI / pr-title`. Nếu chỉ các job đã biết là không kiểm mã đạt, máy yêu cầu người kiểm tra. Tên riêng do dự án tự đặt vẫn cần đối chiếu.
+- AUD-HAR-618. Kho không có check bắt buộc cần khai `merge_code_checks` trên nhánh đích trước khi nâng cấp để tiếp tục gộp tự động. Xem [hướng dẫn chọn job](framework/11-autonomous-loop/stop-points-and-escalation.md#chọn-job-kiểm-mã).
+
+- AUD-HAR-618. Khi xét bằng chứng CI, `merge-check` nhận ra cả tên job có tiền tố như `CI / pr-title`. Nếu chỉ các job đã biết là không kiểm mã đạt, máy yêu cầu người kiểm tra.
 
 - Sửa tham chiếu của `LOOP-CI-020` và giải thích cách tính lượt trong `LOOP-STOP-022`. Bổ sung `max_rethink`, cách đọc kết quả ghép lại blueprint, tùy chọn đo hiệu năng và hành động của steward.
 - AUD-HAR-479. Khi bật triển khai `dev` mà chưa khai `deploy_env_pass`, `doctor` báo trước tên biến bị lọc trong phiên hiện tại. Khai danh sách trước khi chuyển sang chế độ bắt buộc. Chính sách truyền biến hiện tại vẫn giữ nguyên.

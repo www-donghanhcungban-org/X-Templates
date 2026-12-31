@@ -6254,6 +6254,8 @@ def _ci_blocker(pr: Dict[str, Any]) -> Optional[Tuple[str, List[str]]]:
         return "human", [
             f"check bắt buộc không chạy thật (skipped/neutral/huỷ/sai app): {', '.join(not_run)} — không có bằng chứng CI"
         ]
+    if (block := pr.get("_codeBlock")) is not None:
+        return block[0], block[1]
     if not green:
         return "human", ["không có check CI nào xanh — không có bằng chứng"]
     if not [g for g in green if g.rsplit(" / ", 1)[-1].strip().lower() not in NON_CI_CHECKS]:
@@ -10781,6 +10783,7 @@ def _merge_eval(pr: Dict[str, Any], local: bool = False, refresh: bool = True) -
     ma = importlib.import_module("xt_merge_actor")  # phiên agent fetch nhánh đích trước khi đọc chính sách (T-5323)
     stale = ma.refresh_base(sys.modules[__name__], project_dir(), pr.get("baseRefName")) if refresh else ""
     ref = _pr_policy_ref(project_dir(), pr.get("baseRefName"))
+    pr = {**pr, "_codeBlock": ma.code_evidence(sys.modules[__name__], pr, ref)}
     if pr_title_check_off(project_dir(), ref):  # dự án không theo Conventional Commits (review #140)
         pr = {k: v for k, v in pr.items() if k != "title"}
     autonomy, notes = merge_autonomy_level(project_dir(), ref)

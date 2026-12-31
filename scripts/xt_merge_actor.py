@@ -38,6 +38,41 @@ HUMAN = "merge_actor: human — người merge (ADR-0130)"
 T = TypeVar("T")
 
 
+def code_check_policy(xt: ModuleType, raw: str) -> frozenset[str]:
+    """Tên check chính xác từ xt.yaml phẳng của nhánh đích (ADR-0210)."""
+    rows = [m[2] for line in raw.splitlines() if (m := xt.YAML_KEY_RE.match(line)) and m[1] == "merge_code_checks"]
+    if len(rows) != 1:
+        return frozenset()
+    value = rows[0]
+    scalar = xt.yaml_scalar(value)
+    if value.startswith(("'", '"')):
+        if scalar == value:
+            return frozenset()
+    elif value.startswith(("[", "{", "!", "&", "*", "|", ">")) or re.fullmatch(
+        r"(?i:true|false|null|~|[-+]?(?:[\d_.]+(?:e[-+]?\d+)?|0x[\da-f]+|0o[0-7]+|\.inf|\.nan))", scalar
+    ):
+        return frozenset()
+    names = frozenset(part.strip() for part in scalar.split(","))
+    return frozenset() if "" in names else names
+
+
+def code_evidence(xt: ModuleType, pr: dict[str, Any], ref: str | None) -> tuple[str, list[str]] | None:
+    """Chỉ đọc chính sách từ commit đích. Không nhận danh sách cho phép từ JSON PR."""
+    if pr.get("rulesUnknown") is True:
+        return None
+    if any(isinstance(r, dict) and r.get("context") for r in pr.get("requiredChecks") or []):
+        return None
+    branch = pr.get("baseRefName") or "main"
+    raw = xt._committed_xt_text(xt.project_dir(), ref)
+    if raw is None:
+        return "wait", [f"không đọc được xt.yaml ở {branch} để kiểm merge_code_checks"]
+    allowed = code_check_policy(xt, raw)
+    green = xt._pr_ci(pr).green
+    if any(g in allowed and g.rsplit(" / ", 1)[-1].strip().lower() not in xt.NON_CI_CHECKS for g in green):
+        return None
+    return "human", [f"không có bằng chứng CI kiểm mã — kiểm tra merge_code_checks trong xt.yaml ở {branch}"]
+
+
 STEWARD_AGENT = (
     "`pr steward --apply` là hành động merge (T-5272): phiên agent không chạy — làm theo `xt.py pr next`; " + PASSIVE
 )

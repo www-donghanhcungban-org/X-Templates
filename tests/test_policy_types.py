@@ -195,7 +195,7 @@ class MergeCheckCliParityTest(unittest.TestCase):
         self.enterContext(unittest.mock.patch.dict(os.environ, self.env, clear=True))
 
     def policy(self, actor: str, workflow: bool) -> None:
-        text = f"merge_actor: {actor}\nmerge_hard_exceptions: auto\nmerge_autonomy: L3\n"
+        text = f"merge_actor: {actor}\nmerge_hard_exceptions: auto\nmerge_autonomy: L3\nmerge_code_checks: quality\n"
         (self.repo / "xt.yaml").write_text(text, encoding="utf-8")
         wf = self.repo / ".github" / "workflows" / "pr-steward.yml"
         if workflow:

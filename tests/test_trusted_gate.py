@@ -15,11 +15,13 @@ import unittest
 from pathlib import Path
 from types import ModuleType
 from typing import Any
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import xt
 import xt_checks_rank
+import xt_merge_actor
 import xt_merge_queue
 
 CORPUS = ROOT / "tests" / "fixtures" / "autonomy" / "trusted_gate.json"
@@ -51,6 +53,8 @@ def ci_verdict(inp: dict[str, Any]) -> str:
     pr: dict[str, Any] = {"statusCheckRollup": rollup, "requiredChecks": list(inp.get("required") or [])}
     if inp.get("rules_unknown"):
         pr["rulesUnknown"] = True
+    with patch.object(xt, "_committed_xt_text", return_value=inp.get("base_yaml", "")):
+        pr["_codeBlock"] = xt_merge_actor.code_evidence(xt, pr, "base")
     blocked = xt._ci_blocker(pr)
     return blocked[0] if blocked else "merge"
 
@@ -171,7 +175,7 @@ class TrustedGateVerdictTest(unittest.TestCase):
         self.assertEqual(verdict(by_id["verifier-g3a-skipped-run-plus-status"]), "human")
         self.assertEqual(verdict(by_id["g1-two-workflows-same-job-runs-readable"]), "fix")
         self.assertEqual(verdict(by_id["g4-only-non-code-check-green"]), "human")
-        self.assertEqual(verdict(by_id["g4-only-custom-non-code-check-green"]), "merge")
+        self.assertEqual(verdict(by_id["g4-only-custom-non-code-check-green"]), "human")
         self.assertEqual(verdict(by_id["g6a-loose-ruleset-base-moved"]), "merge")
 
 

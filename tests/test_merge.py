@@ -72,6 +72,8 @@ def commit_base_xt(base: Path, committed: str, working: str | None = None) -> No
     đọc khoá ở nhánh đích, không ở cây làm việc."""
     if "merge_review:" not in committed:
         committed += "\nmerge_review: required\n"
+    if "merge_code_checks:" not in committed:
+        committed += "\nmerge_code_checks: test, quality\n"
     # Test merge ở đây xét verdict của phiên (ADR-0013): mặc định `merge_actor: session`; ca chờ steward ở test_merge_actor.
     session = "\nmerge_actor: session\n"
     committed += "" if "merge_actor:" in committed else session
@@ -251,6 +253,17 @@ def run_main(*args: str, stdin: str | None = None) -> tuple[int, str, str]:
 
 
 class MergeDecisionTest(unittest.TestCase):
+    def test_code_check_policy_from_committed_yaml(self):
+        check = xt_merge_actor.code_check_policy
+        for raw in ("", "other: test", "merge_code_checks: test\nmerge_code_checks: lint"):
+            self.assertEqual(check(xt, raw), frozenset())
+        for value in ("", "true", "42", "null", "[test]", "{}", "test,", "test, ,lint", "# test", "'broken"):
+            with self.subTest(value=value):
+                self.assertEqual(check(xt, "merge_code_checks: " + value), frozenset())
+        for value in ("CI / test, lint # note", "' CI / test , lint '", '"CI / test, lint"'):
+            self.assertEqual(check(xt, "merge_code_checks: " + value), {"CI / test", "lint"})
+        self.assertEqual(check(xt, "merge_code_checks: 'true'"), {"true"})
+
     def test_fast_lane_green_at_l2_merges_with_head_guard(self):
         d = xt.merge_decision(pr(), autonomy=2)
         self.assertEqual((d["verdict"], d["lane"]), ("merge", "nhanh"))
@@ -1054,6 +1067,23 @@ class MergeDecisionTest(unittest.TestCase):
 
 
 class MergeConfigTest(unittest.TestCase):
+    def test_code_checks_cannot_be_granted_by_pr_or_working_tree(self):
+        self.enterContext(unittest.mock.patch.object(xt, "project_dir", return_value=self.base))
+        local = "merge_autonomy: L3\nmerge_code_checks: custom\n"
+        commit_base_xt(self.base, "merge_autonomy: L3\nmerge_code_checks: CI / test, CI / pr-title\n", local)
+        for name, verdict in (
+            ("custom", "human"),
+            ("test", "human"),
+            ("CI / Test", "human"),
+            ("CI / pr-title", "human"),
+            ("CI / test", "merge"),
+        ):
+            with self.subTest(name=name):
+                data = pr(statusCheckRollup=[dict(GREEN[0], name=name)], merge_code_checks=name, _codeBlock=None)
+                self.assertEqual(xt._merge_eval(data, refresh=False)[0]["verdict"], verdict)
+        with unittest.mock.patch.object(xt, "_committed_xt_text", return_value=None):
+            self.assertEqual(xt._merge_eval(pr(), refresh=False)[0]["verdict"], "wait")
+
     def setUp(self):
         self.base = Path(self.enterContext(tempfile.TemporaryDirectory()))
 
@@ -3291,7 +3321,12 @@ class PrNextCliTest(unittest.TestCase):
         self.base.mkdir(parents=True)
         self.enterContext(unittest.mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(self.base)}))
         subprocess.run(["git", "-C", str(root), "init", "-q"], check=True)
-        self.commit({"xt.yaml": "merge_autonomy: L3\nmerge_review: required\n", "../api/b.py": "y = 1\n"})
+        self.commit(
+            {
+                "xt.yaml": "merge_autonomy: L3\nmerge_review: required\nmerge_code_checks: test\n",
+                "../api/b.py": "y = 1\n",
+            }
+        )
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
         reviewed = self.commit({"src/a.py": "x = 1\n"})
         ledger = "## Phát hiện\n\n| ID | Mức | Trạng thái | Ghi chú |\n|---|---|---|---|\n| AUD-SEC-001 | 🟢 | mở | nợ-review: #7 |\n"
@@ -6590,6 +6625,38 @@ class MergeRequiredEvidenceTest(unittest.TestCase):
         self.enterContext(unittest.mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(self.base)}))
         os.environ.pop("GITHUB_STEP_SUMMARY", None)
         commit_base_xt(self.base, "merge_autonomy: L3\nmerge_review: optional\n")
+
+    def test_unlisted_job_blocks_cli_and_steward(self):
+        import xt_merge_queue
+
+        for policy, name in (
+            ("", "custom"),
+            ("CI / test", "test"),
+            ("CI / pr-title", "CI / pr-title"),
+            ("CI / test", "pr-title"),
+        ):
+            runs = [{"name": name, "status": "completed", "conclusion": "success"}]
+            if name == "pr-title":
+                runs.append({"name": policy, "status": "completed", "conclusion": "skipped"})
+            gh = StewardGh(rules=[], statuses=[], runs=runs)
+            raw = "merge_autonomy: L3\nmerge_review: optional\n"
+            if policy:
+                raw += f"merge_code_checks: {policy}\n"
+            with (
+                self.subTest(policy=policy),
+                gh.patch(),
+                unittest.mock.patch.object(xt, "_committed_xt_text", return_value=raw),
+            ):
+                rc, out, _ = run_main("merge-check", "--pr", "7", "--json")
+                decision = json.loads(out)
+                self.assertEqual((rc, decision["verdict"], decision["eligible"]), (1, "human", False))
+                self.assertIn("merge_code_checks", " ".join(decision["reasons"]))
+                candidate = xt._pr_rest("7") | {"repo": "o/r", "headRepo": "o/r"}
+                self.assertFalse(xt_merge_queue._current_candidate(xt, candidate, TEST_TARGET, "main").holds)
+                rc, out, _ = run_main("pr", "next", "--pr", "7", "--json")
+                self.assertEqual((rc, json.loads(out)["action"]), (0, "defer-human"))
+                rc, out, _ = run_main("pr", "steward", "--pr", "7", "--apply", "--json")
+                self.assertEqual((rc, json.loads(out)[0]["action"], gh.writes), (0, "defer-human", []))
 
     def test_rules_api_failure_blocks_cli_and_steward(self):
         gh = self.RulesErrorGh(pull={"mergeable_state": "blocked"})

@@ -67,6 +67,7 @@ merge_risk_paths: "scripts/*, framework/templates/*, docs/autopilot/PLAN*.md, do
 # chạm đường dẫn nhạy cảm; PR đổi khoá thuộc `HARD_GATED_KEYS` (kể cả `canary_*`, và nới `merge_actor`) hay có diff bị cắt
 # vẫn `human` — đây là cách ADR-0136 §2 hiện thực làn kiến trúc có người, chỉ cho PR đổi các khoá đó). Guard và điểm dừng giữ nguyên.
 merge_autonomy: L4
+merge_code_checks: quality
 # Tự merge khi check đạt; xét theo số PR tăng dần (ADR-0079).
 merge_review: optional
 # Lớp "tác động tức thì" (ADR-0095): `off` = PR chạm hook/cổng/workflow/xt.yaml cũng không đòi review ở head. Chủ repo

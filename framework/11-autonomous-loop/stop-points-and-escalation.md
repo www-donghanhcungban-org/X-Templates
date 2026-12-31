@@ -3,7 +3,7 @@ title: Điểm dừng bắt buộc, mức tin cậy T0–T4, leo thang
 kind: module
 prefix: LOOP-STOP
 applies_to: [all]
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 # Điểm dừng bắt buộc, mức tin cậy T0–T4, leo thang
@@ -213,6 +213,17 @@ Mức đủ bằng chứng theo các cột trên: `python3 .xtemplates/scripts/x
 
 Cột "Điều kiện lên mức" là lộ trình đo được; `merge_autonomy` trong `xt.yaml` là lựa chọn của chủ dự án — mẫu dự án đích
 mặc định L3 (ADR-0015) và bỏ qua bậc thang theo lựa chọn đó. Ở mọi mức, ngoại lệ cứng dưới đây vẫn người merge (ADR-0016) — trừ khi nhánh đích đã commit `merge_hard_exceptions: auto` (ADR-0020; repo khung `auto`; mẫu dự án đích `auto` từ 3.24.0 — D-176, dự án đã cài giữ giá trị cũ).
+
+### Chọn job kiểm mã
+
+Nếu ruleset không có check bắt buộc, trước khi nâng cấp hãy ghi tên job thực sự kiểm mã vào
+`xt.yaml` và gộp cấu hình vào nhánh đích. Với workflow CI mẫu, dùng `merge_code_checks: quality`.
+Nếu đã đổi workflow, lấy tên đầy đủ từ danh sách check của PR. Phân cách các tên bằng dấu phẩy.
+Máy so khớp chính xác, phân biệt hoa thường. Tên chứa dấu phẩy chưa được hỗ trợ.
+
+Ít nhất một job trong danh sách phải chạy thành công. Job phụ như `pr-title` không được tính.
+Thiếu cấu hình hoặc không có job phù hợp thì máy trả `human`. Khi không đọc được nhánh đích
+hoặc ruleset, máy trả `wait`. Nếu ruleset đã yêu cầu check, mọi check bắt buộc vẫn phải đạt.
 
 ### Vị từ "làn nhanh" (được tự merge ở L2) — đủ cả 5, thiếu một là làn chuẩn
 
