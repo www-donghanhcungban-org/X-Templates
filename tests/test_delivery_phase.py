@@ -563,6 +563,7 @@ class DeliveryPhaseReleaseTest(unittest.TestCase):
         self.commit("sổ")
         rules = ("AGENTS.md", "CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md", ".cursor/rules/a.md")
         rules += ("apps/web/AGENTS.md", ".github/instructions/py.instructions.md", ".claude/rules/x.md")
+        rules += (".windsurfrules", "apps/web/.clinerules")
         rules += ("AGENTS.override.md", ".clinerules/a.md")
         for r in rules:
             (self.repo / r).parent.mkdir(parents=True, exist_ok=True)
@@ -578,6 +579,7 @@ class DeliveryPhaseReleaseTest(unittest.TestCase):
         for r in rules:
             with self.subTest(group=r):
                 self.assertIn(13, xt._path_groups(r))  # nhóm HAR phủ nợ, không chỉ DOC (review #355)
+                self.assertTrue(xt._gate_path(r, xt.MERGE_GATE_GLOBS))
 
     def test_delivery_phase_review_debt_dep_manifests_and_runtime_text(self):
         """AUD-SEC-138: manifest của thẻ "phụ thuộc" sửa giữa lần quét nhóm DEP (S1) và lần quét nhóm khác mới hơn (S2) là
