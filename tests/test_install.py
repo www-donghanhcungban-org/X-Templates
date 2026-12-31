@@ -3382,6 +3382,27 @@ class GitHooksTest(unittest.TestCase):
                 )
                 self.assertEqual(result.returncode, expected, result.stderr)
 
+    def test_branch_limit(self):
+        self.init_repo()
+        self.assertEqual(self.git("commit", "--allow-empty", "-m", "base").returncode, 0)
+        self.install()
+        self.assertEqual(self.git("branch", "main").returncode, 0)
+        self.assertEqual(self.git("update-ref", "refs/remotes/origin/work", "HEAD").returncode, 0)
+        self.assertEqual(self.git("branch", "second").returncode, 0)
+        wt = Path(self.enterContext(tempfile.TemporaryDirectory())) / "linked"
+        self.assertEqual(self.git("worktree", "add", str(wt), "second").returncode, 0)
+        self.assertIn("WF-GIT-022", self.git("-C", str(wt), "branch", "overflow").stderr)
+        self.assertEqual(self.git("worktree", "remove", str(wt)).returncode, 0)
+        blocked = self.git("switch", "-c", "third")
+        self.assertNotEqual(blocked.returncode, 0)
+        self.assertIn("WF-GIT-022", blocked.stderr)
+        self.assertEqual(self.git("tag", "v1").returncode, 0)
+        self.assertEqual(self.git("branch", "-d", "second").returncode, 0)
+        self.assertEqual(self.git("update-ref", "refs/remotes/origin/other", "HEAD").returncode, 0)
+        self.assertIn("WF-GIT-022", self.git("branch", "third").stderr)
+        self.assertEqual(self.git("update-ref", "-d", "refs/remotes/origin/other").returncode, 0)
+        self.assertEqual(self.git("branch", "third").returncode, 0)
+
     def test_pre_push_blocks_main_force_and_delete(self):
         self.init_repo()
         self.install()
@@ -3394,7 +3415,7 @@ class GitHooksTest(unittest.TestCase):
 
         def push(line: str, **env: str) -> subprocess.CompletedProcess[str]:
             return subprocess.run(
-                ["bash", str(hook), "origin", "x"],
+                ["bash", str(hook), "origin", str(self.target)],
                 input=line + "\n",
                 capture_output=True,
                 text=True,
@@ -3404,6 +3425,8 @@ class GitHooksTest(unittest.TestCase):
 
         self.assertEqual(push(f"refs/heads/work {b} refs/heads/feat {a}").returncode, 0)  # fast-forward
         self.assertEqual(push(f"refs/heads/work {b} refs/heads/feat {zero}").returncode, 0)  # nhánh mới
+        batch = f"refs/heads/work {b} refs/heads/feat {zero}\nrefs/heads/work {b} refs/heads/extra {zero}"
+        self.assertIn("WF-GIT-022", push(batch).stderr)
         for line, why in (
             (f"refs/heads/work {b} refs/heads/main {a}", "không đẩy thẳng main"),
             (f"refs/heads/work {b} refs/heads/master {zero}", "không đẩy thẳng master"),
@@ -3506,7 +3529,10 @@ class GitHooksTest(unittest.TestCase):
         self.run_install("--harness", "codex")
         manifest = self.target / install.MANIFEST_V2
         doc = json.loads(manifest.read_text(encoding="utf-8"))
-        self.assertEqual(doc["git_hooks"], [".git/hooks/commit-msg", ".git/hooks/pre-commit"])
+        self.assertEqual(
+            doc["git_hooks"],
+            [".git/hooks/commit-msg", ".git/hooks/pre-commit", ".git/hooks/reference-transaction"],
+        )
         self.assertEqual(doc["adapters"], [".codex/hooks.json"])
         p = plan("--harness", "codex")
         self.assertEqual({h["name"]: h["action"] for h in p["git_hooks"]["hooks"]}["pre-commit"], "kept")
@@ -3556,7 +3582,10 @@ class GitHooksTest(unittest.TestCase):
         log = self.install()
         self.assertIn(f"({outside / 'pre-commit'})", log)
         doc = json.loads((self.target / install.MANIFEST_V2).read_text(encoding="utf-8"))
-        self.assertEqual(doc["git_hooks"], ["core.hooksPath/pre-commit", "core.hooksPath/pre-push"])
+        self.assertEqual(
+            doc["git_hooks"],
+            ["core.hooksPath/pre-commit", "core.hooksPath/pre-push", "core.hooksPath/reference-transaction"],
+        )
 
     def test_hooks_path_relative_in_project(self):
         """AUD-HAR-325: `core.hooksPath` tương đối trong dự án (`.husky/_`) → tương đối dự án, `in_tree`."""
@@ -3564,7 +3593,10 @@ class GitHooksTest(unittest.TestCase):
         self.assertEqual(self.git("config", "core.hooksPath", ".husky/_").returncode, 0)
         self.install()
         doc = json.loads((self.target / install.MANIFEST_V2).read_text(encoding="utf-8"))
-        self.assertEqual(doc["git_hooks"], [".husky/_/commit-msg", ".husky/_/pre-commit", ".husky/_/pre-push"])
+        self.assertEqual(
+            doc["git_hooks"],
+            [".husky/_/commit-msg", ".husky/_/pre-commit", ".husky/_/pre-push", ".husky/_/reference-transaction"],
+        )
         p = json.loads(self.run_install("--plan"))["git_hooks"]
         self.assertEqual((p["dir"], p["in_tree"]), (".husky/_", True))
 
@@ -3581,7 +3613,15 @@ class GitHooksTest(unittest.TestCase):
         self.assertEqual(p["hooks"][0]["path"], ".git/hooks/pre-commit")
         self.install()
         doc = json.loads((wt / install.MANIFEST_V2).read_text(encoding="utf-8"))
-        self.assertEqual(doc["git_hooks"], [".git/hooks/commit-msg", ".git/hooks/pre-commit", ".git/hooks/pre-push"])
+        self.assertEqual(
+            doc["git_hooks"],
+            [
+                ".git/hooks/commit-msg",
+                ".git/hooks/pre-commit",
+                ".git/hooks/pre-push",
+                ".git/hooks/reference-transaction",
+            ],
+        )
         self.assertTrue((main_target / ".git" / "hooks" / "pre-commit").exists())
 
     def test_git_common_dir_unavailable(self):

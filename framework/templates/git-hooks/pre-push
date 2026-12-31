@@ -8,6 +8,7 @@ set -euo pipefail
 main="${XT_MAIN_BRANCH:-}"
 zero=0000000000000000000000000000000000000000
 status=0
+new_heads=()
 while read -r _local_ref local_sha remote_ref remote_sha; do
   branch="${remote_ref#refs/heads/}"
   if [ "$branch" = "$main" ] || { [ -z "$main" ] && { [ "$branch" = main ] || [ "$branch" = master ]; }; }; then
@@ -22,6 +23,29 @@ while read -r _local_ref local_sha remote_ref remote_sha; do
   elif [ "$remote_sha" != "$zero" ] && ! git merge-base --is-ancestor "$remote_sha" "$local_sha"; then
     echo "✗ pre-push (khung): đẩy đè $branch (không fast-forward) — không force-push; tạo commit mới hoặc nhánh mới" >&2
     status=1
+  elif [[ $remote_ref == refs/heads/* && $remote_sha == "$zero" ]]; then
+    new_heads+=("$remote_ref")
   fi
 done
+if (( status == 0 && ${#new_heads[@]} )); then
+  # Đọc nhánh trên máy chủ một lần cho cả đợt đẩy.
+  heads=$(git ls-remote --heads -- "$2") || exit 1
+  if ! {
+    printf '%s\n' "$heads" | awk '{print $2}'
+    git for-each-ref --format='%(refname)' refs/heads
+    printf '%s\n' "${new_heads[@]}"
+  } | awk '
+    NF { names[$1] = 1 }
+    END {
+      main = ENVIRON["XT_MAIN_BRANCH"]
+      if (!main) main = ("refs/heads/master" in names && !("refs/heads/main" in names)) ? "master" : "main"
+      names["refs/heads/" main] = 1
+      for (name in names) count++
+      if (count > 3) exit 1
+    }
+  '; then
+    echo "WF-GIT-022: tối đa 3 nhánh. Dọn nhánh đã merge trước khi đẩy nhánh mới." >&2
+    exit 1
+  fi
+fi
 exit "$status"

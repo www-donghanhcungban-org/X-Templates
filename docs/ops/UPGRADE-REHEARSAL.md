@@ -29,8 +29,8 @@ danh sách secret trên GitHub thì x-shop có thêm cảnh báo thứ bảy: ch
 | Cài lại bằng bản khung 3.34.0 | **Không** về bản cũ: thừa 184 và 186 tệp; `settings.json`, `xt.yaml`, hai manifest và blueprint giữ nội dung mới |
 
 **Git hook không nằm trong commit** nên `git revert` không gỡ được. Bản chép mới của hai dự án chưa có hook nào của khung; lần nâng
-không kèm `--no-git-hooks` cài ba hook, và chúng ở lại sau khi lùi. Máy nào trước đó chưa có thì xoá tay:
-`rm .git/hooks/pre-commit .git/hooks/commit-msg .git/hooks/pre-push`. Máy đã có hook khung từ trước thì giữ lại; cài lại khung cũ sẽ
+không kèm `--no-git-hooks` cài thêm `reference-transaction` từ WF-GIT-022 ngoài ba hook đã diễn tập, và chúng ở lại sau khi lùi. Chỉ gỡ các hook do khung vừa cài mà máy chưa có trước đó:
+`rm .git/hooks/pre-commit .git/hooks/commit-msg .git/hooks/pre-push .git/hooks/reference-transaction`. Máy đã có hook khung từ trước thì giữ lại; cài lại khung cũ sẽ
 đưa hook về bản cũ. PR nâng do `upgrade open-pr` mở không cài hook.
 
 Đường dẫn không đem so ở hai lần `git revert`:

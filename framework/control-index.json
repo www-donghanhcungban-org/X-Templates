@@ -1686,7 +1686,8 @@
       "WF-GIT-018",
       "WF-GIT-019",
       "WF-GIT-020",
-      "WF-GIT-021"
+      "WF-GIT-021",
+      "WF-GIT-022"
     ],
     "10-workflow/release-and-versioning.md": [
       "WF-REL-001",

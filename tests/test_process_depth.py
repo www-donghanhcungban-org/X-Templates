@@ -100,7 +100,7 @@ class DepthTest(unittest.TestCase):
             if l.startswith(("| framework/", "| .agents/"))
         ]
         validate(records, dict(inventory()), dt.date.today())
-        self.assertEqual(sum(int(r[2]) for r in records), 2905)
+        self.assertEqual(sum(int(r[2]) for r in records), 2906)
 
     def test_mutations(self):
         day = dt.date(2026, 12, 26)

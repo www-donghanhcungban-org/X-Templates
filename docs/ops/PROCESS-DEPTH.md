@@ -2,7 +2,7 @@
 
 Mốc e04d446e9fa1ccaa477a8008cd3c35a65dd59897 ngày 26/12/2026. [Kế hoạch và thang mức](../autopilot/PLAN-lean-quality-2026-12-26.md) · [Mẫu và rủi ro từng nhà](../../research/2026-12-26-process-depth.md) · [Bằng chứng kỹ thuật](DETERMINISTIC-ACCEPTANCE.md) · [Thử thiết kế](DESIGN-FIRST-BENCH.md).
 
-Đơn vị kiểm kê là một tài liệu nguồn hoặc skill, gồm cả mẫu và chỉ mục. Cột G chỉ điểm đọc đầu tiên theo nhóm. Tra từng ID bằng đường dẫn bỏ tiền tố framework/ trong [chỉ mục](../../framework/control-index.json). Dấu gồm 16 ký tự đầu SHA-256 của danh sách ID và tập ngừng dùng. Ở mốc này 2.905 ID có nhà. 0 ID không có nghĩa thiếu quy trình. L1 là có yêu cầu, ? là chưa chấm. Không nâng mức theo bằng chứng tổng hợp chưa khớp từng dòng.
+Đơn vị kiểm kê là một tài liệu nguồn hoặc skill, gồm cả mẫu và chỉ mục. Cột G chỉ điểm đọc đầu tiên theo nhóm. Tra từng ID bằng đường dẫn bỏ tiền tố framework/ trong [chỉ mục](../../framework/control-index.json). Dấu gồm 16 ký tự đầu SHA-256 của danh sách ID và tập ngừng dùng. Đã tính cả WF-GIT-022, hiện 2.906 ID có nhà. 0 ID không có nghĩa thiếu quy trình. L1 là có yêu cầu, ? là chưa chấm. Không nâng mức theo bằng chứng tổng hợp chưa khớp từng dòng.
 
 Ngày 27/12/2026 bổ sung các bảng tra ở [workflows](../../framework/workflows/README.md) vào kiểm kê theo ADR-0203 và ADR-0204. Cột SHA giữ mốc đối chiếu ID chung. Bốn tệp này xuất hiện sau mốc, không thêm ID và chưa chấm mức hiệu quả.
 
@@ -132,7 +132,7 @@ Ngày 27/12/2026 bổ sung các bảng tra ở [workflows](../../framework/workf
 | framework/10-workflow/code-review.md | G6 | 22 | 0 | 1c0159603b4c21d1 | L1 | nguồn | e04d446e9fa1 | - | - |
 | framework/10-workflow/documentation-workflow.md | G6 | 20 | 2 | d7f4bb13a7124ac9 | L1 | nguồn | e04d446e9fa1 | - | - |
 | framework/10-workflow/environments-and-config.md | G6 | 19 | 5 | 5850e5c3ecfe3e8d | L1 | nguồn | e04d446e9fa1 | - | - |
-| framework/10-workflow/git-and-branching.md | G6 | 21 | 0 | 1779eee2f6b0a2cd | L1 | nguồn | e04d446e9fa1 | - | - |
+| framework/10-workflow/git-and-branching.md | G6 | 22 | 0 | 4a704c6cf1bc77ae | L1 | nguồn | e04d446e9fa1 | - | - |
 | framework/10-workflow/release-and-versioning.md | G6 | 18 | 0 | 179a6ab12d83aa79 | L1 | nguồn | e04d446e9fa1 | - | - |
 | framework/10-workflow/spec-driven-development.md | G6 | 18 | 1 | fcd0061d7b826ee4 | L1 | nguồn | e04d446e9fa1 | - | - |
 | framework/10-workflow/team-and-wip.md | G6 | 18 | 0 | b3b163a90215c924 | L1 | nguồn | e04d446e9fa1 | - | - |

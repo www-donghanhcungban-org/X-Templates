@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# xtemplates-git-hook v1 — WF-GIT-022
+set -euo pipefail
+[[ $1 == prepared ]] || exit 0
+[[ -d .xtemplates || -d "$(git rev-parse --git-common-dir)/../.xtemplates" ]] || exit 0
+updates=$(awk '$3 ~ /^refs\/heads\// { print $2, $3 }')
+[[ -n $updates ]] || exit 0
+{
+    git for-each-ref --format='%(refname) %(symref)' refs/heads refs/remotes/origin
+    printf '%s\n' "$updates"
+} | awk '
+    /^refs\/heads\// { localref[substr($1,12)] = 1; next }
+    /^refs\/remotes\/origin\// {
+        if (NF == 1) remote[substr($1,21)] = 1
+        next
+    }
+    {
+        name = substr($2,12)
+        if ($1 ~ /^0+$/) delete localref[name]
+        else {
+            if (!(name in localref) && !(name in remote)) created[name] = 1
+            localref[name] = 1
+        }
+    }
+    END {
+        main = ENVIRON["XT_MAIN_BRANCH"]
+        if (!main) main = ("master" in localref || "master" in remote) && !("main" in localref || "main" in remote) ? "master" : "main"
+        remote[main] = 1
+        for (name in localref) remote[name] = 1
+        for (name in remote) count++
+        for (name in created) if (name != main && count > 3) exit 1
+    }
+' || {
+    echo "WF-GIT-022: tối đa 3 nhánh. Fetch --prune và dọn nhánh đã merge trước khi tạo thêm." >&2
+    exit 1
+}
