@@ -6,6 +6,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- AUD-HAR-627. `merge-watch` ghi sự kiện gộp cho PR đã theo dõi đúng head từ phản hồi REST hiện có. `pr next` ghi nhận cả thay đổi head. Hai lệnh dùng chung khoá khi ghi sự kiện gộp.
+
 - Làm rõ đầu vào `loop next-step --prs`, ghi cờ `prompt-assets-scan --today` và chỉ trình giai đoạn đang `active` trong `/complete` (AUD-HAR-162, AUD-XFEAT-045, AUD-XFEAT-036).
 
 - AUD-HAR-087. Trợ giúp `merge-watch` phân biệt lỗi đọc PR với hết thời gian và giải thích khi `pr next` thấy trạng thái mới hơn.
