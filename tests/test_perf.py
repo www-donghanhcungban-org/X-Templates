@@ -853,6 +853,17 @@ class PerfGuardTextAttrTest(unittest.TestCase):
     def guard(self, *args: str) -> "tuple[int, str, str]":
         return run_main("perf", "guard", "--strict", *args)
 
+    def test_perf_git_reads_ignore_replacements_and_grafts(self):
+        """AUD-TEST-035: kiểm cả hai đường gọi Git trên kho thử, kể cả môi trường truyền riêng."""
+        with unittest.mock.patch.object(subprocess, "Popen", wraps=subprocess.Popen) as calls:
+            raw = xt._perf_git_raw(self.d, "show", "HEAD:app.py", env={**os.environ, "GIT_GRAFT_FILE": "other"})
+            prefix = xt._perf_blob_head(self.d, "HEAD:app.py")
+        self.assertEqual((raw, prefix), (b"x = 1\n", b"x = 1\n"))
+        self.assertEqual(calls.call_count, 2)
+        for call in calls.call_args_list:
+            self.assertIn("--no-replace-objects", call.args[0])
+            self.assertEqual(call.kwargs["env"]["GIT_GRAFT_FILE"], os.devnull)
+
     def test_guard_text_attr_binary_attr_cannot_hide_lines(self):
         def tree(d: Path) -> dict:  # luật đã commit ở --base: không ⚠ đổi luật, chỉ còn dòng lru_cache để bắt
             (d / ".gitattributes").write_text("app.py -diff\n")
