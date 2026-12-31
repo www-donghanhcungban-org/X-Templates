@@ -137,10 +137,12 @@ def _missing_admin(root: Path, path: Path) -> Optional[Path]:
     if rc or not common:
         return None
     try:
+        dotgit = path / ".git"
+        expected = {os.fsencode(dotgit), os.fsencode(dotgit.as_posix())}  # Git Windows ghi cả dấu /
         (admin,) = (
             entry
             for entry in (Path(common) / "worktrees").iterdir()
-            if (entry / "gitdir").read_bytes().removesuffix(b"\n") == os.fsencode(path / ".git")
+            if (entry / "gitdir").read_bytes().removesuffix(b"\n") in expected
         )
         markers = {"rebase-merge", "rebase-apply", "BISECT_START"}
         if admin.is_symlink() or not markers.isdisjoint(item.name for item in admin.iterdir()):

@@ -6,6 +6,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Trên Windows, `cleanup-merged` nhận đúng đường dẫn dùng dấu / do Git ghi. Một worktree đã mất không còn cản dọn nhánh khác khi hồ sơ quản trị khớp duy nhất và không bận.
+
 - AUD-HAR-618. Kho không có check bắt buộc cần khai `merge_code_checks` trên nhánh đích trước khi nâng cấp để tiếp tục gộp tự động. Xem [hướng dẫn chọn job](framework/11-autonomous-loop/stop-points-and-escalation.md#chọn-job-kiểm-mã).
 
 - AUD-HAR-618. Khi xét bằng chứng CI, `merge-check` nhận ra cả tên job có tiền tố như `CI / pr-title`. Nếu chỉ các job đã biết là không kiểm mã đạt, máy yêu cầu người kiểm tra.
