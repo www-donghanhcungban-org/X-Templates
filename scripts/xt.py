@@ -46,7 +46,7 @@ Lệnh:
                                 Kiểm tĩnh theo loại (gói xt_checks, ADR-0099): nfc credits tokens motion trace ac-trace adr-headings sbom vex pii-vn i18n invisible-chars dedup-leak srm llms-txt design-evidence design-outcome eval-report eval-evidence subprocess-timeout; 0 sạch,
                                 1 có phát hiện, 2 dùng sai.
   progress-check [FILE]         PROGRESS.md: ≤ 8 800 ký tự (dòng 1 + mục ưu tiên > 5 000: cảnh báo), đúng 4 mục, SHA ở Bàn giao phiên là tổ tiên HEAD và có trên nhánh chính.
-  prompt-assets-scan [PATH…] [--exempt F] [--patterns F] [--json]
+  prompt-assets-scan [PATH…] [--exempt F] [--patterns F] [--today D] [--json]
                                 Tài sản prompt: injection, ký tự ẩn, lệnh nguy hiểm, bí mật, bỏ hàng rào, gói/URL không ghim,
                                 system prompt rò rỉ; miễn trừ có reason + expires (SEC-AI-018/028, CMP-LIC-024).
   ci-check [DIR]                Fitness function cho workflow CI (permissions, ghim SHA, timeout, continue-on-error, secret trên PR).
@@ -20391,7 +20391,9 @@ def build_parser() -> argparse.ArgumentParser:
     lns.add_argument("--objective", choices=NEXT_STEP_OBJECTIVES, default=NEXT_STEP_OBJECTIVES[0])
     lns.add_argument(
         "--prs",
-        help="JSON `pr next --json` của PR trong đợt (`-` = stdin; `[]` khi không có PR) — file trong cây làm việc (ngoài"
+        metavar="FILE|-",
+        help="Đường dẫn tệp JSON từ `pr next --json` hoặc `-` để đọc stdin. Khi không có PR, dùng tệp chứa `[]`."
+        " Tệp trong cây làm việc (ngoài"
         " `.autopilot/`) đổi vân tay cây → `verify`",
     )
     lns.add_argument("--status", default=AUDIT_STATUS_DEFAULT, help="sổ audit")

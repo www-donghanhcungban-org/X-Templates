@@ -6,6 +6,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Làm rõ đầu vào `loop next-step --prs`, ghi cờ `prompt-assets-scan --today` và chỉ trình giai đoạn đang `active` trong `/complete` (AUD-HAR-162, AUD-XFEAT-045, AUD-XFEAT-036).
+
 - AUD-HAR-087. Trợ giúp `merge-watch` phân biệt lỗi đọc PR với hết thời gian và giải thích khi `pr next` thấy trạng thái mới hơn.
 
 - XC-DOCAI-025 làm rõ cách ghi thủ công mô tả skill bị loại. Autopilot trỏ tới bảng chọn quy mô và cách đo số MUST hiện tại (AUD-DOC-134, AUD-DOC-304).
