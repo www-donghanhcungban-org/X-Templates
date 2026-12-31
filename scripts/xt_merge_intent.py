@@ -8,6 +8,7 @@ import os
 import re
 import shlex
 import stat
+import sys
 import threading
 import urllib.parse
 from concurrent.futures import Future
@@ -586,7 +587,12 @@ def finish_watch(runtime: ModuleType, decision: dict[str, Any], selector: str, o
     if merged:
         # Chỉ callback REST đã xác minh đích mới cung cấp metadata. Không gọi thêm API để ghi sổ.
         if metadata := decision.get("live_merge_context"):
-            runtime._slices().on_watch(runtime, decision, metadata[0])
+            # Checkout có thể đổi nhánh trong khi chờ CI. Mô-đun nạp muộn có thể thuộc bản trước ADR-0212.
+            record = getattr(runtime._slices(), "on_watch", None)
+            if record is None:
+                print("⚠ xt_slice chưa hỗ trợ ghi từ merge-watch. Chạy pr next để ghi sổ.", file=sys.stderr)
+            else:
+                record(runtime, decision, metadata[0])
         target = selector if PR_URL.fullmatch(selector) else str(decision["pr"])
         print(f"Ghi sổ lát sau merge bằng `xt.py pr next --pr {target}`.", flush=True)
         _cleanup_merged(runtime)

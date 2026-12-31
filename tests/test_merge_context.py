@@ -72,6 +72,15 @@ class MergeContextTest(TmpRepoCase):
         self.assertEqual(self.git("status", "--porcelain"), "")
         self.assertEqual(self.git("rev-parse", "HEAD"), self.head)
 
+    def test_watch_survives_older_slice_module_loaded_after_branch_change(self):
+        with mock.patch.object(xt, "_slices", return_value=object()):
+            rc, out, err = self.watch()
+        self.assertEqual(rc, 0)
+        self.assertIn("PR đã MERGED", out)
+        self.assertIn(f"pr next --pr {pr_url()}", out)
+        self.assertIn("xt_slice", err)
+        self.assertEqual(len([c for c in self.gh.calls if c[2].endswith(f"/pulls/{PR}")]), 1)
+
     def test_watch_records_tracked_merge_once_from_live_read(self):
         import xt_slice
 
