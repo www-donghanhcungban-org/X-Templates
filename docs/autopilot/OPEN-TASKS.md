@@ -10,7 +10,6 @@
 
 | ID | PLAN | Nhóm | Hạn | Người chặn | Lý do |
 |---|---|---|---|---|---|
-| T-5932 | [PLAN-harden-scan-debt.md](PLAN-harden-scan-debt.md) | hoãn | 2026-12-31 | chủ | PreToolUse chặn phép so bổ sung hai bản guard trên toàn corpus (HOOK_BYPASS). Cần môi trường được phép, giữ nguyên hook. |
 | T-1690 | [PLAN-3.11-audit-delta.md](../archive/autopilot/PLAN-3.11-audit-delta.md) | bỏ | - | không | đợt audit 3.11 đã bị các đợt sau thay; sổ quét tới a1d756dc |
 | T-1691 | [PLAN-3.11-audit-delta.md](../archive/autopilot/PLAN-3.11-audit-delta.md) | bỏ | - | không | 3.49.0 đã ký GO và phát hành (#1406) |
 | T-1745 | [PLAN-3.12-lean.md](../archive/autopilot/PLAN-3.12-lean.md) | bỏ | - | không | bản 3.11.1 đã cũ; đích trong `docs/ops/registry.json` ở 3.29.0 tới 3.48.0 |
