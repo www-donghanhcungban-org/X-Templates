@@ -108,7 +108,7 @@ CLOCKS = frozenset(
 )
 ASSERTS = frozenset(
     {"assertLess", "assertLessEqual", "assertGreater", "assertGreaterEqual", "assertTrue", "assertFalse"}
-)
+) | {"assertAlmostEqual"}
 _SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
 
 
@@ -121,6 +121,8 @@ class _Env:
     clocks: frozenset[str] = frozenset()  # `t0 = time.monotonic()`
     timed: frozenset[str] = frozenset()  # `elapsed = time.monotonic() - t0`
     consts: frozenset[str] = frozenset()  # `LIMIT = 5` — hằng dùng làm trần
+    deadlines: frozenset[str] = frozenset()
+    runners: frozenset[str] = frozenset({"run_with_deadline"})
 
 
 def _aliases(tree: ast.AST) -> _Env:
@@ -153,6 +155,17 @@ def _local_nodes(scope: ast.AST) -> Iterator[ast.AST]:
             stack.extend(ast.iter_child_nodes(node))
 
 
+def _bound_names(target: ast.expr, value: ast.expr | None) -> Iterator[tuple[str, ast.expr | None]]:
+    if isinstance(target, ast.Name):
+        yield target.id, value
+    elif isinstance(target, ast.Attribute) and isinstance(target.value, ast.Name) and target.value.id == "self":
+        yield f"self.{target.attr}", value
+    elif isinstance(target, (ast.Tuple, ast.List)):
+        values = value.elts if isinstance(value, (ast.Tuple, ast.List)) else []
+        for i, item in enumerate(target.elts):
+            yield from _bound_names(item, values[i] if len(target.elts) == len(values) else None)
+
+
 def _bindings(scope: ast.AST, nodes: list[ast.AST]) -> Iterator[tuple[str, ast.expr | None]]:
     """(tên, giá trị) của phép gán một tên (`=`, `x: float = …`); tham số của chính hàm `scope` là tên cục bộ không giá
     trị (tham số của lambda bên trong thì không — chúng không che tên của hàm)."""
@@ -162,16 +175,17 @@ def _bindings(scope: ast.AST, nodes: list[ast.AST]) -> Iterator[tuple[str, ast.e
             if arg is not None:
                 yield arg.arg, None
     for node in nodes:
-        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
-            yield node.targets[0].id, node.value
-        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-            yield node.target.id, node.value
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                yield from _bound_names(target, node.value)
+        elif isinstance(node, ast.AnnAssign):
+            yield from _bound_names(node.target, node.value)
 
 
 def _is_number(node: ast.AST | None) -> bool:
     try:
         value = ast.literal_eval(node) if node is not None else None
-    except ValueError:
+    except (TypeError, ValueError):
         return False
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
@@ -190,7 +204,37 @@ def _scope_env(scope: ast.AST, nodes: list[ast.AST], parent: _Env) -> _Env:
         consts=keep(parent.consts, _is_number),
         timed=parent.timed - local,
     )
-    return dataclasses.replace(env, timed=keep(parent.timed, lambda v: any(_is_diff(n, env) for n in ast.walk(v))))
+    imports = {
+        a.asname or a.name
+        for node in nodes
+        if isinstance(node, ast.ImportFrom) and node.module in {"cpu_budget", "tests.cpu_budget"}
+        for a in node.names
+        if a.name == "run_with_deadline"
+    }
+    return dataclasses.replace(
+        env,
+        timed=keep(parent.timed, lambda v: any(_is_diff(n, env) for n in ast.walk(v))),
+        deadlines=keep(parent.deadlines, lambda v: _deadline(v, env)),
+        runners=keep(parent.runners, lambda v: _runner(v, parent.runners | imports)) | imports,
+    )
+
+
+def _runner(node: ast.AST, names: frozenset[str]) -> bool:
+    if isinstance(node, ast.Attribute):
+        return node.attr == "run_with_deadline"
+    return isinstance(node, ast.Name) and node.id in names
+
+
+def _deadline(node: ast.AST, env: _Env) -> bool:
+    if isinstance(node, ast.Name):
+        return node.id in env.deadlines
+    if not isinstance(node, ast.BinOp) or not isinstance(node.op, ast.Add):
+        return False
+    return any(
+        (_is_clock_call(a, env) or (isinstance(a, ast.Name) and a.id in env.clocks))
+        and (_is_number(b) or (isinstance(b, (ast.Name, ast.Attribute)) and _has_number(b, env)))
+        for a, b in ((node.left, node.right), (node.right, node.left))
+    )
 
 
 def _is_diff(node: ast.AST, env: _Env) -> bool:
@@ -205,7 +249,14 @@ def _is_diff(node: ast.AST, env: _Env) -> bool:
 def _has_number(node: ast.AST, env: _Env) -> bool:
     """Có hằng số (chữ số, hoặc tên gán từ hằng số) — trần cứng."""
     return any(
-        (isinstance(n, ast.Constant) and _is_number(n)) or (isinstance(n, ast.Name) and n.id in env.consts)
+        (isinstance(n, ast.Constant) and _is_number(n))
+        or (isinstance(n, ast.Name) and n.id in env.consts)
+        or (
+            isinstance(n, ast.Attribute)
+            and isinstance(n.value, ast.Name)
+            and n.value.id == "self"
+            and f"self.{n.attr}" in env.consts
+        )
         for n in ast.walk(node)
     )
 
@@ -227,7 +278,7 @@ def _asserted(node: ast.AST) -> ast.AST | None:
     `node` không phải khẳng định."""
     if isinstance(node, ast.Assert):
         return node.test
-    if isinstance(node, ast.If) and _fails(node.body):
+    if isinstance(node, ast.If) and (_fails(node.body) or _fails(node.orelse)):
         return node.test
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in ASSERTS:
         return ast.Tuple(elts=[*node.args, *(k.value for k in node.keywords)], ctx=ast.Load())
@@ -236,14 +287,13 @@ def _asserted(node: ast.AST) -> ast.AST | None:
 
 def _is_threshold(node: ast.AST, env: _Env) -> bool:
     test = _asserted(node)
-    if test is None or not _has_number(test, env):
+    if test is None:
         return False
-    return any(_is_diff(n, env) or (isinstance(n, ast.Name) and n.id in env.timed) for n in ast.walk(test))
-
-
-def _callee(node: ast.Call) -> str:
-    fn = node.func
-    return fn.attr if isinstance(fn, ast.Attribute) else fn.id if isinstance(fn, ast.Name) else ""
+    if any(_deadline(n, env) for n in ast.walk(test)):
+        return True
+    return _has_number(test, env) and any(
+        _is_diff(n, env) or (isinstance(n, ast.Name) and n.id in env.timed) for n in ast.walk(test)
+    )
 
 
 def _at_floor(node: ast.AST | None) -> bool:
@@ -255,9 +305,9 @@ def _at_floor(node: ast.AST | None) -> bool:
     return _is_number(node) and ast.literal_eval(node) >= HANG_FLOOR
 
 
-def _bad_deadline(node: ast.AST) -> bool:
+def _bad_deadline(node: ast.AST, env: _Env) -> bool:
     """`run_with_deadline(…)` không phải hạn chống treo khai rõ: hạn không ≥ `HANG_FLOOR` hoặc thiếu chữ `hang=`."""
-    if not (isinstance(node, ast.Call) and _callee(node) == "run_with_deadline"):
+    if not (isinstance(node, ast.Call) and _runner(node.func, env.runners)):
         return False
     kw = {k.arg: k.value for k in node.keywords}
     seconds = node.args[2] if len(node.args) > 2 else kw.get("seconds")
@@ -269,9 +319,12 @@ def _bad_deadline(node: ast.AST) -> bool:
 def _scan(scope: ast.AST, parent: _Env, lines: set[int]) -> None:
     nodes = list(_local_nodes(scope))
     env = _scope_env(scope, nodes, parent)
-    inner = parent if isinstance(scope, ast.ClassDef) else env  # tên ở thân lớp không lọt vào phương thức
+    inner = env
+    if isinstance(scope, ast.ClassDef):
+        attrs = {f"self.{name}" for name, value in _bindings(scope, nodes) if _is_number(value)}
+        inner = dataclasses.replace(parent, consts=parent.consts | attrs)
     for node in nodes:
-        if _is_threshold(node, env) or _bad_deadline(node):
+        if _is_threshold(node, env) or _bad_deadline(node, env):
             lines.add(node.lineno)
         if isinstance(node, _SCOPES):
             _scan(node, inner, lines)
@@ -281,8 +334,9 @@ def hard_time_thresholds(source: str) -> list[int]:
     """Số dòng mọi khẳng định so một khoảng thời gian đo (hiệu hai lần đọc đồng hồ, trực tiếp hay qua biến) với hằng số
     (chữ số hay tên gán từ chữ số), và mọi `run_with_deadline` không phải hạn chống treo khai rõ (`_bad_deadline`).
 
-    Khẳng định: `assertLess/LessEqual/Greater/GreaterEqual/True/False` (cả đối số từ khoá), `assert`,
-    `if …: self.fail(…)`/`raise AssertionError`. Đồng hồ: `time.X()` qua mọi bí danh import. Tên theo phạm vi từ vựng:
+    Khẳng định: `assertLess/LessEqual/Greater/GreaterEqual/AlmostEqual/True/False` (cả đối số từ khoá), `assert`,
+    `self.fail(…)`/`raise AssertionError` trong if hoặc else. Xét cả mốc đồng hồ cộng hằng số.
+    Đồng hồ: `time.X()` qua mọi bí danh import. Tên theo phạm vi từ vựng:
     hàm thấy tên của phạm vi bao (module, hàm ngoài), không thấy tên của hàm anh em; gán lại cục bộ che tên ngoài.
     Vòng chờ có hạn (`while … time.monotonic() < deadline`) không phải khẳng định nên không bị bắt."""
     tree = ast.parse(source)

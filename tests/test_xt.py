@@ -1451,6 +1451,7 @@ class ProgressCheckTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.repo = Path(self.tmp.name)
         self.git("init", "-q", "-b", "main")
+        self.git("config", "--local", "commit.gpgsign", "false")
         self.base = self.commit("a")
 
     def tearDown(self):
@@ -1475,6 +1476,9 @@ class ProgressCheckTest(unittest.TestCase):
         f = self.repo / "PROGRESS.md"
         f.write_text(text, encoding="utf-8")
         return xt.progress_check(f)
+
+    def test_progress_repo_has_local_signing_policy(self):
+        self.assertEqual(self.git("config", "--local", "--bool", "--get", "commit.gpgsign"), "false")
 
     def test_progress_ok_with_ancestor_sha(self):
         self.commit("b")
@@ -1851,6 +1855,7 @@ class GitRepoMixin:
         self.repo = Path(self.tmp.name)
         self.addCleanup(self.tmp.cleanup)
         self.git("init", "-q", "-b", "main")
+        self.git("config", "--local", "commit.gpgsign", "false")
 
     def git(self, *args, env=None) -> str:
         r = subprocess.run(
@@ -1874,6 +1879,10 @@ class GitRepoMixin:
 
 
 class AuditPlanTest(GitRepoMixin, unittest.TestCase):
+    def test_audit_repo_has_local_signing_policy(self):
+        self.init_repo()
+        self.assertEqual(self.git("config", "--local", "--bool", "--get", "commit.gpgsign"), "false")
+
     def test_audit_plan_web_signals(self):
         files = [
             "package.json",
