@@ -4,6 +4,8 @@
 
 ## Đang làm
 
+- Sau #1589 (`4f0865ae`), [sổ rà G7](docs/ops/AUDIT-REPORT-2026-12-31-delta.md) ghi nhận bảy nhóm tới `f5d2fd5c`. Còn 260 xanh mở. Đã chấp nhận 1 đỏ, 15 cam và 33 xanh. Tiếp tục rà thay đổi sau mốc này trước khi ký G7. AUD-TEST-160 và 161 đã có trên `main`.
+
 - HAR-618 đã sửa qua #1575 và #1577 theo [ADR-0210](docs/adr/0210-ci-evidence.md), D-1038. Khi không có check bắt buộc, chỉ job kiểm mã đã khai ở nhánh đích mới được tính. Hai ca G4 trả `human`. Sổ audit còn 285 xanh mở và 1 đỏ, 16 cam, 33 xanh đã chấp nhận. Chưa phát hành thay đổi. Trước nâng cấp, xem [hướng dẫn chọn job](framework/11-autonomous-loop/stop-points-and-escalation.md#chọn-job-kiểm-mã).
 
 - [Rà lại cả 19 mục đỏ và cam](docs/ops/AUDIT-REPORT-2026-12-30-recheck.md) sau #1571 (`3282dd6c`). HAR-392 đã chốt thiết kế ở [ADR-0209](docs/adr/0209-issue-intake.md), chưa bật F-113. Còn 1 đỏ, 17 cam và 294 xanh mở. HAR-622 qua 9 ca Git Bash thật, thiếu tên ngắn 8.3 ở kho tạm.
