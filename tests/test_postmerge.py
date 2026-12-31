@@ -14,7 +14,7 @@ import tempfile
 import types
 import unittest
 import unittest.mock
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -281,6 +281,16 @@ class PostMergeTest(unittest.TestCase):
 
         with unittest.mock.patch.object(subprocess, "run", check):
             self.assertEqual(len(pm.sweep_branches(self.repo, True).done), 1)
+
+    def test_windows_gitdir_keeps_exact_case(self) -> None:
+        admin = self.tmp / "worktrees" / "entry"
+        admin.mkdir(parents=True)
+        path = PureWindowsPath("C:/Projects/Case")
+        with unittest.mock.patch.object(pm, "_git", return_value=(0, str(self.tmp))):
+            for name in (path / ".git", (path / ".git").as_posix()):
+                (admin / "gitdir").write_bytes(os.fsencode(name) + b"\n")
+                self.assertEqual(pm._missing_admin(self.repo, path), admin)
+                self.assertIsNone(pm._missing_admin(self.repo, path.with_name("case")))
 
     def test_missing_worktree_preserves_branch_and_checks_admin_state(self) -> None:
         tree = self.tree("feat/missing")
