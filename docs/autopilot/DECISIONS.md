@@ -2451,3 +2451,10 @@
 - Chọn: Khai danh sách tên job kiểm mã trong xt.yaml ở nhánh đích, thiếu bằng chứng thì human
 - Lý do (tiêu chí chất lượng cuối): Ngày 30/12 hai ca tên ghép trả merge sai. Danh sách loại trừ không bao quát tên riêng. Chính sách ở nhánh đích tránh PR tự cấp quyền.
 - Đường lùi: Trước phát hành giữ bản hiện hành và yêu cầu xác nhận thủ công khi chưa đủ bằng chứng.
+
+### D-1039 · 2026-12-31T00:51:34+00:00 · Xử lý nợ G7 và hồi quy gitdir của Git Windows thế nào?
+
+- Phương án: (1) Dựng ghim, nhận đúng hai cách viết gitdir, kiểm lại rồi quét delta và verify toàn bộ · (2) Giữ chặn dọn nhánh trên Windows, hoãn G7
+- Chọn: Dựng ghim, nhận đúng hai cách viết gitdir, kiểm lại rồi quét delta và verify toàn bộ
+- Lý do (tiêu chí chất lượng cuối): Ca worktree mất trên Windows thất bại vì Git ghi dấu gạch xuôi. So byte cả đường dẫn vẫn giữ phân biệt hoa thường và kiểm bản ghi duy nhất.
+- Đường lùi: Hoàn nguyên PR dọn nhánh nếu kiểm tra Windows hoặc kiểm trạng thái bận thất bại.
