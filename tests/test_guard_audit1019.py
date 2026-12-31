@@ -495,8 +495,17 @@ class ReviewMarkerForgeTest(unittest.TestCase):
             with mock.patch.object(guard.os, "open", side_effect=OSError("EACCES")):
                 self.assertTrue(guard._file_has_mark(str(plain), None))
             self.assertFalse(guard._file_has_mark(str(plain), None))
+            if hasattr(os, "mkfifo"):
+                fifo = Path(d, "body.fifo")
+                os.mkfifo(fifo)
+                self.assertTrue(guard._file_has_mark(str(fifo), None))
+                self.assertEqual(final("gh pr comment 5 -F body.fifo", Path(d)), "deny")
             Path(d, "body").write_text(MARK, encoding="utf-8")  # tên không có `.`/`/`
             Path(d, "big.md").write_text("x" * ((1 << 20) + 1), encoding="utf-8")
+            # AUD-TEST-034: tệp tăng sau khi đo kích thước. Mẫu nhỏ vẫn phải cho qua.
+            with mock.patch.object(guard.os, "fstat", return_value=plain.stat()):
+                self.assertFalse(guard._file_has_mark(str(plain), None))
+                self.assertTrue(guard._file_has_mark(str(Path(d, "big.md")), None))
             Path(d, "esc.json").write_text(json.dumps({"body": MARK}).replace("<", "\\u003c"), encoding="utf-8")
             Path(d, "inc.md").write_text(MARK.replace("clean", "inconclusive"), encoding="utf-8")
             Path(d, "sub").mkdir()

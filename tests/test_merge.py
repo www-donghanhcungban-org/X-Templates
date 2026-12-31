@@ -2825,6 +2825,16 @@ class PrNextCliTest(unittest.TestCase):
         self.assertNotIn("head", xt.read_reviews(self.base)["7"]["rethinks"][0])
         self.assertEqual(json.loads(self.nxt(p, "--json")[1])["action"], "review")
 
+    def test_rethink_identity_does_not_mark_non_release_head(self):
+        """AUD-TEST-030: review có danh tính, đã kết luận và cùng cây vẫn không phải PR cắt bản."""
+        head = self.commit({"src/a.py": "x = 1\n"})
+        review = {"head": head, "clean": False, "at": "2026-10-27T01:00:00Z"}
+        p = {**self.big, "headRefOid": head, "reviewIdentity": "rev-bot", "xtReviews": [review]}
+        self.assertEqual(json.loads(self.nxt(p, "--json")[1])["action"], "rethink")
+        self.decisions(self.base, f"### D-049 · {self.soon(5)} · PR #7: đổi cách xử lý sau review?")
+        self.assertEqual(self.rethink("D-049", p)[0], 0)
+        self.assertNotIn("head", xt.read_reviews(self.base)["7"]["rethinks"][0])
+
     def test_rethink_marks_unfixed_head_only_from_debt(self):
         """AUD-HAR-135: `pr rethink` từ `debt` ghi head "chưa sửa" chỉ khi cây chưa đổi ngoài sổ — `pr next` = `fix`; head
         đã có bản sửa → không ghi; ADR-0062 (review 1 lần): `pr next` = `debt` (khai bản sửa bằng `pr debt --fixed`), không
