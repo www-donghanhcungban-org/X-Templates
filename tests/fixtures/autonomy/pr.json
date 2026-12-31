@@ -39,6 +39,19 @@
  },
  "cases": [
   {
+   "id": "pr-har618-only-qualified-title",
+   "origin": "repro",
+   "refs": ["AUD-HAR-618"],
+   "input": {
+    "pr": {
+     "statusCheckRollup": [
+      {"__typename": "CheckRun", "name": "CI / pr-title", "status": "COMPLETED", "conclusion": "SUCCESS"}
+     ]
+    }
+   },
+   "expect": {"eligible": false, "auto_merge_ok": true, "verdict": "human"}
+  },
+  {
    "id": "pr-control-fast",
    "origin": "control",
    "refs": [],

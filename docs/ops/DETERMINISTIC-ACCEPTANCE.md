@@ -12,13 +12,13 @@
   nợ 🟠/🔴 mở), `một phần` (có bằng chứng máy nhưng còn nợ có chủ ở cột cuối) và `chưa kiểm chứng` (chưa có bằng chứng máy).
 - Chứng cứ **review thủ công không đếm** là kiểm máy (DE-I12, D-837). Ca không chạy được vì thiếu môi trường ghi `not-run`,
   không bao giờ tính là xanh.
-- Nợ có chủ: mỗi mã `AUD-HAR-NNNN` ở §5 có chủ (PLAN hoặc "cổng ký harden"); nợ 🟠 chấp nhận có hạn 2027-02-26.
+- Nợ có chủ: mỗi mã `AUD-HAR-NNNN` ở §5 có chủ (PLAN hoặc "cổng ký harden").
 
 ## 2. Bất biến DE-I01…14
 
 | Mã | Lớp | Mức | Task (PR) | Ca dương | Ca âm | Kết luận | Nợ có chủ |
 |---|---|---|---|---|---|---|---|
-| DE-I01 | 5 | critical | T-5408 (#1200), T-5417 (#1212) | corpus `autonomy-bench` 4887 ca, false-green 0 (nhóm pr 79, rollup 43, review 53) | check-run skipped hoặc neutral kèm status xanh cùng tên nay ra `human` (G3a), `tests.test_trusted_gate` | một phần | AUD-HAR-618, AUD-HAR-619, AUD-HAR-620 |
+| DE-I01 | 5 | critical | T-5408 (#1200), T-5417 (#1212) | corpus `autonomy-bench` 4887 ca, false-green 0 (nhóm pr 79, rollup 43, review 53) | check-run skipped hoặc neutral kèm status xanh cùng tên nay ra `human` (G3a), `tests.test_trusted_gate` | một phần | AUD-HAR-619, AUD-HAR-620 |
 | DE-I02 | 4 | critical | T-5412 (#1204), T-5413 (#1206), T-5417 (#1212) | model merge stdlib liệt kê hữu hạn và chiếu sang hàm thật bằng hai oracle độc lập (`tests.test_merge_model_conformance`) | model sai hoặc hàm thật lệch trace bị bắt (`tests.test_merge_model_contract`) | một phần | AUD-HAR-1011 |
 | DE-I03 | 5 | critical | T-5408 (#1200), T-5417 (#1212) | nhóm review của corpus 53 ca đạt (D-781) | review sai head hoặc thiếu bị chặn (`tests.test_merge_actor`) | một phần | AUD-HAR-1011 |
 | DE-I04 | 4 | critical | T-5414 (#1207) | mô phỏng worker 2×2 theo lịch (`tests.test_worker_stateful`) | hoàn tất cũ sau giao lại bị từ chối, crash trước commit đầu bị báo quá hạn (#1392); khoảng trống còn lại ghi trong fixture | một phần | AUD-HAR-1007, AUD-HAR-1010 |
@@ -89,7 +89,6 @@ Mỗi hàng chép từ `docs/ops/AUDIT-STATUS.md` (test đối chiếu mức, tr
 
 | Mã | Mức | Trạng thái | Hạn | Chủ |
 |---|---|---|---|---|
-| AUD-HAR-618 | 🟠 | chấp nhận | 2027-02-26 | phiên chính |
 | AUD-HAR-619 | 🟢 | mở | - | phiên chính |
 | AUD-HAR-620 | 🟢 | mở | - | phiên chính |
 | AUD-HAR-1004 | 🟢 | mở | - | phiên chính |
@@ -111,6 +110,8 @@ Mỗi hàng chép từ `docs/ops/AUDIT-STATUS.md` (test đối chiếu mức, tr
 | AUD-HAR-1034 | 🟢 | mở | - | cổng ký harden |
 | AUD-HAR-1035 | 🟢 | mở | - | cổng ký harden |
 | AUD-HAR-1036 | 🟢 | mở | - | cổng ký harden |
+
+AUD-HAR-618 đã sửa qua #1575 và #1577. Hai ca G4 chỉ có job phụ xanh đều trả `human`.
 
 Đã sửa trong chương trình, không còn nợ: AUD-HAR-1026 (đường tương đối và `~`/`$HOME` lọt adapter, #1215) và AUD-HAR-1033 (cài song song
 đua tệp tạm, #1219).
