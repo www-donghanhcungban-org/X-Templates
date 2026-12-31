@@ -1376,6 +1376,11 @@ class CliContractTest(unittest.TestCase):
         self.assertIn("mã thoát:", out)
         self.assertIn("3 lỗi GitHub", out)  # PRF-CLI-001: mọi mã thoát xt.py trả đều ghi trong --help (AUD-HAR-062)
         self.assertIn("126 guard cấm", out)
+        self.assertIn("2 lỗi đọc PR của merge-watch", " ".join(out.split()))
+        watch = " ".join(self.run_xt("merge-watch", "--help").stdout.split())
+        for detail in ("1 cần hành động", "2 lỗi đọc PR", "3 hết thời gian", "141 bên đọc đóng ống"):
+            self.assertIn(detail, watch)
+        self.assertIn("pr next có thể thấy trạng thái mới hơn", watch)
 
     def test_blueprint_status_json_from_stdin(self):
         bp = "- [x] `A-001` **MUST** a\n- [ ] `A-002` **MUST** b\n- [~] `A-003` **SHOULD** c\n"

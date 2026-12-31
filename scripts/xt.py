@@ -19997,8 +19997,9 @@ def build_parser() -> argparse.ArgumentParser:
         "  xt.py blueprint-status BLUEPRINT.md --strict\n"
         "  xt.py loop record --task T-001 -- python3 -m unittest\n\n"
         "Công cụ khung X-Templates (cần CPython 3.13 trở lên)",
-        epilog="mã thoát: 0 ổn · 1 vi phạm/chưa đạt · 2 sai cách dùng hoặc không đọc được file/thư mục · 3 lỗi GitHub/"
-        "hết giờ (`merge-watch`, `pr reviewed`, `loop ci-triage`), hết lượt (`perf trial start`) · 4 thu hồi chưa về vân tay"
+        epilog="mã thoát: 0 ổn · 1 vi phạm/chưa đạt · 2 lỗi đọc PR của merge-watch, sai cách dùng hoặc không đọc được file/thư mục"
+        " · 3 lỗi GitHub (`pr reviewed`, `loop ci-triage`), hết giờ (`merge-watch`), hết lượt (`perf trial start`)"
+        " · 4 thu hồi chưa về vân tay"
         " lúc start (`perf trial`) · 126 guard cấm lệnh (`guard-check`, Gate — LOOP-STOP-027)",
     )
     xd = _sibling_imports("xt_distribution", None)  # xt.py chép lẻ (thiếu module) thì chỉ còn phiên bản
@@ -20284,7 +20285,13 @@ def build_parser() -> argparse.ArgumentParser:
     sync.add_argument("--branch", default="main", help="nhánh đã fetch từ origin (mặc định main)")
     (ab := addon("autonomy_bench")) and ab.add_parsers(sub, sys.modules[__name__])  # corpus tự hành (AUTO-07, ADR-0090)
     (mu := addon("mutate")) and mu.add_parsers(sub, sys.modules[__name__])  # mutate-guard (T-3655; T-5410 tách)
-    pw = sub.add_parser("merge-watch", help="gọi merge-check định kỳ tới khi PR xong hoặc cần hành động (ADR-0021)")
+    pw = sub.add_parser(
+        "merge-watch",
+        help="gọi merge-check định kỳ tới khi PR xong hoặc cần hành động (ADR-0021)",
+        epilog="Mã thoát theo lần kiểm merge-check cuối. 0 đã gộp hoặc đủ điều kiện gộp · 1 cần hành động hoặc PR đóng"
+        " chưa gộp · 2 lỗi đọc PR liên tiếp đến ngưỡng · 3 hết thời gian chờ · 141 bên đọc đóng ống."
+        " Dòng pr next có thể thấy trạng thái mới hơn. Nếu khác, chạy lại pr next trước khi hành động.",
+    )
     pw.add_argument("--pr", help="số/URL/nhánh của PR (mặc định PR của nhánh hiện tại)")
     pw.add_argument("--interval", type=int, default=30, help="giây giữa hai lần kiểm (mặc định 30)")
     pw.add_argument("--max-minutes", type=int, default=240, help="tổng thời gian chờ tối đa (mặc định 240)")
