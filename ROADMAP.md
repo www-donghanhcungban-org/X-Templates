@@ -5,6 +5,22 @@ X-Templates có thể nâng khung, tiếp tục làm việc và quay về bản 
 Đợt rà đã tái hiện ba trường hợp báo thành công sai. [Báo cáo và giới hạn kiểm tra](docs/ops/AUDIT-REPORT-2026-12-28-full.md)
 ghi mốc ban đầu. [PLAN thực hiện](docs/autopilot/PLAN-harden-owner-2026-12-28.md) ghi thứ tự PR và cách nghiệm thu.
 
+## Ưu tiên sản phẩm · UI/UX
+
+Theo D-1044, dành một luồng đại diện cho từng thay đổi giao diện quan trọng. Người dùng cần nhận ra
+sản phẩm qua nội dung và bố cục, thấy ngay việc chính, hoàn thành được cả trên điện thoại và sửa sai
+mà không mất công đã làm. Với việc tinh chỉnh, lưu cùng một tác vụ trước và sau, chọn một đại lượng
+như số thao tác thừa, vị trí kết quả đầu hoặc thời gian phục hồi. Đánh giá độ hoàn thiện từ ảnh và thao tác
+trong lần kiểm sẵn có.
+
+Theo D-1045, mỗi dự án có UI dành một lần chọn sau chốt PLAN. Dựng [bảy bản tương tác A–G](framework/templates/DESIGN-OPTIONS.md),
+so cùng tác vụ, đề xuất một và chờ chủ dự án chọn. Dùng lại quyết định đã có cho các lát tiếp theo.
+
+Trong giai đoạn trả nợ, ưu tiên [Thư viện và Tổng quan](docs/autopilot/PLAN-harden-ui-quality.md)
+trong phần việc UI, song song với nâng cấp khi đủ nguồn lực. Tiếp theo là [luồng thành viên](docs/ops/UI-QUALITY-PILOT.md)
+trên gói ứng dụng và luồng đọc trên trang giới thiệu. Mỗi luồng cần thể hiện được chất riêng của sản phẩm.
+Giữ ưu tiên phục hồi, phân quyền và dữ liệu. Đánh giá riêng lỗi lọt, chi phí và số lần sửa trước khi nhân rộng.
+
 ## Sản phẩm cần cải thiện cho ai
 
 | Người dùng | Việc họ cần làm trọn vẹn | Kết quả phải nhìn thấy |
@@ -41,6 +57,8 @@ vẫn có hiệu lực. Khi một mốc bị chặn, tiếp tục các việc đ
 3. **Thử có đối chứng.** Cải thiện tra cứu tiếng Việt khi đã khóa bộ câu hỏi mới. Đo cả tìm đúng và biết từ chối.
    Đưa câu đã lộ vào bộ hồi quy. Chỉ thay mặc định nếu qua ngưỡng ở mục 4 của kế hoạch 30 ngày.
    [Design-First](docs/ops/DESIGN-FIRST-BENCH.md) cần có số riêng về việc hoàn tất và sửa lại trước khi ưu tiên thêm.
+   [Kế hoạch UI/UX D-1043](docs/autopilot/PLAN-harden-ui-quality.md) nối nợ kiểm giao diện với T-5864 và T-5880…5883.
+   Trả nợ trước, giữ mặc định khi chưa đủ bằng chứng.
 4. **Chưa đầu tư.** Phiên bản 4.0, thêm gói sản phẩm, mở quyền merge liên kho, bật lại PowerShell, mua dịch vụ hay tách lớn mã lõi.
    Mỗi đề xuất mới phải chỉ ra người dùng đang bị chặn, bằng chứng, phương án lùi và việc sẽ nhường chỗ. Xét 4.0 khi buộc phá tương thích.
 
