@@ -6,6 +6,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Khi `VERSION` trên đĩa hoặc trong gói sai UTF-8, CLI trả `unknown` để vẫn chạy được chẩn đoán (AUD-CODE-076).
+
 - Khi checkout đổi phiên bản lúc chờ CI và `xt_slice` cũ chưa có `on_watch`, `merge-watch` vẫn báo kết quả và nhắc ghi sổ bằng `pr next` (HAR-627, tái hiện sau #1588).
 
 - AUD-HAR-627. `merge-watch` ghi sự kiện gộp cho PR đã theo dõi đúng head từ phản hồi REST hiện có. `pr next` ghi nhận cả thay đổi head. Hai lệnh dùng chung khoá khi ghi sự kiện gộp.

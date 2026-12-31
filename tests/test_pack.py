@@ -638,6 +638,19 @@ class ArtifactHelpersTest(unittest.TestCase):
             self.assertFalse(xt.sibling_exists("xt_field.py"))
             self.assertIsNone(xt.artifact_member("xt_flow.py"))
 
+    def test_invalid_utf8_version(self):
+        scripts = self.tmp / "scripts"
+        scripts.mkdir()
+        version = self.tmp / "VERSION"
+        version.write_bytes(b"1.0.0\xff")
+        with self.at(scripts):
+            self.assertEqual(xt.framework_version(), "unknown")
+        version.write_bytes(b"1.2.3")
+        with zipfile.ZipFile(self.pyz, "w") as archive:
+            archive.writestr("VERSION", b"7.7.7\xff")
+        with self.at(self.pyz):
+            self.assertEqual(xt.framework_version(), "unknown")
+
     def test_zip_layout_finds_members(self):
         with self.at(self.pyz):
             self.assertTrue(xt.in_artifact())
