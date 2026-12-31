@@ -6,6 +6,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- AUD-HAR-087. Trợ giúp `merge-watch` phân biệt lỗi đọc PR với hết thời gian và giải thích khi `pr next` thấy trạng thái mới hơn.
+
 - XC-DOCAI-025 làm rõ cách ghi thủ công mô tả skill bị loại. Autopilot trỏ tới bảng chọn quy mô và cách đo số MUST hiện tại (AUD-DOC-134, AUD-DOC-304).
 
 - Trên Windows, `cleanup-merged` nhận đúng đường dẫn dùng dấu / do Git ghi. Một worktree đã mất không còn cản dọn nhánh khác khi hồ sơ quản trị khớp duy nhất và không bận.
