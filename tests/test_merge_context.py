@@ -72,6 +72,26 @@ class MergeContextTest(TmpRepoCase):
         self.assertEqual(self.git("status", "--porcelain"), "")
         self.assertEqual(self.git("rev-parse", "HEAD"), self.head)
 
+    def test_watch_records_tracked_merge_once_from_live_read(self):
+        import xt_slice
+
+        def merged():
+            return [e for e in xt_slice.events(xt, self.repo) if e["kind"] == "merged"]
+
+        self.assertEqual(self.watch()[0], 0)
+        self.assertEqual(merged(), [])
+        self.assertTrue(xt.slice_append(self.repo, "PLAN/T-007", "pr", "pr next", PR, {"head": "e" * 40}))
+        self.assertEqual(self.watch()[0], 0)
+        self.assertEqual(merged(), [])
+        self.assertTrue(xt.slice_append(self.repo, "PLAN/T-007", "pr", "pr next", PR, {"head": self.head}))
+        self.gh.calls.clear()
+        for _ in range(2):
+            self.assertEqual(self.watch()[0], 0)
+        self.assertEqual(len([c for c in self.gh.calls if c[2].endswith(f"/pulls/{PR}")]), 2)
+        (event,) = merged()
+        self.assertEqual((event["ref"], event["slice"], event["source"]), (PR, "PLAN/T-007", "merge-watch"))
+        self.assertEqual(event["data"], {"merge_sha": self.gh.merged_sha})
+
     def test_closed_unmerged_and_eligible_pr_do_not_record(self):
         self.gh.merged = False
         for state, rc in [("closed", 1), ("open", 0)]:

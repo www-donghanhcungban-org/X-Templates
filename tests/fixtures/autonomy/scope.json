@@ -1278,6 +1278,12 @@
    ]
   },
   {
+   "reason": "ADR-0212 kiểm ghi sổ lát sau khi nhận kết quả, ngoài quyết định của corpus. tests.test_merge_context kiểm phản hồi REST và số lượt đọc. tests.test_slice_ledger_e2e kiểm hai nguồn ghi đồng thời và lỗi khoá.",
+   "ids": [
+    "AUD-HAR-627"
+   ]
+  },
+  {
    "reason": "Rà #964: hàm chính sách thuần `xt_resource_policy.allocate` giữ chỗ chuỗi đang chạy (630) và nén `cpu_min` ở serialized_full (631) do tests.test_resource_policy kiểm bằng ca tái hiện trực tiếp; đây là phép tính cấp phát CPU/RAM, không phải quyết định hook/merge của corpus review.json/guard.json.",
    "ids": [
     "AUD-HAR-630",

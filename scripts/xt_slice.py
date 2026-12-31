@@ -142,8 +142,29 @@ def pr_slice(core: ModuleType, base: Path, n: str) -> str | None:
     return current
 
 
+def _merged_once(core: ModuleType, base: Path, sid: str | None, source: str, n: str, sha: str | None) -> None:
+    """Tuần tự hoá hai nguồn ghi cùng PR trong một checkout. Lỗi số đo không đổi verdict."""
+    if not sid:
+        return
+    try:
+        with core._state_lock(base):
+            if not any(ev["kind"] == "merged" and ev["ref"] == n for ev in events(core, base)):
+                append(core, base, sid, "merged", source, n, {"merge_sha": sha})
+    except OSError as exc:
+        print(f"⚠ không khoá được sổ lát cho PR #{n} ({exc})", file=sys.stderr)
+
+
+def on_watch(core: ModuleType, decision: Doc, sha: str) -> None:
+    """AUD-HAR-627: chỉ nối vào lát đã thấy đúng head, không tự gán cho task hiện hành."""
+    base = core.loop_root(core.project_dir())
+    n = str(decision["pr"])
+    tracked = [ev for ev in events(core, base) if ev["ref"] == n and ev["kind"] == "pr"]
+    if tracked and tracked[-1]["data"].get("head") == decision["head"]:
+        _merged_once(core, base, tracked[0]["slice"], "merge-watch", n, sha)
+
+
 def on_pr(core: ModuleType, base: Path, pr: Doc, d: Doc, preview: bool = False) -> None:
-    """`pr next`: sự kiện `pr` lần đầu thấy PR rồi mỗi lần verdict hay `mergeable` đổi (`mergeable` nuôi
+    """`pr next`: sự kiện `pr` lần đầu thấy PR rồi mỗi lần head, verdict hay `mergeable` đổi (`mergeable` nuôi
     `ever_conflicted_pr_rate`); `merged` một lần khi PR đã merge. Lát = `pr_slice` (lát của sự kiện `pr` đầu của PR)."""
     n = str(d.get("pr") or pr.get("number") or "")
     if preview or not n:  # `--pr-json`: chỉ xem trước, sổ chỉ nối thêm không nhận ảnh chụp (AUD-HAR-626)
@@ -152,12 +173,12 @@ def on_pr(core: ModuleType, base: Path, pr: Doc, d: Doc, preview: bool = False) 
     sid = pr_slice(core, base, n)
     data = {"verdict": d.get("verdict"), "head": str(d.get("head") or ""), "mergeable": pr.get("mergeable")}
     last = next((ev["data"] for ev in reversed(mine) if ev["kind"] == "pr"), None)
-    if last is None or (last.get("verdict"), last.get("mergeable")) != (data["verdict"], data["mergeable"]):
+    if last is None or any(last.get(key) != value for key, value in data.items()):
         append(core, base, sid, "pr", "pr next", n, data)
     if pr.get("state") == "MERGED" and not any(ev["kind"] == "merged" for ev in mine):
         commit = pr.get("mergeCommit")
         sha = commit.get("oid") if isinstance(commit, dict) else None
-        append(core, base, sid, "merged", "pr next", n, {"merge_sha": sha if isinstance(sha, str) else None})
+        _merged_once(core, base, sid, "pr next", n, sha if isinstance(sha, str) else None)
 
 
 def _serving(core: ModuleType, base: Path, receipt: Doc) -> bool:
