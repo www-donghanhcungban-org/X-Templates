@@ -4,6 +4,25 @@ Bản đầy đủ của từng quyết định ở [`adr/`](adr/). Trang này t
 
 [Đề xuất nâng cấp theo quy mô dự án và tác vụ quản trị](autopilot/PLAN-integrated-upgrade-2026-11-27.md).
 
+## Khi đọc quyết định cũ
+
+Xem [ADR-0211](adr/0211-decision-index.md) về cách tra các đính chính.
+
+Các ADR lưu quyết định tại thời điểm viết. Bảng này đối chiếu phần thay đổi với mã tại `7f8cd24f` ngày 31/12/2026.
+
+| ADR gốc | Phần cần đọc cùng |
+|---|---|
+| 0008, 0009, 0014 | [ADR-0029](adr/0029-two-executor-tiers-milestone-audit-release-check.md) làm rõ việc phân công, kiểm tra theo mốc và cổng phát hành. ADR-0033 thay phần kiểm theo mốc của pha build. |
+| 0017, 0018, 0019 | [ADR-0040](adr/0040-build-phase-local-actions-allowed.md) phân biệt quyền thao tác cục bộ trong pha build với quyền gộp PR. Ba dạng `git reset --hard`, `git clean` và `dd` ở ADR-0017 §2 do [guard](../.claude/hooks/guard.py) xét theo ngữ cảnh. Chúng không có trong [danh sách cấm tĩnh](../.claude/settings.json). |
+| 0023, 0024, 0027 | [ADR-0028](adr/0028-single-merge-eligibility.md) thống nhất điều kiện gộp, bao gồm review đúng head khi bắt buộc. Đọc tiếp ADR-0032 và ADR-0036 trước khi áp dụng hướng dẫn về `merge-gate`. |
+| 0031 | ADR-0031 được làm rõ ở [ADR-0040](adr/0040-build-phase-local-actions-allowed.md) về quyền cục bộ và [ADR-0041](adr/0041-build-phase-minimal-gates.md) về cổng tối thiểu. |
+| 0034 | [ADR-0039](adr/0039-minimal-target-ci-jobs.md) thay phần chia job theo từng tác vụ của ADR-0034. |
+| 0052 | Đường lùi ghi `perf compare --schema 1` không dùng được. Kiểm giao diện bằng `python3 scripts/xt.py perf compare --help`. Lệnh so sánh nhận hai tệp, ví dụ `perf compare truoc.json sau.json`. |
+| 0053, 0059 | ADR-0059 §6 bổ sung PR cắt bản, lượt cuối chưa kết luận và `review_identity` vào các trường hợp xét `rethink`. Xem ADR-0062 về thay đổi lượt rà. Khi phát hành, kiểm cả hàng `review_debt` trong `release-check` theo ADR-0057, kể cả khi PR đã gộp. |
+| [0094](adr/0094-python-313-floor.md) | Để tính chi phí chạy Python 3.13, xem ma trận `compat-py313` của [CI](../.github/workflows/ci.yml). Tại mốc đối chiếu, ma trận có 10 phần chạy riêng ngoài 10 phần của `test`. |
+
+## Chỉ mục theo số
+
 - [ADR-0001](adr/0001-framework-as-id-library-with-machine-composition.md): khung là thư viện ID, máy ghép và máy kiểm "xong".
 - [ADR-0002](adr/0002-harness-stop-points-and-evidence-hooks.md): hook chặn hành động nguy hiểm, Stop hook đọc bằng chứng.
 - [ADR-0003](adr/0003-scale-s-floor-only.md): ở quy mô S chỉ sàn (baseline, hồ sơ, ngành) là MUST.
@@ -84,8 +103,8 @@ Bản đầy đủ của từng quyết định ở [`adr/`](adr/). Trang này t
 - [ADR-0048](adr/0048-optimize-skill-and-field-loop.md): `/optimize` chỉ cho ngân sách đang đỏ có số (`release-check` hàng `perf`, `docs/ops/FIELD-<ngày>.json` do người xuất — agent không cầm khoá production; giai đoạn sản phẩm 3 thêm mục tiêu chưa đỏ, `LOOP-OPT-017`); người xác nhận spec/UX/bảo mật **một lần** ở `GO-NO-GO.md`; bản chỉ tối ưu nghiệm thu delta; `LOOP-OPT-005` MUST@M.
 - [ADR-0049](adr/0049-workflow-in-fanout-skills.md): `/audit` và `/research` nhiều mục dùng tool Workflow khi người gõ trực tiếp và có tool (cùng luật nhánh subagent: agent chỉ đọc, lô ≤ 5, phiên chính gộp và quyết; gọi từ `/autopilot`/`/complete` → subagent); không bật `ultracode` mặc định.
 - [ADR-0050](adr/0050-raise-dir-size-caps.md): trần tổng byte thư mục (`scripts/`, `.claude/hooks/`, `framework/11-autonomous-loop/`) nâng thêm 1 MiB mỗi nhóm theo chủ repo; trần từng file nạp đầu phiên giữ nguyên.
-- [ADR-0051](adr/0051-split-session-attach-from-resume.md): tách "gắn phiên mới" khỏi "giải quyết việc chờ / mở block" — `loop attach`, `loop resolve`, `loop unblock`; `loop resume` giữ nghĩa cũ và in cảnh báo (D-201; lát 1 của nghiên cứu ba vòng, chưa triển khai).
-- [ADR-0052](adr/0052-loop-state-rev-progress-perf-v2-next-step.md): state có `rev`, chặn không-tiến-triển theo task, mẫu perf v2, `loop next-step` chỉ đọc — lát 0–2 của nghiên cứu ba vòng; `perf trial` hoãn sang ADR riêng (D-202, D-203; lát 0–1 ở 3.28.0, lát 2 đang làm).
+- [ADR-0051](adr/0051-split-session-attach-from-resume.md): Đã triển khai `loop attach` để gắn phiên, `loop resolve` để giải quyết việc chờ và `loop unblock` để mở lại vòng. `loop resume` giữ nghĩa cũ (D-201).
+- [ADR-0052](adr/0052-loop-state-rev-progress-perf-v2-next-step.md): Đã triển khai các lát 0–2 về `rev`, tiến triển theo task, mẫu perf v2 và `loop next-step` chỉ đọc. Xem ADR-0071 cho lát 3 về `perf trial`.
 - [ADR-0053](adr/0053-review-round-budget-per-pr.md): ngân sách review mỗi PR — hai lượt chưa sạch rồi `pr next` trả `rethink`, thêm lượt qua `pr rethink --decision D-NNN`; review trước PR dùng cho đúng head (D-209; phần duyệt của PLAN-phase-gated-review). Quyết định 2 thay bởi ADR-0059.
 - [ADR-0054](adr/0054-fail-closed-unavailable-state-lock-and-guard-loader.md): không ghi state khi thiếu khoá, không thực thi khi guard lỗi nạp (fail-closed).
 - [ADR-0055](adr/0055-optional-install-policy-presets.md): preset chính sách cài đặt tuỳ chọn (`install.py --preset`).
@@ -97,7 +116,7 @@ Bản đầy đủ của từng quyết định ở [`adr/`](adr/). Trang này t
 - [ADR-0144](adr/0144-ui-design-capability.md): `/ui-design` dẫn từ brief tới UI chạy được, nạp kiến thức theo tác vụ và dùng `/ui-verify`; [nghiên cứu frontend/UI/UX](../research/2026-12-07-frontend-design-capability.md), không thêm lượt reviewer mặc định.
 - [ADR-0145](adr/0145-focused-ui-ux-skills.md): chọn lọc mục 06 của stored để thêm `/ui-system`, `/ui-motion`, `/ux-flow` và reference tinh chỉnh thị giác; [phạm vi nguồn, lựa chọn và kiểm chứng](../research/2026-12-08-stored-ui-ux-skills.md).
 - [ADR-0146](adr/0146-project-specific-ui-ux-catalog.md): thêm 19 specialist để agent chọn theo dự án; [catalog 24 skill UI/UX](../framework/06-design-ux/skill-catalog.md), [nguồn và bằng chứng](../research/2026-12-08-ui-ux-specialist-catalog.md). Tổng repo 40 skill khi ban hành ADR-0146 (nay 58, xem [catalog toàn khung](../framework/skill-catalog.md)); method đọc theo nhiệm vụ, phân phối qua installer hiện có.
-- [ADR-0061](adr/0061-adaptive-agent-topology.md): cấu hình agent theo loại việc — mặc định một agent chính tự làm (`topo: self`), `review`/`parallel`/`audit` theo độ độc lập; đợt song song ≤ 4; `rethink` ≤ 1/PR; KPI thời gian trong `loop stats` (nhận định chủ dự án 2026-11-01).
+- [ADR-0061](adr/0061-adaptive-agent-topology.md): Đã triển khai `loop status --json` với `topology`, `plan waves` và số đo thời gian tới xanh trong `loop stats`. [ADR-0135](adr/0135-parallel-wave-default-three.md) đổi mặc định từ 4 xuống 3.
 - [ADR-0062](adr/0062-review-once-risk-tiers.md): review 1 lần theo ba mức rủi ro — thấp = làn nhanh (CI + tự rà diff, máy merge ghim head), trung bình = một review logic/phạm vi/test, cao (ngoại lệ cứng kể cả đã miễn, schema/migration) = một review độc lập bắt buộc cả ở pha build; 🔴 sửa rồi `pr debt --fixed`, 🟠/🟢 ghi nợ rồi merge; `release-check` thêm migration/rollback/nghiệm thu (cấu hình chủ dự án 2026-11-01, D-295).
 - [ADR-0063](adr/0063-guard-canonical-subset.md): guard chỉ cho chạy tập con bash nó đọc chắc (backtick, nháy/ngoặc không đóng, `$IFS`, `~N`, brace bung `#`, mã động, đăng dấu review…) — ngoài tập con thì chặn (`BUDGET`) thay vì vá từng ca lách (D-299).
 - [ADR-0064](adr/0064-multi-provider-harness.md) (D-303): harness đa nhà cung cấp — một lõi chính sách trung lập, adapter mỏng theo công cụ (Codex, Gemini CLI, Cursor, Copilot CLI, Grok Build, OpenCode), sàn chung bằng git hook, vòng lặp ngoài `loop run --agent`, sandbox kiểm bằng `doctor`; nghiên cứu `research/2026-11-02-multi-provider-harness.md`.
