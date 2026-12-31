@@ -293,22 +293,36 @@ class PerfSampleTest(unittest.TestCase):
     def test_sample_timing_resolution_eperm_raises_on_time(self):
         # Nhóm có tiến trình khác real uid (vd `sudo -n bench` khi không chạy bằng root): killpg ném PermissionError.
         # Lỗi phải về luồng chính đúng hạn như trước T-3561, không treo tới khi lệnh tự xong. Kiểm bằng hành vi, không
-        # trần giây: không sớm — lúc killpg được gọi lệnh đã qua `sleep 0.1` (`started` có); không muộn — khi lỗi về,
+        # trần giây: không sớm — đã chờ hết đúng hạn truyền vào Event.wait, không muộn — khi lỗi về,
         # lệnh chưa qua `sleep 3` (`ended` chưa có).
         procs = self.spawned()
         before = threading.active_count()
         real_killpg = os.killpg
         seen: list[bool] = []
+        real_wait = threading.Event.wait
+        expired = []
+
+        def wait(event, timeout=None):
+            ready = real_wait(event, timeout)
+            if not ready:
+                expired.append(timeout)
+            return ready
+
         with tempfile.TemporaryDirectory() as d:
             started, ended = Path(d) / "started", Path(d) / "ended"
 
             def denied(pgid: int, sig: int) -> None:
+                self.assertEqual(expired, [0.5])
                 seen.append(started.exists())
                 raise PermissionError(1, "Operation not permitted")
 
             cmd = ["sh", "-c", f"sleep 0.1; touch {started}; sleep 3; touch {ended}"]
             try:
-                with unittest.mock.patch.object(os, "killpg", denied), self.assertRaises(PermissionError):
+                with (
+                    unittest.mock.patch.object(threading.Event, "wait", wait),
+                    unittest.mock.patch.object(os, "killpg", denied),
+                    self.assertRaises(PermissionError),
+                ):
                     xt.perf_sample(cmd, runs=1, warmup=0, timeout=0.5)
                 self.assertFalse(ended.exists(), "lỗi chỉ về khi lệnh tự xong — luồng chính treo tới hết lệnh")
             finally:
@@ -1900,6 +1914,15 @@ class CpuBudgetTest(unittest.TestCase):
                 src = "def f(self):\n" + "".join(f"    {line}\n" for line in body.splitlines())
                 self.assertEqual(len(cpu_budget.hard_time_thresholds(src)), 1, body)
         sources = {  # nguồn đủ (import, nhiều phạm vi) → dòng bị bắt
+            "a = {[1]: 2}\nassert time.monotonic() - start < 2": [2],
+            "if time.monotonic() - t0 < 2:\n    pass\nelse:\n    self.fail()": [1],
+            "start = time.monotonic()\nassert time.monotonic() < start + 5": [2],
+            "deadline = time.monotonic() + 2\nassert time.monotonic() < deadline": [2],
+            "self.assertAlmostEqual(time.monotonic() - t0, expected, delta=0.2)": [1],
+            "start, limit = time.monotonic(), 5\nassert finish - start < limit": [2],
+            "class C:\n    LIMIT = 5\n    def f(self):\n        assert time.monotonic() - t0 < self.LIMIT": [4],
+            "from cpu_budget import run_with_deadline as run\nrun(self, f, 0.1)": [2],
+            "run = cpu_budget.run_with_deadline\nrun(self, f, 0.1)": [2],
             "self.assertLess(time.monotonic() - t0, 1)": [1],  # mức module
             "import time as t\ndef f(self):\n    self.assertLess(t.monotonic() - t0, 5)": [3],
             "from time import monotonic as clock\ndef f(self):\n    s = clock()\n    self.assertLess(x - s, 5)": [4],
@@ -1912,6 +1935,7 @@ class CpuBudgetTest(unittest.TestCase):
 
     def test_hard_time_detector_ignores_waits_ratios_and_other_calls(self):
         negatives = (
+            "self.assertLess(due, time.monotonic() + seconds * 0.75)",
             "deadline = time.monotonic() + 10\nwhile busy() and time.monotonic() < deadline:\n    time.sleep(0.05)",
             "elapsed = time.monotonic() - t0\nreturn elapsed",
             "spent = time.process_time() - start\nself.assertLess(four, 8 * one)",
