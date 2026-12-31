@@ -159,6 +159,23 @@ class ReadmeTablesTest(unittest.TestCase):
 
 
 class DecisionIndexTest(unittest.TestCase):
+    def test_adr_back_references(self):
+        index = DECISIONS.read_text(encoding="utf-8")
+        for later, earlier in {
+            "0028": ("0023", "0024", "0027"),
+            "0029": ("0008", "0009", "0014"),
+            "0039": ("0034",),
+            "0040": ("0017", "0018", "0019", "0031"),
+            "0041": ("0031",),
+        }.items():
+            (target,) = (ROOT / "docs/adr").glob(f"{later}-*.md")
+            for number in earlier:
+                with self.subTest(original=number, later=later):
+                    rows = [
+                        line for line in index.splitlines() if line.startswith("| ") and number in line.split("|")[1]
+                    ]
+                    self.assertTrue(any(f"[ADR-{later}](adr/{target.name})" in row for row in rows))
+
     def test_adr_list_lives_in_docs_and_readme_points_to_it(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIsNone(re.search(r"(?m)^- \[ADR-\d{4}\]", readme))
