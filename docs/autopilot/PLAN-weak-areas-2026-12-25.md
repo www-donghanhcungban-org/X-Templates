@@ -41,7 +41,13 @@ Mỗi mục yếu đo ngày 2026-12-25 có việc cụ thể và phép đo. Ch�
 
 - [ ] `T-5870` Đo sandbox thật thay cho đọc khai báo, quyết lại AUD-SEC-406 (cỡ M; files: scripts/xt_session.py, docs/adr/) — Gate: `python3 -m unittest tests.test_doctor`
 - [ ] `T-5871` Lô guard dưới trần dòng: AUD-SEC-1051, 126, 127; AUD-HAR-488 ở PR riêng (cỡ M; files: .claude/hooks/guard.py) — Gate: `python3 -m unittest tests.test_guard_fuzz`
-- [ ] `T-5872` Dự án khai rõ check nào kiểm mã; bản đầu chỉ cảnh báo (cỡ M; files: scripts/, framework/templates/xt.yaml) — Gate: `python3 -m unittest tests.test_merge_context`
+- [x] `T-5872` Dự án khai rõ check nào kiểm mã; bản đầu chỉ cảnh báo (cỡ M; files: scripts/, framework/templates/xt.yaml) — Gate: `python3 -m unittest tests.test_merge_context`
+
+  D-1038 thay bước chỉ cảnh báo bằng yêu cầu xác nhận thủ công khi thiếu bằng chứng.
+  #1575 và #1577 đã triển khai [ADR-0210](../adr/0210-ci-evidence.md). Ngày 31/12 trên
+  `019e2640`, Gate thoát 0 và G4 trong `python3 research/evidence/ci-evidence-identity-repro.py`
+  trả `human` khi chỉ có `pr-title` xanh. Mẫu `xt.yaml` khai `merge_code_checks: quality`.
+
 
 ### Đợt 4: dự án thật
 
