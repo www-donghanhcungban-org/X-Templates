@@ -19792,12 +19792,12 @@ def _task_id(value: str) -> str:
 
 def framework_version() -> str:
     """Phiên bản khung: file VERSION cạnh thư mục scripts/ (repo khung hoặc .xtemplates/ của dự án)."""
-    if in_artifact() and not LAUNCHER:  # chạy lẻ: VERSION trong artefact, hỏng hay thiếu thì unknown, không nhìn đĩa
-        member = artifact_member("VERSION")
-        return "unknown" if member is None else member.decode("utf-8").strip()
     try:
+        if in_artifact() and not LAUNCHER:  # Bản chạy lẻ chỉ đọc VERSION trong gói.
+            member = artifact_member("VERSION")
+            return "unknown" if member is None else member.decode("utf-8").strip()
         return (tool_dir().parent / "VERSION").read_text(encoding="utf-8").strip()
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         return "unknown"
 
 
