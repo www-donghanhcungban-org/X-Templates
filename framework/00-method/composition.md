@@ -1,7 +1,7 @@
 ---
 title: Ghép blueprint cho một dự án
 kind: method
-updated: 2026-12-26
+updated: 2026-12-31
 ---
 
 # Ghép blueprint cho một dự án
@@ -97,7 +97,7 @@ khi sắp phát hành cho họ.
 ghép lại `compose --refresh --scale M` (hoặc L) trước khi phát hành cho người dùng thật — MUST của quy mô đó vào PLAN-harden, trước
 `release-check`.
 
-Quy mô quyết định khối lượng: blueprint `web-app` 70 MUST ở S, 473 ở M, 1.146 ở L (đo 2026-10-19). Chọn đúng quy mô quan trọng hơn chọn đủ module. Quy mô cũng quyết định cỡ file agent đọc: `web-app` + `ecommerce` có `BLUEPRINT.md` 41 KB ở S, 229 KB ở M, 483 KB ở L; bản một file (`--full`) ~690 KB ở cả ba (đo 2026-10-16).
+Để so khối lượng hiện tại, chạy `compose` cho cùng hồ sơ và gói ngành với `--scale S`, `--scale M` và `--scale L`. Dùng ba đường dẫn `--out` tạm khác nhau rồi so số MUST. Chọn quy mô theo bảng trên.
 
 ## Nguồn
 

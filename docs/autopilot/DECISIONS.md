@@ -2458,3 +2458,10 @@
 - Chọn: Dựng ghim, nhận đúng hai cách viết gitdir, kiểm lại rồi quét delta và verify toàn bộ
 - Lý do (tiêu chí chất lượng cuối): Ca worktree mất trên Windows thất bại vì Git ghi dấu gạch xuôi. So byte cả đường dẫn vẫn giữ phân biệt hoa thường và kiểm bản ghi duy nhất.
 - Đường lùi: Hoàn nguyên PR dọn nhánh nếu kiểm tra Windows hoặc kiểm trạng thái bận thất bại.
+
+### D-1040 · 2026-12-31T03:11:35+00:00 · Trả toàn bộ nợ tại 019e2640 theo cách nào?
+
+- Phương án: (1) Đóng đồng loạt theo tuổi · (2) Theo từng nhóm, đối chiếu lại và kiểm độc lập từng lỗi
+- Chọn: Theo từng nhóm, đối chiếu lại và kiểm độc lập từng lỗi
+- Lý do (tiêu chí chất lượng cuối): Có 284 mục mở và 50 mục chấp nhận, gồm 17 đỏ hoặc cam. Giữ phạm vi D-1006 và các giới hạn về quyền. Sửa ngay phần có bằng chứng, giữ nguyên mục cần môi trường thật. DOC-134 dùng sổ thủ công, DOC-304 trỏ bảng quy mô.
+- Đường lùi: Hoàn nguyên từng PR và mở lại hàng tương ứng.

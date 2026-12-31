@@ -3,7 +3,7 @@ với `description` (TF-IDF, không gọi model); hai `description` gần trùng
 eval`) để ở eval riêng — đây chỉ bắt hai lỗi thường gặp: description thiếu từ người dùng hay nói, và hai skill giành nhau.
 
 Thêm skill mới → thêm ≥ 2 câu vào PROMPTS (test đỏ nếu thiếu). Đổi `description` làm test đỏ → sửa description, không sửa câu
-cho khớp; thay đổi bị loại ghi vào `.out-of-scope/` (XC-DOCAI-025)."""
+cho khớp. Người duy trì ghi thay đổi bị loại vào `.out-of-scope/skill-routing.md` (XC-DOCAI-025)."""
 
 from __future__ import annotations
 
