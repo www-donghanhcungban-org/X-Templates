@@ -2507,3 +2507,10 @@
 - Chọn: Lưu bundle mọi ref ngoài cây repo, xoá 23 nhánh, gỡ worktree sạch
 - Lý do (tiêu chí chất lượng cuối): Chủ dự án đồng ý ngày 01/01. SHA của 21 nhánh khớp bảng BRANCHES; hai nhánh còn lại không có nội dung riêng ngoài main. Guard chặn agent xoá ref nên chủ tự chạy lệnh.
 - Đường lùi: git fetch từ bundle rồi đẩy lại nhánh cần dùng
+
+### D-1047 · 2027-01-01T03:44:22+00:00 · Duyệt PLAN-harden-focus-2027-01-01 (thứ tự, hai chỗ làm, quy tắc giữ phạm vi, T-5978 đến T-5983)?
+
+- Phương án: (1) Giữ thứ tự cũ, nhiều luồng song song · (2) Duyệt kế hoạch dồn sức cho chu trình x-shop
+- Chọn: Duyệt kế hoạch dồn sức cho chu trình x-shop
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án duyệt ngày 01/01. Chỉ số chính của lộ trình chưa có lượt đủ chu trình.
+- Đường lùi: Hoàn nguyên PR kế hoạch, thứ tự cũ còn nguyên vì không đổi hạn task gốc

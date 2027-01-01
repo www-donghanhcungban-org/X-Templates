@@ -1,7 +1,6 @@
 # Kế hoạch 3.x · Dồn sức cho một chu trình nâng và lùi trọn vẹn
 
-**Đề xuất ngày 01/01/2027.** Chủ dự án đã đồng ý `T-5977` (D-1046). Thứ tự, cách chia chỗ, quy tắc giữ phạm vi
-và `T-5978` đến `T-5983` chờ chủ dự án duyệt. Kế hoạch này không mở phạm vi mới. Nó xếp lại thứ tự làm trong phạm vi
+**Chủ dự án duyệt ngày 01/01/2027** (D-1046 cho `T-5977`, D-1047 cho phần còn lại). Kế hoạch này không mở phạm vi mới. Nó xếp lại thứ tự làm trong phạm vi
 [D-1006](PLAN-upgrade-2026-12-27.md) và [lộ trình 90 ngày](../../ROADMAP.md) (D-1011), giữ nguyên ID, Gate và hạn
 của mọi task gốc. Task mở có hàng ở [OPEN-TASKS](OPEN-TASKS.md).
 
@@ -80,7 +79,7 @@ Cập nhật sổ ngay trong PR sửa. Mỗi tuần một PR đối soát theo R
 | 11–21/01 | `T-5981`. Nếu x-shop đạt, chuẩn bị xboss theo bước 5 của PLAN sau tiếp quản | 14 bất biến, AUD-SEC-406, cam hạn 21/01, `T-5983`, T-5972 và T-5975 khi còn chỗ | Quyết định sandbox D-331 và D-332 ngày 21/01 |
 | 22–26/01 | Chạy lại kho đã thử nếu ứng viên đổi | Đọc D-980 ngày 23/01, T-5904 D30 ngày 25/01 | Báo cáo và quyết định mốc 26/01 |
 
-## 5. Quy tắc giữ phạm vi · đề xuất
+## 5. Quy tắc giữ phạm vi
 
 - Không thêm `feat` vào khung cho tới khi `T-5980` có kết quả. Ngoại lệ phải ghi việc nhường chỗ theo ROADMAP §Chọn việc đầu tư tiếp, mục 4.
 - Không cắt bản mới cho tới khi một kho đích đủ chu trình. Giữ ngoại lệ của PLAN 30 ngày mục 2 cho bản sửa cần thiết đã qua cổng.

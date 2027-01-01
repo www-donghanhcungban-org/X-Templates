@@ -4,7 +4,7 @@
 
 ## Đang làm
 
-- [Đề xuất dồn sức cho chu trình x-shop](docs/autopilot/PLAN-harden-focus-2027-01-01.md) chờ chủ dự án duyệt. T-5977 xong theo D-1046: 23 nhánh đã lưu bundle rồi xoá trên origin.
+- [Kế hoạch dồn sức cho chu trình x-shop](docs/autopilot/PLAN-harden-focus-2027-01-01.md) đã duyệt (D-1047), làm tiếp T-5978. T-5977 xong theo D-1046: 23 nhánh đã lưu bundle rồi xoá trên origin.
 
 - Sau #1589 (`4f0865ae`), [sổ rà G7](docs/ops/AUDIT-REPORT-2026-12-31-delta.md) ghi nhận bảy nhóm tới `f5d2fd5c`. Còn 260 xanh mở. Đã chấp nhận 1 đỏ, 15 cam và 33 xanh. Tiếp tục rà thay đổi sau mốc này trước khi ký G7. AUD-TEST-160 và 161 đã có trên `main`.
 

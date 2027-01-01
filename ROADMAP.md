@@ -21,6 +21,9 @@ trong phần việc UI, song song với nâng cấp khi đủ nguồn lực. Ti�
 trên gói ứng dụng và luồng đọc trên trang giới thiệu. Mỗi luồng cần thể hiện được chất riêng của sản phẩm.
 Giữ ưu tiên phục hồi, phân quyền và dữ liệu. Đánh giá riêng lỗi lọt, chi phí và số lần sửa trước khi nhân rộng.
 
+Theo D-1047, [kế hoạch dồn sức](docs/autopilot/PLAN-harden-focus-2027-01-01.md) xếp chu trình nâng và lùi x-shop
+trước việc giao diện, và tạm không thêm `feat` vào khung cho tới khi lượt đó có kết quả.
+
 ## Sản phẩm cần cải thiện cho ai
 
 | Người dùng | Việc họ cần làm trọn vẹn | Kết quả phải nhìn thấy |
