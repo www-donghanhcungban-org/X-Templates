@@ -26,8 +26,10 @@ CSS_SKIP_CTX_RE = re.compile(r"prefers-contrast|forced-colors|print|prefers-redu
 # Token chữ đi kèm token nền `--X`: `--X-foreground`, `--X-fg`, `--on-X`, `--text-on-X` (shadcn, Material, Radix…).
 ON_TOKEN_PATTERNS = (r"--(.+)-foreground", r"--(.+)-fg", r"--on-(.+)", r"--text-on-(.+)")
 BARE_HSL_RE = re.compile(r"[\d.]+(?:deg)?\s+[\d.]+%\s+[\d.]+%")
-CONTRAST_TEXT_MIN = 4.5
-CONTRAST_UI_MIN = 3.0
+CONTRAST_TEXT_MIN = 7.0
+CONTRAST_UI_MIN = 4.5
+# Ngưỡng theo vai trò của cặp (UX-A11Y-002, ADR-0213): chữ thường · chữ lớn · viền/biểu tượng/vòng tiêu điểm.
+CONTRAST_ROLES = {"text": CONTRAST_TEXT_MIN, "large": 4.5, "ui": CONTRAST_UI_MIN}
 CONTRAST_REQUIRE_ON = "primary,destructive"
 RGB = Tuple[float, float, float, float]  # r, g, b, alpha — đều 0..1
 
@@ -259,19 +261,31 @@ def _on_base(name: str) -> Optional[str]:
 
 
 def read_contrast_pairs(text: str) -> List[Tuple[str, str, float]]:
-    """File cặp tường minh: mỗi dòng `FG on BG [min N]` (`#` mở comment); tên có hoặc không có `--`."""
+    """File cặp tường minh: mỗi dòng `FG on BG [as text|large|ui] [min N]` (`#` mở comment); tên có hoặc không có
+    `--`. Không khai vai là `text`. `min` chỉ được cao hơn ngưỡng của vai; dòng có `on` mà sai cú pháp là lỗi."""
     out: List[Tuple[str, str, float]] = []
-    for raw in text.splitlines():
-        m = re.fullmatch(r"\s*(\S+)\s+on\s+(\S+)(?:\s+min\s+([\d.]+))?\s*", raw.split("#", 1)[0])
-        if m:
-            fg, bg = (n if n.startswith("--") else f"--{n}" for n in (m.group(1), m.group(2)))
-            out.append((fg, bg, float(m.group(3) or CONTRAST_TEXT_MIN)))
+    for number, raw in enumerate(text.splitlines(), 1):
+        line = raw.split("#", 1)[0]
+        if not re.search(r"\s+on\s+", line):
+            continue
+        m = re.fullmatch(r"\s*(\S+)\s+on\s+(\S+)(?:\s+as\s+(text|large|ui))?(?:\s+min\s+(\d+(?:\.\d+)?))?\s*", line)
+        if not m:
+            raise ValueError(f"dòng {number}: sai cú pháp `FG on BG [as text|large|ui] [min N]`: {line.strip()}")
+        role = m.group(3) or "text"
+        floor = float(m.group(4) or CONTRAST_ROLES[role])
+        if floor < CONTRAST_ROLES[role]:
+            raise ValueError(
+                f"dòng {number}: min {m.group(4)} thấp hơn ngưỡng {CONTRAST_ROLES[role]} của vai {role}; "
+                "bỏ `min` và khai đúng vai (`as large` cho chữ lớn, `as ui` cho viền/biểu tượng)"
+            )
+        fg, bg = (n if n.startswith("--") else f"--{n}" for n in (m.group(1), m.group(2)))
+        out.append((fg, bg, floor))
     return out
 
 
 def auto_contrast_pairs(env: Dict[str, str]) -> List[Tuple[str, str, float]]:
     """Cặp suy ra từ tên: `--X-foreground|--X-fg|--on-X|--text-on-X` trên `--X`; `--foreground` trên `--background`;
-    `--ring` (viền focus) trên `--background` ≥ 3:1."""
+    `--ring` (viền focus) trên `--background` theo vai `ui`."""
     pairs = [(n, b, CONTRAST_TEXT_MIN) for n in sorted(env) for b in [_on_base(n)] if b and b in env]
     for pre in ("--", "--color-"):  # shadcn (`--foreground`) và Tailwind v4 `@theme` (`--color-foreground`)
         if f"{pre}foreground" in env and f"{pre}background" in env:
@@ -312,7 +326,7 @@ def contrast_check(
     rows: List[Dict[str, object]] = []
     for theme, env in themes.items():
         auto = auto_contrast_pairs(env)
-        pairs = auto + [p for p in explicit if p[:2] not in [a[:2] for a in auto]]
+        pairs = [a for a in auto if a[:2] not in [p[:2] for p in explicit]] + explicit  # khai tường minh thắng
         rows += _contrast_theme(theme, env, pairs)
     last = list(themes.values())[-1]
     wanted = [r.strip() for r in require_on.split(",") if r.strip()]
@@ -322,7 +336,11 @@ def contrast_check(
 def cmd_contrast(args: argparse.Namespace) -> int:
     css = "\n".join(Path(f).read_text(encoding="utf-8", errors="replace") for f in args.files)
     pairs_text = Path(args.pairs).read_text(encoding="utf-8", errors="replace") if args.pairs else ""
-    rows, missing = contrast_check(css, pairs_text, args.require_on)
+    try:
+        rows, missing = contrast_check(css, pairs_text, args.require_on)
+    except ValueError as exc:
+        print(f"✗ {args.pairs}: {exc}", file=sys.stderr)
+        return 1
     judged = [r for r in rows if r["status"] != "skip"]
     bad = [r for r in rows if r["status"] == "fail"]
     skipped = [] if args.allow_skip else [r for r in rows if r["status"] == "skip"]

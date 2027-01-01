@@ -12,5 +12,5 @@
 --success on --success-soft
 --warning on --warning-soft
 --danger on --danger-soft
---control on --surface min 3
---accent on --canvas min 3
+--control on --surface as ui
+--accent on --canvas as ui
