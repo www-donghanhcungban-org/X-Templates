@@ -83,4 +83,3 @@
 | T-5975 | [PLAN-harden-ui-quality.md](PLAN-harden-ui-quality.md) | làm | 2027-01-15 | không | AUD-A11Y-002/003 · thông báo và điều khiển |
 | T-5976 | [PLAN-harden-ui-quality.md](PLAN-harden-ui-quality.md) | làm | 2027-01-21 | T-5975 | AUD-A11Y-001 · ma trận axe và bằng chứng |
 | T-5982 | [PLAN-harden-focus-2027-01-01.md](PLAN-harden-focus-2027-01-01.md) | hoãn | 2027-01-08 | chủ | một buổi quyết các mục chờ người |
-| T-5983 | [PLAN-harden-focus-2027-01-01.md](PLAN-harden-focus-2027-01-01.md) | làm | 2027-01-16 | không | phân loại mục audit xanh theo tác động |

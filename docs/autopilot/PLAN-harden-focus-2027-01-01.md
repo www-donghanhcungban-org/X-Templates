@@ -66,7 +66,7 @@ giữ nguyên dòng cũ.
 
 ### Sổ audit
 
-- [ ] `T-5983` Phân loại 260 mục xanh mở theo tác động, không theo tuổi (D-1040). Nhóm A chạm cài, nâng, lùi, quyền, guard, dữ liệu hoặc tiền thì giữ hạn. Nhóm B là phần còn lại, lập danh sách đề xuất đóng có lý do, gộp hoặc dời sau 27/03 để chủ dự án quyết. Không tự đóng và không tự gia hạn. (files: docs/ops/) — Gate: `python3 scripts/xt.py audit check docs/ops/AUDIT-STATUS.md --strict`
+- [x] `T-5983` Phân loại 260 mục xanh mở theo tác động, không theo tuổi (D-1040). Nhóm A chạm cài, nâng, lùi, quyền, guard, dữ liệu hoặc tiền thì giữ hạn. Nhóm B là phần còn lại, lập danh sách đề xuất đóng có lý do, gộp hoặc dời sau 27/03 để chủ dự án quyết. Không tự đóng và không tự gia hạn. (files: docs/ops/) — Gate: `python3 scripts/xt.py audit check docs/ops/AUDIT-STATUS.md --strict`
 
 Cập nhật sổ ngay trong PR sửa. Mỗi tuần một PR đối soát theo ROADMAP §Nhịp điều hành, thay cho một PR `docs:` sau mỗi bản sửa.
 
