@@ -92,7 +92,7 @@ bằng chứng của từng khoản và mốc đã gộp trước khi đóng. Th
 **T-5975, 2027-01-01.** Phần mã và E2E ở #1603. Task còn mở vì chưa ghi kết quả với trình đọc màn hình thật.
 
 - [ ] `T-5975` AUD-A11Y-002 và AUD-A11Y-003. Giữ bản sửa của #1407. Kiểm thông báo ngắn một lần, tiêu điểm khi tải lại, mục catalog hiện tại, gợi ý tìm dưới hai ký tự và chọn nhiều, nhãn bảng, kích thước đích. Ghi kết quả bàn phím và trình đọc màn hình. (files: scripts/app/, tests/test_app_static.py, tests_e2e/test_app_e2e.py) — Gate: `python3 -m unittest discover -s tests_e2e -t .`
-- [ ] `T-5976` AUD-A11Y-001. Giữ đính chính AUD-DOC-078 của #1593. Bổ sung sáng, tối, PR có dữ liệu giả, thiếu Blueprint, lỗi, chi tiết mở. Ghi số luật thật sự chạy và mọi mức vi phạm, chặn critical và serious như hiện hành. Đính chính phạm vi đã đo. (sau: T-5975; files: tests_e2e/test_app_e2e.py, tests/test_app_static.py, CHANGELOG.md) — Gate: `python3 -m unittest discover -s tests_e2e -t .`
+- [x] `T-5976` AUD-A11Y-001. Giữ đính chính AUD-DOC-078 của #1593. Bổ sung sáng, tối, PR có dữ liệu giả, thiếu Blueprint, lỗi, chi tiết mở. Ghi số luật thật sự chạy và mọi mức vi phạm, chặn critical và serious như hiện hành. Đính chính phạm vi đã đo. (sau: T-5975; files: tests_e2e/test_app_e2e.py, tests/test_app_static.py, CHANGELOG.md) — Gate: `python3 -m unittest discover -s tests_e2e -t .`
 
 **Điều kiện đóng từng ID.** Gate ở dòng task là kiểm tra lặp lại tối thiểu. Phải có bước tái hiện trên mốc cũ,
 ca tốt, ca xấu, SHA/PR đã gộp và bằng chứng riêng cho phần không chạy bằng Gate đó. Ví dụ, unittest không chứng minh
