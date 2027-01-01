@@ -1,12 +1,15 @@
 """Tính E1–E6, điều kiện lùi và kiểm định hoán vị của vòng 2 từ số liệu các cặp (T-5739).
 
-Dùng: python3 -I round2_report.py <design-first-bench-round2.json>
+Dùng: python3 -I round2_report.py [--protocol protocol.json] <design-first-bench-round2.json>
   hoặc python3 -I round2_report.py <pair-result.json> <pair-result.json> ... (mỗi tệp một cặp)
 
 Quy tắc đọc ngưỡng (ghi ở đây vì tiêu chí chốt trước nói "trung bình theo cặp" mà chưa nói trung bình của tỷ số hay tỷ số
 của tổng): E2, E3 và E4 chỉ **đạt khi cả hai cách đọc đều đạt**: trung bình của tỷ số từng cặp, và tỷ số của tổng. E4
 đọc theo số dòng mã sản phẩm của bản dựng đầu; số dòng sau yêu cầu đổi được báo kèm và cũng phải đạt. Cách đọc chặt
 hơn thắng (AGENTS.md §4, tiêu chí 1).
+
+Cỡ mẫu (AUD-CODE-088): lần đo mới chốt và commit tệp protocol TRƯỚC khi xem kết quả, dạng
+`{"min_pairs": 6, "pair_ids": ["p0", ...]}`. Không có protocol, thiếu, thừa hay trùng cặp thì không được khai "hiệu quả".
 
 Mỗi cặp trong tệp vào có dạng:
   {"id", "kind", "usage_ux": {"a": {"total"}, "b_prime": {"total"}}, "visual": {"a": {"total"}, "b_prime": {"total"}},
@@ -92,8 +95,36 @@ def final_lines(p: dict[str, Any]) -> dict[str, float]:
     return out
 
 
-def evaluate(doc: dict[str, Any]) -> dict[str, Any]:
+def check_sample(ids: list[str], protocol: dict[str, Any] | None) -> dict[str, Any]:
+    """So các cặp đã đo với mẫu chốt trước. Không có protocol thì mẫu không đủ."""
+    if protocol is None:
+        return {"ok": False, "reason": "không có protocol chốt trước"}
+    floor, planned = protocol["min_pairs"], protocol["pair_ids"]
+    if type(floor) is not int or floor < 1 or len(set(planned)) != len(planned) or len(planned) < floor:
+        raise ValueError("protocol sai: cần min_pairs nguyên >= 1 và pair_ids không trùng, đủ min_pairs")
+    missing = sorted(set(planned) - set(ids))
+    extra = sorted(set(ids) - set(planned))
+    duplicated = sorted({i for i in ids if ids.count(i) > 1})
+    ok = not (missing or extra or duplicated)
+    return {"ok": ok, "min_pairs": floor, "missing": missing, "extra": extra, "duplicated": duplicated}
+
+
+def split_failures(pairs: list[dict[str, Any]]) -> dict[str, list[str]]:
+    out: dict[str, list[str]] = {"only_a": [], "only_b_prime": [], "both": []}
+    for p in pairs:
+        passed = p["functional"]["all_pass"]
+        if not passed["a"] and not passed["b_prime"]:
+            out["both"].append(p["id"])
+        elif not passed["a"]:
+            out["only_a"].append(p["id"])
+        elif not passed["b_prime"]:
+            out["only_b_prime"].append(p["id"])
+    return out
+
+
+def evaluate(doc: dict[str, Any], protocol: dict[str, Any] | None = None) -> dict[str, Any]:
     pairs = doc["pairs"]
+    sample = check_sample([p["id"] for p in pairs], protocol)
     usage = [p["usage_ux"]["b_prime"]["total"] - p["usage_ux"]["a"]["total"] for p in pairs]
     visual = [p["visual"]["b_prime"]["total"] - p["visual"]["a"]["total"] for p in pairs]
     t = THRESHOLDS
@@ -112,7 +143,7 @@ def evaluate(doc: dict[str, Any]) -> dict[str, Any]:
         and not unisolated["b_prime"]
     )
     e5 = all(all(p["functional"]["all_pass"].values()) for p in pairs)
-    claim = e1 and e6 and (e2 or e3) and e4 and e5
+    claim = sample["ok"] and e1 and e6 and (e2 or e3) and e4 and e5
     rollback = {
         "usage_worse_by_3": mean(usage) <= t["rollback_usage"],
         "cost_over_1_5": max(build["mean_of_ratios"], build["ratio_of_sums"]) > t["rollback_cost"],
@@ -121,6 +152,8 @@ def evaluate(doc: dict[str, Any]) -> dict[str, Any]:
     return {
         "pairs": [p["id"] for p in pairs],
         "n": len(pairs),
+        "sample": sample,
+        "e5_failures": split_failures(pairs),
         "usage": {"diffs": usage, "mean": mean(usage), "share_b_ge_a": share_at_least(usage), "p": sign_flip_p(usage)},
         "visual": {
             "diffs": visual,
@@ -150,10 +183,15 @@ def load_pairs(paths: list[str]) -> dict[str, Any]:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) < 2:
+    args = argv[1:]
+    protocol = None
+    if args[:1] == ["--protocol"] and len(args) > 1:
+        protocol = json.loads(Path(args[1]).read_text(encoding="utf-8"))
+        args = args[2:]
+    if not args:
         print(__doc__)
         return 2
-    print(json.dumps(evaluate(load_pairs(argv[1:])), ensure_ascii=False, indent=2))
+    print(json.dumps(evaluate(load_pairs(args), protocol), ensure_ascii=False, indent=2))
     return 0
 
 

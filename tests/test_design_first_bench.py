@@ -1501,8 +1501,43 @@ class Round2ReportTest(unittest.TestCase):
         self.rep = load_report_tool()
 
     def run_doc(self, pairs: list[dict[str, Any]]) -> dict[str, Any]:
-        result: dict[str, Any] = self.rep.evaluate({"pairs": pairs})
+        protocol = {"min_pairs": len(pairs), "pair_ids": [p["id"] for p in pairs]}
+        result: dict[str, Any] = self.rep.evaluate({"pairs": pairs}, protocol)
         return result
+
+    def test_claim_needs_the_sample_locked_in_advance(self) -> None:
+        pairs = self.winning()
+        ids = [p["id"] for p in pairs]
+        cases: dict[str, Any] = {
+            "không protocol": None,
+            "thiếu cặp": {"min_pairs": 3, "pair_ids": [*ids, "p9"]},
+            "thừa cặp": {"min_pairs": 2, "pair_ids": ids[:2]},
+        }
+        for name, protocol in cases.items():
+            with self.subTest(name):
+                out = self.rep.evaluate({"pairs": pairs}, protocol)
+                self.assertFalse(out["sample"]["ok"])
+                self.assertEqual(out["claim"], "chưa chứng minh")
+        twice = self.rep.evaluate({"pairs": [*pairs, pairs[0]]}, {"min_pairs": 3, "pair_ids": ids})
+        self.assertEqual(twice["sample"]["duplicated"], ["p0"])
+        self.assertEqual(twice["claim"], "chưa chứng minh")
+
+    def test_invalid_protocol_is_rejected(self) -> None:
+        for floor, ids in ((0, ["p0"]), (True, ["p0"]), (2, ["p0"]), (1, ["p0", "p0"])):
+            with self.subTest(floor=floor, ids=ids), self.assertRaises(ValueError):
+                self.rep.evaluate({"pairs": self.winning()}, {"min_pairs": floor, "pair_ids": ids})
+
+    def test_functional_failures_are_split_by_arm(self) -> None:
+        outcomes = [(False, True), (True, False), (False, False), (True, True)]
+        pairs = [make_pair(f"p{i}", (40, 44), (18, 20), all_pass=o) for i, o in enumerate(outcomes)]
+        self.assertEqual(self.run_doc(pairs)["e5_failures"], {"only_a": ["p0"], "only_b_prime": ["p1"], "both": ["p2"]})
+
+    def test_round_two_conclusion_is_unchanged(self) -> None:
+        doc = json.loads((ROOT / "docs" / "ops" / "design-first-bench-round2.json").read_text(encoding="utf-8"))
+        out = self.rep.evaluate(doc)
+        self.assertEqual(out["claim"], "chưa chứng minh")
+        self.assertEqual(out["criteria"], {"E1": False, "E2": False, "E3": False, "E4": True, "E5": True, "E6": True})
+        self.assertTrue(out["rollback"]["cost_over_1_5"])
 
     def winning(self) -> list[dict[str, Any]]:
         return [make_pair(f"p{i}", (40, 44), (18, 20)) for i in range(3)]
@@ -1582,6 +1617,11 @@ class Round2ReportTest(unittest.TestCase):
         path.write_text(json.dumps({"pairs": self.winning()}), encoding="utf-8")
         self.assertEqual(self.rep.main(["round2_report.py", str(path)]), 0)
         self.assertEqual(self.rep.main(["round2_report.py"]), 2)
+        locked = path.parent / "protocol.json"
+        locked.write_text(json.dumps({"min_pairs": 3, "pair_ids": ["p0", "p1", "p2"]}), encoding="utf-8")
+        self.addCleanup(locked.unlink)
+        self.assertEqual(self.rep.main(["round2_report.py", "--protocol", str(locked), str(path)]), 0)
+        self.assertEqual(self.rep.main(["round2_report.py", "--protocol", str(locked)]), 2)
 
     def test_load_pairs_accepts_one_file_per_pair(self) -> None:
         folder = Path(tempfile.mkdtemp(prefix="xt-bench-"))
