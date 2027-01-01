@@ -14,20 +14,20 @@ import xt_blueprint as bp
 
 FW = ROOT / "framework"
 TOTALS = {
-    "agentic-system": (77, 454, 1095),
-    "ai-agent": (75, 452, 1093),
-    "api-service": (74, 404, 965),
-    "blockchain": (77, 406, 968),
-    "cli-tool": (70, 273, 579),
-    "data-ml": (74, 451, 1092),
-    "desktop-app": (70, 405, 947),
-    "embedded-iot": (77, 327, 728),
-    "game": (78, 363, 817),
-    "library-sdk": (72, 273, 579),
-    "mobile-app": (71, 406, 948),
-    "monorepo": (72, 474, 1157),
-    "static-site": (71, 386, 902),
-    "web-app": (70, 474, 1157),
+    "agentic-system": (77, 454, 1096),
+    "ai-agent": (75, 452, 1094),
+    "api-service": (74, 404, 966),
+    "blockchain": (77, 406, 969),
+    "cli-tool": (70, 273, 580),
+    "data-ml": (74, 451, 1093),
+    "desktop-app": (70, 405, 948),
+    "embedded-iot": (77, 327, 729),
+    "game": (78, 363, 818),
+    "library-sdk": (72, 273, 580),
+    "mobile-app": (71, 406, 949),
+    "monorepo": (72, 474, 1158),
+    "static-site": (71, 386, 903),
+    "web-app": (70, 474, 1158),
 }
 
 

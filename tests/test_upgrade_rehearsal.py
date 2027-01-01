@@ -187,7 +187,7 @@ class RollbackTest(RehearsalBase):
         self.assertEqual(after, before)
 
     def test_git_hooks_live_outside_the_commit_so_a_revert_leaves_them(self) -> None:
-        """Bản chép mới của hai dự án thật chưa có git hook: cài kèm hook rồi `git revert` thì đúng ba tệp này ở lại."""
+        """Bản chép mới của hai dự án thật chưa có git hook: cài kèm hook rồi `git revert` thì các tệp hook này ở lại."""
         self.upgrade(self.old)
         self.commit("dự án")
         before = self.tree()

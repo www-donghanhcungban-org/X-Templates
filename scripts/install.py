@@ -44,7 +44,7 @@ Dùng:
           vẹn. Kết quả là một JSON ở stdout. Sổ giao dịch ở `.xt-install/` của dự án, git tự bỏ qua.
   --layout artifact: mã công cụ nằm trong một tệp `.xtemplates/scripts/xt.pyz`, `xt.py` chỉ còn là tệp khởi động ghim băm;
           `--layout tree` trả về cây mã; bỏ cờ thì giữ layout đang dùng. Đổi layout dừng khi dự án đã sửa tệp công cụ (ADR-0193)
-  --no-git-hooks: không cài git hook sàn chung (`pre-commit`/`commit-msg`/`pre-push`); git hook + adapter khung đã ghi
+  --no-git-hooks: không cài git hook sàn chung (`pre-commit`/`commit-msg`/`pre-push`/`reference-transaction`); git hook + adapter khung đã ghi
                   được liệt kê trong manifest.json (`git_hooks`, `adapters`) — AUD-HAR-204
   --preset: chính sách merge/review cho xt.yaml mới; cài lại giữ lựa chọn dự án (không cấu hình sandbox).
   --stage-init: dự án mới — tạo sổ giai đoạn sản phẩm docs/autopilot/STAGE.json (giai đoạn 1, ADR-0058) khi chưa có; không
@@ -1607,7 +1607,7 @@ YAML_HAS_KEY_RE = re.compile(r"^(?:#[ \t]*)?([A-Za-z_][\w-]*):", re.M)  # dự �
 YAML_MARKER = '# Khoá mới của khung (bản {label}) — bật bằng cách bỏ "# "; vắng khoá = hành vi cũ'
 
 
-GIT_HOOKS = ("pre-commit", "commit-msg", "pre-push")
+GIT_HOOKS = ("pre-commit", "commit-msg", "pre-push", "reference-transaction")
 GIT_HOOK_MARK = "# xtemplates-git-hook"  # dòng 2 của hook khung — hook không có dấu là của dự án, không đè
 
 
@@ -3910,7 +3910,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument(
         "--no-git-hooks",
         action="store_true",
-        help="không cài git hook sàn chung pre-commit/commit-msg/pre-push (ADR-0064 lát C)",
+        help="không cài git hook sàn chung pre-commit/commit-msg/pre-push/reference-transaction (ADR-0064 lát C)",
     )
     p.add_argument(
         "--preset",

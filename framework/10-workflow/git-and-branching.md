@@ -14,7 +14,7 @@ updated: 2026-12-15
 
 ## Nguyên tắc
 
-1. **Trunk là nguồn sự thật, luôn phát hành được.** Nhánh sống ngắn (giờ–vài ngày), tích hợp về `main` ít nhất
+1. **Trunk là nguồn sự thật, luôn phát hành được.** Nhánh sống ngắn (mục tiêu dưới 24 giờ), tích hợp về `main` ít nhất
    mỗi ngày; việc dở giấu sau feature flag thay vì nhánh dài.
 2. **Thay đổi nhỏ, đảo ngược được (P8).** Một PR = một thay đổi logic, đọc được trong một lượt review; refactor
    tách khỏi feature/fix.
@@ -24,11 +24,19 @@ updated: 2026-12-15
    không khớp job thật và cảnh báo khi ruleset chưa hiệu lực trên nhánh mặc định.
 5. **Hook local là tiện ích, CI là cổng.** `--no-verify` tồn tại; mọi kiểm ở hook phải chạy lại trong CI.
 
+## Vòng đời nhánh
+
+- [ ] `WF-GIT-022` **MUST@L** Kiểm tra trước mỗi việc theo `WF-GIT-001`. Giữ một nhánh chính thường trực (mặc định `main`) và tối đa hai nhánh tạm cho cả nhóm, kể cả bot và agent. → Kiểm: trước mỗi việc chạy `git fetch --prune origin`, đối chiếu `git branch -a` và `git worktree list`. Đếm tên khác nhau trên máy và origin một lần, dành sẵn chỗ cho nhánh chính. Đủ ba thì hoàn tất việc đang mở trước khi tạo nhánh. · Nguồn: [DORA](https://dora.dev/capabilities/trunk-based-development/) và quy ước dự án.
+
+Dùng một clone chính. Khi đủ nhánh, ưu tiên sửa CI, rà PR hoặc kiểm thử trên nhánh hiện có. Sau 24 giờ rà lại việc dở, không tự xoá theo tuổi. Bật sẵn `delete_branch_on_merge` trên GitHub theo WF-GIT-005. Ngay khi PR đã merge, trở về nhánh chính ở cây chính sạch, cập nhật fast-forward rồi chạy `xt.py cleanup-merged` từ đó để dọn nhánh và worktree sạch có bằng chứng merge. Nếu còn thay đổi, commit mới hoặc thiếu bằng chứng, giữ lại và báo rõ. Khi hết việc chỉ còn nhánh chính.
+
+Hook `reference-transaction` kiểm tra lúc tạo nhánh local dựa trên các ref đã fetch. Khi push nhánh mới, `pre-push` đọc danh sách nhánh trực tiếp từ remote và tính cả đợt đẩy. Có thể cập nhật và dọn nhánh khi đã vượt trần. Hook không khoá được máy khác, thao tác đồng thời hoặc nhánh tạo trên GitHub. Khi cài hoặc nâng cấp, kiểm tra hook riêng cần gộp tay và đồng bộ ref trước khi làm việc.
+
 ## Quyết định
 
 | Câu hỏi | Chọn | Khi nào không |
 |---|---|---|
-| Mô hình nhánh | **Trunk-based + nhánh ngắn qua PR** (mặc định mọi quy mô) | Git-flow/nhánh `develop` dài chỉ khi phát hành theo phiên bản đóng gói nhiều bản song song (mobile store, thư viện) — ghi ADR |
+| Mô hình nhánh | **Trunk-based + nhánh ngắn qua PR** (mặc định mọi quy mô) | Dùng tag cho phiên bản phát hành |
 | Cách merge | **Squash** (một PR = một commit conventional, lịch sử tuyến tính, hợp release-please) | Rebase-merge cho thư viện/monorepo cần giữ từng commit có nghĩa — **phải có ADR**, mọi commit phải conventional (ngoại lệ của `WF-GIT-005`); merge commit: không |
 | Kích thước PR | ≤ ~400 dòng thay đổi (mức SmartBear/Cisco), lý tưởng ~100–200; > 1000 dòng → chia | Refactor tự động/sinh mã có thể lớn nhưng tách PR riêng, review theo diff ngữ nghĩa |
 | Số approval | 0 khi repo **một người** (GitHub không cho tự duyệt → 1 approval = khoá vĩnh viễn); **≥ 1 ngay khi có người thứ hai**; 2 cho vùng nhạy cảm | Để 0 khi đã có ≥ 2 người |
@@ -38,7 +46,7 @@ updated: 2026-12-15
 
 ## Checklist
 
-- [ ] `WF-GIT-001` **MUST** Không push thẳng nhánh chính; mọi thay đổi qua PR (kể cả một người, kể cả bot/agent). → Kiểm: ruleset nhánh mặc định có rule `pull_request`; `git log --merges`/`--first-parent main` không có commit ngoài squash PR. · Nguồn: GitHub Rulesets
+- [ ] `WF-GIT-001` **MUST** Giới hạn toàn repo ở một nhánh chính và tối đa hai nhánh tạm (xem Vòng đời nhánh). Không push thẳng nhánh chính; mọi thay đổi qua PR (kể cả một người, kể cả bot/agent). → Kiểm: ruleset nhánh mặc định có rule `pull_request`; `git log --merges`/`--first-parent main` không có commit ngoài squash PR. · Nguồn: GitHub Rulesets
 - [ ] `WF-GIT-002` **MUST** Ruleset nhánh chính lưu dưới dạng code (`.github/rulesets/main.json`), gồm: cấm xoá, cấm force-push (`non_fast_forward`), `pull_request` (chỉ squash — hoặc rebase theo ngoại lệ có ADR của `WF-GIT-005`; resolve thread khi `merge_review: required`, theo `WF-REVIEW-005`), `required_status_checks` trỏ tới các job có thật `quality`, `gitleaks` (ADR-0036; `protection-guard`, quét phụ thuộc là job con của `quality`; repo khung thêm hai context đó — D-116, D-117), không đòi "up to date" theo `BASE-GATE-007`; `bypass_actors: []`. → Kiểm: file tồn tại (mẫu dự án đích `framework/templates/ruleset-main.json`); `GET /repos/{o}/{r}/rules/branches/main` chứa đủ 4 loại rule. · Nguồn: GitHub REST Rules, khung cũ `rulesets/main.json`
 - [ ] `WF-GIT-003` **MUST** Job CI `protection-guard` **đỏ** khi required check trong ruleset không khớp tên job thật trong `.github/workflows/` (chống khoá nhánh do đổi tên job) và **cảnh báo** (không đỏ) khi ruleset chưa hiệu lực trên nhánh mặc định; dự án đã import ruleset đổi `::warning` thành `exit 1` để ép. → Kiểm: job tồn tại; test đổi tên job `quality` trong nhánh thử → guard đỏ; nhánh mặc định thiếu rule → log có `::warning`. · Nguồn: khung cũ `ci.yml` job `protection-guard` (commit `1b80fe4`)
 - [ ] `WF-GIT-004` **MUST@L** Commit message và tiêu đề PR theo Conventional Commits 1.0.0 (`type(scope)!: mô tả`), subject ≤ 100 ký tự, `BREAKING CHANGE:` footer hoặc `!` cho thay đổi phá vỡ; kiểm bằng commitlint ở hook **và** CI (PR title + mọi commit). → Kiểm: `commitlint --from origin/main` trong CI exit 0; PR title lint. · Nguồn: số 100 theo chủ dự án 2026-11-01 (spec Conventional Commits không quy định độ dài; nguồn sống gợi ý commitlint `header-max-length` 100 — chưa xác minh); Conventional Commits 1.0.0; catalog 23 §2.5 (TRAPS 58: squash lấy title)

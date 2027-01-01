@@ -241,8 +241,8 @@ def _work(project: Path, conflicts: set[str]) -> list[str]:
     steps.append("Đọc mục Hành vi đổi bên dưới và làm bước nào áp dụng cho dự án.")
     steps.append(
         "Muốn lùi: `git revert` commit đã merge. Cài lại bằng bản khung cũ không gỡ tệp và hook mà bản mới đã thêm. "
-        "Git hook không nằm trong commit: máy nào mới cài `pre-commit`, `commit-msg`, `pre-push` của khung cùng lần nâng "
-        "này thì xoá ba tệp đó trong `.git/hooks/`."
+        "Git hook không nằm trong commit: máy nào mới cài `pre-commit`, `commit-msg`, `pre-push`, `reference-transaction` của khung "
+        "cùng lần nâng này thì chỉ xoá các hook vừa cài trong `.git/hooks/`."
     )
     return [f"{n}. {step}" for n, step in enumerate(steps, 1)]
 

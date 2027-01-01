@@ -14,7 +14,6 @@ from xt_app.server import Ctx, Routes
 
 PLAN_DIR = "docs/autopilot"
 DEFAULT_PLAN = f"{PLAN_DIR}/PLAN.md"
-DEFAULT_MAX = 5
 TASK_KEYS = ("id", "state", "title", "gate", "after", "files", "tier")
 
 Reply = Tuple[int, Dict[str, Any]]
@@ -65,7 +64,7 @@ def _plans(ctx: Ctx) -> Reply:
 
 
 def _max_parallel(ctx: Ctx) -> Optional[int]:
-    raw = (ctx.query.get("max") or [str(DEFAULT_MAX)])[0]
+    raw = (ctx.query.get("max") or [str(ctx.xt.WAVE_MAX_DEFAULT)])[0]
     if not raw.isascii() or not raw.isdigit():
         return None
     n = int(raw)
