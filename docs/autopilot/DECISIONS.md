@@ -2542,3 +2542,10 @@
 - Chọn: Đồng bộ yêu cầu, skill, mẫu và phép thử với các tiêu chí nâng cao đã chọn
 - Lý do (tiêu chí chất lượng cuối): Theo yêu cầu chủ dự án, kết quả đối chiếu Knowns UI và stored ngày 2027-01-01 cho thấy kiểm tra mặc định còn bỏ lọt nút nhỏ và chữ mờ. Tách ngưỡng nội bộ khỏi tuyên bố tuân thủ WCAG.
 - Đường lùi: Hoàn nguyên thay đổi chính sách và bộ kiểm cùng nhau nếu quyết định bị thay thế.
+
+### D-1052 · 2027-01-01T14:25:22+00:00 · Chuẩn hóa phong cách và hiệu ứng giao diện bằng cách nào?
+
+- Phương án: (1) Áp một bộ hiệu ứng chung · (2) Chọn theo tác vụ, định nghĩa biến thể tĩnh và phép thử theo từng hiệu ứng
+- Chọn: Chọn theo tác vụ, định nghĩa biến thể tĩnh và phép thử theo từng hiệu ứng
+- Lý do (tiêu chí chất lượng cuối): ADR-0179 ghi nhận lựa chọn thẩm mỹ thiếu đồng thuận. Đo kết quả thao tác và khả năng phục hồi giúp so sánh các hướng khác nhau.
+- Đường lùi: Gỡ bảng tham chiếu khỏi quy trình chọn hướng, giữ quy tắc nghiệm thu hiện hành.

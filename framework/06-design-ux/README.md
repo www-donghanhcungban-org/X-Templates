@@ -1,7 +1,7 @@
 ---
 title: Thiết kế & UI/UX
 kind: index
-updated: 2026-12-23
+updated: 2027-01-01
 ---
 
 # 06 — Thiết kế & UI/UX
@@ -16,6 +16,7 @@ updated: 2026-12-23
 |---|---|---|
 | [`skill-catalog.md`](skill-catalog.md) | Bảng chọn 24 skill UI/UX theo nhiệm vụ, stack, đầu ra và công cụ thực có | Chưa rõ dùng nhánh chuyên sâu nào; chọn một skill chính và phần phụ cần thiết |
 | [`interface-design-workflow.md`](interface-design-workflow.md) | `/ui-design`: chọn chế độ sửa, hướng thị giác theo tác vụ, dựng một luồng, nhìn bản render và sửa theo bằng chứng | Tạo/sửa UI hoặc cần nâng chất lượng thiết kế; chỉ nạp phần liên quan |
+| [Phong cách và hiệu ứng](style-and-motion.md) | Từ hướng thị giác đến token, trạng thái tĩnh và phép thử | Khi chọn hướng hoặc thêm hiệu ứng |
 | [`industry-taste.md`](industry-taste.md) | Gu theo ngành: quy ước nên giữ, màu thị trường, bốn trục gu, chuyển động riêng. Bảng tham khảo, không phải bước bắt buộc | Màn mới hoặc đổi hướng thị giác; bỏ qua khi sửa nhỏ |
 | [`design-system-evolution.md`](design-system-evolution.md) | `/ui-system`: provenance, map token theo role/mode, contract từ callsite, migration parity và drift ba chiều | Trích xuất/chuẩn hóa/migrate hệ thống; không cần cho mọi màn hình mới |
 | [`interaction-motion-workflow.md`](interaction-motion-workflow.md) | `/ui-motion`: interruption, re-entry, gesture, cleanup, tiến độ chung và bằng chứng theo thời gian | Motion có vòng đời, chuỗi, thao tác nhanh hoặc lỗi giật |

@@ -6,6 +6,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Thêm hướng dẫn chọn phong cách, biến thể giảm chuyển động và phép thử hiệu ứng theo tác vụ (D-1052).
+
 - Nâng nghiệm thu UI theo D-1051, ADR-0213 (`UX-A11Y-002`…`006`, `009`, `028`). Tách tiêu chí nâng cao và yêu cầu riêng của khung khỏi phạm vi tuyên bố WCAG.
 
 - E2E app cục bộ quét axe ở giao diện sáng và tối, gồm tám màn và bốn trạng thái phụ (PR có dữ liệu giả, thiếu Blueprint, lỗi, mảng mở); 24 lượt ở màn rộng không có vi phạm mức nào. Chưa đo: màn hẹp ở trạng thái phụ, Firefox/WebKit, `forced-colors`, trình đọc màn hình thật (AUD-A11Y-001).
