@@ -74,3 +74,11 @@
 | T-5883 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-02-25 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
 | T-5885 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-02-28 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
 | T-5904 | [PLAN-lean-quality-2026-12-26.md](PLAN-lean-quality-2026-12-26.md) | hoãn | 2027-01-02 | chủ | D-983 · cần số liệu đại diện và hai kỳ 02/01, 25/01, xem PROCESS-TRIAL.md |
+| T-5969 | [PLAN-harden-ui-quality.md](PLAN-harden-ui-quality.md) | làm | 2027-01-08 | không | AUD-CI-052 · chạy axe thật trên prototype |
+| T-5970 | [PLAN-harden-ui-quality.md](PLAN-harden-ui-quality.md) | làm | 2027-01-19 | T-5969 | AUD-TEST-167/169 · reflow và font trên Linux, Windows |
+| T-5971 | [PLAN-harden-ui-quality.md](PLAN-harden-ui-quality.md) | làm | 2027-01-20 | không | AUD-CI-017, AUD-HAR-105 · đối chiếu job app-e2e và phụ thuộc |
+| T-5972 | [PLAN-harden-ui-quality.md](PLAN-harden-ui-quality.md) | làm | 2027-01-12 | không | AUD-CODE-088 · cỡ mẫu và điều kiện kết luận ở vòng mới |
+| T-5973 | [PLAN-harden-ui-quality.md](PLAN-harden-ui-quality.md) | làm | 2027-01-18 | T-5972 | AUD-TEST-1050/1051, AUD-DOC-353 · lớp giả lập và đối chứng |
+| T-5974 | [PLAN-harden-ui-quality.md](PLAN-harden-ui-quality.md) | làm | 2027-01-21 | T-5973 | AUD-DOC-346 · thống nhất điều kiện thiết kế gọn |
+| T-5975 | [PLAN-harden-ui-quality.md](PLAN-harden-ui-quality.md) | làm | 2027-01-15 | không | AUD-A11Y-002/003 · thông báo và điều khiển |
+| T-5976 | [PLAN-harden-ui-quality.md](PLAN-harden-ui-quality.md) | làm | 2027-01-21 | T-5975 | AUD-A11Y-001 · ma trận axe và bằng chứng |

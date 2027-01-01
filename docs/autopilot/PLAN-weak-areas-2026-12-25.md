@@ -57,6 +57,9 @@ Mỗi mục yếu đo ngày 2026-12-25 có việc cụ thể và phép đo. Ch�
 
 ### Đợt 5: chất lượng agent và thiết kế
 
+[D-1043](PLAN-harden-ui-quality.md) ghép T-5864 và T-5880…5883 vào [luồng mời thành viên](../ops/UI-QUALITY-PILOT.md).
+Giữ Gate và ID tại đây. Trong phạm vi D-1006, ưu tiên T-5969…5976 để trả nợ kiểm giao diện.
+
 - [x] `T-5876` Bộ đo skill có được gọi không, gộp vào T-5778 (cỡ M; files: tests/fixtures/evaluation/skill-ablation/) — Gate: `python3 -m unittest tests.test_skill_routing`
 - [ ] `T-5877` Viết lại 24 mô tả skill: có vế `Dùng khi`, có trần độ dài (cỡ M; sau: T-5876; files: .claude/skills/) — Gate: `python3 -m unittest tests.test_skill_routing`
 - [ ] `T-5878` Đo tiền mất vì hết cache và giả lập ngưỡng nén (cỡ M; files: scripts/xt_eng/) — Gate: `python3 -m unittest tests.test_cost_baseline`
