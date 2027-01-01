@@ -105,8 +105,13 @@ def check_sample(ids: list[str], protocol: dict[str, Any] | None) -> dict[str, A
     missing = sorted(set(planned) - set(ids))
     extra = sorted(set(ids) - set(planned))
     duplicated = sorted({i for i in ids if ids.count(i) > 1})
-    ok = not (missing or extra or duplicated)
-    return {"ok": ok, "min_pairs": floor, "missing": missing, "extra": extra, "duplicated": duplicated}
+    return {
+        "ok": not (missing or extra or duplicated),
+        "min_pairs": floor,
+        "missing": missing,
+        "extra": extra,
+        "duplicated": duplicated,
+    }
 
 
 def split_failures(pairs: list[dict[str, Any]]) -> dict[str, list[str]]:
