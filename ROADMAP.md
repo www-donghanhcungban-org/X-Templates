@@ -34,7 +34,8 @@ trước việc giao diện, và tạm không thêm `feat` vào khung cho tới 
 
 **Chỉ số chính** là số lượt hoàn tất đủ chu trình nâng, cài lại, kiểm nghiệp vụ, lùi và kiểm lại trên tổng số lượt
 đã bắt đầu với cùng ứng viên. Ghi riêng thành công, lỗi và bị chặn. Đổi SHA thì mở dòng mới, giữ nguyên lịch sử.
-Hiện có [một lượt thực hành trên x-shop](research/2026-12-28-upgrade-x-shop.md), chưa có lượt chứng minh đủ chu trình.
+Ứng viên v3.53.0 (`0114cb11`): [1/1 lượt đủ chu trình trên bản sao x-shop](research/2027-01-01-x-shop-cycle.md), 0 lỗi, 0 bị chặn.
+Ứng viên cũ `7a636bd3`: [0/1, dừng trước commit](research/2026-12-28-upgrade-x-shop.md).
 Chạy thử chỉ xem kế hoạch cài đặt không tính vào mẫu. Một lần xác nhận nhầm đích, mất tệp, tăng quyền ngoài dự kiến
 hoặc không thể phục hồi là đủ để ngừng nhân rộng.
 
