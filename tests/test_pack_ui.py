@@ -276,7 +276,10 @@ class PackUiTest(unittest.TestCase):
         self.assertIn("path: ${{ runner.temp }}/starter-ui/", workflow)
         self.assertIn("name: pack-starter-ui", workflow)
         # Prototype chạy thật ở CI và để lại đúng gói bằng chứng mà quy trình Design-First đem trình duyệt.
-        prototype_command = 'run: python tests_e2e/pack_prototype.py --evidence "$RUNNER_TEMP/prototype-evidence"\n'
+        prototype_command = (
+            'run: >-\n          python tests_e2e/pack_prototype.py --evidence "$RUNNER_TEMP/prototype-evidence"\n'
+            '          --axe "$GITHUB_WORKSPACE/tests_e2e/vendor/axe/axe.min.js"\n'
+        )
         self.assertIn(prototype_command, workflow)
         self.assertLess(workflow.index("bash tests_e2e/prepare-chromium.sh python"), workflow.index(prototype_command))
         self.assertIn("name: pack-starter-prototype", workflow)
