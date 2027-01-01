@@ -4,7 +4,7 @@
 
 ## Đang làm
 
-- [Kế hoạch dồn sức cho chu trình x-shop](docs/autopilot/PLAN-harden-focus-2027-01-01.md) đã duyệt (D-1047), chờ chủ T-5982 và duyệt [phân loại mục xanh](docs/ops/AUDIT-TRIAGE-2027-01-01.md). Xong T-5977, T-5978, T-5981, T-5983, bỏ T-5979. [T-5980](research/2027-01-01-x-shop-cycle.md): một bản sao x-shop đủ chu trình với v3.53.0.
+- [Kế hoạch dồn sức cho chu trình x-shop](docs/autopilot/PLAN-harden-focus-2027-01-01.md) đã duyệt (D-1047), T-5982 đã quyết (D-1048…D-1050), thứ tự theo [phân loại mục xanh](docs/ops/AUDIT-TRIAGE-2027-01-01.md). Xong T-5977, T-5978, T-5981, T-5983, bỏ T-5979. [T-5980](research/2027-01-01-x-shop-cycle.md): một bản sao x-shop đủ chu trình với v3.53.0.
 
 - Sau #1589 (`4f0865ae`), [sổ rà G7](docs/ops/AUDIT-REPORT-2026-12-31-delta.md) ghi nhận bảy nhóm tới `f5d2fd5c`. Còn 260 xanh mở. Đã chấp nhận 1 đỏ, 15 cam và 33 xanh. Tiếp tục rà thay đổi sau mốc này trước khi ký G7. AUD-TEST-160 và 161 đã có trên `main`.
 

@@ -2514,3 +2514,24 @@
 - Chọn: Duyệt kế hoạch dồn sức cho chu trình x-shop
 - Lý do (tiêu chí chất lượng cuối): Chủ dự án duyệt ngày 01/01. Chỉ số chính của lộ trình chưa có lượt đủ chu trình.
 - Đường lùi: Hoàn nguyên PR kế hoạch, thứ tự cũ còn nguyên vì không đổi hạn task gốc
+
+### D-1048 · 2027-01-01T06:39:00+00:00 · T-5982: sáu task tra cứu ngữ cảnh T-5518…T-5523 làm gì?
+
+- Phương án: (1) Bỏ, mở task mới nếu có dữ liệu hoặc ranker mới · (2) Giữ hoãn tới 2027-03-31
+- Chọn: Bỏ, mở task mới nếu có dữ liệu hoặc ranker mới
+- Lý do (tiêu chí chất lượng cuối): D-853 đã dừng nhánh này và không có người dùng nào bị chặn; chủ dự án giao phiên tự quyết
+- Đường lùi: bỏ tick ở PLAN-context-retrieval và khôi phục hàng OPEN-TASKS
+
+### D-1049 · 2027-01-01T06:39:01+00:00 · T-5982: các việc chờ tiền, khoá thật, quyền quản trị hoặc người thao tác?
+
+- Phương án: (1) Không chi tiền, không đổi cấu hình GitHub; giữ hạn đã hẹn, T-5904 ghi thiếu số kỳ D7 và dời tới kỳ D30 2027-01-25 · (2) Bỏ hết các việc này
+- Chọn: Không chi tiền, không đổi cấu hình GitHub; giữ hạn đã hẹn, T-5904 ghi thiếu số kỳ D7 và dời tới kỳ D30 2027-01-25
+- Lý do (tiêu chí chất lượng cuối): giữ đường lùi, không mở chi phí hay quyền mới khi chủ dự án chỉ giao tự quyết trong repo. Hạn: đo tốn tiền T-5218/5778/5780/5784 2027-03-05; phiên thật T-5275/5760/3554 2027-02-19; quản trị T-4007/5020/1834 2027-02-12; T-5875 2027-02-28; XT_STEWARD_TOKEN và Dependabot security updates giữ tắt; giữ nhường chỗ D-1044/D-1045
+- Đường lùi: sửa hạn ở OPEN-TASKS và ghi quyết định mới
+
+### D-1050 · 2027-01-01T06:39:02+00:00 · T-5982: phân loại mục xanh (AUDIT-TRIAGE-2027-01-01)?
+
+- Phương án: (1) Duyệt làm thứ tự ưu tiên: A giữ hạn, dời và gộp nhóm B, mục đề xuất đóng chỉ đóng sau khi kiểm từng mục · (2) Đóng ngay 11 mục đề xuất đóng
+- Chọn: Duyệt làm thứ tự ưu tiên: A giữ hạn, dời và gộp nhóm B, mục đề xuất đóng chỉ đóng sau khi kiểm từng mục
+- Lý do (tiêu chí chất lượng cuối): phân loại mới dựa trên dòng tóm tắt, chưa tái hiện nên chưa đủ bằng chứng để đóng
+- Đường lùi: bỏ phân loại, sổ audit chưa đổi

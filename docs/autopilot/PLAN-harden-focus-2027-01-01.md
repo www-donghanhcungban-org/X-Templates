@@ -50,7 +50,7 @@ giữ nguyên dòng cũ.
 
 ### Quyết định của chủ dự án · một buổi
 
-- [ ] `T-5982` Chủ dự án chọn làm, bỏ hoặc hẹn ngày cho từng dòng trong bảng dưới. Ghi một D-NNN cho mỗi nhóm và sửa OPEN-TASKS trong cùng commit. (files: docs/autopilot/OPEN-TASKS.md, docs/autopilot/DECISIONS.md, PROGRESS.md) — Gate: `python3 scripts/xt_plan_open.py --check`
+- [x] `T-5982` **Đã quyết** (D-1048, D-1049, D-1050): Chủ dự án chọn làm, bỏ hoặc hẹn ngày cho từng dòng trong bảng dưới. Ghi một D-NNN cho mỗi nhóm và sửa OPEN-TASKS trong cùng commit. (files: docs/autopilot/OPEN-TASKS.md, docs/autopilot/DECISIONS.md, PROGRESS.md) — Gate: `python3 scripts/xt_plan_open.py --check`
 
 | Nhóm đang chờ | Đề xuất của phiên điều phối |
 |---|---|
