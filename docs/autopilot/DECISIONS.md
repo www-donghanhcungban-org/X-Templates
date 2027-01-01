@@ -2479,3 +2479,24 @@
 - Chọn: Dùng bằng chứng REST đã ghim trong lần đọc hiện tại, chỉ ghi vào lát đã theo dõi đúng PR và head
 - Lý do (tiêu chí chất lượng cuối): Sau #1586 còn thiếu #1580 và #1581. pr next ghi bù đúng 13955f9a và 019e2640. Tái sử dụng dữ liệu thật, giữ số lần gọi API và không tạo quyền ghi từ xa.
 - Đường lùi: Gỡ nối sự kiện từ watch, duy trì lời nhắc ADR-0197 và dữ liệu hiện có.
+
+### D-1043 · 2026-12-31T14:18:51+00:00 · Tích hợp cải thiện giao diện vào 3.x mà không nhân đôi công việc thế nào?
+
+- Phương án: (1) Mở ngay thư viện 20 màn và thay quy trình thiết kế mặc định · (2) Trả nợ kiểm UI trước, dùng luồng thành viên T-5864 làm mẫu cùng T-5880…5883, đo trước khi nhân rộng
+- Chọn: Trả nợ kiểm UI trước, dùng luồng thành viên T-5864 làm mẫu cùng T-5880…5883, đo trước khi nhân rộng
+- Lý do (tiêu chí chất lượng cuối): Mốc a86fa6e3 có ba bộ diện mạo và các task đã lập. Sáu cặp vòng 2 có tỷ lệ chi phí dựng trung bình 1,95 và chênh thị giác chưa chắc chắn. D-1006 giới hạn giai đoạn hiện tại ở nâng cấp và trả nợ. Giữ chính sách duyệt và kiểm của dự án.
+- Đường lùi: Nếu luồng không đạt, giữ quy trình hiện hành, lùi riêng thay đổi gây lỗi và mở lại ID liên quan. Bảo toàn kết quả đo và các ca hồi quy.
+
+### D-1044 · 2026-12-31T14:35:13+00:00 · Ưu tiên UI/UX theo yêu cầu chủ dự án thế nào trong 3.x?
+
+- Phương án: (1) Tạo thêm bộ giao diện và bước duyệt riêng · (2) Đặt bản sắc và hiệu quả vào brief cùng phép thử hiện có, thực hành trên Tổng quan và Thư viện khi trả nợ tiếp cận T-5975
+- Chọn: Đặt bản sắc và hiệu quả vào brief cùng phép thử hiện có, thực hành trên Tổng quan và Thư viện khi trả nợ tiếp cận T-5975
+- Lý do (tiêu chí chất lượng cuối): Dùng cùng truy vấn BASE-SEC, kết quả đầu nằm ở y=814 trên màn 390 x 900. Mục tiêu là đưa vào nửa trên, giữ bàn phím, đo số lần đọc API và không thêm phụ thuộc. Dùng lại ba bộ diện mạo và bằng chứng sẵn có.
+- Đường lùi: Lùi riêng phần trình bày, giữ ca kiểm hành vi và mốc đo. Không thay quyền hoặc đường thiết kế mặc định.
+
+### D-1045 · 2026-12-31T14:51:28+00:00 · Sau khi chốt PLAN có sản phẩm UI, ai chọn hướng và kiểm công nghệ khi nào?
+
+- Phương án: (1) Giữ phác thảo nhẹ và tự chọn như cũ · (2) Dựng bảy UI tương tác dùng chung nghiệp vụ, kiểm công nghệ tại lúc dựng, đề xuất một và chờ người chọn qua sổ thiết kế
+- Chọn: Dựng bảy UI tương tác dùng chung nghiệp vụ, kiểm công nghệ tại lúc dựng, đề xuất một và chờ người chọn qua sổ thiết kế
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án yêu cầu bảy bản cho mỗi dự án và giữ quyền chọn. Tái dùng cổng người duyệt, hạn chế chi phí nhân bảy phần dữ liệu và kiểm.
+- Đường lùi: Phục hồi mẫu và định tuyến cũ cho PLAN mới, giữ bằng chứng và lịch sử duyệt đã có.
