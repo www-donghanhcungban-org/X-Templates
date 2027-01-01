@@ -2549,3 +2549,10 @@
 - Chọn: Chọn theo tác vụ, định nghĩa biến thể tĩnh và phép thử theo từng hiệu ứng
 - Lý do (tiêu chí chất lượng cuối): ADR-0179 ghi nhận lựa chọn thẩm mỹ thiếu đồng thuận. Đo kết quả thao tác và khả năng phục hồi giúp so sánh các hướng khác nhau.
 - Đường lùi: Gỡ bảng tham chiếu khỏi quy trình chọn hướng, giữ quy tắc nghiệm thu hiện hành.
+
+### D-1053 · 2027-01-01T15:13:39+00:00 · Ghép UI nâng cao và nghiên cứu chống giao diện rập khuôn vào đâu?
+
+- Phương án: (1) Thêm skill riêng và mở bộ mẫu cho mọi ngành ngay · (2) Nối PLAN UI hiện có, kiểm sai lệch trước và thử mù trên hai luồng trước khi đổi mặc định
+- Chọn: Nối PLAN UI hiện có, kiểm sai lệch trước và thử mù trên hai luồng trước khi đổi mặc định
+- Lý do (tiêu chí chất lượng cuối): Mẫu am.css qua kiểm cũ, phiếu đánh giá đã có phép đổi logo. Mười repo cho thấy điểm tĩnh phụ thuộc đầu vào. Giữ hạn an toàn và T-5975, hoãn nhân rộng mẫu để dành chỗ cho kiểm thực tế.
+- Đường lùi: Dừng các lát T-5984…5991 chưa làm theo quy trình PLAN, giữ mốc cũ và lùi riêng từng PR gây hồi quy.

@@ -6,6 +6,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Nối `ui-design` với phép thử qua hai trạng thái cho 10 phong cách và phiếu phản biện giao diện rập khuôn (D-1053).
+
 - Thêm hướng dẫn chọn phong cách, biến thể giảm chuyển động và phép thử hiệu ứng theo tác vụ (D-1052).
 
 - Nâng nghiệm thu UI theo D-1051, ADR-0213 (`UX-A11Y-002`…`006`, `009`, `028`). Tách tiêu chí nâng cao và yêu cầu riêng của khung khỏi phạm vi tuyên bố WCAG.

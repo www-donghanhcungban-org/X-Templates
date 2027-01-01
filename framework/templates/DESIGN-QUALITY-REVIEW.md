@@ -1,7 +1,7 @@
 ---
 title: Mẫu ghi nhận chất lượng thiết kế và bằng chứng UI
 kind: template
-updated: 2026-12-17
+updated: 2027-01-01
 ---
 
 # Mẫu DESIGN-QUALITY-REVIEW.md
@@ -52,6 +52,8 @@ updated: 2026-12-17
 - **Genericity test** — <nếu thay tên/logo, UI có thể thuộc bất kỳ sản phẩm nào? phần nào cần cụ thể hóa?>
 - **Signature choices** — <1–3 quyết định tạo bản sắc, hoặc lý do không cần trang trí thêm>
 - **False-positive check** — <pattern phổ biến nào vẫn phù hợp với tác vụ và vì sao?>
+- **Qua trạng thái kế** — <dấu hiệu nào còn giúp nhận ra đúng đối tượng? ghi thao tác, kết quả, ảnh hoặc Not tested>
+- **Đối chứng** — <điểm xuất phát chung, chi tiết thử bỏ, tác động quan sát được hoặc lý do không áp dụng>
 
 ## Sửa theo tác động
 

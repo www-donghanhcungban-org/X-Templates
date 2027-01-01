@@ -31,6 +31,40 @@ cấp chữ, cách cắt ảnh, lớp nền, viền, màu hành động và tr�
 ảnh lỗi và dữ liệu trống. Khi thu hẹp, ưu tiên thứ tự đọc và hành động chính trước khi giảm khoảng cách.
 Đổi sáng/tối theo vai trò màu. Kiểm từng nền kề và [điều kiện tiếp cận](accessibility.md).
 
+## Dùng một hướng trên hai trạng thái
+
+Nếu brief nêu phong cách, giữ ý định đó rồi kiểm tác vụ. Khi chưa có hướng, đọc động từ chính
+và dữ liệu cần đối chiếu. Ví dụ, cùng một cửa hàng, người mua cần nhận ra chất vải còn nhân viên kho
+cần so mã hàng. Hai màn giữ nhận diện chung nhưng cần cấu trúc khác nhau. Nếu thiếu mẫu cùng ngành,
+phác bằng nội dung thật ở thang xám để chốt thứ tự đọc trước khi chọn màu.
+
+| Hướng và tên thường gặp | Dấu hiệu mang sang màn hoặc trạng thái kế | Chuyển động gợi ý | Ca thử phân biệt |
+|---|---|---|---|
+| Swiss / Minimalism | Giữ trục căn nhãn và mã từ kết quả sang chi tiết | Chuyển chỉ báo chọn | Tắt màu nhấn, còn tìm đúng mục bằng chữ và vị trí? |
+| Editorial | Giữ cấp đề mục và chú thích nguồn từ mục lục vào bài | Mở chú thích tại chỗ | Tiêu đề ba dòng, thiếu ảnh, thứ tự đọc có giữ nghĩa? |
+| Quiet Luxury | Giữ mẫu vật liệu, tên màu và tỷ lệ ảnh từ bộ sưu tập vào giỏ | Đổi ảnh khi đã tải xong | Đổi màu liên tiếp rồi xem giỏ, ảnh và biến thể có khớp? |
+| Công cụ dữ liệu | Giữ đơn vị, khóa hàng và bộ lọc từ bảng sang chi tiết | Nhấn thay đổi tại đúng ô | Giá trị âm và hàng vừa cập nhật có làm người đọc nhầm đối tượng? |
+| Bento | Khối chính dẫn tới đúng tập dữ liệu theo cùng kỳ | Mở rộng khối được chọn | Xếp một cột, còn thấy số và kỳ trước hành động? |
+| Material / Adaptive | Giữ mục chọn khi từ hai khung về một khung | Chuyển lớp theo hướng điều hướng | Xoay máy giữa lúc sửa, quay lại có còn bản nháp? |
+| Glassmorphism | Giữ đường biên và nhãn của lớp điều khiển nổi | Đổi độ đậm hậu cảnh | Thay nền bằng ảnh sáng, tối rồi tắt blur, điều khiển còn dễ đọc? |
+| Neo-brutalism | Giữ hình dạng đặc trưng cho hành động thật từ sự kiện sang đặt chỗ | Bóng thu vào khi nhấn | Bỏ bóng, người dùng có phân biệt nhãn ngày và nút đặt chỗ? |
+| Minh họa hữu cơ | Một hình giải thích cùng đối tượng ở bước hướng dẫn và sửa lỗi | Chỉ dẫn một lần khi yêu cầu | Ẩn hình, còn hiểu sai ở đâu và cách sửa? |
+| Spatial / 3D | Giữ hướng nhìn, tên bộ phận và lựa chọn trong bản xem phẳng | Xoay theo tay, có góc đặt sẵn | Tắt dựng 3D, dùng phím chọn đúng bộ phận được không? |
+
+### Phản biện trước khi thêm trang trí
+
+1. **Kiểm lời hứa.** Thực hiện hành động chính. So đối tượng, động từ và kết quả giữa nút, xác nhận,
+   lỗi và lần thử lại. Bỏ số liệu, lời chứng thực hoặc nhãn chất lượng thiếu nguồn. Ghi rõ dữ liệu mẫu.
+2. **Kiểm cấu trúc.** Thử thay ngành trong brief và che logo trên bản thử. Nếu cả bố cục lẫn nội dung
+   vẫn dùng nguyên được, xác định thông tin cụ thể đang thiếu. Giữ quy ước quen thuộc như đăng nhập
+   và bảng so sánh khi chúng giúp hoàn thành việc. Đừng sáng tạo lại điều khiển chỉ để khác biệt.
+3. **Kiểm chi tiết.** Bỏ thử một lớp trang trí hoặc chuyển động. So cùng dữ liệu, vị trí cuộn, lựa chọn,
+   theme và kích thước. Giữ khi nó giúp nhận diện, phân cấp hoặc giải thích thay đổi. Nếu hai bản chỉ khác
+   màu, bóng và bo góc, ghi là biến thể diện mạo. Khi chưa có bản chạy, ghi rõ đây là dự đoán.
+
+Ghi một quyết định giữ hoặc sửa kèm bằng chứng trong [phiếu đánh giá](../templates/DESIGN-QUALITY-REVIEW.md).
+Với màn đã phù hợp, có thể kết luận giữ nguyên. Không lấy số hiệu ứng hoặc số dấu hiệu nghi vấn làm điểm đạt.
+
 ## Chọn chuyển động theo điều người dùng cần hiểu
 
 Với mỗi hiệu ứng được dùng, ghi tác nhân, trạng thái đầu và cuối, thuộc tính, token thời lượng và
