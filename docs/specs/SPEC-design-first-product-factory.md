@@ -24,7 +24,7 @@ Ngoài phạm vi: thay G0–G8; duyệt thay người; coi prototype là bằng 
 | `non_ui` | API, CLI, thư viện, dữ liệu |
 | `uncertain` | Chưa đủ dữ kiện |
 
-Đường đã chọn và lý do được ghi lại. Chọn đường không hạ yêu cầu của hợp đồng hay blueprint.
+Từ ba API mới hoặc từ hai luồng thì đi đường đầy đủ. Đường đã chọn và lý do được ghi lại. Chọn đường không hạ yêu cầu của hợp đồng hay blueprint.
 
 ## 3. User story và mức thực thi
 
@@ -131,3 +131,10 @@ Nguồn: `dev_receipt` ở `scripts/xt_deploy.py`, kiểm `_deploy_subject_ok` �
 | `session` | Phiên điều phối | Có thể |
 
 Prototype cần mà receipt triển khai không có: loại bản (`prototype`), phiên bản dữ liệu mẫu, trình duyệt và phiên bản, các bề rộng đã chạy, digest manifest. Thiếu năm trường này nên không thể tách prototype khỏi bản thật bằng receipt hiện có; mở rộng `subject` hay `artifacts` buộc nới validator đóng của vùng cổng cứng deploy. Vì vậy D-871 chọn receipt riêng.
+
+## 12. Đính chính ADR-0168
+
+ADR giữ nguyên làm lịch sử. Đọc hiện trạng ở đây (đối chiếu 2027-01-01, AUD-DOC-346):
+
+- Quyết định 5 (`after:` là liên kết hỏng) đã thực thi (T-5729, D-868). Các câu ở quyết định 5, mục Hệ quả và Xác minh nói "chưa" đã cũ.
+- Bốn mục "Chưa quyết" đều đã có mã hoặc số đo: so lệch nguồn bằng `drift` của `scripts/xt_design_receipt.py` (T-5731, chưa nối vào cổng); receipt riêng cho prototype ở cùng tệp (T-5710); bộ kiểm tĩnh giao diện đại trà ở `scripts/xt_design_lint.py`; đo đối chứng hai vòng ở `docs/ops/DESIGN-FIRST-BENCH.md`, kết luận vẫn là chưa chứng minh hiệu quả.
