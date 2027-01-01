@@ -11,20 +11,20 @@ primary-foreground on primary
 primary-foreground on primary-hover
 primary on surface-page
 primary on surface-quiet-hover
-primary on surface-card min 3
-primary on surface-editor min 3
-primary-hover on surface-card min 3
-primary-hover on surface-editor min 3
-border-control on surface-page min 3
-border-control on surface-card min 3
-border-control on surface-editor min 3
-border-control on surface-field min 3
-border-control on surface-quiet-hover min 3
-ring-focus on surface-page min 3
-ring-focus on surface-card min 3
-ring-focus on surface-editor min 3
-border-error on surface-error min 3
+primary on surface-card as ui
+primary on surface-editor as ui
+primary-hover on surface-card as ui
+primary-hover on surface-editor as ui
+border-control on surface-page as ui
+border-control on surface-card as ui
+border-control on surface-editor as ui
+border-control on surface-field as ui
+border-control on surface-quiet-hover as ui
+ring-focus on surface-page as ui
+ring-focus on surface-card as ui
+ring-focus on surface-editor as ui
+border-error on surface-error as ui
 # Thanh báo chế độ prototype (prototype/prototype.css): nút quiet và viền focus trên nền notice.
 primary on surface-notice
-border-control on surface-notice min 3
-ring-focus on surface-notice min 3
+border-control on surface-notice as ui
+ring-focus on surface-notice as ui

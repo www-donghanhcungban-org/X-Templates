@@ -148,8 +148,8 @@ class ContrastPairsTest(unittest.TestCase):
         ):
             self.assertEqual(xt._on_base(name), base)
         self.assertIsNone(xt._on_base("--foreground"))
-        pairs = xt.read_contrast_pairs("a on b min 3  # ghi chú\n--c on --d\nrác\n# trống\n")
-        self.assertEqual(pairs, [("--a", "--b", 3.0), ("--c", "--d", 4.5)])
+        pairs = xt.read_contrast_pairs("a on b as ui  # ghi chú\n--c on --d\nrác\n# trống\n")
+        self.assertEqual(pairs, [("--a", "--b", 4.5), ("--c", "--d", 7.0)])
         env = {
             "--p": "#000",
             "--p-foreground": "#fff",
@@ -166,11 +166,11 @@ class ContrastPairsTest(unittest.TestCase):
         }
         self.assertEqual(
             xt.auto_contrast_pairs(tw),
-            [("--color-primary-foreground", "--color-primary", 4.5), ("--color-foreground", "--color-background", 4.5)],
+            [("--color-primary-foreground", "--color-primary", 7.0), ("--color-foreground", "--color-background", 7.0)],
         )
         self.assertEqual(
             auto,
-            [("--p-foreground", "--p", 4.5), ("--foreground", "--background", 4.5), ("--ring", "--background", 3.0)],
+            [("--p-foreground", "--p", 7.0), ("--foreground", "--background", 7.0), ("--ring", "--background", 4.5)],
         )
         self.assertEqual(xt.missing_on_tokens({"--primary": "#000"}, ["primary", "destructive"], []), ["--primary"])
         self.assertEqual(xt.missing_on_tokens({"--primary": "#000"}, ["primary"], [("--x", "--primary", 4.5)]), [])
@@ -194,6 +194,48 @@ class ContrastPairsTest(unittest.TestCase):
         self.assertEqual(trans[0]["status"], "skip")  # nền trong suốt không phán được
 
 
+class ContrastRoleTest(unittest.TestCase):
+    """Vai trò cặp màu và ngưỡng nâng cao (UX-A11Y-002, ADR-0213, T-5984)."""
+
+    def status(self, fg: str, bg: str, line: str) -> object:
+        rows, _ = xt.contrast_check(f":root{{--a:{fg};--b:{bg}}}", line)
+        return rows[0]["status"]
+
+    def test_the_two_measured_gaps_are_caught_by_role(self) -> None:
+        # am.css: sáng --muted trên --accent-soft 5,39; tối --control trên --surface 3,97 (research 2027-01-01).
+        self.assertEqual(self.status("#6b5a4e", "#f6e6da", "a on b"), "fail")
+        self.assertEqual(self.status("#6b5a4e", "#f6e6da", "a on b as large"), "ok")
+        self.assertEqual(self.status("#8a7768", "#221b16", "a on b as ui"), "fail")
+
+    def test_thresholds_per_role_at_the_boundary(self) -> None:
+        # #595959 trên trắng = 7,00; #5a5a5a = 6,89; #767676 = 4,54; #777 = 4,47
+        cases = (("#595959", "text", "ok"), ("#5a5a5a", "text", "fail"))
+        cases += tuple((c, role, want) for role in ("large", "ui") for c, want in (("#767676", "ok"), ("#777", "fail")))
+        for fg, role, want in cases:
+            with self.subTest(fg=fg, role=role):
+                self.assertEqual(self.status(fg, "#fff", f"a on b as {role}"), want)
+
+    def test_a_declared_minimum_may_raise_but_never_lower_the_role(self) -> None:
+        self.assertEqual(xt.read_contrast_pairs("a on b as ui min 7"), [("--a", "--b", 7.0)])
+        for line in ("a on b min 3", "a on b as large min 4", "a on b as chu", "a on b min x", "a on b min 1.2.3"):
+            with self.subTest(line), self.assertRaisesRegex(ValueError, "dòng 2"):
+                xt.read_contrast_pairs(f"# đầu tệp\n{line}\n")
+
+    def test_an_explicit_role_overrides_the_derived_pair(self) -> None:
+        css = ":root{--p:#767676;--on-p:#fff}"
+        self.assertEqual(xt.contrast_check(css)[0][0]["status"], "fail")
+        rows, _ = xt.contrast_check(css, "on-p on p as large")
+        self.assertEqual([(r["min"], r["status"]) for r in rows], [(4.5, "ok")])
+
+    def test_the_command_reports_the_bad_line_and_fails(self) -> None:
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (folder / "t.css").write_text(TOKENS, encoding="utf-8")
+        (folder / "p.txt").write_text("surface on background min 3\n", encoding="utf-8")
+        code, _, err = run("contrast", "t.css", "--pairs", "p.txt", cwd=folder)
+        self.assertEqual(code, 1)
+        self.assertIn("as ui", err)
+
+
 class ContrastCliTest(unittest.TestCase):
     def setUp(self) -> None:
         self.dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -203,7 +245,7 @@ class ContrastCliTest(unittest.TestCase):
     def test_text_output_fails(self) -> None:
         rc, out, _ = run("contrast", "t.css", "--pairs", "pairs.txt", cwd=self.dir)
         self.assertEqual(rc, 1)
-        self.assertIn("✗ [light] --primary-foreground trên --primary  4.1:1 (cần ≥ 4.5)", out)
+        self.assertIn("✗ [light] --primary-foreground trên --primary  4.1:1 (cần ≥ 7.0)", out)
         self.assertIn("✓ [light] --foreground trên --background", out)
         self.assertIn("đã kiểm", out)
 
