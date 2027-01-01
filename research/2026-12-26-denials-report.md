@@ -55,3 +55,4 @@ Bytecode ghim bớt khoảng 440 ms mỗi lời gọi. Sửa `guard.py` mà chư
 - `gh pr ready` dạng lệnh gốc chạy được ở một phiên Auto (PR #1502, một lần), không bị từ chối.
 - Sáu lần từ chối xảy ra trong subagent. Sổ không cho biết phiên chính có hiện hộp thoại hay không: **chưa kết luận**.
 - Nén do hội thoại quá dài cho bộ phân loại trước mốc `autoCompactWindow`: **chưa kết luận**, chưa có số tách nguyên nhân nén.
+- Bổ sung 2027-01-01, quan sát trong một phiên Auto: `gh pr ready` chạy và không bị từ chối ở các PR #1601 đến #1608; `xt.py merge-watch` chạy nền đã merge #1601 đến #1607, cũng không bị từ chối. Phiên không gọi `pr reviewed`, không đăng dấu `xt-review`, không gọi subagent, và checkout không có `compactions.jsonl`, nên các câu còn lại vẫn **chưa kết luận**.
