@@ -18,22 +18,36 @@ function levelFilter(h, onChange) {
   return h("label", { for: "cat-level" }, "Mức ", sel);
 }
 
-export async function render(main, { api, h, fill, loading, empty, error }) {
+export async function render(main, { api, h, fill, loading, empty, error, announce }) {
   const tree = h("nav", { "aria-label": "Mảng và module" });
-  const detail = h("section", { "aria-live": "polite" });
-  const search = h("input", { type: "search", id: "cat-q", placeholder: "VD: BASE-SEC hoặc mật khẩu", autocomplete: "off" });
+  const detail = h("section", null);
+  const search = h("input", { type: "search", id: "cat-q", placeholder: "VD: BASE-SEC hoặc mật khẩu", autocomplete: "off", "aria-describedby": "cat-hint" });
   let level = "";
   let current = null;
+  let opened = null; // nút module đang hiện
   fill(main,
     h("h1", null, "Thư viện yêu cầu"),
     h("div", { class: "toolbar" }, h("label", { for: "cat-q" }, "Tìm ID hoặc chữ "), search, levelFilter(h, (v) => { level = v; if (current) current(); })),
+    h("p", { id: "cat-hint", class: "muted" }, "Gõ ít nhất 2 ký tự để tìm."),
     h("div", { class: "split" }, tree, detail),
   );
 
+  function mark(button) {
+    if (opened) opened.removeAttribute("aria-current");
+    opened = button;
+    if (opened) opened.setAttribute("aria-current", "true");
+  }
+
   function showItems(title, items, note) {
+    if (!detail.isConnected) return; // đã sang màn khác
     const shown = items.filter((it) => !level || it.level === level);
-    if (!shown.length) return empty(detail, "Không có mục" + (level ? " mức " + level : "") + ".");
+    if (!shown.length) {
+      const none = "Không có mục" + (level ? " mức " + level : "") + ".";
+      announce(none);
+      return empty(detail, none);
+    }
     fill(detail, h("h2", null, title), note ? h("p", { class: "muted" }, note) : null, h("ul", { class: "items" }, shown.map((it) => itemRow(h, it))));
+    announce(shown.length + " mục: " + title);
   }
 
   async function openModule(rel) {
@@ -49,7 +63,11 @@ export async function render(main, { api, h, fill, loading, empty, error }) {
 
   async function runSearch() {
     const q = search.value.trim();
-    if (q.length < 2) return;
+    if (q.length < 2) {
+      if (q) announce("Gõ ít nhất 2 ký tự để tìm.");
+      return;
+    }
+    mark(null);
     current = runSearch;
     loading(detail);
     try {
@@ -72,7 +90,7 @@ export async function render(main, { api, h, fill, loading, empty, error }) {
           h("details", null, h("summary", null, a.title),
             h("ul", null, a.modules.map((m) => {
               const b = h("button", { type: "button", class: "link" }, m.title + " (" + LEVELS.map((l) => m.counts[l]).join("/") + ")");
-              b.addEventListener("click", () => openModule(m.rel));
+              b.addEventListener("click", () => { mark(b); openModule(m.rel); });
               return h("li", null, b);
             })),
           ),

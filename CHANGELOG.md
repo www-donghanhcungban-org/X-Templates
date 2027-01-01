@@ -6,6 +6,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- App cục bộ (`xt.py app`): thư viện và xem trước blueprint thông báo một câu ngắn thay vì đọc lại cả khối; có gợi ý tìm kiếm và chọn nhiều; đánh dấu module đang mở; nút "Thử lại" không làm mất tiêu điểm; bảng có tên vùng và tiêu đề cột; ô tìm và ô chọn cao tối thiểu 24 px (AUD-A11Y-002, AUD-A11Y-003). Chưa thử với trình đọc màn hình thật.
+
 Đính chính các bản trước
 
 - **3.14.0** — Hai kích thước màn hình trong bài E2E dùng cùng thiết lập màu mặc định. Kết quả axe của bài này chưa chứng minh giao diện tối đạt yêu cầu. `xt.py contrast` kiểm tra riêng độ tương phản ở cả hai giao diện (AUD-DOC-078).

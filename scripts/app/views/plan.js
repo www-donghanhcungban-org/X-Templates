@@ -45,8 +45,9 @@ export async function render(main, { api, h, fill, loading, empty, error }) {
       const st = stateSel.value;
       const sections = d.sections.map((s) => {
         const rows = s.tasks.filter((t) => !st || t.state === st).map((t) => taskRow(h, t, wave[t.id]));
-        return rows.length ? [h("h2", null, s.title || "(không mục)"), h("div", { class: "table-wrap" }, h("table", null,
-          h("thead", null, h("tr", null, ...["ID", "Trạng thái", "Đợt", "Tầng", "Việc", "Gate"].map((x) => h("th", null, x)))),
+        const title = s.title || "(không mục)";
+        return rows.length ? [h("h2", null, title), h("div", { class: "table-wrap", tabindex: "0", role: "region", "aria-label": "Bảng task: " + title }, h("table", null,
+          h("thead", null, h("tr", null, ...["ID", "Trạng thái", "Đợt", "Tầng", "Việc", "Gate"].map((x) => h("th", { scope: "col" }, x)))),
           h("tbody", null, rows)))] : [];
       });
       fill(body,

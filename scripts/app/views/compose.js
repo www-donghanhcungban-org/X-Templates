@@ -13,7 +13,7 @@ function choices(h, values, chosen) {
 }
 
 function multi(h, id, label, values, chosen) {
-  const sel = h("select", { id, multiple: true, size: "5" }, choices(h, values, chosen));
+  const sel = h("select", { id, multiple: true, size: "5", "aria-describedby": "cp-multi-hint" }, choices(h, values, chosen));
   return [h("label", { for: id }, label), sel];
 }
 
@@ -36,15 +36,15 @@ function intro(h, opts) {
   return h("p", null, opts.current ? "Form đang dùng cấu hình của BLUEPRINT.md." : "Dự án chưa có BLUEPRINT.md. Form dùng giá trị mặc định.");
 }
 
-export async function render(main, { api, h, fill, loading, empty, error }) {
+export async function render(main, { api, h, fill, loading, empty, error, announce }) {
   const form = h("form", { class: "compose" });
-  const preview = h("section", { "aria-live": "polite" });
+  const preview = h("section", null);
   fill(main, h("h1", null, "Ghép blueprint"), form, preview);
   let opts;
   try {
     opts = await api("/api/compose/options");
   } catch (e) {
-    return error(form, e, () => render(main, { api, h, fill, loading, empty, error }));
+    return error(form, e, () => render(main, { api, h, fill, loading, empty, error, announce }));
   }
   const cur = { ...DEFAULTS, ...opts.current };
   const [profL, profile] = single(h, "cp-profile", "Hồ sơ", opts.profiles, cur.profile);
@@ -56,7 +56,9 @@ export async function render(main, { api, h, fill, loading, empty, error }) {
   const layout = h("select", { id: "cp-layout" }, LAYOUTS.map(([v, t]) => h("option", { value: v, selected: v === cur.layout }, t)));
   const run = h("button", { type: "submit" }, "Xem trước");
   fill(form,
-    intro(h, opts), profL, profile, scaleL, scale, indL, ind, addL, add, featL, feat,
+    intro(h, opts), profL, profile, scaleL, scale,
+    h("p", { id: "cp-multi-hint", class: "muted" }, "Ô chọn nhiều: giữ Ctrl (⌘ trên macOS) hoặc Shift khi bấm; bằng bàn phím dùng Shift + mũi tên."),
+    indL, ind, addL, add, featL, feat,
     h("label", { for: "cp-may" }, may, " Gồm mục MAY (--include-may)"),
     h("label", { for: "cp-layout" }, "Số tệp"), layout, run);
 
@@ -142,6 +144,7 @@ export async function render(main, { api, h, fill, loading, empty, error }) {
         // Vùng cuộn được phải nhận focus bàn phím (axe scrollable-region-focusable, WCAG 2.1.1) — có tên vùng.
         h("pre", { class: "md", tabindex: "0", role: "region", "aria-label": "Xem trước BLUEPRINT.md" }, d.markdown),
       );
+      if (preview.isConnected) announce("Đã tạo bản xem trước: MUST " + d.counts.MUST + " · SHOULD " + d.counts.SHOULD + " · MAY " + d.counts.MAY);
     } catch (e) {
       error(preview, e, show);
     }

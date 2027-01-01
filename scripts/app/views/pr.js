@@ -1,7 +1,7 @@
 // F-007 PR, chỉ đọc (SPEC-app §4): bảng PR mở + số đo; không có nút merge — chỉ lệnh `pr next` để chép.
 function prTable(h, prs) {
-  return h("div", { class: "table-wrap" }, h("table", null,
-    h("thead", null, h("tr", null, ...["PR", "Tiêu đề", "Làn", "Hành động kế", "Lý do", "Lệnh"].map((x) => h("th", null, x)))),
+  return h("div", { class: "table-wrap", tabindex: "0", role: "region", "aria-label": "Bảng PR đang mở" }, h("table", null,
+    h("thead", null, h("tr", null, ...["PR", "Tiêu đề", "Làn", "Hành động kế", "Lý do", "Lệnh"].map((x) => h("th", { scope: "col" }, x)))),
     h("tbody", null, prs.map((p) => h("tr", null,
       h("td", null, "#" + p.number),
       h("td", null, p.title),

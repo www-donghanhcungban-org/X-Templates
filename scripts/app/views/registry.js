@@ -16,7 +16,7 @@ function exceptions(h, p) {
 function table(h, products) {
   const head = ["Repo", "Owner", "Core", "Lệch core", "Gói", "Lệch gói", "Phát hành", "Ngoại lệ"];
   return h("div", { class: "table-wrap", tabindex: "0", role: "region", "aria-label": "Bảng sản phẩm" }, h("table", null,
-    h("thead", null, h("tr", null, ...head.map((x) => h("th", null, x)))),
+    h("thead", null, h("tr", null, ...head.map((x) => h("th", { scope: "col" }, x)))),
     h("tbody", null, products.map((p) => h("tr", null,
       h("td", null, p.repo),
       h("td", null, p.owner),
