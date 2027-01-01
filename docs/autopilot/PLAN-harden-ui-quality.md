@@ -68,7 +68,7 @@ file giao nhau thì xếp nối tiếp. Dùng lệnh `python3 scripts/xt.py plan
 
 - [x] `T-5969` AUD-CI-052. Truyền tệp axe đã ghim của kho khung cho bài thử prototype khi thư mục làm việc là app sinh ra. Kiểm lời gọi CI và ca thiếu tệp, lỗi thật, đối chứng sạch. (files: .github/workflows/pack-web-api.yml, tests/test_pack_prototype_a11y.py, tests/test_pack_ui.py) — Gate: `python3 -m unittest tests.test_pack_prototype_a11y tests.test_pack_ui`
 - [ ] `T-5970` AUD-TEST-167 và AUD-TEST-169. Ca phần tử giả có nét vẽ cùng chữ bị cắt phải bắt được đột biến dừng sớm. Đo hình học theo font thực. Chạy cùng bộ trên Linux và Windows, giữ ca không cắt. (sau: T-5969; files: tests_e2e/verify_render.test.mjs, framework/templates/ui-gates/verify-render.mjs, tests/test_verify_render.py) — Gate: `node --test tests_e2e/verify_render.test.mjs`
-- [ ] `T-5971` AUD-CI-017 và AUD-HAR-105. Đối chiếu checkout hiện đã tắt lưu thông tin xác thực, kiểm riêng nguồn, phiên bản, tính toàn vẹn Chromium và quyền cài. Đối soát DEP-002/004, GATE-004/006, SEC-004 với job và lệnh hiện tại. (files: .github/workflows/ci.yml, requirements-e2e.txt, BLUEPRINT.md, docs/ops/DEPENDENCIES.md) — Gate: `python3 scripts/xt.py blueprint-status BLUEPRINT.md --strict --run`
+- [x] `T-5971` AUD-CI-017 và AUD-HAR-105. Đối chiếu checkout hiện đã tắt lưu thông tin xác thực, kiểm riêng nguồn, phiên bản, tính toàn vẹn Chromium và quyền cài. Đối soát DEP-002/004, GATE-004/006, SEC-004 với job và lệnh hiện tại. (files: .github/workflows/ci.yml, requirements-e2e.txt, BLUEPRINT.md, docs/ops/DEPENDENCIES.md) — Gate: `python3 scripts/xt.py blueprint-status BLUEPRINT.md --strict --run`
 
 ### Chất lượng bằng chứng · người duy trì Design-First
 
