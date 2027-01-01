@@ -2500,3 +2500,10 @@
 - Chọn: Dựng bảy UI tương tác dùng chung nghiệp vụ, kiểm công nghệ tại lúc dựng, đề xuất một và chờ người chọn qua sổ thiết kế
 - Lý do (tiêu chí chất lượng cuối): Chủ dự án yêu cầu bảy bản cho mỗi dự án và giữ quyền chọn. Tái dùng cổng người duyệt, hạn chế chi phí nhân bảy phần dữ liệu và kiểm.
 - Đường lùi: Phục hồi mẫu và định tuyến cũ cho PLAN mới, giữ bằng chứng và lịch sử duyệt đã có.
+
+### D-1046 · 2027-01-01T03:13:17+00:00 · Dọn 23 nhánh trên origin để tạo được nhánh mới theo WF-GIT-022 thế nào (thay phần giữ ref của D-1017)?
+
+- Phương án: (1) Giữ ref theo D-1017, không mở được PR mới · (2) Lưu bundle mọi ref ngoài cây repo, xoá 23 nhánh, gỡ worktree sạch
+- Chọn: Lưu bundle mọi ref ngoài cây repo, xoá 23 nhánh, gỡ worktree sạch
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án đồng ý ngày 01/01. SHA của 21 nhánh khớp bảng BRANCHES; hai nhánh còn lại không có nội dung riêng ngoài main. Guard chặn agent xoá ref nên chủ tự chạy lệnh.
+- Đường lùi: git fetch từ bundle rồi đẩy lại nhánh cần dùng

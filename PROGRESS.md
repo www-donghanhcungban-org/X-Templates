@@ -4,6 +4,8 @@
 
 ## Đang làm
 
+- [Đề xuất dồn sức cho chu trình x-shop](docs/autopilot/PLAN-harden-focus-2027-01-01.md) chờ chủ dự án duyệt. T-5977 xong theo D-1046: 23 nhánh đã lưu bundle rồi xoá trên origin.
+
 - Sau #1589 (`4f0865ae`), [sổ rà G7](docs/ops/AUDIT-REPORT-2026-12-31-delta.md) ghi nhận bảy nhóm tới `f5d2fd5c`. Còn 260 xanh mở. Đã chấp nhận 1 đỏ, 15 cam và 33 xanh. Tiếp tục rà thay đổi sau mốc này trước khi ký G7. AUD-TEST-160 và 161 đã có trên `main`.
 
 - HAR-618 đã sửa qua #1575 và #1577 theo [ADR-0210](docs/adr/0210-ci-evidence.md), D-1038. Khi không có check bắt buộc, chỉ job kiểm mã đã khai ở nhánh đích mới được tính. Hai ca G4 trả `human`. Sổ audit còn 285 xanh mở và 1 đỏ, 16 cam, 33 xanh đã chấp nhận. Chưa phát hành thay đổi. Trước nâng cấp, xem [hướng dẫn chọn job](framework/11-autonomous-loop/stop-points-and-escalation.md#chọn-job-kiểm-mã).
