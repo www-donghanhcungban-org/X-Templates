@@ -44,6 +44,10 @@
   Job `app-e2e` chạy [prepare-chromium.sh](../../framework/templates/packs/web-api-ts/starter/tests_e2e/prepare-chromium.sh)
   để cài Chrome Headless Shell bằng `playwright install --only-shell chromium` và thử khởi chạy.
   Script chỉ gọi `playwright install-deps chromium` khi cần. Trình duyệt nằm ngoài repo.
+  Nguồn, toàn vẹn và quyền (đọc mã Playwright 1.66.1 đã cài, 2027-01-01, T-5971): phiên bản trình duyệt đi theo
+  wheel Playwright ghim hash; tệp trình duyệt tải từ CDN của Playwright và **chỉ được so kích thước**, không thấy
+  phép so hash (AUD-CI-017 còn mở). `install-deps` chạy trình quản lý gói với quyền root và chỉ chạy trong CI khi
+  Chromium báo thiếu thư viện; job `app-e2e` không có secret, checkout đặt `persist-credentials: false`.
   Telemetry Playwright: chưa có tuyên bố chính thức (research
   `research/2026-10-21-app-e2e.md` §1.14).
 - **axe-core 4.14.0 (MPL-2.0) — mã chép vào repo, không phải gói pip:** `tests_e2e/vendor/axe/axe.min.js` nguyên văn từ
