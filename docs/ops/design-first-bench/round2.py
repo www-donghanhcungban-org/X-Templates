@@ -43,6 +43,9 @@ NOT_PRODUCT = (
 CODE_SUFFIXES = (".js", ".mjs", ".css", ".html", ".json")
 MOCK_RE = re.compile(r"(^|/)_?(prototype|mock)", re.IGNORECASE)
 HANDLERS_RE = re.compile(r"(^|/)handlers?\.", re.IGNORECASE)
+# Chuỗi (nhóm 1) hoặc chú thích: đọc chung một lượt để `//` trong chuỗi không bị coi là chú thích.
+TOKEN_RE = re.compile(r"""('(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`)|//[^\n]*|/\*.*?\*/""", re.DOTALL)
+STATIC_RE = re.compile(r"""static\(\s*(?:[\w.]+\(\s*__dirname\s*,\s*)?['"`]([^'"`]+)['"`]""")
 
 
 def load_blind() -> Any:
@@ -111,36 +114,73 @@ def count_lines(path: Path) -> int:
     return len(path.read_text(encoding="utf-8", errors="replace").splitlines())
 
 
+def string_literals(text: str) -> list[str]:
+    """Chuỗi không chứa khoảng trắng (dáng đường dẫn) trong mã, đã bỏ chú thích (AUD-TEST-1051)."""
+    return [m[1][1:-1] for m in TOKEN_RE.finditer(text) if m[1] and not re.search(r"\s", m[1])]
+
+
+def resolve_load(build: Path, base: Path, target: str) -> Path | None:
+    """Tệp mà `require`/`import` tương đối trỏ tới, nếu nằm trong bản dựng."""
+    stem = (base / target).resolve()
+    for candidate in (stem, *(stem.with_name(stem.name + s) for s in CODE_SUFFIXES), stem / "index.js"):
+        if candidate.is_file() and candidate.is_relative_to(build.resolve()):
+            return candidate
+    return None
+
+
+def server_references(build: Path) -> tuple[set[str], set[str]]:
+    """(tên đoạn đường dẫn được nhắc, thư mục phục vụ tĩnh) từ `server.js` và mọi mô-đun nó nạp (AUD-TEST-1050).
+
+    Phép kiểm tĩnh: không thấy đường dẫn ghép lúc chạy hay `import()` với biến.
+    """
+    names: set[str] = set()
+    served = {"public"}
+    todo = [(build / "server.js").resolve()]
+    seen: set[Path] = set()
+    while todo:
+        current = todo.pop()
+        if current in seen or not current.is_file() or "node_modules" in current.parts:
+            continue
+        seen.add(current)
+        text = current.read_text(encoding="utf-8", errors="replace")
+        served.update(os.path.normpath(folder) for folder in STATIC_RE.findall(text))
+        for literal in string_literals(text):
+            names.update(part for part in literal.split("/") if part not in ("", ".", ".."))
+            if literal.startswith(("./", "../")):
+                found = resolve_load(build, current.parent, literal)
+                if found is not None:
+                    todo.append(found)
+    return names, served
+
+
 def mock_on_real_path(build: Path) -> list[str]:
-    """Tệp giả lập chưa cô lập: nằm trong `public/` (được phục vụ thật) hoặc `server.js` nạp tới.
+    """Tệp giả lập chưa cô lập: nằm trong thư mục được phục vụ thật hoặc được máy chủ nạp tới.
 
     Quét cả tệp mà phép đếm dòng bỏ qua (`prototype*.js`...), vì chính chúng là thứ cần tìm.
     """
-    server = build / "server.js"
-    server_text = server.read_text(encoding="utf-8", errors="replace") if server.is_file() else ""
+    names, served = server_references(build)
     hits = []
     for dirpath, dirnames, filenames in os.walk(build):
         dirnames[:] = [d for d in dirnames if d not in ("node_modules", "reference", "blind")]
         for name in filenames:
             rel = (Path(dirpath) / name).relative_to(build)
             posix = rel.as_posix()
-            if rel.suffix in CODE_SUFFIXES and is_unisolated(rel, server_text):
+            if rel.suffix in CODE_SUFFIXES and is_unisolated(rel, names, served):
                 hits.append(posix)
     return sorted(hits)
 
 
-def is_unisolated(rel: Path, server_text: str) -> bool:
-    """Tệp giả lập hoặc tệp `handlers` của bộ giả lập được phục vụ từ `public/` hay `server.js` nhắc tới (tên tệp hoặc thư mục)."""
+def is_unisolated(rel: Path, names: set[str], served: set[str]) -> bool:
+    """Tệp giả lập hoặc `handlers` nằm trong thư mục phục vụ tĩnh, hay tệp/thư mục giả lập được máy chủ nhắc tới."""
     posix = rel.as_posix()
-    in_public = posix.startswith("public/")
-    if in_public and (MOCK_RE.search(posix) or HANDLERS_RE.search(posix)):
+    in_served = any(posix.startswith(folder + "/") for folder in served)
+    if in_served and (MOCK_RE.search(posix) or HANDLERS_RE.search(posix)):
         return True
     if not MOCK_RE.search(posix):
         return False
-    folders = [part for part in rel.parts[:-1] if MOCK_RE.match(part)]
-    named = any(re.search(rf"(?<![\w-]){re.escape(folder)}(?:/|['\"`)])", server_text) for folder in folders)
-    stem_named = bool(MOCK_RE.match(rel.stem)) and re.search(rf"(?<![\w-]){re.escape(rel.stem)}(?![\w-])", server_text)
-    return rel.name in server_text or bool(stem_named) or named
+    folders = {part for part in rel.parts[:-1] if MOCK_RE.match(part)}
+    stem_named = bool(MOCK_RE.match(rel.stem)) and rel.stem in names
+    return rel.name in names or stem_named or bool(folders & names)
 
 
 def diff_counts(before: Path, after: Path, files: list[Path]) -> dict[str, int]:

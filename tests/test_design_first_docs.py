@@ -609,6 +609,12 @@ class RequirementIdsTest(unittest.TestCase):
             "src/api/mockServer.ts",
             "src/api/items.mock.ts",
             "src/Prototype/Boot.tsx",
+            # AUD-DOC-353
+            "src/mockapi.ts",
+            "src/data/MOCK_DATA.json",
+            "src/mocking/server.ts",
+            "src/msw/handlers.ts",
+            "app/(prototype)/page.tsx",
         )
         for hit in hits:
             with self.subTest(path=hit):
@@ -631,6 +637,12 @@ class RequirementIdsTest(unittest.TestCase):
             "fixtures/mock-users.json",
             "Tests/MockHelper.ts",
             "src/__mocks__/api.ts",
+            # AUD-DOC-353
+            "spec/mocks/api.rb",
+            "pkg/testdata/mock.json",
+            "app/src/androidTest/java/MockServer.kt",
+            "tests_e2e/mocks/server.py",
+            "prototype.config.mjs",
         )
         for miss in misses:
             with self.subTest(path=miss):
