@@ -1231,6 +1231,7 @@ def install_framework(xt_dir: Path, label: str | None, repo: object = None, layo
         "xt_upgrade_summary.py",
         "xt_find.py",
         "xt_reuse.py",
+        "xt_sandbox_probe.py",
     )
     # Script shell CHỦ chạy (không phải mô-đun Python nên không vào `.pyz`; SPEC-perm-check §3.3).
     owner_scripts = ("xt-perm-setup.sh",)
