@@ -4,6 +4,8 @@ Mốc e04d446e9fa1ccaa477a8008cd3c35a65dd59897 ngày 26/12/2026. [Kế hoạch v
 
 Đơn vị kiểm kê là một tài liệu nguồn hoặc skill, gồm cả mẫu và chỉ mục. Cột G chỉ điểm đọc đầu tiên theo nhóm. Tra từng ID bằng đường dẫn bỏ tiền tố framework/ trong [chỉ mục](../../framework/control-index.json). Dấu gồm 16 ký tự đầu SHA-256 của danh sách ID và tập ngừng dùng. Đã tính cả WF-GIT-022, hiện 2.906 ID có nhà. 0 ID không có nghĩa thiếu quy trình. L1 là có yêu cầu, ? là chưa chấm. Không nâng mức theo bằng chứng tổng hợp chưa khớp từng dòng.
 
+Ngày 01/01/2027 bổ sung [phong cách và hiệu ứng](../../framework/06-design-ux/style-and-motion.md) sau mốc kiểm kê. Chưa đo hiệu quả, không thêm ID.
+
 Ngày 27/12/2026 bổ sung các bảng tra ở [workflows](../../framework/workflows/README.md) vào kiểm kê theo ADR-0203 và ADR-0204. Cột SHA giữ mốc đối chiếu ID chung. Bốn tệp này xuất hiện sau mốc, không thêm ID và chưa chấm mức hiệu quả.
 
 Để đối chiếu, chạy `python3 -m unittest tests.test_process_depth`. Khi đổi phạm vi, xuất lại hàng nguồn bằng `python3 -c 'from tests.test_process_depth import rows; print("\n".join(rows()))'`, rà chênh lệch trước khi đổi mốc và giữ lịch sử chứng cứ. Phiếu miễn phải có hạn. Biên nhận máy phải khớp SHA đầy đủ, nguồn, lệnh và mã thoát. Kiểm định dạng chưa chứng minh hiệu quả hoặc thay cho thử nghiệm người dùng.
@@ -94,6 +96,7 @@ Ngày 27/12/2026 bổ sung các bảng tra ở [workflows](../../framework/workf
 | framework/06-design-ux/responsive-and-mobile-first.md | G4 | 21 | 2 | 21124a4be20cd770 | L1 | nguồn | e04d446e9fa1 | - | - |
 | framework/06-design-ux/skill-catalog.md | G4 | 0 | 0 | a683096011db3975 | ? | nguồn | e04d446e9fa1 | - | - |
 | framework/06-design-ux/store-screenshot-workflow.md | G4 | 0 | 0 | a683096011db3975 | ? | nguồn | e04d446e9fa1 | - | - |
+| framework/06-design-ux/style-and-motion.md | G4 | 0 | 0 | a683096011db3975 | ? | nguồn | e04d446e9fa1 | - | - |
 | framework/06-design-ux/swiftui-interface-workflow.md | G4 | 0 | 0 | a683096011db3975 | ? | nguồn | e04d446e9fa1 | - | - |
 | framework/06-design-ux/task-flow-evaluation.md | G4 | 0 | 0 | a683096011db3975 | ? | nguồn | e04d446e9fa1 | - | - |
 | framework/06-design-ux/ui-states-and-feedback.md | G4 | 21 | 0 | 044b7d7216b3bec6 | L1 | nguồn | e04d446e9fa1 | - | - |
