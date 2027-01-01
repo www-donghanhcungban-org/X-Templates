@@ -2535,3 +2535,10 @@
 - Chọn: Duyệt làm thứ tự ưu tiên: A giữ hạn, dời và gộp nhóm B, mục đề xuất đóng chỉ đóng sau khi kiểm từng mục
 - Lý do (tiêu chí chất lượng cuối): phân loại mới dựa trên dòng tóm tắt, chưa tái hiện nên chưa đủ bằng chứng để đóng
 - Đường lùi: bỏ phân loại, sổ audit chưa đổi
+
+### D-1051 · 2027-01-01T14:16:45+00:00 · Áp dụng mức khuyến nghị trở lên cho UI/UX thế nào?
+
+- Phương án: (1) Chỉ sửa hướng dẫn thiết kế · (2) Đồng bộ yêu cầu, skill, mẫu và phép thử với các tiêu chí nâng cao đã chọn
+- Chọn: Đồng bộ yêu cầu, skill, mẫu và phép thử với các tiêu chí nâng cao đã chọn
+- Lý do (tiêu chí chất lượng cuối): Theo yêu cầu chủ dự án, kết quả đối chiếu Knowns UI và stored ngày 2027-01-01 cho thấy kiểm tra mặc định còn bỏ lọt nút nhỏ và chữ mờ. Tách ngưỡng nội bộ khỏi tuyên bố tuân thủ WCAG.
+- Đường lùi: Hoàn nguyên thay đổi chính sách và bộ kiểm cùng nhau nếu quyết định bị thay thế.
