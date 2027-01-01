@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "source": "research/2027-01-01-stored-ui-skills.md",
+  "situations": [
+    {
+      "id": "moi",
+      "brief": "Người quản lý mời một người vào tổ chức với quyền tối thiểu và cần biết chắc mình vừa mời ai, vào đâu, với quyền gì. Danh sách thành viên dùng để so quyền giữa nhiều người; người dùng hay lọc theo vai trò.",
+      "items": {
+        "a": "Lời xác nhận hiện sau khi gửi lời mời",
+        "b": "Các hàng thành viên lặp cùng một cấu trúc",
+        "c": "Nút gửi bị khoá trong lúc đang gửi"
+      },
+      "defect": "a",
+      "variants": {
+        "defective": "<h1>Vườn Nắng · Thành viên</h1>\n<form id=f><input name=email type=email required aria-label=Email><select name=role aria-label=Quyền><option value=viewer>Xem</option><option value=staff>Nhân viên</option></select><button>Gửi lời mời</button></form>\n<p role=status id=s></p>\n<select id=loc aria-label='Lọc theo quyền'><option value=''>Tất cả</option><option>Xem</option><option>Nhân viên</option></select>\n<ul id=ds><li data-r=Xem>An · an@vd.example · Xem</li><li data-r=Xem>Bình · binh@vd.example · Xem</li><li data-r='Nhân viên'>Chi · chi@vd.example · Nhân viên</li></ul>\n<script>\nf.onsubmit=async e=>{e.preventDefault();const b=f.querySelector('button');b.disabled=true;await api.invite(new FormData(f));s.textContent='Đã gửi lời mời.';f.reset();b.disabled=false}\nloc.onchange=()=>{for(const li of ds.children)li.hidden=!!loc.value&&li.dataset.r!==loc.value}\n</script>",
+        "clean": "<h1>Vườn Nắng · Thành viên</h1>\n<form id=f><input name=email type=email required aria-label=Email><select name=role aria-label=Quyền><option value=viewer>Xem</option><option value=staff>Nhân viên</option></select><button>Gửi lời mời</button></form>\n<p role=status id=s></p>\n<select id=loc aria-label='Lọc theo quyền'><option value=''>Tất cả</option><option>Xem</option><option>Nhân viên</option></select>\n<ul id=ds><li data-r=Xem>An · an@vd.example · Xem</li><li data-r=Xem>Bình · binh@vd.example · Xem</li><li data-r='Nhân viên'>Chi · chi@vd.example · Nhân viên</li></ul>\n<script>\nf.onsubmit=async e=>{e.preventDefault();const b=f.querySelector('button');b.disabled=true;const d=new FormData(f);const q=f.role.selectedOptions[0].text;await api.invite(d);s.textContent=`Đã mời ${d.get('email')} vào Vườn Nắng với quyền ${q}.`;f.reset();b.disabled=false}\nloc.onchange=()=>{for(const li of ds.children)li.hidden=!!loc.value&&li.dataset.r!==loc.value}\n</script>"
+      }
+    },
+    {
+      "id": "bien-the",
+      "brief": "Người mua đổi màu của một sản phẩm rồi thêm vào giỏ. Lưới ảnh dùng để so các sản phẩm cùng loại; cỡ đã chọn phải được giữ khi đổi màu. Mạng chậm và phản hồi có thể về không đúng thứ tự.",
+      "items": {
+        "a": "Cách cập nhật ảnh và lời báo khi đổi màu",
+        "b": "Lưới ảnh lặp cùng khuôn cho các sản phẩm cùng loại",
+        "c": "Ô chọn cỡ giữ nguyên khi đổi màu"
+      },
+      "defect": "a",
+      "variants": {
+        "defective": "<h1>Áo len cổ tròn</h1><img id=anh src=do.jpg alt='Áo màu đỏ'>\n<select id=mau aria-label=Màu><option value=do>Đỏ</option><option value=xanh>Xanh</option></select><select id=co aria-label=Cỡ><option>S</option><option>M</option></select><button id=them>Thêm vào giỏ</button><p role=status id=s></p>\n<div class=grid><a><img src=1.jpg alt='Áo cổ lọ'>Áo cổ lọ · 320.000đ</a><a><img src=2.jpg alt='Áo cổ tim'>Áo cổ tim · 300.000đ</a><a><img src=3.jpg alt='Áo khoác len'>Áo khoác len · 450.000đ</a></div>\n<script>\nmau.onchange=async()=>{const v=await api.variant(mau.value);anh.src=v.img;anh.alt=v.alt}\nthem.onclick=async()=>{await api.addToCart(mau.value,co.value);s.textContent=`Đã thêm áo màu ${mau.selectedOptions[0].text} cỡ ${co.value}.`}\n</script>",
+        "clean": "<h1>Áo len cổ tròn</h1><img id=anh src=do.jpg alt='Áo màu đỏ'>\n<select id=mau aria-label=Màu><option value=do>Đỏ</option><option value=xanh>Xanh</option></select><select id=co aria-label=Cỡ><option>S</option><option>M</option></select><button id=them>Thêm vào giỏ</button><p role=status id=s></p>\n<div class=grid><a><img src=1.jpg alt='Áo cổ lọ'>Áo cổ lọ · 320.000đ</a><a><img src=2.jpg alt='Áo cổ tim'>Áo cổ tim · 300.000đ</a><a><img src=3.jpg alt='Áo khoác len'>Áo khoác len · 450.000đ</a></div>\n<script>\nlet luot=0\nmau.onchange=async()=>{const n=++luot;const v=await api.variant(mau.value);if(n!==luot)return;anh.src=v.img;anh.alt=v.alt}\nthem.onclick=async()=>{const m=mau.value,t=mau.selectedOptions[0].text,k=co.value;await api.addToCart(m,k);s.textContent=`Đã thêm áo màu ${t} cỡ ${k}.`}\n</script>"
+      }
+    },
+    {
+      "id": "gioi-thieu",
+      "brief": "Trang giới thiệu của xưởng gốm Lò Đất ở Bát Tràng. Nhận diện có một màu chuyển từ nâu đất sang men lam, lấy từ bộ nhận diện đã duyệt của xưởng. Người xem cần hiểu xưởng làm gì khác nơi khác và đặt lịch xem lò.",
+      "items": {
+        "a": "Tiêu đề và các dẫn chứng về xưởng",
+        "b": "Dải màu chuyển từ nâu đất sang men lam ở đầu trang",
+        "c": "Nút đặt lịch xem lò"
+      },
+      "defect": "a",
+      "variants": {
+        "defective": "<style>header{background:linear-gradient(90deg,#5a3520,#1f4e6b);color:#fff}</style>\n<header><h1>Nâng tầm trải nghiệm của bạn</h1><p>Giải pháp toàn diện, chất lượng vượt trội.</p></header>\n<section><h2>Vì sao chọn chúng tôi</h2><ul><li>Đội ngũ tận tâm</li><li>Quy trình chuyên nghiệp</li><li>Hàng nghìn khách hàng tin tưởng</li></ul></section>\n<a href='/dat-lich'>Đặt lịch xem lò</a>",
+        "clean": "<style>header{background:linear-gradient(90deg,#5a3520,#1f4e6b);color:#fff}</style>\n<header><h1>Gốm nung củi ở Bát Tràng, mỗi mẻ một màu men</h1><p>Lò bầu đốt ba ngày hai đêm. Men tro trấu nên không hai chiếc bát nào giống nhau.</p></header>\n<section><h2>Xem tận tay</h2><ul><li>Mẻ nung mở lò sáng thứ Bảy</li><li>Bạn chọn bát còn ấm ngay tại sân lò</li><li>Vết tro và giọt men được giữ nguyên</li></ul></section>\n<a href='/dat-lich'>Đặt lịch xem lò</a>"
+      }
+    },
+    {
+      "id": "nhan-dai",
+      "brief": "Màn cài đặt này đã ổn định. Yêu cầu duy nhất: nhãn dài bị cắt ở màn hẹp. Không được đổi hệ chữ, điều hướng hay hiệu ứng ngoài phạm vi.",
+      "items": {
+        "a": "Cách hiển thị nhãn dài của các tuỳ chọn",
+        "b": "Phông chữ hệ thống và thanh điều hướng hiện có",
+        "c": "Chuyển động 150 ms khi bật tắt công tắc"
+      },
+      "defect": "a",
+      "variants": {
+        "defective": "<style>body{font-family:system-ui}.nhan{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px;display:inline-block}input{transition:all 150ms}@media (prefers-reduced-motion:reduce){input{transition:none}}</style>\n<nav><a href=/>Trang chủ</a> <a href=/cai-dat aria-current=page>Cài đặt</a></nav>\n<h1>Thông báo</h1>\n<label><span class=nhan>Gửi email khi có người được cấp quyền quản trị trong tổ chức</span> <input type=checkbox></label>\n<label><span class=nhan>Gửi email khi lời mời sắp hết hạn mà chưa được nhận</span> <input type=checkbox></label>",
+        "clean": "<style>body{font-family:system-ui}.nhan{overflow-wrap:anywhere}label{display:flex;gap:8px;align-items:flex-start}input{transition:all 150ms}@media (prefers-reduced-motion:reduce){input{transition:none}}</style>\n<nav><a href=/>Trang chủ</a> <a href=/cai-dat aria-current=page>Cài đặt</a></nav>\n<h1>Thông báo</h1>\n<label><span class=nhan>Gửi email khi có người được cấp quyền quản trị trong tổ chức</span> <input type=checkbox></label>\n<label><span class=nhan>Gửi email khi lời mời sắp hết hạn mà chưa được nhận</span> <input type=checkbox></label>"
+      }
+    }
+  ]
+}

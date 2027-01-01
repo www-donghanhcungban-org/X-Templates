@@ -116,6 +116,18 @@ nhưng còn điểm phải sửa, 2 khi rõ ràng trên cả hai cỡ. Ghi vùng
 | Dựng trên mã thật, T-5880 | Giữ đường mặc định làm A. B chỉ đổi cách dựng trên cùng đề, dữ liệu, người thực hiện tương đương và một yêu cầu đổi đã khóa. Đếm chi phí cả lượt hỏng và làm lại. Không đổi thêm đồng thời cách xem ảnh hay review. |
 | Mở rộng | Theo [lộ trình](../../ROADMAP.md), ít nhất 10 cặp việc tương đương mỗi kho trên ba kho để xét hiệu quả quy trình. Tách số việc UI khỏi tổng. Kế hoạch chấm gu 46 cặp là phép đo khác, còn chờ ngân sách ở [PLAN gốc](../autopilot/PLAN-weak-areas-2026-12-25.md). |
 
+**Ca cài lỗi và đối chứng giữ nguyên (T-5986).** Bốn tình huống của
+[nghiên cứu mục 06](../../research/2027-01-01-stored-ui-skills.md), mỗi tình huống một bản lỗi và một bản đúng,
+ghim ở [taste-cases.json](design-first-bench/taste-cases.json). Chạy lại bằng
+`python3 -I docs/ops/design-first-bench/taste_cases.py run <tệp kết quả>`. Người chấm là lượt model không có công cụ,
+không thấy khoá, mỗi ca một lượt, thứ tự được đảo.
+
+[Lượt 02/01/2027](design-first-bench/taste-pilot-2027-01-02.json) dùng `claude-sonnet-5-6`, ba lần lặp, 24 lượt:
+bỏ lọt 0/12, sửa oan 0/60, không có mẫu thiếu, tổng 95 giây, 42.895 token vào, 5.072 token ra, khoảng 0,15 USD.
+Điểm chạm trần nên bộ này **chưa phân biệt được** hai phiên bản hướng dẫn. Người chấm đọc mã nguồn, chưa xem bản
+dựng. Lỗi cài khá lộ và tên phần tử được cho sẵn. Trước khi so ở T-5989 và T-5990 cần ca khó hơn; chưa suy ra hiệu
+quả của skill nào.
+
 **Một dòng bằng chứng cho mỗi lần thử** trong hồ sơ sẵn có của task. Ghi kho, SHA, ID, phiên bản công cụ, biến thể,
 kịch bản, cỡ màn hình, trạng thái, kết quả, ảnh trước/sau, lỗi, lần sửa, số lượt gọi công cụ, lượt review, phút tới nghiệm thu,
 token vào/ra/cache/ảnh, chi phí gán được và chưa gán. Không lưu bí mật. Nếu không đo được một trường, ghi rõ thiếu.
