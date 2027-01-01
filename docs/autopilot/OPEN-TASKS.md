@@ -68,7 +68,6 @@
 | T-5885 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-02-28 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
 | T-5904 | [PLAN-lean-quality-2026-12-26.md](PLAN-lean-quality-2026-12-26.md) | hoãn | 2027-01-25 | chủ | D-983, D-1049 · kỳ D7 thiếu số, chưa kết luận; đọc tiếp kỳ D30, xem PROCESS-TRIAL.md |
 | T-5975 | [PLAN-harden-ui-quality.md](PLAN-harden-ui-quality.md) | làm | 2027-01-15 | không | AUD-A11Y-002/003 · thông báo và điều khiển |
-| T-5984 | [PLAN-harden-ui-quality.md](PLAN-harden-ui-quality.md) | làm | 2027-01-26 | không | Vai trò màu và hồi quy hai pack web |
 | T-5985 | [PLAN-harden-ui-quality.md](PLAN-harden-ui-quality.md) | hoãn | 2027-02-05 | T-5984 | Đo đích thao tác và focus trên bản dựng |
 | T-5986 | [PLAN-harden-ui-quality.md](PLAN-harden-ui-quality.md) | làm | 2027-01-26 | không | Đối chứng nhận diện giao diện rập khuôn |
 | T-5987 | [PLAN-harden-ui-quality.md](PLAN-harden-ui-quality.md) | hoãn | 2027-02-20 | T-5985 | Chờ cả T-5986 để dựng hai luồng |
