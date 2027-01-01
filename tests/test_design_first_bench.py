@@ -1378,6 +1378,33 @@ class Round2HarnessTest(unittest.TestCase):
         self._write(isolated, "prototype/boot.js", "x\n")
         self.assertEqual(self.r2.measure(isolated, None)["mock_on_real_path"], [])
 
+    def test_the_detector_follows_indirect_loads_and_static_folders(self) -> None:
+        """AUD-TEST-1050: giả lập nạp qua mô-đun trung gian, hoặc nằm trong thư mục được phục vụ tĩnh."""
+        indirect = self.tmp / "indirect"
+        self._write(indirect, "server.js", "const r = require('./lib/routes');\n")
+        self._write(indirect, "lib/routes.js", "const m = require('../prototype/mock-api');\nrequire('./routes');\n")
+        self._write(indirect, "prototype/mock-api.js", "x\n")
+        self.assertEqual(self.r2.measure(indirect, None)["mock_on_real_path"], ["prototype/mock-api.js"])
+        served = self.tmp / "served"
+        self._write(served, "server.js", "app.use(express.static(path.join(__dirname, 'src')));\n")
+        self._write(served, "src/mockApi.js", "x\n")
+        self._write(served, "src/app.js", "real\n")
+        self.assertEqual(self.r2.measure(served, None)["mock_on_real_path"], ["src/mockApi.js"])
+
+    def test_the_detector_ignores_names_outside_path_strings(self) -> None:
+        """AUD-TEST-1051: `Object.prototype` và chữ trong chú thích không phải đường dẫn nạp."""
+        build = self.tmp / "build"
+        self._write(
+            build,
+            "server.js",
+            "// thư mục 'prototype' và mock-api.js chỉ để xem thử\n"
+            "/* require('./prototype/boot') */\n"
+            "if (Object.prototype.hasOwnProperty.call(a, 'k')) log('bỏ mock (prototype)');\n",
+        )
+        self._write(build, "prototype/boot.js", "x\n")
+        self._write(build, "prototype/mock-api.js", "x\n")
+        self.assertEqual(self.r2.measure(build, None)["mock_on_real_path"], [])
+
     def test_change_cost_counts_added_and_removed_lines_against_the_snapshot(self) -> None:
         build = self.tmp / "build"
         self._write(build, "server.js", "a\nb\nc\n")
