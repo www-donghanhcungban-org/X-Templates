@@ -383,6 +383,85 @@ class AnnounceAndNamesTest(AppCase):
         self.assertGreaterEqual(tables, 3)
 
 
+FAKE_PRS = {
+    "available": True,
+    "prs": [{"number": 7, "title": "Dữ liệu giả", "lane": "standard", "action": "wait", "reasons": ["CI đang chạy"]}],
+}
+FAKE_STATS = {
+    "available": True,
+    "days": 7,
+    "merged": 3,
+    "reverts": 0,
+    "bad_run_rate": 0.1,
+    "lead_time_hours": {"p50": 2},
+}
+# (tên trạng thái, route, tiêu đề, {mẫu URL: (mã, thân)}, dấu hiệu trạng thái đã vẽ)
+AXE_STATES: Tuple[Tuple[str, str, str, Dict[str, Tuple[int, Any]], str], ...] = (
+    ("pr-du-lieu", "pr", "PR", {"**/api/prs": (200, FAKE_PRS), "**/api/pr-stats*": (200, FAKE_STATS)}, ".table-wrap"),
+    (
+        "thieu-blueprint",
+        "blueprint",
+        "Tiến độ blueprint",
+        {"**/api/blueprint*": (404, {"error": "không có"})},
+        ".state",
+    ),
+    ("loi", "registry", "Registry sản phẩm", {"**/api/registry": (500, {"error": "hỏng"})}, ".state.error"),
+    ("chi-tiet-mo", "catalog", "Thư viện yêu cầu", {}, "main details[open]"),
+)
+
+
+def fixed_reply(code: int, body: Any) -> Any:
+    """Handler của `page.route` trả cố định; Playwright chỉ đưa `route` vì handler có một tham số."""
+    return lambda route: route.fulfill(status=code, json=body)
+
+
+class AxeStateMatrixTest(AppCase):
+    """AUD-A11Y-001: mọi màn và trạng thái phụ ở giao diện sáng, tối; ghi mọi mức, chặn `critical`/`serious`."""
+
+    def scan(self, page: Page, label: str) -> int:
+        if not page.evaluate("() => typeof window.axe === 'object'"):
+            page.add_script_tag(url=self.origin + AXE_PATH)
+        found = page.evaluate(
+            "async (tags) => { const r = await axe.run(document, {runOnly: {type: 'tag', values: tags}});"
+            " return {rules: r.passes.length + r.violations.length + r.incomplete.length,"
+            " incomplete: r.incomplete.length, violations: r.violations.map(v => [v.impact, v.id])}; }",
+            AXE_TAGS,
+        )
+        sys.stderr.write(
+            f"axe {label}: luật={found['rules']} chưa kết luận={found['incomplete']} vi phạm={found['violations']}\n"
+        )
+        self.assertGreater(found["rules"], 0, label)
+        self.assertEqual([v for v in found["violations"] if v[0] in BLOCKING], [], label)
+        return 1
+
+    def test_states_and_themes(self) -> None:
+        scanned = 0
+        backgrounds = set()
+        for theme in ("light", "dark"):
+            ctx = self.new_context()
+            serve_axe(ctx, self.origin)
+            page, _ = self.open_app(ctx)
+            page.emulate_media(color_scheme=theme)
+            backgrounds.add(page.evaluate("() => getComputedStyle(document.body).backgroundColor"))
+            for route, title in SCREENS:
+                go(page, route, title)
+                scanned += self.scan(page, f"{theme} {route or 'overview'}")
+            for name, route, title, mocks, ready in AXE_STATES:
+                go(page, "", "Tổng quan")
+                for url, (code, body) in mocks.items():
+                    page.route(url, fixed_reply(code, body))
+                go(page, route, title)
+                if name == "chi-tiet-mo":
+                    page.locator("main details").first.wait_for()
+                    page.evaluate("() => document.querySelectorAll('main details').forEach(d => { d.open = true; })")
+                page.locator(ready).first.wait_for()
+                scanned += self.scan(page, f"{theme} {name}")
+                for url in mocks:
+                    page.unroute(url)
+        self.assertEqual(len(backgrounds), 2, "hai giao diện phải khác nhau")
+        self.assertEqual(scanned, 2 * (len(SCREENS) + len(AXE_STATES)))
+
+
 class TokenTest(AppCase):
     """Phân quyền: có token → API trả 200; không token → app báo mở lại bằng URL; token sai → API từ chối."""
 

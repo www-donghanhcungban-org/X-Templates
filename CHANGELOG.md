@@ -6,6 +6,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- E2E app cục bộ quét axe ở giao diện sáng và tối, gồm tám màn và bốn trạng thái phụ (PR có dữ liệu giả, thiếu Blueprint, lỗi, mảng mở); 24 lượt ở màn rộng không có vi phạm mức nào. Chưa đo: màn hẹp ở trạng thái phụ, Firefox/WebKit, `forced-colors`, trình đọc màn hình thật (AUD-A11Y-001).
+
 - App cục bộ (`xt.py app`): thư viện và xem trước blueprint thông báo một câu ngắn thay vì đọc lại cả khối; có gợi ý tìm kiếm và chọn nhiều; đánh dấu module đang mở; nút "Thử lại" không làm mất tiêu điểm; bảng có tên vùng và tiêu đề cột; ô tìm và ô chọn cao tối thiểu 24 px (AUD-A11Y-002, AUD-A11Y-003). Chưa thử với trình đọc màn hình thật.
 - `UX-DS-026`: lệnh Kiểm bắt thêm `mockapi`, `MOCK_DATA`, `mocking/`, `msw/`, `(prototype)/`, bỏ qua `spec/`, `testdata/`, `androidTest/`, `tests_e2e/` và `*.config.mjs`, và ghi giới hạn của phép kiểm theo tên đường dẫn. Máy dò E4 của phép đo Design-First đi theo mô-đun được nạp, nhận thư mục `express.static`, chỉ so tên trong chuỗi đường dẫn (AUD-TEST-1050, AUD-TEST-1051, AUD-DOC-353).
 
