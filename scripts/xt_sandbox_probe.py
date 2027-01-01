@@ -23,7 +23,7 @@ import subprocess
 import sys
 import tempfile
 import threading
-from typing import Any, TypedDict
+from typing import Any, TypedDict, cast
 import urllib.request
 
 RECORD = ".autopilot/sandbox-probe.json"
@@ -64,8 +64,7 @@ class Recorder(ThreadingHTTPServer):
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
-        if isinstance(self.server, Recorder):
-            self.server.seen.append(self.path)
+        cast(Recorder, self.server).seen.append(self.path)
         self.send_response(204)
         self.end_headers()
 
