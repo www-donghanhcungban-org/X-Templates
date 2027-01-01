@@ -15,9 +15,11 @@
       "exceptions": [],
       "usage": {
         "kind": "blueprint",
-        "checked": "2026-12-23",
         "must_done": 367,
-        "must_checked": 45
+        "must_checked": 45,
+        "branch": "main",
+        "revision": "f6f6640708372917a9c459d222e8f1847025cd48",
+        "checked": "2027-01-01"
       }
     },
     {
@@ -33,9 +35,11 @@
       "exceptions": [],
       "usage": {
         "kind": "blueprint",
-        "checked": "2026-12-23",
         "must_done": 326,
-        "must_checked": 324
+        "must_checked": 324,
+        "branch": "main",
+        "revision": "8faaf49dcab526a8fa33d0e8f7b0e3f9b18bc829",
+        "checked": "2027-01-01"
       }
     },
     {
@@ -55,7 +59,7 @@
         "must_checked": 0,
         "branch": "main",
         "revision": "1d3d837d1fcf6cef82c8591b435a5568aca26d03",
-        "checked": "2026-12-26"
+        "checked": "2027-01-01"
       }
     },
     {
@@ -63,7 +67,7 @@
       "owner": "www-donghanhcungban-org",
       "type": "web-app",
       "risk": null,
-      "core": "3.50.0",
+      "core": "3.53.0",
       "pack": null,
       "environments": [],
       "slo": "",
@@ -73,8 +77,8 @@
         "kind": "harness",
         "reason": "chủ quyết dùng blueprint, ghép sau 3.50.0 (D-964)",
         "branch": "main",
-        "revision": "573f4176ac2bbcfe120afa58435dc36cd6dcba31",
-        "checked": "2026-12-26"
+        "revision": "b4367b4723c4f1818264a0db5dee2c49af7f685e",
+        "checked": "2027-01-01"
       }
     },
     {
@@ -82,7 +86,7 @@
       "owner": "www-donghanhcungban-org",
       "type": "web-app",
       "risk": null,
-      "core": "3.34.0",
+      "core": "3.51.0",
       "pack": null,
       "environments": [],
       "slo": "",
@@ -90,9 +94,11 @@
       "exceptions": [],
       "usage": {
         "kind": "blueprint",
-        "checked": "2026-12-23",
         "must_done": 273,
-        "must_checked": 270
+        "must_checked": 270,
+        "branch": "master",
+        "revision": "ab51ccf551de16997f1e65ed2275aa6ce593dafe",
+        "checked": "2027-01-01"
       }
     },
     {
@@ -114,9 +120,11 @@
       ],
       "usage": {
         "kind": "blueprint",
-        "checked": "2026-12-23",
         "must_done": 189,
-        "must_checked": 0
+        "must_checked": 0,
+        "branch": "main",
+        "revision": "867ce13f2265c4e376115ef67c35d894a906c612",
+        "checked": "2027-01-01"
       }
     },
     {
@@ -135,9 +143,11 @@
       "exceptions": [],
       "usage": {
         "kind": "blueprint",
-        "checked": "2026-12-23",
         "must_done": 4,
-        "must_checked": 4
+        "must_checked": 4,
+        "branch": "main",
+        "revision": "67d5cf71da0c7cbb2ca0cf6258374104611119af",
+        "checked": "2027-01-01"
       }
     },
     {
@@ -153,8 +163,10 @@
       "exceptions": [],
       "usage": {
         "kind": "harness",
-        "checked": "2026-12-24",
-        "reason": "thư viện tài liệu, chủ quyết giữ harness (D-964)"
+        "reason": "thư viện tài liệu, chủ quyết giữ harness (D-964)",
+        "branch": "main",
+        "revision": "c2506f7fafae253029abe661b6ed90d59b71dfd4",
+        "checked": "2027-01-01"
       }
     },
     {
@@ -170,9 +182,11 @@
       "exceptions": [],
       "usage": {
         "kind": "blueprint",
-        "checked": "2026-12-23",
         "must_done": 50,
-        "must_checked": 50
+        "must_checked": 50,
+        "branch": "main",
+        "revision": "2d0e0f3cd806bc229aca2dd7c642a78e7bb023ec",
+        "checked": "2027-01-01"
       }
     },
     {
@@ -180,7 +194,7 @@
       "owner": "www-donghanhcungban-org",
       "type": "cli-tool",
       "risk": null,
-      "core": "3.51.0",
+      "core": "3.52.0",
       "pack": null,
       "environments": [],
       "slo": "",
@@ -189,10 +203,10 @@
       "usage": {
         "kind": "blueprint",
         "must_done": 68,
-        "must_checked": 58,
+        "must_checked": 68,
         "branch": "main",
-        "revision": "ba31a6894d698c238060be7848a086f7fe6b0b95",
-        "checked": "2026-12-26"
+        "revision": "cde3c18f4f7c62a397f0329641c11cf71c90d017",
+        "checked": "2027-01-01"
       }
     },
     {
@@ -208,8 +222,10 @@
       "exceptions": [],
       "usage": {
         "kind": "harness",
-        "checked": "2026-12-24",
-        "reason": "chủ quyết dùng blueprint, ghép sau 3.50.0 (D-964)"
+        "reason": "chủ quyết dùng blueprint, ghép sau 3.50.0 (D-964)",
+        "branch": "main",
+        "revision": "5936c8b4b709325f479154134512c584ec1aa9f1",
+        "checked": "2027-01-01"
       }
     },
     {
@@ -225,25 +241,30 @@
       "exceptions": [],
       "usage": {
         "kind": "harness",
-        "checked": "2026-12-24",
-        "reason": "chủ quyết dùng blueprint, ghép sau 3.50.0 (D-964)"
+        "reason": "chủ quyết dùng blueprint, ghép sau 3.50.0 (D-964)",
+        "branch": "claude/phone-shop-mvp",
+        "revision": "a454faf6de396e58b7e6ede6cb4f000f9e9bd7bd",
+        "checked": "2027-01-01"
       }
     },
     {
-      "repo": "www-donghanhcungban-org/Xgold",
+      "repo": "www-donghanhcungban-org/X-Speech",
       "owner": "www-donghanhcungban-org",
       "type": "web-app",
       "risk": null,
-      "core": "3.48.0",
+      "core": "3.53.0",
       "pack": null,
       "environments": [],
       "slo": "",
       "release": null,
       "exceptions": [],
       "usage": {
-        "kind": "harness",
-        "checked": "2026-12-24",
-        "reason": "chủ quyết dùng blueprint, ghép sau 3.50.0 (D-964)"
+        "kind": "blueprint",
+        "must_done": 62,
+        "must_checked": 62,
+        "branch": "main",
+        "revision": "d55065ba1084e7fc8576aa1c70cce658bc916eaf",
+        "checked": "2027-01-01"
       }
     },
     {
@@ -259,8 +280,10 @@
       "exceptions": [],
       "usage": {
         "kind": "harness",
-        "checked": "2026-12-24",
-        "reason": "chủ quyết dùng blueprint, ghép sau 3.50.0 (D-964)"
+        "reason": "chủ quyết dùng blueprint, ghép sau 3.50.0 (D-964)",
+        "branch": "main",
+        "revision": "ac0444f46d50728780360a9cd92fe0ea429d6c66",
+        "checked": "2027-01-01"
       }
     },
     {
@@ -276,8 +299,10 @@
       "exceptions": [],
       "usage": {
         "kind": "harness",
-        "checked": "2026-12-24",
-        "reason": "chủ quyết dùng blueprint, ghép sau 3.50.0 (D-964)"
+        "reason": "chủ quyết dùng blueprint, ghép sau 3.50.0 (D-964)",
+        "branch": "main",
+        "revision": "16b67326c56ec90b84f5d7c0906c421f0589d8c3",
+        "checked": "2027-01-01"
       }
     },
     {
@@ -293,8 +318,10 @@
       "exceptions": [],
       "usage": {
         "kind": "harness",
-        "checked": "2026-12-24",
-        "reason": "chủ quyết dùng blueprint, ghép sau 3.50.0 (D-964)"
+        "reason": "chủ quyết dùng blueprint, ghép sau 3.50.0 (D-964)",
+        "branch": "bootstrap/base",
+        "revision": "0f5e0974d8afaf9d5377046ada9a61a170f0a2ce",
+        "checked": "2027-01-01"
       }
     },
     {
@@ -310,8 +337,10 @@
       "exceptions": [],
       "usage": {
         "kind": "harness",
-        "checked": "2026-12-24",
-        "reason": "chủ quyết dùng blueprint, ghép sau 3.50.0 (D-964)"
+        "reason": "chủ quyết dùng blueprint, ghép sau 3.50.0 (D-964)",
+        "branch": "main",
+        "revision": "9dae05d04c65cc508fcaf3b225acda33bb4c3594",
+        "checked": "2027-01-01"
       }
     }
   ]
