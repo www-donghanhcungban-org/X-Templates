@@ -69,6 +69,5 @@
 | T-5885 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-02-28 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
 | T-5904 | [PLAN-lean-quality-2026-12-26.md](PLAN-lean-quality-2026-12-26.md) | hoãn | 2027-01-25 | chủ | D-983, D-1049 · kỳ D7 thiếu số, chưa kết luận; đọc tiếp kỳ D30, xem PROCESS-TRIAL.md |
 | T-5970 | [PLAN-harden-ui-quality.md](PLAN-harden-ui-quality.md) | làm | 2027-01-19 | T-5969 | AUD-TEST-167/169 · reflow và font trên Linux, Windows |
-| T-5974 | [PLAN-harden-ui-quality.md](PLAN-harden-ui-quality.md) | làm | 2027-01-21 | T-5973 | AUD-DOC-346 · thống nhất điều kiện thiết kế gọn |
 | T-5975 | [PLAN-harden-ui-quality.md](PLAN-harden-ui-quality.md) | làm | 2027-01-15 | không | AUD-A11Y-002/003 · thông báo và điều khiển |
 | T-5976 | [PLAN-harden-ui-quality.md](PLAN-harden-ui-quality.md) | làm | 2027-01-21 | T-5975 | AUD-A11Y-001 · ma trận axe và bằng chứng |

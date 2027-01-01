@@ -649,5 +649,39 @@ class RequirementIdsTest(unittest.TestCase):
                 self.assertFalse(self.flagged(miss))
 
 
+class LeanPathAndErrataTest(unittest.TestCase):
+    """AUD-DOC-346: một điều kiện đường gọn ở mọi tài liệu hiện hành, và đính chính cho ADR-0168 (ADR không sửa)."""
+
+    ROOT = Path(__file__).resolve().parent.parent
+    THRESHOLD_FILES = (
+        "framework/06-design-ux/design-first-prototype-workflow.md",
+        "framework/06-design-ux/design-system-and-tokens.md",
+        "docs/specs/SPEC-design-first-product-factory.md",
+        "docs/adr/0169-design-first-default-route.md",
+        ".claude/skills/factory/SKILL.md",
+        ".agents/skills/factory/SKILL.md",
+    )
+
+    def plain(self, rel: str) -> str:
+        return " ".join((self.ROOT / rel).read_text(encoding="utf-8").replace("*", "").split())
+
+    def test_every_current_document_draws_the_line_between_two_and_three_apis(self) -> None:
+        for rel in self.THRESHOLD_FILES:
+            with self.subTest(file=rel):
+                text = self.plain(rel)
+                self.assertIn("không quá hai API mới và một luồng", text)
+                self.assertNotRegex(text, r"(không quá|≤) (ba|3) API")
+        spec = self.plain("docs/specs/SPEC-design-first-product-factory.md")
+        self.assertIn("Từ ba API mới hoặc từ hai luồng thì đi đường đầy đủ", spec)
+
+    def test_the_spec_corrects_adr_0168_with_paths_that_exist(self) -> None:
+        spec = self.plain("docs/specs/SPEC-design-first-product-factory.md")
+        erratum = spec.split("Đính chính ADR-0168", 1)
+        self.assertEqual(len(erratum), 2)
+        for rel in ("scripts/xt_design_receipt.py", "scripts/xt_design_lint.py", "docs/ops/DESIGN-FIRST-BENCH.md"):
+            self.assertIn(Path(rel).name, erratum[1])
+            self.assertTrue((self.ROOT / rel).is_file(), rel)
+
+
 if __name__ == "__main__":
     unittest.main()
