@@ -17,12 +17,6 @@
 | T-5221 | [PLAN-aef-2026-11-29.md](PLAN-aef-2026-11-29.md) | hoãn | 2027-03-05 | T-5218 | chưa có `docs/specs/SPEC-placement.md`; cần số cohort của T-5218 |
 | T-5275 | [PLAN-auto-mode-2026-12-04.md](PLAN-auto-mode-2026-12-04.md) | hoãn | 2027-02-19 | chủ | phải thử trên máy thật (D-860, PROGRESS §Tiếp theo) |
 | T-5270 | [PLAN-auto-mode-2026-12-04.md](PLAN-auto-mode-2026-12-04.md) | làm | 2027-01-10 | không | còn hai câu chưa kết luận: hộp thoại khi subagent bị chặn, nguyên nhân nén (`research/2026-12-26-denials-report.md`) |
-| T-5523 | [PLAN-context-retrieval-2026-12-11.md](PLAN-context-retrieval-2026-12-11.md) | hoãn | 2027-03-31 | chủ | D-853 defer; chỉ mở lại khi có ranker cấp block do chủ duyệt hoặc bộ dữ liệu mới |
-| T-5518 | [PLAN-context-retrieval-2026-12-11.md](PLAN-context-retrieval-2026-12-11.md) | hoãn | 2027-03-31 | chủ | D-852, D-853: dừng P1/P2; điều kiện mở lại như T-5523 |
-| T-5519 | [PLAN-context-retrieval-2026-12-11.md](PLAN-context-retrieval-2026-12-11.md) | hoãn | 2027-03-31 | chủ | D-853 defer; điều kiện mở lại như T-5523 |
-| T-5520 | [PLAN-context-retrieval-2026-12-11.md](PLAN-context-retrieval-2026-12-11.md) | hoãn | 2027-03-31 | chủ | D-853 defer; ranker cấp block này cần chủ duyệt |
-| T-5521 | [PLAN-context-retrieval-2026-12-11.md](PLAN-context-retrieval-2026-12-11.md) | hoãn | 2027-03-31 | chủ | D-853 defer; không mở pilot trả phí |
-| T-5522 | [PLAN-context-retrieval-2026-12-11.md](PLAN-context-retrieval-2026-12-11.md) | hoãn | 2027-03-31 | chủ | D-853 defer; đi sau pilot của T-5521 |
 | T-5213 | [PLAN-eval-ceiling-2026-11-29.md](../archive/autopilot/PLAN-eval-ceiling-2026-11-29.md) | bỏ | - | không | 3.37.0 đã cắt; `VERSION` hiện 3.49.0 |
 | T-3853 | [PLAN-factory-e2e.md](PLAN-factory-e2e.md) | làm | 2027-02-12 | không | lát 1 và 2 đã có (`scripts/xt_worker.py`: `next` xét `files:`, `status` có `Xt-Claimed-At`); còn `reassign`, `stop`, `loop run --worktree`, hàng đợi nhiều dự án; AUD-HAR-689 (cam) chờ nó |
 | T-3862 | [PLAN-factory-e2e.md](PLAN-factory-e2e.md) | hoãn | 2027-03-12 | T-3853 | chưa có `tests/test_intake.py` |
@@ -73,7 +67,7 @@
 | T-5882 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-02-20 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
 | T-5883 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-02-25 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
 | T-5885 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-02-28 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
-| T-5904 | [PLAN-lean-quality-2026-12-26.md](PLAN-lean-quality-2026-12-26.md) | hoãn | 2027-01-02 | chủ | D-983 · cần số liệu đại diện và hai kỳ 02/01, 25/01, xem PROCESS-TRIAL.md |
+| T-5904 | [PLAN-lean-quality-2026-12-26.md](PLAN-lean-quality-2026-12-26.md) | hoãn | 2027-01-25 | chủ | D-983, D-1049 · kỳ D7 thiếu số, chưa kết luận; đọc tiếp kỳ D30, xem PROCESS-TRIAL.md |
 | T-5969 | [PLAN-harden-ui-quality.md](PLAN-harden-ui-quality.md) | làm | 2027-01-08 | không | AUD-CI-052 · chạy axe thật trên prototype |
 | T-5970 | [PLAN-harden-ui-quality.md](PLAN-harden-ui-quality.md) | làm | 2027-01-19 | T-5969 | AUD-TEST-167/169 · reflow và font trên Linux, Windows |
 | T-5971 | [PLAN-harden-ui-quality.md](PLAN-harden-ui-quality.md) | làm | 2027-01-20 | không | AUD-CI-017, AUD-HAR-105 · đối chiếu job app-e2e và phụ thuộc |
@@ -82,5 +76,3 @@
 | T-5974 | [PLAN-harden-ui-quality.md](PLAN-harden-ui-quality.md) | làm | 2027-01-21 | T-5973 | AUD-DOC-346 · thống nhất điều kiện thiết kế gọn |
 | T-5975 | [PLAN-harden-ui-quality.md](PLAN-harden-ui-quality.md) | làm | 2027-01-15 | không | AUD-A11Y-002/003 · thông báo và điều khiển |
 | T-5976 | [PLAN-harden-ui-quality.md](PLAN-harden-ui-quality.md) | làm | 2027-01-21 | T-5975 | AUD-A11Y-001 · ma trận axe và bằng chứng |
-| T-5982 | [PLAN-harden-focus-2027-01-01.md](PLAN-harden-focus-2027-01-01.md) | hoãn | 2027-01-08 | chủ | một buổi quyết các mục chờ người |
-| T-5983 | [PLAN-harden-focus-2027-01-01.md](PLAN-harden-focus-2027-01-01.md) | làm | 2027-01-16 | không | phân loại mục audit xanh theo tác động |
