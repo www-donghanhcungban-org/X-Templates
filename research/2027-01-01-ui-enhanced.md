@@ -1,5 +1,38 @@
 # Đối chiếu UI/UX ngày 2027-01-01
 
+## Khoảng cách từ hướng dẫn đến ứng dụng sinh ra
+
+Tại 5ea1ba5e, chạy từ gốc repo (exit 0, 34 cặp qua trên hai theme).
+
+```sh
+python3 scripts/xt.py contrast framework/templates/packs/web-app-ts/starter/src/app/looks/am.css --pairs framework/templates/packs/web-app-ts/starter/src/app/contrast-pairs.txt
+```
+
+| Trường hợp | Kết quả token | Bộ kiểm hiện tại | Nghiệm thu theo vai trò dự kiến |
+|---|---:|---:|---|
+| Sáng, --muted trên --accent-soft | 5,39 | 4,5 | Thiếu nếu làm chữ thường |
+| Tối, --control trên --surface | 3,97 | 3 | Thiếu nếu là viền thiết yếu |
+| Sáng, --ink trên --canvas | 14,66 | 4,5 | Đủ tương phản chữ thường |
+
+Đây là số đo token. Cần đối chiếu với vai trò, nền sau phối màu và vùng thao tác trong trình duyệt.
+Ba mẫu trong thư mục looks là điểm thử hồi quy. Đổi bảng màu chưa chứng minh bố cục phù hợp công việc.
+
+## Lộ trình kiểm chứng D-1052
+
+1. **Khung và trình cài.** Dùng chung dữ liệu thử cho bộ kiểm và hai pack web. Với từng vai trò,
+   thử dưới, đúng và trên ngưỡng, thiếu vai trò, thiếu token và theme tối. Báo vị trí cần chuyển đổi
+   khi gặp cú pháp cũ. Chỉ nâng mặc định phát hành khi mẫu mới và bản nâng từ phiên bản cũ đều đã thử.
+2. **Ứng dụng mẫu.** Dựng hai luồng đối lập theo [hướng dẫn](../framework/06-design-ux/style-and-motion.md).
+   Với bảng vận hành, thử lọc, mở chi tiết rồi quay lại đúng hàng bằng phím. Với cửa hàng, thử đổi biến thể
+   khi mạng đảo thứ tự. Đối chiếu ID từ giao diện tới API và giỏ hàng bằng dữ liệu giả. Không gọi thanh toán thật.
+3. **Kiểm thử theo rủi ro.** Mỗi PR giao diện chạy luồng bị ảnh hưởng và lưu ảnh cùng dữ liệu cố định.
+   Chỉ so ảnh trong cùng môi trường. Với chuyển động, ghi thêm video ngắt giữa chừng và trace nếu có giật.
+   Dùng kiểm tra thủ công cho chất lượng phân cấp, cảm nhận thương hiệu và công nghệ hỗ trợ chưa tự động hóa.
+4. **Thử tại dự án đích.** [Lần thử x-shop](2027-01-01-x-shop-cycle.md) chứng minh nâng và lùi trên bản sao.
+   Bổ sung thử trước và sau trên cùng bộ dữ liệu, ghi tỷ lệ hoàn tất, nhầm biến thể, thời gian và khả năng
+   tự sửa lỗi theo [hợp đồng kết quả](../framework/00-method/design-outcome-contract.md). Nếu sai đối tượng
+   hoặc mất dữ liệu, dừng triển khai và lùi thay đổi. Chưa có kết quả thử người dùng cho hai luồng này.
+
 Phạm vi là chính sách, quy trình lựa chọn, skill, token, mẫu giao diện, công cụ kiểm và cách lưu bằng chứng.
 Quy tắc áp dụng nằm ở [accessibility.md](../framework/06-design-ux/accessibility.md). D-1051.
 
