@@ -85,9 +85,21 @@ export function error(el, err, retry) {
   const box = h("div", { class: "state error", role: "alert" }, h("p", null, "Lỗi: " + msg));
   if (typeof retry === "function") {
     box.append(h("button", { type: "button" }, "Thử lại"));
-    box.lastChild.addEventListener("click", retry);
+    // Nút biến mất khi tải lại: chuyển tiêu điểm sang vùng chứa trước, không để rơi về body (WCAG 2.4.3).
+    box.lastChild.addEventListener("click", () => {
+      el.setAttribute("tabindex", "-1");
+      el.focus();
+      retry();
+    });
   }
   fill(el, box);
+}
+
+// Một câu ngắn cho trình đọc màn hình, thay vì đặt `aria-live` lên cả danh sách. Xoá trước để câu trùng vẫn được đọc.
+export function announce(msg) {
+  const status = document.getElementById("status");
+  status.textContent = "";
+  status.textContent = msg;
 }
 
 function routeName() {
@@ -125,7 +137,7 @@ async function route(moveFocus = true) {
     const view = await import("./views/" + entry[0] + ".js");
     if (mine !== turn) return;
     fill(main);
-    await view.render(main, { api, h, fill, loading, empty, error });
+    await view.render(main, { api, h, fill, loading, empty, error, announce });
     if (mine !== turn) return;
     status.textContent = "Đã mở màn " + entry[1];
   } catch (e) {

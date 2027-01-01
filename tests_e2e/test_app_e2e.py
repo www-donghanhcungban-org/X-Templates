@@ -307,6 +307,82 @@ class KeyboardTest(AppCase):
         self.assertEqual(watch.take(), [])
 
 
+class AnnounceAndNamesTest(AppCase):
+    """AUD-A11Y-002/003: thông báo ngắn thay vì đọc cả danh sách, gợi ý nhập, mục đang chọn, tiêu điểm, tên bảng, đích bấm."""
+
+    def status_is(self, page: Page, pattern: str) -> None:
+        page.wait_for_function("p => new RegExp(p).test(document.getElementById('status').textContent)", arg=pattern)
+
+    def open_catalog(self) -> Page:
+        page, _ = self.open_app(self.new_context())
+        go(page, "catalog", "Thư viện yêu cầu")
+        return page
+
+    def open_module(self, page: Page) -> None:
+        with_must = re.compile(r"\([1-9]\d*/")  # module có mục, để danh sách không rỗng
+        area = page.locator("main details").filter(has=page.locator("button.link").filter(has_text=with_must)).first
+        area.locator("summary").click()
+        area.locator("button.link").filter(has_text=with_must).first.click()
+
+    def test_search_hint_and_short_announcement(self) -> None:
+        page = self.open_catalog()
+        self.assertEqual(page.locator("#cat-q").get_attribute("aria-describedby"), "cat-hint")
+        self.assertIn("2 ký tự", page.locator("#cat-hint").inner_text())
+        page.locator("#cat-q").fill("B")
+        self.status_is(page, "^Gõ ít nhất 2 ký tự")
+        page.locator("#cat-q").fill("BASE-SEC")
+        self.status_is(page, r"^\d+ mục: Kết quả cho")
+        self.assertEqual(page.locator("main [aria-live]").count(), 0)
+
+    def test_current_module_is_marked(self) -> None:
+        page = self.open_catalog()
+        self.open_module(page)
+        self.status_is(page, r"^\d+ mục: ")
+        self.assertEqual(page.locator("button.link[aria-current=true]").count(), 1)
+        page.locator("#cat-q").fill("BASE-SEC")
+        self.status_is(page, "Kết quả cho")
+        self.assertEqual(page.locator("button.link[aria-current]").count(), 0)
+
+    def test_retry_keeps_focus(self) -> None:
+        page = self.open_catalog()
+        page.route("**/api/catalog/module*", lambda r: r.fulfill(status=500, body="{}"), times=1)
+        self.open_module(page)
+        page.get_by_role("button", name="Thử lại").focus()
+        page.keyboard.press("Enter")
+        page.locator("main section ul.items li").first.wait_for()
+        self.assertNotEqual(page.evaluate("() => document.activeElement.tagName"), "BODY")
+
+    def test_compose_multi_select_hint_and_preview_announcement(self) -> None:
+        page, _ = self.open_app(self.new_context())
+        go(page, "compose", "Ghép blueprint")
+        for name in ("cp-industry", "cp-add", "cp-feature"):
+            self.assertEqual(page.locator("#" + name).get_attribute("aria-describedby"), "cp-multi-hint", name)
+        self.assertIn("Ctrl", page.locator("#cp-multi-hint").inner_text())
+        page.get_by_role("button", name="Xem trước").click()
+        self.status_is(page, r"^Đã tạo bản xem trước: MUST \d+")
+        self.assertEqual(page.locator("main [aria-live]").count(), 0)
+
+    def test_tables_are_named_and_targets_are_big_enough(self) -> None:
+        page, _ = self.open_app(self.new_context("mobile"))
+        tables = 0
+        for route, title in SCREENS:
+            go(page, route, title)
+            if route in ("blueprint", "plan", "registry"):  # bảng vẽ sau tiêu đề
+                page.locator(".table-wrap").first.wait_for()
+            for wrap in page.locator(".table-wrap").all():
+                self.assertEqual((wrap.get_attribute("role"), wrap.get_attribute("tabindex")), ("region", "0"), route)
+                self.assertTrue(wrap.get_attribute("aria-label"), route)
+                self.assertEqual(wrap.locator("th:not([scope=col])").count(), 0, route)
+                tables += 1
+            small = page.evaluate(
+                "() => [...document.querySelectorAll('nav a, button, summary, select, input:not([type=checkbox])')]"
+                ".map(e => [e.textContent.trim().slice(0, 30), e.getBoundingClientRect()])"
+                ".filter(([, r]) => r.width && (r.width < 24 || r.height < 24)).map(([t, r]) => [t, r.width, r.height])"
+            )
+            self.assertEqual(small, [], route)
+        self.assertGreaterEqual(tables, 3)
+
+
 class TokenTest(AppCase):
     """Phân quyền: có token → API trả 200; không token → app báo mở lại bằng URL; token sai → API từ chối."""
 
