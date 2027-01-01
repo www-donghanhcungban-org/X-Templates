@@ -72,6 +72,7 @@ ARTIFACT_SCRIPTS = (
     "xt_vendor.py",
     "xt_find.py",
     "xt_reuse.py",
+    "xt_sandbox_probe.py",
     "xt_license.py",
     "xt_ci_check.py",
     "xt_slice.py",

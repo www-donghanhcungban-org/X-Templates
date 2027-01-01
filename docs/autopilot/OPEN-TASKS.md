@@ -40,7 +40,6 @@
 | T-5023 | [PLAN-harden-2026-11-24.md](PLAN-harden-2026-11-24.md) | bỏ | - | không | nợ review đã trả ở các lần phát hành sau |
 | T-4007 | [PLAN-improve-2026-11-23.md](PLAN-improve-2026-11-23.md) | hoãn | 2027-02-12 | chủ | ruleset tag đã active; còn danh tính phát hành và `docs/ops/TAG-RULESET-DRILL.md` |
 | T-5775 | [PLAN-measure-2026-12-19.md](PLAN-measure-2026-12-19.md) | bỏ | - | không | đã thu gọn bảng skill repo khung bằng số đếm transcript; phần đo còn lại không làm |
-| T-5776 | [PLAN-measure-2026-12-19.md](PLAN-measure-2026-12-19.md) | làm | 2027-01-10 | không | đã có số chặn và độ trễ hook (`research/2026-12-26-denials-report.md`); còn self-test cách ly XT-H-165 (D-859) |
 | T-5778 | [PLAN-measure-2026-12-19.md](PLAN-measure-2026-12-19.md) | hoãn | 2027-03-05 | chủ | còn 33 skill chưa có ca; lượt đo tốn tiền thật (D-919) |
 | T-5784 | [PLAN-measure-2026-12-19.md](PLAN-measure-2026-12-19.md) | hoãn | 2027-03-05 | chủ | chờ đường chạy thật và manifest chủ duyệt (D-802, D-920) |
 | T-5780 | [PLAN-measure-2026-12-19.md](PLAN-measure-2026-12-19.md) | hoãn | 2027-03-05 | chủ | còn A/B, cần `stored-kb` thật và ngân sách |
