@@ -29,6 +29,8 @@ ROOT = Path(__file__).resolve().parent.parent
 PACK = ROOT / "framework/templates/packs/web-app-ts"
 # Máy đóng vai CDN đứng trước Caddy, khai theo ghi chú đầu Caddyfile.
 CDN = "127.0.0.9"
+# Địa chỉ thứ hai của máy mà Caddy cũng nghe, để thử cổng ứng dụng không mở ra ngoài proxy.
+OTHER_ADDRESS = "127.0.0.3"
 CDN_SERVERS = f"trusted_proxies static {CDN}/32\ntrusted_proxies_strict"
 
 
@@ -87,9 +89,9 @@ def sends_hsts(stack: Stack) -> None:
 
 def app_port_is_local(stack: Stack) -> None:
     """Ứng dụng chỉ nghe 127.0.0.1: gọi qua địa chỉ khác của máy bị từ chối, còn cổng của Caddy thì vào được."""
-    socket.create_connection(("127.0.0.2", stack.args.https_port), timeout=5).close()
+    socket.create_connection((OTHER_ADDRESS, stack.args.https_port), timeout=5).close()
     try:
-        socket.create_connection(("127.0.0.2", stack.args.app_port), timeout=5).close()
+        socket.create_connection((OTHER_ADDRESS, stack.args.app_port), timeout=5).close()
     except ConnectionRefusedError:
         return
     raise AssertionError("cổng ứng dụng mở ra ngoài proxy")
@@ -273,6 +275,8 @@ def site(stack: Stack, config: str, app_env: dict[str, str], servers: str = "") 
     # Khối toàn cục chỉ dành cho bài kiểm: CA nội bộ thay cho Let's Encrypt, không đụng kho tin cậy của máy.
     options = (
         "{\n\tlocal_certs\n\tskip_install_trust\n\tadmin off\n"
+        # Ảnh runner có `outbound-proxy` giữ 127.0.0.2:443, nên không nghe mọi địa chỉ.
+        f"\tdefault_bind 127.0.0.1 {OTHER_ADDRESS}\n"
         f"\thttp_port {args.http_port}\n\thttps_port {args.https_port}\n"
         + (f"\tservers {{\n{servers}\n}}\n" if servers else "")
         + "}\n"
