@@ -1,7 +1,7 @@
 ---
 title: Thiết kế và thực thi giao diện theo mục tiêu sử dụng
 kind: method
-updated: 2026-12-23
+updated: 2027-01-01
 ---
 
 # Thiết kế và thực thi giao diện theo mục tiêu sử dụng
@@ -114,6 +114,8 @@ không phù hợp. Chọn pattern theo kết quả đo; không mặc định th�
 
 Animation nâng cao, canvas/WebGL, view transition, virtualized list hay hệ story riêng chỉ được chọn khi
 tác vụ và quy mô cần. Theo module gốc để kiểm fallback, tiếp cận và hiệu năng; không thêm chỉ để trình diễn.
+
+Chuyển hướng đã chọn thành token và phép thử theo [phong cách và hiệu ứng](style-and-motion.md).
 
 ## 5. Xây lát đầu tiên đi hết luồng
 

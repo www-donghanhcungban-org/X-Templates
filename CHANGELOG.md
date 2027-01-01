@@ -6,6 +6,12 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Nối `ui-design` với phép thử qua hai trạng thái cho 10 phong cách và phiếu phản biện giao diện rập khuôn (D-1053).
+
+- Thêm hướng dẫn chọn phong cách, biến thể giảm chuyển động và phép thử hiệu ứng theo tác vụ (D-1052).
+
+- Nâng nghiệm thu UI theo D-1051, ADR-0213 (`UX-A11Y-002`…`006`, `009`, `028`). Tách tiêu chí nâng cao và yêu cầu riêng của khung khỏi phạm vi tuyên bố WCAG.
+
 - E2E app cục bộ quét axe ở giao diện sáng và tối, gồm tám màn và bốn trạng thái phụ (PR có dữ liệu giả, thiếu Blueprint, lỗi, mảng mở); 24 lượt ở màn rộng không có vi phạm mức nào. Chưa đo: màn hẹp ở trạng thái phụ, Firefox/WebKit, `forced-colors`, trình đọc màn hình thật (AUD-A11Y-001).
 - `LOOP-HARNESS-022`: thêm phép thử cách ly theo hành vi `xt_sandbox_probe.py run -- <lệnh bọc>` (canary ngoài vùng cho phép, máy chủ 127.0.0.1; exit 0 đạt, 1 đỏ, 5 chưa kiểm được); `doctor` nhóm `sandbox` báo lỗi khi lần chạy cuối đỏ và cảnh báo khi chưa kiểm được. Dự án đích nhận script khi nâng khung (XT-H-165, T-5776).
 

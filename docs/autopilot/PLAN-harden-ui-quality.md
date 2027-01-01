@@ -52,11 +52,12 @@ Không tính một màn hình vẽ thử là bằng chứng một gói đã ch�
 
 **8 task cho 13 phát hiện đang mở.** #1593 đã sửa AUD-DOC-078, giữ đối chứng về phạm vi axe. Bắt đầu với T-5969. Trên kho tạm, lưu lệnh CI ban đầu, đường dẫn thực của axe và mã thoát.
 Chứng minh thiếu tệp thì lỗi và cố tình làm hỏng thanh prototype bị phát hiện. Chỉ sau đó sửa cấu hình.
-Ba nhóm dưới đây là các hàng đợi theo chuyên môn. Tối đa ba việc đang làm trên toàn kho, một PR đáy,
-file giao nhau thì xếp nối tiếp. Dùng lệnh `python3 scripts/xt.py plan waves --plan docs/autopilot/PLAN-harden-ui-quality.md --max 3`
+Ba nhóm dưới đây là các hàng đợi theo chuyên môn. Theo [PLAN tập trung](PLAN-harden-focus-2027-01-01.md)
+giữ tối đa hai việc trên toàn kho, một PR đáy, file giao nhau thì xếp nối tiếp.
+Dùng lệnh `python3 scripts/xt.py plan waves --plan docs/autopilot/PLAN-harden-ui-quality.md --max 2`
 để tìm việc độc lập. Khi thiếu người, nhường chỗ cho việc an toàn và nâng cấp ở mục 1.
 
-| Đợt dự kiến khi có ba chỗ trống | Task có thể làm song song | Bằng chứng để bàn giao |
+| Nhóm công việc ban đầu | Task trong nhóm | Bằng chứng để bàn giao |
 |---|---|---|
 | 1 | T-5969, T-5972, T-5975 | Job axe có đối chứng âm, báo cáo từ chối thiếu mẫu, kiểm bàn phím và thông báo |
 | 2 | T-5970, T-5971, T-5973 | Ca cắt chữ đa nền tảng, nguồn và quyền của job, bộ ca giả lập đúng và sai |
@@ -126,6 +127,37 @@ Không đợi xong việc cần chủ duyệt để tiếp tục các phép ki�
 | T-5882 · 20/02 | Dùng lại kết quả T-5969, T-5970 cho hiển thị. Chỉ viết phần kiểm thao tác còn thiếu. Chạy bản đúng, bốn bản cài lỗi và thử mở phiên mới theo [tiêu chí mẫu](../ops/UI-QUALITY-PILOT.md). |
 | T-5878, T-5879 · 20/02 và T-5883 · 25/02 | Đếm token kể cả cache, lượt công cụ và phút review trên cùng nhóm việc. Đo ảnh toàn cảnh trước khi thử theo vùng. Lỗi có thể bắt lại chuyển thành kiểm tự động. Giữ review độc lập cho tiền, quyền, tài khoản và dữ liệu thật. |
 | [T-5017](PLAN-harden-2026-11-24.md) · 12/03 | Đang hoãn. Cần chủ mở khóa và các tiền đề gốc gồm T-5020. Không dùng mockup, dữ liệu tổng hợp hoặc một lần nâng kho thay cho người thử, CI ở đích, biên nhận phát hành và lùi. |
+
+### 3.1. Nối chuẩn giao diện nâng cao vào các việc đã đăng ký
+
+**D-1051…1053 · 01/01/2027 · PR nháp #1610.** [Đo mẫu](../../research/2027-01-01-ui-enhanced.md)
+và [đọc mười kho](../../research/2027-01-01-stored-ui-skills.md) dẫn tới hai việc cần chứng minh.
+Người dùng phải đọc và thao tác được trên mẫu sinh ra. Người thiết kế phải phân biệt được bản có ích
+với bản chỉ đổi diện mạo. Bản nháp nối [10 hướng và 14 nhóm hiệu ứng](../../framework/06-design-ux/style-and-motion.md)
+vào skill hiện có. Chưa chứng minh hiệu quả. Giữ nguyên vòng chọn của dự án và các điều kiện ở mục 1.
+
+Ưu tiên T-5975 trong phần UI. T-5976 đã gộp ở #1609. Khi T-5975 chờ thiết bị, làm phép kiểm
+độc lập nếu còn chỗ sau nợ có hạn. Dùng lại mẫu T-5864, dữ liệu T-5881 và kiểm thao tác T-5882 khi có.
+Dành chỗ cho hai luồng đối chứng trước khi nhân rộng thư viện. Không thay hạn gốc, không cấp quyền
+chạy trên dữ liệu thật. Hạn trong [sổ mở](OPEN-TASKS.md) là mốc kiểm lại. Mỗi lát một PR.
+
+#### Kiểm sai lệch và xây mẫu
+
+- [ ] `T-5984` Theo ADR-0213, phân vai cặp màu, kiểm biên và chặn khai ngưỡng thấp. Ghi đường chuyển đổi cú pháp cũ. Sửa đồng thời ba diện mạo và hai pack web, chứng minh ca 5,39 và 3,97 bị bắt theo đúng vai trò. (files: scripts/xt_contrast.py, tests/test_ui_gates.py, tests/test_pack_web_app.py, tests/test_pack_prototype_a11y.py, framework/templates/packs/, framework/06-design-ux/design-system-and-tokens.md) — Gate: `python3 -m unittest tests.test_ui_gates tests.test_pack_web_app tests.test_pack_prototype_a11y`
+- [ ] `T-5985` Đo vùng nhận trỏ hai chiều, focus khi có lớp phủ, chữ dài và phóng to trên bản dựng cả hai theme. Thử nút bị che, icon quá hẹp và ca không đo được. Tách kết quả axe, phép đo và phần cần kiểm tay. (sau: T-5984; files: framework/templates/ui-gates/verify-render.mjs, tests_e2e/verify_render.test.mjs, tests/test_verify_render.py) — Gate: `node --test tests_e2e/verify_render.test.mjs`
+- [ ] `T-5986` Ghim trước brief, ca cài lỗi và đối chứng giữ nguyên của nghiên cứu mục 06. Giấu nguồn, đảo thứ tự, thử phát hiện bỏ lọt và sửa oan. Ghi riêng thời gian, token và mẫu chưa đủ. (files: docs/ops/UI-QUALITY-PILOT.md, tests/test_design_first_bench.py, docs/ops/design-first-bench/) — Gate: `python3 -m unittest tests.test_design_first_bench`
+- [ ] `T-5987` Xây mẫu component chạy được cho bảng vận hành và chọn biến thể trên cửa hàng, dữ liệu giả dùng chung. Thử màn hẹp, rộng, rỗng, tải chậm, lỗi, thử lại và quay lại. Ghi điều kiện áp dụng từng hướng còn lại trước khi mở rộng. (sau: T-5985, T-5986; files: docs/ops/ui-pilot/, tests/test_pack_ui.py) — Gate: `python3 -m unittest tests.test_pack_ui`
+- [ ] `T-5988` Tạo mẫu chuyển động tái dùng cho hai luồng, ánh xạ 14 nhóm vào ca chạy hoặc lý do không áp dụng. Thử hủy, đổi đích và giảm chuyển động giữa chừng, giữ đúng dữ liệu, focus và ảnh tĩnh. Lưu video và trace. (sau: T-5987; files: docs/ops/ui-pilot/, tests/test_check_motion.py, framework/06-design-ux/interaction-motion-workflow.md) — Gate: `python3 -m unittest tests.test_check_motion`
+
+#### Kiểm bằng chứng và thử ở dự án đích
+
+- [ ] `T-5989` Đánh giá hai luồng theo T-5986. Gắn ảnh, video, log với phiên bản và trạng thái. Bác ảnh cũ, tệp rỗng, sai theme và bản dựng lỗi. Chạy kiểm thao tác ngoài kiểm schema. (sau: T-5988; files: tests/test_check_design_evidence.py, framework/templates/ui-gates/, docs/ops/ui-pilot/) — Gate: `python3 -m unittest tests.test_check_design_evidence`
+- [ ] `T-5990` So skill trước và sau #1610 theo T-5989. Kiểm đường gọi cho 10 phong cách, sửa nhỏ, chỉ nhận xét và thiếu brief. Đối chiếu kỹ năng hệ thống, motion và verify với ADR-0213. Chỉ giữ thay đổi có bằng chứng, đồng bộ hai bản skill. (sau: T-5989; files: .claude/skills/, .agents/skills/, tests/test_skill_routing.py, tests/test_design_quality_docs.py) — Gate: `python3 -m unittest tests.test_skill_routing tests.test_design_quality_docs`
+- [ ] `T-5991` Trên bản sao x-shop, so trước và sau khi nâng, đảo thứ tự trả lời A/B, kiểm cùng ID ở ảnh, giá, API và giỏ. Chạy test đích, cài lại rồi lùi và kiểm diff. Không gọi thanh toán thật. Ghi kết quả tác vụ riêng với T-5980. (sau: T-5990; files: research/, tests/test_upgrade_rehearsal.py) — Gate: `python3 -m unittest tests.test_upgrade_rehearsal`
+
+Gate trên từng dòng là kiểm hồi quy tối thiểu. Chỉ đóng sau khi có bằng chứng đầu ra tương ứng
+theo mục 2. Nếu phải đổi công cụ, cập nhật ADR, test, chỉ mục và changelog trong lát liên quan.
+Áp dụng điều kiện dừng dưới đây cho cả lần thử trên bản sao.
 
 ## 4. Quyết định cuối kỳ
 

@@ -40,6 +40,11 @@ Khi cân nhắc mẫu bên ngoài, giữ cùng nội dung và nhiệm vụ để
    Màn vận hành ưu tiên thao tác và khả năng quét; trang đọc ưu tiên hiểu; marketing ưu tiên quyết định.
    Giữ hệ token và component của dự án; thay đổi hệ thống chỉ trong phạm vi được giao.
 
+Khi chọn phong cách hoặc xử lý AI slop, tra đúng hàng ở
+`<FW>/06-design-ux/style-and-motion.md`. Chọn theo tác vụ và brief. Thử dấu hiệu nhận diện
+trên trạng thái kế và phản biện theo hướng dẫn đó. Nếu chỉ được yêu cầu nhận xét, ghi bằng chứng
+và đề xuất rồi dừng trước khi sửa. Không ép sửa nhỏ thành vòng đổi phong cách.
+
 ## 3. Xây một lát hoàn chỉnh
 
 Với hướng mới, chọn một màn đại diện theo `<FW>/02-profiles/README.md`. Dựng trực tiếp trong UI sản phẩm bằng
