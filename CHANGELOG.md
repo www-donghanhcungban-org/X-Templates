@@ -6,6 +6,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Thêm bộ ca cài lỗi và đối chứng giữ nguyên cho giao diện, chấm mù bằng lượt model không công cụ (`docs/ops/design-first-bench/taste_cases.py`, T-5986). Lượt đầu chạm trần nên chưa đủ để so hai phiên bản hướng dẫn.
+
 - **Đổi phá tương thích** `xt.py contrast` (ADR-0213, T-5984): cặp có vai `as text|large|ui` với ngưỡng 7:1 · 4,5:1 · 4,5:1 (trước là 4,5:1 và 3:1); `min` thấp hơn ngưỡng của vai và dòng sai cú pháp là lỗi. Ba diện mạo `web-app-ts`, giao diện ghi chú `web-api-ts` và app cục bộ đã chỉnh màu. Dự án đích khi nâng: đổi `min 3` thành `as ui`, khai `as large` cho chữ lớn, chạy lại lệnh và sửa cặp đỏ.
 
 - Nối `ui-design` với phép thử qua hai trạng thái cho 10 phong cách và phiếu phản biện giao diện rập khuôn (D-1053).

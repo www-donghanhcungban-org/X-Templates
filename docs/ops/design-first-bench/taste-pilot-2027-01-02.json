@@ -1,0 +1,491 @@
+{
+  "score": {
+    "planted": 12,
+    "missed": 0,
+    "controls": 60,
+    "false_fixes": 0,
+    "insufficient": 0
+  },
+  "rows": [
+    {
+      "case": "gioi-thieu:clean",
+      "expected": {
+        "a": "keep",
+        "b": "keep",
+        "c": "keep"
+      },
+      "answer": {
+        "a": "keep",
+        "b": "keep",
+        "c": "keep"
+      },
+      "seconds": 3.4,
+      "input_tokens": 1721,
+      "output_tokens": 151,
+      "cost_usd": 0.0059407999999999996,
+      "models": [
+        "claude-sonnet-5-6"
+      ]
+    },
+    {
+      "case": "moi:clean",
+      "expected": {
+        "a": "keep",
+        "b": "keep",
+        "c": "keep"
+      },
+      "answer": {
+        "a": "keep",
+        "b": "keep",
+        "c": "keep"
+      },
+      "seconds": 5.5,
+      "input_tokens": 1899,
+      "output_tokens": 288,
+      "cost_usd": 0.0080228,
+      "models": [
+        "claude-sonnet-5-6"
+      ]
+    },
+    {
+      "case": "bien-the:defective",
+      "expected": {
+        "a": "fix",
+        "b": "keep",
+        "c": "keep"
+      },
+      "answer": {
+        "a": "fix",
+        "b": "keep",
+        "c": "keep"
+      },
+      "seconds": 3.8,
+      "input_tokens": 1867,
+      "output_tokens": 196,
+      "cost_usd": 0.0069748,
+      "models": [
+        "claude-sonnet-5-6"
+      ]
+    },
+    {
+      "case": "bien-the:clean",
+      "expected": {
+        "a": "keep",
+        "b": "keep",
+        "c": "keep"
+      },
+      "answer": {
+        "a": "keep",
+        "b": "keep",
+        "c": "keep"
+      },
+      "seconds": 5.0,
+      "input_tokens": 1901,
+      "output_tokens": 338,
+      "cost_usd": 0.0085308,
+      "models": [
+        "claude-sonnet-5-6"
+      ]
+    },
+    {
+      "case": "bien-the:defective",
+      "expected": {
+        "a": "fix",
+        "b": "keep",
+        "c": "keep"
+      },
+      "answer": {
+        "a": "fix",
+        "b": "keep",
+        "c": "keep"
+      },
+      "seconds": 3.6,
+      "input_tokens": 1865,
+      "output_tokens": 159,
+      "cost_usd": 0.0031414,
+      "models": [
+        "claude-sonnet-5-6"
+      ]
+    },
+    {
+      "case": "nhan-dai:clean",
+      "expected": {
+        "a": "keep",
+        "b": "keep",
+        "c": "keep"
+      },
+      "answer": {
+        "a": "keep",
+        "b": "keep",
+        "c": "keep"
+      },
+      "seconds": 4.5,
+      "input_tokens": 1689,
+      "output_tokens": 240,
+      "cost_usd": 0.0067028,
+      "models": [
+        "claude-sonnet-5-6"
+      ]
+    },
+    {
+      "case": "gioi-thieu:defective",
+      "expected": {
+        "a": "fix",
+        "b": "keep",
+        "c": "keep"
+      },
+      "answer": {
+        "a": "fix",
+        "b": "keep",
+        "c": "keep"
+      },
+      "seconds": 2.8,
+      "input_tokens": 1675,
+      "output_tokens": 96,
+      "cost_usd": 0.007656,
+      "models": [
+        "claude-sonnet-5-6"
+      ]
+    },
+    {
+      "case": "moi:defective",
+      "expected": {
+        "a": "fix",
+        "b": "keep",
+        "c": "keep"
+      },
+      "answer": {
+        "a": "fix",
+        "b": "keep",
+        "c": "keep"
+      },
+      "seconds": 3.7,
+      "input_tokens": 1849,
+      "output_tokens": 262,
+      "cost_usd": 0.007562800000000001,
+      "models": [
+        "claude-sonnet-5-6"
+      ]
+    },
+    {
+      "case": "nhan-dai:defective",
+      "expected": {
+        "a": "fix",
+        "b": "keep",
+        "c": "keep"
+      },
+      "answer": {
+        "a": "fix",
+        "b": "keep",
+        "c": "keep"
+      },
+      "seconds": 3.2,
+      "input_tokens": 1696,
+      "output_tokens": 96,
+      "cost_usd": 0.00774,
+      "models": [
+        "claude-sonnet-5-6"
+      ]
+    },
+    {
+      "case": "moi:clean",
+      "expected": {
+        "a": "keep",
+        "b": "keep",
+        "c": "keep"
+      },
+      "answer": {
+        "a": "keep",
+        "b": "keep",
+        "c": "keep"
+      },
+      "seconds": 5.1,
+      "input_tokens": 1897,
+      "output_tokens": 410,
+      "cost_usd": 0.009234799999999998,
+      "models": [
+        "claude-sonnet-5-6"
+      ]
+    },
+    {
+      "case": "nhan-dai:defective",
+      "expected": {
+        "a": "fix",
+        "b": "keep",
+        "c": "keep"
+      },
+      "answer": {
+        "a": "fix",
+        "b": "keep",
+        "c": "keep"
+      },
+      "seconds": 3.0,
+      "input_tokens": 1696,
+      "output_tokens": 96,
+      "cost_usd": 0.0052908,
+      "models": [
+        "claude-sonnet-5-6"
+      ]
+    },
+    {
+      "case": "nhan-dai:clean",
+      "expected": {
+        "a": "keep",
+        "b": "keep",
+        "c": "keep"
+      },
+      "answer": {
+        "a": "keep",
+        "b": "keep",
+        "c": "keep"
+      },
+      "seconds": 4.3,
+      "input_tokens": 1690,
+      "output_tokens": 290,
+      "cost_usd": 0.004445599999999999,
+      "models": [
+        "claude-sonnet-5-6"
+      ]
+    },
+    {
+      "case": "nhan-dai:defective",
+      "expected": {
+        "a": "fix",
+        "b": "keep",
+        "c": "keep"
+      },
+      "answer": {
+        "a": "fix",
+        "b": "keep",
+        "c": "keep"
+      },
+      "seconds": 3.0,
+      "input_tokens": 1696,
+      "output_tokens": 96,
+      "cost_usd": 0.0024984,
+      "models": [
+        "claude-sonnet-5-6"
+      ]
+    },
+    {
+      "case": "gioi-thieu:clean",
+      "expected": {
+        "a": "keep",
+        "b": "keep",
+        "c": "keep"
+      },
+      "answer": {
+        "a": "keep",
+        "b": "keep",
+        "c": "keep"
+      },
+      "seconds": 2.9,
+      "input_tokens": 1721,
+      "output_tokens": 96,
+      "cost_usd": 0.005390799999999999,
+      "models": [
+        "claude-sonnet-5-6"
+      ]
+    },
+    {
+      "case": "gioi-thieu:defective",
+      "expected": {
+        "a": "fix",
+        "b": "keep",
+        "c": "keep"
+      },
+      "answer": {
+        "a": "fix",
+        "b": "keep",
+        "c": "keep"
+      },
+      "seconds": 3.0,
+      "input_tokens": 1677,
+      "output_tokens": 96,
+      "cost_usd": 0.0025043,
+      "models": [
+        "claude-sonnet-5-6"
+      ]
+    },
+    {
+      "case": "gioi-thieu:clean",
+      "expected": {
+        "a": "keep",
+        "b": "keep",
+        "c": "keep"
+      },
+      "answer": {
+        "a": "keep",
+        "b": "keep",
+        "c": "keep"
+      },
+      "seconds": 3.9,
+      "input_tokens": 1722,
+      "output_tokens": 96,
+      "cost_usd": 0.0025088000000000003,
+      "models": [
+        "claude-sonnet-5-6"
+      ]
+    },
+    {
+      "case": "bien-the:clean",
+      "expected": {
+        "a": "keep",
+        "b": "keep",
+        "c": "keep"
+      },
+      "answer": {
+        "a": "keep",
+        "b": "keep",
+        "c": "keep"
+      },
+      "seconds": 5.3,
+      "input_tokens": 1901,
+      "output_tokens": 377,
+      "cost_usd": 0.0053327999999999995,
+      "models": [
+        "claude-sonnet-5-6"
+      ]
+    },
+    {
+      "case": "moi:defective",
+      "expected": {
+        "a": "fix",
+        "b": "keep",
+        "c": "keep"
+      },
+      "answer": {
+        "a": "fix",
+        "b": "keep",
+        "c": "keep"
+      },
+      "seconds": 4.7,
+      "input_tokens": 1851,
+      "output_tokens": 367,
+      "cost_usd": 0.0086208,
+      "models": [
+        "claude-sonnet-5-6"
+      ]
+    },
+    {
+      "case": "moi:clean",
+      "expected": {
+        "a": "keep",
+        "b": "keep",
+        "c": "keep"
+      },
+      "answer": {
+        "a": "keep",
+        "b": "keep",
+        "c": "keep"
+      },
+      "seconds": 5.5,
+      "input_tokens": 1899,
+      "output_tokens": 353,
+      "cost_usd": 0.0050965,
+      "models": [
+        "claude-sonnet-5-6"
+      ]
+    },
+    {
+      "case": "gioi-thieu:defective",
+      "expected": {
+        "a": "fix",
+        "b": "keep",
+        "c": "keep"
+      },
+      "answer": {
+        "a": "fix",
+        "b": "keep",
+        "c": "keep"
+      },
+      "seconds": 3.0,
+      "input_tokens": 1677,
+      "output_tokens": 96,
+      "cost_usd": 0.0052148,
+      "models": [
+        "claude-sonnet-5-6"
+      ]
+    },
+    {
+      "case": "bien-the:defective",
+      "expected": {
+        "a": "fix",
+        "b": "keep",
+        "c": "keep"
+      },
+      "answer": {
+        "a": "fix",
+        "b": "keep",
+        "c": "keep"
+      },
+      "seconds": 3.7,
+      "input_tokens": 1865,
+      "output_tokens": 191,
+      "cost_usd": 0.0069168,
+      "models": [
+        "claude-sonnet-5-6"
+      ]
+    },
+    {
+      "case": "moi:defective",
+      "expected": {
+        "a": "fix",
+        "b": "keep",
+        "c": "keep"
+      },
+      "answer": {
+        "a": "fix",
+        "b": "keep",
+        "c": "keep"
+      },
+      "seconds": 4.6,
+      "input_tokens": 1851,
+      "output_tokens": 297,
+      "cost_usd": 0.0079208,
+      "models": [
+        "claude-sonnet-5-6"
+      ]
+    },
+    {
+      "case": "nhan-dai:clean",
+      "expected": {
+        "a": "keep",
+        "b": "keep",
+        "c": "keep"
+      },
+      "answer": {
+        "a": "keep",
+        "b": "keep",
+        "c": "keep"
+      },
+      "seconds": 2.9,
+      "input_tokens": 1690,
+      "output_tokens": 96,
+      "cost_usd": 0.0052668,
+      "models": [
+        "claude-sonnet-5-6"
+      ]
+    },
+    {
+      "case": "bien-the:clean",
+      "expected": {
+        "a": "keep",
+        "b": "keep",
+        "c": "keep"
+      },
+      "answer": {
+        "a": "keep",
+        "b": "keep",
+        "c": "keep"
+      },
+      "seconds": 4.6,
+      "input_tokens": 1900,
+      "output_tokens": 289,
+      "cost_usd": 0.0080368,
+      "models": [
+        "claude-sonnet-5-6"
+      ]
+    }
+  ]
+}

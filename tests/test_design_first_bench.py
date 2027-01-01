@@ -10,6 +10,7 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
+import random
 import re
 import tempfile
 import unicodedata
@@ -1711,6 +1712,84 @@ class Round2ResultsTest(unittest.TestCase):
         for needle in needles:
             with self.subTest(needle=needle):
                 self.assertIn(needle, flat)
+
+
+TASTE_DIR = ROOT / "docs" / "ops" / "design-first-bench"
+
+
+def load_taste_tool() -> Any:
+    spec = importlib.util.spec_from_file_location("xt_bench_taste", TASTE_DIR / "taste_cases.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class TasteCasesTest(unittest.TestCase):
+    """Ca cài lỗi và đối chứng giữ nguyên của nghiên cứu mục 06 (T-5986)."""
+
+    def setUp(self) -> None:
+        self.tool = load_taste_tool()
+        self.spec = json.loads((TASTE_DIR / "taste-cases.json").read_text(encoding="utf-8"))
+        self.cases = self.tool.build_cases(self.spec)
+
+    def test_moi_tinh_huong_co_ca_loi_va_doi_chung(self) -> None:
+        self.assertEqual(len(self.cases), 8)
+        for case in self.cases:
+            with self.subTest(case=case["id"]):
+                fixes = list(case["expected"].values()).count("fix")
+                self.assertEqual(fixes, 1 if case["id"].endswith(":defective") else 0)
+                self.assertGreaterEqual(list(case["expected"].values()).count("keep"), 2)
+
+    def test_loi_de_khong_lo_khoa_va_thu_tu_duoc_dao(self) -> None:
+        case = self.cases[0]
+        orders = set()
+        for seed in range(20):
+            prompt, schema = self.tool.render(case, random.Random(seed))
+            for leak in ("defective", "clean", "defect", "expected", case["id"]):
+                self.assertNotIn(leak, prompt + schema)
+            orders.add(tuple(json.loads(schema)["required"]))
+        self.assertGreater(len(orders), 1)
+
+    def test_bo_lot_va_sua_oan_duoc_dem_rieng(self) -> None:
+        rows = [
+            {"expected": {"a": "fix", "b": "keep"}, "answer": {"a": "keep", "b": "fix"}},
+            {"expected": {"a": "fix"}, "answer": None},
+        ]
+        self.assertEqual(
+            self.tool.score(rows),
+            {"planted": 1, "missed": 1, "controls": 1, "false_fixes": 1, "insufficient": 1},
+        )
+
+    def test_tra_loi_hong_la_mau_chua_du(self) -> None:
+        bad_value = json.dumps({"usage": {"input_tokens": 1, "output_tokens": 1}, "structured_output": {"a": "maybe"}})
+        for reply in ("", "không phải JSON", "{}", "[]", bad_value):
+            with self.subTest(reply=reply):
+                self.assertIsNone(self.tool.parse_reply(reply, ["a"])[0])
+
+    def test_run_ghi_thoi_gian_va_token(self) -> None:
+        def ask(prompt: str, schema: str) -> str:
+            answer = {key: "keep" for key in json.loads(schema)["required"]}
+            usage = {"input_tokens": 10, "cache_read_input_tokens": 5, "output_tokens": 2}
+            return json.dumps({"usage": usage, "structured_output": answer})
+
+        result = self.tool.run(self.spec, ask, 2, random.Random(1))
+        self.assertEqual(result["score"]["missed"], 8)
+        self.assertEqual(result["score"]["false_fixes"], 0)
+        self.assertEqual({row["input_tokens"] for row in result["rows"]}, {15})
+        self.assertTrue(all("seconds" in row for row in result["rows"]))
+
+    def test_ket_qua_da_luu_khop_bo_ca_va_tai_lieu(self) -> None:
+        saved = json.loads((TASTE_DIR / "taste-pilot-2027-01-02.json").read_text(encoding="utf-8"))
+        expected = {case["id"]: case["expected"] for case in self.cases}
+        self.assertEqual({row["case"] for row in saved["rows"]}, set(expected))
+        for row in saved["rows"]:
+            self.assertEqual(row["expected"], expected[row["case"]])
+        self.assertEqual(self.tool.score(saved["rows"]), saved["score"])
+        flat = " ".join((ROOT / "docs" / "ops" / "UI-QUALITY-PILOT.md").read_text(encoding="utf-8").split())
+        score = saved["score"]
+        self.assertIn(f"bỏ lọt {score['missed']}/{score['planted']}", flat)
+        self.assertIn(f"sửa oan {score['false_fixes']}/{score['controls']}", flat)
 
 
 if __name__ == "__main__":
