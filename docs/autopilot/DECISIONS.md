@@ -2556,3 +2556,10 @@
 - Chọn: Nối PLAN UI hiện có, kiểm sai lệch trước và thử mù trên hai luồng trước khi đổi mặc định
 - Lý do (tiêu chí chất lượng cuối): Mẫu am.css qua kiểm cũ, phiếu đánh giá đã có phép đổi logo. Mười repo cho thấy điểm tĩnh phụ thuộc đầu vào. Giữ hạn an toàn và T-5975, hoãn nhân rộng mẫu để dành chỗ cho kiểm thực tế.
 - Đường lùi: Dừng các lát T-5984…5991 chưa làm theo quy trình PLAN, giữ mốc cũ và lùi riêng từng PR gây hồi quy.
+
+### D-1055 · 2027-01-02T04:49:04+00:00 · T-5975 kiểm được lời đọc của trình đọc màn hình trong phiên Linux bằng cách nào?
+
+- Phương án: (1) Chờ thiết bị có NVDA hoặc VoiceOver · (2) Chạy Orca thực qua AT-SPI và Firefox trong container tách mạng, chỉ ghi lại câu ứng dụng trên dự án tạm
+- Chọn: Chạy Orca thực qua AT-SPI và Firefox trong container tách mạng, chỉ ghi lại câu ứng dụng trên dự án tạm
+- Lý do (tiêu chí chất lượng cuối): PLAN đòi trình đọc thật. Theo dõi đầu ra lời nói cùng thao tác bàn phím kiểm được số lần và nội dung câu. Tách riêng các tổ hợp chưa thử, không suy rộng kết quả.
+- Đường lùi: Mở lại phát hiện khi có sai khác trong phép thử lặp hoặc trên tổ hợp mới.

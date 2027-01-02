@@ -343,6 +343,53 @@ class AnnounceAndNamesTest(AppCase):
         self.status_is(page, "Kết quả cho")
         self.assertEqual(page.locator("button.link[aria-current]").count(), 0)
 
+    def test_keyboard_module_and_search_announce_once(self) -> None:
+        page = self.open_catalog()
+        self.status_is(page, "^Đã mở màn Thư viện")
+        with_must = re.compile(r"\([1-9]\d*/")
+        area = page.locator("main details").filter(has=page.locator("button.link").filter(has_text=with_must)).first
+        summary = area.locator("summary")
+        summary.focus()
+        page.keyboard.press("Enter")
+        target = area.locator("button.link").filter(has_text=with_must).first
+        target.focus()
+        self.assertTrue(page.evaluate("() => document.activeElement.matches('button.link')"))
+        page.evaluate(
+            "() => { window.said = []; const s = document.getElementById('status');"
+            " new MutationObserver(() => { if (s.textContent) window.said.push(s.textContent); })"
+            " .observe(s, {childList: true}); }"
+        )
+        page.keyboard.press("Enter")
+        self.status_is(page, r"^\d+ mục: ")
+        self.assertEqual(page.locator("button.link[aria-current=true]").count(), 1)
+        self.assertEqual(len(page.evaluate("() => window.said")), 1)
+        page.locator("#cat-q").focus()
+        page.keyboard.type("B")
+        self.status_is(page, "^Gõ ít nhất 2 ký tự")
+        page.keyboard.type("ASE-SEC")
+        self.status_is(page, r"^\d+ mục: Kết quả cho")
+        self.assertEqual(page.locator("button.link[aria-current]").count(), 0)
+        said = page.evaluate("() => window.said")
+        self.assertEqual(len(said), 3)
+        self.assertTrue(all(len(message) < 150 for message in said))
+
+    def test_long_list_keeps_live_region_in_view_and_repeats_after_clear(self) -> None:
+        page = self.open_catalog()
+        page.locator("#cat-q").fill("base")
+        self.status_is(page, r"^\d+ mục: Kết quả cho")
+        self.assertGreater(page.locator("main .items li").count(), 50)
+        self.assertTrue(page.evaluate("() => document.querySelector('#status').getBoundingClientRect().top < innerHeight"))
+        page.evaluate("() => window.scrollTo(0, document.body.scrollHeight)")
+        self.assertGreaterEqual(page.evaluate("() => document.querySelector('#status').getBoundingClientRect().top"), 0)
+        before = page.locator("#status").text_content()
+        cleared = page.evaluate(
+            "async () => { const { announce } = await import('/app.js'); const s = document.querySelector('#status');"
+            " const last = s.textContent; announce('Câu đã cũ'); announce(last); return s.textContent; }"
+        )
+        self.assertEqual(cleared, "")
+        self.status_is(page, r"^\d+ mục: Kết quả cho")
+        self.assertEqual(page.locator("#status").text_content(), before)
+
     def test_retry_keeps_focus(self) -> None:
         page = self.open_catalog()
         page.route("**/api/catalog/module*", lambda r: r.fulfill(status=500, body="{}"), times=1)
