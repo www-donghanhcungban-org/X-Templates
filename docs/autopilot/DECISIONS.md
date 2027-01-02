@@ -2563,3 +2563,10 @@
 - Chọn: Chạy Orca thực qua AT-SPI và Firefox trong container tách mạng, chỉ ghi lại câu ứng dụng trên dự án tạm
 - Lý do (tiêu chí chất lượng cuối): PLAN đòi trình đọc thật. Theo dõi đầu ra lời nói cùng thao tác bàn phím kiểm được số lần và nội dung câu. Tách riêng các tổ hợp chưa thử, không suy rộng kết quả.
 - Đường lùi: Mở lại phát hiện khi có sai khác trong phép thử lặp hoặc trên tổ hợp mới.
+
+### D-1056 · 2027-01-02T05:29:18+00:00 · Duyệt PLAN-harden-target-l4 theo yêu cầu chủ dự án ngày 02/01/2027 về L4, tự gộp và pr next ở khung và dự án đích?
+
+- Phương án: (1) Giữ mẫu L3 và yêu cầu từng người chỉnh khi cài mới · (2) Đồng bộ mẫu mới và autonomous với L4 của khung, giữ safe và lựa chọn của từng kho đã cài
+- Chọn: Đồng bộ mẫu mới và autonomous với L4 của khung, giữ safe và lựa chọn của từng kho đã cài
+- Lý do (tiêu chí chất lượng cuối): Bản cài trống tạo L3, khác hồ sơ phiên L4. Dùng chung mức khi khởi tạo, vẫn xét CI, review, ghim head, điều kiện canary và quyền riêng của từng kho. Không ghi đè chính sách cũ khi nâng.
+- Đường lùi: Đặt lại mẫu và autonomous về L3, dùng PR riêng của dự án đã cài để đổi chính sách.

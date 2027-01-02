@@ -25,8 +25,9 @@ test_fast: "" # test liên quan file đổi (XT_CHANGED_FILES, mỗi dòng một
 # test_list: ""
 # test_unit: ""
 # test_combine: ""
-# merge_autonomy: L3 = máy merge ghim head theo làn · L2 = chỉ làn nhanh · L1 = người merge (ADR-0015, D-122)
-merge_autonomy: L3
+# L4 và L3 cùng ghim head khi gộp qua pr next. L4 chỉ thăng cấp canary khi có quyền và đủ điều kiện.
+# L2 chỉ tự gộp làn nhanh. L1 để người gộp. Xem stop-points-and-escalation.md, ADR-0136 và ADR-0214.
+merge_autonomy: L4
 # Khi ruleset không bắt buộc check, khai tên chính xác các job kiểm mã, cách nhau bằng dấu phẩy.
 merge_code_checks: quality
 # Không bắt buộc review để merge; đặt required nếu dự án cần review.
