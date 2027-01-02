@@ -1201,3 +1201,27 @@ test('--frames: a video below the viewport starts when scrolled into view', asyn
   status(result, 0);
   assert.match(result.stdout, /^FRAMES .*measured=1 unmeasured=0 exempted=0$/m);
 });
+
+test('focus covered by a fixed bar without scrolling is caught', async (t) => {
+  const sample = await fixture(t, page({
+    css: '.bar{position:fixed;left:0;right:0;bottom:0;height:160px;background:#fff} a{display:block;height:24px;margin:12px 0}',
+    markup: Array.from({ length: 30 }, (_, i) => `<a href="#x" id="l${i}">link ${i}</a>`).join('') + '<div class="bar"></div><div style="height:900px"></div>',
+  }));
+  const result = await sample.run(['--widths', '320', '--limit', '100']);
+  status(result, 1);
+  assert.match(result.stdout + result.stderr, /focus-obscured/);
+});
+
+test('text below the ADR-0213 ratio fails', async (t) => {
+  const sample = await fixture(t, page({ css: '#g{color:#757575} #g:hover,#g:focus-visible{color:#fff}', markup: '<button id="g">Gray</button>' }));
+  status(await sample.run(['--widths', '320']), 1);
+});
+
+test('a region text zoom cannot measure keeps --strict red', async (t) => {
+  const sample = await fixture(t, page({
+    markup: '<div style="width:200px;overflow:hidden;white-space:nowrap"><span style="margin-left:8rem">95k</span></div>',
+  }));
+  const result = await sample.run(['--strict', '--widths', '320']);
+  status(result, 1);
+  assert.match(result.stdout + result.stderr, /check=text-zoom/);
+});

@@ -32,5 +32,7 @@ updates=$(awk '$3 ~ /^refs\/heads\// { print $2, $3 }')
     }
 ' || {
     echo "WF-GIT-022: tối đa 3 nhánh. Fetch --prune và dọn nhánh đã merge trước khi tạo thêm." >&2
+    echo "Nhánh đang chiếm chỗ (kể cả bot; merge hoặc đóng PR của nó để trả chỗ):" >&2
+    git for-each-ref --format='  %(refname:short)' refs/heads refs/remotes >&2
     exit 1
 }

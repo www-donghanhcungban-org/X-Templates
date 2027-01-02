@@ -6,6 +6,9 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- **Cổng chặt hơn** `verify-render.mjs` (AUD-A11Y-020…022): chữ thường cần 7:1 và chữ lớn 4,5:1 (ADR-0213); focus bị thanh cố định che khi Tab tới là vi phạm; vùng chỉ khuất khi phóng chữ 200 % làm `--strict` đỏ. Dự án đích đang xanh có thể đỏ khi nâng.
+- **Cổng chặt hơn** (`WF-GIT-022`, #1595): git hook `reference-transaction` từ chối nhánh thứ tư, tính cả nhánh bot ở remote; `plan waves` mặc định 2 việc. Bị chặn thì merge hoặc đóng PR đang chiếm nhánh, rồi `git fetch --prune`. Nhánh chính không tên `main`/`master` thì đặt `XT_MAIN_BRANCH`.
+- `render-evidence.py` đối chiếu mọi nguồn trong manifest, xét loại tệp theo nội dung và bác ảnh dùng cho hai trạng thái.
 - Thêm `ui-gates/render-evidence.py` để bác ảnh cũ, tệp rỗng, sai theme và bản dựng lỗi trong hồ sơ ảnh, video, log (T-5989). Bản thử giao diện có mẫu chuyển động huỷ được (T-5988).
 
 - Khi tạo `xt.yaml`, trình cài đặt dùng L4 theo mặc định và với `--preset autonomous`. `safe` vẫn dùng L1. Cài lại giữ mức tự chủ hiện có (T-5992, ADR-0214).

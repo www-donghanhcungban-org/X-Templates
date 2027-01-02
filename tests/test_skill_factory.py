@@ -176,7 +176,7 @@ class FactoryEntryTest(unittest.TestCase):
                     "--expect-revision <stage_revision>",
                     "xt_flow.py --json",
                     "stage status --json",
-                    "plan waves --plan <PLAN> --max 4 --handoff",
+                    "plan waves --plan <PLAN> --handoff",
                     "Cấu hình ghép blueprint",
                     "compose --out <bản-tạm>",
                 ],

@@ -20553,7 +20553,7 @@ def build_parser() -> argparse.ArgumentParser:
     ).set_defaults(fn=cmd_checks)
     pct = sub.add_parser("contrast", help="tương phản WCAG của cặp token màu trong CSS, mọi theme (UX-DS-003/020)")
     pct.add_argument("files", nargs="+", help="file CSS có custom properties (`:root`, `.dark`, `[data-theme=dark]`)")
-    pct.add_argument("--pairs", help="file cặp tường minh: mỗi dòng `FG on BG [min N]`")
+    pct.add_argument("--pairs", help="file cặp tường minh: mỗi dòng `FG on BG [as text|large|ui] [min N]`")
     pct.add_argument("--require-on", default=CONTRAST_REQUIRE_ON, help="token nền phải có token chữ đi kèm (phẩy)")
     pct.add_argument("--json", action="store_true")
     pct.add_argument(

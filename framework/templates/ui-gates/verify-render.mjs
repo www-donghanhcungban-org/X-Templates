@@ -92,7 +92,7 @@ function validateException(item, index) {
   const axe = /^axe:[a-z0-9-]+$/.test(item.check) && item.state === 'default';
   // Dấu `*` đã escape (CSS.escape của id có sao) là ký tự thật, chỉ dấu trần mới là ký tự đại diện.
   const unescaped = item.element.replace(/\\[\s\S]/g, '');
-  if ((!axe && !['contrast', 'reflow', 'frames', 'reference', 'target-size', 'obscured'].includes(item.check)) ||item.target.includes('*') || unescaped.includes('*')) {
+  if ((!axe && !['contrast', 'reflow', 'frames', 'reference', 'target-size', 'obscured', 'text-zoom'].includes(item.check)) ||item.target.includes('*') || unescaped.includes('*')) {
     throw new Error(`${field} sai check hoặc có ký tự đại diện`);
   }
   if (!dateStamp(item.expires)) throw new Error(`${field}.expires cần ngày UTC YYYY-MM-DD hợp lệ`);
@@ -197,7 +197,7 @@ const measure = (el, nested) => {
     const [hi, lo] = [lum(text), lum(base)].sort((x, y) => y - x);
     const px = parseFloat(s.fontSize), bold = Number(s.fontWeight) >= 700;
     const large = px >= 24 || (px >= 18.66 && bold);
-    return { ratio: (hi + 0.05) / (lo + 0.05), need: large ? 3 : 4.5 };
+    return { ratio: (hi + 0.05) / (lo + 0.05), need: large ? 4.5 : 7 };
   };
   let worst = null;
   for (const item of readings) {
@@ -664,6 +664,18 @@ const probeTargets = (els) => {
     if (hits.every(n => n === 5)) return 5;
     return hits.every(n => n === 0) ? 0 : 1;
   };
+  const root = document.documentElement;
+  const behavior = root.style.scrollBehavior;
+  root.style.setProperty('scroll-behavior', 'auto', 'important');
+  window.scrollTo(0, 0);
+  const tabbed = new Set();
+  for (const el of els) {
+    if (live.indexOf(el) < 0) continue;
+    el.focus();
+    if (el.getRootNode().activeElement === el && blocked(el) === 5) tabbed.add(el);
+    el.blur();
+  }
+  root.style.scrollBehavior = behavior;
   return els.map((el) => {
     const i = live.indexOf(el);
     if (i < 0) return null;
@@ -692,7 +704,7 @@ const probeTargets = (els) => {
     else if (hidden === 5) found.violations.push(['obscured', 'bị phần tử khác che, không bấm được']);
     else if (hidden > 0) found.unknown = 'bị che một phần, cần người xem';
     el.focus({ preventScroll: true });
-    if (el.getRootNode().activeElement === el && blocked(el) === 5) {
+    if (tabbed.has(el) || (el.getRootNode().activeElement === el && blocked(el) === 5)) {
       found.violations.push(['focus-obscured', 'đang focus mà bị che hoàn toàn']);
     }
     el.blur();
@@ -726,6 +738,8 @@ async function auditPointer(page, scope, results, limit) {
 
 // WCAG 1.4.4: phóng cỡ chữ gốc lên 200 % rồi tìm chữ bị cắt và tràn ngang. Chỉ chữ khai theo rem/em/% phóng theo.
 async function auditTextZoom(page, scope, results) {
+  const measure = () => page.evaluate(`(${findReflow})(${elementPath}, ${REFLOW_REPORT_LIMIT})`);
+  const before = new Set((await measure()).found.map(({ element }) => element));
   await page.evaluate(() => {
     const root = document.documentElement;
     const size = parseFloat(getComputedStyle(root).fontSize);
@@ -734,10 +748,16 @@ async function auditTextZoom(page, scope, results) {
   const where = (element) => ({ ...scope, state: 'default', check: 'text-zoom', element });
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   if (overflow > 0) recordViolation(results, where('html'), `phóng chữ 200 %: tràn ngang +${overflow}px`);
-  const { found } = await page.evaluate(`(${findReflow})(${elementPath}, ${REFLOW_REPORT_LIMIT})`);
+  const { found } = await measure();
   const cuts = found.filter(({ kind }) => kind === 'cut');
   for (const { element } of cuts) recordViolation(results, where(element), 'phóng chữ 200 %: chữ bị cắt ngang');
-  console.log(`ZOOM ${scopeText({ ...scope, state: 'default' })} cut=${cuts.length} manual_regions=${found.length - cuts.length}`);
+  // Vùng cuộn ngang vẫn đọc được bằng cách cuộn; vùng vốn đã khuất (carousel) không do phóng chữ gây ra.
+  const manual = found.filter(({ element, kind }) => kind !== 'cut' && kind !== 'scroll' && !before.has(element));
+  const counts = tally();
+  for (const { element } of manual) {
+    recordUnknown(results, counts, where(element), 'phóng chữ 200 %: vùng cắt chữ chưa đo được, cần người xem');
+  }
+  console.log(`ZOOM ${scopeText({ ...scope, state: 'default' })} cut=${cuts.length} manual_regions=${manual.length}`);
 }
 
 // Chạy trong trang trống riêng (không CSP của trang đích): giải mã PNG thành RGBA đã thu nhỏ, trả về base64.
