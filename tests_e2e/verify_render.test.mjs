@@ -969,6 +969,17 @@ test('a skip link shown only on focus is measured, not UNMEASURED', async (t) =>
   assert.doesNotMatch(result.stdout, /check=obscured element="#skip"/);
 });
 
+for (const width of [280, 320]) {
+  test(`wrapped inline link has no obstruction in the empty space at ${width}px`, async (t) => {
+    const sample = await fixture(t, page({
+      markup: '<p>Already registered? <a href="#login">Sign in<br>with your account</a></p>',
+    }));
+    const result = await sample.run(['--widths', String(width), '--strict']);
+    status(result, 0);
+    assert.doesNotMatch(result.stdout, /check=obscured/);
+  });
+}
+
 test('text zoom 200% catches rem text cut by a fixed box; px text is outside this measurement', async (t) => {
   const box = (id, size) => `<div id="${id}" style="font-size:${size};overflow:hidden;white-space:nowrap;width:160px">Confirm booking</div>`;
   const sample = await fixture(t, page({ markup: box('scales', '1rem') + box('fixed', '16px') }));

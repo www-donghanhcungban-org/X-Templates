@@ -646,8 +646,7 @@ const probeTargets = (els) => {
   });
   const inline = (el) => el.localName === 'a' && getComputedStyle(el).display === 'inline' &&
     el.parentElement.textContent.trim().length > el.textContent.trim().length;
-  const blocked = (el) => {
-    const r = el.getBoundingClientRect();
+  const blockedRect = (el, r) => {
     const xs = [r.left + r.width / 2, r.left + r.width * 0.15, r.right - r.width * 0.15];
     const ys = [r.top + r.height / 2, r.top + r.height * 0.15, r.bottom - r.height * 0.15];
     const points = [[xs[0], ys[0]], [xs[1], ys[1]], [xs[2], ys[1]], [xs[1], ys[2]], [xs[2], ys[2]]];
@@ -655,6 +654,15 @@ const probeTargets = (els) => {
     if (hits.every((hit) => hit === null)) return null;
     const own = (hit) => hit !== null && (el === hit || el.contains(hit) || hit.closest('label')?.control === el);
     return hits.filter((hit) => !own(hit)).length;
+  };
+  const blocked = (el) => {
+    // Khoảng trống giữa các dòng của liên kết không thuộc vùng nhận trỏ.
+    const parts = Array.from(el.getClientRects()).filter(r => r.width && r.height);
+    if (!parts.length) return null;
+    const hits = parts.map(r => blockedRect(el, r));
+    if (hits.every(n => n === null)) return null;
+    if (hits.every(n => n === 5)) return 5;
+    return hits.every(n => n === 0) ? 0 : 1;
   };
   return els.map((el) => {
     const i = live.indexOf(el);
