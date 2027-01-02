@@ -472,7 +472,7 @@ test('a visibility:hidden clipping box still fails reflow for a visible child, a
   status(result, 1);
   assert.match(result.stdout, /^✗ .*check=reflow element="#shown-child" — chữ bị cắt/m);
   const quiet = await fixture(t, page({ markup: box('all-hidden', long) + box('blank-child', '<span style="visibility:visible"> </span>' + long) +
-    `<div style="transform:rotate(5deg)">${box('rotated-hidden', long)}</div>` }));
+    `<div style="transform:rotate(5deg);pointer-events:none">${box('rotated-hidden', long)}</div>` }));
   const passing = await quiet.run(['--strict', '--widths', '320']);
   status(passing, 0);
   assert.doesNotMatch(passing.stdout, /check=reflow element=/);
@@ -906,6 +906,100 @@ test('--frames is opt-in: without it a blank canvas does not change the result',
   status(result, 0);
   assert.doesNotMatch(result.stdout, /^FRAMES /m);
 });
+
+const pointerFailures = (stdout, check) => [...new Set(stdout.split('\n')
+  .filter((line) => line.startsWith('✗ ') && line.includes(`check=${check} `))
+  .map((line) => line.match(/element="([^"]*)"/)[1]))];
+
+test('pointer targets: a narrow crowded icon fails in both dimensions, spaced and inline targets pass', async (t) => {
+  const icon = (id, style) => `<button id="${id}" aria-label="${id}" style="min-width:0;min-height:0;padding:0;border:0;${style}">×</button>`;
+  const sample = await fixture(t, page({
+    markup: `<div style="display:flex">${icon('thin', 'width:12px;height:40px')}${icon('flat', 'width:40px;height:12px')}</div>` +
+      `<div style="margin-top:80px">${icon('spaced', 'width:18px;height:18px')}</div><p>Read <a id="inline" href="#x">the rules</a> first.</p>`,
+  }));
+  const result = await sample.run(['--widths', '320']);
+  status(result, 1);
+  assert.deepEqual(pointerFailures(result.stdout, 'target-size'), ['#thin', '#flat']);
+});
+
+test('a covered control and a fully obscured focus fail; a partly covered control is UNMEASURED', async (t) => {
+  const covered = await fixture(t, page({
+    markup: '<div style="position:relative;width:200px;height:60px"><button id="under">Pay</button>' +
+      '<div style="position:absolute;inset:0;background:#fff"></div></div>',
+  }));
+  const failing = await covered.run(['--widths', '320']);
+  status(failing, 1);
+  assert.deepEqual(pointerFailures(failing.stdout, 'obscured'), ['#under']);
+  assert.deepEqual(pointerFailures(failing.stdout, 'focus-obscured'), ['#under']);
+
+  const partial = await fixture(t, page({
+    markup: '<div style="position:relative;width:200px;height:60px"><button id="half" style="width:200px">Pay</button>' +
+      '<div style="position:absolute;top:0;left:0;width:60px;height:60px"></div></div>',
+  }));
+  const advisory = await partial.run(['--widths', '320']);
+  status(advisory, 0);
+  assert.match(advisory.stdout, /^UNMEASURED .*check=obscured element="#half"/m);
+  status(await partial.run(['--strict', '--widths', '320']), 1);
+});
+
+test('an exemption never hides a pointer violation; a hidden 1px control is UNMEASURED and can be exempted', async (t) => {
+  const sample = await fixture(t, page({
+    markup: '<div style="display:flex"><input id="tick" type="checkbox" aria-label="a" style="margin:0">' +
+      '<input type="checkbox" aria-label="b" style="margin:0"></div>' +
+      '<input type="checkbox" id="ghost" aria-label="c" style="position:absolute;width:1px;height:1px;appearance:none">',
+  }));
+  const result = await sample.run(['--widths', '320', '--exceptions',
+    await sample.exceptions([
+      exception(sample.target, { width: 320, state: 'default', check: 'target-size', element: '#tick' }),
+      exception(sample.target, { width: 320, state: 'default', check: 'obscured', element: '#ghost' }),
+    ])]);
+  status(result, 1);
+  assert.match(result.stdout, /^✗ .*viewport=320x800 .*check=target-size element="#tick"/m);
+  assert.match(result.stdout, /^EXEMPTED .*check=obscured element="#ghost"/m);
+});
+
+test('a skip link shown only on focus is measured, not UNMEASURED', async (t) => {
+  const sample = await fixture(t, page({
+    css: '.skip { position:absolute; left:-9999px; } .skip:focus { left:8px; top:8px; }',
+    markup: '<a class="skip" id="skip" href="#sample">Skip to content</a>',
+  }));
+  // Tương phản ở trạng thái hover vẫn không đo được liên kết ngoài màn hình; bài này chỉ xét phép đo đích bấm.
+  const result = await sample.run(['--widths', '320']);
+  status(result, 0);
+  assert.doesNotMatch(result.stdout, /check=obscured element="#skip"/);
+});
+
+for (const width of [280, 320]) {
+  test(`wrapped inline link has no obstruction in the empty space at ${width}px`, async (t) => {
+    const sample = await fixture(t, page({
+      markup: '<p>Already registered? <a href="#login">Sign in<br>with your account</a></p>',
+    }));
+    const result = await sample.run(['--widths', String(width), '--strict']);
+    status(result, 0);
+    assert.doesNotMatch(result.stdout, /check=obscured/);
+  });
+}
+
+test('text zoom 200% catches rem text cut by a fixed box; px text is outside this measurement', async (t) => {
+  const box = (id, size) => `<div id="${id}" style="font-size:${size};overflow:hidden;white-space:nowrap;width:160px">Confirm booking</div>`;
+  const sample = await fixture(t, page({ markup: box('scales', '1rem') + box('fixed', '16px') }));
+  const result = await sample.run(['--widths', '1280']);
+  status(result, 1);
+  assert.deepEqual(pointerFailures(result.stdout, 'text-zoom'), ['#scales']);
+});
+
+for (const root of [10, 24]) {
+  test(`text zoom doubles the computed ${root}px root`, async (t) => {
+    const sample = await fixture(t, page({
+      css: `html { font-size: ${root}px } div { overflow: hidden; white-space: nowrap; font: 1rem monospace }`,
+      markup: `<div id="cut" style="width:${root * 9}px">1234567890</div>
+        <div id="fits" style="width:${root * 16}px">1234567890</div>`,
+    }));
+    const result = await sample.run(['--widths', '1280']);
+    status(result, 1);
+    assert.deepEqual(pointerFailures(result.stdout, 'text-zoom'), ['#cut']);
+  });
+}
 
 async function referenceDir(t) {
   const dir = await mkdtemp(join(tmpdir(), 'xt-verify-reference-'));

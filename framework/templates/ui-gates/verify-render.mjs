@@ -92,7 +92,7 @@ function validateException(item, index) {
   const axe = /^axe:[a-z0-9-]+$/.test(item.check) && item.state === 'default';
   // Dấu `*` đã escape (CSS.escape của id có sao) là ký tự thật, chỉ dấu trần mới là ký tự đại diện.
   const unescaped = item.element.replace(/\\[\s\S]/g, '');
-  if ((!axe && !['contrast', 'reflow', 'frames', 'reference'].includes(item.check)) || item.target.includes('*') || unescaped.includes('*')) {
+  if ((!axe && !['contrast', 'reflow', 'frames', 'reference', 'target-size', 'obscured'].includes(item.check)) ||item.target.includes('*') || unescaped.includes('*')) {
     throw new Error(`${field} sai check hoặc có ký tự đại diện`);
   }
   if (!dateStamp(item.expires)) throw new Error(`${field}.expires cần ngày UTC YYYY-MM-DD hợp lệ`);
@@ -625,6 +625,121 @@ async function auditContrast(page, scope, results, limit) {
   for (const [state, row] of counts) printTally('CONTRAST', { ...scope, state }, row);
 }
 
+// Chạy trong một khung: đo hộp nhận trỏ hai chiều (WCAG 2.5.8, 24×24 px kèm ngoại lệ khoảng cách và liên kết trong
+// dòng), điều khiển bị lớp khác che, và phần tử đang focus bị che hoàn toàn (WCAG 2.4.11). Điểm thử là tâm và bốn góc lùi vào.
+const probeTargets = (els) => {
+  const live = els.filter((el) => el.isConnected && !el.matches(':disabled') &&
+    el.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+  document.activeElement?.blur?.();
+  window.scrollTo(0, 0);
+  const rects = live.map((el) => el.getBoundingClientRect());
+  const small = (r) => r.width < 24 || r.height < 24;
+  const centre = (r) => [r.left + r.width / 2, r.top + r.height / 2];
+  const crowded = (i) => rects.some((other, j) => {
+    if (i === j || live[i].contains(live[j]) || live[j].contains(live[i])) return false;
+    const [x, y] = centre(rects[i]);
+    const dx = x - Math.max(other.left, Math.min(x, other.right));
+    const dy = y - Math.max(other.top, Math.min(y, other.bottom));
+    if (Math.hypot(dx, dy) < 12) return true;
+    const [ox, oy] = centre(other);
+    return small(other) && Math.hypot(x - ox, y - oy) < 24;
+  });
+  const inline = (el) => el.localName === 'a' && getComputedStyle(el).display === 'inline' &&
+    el.parentElement.textContent.trim().length > el.textContent.trim().length;
+  const blockedRect = (el, r) => {
+    const xs = [r.left + r.width / 2, r.left + r.width * 0.15, r.right - r.width * 0.15];
+    const ys = [r.top + r.height / 2, r.top + r.height * 0.15, r.bottom - r.height * 0.15];
+    const points = [[xs[0], ys[0]], [xs[1], ys[1]], [xs[2], ys[1]], [xs[1], ys[2]], [xs[2], ys[2]]];
+    const hits = points.map(([x, y]) => el.getRootNode().elementFromPoint(x, y));
+    if (hits.every((hit) => hit === null)) return null;
+    const own = (hit) => hit !== null && (el === hit || el.contains(hit) || hit.closest('label')?.control === el);
+    return hits.filter((hit) => !own(hit)).length;
+  };
+  const blocked = (el) => {
+    // Khoảng trống giữa các dòng của liên kết không thuộc vùng nhận trỏ.
+    const parts = Array.from(el.getClientRects()).filter(r => r.width && r.height);
+    if (!parts.length) return null;
+    const hits = parts.map(r => blockedRect(el, r));
+    if (hits.every(n => n === null)) return null;
+    if (hits.every(n => n === 5)) return 5;
+    return hits.every(n => n === 0) ? 0 : 1;
+  };
+  return els.map((el) => {
+    const i = live.indexOf(el);
+    if (i < 0) return null;
+    const r = rects[i];
+    // Liên kết bỏ qua điều hướng chỉ hiện khi focus: đo ở trạng thái focus thay vì báo không đo được.
+    el.focus({ preventScroll: true });
+    const shownBox = el.getBoundingClientRect();
+    const revealed = (r.width <= 1 || r.height <= 1 || r.right <= 0 || r.bottom <= 0) &&
+      shownBox.width > 1 && shownBox.height > 1 && shownBox.right > 0 && shownBox.bottom > 0;
+    if (revealed) {
+      const covered = blocked(el) === 5;
+      el.blur();
+      return { violations: covered ? [['focus-obscured', 'đang focus mà bị che hoàn toàn']] : [] };
+    }
+    el.blur();
+    if (r.width <= 1 || r.height <= 1) return { unknown: 'hộp ≤ 1 px (ẩn thị giác), cần người xem' };
+    const found = { violations: [] };
+    // Phần tử chỉ có tabindex (vùng cuộn, khung focus) không phải đích bấm: chỉ kiểm focus bị che.
+    const pointer = el.matches('a[href], button, input, select, textarea, [role=button]');
+    if (pointer && small(r) && !inline(el) && crowded(i)) {
+      found.violations.push(['target-size', `vùng nhận trỏ ${Math.round(r.width)}×${Math.round(r.height)} px < 24×24 và sát đích khác`]);
+    }
+    el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+    const hidden = pointer ? blocked(el) : 0;
+    if (hidden === null) found.unknown = 'nằm ngoài khung nhìn sau khi cuộn tới';
+    else if (hidden === 5) found.violations.push(['obscured', 'bị phần tử khác che, không bấm được']);
+    else if (hidden > 0) found.unknown = 'bị che một phần, cần người xem';
+    el.focus({ preventScroll: true });
+    if (el.getRootNode().activeElement === el && blocked(el) === 5) {
+      found.violations.push(['focus-obscured', 'đang focus mà bị che hoàn toàn']);
+    }
+    el.blur();
+    return found;
+  });
+};
+
+async function auditPointer(page, scope, results, limit) {
+  const counts = tally();
+  let seen = 0;
+  for (const [index, frame] of page.frames().entries()) {
+    const handles = await frame.locator(INTERACTIVE).elementHandles();
+    if (!handles.length) continue;
+    const readings = await frame.evaluate(probeTargets, handles);
+    for (const [at, reading] of readings.entries()) {
+      if (!reading) continue;
+      const path = await handles[at].evaluate(elementPath);
+      const element = path === null || !index ? path : `frame[${index}] ${path}`;
+      const where = (check) => ({ ...scope, state: 'default', check, element });
+      if (++seen > limit) {
+        recordUnknown(results, counts, where('target-size'), 'vượt --limit');
+        continue;
+      }
+      if (reading.violations) counts.measured++;
+      for (const [check, detail] of reading.violations ?? []) recordViolation(results, where(check), detail);
+      if (reading.unknown) recordUnknown(results, counts, where('obscured'), reading.unknown);
+    }
+  }
+  printTally('POINTER', { ...scope, state: 'default' }, counts);
+}
+
+// WCAG 1.4.4: phóng cỡ chữ gốc lên 200 % rồi tìm chữ bị cắt và tràn ngang. Chỉ chữ khai theo rem/em/% phóng theo.
+async function auditTextZoom(page, scope, results) {
+  await page.evaluate(() => {
+    const root = document.documentElement;
+    const size = parseFloat(getComputedStyle(root).fontSize);
+    root.style.setProperty('font-size', `${size * 2}px`, 'important');
+  });
+  const where = (element) => ({ ...scope, state: 'default', check: 'text-zoom', element });
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  if (overflow > 0) recordViolation(results, where('html'), `phóng chữ 200 %: tràn ngang +${overflow}px`);
+  const { found } = await page.evaluate(`(${findReflow})(${elementPath}, ${REFLOW_REPORT_LIMIT})`);
+  const cuts = found.filter(({ kind }) => kind === 'cut');
+  for (const { element } of cuts) recordViolation(results, where(element), 'phóng chữ 200 %: chữ bị cắt ngang');
+  console.log(`ZOOM ${scopeText({ ...scope, state: 'default' })} cut=${cuts.length} manual_regions=${found.length - cuts.length}`);
+}
+
 // Chạy trong trang trống riêng (không CSP của trang đích): giải mã PNG thành RGBA đã thu nhỏ, trả về base64.
 async function decodePng({ png, maxSide }) {
   const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
@@ -859,6 +974,9 @@ async function auditPage(browser, AxeBuilder, settings, scope, results) {
     if (settings.reference) await auditReference(page, settings, scope, results);
     if (settings.frames) await auditFrames(page, scope, results, settings.limit);
     await auditContrast(page, scope, results, settings.limit);
+    // Hai phép đo cuối đổi vị trí cuộn và cỡ chữ nên chạy sau ảnh tham chiếu, khung hình và tương phản.
+    await auditPointer(page, scope, results, settings.limit);
+    if (scope.width > REFLOW_WIDTH) await auditTextZoom(page, scope, results);
   } finally {
     await context.close();
   }
