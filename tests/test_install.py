@@ -1478,9 +1478,37 @@ class InstallPresetTest(unittest.TestCase):
                 self.assertEqual(plan["preset"]["applied"], preset is not None)
                 self.install(*flags)
                 self.assert_preset(preset or "autonomous")
+                level = "L1" if preset == "safe" else "L4"
+                self.assertRegex(self.yaml(), rf"(?m)^merge_autonomy: {level}$")
+                self.assertRegex(self.yaml(), r"(?m)^merge_actor: steward$")
+                self.assertRegex(self.yaml(), r"(?m)^merge_code_checks: quality$")
                 self.assertEqual(plan["manifest"]["policy"], self.policy())
                 self.assertEqual(self.policy().get("install_preset"), preset)
                 self.assertEqual(install.load_manifest(self.target)["xt.yaml"], install.sha256(self.yaml().encode()))
+
+    def test_upgrade_keeps_unmodified_l3_and_its_merge_proposal(self):
+        original = install.source_bytes
+
+        def previous(src: Path, transform=None) -> bytes:
+            data = original(src, transform)
+            if src.name == "xt.yaml":
+                # Mẫu cũ khác cả chú thích, kể cả khi preset giữ nguyên mức trong đề xuất.
+                return data.replace(b"# L4 ", b"# L3 ").replace(b"merge_autonomy: L4", b"merge_autonomy: L3")
+            return data
+
+        for preset in (None, "autonomous"):
+            with self.subTest(preset=preset):
+                self.target = self.tmp / str(preset)
+                self.target.mkdir()
+                with mock.patch.object(install, "source_bytes", previous):
+                    self.install(*(["--preset", preset] if preset else []))
+                before = self.yaml()
+                self.assertIn("merge_autonomy: L3\n", before)
+                self.install("--preset", "autonomous")
+                self.assertEqual(self.yaml(), before)
+                proposal = (self.target / "xt.yaml.xtemplates-new").read_text(encoding="utf-8")
+                self.assertIn("merge_autonomy: L3\n", proposal)
+                self.assertNotIn("merge_autonomy: L4\n", proposal)
 
     def test_reinstall_keeps_safe_even_with_other_explicit_preset(self):
         self.install("--preset", "safe")
@@ -1505,7 +1533,8 @@ class InstallPresetTest(unittest.TestCase):
 
     def test_existing_project_is_not_changed_or_marked_as_safe(self):
         own = install.template_body((ROOT / "framework/templates/xt.yaml").read_text(encoding="utf-8"))
-        own = own.replace("merge_autonomy: L3", "merge_autonomy: L2") + "\n# lựa chọn riêng\n"
+        own = own.replace("merge_autonomy: L4", "merge_autonomy: L2") + "\n# lựa chọn riêng\n"
+        self.assertIn("merge_autonomy: L2\n", own)
         (self.target / "xt.yaml").write_text(own, encoding="utf-8")
         plan = self.plan("--preset", "safe")
         self.assertTrue(plan["preset"]["existing_yaml"])
@@ -1545,7 +1574,8 @@ class InstallPresetTest(unittest.TestCase):
 
     def test_legacy_yaml_preserves_project_choice(self):
         own = install.template_body((ROOT / "framework/templates/xt.yaml").read_text(encoding="utf-8"))
-        own = own.replace("merge_autonomy: L3", "merge_autonomy: L2")
+        own = own.replace("merge_autonomy: L4", "merge_autonomy: L2")
+        self.assertIn("merge_autonomy: L2\n", own)
         (self.target / "xs.yaml").write_text(own, encoding="utf-8")
         self.assertFalse(self.plan("--preset", "safe")["preset"]["applied"])
         self.install("--preset", "safe")
@@ -2827,7 +2857,7 @@ class InstallUpgradeTest(unittest.TestCase):
         self.install_quiet()
         new = y.with_name("xt.yaml.xtemplates-new").read_bytes()
         keys = [ln.partition(b":")[0] for ln in new.splitlines()]
-        self.assertIn(b"merge_autonomy: L1", new.splitlines())  # dòng của dự án, không phải L3 của mẫu
+        self.assertIn(b"merge_autonomy: L1", new.splitlines())  # giữ dòng của dự án
         for key in (b"merge_hard_exceptions", b"delivery_phase"):
             self.assertNotIn(key, keys, key)  # mẫu đặt, dự án không khai → `# key: …`
             self.assertTrue(any(ln.startswith(b"# " + key + b":") for ln in new.splitlines()), key)

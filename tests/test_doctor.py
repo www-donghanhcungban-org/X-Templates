@@ -375,6 +375,9 @@ class DoctorVerifiedSourceTest(DoctorCase):
 
 class DoctorFixTest(DoctorCase):
     def test_fix_repairs_safe_parts_and_keeps_hook_errors(self):
+        yaml = (self.base / "xt.yaml").read_text(encoding="utf-8")
+        self.assertIn("merge_autonomy: L4\n", yaml)
+        self.write("xt.yaml", yaml.replace("merge_autonomy: L4", "merge_autonomy: L3"))
         (self.base / ".gitignore").unlink()
         (self.base / "CLAUDE.md").unlink()
         (self.base / ".claude" / "hooks" / "_lib.sh").unlink()
@@ -390,7 +393,7 @@ class DoctorFixTest(DoctorCase):
         self.assertIn("🔧 đã sửa: tạo CLAUDE.md từ mẫu khung", out)
         self.assertIn("🔧 đã sửa: thêm `.autopilot/` vào .gitignore", out)
         # cảnh báo thứ 4: `merge_actor: steward` mà bản cài không có workflow pr-steward (ADR-0130); thứ 5: SC-06 của
-        # session-check (T-5757) — xt.yaml mẫu L3 khác hồ sơ mẫu L4, chỉ cảnh báo, không thêm lỗi
+        # session-check (T-5757) — dự án giữ L3 khác hồ sơ mẫu L4, chỉ cảnh báo, không thêm lỗi
         self.assertIn("✗ Chưa sẵn sàng cho autopilot: 2 lỗi · 5 cảnh báo · 3 đã sửa", out)
         self.assertIn("[merge] merge_actor: steward nhưng không có workflow", out)
         self.assertIn("⚠ [session] SC-06 WARN [H] merge_autonomy: L3 ≠ L4", out)

@@ -6,6 +6,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Khi tạo `xt.yaml`, trình cài đặt dùng L4 theo mặc định và với `--preset autonomous`. `safe` vẫn dùng L1. Cài lại giữ mức tự chủ hiện có (T-5992, ADR-0214).
+
 - Ứng dụng cục bộ giữ vùng thông báo trong khung nhìn và đọc kết quả sau khi danh sách và tiêu điểm đã đổi. Khi người dùng chuyển màn, ứng dụng hủy câu còn chờ (T-5975).
 
 - **Cổng chặt hơn** `verify-render.mjs` (T-5985): thêm đo đích bấm 24×24 px, điều khiển bị che, focus bị che và phóng chữ 200 %. Dự án đích đang xanh có thể đỏ khi nâng; sửa giao diện, ngoại lệ chỉ miễn được phần `UNMEASURED`.

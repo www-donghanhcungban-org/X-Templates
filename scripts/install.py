@@ -93,7 +93,7 @@ ROOT_TEMPLATES = {
 }
 INSTALL_PRESETS = {
     "safe": {"merge_autonomy": "L1", "merge_hard_exceptions": "human", "delivery_phase": "harden"},
-    "autonomous": {"merge_autonomy": "L3", "merge_hard_exceptions": "auto", "delivery_phase": "build"},
+    "autonomous": {"merge_autonomy": "L4", "merge_hard_exceptions": "auto", "delivery_phase": "build"},
 }
 MIN_VERSION_KEY = "claude_min_version"
 MIN_VERSION_RE = re.compile(r"\d+\.\d+\.\d+")

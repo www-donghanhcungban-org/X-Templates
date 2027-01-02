@@ -263,7 +263,8 @@ installer chuyển sang `.xtemplates/`, `xt.py`, `xt.yaml` và liệt kê tên c
 `xt.py stage init --adopt 2|3 --evidence …` ([ADR-0058](docs/adr/0058-product-stages-machine-lock.md)).
 
 Khi cài vào repo có sẵn và tạo `xt.yaml` lần đầu, `--preset safe` chọn `L1` / `human` / `harden`,
-`--preset autonomous` chọn `L3` / `auto` / `build`. Cài lại giữ chính sách đã chọn. Xem trước bằng
+`--preset autonomous` chọn `L4` / `auto` / `build`. Mặc định dùng [L4](docs/adr/0214-target-l4.md).
+Cài lại giữ chính sách đã chọn. Xem trước bằng
 `install.py <dự-án> --preset safe --plan`. Sau cài đặt, khai lệnh thật ở `xt.yaml`, chạy `doctor` rồi kiểm Gate
 ([ADR-0055](docs/adr/0055-optional-install-policy-presets.md)).
 
