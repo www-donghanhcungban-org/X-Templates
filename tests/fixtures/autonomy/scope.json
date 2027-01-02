@@ -6,6 +6,22 @@
    "ids": ["AUD-CODE-119"]
   },
   {
+   "reason": "Cần trình duyệt thật đo trang dựng. tests_e2e/verify_render.test.mjs có ba ca cho focus bị thanh cố định che, ngưỡng ADR-0213 và vùng khuất khi phóng chữ.",
+   "ids": ["AUD-A11Y-020", "AUD-A11Y-021", "AUD-A11Y-022"]
+  },
+  {
+   "reason": "Công cụ đọc tệp bằng chứng trên đĩa, ngoài đầu vào của bench. RenderEvidenceTest kiểm nguồn thiếu --source, loại tệp theo nội dung và ảnh trùng.",
+   "ids": ["AUD-TEST-1080", "AUD-TEST-1081"]
+  },
+  {
+   "reason": "Lệch tài liệu, không phải quyết định máy của bench. tests.test_skill_factory ghim lệnh plan waves, CHANGELOG do changelog-check đọc.",
+   "ids": ["AUD-DOC-381", "AUD-HAR-1133"]
+  },
+  {
+   "reason": "Chỉ đổi thông báo của git hook, luật chặn giữ nguyên. Ca cài hook và trần nhánh ở tests.test_install.",
+   "ids": ["AUD-HAR-1134"]
+  },
+  {
    "reason": "Việc chọn truy vấn REST xảy ra trước khi có rollup đầu vào của bench. CiRunStateTest dùng FakeGh kiểm URL và phán quyết.",
    "ids": ["AUD-HAR-1118"]
   },

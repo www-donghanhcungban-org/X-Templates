@@ -293,7 +293,7 @@ class RenderEvidenceTest(TmpTest):
         self.assertEqual(self.run_tool(), (0, ""))
         entries = [
             {"state": "tối", "theme": "dark", **self.record("dark.png", png(10, 10, 10))},
-            {"state": "video", "theme": "light", **self.record("run.webm", b"webm")},
+            {"state": "video", "theme": "light", **self.record("run.webm", b"\x1a\x45\xdf\xa3video")},
         ]
         self.assertEqual(self.run_tool(entries=entries), (0, ""))
 
@@ -310,6 +310,26 @@ class RenderEvidenceTest(TmpTest):
         self.assert_rejected("bản dựng lỗi", log={"errors": ["TypeError"], "operations": "pass"})
         self.assert_rejected("bản dựng lỗi", log={"errors": [], "operations": "fail"})
 
+    def test_every_manifest_source_is_compared(self):
+        (self.base / "extra.css").write_text("đã đổi", encoding="utf-8")
+        sources = {"app.js": hashlib.sha256(b"v1").hexdigest(), "extra.css": "0" * 64}
+        self.assert_rejected("extra.css: ảnh cũ", sources=sources)
+        self.assert_rejected("gone.css: ảnh cũ", sources={**sources, "gone.css": "0" * 64})
+
+    def test_content_decides_the_kind_of_evidence(self):
+        light = png(255, 250, 240)
+        upper = {"state": "ok", "theme": "dark", **self.record("x.PNG", light)}
+        self.assert_rejected("sai theme", entries=[upper])
+        renamed = {"state": "ok", "theme": "dark", **self.record("x.bin", light)}
+        self.assert_rejected("sai theme", entries=[renamed])
+        text = {"state": "ok", "theme": "light", **self.record("x.jpg", b"not an image")}
+        self.assert_rejected("định dạng lạ", entries=[text])
+
+    def test_one_image_cannot_prove_two_states(self):
+        image = self.record("ok.png", png(255, 250, 240))
+        entries = [{"state": state, "theme": "light", **image} for state in ("ok", "empty")]
+        self.assert_rejected("trùng ảnh", entries=entries)
+
     def test_broken_log_file(self):
         code, _ = self.run_tool()
         self.assertEqual(code, 0)
@@ -320,7 +340,7 @@ class RenderEvidenceTest(TmpTest):
 
     def test_malformed_is_usage_error(self):
         cases = [{"manifest": "["}, {"manifest": "{}"}]
-        for index, data in enumerate((b"not png", png(1, 2, 3, color_type=0))):
+        for index, data in enumerate((b"\x89PNG broken", png(1, 2, 3, color_type=0))):
             entry = {"state": "ok", "theme": "light", **self.record(f"bad{index}.png", data)}
             cases.append({"entries": [entry]})
         for kwargs in cases:

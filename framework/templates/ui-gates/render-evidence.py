@@ -50,18 +50,34 @@ def check_file(base: Path, record: dict[str, Any]) -> str | None:
     return None
 
 
+def check_content(base: Path, entry: dict[str, Any], images: dict[str, str]) -> str | None:
+    """Loại bằng chứng theo nội dung, không theo đuôi tệp: PNG được đo theme, WebM là video, còn lại bị bác."""
+    data = (base / entry["file"]).read_bytes()
+    if data.startswith(b"\x1a\x45\xdf\xa3"):
+        return None
+    if not data.startswith(b"\x89PNG"):
+        return f"{entry['file']}: định dạng lạ, chỉ nhận PNG hoặc WebM"
+    measured = theme_of(data)
+    if measured != entry["theme"]:
+        return f"{entry['file']}: sai theme, đo được {measured}"
+    first = images.setdefault(entry["sha256"], entry["state"])
+    return None if first == entry["state"] else f"{entry['file']}: trùng ảnh với trạng thái {first}"
+
+
 def check(manifest: Path, root: Path, sources: Sequence[str]) -> list[str]:
     doc = json.loads(manifest.read_text(encoding="utf-8"))
     base = manifest.parent
-    found = [f"{name}: ảnh cũ, nguồn đã đổi" for name in sources if doc["sources"].get(name) != sha256(root / name)]
+    # Hợp của hai danh sách: khai thiếu `--source` không được làm nguồn trong manifest thoát đối chiếu.
+    found = [
+        f"{name}: ảnh cũ, nguồn đã đổi"
+        for name in sorted({*sources, *doc["sources"]})
+        if not (root / name).is_file() or doc["sources"].get(name) != sha256(root / name)
+    ]
     if not doc["entries"]:
         found.append("không có mục bằng chứng")
+    images: dict[str, str] = {}
     for entry in doc["entries"]:
-        problem = check_file(base, entry)
-        if not problem and entry["file"].endswith(".png"):
-            measured = theme_of((base / entry["file"]).read_bytes())
-            if measured != entry["theme"]:
-                problem = f"{entry['file']}: sai theme, đo được {measured}"
+        problem = check_file(base, entry) or check_content(base, entry, images)
         if problem:
             found.append(f"{entry['state']}: {problem}")
     problem = check_file(base, doc["log"])
