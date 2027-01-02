@@ -1,0 +1,10 @@
+:root { --motion-duration: 220ms; }
+button { transition: transform 100ms ease-out; }
+button:active { transform: scale(.97); }
+#areas { position: relative; padding-bottom: 8px; }
+#indicator { position: absolute; bottom: 0; left: 0; height: 4px; width: 0; background: #883916; }
+.skeleton { height: 48px; margin-block: 8px; border-radius: 10px; background: #eee6d4; }
+@media (prefers-reduced-motion: reduce) {
+  button { transition: none; }
+  button:active { transform: none; }
+}

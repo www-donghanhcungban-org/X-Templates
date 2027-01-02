@@ -22,17 +22,19 @@ section>* {flex:1 1 260px}
 svg {width:100%;background:#f9e7b9;border-radius:50% 50% 16px 16px}
 @media(max-width:600px){svg{height:155px}}
 </style>
+<link rel="stylesheet" href="motion.css">
 <header><strong>✿ Vườn Nắng</strong>
 <label>Dữ liệu mẫu <select id="mode">
 <option value="ok">Bình thường</option><option value="slow">Tải chậm</option>
 <option value="empty">Rỗng</option><option value="error">Lỗi một lần</option>
 </select></label></header>
 <p>Vườn mẫu · Dữ liệu giả</p>
-<nav aria-label="Khu vực"><button id="stock">Kho hàng</button><button id="shop">Cửa hàng</button></nav>
+<nav id="areas" aria-label="Khu vực"><button id="stock">Kho hàng</button><button id="shop">Cửa hàng</button><span id="indicator" aria-hidden="true"></span></nav>
 <main>
 <h1 tabindex="-1"></h1>
 <p role="status"></p>
 <div id="content"></div>
 </main>
+<script src="motion.js"></script>
 <script src="pilot.js"></script>
 </html>

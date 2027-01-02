@@ -23,6 +23,35 @@ Theo [danh mục hướng](../../../framework/06-design-ux/style-and-motion.md),
 | Neo-brutalism | Có chiến dịch ngắn cần nhận diện mạnh | Nút và viền focus phân biệt được với trang trí |
 | Không gian / 3D | Cần xem chậu từ nhiều góc | Ảnh tĩnh và mô tả đủ để chọn khi tắt chuyển động |
 
+## Chuyển động · T-5988
+
+[motion.js](motion.js) dùng lại được cho cả kho và cửa hàng. Nơi gọi ghi trạng thái cuối vào DOM trước rồi
+mới phát hoạt ảnh, nên huỷ lúc nào cũng còn đúng dữ liệu, focus và ảnh tĩnh. Đổi đích bắt đầu từ giá trị
+đang hiển thị. Bật giảm chuyển động giữa chừng sẽ huỷ mọi lượt đang chạy.
+
+Ánh xạ đủ 14 nhóm của [danh mục](../../../framework/06-design-ux/style-and-motion.md):
+
+| Tương tác | Ca chạy hoặc lý do không áp dụng |
+|---|---|
+| Rê, nhấn, focus | Nút lún nhẹ khi nhấn, viền phím hiện ngay |
+| Toggle, chọn tab | Chỉ báo trượt giữa Kho hàng và Cửa hàng, đổi ba lần liên tiếp |
+| Menu, popover | Không áp dụng: chỉ có ô chọn gốc của trình duyệt |
+| Dialog, drawer, sheet | Không áp dụng: chưa có lớp phủ |
+| Accordion | Không áp dụng: không có vùng thu gọn |
+| Đổi trang, phóng chi tiết | Nội dung vào khi đổi khu vực, focus ở tiêu đề ngay |
+| Danh sách, sắp xếp | Bảng vào theo cả nhóm khi lọc, lọc tiếp khi đang vào |
+| Kéo thả, vuốt | Không áp dụng: không có thứ tự để sắp |
+| Tải, tiến độ | Khung giữ chỗ tĩnh và chữ, rời màn thì bỏ phản hồi cũ. Không có tiến độ thật để vẽ thanh |
+| Lỗi, thành công, hoàn tác | Thông báo lỗi xuất hiện nhẹ, thử lại trả focus. Chưa có thao tác ghi để hoàn tác |
+| Biểu đồ, bộ đếm | Không áp dụng: không có biểu đồ, tồn kho hiện giá trị cuối |
+| Cuộn, parallax, ghim | Không áp dụng: trang ngắn, không kể chuyện theo cuộn |
+| Carousel, video nền | Không áp dụng: một hình cho mỗi sản phẩm |
+| SVG, canvas, hạt, 3D | Màu hoa nội suy, đổi đích giữa chừng từ màu đang hiện |
+
+`python3 docs/ops/ui-pilot/check_motion.py --record docs/ops/ui-pilot/evidence` thử huỷ, đổi đích và giảm
+chuyển động giữa chừng, rồi lưu video và trace ở 320 và 1280 px. Thư mục đó chỉ nằm trên máy chạy.
+Qua ngày 02/01/2027 với Chromium 161.0.8219.4. Chưa đo khung hình trên thiết bị thật, chưa thử với người dùng.
+
 ## Kiểm lại
 
 Từ gốc kho có Playwright và Chromium, chạy `python3 docs/ops/ui-pilot/check.py`.

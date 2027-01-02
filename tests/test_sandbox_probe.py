@@ -113,6 +113,12 @@ class CommandAndDoctorTest(unittest.TestCase):
         findings = xt.doctor_findings(self.base, ROOT / "framework", deep=False)
         self.assertTrue(any(f.level == "error" and "cách ly" in f.msg for f in findings))
 
+    def test_stop_exits_with_the_signal_code(self) -> None:
+        # Gọi thẳng: chỉ đo qua tiến trình con thì dòng này lúc có lúc không trong báo cáo coverage.
+        with self.assertRaises(SystemExit) as stop:
+            probe.stop(signal.SIGTERM, None)
+        self.assertEqual(stop.exception.code, 128 + signal.SIGTERM)
+
     def test_sigterm_still_removes_the_canary(self) -> None:
         command = [sys.executable, str(SCRIPT), "run", "--root", str(self.base), "--outside", str(self.outside), "--"]
         command += python("import time; time.sleep(30)", "{file}")

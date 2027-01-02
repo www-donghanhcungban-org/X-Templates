@@ -283,5 +283,26 @@ class MotionReferenceModelTest(unittest.TestCase):
         self.assertGreater(checked, 6000)
 
 
+class MotionPilotTest(unittest.TestCase):
+    """T-5988: mẫu chuyển động qua bộ kiểm tĩnh và ánh xạ đủ các nhóm của danh mục."""
+
+    PILOT = ROOT / "docs" / "ops" / "ui-pilot"
+
+    @staticmethod
+    def first_column(text: str, header: str) -> list[str]:
+        table = text.split(header, 1)[1].split("\n\n", 1)[0]
+        return [line.split("|")[1].strip() for line in table.splitlines()[2:]]
+
+    def test_pilot_css_passes_checker(self) -> None:
+        self.assertEqual(kind_motion.check([self.PILOT / "motion.css"], {}), [])
+
+    def test_every_catalog_group_is_mapped(self) -> None:
+        catalog = (ROOT / "framework" / "06-design-ux" / "style-and-motion.md").read_text(encoding="utf-8")
+        readme = (self.PILOT / "README.md").read_text(encoding="utf-8")
+        groups = self.first_column(catalog, "| Tương tác | Chuyển động có mục đích |")
+        self.assertEqual(len(groups), 14)
+        self.assertEqual(self.first_column(readme, "| Tương tác | Ca chạy hoặc lý do"), groups)
+
+
 if __name__ == "__main__":
     unittest.main()
