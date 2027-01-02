@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+import contextlib
 import copy
+import hashlib
+import importlib.util
+import io
 import json
+import struct
 import sys
 import unittest
+import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -225,6 +231,103 @@ class DesignEvidenceTest(TmpTest):
         self.assert_fields({**GOOD, "trial": {**trial, "participants": None}}, "trial.participants")
         checked = self.assert_fields({**GOOD, "trial": {**trial, "summary": None}}, "trial.summary")
         self.assertEqual((checked["participants"], checked["summaries"]), (2, 0))
+
+
+def load_render_evidence():
+    path = Path(__file__).resolve().parent.parent / "framework" / "templates" / "ui-gates" / "render-evidence.py"
+    spec = importlib.util.spec_from_file_location("render_evidence", path)
+    module = importlib.util.module_from_spec(spec)
+    # Không ghi __pycache__ vào thư mục mẫu: cổng `validate` coi đó là thư mục thiếu README.
+    previous, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.dont_write_bytecode = previous
+    return module
+
+
+def png(red, green, blue, color_type=2):
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    header = struct.pack(">IIBBBBB", 1, 1, 8, color_type, 0, 0, 0)
+    pixel = zlib.compress(bytes((0, red, green, blue)))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", pixel) + chunk(b"IEND", b"")
+
+
+class RenderEvidenceTest(TmpTest):
+    """T-5989: bác ảnh cũ, tệp rỗng, sai theme và bản dựng lỗi."""
+
+    def setUp(self):
+        super().setUp()
+        self.tool = load_render_evidence()
+        (self.base / "app.js").write_text("v1", encoding="utf-8")
+
+    def record(self, name, data):
+        path = self.base / name
+        path.write_bytes(data)
+        return {"file": name, "sha256": hashlib.sha256(data).hexdigest()}
+
+    def run_tool(self, entries=None, log=None, sources=None, manifest=None):
+        log = {"errors": [], "operations": "pass"} if log is None else log
+        if entries is None:
+            entries = [{"state": "ok", "theme": "light", **self.record("ok.png", png(255, 250, 240))}]
+        doc = {
+            "sources": {"app.js": hashlib.sha256(b"v1").hexdigest()} if sources is None else sources,
+            "log": self.record("log.json", json.dumps(log).encode()),
+            "entries": entries,
+        }
+        path = self.base / "manifest.json"
+        path.write_text(json.dumps(doc) if manifest is None else manifest, encoding="utf-8")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = self.tool.main([str(path), "--root", str(self.base), "--source", "app.js"])
+        return code, out.getvalue()
+
+    def assert_rejected(self, reason, **kwargs):
+        code, out = self.run_tool(**kwargs)
+        self.assertEqual(code, 1, out)
+        self.assertIn(reason, out)
+
+    def test_good_evidence_and_video(self):
+        self.assertEqual(self.run_tool(), (0, ""))
+        entries = [
+            {"state": "tối", "theme": "dark", **self.record("dark.png", png(10, 10, 10))},
+            {"state": "video", "theme": "light", **self.record("run.webm", b"webm")},
+        ]
+        self.assertEqual(self.run_tool(entries=entries), (0, ""))
+
+    def test_rejections(self):
+        self.assert_rejected("ảnh cũ", sources={"app.js": "0" * 64})
+        self.assert_rejected("ảnh cũ", sources={})
+        self.assert_rejected("không có mục", entries=[])
+        empty = {"state": "ok", "theme": "light", **self.record("empty.png", b"")}
+        self.assert_rejected("thiếu hoặc rỗng", entries=[empty])
+        self.assert_rejected("thiếu hoặc rỗng", entries=[{**empty, "file": "absent.png"}])
+        good = {"state": "ok", "theme": "light", **self.record("ok.png", png(255, 250, 240))}
+        self.assert_rejected("khác băm", entries=[{**good, "sha256": "0" * 64}])
+        self.assert_rejected("sai theme", entries=[{**good, "theme": "dark"}])
+        self.assert_rejected("bản dựng lỗi", log={"errors": ["TypeError"], "operations": "pass"})
+        self.assert_rejected("bản dựng lỗi", log={"errors": [], "operations": "fail"})
+
+    def test_broken_log_file(self):
+        code, _ = self.run_tool()
+        self.assertEqual(code, 0)
+        manifest = (self.base / "manifest.json").read_text(encoding="utf-8")
+        doc = json.loads(manifest)
+        doc["log"]["sha256"] = "0" * 64
+        self.assert_rejected("log.json: khác băm", manifest=json.dumps(doc))
+
+    def test_malformed_is_usage_error(self):
+        cases = [{"manifest": "["}, {"manifest": "{}"}]
+        for index, data in enumerate((b"not png", png(1, 2, 3, color_type=0))):
+            entry = {"state": "ok", "theme": "light", **self.record(f"bad{index}.png", data)}
+            cases.append({"entries": [entry]})
+        for kwargs in cases:
+            with self.subTest(kwargs=kwargs), contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as stop:
+                    self.run_tool(**kwargs)
+                self.assertEqual(stop.exception.code, 2)
 
 
 if __name__ == "__main__":

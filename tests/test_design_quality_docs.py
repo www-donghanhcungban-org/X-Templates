@@ -55,6 +55,36 @@ class DesignQualityDocsTest(unittest.TestCase):
         self.assertIn("06-design-ux/industry-taste.md", skill)
         self.assertNotIn("DESIGN-JUDGE", skill)
 
+    def test_ten_styles_have_a_trial_and_both_skill_copies_route_to_them(self):
+        """T-5990: cả 10 hướng có dòng cấu trúc và ca thử; hai bản skill giữ cùng đường gọi và giới hạn."""
+        method = read("framework/06-design-ux/style-and-motion.md")
+
+        def styles(header: str) -> list[str]:
+            table = method.split(header, 1)[1].split("\n\n", 1)[0]
+            return [line.split("|")[1].strip() for line in table.splitlines()[2:]]
+
+        structure = styles("| Hướng | Bối cảnh và cấu trúc |")
+        trials = styles("| Hướng và tên thường gặp |")
+        pairs = (
+            ("Swiss / tối giản", "Swiss / Minimalism"),
+            ("Biên tập", "Editorial"),
+            ("Sang trọng tiết chế", "Quiet Luxury"),
+            ("Công cụ dữ liệu", "Công cụ dữ liệu"),
+            ("Bento", "Bento"),
+            ("Material / thích ứng", "Material / Adaptive"),
+            ("Kính mờ / phân lớp", "Glassmorphism"),
+            ("Neo-brutalism", "Neo-brutalism"),
+            ("Minh họa hữu cơ", "Minh họa hữu cơ"),
+            ("Không gian / 3D", "Spatial / 3D"),
+        )
+        self.assertEqual(list(zip(structure, trials, strict=True)), list(pairs))
+        for copy in (".claude", ".agents"):
+            with self.subTest(copy=copy):
+                skill = " ".join(read(f"{copy}/skills/ui-design/SKILL.md").split())
+                self.assertIn("06-design-ux/style-and-motion.md", skill)
+                self.assertIn("ghi bằng chứng và đề xuất rồi dừng trước khi sửa", skill)
+                self.assertIn("Không ép sửa nhỏ thành vòng đổi phong cách", skill)
+
 
 if __name__ == "__main__":
     unittest.main()

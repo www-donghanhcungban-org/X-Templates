@@ -6,6 +6,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Thêm `ui-gates/render-evidence.py` để bác ảnh cũ, tệp rỗng, sai theme và bản dựng lỗi trong hồ sơ ảnh, video, log (T-5989). Bản thử giao diện có mẫu chuyển động huỷ được (T-5988).
+
 - Khi tạo `xt.yaml`, trình cài đặt dùng L4 theo mặc định và với `--preset autonomous`. `safe` vẫn dùng L1. Cài lại giữ mức tự chủ hiện có (T-5992, ADR-0214).
 
 - Ứng dụng cục bộ giữ vùng thông báo trong khung nhìn và đọc kết quả sau khi danh sách và tiêu điểm đã đổi. Khi người dùng chuyển màn, ứng dụng hủy câu còn chờ (T-5975).

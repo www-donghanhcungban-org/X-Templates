@@ -150,6 +150,13 @@ tiền tố theo đường dẫn của mỗi iframe trên cây DOM, ví dụ `fr
 báo `element=null` và không nhận ngoại lệ. Khi đổi cấu trúc trang, kiểm tra lại định danh trước khi dùng ngoại lệ.
 So ảnh cả trang dùng `--reference`. ID yêu cầu riêng cho 3D còn chờ ca kiểm thử thực tế.
 
+## Gắn ảnh, video, log với bản dựng
+
+[render-evidence.py](render-evidence.py) kiểm một manifest do bộ thu của dự án ghi. Công cụ bác ảnh cũ
+(nguồn đã đổi), tệp thiếu hoặc rỗng, PNG sai theme và log báo bản dựng hoặc thao tác lỗi. Dạng manifest và
+mã thoát ghi ở đầu tệp. Công cụ không chụp, không chạy thao tác và không đánh giá thẩm mỹ, nên bộ thu phải
+chạy thao tác thật trước khi ghi `operations: pass`. Theme chỉ được đo ở một điểm ảnh góc.
+
 ## Bằng chứng native
 
 Chạy [native-evidence.py](native-evidence.py) bằng Python 3.13 từ thư mục chứa báo cáo runner và ảnh

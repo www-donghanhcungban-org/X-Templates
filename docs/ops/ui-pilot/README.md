@@ -52,6 +52,25 @@ mới phát hoạt ảnh, nên huỷ lúc nào cũng còn đúng dữ liệu, fo
 chuyển động giữa chừng, rồi lưu video và trace ở 320 và 1280 px. Thư mục đó chỉ nằm trên máy chạy.
 Qua ngày 02/01/2027 với Chromium 161.0.8219.4. Chưa đo khung hình trên thiết bị thật, chưa thử với người dùng.
 
+## Đánh giá hai luồng · T-5989
+
+Thang 0–2 của [UI-QUALITY-PILOT](../UI-QUALITY-PILOT.md). Người dựng tự chấm trên ảnh 320 và 1280 px, nên
+không phải chấm mù hay chấm độc lập và không dùng để kết luận bản này đẹp hơn bản khác.
+
+| Mặt | Kho | Cửa hàng | Ghi chú |
+|---|---|---|---|
+| Thứ bậc | 2 | 2 | Đã sửa nút quay lại từng tô đậm như màu đang chọn |
+| Chữ tiếng Việt | 2 | 2 | Dấu đủ, không cắt |
+| Nhịp bố cục | 2 | 1 | Đã tách nút lọc khỏi tên bảng. Ở 320 px hình chiếm nhiều, giá nằm thấp |
+| Bản sắc | 1 | 1 | Chữ và màu có chủ đề, bố cục còn phổ thông |
+| Phản hồi tương tác | 2 | 2 | Theo kịch bản thao tác, chưa có người thử |
+
+Kho 9/10, cửa hàng 8/10, không mặt nào bằng 0. Bản thử không có giao diện tối nên chỉ chấm nền sáng.
+
+`python3 docs/ops/ui-pilot/evidence.py docs/ops/ui-pilot/evidence/t5989` chạy thao tác, chụp 12 ảnh, quay
+2 video, ghi log. Sau đó kiểm bằng [render-evidence.py](../../../framework/templates/ui-gates/render-evidence.py)
+với `--root docs/ops/ui-pilot` và `--source` cho `index.html`, `pilot.js`, `motion.js`, `motion.css`.
+
 ## Kiểm lại
 
 Từ gốc kho có Playwright và Chromium, chạy `python3 docs/ops/ui-pilot/check.py`.
