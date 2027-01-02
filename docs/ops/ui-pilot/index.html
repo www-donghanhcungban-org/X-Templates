@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vườn Nắng · Kho và cửa hàng mẫu</title>
+<style>
+* {box-sizing:border-box}
+body {margin:auto;max-width:980px;padding:clamp(12px,4vw,48px);color:#193e31;background:#fffaf0;font:1rem/1.5 system-ui}
+header,nav,section {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header {justify-content:space-between;border-bottom:1px solid #978c77;padding-bottom:20px}
+strong,h1 {font-family:Georgia,serif;font-size:clamp(26px,5vw,44px)}
+h1 {margin:24px 0 16px}
+button,select {font:inherit;min-height:48px;padding:8px 12px;border:1px solid;border-radius:10px;color:inherit;background:white}
+button {cursor:pointer}
+button:hover {text-decoration:underline}
+[aria-pressed=true],.action {background:#883916;color:white}
+:focus-visible {outline:3px solid #2050af;outline-offset:3px}
+table {width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;text-align:right}
+td,th {padding:12px 2px;border-bottom:1px solid #b8b5a7}
+th:first-child,td:first-child {text-align:left}
+section>* {flex:1 1 260px}
+svg {width:100%;background:#f9e7b9;border-radius:50% 50% 16px 16px}
+@media(max-width:600px){svg{height:155px}}
+</style>
+<header><strong>✿ Vườn Nắng</strong>
+<label>Dữ liệu mẫu <select id="mode">
+<option value="ok">Bình thường</option><option value="slow">Tải chậm</option>
+<option value="empty">Rỗng</option><option value="error">Lỗi một lần</option>
+</select></label></header>
+<p>Vườn mẫu · Dữ liệu giả</p>
+<nav aria-label="Khu vực"><button id="stock">Kho hàng</button><button id="shop">Cửa hàng</button></nav>
+<main>
+<h1 tabindex="-1"></h1>
+<p role="status"></p>
+<div id="content"></div>
+</main>
+<script src="pilot.js"></script>
+</html>

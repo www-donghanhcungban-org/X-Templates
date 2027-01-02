@@ -67,8 +67,7 @@
 | T-5883 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-02-25 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
 | T-5885 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-02-28 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
 | T-5904 | [PLAN-lean-quality-2026-12-26.md](PLAN-lean-quality-2026-12-26.md) | hoãn | 2027-01-25 | chủ | D-983, D-1049 · kỳ D7 thiếu số, chưa kết luận; đọc tiếp kỳ D30, xem PROCESS-TRIAL.md |
-| T-5987 | [PLAN-harden-ui-quality.md](PLAN-harden-ui-quality.md) | làm | 2027-02-20 | không | Dựng hai luồng sau T-5985 và T-5986 |
-| T-5988 | [PLAN-harden-ui-quality.md](PLAN-harden-ui-quality.md) | hoãn | 2027-02-25 | T-5987 | Mẫu chuyển động và thử gián đoạn |
+| T-5988 | [PLAN-harden-ui-quality.md](PLAN-harden-ui-quality.md) | làm | 2027-02-25 | không | Mẫu chuyển động và thử gián đoạn |
 | T-5989 | [PLAN-harden-ui-quality.md](PLAN-harden-ui-quality.md) | hoãn | 2027-03-05 | T-5988 | Bằng chứng hình ảnh và thao tác |
 | T-5990 | [PLAN-harden-ui-quality.md](PLAN-harden-ui-quality.md) | hoãn | 2027-03-12 | T-5989 | Đánh giá skill trên mười hướng |
 | T-5991 | [PLAN-harden-ui-quality.md](PLAN-harden-ui-quality.md) | hoãn | 2027-03-19 | T-5990 | Thử xuyên luồng trên bản sao x-shop |
