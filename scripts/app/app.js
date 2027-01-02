@@ -95,11 +95,18 @@ export function error(el, err, retry) {
   fill(el, box);
 }
 
-// Một câu ngắn cho trình đọc màn hình, thay vì đặt `aria-live` lên cả danh sách. Xoá trước để câu trùng vẫn được đọc.
+let pendingAnnouncement;
+function clearAnnouncement() {
+  clearTimeout(pendingAnnouncement);
+  document.getElementById("status").textContent = "";
+}
+
+// Orca có thể bỏ qua câu đi cùng lượt thay danh sách và chuyển focus. Tách hai lượt, kể cả khi câu lặp lại.
 export function announce(msg) {
-  const status = document.getElementById("status");
-  status.textContent = "";
-  status.textContent = msg;
+  clearAnnouncement();
+  pendingAnnouncement = setTimeout(() => {
+    document.getElementById("status").textContent = msg;
+  }, 180);
 }
 
 function routeName() {
@@ -113,10 +120,9 @@ let turn = 0; // lượt chuyển màn mới nhất; lượt cũ về muộn th�
 async function route(moveFocus = true) {
   const mine = ++turn;
   const main = document.getElementById("main");
-  const status = document.getElementById("status");
+  clearAnnouncement();
   const name = routeName();
   const entry = ROUTES[name];
-  status.textContent = ""; // xoá trước: trùng chữ vẫn là thay đổi mới cho trình đọc màn hình
   for (const a of document.querySelectorAll("nav a")) {
     const target = a.getAttribute("href").replace(/^#\//, "");
     if (entry && target === name) a.setAttribute("aria-current", "page");
@@ -137,9 +143,10 @@ async function route(moveFocus = true) {
     const view = await import("./views/" + entry[0] + ".js");
     if (mine !== turn) return;
     fill(main);
-    await view.render(main, { api, h, fill, loading, empty, error, announce });
+    const say = (msg) => { if (mine === turn) announce(msg); };
+    await view.render(main, { api, h, fill, loading, empty, error, announce: say });
     if (mine !== turn) return;
-    status.textContent = "Đã mở màn " + entry[1];
+    announce("Đã mở màn " + entry[1]);
   } catch (e) {
     if (mine !== turn) return;
     error(main, e, route);

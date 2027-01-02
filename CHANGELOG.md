@@ -6,6 +6,8 @@ Bản < 3.41.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- Ứng dụng cục bộ giữ vùng thông báo trong khung nhìn và đọc kết quả sau khi danh sách và tiêu điểm đã đổi. Khi người dùng chuyển màn, ứng dụng hủy câu còn chờ (T-5975).
+
 - **Cổng chặt hơn** `verify-render.mjs` (T-5985): thêm đo đích bấm 24×24 px, điều khiển bị che, focus bị che và phóng chữ 200 %. Dự án đích đang xanh có thể đỏ khi nâng; sửa giao diện, ngoại lệ chỉ miễn được phần `UNMEASURED`.
 
 - Thêm bộ ca cài lỗi và đối chứng giữ nguyên cho giao diện, chấm mù bằng lượt model không công cụ (`docs/ops/design-first-bench/taste_cases.py`, T-5986). Lượt đầu chạm trần nên chưa đủ để so hai phiên bản hướng dẫn.
