@@ -46,7 +46,7 @@ function storefront() {
     </svg>
     <div><h2>Cúc lá nhám</h2><p>Chọn màu hoa</p>
     <nav aria-label="Màu hoa">${variants.map(item => `<button>${item.name}</button>`).join("")}</nav>
-    <p id="details" role="status"></p><button class="action">Quay lại kho</button></div></section>`;
+    <p id="details" role="status"></p><button class="back">Quay lại kho</button></div></section>`;
   const buttons = content.querySelectorAll("nav button");
   function select(item) {
     selected = item;
@@ -61,7 +61,7 @@ function storefront() {
   }
   buttons.forEach((b,i) => b.onclick = () => select(variants[i]));
   select(selected);
-  get(".action").onclick = () => openView(false);
+  get(".back").onclick = () => openView(false);
 }
 
 function mark() {
