@@ -21,6 +21,7 @@ function warehouse() {
   filter.onclick = () => {
     low = !low;
     warehouse();
+    motion.enter(get("tbody"));
     get("main button").focus();
     message.textContent = get("caption").textContent;
   };
@@ -49,7 +50,11 @@ function storefront() {
   const buttons = content.querySelectorAll("nav button");
   function select(item) {
     selected = item;
-    get("svg g").setAttribute("fill", item.color);
+    const flower = get("svg g");
+    const shown = flower.hasAttribute("fill") && motion.current(flower, "fill");
+    motion.cancel(flower);
+    flower.setAttribute("fill", item.color);
+    if (shown) motion.play(flower, [{fill: shown}, {fill: item.color}]);
     buttons.forEach((b,i) => b.setAttribute("aria-pressed", variants[i] === item));
     get("#details").textContent = item.name + " · " + price(item) +
       (item.count ? " · Còn " + item.count + " chậu" : " · Hết hàng");
@@ -59,23 +64,41 @@ function storefront() {
   get(".action").onclick = () => openView(false);
 }
 
+function mark() {
+  const indicator = get("#indicator"), target = get(store ? "#shop" : "#stock");
+  const from = indicator.getBoundingClientRect();
+  motion.cancel(indicator);
+  indicator.style.width = target.offsetWidth + "px";
+  indicator.style.transform = `translateX(${target.offsetLeft}px)`;
+  const to = indicator.getBoundingClientRect();
+  if (from.width && from.left !== to.left) motion.play(indicator, [
+    {width: from.width + "px", transform: `translateX(${target.offsetLeft + from.left - to.left}px)`},
+    {width: indicator.style.width, transform: indicator.style.transform}
+  ]);
+}
+
 function openView(next, focus = true) {
   clearTimeout(timer);
+  motion.cancel(content);
+  motion.cancel(message);
   store = next;
   get("#stock").setAttribute("aria-pressed", !store);
   get("#shop").setAttribute("aria-pressed", store);
   get("h1").textContent = store ? "Chọn hoa" : "Tồn kho";
   if (focus) get("h1").focus();
+  mark();
   content.replaceChildren();
   message.textContent = "";
   const render = () => {
     message.textContent = "";
     if (store) storefront();
     else warehouse();
+    motion.enter(content);
   };
   switch (mode.value) {
     case "slow":
       message.textContent = "Đang tải…";
+      content.innerHTML = '<div class="skeleton" aria-hidden="true"></div>'.repeat(3);
       timer = setTimeout(render, 1500);
       break;
     case "empty":
@@ -83,6 +106,7 @@ function openView(next, focus = true) {
       break;
     case "error":
       message.textContent = "Không tải được sản phẩm.";
+      motion.enter(message);
       content.innerHTML = "<button>Thử lại</button>";
       get("main button").onclick = () => {
         mode.value = "ok";
@@ -95,4 +119,5 @@ function openView(next, focus = true) {
 mode.onchange = () => openView(store, false);
 get("#stock").onclick = () => openView(false);
 get("#shop").onclick = () => openView(true);
+addEventListener("resize", mark);
 openView(false, false);
