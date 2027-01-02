@@ -41,6 +41,22 @@ PROTOTYPE = (
 )
 
 
+class PilotTest(unittest.TestCase):
+    def test_offline_entry_and_style_coverage(self):
+        pilot = ROOT / "docs/ops/ui-pilot"
+        html = (pilot / "index.html").read_text(encoding="utf-8")
+        self.assertIn('<script src="pilot.js"></script>', html)
+        script = (pilot / "pilot.js").read_text(encoding="utf-8")
+        self.assertNotIn("fetch(", script)
+        guide = (pilot / "README.md").read_text(encoding="utf-8")
+        catalog = ROOT / "framework/06-design-ux/style-and-motion.md"
+        rows = [line for line in catalog.read_text(encoding="utf-8").splitlines() if line.startswith("| ")]
+        styles = [row.split("|")[1].strip() for row in rows[1:11]]
+        self.assertEqual(len(set(styles)), 10)
+        for style in styles:
+            self.assertIn(style, guide)
+
+
 class PackUiTest(unittest.TestCase):
     def test_fresh_starter_owns_browser_ci_and_brownfield_stays_opt_in(self):
         with tempfile.TemporaryDirectory() as tmp, redirect_stderr(StringIO()):
