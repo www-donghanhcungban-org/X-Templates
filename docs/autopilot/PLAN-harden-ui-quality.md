@@ -170,7 +170,7 @@ chạy trên dữ liệu thật. Hạn trong [sổ mở](OPEN-TASKS.md) là mố
 
 - [x] `T-5989` Đánh giá hai luồng theo T-5986. Gắn ảnh, video, log với phiên bản và trạng thái. Bác ảnh cũ, tệp rỗng, sai theme và bản dựng lỗi. Chạy kiểm thao tác ngoài kiểm schema. (sau: T-5988; files: tests/test_check_design_evidence.py, framework/templates/ui-gates/, docs/ops/ui-pilot/) — Gate: `python3 -m unittest tests.test_check_design_evidence`
 - [x] `T-5990` So skill trước và sau #1610 theo T-5989. Kiểm đường gọi cho 10 phong cách, sửa nhỏ, chỉ nhận xét và thiếu brief. Đối chiếu kỹ năng hệ thống, motion và verify với ADR-0213. Chỉ giữ thay đổi có bằng chứng, đồng bộ hai bản skill. (sau: T-5989; files: .claude/skills/, .agents/skills/, tests/test_skill_routing.py, tests/test_design_quality_docs.py) — Gate: `python3 -m unittest tests.test_skill_routing tests.test_design_quality_docs`
-- [ ] `T-5991` Trên bản sao x-shop, so trước và sau khi nâng, đảo thứ tự trả lời A/B, kiểm cùng ID ở ảnh, giá, API và giỏ. Chạy test đích, cài lại rồi lùi và kiểm diff. Không gọi thanh toán thật. Ghi kết quả tác vụ riêng với T-5980. (sau: T-5990; files: research/, tests/test_upgrade_rehearsal.py) — Gate: `python3 -m unittest tests.test_upgrade_rehearsal`
+- [x] `T-5991` Trên bản sao x-shop, so trước và sau khi nâng, đảo thứ tự trả lời A/B, kiểm cùng ID ở ảnh, giá, API và giỏ. Chạy test đích, cài lại rồi lùi và kiểm diff. Không gọi thanh toán thật. Ghi kết quả tác vụ riêng với T-5980. (sau: T-5990; files: research/, tests/test_upgrade_rehearsal.py) — Gate: `python3 -m unittest tests.test_upgrade_rehearsal`
 
 Gate trên từng dòng là kiểm hồi quy tối thiểu. Chỉ đóng sau khi có bằng chứng đầu ra tương ứng
 theo mục 2. Nếu phải đổi công cụ, cập nhật ADR, test, chỉ mục và changelog trong lát liên quan.
