@@ -1,15 +1,18 @@
-# ADR-0214 — Mức tự chủ khi tạo cấu hình dự án
+# ADR-0214: Mức tự chủ khi tạo cấu hình dự án
 
-Chấp nhận ngày 2027-01-02 theo D-1056. Đang triển khai trong T-5992.
+- **Trạng thái:** Đã chấp nhận ngày 2027-01-02 theo D-1056. Đang triển khai trong T-5992.
 
 ## Bối cảnh
 
 Ngày 2027-01-02, chủ dự án chọn L4 cho khung và dự án đích. Tại `186b29cf`,
 khung dùng L4 nhưng mẫu và hồ sơ autonomous vẫn tạo L3.
 
-## Phương án và quyết định
+## Phương án đã xét
 
 Giữ L3 giảm thay đổi cho người cài mới nhưng buộc họ sửa tay để khớp với khung.
+
+## Quyết định
+
 Chọn L4 khi tạo cấu hình mặc định và autonomous. Chỉ cần đổi mẫu và hồ sơ cài đặt.
 Giữ safe ở L1 và giữ lựa chọn của dự án khi cài lại.
 
