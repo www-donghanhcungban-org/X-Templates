@@ -31,7 +31,7 @@
 - Chưa chứng minh hiệu quả: Design-First ([số đo](docs/ops/DESIGN-FIRST-BENCH.md), đường lùi D-880); [chi phí agent](docs/ops/COST-BASELINE.md), chưa biến nào được nâng mặc định (D-804); [D-980](docs/autopilot/PLAN-lean-quality-2026-12-26.md) chưa đo token.
 
 ## Tiếp theo
-1. [Task và hạn](docs/autopilot/OPEN-TASKS.md) · T-5270 trước 10/01. Giữ [D-1006](docs/autopilot/PLAN-upgrade-2026-12-27.md). [PLAN UI](docs/autopilot/PLAN-harden-ui-quality.md) đã kiểm T-5975 bằng Orca và Firefox (D-1055). Xong T-5984…5990 ở §3.1, tiếp tục T-5991.
+1. [Task và hạn](docs/autopilot/OPEN-TASKS.md) · T-5270 trước 10/01. Giữ [D-1006](docs/autopilot/PLAN-upgrade-2026-12-27.md). [PLAN UI](docs/autopilot/PLAN-harden-ui-quality.md) đã kiểm T-5975 bằng Orca và Firefox (D-1055). Xong T-5984…5991 ở §3.1. Bốn chỗ hở biến thể ở x-shop chưa tái hiện (research/2027-01-02-x-shop-ui-rehearsal.md).
 2. **Nợ audit theo hạn** đã đối chiếu [T-5932](research/2026-12-31-guard-parity.md) cho HAR-849. Tiếp theo là nhóm hạn 2027-01-21 cùng đợt xét lại guard và sandbox (D-331, D-332). Xem [sổ audit](docs/ops/AUDIT-STATUS.md).
 3. [Mốc đối chiếu cũ tại 3ae10eca](docs/ops/BRANCHES-2026-12-27.md) (D-1017). Ngày 30/12 sau dọn nhánh cục bộ, `xt.py leftovers` báo 29 mục gồm 8 worktree và 21 nhánh từ xa. Giữ bản nháp, so SHA và mã blob trước khi làm tiếp. Giữ PowerShell tắt và không mở quyền merge liên repo.
 4. Hoãn có chủ ý (D-859, D-860) gồm LOOP-HARNESS-031, AUD-SEC-1026. CE-07 đóng (D-889).

@@ -67,4 +67,3 @@
 | T-5883 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-02-25 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
 | T-5885 | [PLAN-weak-areas-2026-12-25.md](PLAN-weak-areas-2026-12-25.md) | làm | 2027-02-28 | không | hồ sơ `research/2026-12-25-weak-areas-ceiling.md` |
 | T-5904 | [PLAN-lean-quality-2026-12-26.md](PLAN-lean-quality-2026-12-26.md) | hoãn | 2027-01-25 | chủ | D-983, D-1049 · kỳ D7 thiếu số, chưa kết luận; đọc tiếp kỳ D30, xem PROCESS-TRIAL.md |
-| T-5991 | [PLAN-harden-ui-quality.md](PLAN-harden-ui-quality.md) | hoãn | 2027-03-19 | T-5990 | Thử xuyên luồng trên bản sao x-shop |
