@@ -57,8 +57,8 @@ bỏ userinfo, query và fragment (đánh dấu `[đã che]`), cả trong thông
 
 Sao chép đúng phạm vi từ dòng `UNMEASURED` vào tệp JSON. `target` là URL hoặc đường dẫn dùng khi gọi lệnh, chuẩn hoá từ
 thư mục chạy lệnh. `width` là số nguyên dương, `theme` là `light` hoặc `dark`, `state` là `default`, `hover` hoặc
-`focus` (focus-visible). `element` khớp định danh in trong báo cáo. `check` là `contrast`, `reflow` hoặc `axe:<rule>` ở
-`default`. Mỗi phạm vi cần một lý do và đường dẫn hoặc URL tới bằng chứng đo tay. Hạn `expires` là ngày UTC có thật
+`focus` (focus-visible). `element` khớp định danh in trong báo cáo. `check` là `contrast`, `reflow`, `obscured`,
+`target-size` hoặc `axe:<rule>` ở `default`. Mỗi phạm vi cần một lý do và đường dẫn hoặc URL tới bằng chứng đo tay. Hạn `expires` là ngày UTC có thật
 dạng YYYY-MM-DD, còn hiệu lực hết ngày đó.
 
 ```json
@@ -82,6 +82,21 @@ dạng YYYY-MM-DD, còn hiệu lực hết ngày đó.
 
 Phạm vi dùng giá trị chính xác, không có wildcard hoặc mục trùng (`*` đã escape bằng `\`, như `#star\*name`, là ký tự thật). Ngoại lệ hết hạn và không dùng được in riêng. Ngoại lệ
 chỉ áp dụng cho `UNMEASURED`. Mọi vi phạm axe, reflow hoặc tương phản đã đo vẫn làm đỏ.
+
+## Đích bấm, focus và phóng chữ
+
+Sau tương phản, cổng đo thêm (dòng `POINTER` và `ZOOM`, tách khỏi số đo axe):
+
+- `target-size`: đích bấm nhỏ hơn 24×24 px theo một trong hai chiều mà sát đích khác (WCAG 2.2 SC 2.5.8, có ngoại lệ
+  khoảng cách và liên kết trong dòng chữ).
+- `obscured`: cả tâm và bốn góc bị phần tử khác nhận cú bấm là vi phạm; bị che một phần, nằm ngoài khung nhìn hoặc hộp
+  ≤ 1 px là `UNMEASURED`.
+- `focus-obscured`: đang focus mà bị che hoàn toàn (SC 2.4.11).
+- `text-zoom` (chỉ ở khổ > 400 px): đặt cỡ chữ gốc 200 % rồi tìm chữ bị cắt ngang và tràn ngang (SC 1.4.4). Chữ khai
+  bằng `px` không phóng theo nên **không** được đo; phải thử zoom trình duyệt bằng tay. Vùng `manual_regions` cũng cần
+  người xem.
+
+Phần vẫn phải kiểm tay: trình đọc màn hình, thứ tự focus, thao tác cảm ứng thật và zoom chỉ chữ của trình duyệt.
 
 ## Giới hạn
 
